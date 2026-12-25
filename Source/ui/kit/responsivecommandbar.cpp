@@ -88,7 +88,10 @@ void ResponsiveCommandBar::addButton(QAbstractButton* button, Priority priority,
     items_.append(item);
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertWidget(overflowIndex >= 0 ? overflowIndex : layout_->count(), button);
-    updateMode();
+    modeDirty_ = true;
+    if (isVisible()) {
+        updateMode();
+    }
 }
 
 void ResponsiveCommandBar::addSeparator(Priority priority)
@@ -109,7 +112,10 @@ void ResponsiveCommandBar::addWidget(QWidget* widget, int stretch)
         item->widget = widget;
         item->priority = Essential;
         auxiliaryItems_.append(item);
-        updateMode();
+        modeDirty_ = true;
+        if (isVisible()) {
+            updateMode();
+        }
     }
 }
 
@@ -122,7 +128,10 @@ void ResponsiveCommandBar::addAuxiliaryWidget(QWidget* widget, Priority priority
     auxiliaryItems_.append(item);
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertWidget(overflowIndex >= 0 ? overflowIndex : layout_->count(), widget, stretch);
-    updateMode();
+    modeDirty_ = true;
+    if (isVisible()) {
+        updateMode();
+    }
 }
 
 void ResponsiveCommandBar::addStretch(int stretch)
@@ -202,6 +211,19 @@ void ResponsiveCommandBar::updateMode()
     const int logicalWidth = (selfW > 120 && (winW <= 0 || selfW < winW - 80))
         ? selfW
         : (winW > 0 ? winW : selfW);
+    const int availWidth = width();
+    const int totalCount = items_.size() + auxiliaryItems_.size();
+    if (!modeDirty_
+        && logicalWidth == lastLogicalWidth_
+        && availWidth == lastAvailWidth_
+        && totalCount == lastItemCount_) {
+        return;
+    }
+    modeDirty_ = false;
+    lastLogicalWidth_ = logicalWidth;
+    lastAvailWidth_ = availWidth;
+    lastItemCount_ = totalCount;
+
     const int configuredWideWidth = property("responsiveWideWidth").toInt();
     const int configuredCompactWidth = property("responsiveCompactWidth").toInt();
     const int wideWidth = configuredWideWidth > 0 ? configuredWideWidth : 1200;
@@ -241,7 +263,6 @@ void ResponsiveCommandBar::updateMode()
     }
 
     // Dynamic sizeHint()-aware overflow fallback when real child widths exceed the bar.
-    const int availWidth = width();
     if (availWidth > 0) {
         const auto effectiveWidth = [](QWidget* w, int requestedMinW) {
             if (!w) return 0;

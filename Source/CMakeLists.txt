@@ -661,6 +661,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme_dialogs.cpp
     ui/kit/apptheme_icons.cpp
     ui/kit/apptheme_internal.h
+    ui/kit/apptheme_palette.cpp
     ui/kit/appleproxystyle.cpp
     ui/kit/appleproxystyle.h
     ui/kit/apptheme_qss.cpp
@@ -710,6 +711,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
+    ui/kit/workflowux_helpers.cpp
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
 target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -948,6 +950,8 @@ add_library(bfc_shell STATIC
     ui/shell/homesessiondetailcard.h
     ui/shell/homesessionrail.cpp
     ui/shell/homesessionrail.h
+    ui/shell/singleinstanceipc.cpp
+    ui/shell/singleinstanceipc.h
     ui/shell/splitsessionview.cpp
     ui/shell/splitsessionview.h
     ui/shell/tabsessionstore.cpp
@@ -991,6 +995,7 @@ configure_file(
 qt_add_executable(Compare WIN32
     compare_app/main.cpp
     compare_app/compare_resources.qrc
+    compare_app/Compare.manifest
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
 )
 target_link_libraries(Compare PRIVATE

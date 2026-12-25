@@ -467,8 +467,15 @@ TextMergePage::TextMergePage(const QString& basePath,
         notifyDirty();
     });
     workflowux::configureExport(saveButton_, text("将当前可编辑合并结果保存到目标文件"));
-    workflowux::installStandardShortcuts(this, mergeButton_, cancelButton_,
-                                         previousConflictButton_, nextConflictButton_);
+    workflowux::installStandardShortcuts(
+        this, mergeButton_, cancelButton_, previousConflictButton_, nextConflictButton_,
+        [this]() {
+            if (findBar_ && findBar_->isVisible()) {
+                findBar_->closeBar();
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {basePreview_, leftPreview_, rightPreview_, outputEdit_});
     workflowux::setTabSequence({leftEdit_, leftButton_, baseEdit_, baseButton_,
                                 rightEdit_, rightButton_, mergeButton_, cancelButton_,

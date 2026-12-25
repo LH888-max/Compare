@@ -108,8 +108,7 @@ public:
     static void installFindShortcuts(QWidget* owner,
                                      const std::function<void(bool)>& onShowFind,
                                      const std::function<void(bool)>& onStepFind,
-                                     const std::function<void()>& onGoToLine,
-                                     const std::function<void()>& onEscape);
+                                     const std::function<void()>& onGoToLine);
     struct MenuActionCallbacks {
         std::function<void(bool)> saveFormat;
         std::function<void()> exportNormalized;

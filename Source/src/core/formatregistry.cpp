@@ -130,16 +130,21 @@ bool& cachedRulesValid()
     return valid;
 }
 
+std::uint64_t& cachedRulesGeneration()
+{
+    static std::uint64_t gen = 0;
+    return gen;
+}
+
 void invalidateRuleCache()
 {
     std::lock_guard<std::mutex> lock(ruleCacheMutex());
     cachedRulesValid() = false;
     cachedRulesStore().clear();
+    cachedRulesGeneration() = 0;
 }
 
-} // namespace
-
-QVector<Rule> rules()
+QVector<Rule> loadRulesUncached()
 {
     QVector<Rule> result = defaultRules();
     for (Rule& rule : result) {
@@ -153,6 +158,25 @@ QVector<Rule> rules()
         }
     }
     return result;
+}
+
+} // namespace
+
+void invalidateCache()
+{
+    invalidateRuleCache();
+}
+
+QVector<Rule> rules()
+{
+    const std::uint64_t currentGen = settingsstore::cacheGeneration();
+    std::lock_guard<std::mutex> lock(ruleCacheMutex());
+    if (!cachedRulesValid() || cachedRulesGeneration() != currentGen) {
+        cachedRulesStore() = loadRulesUncached();
+        cachedRulesGeneration() = currentGen;
+        cachedRulesValid() = true;
+    }
+    return cachedRulesStore();
 }
 
 QStringList defaultMasks(const QString& id)
@@ -466,15 +490,7 @@ QString classifyFileNameWorkflow(const QString& fileName)
     if (fileName.trimmed().isEmpty()) {
         return workflowid::id(workflowid::kBinary);
     }
-    QVector<Rule> configured;
-    {
-        std::lock_guard<std::mutex> lock(ruleCacheMutex());
-        if (!cachedRulesValid()) {
-            cachedRulesStore() = rules();
-            cachedRulesValid() = true;
-        }
-        configured = cachedRulesStore();
-    }
+    const QVector<Rule> configured = rules();
     static const QVector<Rule> kDefaults = defaultRules();
     return classifySingleFile(fileName, configured, kDefaults, false);
 }
@@ -482,11 +498,19 @@ QString classifyFileNameWorkflow(const QString& fileName)
 QString routeWorkflow(const QString& leftPath, const QString& rightPath)
 {
     const QVector<Rule> configured = rules();
-    const QVector<Rule> defaults = defaultRules();
-    const QString leftKind = classifySingleFile(leftPath, configured, defaults);
-    const QString rightKind = classifySingleFile(rightPath, configured, defaults);
+    static const QVector<Rule> kDefaults = defaultRules();
+    const auto ruleEnabled = [&configured](const QString& id) {
+        for (const Rule& rule : configured) {
+            if (rule.id == id) {
+                return rule.enabled;
+            }
+        }
+        return false;
+    };
+    const QString leftKind = classifySingleFile(leftPath, configured, kDefaults);
+    const QString rightKind = classifySingleFile(rightPath, configured, kDefaults);
     if (leftKind == rightKind && leftKind != QLatin1String(workflowid::kBinary)) {
-        if (isEnabled(ruleIdForWorkflow(leftKind))) {
+        if (ruleEnabled(ruleIdForWorkflow(leftKind))) {
             return leftKind;
         }
     }
@@ -499,7 +523,7 @@ QString routeWorkflow(const QString& leftPath, const QString& rightPath)
     if (((leftKind == QLatin1String(workflowid::kTable)
           && (rightKind == QLatin1String(workflowid::kTable) || isHtmlExt(rightExt)))
          || (rightKind == QLatin1String(workflowid::kTable) && isHtmlExt(leftExt)))
-        && isEnabled(workflowid::id(workflowid::kTable))) {
+        && ruleEnabled(workflowid::id(workflowid::kTable))) {
         return workflowid::id(workflowid::kTable);
     }
     // Cross-extension plain-text pair (e.g. .txt vs .csv/.tsv, or .html vs .txt)
@@ -509,7 +533,7 @@ QString routeWorkflow(const QString& leftPath, const QString& rightPath)
     const bool rightTextLike = (rightKind == QLatin1String(workflowid::kText))
         || (rightKind == QLatin1String(workflowid::kTable) && isPlainTextTableExt(rightExt))
         || (rightKind == QLatin1String(workflowid::kRegistry));
-    if (leftTextLike && rightTextLike && isEnabled(workflowid::id(workflowid::kText))) {
+    if (leftTextLike && rightTextLike && ruleEnabled(workflowid::id(workflowid::kText))) {
         return workflowid::id(workflowid::kText);
     }
     return workflowid::id(workflowid::kBinary);

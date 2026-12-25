@@ -67,7 +67,8 @@ private slots:
 
 private:
     void selectDifference(int direction);
-    QList<int> differenceRows() const;
+    void rebuildDifferenceRows();
+    const QList<int>& differenceRows() const;
 
     QWidget* navRow_;
     QWidget* titleRow_;
@@ -83,6 +84,7 @@ private:
     QWidget* overview_;
     QAbstractItemModel* model_;
     MenuHook menuHook_;
+    QList<int> differenceRows_;
     int differenceRole_;
     int totalDifferenceCount_ = -1;
     bool resultAvailable_;

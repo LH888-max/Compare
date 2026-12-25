@@ -98,6 +98,7 @@ private:
 
     QString lastAutoSignature_;
     QString lastSavedSignature_;
+    QString lastFolderFilterSignature_;
     int selectedSavedSourceIndex_ = -1;
 };
 

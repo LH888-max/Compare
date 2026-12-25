@@ -155,6 +155,8 @@ bool classicMenu();
 void setClassicMenu(bool enabled);
 bool smoothScrolling();
 void setSmoothScrolling(bool enabled);
+bool singleInstance();
+void setSingleInstance(bool enabled);
 QString startupPage();
 void setStartupPage(const QString& page);
 QString monoFontFamily();
@@ -186,6 +188,7 @@ QString customShortcut(const QString& id);
 void setCustomShortcut(const QString& id, const QString& sequence);
 void resetCustomShortcuts();
 void invalidateCaches();
+void invalidateSystemDarkCache();
 
 int monoFontSize();
 void setMonoFontSize(int pointSize);
@@ -220,6 +223,7 @@ QString buildStyleSheet(bool dark);
 
 // Unified Qt 6.8 platform entry shared by production main() and BfcUiTestApp.
 void applyApplicationStyle(QApplication& app);
+void applyThemeToApplication(QApplication& app, bool dark);
 void syncColorScheme(Mode mode);
 void installDialogFrameHook(QApplication& app);
 void refreshTopLevelFrames(bool dark);

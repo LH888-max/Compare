@@ -28,6 +28,7 @@ void setEnabled(const QString& id, bool enabled);
 void setMasks(const QString& id, const QStringList& masks);
 void resetMasks();
 void reset();
+void invalidateCache();
 QString fileDialogFilter(const QString& id);
 QString classifyFileNameWorkflow(const QString& fileName);
 QString routeWorkflow(const QString& leftPath, const QString& rightPath);

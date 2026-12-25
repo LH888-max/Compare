@@ -152,13 +152,22 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
                                                   DropOverlay* overlay,
                                                   QEvent* event) const
 {
+    if (!event) {
+        return false;
+    }
+    const QEvent::Type evType = event->type();
+    if (evType != QEvent::DragEnter && evType != QEvent::DragMove
+        && evType != QEvent::Drop && evType != QEvent::DragLeave) {
+        return false;
+    }
+
     IWorkflowPage* wfPage = dropWorkflowPage(target, owner);
     if (!wfPage && stack) {
         wfPage = contractOf(stack->currentWidget());
     }
 
-    if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove
-        || event->type() == QEvent::Drop) {
+    if (evType == QEvent::DragEnter || evType == QEvent::DragMove
+        || evType == QEvent::Drop) {
         auto* drop = static_cast<QDropEvent*>(event);
         if (drop->mimeData()->hasUrls() && wfPage && wfPage->rejectBusyDrop()) {
             drop->ignore();

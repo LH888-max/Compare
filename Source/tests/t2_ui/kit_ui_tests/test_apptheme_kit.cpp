@@ -5,10 +5,13 @@
 #include "dropoverlay.h"
 #include "emptystateoverlay.h"
 #include "externalchangebanner.h"
+#include "formatregistry.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
+#include "settingsstore.h"
+#include "smoothscroll.h"
 #include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
@@ -19,11 +22,14 @@
 #include <QDialog>
 #include <QFile>
 #include <QGuiApplication>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSpinBox>
+#include <QTableView>
 #include <QTemporaryDir>
 #include <QStyle>
 #include <QStyleHints>
@@ -640,6 +646,54 @@ private slots:
         QVERIFY(banner.isVisible());
         banner.clearAll();
         QVERIFY(!banner.isVisible());
+    }
+
+    void testBatch1PerfAndUxContracts()
+    {
+        // 1. In-memory preferences mirror: 1,000 hot reads must incur 0 QSettings opens
+        (void)apptheme::isDark();
+        (void)apptheme::monoFontSize();
+        (void)apptheme::customShortcut(QStringLiteral("recompare"));
+        (void)formatregistry::rules();
+        const std::uint64_t opensBefore = settingsstore::directOpenCount();
+        for (int i = 0; i < 250; ++i) {
+            (void)apptheme::isDark();
+            (void)apptheme::monoFontSize();
+            (void)apptheme::customShortcut(QStringLiteral("recompare"));
+            (void)formatregistry::rules();
+        }
+        QCOMPARE(settingsstore::directOpenCount(), opensBefore);
+
+        // 2. Quote-stripping path normalization (Windows Explorer Ctrl+Shift+C)
+        QCOMPARE(workflowux::normalizePathInput(QStringLiteral("  \"C:\\foo\\bar.txt\"  ")),
+                 QStringLiteral("C:\\foo\\bar.txt"));
+        QCOMPARE(workflowux::normalizePathInput(QStringLiteral("'D:/a b/c.csv'")),
+                 QStringLiteral("D:/a b/c.csv"));
+        QWidget host;
+        auto* lbl = new QLabel(&host);
+        auto* edit = new QLineEdit(&host);
+        auto* btn = new QPushButton(&host);
+        workflowux::configurePathField(lbl, edit, btn, QStringLiteral("测试路径"));
+        edit->setText(QStringLiteral("\"C:\\Users\\Demo\\file.bin\""));
+        QCOMPARE(edit->text(), QStringLiteral("C:\\Users\\Demo\\file.bin"));
+
+        // 3. DelayedBusyController: < 150ms task must not flash busy indicator
+        int busyShows = 0;
+        int busyHides = 0;
+        workflowux::DelayedBusyController busy(&host, 150);
+        busy.start([&](bool vis) {
+            if (vis) ++busyShows;
+            else ++busyHides;
+        });
+        QTest::qWait(30);
+        busy.stop();
+        QCOMPARE(busyShows, 0);
+        QCOMPARE(busyHides, 0);
+
+        // 4. PairedResultView locks fixed row height for O(1) scrolling
+        PairedResultView paired;
+        QCOMPARE(paired.leftView()->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
+        QCOMPARE(paired.rightView()->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
     }
 };
 

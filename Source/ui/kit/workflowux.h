@@ -2,8 +2,10 @@
 #define WORKFLOWUX_H
 
 #include <QList>
+#include <QObject>
 #include <QPoint>
 #include <QString>
+#include <functional>
 #include <optional>
 #include <QWidget>
 
@@ -11,6 +13,7 @@ class QAbstractButton;
 class QAction;
 class QApplication;
 class QComboBox;
+class QFontMetrics;
 class QKeySequence;
 class QLabel;
 class QLineEdit;
@@ -19,6 +22,7 @@ class QMenuBar;
 class QProgressBar;
 class QShortcut;
 class QTabBar;
+class QTimer;
 class QToolButton;
 class QVBoxLayout;
 class QWidget;
@@ -112,7 +116,8 @@ void installStandardShortcuts(QWidget* owner,
                               QAbstractButton* start,
                               QAbstractButton* cancel,
                               QAbstractButton* previous = 0,
-                              QAbstractButton* next = 0);
+                              QAbstractButton* next = 0,
+                              std::function<bool()> onEscapeBeforeCancel = {});
 void bindCustomShortcut(QAction* action, const QString& shortcutId, const QKeySequence& fallback);
 void bindCustomShortcut(QShortcut* shortcut, const QString& shortcutId, const QKeySequence& fallback);
 void bindCustomShortcut(QAbstractButton* button, const QString& shortcutId, const QKeySequence& fallback);
@@ -152,6 +157,35 @@ std::optional<bool> resolveDropSide(const QWidget* container,
                                     const QPoint& globalPos,
                                     const QList<const QWidget*>& leftWidgets,
                                     const QList<const QWidget*>& rightWidgets);
+
+// Path input quote normalization (handles Windows Explorer Ctrl+Shift+C "C:\..."),
+// middle elision, smart file-dialog directory memory, and 150ms anti-flicker busy helper.
+QString normalizePathInput(const QString& raw);
+void installPathInputNormalizer(QLineEdit* edit);
+QString elidePathMiddle(const QString& path, const QFontMetrics& fm, int maxWidth);
+QString smartDialogDir(const QString& currentPath,
+                       const QString& otherPath,
+                       const QString& workflowKey);
+void rememberDialogDir(const QString& workflowKey, const QString& selectedPath);
+
+class DelayedBusyController final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit DelayedBusyController(QObject* parent = nullptr, int delayMs = 150);
+
+    void start(std::function<void(bool)> onBusyVisibilityChanged);
+    void stop();
+    bool isBusyVisible() const { return busyVisible_; }
+    bool isActive() const { return active_; }
+
+private:
+    QTimer* timer_ = nullptr;
+    std::function<void(bool)> callback_;
+    int delayMs_ = 150;
+    bool active_ = false;
+    bool busyVisible_ = false;
+};
 
 } // namespace workflowux
 

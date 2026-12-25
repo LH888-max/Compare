@@ -378,25 +378,53 @@ QVariantList TabSessionStore::savedSessionEntries() const
         const QString rawFolder = settingsstore::readSavedSessionFolder(path);
         const QString folder = rawFolder.isEmpty() ? QString::fromUtf8("默认") : rawFolder;
         const bool pinned = settingsstore::readSavedSessionPinned(path);
-        bincompare::WorkflowSession workflowSession;
-        QString workflowError;
-        if (bincompare::loadWorkflowSession(path, &workflowSession, &workflowError)) {
-            QVariantMap m = workflowSessionEntry(workflowSession, path, true, index);
-            m.insert(QStringLiteral("folder"), folder);
-            m.insert(QStringLiteral("pinned"), pinned);
-            entries.append(m);
-            continue;
-        }
         const QFileInfo info(path);
-        const QString title = info.completeBaseName().isEmpty()
-            ? info.fileName() : info.completeBaseName();
+        const bool exists = info.exists() && info.isFile();
+        const qint64 mtimeMs = exists ? info.lastModified().toMSecsSinceEpoch() : -1;
+        const qint64 fileSize = exists ? info.size() : -1;
+
+        auto cacheIt = sessionMetaCache_.find(path);
+        if (cacheIt == sessionMetaCache_.end()
+            || cacheIt->mtimeMs != mtimeMs
+            || cacheIt->fileSize != fileSize) {
+            CachedSessionMeta meta;
+            meta.mtimeMs = mtimeMs;
+            meta.fileSize = fileSize;
+            bincompare::WorkflowSession workflowSession;
+            QString workflowError;
+            if (exists && bincompare::loadWorkflowSession(path, &workflowSession, &workflowError)) {
+                const QVariantMap parsed = workflowSessionEntry(workflowSession, path, true, index);
+                meta.valid = true;
+                meta.title = parsed.value(QStringLiteral("title")).toString();
+                meta.subtitle = parsed.value(QStringLiteral("subtitle")).toString();
+                meta.leftPath = parsed.value(QStringLiteral("leftPath")).toString();
+                meta.rightPath = parsed.value(QStringLiteral("rightPath")).toString();
+                meta.type = parsed.value(QStringLiteral("type")).toString();
+                meta.locked = workflowSession.locked;
+            } else {
+                const QString fallbackTitle = info.completeBaseName().isEmpty()
+                    ? info.fileName() : info.completeBaseName();
+                meta.valid = false;
+                meta.title = fallbackTitle.isEmpty() ? path : fallbackTitle;
+                meta.subtitle = text("会话文件不可用或格式不受支持");
+                meta.type = text("会话");
+                meta.locked = false;
+            }
+            cacheIt = sessionMetaCache_.insert(path, meta);
+        }
+
+        const CachedSessionMeta& meta = cacheIt.value();
         QVariantMap entry;
-        entry.insert(QStringLiteral("title"), title.isEmpty() ? path : title);
-        entry.insert(QStringLiteral("subtitle"), text("会话文件不可用或格式不受支持"));
+        entry.insert(QStringLiteral("title"), meta.title);
+        entry.insert(QStringLiteral("subtitle"), meta.subtitle);
+        if (meta.valid) {
+            entry.insert(QStringLiteral("leftPath"), meta.leftPath);
+            entry.insert(QStringLiteral("rightPath"), meta.rightPath);
+        }
         entry.insert(QStringLiteral("path"), path);
-        entry.insert(QStringLiteral("type"), text("会话"));
-        entry.insert(QStringLiteral("available"), false);
-        entry.insert(QStringLiteral("locked"), false);
+        entry.insert(QStringLiteral("type"), meta.type);
+        entry.insert(QStringLiteral("available"), meta.valid);
+        entry.insert(QStringLiteral("locked"), meta.locked);
         entry.insert(QStringLiteral("sourceIndex"), index);
         entry.insert(QStringLiteral("folder"), folder);
         entry.insert(QStringLiteral("pinned"), pinned);

@@ -1,0 +1,192 @@
+#include "apptheme.h"
+#include "apptheme_internal.h"
+#include "settingsstore.h"
+#include "workflowid.h"
+
+#include <QHash>
+#include <cstdint>
+
+namespace apptheme {
+
+namespace {
+
+QString diffRoleKey(DiffColorRole role)
+{
+    switch (role) {
+    case DiffColorRole::Equal: return QStringLiteral("equal");
+    case DiffColorRole::Different: return QStringLiteral("different");
+    case DiffColorRole::LeftOnly: return QStringLiteral("leftOnly");
+    case DiffColorRole::RightOnly: return QStringLiteral("rightOnly");
+    case DiffColorRole::Conflict: return QStringLiteral("conflict");
+    case DiffColorRole::MinorDiff: return QStringLiteral("minorDiff");
+    case DiffColorRole::Moved: return QStringLiteral("moved");
+    }
+    return QStringLiteral("different");
+}
+
+struct PaletteAndShortcutCache {
+    std::uint64_t gen = 0;
+    QHash<int, QColor> diffColors;
+    QHash<QString, QString> shortcuts;
+};
+
+PaletteAndShortcutCache& paletteCache()
+{
+    static PaletteAndShortcutCache cache;
+    const std::uint64_t currentGen = settingsstore::cacheGeneration();
+    if (cache.gen != currentGen) {
+        cache.gen = currentGen;
+        cache.diffColors.clear();
+        cache.shortcuts.clear();
+    }
+    return cache;
+}
+
+} // namespace
+
+namespace detail {
+
+void clearPaletteAndShortcutCaches()
+{
+    PaletteAndShortcutCache& c = paletteCache();
+    c.diffColors.clear();
+    c.shortcuts.clear();
+}
+
+} // namespace detail
+
+QColor defaultDiffColor(DiffColorRole role, bool dark)
+{
+    switch (role) {
+    case DiffColorRole::Equal:     return dark ? QColor(34, 52, 40) : QColor(238, 248, 241);
+    case DiffColorRole::Different: return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
+    case DiffColorRole::LeftOnly:  return dark ? QColor(66, 53, 34) : QColor(255, 246, 232);
+    case DiffColorRole::RightOnly: return dark ? QColor(33, 54, 76) : QColor(236, 245, 255);
+    case DiffColorRole::Conflict:  return dark ? QColor(78, 40, 62) : QColor(255, 232, 244);
+    case DiffColorRole::MinorDiff: return dark ? QColor(52, 52, 56) : QColor(244, 244, 248);
+    case DiffColorRole::Moved:     return dark ? QColor(56, 44, 78) : QColor(242, 236, 255);
+    }
+    return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
+}
+
+QColor diffColor(DiffColorRole role, bool dark)
+{
+    auto& cache = paletteCache().diffColors;
+    const int cacheKey = (static_cast<int>(role) << 1) | (dark ? 1 : 0);
+    const auto it = cache.constFind(cacheKey);
+    if (it != cache.constEnd()) {
+        return it.value();
+    }
+    const QString key = QStringLiteral("diffPalette/%1/%2")
+                            .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                 diffRoleKey(role));
+    const QString hex = settingsstore::readCachedValue(key).toString().trimmed();
+    const QColor c(hex);
+    const QColor resolved = c.isValid() ? c : defaultDiffColor(role, dark);
+    cache.insert(cacheKey, resolved);
+    return resolved;
+}
+
+void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
+{
+    if (!color.isValid()) return;
+    const QString key = QStringLiteral("diffPalette/%1/%2")
+                            .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                 diffRoleKey(role));
+    settingsstore::writeCachedValue(key, color.name(QColor::HexRgb), true);
+    paletteCache().diffColors.clear();
+}
+
+void resetDiffColors()
+{
+    settingsstore::removeCachedKey(QStringLiteral("diffPalette"), true);
+    paletteCache().diffColors.clear();
+}
+
+QVector<ShortcutEntry> shortcutDefinitions()
+{
+    return {
+        {QStringLiteral("cmdPalette"), QString::fromUtf8("打开全局命令面板"), QStringLiteral("Ctrl+K")},
+        {QStringLiteral("newWindow"), QString::fromUtf8("新建独立窗口"), QStringLiteral("Ctrl+N")},
+        {QStringLiteral("recompare"), QString::fromUtf8("开始 / 重新比较"), QStringLiteral("F5")},
+        {QStringLiteral("cancelTask"), QString::fromUtf8("取消当前比较任务"), QStringLiteral("Esc")},
+        {QStringLiteral("nextDiff"), QString::fromUtf8("跳转到下一处差异"), QStringLiteral("F8")},
+        {QStringLiteral("prevDiff"), QString::fromUtf8("跳转到上一处差异"), QStringLiteral("F7")},
+        {QStringLiteral("find"), QString::fromUtf8("查找内容"), QStringLiteral("Ctrl+F")},
+        {QStringLiteral("replace"), QString::fromUtf8("查找与替换"), QStringLiteral("Ctrl+H")},
+        {QStringLiteral("goToLine"), QString::fromUtf8("跳转到行 / 偏移"), QStringLiteral("Ctrl+G")},
+        {QStringLiteral("printPreview"), QString::fromUtf8("打印预览 / 导出 PDF"), QStringLiteral("Ctrl+P")},
+        {QStringLiteral("folderCompare"), QString::fromUtf8("新建文件夹比较"), QStringLiteral("Ctrl+Shift+D")},
+        {QStringLiteral("textCompare"), QString::fromUtf8("新建文本比较"), QStringLiteral("Ctrl+Shift+T")},
+        {QStringLiteral("clipboardCompare"), QString::fromUtf8("新建剪贴板比较"), QStringLiteral("Ctrl+Shift+C")}
+    };
+}
+
+QString customShortcut(const QString& id)
+{
+    auto& cache = paletteCache().shortcuts;
+    const auto it = cache.constFind(id);
+    if (it != cache.constEnd()) {
+        return it.value();
+    }
+    QString val = settingsstore::readCachedValue(QStringLiteral("shortcuts/") + id).toString().trimmed();
+    if (val.isEmpty()) {
+        for (const auto& def : shortcutDefinitions()) {
+            if (def.id == id) {
+                val = def.defaultSequence;
+                break;
+            }
+        }
+    }
+    cache.insert(id, val);
+    return val;
+}
+
+void setCustomShortcut(const QString& id, const QString& sequence)
+{
+    const QString trimmed = sequence.trimmed();
+    settingsstore::writeCachedValue(QStringLiteral("shortcuts/") + id, trimmed, true);
+    paletteCache().shortcuts.remove(id);
+}
+
+void resetCustomShortcuts()
+{
+    settingsstore::removeCachedKey(QStringLiteral("shortcuts"), true);
+    paletteCache().shortcuts.clear();
+}
+
+QPair<QColor, QColor> checkerboardColors(bool dark)
+{
+    const Tokens tk = tokens(dark);
+    return dark ? qMakePair(tk.elevated, tk.surface) : qMakePair(tk.surface, tk.sunken);
+}
+
+QPair<QColor, QColor> regionHighlightColors(bool dark, bool selected)
+{
+    const Tokens tk = tokens(dark);
+    const QColor base = selected ? tk.warning.lighter(dark ? 125 : 118) : tk.warning;
+    QColor fill = base;
+    fill.setAlpha(selected ? 48 : 24);
+    QColor stroke = base;
+    stroke.setAlpha(selected ? 240 : 190);
+    return qMakePair(fill, stroke);
+}
+
+IconId workflowIcon(const QString& workflowId)
+{
+    const QString id = workflowId.trimmed().toLower();
+    if (id == QLatin1String(workflowid::kFolder)) return IconId::FolderCompare;
+    if (id == QLatin1String(workflowid::kText)) return IconId::TextCompare;
+    if (id == QLatin1String(workflowid::kTextMerge)) return IconId::TextMerge;
+    if (id == QLatin1String(workflowid::kFolderMerge)) return IconId::FolderMerge;
+    if (id == QLatin1String(workflowid::kTable)) return IconId::TableCompare;
+    if (id == QLatin1String(workflowid::kBinary)) return IconId::Binary;
+    if (id == QLatin1String(workflowid::kImage)) return IconId::ImageCompare;
+    if (id == QLatin1String(workflowid::kArchive)) return IconId::ArchiveCompare;
+    if (id == QLatin1String(workflowid::kExecutable)) return IconId::ExecutableCompare;
+    if (id == QLatin1String(workflowid::kMedia)) return IconId::MediaCompare;
+    if (id == QLatin1String(workflowid::kRegistry)) return IconId::RegistryCompare;
+    return IconId::File;
+}
+
+} // namespace apptheme

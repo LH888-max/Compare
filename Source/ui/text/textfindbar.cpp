@@ -4,11 +4,11 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QShortcut>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -149,10 +149,16 @@ TextFindBar::TextFindBar(QWidget* parent)
     connect(replaceAllButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(true); });
     connect(replaceEdit_, &QLineEdit::returnPressed, this, [this]() { emit replaceRequested(false); });
     connect(closeButton_, &QToolButton::clicked, this, &TextFindBar::closeBar);
+}
 
-    auto* escSc = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    escSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(escSc, &QShortcut::activated, this, &TextFindBar::closeBar);
+void TextFindBar::keyPressEvent(QKeyEvent* event)
+{
+    if (event && event->key() == Qt::Key_Escape) {
+        closeBar();
+        event->accept();
+        return;
+    }
+    QFrame::keyPressEvent(event);
 }
 
 void TextFindBar::open(bool withReplace)

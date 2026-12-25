@@ -29,6 +29,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+
+#include <algorithm>
 #include <cstdlib>
 
 namespace {
@@ -343,6 +345,7 @@ void configureTable(QTableView* table)
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
     table->verticalHeader()->setVisible(false);
+    table->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     table->verticalHeader()->setDefaultSectionSize(26);
     table->horizontalHeader()->setMinimumSectionSize(44);
     table->horizontalHeader()->setStretchLastSection(false);
@@ -403,6 +406,7 @@ PairedResultView::PairedResultView(QWidget* parent)
     leftView_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     smoothscroll::install(leftView_);
     smoothscroll::install(rightView_);
+    smoothscroll::linkPair(leftView_->verticalScrollBar(), rightView_->verticalScrollBar());
     leftView_->setProperty("pairedSide", 1);
     rightView_->setProperty("pairedSide", 2);
 
@@ -611,6 +615,7 @@ void PairedResultView::setTotalDifferenceCount(int total)
 
 void PairedResultView::refreshNavigation()
 {
+    rebuildDifferenceRows();
     static_cast<RowDifferenceOverview*>(overview_)->rebuildCache();
     updateNavigationLabel();
 }
@@ -700,23 +705,28 @@ QTableView* PairedResultView::rightView() const { return rightView_; }
 void PairedResultView::selectPreviousDifference() { selectDifference(-1); }
 void PairedResultView::selectNextDifference() { selectDifference(1); }
 
-QList<int> PairedResultView::differenceRows() const
+void PairedResultView::rebuildDifferenceRows()
 {
-    QList<int> rows;
+    differenceRows_.clear();
     if (!model_) {
-        return rows;
+        return;
     }
-    for (int row = 0; row < model_->rowCount(); ++row) {
+    const int rowCount = model_->rowCount();
+    for (int row = 0; row < rowCount; ++row) {
         if (model_->index(row, 0).data(differenceRole_).toBool()) {
-            rows.append(row);
+            differenceRows_.append(row);
         }
     }
-    return rows;
+}
+
+const QList<int>& PairedResultView::differenceRows() const
+{
+    return differenceRows_;
 }
 
 void PairedResultView::selectDifference(int direction)
 {
-    const QList<int> rows = differenceRows();
+    const QList<int>& rows = differenceRows();
     if (rows.isEmpty()) {
         return;
     }
@@ -724,18 +734,14 @@ void PairedResultView::selectDifference(int direction)
     int target = direction > 0 ? rows.first() : rows.last();
     if (current >= 0) {
         if (direction > 0) {
-            for (int row : rows) {
-                if (row > current) {
-                    target = row;
-                    break;
-                }
+            const auto it = std::upper_bound(rows.cbegin(), rows.cend(), current);
+            if (it != rows.cend()) {
+                target = *it;
             }
         } else {
-            for (auto it = rows.crbegin(); it != rows.crend(); ++it) {
-                if (*it < current) {
-                    target = *it;
-                    break;
-                }
+            const auto it = std::lower_bound(rows.cbegin(), rows.cend(), current);
+            if (it != rows.cbegin()) {
+                target = *(it - 1);
             }
         }
     }
@@ -748,7 +754,7 @@ void PairedResultView::selectDifference(int direction)
 
 void PairedResultView::updateNavigationLabel()
 {
-    const QList<int> rows = differenceRows();
+    const QList<int>& rows = differenceRows();
     previousButton_->setEnabled(!rows.isEmpty());
     nextButton_->setEnabled(!rows.isEmpty());
     if (rows.isEmpty()) {
@@ -758,7 +764,10 @@ void PairedResultView::updateNavigationLabel()
         return;
     }
     const int current = leftView_->currentIndex().row();
-    const int position = rows.indexOf(current);
+    const auto it = std::lower_bound(rows.cbegin(), rows.cend(), current);
+    const int position = (it != rows.cend() && *it == current)
+        ? static_cast<int>(it - rows.cbegin())
+        : -1;
     const QString totalSuffix = (totalDifferenceCount_ > rows.size())
         ? text("（共 %1）").arg(totalDifferenceCount_)
         : QString();

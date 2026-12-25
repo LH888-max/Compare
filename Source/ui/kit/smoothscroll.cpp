@@ -37,15 +37,44 @@ public:
         timer_->setTimerType(Qt::PreciseTimer);
         timer_->setInterval(nativeFrameIntervalMs(bar));
         connect(timer_, &QTimer::timeout, this, &SmoothScrollAnimator::step);
+        if (bar_) {
+            connect(bar_, &QScrollBar::sliderPressed, this, &SmoothScrollAnimator::stopAndSync);
+            connect(bar_, &QScrollBar::actionTriggered, this, [this](int action) {
+                if (!applying_ && action != QAbstractSlider::SliderNoAction) {
+                    stopAndSync();
+                }
+            });
+            connect(bar_, &QScrollBar::valueChanged, this, [this](int value) {
+                if (!applying_ && timer_->isActive() && value != lastAppliedValue_) {
+                    stopAndSync();
+                }
+            });
+        }
+    }
+
+    void setPartner(QScrollBar* partner)
+    {
+        partner_ = partner;
+    }
+
+    void stopPartner()
+    {
+        if (!partner_) return;
+        if (auto* anim = static_cast<SmoothScrollAnimator*>(
+                partner_->findChild<QObject*>(QStringLiteral("bfcSmoothAnimator"), Qt::FindDirectChildrenOnly))) {
+            anim->stopAndSync();
+        }
     }
 
     void addDelta(double deltaSteps)
     {
         if (!bar_) return;
+        stopPartner();
         if (!timer_->isActive()) {
             timer_->setInterval(nativeFrameIntervalMs(bar_));
             current_ = static_cast<double>(bar_->value());
             target_ = current_;
+            lastAppliedValue_ = bar_->value();
             clock_.restart();
         }
         target_ = qBound(static_cast<double>(bar_->minimum()),
@@ -62,26 +91,38 @@ public:
         if (bar_) {
             current_ = static_cast<double>(bar_->value());
             target_ = current_;
+            lastAppliedValue_ = bar_->value();
         }
     }
 
     void scrollTo(int value)
     {
         if (!bar_) return;
+        stopPartner();
         const int clamped = qBound(bar_->minimum(), value, bar_->maximum());
         if (!smoothEnabled() || qAbs(clamped - bar_->value()) <= 1) {
             timer_->stop();
-            bar_->setValue(clamped);
+            applyValue(clamped);
             return;
         }
         timer_->setInterval(nativeFrameIntervalMs(bar_));
         current_ = static_cast<double>(bar_->value());
         target_ = static_cast<double>(clamped);
+        lastAppliedValue_ = bar_->value();
         clock_.restart();
         if (!timer_->isActive()) timer_->start();
     }
 
 private:
+    void applyValue(int value)
+    {
+        if (!bar_) return;
+        applying_ = true;
+        lastAppliedValue_ = value;
+        bar_->setValue(value);
+        applying_ = false;
+    }
+
     void step()
     {
         if (!bar_) {
@@ -90,7 +131,7 @@ private:
         }
         const double diff = target_ - current_;
         if (std::abs(diff) < 0.6) {
-            bar_->setValue(qRound(target_));
+            applyValue(qRound(target_));
             timer_->stop();
             return;
         }
@@ -98,14 +139,17 @@ private:
         const qint64 elapsedMs = clock_.isValid() ? qBound<qint64>(qint64{1}, clock_.restart(), qint64{64}) : 8;
         const double alpha = 1.0 - std::exp(-static_cast<double>(elapsedMs) / 38.0);
         current_ += diff * alpha;
-        bar_->setValue(qRound(current_));
+        applyValue(qRound(current_));
     }
 
     QPointer<QScrollBar> bar_;
+    QPointer<QScrollBar> partner_;
     QTimer* timer_;
     QElapsedTimer clock_;
     double current_ = 0.0;
     double target_ = 0.0;
+    int lastAppliedValue_ = 0;
+    bool applying_ = false;
 };
 
 SmoothScrollAnimator* animatorFor(QScrollBar* bar)
@@ -188,6 +232,22 @@ void animateTo(QScrollBar* bar, int targetValue)
         return;
     }
     animatorFor(bar)->scrollTo(targetValue);
+}
+
+void stop(QScrollBar* bar)
+{
+    if (!bar) return;
+    if (auto* anim = static_cast<SmoothScrollAnimator*>(
+            bar->findChild<QObject*>(QStringLiteral("bfcSmoothAnimator"), Qt::FindDirectChildrenOnly))) {
+        anim->stopAndSync();
+    }
+}
+
+void linkPair(QScrollBar* a, QScrollBar* b)
+{
+    if (!a || !b || a == b) return;
+    animatorFor(a)->setPartner(b);
+    animatorFor(b)->setPartner(a);
 }
 
 } // namespace smoothscroll

@@ -922,7 +922,8 @@ void WindowTests::workspaceRoundTrip()
     source.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->setValue(96);
     sourceTabs->setCurrentIndex(tableSessionIndex);
     QCoreApplication::processEvents();
-    QVERIFY(source.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
+    QVERIFY(source.styleSheet().isEmpty());
+    QVERIFY(qApp->styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
 
     QString error;
     QVERIFY2(source.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
@@ -938,7 +939,8 @@ void WindowTests::workspaceRoundTrip()
     QVERIFY(restoredTabs != 0);
     QCOMPARE(stack->count(), workflows.size() + 1);
     QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("tableWorkflowPage"));
-    QVERIFY(restored.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
+    QVERIFY(restored.styleSheet().isEmpty());
+    QVERIFY(qApp->styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
     restoredTabs->setCurrentIndex(0);
     QCoreApplication::processEvents();
     QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"))->text(),
@@ -1194,87 +1196,89 @@ void WindowTests::exposesComparisonWorkspace()
     QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("paneInfoLabel")).size(), 2);
     QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadge")).size(), 1);
     QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadgeRight")).size(), 1);
-    QVERIFY(window.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
-    QVERIFY(window.styleSheet().contains(QStringLiteral("QLabel#paneInfoLabel")));
-    QVERIFY(window.styleSheet().contains(QStringLiteral("sectionToggle")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(window.styleSheet().isEmpty());
+    const QString appQss = qApp->styleSheet();
+    QVERIFY(appQss.contains(QStringLiteral("QTabBar#sessionTabs")));
+    QVERIFY(appQss.contains(QStringLiteral("QLabel#paneInfoLabel")));
+    QVERIFY(appQss.contains(QStringLiteral("sectionToggle")));
+    QVERIFY(appQss.contains(
         QStringLiteral("QLineEdit:hover:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QLineEdit:focus:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QLineEdit:disabled")));
-    QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QLineEdit:disabled"))
-            > window.styleSheet().lastIndexOf(
+    QVERIFY(appQss.lastIndexOf(QStringLiteral("QLineEdit:disabled"))
+            > appQss.lastIndexOf(
                 QStringLiteral("QLineEdit:focus:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QComboBox:hover:enabled, QSpinBox:hover:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QComboBox:disabled, QSpinBox:disabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QCheckBox:hover:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QCheckBox:focus:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QCheckBox:disabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QCheckBox::indicator:checked")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral(":/bfc_qss/check_white.svg")));
-    QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QCheckBox:disabled"))
-            > window.styleSheet().lastIndexOf(
+    QVERIFY(appQss.lastIndexOf(QStringLiteral("QCheckBox:disabled"))
+            > appQss.lastIndexOf(
                 QStringLiteral("QCheckBox:focus:enabled")));
-    QVERIFY(window.styleSheet().lastIndexOf(
+    QVERIFY(appQss.lastIndexOf(
                 QStringLiteral("QComboBox:disabled, QSpinBox:disabled"))
-            > window.styleSheet().lastIndexOf(
+            > appQss.lastIndexOf(
                 QStringLiteral("QComboBox:focus:enabled, QSpinBox:focus:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget#mainTitleBar")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QAbstractButton[filterPill=\"true\"]:checked:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget#sessionStatusBar QLabel[statusRole=\"true\"]")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget QToolButton:hover:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget QToolButton:pressed:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget QToolButton:checked:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QWidget QToolButton:disabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QToolButton[sectionToggle=\"true\"]:pressed:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QToolButton[sectionToggle=\"true\"]:disabled")));
-    QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
-    QVERIFY(window.styleSheet().lastIndexOf(
+    QVERIFY(!appQss.startsWith(QStringLiteral("QToolButton {")));
+    QVERIFY(!appQss.contains(QStringLiteral("}QToolButton {")));
+    QVERIFY(appQss.lastIndexOf(
                 QStringLiteral("QWidget QToolButton:disabled"))
-            > window.styleSheet().lastIndexOf(
+            > appQss.lastIndexOf(
                 QStringLiteral("QWidget QToolButton:checked:enabled")));
-    QVERIFY(window.styleSheet().lastIndexOf(
+    QVERIFY(appQss.lastIndexOf(
                 QStringLiteral("QToolButton[sectionToggle=\"true\"]:disabled"))
-            > window.styleSheet().lastIndexOf(
+            > appQss.lastIndexOf(
                 QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton#primaryButton:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton#primaryButton:pressed:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton#cancelButton:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton[primaryAction=\"true\"]:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton[primaryAction=\"true\"]:pressed:enabled")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton[dangerAction=\"true\"]:pressed:enabled")));
-    QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QPushButton:disabled"))
-            > window.styleSheet().lastIndexOf(
+    QVERIFY(appQss.lastIndexOf(QStringLiteral("QPushButton:disabled"))
+            > appQss.lastIndexOf(
                 QStringLiteral("QPushButton[primaryAction=\"true\"]:enabled")));
     QAction* differencesOnly = window.findChild<QAction*>(QStringLiteral("differencesOnlyAction"));
     QVERIFY(differencesOnly != 0);
@@ -1629,30 +1633,33 @@ void WindowTests::lightTheme()
 
     window.setThemeMode(QStringLiteral("light"));
     QVERIFY(!window.isDarkTheme());
+    QVERIFY(window.styleSheet().isEmpty());
     const apptheme::Tokens lightTk = apptheme::tokens(false);
-    QVERIFY(window.styleSheet().contains(lightTk.canvas.name(), Qt::CaseInsensitive));
-    QVERIFY(window.styleSheet().contains(lightTk.accent.name(), Qt::CaseInsensitive));
-    QVERIFY(window.styleSheet().contains(
+    const QString lightQss = qApp->styleSheet();
+    QVERIFY(lightQss.contains(lightTk.canvas.name(), Qt::CaseInsensitive));
+    QVERIFY(lightQss.contains(lightTk.accent.name(), Qt::CaseInsensitive));
+    QVERIFY(lightQss.contains(
         QStringLiteral("QCheckBox::indicator:checked")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(lightQss.contains(
         QStringLiteral(":/bfc_qss/check_white.svg")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(lightQss.contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
-    QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("}QToolButton {")));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(!lightQss.startsWith(QStringLiteral("QToolButton {")));
+    QVERIFY(!lightQss.contains(QStringLiteral("}QToolButton {")));
+    QVERIFY(lightQss.contains(
         QStringLiteral("QAbstractItemView { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(lightQss.contains(
         QStringLiteral("QHeaderView::section { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
-    QVERIFY(window.styleSheet().contains(
+    QVERIFY(lightQss.contains(
         QStringLiteral("QComboBox QAbstractItemView { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
-    QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
+    QVERIFY(lightQss.contains(QStringLiteral("QScrollBar:vertical")));
 
     window.setThemeMode(QStringLiteral("dark"));
     QVERIFY(window.isDarkTheme());
+    QVERIFY(window.styleSheet().isEmpty());
     const apptheme::Tokens darkTk = apptheme::tokens(true);
-    QVERIFY(window.styleSheet().contains(darkTk.canvas.name(), Qt::CaseInsensitive));
-    QVERIFY(window.styleSheet().contains(darkTk.accent.name(), Qt::CaseInsensitive));
+    QVERIFY(qApp->styleSheet().contains(darkTk.canvas.name(), Qt::CaseInsensitive));
+    QVERIFY(qApp->styleSheet().contains(darkTk.accent.name(), Qt::CaseInsensitive));
     QCOMPARE(navigation->property("darkMode").toBool(), true);
 
     window.setThemeMode(QStringLiteral("system"));
@@ -2263,8 +2270,9 @@ void WindowTests::fluentExperience()
     window.show();
     QCoreApplication::processEvents();
 
-    // 1. Fluent 2.0 QSS tokens: hover-expanding scrollbar + 22px pill + floating find card
-    const QString qss = window.styleSheet();
+    // 1. Fluent 2.0 QSS tokens: single-layer global QSS (CompareWindow itself stays empty)
+    QVERIFY(window.styleSheet().isEmpty());
+    const QString qss = qApp->styleSheet();
     QVERIFY(qss.contains(QStringLiteral("QScrollBar::handle:vertical:hover")));
     QVERIFY(qss.contains(QStringLiteral("min-height: 22px; max-height: 22px; border-radius: 11px;")));
     QVERIFY(qss.contains(QStringLiteral("QFrame#textFindBar, QFrame#hexSearchBar")));

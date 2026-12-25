@@ -42,6 +42,11 @@ void PreferencesBus::notifyFormatsChanged()
     emit preferencesChanged();
 }
 
+void PreferencesBus::notifySessionListChanged()
+{
+    emit sessionListChanged();
+}
+
 void PreferencesBus::notifyAllChanged()
 {
     emit formatsChanged();

@@ -390,8 +390,16 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
 void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
                                              const QString& selectedFilter)
 {
-    clearLayout(folderFilterBar_->layout());
     const bool showBar = savedFolders.size() > 1;
+    const int availW = qMax(188, (folderFilterBar_->width() > 60 ? folderFilterBar_->width() : 232) - 4);
+    const QString sig = showBar
+        ? (QString::number(availW) + QLatin1Char('|') + selectedFilter + QLatin1Char('|') + savedFolders.join(QLatin1Char('\x1f')))
+        : QStringLiteral("__hidden__");
+    if (sig == lastFolderFilterSignature_) {
+        return;
+    }
+    lastFolderFilterSignature_ = sig;
+    clearLayout(folderFilterBar_->layout());
     folderFilterBar_->setVisible(showBar);
     if (!showBar) return;
 
@@ -400,7 +408,6 @@ void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
     currentRow->setContentsMargins(0, 0, 0, 0);
     currentRow->setSpacing(4);
     vbox->addLayout(currentRow);
-    const int availW = qMax(188, (folderFilterBar_->width() > 60 ? folderFilterBar_->width() : 232) - 4);
     int rowWidth = 0;
 
     auto addPill = [&](const QString& label, const QString& filterValue) {

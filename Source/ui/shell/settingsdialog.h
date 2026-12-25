@@ -44,14 +44,17 @@ private:
     void refreshPaletteSwatches();
     void reloadFromPreferences();
     void openPalettePicker(int index);
+    void ensureFontFamiliesLoaded();
 
     QListWidget* navList_;
     QStackedWidget* pageStack_;
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
     QCheckBox* smoothScrollCheck_ = nullptr;
+    QCheckBox* singleInstanceCheck_ = nullptr;
     QComboBox* startupCombo_;
     QComboBox* monoFamilyCombo_;
+    bool fontFamiliesLoaded_ = false;
     QSlider* monoSizeSlider_;
     QLabel* monoSizeLabel_;
     QPlainTextEdit* fontPreview_;

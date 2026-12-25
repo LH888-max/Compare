@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "dropoverlay.h"
+#include "externalchangebanner.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
@@ -547,8 +548,14 @@ bool CompareWindow::eventFilter(QObject* watched, QEvent* event)
             tabTearIndex_ = -1;
         }
     }
+    if (!event) return QMainWindow::eventFilter(watched, event);
+    const QEvent::Type evType = event->type();
+    if (evType != QEvent::DragEnter && evType != QEvent::DragMove
+        && evType != QEvent::Drop && evType != QEvent::DragLeave) {
+        return QMainWindow::eventFilter(watched, event);
+    }
     QWidget* target = qobject_cast<QWidget*>(watched);
-    if (!target || !event) return QMainWindow::eventFilter(watched, event);
+    if (!target) return QMainWindow::eventFilter(watched, event);
     QWidget* owner = target;
     while (owner && owner != this) owner = owner->parentWidget();
     if (owner != this) return QMainWindow::eventFilter(watched, event);
@@ -579,24 +586,35 @@ void CompareWindow::showToast(const QString& message, const QString& actionText,
 void CompareWindow::updateTabSpinners()
 {
     if (!sessionTabs_) return;
-    bool anyBusy = false;
-    tabSpinnerAngle_ = (tabSpinnerAngle_ + 36) % 360;
-    QPixmap pm(14, 14);
-    pm.fill(Qt::transparent);
-    {
-        QPainter p(&pm);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(QPen(apptheme::accentColor(apptheme::isDark()), 2.0, Qt::SolidLine, Qt::RoundCap));
-        p.drawArc(QRectF(2.0, 2.0, 10.0, 10.0), -tabSpinnerAngle_ * 16, 250 * 16);
-    }
-    const QIcon spinIcon(pm);
+    QVector<int> busyIndices;
     for (int i = 0; i < store_->count() && i < sessionTabs_->count(); ++i) {
-        if (TabSessionStore::taskRunning(store_->at(i))) {
-            anyBusy = true;
-            sessionTabs_->setTabIcon(i, spinIcon);
-        } else {
-            sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(store_->at(i).workflowId)));
+        const auto& session = store_->at(i);
+        if (TabSessionStore::taskRunning(session)) {
+            busyIndices.append(i);
+        } else if (busySpinnerSessionIds_.remove(session.sessionId)) {
+            sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(session.workflowId)));
         }
+    }
+    const bool anyBusy = !busyIndices.isEmpty();
+    if (anyBusy) {
+        tabSpinnerAngle_ = (tabSpinnerAngle_ + 36) % 360;
+        const qreal dpr = devicePixelRatioF();
+        QPixmap pm(qRound(14 * dpr), qRound(14 * dpr));
+        pm.setDevicePixelRatio(dpr);
+        pm.fill(Qt::transparent);
+        {
+            QPainter p(&pm);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setPen(QPen(apptheme::accentColor(apptheme::isDark()), 2.0, Qt::SolidLine, Qt::RoundCap));
+            p.drawArc(QRectF(2.0, 2.0, 10.0, 10.0), -tabSpinnerAngle_ * 16, 250 * 16);
+        }
+        const QIcon spinIcon(pm);
+        for (int idx : busyIndices) {
+            busySpinnerSessionIds_.insert(store_->at(idx).sessionId);
+            sessionTabs_->setTabIcon(idx, spinIcon);
+        }
+    } else {
+        busySpinnerSessionIds_.clear();
     }
     if (tabSpinnerTimer_) {
         if (anyBusy && !tabSpinnerTimer_->isActive()) tabSpinnerTimer_->start();
@@ -824,17 +842,72 @@ void CompareWindow::showEvent(QShowEvent* event)
     if (titleBar_) titleBar_->setMaximized(isMaximized());
 }
 
+void CompareWindow::scheduleExternalFileSnapshot(const QString& sessionId)
+{
+    if (!externalChangeBanner_ || sessionId.isEmpty()) return;
+    pendingExternalSnapshotIds_.insert(sessionId);
+    if (externalSnapshotTimer_) externalSnapshotTimer_->start();
+}
+
+void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
+{
+    if (!externalChangeBanner_ || sessionId.isEmpty()) return;
+    const int idx = store_->sessionIndex(sessionId);
+    if (idx < 0 || idx >= store_->count()) return;
+    const auto& s = store_->at(idx);
+    if (!s.page || TabSessionStore::taskRunning(s)) return;
+    const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+    externalChangeBanner_->recordSnapshot(sessionId, workflowfactory::visibleSessionPaths(s.workflowId, st));
+}
+
+bool CompareWindow::checkActiveExternalChanges()
+{
+    if (!externalChangeBanner_ || !isOnWorkflowPage()) return false;
+    auto checkIdx = [this](int idx) -> bool {
+        if (idx < 0 || idx >= store_->count()) return false;
+        const auto& s = store_->at(idx);
+        if (!s.page || TabSessionStore::taskRunning(s)) return false;
+        const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+        return externalChangeBanner_->checkSession(
+            s.sessionId,
+            workflowfactory::visibleSessionPaths(s.workflowId, st),
+            TabSessionStore::pageHasUnsavedEdits(s));
+    };
+    if (checkIdx(store_->activeSessionIndex())) return true;
+    if (splitView_ && splitView_->isSplitActive()) {
+        const int secIdx = store_->sessionIndex(splitView_->secondarySessionId());
+        if (secIdx >= 0 && secIdx != store_->activeSessionIndex() && checkIdx(secIdx)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void CompareWindow::applyPreferencesToVisiblePages()
+{
+    QWidget* activePage = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    const QString secondaryId = (splitView_ && splitView_->isSplitActive())
+        ? splitView_->secondarySessionId()
+        : QString();
+    for (const auto& entry : store_->sessions()) {
+        if (!entry.contract || !entry.page) continue;
+        if (entry.page == activePage || (!secondaryId.isEmpty() && entry.sessionId == secondaryId)) {
+            entry.page->setProperty("bfcPrefsDirty", false);
+            entry.contract->applyPreferences();
+        } else {
+            entry.page->setProperty("bfcPrefsDirty", true);
+        }
+    }
+}
+
 void CompareWindow::applyStyle()
 {
     const bool dark = apptheme::isDark();
     QPixmapCache::clear();
     apptheme::syncColorScheme(apptheme::currentMode());
-    const QString qss = apptheme::buildStyleSheet(dark);
     if (qApp) {
-        qApp->setPalette(apptheme::buildPalette(dark));
-        qApp->setStyleSheet(qss);
+        apptheme::applyThemeToApplication(*qApp, dark);
     }
-    setStyleSheet(qss);
     ensureNativeFrame();
     apptheme::refreshTopLevelFrames(dark);
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
@@ -848,9 +921,7 @@ void CompareWindow::applyStyle()
         }
         sessionTabs_->update();
     }
-    for (const auto& entry : store_->sessions()) {
-        if (entry.contract) entry.contract->applyPreferences();
-    }
+    applyPreferencesToVisiblePages();
     if (menuBinder_) menuBinder_->applyPreferences();
     for (QWidget* w : findChildren<QWidget*>()) {
         if (w->property("bfcThemeAware").toBool()) w->update();

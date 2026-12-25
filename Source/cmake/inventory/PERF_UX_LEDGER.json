@@ -1,16 +1,16 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
-  "generated_at": "2026-12-25T22:27:35",
-  "total_violations": 69,
+  "generated_at": "2026-12-25T23:05:05",
+  "total_violations": 62,
   "rules": {
     "UI_DOUBLE_STYLESHEET": {
       "batch": "Batch-1",
-      "baseline_count": 2,
+      "baseline_count": 0,
       "target_count": 0
     },
     "QAPP_FILTER_LATE_TYPE_CHECK": {
       "batch": "Batch-1",
-      "baseline_count": 1,
+      "baseline_count": 0,
       "target_count": 0
     },
     "UI_TO_PLAIN_TEXT_ISEMPTY": {
@@ -50,7 +50,7 @@
     },
     "TEXT_DUPLICATE_ESC_SHORTCUT": {
       "batch": "Batch-1",
-      "baseline_count": 2,
+      "baseline_count": 0,
       "target_count": 0
     },
     "WORKFLOW_WINDOW_SCOPE_SHORTCUT": {
@@ -60,12 +60,12 @@
     },
     "SMOOTH_SCROLL_NO_SLIDER_CANCEL": {
       "batch": "Batch-1",
-      "baseline_count": 1,
+      "baseline_count": 0,
       "target_count": 0
     },
     "PAIRED_VIEW_UNFIXED_ROW_HEIGHT": {
       "batch": "Batch-1",
-      "baseline_count": 1,
+      "baseline_count": 0,
       "target_count": 0
     },
     "UNBOUNDED_TREE_EXPAND_ALL": {
@@ -75,24 +75,6 @@
     }
   },
   "findings": [
-    {
-      "rule": "UI_DOUBLE_STYLESHEET",
-      "path": "Source/ui/shell/comparewindow_events.cpp",
-      "line": 835,
-      "detail": "setStyleSheet() in shell causes duplicate QStyleSheetStyle cascade"
-    },
-    {
-      "rule": "UI_DOUBLE_STYLESHEET",
-      "path": "Source/ui/shell/comparewindow_events.cpp",
-      "line": 837,
-      "detail": "setStyleSheet() in shell causes duplicate QStyleSheetStyle cascade"
-    },
-    {
-      "rule": "QAPP_FILTER_LATE_TYPE_CHECK",
-      "path": "Source/ui/shell/windowdroprouter.cpp",
-      "line": 155,
-      "detail": "dropWorkflowPage runs before event->type() early-exit"
-    },
     {
       "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
       "path": "Source/ui/text/textmergepage_conflicts.cpp",
@@ -430,18 +412,6 @@
       "detail": "uncached O(D) loop over diffMarks_ inside paintEvent()"
     },
     {
-      "rule": "TEXT_DUPLICATE_ESC_SHORTCUT",
-      "path": "Source/ui/text/textcomparepage.cpp",
-      "line": 521,
-      "detail": "TextComparePage registers multiple active Key_Escape QShortcuts (ambiguous Esc)"
-    },
-    {
-      "rule": "TEXT_DUPLICATE_ESC_SHORTCUT",
-      "path": "Source/ui/text/textmergepage.cpp",
-      "line": 470,
-      "detail": "TextMergePage + TextFindBar register duplicate active Key_Escape QShortcuts"
-    },
-    {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
       "path": "Source/ui/folder/foldermergepage.cpp",
       "line": 504,
@@ -456,13 +426,13 @@
     {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
       "path": "Source/ui/kit/pairedresultview.cpp",
-      "line": 387,
+      "line": 390,
       "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
     },
     {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
       "path": "Source/ui/kit/pairedresultview.cpp",
-      "line": 388,
+      "line": 391,
       "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
     },
     {
@@ -470,18 +440,6 @@
       "path": "Source/ui/text/textmergepage.cpp",
       "line": 192,
       "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
-    },
-    {
-      "rule": "SMOOTH_SCROLL_NO_SLIDER_CANCEL",
-      "path": "Source/ui/kit/smoothscroll.cpp",
-      "line": 32,
-      "detail": "SmoothScrollAnimator does not stop on QScrollBar::sliderPressed"
-    },
-    {
-      "rule": "PAIRED_VIEW_UNFIXED_ROW_HEIGHT",
-      "path": "Source/ui/kit/pairedresultview.cpp",
-      "line": 336,
-      "detail": "configureTable() missing verticalHeader()->setSectionResizeMode(QHeaderView::Fixed)"
     },
     {
       "rule": "UNBOUNDED_TREE_EXPAND_ALL",

@@ -449,7 +449,8 @@ void WindowTests::settingsScope()
         QCOMPARE(nav->bgCanvas(), apptheme::tokens(true).canvas);
         QVERIFY(nav->isDarkMode());
     }
-    QTRY_VERIFY(window.styleSheet().contains(
+    QVERIFY(window.styleSheet().isEmpty());
+    QTRY_VERIFY(qApp->styleSheet().contains(
         apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
     QSettings settings = settingsstore::open();
     settings.sync();

@@ -8,6 +8,7 @@
 #include "preferencesbus.h"
 #include "segmentedgroup.h"
 #include "sessiondefaults.h"
+#include "settingsstore.h"
 #include "toggleswitch.h"
 
 #include <QAbstractItemView>
@@ -119,27 +120,15 @@ QScrollArea* wrapPageInScrollArea(QWidget* content, QWidget* parent)
     return scroll;
 }
 
-QWidget* shortcutCard(const QString& title,
-                      const QVector<QPair<QString, QString>>& rows,
-                      QWidget* parent)
+const QVector<apptheme::DiffColorRole>& orderedDiffRoles()
 {
-    QVBoxLayout* cardLayout = nullptr;
-    QWidget* card = makeCard(title, parent, &cardLayout);
-    QGridLayout* grid = new QGridLayout();
-    grid->setHorizontalSpacing(12);
-    grid->setVerticalSpacing(8);
-    for (int i = 0; i < rows.size(); ++i) {
-        QLabel* keyCap = new QLabel(rows.at(i).first, card);
-        keyCap->setProperty("role", QStringLiteral("keyCap"));
-        keyCap->setFont(apptheme::monoFont(9));
-        QLabel* desc = new QLabel(rows.at(i).second, card);
-        desc->setWordWrap(true);
-        grid->addWidget(keyCap, i, 0, Qt::AlignLeft | Qt::AlignVCenter);
-        grid->addWidget(desc, i, 1, Qt::AlignLeft | Qt::AlignVCenter);
-    }
-    grid->setColumnStretch(1, 1);
-    cardLayout->addLayout(grid);
-    return card;
+    static const QVector<apptheme::DiffColorRole> kRoles = {
+        apptheme::DiffColorRole::Equal, apptheme::DiffColorRole::Different,
+        apptheme::DiffColorRole::LeftOnly, apptheme::DiffColorRole::RightOnly,
+        apptheme::DiffColorRole::Conflict, apptheme::DiffColorRole::MinorDiff,
+        apptheme::DiffColorRole::Moved
+    };
+    return kRoles;
 }
 
 } // namespace
@@ -371,42 +360,13 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     monoFamilyCombo_->setObjectName(QStringLiteral("settingsMonoFamily"));
     monoFamilyCombo_->addItem(text("自动推荐（Cascadia Mono 优先）"), QString());
-    const QStringList allFamilies = QFontDatabase::families();
-    const QStringList preferred = {
-        QStringLiteral("Cascadia Mono"),
-        QStringLiteral("JetBrains Mono"),
-        QStringLiteral("Consolas"),
-        QStringLiteral("Sarasa Mono SC"),
-        QStringLiteral("Fira Code"),
-        QStringLiteral("Courier New")
-    };
-    QSet<QString> addedLower;
-    for (const QString& fam : preferred) {
-        if (allFamilies.contains(fam, Qt::CaseInsensitive)) {
-            monoFamilyCombo_->addItem(fam, fam);
-            addedLower.insert(fam.toLower());
-        }
-    }
-    QStringList extraFixed;
-    for (const QString& fam : allFamilies) {
-        if (fam.startsWith(QLatin1Char('@')) || addedLower.contains(fam.toLower())) {
-            continue;
-        }
-        if (QFontDatabase::isFixedPitch(fam)) {
-            extraFixed.append(fam);
-            addedLower.insert(fam.toLower());
-        }
-    }
-    extraFixed.sort(Qt::CaseInsensitive);
-    for (const QString& fam : extraFixed) {
-        monoFamilyCombo_->addItem(fam, fam);
-    }
     const QString savedFam = apptheme::monoFontFamily();
-    if (!savedFam.isEmpty() && monoFamilyCombo_->findData(savedFam) < 0) {
+    if (!savedFam.isEmpty()) {
         monoFamilyCombo_->addItem(savedFam, savedFam);
+        monoFamilyCombo_->setCurrentIndex(1);
+    } else {
+        monoFamilyCombo_->setCurrentIndex(0);
     }
-    const int famIdx = monoFamilyCombo_->findData(savedFam);
-    monoFamilyCombo_->setCurrentIndex(famIdx >= 0 ? famIdx : 0);
     monoFamilyCombo_->setAccessibleName(text("等宽字体族"));
     fontForm->addRow(text("等宽字体："), monoFamilyCombo_);
 
@@ -466,6 +426,15 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupCombo_->setToolTip(text("无命令行参数直接打开 Compare 时进入的默认页面。"));
     startupForm->addRow(text("默认启动页："), startupCombo_);
     startupCardLayout->addLayout(startupForm);
+    startupCardLayout->addWidget(makeDivider(startupCard));
+    singleInstanceCheck_ = new ToggleSwitch(startupCard);
+    singleInstanceCheck_->setObjectName(QStringLiteral("settingsSingleInstance"));
+    singleInstanceCheck_->setChecked(apptheme::singleInstance());
+    singleInstanceCheck_->setToolTip(text("开启后，从资源管理器右键或外部命令发起对比时，默认在已有窗口新建标签页。"));
+    startupCardLayout->addWidget(makeSettingRow(
+        text("单实例标签复用"),
+        text("从资源管理器右键或外部命令再次打开时，优先在现有主窗口新建标签"),
+        singleInstanceCheck_, startupCard));
     QLabel* routeHint = new QLabel(
         text("从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。"),
         startupCard);
@@ -691,8 +660,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     });
     addNav(text("工具集成与配置"), apptheme::IconId::Settings, integrationPage_);
 
-    connect(navList_, &QListWidget::currentRowChanged,
-            pageStack_, &QStackedWidget::setCurrentIndex);
+    connect(navList_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row == 1) {
+            ensureFontFamiliesLoaded();
+        }
+        pageStack_->setCurrentIndex(row);
+    });
     navList_->setCurrentRow(0);
 
     QDialogButtonBox* buttons = new QDialogButtonBox(
@@ -739,6 +712,53 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
 }
 
+void SettingsDialog::ensureFontFamiliesLoaded()
+{
+    if (fontFamiliesLoaded_ || !monoFamilyCombo_) {
+        return;
+    }
+    fontFamiliesLoaded_ = true;
+    const QString currentFam = monoFamilyCombo_->currentData().toString();
+    const QSignalBlocker blocker(monoFamilyCombo_);
+    monoFamilyCombo_->clear();
+    monoFamilyCombo_->addItem(text("自动推荐（Cascadia Mono 优先）"), QString());
+    const QStringList allFamilies = QFontDatabase::families();
+    const QStringList preferred = {
+        QStringLiteral("Cascadia Mono"),
+        QStringLiteral("JetBrains Mono"),
+        QStringLiteral("Consolas"),
+        QStringLiteral("Sarasa Mono SC"),
+        QStringLiteral("Fira Code"),
+        QStringLiteral("Courier New")
+    };
+    QSet<QString> addedLower;
+    for (const QString& fam : preferred) {
+        if (allFamilies.contains(fam, Qt::CaseInsensitive)) {
+            monoFamilyCombo_->addItem(fam, fam);
+            addedLower.insert(fam.toLower());
+        }
+    }
+    QStringList extraFixed;
+    for (const QString& fam : allFamilies) {
+        if (fam.startsWith(QLatin1Char('@')) || addedLower.contains(fam.toLower())) {
+            continue;
+        }
+        if (QFontDatabase::isFixedPitch(fam)) {
+            extraFixed.append(fam);
+            addedLower.insert(fam.toLower());
+        }
+    }
+    extraFixed.sort(Qt::CaseInsensitive);
+    for (const QString& fam : extraFixed) {
+        monoFamilyCombo_->addItem(fam, fam);
+    }
+    if (!currentFam.isEmpty() && monoFamilyCombo_->findData(currentFam) < 0) {
+        monoFamilyCombo_->addItem(currentFam, currentFam);
+    }
+    const int idx = monoFamilyCombo_->findData(currentFam);
+    monoFamilyCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+}
+
 void SettingsDialog::updateFontPreview()
 {
     const int pt = monoSizeSlider_->value();
@@ -767,6 +787,9 @@ void SettingsDialog::saveAppearanceSettings()
     }
     if (startupCombo_) {
         apptheme::setStartupPage(startupCombo_->currentData().toString());
+    }
+    if (singleInstanceCheck_) {
+        apptheme::setSingleInstance(singleInstanceCheck_->isChecked());
     }
     if (monoFamilyCombo_) {
         apptheme::setMonoFontFamily(monoFamilyCombo_->currentData().toString());
@@ -933,76 +956,40 @@ void SettingsDialog::refreshPaletteSwatches()
 
 void SettingsDialog::savePaletteAndShortcuts()
 {
-    const QVector<apptheme::DiffColorRole> roles = {
-        apptheme::DiffColorRole::Equal,
-        apptheme::DiffColorRole::Different,
-        apptheme::DiffColorRole::LeftOnly,
-        apptheme::DiffColorRole::RightOnly,
-        apptheme::DiffColorRole::Conflict,
-        apptheme::DiffColorRole::MinorDiff,
-        apptheme::DiffColorRole::Moved
-    };
+    const auto& roles = orderedDiffRoles();
     if (paletteDirtyLight_) {
-        for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
+        for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i)
             apptheme::setDiffColor(roles.at(i), pendingDiffColorsLight_.at(i), false);
-        }
     }
     if (paletteDirtyDark_) {
-        for (int i = 0; i < roles.size() && i < pendingDiffColorsDark_.size(); ++i) {
+        for (int i = 0; i < roles.size() && i < pendingDiffColorsDark_.size(); ++i)
             apptheme::setDiffColor(roles.at(i), pendingDiffColorsDark_.at(i), true);
-        }
     }
     for (int i = 0; i < shortcutIds_.size() && i < shortcutEdits_.size(); ++i) {
         const QString seq = shortcutEdits_.at(i)->keySequence().toString(QKeySequence::PortableText).trimmed();
-        if (!seq.isEmpty()) {
-            apptheme::setCustomShortcut(shortcutIds_.at(i), seq);
-        }
+        if (!seq.isEmpty()) apptheme::setCustomShortcut(shortcutIds_.at(i), seq);
     }
 }
 
 void SettingsDialog::reloadFromPreferences()
 {
-    if (themeCombo_) {
-        const int idx = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode()));
-        themeCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
-    }
-    if (accentCombo_) {
-        const int idx = accentCombo_->findData(apptheme::accentModeKey(apptheme::currentAccentMode()));
-        accentCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
-    }
-    if (smoothScrollCheck_) {
-        smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
-    }
-    if (startupCombo_) {
-        const int idx = startupCombo_->findData(apptheme::startupPage());
-        startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
-    }
+    if (themeCombo_) { const int idx = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode())); themeCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
+    if (accentCombo_) { const int idx = accentCombo_->findData(apptheme::accentModeKey(apptheme::currentAccentMode())); accentCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
+    if (smoothScrollCheck_) smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
+    if (startupCombo_) { const int idx = startupCombo_->findData(apptheme::startupPage()); startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
+    if (singleInstanceCheck_) singleInstanceCheck_->setChecked(apptheme::singleInstance());
     if (monoFamilyCombo_) {
         const QString fam = apptheme::monoFontFamily();
-        if (!fam.isEmpty() && monoFamilyCombo_->findData(fam) < 0) {
-            monoFamilyCombo_->addItem(fam, fam);
-        }
+        if (!fam.isEmpty() && monoFamilyCombo_->findData(fam) < 0) monoFamilyCombo_->addItem(fam, fam);
         const int idx = monoFamilyCombo_->findData(fam);
         monoFamilyCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
     }
-    if (monoSizeSlider_) {
-        monoSizeSlider_->setValue(apptheme::monoFontSize());
-    }
+    if (monoSizeSlider_) monoSizeSlider_->setValue(apptheme::monoFontSize());
     updateFontPreview();
 
-    const QVector<apptheme::DiffColorRole> roles = {
-        apptheme::DiffColorRole::Equal,
-        apptheme::DiffColorRole::Different,
-        apptheme::DiffColorRole::LeftOnly,
-        apptheme::DiffColorRole::RightOnly,
-        apptheme::DiffColorRole::Conflict,
-        apptheme::DiffColorRole::MinorDiff,
-        apptheme::DiffColorRole::Moved
-    };
+    const auto& roles = orderedDiffRoles();
     for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
         pendingDiffColorsLight_[i] = apptheme::diffColor(roles.at(i), false);
-    }
-    for (int i = 0; i < roles.size() && i < pendingDiffColorsDark_.size(); ++i) {
         pendingDiffColorsDark_[i] = apptheme::diffColor(roles.at(i), true);
     }
     paletteDirtyLight_ = false;
@@ -1035,9 +1022,27 @@ void SettingsDialog::accept()
         QMessageBox::warning(this, text("快捷键冲突"), shortcutConflictLabel_->text());
         return;
     }
-    saveAppearanceSettings();
-    saveFormatSettings();
-    savePaletteAndShortcuts();
-    PreferencesBus::instance().notifyAllChanged();
+    const apptheme::Mode prevMode = apptheme::currentMode();
+    const apptheme::AccentMode prevAccent = apptheme::currentAccentMode();
+    const QString prevFontFam = apptheme::monoFontFamily();
+    const int prevFontSize = apptheme::monoFontSize();
+    {
+        const settingsstore::BatchWriteScope batch;
+        saveAppearanceSettings();
+        saveFormatSettings();
+        savePaletteAndShortcuts();
+    }
+    auto& bus = PreferencesBus::instance();
+    bus.notifyFormatsChanged();
+    if (apptheme::currentMode() != prevMode || apptheme::currentAccentMode() != prevAccent) {
+        bus.notifyThemeChanged();
+    }
+    if (paletteDirtyLight_ || paletteDirtyDark_) {
+        bus.notifyPaletteChanged();
+    }
+    if (apptheme::monoFontFamily() != prevFontFam || apptheme::monoFontSize() != prevFontSize) {
+        bus.notifyFontChanged();
+    }
+    bus.notifyShortcutsChanged();
     QDialog::accept();
 }

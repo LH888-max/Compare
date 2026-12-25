@@ -3,6 +3,7 @@
 
 #include "compareworkspace.h"
 
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QRect>
@@ -130,8 +131,21 @@ signals:
     void sessionTabChanged(int index);
 
 private:
+    struct CachedSessionMeta {
+        qint64 mtimeMs = 0;
+        qint64 fileSize = -1;
+        bool valid = false;
+        QString title;
+        QString subtitle;
+        QString leftPath;
+        QString rightPath;
+        QString type;
+        bool locked = false;
+    };
+
     QVector<OpenSession> sessions_;
     QString activeSessionId_;
+    mutable QHash<QString, CachedSessionMeta> sessionMetaCache_;
 };
 
 #endif // TABSESSIONSTORE_H

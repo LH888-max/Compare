@@ -510,15 +510,28 @@ TextComparePage::TextComparePage(const QString& leftPath,
         this,
         [this](bool rep) { edit_->showFindBar(rep); },
         [this](bool back) { if (findBar_->isVisible() && !findBar_->needle().isEmpty()) edit_->runFind(back); else edit_->showFindBar(false); },
-        [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
-        [this]() {
-            if (edit_->manualAlignmentPending()) { edit_->cancelPendingManualAlignment(); syncAlign(); statusLabel_->setText(text("已取消手动对齐。")); return; }
-            if (findBar_->isVisible()) { findBar_->closeBar(); return; }
-            if (advancedButton_->isChecked()) advancedButton_->setChecked(false);
-        });
+        [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); });
 
     workflowux::configureExport(exportButton_, text("当前文本差异及完整比较结果"));
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_, previousDifferenceButton_, nextDifferenceButton_);
+    workflowux::installStandardShortcuts(
+        this, startButton_, cancelButton_, previousDifferenceButton_, nextDifferenceButton_,
+        [this]() {
+            if (edit_->manualAlignmentPending()) {
+                edit_->cancelPendingManualAlignment();
+                syncAlign();
+                statusLabel_->setText(text("已取消手动对齐。"));
+                return true;
+            }
+            if (findBar_->isVisible()) {
+                findBar_->closeBar();
+                return true;
+            }
+            if (advancedButton_->isChecked()) {
+                advancedButton_->setChecked(false);
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {leftPreview_, rightPreview_, vw.detailAlignView});
     textcomparewidgets::installShellActionTags(tbBtns, acts_.recompare, acts_.swap, acts_.prevDiff, acts_.nextDiff, acts_.filter);
     leftLineDetailLabel_->setText(text("» -")); rightLineDetailLabel_->setText(text("» -"));

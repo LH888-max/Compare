@@ -372,8 +372,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     brandIconLabel_->setFixedSize(32, 32);
     brandIconLabel_->setScaledContents(true);
     brandIconLabel_->setProperty("source", QUrl(QStringLiteral("qrc:/app/app_icon_1024.png")));
-    brandIconLabel_->setPixmap(QPixmap(QStringLiteral(":/app/app_icon_1024.png"))
-                                   .scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    brandIconLabel_->setPixmap(QIcon(QStringLiteral(":/app/app_icon.ico")).pixmap(QSize(32, 32)));
     headerRow->addWidget(brandIconLabel_, 0, Qt::AlignVCenter);
 
     auto* titleCol = new QVBoxLayout();
@@ -745,6 +744,11 @@ void HomePageWidget::refreshSessions()
 
 void HomePageWidget::syncUiState()
 {
+    if (!isVisible()) {
+        uiSyncDirty_ = true;
+        return;
+    }
+    uiSyncDirty_ = false;
     const QVariantMap entry = selectedSessionEntry();
     const bool hasSel = !entry.isEmpty();
     if (sessionRail_) {
@@ -855,7 +859,17 @@ void HomePageWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     const int railW = qBound(232, static_cast<int>(width() * 0.23), 272);
-    if (sessionRail_) sessionRail_->setFixedWidth(railW);
+    if (sessionRail_ && sessionRail_->width() != railW) {
+        sessionRail_->setFixedWidth(railW);
+    }
     const int contentW = qMax(260, qMin(width() - railW - 48, 980));
     rebuildGridsForWidth(contentW);
+}
+
+void HomePageWidget::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    if (uiSyncDirty_) {
+        syncUiState();
+    }
 }
