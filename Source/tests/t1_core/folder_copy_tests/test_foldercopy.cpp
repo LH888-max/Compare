@@ -7,6 +7,9 @@
 #include <QTemporaryDir>
 
 #include <iostream>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -101,6 +104,31 @@ int main(int argc, char* argv[])
         QVector<foldercopy::CopyOperation>() << missingOperation, 4);
     failures += !require(!missing.ok && !missing.error.isEmpty(),
                          "missing source should return a diagnostic");
+
+#ifdef Q_OS_WIN
+    // v7.8.0: NTFS attribute preservation across atomic copy
+    {
+        const QString attrSrc = directory.filePath(QStringLiteral("hidden_src.bin"));
+        const QString attrDst = directory.filePath(QStringLiteral("hidden_dst.bin"));
+        failures += !require(writeFile(attrSrc, QByteArray("ntfs-attrs-test")),
+                             "attribute source fixture should be written");
+        const std::wstring wSrc = QDir::toNativeSeparators(attrSrc).toStdWString();
+        const std::wstring wDst = QDir::toNativeSeparators(attrDst).toStdWString();
+        SetFileAttributesW(wSrc.c_str(), FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_ARCHIVE);
+        foldercopy::CopyOperation attrOp;
+        attrOp.sourcePath = attrSrc;
+        attrOp.destinationPath = attrDst;
+        attrOp.relativePath = QStringLiteral("hidden_dst.bin");
+        const foldercopy::CopyResult attrRes = foldercopy::copyFilesAtomically(
+            QVector<foldercopy::CopyOperation>() << attrOp, 64);
+        const DWORD dstAttrs = GetFileAttributesW(wDst.c_str());
+        SetFileAttributesW(wSrc.c_str(), FILE_ATTRIBUTE_NORMAL);
+        SetFileAttributesW(wDst.c_str(), FILE_ATTRIBUTE_NORMAL);
+        failures += !require(attrRes.ok && dstAttrs != INVALID_FILE_ATTRIBUTES
+                                 && (dstAttrs & FILE_ATTRIBUTE_HIDDEN) != 0,
+                             "copyFilesAtomically should preserve NTFS Hidden attribute on Windows");
+    }
+#endif
 
     if (failures == 0) {
         std::cout << "All folder copy tests passed" << std::endl;

@@ -187,6 +187,35 @@ int main(int argc, char* argv[])
     failures += !require(result.canceled && !result.ok,
                          "executable comparison should honor cancellation before reading");
 
+    // v7.8.0: Lightweight PE FileVersion extraction (readPeFileVersionFast)
+    {
+        QString fastVer;
+        failures += !require(executablecompare::readPeFileVersionFast(leftPath, &fastVer)
+                                 && fastVer == QStringLiteral("1.2.3.4"),
+                             "readPeFileVersionFast should extract fixed PE FileVersion 1.2.3.4");
+#ifdef Q_OS_WIN
+        const QDir sysDir(QDir(qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows")))
+                              .filePath(QStringLiteral("System32")));
+        const QString k32 = sysDir.filePath(QStringLiteral("kernel32.dll"));
+        if (QFileInfo::exists(k32)) {
+            QString k32Ver;
+            failures += !require(executablecompare::readPeFileVersionFast(k32, &k32Ver)
+                                     && k32Ver.count(QLatin1Char('.')) == 3,
+                                 "readPeFileVersionFast should extract 4-part version from system kernel32.dll");
+        }
+#endif
+        QString badVer = QStringLiteral("stale");
+        failures += !require(!executablecompare::readPeFileVersionFast(invalidPath, &badVer)
+                                 && badVer.isEmpty(),
+                             "readPeFileVersionFast should reject non-PE file and clear output");
+        failures += !require(!executablecompare::readPeFileVersionFast(
+                                 directory.filePath(QStringLiteral("missing.exe")), &badVer),
+                             "readPeFileVersionFast should return false for missing file");
+        failures += !require(!executablecompare::readPeFileVersionFast(QString(), &badVer)
+                                 && !executablecompare::readPeFileVersionFast(leftPath, nullptr),
+                             "readPeFileVersionFast should guard empty path and null output safely");
+    }
+
     if (failures == 0) {
         std::cout << "All executable comparer tests passed" << std::endl;
     }

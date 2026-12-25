@@ -21,7 +21,9 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <mutex>
 #include <thread>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -447,20 +449,43 @@ bool createSmallFiles(const QString& root, int count, int diffStride, int orphan
     }
     const QByteArray baseBody(128, 'A');
     const QByteArray diffBody(128, 'B');
-    for (int i = 0; i < count; ++i) {
-        const QString sub = QStringLiteral("d%1/f%2.txt")
-            .arg(i % buckets, 2, 10, QLatin1Char('0'))
-            .arg(i, 6, 10, QLatin1Char('0'));
-        QFile file(rootDir.filePath(sub));
-        if (!file.open(QIODevice::WriteOnly)) {
-            if (error) *error = file.errorString();
-            return false;
+    const int threads = count >= 10000 ? 4 : 1;
+    std::atomic_bool failed{false};
+    QString workerError;
+    std::mutex errMutex;
+    const auto workerFn = [&](int tid) {
+        const QDir localRoot(root);
+        for (int i = tid; i < count; i += threads) {
+            if (failed.load(std::memory_order_relaxed)) return;
+            const QString sub = QStringLiteral("d%1/f%2.txt")
+                .arg(i % buckets, 2, 10, QLatin1Char('0'))
+                .arg(i, 6, 10, QLatin1Char('0'));
+            QFile file(localRoot.filePath(sub));
+            if (!file.open(QIODevice::WriteOnly)) {
+                std::lock_guard<std::mutex> lock(errMutex);
+                if (!failed.exchange(true)) workerError = file.errorString();
+                return;
+            }
+            const QByteArray& payload = (diffStride > 0 && (i % diffStride == 0)) ? diffBody : baseBody;
+            if (file.write(payload) != payload.size()) {
+                std::lock_guard<std::mutex> lock(errMutex);
+                if (!failed.exchange(true)) workerError = file.errorString();
+                return;
+            }
         }
-        const QByteArray& payload = (diffStride > 0 && (i % diffStride == 0)) ? diffBody : baseBody;
-        if (file.write(payload) != payload.size()) {
-            if (error) *error = file.errorString();
-            return false;
+    };
+    if (threads == 1) {
+        workerFn(0);
+    } else {
+        std::vector<std::jthread> pool;
+        pool.reserve(static_cast<size_t>(threads));
+        for (int t = 0; t < threads; ++t) {
+            pool.emplace_back(workerFn, t);
         }
+    }
+    if (failed.load()) {
+        if (error) *error = workerError;
+        return false;
     }
     for (int j = 0; j < orphanCount; ++j) {
         QFile file(rootDir.filePath(QStringLiteral("d00/orphan_%1.txt").arg(j)));
@@ -613,8 +638,8 @@ int main(int argc, char* argv[])
     if (parser.isSet(folderFilesOption)) {
         bool countOk = false;
         const int fileCount = parser.value(folderFilesOption).toInt(&countOk);
-        if (!countOk || fileCount < 100 || fileCount > 200000) {
-            qCritical("folder-files must be 100..200000");
+        if (!countOk || fileCount < 100 || fileCount > 1000000) {
+            qCritical("folder-files must be 100..1000000");
             return 2;
         }
         QDir outDir(QFileInfo(parser.value(outputOption)).absoluteFilePath());

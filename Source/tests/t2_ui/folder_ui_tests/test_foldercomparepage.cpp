@@ -1,4 +1,5 @@
 #include "foldercomparepage.h"
+#include "folderadvancedfilterdialog.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
 #include "foldersync.h"
@@ -9,10 +10,13 @@
 #include <QBrush>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTimeEdit>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QDropEvent>
 #include <QEventLoop>
 #include <QFile>
+#include <QGroupBox>
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
@@ -1287,6 +1291,129 @@ int main(int argc, char* argv[])
         failures += !require(item.valid() && !item.rightPath.isEmpty()
                                  && item.rightPath.endsWith(QStringLiteral("item_new.txt")),
                              "alignment override in FolderComparePage must pair item_old.txt with item_new.txt");
+    }
+
+    // v7.8.0: Advanced Filter Dialog (zero QGroupBox / zero inline QSS), Session Persistence,
+    // Session Scan Cache reuse vs F5 refresh, Quick Select (diffs/newer/orphans), and Pro Dimensions.
+    {
+        FolderAdvancedFilterConfig initCfg;
+        initCfg.minFileSizeBytes = 2048;
+        initCfg.maxFileSizeBytes = 1048576;
+        initCfg.minModifiedMs = QDateTime(QDate(2024, 1, 1), QTime(0, 0), Qt::UTC).toMSecsSinceEpoch();
+        initCfg.maxModifiedMs = QDateTime(QDate(2026, 12, 31), QTime(23, 59), Qt::UTC).toMSecsSinceEpoch();
+        initCfg.attributeFilter.includeMask = foldercompare::AttrReadOnly;
+        initCfg.attributeFilter.excludeMask = foldercompare::AttrHidden;
+
+        FolderAdvancedFilterDialog fltDlg(initCfg);
+        fltDlg.show();
+        QApplication::processEvents();
+        const FolderAdvancedFilterConfig roundCfg = fltDlg.config();
+        failures += !require(fltDlg.findChild<QGroupBox*>() == nullptr
+                             && roundCfg.minFileSizeBytes == 2048
+                             && roundCfg.maxFileSizeBytes == 1048576
+                             && roundCfg.attributeFilter.includeMask == foldercompare::AttrReadOnly
+                             && roundCfg.attributeFilter.excludeMask == foldercompare::AttrHidden,
+                             "FolderAdvancedFilterDialog must use zero QGroupBox and round-trip size/date/attribute config");
+        if (auto* resetBtn = fltDlg.findChild<QPushButton*>(QStringLiteral("folderFilterResetButton"))) {
+            resetBtn->click();
+            QApplication::processEvents();
+            failures += !require(!fltDlg.config().isActive(),
+                                 "FolderAdvancedFilterDialog reset button must clear all constraints");
+        } else {
+            failures += !require(false, "folderFilterResetButton should exist");
+        }
+        fltDlg.close();
+
+        QTemporaryDir v78Dir;
+        failures += !require(v78Dir.isValid(), "v7.8.0 UI temp dir");
+        const QString uLeft = v78Dir.filePath(QStringLiteral("L"));
+        const QString uRight = v78Dir.filePath(QStringLiteral("R"));
+        QDir().mkpath(uLeft);
+        QDir().mkpath(uRight);
+        failures += !require(
+            writeFile(uLeft + QStringLiteral("/small.txt"), QByteArray(5, 'a'))
+                && writeFile(uRight + QStringLiteral("/small.txt"), QByteArray(5, 'a'))
+                && writeFile(uLeft + QStringLiteral("/diff.txt"), QByteArray(120, 'L'))
+                && writeFile(uRight + QStringLiteral("/diff.txt"), QByteArray(140, 'R'))
+                && writeFile(uLeft + QStringLiteral("/only_l.txt"), QByteArray(100, '1'))
+                && writeFile(uRight + QStringLiteral("/only_r.txt"), QByteArray(100, '2')),
+            "v7.8.0 UI folder fixtures");
+
+        FolderComparePage proPage;
+        auto* attrChk = proPage.findChild<QCheckBox*>(QStringLiteral("folderCompareAttributes"));
+        auto* symChk = proPage.findChild<QCheckBox*>(QStringLiteral("folderCompareSymlinks"));
+        auto* verChk = proPage.findChild<QCheckBox*>(QStringLiteral("folderCompareFileVersions"));
+        auto* advFltBtn = proPage.findChild<QPushButton*>(QStringLiteral("folderAdvancedFiltersButton"));
+        failures += !require(attrChk && symChk && verChk && advFltBtn,
+                             "v7.8.0 pro dimension checkboxes and advanced filter button must be discoverable");
+
+        proPage.setInputPath(false, uLeft);
+        proPage.setInputPath(true, uRight);
+        if (attrChk) attrChk->setChecked(true);
+        if (symChk) symChk->setChecked(true);
+        if (verChk) verChk->setChecked(true);
+        proPage.setAdvancedFilterConfig(initCfg);
+
+        const QJsonObject savedV78 = proPage.sessionState();
+        FolderComparePage restoredV78;
+        QString errV78;
+        failures += !require(restoredV78.restoreState(savedV78, &errV78)
+                             && restoredV78.findChild<QCheckBox*>(QStringLiteral("folderCompareAttributes"))->isChecked()
+                             && restoredV78.findChild<QCheckBox*>(QStringLiteral("folderCompareSymlinks"))->isChecked()
+                             && restoredV78.findChild<QCheckBox*>(QStringLiteral("folderCompareFileVersions"))->isChecked()
+                             && restoredV78.advancedFilterConfig().minFileSizeBytes == 2048
+                             && restoredV78.advancedFilterConfig().attributeFilter.includeMask == foldercompare::AttrReadOnly
+                             && restoredV78.advancedFilterConfig().attributeFilter.excludeMask == foldercompare::AttrHidden,
+                             "v7.8.0 pro options and advanced filters must round-trip via sessionState/restoreState");
+
+        // Live compare + session scan cache hit on filter toggle + F5 refresh bypass
+        FolderComparePage cachePage;
+        cachePage.setInputPath(false, uLeft);
+        cachePage.setInputPath(true, uRight);
+        cachePage.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !cachePage.busy(); }, 5000),
+                             "initial v7.8.0 compare should complete");
+        failures += !require(cachePage.findByRel(QStringLiteral("small.txt")).valid()
+                             && cachePage.findByRel(QStringLiteral("diff.txt")).valid()
+                             && cachePage.findByRel(QStringLiteral("only_l.txt")).valid()
+                             && cachePage.findByRel(QStringLiteral("only_r.txt")).valid(),
+                             "initial compare should display all 4 entries");
+
+        // Quick-select commands: differences, all orphans
+        failures += !require(cachePage.selectDifferences() == 1
+                             && cachePage.selectAllOrphans() == 2,
+                             "selectDifferences and selectAllOrphans should select exact matching rows");
+
+        // Write a disk probe and toggle includeHidden (which triggers reapplyFiltersFromCache)
+        failures += !require(writeFile(uLeft + QStringLiteral("/post_cache.txt"), QByteArray(100, 'P')),
+                             "write post-cache UI probe");
+        const int hitsBefore = cachePage.scanCacheHits();
+        if (auto* hidChk = cachePage.findChild<QCheckBox*>(QStringLiteral("folderIncludeHidden"))) {
+            hidChk->setChecked(false);
+        }
+        failures += !require(QTest::qWaitFor([&]() { return !cachePage.busy(); }, 5000),
+                             "cached filter toggle recompare should complete");
+        failures += !require(cachePage.scanCacheHits() > hitsBefore
+                             && !cachePage.findByRel(QStringLiteral("post_cache.txt")).valid(),
+                             "toggling filter option should hit session scan cache without re-walking disk");
+
+        // F5 / recompare() must bypass scan cache and discover post_cache.txt
+        cachePage.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !cachePage.busy(); }, 5000),
+                             "F5 recompare should complete");
+        failures += !require(cachePage.findByRel(QStringLiteral("post_cache.txt")).valid(),
+                             "manual F5 recompare must bypass scan cache and pick up new files");
+
+        // Apply size filter >= 50 bytes -> small.txt (5 bytes) filtered out
+        FolderAdvancedFilterConfig sizeOnlyCfg;
+        sizeOnlyCfg.minFileSizeBytes = 50;
+        cachePage.setAdvancedFilterConfig(sizeOnlyCfg);
+        cachePage.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !cachePage.busy(); }, 5000),
+                             "size-filtered compare should complete");
+        failures += !require(!cachePage.findByRel(QStringLiteral("small.txt")).valid()
+                             && cachePage.findByRel(QStringLiteral("diff.txt")).valid(),
+                             "minFileSizeBytes=50 must hide 5-byte small.txt while keeping 120-byte diff.txt");
     }
 
     if (failures == 0) {
