@@ -170,6 +170,15 @@ int executeSingleCommand(const QStringList& tokens,
                 state->folderOpts.compareModifiedTimes = false;
             } else if (tok == QLatin1String("rules-based")) {
                 state->folderOpts.compareRules = true;
+            } else if (tok == QLatin1String("versions")) {
+                state->folderOpts.compareFileVersions = true;
+                state->folderOpts.versionExtractor = executablecompare::readPeFileVersionFast;
+            } else if (tok == QLatin1String("attributes")) {
+                state->folderOpts.compareAttributes = true;
+            } else if (tok == QLatin1String("symlinks")) {
+                state->folderOpts.compareSymlinks = true;
+            } else if (tok == QLatin1String("unsorted")) {
+                state->textOpts.alignMode = textcompare::AlignMode::Unsorted;
             } else if (tok == QLatin1String("ignore-case")) {
                 state->textOpts.ignoreCase = true;
             } else if (tok == QLatin1String("ignore-whitespace")) {

@@ -23,7 +23,7 @@ QString routeFiles(const QString& leftPath, const QString& rightPath)
         if (wf == QLatin1String(workflowid::kTable)) {
             const QString ext = QFileInfo(routeLeft).suffix().toLower();
             if (ext != QLatin1String("xlsx") && ext != QLatin1String("xlsm")
-                && ext != QLatin1String("ods")) {
+                && ext != QLatin1String("xls") && ext != QLatin1String("ods")) {
                 return workflowid::id(workflowid::kText);
             }
         }

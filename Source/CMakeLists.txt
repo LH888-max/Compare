@@ -641,6 +641,7 @@ add_library(bfc_application STATIC
     src/cli/commandline_internal.h
     src/cli/commandline_modes.cpp
     src/cli/commandline_reports.cpp
+    src/cli/commandline_specialized_modes.cpp
     src/cli/scriptengine.cpp
     src/cli/scriptengine.h
     src/cli/scriptengine_reports.cpp

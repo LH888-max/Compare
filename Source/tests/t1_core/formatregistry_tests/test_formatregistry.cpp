@@ -56,7 +56,7 @@ void FormatRegistryTests::defaults()
     QVERIFY(archive.capability.contains(QStringLiteral("不支持跨卷")));
 
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("table")),
-             QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格 (*.csv *.tsv *.tab *.txt *.jsonl *.ndjson *.html *.htm *.xlsx *.xlsm *.ods *.sqlite *.sqlite3 *.db);;所有文件 (*)"));
+             QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / XLS / ODS / SQLite 表格 (*.csv *.tsv *.tab *.txt *.jsonl *.ndjson *.html *.htm *.xlsx *.xlsm *.xls *.ods *.sqlite *.sqlite3 *.db);;所有文件 (*)"));
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("missing")),
              QStringLiteral("所有文件 (*)"));
 }
@@ -125,6 +125,27 @@ void FormatRegistryTests::stateReset()
              QStringLiteral("text"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.docx"), QStringLiteral("b.txt")),
              QStringLiteral("text"));
+    // v7.8.0: .xls routes to table; .pptx/.odt/.rtf route to text; legacy .doc/.ppt remain binary
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xls"), QStringLiteral("b.xls")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xls"), QStringLiteral("b.xlsx")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xls"), QStringLiteral("b.csv")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.pptx"), QStringLiteral("b.pptx")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.odt"), QStringLiteral("b.odt")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rtf"), QStringLiteral("b.rtf")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.pptx"), QStringLiteral("b.txt")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rtf"), QStringLiteral("b.md")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.doc"), QStringLiteral("b.doc")),
+             QStringLiteral("binary"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.ppt"), QStringLiteral("b.ppt")),
+             QStringLiteral("binary"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.jsonc"), QStringLiteral("b.jsonc")),
              QStringLiteral("text"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.svg"), QStringLiteral("b.svg")),

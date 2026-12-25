@@ -128,22 +128,49 @@ QByteArray mediaMp4(const QString& title)
         + mp4Atom("moov", mp4Atom("udta", mp4Atom("meta", meta)));
 }
 
-QByteArray simpleZip(const QString& path, quint32 crc32)
+quint32 ieeeCrc32(const QByteArray& data)
+{
+    quint32 crc = 0xFFFFFFFFu;
+    for (char ch : data) {
+        crc ^= static_cast<unsigned char>(ch);
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+QByteArray simpleZip(const QString& path, const QByteArray& payload)
 {
     const QByteArray name = path.toUtf8();
+    const quint32 crc = ieeeCrc32(payload);
+    QByteArray local;
+    append32(&local, 0x04034b50u);
+    append16(&local, 20); append16(&local, 0x0800u); append16(&local, 0);
+    append16(&local, 0); append16(&local, 0);
+    append32(&local, crc);
+    append32(&local, static_cast<quint32>(payload.size()));
+    append32(&local, static_cast<quint32>(payload.size()));
+    append16(&local, static_cast<quint16>(name.size())); append16(&local, 0);
+    local += name;
+    local += payload;
+
     QByteArray central;
     append32(&central, 0x02014b50u);
     append16(&central, 20); append16(&central, 20); append16(&central, 0x0800u);
     append16(&central, 0); append16(&central, 0); append16(&central, 0);
-    append32(&central, crc32); append32(&central, 4); append32(&central, 4);
-    append16(&central, name.size()); append16(&central, 0); append16(&central, 0);
+    append32(&central, crc);
+    append32(&central, static_cast<quint32>(payload.size()));
+    append32(&central, static_cast<quint32>(payload.size()));
+    append16(&central, static_cast<quint16>(name.size())); append16(&central, 0); append16(&central, 0);
     append16(&central, 0); append16(&central, 0); append32(&central, 0); append32(&central, 0);
     central += name;
-    QByteArray archive = central;
+
+    QByteArray archive = local + central;
     append32(&archive, 0x06054b50u);
     append16(&archive, 0); append16(&archive, 0); append16(&archive, 1);
-    append16(&archive, 1); append32(&archive, central.size());
-    append32(&archive, 0); append16(&archive, 0);
+    append16(&archive, 1); append32(&archive, static_cast<quint32>(central.size()));
+    append32(&archive, static_cast<quint32>(local.size())); append16(&archive, 0);
     return archive;
 }
 
@@ -546,7 +573,7 @@ int main(int argc, char* argv[])
 
     const QString archiveLeft = directory.filePath(QString::fromUtf8("左侧 压缩包.zip"));
     const QString archiveRight = directory.filePath(QString::fromUtf8("右侧 压缩包.zip"));
-    const QByteArray archiveData = simpleZip(QString::fromUtf8("目录/数据.bin"), 1);
+    const QByteArray archiveData = simpleZip(QString::fromUtf8("目录/数据.bin"), QByteArray("1234"));
     failures += !require(writeFile(archiveLeft, archiveData)
                          && writeFile(archiveRight, archiveData),
                          "process-level archive CLI fixtures should be written");
@@ -595,6 +622,26 @@ int main(int argc, char* argv[])
                                 .value(QStringLiteral("mode")).toString()
                              == QStringLiteral("image"),
                          "real CLI process --auto-compare should route PNG files via shared workflowrouter");
+
+    // v7.8.0: real Compare.exe process --auto-compare for .rtf document + --align unsorted
+    const QString rtfLeft = directory.filePath(QStringLiteral("doc_a.rtf"));
+    const QString rtfRight = directory.filePath(QStringLiteral("doc_b.rtf"));
+    failures += !require(writeFile(rtfLeft, QByteArray("{\\rtf1\\ansi line2\\par line1\\par}"))
+                         && writeFile(rtfRight, QByteArray("{\\rtf1\\ansi line1\\par line2\\par}")),
+                         "process-level RTF fixtures should be written");
+    failures += !require(runProcess(
+                             executable,
+                             QStringList() << QStringLiteral("--auto-compare")
+                                           << QStringLiteral("--align") << QStringLiteral("unsorted")
+                                           << rtfLeft << rtfRight,
+                             &exitCode,
+                             &output,
+                             &errors)
+                         && exitCode == 0
+                         && QJsonDocument::fromJson(output.trimmed()).object()
+                                .value(QStringLiteral("mode")).toString()
+                             == QStringLiteral("text"),
+                         "real CLI process --auto-compare --align unsorted should route .rtf to text and match reordered lines");
 
     bool repeatedLaunchesPassed = true;
     for (int launch = 0; launch < 20; ++launch) {

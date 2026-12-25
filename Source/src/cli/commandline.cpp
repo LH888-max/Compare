@@ -80,7 +80,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption textMergeOption(QStringLiteral("text-merge"),
                                               text("执行三方文本合并。"));
     const QCommandLineOption tableOption(QStringLiteral("table-compare"),
-                                          text("执行 CSV/TSV、HTML 表格或 XLSX/XLSM/ODS 工作表比较。"));
+                                          text("执行 CSV/TSV、JSONL、HTML 表格、XLSX/XLSM/XLS/ODS 工作簿或 SQLite 数据库比较。"));
     const QCommandLineOption executableOption(QStringLiteral("executable-compare"),
                                               text("比较 Windows EXE/DLL 版本信息。"));
     const QCommandLineOption mediaOption(QStringLiteral("media-compare"),
@@ -137,7 +137,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption showMinorOption(QStringLiteral("show-minor"),
                                              text("在文本比较结果中保留并标记不重要差异。"));
     const QCommandLineOption alignOption(QStringLiteral("align"),
-                                         text("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）或 unaligned（不对齐）。"),
+                                         text("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）、unaligned（不对齐）或 unsorted（忽略行序对齐）。"),
                                          text("模式"), QStringLiteral("standard"));
     const QCommandLineOption structuredOption(QStringLiteral("structured"),
                                               text("文本结构化语义预处理：none、auto、json、yaml、toml、xml 或 ini。"),
@@ -175,6 +175,10 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                               text("表格关键列编号，可重复。"), text("列"));
     const QCommandLineOption ignoredColumnOption(QStringLiteral("ignore-column"),
                                                   text("表格忽略列编号，可重复。"), text("列"));
+    const QCommandLineOption unimportantColumnOption(QStringLiteral("unimportant-column"),
+                                                     text("表格不重要列编号，可重复（仅该列差异记为次要差异）。"), text("列"));
+    const QCommandLineOption alignUnsortedRowsOption(QStringLiteral("align-unsorted-rows"),
+                                                     text("表格无主键列时启用无序相似行对齐。"));
     const QCommandLineOption alignHeaderOption(QStringLiteral("align-columns-by-header"),
                                                 text("按唯一表头名称对齐左右列。"));
     const QCommandLineOption numericToleranceOption(QStringLiteral("numeric-tolerance"),
@@ -224,16 +228,48 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                            text("文件夹包含通配模式，可重复。"), text("模式"));
     const QCommandLineOption excludeOption(QStringLiteral("exclude"),
                                            text("文件夹排除通配模式，可重复。"), text("模式"));
+    const QCommandLineOption compareVersionsOption(QStringLiteral("compare-versions"),
+                                                   text("文件夹比较时比较 PE（EXE/DLL）文件版本号。"));
+    const QCommandLineOption compareAttributesOption(QStringLiteral("compare-attributes"),
+                                                     text("文件夹比较时比较 NTFS 文件属性（R/H/S/A）。"));
+    const QCommandLineOption compareSymlinksOption(QStringLiteral("compare-symlinks"),
+                                                   text("文件夹比较时按链接目标路径比较符号链接/目录联接。"));
+    const QCommandLineOption minSizeOption(QStringLiteral("min-size"),
+                                           text("文件夹过滤最小文件字节数。"), text("字节"));
+    const QCommandLineOption maxSizeOption(QStringLiteral("max-size"),
+                                           text("文件夹过滤最大文件字节数。"), text("字节"));
+    const QCommandLineOption minModifiedOption(QStringLiteral("min-modified"),
+                                               text("文件夹过滤最早修改时间（ISO 8601 或 Unix 毫秒时间戳）。"), text("时间"));
+    const QCommandLineOption maxModifiedOption(QStringLiteral("max-modified"),
+                                               text("文件夹过滤最晚修改时间（ISO 8601 或 Unix 毫秒时间戳）。"), text("时间"));
+    const QCommandLineOption includeAttributesOption(QStringLiteral("include-attributes"),
+                                                     text("文件夹过滤必须包含的 NTFS 属性（R/H/S/A 组合）。"), text("属性"));
+    const QCommandLineOption excludeAttributesOption(QStringLiteral("exclude-attributes"),
+                                                     text("文件夹过滤必须排除的 NTFS 属性（R/H/S/A 组合）。"), text("属性"));
     const QCommandLineOption imageToleranceOption(QStringLiteral("image-tolerance"),
                                                   text("图像通道容差，范围 0..255。"),
                                                   text("数值"), QStringLiteral("0"));
     const QCommandLineOption ignoreAlphaOption(QStringLiteral("ignore-alpha"),
                                                text("图像比较时忽略 Alpha 通道。"));
+    const QCommandLineOption imageChannelOption(QStringLiteral("image-channel"),
+                                                text("图像差异计算通道：rgba（默认）、r、g、b 或 a。"),
+                                                text("通道"), QStringLiteral("rgba"));
+    const QCommandLineOption imagePerceptualOption(QStringLiteral("image-perceptual"),
+                                                   text("图像比较启用感知色差容差与抗锯齿降噪。"));
     const QCommandLineOption differenceImageOption(QStringLiteral("difference-image"),
                                                    text("保存 PNG 差异图。"), text("路径"));
     const QCommandLineOption archiveTimestampOption(
         QStringLiteral("compare-archive-timestamps"),
         text("压缩包条目比较时包含 DOS 时间戳。"));
+    const QCommandLineOption archivePasswordOption(
+        QStringLiteral("archive-password"),
+        text("加密 ZIP 归档通用口令（同时用于左右两侧，绝不回显输出）。"), text("口令"));
+    const QCommandLineOption archiveLeftPasswordOption(
+        QStringLiteral("archive-left-password"),
+        text("左侧加密 ZIP 归档口令（优先于 --archive-password）。"), text("口令"));
+    const QCommandLineOption archiveRightPasswordOption(
+        QStringLiteral("archive-right-password"),
+        text("右侧加密 ZIP 归档口令（优先于 --archive-password）。"), text("口令"));
     parser.addOption(binaryOption);
     parser.addOption(textOption);
     parser.addOption(textMergeOption);
@@ -281,6 +317,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(noHeaderOption);
     parser.addOption(keyColumnOption);
     parser.addOption(ignoredColumnOption);
+    parser.addOption(unimportantColumnOption);
+    parser.addOption(alignUnsortedRowsOption);
     parser.addOption(alignHeaderOption);
     parser.addOption(numericToleranceOption);
     parser.addOption(dateTimeToleranceOption);
@@ -300,10 +338,24 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(modifiedTimeToleranceOption);
     parser.addOption(includeOption);
     parser.addOption(excludeOption);
+    parser.addOption(compareVersionsOption);
+    parser.addOption(compareAttributesOption);
+    parser.addOption(compareSymlinksOption);
+    parser.addOption(minSizeOption);
+    parser.addOption(maxSizeOption);
+    parser.addOption(minModifiedOption);
+    parser.addOption(maxModifiedOption);
+    parser.addOption(includeAttributesOption);
+    parser.addOption(excludeAttributesOption);
     parser.addOption(imageToleranceOption);
     parser.addOption(ignoreAlphaOption);
+    parser.addOption(imageChannelOption);
+    parser.addOption(imagePerceptualOption);
     parser.addOption(differenceImageOption);
     parser.addOption(archiveTimestampOption);
+    parser.addOption(archivePasswordOption);
+    parser.addOption(archiveLeftPasswordOption);
+    parser.addOption(archiveRightPasswordOption);
     cliautomation::registerOptions(&parser);
     if (!parser.parse(arguments)) {
         return invocationError(parser.errorText(), output, errorOutput);

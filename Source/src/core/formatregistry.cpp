@@ -66,14 +66,14 @@ QVector<Rule> defaultRules()
         {workflowid::id(workflowid::kText), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8 / UTF-16 / GB18030）"),
          {QStringLiteral("*")}, QStringLiteral("文本比较"), 20, true, true,
          QStringLiteral("自动识别 UTF-8 / UTF-16 / GB18030 编码并原样保存，支持语法高亮与双栏编辑。")},
-        {workflowid::id(workflowid::kTable), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格"),
+        {workflowid::id(workflowid::kTable), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / XLS / ODS / SQLite 表格"),
          {QStringLiteral("*.csv"), QStringLiteral("*.tsv"), QStringLiteral("*.tab"),
           QStringLiteral("*.txt"), QStringLiteral("*.jsonl"), QStringLiteral("*.ndjson"),
           QStringLiteral("*.html"), QStringLiteral("*.htm"),
-          QStringLiteral("*.xlsx"), QStringLiteral("*.xlsm"), QStringLiteral("*.ods"),
+          QStringLiteral("*.xlsx"), QStringLiteral("*.xlsm"), QStringLiteral("*.xls"), QStringLiteral("*.ods"),
           QStringLiteral("*.sqlite"), QStringLiteral("*.sqlite3"), QStringLiteral("*.db")},
          QStringLiteral("表格比较"), 30, true, true,
-         QStringLiteral("支持 CSV/TSV、JSONL/NDJSON、HTML 表格、XLSX/XLSM/ODS 工作簿、SQLite 多表只读直比与跨格式关键列比较。")},
+         QStringLiteral("支持 CSV/TSV、JSONL/NDJSON、HTML 表格、XLSX/XLSM/XLS/ODS 工作簿、SQLite 多表只读直比与跨格式关键列比较。")},
         {QStringLiteral("picture"), QStringLiteral("文件格式"), QStringLiteral("常见图像格式"),
          {QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"),
           QStringLiteral("*.bmp"), QStringLiteral("*.gif"), QStringLiteral("*.tif"),
@@ -219,8 +219,7 @@ bool isKnownBinaryExt(const QString& ext)
         QStringLiteral("a"), QStringLiteral("so"), QStringLiteral("dylib"),
         QStringLiteral("pdb"), QStringLiteral("iso"), QStringLiteral("img"),
         QStringLiteral("class"), QStringLiteral("pyc"), QStringLiteral("wasm"),
-        QStringLiteral("doc"),
-        QStringLiteral("xls"), QStringLiteral("ppt"), QStringLiteral("pptx")
+        QStringLiteral("doc"), QStringLiteral("ppt")
     };
     return kBinaryExts.contains(ext);
 }
@@ -315,6 +314,7 @@ QString classifySingleFile(const QString& path,
 
     if (!suppressedWorkflows.contains(workflowid::id(workflowid::kTable))
         && (ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
+            || ext == QLatin1String("xls")
             || ext == QLatin1String("ods") || ext == QLatin1String("csv")
             || ext == QLatin1String("tsv") || ext == QLatin1String("tab")
             || ext == QLatin1String("jsonl") || ext == QLatin1String("ndjson")
@@ -368,7 +368,8 @@ QString classifySingleFile(const QString& path,
     static const QStringList kTextExts = {
         QStringLiteral("txt"), QStringLiteral("md"), QStringLiteral("markdown"),
         QStringLiteral("html"), QStringLiteral("htm"), QStringLiteral("xhtml"),
-        QStringLiteral("docx"), QStringLiteral("pdf"), QStringLiteral("log"),
+        QStringLiteral("docx"), QStringLiteral("pptx"), QStringLiteral("odt"),
+        QStringLiteral("rtf"), QStringLiteral("pdf"), QStringLiteral("log"),
         QStringLiteral("ini"), QStringLiteral("cfg"), QStringLiteral("conf"),
         QStringLiteral("toml"), QStringLiteral("yaml"), QStringLiteral("yml"),
         QStringLiteral("json"), QStringLiteral("jsonc"),

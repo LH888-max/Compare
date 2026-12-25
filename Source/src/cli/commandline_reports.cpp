@@ -475,6 +475,8 @@ QJsonObject tableResultJson(const tablecompare::TableCompareResult& result)
     json.insert(QStringLiteral("bytesReadB"), QString::number(result.progress.bytesReadB));
     json.insert(QStringLiteral("differencesFound"),
                 QString::number(result.progress.differencesFound));
+    json.insert(QStringLiteral("minorDifferencesFound"),
+                QString::number(result.minorDifferencesFound));
     json.insert(QStringLiteral("differencesRetained"), result.differences.size());
     json.insert(QStringLiteral("headerA"), stringArray(result.headerA));
     json.insert(QStringLiteral("headerB"), stringArray(result.headerB));
@@ -486,6 +488,7 @@ QJsonObject tableResultJson(const tablecompare::TableCompareResult& result)
         const tablecompare::TableDifference& difference = result.differences.at(i);
         QJsonObject item;
         item.insert(QStringLiteral("kind"), tablecompare::differenceKindName(difference.kind));
+        item.insert(QStringLiteral("isMinor"), difference.isMinor);
         item.insert(QStringLiteral("rowA"), QString::number(difference.rowA));
         item.insert(QStringLiteral("rowB"), QString::number(difference.rowB));
         item.insert(QStringLiteral("offsetA"), QString::number(difference.offsetA));
@@ -691,6 +694,24 @@ QJsonObject folderResultJson(const foldercompare::FolderCompareResult& result)
                     QString::number(entry.rightModifiedMs));
         item.insert(QStringLiteral("status"), foldercompare::statusName(entry.status));
         item.insert(QStringLiteral("detail"), entry.detail);
+        if (!entry.leftVersion().isEmpty()) {
+            item.insert(QStringLiteral("leftVersion"), entry.leftVersion());
+        }
+        if (!entry.rightVersion().isEmpty()) {
+            item.insert(QStringLiteral("rightVersion"), entry.rightVersion());
+        }
+        if (entry.leftAttributes != foldercompare::AttrNone) {
+            item.insert(QStringLiteral("leftAttributes"), foldercompare::formatAttributes(entry.leftAttributes));
+        }
+        if (entry.rightAttributes != foldercompare::AttrNone) {
+            item.insert(QStringLiteral("rightAttributes"), foldercompare::formatAttributes(entry.rightAttributes));
+        }
+        if (!entry.leftLinkTarget().isEmpty()) {
+            item.insert(QStringLiteral("leftLinkTarget"), entry.leftLinkTarget());
+        }
+        if (!entry.rightLinkTarget().isEmpty()) {
+            item.insert(QStringLiteral("rightLinkTarget"), entry.rightLinkTarget());
+        }
         entries.append(item);
     }
     json.insert(QStringLiteral("entries"), entries);

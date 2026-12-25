@@ -100,6 +100,30 @@ QJsonObject archiveResultJson(const ArchiveCompareResult& result, int maxEntries
     if (truncated) {
         json.insert(QStringLiteral("entriesTruncated"), true);
     }
+    if (result.authStatus != ArchiveAuthStatus::None) {
+        QString authKey;
+        switch (result.authStatus) {
+        case ArchiveAuthStatus::Unlocked:
+            authKey = QStringLiteral("unlocked");
+            break;
+        case ArchiveAuthStatus::PasswordRequired:
+            authKey = QStringLiteral("password_required");
+            break;
+        case ArchiveAuthStatus::WrongPassword:
+            authKey = QStringLiteral("wrong_password");
+            break;
+        case ArchiveAuthStatus::UnsupportedEncryptedFormat:
+            authKey = QStringLiteral("unsupported_encrypted_format");
+            break;
+        case ArchiveAuthStatus::None:
+            break;
+        }
+        if (!authKey.isEmpty()) {
+            json.insert(QStringLiteral("authStatus"), authKey);
+        }
+        json.insert(QStringLiteral("leftNeedsPassword"), result.leftNeedsPassword);
+        json.insert(QStringLiteral("rightNeedsPassword"), result.rightNeedsPassword);
+    }
     if (!result.error.isEmpty()) {
         json.insert(QStringLiteral("error"), result.error);
     }

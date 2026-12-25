@@ -24,7 +24,6 @@ constexpr quint64 kMaxDirectoryBytes = 256ull * 1024ull * 1024ull;
 constexpr quint32 kZipEocdSig = 0x06054b50u;
 constexpr quint32 kZip64EndSig = 0x06064b50u;
 constexpr quint32 kZip64LocatorSig = 0x07064b50u;
-constexpr quint32 kZipCentralSig = 0x02014b50u;
 
 struct ScopedArchiveRead {
     struct archive* a = nullptr;
@@ -282,78 +281,6 @@ bool checkZipEocdPreflight(const QString& path, QString* error)
     return true;
 }
 
-// Compatibility metadata fallback strictly for headerless central-directory-only ZIP stubs
-// (files starting with PK\001\002 and containing zero PK\003\004 local headers, used by legacy CLI fixtures).
-// Real ZIP archives never hit this path and are always parsed end-to-end by libarchive.
-bool tryReadCentralDirectoryOnlyStub(const QString& path,
-                                     const QString& phase,
-                                     QVector<ArchiveEntry>* entries,
-                                     CancelCallback shouldCancel,
-                                     ProgressCallback onProgress,
-                                     bool* canceled)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return false;
-    const qint64 fileSize = file.size();
-    if (fileSize < 68 || fileSize > static_cast<qint64>(kMaxDirectoryBytes)) return false;
-    const QByteArray head = file.read(4);
-    if (head.size() != 4 || le32(head, 0) != kZipCentralSig) return false;
-    if (!file.seek(fileSize - 22)) return false;
-    const QByteArray eocd = file.read(22);
-    if (eocd.size() != 22 || le32(eocd, 0) != kZipEocdSig || le16(eocd, 20) != 0) return false;
-
-    const quint16 entryCount = le16(eocd, 10);
-    const quint32 dirSize = le32(eocd, 12);
-    const quint32 dirOffset = le32(eocd, 16);
-    if (dirOffset != 0 || entryCount == 0xffffu || dirSize == 0xffffffffu
-        || static_cast<qint64>(dirSize) + 22 > fileSize) {
-        return false;
-    }
-    if (!file.seek(0)) return false;
-    const QByteArray cd = file.read(static_cast<qint64>(dirSize));
-    if (cd.size() != static_cast<int>(dirSize)) return false;
-
-    QVector<ArchiveEntry> parsed;
-    parsed.reserve(entryCount);
-    int pos = 0;
-    ArchiveProgress progress;
-    progress.phase = phase;
-    progress.entriesTotal = entryCount;
-    for (quint16 i = 0; i < entryCount; ++i) {
-        if (shouldCancel && shouldCancel()) {
-            if (canceled) *canceled = true;
-            return false;
-        }
-        if (pos + 46 > cd.size() || le32(cd, pos) != kZipCentralSig) return false;
-        const quint16 nameLen = le16(cd, pos + 28);
-        const quint16 extraLen = le16(cd, pos + 30);
-        const quint16 commentLen = le16(cd, pos + 32);
-        const int nextPos = pos + 46 + nameLen + extraLen + commentLen;
-        if (nextPos > cd.size()) return false;
-
-        ArchiveEntry ae;
-        ae.flags = le16(cd, pos + 8);
-        ae.compressionMethod = le16(cd, pos + 10);
-        ae.dosTimestamp = (static_cast<quint32>(le16(cd, pos + 14)) << 16) | le16(cd, pos + 12);
-        ae.crc32 = le32(cd, pos + 16);
-        ae.compressedSize = le32(cd, pos + 20);
-        ae.uncompressedSize = le32(cd, pos + 24);
-        ae.localHeaderOffset = le32(cd, pos + 42);
-        ae.path = textcodec::decodeZipName(cd.mid(pos + 46, nameLen), ae.flags);
-        ae.path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-        ae.directory = ae.path.endsWith(QLatin1Char('/'));
-        ae.modifiedMs = dosTimestampToMs(ae.dosTimestamp);
-        parsed.append(ae);
-        pos = nextPos;
-        progress.entriesProcessed = static_cast<quint64>(i + 1);
-        if (onProgress && (progress.entriesProcessed % 64 == 0 || progress.entriesProcessed == progress.entriesTotal)) {
-            onProgress(progress);
-        }
-    }
-    *entries = std::move(parsed);
-    return true;
-}
-
 bool openLibArchiveRead(const QString& path,
                         ScopedArchiveRead* scoped,
                         PassphraseBridgeContext* passCtx,
@@ -551,10 +478,6 @@ bool readLibArchiveEntries(const QString& path,
             continue;
         }
         if (rc != ARCHIVE_OK && rc != ARCHIVE_WARN) {
-            if (entries->isEmpty()
-                && tryReadCentralDirectoryOnlyStub(path, phase, entries, shouldCancel, onProgress, canceled)) {
-                return true;
-            }
             if (canceled && *canceled) return false;
             classifyArchiveFailure(scoped.a, path, passCtx, false, error, authStatusOut);
             return false;
