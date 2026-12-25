@@ -24,6 +24,7 @@
 | `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit` |
 | `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
 | `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
+| `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 14 类性能/低开销/交互热路径反模式，支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁（极简防耗 Token 输出） | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
 | `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
 | `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |

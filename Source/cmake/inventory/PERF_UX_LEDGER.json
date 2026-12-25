@@ -1,0 +1,493 @@
+{
+  "schema": "bfc.perf_ux_ledger.v1",
+  "generated_at": "2026-12-25T22:27:35",
+  "total_violations": 69,
+  "rules": {
+    "UI_DOUBLE_STYLESHEET": {
+      "batch": "Batch-1",
+      "baseline_count": 2,
+      "target_count": 0
+    },
+    "QAPP_FILTER_LATE_TYPE_CHECK": {
+      "batch": "Batch-1",
+      "baseline_count": 1,
+      "target_count": 0
+    },
+    "UI_TO_PLAIN_TEXT_ISEMPTY": {
+      "batch": "Batch-3",
+      "baseline_count": 3,
+      "target_count": 0
+    },
+    "UI_LARGE_VIEW_NON_VIRTUAL": {
+      "batch": "Batch-4",
+      "baseline_count": 32,
+      "target_count": 0
+    },
+    "UI_DATA_HOT_ALLOC_OR_IO": {
+      "batch": "Batch-4",
+      "baseline_count": 11,
+      "target_count": 0
+    },
+    "CHUNKS_PER_CALL_OPEN_CLOSE": {
+      "batch": "Batch-2",
+      "baseline_count": 1,
+      "target_count": 0
+    },
+    "HEX_PER_BYTE_UNDO_CMD": {
+      "batch": "Batch-2",
+      "baseline_count": 4,
+      "target_count": 0
+    },
+    "IMAGE_UNCACHED_CHECKERBOARD_LOOP": {
+      "batch": "Batch-2",
+      "baseline_count": 1,
+      "target_count": 0
+    },
+    "OVERVIEW_UNCACHED_PAINT_LOOP": {
+      "batch": "Batch-2",
+      "baseline_count": 4,
+      "target_count": 0
+    },
+    "TEXT_DUPLICATE_ESC_SHORTCUT": {
+      "batch": "Batch-1",
+      "baseline_count": 2,
+      "target_count": 0
+    },
+    "WORKFLOW_WINDOW_SCOPE_SHORTCUT": {
+      "batch": "Batch-5",
+      "baseline_count": 5,
+      "target_count": 0
+    },
+    "SMOOTH_SCROLL_NO_SLIDER_CANCEL": {
+      "batch": "Batch-1",
+      "baseline_count": 1,
+      "target_count": 0
+    },
+    "PAIRED_VIEW_UNFIXED_ROW_HEIGHT": {
+      "batch": "Batch-1",
+      "baseline_count": 1,
+      "target_count": 0
+    },
+    "UNBOUNDED_TREE_EXPAND_ALL": {
+      "batch": "Batch-3",
+      "baseline_count": 1,
+      "target_count": 0
+    }
+  },
+  "findings": [
+    {
+      "rule": "UI_DOUBLE_STYLESHEET",
+      "path": "Source/ui/shell/comparewindow_events.cpp",
+      "line": 835,
+      "detail": "setStyleSheet() in shell causes duplicate QStyleSheetStyle cascade"
+    },
+    {
+      "rule": "UI_DOUBLE_STYLESHEET",
+      "path": "Source/ui/shell/comparewindow_events.cpp",
+      "line": 837,
+      "detail": "setStyleSheet() in shell causes duplicate QStyleSheetStyle cascade"
+    },
+    {
+      "rule": "QAPP_FILTER_LATE_TYPE_CHECK",
+      "path": "Source/ui/shell/windowdroprouter.cpp",
+      "line": 155,
+      "detail": "dropWorkflowPage runs before event->type() early-exit"
+    },
+    {
+      "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
+      "path": "Source/ui/text/textmergepage_conflicts.cpp",
+      "line": 241,
+      "detail": "toPlainText().isEmpty() deep-copies entire document"
+    },
+    {
+      "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
+      "path": "Source/ui/text/textmergepage_conflicts.cpp",
+      "line": 242,
+      "detail": "toPlainText().isEmpty() deep-copies entire document"
+    },
+    {
+      "rule": "UI_TO_PLAIN_TEXT_ISEMPTY",
+      "path": "Source/ui/text/textmergevisualcontroller.cpp",
+      "line": 923,
+      "detail": "toPlainText().isEmpty() deep-copies entire document"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldermergepage.cpp",
+      "line": 33,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldermergepage.cpp",
+      "line": 124,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldermergepage.cpp",
+      "line": 316,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldermergepage_workflow.cpp",
+      "line": 30,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldersyncpanel.cpp",
+      "line": 13,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldersyncpanel.cpp",
+      "line": 33,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage.cpp",
+      "line": 42,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage.cpp",
+      "line": 80,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage.cpp",
+      "line": 417,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage.cpp",
+      "line": 418,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage_conflicts.cpp",
+      "line": 39,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergevisualcontroller.cpp",
+      "line": 22,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergevisualcontroller.cpp",
+      "line": 377,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergevisualcontroller.cpp",
+      "line": 454,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.cpp",
+      "line": 47,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.cpp",
+      "line": 104,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.cpp",
+      "line": 380,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.cpp",
+      "line": 381,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.cpp",
+      "line": 428,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage_extract.cpp",
+      "line": 44,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage_tree.cpp",
+      "line": 15,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldermergepage.h",
+      "line": 21,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldermergepage.h",
+      "line": 187,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldersyncpanel.h",
+      "line": 17,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/folder/foldersyncpanel.h",
+      "line": 65,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage.h",
+      "line": 24,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergepage.h",
+      "line": 245,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergevisualcontroller.h",
+      "line": 17,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergevisualcontroller.h",
+      "line": 51,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/text/textmergevisualcontroller.h",
+      "line": 52,
+      "detail": "non-virtual QTableWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.h",
+      "line": 32,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
+      "path": "Source/ui/viewers/archivecomparepage.h",
+      "line": 187,
+      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 292,
+      "detail": "hot-path allocation/IO 'QFileInfo(' inside data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 296,
+      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 297,
+      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 310,
+      "detail": "hot-path allocation/IO 'QFileInfo(' inside data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 317,
+      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 319,
+      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 609,
+      "detail": "hot-path '.toCaseFolded(' in helper effectiveSyncAction() called from data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 623,
+      "detail": "hot-path 'formatTimestampMs(' in helper value() called from data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/folder/folderresultmodel.cpp",
+      "line": 624,
+      "detail": "hot-path 'formatTimestampMs(' in helper value() called from data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/table/tablegridmodel.cpp",
+      "line": 22,
+      "detail": "hot-path 'QRegularExpression' in helper alignedNumeric() called from data()/paintEvent()"
+    },
+    {
+      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
+      "path": "Source/ui/table/tablegridmodel.cpp",
+      "line": 24,
+      "detail": "hot-path 'QRegularExpression' in helper alignedNumeric() called from data()/paintEvent()"
+    },
+    {
+      "rule": "CHUNKS_PER_CALL_OPEN_CLOSE",
+      "path": "Source/src/third_party/qhexedit2/chunks.cpp",
+      "line": 88,
+      "detail": "Chunks::data() opens/closes _ioDevice on every read"
+    },
+    {
+      "rule": "HEX_PER_BYTE_UNDO_CMD",
+      "path": "Source/src/third_party/qhexedit2/commands.cpp",
+      "line": 146,
+      "detail": "per-byte new CharCommand() inside range loop"
+    },
+    {
+      "rule": "HEX_PER_BYTE_UNDO_CMD",
+      "path": "Source/src/third_party/qhexedit2/commands.cpp",
+      "line": 159,
+      "detail": "per-byte new CharCommand() inside range loop"
+    },
+    {
+      "rule": "HEX_PER_BYTE_UNDO_CMD",
+      "path": "Source/src/third_party/qhexedit2/commands.cpp",
+      "line": 168,
+      "detail": "per-byte new CharCommand() inside range loop"
+    },
+    {
+      "rule": "HEX_PER_BYTE_UNDO_CMD",
+      "path": "Source/src/third_party/qhexedit2/commands.cpp",
+      "line": 193,
+      "detail": "per-byte new CharCommand() inside range loop"
+    },
+    {
+      "rule": "IMAGE_UNCACHED_CHECKERBOARD_LOOP",
+      "path": "Source/ui/image/imageblendcanvas.cpp",
+      "line": 32,
+      "detail": "nested for-loop fillRect checkerboard (use tiled QBrush)"
+    },
+    {
+      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
+      "path": "Source/ui/kit/diffoverviewwidget.cpp",
+      "line": 203,
+      "detail": "uncached O(D) loop over differences_ inside paintEvent()"
+    },
+    {
+      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
+      "path": "Source/ui/kit/pairedresultview_overview.cpp",
+      "line": 88,
+      "detail": "uncached O(D) loop over diffEntries_ inside paintEvent()"
+    },
+    {
+      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
+      "path": "Source/ui/table/tableoverviewbar.cpp",
+      "line": 68,
+      "detail": "uncached O(D) loop over diffRows_ inside paintEvent()"
+    },
+    {
+      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
+      "path": "Source/ui/text/textminimapwidget.cpp",
+      "line": 116,
+      "detail": "uncached O(D) loop over diffMarks_ inside paintEvent()"
+    },
+    {
+      "rule": "TEXT_DUPLICATE_ESC_SHORTCUT",
+      "path": "Source/ui/text/textcomparepage.cpp",
+      "line": 521,
+      "detail": "TextComparePage registers multiple active Key_Escape QShortcuts (ambiguous Esc)"
+    },
+    {
+      "rule": "TEXT_DUPLICATE_ESC_SHORTCUT",
+      "path": "Source/ui/text/textmergepage.cpp",
+      "line": 470,
+      "detail": "TextMergePage + TextFindBar register duplicate active Key_Escape QShortcuts"
+    },
+    {
+      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
+      "path": "Source/ui/folder/foldermergepage.cpp",
+      "line": 504,
+      "detail": "prevConflictAct missing Qt::WidgetWithChildrenShortcut"
+    },
+    {
+      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
+      "path": "Source/ui/folder/foldermergepage.cpp",
+      "line": 508,
+      "detail": "nextConflictAct missing Qt::WidgetWithChildrenShortcut"
+    },
+    {
+      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
+      "path": "Source/ui/kit/pairedresultview.cpp",
+      "line": 387,
+      "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
+    },
+    {
+      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
+      "path": "Source/ui/kit/pairedresultview.cpp",
+      "line": 388,
+      "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
+    },
+    {
+      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
+      "path": "Source/ui/text/textmergepage.cpp",
+      "line": 192,
+      "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
+    },
+    {
+      "rule": "SMOOTH_SCROLL_NO_SLIDER_CANCEL",
+      "path": "Source/ui/kit/smoothscroll.cpp",
+      "line": 32,
+      "detail": "SmoothScrollAnimator does not stop on QScrollBar::sliderPressed"
+    },
+    {
+      "rule": "PAIRED_VIEW_UNFIXED_ROW_HEIGHT",
+      "path": "Source/ui/kit/pairedresultview.cpp",
+      "line": 336,
+      "detail": "configureTable() missing verticalHeader()->setSectionResizeMode(QHeaderView::Fixed)"
+    },
+    {
+      "rule": "UNBOUNDED_TREE_EXPAND_ALL",
+      "path": "Source/ui/text/structuredtreepanel.cpp",
+      "line": 659,
+      "detail": "unbounded treeView_->expandAll() in rebuildDiff() stalls large trees"
+    }
+  ]
+}
