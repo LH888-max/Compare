@@ -1,6 +1,7 @@
 #include "imageworkbenchlayout.h"
 #include "apptheme.h"
 #include "responsivecommandbar.h"
+#include "toggleswitch.h"
 
 #include <QComboBox>
 #include <QFrame>
@@ -127,6 +128,11 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.toleranceSlider->setRange(0, 255);
     out.toleranceSlider->setValue(0);
     ctrlLayout->addWidget(out.toleranceSlider);
+
+    out.perceptualQuickToggle = new ToggleSwitch(text("感知容差"), leftControls);
+    out.perceptualQuickToggle->setObjectName(QStringLiteral("imageQuickPerceptualToggle"));
+    out.perceptualQuickToggle->setToolTip(text("启用感知色差与 1px 抗锯齿边缘降噪，减少肉眼不可察觉的压缩与亚像素噪点误报"));
+    ctrlLayout->addWidget(out.perceptualQuickToggle);
 
     auto* zoomHeader = new QHBoxLayout;
     zoomHeader->addWidget(new QLabel(text("缩放"), leftControls));

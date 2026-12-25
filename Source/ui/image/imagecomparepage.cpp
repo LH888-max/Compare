@@ -9,6 +9,7 @@
 #include "imagemetadatapanel.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -300,11 +301,15 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     diffModeCombo_->addItems({text("差异高亮"), text("强度热图 (Mismatch)"), text("像素异或 (XOR)")});
     channelCombo_ = new QComboBox(advRow); channelCombo_->setObjectName(QStringLiteral("imageChannelCombo"));
     channelCombo_->addItems({text("RGBA 全通道"), text("仅 R 通道"), text("仅 G 通道"), text("仅 B 通道"), text("仅 Alpha 通道")});
+    perceptualToggle_ = new ToggleSwitch(text("感知容差"), advRow);
+    perceptualToggle_->setObjectName(QStringLiteral("imagePerceptualTolerance"));
+    perceptualToggle_->setToolTip(text("启用感知色差与 1px 抗锯齿边缘降噪，减少压缩或亚像素渲染噪点误报"));
     ruleRow->addWidget(new QLabel(text("通道容差"), advRow)); ruleRow->addWidget(toleranceSpin_);
+    ruleRow->addWidget(perceptualToggle_);
     ruleRow->addWidget(alphaCheck_); ruleRow->addWidget(ignoreColorCheck_); ruleRow->addWidget(ignoreColorBtn_);
     ruleRow->addWidget(new QLabel(text("忽略容差"), advRow)); ruleRow->addWidget(ignoreTolSpin_);
     ruleRow->addWidget(new QLabel(text("差异模式"), advRow)); ruleRow->addWidget(diffModeCombo_);
-    ruleRow->addWidget(new QLabel(text("显示通道"), advRow)); ruleRow->addWidget(channelCombo_);
+    ruleRow->addWidget(new QLabel(text("比较通道"), advRow)); ruleRow->addWidget(channelCombo_);
     ruleRow->addStretch(1); advRoot->addLayout(ruleRow);
 
     auto* offsetRow = new QHBoxLayout; offsetRow->setContentsMargins(0, 0, 0, 0); offsetRow->setSpacing(4);
@@ -365,6 +370,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         differenceImageLabel_, differenceScroll_, previewControls,
         [this]() { if (viewport_->fitToWindow()) viewport_->refreshPreviews(); });
     toleranceQuickSlider_ = wb.toleranceSlider; toleranceQuickValue_ = wb.toleranceValueLabel;
+    perceptualQuickToggle_ = wb.perceptualQuickToggle;
     zoomQuickSlider_ = wb.zoomSlider; zoomQuickValue_ = wb.zoomValueLabel;
     quickFitButton_ = wb.fitButton; sizeMismatchBanner_ = wb.sizeMismatchBanner;
     legendLabel_ = wb.legendLabel;
@@ -449,7 +455,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     };
     auto* copyDiffAct = new QAction(text("复制差异图到剪贴板"), this);
     connect(copyDiffAct, &QAction::triggered, this, [this]() {
-        if (!viewport_->diffImage().isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(viewport_->diffImage())); statusLabel_->setText(text("已复制差异图到剪贴板。")); }
+        if (!viewport_->diffImage().isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(viewport_->diffImage(), false)); statusLabel_->setText(text("已复制差异图到剪贴板。")); }
     });
     cmds.edit = {{QString(), nullptr, btnAct(text("自动对齐偏移"), autoAlignButton_)}, {QString(), nullptr, btnAct(text("向左旋转"), rotateLeftButton_)},
                  {QString(), nullptr, btnAct(text("向右旋转"), rotateRightButton_)}, {QString(), nullptr, btnAct(text("水平翻转"), flipHorizontalButton_)},
@@ -489,7 +495,16 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     connect(diffModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         if (!restoring_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) startCompare();
     });
-    connect(channelCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), viewport_, &ImageViewportController::refreshPreviews);
+    connect(channelCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        notifyInputsChanged();
+        viewport_->refreshPreviews();
+        if (viewport_->lastInspectedPos().x() >= 0) {
+            viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y());
+        }
+        if (!restoring_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) {
+            startCompare();
+        }
+    });
     connect(offsetXSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, blendCanvas](int) { notifyInputsChanged(); blendCanvas->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value())); });
     connect(offsetYSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, blendCanvas](int) { notifyInputsChanged(); blendCanvas->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value())); });
     for (QComboBox* rot : {leftRotationCombo_, rightRotationCombo_}) connect(rot, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { triggerSideTransformRecompare(); });
@@ -527,6 +542,23 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         viewport_->setCurrentRegionIndex(row); viewport_->refreshPreviews(); viewport_->centerCurrentRegion();
     });
     connect(alphaCheck_, &QCheckBox::toggled, this, [schedLive](bool) { schedLive(); });
+    connect(perceptualToggle_, &QCheckBox::toggled, this, [this, schedLive](bool checked) {
+        if (perceptualQuickToggle_ && perceptualQuickToggle_->isChecked() != checked) {
+            const QSignalBlocker b(perceptualQuickToggle_);
+            perceptualQuickToggle_->setChecked(checked);
+        }
+        schedLive();
+        if (viewport_->lastInspectedPos().x() >= 0) {
+            viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y());
+        }
+    });
+    if (perceptualQuickToggle_) {
+        connect(perceptualQuickToggle_, &QCheckBox::toggled, this, [this](bool checked) {
+            if (perceptualToggle_ && perceptualToggle_->isChecked() != checked) {
+                perceptualToggle_->setChecked(checked);
+            }
+        });
+    }
     connect(ignoreColorCheck_, &QCheckBox::toggled, this, [this, schedLive]() { schedLive(); if (viewport_->lastInspectedPos().x() >= 0) viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y()); });
     connect(ignoreTolSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, schedLive]() { schedLive(); if (viewport_->lastInspectedPos().x() >= 0) viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y()); });
     connect(ignoreColorBtn_, &QPushButton::clicked, this, &ImageComparePage::pickIgnoreColor);
@@ -667,7 +699,8 @@ QJsonObject ImageComparePage::sessionState() const
             {QStringLiteral("imageIgnoreColorEnabled"), ignoreColorCheck_->isChecked()}, {QStringLiteral("imageIgnoreColor"), ignoreColor_.name(QColor::HexArgb)},
             {QStringLiteral("imageIgnoreTolerance"), ignoreTolSpin_->value()}, {QStringLiteral("imageOffsetX"), offsetXSpin_->value()},
             {QStringLiteral("imageOffsetY"), offsetYSpin_->value()}, {QStringLiteral("imageDiffMode"), diffModeCombo_->currentIndex()},
-            {QStringLiteral("imageChannel"), channelCombo_->currentIndex()}, {QStringLiteral("imageZoomPercent"), viewport_->zoomPercent()},
+            {QStringLiteral("imageChannel"), channelCombo_->currentIndex()}, {QStringLiteral("imagePerceptualTolerance"), perceptualToggle_ && perceptualToggle_->isChecked()},
+            {QStringLiteral("imageZoomPercent"), viewport_->zoomPercent()},
             {QStringLiteral("imageFitToWindow"), viewport_->fitToWindow()}, {QStringLiteral("imageLeftRotation"), comboRotationDegrees(leftRotationCombo_)},
             {QStringLiteral("imageRightRotation"), comboRotationDegrees(rightRotationCombo_)}, {QStringLiteral("imageLeftFlipH"), leftFlipHCheck_->isChecked()},
             {QStringLiteral("imageLeftFlipV"), leftFlipVCheck_->isChecked()}, {QStringLiteral("imageRightFlipH"), rightFlipHCheck_->isChecked()},
@@ -690,6 +723,9 @@ bool ImageComparePage::restoreState(const QJsonObject& state, QString* error)
     offsetYSpin_->setValue(state.value(QStringLiteral("imageOffsetY")).toInt(0));
     const int dm = state.value(QStringLiteral("imageDiffMode")).toInt(0); if (dm >= 0 && dm < diffModeCombo_->count()) diffModeCombo_->setCurrentIndex(dm);
     const int ch = state.value(QStringLiteral("imageChannel")).toInt(0); if (ch >= 0 && ch < channelCombo_->count()) channelCombo_->setCurrentIndex(ch);
+    const bool perc = state.value(QStringLiteral("imagePerceptualTolerance")).toBool(false);
+    if (perceptualToggle_) perceptualToggle_->setChecked(perc);
+    if (perceptualQuickToggle_) perceptualQuickToggle_->setChecked(perc);
     setComboRotationDegrees(leftRotationCombo_, state.value(QStringLiteral("imageLeftRotation")).toInt(0));
     setComboRotationDegrees(rightRotationCombo_, state.value(QStringLiteral("imageRightRotation")).toInt(0));
     leftFlipHCheck_->setChecked(state.value(QStringLiteral("imageLeftFlipH")).toBool(false));
@@ -716,6 +752,8 @@ imagecompare::ImageCompareOptions ImageComparePage::currentOptions() const
     opts.offsetX = offsetXSpin_ ? offsetXSpin_->value() : 0;
     opts.offsetY = offsetYSpin_ ? offsetYSpin_->value() : 0;
     opts.diffMode = static_cast<imagecompare::DiffMode>(diffModeCombo_ ? diffModeCombo_->currentIndex() : 0);
+    opts.channelMask = static_cast<imagecompare::ChannelMask>(channelCombo_ ? channelCombo_->currentIndex() : 0);
+    opts.perceptualTolerance = perceptualToggle_ && perceptualToggle_->isChecked();
     opts.leftRotationDeg = comboRotationDegrees(leftRotationCombo_);
     opts.rightRotationDeg = comboRotationDegrees(rightRotationCombo_);
     opts.leftFlipH = leftFlipHCheck_ && leftFlipHCheck_->isChecked();
@@ -824,9 +862,14 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
         if (mm) sizeMismatchBanner_->setText(text("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
     }
     if (regionSummaryLabel_) {
-        regionSummaryLabel_->setText(text("A：%1×%2  B：%3×%4\n差异像素：%5（%6%）\n最大通道差：%7\n差异区域：%8 个")
+        const QString chTag = (channelCombo_ && channelCombo_->currentIndex() > 0)
+            ? text("\n通道：%1").arg(channelCombo_->currentText()) : QString();
+        const QString percTag = (perceptualToggle_ && perceptualToggle_->isChecked())
+            ? text("\n模式：感知容差") : QString();
+        regionSummaryLabel_->setText(text("A：%1×%2  B：%3×%4\n差异像素：%5（%6%）\n最大通道差：%7\n差异区域：%8 个%9%10")
             .arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB).arg(r.differingPixels)
-            .arg(r.totalPixels > 0 ? r.differingPercent : 0.0, 0, 'f', 2).arg(r.maxChannelDifference).arg(r.differenceRegions.size()));
+            .arg(r.totalPixels > 0 ? r.differingPercent : 0.0, 0, 'f', 2).arg(r.maxChannelDifference).arg(r.differenceRegions.size())
+            .arg(chTag, percTag));
     }
     if (regionList_) {
         const QSignalBlocker b(regionList_); regionList_->clear();
@@ -845,7 +888,12 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     setProperty("imageDifferingPageCount", r.differingPageCount);
     viewport_->resetPixelInfo();
     const QString bounds = r.differenceBounds.isNull() ? text("无") : text("(%1,%2) %3×%4").arg(r.differenceBounds.x()).arg(r.differenceBounds.y()).arg(r.differenceBounds.width()).arg(r.differenceBounds.height());
+    const QString chExtra = (channelCombo_ && channelCombo_->currentIndex() > 0)
+        ? text("；%1").arg(channelCombo_->currentText()) : QString();
+    const QString percExtra = (perceptualToggle_ && perceptualToggle_->isChecked())
+        ? text("；感知容差") : QString();
     const QString extra = (r.totalPixels > 0 ? text("（%1%）").arg(r.differingPercent, 0, 'f', 2) : QString())
+        + chExtra + percExtra
         + (r.ignoredPixels > 0 ? text("；已忽略像素 %1").arg(r.ignoredPixels) : QString())
         + (totalPageCount_ > 1 ? text("；第 %1/%2 页（共 %3 页差异）").arg(r.comparedPageIndex + 1).arg(totalPageCount_).arg(r.differingPageCount) : QString());
     statusLabel_->setText(text("图像比较完成：A %1×%2，B %3×%4；差异像素 %5 / %6%9；最大通道差 %7；差异边界 %8。")
@@ -859,6 +907,7 @@ void ImageComparePage::setRunning(bool r)
 {
     for (QWidget* w : {static_cast<QWidget*>(leftEdit_), static_cast<QWidget*>(rightEdit_), static_cast<QWidget*>(leftButton_),
                        static_cast<QWidget*>(rightButton_), static_cast<QWidget*>(toleranceSpin_), static_cast<QWidget*>(toleranceQuickSlider_),
+                       static_cast<QWidget*>(perceptualToggle_), static_cast<QWidget*>(perceptualQuickToggle_),
                        static_cast<QWidget*>(alphaCheck_), static_cast<QWidget*>(ignoreColorCheck_), static_cast<QWidget*>(ignoreColorBtn_),
                        static_cast<QWidget*>(ignoreTolSpin_), static_cast<QWidget*>(offsetXSpin_), static_cast<QWidget*>(offsetYSpin_),
                        static_cast<QWidget*>(diffModeCombo_), static_cast<QWidget*>(channelCombo_), static_cast<QWidget*>(leftRotationCombo_),
@@ -902,14 +951,14 @@ bool ImageComparePage::exportPdfReport(const QString& path, QString* error) cons
     if (!canPrint()) { if (error) *error = text("当前没有可导出的图像比较结果。"); return false; }
     return ImageCompareRunner::exportPdfReport(path, comparedLeftPath_, comparedRightPath_, statusLabel_->text(),
         viewport_->transformedPreview(viewport_->leftImage()), viewport_->transformedPreview(viewport_->rightImage()),
-        viewport_->transformedPreview(viewport_->diffImage()), error);
+        viewport_->transformedPreview(viewport_->diffImage(), false), error);
 }
 void ImageComparePage::printPreview()
 {
     if (!canPrint()) { statusLabel_->setText(text("请先完成图像比较再进行打印预览。")); return; }
     ImageCompareRunner::printPreview(this, comparedLeftPath_, comparedRightPath_, statusLabel_->text(),
         viewport_->transformedPreview(viewport_->leftImage()), viewport_->transformedPreview(viewport_->rightImage()),
-        viewport_->transformedPreview(viewport_->diffImage()));
+        viewport_->transformedPreview(viewport_->diffImage(), false));
 }
 void ImageComparePage::promptExportPdf()
 {
@@ -917,7 +966,7 @@ void ImageComparePage::promptExportPdf()
     QString saved;
     if (ImageCompareRunner::promptExportPdf(this, comparedLeftPath_, comparedRightPath_, statusLabel_->text(),
             viewport_->transformedPreview(viewport_->leftImage()), viewport_->transformedPreview(viewport_->rightImage()),
-            viewport_->transformedPreview(viewport_->diffImage()), &saved)) {
+            viewport_->transformedPreview(viewport_->diffImage(), false), &saved)) {
         statusLabel_->setText(text("图像比较 PDF 已保存：") + QDir::toNativeSeparators(saved));
     }
 }

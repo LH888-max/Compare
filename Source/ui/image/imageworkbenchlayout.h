@@ -13,6 +13,7 @@ class QSlider;
 class QSplitter;
 class QWidget;
 class ResponsiveCommandBar;
+class ToggleSwitch;
 
 namespace imagecomparepage_detail {
 
@@ -28,6 +29,7 @@ struct DiffWorkbenchWidgets {
     QSplitter* splitter = nullptr;
     QSlider* toleranceSlider = nullptr;
     QLabel* toleranceValueLabel = nullptr;
+    ToggleSwitch* perceptualQuickToggle = nullptr;
     QSlider* zoomSlider = nullptr;
     QLabel* zoomValueLabel = nullptr;
     QPushButton* fitButton = nullptr;

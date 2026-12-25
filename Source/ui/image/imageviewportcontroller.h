@@ -109,7 +109,7 @@ public:
     void nextRegion();
     void connectScrollSync();
     bool handleEventFilter(QObject* watched, QEvent* event);
-    QImage transformedPreview(const QImage& image) const;
+    QImage transformedPreview(const QImage& image, bool applyChannelFilter = true) const;
 
 private:
     QSize effectiveFullCanvasSize() const;
@@ -119,7 +119,8 @@ private:
     QPoint mapPreviewPos(const QLabel* label, const QPoint& pos, const QSize& origSize) const;
     QRect transformedRegion(const QRect& region, const QSize& imageSize) const;
     void showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image,
-                          const QSize& fullPaneSize, const QPoint& paneOriginInCanvas);
+                          const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
+                          bool applyChannelFilter = true);
     void showPixelContextMenu(const QPoint& globalPos, int x, int y);
 
     Widgets w_;

@@ -1,44 +1,22 @@
 #include "archivecomparer.h"
 #include "archivecomparer_internal.h"
-#include "atomicdocumentwriter.h"
-#include "textcodec.h"
 
+#include <QDate>
 #include <QDateTime>
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QIODevice>
+#include <QTime>
 #include <QTimeZone>
 
 #include <algorithm>
-#include <cstring>
-#include <limits>
 #include <utility>
 
-using archivecompare::detail::ArchiveKind;
-using archivecompare::detail::detectArchiveKind;
 using archivecompare::detail::extractLibArchiveEntry;
-using archivecompare::detail::normalizeTarPath;
+using archivecompare::detail::isZipArchivePathOrMagic;
+using archivecompare::detail::readLibArchiveBoundedEntries;
 using archivecompare::detail::readLibArchiveEntries;
-using archivecompare::detail::readZipEntries;
 using archivecompare::detail::text;
 
 namespace {
-
-bool readEntries(const QString& path,
-                 const QString& phase,
-                 QVector<archivecompare::ArchiveEntry>* entries,
-                 QString* error,
-                 archivecompare::CancelCallback shouldCancel,
-                 archivecompare::ProgressCallback onProgress,
-                 bool* canceled)
-{
-    const ArchiveKind kind = detectArchiveKind(path);
-    if (kind == ArchiveKind::Zip) {
-        return readZipEntries(path, phase, entries, error, shouldCancel, onProgress, canceled);
-    }
-    return readLibArchiveEntries(path, phase, entries, error, shouldCancel, onProgress, canceled);
-}
 
 bool entryEqual(const archivecompare::ArchiveEntry& left,
                 const archivecompare::ArchiveEntry& right,
@@ -101,7 +79,10 @@ ArchiveProgress::ArchiveProgress()
 
 ArchiveCompareResult::ArchiveCompareResult()
     : ok(false),
-      canceled(false)
+      canceled(false),
+      authStatus(ArchiveAuthStatus::None),
+      leftNeedsPassword(false),
+      rightNeedsPassword(false)
 {
 }
 
@@ -140,8 +121,7 @@ QString archiveFormatName(const QString& path)
     if (lower.endsWith(QLatin1String(".gz"))) return QStringLiteral("GZ");
     if (lower.endsWith(QLatin1String(".7z"))) return QStringLiteral("7z");
     if (lower.endsWith(QLatin1String(".rar"))) return QStringLiteral("RAR");
-    const ArchiveKind kind = detectArchiveKind(path);
-    if (kind == ArchiveKind::Zip) return QStringLiteral("ZIP");
+    if (isZipArchivePathOrMagic(path)) return QStringLiteral("ZIP");
     return QStringLiteral("Archive");
 }
 
@@ -211,8 +191,12 @@ bool listArchiveEntries(const QString& archivePath,
                         QVector<ArchiveEntry>* entries,
                         QString* error,
                         CancelCallback shouldCancel,
-                        bool* canceled)
+                        bool* canceled,
+                        const QString& passphrase,
+                        PassphraseCallback passphraseCallback,
+                        ArchiveAuthStatus* authStatusOut)
 {
+    if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     if (!entries) {
         if (error) *error = text("归档条目输出目标为空。");
         return false;
@@ -220,13 +204,16 @@ bool listArchiveEntries(const QString& archivePath,
     entries->clear();
     bool localCanceled = false;
     QString localError;
-    const bool ok = readEntries(archivePath,
-                                text("读取归档条目"),
-                                entries,
-                                &localError,
-                                shouldCancel,
-                                ProgressCallback(),
-                                &localCanceled);
+    const bool ok = readLibArchiveEntries(archivePath,
+                                          text("读取归档条目"),
+                                          entries,
+                                          &localError,
+                                          shouldCancel,
+                                          ProgressCallback(),
+                                          &localCanceled,
+                                          passphrase,
+                                          passphraseCallback,
+                                          authStatusOut);
     if (canceled) *canceled = localCanceled;
     if (!ok) {
         if (error) *error = localError;
@@ -253,23 +240,49 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
     QVector<ArchiveEntry> left;
     QVector<ArchiveEntry> right;
     bool canceled = false;
-    if (!readEntries(leftPath,
-                     text("读取左侧目录"),
-                     &left,
-                     &result.error,
-                     shouldCancel,
-                     onProgress,
-                     &canceled)
-        || !readEntries(rightPath,
-                        text("读取右侧目录"),
-                        &right,
-                        &result.error,
-                        shouldCancel,
-                        onProgress,
-                        &canceled)) {
+    ArchiveAuthStatus leftAuth = ArchiveAuthStatus::None;
+    ArchiveAuthStatus rightAuth = ArchiveAuthStatus::None;
+    if (!readLibArchiveEntries(leftPath,
+                               text("读取左侧目录"),
+                               &left,
+                               &result.error,
+                               shouldCancel,
+                               onProgress,
+                               &canceled,
+                               options.leftPassphrase,
+                               options.passphraseCallback,
+                               &leftAuth)) {
         result.canceled = canceled;
+        result.authStatus = leftAuth;
+        result.leftNeedsPassword = (leftAuth == ArchiveAuthStatus::PasswordRequired
+                                    || leftAuth == ArchiveAuthStatus::WrongPassword);
         return result;
     }
+    if (!readLibArchiveEntries(rightPath,
+                               text("读取右侧目录"),
+                               &right,
+                               &result.error,
+                               shouldCancel,
+                               onProgress,
+                               &canceled,
+                               options.rightPassphrase,
+                               options.passphraseCallback,
+                               &rightAuth)) {
+        result.canceled = canceled;
+        result.authStatus = rightAuth;
+        result.rightNeedsPassword = (rightAuth == ArchiveAuthStatus::PasswordRequired
+                                     || rightAuth == ArchiveAuthStatus::WrongPassword);
+        return result;
+    }
+
+    result.leftNeedsPassword = (leftAuth == ArchiveAuthStatus::PasswordRequired);
+    result.rightNeedsPassword = (rightAuth == ArchiveAuthStatus::PasswordRequired);
+    if (result.leftNeedsPassword || result.rightNeedsPassword) {
+        result.authStatus = ArchiveAuthStatus::PasswordRequired;
+    } else if (leftAuth == ArchiveAuthStatus::Unlocked || rightAuth == ArchiveAuthStatus::Unlocked) {
+        result.authStatus = ArchiveAuthStatus::Unlocked;
+    }
+
     std::stable_sort(left.begin(), left.end(), [](const ArchiveEntry& a, const ArchiveEntry& b) {
         return a.path < b.path;
     });
@@ -330,533 +343,25 @@ bool extractEntry(const QString& archivePath,
                   const QString& entryPath,
                   const QString& outputPath,
                   quint64 maxBytes,
-                  QString* error)
+                  QString* error,
+                  const QString& passphrase,
+                  PassphraseCallback passphraseCallback,
+                  ArchiveAuthStatus* authStatusOut)
 {
+    if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     if (archivePath.isEmpty() || entryPath.isEmpty() || outputPath.isEmpty()) {
         if (error) *error = text("压缩包或条目路径为空。");
         return false;
     }
-    const ArchiveKind kind = detectArchiveKind(archivePath);
-    if (kind != ArchiveKind::Zip) {
-        return extractLibArchiveEntry(archivePath, entryPath, outputPath, maxBytes, error);
-    }
-    QVector<ArchiveEntry> zipEntries;
-    if (!listArchiveEntries(archivePath, &zipEntries, error)) {
-        return false;
-    }
-    const QString targetNorm = QDir::fromNativeSeparators(entryPath);
-    const ArchiveEntry* matched = nullptr;
-    for (const ArchiveEntry& ze : zipEntries) {
-        if (QDir::fromNativeSeparators(ze.path) == targetNorm) {
-            matched = &ze;
-            break;
-        }
-    }
-    if (!matched) {
-        if (error) *error = text("压缩包中未找到条目：") + entryPath;
-        return false;
-    }
-    if (matched->directory) {
-        if (error) *error = text("所选压缩包条目是目录，无法按文件内容打开。");
-        return false;
-    }
-    if (isEntryEncrypted(*matched)) {
-        if (error) {
-            *error = text("压缩包条目已加密（受密码保护），当前仅支持查看目录与元数据，不支持直接提取内容。");
-        }
-        return false;
-    }
-    if (matched->uncompressedSize > maxBytes) {
-        if (error) *error = text("压缩包条目超过 64 MiB 预览上限，无法展开比较。");
-        return false;
-    }
-    if (matched->compressionMethod != 0 && matched->compressionMethod != 8) {
-        return extractLibArchiveEntry(archivePath, entryPath, outputPath, maxBytes, error);
-    }
-    QFile zipFile(archivePath);
-    if (!zipFile.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开压缩包进行提取：") + archivePath;
-        return false;
-    }
-    QByteArray plainBytes;
-    if (!detail::readZipEntryData(zipFile, *matched, maxBytes, &plainBytes, error)) {
-        return false;
-    }
-    if (!QDir().mkpath(QFileInfo(outputPath).absolutePath())) {
-        if (error) *error = text("无法创建临时预览目录。");
-        return false;
-    }
-    QString writeErr;
-    if (!atomicwriter::writeBytes(outputPath, plainBytes, &writeErr)) {
-        if (error) *error = text("写入临时预览文件失败：") + writeErr;
-        return false;
-    }
-    return true;
+    return extractLibArchiveEntry(archivePath,
+                                  entryPath,
+                                  outputPath,
+                                  maxBytes,
+                                  error,
+                                  passphrase,
+                                  passphraseCallback,
+                                  authStatusOut);
 }
-
-namespace detail {
-
-namespace {
-
-const quint32 kEndSignature = 0x06054b50u;
-const quint32 kZip64EndSig = 0x06064b50u;
-const quint32 kZip64LocatorSig = 0x07064b50u;
-const quint32 kCentralSignature = 0x02014b50u;
-const quint64 kMaxDirectoryBytes = 256ull * 1024ull * 1024ull;
-
-quint16 little16(const QByteArray& data, int offset)
-{
-    const unsigned char* bytes = reinterpret_cast<const unsigned char*>(data.constData() + offset);
-    return static_cast<quint16>(bytes[0])
-        | (static_cast<quint16>(bytes[1]) << 8);
-}
-
-quint32 little32(const QByteArray& data, int offset)
-{
-    const unsigned char* bytes = reinterpret_cast<const unsigned char*>(data.constData() + offset);
-    return static_cast<quint32>(bytes[0])
-        | (static_cast<quint32>(bytes[1]) << 8)
-        | (static_cast<quint32>(bytes[2]) << 16)
-        | (static_cast<quint32>(bytes[3]) << 24);
-}
-
-quint64 little64(const QByteArray& data, int offset)
-{
-    return static_cast<quint64>(little32(data, offset))
-        | (static_cast<quint64>(little32(data, offset + 4)) << 32);
-}
-
-bool readAt(QFile* file, quint64 offset, qint64 size, QByteArray* data)
-{
-    if (offset > static_cast<quint64>((std::numeric_limits<qint64>::max)())
-        || size < 0
-        || !file->seek(static_cast<qint64>(offset))) {
-        return false;
-    }
-    *data = file->read(size);
-    return data->size() == size;
-}
-
-struct DirectoryInfo {
-    quint64 entryCount;
-    quint64 directorySize;
-    quint64 directoryOffset;
-};
-
-bool findDirectory(QFile* file, DirectoryInfo* info, QString* error)
-{
-    const qint64 fileSize = file->size();
-    if (fileSize < 22) {
-        *error = text("ZIP 文件太小，缺少中央目录结束记录。");
-        return false;
-    }
-    const qint64 tailSize = qMin<qint64>(fileSize, 65535ll + 22ll);
-    QByteArray tail;
-    if (!readAt(file, static_cast<quint64>(fileSize - tailSize), tailSize, &tail)) {
-        *error = text("无法读取 ZIP 文件尾部。");
-        return false;
-    }
-
-    int endIndex = -1;
-    for (int index = tail.size() - 22; index >= 0; --index) {
-        if (little32(tail, index) != kEndSignature) {
-            continue;
-        }
-        const int commentLength = little16(tail, index + 20);
-        if (index + 22 + commentLength == tail.size()) {
-            endIndex = index;
-            break;
-        }
-    }
-    if (endIndex < 0) {
-        *error = text("找不到 ZIP 中央目录结束记录。");
-        return false;
-    }
-    const quint64 endOffset = static_cast<quint64>(fileSize - tailSize + endIndex);
-    const quint16 diskNumber = little16(tail, endIndex + 4);
-    const quint16 directoryDisk = little16(tail, endIndex + 6);
-    const quint16 entriesOnDisk = little16(tail, endIndex + 8);
-    const quint16 entryCount = little16(tail, endIndex + 10);
-    const quint32 directorySize = little32(tail, endIndex + 12);
-    const quint32 directoryOffset = little32(tail, endIndex + 16);
-    if (diskNumber != 0 || directoryDisk != 0 || entriesOnDisk != entryCount) {
-        *error = text("暂不支持跨卷 ZIP 文件。");
-        return false;
-    }
-
-    const bool needsZip64 = entryCount == 0xffffu
-        || directorySize == 0xffffffffu
-        || directoryOffset == 0xffffffffu;
-    if (!needsZip64) {
-        info->entryCount = entryCount;
-        info->directorySize = directorySize;
-        info->directoryOffset = directoryOffset;
-    } else {
-        if (endOffset < 20) {
-            *error = text("ZIP64 文件缺少定位记录。");
-            return false;
-        }
-        QByteArray locator;
-        if (!readAt(file, endOffset - 20, 20, &locator)
-            || little32(locator, 0) != kZip64LocatorSig) {
-            *error = text("ZIP64 定位记录无效。");
-            return false;
-        }
-        if (little32(locator, 4) != 0 || little32(locator, 16) != 1) {
-            *error = text("暂不支持跨卷 ZIP64 文件。");
-            return false;
-        }
-        const quint64 zip64EndOffset = little64(locator, 8);
-        QByteArray zip64End;
-        if (!readAt(file, zip64EndOffset, 56, &zip64End)
-            || little32(zip64End, 0) != kZip64EndSig
-            || little64(zip64End, 4) < 44) {
-            *error = text("ZIP64 中央目录结束记录无效。");
-            return false;
-        }
-        if (little32(zip64End, 16) != 0 || little32(zip64End, 20) != 0
-            || little64(zip64End, 24) != little64(zip64End, 32)) {
-            *error = text("暂不支持跨卷 ZIP64 文件。");
-            return false;
-        }
-        info->entryCount = little64(zip64End, 32);
-        info->directorySize = little64(zip64End, 40);
-        info->directoryOffset = little64(zip64End, 48);
-    }
-
-    const quint64 archiveSize = static_cast<quint64>(fileSize);
-    if (info->entryCount > kMaxEntries) {
-        *error = text("ZIP 中央目录条目数量超过 1000000 项读取上限。");
-        return false;
-    }
-    if (info->directorySize > kMaxDirectoryBytes) {
-        *error = text("ZIP 中央目录超过 256 MiB 读取上限。");
-        return false;
-    }
-    if (info->directoryOffset > archiveSize
-        || info->directorySize > archiveSize - info->directoryOffset
-        || info->entryCount > static_cast<quint64>((std::numeric_limits<int>::max)())) {
-        *error = text("ZIP 中央目录范围或条目数量无效。");
-        return false;
-    }
-    return true;
-}
-
-bool readZip64Extra(const QByteArray& extra,
-                    bool needUncompressed,
-                    bool needCompressed,
-                    bool needOffset,
-                    bool needDisk,
-                    quint64* uncompressed,
-                    quint64* compressed,
-                    quint64* offset,
-                    QString* error)
-{
-    int position = 0;
-    while (position + 4 <= extra.size()) {
-        const quint16 identifier = little16(extra, position);
-        const int size = little16(extra, position + 2);
-        position += 4;
-        if (size > extra.size() - position) {
-            break;
-        }
-        if (identifier == 0x0001u) {
-            int cursor = position;
-            const int end = position + size;
-            const auto take64 = [&](quint64* value) -> bool {
-                if (cursor + 8 > end) {
-                    return false;
-                }
-                *value = little64(extra, cursor);
-                cursor += 8;
-                return true;
-            };
-            if ((needUncompressed && !take64(uncompressed))
-                || (needCompressed && !take64(compressed))
-                || (needOffset && !take64(offset))) {
-                *error = text("ZIP64 扩展字段长度不足。");
-                return false;
-            }
-            if (needDisk) {
-                if (cursor + 4 > end || little32(extra, cursor) != 0) {
-                    *error = text("暂不支持跨卷 ZIP64 条目。");
-                    return false;
-                }
-            }
-            return true;
-        }
-        position += size;
-    }
-    if (needUncompressed || needCompressed || needOffset || needDisk) {
-        *error = text("ZIP64 条目缺少必需的扩展字段。");
-        return false;
-    }
-    return true;
-}
-
-qint64 readExtraTimestampMs(const QByteArray& extra)
-{
-    int position = 0;
-    qint64 utMs = -1;
-    qint64 ntfsMs = -1;
-    while (position + 4 <= extra.size()) {
-        const quint16 id = little16(extra, position);
-        const int size = little16(extra, position + 2);
-        position += 4;
-        if (size > extra.size() - position) break;
-        if (id == 0x5455u && size >= 5) {
-            const unsigned char flags = static_cast<unsigned char>(extra.at(position));
-            if ((flags & 0x01u) != 0) {
-                const quint32 sec = little32(extra, position + 1);
-                utMs = static_cast<qint64>(sec) * 1000ll;
-            }
-        } else if (id == 0x000au && size >= 16) {
-            int cur = position + 4;
-            const int end = position + size;
-            while (cur + 4 <= end) {
-                const quint16 tag = little16(extra, cur);
-                const int tagSize = little16(extra, cur + 2);
-                cur += 4;
-                if (tagSize > end - cur) break;
-                if (tag == 0x0001u && tagSize >= 8) {
-                    const quint64 ft = little64(extra, cur);
-                    constexpr quint64 kEpochDiff100ns = 116444736000000000ull;
-                    if (ft >= kEpochDiff100ns) {
-                        ntfsMs = static_cast<qint64>((ft - kEpochDiff100ns) / 10000ull);
-                    }
-                    break;
-                }
-                cur += tagSize;
-            }
-        }
-        position += size;
-    }
-    return ntfsMs >= 0 ? ntfsMs : utMs;
-}
-
-QString decodePath(const QByteArray& bytes, quint16 flags)
-{
-    return textcodec::decodeZipName(bytes, flags);
-}
-
-} // namespace
-
-bool readZipEntries(const QString& path,
-                    const QString& phase,
-                    QVector<ArchiveEntry>* entries,
-                    QString* error,
-                    CancelCallback shouldCancel,
-                    ProgressCallback onProgress,
-                    bool* canceled)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        *error = text("无法打开 ZIP 文件：") + path;
-        return false;
-    }
-    DirectoryInfo directory;
-    if (!findDirectory(&file, &directory, error)) {
-        return false;
-    }
-    quint64 position = directory.directoryOffset;
-    const quint64 directoryEnd = directory.directoryOffset + directory.directorySize;
-    ArchiveProgress progress;
-    progress.phase = phase;
-    progress.entriesTotal = directory.entryCount;
-    for (quint64 index = 0; index < directory.entryCount; ++index) {
-        if (shouldCancel && shouldCancel()) {
-            *canceled = true;
-            return false;
-        }
-        if (position > directoryEnd || directoryEnd - position < 46) {
-            *error = text("ZIP 中央目录条目超出声明范围。");
-            return false;
-        }
-        QByteArray fixed;
-        if (!readAt(&file, position, 46, &fixed)
-            || little32(fixed, 0) != kCentralSignature) {
-            *error = text("ZIP 中央目录条目无效。");
-            return false;
-        }
-        const quint16 nameLength = little16(fixed, 28);
-        const quint16 extraLength = little16(fixed, 30);
-        const quint16 commentLength = little16(fixed, 32);
-        QByteArray variable;
-        const qint64 variableSize = static_cast<qint64>(nameLength)
-            + extraLength + commentLength;
-        if (static_cast<quint64>(variableSize) > directoryEnd - position - 46) {
-            *error = text("ZIP 中央目录可变字段超出声明范围。");
-            return false;
-        }
-        if (!readAt(&file, position + 46, variableSize, &variable)) {
-            *error = text("ZIP 中央目录可变字段读取失败。");
-            return false;
-        }
-
-        ArchiveEntry entry;
-        entry.flags = little16(fixed, 8);
-        entry.compressionMethod = little16(fixed, 10);
-        entry.dosTimestamp = (static_cast<quint32>(little16(fixed, 14)) << 16)
-            | little16(fixed, 12);
-        entry.crc32 = little32(fixed, 16);
-        const quint32 compressed32 = little32(fixed, 20);
-        const quint32 uncompressed32 = little32(fixed, 24);
-        const quint16 diskStart = little16(fixed, 34);
-        const quint32 offset32 = little32(fixed, 42);
-        entry.compressedSize = compressed32;
-        entry.uncompressedSize = uncompressed32;
-        entry.localHeaderOffset = offset32;
-        const QByteArray nameBytes = variable.left(nameLength);
-        const QByteArray extra = variable.mid(nameLength, extraLength);
-        if (!readZip64Extra(extra,
-                            uncompressed32 == 0xffffffffu,
-                            compressed32 == 0xffffffffu,
-                            offset32 == 0xffffffffu,
-                            diskStart == 0xffffu,
-                            &entry.uncompressedSize,
-                            &entry.compressedSize,
-                            &entry.localHeaderOffset,
-                            error)) {
-            return false;
-        }
-        if (diskStart != 0 && diskStart != 0xffffu) {
-            *error = text("暂不支持跨卷 ZIP 条目。");
-            return false;
-        }
-        entry.path = decodePath(nameBytes, entry.flags);
-        entry.path.replace(QLatin1Char('\\'), QLatin1Char('/'));
-        entry.directory = entry.path.endsWith(QLatin1Char('/'));
-        const qint64 extraMs = readExtraTimestampMs(extra);
-        entry.modifiedMs = extraMs >= 0 ? extraMs : dosTimestampToMs(entry.dosTimestamp);
-        entries->append(entry);
-        position += 46 + static_cast<quint64>(variableSize);
-        progress.entriesProcessed = index + 1;
-        if (onProgress) {
-            onProgress(progress);
-        }
-    }
-    if (position > directory.directoryOffset + directory.directorySize) {
-        *error = text("ZIP 中央目录条目超出声明范围。");
-        return false;
-    }
-    return true;
-}
-
-bool readZipEntryData(QFile& zipFile,
-                      const ArchiveEntry& entry,
-                      quint64 maxBytes,
-                      QByteArray* plainBytesOut,
-                      QString* error)
-{
-    if (!plainBytesOut) {
-        if (error) *error = text("解压输出缓冲区为空。");
-        return false;
-    }
-    plainBytesOut->clear();
-    if (entry.directory) {
-        if (error) *error = text("所选压缩包条目是目录，无法按文件内容读取。");
-        return false;
-    }
-    if (isEntryEncrypted(entry)) {
-        if (error) {
-            *error = text("压缩包条目已加密（受密码保护），当前仅支持查看目录与元数据，不支持直接提取内容。");
-        }
-        return false;
-    }
-    if (maxBytes > 0 && entry.uncompressedSize > maxBytes) {
-        if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
-        return false;
-    }
-    if (entry.compressionMethod != 0 && entry.compressionMethod != 8) {
-        if (error) *error = text("提取压缩包条目失败（不支持的压缩方式）。");
-        return false;
-    }
-    constexpr quint64 kMaxSignedOffset = static_cast<quint64>((std::numeric_limits<qint64>::max)());
-    if (entry.localHeaderOffset > kMaxSignedOffset || !zipFile.seek(static_cast<qint64>(entry.localHeaderOffset))) {
-        if (error) *error = text("无法定位压缩包条目本地头。");
-        return false;
-    }
-    const QByteArray localHdr = zipFile.read(30);
-    if (localHdr.size() != 30 || little32(localHdr, 0) != 0x04034b50u) {
-        if (error) *error = text("压缩包本地条目头无效。");
-        return false;
-    }
-    const quint16 nameLen = little16(localHdr, 26);
-    const quint16 extraLen = little16(localHdr, 28);
-    const quint64 dataOffset = entry.localHeaderOffset + 30ull + static_cast<quint64>(nameLen) + static_cast<quint64>(extraLen);
-    if (dataOffset < entry.localHeaderOffset || dataOffset > kMaxSignedOffset
-        || !zipFile.seek(static_cast<qint64>(dataOffset))) {
-        if (error) *error = text("无法定位压缩包条目数据。");
-        return false;
-    }
-    constexpr quint64 kMaxZlibIn = static_cast<quint64>((std::numeric_limits<uInt>::max)());
-    const quint64 compCap = (maxBytes > 0 && maxBytes <= kMaxZlibIn - 1024ull * 1024ull)
-        ? (maxBytes + 1024ull * 1024ull) : kMaxZlibIn;
-    if (entry.compressedSize > kMaxSignedOffset || entry.compressedSize > compCap) {
-        if (error) *error = text("压缩包条目数据大小超出安全上限。");
-        return false;
-    }
-    const QByteArray compData = zipFile.read(static_cast<qint64>(entry.compressedSize));
-    if (static_cast<quint64>(compData.size()) != entry.compressedSize) {
-        if (error) *error = text("读取压缩包条目数据不完整。");
-        return false;
-    }
-    if (entry.compressionMethod == 0) {
-        if (maxBytes > 0 && static_cast<quint64>(compData.size()) > maxBytes) {
-            if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
-            return false;
-        }
-        *plainBytesOut = compData;
-    } else if (!(entry.uncompressedSize == 0 && compData.isEmpty())) {
-        z_stream zs{};
-        if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) {
-            if (error) *error = text("初始化解压器失败。");
-            return false;
-        }
-        zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(compData.constData()));
-        zs.avail_in = static_cast<uInt>(compData.size());
-        if (entry.uncompressedSize > 0 && entry.uncompressedSize <= 64ull * 1024ull * 1024ull) {
-            plainBytesOut->reserve(static_cast<int>(entry.uncompressedSize));
-        }
-        QByteArray chunk(65536, Qt::Uninitialized);
-        int rc = Z_OK;
-        while (rc == Z_OK) {
-            zs.next_out = reinterpret_cast<Bytef*>(chunk.data());
-            zs.avail_out = static_cast<uInt>(chunk.size());
-            rc = inflate(&zs, Z_NO_FLUSH);
-            const int produced = chunk.size() - static_cast<int>(zs.avail_out);
-            if (produced > 0) {
-                const quint64 nextSize = static_cast<quint64>(plainBytesOut->size()) + static_cast<quint64>(produced);
-                if (maxBytes > 0 && nextSize > maxBytes) {
-                    inflateEnd(&zs);
-                    plainBytesOut->clear();
-                    if (error) *error = text("压缩包条目超过安全上限（%1 字节）。").arg(maxBytes);
-                    return false;
-                }
-                plainBytesOut->append(chunk.constData(), produced);
-            }
-        }
-        inflateEnd(&zs);
-        if (rc != Z_STREAM_END) {
-            plainBytesOut->clear();
-            if (error) *error = text("提取压缩包条目失败（压缩流已损坏或不受支持）。");
-            return false;
-        }
-    }
-    if (entry.crc32 != 0 || !plainBytesOut->isEmpty()) {
-        const quint32 actualCrc = static_cast<quint32>(calcCrc32(
-            0u, reinterpret_cast<const Bytef*>(plainBytesOut->constData()),
-            static_cast<uInt>(plainBytesOut->size())));
-        if (actualCrc != entry.crc32) {
-            plainBytesOut->clear();
-            if (error) *error = text("提取压缩包条目失败（CRC32 校验不匹配，数据已损坏）。");
-            return false;
-        }
-    }
-    return true;
-}
-
-} // namespace detail
 
 bool readBoundedZipEntries(const QString& zipPath,
                            const QStringList& entryPaths,
@@ -865,45 +370,14 @@ bool readBoundedZipEntries(const QString& zipPath,
                            QString* error)
 {
     if (!resultsOut) {
-        if (error) *error = detail::text("读取输出参数无效。");
+        if (error) *error = text("读取输出参数无效。");
         return false;
     }
-    resultsOut->clear();
-    QVector<ArchiveEntry> zipEntries;
-    QString zipErr;
-    bool canceled = false;
-    if (!detail::readZipEntries(zipPath, detail::text("读取压缩包结构"), &zipEntries,
-                                &zipErr, {}, {}, &canceled)) {
-        if (error) *error = zipErr;
-        return false;
-    }
-    QFile zipFile(zipPath);
-    if (!zipFile.open(QIODevice::ReadOnly)) {
-        if (error) *error = detail::text("无法打开压缩包文件：") + zipPath;
-        return false;
-    }
-    for (const QString& entryName : entryPaths) {
-        BoundedZipReadItem item;
-        for (const ArchiveEntry& info : std::as_const(zipEntries)) {
-            if (info.path == entryName) {
-                item.found = true;
-                if (maxEntryBytes > 0 && info.uncompressedSize > maxEntryBytes) {
-                    item.oversized = true;
-                } else {
-                    QString readErr;
-                    if (!detail::readZipEntryData(zipFile, info, maxEntryBytes, &item.data, &readErr)) {
-                        if (readErr.contains(detail::text("安全上限"))) {
-                            item.oversized = true;
-                        }
-                        item.data.clear();
-                    }
-                }
-                break;
-            }
-        }
-        resultsOut->insert(entryName, item);
-    }
-    return true;
+    return readLibArchiveBoundedEntries(zipPath,
+                                        entryPaths,
+                                        maxEntryBytes,
+                                        resultsOut,
+                                        error);
 }
 
 } // namespace archivecompare

@@ -1,6 +1,5 @@
 #include "archiveextract.h"
 #include "archivecomparer_internal.h"
-#include "atomicdocumentwriter.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -51,23 +50,6 @@ QString normalizeLookupPath(const QString& rawPath)
     while (p.startsWith(QLatin1Char('/'))) p.remove(0, 1);
     while (p.endsWith(QLatin1Char('/'))) p.chop(1);
     return p;
-}
-
-quint64 effectiveByteCap(quint64 maxFileBytes,
-                         quint64 maxTotalBytes,
-                         quint64 alreadyWritten,
-                         bool* exhaustedOut)
-{
-    if (exhaustedOut) *exhaustedOut = false;
-    if (maxTotalBytes > 0) {
-        if (alreadyWritten >= maxTotalBytes) {
-            if (exhaustedOut) *exhaustedOut = true;
-            return 0;
-        }
-        const quint64 rem = maxTotalBytes - alreadyWritten;
-        return maxFileBytes > 0 ? qMin(maxFileBytes, rem) : rem;
-    }
-    return maxFileBytes;
 }
 
 } // namespace
@@ -126,8 +108,13 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
     QVector<ArchiveEntry> allEntries;
     QString listErr;
     bool listCanceled = false;
-    if (!listArchiveEntries(archivePath, &allEntries, &listErr, shouldCancel, &listCanceled)) {
+    ArchiveAuthStatus listAuth = ArchiveAuthStatus::None;
+    // List structure without decrypting every unrelated entry in the archive first;
+    // actual decryption happens only on the matched target files during extractLibArchiveBatch.
+    if (!listArchiveEntries(archivePath, &allEntries, &listErr, shouldCancel, &listCanceled,
+                            QString(), PassphraseCallback(), &listAuth)) {
         result.canceled = listCanceled;
+        result.authStatus = listAuth;
         result.error = listCanceled ? QString() : listErr;
         return result;
     }
@@ -168,8 +155,10 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
     progress.phase = text("提取压缩包条目");
     progress.entriesTotal = static_cast<quint64>(matched.size());
 
-    QVector<QPair<QString, QString>> filePlan;
-    QHash<QString, QString> tarTargets;
+    const bool hasPasswordSource = !options.passphrase.isEmpty()
+        || static_cast<bool>(options.passphraseCallback);
+    const bool isZipArchive = detail::isZipArchivePathOrMagic(archivePath);
+    QHash<QString, QString> targets;
     quint64 plannedBytes = 0;
 
     for (const ArchiveEntry& entry : matched) {
@@ -197,39 +186,54 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
             ++result.dirsCreated;
             ++progress.entriesProcessed;
             if (onProgress) onProgress(progress);
-        } else if (isEntryEncrypted(entry)) {
-            ++result.encryptedSkipped;
-            ++progress.entriesProcessed;
-            if (onProgress) onProgress(progress);
-        } else {
-            if (options.maxFileBytes > 0 && entry.uncompressedSize > options.maxFileBytes) {
-                result.error = text("条目 %1 解压大小超过单文件安全上限（%2 字节）。")
-                                   .arg(entry.path).arg(options.maxFileBytes);
-                return result;
-            }
-            if (options.maxTotalBytes > 0
-                && (plannedBytes >= options.maxTotalBytes
-                    || entry.uncompressedSize > options.maxTotalBytes - plannedBytes)) {
-                result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
-                                   .arg(options.maxTotalBytes);
-                return result;
-            }
-            if (!options.overwriteExisting && QFileInfo::exists(outPath)) {
-                result.error = text("目标文件已存在且未允许覆盖：") + outPath;
-                return result;
-            }
-            const QString parentDir = QFileInfo(outPath).absolutePath();
-            if (!QDir().mkpath(parentDir)) {
-                result.error = text("无法创建目标父目录：") + parentDir;
-                return result;
-            }
-            plannedBytes += entry.uncompressedSize;
-            filePlan.append(qMakePair(entry.path, outPath));
-            tarTargets.insert(detail::normalizeTarPath(entry.path), outPath);
+            continue;
         }
+
+        if (isEntryEncrypted(entry)) {
+            if (detail::isUnsupportedEncryptedArchiveFormat(archivePath)) {
+                result.authStatus = ArchiveAuthStatus::UnsupportedEncryptedFormat;
+                result.error = text("该 7z/RAR 归档已加密，请先使用解压软件输入密码解压后再进行比较。");
+                return result;
+            }
+            if (!isZipArchive) {
+                ++result.encryptedSkipped;
+                ++progress.entriesProcessed;
+                if (onProgress) onProgress(progress);
+                continue;
+            }
+            if (!hasPasswordSource) {
+                result.authStatus = ArchiveAuthStatus::PasswordRequired;
+                result.error = text("压缩包条目已加密，需要输入密码才能提取内容：%1").arg(entry.path);
+                return result;
+            }
+        }
+
+        if (options.maxFileBytes > 0 && entry.uncompressedSize > options.maxFileBytes) {
+            result.error = text("条目 %1 解压大小超过单文件安全上限（%2 字节）。")
+                               .arg(entry.path).arg(options.maxFileBytes);
+            return result;
+        }
+        if (options.maxTotalBytes > 0
+            && (plannedBytes >= options.maxTotalBytes
+                || entry.uncompressedSize > options.maxTotalBytes - plannedBytes)) {
+            result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
+                               .arg(options.maxTotalBytes);
+            return result;
+        }
+        if (!options.overwriteExisting && QFileInfo::exists(outPath)) {
+            result.error = text("目标文件已存在且未允许覆盖：") + outPath;
+            return result;
+        }
+        const QString parentDir = QFileInfo(outPath).absolutePath();
+        if (!QDir().mkpath(parentDir)) {
+            result.error = text("无法创建目标父目录：") + parentDir;
+            return result;
+        }
+        plannedBytes += entry.uncompressedSize;
+        targets.insert(detail::normalizeTarPath(entry.path), outPath);
     }
 
-    if (filePlan.isEmpty()) {
+    if (targets.isEmpty()) {
         result.ok = true;
         return result;
     }
@@ -241,85 +245,27 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
         if (onProgress) onProgress(progress);
     };
 
-    const detail::ArchiveKind kind = detail::detectArchiveKind(archivePath);
     QString extractErr;
     bool canceled = false;
-
-    if (kind != detail::ArchiveKind::Zip) {
-        if (!detail::extractLibArchiveBatch(archivePath, tarTargets, options.maxFileBytes,
-                                            options.maxTotalBytes, shouldCancel,
-                                            recordExtracted, &extractErr, &canceled)) {
-            result.canceled = canceled;
-            result.error = canceled ? QString() : extractErr;
-            return result;
-        }
-        result.ok = true;
+    ArchiveAuthStatus extractAuth = ArchiveAuthStatus::None;
+    if (!detail::extractLibArchiveBatch(archivePath,
+                                        targets,
+                                        options.maxFileBytes,
+                                        options.maxTotalBytes,
+                                        shouldCancel,
+                                        recordExtracted,
+                                        &extractErr,
+                                        &canceled,
+                                        options.passphrase,
+                                        options.passphraseCallback,
+                                        &extractAuth)) {
+        result.canceled = canceled;
+        result.authStatus = extractAuth;
+        result.error = canceled ? QString() : extractErr;
         return result;
     }
 
-    // ZIP: use ZIP reader (supports ZIP64, UTF-8/GBK names, encryption rejection)
-    QVector<ArchiveEntry> zipEntries;
-    bool zipCanceled = false;
-    if (!detail::readZipEntries(archivePath, text("读取归档条目"), &zipEntries,
-                                &extractErr, shouldCancel, ProgressCallback(), &zipCanceled)) {
-        result.canceled = zipCanceled;
-        result.error = zipCanceled ? QString() : extractErr;
-        return result;
-    }
-    QFile zipFile(archivePath);
-    if (!zipFile.open(QIODevice::ReadOnly)) {
-        result.error = text("无法打开压缩包进行提取：") + archivePath;
-        return result;
-    }
-    QHash<QString, const ArchiveEntry*> normToEntry;
-    normToEntry.reserve(zipEntries.size());
-    for (const ArchiveEntry& entry : std::as_const(zipEntries)) {
-        if (!entry.directory) {
-            normToEntry.insert(QDir::fromNativeSeparators(entry.path), &entry);
-        }
-    }
-
-    for (const auto& pair : filePlan) {
-        if (shouldCancel && shouldCancel()) {
-            result.canceled = true;
-            return result;
-        }
-        const QString targetNorm = QDir::fromNativeSeparators(pair.first);
-        const ArchiveEntry* matchedEntry = normToEntry.value(targetNorm, nullptr);
-        if (!matchedEntry) {
-            result.error = text("压缩包中未找到条目：") + pair.first;
-            return result;
-        }
-        bool capExhausted = false;
-        const quint64 remainingCap = effectiveByteCap(
-            options.maxFileBytes, options.maxTotalBytes, result.bytesExtracted, &capExhausted);
-        if (capExhausted) {
-            result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
-                               .arg(options.maxTotalBytes);
-            return result;
-        }
-        if (matchedEntry->compressionMethod != 0 && matchedEntry->compressionMethod != 8) {
-            if (!detail::extractLibArchiveEntry(archivePath, pair.first, pair.second, remainingCap, &extractErr)) {
-                result.error = extractErr;
-                return result;
-            }
-            const quint64 sz = static_cast<quint64>(qMax<qint64>(0, QFileInfo(pair.second).size()));
-            recordExtracted(pair.first, sz);
-            continue;
-        }
-        QByteArray payload;
-        if (!detail::readZipEntryData(zipFile, *matchedEntry, remainingCap, &payload, &extractErr)) {
-            result.error = extractErr;
-            return result;
-        }
-        const quint64 sz = static_cast<quint64>(payload.size());
-        if (!atomicwriter::writeBytes(pair.second, payload, &extractErr)) {
-            result.error = extractErr;
-            return result;
-        }
-        recordExtracted(pair.first, sz);
-    }
-
+    result.authStatus = extractAuth;
     result.ok = true;
     return result;
 }

@@ -574,6 +574,135 @@ int main(int argc, char* argv[])
                              "layered diff map must render red for significant diff, blue for within-tolerance diff, and bright gray for equal");
     }
 
+    // v7.8.0 Track D: True R/G/B/A independent channel diff + CIE Lab perceptual tolerance & 1px AA denoiser
+    {
+        // 1. Red-only change: Red channel must detect exact diff, while G/B/A must report equal==true && differingPixels==0
+        QImage chA(10, 10, QImage::Format_ARGB32);
+        chA.fill(qRgba(40, 80, 120, 255));
+        QImage chB = chA;
+        for (int y = 2; y < 5; ++y) {
+            for (int x = 3; x < 6; ++x) {
+                chB.setPixel(x, y, qRgba(210, 80, 120, 255)); // 9 pixels changed ONLY in Red (+170)
+            }
+        }
+        const QString chPathA = directory.filePath(QStringLiteral("ch_red_a.png"));
+        const QString chPathB = directory.filePath(QStringLiteral("ch_red_b.png"));
+        failures += !require(saveImage(chPathA, chA) && saveImage(chPathB, chB),
+                             "per-channel Red fixtures should be saved");
+
+        imagecompare::ImageCompareOptions redOpts;
+        redOpts.channelMask = imagecompare::ChannelMask::Red;
+        const auto resRed = imagecompare::compareImages(chPathA, chPathB, redOpts);
+        failures += !require(resRed.ok && !resRed.equal && resRed.differingPixels == 9
+                                 && resRed.maxChannelDifference == 170
+                                 && resRed.differenceBounds == QRect(3, 2, 3, 3)
+                                 && resRed.differingPercent > 8.9 && resRed.differingPercent < 9.1
+                                 && resRed.differenceImage.pixel(3, 2) == qRgba(255, 45, 45, 255),
+                             "ChannelMask::Red must report exact differingPixels, percent, bounds, and red diff map");
+
+        for (const auto mask : {imagecompare::ChannelMask::Green,
+                                imagecompare::ChannelMask::Blue,
+                                imagecompare::ChannelMask::Alpha}) {
+            imagecompare::ImageCompareOptions otherOpts;
+            otherOpts.channelMask = mask;
+            const auto resOther = imagecompare::compareImages(chPathA, chPathB, otherOpts);
+            const auto sampleOther = imagecompare::samplePixel(chA, chB, 3, 2, otherOpts);
+            failures += !require(resOther.ok && resOther.equal && resOther.differingPixels == 0
+                                     && resOther.maxChannelDifference == 0
+                                     && resOther.differenceRegions.isEmpty()
+                                     && resOther.differenceBounds.isNull()
+                                     && !sampleOther.different && sampleOther.maxDiff == 0,
+                                 "G/B/A channels must report equal==true and differingPixels==0 on Red-only changes");
+        }
+
+        // 2. Green-only, Blue-only, and Alpha-only isolation checks (including Alpha when includeAlpha==false)
+        QImage chG = chA; chG.setPixel(1, 1, qRgba(40, 200, 120, 255));
+        QImage chBl = chA; chBl.setPixel(2, 2, qRgba(40, 80, 240, 255));
+        QImage chAl = chA; chAl.setPixel(4, 4, qRgba(40, 80, 120, 100));
+        const QString pG = directory.filePath(QStringLiteral("ch_g.png"));
+        const QString pBl = directory.filePath(QStringLiteral("ch_b.png"));
+        const QString pAl = directory.filePath(QStringLiteral("ch_a.png"));
+        failures += !require(saveImage(pG, chG) && saveImage(pBl, chBl) && saveImage(pAl, chAl),
+                             "G/B/A single-channel fixtures should be saved");
+
+        imagecompare::ImageCompareOptions gOpts; gOpts.channelMask = imagecompare::ChannelMask::Green;
+        imagecompare::ImageCompareOptions bOpts; bOpts.channelMask = imagecompare::ChannelMask::Blue;
+        imagecompare::ImageCompareOptions aOpts; aOpts.channelMask = imagecompare::ChannelMask::Alpha;
+        aOpts.includeAlpha = false; // explicit Alpha channel mask must still compare Alpha
+        const auto resGOnG = imagecompare::compareImages(chPathA, pG, gOpts);
+        const auto resROnG = imagecompare::compareImages(chPathA, pG, redOpts);
+        const auto resBOnB = imagecompare::compareImages(chPathA, pBl, bOpts);
+        const auto resGOnB = imagecompare::compareImages(chPathA, pBl, gOpts);
+        const auto resAOnA = imagecompare::compareImages(chPathA, pAl, aOpts);
+        const auto resROnA = imagecompare::compareImages(chPathA, pAl, redOpts);
+        failures += !require(resGOnG.ok && !resGOnG.equal && resGOnG.differingPixels == 1 && resGOnG.maxChannelDifference == 120
+                                 && resROnG.ok && resROnG.equal && resROnG.differingPixels == 0,
+                             "Green-only diff must trigger only in Green mask and be equal in Red mask");
+        failures += !require(resBOnB.ok && !resBOnB.equal && resBOnB.differingPixels == 1 && resBOnB.maxChannelDifference == 120
+                                 && resGOnB.ok && resGOnB.equal && resGOnB.differingPixels == 0,
+                             "Blue-only diff must trigger only in Blue mask and be equal in Green mask");
+        failures += !require(resAOnA.ok && !resAOnA.equal && resAOnA.differingPixels == 1 && resAOnA.maxChannelDifference == 155
+                                 && resROnA.ok && resROnA.equal && resROnA.differingPixels == 0,
+                             "Alpha-only diff must trigger in Alpha mask even when includeAlpha==false, and be equal in Red mask");
+
+        // 3. Perceptual tolerance (CIE Lab ΔE76 JND): suppresses imperceptible shadow/compression jitter while catching real edits
+        QImage percA(16, 16, QImage::Format_ARGB32);
+        percA.fill(qRgba(12, 12, 18, 255));
+        QImage percJitter = percA;
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                percJitter.setPixel(x, y, qRgba(12, 12, 21, 255)); // ΔB = 3 in dark blue -> ΔE76 ≈ 1.1 (< 2.3 JND)
+            }
+        }
+        QImage percReal = percJitter;
+        percReal.setPixel(8, 8, qRgba(12, 120, 18, 255)); // clearly visible green pixel
+        const QString pPercA = directory.filePath(QStringLiteral("perc_a.png"));
+        const QString pPercJit = directory.filePath(QStringLiteral("perc_jit.png"));
+        const QString pPercReal = directory.filePath(QStringLiteral("perc_real.png"));
+        failures += !require(saveImage(pPercA, percA) && saveImage(pPercJit, percJitter) && saveImage(pPercReal, percReal),
+                             "perceptual tolerance fixtures should be saved");
+
+        const auto strictJit = imagecompare::compareImages(pPercA, pPercJit);
+        imagecompare::ImageCompareOptions percOpts;
+        percOpts.perceptualTolerance = true;
+        const auto percJit = imagecompare::compareImages(pPercA, pPercJit, percOpts);
+        const auto percWithEdit = imagecompare::compareImages(pPercA, pPercReal, percOpts);
+        failures += !require(strictJit.ok && !strictJit.equal && strictJit.differingPixels == 256,
+                             "default strict mode must detect ±3 dark-blue pixel deltas across all pixels");
+        failures += !require(percJit.ok && percJit.equal && percJit.differingPixels == 0,
+                             "perceptual tolerance must suppress imperceptible ΔE < 2.3 shadow jitter");
+        failures += !require(percWithEdit.ok && !percWithEdit.equal && percWithEdit.differingPixels == 1
+                                 && percWithEdit.differenceBounds == QRect(8, 8, 1, 1),
+                             "perceptual tolerance must preserve real visible edits while filtering imperceptible jitter");
+
+        // 4. 1px anti-aliased edge denoising: suppresses gray AA fringe on sharp black/white edge, keeps colored dot on same edge
+        QImage edgeA(16, 16, QImage::Format_ARGB32);
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                edgeA.setPixel(x, y, x < 8 ? qRgba(0, 0, 0, 255) : qRgba(255, 255, 255, 255));
+            }
+        }
+        QImage edgeAA = edgeA;
+        for (int y = 2; y < 14; ++y) {
+            edgeAA.setPixel(8, y, qRgba(128, 128, 128, 255)); // 1px neutral gray AA transition along edge
+        }
+        QImage edgeRedDot = edgeAA;
+        edgeRedDot.setPixel(8, 8, qRgba(255, 0, 0, 255)); // real colored edit right on the edge!
+        const QString pEdgeA = directory.filePath(QStringLiteral("edge_a.png"));
+        const QString pEdgeAA = directory.filePath(QStringLiteral("edge_aa.png"));
+        const QString pEdgeDot = directory.filePath(QStringLiteral("edge_dot.png"));
+        failures += !require(saveImage(pEdgeA, edgeA) && saveImage(pEdgeAA, edgeAA) && saveImage(pEdgeDot, edgeRedDot),
+                             "anti-aliased edge fixtures should be saved");
+        const auto strictEdge = imagecompare::compareImages(pEdgeA, pEdgeAA);
+        const auto percEdge = imagecompare::compareImages(pEdgeA, pEdgeAA, percOpts);
+        const auto percDot = imagecompare::compareImages(pEdgeA, pEdgeDot, percOpts);
+        failures += !require(strictEdge.ok && strictEdge.differingPixels == 12
+                                 && percEdge.ok && percEdge.equal && percEdge.differingPixels == 0
+                                 && percDot.ok && !percDot.equal && percDot.differingPixels == 1
+                                 && percDot.differenceBounds == QRect(8, 8, 1, 1),
+                             "perceptual mode must denoise 1px gray AA edge fringes without hiding colored edits on the edge");
+    }
+
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;
     }

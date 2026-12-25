@@ -13,6 +13,8 @@ struct ArchiveExtractOptions {
     quint64 maxTotalBytes = 256ull * 1024ull * 1024ull;
     int maxEntries = 20000;
     bool overwriteExisting = true;
+    QString passphrase;
+    PassphraseCallback passphraseCallback;
 };
 
 struct ArchiveExtractResult {
@@ -22,6 +24,7 @@ struct ArchiveExtractResult {
     int dirsCreated = 0;
     int encryptedSkipped = 0;
     quint64 bytesExtracted = 0;
+    ArchiveAuthStatus authStatus = ArchiveAuthStatus::None;
     QString error;
 };
 
