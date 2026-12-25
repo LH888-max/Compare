@@ -1,6 +1,7 @@
 #include "xlsx_table_adapter.h"
 #include "ods_table_adapter.h"
 #include "sqlite_table_adapter.h"
+#include "xls_table_adapter.h"
 #include "xlsx_number_format.h"
 #include "xlsx_stream_reader.h"
 #include "atomicdocumentwriter.h"
@@ -203,12 +204,14 @@ bool isSpreadsheetPath(const QString& path)
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
     return suffix == QStringLiteral("xlsx") || suffix == QStringLiteral("xlsm")
-        || suffix == QStringLiteral("ods") || sqlitecompare::isSqlitePath(path);
+        || suffix == QStringLiteral("ods") || xlscompare::isXlsPath(path)
+        || sqlitecompare::isSqlitePath(path);
 }
 
 QStringList sheetNames(const QString& path, QString* error)
 {
     if (sqlitecompare::isSqlitePath(path)) return sqlitecompare::tableNames(path, error);
+    if (xlscompare::isXlsPath(path)) return xlscompare::sheetNames(path, error);
     if (odscompare::isOdsPath(path)) return odscompare::sheetNames(path, error);
     return xlsxstream::sheetNamesFast(path, error);
 }
@@ -362,6 +365,10 @@ bool convertSheetToTsv(const QString& xlsxPath,
         return sqlitecompare::convertTableToTsv(
             xlsxPath, sheetName, tsvPath, error, shouldCancel);
     }
+    if (xlscompare::isXlsPath(xlsxPath)) {
+        return xlscompare::convertSheetToTsv(
+            xlsxPath, sheetName, tsvPath, error, shouldCancel, options);
+    }
     if (odscompare::isOdsPath(xlsxPath)) {
         return odscompare::convertSheetToTsv(
             xlsxPath, sheetName, tsvPath, error, shouldCancel, options);
@@ -380,6 +387,10 @@ bool sheetDimensionOrigin(const QString& xlsxPath,
         if (firstRow1Based) *firstRow1Based = 1;
         if (firstCol1Based) *firstCol1Based = 1;
         return true;
+    }
+    if (xlscompare::isXlsPath(xlsxPath)) {
+        return xlscompare::sheetDimensionOrigin(
+            xlsxPath, sheetName, firstRow1Based, firstCol1Based, error);
     }
     if (odscompare::isOdsPath(xlsxPath)) {
         return odscompare::sheetDimensionOrigin(
@@ -404,6 +415,10 @@ bool readCellFromXlsx(const QString& xlsxPath,
     if (sqlitecompare::isSqlitePath(xlsxPath)) {
         return sqlitecompare::readCell(
             xlsxPath, sheetName, row1Based, col1Based, valueOut, error);
+    }
+    if (xlscompare::isXlsPath(xlsxPath)) {
+        return xlscompare::readCell(
+            xlsxPath, sheetName, row1Based, col1Based, valueOut, error, options);
     }
     if (odscompare::isOdsPath(xlsxPath)) {
         return odscompare::readCell(
@@ -461,6 +476,10 @@ bool readRowFromXlsx(const QString& xlsxPath,
     if (sqlitecompare::isSqlitePath(xlsxPath)) {
         return sqlitecompare::readRow(
             xlsxPath, sheetName, row1Based, maxCols, rowOut, error);
+    }
+    if (xlscompare::isXlsPath(xlsxPath)) {
+        return xlscompare::readRow(
+            xlsxPath, sheetName, row1Based, maxCols, rowOut, error, options);
     }
     if (odscompare::isOdsPath(xlsxPath)) {
         return odscompare::readRow(
@@ -525,7 +544,11 @@ bool writeCellsToXlsx(const QString& xlsxPath,
         return false;
     }
     if (!isXlsxPath(xlsxPath)) {
-        if (error) *error = text("当前表格为只读格式，仅 XLSX 工作簿支持单元格编辑。");
+        if (error) {
+            *error = xlscompare::isXlsPath(xlsxPath)
+                ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                : text("当前表格为只读格式，仅 XLSX 工作簿支持单元格编辑。");
+        }
         return false;
     }
     for (const auto& entry : colValues1Based) {

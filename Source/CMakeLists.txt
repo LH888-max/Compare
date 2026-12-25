@@ -214,6 +214,41 @@ target_include_directories(bfc_lexbor PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/th
 target_compile_definitions(bfc_lexbor PUBLIC LEXBOR_STATIC)
 target_compile_options(bfc_lexbor PRIVATE /W0 /utf-8)
 
+add_library(bfc_libxls STATIC
+    src/third_party/libxls/config.h
+    src/third_party/libxls/include/xls.h
+    src/third_party/libxls/include/libxls/brdb.c.h
+    src/third_party/libxls/include/libxls/brdb.h
+    src/third_party/libxls/include/libxls/endian.h
+    src/third_party/libxls/include/libxls/locale.h
+    src/third_party/libxls/include/libxls/ole.h
+    src/third_party/libxls/include/libxls/xlsstruct.h
+    src/third_party/libxls/include/libxls/xlstool.h
+    src/third_party/libxls/include/libxls/xlstypes.h
+    src/third_party/libxls/src/endian.c
+    src/third_party/libxls/src/locale.c
+    src/third_party/libxls/src/ole.c
+    src/third_party/libxls/src/win_codepage.c
+    src/third_party/libxls/src/xls.c
+    src/third_party/libxls/src/xlstool.c
+)
+set_target_properties(bfc_libxls PROPERTIES
+    C_STANDARD 11
+    C_STANDARD_REQUIRED ON
+    AUTOMOC OFF
+    AUTORCC OFF
+)
+target_include_directories(bfc_libxls
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libxls/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libxls"
+)
+target_compile_definitions(bfc_libxls PRIVATE
+    _CRT_SECURE_NO_WARNINGS
+    _CRT_NONSTDC_NO_DEPRECATE
+    BFC_LIBXLS_MAX_CELLS=1000000ULL
+)
+target_compile_options(bfc_libxls PRIVATE /W0 /utf-8)
+
 file(GLOB_RECURSE BFC_TAGLIB_SOURCES CONFIGURE_DEPENDS
     src/third_party/taglib/taglib/*.cpp
 )
@@ -402,6 +437,7 @@ add_library(bfc_algo_core STATIC
     src/table/tablecomparer_internal.h
     src/table/tablecomparer_reader.cpp
     src/table/tablecomparer_sort.cpp
+    src/table/tablecomparer_unsorted.cpp
     src/table/tablecomparer_value.cpp
     src/table/tableedit.cpp
     src/table/tablefixedwidth.cpp
@@ -569,6 +605,8 @@ add_library(bfc_infrastructure STATIC
     src/table/xlsx_number_format.h
     src/table/xlsx_table_adapter.cpp
     src/table/xlsx_table_adapter.h
+    src/table/xls_table_adapter.cpp
+    src/table/xls_table_adapter.h
     src/table/ods_table_adapter.cpp
     src/table/ods_table_adapter.h
 )
@@ -576,7 +614,7 @@ target_compile_options(bfc_infrastructure PRIVATE /utf-8 /W4 /we4062 /we4267 /we
 target_compile_definitions(bfc_infrastructure PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_infrastructure
     PUBLIC bfc_execution bfc_algo_media bfc_algo_platform
-    PRIVATE bfc_qxlsx bfc_sqlite bfc_yyjson bfc_lexbor advapi32
+    PRIVATE bfc_qxlsx bfc_libxls bfc_sqlite bfc_yyjson bfc_lexbor advapi32
 )
 
 # --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
@@ -1061,6 +1099,9 @@ install(FILES src/third_party/libarchive/deps/bzip2/LICENSE
 install(FILES src/third_party/libarchive/deps/xz/COPYING.0BSD
     DESTINATION licenses
     RENAME xz-0BSD.txt
+)
+install(FILES licenses/libxls-BSD-2-Clause.txt
+    DESTINATION licenses
 )
 qt_generate_deploy_qml_app_script(
     TARGET Compare

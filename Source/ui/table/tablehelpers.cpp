@@ -10,6 +10,7 @@
 #include "segmentedgroup.h"
 #include "sqlite_table_adapter.h"
 #include "textcodec.h"
+#include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
 
 #include <QAction>
@@ -221,6 +222,9 @@ QString editHintText(const QString& leftPath,
     if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
         return text("当前为网页表格视图（只读）");
     }
+    if (xlscompare::isXlsPath(leftPath) || xlscompare::isXlsPath(rightPath)) {
+        return text("当前为 XLS（BIFF8）工作簿视图（只读，不支持原位写回）");
+    }
     if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
         return text("当前为只读电子表格格式（仅支持查看）");
     }
@@ -399,9 +403,9 @@ TableSheetCoordinator::OptionsControls TableControls::toOptionsControls() const
     return {leftEdit, rightEdit, xlsxSheetCombo, rightSheetCombo, mergeModeCombo, formulaModeCombo,
             delimiterCombo, fixedWidthsEdit, headerCheck, alignColumnsCheck, keyColumnSpin,
             additionalKeyColumnsEdit, whitespaceCheck, caseCheck, ignoredColumnsEdit,
-            columnMappingEdit, columnRulesEdit, numericToleranceSpin, dateTimeToleranceSpin,
-            sortCheck, sortMemorySpin, sortTemporaryEdit, lookaheadSpin, recordSizeSpin,
-            maxDifferencesSpin, stopAtMaxCheck};
+            unimportantColumnsEdit, columnMappingEdit, columnRulesEdit, numericToleranceSpin,
+            dateTimeToleranceSpin, sortCheck, alignUnsortedCheck, sortMemorySpin, sortTemporaryEdit,
+            lookaheadSpin, recordSizeSpin, maxDifferencesSpin, stopAtMaxCheck};
 }
 
 void buildTableUi(QWidget* page,
@@ -427,11 +431,13 @@ void buildTableUi(QWidget* page,
     c->whitespaceCheck = new QCheckBox(text("忽略空白差异"), page);
     c->caseCheck = new QCheckBox(text("忽略大小写"), page);
     c->ignoredColumnsEdit = new QLineEdit(page);
+    c->unimportantColumnsEdit = new QLineEdit(page);
     c->columnMappingEdit = new QLineEdit(page);
     c->columnRulesEdit = new QLineEdit(page);
     c->numericToleranceSpin = new QDoubleSpinBox(page);
     c->dateTimeToleranceSpin = new QSpinBox(page);
     c->sortCheck = new QCheckBox(text("按关键列外部排序"), page);
+    c->alignUnsortedCheck = new QCheckBox(text("无主键智能行对齐"), page);
     c->sortMemorySpin = new QSpinBox(page);
     c->sortTemporaryEdit = new QLineEdit(page);
     c->sortTemporaryButton = new QPushButton(text("浏览..."), page);
@@ -445,6 +451,7 @@ void buildTableUi(QWidget* page,
     c->allButton = new QToolButton(page);
     c->differencesButton = new QToolButton(page);
     c->sameButton = new QToolButton(page);
+    c->ignoreMinorButton = new QToolButton(page);
     c->advancedButton = new QToolButton(page);
     c->formatButton = new QToolButton(page);
     c->swapButton = new QToolButton(page);
@@ -501,11 +508,14 @@ void buildTableUi(QWidget* page,
     c->whitespaceCheck->setObjectName(QStringLiteral("tableIgnoreWhitespace"));
     c->caseCheck->setObjectName(QStringLiteral("tableIgnoreCase"));
     c->ignoredColumnsEdit->setObjectName(QStringLiteral("tableIgnoredColumns"));
+    c->unimportantColumnsEdit->setObjectName(QStringLiteral("tableUnimportantColumns"));
     c->columnMappingEdit->setObjectName(QStringLiteral("tableColumnMapping"));
     c->columnRulesEdit->setObjectName(QStringLiteral("tableColumnRules"));
     c->numericToleranceSpin->setObjectName(QStringLiteral("tableNumericTolerance"));
     c->dateTimeToleranceSpin->setObjectName(QStringLiteral("tableDateTimeTolerance"));
     c->sortCheck->setObjectName(QStringLiteral("tableExternalSort"));
+    c->alignUnsortedCheck->setObjectName(QStringLiteral("tableAlignUnsortedRows"));
+    c->alignUnsortedCheck->setToolTip(text("未设置关键列时，按归一化行指纹与列相似度对齐插删/乱序行，避免后续大面积错位。"));
     c->sortMemorySpin->setObjectName(QStringLiteral("tableSortMemoryMb"));
     c->sortTemporaryEdit->setObjectName(QStringLiteral("tableSortTemporaryDirectory"));
     c->sortTemporaryButton->setObjectName(QStringLiteral("tableSortTemporaryBrowse"));
@@ -563,6 +573,9 @@ void buildTableUi(QWidget* page,
     c->additionalKeyColumnsEdit->setMaximumWidth(100);
     c->ignoredColumnsEdit->setPlaceholderText(text("例如 3,5,8"));
     c->ignoredColumnsEdit->setMaximumWidth(120);
+    c->unimportantColumnsEdit->setPlaceholderText(text("例如 4,6"));
+    c->unimportantColumnsEdit->setToolTip(text("不重要列（从 1 开始，逗号分隔）：保留在网格展示与对比，仅这些列有差异的行标记为次要差异"));
+    c->unimportantColumnsEdit->setMaximumWidth(120);
     c->columnMappingEdit->setPlaceholderText(text("跨名列映射，如 price=amount; uid=id"));
     c->columnMappingEdit->setToolTip(text("按表头对齐时将左侧列名映射到右侧不同列名（分号分隔）"));
     c->columnMappingEdit->setMaximumWidth(200);
@@ -648,6 +661,8 @@ void buildTableUi(QWidget* page,
     structureRow->addWidget(c->additionalKeyColumnsEdit);
     structureRow->addWidget(new QLabel(text("忽略列"), page));
     structureRow->addWidget(c->ignoredColumnsEdit);
+    structureRow->addWidget(new QLabel(text("不重要列"), page));
+    structureRow->addWidget(c->unimportantColumnsEdit);
     structureRow->addWidget(new QLabel(text("列映射"), page));
     structureRow->addWidget(c->columnMappingEdit);
     structureRow->addWidget(new QLabel(text("列规则"), page));
@@ -671,6 +686,7 @@ void buildTableUi(QWidget* page,
     auto* sortRow = new QHBoxLayout;
     sortRow->addWidget(c->mergeModeCombo);
     sortRow->addWidget(c->formulaModeCombo);
+    sortRow->addWidget(c->alignUnsortedCheck);
     sortRow->addWidget(c->sortCheck);
     sortRow->addWidget(new QLabel(text("排序内存 MiB"), page));
     sortRow->addWidget(c->sortMemorySpin);
@@ -688,13 +704,14 @@ void buildTableUi(QWidget* page,
              {c->allButton, {QStringLiteral("tableAllButton"), text("全部")}},
              {c->differencesButton, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
              {c->sameButton, {QStringLiteral("tableSameButton"), text("相同")}},
+             {c->ignoreMinorButton, {QStringLiteral("tableIgnoreMinorButton"), text("忽略次要")}},
              {c->formatButton, {QStringLiteral("tableFormatButton"), text("格式")}},
              {c->swapButton, {QStringLiteral("tableSwapButton"), text("左右互换")}}}) {
         cmd.first->setObjectName(cmd.second.first);
         cmd.first->setText(cmd.second.second);
         cmd.first->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     }
-    for (QToolButton* pill : {c->allButton, c->differencesButton, c->sameButton}) {
+    for (QToolButton* pill : {c->allButton, c->differencesButton, c->sameButton, c->ignoreMinorButton}) {
         pill->setCheckable(true);
         pill->setProperty("filterPill", true);
     }
@@ -702,9 +719,11 @@ void buildTableUi(QWidget* page,
     c->allButton->setToolTip(text("显示保留的全部行（差异行与相同行）"));
     c->differencesButton->setToolTip(text("仅显示存在差异的行"));
     c->sameButton->setToolTip(text("仅显示内容相同的行"));
+    c->ignoreMinorButton->setToolTip(text("忽略不重要差异：开启后仅不重要列有差异的行不计入差异过滤，且不隐藏列内容"));
     c->allButton->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
     c->differencesButton->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
     c->sameButton->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    c->ignoreMinorButton->setIcon(apptheme::icon(apptheme::IconId::FilterMinor));
     c->formatButton->setIcon(apptheme::icon(apptheme::IconId::Format));
     c->swapButton->setIcon(apptheme::icon(apptheme::IconId::Swap));
     c->startButton->setIcon(apptheme::icon(apptheme::IconId::Reload));
@@ -713,6 +732,7 @@ void buildTableUi(QWidget* page,
     for (QAbstractButton* btn : {static_cast<QAbstractButton*>(c->allButton),
                                  static_cast<QAbstractButton*>(c->differencesButton),
                                  static_cast<QAbstractButton*>(c->sameButton),
+                                 static_cast<QAbstractButton*>(c->ignoreMinorButton),
                                  static_cast<QAbstractButton*>(c->formatButton),
                                  static_cast<QAbstractButton*>(c->swapButton),
                                  static_cast<QAbstractButton*>(c->startButton),
@@ -724,6 +744,7 @@ void buildTableUi(QWidget* page,
     filterSeg->setObjectName(QStringLiteral("tableFilterSegment"));
     filterSeg->setButtons({c->allButton, c->differencesButton, c->sameButton});
     controls->addWidget(filterSeg);
+    controls->addButton(c->ignoreMinorButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c->pairedResults->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
@@ -902,12 +923,15 @@ void applyTableRunningState(TableControls* c, bool running, bool canPrint)
     c->whitespaceCheck->setEnabled(!running);
     c->caseCheck->setEnabled(!running);
     c->ignoredColumnsEdit->setEnabled(!running);
+    if (c->unimportantColumnsEdit) c->unimportantColumnsEdit->setEnabled(!running);
     c->columnMappingEdit->setEnabled(!running);
     c->columnRulesEdit->setEnabled(!running);
     c->numericToleranceSpin->setEnabled(!running);
     c->dateTimeToleranceSpin->setEnabled(!running);
     const bool hasKey = c->keyColumnSpin->value() > 0 || !c->additionalKeyColumnsEdit->text().trimmed().isEmpty();
     c->sortCheck->setEnabled(!running && hasKey);
+    if (c->alignUnsortedCheck) c->alignUnsortedCheck->setEnabled(!running && !hasKey);
+    if (c->ignoreMinorButton) c->ignoreMinorButton->setEnabled(!running);
     const bool sortEn = !running && hasKey && c->sortCheck->isChecked();
     c->sortMemorySpin->setEnabled(sortEn);
     c->sortTemporaryEdit->setEnabled(sortEn);

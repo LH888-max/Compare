@@ -99,12 +99,14 @@ public:
                                  bool gridMode,
                                  TableGridView* gridView,
                                  TableResultModel* model,
-                                 const tablecompare::TableDifference* diff);
+                                 const tablecompare::TableDifference* diff,
+                                 const QSet<int>& unimportantColumns = {});
 
     struct ColumnsMenuCallbacks {
         std::function<bool(int)> setPrimaryKey;
         std::function<bool(int, bool)> setAdditionalKey;
         std::function<bool(int, bool)> setIgnored;
+        std::function<bool(int, bool)> setUnimportant;
         std::function<bool(int, int)> setRuleType;
         std::function<void()> resetLayout;
         std::function<void()> scheduleCompare;
@@ -122,17 +124,36 @@ public:
                                 const TableSheetCoordinator::OptionsControls& opts,
                                 const ColumnsMenuCallbacks& cb);
 
+    struct DetailMenuCallbacks {
+        std::function<void(QTreeWidgetItem*, bool)> editCell;
+        std::function<void(QTreeWidgetItem*, bool)> copyCell;
+        std::function<void(int)> ignoreColumn;
+        std::function<void(int, bool)> setUnimportant;
+    };
+
+    static void showDetailContextMenu(QWidget* parent,
+                                      QTreeWidget* detailTree,
+                                      const QPoint& pos,
+                                      bool busy,
+                                      bool leftEditable,
+                                      bool rightEditable,
+                                      const QSet<int>& unimportantColumns,
+                                      const DetailMenuCallbacks& cb);
+
     static void exportReport(QWidget* parent, const WriteContext& ctx, QString* statusOut);
     static void printPreview(QWidget* parent, const WriteContext& ctx);
     static bool promptExportPdf(QWidget* parent, const WriteContext& ctx, QString* savedPathOut);
     static bool exportPdfReport(const WriteContext& ctx, const QString& path, QString* error);
 
-    static QJsonObject buildSessionState(const TableSheetCoordinator::OptionsControls& c, bool gridMode);
+    static QJsonObject buildSessionState(const TableSheetCoordinator::OptionsControls& c,
+                                         bool gridMode,
+                                         bool ignoreMinor = false);
     static void restoreSessionState(const TableSheetCoordinator::OptionsControls& c,
                                     const QJsonObject& state,
                                     QWidget* fixedWidthsEdit,
                                     QWidget* autoDetectWidthsBtn,
-                                    bool* gridModeOut);
+                                    bool* gridModeOut,
+                                    bool* ignoreMinorOut = nullptr);
 
 private:
     std::unique_ptr<QTemporaryDir> clipboardTempDir_;

@@ -312,6 +312,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
                                const QStringList& headerB,
                                const QVector<int>& rightColumnOrder,
                                const QSet<int>& ignoredColumns,
+                               const QSet<int>& unimportantColumns,
                                bool leftEditable,
                                bool rightEditable)
 {
@@ -323,6 +324,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
     dataset_->headerB = headerB;
     dataset_->rightColumnOrder = rightColumnOrder;
     dataset_->ignoredColumns = ignoredColumns;
+    dataset_->unimportantColumns = unimportantColumns;
     dataset_->leftEditable = leftEditable;
     dataset_->rightEditable = rightEditable;
 
@@ -356,6 +358,7 @@ void TableGridView::clearResults()
     dataset_->headerB.clear();
     dataset_->rightColumnOrder.clear();
     dataset_->ignoredColumns.clear();
+    dataset_->unimportantColumns.clear();
     dataset_->dataColumnCount = 0;
     dataset_->rows.clear();
     leftModel_->endReset();
@@ -370,6 +373,20 @@ void TableGridView::setFilter(int filter)
     leftModel_->beginReset();
     rightModel_->beginReset();
     dataset_->filter = filter;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    applySampledRowHeights();
+    syncOverview();
+    updateActionButtons();
+}
+
+void TableGridView::setIgnoreMinorDifferences(bool ignore)
+{
+    if (dataset_->ignoreMinorDifferences == ignore) return;
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->ignoreMinorDifferences = ignore;
     dataset_->rebuildRows();
     leftModel_->endReset();
     rightModel_->endReset();
@@ -565,7 +582,7 @@ QList<int> TableGridView::differenceRows() const
     QList<int> list;
     for (int r = 0; r < dataset_->rows.size(); ++r) {
         const auto* d = dataset_->rowAt(r);
-        if (d && d->kind != tablecompare::Equal) {
+        if (d && !dataset_->isEffectiveEqual(*d)) {
             list.append(r);
         }
     }
@@ -576,7 +593,7 @@ QList<int> TableGridView::offscreenDiffColumns(bool rightOfViewport) const
 {
     QList<int> out;
     const tablecompare::TableDifference* diff = dataset_->rowAt(currentRow());
-    if (!diff || diff->kind == tablecompare::Equal || diff->changedColumns.isEmpty()) {
+    if (!diff || dataset_->isEffectiveEqual(*diff) || diff->changedColumns.isEmpty()) {
         return out;
     }
     const int vpWidth = leftView_->viewport()->width();
@@ -911,6 +928,15 @@ void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
         copySelectionToClipboard(view);
     });
     if (dataCol >= 0) {
+        const bool isUnimp = dataset_->unimportantColumns.contains(dataCol);
+        QAction* unimpAct = menu.addAction(
+            isUnimp
+                ? text("取消不重要列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide))
+                : text("设为不重要列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide)));
+        unimpAct->setEnabled(!dataset_->busy);
+        connect(unimpAct, &QAction::triggered, this, [this, dataCol, isUnimp]() {
+            emit toggleUnimportantColumnRequested(dataCol, !isUnimp);
+        });
         QAction* ignoreAct = menu.addAction(
             text("忽略此列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide)));
         ignoreAct->setEnabled(!dataset_->busy);

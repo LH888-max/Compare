@@ -1,6 +1,9 @@
 #include "xlsx_number_format.h"
 
+#include <QDate>
 #include <QLocale>
+#include <QRegularExpression>
+#include <QTime>
 #include <QVector>
 
 #include <cmath>
@@ -168,6 +171,75 @@ QString builtinCode(int id)
     case 48: return QStringLiteral("##0.0E+0");
     default: return QString();
     }
+}
+
+DateKind classifyDateFormat(int numFmtId, const QString& rawCode)
+{
+    if (rawCode.isEmpty()) {
+        const bool builtinDate = (numFmtId >= 14 && numFmtId <= 22)
+            || (numFmtId >= 27 && numFmtId <= 36)
+            || (numFmtId >= 45 && numFmtId <= 47)
+            || (numFmtId >= 50 && numFmtId <= 58)
+            || (numFmtId >= 71 && numFmtId <= 81);
+        if (!builtinDate) return DateKind::NotDate;
+        if (numFmtId == 46) return DateKind::Elapsed;
+        if ((numFmtId >= 18 && numFmtId <= 21)
+            || numFmtId == 32 || numFmtId == 33 || numFmtId == 45 || numFmtId == 47) {
+            return DateKind::Clock;
+        }
+        const QLocale locale;
+        if (locale.language() == QLocale::Chinese
+            && (numFmtId == 34 || numFmtId == 35 || numFmtId == 55 || numFmtId == 56
+                || (locale.territory() == QLocale::Taiwan && (numFmtId == 52 || numFmtId == 53)))) {
+            return DateKind::Clock;
+        }
+        return DateKind::Calendar;
+    }
+    QString code = rawCode.toLower();
+    static const QRegularExpression literals(
+        QStringLiteral(R"re("[^"]*"|\\.|[_*].|\[(?!h+\]|m+\]|s+\])[^\]]*\])re"));
+    code.remove(literals);
+    code = code.section(QLatin1Char(';'), 0, 0);
+    if (code.contains(QLatin1String("[h")) || code.contains(QLatin1String("[m"))
+        || code.contains(QLatin1String("[s"))) {
+        return DateKind::Elapsed;
+    }
+    const bool hasDateToken = code.contains(QLatin1Char('y')) || code.contains(QLatin1Char('d'))
+        || code.contains(QStringLiteral("年")) || code.contains(QStringLiteral("月"))
+        || code.contains(QStringLiteral("日"));
+    const bool hasTimeToken = code.contains(QLatin1Char('h')) || code.contains(QLatin1Char('s'))
+        || code.contains(QStringLiteral("am/pm")) || code.contains(QStringLiteral("a/p"))
+        || code.contains(QStringLiteral("时")) || code.contains(QStringLiteral("分"))
+        || code.contains(QStringLiteral("秒"));
+    if (!hasDateToken && !hasTimeToken) return DateKind::NotDate;
+    if (!hasDateToken && hasTimeToken) return DateKind::Clock;
+    return DateKind::Calendar;
+}
+
+QString formatDateSerial(double serial, DateKind kind, bool macEpoch)
+{
+    if (!std::isfinite(serial) || (kind != DateKind::Calendar && kind != DateKind::Clock)
+        || !(serial >= 0.0 && serial < 2958466.0)) {
+        return QLocale::c().toString(serial, 'g', 15);
+    }
+    constexpr int kDayMs = 86400000;
+    const qint64 ms = qRound64(serial * kDayMs);
+    const QTime time = QTime::fromMSecsSinceStartOfDay(static_cast<int>(ms % kDayMs));
+    if (kind == DateKind::Clock) {
+        return time.toString(Qt::ISODateWithMs);
+    }
+    const qint64 days = ms / kDayMs;
+    const QString date = (!macEpoch && days == 60)
+        ? QStringLiteral("1900-02-29")
+        : (macEpoch ? QDate(1904, 1, 1).addDays(days)
+                    : QDate(1899, 12, 31).addDays(days - (days > 60)))
+              .toString(Qt::ISODate);
+    if (date.isEmpty()) {
+        return QLocale::c().toString(serial, 'g', 15);
+    }
+    return time == QTime(0, 0)
+        ? date
+        : date + QLatin1Char('T') + time.toString(Qt::ISODateWithMs);
 }
 
 QString formatNumber(const QString& raw, const QString& code)

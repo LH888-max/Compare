@@ -37,6 +37,7 @@ struct TableDifference {
     TableDifference();
 
     DifferenceKind kind;
+    bool isMinor;
     quint64 rowA;
     quint64 rowB;
     quint64 offsetA;
@@ -82,6 +83,7 @@ struct TableCompareOptions {
     QHash<QString, QString> columnNameMapping;
     QHash<int, ColumnRule> columnRules;
     QSet<int> ignoredColumns;
+    QSet<int> unimportantColumns;
     double numericTolerance;
     qint64 dateTimeToleranceSeconds;
     QString xlsxSheetName;
@@ -94,6 +96,7 @@ struct TableCompareOptions {
     int mergeMode;
     int formulaMode;
     bool sortByKeyColumns;
+    bool alignUnsortedRows;
     qint64 sortMemoryBytes;
     QString sortTemporaryDirectory;
     int lookaheadRecords;
@@ -122,6 +125,7 @@ struct TableCompareResult {
     bool equal;
     bool maxDifferencesReached;
     quint64 equalRowsFound;
+    quint64 minorDifferencesFound;
     QString error;
     QStringList headerA;
     QStringList headerB;

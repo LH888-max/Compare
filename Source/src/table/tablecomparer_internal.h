@@ -104,6 +104,8 @@ void fillBuffer(QVector<TableRecord>* buffer,
                 int targetSize,
                 QString* error);
 bool isIgnoredColumn(int column, const TableCompareOptions& options);
+bool isUnimportantColumn(int column, const TableCompareOptions& options);
+bool isMinorDifference(const QVector<int>& changedCols, const TableCompareOptions& options);
 bool fieldsEqual(const QVector<QByteArray>& left,
                  const QVector<QByteArray>& right,
                  const TableCompareOptions& options);
@@ -160,6 +162,19 @@ bool collapseSortedRuns(QStringList* runs,
                         const std::function<void()>& reportProgress,
                         QString* error,
                         bool* canceled);
+
+bool compareUnsortedTables(
+    DelimitedRecordReader* readerA,
+    DelimitedRecordReader* readerB,
+    const TableCompareOptions& options,
+    const QVector<int>& rightColumnOrder,
+    CancelCallback shouldCancel,
+    const std::function<void()>& updateProgress,
+    const std::function<void(DifferenceKind, const TableRecord*, const TableRecord*)>& appendDifference,
+    const std::function<void(const TableRecord*, const TableRecord*)>& appendEqual,
+    const std::function<bool()>& shouldStop,
+    QString* error,
+    bool* canceled);
 
 } // namespace detail
 } // namespace tablecompare

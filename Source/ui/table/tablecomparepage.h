@@ -74,6 +74,9 @@ public:
     Q_INVOKABLE void resetColumnLayout();
     Q_INVOKABLE bool ignoreDataColumn(int columnIndex, bool triggerRecompare = true);
     Q_INVOKABLE bool setDataColumnIgnored(int columnIndex, bool ignored, bool triggerRecompare = true);
+    Q_INVOKABLE bool setDataColumnUnimportant(int columnIndex, bool unimportant, bool triggerRecompare = true);
+    Q_INVOKABLE void setIgnoreMinorDifferences(bool ignore);
+    bool isIgnoringMinorDifferences() const { return ignoreMinorDifferences_; }
     Q_INVOKABLE bool setPrimaryKeyColumn(int columnIndex, bool triggerRecompare = true);
     Q_INVOKABLE bool setAdditionalKeyColumn(int columnIndex, bool enabled, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnRuleType(int columnIndex, int kind, bool triggerRecompare = true);
@@ -147,6 +150,7 @@ private:
     int lastRightOriginRow_ = 1;
     int lastRightOriginCol_ = 1;
     bool gridMode_ = true;
+    bool ignoreMinorDifferences_ = false;
     bool syncingViewRow_ = false;
     bool restoring_ = false;
 };
