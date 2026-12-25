@@ -107,7 +107,7 @@ void WindowTests::tabRestore()
     QCOMPARE(restoredStack->currentWidget()->findChild<QComboBox*>(
                  QStringLiteral("textLeftPath"))->currentText(),
              QStringLiteral("C:/sessions/first-left.txt"));
-    TextCompareDialog* restoredText = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredText = qobject_cast<TextComparePage*>(
         restoredStack->currentWidget());
     QVERIFY(restoredText != 0);
     const texttask::TextSessionState restoredState = restoredText->sessionState();
@@ -140,7 +140,7 @@ void WindowTests::inlineSave()
         QStringLiteral("workflowStack"));
     QVERIFY(tabs != 0);
     QVERIFY(stack != 0);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page != 0);
     QComboBox* leftPathEdit = page->findChild<QComboBox*>(
         QStringLiteral("textLeftPath"));
@@ -254,7 +254,7 @@ void WindowTests::inlineSave()
         QStringLiteral("sessionTabs"));
     QVERIFY(optionalStack != 0);
     QVERIFY(optionalTabs != 0);
-    TextCompareDialog* optionalPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* optionalPage = qobject_cast<TextComparePage*>(
         optionalStack->currentWidget());
     QVERIFY(optionalPage != 0);
     QVERIFY(optionalPage->textBookmarks().isEmpty());
@@ -265,13 +265,13 @@ void WindowTests::inlineSave()
 
     window.launchWorkflow(QStringLiteral("text"));
     QCOMPARE(tabs->count(), 2);
-    TextCompareDialog* secondPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* secondPage = qobject_cast<TextComparePage*>(
         stack->currentWidget());
     QVERIFY(secondPage != 0);
     QVERIFY(secondPage->textBookmarks().isEmpty());
     tabs->setCurrentIndex(0);
     QCoreApplication::processEvents();
-    QCOMPARE(qobject_cast<TextCompareDialog*>(stack->currentWidget()), page);
+    QCOMPARE(qobject_cast<TextComparePage*>(stack->currentWidget()), page);
     QCOMPARE(page->textBookmarks().size(), 1);
     tabs->tabCloseRequested(1);
     QCOMPARE(tabs->count(), 1);
@@ -306,7 +306,7 @@ void WindowTests::inlineSave()
     QStackedWidget* restoredStack = restored.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(restoredStack != 0);
-    TextCompareDialog* restoredPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredPage = qobject_cast<TextComparePage*>(
         restoredStack->currentWidget());
     QVERIFY(restoredPage != 0);
     QCOMPARE(restoredPage->textBookmarks().size(), 1);
@@ -482,7 +482,7 @@ void WindowTests::binaryClose()
     leftHex->clearView();
     window.launchWorkflow(QStringLiteral("text"));
     QWidget* firstTextPage = stack->currentWidget();
-    TextCompareDialog* firstTextDialog = qobject_cast<TextCompareDialog*>(firstTextPage);
+    TextComparePage* firstTextDialog = qobject_cast<TextComparePage*>(firstTextPage);
     QVERIFY(firstTextDialog != 0);
     QPushButton* firstCancelButton = firstTextPage->findChild<QPushButton*>(
         QStringLiteral("textCancelButton"));
@@ -490,7 +490,7 @@ void WindowTests::binaryClose()
     QVERIFY(!firstTextDialog->isComparisonRunning());
     window.launchWorkflow(QStringLiteral("text"));
     QWidget* secondTextPage = stack->currentWidget();
-    TextCompareDialog* secondTextDialog = qobject_cast<TextCompareDialog*>(secondTextPage);
+    TextComparePage* secondTextDialog = qobject_cast<TextComparePage*>(secondTextPage);
     QVERIFY(secondTextPage != firstTextPage);
     QVERIFY(secondTextDialog != 0);
     QPushButton* secondCancelButton = secondTextPage->findChild<QPushButton*>(
@@ -651,7 +651,7 @@ void WindowTests::startupRestore()
     const QString sessionPath = directory.filePath(QStringLiteral("startup.bfcsession"));
     QString error;
     QVERIFY2(bincompare::saveWorkflowSession(sessionPath, session, &error), qPrintable(error));
-    if (auto* folderPage = window.findChild<FolderCompareDialog*>()) {
+    if (auto* folderPage = window.findChild<FolderComparePage*>()) {
         QTRY_VERIFY(!folderPage->busy());
     }
     QVERIFY(window.openStartupArguments(QStringList() << sessionPath));
@@ -688,7 +688,7 @@ void WindowTests::startupRestore()
              QDir::toNativeSeparators(mergeLeft));
     QCOMPARE(mergePage->findChild<QLineEdit*>(QStringLiteral("rightPathEdit"))->text(),
              QDir::toNativeSeparators(mergeRight));
-    if (auto* mergeDlg = qobject_cast<TextMergeDialog*>(mergePage)) {
+    if (auto* mergeDlg = qobject_cast<TextMergePage*>(mergePage)) {
         QTRY_VERIFY(!mergeDlg->busy());
     }
 
@@ -703,7 +703,7 @@ void WindowTests::startupRestore()
              QDir::toNativeSeparators(rightFolder));
     QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeBasePath"))->text(),
              QDir::toNativeSeparators(thirdFolder));
-    if (auto* fmDlg = qobject_cast<FolderMergeDialog*>(fmPage)) {
+    if (auto* fmDlg = qobject_cast<FolderMergePage*>(fmPage)) {
         QTRY_VERIFY(!fmDlg->busy());
     }
 
@@ -1136,7 +1136,7 @@ void WindowTests::sessionCrudLock()
         QStringLiteral("textLeftPath"));
     QVERIFY(restoredLeft != 0);
     QCOMPARE(restoredLeft->currentText(), QStringLiteral("C:/sessions/left.txt"));
-    TextCompareDialog* restoredTextPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredTextPage = qobject_cast<TextComparePage*>(
         restored.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
             ->currentWidget());
     QVERIFY(restoredTextPage != 0);
@@ -1852,7 +1852,7 @@ void WindowTests::queuedSession()
     window.launchWorkflow(QStringLiteral("folder"));
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack);
-    auto* original = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* original = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(original);
     original->setInputPath(false, left);
     original->setInputPath(true, right);
@@ -1864,7 +1864,7 @@ void WindowTests::queuedSession()
 
     // Switch before delivering the queued command: it must keep its receiver.
     window.launchWorkflow(QStringLiteral("folder"));
-    auto* current = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* current = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(current && current != original);
     auto* currentStatus = current->findChild<QLabel*>(QStringLiteral("folderStatus"));
     QVERIFY(currentStatus);
@@ -1897,7 +1897,7 @@ void WindowTests::closeQueuedFolder()
     QCOMPARE(tabs->count(), previousCount - 1);
 
     window.launchWorkflow(QStringLiteral("folder"));
-    auto* replacement = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* replacement = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(replacement);
     auto* status = replacement->findChild<QLabel*>(QStringLiteral("folderStatus"));
     QVERIFY(status);
@@ -2391,21 +2391,23 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QCOMPARE(settingsstore::readSavedSessionFolder(s1Variant), QStringLiteral("项目/后端/API"));
     QCOMPARE(settingsstore::readSavedSessionPinned(s2Variant), true);
 
-    // v7.1.0-4: Legacy pre-v7.1.0 raw-path SHA-1 keys remain readable and migrate cleanly on write
-    const QString legacyPath = QStringLiteral("C:\\LegacyDir\\MySession.bfcsession");
-    const QByteArray legacyHash = QCryptographicHash::hash(legacyPath.toUtf8(), QCryptographicHash::Sha1).toHex();
+    // v7.7.1 P2: Pre-v7.1.0 unnormalized raw-path SHA-1 legacy keys are retired; only canonical keys apply
+    const QString canonicalPath = QStringLiteral("C:\\CanonicalDir\\MySession.bfcsession");
+    const QByteArray rawOnlyHash = QCryptographicHash::hash(canonicalPath.toUtf8(), QCryptographicHash::Sha1).toHex();
     {
         QSettings raw = settingsstore::open();
-        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix) + QString::fromLatin1(legacyHash),
+        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix) + QString::fromLatin1(rawOnlyHash),
                      QStringLiteral("旧分类/子组"));
-        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionPinnedPrefix) + QString::fromLatin1(legacyHash),
+        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionPinnedPrefix) + QString::fromLatin1(rawOnlyHash),
                      true);
         raw.sync();
     }
-    QCOMPARE(settingsstore::readSavedSessionFolder(legacyPath), QStringLiteral("旧分类/子组"));
-    QCOMPARE(settingsstore::readSavedSessionPinned(legacyPath), true);
-    settingsstore::writeSavedSessionFolder(legacyPath, QStringLiteral("新分类"));
-    QCOMPARE(settingsstore::readSavedSessionFolder(legacyPath), QStringLiteral("新分类"));
+    QCOMPARE(settingsstore::readSavedSessionFolder(canonicalPath), QString());
+    QCOMPARE(settingsstore::readSavedSessionPinned(canonicalPath), false);
+    settingsstore::writeSavedSessionFolder(canonicalPath, QStringLiteral("新分类"));
+    settingsstore::writeSavedSessionPinned(canonicalPath, true);
+    QCOMPARE(settingsstore::readSavedSessionFolder(canonicalPath), QStringLiteral("新分类"));
+    QCOMPARE(settingsstore::readSavedSessionPinned(canonicalPath), true);
 
     // Batch open all sessions under "项目" (should open s1 + s2, skipping "个人").
     const int opened = window.openHomeSessionFolder(QStringLiteral("项目"));

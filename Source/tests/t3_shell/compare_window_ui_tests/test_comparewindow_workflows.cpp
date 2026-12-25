@@ -1195,7 +1195,7 @@ void WindowTests::visualShowcase()
     window.setThemeMode(QStringLiteral("light"));
     window.launchWorkflow(QStringLiteral("text"));
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     textPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(txtA);
     textPage->findChild<QComboBox*>(QStringLiteral("textRightPath"))->setCurrentText(txtB);
@@ -1205,7 +1205,7 @@ void WindowTests::visualShowcase()
 
     window.setThemeMode(QStringLiteral("dark"));
     window.launchWorkflow(QStringLiteral("text"));
-    auto* textPageDark = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPageDark = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPageDark != 0);
     textPageDark->findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(txtA);
     textPageDark->findChild<QComboBox*>(QStringLiteral("textRightPath"))->setCurrentText(txtB);
@@ -1216,7 +1216,7 @@ void WindowTests::visualShowcase()
     // 4. Folder Compare Light & Dark
     window.setThemeMode(QStringLiteral("light"));
     window.launchWorkflow(QStringLiteral("folder"));
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->findChild<QLineEdit*>(QStringLiteral("folderLeftPath"))->setText(dirA);
     folderPage->findChild<QLineEdit*>(QStringLiteral("folderRightPath"))->setText(dirB);
@@ -1273,7 +1273,7 @@ void WindowTests::clipboardCompare()
     QCoreApplication::processEvents();
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != 0);
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     QVERIFY(textPage->property("textClipboardMode").toBool());
     QVERIFY(textPage->property("textInlineEditing").toBool());
@@ -1549,7 +1549,7 @@ void WindowTests::folderChildLifecycle()
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != 0 && tabs != 0);
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->setInputPath(false, leftDir);
     folderPage->setInputPath(true, rightDir);
@@ -1577,7 +1577,7 @@ void WindowTests::folderChildLifecycle()
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
     const int childAIdx = tabs->currentIndex();
-    auto* textA = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textA = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textA != 0);
     QTRY_VERIFY_WITH_TIMEOUT(!textA->isComparisonRunning(), 5000);
     QTRY_COMPARE(tabs->tabText(childAIdx), QStringLiteral("a.txt"));
@@ -1601,7 +1601,7 @@ void WindowTests::folderChildLifecycle()
     const int childOrphanIdx = tabs->currentIndex();
     QCOMPARE(tabs->tabText(childOrphanIdx), QStringLiteral("only_right.txt"));
     QVERIFY(tabs->tabToolTip(childOrphanIdx).contains(QString::fromUtf8("来自")));
-    auto* textOrphan = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textOrphan = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textOrphan != 0);
     auto* rightPreview = textOrphan->findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
     auto* leftPreview = textOrphan->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
@@ -1651,7 +1651,7 @@ void WindowTests::folderChildStepNavigation()
     QVERIFY(stack != 0 && tabs != 0 && nextAct != 0 && prevAct != 0 && parentAct != 0);
     QVERIFY(!nextAct->isEnabled() && !prevAct->isEnabled() && !parentAct->isEnabled());
 
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->setInputPath(false, leftDir);
     folderPage->setInputPath(true, rightDir);
@@ -1678,7 +1678,7 @@ void WindowTests::folderChildStepNavigation()
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
     QVERIFY(nextAct->isEnabled() && prevAct->isEnabled() && parentAct->isEnabled());
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
     QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("01_a.txt"));
@@ -1687,14 +1687,14 @@ void WindowTests::folderChildStepNavigation()
     nextAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    QVERIFY(qobject_cast<ImageCompareDialog*>(stack->currentWidget()) != 0);
+    QVERIFY(qobject_cast<ImageComparePage*>(stack->currentWidget()) != 0);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
 
     // Ctrl+M steps in-place Image -> Text.
     nextAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    auto* textB = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textB = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textB != 0);
     QTRY_VERIFY_WITH_TIMEOUT(!textB->isComparisonRunning(), 5000);
     QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("03_b.txt"));
@@ -1712,14 +1712,14 @@ void WindowTests::folderChildStepNavigation()
     nextMessageBox(QMessageBox::No);
     prevAct->trigger();
     QCoreApplication::processEvents();
-    QCOMPARE(qobject_cast<TextCompareDialog*>(stack->currentWidget()), textB);
+    QCOMPARE(qobject_cast<TextComparePage*>(stack->currentWidget()), textB);
     QVERIFY(tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("03_b.txt")));
 
     nextMessageBox(QMessageBox::Yes);
     prevAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    QVERIFY(qobject_cast<ImageCompareDialog*>(stack->currentWidget()) != 0);
+    QVERIFY(qobject_cast<ImageComparePage*>(stack->currentWidget()) != 0);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
 
     // Alt+Up returns to parent folder tab with 02_only.png selected.
@@ -1755,7 +1755,7 @@ void WindowTests::folderChildOrphanCopyAndNext()
     auto* copyLeftNext = window.findChild<QAction*>(QStringLiteral("copyToLeftNextAction"));
     QVERIFY(stack != 0 && tabs != 0 && copyRightNext != 0 && copyLeftNext != 0);
 
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->setInputPath(false, leftDir);
     folderPage->setInputPath(true, rightDir);
@@ -1776,10 +1776,10 @@ void WindowTests::folderChildOrphanCopyAndNext()
     }
     QVERIFY(rowReg >= 0);
 
-    // Single-side .reg routes to readable TextCompareDialog with hatched empty left side.
+    // Single-side .reg routes to readable TextComparePage with hatched empty left side.
     emit results->doubleClicked(results->model()->index(rowReg, 1));
     QCoreApplication::processEvents();
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("01_only_right.reg"));
     auto* leftPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
@@ -2022,7 +2022,7 @@ void WindowTests::preferencesBusAndShortcuts()
         QVERIFY2(boundIds.contains(def.id), qPrintable(QStringLiteral("Unbound shortcut id: ") + def.id));
     }
 
-    // Verify mono font hot-refreshed on TextCompareDialog editor in win2.
+    // Verify mono font hot-refreshed on TextComparePage editor in win2.
     auto* textLeft = win2.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
     QVERIFY(textLeft != nullptr);
     QCOMPARE(textLeft->font().pointSize(), 14);

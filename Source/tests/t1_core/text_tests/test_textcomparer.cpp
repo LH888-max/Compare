@@ -1812,6 +1812,40 @@ int main(int argc, char* argv[])
         }
     }
 
+    // v7.7.1 P1-1A: Standard mode uses xdiff Histogram + indent heuristic cleanly
+    {
+        const QString histLeft = QStringLiteral(
+            "void alpha() {\n"
+            "    workA();\n"
+            "}\n"
+            "\n"
+            "void gamma() {\n"
+            "    workC();\n"
+            "}\n");
+        const QString histRight = QStringLiteral(
+            "void alpha() {\n"
+            "    workA();\n"
+            "}\n"
+            "\n"
+            "void beta() {\n"
+            "    workB();\n"
+            "}\n"
+            "\n"
+            "void gamma() {\n"
+            "    workC();\n"
+            "}\n");
+        textcompare::TextCompareOptions histOpts;
+        histOpts.alignMode = textcompare::AlignMode::Standard;
+        const auto histRes = textcompare::compareTextContents(histLeft, histRight, histOpts);
+        failures += !require(histRes.ok && !histRes.equal && histRes.differences.size() == 4
+                                 && histRes.differences.at(0).kind == textcompare::RightOnly
+                                 && histRes.differences.at(0).textB == QStringLiteral("void beta() {")
+                                 && histRes.differences.at(1).kind == textcompare::RightOnly
+                                 && histRes.differences.at(2).kind == textcompare::RightOnly
+                                 && histRes.differences.at(3).kind == textcompare::RightOnly,
+                             "Standard mode (xdiff Histogram + indent heuristic) must group newly inserted function cleanly without splitting surrounding blocks");
+    }
+
     if (failures == 0) {
         std::cout << "All text comparer tests passed" << std::endl;
     }

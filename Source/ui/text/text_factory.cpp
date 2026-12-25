@@ -1,6 +1,6 @@
 #include "workflowfactory.h"
-#include "textcomparedialog.h"
-#include "textmergedialog.h"
+#include "textcomparepage.h"
+#include "textmergepage.h"
 
 #include <QJsonArray>
 
@@ -238,11 +238,11 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     textDesc.createPage = [](const QString& initLeft, const QString& initRight,
                              QWidget* parent, const workflowux::AppMenus& menus,
                              const HostBridge& bridge) -> QWidget* {
-        auto* page = new TextCompareDialog(initLeft, initRight, parent, menus);
+        auto* page = new TextComparePage(initLeft, initRight, parent, menus);
         if (bridge.receiver) {
             if (bridge.onOpenOffsetsRequested) {
                 QObject::connect(
-                    page, &TextCompareDialog::openOffsetsRequested, bridge.receiver,
+                    page, &TextComparePage::openOffsetsRequested, bridge.receiver,
                     [cb = bridge.onOpenOffsetsRequested](
                         const QString& l, const QString& r, quint64 offA, quint64 offB) {
                         cb(l, r, offA, offB);
@@ -250,7 +250,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
             }
             if (bridge.onOpenTwoWayMergeRequested) {
                 QObject::connect(
-                    page, &TextCompareDialog::openTextMergeRequested, bridge.receiver,
+                    page, &TextComparePage::openTextMergeRequested, bridge.receiver,
                     [cb = bridge.onOpenTwoWayMergeRequested](const QString& l, const QString& r) {
                         cb(l, r);
                     });
@@ -269,7 +269,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     mergeDesc.createPage = [](const QString& initLeft, const QString& initRight,
                               QWidget* parent, const workflowux::AppMenus& menus,
                               const HostBridge&) -> QWidget* {
-        return new TextMergeDialog(QString(), initLeft, initRight, parent, menus);
+        return new TextMergePage(QString(), initLeft, initRight, parent, menus);
     };
     mergeDesc.validateState = &validateTextMergeState;
 

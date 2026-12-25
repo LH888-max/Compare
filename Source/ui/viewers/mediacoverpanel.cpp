@@ -1,4 +1,5 @@
 #include "mediacoverpanel.h"
+#include "formatutils.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -12,14 +13,6 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QString formatBytes(int bytes)
-{
-    if (bytes < 1024) return QStringLiteral("%1 B").arg(bytes);
-    const double kib = static_cast<double>(bytes) / 1024.0;
-    if (kib < 1024.0) return QStringLiteral("%1 KiB").arg(kib, 0, 'f', 1);
-    return QStringLiteral("%1 MiB").arg(kib / 1024.0, 0, 'f', 2);
-}
-
 QString describeCover(const QString& sideTitle, const mediacompare::CoverArtInfo& info)
 {
     if (!info.present) {
@@ -30,7 +23,8 @@ QString describeCover(const QString& sideTitle, const mediacompare::CoverArtInfo
     if (info.width > 0 && info.height > 0) {
         parts.append(QStringLiteral("%1×%2").arg(info.width).arg(info.height));
     }
-    parts.append(formatBytes(info.imageBytes.size()));
+    parts.append(formatutils::formatBytes(static_cast<qint64>(info.imageBytes.size()),
+                                          formatutils::ByteUnitStyle::Iec, -1));
     if (!info.containerFormat.isEmpty()) parts.append(info.containerFormat);
     return sideTitle + QLatin1Char('\n') + parts.join(QStringLiteral(" · "));
 }

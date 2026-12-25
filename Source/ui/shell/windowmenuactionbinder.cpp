@@ -379,7 +379,9 @@ void WindowMenuActionBinder::bindTitleBarMenus(TitleBar* titleBar)
         const QList<QAction*> old = mainMenuPopup_->actions();
         for (QAction* a : old) mainMenuPopup_->removeAction(a);
         for (QAction* sep : std::as_const(homeMenuSeparators_)) {
-            delete sep;
+            if (sep) {
+                sep->deleteLater();
+            }
         }
         homeMenuSeparators_.clear();
 

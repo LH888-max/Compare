@@ -3,6 +3,7 @@
 #include "binarypatch.h"
 #include "filereplacer.h"
 #include "filesearcher.h"
+#include "formatutils.h"
 
 #include <QMetaObject>
 #include <QPointer>
@@ -239,7 +240,9 @@ void BinaryCompareRunner::startSearchTask(const SearchLaunchParams& params)
                 report(pct, 1000,
                        (backwards ? text("正在反向搜索") : text("正在搜索"))
                            + (targetLeft ? text("左侧 A，已扫描 ") : text("右侧 B，已扫描 "))
-                           + formatBytes(bytesScanned) + text(" / ") + formatBytes(totalBytes));
+                           + formatutils::formatBytes(bytesScanned, formatutils::ByteUnitStyle::Short)
+                           + text(" / ")
+                           + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short));
             };
             *resultBox = backwards
                 ? binsearch::searchFileBackwardMasked(path, pattern, mask,
@@ -304,8 +307,10 @@ void BinaryCompareRunner::startReplaceAllTask(const QByteArray& replacement, con
                         : static_cast<int>(qMin<quint64>(1000, bytesProcessed * 1000 / totalBytes));
                     report(pct, 1000,
                            text("正在全部替换 ") + sideName + text("：")
-                               + formatBytes(bytesProcessed) + text(" / ")
-                               + formatBytes(totalBytes) + text("，已替换 ")
+                               + formatutils::formatBytes(bytesProcessed, formatutils::ByteUnitStyle::Short)
+                               + text(" / ")
+                               + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short)
+                               + text("，已替换 ")
                                + QString::number(replacements) + text(" 处"));
                 });
             comparetask::AsyncTaskOutcome out;
@@ -627,18 +632,4 @@ binaryreport::Data BinaryCompareRunner::currentReportData() const
 QString BinaryCompareRunner::formatHexOffset(quint64 value)
 {
     return QString::number(value, 16).rightJustified(8, QLatin1Char('0')).toUpper();
-}
-
-QString BinaryCompareRunner::formatBytes(quint64 bytes)
-{
-    static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
-    double value = static_cast<double>(bytes);
-    int unit = 0;
-    while (value >= 1024.0 && unit < 4) {
-        value /= 1024.0;
-        ++unit;
-    }
-    return QString::number(value, 'f', unit == 0 ? 0 : 2)
-        + QLatin1Char(' ')
-        + QLatin1String(units[unit]);
 }

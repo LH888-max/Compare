@@ -169,6 +169,65 @@ int main(int argc, char* argv[])
                 "excessive JSON nesting depth (>128) must be rejected");
     }
 
+    // 6. v7.7.1 P1-1B: yyjson JSONC/64-bit int, toml++ dates/array-of-tables/malformed, ryml anchors/merge/malformed
+    {
+        // JSONC comments + trailing comma + exact 64-bit integer preservation
+        const QString jsonc = QStringLiteral(
+            "{\n"
+            "  // line comment\n"
+            "  \"bigId\": 9007199254740993,\n"
+            "  /* block comment */\n"
+            "  \"arr\": [1, 2, ],\n"
+            "}\n");
+        semantic::Document jcDoc;
+        require(semantic::parseDocument(jsonc, textcompare::StructuredFormat::Json, &jcDoc)
+                    && jcDoc.ok && jcDoc.root.entries.size() == 2
+                    && jcDoc.root.entries.at(0).second.textVal == QStringLiteral("9007199254740993"),
+                "yyjson adapter must support JSONC comments, trailing commas, and exact >53-bit integers");
+
+        // TOML dates, array of tables, multiline literal, and malformed rejection
+        const QString richToml = QStringLiteral(
+            "created = 2026-12-25T08:00:00Z\n"
+            "[[products]]\n"
+            "name = \"Hammer\"\n"
+            "sku = 738594937\n"
+            "[[products]]\n"
+            "name = \"Nail\"\n");
+        semantic::Document rtDoc, badToml;
+        require(semantic::parseDocument(richToml, textcompare::StructuredFormat::Toml, &rtDoc)
+                    && rtDoc.ok && rtDoc.root.entries.size() == 2,
+                "toml++ adapter must parse ISO dates and [[array-of-tables]]");
+        require(!semantic::parseDocument(QStringLiteral("[broken\nkey = = 1"), textcompare::StructuredFormat::Toml, &badToml)
+                    && !badToml.error.isEmpty(),
+                "toml++ adapter must reject malformed TOML with error");
+
+        // YAML anchors, merge keys, and malformed syntax / anchor-bomb safety (no abort!)
+        const QString anchorYaml = QStringLiteral(
+            "defaults: &def\n"
+            "  timeout: 30\n"
+            "  retries: 3\n"
+            "service:\n"
+            "  <<: *def\n"
+            "  timeout: 60\n");
+        semantic::Document ayDoc, badYaml;
+        require(semantic::parseDocument(anchorYaml, textcompare::StructuredFormat::Yaml, &ayDoc)
+                    && ayDoc.ok && ayDoc.root.kind == semantic::Node::Object,
+                "ryml adapter must parse YAML anchors and merge keys cleanly");
+        require(!semantic::parseDocument(QStringLiteral("a: [1, 2\nb: : : {{{"), textcompare::StructuredFormat::Yaml, &badYaml)
+                    && !badYaml.error.isEmpty(),
+                "ryml adapter must convert parse errors into clean failure without aborting");
+
+        // Adversarial regressions: deep nested YAML (>2000 levels) and cyclic aliases must never stack-overflow
+        semantic::Document deepYamlDoc, cyclicYamlDoc;
+        const QString deepYaml = QString(2000, QLatin1Char('[')) + QString(2000, QLatin1Char(']'));
+        require(!semantic::parseDocument(deepYaml, textcompare::StructuredFormat::Yaml, &deepYamlDoc)
+                    && !deepYamlDoc.error.isEmpty(),
+                "deeply nested YAML (>2000 levels) must fail cleanly without stack overflow");
+        require(!semantic::parseDocument(QStringLiteral("a: &x\n  - *x\n"), textcompare::StructuredFormat::Yaml, &cyclicYamlDoc)
+                    && !cyclicYamlDoc.error.isEmpty(),
+                "cyclic YAML alias (a: &x [*x]) must be rejected cleanly without stack overflow");
+    }
+
     if (g_failures > 0) {
         std::cerr << "test_structured_diff finished with " << g_failures << " failure(s)." << std::endl;
         return 1;

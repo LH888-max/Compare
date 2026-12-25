@@ -12,6 +12,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $versionFile = Join-Path $sourceDir 'VERSION.txt'
@@ -32,18 +33,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $resolvedRuntime 'Compare.exe') -Pat
 }
 
 if (-not $IsccPath) {
-    $candidates = @(
-        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
-        'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
-        'C:\Program Files\Inno Setup 6\ISCC.exe'
-    )
-    $IsccPath = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    if (-not $IsccPath) {
-        $cmd = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
-        if ($cmd) {
-            $IsccPath = $cmd.Source
-        }
-    }
+    $IsccPath = Resolve-BfcIscc
 }
 if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) {
     throw '未找到 Inno Setup 6 编译器 ISCC.exe；请安装 JRSoftware.InnoSetup。'

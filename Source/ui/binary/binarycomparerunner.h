@@ -148,7 +148,6 @@ public:
     void resetDynamicTempDir();
 
     static QString formatHexOffset(quint64 value);
-    static QString formatBytes(quint64 bytes);
 
 signals:
     void compareProgress(quint64 totalBytes, quint64 bytesCompared, quint64 differencesFound);

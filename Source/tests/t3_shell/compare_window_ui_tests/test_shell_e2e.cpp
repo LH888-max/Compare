@@ -1,24 +1,24 @@
 #include "apptheme.h"
-#include "archivecomparedialog.h"
+#include "archivecomparepage.h"
 #include "bfc_ui_test_support.h"
 #include "binarycomparepage.h"
 #include "comparesession.h"
 #include "comparewindow.h"
-#include "executablecomparedialog.h"
-#include "foldercomparedialog.h"
-#include "foldermergedialog.h"
+#include "executablecomparepage.h"
+#include "foldercomparepage.h"
+#include "foldermergepage.h"
 #include "formatregistry.h"
 #include "hexviewwidget.h"
-#include "imagecomparedialog.h"
+#include "imagecomparepage.h"
 #include "iworkflowpage.h"
-#include "mediacomparedialog.h"
+#include "mediacomparepage.h"
 #include "preferencesbus.h"
-#include "registrycomparedialog.h"
+#include "registrycomparepage.h"
 #include "sessiondefaults.h"
 #include "settingsdialog.h"
-#include "tablecomparedialog.h"
-#include "textcomparedialog.h"
-#include "textmergedialog.h"
+#include "tablecomparepage.h"
+#include "textcomparepage.h"
+#include "textmergepage.h"
 #include "xlsx_table_adapter.h"
 
 #include "third_party/qxlsx/header/xlsxdocument.h"
@@ -141,11 +141,11 @@ void ShellE2ETests::folderMergeToTextMergeRoundTrip()
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != nullptr && tabs != nullptr);
-    auto* folderMerge = qobject_cast<FolderMergeDialog*>(stack->currentWidget());
+    auto* folderMerge = qobject_cast<FolderMergePage*>(stack->currentWidget());
     QVERIFY(folderMerge != nullptr);
     const int folderMergeTabIdx = tabs->currentIndex();
 
-    // FolderMergeDialog::setInputPath slots: 0=left, 1=base, 2=right, 3=output
+    // FolderMergePage::setInputPath slots: 0=left, 1=base, 2=right, 3=output
     folderMerge->setInputPath(0, leftDir);
     folderMerge->setInputPath(1, baseDir);
     folderMerge->setInputPath(2, rightDir);
@@ -162,26 +162,26 @@ void ShellE2ETests::folderMergeToTextMergeRoundTrip()
             break;
         }
     }
-    QVERIFY2(conflictRow >= 0, "conflict.txt row not found in FolderMergeDialog");
+    QVERIFY2(conflictRow >= 0, "conflict.txt row not found in FolderMergePage");
     QVERIFY(results->item(conflictRow, 1)->text().contains(QString::fromUtf8("冲突")));
 
-    // Double-click conflict row -> CompareWindow opens TextMergeDialog with outputPath wired.
+    // Double-click conflict row -> CompareWindow opens TextMergePage with outputPath wired.
     const int tabsBefore = tabs->count();
     emit results->cellDoubleClicked(conflictRow, 0);
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), tabsBefore + 1);
-    auto* textMerge = qobject_cast<TextMergeDialog*>(stack->currentWidget());
-    QVERIFY2(textMerge != nullptr, "Expected TextMergeDialog tab opened from FolderMergeDialog");
+    auto* textMerge = qobject_cast<TextMergePage*>(stack->currentWidget());
+    QVERIFY2(textMerge != nullptr, "Expected TextMergePage tab opened from FolderMergePage");
     QTRY_VERIFY_WITH_TIMEOUT(!textMerge->busy(), 5000);
 
     // Resolve conflict by choosing Left, then save directly to wired outputPath via saveResult().
     auto* useLeftBtn = textMerge->findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
-    QVERIFY2(useLeftBtn != nullptr, "useLeftConflictButton not found in TextMergeDialog");
+    QVERIFY2(useLeftBtn != nullptr, "useLeftConflictButton not found in TextMergePage");
     QTRY_VERIFY_WITH_TIMEOUT(useLeftBtn->isEnabled(), 5000);
     useLeftBtn->click();
     QCoreApplication::processEvents();
 
-    QSignalSpy savedSpy(textMerge, &TextMergeDialog::mergedFileSaved);
+    QSignalSpy savedSpy(textMerge, &TextMergePage::mergedFileSaved);
     QVERIFY(textMerge->saveResult());
     QCOMPARE(savedSpy.count(), 1);
     const QString expectedOutFile = QDir(outDir).filePath(QStringLiteral("conflict.txt"));
@@ -190,7 +190,7 @@ void ShellE2ETests::folderMergeToTextMergeRoundTrip()
     QVERIFY(mergedDisk.contains("line-left"));
     QVERIFY(!mergedDisk.contains("<<<<<<<"));
 
-    // Verify FolderMergeDialog received callback and updated conflict.txt to Merged status.
+    // Verify FolderMergePage received callback and updated conflict.txt to Merged status.
     tabs->setCurrentIndex(folderMergeTabIdx);
     QCoreApplication::processEvents();
     int updatedRow = -1;
@@ -239,10 +239,10 @@ void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != nullptr && tabs != nullptr);
 
-    // 1. Background Tab A: TextCompareDialog with unsaved edit.
+    // 1. Background Tab A: TextComparePage with unsaved edit.
     window.launchWorkflow(QStringLiteral("text"));
     QCoreApplication::processEvents();
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != nullptr);
     textPage->setInputPath(false, txtLeft);
     textPage->setInputPath(true, txtRight);
@@ -258,10 +258,10 @@ void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
     QCoreApplication::processEvents();
     QVERIFY(textPage->hasUnsavedChanges());
 
-    // 2. Background Tab B: TextMergeDialog with unsaved edit + bound outputPath.
+    // 2. Background Tab B: TextMergePage with unsaved edit + bound outputPath.
     window.launchWorkflow(QStringLiteral("merge"));
     QCoreApplication::processEvents();
-    auto* mergePage = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    auto* mergePage = qobject_cast<TextMergePage*>(stack->currentWidget());
     QVERIFY(mergePage != nullptr);
     mergePage->setInputPath(0, mBase);
     mergePage->setInputPath(1, mLeft);
@@ -288,10 +288,10 @@ void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
     QCoreApplication::processEvents();
     QVERIFY(binPage->hasUnsavedEdits());
 
-    // 4. Switch active tab to a clean FolderCompareDialog so all 3 dirty tabs are in background.
+    // 4. Switch active tab to a clean FolderComparePage so all 3 dirty tabs are in background.
     window.launchWorkflow(QStringLiteral("folder"));
     QCoreApplication::processEvents();
-    QVERIFY(qobject_cast<FolderCompareDialog*>(stack->currentWidget()) != nullptr);
+    QVERIFY(qobject_cast<FolderComparePage*>(stack->currentWidget()) != nullptr);
 
     // Cancel close -> window stays open and all 3 background edits remain intact.
     clickNextMessageBox(QMessageBox::No);
@@ -357,7 +357,7 @@ void ShellE2ETests::all13ShortcutsRealDispatchAndMultiWindowBroadcast()
     QCoreApplication::processEvents();
     auto* stack2 = win2.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack2 != nullptr);
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack2->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack2->currentWidget());
     QVERIFY(textPage != nullptr);
     textPage->setInputPath(false, a);
     textPage->setInputPath(true, b);
@@ -443,18 +443,18 @@ void ShellE2ETests::all13ShortcutsRealDispatchAndMultiWindowBroadcast()
     // 1. folderCompare
     QVERIFY(triggerBound(&win1, QStringLiteral("folderCompare")));
     QCoreApplication::processEvents();
-    QVERIFY(qobject_cast<FolderCompareDialog*>(stack1->currentWidget()) != nullptr);
+    QVERIFY(qobject_cast<FolderComparePage*>(stack1->currentWidget()) != nullptr);
 
     // 2. textCompare
     QVERIFY(triggerBound(&win1, QStringLiteral("textCompare")));
     QCoreApplication::processEvents();
-    QVERIFY(qobject_cast<TextCompareDialog*>(stack1->currentWidget()) != nullptr);
+    QVERIFY(qobject_cast<TextComparePage*>(stack1->currentWidget()) != nullptr);
 
     // 3. clipboardCompare
     QApplication::clipboard()->setText(QStringLiteral("clip-e2e-text"));
     QVERIFY(triggerBound(&win1, QStringLiteral("clipboardCompare")));
     QCoreApplication::processEvents();
-    QVERIFY(qobject_cast<TextCompareDialog*>(stack1->currentWidget()) != nullptr);
+    QVERIFY(qobject_cast<TextComparePage*>(stack1->currentWidget()) != nullptr);
 
     // 4. newWindow
     const int topBefore = QApplication::topLevelWidgets().size();
@@ -633,7 +633,7 @@ void ShellE2ETests::shellSessionSaveLoadRoundTripAllWorkflows()
         QVERIFY2(iface != nullptr, qPrintable(QStringLiteral("Missing IWorkflowPage for ") + wf));
 
         if (wf == QLatin1String("text")) {
-            auto* textPage = qobject_cast<TextCompareDialog*>(pageWidget);
+            auto* textPage = qobject_cast<TextComparePage*>(pageWidget);
             QVERIFY(textPage != nullptr);
             textPage->setInputPath(false, leftFile);
             textPage->setInputPath(true, rightFile);
@@ -713,7 +713,7 @@ void ShellE2ETests::alignedLiveEditAdoptUndoSaveE2e()
 
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != nullptr);
     textPage->setInputPath(false, leftFile);
     textPage->setInputPath(true, rightFile);
@@ -787,7 +787,7 @@ void ShellE2ETests::tableGridEditXlsxAndSessionRoundTripE2e()
 
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* tablePage = qobject_cast<TableCompareDialog*>(stack->currentWidget());
+    auto* tablePage = qobject_cast<TableComparePage*>(stack->currentWidget());
     QVERIFY(tablePage != nullptr);
     QVERIFY(tablePage->isGridMode());
     tablePage->setInputPath(false, leftXlsx);
@@ -820,7 +820,7 @@ void ShellE2ETests::tableGridEditXlsxAndSessionRoundTripE2e()
     reloaded.resize(1200, 760);
     QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
     QCoreApplication::processEvents();
-    auto* reloadedTable = reloaded.findChild<TableCompareDialog*>();
+    auto* reloadedTable = reloaded.findChild<TableComparePage*>();
     QVERIFY(reloadedTable != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(!reloadedTable->busy(), 5000);
     QVERIFY(!reloadedTable->isGridMode());
@@ -851,7 +851,7 @@ void ShellE2ETests::imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e()
 
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* imagePage = qobject_cast<ImageCompareDialog*>(stack->currentWidget());
+    auto* imagePage = qobject_cast<ImageComparePage*>(stack->currentWidget());
     QVERIFY(imagePage != nullptr);
     imagePage->setInputPath(false, leftPng);
     imagePage->setInputPath(true, rightPng);
@@ -880,7 +880,7 @@ void ShellE2ETests::imageAutoAlignSideRotateFlickerAndSessionRoundTripE2e()
     reloaded.resize(1200, 760);
     QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
     QCoreApplication::processEvents();
-    auto* reloadedImg = reloaded.findChild<ImageCompareDialog*>();
+    auto* reloadedImg = reloaded.findChild<ImageComparePage*>();
     QVERIFY(reloadedImg != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(!reloadedImg->busy(), 5000);
     const QJsonObject restoredState = reloadedImg->sessionState();
@@ -913,7 +913,7 @@ void ShellE2ETests::sessionDefaultsAndCustomMasksE2e()
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != nullptr && tabs != nullptr);
-    auto* text1 = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* text1 = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(text1 != nullptr);
     text1->setInputPath(false, txtA);
     text1->setInputPath(true, txtB);
@@ -931,7 +931,7 @@ void ShellE2ETests::sessionDefaultsAndCustomMasksE2e()
     // Open a brand-new text session: rules auto-applied, transient paths stripped, tab starts clean
     window.launchWorkflow(QStringLiteral("text"));
     QCoreApplication::processEvents();
-    auto* text2 = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* text2 = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(text2 != nullptr && text2 != text1);
     const QJsonObject st2 = text2->workflowSessionState();
     QCOMPARE(st2.value(QStringLiteral("textIgnoreCase")).toBool(), true);
@@ -963,15 +963,15 @@ void ShellE2ETests::sessionDefaultsAndCustomMasksE2e()
     // Next new text session reverts to factory defaults (ignoreCase == false)
     window.launchWorkflow(QStringLiteral("text"));
     QCoreApplication::processEvents();
-    auto* text3 = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* text3 = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(text3 != nullptr);
     QCOMPARE(text3->workflowSessionState().value(QStringLiteral("textIgnoreCase")).toBool(), false);
 
-    // Routing two *.mycsv files through CompareWindow opens TableCompareDialog
+    // Routing two *.mycsv files through CompareWindow opens TableComparePage
     QVERIFY(window.openExplorerComparison(QStringList() << csvA << csvB));
     QCoreApplication::processEvents();
-    auto* routedTable = qobject_cast<TableCompareDialog*>(stack->currentWidget());
-    QVERIFY2(routedTable != nullptr, "Custom *.mycsv mask saved in SettingsDialog should route to TableCompareDialog");
+    auto* routedTable = qobject_cast<TableComparePage*>(stack->currentWidget());
+    QVERIFY2(routedTable != nullptr, "Custom *.mycsv mask saved in SettingsDialog should route to TableComparePage");
     QTRY_VERIFY_WITH_TIMEOUT(!routedTable->busy(), 5000);
 
     // Clean up persisted state
@@ -1024,7 +1024,7 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
 
     window.launchWorkflow(QStringLiteral("archive"));
     QCoreApplication::processEvents();
-    auto* archPage = qobject_cast<ArchiveCompareDialog*>(stack->currentWidget());
+    auto* archPage = qobject_cast<ArchiveComparePage*>(stack->currentWidget());
     QVERIFY(archPage != nullptr);
     archPage->setInputPath(false, tarA);
     archPage->setInputPath(true, tarB);
@@ -1075,7 +1075,7 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
     QVERIFY(writeBytes(mp3B, makeCoverMp3(QColor(30, 120, 220))));
     window.launchWorkflow(QStringLiteral("media"));
     QCoreApplication::processEvents();
-    auto* mediaPage = qobject_cast<MediaCompareDialog*>(stack->currentWidget());
+    auto* mediaPage = qobject_cast<MediaComparePage*>(stack->currentWidget());
     QVERIFY(mediaPage != nullptr);
     mediaPage->setInputPath(false, mp3A);
     mediaPage->setInputPath(true, mp3B);
@@ -1090,7 +1090,7 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
 #ifdef Q_OS_WIN
     window.launchWorkflow(QStringLiteral("registry"));
     QCoreApplication::processEvents();
-    auto* regPage = qobject_cast<RegistryCompareDialog*>(stack->currentWidget());
+    auto* regPage = qobject_cast<RegistryComparePage*>(stack->currentWidget());
     QVERIFY(regPage != nullptr);
     regPage->setInputPath(false, QStringLiteral("reg://HKCU\\Environment"));
     regPage->setInputPath(true, QStringLiteral("reg://HKCU\\Environment"));
@@ -1104,7 +1104,7 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
     CompareWindow reloaded;
     reloaded.resize(1200, 760);
     QVERIFY2(reloaded.loadSessionFile(regSessPath, &sessErr), qPrintable(sessErr));
-    auto* reloadedReg = reloaded.findChild<RegistryCompareDialog*>();
+    auto* reloadedReg = reloaded.findChild<RegistryComparePage*>();
     QVERIFY(reloadedReg != nullptr);
     QCOMPARE(reloadedReg->inputPath(false), QStringLiteral("reg://HKCU\\Environment"));
 
@@ -1113,7 +1113,7 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
     if (QFileInfo::exists(kernel32)) {
         window.launchWorkflow(QStringLiteral("executable"));
         QCoreApplication::processEvents();
-        auto* exePage = qobject_cast<ExecutableCompareDialog*>(stack->currentWidget());
+        auto* exePage = qobject_cast<ExecutableComparePage*>(stack->currentWidget());
         QVERIFY(exePage != nullptr);
         exePage->setInputPath(false, kernel32);
         exePage->setInputPath(true, kernel32);
@@ -1133,7 +1133,7 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
             }
         }
         QVERIFY2(foundExportDigest && foundExportGroup,
-                 "ExecutableCompareDialog should display clean export SHA-256 digest and collapsible export symbols group");
+                 "ExecutableComparePage should display clean export SHA-256 digest and collapsible export symbols group");
     }
 #endif
 }
@@ -1158,7 +1158,7 @@ void ShellE2ETests::textPatchRulesAndManualAlignE2e()
     QCoreApplication::processEvents();
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != nullptr);
 
     textPage->setInputPath(false, leftPath);
@@ -1166,7 +1166,7 @@ void ShellE2ETests::textPatchRulesAndManualAlignE2e()
     textPage->recompare();
     QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
 
-    // 1. Export unified patch & apply via Shell-hosted TextCompareDialog
+    // 1. Export unified patch & apply via Shell-hosted TextComparePage
     QString err;
     QVERIFY2(textPage->exportUnifiedPatchTo(patchPath, 2, &err), qPrintable(err));
     const QString patchContent = QString::fromUtf8(readBytes(patchPath));
@@ -1203,7 +1203,7 @@ void ShellE2ETests::textPatchRulesAndManualAlignE2e()
     CompareWindow reloaded;
     reloaded.resize(1200, 760);
     QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
-    auto* reloadedText = reloaded.findChild<TextCompareDialog*>();
+    auto* reloadedText = reloaded.findChild<TextComparePage*>();
     QVERIFY(reloadedText != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(!reloadedText->isComparisonRunning(), 5000);
     auto* reloadedRegex = reloadedText->findChild<QLineEdit*>(QStringLiteral("textIgnoreRegex"));
@@ -1235,7 +1235,7 @@ void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
     QCoreApplication::processEvents();
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != nullptr);
 
     folderPage->setInputPath(false, leftDir);
@@ -1254,7 +1254,7 @@ void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
     QCOMPARE(folderPage->findByRel(QStringLiteral("config.json")).status, foldercompare::Equal);
     QCOMPARE(folderPage->findByRel(QStringLiteral("src/app.txt")).status, foldercompare::Different);
 
-    // Export cascade HTML & multi-file patch from Shell-hosted FolderCompareDialog
+    // Export cascade HTML & multi-file patch from Shell-hosted FolderComparePage
     QString err;
     QVERIFY2(folderPage->exportCascadeHtmlReportTo(cascadePath, &err), qPrintable(err));
     QVERIFY(QString::fromUtf8(readBytes(cascadePath)).contains(QStringLiteral("<details class=\"filediff\"")));
@@ -1280,7 +1280,7 @@ void ShellE2ETests::folderIncrementalCascadePatchAndRulesE2e()
     CompareWindow reloaded;
     reloaded.resize(1200, 760);
     QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
-    auto* reloadedFolder = reloaded.findChild<FolderCompareDialog*>();
+    auto* reloadedFolder = reloaded.findChild<FolderComparePage*>();
     QVERIFY(reloadedFolder != nullptr);
     auto* reloadedStruct = reloadedFolder->findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
     auto* reloadedRegex = reloadedFolder->findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
@@ -1369,7 +1369,7 @@ void ShellE2ETests::v650DebtClearanceShellE2e()
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack && tabs);
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != nullptr);
 
     textPage->openWorkflowPair(fA, fB, true);
@@ -1432,7 +1432,7 @@ void ShellE2ETests::textMergePatienceGutterAndSearchE2e()
 
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* mergePage = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    auto* mergePage = qobject_cast<TextMergePage*>(stack->currentWidget());
     QVERIFY(mergePage != nullptr);
     mergePage->setInputPath(0, bPath);
     mergePage->setInputPath(1, lPath);
@@ -1457,7 +1457,7 @@ void ShellE2ETests::textMergePatienceGutterAndSearchE2e()
     QVERIFY(outEdit->toPlainText().contains(QStringLiteral("conflict-right\nconflict-left\nfooter\n")));
     QVERIFY(summary->text().contains(QStringLiteral("待解 0")));
 
-    // Ctrl+F find inside CompareWindow-hosted TextMergeDialog
+    // Ctrl+F find inside CompareWindow-hosted TextMergePage
     findAct->trigger();
     QCoreApplication::processEvents();
     auto* findBar = mergePage->findChild<QWidget*>(QStringLiteral("mergeFindBar"));
@@ -1491,7 +1491,7 @@ void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
 
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != nullptr);
     folderPage->setInputPath(false, fLeft);
     folderPage->setInputPath(true, fRight);
@@ -1530,7 +1530,7 @@ void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
 
     window.launchWorkflow(QStringLiteral("foldermerge"));
     QCoreApplication::processEvents();
-    auto* fmPage = qobject_cast<FolderMergeDialog*>(stack->currentWidget());
+    auto* fmPage = qobject_cast<FolderMergePage*>(stack->currentWidget());
     QVERIFY(fmPage != nullptr);
     fmPage->setInputPath(0, mLeft);
     fmPage->setInputPath(1, mBase);
@@ -1551,7 +1551,7 @@ void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
     reloaded.resize(1200, 760);
     QVERIFY2(reloaded.loadSessionFile(sessionPath, &err), qPrintable(err));
     QCoreApplication::processEvents();
-    auto* reloadedFm = reloaded.findChild<FolderMergeDialog*>();
+    auto* reloadedFm = reloaded.findChild<FolderMergePage*>();
     QVERIFY(reloadedFm != nullptr);
     auto* reloadedExc = reloadedFm->findChild<QLineEdit*>(QStringLiteral("folderMergeExcludePatterns"));
     QVERIFY(reloadedExc && reloadedExc->text() == QStringLiteral("*.tmp"));

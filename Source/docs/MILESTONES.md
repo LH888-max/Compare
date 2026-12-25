@@ -1,0 +1,19 @@
+# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.7.0`）
+
+> 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，`v6.6–v7.5` 详细批次归档见 [ITERATION_ARCHIVE.md](ITERATION_ARCHIVE.md)。
+
+| 版本 | Tag | 核心里程碑主题 |
+| --- | --- | --- |
+| **v7.7.0** | `v7.7.0` | **算法深度版（核心文本引擎四大跃迁）**：代码块移动检测 2.0（三阶段 + `DiffColorRole::Moved` + 沟槽跳转）、核心层真·手工对齐 2.0（分段 Diff + 实时编辑锚点平移）、32 MiB 增量局部 Diff（80k 行 7–10 ms + 120 步模糊等价）、三方合并块内智能消解（`zdiff3` + 非重叠词元合并 + `AutoMerged`） |
+| **v7.6.0** | `v7.6.0` | **全表面 Apple UI 精修、Plan A 顶栏菜单重构与 100% 交互实窗验收**（`AppleProxyStyle`、Win11 DWM 弹窗圆角、级联 `+6px`、`QCalendarWidget` 定制、全仓零 Win95 助记符、40/40 交互断言 + 90 图 0 P0/P1） |
+| **v7.5.0** | `v7.5.0` | 全仓深度 Apple 视觉质感精修与实窗像素级硬伤清零（4 轮对抗 QA + BC5 双边对照） |
+| **v7.4.0** | `v7.4.0` | 深度 Apple UI 重塑：42px 胶囊顶栏、`ToggleSwitch`/`SegmentedGroup`/`EmptyStateOverlay`、50 枚 SF Symbols、Spotlight `CmdPalette`、macOS 系统设置与 QML 主页重构 |
+| **v7.3.0** | `v7.3.0` | 三层样式解耦与全仓视觉统一（`22/22` 棘轮全 `0/0`、0 业务内联 `setStyleSheet`、0 裸 `BDiagPattern`、`apptheme` 拆三件套、Qt 6.8 `Fusion`/`colorScheme`） |
+| **v7.2.0** | `v7.2.0` | 全仓架构与技术债彻底清零（核心 `/W4`、`std::jthread` + RAII、`MiniDump`、ASan、7 大历史类 32,790→9,995 行全 `<=2500`、11/11 页 `QWidget`、脱 Qt 私有 ZIP） |
+| **v7.1.0** | `v7.1.0` | 注释/格式保留语义回写、多文档 YAML、增量 100 步撤销、SQLite 长连接与 DDL 结构差异、视觉 P2 清零 |
+| **v7.0.0** | `v7.0.0` | 18px 中央分隔条与就地词级采纳、原子可写 TAR/TAR.GZ、原生结构化语义对比（JSON/YAML/TOML/XML/INI）、JSONL/SQLite、HTML 报告 2.0、会话分组树 |
+| **v6.9.0** | `v6.9.0` | 文件夹对齐覆盖/批量 Touch、外部转换器、26 语言词法与正则捕获组替换、Git/IDE 一键集成、`@script.txt` 2.0、`.bfcconfig`、固定宽度/剪贴板/50 万行 CSV |
+| **v6.8.0** | `v6.8.0` | 原生 `IExplorerCommand` 右键扩展、`@script.txt` 自动化引擎、CLI `--folder-sync`/`--folder-merge` 与 JSON/XML/JUnit/SARIF 报告、原子可写 ZIP |
+| **v6.7.0** | `v6.7.0` | `.bfcpatch` v2、多工作表/`.xlsm`/`.ods`/高级容差、语法元素级规则/词级 Diff/PDF 中文提取、真双向同步、BC5 双边审计 P0/P1 清零 |
+| **v6.6.0** | `v6.6.0` | 716 MB 真实样本库硬伤清零、BC5 默认对齐、Content-First 空间瘦身与 Fluent 2.0 底座 |
+| **v5.07 – v6.5.0** | `v5.07`..`v6.5.0` | 6 层无 UI 核心架构、8 模块二维隔离、`legacy_guards.cmake` 守卫、全 12 工作流核心引擎与实时编辑基座 |

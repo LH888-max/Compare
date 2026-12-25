@@ -3,6 +3,7 @@
 #include "binarycomparerunner.h"
 #include "binarysession.h"
 #include "diffoverviewwidget.h"
+#include "formatutils.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
@@ -674,7 +675,7 @@ void updateBinaryInfo(const Controls& c, int effectiveLineBytes)
         const QFileInfo info(trimmed);
         if (!info.exists() || !info.isFile()) return emptyText + text(" · 文件不存在");
         return info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-            + text("   ") + BinaryCompareRunner::formatBytes(static_cast<quint64>(info.size()))
+            + text("   ") + formatutils::formatBytes(static_cast<quint64>(info.size()), formatutils::ByteUnitStyle::Short)
             + text("（") + QLocale().toString(info.size()) + text(" B）")
             + text("   二进制   ") + QString::number(effectiveLineBytes) + text(" 字节/行");
     };
@@ -815,14 +816,14 @@ void updateProgressLabels(const Controls& c,
         const quint64 value = qMin<quint64>(status == binaryreport::Running ? 999 : 1000,
                                             bytesCompared * 1000 / totalBytes);
         c.progressBar->setValue(static_cast<int>(value));
-        c.comparedLabel->setText(BinaryCompareRunner::formatBytes(bytesCompared)
-                                 + text(" / ") + BinaryCompareRunner::formatBytes(totalBytes));
+        c.comparedLabel->setText(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short)
+                                 + text(" / ") + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short));
         c.comparedLabel->setToolTip(text("已比对 %1 / %2 字节")
                                         .arg(QLocale().toString(bytesCompared),
                                              QLocale().toString(totalBytes)));
     } else {
         c.progressBar->setValue(0);
-        c.comparedLabel->setText(BinaryCompareRunner::formatBytes(bytesCompared));
+        c.comparedLabel->setText(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short));
         c.comparedLabel->setToolTip(text("已比对 %1 字节").arg(QLocale().toString(bytesCompared)));
     }
     if (status == binaryreport::CompletedEqual || status == binaryreport::CompletedDifferent) {
@@ -846,7 +847,7 @@ void updateProgressLabels(const Controls& c,
         const quint64 shorter = qMin(remainA, remainB);
         const quint64 longer = qMax(remainA, remainB);
         if (longer > shorter) {
-            lengthDiffText = text("，长度差异 ") + BinaryCompareRunner::formatBytes(longer - shorter)
+            lengthDiffText = text("，长度差异 ") + formatutils::formatBytes(longer - shorter, formatutils::ByteUnitStyle::Short)
                 + text(" 将在完成时标记");
         }
     }
@@ -866,7 +867,7 @@ void updateProgressLabels(const Controls& c,
               .arg(percent).arg(c.comparedLabel->text(), c.speedLabel->text(),
                                 c.diffCountLabel->text(), c.elapsedLabel->text(), lengthDiffText)
         : text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5")
-              .arg(percent).arg(BinaryCompareRunner::formatBytes(bytesCompared), c.speedLabel->text(),
+              .arg(percent).arg(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short), c.speedLabel->text(),
                                 c.diffCountLabel->text(), c.elapsedLabel->text()));
 }
 

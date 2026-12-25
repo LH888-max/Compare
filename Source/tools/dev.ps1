@@ -24,6 +24,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceDir -Parent
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
@@ -37,64 +38,26 @@ if ($Jobs -le 0) {
     $Jobs = [Math]::Max(2, [Math]::Min(6, [Environment]::ProcessorCount))
 }
 
-function Resolve-QtPrefixLocal([string]$Requested) {
-    $candidates = [System.Collections.Generic.List[string]]::new()
-    if (-not [string]::IsNullOrWhiteSpace($Requested)) { $candidates.Add($Requested.Trim()) }
-    if (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) { $candidates.Add($env:Qt6_DIR.Trim()) }
-    if (-not [string]::IsNullOrWhiteSpace($env:CMAKE_PREFIX_PATH)) {
-        foreach ($e in ($env:CMAKE_PREFIX_PATH -split ';')) {
-            if (-not [string]::IsNullOrWhiteSpace($e)) { $candidates.Add($e.Trim()) }
-        }
-    }
-    foreach ($base in @('C:\Qt', 'D:\Qt', 'E:\Qt')) {
-        if (Test-Path -LiteralPath $base) {
-            Get-ChildItem -LiteralPath $base -Directory -Filter '6.8*' -ErrorAction SilentlyContinue |
-                Sort-Object Name -Descending |
-                ForEach-Object { Join-Path $_.FullName 'msvc2022_64' } |
-                Where-Object { Test-Path -LiteralPath (Join-Path $_ 'lib\cmake\Qt6\Qt6Config.cmake') } |
-                ForEach-Object { $candidates.Add($_) }
-        }
-    }
-    foreach ($c in ($candidates | Select-Object -Unique)) {
-        if (Test-Path -LiteralPath (Join-Path $c 'lib\cmake\Qt6\Qt6Config.cmake') -PathType Leaf) {
-            return $c
-        }
-    }
-    throw '未找到 Qt 6.8.x 路径，请通过 -QtPrefix、$env:Qt6_DIR 或 $env:CMAKE_PREFIX_PATH 指定。'
+$tc = Get-BfcToolchainEnv -QtPrefix $QtPrefix
+$qtRoot = $tc.QtPrefix
+if ([string]::IsNullOrWhiteSpace($qtRoot)) {
+    throw '未找到 Qt 6.8+ (<7.0) 路径，请通过 -QtPrefix、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
 }
-
-$qtRoot = Resolve-QtPrefixLocal $QtPrefix
-$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$vcvars = ''
-if (Test-Path -LiteralPath $vswhere) {
-    $vsPath = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-    if ($vsPath) {
-        $cand = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
-        if (Test-Path -LiteralPath $cand) { $vcvars = $cand }
-    }
-}
+$vsPath = $tc.VsPath
+$vcvars = $tc.Vcvars64
 
 $env:VSLANG = '1033'
-$wingetSccache = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Recurse -Filter 'sccache.exe' -ErrorAction SilentlyContinue |
-    Select-Object -First 1 -ExpandProperty DirectoryName
-$extraPath = @(
-    (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'),
-    'C:\Qt\Tools\Ninja',
-    'C:\Program Files\CMake\bin',
-    (Join-Path $qtRoot 'bin')
-)
-if ($wingetSccache) { $extraPath = @($wingetSccache) + $extraPath }
-if ($Asan -and $vsPath) {
-    $msvcBin = Get-ChildItem -LiteralPath (Join-Path $vsPath 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending |
-        ForEach-Object { Join-Path $_.FullName 'bin\Hostx64\x64' } |
-        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'clang_rt.asan_dynamic-x86_64.dll') } |
-        Select-Object -First 1
-    if ($msvcBin) {
-        $extraPath += $msvcBin
-    }
+$extraPath = [System.Collections.Generic.List[string]]::new()
+if ($tc.Sccache) { $extraPath.Add((Split-Path $tc.Sccache -Parent)) }
+if ($tc.NinjaBinDir) { $extraPath.Add($tc.NinjaBinDir) }
+if ($tc.CmakeBinDir) { $extraPath.Add($tc.CmakeBinDir) }
+if ($tc.QtBinDir) { $extraPath.Add($tc.QtBinDir) }
+if ($Asan -and $tc.MsvcBinDir -and (Test-Path -LiteralPath (Join-Path $tc.MsvcBinDir 'clang_rt.asan_dynamic-x86_64.dll') -PathType Leaf)) {
+    $extraPath.Add($tc.MsvcBinDir)
 }
-$env:PATH = ($extraPath -join ';') + ';' + $env:PATH
+if ($extraPath.Count -gt 0) {
+    $env:PATH = (($extraPath | Select-Object -Unique) -join ';') + ';' + $env:PATH
+}
 
 function Invoke-InMsvc([string]$CmdLine, [bool]$CompactOutput = $false) {
     $fullCmd = if ($vcvars -and -not $env:VSCMD_VER) { "`"$vcvars`" >nul && $CmdLine" } else { $CmdLine }

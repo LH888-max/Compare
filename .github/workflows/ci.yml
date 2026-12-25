@@ -11,10 +11,10 @@ jobs:
     runs-on: windows-2022
     env:
       QT_VERSION: 6.8.3
-      EXPECTED_LEGACY_GUARDS_SHA256: 3147EB6D2E040F040394E787FE8EF8E8ECA845363025F5F83A0386BC19B7E92E
-      EXPECTED_GATE_SCRIPT_SHA256: 43BCBA28830C0BF0457E40745926F5E4CD81A596CD55E66E7D6A54FBADF0590E
-      EXPECTED_GUARD_SELFTEST_COUNT: '19'
-      EXPECTED_GUARD_SELFTEST_SHA256: DE5BDDBFF25883ED1A0B2062BFBAE321643A66FEE6EF41E6000473B958A5ABE5
+      EXPECTED_LEGACY_GUARDS_SHA256: D2DB7BB7897055F3AC59F7582D65D7236B92C9BCC76DB2B35CA0E723D29256D1
+      EXPECTED_GATE_SCRIPT_SHA256: 5D07892F8CDE2C83E5CAE76F7C443F2E96BE0740B62D30F4A197E7399DAAF50F
+      EXPECTED_GUARD_SELFTEST_COUNT: '23'
+      EXPECTED_GUARD_SELFTEST_SHA256: 8C05D6691700E2198FCB93DB5191EED7C07CCB446D93E3A72A7E225D7BB98F92
 
     steps:
       - name: Checkout repository
@@ -48,6 +48,14 @@ jobs:
             throw "guard_selftest SHA-256 mismatch! expected=$env:EXPECTED_GUARD_SELFTEST_SHA256 actual=$stSha"
           }
           Write-Host "Guard integrity OK: legacy_guards=$gSha gate=$sSha selftest($($fixtures.Count))=$stSha"
+
+      - name: Verify Refactor Ledger (Baseline & Cleared Phases)
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Baseline
+          pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Phase -Phase P1
+          pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Phase -Phase P2
+          pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Phase -Phase P3
 
       - name: Install Qt ${{ env.QT_VERSION }}
         uses: jurplel/install-qt-action@v4

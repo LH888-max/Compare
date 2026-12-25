@@ -1,5 +1,5 @@
 #include "workflowfactory.h"
-#include "tablecomparedialog.h"
+#include "tablecomparepage.h"
 
 namespace workflowfactory {
 
@@ -72,7 +72,7 @@ QVector<WorkflowDescriptor> tableWorkflowDescriptors()
     table.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge&) -> QWidget* {
-        return new TableCompareDialog(initLeft, initRight, parent, menus);
+        return new TableComparePage(initLeft, initRight, parent, menus);
     };
     table.validateState = &validateTableState;
     return {table};

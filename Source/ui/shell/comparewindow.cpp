@@ -51,6 +51,20 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
+void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr)
+{
+    if (!page) {
+        return;
+    }
+    if (disconnectReceiver) {
+        QObject::disconnect(page, nullptr, disconnectReceiver, nullptr);
+    }
+    page->hide();
+    page->setParent(nullptr);
+    page->deleteLater();
+    QCoreApplication::sendPostedEvents(page, QEvent::DeferredDelete);
+}
+
 IWorkflowPage* workflowContract(QWidget* page)
 {
     return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
@@ -135,10 +149,23 @@ CompareWindow::~CompareWindow()
         }
     }
     if (workbenchPage_) {
+        if (auto* selfQuick = qobject_cast<QQuickWidget*>(workbenchPage_)) {
+            if (selfQuick->rootContext()) {
+                selfQuick->rootContext()->setContextProperty(QStringLiteral("workspace"), nullptr);
+            }
+            selfQuick->setSource(QUrl());
+        }
+        const auto quickWidgets = workbenchPage_->findChildren<QQuickWidget*>();
+        for (QQuickWidget* qw : quickWidgets) {
+            if (qw->rootContext()) {
+                qw->rootContext()->setContextProperty(QStringLiteral("workspace"), nullptr);
+            }
+            qw->setSource(QUrl());
+        }
         if (workflowStack_) {
             workflowStack_->removeWidget(workbenchPage_);
         }
-        delete workbenchPage_;
+        destroyDetachedPage(workbenchPage_, this);
         workbenchPage_ = nullptr;
     }
 }
@@ -697,7 +724,7 @@ void CompareWindow::closeSession(int index)
     if (session.page) {
         if (menuBinder_) menuBinder_->clearClassicMenuBar();
         workflowStack_->removeWidget(session.page);
-        delete session.page;
+        destroyDetachedPage(session.page, this);
     }
     if (store_->isEmpty()) {
         showWorkbench();
@@ -735,7 +762,7 @@ void CompareWindow::clearOpenSessions()
     for (const auto& session : store_->sessions()) {
         if (session.page) {
             workflowStack_->removeWidget(session.page);
-            delete session.page;
+            destroyDetachedPage(session.page, this);
         }
     }
     store_->clear();
@@ -841,7 +868,7 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
         return false;
     }
     if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
-        delete page;
+        destroyDetachedPage(page);
         return false;
     }
     if (auto* wf = workflowContract(page)) wf->onRestoredFromPersistence(false);
@@ -866,12 +893,16 @@ bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace
         QWidget* page = createWorkflowPage(entry.workflowId);
         if (!page) {
             if (error) *error = text("无法创建工作区页面：") + entry.workflowId;
-            for (const auto& s : staged) delete s.page;
+            for (const auto& s : staged) {
+                destroyDetachedPage(s.page);
+            }
             return false;
         }
         if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
-            delete page;
-            for (const auto& s : staged) delete s.page;
+            destroyDetachedPage(page);
+            for (const auto& s : staged) {
+                destroyDetachedPage(s.page);
+            }
             return false;
         }
         if (auto* wf = workflowContract(page)) wf->onRestoredFromPersistence(true);

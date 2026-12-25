@@ -1,5 +1,5 @@
-#ifndef BFC_IMAGECOMPAREDIALOG_LAYOUT_H
-#define BFC_IMAGECOMPAREDIALOG_LAYOUT_H
+#ifndef BFC_IMAGECOMPAREPAGE_LAYOUT_H
+#define BFC_IMAGECOMPAREPAGE_LAYOUT_H
 
 #include <QString>
 #include <functional>
@@ -14,7 +14,7 @@ class QSplitter;
 class QWidget;
 class ResponsiveCommandBar;
 
-namespace imagecomparedialog_detail {
+namespace imagecomparepage_detail {
 
 QString text(const char* value);
 
@@ -51,6 +51,6 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
                                              ResponsiveCommandBar* previewControls,
                                              std::function<void()> onLayoutChanged = {});
 
-} // namespace imagecomparedialog_detail
+} // namespace imagecomparepage_detail
 
-#endif // BFC_IMAGECOMPAREDIALOG_LAYOUT_H
+#endif // BFC_IMAGECOMPAREPAGE_LAYOUT_H

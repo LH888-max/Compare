@@ -125,6 +125,9 @@ Mode currentMode();
 void setMode(Mode mode);
 bool isDark();
 bool isDark(Mode mode);
+bool isDarkPalette(const QPalette& palette);
+bool isDarkPalette(const QWidget* widget);
+bool isAppDarkPalette();
 
 QString modeKey(Mode mode);
 Mode parseMode(const QString& key);
@@ -173,7 +176,17 @@ void invalidateCaches();
 int monoFontSize();
 void setMonoFontSize(int pointSize);
 
+struct SyntaxColors {
+    QColor keyword;
+    QColor type;
+    QColor string;
+    QColor number;
+    QColor comment;
+    QColor accent;
+};
+
 Tokens tokens(bool dark);
+SyntaxColors syntaxColors(bool dark = isDark());
 QVariantMap themeTokensMap(bool dark = isDark());
 QColor blendOver(const QColor& fg, const QColor& bg);
 QString toCssRgba(const QColor& color);

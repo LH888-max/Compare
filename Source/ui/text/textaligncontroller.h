@@ -106,6 +106,9 @@ private:
         int lastNavDirection = 0;
     };
 
+    static QVector<quint64> buildLinearLines(int blockCount);
+    static void pruneRedoMapEntries(QHash<int, QVector<quint64>>& map, int keepUpToStep);
+
     TextPreviewEdit* editorFor(bool rightSide) const;
     void onDocumentContentsChange(bool rightSide, int pos, int charsRemoved, int charsAdded);
     void onCursorPositionChanged(bool rightSide);

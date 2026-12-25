@@ -29,6 +29,8 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 
+#include <memory>
+
 namespace {
 
 QString text(const char* value)
@@ -333,11 +335,10 @@ void FolderBreadcrumbBar::setPathTrail(const QString& rootLabel,
                                        bool canGoUp)
 {
     upButton_->setEnabled(canGoUp);
-    while (QLayoutItem* item = trailLayout_->takeAt(0)) {
+    while (std::unique_ptr<QLayoutItem> item{trailLayout_->takeAt(0)}) {
         if (QWidget* w = item->widget()) {
             w->deleteLater();
         }
-        delete item;
     }
     segments_.clear();
     if (rootLabel.isEmpty() || relativeSegments.isEmpty()) {

@@ -18,7 +18,7 @@ $sourceDir = Split-Path $PSScriptRoot -Parent
 
 $versionTxtPath = Join-Path $sourceDir 'VERSION.txt'
 $cmakePath = Join-Path $sourceDir 'CMakeLists.txt'
-$appVerPath = Join-Path $sourceDir 'src\appversion.h'
+$appVerPath = Join-Path $sourceDir 'src\core\appversion.h'
 $issPath = Join-Path $sourceDir 'installer\Compare.iss'
 $appxPath = Join-Path $sourceDir 'shell_ext\AppxManifest.xml'
 
@@ -75,7 +75,7 @@ if (-not $CheckOnly) {
     $cm = [regex]::Replace($cm, 'project\(Compare VERSION \d+\.\d+\.\d+\.0 LANGUAGES', "project(Compare VERSION $num4 LANGUAGES")
     [System.IO.File]::WriteAllText($cmakePath, $cm, [System.Text.UTF8Encoding]::new($false))
 
-    # 3. Source/src/appversion.h (UTF-8 no BOM)
+    # 3. Source/src/core/appversion.h (UTF-8 no BOM)
     $av = Get-Content -LiteralPath $appVerPath -Raw -Encoding utf8
     $av = [regex]::Replace($av, '#define BINARY_FILE_COMPARER_VERSION "[^"]+"', "#define BINARY_FILE_COMPARER_VERSION `"$Version`"")
     $av = [regex]::Replace($av, '#define BINARY_FILE_COMPARER_VERSION_MAJOR \d+', "#define BINARY_FILE_COMPARER_VERSION_MAJOR $maj")
@@ -107,7 +107,7 @@ if ([string]::IsNullOrWhiteSpace($refBuild)) { $issues.Add('VERSION.txt 缺少�
 
 foreach ($pair in @(
     @('CMakeLists.txt', $state.CMakeVer),
-    @('src/appversion.h', $state.HeaderVer),
+    @('src/core/appversion.h', $state.HeaderVer),
     @('installer/Compare.iss (MyAppVersion)', $state.IssVer),
     @('installer/Compare.iss (MyAppVersionLabel)', $state.IssVerLabel),
     @('installer/Compare.iss (MyOutputBaseFilename)', $state.IssOutput),
@@ -118,7 +118,7 @@ foreach ($pair in @(
     }
 }
 foreach ($pair in @(
-    @('src/appversion.h', $state.HeaderBuild),
+    @('src/core/appversion.h', $state.HeaderBuild),
     @('installer/Compare.iss', $state.IssBuild)
 )) {
     if ($pair[1] -cne $refBuild) {

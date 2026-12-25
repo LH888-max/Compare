@@ -24,5 +24,8 @@ build.ninja
 *.log
 v3_runtime_failure_*.log
 
+# Local machine-specific toolchain overrides (ignored)
+Source/tools/.toolchain.local.json
+
 # Formal release artifacts are kept outside the source repository
 Final_Releases/

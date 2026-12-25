@@ -194,7 +194,7 @@ void WindowTests::textDropEvents()
     QCoreApplication::processEvents();
     QWidget* page = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
         ->currentWidget();
-    TextCompareDialog* textPage = qobject_cast<TextCompareDialog*>(page);
+    TextComparePage* textPage = qobject_cast<TextComparePage*>(page);
     QComboBox* left = page ? page->findChild<QComboBox*>(QStringLiteral("textLeftPath")) : 0;
     QComboBox* right = page ? page->findChild<QComboBox*>(QStringLiteral("textRightPath")) : 0;
     QWidget* content = page ? page->findChild<QWidget*>(QStringLiteral("textLeftPane")) : 0;
@@ -238,7 +238,7 @@ void WindowTests::textDropSides()
     CompareWindow window;
     window.show();
     window.launchWorkflow(QStringLiteral("text"));
-    auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
+    auto* page = window.findChild<TextComparePage*>(QStringLiteral("textWorkflowPage"));
     QVERIFY(page);
     auto* left = page->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     auto* right = page->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -272,7 +272,7 @@ void WindowTests::textDropSides()
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != nullptr);
     QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("folderWorkflowPage"));
-    if (auto* folderDlg = qobject_cast<FolderCompareDialog*>(stack->currentWidget())) {
+    if (auto* folderDlg = qobject_cast<FolderComparePage*>(stack->currentWidget())) {
         QTRY_VERIFY(!folderDlg->busy());
     }
     // Original text tab inputs remain untouched
@@ -285,7 +285,7 @@ void WindowTests::textDropSides()
     QVERIFY(writeTestFile(csvB, "k,v\n1,b\n"));
     QVERIFY(sendDrop(stack->currentWidget(), {csvA, csvB}));
     QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("tableWorkflowPage"));
-    if (auto* tableDlg = qobject_cast<TableCompareDialog*>(stack->currentWidget())) {
+    if (auto* tableDlg = qobject_cast<TableComparePage*>(stack->currentWidget())) {
         QTRY_VERIFY(!tableDlg->busy());
     }
     // Return to original text tab for remaining single-tab drop tests
@@ -325,7 +325,7 @@ void WindowTests::originDefaults()
     QStackedWidget* sourceStack = source.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(sourceStack != 0);
-    TextCompareDialog* sourcePage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* sourcePage = qobject_cast<TextComparePage*>(
         sourceStack->currentWidget());
     QWidget* sourceContent = sourcePage
         ? sourcePage->findChild<QWidget*>(QStringLiteral("textLeftPane")) : 0;
@@ -369,7 +369,7 @@ void WindowTests::originDefaults()
     QStackedWidget* restoredWorkspaceStack = restoredWorkspace.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(restoredWorkspaceStack != 0);
-    TextCompareDialog* restoredWorkspacePage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredWorkspacePage = qobject_cast<TextComparePage*>(
         restoredWorkspaceStack->currentWidget());
     QVERIFY(restoredWorkspacePage != 0);
     QCOMPARE(restoredWorkspacePage->sessionState().leftInputOrigin,
@@ -384,7 +384,7 @@ void WindowTests::originDefaults()
     QStackedWidget* restoredSessionStack = restoredSession.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(restoredSessionStack != 0);
-    TextCompareDialog* restoredSessionPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredSessionPage = qobject_cast<TextComparePage*>(
         restoredSessionStack->currentWidget());
     QVERIFY(restoredSessionPage != 0);
     QCOMPARE(restoredSessionPage->sessionState().leftInputOrigin,
@@ -416,7 +416,7 @@ void WindowTests::originDefaults()
     QStackedWidget* legacyWorkspaceStack = legacyWorkspace.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(legacyWorkspaceStack != 0);
-    TextCompareDialog* legacyWorkspacePage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* legacyWorkspacePage = qobject_cast<TextComparePage*>(
         legacyWorkspaceStack->currentWidget());
     QVERIFY(legacyWorkspacePage != 0);
     QCOMPARE(legacyWorkspacePage->sessionState().leftInputOrigin,
@@ -439,7 +439,7 @@ void WindowTests::originDefaults()
     QStackedWidget* legacySessionStack = legacySessionWindow.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(legacySessionStack != 0);
-    TextCompareDialog* legacySessionPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* legacySessionPage = qobject_cast<TextComparePage*>(
         legacySessionStack->currentWidget());
     QVERIFY(legacySessionPage != 0);
     QCOMPARE(legacySessionPage->sessionState().leftInputOrigin,
@@ -489,7 +489,7 @@ void WindowTests::runningDrop()
     QCoreApplication::processEvents();
     QWidget* page = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
         ->currentWidget();
-    TextCompareDialog* textPage = qobject_cast<TextCompareDialog*>(page);
+    TextComparePage* textPage = qobject_cast<TextComparePage*>(page);
     QWidget* content = page ? page->findChild<QWidget*>(QStringLiteral("textLeftPane")) : 0;
     QComboBox* left = page ? page->findChild<QComboBox*>(QStringLiteral("textLeftPath")) : 0;
     QComboBox* right = page ? page->findChild<QComboBox*>(QStringLiteral("textRightPath")) : 0;
@@ -530,7 +530,7 @@ void WindowTests::switchCancel()
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != 0);
     QVERIFY(tabs != 0);
-    TextCompareDialog* firstPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* firstPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(firstPage != 0);
     QComboBox* left = firstPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* right = firstPage->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -575,9 +575,9 @@ void WindowTests::closeCancelsText()
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != 0);
     QVERIFY(tabs != 0);
-    TextCompareDialog* firstPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* firstPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(firstPage != 0);
-    QPointer<TextCompareDialog> pageGuard(firstPage);
+    QPointer<TextComparePage> pageGuard(firstPage);
     QComboBox* left = firstPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* right = firstPage->findChild<QComboBox*>(QStringLiteral("textRightPath"));
     QLabel* status = firstPage->findChild<QLabel*>(QStringLiteral("textStatus"));
@@ -586,7 +586,7 @@ void WindowTests::closeCancelsText()
     QVERIFY(status != 0);
     left->setCurrentText(leftPath);
     right->setCurrentText(rightPath);
-    QSignalSpy taskStates(firstPage, &TextCompareDialog::taskStateChanged);
+    QSignalSpy taskStates(firstPage, &TextComparePage::taskStateChanged);
     qRegisterMetaType<comparetask::TaskState>();
     firstPage->recompare();
     QTRY_VERIFY_WITH_TIMEOUT(firstPage->isComparisonRunning(), 5000);
@@ -634,7 +634,7 @@ void WindowTests::closeInactive()
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != 0);
     QVERIFY(tabs != 0);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page != 0);
     QComboBox* left = page->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* right = page->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -683,8 +683,8 @@ void WindowTests::textTaskHistory()
     const QString right = dir.filePath(QStringLiteral("right.txt"));
     QVERIFY(writeTestFile(left, "first\n"));
     QVERIFY(writeTestFile(right, "different\n"));
-    TextCompareDialog page(left, right);
-    TextCompareDialog other(left, right);
+    TextComparePage page(left, right);
+    TextComparePage other(left, right);
     page.setSession(QStringLiteral("history-a"));
     other.setSession(QStringLiteral("history-b"));
     auto* status = page.findChild<QLabel*>(QStringLiteral("textStatus"));
@@ -698,7 +698,7 @@ void WindowTests::textTaskHistory()
     QVERIFY(QMetaObject::invokeMethod(&page, "handleTaskResult",
                                       Q_ARG(texttask::TextTaskResult, unsolicited)));
     QCOMPARE(status->text(), idle);
-    QSignalSpy states(&page, &TextCompareDialog::taskStateChanged);
+    QSignalSpy states(&page, &TextComparePage::taskStateChanged);
     page.recompare();
     other.recompare();
     QVERIFY(page.isComparisonRunning() && other.isComparisonRunning());
@@ -779,7 +779,7 @@ void WindowTests::textReadErrors()
     const QString input = dir.filePath(QStringLiteral("private-input.txt"));
     const QString right = dir.filePath(QStringLiteral("right.txt"));
     QVERIFY(writeTestFile(right, "sensitive fixture\n"));
-    TextCompareDialog page(dir.path(), right);
+    TextComparePage page(dir.path(), right);
     auto* status = page.findChild<QLabel*>(QStringLiteral("textStatus"));
     auto* retry = page.findChild<QToolButton*>(QStringLiteral("textStartButton"));
     QVERIFY(status && retry);
@@ -863,7 +863,7 @@ void WindowTests::textViewport()
     QVERIFY2(isOffscreen ? (!available.isEmpty() && !client.isEmpty()) : available.contains(client),
              "Text client exceeds the visible working area");
 
-    auto* page = window.findChild<TextCompareDialog*>(QStringLiteral("textWorkflowPage"));
+    auto* page = window.findChild<TextComparePage*>(QStringLiteral("textWorkflowPage"));
     QVERIFY(page);
     auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
     QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42);
@@ -937,7 +937,7 @@ void WindowTests::queuedRecompare()
         QStringLiteral("viewRecompareAction"));
     QVERIFY(stack != 0);
     QVERIFY(recompareAction != 0);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page != 0);
     QComboBox* left = page->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* right = page->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -947,7 +947,7 @@ void WindowTests::queuedRecompare()
     left->setCurrentText(leftPath);
     right->setCurrentText(rightPath);
     qRegisterMetaType<comparetask::TaskState>();
-    QSignalSpy taskStates(page, &TextCompareDialog::taskStateChanged);
+    QSignalSpy taskStates(page, &TextComparePage::taskStateChanged);
 
     QVERIFY(recompareAction->isEnabled());
     recompareAction->trigger();
@@ -1011,11 +1011,11 @@ void WindowTests::closeQueued()
     QAction* recompareAction = window.findChild<QAction*>(
         QStringLiteral("viewRecompareAction"));
     QVERIFY(stack && tabs && recompareAction);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page);
-    QPointer<TextCompareDialog> pageGuard(page);
+    QPointer<TextComparePage> pageGuard(page);
     qRegisterMetaType<comparetask::TaskState>();
-    QSignalSpy taskStates(page, &TextCompareDialog::taskStateChanged);
+    QSignalSpy taskStates(page, &TextComparePage::taskStateChanged);
 
     QVERIFY(recompareAction->isEnabled());
     recompareAction->trigger();
@@ -1029,7 +1029,7 @@ void WindowTests::closeQueued()
 
     QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
     QCoreApplication::processEvents();
-    QVERIFY(window.findChildren<TextCompareDialog*>().isEmpty());
+    QVERIFY(window.findChildren<TextComparePage*>().isEmpty());
     QCOMPARE(taskStates.count(), 0);
 }
 
@@ -1055,7 +1055,7 @@ void WindowTests::recompareState()
         QStringLiteral("viewRecompareAction"));
     QVERIFY(stack != 0);
     QVERIFY(recompareAction != 0);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page != 0);
     QComboBox* left = page->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* right = page->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -1091,7 +1091,7 @@ void WindowTests::cancelTask()
     QStackedWidget* stack = window.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(stack != 0);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page != 0);
     QComboBox* left = page->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* right = page->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -1101,7 +1101,7 @@ void WindowTests::cancelTask()
     QVERIFY(right != 0);
     QVERIFY(cancel != 0);
     QVERIFY(status != 0);
-    QSignalSpy taskStates(page, &TextCompareDialog::taskStateChanged);
+    QSignalSpy taskStates(page, &TextComparePage::taskStateChanged);
     qRegisterMetaType<comparetask::TaskState>();
     left->setCurrentText(leftPath);
     right->setCurrentText(rightPath);
@@ -1150,7 +1150,7 @@ void WindowTests::sessionIsolation()
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != 0);
     QVERIFY(tabs != 0);
-    TextCompareDialog* firstPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* firstPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(firstPage != 0);
     QComboBox* firstLeft = firstPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* firstRight = firstPage->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -1166,7 +1166,7 @@ void WindowTests::sessionIsolation()
     window.launchWorkflow(QStringLiteral("text"));
     QVERIFY(stack->currentWidget() != firstPage);
     QCOMPARE(tabs->count(), 2);
-    TextCompareDialog* secondPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* secondPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(secondPage != 0);
     QComboBox* secondLeft = secondPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"));
     QComboBox* secondRight = secondPage->findChild<QComboBox*>(QStringLiteral("textRightPath"));
@@ -1259,7 +1259,7 @@ void WindowTests::folderShell()
         QVERIFY(qAbs(scale.toDouble() - dpr) < 0.01);
         QVERIFY(window.screen()->availableGeometry().contains(client));
     }
-    auto* page = window.findChild<FolderCompareDialog*>();
+    auto* page = window.findChild<FolderComparePage*>();
     QVERIFY(page);
     auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
     QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42);
@@ -1300,7 +1300,7 @@ void WindowTests::folderLifecycle()
     CompareWindow window;
     window.launchWorkflow(QStringLiteral("folder"));
     window.show();
-    auto* page = window.findChild<FolderCompareDialog*>();
+    auto* page = window.findChild<FolderComparePage*>();
     QVERIFY(page);
     auto* status = page->findChild<QLabel*>(QStringLiteral("folderStatus"));
     auto* results = page->findChild<QTableView*>(QStringLiteral("folderResults"));
@@ -1406,7 +1406,7 @@ void WindowTests::folderListDrop()
     window.show();
     window.launchWorkflow(QStringLiteral("folder"));
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    auto* page = window.findChild<FolderCompareDialog*>();
+    auto* page = window.findChild<FolderComparePage*>();
     QVERIFY(page);
     auto* view = page->findChild<QTableView*>(right ? QStringLiteral("folderRightResults")
                                                    : QStringLiteral("folderResults"));
@@ -1476,7 +1476,7 @@ void WindowTests::tableShell()
         QVERIFY(window.screen()->availableGeometry().contains(client));
     }
 
-    auto* page = window.findChild<TableCompareDialog*>();
+    auto* page = window.findChild<TableComparePage*>();
     QVERIFY(page);
     auto* mainTitle = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
     QVERIFY(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42);
@@ -1529,7 +1529,7 @@ void WindowTests::tableLifecycle()
     window.launchWorkflow(QStringLiteral("table"));
     QVERIFY(QTest::qWaitForWindowExposed(&window));
 
-    auto* page = window.findChild<TableCompareDialog*>();
+    auto* page = window.findChild<TableComparePage*>();
     auto* leftView = page ? page->findChild<QTableView*>(QStringLiteral("tableGridLeft")) : nullptr;
     auto* rightView = page ? page->findChild<QTableView*>(QStringLiteral("tableGridRight")) : nullptr;
     auto* status = page ? page->findChild<QLabel*>(QStringLiteral("tableStatus")) : nullptr;
@@ -1560,7 +1560,7 @@ void WindowTests::tableLifecycle()
     QCOMPARE(page->inputPath(false), a);
     QCOMPARE(page->inputPath(true), html);
 
-    // 4. Workspace save & restore roundtrips table options through TableCompareDialog state API.
+    // 4. Workspace save & restore roundtrips table options through TableComparePage state API.
     auto* keySpin = page->findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
     auto* ignoreCase = page->findChild<QCheckBox*>(QStringLiteral("tableIgnoreCase"));
     QVERIFY(keySpin && ignoreCase);
@@ -1572,7 +1572,7 @@ void WindowTests::tableLifecycle()
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
     CompareWindow restored;
     QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
-    auto* restoredPage = restored.findChild<TableCompareDialog*>();
+    auto* restoredPage = restored.findChild<TableComparePage*>();
     QVERIFY(restoredPage);
     QCOMPARE(restoredPage->inputPath(false), a);
     QCOMPARE(restoredPage->inputPath(true), html);
@@ -1715,7 +1715,7 @@ void WindowTests::readonlyLifecycle()
 
     // 1. Image: left/right scroll drop, auto-compare, replace confirm, invalid dir reject.
     window.launchWorkflow(QStringLiteral("image"));
-    auto* imagePage = qobject_cast<ImageCompareDialog*>(stack->currentWidget());
+    auto* imagePage = qobject_cast<ImageComparePage*>(stack->currentWidget());
     QVERIFY(imagePage);
     auto* imgLeft = imagePage->findChild<QWidget*>(QStringLiteral("imageLeftScroll"));
     auto* imgRight = imagePage->findChild<QWidget*>(QStringLiteral("imageRightScroll"));
@@ -1738,7 +1738,7 @@ void WindowTests::readonlyLifecycle()
 
     // 2. Registry: left/right view drop, auto-compare, invalid dir reject.
     window.launchWorkflow(QStringLiteral("registry"));
-    auto* regPage = qobject_cast<RegistryCompareDialog*>(stack->currentWidget());
+    auto* regPage = qobject_cast<RegistryComparePage*>(stack->currentWidget());
     QVERIFY(regPage);
     auto* regLeft = regPage->findChild<QWidget*>(QStringLiteral("registryResults"));
     auto* regRight = regPage->findChild<QWidget*>(QStringLiteral("registryRightResults"));
@@ -1753,7 +1753,7 @@ void WindowTests::readonlyLifecycle()
 
     // 3. Archive, Executable, Media: single-side drop + directory reject + options.
     window.launchWorkflow(QStringLiteral("archive"));
-    auto* archivePage = qobject_cast<ArchiveCompareDialog*>(stack->currentWidget());
+    auto* archivePage = qobject_cast<ArchiveComparePage*>(stack->currentWidget());
     QVERIFY(archivePage);
     QVERIFY(sendDrop(archivePage->findChild<QWidget*>(QStringLiteral("archiveTreeView")), {dummyA}));
     QCOMPARE(archivePage->inputPath(false), dummyA);
@@ -1763,7 +1763,7 @@ void WindowTests::readonlyLifecycle()
     archivePage->findChild<QCheckBox*>(QStringLiteral("archiveCompareTimestamps"))->setChecked(true);
 
     window.launchWorkflow(QStringLiteral("executable"));
-    auto* execPage = qobject_cast<ExecutableCompareDialog*>(stack->currentWidget());
+    auto* execPage = qobject_cast<ExecutableComparePage*>(stack->currentWidget());
     QVERIFY(execPage);
     QVERIFY(sendDrop(execPage->findChild<QWidget*>(QStringLiteral("executableResults")), {dummyA}));
     QCOMPARE(execPage->inputPath(false), dummyA);
@@ -1773,7 +1773,7 @@ void WindowTests::readonlyLifecycle()
     execPage->findChild<QCheckBox*>(QStringLiteral("executableDifferencesOnly"))->setChecked(true);
 
     window.launchWorkflow(QStringLiteral("media"));
-    auto* mediaPage = qobject_cast<MediaCompareDialog*>(stack->currentWidget());
+    auto* mediaPage = qobject_cast<MediaComparePage*>(stack->currentWidget());
     QVERIFY(mediaPage);
     QVERIFY(sendDrop(mediaPage->findChild<QWidget*>(QStringLiteral("mediaResults")), {dummyA}));
     QCOMPARE(mediaPage->inputPath(false), dummyA);
@@ -1794,11 +1794,11 @@ void WindowTests::readonlyLifecycle()
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
     CompareWindow restored;
     QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
-    auto* rImage = restored.findChild<ImageCompareDialog*>();
-    auto* rArchive = restored.findChild<ArchiveCompareDialog*>();
-    auto* rExec = restored.findChild<ExecutableCompareDialog*>();
-    auto* rMedia = restored.findChild<MediaCompareDialog*>();
-    auto* rReg = restored.findChild<RegistryCompareDialog*>();
+    auto* rImage = restored.findChild<ImageComparePage*>();
+    auto* rArchive = restored.findChild<ArchiveComparePage*>();
+    auto* rExec = restored.findChild<ExecutableComparePage*>();
+    auto* rMedia = restored.findChild<MediaComparePage*>();
+    auto* rReg = restored.findChild<RegistryComparePage*>();
     QVERIFY(rImage && rArchive && rExec && rMedia && rReg);
     QCOMPARE(rImage->inputPath(false), pngA);
     QCOMPARE(rImage->inputPath(true), pngC);
@@ -1916,7 +1916,7 @@ void WindowTests::mergeLifecycle()
 
     // 1. TextMerge: 3-file drop, invalid directory reject, busy drop reject + tab-close cancel.
     window.launchWorkflow(QStringLiteral("merge"));
-    auto* mergePage = qobject_cast<TextMergeDialog*>(stack->currentWidget());
+    auto* mergePage = qobject_cast<TextMergePage*>(stack->currentWidget());
     QVERIFY(mergePage);
     auto* mergeStatus = mergePage->findChild<QLabel*>(QStringLiteral("mergeStatus"));
     auto* mergeOutput = mergePage->findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
@@ -1937,7 +1937,7 @@ void WindowTests::mergeLifecycle()
 
     // 2. FolderMerge: 3-folder drop, invalid file reject, analyze preview & execute enablement.
     window.launchWorkflow(QStringLiteral("foldermerge"));
-    auto* fmPage = qobject_cast<FolderMergeDialog*>(stack->currentWidget());
+    auto* fmPage = qobject_cast<FolderMergePage*>(stack->currentWidget());
     QVERIFY(fmPage);
     auto* fmTable = fmPage->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
     auto* fmStatus = fmPage->findChild<QLabel*>(QStringLiteral("folderMergeStatus"));
@@ -1962,8 +1962,8 @@ void WindowTests::mergeLifecycle()
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
     CompareWindow restored;
     QVERIFY2(restored.loadWorkspaceFile(workspacePath, &error), qPrintable(error));
-    auto* rMerge = restored.findChild<TextMergeDialog*>();
-    auto* rFm = restored.findChild<FolderMergeDialog*>();
+    auto* rMerge = restored.findChild<TextMergePage*>();
+    auto* rFm = restored.findChild<FolderMergePage*>();
     QVERIFY(rMerge && rFm);
     QCOMPARE(rMerge->inputPath(0), baseTxt);
     QCOMPARE(rMerge->inputPath(1), leftTxt);

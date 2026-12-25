@@ -1,6 +1,6 @@
 #include "workflowfactory.h"
-#include "foldercomparedialog.h"
-#include "foldermergedialog.h"
+#include "foldercomparepage.h"
+#include "foldermergepage.h"
 
 namespace workflowfactory {
 
@@ -79,28 +79,28 @@ QWidget* makeFolderComparePage(bool syncFocused,
                                const workflowux::AppMenus& menus,
                                const HostBridge& bridge)
 {
-    auto* page = new FolderCompareDialog(parent, menus);
+    auto* page = new FolderComparePage(parent, menus);
     if (syncFocused) {
         page->setSyncFocusedMode(true);
     }
     if (bridge.receiver) {
         if (bridge.onOpenFilesRequested) {
             QObject::connect(
-                page, &FolderCompareDialog::openFilesRequested, bridge.receiver,
+                page, &FolderComparePage::openFilesRequested, bridge.receiver,
                 [page, cb = bridge.onOpenFilesRequested](const QString& l, const QString& r) {
                     cb(page, l, r);
                 });
         }
         if (bridge.onOpenAsTextRequested) {
             QObject::connect(
-                page, &FolderCompareDialog::openAsTextRequested, bridge.receiver,
+                page, &FolderComparePage::openAsTextRequested, bridge.receiver,
                 [page, cb = bridge.onOpenAsTextRequested](const QString& l, const QString& r) {
                     cb(page, l, r);
                 });
         }
         if (bridge.onFolderResultsReset) {
             QObject::connect(
-                page, &FolderCompareDialog::resultsReset, bridge.receiver,
+                page, &FolderComparePage::resultsReset, bridge.receiver,
                 [page, cb = bridge.onFolderResultsReset]() { cb(page); });
         }
     }
@@ -147,10 +147,10 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
     merge.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge& bridge) -> QWidget* {
-        auto* page = new FolderMergeDialog(QString(), initLeft, initRight, parent, menus);
+        auto* page = new FolderMergePage(QString(), initLeft, initRight, parent, menus);
         if (bridge.receiver && bridge.onOpenThreeWayMergeRequested) {
             QObject::connect(
-                page, &FolderMergeDialog::openTextMergeRequested, bridge.receiver,
+                page, &FolderMergePage::openTextMergeRequested, bridge.receiver,
                 [page, cb = bridge.onOpenThreeWayMergeRequested](
                     const QString& basePath, const QString& leftPath,
                     const QString& rightPath, const QString& outputPath,
@@ -160,7 +160,7 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
         }
         if (bridge.receiver && bridge.onOpenFilesRequested) {
             QObject::connect(
-                page, &FolderMergeDialog::openFilesRequested, bridge.receiver,
+                page, &FolderMergePage::openFilesRequested, bridge.receiver,
                 [page, cb = bridge.onOpenFilesRequested](
                     const QString& leftPath, const QString& rightPath) {
                     cb(page, leftPath, rightPath);

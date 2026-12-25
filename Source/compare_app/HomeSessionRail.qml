@@ -215,7 +215,7 @@ Rectangle {
                                         ? autoSessionButton.modelData.type
                                         : (autoSessionButton.modelData.subtitle || "最近会话")
                                     color: rail.textMuted
-                                    font.pixelSize: 10
+                                    font.pixelSize: 11
                                     elide: Text.ElideRight
                                 }
                             }
@@ -563,7 +563,7 @@ Rectangle {
                                             ? (savedSessionButton.entry.type || "保存的会话")
                                             : ""
                                         color: rail.textMuted
-                                        font.pixelSize: 10
+                                        font.pixelSize: 11
                                         elide: Text.ElideRight
                                     }
                                 }

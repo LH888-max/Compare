@@ -463,6 +463,26 @@ private slots:
         QVERIFY2(cats.contains(QStringLiteral("OutOfBounds")), qPrintable(brokenRep.summary()));
         QVERIFY2(cats.contains(QStringLiteral("LegacyMnemonic")), qPrintable(brokenRep.summary()));
     }
+
+    void testSyntaxColorsAndDarkPalette()
+    {
+        const apptheme::Tokens lt = apptheme::tokens(false);
+        const apptheme::Tokens dk = apptheme::tokens(true);
+        const apptheme::SyntaxColors lightSyntax = apptheme::syntaxColors(false);
+        const apptheme::SyntaxColors darkSyntax = apptheme::syntaxColors(true);
+        for (const QColor& c : {lightSyntax.keyword, lightSyntax.type, lightSyntax.string,
+                                lightSyntax.number, lightSyntax.comment, lightSyntax.accent}) {
+            QVERIFY(c.isValid());
+            QVERIFY2(contrastRatio(c, lt.surface) >= 3.0, qPrintable(c.name()));
+        }
+        for (const QColor& c : {darkSyntax.keyword, darkSyntax.type, darkSyntax.string,
+                                darkSyntax.number, darkSyntax.comment, darkSyntax.accent}) {
+            QVERIFY(c.isValid());
+            QVERIFY2(contrastRatio(c, dk.surface) >= 3.0, qPrintable(c.name()));
+        }
+        QVERIFY(!apptheme::isDarkPalette(apptheme::buildPalette(false)));
+        QVERIFY(apptheme::isDarkPalette(apptheme::buildPalette(true)));
+    }
 };
 
 int main(int argc, char** argv)

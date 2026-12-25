@@ -177,19 +177,25 @@ set(BFC_UI_AND_QML_DEPS
     bfc_ui_kit ${BFC_UI_FEATURE_MODULES} bfc_shell bfc_qhexedit2
 )
 
-# 1. A5 vertical link guard: headless core chain (bfc_domain -> bfc_io -> bfc_algorithms -> bfc_execution -> bfc_infrastructure -> bfc_application)
+# 1. A5 vertical link guard: headless core chain (bfc_domain -> bfc_io -> bfc_algo_{core,media,platform} -> bfc_execution -> bfc_infrastructure -> bfc_application)
 bfc_assert_no_forbidden_deps(bfc_domain FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_io bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
+    bfc_qxlsx bfc_taglib bfc_io bfc_algo_core bfc_algo_media bfc_algo_platform bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_io FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
-bfc_assert_no_forbidden_deps(bfc_algorithms FORBIDDEN
+    bfc_qxlsx bfc_taglib bfc_algo_core bfc_algo_media bfc_algo_platform bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_algo_core FORBIDDEN
+    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
+    bfc_qxlsx bfc_taglib bfc_algo_media bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_algo_media FORBIDDEN
     ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_execution bfc_infrastructure bfc_application)
+    bfc_qxlsx bfc_algo_core bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_algo_platform FORBIDDEN
+    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
+    bfc_qxlsx bfc_taglib bfc_algo_media bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_execution FORBIDDEN
-    ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_infrastructure bfc_application)
+    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
+    bfc_qxlsx bfc_taglib bfc_algo_media bfc_algo_platform bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_infrastructure FORBIDDEN
     ${BFC_UI_AND_QML_DEPS}
     bfc_application)
@@ -236,11 +242,37 @@ foreach(core_file IN LISTS BFC_HEADLESS_CORE_FILES)
     endforeach()
 endforeach()
 
+# 3b. v7.7.1 Source/src subdirectory organization & zero precompiled third_party binary guard
+file(GLOB BFC_FLAT_SRC_ROOT_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+if(BFC_FLAT_SRC_ROOT_FILES)
+    message(FATAL_ERROR
+"Source/src/ flat-file violation: found files directly under Source/src/: ${BFC_FLAT_SRC_ROOT_FILES}
+  Next action: place all headless core sources inside one of the 9 business subdirectories under Source/src/ (core/binary/text/folder/table/archive/media/platform/cli).")
+endif()
+
+file(GLOB_RECURSE BFC_THIRD_PARTY_PRECOMPILED CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.dll"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.lib"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.exe"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.obj"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.a"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.so"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/*.dylib")
+if(BFC_THIRD_PARTY_PRECOMPILED)
+    message(FATAL_ERROR
+"Third-party precompiled binary violation: found binary artifacts in Source/src/third_party/: ${BFC_THIRD_PARTY_PRECOMPILED}
+  Next action: compile third-party dependencies strictly from C/C++ source code with zero precompiled binaries (AGENTS.md §3.3).")
+endif()
+
 # 4. Core layer header visibility guard: lower core layers must never #include headers belonging to higher core layers
 set(BFC_CORE_LAYER_ORDER
     bfc_domain
     bfc_io
-    bfc_algorithms
+    bfc_algo_media
+    bfc_algo_core
+    bfc_algo_platform
     bfc_execution
     bfc_infrastructure
     bfc_application
@@ -287,6 +319,20 @@ foreach(i RANGE 0 ${BFC_CORE_LAYER_LAST})
     endif()
 endforeach()
 
+# Also enforce sibling isolation: bfc_algo_core, bfc_algo_platform, and bfc_execution must never #include bfc_algo_media headers
+foreach(headless_algo_layer IN ITEMS bfc_algo_core bfc_algo_platform bfc_execution)
+    foreach(src_file IN LISTS BFC_FILES_${headless_algo_layer})
+        file(READ "${src_file}" src_content)
+        foreach(media_hdr IN LISTS BFC_HEADERS_bfc_algo_media)
+            if(src_content MATCHES "#include[ \t]*\"${media_hdr}\"")
+                message(FATAL_ERROR
+"Core algorithm decoupling violation: '${src_file}' (in ${headless_algo_layer}) includes media/GUI algorithm header '\"${media_hdr}\"'.
+  Next action: keep Qt6::Gui/TagLib media headers strictly isolated to bfc_algo_media and bfc_infrastructure.")
+            endif()
+        endforeach()
+    endforeach()
+endforeach()
+
 # 5. Legacy ratchet guards + mandatory self-tests (AGENTS.md §5.2)
 file(GLOB_RECURSE BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell/*.h"
@@ -316,24 +362,24 @@ bfc_assert_guard_ratchet(
 )
 
 # Type-name ratchet (cannot be bypassed by switching static_cast -> qobject_cast / C-style cast)
-set(BFC_REGEX_SHELL_CONCRETE_TYPES "(FolderCompareDialog|TextCompareDialog|BinaryComparePage|ImageCompareDialog|TableCompareDialog|ArchiveCompareDialog|ExecutableCompareDialog|MediaCompareDialog|RegistryCompareDialog|FolderMergeDialog|TextMergeDialog)")
+set(BFC_REGEX_SHELL_CONCRETE_TYPES "(FolderCompare(Page|Dialog)|TextCompare(Page|Dialog)|BinaryComparePage|ImageCompare(Page|Dialog)|TableCompare(Page|Dialog)|ArchiveCompare(Page|Dialog)|ExecutableCompare(Page|Dialog)|MediaCompare(Page|Dialog)|RegistryCompare(Page|Dialog)|FolderMerge(Page|Dialog)|TextMerge(Page|Dialog))")
 bfc_assert_guard_selftest("Shell_ConcretePageTypeRefs" "${BFC_REGEX_SHELL_CONCRETE_TYPES}" "${BFC_GUARD_SELFTEST_DIR}/shell_concrete_cast.txt")
 bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageTypeRefs"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_TYPES}"
     QUOTA 0
-    HINT "Use IWorkflowPage* c = workflowContract(page) and workflowfactory instead of referencing concrete page/dialog types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
+    HINT "Use IWorkflowPage* c = workflowContract(page) and workflowfactory instead of referencing concrete page types in Source/ui/shell/. Do NOT switch cast syntax to bypass this guard."
 )
 
-set(BFC_REGEX_SHELL_CONCRETE_INCLUDES "#include[ \t]*\"(foldercomparedialog|textcomparedialog|binarycomparepage|imagecomparedialog|tablecomparedialog|archivecomparedialog|executablecomparedialog|mediacomparedialog|registrycomparedialog|foldermergedialog|textmergedialog)\\.h\"")
+set(BFC_REGEX_SHELL_CONCRETE_INCLUDES "#include[ \t]*\"(foldercompare(page|dialog)|textcompare(page|dialog)|binarycomparepage|imagecompare(page|dialog)|tablecompare(page|dialog)|archivecompare(page|dialog)|executablecompare(page|dialog)|mediacompare(page|dialog)|registrycompare(page|dialog)|foldermerge(page|dialog)|textmerge(page|dialog))\\.h\"")
 bfc_assert_guard_selftest("Shell_ConcretePageIncludes" "${BFC_REGEX_SHELL_CONCRETE_INCLUDES}" "${BFC_GUARD_SELFTEST_DIR}/shell_concrete_include.txt")
 bfc_assert_guard_ratchet(
     NAME "Shell_ConcretePageIncludes"
     FILES ${BFC_SHELL_SOURCE_FILES}
     REGEX "${BFC_REGEX_SHELL_CONCRETE_INCLUDES}"
     QUOTA 0
-    HINT "Do not include concrete page/dialog headers in Source/ui/shell/. Route creation through workflowfactory.h and capabilities through IWorkflowPage."
+    HINT "Do not include concrete page headers in Source/ui/shell/. Route creation through workflowfactory.h and capabilities through IWorkflowPage."
 )
 
 set(BFC_REGEX_TEXT_PAGE_CONTRACT "TextPageContract")
@@ -391,10 +437,10 @@ set(BFC_REGEX_APP_WIN_HEADER "(#include[ \t]*<windows\\.h>|SetConsoleCtrlHandler
 bfc_assert_guard_selftest("Application_WindowsHeader" "${BFC_REGEX_APP_WIN_HEADER}" "${BFC_GUARD_SELFTEST_DIR}/windows_header.txt")
 bfc_assert_guard_ratchet(
     NAME "Application_WindowsHeader"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/src/commandline.cpp"
+    FILES ${BFC_FILES_bfc_application}
     REGEX "${BFC_REGEX_APP_WIN_HEADER}"
     QUOTA 0
-    HINT "Use consolecancel::ScopedCancelGuard (Source/src/consolecancel.h) in bfc_infrastructure; keep OS API headers out of bfc_application."
+    HINT "Use consolecancel::ScopedCancelGuard (Source/src/platform/consolecancel.h) in bfc_infrastructure; keep OS API headers out of bfc_application."
 )
 
 set(BFC_REGEX_UI_SETTINGS "(QSettings[ \t]*\\([ \t]*QSettings::defaultFormat|QSettings[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*\\;)")
@@ -462,6 +508,57 @@ bfc_assert_guard_ratchet(
     REGEX "${BFC_REGEX_RAW_QTEST_MAIN}"
     QUOTA 0
     HINT "All T2/T3 UI tests must bootstrap via bfctest::BfcUiTestApp (Source/test_support/bfc_ui_test_support.h) instead of QTEST_MAIN."
+)
+
+set(BFC_REGEX_EXTERNAL_TAR_WINSQLITE "(tar\\.exe|winsqlite3)")
+bfc_assert_guard_selftest("V771_NO_EXTERNAL_TAR_OR_WINSQLITE" "${BFC_REGEX_EXTERNAL_TAR_WINSQLITE}" "${BFC_GUARD_SELFTEST_DIR}/v771_external_tar_winsqlite.txt")
+bfc_assert_guard_ratchet(
+    NAME "V771_NO_EXTERNAL_TAR_OR_WINSQLITE"
+    FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
+    REGEX "${BFC_REGEX_EXTERNAL_TAR_WINSQLITE}"
+    QUOTA 0
+    HINT "Never invoke host tar.exe or winsqlite3.dll; use embedded static libarchive and static SQLite (AGENTS.md §3.3)."
+)
+
+set(BFC_REGEX_OPS_FAKE_SPLIT "_ops\\.(cpp|h)")
+bfc_assert_guard_selftest("V771_NO_OPS_FAKE_SPLIT" "${BFC_REGEX_OPS_FAKE_SPLIT}" "${BFC_GUARD_SELFTEST_DIR}/v771_ops_fake_split.txt")
+bfc_assert_guard_ratchet(
+    NAME "V771_NO_OPS_FAKE_SPLIT"
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt" ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
+    REGEX "${BFC_REGEX_OPS_FAKE_SPLIT}"
+    QUOTA 0
+    HINT "Extract cohesive sub-modules/controllers with domain-meaningful names instead of *_ops.cpp fake splits (AGENTS.md §2.5)."
+)
+file(GLOB_RECURSE BFC_OPS_FAKE_SPLIT_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*_ops.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/*_ops.h")
+list(FILTER BFC_OPS_FAKE_SPLIT_FILES EXCLUDE REGEX "/src/third_party/")
+if(BFC_OPS_FAKE_SPLIT_FILES)
+    message(FATAL_ERROR
+"Fake-split file violation (V771_NO_OPS_FAKE_SPLIT): found *_ops.cpp/*_ops.h on disk: ${BFC_OPS_FAKE_SPLIT_FILES}
+  Next action: replace *_ops.cpp with a cohesive, domain-named sub-module.")
+endif()
+
+set(BFC_REGEX_RAW_WIN32_HANDLE "(RegOpenKeyEx[AW]?|RegCreateKeyEx[AW]?|RegCloseKey|LoadLibraryEx[AW]?|LoadLibrary[AW]?|FreeLibrary)[ \t]*\\(")
+bfc_assert_guard_selftest("V771_NO_RAW_WIN32_HANDLE" "${BFC_REGEX_RAW_WIN32_HANDLE}" "${BFC_GUARD_SELFTEST_DIR}/v771_raw_win32_handle.txt")
+bfc_assert_guard_ratchet(
+    NAME "V771_NO_RAW_WIN32_HANDLE"
+    FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
+    EXCLUDE "winhandle.h"
+    REGEX "${BFC_REGEX_RAW_WIN32_HANDLE}"
+    QUOTA 0
+    HINT "Wrap all Win32 registry, library, and kernel handles in winraii::* RAII types from Source/src/core/winhandle.h (AGENTS.md §3.5)."
+)
+
+set(BFC_REGEX_SRC_QSETTINGS "QSettings")
+bfc_assert_guard_selftest("V771_Src_Direct_QSettings" "${BFC_REGEX_SRC_QSETTINGS}" "${BFC_GUARD_SELFTEST_DIR}/v771_src_qsettings.txt")
+bfc_assert_guard_ratchet(
+    NAME "V771_Src_Direct_QSettings"
+    FILES ${BFC_HEADLESS_CORE_FILES}
+    EXCLUDE "settingsstore.h" "settingsstore.cpp"
+    REGEX "${BFC_REGEX_SRC_QSETTINGS}"
+    QUOTA 0
+    HINT "Headless core files outside Source/src/core/settingsstore.{h,cpp} must never reference QSettings directly (AGENTS.md §2)."
 )
 
 bfc_assert_guard_ratchet(
@@ -540,6 +637,23 @@ foreach(entry IN LISTS BFC_LEGACY_LINE_CEILINGS)
 endforeach()
 
 set(BFC_ALL_PROD_FILES ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_COMPARE_APP_QML_FILES} ${BFC_SHELL_EXT_SOURCE_FILES})
+
+# 6b. Cross-module *_internal.h isolation guard: private *_internal.h headers may only be included from the same directory
+foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
+    file(READ "${prod_file}" prod_content)
+    string(REGEX MATCHALL "#include[ \t]*\"([^\"]*_internal\\.h)\"" internal_incs "${prod_content}")
+    if(internal_incs)
+        get_filename_component(prod_dir "${prod_file}" DIRECTORY)
+        foreach(inc_stmt IN LISTS internal_incs)
+            string(REGEX REPLACE "^#include[ \t]*\"([^\"]+)\"$" "\\1" internal_hdr "${inc_stmt}")
+            if(internal_hdr MATCHES "[/\\\\]" OR NOT EXISTS "${prod_dir}/${internal_hdr}")
+                message(FATAL_ERROR
+"Cross-module private header violation: '${prod_file}' includes '${internal_hdr}' from another directory.
+  Next action: expose a clean public contract in a non-internal header instead of sharing *_internal.h across modules (AGENTS.md §2).")
+            endif()
+        endforeach()
+    endif()
+endforeach()
 set(BFC_LINE_CEILING_CHECKED 0)
 foreach(prod_file IN LISTS BFC_ALL_PROD_FILES)
     file(RELATIVE_PATH rel_prod "${CMAKE_CURRENT_SOURCE_DIR}" "${prod_file}")
@@ -635,13 +749,18 @@ message(STATUS "Guard ceiling OK: Prod_Header_Line_Limits = ${BFC_HEADER_CEILING
 set(BFC_CLASS_AGGREGATE_MAX_LINES 2500)
 set(BFC_CLASS_AGGREGATE_RATCHETS)
 set(BFC_HARD_LOCKED_CLASSES
-    "TextCompareDialog|ui/text/textcomparedialog*"
-    "FolderCompareDialog|ui/folder/foldercomparedialog*"
+    "TextComparePage|ui/text/textcomparepage*"
+    "FolderComparePage|ui/folder/foldercomparepage*"
     "CompareWindow|ui/shell/comparewindow*"
     "BinaryComparePage|ui/binary/binarycomparepage*"
-    "TextMergeDialog|ui/text/textmergedialog*"
-    "TableCompareDialog|ui/table/tablecomparedialog*"
-    "ImageCompareDialog|ui/image/imagecomparedialog*"
+    "TextMergePage|ui/text/textmergepage*"
+    "FolderMergePage|ui/folder/foldermergepage*"
+    "TableComparePage|ui/table/tablecomparepage*"
+    "ImageComparePage|ui/image/imagecomparepage*"
+    "ArchiveComparePage|ui/viewers/archivecomparepage*"
+    "ExecutableComparePage|ui/viewers/executablecomparepage*"
+    "MediaComparePage|ui/viewers/mediacomparepage*"
+    "RegistryComparePage|ui/viewers/registrycomparepage*"
 )
 foreach(entry IN LISTS BFC_HARD_LOCKED_CLASSES)
     string(REPLACE "|" ";" parts "${entry}")
@@ -787,4 +906,4 @@ bfc_assert_guard_ratchet(
     HINT "Replace raw Qt::BDiagPattern hatch brush with apptheme::missingHatchBrush(dark)."
 )
 
-message(STATUS "A5(Recursive+Whitelist+LayerHeaders)+A6+SelfTest(19/19)+Ratchet(22/22)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, 7 locked) architecture guards verified.")
+message(STATUS "A5(Recursive+Whitelist+LayerHeaders+AlgoSplit+Subdirs+InternalHeaders)+A6+SelfTest(23/23)+Ratchet(26/26)+LineCeilings(0)+HeaderCeilings(0)+ClassAggregates(0 exemptions, 12 locked) architecture guards verified.")

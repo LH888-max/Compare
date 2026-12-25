@@ -684,6 +684,33 @@ int main(int argc, char* argv[])
                              "extractEntry must reject forged oversized compressedSize before reading");
     }
 
+    // v7.7.1 P1-1D: Static libarchive format recognition (.tar.bz2/.tar.xz) & real 7z/RAR decoding without tar.exe
+    {
+        failures += !require(archivecompare::isSupportedArchivePath(QStringLiteral("release.tar.bz2"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("release.tbz2"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("release.tar.xz"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("release.txz")),
+                             "isSupportedArchivePath must recognize tar.bz2/tbz2/tar.xz/txz");
+
+        const QString realArchiveDir = QStringLiteral("D:/software/CompareDev/_real_samples/08_archive");
+        const QString real7z = realArchiveDir + QStringLiteral("/eng_bin_23mb.7z");
+        const QString realRar = realArchiveDir + QStringLiteral("/fpga_golden_bit_9mb.rar");
+        if (QFileInfo::exists(real7z)) {
+            QVector<archivecompare::ArchiveEntry> entries7z;
+            QString err7z;
+            failures += !require(archivecompare::listArchiveEntries(real7z, &entries7z, &err7z)
+                                     && !entries7z.isEmpty(),
+                                 "static libarchive + liblzma must decode real LZMA/LZMA2 7z archive");
+        }
+        if (QFileInfo::exists(realRar)) {
+            QVector<archivecompare::ArchiveEntry> entriesRar;
+            QString errRar;
+            failures += !require(archivecompare::listArchiveEntries(realRar, &entriesRar, &errRar)
+                                     && !entriesRar.isEmpty(),
+                                 "static libarchive must decode real RAR archive without tar.exe");
+        }
+    }
+
     if (failures == 0) {
         std::cout << "All archive comparer tests passed" << std::endl;
     }

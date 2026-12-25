@@ -11,10 +11,13 @@
 | `dev.ps1` | 增量配置 + 单目标编译 + 定向/分层 CTest（自动加载 vcvars64/Qt/Ninja，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -Labels ui_kit` |
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、`qmllint`、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
-| `test_real_samples.ps1` | 一键回归 `_real_samples/`（27 脏样本零崩溃 + 全工作流样本 + JSON 报告） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath`） |
+| `test_real_samples.ps1` | 一键回归 `_real_samples/`（官方脏样本零崩溃 + 严格退出码工作流样本 + `-Large` 峰值内存压测 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
+| `fetch_real_samples.ps1` | 拉取公开官方畸形测试集（JSON/TOML/YAML/HTML）与真实大样本至 `_real_samples/`（零自造数据） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile Malformed`（或 `-Profile Large`） |
+| `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
+| `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Baseline` |
 | `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
 | `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量 CTest + QmlLint + `RevertCheck` | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
-| `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt 6.8.x、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
+| `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
 | `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `QmlLint` / `Install` | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build` |
 | `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数与 `docs/references` 排除 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
 | `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt` | 由 `package_release.ps1 -Phase Stage` 自动调用 |

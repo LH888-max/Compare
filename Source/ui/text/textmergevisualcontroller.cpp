@@ -16,6 +16,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QTableWidget>
@@ -443,8 +444,11 @@ void TextMergeVisualController::showOutputContextMenu(
     menu->addSeparator();
     menu->addAction(trUtf8("上一冲突 (F7)"), parent, [onPrevConflict]() { onPrevConflict(); });
     menu->addAction(trUtf8("下一冲突 (F8)"), parent, [onNextConflict]() { onNextConflict(); });
+    QPointer<QMenu> menuGuard(menu);
     menu->exec(panes_.outputEdit->mapToGlobal(localPos));
-    delete menu;
+    if (menuGuard) {
+        menuGuard->deleteLater();
+    }
 }
 
 void TextMergeVisualController::rebuildConflictTable(QTableWidget* table,

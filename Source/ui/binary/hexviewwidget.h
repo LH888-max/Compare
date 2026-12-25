@@ -114,6 +114,7 @@ private slots:
     void verticalValueChanged(int value);
 
 private:
+    friend struct HexViewInteraction;
     static const int kScrollResolution = 1000000;
 
     struct DisplayBand {

@@ -1,4 +1,5 @@
 #include "binaryreportdialog.h"
+#include "formatutils.h"
 #include "printbus.h"
 
 #include <QAbstractTableModel>
@@ -24,19 +25,6 @@ namespace {
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
-}
-
-QString formatBytes(quint64 bytes)
-{
-    static const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB"};
-    double value = static_cast<double>(bytes);
-    int unit = 0;
-    while (value >= 1024.0 && unit < 4) {
-        value /= 1024.0;
-        ++unit;
-    }
-    return QString::number(value, 'f', unit == 0 ? 0 : 2)
-        + QLatin1Char(' ') + QString::fromLatin1(units[unit]);
 }
 
 QString formatOffset(quint64 value)
@@ -155,7 +143,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     summaryLayout->addWidget(summaryValue(binaryreport::statusName(data_.status),
                                           QStringLiteral("reportResultValue"), summary), 1, 0);
     summaryLayout->addWidget(new QLabel(text("已比较"), summary), 0, 1);
-    summaryLayout->addWidget(summaryValue(formatBytes(data_.bytesCompared),
+    summaryLayout->addWidget(summaryValue(formatutils::formatBytes(data_.bytesCompared),
                                           QStringLiteral("reportComparedValue"), summary), 1, 1);
     summaryLayout->addWidget(new QLabel(text("耗时"), summary), 0, 2);
     summaryLayout->addWidget(summaryValue(QString::number(data_.elapsedMs / 1000.0, 'f', 2) + text(" 秒"),
@@ -177,10 +165,10 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     QGridLayout* fileLayout = new QGridLayout(files);
     fileLayout->addWidget(new QLabel(text("左侧文件"), files), 0, 0);
     fileLayout->addWidget(summaryValue(data_.leftPath, QStringLiteral("reportLeftPath"), files), 0, 1);
-    fileLayout->addWidget(new QLabel(formatBytes(data_.sizeA), files), 0, 2);
+    fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeA), files), 0, 2);
     fileLayout->addWidget(new QLabel(text("右侧文件"), files), 1, 0);
     fileLayout->addWidget(summaryValue(data_.rightPath, QStringLiteral("reportRightPath"), files), 1, 1);
-    fileLayout->addWidget(new QLabel(formatBytes(data_.sizeB), files), 1, 2);
+    fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeB), files), 1, 2);
     fileLayout->setColumnStretch(1, 1);
 
     const QString warningText = binaryreport::completenessWarning(data_);

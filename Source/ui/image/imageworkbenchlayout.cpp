@@ -15,7 +15,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
-namespace imagecomparedialog_detail {
+namespace imagecomparepage_detail {
 
 QString text(const char* value)
 {
@@ -254,4 +254,4 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     return out;
 }
 
-} // namespace imagecomparedialog_detail
+} // namespace imagecomparepage_detail

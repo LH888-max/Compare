@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QPointer>
 #include <QResizeEvent>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -730,8 +731,11 @@ void TextPreviewEdit::contextMenuEvent(QContextMenuEvent* event)
     if (contextMenuHook_) {
         contextMenuHook_(menu, blockNumber);
     }
+    QPointer<QMenu> menuGuard(menu);
     menu->exec(event->globalPos());
-    delete menu;
+    if (menuGuard) {
+        menuGuard->deleteLater();
+    }
 }
 
 void TextPreviewEdit::resizeEvent(QResizeEvent* event)

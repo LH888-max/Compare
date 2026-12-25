@@ -1,4 +1,5 @@
 #include "textsyntax.h"
+#include "apptheme.h"
 
 #include <QPlainTextEdit>
 #include <QTextBlock>
@@ -81,32 +82,32 @@ QString TextSyntaxHighlighter::langName(SyntaxLang lang)
 
 QColor TextSyntaxHighlighter::keywordColor(bool dark)
 {
-    return dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
+    return apptheme::syntaxColors(dark).keyword;
 }
 
 QColor TextSyntaxHighlighter::typeColor(bool dark)
 {
-    return dark ? QColor(94, 234, 212) : QColor(15, 118, 110);
+    return apptheme::syntaxColors(dark).type;
 }
 
 QColor TextSyntaxHighlighter::stringColor(bool dark)
 {
-    return dark ? QColor(134, 239, 172) : QColor(21, 128, 61);
+    return apptheme::syntaxColors(dark).string;
 }
 
 QColor TextSyntaxHighlighter::numberColor(bool dark)
 {
-    return dark ? QColor(252, 211, 77) : QColor(180, 83, 9);
+    return apptheme::syntaxColors(dark).number;
 }
 
 QColor TextSyntaxHighlighter::commentColor(bool dark)
 {
-    return dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
+    return apptheme::syntaxColors(dark).comment;
 }
 
 QColor TextSyntaxHighlighter::accentTokenColor(bool dark)
 {
-    return dark ? QColor(196, 181, 253) : QColor(124, 58, 237);
+    return apptheme::syntaxColors(dark).accent;
 }
 
 void TextSyntaxHighlighter::highlightBlock(const QString& value)

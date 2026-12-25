@@ -3,6 +3,21 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
+## v7.7.1 P0 重构基线快照（2026-12-25，`refactor/v7.7.1-architecture`）
+
+- **对比基线版本**：`v7.7.0`（`v7.7.0_20261223_194500`） · Qt `6.8.3`（CMake 范围已升至 `6.8...<7.0`） · MSVC `19.44` x64
+
+| 维度 | 指标项 | P0 基线实测值 | 后续阶段门禁要求 |
+| --- | --- | --- | --- |
+| **体积基线** | `Compare.exe`（Release） | `9,201,152` bytes（`8.775 MiB`） | P1 接入 9 个静态开源库后增重 `≤ 8 MiB` |
+| **体积基线** | 完整运行包目录（`Compare/`） | `128,046,988` bytes（`122.12 MiB`） | 仅允许合理静态库增量，零多余 DLL |
+| **体积基线** | 单文件安装程序（`Setup_x64.exe`） | `53,016,713` bytes（`50.56 MiB`） | 同步发布校验 |
+| **断言基线** | CTest 静态断言总数（`legacy_guards`） | Qt 断言 `3,325`（下限 `2,847`） / `REQUIRE` `2,412`（下限 `1,674`） | 绝不退化，P1–P4 持续抬升 |
+| **真实样本** | 官方畸形测试集（`_real_samples/00_malformed_edge/`） | 原有 `27` + 官方 4 套件 `1,477`（`JSONTestSuite` 318 / `toml-test` 785 / `yaml-test-suite` 351 / `html5lib-tests` 23）= **`1,504`** | 零崩溃、零超时（exit `0..2`） |
+| **真实样本** | `test_real_samples.ps1 -Quick -CleanPath`（严格退出码） | `5.78 s`（`malformed=70/70`, `workflowPairs=9/9`, `failures=0`） | 合法配对严格 `0/1`，不跳过 `>=25MB` 大文件 |
+| **重构总账** | `Source/cmake/inventory/REFACTOR_LEDGER.json` | 21 项全部实测锁定（`cleared=0/21`, `failures=0`） | P4 收官 `21/21` 全清零 |
+| **换机模拟** | 洁净 `PATH`（清空 Qt/CMake/Ninja/VS 环境变量） | `verify_toolchain.ps1` `RESULT=READY`（exit `0`） | 全链路零盘符/版本/IDE 硬编码 |
+
 ## v7.7.0 算法专项实测基线（2026-12-23，`feat/v7.7.0`）
 
 - **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD

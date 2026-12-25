@@ -1,8 +1,8 @@
 #include "workflowfactory.h"
-#include "archivecomparedialog.h"
-#include "executablecomparedialog.h"
-#include "mediacomparedialog.h"
-#include "registrycomparedialog.h"
+#include "archivecomparepage.h"
+#include "executablecomparepage.h"
+#include "mediacomparepage.h"
+#include "registrycomparepage.h"
 
 namespace workflowfactory {
 
@@ -31,10 +31,10 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     archive.createPage = [](const QString& initLeft, const QString& initRight,
                             QWidget* parent, const workflowux::AppMenus& menus,
                             const HostBridge& bridge) -> QWidget* {
-        auto* page = new ArchiveCompareDialog(initLeft, initRight, parent, menus);
+        auto* page = new ArchiveComparePage(initLeft, initRight, parent, menus);
         if (bridge.receiver && bridge.onOpenArchiveFilesRequested) {
             QObject::connect(
-                page, &ArchiveCompareDialog::openFilesRequested, bridge.receiver,
+                page, &ArchiveComparePage::openFilesRequested, bridge.receiver,
                 [cb = bridge.onOpenArchiveFilesRequested](const QString& l, const QString& r) {
                     cb(l, r);
                 });
@@ -59,7 +59,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     executable.createPage = [](const QString& initLeft, const QString& initRight,
                                QWidget* parent, const workflowux::AppMenus& menus,
                                const HostBridge&) -> QWidget* {
-        return new ExecutableCompareDialog(initLeft, initRight, parent, menus);
+        return new ExecutableComparePage(initLeft, initRight, parent, menus);
     };
     executable.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {
@@ -79,7 +79,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     media.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge&) -> QWidget* {
-        return new MediaCompareDialog(initLeft, initRight, parent, menus);
+        return new MediaComparePage(initLeft, initRight, parent, menus);
     };
     media.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {
@@ -99,7 +99,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     registry.createPage = [](const QString& initLeft, const QString& initRight,
                              QWidget* parent, const workflowux::AppMenus& menus,
                              const HostBridge&) -> QWidget* {
-        return new RegistryCompareDialog(initLeft, initRight, parent, menus);
+        return new RegistryComparePage(initLeft, initRight, parent, menus);
     };
     registry.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {

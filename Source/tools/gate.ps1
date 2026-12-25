@@ -36,6 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceDir -Parent
@@ -58,44 +59,25 @@ function Get-FileSha256Upper([string]$Path) {
 }
 
 function Resolve-QtPrefix([string]$Requested) {
-    $candidates = [System.Collections.Generic.List[string]]::new()
-    if (-not [string]::IsNullOrWhiteSpace($Requested)) { $candidates.Add($Requested.Trim()) }
-    if (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) { $candidates.Add($env:Qt6_DIR.Trim()) }
-    if (-not [string]::IsNullOrWhiteSpace($env:CMAKE_PREFIX_PATH)) {
-        foreach ($entry in ($env:CMAKE_PREFIX_PATH -split ';')) {
-            if (-not [string]::IsNullOrWhiteSpace($entry)) { $candidates.Add($entry.Trim()) }
-        }
+    $resolved = Resolve-BfcQtPrefix -Requested $Requested -RequireCmakeConfig
+    if (-not [string]::IsNullOrWhiteSpace($resolved)) {
+        return $resolved
     }
-    foreach ($base in @('C:\Qt', 'D:\Qt', 'E:\Qt')) {
-        if (Test-Path -LiteralPath $base) {
-            Get-ChildItem -LiteralPath $base -Directory -Filter '6.8*' -ErrorAction SilentlyContinue |
-                Sort-Object Name -Descending |
-                ForEach-Object { Join-Path $_.FullName 'msvc2022_64' } |
-                Where-Object { Test-Path -LiteralPath (Join-Path $_ 'lib\cmake\Qt6\Qt6Config.cmake') } |
-                ForEach-Object { $candidates.Add($_) }
-        }
-    }
-    foreach ($c in ($candidates | Select-Object -Unique)) {
-        if (Test-Path -LiteralPath (Join-Path $c 'lib\cmake\Qt6\Qt6Config.cmake') -PathType Leaf) {
-            return $c
-        }
-    }
-    throw '未找到 Qt 6.8.x MSVC2022 x64 路径，请通过 -QtPrefix、$env:Qt6_DIR 或 $env:CMAKE_PREFIX_PATH 指定。'
+    throw '未找到 Qt 6.8+ (<7.0) MSVC2022 x64 路径，请通过 -QtPrefix、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
 }
 
 function Invoke-VsDevCommand([string]$CmdLine) {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vcvars = ''
-    if (Test-Path -LiteralPath $vswhere) {
-        $vsPath = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-        if ($vsPath) {
-            $candidate = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
-            if (Test-Path -LiteralPath $candidate) { $vcvars = $candidate }
-        }
-    }
+    $tc = Get-BfcToolchainEnv
+    $vcvars = $tc.Vcvars64
     $prevVslang = $env:VSLANG
+    $prevPath = $env:PATH
     $env:VSLANG = '1033'
-    $env:PATH = "C:\Qt\Tools\Ninja;C:\Program Files\CMake\bin;$env:PATH"
+    $extraPath = [System.Collections.Generic.List[string]]::new()
+    if ($tc.NinjaBinDir) { $extraPath.Add($tc.NinjaBinDir) }
+    if ($tc.CmakeBinDir) { $extraPath.Add($tc.CmakeBinDir) }
+    if ($extraPath.Count -gt 0) {
+        $env:PATH = (($extraPath | Select-Object -Unique) -join ';') + ';' + $env:PATH
+    }
     try {
         if ($vcvars -and -not $env:VSCMD_VER) {
             $output = & cmd.exe /c "`"$vcvars`" >nul && $CmdLine 2>&1"
@@ -105,6 +87,7 @@ function Invoke-VsDevCommand([string]$CmdLine) {
         $code = $LASTEXITCODE
     } finally {
         $env:VSLANG = $prevVslang
+        $env:PATH = $prevPath
     }
     return [pscustomobject]@{
         ExitCode = $code
@@ -155,7 +138,7 @@ function Test-InventoryFiles([string]$Dir, [string]$SrcRoot) {
     if (-not (Test-Path -LiteralPath $Dir)) {
         return [ordered]@{ ok = $false; files = @(); errors = @("Inventory directory missing: $Dir") }
     }
-    $jsonFiles = @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File)
+    $jsonFiles = @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File | Where-Object { $_.Name -ne 'REFACTOR_LEDGER.json' })
     if ($jsonFiles.Count -eq 0) {
         return [ordered]@{ ok = $false; files = @(); errors = @("No inventory *.json files found in $Dir") }
     }

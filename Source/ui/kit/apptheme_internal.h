@@ -4,6 +4,8 @@
 #include <QColor>
 #include <QtGlobal>
 
+class QWidget;
+
 namespace apptheme::detail {
 
 QColor blendColors(const QColor& base, const QColor& overlay, qreal ratio);

@@ -2,7 +2,7 @@
 #include "bfc_ui_test_support.h"
 #include "binaryreportdialog.h"
 #include "folderreport.h"
-#include "imagecomparedialog.h"
+#include "imagecomparepage.h"
 #include "printbus.h"
 #include "tablereport.h"
 #include "textreport.h"

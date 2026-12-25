@@ -1,4 +1,6 @@
 #include "formatregistry.h"
+#include "formatutils.h"
+#include "settingsstore.h"
 
 #include <QFile>
 #include <QSettings>
@@ -13,6 +15,7 @@ private slots:
     void defaults();
     void stateReset();
     void customMasksAndRouting();
+    void portableIniAndFormatUtils();
 
 private:
     QTemporaryDir settingsDirectory_;
@@ -216,6 +219,33 @@ void FormatRegistryTests::customMasksAndRouting()
     }
 
     formatregistry::reset();
+}
+
+void FormatRegistryTests::portableIniAndFormatUtils()
+{
+    // Verify single-source formatutils::formatBytes
+    QCOMPARE(formatutils::formatBytes(static_cast<qint64>(-1)), QStringLiteral("-"));
+    QCOMPARE(formatutils::formatBytes(static_cast<qint64>(512)), QStringLiteral("512 B"));
+    QCOMPARE(formatutils::formatBytes(static_cast<quint64>(2048), formatutils::ByteUnitStyle::Iec, 2),
+             QStringLiteral("2.00 KiB"));
+    QCOMPARE(formatutils::formatBytes(static_cast<quint64>(2048), formatutils::ByteUnitStyle::Short, 1),
+             QStringLiteral("2.0 KB"));
+
+    // Verify portable INI mode isolates all settingsstore/formatregistry persistence
+    QTemporaryDir portableDir;
+    QVERIFY(portableDir.isValid());
+    const QString iniPath = portableDir.filePath(QStringLiteral("Compare.ini"));
+    settingsstore::setPortableConfigPath(iniPath);
+    QVERIFY(settingsstore::isPortableMode());
+    QCOMPARE(settingsstore::portableConfigPath(), QDir::cleanPath(iniPath));
+
+    formatregistry::setEnabled(QStringLiteral("media"), false);
+    QVERIFY(!formatregistry::isEnabled(QStringLiteral("media")));
+    QVERIFY(QFileInfo::exists(iniPath));
+
+    settingsstore::setPortableConfigPath(QString());
+    QVERIFY(!settingsstore::isPortableMode());
+    QVERIFY(formatregistry::isEnabled(QStringLiteral("media")));
 }
 
 QTEST_APPLESS_MAIN(FormatRegistryTests)

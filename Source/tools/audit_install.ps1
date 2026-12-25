@@ -10,45 +10,21 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 
 if ([string]::IsNullOrWhiteSpace($QtRoot)) {
-    $qtCandidates = [System.Collections.Generic.List[string]]::new()
-    if (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) { $qtCandidates.Add($env:Qt6_DIR.Trim()) }
-    if (-not [string]::IsNullOrWhiteSpace($env:CMAKE_PREFIX_PATH)) {
-        foreach ($entry in ($env:CMAKE_PREFIX_PATH -split ';')) {
-            if (-not [string]::IsNullOrWhiteSpace($entry)) { $qtCandidates.Add($entry.Trim()) }
-        }
-    }
-    foreach ($base in @('C:\Qt', 'D:\Qt', 'E:\Qt')) {
-        if (Test-Path -LiteralPath $base) {
-            Get-ChildItem -LiteralPath $base -Directory -Filter '6.8*' -ErrorAction SilentlyContinue |
-                Sort-Object Name -Descending |
-                ForEach-Object { Join-Path $_.FullName 'msvc2022_64' } |
-                Where-Object { Test-Path -LiteralPath (Join-Path $_ 'bin\Qt6Core.dll') } |
-                ForEach-Object { $qtCandidates.Add($_) }
-        }
-    }
-    $QtRoot = $qtCandidates | Select-Object -Unique | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'bin\Qt6Core.dll') } | Select-Object -First 1
+    $QtRoot = Resolve-BfcQtPrefix
 }
 if ([string]::IsNullOrWhiteSpace($QtRoot)) {
-    throw '未找到 Qt 6.8.x 路径，请通过 -QtRoot、$env:Qt6_DIR 或 $env:CMAKE_PREFIX_PATH 指定。'
+    throw '未找到 Qt 6.8+ (<7.0) 路径，请通过 -QtRoot、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
 }
 
 if ([string]::IsNullOrWhiteSpace($Dumpbin)) {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
-        $vsPath = (& $vswhere -latest -version '[17.0,18.0)' -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-        if (-not [string]::IsNullOrWhiteSpace($vsPath)) {
-            $msvcBase = Join-Path $vsPath 'VC\Tools\MSVC'
-            if (Test-Path -LiteralPath $msvcBase -PathType Container) {
-                $latestTool = Get-ChildItem -LiteralPath $msvcBase -Directory | Sort-Object Name -Descending | Select-Object -First 1
-                if ($null -ne $latestTool) {
-                    $candidate = Join-Path $latestTool.FullName 'bin\Hostx64\x64\dumpbin.exe'
-                    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-                        $Dumpbin = $candidate
-                    }
-                }
-            }
+    $msvcBin = Resolve-BfcMsvcBinDir
+    if ($msvcBin) {
+        $candidate = Join-Path $msvcBin 'dumpbin.exe'
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $Dumpbin = $candidate
         }
     }
 }

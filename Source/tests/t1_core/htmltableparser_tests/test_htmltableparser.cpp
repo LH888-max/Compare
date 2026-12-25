@@ -178,6 +178,23 @@ void HtmlTests::rejectShapes()
         QVERIFY(!htmltable::convertToTabSeparated(inputPath, outputPath, true, &bombErr));
         QVERIFY(!bombErr.isEmpty());
     }
+
+    // v7.7.1 P1-1B: lexbor HTML5 implicit closing tags & extended HTML5 named entities
+    {
+        const QByteArray implicitHtml =
+            "<!DOCTYPE html><table><thead><tr><th>Item<th>Price"
+            "<tbody><tr><td>Caf&eacute; &mdash; Pro<td>&euro;49&copy;"
+            "<tr><td>Tea<td>&pound;12</table>";
+        QVERIFY(writeFile(inputPath, implicitHtml));
+        QVERIFY2(htmltable::convertToTabSeparated(inputPath, outputPath, true, &error),
+                 qPrintable(error));
+        QFile f(outputPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString out = QString::fromUtf8(f.readAll());
+        QVERIFY(out.contains(QString::fromUtf8("Café — Pro")));
+        QVERIFY(out.contains(QString::fromUtf8("€49©")));
+        QVERIFY(out.contains(QString::fromUtf8("£12")));
+    }
 }
 
 QTEST_APPLESS_MAIN(HtmlTests)

@@ -16,6 +16,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceDir -Parent
 if ([string]::IsNullOrWhiteSpace($BuildDir)) {
@@ -79,11 +80,7 @@ if ($psFiles.Count -gt 0) {
 # 5. qmllint on changed QML files
 $qmlFiles = @($Files | Where-Object { $_ -like '*.qml' })
 if ($qmlFiles.Count -gt 0) {
-    $qmllint = Get-Command qmllint -ErrorAction SilentlyContinue
-    $qmllintPath = if ($qmllint) { $qmllint.Source } else {
-        @('C:\Qt\6.8.3\msvc2022_64\bin\qmllint.exe', 'D:\Qt\6.8.3\msvc2022_64\bin\qmllint.exe') |
-            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    }
+    $qmllintPath = Resolve-BfcQtTool -ToolName 'qmllint.exe'
     if ($qmllintPath) {
         foreach ($qf in $qmlFiles) {
             & $qmllintPath (Join-Path $repoRoot $qf)
@@ -99,10 +96,8 @@ $cppFiles = @($Files | Where-Object {
     ($_ -notmatch 'third_party/')
 })
 
-$vsLlvmBin = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin'
 if ($FormatCheck -and $cppFiles.Count -gt 0) {
-    $cfCmd = Get-Command clang-format -ErrorAction SilentlyContinue
-    $cfPath = if ($cfCmd) { $cfCmd.Source } elseif (Test-Path -LiteralPath (Join-Path $vsLlvmBin 'clang-format.exe')) { Join-Path $vsLlvmBin 'clang-format.exe' } else { $null }
+    $cfPath = Resolve-BfcLlvmTool -ToolName 'clang-format.exe'
     if (-not $cfPath) { throw '未找到 clang-format.exe' }
     foreach ($cf in $cppFiles) {
         & $cfPath --dry-run --Werror (Join-Path $repoRoot $cf)
@@ -118,8 +113,7 @@ if ($RunClangTidy -and $tuFiles.Count -gt 0) {
     if (-not (Test-Path -LiteralPath $compileDb -PathType Leaf)) {
         throw "未找到 $compileDb；请先运行 Source/tools/dev.ps1 -Configure 生成编译数据库。"
     }
-    $ctCmd = Get-Command clang-tidy -ErrorAction SilentlyContinue
-    $ctPath = if ($ctCmd) { $ctCmd.Source } elseif (Test-Path -LiteralPath (Join-Path $vsLlvmBin 'clang-tidy.exe')) { Join-Path $vsLlvmBin 'clang-tidy.exe' } else { $null }
+    $ctPath = Resolve-BfcLlvmTool -ToolName 'clang-tidy.exe'
     if (-not $ctPath) { throw '未找到 clang-tidy.exe' }
     foreach ($tf in $tuFiles) {
         Write-Output "CLANG_TIDY: $tf"

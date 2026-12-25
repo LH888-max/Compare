@@ -1,5 +1,5 @@
 #include "workflowfactory.h"
-#include "imagecomparedialog.h"
+#include "imagecomparepage.h"
 
 namespace workflowfactory {
 
@@ -75,7 +75,7 @@ QVector<WorkflowDescriptor> imageWorkflowDescriptors()
     image.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge&) -> QWidget* {
-        return new ImageCompareDialog(initLeft, initRight, parent, menus);
+        return new ImageComparePage(initLeft, initRight, parent, menus);
     };
     image.validateState = &validateImageState;
     return {image};

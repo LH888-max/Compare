@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 7.7.0.0 LANGUAGES CXX RC)
+project(Compare VERSION 7.7.0.0 LANGUAGES C CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -9,7 +9,7 @@ if(MSVC AND CMAKE_CL_SHOWINCLUDES_PREFIX STREQUAL "娉ㄦ剰: 鍖呭惈鏂囦欢
     set(CMAKE_CL_SHOWINCLUDES_PREFIX "注意: 包含文件:  ")
 endif()
 
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/appversion.h" BFC_APP_VERSION_HEADER)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/core/appversion.h" BFC_APP_VERSION_HEADER)
 set(BFC_EXPECTED_VERSION_DEFINE
     "#define BINARY_FILE_COMPARER_VERSION \"v${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}\"")
 set(BFC_EXPECTED_MAJOR_DEFINE
@@ -25,7 +25,7 @@ foreach(expected_define IN ITEMS
         "${BFC_EXPECTED_PATCH_DEFINE}")
     string(FIND "${BFC_APP_VERSION_HEADER}" "${expected_define}" define_position)
     if(define_position EQUAL -1)
-        message(FATAL_ERROR "CMake project version and src/appversion.h disagree: ${expected_define}")
+        message(FATAL_ERROR "CMake project version and src/core/appversion.h disagree: ${expected_define}")
     endif()
 endforeach()
 
@@ -96,7 +96,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
-find_package(Qt6 6.8...<6.9 REQUIRED COMPONENTS
+find_package(Qt6 6.8...<7.0 REQUIRED COMPONENTS
     Core Core5Compat Gui PrintSupport Qml Quick QuickControls2 QuickWidgets Svg Test Widgets ZlibPrivate)
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
@@ -133,21 +133,216 @@ add_library(bfc_qhexedit2 STATIC
 target_include_directories(bfc_qhexedit2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(bfc_qhexedit2 PUBLIC Qt6::Core Qt6::Gui)
 
+add_library(bfc_xxhash STATIC
+    src/third_party/xxhash/xxhash.c
+    src/third_party/xxhash/xxhash.h
+    src/third_party/xxhash/xxh3.h
+)
+set_target_properties(bfc_xxhash PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_xxhash PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/xxhash")
+target_compile_options(bfc_xxhash PRIVATE /W0 /utf-8)
+
+add_library(bfc_xdiff STATIC
+    src/third_party/xdiff/git-xdiff.h
+    src/third_party/xdiff/xdiff.h
+    src/third_party/xdiff/xdiffi.c
+    src/third_party/xdiff/xdiffi.h
+    src/third_party/xdiff/xemit.c
+    src/third_party/xdiff/xemit.h
+    src/third_party/xdiff/xhistogram.c
+    src/third_party/xdiff/xinclude.h
+    src/third_party/xdiff/xmacros.h
+    src/third_party/xdiff/xmerge.c
+    src/third_party/xdiff/xpatience.c
+    src/third_party/xdiff/xprepare.c
+    src/third_party/xdiff/xprepare.h
+    src/third_party/xdiff/xtypes.h
+    src/third_party/xdiff/xutils.c
+    src/third_party/xdiff/xutils.h
+)
+set_target_properties(bfc_xdiff PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_xdiff PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/xdiff")
+target_compile_options(bfc_xdiff PRIVATE /W0 /utf-8)
+
+add_library(bfc_sqlite STATIC
+    src/third_party/sqlite/sqlite3.c
+    src/third_party/sqlite/sqlite3.h
+)
+set_target_properties(bfc_sqlite PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_sqlite PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/sqlite")
+target_compile_definitions(bfc_sqlite PRIVATE
+    SQLITE_THREADSAFE=1
+    SQLITE_OMIT_LOAD_EXTENSION
+    SQLITE_DQS=0
+    SQLITE_OMIT_DEPRECATED
+    SQLITE_DEFAULT_MEMSTATUS=0
+    SQLITE_OMIT_PROGRESS_CALLBACK
+    SQLITE_USE_URI=1
+)
+target_compile_options(bfc_sqlite PRIVATE /W0 /utf-8)
+
+add_library(bfc_yyjson STATIC
+    src/third_party/yyjson/yyjson.c
+    src/third_party/yyjson/yyjson.h
+)
+set_target_properties(bfc_yyjson PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_yyjson PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/yyjson")
+target_compile_options(bfc_yyjson PRIVATE /W0 /utf-8)
+
+add_library(bfc_tomlplusplus INTERFACE)
+target_include_directories(bfc_tomlplusplus INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/tomlplusplus")
+target_compile_definitions(bfc_tomlplusplus INTERFACE TOML_EXCEPTIONS=0)
+
+add_library(bfc_ryml STATIC
+    src/third_party/ryml/ryml.cpp
+    src/third_party/ryml/ryml.hpp
+)
+set_target_properties(bfc_ryml PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_ryml PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/ryml")
+target_compile_definitions(bfc_ryml PUBLIC
+    C4_ERROR_THROWS_EXCEPTION
+    RYML_DEFAULT_CALLBACK_USES_EXCEPTIONS
+)
+target_compile_options(bfc_ryml PRIVATE /W0 /utf-8 /bigobj)
+
+file(GLOB_RECURSE BFC_LEXBOR_SOURCES CONFIGURE_DEPENDS
+    src/third_party/lexbor/lexbor/*.c
+)
+add_library(bfc_lexbor STATIC ${BFC_LEXBOR_SOURCES})
+set_target_properties(bfc_lexbor PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_lexbor PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/lexbor")
+target_compile_definitions(bfc_lexbor PUBLIC LEXBOR_STATIC)
+target_compile_options(bfc_lexbor PRIVATE /W0 /utf-8)
+
+file(GLOB_RECURSE BFC_TAGLIB_SOURCES CONFIGURE_DEPENDS
+    src/third_party/taglib/taglib/*.cpp
+)
+add_library(bfc_taglib STATIC ${BFC_TAGLIB_SOURCES})
+set_target_properties(bfc_taglib PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_taglib PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/ape"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/asf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/flac"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/matroska"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/matroska/ebml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/mp4"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/mpc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/mpeg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/mpeg/id3v1"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/mpeg/id3v2"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/mpeg/id3v2/frames"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/ogg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/ogg/flac"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/ogg/opus"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/ogg/speex"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/ogg/vorbis"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/riff"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/riff/aiff"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/riff/wav"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/toolkit"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/taglib/wavpack"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/taglib/3rdparty/utfcpp"
+)
+target_compile_definitions(bfc_taglib
+    PUBLIC TAGLIB_STATIC
+    PRIVATE HAVE_CONFIG_H
+)
+target_compile_options(bfc_taglib PRIVATE /W0 /utf-8 /bigobj)
+target_link_libraries(bfc_taglib PRIVATE Qt6::Core Qt6::ZlibPrivate)
+
+# Embedded bzip2 + xz(liblzma) + libarchive (100% static source build, zero external tar.exe)
+add_library(bfc_bzip2 STATIC
+    src/third_party/libarchive/deps/bzip2/blocksort.c
+    src/third_party/libarchive/deps/bzip2/bzlib.c
+    src/third_party/libarchive/deps/bzip2/bzlib.h
+    src/third_party/libarchive/deps/bzip2/bzlib_private.h
+    src/third_party/libarchive/deps/bzip2/compress.c
+    src/third_party/libarchive/deps/bzip2/crctable.c
+    src/third_party/libarchive/deps/bzip2/decompress.c
+    src/third_party/libarchive/deps/bzip2/huffman.c
+    src/third_party/libarchive/deps/bzip2/randtable.c
+)
+set_target_properties(bfc_bzip2 PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_bzip2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/bzip2")
+target_compile_definitions(bfc_bzip2 PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(bfc_bzip2 PRIVATE /W0 /utf-8)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(XZ_NLS OFF CACHE BOOL "" FORCE)
+set(XZ_DOC OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_XZ OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_XZDEC OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_LZMADEC OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_LZMAINFO OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_SCRIPTS OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_SYMLINKS OFF CACHE BOOL "" FORCE)
+set(XZ_TOOL_SYMLINKS_LZMA OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory(src/third_party/libarchive/deps/xz EXCLUDE_FROM_ALL)
+set_target_properties(liblzma PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_compile_options(liblzma PRIVATE /W0 /utf-8)
+
+set(BFC_EMBEDDED_LIBARCHIVE ON CACHE BOOL "" FORCE)
+set(BFC_LIBARCHIVE_ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zlib_qt_compat" CACHE PATH "" FORCE)
+set(BFC_LIBARCHIVE_BZIP2_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/bzip2" CACHE PATH "" FORCE)
+set(BFC_LIBARCHIVE_LZMA_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/xz/src/liblzma/api" CACHE PATH "" FORCE)
+set(ENABLE_TEST OFF CACHE BOOL "" FORCE)
+set(ENABLE_TAR OFF CACHE BOOL "" FORCE)
+set(ENABLE_CPIO OFF CACHE BOOL "" FORCE)
+set(ENABLE_CAT OFF CACHE BOOL "" FORCE)
+set(ENABLE_UNZIP OFF CACHE BOOL "" FORCE)
+set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
+set(ENABLE_ICONV OFF CACHE BOOL "" FORCE)
+set(ENABLE_LIBXML2 OFF CACHE BOOL "" FORCE)
+set(ENABLE_EXPAT OFF CACHE BOOL "" FORCE)
+set(ENABLE_ZSTD OFF CACHE BOOL "" FORCE)
+set(ENABLE_LZ4 OFF CACHE BOOL "" FORCE)
+set(ENABLE_LZO OFF CACHE BOOL "" FORCE)
+set(ENABLE_LIBB2 OFF CACHE BOOL "" FORCE)
+set(ENABLE_PCREPOSIX OFF CACHE BOOL "" FORCE)
+set(ENABLE_PCRE2POSIX OFF CACHE BOOL "" FORCE)
+set(ENABLE_ACL OFF CACHE BOOL "" FORCE)
+set(ENABLE_XATTR OFF CACHE BOOL "" FORCE)
+set(ENABLE_CNG ON CACHE BOOL "" FORCE)
+add_subdirectory(src/third_party/libarchive EXCLUDE_FROM_ALL)
+
 # --- Layer 1: bfc_domain (contracts, codecs, format registry, drop decisions) ---
 
 add_library(bfc_domain STATIC
-    src/appversion.h
-    src/maskedpattern.h
-    src/winhandle.h
-    src/binarysession.cpp
-    src/binarysession.h
-    src/formatregistry.cpp
-    src/formatregistry.h
-    src/textcodec.cpp
-    src/textcodec.h
+    src/core/appidentity.h
+    src/core/appversion.h
+    src/core/formatutils.cpp
+    src/core/formatutils.h
+    src/core/maskedpattern.h
+    src/core/settingsstore.cpp
+    src/core/settingsstore.h
+    src/core/winhandle.h
+    src/core/workflowid.h
+    src/binary/binarysession.cpp
+    src/binary/binarysession.h
+    src/core/formatregistry.cpp
+    src/core/formatregistry.h
+    src/core/textcodec.cpp
+    src/core/textcodec.h
 )
-target_include_directories(bfc_domain PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(bfc_domain PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/archive"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/media"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/platform"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/cli"
+)
 target_compile_options(bfc_domain PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_domain PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_domain
     PUBLIC Qt6::Core
     PRIVATE Qt6::Core5Compat
@@ -156,216 +351,250 @@ target_link_libraries(bfc_domain
 # --- Layer 1.5: bfc_io (atomic document writing & file snapshot base) ---
 
 add_library(bfc_io STATIC
-    src/atomicdocumentwriter.cpp
-    src/atomicdocumentwriter.h
+    src/core/atomicdocumentwriter.cpp
+    src/core/atomicdocumentwriter.h
 )
 target_compile_options(bfc_io PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_io PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_io PUBLIC bfc_domain)
 
-# --- Layer 2: bfc_algorithms (comparison, merge, sync, search, file ops) ---
+# --- Layer 2: Split algorithm libraries (bfc_algo_core / bfc_algo_media / bfc_algo_platform) ---
 
-add_library(bfc_algorithms STATIC
-    src/archivecomparer.cpp
-    src/archivecomparer.h
-    src/archivecomparer_internal.h
-    src/archivecomparer_tar.cpp
-    src/archiveextract.cpp
-    src/archiveextract.h
-    src/archivewriter.cpp
-    src/archivewriter_tar.cpp
-    src/archivewriter.h
-    src/binarypatch.cpp
-    src/binarypatch.h
-    src/executablecomparer.cpp
-    src/executablecomparer.h
-    src/externalconverter.cpp
-    src/externalconverter.h
-    src/filecomparer.cpp
-    src/filecomparer.h
-    src/filereplacer.cpp
-    src/filereplacer.h
-    src/filesearcher.cpp
-    src/filesearcher.h
-    src/folderalignoverride.cpp
-    src/folderalignoverride.h
-    src/foldercomparer.cpp
-    src/foldercomparer.h
-    src/foldercomparer_internal.h
-    src/foldercomparer_parallel.cpp
-    src/foldersnapshot.cpp
-    src/foldercopy.cpp
-    src/foldercopy.h
-    src/folderincremental.cpp
-    src/folderincremental.h
-    src/foldermerge.cpp
-    src/foldermerge.h
-    src/folderoperation.cpp
-    src/folderoperation.h
-    src/folderrename.cpp
-    src/folderrename.h
-    src/foldersync.cpp
-    src/foldersync.h
-    src/imagealign.cpp
-    src/imagealign.h
-    src/imagecomparer.cpp
-    src/imagecomparer.h
-    src/imagemetadata.cpp
-    src/imagemetadata.h
-    src/linediff.cpp
-    src/linediff.h
-    src/mediacomparer.cpp
-    src/mediacomparer.h
-    src/mediacomparer_internal.h
-    src/mediacomparer_mp4.cpp
-    src/mediacover.cpp
-    src/mediacover.h
-    src/peauthenticode.cpp
-    src/peauthenticode.h
-    src/registrycomparer.cpp
-    src/registrycomparer.h
-    src/tablecomparer.cpp
-    src/tablecomparer_sort.cpp
-    src/tablecomparer.h
-    src/tablecomparer_internal.h
-    src/tablecomparer_reader.cpp
-    src/tablecomparer_value.cpp
-    src/tableedit.cpp
-    src/tablefixedwidth.cpp
-    src/tablefixedwidth.h
-    src/textalignmap.cpp
-    src/textalignmap.h
-    src/textcomparer.cpp
-    src/textcomparer.h
-    src/textcomparer_internal.h
-    src/textcomparer_reader.cpp
-    src/textmovedetect.cpp
-    src/textmovedetect.h
-    src/textincrementaldiff.cpp
-    src/textincrementaldiff.h
-    src/document_extractor.cpp
-    src/document_extractor.h
-    src/structuredsemantic.h
-    src/structured_formats.cpp
-    src/structured_yaml.cpp
-    src/structured_toml.cpp
-    src/structured_diff.cpp
-    src/structured_history.cpp
-    src/structured_patch.cpp
-    src/textcomparer_structured.cpp
-    src/texteditfile.cpp
-    src/texteditfile.h
-    src/textlexer.cpp
-    src/textlexer.h
-    src/textlexer_extra.cpp
-    src/textlexer_internal.h
-    src/textlexer_tables.cpp
-    src/textmerger.cpp
-    src/textmerger.h
-    src/textmerger_resolve.cpp
-    src/textmerger_resolve.h
-    src/textpatch.cpp
-    src/textpatch.h
-    src/textrulepresets.cpp
-    src/textrulepresets.h
-    src/textwindowreader.cpp
-    src/textwindowreader.h
+add_library(bfc_algo_core STATIC
+    src/archive/archivecomparer.cpp
+    src/archive/archivecomparer.h
+    src/archive/archivecomparer_internal.h
+    src/archive/archivecomparer_tar.cpp
+    src/archive/archiveextract.cpp
+    src/archive/archiveextract.h
+    src/archive/archivewriter.cpp
+    src/archive/archivewriter.h
+    src/archive/archivewriter_tar.cpp
+    src/binary/binarypatch.cpp
+    src/binary/binarypatch.h
+    src/binary/filecomparer.cpp
+    src/binary/filecomparer.h
+    src/binary/filereplacer.cpp
+    src/binary/filereplacer.h
+    src/binary/filesearcher.cpp
+    src/binary/filesearcher.h
+    src/folder/folderalignoverride.cpp
+    src/folder/folderalignoverride.h
+    src/folder/foldercomparer.cpp
+    src/folder/foldercomparer.h
+    src/folder/foldercomparer_internal.h
+    src/folder/foldercomparer_parallel.cpp
+    src/folder/foldercopy.cpp
+    src/folder/foldercopy.h
+    src/folder/folderincremental.cpp
+    src/folder/folderincremental.h
+    src/folder/foldermerge.cpp
+    src/folder/foldermerge.h
+    src/folder/folderoperation.cpp
+    src/folder/folderoperation.h
+    src/folder/folderoperation_journal.cpp
+    src/folder/folderrename.cpp
+    src/folder/folderrename.h
+    src/folder/foldersnapshot.cpp
+    src/folder/foldersync.cpp
+    src/folder/foldersync.h
+    src/table/tablecomparer.cpp
+    src/table/tablecomparer.h
+    src/table/tablecomparer_internal.h
+    src/table/tablecomparer_reader.cpp
+    src/table/tablecomparer_sort.cpp
+    src/table/tablecomparer_value.cpp
+    src/table/tableedit.cpp
+    src/table/tablefixedwidth.cpp
+    src/table/tablefixedwidth.h
+    src/text/document_extractor.cpp
+    src/text/document_extractor.h
+    src/text/document_extractor_pdf.cpp
+    src/text/externalconverter.cpp
+    src/text/externalconverter.h
+    src/text/linediff.cpp
+    src/text/linediff.h
+    src/text/structured_diff.cpp
+    src/text/structured_formats.cpp
+    src/text/structured_history.cpp
+    src/text/structured_patch.cpp
+    src/text/structured_patch_internal.h
+    src/text/structured_patch_json.cpp
+    src/text/structured_toml.cpp
+    src/text/structured_yaml.cpp
+    src/text/structuredsemantic.cpp
+    src/text/structuredsemantic.h
+    src/text/textalignmap.cpp
+    src/text/textalignmap.h
+    src/text/textcomparer.cpp
+    src/text/textcomparer.h
+    src/text/textcomparer_internal.h
+    src/text/textcomparer_reader.cpp
+    src/text/textcomparer_structured.cpp
+    src/text/texteditfile.cpp
+    src/text/texteditfile.h
+    src/text/textincrementaldiff.cpp
+    src/text/textincrementaldiff.h
+    src/text/textlexer.cpp
+    src/text/textlexer.h
+    src/text/textlexer_extra.cpp
+    src/text/textlexer_grammar.cpp
+    src/text/textlexer_internal.h
+    src/text/textlexer_tables.cpp
+    src/text/textmerger.cpp
+    src/text/textmerger.h
+    src/text/textmerger_resolve.cpp
+    src/text/textmerger_resolve.h
+    src/text/textmovedetect.cpp
+    src/text/textmovedetect.h
+    src/text/textpatch.cpp
+    src/text/textpatch.h
+    src/text/textrulepresets.cpp
+    src/text/textrulepresets.h
+    src/text/textwindowreader.cpp
+    src/text/textwindowreader.h
 )
-target_compile_options(bfc_algorithms PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
-target_link_libraries(bfc_algorithms
+target_compile_options(bfc_algo_core PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_algo_core PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+target_link_libraries(bfc_algo_core
+    PUBLIC bfc_io
+    PRIVATE bfc_xxhash bfc_xdiff bfc_yyjson bfc_tomlplusplus bfc_ryml archive_static Qt6::ZlibPrivate
+)
+
+add_library(bfc_algo_media STATIC
+    src/media/imagealign.cpp
+    src/media/imagealign.h
+    src/media/imagecomparer.cpp
+    src/media/imagecomparer.h
+    src/media/imagemetadata.cpp
+    src/media/imagemetadata.h
+    src/media/mediacomparer.cpp
+    src/media/mediacomparer.h
+    src/media/mediacomparer_internal.h
+    src/media/mediacomparer_mp4.cpp
+    src/media/mediacover.cpp
+    src/media/mediacover.h
+)
+target_compile_options(bfc_algo_media PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_algo_media PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+target_link_libraries(bfc_algo_media
     PUBLIC bfc_io Qt6::Gui
-    PRIVATE Qt6::ZlibPrivate version crypt32
+    PRIVATE bfc_taglib
 )
+
+add_library(bfc_algo_platform STATIC
+    src/platform/executablecomparer.cpp
+    src/platform/executablecomparer.h
+    src/platform/peauthenticode.cpp
+    src/platform/peauthenticode.h
+    src/platform/registrycomparer.cpp
+    src/platform/registrycomparer.h
+)
+target_compile_options(bfc_algo_platform PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_algo_platform PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+target_link_libraries(bfc_algo_platform
+    PUBLIC bfc_io
+    PRIVATE bfc_algo_core version crypt32
+)
+
+add_library(bfc_algorithms INTERFACE)
+target_compile_definitions(bfc_algorithms INTERFACE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+target_link_libraries(bfc_algorithms INTERFACE bfc_algo_core bfc_algo_media bfc_algo_platform)
 
 # --- Layer 3: bfc_execution (task lifecycle, cancellation, workers, sinks) ---
 
 add_library(bfc_execution STATIC
-    src/asynctaskhost.cpp
-    src/asynctaskhost.h
-    src/texttask.cpp
-    src/texttask.h
+    src/core/asynctaskhost.cpp
+    src/core/asynctaskhost.h
+    src/text/texttask.cpp
+    src/text/texttask.h
 )
 target_compile_options(bfc_execution PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
-target_link_libraries(bfc_execution PUBLIC bfc_algorithms)
+target_compile_definitions(bfc_execution PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+target_link_libraries(bfc_execution PUBLIC bfc_algo_core)
 
 # --- Layer 4: bfc_infrastructure (persistence, reports, format & OS adapters) ---
 
 add_library(bfc_infrastructure STATIC
-    src/archivereport.cpp
-    src/archivereport.h
-    src/binaryreport.cpp
-    src/binaryreport.h
-    src/comparesession.cpp
-    src/comparesession.h
-    src/compareworkspace.cpp
-    src/compareworkspace.h
-    src/consolecancel.cpp
-    src/consolecancel.h
-    src/crashdump.cpp
-    src/crashdump.h
-    src/diagnosticreport.cpp
-    src/diagnosticreport.h
-    src/executablereport.cpp
-    src/executablereport.h
-    src/explorerintegration.cpp
-    src/explorerintegration.h
-    src/externaltoolconfig.cpp
-    src/externaltoolconfig.h
-    src/folderreport.cpp
-    src/folderreport.h
-    src/folderpatch.cpp
-    src/folderpatch.h
-    src/htmlreport2.cpp
-    src/htmlreport2.h
-    src/htmltableparser.cpp
-    src/htmltableparser.h
-    src/jsonl_table_adapter.cpp
-    src/jsonl_table_adapter.h
-    src/sqlite_table_adapter.cpp
-    src/sqlite_table_adapter.h
-    src/mediareport.cpp
-    src/mediareport.h
-    src/registryreport.cpp
-    src/registryreport.h
-    src/regsnapshot.cpp
-    src/regsnapshot.h
-    src/tableadapter.cpp
-    src/tableadapter.h
-    src/tablereport.cpp
-    src/tablereport.h
-    src/textreport.cpp
-    src/textreport.h
-    src/xlsx_stream_reader.cpp
-    src/xlsx_stream_reader.h
-    src/xlsx_number_format.cpp
-    src/xlsx_number_format.h
-    src/xlsx_table_adapter.cpp
-    src/xlsx_table_adapter.h
-    src/ods_table_adapter.cpp
-    src/ods_table_adapter.h
+    src/archive/archivereport.cpp
+    src/archive/archivereport.h
+    src/binary/binaryreport.cpp
+    src/binary/binaryreport.h
+    src/core/comparesession.cpp
+    src/core/comparesession.h
+    src/core/compareworkspace.cpp
+    src/core/compareworkspace.h
+    src/platform/consolecancel.cpp
+    src/platform/consolecancel.h
+    src/platform/crashdump.cpp
+    src/platform/crashdump.h
+    src/core/diagnosticreport.cpp
+    src/core/diagnosticreport.h
+    src/platform/executablereport.cpp
+    src/platform/executablereport.h
+    src/platform/explorerintegration.cpp
+    src/platform/explorerintegration.h
+    src/core/externaltoolconfig.cpp
+    src/core/externaltoolconfig.h
+    src/folder/folderreport.cpp
+    src/folder/folderreport.h
+    src/folder/folderpatch.cpp
+    src/folder/folderpatch.h
+    src/core/htmlreport2.cpp
+    src/core/htmlreport2.h
+    src/table/htmltableparser.cpp
+    src/table/htmltableparser.h
+    src/table/jsonl_table_adapter.cpp
+    src/table/jsonl_table_adapter.h
+    src/table/sqlite_table_adapter.cpp
+    src/table/sqlite_table_adapter.h
+    src/media/mediareport.cpp
+    src/media/mediareport.h
+    src/platform/registryreport.cpp
+    src/platform/registryreport.h
+    src/platform/regsnapshot.cpp
+    src/platform/regsnapshot.h
+    src/table/tableadapter.cpp
+    src/table/tableadapter.h
+    src/table/tablereport.cpp
+    src/table/tablereport.h
+    src/text/textreport.cpp
+    src/text/textreport.h
+    src/table/xlsx_stream_reader.cpp
+    src/table/xlsx_stream_reader.h
+    src/table/xlsx_number_format.cpp
+    src/table/xlsx_number_format.h
+    src/table/xlsx_table_adapter.cpp
+    src/table/xlsx_table_adapter.h
+    src/table/ods_table_adapter.cpp
+    src/table/ods_table_adapter.h
 )
 target_compile_options(bfc_infrastructure PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_infrastructure PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_infrastructure
-    PUBLIC bfc_execution
-    PRIVATE bfc_qxlsx advapi32
+    PUBLIC bfc_execution bfc_algo_media bfc_algo_platform
+    PRIVATE bfc_qxlsx bfc_sqlite bfc_yyjson bfc_lexbor advapi32
 )
 
 # --- Layer 5: bfc_application (headless CLI & workflow orchestration) ---
 
 add_library(bfc_application STATIC
-    src/cliautomation.cpp
-    src/cliautomation.h
-    src/commandline.cpp
-    src/commandline.h
-    src/commandline_internal.h
-    src/commandline_modes.cpp
-    src/scriptengine.cpp
-    src/scriptengine.h
-    src/scriptengine_reports.cpp
-    src/scriptengine_reports.h
-    src/workflowrouter.cpp
-    src/workflowrouter.h
+    src/cli/cliautomation.cpp
+    src/cli/cliautomation.h
+    src/cli/commandline.cpp
+    src/cli/commandline.h
+    src/cli/commandline_internal.h
+    src/cli/commandline_modes.cpp
+    src/cli/commandline_reports.cpp
+    src/cli/scriptengine.cpp
+    src/cli/scriptengine.h
+    src/cli/scriptengine_reports.cpp
+    src/cli/scriptengine_reports.h
+    src/cli/workflowrouter.cpp
+    src/cli/workflowrouter.h
 )
 target_compile_options(bfc_application PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_application PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_application PUBLIC bfc_infrastructure)
 
 # --- Layer 6: Modular UI layer (bfc_ui_kit + 6 isolated feature modules + bfc_shell) ---
@@ -373,6 +602,7 @@ target_link_libraries(bfc_application PUBLIC bfc_infrastructure)
 add_library(bfc_ui_kit STATIC
     ui/kit/apptheme.cpp
     ui/kit/apptheme.h
+    ui/kit/apptheme_dialogs.cpp
     ui/kit/apptheme_icons.cpp
     ui/kit/apptheme_internal.h
     ui/kit/appleproxystyle.cpp
@@ -390,9 +620,11 @@ add_library(bfc_ui_kit STATIC
     ui/kit/dropoverlay.h
     ui/kit/emptystateoverlay.cpp
     ui/kit/emptystateoverlay.h
+    ui/kit/iworkflowpage.cpp
     ui/kit/iworkflowpage.h
     ui/kit/pairedresultview.cpp
     ui/kit/pairedresultview.h
+    ui/kit/pairedresultview_overview.cpp
     ui/kit/pairedresultview_overview.h
     ui/kit/pathhistory.cpp
     ui/kit/pathhistory.h
@@ -406,8 +638,6 @@ add_library(bfc_ui_kit STATIC
     ui/kit/segmentedgroup.h
     ui/kit/sessiondefaults.cpp
     ui/kit/sessiondefaults.h
-    ui/kit/settingsstore.cpp
-    ui/kit/settingsstore.h
     ui/kit/smoothscroll.cpp
     ui/kit/smoothscroll.h
     ui/kit/titlebar.cpp
@@ -433,6 +663,7 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binary_factory.cpp
     ui/binary/binarycomparepage.cpp
     ui/binary/binarycomparepage.h
+    ui/binary/binarycomparepage_session.cpp
     ui/binary/binarycomparerunner.cpp
     ui/binary/binarycomparerunner.h
     ui/binary/binarypatchcontroller.cpp
@@ -445,6 +676,8 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexinspectorbar.h
     ui/binary/hexsearchbar.cpp
     ui/binary/hexsearchbar.h
+    ui/binary/hexviewinteraction.cpp
+    ui/binary/hexviewinteraction.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
     ui/binary/hexviewwidget_edit.cpp
@@ -468,16 +701,20 @@ add_library(bfc_ui_text STATIC
     ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
-    ui/text/textcomparedialog.cpp
-    ui/text/textcomparedialog.h
+    ui/text/textaligncontroller_hunk.cpp
+    ui/text/textcomparepage.cpp
+    ui/text/textcomparepage.h
+    ui/text/textcomparepage_editing.cpp
     ui/text/textcomparemenubar.cpp
     ui/text/textcomparemenubar.h
     ui/text/textcomparetaskrunner.cpp
     ui/text/textcomparetaskrunner.h
     ui/text/textcomparewidgets.cpp
     ui/text/textcomparewidgets.h
+    ui/text/textcomparewidgets_builders.cpp
     ui/text/texteditcontroller.cpp
     ui/text/texteditcontroller.h
+    ui/text/texteditcontroller_find.cpp
     ui/text/textfindbar.cpp
     ui/text/textfindbar.h
     ui/text/textpreviewedit.cpp
@@ -488,9 +725,12 @@ add_library(bfc_ui_text STATIC
     ui/text/textstructuredbridge.h
     ui/text/textvisualhighlighter.cpp
     ui/text/textvisualhighlighter.h
+    ui/text/textvisualhighlighter_status.cpp
+    ui/text/textwraplayout.cpp
     ui/text/textwraplayout.h
-    ui/text/textmergedialog.cpp
-    ui/text/textmergedialog.h
+    ui/text/textmergepage.cpp
+    ui/text/textmergepage.h
+    ui/text/textmergepage_conflicts.cpp
     ui/text/textmergestatecontroller.cpp
     ui/text/textmergestatecontroller.h
     ui/text/textmergevisualcontroller.cpp
@@ -513,14 +753,16 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folder_factory.cpp
     ui/folder/folderactionexecutor.cpp
     ui/folder/folderactionexecutor.h
+    ui/folder/folderactionexecutor_actions.cpp
     ui/folder/folderalignoverridedialog.cpp
     ui/folder/folderalignoverridedialog.h
     ui/folder/folderarchiveops.cpp
     ui/folder/folderarchiveops.h
     ui/folder/folderbatchrenamedialog.cpp
     ui/folder/folderbatchrenamedialog.h
-    ui/folder/foldercomparedialog.cpp
-    ui/folder/foldercomparedialog.h
+    ui/folder/foldercomparepage.cpp
+    ui/folder/foldercomparepage.h
+    ui/folder/foldercomparepage_run.cpp
     ui/folder/foldercontextmenubuilder.cpp
     ui/folder/foldercontextmenubuilder.h
     ui/folder/folderfilterbar.cpp
@@ -537,9 +779,9 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldertreecontroller.h
     ui/folder/folderwidgets.cpp
     ui/folder/folderwidgets.h
-    ui/folder/foldermergedialog.cpp
-    ui/folder/foldermergedialog.h
-    ui/folder/foldermergedialog_ops.cpp
+    ui/folder/foldermergepage.cpp
+    ui/folder/foldermergepage.h
+    ui/folder/foldermergepage_workflow.cpp
 )
 target_include_directories(bfc_ui_folder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder")
 target_compile_options(bfc_ui_folder PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -550,8 +792,8 @@ add_library(bfc_ui_table STATIC
     ui/table/table_factory.cpp
     ui/table/tablecelldelegate.cpp
     ui/table/tablecelldelegate.h
-    ui/table/tablecomparedialog.cpp
-    ui/table/tablecomparedialog.h
+    ui/table/tablecomparepage.cpp
+    ui/table/tablecomparepage.h
     ui/table/tableeditcontroller.cpp
     ui/table/tableeditcontroller.h
     ui/table/tablegridmodel.cpp
@@ -576,8 +818,8 @@ add_library(bfc_ui_image STATIC
     ui/image/image_factory.cpp
     ui/image/imageblendcanvas.cpp
     ui/image/imageblendcanvas.h
-    ui/image/imagecomparedialog.cpp
-    ui/image/imagecomparedialog.h
+    ui/image/imagecomparepage.cpp
+    ui/image/imagecomparepage.h
     ui/image/imagecomparerunner.cpp
     ui/image/imagecomparerunner.h
     ui/image/imageflickercontroller.cpp
@@ -596,26 +838,28 @@ target_link_libraries(bfc_ui_image PUBLIC bfc_ui_kit)
 
 add_library(bfc_ui_viewers STATIC
     ui/viewers/viewers_factory.cpp
-    ui/viewers/archivecomparedialog.cpp
-    ui/viewers/archivecomparedialog_tree.cpp
-    ui/viewers/archivecomparedialog.h
-    ui/viewers/archivecomparedialog_model.cpp
-    ui/viewers/archivecomparedialog_model.h
+    ui/viewers/archivecomparepage.cpp
+    ui/viewers/archivecomparepage_extract.cpp
+    ui/viewers/archivecomparepage_tree.cpp
+    ui/viewers/archivecomparepage.h
+    ui/viewers/archivecomparepage_model.cpp
+    ui/viewers/archivecomparepage_model.h
     ui/viewers/archivewriteactions.cpp
     ui/viewers/archivewriteactions.h
-    ui/viewers/executablecomparedialog.cpp
-    ui/viewers/executablecomparedialog.h
-    ui/viewers/executablecomparedialog_model.cpp
-    ui/viewers/executablecomparedialog_model.h
-    ui/viewers/mediacomparedialog.cpp
-    ui/viewers/mediacomparedialog.h
-    ui/viewers/mediacomparedialog_model.h
+    ui/viewers/executablecomparepage.cpp
+    ui/viewers/executablecomparepage.h
+    ui/viewers/executablecomparepage_model.cpp
+    ui/viewers/executablecomparepage_model.h
+    ui/viewers/mediacomparepage.cpp
+    ui/viewers/mediacomparepage.h
+    ui/viewers/mediacomparepage_model.cpp
+    ui/viewers/mediacomparepage_model.h
     ui/viewers/mediacoverpanel.cpp
     ui/viewers/mediacoverpanel.h
-    ui/viewers/registrycomparedialog.cpp
-    ui/viewers/registrycomparedialog.h
-    ui/viewers/registrycomparedialog_model.cpp
-    ui/viewers/registrycomparedialog_model.h
+    ui/viewers/registrycomparepage.cpp
+    ui/viewers/registrycomparepage.h
+    ui/viewers/registrycomparepage_model.cpp
+    ui/viewers/registrycomparepage_model.h
 )
 target_include_directories(bfc_ui_viewers PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 target_compile_options(bfc_ui_viewers PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -768,12 +1012,12 @@ qt_generate_deploy_qml_app_script(
 install(SCRIPT ${deploy_script})
 
 add_executable(performance_benchmark performance_benchmark/main.cpp)
-target_link_libraries(performance_benchmark PRIVATE bfc_algorithms)
+target_link_libraries(performance_benchmark PRIVATE bfc_algo_core)
 target_compile_options(performance_benchmark PRIVATE /utf-8)
 set_target_properties(performance_benchmark PROPERTIES
     OUTPUT_NAME CompareLargeFileValidation
 )
-bfc_assert_no_forbidden_deps(performance_benchmark FORBIDDEN ${BFC_UI_AND_QML_DEPS} bfc_qxlsx)
+bfc_assert_no_forbidden_deps(performance_benchmark FORBIDDEN Qt6::Gui Qt6::GuiPrivate bfc_algo_media bfc_algo_platform ${BFC_UI_AND_QML_DEPS} bfc_qxlsx)
 install(TARGETS performance_benchmark RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES tools/run_large_file.ps1 DESTINATION validation)
 install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
@@ -845,7 +1089,11 @@ function(add_bfc_test directory target source_stem layer)
         endif()
     else()
         target_link_libraries(${target} PRIVATE ${layer} Qt6::Test)
-        bfc_assert_no_forbidden_deps(${target} FORBIDDEN ${BFC_UI_AND_QML_DEPS})
+        if(layer MATCHES "^(bfc_domain|bfc_io|bfc_algo_core|bfc_algo_platform|bfc_execution)$")
+            bfc_assert_no_forbidden_deps(${target} FORBIDDEN Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS})
+        else()
+            bfc_assert_no_forbidden_deps(${target} FORBIDDEN ${BFC_UI_AND_QML_DEPS})
+        endif()
     endif()
     target_compile_options(${target} PRIVATE /utf-8)
     if(target STREQUAL "test_comparewindow_ui" AND BFC_OFFSCREEN_TESTS)
@@ -894,6 +1142,8 @@ function(add_bfc_test directory target source_stem layer)
         list(APPEND bfc_test_labels "t3_shell" "shell")
     elseif(layer MATCHES "^bfc_ui_(.+)$")
         list(APPEND bfc_test_labels "t2_ui" "ui_${CMAKE_MATCH_1}")
+    elseif(layer MATCHES "^bfc_algo_(.+)$")
+        list(APPEND bfc_test_labels "t1_core" "core_algorithms" "core_algo_${CMAKE_MATCH_1}")
     elseif(layer MATCHES "^bfc_(.+)$")
         list(APPEND bfc_test_labels "t1_core" "core_${CMAKE_MATCH_1}")
     endif()
@@ -906,27 +1156,27 @@ endfunction()
 add_bfc_test(tests/t1_core/formatregistry_tests test_formatregistry formatregistry bfc_domain)
 add_bfc_test(tests/t1_core/atomic_writer_tests test_atomicdocumentwriter atomicdocumentwriter bfc_io)
 
-add_bfc_test(tests/t1_core/text_edit_tests test_texteditfile texteditfile bfc_algorithms)
-add_bfc_test(tests/t1_core/binary_patch_tests test_binarypatch binarypatch bfc_algorithms)
-add_bfc_test(tests/t1_core/document_extractor_tests test_document_extractor document_extractor bfc_algorithms)
+add_bfc_test(tests/t1_core/text_edit_tests test_texteditfile texteditfile bfc_algo_core)
+add_bfc_test(tests/t1_core/binary_patch_tests test_binarypatch binarypatch bfc_algo_core)
+add_bfc_test(tests/t1_core/document_extractor_tests test_document_extractor document_extractor bfc_algo_core)
 target_link_libraries(test_document_extractor PRIVATE Qt6::ZlibPrivate)
-add_bfc_test(tests/t1_core/structured_diff_tests test_structured_diff structured_diff bfc_algorithms)
+add_bfc_test(tests/t1_core/structured_diff_tests test_structured_diff structured_diff bfc_algo_core)
 
-add_bfc_test(tests/t1_core/executable_tests test_executablecomparer executablecomparer bfc_algorithms)
+add_bfc_test(tests/t1_core/executable_tests test_executablecomparer executablecomparer bfc_algo_platform)
 target_sources(test_executablecomparer PRIVATE tests/t1_core/executable_tests/test_version.rc)
-add_bfc_test(tests/t1_core/folder_copy_tests test_foldercopy foldercopy bfc_algorithms)
-add_bfc_test(tests/t1_core/folder_merge_tests test_foldermerge foldermerge bfc_algorithms)
-add_bfc_test(tests/t1_core/folder_operation_tests test_folderrename folderrename bfc_algorithms)
-add_bfc_test(tests/t1_core/folder_sync_tests test_foldersync foldersync bfc_algorithms)
-add_bfc_test(tests/t1_core/folder_tests test_foldercomparer foldercomparer bfc_algorithms)
-add_bfc_test(tests/t1_core/image_tests test_imagecomparer imagecomparer bfc_algorithms)
-add_bfc_test(tests/t1_core/search_tests test_filesearcher filesearcher bfc_algorithms)
-add_bfc_test(tests/t1_core/table_tests test_tablecomparer tablecomparer bfc_algorithms)
-add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algorithms)
-add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_algorithms)
-add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algorithms)
-add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algorithms)
-add_bfc_test(tests/t1_core/text_tests test_textincrementaldiff textincrementaldiff bfc_algorithms)
+add_bfc_test(tests/t1_core/folder_copy_tests test_foldercopy foldercopy bfc_algo_core)
+add_bfc_test(tests/t1_core/folder_merge_tests test_foldermerge foldermerge bfc_algo_core)
+add_bfc_test(tests/t1_core/folder_operation_tests test_folderrename folderrename bfc_algo_core)
+add_bfc_test(tests/t1_core/folder_sync_tests test_foldersync foldersync bfc_algo_core)
+add_bfc_test(tests/t1_core/folder_tests test_foldercomparer foldercomparer bfc_algo_core)
+add_bfc_test(tests/t1_core/image_tests test_imagecomparer imagecomparer bfc_algo_media)
+add_bfc_test(tests/t1_core/search_tests test_filesearcher filesearcher bfc_algo_core)
+add_bfc_test(tests/t1_core/table_tests test_tablecomparer tablecomparer bfc_algo_core)
+add_bfc_test(tests/t1_core/text_merge_tests test_textmerger textmerger bfc_algo_core)
+add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_algo_core)
+add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algo_core)
+add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algo_core)
+add_bfc_test(tests/t1_core/text_tests test_textincrementaldiff textincrementaldiff bfc_algo_core)
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
 add_bfc_test(tests/t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)
@@ -934,7 +1184,7 @@ add_bfc_test(tests/t1_core/foundation_tests test_foundation foundation bfc_execu
 
 # T1 Infrastructure tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
-add_bfc_test(tests/t1_core/archive_tests test_archivewriter archivewriter bfc_algorithms)
+add_bfc_test(tests/t1_core/archive_tests test_archivewriter archivewriter bfc_algo_core)
 add_bfc_test(tests/t1_core/binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
 add_bfc_test(tests/t1_core/executable_report_tests test_executablereport executablereport bfc_infrastructure)
 add_bfc_test(tests/t1_core/explorer_integration_tests test_explorerintegration explorerintegration bfc_infrastructure)
@@ -951,9 +1201,10 @@ target_link_libraries(test_htmltableparser PRIVATE Qt6::Core5Compat)
 add_bfc_test(tests/t1_core/text_report_tests test_textreport textreport bfc_infrastructure)
 add_bfc_test(tests/t1_core/async_task_host_tests test_asynctaskhost asynctaskhost bfc_infrastructure)
 add_bfc_test(tests/t1_core/xlsx_adapter_tests test_xlsx_adapter xlsx_adapter bfc_infrastructure)
-# Intentional test-only link: test constructs real .xlsx workbooks using QXlsx::Document
-target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx)
+# Intentional test-only link: test constructs real .xlsx workbooks using QXlsx::Document and SQLite fixtures via bfc_sqlite
+target_link_libraries(test_xlsx_adapter PRIVATE bfc_qxlsx bfc_sqlite)
 add_bfc_test(tests/t1_core/sqlite_adapter_tests test_sqlite_table_adapter sqlite_table_adapter bfc_infrastructure)
+target_link_libraries(test_sqlite_table_adapter PRIVATE bfc_sqlite)
 
 # T1 Application / CLI tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/commandline_tests test_commandline commandline bfc_application)
@@ -963,26 +1214,26 @@ add_dependencies(test_scriptengine Compare)
 
 # T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
 add_bfc_test(tests/t2_ui/binary_ui_tests test_binarycomparepage binarycomparepage bfc_ui_binary)
-add_bfc_test(tests/t2_ui/archive_ui_tests test_archivecomparedialog archivecomparedialog bfc_ui_viewers)
-add_bfc_test(tests/t2_ui/executable_ui_tests test_executablecomparedialog executablecomparedialog bfc_ui_viewers)
-target_sources(test_executablecomparedialog PRIVATE tests/t2_ui/executable_ui_tests/test_version.rc)
-add_bfc_test(tests/t2_ui/media_ui_tests test_mediacomparedialog mediacomparedialog bfc_ui_viewers)
-add_bfc_test(tests/t2_ui/registry_ui_tests test_registrycomparedialog registrycomparedialog bfc_ui_viewers)
-add_bfc_test(tests/t2_ui/folder_ui_tests test_foldercomparedialog foldercomparedialog bfc_ui_folder)
-add_bfc_test(tests/t2_ui/folder_merge_ui_tests test_foldermergedialog foldermergedialog bfc_ui_folder)
-add_bfc_test(tests/t2_ui/image_ui_tests test_imagecomparedialog imagecomparedialog bfc_ui_image)
-add_bfc_test(tests/t2_ui/table_ui_tests test_tablecomparedialog tablecomparedialog bfc_ui_table)
+add_bfc_test(tests/t2_ui/archive_ui_tests test_archivecomparepage archivecomparepage bfc_ui_viewers)
+add_bfc_test(tests/t2_ui/executable_ui_tests test_executablecomparepage executablecomparepage bfc_ui_viewers)
+target_sources(test_executablecomparepage PRIVATE tests/t2_ui/executable_ui_tests/test_version.rc)
+add_bfc_test(tests/t2_ui/media_ui_tests test_mediacomparepage mediacomparepage bfc_ui_viewers)
+add_bfc_test(tests/t2_ui/registry_ui_tests test_registrycomparepage registrycomparepage bfc_ui_viewers)
+add_bfc_test(tests/t2_ui/folder_ui_tests test_foldercomparepage foldercomparepage bfc_ui_folder)
+add_bfc_test(tests/t2_ui/folder_merge_ui_tests test_foldermergepage foldermergepage bfc_ui_folder)
+add_bfc_test(tests/t2_ui/image_ui_tests test_imagecomparepage imagecomparepage bfc_ui_image)
+add_bfc_test(tests/t2_ui/table_ui_tests test_tablecomparepage tablecomparepage bfc_ui_table)
 # Intentional test-only link: E2E verifies real multi-sheet .xlsx atomic writeback
-target_link_libraries(test_tablecomparedialog PRIVATE bfc_qxlsx)
+target_link_libraries(test_tablecomparepage PRIVATE bfc_qxlsx)
 add_bfc_test(tests/t2_ui/text_live_edit_ui_tests test_textliveedit textliveedit bfc_ui_text)
-add_bfc_test(tests/t2_ui/text_merge_ui_tests test_textmergedialog textmergedialog bfc_ui_text)
-add_bfc_test(tests/t2_ui/text_ui_tests test_textcomparedialog textcomparedialog bfc_ui_text)
-target_sources(test_textcomparedialog PRIVATE
-    tests/t2_ui/text_ui_tests/test_textcomparedialog.h
-    tests/t2_ui/text_ui_tests/test_textcomparedialog_common.cpp
-    tests/t2_ui/text_ui_tests/test_textcomparedialog_nav.cpp
-    tests/t2_ui/text_ui_tests/test_textcomparedialog_editing.cpp
-    tests/t2_ui/text_ui_tests/test_textcomparedialog_advanced.cpp
+add_bfc_test(tests/t2_ui/text_merge_ui_tests test_textmergepage textmergepage bfc_ui_text)
+add_bfc_test(tests/t2_ui/text_ui_tests test_textcomparepage textcomparepage bfc_ui_text)
+target_sources(test_textcomparepage PRIVATE
+    tests/t2_ui/text_ui_tests/test_textcomparepage.h
+    tests/t2_ui/text_ui_tests/test_textcomparepage_common.cpp
+    tests/t2_ui/text_ui_tests/test_textcomparepage_nav.cpp
+    tests/t2_ui/text_ui_tests/test_textcomparepage_editing.cpp
+    tests/t2_ui/text_ui_tests/test_textcomparepage_advanced.cpp
     compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
 add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)

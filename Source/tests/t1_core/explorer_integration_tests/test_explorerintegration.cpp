@@ -1,4 +1,5 @@
 #include "explorerintegration.h"
+#include "settingsstore.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -56,16 +57,17 @@ int main(int argc, char* argv[])
 
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")),
                        QSettings::IniFormat);
+    settingsstore::SettingsKeyValueStore store(&settings);
     int failures = 0;
     const explorerintegration::Result unrelated =
-        explorerintegration::handleStartupArguments(QStringList(), &settings);
+        explorerintegration::handleStartupArguments(QStringList(), &store);
     failures += !require(unrelated.outcome
                              == explorerintegration::Outcome::NotHandled,
                          "unrelated startup should not be handled");
 
     const explorerintegration::Result missingArgument =
         explorerintegration::handleStartupArguments(
-            QStringList() << QStringLiteral("--shell-select-left"), &settings);
+            QStringList() << QStringLiteral("--shell-select-left"), &store);
     failures += !requireChineseError(missingArgument,
                                      "missing path should return Chinese error");
 
@@ -79,7 +81,7 @@ int main(int argc, char* argv[])
     const explorerintegration::Result selectedFile =
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-select-left") << leftFile,
-            &settings);
+            &store);
     failures += !require(selectedFile.outcome
                              == explorerintegration::Outcome::SelectedLeft,
                          "existing file should be selected as left");
@@ -92,7 +94,7 @@ int main(int argc, char* argv[])
     const explorerintegration::Result fileComparison =
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-to") << rightFile,
-            &settings);
+            &store);
     failures += !require(fileComparison.outcome
                              == explorerintegration::Outcome::ReadyToCompare
                          && fileComparison.comparisonPaths.size() == 2
@@ -108,7 +110,7 @@ int main(int argc, char* argv[])
     const explorerintegration::Result noSelection =
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-to") << rightFile,
-            &settings);
+            &store);
     failures += !requireChineseError(noSelection,
                                      "missing selection should return Chinese error");
 
@@ -117,7 +119,7 @@ int main(int argc, char* argv[])
     failures += !require(explorerintegration::handleStartupArguments(
                              QStringList() << QStringLiteral("--shell-select-left")
                                            << removedFile,
-                             &settings)
+                             &store)
                              .outcome
                              == explorerintegration::Outcome::SelectedLeft,
                          "temporary file should be selected");
@@ -126,7 +128,7 @@ int main(int argc, char* argv[])
     const explorerintegration::Result staleSelection =
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-to") << rightFile,
-            &settings);
+            &store);
     failures += !requireChineseError(staleSelection,
                                      "stale selection should return Chinese error");
 
@@ -138,7 +140,7 @@ int main(int argc, char* argv[])
     failures += !require(explorerintegration::handleStartupArguments(
                              QStringList() << QStringLiteral("--shell-select-left")
                                            << leftDirectory,
-                             &settings)
+                             &store)
                              .outcome
                              == explorerintegration::Outcome::SelectedLeft,
                          "existing directory should be selected as left");
@@ -147,7 +149,7 @@ int main(int argc, char* argv[])
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-to")
                           << rightDirectory,
-            &settings);
+            &store);
     failures += !require(directoryComparison.outcome
                              == explorerintegration::Outcome::ReadyToCompare,
                          "two directories should be ready to compare");
@@ -155,7 +157,7 @@ int main(int argc, char* argv[])
     const explorerintegration::Result mismatchedTypes =
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-to") << rightFile,
-            &settings);
+            &store);
     failures += !requireChineseError(mismatchedTypes,
                                      "mismatched types should return Chinese error");
 
@@ -163,7 +165,7 @@ int main(int argc, char* argv[])
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-to")
                           << directory.filePath(QStringLiteral("不存在.bin")),
-            &settings);
+            &store);
     failures += !requireChineseError(missingCurrent,
                                      "missing current path should return Chinese error");
 
@@ -171,7 +173,7 @@ int main(int argc, char* argv[])
         explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-select-left") << leftFile
                           << rightFile,
-            &settings);
+            &store);
     failures += !requireChineseError(extraArgument,
                                      "extra argument should return Chinese error");
 
@@ -186,17 +188,17 @@ int main(int argc, char* argv[])
     {
         const auto directPair = explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-selected") << leftFile << rightFile,
-            &settings);
+            &store);
         failures += !require(directPair.outcome == explorerintegration::Outcome::ReadyToCompare
                                  && directPair.comparisonPaths.size() == 2,
                              "direct 2-arg --shell-compare-selected should launch comparison immediately");
 
         const auto firstProc = explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-selected") << leftFile,
-            &settings);
+            &store);
         const auto secondProc = explorerintegration::handleStartupArguments(
             QStringList() << QStringLiteral("--shell-compare-selected") << rightFile,
-            &settings);
+            &store);
         failures += !require(firstProc.outcome == explorerintegration::Outcome::SelectedLeft
                                  && secondProc.outcome == explorerintegration::Outcome::ReadyToCompare
                                  && secondProc.comparisonPaths.size() == 2,

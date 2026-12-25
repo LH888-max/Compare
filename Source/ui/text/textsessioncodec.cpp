@@ -8,6 +8,7 @@
 #include "textpatchdialog.h"
 #include "textreport.h"
 #include "textrulepresetsdialog.h"
+#include "winhandle.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -51,15 +52,14 @@ void setDwmColor(QWidget* widget, DWORD attribute, COLORREF color)
 {
     if (!widget) return;
     typedef HRESULT (WINAPI *DwmSetWindowAttributeFunction)(HWND, DWORD, LPCVOID, DWORD);
-    HMODULE library = LoadLibraryW(L"dwmapi.dll");
+    winraii::ScopedLibrary library = winraii::ScopedLibrary::loadSystem(L"dwmapi.dll");
     if (!library) return;
     DwmSetWindowAttributeFunction function =
         reinterpret_cast<DwmSetWindowAttributeFunction>(
-            GetProcAddress(library, "DwmSetWindowAttribute"));
+            GetProcAddress(library.get(), "DwmSetWindowAttribute"));
     if (function) {
         function(reinterpret_cast<HWND>(widget->winId()), attribute, &color, sizeof(color));
     }
-    FreeLibrary(library);
 }
 #endif
 
