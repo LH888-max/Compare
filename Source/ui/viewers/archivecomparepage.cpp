@@ -42,9 +42,10 @@
 #include <QShortcut>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QTimeZone>
 #include <QToolButton>
-#include <QTreeWidget>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -101,7 +102,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       exportAction_(new QAction(text("导出 JSON..."), this)),
       advancedAction_(new QAction(text("高级规则"), this)),
       pairedResults_(new PairedResultView(this)),
-      treeView_(new QTreeWidget(this)),
+      treeView_(new QTreeView(this)),
       table_(0),
       model_(0),
       taskHost_(new comparetask::AsyncTaskHost(this)),
@@ -174,9 +175,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
         pill->setProperty("filterPill", true);
     }
     treeView_->setObjectName(QStringLiteral("archiveTreeView"));
-    treeView_->setHeaderLabels({text("路径 / 目录"), text("状态"), text("左侧大小"),
-                                text("右侧大小"), text("压缩后"), text("左侧修改时间"),
-                                text("右侧修改时间"), text("方法")});
+    initTreeModel();
     treeView_->setAlternatingRowColors(true);
     treeView_->setUniformRowHeights(true);
     smoothscroll::install(treeView_);
@@ -366,7 +365,18 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &ArchiveComparePage::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &ArchiveComparePage::notifyInputsChanged);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &ArchiveComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &ArchiveComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || differences_.size() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     connect(treeViewButton_, &QToolButton::toggled, this, [this, treeBar](bool treeMode) {
         pairedResults_->setVisible(!treeMode);
         treeBar->setVisible(treeMode);
@@ -377,8 +387,8 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
             rebuildTreeView();
         }
     });
-    connect(expandAllButton_, &QToolButton::clicked, treeView_, &QTreeWidget::expandAll);
-    connect(collapseAllButton_, &QToolButton::clicked, treeView_, &QTreeWidget::collapseAll);
+    connect(expandAllButton_, &QToolButton::clicked, treeView_, &QTreeView::expandAll);
+    connect(collapseAllButton_, &QToolButton::clicked, treeView_, &QTreeView::collapseAll);
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
@@ -413,21 +423,14 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
                 [this](const QModelIndex& current, const QModelIndex&) {
             if (!treeView_->isVisible() || !current.isValid()) return;
             const int diffIdx = current.siblingAtColumn(0).data(Qt::UserRole).toInt();
-            QTreeWidgetItemIterator it(treeView_);
-            while (*it) {
-                if (!(*it)->data(0, Qt::UserRole + 1).toBool()
-                    && (*it)->data(0, Qt::UserRole + 2).toInt() == diffIdx) {
-                    treeView_->setCurrentItem(*it);
-                    treeView_->scrollToItem(*it, QAbstractItemView::PositionAtCenter);
-                    break;
-                }
-                ++it;
-            }
+            selectTreeDiffIndex(diffIdx);
         });
     }
-    connect(treeView_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int) {
-        if (!item || item->data(0, Qt::UserRole + 1).toBool()) return;
-        const int diffIdx = item->data(0, Qt::UserRole + 2).toInt();
+    connect(treeView_, &QTreeView::doubleClicked, this, [this](const QModelIndex& idx) {
+        if (!idx.isValid()) return;
+        const QModelIndex col0 = idx.siblingAtColumn(0);
+        if (col0.data(Qt::UserRole + 1).toBool()) return;
+        const int diffIdx = col0.data(Qt::UserRole + 2).toInt();
         if (diffIdx < 0 || diffIdx >= differences_.size()) return;
         for (int r = 0; r < model_->rowCount(); ++r) {
             if (model_->index(r, 0).data(Qt::UserRole).toInt() == diffIdx) {
@@ -807,7 +810,7 @@ void ArchiveComparePage::startCompare()
     rightNeedsPassword_ = false;
     lastAuthStatus_ = archivecompare::ArchiveAuthStatus::None;
     model_->clearAndReset(&differences_);
-    treeView_->clear();
+    rebuildTreeView();
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取压缩包目录..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);

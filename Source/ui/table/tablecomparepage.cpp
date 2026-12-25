@@ -212,7 +212,21 @@ void TableComparePage::wireSignals()
     auto* gridNextSc = new QShortcut(QKeySequence(Qt::Key_F8), ui_.gridView);
     gridNextSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(gridNextSc, &QShortcut::activated, ui_.gridView, &TableGridView::selectNextDifference);
-    connect(ui_.searchEdit, &QLineEdit::textChanged, this, &TableComparePage::applySearchFilter);
+    searchDebounceTimer_ = new QTimer(this);
+    searchDebounceTimer_->setSingleShot(true);
+    searchDebounceTimer_->setInterval(150);
+    connect(searchDebounceTimer_, &QTimer::timeout, this, [this]() {
+        if (ui_.searchEdit) applySearchFilter(ui_.searchEdit->text());
+    });
+    connect(ui_.searchEdit, &QLineEdit::textChanged, this, [this](const QString& keyword) {
+        const int totalRows = ui_.gridView ? ui_.gridView->totalRowsForMode() : model_->totalRowsForMode();
+        if (!ui_.searchEdit->hasFocus() || totalRows <= 2000) {
+            searchDebounceTimer_->stop();
+            applySearchFilter(keyword);
+        } else {
+            searchDebounceTimer_->start();
+        }
+    });
     connect(ui_.columnsButton, &QToolButton::clicked, this, [this]() {
         showColumnsMenu(ui_.columnsButton->mapToGlobal(QPoint(0, ui_.columnsButton->height())), false, -1);
     });

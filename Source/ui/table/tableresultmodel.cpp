@@ -196,10 +196,14 @@ void TableResultModel::sort(int column, Qt::SortOrder order)
     if (column < 0 || column >= 11) {
         return;
     }
+    if (sorted_ && column == sortColumn_ && order == sortOrder_) {
+        return;
+    }
     beginResetModel();
     sortColumn_ = column;
     sortOrder_ = order;
     sortRows();
+    sorted_ = true;
     endResetModel();
 }
 
@@ -336,6 +340,7 @@ void TableResultModel::rebuildRows()
         }
     }
     sortRows();
+    sorted_ = true;
 }
 
 QVariant TableResultModel::value(const tablecompare::TableDifference& difference, int column) const
@@ -387,6 +392,12 @@ void TableResultModel::sortRows()
             return leftValue < rightValue ? -1 : leftValue > rightValue ? 1 : 0;
         };
         switch (column) {
+        case 0: {
+            const int lk = static_cast<int>(leftDifference.kind) * 2 + (leftDifference.isMinor ? 1 : 0);
+            const int rk = static_cast<int>(rightDifference.kind) * 2 + (rightDifference.isMinor ? 1 : 0);
+            comparison = (lk < rk) ? -1 : (lk > rk ? 1 : 0);
+            break;
+        }
         case 1:
             comparison = compareUnsigned(leftDifference.rowA, rightDifference.rowA);
             break;

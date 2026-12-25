@@ -614,11 +614,12 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
     operationPause_ = pauseGate;
     auto planBox = std::make_shared<folderoperation::Plan>(plan);
     auto resultBox = std::make_shared<folderoperation::Result>();
+    auto lastProgressTickMs = std::make_shared<std::atomic<qint64>>(-1);
     const QString opLeftRoot = plan.leftRoot;
     const QString opRightRoot = plan.rightRoot;
     QPointer<FolderActionExecutor> self(this);
     operationTaskHost_->start(
-        [self, planBox, path, pauseGate, resultBox](
+        [self, planBox, path, pauseGate, resultBox, lastProgressTickMs](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             const auto isCanceled = [&canceled, pauseGate]() {
@@ -656,8 +657,13 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
                     return shouldContinue;
                 },
                 isCanceled,
-                [self, &isCanceled](const folderoperation::Progress& progress) {
+                [self, &isCanceled, lastProgressTickMs](const folderoperation::Progress& progress) {
                     if (isCanceled() || !self) return;
+                    const bool isFinal = progress.operationsTotal > 0
+                        && progress.operationsCompleted >= progress.operationsTotal;
+                    if (!comparetask::AsyncTaskHost::shouldEmitProgress(*lastProgressTickMs, isFinal)) {
+                        return;
+                    }
                     QMetaObject::invokeMethod(
                         self,
                         [self, progress]() {

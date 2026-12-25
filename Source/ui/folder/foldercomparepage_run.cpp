@@ -102,16 +102,21 @@ void FolderComparePage::startCompareInternal(bool bypassScanCache)
                               + text("开始比较：") + left + text(" ↔ ") + right);
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     auto resultBox = std::make_shared<foldercompare::FolderCompareResult>();
+    auto lastProgressTickMs = std::make_shared<std::atomic<qint64>>(-1);
     QPointer<FolderComparePage> self(this);
     compareTaskHost_->start(
-        [self, left, right, options, resultBox, generation](
+        [self, left, right, options, resultBox, lastProgressTickMs, generation](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             *resultBox = foldercompare::compareFolders(
                 left, right, options,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
-                [self, &canceled, generation](const foldercompare::FolderProgress& p) {
+                [self, &canceled, lastProgressTickMs, generation](const foldercompare::FolderProgress& p) {
                     if (canceled.load(std::memory_order_acquire) || !self) return;
+                    const bool isFinal = !p.enumerating && p.filesTotal > 0 && p.filesProcessed >= p.filesTotal;
+                    if (!comparetask::AsyncTaskHost::shouldEmitProgress(*lastProgressTickMs, isFinal)) {
+                        return;
+                    }
                     QMetaObject::invokeMethod(
                         self,
                         [self, p, generation]() {

@@ -598,9 +598,10 @@ void WindowTests::exhaustiveClickableUiAudit()
                 }
                 // Regression: Dark mode FolderMerge table rows must have dark-themed backgrounds (not stale light pastel)
                 if (wfName == QLatin1String("foldermerge")) {
-                    if (auto* tbl = page->findChild<QTableWidget*>()) {
-                        if (tbl->rowCount() > 0 && tbl->item(0, 0)) {
-                            const QColor bg = tbl->item(0, 0)->background().color();
+                    if (auto* tbl = page->findChild<QTableView*>(QStringLiteral("folderMergeResults"))) {
+                        if (tbl->model() && tbl->model()->rowCount() > 0) {
+                            const QBrush bgBrush = tbl->model()->index(0, 0).data(Qt::BackgroundRole).value<QBrush>();
+                            const QColor bg = bgBrush.color();
                             QVERIFY2(!bg.isValid() || bg.lightness() < 110,
                                      qPrintable(QStringLiteral("Dark FolderMerge row has light pastel bg: ") + bg.name()));
                         }

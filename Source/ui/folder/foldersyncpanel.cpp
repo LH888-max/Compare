@@ -1,6 +1,7 @@
 #include "foldersyncpanel.h"
 #include "toggleswitch.h"
 
+#include <QAbstractTableModel>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
@@ -10,7 +11,10 @@
 #include <QMetaObject>
 #include <QPushButton>
 #include <QScrollBar>
-#include <QTreeWidget>
+#include <QStyledItemDelegate>
+#include <QTreeView>
+
+#include <functional>
 
 namespace {
 
@@ -21,7 +25,161 @@ QString text(const char* value)
 
 constexpr qint64 kUiPreviewRenameHashLimit = 32ll * 1024ll * 1024ll;
 
+struct SyncDecisionRow {
+    QString relativePath;
+    QString foldedKey;
+    QString statusText;
+    foldersync::SyncAction effectiveAction = foldersync::NoAction;
+};
+
+QString syncActionLabel(foldersync::SyncAction action)
+{
+    switch (action) {
+    case foldersync::CopyLeftToRight:
+        return text("采用左侧 (A → B)");
+    case foldersync::CopyRightToLeft:
+        return text("采用右侧 (B → A)");
+    default:
+        return text("跳过");
+    }
+}
+
+class SyncActionDelegate final : public QStyledItemDelegate {
+public:
+    explicit SyncActionDelegate(QObject* parent = nullptr)
+        : QStyledItemDelegate(parent)
+    {
+    }
+
+    QWidget* createEditor(QWidget* parent,
+                          const QStyleOptionViewItem&,
+                          const QModelIndex&) const override
+    {
+        auto* combo = new QComboBox(parent);
+        combo->addItem(text("跳过"), static_cast<int>(foldersync::NoAction));
+        combo->addItem(text("采用左侧 (A → B)"), static_cast<int>(foldersync::CopyLeftToRight));
+        combo->addItem(text("采用右侧 (B → A)"), static_cast<int>(foldersync::CopyRightToLeft));
+        connect(combo, QOverload<int>::of(&QComboBox::activated), this,
+                [this, combo](int) {
+            auto* self = const_cast<SyncActionDelegate*>(this);
+            emit self->commitData(combo);
+            emit self->closeEditor(combo);
+        });
+        return combo;
+    }
+
+    void setEditorData(QWidget* editor, const QModelIndex& index) const override
+    {
+        if (auto* combo = qobject_cast<QComboBox*>(editor)) {
+            const int val = index.data(Qt::EditRole).toInt();
+            const int idx = combo->findData(val);
+            combo->setCurrentIndex(idx >= 0 ? idx : 0);
+        }
+    }
+
+    void setModelData(QWidget* editor,
+                      QAbstractItemModel* model,
+                      const QModelIndex& index) const override
+    {
+        if (auto* combo = qobject_cast<QComboBox*>(editor)) {
+            model->setData(index, combo->currentData(), Qt::EditRole);
+        }
+    }
+};
+
 } // namespace
+
+class FolderSyncDecisionModel final : public QAbstractTableModel {
+public:
+    using OverrideCallback = std::function<void(const QString&, foldersync::SyncAction)>;
+
+    explicit FolderSyncDecisionModel(OverrideCallback onOverride, QObject* parent = nullptr)
+        : QAbstractTableModel(parent), onOverride_(std::move(onOverride))
+    {
+    }
+
+    void setRows(QVector<SyncDecisionRow> rows)
+    {
+        beginResetModel();
+        rows_ = std::move(rows);
+        endResetModel();
+    }
+
+    int rowForPath(const QString& relativePath) const
+    {
+        for (int i = 0; i < rows_.size(); ++i) {
+            if (rows_.at(i).relativePath == relativePath) return i;
+        }
+        return -1;
+    }
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : static_cast<int>(rows_.size());
+    }
+
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : 3;
+    }
+
+    Qt::ItemFlags flags(const QModelIndex& index) const override
+    {
+        if (!index.isValid()) return Qt::NoItemFlags;
+        Qt::ItemFlags f = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+        if (index.column() == 2) f |= Qt::ItemIsEditable;
+        return f;
+    }
+
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
+    {
+        if (!index.isValid() || index.row() < 0 || index.row() >= rows_.size()) return {};
+        const SyncDecisionRow& row = rows_.at(index.row());
+        if (role == Qt::EditRole && index.column() == 2) {
+            return static_cast<int>(row.effectiveAction);
+        }
+        if (role != Qt::DisplayRole) return {};
+        switch (index.column()) {
+        case 0: return row.relativePath;
+        case 1: return row.statusText;
+        case 2: return syncActionLabel(row.effectiveAction);
+        default: return {};
+        }
+    }
+
+    bool setData(const QModelIndex& index, const QVariant& value, int role = Qt::EditRole) override
+    {
+        if (role != Qt::EditRole || !index.isValid() || index.column() != 2
+            || index.row() < 0 || index.row() >= rows_.size()) {
+            return false;
+        }
+        const auto chosen = static_cast<foldersync::SyncAction>(value.toInt());
+        if (rows_[index.row()].effectiveAction == chosen) {
+            return false;
+        }
+        rows_[index.row()].effectiveAction = chosen;
+        emit dataChanged(index, index, {Qt::DisplayRole, Qt::EditRole});
+        if (onOverride_) {
+            onOverride_(rows_.at(index.row()).foldedKey, chosen);
+        }
+        return true;
+    }
+
+    QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override
+    {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
+        switch (section) {
+        case 0: return text("冲突文件");
+        case 1: return text("状态");
+        case 2: return text("裁决方式");
+        default: return {};
+        }
+    }
+
+private:
+    QVector<SyncDecisionRow> rows_;
+    OverrideCallback onOverride_;
+};
 
 FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     : QWidget(parent),
@@ -30,7 +188,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
       acceptButton_(new QPushButton(text("接受预览"), this)),
       cancelPreviewButton_(new QPushButton(text("取消预览"), this)),
       syncNowButton_(new QPushButton(text("立即同步"), this)),
-      decisionTree_(new QTreeWidget(this)),
+      decisionTree_(new QTreeView(this)),
       conflictBar_(new QWidget(this)),
       backupCheck_(new ToggleSwitch(text("覆盖或删除前自动版本化备份（.compare_backup）"), this))
 {
@@ -52,8 +210,18 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     summaryLabel_->setWordWrap(true);
     syncNowButton_->setEnabled(false);
 
-    decisionTree_->setColumnCount(3);
-    decisionTree_->setHeaderLabels({text("冲突文件"), text("状态"), text("裁决方式")});
+    decisionModel_ = new FolderSyncDecisionModel(
+        [this](const QString& key, foldersync::SyncAction chosen) {
+            overrides_.insert(key, chosen);
+            QMetaObject::invokeMethod(this, &FolderSyncPanel::rebuildPreview, Qt::QueuedConnection);
+        },
+        this);
+    decisionTree_->setModel(decisionModel_);
+    decisionTree_->setItemDelegateForColumn(2, new SyncActionDelegate(decisionTree_));
+    decisionTree_->setEditTriggers(QAbstractItemView::CurrentChanged
+                                   | QAbstractItemView::SelectedClicked
+                                   | QAbstractItemView::DoubleClicked
+                                   | QAbstractItemView::EditKeyPressed);
     decisionTree_->setRootIsDecorated(false);
     decisionTree_->setUniformRowHeights(true);
     decisionTree_->setMaximumHeight(130);
@@ -233,42 +401,31 @@ void FolderSyncPanel::rebuildPreview()
 
     const int prevScroll = decisionTree_->verticalScrollBar()
         ? decisionTree_->verticalScrollBar()->value() : 0;
-    const QString prevCurrentKey = decisionTree_->currentItem()
-        ? decisionTree_->currentItem()->text(0) : QString();
-    decisionTree_->clear();
-    QTreeWidgetItem* restoreItem = nullptr;
-    int conflictItemsCount = 0;
+    const QModelIndex curIdx = decisionTree_->currentIndex();
+    const QString prevCurrentKey = curIdx.isValid()
+        ? curIdx.siblingAtColumn(0).data(Qt::DisplayRole).toString() : QString();
+    QVector<SyncDecisionRow> decisionRows;
     for (const foldersync::SyncDecisionItem& item : plan.items) {
         if (item.defaultAction != foldersync::Conflict) continue;
-        ++conflictItemsCount;
-        auto* row = new QTreeWidgetItem(decisionTree_);
-        row->setText(0, item.relativePath);
-        if (!prevCurrentKey.isEmpty() && item.relativePath == prevCurrentKey) {
-            restoreItem = row;
-        }
-        row->setText(1, foldercompare::statusName(item.status));
-        auto* combo = new QComboBox(decisionTree_);
-        combo->addItem(text("跳过"), static_cast<int>(foldersync::NoAction));
-        combo->addItem(text("采用左侧 (A → B)"), static_cast<int>(foldersync::CopyLeftToRight));
-        combo->addItem(text("采用右侧 (B → A)"), static_cast<int>(foldersync::CopyRightToLeft));
-        const int targetVal = item.overridden
-            ? static_cast<int>(item.effectiveAction)
-            : static_cast<int>(foldersync::NoAction);
-        const int idx = combo->findData(targetVal);
-        combo->setCurrentIndex(idx >= 0 ? idx : 0);
-        const QString key = item.relativePath.toCaseFolded();
-        connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-                [this, combo, key](int) {
-            const auto chosen = static_cast<foldersync::SyncAction>(combo->currentData().toInt());
-            overrides_.insert(key, chosen);
-            QMetaObject::invokeMethod(this, &FolderSyncPanel::rebuildPreview, Qt::QueuedConnection);
+        const foldersync::SyncAction eff = item.overridden
+            ? item.effectiveAction
+            : foldersync::NoAction;
+        decisionRows.append(SyncDecisionRow{
+            item.relativePath,
+            item.relativePath.toCaseFolded(),
+            foldercompare::statusName(item.status),
+            eff
         });
-        decisionTree_->setItemWidget(row, 2, combo);
     }
+    const int conflictItemsCount = decisionRows.size();
+    decisionModel_->setRows(std::move(decisionRows));
     conflictBar_->setVisible(conflictItemsCount > 0);
     decisionTree_->setVisible(conflictItemsCount > 0);
-    if (restoreItem) {
-        decisionTree_->setCurrentItem(restoreItem);
+    if (!prevCurrentKey.isEmpty()) {
+        const int restoreRow = decisionModel_->rowForPath(prevCurrentKey);
+        if (restoreRow >= 0) {
+            decisionTree_->setCurrentIndex(decisionModel_->index(restoreRow, 0));
+        }
     }
     if (decisionTree_->verticalScrollBar()) {
         decisionTree_->verticalScrollBar()->setValue(prevScroll);

@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
-  "generated_at": "2026-12-25T23:23:47",
-  "total_violations": 35,
+  "generated_at": "2026-12-25T23:36:36",
+  "total_violations": 5,
   "rules": {
     "UI_DOUBLE_STYLESHEET": {
       "batch": "Batch-1",
@@ -20,12 +20,12 @@
     },
     "UI_LARGE_VIEW_NON_VIRTUAL": {
       "batch": "Batch-4",
-      "baseline_count": 19,
+      "baseline_count": 0,
       "target_count": 0
     },
     "UI_DATA_HOT_ALLOC_OR_IO": {
       "batch": "Batch-4",
-      "baseline_count": 11,
+      "baseline_count": 0,
       "target_count": 0
     },
     "CHUNKS_PER_CALL_OPEN_CLOSE": {
@@ -76,195 +76,15 @@
   },
   "findings": [
     {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 33,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 124,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 316,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldermergepage_workflow.cpp",
-      "line": 30,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldersyncpanel.cpp",
-      "line": 13,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldersyncpanel.cpp",
-      "line": 33,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.cpp",
-      "line": 47,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.cpp",
-      "line": 104,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.cpp",
-      "line": 380,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.cpp",
-      "line": 381,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.cpp",
-      "line": 428,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage_extract.cpp",
-      "line": 44,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage_tree.cpp",
-      "line": 15,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldermergepage.h",
-      "line": 21,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldermergepage.h",
-      "line": 187,
-      "detail": "non-virtual QTableWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldersyncpanel.h",
-      "line": 17,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/folder/foldersyncpanel.h",
-      "line": 65,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.h",
-      "line": 32,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_LARGE_VIEW_NON_VIRTUAL",
-      "path": "Source/ui/viewers/archivecomparepage.h",
-      "line": 187,
-      "detail": "non-virtual QTreeWidget in high-row-count workflow view"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 292,
-      "detail": "hot-path allocation/IO 'QFileInfo(' inside data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 296,
-      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 297,
-      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 310,
-      "detail": "hot-path allocation/IO 'QFileInfo(' inside data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 317,
-      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 319,
-      "detail": "hot-path allocation/IO 'formatTimestampMs(' inside data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 609,
-      "detail": "hot-path '.toCaseFolded(' in helper effectiveSyncAction() called from data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 623,
-      "detail": "hot-path 'formatTimestampMs(' in helper value() called from data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/folder/folderresultmodel.cpp",
-      "line": 624,
-      "detail": "hot-path 'formatTimestampMs(' in helper value() called from data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/table/tablegridmodel.cpp",
-      "line": 22,
-      "detail": "hot-path 'QRegularExpression' in helper alignedNumeric() called from data()/paintEvent()"
-    },
-    {
-      "rule": "UI_DATA_HOT_ALLOC_OR_IO",
-      "path": "Source/ui/table/tablegridmodel.cpp",
-      "line": 24,
-      "detail": "hot-path 'QRegularExpression' in helper alignedNumeric() called from data()/paintEvent()"
-    },
-    {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
       "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 504,
+      "line": 507,
       "detail": "prevConflictAct missing Qt::WidgetWithChildrenShortcut"
     },
     {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
       "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 508,
+      "line": 511,
       "detail": "nextConflictAct missing Qt::WidgetWithChildrenShortcut"
     },
     {

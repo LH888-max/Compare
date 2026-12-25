@@ -56,6 +56,7 @@ public:
     using ProgressHandler = std::function<void(int current, int total, const QString& message)>;
 
     static constexpr qint64 kProgressThrottleIntervalMs = 33;
+    static bool shouldEmitProgress(std::atomic<qint64>& lastTickMs, bool isFinal = false);
 
     explicit AsyncTaskHost(QObject* parent = nullptr);
     ~AsyncTaskHost() override;

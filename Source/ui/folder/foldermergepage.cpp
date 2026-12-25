@@ -30,8 +30,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QSizePolicy>
-#include <QTableWidget>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -121,7 +120,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
       hiddenCheck_(new ToggleSwitch(text("包含隐藏文件"), this)),
       summaryLabel_(nullptr),
       progressBar_(nullptr),
-      table_(new QTableWidget(this)),
+      table_(new QTableView(this)),
       taskHost_(new comparetask::AsyncTaskHost(this))
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
@@ -259,19 +258,15 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         }
     });
 
-    table_->setColumnCount(9);
+    initTableModel();
     emptyOverlay_ = new EmptyStateOverlay(table_->viewport());
     emptyOverlay_->setIcon(apptheme::IconId::FolderMerge);
     emptyOverlay_->setTitle(text("开始三方文件夹合并"));
     emptyOverlay_->setDescription(text("拖入左侧、基准与右侧文件夹，分析目录差异并选择保留策略后安全合并输出"));
     emptyOverlay_->setAction(text("选择左侧文件夹"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(table_->viewport());
-    table_->setHorizontalHeaderLabels({
-        text("相对路径"), text("三方状态"), text("采用选择"),
-        text("左侧大小"), text("基准大小"), text("右侧大小"),
-        text("左侧修改时间"), text("基准修改时间"), text("右侧修改时间")
-    });
     table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     table_->verticalHeader()->setDefaultSectionSize(26);
     table_->setAlternatingRowColors(true);
     QHeaderView* hh = table_->horizontalHeader();
@@ -293,9 +288,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     table_->setObjectName(QStringLiteral("folderMergeResults"));
     table_->setToolTip(text("支持多选批量裁决；双击文本冲突行可直达三方文本合并，二进制文件将打开对比视图"));
     const auto openRowAction = [this](int row) {
-        if (row < 0 || row >= table_->rowCount()) return;
-        QTableWidgetItem* pathItem = table_->item(row, 0);
-        const int entryIdx = pathItem ? pathItem->data(Qt::UserRole).toInt() : -1;
+        const int entryIdx = entryIndexAtRow(row);
         if (entryIdx < 0 || entryIdx >= entries_.size()) return;
         const foldermerge::MergeEntry& e = entries_.at(entryIdx);
         if (e.leftPath.isEmpty() && e.rightPath.isEmpty() && e.basePath.isEmpty()) return;
@@ -313,8 +306,8 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         const QString outFile = outRoot.isEmpty() ? QString() : QDir(outRoot).filePath(e.relativePath);
         emit openTextMergeRequested(e.basePath, e.leftPath, e.rightPath, outFile, e.relativePath);
     };
-    QObject::connect(table_, &QTableWidget::cellDoubleClicked, this, [openRowAction](int row, int) {
-        openRowAction(row);
+    QObject::connect(table_, &QTableView::doubleClicked, this, [openRowAction](const QModelIndex& idx) {
+        if (idx.isValid()) openRowAction(idx.row());
     });
     table_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(table_, &QWidget::customContextMenuRequested, this, [this, openRowAction](const QPoint& pos) {
@@ -323,8 +316,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         if (table_->selectionModel() && !table_->selectionModel()->isRowSelected(idx.row(), QModelIndex())) {
             table_->selectRow(idx.row());
         }
-        QTableWidgetItem* pathItem = table_->item(idx.row(), 0);
-        const int entryIdx = pathItem ? pathItem->data(Qt::UserRole).toInt() : -1;
+        const int entryIdx = entryIndexAtRow(idx.row());
         const bool isBin = entryIdx >= 0 && entryIdx < entries_.size()
             && isBinaryMergeEntry(entries_.at(entryIdx));
         QMenu menu(table_);
@@ -343,7 +335,8 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         auto* enterSc = new QShortcut(QKeySequence(key), table_);
         enterSc->setContext(Qt::WidgetWithChildrenShortcut);
         connect(enterSc, &QShortcut::activated, this, [this, openRowAction]() {
-            if (table_->currentRow() >= 0) openRowAction(table_->currentRow());
+            const int curRow = table_->currentIndex().row();
+            if (curRow >= 0) openRowAction(curRow);
         });
     }
 
@@ -427,7 +420,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         if (!entries_.isEmpty()) {
             entries_.clear();
             lastSkippedSymlinks_ = 0;
-            table_->setRowCount(0);
+            rebuildTable();
             executeButton_->setEnabled(false);
             executeAction_->setEnabled(false);
             updateChoiceButtons();
@@ -470,7 +463,18 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     connect(skipChoiceButton_, &QPushButton::clicked, this, &FolderMergePage::chooseSkip);
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) { rebuildTable(); });
-    connect(filterEdit_, &QLineEdit::textChanged, this, [this](const QString&) { rebuildTable(); });
+    auto* filterTimer = new QTimer(this);
+    filterTimer->setSingleShot(true);
+    filterTimer->setInterval(150);
+    connect(filterTimer, &QTimer::timeout, this, [this]() { rebuildTable(); });
+    connect(filterEdit_, &QLineEdit::textChanged, this, [this, filterTimer](const QString&) {
+        if (!filterEdit_->hasFocus() || entries_.size() <= 1000) {
+            filterTimer->stop();
+            rebuildTable();
+        } else {
+            filterTimer->start();
+        }
+    });
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(focusFilterSc, &QShortcut::activated, this, [this]() {
@@ -480,14 +484,13 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         }
     });
     const auto jumpConflict = [this](int dir) {
-        const int rows = table_->rowCount();
+        const int rows = table_->model() ? table_->model()->rowCount() : 0;
         if (rows <= 0) return;
-        const int rawCur = table_->currentRow();
+        const int rawCur = table_->currentIndex().row();
         const int start = (rawCur < 0) ? (dir > 0 ? -1 : rows) : rawCur;
         for (int step = 1; step <= rows; ++step) {
             const int r = (start + dir * step + rows * 2) % rows;
-            const QTableWidgetItem* item = table_->item(r, 0);
-            const int ei = item ? item->data(Qt::UserRole).toInt() : -1;
+            const int ei = entryIndexAtRow(r);
             if (ei >= 0 && ei < entries_.size()
                 && (entries_.at(ei).choice == foldermerge::Unresolved
                     || entries_.at(ei).status == foldermerge::Conflict
@@ -495,7 +498,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
                     || entries_.at(ei).status == foldermerge::DeleteConflict
                     || entries_.at(ei).status == foldermerge::ReadError)) {
                 table_->selectRow(r);
-                table_->scrollToItem(table_->item(r, 0));
+                table_->scrollTo(table_->model()->index(r, 0));
                 return;
             }
         }
@@ -565,9 +568,10 @@ void FolderMergePage::setRunning(bool running)
 
 void FolderMergePage::updateChoiceButtons()
 {
+    const int rowCount = table_->model() ? table_->model()->rowCount() : 0;
     const bool hasSelection = !busy()
         && !entries_.isEmpty()
-        && table_->rowCount() > 0
+        && rowCount > 0
         && table_->selectionModel()
         && !table_->selectionModel()->selectedRows().isEmpty();
     leftChoiceButton_->setEnabled(hasSelection);

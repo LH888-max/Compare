@@ -138,6 +138,7 @@ private:
     comparetask::AsyncTaskHost* taskHost_ = nullptr;
     TableSheetCoordinator* sheets_ = nullptr;
     TableEditAndExportController* editor_ = nullptr;
+    QTimer* searchDebounceTimer_ = nullptr;
 
     tablecompare::TableCompareOptions lastOptions_;
     tablecompare::TableCompareResult lastResult_;

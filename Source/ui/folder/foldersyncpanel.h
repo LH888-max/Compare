@@ -14,7 +14,8 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
-class QTreeWidget;
+class QTreeView;
+class FolderSyncDecisionModel;
 
 class FolderSyncPanel : public QWidget {
     Q_OBJECT
@@ -62,7 +63,8 @@ private:
     QPushButton* acceptButton_ = nullptr;
     QPushButton* cancelPreviewButton_ = nullptr;
     QPushButton* syncNowButton_ = nullptr;
-    QTreeWidget* decisionTree_ = nullptr;
+    QTreeView* decisionTree_ = nullptr;
+    FolderSyncDecisionModel* decisionModel_ = nullptr;
     QWidget* conflictBar_ = nullptr;
     QCheckBox* backupCheck_ = nullptr;
 

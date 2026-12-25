@@ -9,7 +9,7 @@
 #include <QColor>
 #include <QFont>
 #include <QPalette>
-#include <QRegularExpression>
+#include <QStringView>
 
 #include <algorithm>
 
@@ -17,13 +17,100 @@ using tableui::columnsText;
 using tableui::rowText;
 using tableui::text;
 
-static bool alignedNumeric(const QString& value)
+static bool isAsciiDigit(QChar c)
 {
-    static const QRegularExpression numberPattern(
-        QStringLiteral("^\\s*[¥￥$€£]?[-+]?(?:\\d{1,3}(?:,\\d{3})*|\\d+)(?:\\.\\d+)?%?\\s*$"));
-    static const QRegularExpression datePattern(
-        QStringLiteral("^\\s*\\d{1,4}[-/.年]\\d{1,2}[-/.月]\\d{1,2}日?(?:[ T]\\d{1,2}:\\d{2}(?::\\d{2})?)?\\s*$"));
-    return numberPattern.match(value).hasMatch() || datePattern.match(value).hasMatch();
+    const ushort u = c.unicode();
+    return u >= '0' && u <= '9';
+}
+
+static bool alignedNumeric(QStringView raw)
+{
+    const QStringView s = raw.trimmed();
+    const qsizetype n = s.size();
+    if (n == 0 || n > 48) {
+        return false;
+    }
+
+    // 1. Numeric / currency / percentage: [¥￥$€£]?[-+]?(digits | 1-3(,\d{3})*)(.\d+)?%?
+    {
+        qsizetype i = 0;
+        const QChar c0 = s.at(0);
+        if (c0 == QLatin1Char('$') || c0 == QChar(0x00A5) || c0 == QChar(0xFFE5)
+            || c0 == QChar(0x20AC) || c0 == QChar(0x00A3)) {
+            ++i;
+        }
+        if (i < n && (s.at(i) == QLatin1Char('+') || s.at(i) == QLatin1Char('-'))) {
+            ++i;
+        }
+        qsizetype intDigits = 0;
+        bool hasComma = false;
+        bool commaValid = true;
+        qsizetype groupDigits = 0;
+        bool firstGroup = true;
+        while (i < n) {
+            const QChar ch = s.at(i);
+            if (isAsciiDigit(ch)) {
+                ++intDigits;
+                ++groupDigits;
+                ++i;
+            } else if (ch == QLatin1Char(',')) {
+                if (firstGroup) {
+                    if (groupDigits < 1 || groupDigits > 3) { commaValid = false; break; }
+                    firstGroup = false;
+                } else if (groupDigits != 3) {
+                    commaValid = false;
+                    break;
+                }
+                hasComma = true;
+                groupDigits = 0;
+                ++i;
+            } else {
+                break;
+            }
+        }
+        if (hasComma && groupDigits != 3) commaValid = false;
+        if (commaValid && intDigits > 0) {
+            bool ok = true;
+            if (i < n && s.at(i) == QLatin1Char('.')) {
+                ++i;
+                qsizetype fracDigits = 0;
+                while (i < n && isAsciiDigit(s.at(i))) { ++fracDigits; ++i; }
+                if (fracDigits == 0) ok = false;
+            }
+            if (ok && i < n && s.at(i) == QLatin1Char('%')) {
+                ++i;
+            }
+            if (ok && i == n) {
+                return true;
+            }
+        }
+    }
+
+    // 2. Date / datetime: d{1,4}[-/.年]d{1,2}[-/.月]d{1,2}日?([ T]d{1,2}:d{2}(:d{2})?)?
+    qsizetype i = 0;
+    const auto readDigits = [&](qsizetype minLen, qsizetype maxLen) -> bool {
+        qsizetype count = 0;
+        while (i < n && isAsciiDigit(s.at(i)) && count < maxLen) { ++count; ++i; }
+        return count >= minLen && (i >= n || !isAsciiDigit(s.at(i)));
+    };
+    const auto isDateSep1 = [](QChar c) {
+        return c == QLatin1Char('-') || c == QLatin1Char('/') || c == QLatin1Char('.') || c == QChar(0x5E74);
+    };
+    const auto isDateSep2 = [](QChar c) {
+        return c == QLatin1Char('-') || c == QLatin1Char('/') || c == QLatin1Char('.') || c == QChar(0x6708);
+    };
+    if (!readDigits(1, 4) || i >= n || !isDateSep1(s.at(i++))) return false;
+    if (!readDigits(1, 2) || i >= n || !isDateSep2(s.at(i++))) return false;
+    if (!readDigits(1, 2)) return false;
+    if (i < n && s.at(i) == QChar(0x65E5)) ++i;
+    if (i == n) return true;
+    if (s.at(i) != QLatin1Char(' ') && s.at(i) != QLatin1Char('T')) return false;
+    ++i;
+    if (!readDigits(1, 2) || i >= n || s.at(i++) != QLatin1Char(':')) return false;
+    if (!readDigits(2, 2)) return false;
+    if (i == n) return true;
+    if (s.at(i++) != QLatin1Char(':')) return false;
+    return readDigits(2, 2) && i == n;
 }
 
 const tablecompare::TableDifference* TableGridDataset::rowAt(int visualRow) const

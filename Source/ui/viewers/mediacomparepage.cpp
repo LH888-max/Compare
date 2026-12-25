@@ -33,6 +33,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -238,7 +239,18 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     connect(leftEdit_, &QLineEdit::textChanged, this, &MediaComparePage::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &MediaComparePage::notifyInputsChanged);
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &MediaComparePage::notifyInputsChanged);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &MediaComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &MediaComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || model_->rowCount() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     connect(leftButton_, &QPushButton::clicked, this, &MediaComparePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &MediaComparePage::browseRight);
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {

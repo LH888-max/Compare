@@ -38,6 +38,7 @@
 #include <QSpinBox>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -326,7 +327,18 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     connect(exportButton_, &QPushButton::clicked, this, &RegistryComparePage::exportReport);
     connect(exportPatchButton_, &QPushButton::clicked, this, &RegistryComparePage::exportPatch);
     connect(swapButton_, &QToolButton::clicked, this, &RegistryComparePage::swapSides);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &RegistryComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &RegistryComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || model_->rowCount() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     auto setRegistryFilter = [this](int mode) {
         filterMode_ = mode;
         allButton_->setChecked(mode == 0);

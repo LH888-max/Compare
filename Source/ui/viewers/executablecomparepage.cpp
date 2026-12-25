@@ -31,6 +31,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -265,7 +266,18 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
         });
     }
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableComparePage::notifyInputsChanged);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &ExecutableComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &ExecutableComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || model_->rowCount() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     connect(leftButton_, &QPushButton::clicked, this, &ExecutableComparePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ExecutableComparePage::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ExecutableComparePage::startCompare);
