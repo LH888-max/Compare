@@ -14,6 +14,7 @@
 #include <memory>
 
 class DropOverlay;
+class ExternalChangeBanner;
 class FolderChildNavigator;
 class IWorkflowPage;
 class QCloseEvent;
@@ -29,6 +30,7 @@ class QStackedWidget;
 class QTabBar;
 class QTimer;
 class QWidget;
+class SplitSessionView;
 class TabSessionStore;
 class TitleBar;
 class ToastWidget;
@@ -44,6 +46,7 @@ class CompareWindow : public QMainWindow {
     Q_PROPERTY(QString accentHex READ accentHex NOTIFY themeChanged)
     Q_PROPERTY(QString accentSoftHex READ accentSoftHex NOTIFY themeChanged)
     Q_PROPERTY(QString accentFgHex READ accentFgHex NOTIFY themeChanged)
+    Q_PROPERTY(QVariantMap themeTokens READ themeTokens NOTIFY themeChanged)
 
 public:
     explicit CompareWindow(QWidget* parent = nullptr);
@@ -56,8 +59,10 @@ public:
     QString accentHex() const;
     QString accentSoftHex() const;
     QString accentFgHex() const;
+    QVariantMap themeTokens() const;
     Q_INVOKABLE void setThemeMode(const QString& mode);
     Q_INVOKABLE void openCmdPalette();
+    Q_INVOKABLE bool checkActiveExternalChanges();
     bool openStartupArguments(const QStringList& arguments);
     bool openExplorerComparison(const QStringList& paths);
     bool saveCurrentSessionFile(const QString& path, bool saveAsCopy, QString* error);
@@ -83,6 +88,8 @@ public:
     Q_INVOKABLE CompareWindow* openNewWindow();
     Q_INVOKABLE bool saveActiveSessionAsDefault();
     Q_INVOKABLE bool resetActiveSessionDefault();
+    Q_INVOKABLE bool toggleSplitSession(int index = -1);
+    Q_INVOKABLE bool isSplitViewActive() const;
     bool detachSessionToNewWindow(int index, const QPoint& globalPos = QPoint());
 
 signals:
@@ -165,6 +172,9 @@ private:
     void clearStatus();
     QLabel* activeStatusLabel() const;
     void applyStyle();
+    void refreshExternalFileSnapshot(const QString& sessionId);
+    QWidget* focusedOrPrimaryWorkflowPage() const;
+    QString sessionDisplayTitle(int index) const;
 
     TabSessionStore* store_ = nullptr;
     WindowMenuActionBinder* menuBinder_ = nullptr;
@@ -177,15 +187,18 @@ private:
     TitleBar* titleBar_ = nullptr;
     QTabBar* sessionTabs_ = nullptr;
     QStackedWidget* workflowStack_ = nullptr;
+    SplitSessionView* splitView_ = nullptr;
     QWidget* workbenchPage_ = nullptr;
     bool synchronizingSessionTabs_ = false;
     bool restoringSessionState_ = false;
     bool closePending_ = false;
     bool nativeStyleApplied_ = false;
     DropOverlay* dropOverlay_ = nullptr;
+    ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;
     int tabSpinnerAngle_ = 0;
+    QTimer* externalCheckTimer_ = nullptr;
     QTimer* statusRestoreTimer_ = nullptr;
     QPointer<QLabel> savedStatusLabel_;
     QString savedStatusText_;

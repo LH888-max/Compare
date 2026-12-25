@@ -1,5 +1,7 @@
 #include "test_comparewindow.h"
 #include "bfc_ui_test_support.h"
+#include "homepagewidget.h"
+#include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include <QCryptographicHash>
 #include <QFontMetrics>
@@ -61,12 +63,12 @@ void WindowTests::tabRestore()
         QStringLiteral("multi-tab.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     firstLeft->setCurrentText(QStringLiteral("C:/sessions/dirty-left.txt"));
     QCoreApplication::processEvents();
-    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     nextMessageBox(QMessageBox::No);
     tabs->tabCloseRequested(1);
     QCOMPARE(tabs->count(), 2);
@@ -82,7 +84,7 @@ void WindowTests::tabRestore()
     QVERIFY(tabs->tabText(0) != tabs->tabText(1));
     secondLeft->setCurrentText(QStringLiteral("C:/sessions/non-active-dirty.txt"));
     QCoreApplication::processEvents();
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     nextMessageBox(QMessageBox::No);
     tabs->tabCloseRequested(0);
     QCOMPARE(tabs->count(), 2);
@@ -107,7 +109,7 @@ void WindowTests::tabRestore()
     QCOMPARE(restoredStack->currentWidget()->findChild<QComboBox*>(
                  QStringLiteral("textLeftPath"))->currentText(),
              QStringLiteral("C:/sessions/first-left.txt"));
-    TextCompareDialog* restoredText = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredText = qobject_cast<TextComparePage*>(
         restoredStack->currentWidget());
     QVERIFY(restoredText != 0);
     const texttask::TextSessionState restoredState = restoredText->sessionState();
@@ -140,7 +142,7 @@ void WindowTests::inlineSave()
         QStringLiteral("workflowStack"));
     QVERIFY(tabs != 0);
     QVERIFY(stack != 0);
-    TextCompareDialog* page = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    TextComparePage* page = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(page != 0);
     QComboBox* leftPathEdit = page->findChild<QComboBox*>(
         QStringLiteral("textLeftPath"));
@@ -166,7 +168,7 @@ void WindowTests::inlineSave()
     QString error;
     const QString workspacePath = directory.filePath(QStringLiteral("baseline.bfcworkspace"));
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     editButton->click();
     QVERIFY(!leftEditor->isReadOnly());
@@ -177,9 +179,9 @@ void WindowTests::inlineSave()
     QCOMPARE(page->textBookmarks().size(), 1);
     QCOMPARE(page->textBookmarks().constFirst().first, 2);
     QCOMPARE(page->textBookmarks().constFirst().second, quint64(1));
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     QFile workspaceFile(workspacePath);
     QVERIFY(workspaceFile.open(QIODevice::ReadOnly));
@@ -254,24 +256,24 @@ void WindowTests::inlineSave()
         QStringLiteral("sessionTabs"));
     QVERIFY(optionalStack != 0);
     QVERIFY(optionalTabs != 0);
-    TextCompareDialog* optionalPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* optionalPage = qobject_cast<TextComparePage*>(
         optionalStack->currentWidget());
     QVERIFY(optionalPage != 0);
     QVERIFY(optionalPage->textBookmarks().isEmpty());
     QCOMPARE(optionalPage->findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))
                  ->value(),
              10000);
-    QVERIFY(!optionalTabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!optionalTabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     window.launchWorkflow(QStringLiteral("text"));
     QCOMPARE(tabs->count(), 2);
-    TextCompareDialog* secondPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* secondPage = qobject_cast<TextComparePage*>(
         stack->currentWidget());
     QVERIFY(secondPage != 0);
     QVERIFY(secondPage->textBookmarks().isEmpty());
     tabs->setCurrentIndex(0);
     QCoreApplication::processEvents();
-    QCOMPARE(qobject_cast<TextCompareDialog*>(stack->currentWidget()), page);
+    QCOMPARE(qobject_cast<TextComparePage*>(stack->currentWidget()), page);
     QCOMPARE(page->textBookmarks().size(), 1);
     tabs->tabCloseRequested(1);
     QCOMPARE(tabs->count(), 1);
@@ -280,7 +282,7 @@ void WindowTests::inlineSave()
     leftEditor->insertPlainText(QString::fromUtf8("主窗格修改"));
     QCoreApplication::processEvents();
     QVERIFY(page->hasUnsavedChanges());
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     QString promptTitle;
     QString promptMessage;
@@ -294,7 +296,7 @@ void WindowTests::inlineSave()
     saveLeft->click();
     QCoreApplication::processEvents();
     QVERIFY(!page->hasUnsavedChanges());
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QFile saved(leftPath);
     QVERIFY(saved.open(QIODevice::ReadOnly));
     QVERIFY(QString::fromUtf8(saved.readAll()).endsWith(QString::fromUtf8("主窗格修改")));
@@ -306,7 +308,7 @@ void WindowTests::inlineSave()
     QStackedWidget* restoredStack = restored.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(restoredStack != 0);
-    TextCompareDialog* restoredPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredPage = qobject_cast<TextComparePage*>(
         restoredStack->currentWidget());
     QVERIFY(restoredPage != 0);
     QCOMPARE(restoredPage->textBookmarks().size(), 1);
@@ -352,7 +354,7 @@ void WindowTests::binaryTabs()
     const QString path = directory.filePath(QStringLiteral("binary-tabs.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     HexViewWidget* leftHex = page1->findChild<HexViewWidget*>(QStringLiteral("leftHexView"));
     QVERIFY(leftHex != 0);
     QVERIFY(QMetaObject::invokeMethod(leftHex,
@@ -361,14 +363,14 @@ void WindowTests::binaryTabs()
                                       Q_ARG(quint64, 16)));
     QVERIFY(QMetaObject::invokeMethod(page1, "toggleBookmark",
                                       Qt::DirectConnection));
-    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY(QMetaObject::invokeMethod(page1, "clearBookmarks",
                                       Qt::DirectConnection));
-    QVERIFY(tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QVERIFY2(window.saveWorkspaceFile(path, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(1).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(1).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QJsonArray entries = QJsonDocument::fromJson(file.readAll())
@@ -482,7 +484,7 @@ void WindowTests::binaryClose()
     leftHex->clearView();
     window.launchWorkflow(QStringLiteral("text"));
     QWidget* firstTextPage = stack->currentWidget();
-    TextCompareDialog* firstTextDialog = qobject_cast<TextCompareDialog*>(firstTextPage);
+    TextComparePage* firstTextDialog = qobject_cast<TextComparePage*>(firstTextPage);
     QVERIFY(firstTextDialog != 0);
     QPushButton* firstCancelButton = firstTextPage->findChild<QPushButton*>(
         QStringLiteral("textCancelButton"));
@@ -490,7 +492,7 @@ void WindowTests::binaryClose()
     QVERIFY(!firstTextDialog->isComparisonRunning());
     window.launchWorkflow(QStringLiteral("text"));
     QWidget* secondTextPage = stack->currentWidget();
-    TextCompareDialog* secondTextDialog = qobject_cast<TextCompareDialog*>(secondTextPage);
+    TextComparePage* secondTextDialog = qobject_cast<TextComparePage*>(secondTextPage);
     QVERIFY(secondTextPage != firstTextPage);
     QVERIFY(secondTextDialog != 0);
     QPushButton* secondCancelButton = secondTextPage->findChild<QPushButton*>(
@@ -563,7 +565,7 @@ void WindowTests::dirtyReplace()
     const QString targetSaved = directory.filePath(QStringLiteral("target-saved.bfcsession"));
     QVERIFY2(target.saveCurrentSessionFile(targetSaved, true, &error), qPrintable(error));
     leftPath->setCurrentText(QStringLiteral("C:/sessions/keep-dirty.txt"));
-    QVERIFY(tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     nextMessageBox(QMessageBox::No);
     error = QStringLiteral("not-cleared");
@@ -575,7 +577,7 @@ void WindowTests::dirtyReplace()
     nextMessageBox(QMessageBox::Yes);
     QVERIFY2(target.loadWorkspaceFile(path, &error), qPrintable(error));
     QCOMPARE(tabs->count(), 1);
-    QVERIFY(!tabs->tabText(0).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
     QCOMPARE(target.findChild<QComboBox*>(QStringLiteral("textLeftPath"))
                  ->currentText(),
              QString());
@@ -651,7 +653,7 @@ void WindowTests::startupRestore()
     const QString sessionPath = directory.filePath(QStringLiteral("startup.bfcsession"));
     QString error;
     QVERIFY2(bincompare::saveWorkflowSession(sessionPath, session, &error), qPrintable(error));
-    if (auto* folderPage = window.findChild<FolderCompareDialog*>()) {
+    if (auto* folderPage = window.findChild<FolderComparePage*>()) {
         QTRY_VERIFY(!folderPage->busy());
     }
     QVERIFY(window.openStartupArguments(QStringList() << sessionPath));
@@ -688,7 +690,7 @@ void WindowTests::startupRestore()
              QDir::toNativeSeparators(mergeLeft));
     QCOMPARE(mergePage->findChild<QLineEdit*>(QStringLiteral("rightPathEdit"))->text(),
              QDir::toNativeSeparators(mergeRight));
-    if (auto* mergeDlg = qobject_cast<TextMergeDialog*>(mergePage)) {
+    if (auto* mergeDlg = qobject_cast<TextMergePage*>(mergePage)) {
         QTRY_VERIFY(!mergeDlg->busy());
     }
 
@@ -703,7 +705,7 @@ void WindowTests::startupRestore()
              QDir::toNativeSeparators(rightFolder));
     QCOMPARE(fmPage->findChild<QLineEdit*>(QStringLiteral("folderMergeBasePath"))->text(),
              QDir::toNativeSeparators(thirdFolder));
-    if (auto* fmDlg = qobject_cast<FolderMergeDialog*>(fmPage)) {
+    if (auto* fmDlg = qobject_cast<FolderMergePage*>(fmPage)) {
         QTRY_VERIFY(!fmDlg->busy());
     }
 
@@ -906,7 +908,8 @@ void WindowTests::workspaceRoundTrip()
         ->setChecked(true);
     source.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->setText(
         QStringLiteral("C:/merge/base.txt"));
-    source.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->setValue(300);
+    QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
+    source.findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"))->setChecked(true);
     source.findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->setValue(17);
     source.findChild<QCheckBox*>(QStringLiteral("archiveCompareTimestamps"))
         ->setChecked(false);
@@ -961,7 +964,8 @@ void WindowTests::workspaceRoundTrip()
                 ->isChecked());
     QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->text(),
              QStringLiteral("C:/merge/base.txt"));
-    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("mergeLookahead"))->value(), 300);
+    QVERIFY(restored.findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("mergeIgnoreComments"))->isChecked());
     QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->value(), 17);
     QVERIFY(!restored.findChild<QCheckBox*>(
                 QStringLiteral("archiveCompareTimestamps"))->isChecked());
@@ -1107,24 +1111,17 @@ void WindowTests::sessionCrudLock()
     QStackedWidget* stack = window.findChild<QStackedWidget*>(
         QStringLiteral("workflowStack"));
     QVERIFY(stack != 0);
-    QQuickWidget* navigation = qobject_cast<QQuickWidget*>(stack->currentWidget());
+    auto* navigation = qobject_cast<HomePageWidget*>(stack->currentWidget());
     QVERIFY(navigation != 0);
-    QVERIFY(navigation->rootObject() != 0);
-    QCOMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSessionSearch")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeRenameSelectedSession")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeLockSelectedSession")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeDeleteSelectedSession")) != 0);
-    navigation->rootObject()->setProperty("sessionSearchText",
-                                          QString::fromUtf8("不存在"));
-    QTRY_COMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 0);
-    navigation->rootObject()->setProperty("sessionSearchText",
-                                          QString::fromUtf8("文本"));
-    QTRY_COMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
+    QCOMPARE(navigation->property("savedSessionCount").toInt(), 1);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionSearch")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeRenameSelectedSession")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeLockSelectedSession")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeDeleteSelectedSession")) != 0);
+    navigation->setProperty("sessionSearchText", QString::fromUtf8("不存在"));
+    QTRY_COMPARE(navigation->property("savedSessionCount").toInt(), 0);
+    navigation->setProperty("sessionSearchText", QString::fromUtf8("文本"));
+    QTRY_COMPARE(navigation->property("savedSessionCount").toInt(), 1);
 
     CompareWindow restored;
     QVERIFY2(restored.loadSessionFile(sessionPath, &error), qPrintable(error));
@@ -1136,7 +1133,7 @@ void WindowTests::sessionCrudLock()
         QStringLiteral("textLeftPath"));
     QVERIFY(restoredLeft != 0);
     QCOMPARE(restoredLeft->currentText(), QStringLiteral("C:/sessions/left.txt"));
-    TextCompareDialog* restoredTextPage = qobject_cast<TextCompareDialog*>(
+    TextComparePage* restoredTextPage = qobject_cast<TextComparePage*>(
         restored.findChild<QStackedWidget*>(QStringLiteral("workflowStack"))
             ->currentWidget());
     QVERIFY(restoredTextPage != 0);
@@ -1169,7 +1166,7 @@ void WindowTests::exposesComparisonWorkspace()
     QMenuBar* menuBar = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
     ResponsiveCommandBar* binaryBar = window.findChild<ResponsiveCommandBar*>(
         QStringLiteral("binaryCommandBar"));
-    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 42);
     QVERIFY(menuBar != 0);
     QVERIFY(binaryBar != 0 && binaryBar->isVisible());
 
@@ -1195,7 +1192,8 @@ void WindowTests::exposesComparisonWorkspace()
     QVERIFY(window.findChild<QWidget*>(QStringLiteral("binaryRightContentPane")) != 0);
     QCOMPARE(window.findChildren<HexViewWidget*>().size(), 2);
     QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("paneInfoLabel")).size(), 2);
-    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadge")).size(), 2);
+    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadge")).size(), 1);
+    QCOMPARE(window.findChildren<QLabel*>(QStringLiteral("sideBadgeRight")).size(), 1);
     QVERIFY(window.styleSheet().contains(QStringLiteral("QTabBar#sessionTabs")));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QLabel#paneInfoLabel")));
     QVERIFY(window.styleSheet().contains(QStringLiteral("sectionToggle")));
@@ -1220,7 +1218,10 @@ void WindowTests::exposesComparisonWorkspace()
         QStringLiteral("QCheckBox:focus:enabled")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QCheckBox:disabled")));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox::indicator:checked")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral(":/bfc_qss/check_white.svg")));
     QVERIFY(window.styleSheet().lastIndexOf(QStringLiteral("QCheckBox:disabled"))
             > window.styleSheet().lastIndexOf(
                 QStringLiteral("QCheckBox:focus:enabled")));
@@ -1403,7 +1404,7 @@ void WindowTests::lightTheme()
     CompareWindow window;
     window.show();
 
-    QQuickWidget* navigation = window.findChild<QQuickWidget*>(
+    auto* navigation = window.findChild<HomePageWidget*>(
         QStringLiteral("workbenchPage"));
     QVERIFY(navigation != 0);
     QStackedWidget* stack = window.findChild<QStackedWidget*>(
@@ -1412,82 +1413,81 @@ void WindowTests::lightTheme()
     QVERIFY(stack != 0);
     QVERIFY(workbench != 0);
     QCOMPARE(stack->currentWidget(), workbench);
-    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
-    QVERIFY(navigation->rootObject() != 0);
-    QCOMPARE(navigation->rootObject()->objectName(),
-             QStringLiteral("modernNavigationRoot"));
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 12);
-    QCOMPARE(navigation->rootObject()->property("workflowIds").toString(),
+    QCOMPARE(navigation->property("workflowCount").toInt(), 12);
+    QCOMPARE(navigation->property("workflowIds").toString(),
              QStringLiteral(
                  "binary,folder,foldersync,text,merge,foldermerge,image,archive,table,executable,media,registry"));
-    QCOMPARE(navigation->rootObject()->property("versionText").toString(),
+    QCOMPARE(navigation->property("versionText").toString(),
              QStringLiteral(BINARY_FILE_COMPARER_VERSION)
                  + QString::fromUtf8(" · 会话主页"));
-    QCOMPARE(navigation->rootObject()->property("savedSessionCount").toInt(), 1);
-    QCOMPARE(navigation->rootObject()->property("autoSavedSessionCount").toInt(), 1);
-    QVERIFY(navigation->rootObject()->property("darkMode").isValid());
-    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("themeModeSwitcher")) != 0);
-    QQuickItem* brandIcon = navigation->rootObject()->findChild<QQuickItem*>(
-        QStringLiteral("brandIcon"));
+    QCOMPARE(navigation->property("savedSessionCount").toInt(), 1);
+    QCOMPARE(navigation->property("autoSavedSessionCount").toInt(), 1);
+    QVERIFY(navigation->property("darkMode").isValid());
+    {
+        const apptheme::Tokens expectedTk = apptheme::tokens(window.isDarkTheme());
+        const QColor homeCanvas = navigation->property("bgCanvas").value<QColor>();
+        const QColor homeCard = navigation->property("bgCard").value<QColor>();
+        const QColor homeRail = navigation->property("bgRail").value<QColor>();
+        const QColor homeBorder = navigation->property("borderHairline").value<QColor>();
+        const QColor homeText = navigation->property("textPrimary").value<QColor>();
+        QCOMPARE(homeCanvas, expectedTk.canvas);
+        QCOMPARE(homeCard, expectedTk.surface);
+        QCOMPARE(homeRail, expectedTk.sidebar);
+        QCOMPARE(homeText, expectedTk.textPrimary);
+        QVERIFY(homeBorder.isValid() && homeBorder.alpha() > 0 && homeBorder.alpha() < 255);
+        QCOMPARE(homeBorder.alpha(), expectedTk.border.alpha());
+    }
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("themeModeSwitcher")) != 0);
+    QLabel* brandIcon = navigation->findChild<QLabel*>(QStringLiteral("brandIcon"));
     QVERIFY(brandIcon != 0);
     QCOMPARE(brandIcon->property("source").toUrl(),
              QUrl(QStringLiteral("qrc:/app/app_icon_1024.png")));
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSessionRail")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeStartList")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homePrimaryArea")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homePrimaryActions")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeDropHint")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSavedSessionsEmpty")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeAutoSavedSessionsEmpty")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSelectedSessionTitle")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSelectedLeftPath")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSelectedRightPath")) != 0);
-    QQuickItem* openSelectedSession = findQuickItem(
-        navigation->rootObject(), QStringLiteral("homeOpenSelectedSession"));
-    QQuickItem* editSelectedSession = findQuickItem(
-        navigation->rootObject(), QStringLiteral("homeEditSelectedSession"));
+    QVERIFY(!brandIcon->pixmap().isNull());
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionRail")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeStartList")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homePrimaryArea")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homePrimaryActions")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeDropHint")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSavedSessionsEmpty")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeAutoSavedSessionsEmpty")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSelectedSessionTitle")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSelectedLeftPath")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSelectedRightPath")) != 0);
+    auto* openSelectedSession = navigation->findChild<QPushButton*>(
+        QStringLiteral("homeOpenSelectedSession"));
+    auto* editSelectedSession = navigation->findChild<QPushButton*>(
+        QStringLiteral("homeEditSelectedSession"));
     QVERIFY(openSelectedSession != 0);
     QVERIFY(editSelectedSession != 0);
-    QVERIFY(openSelectedSession->property("enabled").toBool());
-    QVERIFY(!editSelectedSession->property("enabled").toBool());
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeSavedSessionsList")) != 0);
-    QVERIFY(findQuickItem(navigation->rootObject(),
-                          QStringLiteral("homeAutoSavedSessionsList")) != 0);
-    QQuickItem* binaryCard = findQuickItem(navigation->rootObject(),
-                                           QStringLiteral("homePrimaryAction_binary"));
-    QQuickItem* folderCard = findQuickItem(navigation->rootObject(),
-                                           QStringLiteral("homePrimaryAction_folder"));
-    QQuickItem* textPrimaryAction = findQuickItem(navigation->rootObject(),
-                                                  QStringLiteral("homePrimaryAction_text"));
-    QQuickItem* imageCard = findQuickItem(navigation->rootObject(),
-                                          QStringLiteral("workflowCard_image"));
-    QQuickItem* savedSessionButton = findQuickItem(navigation->rootObject(),
-                                                   QStringLiteral("homeSavedSession_0"));
-    QQuickItem* autoSessionButton = findQuickItem(navigation->rootObject(),
-                                                  QStringLiteral("homeAutoSavedSession_0"));
+    QVERIFY(openSelectedSession->isEnabled());
+    QVERIFY(openSelectedSession->property("dialogPrimaryAction").toBool());
+    QVERIFY(!editSelectedSession->isEnabled());
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSavedSessionsList")) != 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeAutoSavedSessionsList")) != 0);
+    auto* binaryCard = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homePrimaryAction_binary"));
+    auto* folderCard = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homePrimaryAction_folder"));
+    auto* textPrimaryAction = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homePrimaryAction_text"));
+    auto* imageCard = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("workflowCard_image"));
+    auto* savedSessionButton = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homeSavedSession_0"));
+    auto* autoSessionButton = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homeAutoSavedSession_0"));
     QVERIFY(binaryCard != 0);
     QVERIFY(folderCard != 0);
     QVERIFY(textPrimaryAction != 0);
     QVERIFY(imageCard != 0);
     QVERIFY(savedSessionButton != 0);
     QVERIFY(autoSessionButton != 0);
-    QVERIFY(binaryCard->property("activeFocusOnTab").toBool());
-    QVERIFY(folderCard->property("activeFocusOnTab").toBool());
-    QVERIFY(textPrimaryAction->property("activeFocusOnTab").toBool());
-    QVERIFY(imageCard->property("activeFocusOnTab").toBool());
-    QVERIFY(savedSessionButton->property("activeFocusOnTab").toBool());
-    QVERIFY(autoSessionButton->property("activeFocusOnTab").toBool());
+    QVERIFY((binaryCard->focusPolicy() & Qt::TabFocus) != 0);
+    QVERIFY((folderCard->focusPolicy() & Qt::TabFocus) != 0);
+    QVERIFY((textPrimaryAction->focusPolicy() & Qt::TabFocus) != 0);
+    QVERIFY((imageCard->focusPolicy() & Qt::TabFocus) != 0);
+    QVERIFY((savedSessionButton->focusPolicy() & Qt::TabFocus) != 0);
+    QVERIFY((autoSessionButton->focusPolicy() & Qt::TabFocus) != 0);
     const QString workbenchCapturePath = qEnvironmentVariable("COMPARE_WORKBENCH_CAPTURE");
     if (!workbenchCapturePath.isEmpty()) {
         window.resize(1365, 890);
@@ -1503,36 +1503,41 @@ void WindowTests::lightTheme()
         QCoreApplication::processEvents();
     }
 
-    QSignalSpy workflowSpy(navigation->rootObject(), SIGNAL(workflowActivated(QString)));
-    binaryCard->forceActiveFocus();
-    QTRY_VERIFY(binaryCard->hasActiveFocus());
+    QSignalSpy workflowSpy(navigation, &HomePageWidget::workflowActivated);
+    binaryCard->setFocus();
+    QTRY_VERIFY(binaryCard->hasFocus());
     const QString keyboardCapturePath = qEnvironmentVariable("COMPARE_KEYBOARD_CAPTURE");
     if (!keyboardCapturePath.isEmpty()) {
         QTest::qWait(100);
         QVERIFY(window.grab().save(keyboardCapturePath));
     }
-    QTest::keyClick(navigation, Qt::Key_Return);
+    QTest::keyClick(binaryCard, Qt::Key_Return);
     QCOMPARE(workflowSpy.count(), 1);
     QCOMPARE(workflowSpy.first().first().toString(), QStringLiteral("binary"));
     window.showWorkbench();
-    folderCard->forceActiveFocus();
-    QTRY_VERIFY(folderCard->hasActiveFocus());
-    QTest::keyClick(navigation, Qt::Key_Space);
+    folderCard->setFocus();
+    QTRY_VERIFY(folderCard->hasFocus());
+    QTest::keyClick(folderCard, Qt::Key_Space);
     QCOMPARE(workflowSpy.count(), 2);
     QCOMPARE(workflowSpy.at(1).first().toString(), QStringLiteral("folder"));
     window.showWorkbench();
 
-    savedSessionButton->forceActiveFocus();
-    QTRY_VERIFY(savedSessionButton->hasActiveFocus());
-    QTest::keyClick(navigation, Qt::Key_Space);
+    savedSessionButton = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homeSavedSession_0"));
+    QVERIFY(savedSessionButton != 0);
+    savedSessionButton->setFocus();
+    QTRY_VERIFY(savedSessionButton->hasFocus());
+    QTest::keyClick(savedSessionButton, Qt::Key_Space);
     QCOMPARE(stack->currentWidget(), workbench);
-    QCOMPARE(navigation->rootObject()->property("selectedSessionGroup").toString(),
+    QCOMPARE(navigation->property("selectedSessionGroup").toString(),
              QStringLiteral("saved"));
-    QCOMPARE(navigation->rootObject()->property("selectedSessionIndex").toInt(), 0);
-    QVERIFY(editSelectedSession->property("enabled").toBool());
-    QCOMPARE(findQuickItem(navigation->rootObject(),
-                           QStringLiteral("homeSelectedLeftPath"))->property("text").toString(),
+    QCOMPARE(navigation->property("selectedSessionIndex").toInt(), 0);
+    QVERIFY(editSelectedSession->isEnabled());
+    auto* leftPathLbl = navigation->findChild<QLabel*>(QStringLiteral("homeSelectedLeftPath"));
+    QVERIFY(leftPathLbl != nullptr);
+    QCOMPARE(leftPathLbl->toolTip(),
              QString::fromUtf8("左：") + QDir::toNativeSeparators(savedLeftPath));
+    QVERIFY(leftPathLbl->text().startsWith(QString::fromUtf8("左：")));
     const QString migrationCaptureDirectory = qEnvironmentVariable(
         "BFC_V360_CAPTURE_DIR");
     if (!migrationCaptureDirectory.isEmpty()) {
@@ -1543,7 +1548,11 @@ void WindowTests::lightTheme()
             QStringLiteral("home_saved_session_selected.png"))));
     }
     // Pressing Return on focused saved session opens it directly (v6.5.0-1)
-    QTest::keyClick(navigation, Qt::Key_Return);
+    savedSessionButton = navigation->findChild<QAbstractButton*>(
+        QStringLiteral("homeSavedSession_0"));
+    QVERIFY(savedSessionButton != 0);
+    savedSessionButton->setFocus();
+    QTest::keyClick(savedSessionButton, Qt::Key_Return);
     QTRY_VERIFY_WITH_TIMEOUT(stack->currentWidget() != workbench, 3000);
     if (QWidget* enterBinaryPage = stack->currentWidget()) {
         if (QAction* binStart = enterBinaryPage->findChild<QAction*>(QStringLiteral("binaryStartAction"))) {
@@ -1551,10 +1560,34 @@ void WindowTests::lightTheme()
         }
     }
     window.showWorkbench();
-    savedSessionButton->forceActiveFocus();
-    QTRY_VERIFY(savedSessionButton->hasActiveFocus());
-    QTest::keyClick(navigation, Qt::Key_Space);
-    QVERIFY(QMetaObject::invokeMethod(openSelectedSession, "click"));
+    // v7.3.0-3 keyboard flow: Ctrl+F focuses search, Esc clears, Enter opens selected session
+    auto* searchField = navigation->findChild<QLineEdit*>(QStringLiteral("homeSessionSearch"));
+    QVERIFY(searchField != 0);
+    binaryCard->setFocus();
+    QTRY_VERIFY(binaryCard->hasFocus());
+    QTest::keyClick(binaryCard, Qt::Key_F, Qt::ControlModifier);
+    QTRY_VERIFY(searchField->hasFocus());
+    navigation->setProperty("sessionSearchText", QStringLiteral("__nomatch__"));
+    QTRY_COMPARE(navigation->property("savedSessionCount").toInt(), 0);
+    QTest::keyClick(searchField, Qt::Key_Escape);
+    QTRY_COMPARE(navigation->property("sessionSearchText").toString(), QString());
+    QTRY_COMPARE(navigation->property("savedSessionCount").toInt(), 1);
+    navigation->selectHomeSession(QStringLiteral("saved"), 0);
+    QTest::keyClick(searchField, Qt::Key_Return);
+    QTRY_VERIFY_WITH_TIMEOUT(stack->currentWidget() != workbench, 3000);
+    if (QWidget* kbBinaryPage = stack->currentWidget()) {
+        if (QAction* binStart = kbBinaryPage->findChild<QAction*>(QStringLiteral("binaryStartAction"))) {
+            QTRY_VERIFY_WITH_TIMEOUT(binStart->isEnabled(), 5000);
+        }
+    }
+    window.showWorkbench();
+    // Search filtering rebuilds row widgets; re-fetch homeSavedSession_0.
+    savedSessionButton = navigation->findChild<QAbstractButton*>(QStringLiteral("homeSavedSession_0"));
+    QVERIFY(savedSessionButton != 0);
+    savedSessionButton->setFocus();
+    QTRY_VERIFY(savedSessionButton->hasFocus());
+    QTest::keyClick(savedSessionButton, Qt::Key_Space);
+    openSelectedSession->click();
     QWidget* binaryPage = stack->currentWidget();
     QVERIFY(binaryPage != 0);
     QCOMPARE(binaryPage->objectName(), QStringLiteral("binaryWorkflowPage"));
@@ -1577,7 +1610,7 @@ void WindowTests::lightTheme()
         QTRY_VERIFY_WITH_TIMEOUT(binStart->isEnabled(), 5000);
     }
     window.showWorkbench();
-    QVERIFY(QMetaObject::invokeMethod(editSelectedSession, "click"));
+    editSelectedSession->click();
     QWidget* editBinaryPage = stack->currentWidget();
     QVERIFY(editBinaryPage != 0);
     QCOMPARE(editBinaryPage->objectName(), QStringLiteral("binaryWorkflowPage"));
@@ -1599,7 +1632,10 @@ void WindowTests::lightTheme()
     const apptheme::Tokens lightTk = apptheme::tokens(false);
     QVERIFY(window.styleSheet().contains(lightTk.canvas.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(lightTk.accent.name(), Qt::CaseInsensitive));
-    QVERIFY(!window.styleSheet().contains(QStringLiteral("QCheckBox::indicator")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral("QCheckBox::indicator:checked")));
+    QVERIFY(window.styleSheet().contains(
+        QStringLiteral(":/bfc_qss/check_white.svg")));
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QWidget QToolButton { min-height: 24px;")));
     QVERIFY(!window.styleSheet().startsWith(QStringLiteral("QToolButton {")));
@@ -1607,9 +1643,9 @@ void WindowTests::lightTheme()
     QVERIFY(window.styleSheet().contains(
         QStringLiteral("QAbstractItemView { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QHeaderView::section { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
+        QStringLiteral("QHeaderView::section { background: ") + lightTk.surface.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(
-        QStringLiteral("QMenu { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
+        QStringLiteral("QComboBox QAbstractItemView { background: ") + lightTk.elevated.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(QStringLiteral("QScrollBar:vertical")));
 
     window.setThemeMode(QStringLiteral("dark"));
@@ -1617,7 +1653,7 @@ void WindowTests::lightTheme()
     const apptheme::Tokens darkTk = apptheme::tokens(true);
     QVERIFY(window.styleSheet().contains(darkTk.canvas.name(), Qt::CaseInsensitive));
     QVERIFY(window.styleSheet().contains(darkTk.accent.name(), Qt::CaseInsensitive));
-    QCOMPARE(navigation->rootObject()->property("darkMode").toBool(), true);
+    QCOMPARE(navigation->property("darkMode").toBool(), true);
 
     window.setThemeMode(QStringLiteral("system"));
     QSettings settings = settingsstore::open();
@@ -1802,7 +1838,7 @@ void WindowTests::queuedSession()
     window.launchWorkflow(QStringLiteral("folder"));
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack);
-    auto* original = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* original = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(original);
     original->setInputPath(false, left);
     original->setInputPath(true, right);
@@ -1814,7 +1850,7 @@ void WindowTests::queuedSession()
 
     // Switch before delivering the queued command: it must keep its receiver.
     window.launchWorkflow(QStringLiteral("folder"));
-    auto* current = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* current = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(current && current != original);
     auto* currentStatus = current->findChild<QLabel*>(QStringLiteral("folderStatus"));
     QVERIFY(currentStatus);
@@ -1847,7 +1883,7 @@ void WindowTests::closeQueuedFolder()
     QCOMPARE(tabs->count(), previousCount - 1);
 
     window.launchWorkflow(QStringLiteral("folder"));
-    auto* replacement = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* replacement = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(replacement);
     auto* status = replacement->findChild<QLabel*>(QStringLiteral("folderStatus"));
     QVERIFY(status);
@@ -1972,7 +2008,7 @@ void WindowTests::pagesFit()
         }
         QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
         TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-        QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+        QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 42);
         QStatusBar* globalStatusBar = window.findChild<QStatusBar*>();
         QVERIFY(globalStatusBar != 0);
         QVERIFY(!globalStatusBar->isVisible());
@@ -2041,7 +2077,7 @@ void WindowTests::pagesFit()
     parameterToggle->click();
     QCoreApplication::processEvents();
     QVERIFY(parameterFrame->isVisible());
-    QVERIFY(ruleFrame->height() > 42);
+    QVERIFY(ruleFrame->height() <= 42);
     parameterToggle->click();
     QCoreApplication::processEvents();
     QVERIFY(!parameterFrame->isVisible());
@@ -2214,7 +2250,7 @@ void WindowTests::binaryAutoCompare()
         QStringLiteral("binaryProgressBar"));
     QVERIFY(progress != 0);
     QTRY_COMPARE(progress->value(), progress->maximum());
-    QVERIFY(status->text().contains(QString::fromUtf8("当前差异")));
+    QVERIFY(status->text().contains(QString::fromUtf8("差异：")));
     QCOMPARE(leftHex->logicalFileSize(), static_cast<quint64>(8));
     QCOMPARE(rightHex->logicalFileSize(), static_cast<quint64>(8));
 }
@@ -2240,6 +2276,7 @@ void WindowTests::fluentExperience()
     QVERIFY(dropOverlay != nullptr);
     QVERIFY(toast != nullptr);
     QVERIFY(toastUndo != nullptr);
+    QVERIFY(toast->graphicsEffect() != nullptr);
 
     // 3. Path history action installed on workflow path fields
     window.launchWorkflow(QStringLiteral("binary"));
@@ -2324,14 +2361,12 @@ void WindowTests::sessionTreeGroupingAndPinning()
              QStringLiteral("项目/前端"));
     QCOMPARE(entries.at(1).toMap().value(QStringLiteral("pinned")).toBool(), true);
 
-    QQuickWidget* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    auto* navigation = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"));
     QVERIFY(navigation != nullptr);
-    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
-    QVERIFY(navigation->rootObject() != nullptr);
-    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目")) != nullptr);
-    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端")) != nullptr);
-    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionFolderNode_项目/后端/API")) != nullptr);
-    QVERIFY(findQuickItem(navigation->rootObject(), QStringLiteral("homeSessionPinButton")) != nullptr);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionFolderNode_项目")) != nullptr);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionFolderNode_项目/后端")) != nullptr);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionFolderNode_项目/后端/API")) != nullptr);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionPinButton")) != nullptr);
 
     // v7.1.0-3: Windows session folder/pin key normalization across separator/case/dot variants
     const QString s1Variant = QDir::toNativeSeparators(s1).replace(QStringLiteral("\\s1.bfcsession"),
@@ -2340,21 +2375,23 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QCOMPARE(settingsstore::readSavedSessionFolder(s1Variant), QStringLiteral("项目/后端/API"));
     QCOMPARE(settingsstore::readSavedSessionPinned(s2Variant), true);
 
-    // v7.1.0-4: Legacy pre-v7.1.0 raw-path SHA-1 keys remain readable and migrate cleanly on write
-    const QString legacyPath = QStringLiteral("C:\\LegacyDir\\MySession.bfcsession");
-    const QByteArray legacyHash = QCryptographicHash::hash(legacyPath.toUtf8(), QCryptographicHash::Sha1).toHex();
+    // v7.7.1 P2: Pre-v7.1.0 unnormalized raw-path SHA-1 legacy keys are retired; only canonical keys apply
+    const QString canonicalPath = QStringLiteral("C:\\CanonicalDir\\MySession.bfcsession");
+    const QByteArray rawOnlyHash = QCryptographicHash::hash(canonicalPath.toUtf8(), QCryptographicHash::Sha1).toHex();
     {
         QSettings raw = settingsstore::open();
-        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix) + QString::fromLatin1(legacyHash),
+        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionFoldersPrefix) + QString::fromLatin1(rawOnlyHash),
                      QStringLiteral("旧分类/子组"));
-        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionPinnedPrefix) + QString::fromLatin1(legacyHash),
+        raw.setValue(QString::fromLatin1(settingsstore::kSavedSessionPinnedPrefix) + QString::fromLatin1(rawOnlyHash),
                      true);
         raw.sync();
     }
-    QCOMPARE(settingsstore::readSavedSessionFolder(legacyPath), QStringLiteral("旧分类/子组"));
-    QCOMPARE(settingsstore::readSavedSessionPinned(legacyPath), true);
-    settingsstore::writeSavedSessionFolder(legacyPath, QStringLiteral("新分类"));
-    QCOMPARE(settingsstore::readSavedSessionFolder(legacyPath), QStringLiteral("新分类"));
+    QCOMPARE(settingsstore::readSavedSessionFolder(canonicalPath), QString());
+    QCOMPARE(settingsstore::readSavedSessionPinned(canonicalPath), false);
+    settingsstore::writeSavedSessionFolder(canonicalPath, QStringLiteral("新分类"));
+    settingsstore::writeSavedSessionPinned(canonicalPath, true);
+    QCOMPARE(settingsstore::readSavedSessionFolder(canonicalPath), QStringLiteral("新分类"));
+    QCOMPARE(settingsstore::readSavedSessionPinned(canonicalPath), true);
 
     // Batch open all sessions under "项目" (should open s1 + s2, skipping "个人").
     const int opened = window.openHomeSessionFolder(QStringLiteral("项目"));
@@ -2364,6 +2401,180 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QCOMPARE(tabs->count(), 2);
 }
 
+void WindowTests::splitViewAndUiSurfaceAudit()
+{
+    const auto restoreTheme = qScopeGuard([]() {
+        apptheme::setMode(apptheme::Mode::System);
+    });
+
+    CompareWindow window;
+    window.resize(1360, 820);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    // 1. Split view requires >= 2 sessions
+    QVERIFY(!window.isSplitViewActive());
+    QVERIFY(!window.toggleSplitSession());
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    QVERIFY(!window.toggleSplitSession());
+
+    // 2. Open a second session and split side-by-side
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr);
+    QCOMPARE(tabs->count(), 2);
+    QVERIFY(window.toggleSplitSession(0));
+    QCoreApplication::processEvents();
+    QVERIFY(window.isSplitViewActive());
+
+    QWidget* splitHost = window.findChild<QWidget*>(QStringLiteral("splitSecondaryHost"));
+    QVERIFY(splitHost != nullptr && splitHost->isVisible());
+    auto* promoteBtn = window.findChild<QToolButton*>(QStringLiteral("splitPromoteButton"));
+    auto* closeSplitBtn = window.findChild<QToolButton*>(QStringLiteral("splitCloseButton"));
+    QVERIFY(promoteBtn != nullptr && closeSplitBtn != nullptr);
+
+    // Promoting secondary swaps active tab cleanly while keeping split open
+    const int beforeActive = tabs->currentIndex();
+    promoteBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(tabs->currentIndex() != beforeActive);
+    QVERIFY(window.isSplitViewActive());
+
+    // Closing split preserves both tabs
+    closeSplitBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!window.isSplitViewActive());
+    QCOMPARE(tabs->count(), 2);
+
+    // Re-split and verify showWorkbench() clears split safely
+    QVERIFY(window.toggleSplitSession());
+    QCoreApplication::processEvents();
+    QVERIFY(window.isSplitViewActive());
+    window.showWorkbench();
+    QCoreApplication::processEvents();
+    QVERIFY(!window.isSplitViewActive());
+
+    // 3. Automated full clickable UI surface traversal & bfctest::auditWidgetTree()
+    const QString captureRoot = qEnvironmentVariable("BFC_UI_SURFACE_AUDIT_DIR");
+    const bool capture = !captureRoot.isEmpty();
+    if (capture) {
+        QVERIFY(QDir().mkpath(captureRoot));
+    }
+    const auto saveShot = [&](const QString& name, QWidget* target) {
+        if (!capture || !target) return;
+        QCoreApplication::processEvents();
+        QVERIFY2(target->grab().save(QDir(captureRoot).filePath(name + QStringLiteral(".png"))),
+                 qPrintable(name));
+    };
+
+    const QStringList themes = {QStringLiteral("light"), QStringLiteral("dark")};
+    const QStringList workflows = {
+        QStringLiteral("text"), QStringLiteral("folder"), QStringLiteral("foldersync"),
+        QStringLiteral("binary"), QStringLiteral("table"), QStringLiteral("image"),
+        QStringLiteral("merge"), QStringLiteral("foldermerge"), QStringLiteral("archive"),
+        QStringLiteral("executable"), QStringLiteral("media"), QStringLiteral("registry")
+    };
+
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+
+    for (const QString& theme : themes) {
+        window.setThemeMode(theme);
+        window.showWorkbench();
+        QCoreApplication::processEvents();
+        QWidget* homeWidget = window.findChild<QWidget*>(QStringLiteral("workbenchPage"));
+        QVERIFY(homeWidget != nullptr);
+        const auto homeAudit = bfctest::auditWidgetTree(homeWidget);
+        QVERIFY2(homeAudit.ok(), qPrintable(theme + QStringLiteral("/home: ") + homeAudit.summary()));
+        saveShot(theme + QStringLiteral("_00_home"), &window);
+
+        if (theme == QLatin1String("light")) {
+            // Open every workflow page once and audit in light mode
+            for (int wi = 0; wi < workflows.size(); ++wi) {
+                const QString& wf = workflows.at(wi);
+                window.launchWorkflow(wf);
+                QCoreApplication::processEvents();
+                QWidget* page = stack->currentWidget();
+                QVERIFY(page != nullptr);
+                const auto pageAudit = bfctest::auditWidgetTree(page);
+                QVERIFY2(pageAudit.ok(), qPrintable(theme + QLatin1Char('/') + wf + QStringLiteral(": ") + pageAudit.summary()));
+                saveShot(QStringLiteral("%1_%2_%3").arg(theme).arg(wi + 1, 2, 10, QLatin1Char('0')).arg(wf), &window);
+
+                // Audit SessionRulesDialog tabs when present on core pages
+                if (wf == QLatin1String("text") || wf == QLatin1String("folder")
+                    || wf == QLatin1String("binary") || wf == QLatin1String("table")) {
+                    if (auto* rulesDlg = page->findChild<SessionRulesDialog*>(wf + QStringLiteral("RulesDialog"))) {
+                        rulesDlg->openRules();
+                        QCoreApplication::processEvents();
+                        if (auto* dlgStack = rulesDlg->findChild<QStackedWidget*>()) {
+                            for (int ti = 0; ti < dlgStack->count(); ++ti) {
+                                rulesDlg->setCurrentTab(ti);
+                                QCoreApplication::processEvents();
+                                const auto dlgAudit = bfctest::auditWidgetTree(rulesDlg);
+                                QVERIFY2(dlgAudit.ok(), qPrintable(wf + QStringLiteral("/rules_tab") + QString::number(ti) + QStringLiteral(": ") + dlgAudit.summary()));
+                                if (ti == 0) {
+                                    saveShot(QStringLiteral("%1_rules_%2").arg(theme, wf), rulesDlg);
+                                }
+                            }
+                        }
+                        rulesDlg->reject();
+                        QCoreApplication::processEvents();
+                    }
+                }
+            }
+            // Capture split view in light mode
+            QVERIFY(window.toggleSplitSession(0));
+            QCoreApplication::processEvents();
+            QWidget* splitHostWidget = window.findChild<QWidget*>(QStringLiteral("sessionSplitView"));
+            QVERIFY(splitHostWidget != nullptr);
+            const auto splitAudit = bfctest::auditWidgetTree(splitHostWidget);
+            QVERIFY2(splitAudit.ok(), qPrintable(QStringLiteral("light/split: ") + splitAudit.summary()));
+            saveShot(QStringLiteral("light_split_view"), &window);
+            window.toggleSplitSession();
+            QCoreApplication::processEvents();
+        } else {
+            // In dark mode, audit key already-open pages + SettingsDialog (incl. Win11 Explorer card) + HelpDialog
+            for (int ti = 0; ti < tabs->count(); ++ti) {
+                tabs->setCurrentIndex(ti);
+                QCoreApplication::processEvents();
+                QWidget* page = stack->currentWidget();
+                QVERIFY(page != nullptr);
+                const auto pageAudit = bfctest::auditWidgetTree(page);
+                QVERIFY2(pageAudit.ok(), qPrintable(QStringLiteral("dark/tab") + QString::number(ti) + QStringLiteral(": ") + pageAudit.summary()));
+                if (ti == 0 || ti == 1 || ti == 3 || ti == 4 || ti == 5) {
+                    saveShot(QStringLiteral("dark_tab_%1").arg(ti, 2, 10, QLatin1Char('0')), &window);
+                }
+            }
+            QVERIFY(window.toggleSplitSession(0));
+            QCoreApplication::processEvents();
+            saveShot(QStringLiteral("dark_split_view"), &window);
+            window.toggleSplitSession();
+            QCoreApplication::processEvents();
+
+            window.launchWorkflow(QStringLiteral("settings"));
+            QCoreApplication::processEvents();
+            if (auto* settingsDlg = window.findChild<QDialog*>(QStringLiteral("settingsDialog"))) {
+                if (auto* nav = settingsDlg->findChild<QListWidget*>(QStringLiteral("settingsNav"))) {
+                    for (int row = 0; row < nav->count(); ++row) {
+                        nav->setCurrentRow(row);
+                        QCoreApplication::processEvents();
+                        const auto sAudit = bfctest::auditWidgetTree(settingsDlg);
+                        QVERIFY2(sAudit.ok(), qPrintable(QStringLiteral("dark/settings_") + QString::number(row) + QStringLiteral(": ") + sAudit.summary()));
+                        if (row == 0 || row == nav->count() - 1) {
+                            saveShot(QStringLiteral("dark_settings_%1").arg(row), settingsDlg);
+                        }
+                    }
+                }
+                QVERIFY(settingsDlg->findChild<QPushButton*>(QStringLiteral("settingsExplorerWin11Btn")) != nullptr);
+                settingsDlg->reject();
+                QCoreApplication::processEvents();
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     bfctest::BfcUiTestApp uiApp(argc, argv);
@@ -2371,5 +2582,5 @@ int main(int argc, char** argv)
         return 1;
     }
     WindowTests tc;
-    return QTest::qExec(&tc, argc, argv);
+    return bfctest::runShardedQTest(tc, argc, argv);
 }

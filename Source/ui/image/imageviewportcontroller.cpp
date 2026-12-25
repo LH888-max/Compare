@@ -1,4 +1,6 @@
 #include "imageviewportcontroller.h"
+#include "apptheme.h"
+#include "colorswatchwidget.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
 #include "imageworkbenchlayout.h"
@@ -74,8 +76,8 @@ void ImageViewportController::resetPixelInfo()
 {
     lastInspectedPos_ = QPoint(-1, -1);
     if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", QPoint(-1, -1));
-    if (w_.leftSwatch) w_.leftSwatch->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
-    if (w_.rightSwatch) w_.rightSwatch->setStyleSheet(QStringLiteral("border:1px solid #888;border-radius:3px;"));
+    if (w_.leftSwatch) w_.leftSwatch->clearColor();
+    if (w_.rightSwatch) w_.rightSwatch->clearColor();
     if (w_.pixelInfoLabel) {
         w_.pixelInfoLabel->setText(text("移动鼠标至图像查看坐标与 RGBA 差值（右键可将当前像素设为忽略色）"));
         w_.pixelInfoLabel->setToolTip(w_.pixelInfoLabel->text());
@@ -129,12 +131,10 @@ void ImageViewportController::inspectPixel(int x, int y)
         const QColor c = QColor::fromRgba(rgb);
         return text("%1 (%2,%3,%4,%5)").arg(c.name(QColor::HexRgb).toUpper()).arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
     };
-    auto swatch = [](QLabel* lbl, bool has, QRgb rgb) {
-        if (!lbl) return;
-        if (!has) { lbl->setStyleSheet(QStringLiteral("border:1px dashed #888;border-radius:3px;")); return; }
-        const QColor c = QColor::fromRgba(rgb);
-        lbl->setStyleSheet(QStringLiteral("background:rgba(%1,%2,%3,%4);border:1px solid #888;border-radius:3px;")
-                               .arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha()));
+    auto swatch = [](ColorSwatchWidget* sw, bool has, QRgb rgb) {
+        if (!sw) return;
+        if (!has) { sw->clearColor(); return; }
+        sw->setColor(QColor::fromRgba(rgb));
     };
     swatch(w_.leftSwatch, s.hasA, s.colorA);
     swatch(w_.rightSwatch, s.hasB, s.colorB);
@@ -283,9 +283,9 @@ void ImageViewportController::refreshPreviews()
     const QSize effC = effectiveFullCanvasSize();
     const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
     const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
-    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()));
-    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()));
-    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0));
+    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()), true);
+    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()), true);
+    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0), false);
     refreshBlendCanvas();
     updatePreviewState();
     updateRegionState();
@@ -340,7 +340,7 @@ void ImageViewportController::refreshBlendCanvas()
     w_.blendCanvas->setImages(transformedPreview(leftPreviewImage_), transformedPreview(rightPreviewImage_));
 }
 
-QImage ImageViewportController::transformedPreview(const QImage& image) const
+QImage ImageViewportController::transformedPreview(const QImage& image, bool applyChannelFilter) const
 {
     if (image.isNull()) return image;
     QImage out = (flipHorizontal_ || flipVertical_) ? image.mirrored(flipHorizontal_, flipVertical_) : image;
@@ -349,7 +349,7 @@ QImage ImageViewportController::transformedPreview(const QImage& image) const
         t.rotate(rotationDegrees_);
         out = out.transformed(t, Qt::SmoothTransformation);
     }
-    const int ch = w_.channelCombo ? w_.channelCombo->currentIndex() : 0;
+    const int ch = (applyChannelFilter && w_.channelCombo) ? w_.channelCombo->currentIndex() : 0;
     if (ch > 0 && ch <= 4) {
         QImage filtered = out.convertToFormat(QImage::Format_ARGB32);
         for (int y = 0; y < filtered.height(); ++y) {
@@ -380,11 +380,12 @@ QRect ImageViewportController::transformedRegion(const QRect& region, const QSiz
 }
 
 void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image,
-                                               const QSize& fullPaneSize, const QPoint& paneOriginInCanvas)
+                                               const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
+                                               bool applyChannelFilter)
 {
     if (!label || !scroll) return;
     if (image.isNull()) { label->setPixmap(QPixmap()); label->setText(text("无法显示预览")); return; }
-    QImage rendered = transformedPreview(image);
+    QImage rendered = transformedPreview(image, applyChannelFilter);
     const QSize trueFull = (fullPaneSize.isValid() && !fullPaneSize.isEmpty()) ? fullPaneSize : image.size();
     const QSize transFull = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(trueFull.height(), trueFull.width()) : trueFull;
     const double scale = sharedPreviewScale(scroll);
@@ -413,8 +414,10 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
             box = box.intersected(QRectF(0.0, 0.0, rendered.width(), rendered.height()));
             if (box.width() < 1.0 || box.height() < 1.0) return;
             const double pw = active ? activeW : inactiveW;
-            painter.fillRect(box, active ? QColor(255, 210, 0, 45) : QColor(255, 152, 0, 22));
-            QPen pen(active ? QColor(255, 210, 0, 240) : QColor(255, 152, 0, 190));
+            const auto [regionFill, regionStroke] = apptheme::regionHighlightColors(
+                apptheme::isDarkPalette(w_.owner), active);
+            painter.fillRect(box, regionFill);
+            QPen pen(regionStroke);
             pen.setWidthF(pw);
             painter.setPen(pen);
             painter.drawRect((box.width() > pw + 1.0 && box.height() > pw + 1.0) ? box.adjusted(pw * 0.5, pw * 0.5, -pw * 0.5, -pw * 0.5) : box);
@@ -422,7 +425,7 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
         for (int i = 0; i < differenceRegions_.size(); ++i) if (i != currentRegionIndex_) drawOne(i, false);
         if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) drawOne(currentRegionIndex_, true);
     }
-    const bool dark = w_.owner && w_.owner->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(w_.owner);
     const QPixmap pixmap = QPixmap::fromImage(imageui::compositeOnCheckerboard(rendered, dark));
     label->setText(QString());
     label->setPixmap(pixmap);

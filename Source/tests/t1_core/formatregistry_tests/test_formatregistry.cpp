@@ -1,4 +1,6 @@
 #include "formatregistry.h"
+#include "formatutils.h"
+#include "settingsstore.h"
 
 #include <QFile>
 #include <QSettings>
@@ -13,6 +15,7 @@ private slots:
     void defaults();
     void stateReset();
     void customMasksAndRouting();
+    void portableIniAndFormatUtils();
 
 private:
     QTemporaryDir settingsDirectory_;
@@ -43,13 +46,17 @@ void FormatRegistryTests::defaults()
                                 << QStringLiteral("*.tar.gz")
                                 << QStringLiteral("*.tgz")
                                 << QStringLiteral("*.gz")
+                                << QStringLiteral("*.tar.bz2")
+                                << QStringLiteral("*.tbz2")
+                                << QStringLiteral("*.tar.xz")
+                                << QStringLiteral("*.txz")
                                 << QStringLiteral("*.7z")
                                 << QStringLiteral("*.rar"));
     QVERIFY(archive.capability.contains(QStringLiteral("只读")));
     QVERIFY(archive.capability.contains(QStringLiteral("不支持跨卷")));
 
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("table")),
-             QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / ODS / SQLite 表格 (*.csv *.tsv *.tab *.txt *.jsonl *.ndjson *.html *.htm *.xlsx *.xlsm *.ods *.sqlite *.sqlite3 *.db);;所有文件 (*)"));
+             QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / XLS / ODS / SQLite 表格 (*.csv *.tsv *.tab *.txt *.jsonl *.ndjson *.html *.htm *.xlsx *.xlsm *.xls *.ods *.sqlite *.sqlite3 *.db);;所有文件 (*)"));
     QCOMPARE(formatregistry::fileDialogFilter(QStringLiteral("missing")),
              QStringLiteral("所有文件 (*)"));
 }
@@ -84,11 +91,19 @@ void FormatRegistryTests::stateReset()
              QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.gz"), QStringLiteral("b.7z")),
              QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.bz2"), QStringLiteral("b.tbz2")),
+             QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.xz"), QStringLiteral("b.txz")),
+             QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rar"), QStringLiteral("b.tar")),
              QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.exe"), QStringLiteral("b.dll")),
              QStringLiteral("executable"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.mp3"), QStringLiteral("b.wav")),
+             QStringLiteral("media"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.wma"), QStringLiteral("b.aiff")),
+             QStringLiteral("media"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.ape"), QStringLiteral("b.wv")),
              QStringLiteral("media"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.reg"), QStringLiteral("b.reg")),
              QStringLiteral("registry"));
@@ -110,6 +125,27 @@ void FormatRegistryTests::stateReset()
              QStringLiteral("text"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.docx"), QStringLiteral("b.txt")),
              QStringLiteral("text"));
+    // v7.8.0: .xls routes to table; .pptx/.odt/.rtf route to text; legacy .doc/.ppt remain binary
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xls"), QStringLiteral("b.xls")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xls"), QStringLiteral("b.xlsx")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.xls"), QStringLiteral("b.csv")),
+             QStringLiteral("table"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.pptx"), QStringLiteral("b.pptx")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.odt"), QStringLiteral("b.odt")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rtf"), QStringLiteral("b.rtf")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.pptx"), QStringLiteral("b.txt")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rtf"), QStringLiteral("b.md")),
+             QStringLiteral("text"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.doc"), QStringLiteral("b.doc")),
+             QStringLiteral("binary"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.ppt"), QStringLiteral("b.ppt")),
+             QStringLiteral("binary"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.jsonc"), QStringLiteral("b.jsonc")),
              QStringLiteral("text"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.svg"), QStringLiteral("b.svg")),
@@ -216,6 +252,43 @@ void FormatRegistryTests::customMasksAndRouting()
     }
 
     formatregistry::reset();
+}
+
+void FormatRegistryTests::portableIniAndFormatUtils()
+{
+    // Verify single-source formatutils::formatBytes
+    QCOMPARE(formatutils::formatBytes(static_cast<qint64>(-1)), QStringLiteral("-"));
+    QCOMPARE(formatutils::formatBytes(static_cast<qint64>(512)), QStringLiteral("512 B"));
+    QCOMPARE(formatutils::formatBytes(static_cast<quint64>(2048), formatutils::ByteUnitStyle::Iec, 2),
+             QStringLiteral("2.00 KiB"));
+    QCOMPARE(formatutils::formatBytes(static_cast<quint64>(2048), formatutils::ByteUnitStyle::Short, 1),
+             QStringLiteral("2.0 KB"));
+
+    // Verify portable INI mode isolates all settingsstore/formatregistry persistence
+    QTemporaryDir portableDir;
+    QVERIFY(portableDir.isValid());
+    const QString iniPath = portableDir.filePath(QStringLiteral("Compare.ini"));
+    settingsstore::setPortableConfigPath(iniPath);
+    QVERIFY(settingsstore::isPortableMode());
+    QCOMPARE(settingsstore::portableConfigPath(), QDir::cleanPath(iniPath));
+
+    formatregistry::setEnabled(QStringLiteral("media"), false);
+    QVERIFY(!formatregistry::isEnabled(QStringLiteral("media")));
+    QVERIFY(QFileInfo::exists(iniPath));
+
+    settingsstore::setPortableConfigPath(QString());
+    QVERIFY(!settingsstore::isPortableMode());
+    QVERIFY(formatregistry::isEnabled(QStringLiteral("media")));
+
+    // v7.9.0: zero-disk-I/O single-source filename workflow classification for folder list icons
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("main.cpp")), QStringLiteral("text"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("sales.csv")), QStringLiteral("table"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("photo.png")), QStringLiteral("image"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("bundle.zip")), QStringLiteral("archive"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("app.exe")), QStringLiteral("executable"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("track.mp3")), QStringLiteral("media"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("settings.reg")), QStringLiteral("registry"));
+    QCOMPARE(formatregistry::classifyFileNameWorkflow(QStringLiteral("raw.bin")), QStringLiteral("binary"));
 }
 
 QTEST_APPLESS_MAIN(FormatRegistryTests)

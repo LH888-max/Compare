@@ -1,5 +1,5 @@
 #include "workflowfactory.h"
-#include "tablecomparedialog.h"
+#include "tablecomparepage.h"
 
 namespace workflowfactory {
 
@@ -42,6 +42,12 @@ bool validateTableState(const QJsonObject& state, QString* error)
                                 "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
         || !checkOptionalString(state, "tableFixedWidths", 1024,
                                 "工作区表格固定宽度列参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "tableUnimportantColumns", 4096,
+                                "工作区表格不重要列参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "tableIgnoreMinorDifferences",
+                              "工作区表格隐藏次要差异参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "tableAlignUnsortedRows",
+                              "工作区表格无键乱序对齐参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "tableMergeMode", 0, 1,
                              "工作区表格合并或公式模式参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "tableFormulaMode", 0, 1,
@@ -56,7 +62,7 @@ bool validateTableState(const QJsonObject& state, QString* error)
         }
         expectedKeys.insert(QStringLiteral("tableViewMode"));
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("table"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kTable), error);
 }
 
 } // namespace
@@ -64,7 +70,7 @@ bool validateTableState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> tableWorkflowDescriptors()
 {
     WorkflowDescriptor table;
-    table.id = QStringLiteral("table");
+    table.id = workflowid::id(workflowid::kTable);
     table.title = QString::fromUtf8("表格比较");
     table.primaryFocusObjectName = QStringLiteral("tableLeftPath");
     table.leftPathKey = QStringLiteral("tableLeftPath");
@@ -72,7 +78,7 @@ QVector<WorkflowDescriptor> tableWorkflowDescriptors()
     table.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge&) -> QWidget* {
-        return new TableCompareDialog(initLeft, initRight, parent, menus);
+        return new TableComparePage(initLeft, initRight, parent, menus);
     };
     table.validateState = &validateTableState;
     return {table};

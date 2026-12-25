@@ -66,8 +66,7 @@ public:
                                   const QString& rightPath,
                                   bool ignoreWs,
                                   bool ignoreCase,
-                                  bool ignoreComments,
-                                  int lookahead) const;
+                                  bool ignoreComments) const;
     static textmerge::TextMergeResult runMergeWorker(
         const QString& basePath,
         const QString& leftPath,

@@ -1,6 +1,7 @@
 #include "pairedresultview.h"
 #include "pairedresultview_overview.h"
 #include "apptheme.h"
+#include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
 #include "smoothscroll.h"
 #include "workflowux.h"
@@ -63,7 +64,7 @@ public:
         const bool blankMissingPath = missingSide != 0 && missingSide == viewSide
             && index.column() == 1;
         if (blankMissingPath) {
-            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isDarkPalette(adjusted.palette);
             if (selected) {
                 const QBrush additionalBrush = view ? view->palette().highlight()
                                                     : adjusted.palette.highlight();
@@ -71,13 +72,17 @@ public:
                                   current ? QBrush(apptheme::accentSoftColor(dark))
                                           : additionalBrush);
                 if (current && option.rect.left() <= 1) {
-                    painter->fillRect(QRect(option.rect.left(), option.rect.top(),
-                                            3, option.rect.height()),
-                                      apptheme::accentColor(dark));
+                    QColor edge = apptheme::accentColor(dark);
+                    edge.setAlpha(dark ? 160 : 120);
+                    painter->setPen(edge);
+                    painter->drawLine(option.rect.topLeft(), option.rect.topRight());
+                    painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
                 }
                 painter->save();
                 painter->setClipRect(option.rect);
-                painter->setPen(dark ? QColor(148, 163, 184, 55) : QColor(148, 163, 184, 70));
+                QColor hatchPen = apptheme::tokens(dark).borderStrong;
+                hatchPen.setAlpha(dark ? 84 : 68);
+                painter->setPen(hatchPen);
                 for (int x = option.rect.left() - option.rect.height();
                      x < option.rect.right(); x += 10) {
                     painter->drawLine(x, option.rect.bottom(),
@@ -85,14 +90,12 @@ public:
                 }
                 painter->restore();
             } else {
-                painter->fillRect(
-                    option.rect,
-                    QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern));
+                painter->fillRect(option.rect, apptheme::missingHatchBrush(dark));
             }
             return;
         }
         if (selected || background.style() != Qt::NoBrush) {
-            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isDarkPalette(adjusted.palette);
             const bool hasRowBg = background.style() != Qt::NoBrush
                 && background.color().isValid()
                 && background.color().alpha() > 0;
@@ -120,26 +123,23 @@ public:
             } else {
                 fill = background;
             }
-            const bool fillIsDark = fill.color().isValid() && fill.color().lightnessF() < 0.45;
+            const bool fillIsDark = apptheme::isDarkColor(fill.color(), 0.45);
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            const QColor contrastInk = apptheme::tokens(fillIsDark).textPrimary;
             const QColor textColor = current
-                ? (dark ? QColor(238, 242, 248) : QColor(24, 33, 47))
+                ? tk.textPrimary
                 : selected
-                    ? (hasRowBg ? (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47)) : additionalText)
-                    : (fillIsDark ? QColor(235, 240, 247) : QColor(24, 33, 47));
+                    ? (hasRowBg ? contrastInk : additionalText)
+                    : contrastInk;
             adjusted.palette.setColor(QPalette::Text, textColor);
             adjusted.palette.setColor(QPalette::HighlightedText, textColor);
             painter->fillRect(option.rect, fill);
             if (current) {
                 QColor focusEdge = accent;
-                focusEdge.setAlpha(dark ? 185 : 150);
+                focusEdge.setAlpha(dark ? 160 : 120);
                 painter->setPen(focusEdge);
                 painter->drawLine(option.rect.topLeft(), option.rect.topRight());
                 painter->drawLine(option.rect.bottomLeft(), option.rect.bottomRight());
-                if (option.rect.left() <= 1) {
-                    painter->fillRect(QRect(option.rect.left(), option.rect.top(),
-                                            3, option.rect.height()),
-                                      accent);
-                }
             }
             adjusted.backgroundBrush = Qt::NoBrush;
             adjusted.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
@@ -147,66 +147,70 @@ public:
         }
         const int badgeKind = index.data(PairedResultView::BadgeRole).toInt();
         if (badgeKind > PairedResultView::NoBadge && !adjusted.text.isEmpty()) {
-            const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isDarkPalette(adjusted.palette);
+            const apptheme::Tokens tk = apptheme::tokens(dark);
             QColor pillBg;
             QColor pillBorder;
-            QColor dotColor;
             QColor pillText;
             QString prefix = QString::fromUtf8("● ");
+            const auto tintPill = [&](const QColor& base, qreal bgAlpha, qreal borderAlpha) {
+                QColor b = base; b.setAlphaF(bgAlpha);
+                QColor br = base; br.setAlphaF(borderAlpha);
+                pillBg = apptheme::blendOver(b, tk.surface);
+                pillBorder = apptheme::blendOver(br, tk.surface);
+            };
             switch (badgeKind) {
             case PairedResultView::EqualBadge:
-                pillBg = dark ? QColor(34, 39, 50) : QColor(241, 245, 249);
-                pillBorder = dark ? QColor(56, 64, 80) : QColor(203, 213, 225);
-                dotColor = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
-                pillText = dark ? QColor(186, 198, 214) : QColor(71, 85, 105);
+                pillBg = tk.sunken;
+                pillBorder = apptheme::blendOver(tk.borderStrong, tk.surface);
+                pillText = tk.textSecondary;
                 prefix = QStringLiteral("= ");
                 break;
             case PairedResultView::LeftBadge:
-                pillBg = dark ? QColor(28, 52, 86) : QColor(219, 234, 254);
-                pillBorder = dark ? QColor(59, 108, 176) : QColor(147, 197, 253);
-                dotColor = dark ? QColor(96, 165, 250) : QColor(37, 99, 235);
-                pillText = dark ? QColor(191, 219, 254) : QColor(29, 78, 216);
+                tintPill(tk.warning, dark ? 0.24 : 0.16, dark ? 0.56 : 0.44);
+                pillText = dark ? tk.warning.lighter(122) : tk.warning.darker(160);
                 break;
             case PairedResultView::RightBadge:
-                pillBg = dark ? QColor(54, 38, 86) : QColor(243, 232, 255);
-                pillBorder = dark ? QColor(109, 76, 176) : QColor(216, 180, 254);
-                dotColor = dark ? QColor(192, 132, 252) : QColor(147, 51, 234);
-                pillText = dark ? QColor(233, 213, 255) : QColor(107, 33, 168);
+                tintPill(tk.accent, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
+                pillText = dark ? tk.accentHover : tk.accentFill;
                 break;
             case PairedResultView::WarnBadge:
-                pillBg = dark ? QColor(74, 54, 20) : QColor(254, 243, 199);
-                pillBorder = dark ? QColor(146, 102, 28) : QColor(252, 211, 77);
-                dotColor = dark ? QColor(251, 191, 36) : QColor(217, 119, 6);
-                pillText = dark ? QColor(253, 230, 138) : QColor(146, 64, 14);
+                tintPill(tk.warning, dark ? 0.24 : 0.16, dark ? 0.58 : 0.46);
+                pillText = dark ? tk.warning.lighter(122) : tk.warning.darker(160);
                 break;
             case PairedResultView::DiffBadge:
             default:
-                pillBg = dark ? QColor(82, 32, 40) : QColor(254, 226, 226);
-                pillBorder = dark ? QColor(168, 62, 74) : QColor(252, 165, 165);
-                dotColor = dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
-                pillText = dark ? QColor(254, 202, 202) : QColor(185, 28, 28);
+                tintPill(tk.danger, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
+                pillText = tk.dangerText;
                 break;
             }
-            const QRect pillRect = option.rect.adjusted(6, 3, -5, -3);
+            const QRect pillRect = option.rect.adjusted(6, 3, -6, -3);
             if (pillRect.width() > 16 && pillRect.height() >= 12) {
                 painter->save();
                 painter->setRenderHint(QPainter::Antialiasing, true);
                 const qreal radius = pillRect.height() / 2.0;
-                painter->setPen(QPen(pillBorder, 1.0));
-                painter->setBrush(pillBg);
-                painter->drawRoundedRect(pillRect, radius, radius);
+                // Clean translucent card backing so badge stays crisp even over tinted diff rows
+                QColor backing = dark ? tk.canvas : tk.surface;
+                backing.setAlpha(dark ? 175 : 210);
+                painter->setPen(QPen(pillBorder, 0.75));
+                painter->setBrush(backing);
+                painter->drawRoundedRect(QRectF(pillRect).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+                QColor subtleTint = pillBg;
+                subtleTint.setAlpha(dark ? 90 : 75);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(subtleTint);
+                painter->drawRoundedRect(QRectF(pillRect).adjusted(1.0, 1.0, -1.0, -1.0), radius - 0.5, radius - 0.5);
 
                 QFont badgeFont = adjusted.font;
                 if (badgeFont.pointSize() > 8) {
                     badgeFont.setPointSize(badgeFont.pointSize() - 1);
                 }
-                badgeFont.setWeight(QFont::Medium);
+                badgeFont.setWeight(QFont::DemiBold);
                 painter->setFont(badgeFont);
                 const QString label = painter->fontMetrics().elidedText(
                     prefix + adjusted.text, Qt::ElideRight, pillRect.width() - 8);
                 painter->setPen(pillText);
                 painter->drawText(pillRect.adjusted(4, 0, -4, 0), Qt::AlignCenter, label);
-                Q_UNUSED(dotColor);
                 painter->restore();
                 return;
             }
@@ -220,10 +224,12 @@ public:
             || background.style() == Qt::SolidPattern) {
             return;
         }
-        const bool dark = adjusted.palette.color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isDarkPalette(adjusted.palette);
         painter->save();
         painter->setClipRect(option.rect);
-        painter->setPen(dark ? QColor(148, 163, 184, 55) : QColor(148, 163, 184, 70));
+        QColor selHatchPen = apptheme::tokens(dark).borderStrong;
+        selHatchPen.setAlpha(dark ? 84 : 68);
+        painter->setPen(selHatchPen);
         for (int x = option.rect.left() - option.rect.height();
              x < option.rect.right(); x += 10) {
             painter->drawLine(x, option.rect.bottom(),
@@ -263,10 +269,17 @@ public:
 class EmptyTable : public QTableView {
 public:
     explicit EmptyTable(QWidget* parent)
-        : QTableView(parent), emptyStateText_(text("尚未开始比较"))
+        : QTableView(parent),
+          emptyStateText_(text("尚未开始比较")),
+          overlay_(new EmptyStateOverlay(viewport()))
     {
         setProperty("emptyStateText", emptyStateText_);
         setAccessibleDescription(emptyStateText_);
+        overlay_->setIcon(apptheme::IconId::FolderCompare);
+        overlay_->setTitle(emptyStateText_);
+        overlay_->setDescription(text("选择或拖入左右路径即可自动开始比较"));
+        overlay_->attachTo(viewport());
+        syncOverlay();
     }
 
     void setEmptyText(const QString& emptyStateText)
@@ -274,25 +287,49 @@ public:
         emptyStateText_ = emptyStateText;
         setProperty("emptyStateText", emptyStateText_);
         setAccessibleDescription(emptyStateText_);
+        if (overlay_) {
+            overlay_->setTitle(emptyStateText_);
+        }
+        syncOverlay();
         viewport()->update();
+    }
+
+    void setModel(QAbstractItemModel* model) override
+    {
+        if (QAbstractItemModel* prev = this->model()) {
+            disconnect(prev, nullptr, this, nullptr);
+        }
+        QTableView::setModel(model);
+        if (model) {
+            connect(model, &QAbstractItemModel::modelReset, this, [this]() { syncOverlay(); });
+            connect(model, &QAbstractItemModel::rowsInserted, this, [this]() { syncOverlay(); });
+            connect(model, &QAbstractItemModel::rowsRemoved, this, [this]() { syncOverlay(); });
+            connect(model, &QAbstractItemModel::layoutChanged, this, [this]() { syncOverlay(); });
+        }
+        syncOverlay();
     }
 
 protected:
     void paintEvent(QPaintEvent* event) override
     {
+        syncOverlay();
         QTableView::paintEvent(event);
-        if (!model() || model()->rowCount() != 0 || emptyStateText_.isEmpty()) {
-            return;
-        }
-        QPainter painter(viewport());
-        painter.setPen(palette().color(QPalette::PlaceholderText));
-        painter.drawText(viewport()->rect().adjusted(24, 24, -24, -24),
-                         Qt::AlignCenter | Qt::TextWordWrap,
-                         emptyStateText_);
     }
 
 private:
+    void syncOverlay()
+    {
+        if (!overlay_) return;
+        const bool isEmpty = (!model() || model()->rowCount() == 0) && !emptyStateText_.isEmpty();
+        const QRect vp = viewport() ? viewport()->rect() : QRect();
+        overlay_->setVisible(isEmpty && vp.width() > 140 && vp.height() > 120);
+        if (overlay_->isVisible()) {
+            overlay_->raise();
+        }
+    }
+
     QString emptyStateText_;
+    EmptyStateOverlay* overlay_ = nullptr;
 };
 
 void configureTable(QTableView* table)
@@ -301,11 +338,12 @@ void configureTable(QTableView* table)
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setAlternatingRowColors(true);
+    table->setShowGrid(false);
     table->setSortingEnabled(true);
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
     table->verticalHeader()->setVisible(false);
-    table->verticalHeader()->setDefaultSectionSize(24);
+    table->verticalHeader()->setDefaultSectionSize(26);
     table->horizontalHeader()->setMinimumSectionSize(44);
     table->horizontalHeader()->setStretchLastSection(false);
     table->setItemDelegate(new ResultItemDelegate(table));
@@ -357,11 +395,12 @@ PairedResultView::PairedResultView(QWidget* parent)
     rightView_->setAccessibleName(text("右侧比较结果"));
     previousButton_->setAutoDefault(false);
     nextButton_->setAutoDefault(false);
-    leftTitle_->setStyleSheet(QStringLiteral("font-weight: 600;"));
-    rightTitle_->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    leftTitle_->setProperty("paneHeader", true);
+    rightTitle_->setProperty("paneHeader", true);
 
     configureTable(leftView_);
     configureTable(rightView_);
+    leftView_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     smoothscroll::install(leftView_);
     smoothscroll::install(rightView_);
     leftView_->setProperty("pairedSide", 1);
@@ -392,12 +431,12 @@ PairedResultView::PairedResultView(QWidget* parent)
 
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    layout->setSpacing(0);
     layout->addWidget(navRow_);
     layout->addWidget(titleRow_);
     QHBoxLayout* content = new QHBoxLayout;
     content->setContentsMargins(0, 0, 0, 0);
-    content->setSpacing(3);
+    content->setSpacing(0);
     content->addWidget(overview_);
     content->addWidget(splitter_, 1);
     layout->addLayout(content, 1);

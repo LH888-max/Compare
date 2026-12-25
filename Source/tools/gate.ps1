@@ -36,6 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 
 $sourceDir = Split-Path $PSScriptRoot -Parent
 $repoRoot = Split-Path $sourceDir -Parent
@@ -58,30 +59,38 @@ function Get-FileSha256Upper([string]$Path) {
 }
 
 function Resolve-QtPrefix([string]$Requested) {
-    if (-not [string]::IsNullOrWhiteSpace($Requested)) { return $Requested }
-    if (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) { return $env:Qt6_DIR }
-    if (Test-Path -LiteralPath 'C:\Qt\6.8.3\msvc2022_64') { return 'C:\Qt\6.8.3\msvc2022_64' }
-    throw '未找到 Qt 6.8.3 路径，请通过 -QtPrefix 或 $env:Qt6_DIR 指定。'
+    $resolved = Resolve-BfcQtPrefix -Requested $Requested -RequireCmakeConfig
+    if (-not [string]::IsNullOrWhiteSpace($resolved)) {
+        return $resolved
+    }
+    throw '未找到 Qt 6.8+ (<7.0) MSVC2022 x64 路径，请通过 -QtPrefix、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
 }
 
 function Invoke-VsDevCommand([string]$CmdLine) {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vcvars = ''
-    if (Test-Path -LiteralPath $vswhere) {
-        $vsPath = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-        if ($vsPath) {
-            $candidate = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
-            if (Test-Path -LiteralPath $candidate) { $vcvars = $candidate }
-        }
+    $tc = Get-BfcToolchainEnv
+    $vcvars = $tc.Vcvars64
+    $prevVslang = $env:VSLANG
+    $prevPath = $env:PATH
+    $env:VSLANG = '1033'
+    $extraPath = [System.Collections.Generic.List[string]]::new()
+    if ($tc.NinjaBinDir) { $extraPath.Add($tc.NinjaBinDir) }
+    if ($tc.CmakeBinDir) { $extraPath.Add($tc.CmakeBinDir) }
+    if ($extraPath.Count -gt 0) {
+        $env:PATH = (($extraPath | Select-Object -Unique) -join ';') + ';' + $env:PATH
     }
-    $env:PATH = "C:\Qt\Tools\Ninja;C:\Program Files\CMake\bin;$env:PATH"
-    if ($vcvars -and -not $env:VSCMD_VER) {
-        $output = & cmd.exe /c "`"$vcvars`" >nul && $CmdLine 2>&1"
-    } else {
-        $output = & cmd.exe /c "$CmdLine 2>&1"
+    try {
+        if ($vcvars -and -not $env:VSCMD_VER) {
+            $output = & cmd.exe /c "`"$vcvars`" >nul && $CmdLine 2>&1"
+        } else {
+            $output = & cmd.exe /c "$CmdLine 2>&1"
+        }
+        $code = $LASTEXITCODE
+    } finally {
+        $env:VSLANG = $prevVslang
+        $env:PATH = $prevPath
     }
     return [pscustomobject]@{
-        ExitCode = $LASTEXITCODE
+        ExitCode = $code
         Output   = @($output | ForEach-Object { $_.ToString() })
     }
 }
@@ -129,7 +138,7 @@ function Test-InventoryFiles([string]$Dir, [string]$SrcRoot) {
     if (-not (Test-Path -LiteralPath $Dir)) {
         return [ordered]@{ ok = $false; files = @(); errors = @("Inventory directory missing: $Dir") }
     }
-    $jsonFiles = @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File)
+    $jsonFiles = @(Get-ChildItem -LiteralPath $Dir -Filter '*.json' -File | Where-Object { $_.Name -ne 'REFACTOR_LEDGER.json' })
     if ($jsonFiles.Count -eq 0) {
         return [ordered]@{ ok = $false; files = @(); errors = @("No inventory *.json files found in $Dir") }
     }
@@ -206,13 +215,16 @@ function Test-Honesty([object[]]$Ratchets, [string]$MessageText) {
     $violations = @()
     if ($nonZero.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($MessageText)) {
         # Detect false claims of total zeroing for still-non-zero debt categories
-        $qsaveDebt = @($nonZero | Where-Object { $_.name -eq 'Src_Direct_QSaveFile_Files' }).Count -gt 0
-        if ($qsaveDebt -and $MessageText -match '(QSaveFile.*(清零|全部完成|100%)|全库写盘.*(清零|100%统一))') {
-            $violations += "Commit/plan claims QSaveFile/write-path zeroing while Src_Direct_QSaveFile_Files quota > 0."
-        }
-        $shellDebt = @($nonZero | Where-Object { $_.name -eq 'Shell_ConcretePageTypeRefs' }).Count -gt 0
-        if ($shellDebt -and $MessageText -match '(Shell.*具体页面.*(清零|0/0|全部消除))') {
-            $violations += "Commit/plan claims shell concrete page references zeroed while Shell_ConcretePageTypeRefs quota > 0."
+        foreach ($r in $nonZero) {
+            if ($r.name -eq 'Src_Direct_QSaveFile_Files' -and $MessageText -match '(QSaveFile.*(清零|全部完成|100%)|全库写盘.*(清零|100%统一))') {
+                $violations += "Commit/plan claims QSaveFile/write-path zeroing while Src_Direct_QSaveFile_Files quota > 0."
+            } elseif ($r.name -eq 'Shell_ConcretePageTypeRefs' -and $MessageText -match '(Shell.*具体页面.*(清零|0/0|全部消除))') {
+                $violations += "Commit/plan claims shell concrete page references zeroed while Shell_ConcretePageTypeRefs quota > 0."
+            } elseif ($r.name -eq 'UI_Inline_SetStyleSheet' -and $MessageText -match '(setStyleSheet.*(清零|全部清除|0/0)|全仓样式.*(清零|100%完成))') {
+                $violations += "Commit/plan claims inline setStyleSheet zeroed while UI_Inline_SetStyleSheet quota > 0 ($($r.actual)/$($r.quota))."
+            } elseif ($r.name -eq 'UI_Raw_BDiagPattern' -and $MessageText -match '(BDiagPattern.*(清零|全部清除|0/0))') {
+                $violations += "Commit/plan claims Qt::BDiagPattern zeroed while UI_Raw_BDiagPattern quota > 0 ($($r.actual)/$($r.quota))."
+            }
         }
     }
     return [ordered]@{
@@ -257,10 +269,15 @@ $honestyRes = Test-Honesty $guardData.ratchets $msgToCheck
 $buildRes = $null
 $ctestRes = $null
 $qmlLintRes = $null
+$ctestJobs = [Math]::Max(2, [Math]::Min(6, [Environment]::ProcessorCount))
 if ($Mode -eq 'Full' -and $cfgRes.ExitCode -eq 0) {
     $buildCmd = "cmake --build `"$BuildDir`""
     $b = Invoke-VsDevCommand $buildCmd
-    $buildRes = [ordered]@{ command = $buildCmd; exitCode = $b.ExitCode }
+    $buildRes = [ordered]@{
+        command   = $buildCmd
+        exitCode  = $b.ExitCode
+        errorTail = if ($b.ExitCode -ne 0) { @($b.Output | Select-Object -Last 60) } else { @() }
+    }
 
     if ($b.ExitCode -eq 0) {
         $prevPath = $env:PATH
@@ -268,15 +285,17 @@ if ($Mode -eq 'Full' -and $cfgRes.ExitCode -eq 0) {
         try {
             $env:PATH = "$qtPrefixResolved\bin;$env:PATH"
             if ($OffscreenTests) { $env:QT_QPA_PLATFORM = 'offscreen' }
-            $ctOut = & ctest --test-dir $BuildDir --output-on-failure --timeout 180 2>&1
+            $ctOut = & ctest --test-dir $BuildDir -j $ctestJobs --output-on-failure --timeout 180 2>&1
             $ctCode = $LASTEXITCODE
             $ctLines = @($ctOut | ForEach-Object { $_.ToString() })
             $ctSummary = ($ctLines | Where-Object { $_ -match 'tests passed' } | Select-Object -Last 1)
             $ctTime = ($ctLines | Where-Object { $_ -match 'Total Test time' } | Select-Object -Last 1)
             $ctestRes = [ordered]@{
-                exitCode = $ctCode
-                summary  = $ctSummary
-                duration = $ctTime
+                exitCode  = $ctCode
+                jobs      = $ctestJobs
+                summary   = $ctSummary
+                duration  = $ctTime
+                errorTail = if ($ctCode -ne 0) { @($ctLines | Select-Object -Last 60) } else { @() }
             }
         } finally {
             $env:PATH = $prevPath
@@ -304,14 +323,17 @@ if ($Mode -eq 'Full' -and $cfgRes.ExitCode -eq 0) {
 # 6. Optional Revert-Must-Fail check (AGENTS.md §5.2)
 $revertRes = $null
 if ($Mode -eq 'RevertCheck') {
-    if ($RevertFiles.Count -eq 0) {
-        throw 'RevertCheck 模式必须通过 -RevertFiles 指定要回滚验证的文件路径（相对仓库根）。'
+    $resolvedRevertFiles = @($RevertFiles | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($resolvedRevertFiles.Count -eq 0) {
+        throw 'RevertCheck 模式必须通过 -RevertFiles 指定要回滚验证的文件路径（相对仓库根，支持逗号分隔）。'
     }
     $backupDir = Join-Path $env:TEMP ("bfc_gate_revert_" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
     $savedFiles = @()
+    $prevPath = $env:PATH
+    $prevPlatform = $env:QT_QPA_PLATFORM
     try {
-        foreach ($rf in $RevertFiles) {
+        foreach ($rf in $resolvedRevertFiles) {
             $abs = Join-Path $repoRoot $rf
             $bak = Join-Path $backupDir ($rf.Replace('\', '__').Replace('/', '__'))
             $existed = Test-Path -LiteralPath $abs
@@ -322,6 +344,8 @@ if ($Mode -eq 'RevertCheck') {
             & git -C $repoRoot checkout $RevertRef -- $rf 2>$null
             if ($LASTEXITCODE -ne 0) {
                 if (Test-Path -LiteralPath $abs) { Remove-Item -LiteralPath $abs -Force }
+            } elseif (Test-Path -LiteralPath $abs) {
+                (Get-Item -LiteralPath $abs).LastWriteTimeUtc = [DateTime]::UtcNow
             }
         }
 
@@ -330,13 +354,15 @@ if ($Mode -eq 'RevertCheck') {
             $revFailedAsExpected = ($revRun.ExitCode -ne 0)
             $revSnippet = @($revRun.Output | Where-Object { $_ -match 'CMake Error|FATAL_ERROR|EXCEEDED|WEAKENED|violation|FAILED|Next action' } | Select-Object -First 12)
         } else {
+            $env:PATH = "$qtPrefixResolved\bin;$env:PATH"
+            if ($OffscreenTests) { $env:QT_QPA_PLATFORM = 'offscreen' }
             $revBuild = Invoke-VsDevCommand "cmake --build `"$BuildDir`""
             if ($revBuild.ExitCode -ne 0) {
                 $revRun = $revBuild
                 $revFailedAsExpected = $true
-                $revSnippet = @($revBuild.Output | Select-Object -Last 12)
+                $revSnippet = @($revBuild.Output | Select-Object -Last 15)
             } else {
-                $ctArgs = @('--test-dir', $BuildDir, '--output-on-failure', '--timeout', '180')
+                $ctArgs = @('--test-dir', $BuildDir, '-j', $ctestJobs, '--output-on-failure', '--timeout', '180')
                 if (-not [string]::IsNullOrWhiteSpace($RevertTestRegex)) { $ctArgs += @('-R', $RevertTestRegex) }
                 $ctOut = & ctest @ctArgs 2>&1
                 $revRun = [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = @($ctOut | ForEach-Object { $_.ToString() }) }
@@ -348,22 +374,47 @@ if ($Mode -eq 'RevertCheck') {
         foreach ($sf in $savedFiles) {
             if ($sf.Existed) {
                 Copy-Item -LiteralPath $sf.Bak -Destination $sf.Abs -Force
+                if (Test-Path -LiteralPath $sf.Abs) {
+                    (Get-Item -LiteralPath $sf.Abs).LastWriteTimeUtc = [DateTime]::UtcNow
+                }
             } elseif (Test-Path -LiteralPath $sf.Abs) {
                 Remove-Item -LiteralPath $sf.Abs -Force
             }
         }
+        $env:PATH = $prevPath
+        $env:QT_QPA_PLATFORM = $prevPlatform
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $backupDir
     }
     $postRestoreCfg = Invoke-VsDevCommand $configureCmd
+    $postRestoreExit = $postRestoreCfg.ExitCode
+    if ($postRestoreExit -eq 0 -and $RevertCheckPhase -eq 'CTest') {
+        $prevPath2 = $env:PATH
+        $prevPlatform2 = $env:QT_QPA_PLATFORM
+        try {
+            $env:PATH = "$qtPrefixResolved\bin;$env:PATH"
+            if ($OffscreenTests) { $env:QT_QPA_PLATFORM = 'offscreen' }
+            $postBuild = Invoke-VsDevCommand "cmake --build `"$BuildDir`""
+            $postRestoreExit = $postBuild.ExitCode
+            if ($postRestoreExit -eq 0) {
+                $ctArgs2 = @('--test-dir', $BuildDir, '-j', $ctestJobs, '--output-on-failure', '--timeout', '180')
+                if (-not [string]::IsNullOrWhiteSpace($RevertTestRegex)) { $ctArgs2 += @('-R', $RevertTestRegex) }
+                $null = & ctest @ctArgs2 2>&1
+                $postRestoreExit = $LASTEXITCODE
+            }
+        } finally {
+            $env:PATH = $prevPath2
+            $env:QT_QPA_PLATFORM = $prevPlatform2
+        }
+    }
     $revertRes = [ordered]@{
         revertRef          = $RevertRef
-        revertFiles        = $RevertFiles
+        revertFiles        = $resolvedRevertFiles
         phase              = $RevertCheckPhase
         revertedExitCode   = $revRun.ExitCode
         failedAsExpected   = $revFailedAsExpected
         revertedErrorLines = $revSnippet
-        restoredExitCode   = $postRestoreCfg.ExitCode
-        ok                 = ($revFailedAsExpected -and $postRestoreCfg.ExitCode -eq 0)
+        restoredExitCode   = $postRestoreExit
+        ok                 = ($revFailedAsExpected -and $postRestoreExit -eq 0)
     }
 }
 
@@ -420,6 +471,14 @@ if (-not $overallOk) {
     }
     if (-not $inventoryRes.ok) { Write-Output ($inventoryRes.errors -join "`n") }
     if (-not $honestyRes.ok) { Write-Output ($honestyRes.violations -join "`n") }
+    if ($null -ne $buildRes -and $buildRes.exitCode -ne 0 -and $buildRes.errorTail) {
+        Write-Output "--- BUILD ERROR TAIL ---"
+        Write-Output ($buildRes.errorTail -join "`n")
+    }
+    if ($null -ne $ctestRes -and $ctestRes.exitCode -ne 0 -and $ctestRes.errorTail) {
+        Write-Output "--- CTEST ERROR TAIL ---"
+        Write-Output ($ctestRes.errorTail -join "`n")
+    }
     if ($null -ne $revertRes -and -not $revertRes.ok) {
         Write-Output "RevertCheck failed: failedAsExpected=$($revertRes.failedAsExpected), restoredExitCode=$($revertRes.restoredExitCode)"
     }

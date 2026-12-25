@@ -105,9 +105,12 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     copyRightNextAction_ = new QAction(text("复制到右侧并打开下一差异文件"), owner_);
     copyLeftNextAction_ = new QAction(text("复制到左侧并打开下一差异文件"), owner_);
 
-    QAction* helpAction = new QAction(text("使用帮助"), owner_);
-    QAction* aboutAction = new QAction(text("关于 Compare"), owner_);
-    QAction* settingsAction = new QAction(text("设置"), owner_);
+    QAction* helpAction = new QAction(apptheme::icon(apptheme::IconId::Help), text("使用帮助"), owner_);
+    QAction* aboutAction = new QAction(apptheme::icon(apptheme::IconId::Info), text("关于 Compare"), owner_);
+    QAction* settingsAction = new QAction(apptheme::icon(apptheme::IconId::Settings), text("设置"), owner_);
+    helpAction_ = helpAction;
+    aboutAction_ = aboutAction;
+    settingsAction_ = settingsAction;
     describeAction(viewRecompareAction_, QStringLiteral("viewRecompareAction"),
                    text("按当前视图的输入和规则重新比较；三方合并/同步保留各自确认流程。"));
     viewRecompareAction_->setProperty("viewActionModel", true);
@@ -183,6 +186,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     for (QAction* act : {nextFileAction_, prevFileAction_, parentDirAction_, copyRightNextAction_, copyLeftNextAction_}) {
         act->setShortcutContext(Qt::WindowShortcut);
         act->setEnabled(false);
+        act->setVisible(false);
     }
     nextFileAction_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     prevFileAction_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
@@ -206,7 +210,11 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     registryCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+R")));
 
     saveSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    saveSessionAsAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
     loadSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    saveWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    loadWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    viewRecompareAction_->setIcon(apptheme::icon(apptheme::IconId::Reload));
     binaryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::Binary));
     folderCompareAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
     textCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TextCompare));
@@ -227,9 +235,9 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     classicMenuBar_->hide();
     classicMenuBar_->setMaximumHeight(0);
 
-    QMenu* sessionMenu = new QMenu(text("会话(S)"), owner_);
+    QMenu* sessionMenu = new QMenu(text("会话"), owner_);
     sessionMenu->setObjectName(QStringLiteral("sessionMenu"));
-    newSessionMenu_ = sessionMenu->addMenu(text("新建会话(N)"));
+    newSessionMenu_ = sessionMenu->addMenu(apptheme::icon(apptheme::IconId::Plus), text("新建会话"));
     newSessionMenu_->setObjectName(QStringLiteral("newSessionMenu"));
     newSessionMenu_->menuAction()->setObjectName(QStringLiteral("newSessionRootAction"));
     newSessionMenu_->menuAction()->setToolTip(text("按比较类型新建会话，入口与成熟比较工具习惯保持一致。"));
@@ -283,16 +291,16 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     sessionMenu->addAction(saveWorkspaceAction_);
     sessionMenu->addAction(loadWorkspaceAction_);
 
-    QMenu* fileMenu = new QMenu(text("文件(F)"), owner_);
+    QMenu* fileMenu = new QMenu(text("文件"), owner_);
     fileMenu->addAction(loadSessionAction_);
     fileMenu->addAction(saveSessionAction_);
     fileMenu->addAction(saveSessionAsAction_);
     fileMenu->addSeparator();
     fileMenu->addAction(loadWorkspaceAction_);
     fileMenu->addAction(saveWorkspaceAction_);
-    QMenu* toolsMenu = new QMenu(text("工具(T)"), owner_);
+    QMenu* toolsMenu = new QMenu(text("工具"), owner_);
     toolsMenu->addAction(settingsAction);
-    QMenu* helpMenu = new QMenu(text("帮助(H)"), owner_);
+    QMenu* helpMenu = new QMenu(text("帮助"), owner_);
     helpMenu->addAction(helpAction);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAction);
@@ -332,18 +340,18 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     const auto bindLaunch = [this](QAction* act, const QString& id) {
         connect(act, &QAction::triggered, owner_, [this, id]() { if (callbacks_.launchWorkflow) callbacks_.launchWorkflow(id); });
     };
-    bindLaunch(binaryCompareAction_, QStringLiteral("binary"));
-    bindLaunch(folderCompareAction_, QStringLiteral("folder"));
-    bindLaunch(textCompareAction_, QStringLiteral("text"));
+    bindLaunch(binaryCompareAction_, workflowid::id(workflowid::kBinary));
+    bindLaunch(folderCompareAction_, workflowid::id(workflowid::kFolder));
+    bindLaunch(textCompareAction_, workflowid::id(workflowid::kText));
     bindLaunch(clipboardCompareAction_, QStringLiteral("clipboard"));
-    bindLaunch(textMergeAction_, QStringLiteral("merge"));
-    bindLaunch(folderMergeAction_, QStringLiteral("foldermerge"));
-    bindLaunch(imageCompareAction_, QStringLiteral("image"));
-    bindLaunch(archiveCompareAction_, QStringLiteral("archive"));
-    bindLaunch(tableCompareAction_, QStringLiteral("table"));
-    bindLaunch(executableCompareAction_, QStringLiteral("executable"));
-    bindLaunch(mediaCompareAction_, QStringLiteral("media"));
-    bindLaunch(registryCompareAction_, QStringLiteral("registry"));
+    bindLaunch(textMergeAction_, workflowid::id(workflowid::kTextMerge));
+    bindLaunch(folderMergeAction_, workflowid::id(workflowid::kFolderMerge));
+    bindLaunch(imageCompareAction_, workflowid::id(workflowid::kImage));
+    bindLaunch(archiveCompareAction_, workflowid::id(workflowid::kArchive));
+    bindLaunch(tableCompareAction_, workflowid::id(workflowid::kTable));
+    bindLaunch(executableCompareAction_, workflowid::id(workflowid::kExecutable));
+    bindLaunch(mediaCompareAction_, workflowid::id(workflowid::kMedia));
+    bindLaunch(registryCompareAction_, workflowid::id(workflowid::kRegistry));
     connect(workbenchAction_, &QAction::triggered, owner_, [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); });
     connect(settingsAction, &QAction::triggered, owner_, [this]() { if (callbacks_.showSettings) callbacks_.showSettings(); });
     connect(helpAction, &QAction::triggered, owner_, [this]() {
@@ -370,6 +378,26 @@ void WindowMenuActionBinder::bindTitleBarMenus(TitleBar* titleBar)
     connect(mainMenuPopup_, &QMenu::aboutToShow, owner_, [this]() {
         const QList<QAction*> old = mainMenuPopup_->actions();
         for (QAction* a : old) mainMenuPopup_->removeAction(a);
+        for (QAction* sep : std::as_const(homeMenuSeparators_)) {
+            if (sep) {
+                sep->deleteLater();
+            }
+        }
+        homeMenuSeparators_.clear();
+
+        if (onWorkbench_) {
+            if (newSessionMenu_) mainMenuPopup_->addAction(newSessionMenu_->menuAction());
+            homeMenuSeparators_.append(mainMenuPopup_->addSeparator());
+            if (loadSessionAction_) mainMenuPopup_->addAction(loadSessionAction_);
+            if (loadWorkspaceAction_) mainMenuPopup_->addAction(loadWorkspaceAction_);
+            if (saveWorkspaceAction_) mainMenuPopup_->addAction(saveWorkspaceAction_);
+            homeMenuSeparators_.append(mainMenuPopup_->addSeparator());
+            if (settingsAction_) mainMenuPopup_->addAction(settingsAction_);
+            if (helpAction_) mainMenuPopup_->addAction(helpAction_);
+            if (aboutAction_) mainMenuPopup_->addAction(aboutAction_);
+            return;
+        }
+
         for (QAction* top : classicMenuBar_->actions()) {
             if (!top || !top->isVisible()) continue;
             if (QMenu* sub = top->menu()) {
@@ -415,9 +443,10 @@ void WindowMenuActionBinder::syncMenus(QWidget* currentPage, QWidget* workbenchP
             classicMenuBar_->addMenu(menu);
         }
     }
+    onWorkbench_ = (!currentPage || currentPage == workbenchPage);
     classicMenuBar_->hide();
     classicMenuBar_->setMaximumHeight(0);
-    if (titleBar) titleBar->setHomeActive(!currentPage || currentPage == workbenchPage);
+    if (titleBar) titleBar->setHomeActive(onWorkbench_);
     if (callbacks_.syncChildActions) callbacks_.syncChildActions();
     if (callbacks_.updateSessionDefaultActions) callbacks_.updateSessionDefaultActions();
 }
@@ -467,11 +496,26 @@ void WindowMenuActionBinder::updateSessionDefaultActions(bool onWorkflow, const 
 
 void WindowMenuActionBinder::updateChildActions(bool hasParent, bool canCopyRight, bool canCopyLeft)
 {
-    if (nextFileAction_) nextFileAction_->setEnabled(hasParent);
-    if (prevFileAction_) prevFileAction_->setEnabled(hasParent);
-    if (parentDirAction_) parentDirAction_->setEnabled(hasParent);
-    if (copyRightNextAction_) copyRightNextAction_->setEnabled(canCopyRight);
-    if (copyLeftNextAction_) copyLeftNextAction_->setEnabled(canCopyLeft);
+    if (nextFileAction_) {
+        nextFileAction_->setVisible(hasParent);
+        nextFileAction_->setEnabled(hasParent);
+    }
+    if (prevFileAction_) {
+        prevFileAction_->setVisible(hasParent);
+        prevFileAction_->setEnabled(hasParent);
+    }
+    if (parentDirAction_) {
+        parentDirAction_->setVisible(hasParent);
+        parentDirAction_->setEnabled(hasParent);
+    }
+    if (copyRightNextAction_) {
+        copyRightNextAction_->setVisible(hasParent);
+        copyRightNextAction_->setEnabled(canCopyRight);
+    }
+    if (copyLeftNextAction_) {
+        copyLeftNextAction_->setVisible(hasParent);
+        copyLeftNextAction_->setEnabled(canCopyLeft);
+    }
 }
 
 void WindowMenuActionBinder::updateActiveSessionMenuState(bool onWorkbench,
@@ -490,25 +534,13 @@ void WindowMenuActionBinder::updateActiveSessionMenuState(bool onWorkbench,
     }
 }
 
-void WindowMenuActionBinder::setViewActions(const QString& workflowId, QWidget* page)
+void WindowMenuActionBinder::setViewActions(const QString& /*workflowId*/, QWidget* page)
 {
     if (!viewRecompareAction_) return;
-    const bool ordinaryTwoFileView = workflowId == QLatin1String("folder")
-        || workflowId == QLatin1String("foldersync")
-        || workflowId == QLatin1String("text")
-        || workflowId == QLatin1String("image")
-        || workflowId == QLatin1String("archive")
-        || workflowId == QLatin1String("table")
-        || workflowId == QLatin1String("executable")
-        || workflowId == QLatin1String("media")
-        || workflowId == QLatin1String("registry");
-    viewRecompareAction_->setVisible(ordinaryTwoFileView);
-    if (!ordinaryTwoFileView || !page) {
-        viewRecompareAction_->setEnabled(false);
-        return;
-    }
     auto* wf = dynamic_cast<IWorkflowPage*>(page);
-    viewRecompareAction_->setEnabled(wf && wf->canRecompare());
+    const bool supportsViewRecompare = wf && wf->supportsMenuRecompare();
+    viewRecompareAction_->setVisible(supportsViewRecompare);
+    viewRecompareAction_->setEnabled(supportsViewRecompare && wf->canRecompare());
 }
 
 void WindowMenuActionBinder::applyPreferences()
@@ -520,6 +552,11 @@ void WindowMenuActionBinder::applyPreferences()
 void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
 {
     if (!owner_ || !store_) return;
+    for (QWidget* top : QApplication::topLevelWidgets()) {
+        if (auto* menu = qobject_cast<QMenu*>(top)) {
+            if (menu->isVisible()) menu->close();
+        }
+    }
     QVector<CmdItem> items;
     const auto addWorkflow = [&](const QString& id, const QString& title,
                                  const QString& kw, apptheme::IconId icon,
@@ -527,18 +564,18 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         items.append({id, title, text("新建会话"), kw, shortcut, icon,
                       [this, id]() { if (callbacks_.launchWorkflow) callbacks_.launchWorkflow(id); }});
     };
-    addWorkflow(QStringLiteral("text"), text("文本比较"), QStringLiteral("wb text txt code"), apptheme::IconId::TextCompare, QStringLiteral("Ctrl+Shift+T"));
+    addWorkflow(workflowid::id(workflowid::kText), text("文本比较"), QStringLiteral("wb text txt code"), apptheme::IconId::TextCompare, QStringLiteral("Ctrl+Shift+T"));
     addWorkflow(QStringLiteral("clipboard"), text("剪贴板即时比较"), QStringLiteral("jtb clip clipboard"), apptheme::IconId::Clipboard, QStringLiteral("Ctrl+Shift+C"));
-    addWorkflow(QStringLiteral("folder"), text("文件夹比较"), QStringLiteral("wjj dir folder"), apptheme::IconId::FolderCompare, QStringLiteral("Ctrl+Shift+D"));
-    addWorkflow(QStringLiteral("binary"), text("二进制比较"), QStringLiteral("ejz bin hex binary"), apptheme::IconId::Binary);
-    addWorkflow(QStringLiteral("image"), text("图像比较"), QStringLiteral("tx tp image png jpg"), apptheme::IconId::ImageCompare, QStringLiteral("Ctrl+Shift+I"));
-    addWorkflow(QStringLiteral("table"), text("表格比较"), QStringLiteral("bg csv xlsx html table"), apptheme::IconId::TableCompare, QStringLiteral("Ctrl+Shift+B"));
-    addWorkflow(QStringLiteral("merge"), text("三方文本合并"), QStringLiteral("hb merge 3way"), apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
-    addWorkflow(QStringLiteral("foldermerge"), text("文件夹合并"), QStringLiteral("wjjhb folder merge"), apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
-    addWorkflow(QStringLiteral("archive"), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip tar gz 7z rar archive"), apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
-    addWorkflow(QStringLiteral("executable"), text("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"), apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));
-    addWorkflow(QStringLiteral("media"), text("媒体标签比较"), QStringLiteral("mt media audio video"), apptheme::IconId::MediaCompare, QStringLiteral("Ctrl+Shift+M"));
-    addWorkflow(QStringLiteral("registry"), text("注册表导出比较"), QStringLiteral("zcb reg registry"), apptheme::IconId::RegistryCompare, QStringLiteral("Ctrl+Shift+R"));
+    addWorkflow(workflowid::id(workflowid::kFolder), text("文件夹比较"), QStringLiteral("wjj dir folder"), apptheme::IconId::FolderCompare, QStringLiteral("Ctrl+Shift+D"));
+    addWorkflow(workflowid::id(workflowid::kBinary), text("二进制比较"), QStringLiteral("ejz bin hex binary"), apptheme::IconId::Binary);
+    addWorkflow(workflowid::id(workflowid::kImage), text("图像比较"), QStringLiteral("tx tp image png jpg"), apptheme::IconId::ImageCompare, QStringLiteral("Ctrl+Shift+I"));
+    addWorkflow(workflowid::id(workflowid::kTable), text("表格比较"), QStringLiteral("bg csv xlsx html table"), apptheme::IconId::TableCompare, QStringLiteral("Ctrl+Shift+B"));
+    addWorkflow(workflowid::id(workflowid::kTextMerge), text("三方文本合并"), QStringLiteral("hb merge 3way"), apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
+    addWorkflow(workflowid::id(workflowid::kFolderMerge), text("文件夹合并"), QStringLiteral("wjjhb folder merge"), apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
+    addWorkflow(workflowid::id(workflowid::kArchive), text("ZIP / ZIP64 比较"), QStringLiteral("ysb zip tar gz 7z rar archive"), apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
+    addWorkflow(workflowid::id(workflowid::kExecutable), text("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"), apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));
+    addWorkflow(workflowid::id(workflowid::kMedia), text("媒体标签比较"), QStringLiteral("mt media audio video"), apptheme::IconId::MediaCompare, QStringLiteral("Ctrl+Shift+M"));
+    addWorkflow(workflowid::id(workflowid::kRegistry), text("注册表导出比较"), QStringLiteral("zcb reg registry"), apptheme::IconId::RegistryCompare, QStringLiteral("Ctrl+Shift+R"));
 
     const QVariantList saved = store_->savedSessionEntries();
     for (int i = 0; i < saved.size() && i < 8; ++i) {
@@ -560,12 +597,19 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
                       QString(), apptheme::IconId::Sessions,
                       [this, i]() { if (callbacks_.openHomeSession) callbacks_.openHomeSession(QStringLiteral("auto"), i); }});
     }
-    items.append({QStringLiteral("home"), text("返回现代主页"), text("导航"), QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
+    items.append({workflowid::id(workflowid::kHome), text("返回现代主页"), text("导航"), QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
                   [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); }});
     items.append({QStringLiteral("new_window"), text("新建独立窗口"), text("窗口"), QStringLiteral("xjck new window"), QStringLiteral("Ctrl+N"), apptheme::IconId::Sessions,
                   [this]() { if (callbacks_.openNewWindow) callbacks_.openNewWindow(); }});
     const int curIdx = store_->activeSessionIndex();
     if (curIdx >= 0) {
+        if (store_->count() >= 2 && callbacks_.toggleSplitSession) {
+            const bool splitOn = callbacks_.isSplitViewActive && callbacks_.isSplitViewActive();
+            items.append({QStringLiteral("split_tab"),
+                          splitOn ? text("取消主窗口分屏视图") : text("并排分屏查看两个会话标签"),
+                          text("窗口"), QStringLiteral("fp split side by side"), QString(), apptheme::IconId::Sessions,
+                          [this]() { if (callbacks_.toggleSplitSession) callbacks_.toggleSplitSession(-1); }});
+        }
         items.append({QStringLiteral("detach_tab"), text("将当前标签移出到独立新窗口"), text("窗口"), QStringLiteral("bq detach tear out window"), QString(), apptheme::IconId::Sessions,
                       [this, curIdx]() { if (callbacks_.detachSession) callbacks_.detachSession(curIdx); }});
         if (saveSessionDefaultAction_ && saveSessionDefaultAction_->isEnabled()) {
@@ -658,7 +702,7 @@ void WindowMenuActionBinder::openQuickSwitch(TitleBar* titleBar)
     const bool dark = apptheme::isDark();
     QAction* toggleThemeAction = menu->addAction(
         apptheme::icon(dark ? apptheme::IconId::Sun : apptheme::IconId::Moon),
-        dark ? text("切换到现代浅色") : text("切换到石墨深色"));
+        dark ? text("切换到浅色模式") : text("切换到深色模式"));
     connect(toggleThemeAction, &QAction::triggered, owner_, [this, dark]() {
         if (callbacks_.setThemeMode) callbacks_.setThemeMode(dark ? QStringLiteral("light") : QStringLiteral("dark"));
     });
@@ -691,6 +735,16 @@ void WindowMenuActionBinder::showTabContextMenu(QTabBar* sessionTabs, const QPoi
     const QString targetSid = sess.sessionId;
 
     QMenu menu(owner_);
+    QAction* splitAct = menu.addAction(
+        (callbacks_.isSplitViewActive && callbacks_.isSplitViewActive())
+            ? text("切换 / 取消向右分屏")
+            : text("向右分屏查看"));
+    splitAct->setObjectName(QStringLiteral("tabContextSplitAction"));
+    splitAct->setEnabled(store_->count() >= 2);
+    connect(splitAct, &QAction::triggered, owner_, [this, targetSid]() {
+        const int i = store_->sessionIndex(targetSid);
+        if (i >= 0 && callbacks_.toggleSplitSession) callbacks_.toggleSplitSession(i);
+    });
     QAction* detachAct = menu.addAction(text("在独立新窗口中打开"));
     connect(detachAct, &QAction::triggered, owner_, [this, targetSid]() {
         const int i = store_->sessionIndex(targetSid);

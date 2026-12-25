@@ -1,5 +1,6 @@
 #include "shell_ext_logic.h"
 #include "shell_ext_guids.h"
+#include "../src/core/winhandle.h"
 
 #include <algorithm>
 #include <cwctype>
@@ -131,20 +132,21 @@ std::wstring activeStateSubKey()
 std::wstring readSelectedLeftPath(const std::wstring& subKeyOverride)
 {
     const std::wstring subKey = resolveSubKey(subKeyOverride);
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) {
+    winraii::ScopedRegKey key;
+    if (winraii::ScopedRegKey::open(HKEY_CURRENT_USER, subKey.c_str(), KEY_QUERY_VALUE, &key)
+        != ERROR_SUCCESS) {
         return std::wstring();
     }
     DWORD type = 0;
     DWORD byteSize = 0;
     std::wstring value;
     const LONG querySize = RegQueryValueExW(
-        key, kSelectedLeftValueName, nullptr, &type, nullptr, &byteSize);
+        key.get(), kSelectedLeftValueName, nullptr, &type, nullptr, &byteSize);
     if (querySize == ERROR_SUCCESS
         && (type == REG_SZ || type == REG_EXPAND_SZ)
         && byteSize >= sizeof(wchar_t)) {
         std::wstring raw(byteSize / sizeof(wchar_t), L'\0');
-        if (RegQueryValueExW(key,
+        if (RegQueryValueExW(key.get(),
                              kSelectedLeftValueName,
                              nullptr,
                              &type,
@@ -157,7 +159,6 @@ std::wstring readSelectedLeftPath(const std::wstring& subKeyOverride)
             value = normalizeLocalPath(raw);
         }
     }
-    RegCloseKey(key);
     return value;
 }
 
@@ -168,39 +169,30 @@ bool writeSelectedLeftPath(const std::wstring& path, const std::wstring& subKeyO
         return false;
     }
     const std::wstring subKey = resolveSubKey(subKeyOverride);
-    HKEY key = nullptr;
-    if (RegCreateKeyExW(HKEY_CURRENT_USER,
-                        subKey.c_str(),
-                        0,
-                        nullptr,
-                        REG_OPTION_NON_VOLATILE,
-                        KEY_SET_VALUE,
-                        nullptr,
-                        &key,
-                        nullptr)
+    winraii::ScopedRegKey key;
+    if (winraii::ScopedRegKey::create(HKEY_CURRENT_USER, subKey.c_str(), KEY_SET_VALUE, &key)
         != ERROR_SUCCESS) {
         return false;
     }
     const DWORD byteSize = static_cast<DWORD>((normalized.size() + 1) * sizeof(wchar_t));
-    const LONG rc = RegSetValueExW(key,
+    const LONG rc = RegSetValueExW(key.get(),
                                    kSelectedLeftValueName,
                                    0,
                                    REG_SZ,
                                    reinterpret_cast<const BYTE*>(normalized.c_str()),
                                    byteSize);
-    RegCloseKey(key);
     return rc == ERROR_SUCCESS;
 }
 
 bool clearSelectedLeftPath(const std::wstring& subKeyOverride)
 {
     const std::wstring subKey = resolveSubKey(subKeyOverride);
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, subKey.c_str(), 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS) {
+    winraii::ScopedRegKey key;
+    if (winraii::ScopedRegKey::open(HKEY_CURRENT_USER, subKey.c_str(), KEY_SET_VALUE, &key)
+        != ERROR_SUCCESS) {
         return true;
     }
-    const LONG rc = RegDeleteValueW(key, kSelectedLeftValueName);
-    RegCloseKey(key);
+    const LONG rc = RegDeleteValueW(key.get(), kSelectedLeftValueName);
     return rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND;
 }
 
@@ -391,8 +383,8 @@ bool launchCompareProcess(const std::wstring& executablePath,
     if (!ok) {
         return false;
     }
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
+    const winraii::ScopedWinHandle threadHandle(pi.hThread);
+    const winraii::ScopedWinHandle processHandle(pi.hProcess);
     return true;
 }
 

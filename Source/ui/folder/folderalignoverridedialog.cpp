@@ -24,13 +24,14 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     resize(740, 460);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(12, 12, 12, 12);
-    root->setSpacing(8);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(10);
 
     auto* hint = new QLabel(
         trUtf8("按从上到下顺序将未精确匹配的左侧文件映射到右侧文件名或路径。"
                "规则不含“/”时仅匹配文件名；正则支持 $1/$2 捕获组，通配符支持 */?。"),
         this);
+    hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
     root->addWidget(hint);
 
@@ -41,7 +42,8 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
     auto* upBtn = new QPushButton(trUtf8("上移"), this);
     auto* downBtn = new QPushButton(trUtf8("下移"), this);
-    auto* presetBtn = new QPushButton(trUtf8("常用预设 ▾"), this);
+    auto* presetBtn = new QPushButton(trUtf8("常用预设"), this);
+    presetBtn->setProperty("menuButton", true);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : foldercompare::builtinAlignmentPresets()) {
         const QString title = QStringLiteral("%1  →  %2  (%3)")
@@ -96,6 +98,7 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
     okButton_ = new QPushButton(trUtf8("确定并应用"), this);
     okButton_->setObjectName(QStringLiteral("alignOkButton"));
+    okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);
     btnRow->addWidget(cancelBtn);
     btnRow->addWidget(okButton_);

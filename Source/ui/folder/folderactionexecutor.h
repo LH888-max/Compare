@@ -45,6 +45,7 @@ struct FolderActionContext {
     std::function<void(bool)> setRunning;
     std::function<void()> requestCompare;
     std::function<void(const QStringList&, const QStringList&)> requestRefreshPaths;
+    std::function<void()> invalidateScanCache;
     std::function<QPair<QString, QString>()> getRoots;
     std::function<bool()> alignmentOverridesEmpty;
 };
@@ -66,6 +67,13 @@ public:
     void startCopyOperations(const QVector<foldercopy::CopyOperation>& operations,
                              const QString& confirmationText,
                              bool askConfirmation = true);
+    void startTransferToExternalFolder(bool moveAction, bool rightSide);
+    bool transferSelectedToExternalFolder(const QString& destFolder,
+                                          bool moveAction,
+                                          bool rightSide,
+                                          bool keepStructure,
+                                          bool askConfirmation,
+                                          QString* error = nullptr);
     void startSelectedOperations(folderoperation::OperationType type, bool onRight);
     void startOperationPlan(folderoperation::Plan plan,
                             const QString& confirmationText,

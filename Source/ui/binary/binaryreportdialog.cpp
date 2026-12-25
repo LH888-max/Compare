@@ -1,4 +1,5 @@
 #include "binaryreportdialog.h"
+#include "formatutils.h"
 #include "printbus.h"
 
 #include <QAbstractTableModel>
@@ -24,19 +25,6 @@ namespace {
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
-}
-
-QString formatBytes(quint64 bytes)
-{
-    static const char* units[] = {"B", "KiB", "MiB", "GiB", "TiB"};
-    double value = static_cast<double>(bytes);
-    int unit = 0;
-    while (value >= 1024.0 && unit < 4) {
-        value /= 1024.0;
-        ++unit;
-    }
-    return QString::number(value, 'f', unit == 0 ? 0 : 2)
-        + QLatin1Char(' ') + QString::fromLatin1(units[unit]);
 }
 
 QString formatOffset(quint64 value)
@@ -149,12 +137,13 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
 
     QFrame* summary = new QFrame(this);
     summary->setObjectName(QStringLiteral("reportSummary"));
+    summary->setProperty("unifiedGroup", true);
     QGridLayout* summaryLayout = new QGridLayout(summary);
     summaryLayout->addWidget(new QLabel(text("比较结果"), summary), 0, 0);
     summaryLayout->addWidget(summaryValue(binaryreport::statusName(data_.status),
                                           QStringLiteral("reportResultValue"), summary), 1, 0);
     summaryLayout->addWidget(new QLabel(text("已比较"), summary), 0, 1);
-    summaryLayout->addWidget(summaryValue(formatBytes(data_.bytesCompared),
+    summaryLayout->addWidget(summaryValue(formatutils::formatBytes(data_.bytesCompared),
                                           QStringLiteral("reportComparedValue"), summary), 1, 1);
     summaryLayout->addWidget(new QLabel(text("耗时"), summary), 0, 2);
     summaryLayout->addWidget(summaryValue(QString::number(data_.elapsedMs / 1000.0, 'f', 2) + text(" 秒"),
@@ -172,13 +161,14 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
 
     QFrame* files = new QFrame(this);
     files->setObjectName(QStringLiteral("reportFiles"));
+    files->setProperty("unifiedGroup", true);
     QGridLayout* fileLayout = new QGridLayout(files);
     fileLayout->addWidget(new QLabel(text("左侧文件"), files), 0, 0);
     fileLayout->addWidget(summaryValue(data_.leftPath, QStringLiteral("reportLeftPath"), files), 0, 1);
-    fileLayout->addWidget(new QLabel(formatBytes(data_.sizeA), files), 0, 2);
+    fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeA), files), 0, 2);
     fileLayout->addWidget(new QLabel(text("右侧文件"), files), 1, 0);
     fileLayout->addWidget(summaryValue(data_.rightPath, QStringLiteral("reportRightPath"), files), 1, 1);
-    fileLayout->addWidget(new QLabel(formatBytes(data_.sizeB), files), 1, 2);
+    fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeB), files), 1, 2);
     fileLayout->setColumnStretch(1, 1);
 
     const QString warningText = binaryreport::completenessWarning(data_);
@@ -207,11 +197,13 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
         text("差异类型：替换 %1  ·  插入 %2  ·  删除 %3  ·  长度变化 %4    双击明细可返回左右内容定位")
             .arg(replacements).arg(insertions).arg(deletions).arg(lengthChanges), this);
     typeSummary->setObjectName(QStringLiteral("reportTypeSummary"));
+    typeSummary->setProperty("role", QStringLiteral("mutedHint"));
 
     QLabel* scope = new QLabel(
         text("导出范围：当前保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
         this);
     scope->setObjectName(QStringLiteral("reportExportScope"));
+    scope->setProperty("role", QStringLiteral("mutedHint"));
     scope->setWordWrap(true);
 
     table_->setObjectName(QStringLiteral("reportDifferenceTable"));
@@ -225,8 +217,9 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setAlternatingRowColors(true);
     table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setDefaultSectionSize(26);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    const int colWidths[6] = {60, 76, 112, 112, 112, 84};
+    const int colWidths[6] = {54, 72, 166, 166, 94, 80};
     for (int col = 0; col < 6; ++col) {
         table_->setColumnWidth(col, colWidths[col]);
     }
@@ -268,6 +261,8 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     buttonLayout->addWidget(buttons);
 
     QVBoxLayout* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(16, 14, 16, 14);
+    layout->setSpacing(10);
     layout->addWidget(title);
     layout->addWidget(status);
     layout->addWidget(summary);

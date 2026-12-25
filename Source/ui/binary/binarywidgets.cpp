@@ -3,11 +3,16 @@
 #include "binarycomparerunner.h"
 #include "binarysession.h"
 #include "diffoverviewwidget.h"
+#include "emptystateoverlay.h"
+#include "formatutils.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "hexviewwidget_internal.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
+#include "toggleswitch.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -39,7 +44,7 @@ QLineEdit* makeParamEdit(QWidget* parent, const QString& initial)
 {
     auto* edit = new QLineEdit(initial, parent);
     edit->setMaximumWidth(84);
-    edit->setFixedHeight(24);
+    edit->setMinimumHeight(24);
     return edit;
 }
 
@@ -65,9 +70,9 @@ void buildControls(QWidget* page, Controls* c)
     c->lineBytesEdit = makeParamEdit(page, QStringLiteral("16"));
     c->blockSizeEdit = makeParamEdit(page, QStringLiteral("64"));
     c->maxDiffEdit = makeParamEdit(page, QStringLiteral("2000"));
-    c->showAllDiffCheck = new QCheckBox(text("显示全部差异段"), page);
-    c->stopAtMaxCheck = new QCheckBox(text("达到差异上限后停止扫描"), page);
-    c->showAsciiCheck = new QCheckBox(text("ASCII 列"), page);
+    c->showAllDiffCheck = new ToggleSwitch(text("显示全部差异段"), page);
+    c->stopAtMaxCheck = new ToggleSwitch(text("达到差异上限后停止扫描"), page);
+    c->showAsciiCheck = new ToggleSwitch(text("ASCII 列"), page);
     c->leftFileButton = new QPushButton(text("浏览..."), page);
     c->rightFileButton = new QPushButton(text("浏览..."), page);
     c->startButton = new QPushButton(text("重新比较"), page);
@@ -95,7 +100,6 @@ void buildControls(QWidget* page, Controls* c)
     c->stopAtMaxCheck->setObjectName(QStringLiteral("stopAtMaxDifferences"));
     c->showAsciiCheck->setObjectName(QStringLiteral("binaryShowAscii"));
 
-    c->cancelButton->setFixedHeight(22);
     c->startButton->setObjectName(QStringLiteral("primaryButton"));
     c->cancelButton->setObjectName(QStringLiteral("cancelButton"));
     c->cancelButton->setProperty("dangerAction", true);
@@ -287,13 +291,17 @@ void buildMenus(QWidget* page,
         }
     });
     QObject::connect(c->rulesAction, &QAction::triggered, page, [c]() {
+        if (c->rulesDialog) c->rulesDialog->setCurrentTab(0);
         c->parameterToggle->setChecked(true);
+        if (c->rulesDialog) c->rulesDialog->openRules();
         c->leftStartEdit->setFocus();
         c->leftStartEdit->selectAll();
         c->statusLabel->setText(text("二进制规则仅包括起始偏移、比较长度、读取块和差异保留策略；当前不提供内容转换或完整文件格式表达式。"));
     });
     QObject::connect(c->formatAction, &QAction::triggered, page, [c]() {
+        if (c->rulesDialog) c->rulesDialog->setCurrentTab(0);
         c->parameterToggle->setChecked(true);
+        if (c->rulesDialog) c->rulesDialog->openRules();
         c->lineBytesEdit->setFocus();
         c->lineBytesEdit->selectAll();
         c->statusLabel->setText(text("二进制格式仅控制每行显示 1–256 字节；改变行宽不会修改文件内容、比较范围或差异语义。"));
@@ -309,14 +317,14 @@ void buildMenus(QWidget* page,
 
     c->menuBar = new QMenuBar(page);
     c->menuBar->setObjectName(QStringLiteral("sessionMenuBar"));
-    QMenu* sessionMenu = c->menuBar->addMenu(text("会话(S)"));
+    QMenu* sessionMenu = c->menuBar->addMenu(text("会话"));
     for (QAction* act : menus.session) {
         if (act) sessionMenu->addAction(act);
     }
     if (!menus.session.isEmpty()) sessionMenu->addSeparator();
     sessionMenu->addAction(c->startAction);
 
-    QMenu* fileMenu = c->menuBar->addMenu(text("文件(F)"));
+    QMenu* fileMenu = c->menuBar->addMenu(text("文件"));
     fileMenu->addAction(c->openLeftAction);
     fileMenu->addAction(c->openRightAction);
     fileMenu->addSeparator();
@@ -337,7 +345,7 @@ void buildMenus(QWidget* page,
     c->applyPatchAction->setEnabled(false);
     QObject::connect(c->applyPatchAction, &QAction::triggered, page, [cb]() { cb.applyPatch(); });
 
-    QMenu* editMenu = c->menuBar->addMenu(text("编辑(E)"));
+    QMenu* editMenu = c->menuBar->addMenu(text("编辑"));
     editMenu->addAction(c->undoEditAction);
     editMenu->addAction(c->redoEditAction);
     editMenu->addSeparator();
@@ -347,7 +355,7 @@ void buildMenus(QWidget* page,
     editMenu->addAction(c->insertByteAction);
     editMenu->addAction(c->deleteByteAction);
 
-    QMenu* searchMenu = c->menuBar->addMenu(text("搜索(R)"));
+    QMenu* searchMenu = c->menuBar->addMenu(text("搜索"));
     searchMenu->addAction(c->nextAction);
     searchMenu->addAction(c->previousAction);
     searchMenu->addSeparator();
@@ -377,19 +385,19 @@ void buildMenus(QWidget* page,
     c->navForwardAction->setEnabled(false);
     QObject::connect(c->navForwardAction, &QAction::triggered, page, [cb]() { cb.navForward(); });
 
-    QMenu* viewMenu = c->menuBar->addMenu(text("视图(V)"));
+    QMenu* viewMenu = c->menuBar->addMenu(text("视图"));
     viewMenu->addAction(c->differencesOnlyAction);
     viewMenu->addAction(c->showAsciiAction);
     viewMenu->addAction(c->viewReportAction);
 
-    QMenu* toolsMenu = c->menuBar->addMenu(text("工具(T)"));
+    QMenu* toolsMenu = c->menuBar->addMenu(text("工具"));
     toolsMenu->addAction(c->swapAction);
     if (menus.settings) {
         toolsMenu->addSeparator();
         toolsMenu->addAction(menus.settings);
     }
     if (!menus.help.isEmpty()) {
-        QMenu* helpMenu = c->menuBar->addMenu(text("帮助(H)"));
+        QMenu* helpMenu = c->menuBar->addMenu(text("帮助"));
         for (QAction* act : menus.help) {
             if (act) helpMenu->addAction(act);
         }
@@ -441,7 +449,7 @@ void buildLayout(QWidget* page, Controls* c)
     leftBadge->setBuddy(c->leftFileEdit);
     c->leftFileEdit->setObjectName(QStringLiteral("binaryLeftPath"));
     c->leftFileButton->setObjectName(QStringLiteral("binaryLeftBrowse"));
-    c->leftFileEdit->setFixedHeight(24);
+    c->leftFileEdit->setMinimumHeight(24);
     workflowux::configurePathField(leftBadge, c->leftFileEdit, c->leftFileButton, text("左侧二进制文件路径"));
     leftPathLayout->addWidget(leftBadge);
     leftPathLayout->addWidget(c->leftFileEdit, 1);
@@ -453,11 +461,11 @@ void buildLayout(QWidget* page, Controls* c)
     auto* rightPathLayout = new QHBoxLayout(c->rightPathPane);
     rightPathLayout->setContentsMargins(4, 0, 4, 0);
     auto* rightBadge = new QLabel(QStringLiteral("B"), page);
-    rightBadge->setObjectName(QStringLiteral("sideBadge"));
+    rightBadge->setObjectName(QStringLiteral("sideBadgeRight"));
     rightBadge->setBuddy(c->rightFileEdit);
     c->rightFileEdit->setObjectName(QStringLiteral("binaryRightPath"));
     c->rightFileButton->setObjectName(QStringLiteral("binaryRightBrowse"));
-    c->rightFileEdit->setFixedHeight(24);
+    c->rightFileEdit->setMinimumHeight(24);
     workflowux::configurePathField(rightBadge, c->rightFileEdit, c->rightFileButton, text("右侧二进制文件路径"));
     rightPathLayout->addWidget(rightBadge);
     rightPathLayout->addWidget(c->rightFileEdit, 1);
@@ -484,11 +492,8 @@ void buildLayout(QWidget* page, Controls* c)
     };
     c->parameterToggle = new QToolButton(page);
     c->parameterToggle->setObjectName(QStringLiteral("parameterToggle"));
-    c->parameterToggle->setText(text("参数与规则"));
-    c->parameterToggle->setProperty("sectionToggle", true);
     c->parameterToggle->setCheckable(true);
-    c->parameterToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    c->parameterToggle->setArrowType(Qt::RightArrow);
+    workflowux::setDisclosureButton(c->parameterToggle, false, text("参数与规则"));
 
     c->parameterSummary = new QLabel(text("全文件 · 16 字节/行 · 64 MB · 自动显示差异"), page);
     c->parameterSummary->setObjectName(QStringLiteral("parameterSummary"));
@@ -496,13 +501,20 @@ void buildLayout(QWidget* page, Controls* c)
     c->parameterSummary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     c->parameterSummary->setToolTip(c->parameterSummary->text());
 
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryAllButton"), c->allAction, true), ResponsiveCommandBar::Essential, text("全部"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryDiffsButton"), c->differencesOnlyAction, true), ResponsiveCommandBar::Essential, text("仅差异"));
+    auto* filterSeg = new SegmentedGroup(page);
+    filterSeg->setObjectName(QStringLiteral("binaryFilterSegment"));
+    auto* allBtn = makeBarButton(QStringLiteral("binaryAllButton"), c->allAction, true);
+    auto* diffBtn = makeBarButton(QStringLiteral("binaryDiffsButton"), c->differencesOnlyAction, true);
+    filterSeg->setButtons({allBtn, diffBtn});
+    commandLayout->addWidget(filterSeg);
+    commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
+    commandLayout->addButton(c->parameterToggle, ResponsiveCommandBar::Essential, text("规则"));
+    commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryPrevButton"), c->previousAction), ResponsiveCommandBar::Essential, text("上一处"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryNextButton"), c->nextAction), ResponsiveCommandBar::Essential, text("下一处"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyRightButton"), c->copyLeftToRightAction), ResponsiveCommandBar::Secondary, text("复制到右"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyLeftButton"), c->copyRightToLeftAction), ResponsiveCommandBar::Secondary, text("复制到左"));
-    commandLayout->addButton(c->parameterToggle, ResponsiveCommandBar::Essential, text("参数与规则"));
+    commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
     commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, text("互换"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction), ResponsiveCommandBar::Essential, text("重新比较"));
     commandLayout->addAuxiliaryWidget(c->parameterSummary, ResponsiveCommandBar::WideOnly);
@@ -513,40 +525,74 @@ void buildLayout(QWidget* page, Controls* c)
     auto* parameterFrame = new QFrame(page);
     parameterFrame->setObjectName(QStringLiteral("parameterFrame"));
     parameterFrame->setProperty("sessionSection", QStringLiteral("advancedArea"));
-    auto* parameterLayout = new QHBoxLayout(parameterFrame);
-    parameterLayout->setContentsMargins(0, 2, 0, 1);
-    parameterLayout->setSpacing(6);
-    parameterLayout->addWidget(new QLabel(text("A 起始"), page));
-    parameterLayout->addWidget(c->leftStartEdit);
-    parameterLayout->addWidget(new QLabel(text("B 起始"), page));
-    parameterLayout->addWidget(c->rightStartEdit);
-    parameterLayout->addWidget(new QLabel(text("长度"), page));
-    parameterLayout->addWidget(c->compareLengthEdit);
-    parameterLayout->addWidget(new QLabel(text("行宽"), page));
-    parameterLayout->addWidget(c->lineBytesEdit);
-    parameterLayout->addWidget(new QLabel(text("块 MB"), page));
-    parameterLayout->addWidget(c->blockSizeEdit);
-    parameterLayout->addWidget(new QLabel(text("差异上限"), page));
-    parameterLayout->addWidget(c->maxDiffEdit);
-    parameterLayout->addWidget(c->showAllDiffCheck);
-    parameterLayout->addWidget(c->stopAtMaxCheck);
-    parameterLayout->addWidget(c->showAsciiCheck);
+    auto* tab1Lay = new QVBoxLayout(parameterFrame);
+    tab1Lay->setContentsMargins(0, 0, 0, 0);
+    tab1Lay->setSpacing(10);
+    const auto makeRow = [](const QList<QWidget*>& ws) {
+        auto* w = new QWidget;
+        auto* l = new QHBoxLayout(w);
+        l->setContentsMargins(0, 0, 0, 0);
+        l->setSpacing(8);
+        for (QWidget* x : ws) l->addWidget(x);
+        l->addStretch(1);
+        return w;
+    };
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("偏移范围与长度"), {
+        makeRow({new QLabel(text("A 起始")), c->leftStartEdit, new QLabel(text("B 起始")), c->rightStartEdit, new QLabel(text("长度")), c->compareLengthEdit})
+    }, parameterFrame));
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("分块与行宽"), {
+        makeRow({new QLabel(text("行宽")), c->lineBytesEdit, new QLabel(text("块 MB")), c->blockSizeEdit})
+    }, parameterFrame));
+
+    auto* tab2 = new QWidget(page);
+    auto* tab2Lay = new QVBoxLayout(tab2);
+    tab2Lay->setContentsMargins(0, 0, 0, 0);
+    tab2Lay->setSpacing(10);
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("差异上限与视图"), {
+        makeRow({new QLabel(text("差异上限")), c->maxDiffEdit, c->showAllDiffCheck, c->stopAtMaxCheck}),
+        makeRow({c->showAsciiCheck})
+    }, tab2));
+
+    auto* legendFrame = new QFrame(tab2);
+    legendFrame->setObjectName(QStringLiteral("legendFrame"));
+    legendFrame->setMaximumHeight(22);
+    auto* legendLayout = new QHBoxLayout(legendFrame);
+    legendLayout->setContentsMargins(0, 2, 0, 2);
+    legendLayout->setSpacing(10);
+    c->legendEqualLabel = new QLabel(legendFrame);
+    c->legendDiffLabel = new QLabel(legendFrame);
+    c->legendCurrentLabel = new QLabel(legendFrame);
+    c->legendBookmarkLabel = new QLabel(legendFrame);
+    legendLayout->addWidget(c->legendEqualLabel);
+    legendLayout->addWidget(c->legendDiffLabel);
+    legendLayout->addWidget(c->legendCurrentLabel);
+    legendLayout->addWidget(c->legendBookmarkLabel);
+    legendLayout->addStretch(1);
+    c->viewModeLabel = new QLabel(text("显示：全部内容"), legendFrame);
+    c->viewModeLabel->setObjectName(QStringLiteral("viewModeLabel"));
+    legendLayout->addWidget(c->viewModeLabel);
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("图例说明"), {legendFrame}, tab2));
+
+    c->rulesDialog = new SessionRulesDialog(text("二进制比较参数与规则"), page);
+    c->rulesDialog->setObjectName(QStringLiteral("binaryRulesDialog"));
+    c->rulesDialog->addTab(text("范围与分块"), parameterFrame);
+    c->rulesDialog->addTab(text("显示与上限"), tab2);
 
     auto* sessionAdvancedRow = new QWidget(page);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
-    auto* sessionAdvancedLayout = new QVBoxLayout(sessionAdvancedRow);
-    sessionAdvancedLayout->setContentsMargins(0, 0, 0, 0);
-    sessionAdvancedLayout->setSpacing(0);
-    sessionAdvancedLayout->addWidget(parameterFrame);
     ruleLayout->addWidget(sessionAdvancedRow);
-    parameterFrame->hide();
     sessionAdvancedRow->hide();
-    QObject::connect(c->parameterToggle, &QToolButton::toggled, page,
-                     [c, parameterFrame, sessionAdvancedRow](bool expanded) {
-                         c->parameterToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-                         parameterFrame->setVisible(expanded);
-                         sessionAdvancedRow->setVisible(expanded);
-                     });
+    QObject::connect(c->parameterToggle, &QToolButton::toggled, page, [c](bool expanded) {
+        workflowux::setDisclosureButton(c->parameterToggle, expanded);
+        if (!c->rulesDialog) return;
+        if (expanded) c->rulesDialog->openRules();
+        else if (c->rulesDialog->isVisible()) c->rulesDialog->reject();
+    });
+    QObject::connect(c->rulesDialog, &QDialog::finished, page, [c](int) {
+        if (c->parameterToggle && c->parameterToggle->isChecked()) {
+            c->parameterToggle->setChecked(false);
+        }
+    });
 
     c->leftHexEdit->setObjectName(QStringLiteral("leftHexView"));
     c->rightHexEdit->setObjectName(QStringLiteral("rightHexView"));
@@ -565,26 +611,6 @@ void buildLayout(QWidget* page, Controls* c)
     c->leftPaneInfoLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     c->rightPaneInfoLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
-    auto* legendFrame = new QFrame(page);
-    legendFrame->setObjectName(QStringLiteral("legendFrame"));
-    legendFrame->setMaximumHeight(22);
-    auto* legendLayout = new QHBoxLayout(legendFrame);
-    legendLayout->setContentsMargins(8, 1, 8, 1);
-    legendLayout->setSpacing(10);
-    c->legendEqualLabel = new QLabel(page);
-    c->legendDiffLabel = new QLabel(page);
-    c->legendCurrentLabel = new QLabel(page);
-    c->legendBookmarkLabel = new QLabel(page);
-    legendLayout->addWidget(c->legendEqualLabel);
-    legendLayout->addWidget(c->legendDiffLabel);
-    legendLayout->addWidget(c->legendCurrentLabel);
-    legendLayout->addWidget(c->legendBookmarkLabel);
-    legendLayout->addStretch(1);
-    c->viewModeLabel = new QLabel(text("显示：全部内容"), page);
-    c->viewModeLabel->setObjectName(QStringLiteral("viewModeLabel"));
-    legendLayout->addWidget(c->viewModeLabel);
-    sessionAdvancedLayout->addWidget(legendFrame);
-
     auto* leftPane = new QWidget(page);
     leftPane->setObjectName(QStringLiteral("binaryLeftContentPane"));
     auto* leftLayout = new QVBoxLayout(leftPane);
@@ -601,15 +627,23 @@ void buildLayout(QWidget* page, Controls* c)
 
     auto* hexSplitter = new QSplitter(Qt::Horizontal, page);
     hexSplitter->setObjectName(QStringLiteral("comparisonSplitter"));
+    hexSplitter->setChildrenCollapsible(false);
     hexSplitter->addWidget(leftPane);
     hexSplitter->addWidget(rightPane);
     hexSplitter->setStretchFactor(0, 1);
     hexSplitter->setStretchFactor(1, 1);
 
-    auto* mainSplitter = new QSplitter(Qt::Horizontal, page);
+    auto* mainSplitterHost = new QWidget(page);
+    mainSplitterHost->setObjectName(QStringLiteral("binaryMainHost"));
+    auto* mainHostLayout = new QVBoxLayout(mainSplitterHost);
+    mainHostLayout->setContentsMargins(0, 0, 0, 0);
+    mainHostLayout->setSpacing(0);
+
+    auto* mainSplitter = new QSplitter(Qt::Horizontal, mainSplitterHost);
     mainSplitter->setObjectName(QStringLiteral("binaryMainSplitter"));
+    mainSplitter->setChildrenCollapsible(false);
     mainSplitter->setProperty("sessionSection", QStringLiteral("content"));
-    c->diffOverview->setFixedWidth(30);
+    c->diffOverview->setFixedWidth(16);
     mainSplitter->addWidget(c->diffOverview);
     mainSplitter->addWidget(hexSplitter);
     mainSplitter->setStretchFactor(0, 0);
@@ -618,7 +652,17 @@ void buildLayout(QWidget* page, Controls* c)
     mainSplitter->setCollapsible(1, false);
     mainSplitter->setHandleWidth(1);
     if (QSplitterHandle* h = mainSplitter->handle(1)) h->setEnabled(false);
-    mainSplitter->setSizes(QList<int>() << 30 << 1200);
+    mainSplitter->setSizes(QList<int>() << 16 << 1200);
+    mainHostLayout->addWidget(mainSplitter);
+
+    c->emptyOverlay = new EmptyStateOverlay(mainSplitterHost);
+    c->emptyOverlay->setIcon(apptheme::IconId::Binary);
+    c->emptyOverlay->setTitle(text("开始二进制比较"));
+    c->emptyOverlay->setDescription(text("拖入两个任意本地文件（支持 >100 GB 有界流式十六进制对比与字节编辑）"));
+    c->emptyOverlay->setAction(text("选择左侧文件"), [c]() {
+        if (c->leftFileButton) c->leftFileButton->click();
+    });
+    c->emptyOverlay->attachTo(mainSplitterHost);
 
     auto* sessionContent = new QWidget(page);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -626,7 +670,7 @@ void buildLayout(QWidget* page, Controls* c)
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
     sessionContentLayout->addWidget(c->searchBar);
-    sessionContentLayout->addWidget(mainSplitter, 1);
+    sessionContentLayout->addWidget(mainSplitterHost, 1);
     sessionContentLayout->addWidget(c->inspectorBar);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(ruleFrame, pathFrame, page);
@@ -668,7 +712,7 @@ void updateBinaryInfo(const Controls& c, int effectiveLineBytes)
         const QFileInfo info(trimmed);
         if (!info.exists() || !info.isFile()) return emptyText + text(" · 文件不存在");
         return info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-            + text("   ") + BinaryCompareRunner::formatBytes(static_cast<quint64>(info.size()))
+            + text("   ") + formatutils::formatBytes(static_cast<quint64>(info.size()), formatutils::ByteUnitStyle::Short)
             + text("（") + QLocale().toString(info.size()) + text(" B）")
             + text("   二进制   ") + QString::number(effectiveLineBytes) + text(" 字节/行");
     };
@@ -711,7 +755,8 @@ void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
         c->legendCurrentLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(currentMarker.name()) + text("当前差异"));
     }
     if (c->legendBookmarkLabel) {
-        c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:#7d5bd6;'>◆</span> ") + text("书签"));
+        const QColor bmColor = apptheme::bookmarkColor(apptheme::isDark());
+        c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:%1;'>◆</span> ").arg(bmColor.name()) + text("书签"));
     }
     const QFont f = hexFontSizeOverride >= 8 ? apptheme::monoFont(hexFontSizeOverride) : apptheme::monoFont();
     c->leftHexEdit->setFont(f);
@@ -808,14 +853,14 @@ void updateProgressLabels(const Controls& c,
         const quint64 value = qMin<quint64>(status == binaryreport::Running ? 999 : 1000,
                                             bytesCompared * 1000 / totalBytes);
         c.progressBar->setValue(static_cast<int>(value));
-        c.comparedLabel->setText(BinaryCompareRunner::formatBytes(bytesCompared)
-                                 + text(" / ") + BinaryCompareRunner::formatBytes(totalBytes));
+        c.comparedLabel->setText(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short)
+                                 + text(" / ") + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short));
         c.comparedLabel->setToolTip(text("已比对 %1 / %2 字节")
                                         .arg(QLocale().toString(bytesCompared),
                                              QLocale().toString(totalBytes)));
     } else {
         c.progressBar->setValue(0);
-        c.comparedLabel->setText(BinaryCompareRunner::formatBytes(bytesCompared));
+        c.comparedLabel->setText(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short));
         c.comparedLabel->setToolTip(text("已比对 %1 字节").arg(QLocale().toString(bytesCompared)));
     }
     if (status == binaryreport::CompletedEqual || status == binaryreport::CompletedDifferent) {
@@ -839,7 +884,7 @@ void updateProgressLabels(const Controls& c,
         const quint64 shorter = qMin(remainA, remainB);
         const quint64 longer = qMax(remainA, remainB);
         if (longer > shorter) {
-            lengthDiffText = text("，长度差异 ") + BinaryCompareRunner::formatBytes(longer - shorter)
+            lengthDiffText = text("，长度差异 ") + formatutils::formatBytes(longer - shorter, formatutils::ByteUnitStyle::Short)
                 + text(" 将在完成时标记");
         }
     }
@@ -859,7 +904,7 @@ void updateProgressLabels(const Controls& c,
               .arg(percent).arg(c.comparedLabel->text(), c.speedLabel->text(),
                                 c.diffCountLabel->text(), c.elapsedLabel->text(), lengthDiffText)
         : text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5")
-              .arg(percent).arg(BinaryCompareRunner::formatBytes(bytesCompared), c.speedLabel->text(),
+              .arg(percent).arg(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short), c.speedLabel->text(),
                                 c.diffCountLabel->text(), c.elapsedLabel->text()));
 }
 
@@ -885,6 +930,9 @@ void applyRunningState(Controls* c,
     c->saveRightEditsAction->setEnabled(!running && c->rightHexEdit->hasEdits());
     const bool hasLoaded = !runner->lastLeftPath().isEmpty()
         || c->leftHexEdit->hasLoadedFile() || c->rightHexEdit->hasLoadedFile();
+    if (c->emptyOverlay) {
+        c->emptyOverlay->setVisible(!running && !hasLoaded);
+    }
     c->insertByteAction->setEnabled(!running && hasLoaded);
     c->deleteByteAction->setEnabled(!running && hasLoaded);
     c->undoEditAction->setEnabled(!running && (c->leftHexEdit->canUndoEdit() || c->rightHexEdit->canUndoEdit()));

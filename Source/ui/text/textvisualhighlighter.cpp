@@ -49,15 +49,20 @@ QColor softModifiedLineBg(const QColor& baseDiffColor, bool dark)
 
 QColor highContrastInlineBg(bool minor, bool dark)
 {
-    if (!dark) return minor ? QColor(214, 233, 255) : QColor(254, 202, 202);
+    if (!dark) {
+        const apptheme::Tokens tk = apptheme::tokens(false);
+        const QColor tint = minor ? tk.accent : tk.danger;
+        return apptheme::blendOver(QColor(tint.red(), tint.green(), tint.blue(), minor ? 42 : 46), tk.surface);
+    }
     return apptheme::diffColor(
         minor ? apptheme::DiffColorRole::MinorDiff : apptheme::DiffColorRole::Different, dark);
 }
 
 QColor highContrastInlineFg(bool minor, bool dark)
 {
-    if (minor) return dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
-    return dark ? QColor(255, 138, 138) : QColor(185, 28, 28);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    if (minor) return dark ? tk.accentHover : tk.accentFill;
+    return tk.dangerText;
 }
 
 QVector<quint8> mapSourceEndingsToVisual(const TextPreviewEdit* preview,
@@ -103,6 +108,18 @@ void TextVisualHighlighter::setSyntaxPaths(const QString& leftPath, const QStrin
     if (rightSyntax_) rightSyntax_->setFilePath(rightPath);
 }
 
+void TextVisualHighlighter::setSyntaxLanguageOverride(bool rightSide, std::optional<textlexer::Language> lang)
+{
+    TextSyntaxHighlighter* target = rightSide ? rightSyntax_ : leftSyntax_;
+    if (target) target->setLanguageOverride(lang);
+}
+
+textlexer::Language TextVisualHighlighter::syntaxLanguage(bool rightSide) const
+{
+    const TextSyntaxHighlighter* target = rightSide ? rightSyntax_ : leftSyntax_;
+    return target ? target->language() : textlexer::Language::Plain;
+}
+
 void TextVisualHighlighter::setHighlightingEnabled(bool enabled)
 {
     if (leftSyntax_) leftSyntax_->setHighlightingEnabled(enabled);
@@ -118,6 +135,23 @@ void TextVisualHighlighter::rehighlightAll()
 void TextVisualHighlighter::invalidateInlineDiffCache()
 {
     inlineDiffCache_.clear();
+}
+
+void TextVisualHighlighter::invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd)
+{
+    if (inlineDiffCache_.isEmpty()) return;
+    const int delta = newEnd - oldEnd;
+    QHash<int, textcompare::InlineDifference> shifted;
+    shifted.reserve(inlineDiffCache_.size());
+    for (auto it = inlineDiffCache_.constBegin(); it != inlineDiffCache_.constEnd(); ++it) {
+        const int key = it.key();
+        if (key < startRow) {
+            shifted.insert(key, it.value());
+        } else if (key >= oldEnd) {
+            shifted.insert(key + delta, it.value());
+        }
+    }
+    inlineDiffCache_ = std::move(shifted);
 }
 
 int TextVisualHighlighter::inlineSegmentCount() const
@@ -369,24 +403,46 @@ void TextVisualHighlighter::setLineDetails(int row,
     w_.rightLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(text("B 行 %1：%2").arg(textsessioncodec::lineText(diff.lineB), showHex ? rightVal : rightText)));
 
     if (w_.detailAlignView) {
-        const QString dl = textsessioncodec::clipDetailLine(leftText);
-        const QString dr = textsessioncodec::clipDetailLine(rightText);
-        const QString movedTag = diff.moved ? text("[已移动↔L%1] ").arg(diff.movedPairLine) : QString();
-        const QString pA = movedTag + text("A %1 | ").arg(textsessioncodec::lineText(diff.lineA));
-        const QString pB = movedTag + text("B %1 | ").arg(textsessioncodec::lineText(diff.lineB));
+        const bool movedWithEdit = diff.moved && diff.movedModified && diff.movedPairLine > 0 && previewLoaded;
+        QString detailLeft = leftText;
+        QString detailRight = rightText;
+        quint64 displayLineA = diff.lineA;
+        quint64 displayLineB = diff.lineB;
+        if (movedWithEdit) {
+            if (diff.kind == textcompare::LeftOnly) {
+                const int peerBlk = w_.rightPreview->blockForSourceLine(diff.movedPairLine);
+                const QTextBlock pb = w_.rightPreview->document()->findBlockByNumber(peerBlk);
+                if (pb.isValid()) { detailRight = pb.text(); displayLineB = diff.movedPairLine; }
+            } else if (diff.kind == textcompare::RightOnly) {
+                const int peerBlk = w_.leftPreview->blockForSourceLine(diff.movedPairLine);
+                const QTextBlock pb = w_.leftPreview->document()->findBlockByNumber(peerBlk);
+                if (pb.isValid()) { detailLeft = pb.text(); displayLineA = diff.movedPairLine; }
+            }
+        }
+        const QString dl = textsessioncodec::clipDetailLine(detailLeft);
+        const QString dr = textsessioncodec::clipDetailLine(detailRight);
+        const QString movedTag = !diff.moved ? QString()
+            : (diff.movedModified
+               ? text("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
+               : text("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
+        const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + text("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
+        const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + text("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
         w_.detailAlignView->setPlainText(
-            pA + (diff.lineA == 0 ? text("<缺失>") : dl) + QLatin1Char('\n')
-            + pB + (diff.lineB == 0 ? text("<缺失>") : dr));
+            pA + (displayLineA == 0 ? text("<缺失>") : dl) + QLatin1Char('\n')
+            + pB + (displayLineB == 0 ? text("<缺失>") : dr));
         QList<QTextEdit::ExtraSelection> sels;
-        if (diff.lineA > 0 && diff.lineB > 0) {
+        if (displayLineA > 0 && displayLineB > 0) {
             const auto raw = textcompare::compareInlineText(dl, dr, options);
             const auto inl = diff.minor ? raw : textcompare::filterInlineByUnimportantRules(dl, dr, raw, options.ignorePatterns);
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isAppDarkPalette();
+            const apptheme::Tokens tk = apptheme::tokens(dark);
             QTextCharFormat redFmt, blueFmt;
-            redFmt.setBackground(dark ? QColor(110, 38, 42) : QColor(255, 200, 204));
-            redFmt.setForeground(dark ? QColor(255, 210, 210) : QColor(150, 20, 25));
-            blueFmt.setBackground(dark ? QColor(30, 62, 108) : QColor(198, 226, 255));
-            blueFmt.setForeground(dark ? QColor(208, 232, 255) : QColor(18, 70, 145));
+            redFmt.setBackground(apptheme::blendOver(
+                QColor(tk.danger.red(), tk.danger.green(), tk.danger.blue(), dark ? 82 : 48), tk.surface));
+            redFmt.setForeground(tk.dangerText);
+            blueFmt.setBackground(apptheme::blendOver(
+                QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 80 : 42), tk.surface));
+            blueFmt.setForeground(dark ? tk.accentHover : tk.accentFill);
             const QTextBlock b0 = w_.detailAlignView->document()->findBlockByNumber(0);
             const QTextBlock b1 = w_.detailAlignView->document()->findBlockByNumber(1);
             const auto pushRanges = [&](const QTextBlock& blk, int pLen, const auto& ranges, const QTextCharFormat& fmt) {
@@ -440,7 +496,7 @@ void TextVisualHighlighter::updateInlineNavControls(int currentRow,
     }
     if (w_.detailArea) {
         const bool showHeaderControls = hasMultiple || canInlineCopy || hasLeftLine || hasRightLine;
-        w_.detailArea->setFixedHeight(showHeaderControls ? 124 : 104);
+        w_.detailArea->setFixedHeight(showHeaderControls ? 124 : 108);
     }
 }
 
@@ -459,24 +515,34 @@ void TextVisualHighlighter::applyDifferenceHighlights(
     TextAlignController* alignController,
     bool* navigatingFlag)
 {
-    const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isAppDarkPalette();
     QList<QTextEdit::ExtraSelection> leftSels = (inlineEditing && alignController)
         ? alignController->placeholderSelections(false, dark) : QList<QTextEdit::ExtraSelection>();
     QList<QTextEdit::ExtraSelection> rightSels = (inlineEditing && alignController)
         ? alignController->placeholderSelections(true, dark) : QList<QTextEdit::ExtraSelection>();
     int inlineStartA = -1, inlineStartB = -1, inlineHighlightedRows = 0;
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     const QColor diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor diffFg = dark ? QColor(255, 138, 138) : QColor(185, 28, 28);
+    const QColor leftOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
+    const QColor rightOnlyBg = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
     const QColor minorBg = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
-    const QColor minorFg = dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
+    const QColor movedBg = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+    const QBrush hatchBrush = apptheme::missingHatchBrush(dark);
+    const auto lineBgForDiff = [&](const textcompare::TextDifference& d) -> QColor {
+        if (d.moved) return movedBg;
+        if (d.minor) return minorBg;
+        if (d.kind == textcompare::LeftOnly) return leftOnlyBg;
+        if (d.kind == textcompare::RightOnly) return rightOnlyBg;
+        return softModifiedLineBg(diffBg, dark);
+    };
 
-    const auto addLineSel = [](QPlainTextEdit* p, int blk, const QColor& bg, const QColor& fg,
-                               bool missing, QList<QTextEdit::ExtraSelection>* sels) {
+    const auto addLineSel = [&hatchBrush](QPlainTextEdit* p, int blk, const QColor& bg, const QColor& fg,
+                                          bool missing, QList<QTextEdit::ExtraSelection>* sels) {
         if (blk < 0 || blk >= p->document()->blockCount()) return;
         QTextEdit::ExtraSelection s;
         s.cursor = QTextCursor(p->document()->findBlockByNumber(blk));
         s.format.setProperty(QTextFormat::FullWidthSelection, true);
-        s.format.setBackground(missing ? QBrush(QColor(155, 155, 155), Qt::BDiagPattern) : QBrush(bg));
+        s.format.setBackground(missing ? hatchBrush : QBrush(bg));
         if (!missing && fg.isValid()) s.format.setForeground(fg);
         sels->append(s);
     };
@@ -521,9 +587,8 @@ void TextVisualHighlighter::applyDifferenceHighlights(
         QSet<QPair<int, int>> seenBlocks;
         for (int i = 0; i < differences.size(); ++i) {
             const auto& d = differences.at(i);
-            const QColor rawBg = d.minor ? minorBg : diffBg;
-            const QColor bg = d.kind == textcompare::Modified ? softModifiedLineBg(rawBg, dark) : rawBg;
-            const QColor fg = d.kind == textcompare::Modified ? QColor() : (d.minor ? minorFg : diffFg);
+            const QColor bg = lineBgForDiff(d);
+            const QColor fg;
             const int bA = blockA.value(i, -1), bB = blockB.value(i, -1);
             const QPair<int, int> key(bA, bB);
             const bool dup = seenBlocks.contains(key);
@@ -532,7 +597,36 @@ void TextVisualHighlighter::applyDifferenceHighlights(
                 addLineSel(w_.leftPreview, bA, bg, fg, d.lineA == 0, &leftSels);
                 addLineSel(w_.rightPreview, bB, bg, fg, d.lineB == 0, &rightSels);
             }
-            if (d.kind != textcompare::Modified) continue;
+            if (d.kind != textcompare::Modified) {
+                if (d.moved && d.movedModified && d.movedPairLine > 0) {
+                    const bool isCurMoved = (i == row);
+                    const bool inVisMoved = (hasVisA && bA >= visFA - 4 && bA <= visLA + 4)
+                        || (hasVisB && bB >= visFB - 4 && bB <= visLB + 4);
+                    if ((isCurMoved || (inVisMoved && inlineHighlightedRows < kMaxVisibleInlineRows))
+                        && (!dup || isCurMoved)) {
+                        const bool isLeftMoved = (d.kind == textcompare::LeftOnly);
+                        TextPreviewEdit* srcEdit = isLeftMoved ? w_.leftPreview : w_.rightPreview;
+                        TextPreviewEdit* dstEdit = isLeftMoved ? w_.rightPreview : w_.leftPreview;
+                        const QTextBlock srcBlk = srcEdit->document()->findBlockByNumber(isLeftMoved ? bA : bB);
+                        const QTextBlock dstBlk = dstEdit->document()->findBlockByNumber(dstEdit->blockForSourceLine(d.movedPairLine));
+                        if (srcBlk.isValid() && dstBlk.isValid()
+                            && srcBlk.text().size() <= 16384 && dstBlk.text().size() <= 16384) {
+                            const auto raw = textcompare::compareInlineText(
+                                isLeftMoved ? srcBlk.text() : dstBlk.text(),
+                                isLeftMoved ? dstBlk.text() : srcBlk.text(), options);
+                            const auto& ranges = isLeftMoved ? raw.rangesA : raw.rangesB;
+                            if (!ranges.isEmpty()) {
+                                addInlineRanges(srcEdit, srcBlk, ranges,
+                                                highContrastInlineBg(false, dark),
+                                                highContrastInlineFg(false, dark), -1,
+                                                isLeftMoved ? &leftSels : &rightSels);
+                                ++inlineHighlightedRows;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
             const bool isCur = (i == row);
             if (dup && !isCur) continue;
             const bool inVisA = hasVisA && bA >= visFA - 4 && bA <= visLA + 4;
@@ -569,8 +663,8 @@ void TextVisualHighlighter::applyDifferenceHighlights(
         }
     } else if (row >= 0 && row < differences.size()) {
         const auto& d = differences.at(row);
-        const QColor bg = d.minor ? minorBg : diffBg;
-        const QColor fg = d.kind == textcompare::Modified ? QColor() : (d.minor ? minorFg : diffFg);
+        const QColor bg = lineBgForDiff(d);
+        const QColor fg;
         const int tA = largeTargetA >= 0 ? largeTargetA : 0;
         const int tB = largeTargetB >= 0 ? largeTargetB : 0;
         addLineSel(w_.leftPreview, tA, bg, fg, d.lineA == 0, &leftSels);
@@ -714,293 +808,3 @@ void TextVisualHighlighter::updateCopyMarkers(
     w_.rightPreview->setCopyActions(rightMarkers);
 }
 
-void TextVisualHighlighter::setRulerFormats(const QString& leftFmt, const QString& rightFmt)
-{
-    if (w_.leftRulerFormatLabel) w_.leftRulerFormatLabel->setText(leftFmt);
-    if (w_.rightRulerFormatLabel) w_.rightRulerFormatLabel->setText(rightFmt);
-}
-
-void TextVisualHighlighter::setRulerCursor(bool rightSide, quint64 line, int col)
-{
-    QLabel* lbl = rightSide ? w_.rightRulerLabel : w_.leftRulerLabel;
-    if (!lbl) return;
-    lbl->setText(line == 0 ? text("-:-") : text("%1:%2").arg(line).arg(col));
-}
-
-void TextVisualHighlighter::setRulersVisible(bool visible)
-{
-    if (w_.leftRulerWidget) w_.leftRulerWidget->setVisible(visible);
-    if (w_.rightRulerWidget) w_.rightRulerWidget->setVisible(visible);
-}
-
-void TextVisualHighlighter::mapDiffLinear(const QVector<textcompare::TextDifference>& differences,
-                                          QVector<int>* blockA,
-                                          QVector<int>* blockB)
-{
-    blockA->fill(-1, differences.size());
-    blockB->fill(-1, differences.size());
-    QVector<quint64> lA, lB;
-    for (int l = 1; l <= w_.leftPreview->document()->blockCount(); ++l) lA.append(static_cast<quint64>(l));
-    for (int l = 1; l <= w_.rightPreview->document()->blockCount(); ++l) lB.append(static_cast<quint64>(l));
-    w_.leftPreview->setSourceLines(lA);
-    w_.rightPreview->setSourceLines(lB);
-    for (int i = 0; i < differences.size(); ++i) {
-        const auto& d = differences.at(i);
-        (*blockA)[i] = (d.lineA != 0 ? d.lineA : d.insertionLineA) == 0
-            ? -1 : static_cast<int>((d.lineA != 0 ? d.lineA : d.insertionLineA) - 1);
-        (*blockB)[i] = (d.lineB != 0 ? d.lineB : d.insertionLineB) == 0
-            ? -1 : static_cast<int>((d.lineB != 0 ? d.lineB : d.insertionLineB) - 1);
-    }
-}
-
-void TextVisualHighlighter::populateAlignedPreview(
-    const QString& displayLeft,
-    const QString& displayRight,
-    const QVector<textcompare::TextDifference>& differences,
-    bool maxDifferencesReached,
-    const QVector<TextManualAlignment>& manualAlignments,
-    QVector<int>* blockA,
-    QVector<int>* blockB)
-{
-    if (!maxDifferencesReached) {
-        QVector<textcompare::TextDifference> uniq;
-        QVector<int> origToUniq(differences.size(), -1);
-        quint64 mA = 0, mB = 0;
-        for (int i = 0; i < differences.size(); ++i) {
-            const auto& d = differences.at(i);
-            if (!uniq.isEmpty() && ((d.lineA != 0 && d.lineA <= mA) || (d.lineB != 0 && d.lineB <= mB))) {
-                origToUniq[i] = uniq.size() - 1;
-            } else {
-                origToUniq[i] = uniq.size();
-                uniq.append(d);
-            }
-            mA = qMax(mA, d.lineA);
-            mB = qMax(mB, d.lineB);
-        }
-        AlignedTextPreview aligned = textsessioncodec::alignTextPreview(displayLeft, displayRight, uniq);
-        if (aligned.valid && (manualAlignments.isEmpty() || textsessioncodec::applyManualAlignments(&aligned, manualAlignments))) {
-            w_.leftPreview->setPlainText(aligned.textA);
-            w_.rightPreview->setPlainText(aligned.textB);
-            w_.leftPreview->setSourceLines(aligned.linesA);
-            w_.rightPreview->setSourceLines(aligned.linesB);
-            for (int i = 0; i < differences.size(); ++i) {
-                (*blockA)[i] = aligned.differenceBlocksA.value(origToUniq.at(i), -1);
-                (*blockB)[i] = aligned.differenceBlocksB.value(origToUniq.at(i), -1);
-            }
-            invalidateInlineDiffCache();
-            return;
-        }
-    }
-    w_.leftPreview->setPlainText(displayLeft);
-    w_.rightPreview->setPlainText(displayRight);
-    mapDiffLinear(differences, blockA, blockB);
-    invalidateInlineDiffCache();
-}
-
-void TextVisualHighlighter::updateComparisonStatus(QLabel* iconLabel,
-                                                   QLabel* statusLabel,
-                                                   QLabel* stateLabel,
-                                                   QLabel* timeLabel,
-                                                   QLabel* editModeLabel,
-                                                   bool equal,
-                                                   bool maxDiffReached,
-                                                   bool stopAtMax,
-                                                   int sectionCount,
-                                                   quint64 differencesFound,
-                                                   const QVector<textcompare::TextDifference>& differences,
-                                                   double elapsedSec,
-                                                   bool autoLive,
-                                                   const QString& notice)
-{
-    timeLabel->setText(text("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
-    editModeLabel->setText(autoLive ? text("实时编辑") : text("只读"));
-    QString tip;
-    if (equal) {
-        iconLabel->hide();
-        statusLabel->setText(text("0 个差异段"));
-        stateLabel->setText(text("相同"));
-        tip = text("比较结论：左右文本内容相同。");
-    } else if (maxDiffReached && stopAtMax) {
-        iconLabel->setText(QString::fromUtf8("≠"));
-        iconLabel->show();
-        statusLabel->setText(text("%1+ 个差异段").arg(sectionCount));
-        stateLabel->setText(text("扫描提前停止"));
-        tip = text("比较结论：左右文本存在差异。扫描提前停止，至少发现并保留前 %1 处；后续内容尚未扫描。")
-                  .arg(differences.size());
-    } else if (maxDiffReached) {
-        iconLabel->setText(QString::fromUtf8("≠"));
-        iconLabel->show();
-        statusLabel->setText(text("%1+ 个差异段").arg(sectionCount));
-        stateLabel->setText(text("差异 · 显示前 %1").arg(differences.size()));
-        tip = text("比较结论：左右文本存在差异。已完整扫描，共发现 %1 处；当前保留前 %2 处，可在高级规则中调整上限或导出当前结果。")
-                  .arg(differencesFound).arg(differences.size());
-    } else {
-        iconLabel->setText(QString::fromUtf8("≠"));
-        iconLabel->show();
-        int minorCount = 0;
-        for (const auto& d : differences) if (d.minor) ++minorCount;
-        const int importantCount = static_cast<int>(differences.size()) - minorCount;
-        statusLabel->setText(text("%1 个差异段").arg(sectionCount));
-        if (minorCount > 0) {
-            stateLabel->setText(importantCount == 0 ? text("仅次要差异") : text("差异"));
-            tip = text("比较结论：共发现 %1 处差异（重要 %2 处，不重要 %3 处）；点击工具栏“次要”可一键忽略或显示不重要差异。")
-                      .arg(differencesFound).arg(importantCount).arg(minorCount);
-        } else {
-            stateLabel->setText(text("差异"));
-            tip = text("比较结论：左右文本存在差异，共发现 %1 处；F7/F8 可定位上一差异区段或下一差异区段。")
-                      .arg(differencesFound);
-        }
-    }
-    if (!notice.isEmpty()) {
-        stateLabel->setText(stateLabel->text() + text(" · ") + notice);
-        tip = tip.isEmpty() ? notice : (tip + QLatin1Char('\n') + notice);
-    }
-    for (QLabel* lbl : {iconLabel, statusLabel, stateLabel, editModeLabel, timeLabel}) {
-        lbl->setToolTip(tip);
-        lbl->setAccessibleDescription(tip);
-    }
-}
-
-void TextVisualHighlighter::updateInlineStatus(QLabel* iconLabel,
-                                               QLabel* statusLabel,
-                                               QLabel* stateLabel,
-                                               QLabel* timeLabel,
-                                               bool equal,
-                                               quint64 diffFound,
-                                               const QVector<textcompare::TextDifference>& differences)
-{
-    timeLabel->setText(text("动态"));
-    QString tip;
-    if (equal) {
-        iconLabel->hide();
-        statusLabel->setText(text("动态重比较完成：两侧当前编辑内容相同。"));
-        stateLabel->setText(text("相同"));
-        tip = statusLabel->text();
-    } else {
-        iconLabel->setText(QString::fromUtf8("≠"));
-        iconLabel->show();
-        int minorCount = 0;
-        for (const auto& d : differences) if (d.minor) ++minorCount;
-        const int importantCount = static_cast<int>(differences.size()) - minorCount;
-        if (minorCount > 0 && importantCount == 0) {
-            stateLabel->setText(text("仅次要差异"));
-            statusLabel->setText(text("动态重比较完成：当前编辑内容仅有 %1 处次要差异。").arg(diffFound));
-        } else {
-            stateLabel->setText(text("差异"));
-            statusLabel->setText(text("动态重比较完成：当前编辑内容有 %1 处差异。").arg(diffFound));
-        }
-        tip = statusLabel->text();
-    }
-    for (QLabel* lbl : {iconLabel, statusLabel, stateLabel, timeLabel}) {
-        lbl->setToolTip(tip);
-        lbl->setAccessibleDescription(tip);
-    }
-}
-
-void TextVisualHighlighter::updateCopyActionTooltips(QToolButton* copyBtn,
-                                                     QAction* toRight,
-                                                     QAction* toLeft,
-                                                     int sectionLen,
-                                                     bool maxDiffReached,
-                                                     bool previewLoaded,
-                                                     bool inlineEditing)
-{
-    QString reason;
-    if (sectionLen <= 0) reason = text("选择一处差异后复制当前连续差异段");
-    else if (maxDiffReached) reason = text("当前结果只保留了部分差异，不能安全复制差异段");
-    else if (!previewLoaded) reason = text("当前文本未建立完整预览，不能安全复制差异段");
-    else if (inlineEditing) reason = text("当前连续差异段包含 %1 行；单击即可就地采纳（Ctrl+Z 撤销）").arg(sectionLen);
-    else reason = text("当前连续差异段包含 %1 行；单击即可在主窗格采纳").arg(sectionLen);
-    copyBtn->setToolTip(reason);
-    toRight->setToolTip(reason);
-    toLeft->setToolTip(reason);
-}
-
-void TextVisualHighlighter::updateTaskProgress(QProgressBar* bar,
-                                               QLabel* statusLabel,
-                                               QLabel* timeLabel,
-                                               quint64 done,
-                                               quint64 total,
-                                               quint64 diffsFound,
-                                               double elapsedSec)
-{
-    bar->setValue(total == 0 ? 1000 : static_cast<int>((done * 1000ull) / total));
-    statusLabel->setText(text("已读取 %1 / %2 字节，发现 %3 处差异").arg(done).arg(total).arg(diffsFound));
-    timeLabel->setText(text("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
-}
-
-void TextVisualHighlighter::updateTaskStopped(QLabel* iconLabel,
-                                              QLabel* statusLabel,
-                                              QLabel* stateLabel,
-                                              QLabel* timeLabel,
-                                              bool canceled,
-                                              const QString& error,
-                                              double elapsedSec)
-{
-    iconLabel->hide();
-    statusLabel->setText(canceled ? text("文本比较已取消。") : (text("文本比较失败：") + error));
-    stateLabel->setText(canceled ? text("已取消") : text("失败"));
-    timeLabel->setText(text("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
-}
-
-void TextVisualHighlighter::bindPreviewScrollAndFold(
-    QWidget* owner,
-    const bool* previewLoaded,
-    bool* syncFlag,
-    const std::function<void()>& onWrapSync,
-    const std::function<void()>& onRefreshHighlights)
-{
-    const auto expandFold = [this, previewLoaded, onWrapSync, onRefreshHighlights](int blk) {
-        const bool l = w_.leftPreview->expandFoldAt(blk);
-        const bool r = w_.rightPreview->expandFoldAt(blk);
-        if (l || r) {
-            onWrapSync();
-            w_.gutter->refreshLayout();
-            updateOverviewViewport(*previewLoaded);
-            onRefreshHighlights();
-        }
-    };
-    w_.leftPreview->setFoldHandler(expandFold);
-    w_.rightPreview->setFoldHandler(expandFold);
-    const auto onLayoutChg = [this, onWrapSync, onRefreshHighlights]() {
-        onWrapSync();
-        w_.gutter->refreshLayout();
-        onRefreshHighlights();
-    };
-    w_.leftPreview->setLayoutChangedHandler(onLayoutChg);
-    w_.rightPreview->setLayoutChangedHandler(onLayoutChg);
-    for (TextPreviewEdit* src : {w_.leftPreview, w_.rightPreview}) {
-        TextPreviewEdit* dst = (src == w_.leftPreview) ? w_.rightPreview : w_.leftPreview;
-        QObject::connect(src->verticalScrollBar(), &QScrollBar::valueChanged, owner,
-                         [this, src, dst, previewLoaded, syncFlag, onRefreshHighlights](int) {
-            if (!*previewLoaded || *syncFlag) return;
-            *syncFlag = true;
-            syncWrappedVerticalScroll(src, dst);
-            *syncFlag = false;
-            w_.gutter->refreshLayout();
-            updateOverviewViewport(*previewLoaded);
-            w_.leftPreview->placeCopy();
-            w_.rightPreview->placeCopy();
-            onRefreshHighlights();
-        });
-        QObject::connect(src->horizontalScrollBar(), &QScrollBar::valueChanged, owner,
-                         [dst, previewLoaded, syncFlag](int val) {
-            if (!*previewLoaded || *syncFlag) return;
-            *syncFlag = true;
-            dst->horizontalScrollBar()->setValue(qBound(0, val, dst->horizontalScrollBar()->maximum()));
-            *syncFlag = false;
-        });
-    }
-}
-
-bool TextVisualHighlighter::scrollToPreviewLine(quint64 lineOffset, bool previewLoaded)
-{
-    if (!overviewUsesPreviewLines_ || !previewLoaded) return false;
-    const int maxV = w_.leftPreview->verticalScrollBar()->maximum();
-    if (maxV <= 0) return true;
-    const bool wrap = w_.wordWrapAction && w_.wordWrapAction->isChecked();
-    w_.leftPreview->verticalScrollBar()->setValue(
-        wrap ? textwrap::scrollValueForBlock(w_.leftPreview, static_cast<int>(lineOffset))
-             : qBound(0, static_cast<int>(lineOffset), maxV));
-    return true;
-}

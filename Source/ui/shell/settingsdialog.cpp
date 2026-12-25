@@ -2,15 +2,21 @@
 #include "settingsintegrationpage.h"
 
 #include "apptheme.h"
+#include "colorswatchwidget.h"
 #include "formatregistry.h"
+#include "workflowid.h"
 #include "preferencesbus.h"
+#include "segmentedgroup.h"
 #include "sessiondefaults.h"
+#include "toggleswitch.h"
 
 #include <QAbstractItemView>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QEvent>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QFrame>
@@ -21,14 +27,18 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSet>
 #include <QSlider>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QTextDocument>
 #include <QVBoxLayout>
 
 namespace {
@@ -38,20 +48,75 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QFrame* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
+QFrame* makeDivider(QWidget* parent)
 {
-    QFrame* card = new QFrame(parent);
-    card->setProperty("surfacePane", true);
-    QVBoxLayout* layout = new QVBoxLayout(card);
-    layout->setContentsMargins(16, 14, 16, 14);
-    layout->setSpacing(10);
+    auto* divider = new QFrame(parent);
+    divider->setProperty("unifiedDivider", true);
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Plain);
+    return divider;
+}
+
+QLabel* makeGroupHeader(const QString& title, QWidget* parent)
+{
+    auto* header = new QLabel(title, parent);
+    header->setProperty("role", QStringLiteral("groupHeader"));
+    return header;
+}
+
+// macOS System Settings style: external small muted title + white/surface rounded Unified Panel
+QWidget* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
+{
+    auto* wrap = new QWidget(parent);
+    auto* wrapLay = new QVBoxLayout(wrap);
+    wrapLay->setContentsMargins(0, 0, 0, 0);
+    wrapLay->setSpacing(6);
     if (!title.isEmpty()) {
-        QLabel* header = new QLabel(title, card);
-        header->setProperty("paneHeader", true);
-        layout->addWidget(header);
+        wrapLay->addWidget(makeGroupHeader(title, wrap));
     }
+    auto* card = new QFrame(wrap);
+    card->setProperty("unifiedGroup", true);
+    auto* layout = new QVBoxLayout(card);
+    layout->setContentsMargins(16, 12, 16, 12);
+    layout->setSpacing(10);
+    wrapLay->addWidget(card);
     if (outLayout) *outLayout = layout;
-    return card;
+    return wrap;
+}
+
+QWidget* makeSettingRow(const QString& title, const QString& subtitle, QWidget* control, QWidget* parent)
+{
+    auto* row = new QWidget(parent);
+    auto* rowLay = new QHBoxLayout(row);
+    rowLay->setContentsMargins(0, 2, 0, 2);
+    rowLay->setSpacing(12);
+    auto* textCol = new QVBoxLayout;
+    textCol->setSpacing(1);
+    auto* titleLbl = new QLabel(title, row);
+    rowLay->addLayout(textCol, 1);
+    textCol->addWidget(titleLbl);
+    if (!subtitle.isEmpty()) {
+        auto* subLbl = new QLabel(subtitle, row);
+        subLbl->setProperty("role", QStringLiteral("mutedHint"));
+        subLbl->setWordWrap(true);
+        textCol->addWidget(subLbl);
+    }
+    if (control) {
+        rowLay->addWidget(control, 0, Qt::AlignVCenter | Qt::AlignRight);
+    }
+    return row;
+}
+
+QScrollArea* wrapPageInScrollArea(QWidget* content, QWidget* parent)
+{
+    QScrollArea* scroll = new QScrollArea(parent);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setProperty("borderlessScroll", true);
+    scroll->setWidget(content);
+    return scroll;
 }
 
 QWidget* shortcutCard(const QString& title,
@@ -59,18 +124,13 @@ QWidget* shortcutCard(const QString& title,
                       QWidget* parent)
 {
     QVBoxLayout* cardLayout = nullptr;
-    QFrame* card = makeCard(title, parent, &cardLayout);
-    const bool dark = apptheme::isDark();
-    const apptheme::Tokens tk = apptheme::tokens(dark);
+    QWidget* card = makeCard(title, parent, &cardLayout);
     QGridLayout* grid = new QGridLayout();
     grid->setHorizontalSpacing(12);
     grid->setVerticalSpacing(8);
     for (int i = 0; i < rows.size(); ++i) {
         QLabel* keyCap = new QLabel(rows.at(i).first, card);
-        keyCap->setStyleSheet(QStringLiteral(
-            "QLabel { background: %1; border: 1px solid %2; border-radius: 5px; "
-            "padding: 2px 8px; color: %3; font-weight: 600; }")
-            .arg(tk.sunken.name(), tk.borderStrong.name(), tk.textPrimary.name()));
+        keyCap->setProperty("role", QStringLiteral("keyCap"));
         keyCap->setFont(apptheme::monoFont(9));
         QLabel* desc = new QLabel(rows.at(i).second, card);
         desc->setWordWrap(true);
@@ -97,48 +157,86 @@ SettingsDialog::SettingsDialog(QWidget* parent)
       fontPreview_(new QPlainTextEdit(this))
 {
     setObjectName(QStringLiteral("settingsDialog"));
+    setProperty("bfcThemeAware", true);
     setWindowTitle(text("设置"));
     resize(960, 580);
     setMinimumSize(760, 480);
     setAttribute(Qt::WA_DeleteOnClose);
 
     navList_->setObjectName(QStringLiteral("settingsNav"));
-    navList_->setFixedWidth(176);
+    navList_->setFixedWidth(192);
     navList_->setFrameShape(QFrame::NoFrame);
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
     pageStack_->setObjectName(QStringLiteral("settingsPages"));
+    setProperty("settingsWindow", true);
 
     const auto addNav = [this](const QString& label, apptheme::IconId icon, QWidget* page) {
         QListWidgetItem* item = new QListWidgetItem(apptheme::icon(icon), label, navList_);
         item->setSizeHint(QSize(0, 34));
         navList_->addItem(item);
-        pageStack_->addWidget(page);
+        pageStack_->addWidget(wrapPageInScrollArea(page, pageStack_));
     };
 
     // 1. 外观与主题
     QWidget* appearancePage = new QWidget(this);
     appearancePage->setObjectName(QStringLiteral("settingsAppearancePage"));
     QVBoxLayout* appearanceLayout = new QVBoxLayout(appearancePage);
-    appearanceLayout->setContentsMargins(16, 12, 16, 12);
-    appearanceLayout->setSpacing(12);
+    appearanceLayout->setContentsMargins(20, 16, 20, 16);
+    appearanceLayout->setSpacing(16);
 
     QVBoxLayout* themeCardLayout = nullptr;
-    QFrame* themeCard = makeCard(text("外观与主题"), appearancePage, &themeCardLayout);
+    QWidget* themeCard = makeCard(text("外观与主题"), appearancePage, &themeCardLayout);
     themeCard->setObjectName(QStringLiteral("settingsThemeCard"));
-    QFormLayout* themeForm = new QFormLayout();
-    themeForm->setSpacing(10);
 
+    // Keep QComboBox#settingsThemeMode synced bidirectionally behind the Apple segmented control
     themeCombo_->setObjectName(QStringLiteral("settingsThemeMode"));
     themeCombo_->addItem(text("跟随 Windows 系统（自动）"), QStringLiteral("system"));
-    themeCombo_->addItem(text("现代浅色（Fluent Light）"), QStringLiteral("light"));
-    themeCombo_->addItem(text("现代深色（Fluent Dark）"), QStringLiteral("dark"));
+    themeCombo_->addItem(text("现代浅色"), QStringLiteral("light"));
+    themeCombo_->addItem(text("现代深色"), QStringLiteral("dark"));
     const int modeIndex = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode()));
     themeCombo_->setCurrentIndex(modeIndex >= 0 ? modeIndex : 0);
     themeCombo_->setAccessibleName(text("界面主题模式"));
-    themeCombo_->setToolTip(text("切换浅色、深色或跟随系统主题，保存后立即生效。"));
-    themeForm->addRow(text("主题模式："), themeCombo_);
+    themeCombo_->setVisible(false);
 
+    auto* themeSeg = new SegmentedGroup(themeCard);
+    themeSeg->setObjectName(QStringLiteral("settingsThemeSegment"));
+    auto* themeBtnGroup = new QButtonGroup(themeSeg);
+    themeBtnGroup->setExclusive(true);
+    const QVector<QPair<QString, QString>> modeSpecs = {
+        {QStringLiteral("system"), text("跟随系统")},
+        {QStringLiteral("light"), text("浅色")},
+        {QStringLiteral("dark"), text("深色")}
+    };
+    QList<QAbstractButton*> modeBtns;
+    for (int i = 0; i < modeSpecs.size(); ++i) {
+        auto* btn = new QPushButton(modeSpecs.at(i).second, themeSeg);
+        btn->setCheckable(true);
+        btn->setAutoDefault(false);
+        btn->setProperty("modeKey", modeSpecs.at(i).first);
+        themeBtnGroup->addButton(btn, i);
+        themeSeg->addButton(btn);
+        modeBtns.append(btn);
+    }
+    auto syncThemeSeg = [this, modeBtns]() {
+        const QString cur = themeCombo_->currentData().toString();
+        for (QAbstractButton* b : modeBtns) {
+            b->setChecked(b->property("modeKey").toString() == cur);
+        }
+    };
+    syncThemeSeg();
+    connect(themeBtnGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id >= 0 && id < themeCombo_->count()) {
+            themeCombo_->setCurrentIndex(id);
+        }
+    });
+    connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [syncThemeSeg](int) { syncThemeSeg(); });
+    themeCardLayout->addWidget(makeSettingRow(
+        text("主题模式"), text("选择浅色、深色或自动跟随 Windows 系统"), themeSeg, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    // Keep QComboBox#settingsAccentMode synced bidirectionally behind the Apple segmented control
     accentCombo_->setObjectName(QStringLiteral("settingsAccentMode"));
     accentCombo_->addItem(text("品牌湛蓝（默认）"), QStringLiteral("brand"));
     accentCombo_->addItem(text("跟随 Windows 系统强调色"), QStringLiteral("system"));
@@ -146,20 +244,52 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         apptheme::accentModeKey(apptheme::currentAccentMode()));
     accentCombo_->setCurrentIndex(accentIndex >= 0 ? accentIndex : 0);
     accentCombo_->setAccessibleName(text("强调色模式"));
-    accentCombo_->setToolTip(text("选择品牌湛蓝或跟随 Windows 11 系统强调色。"));
-    themeForm->addRow(text("强调色："), accentCombo_);
+    accentCombo_->setVisible(false);
 
-    smoothScrollCheck_ = new QCheckBox(text("启用 60/120Hz 平滑滚动与 F7/F8 差异缓动跳转"), themeCard);
+    auto* accentSeg = new SegmentedGroup(themeCard);
+    accentSeg->setObjectName(QStringLiteral("settingsAccentSegment"));
+    auto* accentBtnGroup = new QButtonGroup(accentSeg);
+    accentBtnGroup->setExclusive(true);
+    auto* brandAccentBtn = new QPushButton(text("Apple 蓝"), accentSeg);
+    brandAccentBtn->setCheckable(true);
+    brandAccentBtn->setAutoDefault(false);
+    auto* sysAccentBtn = new QPushButton(text("跟随系统"), accentSeg);
+    sysAccentBtn->setCheckable(true);
+    sysAccentBtn->setAutoDefault(false);
+    accentBtnGroup->addButton(brandAccentBtn, 0);
+    accentBtnGroup->addButton(sysAccentBtn, 1);
+    accentSeg->addButton(brandAccentBtn);
+    accentSeg->addButton(sysAccentBtn);
+    auto syncAccentSeg = [this, brandAccentBtn, sysAccentBtn]() {
+        const bool isSys = (accentCombo_->currentData().toString() == QLatin1String("system"));
+        brandAccentBtn->setChecked(!isSys);
+        sysAccentBtn->setChecked(isSys);
+    };
+    syncAccentSeg();
+    connect(accentBtnGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id >= 0 && id < accentCombo_->count()) {
+            accentCombo_->setCurrentIndex(id);
+        }
+    });
+    connect(accentCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [syncAccentSeg](int) { syncAccentSeg(); });
+    themeCardLayout->addWidget(makeSettingRow(
+        text("强调色"), text("使用品牌蓝或跟随 Windows 11 系统强调色"), accentSeg, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    smoothScrollCheck_ = new ToggleSwitch(themeCard);
     smoothScrollCheck_->setObjectName(QStringLiteral("settingsSmoothScroll"));
     smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
     smoothScrollCheck_->setToolTip(text("开启后滚轮滚动与差异跳转使用平滑缓动动画；关闭后立即定位。"));
-    themeForm->addRow(text("滚动手感："), smoothScrollCheck_);
-    themeCardLayout->addLayout(themeForm);
+    themeCardLayout->addWidget(makeSettingRow(
+        text("平滑滚动与差异跳转动画"),
+        text("启用 60/120Hz 惯性滚动与 F7/F8 缓动定位"),
+        smoothScrollCheck_, themeCard));
     appearanceLayout->addWidget(themeCard);
 
     // Diff Color Palette Card (theme-isolated Light & Dark slots)
     QVBoxLayout* paletteCardLayout = nullptr;
-    QFrame* paletteCard = makeCard(text("差异调色盘（按浅/深主题独立保存）"), appearancePage, &paletteCardLayout);
+    QWidget* paletteCard = makeCard(text("差异调色盘（按浅/深主题独立保存）"), appearancePage, &paletteCardLayout);
     paletteCard->setObjectName(QStringLiteral("settingsDiffPaletteCard"));
     QGridLayout* paletteGrid = new QGridLayout();
     paletteGrid->setHorizontalSpacing(12);
@@ -170,32 +300,37 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         {apptheme::DiffColorRole::LeftOnly, text("仅左侧 / 左侧较新")},
         {apptheme::DiffColorRole::RightOnly, text("仅右侧 / 右侧较新")},
         {apptheme::DiffColorRole::Conflict, text("冲突项")},
-        {apptheme::DiffColorRole::MinorDiff, text("次要差异")}
+        {apptheme::DiffColorRole::MinorDiff, text("次要差异")},
+        {apptheme::DiffColorRole::Moved, text("移动代码块")}
     };
     for (int i = 0; i < paletteRoles.size(); ++i) {
         pendingDiffColorsLight_.append(apptheme::diffColor(paletteRoles.at(i).first, false));
         pendingDiffColorsDark_.append(apptheme::diffColor(paletteRoles.at(i).first, true));
         QLabel* lbl = new QLabel(paletteRoles.at(i).second, paletteCard);
-        QPushButton* sw = new QPushButton(paletteCard);
+        QWidget* swatchCell = new QWidget(paletteCard);
+        QHBoxLayout* swatchRow = new QHBoxLayout(swatchCell);
+        swatchRow->setContentsMargins(0, 0, 0, 0);
+        swatchRow->setSpacing(6);
+        auto* preview = new ColorSwatchWidget(swatchCell);
+        preview->setObjectName(QStringLiteral("settingsDiffColorPreview_%1").arg(i));
+        preview->setFixedSize(28, 22);
+        preview->setCornerRadius(5.0);
+        preview->setCursor(Qt::PointingHandCursor);
+        preview->setToolTip(text("点击选择差异高亮色"));
+        preview->installEventFilter(this);
+        QPushButton* sw = new QPushButton(swatchCell);
         sw->setObjectName(QStringLiteral("settingsDiffColor_%1").arg(i));
-        sw->setFixedWidth(96);
-        connect(sw, &QPushButton::clicked, this, [this, i]() {
-            const bool dark = previewPaletteDark();
-            QVector<QColor>& bucket = dark ? pendingDiffColorsDark_ : pendingDiffColorsLight_;
-            if (i < 0 || i >= bucket.size()) return;
-            const QColor picked = QColorDialog::getColor(bucket.at(i), this, text("选择差异高亮色"));
-            if (picked.isValid()) {
-                bucket[i] = picked;
-                if (dark) paletteDirtyDark_ = true;
-                else paletteDirtyLight_ = true;
-                refreshPaletteSwatches();
-            }
-        });
+        sw->setProperty("hexSwatch", true);
+        sw->setToolTip(text("点击选择差异高亮色"));
+        connect(sw, &QPushButton::clicked, this, [this, i]() { openPalettePicker(i); });
+        swatchRow->addWidget(preview);
+        swatchRow->addWidget(sw);
+        paletteColorPreviews_.append(preview);
         paletteSwatches_.append(sw);
         const int r = i / 2;
         const int c = (i % 2) * 2;
         paletteGrid->addWidget(lbl, r, c);
-        paletteGrid->addWidget(sw, r, c + 1);
+        paletteGrid->addWidget(swatchCell, r, c + 1);
     }
     refreshPaletteSwatches();
     connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -230,7 +365,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     fontLayout->setSpacing(12);
 
     QVBoxLayout* fontCardLayout = nullptr;
-    QFrame* fontCard = makeCard(text("等宽对比字体与字号"), fontPage, &fontCardLayout);
+    QWidget* fontCard = makeCard(text("等宽对比字体与字号"), fontPage, &fontCardLayout);
     QFormLayout* fontForm = new QFormLayout();
     fontForm->setSpacing(10);
 
@@ -290,7 +425,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     fontLayout->addWidget(fontCard);
 
     QVBoxLayout* previewCardLayout = nullptr;
-    QFrame* previewCard = makeCard(text("实时代码与十六进制预览"), fontPage, &previewCardLayout);
+    QWidget* previewCard = makeCard(text("实时代码与十六进制预览"), fontPage, &previewCardLayout);
     fontPreview_->setObjectName(QStringLiteral("settingsFontPreview"));
     fontPreview_->setReadOnly(true);
     fontPreview_->setMaximumHeight(130);
@@ -317,29 +452,30 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupLayout->setSpacing(12);
 
     QVBoxLayout* startupCardLayout = nullptr;
-    QFrame* startupCard = makeCard(text("启动页与智能路由"), startupPage, &startupCardLayout);
+    QWidget* startupCard = makeCard(text("启动页与智能路由"), startupPage, &startupCardLayout);
     QFormLayout* startupForm = new QFormLayout();
     startupForm->setSpacing(10);
     startupCombo_->setObjectName(QStringLiteral("settingsStartupPage"));
-    startupCombo_->addItem(text("现代主页（默认）"), QStringLiteral("home"));
-    startupCombo_->addItem(text("二进制比较"), QStringLiteral("binary"));
-    startupCombo_->addItem(text("文本比较"), QStringLiteral("text"));
-    startupCombo_->addItem(text("文件夹比较"), QStringLiteral("folder"));
+    startupCombo_->addItem(text("现代主页（默认）"), workflowid::id(workflowid::kHome));
+    startupCombo_->addItem(text("二进制比较"), workflowid::id(workflowid::kBinary));
+    startupCombo_->addItem(text("文本比较"), workflowid::id(workflowid::kText));
+    startupCombo_->addItem(text("文件夹比较"), workflowid::id(workflowid::kFolder));
     const int startupIndex = startupCombo_->findData(apptheme::startupPage());
     startupCombo_->setCurrentIndex(startupIndex >= 0 ? startupIndex : 0);
     startupCombo_->setAccessibleName(text("默认启动页"));
     startupCombo_->setToolTip(text("无命令行参数直接打开 Compare 时进入的默认页面。"));
     startupForm->addRow(text("默认启动页："), startupCombo_);
+    startupCardLayout->addLayout(startupForm);
     QLabel* routeHint = new QLabel(
         text("从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。"),
         startupCard);
+    routeHint->setProperty("role", QStringLiteral("mutedHint"));
     routeHint->setWordWrap(true);
-    startupForm->addRow(QString(), routeHint);
-    startupCardLayout->addLayout(startupForm);
+    startupCardLayout->addWidget(routeHint);
     startupLayout->addWidget(startupCard);
 
     QVBoxLayout* defaultsCardLayout = nullptr;
-    QFrame* defaultsCard = makeCard(text("工作流会话默认模板"), startupPage, &defaultsCardLayout);
+    QWidget* defaultsCard = makeCard(text("工作流会话默认模板"), startupPage, &defaultsCardLayout);
     defaultsCard->setObjectName(QStringLiteral("settingsSessionDefaultsCard"));
     QHBoxLayout* defaultsTop = new QHBoxLayout();
     QLabel* defaultsHint = new QLabel(
@@ -360,15 +496,18 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     defaultsTable_ = new QTableWidget(defaultsCard);
     defaultsTable_->setObjectName(QStringLiteral("settingsDefaultsTable"));
     defaultsTable_->setFrameShape(QFrame::NoFrame);
+    defaultsTable_->setMinimumHeight(200);
     defaultsTable_->setColumnCount(3);
     defaultsTable_->setHorizontalHeaderLabels({text("工作流类型"), text("默认模板状态"), text("操作")});
     defaultsTable_->setSelectionMode(QAbstractItemView::NoSelection);
     defaultsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     defaultsTable_->setAlternatingRowColors(true);
     defaultsTable_->verticalHeader()->setVisible(false);
+    defaultsTable_->verticalHeader()->setDefaultSectionSize(36);
     defaultsTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     defaultsTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    defaultsTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    defaultsTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+    defaultsTable_->setColumnWidth(2, 108);
     defaultsCardLayout->addWidget(defaultsTable_, 1);
     refreshSessionDefaultsTable();
     startupLayout->addWidget(defaultsCard, 1);
@@ -398,6 +537,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QTableWidget* formatTable = new QTableWidget(formatPage);
     formatTable->setObjectName(QStringLiteral("settingsFormatTable"));
     formatTable->setFrameShape(QFrame::NoFrame);
+    formatTable->setMinimumHeight(220);
     formatTable->setColumnCount(7);
     formatTable->setHorizontalHeaderLabels({
         text("启用"), text("分类"), text("格式"), text("后缀匹配"),
@@ -406,12 +546,24 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatTable->setRowCount(0);
     formatTable->setSelectionMode(QAbstractItemView::NoSelection);
     formatTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    formatTable->setWordWrap(true);
+    formatTable->setWordWrap(false);
     formatTable->setAlternatingRowColors(true);
+    formatTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     formatTable->horizontalHeader()->setStretchLastSection(true);
-    formatTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    formatTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
+    formatTable->setColumnWidth(0, 50);
+    formatTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    formatTable->setColumnWidth(1, 66);
+    formatTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
+    formatTable->setColumnWidth(2, 136);
+    formatTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
+    formatTable->setColumnWidth(3, 168);
+    formatTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
+    formatTable->setColumnWidth(4, 118);
+    formatTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed);
+    formatTable->setColumnWidth(5, 50);
     formatTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
-    formatTable->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    formatTable->verticalHeader()->setDefaultSectionSize(38);
     formatTable->verticalHeader()->setVisible(false);
 
     const QVector<formatregistry::Rule> formatRules = formatregistry::rules();
@@ -419,10 +571,15 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         const int row = formatTable->rowCount();
         formatTable->insertRow(row);
         formatTable->setItem(row, 1, new QTableWidgetItem(rule.category));
-        formatTable->setItem(row, 2, new QTableWidgetItem(rule.name));
-        auto* maskEdit = new QLineEdit(rule.masks.join(QLatin1Char(' ')), formatTable);
+        auto* nameItem = new QTableWidgetItem(rule.name);
+        nameItem->setToolTip(rule.name);
+        formatTable->setItem(row, 2, nameItem);
+        auto* maskWrap = new QWidget(formatTable);
+        auto* maskLay = new QHBoxLayout(maskWrap);
+        maskLay->setContentsMargins(4, 5, 4, 5);
+        auto* maskEdit = new QLineEdit(rule.masks.join(QLatin1Char(' ')), maskWrap);
         maskEdit->setObjectName(QStringLiteral("formatMasks_") + rule.id);
-        maskEdit->setMinimumWidth(160);
+        maskEdit->setCursorPosition(0);
         if (rule.id == QLatin1String("binary")) {
             maskEdit->setReadOnly(true);
             maskEdit->setToolTip(text("二进制比较作为兜底视图固定匹配全部文件 (*)。"));
@@ -430,19 +587,23 @@ SettingsDialog::SettingsDialog(QWidget* parent)
             maskEdit->setPlaceholderText(text("例如：*.csv *.tsv *.custom"));
             maskEdit->setToolTip(text("以空格或分号分隔通配符掩码；留空将恢复内置默认值。"));
         }
-        formatTable->setCellWidget(row, 3, maskEdit);
+        maskLay->addWidget(maskEdit);
+        formatTable->setCellWidget(row, 3, maskWrap);
         formatMaskEdits_.append(maskEdit);
-        formatTable->setItem(row, 4, new QTableWidgetItem(
-            rule.targetView + text("；手动指定：")
-            + (rule.manuallySelectable ? text("是") : text("否"))));
+        auto* viewItem = new QTableWidgetItem(rule.targetView);
+        viewItem->setToolTip(rule.targetView + text("；手动指定：")
+            + (rule.manuallySelectable ? text("是") : text("否")));
+        formatTable->setItem(row, 4, viewItem);
         formatTable->setItem(row, 5, new QTableWidgetItem(QString::number(rule.priority)));
-        formatTable->setItem(row, 6, new QTableWidgetItem(rule.capability));
+        auto* capItem = new QTableWidgetItem(rule.capability);
+        capItem->setToolTip(rule.capability);
+        formatTable->setItem(row, 6, capItem);
 
         QWidget* checkCell = new QWidget(formatTable);
         QHBoxLayout* checkLayout = new QHBoxLayout(checkCell);
         checkLayout->setContentsMargins(0, 0, 0, 0);
         checkLayout->setAlignment(Qt::AlignCenter);
-        QCheckBox* enabled = new QCheckBox(text("启用"), checkCell);
+        QCheckBox* enabled = new ToggleSwitch(checkCell);
         enabled->setObjectName(QStringLiteral("formatEnabled_") + rule.id);
         enabled->setChecked(rule.enabled);
         enabled->setAccessibleDescription(
@@ -475,30 +636,39 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     shortcutConflictLabel_ = new QLabel(shortcutsPage);
     shortcutConflictLabel_->setObjectName(QStringLiteral("settingsShortcutConflictLabel"));
-    shortcutConflictLabel_->setStyleSheet(QStringLiteral("color: #dc2626; font-weight: 600;"));
+    shortcutConflictLabel_->setProperty("role", QStringLiteral("dangerText"));
     shortcutConflictLabel_->setVisible(false);
     scLayout->addWidget(shortcutConflictLabel_);
 
     shortcutTable_ = new QTableWidget(shortcutsPage);
     shortcutTable_->setObjectName(QStringLiteral("settingsShortcutTable"));
+    shortcutTable_->setMinimumHeight(220);
     shortcutTable_->setColumnCount(3);
     shortcutTable_->setHorizontalHeaderLabels({text("功能"), text("当前快捷键"), text("默认值")});
     shortcutTable_->verticalHeader()->setVisible(false);
+    shortcutTable_->verticalHeader()->setDefaultSectionSize(36);
+    shortcutTable_->setAlternatingRowColors(true);
     shortcutTable_->setSelectionMode(QAbstractItemView::NoSelection);
     shortcutTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     shortcutTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    shortcutTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    shortcutTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    shortcutTable_->setColumnWidth(1, 168);
+    shortcutTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+    shortcutTable_->setColumnWidth(2, 118);
 
     const QVector<apptheme::ShortcutEntry> scDefs = apptheme::shortcutDefinitions();
     shortcutTable_->setRowCount(scDefs.size());
     for (int i = 0; i < scDefs.size(); ++i) {
         const auto& def = scDefs.at(i);
         shortcutTable_->setItem(i, 0, new QTableWidgetItem(def.label));
-        auto* edit = new QKeySequenceEdit(QKeySequence(apptheme::customShortcut(def.id)), shortcutTable_);
+        auto* editWrap = new QWidget(shortcutTable_);
+        auto* editLay = new QHBoxLayout(editWrap);
+        editLay->setContentsMargins(4, 4, 4, 4);
+        auto* edit = new QKeySequenceEdit(QKeySequence(apptheme::customShortcut(def.id)), editWrap);
         edit->setObjectName(QStringLiteral("shortcutEdit_") + def.id);
         connect(edit, &QKeySequenceEdit::keySequenceChanged, this, &SettingsDialog::checkShortcutConflicts);
-        shortcutTable_->setCellWidget(i, 1, edit);
+        editLay->addWidget(edit);
+        shortcutTable_->setCellWidget(i, 1, editWrap);
         shortcutTable_->setItem(i, 2, new QTableWidgetItem(def.defaultSequence));
         shortcutEdits_.append(edit);
         shortcutIds_.append(def.id);
@@ -511,7 +681,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         checkShortcutConflicts();
     });
     checkShortcutConflicts();
-    addNav(text("快捷键"), apptheme::IconId::Search, shortcutsPage);
+    addNav(text("快捷键"), apptheme::IconId::Keyboard, shortcutsPage);
 
     // 6. 工具集成与配置包
     integrationPage_ = new SettingsIntegrationPage(this);
@@ -528,7 +698,15 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QDialogButtonBox* buttons = new QDialogButtonBox(
         QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
     buttons->setObjectName(QStringLiteral("settingsButtons"));
-    buttons->button(QDialogButtonBox::Save)->setText(text("保存"));
+    QPushButton* saveButton = buttons->button(QDialogButtonBox::Save);
+    saveButton->setText(text("保存"));
+    saveButton->setProperty("primaryAction", true);
+    if (QStyle* st = saveButton->style()) {
+        st->unpolish(saveButton);
+        st->polish(saveButton);
+    }
+    saveButton->update();
+    saveButton->setDefault(true);
     buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
 
     QHBoxLayout* body = new QHBoxLayout();
@@ -541,11 +719,21 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     body->addWidget(sep);
     body->addWidget(pageStack_, 1);
 
+    auto* bottomDivider = new QFrame(this);
+    bottomDivider->setFrameShape(QFrame::HLine);
+    bottomDivider->setFrameShadow(QFrame::Plain);
+
+    auto* buttonsWrap = new QWidget(this);
+    auto* buttonsRow = new QHBoxLayout(buttonsWrap);
+    buttonsRow->setContentsMargins(16, 10, 16, 12);
+    buttonsRow->addWidget(buttons);
+
     QVBoxLayout* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(12, 12, 12, 12);
-    layout->setSpacing(10);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     layout->addLayout(body, 1);
-    layout->addWidget(buttons);
+    layout->addWidget(bottomDivider);
+    layout->addWidget(buttonsWrap);
 
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
@@ -561,9 +749,9 @@ void SettingsDialog::updateFontPreview()
         previewFont.setFamily(fam);
     }
     fontPreview_->setFont(previewFont);
-    fontPreview_->setStyleSheet(QStringLiteral("QPlainTextEdit { font-family: \"%1\"; font-size: %2pt; }")
-                                .arg(previewFont.family())
-                                .arg(pt));
+    if (fontPreview_->document()) {
+        fontPreview_->document()->setDefaultFont(previewFont);
+    }
 }
 
 void SettingsDialog::saveAppearanceSettings()
@@ -632,14 +820,19 @@ void SettingsDialog::refreshSessionDefaultsTable()
         defaultsTable_->setItem(row, 1, new QTableWidgetItem(
             custom ? text("已自定义（%1 项规则）").arg(sessiondefaults::customizedFieldCount(wfId))
                    : text("出厂默认")));
-        auto* btn = new QPushButton(text("恢复默认"), defaultsTable_);
+        auto* btnWrap = new QWidget(defaultsTable_);
+        auto* btnLay = new QHBoxLayout(btnWrap);
+        btnLay->setContentsMargins(6, 4, 6, 4);
+        auto* btn = new QPushButton(text("恢复默认"), btnWrap);
         btn->setObjectName(QStringLiteral("clearDefault_") + wfId);
+        btn->setProperty("compactAction", true);
         btn->setEnabled(custom);
         connect(btn, &QPushButton::clicked, this, [this, wfId]() {
             sessiondefaults::clearDefaultState(wfId);
             refreshSessionDefaultsTable();
         });
-        defaultsTable_->setCellWidget(row, 2, btn);
+        btnLay->addWidget(btn);
+        defaultsTable_->setCellWidget(row, 2, btnWrap);
     }
     if (clearAllDefaultsBtn_) {
         clearAllDefaultsBtn_->setEnabled(anyCustom);
@@ -665,7 +858,10 @@ void SettingsDialog::checkShortcutConflicts()
             conflicts << it.key();
             for (int row : it.value()) {
                 if (QTableWidgetItem* item = shortcutTable_->item(row, 0)) {
-                    item->setBackground(QColor(254, 226, 226));
+                    const bool dark = apptheme::isDark();
+                    QColor conflictBg = apptheme::tokens(dark).danger;
+                    conflictBg.setAlpha(dark ? 56 : 36);
+                    item->setBackground(conflictBg);
                 }
             }
         }
@@ -684,18 +880,54 @@ bool SettingsDialog::previewPaletteDark() const
     return apptheme::isDark(apptheme::parseMode(themeCombo_->currentData().toString()));
 }
 
+void SettingsDialog::openPalettePicker(int index)
+{
+    const bool dark = previewPaletteDark();
+    QVector<QColor>& bucket = dark ? pendingDiffColorsDark_ : pendingDiffColorsLight_;
+    if (index < 0 || index >= bucket.size()) return;
+    const QColor picked = QColorDialog::getColor(bucket.at(index), this, text("选择差异高亮色"));
+    if (picked.isValid()) {
+        bucket[index] = picked;
+        if (dark) paletteDirtyDark_ = true;
+        else paletteDirtyLight_ = true;
+        refreshPaletteSwatches();
+    }
+}
+
+void SettingsDialog::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange) {
+        checkShortcutConflicts();
+        refreshPaletteSwatches();
+    }
+}
+
+bool SettingsDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::MouseButtonRelease) {
+        const auto* me = static_cast<QMouseEvent*>(event);
+        if (me->button() == Qt::LeftButton) {
+            const int idx = paletteColorPreviews_.indexOf(qobject_cast<ColorSwatchWidget*>(watched));
+            if (idx >= 0) {
+                openPalettePicker(idx);
+                return true;
+            }
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
 void SettingsDialog::refreshPaletteSwatches()
 {
     const bool dark = previewPaletteDark();
     const QVector<QColor>& bucket = dark ? pendingDiffColorsDark_ : pendingDiffColorsLight_;
     for (int i = 0; i < paletteSwatches_.size() && i < bucket.size(); ++i) {
-        QPushButton* btn = paletteSwatches_.at(i);
         const QColor& c = bucket.at(i);
-        const QColor fg = c.lightnessF() < 0.5 ? Qt::white : QColor(24, 32, 46);
-        btn->setText(c.name(QColor::HexRgb).toUpper());
-        btn->setStyleSheet(QStringLiteral(
-            "QPushButton { background: %1; color: %2; border: 1px solid #94a3b8; border-radius: 5px; font-weight: 600; }")
-            .arg(c.name(QColor::HexRgb), fg.name()));
+        if (i < paletteColorPreviews_.size() && paletteColorPreviews_.at(i)) {
+            paletteColorPreviews_.at(i)->setColor(c);
+        }
+        paletteSwatches_.at(i)->setText(c.name(QColor::HexRgb).toUpper());
     }
 }
 
@@ -707,7 +939,8 @@ void SettingsDialog::savePaletteAndShortcuts()
         apptheme::DiffColorRole::LeftOnly,
         apptheme::DiffColorRole::RightOnly,
         apptheme::DiffColorRole::Conflict,
-        apptheme::DiffColorRole::MinorDiff
+        apptheme::DiffColorRole::MinorDiff,
+        apptheme::DiffColorRole::Moved
     };
     if (paletteDirtyLight_) {
         for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
@@ -763,7 +996,8 @@ void SettingsDialog::reloadFromPreferences()
         apptheme::DiffColorRole::LeftOnly,
         apptheme::DiffColorRole::RightOnly,
         apptheme::DiffColorRole::Conflict,
-        apptheme::DiffColorRole::MinorDiff
+        apptheme::DiffColorRole::MinorDiff,
+        apptheme::DiffColorRole::Moved
     };
     for (int i = 0; i < roles.size() && i < pendingDiffColorsLight_.size(); ++i) {
         pendingDiffColorsLight_[i] = apptheme::diffColor(roles.at(i), false);

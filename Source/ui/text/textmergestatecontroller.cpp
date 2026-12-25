@@ -781,31 +781,36 @@ QString TextMergeStateController::buildSummaryText() const
         return QString();
     }
     const int autoTotal = mergeSummary_.autoLeftCount + mergeSummary_.autoRightCount
-        + mergeSummary_.autoBothSameCount;
+        + mergeSummary_.autoBothSameCount + mergeSummary_.autoMergedCount;
     const int totalConflicts = conflicts_.size();
     const int remaining = activeConflictIndices_.size();
     const int resolved = qMax(0, totalConflicts - remaining);
+    const QString smartPart = mergeSummary_.autoMergedCount > 0
+        ? trUtf8(" · 智能合并 %1").arg(mergeSummary_.autoMergedCount)
+        : QString();
 
     if (totalConflicts > 0) {
-        return trUtf8("自动合并 %1（左 %2 · 右 %3%4） · 冲突 %5 / %6（待解 %7）")
+        return trUtf8("自动合并 %1（左 %2 · 右 %3%4%5） · 冲突 %6 / %7（待解 %8）")
             .arg(autoTotal)
             .arg(mergeSummary_.autoLeftCount)
             .arg(mergeSummary_.autoRightCount)
             .arg(mergeSummary_.autoBothSameCount > 0
                      ? trUtf8(" · 同改 %1").arg(mergeSummary_.autoBothSameCount)
                      : QString())
+            .arg(smartPart)
             .arg(resolved)
             .arg(totalConflicts)
             .arg(remaining);
     }
     if (autoTotal > 0) {
-        return trUtf8("已自动合并 %1 处（左 %2 · 右 %3%4） · 零冲突")
+        return trUtf8("已自动合并 %1 处（左 %2 · 右 %3%4%5） · 零冲突")
             .arg(autoTotal)
             .arg(mergeSummary_.autoLeftCount)
             .arg(mergeSummary_.autoRightCount)
             .arg(mergeSummary_.autoBothSameCount > 0
                      ? trUtf8(" · 同改 %1").arg(mergeSummary_.autoBothSameCount)
-                     : QString());
+                     : QString())
+            .arg(smartPart);
     }
     return trUtf8("内容一致 · 零冲突");
 }
@@ -861,8 +866,10 @@ MergeConflictChoice TextMergeStateController::resolveGutterClickChoice(int secti
     if (isConflict) return MergeConflictChoice::UseLeft;
     const MergeConflictChoice cur = ts.hasManualChoice ? ts.lastChoice
         : (ts.data.source == textmerge::SectionSource::Right ? MergeConflictChoice::UseRight
-           : (ts.data.source == textmerge::SectionSource::BothSame ? MergeConflictChoice::UseBoth
-                                                                   : MergeConflictChoice::UseLeft));
+           : ((ts.data.source == textmerge::SectionSource::BothSame
+               || ts.data.source == textmerge::SectionSource::AutoMerged)
+                  ? MergeConflictChoice::UseBoth
+                  : MergeConflictChoice::UseLeft));
     if (cur == MergeConflictChoice::UseLeft) return hasBase ? MergeConflictChoice::UseBase : MergeConflictChoice::UseRight;
     if (cur == MergeConflictChoice::UseBase) return MergeConflictChoice::UseRight;
     if (cur == MergeConflictChoice::UseRight) return MergeConflictChoice::UseBoth;
@@ -875,16 +882,14 @@ QJsonObject TextMergeStateController::buildSessionState(const QString& basePath,
                                                         const QString& rightPath,
                                                         bool ignoreWs,
                                                         bool ignoreCase,
-                                                        bool ignoreComments,
-                                                        int lookahead) const
+                                                        bool ignoreComments) const
 {
     return {{QStringLiteral("basePathEdit"), basePath},
             {QStringLiteral("leftPathEdit"), leftPath},
             {QStringLiteral("rightPathEdit"), rightPath},
             {QStringLiteral("mergeIgnoreWhitespace"), ignoreWs},
             {QStringLiteral("mergeIgnoreCase"), ignoreCase},
-            {QStringLiteral("mergeIgnoreComments"), ignoreComments},
-            {QStringLiteral("mergeLookahead"), lookahead}};
+            {QStringLiteral("mergeIgnoreComments"), ignoreComments}};
 }
 
 textmerge::TextMergeResult TextMergeStateController::runMergeWorker(

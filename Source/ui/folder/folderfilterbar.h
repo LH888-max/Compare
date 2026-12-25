@@ -27,6 +27,10 @@ signals:
     void excludePresetRequested(const QString& excludePattern);
     void includePresetRequested(const QString& includePattern);
     void clearRulesRequested();
+    void advancedFilterRequested();
+    void selectDifferencesRequested();
+    void selectAllNewerRequested();
+    void selectAllOrphansRequested();
 
 private:
     void loadHistory();

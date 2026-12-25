@@ -1,5 +1,7 @@
+#include "archivewriter.h"
 #include "commandline.h"
 #include "filecomparer.h"
+#include "foldercomparer.h"
 #include "formatregistry.h"
 #include "workflowrouter.h"
 
@@ -185,24 +187,113 @@ QByteArray mediaMp4(const QString& title)
         + mp4Atom("moov", mp4Atom("udta", mp4Atom("meta", meta)));
 }
 
-QByteArray simpleZip(const QString& path, quint32 crc32, quint32 size, quint32 timestamp)
+quint32 ieeeCrc32Step(quint32 crc, unsigned char byte)
+{
+    crc ^= static_cast<quint32>(byte);
+    for (int bit = 0; bit < 8; ++bit) {
+        crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+    }
+    return crc;
+}
+
+quint32 ieeeCrc32(const QByteArray& data)
+{
+    quint32 crc = 0xFFFFFFFFu;
+    for (char ch : data) {
+        crc = ieeeCrc32Step(crc, static_cast<unsigned char>(ch));
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+QByteArray zipCryptoEncrypt(const QByteArray& plain, quint32 plainCrc32, const QString& passphrase)
+{
+    quint32 k0 = 0x12345678u;
+    quint32 k1 = 0x23456789u;
+    quint32 k2 = 0x34567890u;
+    const auto updateKeys = [&](unsigned char b) {
+        k0 = ieeeCrc32Step(k0, b);
+        k1 = (k1 + (k0 & 0xFFu)) * 134775813u + 1u;
+        k2 = ieeeCrc32Step(k2, static_cast<unsigned char>((k1 >> 24) & 0xFFu));
+    };
+    const auto encByte = [&](unsigned char b) -> char {
+        const quint16 temp = static_cast<quint16>((k2 & 0xFFFFu) | 2u);
+        const unsigned char mask = static_cast<unsigned char>(((temp * (temp ^ 1u)) >> 8) & 0xFFu);
+        const unsigned char out = static_cast<unsigned char>(b ^ mask);
+        updateKeys(b);
+        return static_cast<char>(out);
+    };
+    for (char ch : passphrase.toUtf8()) {
+        updateKeys(static_cast<unsigned char>(ch));
+    }
+    QByteArray out;
+    out.reserve(12 + plain.size());
+    for (int i = 0; i < 11; ++i) {
+        out.append(encByte(static_cast<unsigned char>(0x31 + i)));
+    }
+    out.append(encByte(static_cast<unsigned char>((plainCrc32 >> 24) & 0xFFu)));
+    for (char ch : plain) {
+        out.append(encByte(static_cast<unsigned char>(ch)));
+    }
+    return out;
+}
+
+QByteArray simpleZip(const QString& path,
+                     const QByteArray& payload,
+                     quint32 timestamp,
+                     const QString& passphrase = QString())
 {
     const QByteArray name = path.toUtf8();
+    const quint32 crc = ieeeCrc32(payload);
+    const bool encrypted = !passphrase.isEmpty();
+    const QByteArray storedData = encrypted ? zipCryptoEncrypt(payload, crc, passphrase) : payload;
+    const quint16 flags = static_cast<quint16>(0x0800u | (encrypted ? 0x0001u : 0x0000u));
+    const quint16 dosTime = static_cast<quint16>(timestamp & 0xFFFFu);
+    const quint16 dosDate = static_cast<quint16>((timestamp >> 16) & 0xFFFFu);
+
+    QByteArray local;
+    append32(&local, 0x04034b50u);
+    append16(&local, 20);
+    append16(&local, flags);
+    append16(&local, 0);
+    append16(&local, dosTime);
+    append16(&local, dosDate);
+    append32(&local, crc);
+    append32(&local, static_cast<quint32>(storedData.size()));
+    append32(&local, static_cast<quint32>(payload.size()));
+    append16(&local, static_cast<quint16>(name.size()));
+    append16(&local, 0);
+    local += name;
+    local += storedData;
+
     QByteArray central;
     append32(&central, 0x02014b50u);
-    append16(&central, 20); append16(&central, 20); append16(&central, 0x0800u);
-    append16(&central, 0); append16(&central, static_cast<quint16>(timestamp));
-    append16(&central, static_cast<quint16>(timestamp >> 16));
-    append32(&central, crc32); append32(&central, size); append32(&central, size);
+    append16(&central, 20);
+    append16(&central, 20);
+    append16(&central, flags);
+    append16(&central, 0);
+    append16(&central, dosTime);
+    append16(&central, dosDate);
+    append32(&central, crc);
+    append32(&central, static_cast<quint32>(storedData.size()));
+    append32(&central, static_cast<quint32>(payload.size()));
     append16(&central, static_cast<quint16>(name.size()));
-    append16(&central, 0); append16(&central, 0); append16(&central, 0);
-    append16(&central, 0); append32(&central, 0); append32(&central, 0);
+    append16(&central, 0);
+    append16(&central, 0);
+    append16(&central, 0);
+    append16(&central, 0);
+    append32(&central, 0);
+    append32(&central, 0);
     central += name;
-    QByteArray archive = central;
+
+    QByteArray archive = local + central;
     append32(&archive, 0x06054b50u);
-    append16(&archive, 0); append16(&archive, 0); append16(&archive, 1);
-    append16(&archive, 1); append32(&archive, central.size());
-    append32(&archive, 0); append16(&archive, 0);
+    append16(&archive, 0);
+    append16(&archive, 0);
+    append16(&archive, 1);
+    append16(&archive, 1);
+    append32(&archive, static_cast<quint32>(central.size()));
+    append32(&archive, static_cast<quint32>(local.size()));
+    append16(&archive, 0);
     return archive;
 }
 
@@ -1232,11 +1323,15 @@ int main(int argc, char* argv[])
     const QString archiveRight = directory.filePath(QString::fromUtf8("右侧 压缩包.zip"));
     const quint32 archiveTimeA = 0x50210000u;
     const quint32 archiveTimeB = 0x50210001u;
+    const QByteArray zipPayloadA(1234, 'A');
+    const QByteArray zipPayloadB(1234, 'B');
+    const QString zipPayloadBCrcHex =
+        QStringLiteral("%1").arg(ieeeCrc32(zipPayloadB), 8, 16, QLatin1Char('0')).toUpper();
     failures += !require(writeFile(archiveLeft,
-                                   simpleZip(QString::fromUtf8("目录/数据.bin"), 1, 1234,
+                                   simpleZip(QString::fromUtf8("目录/数据.bin"), zipPayloadA,
                                              archiveTimeA))
                          && writeFile(archiveRight,
-                                      simpleZip(QString::fromUtf8("目录/数据.bin"), 1, 1234,
+                                      simpleZip(QString::fromUtf8("目录/数据.bin"), zipPayloadA,
                                                 archiveTimeB)),
                          "archive CLI fixtures should be written");
     exitCode = runCommand(
@@ -1269,7 +1364,7 @@ int main(int argc, char* argv[])
                          "archive CLI should optionally compare DOS timestamps");
 
     failures += !require(writeFile(archiveRight,
-                                   simpleZip(QString::fromUtf8("目录/数据.bin"), 2, 1234,
+                                   simpleZip(QString::fromUtf8("目录/数据.bin"), zipPayloadB,
                                              archiveTimeA)),
                          "different archive CLI fixture should be written");
     exitCode = runCommand(
@@ -1283,7 +1378,7 @@ int main(int argc, char* argv[])
                          && json.value(QStringLiteral("entries")).toArray().first().toObject()
                                 .value(QStringLiteral("right")).toObject()
                                 .value(QStringLiteral("crc32Hex")).toString()
-                             == QStringLiteral("00000002"),
+                             == zipPayloadBCrcHex,
                          "archive CLI should expose changed CRC metadata");
     failures += !require(writeFile(archiveLeft, QByteArray("not-a-zip")),
                          "invalid archive CLI fixture should be written");
@@ -1502,6 +1597,351 @@ int main(int argc, char* argv[])
                              && outBytes.startsWith(QByteArray("\xFF\xFE", 2))
                              && decoded == QStringLiteral("甲改\r\n乙\r\n丙改\r\n"),
                              "CLI --merge must preserve original UTF-16LE BOM encoding and CRLF line endings");
+    }
+
+    // --- v7.7.1: CLI --text-compare --structured semantic preprocessing & malformed fallback notice ---
+    {
+        const QString jA = directory.filePath(QStringLiteral("cli_struct_a.json"));
+        const QString jB = directory.filePath(QStringLiteral("cli_struct_b.json"));
+        const QString jBad = directory.filePath(QStringLiteral("cli_struct_bad.json"));
+        failures += !require(writeFile(jA, QByteArray("{\"b\":2,\"a\":1}\n"))
+                             && writeFile(jB, QByteArray("{\n  \"a\": 1,\n  \"b\": 2\n}\n"))
+                             && writeFile(jBad, QByteArray("{\"broken\": [1, 2")),
+                             "CLI structured JSON fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--structured") << QStringLiteral("auto")
+                          << jA << jB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                                 && parseJson(output).value(QStringLiteral("equal")).toBool(),
+                             "CLI --structured auto must treat key-reordered JSON as equal");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--structured") << QStringLiteral("json")
+                          << jBad << jBad,
+            &output, &errors);
+        const QJsonObject badJsonObj = parseJson(output);
+        failures += !require(exitCode == commandline::EqualExit
+                                 && !badJsonObj.value(QStringLiteral("notice")).toString().isEmpty(),
+                             "CLI --structured json on malformed JSON must emit fallback notice");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--structured") << QStringLiteral("bogus")
+                          << jA << jB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::ErrorExit,
+                             "CLI --structured bogus must fail with invocation error");
+    }
+
+    // --- v7.7.1: CLI --archive-compare bounded JSON retention (--max-differences / --all-differences) ---
+    {
+        const QString zA = directory.filePath(QStringLiteral("bounded_a.zip"));
+        const QString zB = directory.filePath(QStringLiteral("bounded_b.zip"));
+        QString zErr;
+        archivewriter::WriteOperation o1{archivewriter::WriteOperation::PutBytes, QStringLiteral("a_same.txt"), QByteArray("same"), QString()};
+        archivewriter::WriteOperation o2{archivewriter::WriteOperation::PutBytes, QStringLiteral("b_same.txt"), QByteArray("same2"), QString()};
+        archivewriter::WriteOperation o3a{archivewriter::WriteOperation::PutBytes, QStringLiteral("z_diff.txt"), QByteArray("left"), QString()};
+        archivewriter::WriteOperation o3b{archivewriter::WriteOperation::PutBytes, QStringLiteral("z_diff.txt"), QByteArray("right"), QString()};
+        failures += !require(archivewriter::modifyArchive(zA, {o1, o2, o3a}, &zErr)
+                             && archivewriter::modifyArchive(zB, {o1, o2, o3b}, &zErr),
+                             "bounded archive CLI fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--max-differences") << QStringLiteral("1")
+                          << zA << zB,
+            &output, &errors);
+        const QJsonObject truncJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && truncJson.value(QStringLiteral("totalEntries")).toInt() == 3
+                                 && truncJson.value(QStringLiteral("entriesRetained")).toInt() == 1
+                                 && truncJson.value(QStringLiteral("entriesTruncated")).toBool()
+                                 && truncJson.value(QStringLiteral("entries")).toArray().first().toObject()
+                                        .value(QStringLiteral("left")).toObject()
+                                        .value(QStringLiteral("path")).toString()
+                                     == QStringLiteral("z_diff.txt"),
+                             "CLI --archive-compare --max-differences 1 must truncate JSON and prioritize differing entries");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--all-differences")
+                          << zA << zB,
+            &output, &errors);
+        const QJsonObject allJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && allJson.value(QStringLiteral("totalEntries")).toInt() == 3
+                                 && allJson.value(QStringLiteral("entriesRetained")).toInt() == 3
+                                 && !allJson.value(QStringLiteral("entriesTruncated")).toBool(),
+                             "CLI --archive-compare --all-differences must retain all entries");
+    }
+
+    // --- v7.8.0: Phase 2 unified routing & CLI options (Tracks A/B/C/D) ---
+    {
+        // 1) WorkflowRouter: single-side .xls stays binary (not text), single-side .pptx/.odt/.rtf stay text
+        failures += !require(workflowrouter::routeFiles(QStringLiteral("book.xls"), QString())
+                                 == QLatin1String("binary")
+                             && workflowrouter::routeFiles(QStringLiteral("a.xls"), QStringLiteral("b.xls"))
+                                 == QLatin1String("table")
+                             && workflowrouter::routeFiles(QStringLiteral("slides.pptx"), QString())
+                                 == QLatin1String("text")
+                             && workflowrouter::routeFiles(QStringLiteral("doc.odt"), QString())
+                                 == QLatin1String("text")
+                             && workflowrouter::routeFiles(QStringLiteral("note.rtf"), QString())
+                                 == QLatin1String("text"),
+                             "v7.8.0 workflowrouter should route single-side .xls to binary and .pptx/.odt/.rtf to text");
+
+        // 2) Track B: --text-compare --align unsorted + --cli-help coverage
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--cli-help"),
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                             && output.contains(QStringLiteral("unsorted"))
+                             && output.contains(QStringLiteral("--compare-versions"))
+                             && output.contains(QStringLiteral("--image-channel"))
+                             && output.contains(QStringLiteral("--archive-password")),
+                             "v7.8.0 --cli-help must document unsorted, folder pro flags, image channel and archive passwords");
+
+        const QString uTxtA = directory.filePath(QStringLiteral("unsorted_a.txt"));
+        const QString uTxtB = directory.filePath(QStringLiteral("unsorted_b.txt"));
+        const QString uTxtC = directory.filePath(QStringLiteral("unsorted_c.txt"));
+        failures += !require(writeFile(uTxtA, QByteArray("beta\nalpha\nalpha\n"))
+                             && writeFile(uTxtB, QByteArray("alpha\nbeta\nalpha\n"))
+                             && writeFile(uTxtC, QByteArray("alpha\nbeta\nbeta\n")),
+                             "unsorted text CLI fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--align") << QStringLiteral("unsorted")
+                          << uTxtA << uTxtB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                             && parseJson(output).value(QStringLiteral("equal")).toBool(),
+                             "CLI --align unsorted should treat same-multiset reordered lines as equal");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--align") << QStringLiteral("unsorted")
+                          << uTxtA << uTxtC,
+            &output, &errors);
+        failures += !require(exitCode == commandline::DifferentExit,
+                             "CLI --align unsorted must detect different duplicate counts");
+
+        // 3) Track C: --table-compare --unimportant-column & --align-unsorted-rows
+        const QString tblA = directory.filePath(QStringLiteral("tbl_v780_a.csv"));
+        const QString tblB = directory.filePath(QStringLiteral("tbl_v780_b.csv"));
+        const QString tblC = directory.filePath(QStringLiteral("tbl_v780_c.csv"));
+        failures += !require(writeFile(tblA, QByteArray("id,note,val\n1,old,100\n2,keep,200\n"))
+                             && writeFile(tblB, QByteArray("id,note,val\n1,new,100\n2,keep,200\n"))
+                             && writeFile(tblC, QByteArray("id,note,val\n2,keep,200\n1,old,100\n")),
+                             "v7.8.0 table CLI fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--table-compare")
+                          << QStringLiteral("--unimportant-column") << QStringLiteral("1")
+                          << tblA << tblB,
+            &output, &errors);
+        const QJsonObject tblMinorJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && tblMinorJson.value(QStringLiteral("minorDifferencesFound")).toString()
+                                 == QStringLiteral("1")
+                             && tblMinorJson.value(QStringLiteral("differences")).toArray()
+                                    .first().toObject().value(QStringLiteral("isMinor")).toBool(),
+                             "CLI --unimportant-column should mark note-only row diff as minor");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--table-compare")
+                          << QStringLiteral("--align-unsorted-rows")
+                          << tblA << tblC,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                             && parseJson(output).value(QStringLiteral("equal")).toBool(),
+                             "CLI --align-unsorted-rows should match reordered keyless CSV rows as equal");
+
+        // 4) Track A: --folder-compare size/date/attribute filters & PE version injection
+        const QString proDirA = directory.filePath(QStringLiteral("pro_dir_a"));
+        const QString proDirB = directory.filePath(QStringLiteral("pro_dir_b"));
+        QDir().mkpath(proDirA);
+        QDir().mkpath(proDirB);
+        const QString smallA = QDir(proDirA).filePath(QStringLiteral("small.txt"));
+        const QString smallB = QDir(proDirB).filePath(QStringLiteral("small.txt"));
+        const QString bigA = QDir(proDirA).filePath(QStringLiteral("big.txt"));
+        const QString bigB = QDir(proDirB).filePath(QStringLiteral("big.txt"));
+        failures += !require(writeFile(smallA, QByteArray("aa"))
+                             && writeFile(smallB, QByteArray("bb"))
+                             && writeFile(bigA, QByteArray(500, 'X'))
+                             && writeFile(bigB, QByteArray(500, 'X')),
+                             "v7.8.0 folder filter fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                          << QStringLiteral("--min-size") << QStringLiteral("100")
+                          << proDirA << proDirB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                             && parseJson(output).value(QStringLiteral("entriesRetained")).toInt() == 1,
+                             "CLI --min-size should exclude differing small files");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                          << QStringLiteral("--min-size") << QStringLiteral("200")
+                          << QStringLiteral("--max-size") << QStringLiteral("100")
+                          << proDirA << proDirB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::ErrorExit,
+                             "CLI --min-size > --max-size must fail with invocation error");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                          << QStringLiteral("--include-attributes") << QStringLiteral("Z")
+                          << proDirA << proDirB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::ErrorExit,
+                             "CLI --include-attributes must reject invalid attribute letters");
+        failures += !require(foldercompare::setFileReadOnly(bigA, true),
+                             "setting read-only attribute on folder fixture should succeed");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                          << QStringLiteral("--min-size") << QStringLiteral("100")
+                          << QStringLiteral("--compare-attributes")
+                          << proDirA << proDirB,
+            &output, &errors);
+        const QJsonObject attrJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && attrJson.value(QStringLiteral("entries")).toArray().first().toObject()
+                                    .value(QStringLiteral("leftAttributes")).toString().contains(QLatin1Char('R')),
+                             "CLI --compare-attributes must detect read-only attribute mismatch");
+        foldercompare::setFileReadOnly(bigA, false);
+
+        const QString sysRoot = qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows"));
+        const QString verDll = QDir(sysRoot).filePath(QStringLiteral("System32/version.dll"));
+        const QString bcryptDll = QDir(sysRoot).filePath(QStringLiteral("System32/bcrypt.dll"));
+        if (QFile::exists(verDll) && QFile::exists(bcryptDll)) {
+            const QString peDirA = directory.filePath(QStringLiteral("pe_dir_a"));
+            const QString peDirB = directory.filePath(QStringLiteral("pe_dir_b"));
+            QDir().mkpath(peDirA);
+            QDir().mkpath(peDirB);
+            failures += !require(QFile::copy(verDll, QDir(peDirA).filePath(QStringLiteral("mod.dll")))
+                                 && QFile::copy(verDll, QDir(peDirB).filePath(QStringLiteral("mod.dll"))),
+                                 "PE version CLI fixtures should be copied");
+            exitCode = runCommand(
+                QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                              << QStringLiteral("--size-only") << QStringLiteral("--compare-versions")
+                              << peDirA << peDirB,
+                &output, &errors);
+            const QJsonObject peEqJson = parseJson(output);
+            const QJsonObject peEntry = peEqJson.value(QStringLiteral("entries")).toArray().first().toObject();
+            failures += !require(exitCode == commandline::EqualExit
+                                 && !peEntry.value(QStringLiteral("leftVersion")).toString().isEmpty()
+                                 && peEntry.value(QStringLiteral("leftVersion")).toString()
+                                     == peEntry.value(QStringLiteral("rightVersion")).toString(),
+                                 "CLI --compare-versions must inject readPeFileVersionFast and populate versions");
+        }
+
+        // 5) Track D: --image-channel & --image-perceptual
+        const QString chImgA = directory.filePath(QStringLiteral("ch_a.png"));
+        const QString chImgB = directory.filePath(QStringLiteral("ch_b.png"));
+        QImage imgA(4, 4, QImage::Format_ARGB32);
+        QImage imgB(4, 4, QImage::Format_ARGB32);
+        imgA.fill(qRgba(200, 100, 50, 255));
+        imgB.fill(qRgba(10, 100, 50, 255));
+        failures += !require(imgA.save(chImgA, "PNG") && imgB.save(chImgB, "PNG"),
+                             "image channel CLI fixtures should be saved");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--image-compare")
+                          << QStringLiteral("--image-channel") << QStringLiteral("g")
+                          << chImgA << chImgB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                             && parseJson(output).value(QStringLiteral("differingPixels")).toString()
+                                 == QStringLiteral("0"),
+                             "CLI --image-channel g should report equal when only red channel differs");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--image-compare")
+                          << QStringLiteral("--image-channel") << QStringLiteral("r")
+                          << chImgA << chImgB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && parseJson(output).value(QStringLiteral("differingPixels")).toString()
+                                 == QStringLiteral("16"),
+                             "CLI --image-channel r should detect all 16 differing red pixels");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--image-compare")
+                          << QStringLiteral("--image-channel") << QStringLiteral("invalid")
+                          << chImgA << chImgB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::ErrorExit,
+                             "CLI --image-channel must reject unknown channel values");
+        QImage percA(8, 8, QImage::Format_ARGB32);
+        QImage percB(8, 8, QImage::Format_ARGB32);
+        percA.fill(qRgba(120, 120, 120, 255));
+        percB.fill(qRgba(121, 120, 120, 255));
+        const QString pImgA = directory.filePath(QStringLiteral("perc_a.png"));
+        const QString pImgB = directory.filePath(QStringLiteral("perc_b.png"));
+        failures += !require(percA.save(pImgA, "PNG") && percB.save(pImgB, "PNG"),
+                             "image perceptual CLI fixtures should be saved");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--image-compare")
+                          << QStringLiteral("--image-perceptual")
+                          << QStringLiteral("--image-tolerance") << QStringLiteral("2")
+                          << pImgA << pImgB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit,
+                             "CLI --image-perceptual should tolerate tiny 1-unit Lab difference");
+
+        // 6) Track D: --archive-password / --archive-left-password / --archive-right-password (zero echo)
+        const QString encZipLeft = directory.filePath(QStringLiteral("enc_left.zip"));
+        const QString encZipRight = directory.filePath(QStringLiteral("enc_right.zip"));
+        const QString plainZip = directory.filePath(QStringLiteral("enc_plain.zip"));
+        const QByteArray secretPayload("Compare v7.8.0 encrypted archive payload!");
+        const QString leftSecret = QStringLiteral("LeftPass_v780_Secret!");
+        const QString rightSecret = QStringLiteral("RightPass_v780_Secret!");
+        failures += !require(
+            writeFile(encZipLeft, simpleZip(QStringLiteral("secret.txt"), secretPayload, archiveTimeA, leftSecret))
+            && writeFile(encZipRight, simpleZip(QStringLiteral("secret.txt"), secretPayload, archiveTimeA, rightSecret))
+            && writeFile(plainZip, simpleZip(QStringLiteral("secret.txt"), secretPayload, archiveTimeA)),
+            "encrypted ZIP CLI fixtures should be written");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << encZipLeft << plainZip,
+            &output, &errors);
+        const QJsonObject encNeedJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && encNeedJson.value(QStringLiteral("authStatus")).toString()
+                                 == QStringLiteral("password_required")
+                             && encNeedJson.value(QStringLiteral("leftNeedsPassword")).toBool(),
+                             "CLI encrypted ZIP without password must emit password_required");
+
+        const QString wrongSecret = QStringLiteral("WrongPass_NeverEcho_999");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--archive-password") << wrongSecret
+                          << encZipLeft << plainZip,
+            &output, &errors);
+        const QJsonObject encWrongJson = parseJson(output);
+        failures += !require(exitCode == commandline::ErrorExit
+                             && encWrongJson.value(QStringLiteral("authStatus")).toString()
+                                 == QStringLiteral("wrong_password")
+                             && !output.contains(wrongSecret) && !errors.contains(wrongSecret),
+                             "CLI encrypted ZIP with wrong password must report wrong_password and never echo secret");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--archive-password") << leftSecret
+                          << encZipLeft << plainZip,
+            &output, &errors);
+        const QJsonObject encOkJson = parseJson(output);
+        failures += !require(exitCode == commandline::EqualExit
+                             && encOkJson.value(QStringLiteral("authStatus")).toString()
+                                 == QStringLiteral("unlocked")
+                             && !output.contains(leftSecret) && !errors.contains(leftSecret),
+                             "CLI --archive-password should unlock encrypted ZIP cleanly without echoing secret");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--archive-left-password") << leftSecret
+                          << QStringLiteral("--archive-right-password") << rightSecret
+                          << encZipLeft << encZipRight,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                             && !output.contains(leftSecret) && !errors.contains(leftSecret)
+                             && !output.contains(rightSecret) && !errors.contains(rightSecret),
+                             "CLI per-side archive passwords should unlock both sides without echoing secrets");
     }
 
     if (failures == 0) {

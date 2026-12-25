@@ -25,9 +25,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
 
 function Resolve-QtBinDirectory {
     param([string]$Requested)
+
+    $resolved = Resolve-BfcQtBin -Requested $Requested
+    if ($resolved) { return $resolved }
 
     $candidates = [System.Collections.Generic.List[string]]::new()
     if (-not [string]::IsNullOrWhiteSpace($Requested)) {

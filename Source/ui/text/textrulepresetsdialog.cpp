@@ -1,8 +1,10 @@
 #include "textrulepresetsdialog.h"
+#include "apptheme.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
-#include <QGroupBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -41,33 +43,41 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     QSet<QString> presetPatterns;
 
     auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
 
     auto* hintLabel = new QLabel(
         text("勾选语法元素或常用不重要文本规则，也可补充自定义正则表达式（以英文分号 ; 分隔）。命中的语法元素与文本片段将降级为次要差异。"),
         this);
+    hintLabel->setProperty("role", QStringLiteral("mutedHint"));
     hintLabel->setWordWrap(true);
     root->addWidget(hintLabel);
 
-    auto* grammarBox = new QGroupBox(
-        text("语法元素重要性（勾选表示视为不重要 · 当前语法：%1）").arg(textlexer::languageName(language_)),
+    auto* grammarHeader = new QLabel(
+        text("语法元素重要性（开启表示视为不重要 · 当前语法：%1）").arg(textlexer::languageName(language_)),
         this);
+    grammarHeader->setProperty("role", QStringLiteral("groupHeader"));
+    root->addWidget(grammarHeader);
+
+    auto* grammarBox = new QFrame(this);
     grammarBox->setObjectName(QStringLiteral("ruleGrammarGroupBox"));
+    grammarBox->setProperty("unifiedGroup", true);
     auto* grammarLayout = new QHBoxLayout(grammarBox);
+    grammarLayout->setContentsMargins(14, 10, 14, 10);
     grammarLayout->setSpacing(14);
-    ignoreCommentsCheck_ = new QCheckBox(text("注释"), grammarBox);
+    ignoreCommentsCheck_ = new ToggleSwitch(text("注释"), grammarBox);
     ignoreCommentsCheck_->setObjectName(QStringLiteral("ruleGrammarCommentsCheck"));
     ignoreCommentsCheck_->setChecked(grammar.ignoreComments);
-    ignoreStringsCheck_ = new QCheckBox(text("字符串字面量"), grammarBox);
+    ignoreStringsCheck_ = new ToggleSwitch(text("字符串"), grammarBox);
     ignoreStringsCheck_->setObjectName(QStringLiteral("ruleGrammarStringsCheck"));
     ignoreStringsCheck_->setChecked(grammar.ignoreStrings);
-    ignoreNumbersCheck_ = new QCheckBox(text("数字字面量"), grammarBox);
+    ignoreNumbersCheck_ = new ToggleSwitch(text("数字"), grammarBox);
     ignoreNumbersCheck_->setObjectName(QStringLiteral("ruleGrammarNumbersCheck"));
     ignoreNumbersCheck_->setChecked(grammar.ignoreNumbers);
-    ignoreIdentifiersCheck_ = new QCheckBox(text("标识符"), grammarBox);
+    ignoreIdentifiersCheck_ = new ToggleSwitch(text("标识符"), grammarBox);
     ignoreIdentifiersCheck_->setObjectName(QStringLiteral("ruleGrammarIdentifiersCheck"));
     ignoreIdentifiersCheck_->setChecked(grammar.ignoreIdentifiers);
-    ignorePreprocessorCheck_ = new QCheckBox(text("预处理/指令"), grammarBox);
+    ignorePreprocessorCheck_ = new ToggleSwitch(text("预处理"), grammarBox);
     ignorePreprocessorCheck_->setObjectName(QStringLiteral("ruleGrammarPreprocessorCheck"));
     ignorePreprocessorCheck_->setChecked(grammar.ignorePreprocessor);
     grammarLayout->addWidget(ignoreCommentsCheck_);
@@ -79,14 +89,17 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     root->addWidget(grammarBox);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setChildrenCollapsible(false);
 
     presetList_ = new QListWidget(this);
     presetList_->setObjectName(QStringLiteral("rulePresetsList"));
+    presetList_->setSpacing(2);
     for (int i = 0; i < presets_.size(); ++i) {
         const auto& preset = presets_.at(i);
         presetPatterns.insert(preset.pattern);
         auto* item = new QListWidgetItem(
             text("[%1] %2").arg(preset.category, preset.name), presetList_);
+        item->setSizeHint(QSize(0, 30));
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(existingSet.contains(preset.pattern) ? Qt::Checked : Qt::Unchecked);
         item->setData(Qt::UserRole, i);
@@ -160,6 +173,7 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
     auto* buttons = new QDialogButtonBox(
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttons->button(QDialogButtonBox::Ok)->setText(text("应用规则"));
+    buttons->button(QDialogButtonBox::Ok)->setProperty("primaryAction", true);
     buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -256,12 +270,14 @@ void TextRulePresetsDialog::updateLivePreview()
     const QVector<textcompare::InlineDifferenceRange> spans =
         textcompare::findUnimportantSpans(sample, active, &regexErr);
 
+    const bool dark = apptheme::isDarkPalette(this);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     QList<QTextEdit::ExtraSelection> sels;
     int grammarHits = 0;
     if (grammarMask != textlexer::GrammarIgnoreNone) {
         QTextCharFormat gFmt;
-        gFmt.setBackground(QColor(214, 232, 255));
-        gFmt.setForeground(QColor(26, 72, 138));
+        gFmt.setBackground(tk.accentSoft);
+        gFmt.setForeground(tk.accent);
         textlexer::LexState st = textlexer::LexState::Normal;
         const QStringList lines = sample.split(QLatin1Char('\n'));
         int lineOffset = 0;
@@ -282,8 +298,9 @@ void TextRulePresetsDialog::updateLivePreview()
     }
 
     QTextCharFormat fmt;
-    fmt.setBackground(QColor(255, 224, 130));
-    fmt.setForeground(QColor(80, 48, 0));
+    const QColor warnTint(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 80 : 56);
+    fmt.setBackground(apptheme::blendOver(warnTint, tk.surface));
+    fmt.setForeground(tk.textPrimary);
     for (const auto& sp : spans) {
         QTextEdit::ExtraSelection s;
         s.format = fmt;

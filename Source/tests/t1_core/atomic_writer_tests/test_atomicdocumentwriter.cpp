@@ -193,6 +193,21 @@ int main(int argc, char* argv[])
                 "captureSnapshot on missing file must return false");
     }
 
+    // 5. Bounded file reader enforces exact byte cap
+    {
+        const QString boundedPath = temp.filePath(QStringLiteral("bounded.bin"));
+        const QByteArray payload(1024, 'X');
+        require(writeRawBytes(boundedPath, payload), "write bounded fixture");
+        QByteArray out;
+        QString err;
+        require(atomicwriter::readBoundedFile(boundedPath, 1024, &out, &err) && out == payload,
+                "readBoundedFile at exact cap must succeed");
+        err.clear();
+        out.clear();
+        require(!atomicwriter::readBoundedFile(boundedPath, 1023, &out, &err) && !err.isEmpty(),
+                "readBoundedFile exceeding cap by 1 byte must fail with error");
+    }
+
     if (g_failures > 0) {
         std::cerr << "test_atomicdocumentwriter finished with " << g_failures << " failure(s)." << std::endl;
         return 1;

@@ -7,6 +7,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -24,8 +25,8 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     setFrameShape(QFrame::NoFrame);
 
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(8, 3, 8, 3);
-    rootLayout->setSpacing(3);
+    rootLayout->setContentsMargins(10, 5, 10, 5);
+    rootLayout->setSpacing(5);
 
     auto* findRow = new QHBoxLayout();
     findRow->setContentsMargins(0, 0, 0, 0);
@@ -35,31 +36,39 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     targetCombo_->setObjectName(QStringLiteral("hexSearchTarget"));
     targetCombo_->addItem(text("左侧 A"), true);
     targetCombo_->addItem(text("右侧 B"), false);
-    targetCombo_->setFixedHeight(24);
-    targetCombo_->setMaximumWidth(92);
+    targetCombo_->setMinimumHeight(24);
+    targetCombo_->setMinimumWidth(88);
+    targetCombo_->setMaximumWidth(120);
 
     formatCombo_ = new QComboBox(this);
     formatCombo_->setObjectName(QStringLiteral("hexSearchFormat"));
     formatCombo_->addItem(text("十六进制"), true);
     formatCombo_->addItem(text("UTF-8 文本"), false);
-    formatCombo_->setFixedHeight(24);
-    formatCombo_->setMaximumWidth(104);
+    formatCombo_->setMinimumHeight(24);
+    formatCombo_->setMinimumWidth(100);
+    formatCombo_->setMaximumWidth(128);
 
     searchEdit_ = new QLineEdit(this);
     searchEdit_->setObjectName(QStringLiteral("hexSearchInput"));
     searchEdit_->setPlaceholderText(text("查找字节（支持 ?? 通配，如 EB 9? ?? FF）"));
-    searchEdit_->setFixedHeight(24);
+    searchEdit_->setMinimumHeight(24);
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->installEventFilter(this);
 
     prevButton_ = new QToolButton(this);
     prevButton_->setObjectName(QStringLiteral("hexFindPrevButton"));
+    prevButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    prevButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    prevButton_->setIconSize(QSize(12, 12));
     prevButton_->setText(text("上一个"));
     prevButton_->setToolTip(text("查找上一个匹配 (Shift+F3)"));
     prevButton_->setAutoRaise(true);
 
     nextButton_ = new QToolButton(this);
     nextButton_->setObjectName(QStringLiteral("hexFindNextButton"));
+    nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    nextButton_->setIconSize(QSize(12, 12));
     nextButton_->setText(text("下一个"));
     nextButton_->setToolTip(text("查找下一个匹配 (F3 / Enter)"));
     nextButton_->setAutoRaise(true);
@@ -102,7 +111,7 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     replaceEdit_ = new QLineEdit(replaceRow_);
     replaceEdit_->setObjectName(QStringLiteral("hexReplaceInput"));
     replaceEdit_->setPlaceholderText(text("输入十六进制字节（如 90 90；全部替换留空表示删除）"));
-    replaceEdit_->setFixedHeight(24);
+    replaceEdit_->setMinimumHeight(24);
     replaceEdit_->setClearButtonEnabled(true);
     replaceEdit_->installEventFilter(this);
 
@@ -226,11 +235,9 @@ void HexSearchBar::setStatusMessage(const QString& message, bool isError)
 {
     statusLabel_->setText(message);
     statusLabel_->setToolTip(message);
-    if (isError) {
-        statusLabel_->setStyleSheet(QStringLiteral("color: #dc2626;"));
-    } else {
-        statusLabel_->setStyleSheet(QString());
-    }
+    statusLabel_->setProperty("role", isError ? QStringLiteral("dangerText") : QString());
+    statusLabel_->style()->unpolish(statusLabel_);
+    statusLabel_->style()->polish(statusLabel_);
 }
 
 void HexSearchBar::setBusy(bool busy)

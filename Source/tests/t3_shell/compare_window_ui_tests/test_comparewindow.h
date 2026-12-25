@@ -20,16 +20,16 @@
 #include "settingsdialog.h"
 #include "titlebar.h"
 #include "responsivecommandbar.h"
-#include "textcomparedialog.h"
-#include "foldercomparedialog.h"
-#include "tablecomparedialog.h"
-#include "imagecomparedialog.h"
-#include "archivecomparedialog.h"
-#include "executablecomparedialog.h"
-#include "mediacomparedialog.h"
-#include "registrycomparedialog.h"
-#include "textmergedialog.h"
-#include "foldermergedialog.h"
+#include "textcomparepage.h"
+#include "foldercomparepage.h"
+#include "tablecomparepage.h"
+#include "imagecomparepage.h"
+#include "archivecomparepage.h"
+#include "executablecomparepage.h"
+#include "mediacomparepage.h"
+#include "registrycomparepage.h"
+#include "textmergepage.h"
+#include "foldermergepage.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
@@ -92,8 +92,6 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QWindow>
-#include <QQuickItem>
-#include <QQuickWidget>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QShortcut>
@@ -103,22 +101,6 @@
 #endif
 
 namespace windowtest {
-
-inline QQuickItem* findQuickItem(QQuickItem* root, const QString& objectName)
-{
-    if (!root) {
-        return 0;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* match = findQuickItem(child, objectName)) {
-            return match;
-        }
-    }
-    return 0;
-}
 
 inline void nextMessageBox(QMessageBox::StandardButton button,
                              QString* title = 0,
@@ -195,7 +177,6 @@ inline bool sendUrlDrop(QWidget* target, const QList<QUrl>& urls)
 
 } // namespace windowtest
 
-using windowtest::findQuickItem;
 using windowtest::nextMessageBox;
 using windowtest::writeTestFile;
 using windowtest::sendDrop;
@@ -298,6 +279,7 @@ private slots:
     void configBundleAndScriptExport();
     void fluentExperience();
     void sessionTreeGroupingAndPinning();
+    void splitViewAndUiSurfaceAudit();
     void visualShowcase();
 
 private:

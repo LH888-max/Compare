@@ -30,6 +30,7 @@ private slots:
     void configureGitMerge();
     void configureGitBoth();
     void removeGitConfig();
+    void runExplorerIntegration(const QString& action, const QString& mode);
     void updateSnippetPreview();
     void copySnippet();
     void exportConfigBundle();
@@ -37,6 +38,7 @@ private slots:
 
 private:
     QString currentExePath() const;
+    QString resolveExplorerScriptPath() const;
 
     QLabel* gitStatusLabel_ = nullptr;
     QLabel* gitDetailLabel_ = nullptr;
@@ -44,6 +46,10 @@ private:
     QPushButton* gitMergeBtn_ = nullptr;
     QPushButton* gitBothBtn_ = nullptr;
     QPushButton* gitRemoveBtn_ = nullptr;
+    QLabel* explorerStatusLabel_ = nullptr;
+    QPushButton* explorerClassicBtn_ = nullptr;
+    QPushButton* explorerWin11Btn_ = nullptr;
+    QPushButton* explorerRemoveBtn_ = nullptr;
     QComboBox* snippetToolCombo_ = nullptr;
     QPlainTextEdit* snippetPreview_ = nullptr;
     QPushButton* copySnippetBtn_ = nullptr;
@@ -52,6 +58,7 @@ private:
     QPushButton* importBundleBtn_ = nullptr;
     QLabel* bundleStatusLabel_ = nullptr;
     comparetask::AsyncTaskHost* gitTaskHost_ = nullptr;
+    comparetask::AsyncTaskHost* explorerTaskHost_ = nullptr;
     bool gitInspectedOnce_ = false;
 };
 

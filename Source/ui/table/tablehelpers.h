@@ -24,6 +24,7 @@ class QTabBar;
 class QTableView;
 class QToolButton;
 class QTreeWidget;
+class SessionRulesDialog;
 class QWidget;
 class TableGridView;
 class TableResultModel;
@@ -52,11 +53,13 @@ struct TableControls {
     QCheckBox* whitespaceCheck = nullptr;
     QCheckBox* caseCheck = nullptr;
     QLineEdit* ignoredColumnsEdit = nullptr;
+    QLineEdit* unimportantColumnsEdit = nullptr;
     QLineEdit* columnMappingEdit = nullptr;
     QLineEdit* columnRulesEdit = nullptr;
     QDoubleSpinBox* numericToleranceSpin = nullptr;
     QSpinBox* dateTimeToleranceSpin = nullptr;
     QCheckBox* sortCheck = nullptr;
+    QCheckBox* alignUnsortedCheck = nullptr;
     QSpinBox* sortMemorySpin = nullptr;
     QLineEdit* sortTemporaryEdit = nullptr;
     QPushButton* sortTemporaryButton = nullptr;
@@ -72,6 +75,7 @@ struct TableControls {
     QToolButton* allButton = nullptr;
     QToolButton* differencesButton = nullptr;
     QToolButton* sameButton = nullptr;
+    QToolButton* ignoreMinorButton = nullptr;
     QToolButton* advancedButton = nullptr;
     QToolButton* formatButton = nullptr;
     QToolButton* swapButton = nullptr;
@@ -87,6 +91,7 @@ struct TableControls {
     QAction* advancedAction = nullptr;
     QWidget* advancedWidget = nullptr;
     QWidget* sessionAdvancedRow = nullptr;
+    SessionRulesDialog* rulesDialog = nullptr;
     QLineEdit* searchEdit = nullptr;
     QLabel* filterCountLabel = nullptr;
     QLabel* sourceInfoLabel = nullptr;

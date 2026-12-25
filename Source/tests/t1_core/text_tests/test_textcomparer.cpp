@@ -254,8 +254,18 @@ int main(int argc, char* argv[])
                                  == textcompare::AlignMode::Patience && parseOk
                              && textcompare::parseAlignMode(QStringLiteral("unaligned"), &parseOk)
                                  == textcompare::AlignMode::Unaligned && parseOk
-                             && (textcompare::parseAlignMode(QStringLiteral("bogus"), &parseOk), !parseOk),
-                             "alignMode parser should recognize all four modes and reject invalid keys");
+                             && textcompare::parseAlignMode(QStringLiteral("unsorted"), &parseOk)
+                                 == textcompare::AlignMode::Unsorted && parseOk
+                             && textcompare::alignModeKey(textcompare::AlignMode::Unsorted)
+                                 == QStringLiteral("unsorted")
+                             && (textcompare::parseAlignMode(QStringLiteral("bogus"), &parseOk), !parseOk)
+                             && (textcompare::parseAlignMode(QStringLiteral("smart"), &parseOk), !parseOk)
+                             && (textcompare::parseAlignMode(QStringLiteral("quick"), &parseOk), !parseOk)
+                             && (textcompare::parseAlignMode(QStringLiteral("none"), &parseOk), !parseOk)
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Myers).contains(QStringLiteral("Myers"))
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Patience).contains(QStringLiteral("Patience"))
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Unsorted).contains(QStringLiteral("Unsorted")),
+                             "alignMode parser should recognize canonical modes, reject legacy aliases, and expose natural Chinese labels");
 
         textcompare::TextCompareOptions badSkew;
         badSkew.skewTolerance = 0;
@@ -589,6 +599,193 @@ int main(int argc, char* argv[])
         }
         failures += !require(moveRes.ok && movedCount >= 4,
                              "detectMovedBlocks should flag moved code blocks with paired line numbers");
+
+        // v7.7.0-1: Move Detection 2.0 — sub-block extraction from mixed runs, moved-with-edit,
+        // per-line 1:1 movedPairLine mapping, boilerplate guard, and HTML report badge
+        {
+            // (a) Mixed run sub-block extraction: unrelated lines adjacent to moved block must not break detection
+            const QString mixedA = QStringLiteral(
+                "top_anchor_1()\n"
+                "// deleted before moved block\n"
+                "int computeRevenue(int units, int price) {\n"
+                "    const int subtotal = units * price;\n"
+                "    return subtotal + 10;\n"
+                "}\n"
+                "// deleted after moved block\n"
+                "mid_anchor_1()\n"
+                "mid_anchor_2()\n"
+                "mid_anchor_3()\n"
+                "bottom_anchor()\n");
+            const QString mixedB = QStringLiteral(
+                "top_anchor_1()\n"
+                "mid_anchor_1()\n"
+                "mid_anchor_2()\n"
+                "mid_anchor_3()\n"
+                "// newly added header comment\n"
+                "    int computeRevenue(int units, int price) {\n"
+                "        const int subtotal = units * price;\n"
+                "        return subtotal + 10;\n"
+                "    }\n"
+                "// newly added trailer\n"
+                "bottom_anchor()\n");
+            textcompare::TextCompareOptions opts;
+            opts.detectMovedBlocks = true;
+            const auto res = textcompare::compareTextContents(mixedA, mixedB, opts);
+            int exactMovedLines = 0;
+            int blockId = 0;
+            bool perLineDistinct = false;
+            quint64 firstPair = 0;
+            for (const auto& d : res.differences) {
+                if (d.moved && !d.movedModified && d.kind == textcompare::LeftOnly) {
+                    ++exactMovedLines;
+                    if (blockId == 0) blockId = d.movedBlockId;
+                    if (firstPair == 0) firstPair = d.movedPairLine;
+                    else if (d.movedPairLine != firstPair) perLineDistinct = true;
+                }
+            }
+            failures += !require(res.ok && exactMovedLines == 4 && blockId > 0 && perLineDistinct,
+                                 "Move Detection 2.0 must extract exact sub-block from mixed runs with 1:1 per-line pair mapping");
+
+            // (b) Moved-with-edit (Phase 1.5 bridging): relocated function with one modified line inside
+            const QString editMoveA = QStringLiteral(
+                "anchor_alpha()\n"
+                "int validateUserOrder(const Order& order) {\n"
+                "    if (order.items.empty()) return -1;\n"
+                "    int totalAmount = order.basePrice;\n"
+                "    if (totalAmount < 0) return -2;\n"
+                "    return totalAmount;\n"
+                "}\n"
+                "anchor_beta_1()\nanchor_beta_2()\nanchor_beta_3()\nanchor_beta_4()\n"
+                "anchor_beta_5()\nanchor_beta_6()\nanchor_beta_7()\nanchor_beta_8()\n"
+                "anchor_gamma()\n");
+            const QString editMoveB = QStringLiteral(
+                "anchor_alpha()\n"
+                "anchor_beta_1()\nanchor_beta_2()\nanchor_beta_3()\nanchor_beta_4()\n"
+                "anchor_beta_5()\nanchor_beta_6()\nanchor_beta_7()\nanchor_beta_8()\n"
+                "int validateUserOrder(const Order& order) {\n"
+                "    if (order.items.empty()) return -1;\n"
+                "    int totalAmount = order.basePrice + order.tax;\n"
+                "    if (totalAmount < 0) return -2;\n"
+                "    return totalAmount;\n"
+                "}\n"
+                "anchor_gamma()\n");
+            const auto editMoveRes = textcompare::compareTextContents(editMoveA, editMoveB, opts);
+            int approxMovedLeft = 0;
+            int approxModifiedLeft = 0;
+            int firstBlockId = 0;
+            bool singleUnifiedBlock = true;
+            for (const auto& d : editMoveRes.differences) {
+                if (d.kind == textcompare::LeftOnly && d.moved) {
+                    ++approxMovedLeft;
+                    if (d.movedModified) ++approxModifiedLeft;
+                    if (firstBlockId == 0) firstBlockId = d.movedBlockId;
+                    else if (d.movedBlockId != firstBlockId) singleUnifiedBlock = false;
+                }
+            }
+            failures += !require(editMoveRes.ok && approxMovedLeft == 6
+                                     && approxModifiedLeft == 1 && firstBlockId > 0 && singleUnifiedBlock,
+                                 "Move Detection 2.0 must bridge moved-with-edit function into one unified block");
+
+            // (c) Heavy moved-with-edit (Phase 2 approximate block matching): renamed variable across lines
+            const QString heavyMoveA = QStringLiteral(
+                "top_anchor()\n"
+                "double computeDiscount(double rawPrice, int tier) {\n"
+                "    double rate = tier > 2 ? 0.15 : 0.05;\n"
+                "    double discount = rawPrice * rate;\n"
+                "    return rawPrice - discount;\n"
+                "}\n"
+                "ctx_1()\nctx_2()\nctx_3()\nctx_4()\nctx_5()\nctx_6()\nctx_7()\nctx_8()\n"
+                "end_anchor()\n");
+            const QString heavyMoveB = QStringLiteral(
+                "top_anchor()\n"
+                "ctx_1()\nctx_2()\nctx_3()\nctx_4()\nctx_5()\nctx_6()\nctx_7()\nctx_8()\n"
+                "double computeDiscount(double basePrice, int tier) {\n"
+                "    double rate = tier > 2 ? 0.15 : 0.05;\n"
+                "    double discount = basePrice * rate;\n"
+                "    return basePrice - discount;\n"
+                "}\n"
+                "end_anchor()\n");
+            const auto heavyRes = textcompare::compareTextContents(heavyMoveA, heavyMoveB, opts);
+            int heavyMovedLeft = 0;
+            int heavyModLeft = 0;
+            for (const auto& d : heavyRes.differences) {
+                if (d.kind == textcompare::LeftOnly && d.moved) {
+                    ++heavyMovedLeft;
+                    if (d.movedModified) ++heavyModLeft;
+                }
+            }
+            failures += !require(heavyRes.ok && heavyMovedLeft == 5 && heavyModLeft >= 2,
+                                 "Move Detection 2.0 Phase 2 must detect renamed-variable moved blocks");
+
+            // (d) Boilerplate guard: isolated closing braces or return statements must NOT be flagged as moved
+            const QString bpA = QStringLiteral("head\n}\nreturn;\nmid1\nmid2\nmid3\ntail\n");
+            const QString bpB = QStringLiteral("head\nmid1\nmid2\nmid3\n}\nreturn;\ntail\n");
+            const auto bpRes = textcompare::compareTextContents(bpA, bpB, opts);
+            bool anyBpMoved = false;
+            for (const auto& d : bpRes.differences) {
+                if (d.moved) anyBpMoved = true;
+            }
+            failures += !require(bpRes.ok && !anyBpMoved,
+                                 "Move Detection 2.0 must not flag trivial boilerplate runs as moved");
+        }
+
+        // v7.7.0-2: True Core Manual Align 2.0 — AlignLines forces real diff recomputation,
+        // IsolateLeft/IsolateRight emit pure single-sided differences, and invalid rules yield notice
+        {
+            const QString maL = QStringLiteral("header\nalpha_old\nbeta_common\ngamma_old\nfooter\n");
+            const QString maR = QStringLiteral("header\ninserted_1\ninserted_2\nalpha_new\nbeta_common\ngamma_old\nfooter\n");
+            textcompare::TextCompareOptions maOpts;
+            textcompare::ManualAlignment pin;
+            pin.kind = textcompare::ManualAlignment::AlignLines;
+            pin.firstLineA = 2; pin.lastLineA = 2;
+            pin.firstLineB = 4; pin.lastLineB = 4;
+            maOpts.manualAlignments.append(pin);
+            const auto pinRes = textcompare::compareTextContents(maL, maR, maOpts);
+            bool foundPinnedModified = false;
+            int rightOnlyBeforePin = 0;
+            for (const auto& d : pinRes.differences) {
+                if (d.kind == textcompare::Modified && d.lineA == 2 && d.lineB == 4) foundPinnedModified = true;
+                if (d.kind == textcompare::RightOnly && (d.lineB == 2 || d.lineB == 3)) ++rightOnlyBeforePin;
+            }
+            failures += !require(pinRes.ok && foundPinnedModified && rightOnlyBeforePin == 2
+                                     && pinRes.differences.size() == 3,
+                                 "Core AlignLines must force real Modified diff at pinned lines and re-diff surrounding slices");
+
+            // IsolateRightLines on an equal line must force pure RightOnly + LeftOnly (never Modified)
+            textcompare::TextCompareOptions isoOpts;
+            textcompare::ManualAlignment iso;
+            iso.kind = textcompare::ManualAlignment::IsolateRightLines;
+            iso.firstLineB = 2; iso.lastLineB = 2;
+            isoOpts.manualAlignments.append(iso);
+            const auto isoRes = textcompare::compareTextContents(
+                QStringLiteral("line1\nsame_line\nline3\n"),
+                QStringLiteral("line1\nsame_line\nline3\n"),
+                isoOpts);
+            bool hasRightOnly2 = false, hasLeftOnly2 = false, hasModified2 = false;
+            for (const auto& d : isoRes.differences) {
+                if (d.kind == textcompare::RightOnly && d.lineB == 2) hasRightOnly2 = true;
+                if (d.kind == textcompare::LeftOnly && d.lineA == 2) hasLeftOnly2 = true;
+                if (d.kind == textcompare::Modified) hasModified2 = true;
+            }
+            failures += !require(isoRes.ok && hasRightOnly2 && hasLeftOnly2 && !hasModified2,
+                                 "Core IsolateRightLines must produce pure RightOnly + LeftOnly without pairing as Modified");
+
+            // Out-of-bounds rule is gracefully skipped with Chinese notice; Unaligned mode emits notice
+            textcompare::TextCompareOptions badOpts;
+            textcompare::ManualAlignment oob;
+            oob.kind = textcompare::ManualAlignment::AlignLines;
+            oob.firstLineA = 99; oob.lastLineA = 99; oob.firstLineB = 1; oob.lastLineB = 1;
+            badOpts.manualAlignments.append(oob);
+            const auto oobRes = textcompare::compareTextContents(QStringLiteral("a\nb\n"), QStringLiteral("a\nb\n"), badOpts);
+            failures += !require(oobRes.ok && oobRes.equal && !oobRes.notice.isEmpty(),
+                                 "Out-of-bounds manual alignment must be safely skipped with a Chinese notice");
+            textcompare::TextCompareOptions unalOpts;
+            unalOpts.alignMode = textcompare::AlignMode::Unaligned;
+            unalOpts.manualAlignments.append(pin);
+            const auto unalRes = textcompare::compareTextContents(maL, maR, unalOpts);
+            failures += !require(unalRes.ok && !unalRes.notice.isEmpty(),
+                                 "Unaligned mode with manual alignments must report a Chinese notice");
+        }
 
         // 2. Equivalence replacement rules
         textcompare::TextCompareOptions repOpts;
@@ -1623,6 +1820,140 @@ int main(int argc, char* argv[])
                     "Delta-patch rollback must restore deleted array items at their exact original indices");
             }
         }
+    }
+
+    // v7.7.1 P1-1A: Standard mode uses xdiff Histogram + indent heuristic cleanly
+    {
+        const QString histLeft = QStringLiteral(
+            "void alpha() {\n"
+            "    workA();\n"
+            "}\n"
+            "\n"
+            "void gamma() {\n"
+            "    workC();\n"
+            "}\n");
+        const QString histRight = QStringLiteral(
+            "void alpha() {\n"
+            "    workA();\n"
+            "}\n"
+            "\n"
+            "void beta() {\n"
+            "    workB();\n"
+            "}\n"
+            "\n"
+            "void gamma() {\n"
+            "    workC();\n"
+            "}\n");
+        textcompare::TextCompareOptions histOpts;
+        histOpts.alignMode = textcompare::AlignMode::Standard;
+        const auto histRes = textcompare::compareTextContents(histLeft, histRight, histOpts);
+        failures += !require(histRes.ok && !histRes.equal && histRes.differences.size() == 4
+                                 && histRes.differences.at(0).kind == textcompare::RightOnly
+                                 && histRes.differences.at(0).textB == QStringLiteral("void beta() {")
+                                 && histRes.differences.at(1).kind == textcompare::RightOnly
+                                 && histRes.differences.at(2).kind == textcompare::RightOnly
+                                 && histRes.differences.at(3).kind == textcompare::RightOnly,
+                             "Standard mode (xdiff Histogram + indent heuristic) must group newly inserted function cleanly without splitting surrounding blocks");
+    }
+
+    // v7.8.0 Track B: AlignMode::Unsorted (multiset line pairing, duplicate multiplicity, rules, RTF compareTextFiles)
+    {
+        // 1. Pure permutation compares equal
+        textcompare::TextCompareOptions uOpts;
+        uOpts.alignMode = textcompare::AlignMode::Unsorted;
+        const auto permRes = textcompare::compareTextContents(
+            QStringLiteral("gamma\nalpha\nbeta\n"),
+            QStringLiteral("alpha\nbeta\ngamma\n"),
+            uOpts);
+        failures += !require(permRes.ok && permRes.equal && permRes.differences.isEmpty(),
+                             "Unsorted mode must compare permuted identical line sets as equal");
+
+        // 2. Duplicate lines preserve exact multiplicity (3x 'x' vs 1x 'x' -> 2 LeftOnly diffs)
+        const auto dupRes = textcompare::compareTextContents(
+            QStringLiteral("x\ny\nx\nx\n"),
+            QStringLiteral("y\nx\n"),
+            uOpts);
+        failures += !require(dupRes.ok && !dupRes.equal && dupRes.differences.size() == 2
+                                 && dupRes.differences.at(0).kind == textcompare::LeftOnly
+                                 && dupRes.differences.at(0).lineA == 3
+                                 && dupRes.differences.at(1).kind == textcompare::LeftOnly
+                                 && dupRes.differences.at(1).lineA == 4,
+                             "Unsorted mode must preserve exact multiplicity of duplicate lines");
+
+        // 3. Symmetric duplicates + unique leftovers on both sides
+        const auto symRes = textcompare::compareTextContents(
+            QStringLiteral("a\nb\nb\nonlyL\n"),
+            QStringLiteral("b\na\na\nonlyR\n"),
+            uOpts);
+        failures += !require(symRes.ok && !symRes.equal && symRes.differences.size() == 4
+                                 && symRes.differences.at(0).kind == textcompare::LeftOnly
+                                 && symRes.differences.at(0).textA == QStringLiteral("b")
+                                 && symRes.differences.at(1).kind == textcompare::LeftOnly
+                                 && symRes.differences.at(1).textA == QStringLiteral("onlyL")
+                                 && symRes.differences.at(2).kind == textcompare::RightOnly
+                                 && symRes.differences.at(2).textB == QStringLiteral("a")
+                                 && symRes.differences.at(3).kind == textcompare::RightOnly
+                                 && symRes.differences.at(3).textB == QStringLiteral("onlyR"),
+                             "Unsorted mode must report extra duplicates and unique unmatched lines on both sides");
+
+        // 4. Cooperation with ignoreWhitespace, ignoreCase, ignorePatterns & two-pass exact-first minor pairing
+        textcompare::TextCompareOptions ruleOpts;
+        ruleOpts.alignMode = textcompare::AlignMode::Unsorted;
+        ruleOpts.ignoreWhitespace = true;
+        ruleOpts.ignoreCase = true;
+        ruleOpts.ignorePatterns = {QStringLiteral("\\[\\d{2}:\\d{2}\\]")};
+        ruleOpts.hideMinor = true;
+        const auto ruleEq = textcompare::compareTextContents(
+            QStringLiteral("[10:01]   Beta   Value \n[10:02] ALPHA\n"),
+            QStringLiteral("[23:59] alpha\n[00:00] beta value\n"),
+            ruleOpts);
+        failures += !require(ruleEq.ok && ruleEq.equal && ruleEq.differences.isEmpty(),
+                             "Unsorted mode with ignoreWhitespace/ignoreCase/ignorePatterns/hideMinor must pair normalized fingerprints");
+
+        // When hideMinor=false, exact raw matches must pair first so swapped exact duplicates produce 0 minor diffs
+        ruleOpts.hideMinor = false;
+        const auto exactFirst = textcompare::compareTextContents(
+            QStringLiteral("Apple\napple\n"),
+            QStringLiteral("apple\nApple\n"),
+            ruleOpts);
+        failures += !require(exactFirst.ok && exactFirst.equal && exactFirst.differences.isEmpty(),
+                             "Unsorted two-pass exact-first pairing must not emit false minor diffs when exact raw partners exist");
+
+        // Genuine minor diff when only case-differing partner exists
+        const auto genuineMinor = textcompare::compareTextContents(
+            QStringLiteral("Beta\nALPHA\n"),
+            QStringLiteral("alpha\nBeta\n"),
+            ruleOpts);
+        failures += !require(genuineMinor.ok && !genuineMinor.equal && genuineMinor.differences.size() == 1
+                                 && genuineMinor.differences.first().kind == textcompare::Modified
+                                 && genuineMinor.differences.first().minor
+                                 && genuineMinor.differences.first().lineA == 2
+                                 && genuineMinor.differences.first().lineB == 1,
+                             "Unsorted mode with hideMinor=false must classify normalized-only match as minor Modified");
+
+        // Manual alignments notice in Unsorted mode
+        textcompare::TextCompareOptions maUnsorted = uOpts;
+        textcompare::ManualAlignment maPin;
+        maPin.kind = textcompare::ManualAlignment::AlignLines;
+        maPin.firstLineA = 1; maPin.lastLineA = 1;
+        maPin.firstLineB = 1; maPin.lastLineB = 1;
+        maUnsorted.manualAlignments.append(maPin);
+        const auto maNoticeRes = textcompare::compareTextContents(
+            QStringLiteral("b\na\n"), QStringLiteral("a\nb\n"), maUnsorted);
+        failures += !require(maNoticeRes.ok && maNoticeRes.equal && !maNoticeRes.notice.isEmpty(),
+                             "Unsorted mode with manual alignments must report a Chinese notice");
+
+        // compareTextFiles end-to-end with .rtf documents
+        const QString rtfA = directory.filePath(QStringLiteral("docA.rtf"));
+        const QString rtfB = directory.filePath(QStringLiteral("docB.rtf"));
+        failures += !require(
+            writeFile(rtfA, QByteArray("{\\rtf1\\ansi Line One\\par Line Two A\\par}"))
+                && writeFile(rtfB, QByteArray("{\\rtf1\\ansi Line One\\par Line Two B\\par}")),
+            "RTF fixtures for compareTextFiles should be written");
+        const auto rtfCmp = textcompare::compareTextFiles(rtfA, rtfB);
+        failures += !require(rtfCmp.ok && !rtfCmp.equal && rtfCmp.differences.size() == 1
+                                 && rtfCmp.differences.first().lineA == 2,
+                             "compareTextFiles should extract and compare .rtf documents");
     }
 
     if (failures == 0) {

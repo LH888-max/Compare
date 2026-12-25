@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <chrono>
 #include <iostream>
 
 namespace {
@@ -861,6 +862,227 @@ int main(int argc, char* argv[])
         const tablecompare::TableCompareResult autoRes = tablecompare::compareTables(fwLeft, fwRight, autoOpts);
         failures += !require(autoRes.ok && !autoRes.equal && autoRes.differences.size() == 1,
                              "auto fixed-width mode (delimiter==0) should detect columns and diff cleanly");
+    }
+
+    // Asymmetric-length table regression: short side at EOF must not trigger repeated
+    // 4 MiB QFile::read allocations on every remaining row of the longer side.
+    {
+        QTemporaryDir asymDir;
+        failures += !require(asymDir.isValid(), "asymmetric table temp dir should be valid");
+        const QString longPath = asymDir.filePath(QStringLiteral("asym_long.tsv"));
+        const QString shortPath = asymDir.filePath(QStringLiteral("asym_short.tsv"));
+        QByteArray longData;
+        longData.reserve(12001 * 48);
+        QByteArray shortData;
+        shortData.reserve(101 * 48);
+        const QByteArray header = "id\tname\tstatus\tbytes\n";
+        longData.append(header);
+        shortData.append(header);
+        for (int i = 1; i <= 12000; ++i) {
+            const QByteArray row = QByteArray::number(i) + "\titem_" + QByteArray::number(i) + "\t200\t1024\n";
+            longData.append(row);
+            if (i <= 100) {
+                shortData.append(row);
+            }
+        }
+        failures += !require(writeFile(longPath, longData) && writeFile(shortPath, shortData),
+                             "asymmetric table fixtures should be written");
+        tablecompare::TableCompareOptions asymOpts;
+        asymOpts.delimiter = '\t';
+        asymOpts.hasHeader = true;
+        int progressCalls = 0;
+        const auto start = std::chrono::steady_clock::now();
+        const tablecompare::TableCompareResult asymRes = tablecompare::compareTables(
+            longPath, shortPath, asymOpts, {},
+            [&](const tablecompare::TableProgress&) { ++progressCalls; });
+        const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        failures += !require(asymRes.ok && !asymRes.equal
+                                 && asymRes.progress.differencesFound == 11900
+                                 && asymRes.equalRowsFound == 100
+                                 && progressCalls >= 2 && progressCalls < 64
+                                 && elapsedMs < 5000,
+                             "asymmetric 12k-vs-100 table compare should finish rapidly without EOF refill thrashing");
+    }
+
+    // v7.8.0: Important vs Unimportant columns (minor differences) vs Ignored columns
+    {
+        QTemporaryDir minorDir;
+        failures += !require(minorDir.isValid(), "minor-diff temp dir should be valid");
+        const QString mLeft = minorDir.filePath(QStringLiteral("minor_l.csv"));
+        const QString mRight = minorDir.filePath(QStringLiteral("minor_r.csv"));
+        failures += !require(
+            writeFile(mLeft, QByteArray(
+                "id,price,timestamp,debug_note\n"
+                "1,100,10:00,dbg1\n"
+                "2,200,10:01,dbg2\n"
+                "3,300,10:02,dbg3\n"
+                "4,400,10:03,dbg4\n"))
+                && writeFile(mRight, QByteArray(
+                    "id,price,timestamp,debug_note\n"
+                    "1,100,10:00,dbg1\n"
+                    "2,200,10:59,dbg2_changed\n"
+                    "3,350,10:59,dbg3_changed\n"
+                    "4,400,10:03,dbg4_ignored\n")),
+            "minor-diff fixtures should be written");
+
+        tablecompare::TableCompareOptions mOpts;
+        mOpts.hasHeader = true;
+        mOpts.keyColumn = 0;
+        mOpts.unimportantColumns.insert(2); // timestamp: unimportant (kept & compared, minor)
+        mOpts.ignoredColumns.insert(3);     // debug_note: ignored completely
+        mOpts.maxEqualRows = 100;
+        const auto mRes = tablecompare::compareTables(mLeft, mRight, mOpts);
+        failures += !require(
+            mRes.ok && !mRes.equal
+                && mRes.equalRowsFound == 2
+                && mRes.differences.size() == 2
+                && mRes.minorDifferencesFound == 1,
+            "unimportant column diffs should be flagged minor while ignored column diffs become equal");
+        if (mRes.differences.size() == 2) {
+            const auto& row2 = mRes.differences.at(0);
+            const auto& row3 = mRes.differences.at(1);
+            failures += !require(
+                row2.key == QStringLiteral("2") && row2.kind == tablecompare::Modified
+                    && row2.isMinor
+                    && row2.changedColumns == QVector<int>({2})
+                    && row2.gridCellsA.at(2) == QStringLiteral("10:01")
+                    && row2.gridCellsB.at(2) == QStringLiteral("10:59"),
+                "minor-only row should retain full cell data and mark isMinor=true");
+            failures += !require(
+                row3.key == QStringLiteral("3") && row3.kind == tablecompare::Modified
+                    && !row3.isMinor
+                    && row3.changedColumns == QVector<int>({1, 2}),
+                "row with both important and unimportant changes must remain major (isMinor=false)");
+        }
+
+        // Key column cannot be set as unimportant
+        tablecompare::TableCompareOptions badUnimp = mOpts;
+        badUnimp.unimportantColumns.insert(0);
+        const auto badRes = tablecompare::compareTables(mLeft, mRight, badUnimp);
+        failures += !require(!badRes.ok && badRes.error.contains(QStringLiteral("不重要列")),
+                             "key column in unimportantColumns must be rejected with Chinese diagnostic");
+    }
+
+    // v7.8.0: Unsorted similar-row alignment (keyless xxHash exact match + bounded similarity pairing)
+    {
+        QTemporaryDir unsDir;
+        failures += !require(unsDir.isValid(), "unsorted-align temp dir should be valid");
+        const QString uLeft = unsDir.filePath(QStringLiteral("uns_l.csv"));
+        const QString uRight = unsDir.filePath(QStringLiteral("uns_r.csv"));
+
+        // 1. Shuffled identical rows without a key column
+        failures += !require(
+            writeFile(uLeft, QByteArray(
+                "name,dept,city,salary\n"
+                "Alice,Eng,Beijing,100\n"
+                "Bob,Ops,Shanghai,200\n"
+                "Carol,HR,Shenzhen,300\n"
+                "Dave,Fin,Guangzhou,400\n"))
+                && writeFile(uRight, QByteArray(
+                    "name,dept,city,salary\n"
+                    "Carol,HR,Shenzhen,300\n"
+                    "Alice,Eng,Beijing,100\n"
+                    "Dave,Fin,Guangzhou,400\n"
+                    "Bob,Ops,Shanghai,200\n")),
+            "shuffled keyless fixtures should be written");
+        tablecompare::TableCompareOptions defaultOpts;
+        defaultOpts.hasHeader = true;
+        const auto defaultRes = tablecompare::compareTables(uLeft, uRight, defaultOpts);
+        failures += !require(defaultRes.ok && !defaultRes.equal && defaultRes.differences.size() == 4,
+                             "default keyless mode must preserve row-order behavior");
+        tablecompare::TableCompareOptions unsOpts;
+        unsOpts.hasHeader = true;
+        unsOpts.alignUnsortedRows = true;
+        unsOpts.maxEqualRows = 100;
+        const auto shuffledRes = tablecompare::compareTables(uLeft, uRight, unsOpts);
+        failures += !require(shuffledRes.ok && shuffledRes.equal
+                                 && shuffledRes.equalRowsFound == 4
+                                 && shuffledRes.differences.isEmpty(),
+                             "alignUnsortedRows should pair shuffled identical rows via xxHash fingerprint");
+
+        // 2. Insertion at top + middle deletion + modified row (no cascade misalignment!)
+        failures += !require(
+            writeFile(uLeft, QByteArray(
+                "name,dept,city,salary,note\n"
+                "Alice,Eng,Beijing,100,ok\n"
+                "Bob,Ops,Shanghai,200,old\n"
+                "DeletedRow,QA,Chengdu,250,gone\n"
+                "Carol,HR,Shenzhen,300,ok\n"
+                "Dave,Fin,Guangzhou,400,ok\n"))
+                && writeFile(uRight, QByteArray(
+                    "name,dept,city,salary,note\n"
+                    "InsertedTop,Sec,Hangzhou,999,new\n"
+                    "Alice,Eng,Beijing,100,ok\n"
+                    "Bob,Ops,Shanghai,200,updated\n"
+                    "Carol,HR,Shenzhen,300,ok\n"
+                    "Dave,Fin,Guangzhou,400,ok\n")),
+            "insert/delete/modify keyless fixtures should be written");
+        unsOpts.unimportantColumns.insert(4); // note is unimportant
+        const auto insRes = tablecompare::compareTables(uLeft, uRight, unsOpts);
+        failures += !require(
+            insRes.ok && !insRes.equal
+                && insRes.equalRowsFound == 3
+                && insRes.differences.size() == 3
+                && insRes.minorDifferencesFound == 1,
+            "alignUnsortedRows should match 3 unchanged rows, pair Bob as minor Modified, and isolate 1 LeftOnly + 1 RightOnly");
+        bool sawBobMod = false, sawDelLeft = false, sawInsRight = false;
+        for (const auto& d : insRes.differences) {
+            if (d.kind == tablecompare::Modified && d.isMinor
+                && d.changedColumns == QVector<int>({4})
+                && d.gridCellsA.value(0) == QStringLiteral("Bob")
+                && d.gridCellsB.value(0) == QStringLiteral("Bob")) {
+                sawBobMod = true;
+            } else if (d.kind == tablecompare::LeftOnly
+                       && d.gridCellsA.value(0) == QStringLiteral("DeletedRow")) {
+                sawDelLeft = true;
+            } else if (d.kind == tablecompare::RightOnly
+                       && d.gridCellsB.value(0) == QStringLiteral("InsertedTop")) {
+                sawInsRight = true;
+            }
+        }
+        failures += !require(sawBobMod && sawDelLeft && sawInsRight,
+                             "alignUnsortedRows should pair modified row cleanly without cascading shift");
+
+        // 3. Unrelated rows sharing mostly empty columns must NOT falsely pair
+        failures += !require(
+            writeFile(uLeft, QByteArray("c1,c2,c3,c4,c5\nAlpha,1,,,\n"))
+                && writeFile(uRight, QByteArray("c1,c2,c3,c4,c5\nBeta,2,,,\n")),
+            "sparse unrelated fixtures should be written");
+        unsOpts.unimportantColumns.clear();
+        const auto sparseRes = tablecompare::compareTables(uLeft, uRight, unsOpts);
+        failures += !require(sparseRes.ok && sparseRes.differences.size() == 2
+                                 && sparseRes.differences.at(0).kind == tablecompare::LeftOnly
+                                 && sparseRes.differences.at(1).kind == tablecompare::RightOnly,
+                             "unrelated sparse rows must not falsely pair on empty trailing columns");
+
+        // 4. Bounded budget performance test: 2500 rows with insertions, deletions, and modifications
+        QByteArray bigL = "id,user,region,tier,score,status\n";
+        QByteArray bigR = "id,user,region,tier,score,status\n";
+        bigR.append("INS0,new_u0,EU,gold,500,new\n");
+        for (int i = 1; i <= 2500; ++i) {
+            const QByteArray base = QByteArray("U") + QByteArray::number(i)
+                + ",user_" + QByteArray::number(i)
+                + ",CN,std," + QByteArray::number(i * 10);
+            bigL.append(base + ",active\n");
+            if (i == 500) {
+                continue; // deleted on right
+            }
+            if (i == 1200 || i == 2000) {
+                bigR.append(base + ",paused\n"); // modified on right
+            } else {
+                bigR.append(base + ",active\n");
+            }
+        }
+        failures += !require(writeFile(uLeft, bigL) && writeFile(uRight, bigR),
+                             "2500-row unsorted alignment fixtures should be written");
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto bigRes = tablecompare::compareTables(uLeft, uRight, unsOpts);
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - t0).count();
+        failures += !require(
+            bigRes.ok && bigRes.equalRowsFound == 2497 && bigRes.differences.size() == 4 && ms < 3000,
+            "2500-row unsorted alignment should pair 2497 equal + 2 modified + 1 leftOnly + 1 rightOnly within bounded budget");
     }
 
     if (failures == 0) {

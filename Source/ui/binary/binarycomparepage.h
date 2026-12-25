@@ -22,7 +22,7 @@ public:
     ~BinaryComparePage() override;
 
     // IWorkflowPage contract
-    QString workflowId() const override { return QStringLiteral("binary"); }
+    QString workflowId() const override { return workflowid::id(workflowid::kBinary); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelTask(); }
     bool hasUnsavedChanges() const override { return hasUnsavedEdits(); }
@@ -38,6 +38,7 @@ public:
     bool focusPrimaryInput() override { focusLeftPath(); return true; }
     bool canRecompare() const override;
     bool triggerRecompare() override { recompare(); return true; }
+    bool supportsMenuRecompare() const override { return false; }
     bool rejectBusyDrop() override;
     void setDropStatus(const QString& message) override;
     bool handleDropPaths(const QStringList& paths,

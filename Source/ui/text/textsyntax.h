@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QString>
 #include <QSyntaxHighlighter>
+#include <optional>
 
 class QPlainTextEdit;
 
@@ -19,6 +20,8 @@ public:
     bool isHighlightingEnabled() const { return enabled_; }
 
     void setFilePath(const QString& path);
+    void setLanguageOverride(std::optional<SyntaxLang> lang);
+    std::optional<SyntaxLang> languageOverride() const { return languageOverride_; }
     SyntaxLang language() const { return lang_; }
 
     static SyntaxLang detectLang(const QString& path);
@@ -40,6 +43,8 @@ private:
     QPlainTextEdit* preview_;
     bool enabled_;
     SyntaxLang lang_;
+    std::optional<SyntaxLang> languageOverride_;
+    QString lastPath_;
     bool propagating_ = false;
     bool propagationScheduled_ = false;
     int pendingStartBlock_ = -1;

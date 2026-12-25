@@ -3,7 +3,10 @@
 #include "apptheme.h"
 #include "archivecomparer.h"
 #include "folderwidgets.h"
+#include "formatregistry.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
+#include "workflowid.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -92,7 +95,8 @@ QVariant statusBackground(foldercompare::EntryStatus status, int column, bool da
         return QVariant();
     }
     if (status == foldercompare::ReadError) {
-        return dark ? QColor(58, 42, 22) : QColor(255, 230, 190);
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+        return apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 68 : 44), tk.surface);
     }
     if (status == foldercompare::LeftOnly) {
         return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
@@ -104,13 +108,13 @@ QVariant statusBackground(foldercompare::EntryStatus status, int column, bool da
         const bool leftCol = (column == 0 || column == 1 || column == 2 || column == 4);
         return leftCol
             ? apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark)
-            : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
+            : apptheme::tokens(dark).sunken;
     }
     if (status == foldercompare::RightNewer) {
         const bool rightCol = (column == 0 || column == 1 || column == 3 || column == 5);
         return rightCol
             ? apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark)
-            : (dark ? QColor(36, 41, 52) : QColor(241, 245, 249));
+            : apptheme::tokens(dark).sunken;
     }
     return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
 }
@@ -143,9 +147,9 @@ QString dirDetailText(const foldercompare::DirectorySummary& sum)
         + sum.leftNewerCount + sum.rightNewerCount + sum.readErrorCount;
     return text("左 %1 项（%2） / 右 %3 项（%4），差异 %5 项")
         .arg(sum.leftFileCount)
-        .arg(formatSize(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1))
+        .arg(formatutils::formatBytes(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1, formatutils::ByteUnitStyle::Short))
         .arg(sum.rightFileCount)
-        .arg(formatSize(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1))
+        .arg(formatutils::formatBytes(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1, formatutils::ByteUnitStyle::Short))
         .arg(changed);
 }
 
@@ -237,11 +241,11 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             return spineSymbolForKind(spineKindForStatus(sum.status, foldersync::NoAction));
         }
         if (role == Qt::BackgroundRole) {
-            const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+            const bool dark = apptheme::isAppDarkPalette();
             const bool missingLeft = !hasLeft && (index.column() == 2 || index.column() == 4);
             const bool missingRight = !hasRight && (index.column() == 3 || index.column() == 5);
             if (missingLeft || missingRight) {
-                return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+                return apptheme::missingHatchBrush(dark);
             }
             return statusBackground(sum.status, index.column(), dark);
         }
@@ -250,9 +254,9 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             lines << text("目录：") + row.path
                   << text("聚合状态：") + foldercompare::statusName(sum.status)
                   << text("左侧：%1 项，共 %2").arg(sum.leftFileCount)
-                         .arg(formatSize(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1))
+                         .arg(formatutils::formatBytes(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1, formatutils::ByteUnitStyle::Short))
                   << text("右侧：%1 项，共 %2").arg(sum.rightFileCount)
-                         .arg(formatSize(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1))
+                         .arg(formatutils::formatBytes(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1, formatutils::ByteUnitStyle::Short))
                   << text("明细：相同 %1，不同 %2，仅左 %3，仅右 %4，左较新 %5，右较新 %6，错误 %7")
                          .arg(sum.equalCount).arg(sum.diffCount).arg(sum.leftOnlyCount)
                          .arg(sum.rightOnlyCount).arg(sum.leftNewerCount)
@@ -283,14 +287,14 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         case 0: return foldercompare::statusName(sum.status);
         case 1: {
             const QString marker = collapsedDirectories_.contains(row.path)
-                ? text("▸ ") : text("▾ ");
+                ? text("› ") : text("⌄ ");
             return QString(row.depth * 2, QLatin1Char(' ')) + marker
                 + QFileInfo(row.path).fileName() + text(" (") + dirCountLabel(sum) + text(")");
         }
-        case 2: return sum.leftFileCount > 0 ? formatSize(sum.leftTotalBytes) : text("-");
-        case 3: return sum.rightFileCount > 0 ? formatSize(sum.rightTotalBytes) : text("-");
-        case 4: return formatTime(sum.leftNewestMs);
-        case 5: return formatTime(sum.rightNewestMs);
+        case 2: return sum.leftFileCount > 0 ? formatutils::formatBytes(sum.leftTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
+        case 3: return sum.rightFileCount > 0 ? formatutils::formatBytes(sum.rightTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
+        case 4: return formatutils::formatTimestampMs(sum.leftNewestMs);
+        case 5: return formatutils::formatTimestampMs(sum.rightNewestMs);
         case 6: return dirSyncAdvice(sum);
         case 7: return dirDetailText(sum);
         default: return QVariant();
@@ -309,24 +313,49 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         QStringList lines;
         lines << text("状态：") + foldercompare::statusName(entry.status)
               << text("路径：") + entry.relativePath
-              << text("左侧：") + formatSize(entry.leftSize) + text("，")
-                     + formatTime(entry.leftModifiedMs)
-              << text("右侧：") + formatSize(entry.rightSize) + text("，")
-                     + formatTime(entry.rightModifiedMs)
+              << text("左侧：") + formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short) + text("，")
+                     + formatutils::formatTimestampMs(entry.leftModifiedMs)
+              << text("右侧：") + formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short) + text("，")
+                     + formatutils::formatTimestampMs(entry.rightModifiedMs)
               << text("同步建议：") + foldersync::actionName(effectiveAction);
+        if (entry.leftAttributes != foldercompare::AttrNone
+            || entry.rightAttributes != foldercompare::AttrNone) {
+            lines << text("NTFS 属性：左 %1 / 右 %2")
+                         .arg(foldercompare::formatAttributes(entry.leftAttributes),
+                              foldercompare::formatAttributes(entry.rightAttributes));
+        }
+        const QString leftVer = entry.leftVersion();
+        const QString rightVer = entry.rightVersion();
+        if (!leftVer.isEmpty() || !rightVer.isEmpty()) {
+            lines << text("PE 版本：左 %1 / 右 %2")
+                         .arg(leftVer.isEmpty() ? text("-") : leftVer,
+                              rightVer.isEmpty() ? text("-") : rightVer);
+        }
+        if (foldercompare::isReparseLinkKind(entry.leftLinkKind)
+            || foldercompare::isReparseLinkKind(entry.rightLinkKind)) {
+            const QString lt = entry.leftLinkTarget();
+            const QString rt = entry.rightLinkTarget();
+            lines << text("链接目标：左 %1 / 右 %2")
+                         .arg(lt.isEmpty() ? text("-") : lt,
+                              rt.isEmpty() ? text("-") : rt);
+        }
+        if (entry.leftHardLinkCount() > 1 || entry.rightHardLinkCount() > 1) {
+            lines << text("硬链接数：左 %1 / 右 %2")
+                         .arg(entry.leftHardLinkCount()).arg(entry.rightHardLinkCount());
+        }
         if (!entry.detail.isEmpty()) {
             lines << text("说明：") + entry.detail;
         }
         return lines.join(QLatin1Char('\n'));
     }
     if (role == Qt::BackgroundRole) {
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const bool missingLeft = entry.leftPath.isEmpty()
             && (index.column() == 2 || index.column() == 4);
         const bool missingRight = entry.rightPath.isEmpty()
             && (index.column() == 3 || index.column() == 5);
         if (missingLeft || missingRight) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
         }
         return statusBackground(entry.status, index.column(), dark);
     }
@@ -345,26 +374,13 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         return spineSymbolForKind(spineKindForStatus(entry.status, effectiveAction));
     }
     if (role == Qt::DecorationRole && index.column() == 1) {
-        const int dot = entry.relativePath.lastIndexOf(QLatin1Char('.'));
         const int slash = entry.relativePath.lastIndexOf(QLatin1Char('/'));
-        const QString ext = (dot > slash && dot >= 0)
-            ? entry.relativePath.mid(dot + 1).toLower()
-            : QString();
-        if (ext == QLatin1String("png") || ext == QLatin1String("jpg")
-            || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
-            || ext == QLatin1String("webp") || ext == QLatin1String("svg")) {
-            return apptheme::icon(apptheme::IconId::ImageCompare);
+        const QString fileName = slash >= 0 ? entry.relativePath.mid(slash + 1) : entry.relativePath;
+        const QString wf = formatregistry::classifyFileNameWorkflow(fileName);
+        if (wf == QLatin1String(workflowid::kBinary)) {
+            return apptheme::icon(apptheme::IconId::File);
         }
-        if (ext == QLatin1String("csv") || ext == QLatin1String("tsv")
-            || ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
-            || ext == QLatin1String("ods")) {
-            return apptheme::icon(apptheme::IconId::TableCompare);
-        }
-        if (ext == QLatin1String("zip") || ext == QLatin1String("7z")
-            || ext == QLatin1String("tar") || ext == QLatin1String("gz")) {
-            return apptheme::icon(apptheme::IconId::ArchiveCompare);
-        }
-        return apptheme::icon(apptheme::IconId::File);
+        return apptheme::icon(apptheme::workflowIcon(wf));
     }
     if (role == Qt::FontRole && index.column() >= 2 && index.column() <= 5) {
         return apptheme::monoFont(9);
@@ -602,10 +618,10 @@ QVariant FolderResultModel::value(const foldercompare::FolderEntry& entry, int c
     switch (column) {
     case 0: return foldercompare::statusName(entry.status);
     case 1: return entry.relativePath;
-    case 2: return formatSize(entry.leftSize);
-    case 3: return formatSize(entry.rightSize);
-    case 4: return formatTime(entry.leftModifiedMs);
-    case 5: return formatTime(entry.rightModifiedMs);
+    case 2: return formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short);
+    case 3: return formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short);
+    case 4: return formatutils::formatTimestampMs(entry.leftModifiedMs);
+    case 5: return formatutils::formatTimestampMs(entry.rightModifiedMs);
     case 6: return foldersync::actionName(effectiveSyncAction(entry));
     case 7: return entry.detail;
     default: return QVariant();

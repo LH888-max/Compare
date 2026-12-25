@@ -29,6 +29,7 @@ public:
     bool currentMarkerVisible() const;
     int selectedIndex() const;
     int differenceCount() const;
+    QSize sizeHint() const override;
 
 signals:
     void differenceActivated(int index);
@@ -57,6 +58,7 @@ private:
     quint64 viewportBytes_;
     QColor differenceColor_;
     QColor selectedDifferenceColor_;
+    bool hasCustomColors_ = false;
     int selectedIndex_;
     int dragAnchorY_;
     bool draggingViewport_;

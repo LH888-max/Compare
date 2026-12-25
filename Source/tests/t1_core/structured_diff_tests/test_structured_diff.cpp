@@ -1,6 +1,10 @@
 #include "structuredsemantic.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
 
 #include <iostream>
 
@@ -167,6 +171,204 @@ int main(int argc, char* argv[])
         semantic::Document deepDoc;
         require(!semantic::parseDocument(deepJson, textcompare::StructuredFormat::Json, &deepDoc),
                 "excessive JSON nesting depth (>128) must be rejected");
+    }
+
+    // 6. v7.7.1 P1-1B: yyjson JSONC/64-bit int, toml++ dates/array-of-tables/malformed, ryml anchors/merge/malformed
+    {
+        // JSONC comments + trailing comma + exact 64-bit integer preservation
+        const QString jsonc = QStringLiteral(
+            "{\n"
+            "  // line comment\n"
+            "  \"bigId\": 9007199254740993,\n"
+            "  /* block comment */\n"
+            "  \"arr\": [1, 2, ],\n"
+            "}\n");
+        semantic::Document jcDoc;
+        require(semantic::parseDocument(jsonc, textcompare::StructuredFormat::Json, &jcDoc)
+                    && jcDoc.ok && jcDoc.root.entries.size() == 2
+                    && jcDoc.root.entries.at(0).second.textVal == QStringLiteral("9007199254740993"),
+                "yyjson adapter must support JSONC comments, trailing commas, and exact >53-bit integers");
+
+        // TOML dates, array of tables, multiline literal, and malformed rejection
+        const QString richToml = QStringLiteral(
+            "created = 2026-12-25T08:00:00Z\n"
+            "[[products]]\n"
+            "name = \"Hammer\"\n"
+            "sku = 738594937\n"
+            "[[products]]\n"
+            "name = \"Nail\"\n");
+        semantic::Document rtDoc, badToml;
+        require(semantic::parseDocument(richToml, textcompare::StructuredFormat::Toml, &rtDoc)
+                    && rtDoc.ok && rtDoc.root.entries.size() == 2,
+                "toml++ adapter must parse ISO dates and [[array-of-tables]]");
+        require(!semantic::parseDocument(QStringLiteral("[broken\nkey = = 1"), textcompare::StructuredFormat::Toml, &badToml)
+                    && !badToml.error.isEmpty(),
+                "toml++ adapter must reject malformed TOML with error");
+
+        // YAML anchors, merge keys, and malformed syntax / anchor-bomb safety (no abort!)
+        const QString anchorYaml = QStringLiteral(
+            "defaults: &def\n"
+            "  timeout: 30\n"
+            "  retries: 3\n"
+            "service:\n"
+            "  <<: *def\n"
+            "  timeout: 60\n");
+        semantic::Document ayDoc, badYaml;
+        require(semantic::parseDocument(anchorYaml, textcompare::StructuredFormat::Yaml, &ayDoc)
+                    && ayDoc.ok && ayDoc.root.kind == semantic::Node::Object,
+                "ryml adapter must parse YAML anchors and merge keys cleanly");
+        require(!semantic::parseDocument(QStringLiteral("a: [1, 2\nb: : : {{{"), textcompare::StructuredFormat::Yaml, &badYaml)
+                    && !badYaml.error.isEmpty(),
+                "ryml adapter must convert parse errors into clean failure without aborting");
+
+        // Adversarial regressions: deep nested YAML (>2000 levels) and cyclic aliases must never stack-overflow
+        semantic::Document deepYamlDoc, cyclicYamlDoc;
+        const QString deepYaml = QString(2000, QLatin1Char('[')) + QString(2000, QLatin1Char(']'));
+        require(!semantic::parseDocument(deepYaml, textcompare::StructuredFormat::Yaml, &deepYamlDoc)
+                    && !deepYamlDoc.error.isEmpty(),
+                "deeply nested YAML (>2000 levels) must fail cleanly without stack overflow");
+        require(!semantic::parseDocument(QStringLiteral("a: &x\n  - *x\n"), textcompare::StructuredFormat::Yaml, &cyclicYamlDoc)
+                    && !cyclicYamlDoc.error.isEmpty(),
+                "cyclic YAML alias (a: &x [*x]) must be rejected cleanly without stack overflow");
+    }
+
+    // 7. v7.7.1: Official malformed suites direct parser stress (JSONTestSuite + toml-test + yaml-test-suite)
+    {
+        QDir probeDir(QCoreApplication::applicationDirPath());
+        QString suitesRoot;
+        for (int depth = 0; depth < 6; ++depth) {
+            const QString candidate = probeDir.filePath(QStringLiteral("_real_samples/00_malformed_edge/official_suites"));
+            if (QFileInfo::exists(candidate)) {
+                suitesRoot = candidate;
+                break;
+            }
+            if (!probeDir.cdUp()) break;
+        }
+        if (!suitesRoot.isEmpty()) {
+            const auto readBoundedText = [](const QString& path, QString* out) {
+                QFile f(path);
+                if (!f.open(QIODevice::ReadOnly)) return false;
+                const QByteArray raw = f.read(semantic::kMaxSemanticInputChars + 1);
+                *out = QString::fromUtf8(raw);
+                return true;
+            };
+
+            const QString jsonDir = suitesRoot + QStringLiteral("/json_test_suite");
+            if (QFileInfo::exists(jsonDir)) {
+                int totalJson = 0, yOk = 0, nRejected = 0, rejectedWithoutMsg = 0;
+                bool deepArrayRejected = false;
+                QDirIterator it(jsonDir, {QStringLiteral("*.json")}, QDir::Files, QDirIterator::Subdirectories);
+                while (it.hasNext()) {
+                    const QString path = it.next();
+                    const QString name = QFileInfo(path).fileName();
+                    QString content;
+                    if (!readBoundedText(path, &content)) continue;
+                    ++totalJson;
+                    semantic::Document doc;
+                    const bool ok = semantic::parseDocument(content, textcompare::StructuredFormat::Json, &doc);
+                    if (name.startsWith(QLatin1String("y_")) && ok) ++yOk;
+                    if (name.startsWith(QLatin1String("n_")) && !ok) {
+                        ++nRejected;
+                        if (doc.error.isEmpty()) ++rejectedWithoutMsg;
+                    }
+                    if (name == QLatin1String("n_structure_100000_opening_arrays.json")) {
+                        deepArrayRejected = (!ok && !doc.error.isEmpty());
+                    }
+                }
+                require(totalJson >= 300 && yOk >= 80 && nRejected >= 150
+                            && rejectedWithoutMsg == 0 && deepArrayRejected,
+                        "official JSONTestSuite must actually exercise yyjson and reject invalid/deep JSON cleanly");
+            }
+
+            const QString tomlDir = suitesRoot + QStringLiteral("/toml_test");
+            if (QFileInfo::exists(tomlDir)) {
+                int totalToml = 0, validOk = 0, invalidRejected = 0, rejectedWithoutMsg = 0;
+                QDirIterator it(tomlDir, {QStringLiteral("*.toml")}, QDir::Files, QDirIterator::Subdirectories);
+                while (it.hasNext()) {
+                    const QString path = it.next();
+                    const QString normPath = QDir::fromNativeSeparators(path);
+                    QString content;
+                    if (!readBoundedText(path, &content)) continue;
+                    ++totalToml;
+                    semantic::Document doc;
+                    const bool ok = semantic::parseDocument(content, textcompare::StructuredFormat::Toml, &doc);
+                    if (normPath.contains(QLatin1String("/invalid/"))) {
+                        if (!ok) {
+                            ++invalidRejected;
+                            if (doc.error.isEmpty()) ++rejectedWithoutMsg;
+                        }
+                    } else if (ok) {
+                        ++validOk;
+                    }
+                }
+                require(totalToml >= 700 && validOk >= 100 && invalidRejected >= 400
+                            && rejectedWithoutMsg == 0,
+                        "official toml-test suite must actually exercise toml++ and reject invalid TOML cleanly");
+            }
+
+            const QString yamlDir = suitesRoot + QStringLiteral("/yaml_test_suite");
+            if (QFileInfo::exists(yamlDir)) {
+                auto unescapeYamlSuiteText = [](QString s) {
+                    // Standard yaml-test-suite visual markers: ␣(space), —»/»(tab), ↵(LF), ←(CR), ∎(no final LF), ⇔(BOM)
+                    s.replace(QString::fromUtf8("———»"), QStringLiteral("\t"));
+                    s.replace(QString::fromUtf8("——»"), QStringLiteral("\t"));
+                    s.replace(QString::fromUtf8("—»"), QStringLiteral("\t"));
+                    s.replace(QString::fromUtf8("»"), QStringLiteral("\t"));
+                    s.replace(QString::fromUtf8("␣"), QStringLiteral(" "));
+                    s.replace(QString::fromUtf8("↵"), QStringLiteral("\n"));
+                    s.replace(QString::fromUtf8("←"), QStringLiteral("\r"));
+                    s.replace(QString::fromUtf8("⇔"), QString::fromUtf8("\xEF\xBB\xBF"));
+                    if (s.endsWith(QString::fromUtf8("∎\n"))) {
+                        s.chop(2);
+                    } else if (s.endsWith(QString::fromUtf8("∎"))) {
+                        s.chop(1);
+                    }
+                    return s;
+                };
+                int totalYaml = 0, payloadCount = 0, failCases = 0, failRejected = 0, validOk = 0, rejectedWithoutMsg = 0;
+                QDirIterator it(yamlDir, {QStringLiteral("*.yaml")}, QDir::Files, QDirIterator::Subdirectories);
+                while (it.hasNext()) {
+                    const QString path = it.next();
+                    QString content;
+                    if (!readBoundedText(path, &content)) continue;
+                    ++totalYaml;
+                    semantic::Document specDoc;
+                    if (!semantic::parseDocument(content, textcompare::StructuredFormat::Yaml, &specDoc)) {
+                        if (specDoc.error.isEmpty()) ++rejectedWithoutMsg;
+                        continue;
+                    }
+                    if (specDoc.root.kind != semantic::Node::Array) continue;
+                    for (const semantic::Node& item : specDoc.root.children) {
+                        if (item.kind != semantic::Node::Object) continue;
+                        bool hasYaml = false;
+                        bool isFail = false;
+                        QString payload;
+                        for (const auto& kv : item.entries) {
+                            if (kv.first == QLatin1String("yaml") && kv.second.kind == semantic::Node::String) {
+                                hasYaml = true;
+                                payload = unescapeYamlSuiteText(kv.second.textVal);
+                            } else if (kv.first == QLatin1String("fail") && kv.second.kind == semantic::Node::Bool) {
+                                isFail = kv.second.boolVal;
+                            }
+                        }
+                        if (!hasYaml) continue;
+                        ++payloadCount;
+                        if (isFail) ++failCases;
+                        semantic::Document payloadDoc;
+                        const bool ok = semantic::parseDocument(payload, textcompare::StructuredFormat::Yaml, &payloadDoc);
+                        if (ok) {
+                            if (!isFail) ++validOk;
+                        } else {
+                            if (payloadDoc.error.isEmpty()) ++rejectedWithoutMsg;
+                            if (isFail) ++failRejected;
+                        }
+                    }
+                }
+                require(totalYaml >= 300 && payloadCount >= 300 && failCases >= 50
+                            && failRejected >= 35 && validOk >= 150 && rejectedWithoutMsg == 0,
+                        "official yaml-test-suite must actually exercise ryml on embedded valid & fail payloads without crashing");
+            }
+        }
     }
 
     if (g_failures > 0) {

@@ -1,4 +1,4 @@
-#include "textcomparedialog.h"
+#include "textcomparepage.h"
 #include "bfc_ui_test_support.h"
 
 #include <QAction>
@@ -37,7 +37,7 @@ QByteArray readFile(const QString& path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
-bool waitCompareDone(TextCompareDialog& dialog, int timeoutMs = 5000)
+bool waitCompareDone(TextComparePage& dialog, int timeoutMs = 5000)
 {
     return QTest::qWaitFor([&]() { return !dialog.isComparisonRunning(); }, timeoutMs);
 }
@@ -62,7 +62,7 @@ int main(int argc, char* argv[])
                          && writeFile(altRight, QByteArray("left\nline\nCASE\n")),
                          "unified live-edit fixtures should be written");
 
-    TextCompareDialog dialog(left, right);
+    TextComparePage dialog(left, right);
     dialog.resize(1200, 720);
     dialog.show();
     app.processEvents();

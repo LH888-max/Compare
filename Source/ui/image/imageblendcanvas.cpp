@@ -24,8 +24,9 @@ namespace imageui {
 
 void drawCheckerboard(QPainter* painter, const QRect& rect, bool dark)
 {
-    const QColor c1 = dark ? QColor(39, 43, 53) : QColor(241, 245, 249);
-    const QColor c2 = dark ? QColor(30, 34, 43) : QColor(226, 232, 240);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    const QColor c1 = tk.surface;
+    const QColor c2 = tk.sunken;
     const int tile = 8;
     painter->fillRect(rect, c1);
     for (int y = rect.top(); y <= rect.bottom(); y += tile) {
@@ -232,7 +233,7 @@ void ImageBlendCanvas::mouseReleaseEvent(QMouseEvent* event)
 void ImageBlendCanvas::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     painter.fillRect(rect(), tk.sunken);
 
@@ -286,8 +287,10 @@ void ImageBlendCanvas::paintEvent(QPaintEvent*)
     painter.setRenderHint(QPainter::SmoothPixmapTransform, fitToWindow_ || zoomPercent_ < 400);
 
     const auto drawBadge = [&](const QRect& r, const QString& label) {
+        QColor scrim = apptheme::tokens(true).canvas;
+        scrim.setAlpha(192);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(15, 23, 42, 185));
+        painter.setBrush(scrim);
         painter.drawRoundedRect(r, 4, 4);
         painter.setPen(Qt::white);
         painter.drawText(r, Qt::AlignCenter, label);

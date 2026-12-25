@@ -13,6 +13,7 @@ class QEvent;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
+class QPropertyAnimation;
 
 struct CmdItem {
     QString id;
@@ -42,6 +43,7 @@ private:
 
     QLineEdit* searchEdit_;
     QListWidget* listWidget_;
+    QPropertyAnimation* showAnim_ = nullptr;
     QVector<CmdItem> items_;
     QVector<int> visibleIndices_;
 };

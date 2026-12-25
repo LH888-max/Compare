@@ -7,13 +7,44 @@
   },
   "configurePresets": [
     {
-      "name": "v3-msvc2022-release",
-      "displayName": "V3 MSVC 2022 x64 Release",
+      "name": "base",
+      "hidden": true,
       "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "v3-msvc2022-release",
+      "displayName": "V3 MSVC 2022 x64 Release (L2 Real Window)",
+      "inherits": "base",
       "binaryDir": "${sourceDir}/../_build/v3-msvc2022-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_INSTALL_PREFIX": "${sourceDir}/../_install/v3-msvc2022-release"
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/../_install/v3-msvc2022-release",
+        "BFC_OFFSCREEN_TESTS": "OFF"
+      }
+    },
+    {
+      "name": "dev",
+      "displayName": "Dev Release (Offscreen Fast)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/../_build/gate-check",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BFC_OFFSCREEN_TESTS": "ON"
+      }
+    },
+    {
+      "name": "asan",
+      "displayName": "Core T1 AddressSanitizer",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/../_build/asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BFC_OFFSCREEN_TESTS": "ON",
+        "BFC_ENABLE_ASAN": "ON",
+        "BFC_ENABLE_PCH": "OFF"
       }
     }
   ],
@@ -21,6 +52,16 @@
     {
       "name": "v3-msvc2022-release",
       "configurePreset": "v3-msvc2022-release",
+      "jobs": 0
+    },
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "jobs": 0
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
       "jobs": 0
     }
   ],
@@ -32,7 +73,38 @@
         "outputOnFailure": true
       },
       "execution": {
+        "jobs": 6,
         "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "dev-t1",
+      "configurePreset": "dev",
+      "filter": {
+        "include": {
+          "label": "t1_core"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 6
+      }
+    },
+    {
+      "name": "asan-t1",
+      "configurePreset": "asan",
+      "filter": {
+        "include": {
+          "label": "t1_core"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 6
       }
     }
   ],

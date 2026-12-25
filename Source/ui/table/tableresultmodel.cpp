@@ -84,6 +84,7 @@ TableResultModel::TableResultModel(QVector<tablecompare::TableDifference>* diffe
       differences_(differences),
       equalRows_(equalRows),
       filter_(0),
+      ignoreMinor_(false),
       sortColumn_(0),
       sortOrder_(Qt::AscendingOrder)
 {
@@ -108,11 +109,14 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
     }
     const Entry entry = rows_.at(index.row());
     const tablecompare::TableDifference& difference = rowAt(entry);
+    const bool effectiveEqual = entry.isEqual
+        || difference.kind == tablecompare::Equal
+        || (ignoreMinor_ && difference.isMinor);
     if (role == Qt::BackgroundRole) {
-        if (entry.isEqual || difference.kind == tablecompare::Equal) {
+        if (effectiveEqual) {
             return QVariant();
         }
-        const bool dark = qApp && qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isAppDarkPalette();
         const bool missingLeft = difference.rowA == 0
             && (index.column() == 1 || index.column() == 3
                 || index.column() == 7 || index.column() == 9);
@@ -120,7 +124,10 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
             && (index.column() == 2 || index.column() == 4
                 || index.column() == 8 || index.column() == 10);
         if (missingLeft || missingRight) {
-            return QBrush(dark ? QColor(45, 52, 64) : QColor(226, 232, 240), Qt::BDiagPattern);
+            return apptheme::missingHatchBrush(dark);
+        }
+        if (difference.isMinor) {
+            return apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
         }
         if (difference.kind == tablecompare::LeftOnly) {
             return apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
@@ -131,17 +138,20 @@ QVariant TableResultModel::data(const QModelIndex& index, int role) const
         if (difference.kind == tablecompare::Modified && (index.column() == 7 || index.column() == 8)) {
             return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
-        return difference.kind == tablecompare::HeaderDifferent
-            ? (dark ? QColor(62, 50, 22) : QColor(255, 242, 204))
-            : apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+        if (difference.kind == tablecompare::HeaderDifferent) {
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            return apptheme::blendOver(QColor(tk.warning.red(), tk.warning.green(), tk.warning.blue(), dark ? 64 : 40), tk.surface);
+        }
+        return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     }
     if (role == Qt::UserRole + 1) {
-        return !entry.isEqual && difference.kind != tablecompare::Equal;
+        return !effectiveEqual;
     }
     if (role == PairedResultView::BadgeRole && index.column() == 0) {
-        if (entry.isEqual || difference.kind == tablecompare::Equal) {
+        if (effectiveEqual) {
             return PairedResultView::EqualBadge;
         }
+        if (difference.isMinor) return PairedResultView::WarnBadge;
         if (difference.kind == tablecompare::LeftOnly) return PairedResultView::LeftBadge;
         if (difference.kind == tablecompare::RightOnly) return PairedResultView::RightBadge;
         if (difference.kind == tablecompare::HeaderDifferent) return PairedResultView::WarnBadge;
@@ -204,6 +214,17 @@ void TableResultModel::setFilter(int filter)
     endResetModel();
 }
 
+void TableResultModel::setIgnoreMinorDifferences(bool ignore)
+{
+    if (ignoreMinor_ == ignore) {
+        return;
+    }
+    beginResetModel();
+    ignoreMinor_ = ignore;
+    rebuildRows();
+    endResetModel();
+}
+
 void TableResultModel::setSearchText(const QString& query)
 {
     const QString trimmed = query.trimmed();
@@ -219,11 +240,25 @@ void TableResultModel::setSearchText(const QString& query)
 int TableResultModel::totalRowsForMode() const
 {
     int total = 0;
-    if (differences_ && (filter_ == 0 || filter_ == 1)) {
-        total += differences_->size();
+    if (filter_ == 0) {
+        if (differences_) total += differences_->size();
+        if (equalRows_) total += equalRows_->size();
+        return total;
     }
-    if (equalRows_ && (filter_ == 0 || filter_ == 2)) {
-        total += equalRows_->size();
+    if (filter_ == 1 && differences_) {
+        if (!ignoreMinor_) return differences_->size();
+        for (const auto& d : *differences_) {
+            if (!d.isMinor) ++total;
+        }
+        return total;
+    }
+    if (filter_ == 2) {
+        if (equalRows_) total += equalRows_->size();
+        if (ignoreMinor_ && differences_) {
+            for (const auto& d : *differences_) {
+                if (d.isMinor) ++total;
+            }
+        }
     }
     return total;
 }
@@ -281,9 +316,14 @@ bool TableResultModel::matchesSearch(const tablecompare::TableDifference& diff) 
 void TableResultModel::rebuildRows()
 {
     rows_.clear();
-    if (differences_ && (filter_ == 0 || filter_ == 1)) {
+    if (differences_) {
         for (int i = 0; i < differences_->size(); ++i) {
-            if (matchesSearch(differences_->at(i))) {
+            const auto& diff = differences_->at(i);
+            const bool treatedEqual = ignoreMinor_ && diff.isMinor;
+            const bool keep = (filter_ == 0)
+                || (filter_ == 1 && !treatedEqual)
+                || (filter_ == 2 && treatedEqual);
+            if (keep && matchesSearch(diff)) {
                 rows_.append({false, i});
             }
         }
@@ -302,6 +342,9 @@ QVariant TableResultModel::value(const tablecompare::TableDifference& difference
 {
     switch (column) {
     case 0:
+        if (difference.isMinor) {
+            return ignoreMinor_ ? text("相同") : text("修改（次要）");
+        }
         return tablecompare::differenceKindName(difference.kind);
     case 1:
         return rowText(difference.rowA);

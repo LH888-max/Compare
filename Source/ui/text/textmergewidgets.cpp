@@ -236,15 +236,14 @@ int MergeCodeEdit::hitTestSourceColumn(int x) const
 QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
 {
     const QColor baseBg = palette().color(QPalette::Base);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     switch (tag) {
     case MergeLineTag::LeftDiff: {
         const QColor c = apptheme::diffColor(apptheme::DiffColorRole::LeftOnly, dark);
         return blendTint(baseBg, c, dark ? 0.22 : 0.14);
     }
-    case MergeLineTag::BaseDiff: {
-        const QColor c = dark ? QColor(52, 211, 153) : QColor(16, 185, 129);
-        return blendTint(baseBg, c, dark ? 0.18 : 0.12);
-    }
+    case MergeLineTag::BaseDiff:
+        return blendTint(baseBg, tk.success, dark ? 0.18 : 0.12);
     case MergeLineTag::RightDiff: {
         const QColor c = apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
         return blendTint(baseBg, c, dark ? 0.22 : 0.14);
@@ -257,9 +256,11 @@ QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
         const QColor c = apptheme::diffColor(apptheme::DiffColorRole::Conflict, dark);
         return blendTint(baseBg, c, dark ? 0.28 : 0.18);
     }
-    case MergeLineTag::Manual: {
-        const QColor c = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
-        return blendTint(baseBg, c, dark ? 0.16 : 0.09);
+    case MergeLineTag::Manual:
+        return blendTint(baseBg, tk.textMuted, dark ? 0.16 : 0.09);
+    case MergeLineTag::AutoMerged: {
+        const QColor c = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+        return blendTint(baseBg, c, dark ? 0.26 : 0.18);
     }
     case MergeLineTag::Normal:
         break;
@@ -269,19 +270,16 @@ QColor MergeCodeEdit::diffTintFor(MergeLineTag tag, bool dark) const
 
 QColor MergeCodeEdit::barColorFor(int col, bool dark) const
 {
-    if (col == 0) {
-        return dark ? QColor(59, 130, 246) : QColor(37, 99, 235);
-    }
-    if (col == 1) {
-        return dark ? QColor(16, 185, 129) : QColor(5, 150, 105);
-    }
-    return dark ? QColor(245, 158, 11) : QColor(217, 119, 6);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    if (col == 0) return tk.accent;
+    if (col == 1) return tk.success;
+    return tk.warning;
 }
 
 void MergeCodeEdit::refreshViewportHighlights()
 {
     QList<QTextEdit::ExtraSelection> selections;
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     QTextDocument* doc = document();
     const int maxPos = qMax(0, doc->characterCount() - 1);
 
@@ -316,12 +314,11 @@ void MergeCodeEdit::refreshViewportHighlights()
         if (inlIt != inlineDiffRanges_.constEnd() && !inlIt.value().isEmpty()) {
             const int blkPos = block.position();
             const int blkLen = block.text().size();
-            const QColor inlBg = (tag == MergeLineTag::Conflict)
-                ? (dark ? QColor(153, 27, 27, 185) : QColor(254, 202, 202))
-                : (dark ? QColor(30, 64, 175, 175) : QColor(191, 219, 254));
-            const QColor inlFg = (tag == MergeLineTag::Conflict)
-                ? (dark ? QColor(254, 226, 226) : QColor(153, 27, 27))
-                : (dark ? QColor(219, 234, 254) : QColor(30, 58, 138));
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            const QColor inlTone = (tag == MergeLineTag::Conflict) ? tk.danger : tk.accent;
+            const QColor inlBg = apptheme::blendOver(
+                QColor(inlTone.red(), inlTone.green(), inlTone.blue(), dark ? 96 : 52), tk.surface);
+            const QColor inlFg = (tag == MergeLineTag::Conflict) ? tk.dangerText : tk.textPrimary;
             for (const auto& r : inlIt.value()) {
                 const int s = qBound(0, r.start, blkLen);
                 const int e = qBound(s, r.start + r.length, blkLen);
@@ -340,8 +337,11 @@ void MergeCodeEdit::refreshViewportHighlights()
     }
 
     // 2. Active conflict focus highlight (clamped to visible viewport for O(viewport) performance)
-    const QColor activeBg = dark ? QColor(88, 66, 20) : QColor(254, 243, 199);
-    const QColor activeFg = dark ? QColor(248, 250, 252) : QColor(30, 41, 59);
+    const apptheme::Tokens activeTk = apptheme::tokens(dark);
+    const QColor activeBg = apptheme::blendOver(
+        QColor(activeTk.warning.red(), activeTk.warning.green(), activeTk.warning.blue(), dark ? 76 : 48),
+        activeTk.surface);
+    const QColor activeFg = activeTk.textPrimary;
     if (activeCharStart_ >= 0 && activeCharEnd_ > activeCharStart_) {
         QTextEdit::ExtraSelection sel;
         sel.cursor = QTextCursor(doc);
@@ -366,7 +366,9 @@ void MergeCodeEdit::refreshViewportHighlights()
     }
 
     // 3. Manual anchor lines
-    const QColor anchorBg = dark ? QColor(20, 68, 82) : QColor(214, 244, 250);
+    const QColor anchorBg = apptheme::blendOver(
+        QColor(activeTk.success.red(), activeTk.success.green(), activeTk.success.blue(), dark ? 48 : 30),
+        activeTk.surface);
     for (int ln : anchorLines_) {
         if (ln < 0) continue;
         const QTextBlock b = doc->findBlockByNumber(ln);
@@ -384,8 +386,8 @@ void MergeCodeEdit::refreshViewportHighlights()
         sel.cursor = QTextCursor(doc);
         sel.cursor.setPosition(qMin(searchStartPos_, maxPos));
         sel.cursor.setPosition(qMin(searchEndPos_, maxPos), QTextCursor::KeepAnchor);
-        sel.format.setBackground(dark ? QColor(180, 120, 20) : QColor(253, 224, 71));
-        sel.format.setForeground(dark ? QColor(15, 23, 42) : QColor(15, 23, 42));
+        sel.format.setBackground(activeTk.warning);
+        sel.format.setForeground(dark ? activeTk.canvas : activeTk.textPrimary);
         selections.append(sel);
     }
 
@@ -395,7 +397,7 @@ void MergeCodeEdit::refreshViewportHighlights()
 void MergeCodeEdit::paintGutter(QPaintEvent* event)
 {
     QPainter painter(gutter_);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const QColor bg = palette().color(QPalette::AlternateBase);
     painter.fillRect(event->rect(), bg);
     painter.setPen(palette().color(QPalette::Mid));
@@ -420,8 +422,10 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
     const QColor numColor = palette().color(QPalette::PlaceholderText);
     const QColor resolvedNumColor = numColor.isValid() ? numColor : palette().color(QPalette::Text);
     const QColor conflictColor = apptheme::diffColor(apptheme::DiffColorRole::Conflict, dark);
-    const QColor manualColor = dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
-    const QColor trackColor = dark ? QColor(255, 255, 255, 16) : QColor(15, 23, 42, 16);
+    const apptheme::Tokens gutterTk = apptheme::tokens(dark);
+    const QColor manualColor = gutterTk.textSecondary;
+    QColor trackColor = gutterTk.borderStrong;
+    trackColor.setAlpha(dark ? 38 : 28);
 
     QFont badgeFont = font();
     badgeFont.setPointSize(qMax(6, badgeFont.pointSize() - 3));
@@ -463,6 +467,10 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                         } else if (meta.tag == MergeLineTag::BothDiff && (col == 0 || col == 2)) {
                             lit = true;
                             fill = barColorFor(col, dark);
+                        } else if (meta.tag == MergeLineTag::AutoMerged && (col == 0 || col == 2)) {
+                            lit = true;
+                            const QColor mv = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+                            fill = dark ? mv.lighter(240) : mv.darker(190);
                         } else if (meta.tag == MergeLineTag::Manual) {
                             lit = true;
                             fill = manualColor;
@@ -472,15 +480,15 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
                         fill = barColorFor(col, dark).lighter(dark ? 125 : 115);
                         lit = true;
                     } else if (!lit && meta.clickable && meta.sectionFirstLine && !baseDisabled) {
-                        fill = dark ? QColor(51, 65, 85) : QColor(226, 232, 240);
+                        fill = apptheme::blendOver(gutterTk.borderStrong, gutterTk.surface);
                     }
                     painter.fillRect(cell, fill);
                     if (meta.clickable && meta.sectionFirstLine && !baseDisabled) {
                         painter.setFont(badgeFont);
                         if (lit) {
-                            painter.setPen(QColor(255, 255, 255));
+                            painter.setPen(!apptheme::isDarkColor(fill, 0.45) ? gutterTk.textPrimary : QColor(Qt::white));
                         } else {
-                            painter.setPen(dark ? QColor(203, 213, 225) : QColor(51, 65, 85));
+                            painter.setPen(gutterTk.textPrimary);
                         }
                         const QString glyph = col == 0 ? QStringLiteral("L")
                             : (col == 1 ? QStringLiteral("B") : QStringLiteral("R"));
@@ -638,12 +646,12 @@ QWidget* createSourcePane(const QString& title,
     auto* pane = new QFrame(parent);
     pane->setProperty("surfacePane", true);
     auto* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(4, 4, 4, 4);
-    layout->setSpacing(4);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     if (!title.isEmpty() || headerTrailing || headerExtra) {
         auto* headerRow = new QWidget(pane);
         auto* headerLayout = new QHBoxLayout(headerRow);
-        headerLayout->setContentsMargins(4, 0, 4, 0);
+        headerLayout->setContentsMargins(8, 4, 8, 4);
         headerLayout->setSpacing(8);
         if (!title.isEmpty()) {
             auto* header = new QLabel(title, headerRow);
@@ -660,8 +668,11 @@ QWidget* createSourcePane(const QString& title,
             headerLayout->addWidget(headerTrailing, 1);
         }
         layout->addWidget(headerRow);
+        auto* divider = new QFrame(pane);
+        divider->setProperty("unifiedDivider", true);
+        layout->addWidget(divider);
     }
-    layout->addWidget(editor);
+    layout->addWidget(editor, 1);
     return pane;
 }
 

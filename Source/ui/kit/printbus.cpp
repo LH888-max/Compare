@@ -1,4 +1,5 @@
 #include "printbus.h"
+#include "apptheme.h"
 #include "atomicdocumentwriter.h"
 
 #include <QCoreApplication>
@@ -53,11 +54,12 @@ void paintImageToDevice(const printbus::PrintJob& job,
     const qreal margin = safeDpi * 0.25;
     QRectF content = page.adjusted(margin, margin, -margin, -margin);
 
+    const apptheme::Tokens tk = apptheme::tokens(false);
     QFont titleFont(QStringLiteral("Microsoft YaHei UI"));
     titleFont.setPointSize(14);
     titleFont.setBold(true);
     painter.setFont(titleFont);
-    painter.setPen(QColor(17, 24, 39));
+    painter.setPen(tk.textPrimary);
     const qreal titleH = painter.fontMetrics().height() * 1.4;
     painter.drawText(QRectF(content.left(), content.top(), content.width(), titleH),
                      Qt::AlignLeft | Qt::AlignVCenter,
@@ -66,7 +68,7 @@ void paintImageToDevice(const printbus::PrintJob& job,
     QFont bodyFont(QStringLiteral("Microsoft YaHei UI"));
     bodyFont.setPointSize(9);
     painter.setFont(bodyFont);
-    painter.setPen(QColor(51, 65, 85));
+    painter.setPen(tk.textSecondary);
     const qreal summaryH = painter.fontMetrics().height() * 2.4;
     painter.drawText(QRectF(content.left(), content.top() + titleH, content.width(), summaryH),
                      Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
@@ -90,11 +92,11 @@ void paintImageToDevice(const printbus::PrintJob& job,
     for (int i = 0; i < 3; ++i) {
         const qreal x = content.left() + i * (cellW + gap);
         const QRectF box(x, gridTop, cellW, gridH);
-        painter.setPen(QPen(QColor(203, 213, 225), 1.0));
-        painter.setBrush(QColor(248, 250, 252));
+        painter.setPen(QPen(tk.borderOpaque, 1.0));
+        painter.setBrush(tk.canvas);
         painter.drawRect(box);
 
-        painter.setPen(QColor(15, 23, 42));
+        painter.setPen(tk.textPrimary);
         painter.drawText(QRectF(box.left() + 6, box.top() + 4, box.width() - 12, captionH),
                          Qt::AlignLeft | Qt::AlignVCenter, panels[i].label);
 
@@ -102,7 +104,7 @@ void paintImageToDevice(const printbus::PrintJob& job,
                              qMax(10.0, box.width() - 16),
                              qMax(10.0, box.height() - captionH - 14));
         if (panels[i].image.isNull()) {
-            painter.setPen(QColor(100, 116, 139));
+            painter.setPen(tk.textSecondary);
             painter.drawText(imgArea, Qt::AlignCenter, text("无图像"));
         } else {
             const QSizeF scaled = QSizeF(panels[i].image.size())
@@ -289,16 +291,23 @@ QString buildTableHtml(const QString& title,
         }
         return out;
     };
+    const apptheme::Tokens tk = apptheme::tokens(false);
+    const QColor borderRgb = apptheme::blendOver(tk.borderStrong, tk.surface);
     QString html;
     html += QStringLiteral("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
-                           "body{font-family:'Microsoft YaHei UI',sans-serif;font-size:10pt;color:#1e293b;margin:16px;}"
-                           "h1{font-size:14pt;margin:0 0 8px 0;color:#0f172a;}"
+                           "body{font-family:'Microsoft YaHei UI',sans-serif;font-size:10pt;color:%1;margin:16px;}"
+                           "h1{font-size:14pt;margin:0 0 8px 0;color:%1;}"
                            "table{border-collapse:collapse;width:100%;margin-top:10px;}"
-                           "th,td{border:1px solid #cbd5e1;padding:4px 7px;text-align:left;vertical-align:top;}"
-                           "th{background:#f1f5f9;font-weight:600;}"
-                           "tr:nth-child(even) td{background:#f8fafc;}"
-                           ".meta{font-size:9pt;color:#475569;margin-bottom:8px;}"
+                           "th,td{border:1px solid %2;padding:4px 7px;text-align:left;vertical-align:top;}"
+                           "th{background:%3;font-weight:600;}"
+                           "tr:nth-child(even) td{background:%4;}"
+                           ".meta{font-size:9pt;color:%5;margin-bottom:8px;}"
                            "</style></head><body><h1>")
+                .arg(apptheme::toCssRgba(tk.textPrimary),
+                     apptheme::toCssRgba(borderRgb),
+                     apptheme::toCssRgba(tk.sunken),
+                     apptheme::toCssRgba(tk.canvas),
+                     apptheme::toCssRgba(tk.textSecondary))
         + esc(title) + QStringLiteral("</h1><div class=\"meta\">");
     for (const auto& kv : summary) {
         html += QStringLiteral("<div><b>") + esc(kv.first) + QStringLiteral("：</b>")

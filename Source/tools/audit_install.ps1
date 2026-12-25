@@ -1,31 +1,30 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$RuntimeDir,
 
-    [string]$QtRoot = 'C:\Qt\6.8.3\msvc2022_64',
+    [string]$QtRoot = '',
     [string]$Dumpbin = ''
 )
 
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'toolchain_env.psm1') -Force
+
+if ([string]::IsNullOrWhiteSpace($QtRoot)) {
+    $QtRoot = Resolve-BfcQtPrefix
+}
+if ([string]::IsNullOrWhiteSpace($QtRoot)) {
+    throw '未找到 Qt 6.8+ (<7.0) 路径，请通过 -QtRoot、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
+}
 
 if ([string]::IsNullOrWhiteSpace($Dumpbin)) {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
-        $vsPath = (& $vswhere -latest -version '[17.0,18.0)' -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-        if (-not [string]::IsNullOrWhiteSpace($vsPath)) {
-            $msvcBase = Join-Path $vsPath 'VC\Tools\MSVC'
-            if (Test-Path -LiteralPath $msvcBase -PathType Container) {
-                $latestTool = Get-ChildItem -LiteralPath $msvcBase -Directory | Sort-Object Name -Descending | Select-Object -First 1
-                if ($null -ne $latestTool) {
-                    $candidate = Join-Path $latestTool.FullName 'bin\Hostx64\x64\dumpbin.exe'
-                    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
-                        $Dumpbin = $candidate
-                    }
-                }
-            }
+    $msvcBin = Resolve-BfcMsvcBinDir
+    if ($msvcBin) {
+        $candidate = Join-Path $msvcBin 'dumpbin.exe'
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $Dumpbin = $candidate
         }
     }
 }
@@ -57,7 +56,7 @@ if ($dependencies.Count -eq 0) {
     throw 'dumpbin 没有返回可审计的 DLL 直接依赖。'
 }
 
-$systemDependencies = @('KERNEL32.dll', 'USER32.dll', 'SHELL32.dll', 'VERSION.dll', 'ADVAPI32.dll', 'CRYPT32.dll')
+$systemDependencies = @('KERNEL32.dll', 'USER32.dll', 'SHELL32.dll', 'VERSION.dll', 'ADVAPI32.dll', 'CRYPT32.dll', 'bcrypt.dll', 'XmlLite.dll', 'ole32.dll')
 $appLocalDependencies = @($dependencies | Where-Object { $_ -notin $systemDependencies })
 foreach ($dependency in $appLocalDependencies) {
     $dependencyPath = Join-Path $resolvedRuntime $dependency
@@ -70,13 +69,29 @@ $requiredFiles = @(
     'ucrtbase.dll',
     'plugins\platforms\qwindows.dll',
     'plugins\styles\qmodernwindowsstyle.dll',
-    'qml\QtQuick\qtquick2plugin.dll',
-    'qml\QtQml\qmlplugin.dll'
+    'plugins\imageformats\qsvg.dll',
+    'plugins\iconengines\qsvgicon.dll'
 )
 foreach ($relativePath in $requiredFiles) {
     $requiredPath = Join-Path $resolvedRuntime $relativePath
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "运行包缺少关键运行时文件：$relativePath"
+    }
+}
+
+$forbiddenRuntimeItems = @(
+    'vc_redist.x64.exe',
+    'CompareLargeFileValidation.exe',
+    'Qt6Quick.dll',
+    'Qt6Qml.dll',
+    'd3dcompiler_47.dll',
+    'dxcompiler.dll',
+    'qml'
+)
+foreach ($forbidden in $forbiddenRuntimeItems) {
+    $forbiddenPath = Join-Path $resolvedRuntime $forbidden
+    if (Test-Path -LiteralPath $forbiddenPath) {
+        throw "运行包不应包含已瘦身剔除的冗余产物：$forbidden"
     }
 }
 

@@ -1,0 +1,93 @@
+# Compare 对比大师 — 开发工具链、门禁与发版操作手册
+
+> 本文件作为 [AGENTS.md](../../AGENTS.md) 的按需扩展手册，集中收录全部脚本参数、CMake 预设、静态分析/ASan 用法、`_real_samples/` 索引与 L2 发版汇报模板，避免常驻上下文膨胀。
+
+---
+
+## 1. `Source/tools/` 脚本总表
+
+| 脚本 | 职责 | 常用命令 |
+| --- | --- | --- |
+| `dev.ps1` | 增量配置 + 单目标编译 + 定向/分层 CTest（自动加载 vcvars64/Qt/Ninja，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -Labels ui_kit` |
+| `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、`qmllint`、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
+| `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
+| `test_real_samples.ps1` | 一键回归 `_real_samples/`（官方脏样本零崩溃 + 严格退出码工作流样本 + `-Large` 峰值内存压测 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
+| `fetch_real_samples.ps1` | 拉取公开官方畸形测试集（JSON/TOML/YAML/HTML）与真实大样本至 `_real_samples/`（零自造数据） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile Malformed`（或 `-Profile Large`） |
+| `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
+| `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Baseline` |
+| `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
+| `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量 CTest + QmlLint + `RevertCheck` | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
+| `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
+| `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `QmlLint` / `Install` | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build` |
+| `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数与 `docs/references` 排除 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
+| `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt` | 由 `package_release.ps1 -Phase Stage` 自动调用 |
+| `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit` |
+| `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
+| `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
+| `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
+| `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
+| `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |
+
+---
+
+## 2. CMake Presets 与 CTest 分层标签
+
+### 2.1 `Source/CMakePresets.json` 预设
+- `dev`：Release + Ninja + `BFC_OFFSCREEN_TESTS=ON` + `CMAKE_EXPORT_COMPILE_COMMANDS=ON` → `_build/gate-check`
+- `v3-msvc2022-release`：Release + Ninja + 实窗测试（6 并发 + 桌面互斥锁）→ `_build/v3-msvc2022-release`
+- `asan`：RelWithDebInfo + Ninja + MSVC `/fsanitize=address`（专用于 T1 无 UI 核心层内存越界/UAF 检测）→ `_build/asan`
+
+> **编译加速说明**：中文 Windows MSVC 环境下 `sccache` 会将 `/showIncludes` 输出转为 CP936 导致 Ninja 丢失头文件依赖，`Source/CMakeLists.txt` 会自动检测非 ASCII 前缀并禁用 `sccache`、保留 Qt Widgets PCH；在纯英文 MSVC 环境下仍会自动启用 `sccache`。
+
+### 2.2 CTest `LABELS` 分层（配合 `dev.ps1 -Labels` 使用）
+- **层级标签**：`t1_core`、`t2_ui`、`t3_shell`
+- **模块标签**：`core_domain`、`core_io`、`core_algorithms`、`core_execution`、`core_infrastructure`、`core_application`、`ui_kit`、`ui_binary`、`ui_text`、`ui_folder`、`ui_table`、`ui_image`、`ui_viewers`、`shell`
+
+---
+
+## 3. Qt 自动化 UI 几何与对比度体检器（`bfctest::auditWidgetTree`）
+
+位于 [bfc_ui_test_support.h](../test_support/bfc_ui_test_support.h)，在视觉看图前以 0 视觉 Token 秒级扫描可见控件树：
+- **文字截断**：对比可见 `QLabel`/`QPushButton`/`QTabBar` 文本实际像素宽（`fontMetrics().horizontalAdvance`）与内容区宽度；
+- **控件重叠与越界**：扫描同层兄弟控件几何交集与超出父容器边界；
+- **零尺寸交互控件**：捕获可见但宽或高为 0 的按钮/输入框/下拉框；
+- **Win95 助记符残留**：检测 `(S)` / `(F)` / `(E)` / `(R)` / `(V)` / `(T)` / `(H)` / `(N)`；
+- **WCAG 2.1 对比度**：提供 `bfctest::contrastRatio(fg, bg)`，校验深浅主题正文 ≥ 4.5:1、大字/图标 ≥ 3.0:1。
+
+---
+
+## 4. 本地 Git `pre-commit` 钩子启用（可选）
+
+```powershell
+# 一次设置即可在每次 git commit 前自动拦截 BOM 丢失、门禁误改与版本不一致
+Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh`npwsh -NoProfile -File Source/tools/pre_commit_hook.ps1`nexit `$?`n"
+```
+
+---
+
+## 5. L2 里程碑发布标准流水线与汇报模板
+
+### 5.1 标准步骤（每阶段在独立 `pwsh` 进程执行防 PATH 溢出）
+1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
+2. 跑门禁与回滚必红：`gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
+3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → QmlLint → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
+4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `_real_samples/00_malformed_edge` 零崩溃冒烟。
+5. 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。
+
+### 5.2 批次交付汇报必备四项（只认原始输出，禁止转述）
+1. `gate_report.json` 核心字段（守卫自检、棘轮/下限/行数读数、Inventory & Honesty、CTest 摘要、新增主入口测试名）；
+2. `RevertCheck` 回滚必红原始退出码与恢复结果；
+3. `_real_samples/` 真实样本与 100%/150% 动态实屏（含本次读取物理尺寸与 DPI）覆盖率（`已测/总数`）；
+4. 未执行项明确写“未执行 + 原因”。
+
+---
+
+## 6. `_real_samples/` 本地真实样本库索引（不入 Git）
+
+- `00_malformed_edge/`：27 个显式畸形/截断/0 字节/混合编码/损坏头脏样本
+- `01_table/`：CSV / TSV / XLSX / XLSM / ODS / HTML / JSONL / SQLite / 固定宽度样本
+- `02_text/` & `03_text_merge/`：多编码源码、大日志、JSON/JSONC/YAML/TOML/XML/INI、中文 PDF/DOCX、三方冲突样本
+- `04_folder/` & `05_folder_merge/`：复杂工程目录与三方文件夹合并样本
+- `06_binary_hex/`：大二进制与密集差异样本
+- `07_image/`：高像素实拍图、透明 PNG、多页 TIFF
+- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器真实样本

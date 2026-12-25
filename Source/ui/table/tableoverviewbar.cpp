@@ -12,7 +12,8 @@ TableOverviewBar::TableOverviewBar(QWidget* parent)
     setAccessibleName(QStringLiteral("表格差异概览"));
     setToolTip(QStringLiteral("表格差异概览：点击可跳转到对应行"));
     setCursor(Qt::PointingHandCursor);
-    setFixedHeight(16);
+    setProperty("bfcThemeAware", true);
+    setFixedHeight(15);
 }
 
 void TableOverviewBar::setRows(int totalRows, const QVector<int>& diffRows)
@@ -50,28 +51,35 @@ int TableOverviewBar::rowAtX(int x) const
 void TableOverviewBar::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    const QRect lane = rect().adjusted(8, 3, -8, -3);
+    painter.fillRect(rect(), tk.surface);
+    const QRect lane = rect().adjusted(8, 2, -8, -2);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(tk.border);
+    painter.setPen(Qt::NoPen);
     painter.setBrush(tk.sunken);
-    painter.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 3, 3);
+    painter.drawRoundedRect(lane, 3.5, 3.5);
     if (totalRows_ <= 0) return;
 
-    QColor diffColor = dark ? QColor(248, 113, 113) : QColor(220, 38, 38);
+    QColor diffColor = tk.danger;
+    diffColor.setAlpha(dark ? 130 : 92);
+    painter.save();
+    painter.setClipRect(lane.adjusted(1, 1, -1, -1));
     for (int row : diffRows_) {
         const int x = lane.left() + int(qint64(row) * qMax(1, lane.width() - 1) / totalRows_);
         painter.fillRect(QRect(x, lane.top() + 1, 1, qMax(1, lane.height() - 2)), diffColor);
     }
+    painter.restore();
     if (visibleRows_ > 0) {
         const int x0 = lane.left() + int(qint64(firstRow_) * lane.width() / totalRows_);
         const int x1 = lane.left() + int(qint64(firstRow_ + visibleRows_) * lane.width() / totalRows_);
         QColor box = apptheme::accentColor(dark);
-        box.setAlpha(42);
-        painter.fillRect(QRect(x0, lane.top() + 1, qMax(3, x1 - x0), qMax(1, lane.height() - 2)), box);
-        painter.setPen(QPen(apptheme::accentColor(dark), 1));
-        painter.drawRect(QRect(x0, lane.top(), qMax(3, x1 - x0), lane.height() - 1));
+        box.setAlpha(dark ? 54 : 34);
+        painter.fillRect(QRect(x0, lane.top(), qMax(4, x1 - x0), lane.height()), box);
+        QColor edge = apptheme::accentColor(dark);
+        edge.setAlpha(dark ? 170 : 135);
+        painter.setPen(QPen(edge, 1));
+        painter.drawRoundedRect(QRectF(x0 + 0.5, lane.top() + 0.5, qMax(4, x1 - x0) - 1, lane.height() - 1), 2.5, 2.5);
     }
     if (selectedRow_ >= 0 && selectedRow_ < totalRows_) {
         const int x = lane.left() + int(qint64(selectedRow_) * qMax(1, lane.width() - 1) / totalRows_);

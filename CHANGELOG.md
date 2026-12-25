@@ -4,6 +4,164 @@
 
 ---
 
+## v7.9.0（2026-12-25 · 构建号 `20261225_201500` · Tag `v7.9.0`）
+
+> 主题：**BC5 无缝手感统一、100% 纯 Apple 精修、本地高频闭环与极致瘦身版（四批完整交付 · 全 11 页工具栏统一 + Apple 分 Tab `SessionRulesDialog` · 纯 Qt Widgets Apple 主页卸载全部 QML/QtQuick/D3D 使绿色包瘦身约 `-65%` · 文本双栏代码缩略图 Minimap · 主窗口多标签左右分屏 Split View · Win11 Sparse MSIX 一级右键菜单设置卡 · 文件夹平铺/外部导出/打开方式 · 扩展 7 编码 + 无损 `Windows-1252` 写回 · 外部文件修改检测横幅 · 全可点击表面 100%/150% DPI 机审+视觉 0 P0/0 P1 · 独立只读对抗审查 20 项发现清零）**
+
+- **全 11 页 UI 统一与纯 Apple 精修（Batch 1：`Source/ui/`）**：
+  - 统一全 11 类工作流单行紧凑工具栏 4 段秩序与文案；沉淀 Apple 风格分 Tab `SessionRulesDialog` 取代旧式下砸抽屉；
+  - 文本页路径栏下方升级为 20px 可点击元信息条（时间 · 大小 · 语言▾ · 编码▾ · LF/CRLF）；全 11 类工作流 100% 覆盖 `EmptyStateOverlay`（含毛玻璃底衬与精确双行换行）；图像比较支持侧栏一键折叠；
+  - 全仓 45+ 处规则与弹窗开关升级 `ToggleSwitch`；标签栏升级 13px 图标 + 柔和圆点 `●` + 中键关闭；文件夹图标接入 `formatregistry` 单一真源；`DropOverlay` 支持三方合并三区拖拽；清零 UI 硬编码色值与固定尺寸。
+- **纯本地高频功能闭环（Batch 2：`Source/src/` + `Source/ui/`）**：
+  - 文本编码扩充 `Shift-JIS`、`Big5`、`EUC-KR`、`ISO-8859-1`、`UTF-32 LE/BE`，放开 `Windows-1252` 无损编辑写回并在 `AtomicDocumentWriter` 全通道前置不可表示字符检查，杜绝静默降级 `?`；
+  - 文件夹比较补齐 **忽略目录结构（Flatten 平铺视图，同路径优先确定性配对 + 跨目录精确复制/移动）**、**复制/移动到外部文件夹（保留目录结构或平铺导出并防重名覆盖与日志冲突）** 及 Win32 `SHOpenWithDialog` **外部程序打开（Open With）**；
+  - 新增窗口切回外部文件修改检测与顶部柔和横幅 `ExternalChangeBanner`（支持一键重载/忽略、自有单侧保存刷新基线、含 `#`/`!` 合法本地路径、非活动标签切换与分屏副标签检测）。
+- **纯 Qt Widgets Apple 主页与包体极致瘦身（Batch 3：`Source/ui/shell/` + `Source/CMakeLists.txt`）**：
+  - 将原 4 文件 QML 主页 1:1 重写为纯 Qt Widgets Apple 主页（`HomePageWidget`/`HomeSessionRail`/`HomeSessionDetailCard`/`HomeDropZone`，支持就地选中更新保双击与焦点、中间省略长路径 `ElidedPathLabel`），彻底删除 `QtQuick`/`QtQml`/`QtQuickControls2`/`QtQuickWidgets`/`d3dcompiler_47`/`dxcompiler` 依赖，并将 `vc_redist.x64.exe` 与压测工具移出绿色便携目录 `Compare/`，实现绿色便携包体 **~`-65%` 瘦身（`~127 MiB → ~44 MiB`）**。
+- **高阶交互、Win11 一级右键、全表面巡检与独立对抗审查（Batch 4 & Audit）**：
+  - 文本比较新增双栏可选 **代码缩略图（`TextMinimapWidget`）**（直接绘制全量 `diffMarks_` 杜绝大文件漏标、半透明视口透镜与点击/拖拽定位、会话持久化）；
+  - 主窗口新增 **同窗多标签左右分屏（`SplitSessionView`）**（标签右键/命令面板一键分屏、50/50 布局、聚焦副屏 `Ctrl+S`/`F5` 与分屏区域 `DropOverlay` 精准定位）；
+  - 修复 `AppxManifest.xml` `TargetDeviceFamily MinVersion="10.0.19041.0"` 与 `bump_version.ps1` 锚定校验，在设置集成页新增 **资源管理器与 Win11 一级右键菜单（ClassicCom / SparseMsix / 卸载）** 卡片（支持无 `pwsh` 机器自动回退系统 PowerShell 并即时响应取消）；`SmoothScroll` 同步原生显示器刷新率（60–240 Hz）；
+  - 新增 `WindowTests::splitViewAndUiSurfaceAudit` 遍历全可点击表面并运行 `bfctest::auditWidgetTree()`（0 违规）与 100%/150% DPI 真字体视觉审验（0 P0 / 0 P1）；独立只读对抗审查定位 2 P0 / 9 P1 / 9 P2 共 20 项缺陷并全部修复固化单测。
+
+---
+
+## v7.8.0（2026-12-25 · 构建号 `20261225_171500` · Tag `v7.8.0`）
+
+> 主题：**格式广度、专业对比维度与极限性能版（四轨并行自研 + 许可安全静态开源库融合 · 原生 Win32 文件夹引擎 10.9× 提速 · `.xls`/`.pptx`/`.odt`/`.rtf`/复杂 PDF 坐标重排 · 纯 `libarchive` 加密 ZIP 解密 · 图像单通道与感知色差 · 独立只读对抗审查 11 项发现清零 · `70/70` CTest · `43/43` T1 ASan · `4/4` QmlLint · `23/23` 自检 · `26` 棘轮/下限 · `21/21` 重构总账 · `1,518` 畸形 + `66` 工作流对 + `7` 超大样本全绿）**
+
+- **文件夹极限性能与专业对比维度（Track A：`src/folder/` + `src/platform/` + `ui/folder/`）**：
+  - 全新 Win32 `FindFirstFileExW`（`FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH` + `\\?\` 长路径）多线程扫描与 50 万级内存扫描缓存 `FolderScanCache`（切换规则/过滤零重扫、手动 `F5` 与磁盘变更自动失效）：5 万文件/侧快速扫描由 `3.46s` 降至 **`0.317s`（10.9× 提速、`157,744 files/s`）**，峰值私有内存由 `54.13 MiB` 降至 **`25.93 MiB`（-52%）**，取消延迟 `4ms`；50 万文件/侧 `1.55s`（`287.85 MiB`）；
+  - 新增 **PE 文件版本**（`executablecompare::readPeFileVersionFast`，支持 `\\?\` 长路径与 `bfc_algo_core`/`bfc_algo_platform` 回调解耦）、**NTFS 文件/空目录属性（R/H/S/A）**、**符号链接/目录联接目标与硬链接比对**，以及 **高级文件夹过滤器 `FolderAdvancedFilterDialog`**（最小/最大文件大小、修改日期区间、NTFS 属性包含/排除）与全套 CLI/脚本选项（`--compare-versions`/`--compare-attributes`/`--compare-symlinks`/`--min-size`/`--max-size`/`--min-modified`/`--max-modified`/`--include-attributes`/`--exclude-attributes`）。
+- **办公富文档广度、PDF 坐标重排与文本乱序对齐（Track B：`src/text/` + `ui/text/`）**：
+  - 新增纯流式有界提取器：`.pptx`（按幻灯片序号提取正文、表格与演讲者备注）、`.odt`（`content.xml` 段落/列表/表格）、`.rtf`（完整状态机、`\uN` Unicode、`\ansicpg` 与 `\fonttbl` 字体字符集映射、跳过图片/对象等可忽略目标），并升级 `.docx` 提取覆盖页眉/页脚/脚注/尾注/批注；
+  - 新增 PDF 页面坐标重排引擎 `document_extractor_pdf_layout.{h,cpp}`：追踪 `q`/`Q`/`cm`/`BT`/`Tm`/`Td`/`TD`/`T*`/`TJ` 坐标矩阵，正确处理多栏正文阅读序、表格 `\t` 分列、倒置 CTM 与内联图像（`BI ... ID ... EI`）跳过，同时独立 CMap 解压预算防挤占正文页；
+  - 新增文本 **乱序对齐（`AlignMode::Unsorted`）**（GUI 下拉框、CLI `--align unsorted`、`@script` `criteria unsorted` 与会话往返全贯通）。
+- **旧版 `.xls` 静态开源接入与表格高阶规则（Track C：`third_party/libxls/` + `src/table/` + `ui/table/`）**：
+  - 纯源码静态编入 **`libxls v1.6.4`（BSD-2-Clause，0 预编译二进制）** 与 Win32 原生转码适配（替代 `libiconv`），补齐旧版 Excel `.xls`（BIFF5/BIFF8）多工作表、日期序列号/数字格式、合并单元格与 CP936/Latin-1/UTF-16LE 只读表格对比（单表 1,000,000 单元格安全上限守卫）；
+  - 新增表格 **不重要列（Unimportant Columns）** 次要差异（`isMinor`）标记与“隐藏次要差异”一键切换、**无键乱序行对齐（`alignUnsortedRows`）** 及全套 CLI 参数（`--unimportant-column`/`--align-unsorted-rows`）。
+- **纯 `libarchive` 加密 ZIP 解密与图像专业差异（Track D：`src/archive/` + `src/media/` + `ui/{viewers,image}/`）**：
+  - 彻底删除 `archivecomparer_tar.cpp` 中残留的手写 ZIP 中央目录回退逻辑，实现 **100% 纯 `libarchive` 单轨**；启用 Windows CNG 支持 **ZipCrypto 与 WinZip AES-128 / AES-256 加密 ZIP** 会话级内存密码解密比对与安全提取（无密码对比绝不误判为相同；口令绝不落盘、绝不入报告、CLI 零回显）；加密 `.7z`/`.rar` 清晰返回中文解压指引；新增元数据免解压列表接口 `listArchiveEntryMetadata()` 保护 DOCX/PPTX/子树提取；
+  - 图像对比新增 **单通道独立差异（R/G/B/A/RGBA）** 与 **人眼感知色差容差（CIE76 / Redmean）** 及 CLI `--image-channel` / `--image-perceptual`。
+- **独立对抗审查与真实样本高压验收**：
+  - 独立只读对抗审查定位 11 项跨层与边界问题（含无密码加密 ZIP 假相同、空目录属性丢失、扫描缓存失效、`libxls` BIFF8 拉丁字节错码、DOCX/PPTX 解压越界、PDF 双重解压与局部刷新遗漏）并全部清零固化单测；
+  - 新增 63 份来自官方上游解析器测试集的真实 `.xls`/`.pptx`/`.odt`/`.rtf`/`.docx` 样本，`verify_v780_real_samples` 66/66 全绿、`test_real_samples.ps1 -Full -Large` 1,518/1,518 畸形 + 66/66 跨工作流配对 + 7/7 超大样本 0 失败通过。
+
+---
+
+## v7.7.1（2026-12-25 · 构建号 `20261225_132500` · Tag `v7.7.1`）
+
+> 主题：**内部架构纯化与开源底座彻底重构版（零 UI 布局变动 · 9 个许可安全开源库纯源码静态编入 · 零外部 `tar.exe`/`winsqlite3.dll` 依赖 · 10 页正名 `*Page` 与 `Source/src/` 9 子目录物理重构 · 重构总账 `21/21` 清零 · `23/23` 自检 · `26` 条棘轮/下限 · `70/70` CTest · `43/43` T1 ASan · `4/4` QmlLint）**
+
+- **开源底座全面静态置换（`third_party/` + `Source/src/`）**：
+  - 纯源码静态编入 `xxHash`、`libxdiff`、`SQLite3`、`toml++`、`rapidyaml (ryml)`、`yyjson`、`lexbor`、`TagLib` 与 `libarchive`（含 `zlib`/`liblzma`/`bzip2`/`zstd`），彻底移除手写解析器与外部 `tar.exe`/`winsqlite3.dll` 运行时依赖；默认标准文本对齐无感升级为 Histogram + 缩进启发式；
+  - `Compare.exe` 实测仅增重 `+3.46 MiB`（预算 `≤ 8 MiB`），完整运行包瘦身至 ~`87 MiB`，同步补齐 18 份 `Source/licenses/` 许可文件与 `Source/THIRD_PARTY_NOTICES.md`。
+- **全仓契约清债、安全加固与零硬编码（`Source/src/` + `Source/ui/` + `Source/tools/`）**：
+  - 5 个纯头文件拆 `.cpp`；核心层 `QSettings` 收口至 `bfc_infrastructure`；清理死兼容控件与历史旧键（含 `lookaheadSpin_`）；确立 `appidentity`/`workflowid`/`formatutils`/`isDarkPalette`/HTML 报告色单一真源并新增便携 INI 配置模式；
+  - 新增 `toolchain_env.psm1` 与 `Qt6 6.8...<7.0` 实现换机零硬编码；封堵无界 `readAll()`、裸 `delete`、裸 Win32 句柄、`detach` 线程与 CLI `OrganizationName` 缺陷；全仓热点文件压回 `≤ 1,050` 行、消灭 `*_ops.cpp` 假拆；修复 `DelimitedRecordReader` 不对称行数 EOF 4 MiB 反复分配瓶颈（`nginx_json_logs.jsonl` 由 >45s 超时压至 `2.16s`）；补齐根目录 `.clang-tidy` 并修正 QML `10→11px` 与语法色单源。
+- **结构正名、算法解耦与门禁升级（`Source/ui/` + `Source/src/` + `Source/cmake/` + `.github/`）**：
+  - 10 个内嵌工作流页正名 `*Page`（49 文件重命名）；`Source/src/` 归入 9 个业务子目录并消除跨模块 `*_internal.h`；拆出 `bfc_algo_core`/`bfc_algo_media`/`bfc_algo_platform` 3 个依赖解耦算法库；
+  - 升级 `legacy_guards.cmake`（`23/23` 自检、`26` 条棘轮/下限、`13` 类硬锁含 `HexViewWidget`）、`REFACTOR_LEDGER.json`（`21/21` 清零并接入 CI `-Mode All`）与 `.github/workflows/ci.yml` SHA-256 校验。
+- **高压真实样本与全量验收**：
+  - 通过 T1 MSVC ASan（`43/43`）、`test_real_samples.ps1 -Full -CleanPath`（`1,511/1,511` 官方畸形集 + `66/66` 真实配对与三方合并，`0` 失败）及 `-Large`（5.91/3.71 GiB ISO 恒定 `146 MiB` 峰值工作集，141 MiB `.tar.xz` 归档全量解压校验 `PeakWs ≤ 107 MiB`）。
+
+---
+
+## v7.7.0（2026-12-23 · 构建号 `20261223_194500` · Tag `v7.7.0`）
+
+> 主题：**算法深度版（代码块移动检测 2.0 + 核心层真·手工行对齐 2.0 + 32 MiB 实时编辑增量局部 Diff 引擎 + 三方合并块内智能消解 · 独立对抗审计 3 P0 / 6 P1 / 6 P2 清零 · 80,000 行局部编辑 7–10 ms · 全库 409 生产文件 `<= 1,200` 行 · `194/194` 头文件 `<= 300` 行且全量登记 · `22/22` 棘轮 `0/0` · `19/19` 自检 · `70/70` CTest · `4/4` QmlLint）**
+
+- **文本代码块移动检测 2.0（`Source/src/textmovedetect.{h,cpp}` + `ui/text/` + `ui/kit/`）**：
+  - 实现三阶段检测管线（Phase 1 精确子块提取 → Phase 1.5 相邻同向片段合并与边界扩展 → Phase 2 近似“移动并轻微修改”块 Myers 对齐 → 紧凑 `1..K` 顺序编号），修复跨函数单行改写导致的块断裂与编号跳号；
+  - 新增 `DiffColorRole::Moved` 独立淡紫/薰衣草语义色（浅色 `#F2ECFF` / 深色 `#382C4E`，WCAG ≥ 4.5:1），接通 `configbundle`、`SettingsDialog` 调色盘、文本双栏着色、中央沟槽 `↕#N`、真实移动侧右键跳转与 HTML 报告 2.0。
+- **核心层真·手工强制行对齐 2.0（`Source/src/textcomparer.{h,cpp}` + `ui/text/`）**：
+  - 将 `ManualAlignment` 与冲突校验下沉核心层单一真源，移除旧版 UI 假补空行逻辑 `applyManualAlignments()`；新增 `detail::compareSegmentRange()` 实现锚点/隔离点真分段独立 Diff；
+  - 打通手工对齐与对齐态实时编辑共存（编辑与 `Ctrl+Z` 撤销/重做自动联动平移锚点行号），修复 `TextPreviewEdit` 占位空行点击被光标吸附回弹问题。
+- **大文件实时编辑增量局部 Diff 引擎（`Source/src/textincrementaldiff.{h,cpp}` + `test_textincrementaldiff`）**：
+  - 新增有状态 `IncrementalDiffSession` 按锚定编辑窗口局部重算 Diff 与移动块，自动重比上限由 4 MiB 跃升至 **32 MiB**，保留完整 Qt `Ctrl+Z` 撤销栈与未改动区词级差异缓存；
+  - 120 步随机差异模糊测试 100% 等价于全量 `compareTextContents`，覆盖跨行 `/*` 词法变更、CRLF/EOF 边界与选项回退，实测 80,000 行（~10 MiB）单行编辑增量重算 **7–10 ms**。
+- **三方合并块内智能消解（`Source/src/textmerger_resolve.{h,cpp}` + `textmerger.cpp` + `ui/text/` + `commandline.cpp`）**：
+  - 实现 L1 `zdiff3` 公共前后缀与块内锚点拆分（带跨行词法状态）、L2 严格非重叠词元级同行三方合并（任一侧触及引号/转义/注释定界符或 EOL 分歧保守回退冲突，零误合并）、L3 可选空白让步（默认关）；
+  - 新增 `SectionSource::AutoMerged`、`autoMergedCount`（含 CLI JSON）、`resolutionNote`、输出窗格紫蓝归属条、汇总计数 `"· 智能合并 N"`、沟槽右键消解说明与一键回退（手改转 `Manual`，`Ctrl+Z` 还原 `AutoMerged`）。
+- **独立对抗审计与门禁实证**：
+  - 清零 3 P0 / 6 P1 / 6 P2 全部缺陷并固化回归单测；`gate.ps1 -Mode Full -OffscreenTests`（`70/70` CTest、`4/4` QmlLint、`Tests_QtAssertion_Floor=3325`、`Tests_RequireAssertion_Floor=2412`）、双项核心 `RevertCheck`（`8/0`）、4 项 T1 ASan 与 `_real_samples/` 全量（`27/27` 脏样本 + `58/58` 工作流对，`0` 失败）全绿。
+
+---
+
+## v7.6.0（2026-12-23 · 构建号 `20261223_113000` · Tag `v7.6.0`）
+
+> 主题：**全软件可点击表面深度 Apple 视觉与交互收口（`AppleProxyStyle` 原生级弹出菜单 + Win11 DWM 弹窗圆角 + Plan A 扁平主页菜单 + 全仓去 Win95 助记符/双箭头 + 深色纯白主按钮与 Apple 日历 + 40 项实窗交互硬断言与 90 张浅/深双主题对抗审计 0 P0 / 0 P1 · 全仓 403 生产文件 `<= 1,200` 行 · `191/191` 头文件 `<= 300` 行且全量登记 · `22/22` 棘轮 `0/0` · `19/19` 自检 · `63/63` CTest · `4/4` QmlLint）**
+
+- **弹出菜单与全站浮层引擎（`Source/ui/kit/`）**：
+  - 新增 `AppleProxyStyle` 全面接管 `QMenu` 渲染（实心 Apple 蓝选中胶囊、纯白反白文本与图标、右对齐快捷键、1.5px SF Symbols 细箭头与勾选标记）；
+  - 升级 `DialogFrameEventFilter`：为全站 `QMenu`/`QComboBox` 下拉/`QCalendarWidget` 启用 Win11 DWM 原生圆角与描边，自动保持级联子菜单 `+6px` 呼吸间距，自动中文化 `QMessageBox`/`QInputDialog` 按钮与全部文本框右键内置菜单项（消除英文 `Undo/Copy/Yes/OK` 与下划线助记符）并自动挂载蓝底主 CTA；
+  - 新增 `AppleCalendarDayDelegate` 与日历统一样式（单色 Apple `<`/`>` 箭头、柔和深色周末珊瑚红 `#FF6961`、6px 圆角蓝胶囊选中日零残边）；
+  - 修复 `apptheme_icons.cpp` 选中态 SVG 对已有 `fill=` 元素重复注入属性导致的 `?`/`i` 图标隐身缺陷；升级深色 `accentFill`（`#0070E0`）与 `cancelBg`（`#C92A2A`），实现全站深色主/取消按钮纯白清晰文字且满足 WCAG ≥ 4.5:1；
+  - 修复 6+ 标签溢出时 `QTabBar#sessionTabs` 滚动 `<`/`>` 按钮变空白胶囊、`QSplitter::handle` 1px 极细发丝分割线、深色 `Toast` 关闭按钮可见性与底栏避让、深色 `SegmentedGroup` 对比度。
+- **Plan A 顶栏菜单与全仓旧助记符/箭头清零（`shell`/`kit`/`binary`/`text`/`folder`/`viewers`）**：
+  - 主页 `≡` 展开 7 项扁平可用菜单（零套娃、零灰选项），工作页保留无助记符分类菜单并按上下文隐藏未激活的父文件夹子会话项；打开 `CmdPalette` 时自动关闭活跃菜单并垂直对齐分类徽章；
+  - 清零全仓 Win95 `(S)(F)(E)(R)(V)(T)(H)(N)` 助记符、清零「常用预设」「示例模板」双箭头，日志抽屉/行内差异/分组行统一线性图标与细箭头。
+- **全工作页与全业务弹窗像素级收口**：
+  - 修复 `SettingsDialog` Tab 2/3/4 表格行高（36–38px）、单元格内边距与列宽消除边框碰撞与右侧截断，补强 `ModernNavigation.qml` 深色主题分段器对比度；
+  - 精修 `TextMergeDialog`、`FolderMergeDialog`、`FolderSyncPanel`（`ToggleSwitch` + Apple 表面卡）、`RegistryCompareDialog`（紧凑 `A/B` 徽章与本机键弹窗）、`HexInspectorBar`/`HexSearchBar`/`TextFindBar`、`TextRulePresetsDialog`（30px 列表行高与深色复选框）、`TextPatchDialog`、`BinaryReportDialog`（加宽 64 位偏移列零 `...`）、`HelpDialog`（`Keyboard` 图标与 Qt RichText 提示框）、`FolderTouchDialog`（下拉框对齐）与 `SettingsIntegrationPage`。
+
+---
+
+## v7.5.0（2026-12-23 · 构建号 `20261223_091500` · Tag `v7.5.0`）
+
+> 主题：**全仓深度 Apple 视觉质感精修与实窗硬伤彻底清零（4 轮实窗像素级对抗 QA + Beyond Compare 5 双边对照全面过关 · 浅/深双主题零割裂、零白边、零双套框、零截断）**
+
+- **主题底座与全仓视觉语言统一（`Source/ui/kit/`）**：
+  - **标题栏与 Tab 胶囊**：修复空 `QTabBar` 占位将 `+` 按钮推远至中部的布局问题；去除选中 Tab 底部生硬灰黑线，明确标题栏/工具栏/路径栏 1px 分层；
+  - **全仓路径栏、滚动条与底栏统一**：路径栏升级为 Apple 柔和内嵌槽与无框 ghost 按钮，`B` 徽章改为高对比中性胶囊并覆盖全部 11 类工作流；清零全仓 `QAbstractScrollArea::corner` 白色空心角块；新增 `statusBarControl` 与 `flatActionBar` 语义角色消灭底栏白框控件与底部厚框传统按钮；移除工具栏 `:focus:enabled` 误刷灰底（彻底消除 `树形`/`规则` 突兀浅灰底）；
+  - **全站图标与原语收口**：修复 `SvgIconEngine` `QIcon::Selected` 蓝上画蓝隐形缺陷，统一反白 `#FFFFFF`（覆盖设置/帮助左侧导航）；`workflowux::setDisclosureButton` 折叠态统一为 `IconId::Rules`，新增 `ZoomIn`/`ZoomOut`/`FitView`/`RotateLeft`/`RotateRight`/`FlipHorizontal`/`FlipVertical`/`Keyboard` 8 枚 1.5px SF Symbols 图标；给 `ResponsiveCommandBar` 新增响应式 `addSeparator()` 分组竖线；盘活 `EmptyStateOverlay` 接入 `PairedResultView` 空态；优化 `PairedResultView` 状态胶囊净底与左右色相统一（`LeftBadge` 琥珀 / `RightBadge` 蓝）并隐藏左表中缝冗余竖滚动条；柔化 `DiffOverviewWidget` / `RowDifferenceOverview` / `TableOverviewBar` 差异条。
+- **QML 现代主页 1:1 对齐 Apple 设计层级（`Source/compare_app/*.qml`）**：
+  - 修正浅/深主题画布与卡片层级颠倒问题（恢复 `#F5F5F7` 画布 + `#FFFFFF` 微影浮卡 / `#1C1C1E` 深空画布 + `#2C2C2E` 浮卡）；
+  - 4 张核心卡片重构为 `114px` 纵排呼吸感浮卡；拖放区右侧补齐 Apple 蓝 `快速命令 Ctrl+K` 主按钮；左侧会话边栏升级为 `44px` 双行信息项 + 3px 左侧蓝指示条；底部详情卡瘦身为横向紧凑单行快速恢复栏。
+- **全工作页像素级硬伤清零（`text`/`folder`/`table`/`image`/`binary`/`viewers`/`shell`）**：
+  - **文本比较**：`全部/差异/相同/上下文` 接入 `SegmentedGroup` + 分组竖线 + 补 `信息` 图标；去双层 `StyledPanel` 套框与焦点蓝粗框；重绘 `TextDiffGutter`（平齐单行用贴边 2px 语义色标，错位/悬停绘柔光 Bezier 丝带）；行号列改用 `#F3F3F6`/`#232326` 柔和分界；修复整行差异抹杀代码语法高亮及深色热切换时语法高亮与左侧概览条白边残留；底栏 `切换编码` 去白框；
+  - **文件夹比较**：`FolderFilterBar` 移至工具栏右侧修复路径栏左右不对称及中线与 `⇄` 错位；统一中间脊柱表头底色为 `surface`；补 `内容比对` 图标；底栏 `日志` 按钮去白框；
+  - **表格比较**：`ScrollPerItem` 根治表头下方第 2 行文字滚动裁切残影；隐藏左表冗余竖滚动条并在 `TableGridView::resizeEvent` 中精确补偿右表滚动条宽度彻底消除右表 `数量` 列数字切边；舒展行高至 `28px` + `TableCellDelegate` 左右留白；补齐工具栏图标与分组线；底部 5 个复制按钮转为无框极简工具条；
+  - **图像比较**：移除双层套框最大化画布占比；顶部与底部全部控制按钮补齐 SF Symbols 图标并扁平分组；像素拾色块放大至 `16×16` 圆角；
+  - **压缩包 & 专业查看器 & 二进制**：修复压缩包树表右侧 300px 截断死白墙（列 0 `Stretch` 铺满全宽）；`压缩后` 列改为左对齐拉开与时间列呼吸间距；统一工具栏分组线、搜索框高度与 `A/B` 路径徽章；设置页快捷键导航换用键盘图标。
+
+---
+
+## v7.4.0（2026-12-23 · 构建号 `20261223_000500` · Tag `v7.4.0`）
+
+> 主题：**深度 Apple UI 视觉与交互重塑（BC5 高效骨架 × 一眼可见的 Apple 设计语言 · 401 生产文件 `≤ 1,200` 行 · `190/190` 头文件 `≤ 300` 行且全量登记 · `22/22` 棘轮全部 `0/0` · `19/19` 自检夹具 · `4/4` QmlLint · `63/63` CTest · 0 业务内联 `setStyleSheet` · 0 裸 `Qt::BDiagPattern` · 0 `QGroupBox` · 0 `Qt::RightArrow`）**
+
+- **`v7.4.0-1`（Apple 视觉基座、3 大 L3 原语、SF Symbols 图标重绘与顶栏/QSS）**：
+  - `apptheme::Tokens` 新增 `sidebar`/`segmentedTrack`/`edgeLight`/`edgeShadow` 并透传至 QML；升级 `configureApplicationFont()`（优先 `Segoe UI Variable Text` + 雅黑中文回退）；
+  - 新增 `ToggleSwitch`（继承 `QCheckBox`）、`SegmentedGroup`（凹槽滑块包裹既有按钮，析构期 `destroying_` 防 UAF）、`EmptyStateOverlay` 并登记 `Source/CMakeLists.txt`；
+  - `42px` 一体化顶栏 + 悬浮圆角胶囊 Tab（去折耳与顶部 `2px` 蓝杠）+ 胶囊搜索；修正 `QWidget QToolButton` 与 `ResponsiveCommandBar QToolButton` 同优先级覆盖问题实现真无边框工具栏；扁平表头、去 Fluent `3px` 左侧蓝条、`15–16px` 纤细概览条；全量重绘 50 枚 `1.5px` SF Symbols 风格圆头 SVG 图标。
+- **`v7.4.0-2` ~ `v7.4.0-3`（Spotlight 命令面板、macOS 系统设置、全仓弹窗与 QML 主页重塑）**：
+  - `CmdPalette` 新增 `SpotlightItemDelegate` 浮层；`SettingsDialog` 重塑为 macOS 系统设置（独立灰侧栏 + `groupHeader` + `unifiedGroup` + `ToggleSwitch` + 主题/强调色分段器双向同步既有契约）；`HelpDialog` 升级现代文档排版（修复 CSS 模板 `%3`/`%9`，`canvas`/`surface` 分层零警告）；彻底清零全仓 `QGroupBox` 与死 CSS，统一 7 个业务弹窗；
+  - QML 主页 4 文件确立 `sidebar` 灰侧栏 + `surface` 纯净画布层次，移除 12 色彩虹方框墙（4 蓝系核心卡 + 4×2 Unified 细线面板，`1380×860` 一屏完整无裁切），优化副标题防两字孤行，通过 `4/4 qmllint`。
+- **`v7.4.0-4` ~ `v7.4.0-5` & L2 收官（11 类工作流对齐、双主题实窗 QA 与正式发布）**：
+  - 全 11 类工作流接入 `SegmentedGroup` 与线性 Chevron（清零 7 处原生 `Qt::RightArrow`），统一蓝 `A`/灰 `B` 徽章，轻量化图像侧板为 `appleInspector`，隐藏归档默认平铺视图多余 `archiveTreeActionBar`，文本时间补齐秒级 `HH:mm:ss`，表格 `sourceInfoLabel` 设为 `stretchFactor(1)` 兼顾宽窄屏；严格守住 `textcomparedialog.cpp=1199` / `textmergedialog.cpp=1181` / `textcomparewidgets.cpp=1177`；
+  - 通过 `gate.ps1 -Mode Full`（`63/63` CTest、`4/4` QmlLint、`19/19` 自检、`22/22` 棘轮 `0/0`、`Tests_QtAssertion_Floor=3306>=2847`、`Tests_RequireAssertion_Floor=2353>=1674`）、`RevertCheck`（回滚 `apptheme_qss.cpp` 必红 `8` / 恢复 `0`）、空树清洁构建 + `audit_install.ps1`（`213` 文件、`127,749,523` 字节）、clean-PATH `--cli-version`、`27/27` 畸形脏样本零崩溃、`25` 轮实窗启停压测（`avgWsMB=258.9`、`maxWsMB=309.5`、`maxCloseMs=210`、`stderrNonEmpty=0`）、三轮浅/深双主题 `PerMonitorV2` 实窗独立审计 PASS 与 BC5 双边对照及 Inno Setup 封包。
+
+---
+
+## v7.3.0（2026-12-22 · 构建号 `20261222_211000` · Tag `v7.3.0`）
+
+> 主题：**全仓视觉统一、三层样式解耦与 Apple 风格重塑（BC5 骨架 + Apple 皮肤 · 395 生产文件 `≤ 1,200` 行 · 187 头文件 `≤ 300` 行且全量登记 · `22/22` 棘轮全部 `0/0` · `19/19` 自检夹具 · `68/68` 样式清单清零 · 0 业务内联 `setStyleSheet` · 0 裸 `Qt::BDiagPattern`）**
+
+- **`v7.3.0-1` ~ `v7.3.0-2`（三层 UI 样式底座、Qt 6.8 收口与 `kit`/`shell` 清零）**：
+  - 将 `apptheme.cpp` 按职责拆分为 `apptheme.cpp`、`apptheme_qss.cpp`、`apptheme_win.cpp`；新增单一入口 `apptheme::applyApplicationStyle(QApplication&)`（启用 `Fusion`、右键快捷键与 Qt 6.8 `colorScheme` 防递归同步）；
+  - 补齐 6 类基础控件 QSS（`QSlider`/`QCheckBox`/`QRadioButton`/`QTableCornerButton`/`QComboBox`/`QSpinBox`/`QTreeView::branch`/`QFrame` Hairline）、`ColorSwatchWidget` 原语、`missingHatchBrush(dark)`、`bookmarkColor(dark)` 与顶层 `QDialog` 深色标题栏全局钩子；
+  - 升级 `SmoothScroll` 与 `ResponsiveCommandBar`；为 `CmdPalette`/`ToastWidget` 补柔和阴影与轻量淡入动效；`SettingsDialog` 右侧 6 页补无边框 `QScrollArea`；`CompareWindow` 通过 `PreferencesBus` 广播全窗口主题并同步更新 `qApp->setStyleSheet(qss)`。
+- **`v7.3.0-3` ~ `v7.3.0-4`（QML 主页重塑与五大核心工作流对齐）**：
+  - 4 个 QML 主页全量接入 `themeTokens` 单一真源、`QQuickWidget::setClearColor()`、键盘流与零 Shader 轻动效（`4/4 qmllint`）；
+  - `text`/`folder`/`table`/`binary`/`image` 清零局部 `setStyleSheet`/旧色板/硬编码 `Consolas`/定高裁切，补齐 `QSplitter::setChildrenCollapsible(false)` 与 `smoothscroll::install()`；校色浅/深主/取消按钮至 WCAG AA。
+- **`v7.3.0-5` & L2 收官（四大查看器、三处核心 HTML 报告、对抗审计、棘轮归零与正式发布）**：
+  - 四大查看器统一切换 `missingHatchBrush(dark)` 与动态 `QFontMetrics` 列宽；**修复 2 个真实 Archive P1**（`TAR.GZ` 目录项 `Source/` 聚合 `含差异`、`1280×800` 路径列挤压空白）并补齐无条件单测与语义 `RevertCheck`；
+  - `htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp` 在 A5 无 UI 隔离下对齐 Apple 浅/深色 Token 并补齐完整 `@media print` 浅色打印重置；
+  - 受保护棘轮 `UI_Inline_SetStyleSheet` 与 `UI_Raw_BDiagPattern` 下调至 **`0/0`** 并同步 `.github/workflows/ci.yml` SHA-256；通过空树清洁构建、`gate.ps1 -Mode Full`（`63/63` CTest、`4/4` QML、`22/22` 棘轮 `0/0`、`19/19` 自检、`68/68` 清单、`deferred: 0`）、`audit_install.ps1`（`213` 文件 / `127,686,547` 字节）、clean-PATH `27/27` 畸形脏样本零崩溃、`20/20` 实窗启停（`maxCloseMs=270`）、`7/7` 最终截图 QA PASS（含 `v7.3.0` 徽章、`左侧 A v`/`十六进制 v` 与 3 份浅色 HTML）、BC5 `/solo` 双边对照与 Inno Setup 封包。
+
+---
+
 ## v7.2.0（2026-12-22 · 构建号 `20261222_152000` · Tag `v7.2.0`）
 
 > 主题：**架构健康、编译期防线与全仓“真·0 残留”彻底清零（冻结新功能 · 390 生产文件 `≤ 1,200` 行 · 185 头文件 `≤ 300` 行且全量登记 · 7 大历史类全部 `≤ 2,500` 行 · 11/11 嵌入式页 `QWidget` · 18/18 棘轮归零 · 0 门禁豁免 · 0 自研 Qt 私有 ZIP 头）**

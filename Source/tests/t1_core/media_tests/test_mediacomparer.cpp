@@ -760,6 +760,28 @@ int main(int argc, char* argv[])
                                  && mkvRes.left.fields.value(QString::fromUtf8("MKV/视频/分辨率")) == QStringLiteral("1920×1080")
                                  && mkvRes.right.fields.value(QString::fromUtf8("MKV/视频/分辨率")) == QStringLiteral("1280×1080"),
                              "MKV EBML parser should decode title, codec, and resolution differences");
+
+        // 4. v7.7.1 P1 adversarial regression: GBK-encoded WAV LIST/INFO must decode Chinese cleanly without mojibake
+        QByteArray gbkWavFmt;
+        appendLittleEndian16(&gbkWavFmt, 1);
+        appendLittleEndian16(&gbkWavFmt, 2);
+        appendLittleEndian32(&gbkWavFmt, 44100);
+        appendLittleEndian32(&gbkWavFmt, 176400);
+        appendLittleEndian16(&gbkWavFmt, 4);
+        appendLittleEndian16(&gbkWavFmt, 16);
+        QByteArray gbkInfo("INFO", 4);
+        gbkInfo += waveChunk("INAM", QByteArray::fromHex("B2E2CAD4B8E8C7FA") + '\0'); // "测试歌曲" in GBK
+        QByteArray gbkChunks = waveChunk("fmt ", gbkWavFmt) + waveChunk("data", QByteArray(1024, '\0')) + waveChunk("LIST", gbkInfo);
+        QByteArray gbkWav("RIFF", 4);
+        appendLittleEndian32(&gbkWav, 4 + gbkChunks.size());
+        gbkWav += QByteArray("WAVE", 4) + gbkChunks;
+        const QString gbkWavPath = directory.filePath(QStringLiteral("gbk_info.wav"));
+        failures += !require(writeFile(gbkWavPath, gbkWav), "GBK WAV fixture should be written");
+        const auto gbkWavRes = mediacompare::compareMediaTags(gbkWavPath, gbkWavPath);
+        failures += !require(gbkWavRes.ok && gbkWavRes.equal
+                                 && gbkWavRes.left.fields.value(QStringLiteral("WAV/INFO/INAM"))
+                                        == QString::fromUtf8("测试歌曲"),
+                             "TagLib WAV LIST/INFO custom StringHandler must decode GBK Chinese cleanly");
     }
 
     if (failures == 0) {

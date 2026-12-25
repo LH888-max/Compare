@@ -1,0 +1,154 @@
+{
+  "version": "v7.7.1",
+  "description": "Compare v7.7.1 内部架构纯化与开源底座彻底重构总账单（21 项可机检项，P0 锁定基线，P4 全清零）",
+  "baselineCapturedAt": "2026-12-25T08:58:15+08:00",
+  "items": [
+    {
+      "id": "p1_external_tar_exe",
+      "phase": "P1",
+      "title": "移除外部 tar.exe 进程依赖（替换为静态 libarchive）",
+      "baseline": 1,
+      "target": 0
+    },
+    {
+      "id": "p1_external_winsqlite3",
+      "phase": "P1",
+      "title": "移除外部 winsqlite3.dll 动态加载依赖（替换为静态 SQLite）",
+      "baseline": 1,
+      "target": 0
+    },
+    {
+      "id": "p1_third_party_oss_adoption",
+      "phase": "P1",
+      "title": "9 个开源库纯源码静态编入 Source/src/third_party/",
+      "baseline": 9,
+      "target": 0
+    },
+    {
+      "id": "p2_header_only_split",
+      "phase": "P2",
+      "title": "大纯头文件拆分声明与实现到 .cpp",
+      "baseline": 5,
+      "target": 0
+    },
+    {
+      "id": "p2_src_qsettings",
+      "phase": "P2",
+      "title": "无 UI 核心层 Source/src/ 剥离 QSettings（仅保留 settingsstore）",
+      "baseline": 4,
+      "target": 0
+    },
+    {
+      "id": "p2_dead_compat_controls",
+      "phase": "P2",
+      "title": "清理死兼容控件、旧设置键与废弃别名",
+      "baseline": 14,
+      "target": 0
+    },
+    {
+      "id": "p2_single_source_contracts",
+      "phase": "P2",
+      "title": "appidentity/workflowid/formatutils/isDarkPalette 单一真源",
+      "baseline": 8,
+      "target": 0
+    },
+    {
+      "id": "p2_unbounded_readall",
+      "phase": "P2",
+      "title": "封堵无上限 file.readAll() 读取（改为有界读取）",
+      "baseline": 16,
+      "target": 0
+    },
+    {
+      "id": "p2_raw_delete",
+      "phase": "P2",
+      "title": "清零业务代码中的裸 delete / delete[]",
+      "baseline": 52,
+      "target": 0
+    },
+    {
+      "id": "p2_raw_win32_handles",
+      "phase": "P2",
+      "title": "清零业务代码中的裸 Win32 句柄释放（统一 RAII）",
+      "baseline": 3,
+      "target": 0
+    },
+    {
+      "id": "p2_qt_container_detach",
+      "phase": "P2",
+      "title": "消除非 const Qt 容器范围 for 遍历 detach",
+      "baseline": 4,
+      "target": 0
+    },
+    {
+      "id": "p2_cli_org_name_bug",
+      "phase": "P2",
+      "title": "修复 CLI 入口缺失 setOrganizationName 的 Bug",
+      "baseline": 1,
+      "target": 0
+    },
+    {
+      "id": "p2_hotspot_over_1050",
+      "phase": "P2",
+      "title": "全库 >1,050 行实现热点压回 800-950 行",
+      "baseline": 18,
+      "target": 0
+    },
+    {
+      "id": "p2_ops_fake_split",
+      "phase": "P2",
+      "title": "消灭 *_ops.cpp 假拆文件",
+      "baseline": 1,
+      "target": 0
+    },
+    {
+      "id": "p2_hexview_class_size",
+      "phase": "P2",
+      "title": "HexViewWidget 实现总行数压降至 <=1,800 行",
+      "baseline": 252,
+      "target": 0
+    },
+    {
+      "id": "p2_core_deprecated_macro",
+      "phase": "P2",
+      "title": "核心层 6 库补齐 QT_DISABLE_DEPRECATED_BEFORE 宏",
+      "baseline": 6,
+      "target": 0
+    },
+    {
+      "id": "p2_qml_font_and_syntax_theme",
+      "phase": "P2",
+      "title": "QML 10px 过小字号升至 11px & 语法色入 apptheme",
+      "baseline": 2,
+      "target": 0
+    },
+    {
+      "id": "p3_workflow_page_rename",
+      "phase": "P3",
+      "title": "10 个内嵌工作流页正名 *Page",
+      "baseline": 10,
+      "target": 0
+    },
+    {
+      "id": "p3_src_subdirs_and_algo_split",
+      "phase": "P3",
+      "title": "Source/src/ 扁平源码归入 9 业务子目录 + 算法库拆分",
+      "baseline": 183,
+      "target": 0
+    },
+    {
+      "id": "p3_guards_and_ci_upgrade",
+      "phase": "P3",
+      "title": "一次性升级 legacy_guards.cmake、guard_selftest 与 CI 校验",
+      "baseline": 4,
+      "target": 0
+    },
+    {
+      "id": "p4_test_legacy_signal_macro",
+      "phase": "P4",
+      "title": "清零测试中旧式 SIGNAL()/SLOT() 宏",
+      "baseline": 2,
+      "target": 0
+    }
+  ]
+}

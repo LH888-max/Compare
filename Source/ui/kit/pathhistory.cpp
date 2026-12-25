@@ -62,6 +62,21 @@ void record(const QString& bucket, const QString& path)
     saveBucket(bucket, items);
 }
 
+void recordForEdit(QLineEdit* edit, const QString& path)
+{
+    if (!edit) return;
+    const QString bucket = edit->property("bfcPathHistoryBucket").toString();
+    if (bucket.isEmpty()) return;
+    const QString target = path.trimmed().isEmpty() ? edit->text().trimmed() : path.trimmed();
+    if (target.isEmpty() || !QFileInfo::exists(target)) return;
+    record(bucket, target);
+    if (auto* completer = edit->completer()) {
+        if (auto* model = qobject_cast<QStringListModel*>(completer->model())) {
+            model->setStringList(loadBucket(bucket));
+        }
+    }
+}
+
 void install(QLineEdit* edit, const QString& bucket)
 {
     if (!edit || edit->property("bfcPathHistoryInstalled").toBool()) return;
@@ -69,6 +84,7 @@ void install(QLineEdit* edit, const QString& bucket)
     const QString key = bucket.trimmed().isEmpty()
         ? (edit->objectName().isEmpty() ? QStringLiteral("global") : edit->objectName())
         : bucket.trimmed();
+    edit->setProperty("bfcPathHistoryBucket", key);
 
     auto* model = new QStringListModel(loadBucket(key), edit);
     auto* completer = new QCompleter(model, edit);
@@ -78,7 +94,7 @@ void install(QLineEdit* edit, const QString& bucket)
     edit->setCompleter(completer);
 
     QAction* dropAction = edit->addAction(
-        apptheme::icon(apptheme::IconId::Sessions), QLineEdit::TrailingPosition);
+        apptheme::icon(apptheme::IconId::ChevronDown), QLineEdit::TrailingPosition);
     dropAction->setObjectName(QStringLiteral("pathHistoryAction"));
     dropAction->setToolTip(QString::fromUtf8("最近路径历史"));
     dropAction->setVisible(true);
@@ -91,16 +107,28 @@ void install(QLineEdit* edit, const QString& bucket)
         if (!safeModel) return;
         const QStringList items = loadBucket(key);
         safeModel->setStringList(items);
-        if (safeAction) safeAction->setVisible(true);
+        if (safeAction) {
+            safeAction->setIcon(apptheme::icon(apptheme::IconId::ChevronDown));
+            safeAction->setVisible(true);
+        }
     };
 
-    QObject::connect(edit, &QLineEdit::editingFinished, edit, [key, safeEdit, refreshModel]() {
+    const auto recordCurrent = [key, safeEdit, refreshModel]() {
         if (!safeEdit) return;
         const QString txt = safeEdit->text().trimmed();
-        if (!txt.isEmpty() && QFileInfo::exists(txt)) {
-            record(key, txt);
-            refreshModel();
+        if (txt.isEmpty() || !QFileInfo::exists(txt)) return;
+        if (safeEdit->property("bfcPathHistoryLastRecorded").toString().compare(txt, Qt::CaseInsensitive) == 0) {
+            return;
         }
+        safeEdit->setProperty("bfcPathHistoryLastRecorded", txt);
+        record(key, txt);
+        refreshModel();
+    };
+    QObject::connect(edit, &QLineEdit::editingFinished, edit, recordCurrent);
+    QObject::connect(edit, &QLineEdit::returnPressed, edit, recordCurrent);
+    QObject::connect(edit, &QLineEdit::textChanged, edit, [safeEdit, recordCurrent](const QString& txt) {
+        if (!safeEdit || safeEdit->hasFocus()) return;
+        if (txt.trimmed().size() >= 3) recordCurrent();
     });
 
     QObject::connect(dropAction, &QAction::triggered, edit, [key, safeEdit, refreshModel]() {

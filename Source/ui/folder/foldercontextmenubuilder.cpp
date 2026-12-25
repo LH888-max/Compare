@@ -3,6 +3,7 @@
 #include "folderresultmodel.h"
 #include "foldertreecontroller.h"
 #include "pairedresultview.h"
+#include "winhandle.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -16,6 +17,44 @@
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shlobj.h>
+#endif
+
+namespace {
+
+void invokeOpenWithDialog(QWidget* parentWidget, const QString& filePath)
+{
+    if (filePath.isEmpty() || !QFileInfo::exists(filePath)) return;
+#ifdef Q_OS_WIN
+    using OpenWithFn = HRESULT (WINAPI*)(HWND, const OPENASINFO*);
+    winraii::ScopedLibrary shell32 = winraii::ScopedLibrary::loadSystem(L"shell32.dll");
+    if (shell32) {
+        auto* fn = reinterpret_cast<OpenWithFn>(GetProcAddress(shell32.get(), "SHOpenWithDialog"));
+        if (fn) {
+            const std::wstring wpath = QDir::toNativeSeparators(filePath).toStdWString();
+            OPENASINFO info = {};
+            info.pcszFile = wpath.c_str();
+            info.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_EXEC;
+            const HWND hwnd = parentWidget && parentWidget->window()
+                ? reinterpret_cast<HWND>(parentWidget->window()->winId()) : nullptr;
+            const HRESULT hr = fn(hwnd, &info);
+            if (SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+                return;
+            }
+        }
+    }
+    QProcess::startDetached(QStringLiteral("rundll32.exe"),
+                            {QStringLiteral("shell32.dll,OpenAs_RunDLL"),
+                             QDir::toNativeSeparators(filePath)});
+#else
+    Q_UNUSED(parentWidget);
+#endif
+}
+
+} // namespace
 
 using namespace foldercommon;
 
@@ -90,6 +129,20 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
             ensureRowSelected(row);
             if (cb.copyLeft) cb.copyLeft();
         });
+        QAction* copyDirExtAct = menu.addAction(text("复制到外部文件夹..."));
+        copyDirExtAct->setObjectName(QStringLiteral("folderCopyToExternalAction"));
+        copyDirExtAct->setEnabled(!isBusy && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
+        connect(copyDirExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.copyToExternal) cb.copyToExternal(viewSide == 2);
+        });
+        QAction* moveDirExtAct = menu.addAction(text("移动到外部文件夹..."));
+        moveDirExtAct->setObjectName(QStringLiteral("folderMoveToExternalAction"));
+        moveDirExtAct->setEnabled(!isBusy && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
+        connect(moveDirExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.moveToExternal) cb.moveToExternal(viewSide == 2);
+        });
         QString cleanDirRel = QDir::fromNativeSeparators(dirRel).trimmed();
         while (cleanDirRel.startsWith(QLatin1Char('/'))) cleanDirRel.remove(0, 1);
         while (cleanDirRel.endsWith(QLatin1Char('/'))) cleanDirRel.chop(1);
@@ -161,7 +214,10 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     QAction* refreshFileAct = menu.addAction(text("局部刷新此文件"));
     refreshFileAct->setEnabled(!isBusy && !isVirtualPath(entry.leftPath) && !isVirtualPath(entry.rightPath));
     connect(refreshFileAct, &QAction::triggered, this, [cb, entry]() {
-        if (cb.refreshRelativePaths) cb.refreshRelativePaths({entry.relativePath}, {});
+        if (!cb.refreshRelativePaths) return;
+        QStringList rels{entry.relativePath};
+        if (!entry.rightRelativePath.isEmpty()) rels.append(entry.rightRelativePath);
+        cb.refreshRelativePaths(rels, {});
     });
     menu.addSeparator();
     QAction* toRightAct = menu.addAction(text("复制到右侧 (Ctrl+Alt+Right)"));
@@ -187,6 +243,22 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     connect(moveLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.moveLeft) cb.moveLeft();
+    });
+    QAction* copyExtAct = menu.addAction(text("复制到外部文件夹..."));
+    copyExtAct->setObjectName(QStringLiteral("folderCopyToExternalAction"));
+    copyExtAct->setEnabled(!isBusy && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
+                                       || (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))));
+    connect(copyExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.copyToExternal) cb.copyToExternal(viewSide == 2);
+    });
+    QAction* moveExtAct = menu.addAction(text("移动到外部文件夹..."));
+    moveExtAct->setObjectName(QStringLiteral("folderMoveToExternalAction"));
+    moveExtAct->setEnabled(!isBusy && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
+                                       || (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))));
+    connect(moveExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.moveToExternal) cb.moveToExternal(viewSide == 2);
     });
     QAction* delLeftAct = menu.addAction(text("删除左侧选中项..."));
     delLeftAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
@@ -237,6 +309,12 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     });
     const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
         ? entry.rightPath : (!entry.leftPath.isEmpty() ? entry.leftPath : entry.rightPath);
+    QAction* openWithAct = menu.addAction(text("使用外部程序打开..."));
+    openWithAct->setObjectName(QStringLiteral("folderOpenWithAction"));
+    openWithAct->setEnabled(!revealPath.isEmpty() && !isVirtualPath(revealPath) && QFileInfo::exists(revealPath));
+    connect(openWithAct, &QAction::triggered, this, [pairedResults, revealPath]() {
+        invokeOpenWithDialog(pairedResults, revealPath);
+    });
     QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
     revealAct->setEnabled(!revealPath.isEmpty() && !isVirtualPath(revealPath));
     connect(revealAct, &QAction::triggered, this, [revealPath]() {
@@ -344,12 +422,21 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {QString(), nullptr, printPreviewAction},
                           {QString(), nullptr, exportPdfAction}};
 
+    auto* selectDiffAct = new QAction(text("选中全部差异项"), actionOwner);
+    selectDiffAct->setObjectName(QStringLiteral("folderSelectDifferencesAction"));
+    connect(selectDiffAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectDifferences) cb.selectDifferences(); });
+    auto* selectAllNewerAct = new QAction(text("选中全部较新项"), actionOwner);
+    selectAllNewerAct->setObjectName(QStringLiteral("folderSelectAllNewerAction"));
+    connect(selectAllNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectAllNewer) cb.selectAllNewer(); });
     auto* selectLeftNewerAct = new QAction(text("选中左侧较新文件"), actionOwner);
     selectLeftNewerAct->setObjectName(QStringLiteral("folderSelectLeftNewerAction"));
     connect(selectLeftNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(false); });
     auto* selectRightNewerAct = new QAction(text("选中右侧较新文件"), actionOwner);
     selectRightNewerAct->setObjectName(QStringLiteral("folderSelectRightNewerAction"));
     connect(selectRightNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(true); });
+    auto* selectAllOrphanAct = new QAction(text("选中全部孤立项"), actionOwner);
+    selectAllOrphanAct->setObjectName(QStringLiteral("folderSelectAllOrphansAction"));
+    connect(selectAllOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectAllOrphans) cb.selectAllOrphans(); });
     auto* selectLeftOrphanAct = new QAction(text("选中左侧孤立项"), actionOwner);
     selectLeftOrphanAct->setObjectName(QStringLiteral("folderSelectLeftOrphansAction"));
     connect(selectLeftOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectOrphans) cb.selectOrphans(false); });
@@ -366,8 +453,11 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {text("重命名左侧"), c.renameLeftButton},
                           {text("重命名右侧"), c.renameRightButton},
                           {text("修改时间 (Touch)..."), c.touchButton},
+                          {QString(), nullptr, selectDiffAct},
+                          {QString(), nullptr, selectAllNewerAct},
                           {QString(), nullptr, selectLeftNewerAct},
                           {QString(), nullptr, selectRightNewerAct},
+                          {QString(), nullptr, selectAllOrphanAct},
                           {QString(), nullptr, selectLeftOrphanAct},
                           {QString(), nullptr, selectRightOrphanAct}};
 
@@ -406,6 +496,15 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
     auto* rightNewerAct = new QAction(text("仅右侧较新"), shell);
     connect(rightNewerAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(7); });
 
+    auto* ignoreStructAct = new QAction(text("忽略文件夹结构（扁平对比）"), shell);
+    ignoreStructAct->setObjectName(QStringLiteral("folderIgnoreStructureAction"));
+    ignoreStructAct->setCheckable(true);
+    ignoreStructAct->setToolTip(text("忽略子目录层级，按纯文件名跨目录配对并扁平展示所有文件"));
+    connect(ignoreStructAct, &QAction::toggled, actionOwner, [cb](bool checked) {
+        if (cb.toggleIgnoreStructure) cb.toggleIgnoreStructure(checked);
+    });
+    outRefs->ignoreStructureAction = ignoreStructAct;
+
     shellCommands.view = {{text("全部"), nullptr, outRefs->filterActions[0]},
                           {text("差异"), nullptr, outRefs->filterActions[1]},
                           {text("相同"), nullptr, outRefs->filterActions[2]},
@@ -414,10 +513,18 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {QString(), nullptr, readErrAct},
                           {QString(), nullptr, leftNewerAct},
                           {QString(), nullptr, rightNewerAct},
-                          {text("结构"), c.structureButton}, {text("展开全部"), c.expandButton},
+                          {text("结构"), c.structureButton},
+                          {QString(), nullptr, ignoreStructAct},
+                          {text("展开全部"), c.expandButton},
                           {text("折叠全部"), c.collapseButton}, {text("刷新"), c.refreshButton},
                           {QString(), nullptr, refreshSelectedAction}};
+    auto* advFilterMenuAct = new QAction(text("高级过滤（大小 / 日期 / 属性）..."), actionOwner);
+    advFilterMenuAct->setObjectName(QStringLiteral("folderAdvancedFilterMenuAction"));
+    connect(advFilterMenuAct, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.editAdvancedFilters) cb.editAdvancedFilters();
+    });
     shellCommands.tools = {{text("高级规则"), c.advancedButton}, {text("名称过滤"), c.filtersButton},
+                           {QString(), nullptr, advFilterMenuAct},
                            {text("文件夹同步"), c.syncButton}, {text("暂停/继续操作"), c.pauseOperationsButton},
                            {text("重试失败项"), c.retryOperationsButton}, {text("恢复未完成任务"), c.resumeOperationsButton},
                            {text("放弃恢复"), c.discardRecoveryButton}};

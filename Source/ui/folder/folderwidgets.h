@@ -9,6 +9,7 @@
 class FolderFilterBar;
 class PairedResultView;
 class ResponsiveCommandBar;
+class SessionRulesDialog;
 class QCheckBox;
 class QComboBox;
 class QHBoxLayout;
@@ -105,7 +106,11 @@ struct LayoutControls {
     QCheckBox* rulesStructuredCheck = nullptr;
     QLineEdit* rulesIgnoreRegexEdit = nullptr;
     QCheckBox* expandArchivesCheck = nullptr;
+    QCheckBox* compareAttributesCheck = nullptr;
+    QCheckBox* compareSymlinksCheck = nullptr;
+    QCheckBox* compareFileVersionsCheck = nullptr;
     QPushButton* alignOverridesButton = nullptr;
+    QPushButton* advancedFiltersButton = nullptr;
     QPushButton* startButton = nullptr;
     QPushButton* cancelButton = nullptr;
     QPushButton* allButton = nullptr;
@@ -137,6 +142,8 @@ struct LayoutControls {
     QPushButton* retryOperationsButton = nullptr;
     QPushButton* resumeOperationsButton = nullptr;
     QPushButton* discardRecoveryButton = nullptr;
+    SessionRulesDialog* rulesDialog = nullptr;
+    QCheckBox* ignoreFolderStructureCheck = nullptr;
 };
 
 void configureControlDefaults(const LayoutControls& c);

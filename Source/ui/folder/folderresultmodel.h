@@ -5,7 +5,6 @@
 #include "foldersync.h"
 
 #include <QAbstractTableModel>
-#include <QDateTime>
 #include <QHash>
 #include <QSet>
 #include <QString>
@@ -32,32 +31,6 @@ inline QStringList splitPatterns(const QString& value)
         }
     }
     return patterns;
-}
-
-inline QString formatSize(qint64 bytes)
-{
-    if (bytes < 0) {
-        return text("-");
-    }
-    const double value = static_cast<double>(bytes);
-    if (bytes >= 1024ll * 1024ll * 1024ll) {
-        return QString::number(value / 1024.0 / 1024.0 / 1024.0, 'f', 2) + text(" GB");
-    }
-    if (bytes >= 1024ll * 1024ll) {
-        return QString::number(value / 1024.0 / 1024.0, 'f', 2) + text(" MB");
-    }
-    if (bytes >= 1024ll) {
-        return QString::number(value / 1024.0, 'f', 2) + text(" KB");
-    }
-    return QString::number(bytes) + text(" B");
-}
-
-inline QString formatTime(qint64 modifiedMs)
-{
-    return modifiedMs < 0
-        ? text("-")
-        : QDateTime::fromMSecsSinceEpoch(modifiedMs)
-              .toString(text("yyyy-MM-dd HH:mm:ss"));
 }
 
 bool isVirtualPath(const QString& path);

@@ -1,11 +1,12 @@
 #include "comparewindow.h"
+#include "appidentity.h"
+#include "apptheme.h"
 #include "appversion.h"
 #include "commandline.h"
 #include "crashdump.h"
 #include "explorerintegration.h"
 #include "settingsstore.h"
 #include "winhandle.h"
-#include "workflowux.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -60,8 +61,10 @@ int main(int argc, char* argv[])
     const bool explorerShellRequest = hasExplorerOption(argc, argv);
     if (!explorerShellRequest && commandline::isCliRequest(argc, argv)) {
         QCoreApplication app(argc, argv);
-        QCoreApplication::setApplicationName(QStringLiteral("Compare"));
+        QCoreApplication::setOrganizationName(QString::fromLatin1(appidentity::kOrganization));
+        QCoreApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
         QCoreApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+        settingsstore::installExternalConverterBackend();
         QTextStream output(stdout, QIODevice::WriteOnly);
         QTextStream errorOutput(stderr, QIODevice::WriteOnly);
         output.setEncoding(QStringConverter::Utf8);
@@ -69,14 +72,15 @@ int main(int argc, char* argv[])
         return commandline::run(QCoreApplication::arguments(), &output, &errorOutput);
     }
     QApplication app(argc, argv);
-    QApplication::setOrganizationName(QString::fromLatin1(settingsstore::kOrganization));
-    QApplication::setApplicationName(QString::fromLatin1(settingsstore::kApplication));
-    QApplication::setApplicationDisplayName(QString::fromLatin1(settingsstore::kApplication));
+    QApplication::setOrganizationName(QString::fromLatin1(appidentity::kOrganization));
+    QApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
+    QApplication::setApplicationDisplayName(QString::fromLatin1(appidentity::kDisplayName));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+    settingsstore::installExternalConverterBackend();
 
 #ifdef Q_OS_WIN
     const ScopedCrashDumpGuard crashDumpGuard;
-    const winraii::ScopedNamedMutex appMutex(L"CompareAppMutex_7E8E6F2B");
+    const winraii::ScopedNamedMutex appMutex(appidentity::kAppMutexName);
 #endif
 
     QTranslator qtTranslator;
@@ -98,11 +102,12 @@ int main(int argc, char* argv[])
     if (explorerShellRequest) {
         {
 #ifdef Q_OS_WIN
-            const winraii::ScopedNamedMutex shellMutex(L"CompareShellPairMutex_7E8E6F2B", 3000);
+            const winraii::ScopedNamedMutex shellMutex(appidentity::kShellPairMutexName, 3000);
 #endif
             QSettings settings = settingsstore::open();
+            settingsstore::SettingsKeyValueStore store(&settings);
             explorerResult = explorerintegration::handleStartupArguments(
-                QCoreApplication::arguments().mid(1), &settings);
+                QCoreApplication::arguments().mid(1), &store);
         }
         if (explorerResult.outcome == explorerintegration::Outcome::Error) {
             QMessageBox::critical(nullptr,
@@ -115,7 +120,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    workflowux::configureApplicationFont(app);
+    apptheme::applyApplicationStyle(app);
     app.setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
 
     CompareWindow window;

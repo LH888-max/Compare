@@ -14,14 +14,25 @@ DropOverlay::DropOverlay(QWidget* parent)
     hide();
 }
 
-void DropOverlay::showForPosition(const QPoint& localPos, int urlCount)
+void DropOverlay::showForPosition(const QPoint& localPos,
+                                  int urlCount,
+                                  int zoneCount,
+                                  const QRect& targetRect)
 {
-    if (parentWidget()) {
+    if (targetRect.isValid()) {
+        setGeometry(targetRect);
+    } else if (parentWidget()) {
         setGeometry(parentWidget()->rect());
     }
     urlCount_ = qMax(1, urlCount);
+    zoneCount_ = (zoneCount == 3) ? 3 : 2;
     if (urlCount_ >= 2) {
         activeSide_ = 0;
+    } else if (zoneCount_ == 3) {
+        const int third = qMax(1, width() / 3);
+        if (localPos.x() < third) activeSide_ = 1;
+        else if (localPos.x() < third * 2) activeSide_ = 3;
+        else activeSide_ = 2;
     } else {
         activeSide_ = localPos.x() < (width() / 2) ? 1 : 2;
     }
@@ -46,17 +57,14 @@ void DropOverlay::paintEvent(QPaintEvent*)
 
     const bool dark = apptheme::isDark();
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    QColor scrim = dark ? QColor(12, 15, 22, 148) : QColor(248, 250, 252, 168);
+    QColor scrim = tk.canvas;
+    scrim.setAlpha(dark ? 156 : 176);
     p.fillRect(rect(), scrim);
 
     const int margin = 16;
     const int gap = 14;
-    const int halfW = (width() - margin * 2 - gap) / 2;
     const int h = height() - margin * 2;
-    if (halfW <= 40 || h <= 40) return;
-
-    const QRect leftBox(margin, margin, halfW, h);
-    const QRect rightBox(margin + halfW + gap, margin, halfW, h);
+    if (h <= 40) return;
 
     const auto drawZone = [&](const QRect& box, const QString& title, const QString& sub, bool active) {
         QColor fill = active ? tk.accentSoft : tk.surface;
@@ -81,6 +89,26 @@ void DropOverlay::paintEvent(QPaintEvent*)
         p.drawText(box.adjusted(12, 26, -12, 0), Qt::AlignCenter, sub);
     };
 
+    if (zoneCount_ == 3) {
+        const int colW = (width() - margin * 2 - gap * 2) / 3;
+        if (colW <= 40) return;
+        const QRect leftBox(margin, margin, colW, h);
+        const QRect baseBox(margin + colW + gap, margin, colW, h);
+        const QRect rightBox(margin + (colW + gap) * 2, margin, colW, h);
+        const QString sub = urlCount_ >= 3
+            ? QString::fromUtf8("松开即可自动载入三方合并（左 / 基准 / 右）")
+            : (urlCount_ == 2 ? QString::fromUtf8("松开即可自动载入左右两侧")
+                              : QString::fromUtf8("松开以载入到此槽位"));
+        drawZone(leftBox, QString::fromUtf8("左侧 A"), sub, activeSide_ == 0 || activeSide_ == 1);
+        drawZone(baseBox, QString::fromUtf8("基准 Base"), sub, activeSide_ == 0 || activeSide_ == 3);
+        drawZone(rightBox, QString::fromUtf8("右侧 B"), sub, activeSide_ == 0 || activeSide_ == 2);
+        return;
+    }
+
+    const int halfW = (width() - margin * 2 - gap) / 2;
+    if (halfW <= 40) return;
+    const QRect leftBox(margin, margin, halfW, h);
+    const QRect rightBox(margin + halfW + gap, margin, halfW, h);
     const bool leftActive = (activeSide_ == 0 || activeSide_ == 1);
     const bool rightActive = (activeSide_ == 0 || activeSide_ == 2);
     const QString sub = urlCount_ >= 2

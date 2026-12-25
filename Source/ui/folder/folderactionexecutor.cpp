@@ -9,11 +9,13 @@
 #include "foldersync.h"
 #include "foldertouchdialog.h"
 #include "foldertreecontroller.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QHash>
 #include <QInputDialog>
@@ -118,6 +120,8 @@ void FolderActionExecutor::startCopy(bool toRight)
         const QString source = toRight ? entry.leftPath : entry.rightPath;
         const QString existingTarget = toRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) continue;
+        const QString targetRel = (toRight && !entry.rightRelativePath.isEmpty())
+            ? entry.rightRelativePath : entry.relativePath;
 
         QString srcArch, srcInner;
         const bool srcVirt = splitVirtualArchivePath(source, &srcArch, &srcInner);
@@ -125,7 +129,7 @@ void FolderActionExecutor::startCopy(bool toRight)
         bool dstVirt = splitVirtualArchivePath(existingTarget, &dstArch, &dstInner);
         if (!dstVirt) {
             dstVirt = resolveTargetArchiveInRoot(
-                toRight ? rightRoot : leftRoot, entry.relativePath, &dstArch, &dstInner);
+                toRight ? rightRoot : leftRoot, targetRel, &dstArch, &dstInner);
         }
         if (srcVirt || dstVirt) {
             VirtualArchiveCopyOp aop;
@@ -133,9 +137,12 @@ void FolderActionExecutor::startCopy(bool toRight)
             aop.dstIsArchive = dstVirt;
             aop.srcPath = srcVirt ? srcArch : source;
             aop.srcInner = srcInner;
-            aop.dstPath = dstVirt ? dstArch : QDir(toRight ? rightRoot : leftRoot).filePath(entry.relativePath);
+            aop.dstPath = dstVirt ? dstArch
+                                  : (!existingTarget.isEmpty()
+                                         ? existingTarget
+                                         : QDir(toRight ? rightRoot : leftRoot).filePath(targetRel));
             aop.dstInner = dstInner;
-            aop.relPath = entry.relativePath;
+            aop.relPath = targetRel;
             archiveOps.append(aop);
             continue;
         }
@@ -143,8 +150,10 @@ void FolderActionExecutor::startCopy(bool toRight)
         folderoperation::Operation operation;
         operation.type = folderoperation::CopyFile;
         operation.sourcePath = source;
-        operation.destinationPath = QDir(toRight ? rightRoot : leftRoot).filePath(entry.relativePath);
-        operation.relativePath = entry.relativePath;
+        operation.destinationPath = !existingTarget.isEmpty()
+            ? existingTarget
+            : QDir(toRight ? rightRoot : leftRoot).filePath(targetRel);
+        operation.relativePath = targetRel;
         operation.expectedSize = toRight ? entry.leftSize : entry.rightSize;
         operation.expectedModifiedMs = toRight ? entry.leftModifiedMs : entry.rightModifiedMs;
         if (toRight) {
@@ -252,6 +261,156 @@ void FolderActionExecutor::startCopyOperations(
     startOperationPlan(plan, confirmationText, askConfirmation, true);
 }
 
+void FolderActionExecutor::startTransferToExternalFolder(bool moveAction, bool rightSide)
+{
+    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) return;
+    const QString title = moveAction
+        ? text("移动到外部文件夹（选择目标目录）")
+        : text("复制到外部文件夹（选择目标目录）");
+    const QString destFolder = QFileDialog::getExistingDirectory(ctx_.hostWidget, title);
+    if (destFolder.trimmed().isEmpty()) return;
+
+    QMessageBox box(ctx_.hostWidget);
+    box.setWindowTitle(moveAction ? text("移动到外部文件夹") : text("复制到外部文件夹"));
+    box.setText(text("目标文件夹：%1\n请选择导出目录结构方式：").arg(QDir::toNativeSeparators(destFolder)));
+    QPushButton* keepBtn = box.addButton(text("保留原目录结构"), QMessageBox::AcceptRole);
+    box.addButton(text("平铺到同一目录"), QMessageBox::ActionRole);
+    QPushButton* cancelBtn = box.addButton(text("取消"), QMessageBox::RejectRole);
+    box.setDefaultButton(keepBtn);
+    box.exec();
+    if (box.clickedButton() == cancelBtn || !box.clickedButton()) return;
+    const bool keepStructure = (box.clickedButton() == keepBtn);
+
+    QString err;
+    if (!transferSelectedToExternalFolder(destFolder, moveAction, rightSide, keepStructure, true, &err)
+        && !err.isEmpty()) {
+        QMessageBox::warning(ctx_.hostWidget,
+                             moveAction ? text("无法移动到外部文件夹") : text("无法复制到外部文件夹"),
+                             err);
+    }
+}
+
+bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destFolder,
+                                                            bool moveAction,
+                                                            bool rightSide,
+                                                            bool keepStructure,
+                                                            bool askConfirmation,
+                                                            QString* error)
+{
+    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) {
+        if (error) *error = text("当前文件夹任务正在运行，请等待结束后重试。");
+        return false;
+    }
+    const QString cleanDest = QDir::cleanPath(destFolder.trimmed());
+    if (cleanDest.isEmpty()) {
+        if (error) *error = text("目标文件夹路径为空。");
+        return false;
+    }
+    const QFileInfo destInfo(cleanDest);
+    if (destInfo.exists() && !destInfo.isDir()) {
+        if (error) *error = text("目标路径已存在且不是文件夹：%1").arg(cleanDest);
+        return false;
+    }
+    if (!destInfo.exists() && !QDir().mkpath(cleanDest)) {
+        if (error) *error = text("无法创建目标文件夹：%1").arg(cleanDest);
+        return false;
+    }
+
+    const auto& entries = ctx_.tree->entries();
+    const QVector<int> sel = ctx_.tree->selectedIndices();
+    bool effectiveRight = rightSide;
+    if (sel.size() == 1 && sel.first() >= 0 && sel.first() < entries.size()) {
+        const auto& single = entries.at(sel.first());
+        if (effectiveRight && single.rightPath.isEmpty() && !single.leftPath.isEmpty()) {
+            effectiveRight = false;
+        } else if (!effectiveRight && single.leftPath.isEmpty() && !single.rightPath.isEmpty()) {
+            effectiveRight = true;
+        }
+    }
+    folderoperation::Plan plan;
+    const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
+    plan.leftRoot = effectiveRight ? cleanDest : roots.first;
+    plan.rightRoot = effectiveRight ? roots.second : cleanDest;
+
+    QSet<QString> seenDestinations;
+    int skippedVirtual = 0;
+    for (int entryIndex : sel) {
+        if (entryIndex < 0 || entryIndex >= entries.size()) continue;
+        const foldercompare::FolderEntry& entry = entries.at(entryIndex);
+        if (entry.isDirectory) continue;
+        const QString source = effectiveRight ? entry.rightPath : entry.leftPath;
+        if (source.isEmpty()) continue;
+        if (isVirtualPath(source)) {
+            ++skippedVirtual;
+            continue;
+        }
+        const QString rel = (effectiveRight && !entry.rightRelativePath.isEmpty())
+            ? entry.rightRelativePath : entry.relativePath;
+        const QString targetRel = keepStructure ? rel : QFileInfo(source).fileName();
+        const QString dstPath = QDir::cleanPath(QDir(cleanDest).filePath(targetRel));
+        if (QString::compare(QDir::cleanPath(source), dstPath, Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        const QString dstKey = dstPath.toCaseFolded();
+        if (seenDestinations.contains(dstKey)) {
+            if (error) {
+                *error = text("平铺导出检测到重名文件冲突（%1），请改选“保留原目录结构”以避免相互覆盖。")
+                             .arg(QFileInfo(dstPath).fileName());
+            }
+            return false;
+        }
+        seenDestinations.insert(dstKey);
+
+        folderoperation::Operation op;
+        op.type = moveAction ? folderoperation::MoveFile : folderoperation::CopyFile;
+        op.sourcePath = source;
+        op.destinationPath = dstPath;
+        op.relativePath = targetRel;
+        op.expectedSize = effectiveRight ? entry.rightSize : entry.leftSize;
+        op.expectedModifiedMs = effectiveRight ? entry.rightModifiedMs : entry.leftModifiedMs;
+        const QFileInfo existingTarget(dstPath);
+        if (existingTarget.exists() && existingTarget.isFile()) {
+            op.targetSize = existingTarget.size();
+            op.targetModifiedMs = existingTarget.lastModified().toMSecsSinceEpoch();
+        } else {
+            op.targetSize = -1;
+            op.targetModifiedMs = -1;
+        }
+        plan.operations.append(op);
+    }
+
+    if (plan.operations.isEmpty()) {
+        if (error) {
+            *error = skippedVirtual > 0
+                ? text("选中项仅包含快照或压缩包内虚拟路径，暂不支持直接导出到外部文件夹。")
+                : text("当前选中项中没有可导出的本地文件。");
+        }
+        return false;
+    }
+
+    if (QFileInfo::exists(folderoperation::journalPath(plan.leftRoot, plan.rightRoot))) {
+        if (error) {
+            *error = text("当前目标文件夹存在未完成的文件操作恢复记录，请先恢复或放弃后再试。");
+        }
+        return false;
+    }
+
+    QString prepErr;
+    if (!folderoperation::preparePlan(&plan, &prepErr)) {
+        if (error) *error = prepErr;
+        return false;
+    }
+
+    const QString actionWord = moveAction ? text("移动") : text("复制");
+    const QString modeWord = keepStructure ? text("（保留目录结构）") : text("（平铺到目标目录）");
+    const QString confirmText = text("将安全%1 %2 个文件到外部文件夹%3：\n%4\n已存在的目标文件会被替换。是否继续？")
+        .arg(actionWord)
+        .arg(plan.operations.size())
+        .arg(modeWord, QDir::toNativeSeparators(cleanDest));
+    startOperationPlan(plan, confirmText, askConfirmation, false);
+    return true;
+}
+
 void FolderActionExecutor::startSelectedOperations(folderoperation::OperationType type,
                                                    bool onRight)
 {
@@ -284,8 +443,13 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
         operation.expectedSize = onRight ? entry.rightSize : entry.leftSize;
         operation.expectedModifiedMs = onRight ? entry.rightModifiedMs : entry.leftModifiedMs;
         if (type == folderoperation::MoveFile) {
-            operation.destinationPath = QDir(onRight ? roots.first : roots.second)
-                .filePath(entry.relativePath);
+            const QString targetRel = (!onRight && !entry.rightRelativePath.isEmpty())
+                ? entry.rightRelativePath : entry.relativePath;
+            const QString existingTarget = onRight ? entry.leftPath : entry.rightPath;
+            operation.destinationPath = !existingTarget.isEmpty()
+                ? existingTarget
+                : QDir(onRight ? roots.first : roots.second).filePath(targetRel);
+            operation.relativePath = targetRel;
             if (onRight) {
                 operation.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
                 operation.targetModifiedMs = entry.leftModifiedMs;
@@ -445,6 +609,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
             ctx_.logView->appendPlainText(text("  ... 其余 %1 项已省略显示").arg(suppressedItems));
         }
     }
+    if (ctx_.invalidateScanCache) ctx_.invalidateScanCache();
     auto pauseGate = std::make_shared<OperationPauseGate>();
     operationPause_ = pauseGate;
     auto planBox = std::make_shared<folderoperation::Plan>(plan);
@@ -540,226 +705,6 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
     if (ctx_.setRunning) ctx_.setRunning(true);
 }
 
-void FolderActionExecutor::renameSelected(bool onRight)
-{
-    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree || !ctx_.pairedResults
-        || !ctx_.pairedResults->leftView() || !ctx_.pairedResults->leftView()->selectionModel()) {
-        return;
-    }
-    const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
-    const auto& entries = ctx_.tree->entries();
-    QVector<foldercompare::FolderEntry> targets;
-    const QVector<int> sel = ctx_.tree->selectedIndices();
-    for (int entryIndex : sel) {
-        const foldercompare::FolderEntry& entry = entries.at(entryIndex);
-        const QString source = onRight ? entry.rightPath : entry.leftPath;
-        if (!source.isEmpty()) targets.append(entry);
-    }
-    if (targets.isEmpty()) {
-        QMessageBox::information(ctx_.hostWidget,
-                                 text("没有可重命名文件"),
-                                 text("所选结果在指定侧没有普通文件。"));
-        return;
-    }
-    if (targets.size() > 1) {
-        BatchRenameDialog dialog(targets, onRight, roots.first, roots.second, ctx_.hostWidget);
-        if (dialog.exec() != QDialog::Accepted) return;
-        startOperationPlan(dialog.plan(), QString(), false, true);
-        return;
-    }
-    const foldercompare::FolderEntry& entry = targets.first();
-    const QString source = onRight ? entry.rightPath : entry.leftPath;
-    bool accepted = false;
-    const QString currentName = QFileInfo(source).fileName();
-    const QString newName = QInputDialog::getText(
-        ctx_.hostWidget,
-        onRight ? text("重命名右侧文件") : text("重命名左侧文件"),
-        text("新文件名："),
-        QLineEdit::Normal,
-        currentName,
-        &accepted).trimmed();
-    if (!accepted) return;
-    QString nameError;
-    if (!folderrename::isValidName(newName, &nameError)) {
-        QMessageBox::warning(ctx_.hostWidget, text("文件名无效"), nameError);
-        return;
-    }
-    if (newName == currentName) {
-        QMessageBox::information(ctx_.hostWidget, text("文件名未变化"), text("新文件名与当前文件名相同。"));
-        return;
-    }
-    folderoperation::Plan plan;
-    plan.leftRoot = roots.first;
-    plan.rightRoot = roots.second;
-    folderoperation::Operation operation;
-    operation.type = folderoperation::RenameFile;
-    operation.sourcePath = source;
-    operation.destinationPath = QFileInfo(source).dir().filePath(newName);
-    operation.relativePath = entry.relativePath;
-    plan.operations.append(operation);
-    startOperationPlan(plan,
-                       text("将“%1”重命名为“%2”。\n目标已存在时会停止，不会覆盖。是否继续？")
-                           .arg(currentName, newName),
-                       true,
-                       true);
-}
-
-bool FolderActionExecutor::beginInlineRename(int row, bool onRight)
-{
-    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree || !ctx_.tree->model() || !ctx_.pairedResults) {
-        return false;
-    }
-    FolderResultModel* model = ctx_.tree->model();
-    const auto& entries = ctx_.tree->entries();
-    if (row < 0 || row >= model->rowCount()) return false;
-    const QModelIndex idx0 = model->index(row, 0);
-    const int entryIndex = idx0.data(Qt::UserRole).toInt();
-    if (entryIndex < 0 || entryIndex >= entries.size()) return false;
-    const foldercompare::FolderEntry& entry = entries.at(entryIndex);
-    if (entry.isDirectory) return false;
-    const QString targetPath = onRight ? entry.rightPath : entry.leftPath;
-    if (targetPath.isEmpty() || isVirtualPath(targetPath)) {
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("当前侧没有可原地重命名的本地文件。"));
-        return false;
-    }
-    QTableView* view = onRight ? ctx_.pairedResults->rightView() : ctx_.pairedResults->leftView();
-    if (!view) return false;
-    model->armInlineEdit(row, onRight ? 2 : 1);
-    const QModelIndex editIdx = model->index(row, 1);
-    view->setFocus();
-    view->setCurrentIndex(editIdx);
-    view->edit(editIdx);
-    if (!view->viewport() || !view->viewport()->findChild<QLineEdit*>()) {
-        model->disarmInlineEdit();
-        return false;
-    }
-    return true;
-}
-
-void FolderActionExecutor::commitInlineRename(int entryIndex, bool onRight, const QString& newName)
-{
-    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) return;
-    const auto& entries = ctx_.tree->entries();
-    if (entryIndex < 0 || entryIndex >= entries.size()) return;
-    const foldercompare::FolderEntry& entry = entries.at(entryIndex);
-    if (entry.isDirectory) return;
-    const QString source = onRight ? entry.rightPath : entry.leftPath;
-    if (source.isEmpty() || isVirtualPath(source)) return;
-    const QString currentName = QFileInfo(source).fileName();
-    const QString trimmed = newName.trimmed();
-    if (trimmed.isEmpty() || trimmed == currentName) return;
-
-    QString nameError;
-    if (!folderrename::isValidName(trimmed, &nameError)) {
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("重命名失败：") + nameError);
-        QMessageBox::warning(ctx_.hostWidget, text("文件名无效"), nameError);
-        return;
-    }
-    const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
-    folderoperation::Plan plan;
-    plan.leftRoot = roots.first;
-    plan.rightRoot = roots.second;
-    folderoperation::Operation op;
-    op.type = folderoperation::RenameFile;
-    op.sourcePath = source;
-    op.destinationPath = QFileInfo(source).dir().filePath(trimmed);
-    op.relativePath = entry.relativePath;
-    plan.operations.append(op);
-    startOperationPlan(plan, QString(), false, true);
-}
-
-void FolderActionExecutor::touchSelected()
-{
-    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) return;
-    const auto& entries = ctx_.tree->entries();
-    const QVector<int> indices = ctx_.tree->selectedIndices();
-    int fileCount = 0;
-    for (int idx : indices) {
-        if (idx >= 0 && idx < entries.size() && !entries.at(idx).isDirectory) ++fileCount;
-    }
-    if (fileCount == 0) {
-        QMessageBox::information(ctx_.hostWidget, text("修改时间戳与属性"),
-                                 text("请先选择至少一个文件条目（目录本身不支持批量修改时间戳）。"));
-        return;
-    }
-
-    FolderTouchDialog dlg(fileCount, ctx_.hostWidget);
-    if (dlg.exec() != QDialog::Accepted) return;
-    const FolderTouchOptions opts = dlg.options();
-    if (opts.timeAction == FolderTouchOptions::TimeAction::Keep
-        && opts.readOnlyAction == FolderTouchOptions::ReadOnlyAction::Keep) {
-        return;
-    }
-
-    int updated = 0;
-    QStringList errors;
-    QStringList touchedRels;
-    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    const bool affectLeft = opts.sideScope != FolderTouchOptions::SideScope::RightOnly;
-    const bool affectRight = opts.sideScope != FolderTouchOptions::SideScope::LeftOnly;
-
-    const auto applyToPath = [&](const QString& path, bool applyTime, qint64 targetMs) -> bool {
-        if (path.isEmpty()) return false;
-        bool changed = false;
-        QString err;
-        if (opts.readOnlyAction == FolderTouchOptions::ReadOnlyAction::ClearReadOnly) {
-            if (foldercompare::setFileReadOnly(path, false, &err)) changed = true;
-            else errors << err;
-        }
-        if (applyTime) {
-            if (foldercompare::touchFile(path, targetMs, &err)) changed = true;
-            else errors << err;
-        }
-        if (opts.readOnlyAction == FolderTouchOptions::ReadOnlyAction::SetReadOnly) {
-            if (foldercompare::setFileReadOnly(path, true, &err)) changed = true;
-            else errors << err;
-        }
-        return changed;
-    };
-
-    for (int idx : indices) {
-        if (idx < 0 || idx >= entries.size()) continue;
-        const foldercompare::FolderEntry& e = entries.at(idx);
-        if (e.isDirectory) continue;
-        bool entryChanged = false;
-        if (opts.timeAction == FolderTouchOptions::TimeAction::CopyLeftToRight) {
-            if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty() && e.leftModifiedMs >= 0) {
-                if (applyToPath(e.rightPath, true, e.leftModifiedMs)) { ++updated; entryChanged = true; }
-            }
-        } else if (opts.timeAction == FolderTouchOptions::TimeAction::CopyRightToLeft) {
-            if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty() && e.rightModifiedMs >= 0) {
-                if (applyToPath(e.leftPath, true, e.rightModifiedMs)) { ++updated; entryChanged = true; }
-            }
-        } else {
-            const bool applyTime = (opts.timeAction != FolderTouchOptions::TimeAction::Keep);
-            const qint64 targetMs = (opts.timeAction == FolderTouchOptions::TimeAction::SetCustom)
-                ? opts.customMs : nowMs;
-            if (affectLeft && !e.leftPath.isEmpty()) {
-                if (applyToPath(e.leftPath, applyTime, targetMs)) { ++updated; entryChanged = true; }
-            }
-            if (affectRight && !e.rightPath.isEmpty()) {
-                if (applyToPath(e.rightPath, applyTime, targetMs)) { ++updated; entryChanged = true; }
-            }
-        }
-        if (entryChanged && e.rightRelativePath.isEmpty()) {
-            touchedRels.append(e.relativePath);
-        }
-    }
-    if (!errors.isEmpty()) {
-        QMessageBox::warning(ctx_.hostWidget, text("部分时间戳/属性修改失败"),
-                             errors.mid(0, 5).join(QLatin1Char('\n')));
-    }
-    if (updated > 0) {
-        pendingPostRefreshStatus_ = text("已更新 %1 个文件的时间戳/属性").arg(updated);
-        const bool overridesEmpty = !ctx_.alignmentOverridesEmpty || ctx_.alignmentOverridesEmpty();
-        if (!touchedRels.isEmpty() && overridesEmpty && touchedRels.size() <= 200) {
-            if (ctx_.requestRefreshPaths) ctx_.requestRefreshPaths(touchedRels, {});
-        } else if (ctx_.requestCompare) {
-            ctx_.requestCompare();
-        }
-    }
-}
-
 void FolderActionExecutor::togglePause()
 {
     if (!operationTaskHost_ || !operationTaskHost_->isRunning() || !operationPause_) return;
@@ -807,8 +752,8 @@ void FolderActionExecutor::updateOperationProgress(quint64 operationsTotal,
                                            currentPath,
                                            QString::number(operationsCompleted),
                                            QString::number(operationsTotal),
-                                           formatSize(static_cast<qint64>(bytesCompleted)),
-                                           formatSize(static_cast<qint64>(bytesTotal))));
+                                           formatutils::formatBytes(static_cast<qint64>(bytesCompleted), formatutils::ByteUnitStyle::Short),
+                                           formatutils::formatBytes(static_cast<qint64>(bytesTotal), formatutils::ByteUnitStyle::Short)));
     }
 }
 
@@ -913,183 +858,3 @@ void FolderActionExecutor::updateRecoveryButtons()
     if (ctx_.discardButton) ctx_.discardButton->setEnabled(available);
 }
 
-bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString* error)
-{
-    if (ctx_.isBusy && ctx_.isBusy()) {
-        if (error) *error = text("父文件夹正在运行任务，请稍后再试。");
-        return false;
-    }
-    if (!ctx_.tree) {
-        if (error) *error = text("未初始化结果模型。");
-        return false;
-    }
-    const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
-    auto& entries = ctx_.tree->entries();
-    const QString normRel = QDir::fromNativeSeparators(relPath.trimmed());
-    int entryIndex = -1;
-    for (int i = 0; i < entries.size(); ++i) {
-        if (!entries.at(i).isDirectory
-            && QString::compare(QDir::fromNativeSeparators(entries.at(i).relativePath),
-                                normRel, Qt::CaseInsensitive) == 0) {
-            entryIndex = i;
-            break;
-        }
-    }
-    if (entryIndex < 0) {
-        if (error) *error = text("未在当前文件夹结果中找到目标文件。");
-        return false;
-    }
-    foldercompare::FolderEntry& entry = entries[entryIndex];
-    const QString source = toRight ? entry.leftPath : entry.rightPath;
-    if (source.isEmpty()) {
-        if (error) {
-            *error = toRight ? text("左侧不存在该文件，无法复制到右侧。")
-                             : text("右侧不存在该文件，无法复制到左侧。");
-        }
-        return false;
-    }
-    const QString dest = QDir(toRight ? roots.second : roots.first).filePath(entry.relativePath);
-    folderoperation::Plan plan;
-    plan.leftRoot = roots.first;
-    plan.rightRoot = roots.second;
-    folderoperation::Operation op;
-    op.type = folderoperation::CopyFile;
-    op.sourcePath = source;
-    op.destinationPath = dest;
-    op.relativePath = entry.relativePath;
-    op.expectedSize = toRight ? entry.leftSize : entry.rightSize;
-    op.expectedModifiedMs = toRight ? entry.leftModifiedMs : entry.rightModifiedMs;
-    if (toRight) {
-        op.targetSize = entry.rightPath.isEmpty() ? -1 : entry.rightSize;
-        op.targetModifiedMs = entry.rightModifiedMs;
-    } else {
-        op.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
-        op.targetModifiedMs = entry.leftModifiedMs;
-    }
-    plan.operations.append(op);
-    QString planError;
-    if (!folderoperation::preparePlan(&plan, &planError)) {
-        if (error) *error = planError;
-        return false;
-    }
-    const folderoperation::Result res = folderoperation::executePlan(&plan, QString(), 1024 * 1024);
-    if (!res.ok) {
-        if (error) *error = res.error.isEmpty() ? text("复制失败。") : res.error;
-        return false;
-    }
-    const QFileInfo dstInfo(dest);
-    if (toRight) {
-        entry.rightPath = dest;
-        entry.rightSize = dstInfo.size();
-        entry.rightModifiedMs = dstInfo.lastModified().toMSecsSinceEpoch();
-    } else {
-        entry.leftPath = dest;
-        entry.leftSize = dstInfo.size();
-        entry.leftModifiedMs = dstInfo.lastModified().toMSecsSinceEpoch();
-    }
-    entry.status = foldercompare::Equal;
-    entry.detail.clear();
-    ctx_.tree->model()->refreshModel();
-    ctx_.tree->refreshTable();
-    if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + (toRight ? text("子会话已复制到右侧：") : text("子会话已复制到左侧："))
-                                      + entry.relativePath);
-    }
-    return true;
-}
-
-QString FolderActionExecutor::resolveVirtualPath(const QString& rawPath,
-                                                 bool* isSnapshotOut,
-                                                 QString* error)
-{
-    if (isSnapshotOut) *isSnapshotOut = false;
-    if (rawPath.isEmpty()) return QString();
-
-    const int hashPos = rawPath.indexOf(QLatin1Char('#'));
-    if (hashPos > 0) {
-        const QString snapPrefix = rawPath.left(hashPos);
-        if (foldercompare::isSnapshotPath(snapPrefix)) {
-            if (isSnapshotOut) *isSnapshotOut = true;
-            return QString();
-        }
-    }
-
-    const int bangPos = rawPath.indexOf(QLatin1Char('!'));
-    if (bangPos > 0) {
-        const QString archivePath = rawPath.left(bangPos);
-        const QString innerPath = rawPath.mid(bangPos + 1);
-        if (archivecompare::isSupportedArchivePath(archivePath) && !innerPath.isEmpty()) {
-            if (!virtualExtractDir_ || !virtualExtractDir_->isValid()) {
-                virtualExtractDir_ = std::make_unique<QTemporaryDir>(
-                    QDir::tempPath() + QStringLiteral("/Compare_folder_arch_XXXXXX"));
-            }
-            if (!virtualExtractDir_->isValid()) {
-                if (error) *error = text("无法创建归档预览临时目录。");
-                return QString();
-            }
-            static quint64 extractCounter = 0;
-            const QString leafName = QFileInfo(innerPath).fileName();
-            const QString subDir = virtualExtractDir_->filePath(
-                QStringLiteral("item_%1").arg(++extractCounter));
-            QDir().mkpath(subDir);
-            const QString outFile = QDir(subDir).filePath(
-                leafName.isEmpty() ? QStringLiteral("entry.bin") : leafName);
-            constexpr quint64 kMaxExtractBytes = 64ull * 1024ull * 1024ull;
-            if (!archivecompare::extractEntry(archivePath, innerPath, outFile, kMaxExtractBytes, error)) {
-                return QString();
-            }
-            QFile::setPermissions(outFile, QFileDevice::ReadOwner | QFileDevice::ReadUser);
-            return outFile;
-        }
-    }
-    return rawPath;
-}
-
-QString FolderActionExecutor::takePendingPostRefreshStatus()
-{
-    const QString result = pendingPostRefreshStatus_;
-    pendingPostRefreshStatus_.clear();
-    return result;
-}
-
-void FolderActionExecutor::clearPendingSyncState()
-{
-    pendingSaveSyncState_ = false;
-    pendingSyncLeftRoot_.clear();
-    pendingSyncRightRoot_.clear();
-}
-
-void FolderActionExecutor::handlePostCompareSyncState(
-    const QVector<foldercompare::FolderEntry>& entries,
-    const QString& leftRoot,
-    const QString& rightRoot)
-{
-    if (!pendingSaveSyncState_) return;
-    pendingSaveSyncState_ = false;
-    const QString cleanLeft = QDir::cleanPath(QFileInfo(leftRoot).absoluteFilePath());
-    const QString cleanRight = QDir::cleanPath(QFileInfo(rightRoot).absoluteFilePath());
-    const QString targetLeft = QDir::cleanPath(QFileInfo(pendingSyncLeftRoot_).absoluteFilePath());
-    const QString targetRight = QDir::cleanPath(QFileInfo(pendingSyncRightRoot_).absoluteFilePath());
-    pendingSyncLeftRoot_.clear();
-    pendingSyncRightRoot_.clear();
-    if (cleanLeft.compare(targetLeft, Qt::CaseInsensitive) != 0
-        || cleanRight.compare(targetRight, Qt::CaseInsensitive) != 0) {
-        return;
-    }
-    const foldersync::SyncState state =
-        foldersync::captureSyncState(entries, leftRoot, rightRoot, false);
-    QString saveError;
-    const QString statePath = foldersync::syncStatePath(leftRoot, rightRoot);
-    if (foldersync::saveSyncState(statePath, state, &saveError)) {
-        if (ctx_.logView) {
-            ctx_.logView->appendPlainText(
-                QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                + text("已更新双向同步基线状态（%1 项）。").arg(state.entries.size()));
-        }
-    } else if (ctx_.logView) {
-        ctx_.logView->appendPlainText(
-            QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-            + text("保存双向同步基线失败：%1").arg(saveError));
-    }
-}

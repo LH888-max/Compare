@@ -1,0 +1,655 @@
+#include "apptheme.h"
+#include "bfc_ui_test_support.h"
+#include "colorswatchwidget.h"
+#include "diffoverviewwidget.h"
+#include "dropoverlay.h"
+#include "emptystateoverlay.h"
+#include "externalchangebanner.h"
+#include "pairedresultview.h"
+#include "responsivecommandbar.h"
+#include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
+#include "toastwidget.h"
+#include "toggleswitch.h"
+#include "workflowux.h"
+
+#include <QApplication>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QDialog>
+#include <QFile>
+#include <QGuiApplication>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTemporaryDir>
+#include <QStyle>
+#include <QStyleHints>
+#include <QTabBar>
+#include <QTest>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+#include <cmath>
+
+namespace {
+
+double relLuminance(const QColor& c)
+{
+    auto lin = [](double v) {
+        return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+}
+
+double contrastRatio(const QColor& fg, const QColor& bg)
+{
+    const double l1 = relLuminance(fg);
+    const double l2 = relLuminance(bg);
+    const double hi = qMax(l1, l2);
+    const double lo = qMin(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+class PaintCountWidget final : public QWidget {
+public:
+    explicit PaintCountWidget(QWidget* parent = nullptr) : QWidget(parent)
+    {
+        setProperty("bfcThemeAware", true);
+    }
+    int paints = 0;
+protected:
+    void paintEvent(QPaintEvent*) override { ++paints; }
+};
+
+} // namespace
+
+class AppThemeKitTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void testApplicationStyleAndColorScheme()
+    {
+        QVERIFY(qApp != nullptr);
+        QVERIFY(qApp->style() != nullptr);
+        QCOMPARE(qApp->property("bfcBaseStyleName").toString(), QStringLiteral("fusion"));
+        QVERIFY(QGuiApplication::styleHints()->showShortcutsInContextMenus());
+        QVERIFY(qApp->property("bfcDialogFrameHookInstalled").toBool());
+
+        const apptheme::Mode saved = apptheme::currentMode();
+        const bool supportsSchemeOverride =
+            QGuiApplication::platformName() != QLatin1String("offscreen");
+        apptheme::setMode(apptheme::Mode::Dark);
+        apptheme::applyApplicationStyle(*qApp);
+        QVERIFY(apptheme::isDark());
+        if (supportsSchemeOverride) {
+            QCOMPARE(QGuiApplication::styleHints()->colorScheme(), Qt::ColorScheme::Dark);
+        }
+
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyApplicationStyle(*qApp);
+        QVERIFY(!apptheme::isDark());
+        if (supportsSchemeOverride) {
+            QCOMPARE(QGuiApplication::styleHints()->colorScheme(), Qt::ColorScheme::Light);
+        }
+
+        apptheme::setMode(apptheme::Mode::System);
+        apptheme::applyApplicationStyle(*qApp);
+        // Should not hang or recurse when unsetting back to System.
+        apptheme::setMode(saved);
+        apptheme::applyApplicationStyle(*qApp);
+    }
+
+    void testTokensContrastAndRgba()
+    {
+        const apptheme::Tokens lt = apptheme::tokens(false);
+        const apptheme::Tokens dk = apptheme::tokens(true);
+
+        QCOMPARE(lt.canvas.name(QColor::HexRgb).toUpper(), QStringLiteral("#F5F5F7"));
+        QCOMPARE(lt.surface.name(QColor::HexRgb).toUpper(), QStringLiteral("#FFFFFF"));
+        QCOMPARE(lt.textPrimary.name(QColor::HexRgb).toUpper(), QStringLiteral("#1D1D1F"));
+        QCOMPARE(lt.textSecondary.name(QColor::HexRgb).toUpper(), QStringLiteral("#6E6E73"));
+        QCOMPARE(lt.accent.name(QColor::HexRgb).toUpper(), QStringLiteral("#007AFF"));
+        QCOMPARE(lt.danger.name(QColor::HexRgb).toUpper(), QStringLiteral("#FF3B30"));
+        QCOMPARE(lt.warning.name(QColor::HexRgb).toUpper(), QStringLiteral("#FF9500"));
+        QCOMPARE(lt.success.name(QColor::HexRgb).toUpper(), QStringLiteral("#34C759"));
+
+        QCOMPARE(dk.canvas.name(QColor::HexRgb).toUpper(), QStringLiteral("#1C1C1E"));
+        QCOMPARE(dk.surface.name(QColor::HexRgb).toUpper(), QStringLiteral("#2C2C2E"));
+        QCOMPARE(dk.elevated.name(QColor::HexRgb).toUpper(), QStringLiteral("#3A3A3C"));
+        QCOMPARE(dk.textPrimary.name(QColor::HexRgb).toUpper(), QStringLiteral("#F5F5F7"));
+        QCOMPARE(dk.textSecondary.name(QColor::HexRgb).toUpper(), QStringLiteral("#98989D"));
+        QCOMPARE(dk.accent.name(QColor::HexRgb).toUpper(), QStringLiteral("#0A84FF"));
+        QCOMPARE(dk.danger.name(QColor::HexRgb).toUpper(), QStringLiteral("#FF453A"));
+
+        // WCAG >= 4.5:1 checks
+        QVERIFY2(contrastRatio(lt.textSecondary, lt.surface) >= 4.5,
+                 "Light text.secondary on surface must be >= 4.5:1");
+        QVERIFY2(contrastRatio(lt.textSecondary, lt.canvas) >= 4.5,
+                 "Light text.secondary on canvas must be >= 4.5:1");
+        QVERIFY2(contrastRatio(dk.textSecondary, dk.canvas) >= 4.5,
+                 "Dark text.secondary on canvas must be >= 4.5:1");
+        QVERIFY2(contrastRatio(QColor(Qt::white), lt.accentFill) >= 4.5,
+                 "Light primary button text on accentFill must be >= 4.5:1");
+        QVERIFY2(contrastRatio(QColor(Qt::white), dk.accentFill) >= 4.5,
+                 "Dark primary button text on accentFill must be >= 4.5:1");
+        QVERIFY2(contrastRatio(QColor(Qt::white), lt.dangerText) >= 4.5,
+                 "Light cancel button text on dangerText must be >= 4.5:1");
+        QVERIFY2(contrastRatio(QColor(Qt::white), QColor(QStringLiteral("#C92A2A"))) >= 4.5,
+                 "Dark cancel button text on dark cancel bg must be >= 4.5:1");
+        QVERIFY(apptheme::bookmarkColor(false) != apptheme::bookmarkColor(true));
+
+        // Alpha-preserving CSS serialization & opaque blend for DWM
+        QVERIFY(lt.border.alpha() < 255);
+        QVERIFY(apptheme::toCssRgba(lt.border).startsWith(QStringLiteral("rgba(")));
+        QVERIFY(apptheme::toCssRgba(dk.border).startsWith(QStringLiteral("rgba(")));
+        const QColor opaqueBorder = apptheme::blendOver(lt.border, lt.canvas);
+        QCOMPARE(opaqueBorder.alpha(), 255);
+        QVERIFY(opaqueBorder != Qt::black);
+
+        // Diff colors distinct from surface (including Moved v7.7.0-1 WCAG >= 4.5:1)
+        QVERIFY(apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, false) != lt.surface);
+        QVERIFY(apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, true) != dk.surface);
+        QVERIFY(apptheme::defaultDiffColor(apptheme::DiffColorRole::Equal, true) != dk.surface);
+        const QColor movedLt = apptheme::defaultDiffColor(apptheme::DiffColorRole::Moved, false);
+        const QColor movedDk = apptheme::defaultDiffColor(apptheme::DiffColorRole::Moved, true);
+        QVERIFY(movedLt != lt.surface && movedDk != dk.surface);
+        QVERIFY(bfctest::contrastRatio(lt.textPrimary, movedLt) >= 4.5);
+        QVERIFY(bfctest::contrastRatio(dk.textPrimary, movedDk) >= 4.5);
+
+        // Hatch brush
+        QCOMPARE(apptheme::missingHatchBrush(false).style(), Qt::BDiagPattern);
+        QCOMPARE(apptheme::missingHatchBrush(true).style(), Qt::BDiagPattern);
+        QVERIFY(apptheme::missingHatchBrush(false).color() != apptheme::missingHatchBrush(true).color());
+
+        // QML token map: must emit QColor/QML-parseable hex strings (never CSS rgba())
+        for (bool dark : {false, true}) {
+            const QVariantMap map = apptheme::themeTokensMap(dark);
+            for (const char* key : {"canvas", "sidebar", "surface", "elevated", "sunken", "segmentedTrack", "cardHover",
+                                    "border", "borderStrong", "borderOpaque", "edgeLight", "edgeShadow",
+                                    "textPrimary", "textSecondary", "textMuted", "textDisabled",
+                                    "accent", "accentFill", "accentHover", "accentSoft", "accentBorder",
+                                    "accentForeground", "danger", "dangerText", "dangerSoft", "dangerBorder",
+                                    "warning", "success"}) {
+                const QString value = map.value(QLatin1String(key)).toString();
+                QVERIFY2(map.contains(QLatin1String(key)) && !value.isEmpty(), key);
+                QVERIFY2(!value.startsWith(QStringLiteral("rgba(")), key);
+                QVERIFY2(QColor::fromString(value).isValid(), key);
+            }
+            const QColor borderColor = QColor::fromString(map.value(QStringLiteral("border")).toString());
+            QVERIFY(borderColor.isValid() && borderColor.alpha() > 0 && borderColor.alpha() < 255);
+        }
+    }
+
+    void testStyleSheetCoversControlsAndAssets()
+    {
+        for (bool dark : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(dark);
+            QVERIFY(qss.contains(QStringLiteral("QSlider::groove:horizontal")));
+            QVERIFY(qss.contains(QStringLiteral("QCheckBox::indicator:checked")));
+            QVERIFY(qss.contains(QStringLiteral("QRadioButton::indicator:checked")));
+            QVERIFY(qss.contains(QStringLiteral("QTableCornerButton::section")));
+            QVERIFY(qss.contains(QStringLiteral("QComboBox::drop-down")));
+            QVERIFY(qss.contains(QStringLiteral("QSpinBox::up-button")));
+            QVERIFY(qss.contains(QStringLiteral("QTreeView::branch")));
+            QVERIFY(qss.contains(QStringLiteral("QFrame[frameShape=\"4\"]")));
+            QVERIFY(qss.contains(QStringLiteral("QFrame#compareToast")));
+            QVERIFY(qss.contains(QStringLiteral("QToolButton[compactAction=\"true\"]")));
+            QVERIFY(qss.contains(QStringLiteral("border-radius: 11px")));
+            QVERIFY(qss.contains(QStringLiteral("segmentedItem=\"true\"")));
+            QVERIFY(qss.contains(QStringLiteral("unifiedGroup=\"true\"")));
+            const QString accentHex = apptheme::toCssRgba(apptheme::tokens(dark).accent);
+            QVERIFY(!qss.contains(QStringLiteral("border-top: 2px solid ") + accentHex));
+            QVERIFY(!qss.contains(QStringLiteral("border-top-left-radius: 8px")));
+            QVERIFY(qss.contains(QStringLiteral("rgba(")));
+            QVERIFY(!qss.contains(QStringLiteral("{{")));
+            QVERIFY(!qss.contains(QStringLiteral("font-size: 12px")));
+            QVERIFY(!qss.contains(QStringLiteral("font-size: 11px")));
+        }
+
+        // Verify QSS SVG resources actually exist in qrc
+        for (const char* path : {
+                 ":/bfc_qss/check_white.svg",
+                 ":/bfc_qss/check_indeterminate.svg",
+                 ":/bfc_qss/chevron_down_light.svg",
+                 ":/bfc_qss/chevron_down_dark.svg",
+                 ":/bfc_qss/chevron_up_light.svg",
+                 ":/bfc_qss/chevron_up_dark.svg",
+                 ":/bfc_qss/chevron_right_light.svg",
+                 ":/bfc_qss/chevron_right_dark.svg"}) {
+            QVERIFY2(QFile::exists(QLatin1String(path)), path);
+        }
+    }
+
+    void testKitPrimitivesZeroInlineStyleSheet()
+    {
+        PairedResultView paired;
+        QLabel* leftTitle = paired.findChild<QLabel*>(QStringLiteral("pairedLeftTitle"));
+        QLabel* rightTitle = paired.findChild<QLabel*>(QStringLiteral("pairedRightTitle"));
+        QVERIFY(leftTitle && leftTitle->styleSheet().isEmpty() && leftTitle->property("paneHeader").toBool());
+        QVERIFY(rightTitle && rightTitle->styleSheet().isEmpty() && rightTitle->property("paneHeader").toBool());
+
+        ToastWidget toast;
+        toast.showMessage(QStringLiteral("测试提示"));
+        QVERIFY(toast.styleSheet().isEmpty());
+        QVERIFY(toast.property("bfcThemeAware").toBool());
+
+        ColorSwatchWidget swatch;
+        swatch.resize(24, 24);
+        swatch.setColor(QColor(0, 122, 255, 180));
+        QVERIFY(swatch.hasColor());
+        QVERIFY(swatch.styleSheet().isEmpty());
+        QVERIFY(!swatch.grab().isNull());
+        swatch.clearColor();
+        QVERIFY(!swatch.hasColor());
+        QVERIFY(!swatch.grab().isNull());
+
+        DiffOverviewWidget overview;
+        QVERIFY(overview.property("bfcThemeAware").toBool());
+    }
+
+    void testRefreshPreferencesAndStatusBarHeight()
+    {
+        QWidget host;
+        auto* lay = new QVBoxLayout(&host);
+        auto* themeAware = new PaintCountWidget(&host);
+        themeAware->setMinimumSize(40, 40);
+        lay->addWidget(themeAware);
+        host.resize(100, 100);
+        host.show();
+        QTest::qWait(30);
+        const int before = themeAware->paints;
+        workflowux::refreshPagePreferences(&host);
+        QTest::qWait(30);
+        QVERIFY(themeAware->paints > before);
+
+        // Default font keeps status bar compact (<= 28px), larger font grows cleanly
+        QWidget defaultBar;
+        workflowux::setStatusBar(&defaultBar);
+        QVERIFY(defaultBar.maximumHeight() <= 28);
+
+        QWidget bigFontBar;
+        QFont f = bigFontBar.font();
+        f.setPointSize(20);
+        bigFontBar.setFont(f);
+        workflowux::setStatusBar(&bigFontBar);
+        QVERIFY(bigFontBar.minimumHeight() > 28);
+        QVERIFY(bigFontBar.maximumHeight() >= bigFontBar.minimumHeight());
+    }
+
+    void testResponsiveBarDynamicOverflow()
+    {
+        QWidget win;
+        win.resize(1300, 400);
+        auto* bar = new ResponsiveCommandBar(QStringLiteral("testCmdBar"), &win);
+        for (int i = 0; i < 6; ++i) {
+            auto* btn = new QPushButton(QStringLiteral("非常长的工具栏命令按钮_%1").arg(i), bar);
+            btn->setMinimumWidth(140);
+            bar->addButton(btn, i == 0 ? ResponsiveCommandBar::Essential : ResponsiveCommandBar::Secondary);
+        }
+        bar->resize(360, 32);
+        win.show();
+        QCoreApplication::processEvents();
+        auto* overflow = bar->findChild<QToolButton*>(QStringLiteral("testCmdBarOverflow"));
+        QVERIFY(overflow != nullptr);
+        QVERIFY(overflow->isVisible());
+    }
+
+    void testSessionTabBarWidthAndCalmText()
+    {
+        QWidget host;
+        QTabBar* tabs = workflowux::createTitle(&host, QStringLiteral("bootstrap_v5.3.2.css ↔ bootstrap_v5.3.3.css"));
+        QVERIFY(tabs != nullptr);
+        host.resize(600, 60);
+        host.show();
+        QCoreApplication::processEvents();
+        const int tabWidth = tabs->tabRect(0).width();
+        QVERIFY2(tabWidth > 260 && tabWidth <= 340,
+                 qPrintable(QStringLiteral("Expected active tab width in (260, 340], got %1").arg(tabWidth)));
+
+        const apptheme::Mode saved = apptheme::currentMode();
+        auto countAccentPixelsInMidBand = [](const QImage& img, const QColor& accent) {
+            int hits = 0;
+            const int y0 = img.height() / 3;
+            const int y1 = (img.height() * 2) / 3;
+            for (int y = y0; y < y1; ++y) {
+                for (int x = 0; x < img.width(); ++x) {
+                    const QColor px = img.pixelColor(x, y);
+                    if (qAbs(px.red() - accent.red()) < 24
+                        && qAbs(px.green() - accent.green()) < 24
+                        && qAbs(px.blue() - accent.blue()) < 24) {
+                        ++hits;
+                    }
+                }
+            }
+            return hits;
+        };
+        apptheme::setMode(apptheme::Mode::Light);
+        const QImage lightImg = tabs->grab().toImage();
+        QVERIFY(!lightImg.isNull());
+        QCOMPARE(countAccentPixelsInMidBand(lightImg, apptheme::tokens(false).accent), 0);
+        apptheme::setMode(apptheme::Mode::Dark);
+        const QImage darkImg = tabs->grab().toImage();
+        QVERIFY(!darkImg.isNull());
+        QCOMPARE(countAccentPixelsInMidBand(darkImg, apptheme::tokens(true).accent), 0);
+        apptheme::setMode(saved);
+    }
+
+    void testV74ApplePrimitivesAndContracts()
+    {
+        QWidget host;
+        auto* lay = new QVBoxLayout(&host);
+
+        // ToggleSwitch must inherit QCheckBox and expose standard API
+        auto* sw = new ToggleSwitch(QStringLiteral("启用平滑滚动"), &host);
+        sw->setObjectName(QStringLiteral("testToggleSwitch"));
+        QVERIFY(host.findChild<QCheckBox*>(QStringLiteral("testToggleSwitch")) == sw);
+        QVERIFY(!sw->isChecked());
+        sw->setChecked(true);
+        QVERIFY(sw->isChecked());
+        QCOMPARE(sw->thumbPos(), 1.0);
+        QVERIFY(sw->styleSheet().isEmpty());
+        QVERIFY(!sw->grab().isNull());
+        lay->addWidget(sw);
+
+        // SegmentedGroup wraps existing buttons without altering objectName
+        auto* seg = new SegmentedGroup(&host);
+        auto* group = new QButtonGroup(seg);
+        auto* bAll = new QPushButton(QStringLiteral("全部"), seg);
+        auto* bDiff = new QPushButton(QStringLiteral("差异"), seg);
+        bAll->setObjectName(QStringLiteral("keepAllObj"));
+        bDiff->setObjectName(QStringLiteral("keepDiffObj"));
+        bAll->setCheckable(true);
+        bDiff->setCheckable(true);
+        bAll->setChecked(true);
+        group->addButton(bAll);
+        group->addButton(bDiff);
+        seg->setButtons({bAll, bDiff});
+        QCOMPARE(seg->findChild<QPushButton*>(QStringLiteral("keepAllObj")), bAll);
+        QCOMPARE(seg->findChild<QPushButton*>(QStringLiteral("keepDiffObj")), bDiff);
+        QVERIFY(bAll->property("segmentedItem").toBool());
+        bDiff->setChecked(true);
+        QVERIFY(bDiff->isChecked());
+        lay->addWidget(seg);
+
+        // EmptyStateOverlay attaches, renders, and fires action
+        QWidget pane(&host);
+        pane.resize(320, 220);
+        auto* overlay = new EmptyStateOverlay;
+        overlay->setIcon(apptheme::IconId::FolderCompare);
+        overlay->setTitle(QStringLiteral("尚未选择比较文件"));
+        overlay->setDescription(QStringLiteral("拖入文件或点击下方按钮开始比较"));
+        bool clicked = false;
+        overlay->setAction(QStringLiteral("选择文件"), [&clicked]() { clicked = true; });
+        overlay->attachTo(&pane);
+        overlay->show();
+        lay->addWidget(&pane);
+
+        host.resize(420, 360);
+        host.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(overlay->size(), pane.size());
+        QVERIFY(!overlay->grab().isNull());
+        auto* cta = overlay->findChild<QPushButton*>(QStringLiteral("emptyStateAction"));
+        QVERIFY(cta != nullptr && cta->isVisible());
+        cta->click();
+        QVERIFY(clicked);
+
+        // Disclosure button helper replaces Qt::RightArrow with SF Symbols chevron
+        QToolButton disc;
+        workflowux::setDisclosureButton(&disc, false, QStringLiteral("高级选项"));
+        QCOMPARE(disc.arrowType(), Qt::NoArrow);
+        QVERIFY(!disc.icon().isNull());
+        workflowux::setDisclosureButton(&disc, true);
+        QCOMPARE(disc.arrowType(), Qt::NoArrow);
+
+        // Slimmed DiffOverviewWidget default sizeHint is 14-16px
+        DiffOverviewWidget overview;
+        QVERIFY(overview.sizeHint().width() >= 14 && overview.sizeHint().width() <= 16);
+    }
+
+    void testUiAuditGeometryAndContrast()
+    {
+        // 1. Both Light & Dark production tokens must satisfy WCAG AA (>= 4.5:1)
+        for (const bool dark : {false, true}) {
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            QVERIFY2(bfctest::contrastRatio(tk.textPrimary, tk.surface) >= 4.5,
+                     qPrintable(QStringLiteral("textPrimary/surface contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(tk.textPrimary, tk.canvas) >= 4.5,
+                     qPrintable(QStringLiteral("textPrimary/canvas contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(tk.textSecondary, tk.surface) >= 4.5,
+                     qPrintable(QStringLiteral("textSecondary/surface contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(QColor(Qt::white), tk.accentFill) >= 4.5,
+                     qPrintable(QStringLiteral("white/accentFill contrast low (dark=%1)").arg(dark)));
+            QVERIFY2(bfctest::contrastRatio(tk.dangerText, tk.surface) >= 4.5,
+                     qPrintable(QStringLiteral("dangerText/surface contrast low (dark=%1)").arg(dark)));
+        }
+        // Sanity check: low-contrast pair is detected (< 4.5)
+        QVERIFY(bfctest::contrastRatio(QColor(QStringLiteral("#999999")), QColor(QStringLiteral("#BBBBBB"))) < 2.0);
+
+        // 2. Clean Apple layout passes with 0 issues
+        QWidget cleanHost;
+        auto* cleanLay = new QHBoxLayout(&cleanHost);
+        auto* okLabel = new QLabel(QStringLiteral("比较结果"), &cleanHost);
+        auto* okBtn = new QPushButton(QStringLiteral("重新比较"), &cleanHost);
+        cleanLay->addWidget(okLabel);
+        cleanLay->addWidget(okBtn);
+        cleanHost.resize(320, 48);
+        cleanHost.show();
+        QCoreApplication::processEvents();
+        const bfctest::UiAuditReport cleanRep = bfctest::auditWidgetTree(&cleanHost);
+        QVERIFY2(cleanRep.ok(), qPrintable(cleanRep.summary()));
+        QVERIFY(cleanRep.widgetsScanned >= 3);
+
+        // 3. Adversarial broken layout: auditor MUST catch clipping, overlap, out-of-bounds & legacy mnemonic
+        QWidget brokenHost;
+        brokenHost.resize(200, 80);
+        auto* clipped = new QLabel(QStringLiteral("这是一段一定会被截断的超长标签文本内容"), &brokenHost);
+        clipped->setObjectName(QStringLiteral("clippedLabel"));
+        clipped->setGeometry(8, 8, 36, 22);
+        auto* overlapA = new QPushButton(QStringLiteral("会话(S)"), &brokenHost);
+        overlapA->setObjectName(QStringLiteral("overlapA"));
+        overlapA->setGeometry(10, 36, 90, 28);
+        auto* overlapB = new QPushButton(QStringLiteral("重叠按钮"), &brokenHost);
+        overlapB->setObjectName(QStringLiteral("overlapB"));
+        overlapB->setGeometry(50, 36, 180, 28); // overlaps overlapA AND overflows brokenHost width=200
+        brokenHost.show();
+        QCoreApplication::processEvents();
+
+        const bfctest::UiAuditReport brokenRep = bfctest::auditWidgetTree(&brokenHost);
+        QVERIFY(!brokenRep.ok());
+        QStringList cats;
+        for (const auto& issue : brokenRep.issues) {
+            cats << issue.category;
+        }
+        QVERIFY2(cats.contains(QStringLiteral("TextClipped")), qPrintable(brokenRep.summary()));
+        QVERIFY2(cats.contains(QStringLiteral("SiblingOverlap")), qPrintable(brokenRep.summary()));
+        QVERIFY2(cats.contains(QStringLiteral("OutOfBounds")), qPrintable(brokenRep.summary()));
+        QVERIFY2(cats.contains(QStringLiteral("LegacyMnemonic")), qPrintable(brokenRep.summary()));
+    }
+
+    void testSyntaxColorsAndDarkPalette()
+    {
+        const apptheme::Tokens lt = apptheme::tokens(false);
+        const apptheme::Tokens dk = apptheme::tokens(true);
+        const apptheme::SyntaxColors lightSyntax = apptheme::syntaxColors(false);
+        const apptheme::SyntaxColors darkSyntax = apptheme::syntaxColors(true);
+        for (const QColor& c : {lightSyntax.keyword, lightSyntax.type, lightSyntax.string,
+                                lightSyntax.number, lightSyntax.comment, lightSyntax.accent}) {
+            QVERIFY(c.isValid());
+            QVERIFY2(contrastRatio(c, lt.surface) >= 3.0, qPrintable(c.name()));
+        }
+        for (const QColor& c : {darkSyntax.keyword, darkSyntax.type, darkSyntax.string,
+                                darkSyntax.number, darkSyntax.comment, darkSyntax.accent}) {
+            QVERIFY(c.isValid());
+            QVERIFY2(contrastRatio(c, dk.surface) >= 3.0, qPrintable(c.name()));
+        }
+        QVERIFY(!apptheme::isDarkPalette(apptheme::buildPalette(false)));
+        QVERIFY(apptheme::isDarkPalette(apptheme::buildPalette(true)));
+    }
+
+    void testV79SessionRulesDialogAndDropOverlay()
+    {
+        QWidget host;
+        host.resize(640, 420);
+        host.show();
+        QCoreApplication::processEvents();
+
+        SessionRulesDialog dlg(QStringLiteral("测试规则"), &host);
+        auto* tab1 = new QWidget(&dlg);
+        auto* cb = new ToggleSwitch(QStringLiteral("忽略空白"), tab1);
+        auto* sp = new QSpinBox(tab1);
+        sp->setRange(0, 100);
+        sp->setValue(10);
+        auto* le = new QLineEdit(QStringLiteral("abc"), tab1);
+        auto* t1Lay = new QVBoxLayout(tab1);
+        t1Lay->addWidget(SessionRulesDialog::createGroupCard(QStringLiteral("分组 A"), {cb, sp, le}, tab1));
+        dlg.addTab(QStringLiteral("常规"), tab1);
+
+        auto* tab2 = new QWidget(&dlg);
+        auto* cb2 = new ToggleSwitch(QStringLiteral("次要选项"), tab2);
+        auto* t2Lay = new QVBoxLayout(tab2);
+        t2Lay->addWidget(cb2);
+        dlg.addTab(QStringLiteral("高级"), tab2);
+
+        int appliedCount = 0;
+        dlg.setApplyHandler([&appliedCount]() { ++appliedCount; });
+
+        // Open, edit, and Cancel -> must roll back all controls
+        dlg.openRules();
+        QCoreApplication::processEvents();
+        QVERIFY(dlg.isVisible());
+        cb->setChecked(true);
+        sp->setValue(42);
+        le->setText(QStringLiteral("changed"));
+        dlg.reject();
+        QCoreApplication::processEvents();
+        QVERIFY(!dlg.isVisible());
+        QVERIFY(!cb->isChecked());
+        QCOMPARE(sp->value(), 10);
+        QCOMPARE(le->text(), QStringLiteral("abc"));
+        QCOMPARE(appliedCount, 0);
+
+        // Open, edit, switch tab, and Accept -> must retain edits and invoke applyHandler
+        dlg.openRules();
+        dlg.setCurrentTab(1);
+        QCoreApplication::processEvents();
+        QCOMPARE(dlg.currentTab(), 1);
+        cb->setChecked(true);
+        cb2->setChecked(true);
+        dlg.accept();
+        QCoreApplication::processEvents();
+        QVERIFY(!dlg.isVisible());
+        QVERIFY(cb->isChecked());
+        QVERIFY(cb2->isChecked());
+        QCOMPARE(appliedCount, 1);
+
+        // DropOverlay 2-zone & 3-zone rendering
+        DropOverlay drop(&host);
+        drop.showForPosition(QPoint(50, 50), 1, 2);
+        QCoreApplication::processEvents();
+        QVERIFY(drop.isVisible());
+        QCOMPARE(drop.size(), host.size());
+        QCOMPARE(drop.zoneCount(), 2);
+        QCOMPARE(drop.activeSide(), 1);
+        QVERIFY(!drop.grab().isNull());
+        drop.showForPosition(QPoint(320, 50), 1, 3);
+        QCoreApplication::processEvents();
+        QCOMPARE(drop.zoneCount(), 3);
+        QCOMPARE(drop.activeSide(), 3);
+        QVERIFY(!drop.grab().isNull());
+        drop.hideOverlay();
+        QVERIFY(!drop.isVisible());
+
+        // Single-source workflow icons & image palette helpers
+        for (const QString& wf : {QStringLiteral("folder"), QStringLiteral("foldersync"), QStringLiteral("foldermerge"),
+                                  QStringLiteral("text"), QStringLiteral("merge"), QStringLiteral("table"),
+                                  QStringLiteral("binary"), QStringLiteral("image"), QStringLiteral("archive"),
+                                  QStringLiteral("executable"), QStringLiteral("media"), QStringLiteral("registry")}) {
+            QVERIFY2(!apptheme::icon(apptheme::workflowIcon(wf)).isNull(), qPrintable(wf));
+        }
+        const auto cbLight = apptheme::checkerboardColors(false);
+        const auto cbDark = apptheme::checkerboardColors(true);
+        QVERIFY(cbLight.first != cbLight.second && cbDark.first != cbDark.second);
+        const auto regLight = apptheme::regionHighlightColors(false, true);
+        const auto regDark = apptheme::regionHighlightColors(true, false);
+        QVERIFY(regLight.first.isValid() && regLight.second.alpha() > 0);
+        QVERIFY(regDark.first.isValid() && regDark.second.alpha() > 0);
+
+        // v7.9.0 Batch 2C: ExternalChangeBanner detect -> dismiss -> re-detect -> reload cycle
+        QTemporaryDir extDir;
+        QVERIFY(extDir.isValid());
+        const QString fPath = extDir.filePath(QStringLiteral("watched.txt"));
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("v1");
+        }
+        ExternalChangeBanner banner(&host);
+        QString reloadedSid;
+        connect(&banner, &ExternalChangeBanner::reloadRequested, this, [&](const QString& sid) {
+            reloadedSid = sid;
+        });
+        banner.recordSnapshot(QStringLiteral("s1"), {fPath});
+        QVERIFY(!banner.checkSession(QStringLiteral("s1"), {fPath}, false));
+        QVERIFY(!banner.isVisible());
+
+        // External modification (different size guarantees stamp change regardless of FS mtime granularity)
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("v2-modified-externally");
+        }
+        QVERIFY(banner.checkSession(QStringLiteral("s1"), {fPath}, false));
+        QVERIFY(banner.isVisible());
+
+        // Dismiss -> must stay hidden for the same external state
+        auto* dismissBtn = banner.findChild<QPushButton*>(QStringLiteral("externalChangeDismissButton"));
+        auto* reloadBtn = banner.findChild<QPushButton*>(QStringLiteral("externalChangeReloadButton"));
+        QVERIFY(dismissBtn && reloadBtn);
+        dismissBtn->click();
+        QVERIFY(!banner.isVisible());
+        QVERIFY(!banner.checkSession(QStringLiteral("s1"), {fPath}, false));
+
+        // Second external modification -> banner must resurface, Reload emits reloadRequested
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("v3-modified-again-longer");
+        }
+        QVERIFY(banner.checkSession(QStringLiteral("s1"), {fPath}, true));
+        QVERIFY(banner.isVisible());
+        reloadBtn->click();
+        QVERIFY(!banner.isVisible());
+        QCOMPARE(reloadedSid, QStringLiteral("s1"));
+
+        // Paths containing '#' and '!' must be tracked, and file->dir replacement must alert
+        const QString specialPath = extDir.filePath(QStringLiteral("C#_note!1.txt"));
+        {
+            QFile f(specialPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("initial");
+        }
+        banner.recordSnapshot(QStringLiteral("s2"), {specialPath});
+        QVERIFY(!banner.checkSession(QStringLiteral("s2"), {specialPath}, false));
+        QVERIFY(QFile::remove(specialPath));
+        QVERIFY(QDir().mkpath(specialPath));
+        QVERIFY(banner.checkSession(QStringLiteral("s2"), {specialPath}, false));
+        QVERIFY(banner.isVisible());
+        banner.clearAll();
+        QVERIFY(!banner.isVisible());
+    }
+};
+
+int main(int argc, char** argv)
+{
+    bfctest::BfcUiTestApp uiApp(argc, argv);
+    if (!uiApp.isValid()) {
+        return 1;
+    }
+    AppThemeKitTest tc;
+    return QTest::qExec(&tc, argc, argv);
+}
+#include "test_apptheme_kit.moc"

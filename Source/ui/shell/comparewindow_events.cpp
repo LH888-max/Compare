@@ -5,9 +5,11 @@
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
+#include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "settingsstore.h"
+#include "splitsessionview.h"
 #include "tabsessionstore.h"
 #include "titlebar.h"
 #include "toastwidget.h"
@@ -73,7 +75,12 @@ QString CompareWindow::accentFgHex() const
     if (hex.startsWith(QLatin1Char('#'))) hex.remove(0, 1);
     return hex;
 }
-void CompareWindow::setThemeMode(const QString& mode) { apptheme::setMode(apptheme::parseMode(mode)); applyStyle(); }
+QVariantMap CompareWindow::themeTokens() const { return apptheme::themeTokensMap(apptheme::isDark()); }
+void CompareWindow::setThemeMode(const QString& mode)
+{
+    apptheme::setMode(apptheme::parseMode(mode));
+    PreferencesBus::instance().notifyThemeChanged();
+}
 void CompareWindow::openCmdPalette() { showCmdPalette(); }
 void CompareWindow::showCmdPalette() { if (menuBinder_) menuBinder_->openCmdPalette(isOnWorkflowPage()); }
 bool CompareWindow::openStartupArguments(const QStringList& args) { return dropRouter_ && dropRouter_->openStartupArguments(args); }
@@ -241,9 +248,96 @@ CompareWindow* CompareWindow::openNewWindow()
     return win;
 }
 
+bool CompareWindow::isSplitViewActive() const
+{
+    return splitView_ && splitView_->isSplitActive();
+}
+
+bool CompareWindow::toggleSplitSession(int index)
+{
+    if (!splitView_ || !workflowStack_ || !store_) return false;
+    if (index < 0 && splitView_->isSplitActive()) {
+        splitView_->clearSecondary(workflowStack_);
+        showStatus(text("已取消分屏视图。"), 4000);
+        return false;
+    }
+    if (store_->count() < 2) {
+        showStatus(text("请至少打开两个会话标签后再使用分屏视图。"), 5000);
+        return false;
+    }
+    int activeIdx = store_->activeSessionIndex();
+    if (activeIdx < 0 || !isOnWorkflowPage()) {
+        activateSession(0);
+        activeIdx = store_->activeSessionIndex();
+    }
+    int targetIdx = index;
+    if (targetIdx < 0 || targetIdx >= store_->count() || targetIdx == activeIdx) {
+        targetIdx = (activeIdx + 1) % store_->count();
+    }
+    const auto& target = store_->at(targetIdx);
+    if (!target.page) return false;
+    if (splitView_->isSplitActive() && splitView_->secondarySessionId() == target.sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+        showStatus(text("已取消分屏视图。"), 4000);
+        return false;
+    }
+    embedWorkflowPage(target.workflowId, target.page);
+    const QString disp = sessionDisplayTitle(targetIdx);
+    splitView_->setSecondarySession(target.sessionId, disp, target.page);
+    showStatus(text("已在右侧分屏打开「%1」。").arg(disp), 5000);
+    return true;
+}
+
+QWidget* CompareWindow::focusedOrPrimaryWorkflowPage() const
+{
+    if (splitView_ && splitView_->isSplitActive()) {
+        if (QWidget* sec = splitView_->secondaryPage()) {
+            if (QWidget* fw = QApplication::focusWidget()) {
+                if (fw == sec || sec->isAncestorOf(fw)) return sec;
+            }
+        }
+    }
+    return workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+}
+
+QString CompareWindow::sessionDisplayTitle(int index) const
+{
+    if (!store_ || index < 0 || index >= store_->count()) return {};
+    const auto& session = store_->at(index);
+    QString displayTitle = session.title;
+    if (const auto* desc = workflowfactory::findWorkflow(session.workflowId)) {
+        const QString lp = !desc->leftPathKey.isEmpty()
+            ? session.state.value(desc->leftPathKey).toString().trimmed() : QString();
+        const QString rp = !desc->rightPathKey.isEmpty()
+            ? session.state.value(desc->rightPathKey).toString().trimmed() : QString();
+        const QString base = TabSessionStore::workflowTitle(session.workflowId);
+        const bool isDefaultTitle = session.savedPath.isEmpty()
+            && (session.title == base || session.title.startsWith(base + text(" (")));
+        if (isDefaultTitle && (!lp.isEmpty() || !rp.isEmpty())) {
+            const auto shortName = [](const QString& raw) -> QString {
+                if (raw.isEmpty()) return {};
+                const QString cleaned = QDir::cleanPath(QDir::fromNativeSeparators(raw));
+                const QFileInfo fi(cleaned);
+                return fi.fileName().isEmpty() ? cleaned : fi.fileName();
+            };
+            const QString ln = shortName(lp);
+            const QString rn = shortName(rp);
+            if (!ln.isEmpty() && !rn.isEmpty()) {
+                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0) ? ln : (ln + text(" ↔ ") + rn);
+            } else {
+                displayTitle = !ln.isEmpty() ? ln : rn;
+            }
+        }
+    }
+    return displayTitle;
+}
+
 bool CompareWindow::detachSessionToNewWindow(int index, const QPoint& globalPos)
 {
     if (index < 0 || index >= store_->count()) return false;
+    if (splitView_ && splitView_->secondarySessionId() == store_->at(index).sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+    }
     if (TabSessionStore::taskRunning(store_->at(index))) {
         showStatus(text("当前标签任务仍在运行，请等待结束后再移出到新窗口。"), 6000);
         return false;
@@ -306,7 +400,7 @@ void CompareWindow::exportSessionScript()
 
 void CompareWindow::saveActiveOrSession()
 {
-    if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (auto* wf = workflowContract(focusedOrPrimaryWorkflowPage());
         wf && wf->hasUnsavedChanges()) {
         wf->saveUnsavedChanges();
         return;
@@ -468,7 +562,9 @@ void CompareWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
     if (toastWidget_ && toastWidget_->isVisible()) toastWidget_->reposition();
-    if (dropOverlay_ && dropOverlay_->isVisible() && workflowStack_) dropOverlay_->setGeometry(workflowStack_->rect());
+    if (dropOverlay_ && dropOverlay_->isVisible() && dropOverlay_->parentWidget()) {
+        dropOverlay_->setGeometry(dropOverlay_->parentWidget()->rect());
+    }
 }
 
 void CompareWindow::showToast(const QString& message, const QString& actionText, std::function<void()> onAction)
@@ -491,8 +587,12 @@ void CompareWindow::updateTabSpinners()
     }
     const QIcon spinIcon(pm);
     for (int i = 0; i < store_->count() && i < sessionTabs_->count(); ++i) {
-        if (TabSessionStore::taskRunning(store_->at(i))) { anyBusy = true; sessionTabs_->setTabIcon(i, spinIcon); }
-        else if (!sessionTabs_->tabIcon(i).isNull()) sessionTabs_->setTabIcon(i, QIcon());
+        if (TabSessionStore::taskRunning(store_->at(i))) {
+            anyBusy = true;
+            sessionTabs_->setTabIcon(i, spinIcon);
+        } else {
+            sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(store_->at(i).workflowId)));
+        }
     }
     if (tabSpinnerTimer_) {
         if (anyBusy && !tabSpinnerTimer_->isActive()) tabSpinnerTimer_->start();
@@ -580,7 +680,11 @@ bool CompareWindow::event(QEvent* event)
 void CompareWindow::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
-    if (event && event->type() == QEvent::WindowStateChange && titleBar_) titleBar_->setMaximized(isMaximized());
+    if (!event) return;
+    if (event->type() == QEvent::WindowStateChange && titleBar_) titleBar_->setMaximized(isMaximized());
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() && externalCheckTimer_) {
+        externalCheckTimer_->start();
+    }
 }
 
 bool CompareWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
@@ -720,12 +824,22 @@ void CompareWindow::applyStyle()
 {
     const bool dark = apptheme::isDark();
     QPixmapCache::clear();
-    if (qApp) qApp->setPalette(apptheme::buildPalette(dark));
-    setStyleSheet(apptheme::buildStyleSheet(dark));
+    apptheme::syncColorScheme(apptheme::currentMode());
+    const QString qss = apptheme::buildStyleSheet(dark);
+    if (qApp) {
+        qApp->setPalette(apptheme::buildPalette(dark));
+        qApp->setStyleSheet(qss);
+    }
+    setStyleSheet(qss);
     ensureNativeFrame();
+    apptheme::refreshTopLevelFrames(dark);
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
+    if (splitView_) splitView_->applyTheme();
     if (sessionTabs_) {
         for (int i = 0; i < sessionTabs_->count(); ++i) {
+            if (i < store_->count() && !TabSessionStore::taskRunning(store_->at(i))) {
+                sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(store_->at(i).workflowId)));
+            }
             if (QWidget* btn = sessionTabs_->tabButton(i, QTabBar::RightSide)) btn->update();
         }
         sessionTabs_->update();
@@ -734,6 +848,9 @@ void CompareWindow::applyStyle()
         if (entry.contract) entry.contract->applyPreferences();
     }
     if (menuBinder_) menuBinder_->applyPreferences();
+    for (QWidget* w : findChildren<QWidget*>()) {
+        if (w->property("bfcThemeAware").toBool()) w->update();
+    }
     for (QAbstractItemView* iv : findChildren<QAbstractItemView*>()) {
         if (iv->viewport()) iv->viewport()->update();
     }
@@ -754,19 +871,19 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath, const QString& righ
     if (singleSide) {
         const bool isRight = leftPath.isEmpty();
         const QString& targetPath = isRight ? rightPath : leftPath;
-        const QString targetWf = (workflowId == QLatin1String("text") || workflowId == QLatin1String("image"))
-            ? workflowId : QStringLiteral("binary");
+        const QString targetWf = (workflowId == QLatin1String(workflowid::kText) || workflowId == QLatin1String(workflowid::kImage))
+            ? workflowId : workflowid::id(workflowid::kBinary);
         openSession(targetWf);
         if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
             wf->previewWorkflowSingleSide(isRight, targetPath);
             finishChild();
-            if (targetWf == QLatin1String("binary")) wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
-            else showStatus(text("已从") + sourceName + (targetWf == QLatin1String("text") ? text("打开单侧文本内容预览。") : text("打开单侧图像预览。")), 6000);
+            if (targetWf == QLatin1String(workflowid::kBinary)) wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
+            else showStatus(text("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? text("打开单侧文本内容预览。") : text("打开单侧图像预览。")), 6000);
             return true;
         }
         return false;
     }
-    if (workflowId != QLatin1String("binary")) {
+    if (workflowId != QLatin1String(workflowid::kBinary)) {
         openSession(workflowId);
         if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
             if (wf->openWorkflowPair(leftPath, rightPath, true)) {

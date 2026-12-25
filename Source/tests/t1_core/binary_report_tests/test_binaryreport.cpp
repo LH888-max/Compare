@@ -85,8 +85,11 @@ int main(int argc, char* argv[])
                          && html.contains("data-filter='replacement'")
                          && html.contains("class='badge incomplete'")
                          && html.contains("2026-08-08T11:00:00.000+08:00")
-                         && !html.contains("https://") && !html.contains("http://"),
-                         "HTML should be self-contained, escaped and easy to audit");
+                         && !html.contains("https://") && !html.contains("http://")
+                         && html.contains("@media print")
+                         && html.contains("#F5F5F7")
+                         && !html.contains("#f4f7fb") && !html.contains("#1d4ed8"),
+                         "HTML should be self-contained, escaped, Apple-tokenized, and print-reset");
 
     QJsonParseError parseError;
     const QJsonDocument json = QJsonDocument::fromJson(readAll(jsonPath), &parseError);

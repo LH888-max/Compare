@@ -1,8 +1,8 @@
 #include "workflowfactory.h"
-#include "archivecomparedialog.h"
-#include "executablecomparedialog.h"
-#include "mediacomparedialog.h"
-#include "registrycomparedialog.h"
+#include "archivecomparepage.h"
+#include "executablecomparepage.h"
+#include "mediacomparepage.h"
+#include "registrycomparepage.h"
 
 namespace workflowfactory {
 
@@ -23,7 +23,7 @@ bool validateSimpleSchema(const QString& workflowId,
 QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
 {
     WorkflowDescriptor archive;
-    archive.id = QStringLiteral("archive");
+    archive.id = workflowid::id(workflowid::kArchive);
     archive.title = QString::fromUtf8("压缩包比较");
     archive.primaryFocusObjectName = QStringLiteral("archiveLeftPath");
     archive.leftPathKey = QStringLiteral("archiveLeftPath");
@@ -31,10 +31,10 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     archive.createPage = [](const QString& initLeft, const QString& initRight,
                             QWidget* parent, const workflowux::AppMenus& menus,
                             const HostBridge& bridge) -> QWidget* {
-        auto* page = new ArchiveCompareDialog(initLeft, initRight, parent, menus);
+        auto* page = new ArchiveComparePage(initLeft, initRight, parent, menus);
         if (bridge.receiver && bridge.onOpenArchiveFilesRequested) {
             QObject::connect(
-                page, &ArchiveCompareDialog::openFilesRequested, bridge.receiver,
+                page, &ArchiveComparePage::openFilesRequested, bridge.receiver,
                 [cb = bridge.onOpenArchiveFilesRequested](const QString& l, const QString& r) {
                     cb(l, r);
                 });
@@ -47,11 +47,11 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"archiveRightPath", StateFieldType::String},
             {"archiveCompareTimestamps", StateFieldType::Bool}
         };
-        return validateSimpleSchema(QStringLiteral("archive"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kArchive), kFields, state, error);
     };
 
     WorkflowDescriptor executable;
-    executable.id = QStringLiteral("executable");
+    executable.id = workflowid::id(workflowid::kExecutable);
     executable.title = QString::fromUtf8("EXE / DLL 信息比较");
     executable.primaryFocusObjectName = QStringLiteral("executableLeftPath");
     executable.leftPathKey = QStringLiteral("executableLeftPath");
@@ -59,7 +59,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     executable.createPage = [](const QString& initLeft, const QString& initRight,
                                QWidget* parent, const workflowux::AppMenus& menus,
                                const HostBridge&) -> QWidget* {
-        return new ExecutableCompareDialog(initLeft, initRight, parent, menus);
+        return new ExecutableComparePage(initLeft, initRight, parent, menus);
     };
     executable.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {
@@ -67,11 +67,11 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"executableRightPath", StateFieldType::String},
             {"executableDifferencesOnly", StateFieldType::Bool}
         };
-        return validateSimpleSchema(QStringLiteral("executable"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kExecutable), kFields, state, error);
     };
 
     WorkflowDescriptor media;
-    media.id = QStringLiteral("media");
+    media.id = workflowid::id(workflowid::kMedia);
     media.title = QString::fromUtf8("媒体标签比较");
     media.primaryFocusObjectName = QStringLiteral("mediaLeftPath");
     media.leftPathKey = QStringLiteral("mediaLeftPath");
@@ -79,7 +79,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     media.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge&) -> QWidget* {
-        return new MediaCompareDialog(initLeft, initRight, parent, menus);
+        return new MediaComparePage(initLeft, initRight, parent, menus);
     };
     media.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {
@@ -87,11 +87,11 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"mediaRightPath", StateFieldType::String},
             {"mediaDifferencesOnly", StateFieldType::Bool}
         };
-        return validateSimpleSchema(QStringLiteral("media"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kMedia), kFields, state, error);
     };
 
     WorkflowDescriptor registry;
-    registry.id = QStringLiteral("registry");
+    registry.id = workflowid::id(workflowid::kRegistry);
     registry.title = QString::fromUtf8("注册表比较");
     registry.primaryFocusObjectName = QStringLiteral("registryLeftPath");
     registry.leftPathKey = QStringLiteral("registryLeftPath");
@@ -99,7 +99,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
     registry.createPage = [](const QString& initLeft, const QString& initRight,
                              QWidget* parent, const workflowux::AppMenus& menus,
                              const HostBridge&) -> QWidget* {
-        return new RegistryCompareDialog(initLeft, initRight, parent, menus);
+        return new RegistryComparePage(initLeft, initRight, parent, menus);
     };
     registry.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {
@@ -108,7 +108,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"registryTemporaryPath", StateFieldType::String},
             {"registrySortMemory", StateFieldType::Int, 1, 512}
         };
-        return validateSimpleSchema(QStringLiteral("registry"), kFields, state, error);
+        return validateSimpleSchema(workflowid::id(workflowid::kRegistry), kFields, state, error);
     };
 
     return {archive, executable, media, registry};

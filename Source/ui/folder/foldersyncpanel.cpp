@@ -1,4 +1,5 @@
 #include "foldersyncpanel.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -31,11 +32,12 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
       syncNowButton_(new QPushButton(text("立即同步"), this)),
       decisionTree_(new QTreeWidget(this)),
       conflictBar_(new QWidget(this)),
-      backupCheck_(new QCheckBox(text("覆盖或删除前自动版本化备份（.compare_backup）"), this))
+      backupCheck_(new ToggleSwitch(text("覆盖或删除前自动版本化备份（.compare_backup）"), this))
 {
     setObjectName(QStringLiteral("folderSyncPreview"));
     operationCombo_->setObjectName(QStringLiteral("folderSyncOperation"));
     summaryLabel_->setObjectName(QStringLiteral("folderSyncSummary"));
+    summaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     acceptButton_->setObjectName(QStringLiteral("folderSyncAccept"));
     cancelPreviewButton_->setObjectName(QStringLiteral("folderSyncCancelPreview"));
     syncNowButton_->setObjectName(QStringLiteral("folderSyncNow"));
@@ -53,6 +55,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     decisionTree_->setColumnCount(3);
     decisionTree_->setHeaderLabels({text("冲突文件"), text("状态"), text("裁决方式")});
     decisionTree_->setRootIsDecorated(false);
+    decisionTree_->setUniformRowHeights(true);
     decisionTree_->setMaximumHeight(130);
     decisionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     decisionTree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -66,6 +69,9 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     QPushButton* allLeftBtn = new QPushButton(text("冲突全用左侧 (A → B)"), conflictBar_);
     QPushButton* allRightBtn = new QPushButton(text("冲突全用右侧 (B → A)"), conflictBar_);
     QPushButton* allSkipBtn = new QPushButton(text("冲突全部跳过"), conflictBar_);
+    for (QPushButton* b : {allLeftBtn, allRightBtn, allSkipBtn}) {
+        b->setProperty("compactAction", true);
+    }
     conflictBarLayout->addWidget(conflictHint);
     conflictBarLayout->addWidget(allLeftBtn);
     conflictBarLayout->addWidget(allRightBtn);
@@ -84,8 +90,9 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     });
 
     QGridLayout* layout = new QGridLayout(this);
-    layout->setContentsMargins(8, 6, 8, 6);
+    layout->setContentsMargins(12, 10, 12, 10);
     layout->setHorizontalSpacing(8);
+    layout->setVerticalSpacing(8);
     layout->addWidget(new QLabel(text("操作"), this), 0, 0);
     layout->addWidget(operationCombo_, 0, 1);
     layout->addWidget(acceptButton_, 0, 2);
@@ -97,11 +104,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     layout->addWidget(decisionTree_, 4, 0, 1, 5);
     layout->setColumnStretch(1, 1);
 
-    if (standaloneStyle) {
-        setStyleSheet(QStringLiteral(
-            "QWidget#folderSyncPreview { background: #eef5fb; border: 1px solid #a9bfd2; }"
-            "QWidget#folderSyncPreview QLabel { color: #183247; background: transparent; }"));
-    }
+    Q_UNUSED(standaloneStyle);
     setVisible(false);
 
     connect(backupCheck_, &QCheckBox::toggled, this, [this]() {

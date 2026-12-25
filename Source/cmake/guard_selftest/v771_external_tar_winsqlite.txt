@@ -1,0 +1,3 @@
+QProcess proc;
+proc.setProgram(QStringLiteral("tar.exe"));
+HMODULE db = LoadLibraryW(L"winsqlite3.dll");

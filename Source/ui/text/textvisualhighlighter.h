@@ -8,6 +8,8 @@
 #include <QPair>
 #include <QVector>
 #include <functional>
+#include <optional>
+#include "textlexer.h"
 
 class DiffOverviewWidget;
 class QAction;
@@ -20,7 +22,6 @@ class TextAlignController;
 class TextDiffGutter;
 class TextPreviewEdit;
 class TextSyntaxHighlighter;
-struct TextManualAlignment;
 
 struct TextVisualWidgets {
     TextPreviewEdit* leftPreview = nullptr;
@@ -62,10 +63,13 @@ public:
     void setRulersVisible(bool visible);
     void initSyntaxHighlighters();
     void setSyntaxPaths(const QString& leftPath, const QString& rightPath);
+    void setSyntaxLanguageOverride(bool rightSide, std::optional<textlexer::Language> lang);
+    textlexer::Language syntaxLanguage(bool rightSide) const;
     void setHighlightingEnabled(bool enabled);
     void rehighlightAll();
 
     void invalidateInlineDiffCache();
+    void invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd);
     void setOverviewUsesPreviewLines(bool usesPreviewLines) { overviewUsesPreviewLines_ = usesPreviewLines; }
     bool overviewUsesPreviewLines() const { return overviewUsesPreviewLines_; }
 
@@ -152,7 +156,6 @@ public:
                                 const QString& displayRight,
                                 const QVector<textcompare::TextDifference>& differences,
                                 bool maxDifferencesReached,
-                                const QVector<TextManualAlignment>& manualAlignments,
                                 QVector<int>* blockA,
                                 QVector<int>* blockB);
     void updateComparisonStatus(QLabel* iconLabel,

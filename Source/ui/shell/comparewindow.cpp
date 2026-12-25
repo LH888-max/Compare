@@ -3,12 +3,15 @@
 #include "apptheme.h"
 #include "appversion.h"
 #include "dropoverlay.h"
+#include "externalchangebanner.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
+#include "homepagewidget.h"
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "settingsstore.h"
+#include "splitsessionview.h"
 #include "tabsessionstore.h"
 #include "titlebar.h"
 #include "toastwidget.h"
@@ -30,10 +33,6 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
-#include <QQmlContext>
-#include <QQmlEngine>
-#include <QQuickStyle>
-#include <QQuickWidget>
 #include <QScreen>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -51,6 +50,20 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
+void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr)
+{
+    if (!page) {
+        return;
+    }
+    if (disconnectReceiver) {
+        QObject::disconnect(page, nullptr, disconnectReceiver, nullptr);
+    }
+    page->hide();
+    page->setParent(nullptr);
+    page->deleteLater();
+    QCoreApplication::sendPostedEvents(page, QEvent::DeferredDelete);
+}
+
 IWorkflowPage* workflowContract(QWidget* page)
 {
     return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
@@ -64,8 +77,6 @@ CompareWindow::CompareWindow(QWidget* parent)
       statusRestoreTimer_(new QTimer(this))
 {
     qApp->installEventFilter(this);
-    static const bool quickStyleConfigured = (QQuickStyle::setStyle(QStringLiteral("Basic")), true);
-    Q_UNUSED(quickStyleConfigured);
     static const bool workflowsRegistered = []() {
         workflowfactory::registerWorkflows(workflowfactory::binaryWorkflowDescriptors());
         workflowfactory::registerWorkflows(workflowfactory::folderWorkflowDescriptors());
@@ -129,6 +140,9 @@ CompareWindow::CompareWindow(QWidget* parent)
 CompareWindow::~CompareWindow()
 {
     qApp->removeEventFilter(this);
+    if (splitView_) {
+        splitView_->clearSecondary(workflowStack_);
+    }
     for (const auto& session : store_->sessions()) {
         if (session.page) {
             disconnect(session.page, nullptr, this, nullptr);
@@ -138,7 +152,7 @@ CompareWindow::~CompareWindow()
         if (workflowStack_) {
             workflowStack_->removeWidget(workbenchPage_);
         }
-        delete workbenchPage_;
+        destroyDetachedPage(workbenchPage_, this);
         workbenchPage_ = nullptr;
     }
 }
@@ -164,6 +178,8 @@ void CompareWindow::initSubObjects()
     menuCb.activateSession = [this](int idx) { activateSession(idx); };
     menuCb.closeSession = [this](int idx) { closeSession(idx); };
     menuCb.detachSession = [this](int idx) { detachSessionToNewWindow(idx); };
+    menuCb.toggleSplitSession = [this](int idx) { toggleSplitSession(idx); };
+    menuCb.isSplitViewActive = [this]() { return isSplitViewActive(); };
     menuCb.newTab = [this]() {
         const int idx = store_->activeSessionIndex();
         const QString wfId = (idx >= 0 && isOnWorkflowPage())
@@ -181,29 +197,28 @@ void CompareWindow::initSubObjects()
         }
     };
     menuCb.recompareActive = [this]() {
-        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        QWidget* current = focusedOrPrimaryWorkflowPage();
         if (!current || current == workbenchPage_) return;
         startWorkflowCompare(current);
     };
     menuCb.dispatchViewRecompare = [this]() {
-        const int index = store_->activeSessionIndex();
-        if (index < 0 || index >= store_->count()) return;
-        const auto& session = store_->at(index);
-        if (session.workflowId == QLatin1String("binary")
-            || session.workflowId == QLatin1String("merge")
-            || session.workflowId == QLatin1String("foldermerge")) {
+        QWidget* targetPage = focusedOrPrimaryWorkflowPage();
+        IWorkflowPage* contract = workflowContract(targetPage);
+        if (!contract) {
+            showStatus(text("当前比较页暂不支持从公共菜单重新比较。"), 5000);
             return;
         }
-        QPointer<QWidget> page(session.page);
-        if (session.contract && page) {
+        if (!contract->supportsMenuRecompare()) {
+            return;
+        }
+        QPointer<QWidget> page(targetPage);
+        if (page) {
             QTimer::singleShot(0, page, [page]() {
                 if (auto* wf = workflowContract(page)) {
                     wf->triggerRecompare();
                 }
             });
-            return;
         }
-        showStatus(text("当前比较页暂不支持从公共菜单重新比较。"), 5000);
     };
     menuCb.focusPrimaryInput = [this]() { focusPrimaryInput(); };
     menuCb.printActivePage = [this](bool exportPdf) { printActivePage(exportPdf); };
@@ -284,6 +299,7 @@ void CompareWindow::initWorkspaceShell()
 {
     sessionTabs_ = workflowux::createTitle(this, text("二进制比较"));
     sessionTabs_->removeTab(0);
+    sessionTabs_->setIconSize(QSize(13, 13));
     sessionTabs_->setTabsClosable(true);
     sessionTabs_->setMovable(true);
     sessionTabs_->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
@@ -310,16 +326,16 @@ void CompareWindow::initWorkspaceShell()
 
     workflowStack_ = new QStackedWidget(this);
     workflowStack_->setObjectName(text("workflowStack"));
-    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int) { syncMenus(); });
-    auto* navigation = new QQuickWidget(workflowStack_);
-    navigation->setObjectName(text("modernNavigation"));
-    navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    navigation->setClearColor(Qt::transparent);
-    navigation->engine()->addImageProvider(QStringLiteral("themeicon"), apptheme::createIconProvider());
-    navigation->rootContext()->setContextProperty(QStringLiteral("workspace"), this);
-    navigation->rootContext()->setContextProperty(
-        QStringLiteral("applicationVersion"), QStringLiteral(BINARY_FILE_COMPARER_VERSION));
-    navigation->setSource(QUrl(QStringLiteral("qrc:/modern/ModernNavigation.qml")));
+    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int) {
+        syncMenus();
+        if (externalChangeBanner_) {
+            externalChangeBanner_->hideForSessionSwitch(isOnWorkflowPage() ? store_->activeSessionId() : QString());
+        }
+        if (isActiveWindow() && isOnWorkflowPage() && externalCheckTimer_) {
+            externalCheckTimer_->start();
+        }
+    });
+    auto* navigation = new HomePageWidget(this, workflowStack_);
     workbenchPage_ = navigation;
     workbenchPage_->setObjectName(text("workbenchPage"));
     workflowStack_->addWidget(workbenchPage_);
@@ -331,14 +347,45 @@ void CompareWindow::initWorkspaceShell()
     layout->setSpacing(0);
     layout->addWidget(titleBar_);
     if (menuBinder_ && menuBinder_->classicMenuBar()) layout->addWidget(menuBinder_->classicMenuBar());
-    layout->addWidget(workflowStack_, 1);
+    externalChangeBanner_ = new ExternalChangeBanner(workspaceShell);
+    connect(externalChangeBanner_, &ExternalChangeBanner::reloadRequested, this, [this](const QString& sid) {
+        const int idx = store_->sessionIndex(sid);
+        if (idx < 0 || idx >= store_->count()) return;
+        const auto& s = store_->at(idx);
+        if (!s.page || TabSessionStore::taskRunning(s)) return;
+        if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->resolveUnsavedChanges()) {
+            checkActiveExternalChanges();
+            return;
+        }
+        refreshExternalFileSnapshot(sid);
+        startWorkflowCompare(s.page);
+    });
+    layout->addWidget(externalChangeBanner_);
+    splitView_ = new SplitSessionView(workflowStack_, workspaceShell);
+    connect(splitView_, &SplitSessionView::closeSplitRequested, this, [this]() {
+        if (splitView_ && splitView_->isSplitActive()) {
+            splitView_->clearSecondary(workflowStack_);
+            showStatus(text("已取消分屏视图。"), 4000);
+        }
+    });
+    connect(splitView_, &SplitSessionView::promoteSecondaryRequested, this, [this](const QString& sid) {
+        const int idx = store_->sessionIndex(sid);
+        if (idx >= 0) activateSession(idx);
+    });
+    layout->addWidget(splitView_, 1);
     setCentralWidget(workspaceShell);
 
-    dropOverlay_ = new DropOverlay(workflowStack_);
+    dropOverlay_ = new DropOverlay(splitView_);
     toastWidget_ = new ToastWidget(workspaceShell);
     tabSpinnerTimer_ = new QTimer(this);
     tabSpinnerTimer_->setInterval(120);
     connect(tabSpinnerTimer_, &QTimer::timeout, this, &CompareWindow::updateTabSpinners);
+    externalCheckTimer_ = new QTimer(this);
+    externalCheckTimer_->setSingleShot(true);
+    externalCheckTimer_->setInterval(120);
+    connect(externalCheckTimer_, &QTimer::timeout, this, [this]() {
+        if (isActiveWindow()) checkActiveExternalChanges();
+    });
 
     connect(sessionTabs_, &QTabBar::currentChanged, this, [this](int index) {
         if (!synchronizingSessionTabs_ && index >= 0) activateSession(index);
@@ -415,9 +462,9 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
 {
     QString initLeft, initRight;
     if (const int curIdx = store_->activeSessionIndex();
-        curIdx >= 0 && store_->at(curIdx).workflowId == QLatin1String("binary")
+        curIdx >= 0 && store_->at(curIdx).workflowId == QLatin1String(workflowid::kBinary)
         && workflowStack_ && workflowStack_->currentWidget() == store_->at(curIdx).page) {
-        const QJsonObject st = TabSessionStore::workflowState(QStringLiteral("binary"), store_->at(curIdx).page);
+        const QJsonObject st = TabSessionStore::workflowState(workflowid::id(workflowid::kBinary), store_->at(curIdx).page);
         initLeft = st.value(QStringLiteral("binaryLeftPath")).toString().trimmed();
         initRight = st.value(QStringLiteral("binaryRightPath")).toString().trimmed();
     }
@@ -434,7 +481,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         openTextOffsets(l, r, a, b);
     };
     bridge.onOpenTwoWayMergeRequested = [this](const QString& l, const QString& r) {
-        openSession(QStringLiteral("merge"));
+        openSession(workflowid::id(workflowid::kTextMerge));
         if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
             merge->startWorkflowTwoWayMerge(l, r);
         }
@@ -443,7 +490,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         [this](QWidget* senderPage, const QString& base, const QString& l,
                const QString& r, const QString& out, const QString& rel) {
             QPointer<QWidget> sourceMerge(senderPage);
-            openSession(QStringLiteral("merge"));
+            openSession(workflowid::id(workflowid::kTextMerge));
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
                 merge->startWorkflowThreeWayMerge(
                     base, l, r, out, this,
@@ -540,19 +587,68 @@ void CompareWindow::trackDirty(const QString& sessionId, const QString& workflow
     if (!contract) return;
     contract->bindHostSignals(
         this,
-        [this, sessionId]() { store_->markDirty(sessionId, restoringSessionState_); },
+        [this, sessionId]() {
+            store_->markDirty(sessionId, restoringSessionState_);
+            refreshExternalFileSnapshot(sessionId);
+        },
         [this, sessionId, workflowId, page]() {
             const int idx = store_->sessionIndex(sessionId);
             if (idx < 0) return;
             updateSessionTab(idx);
+            if (!TabSessionStore::taskRunning(store_->at(idx))) {
+                refreshExternalFileSnapshot(sessionId);
+            }
             if (idx == store_->activeSessionIndex() && menuBinder_) {
                 menuBinder_->setViewActions(workflowId, page);
             }
         },
         [this, sessionId]() {
             const int idx = store_->sessionIndex(sessionId);
-            if (idx >= 0) updateSessionTab(idx);
+            if (idx >= 0) {
+                updateSessionTab(idx);
+                if (!TabSessionStore::pageHasUnsavedEdits(store_->at(idx))) {
+                    refreshExternalFileSnapshot(sessionId);
+                }
+            }
         });
+    contract->bindDocumentSavedSignal(this, [this, sessionId]() {
+        refreshExternalFileSnapshot(sessionId);
+    });
+    refreshExternalFileSnapshot(sessionId);
+}
+
+void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
+{
+    if (!externalChangeBanner_ || sessionId.isEmpty()) return;
+    const int idx = store_->sessionIndex(sessionId);
+    if (idx < 0 || idx >= store_->count()) return;
+    const auto& s = store_->at(idx);
+    if (!s.page || TabSessionStore::taskRunning(s)) return;
+    const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+    externalChangeBanner_->recordSnapshot(sessionId, workflowfactory::visibleSessionPaths(s.workflowId, st));
+}
+
+bool CompareWindow::checkActiveExternalChanges()
+{
+    if (!externalChangeBanner_ || !isOnWorkflowPage()) return false;
+    auto checkIdx = [this](int idx) -> bool {
+        if (idx < 0 || idx >= store_->count()) return false;
+        const auto& s = store_->at(idx);
+        if (!s.page || TabSessionStore::taskRunning(s)) return false;
+        const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+        return externalChangeBanner_->checkSession(
+            s.sessionId,
+            workflowfactory::visibleSessionPaths(s.workflowId, st),
+            TabSessionStore::pageHasUnsavedEdits(s));
+    };
+    if (checkIdx(store_->activeSessionIndex())) return true;
+    if (splitView_ && splitView_->isSplitActive()) {
+        const int secIdx = store_->sessionIndex(splitView_->secondarySessionId());
+        if (secIdx >= 0 && secIdx != store_->activeSessionIndex() && checkIdx(secIdx)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void CompareWindow::updateSessionTab(int index)
@@ -562,36 +658,21 @@ void CompareWindow::updateSessionTab(int index)
     const bool dirty = TabSessionStore::hasBlockingParamDirty(session)
         || TabSessionStore::pageHasUnsavedEdits(session);
     const bool running = TabSessionStore::taskRunning(session);
-    QString displayTitle = session.title;
+    const QString displayTitle = sessionDisplayTitle(index);
     QString leftPathTip, rightPathTip;
     if (const auto* desc = workflowfactory::findWorkflow(session.workflowId)) {
         if (!desc->leftPathKey.isEmpty()) leftPathTip = session.state.value(desc->leftPathKey).toString().trimmed();
         if (!desc->rightPathKey.isEmpty()) rightPathTip = session.state.value(desc->rightPathKey).toString().trimmed();
-        const QString base = TabSessionStore::workflowTitle(session.workflowId);
-        const bool isDefaultTitle = session.savedPath.isEmpty()
-            && (session.title == base || session.title.startsWith(base + text(" (")));
-        if (isDefaultTitle && (!leftPathTip.isEmpty() || !rightPathTip.isEmpty())) {
-            const auto shortName = [](const QString& raw) -> QString {
-                if (raw.isEmpty()) return {};
-                const QString cleaned = QDir::cleanPath(QDir::fromNativeSeparators(raw));
-                const QFileInfo fi(cleaned);
-                return fi.fileName().isEmpty() ? cleaned : fi.fileName();
-            };
-            const QString ln = shortName(leftPathTip);
-            const QString rn = shortName(rightPathTip);
-            if (!ln.isEmpty() && !rn.isEmpty()) {
-                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0) ? ln : (ln + text(" ↔ ") + rn);
-            } else {
-                displayTitle = !ln.isEmpty() ? ln : rn;
-            }
-        }
     }
     const QString label = (running ? text("[比较中] ") : QString())
         + (session.locked ? text("[锁定] ") : QString())
-        + displayTitle + (dirty ? QStringLiteral("*") : QString());
+        + displayTitle + (dirty ? QString::fromUtf8(" \xE2\x97\x8F") : QString());
     sessionTabs_->setTabText(index, label);
-    if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) updateTabSpinners();
-    else if (!running && !sessionTabs_->tabIcon(index).isNull()) sessionTabs_->setTabIcon(index, QIcon());
+    if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) {
+        updateTabSpinners();
+    } else if (!running) {
+        sessionTabs_->setTabIcon(index, apptheme::icon(apptheme::workflowIcon(session.workflowId)));
+    }
     QString tooltip = displayTitle
         + (running ? text("（比较中）") : QString())
         + (session.locked ? text("（已锁定）") : QString());
@@ -608,6 +689,9 @@ void CompareWindow::updateSessionTab(int index)
         if (!session.relPath.isEmpty()) tooltip += text(" / ") + session.relPath;
     }
     sessionTabs_->setTabToolTip(index, tooltip);
+    if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
+        splitView_->updateSecondaryTitle(displayTitle);
+    }
     if (index == store_->activeSessionIndex() && menuBinder_) {
         menuBinder_->updateActiveSessionMenuState(false, true, session.locked,
                                                   !session.savedPath.isEmpty(), running);
@@ -644,6 +728,15 @@ bool CompareWindow::activateSession(int index)
     }
     store_->captureState(previousIndex);
     const auto& session = store_->at(index);
+    if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+        if (previousIndex >= 0 && previousIndex < store_->count() && previousIndex != index) {
+            const auto& prev = store_->at(previousIndex);
+            if (prev.page) {
+                splitView_->setSecondarySession(prev.sessionId, sessionDisplayTitle(previousIndex), prev.page);
+            }
+        }
+    }
     store_->setActiveSessionId(session.sessionId);
     activateWorkflowPage(session.workflowId, session.title, session.page);
     synchronizingSessionTabs_ = true;
@@ -694,10 +787,16 @@ void CompareWindow::closeSession(int index)
     sessionTabs_->removeTab(index);
     synchronizingSessionTabs_ = false;
     if (childNav_) childNav_->detachChildren(session.sessionId);
+    if (externalChangeBanner_) externalChangeBanner_->clearSession(session.sessionId);
+    if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+    } else if (splitView_ && splitView_->isSplitActive() && store_->count() < 2) {
+        splitView_->clearSecondary(workflowStack_);
+    }
     if (session.page) {
         if (menuBinder_) menuBinder_->clearClassicMenuBar();
         workflowStack_->removeWidget(session.page);
-        delete session.page;
+        destroyDetachedPage(session.page, this);
     }
     if (store_->isEmpty()) {
         showWorkbench();
@@ -731,11 +830,13 @@ void CompareWindow::moveSession(int from, int to)
 
 void CompareWindow::clearOpenSessions()
 {
+    if (splitView_) splitView_->clearSecondary(workflowStack_);
+    if (externalChangeBanner_) externalChangeBanner_->clearAll();
     if (menuBinder_) menuBinder_->clearClassicMenuBar();
     for (const auto& session : store_->sessions()) {
         if (session.page) {
             workflowStack_->removeWidget(session.page);
-            delete session.page;
+            destroyDetachedPage(session.page, this);
         }
     }
     store_->clear();
@@ -781,6 +882,7 @@ void CompareWindow::finishClose()
 void CompareWindow::showWorkbench()
 {
     if (!workflowStack_ || !workbenchPage_) return;
+    if (splitView_) splitView_->clearSecondary(workflowStack_);
     store_->captureState(store_->activeSessionIndex());
     store_->setActiveSessionId(QString());
     if (sessionTabs_) {
@@ -841,7 +943,7 @@ bool CompareWindow::loadSessionFile(const QString& path, QString* error)
         return false;
     }
     if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
-        delete page;
+        destroyDetachedPage(page);
         return false;
     }
     if (auto* wf = workflowContract(page)) wf->onRestoredFromPersistence(false);
@@ -866,12 +968,16 @@ bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace
         QWidget* page = createWorkflowPage(entry.workflowId);
         if (!page) {
             if (error) *error = text("无法创建工作区页面：") + entry.workflowId;
-            for (const auto& s : staged) delete s.page;
+            for (const auto& s : staged) {
+                destroyDetachedPage(s.page);
+            }
             return false;
         }
         if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
-            delete page;
-            for (const auto& s : staged) delete s.page;
+            destroyDetachedPage(page);
+            for (const auto& s : staged) {
+                destroyDetachedPage(s.page);
+            }
             return false;
         }
         if (auto* wf = workflowContract(page)) wf->onRestoredFromPersistence(true);

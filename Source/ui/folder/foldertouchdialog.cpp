@@ -3,7 +3,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDateTimeEdit>
-#include <QGroupBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -12,37 +12,81 @@
 
 namespace {
 inline QString trUtf8(const char* s) { return QString::fromUtf8(s); }
+
+QFrame* makeDivider(QWidget* parent)
+{
+    auto* line = new QFrame(parent);
+    line->setProperty("unifiedDivider", true);
+    line->setFrameShape(QFrame::HLine);
+    return line;
 }
+
+QFrame* makeUnifiedGroup(QWidget* parent, QVBoxLayout** outLayout)
+{
+    auto* box = new QFrame(parent);
+    box->setProperty("unifiedGroup", true);
+    auto* lay = new QVBoxLayout(box);
+    lay->setContentsMargins(14, 10, 14, 10);
+    lay->setSpacing(8);
+    if (outLayout) *outLayout = lay;
+    return box;
+}
+
+QLabel* makeGroupHeader(const QString& title, QWidget* parent)
+{
+    auto* lbl = new QLabel(title, parent);
+    lbl->setProperty("role", QStringLiteral("groupHeader"));
+    return lbl;
+}
+} // namespace
 
 FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("folderTouchDialog"));
     setWindowTitle(trUtf8("修改时间戳与属性"));
-    resize(440, 340);
+    resize(460, 380);
 
     auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(12, 12, 12, 12);
-    lay->setSpacing(8);
+    lay->setContentsMargins(18, 16, 18, 16);
+    lay->setSpacing(10);
 
-    lay->addWidget(new QLabel(trUtf8("已选 %1 个文件条目，请选择操作方式：").arg(selectedCount), this));
+    auto* intro = new QLabel(trUtf8("已选 %1 个文件条目，请选择操作方式：").arg(selectedCount), this);
+    intro->setProperty("role", QStringLiteral("strongTitle"));
+    lay->addWidget(intro);
 
+    // Unified scope & attribute group
+    QVBoxLayout* scopeLay = nullptr;
+    auto* scopeBox = makeUnifiedGroup(this, &scopeLay);
     auto* sideRow = new QHBoxLayout;
-    sideRow->addWidget(new QLabel(trUtf8("作用范围："), this));
-    sideCombo_ = new QComboBox(this);
+    sideRow->addWidget(new QLabel(trUtf8("作用范围"), scopeBox), 1);
+    sideCombo_ = new QComboBox(scopeBox);
     sideCombo_->setObjectName(QStringLiteral("touchSideCombo"));
+    sideCombo_->setMinimumWidth(164);
     sideCombo_->addItems({trUtf8("左右两侧"), trUtf8("仅左侧 (A)"), trUtf8("仅右侧 (B)")});
-    sideRow->addWidget(sideCombo_, 1);
-    lay->addLayout(sideRow);
+    sideRow->addWidget(sideCombo_);
+    scopeLay->addLayout(sideRow);
+    scopeLay->addWidget(makeDivider(scopeBox));
+    auto* attrRow = new QHBoxLayout;
+    attrRow->addWidget(new QLabel(trUtf8("只读属性"), scopeBox), 1);
+    readOnlyCombo_ = new QComboBox(scopeBox);
+    readOnlyCombo_->setObjectName(QStringLiteral("touchReadOnlyCombo"));
+    readOnlyCombo_->setMinimumWidth(164);
+    readOnlyCombo_->addItems({trUtf8("保持不变"), trUtf8("设为只读"), trUtf8("清除只读（可写）")});
+    attrRow->addWidget(readOnlyCombo_);
+    scopeLay->addLayout(attrRow);
+    lay->addWidget(makeGroupHeader(trUtf8("范围与属性"), this));
+    lay->addWidget(scopeBox);
 
-    auto* timeGroup = new QGroupBox(trUtf8("修改时间"), this);
-    auto* timeLay = new QVBoxLayout(timeGroup);
-    rbKeepTime_ = new QRadioButton(trUtf8("保持原修改时间不变"), timeGroup);
-    rbNow_ = new QRadioButton(trUtf8("设为当前时间"), timeGroup);
-    rbCopyL2R_ = new QRadioButton(trUtf8("复制左侧时间到右侧 (A → B)"), timeGroup);
-    rbCopyR2L_ = new QRadioButton(trUtf8("复制右侧时间到左侧 (B → A)"), timeGroup);
-    rbCustom_ = new QRadioButton(trUtf8("设为指定时间："), timeGroup);
-    dtEdit_ = new QDateTimeEdit(QDateTime::currentDateTime(), timeGroup);
+    // Unified modification time group (zero QGroupBox!)
+    QVBoxLayout* timeLay = nullptr;
+    auto* timeBox = makeUnifiedGroup(this, &timeLay);
+    rbKeepTime_ = new QRadioButton(trUtf8("保持原修改时间不变"), timeBox);
+    rbNow_ = new QRadioButton(trUtf8("设为当前时间"), timeBox);
+    rbCopyL2R_ = new QRadioButton(trUtf8("复制左侧时间到右侧 (A → B)"), timeBox);
+    rbCopyR2L_ = new QRadioButton(trUtf8("复制右侧时间到左侧 (B → A)"), timeBox);
+    rbCustom_ = new QRadioButton(trUtf8("设为指定时间"), timeBox);
+    dtEdit_ = new QDateTimeEdit(QDateTime::currentDateTime(), timeBox);
     dtEdit_->setObjectName(QStringLiteral("touchDateTimeEdit"));
     dtEdit_->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     dtEdit_->setCalendarPopup(true);
@@ -58,26 +102,22 @@ FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     customRow->addWidget(rbCustom_);
     customRow->addWidget(dtEdit_, 1);
     timeLay->addLayout(customRow);
-    lay->addWidget(timeGroup);
+    lay->addWidget(makeGroupHeader(trUtf8("修改时间"), this));
+    lay->addWidget(timeBox);
 
-    auto* attrRow = new QHBoxLayout;
-    attrRow->addWidget(new QLabel(trUtf8("只读属性："), this));
-    readOnlyCombo_ = new QComboBox(this);
-    readOnlyCombo_->setObjectName(QStringLiteral("touchReadOnlyCombo"));
-    readOnlyCombo_->addItems({trUtf8("保持不变"), trUtf8("设为只读"), trUtf8("清除只读（可写）")});
-    attrRow->addWidget(readOnlyCombo_, 1);
-    lay->addLayout(attrRow);
+    lay->addStretch(1);
 
     auto* btnRow = new QHBoxLayout;
     btnRow->addStretch();
+    auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
     auto* okBtn = new QPushButton(trUtf8("应用"), this);
     okBtn->setObjectName(QStringLiteral("touchOkButton"));
-    auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
+    okBtn->setProperty("primaryAction", true);
     okBtn->setDefault(true);
     connect(okBtn, &QPushButton::clicked, this, &QDialog::accept);
     connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
-    btnRow->addWidget(okBtn);
     btnRow->addWidget(cancelBtn);
+    btnRow->addWidget(okBtn);
     lay->addLayout(btnRow);
 }
 

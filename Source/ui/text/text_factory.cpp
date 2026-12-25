@@ -1,6 +1,6 @@
 #include "workflowfactory.h"
-#include "textcomparedialog.h"
-#include "textmergedialog.h"
+#include "textcomparepage.h"
+#include "textmergepage.h"
 
 #include <QJsonArray>
 
@@ -140,7 +140,9 @@ bool validateTextState(const QJsonObject& state, QString* error)
         || !checkOptionalString(state, "textRightEncoding", 32,
                                 "工作区文本右侧编码参数无效。", &expectedKeys, error)
         || !checkOptionalBool(state, "textShowFileInfo",
-                              "工作区文本文件信息栏参数无效。", &expectedKeys, error)) {
+                              "工作区文本文件信息栏参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "textShowMinimap",
+                              "工作区文本代码缩略图参数无效。", &expectedKeys, error)) {
         return false;
     }
     if (const QJsonValue alignModeValue = state.value(QStringLiteral("textAlignMode"));
@@ -205,7 +207,7 @@ bool validateTextState(const QJsonObject& state, QString* error)
     if (!validateTextManualAlignments(state, &expectedKeys, error)) {
         return false;
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("text"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kText), error);
 }
 
 bool validateTextMergeState(const QJsonObject& state, QString* error)
@@ -215,14 +217,13 @@ bool validateTextMergeState(const QJsonObject& state, QString* error)
         {"leftPathEdit", StateFieldType::String},
         {"rightPathEdit", StateFieldType::String},
         {"mergeIgnoreWhitespace", StateFieldType::Bool},
-        {"mergeIgnoreCase", StateFieldType::Bool},
-        {"mergeLookahead", StateFieldType::Int, 1, 4096}
+        {"mergeIgnoreCase", StateFieldType::Bool}
     };
     QSet<QString> expectedKeys;
     return validateFields(state, kFields, &expectedKeys, error)
         && checkOptionalBool(state, "mergeIgnoreComments",
                              "工作区三方合并注释规则参数无效。", &expectedKeys, error)
-        && validateExactKeys(state, expectedKeys, QStringLiteral("merge"), error);
+        && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kTextMerge), error);
 }
 
 } // namespace
@@ -230,7 +231,7 @@ bool validateTextMergeState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> textWorkflowDescriptors()
 {
     WorkflowDescriptor textDesc;
-    textDesc.id = QStringLiteral("text");
+    textDesc.id = workflowid::id(workflowid::kText);
     textDesc.title = QString::fromUtf8("文本比较");
     textDesc.primaryFocusObjectName = QStringLiteral("textLeftPath");
     textDesc.leftPathKey = QStringLiteral("textLeftPath");
@@ -238,11 +239,11 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     textDesc.createPage = [](const QString& initLeft, const QString& initRight,
                              QWidget* parent, const workflowux::AppMenus& menus,
                              const HostBridge& bridge) -> QWidget* {
-        auto* page = new TextCompareDialog(initLeft, initRight, parent, menus);
+        auto* page = new TextComparePage(initLeft, initRight, parent, menus);
         if (bridge.receiver) {
             if (bridge.onOpenOffsetsRequested) {
                 QObject::connect(
-                    page, &TextCompareDialog::openOffsetsRequested, bridge.receiver,
+                    page, &TextComparePage::openOffsetsRequested, bridge.receiver,
                     [cb = bridge.onOpenOffsetsRequested](
                         const QString& l, const QString& r, quint64 offA, quint64 offB) {
                         cb(l, r, offA, offB);
@@ -250,7 +251,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
             }
             if (bridge.onOpenTwoWayMergeRequested) {
                 QObject::connect(
-                    page, &TextCompareDialog::openTextMergeRequested, bridge.receiver,
+                    page, &TextComparePage::openTextMergeRequested, bridge.receiver,
                     [cb = bridge.onOpenTwoWayMergeRequested](const QString& l, const QString& r) {
                         cb(l, r);
                     });
@@ -261,7 +262,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     textDesc.validateState = &validateTextState;
 
     WorkflowDescriptor mergeDesc;
-    mergeDesc.id = QStringLiteral("merge");
+    mergeDesc.id = workflowid::id(workflowid::kTextMerge);
     mergeDesc.title = QString::fromUtf8("三方文本合并");
     mergeDesc.primaryFocusObjectName = QStringLiteral("leftPathEdit");
     mergeDesc.leftPathKey = QStringLiteral("leftPathEdit");
@@ -269,7 +270,7 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
     mergeDesc.createPage = [](const QString& initLeft, const QString& initRight,
                               QWidget* parent, const workflowux::AppMenus& menus,
                               const HostBridge&) -> QWidget* {
-        return new TextMergeDialog(QString(), initLeft, initRight, parent, menus);
+        return new TextMergePage(QString(), initLeft, initRight, parent, menus);
     };
     mergeDesc.validateState = &validateTextMergeState;
 

@@ -68,6 +68,9 @@ public:
 
     int selectNewer(bool rightSide, qint64 tolMs, bool ignoreDst);
     int selectOrphans(bool rightSide);
+    int selectDifferences();
+    int selectAllNewer(qint64 tolMs, bool ignoreDst);
+    int selectAllOrphans();
 
     void applyFilter(int index);
     void refreshTable();

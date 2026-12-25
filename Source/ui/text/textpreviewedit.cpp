@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QPointer>
 #include <QResizeEvent>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -61,12 +62,7 @@ TextPreviewEdit::TextPreviewEdit(const QString& lineNumberObjectName,
     copyButton_->setAutoRaise(true);
     copyButton_->setFixedSize(18, 18);
     copyButton_->setFocusPolicy(Qt::StrongFocus);
-    copyButton_->setStyleSheet(QStringLiteral(
-        "QToolButton { background: transparent; border: 1px solid transparent; "
-        "border-radius: 5px; padding: 0; }"
-        "QToolButton:hover { background: rgba(37, 99, 235, 34); "
-        "border-color: rgba(37, 99, 235, 115); }"
-        "QToolButton:focus { border: 1px solid #2563EB; }"));
+    copyButton_->setProperty("inlineGutterCopy", true);
     copyButton_->setProperty("textDifferenceRow", -1);
     copyButton_->hide();
     connect(copyButton_, &QToolButton::clicked, this, [this]() {
@@ -334,7 +330,7 @@ void TextPreviewEdit::setCopyActions(const QVector<CopyMarker>& markers)
         button->setAutoRaise(true);
         button->setFixedSize(18, 18);
         button->setFocusPolicy(Qt::StrongFocus);
-        button->setStyleSheet(copyButton_->styleSheet());
+        button->setProperty("inlineGutterCopy", true);
         button->setAccessibleName(copyAccessibleName_);
         button->setProperty("textDifferenceRow", -1);
         button->hide();
@@ -534,8 +530,10 @@ bool TextPreviewEdit::visibleBlockRange(int* firstOut, int* lastOut) const
 void TextPreviewEdit::paintLineArea(QPaintEvent* event)
 {
     QPainter painter(lineNumberArea_);
-    painter.fillRect(event->rect(), palette().color(QPalette::AlternateBase));
-    painter.setPen(palette().color(QPalette::Mid));
+    const bool dark = apptheme::isDarkPalette(this);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    painter.fillRect(event->rect(), apptheme::editorGutterColor(dark));
+    painter.setPen(tk.border);
     painter.drawLine(lineNumberArea_->width() - 1, event->rect().top(),
                      lineNumberArea_->width() - 1, event->rect().bottom());
 
@@ -547,7 +545,7 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
         if (block.isVisible() && bottom >= event->rect().top()) {
             if (lineNumbersVisible_ && foldedCount(blockNumber) == 0) {
                 const quint64 sourceLine = sourceLineAt(blockNumber);
-                painter.setPen(palette().color(QPalette::Text));
+                painter.setPen(tk.textMuted);
                 painter.drawText(18, top, lineNumberArea_->width() - 43,
                                  fontMetrics().height(), Qt::AlignRight,
                                  sourceLine == 0 ? QString() : QString::number(sourceLine));
@@ -562,8 +560,8 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
             if (bookmarkNumber >= 0) {
                 const QRect markerRect(2, top + 1, 14,
                                        (std::max)(12, fontMetrics().height() - 2));
-                painter.setPen(QColor(91, 61, 143));
-                painter.setBrush(QColor(125, 91, 182));
+                painter.setPen(apptheme::bookmarkBorderColor(dark));
+                painter.setBrush(apptheme::bookmarkColor(dark));
                 painter.drawRoundedRect(markerRect, 2, 2);
                 painter.setPen(Qt::white);
                 painter.drawText(markerRect, Qt::AlignCenter,
@@ -572,7 +570,7 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
             if (manualAlignmentLines_.contains(sourceLineAt(blockNumber))) {
                 painter.fillRect(QRect(17, top + 2, 3,
                                        (std::max)(8, fontMetrics().height() - 4)),
-                                 QColor(0, 137, 123));
+                                 apptheme::manualAlignmentColor(dark));
             }
         }
         block = block.next();
@@ -589,10 +587,12 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
     QPlainTextEdit::paintEvent(event);
     QPainter painter(viewport());
     if (emptySide_) {
-        const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isDarkPalette(this);
         painter.save();
         painter.setClipRect(event->rect());
-        painter.setPen(QColor(100, 116, 139, dark ? 42 : 34));
+        QColor emptyPen = apptheme::tokens(dark).borderStrong;
+        emptyPen.setAlpha(dark ? 70 : 55);
+        painter.setPen(emptyPen);
         const QRect r = viewport()->rect();
         for (int x = r.left() - r.height(); x < r.right(); x += 10) {
             painter.drawLine(x, r.bottom(), x + r.height(), r.top());
@@ -602,7 +602,7 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
     }
     const bool drawEolBadges = showLineEndings_
         || document()->defaultTextOption().flags().testFlag(QTextOption::ShowTabsAndSpaces);
-    const bool dark = palette().color(QPalette::Base).lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkPalette(this);
     const apptheme::Tokens tk = apptheme::tokens(dark);
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
@@ -621,7 +621,10 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
             painter.drawLine(rowRect.left(), rowRect.bottom(), rowRect.right(), rowRect.bottom());
 
             QFont foldFont = painter.font();
-            foldFont.setPixelSize(11);
+            const qreal basePt = foldFont.pointSizeF();
+            if (basePt > 0.0) {
+                foldFont.setPointSizeF(qMax(8.0, basePt - 1.0));
+            }
             painter.setFont(foldFont);
             const QString label = QString::fromUtf8("↕ 展开 %1 行相同代码").arg(foldedLines);
             const int textWidth = painter.fontMetrics().horizontalAdvance(label);
@@ -659,16 +662,18 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
                     painter.save();
                     painter.setRenderHint(QPainter::Antialiasing, true);
                     QFont badgeFont = painter.font();
-                    badgeFont.setPixelSize((std::max)(9, (std::min)(11, lineH - 4)));
+                    const qreal basePt = badgeFont.pointSizeF() > 0.0 ? badgeFont.pointSizeF() : 9.0;
+                    badgeFont.setPointSizeF(qBound(6.5, basePt * 0.72, 8.5));
                     painter.setFont(badgeFont);
                     const int badgeW = painter.fontMetrics().horizontalAdvance(tag) + 6;
                     const int badgeH = (std::max)(11, lineH - 3);
                     const QRect badgeRect(xEnd, lineTop + (lineH - badgeH) / 2, badgeW, badgeH);
-                    QColor bg = (eol == textwindow::LineEndingCrLf)
-                        ? (dark ? QColor(59, 130, 246, 46) : QColor(37, 99, 235, 24))
-                        : (dark ? QColor(148, 163, 184, 38) : QColor(100, 116, 139, 22));
+                    const QColor crlfBg = QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 48 : 26);
+                    QColor otherBg = tk.borderStrong;
+                    otherBg.setAlpha(dark ? 42 : 28);
+                    QColor bg = (eol == textwindow::LineEndingCrLf) ? crlfBg : otherBg;
                     QColor fg = (eol == textwindow::LineEndingCrLf)
-                        ? (dark ? QColor(147, 197, 253) : QColor(29, 78, 216))
+                        ? (dark ? tk.accentHover : tk.accentFill)
                         : tk.textSecondary;
                     painter.setPen(Qt::NoPen);
                     painter.setBrush(bg);
@@ -700,10 +705,11 @@ void TextPreviewEdit::mousePressEvent(QMouseEvent* event)
         event->accept();
         return;
     }
+    const int clickedBlock = cursorForPosition(event->position().toPoint()).blockNumber();
     QPlainTextEdit::mousePressEvent(event);
     if (focusActivated_) focusActivated_();
     if (event->button() == Qt::LeftButton && manualAlignmentTargetActivated_) {
-        const int targetBlock = textCursor().blockNumber();
+        const int targetBlock = clickedBlock >= 0 ? clickedBlock : textCursor().blockNumber();
         if (manualAlignmentTargetActivated_(sourceLineAt(targetBlock))) {
             event->accept();
         }
@@ -724,8 +730,11 @@ void TextPreviewEdit::contextMenuEvent(QContextMenuEvent* event)
     if (contextMenuHook_) {
         contextMenuHook_(menu, blockNumber);
     }
+    QPointer<QMenu> menuGuard(menu);
     menu->exec(event->globalPos());
-    delete menu;
+    if (menuGuard) {
+        menuGuard->deleteLater();
+    }
 }
 
 void TextPreviewEdit::resizeEvent(QResizeEvent* event)

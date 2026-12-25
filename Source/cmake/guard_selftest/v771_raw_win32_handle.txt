@@ -1,0 +1,3 @@
+HKEY hKey = nullptr;
+RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Compare", 0, KEY_READ, &hKey);
+RegCloseKey(hKey);

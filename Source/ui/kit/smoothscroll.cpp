@@ -2,8 +2,10 @@
 #include "apptheme.h"
 
 #include <QAbstractScrollArea>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QPointer>
+#include <QScreen>
 #include <QScrollBar>
 #include <QTimer>
 #include <QWheelEvent>
@@ -18,12 +20,22 @@ bool smoothEnabled()
     return QGuiApplication::platformName() != QLatin1String("offscreen");
 }
 
+int nativeFrameIntervalMs(const QWidget* widget)
+{
+    QScreen* screen = widget ? widget->screen() : nullptr;
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    const qreal hz = screen ? screen->refreshRate() : 60.0;
+    const qreal clampedHz = qBound(60.0, hz > 1.0 ? hz : 60.0, 240.0);
+    return qBound(4, qRound(1000.0 / clampedHz), 16);
+}
+
 class SmoothScrollAnimator final : public QObject {
 public:
     explicit SmoothScrollAnimator(QScrollBar* bar)
         : QObject(bar), bar_(bar), timer_(new QTimer(this))
     {
-        timer_->setInterval(8); // ~120Hz cadence
+        timer_->setTimerType(Qt::PreciseTimer);
+        timer_->setInterval(nativeFrameIntervalMs(bar));
         connect(timer_, &QTimer::timeout, this, &SmoothScrollAnimator::step);
     }
 
@@ -31,13 +43,26 @@ public:
     {
         if (!bar_) return;
         if (!timer_->isActive()) {
+            timer_->setInterval(nativeFrameIntervalMs(bar_));
             current_ = static_cast<double>(bar_->value());
             target_ = current_;
+            clock_.restart();
         }
         target_ = qBound(static_cast<double>(bar_->minimum()),
                          target_ + deltaSteps,
                          static_cast<double>(bar_->maximum()));
         if (!timer_->isActive()) timer_->start();
+    }
+
+    void stopAndSync()
+    {
+        if (timer_->isActive()) {
+            timer_->stop();
+        }
+        if (bar_) {
+            current_ = static_cast<double>(bar_->value());
+            target_ = current_;
+        }
     }
 
     void scrollTo(int value)
@@ -49,8 +74,10 @@ public:
             bar_->setValue(clamped);
             return;
         }
+        timer_->setInterval(nativeFrameIntervalMs(bar_));
         current_ = static_cast<double>(bar_->value());
         target_ = static_cast<double>(clamped);
+        clock_.restart();
         if (!timer_->isActive()) timer_->start();
     }
 
@@ -67,12 +94,16 @@ private:
             timer_->stop();
             return;
         }
-        current_ += diff * 0.26;
+        // Frame-rate independent exponential damping (tau ≈ 38ms -> crisp Apple-like settle).
+        const qint64 elapsedMs = clock_.isValid() ? qBound<qint64>(qint64{1}, clock_.restart(), qint64{64}) : 8;
+        const double alpha = 1.0 - std::exp(-static_cast<double>(elapsedMs) / 38.0);
+        current_ += diff * alpha;
         bar_->setValue(qRound(current_));
     }
 
     QPointer<QScrollBar> bar_;
     QTimer* timer_;
+    QElapsedTimer clock_;
     double current_ = 0.0;
     double target_ = 0.0;
 };
@@ -108,8 +139,21 @@ protected:
         if (!smoothEnabled()) return false;
         auto* we = static_cast<QWheelEvent*>(event);
         if (we->modifiers().testFlag(Qt::ControlModifier)
-            || we->modifiers().testFlag(Qt::ShiftModifier)
-            || we->angleDelta().y() == 0) {
+            || we->modifiers().testFlag(Qt::ShiftModifier)) {
+            return false;
+        }
+        // High-precision touchpad / pixel-delta events pass directly through to Qt for 1:1 tracking.
+        const QPoint pixelDelta = we->pixelDelta();
+        if (!pixelDelta.isNull() && pixelDelta.y() != 0) {
+            if (QScrollBar* bar = area_->verticalScrollBar()) {
+                if (auto* anim = static_cast<SmoothScrollAnimator*>(
+                        bar->findChild<QObject*>(QStringLiteral("bfcSmoothAnimator"), Qt::FindDirectChildrenOnly))) {
+                    anim->stopAndSync();
+                }
+            }
+            return false;
+        }
+        if (we->angleDelta().y() == 0) {
             return false;
         }
         QScrollBar* bar = area_->verticalScrollBar();

@@ -225,7 +225,7 @@ void TabSessionStore::dirtySummary(int* dirtyCount, bool* hasUnsavedEdits, bool*
         const bool contentDirty = pageHasUnsavedEdits(session);
         if (contentDirty) {
             unsaved = true;
-            if (session.workflowId == QLatin1String("binary")) {
+            if (session.workflowId == QLatin1String(workflowid::kBinary)) {
                 binaryEdits = true;
             }
         }
@@ -274,7 +274,7 @@ bool TabSessionStore::currentBinaryState(QStackedWidget* stack, QJsonObject* sta
         return false;
     }
     const auto extract = [&](QWidget* page) {
-        const QJsonObject st = workflowState(QStringLiteral("binary"), page);
+        const QJsonObject st = workflowState(workflowid::id(workflowid::kBinary), page);
         if (st.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
             || st.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty()) {
             return false;
@@ -283,12 +283,12 @@ bool TabSessionStore::currentBinaryState(QStackedWidget* stack, QJsonObject* sta
         return true;
     };
     const int activeIdx = activeSessionIndex();
-    if (activeIdx >= 0 && sessions_.at(activeIdx).workflowId == QLatin1String("binary")
+    if (activeIdx >= 0 && sessions_.at(activeIdx).workflowId == QLatin1String(workflowid::kBinary)
         && stack && stack->currentWidget() == sessions_.at(activeIdx).page) {
         return extract(sessions_.at(activeIdx).page);
     }
     for (int i = sessions_.size() - 1; i >= 0; --i) {
-        if (sessions_.at(i).workflowId == QLatin1String("binary") && sessions_.at(i).page) {
+        if (sessions_.at(i).workflowId == QLatin1String(workflowid::kBinary) && sessions_.at(i).page) {
             if (extract(sessions_.at(i).page)) {
                 return true;
             }

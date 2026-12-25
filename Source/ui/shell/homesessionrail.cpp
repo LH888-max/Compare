@@ -1,0 +1,642 @@
+#include "homesessionrail.h"
+
+#include "apptheme.h"
+#include "smoothscroll.h"
+
+#include <QAbstractButton>
+#include <QAction>
+#include <QEvent>
+#include <QFontMetrics>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QStyle>
+#include <QVBoxLayout>
+
+#include <functional>
+#include <memory>
+
+namespace {
+
+void clearLayout(QLayout* layout)
+{
+    if (!layout) return;
+    while (std::unique_ptr<QLayoutItem> item{layout->takeAt(0)}) {
+        if (QWidget* w = item->widget()) {
+            w->hide();
+            w->deleteLater();
+        }
+        if (QLayout* sub = item->layout()) {
+            clearLayout(sub);
+        }
+    }
+}
+
+class SessionRowButton final : public QAbstractButton {
+public:
+    SessionRowButton(QString title,
+                     QString subtitle,
+                     bool selected,
+                     QWidget* parent = nullptr)
+        : QAbstractButton(parent),
+          title_(std::move(title)),
+          subtitle_(std::move(subtitle)),
+          selected_(selected)
+    {
+        setFixedHeight(44);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setFocusPolicy(Qt::StrongFocus);
+        setAttribute(Qt::WA_Hover, true);
+        setCursor(Qt::PointingHandCursor);
+        setProperty("bfcThemeAware", true);
+        setProperty("selected", selected_);
+    }
+
+    void setSelected(bool selected)
+    {
+        if (selected_ == selected) return;
+        selected_ = selected;
+        setProperty("selected", selected_);
+        update();
+    }
+
+    std::function<void()> onSelect;
+    std::function<void()> onOpen;
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        Q_UNUSED(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+
+        const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+        const bool hovered = underMouse();
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+
+        QColor bg = Qt::transparent;
+        if (selected_) bg = tk.accentSoft;
+        else if (hovered) bg = tk.segmentedTrack;
+
+        if (bg.alpha() > 0) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(bg);
+            painter.drawRoundedRect(r, 8.0, 8.0);
+        }
+
+        if (hasFocus()) {
+            painter.setPen(QPen(tk.accent, 1.0));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(r, 8.0, 8.0);
+        }
+
+        if (selected_) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(tk.accent);
+            const qreal cy = rect().height() / 2.0;
+            painter.drawRoundedRect(QRectF(3.0, cy - 9.0, 3.0, 18.0), 1.5, 1.5);
+        }
+
+        const QRect textArea = rect().adjusted(12, 5, -8, -5);
+        QFont titleFont = font();
+        titleFont.setWeight(selected_ ? QFont::DemiBold : QFont::Medium);
+        painter.setFont(titleFont);
+        painter.setPen(selected_ ? tk.accentText : tk.textPrimary);
+        const QFontMetrics titleFm(titleFont);
+        const int topH = titleFm.height();
+        const QString elidedTitle = titleFm.elidedText(title_, Qt::ElideMiddle, textArea.width());
+        painter.drawText(QRect(textArea.left(), textArea.top(), textArea.width(), topH),
+                         Qt::AlignLeft | Qt::AlignVCenter, elidedTitle);
+
+        QFont subFont = font();
+        if (subFont.pointSizeF() > 1.0) {
+            subFont.setPointSizeF(qMax(8.0, subFont.pointSizeF() - 1.0));
+        }
+        painter.setFont(subFont);
+        painter.setPen(tk.textMuted);
+        const QFontMetrics subFm(subFont);
+        const QString elidedSub = subFm.elidedText(subtitle_, Qt::ElideRight, textArea.width());
+        painter.drawText(QRect(textArea.left(), textArea.top() + topH + 1,
+                               textArea.width(), textArea.height() - topH - 1),
+                         Qt::AlignLeft | Qt::AlignVCenter, elidedSub);
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event && event->button() == Qt::LeftButton) {
+            setFocus(Qt::MouseFocusReason);
+            if (onSelect) onSelect();
+        }
+        QAbstractButton::mousePressEvent(event);
+    }
+
+    void mouseDoubleClickEvent(QMouseEvent* event) override
+    {
+        if (event && event->button() == Qt::LeftButton) {
+            if (onSelect) onSelect();
+            if (onOpen) onOpen();
+            event->accept();
+            return;
+        }
+        QAbstractButton::mouseDoubleClickEvent(event);
+    }
+
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        if (event && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+            if (onSelect) onSelect();
+            if (onOpen) onOpen();
+            event->accept();
+            return;
+        }
+        if (event && event->key() == Qt::Key_Space) {
+            if (onSelect) onSelect();
+            event->accept();
+            return;
+        }
+        QAbstractButton::keyPressEvent(event);
+    }
+
+private:
+    QString title_;
+    QString subtitle_;
+    bool selected_ = false;
+};
+
+} // namespace
+
+HomeSessionRail::HomeSessionRail(QWidget* parent)
+    : QFrame(parent)
+{
+    setObjectName(QStringLiteral("homeSessionRail"));
+    setProperty("homeRail", true);
+    setProperty("bfcThemeAware", true);
+    setMinimumWidth(232);
+    setMaximumWidth(272);
+
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(12, 12, 12, 10);
+    root->setSpacing(8);
+
+    searchEdit_ = new QLineEdit(this);
+    searchEdit_->setObjectName(QStringLiteral("homeSessionSearch"));
+    searchEdit_->setProperty("homeSearchField", true);
+    searchEdit_->setPlaceholderText(QString::fromUtf8("搜索会话或路径..."));
+    searchEdit_->setMinimumHeight(30);
+    searchEdit_->setClearButtonEnabled(false);
+    searchEdit_->setAccessibleName(QString::fromUtf8("搜索会话"));
+    searchIconAction_ = searchEdit_->addAction(QIcon(), QLineEdit::LeadingPosition);
+    searchEdit_->installEventFilter(this);
+    connect(searchEdit_, &QLineEdit::textEdited, this, &HomeSessionRail::searchTextEdited);
+    root->addWidget(searchEdit_);
+
+    scrollArea_ = new QScrollArea(this);
+    scrollArea_->setFrameShape(QFrame::NoFrame);
+    scrollArea_->setWidgetResizable(true);
+    scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea_->setFocusPolicy(Qt::NoFocus);
+    scrollArea_->setProperty("homeRailScroll", true);
+    smoothscroll::install(scrollArea_);
+
+    auto* scrollContent = new QWidget(scrollArea_);
+    scrollContent->setProperty("homeRailScrollContent", true);
+    auto* scrollLayout = new QVBoxLayout(scrollContent);
+    scrollLayout->setContentsMargins(0, 2, 0, 4);
+    scrollLayout->setSpacing(6);
+
+    auto* autoHeading = new QLabel(QString::fromUtf8("自动保存"), scrollContent);
+    autoHeading->setProperty("homeRailSection", true);
+    scrollLayout->addWidget(autoHeading);
+
+    autoEmptyLabel_ = new QLabel(QString::fromUtf8("尚无自动保存会话"), scrollContent);
+    autoEmptyLabel_->setObjectName(QStringLiteral("homeAutoSavedSessionsEmpty"));
+    autoEmptyLabel_->setProperty("mutedHint", true);
+    autoEmptyLabel_->setContentsMargins(8, 0, 0, 0);
+    scrollLayout->addWidget(autoEmptyLabel_);
+
+    autoListWidget_ = new QWidget(scrollContent);
+    autoListWidget_->setObjectName(QStringLiteral("homeAutoSavedSessionsList"));
+    autoListLayout_ = new QVBoxLayout(autoListWidget_);
+    autoListLayout_->setContentsMargins(0, 0, 0, 0);
+    autoListLayout_->setSpacing(2);
+    scrollLayout->addWidget(autoListWidget_);
+
+    auto* sepMid = new QFrame(scrollContent);
+    sepMid->setProperty("homeHairline", true);
+    sepMid->setFixedHeight(1);
+    scrollLayout->addWidget(sepMid);
+
+    auto* savedHeaderRow = new QHBoxLayout();
+    savedHeaderRow->setContentsMargins(8, 2, 4, 0);
+    savedHeaderRow->setSpacing(4);
+    auto* savedHeading = new QLabel(QString::fromUtf8("保存的会话"), scrollContent);
+    savedHeading->setProperty("homeRailSection", true);
+    savedHeaderRow->addWidget(savedHeading, 1);
+
+    pinBtn_ = new QPushButton(QString::fromUtf8("置顶"), scrollContent);
+    pinBtn_->setObjectName(QStringLiteral("homeSessionPinButton"));
+    pinBtn_->setProperty("homeRailPill", true);
+    pinBtn_->setVisible(false);
+    connect(pinBtn_, &QPushButton::clicked, this, [this]() {
+        if (selectedSavedSourceIndex_ >= 0) {
+            emit pinSessionRequested(selectedSavedSourceIndex_);
+        }
+    });
+    savedHeaderRow->addWidget(pinBtn_);
+
+    folderBtn_ = new QPushButton(QString::fromUtf8("分组"), scrollContent);
+    folderBtn_->setObjectName(QStringLiteral("homeSessionFolderButton"));
+    folderBtn_->setProperty("homeRailPill", true);
+    folderBtn_->setVisible(false);
+    connect(folderBtn_, &QPushButton::clicked, this, [this]() {
+        if (selectedSavedSourceIndex_ >= 0) {
+            emit assignFolderRequested(selectedSavedSourceIndex_);
+        }
+    });
+    savedHeaderRow->addWidget(folderBtn_);
+    scrollLayout->addLayout(savedHeaderRow);
+
+    folderFilterBar_ = new QWidget(scrollContent);
+    folderFilterBar_->setObjectName(QStringLiteral("homeSessionFolderFilterBar"));
+    folderFilterBar_->setVisible(false);
+    auto* filterLayout = new QVBoxLayout(folderFilterBar_);
+    filterLayout->setContentsMargins(6, 0, 4, 0);
+    filterLayout->setSpacing(4);
+    scrollLayout->addWidget(folderFilterBar_);
+
+    savedEmptyLabel_ = new QLabel(QString::fromUtf8("尚无保存的会话"), scrollContent);
+    savedEmptyLabel_->setObjectName(QStringLiteral("homeSavedSessionsEmpty"));
+    savedEmptyLabel_->setProperty("mutedHint", true);
+    savedEmptyLabel_->setContentsMargins(8, 0, 0, 0);
+    scrollLayout->addWidget(savedEmptyLabel_);
+
+    savedListWidget_ = new QWidget(scrollContent);
+    savedListWidget_->setObjectName(QStringLiteral("homeSavedSessionsList"));
+    savedListLayout_ = new QVBoxLayout(savedListWidget_);
+    savedListLayout_->setContentsMargins(0, 0, 0, 0);
+    savedListLayout_->setSpacing(2);
+    scrollLayout->addWidget(savedListWidget_);
+
+    scrollLayout->addStretch(1);
+    scrollArea_->setWidget(scrollContent);
+    root->addWidget(scrollArea_, 1);
+
+    auto* sepBottom = new QFrame(this);
+    sepBottom->setProperty("homeHairline", true);
+    sepBottom->setFixedHeight(1);
+    root->addWidget(sepBottom);
+
+    auto* footerRow = new QHBoxLayout();
+    footerRow->setContentsMargins(0, 0, 0, 0);
+    footerRow->setSpacing(2);
+
+    auto makeFooterBtn = [this, footerRow](const QString& id, const QString& label) -> QPushButton* {
+        auto* btn = new QPushButton(label, this);
+        btn->setObjectName(QStringLiteral("nav_") + id);
+        btn->setProperty("homeRailFooter", true);
+        btn->setMinimumHeight(28);
+        btn->setFocusPolicy(Qt::StrongFocus);
+        btn->setAccessibleName(label);
+        btn->setIconSize(QSize(13, 13));
+        connect(btn, &QPushButton::clicked, this, [this, id]() { emit utilityActivated(id); });
+        footerRow->addWidget(btn, 1);
+        return btn;
+    };
+    settingsBtn_ = makeFooterBtn(QStringLiteral("settings"), QString::fromUtf8("设置"));
+    helpBtn_ = makeFooterBtn(QStringLiteral("help"), QString::fromUtf8("帮助"));
+    aboutBtn_ = makeFooterBtn(QStringLiteral("about"), QString::fromUtf8("关于"));
+    root->addLayout(footerRow);
+
+    applyTheme();
+}
+
+void HomeSessionRail::setSearchText(const QString& text)
+{
+    if (searchEdit_ && searchEdit_->text() != text) {
+        searchEdit_->setText(text);
+    }
+}
+
+void HomeSessionRail::focusSearch()
+{
+    if (!searchEdit_) return;
+    searchEdit_->setFocus(Qt::ShortcutFocusReason);
+    searchEdit_->selectAll();
+}
+
+bool HomeSessionRail::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == searchEdit_ && event && event->type() == QEvent::KeyPress) {
+        auto* ke = static_cast<QKeyEvent*>(event);
+        if (ke->key() == Qt::Key_Escape && !searchEdit_->text().isEmpty()) {
+            searchEdit_->clear();
+            emit searchTextEdited(QString());
+            return true;
+        }
+        if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) {
+            emit openSelectedRequested();
+            return true;
+        }
+    }
+    return QFrame::eventFilter(watched, event);
+}
+
+void HomeSessionRail::updateData(const QStringList& savedFolders,
+                                 const QString& selectedFolderFilter,
+                                 const QVariantList& filteredAutoSessions,
+                                 const QVariantList& filteredSavedSessions,
+                                 const QList<HomeSessionTreeRow>& treeRows,
+                                 int totalAutoCount,
+                                 int totalSavedCount,
+                                 const QString& selectedGroup,
+                                 int selectedIndex,
+                                 const QVariantMap& selectedEntry,
+                                 bool hasSelection)
+{
+    const bool savedSelected = (selectedGroup == QLatin1String("saved") && hasSelection);
+    selectedSavedSourceIndex_ = savedSelected
+        ? selectedEntry.value(QStringLiteral("sourceIndex")).toInt()
+        : -1;
+    pinBtn_->setVisible(savedSelected);
+    folderBtn_->setVisible(savedSelected);
+    if (savedSelected) {
+        pinBtn_->setText(selectedEntry.value(QStringLiteral("pinned")).toBool()
+                             ? QString::fromUtf8("取消置顶")
+                             : QString::fromUtf8("置顶"));
+    }
+
+    autoEmptyLabel_->setVisible(filteredAutoSessions.isEmpty());
+    autoEmptyLabel_->setText(totalAutoCount > 0
+                                 ? QString::fromUtf8("没有匹配的自动保存会话")
+                                 : QString::fromUtf8("尚无自动保存会话"));
+    autoListWidget_->setVisible(!filteredAutoSessions.isEmpty());
+    rebuildAutoList(filteredAutoSessions, selectedGroup, selectedIndex);
+
+    rebuildFolderFilterBar(savedFolders, selectedFolderFilter);
+
+    savedEmptyLabel_->setVisible(filteredSavedSessions.isEmpty());
+    savedEmptyLabel_->setText(totalSavedCount > 0
+                                  ? QString::fromUtf8("没有匹配的保存会话")
+                                  : QString::fromUtf8("尚无保存的会话"));
+    savedListWidget_->setVisible(!filteredSavedSessions.isEmpty());
+    rebuildSavedTree(treeRows, filteredSavedSessions, selectedGroup, selectedEntry, hasSelection);
+}
+
+void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
+                                             const QString& selectedFilter)
+{
+    clearLayout(folderFilterBar_->layout());
+    const bool showBar = savedFolders.size() > 1;
+    folderFilterBar_->setVisible(showBar);
+    if (!showBar) return;
+
+    auto* vbox = qobject_cast<QVBoxLayout*>(folderFilterBar_->layout());
+    auto* currentRow = new QHBoxLayout();
+    currentRow->setContentsMargins(0, 0, 0, 0);
+    currentRow->setSpacing(4);
+    vbox->addLayout(currentRow);
+    int itemsInRow = 0;
+
+    auto addPill = [&](const QString& label, const QString& filterValue) {
+        if (itemsInRow >= 3) {
+            currentRow->addStretch(1);
+            currentRow = new QHBoxLayout();
+            currentRow->setContentsMargins(0, 0, 0, 0);
+            currentRow->setSpacing(4);
+            vbox->addLayout(currentRow);
+            itemsInRow = 0;
+        }
+        auto* btn = new QPushButton(label, folderFilterBar_);
+        btn->setProperty("homeRailFilterPill", true);
+        btn->setCheckable(true);
+        btn->setChecked(selectedFilter == filterValue);
+        connect(btn, &QPushButton::clicked, this, [this, filterValue]() {
+            emit folderFilterSelected(filterValue);
+        });
+        currentRow->addWidget(btn);
+        ++itemsInRow;
+    };
+
+    addPill(QString::fromUtf8("全部"), QString());
+    for (const QString& folder : savedFolders) {
+        addPill(folder, folder);
+    }
+    currentRow->addStretch(1);
+}
+
+void HomeSessionRail::rebuildAutoList(const QVariantList& items,
+                                      const QString& selectedGroup,
+                                      int selectedIndex)
+{
+    QString sig;
+    sig.reserve(items.size() * 48);
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantMap entry = items.at(i).toMap();
+        sig += entry.value(QStringLiteral("title")).toString();
+        sig += QLatin1Char('\x1f');
+        sig += entry.value(QStringLiteral("type")).toString();
+        sig += QLatin1Char('\x1f');
+        sig += entry.value(QStringLiteral("subtitle")).toString();
+        sig += QLatin1Char('\x1f');
+        sig += QString::number(entry.value(QStringLiteral("sourceIndex")).toInt());
+        sig += QLatin1Char('\x1e');
+    }
+    if (sig == lastAutoSignature_ && autoListLayout_->count() == items.size()) {
+        for (int i = 0; i < autoListLayout_->count(); ++i) {
+            if (auto* btn = dynamic_cast<SessionRowButton*>(autoListLayout_->itemAt(i)->widget())) {
+                btn->setSelected(selectedGroup == QLatin1String("auto") && selectedIndex == i);
+            }
+        }
+        return;
+    }
+    lastAutoSignature_ = sig;
+    clearLayout(autoListLayout_);
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantMap entry = items.at(i).toMap();
+        const bool isSel = (selectedGroup == QLatin1String("auto") && selectedIndex == i);
+        const QString title = entry.value(QStringLiteral("title")).toString();
+        QString sub = entry.value(QStringLiteral("type")).toString();
+        if (sub.isEmpty()) sub = entry.value(QStringLiteral("subtitle")).toString();
+        if (sub.isEmpty()) sub = QString::fromUtf8("最近会话");
+
+        auto* rowBtn = new SessionRowButton(title, sub, isSel, autoListWidget_);
+        rowBtn->setObjectName(QStringLiteral("homeAutoSavedSession_") + QString::number(i));
+        rowBtn->setAccessibleName(QString::fromUtf8("选择自动保存会话 ") + title);
+        rowBtn->setToolTip(entry.value(QStringLiteral("subtitle")).toString());
+        const int sourceIndex = entry.value(QStringLiteral("sourceIndex")).toInt();
+        rowBtn->onSelect = [this, i]() { emit sessionSelected(QStringLiteral("auto"), i); };
+        rowBtn->onOpen = [this, sourceIndex]() {
+            emit sessionOpened(QStringLiteral("auto"), sourceIndex);
+        };
+        autoListLayout_->addWidget(rowBtn);
+    }
+}
+
+void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
+                                       const QVariantList& filteredSavedSessions,
+                                       const QString& selectedGroup,
+                                       const QVariantMap& selectedEntry,
+                                       bool hasSelection)
+{
+    const int selectedSource = (selectedGroup == QLatin1String("saved") && hasSelection)
+        ? selectedEntry.value(QStringLiteral("sourceIndex")).toInt()
+        : -1;
+    QString sig;
+    sig.reserve(rows.size() * 64);
+    for (const HomeSessionTreeRow& row : rows) {
+        sig += row.kind + QLatin1Char('|') + row.label + QLatin1Char('|') + row.name
+            + QLatin1Char('|') + row.path + QLatin1Char('|') + QString::number(row.depth)
+            + QLatin1Char('|') + QString::number(row.count)
+            + QLatin1Char('|') + (row.expanded ? QLatin1Char('1') : QLatin1Char('0'))
+            + QLatin1Char('|') + QString::number(row.flatIndex)
+            + QLatin1Char('|') + row.entry.value(QStringLiteral("title")).toString()
+            + QLatin1Char('|') + QString::number(row.entry.value(QStringLiteral("sourceIndex")).toInt())
+            + QLatin1Char('|') + (row.entry.value(QStringLiteral("pinned")).toBool() ? QLatin1Char('P') : QLatin1Char('-'))
+            + QLatin1Char('|') + (row.entry.value(QStringLiteral("locked")).toBool() ? QLatin1Char('L') : QLatin1Char('-'))
+            + QLatin1Char('\x1e');
+    }
+    if (sig == lastSavedSignature_ && savedListLayout_->count() == rows.size()) {
+        for (int i = 0; i < savedListLayout_->count(); ++i) {
+            if (QWidget* w = savedListLayout_->itemAt(i)->widget()) {
+                for (QAbstractButton* ab : w->findChildren<QAbstractButton*>()) {
+                    if (auto* btn = dynamic_cast<SessionRowButton*>(ab)) {
+                        const int src = btn->property("homeSavedSourceIndex").toInt();
+                        btn->setSelected(selectedGroup == QLatin1String("saved")
+                                         && hasSelection && src == selectedSource);
+                    }
+                }
+            }
+        }
+        return;
+    }
+    lastSavedSignature_ = sig;
+    clearLayout(savedListLayout_);
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+
+    for (const HomeSessionTreeRow& row : rows) {
+        if (row.kind == QLatin1String("section")) {
+            auto* secLabel = new QLabel(
+                QStringLiteral("%1 (%2)").arg(row.label).arg(row.count), savedListWidget_);
+            secLabel->setProperty("homePinnedSection", true);
+            secLabel->setContentsMargins(8, 2, 0, 2);
+            savedListLayout_->addWidget(secLabel);
+            continue;
+        }
+        if (row.kind == QLatin1String("folder")) {
+            auto* folderHost = new QWidget(savedListWidget_);
+            auto* hbox = new QHBoxLayout(folderHost);
+            hbox->setContentsMargins(row.depth * 12, 0, 0, 0);
+            hbox->setSpacing(2);
+
+            auto* toggleBtn = new QPushButton(
+                QStringLiteral("%1 (%2)").arg(row.name).arg(row.count), folderHost);
+            toggleBtn->setObjectName(QStringLiteral("homeSessionFolderNode_") + row.path);
+            toggleBtn->setProperty("homeFolderNode", true);
+            toggleBtn->setProperty("homeFolderExpanded", row.expanded);
+            toggleBtn->setIcon(apptheme::icon(
+                row.expanded ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight,
+                tk.textMuted));
+            toggleBtn->setIconSize(QSize(11, 11));
+            toggleBtn->setMinimumHeight(26);
+            const QString folderPath = row.path;
+            connect(toggleBtn, &QPushButton::clicked, this, [this, folderPath]() {
+                emit folderExpandedToggled(folderPath);
+            });
+            hbox->addWidget(toggleBtn, 1);
+
+            auto* openBtn = new QPushButton(QString::fromUtf8("打开"), folderHost);
+            openBtn->setObjectName(QStringLiteral("homeSessionFolderOpen_") + row.path);
+            openBtn->setProperty("homeRailPill", true);
+            openBtn->setToolTip(QString::fromUtf8("批量打开此分组（含子分组）下的全部会话"));
+            connect(openBtn, &QPushButton::clicked, this, [this, folderPath]() {
+                emit folderBatchOpenRequested(folderPath);
+            });
+            hbox->addWidget(openBtn, 0);
+            savedListLayout_->addWidget(folderHost);
+            continue;
+        }
+        if (row.kind == QLatin1String("session")) {
+            const QVariantMap& entry = row.entry;
+            const int sourceIndex = entry.value(QStringLiteral("sourceIndex")).toInt();
+            const bool isSel = (selectedGroup == QLatin1String("saved")
+                                && hasSelection && sourceIndex == selectedSource);
+            const bool available = entry.value(QStringLiteral("available")).toBool();
+            const bool pinned = entry.value(QStringLiteral("pinned")).toBool();
+            const bool locked = entry.value(QStringLiteral("locked")).toBool();
+            const QString rawTitle = entry.value(QStringLiteral("title")).toString();
+            const QString displayTitle = (pinned ? QString::fromUtf8("★ ") : QString())
+                + (locked ? QString::fromUtf8("[锁定] ") : QString()) + rawTitle;
+            QString sub = entry.value(QStringLiteral("type")).toString();
+            if (sub.isEmpty()) sub = QString::fromUtf8("保存的会话");
+
+            int filteredIdx = 0;
+            for (int k = 0; k < filteredSavedSessions.size(); ++k) {
+                if (filteredSavedSessions.at(k).toMap().value(QStringLiteral("sourceIndex")).toInt()
+                    == sourceIndex) {
+                    filteredIdx = k;
+                    break;
+                }
+            }
+
+            auto* holder = new QWidget(savedListWidget_);
+            auto* hbox = new QHBoxLayout(holder);
+            hbox->setContentsMargins(row.depth * 12, 0, 0, 0);
+            hbox->setSpacing(0);
+
+            auto* btn = new SessionRowButton(displayTitle, sub, isSel, holder);
+            btn->setObjectName(QStringLiteral("homeSavedSession_") + QString::number(row.flatIndex));
+            btn->setProperty("homeSavedSourceIndex", sourceIndex);
+            btn->setAccessibleName(QString::fromUtf8("选择保存的会话 ") + rawTitle);
+            const QString folder = entry.value(QStringLiteral("folder")).toString();
+            const QString path = entry.value(QStringLiteral("path")).toString();
+            btn->setToolTip(!folder.isEmpty() ? (folder + QString::fromUtf8(" · ") + path) : path);
+            btn->onSelect = [this, filteredIdx]() {
+                emit sessionSelected(QStringLiteral("saved"), filteredIdx);
+            };
+            btn->onOpen = [this, available, sourceIndex]() {
+                if (available) emit sessionOpened(QStringLiteral("saved"), sourceIndex);
+            };
+            hbox->addWidget(btn);
+            savedListLayout_->addWidget(holder);
+        }
+    }
+}
+
+void HomeSessionRail::refreshUtilityIcons()
+{
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+    if (searchIconAction_) {
+        searchIconAction_->setIcon(apptheme::icon(apptheme::IconId::Search, tk.textMuted));
+    }
+    if (settingsBtn_) {
+        settingsBtn_->setIcon(apptheme::icon(apptheme::IconId::Settings, tk.textMuted));
+    }
+    if (helpBtn_) {
+        helpBtn_->setIcon(apptheme::icon(apptheme::IconId::Help, tk.textMuted));
+    }
+    if (aboutBtn_) {
+        aboutBtn_->setIcon(apptheme::icon(apptheme::IconId::Info, tk.textMuted));
+    }
+}
+
+void HomeSessionRail::applyTheme()
+{
+    refreshUtilityIcons();
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+    if (savedListWidget_) {
+        for (QPushButton* btn : savedListWidget_->findChildren<QPushButton*>()) {
+            if (btn->property("homeFolderNode").toBool()) {
+                const bool expanded = btn->property("homeFolderExpanded").toBool();
+                btn->setIcon(apptheme::icon(
+                    expanded ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight,
+                    tk.textMuted));
+            }
+        }
+    }
+    update();
+}

@@ -3,6 +3,73 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
+## v7.9.0 收官实测快照（2026-12-25，`feat/v7.9.0`）
+
+- **测试环境**：Windows 11 x86_64 · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）· 纯 Qt Widgets 架构（零 QML/QtQuick/D3D 依赖）
+
+| 维度 | 指标项 | v7.8.0 基线 | v7.9.0 实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| **体积（L2 正式包）** | `Compare.exe` / `Compare/` / `Setup_x64.exe` | `12.656 MiB`（`13,271,040` B） / `127.28 MiB`（228 文件） / `51.84 MiB`（`54,362,077` B） | **`12.593 MiB`（`13,204,992` B）** / **`44.44 MiB`（`46,600,478` B，104 文件）** / **`15.69 MiB`（`16,456,181` B）** | 便携包 **`-65.1%`**、安装包 **`-69.7%`**、`Compare.exe` 净减 `66 KB` |
+| **断言与门禁** | CTest / 守卫 / 重构总账 / 全可点击表面 | Qt `3,377` / `REQUIRE` `2,693`；70/70 CTest + 21/21 总账 | Qt **`3,453`** / `REQUIRE` **`2,732`**；70/70 离屏+实窗 CTest + 23/23 自检 + 26/26 棘轮与下限 + 21/21 总账 + `auditWidgetTree()` 0 违规 | 断言持续抬升、0 告警、全表面 0 P0/0 P1 |
+| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` & `-Large` | `1,518` 畸形 + `66` 配对 + `7` 大样本 | **`1,518/1,518` 畸形（fallback=820, err=21, html5=17）+ `66/66` 配对与三方合并 + `7/7` 大样本**（`failures=0`） | 干净 `PATH` 与超大有界流式全绿 |
+
+## v7.8.0 收官实测快照（2026-12-25，`feat/v7.8.0`）
+
+- **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）
+
+| 维度 | 指标项 | v7.7.1 基线 | v7.8.0 实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| **文件夹快速扫描** | 50,000 小文件/侧（`folder_quick`） | `3.455 s`（`14,473 files/s`），`PeakPriv=54.13 MiB` | **`0.317 s`（`157,744 files/s`）**，`PeakPriv=25.93 MiB` / `PeakWS=31.63 MiB` | **10.9× 提速**，峰值内存 **-52%** |
+| **文件夹精确内容扫描** | 50,000 小文件/侧（`folder_exact`） | `7.330 s`（`6,822 files/s`），`PeakPriv=65.82 MiB` | **`5.845 s`（`8,555 files/s`）**，`PeakPriv=37.24 MiB` / `PeakWS=44.28 MiB` | **1.25× 提速**，峰值内存 **-43%** |
+| **文件夹中途取消** | 50,000 小文件/侧（`folder_cancel`） | 取消延迟 `32 ms`（总耗时 `3.735 s`） | 取消延迟 **`4 ms`**（总耗时 `0.479 s`），`PeakPriv=28.82 MiB` | 毫秒级响应 |
+| **超大文件夹压测** | 500,000 小文件/侧（`folder_quick`，Track A 专项） | 未达标（>30s） | **`1.546 s`**，`PeakPriv=287.85 MiB` | 50 万级目录亚两秒完成 |
+| **体积（L2 正式包）** | `Compare.exe` / `Compare/` / `Setup_x64.exe` | `12.231 MiB` / `87.00 MiB` / `50.56 MiB` | **`12.656 MiB`（`13,271,040` B）** / `127.28 MiB`（228 文件、19 份许可） / `51.84 MiB`（`54,362,077` B） | `Compare.exe` 仅增重 `+0.425 MiB`（含静态 `libxls`） |
+| **断言与门禁** | CTest / ASan / 守卫 / 重构总账 | Qt `3,367` / `REQUIRE` `2,444`；70/70 CTest + 43/43 ASan | Qt **`3,377`** / `REQUIRE` **`2,693`**；70/70 CTest + 43/43 T1 ASan + 4/4 QmlLint + 21/21 总账 | 断言大幅抬升、0 告警、0 ASan 越界 |
+| **真实样本全量** | `test_real_samples.ps1 -Full -Large` + v7.8.0 专项 66 例 | `1,511` 畸形 + `66` 配对 + `7` 大样本 | **`1,518/1,518` 畸形（fallback=820, err=21, html5=17）+ `66/66` 配对与三方合并 + `7/7` 大样本 + `66/66` v7.8.0 专项（`.xls`/`.pptx`/`.odt`/`.rtf`/PDF/加密 ZIP）** | `failures=0`，全项 `PeakWs ≤ 148 MiB` |
+| **真实大样本（二进制 & 归档）** | 5.91 GiB Ubuntu ISO / 3.71 GiB Debian ISO / 141 MiB Linux tar.xz / 135 MiB LLVM tar.xz | `PeakWs ≤ 147 MiB` | Ubuntu ISO `PeakWs=146.08 MiB` / Debian ISO `PeakWs=146.07 MiB` / Linux tar.xz `69.50 MiB` / LLVM tar.xz `121.80 MiB` | O(1) 恒定有界内存（预算 `≤ 512 MiB`） |
+
+## v7.7.1 P4 收官实测快照（2026-12-25，`refactor/v7.7.1-architecture`）
+
+- **构建配置**：Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja） · 洁净部署包 `_build/p4-install/`（0 预编译三方 DLL，18 份 `licenses/` 文件）
+
+| 维度 | 指标项 | P0 基线 | P4 收官实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| **体积** | `Compare.exe`（Release） | `9,201,152` B（`8.775 MiB`） | `12,825,600` B（`12.231 MiB`） | **`+3.46 MiB`**（远低于 `≤ 8 MiB` 预算） |
+| **体积** | 完整运行包目录（`Compare/`） | `128,046,988` B（`122.12 MiB`） | `91,230,527` B（`87.00 MiB`） | **`-35.12 MiB`**（零多余 `lib/`/`include/` 与三方 DLL） |
+| **断言与门禁** | CTest 静态断言 / 门禁套件 | Qt `3,325` / `REQUIRE` `2,412` | Qt `3,367` / `REQUIRE` `2,444`；70/70 CTest + 43/43 T1 ASan | 全部抬升且 0 告警、0 ASan 越界/泄漏 |
+| **重构总账** | `check_refactor_ledger.ps1 -Mode All` | `0/21` CLEARED | **`21/21`（100% CLEARED, failures=0）** | 全部清零并同步接入 CI `-Mode All` |
+| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` | `27` 畸形 + `58` 配对 | **`1,511/1,511` 畸形（结构化解析回退 `820` + 严格报错拒绝 `17` + `lexbor` HTML5 `17`）+ `66/66` 配对与三方合并**（`90.7s`，`failures=0`） | 官方 4 大畸形集经 CLI 与 T1 ASan 双链路实测零崩溃；覆盖 `03_text_merge`（7 组）与 `05_folder_merge` |
+| **真实大样本（二进制 5.91 GiB）** | `--binary-compare` `ubuntu-24.04.2-desktop-amd64.iso`（`6,049.37 MiB`） | — | `5.55 s`（`1,090 MiB/s`），`PeakWs=146.11 MiB` / `PeakPriv=132.28 MiB` | O(1) 恒定有界内存（断言 `≤ 512 MiB`） |
+| **真实大样本（二进制 3.71 GiB）** | `--binary-compare` `debian-12.9.0-amd64-DVD-1.iso`（`3,796.84 MiB`） | — | `3.32 s`（`1,143 MiB/s`），`PeakWs=146.06 MiB` / `PeakPriv=132.23 MiB` | O(1) 恒定有界内存（断言 `≤ 512 MiB`） |
+| **真实大样本（二进制跨文件 9.62 GiB）** | `--binary-compare` `ubuntu.iso` vs `debian.iso` + `enwiki.bz2`（288 MiB） | — | 跨 ISO `139 ms`（exit `1`，`PeakWs=147.09 MiB`）；`enwiki.bz2` 原始字节流 `288 ms`（`PeakWs=146.05 MiB`） | 跨大文件快速判异且恒定有界内存 |
+| **真实大样本（真归档解压对比）** | `--archive-compare` `linux-6.12.6.tar.xz`（141 MiB）/ `llvm-19.1.7.tar.xz`（135 MiB）/ `sqlite.zip`（2.7 MiB） | — | `13.62 s`（`PeakWs=70.10 MiB`） / `13.72 s`（`PeakWs=106.61 MiB`） / `37 ms` | 静态 `libarchive+liblzma` 全量解压校验 CRC + CLI 有界保留，`7/7` 全绿（`36.8s`，全项 `PeakWs ≤ 512 MiB`） |
+| **换机模拟** | 最小系统 `PATH` + 零硬编码环境变量 | `RESULT=READY` | `verify_toolchain.ps1` `RESULT=READY`（exit `0`） | 换机即用、零系统 `tar.exe`/`winsqlite3` |
+
+## v7.7.1 P0 重构基线快照（2026-12-25，`refactor/v7.7.1-architecture`）
+
+- **对比基线版本**：`v7.7.0`（`v7.7.0_20261223_194500`） · Qt `6.8.3`（CMake 范围已升至 `6.8...<7.0`） · MSVC `19.44` x64
+
+| 维度 | 指标项 | P0 基线实测值 | 后续阶段门禁要求 |
+| --- | --- | --- | --- |
+| **体积基线** | `Compare.exe`（Release） | `9,201,152` bytes（`8.775 MiB`） | P1 接入 9 个静态开源库后增重 `≤ 8 MiB` |
+| **体积基线** | 完整运行包目录（`Compare/`） | `128,046,988` bytes（`122.12 MiB`） | 仅允许合理静态库增量，零多余 DLL |
+| **体积基线** | 单文件安装程序（`Setup_x64.exe`） | `53,016,713` bytes（`50.56 MiB`） | 同步发布校验 |
+| **断言基线** | CTest 静态断言总数（`legacy_guards`） | Qt 断言 `3,325`（下限 `2,847`） / `REQUIRE` `2,412`（下限 `1,674`） | 绝不退化，P1–P4 持续抬升 |
+| **真实样本** | 官方畸形测试集（`_real_samples/00_malformed_edge/`） | 原有 `27` + 官方 4 套件 `1,477`（`JSONTestSuite` 318 / `toml-test` 785 / `yaml-test-suite` 351 / `html5lib-tests` 23）= **`1,504`** | 零崩溃、零超时（exit `0..2`） |
+| **真实样本** | `test_real_samples.ps1 -Quick -CleanPath`（严格退出码） | `5.78 s`（`malformed=70/70`, `workflowPairs=9/9`, `failures=0`） | 合法配对严格 `0/1`，不跳过 `>=25MB` 大文件 |
+| **重构总账** | `Source/cmake/inventory/REFACTOR_LEDGER.json` | 21 项全部实测锁定（`cleared=0/21`, `failures=0`） | P4 收官 `21/21` 全清零 |
+| **换机模拟** | 洁净 `PATH`（清空 Qt/CMake/Ninja/VS 环境变量） | `verify_toolchain.ps1` `RESULT=READY`（exit `0`） | 全链路零盘符/版本/IDE 硬编码 |
+
+## v7.7.0 算法专项实测基线（2026-12-23，`feat/v7.7.0`）
+
+- **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD
+
+| 场景 | 样本规格 | 实测耗时 / 结果 | 正确性验证 |
+| --- | --- | --- | --- |
+| 大文件实时编辑增量局部 Diff（`IncrementalDiffSession`） | 80,000 行/侧（~5 MiB/侧，总计 ~10 MiB）单行插入/修改/删除 | **`7–10 ms`**（32 MiB 内自动实时重比） | 120 步随机差异模糊测试与全量 `compareTextContents` 100% 等价 |
+| 三方合并块内智能消解（CLI `--text-merge` 真实仓库样本） | `_real_samples/03_text_merge/` 5 组多语言三方样本（Python/QML/CMake/TypeScript/C++） | `flask` `clean(0)` / `qml` `clean(0)` / `cmake` `14` 冲突 / `vue` `27` 冲突 / `dense` `90` 冲突 | 零引号/注释/行尾误合并（ASan + `test_textmerger` 全绿） |
+| 全量真实复杂样本回归（`test_real_samples.ps1 -Full`） | 27 畸形脏样本 + 58 组跨工作流样本 | `8.70 s`（`malformed=27/27`, `workflowPairs=58/58`, `failures=0`） | 零崩溃、零断言失败 |
+
 ## v6.9.0 实测基线（2026-12-20，`feat/v6.9.0-3`）
 
 - **测试环境**：Windows 11 Version 26H2 x86_64 · 18 逻辑核 · 31.6 GiB 物理内存 · D 盘本地 SSD

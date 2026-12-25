@@ -30,6 +30,7 @@
 #include <QTabBar>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QWidget>
@@ -279,14 +280,12 @@ CompareShell::CompareShell(CompareShellHeader* header, QWidget* content,
     setAttribute(Qt::WA_StyledBackground, true);
     auto* contents = new QVBoxLayout(this);
     contents->setContentsMargins(0, 0, 0, 0);
-    contents->setSpacing(details ? 0 : 4);
+    contents->setSpacing(0);
     contents->setProperty("compareShellLayout", true);
     contents->addWidget(header);
-    if (details) contents->addSpacing(2);
     contents->addWidget(content, 1);
     if (details) {
         contents->addWidget(details);
-        contents->addSpacing(2);
     }
     contents->addWidget(status);
 }
@@ -372,20 +371,32 @@ void setShellAction(QAbstractButton* button,
 void configureApplicationFont(QApplication& app)
 {
 #ifdef Q_OS_WIN
-    const QStringList preferredFamilies = {
+    const QStringList preferredPrimary = {
+        QStringLiteral("Segoe UI Variable Text"),
+        QStringLiteral("Segoe UI"),
         QStringLiteral("Microsoft YaHei UI"),
-        QStringLiteral("Microsoft YaHei"),
-        QStringLiteral("Segoe UI")
+        QStringLiteral("Microsoft YaHei")
     };
-    for (const QString& family : preferredFamilies) {
-        if (!QFontDatabase::hasFamily(family)) {
-            continue;
+    QString primaryFamily;
+    for (const QString& family : preferredPrimary) {
+        if (QFontDatabase::hasFamily(family)) {
+            primaryFamily = family;
+            break;
         }
+    }
+    if (!primaryFamily.isEmpty()) {
         QFont font = app.font();
-        font.setFamily(family);
+        QStringList families{primaryFamily};
+        for (const QString& fb : {QStringLiteral("Microsoft YaHei UI"),
+                                  QStringLiteral("Microsoft YaHei"),
+                                  QStringLiteral("Segoe UI")}) {
+            if (!families.contains(fb) && QFontDatabase::hasFamily(fb)) {
+                families.append(fb);
+            }
+        }
+        font.setFamilies(families);
         font.setPointSize(9);
         app.setFont(font);
-        return;
     }
 #else
     Q_UNUSED(app);
@@ -501,6 +512,12 @@ void refreshPagePreferences(QWidget* page)
     const QList<QWidget*> overviews = page->findChildren<QWidget*>(QStringLiteral("pairedDifferenceOverview"));
     for (QWidget* ov : overviews) {
         if (ov) ov->update();
+    }
+    const QList<QWidget*> allWidgets = page->findChildren<QWidget*>();
+    for (QWidget* w : allWidgets) {
+        if (w && w->property("bfcThemeAware").toBool()) {
+            w->update();
+        }
     }
     page->update();
 }
@@ -646,23 +663,23 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
         return menu;
     };
 
-    QMenu* session = addMenu(text("会话(S)"), QStringLiteral("sessionMenu"), commands.session);
+    QMenu* session = addMenu(text("会话"), QStringLiteral("sessionMenu"), commands.session);
     if (!appMenus.session.isEmpty()) {
         QAction* first = session->actions().value(0);
         session->insertActions(first, appMenus.session);
         if (first) session->insertSeparator(first);
         session->menuAction()->setEnabled(true);
     }
-    addMenu(text("文件(F)"), QStringLiteral("fileMenu"), commands.file);
-    addMenu(text("编辑(E)"), QStringLiteral("editMenu"), commands.edit);
-    addMenu(text("搜索(R)"), QStringLiteral("searchMenu"), commands.search);
-    addMenu(text("视图(V)"), QStringLiteral("viewMenu"), commands.view);
-    QMenu* tools = addMenu(text("工具(T)"), QStringLiteral("toolsMenu"), commands.tools);
+    addMenu(text("文件"), QStringLiteral("fileMenu"), commands.file);
+    addMenu(text("编辑"), QStringLiteral("editMenu"), commands.edit);
+    addMenu(text("搜索"), QStringLiteral("searchMenu"), commands.search);
+    addMenu(text("视图"), QStringLiteral("viewMenu"), commands.view);
+    QMenu* tools = addMenu(text("工具"), QStringLiteral("toolsMenu"), commands.tools);
     if (appMenus.settings) {
         tools->addAction(appMenus.settings);
         tools->menuAction()->setEnabled(true);
     }
-    QMenu* help = addMenu(text("帮助(H)"), QStringLiteral("helpMenu"), {});
+    QMenu* help = addMenu(text("帮助"), QStringLiteral("helpMenu"), {});
     help->addActions(appMenus.help);
     help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;
@@ -677,7 +694,35 @@ public:
         setUsesScrollButtons(true);
     }
 
+    QSize sizeHint() const override
+    {
+        if (count() == 0) {
+            return QSize(0, 32);
+        }
+        return QTabBar::sizeHint();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        if (count() == 0) {
+            return QSize(0, 32);
+        }
+        return QTabBar::minimumSizeHint();
+    }
+
 protected:
+    void tabInserted(int index) override
+    {
+        QTabBar::tabInserted(index);
+        updateGeometry();
+    }
+
+    void tabRemoved(int index) override
+    {
+        QTabBar::tabRemoved(index);
+        updateGeometry();
+    }
+
     QSize tabSizeHint(int index) const override
     {
         QSize sz = QTabBar::tabSizeHint(index);
@@ -687,8 +732,8 @@ protected:
             const int iconW = tabIcon(index).isNull() ? 0 : (iconSize().width() + 6);
             const int rightWidgetW = tabButton(index, QTabBar::RightSide) ? 26 : 0;
             const int boldW = QFontMetrics(boldFont).horizontalAdvance(tabText(index));
-            const int needed = qBound(112, boldW + 30 + iconW + rightWidgetW, 260);
-            sz.setWidth(qBound(112, qMax(sz.width() + 12, needed), 260));
+            const int needed = qBound(112, boldW + 30 + iconW + rightWidgetW, 340);
+            sz.setWidth(qBound(112, qMax(sz.width() + 12, needed), 340));
         }
         return sz;
     }
@@ -727,15 +772,15 @@ protected:
                 left += isz.width() + 6;
             }
             if (right > left) {
-                const QRect textRect(left, r.top() + (selected ? 1 : 2), right - left, r.height() - 3);
+                const QRect textRect(left, r.top(), right - left, r.height());
                 const QString elided = QFontMetrics(textFont).elidedText(
                     fullText, Qt::ElideRight, textRect.width());
-                const bool isDark = palette().color(QPalette::Window).lightnessF() < 0.5;
+                const bool isDark = apptheme::isDark();
                 const apptheme::Tokens tk = apptheme::tokens(isDark);
                 const bool hovered = (opt.state & QStyle::State_MouseOver) != 0;
                 const QColor textColor = selected
-                    ? tk.accent
-                    : (hovered ? tk.textPrimary : tk.textMuted);
+                    ? tk.textPrimary
+                    : (hovered ? tk.textPrimary : tk.textSecondary);
                 painter.setPen(textColor);
                 painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, elided);
             }
@@ -754,7 +799,6 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
     tabs->addTab(title);
     tabs->setTabToolTip(0, text("当前会话标签"));
     tabs->setAccessibleName(text("当前会话"));
-    tabs->setMaximumHeight(24);
     return tabs;
 }
 
@@ -865,7 +909,7 @@ void setStatusBar(QWidget* statusBar)
     statusBar->setProperty("sessionSection", QStringLiteral("statusBar"));
     statusBar->setProperty("compareShellSection", QStringLiteral("status"));
     statusBar->setProperty("compareShellContainer", QStringLiteral("status"));
-    const int preferredHeight = qBound(26, statusBar->fontMetrics().height() + 8, 28);
+    const int preferredHeight = qMax(26, statusBar->fontMetrics().height() + 8);
     statusBar->setMinimumHeight(preferredHeight);
     statusBar->setMaximumHeight(preferredHeight);
 }
@@ -879,6 +923,25 @@ void setRetryState(QAbstractButton* button,
     button->setText(buttonText);
     button->setToolTip(retry ? text("修正输入或规则后按 F5 重试。") : QString());
     button->setAccessibleDescription(button->toolTip());
+}
+
+void setDisclosureButton(QToolButton* button,
+                         bool expanded,
+                         const QString& label)
+{
+    if (!button) {
+        return;
+    }
+    button->setArrowType(Qt::NoArrow);
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setIcon(apptheme::icon(expanded ? apptheme::IconId::ChevronDown
+                                            : apptheme::IconId::Rules));
+    button->setIconSize(QSize(12, 12));
+    button->setProperty("sectionToggle", true);
+    button->setProperty("bfcThemeAware", true);
+    if (!label.isEmpty()) {
+        button->setText(label);
+    }
 }
 
 void setTabSequence(const QList<QWidget*>& widgets)

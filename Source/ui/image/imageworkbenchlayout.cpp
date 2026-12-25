@@ -1,6 +1,7 @@
 #include "imageworkbenchlayout.h"
-
+#include "apptheme.h"
 #include "responsivecommandbar.h"
+#include "toggleswitch.h"
 
 #include <QComboBox>
 #include <QFrame>
@@ -13,9 +14,10 @@
 #include <QSlider>
 #include <QSplitter>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
-namespace imagecomparedialog_detail {
+namespace imagecomparepage_detail {
 
 QString text(const char* value)
 {
@@ -29,32 +31,45 @@ QWidget* imagePane(const QString& title,
                    QLabel* headerBadge)
 {
     QFrame* pane = new QFrame(parent);
-    pane->setProperty("surfacePane", true);
+    pane->setFrameShape(QFrame::NoFrame);
     QVBoxLayout* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(6, 4, 6, 6);
-    layout->setSpacing(3);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto* hdrBar = new QWidget(pane);
+    auto* headerRow = new QHBoxLayout(hdrBar);
+    headerRow->setContentsMargins(10, 4, 10, 4);
+    headerRow->setSpacing(8);
+    QLabel* header = new QLabel(title, hdrBar);
+    header->setProperty("paneHeader", true);
+    headerRow->addWidget(header);
     if (headerBadge) {
-        auto* headerRow = new QHBoxLayout;
-        headerRow->setContentsMargins(0, 0, 0, 0);
-        headerRow->setSpacing(8);
-        QLabel* header = new QLabel(title, pane);
-        header->setProperty("paneHeader", true);
-        headerRow->addWidget(header);
         headerRow->addWidget(headerBadge);
-        headerRow->addStretch(1);
-        layout->addLayout(headerRow);
-    } else {
-        QLabel* header = new QLabel(title, pane);
-        header->setProperty("paneHeader", true);
-        layout->addWidget(header);
     }
+    headerRow->addStretch(1);
+    layout->addWidget(hdrBar);
+    auto* divider = new QFrame(pane);
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Plain);
+    layout->addWidget(divider);
+    scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(false);
     scroll->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     label->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
     label->resize(280, 280);
     scroll->setWidget(label);
-    layout->addWidget(scroll);
+    layout->addWidget(scroll, 1);
     return pane;
+}
+
+void updateLegendText(QLabel* legend)
+{
+    if (!legend) return;
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+    legend->setText(
+        text("<span style='white-space:nowrap;'><span style='color:%1;'>●</span>&nbsp;超容差</span> "
+             "<span style='white-space:nowrap;'><span style='color:%2;'>●</span>&nbsp;容差内</span> "
+             "<span style='white-space:nowrap;'><span style='color:%3;'>●</span>&nbsp;一致</span>")
+            .arg(tk.danger.name(), tk.accent.name(), tk.textMuted.name()));
 }
 
 QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent)
@@ -82,9 +97,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     DiffWorkbenchWidgets out;
     out.sizeMismatchBanner = new QLabel(owner);
     out.sizeMismatchBanner->setObjectName(QStringLiteral("imageSizeMismatchBanner"));
-    out.sizeMismatchBanner->setStyleSheet(
-        QStringLiteral("QLabel { color: #FFFFFF; background: #DC2626; border-radius: 3px;"
-                       " padding: 1px 6px; font-weight: 600; font-size: 11px; }"));
+    out.sizeMismatchBanner->setProperty("role", QStringLiteral("dangerBanner"));
     out.sizeMismatchBanner->setVisible(false);
 
     QWidget* leftPane = imagePane(text("左侧 A"), leftImageLabel, leftScroll, owner);
@@ -95,14 +108,27 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
 
     QFrame* leftControls = new QFrame(owner);
     leftControls->setObjectName(QStringLiteral("imageQuickControlPanel"));
-    leftControls->setProperty("surfacePane", true);
-    leftControls->setFixedWidth(168);
+    leftControls->setProperty("appleInspector", true);
+    leftControls->setProperty("appleInspectorSide", QStringLiteral("left"));
+    leftControls->setMinimumWidth(148);
+    leftControls->setMaximumWidth(280);
     auto* ctrlLayout = new QVBoxLayout(leftControls);
-    ctrlLayout->setContentsMargins(6, 4, 6, 4);
-    ctrlLayout->setSpacing(3);
+    ctrlLayout->setContentsMargins(10, 8, 10, 8);
+    ctrlLayout->setSpacing(6);
+    auto* ctrlHeaderRow = new QHBoxLayout;
+    ctrlHeaderRow->setContentsMargins(0, 0, 0, 0);
     auto* ctrlTitle = new QLabel(text("实时控制"), leftControls);
     ctrlTitle->setProperty("paneHeader", true);
-    ctrlLayout->addWidget(ctrlTitle);
+    auto* collapseLeftBtn = new QToolButton(leftControls);
+    collapseLeftBtn->setObjectName(QStringLiteral("imageCollapseLeftSidebar"));
+    collapseLeftBtn->setText(QString::fromUtf8("\xE2\x80\xB9"));
+    collapseLeftBtn->setToolTip(text("折叠实时控制侧栏"));
+    collapseLeftBtn->setAutoRaise(true);
+    collapseLeftBtn->setProperty("statusBarControl", true);
+    ctrlHeaderRow->addWidget(ctrlTitle);
+    ctrlHeaderRow->addStretch(1);
+    ctrlHeaderRow->addWidget(collapseLeftBtn);
+    ctrlLayout->addLayout(ctrlHeaderRow);
 
     auto* tolHeader = new QHBoxLayout;
     tolHeader->addWidget(new QLabel(text("容差"), leftControls));
@@ -115,6 +141,11 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.toleranceSlider->setRange(0, 255);
     out.toleranceSlider->setValue(0);
     ctrlLayout->addWidget(out.toleranceSlider);
+
+    out.perceptualQuickToggle = new ToggleSwitch(text("感知容差"), leftControls);
+    out.perceptualQuickToggle->setObjectName(QStringLiteral("imageQuickPerceptualToggle"));
+    out.perceptualQuickToggle->setToolTip(text("启用感知色差与 1px 抗锯齿边缘降噪，减少肉眼不可察觉的压缩与亚像素噪点误报"));
+    ctrlLayout->addWidget(out.perceptualQuickToggle);
 
     auto* zoomHeader = new QHBoxLayout;
     zoomHeader->addWidget(new QLabel(text("缩放"), leftControls));
@@ -130,36 +161,49 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
 
     out.fitButton = new QPushButton(text("适应窗口"), leftControls);
     out.fitButton->setObjectName(QStringLiteral("imageQuickFitButton"));
+    out.fitButton->setIcon(apptheme::icon(apptheme::IconId::FitView));
+    out.fitButton->setIconSize(QSize(14, 14));
     out.fitButton->setProperty("compactAction", true);
     ctrlLayout->addWidget(out.fitButton);
 
-    auto* legend = new QLabel(
-        text("<span style='color:#dc2626;'>●</span>超容差 "
-             "<span style='color:#2563eb;'>●</span>容差内 "
-             "<span style='color:#6b7280;'>●</span>一致"),
-        leftControls);
+    auto* legend = new QLabel(leftControls);
     legend->setTextFormat(Qt::RichText);
-    legend->setStyleSheet(QStringLiteral("QLabel { font-size: 11px; color: palette(windowText); }"));
+    legend->setProperty("role", QStringLiteral("mutedHint"));
     legend->setWordWrap(true);
+    updateLegendText(legend);
     ctrlLayout->addWidget(legend);
+    out.legendLabel = legend;
     ctrlLayout->addStretch(1);
     leftControls->setMinimumHeight(0);
-    leftControls->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    leftControls->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
     QFrame* rightInspector = new QFrame(owner);
     rightInspector->setObjectName(QStringLiteral("imageRegionInspectorPanel"));
-    rightInspector->setProperty("surfacePane", true);
-    rightInspector->setFixedWidth(216);
+    rightInspector->setProperty("appleInspector", true);
+    rightInspector->setProperty("appleInspectorSide", QStringLiteral("right"));
+    rightInspector->setMinimumWidth(168);
+    rightInspector->setMaximumWidth(340);
     auto* inspLayout = new QVBoxLayout(rightInspector);
-    inspLayout->setContentsMargins(6, 4, 6, 4);
-    inspLayout->setSpacing(3);
+    inspLayout->setContentsMargins(10, 8, 10, 8);
+    inspLayout->setSpacing(6);
+    auto* inspHeaderRow = new QHBoxLayout;
+    inspHeaderRow->setContentsMargins(0, 0, 0, 0);
     auto* inspTitle = new QLabel(text("差异摘要与区域"), rightInspector);
     inspTitle->setProperty("paneHeader", true);
-    inspLayout->addWidget(inspTitle);
+    auto* collapseRightBtn = new QToolButton(rightInspector);
+    collapseRightBtn->setObjectName(QStringLiteral("imageCollapseRightSidebar"));
+    collapseRightBtn->setText(QString::fromUtf8("\xE2\x80\xBA"));
+    collapseRightBtn->setToolTip(text("折叠差异区域侧栏"));
+    collapseRightBtn->setAutoRaise(true);
+    collapseRightBtn->setProperty("statusBarControl", true);
+    inspHeaderRow->addWidget(inspTitle);
+    inspHeaderRow->addStretch(1);
+    inspHeaderRow->addWidget(collapseRightBtn);
+    inspLayout->addLayout(inspHeaderRow);
     out.summaryLabel = new QLabel(text("等待比较..."), rightInspector);
     out.summaryLabel->setObjectName(QStringLiteral("imageQuickMetaSummary"));
     out.summaryLabel->setWordWrap(true);
-    out.summaryLabel->setStyleSheet(QStringLiteral("QLabel { font-size: 11px; }"));
+    out.summaryLabel->setProperty("role", QStringLiteral("mutedHint"));
     inspLayout->addWidget(out.summaryLabel);
     out.regionList = new QListWidget(rightInspector);
     out.regionList->setObjectName(QStringLiteral("imageRegionList"));
@@ -168,26 +212,60 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.regionList->setMinimumHeight(24);
     inspLayout->addWidget(out.regionList, 1);
     rightInspector->setMinimumHeight(0);
-    rightInspector->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    rightInspector->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
-    QWidget* workbench = new QWidget(owner);
+    auto* workbench = new QSplitter(Qt::Horizontal, owner);
     workbench->setObjectName(QStringLiteral("imageDiffWorkbench"));
+    workbench->setChildrenCollapsible(false);
     workbench->setMinimumHeight(0);
-    auto* wbLayout = new QHBoxLayout(workbench);
-    wbLayout->setContentsMargins(0, 0, 0, 0);
-    wbLayout->setSpacing(4);
-    wbLayout->addWidget(leftControls);
-    wbLayout->addWidget(diffPane, 1);
-    wbLayout->addWidget(rightInspector);
+    workbench->addWidget(leftControls);
+    workbench->addWidget(diffPane);
+    workbench->addWidget(rightInspector);
+    workbench->setStretchFactor(0, 0);
+    workbench->setStretchFactor(1, 1);
+    workbench->setStretchFactor(2, 0);
+    workbench->setSizes(QList<int>() << 182 << 640 << 224);
+
+    auto* leftSidebarToggle = new QPushButton(text("控制栏"), owner);
+    leftSidebarToggle->setObjectName(QStringLiteral("imageLeftSidebarToggle"));
+    leftSidebarToggle->setCheckable(true);
+    leftSidebarToggle->setChecked(true);
+    leftSidebarToggle->setProperty("compactAction", true);
+    leftSidebarToggle->setToolTip(text("显示或折叠左侧实时控制面板"));
+    auto* rightSidebarToggle = new QPushButton(text("区域栏"), owner);
+    rightSidebarToggle->setObjectName(QStringLiteral("imageRightSidebarToggle"));
+    rightSidebarToggle->setCheckable(true);
+    rightSidebarToggle->setChecked(true);
+    rightSidebarToggle->setProperty("compactAction", true);
+    rightSidebarToggle->setToolTip(text("显示或折叠右侧差异摘要与区域面板"));
+    previewControls->addButton(leftSidebarToggle, ResponsiveCommandBar::WideOnly);
+    previewControls->addButton(rightSidebarToggle, ResponsiveCommandBar::WideOnly);
+
+    QObject::connect(leftSidebarToggle, &QPushButton::toggled, owner, [leftControls, onLayoutChanged](bool vis) {
+        leftControls->setVisible(vis);
+        if (onLayoutChanged) QTimer::singleShot(0, leftControls, onLayoutChanged);
+    });
+    QObject::connect(rightSidebarToggle, &QPushButton::toggled, owner, [rightInspector, onLayoutChanged](bool vis) {
+        rightInspector->setVisible(vis);
+        if (onLayoutChanged) QTimer::singleShot(0, rightInspector, onLayoutChanged);
+    });
+    QObject::connect(collapseLeftBtn, &QToolButton::clicked, leftSidebarToggle, [leftSidebarToggle]() {
+        leftSidebarToggle->setChecked(false);
+    });
+    QObject::connect(collapseRightBtn, &QToolButton::clicked, rightSidebarToggle, [rightSidebarToggle]() {
+        rightSidebarToggle->setChecked(false);
+    });
 
     QSplitter* topPair = new QSplitter(Qt::Horizontal, owner);
     topPair->setObjectName(QStringLiteral("imageTopPairSplitter"));
+    topPair->setChildrenCollapsible(false);
     topPair->addWidget(leftPane);
     topPair->addWidget(rightPane);
     topPair->setStretchFactor(0, 1);
     topPair->setStretchFactor(1, 1);
     QSplitter* splitter = new QSplitter(Qt::Vertical, owner);
     splitter->setObjectName(QStringLiteral("imageDifferenceSplitter"));
+    splitter->setChildrenCollapsible(false);
     splitter->addWidget(topPair);
     splitter->addWidget(workbench);
     splitter->setStretchFactor(0, 1);
@@ -201,8 +279,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     layoutToggle->setToolTip(text("在上下三窗格（适合横图）与并排三栏（适合竖图）之间切换"));
     previewControls->addButton(layoutToggle, ResponsiveCommandBar::WideOnly);
     QObject::connect(layoutToggle, &QPushButton::toggled, owner,
-                     [owner, splitter, topPair, workbench, wbLayout,
+                     [owner, splitter, topPair, workbench,
                       leftPane, rightPane, diffPane, leftControls, rightInspector,
+                      leftSidebarToggle, rightSidebarToggle,
                       onLayoutChanged](bool threeCol) {
         if (threeCol) {
             leftControls->hide();
@@ -222,9 +301,10 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
             topPair->addWidget(leftPane);
             topPair->addWidget(rightPane);
             topPair->show();
-            wbLayout->insertWidget(1, diffPane, 1);
-            leftControls->show();
-            rightInspector->show();
+            workbench->insertWidget(1, diffPane);
+            workbench->setStretchFactor(1, 1);
+            leftControls->setVisible(leftSidebarToggle->isChecked());
+            rightInspector->setVisible(rightSidebarToggle->isChecked());
             workbench->show();
             splitter->setOrientation(Qt::Vertical);
             splitter->insertWidget(0, topPair);
@@ -239,4 +319,4 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     return out;
 }
 
-} // namespace imagecomparedialog_detail
+} // namespace imagecomparepage_detail

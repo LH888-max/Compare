@@ -1,4 +1,5 @@
 #include "textsyntax.h"
+#include "apptheme.h"
 
 #include <QPlainTextEdit>
 #include <QTextBlock>
@@ -58,7 +59,22 @@ void TextSyntaxHighlighter::setHighlightingEnabled(bool enabled)
 
 void TextSyntaxHighlighter::setFilePath(const QString& path)
 {
-    const SyntaxLang next = detectLang(path);
+    lastPath_ = path;
+    const SyntaxLang next = languageOverride_.has_value() ? *languageOverride_ : detectLang(path);
+    if (lang_ == next) return;
+    lang_ = next;
+    pendingStartBlock_ = -1;
+    pendingResumeBlock_ = -1;
+    setProperty("syntaxLanguage", langName(lang_));
+    if (enabled_) {
+        rehighlight();
+    }
+}
+
+void TextSyntaxHighlighter::setLanguageOverride(std::optional<SyntaxLang> lang)
+{
+    languageOverride_ = lang;
+    const SyntaxLang next = languageOverride_.has_value() ? *languageOverride_ : detectLang(lastPath_);
     if (lang_ == next) return;
     lang_ = next;
     pendingStartBlock_ = -1;
@@ -81,32 +97,32 @@ QString TextSyntaxHighlighter::langName(SyntaxLang lang)
 
 QColor TextSyntaxHighlighter::keywordColor(bool dark)
 {
-    return dark ? QColor(125, 211, 252) : QColor(29, 78, 216);
+    return apptheme::syntaxColors(dark).keyword;
 }
 
 QColor TextSyntaxHighlighter::typeColor(bool dark)
 {
-    return dark ? QColor(94, 234, 212) : QColor(15, 118, 110);
+    return apptheme::syntaxColors(dark).type;
 }
 
 QColor TextSyntaxHighlighter::stringColor(bool dark)
 {
-    return dark ? QColor(134, 239, 172) : QColor(21, 128, 61);
+    return apptheme::syntaxColors(dark).string;
 }
 
 QColor TextSyntaxHighlighter::numberColor(bool dark)
 {
-    return dark ? QColor(252, 211, 77) : QColor(180, 83, 9);
+    return apptheme::syntaxColors(dark).number;
 }
 
 QColor TextSyntaxHighlighter::commentColor(bool dark)
 {
-    return dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
+    return apptheme::syntaxColors(dark).comment;
 }
 
 QColor TextSyntaxHighlighter::accentTokenColor(bool dark)
 {
-    return dark ? QColor(196, 181, 253) : QColor(124, 58, 237);
+    return apptheme::syntaxColors(dark).accent;
 }
 
 void TextSyntaxHighlighter::highlightBlock(const QString& value)
@@ -143,7 +159,7 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
     }
 
     if (!tokens.isEmpty()) {
-        const bool dark = preview_ && preview_->palette().color(QPalette::Base).lightnessF() < 0.5;
+        const bool dark = apptheme::isDarkPalette(preview_);
         const QTextCharFormat kwFmt = makeFmt(keywordColor(dark), true);
         const QTextCharFormat typeFmt = makeFmt(typeColor(dark));
         const QTextCharFormat strFmt = makeFmt(stringColor(dark));

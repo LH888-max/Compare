@@ -3,6 +3,7 @@
 
 #include "textalignmap.h"
 #include "textcomparer.h"
+#include "textincrementaldiff.h"
 
 #include <QHash>
 #include <QObject>
@@ -42,6 +43,14 @@ public:
 
     void syncLinearFromEditors(bool resetHistory);
     void reset();
+    void syncIncrementalBaseline(const QString& realLeft,
+                                 const QString& realRight,
+                                 const textcompare::TextCompareOptions& options,
+                                 const textcompare::TextCompareResult& baseline);
+    bool tryIncrementalRecompare(const QString& realLeft,
+                                 const QString& realRight,
+                                 const textcompare::TextCompareOptions& options,
+                                 textcompare::IncrementalUpdateResult* out);
 
     QString realText(bool rightSide) const;
     int visualRowForSourceLine(bool rightSide, quint64 sourceLine) const;
@@ -80,6 +89,7 @@ public:
 signals:
     void statusHint(const QString& message);
     void undoRedoApplied(bool rightSide);
+    void sourceLinesEdited(bool rightSide, quint64 startLine, int lineDelta);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -95,6 +105,9 @@ private:
         QString lastStableReal;
         int lastNavDirection = 0;
     };
+
+    static QVector<quint64> buildLinearLines(int blockCount);
+    static void pruneRedoMapEntries(QHash<int, QVector<quint64>>& map, int keepUpToStep);
 
     TextPreviewEdit* editorFor(bool rightSide) const;
     void onDocumentContentsChange(bool rightSide, int pos, int charsRemoved, int charsAdded);
@@ -122,6 +135,7 @@ private:
     TextPreviewEdit* rightPreview_ = nullptr;
     comparetask::AsyncTaskHost* recompareHost_ = nullptr;
     textcompare::TextAlignMap alignMap_;
+    textcompare::IncrementalDiffSession incrementalSession_;
     SideHistory history_[2];
     quint64 recompareGen_ = 0;
     bool pendingAsync_ = false;

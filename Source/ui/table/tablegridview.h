@@ -7,6 +7,7 @@
 
 #include <memory>
 
+class EmptyStateOverlay;
 class QFrame;
 class QLabel;
 class QSplitter;
@@ -26,10 +27,12 @@ public:
                     const QStringList& headerB,
                     const QVector<int>& rightColumnOrder,
                     const QSet<int>& ignoredColumns,
+                    const QSet<int>& unimportantColumns,
                     bool leftEditable,
                     bool rightEditable);
     void clearResults();
     void setFilter(int filter);
+    void setIgnoreMinorDifferences(bool ignore);
     void setSearchText(const QString& keyword);
     void setHighlightNullToken(bool enabled);
     void setEditHint(const QString& hint);
@@ -75,6 +78,7 @@ signals:
     void copyCellRequested(int visualRow, int dataCol, bool leftToRight);
     void copyRowRequested(int visualRow, bool leftToRight);
     void ignoreColumnRequested(int dataCol);
+    void toggleUnimportantColumnRequested(int dataCol, bool unimportant);
     void currentRowChanged(int visualRow);
     void headerMenuRequested(const QPoint& globalPos, bool rightSide, int dataColumn);
 
@@ -104,12 +108,15 @@ private:
     QFrame* errorBanner_;
     QLabel* errorBannerLabel_;
     TableOverviewBar* overviewBar_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     QSplitter* splitter_;
     QTableView* leftView_;
     QTableView* rightView_;
     bool syncingScroll_ = false;
     bool syncingSelection_ = false;
     bool syncingResize_ = false;
+    bool syncingSplitter_ = false;
+    bool userDraggedSplitter_ = false;
 };
 
 #endif // TABLEGRIDVIEW_H

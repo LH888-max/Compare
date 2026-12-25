@@ -1,5 +1,5 @@
-#ifndef BFC_IMAGECOMPAREDIALOG_LAYOUT_H
-#define BFC_IMAGECOMPAREDIALOG_LAYOUT_H
+#ifndef BFC_IMAGECOMPAREPAGE_LAYOUT_H
+#define BFC_IMAGECOMPAREPAGE_LAYOUT_H
 
 #include <QString>
 #include <functional>
@@ -13,8 +13,9 @@ class QSlider;
 class QSplitter;
 class QWidget;
 class ResponsiveCommandBar;
+class ToggleSwitch;
 
-namespace imagecomparedialog_detail {
+namespace imagecomparepage_detail {
 
 QString text(const char* value);
 
@@ -28,13 +29,17 @@ struct DiffWorkbenchWidgets {
     QSplitter* splitter = nullptr;
     QSlider* toleranceSlider = nullptr;
     QLabel* toleranceValueLabel = nullptr;
+    ToggleSwitch* perceptualQuickToggle = nullptr;
     QSlider* zoomSlider = nullptr;
     QLabel* zoomValueLabel = nullptr;
     QPushButton* fitButton = nullptr;
     QLabel* sizeMismatchBanner = nullptr;
+    QLabel* legendLabel = nullptr;
     QLabel* summaryLabel = nullptr;
     QListWidget* regionList = nullptr;
 };
+
+void updateLegendText(QLabel* legend);
 
 QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent);
 
@@ -48,6 +53,6 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
                                              ResponsiveCommandBar* previewControls,
                                              std::function<void()> onLayoutChanged = {});
 
-} // namespace imagecomparedialog_detail
+} // namespace imagecomparepage_detail
 
-#endif // BFC_IMAGECOMPAREDIALOG_LAYOUT_H
+#endif // BFC_IMAGECOMPAREPAGE_LAYOUT_H

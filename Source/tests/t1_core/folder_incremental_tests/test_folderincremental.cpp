@@ -1,3 +1,4 @@
+#include "executablecomparer.h"
 #include "foldercomparer.h"
 #include "folderincremental.h"
 #include "folderpatch.h"
@@ -170,6 +171,57 @@ int main(int argc, char* argv[])
         dir.filePath(QStringLiteral("a.bfcsnap")), rightRoot, rmRes.mergedEntries, rmReq, ruleOpts);
     failures += !require(!snapReject.ok && !snapReject.error.isEmpty(),
                          "incremental refresh should reject .bfcsnap snapshot paths with Chinese error");
+
+    // 6. v7.8.0: Real PE version comparison wired via decoupled executablecompare::readPeFileVersionFast
+#ifdef Q_OS_WIN
+    {
+        const QDir sys32(QDir(qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows")))
+                             .filePath(QStringLiteral("System32")));
+        const QString kernel32 = sys32.filePath(QStringLiteral("kernel32.dll"));
+        const QString selfExe = QCoreApplication::applicationFilePath();
+        if (QFileInfo::exists(kernel32) && QFileInfo::exists(selfExe)) {
+            const QString peLeft = dir.filePath(QStringLiteral("pe_left"));
+            const QString peRight = dir.filePath(QStringLiteral("pe_right"));
+            QDir().mkpath(peLeft);
+            QDir().mkpath(peRight);
+            failures += !require(QFile::copy(kernel32, peLeft + QStringLiteral("/sys.dll"))
+                                 && QFile::copy(kernel32, peRight + QStringLiteral("/sys.dll"))
+                                 && QFile::copy(kernel32, peLeft + QStringLiteral("/mixed.bin"))
+                                 && QFile::copy(selfExe, peRight + QStringLiteral("/mixed.bin")),
+                                 "real PE fixtures should be copied");
+            foldercompare::FolderCompareOptions peOpts;
+            peOpts.compareContent = false;
+            peOpts.compareModifiedTimes = false;
+            peOpts.compareFileVersions = true;
+            peOpts.versionExtractor = executablecompare::readPeFileVersionFast;
+            const auto peRes = foldercompare::compareFolders(peLeft, peRight, peOpts);
+            const auto* sameDll = findEntry(peRes.entries, QStringLiteral("sys.dll"));
+            const auto* mixedPe = findEntry(peRes.entries, QStringLiteral("mixed.bin"));
+            failures += !require(peRes.ok
+                                 && sameDll && sameDll->status == foldercompare::Equal
+                                 && !sameDll->leftVersion().isEmpty()
+                                 && sameDll->leftVersion() == sameDll->rightVersion()
+                                 && mixedPe && mixedPe->status != foldercompare::Equal
+                                 && !mixedPe->leftVersion().isEmpty(),
+                                 "real PE readPeFileVersionFast callback should extract matching/differing versions in folder compare");
+
+            // 6b. Incremental refresh preserves PE versions, metadata filters, and special '#' names
+            failures += !require(QFile::copy(kernel32, peLeft + QStringLiteral("/left_only.dll"))
+                                 && writeFile(peLeft + QStringLiteral("/#sharp.txt"), "left-v1")
+                                 && writeFile(peRight + QStringLiteral("/#sharp.txt"), "right-v2"),
+                                 "incremental audit fixtures should be created");
+            foldercompare::IncrementalRefreshRequest auditReq;
+            auditReq.relativeFilePaths = {QStringLiteral("left_only.dll"), QStringLiteral("#sharp.txt")};
+            const auto auditInc = foldercompare::refreshFolderSubset(
+                peLeft, peRight, peRes.entries, auditReq, peOpts);
+            const auto* loDll = findEntry(auditInc.mergedEntries, QStringLiteral("left_only.dll"));
+            const auto* sharpTxt = findEntry(auditInc.mergedEntries, QStringLiteral("#sharp.txt"));
+            failures += !require(auditInc.ok && loDll != nullptr && !loDll->leftVersion().isEmpty()
+                                     && sharpTxt != nullptr && sharpTxt->status == foldercompare::Different,
+                                 "incremental refresh must preserve single-side PE version and '#'-prefixed filenames");
+        }
+    }
+#endif
 
     if (failures == 0) {
         std::cout << "All folder incremental refresh, cascade report, and patch tests passed" << std::endl;

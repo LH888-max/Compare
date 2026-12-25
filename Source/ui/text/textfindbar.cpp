@@ -2,7 +2,6 @@
 #include "apptheme.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -29,9 +28,9 @@ TextFindBar::TextFindBar(QWidget* parent)
       prevButton_(new QToolButton(this)),
       nextButton_(new QToolButton(this)),
       scopeCombo_(new QComboBox(this)),
-      caseCheck_(new QCheckBox(text("区分大小写"), this)),
-      wholeWordCheck_(new QCheckBox(text("整词"), this)),
-      regexCheck_(new QCheckBox(text("正则"), this)),
+      caseCheck_(new QToolButton(this)),
+      wholeWordCheck_(new QToolButton(this)),
+      regexCheck_(new QToolButton(this)),
       statusLabel_(new QLabel(this)),
       closeButton_(new QToolButton(this)),
       replaceRow_(new QWidget(this)),
@@ -41,8 +40,8 @@ TextFindBar::TextFindBar(QWidget* parent)
 {
     setObjectName(QStringLiteral("textFindBar"));
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 4, 8, 4);
-    root->setSpacing(4);
+    root->setContentsMargins(10, 5, 10, 5);
+    root->setSpacing(5);
 
     auto* findLayout = new QHBoxLayout;
     findLayout->setContentsMargins(0, 0, 0, 0);
@@ -55,9 +54,15 @@ TextFindBar::TextFindBar(QWidget* parent)
     findEdit_->setClearButtonEnabled(true);
 
     prevButton_->setObjectName(QStringLiteral("textFindPrevButton"));
+    prevButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    prevButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    prevButton_->setIconSize(QSize(12, 12));
     prevButton_->setText(text("上一个"));
     prevButton_->setAutoRaise(true);
     nextButton_->setObjectName(QStringLiteral("textFindNextButton"));
+    nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    nextButton_->setIconSize(QSize(12, 12));
     nextButton_->setText(text("下一个"));
     nextButton_->setAutoRaise(true);
 
@@ -68,14 +73,27 @@ TextFindBar::TextFindBar(QWidget* parent)
     scopeCombo_->addItem(text("仅右侧"), static_cast<int>(Scope::RightOnly));
     scopeCombo_->setToolTip(text("选择在当前焦点窗格、左右双侧或指定单侧查找"));
 
-    caseCheck_->setObjectName(QStringLiteral("textFindCase"));
-    wholeWordCheck_->setObjectName(QStringLiteral("textFindWholeWord"));
-    wholeWordCheck_->setToolTip(text("仅匹配完整单词边界"));
-    regexCheck_->setObjectName(QStringLiteral("textFindRegex"));
+    const auto initPill = [](QToolButton* btn, const QString& objName, const QString& glyph,
+                             const QString& tip, const QString& acc) {
+        btn->setObjectName(objName);
+        btn->setText(glyph);
+        btn->setCheckable(true);
+        btn->setAutoRaise(true);
+        btn->setProperty("findOptionPill", true);
+        btn->setToolTip(tip);
+        btn->setAccessibleName(acc);
+    };
+    initPill(caseCheck_, QStringLiteral("textFindCase"), QStringLiteral("Aa"),
+             text("区分大小写"), text("区分大小写"));
+    initPill(wholeWordCheck_, QStringLiteral("textFindWholeWord"), QStringLiteral("\\b"),
+             text("整词匹配（仅匹配完整单词边界）"), text("整词"));
+    initPill(regexCheck_, QStringLiteral("textFindRegex"), QStringLiteral(".*"),
+             text("使用正则表达式"), text("正则"));
     statusLabel_->setObjectName(QStringLiteral("textFindStatus"));
 
     closeButton_->setObjectName(QStringLiteral("textFindCloseButton"));
     closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setIconSize(QSize(12, 12));
     closeButton_->setToolTip(text("关闭查找栏 (Esc)"));
     closeButton_->setAutoRaise(true);
 
@@ -100,7 +118,9 @@ TextFindBar::TextFindBar(QWidget* parent)
     replaceEdit_->setPlaceholderText(text("替换为（支持正则捕获组 $1 / \\1、\\n、\\t 或普通文本）"));
     replaceEdit_->setClearButtonEnabled(true);
     replaceOneButton_->setObjectName(QStringLiteral("textReplaceOneButton"));
+    replaceOneButton_->setProperty("compactAction", true);
     replaceAllButton_->setObjectName(QStringLiteral("textReplaceAllButton"));
+    replaceAllButton_->setProperty("compactAction", true);
     replaceLayout->addWidget(replaceLabel);
     replaceLayout->addWidget(replaceEdit_, 1);
     replaceLayout->addWidget(replaceOneButton_);
@@ -122,9 +142,9 @@ TextFindBar::TextFindBar(QWidget* parent)
     connect(nextButton_, &QToolButton::clicked, this, [this]() { emit findRequested(false); });
     connect(scopeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) { emit criteriaChanged(); });
-    connect(caseCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
-    connect(wholeWordCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
-    connect(regexCheck_, &QCheckBox::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(caseCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(wholeWordCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(regexCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
     connect(replaceOneButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(false); });
     connect(replaceAllButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(true); });
     connect(replaceEdit_, &QLineEdit::returnPressed, this, [this]() { emit replaceRequested(false); });

@@ -1,4 +1,5 @@
 #include "mediacoverpanel.h"
+#include "formatutils.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -12,14 +13,6 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QString formatBytes(int bytes)
-{
-    if (bytes < 1024) return QStringLiteral("%1 B").arg(bytes);
-    const double kib = static_cast<double>(bytes) / 1024.0;
-    if (kib < 1024.0) return QStringLiteral("%1 KiB").arg(kib, 0, 'f', 1);
-    return QStringLiteral("%1 MiB").arg(kib / 1024.0, 0, 'f', 2);
-}
-
 QString describeCover(const QString& sideTitle, const mediacompare::CoverArtInfo& info)
 {
     if (!info.present) {
@@ -30,7 +23,8 @@ QString describeCover(const QString& sideTitle, const mediacompare::CoverArtInfo
     if (info.width > 0 && info.height > 0) {
         parts.append(QStringLiteral("%1×%2").arg(info.width).arg(info.height));
     }
-    parts.append(formatBytes(info.imageBytes.size()));
+    parts.append(formatutils::formatBytes(static_cast<qint64>(info.imageBytes.size()),
+                                          formatutils::ByteUnitStyle::Iec, -1));
     if (!info.containerFormat.isEmpty()) parts.append(info.containerFormat);
     return sideTitle + QLatin1Char('\n') + parts.join(QStringLiteral(" · "));
 }
@@ -41,7 +35,8 @@ QLabel* makeThumbLabel(const QString& objectName, QWidget* parent)
     lbl->setObjectName(objectName);
     lbl->setFixedSize(88, 88);
     lbl->setAlignment(Qt::AlignCenter);
-    lbl->setFrameShape(QFrame::StyledPanel);
+    lbl->setFrameShape(QFrame::NoFrame);
+    lbl->setProperty("unifiedGroup", true);
     lbl->setText(text("无封面"));
     return lbl;
 }
@@ -57,7 +52,8 @@ MediaCoverPanel::MediaCoverPanel(QWidget* parent)
       rightMetaLabel_(new QLabel(this))
 {
     setObjectName(QStringLiteral("mediaCoverPanel"));
-    setFrameShape(QFrame::StyledPanel);
+    setFrameShape(QFrame::NoFrame);
+    setProperty("appleInspector", true);
 
     leftMetaLabel_->setObjectName(QStringLiteral("mediaLeftCoverInfo"));
     leftMetaLabel_->setWordWrap(true);
@@ -92,8 +88,12 @@ void MediaCoverPanel::setCovers(const mediacompare::CoverArtInfo& leftInfo,
 
     auto applyThumb = [](QLabel* label, const mediacompare::CoverArtInfo& info, const QImage& img) {
         if (info.present && !img.isNull()) {
-            label->setPixmap(QPixmap::fromImage(img).scaled(
-                label->size() - QSize(4, 4), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            const qreal dpr = qMax(1.0, label->devicePixelRatioF());
+            const QSize targetLogical = label->size() - QSize(4, 4);
+            QPixmap pm = QPixmap::fromImage(img).scaled(
+                targetLogical * dpr, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            pm.setDevicePixelRatio(dpr);
+            label->setPixmap(pm);
             label->setText(QString());
         } else {
             label->setPixmap(QPixmap());

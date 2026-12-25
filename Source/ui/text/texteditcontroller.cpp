@@ -33,68 +33,6 @@ inline QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-bool buildFindMatcher(const QString& needle,
-                      bool caseSensitive,
-                      bool wholeWord,
-                      bool useRegex,
-                      QRegularExpression* regexOut,
-                      QString* errorOut)
-{
-    QRegularExpression::PatternOptions opts = QRegularExpression::NoPatternOption;
-    if (!caseSensitive) opts |= QRegularExpression::CaseInsensitiveOption;
-    if (useRegex) {
-        const QString pattern = wholeWord ? QStringLiteral("\\b(?:%1)\\b").arg(needle) : needle;
-        QRegularExpression re(pattern, opts);
-        if (!re.isValid()) {
-            if (errorOut) *errorOut = re.errorString();
-            return false;
-        }
-        *regexOut = re;
-        return true;
-    }
-    const QString escaped = QRegularExpression::escape(needle);
-    *regexOut = QRegularExpression(wholeWord ? QStringLiteral("\\b%1\\b").arg(escaped) : escaped, opts);
-    return true;
-}
-
-struct FindMatchHit {
-    bool isRight = false;
-    int start = 0;
-    int end = 0;
-};
-
-bool rangeTouchesPlaceholder(TextPreviewEdit* editor, int start, int end)
-{
-    QTextDocument* doc = editor->document();
-    const int sBlk = doc->findBlock(start).blockNumber();
-    const int eBlk = doc->findBlock(end > start ? end - 1 : start).blockNumber();
-    for (int b = sBlk; b <= eBlk; ++b) {
-        if (editor->sourceLineAt(b) == 0) return true;
-    }
-    return false;
-}
-
-QVector<FindMatchHit> collectPaneMatches(TextPreviewEdit* editor,
-                                         bool isRight,
-                                         const QRegularExpression& re,
-                                         int maxCount = 50000)
-{
-    QVector<FindMatchHit> hits;
-    if (!editor || !editor->document()) return hits;
-    const QString content = editor->toPlainText();
-    if (content.isEmpty()) return hits;
-    auto it = re.globalMatch(content);
-    while (it.hasNext() && hits.size() < maxCount) {
-        const QRegularExpressionMatch m = it.next();
-        if (m.capturedLength() <= 0) continue;
-        const int s = static_cast<int>(m.capturedStart());
-        const int e = static_cast<int>(m.capturedEnd());
-        if (rangeTouchesPlaceholder(editor, s, e)) continue;
-        hits.append({isRight, s, e});
-    }
-    return hits;
-}
-
 } // namespace
 
 TextEditController::TextEditController(TextPreviewEdit* leftPreview,
@@ -165,13 +103,11 @@ bool TextEditController::loadPreviewSide(const QString& path,
         return true;
     }
     if (textedit::loadTextDocument(path, textsessioncodec::kMaximumPreviewBytes, snap, &err, overrideEnc)) {
-        if (snap->encoding == textcodec::Encoding::Windows1252) previewReadOnlyFallback_ = true;
         return true;
     }
     if (overrideEnc.trimmed().isEmpty()
         && textedit::loadTextDocument(path, textsessioncodec::kMaximumPreviewBytes, snap, &err,
                                       QStringLiteral("windows-1252"))) {
-        previewReadOnlyFallback_ = true;
         return true;
     }
     return false;
@@ -192,29 +128,37 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
         return false;
     }
     if (textcompare::isDocumentTextPath(leftPath) || textcompare::isDocumentTextPath(rightPath)) {
-        const QString err = text("Word / PDF 文档当前仅支持只读提取对比，不支持直接文本写回。");
+        const QString err = text("办公文档 / PDF 当前仅支持只读提取对比，不支持直接文本写回。");
         if (statusOut) *statusOut = err;
         QMessageBox::information(owner, text("只读文档"), err);
         return false;
     }
     if (previewReadOnlyFallback_) {
-        const QString err = text("当前为只读预览模式（Windows-1252 编码或包含超长行），为避免损坏原文件暂不支持主窗格直接编辑。");
+        const QString err = text("当前为只读预览模式（包含超长行截断），为避免损坏原文件暂不支持主窗格直接编辑。");
         if (statusOut) *statusOut = err;
         QMessageBox::information(owner, text("只读预览"), err);
         return false;
     }
     textedit::TextDocumentSnapshot left, right;
     QString err;
-    if (!textedit::loadTextDocument(leftPath, textsessioncodec::kMaximumPreviewBytes, &left, &err, leftEncodingOverride_)
-        || !textedit::loadTextDocument(rightPath, textsessioncodec::kMaximumPreviewBytes, &right, &err, rightEncodingOverride_)) {
+    const auto loadEditableSide = [&](const QString& p, const QString& ov, textedit::TextDocumentSnapshot* out) {
+        if (textedit::loadTextDocument(p, textsessioncodec::kMaximumPreviewBytes, out, &err, ov)) {
+            return true;
+        }
+        if (ov.trimmed().isEmpty()) {
+            QString fbErr;
+            if (textedit::loadTextDocument(p, textsessioncodec::kMaximumPreviewBytes, out, &fbErr,
+                                           QStringLiteral("windows-1252"))) {
+                err.clear();
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!loadEditableSide(leftPath, leftEncodingOverride_, &left)
+        || !loadEditableSide(rightPath, rightEncodingOverride_, &right)) {
         if (statusOut) *statusOut = err;
         QMessageBox::critical(owner, text("无法进入主窗格编辑"), err);
-        return false;
-    }
-    if (left.encoding == textcodec::Encoding::Windows1252 || right.encoding == textcodec::Encoding::Windows1252) {
-        const QString wErr = text("Windows-1252 编码文件当前仅支持只读预览，不支持直接写回以免丢失非拉丁字符。");
-        if (statusOut) *statusOut = wErr;
-        QMessageBox::information(owner, text("只读预览"), wErr);
         return false;
     }
     inlineLeftSnapshot_ = left;
@@ -343,11 +287,14 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
         if (!p.isEmpty()) pathEdit->setText(p);
     });
     auto* encCombo = new QComboBox(&dlg);
-    encCombo->addItem(text("UTF-8（无 BOM）"), static_cast<int>(textcodec::Encoding::Utf8));
-    encCombo->addItem(text("UTF-8（带 BOM）"), static_cast<int>(textcodec::Encoding::Utf8Bom));
-    encCombo->addItem(text("UTF-16 LE"), static_cast<int>(textcodec::Encoding::Utf16Le));
-    encCombo->addItem(text("UTF-16 BE"), static_cast<int>(textcodec::Encoding::Utf16Be));
-    encCombo->addItem(text("GB18030"), static_cast<int>(textcodec::Encoding::Gb18030));
+    for (const auto& choice : textcodec::encodingMenuChoices()) {
+        const QString key = QString::fromLatin1(choice.key);
+        if (key.isEmpty()) continue;
+        textcodec::Encoding enc = textcodec::Encoding::Utf8;
+        if (textcodec::parseEncodingName(key, &enc)) {
+            encCombo->addItem(QString::fromUtf8(choice.label), static_cast<int>(enc));
+        }
+    }
     const int curEncIdx = encCombo->findData(static_cast<int>(snap->encoding));
     if (curEncIdx >= 0) encCombo->setCurrentIndex(curEncIdx);
     auto* eolCombo = new QComboBox(&dlg);
@@ -371,14 +318,24 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
     if (dlg.exec() != QDialog::Accepted) return false;
     const QString targetPath = pathEdit->text().trimmed();
     if (targetPath.isEmpty()) return false;
+    const auto prevEnc = snap->encoding;
+    const bool prevBom = snap->hasBom;
+    const bool prevUtf8Bom = snap->utf8Bom;
+    const QByteArray prevEol = snap->lineEnding;
     const auto chosenEnc = static_cast<textcodec::Encoding>(encCombo->currentData().toInt());
     snap->encoding = chosenEnc;
     snap->hasBom = (chosenEnc == textcodec::Encoding::Utf8Bom
                     || chosenEnc == textcodec::Encoding::Utf16Le
-                    || chosenEnc == textcodec::Encoding::Utf16Be);
+                    || chosenEnc == textcodec::Encoding::Utf16Be
+                    || chosenEnc == textcodec::Encoding::Utf32Le
+                    || chosenEnc == textcodec::Encoding::Utf32Be);
     snap->utf8Bom = (chosenEnc == textcodec::Encoding::Utf8Bom);
     snap->lineEnding = eolCombo->currentData().toByteArray();
     if (!saveInlineTo(rightSide, targetPath, statusOut)) {
+        snap->encoding = prevEnc;
+        snap->hasBom = prevBom;
+        snap->utf8Bom = prevUtf8Bom;
+        snap->lineEnding = prevEol;
         QMessageBox::critical(owner, text("保存失败"), statusOut ? *statusOut : QString());
         return false;
     }
@@ -777,6 +734,58 @@ void TextEditController::maybeClearAlignForCompare()
     preserveManualAlignmentsOnNextCompare_ = false;
 }
 
+bool TextEditController::shiftManualAlignmentsForEdit(bool rightSide, quint64 startLine, int lineDelta)
+{
+    if (manualAlignments_.isEmpty() || lineDelta == 0 || startLine == 0) return false;
+    const auto shiftSpan = [startLine, lineDelta](quint64& first, quint64& last) -> bool {
+        if (first == 0 || last == 0) return true;
+        if (lineDelta > 0) {
+            const quint64 d = static_cast<quint64>(lineDelta);
+            if (startLine <= first) { first += d; last += d; }
+            else if (startLine <= last) { last += d; }
+            return true;
+        }
+        const quint64 removed = static_cast<quint64>(-lineDelta);
+        const quint64 delStart = startLine;
+        const quint64 delEnd = startLine + removed - 1;
+        if (delEnd < first) {
+            first -= removed;
+            last -= removed;
+            return true;
+        }
+        if (delStart > last) return true;
+        if (delStart <= first && delEnd >= last) return false;
+        const quint64 newFirst = (delStart < first) ? delStart : first;
+        const quint64 overlapStart = (std::max)(delStart, first);
+        const quint64 overlapEnd = (std::min)(delEnd, last);
+        const quint64 overlapLen = overlapEnd - overlapStart + 1;
+        const quint64 newLen = (last - first + 1) - overlapLen;
+        if (newLen == 0) return false;
+        first = newFirst;
+        last = newFirst + newLen - 1;
+        return true;
+    };
+    QVector<TextManualAlignment> updated;
+    updated.reserve(manualAlignments_.size());
+    bool changed = false;
+    for (TextManualAlignment a : manualAlignments_) {
+        const TextManualAlignment orig = a;
+        bool keep = true;
+        if (!rightSide && a.firstLineA != 0) keep = shiftSpan(a.firstLineA, a.lastLineA);
+        if (keep && rightSide && a.firstLineB != 0) keep = shiftSpan(a.firstLineB, a.lastLineB);
+        if (keep) {
+            if (!(a == orig)) changed = true;
+            updated.append(a);
+        } else {
+            changed = true;
+        }
+    }
+    if (!changed) return false;
+    manualAlignments_ = updated;
+    markAlign();
+    return true;
+}
+
 void TextEditController::markAlign() const
 {
     QSet<quint64> leftLines, rightLines;
@@ -788,239 +797,3 @@ void TextEditController::markAlign() const
     rightPreview_->setAlignLines(rightLines);
 }
 
-void TextEditController::showFindBar(bool withReplace)
-{
-    if (!findBar_) return;
-    QWidget* focus = QApplication::focusWidget();
-    if (focus && (focus == rightPreview_ || rightPreview_->isAncestorOf(focus))) lastFocusedRight_ = true;
-    else if (focus && (focus == leftPreview_ || leftPreview_->isAncestorOf(focus))) lastFocusedRight_ = false;
-    TextPreviewEdit* focused = lastFocusedRight_ ? rightPreview_ : leftPreview_;
-    const QString sel = focused ? focused->textCursor().selectedText() : QString();
-    if (!sel.isEmpty() && !sel.contains(QChar(0x2029)) && sel.size() <= 200) findBar_->setNeedle(sel);
-    findBar_->open(withReplace);
-    updateFindMatchSummary();
-}
-
-void TextEditController::updateFindMatchSummary()
-{
-    if (!findBar_ || !findBar_->isVisible()) return;
-    const QString needle = findBar_->needle();
-    if (needle.isEmpty()) { findBar_->clearStatus(); return; }
-    QRegularExpression re;
-    QString err;
-    if (!buildFindMatcher(needle, findBar_->caseSensitive(), findBar_->wholeWord(), findBar_->useRegex(), &re, &err)) {
-        findBar_->setStatusText(text("正则无效：") + err);
-        return;
-    }
-    int total = 0;
-    const auto scope = findBar_->scope();
-    if (scope == TextFindBar::Scope::BothPanes) total = collectPaneMatches(leftPreview_, false, re).size() + collectPaneMatches(rightPreview_, true, re).size();
-    else if (scope == TextFindBar::Scope::LeftOnly) total = collectPaneMatches(leftPreview_, false, re).size();
-    else if (scope == TextFindBar::Scope::RightOnly) total = collectPaneMatches(rightPreview_, true, re).size();
-    else {
-        TextPreviewEdit* active = lastFocusedRight_ ? rightPreview_ : leftPreview_;
-        total = collectPaneMatches(active, active == rightPreview_, re).size();
-    }
-    findBar_->setStatusText(total > 0 ? text("共 %1 处匹配").arg(total) : text("未找到匹配项"));
-}
-
-void TextEditController::runFind(bool backwards)
-{
-    if (!findBar_) return;
-    const QString needle = findBar_->needle();
-    if (needle.isEmpty()) { findBar_->clearStatus(); return; }
-    QRegularExpression re;
-    QString err;
-    if (!buildFindMatcher(needle, findBar_->caseSensitive(), findBar_->wholeWord(), findBar_->useRegex(), &re, &err)) {
-        findBar_->setStatusText(text("正则无效：") + err);
-        return;
-    }
-    const auto scope = findBar_->scope();
-    QVector<FindMatchHit> hits;
-    if (scope == TextFindBar::Scope::BothPanes) {
-        hits = collectPaneMatches(leftPreview_, false, re);
-        hits += collectPaneMatches(rightPreview_, true, re);
-    } else if (scope == TextFindBar::Scope::LeftOnly) hits = collectPaneMatches(leftPreview_, false, re);
-    else if (scope == TextFindBar::Scope::RightOnly) hits = collectPaneMatches(rightPreview_, true, re);
-    else {
-        TextPreviewEdit* active = lastFocusedRight_ ? rightPreview_ : leftPreview_;
-        hits = collectPaneMatches(active, active == rightPreview_, re);
-    }
-    if (hits.isEmpty()) { findBar_->setStatusText(text("未找到匹配项")); return; }
-    const bool curIsRight = scope == TextFindBar::Scope::RightOnly ? true : (scope == TextFindBar::Scope::LeftOnly ? false : lastFocusedRight_);
-    const QTextCursor cur = (curIsRight ? rightPreview_ : leftPreview_)->textCursor();
-    const int curStart = cur.selectionStart(), curEnd = cur.selectionEnd();
-    int chosen = -1;
-    if (!backwards) {
-        for (int i = 0; i < hits.size(); ++i) {
-            const auto& h = hits.at(i);
-            if ((scope == TextFindBar::Scope::BothPanes && ((h.isRight && !curIsRight) || (h.isRight == curIsRight && h.start >= curEnd)))
-                || (scope != TextFindBar::Scope::BothPanes && h.start >= curEnd)) { chosen = i; break; }
-        }
-        if (chosen < 0) chosen = 0;
-    } else {
-        for (int i = hits.size() - 1; i >= 0; --i) {
-            const auto& h = hits.at(i);
-            if ((scope == TextFindBar::Scope::BothPanes && ((!h.isRight && curIsRight) || (h.isRight == curIsRight && h.end <= curStart)))
-                || (scope != TextFindBar::Scope::BothPanes && h.end <= curStart)) { chosen = i; break; }
-        }
-        if (chosen < 0) chosen = hits.size() - 1;
-    }
-    const auto& hit = hits.at(chosen);
-    TextPreviewEdit* target = hit.isRight ? rightPreview_ : leftPreview_;
-    lastFocusedRight_ = hit.isRight;
-    QTextCursor sel(target->document());
-    sel.setPosition(hit.start);
-    sel.setPosition(hit.end, QTextCursor::KeepAnchor);
-    target->setTextCursor(sel);
-    target->centerCursor();
-    const int blk = target->document()->findBlock(hit.start).blockNumber();
-    const quint64 fileLine = target->sourceLineAt(blk);
-    findBar_->setStatusText(text("%1 / %2 · %3第 %4 行")
-                                .arg(chosen + 1).arg(hits.size())
-                                .arg(hit.isRight ? text("右 ") : text("左 "))
-                                .arg(fileLine > 0 ? fileLine : static_cast<quint64>(blk + 1)));
-}
-
-int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
-{
-    if (outNeedsOpenEditor) *outNeedsOpenEditor = false;
-    if (!findBar_) return 0;
-    const QString needle = findBar_->needle();
-    if (needle.isEmpty()) { findBar_->setStatusText(text("请输入查找内容")); return 0; }
-    if (!inlineEditing_) {
-        if (outNeedsOpenEditor) *outNeedsOpenEditor = true;
-        return 0;
-    }
-    QRegularExpression re;
-    QString err;
-    if (!buildFindMatcher(needle, findBar_->caseSensitive(), findBar_->wholeWord(), findBar_->useRegex(), &re, &err)) {
-        findBar_->setStatusText(text("正则无效：") + err);
-        return 0;
-    }
-    const QString replacement = findBar_->replacement();
-    const bool useRegex = findBar_->useRegex();
-    const auto scope = findBar_->scope();
-    QVector<TextPreviewEdit*> targets;
-    if (scope == TextFindBar::Scope::LeftOnly) targets.append(leftPreview_);
-    else if (scope == TextFindBar::Scope::RightOnly) targets.append(rightPreview_);
-    else if (scope == TextFindBar::Scope::BothPanes && replaceAll) { targets.append(leftPreview_); targets.append(rightPreview_); }
-    else targets.append(lastFocusedRight_ ? rightPreview_ : leftPreview_);
-    int replaced = 0;
-    if (!replaceAll) {
-        TextPreviewEdit* target = targets.first();
-        QTextCursor cur = target->textCursor();
-        if (cur.hasSelection() && !rangeTouchesPlaceholder(target, cur.selectionStart(), cur.selectionEnd())) {
-            const QString sel = cur.selectedText();
-            const QRegularExpressionMatch m = re.match(sel);
-            if (m.hasMatch() && m.capturedLength() == sel.size()) {
-                cur.beginEditBlock();
-                cur.insertText(useRegex ? TextFindBar::expandRegexReplacement(replacement, m) : replacement);
-                cur.endEditBlock();
-                target->setTextCursor(cur);
-                replaced = 1;
-            }
-        }
-        runFind(false);
-    } else {
-        for (TextPreviewEdit* target : targets) {
-            const auto hits = collectPaneMatches(target, target == rightPreview_, re);
-            if (hits.isEmpty()) continue;
-            QTextCursor editCur(target->document());
-            editCur.beginEditBlock();
-            for (int i = hits.size() - 1; i >= 0; --i) {
-                const auto& h = hits.at(i);
-                editCur.setPosition(h.start);
-                editCur.setPosition(h.end, QTextCursor::KeepAnchor);
-                const QString rep = useRegex ? TextFindBar::expandRegexReplacement(replacement, re.match(editCur.selectedText())) : replacement;
-                editCur.insertText(rep);
-                ++replaced;
-            }
-            editCur.endEditBlock();
-        }
-    }
-    if (replaced > 0) findBar_->setStatusText(text("已替换 %1 处").arg(replaced));
-    else if (replaceAll) findBar_->setStatusText(text("未找到匹配项"));
-    return replaced;
-}
-
-bool TextEditController::currentTextPairForPatch(const QString& leftPath,
-                                                 const QString& rightPath,
-                                                 QString* leftTextOut,
-                                                 QString* rightTextOut,
-                                                 QString* error) const
-{
-    if (!leftTextOut || !rightTextOut) return false;
-    if (inlineEditing_ && alignController_) {
-        *leftTextOut = alignController_->realText(false);
-        *rightTextOut = alignController_->realText(true);
-        return true;
-    }
-    if (!leftPath.isEmpty() || !rightPath.isEmpty()) {
-        textedit::TextDocumentSnapshot lSnap, rSnap;
-        QString ioErr;
-        if (!leftPath.isEmpty() && !textedit::loadTextDocument(leftPath, 32ull * 1024ull * 1024ull, &lSnap, &ioErr)) {
-            if (error) *error = text("无法读取左侧文件：") + ioErr;
-            return false;
-        }
-        if (!rightPath.isEmpty() && !textedit::loadTextDocument(rightPath, 32ull * 1024ull * 1024ull, &rSnap, &ioErr)) {
-            if (error) *error = text("无法读取右侧文件：") + ioErr;
-            return false;
-        }
-        *leftTextOut = lSnap.text;
-        *rightTextOut = rSnap.text;
-        return true;
-    }
-    *leftTextOut = leftPreview_->toPlainText();
-    *rightTextOut = rightPreview_->toPlainText();
-    return true;
-}
-
-bool TextEditController::exportUnifiedPatchTo(const QString& patchPath,
-                                              const QString& leftPath,
-                                              const QString& rightPath,
-                                              int contextLines,
-                                              QString* error) const
-{
-    QString leftText, rightText;
-    if (!currentTextPairForPatch(leftPath, rightPath, &leftText, &rightText, error)) return false;
-    textpatch::PatchOptions opts;
-    opts.contextLines = contextLines;
-    opts.leftLabel = leftPath.isEmpty() ? QStringLiteral("a/left.txt") : (QStringLiteral("a/") + QFileInfo(leftPath).fileName());
-    opts.rightLabel = rightPath.isEmpty() ? QStringLiteral("b/right.txt") : (QStringLiteral("b/") + QFileInfo(rightPath).fileName());
-    const QString patch = textpatch::buildUnifiedPatchFromText(leftText, rightText, opts);
-    if (patch.isEmpty()) {
-        if (error) *error = text("左右文本完全一致，没有可导出的差异补丁。");
-        return false;
-    }
-    return textpatch::saveUnifiedPatch(patchPath, patch, error);
-}
-
-bool TextEditController::applyUnifiedPatchFromText(const QString& patchText,
-                                                   const QString& targetPath,
-                                                   bool targetRightSide,
-                                                   bool reverse,
-                                                   QString* statusOut,
-                                                   QString* error)
-{
-    const auto parsed = textpatch::parseUnifiedPatch(patchText);
-    if (!parsed.ok || parsed.files.isEmpty()) {
-        if (error) *error = parsed.error;
-        return false;
-    }
-    if (targetPath.isEmpty()) {
-        if (error) *error = text("目标侧尚未指定文件路径。");
-        return false;
-    }
-    const auto res = textpatch::applyPatchToFile(targetPath, parsed.files.first(), reverse, false);
-    if (!res.ok) {
-        if (error) *error = res.error;
-        return false;
-    }
-    if (statusOut) {
-        *statusOut = text("已应用补丁到%1（%2 个区段）。")
-                         .arg(targetRightSide ? text("右侧文件") : text("左侧文件"))
-                         .arg(res.appliedHunks);
-    }
-    return true;
-}

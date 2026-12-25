@@ -241,6 +241,33 @@ int main(int argc, char* argv[])
                          && error.contains(QString::fromUtf8("安全上限")),
                          "oversized workspace should be rejected before readAll");
 
+    // Modern epoch-ms timestamps (> 1e12, e.g. year 2026) and >1 TiB sizes must round-trip cleanly,
+    // while values beyond IEEE-754 max safe integer (2^53 - 1) remain rejected.
+    bincompare::CompareWorkspace modernTsWorkspace;
+    bincompare::WorkspaceEntry folderEntry;
+    folderEntry.sessionId = QStringLiteral("folder-adv-1");
+    folderEntry.workflowId = QStringLiteral("folder");
+    folderEntry.title = QString::fromUtf8("高级过滤文件夹");
+    folderEntry.state.insert(QStringLiteral("folderMinModifiedMs"), static_cast<qint64>(1798179420000ll));
+    folderEntry.state.insert(QStringLiteral("folderMaxFileSizeBytes"), static_cast<qint64>(2ll * 1024 * 1024 * 1024 * 1024));
+    modernTsWorkspace.entries.append(folderEntry);
+    modernTsWorkspace.activeSessionId = folderEntry.sessionId;
+    const QString modernPath = directory.filePath(QStringLiteral("modern-ts.bfcworkspace"));
+    error.clear();
+    failures += !require(bincompare::saveCompareWorkspace(modernPath, modernTsWorkspace, &error)
+                         && bincompare::loadCompareWorkspace(modernPath, &loaded, &error)
+                         && loaded.entries.size() == 1
+                         && loaded.entries.first().state.value(QStringLiteral("folderMinModifiedMs")).toInteger()
+                             == 1798179420000ll,
+                         "workspace should round-trip modern epoch-ms timestamps (>1e12) and >1 TiB sizes");
+
+    folderEntry.state.insert(QStringLiteral("folderMinModifiedMs"), 1.0e18);
+    modernTsWorkspace.entries[0] = folderEntry;
+    error.clear();
+    failures += !require(!bincompare::validateCompareWorkspace(modernTsWorkspace, &error)
+                         && !error.isEmpty(),
+                         "workspace should reject numeric state values exceeding IEEE-754 max safe integer");
+
     if (failures == 0) {
         std::cout << "All compare workspace tests passed" << std::endl;
     }

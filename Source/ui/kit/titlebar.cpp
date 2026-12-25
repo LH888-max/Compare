@@ -33,7 +33,7 @@ public:
         : QToolButton(parent),
           kind_(kind)
     {
-        setFixedSize(46, 38);
+        setFixedSize(44, 42);
         setAutoRaise(false);
         setFocusPolicy(Qt::NoFocus);
         setAttribute(Qt::WA_Hover, true);
@@ -101,17 +101,17 @@ protected:
         QColor fg = tk.textPrimary;
         if (kind_ == Close) {
             if (pressed) {
-                bg = QColor(179, 38, 30);
+                bg = tk.dangerText;
                 fg = Qt::white;
             } else if (hovered) {
-                bg = QColor(196, 43, 28);
+                bg = tk.danger;
                 fg = Qt::white;
             }
         } else {
             if (pressed) {
-                bg = dark_ ? QColor(255, 255, 255, 28) : QColor(15, 23, 42, 22);
+                bg = tk.borderStrong;
             } else if (hovered) {
-                bg = dark_ ? QColor(255, 255, 255, 16) : QColor(15, 23, 42, 12);
+                bg = tk.border;
             }
         }
         if (bg.alpha() > 0) {
@@ -182,12 +182,12 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
       dark_(apptheme::isDark())
 {
     setObjectName(QStringLiteral("mainTitleBar"));
-    setFixedHeight(38);
+    setFixedHeight(42);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
     brandIcon_->setObjectName(QStringLiteral("titleBrandIcon"));
-    brandIcon_->setFixedSize(16, 16);
-    brandIcon_->setPixmap(QIcon(QStringLiteral(":/app/app_icon.ico")).pixmap(16, 16));
+    brandIcon_->setFixedSize(18, 18);
+    brandIcon_->setPixmap(QIcon(QStringLiteral(":/app/app_icon.ico")).pixmap(18, 18));
     brandIcon_->setScaledContents(true);
     brandIcon_->setAttribute(Qt::WA_TransparentForMouseEvents);
 
@@ -204,21 +204,21 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     homeButton_->setIconSize(QSize(14, 14));
     homeButton_->setCheckable(true);
     homeButton_->setChecked(true);
-    homeButton_->setFixedHeight(34);
+    homeButton_->setFixedHeight(30);
     homeButton_->setToolTip(zh("返回现代主页"));
     homeButton_->setAccessibleName(zh("主页"));
     homeButton_->setAccessibleDescription(zh("切换到 Compare 现代主页与最近会话列表"));
 
     if (tabs_) {
         tabs_->setParent(this);
-        tabs_->setFixedHeight(34);
+        tabs_->setFixedHeight(32);
         tabs_->setUsesScrollButtons(true);
         tabs_->setElideMode(Qt::ElideRight);
         tabs_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     }
 
     addButton_->setObjectName(QStringLiteral("newTabButton"));
-    addButton_->setFixedSize(26, 26);
+    addButton_->setFixedSize(28, 28);
     addButton_->setIconSize(QSize(14, 14));
     addButton_->setPopupMode(QToolButton::InstantPopup);
     addButton_->setToolTip(zh("新建比较会话"));
@@ -226,7 +226,8 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
 
     searchButton_->setObjectName(QStringLiteral("titleSearchButton"));
     searchButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    searchButton_->setIconSize(QSize(14, 14));
+    searchButton_->setIconSize(QSize(13, 13));
+    searchButton_->setFixedHeight(26);
     searchButton_->setToolTip(zh("命令面板与快速跳转 (Ctrl+K)"));
     searchButton_->setAccessibleName(zh("命令面板"));
     searchButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
@@ -248,15 +249,15 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     closeButton_->setAccessibleName(zh("关闭"));
 
     auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(10, 0, 0, 0);
-    layout->setSpacing(3);
+    layout->setContentsMargins(12, 0, 0, 0);
+    layout->setSpacing(4);
     layout->addWidget(brandIcon_, 0, Qt::AlignVCenter);
-    layout->addSpacing(3);
+    layout->addSpacing(4);
     layout->addWidget(menuButton_, 0, Qt::AlignVCenter);
-    layout->addSpacing(2);
-    layout->addWidget(homeButton_, 0, Qt::AlignBottom);
+    layout->addSpacing(4);
+    layout->addWidget(homeButton_, 0, Qt::AlignVCenter);
     if (tabs_) {
-        layout->addWidget(tabs_, 0, Qt::AlignBottom);
+        layout->addWidget(tabs_, 0, Qt::AlignVCenter);
     }
     layout->addWidget(addButton_, 0, Qt::AlignVCenter);
     layout->addSpacing(12);
@@ -351,10 +352,10 @@ void TitleBar::syncSearchLabel()
 {
     searchButton_->setText(width() >= 920 ? zh("搜索  Ctrl+K") : QStringLiteral("Ctrl+K"));
     if (tabs_ && width() > 0) {
-        const int reserved = 10 + 16 + 3 + 28 + 2 + homeButton_->sizeHint().width()
+        const int reserved = 12 + 18 + 4 + 28 + 4 + homeButton_->sizeHint().width()
             + addButton_->width() + 12 + searchButton_->sizeHint().width() + 2
             + themeButton_->width() + 4 + minButton_->width()
-            + maxButton_->width() + closeButton_->width() + 28;
+            + maxButton_->width() + closeButton_->width() + 32;
         tabs_->setMaximumWidth(qMax(120, width() - reserved));
     }
 }

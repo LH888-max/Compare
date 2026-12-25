@@ -1,5 +1,5 @@
 #include "workflowfactory.h"
-#include "imagecomparedialog.h"
+#include "imagecomparepage.h"
 
 namespace workflowfactory {
 
@@ -29,6 +29,8 @@ bool validateImageState(const QJsonObject& state, QString* error)
                               "工作区图像单侧翻转参数无效。", &expectedKeys, error)
         || !checkOptionalBool(state, "imageRightFlipV",
                               "工作区图像单侧翻转参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "imagePerceptualTolerance",
+                              "工作区图像感知容差开关参数无效。", &expectedKeys, error)
         || !checkOptionalString(state, "imageIgnoreColor", 0,
                                 "工作区图像忽略色值参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "imageIgnoreTolerance", 0, 255,
@@ -59,7 +61,7 @@ bool validateImageState(const QJsonObject& state, QString* error)
             expectedKeys.insert(key);
         }
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("image"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kImage), error);
 }
 
 } // namespace
@@ -67,7 +69,7 @@ bool validateImageState(const QJsonObject& state, QString* error)
 QVector<WorkflowDescriptor> imageWorkflowDescriptors()
 {
     WorkflowDescriptor image;
-    image.id = QStringLiteral("image");
+    image.id = workflowid::id(workflowid::kImage);
     image.title = QString::fromUtf8("图像比较");
     image.primaryFocusObjectName = QStringLiteral("imageLeftPath");
     image.leftPathKey = QStringLiteral("imageLeftPath");
@@ -75,7 +77,7 @@ QVector<WorkflowDescriptor> imageWorkflowDescriptors()
     image.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge&) -> QWidget* {
-        return new ImageCompareDialog(initLeft, initRight, parent, menus);
+        return new ImageComparePage(initLeft, initRight, parent, menus);
     };
     image.validateState = &validateImageState;
     return {image};

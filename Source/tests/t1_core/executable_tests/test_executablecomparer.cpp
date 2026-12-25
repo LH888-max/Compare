@@ -2,6 +2,7 @@
 #include "peauthenticode.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -109,7 +110,9 @@ int main(int argc, char* argv[])
                          && result.left.fields.contains(QString::fromUtf8("数字签名")),
                          "version fields, clean PE headers, name-aligned sections, structured import functions, and signature fields should be extracted");
 #ifdef Q_OS_WIN
-    const QString kernel32 = QStringLiteral("C:/Windows/System32/kernel32.dll");
+    const QDir sys32Dir(QDir(qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows")))
+                            .filePath(QStringLiteral("System32")));
+    const QString kernel32 = sys32Dir.filePath(QStringLiteral("kernel32.dll"));
     if (QFileInfo::exists(kernel32)) {
         const auto k32Res = executablecompare::compareExecutables(kernel32, kernel32);
         failures += !require(k32Res.ok && k32Res.equal
@@ -127,7 +130,7 @@ int main(int argc, char* argv[])
                                  && !k32VsSelf.importDifferences.isEmpty(),
                              "comparing two different PE modules should produce function-level export and import differences");
     }
-    const QString ntoskrnl = QStringLiteral("C:/Windows/System32/ntoskrnl.exe");
+    const QString ntoskrnl = sys32Dir.filePath(QStringLiteral("ntoskrnl.exe"));
     if (QFileInfo::exists(ntoskrnl)) {
         const auto ntRes = executablecompare::compareExecutables(ntoskrnl, ntoskrnl);
         const auto sigInfo = executablecompare::inspectAuthenticodeSignature(ntoskrnl);
@@ -183,6 +186,35 @@ int main(int argc, char* argv[])
         []() { return true; });
     failures += !require(result.canceled && !result.ok,
                          "executable comparison should honor cancellation before reading");
+
+    // v7.8.0: Lightweight PE FileVersion extraction (readPeFileVersionFast)
+    {
+        QString fastVer;
+        failures += !require(executablecompare::readPeFileVersionFast(leftPath, &fastVer)
+                                 && fastVer == QStringLiteral("1.2.3.4"),
+                             "readPeFileVersionFast should extract fixed PE FileVersion 1.2.3.4");
+#ifdef Q_OS_WIN
+        const QDir sysDir(QDir(qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows")))
+                              .filePath(QStringLiteral("System32")));
+        const QString k32 = sysDir.filePath(QStringLiteral("kernel32.dll"));
+        if (QFileInfo::exists(k32)) {
+            QString k32Ver;
+            failures += !require(executablecompare::readPeFileVersionFast(k32, &k32Ver)
+                                     && k32Ver.count(QLatin1Char('.')) == 3,
+                                 "readPeFileVersionFast should extract 4-part version from system kernel32.dll");
+        }
+#endif
+        QString badVer = QStringLiteral("stale");
+        failures += !require(!executablecompare::readPeFileVersionFast(invalidPath, &badVer)
+                                 && badVer.isEmpty(),
+                             "readPeFileVersionFast should reject non-PE file and clear output");
+        failures += !require(!executablecompare::readPeFileVersionFast(
+                                 directory.filePath(QStringLiteral("missing.exe")), &badVer),
+                             "readPeFileVersionFast should return false for missing file");
+        failures += !require(!executablecompare::readPeFileVersionFast(QString(), &badVer)
+                                 && !executablecompare::readPeFileVersionFast(leftPath, nullptr),
+                             "readPeFileVersionFast should guard empty path and null output safely");
+    }
 
     if (failures == 0) {
         std::cout << "All executable comparer tests passed" << std::endl;

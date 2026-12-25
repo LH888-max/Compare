@@ -1,0 +1,21 @@
+---
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-branch-clone,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-unchecked-optional-access,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.*,
+  modernize-use-override,
+  modernize-use-nullptr,
+  performance-for-range-copy,
+  performance-unnecessary-copy-initialization,
+  performance-inefficient-vector-operation
+WarningsAsErrors: ''
+HeaderFilterRegex: '^.*Source[/\\](src|ui|compare_app|shell_ext|test_support)[/\\](?!third_party[/\\]).*\.h$'
+FormatStyle: file
+...

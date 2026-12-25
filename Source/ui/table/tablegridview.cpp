@@ -4,6 +4,8 @@
 #include "tableresultmodel.h"
 
 #include "apptheme.h"
+#include "emptystateoverlay.h"
+#include "smoothscroll.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -52,9 +54,9 @@ TableGridView::TableGridView(QWidget* parent)
 
     QWidget* actionBar = new QWidget(this);
     actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
-    actionBar->setMaximumHeight(24);
+    actionBar->setProperty("flatActionBar", true);
     QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
-    actionLayout->setContentsMargins(6, 1, 6, 1);
+    actionLayout->setContentsMargins(8, 3, 8, 3);
     actionLayout->setSpacing(4);
 
     copyCellLtoRButton_->setObjectName(QStringLiteral("tableGridCopyCellLtoR"));
@@ -84,7 +86,7 @@ TableGridView::TableGridView(QWidget* parent)
         btn->setEnabled(false);
     }
     editHintLabel_->setObjectName(QStringLiteral("tableGridEditHint"));
-    editHintLabel_->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
+    editHintLabel_->setProperty("role", QStringLiteral("mutedHint"));
     actionLayout->addWidget(copyCellLtoRButton_);
     actionLayout->addWidget(copyCellRtoLButton_);
     actionLayout->addWidget(copyRowLtoRButton_);
@@ -95,10 +97,7 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->addWidget(editHintLabel_);
 
     errorBanner_->setObjectName(QStringLiteral("tableWriteErrorBanner"));
-    errorBanner_->setProperty("surfacePane", true);
-    errorBanner_->setStyleSheet(
-        QStringLiteral("#tableWriteErrorBanner { background: rgba(220, 38, 38, 0.14); "
-                       "border: 1px solid rgba(220, 38, 38, 0.45); border-radius: 4px; }"));
+    errorBanner_->setProperty("role", QStringLiteral("dangerBanner"));
     QHBoxLayout* errLayout = new QHBoxLayout(errorBanner_);
     errLayout->setContentsMargins(8, 3, 6, 3);
     errorBannerLabel_->setObjectName(QStringLiteral("tableWriteErrorText"));
@@ -121,8 +120,18 @@ TableGridView::TableGridView(QWidget* parent)
     splitter_->setOpaqueResize(true);
     splitter_->addWidget(leftView_);
     splitter_->addWidget(rightView_);
-    splitter_->setStretchFactor(0, 1);
-    splitter_->setStretchFactor(1, 1);
+    splitter_->setStretchFactor(0, 100);
+    splitter_->setStretchFactor(1, 102);
+    emptyOverlay_ = new EmptyStateOverlay(this);
+    emptyOverlay_->setIcon(apptheme::IconId::TableCompare);
+    emptyOverlay_->setTitle(text("开始表格比较"));
+    emptyOverlay_->setDescription(text("拖入 CSV / TSV / Excel / ODS / JSONL / SQLite 文件，自动对齐行列并支持单元格级对比"));
+    emptyOverlay_->attachTo(this);
+    connect(splitter_, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (!syncingSplitter_) {
+            userDraggedSplitter_ = true;
+        }
+    });
 
     QVBoxLayout* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
@@ -230,9 +239,13 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->setWordWrap(false);
     view->setTextElideMode(Qt::ElideRight);
     view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    view->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
+    if (!rightSide) {
+        view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    }
+    smoothscroll::install(view);
     view->verticalHeader()->setVisible(false);
-    const int baseRowH = qMax(24, view->fontMetrics().height() + 8);
+    const int baseRowH = qMax(28, view->fontMetrics().height() + 10);
     view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
@@ -285,6 +298,17 @@ bool TableGridView::eventFilter(QObject* watched, QEvent* event)
 void TableGridView::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    if (splitter_ && width() > 160 && !userDraggedSplitter_) {
+        const int sbW = rightView_ && rightView_->verticalScrollBar()
+            ? qMax(10, rightView_->verticalScrollBar()->sizeHint().width())
+            : 12;
+        const int avail = qMax(100, width() - splitter_->handleWidth());
+        const int leftW = qMax(40, (avail - sbW) / 2);
+        const int rightW = qMax(40, avail - leftW);
+        syncingSplitter_ = true;
+        splitter_->setSizes({leftW, rightW});
+        syncingSplitter_ = false;
+    }
     updateOffscreenDiffColumns();
 }
 
@@ -294,6 +318,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
                                const QStringList& headerB,
                                const QVector<int>& rightColumnOrder,
                                const QSet<int>& ignoredColumns,
+                               const QSet<int>& unimportantColumns,
                                bool leftEditable,
                                bool rightEditable)
 {
@@ -305,6 +330,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
     dataset_->headerB = headerB;
     dataset_->rightColumnOrder = rightColumnOrder;
     dataset_->ignoredColumns = ignoredColumns;
+    dataset_->unimportantColumns = unimportantColumns;
     dataset_->leftEditable = leftEditable;
     dataset_->rightEditable = rightEditable;
 
@@ -326,6 +352,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
     applySampledRowHeights();
     syncOverview();
     updateActionButtons();
+    if (emptyOverlay_) emptyOverlay_->setVisible(false);
 }
 
 void TableGridView::clearResults()
@@ -338,12 +365,14 @@ void TableGridView::clearResults()
     dataset_->headerB.clear();
     dataset_->rightColumnOrder.clear();
     dataset_->ignoredColumns.clear();
+    dataset_->unimportantColumns.clear();
     dataset_->dataColumnCount = 0;
     dataset_->rows.clear();
     leftModel_->endReset();
     rightModel_->endReset();
     syncOverview();
     updateActionButtons();
+    if (emptyOverlay_) emptyOverlay_->setVisible(true);
 }
 
 void TableGridView::setFilter(int filter)
@@ -352,6 +381,20 @@ void TableGridView::setFilter(int filter)
     leftModel_->beginReset();
     rightModel_->beginReset();
     dataset_->filter = filter;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    applySampledRowHeights();
+    syncOverview();
+    updateActionButtons();
+}
+
+void TableGridView::setIgnoreMinorDifferences(bool ignore)
+{
+    if (dataset_->ignoreMinorDifferences == ignore) return;
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->ignoreMinorDifferences = ignore;
     dataset_->rebuildRows();
     leftModel_->endReset();
     rightModel_->endReset();
@@ -514,8 +557,8 @@ void TableGridView::applyDefaultColumnWidths()
 
 void TableGridView::applySampledRowHeights()
 {
-    const int lineH = qMax(16, leftView_->fontMetrics().height() + 2);
-    const int baseH = qMax(24, leftView_->fontMetrics().height() + 8);
+    const int lineH = qMax(18, leftView_->fontMetrics().height() + 4);
+    const int baseH = qMax(28, leftView_->fontMetrics().height() + 10);
     leftView_->verticalHeader()->setDefaultSectionSize(baseH);
     rightView_->verticalHeader()->setDefaultSectionSize(baseH);
     const int scanRows = qMin(dataset_->rows.size(), 4000);
@@ -547,7 +590,7 @@ QList<int> TableGridView::differenceRows() const
     QList<int> list;
     for (int r = 0; r < dataset_->rows.size(); ++r) {
         const auto* d = dataset_->rowAt(r);
-        if (d && d->kind != tablecompare::Equal) {
+        if (d && !dataset_->isEffectiveEqual(*d)) {
             list.append(r);
         }
     }
@@ -558,7 +601,7 @@ QList<int> TableGridView::offscreenDiffColumns(bool rightOfViewport) const
 {
     QList<int> out;
     const tablecompare::TableDifference* diff = dataset_->rowAt(currentRow());
-    if (!diff || diff->kind == tablecompare::Equal || diff->changedColumns.isEmpty()) {
+    if (!diff || dataset_->isEffectiveEqual(*diff) || diff->changedColumns.isEmpty()) {
         return out;
     }
     const int vpWidth = leftView_->viewport()->width();
@@ -893,6 +936,15 @@ void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
         copySelectionToClipboard(view);
     });
     if (dataCol >= 0) {
+        const bool isUnimp = dataset_->unimportantColumns.contains(dataCol);
+        QAction* unimpAct = menu.addAction(
+            isUnimp
+                ? text("取消不重要列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide))
+                : text("设为不重要列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide)));
+        unimpAct->setEnabled(!dataset_->busy);
+        connect(unimpAct, &QAction::triggered, this, [this, dataCol, isUnimp]() {
+            emit toggleUnimportantColumnRequested(dataCol, !isUnimp);
+        });
         QAction* ignoreAct = menu.addAction(
             text("忽略此列 (%1) 并重比").arg(dataset_->headerFor(dataCol, rightSide)));
         ignoreAct->setEnabled(!dataset_->busy);

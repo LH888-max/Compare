@@ -22,14 +22,15 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     setMinimumHeight(28);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(8, 3, 8, 3);
+    layout->setContentsMargins(10, 4, 10, 4);
     layout->setSpacing(8);
 
     auto* title = new QLabel(text("数据解析"), this);
-    title->setStyleSheet(QStringLiteral("font-weight: 600;"));
+    title->setProperty("paneHeader", true);
 
     endianButton_ = new QToolButton(this);
     endianButton_->setObjectName(QStringLiteral("hexInspectorEndianButton"));
+    endianButton_->setProperty("compactAction", true);
     endianButton_->setText(QStringLiteral("LE"));
     endianButton_->setToolTip(text("切换小端 (LE) / 大端 (BE) 字节序"));
     endianButton_->setAutoRaise(true);

@@ -16,6 +16,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QTableWidget>
@@ -156,6 +157,8 @@ void TextMergeVisualController::rebuildSourceDiffTags(const TextMergeStateContro
                 tag = MergeLineTag::Conflict;
             } else if (sec.source == textmerge::SectionSource::BothSame) {
                 tag = (pane == 0) ? MergeLineTag::BaseDiff : MergeLineTag::BothDiff;
+            } else if (sec.source == textmerge::SectionSource::AutoMerged) {
+                tag = (pane == 0) ? MergeLineTag::BaseDiff : MergeLineTag::AutoMerged;
             } else if (sec.source == textmerge::SectionSource::Left) {
                 tag = (pane == 1) ? MergeLineTag::LeftDiff
                     : (pane == 0 ? MergeLineTag::BaseDiff : MergeLineTag::Normal);
@@ -279,6 +282,9 @@ void TextMergeVisualController::rebuildOutputSectionMetas(const TextMergeStateCo
                                              MergeConflictChoice::UseBothRightFirst));
             const auto matches = &TextMergeStateController::textMatchesNormalized;
 
+            const QString autoNorm = ts.data.source == textmerge::SectionSource::AutoMerged
+                ? TextMergeStateController::normalizeNewlinesToLf(ts.data.mergedText) : QString();
+
             if (ts.hasManualChoice) {
                 if (ts.lastChoice == MergeConflictChoice::UseLeft && matches(curText, leftNorm)) tag = MergeLineTag::LeftDiff;
                 else if (ts.lastChoice == MergeConflictChoice::UseBase && matches(curText, baseNorm)) tag = MergeLineTag::BaseDiff;
@@ -286,11 +292,15 @@ void TextMergeVisualController::rebuildOutputSectionMetas(const TextMergeStateCo
                 else if ((ts.lastChoice == MergeConflictChoice::UseBoth && matches(curText, bothLR))
                          || (ts.lastChoice == MergeConflictChoice::UseBothRightFirst && matches(curText, bothRL))) {
                     tag = MergeLineTag::BothDiff;
+                } else if (!autoNorm.isEmpty() && matches(curText, autoNorm)) {
+                    tag = MergeLineTag::AutoMerged;
                 } else {
                     tag = MergeLineTag::Manual;
                 }
             } else if (ts.data.source == textmerge::SectionSource::BothSame && matches(curText, leftNorm)) {
                 tag = MergeLineTag::BothDiff;
+            } else if (ts.data.source == textmerge::SectionSource::AutoMerged && !autoNorm.isEmpty() && matches(curText, autoNorm)) {
+                tag = MergeLineTag::AutoMerged;
             } else if (ts.data.source == textmerge::SectionSource::Left && matches(curText, leftNorm)) {
                 tag = MergeLineTag::LeftDiff;
             } else if (ts.data.source == textmerge::SectionSource::Right && matches(curText, rightNorm)) {
@@ -386,9 +396,15 @@ void TextMergeVisualController::showOutputGutterMenu(
     QWidget* parent,
     int sectionIndex,
     const QPoint& globalPos,
-    const std::function<void(int, MergeConflictChoice)>& onChoice) const
+    const std::function<void(int, MergeConflictChoice)>& onChoice,
+    const QString& resolutionNote) const
 {
     QMenu menu(parent);
+    if (!resolutionNote.isEmpty()) {
+        QAction* noteAct = menu.addAction(trUtf8("智能消解：%1").arg(resolutionNote));
+        noteAct->setEnabled(false);
+        menu.addSeparator();
+    }
     menu.addAction(trUtf8("采用左侧"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseLeft); });
     if (hasBasePath()) {
         menu.addAction(trUtf8("采用基准"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBase); });
@@ -428,8 +444,11 @@ void TextMergeVisualController::showOutputContextMenu(
     menu->addSeparator();
     menu->addAction(trUtf8("上一冲突 (F7)"), parent, [onPrevConflict]() { onPrevConflict(); });
     menu->addAction(trUtf8("下一冲突 (F8)"), parent, [onNextConflict]() { onNextConflict(); });
+    QPointer<QMenu> menuGuard(menu);
     menu->exec(panes_.outputEdit->mapToGlobal(localPos));
-    delete menu;
+    if (menuGuard) {
+        menuGuard->deleteLater();
+    }
 }
 
 void TextMergeVisualController::rebuildConflictTable(QTableWidget* table,

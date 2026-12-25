@@ -1,0 +1,22 @@
+# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.9.0`）
+
+> 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，`v6.6–v7.5` 详细批次归档见 [ITERATION_ARCHIVE.md](ITERATION_ARCHIVE.md)。
+
+| 版本 | Tag | 核心里程碑主题 |
+| --- | --- | --- |
+| **v7.9.0** | `v7.9.0` | **BC5 无缝手感统一、100% 纯 Apple 精修、本地高频闭环与极致瘦身版（四批完整交付）**：全 11 页单行工具栏统一 + Apple 分 Tab `SessionRulesDialog` + 45+ `ToggleSwitch` + 100% `EmptyStateOverlay` + 3 区 `DropOverlay`；扩展 7 编码 + 无损 `Windows-1252` 写回、文件夹 Flatten 平铺/外部导出/Open With 与 `ExternalChangeBanner` 外部修改检测；4 文件 QML 主页 1:1 重写为纯 Qt Widgets（卸载全部 QML/QtQuick/D3D 依赖并移出 `vc_redist.x64.exe` 与压测工具，绿色包瘦身约 `-65%`）；双栏代码缩略图 `TextMinimapWidget`、同窗左右分屏 `SplitSessionView`、Win11 Sparse MSIX 一级右键设置卡与原生刷新率滚动；全可点击表面 100%/150% DPI 机审+视觉 0 P0/0 P1，独立对抗审查 20 项发现清零 |
+| **v7.8.0** | `v7.8.0` | **格式广度、专业对比维度与极限性能版（核心层四轨并行交付）**：Win32 `FindFirstFileExW` 原生扫描 + 50 万级内存缓存（50k 文件/侧 `3.46s → 0.317s` 提速 **10.9×**、峰值内存减半）、PE 版本 / NTFS 属性 / 软硬链接维度与大小/日期/属性高级过滤器；纯源码静态 `libxls v1.6.4` 支持 `.xls`（BIFF5/BIFF8）+ 表格不重要列次要差异过滤 + 无键乱序行对齐；`.pptx`/`.odt`/`.rtf` 提取 + 多栏/表格 PDF 坐标重排 + 文本 `Unsorted` 乱序对齐；纯 `libarchive` 单轨 + Windows CNG 加密 ZIP（ZipCrypto / AES-128/256）解密 + 图像单通道 R/G/B/A 与人眼感知色差容差；独立只读对抗审查 11 项发现清零 |
+| **v7.7.1** | `v7.7.1` | **内部架构纯化与开源底座彻底重构版（零 UI 布局变动）**：9 个许可安全开源库纯源码静态置换（`xxHash`/`libxdiff`/`SQLite3`/`toml++`/`ryml`/`yyjson`/`lexbor`/`TagLib`/`libarchive`）、零外部 `tar.exe`/`winsqlite3.dll`、工具链零硬编码、10 页正名 `*Page` + `Source/src/` 9 子目录 + 3 算法库解耦、`REFACTOR_LEDGER` 21/21 清零、43/43 T1 ASan 与 1,511 官方畸形集 / 10.2 GiB 真实大样本全绿 |
+| **v7.7.0** | `v7.7.0` | **算法深度版（核心文本引擎四大跃迁）**：代码块移动检测 2.0（三阶段 + `DiffColorRole::Moved` + 沟槽跳转）、核心层真·手工对齐 2.0（分段 Diff + 实时编辑锚点平移）、32 MiB 增量局部 Diff（80k 行 7–10 ms + 120 步模糊等价）、三方合并块内智能消解（`zdiff3` + 非重叠词元合并 + `AutoMerged`） |
+| **v7.6.0** | `v7.6.0` | **全表面 Apple UI 精修、Plan A 顶栏菜单重构与 100% 交互实窗验收**（`AppleProxyStyle`、Win11 DWM 弹窗圆角、级联 `+6px`、`QCalendarWidget` 定制、全仓零 Win95 助记符、40/40 交互断言 + 90 图 0 P0/P1） |
+| **v7.5.0** | `v7.5.0` | 全仓深度 Apple 视觉质感精修与实窗像素级硬伤清零（4 轮对抗 QA + BC5 双边对照） |
+| **v7.4.0** | `v7.4.0` | 深度 Apple UI 重塑：42px 胶囊顶栏、`ToggleSwitch`/`SegmentedGroup`/`EmptyStateOverlay`、50 枚 SF Symbols、Spotlight `CmdPalette`、macOS 系统设置与 QML 主页重构 |
+| **v7.3.0** | `v7.3.0` | 三层样式解耦与全仓视觉统一（`22/22` 棘轮全 `0/0`、0 业务内联 `setStyleSheet`、0 裸 `BDiagPattern`、`apptheme` 拆三件套、Qt 6.8 `Fusion`/`colorScheme`） |
+| **v7.2.0** | `v7.2.0` | 全仓架构与技术债彻底清零（核心 `/W4`、`std::jthread` + RAII、`MiniDump`、ASan、7 大历史类 32,790→9,995 行全 `<=2500`、11/11 页 `QWidget`、脱 Qt 私有 ZIP） |
+| **v7.1.0** | `v7.1.0` | 注释/格式保留语义回写、多文档 YAML、增量 100 步撤销、SQLite 长连接与 DDL 结构差异、视觉 P2 清零 |
+| **v7.0.0** | `v7.0.0` | 18px 中央分隔条与就地词级采纳、原子可写 TAR/TAR.GZ、原生结构化语义对比（JSON/YAML/TOML/XML/INI）、JSONL/SQLite、HTML 报告 2.0、会话分组树 |
+| **v6.9.0** | `v6.9.0` | 文件夹对齐覆盖/批量 Touch、外部转换器、26 语言词法与正则捕获组替换、Git/IDE 一键集成、`@script.txt` 2.0、`.bfcconfig`、固定宽度/剪贴板/50 万行 CSV |
+| **v6.8.0** | `v6.8.0` | 原生 `IExplorerCommand` 右键扩展、`@script.txt` 自动化引擎、CLI `--folder-sync`/`--folder-merge` 与 JSON/XML/JUnit/SARIF 报告、原子可写 ZIP |
+| **v6.7.0** | `v6.7.0` | `.bfcpatch` v2、多工作表/`.xlsm`/`.ods`/高级容差、语法元素级规则/词级 Diff/PDF 中文提取、真双向同步、BC5 双边审计 P0/P1 清零 |
+| **v6.6.0** | `v6.6.0` | 716 MB 真实样本库硬伤清零、BC5 默认对齐、Content-First 空间瘦身与 Fluent 2.0 底座 |
+| **v5.07 – v6.5.0** | `v5.07`..`v6.5.0` | 6 层无 UI 核心架构、8 模块二维隔离、`legacy_guards.cmake` 守卫、全 12 工作流核心引擎与实时编辑基座 |

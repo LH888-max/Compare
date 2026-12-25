@@ -735,28 +735,31 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     const int dividerX = hexX + bytesPerLine_ * bytePitch + groupGap + sepGap / 2;
     const int asciiX = dividerX + (sepGap + 1) / 2;
 
-    const bool dark = backgroundColor.lightnessF() < 0.5;
+    const bool dark = apptheme::isDarkColor(backgroundColor);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    auto tintOverSurface = [&](const QColor& c, int alpha) {
+        return apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), alpha), tk.surface);
+    };
     PaintPalette pal;
     pal.textColor = textColor;
     pal.mutedTextColor = mutedTextColor;
-    pal.editBg = dark ? QColor(28, 58, 92) : QColor(202, 228, 255);
-    pal.searchBg = dark ? QColor(66, 54, 20) : QColor(254, 243, 199);
+    pal.editBg = tintOverSurface(tk.accent, dark ? 72 : 44);
+    pal.searchBg = tintOverSurface(tk.warning, dark ? 76 : 52);
     pal.diffBg = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     pal.currentDiffBg = apptheme::accentSoftColor(dark);
     pal.currentFocusBg = apptheme::accentSoftColor(dark);
-    pal.missingBg = dark ? QColor(36, 26, 30) : QColor(253, 244, 245);
-    pal.gapBg = dark ? QColor(34, 42, 54) : QColor(238, 242, 248);
-    pal.diffFg = dark ? QColor(252, 165, 165) : QColor(185, 28, 28);
-    pal.hiFg = dark ? QColor(240, 246, 252) : QColor(30, 41, 59);
-    pal.selectBorder = apptheme::accentColor(dark);
+    pal.missingBg = tintOverSurface(tk.danger, dark ? 38 : 22);
+    pal.gapBg = tk.sunken;
+    pal.diffFg = tk.dangerText;
+    pal.hiFg = tk.textPrimary;
+    pal.selectBorder = tk.accent;
     pal.focusEdge = pal.selectBorder;
     pal.focusEdge.setAlpha(140);
-    pal.multiSelBg = dark ? QColor(36, 72, 118, 160) : QColor(186, 220, 255, 180);
-    pal.bookmarkColor = QColor(0x7d, 0x5b, 0xd6);
+    pal.multiSelBg = QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 92 : 56);
+    pal.bookmarkColor = apptheme::bookmarkColor(dark);
 
     // Column header bar (偏移 | 00 01 ... 0F | ASCII)
-    const QColor headerBg = dark ? QColor(26, 32, 42) : QColor(241, 245, 249);
-    painter.fillRect(QRect(0, 0, viewport()->width(), headerH), headerBg);
+    painter.fillRect(QRect(0, 0, viewport()->width(), headerH), tk.canvas);
     painter.setPen(mutedTextColor);
     painter.drawText(QRect(offsetX, 0, digits * charWidth, headerH),
                      Qt::AlignLeft | Qt::AlignVCenter,
@@ -783,7 +786,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     }
     if (bytesPerLine_ > 8) {
         const int midGroupX = hexX + 8 * bytePitch + groupGap / 2;
-        painter.setPen(QColor(148, 163, 184, 55));
+        painter.setPen(tk.border);
         painter.drawLine(midGroupX, headerH, midGroupX, viewport()->height());
     }
 
@@ -802,7 +805,7 @@ void HexViewWidget::paintEvent(QPaintEvent*)
         if (differencesOnly_ && line > 0) {
             const quint64 previousLogicalLine = toLogicalLine(displayLine - 1);
             if (visualRow / static_cast<quint64>(bytesPerLine_) > previousLogicalLine + 1) {
-                painter.setPen(QColor(155, 162, 170));
+                painter.setPen(tk.borderStrong);
                 painter.drawLine(0, rowY, viewport()->width(), rowY);
             }
         }

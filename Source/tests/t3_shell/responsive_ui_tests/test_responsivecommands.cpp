@@ -1,16 +1,16 @@
-#include "archivecomparedialog.h"
+#include "archivecomparepage.h"
 #include "bfc_ui_test_support.h"
 #include "comparewindow.h"
-#include "executablecomparedialog.h"
-#include "foldercomparedialog.h"
-#include "foldermergedialog.h"
-#include "imagecomparedialog.h"
-#include "mediacomparedialog.h"
-#include "registrycomparedialog.h"
+#include "executablecomparepage.h"
+#include "foldercomparepage.h"
+#include "foldermergepage.h"
+#include "imagecomparepage.h"
+#include "mediacomparepage.h"
+#include "registrycomparepage.h"
 #include "responsivecommandbar.h"
-#include "tablecomparedialog.h"
-#include "textcomparedialog.h"
-#include "textmergedialog.h"
+#include "tablecomparepage.h"
+#include "textcomparepage.h"
+#include "textmergepage.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
@@ -276,7 +276,7 @@ void checkHeader(const Workflow& workflow)
         QWidget* titleBar = workflow.window->findChild<QWidget*>(QStringLiteral("mainTitleBar"));
         QVERIFY2(titleBar != 0 && titleBar->isVisible(),
                  "CompareWindow mainTitleBar should be visible");
-        QCOMPARE(titleBar->height(), 38);
+        QCOMPARE(titleBar->height(), 42);
         QVERIFY2(!menuBar->isVisible(),
                  "CompareWindow classic menu bar should stay collapsed by default");
         QVERIFY2(workflow.window->findChild<QToolBar*>(QStringLiteral("mainToolBar")) == 0,
@@ -513,7 +513,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           {QStringLiteral("binaryLeftPath"), QStringLiteral("binaryLeftBrowse"),
            QStringLiteral("binaryRightPath"), QStringLiteral("binaryRightBrowse"),
            QStringLiteral("parameterToggle")}, QString(), QString()},
-        {QStringLiteral("folder"), new FolderCompareDialog, QStringLiteral("folderCommandBar"),
+        {QStringLiteral("folder"), new FolderComparePage, QStringLiteral("folderCommandBar"),
          QStringLiteral("folderStartButton"),
          {QStringLiteral("folderLeftPath"), QStringLiteral("folderRightPath")},
          {QStringLiteral("folderLeftBrowse"), QStringLiteral("folderRightBrowse")},
@@ -521,7 +521,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("folderRightPath"), QStringLiteral("folderRightBrowse"),
           QStringLiteral("folderStartButton")}, QStringLiteral("folderExportButton"),
          QStringLiteral("comparisonFailed")},
-        {QStringLiteral("text"), new TextCompareDialog(QString(), QString()),
+        {QStringLiteral("text"), new TextComparePage(QString(), QString()),
          QStringLiteral("textCommandBar"), QStringLiteral("textStartButton"),
          {QStringLiteral("textLeftPath"), QStringLiteral("textRightPath")},
          {QStringLiteral("textLeftBrowse"), QStringLiteral("textRightBrowse")},
@@ -529,7 +529,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("textRightPath"), QStringLiteral("textRightBrowse"),
           QStringLiteral("textStartButton")}, QStringLiteral("textExportButton"),
          QStringLiteral("comparisonFailed")},
-        {QStringLiteral("merge"), new TextMergeDialog(QString(), QString(), QString()),
+        {QStringLiteral("merge"), new TextMergePage(QString(), QString(), QString()),
          QStringLiteral("mergeCommandBar"), QStringLiteral("mergeButton"),
          {QStringLiteral("leftPathEdit"), QStringLiteral("basePathEdit"),
           QStringLiteral("rightPathEdit")},
@@ -539,7 +539,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("basePathEdit"), QStringLiteral("mergeBaseBrowse"),
           QStringLiteral("rightPathEdit"), QStringLiteral("mergeRightBrowse"),
            QStringLiteral("mergeButton")}, QStringLiteral("mergeSaveButton"), QString()},
-        {QStringLiteral("foldermerge"), new FolderMergeDialog(QString(), QString(), QString()),
+        {QStringLiteral("foldermerge"), new FolderMergePage(QString(), QString(), QString()),
          QStringLiteral("folderMergeCommandBar"), QStringLiteral("folderMergeAnalyze"),
          {QStringLiteral("folderMergeLeftPath"), QStringLiteral("folderMergeBasePath"),
           QStringLiteral("folderMergeRightPath"), QStringLiteral("folderMergeOutputPath")},
@@ -550,7 +550,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("folderMergeRightPath"), QStringLiteral("folderMergeRightBrowse"),
           QStringLiteral("folderMergeOutputPath"), QStringLiteral("folderMergeOutputBrowse"),
           QStringLiteral("folderMergeAnalyze")}, QString(), QString()},
-        {QStringLiteral("image"), new ImageCompareDialog(QString(), QString()),
+        {QStringLiteral("image"), new ImageComparePage(QString(), QString()),
          QStringLiteral("imageCommandBar"), QStringLiteral("imageStartButton"),
          {QStringLiteral("imageLeftPath"), QStringLiteral("imageRightPath")},
          {QStringLiteral("imageLeftBrowse"), QStringLiteral("imageRightBrowse")},
@@ -560,7 +560,7 @@ void ResponsiveCommandsTests::keyboardAccess()
            QStringLiteral("imageSwap"), QStringLiteral("imageStartButton")},
           QStringLiteral("imageSaveDifference"),
           QStringLiteral("comparisonFailed")},
-        {QStringLiteral("archive"), new ArchiveCompareDialog(QString(), QString()),
+        {QStringLiteral("archive"), new ArchiveComparePage(QString(), QString()),
          QStringLiteral("archiveCommandBar"), QStringLiteral("archiveStartButton"),
          {QStringLiteral("archiveLeftPath"), QStringLiteral("archiveRightPath")},
          {QStringLiteral("archiveLeftBrowse"), QStringLiteral("archiveRightBrowse")},
@@ -571,7 +571,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("archiveAdvancedToggle"), QStringLiteral("archiveStartButton")},
          QStringLiteral("archiveExportButton"),
          QStringLiteral("comparisonFailed")},
-        {QStringLiteral("table"), new TableCompareDialog(QString(), QString()),
+        {QStringLiteral("table"), new TableComparePage(QString(), QString()),
          QStringLiteral("tableCommandBar"), QStringLiteral("tableStartButton"),
          {QStringLiteral("tableLeftPath"), QStringLiteral("tableRightPath")},
          {QStringLiteral("tableLeftBrowse"), QStringLiteral("tableRightBrowse")},
@@ -581,7 +581,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("tableStartButton")},
          QStringLiteral("tableExportButton"),
          QStringLiteral("comparisonFailed")},
-         {QStringLiteral("executable"), new ExecutableCompareDialog(QString(), QString()),
+         {QStringLiteral("executable"), new ExecutableComparePage(QString(), QString()),
          QStringLiteral("executableCommandBar"), QStringLiteral("executableStartButton"),
          {QStringLiteral("executableLeftPath"), QStringLiteral("executableRightPath")},
          {QStringLiteral("executableLeftBrowse"), QStringLiteral("executableRightBrowse")},
@@ -591,7 +591,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("executableSwap"), QStringLiteral("executableStartButton")},
          QStringLiteral("executableExportButton"),
          QStringLiteral("comparisonFailed")},
-        {QStringLiteral("media"), new MediaCompareDialog(QString(), QString()),
+        {QStringLiteral("media"), new MediaComparePage(QString(), QString()),
          QStringLiteral("mediaCommandBar"), QStringLiteral("mediaStartButton"),
          {QStringLiteral("mediaLeftPath"), QStringLiteral("mediaRightPath")},
          {QStringLiteral("mediaLeftBrowse"), QStringLiteral("mediaRightBrowse")},
@@ -601,7 +601,7 @@ void ResponsiveCommandsTests::keyboardAccess()
           QStringLiteral("mediaSwap"), QStringLiteral("mediaStartButton")},
          QStringLiteral("mediaExportButton"),
          QStringLiteral("comparisonFailed")},
-        {QStringLiteral("registry"), new RegistryCompareDialog,
+        {QStringLiteral("registry"), new RegistryComparePage,
          QStringLiteral("registryCommandBar"), QStringLiteral("registryStartButton"),
          {QStringLiteral("registryLeftPath"), QStringLiteral("registryRightPath")},
          {QStringLiteral("registryLeftBrowse"), QStringLiteral("registryRightBrowse")},
@@ -893,7 +893,7 @@ void ResponsiveCommandsTests::embeddedShellsFitSizes()
             QTest::qWait(1);
             QApplication::processEvents();
             QWidget* mainTitle = window.findChild<QWidget*>(QStringLiteral("mainTitleBar"));
-            QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 38,
+            QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42,
                      qPrintable(spec.kind + QStringLiteral(" mainTitleBar check failed")));
             QMenuBar* classicMenus = window.findChild<QMenuBar*>(QStringLiteral("sessionMenuBar"));
             QVERIFY(classicMenus != 0 && !classicMenus->isVisible());

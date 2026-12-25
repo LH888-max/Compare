@@ -8,6 +8,7 @@
 #include "textpatchdialog.h"
 #include "textreport.h"
 #include "textrulepresetsdialog.h"
+#include "winhandle.h"
 #include "workflowux.h"
 
 #include <QAction>
@@ -46,41 +47,19 @@ QByteArray metadataSample(const QString& path)
     return file.read(64 * 1024);
 }
 
-int sourceLineIndex(const QVector<quint64>& lines, quint64 sourceLine)
-{
-    return sourceLine == 0 ? -1 : lines.indexOf(sourceLine);
-}
-
-void addAlignGaps(AlignedTextPreview* preview, bool leftSide, int index, int count)
-{
-    if (!preview || count <= 0 || index < 0) return;
-    QStringList& display = leftSide ? preview->displayA : preview->displayB;
-    QVector<quint64>& lines = leftSide ? preview->linesA : preview->linesB;
-    QVector<int>& blocks = leftSide ? preview->differenceBlocksA : preview->differenceBlocksB;
-    index = (std::min)(index, static_cast<int>(display.size()));
-    for (int gap = 0; gap < count; ++gap) {
-        display.insert(index, QString());
-        lines.insert(index, 0);
-    }
-    for (int& block : blocks) {
-        if (block >= index) block += count;
-    }
-}
-
 #ifdef Q_OS_WIN
 void setDwmColor(QWidget* widget, DWORD attribute, COLORREF color)
 {
     if (!widget) return;
     typedef HRESULT (WINAPI *DwmSetWindowAttributeFunction)(HWND, DWORD, LPCVOID, DWORD);
-    HMODULE library = LoadLibraryW(L"dwmapi.dll");
+    winraii::ScopedLibrary library = winraii::ScopedLibrary::loadSystem(L"dwmapi.dll");
     if (!library) return;
     DwmSetWindowAttributeFunction function =
         reinterpret_cast<DwmSetWindowAttributeFunction>(
-            GetProcAddress(library, "DwmSetWindowAttribute"));
+            GetProcAddress(library.get(), "DwmSetWindowAttribute"));
     if (function) {
         function(reinterpret_cast<HWND>(widget->winId()), attribute, &color, sizeof(color));
     }
-    FreeLibrary(library);
 }
 #endif
 
@@ -126,6 +105,9 @@ QString textFileKind(const QFileInfo& info)
         || suffix == QStringLiteral("ts") || suffix == QStringLiteral("tsx"))
         return QStringLiteral("JavaScript");
     if (suffix == QStringLiteral("docx")) return text("Word 文档");
+    if (suffix == QStringLiteral("pptx")) return text("PowerPoint 演示文稿");
+    if (suffix == QStringLiteral("odt")) return text("OpenDocument 文档");
+    if (suffix == QStringLiteral("rtf")) return text("RTF 富文本");
     if (suffix == QStringLiteral("pdf")) return text("PDF 文档");
     if (suffix == QStringLiteral("xml")) return QStringLiteral("XML");
     if (suffix == QStringLiteral("csv") || suffix == QStringLiteral("tsv")) return QStringLiteral("Delimited Text");
@@ -209,7 +191,7 @@ QString rulerFormatText(const QString& path, const QString& encodingOverride)
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) return langLabel;
     const QString sizeStr = QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat);
-    const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+    const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     if (textcompare::isDocumentTextPath(path)) {
         return text("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
     }
@@ -325,67 +307,10 @@ AlignedTextPreview alignTextPreview(const QString& textA,
     return result;
 }
 
-bool applyManualAlignments(AlignedTextPreview* preview,
-                           const QVector<TextManualAlignment>& alignments)
-{
-    if (!preview || !preview->valid) return false;
-    for (const TextManualAlignment& alignment : alignments) {
-        if (alignment.kind == TextManualAlignment::AlignLines) {
-            const int startA = sourceLineIndex(preview->linesA, alignment.firstLineA);
-            const int startB = sourceLineIndex(preview->linesB, alignment.firstLineB);
-            if (startA < 0 || startB < 0) return false;
-            if (startA < startB) addAlignGaps(preview, true, startA, startB - startA);
-            else if (startB < startA) addAlignGaps(preview, false, startB, startA - startB);
-            const int endA = sourceLineIndex(preview->linesA, alignment.lastLineA);
-            const int endB = sourceLineIndex(preview->linesB, alignment.lastLineB);
-            if (endA < 0 || endB < 0) return false;
-            const int resumeA = endA + 1;
-            const int resumeB = endB + 1;
-            if (resumeA < resumeB) addAlignGaps(preview, true, resumeA, resumeB - resumeA);
-            else if (resumeB < resumeA) addAlignGaps(preview, false, resumeB, resumeA - resumeB);
-            continue;
-        }
-        const bool isolateLeft = alignment.kind == TextManualAlignment::IsolateLeftLines;
-        const QVector<quint64>& selectedLines = isolateLeft ? preview->linesA : preview->linesB;
-        const int first = sourceLineIndex(selectedLines, isolateLeft ? alignment.firstLineA : alignment.firstLineB);
-        const int last = sourceLineIndex(selectedLines, isolateLeft ? alignment.lastLineA : alignment.lastLineB);
-        if (first < 0 || last < first) return false;
-        const int span = last - first + 1;
-        addAlignGaps(preview, !isolateLeft, first, span);
-        addAlignGaps(preview, isolateLeft, last + 1, span);
-    }
-    while (preview->displayA.size() < preview->displayB.size()) {
-        addAlignGaps(preview, true, preview->displayA.size(), 1);
-    }
-    while (preview->displayB.size() < preview->displayA.size()) {
-        addAlignGaps(preview, false, preview->displayB.size(), 1);
-    }
-    preview->textA = preview->displayA.join(QLatin1Char('\n'));
-    preview->textB = preview->displayB.join(QLatin1Char('\n'));
-    return preview->linesA.size() == preview->linesB.size();
-}
-
 bool manualAlignmentConflicts(const QVector<TextManualAlignment>& existingList,
                               const TextManualAlignment& alignment)
 {
-    const auto overlaps = [](quint64 fA, quint64 lA, quint64 fB, quint64 lB) {
-        return fA != 0 && fB != 0 && fA <= lB && fB <= lA;
-    };
-    for (const TextManualAlignment& existing : existingList) {
-        if (overlaps(alignment.firstLineA, alignment.lastLineA, existing.firstLineA, existing.lastLineA)
-            || overlaps(alignment.firstLineB, alignment.lastLineB, existing.firstLineB, existing.lastLineB)) {
-            return true;
-        }
-        if (alignment.kind == TextManualAlignment::AlignLines
-            && existing.kind == TextManualAlignment::AlignLines) {
-            const bool beforeA = alignment.lastLineA < existing.firstLineA;
-            const bool beforeB = alignment.lastLineB < existing.firstLineB;
-            const bool afterA = alignment.firstLineA > existing.lastLineA;
-            const bool afterB = alignment.firstLineB > existing.lastLineB;
-            if ((beforeA && !beforeB) || (afterA && !afterB)) return true;
-        }
-    }
-    return false;
+    return textcompare::manualAlignmentConflicts(existingList, alignment);
 }
 
 void applyDwmCaption(QWidget* widget)
@@ -513,7 +438,7 @@ bool parseWorkflowState(const QJsonObject& state,
         const QString trimmed = part.trimmed();
         if (!trimmed.isEmpty()) s.options.replacementRules.append(trimmed);
     }
-    s.options.detectMovedBlocks = state.value(QStringLiteral("textDetectMovedBlocks")).toBool(false);
+    s.options.detectMovedBlocks = state.value(QStringLiteral("textDetectMovedBlocks")).toBool(textcompare::TextCompareOptions().detectMovedBlocks);
     if (state.value(QStringLiteral("textAlignMode")).isString()) {
         s.options.alignMode = textcompare::parseAlignMode(state.value(QStringLiteral("textAlignMode")).toString());
     }
@@ -597,30 +522,21 @@ QToolButton* buildEncodingMenuButton(
     encodingButton->setText(text("切换编码"));
     encodingButton->setAutoRaise(true);
     encodingButton->setPopupMode(QToolButton::InstantPopup);
-    encodingButton->setProperty("compactAction", true);
+    encodingButton->setProperty("statusBarControl", true);
     encodingButton->setToolTip(text("手动指定左侧或右侧文件的解码编码（如 GB18030 / Windows-1252 / UTF-8）"));
     encodingButton->setAccessibleName(text("切换文本编码"));
 
     auto* menu = new QMenu(encodingButton);
     menu->setObjectName(QStringLiteral("textEncodingMenu"));
-    struct EncChoice { const char* label; const char* key; const char* tag; };
-    static const EncChoice kChoices[] = {
-        {"自动检测", "", "Auto"},
-        {"UTF-8", "utf-8", "Utf8"},
-        {"UTF-8 (BOM)", "utf-8-bom", "Utf8Bom"},
-        {"GB18030 / GBK", "gb18030", "Gb18030"},
-        {"Windows-1252 (Latin-1)", "windows-1252", "Win1252"},
-        {"UTF-16 LE", "utf-16le", "Utf16Le"},
-        {"UTF-16 BE", "utf-16be", "Utf16Be"},
-    };
+    const auto& choices = textcodec::encodingMenuChoices();
     const auto addSideMenu = [&](const char* title, int mask, const char* prefix) {
         QMenu* sub = menu->addMenu(text(title));
         auto* grp = new QActionGroup(sub);
         grp->setExclusive(true);
-        for (const EncChoice& c : kChoices) {
+        for (const auto& c : choices) {
             QAction* act = sub->addAction(text(c.label));
             act->setObjectName(QStringLiteral("textEncoding%1%2")
-                                   .arg(QString::fromLatin1(prefix), QString::fromLatin1(c.tag)));
+                                   .arg(QString::fromLatin1(prefix), QString::fromLatin1(c.menuTag)));
             act->setCheckable(true);
             act->setData(QString::fromLatin1(c.key));
             grp->addAction(act);
@@ -638,9 +554,11 @@ QToolButton* buildEncodingMenuButton(
     addSideMenu("左侧编码", 1, "Left");
     addSideMenu("右侧编码", 2, "Right");
     menu->addSeparator();
-    for (const EncChoice& c : {kChoices[0], kChoices[1], kChoices[3], kChoices[4]}) {
+    for (int idx : {0, 1, 3, 7}) {
+        if (idx >= choices.size()) continue;
+        const auto& c = choices.at(idx);
         QAction* act = menu->addAction(text("双侧：%1").arg(text(c.label)));
-        act->setObjectName(QStringLiteral("textEncodingBoth%1").arg(QString::fromLatin1(c.tag)));
+        act->setObjectName(QStringLiteral("textEncodingBoth%1").arg(QString::fromLatin1(c.menuTag)));
         QObject::connect(act, &QAction::triggered, owner, [onSelectOverride, key = QString::fromLatin1(c.key)]() {
             if (onSelectOverride) onSelectOverride(3, key);
         });

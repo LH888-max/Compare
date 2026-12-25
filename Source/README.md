@@ -1,15 +1,16 @@
 # Compare 源码维护说明
 
-当前源码基线为 **v7.2.0**（`20261222_152000`）。本文件记录源码结构、技术基线与标准构建验证命令；产品说明见根目录 [README.md](../README.md)，工程规则与门禁见 [AGENTS.md](../AGENTS.md)，迭代路线见 [ITERATION_PLAN.md](../ITERATION_PLAN.md)，开源贡献指南见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+当前源码基线为 **v7.9.0**（`20261225_201500`）。本文件记录源码结构、技术基线与标准构建验证命令；产品说明见根目录 [README.md](../README.md)，工程规则与门禁见 [AGENTS.md](../AGENTS.md)，迭代路线见 [ITERATION_PLAN.md](../ITERATION_PLAN.md)，开源贡献指南见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
 ## 源码结构
 
 | 路径 | 职责 |
 | --- | --- |
-| `compare_app/` | Qt Quick 现代主页、QML 导航与资源 |
-| `src/` | 6 层无 UI 核心库（A5 守卫：`bfc_domain` → `bfc_io` → `bfc_algorithms` → `bfc_execution` → `bfc_infrastructure` → `bfc_application`） |
-| `ui/` | 8 个物理隔离 UI 模块静态库（A6 守卫：`kit` / `binary` / `text` / `folder` / `table` / `image` / `viewers` / `shell`） |
-| `cmake/legacy_guards.cmake` | 编译/配置期架构与 20 条棘轮/下限机械守卫（A5 递归与 Qt 白名单、核心层头文件单向可见性、A6 `PRIVATE` 隔离、17/17 夹具自检、全库 390 生产文件 `<=1200` 行、185 头文件 `<=300` 行零豁免、7 大类 `<=2500` 硬锁与测试断言下限锁） |
+| `compare_app/` | 应用主入口与图标资源（纯 Qt Widgets，零 QtQuick/QML 运行时） |
+| `src/` | 6 层无 UI 核心库（9 业务子目录：`core`/`binary`/`text`/`folder`/`table`/`archive`/`media`/`platform`/`cli`；A5 守卫：`bfc_domain` → `bfc_io` → `bfc_algo_{core,media,platform}` → `bfc_execution` → `bfc_infrastructure` → `bfc_application`） |
+| `third_party/` | 纯源码静态编入的许可安全开源库（`xxHash`/`libxdiff`/`SQLite3`/`toml++`/`ryml`/`yyjson`/`lexbor`/`TagLib`/`libarchive`/`libxls` 等 12 库，零预编译二进制） |
+| `ui/` | 8 个物理隔离 UI 模块静态库（A6 守卫：`kit` / `binary` / `text` / `folder` / `table` / `image` / `viewers` / `shell`；10 个内嵌页统一命名 `*Page`） |
+| `cmake/legacy_guards.cmake` | 编译/配置期架构与 26 条棘轮/下限机械守卫（A5 递归与 Qt 白名单、核心层头文件单向可见性、A6 `PRIVATE` 隔离、23/23 夹具自检、全库生产文件 `<=1200` 行、头文件 `<=300` 行零豁免、13 类 `<=2500` 硬锁、`UI_Inline_SetStyleSheet`/`UI_Raw_BDiagPattern` 全 `0/0` 与测试断言下限锁） |
 | `test_support/` | 统一 UI 测试沙箱底座 `bfc_ui_test_support`（临时 INI 隔离 + 生产 QSS/字体挂载 + `verifyWorkflowPageContract`） |
 | `tests/{t1_core,t2_ui,t3_shell}/` | 分层 CTest 单元测试（T1/T2/T3）与 100%/150% 实窗 UI 回归 |
 | `performance_benchmark/` | 4 GB / 5 万文件本机性能基线工具 |

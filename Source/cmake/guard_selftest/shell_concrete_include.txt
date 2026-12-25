@@ -1,1 +1,1 @@
-#include "foldercomparedialog.h"
+#include "foldercomparepage.h"

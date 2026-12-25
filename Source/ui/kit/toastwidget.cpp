@@ -1,8 +1,13 @@
 #include "toastwidget.h"
 #include "apptheme.h"
 
+#include <QEasingCurve>
+#include <QEvent>
+#include <QGraphicsDropShadowEffect>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPropertyAnimation>
 #include <QPushButton>
 #include <QTimer>
 #include <QToolButton>
@@ -15,6 +20,7 @@ ToastWidget::ToastWidget(QWidget* parent)
       timer_(new QTimer(this))
 {
     setObjectName(QStringLiteral("compareToast"));
+    setProperty("bfcThemeAware", true);
     setFrameShape(QFrame::StyledPanel);
     setMaximumWidth(460);
 
@@ -26,7 +32,7 @@ ToastWidget::ToastWidget(QWidget* parent)
     actionButton_->setVisible(false);
 
     closeButton_->setObjectName(QStringLiteral("compareToastClose"));
-    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
     closeButton_->setIconSize(QSize(12, 12));
     closeButton_->setAutoRaise(true);
     closeButton_->setFixedSize(22, 22);
@@ -40,6 +46,16 @@ ToastWidget::ToastWidget(QWidget* parent)
     row->addWidget(closeButton_);
 
     timer_->setSingleShot(true);
+    shadowEffect_ = new QGraphicsDropShadowEffect(this);
+    shadowEffect_->setBlurRadius(20);
+    shadowEffect_->setOffset(0, 4);
+    updateShadowColor();
+    setGraphicsEffect(shadowEffect_);
+
+    showAnim_ = new QPropertyAnimation(this, "pos", this);
+    showAnim_->setDuration(140);
+    showAnim_->setEasingCurve(QEasingCurve::OutCubic);
+
     connect(timer_, &QTimer::timeout, this, &ToastWidget::dismiss);
     connect(closeButton_, &QToolButton::clicked, this, &ToastWidget::dismiss);
     connect(actionButton_, &QPushButton::clicked, this, [this]() {
@@ -50,28 +66,61 @@ ToastWidget::ToastWidget(QWidget* parent)
     hide();
 }
 
+void ToastWidget::changeEvent(QEvent* event)
+{
+    QFrame::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        updateShadowColor();
+        if (closeButton_) closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
+    }
+}
+
+void ToastWidget::updateShadowColor()
+{
+    if (!shadowEffect_) return;
+    shadowEffect_->setColor(apptheme::tokens(apptheme::isDark()).shadow);
+}
+
+QPoint ToastWidget::targetPosition() const
+{
+    QWidget* host = parentWidget();
+    if (!host) return QPoint(0, 0);
+    const int margin = 16;
+    const int bottomOffset = 42;
+    const int x = qMax(margin, host->width() - width() - margin);
+    const int y = qMax(margin, host->height() - height() - bottomOffset);
+    return QPoint(x, y);
+}
+
 void ToastWidget::showMessage(const QString& message,
                               const QString& actionText,
                               std::function<void()> onAction,
                               int durationMs)
 {
-    const bool dark = apptheme::isDark();
-    const apptheme::Tokens tk = apptheme::tokens(dark);
-    setStyleSheet(QStringLiteral(
-        "QFrame#compareToast { background: %1; border: 1px solid %2; border-radius: 8px; }")
-        .arg(tk.elevated.name(), tk.borderStrong.name()));
-
     messageLabel_->setText(message);
     actionCallback_ = std::move(onAction);
     const bool hasAction = !actionText.trimmed().isEmpty() && static_cast<bool>(actionCallback_);
     actionButton_->setText(actionText);
     actionButton_->setVisible(hasAction);
-    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
+    updateShadowColor();
 
     adjustSize();
-    reposition();
-    show();
-    raise();
+    const QPoint endPos = targetPosition();
+    if (showAnim_) showAnim_->stop();
+    const bool allowAnim = QGuiApplication::platformName() != QLatin1String("offscreen");
+    if (allowAnim && showAnim_) {
+        move(endPos.x(), endPos.y() + 8);
+        show();
+        raise();
+        showAnim_->setStartValue(pos());
+        showAnim_->setEndValue(endPos);
+        showAnim_->start();
+    } else {
+        move(endPos);
+        show();
+        raise();
+    }
     if (durationMs > 0) {
         timer_->start(durationMs);
     } else {
@@ -81,6 +130,7 @@ void ToastWidget::showMessage(const QString& message,
 
 void ToastWidget::dismiss()
 {
+    if (showAnim_) showAnim_->stop();
     timer_->stop();
     actionCallback_ = {};
     hide();
@@ -90,12 +140,9 @@ void ToastWidget::reposition()
 {
     QWidget* host = parentWidget();
     if (!host) return;
+    if (showAnim_) showAnim_->stop();
     adjustSize();
-    const int margin = 16;
-    const int bottomOffset = 34;
-    const int x = qMax(margin, host->width() - width() - margin);
-    const int y = qMax(margin, host->height() - height() - bottomOffset);
-    move(x, y);
+    move(targetPosition());
 }
 
 QString ToastWidget::currentMessage() const

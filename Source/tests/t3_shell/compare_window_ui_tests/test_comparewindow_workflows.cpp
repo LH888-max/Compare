@@ -1,5 +1,10 @@
 #include "test_comparewindow.h"
+#include "homepagewidget.h"
 #include "settingsstore.h"
+
+#include <QDialogButtonBox>
+#include <QGraphicsDropShadowEffect>
+#include <QScrollArea>
 
 void WindowTests::binaryProgress()
 {
@@ -236,6 +241,18 @@ void WindowTests::helpContent()
     QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出")));
     QVERIFY(featureText.contains(QString::fromUtf8("F5")));
     QVERIFY(featureText.contains(QString::fromUtf8("Ctrl+K")));
+    const QString lightHtml = quickStart->toHtml().toLower();
+    QVERIFY(!lightHtml.contains(QStringLiteral("#1e222a")));
+    QVERIFY(!lightHtml.contains(QStringLiteral("#153a5b")));
+    QVERIFY(!lightHtml.contains(QStringLiteral("#1d5683")));
+    window.setThemeMode(QStringLiteral("dark"));
+    QCoreApplication::processEvents();
+    const QString darkHtml = quickStart->toHtml().toLower();
+    QVERIFY(!darkHtml.contains(QStringLiteral("#1e222a")));
+    QVERIFY(!darkHtml.contains(QStringLiteral("#60cdff")));
+    QVERIFY(darkHtml.contains(apptheme::tokens(true).canvas.name(QColor::HexRgb).toLower()));
+    window.setThemeMode(QStringLiteral("light"));
+    QCoreApplication::processEvents();
     help->close();
     QCoreApplication::sendPostedEvents(help, QEvent::DeferredDelete);
 
@@ -301,18 +318,18 @@ void WindowTests::helpContent()
 
     about->close();
     QCoreApplication::sendPostedEvents(about, QEvent::DeferredDelete);
-    QQuickWidget* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    auto* navigation = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"));
     QVERIFY(navigation != 0);
-    QVERIFY(navigation->rootObject() != 0);
     window.setThemeMode(QStringLiteral("light"));
     aboutAction->trigger();
     about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
     QTRY_VERIFY(about != 0);
     information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
     QVERIFY(information != 0);
-    const QString lightThemeInformationHtml = information->toHtml();
-    QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#ffffff")));
-    QVERIFY(lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
+    const QString lightThemeInformationHtml = information->toHtml().toLower();
+    QVERIFY(lightThemeInformationHtml.contains(apptheme::tokens(false).surface.name(QColor::HexRgb).toLower()));
+    QVERIFY(lightThemeInformationHtml.contains(apptheme::tokens(false).textPrimary.name(QColor::HexRgb).toLower()));
+    QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
     QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20242b")));
     window.setThemeMode(QStringLiteral("system"));
 }
@@ -353,6 +370,42 @@ void WindowTests::settingsScope()
     QVERIFY(themeCombo != 0 && accentCombo != 0 && startupCombo != 0);
     QVERIFY(monoFamily != 0 && monoSize != 0 && fontPreview != 0);
     QCOMPARE(themeCombo->count(), 3);
+    for (int i = 0; i < themeCombo->count(); ++i) {
+        QVERIFY(!themeCombo->itemText(i).contains(QStringLiteral("Fluent"), Qt::CaseInsensitive));
+    }
+    for (int i = 0; i < pages->count(); ++i) {
+        auto* scroll = qobject_cast<QScrollArea*>(pages->widget(i));
+        QVERIFY2(scroll != nullptr, qPrintable(QStringLiteral("settings page %1 must be wrapped in QScrollArea").arg(i)));
+        QVERIFY(scroll->property("borderlessScroll").toBool());
+        QCOMPARE(scroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    }
+    auto* buttonBox = dialog->findChild<QDialogButtonBox*>(QStringLiteral("settingsButtons"));
+    QVERIFY(buttonBox != nullptr);
+    QPushButton* saveBtn = buttonBox->button(QDialogButtonBox::Save);
+    QVERIFY(saveBtn != nullptr && saveBtn->property("primaryAction").toBool());
+    {
+        QCoreApplication::processEvents();
+        const QImage saveImg = saveBtn->grab().toImage();
+        const QColor px = saveImg.pixelColor(6, saveImg.height() / 2);
+        const QColor accentFill = apptheme::tokens(window.isDarkTheme()).accentFill;
+        QVERIFY2(qAbs(px.red() - accentFill.red()) < 35
+                     && qAbs(px.green() - accentFill.green()) < 35
+                     && qAbs(px.blue() - accentFill.blue()) < 35,
+                 qPrintable(QStringLiteral("Expected primaryAction save button fill near %1, got %2")
+                                .arg(accentFill.name(), px.name())));
+    }
+    auto* conflictLabel = dialog->findChild<QLabel*>(QStringLiteral("settingsShortcutConflictLabel"));
+    QVERIFY(conflictLabel != nullptr && conflictLabel->styleSheet().isEmpty());
+    QCOMPARE(conflictLabel->property("role").toString(), QStringLiteral("dangerText"));
+    QVERIFY(fontPreview->styleSheet().isEmpty());
+    QVERIFY(dialog->findChild<QWidget*>(QStringLiteral("settingsDiffColorPreview_0")) != nullptr);
+    for (int i = 0; i < 7; ++i) {
+        auto* swBtn = dialog->findChild<QPushButton*>(QStringLiteral("settingsDiffColor_%1").arg(i));
+        QVERIFY(swBtn != nullptr && swBtn->styleSheet().isEmpty());
+        QVERIFY(swBtn->property("hexSwatch").toBool());
+        QVERIFY2(swBtn->width() >= 96,
+                 qPrintable(QStringLiteral("Expected swatch button width >= 96, got %1").arg(swBtn->width())));
+    }
     QTableWidget* formatTable = dialog->findChild<QTableWidget*>(
         QStringLiteral("settingsFormatTable"));
     QCheckBox* archiveFormat = dialog->findChild<QCheckBox*>(
@@ -384,6 +437,18 @@ void WindowTests::settingsScope()
     archiveFormat->setChecked(false);
     dialog->accept();
     QTRY_VERIFY(window.isDarkTheme());
+    const QVariantMap darkTokens = window.themeTokens();
+    QCOMPARE(darkTokens.value(QStringLiteral("isDark")).toBool(), true);
+    QVERIFY(darkTokens.contains(QStringLiteral("canvas")));
+    QVERIFY(darkTokens.contains(QStringLiteral("surface")));
+    QVERIFY(darkTokens.contains(QStringLiteral("accent")));
+    QVERIFY(darkTokens.contains(QStringLiteral("danger")));
+    QVERIFY(darkTokens.contains(QStringLiteral("warning")));
+    QVERIFY(darkTokens.contains(QStringLiteral("success")));
+    if (auto* nav = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"))) {
+        QCOMPARE(nav->bgCanvas(), apptheme::tokens(true).canvas);
+        QVERIFY(nav->isDarkMode());
+    }
     QTRY_VERIFY(window.styleSheet().contains(
         apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
     QSettings settings = settingsstore::open();
@@ -399,6 +464,10 @@ void WindowTests::settingsScope()
     QVERIFY(!archiveAction->isEnabled());
     QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
     window.setThemeMode(QStringLiteral("system"));
+    QCoreApplication::processEvents();
+    if (auto* nav = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"))) {
+        QCOMPARE(nav->bgCanvas(), apptheme::tokens(apptheme::isDark()).canvas);
+    }
 }
 
 void WindowTests::commandPalette()
@@ -420,6 +489,19 @@ void WindowTests::commandPalette()
     QListWidget* list = palette->findChild<QListWidget*>(QStringLiteral("cmdPaletteList"));
     QVERIFY(search != nullptr && list != nullptr);
     QVERIFY(list->count() >= 12);
+    auto* card = palette->findChild<QFrame*>(QStringLiteral("cmdPaletteCard"));
+    QVERIFY(card != nullptr && card->styleSheet().isEmpty());
+    QVERIFY(qobject_cast<QGraphicsDropShadowEffect*>(card->graphicsEffect()) != nullptr);
+    QVERIFY(palette->layout() != nullptr && palette->layout()->contentsMargins().bottom() >= 12);
+    QCOMPARE(palette->windowOpacity(), 1.0);
+    bool foundHintRole = false;
+    for (QLabel* lbl : card->findChildren<QLabel*>()) {
+        if (lbl->property("role").toString() == QStringLiteral("mutedHint")) {
+            QVERIFY(lbl->styleSheet().isEmpty());
+            foundHintRole = true;
+        }
+    }
+    QVERIFY(foundHintRole);
     QTest::keyClick(search, Qt::Key_Escape);
     QTRY_VERIFY(window.findChild<QDialog*>(QStringLiteral("cmdPaletteDialog")) == nullptr);
 
@@ -490,7 +572,7 @@ void WindowTests::binaryReport()
     filter->setCurrentText(QString::fromUtf8("替换"));
     QCOMPARE(table->model()->rowCount(), 1);
 
-    QSignalSpy activated(&dialog, SIGNAL(differenceActivated(int)));
+    QSignalSpy activated(&dialog, &BinaryReportDialog::differenceActivated);
     QVERIFY(QMetaObject::invokeMethod(&dialog, "activateCurrentDifference",
                                       Q_ARG(QModelIndex, table->model()->index(0, 0))));
     QCOMPARE(activated.count(), 1);
@@ -917,7 +999,7 @@ void WindowTests::mergeDirtyGuard()
     const QString workspacePath = directory.filePath(QStringLiteral("clean-merge.bfcworkspace"));
     QString error;
     QVERIFY2(window.saveWorkspaceFile(workspacePath, &error), qPrintable(error));
-    QVERIFY(!tabs->tabText(mergeIndex).endsWith(QLatin1Char('*')));
+    QVERIFY(!tabs->tabText(mergeIndex).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     QPushButton* mergeButton = mergePage->findChild<QPushButton*>(QStringLiteral("mergeButton"));
     QPushButton* useLeft = mergePage->findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
@@ -925,7 +1007,7 @@ void WindowTests::mergeDirtyGuard()
     mergeButton->click();
     QTRY_VERIFY_WITH_TIMEOUT(useLeft->isEnabled(), 5000);
     useLeft->click();
-    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(mergeIndex).endsWith(QLatin1Char('*')), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(mergeIndex).endsWith(QString::fromUtf8(" \xE2\x97\x8F")), 2000);
 
     const int tabCount = tabs->count();
     nextMessageBox(QMessageBox::No);
@@ -1079,11 +1161,10 @@ void WindowTests::visualShowcase()
     CompareWindow window;
     window.resize(1240, 760);
     window.show();
-    QTest::qWait(250);
+    QTRY_VERIFY_WITH_TIMEOUT(window.isVisible(), 2000);
 
     const auto capture = [&](const QString& fileName) {
         QCoreApplication::processEvents();
-        QTest::qWait(180);
         QVERIFY(window.grab().save(QDir(outDir).filePath(fileName)));
     };
 
@@ -1101,7 +1182,8 @@ void WindowTests::visualShowcase()
     QAction* startAction = window.findChild<QAction*>(QStringLiteral("binaryStartAction"));
     QVERIFY(startAction != 0);
     startAction->trigger();
-    QTest::qWait(500);
+    auto* binStatus = window.findChild<QLabel*>(QStringLiteral("binaryStatusLabel"));
+    QTRY_VERIFY_WITH_TIMEOUT(binStatus == nullptr || !binStatus->text().contains(QStringLiteral("正在")), 5000);
     window.setThemeMode(QStringLiteral("light"));
     capture(QStringLiteral("03_binary_light.png"));
     window.setThemeMode(QStringLiteral("dark"));
@@ -1111,7 +1193,7 @@ void WindowTests::visualShowcase()
     window.setThemeMode(QStringLiteral("light"));
     window.launchWorkflow(QStringLiteral("text"));
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     textPage->findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(txtA);
     textPage->findChild<QComboBox*>(QStringLiteral("textRightPath"))->setCurrentText(txtB);
@@ -1121,7 +1203,7 @@ void WindowTests::visualShowcase()
 
     window.setThemeMode(QStringLiteral("dark"));
     window.launchWorkflow(QStringLiteral("text"));
-    auto* textPageDark = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPageDark = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPageDark != 0);
     textPageDark->findChild<QComboBox*>(QStringLiteral("textLeftPath"))->setCurrentText(txtA);
     textPageDark->findChild<QComboBox*>(QStringLiteral("textRightPath"))->setCurrentText(txtB);
@@ -1132,7 +1214,7 @@ void WindowTests::visualShowcase()
     // 4. Folder Compare Light & Dark
     window.setThemeMode(QStringLiteral("light"));
     window.launchWorkflow(QStringLiteral("folder"));
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->findChild<QLineEdit*>(QStringLiteral("folderLeftPath"))->setText(dirA);
     folderPage->findChild<QLineEdit*>(QStringLiteral("folderRightPath"))->setText(dirB);
@@ -1148,7 +1230,7 @@ void WindowTests::visualShowcase()
     settingsAction->trigger();
     SettingsDialog* settingsDlg = window.findChild<SettingsDialog*>(QStringLiteral("settingsDialog"));
     QTRY_VERIFY(settingsDlg != 0);
-    QTest::qWait(150);
+    QCoreApplication::processEvents();
     QVERIFY(settingsDlg->grab().save(QDir(outDir).filePath(QStringLiteral("09_settings_dark.png"))));
     settingsDlg->reject();
 
@@ -1163,12 +1245,10 @@ void WindowTests::clipboardCompare()
     window.showWorkbench();
     QCoreApplication::processEvents();
 
-    auto* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    auto* navigation = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"));
     QVERIFY(navigation != 0);
-    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
-    QVERIFY(navigation->rootObject() != 0);
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 12);
-    QObject* homeClipBtn = navigation->rootObject()->findChild<QObject*>(
+    QCOMPARE(navigation->property("workflowCount").toInt(), 12);
+    QObject* homeClipBtn = navigation->findChild<QObject*>(
         QStringLiteral("homeClipboardCompareButton"));
     QVERIFY(homeClipBtn != 0);
 
@@ -1189,7 +1269,7 @@ void WindowTests::clipboardCompare()
     QCoreApplication::processEvents();
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     QVERIFY(stack != 0);
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     QVERIFY(textPage->property("textClipboardMode").toBool());
     QVERIFY(textPage->property("textInlineEditing").toBool());
@@ -1350,7 +1430,7 @@ void WindowTests::u2ShellSkeletonRegression()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
 
     TitleBar* titleBar = window.findChild<TitleBar*>(QStringLiteral("mainTitleBar"));
-    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 38);
+    QVERIFY(titleBar != 0 && titleBar->isVisible() && titleBar->height() == 42);
     QCOMPARE(window.findChild<QToolBar*>(QStringLiteral("mainToolBar")), nullptr);
     QMenuBar* classicMenus = window.centralWidget()->findChild<QMenuBar*>(
         QStringLiteral("sessionMenuBar"), Qt::FindDirectChildrenOnly);
@@ -1465,7 +1545,7 @@ void WindowTests::folderChildLifecycle()
     auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
     auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(stack != 0 && tabs != 0);
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->setInputPath(false, leftDir);
     folderPage->setInputPath(true, rightDir);
@@ -1493,7 +1573,7 @@ void WindowTests::folderChildLifecycle()
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
     const int childAIdx = tabs->currentIndex();
-    auto* textA = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textA = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textA != 0);
     QTRY_VERIFY_WITH_TIMEOUT(!textA->isComparisonRunning(), 5000);
     QTRY_COMPARE(tabs->tabText(childAIdx), QStringLiteral("a.txt"));
@@ -1517,7 +1597,7 @@ void WindowTests::folderChildLifecycle()
     const int childOrphanIdx = tabs->currentIndex();
     QCOMPARE(tabs->tabText(childOrphanIdx), QStringLiteral("only_right.txt"));
     QVERIFY(tabs->tabToolTip(childOrphanIdx).contains(QString::fromUtf8("来自")));
-    auto* textOrphan = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textOrphan = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textOrphan != 0);
     auto* rightPreview = textOrphan->findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
     auto* leftPreview = textOrphan->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
@@ -1567,7 +1647,7 @@ void WindowTests::folderChildStepNavigation()
     QVERIFY(stack != 0 && tabs != 0 && nextAct != 0 && prevAct != 0 && parentAct != 0);
     QVERIFY(!nextAct->isEnabled() && !prevAct->isEnabled() && !parentAct->isEnabled());
 
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->setInputPath(false, leftDir);
     folderPage->setInputPath(true, rightDir);
@@ -1594,7 +1674,7 @@ void WindowTests::folderChildStepNavigation()
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
     QVERIFY(nextAct->isEnabled() && prevAct->isEnabled() && parentAct->isEnabled());
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
     QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("01_a.txt"));
@@ -1603,14 +1683,14 @@ void WindowTests::folderChildStepNavigation()
     nextAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    QVERIFY(qobject_cast<ImageCompareDialog*>(stack->currentWidget()) != 0);
+    QVERIFY(qobject_cast<ImageComparePage*>(stack->currentWidget()) != 0);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
 
     // Ctrl+M steps in-place Image -> Text.
     nextAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    auto* textB = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textB = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textB != 0);
     QTRY_VERIFY_WITH_TIMEOUT(!textB->isComparisonRunning(), 5000);
     QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("03_b.txt"));
@@ -1628,14 +1708,14 @@ void WindowTests::folderChildStepNavigation()
     nextMessageBox(QMessageBox::No);
     prevAct->trigger();
     QCoreApplication::processEvents();
-    QCOMPARE(qobject_cast<TextCompareDialog*>(stack->currentWidget()), textB);
+    QCOMPARE(qobject_cast<TextComparePage*>(stack->currentWidget()), textB);
     QVERIFY(tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("03_b.txt")));
 
     nextMessageBox(QMessageBox::Yes);
     prevAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    QVERIFY(qobject_cast<ImageCompareDialog*>(stack->currentWidget()) != 0);
+    QVERIFY(qobject_cast<ImageComparePage*>(stack->currentWidget()) != 0);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
 
     // Alt+Up returns to parent folder tab with 02_only.png selected.
@@ -1671,7 +1751,7 @@ void WindowTests::folderChildOrphanCopyAndNext()
     auto* copyLeftNext = window.findChild<QAction*>(QStringLiteral("copyToLeftNextAction"));
     QVERIFY(stack != 0 && tabs != 0 && copyRightNext != 0 && copyLeftNext != 0);
 
-    auto* folderPage = qobject_cast<FolderCompareDialog*>(stack->currentWidget());
+    auto* folderPage = qobject_cast<FolderComparePage*>(stack->currentWidget());
     QVERIFY(folderPage != 0);
     folderPage->setInputPath(false, leftDir);
     folderPage->setInputPath(true, rightDir);
@@ -1692,10 +1772,10 @@ void WindowTests::folderChildOrphanCopyAndNext()
     }
     QVERIFY(rowReg >= 0);
 
-    // Single-side .reg routes to readable TextCompareDialog with hatched empty left side.
+    // Single-side .reg routes to readable TextComparePage with hatched empty left side.
     emit results->doubleClicked(results->model()->index(rowReg, 1));
     QCoreApplication::processEvents();
-    auto* textPage = qobject_cast<TextCompareDialog*>(stack->currentWidget());
+    auto* textPage = qobject_cast<TextComparePage*>(stack->currentWidget());
     QVERIFY(textPage != 0);
     QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("01_only_right.reg"));
     auto* leftPreview = textPage->findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
@@ -1938,7 +2018,7 @@ void WindowTests::preferencesBusAndShortcuts()
         QVERIFY2(boundIds.contains(def.id), qPrintable(QStringLiteral("Unbound shortcut id: ") + def.id));
     }
 
-    // Verify mono font hot-refreshed on TextCompareDialog editor in win2.
+    // Verify mono font hot-refreshed on TextComparePage editor in win2.
     auto* textLeft = win2.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
     QVERIFY(textLeft != nullptr);
     QCOMPARE(textLeft->font().pointSize(), 14);

@@ -161,7 +161,7 @@ protected:
                 de->ignore();
                 return false;
             }
-            const bool moveIntent = (de->keyboardModifiers() & Qt::ShiftModifier) != 0;
+            const bool moveIntent = (de->modifiers() & Qt::ShiftModifier) != 0;
             de->setDropAction(moveIntent ? Qt::MoveAction : Qt::CopyAction);
             de->accept();
             return true;
@@ -173,7 +173,7 @@ protected:
                 de->ignore();
                 return false;
             }
-            const bool moveIntent = (de->keyboardModifiers() & Qt::ShiftModifier) != 0;
+            const bool moveIntent = (de->modifiers() & Qt::ShiftModifier) != 0;
             de->setDropAction(moveIntent ? Qt::MoveAction : Qt::CopyAction);
             de->accept();
             if (tokenOwner_ && onDropFn_) {
@@ -440,6 +440,83 @@ int FolderTreeController::selectOrphans(bool rightSide)
     if (ui_.statusLabel) {
         ui_.statusLabel->setText(
             text("已选中 %1 个%2孤立项。").arg(matched).arg(rightSide ? text("右侧") : text("左侧")));
+    }
+    emit copyButtonsUpdateRequested();
+    return matched;
+}
+
+int FolderTreeController::selectDifferences()
+{
+    if (!ui_.table || !ui_.table->selectionModel() || !model_) return 0;
+    ui_.table->clearSelection();
+    int matched = 0;
+    for (int r = 0; r < model_->rowCount(); ++r) {
+        const int idx = model_->index(r, 0).data(Qt::UserRole).toInt();
+        if (idx < 0 || idx >= entries_.size()) continue;
+        const foldercompare::FolderEntry& e = entries_.at(idx);
+        if (foldercompare::isDifferentStatus(e.status)) {
+            ui_.table->selectionModel()->select(
+                model_->index(r, 0),
+                QItemSelectionModel::Select | QItemSelectionModel::Rows);
+            ++matched;
+        }
+    }
+    if (ui_.statusLabel) {
+        ui_.statusLabel->setText(text("已选中 %1 个差异项。").arg(matched));
+    }
+    emit copyButtonsUpdateRequested();
+    return matched;
+}
+
+int FolderTreeController::selectAllNewer(qint64 tolMs, bool ignoreDst)
+{
+    if (!ui_.table || !ui_.table->selectionModel() || !model_) return 0;
+    ui_.table->clearSelection();
+    int matched = 0;
+    for (int r = 0; r < model_->rowCount(); ++r) {
+        const int idx = model_->index(r, 0).data(Qt::UserRole).toInt();
+        if (idx < 0 || idx >= entries_.size()) continue;
+        const foldercompare::FolderEntry& e = entries_.at(idx);
+        if (e.isDirectory) continue;
+        bool isNewer = (e.status == foldercompare::LeftNewer || e.status == foldercompare::RightNewer);
+        if (!isNewer && e.status == foldercompare::Different
+            && e.leftModifiedMs >= 0 && e.rightModifiedMs >= 0) {
+            const qint64 delta = foldercompare::effectiveTimeDeltaMs(
+                e.leftModifiedMs, e.rightModifiedMs, tolMs, ignoreDst);
+            isNewer = qAbs(delta) > tolMs;
+        }
+        if (isNewer) {
+            ui_.table->selectionModel()->select(
+                model_->index(r, 0),
+                QItemSelectionModel::Select | QItemSelectionModel::Rows);
+            ++matched;
+        }
+    }
+    if (ui_.statusLabel) {
+        ui_.statusLabel->setText(text("已选中 %1 个较新文件。").arg(matched));
+    }
+    emit copyButtonsUpdateRequested();
+    return matched;
+}
+
+int FolderTreeController::selectAllOrphans()
+{
+    if (!ui_.table || !ui_.table->selectionModel() || !model_) return 0;
+    ui_.table->clearSelection();
+    int matched = 0;
+    for (int r = 0; r < model_->rowCount(); ++r) {
+        const int idx = model_->index(r, 0).data(Qt::UserRole).toInt();
+        if (idx < 0 || idx >= entries_.size()) continue;
+        const foldercompare::FolderEntry& e = entries_.at(idx);
+        if (e.status == foldercompare::LeftOnly || e.status == foldercompare::RightOnly) {
+            ui_.table->selectionModel()->select(
+                model_->index(r, 0),
+                QItemSelectionModel::Select | QItemSelectionModel::Rows);
+            ++matched;
+        }
+    }
+    if (ui_.statusLabel) {
+        ui_.statusLabel->setText(text("已选中 %1 个孤立项。").arg(matched));
     }
     emit copyButtonsUpdateRequested();
     return matched;

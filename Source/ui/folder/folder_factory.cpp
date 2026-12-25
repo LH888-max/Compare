@@ -1,10 +1,32 @@
 #include "workflowfactory.h"
-#include "foldercomparedialog.h"
-#include "foldermergedialog.h"
+#include "foldercomparepage.h"
+#include "foldermergepage.h"
+
+#include <cmath>
 
 namespace workflowfactory {
 
 namespace {
+
+bool checkOptionalNonNegInt64(const QJsonObject& state,
+                              const char* key,
+                              double maxValue,
+                              const char* errorUtf8,
+                              QSet<QString>* expectedKeys,
+                              QString* error)
+{
+    const QString k = QString::fromLatin1(key);
+    const QJsonValue val = state.value(k);
+    if (val.isUndefined()) return true;
+    const double d = val.toDouble(-1.0);
+    if (!val.isDouble() || !std::isfinite(d) || std::floor(d) != d
+        || d < 0.0 || d > maxValue) {
+        if (error) *error = QString::fromUtf8(errorUtf8);
+        return false;
+    }
+    if (expectedKeys) expectedKeys->insert(k);
+    return true;
+}
 
 bool validateFolderState(const QString& workflowId, const QJsonObject& state, QString* error)
 {
@@ -25,7 +47,9 @@ bool validateFolderState(const QString& workflowId, const QJsonObject& state, QS
                                "folderIgnoreDstHour", "folderCompareRules",
                                "folderRulesIgnoreWs", "folderRulesIgnoreCase",
                                "folderRulesIgnoreEol", "folderRulesIgnoreComments",
-                               "folderExpandArchives", "folderSyncBackup"}) {
+                               "folderExpandArchives", "folderSyncBackup",
+                               "folderCompareAttributes", "folderCompareSymlinks",
+                               "folderCompareFileVersions", "folderIgnoreStructure"}) {
         if (!checkOptionalBool(state, optKey, "工作区文件夹隐藏/空目录选项参数无效。",
                                &expectedKeys, error)) {
             return false;
@@ -38,7 +62,19 @@ bool validateFolderState(const QString& workflowId, const QJsonObject& state, QS
         || !checkOptionalString(state, "folderRulesIgnoreRegex", 4096,
                                 "工作区文件夹不重要文本正则参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "folderSyncOperation", 0, 16,
-                             "工作区文件夹同步模式参数无效。", &expectedKeys, error)) {
+                             "工作区文件夹同步模式参数无效。", &expectedKeys, error)
+        || !checkOptionalNonNegInt64(state, "folderMinFileSizeBytes", 9007199254740991.0,
+                                     "工作区文件夹最小文件大小过滤参数无效。", &expectedKeys, error)
+        || !checkOptionalNonNegInt64(state, "folderMaxFileSizeBytes", 9007199254740991.0,
+                                     "工作区文件夹最大文件大小过滤参数无效。", &expectedKeys, error)
+        || !checkOptionalNonNegInt64(state, "folderMinModifiedMs", 253402300799999.0,
+                                     "工作区文件夹起始修改时间过滤参数无效。", &expectedKeys, error)
+        || !checkOptionalNonNegInt64(state, "folderMaxModifiedMs", 253402300799999.0,
+                                     "工作区文件夹截止修改时间过滤参数无效。", &expectedKeys, error)
+        || !checkOptionalInt(state, "folderAttrIncludeMask", 0, 65535,
+                             "工作区文件夹包含属性过滤参数无效。", &expectedKeys, error)
+        || !checkOptionalInt(state, "folderAttrExcludeMask", 0, 65535,
+                             "工作区文件夹排除属性过滤参数无效。", &expectedKeys, error)) {
         return false;
     }
     if (const QJsonValue ao = state.value(QStringLiteral("folderAlignmentOverrides")); !ao.isUndefined()) {
@@ -71,7 +107,7 @@ bool validateFolderMergeState(const QJsonObject& state, QString* error)
                               "工作区三方合并隐藏文件参数无效。", &expectedKeys, error)) {
         return false;
     }
-    return validateExactKeys(state, expectedKeys, QStringLiteral("foldermerge"), error);
+    return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kFolderMerge), error);
 }
 
 QWidget* makeFolderComparePage(bool syncFocused,
@@ -79,28 +115,28 @@ QWidget* makeFolderComparePage(bool syncFocused,
                                const workflowux::AppMenus& menus,
                                const HostBridge& bridge)
 {
-    auto* page = new FolderCompareDialog(parent, menus);
+    auto* page = new FolderComparePage(parent, menus);
     if (syncFocused) {
         page->setSyncFocusedMode(true);
     }
     if (bridge.receiver) {
         if (bridge.onOpenFilesRequested) {
             QObject::connect(
-                page, &FolderCompareDialog::openFilesRequested, bridge.receiver,
+                page, &FolderComparePage::openFilesRequested, bridge.receiver,
                 [page, cb = bridge.onOpenFilesRequested](const QString& l, const QString& r) {
                     cb(page, l, r);
                 });
         }
         if (bridge.onOpenAsTextRequested) {
             QObject::connect(
-                page, &FolderCompareDialog::openAsTextRequested, bridge.receiver,
+                page, &FolderComparePage::openAsTextRequested, bridge.receiver,
                 [page, cb = bridge.onOpenAsTextRequested](const QString& l, const QString& r) {
                     cb(page, l, r);
                 });
         }
         if (bridge.onFolderResultsReset) {
             QObject::connect(
-                page, &FolderCompareDialog::resultsReset, bridge.receiver,
+                page, &FolderComparePage::resultsReset, bridge.receiver,
                 [page, cb = bridge.onFolderResultsReset]() { cb(page); });
         }
     }
@@ -112,7 +148,7 @@ QWidget* makeFolderComparePage(bool syncFocused,
 QVector<WorkflowDescriptor> folderWorkflowDescriptors()
 {
     WorkflowDescriptor folder;
-    folder.id = QStringLiteral("folder");
+    folder.id = workflowid::id(workflowid::kFolder);
     folder.title = QString::fromUtf8("文件夹比较");
     folder.primaryFocusObjectName = QStringLiteral("folderLeftPath");
     folder.leftPathKey = QStringLiteral("folderLeftPath");
@@ -123,11 +159,11 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
         return makeFolderComparePage(false, parent, menus, bridge);
     };
     folder.validateState = [](const QJsonObject& state, QString* error) {
-        return validateFolderState(QStringLiteral("folder"), state, error);
+        return validateFolderState(workflowid::id(workflowid::kFolder), state, error);
     };
 
     WorkflowDescriptor sync = folder;
-    sync.id = QStringLiteral("foldersync");
+    sync.id = workflowid::id(workflowid::kFolderSync);
     sync.title = QString::fromUtf8("文件夹同步");
     sync.createPage = [](const QString&, const QString&,
                          QWidget* parent, const workflowux::AppMenus& menus,
@@ -135,11 +171,11 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
         return makeFolderComparePage(true, parent, menus, bridge);
     };
     sync.validateState = [](const QJsonObject& state, QString* error) {
-        return validateFolderState(QStringLiteral("foldersync"), state, error);
+        return validateFolderState(workflowid::id(workflowid::kFolderSync), state, error);
     };
 
     WorkflowDescriptor merge;
-    merge.id = QStringLiteral("foldermerge");
+    merge.id = workflowid::id(workflowid::kFolderMerge);
     merge.title = QString::fromUtf8("三方文件夹合并");
     merge.primaryFocusObjectName = QStringLiteral("folderMergeLeftPath");
     merge.leftPathKey = QStringLiteral("folderMergeLeftPath");
@@ -147,10 +183,10 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
     merge.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
                           const HostBridge& bridge) -> QWidget* {
-        auto* page = new FolderMergeDialog(QString(), initLeft, initRight, parent, menus);
+        auto* page = new FolderMergePage(QString(), initLeft, initRight, parent, menus);
         if (bridge.receiver && bridge.onOpenThreeWayMergeRequested) {
             QObject::connect(
-                page, &FolderMergeDialog::openTextMergeRequested, bridge.receiver,
+                page, &FolderMergePage::openTextMergeRequested, bridge.receiver,
                 [page, cb = bridge.onOpenThreeWayMergeRequested](
                     const QString& basePath, const QString& leftPath,
                     const QString& rightPath, const QString& outputPath,
@@ -160,7 +196,7 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
         }
         if (bridge.receiver && bridge.onOpenFilesRequested) {
             QObject::connect(
-                page, &FolderMergeDialog::openFilesRequested, bridge.receiver,
+                page, &FolderMergePage::openFilesRequested, bridge.receiver,
                 [page, cb = bridge.onOpenFilesRequested](
                     const QString& leftPath, const QString& rightPath) {
                     cb(page, leftPath, rightPath);

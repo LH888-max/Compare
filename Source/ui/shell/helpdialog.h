@@ -3,7 +3,9 @@
 
 #include <QDialog>
 
+class QEvent;
 class QTabWidget;
+class QTextBrowser;
 
 class HelpDialog : public QDialog {
     Q_OBJECT
@@ -21,12 +23,20 @@ public:
 
     static QString softwareInformationText();
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private slots:
     void copySoftwareInformation();
     void saveDiagnosticReport();
 
 private:
+    void refreshContent();
+
     QTabWidget* tabs_;
+    QTextBrowser* quickStartBrowser_ = nullptr;
+    QTextBrowser* shortcutsBrowser_ = nullptr;
+    QTextBrowser* aboutBrowser_ = nullptr;
 };
 
 #endif // HELPDIALOG_H

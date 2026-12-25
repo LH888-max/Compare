@@ -26,13 +26,14 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     taskHost_ = new comparetask::AsyncTaskHost(this);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(12, 12, 12, 12);
-    root->setSpacing(8);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(10);
 
     auto* hint = new QLabel(
         trUtf8("按文件掩码调用外部命令行程序，将任意格式预处理为纯文本后再比较（只读）。\n"
                "占位符：%s = 源文件路径；%t = 可选临时输出文件路径（省略 %t 时直接读取标准输出）。"),
         this);
+    hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
     root->addWidget(hint);
 
@@ -43,7 +44,8 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
     testBtn_ = new QPushButton(trUtf8("测试所选规则..."), this);
     auto* testBtn = testBtn_;
-    auto* presetBtn = new QPushButton(trUtf8("示例模板 ▾"), this);
+    auto* presetBtn = new QPushButton(trUtf8("示例模板"), this);
+    presetBtn->setProperty("menuButton", true);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : externalconverter::samplePresets()) {
         connect(presetMenu->addAction(preset.name), &QAction::triggered, this, [this, preset]() {
@@ -84,6 +86,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
     auto* okBtn = new QPushButton(trUtf8("保存"), this);
     okBtn->setObjectName(QStringLiteral("extConvSaveButton"));
+    okBtn->setProperty("primaryAction", true);
     okBtn->setDefault(true);
     btnRow->addWidget(cancelBtn);
     btnRow->addWidget(okBtn);

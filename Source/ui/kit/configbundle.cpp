@@ -10,6 +10,7 @@
 #include <QColor>
 #include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -38,7 +39,8 @@ const PaletteRoleName kPaletteRoles[] = {
     {apptheme::DiffColorRole::LeftOnly, "leftOnly"},
     {apptheme::DiffColorRole::RightOnly, "rightOnly"},
     {apptheme::DiffColorRole::Conflict, "conflict"},
-    {apptheme::DiffColorRole::MinorDiff, "minorDiff"}
+    {apptheme::DiffColorRole::MinorDiff, "minorDiff"},
+    {apptheme::DiffColorRole::Moved, "moved"}
 };
 
 QJsonObject exportPaletteBucket(bool dark)
@@ -270,15 +272,20 @@ bool loadBundleFile(const QString& path,
                     ImportSummary* summary,
                     QString* error)
 {
-    QFile file(path);
-    if (!file.exists() || !file.open(QIODevice::ReadOnly)) {
+    constexpr qint64 kMaxBundleBytes = 8ll * 1024ll * 1024ll;
+    QByteArray raw;
+    QString readErr;
+    if (!QFileInfo::exists(path)
+        || !atomicwriter::readBoundedFile(path, kMaxBundleBytes, &raw, &readErr)) {
         if (error) {
-            *error = text("无法打开配置包文件：") + path;
+            *error = readErr.isEmpty()
+                ? (text("无法打开配置包文件：") + path)
+                : (text("无法打开配置包文件：") + readErr);
         }
         return false;
     }
     QJsonParseError parseErr;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseErr);
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
         if (error) {
             *error = text("配置包 JSON 格式无效：") + parseErr.errorString();

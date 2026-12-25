@@ -1,4 +1,5 @@
 #include "semanticdiffmodel.h"
+#include "apptheme.h"
 
 #include <QBrush>
 #include <QColor>
@@ -204,32 +205,37 @@ QVariant SemanticDiffModel::data(const QModelIndex& idx, int role) const
         }
     }
     if (role == Qt::BackgroundRole) {
+        const apptheme::Tokens tk = apptheme::tokens(dark_);
+        auto tint = [&](const QColor& c) {
+            return QBrush(apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), dark_ ? 64 : 34), tk.surface));
+        };
         switch (n.status) {
         case semantic::DiffStatus::Modified:
-            return QBrush(dark_ ? QColor(88, 66, 24, 150) : QColor(255, 244, 206));
+            return tint(tk.warning);
         case semantic::DiffStatus::LeftOnly:
-            return QBrush(dark_ ? QColor(96, 40, 44, 150) : QColor(255, 232, 232));
+            return tint(tk.danger);
         case semantic::DiffStatus::RightOnly:
-            return QBrush(dark_ ? QColor(30, 82, 56, 150) : QColor(229, 247, 234));
+            return tint(tk.success);
         case semantic::DiffStatus::Equal:
             return QVariant();
         }
     }
     if (role == Qt::ForegroundRole) {
+        const apptheme::Tokens tk = apptheme::tokens(dark_);
         if (idx.column() == 1) {
             switch (n.status) {
             case semantic::DiffStatus::Modified:
-                return QBrush(dark_ ? QColor(255, 204, 102) : QColor(153, 84, 0));
+                return QBrush(tk.warning);
             case semantic::DiffStatus::LeftOnly:
-                return QBrush(dark_ ? QColor(255, 138, 138) : QColor(180, 35, 24));
+                return QBrush(tk.dangerText);
             case semantic::DiffStatus::RightOnly:
-                return QBrush(dark_ ? QColor(126, 231, 135) : QColor(24, 121, 78));
+                return QBrush(tk.success);
             case semantic::DiffStatus::Equal:
-                return QBrush(dark_ ? QColor(150, 156, 165) : QColor(115, 122, 132));
+                return QBrush(tk.textMuted);
             }
         }
         if (n.status == semantic::DiffStatus::Equal && idx.column() == 4) {
-            return QBrush(dark_ ? QColor(150, 156, 165) : QColor(115, 122, 132));
+            return QBrush(tk.textMuted);
         }
     }
     return QVariant();

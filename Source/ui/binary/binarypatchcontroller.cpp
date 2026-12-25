@@ -4,6 +4,7 @@
 #include "binaryreportdialog.h"
 #include "binarysession.h"
 #include "diffoverviewwidget.h"
+#include "formatutils.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
@@ -536,7 +537,7 @@ void BinaryPatchAndExportController::formatSearchOutcome(HexSearchBar* searchBar
 {
     if (canceled) {
         searchBar->setStatusMessage(text("已取消"));
-        if (statusOut) *statusOut = text("搜索已取消，已扫描 ") + BinaryCompareRunner::formatBytes(scanned);
+        if (statusOut) *statusOut = text("搜索已取消，已扫描 ") + formatutils::formatBytes(scanned, formatutils::ByteUnitStyle::Short);
     } else if (!ok) {
         searchBar->setStatusMessage(text("搜索失败"), true);
         if (statusOut) *statusOut = text("搜索失败：") + error;
@@ -567,7 +568,7 @@ void BinaryPatchAndExportController::formatReplaceOutcome(bool ok, bool canceled
 {
     if (shouldRecompareOut) *shouldRecompareOut = false;
     if (canceled) {
-        if (statusOut) *statusOut = text("全部替换已取消，原文件未修改；已处理 ") + BinaryCompareRunner::formatBytes(processed);
+        if (statusOut) *statusOut = text("全部替换已取消，原文件未修改；已处理 ") + formatutils::formatBytes(processed, formatutils::ByteUnitStyle::Short);
     } else if (!ok) {
         if (statusOut) *statusOut = text("全部替换失败，原文件未修改：") + error;
     } else if (replacements == 0) {
@@ -735,11 +736,11 @@ QString BinaryPatchAndExportController::applyShowBytes(DiffOverviewWidget* diffO
     *synchronizingScroll = false;
     diffOverview->setViewport(leftHex->firstOffset(), leftHex->visibleByteCount());
     const quint64 lineNumber = (logicalA / static_cast<quint64>(lineBytes)) + 1;
-    return text("当前差异：第 ") + QString::number(lineNumber)
-        + text(" 行，A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
-        + text("，B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
-        + text("，A 长度 ") + BinaryCompareRunner::formatBytes(range.lengthA)
-        + text("，B 长度 ") + BinaryCompareRunner::formatBytes(range.lengthB);
+    return text("差异：第 ") + QString::number(lineNumber)
+        + text(" 行 · A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
+        + text(" · B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
+        + text(" · ") + formatutils::formatBytes(range.lengthA, formatutils::ByteUnitStyle::Short)
+        + text(" / ") + formatutils::formatBytes(range.lengthB, formatutils::ByteUnitStyle::Short);
 }
 
 void BinaryPatchAndExportController::applyShowOffset(DiffOverviewWidget* diffOverview,

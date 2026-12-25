@@ -1,6 +1,7 @@
 #include "textpatchdialog.h"
-
+#include "apptheme.h"
 #include "texteditfile.h"
+#include "toggleswitch.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -9,6 +10,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -78,11 +80,16 @@ QString TextPatchDialog::generatedPatch() const
 void TextPatchDialog::setupExportUi()
 {
     auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(10);
 
-    auto* topRow = new QHBoxLayout;
-    topRow->addWidget(new QLabel(text("上下文行数："), this));
-    contextSpin_ = new QSpinBox(this);
+    auto* topCard = new QFrame(this);
+    topCard->setProperty("unifiedGroup", true);
+    auto* topRow = new QHBoxLayout(topCard);
+    topRow->setContentsMargins(12, 8, 12, 8);
+    topRow->setSpacing(8);
+    topRow->addWidget(new QLabel(text("上下文行数："), topCard));
+    contextSpin_ = new QSpinBox(topCard);
     contextSpin_->setObjectName(QStringLiteral("patchContextSpin"));
     contextSpin_->setRange(0, 20);
     contextSpin_->setValue(3);
@@ -90,18 +97,17 @@ void TextPatchDialog::setupExportUi()
             this, &TextPatchDialog::rebuildExportPreview);
     topRow->addWidget(contextSpin_);
 
-    exportSummaryLabel_ = new QLabel(this);
+    exportSummaryLabel_ = new QLabel(topCard);
     exportSummaryLabel_->setObjectName(QStringLiteral("patchExportSummaryLabel"));
+    exportSummaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     topRow->addWidget(exportSummaryLabel_, 1);
-    root->addLayout(topRow);
+    root->addWidget(topCard);
 
     exportPreviewEdit_ = new QPlainTextEdit(this);
     exportPreviewEdit_->setObjectName(QStringLiteral("patchExportPreviewEdit"));
     exportPreviewEdit_->setReadOnly(true);
     exportPreviewEdit_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    QFont mono = QFont(QStringLiteral("Consolas"));
-    mono.setStyleHint(QFont::Monospace);
-    exportPreviewEdit_->setFont(mono);
+    exportPreviewEdit_->setFont(apptheme::monoFont());
     root->addWidget(exportPreviewEdit_, 1);
 
     auto* bottomRow = new QHBoxLayout;
@@ -112,6 +118,7 @@ void TextPatchDialog::setupExportUi()
 
     auto* saveBtn = new QPushButton(text("保存为 .patch 文件..."), this);
     saveBtn->setObjectName(QStringLiteral("patchSaveFileButton"));
+    saveBtn->setProperty("primaryAction", true);
     saveBtn->setDefault(true);
     connect(saveBtn, &QPushButton::clicked, this, &TextPatchDialog::saveExportPatch);
     bottomRow->addWidget(saveBtn);
@@ -126,37 +133,44 @@ void TextPatchDialog::setupExportUi()
 void TextPatchDialog::setupApplyUi()
 {
     auto* root = new QVBoxLayout(this);
-    root->setSpacing(8);
+    root->setContentsMargins(16, 14, 16, 14);
+    root->setSpacing(10);
+
+    auto* configCard = new QFrame(this);
+    configCard->setProperty("unifiedGroup", true);
+    auto* configLay = new QVBoxLayout(configCard);
+    configLay->setContentsMargins(12, 10, 12, 10);
+    configLay->setSpacing(8);
 
     auto* fileRow = new QHBoxLayout;
-    fileRow->addWidget(new QLabel(text("补丁文件："), this));
-    patchFileEdit_ = new QLineEdit(this);
+    fileRow->addWidget(new QLabel(text("补丁文件："), configCard));
+    patchFileEdit_ = new QLineEdit(configCard);
     patchFileEdit_->setObjectName(QStringLiteral("patchSourcePathEdit"));
     patchFileEdit_->setPlaceholderText(text("选择 .patch / .diff 文件，或直接在下方粘贴补丁内容"));
     fileRow->addWidget(patchFileEdit_, 1);
-    auto* browseBtn = new QPushButton(text("浏览..."), this);
+    auto* browseBtn = new QPushButton(text("浏览..."), configCard);
     browseBtn->setObjectName(QStringLiteral("patchBrowseSourceButton"));
     connect(browseBtn, &QPushButton::clicked, this, &TextPatchDialog::browsePatchFile);
     fileRow->addWidget(browseBtn);
-    root->addLayout(fileRow);
+    configLay->addLayout(fileRow);
 
     auto* entryRow = new QHBoxLayout;
-    entryRow->addWidget(new QLabel(text("补丁条目："), this));
-    patchEntryCombo_ = new QComboBox(this);
+    entryRow->addWidget(new QLabel(text("补丁条目："), configCard));
+    patchEntryCombo_ = new QComboBox(configCard);
     patchEntryCombo_->setObjectName(QStringLiteral("patchEntryCombo"));
     connect(patchEntryCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &TextPatchDialog::parseAndPreviewPatch);
     entryRow->addWidget(patchEntryCombo_, 1);
 
-    reverseCheck_ = new QCheckBox(text("反向撤销补丁"), this);
+    reverseCheck_ = new ToggleSwitch(text("反向撤销补丁"), configCard);
     reverseCheck_->setObjectName(QStringLiteral("patchReverseCheck"));
     connect(reverseCheck_, &QCheckBox::toggled, this, &TextPatchDialog::parseAndPreviewPatch);
     entryRow->addWidget(reverseCheck_);
-    root->addLayout(entryRow);
+    configLay->addLayout(entryRow);
 
     auto* targetRow = new QHBoxLayout;
-    targetRow->addWidget(new QLabel(text("目标文件："), this));
-    targetSideCombo_ = new QComboBox(this);
+    targetRow->addWidget(new QLabel(text("目标文件："), configCard));
+    targetSideCombo_ = new QComboBox(configCard);
     targetSideCombo_->setObjectName(QStringLiteral("patchTargetSideCombo"));
     targetSideCombo_->addItem(text("左侧文件"), QStringLiteral("left"));
     targetSideCombo_->addItem(text("右侧文件"), QStringLiteral("right"));
@@ -165,25 +179,26 @@ void TextPatchDialog::setupApplyUi()
             this, &TextPatchDialog::refreshTargetPathForSelection);
     targetRow->addWidget(targetSideCombo_);
 
-    targetPathEdit_ = new QLineEdit(this);
+    targetPathEdit_ = new QLineEdit(configCard);
     targetPathEdit_->setObjectName(QStringLiteral("patchTargetPathEdit"));
     connect(targetPathEdit_, &QLineEdit::editingFinished,
             this, &TextPatchDialog::parseAndPreviewPatch);
     targetRow->addWidget(targetPathEdit_, 1);
 
-    targetBrowseButton_ = new QPushButton(text("选择..."), this);
+    targetBrowseButton_ = new QPushButton(text("选择..."), configCard);
     targetBrowseButton_->setObjectName(QStringLiteral("patchBrowseTargetButton"));
     connect(targetBrowseButton_, &QPushButton::clicked, this, &TextPatchDialog::browseTargetFile);
     targetRow->addWidget(targetBrowseButton_);
-    root->addLayout(targetRow);
+    configLay->addLayout(targetRow);
+    root->addWidget(configCard);
 
     auto* splitter = new QSplitter(Qt::Vertical, this);
+    splitter->setHandleWidth(4);
+    splitter->setChildrenCollapsible(false);
     patchInputEdit_ = new QPlainTextEdit(this);
     patchInputEdit_->setObjectName(QStringLiteral("patchInputEdit"));
     patchInputEdit_->setPlaceholderText(text("在此粘贴统一差异补丁（包含 --- / +++ / @@ ... @@ 区段）..."));
-    QFont mono = QFont(QStringLiteral("Consolas"));
-    mono.setStyleHint(QFont::Monospace);
-    patchInputEdit_->setFont(mono);
+    patchInputEdit_->setFont(apptheme::monoFont());
     connect(patchInputEdit_, &QPlainTextEdit::textChanged,
             this, &TextPatchDialog::parseAndPreviewPatch);
     splitter->addWidget(patchInputEdit_);
@@ -192,10 +207,18 @@ void TextPatchDialog::setupApplyUi()
     hunkTable_->setObjectName(QStringLiteral("patchHunkTable"));
     hunkTable_->setHorizontalHeaderLabels(
         {text("区段"), text("状态"), text("命中行"), text("说明")});
-    hunkTable_->horizontalHeader()->setStretchLastSection(true);
+    hunkTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
+    hunkTable_->setColumnWidth(0, 140);
+    hunkTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
+    hunkTable_->setColumnWidth(1, 88);
+    hunkTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+    hunkTable_->setColumnWidth(2, 76);
+    hunkTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
     hunkTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     hunkTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    hunkTable_->setAlternatingRowColors(true);
     hunkTable_->verticalHeader()->setVisible(false);
+    hunkTable_->verticalHeader()->setDefaultSectionSize(26);
     splitter->addWidget(hunkTable_);
     splitter->setStretchFactor(0, 3);
     splitter->setStretchFactor(1, 2);
@@ -203,12 +226,14 @@ void TextPatchDialog::setupApplyUi()
 
     applySummaryLabel_ = new QLabel(text("请载入或粘贴补丁以预览区段匹配状态。"), this);
     applySummaryLabel_->setObjectName(QStringLiteral("patchApplySummaryLabel"));
+    applySummaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     root->addWidget(applySummaryLabel_);
 
     auto* bottomRow = new QHBoxLayout;
     bottomRow->addStretch(1);
     applyButton_ = new QPushButton(text("应用并保存"), this);
     applyButton_->setObjectName(QStringLiteral("patchApplyConfirmButton"));
+    applyButton_->setProperty("primaryAction", true);
     applyButton_->setEnabled(false);
     connect(applyButton_, &QPushButton::clicked, this, &TextPatchDialog::applyPatchNow);
     bottomRow->addWidget(applyButton_);

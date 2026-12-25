@@ -125,6 +125,7 @@ public:
     bool clearManualAlignments(QString* statusOut);
     void clearManualAlignmentState();
     void maybeClearAlignForCompare();
+    bool shiftManualAlignmentsForEdit(bool rightSide, quint64 startLine, int lineDelta);
     void markAlign() const;
 
     // Find & replace
