@@ -52,9 +52,10 @@
 - **QSS `rgba`、DWM 与 Mica Alt 边界**：`apptheme_qss.cpp` 输出半透明分割线必须经 `toCssRgba()` 序列化（严禁直接对带 Alpha 的 `QColor` 调 `.name()`，否则会静默丢弃 Alpha 变成纯黑/纯白）；Win32 `DWMWA_BORDER_COLOR` 使用与窗口底色混合后的不透明等效色；Win11 Mica Alt 仅限顶栏/窗口帧，严禁渗入对比工作区。
 - **首页、自绘 `QColor` 与导出报告边界**：首页（`HomePageWidget`/`HomeSessionRail`/`HomeSessionDetailCard`/`HomeDropZone`）严禁硬编码底色、文字、边框与危险色，统一读取 `apptheme::tokens()` 与全局 QSS；首页确立**灰阶侧边栏（`bg.sidebar`）+ 纯净主内容区（`bg.surface`）**层次，禁用 12 色彩虹方框墙（4 个高频主工作流收敛为克制 Apple 蓝单色体系，8 个次要/合并工具收拢进 Unified 4×2 细分割线面板）；全 11 页左右路径 `A / B / 基准` 徽章统一为克制蓝/中性灰规范；所有 `paintEvent` / Model / Delegate 统一取 `apptheme::tokens()`、`apptheme::accentColor()`、`apptheme::diffColor()` 与 `apptheme::missingHatchBrush()`；无 UI 核心层导出报告（`htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp`）严守 A5 隔离，独立对齐本规范色值表。
 
-### 差异语义色规范
-- 使用**低饱和度柔和背景色**区分「新增 / 删除 / 修改 / 冲突」，配合精细的字符级高亮。
+### 差异语义色与视觉降噪规范
+- 使用**低饱和度柔和背景色**区分「新增 / 删除 / 修改 / 冲突」，配合精细的字符级高亮；当全屏出现高密度连续差异（如大面积不同的二进制/大文本）时，深浅双色背景饱和度必须保持克制不刺眼，确保长时间浏览不产生视觉疲劳。
 - **选中态与差异态解耦**：选中某行/某格时，差异高亮必须依然清晰可辨，严禁被选中背景色洗白或撞色。
+- **非纯色区分（色觉无障碍）**：差异类型严禁仅靠红/绿底色区分，必须辅以语义标记（如 `+` / `-` / `~` / `≠`、行首色条或状态图标）确保色弱用户也能一眼分辨。
 - 所有正文文字与背景对比度目标 **≥ 4.5:1**。
 
 ---
@@ -91,8 +92,9 @@
   - 对比正文 / Hex / 表格数字：等宽字体；**文件大小、行号、差异计数、偏移量、修改时间等数字必须等宽对齐/右对齐**（对应 `tabular-nums`）。
   - **DPI 字体单位**：Qt Widgets 全局 QSS 禁止对正文/状态栏/辅助提示硬编码 `px` 字号（避免 `150%` DPI 下不随系统缩放），统一继承应用字体或使用 `pt`。
 - **图标（SF Symbols 几何校准）**：全量 48 枚 SVG 图标统一 `1.5px` 光学校准圆头描边（`round` cap/join），重绘杂乱/老式图形（齿轮、软盘、尖角播放、文件夹加号、双箭头等），工具栏图标默认单色随主题适配，激活态采用柔和双色填充层次（Hierarchical Tint）。
-- **五态反馈与克制微交互**：所有可交互控件必须具备清晰的 `normal / hover / pressed / disabled / focus` 状态；`ToggleSwitch`、`SegmentedGroup`、浮层弹出与面板展开采用 `120–160ms OutCubic` 轻量缓动（`offscreen` 平台自动跳过动画保测试零延迟）。
-- **文案**：面向用户的提示统一简洁自然中文，不泄露内部实现术语。
+- **长路径中间省略（Middle Elide）**：路径展示标签、历史会话条目与面包屑在窄窗/分屏空间不足时，统一采用**中间省略**优先保住盘符与末尾文件名（如 `D:\...\d3dcompiler_47.dll`），严禁把文件名截断消失，且悬停 Tooltip 始终展示完整路径。
+- **五态反馈与克制微交互**：所有可交互控件必须具备清晰的 `normal / hover / pressed / disabled / focus` 状态；`ToggleSwitch`、`SegmentedGroup`、浮层弹出与面板展开采用 `120–160ms OutCubic` 轻量缓动（`offscreen` 平台自动跳过动画保测试零延迟）；常规操作完成/差异绕回等提示统一走非阻塞轻提示（`ToastWidget`/状态栏），禁用阻塞式提示弹窗。
+- **文案与报错**：面向用户的提示统一简洁自然中文，不泄露内部实现术语；错误提示按「发生了什么 + 原因 + 可执行下一步（如重试/另存为）」呈现。
 
 ---
 
