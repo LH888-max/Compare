@@ -126,9 +126,14 @@ try {
             }
         }
         'QmlLint' {
-            & cmake.exe --build $buildDir --target all_qmllint
-            if ($LASTEXITCODE -ne 0) {
-                throw "QML lint 失败，退出码 $LASTEXITCODE"
+            $qmlFiles = @(Get-ChildItem -LiteralPath (Join-Path $sourceDir 'compare_app') -Filter '*.qml' -File -ErrorAction SilentlyContinue)
+            if ($qmlFiles.Count -eq 0) {
+                Write-Output 'QMLLINT_SKIPPED_NO_QML_FILES'
+            } else {
+                & cmake.exe --build $buildDir --target all_qmllint
+                if ($LASTEXITCODE -ne 0) {
+                    throw "QML lint 失败，退出码 $LASTEXITCODE"
+                }
             }
         }
         'Install' {

@@ -36,7 +36,6 @@
 #include <QPainter>
 #include <QPen>
 #include <QPixmapCache>
-#include <QQuickWidget>
 #include <QShowEvent>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -746,9 +745,6 @@ void CompareWindow::applyStyle()
     setStyleSheet(qss);
     ensureNativeFrame();
     apptheme::refreshTopLevelFrames(dark);
-    if (auto* nav = qobject_cast<QQuickWidget*>(workbenchPage_)) {
-        nav->setClearColor(apptheme::tokens(dark).canvas);
-    }
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
     if (sessionTabs_) {
         for (int i = 0; i < sessionTabs_->count(); ++i) {

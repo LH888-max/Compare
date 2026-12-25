@@ -1,9 +1,9 @@
 #include "test_comparewindow.h"
+#include "homepagewidget.h"
 #include "settingsstore.h"
 
 #include <QDialogButtonBox>
 #include <QGraphicsDropShadowEffect>
-#include <QQuickWindow>
 #include <QScrollArea>
 
 void WindowTests::binaryProgress()
@@ -318,9 +318,8 @@ void WindowTests::helpContent()
 
     about->close();
     QCoreApplication::sendPostedEvents(about, QEvent::DeferredDelete);
-    QQuickWidget* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    auto* navigation = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"));
     QVERIFY(navigation != 0);
-    QVERIFY(navigation->rootObject() != 0);
     window.setThemeMode(QStringLiteral("light"));
     aboutAction->trigger();
     about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
@@ -446,9 +445,9 @@ void WindowTests::settingsScope()
     QVERIFY(darkTokens.contains(QStringLiteral("danger")));
     QVERIFY(darkTokens.contains(QStringLiteral("warning")));
     QVERIFY(darkTokens.contains(QStringLiteral("success")));
-    if (auto* nav = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"))) {
-        QVERIFY(nav->quickWindow() != nullptr);
-        QCOMPARE(nav->quickWindow()->color(), apptheme::tokens(true).canvas);
+    if (auto* nav = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"))) {
+        QCOMPARE(nav->bgCanvas(), apptheme::tokens(true).canvas);
+        QVERIFY(nav->isDarkMode());
     }
     QTRY_VERIFY(window.styleSheet().contains(
         apptheme::tokens(true).canvas.name(), Qt::CaseInsensitive));
@@ -466,9 +465,8 @@ void WindowTests::settingsScope()
     QVERIFY(archiveAction->toolTip().contains(QString::fromUtf8("设置中禁用")));
     window.setThemeMode(QStringLiteral("system"));
     QCoreApplication::processEvents();
-    if (auto* nav = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"))) {
-        QVERIFY(nav->quickWindow() != nullptr);
-        QCOMPARE(nav->quickWindow()->color(), apptheme::tokens(apptheme::isDark()).canvas);
+    if (auto* nav = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"))) {
+        QCOMPARE(nav->bgCanvas(), apptheme::tokens(apptheme::isDark()).canvas);
     }
 }
 
@@ -1247,12 +1245,10 @@ void WindowTests::clipboardCompare()
     window.showWorkbench();
     QCoreApplication::processEvents();
 
-    auto* navigation = window.findChild<QQuickWidget*>(QStringLiteral("workbenchPage"));
+    auto* navigation = window.findChild<HomePageWidget*>(QStringLiteral("workbenchPage"));
     QVERIFY(navigation != 0);
-    QTRY_COMPARE(navigation->status(), QQuickWidget::Ready);
-    QVERIFY(navigation->rootObject() != 0);
-    QCOMPARE(navigation->rootObject()->property("workflowCount").toInt(), 12);
-    QObject* homeClipBtn = navigation->rootObject()->findChild<QObject*>(
+    QCOMPARE(navigation->property("workflowCount").toInt(), 12);
+    QObject* homeClipBtn = navigation->findChild<QObject*>(
         QStringLiteral("homeClipboardCompareButton"));
     QVERIFY(homeClipBtn != 0);
 

@@ -6,7 +6,7 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| `compare_app/` | Qt Quick 现代主页、QML 导航与资源 |
+| `compare_app/` | 应用主入口与图标资源（纯 Qt Widgets，零 QtQuick/QML 运行时） |
 | `src/` | 6 层无 UI 核心库（9 业务子目录：`core`/`binary`/`text`/`folder`/`table`/`archive`/`media`/`platform`/`cli`；A5 守卫：`bfc_domain` → `bfc_io` → `bfc_algo_{core,media,platform}` → `bfc_execution` → `bfc_infrastructure` → `bfc_application`） |
 | `third_party/` | 纯源码静态编入的许可安全开源库（`xxHash`/`libxdiff`/`SQLite3`/`toml++`/`ryml`/`yyjson`/`lexbor`/`TagLib`/`libarchive`/`libxls` 等 12 库，零预编译二进制） |
 | `ui/` | 8 个物理隔离 UI 模块静态库（A6 守卫：`kit` / `binary` / `text` / `folder` / `table` / `image` / `viewers` / `shell`；10 个内嵌页统一命名 `*Page`） |

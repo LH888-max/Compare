@@ -70,14 +70,28 @@ $requiredFiles = @(
     'plugins\platforms\qwindows.dll',
     'plugins\styles\qmodernwindowsstyle.dll',
     'plugins\imageformats\qsvg.dll',
-    'plugins\iconengines\qsvgicon.dll',
-    'qml\QtQuick\qtquick2plugin.dll',
-    'qml\QtQml\qmlplugin.dll'
+    'plugins\iconengines\qsvgicon.dll'
 )
 foreach ($relativePath in $requiredFiles) {
     $requiredPath = Join-Path $resolvedRuntime $relativePath
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "运行包缺少关键运行时文件：$relativePath"
+    }
+}
+
+$forbiddenRuntimeItems = @(
+    'vc_redist.x64.exe',
+    'CompareLargeFileValidation.exe',
+    'Qt6Quick.dll',
+    'Qt6Qml.dll',
+    'd3dcompiler_47.dll',
+    'dxcompiler.dll',
+    'qml'
+)
+foreach ($forbidden in $forbiddenRuntimeItems) {
+    $forbiddenPath = Join-Path $resolvedRuntime $forbidden
+    if (Test-Path -LiteralPath $forbiddenPath) {
+        throw "运行包不应包含已瘦身剔除的冗余产物：$forbidden"
     }
 }
 

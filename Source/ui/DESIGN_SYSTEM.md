@@ -8,7 +8,7 @@
 
 - **第一性原理**：对比软件的舞台永远是**对比框本身**，工具和装饰必须退到幕后（对应 Apple 的 Clarity / Deference / Depth）。
 - **明确区分两个区域**：
-  - **QML 首页（入口 / 最近会话）**：负责第一眼精致感——适度留白、柔和明度层级、圆角分组卡片。
+  - **Apple 风格首页（`HomePageWidget` 入口 / 最近会话）**：纯 Qt Widgets 渲染，负责第一眼精致感——适度留白、柔和明度层级、圆角分组卡片、零 QtQuick/QML 运行时开销。
   - **11 类对比工作流页（文本 / 文件夹 / 表格 / 二进制 / 图片 / 查看器等）**：负责安静高效——高信息密度、极小顶栏占比、高频按钮一行直达。
 - **禁止的反模式**：
   - 禁止在对比工作页使用大留白、大字号、大圆角展示卡片（挤压可阅读行数）。
@@ -41,8 +41,8 @@
 | `status.success` | `#34C759` | `#30D158` | 校验通过、匹配一致与成功反馈 |
 
 ### 轻量三层 UI 样式架构与单一真源落地约束
-- **L1 · Design Tokens 真源与四端适配**：`apptheme` 按职责拆分为 `apptheme.cpp`（Token/调色盘/偏好缓存）、`apptheme_qss.cpp`（全局 QSS）、`apptheme_icons.cpp`（线性 SVG 图标）、`apptheme_win.cpp`（Win32 DWM 帧），由单一 Token 表派生四条渲染管线：`QPalette`、全局 QSS、QML `CompareWindow::themeTokens`（`QVariantMap`）以及自绘 `PaintTokens` / HTML CSS 辅助函数。
-- **Qt 6.8 平台底座统一**：经由单一入口 `apptheme::applyApplicationStyle(QApplication&)`（生产 `main.cpp` 与测试沙箱 `BfcUiTestApp` 共用）统一配置 `Fusion` 扁平样式基线、`styleHints()->setShowShortcutsInContextMenus(true)`（右键菜单显示快捷键）及 Qt 6.8 `styleHints()->setColorScheme(Dark/Light)` / `unsetColorScheme()`（切回 `Mode::System` 前必须先 `unsetColorScheme()` 并防递归重入）；QML 动效仅使用零 Shader 依赖的 `Behavior` / `NumberAnimation`（禁用需 GPU Shader 的 `QtQuick.Effects.MultiEffect`，保障 `QT_QUICK_BACKEND=software` 离屏 CI 零报错与零额外 DLL）。
+- **L1 · Design Tokens 真源与多端适配**：`apptheme` 按职责拆分为 `apptheme.cpp`（Token/调色盘/偏好缓存）、`apptheme_qss.cpp`（全局 QSS）、`apptheme_icons.cpp`（线性 SVG 图标）、`apptheme_win.cpp`（Win32 DWM 帧），由单一 Token 表派生 `QPalette`、全局 QSS、自绘 `PaintTokens` 与 HTML 报告 CSS。
+- **Qt 6.8 平台底座统一**：经由单一入口 `apptheme::applyApplicationStyle(QApplication&)`（生产 `main.cpp` 与测试沙箱 `BfcUiTestApp` 共用）统一配置 `Fusion` 扁平样式基线、`styleHints()->setShowShortcutsInContextMenus(true)`（右键菜单显示快捷键）及 Qt 6.8 `styleHints()->setColorScheme(Dark/Light)` / `unsetColorScheme()`（切回 `Mode::System` 前必须先 `unsetColorScheme()` 并防递归重入）；全站纯 Qt Widgets 零 QtQuick/QML 与零 GPU Shader 依赖，保障冷启动速度、安装包轻量化与离屏 CI 零报错。
 - **L2 · 语义角色属性契约**：业务页仅声明语义角色（`objectName` 或动态属性如 `role="dangerBanner"` / `keyCap` / `mutedHint`），视觉皮肤完全收敛到 `apptheme_qss.cpp`，实现“BC5 业务骨架”与“Apple 视觉皮肤”解耦；严禁在业务页手写局部 `setStyleSheet` 硬编码颜色、圆角或 `px` 字号，仅**运行时任意数据色块/字体实时预览**（如调色盘色块、图像吸管采样、设置页等宽字体预览）允许动态更新内容色/字体且边框圆角仍遵循全局 Token。
 - **L3 · 薄 UI 原语层与全局收口**：高频核心控件沉淀为 `bfc_ui_kit` 正规自绘原语（全部遵循零破坏契约）——包括：
   1. **`ToggleSwitch`（继承 `QCheckBox`）**：`36×20px` Apple 胶囊拨动开关 + `140ms OutCubic` 滑块平移（`offscreen` 跳过动画），天生兼容既有 `QCheckBox` 信号、`findChild<QCheckBox*>()` 与无障碍测试；
@@ -50,7 +50,7 @@
   3. **`EmptyStateOverlay`**：居中柔和图标圆角盒 + 主标题 + 次要提示 + 可选主操作按钮，统一取代各对比页正中的孤立裸灰字“尚未开始比较”；
   4. **`ColorSwatchWidget`、`apptheme::missingHatchBrush(bool dark)`、`apptheme::bookmarkColor(bool dark)`** 与**顶层 `QDialog` 深色原生标题栏全局自动钩子**。
 - **QSS `rgba`、DWM 与 Mica Alt 边界**：`apptheme_qss.cpp` 输出半透明分割线必须经 `toCssRgba()` 序列化（严禁直接对带 Alpha 的 `QColor` 调 `.name()`，否则会静默丢弃 Alpha 变成纯黑/纯白）；Win32 `DWMWA_BORDER_COLOR` 使用与窗口底色混合后的不透明等效色；Win11 Mica Alt 仅限顶栏/窗口帧，严禁渗入对比工作区。
-- **QML 主页、自绘 `QColor` 与导出报告边界**：QML 严禁硬编码底色、文字、边框与危险色，统一读取 `workspace.themeTokens`；首页确立**灰阶侧边栏（`bg.sidebar`）+ 纯净主内容区（`bg.surface`）**层次，禁用 WinUI 3 风格的左侧 `3px` 蓝色竖条与 12 色彩虹方框墙（4 个高频主工作流收敛为克制 Apple 蓝单色体系，8 个次要/合并工具收拢进 Unified 4×2 细分割线面板）；全 11 页左右路径 `A / B / 基准` 徽章统一为克制蓝/中性灰规范；所有 `paintEvent` / Model / Delegate 统一取 `apptheme::tokens()`、`apptheme::accentColor()`、`apptheme::diffColor()` 与 `apptheme::missingHatchBrush()`；无 UI 核心层导出报告（`htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp`）严守 A5 隔离，独立对齐本规范色值表。
+- **首页、自绘 `QColor` 与导出报告边界**：首页（`HomePageWidget`/`HomeSessionRail`/`HomeSessionDetailCard`/`HomeDropZone`）严禁硬编码底色、文字、边框与危险色，统一读取 `apptheme::tokens()` 与全局 QSS；首页确立**灰阶侧边栏（`bg.sidebar`）+ 纯净主内容区（`bg.surface`）**层次，禁用 12 色彩虹方框墙（4 个高频主工作流收敛为克制 Apple 蓝单色体系，8 个次要/合并工具收拢进 Unified 4×2 细分割线面板）；全 11 页左右路径 `A / B / 基准` 徽章统一为克制蓝/中性灰规范；所有 `paintEvent` / Model / Delegate 统一取 `apptheme::tokens()`、`apptheme::accentColor()`、`apptheme::diffColor()` 与 `apptheme::missingHatchBrush()`；无 UI 核心层导出报告（`htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp`）严守 A5 隔离，独立对齐本规范色值表。
 
 ### 差异语义色规范
 - 使用**低饱和度柔和背景色**区分「新增 / 删除 / 修改 / 冲突」，配合精细的字符级高亮。
@@ -80,7 +80,7 @@
   - 表格选中行 / 菜单项：`4px–6px`
   - 按钮 / 输入框 / 下拉框 / 悬浮 Tab：`6px–8px`
   - `SegmentedGroup` 容器 / 搜索条：`8px`（既有 `filterPill` 兼容契约不受破坏）
-  - 弹窗 / 浮层（`CmdPalette`、`ToastWidget`）/ 设置分组盒 / QML 首页卡片：`10px–14px`
+  - 弹窗 / 浮层（`CmdPalette`、`ToastWidget`）/ 设置分组盒 / 首页卡片：`10px–14px`
 
 ---
 
@@ -89,7 +89,7 @@
 - **字体**：
   - UI 字体：Windows 11 优先 `Segoe UI Variable Text` / `Segoe UI`（中文优雅回退 `Microsoft YaHei UI`），由 `configureApplicationFont` 统一配置；明确建立页面标题 / 分组标题 / 正文 / 辅助说明四级字重与灰度节奏。
   - 对比正文 / Hex / 表格数字：等宽字体；**文件大小、行号、差异计数、偏移量、修改时间等数字必须等宽对齐/右对齐**（对应 `tabular-nums`）。
-  - **DPI 字体单位**：Qt Widgets 全局 QSS 禁止对正文/状态栏/辅助提示硬编码 `px` 字号（避免 `150%` DPI 下不随系统缩放），统一继承应用字体或使用 `pt`；QML 主页正文取 `12px–13px`，标题取 `16px–22px`，最小辅助字号不低于 `11px`（淘汰 `10px` 过小字号）。
+  - **DPI 字体单位**：Qt Widgets 全局 QSS 禁止对正文/状态栏/辅助提示硬编码 `px` 字号（避免 `150%` DPI 下不随系统缩放），统一继承应用字体或使用 `pt`。
 - **图标（SF Symbols 几何校准）**：全量 48 枚 SVG 图标统一 `1.5px` 光学校准圆头描边（`round` cap/join），重绘杂乱/老式图形（齿轮、软盘、尖角播放、文件夹加号、双箭头等），工具栏图标默认单色随主题适配，激活态采用柔和双色填充层次（Hierarchical Tint）。
 - **五态反馈与克制微交互**：所有可交互控件必须具备清晰的 `normal / hover / pressed / disabled / focus` 状态；`ToggleSwitch`、`SegmentedGroup`、浮层弹出与面板展开采用 `120–160ms OutCubic` 轻量缓动（`offscreen` 平台自动跳过动画保测试零延迟）。
 - **文案**：面向用户的提示统一简洁自然中文，不泄露内部实现术语。
@@ -98,7 +98,7 @@
 
 ## 6. 落地与验收检查清单
 
-- [ ] 新配色、语义状态色与圆角均收敛在 `apptheme` / `PreferencesBus` / QML `themeTokens`，无页面级硬编码散落色值或旧 Tailwind/Slate `QColor`。
+- [ ] 新配色、语义状态色与圆角均收敛在 `apptheme` / `PreferencesBus`，无页面级硬编码散落色值或旧 Tailwind/Slate `QColor`。
 - [ ] `apptheme` 样式表拆分与全部改动文件严守 `≤ 1,200` 行、`.h ≤ 300` 行及 7 大类聚合 `≤ 2,500` 行门禁红线，既有控件 `objectName` 与自动化测试契约零破坏。
 - [ ] 浅色、深色双主题实窗检查：对比框屏占比高、顶栏紧凑、差异格高亮清晰、选中态不洗白。
 - [ ] 每次实窗截屏与 `100%` / `150%` DPI 检查前均动态读取当前电脑真实物理屏幕与工作区尺寸，测试窗口最大物理尺寸绝不超过实测物理屏，核查表头、路径、Tab、状态栏、设置页无截断。

@@ -92,8 +92,6 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QWindow>
-#include <QQuickItem>
-#include <QQuickWidget>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QShortcut>
@@ -103,22 +101,6 @@
 #endif
 
 namespace windowtest {
-
-inline QQuickItem* findQuickItem(QQuickItem* root, const QString& objectName)
-{
-    if (!root) {
-        return 0;
-    }
-    if (root->objectName() == objectName) {
-        return root;
-    }
-    for (QQuickItem* child : root->childItems()) {
-        if (QQuickItem* match = findQuickItem(child, objectName)) {
-            return match;
-        }
-    }
-    return 0;
-}
 
 inline void nextMessageBox(QMessageBox::StandardButton button,
                              QString* title = 0,
@@ -195,7 +177,6 @@ inline bool sendUrlDrop(QWidget* target, const QList<QUrl>& urls)
 
 } // namespace windowtest
 
-using windowtest::findQuickItem;
 using windowtest::nextMessageBox;
 using windowtest::writeTestFile;
 using windowtest::sendDrop;

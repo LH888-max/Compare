@@ -120,24 +120,6 @@ Report 'Qt 6.8+ (<7.0) MSVC2022 x64' $qtReady $(if ($qtPrefix) { "{0}; version={
 $core5Compat = if ($qtPrefix) { Join-Path $qtPrefix 'lib\cmake\Qt6Core5Compat\Qt6Core5CompatConfig.cmake' } else { $null }
 Report 'Qt 6 Core5Compat' ($core5Compat -and (Test-Path -LiteralPath $core5Compat)) $(if ($core5Compat) { $core5Compat } else { 'A Qt 6.8 prefix was not found' })
 
-$quickComponents = @(
-    'Qt6Qml\Qt6QmlConfig.cmake',
-    'Qt6Quick\Qt6QuickConfig.cmake',
-    'Qt6QuickControls2\Qt6QuickControls2Config.cmake',
-    'Qt6QuickWidgets\Qt6QuickWidgetsConfig.cmake',
-    'Qt6ShaderTools\Qt6ShaderToolsConfig.cmake'
-)
-$missingQuickComponents = @($quickComponents | Where-Object {
-    -not $qtPrefix -or -not (Test-Path -LiteralPath (Join-Path $qtPrefix (Join-Path 'lib\cmake' $_)))
-})
-Report 'Qt Quick/QML toolchain' ($missingQuickComponents.Count -eq 0) $(
-    if ($qtPrefix) {
-        if ($missingQuickComponents.Count -eq 0) { $qtPrefix } else { $missingQuickComponents -join ', ' }
-    } else {
-        'A Qt 6.8 prefix was not found'
-    }
-)
-
 $windeployqt = if ($qtPrefix) { Join-Path $qtPrefix 'bin\windeployqt.exe' } else { $null }
 Report 'Qt deployment tool' ($windeployqt -and (Test-Path -LiteralPath $windeployqt)) $(if ($windeployqt) { $windeployqt } else { 'A Qt 6.8 prefix was not found' })
 

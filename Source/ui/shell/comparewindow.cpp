@@ -6,6 +6,7 @@
 #include "externalchangebanner.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
+#include "homepagewidget.h"
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
@@ -31,10 +32,6 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
-#include <QQmlContext>
-#include <QQmlEngine>
-#include <QQuickStyle>
-#include <QQuickWidget>
 #include <QScreen>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -79,8 +76,6 @@ CompareWindow::CompareWindow(QWidget* parent)
       statusRestoreTimer_(new QTimer(this))
 {
     qApp->installEventFilter(this);
-    static const bool quickStyleConfigured = (QQuickStyle::setStyle(QStringLiteral("Basic")), true);
-    Q_UNUSED(quickStyleConfigured);
     static const bool workflowsRegistered = []() {
         workflowfactory::registerWorkflows(workflowfactory::binaryWorkflowDescriptors());
         workflowfactory::registerWorkflows(workflowfactory::folderWorkflowDescriptors());
@@ -150,19 +145,6 @@ CompareWindow::~CompareWindow()
         }
     }
     if (workbenchPage_) {
-        if (auto* selfQuick = qobject_cast<QQuickWidget*>(workbenchPage_)) {
-            if (selfQuick->rootContext()) {
-                selfQuick->rootContext()->setContextProperty(QStringLiteral("workspace"), nullptr);
-            }
-            selfQuick->setSource(QUrl());
-        }
-        const auto quickWidgets = workbenchPage_->findChildren<QQuickWidget*>();
-        for (QQuickWidget* qw : quickWidgets) {
-            if (qw->rootContext()) {
-                qw->rootContext()->setContextProperty(QStringLiteral("workspace"), nullptr);
-            }
-            qw->setSource(QUrl());
-        }
         if (workflowStack_) {
             workflowStack_->removeWidget(workbenchPage_);
         }
@@ -345,15 +327,7 @@ void CompareWindow::initWorkspaceShell()
             externalChangeBanner_->hideForSessionSwitch(isOnWorkflowPage() ? store_->activeSessionId() : QString());
         }
     });
-    auto* navigation = new QQuickWidget(workflowStack_);
-    navigation->setObjectName(text("modernNavigation"));
-    navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    navigation->setClearColor(apptheme::tokens(apptheme::isDark()).canvas);
-    navigation->engine()->addImageProvider(QStringLiteral("themeicon"), apptheme::createIconProvider());
-    navigation->rootContext()->setContextProperty(QStringLiteral("workspace"), this);
-    navigation->rootContext()->setContextProperty(
-        QStringLiteral("applicationVersion"), QStringLiteral(BINARY_FILE_COMPARER_VERSION));
-    navigation->setSource(QUrl(QStringLiteral("qrc:/modern/ModernNavigation.qml")));
+    auto* navigation = new HomePageWidget(this, workflowStack_);
     workbenchPage_ = navigation;
     workbenchPage_->setObjectName(text("workbenchPage"));
     workflowStack_->addWidget(workbenchPage_);

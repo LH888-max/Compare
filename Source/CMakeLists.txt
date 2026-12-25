@@ -97,7 +97,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
 find_package(Qt6 6.8...<7.0 REQUIRED COMPONENTS
-    Core Core5Compat Gui PrintSupport Qml Quick QuickControls2 QuickWidgets Svg Test Widgets ZlibPrivate)
+    Core Core5Compat Gui PrintSupport Svg Test Widgets ZlibPrivate)
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
@@ -716,7 +716,7 @@ target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_ui_kit PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_ui_kit
     PUBLIC bfc_application Qt6::Widgets
-    PRIVATE Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg
+    PRIVATE Qt6::PrintSupport Qt6::Svg
 )
 
 add_library(bfc_ui_binary STATIC
@@ -938,6 +938,14 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow_events.cpp
     ui/shell/folderchildnavigator.cpp
     ui/shell/folderchildnavigator.h
+    ui/shell/homedropzone.cpp
+    ui/shell/homedropzone.h
+    ui/shell/homepagewidget.cpp
+    ui/shell/homepagewidget.h
+    ui/shell/homesessiondetailcard.cpp
+    ui/shell/homesessiondetailcard.h
+    ui/shell/homesessionrail.cpp
+    ui/shell/homesessionrail.h
     ui/shell/tabsessionstore.cpp
     ui/shell/tabsessionstore.h
     ui/shell/windowdroprouter.cpp
@@ -964,10 +972,6 @@ target_link_libraries(bfc_shell
         bfc_ui_image
         bfc_ui_viewers
         Qt6::PrintSupport
-        Qt6::Qml
-        Qt6::Quick
-        Qt6::QuickControls2
-        Qt6::QuickWidgets
         Qt6::Svg
 )
 
@@ -987,36 +991,9 @@ qt_add_executable(Compare WIN32
 )
 target_link_libraries(Compare PRIVATE
     bfc_shell
-    Qt6::Qml
-    Qt6::Quick
-    Qt6::QuickControls2
-    Qt6::QuickWidgets
 )
 target_compile_options(Compare PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(Compare PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
-
-set_source_files_properties(compare_app/ModernNavigation.qml PROPERTIES
-    QT_RESOURCE_ALIAS ModernNavigation.qml
-)
-set_source_files_properties(compare_app/HomeSessionRail.qml PROPERTIES
-    QT_RESOURCE_ALIAS HomeSessionRail.qml
-)
-set_source_files_properties(compare_app/HomeSessionDetailCard.qml PROPERTIES
-    QT_RESOURCE_ALIAS HomeSessionDetailCard.qml
-)
-set_source_files_properties(compare_app/HomeDropZone.qml PROPERTIES
-    QT_RESOURCE_ALIAS HomeDropZone.qml
-)
-qt_add_qml_module(Compare
-    URI Compare.Modern
-    VERSION 1.0
-    QML_FILES
-        compare_app/ModernNavigation.qml
-        compare_app/HomeSessionRail.qml
-        compare_app/HomeSessionDetailCard.qml
-        compare_app/HomeDropZone.qml
-    RESOURCE_PREFIX /qt/qml
-)
 
 include(GNUInstallDirs)
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
@@ -1126,11 +1103,17 @@ install(FILES src/third_party/libarchive/deps/xz/COPYING.0BSD
 install(FILES licenses/libxls-BSD-2-Clause.txt
     DESTINATION licenses
 )
-qt_generate_deploy_qml_app_script(
+qt_generate_deploy_app_script(
     TARGET Compare
     OUTPUT_SCRIPT deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
-    DEPLOY_TOOL_OPTIONS --no-patchqt
+    DEPLOY_TOOL_OPTIONS
+        --no-patchqt
+        --no-compiler-runtime
+        --no-opengl-sw
+        --no-system-d3d-compiler
+        --no-system-dxc-compiler
+        --translations zh_CN
 )
 install(SCRIPT ${deploy_script})
 
@@ -1141,8 +1124,16 @@ set_target_properties(performance_benchmark PROPERTIES
     OUTPUT_NAME CompareLargeFileValidation
 )
 bfc_assert_no_forbidden_deps(performance_benchmark FORBIDDEN Qt6::Gui Qt6::GuiPrivate bfc_algo_media bfc_algo_platform ${BFC_UI_AND_QML_DEPS} bfc_qxlsx)
-install(TARGETS performance_benchmark RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES tools/run_large_file.ps1 DESTINATION validation)
+install(TARGETS performance_benchmark
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    COMPONENT benchmark
+    EXCLUDE_FROM_ALL
+)
+install(FILES tools/run_large_file.ps1
+    DESTINATION validation
+    COMPONENT benchmark
+    EXCLUDE_FROM_ALL
+)
 install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
 
 if(BFC_ENABLE_PCH)
@@ -1376,8 +1367,7 @@ target_sources(test_comparewindow_ui PRIVATE
     tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp
     compare_app/compare_resources.qrc)
 target_link_libraries(test_comparewindow_ui PRIVATE
-    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
-    Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
 target_include_directories(test_comparewindow_ui PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
@@ -1396,7 +1386,7 @@ add_bfc_test(tests/t3_shell/compare_window_ui_tests test_shell_e2e shell_e2e bfc
 target_sources(test_shell_e2e PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_shell_e2e PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers
-    bfc_qxlsx Qt6::QuickWidgets Qt6::Quick Qt6::Qml)
+    bfc_qxlsx)
 target_include_directories(test_shell_e2e PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"

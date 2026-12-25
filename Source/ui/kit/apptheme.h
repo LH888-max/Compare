@@ -15,7 +15,6 @@
 #include <QVector>
 
 class QApplication;
-class QQmlImageProviderBase;
 class QWidget;
 
 namespace apptheme {
@@ -236,7 +235,6 @@ QPixmap renderIcon(const QString& name,
                    const QSize& size,
                    const QColor& color,
                    qreal dpr = 1.0);
-QQmlImageProviderBase* createIconProvider();
 
 } // namespace apptheme
 

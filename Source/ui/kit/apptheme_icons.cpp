@@ -4,7 +4,6 @@
 #include <QIconEngine>
 #include <QPainter>
 #include <QPixmapCache>
-#include <QQuickImageProvider>
 #include <QSvgRenderer>
 #include <utility>
 
@@ -454,38 +453,6 @@ private:
     QColor tint_;
 };
 
-class ThemeIconProvider : public QQuickImageProvider {
-public:
-    ThemeIconProvider()
-        : QQuickImageProvider(QQuickImageProvider::Pixmap)
-    {
-    }
-
-    QPixmap requestPixmap(const QString& id, QSize* size, const QSize& requestedSize) override
-    {
-        const QStringList parts = id.split(QLatin1Char('/'));
-        const QString name = parts.value(0);
-        QColor color;
-        if (parts.size() >= 2 && !parts.at(1).isEmpty()) {
-            const QString rawColor = parts.at(1).startsWith(QLatin1Char('#'))
-                ? parts.at(1)
-                : QLatin1Char('#') + parts.at(1);
-            color = QColor(rawColor);
-        }
-        if (!color.isValid()) {
-            color = tokens(isDark()).textPrimary;
-        }
-        const QSize target = requestedSize.isValid() && !requestedSize.isEmpty()
-            ? requestedSize
-            : QSize(24, 24);
-        if (size) {
-            *size = target;
-        }
-        const qreal dpr = qApp ? qApp->devicePixelRatio() : 1.0;
-        return renderIcon(name, target, color, dpr);
-    }
-};
-
 } // namespace
 
 QString iconName(IconId id)
@@ -570,11 +537,6 @@ QIcon icon(IconId id, const QColor& tint)
 QIcon iconForName(const QString& name, const QColor& tint)
 {
     return QIcon(new SvgIconEngine(name, tint));
-}
-
-QQmlImageProviderBase* createIconProvider()
-{
-    return new ThemeIconProvider();
 }
 
 } // namespace apptheme
