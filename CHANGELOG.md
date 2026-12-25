@@ -4,6 +4,28 @@
 
 ---
 
+## v7.9.0（2026-12-25 · 构建号 `20261225_201500` · Tag `v7.9.0`）
+
+> 主题：**BC5 无缝手感统一、100% 纯 Apple 精修、本地高频闭环与极致瘦身版（四批完整交付 · 全 11 页工具栏统一 + Apple 分 Tab `SessionRulesDialog` · 纯 Qt Widgets Apple 主页卸载全部 QML/QtQuick/D3D 使绿色包瘦身约 `-65%` · 文本双栏代码缩略图 Minimap · 主窗口多标签左右分屏 Split View · Win11 Sparse MSIX 一级右键菜单设置卡 · 文件夹平铺/外部导出/打开方式 · 扩展 7 编码 + 无损 `Windows-1252` 写回 · 外部文件修改检测横幅 · 全可点击表面 100%/150% DPI 机审+视觉 0 P0/0 P1 · 独立只读对抗审查 20 项发现清零）**
+
+- **全 11 页 UI 统一与纯 Apple 精修（Batch 1：`Source/ui/`）**：
+  - 统一全 11 类工作流单行紧凑工具栏 4 段秩序与文案；沉淀 Apple 风格分 Tab `SessionRulesDialog` 取代旧式下砸抽屉；
+  - 文本页路径栏下方升级为 20px 可点击元信息条（时间 · 大小 · 语言▾ · 编码▾ · LF/CRLF）；全 11 类工作流 100% 覆盖 `EmptyStateOverlay`（含毛玻璃底衬与精确双行换行）；图像比较支持侧栏一键折叠；
+  - 全仓 45+ 处规则与弹窗开关升级 `ToggleSwitch`；标签栏升级 13px 图标 + 柔和圆点 `●` + 中键关闭；文件夹图标接入 `formatregistry` 单一真源；`DropOverlay` 支持三方合并三区拖拽；清零 UI 硬编码色值与固定尺寸。
+- **纯本地高频功能闭环（Batch 2：`Source/src/` + `Source/ui/`）**：
+  - 文本编码扩充 `Shift-JIS`、`Big5`、`EUC-KR`、`ISO-8859-1`、`UTF-32 LE/BE`，放开 `Windows-1252` 无损编辑写回并在 `AtomicDocumentWriter` 全通道前置不可表示字符检查，杜绝静默降级 `?`；
+  - 文件夹比较补齐 **忽略目录结构（Flatten 平铺视图，同路径优先确定性配对 + 跨目录精确复制/移动）**、**复制/移动到外部文件夹（保留目录结构或平铺导出并防重名覆盖与日志冲突）** 及 Win32 `SHOpenWithDialog` **外部程序打开（Open With）**；
+  - 新增窗口切回外部文件修改检测与顶部柔和横幅 `ExternalChangeBanner`（支持一键重载/忽略、自有单侧保存刷新基线、含 `#`/`!` 合法本地路径、非活动标签切换与分屏副标签检测）。
+- **纯 Qt Widgets Apple 主页与包体极致瘦身（Batch 3：`Source/ui/shell/` + `Source/CMakeLists.txt`）**：
+  - 将原 4 文件 QML 主页 1:1 重写为纯 Qt Widgets Apple 主页（`HomePageWidget`/`HomeSessionRail`/`HomeSessionDetailCard`/`HomeDropZone`，支持就地选中更新保双击与焦点、中间省略长路径 `ElidedPathLabel`），彻底删除 `QtQuick`/`QtQml`/`QtQuickControls2`/`QtQuickWidgets`/`d3dcompiler_47`/`dxcompiler` 依赖，并将 `vc_redist.x64.exe` 与压测工具移出绿色便携目录 `Compare/`，实现绿色便携包体 **~`-65%` 瘦身（`~127 MiB → ~44 MiB`）**。
+- **高阶交互、Win11 一级右键、全表面巡检与独立对抗审查（Batch 4 & Audit）**：
+  - 文本比较新增双栏可选 **代码缩略图（`TextMinimapWidget`）**（直接绘制全量 `diffMarks_` 杜绝大文件漏标、半透明视口透镜与点击/拖拽定位、会话持久化）；
+  - 主窗口新增 **同窗多标签左右分屏（`SplitSessionView`）**（标签右键/命令面板一键分屏、50/50 布局、聚焦副屏 `Ctrl+S`/`F5` 与分屏区域 `DropOverlay` 精准定位）；
+  - 修复 `AppxManifest.xml` `TargetDeviceFamily MinVersion="10.0.19041.0"` 与 `bump_version.ps1` 锚定校验，在设置集成页新增 **资源管理器与 Win11 一级右键菜单（ClassicCom / SparseMsix / 卸载）** 卡片（支持无 `pwsh` 机器自动回退系统 PowerShell 并即时响应取消）；`SmoothScroll` 同步原生显示器刷新率（60–240 Hz）；
+  - 新增 `WindowTests::splitViewAndUiSurfaceAudit` 遍历全可点击表面并运行 `bfctest::auditWidgetTree()`（0 违规）与 100%/150% DPI 真字体视觉审验（0 P0 / 0 P1）；独立只读对抗审查定位 2 P0 / 9 P1 / 9 P2 共 20 项缺陷并全部修复固化单测。
+
+---
+
 ## v7.8.0（2026-12-25 · 构建号 `20261225_171500` · Tag `v7.8.0`）
 
 > 主题：**格式广度、专业对比维度与极限性能版（四轨并行自研 + 许可安全静态开源库融合 · 原生 Win32 文件夹引擎 10.9× 提速 · `.xls`/`.pptx`/`.odt`/`.rtf`/复杂 PDF 坐标重排 · 纯 `libarchive` 加密 ZIP 解密 · 图像单通道与感知色差 · 独立只读对抗审查 11 项发现清零 · `70/70` CTest · `43/43` T1 ASan · `4/4` QmlLint · `23/23` 自检 · `26` 棘轮/下限 · `21/21` 重构总账 · `1,518` 畸形 + `66` 工作流对 + `7` 超大样本全绿）**

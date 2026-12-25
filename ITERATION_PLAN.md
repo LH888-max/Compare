@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2026-12-25 · 当前正式基线：**`v7.8.0`**（构建号 `20261225_171500`，Tag `v7.8.0`）
+> 更新日期：2026-12-25 · 当前正式基线：**`v7.9.0`**（构建号 `20261225_201500`，Tag `v7.9.0`）
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 已发布里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -8,22 +8,21 @@
 ## 1. 产品定位与边界
 
 - **定位**：纯本地文件/文件夹/表格/二进制/图像/归档/PE/注册表/媒体对比、合并与同步（**不做**远程、FTP/SFTP/WebDAV、VFS、云盘与 VCS）。
-- **路线**：守住 `C++20 + C（静态开源库）+ Qt 6` 极致轻量本体，依托 A5/A6 物理隔离按 **“算法/架构轨” ↔ “UI/交互轨”** 交替推进，保持 >100 GB 有界流式、零数据损坏与全中文 Apple 桌面体验。
+- **路线**：守住 `C++20 + C（静态开源库）+ Qt 6` 纯 Qt Widgets 极致轻量本体，依托 A5/A6 物理隔离按 **“算法/架构轨” ↔ “UI/交互轨”** 交替推进，保持 >100 GB 有界流式、零数据损坏与全中文 Apple 桌面体验。
 
 ---
 
-## 2. 后续迭代规划（`v7.9.0 → v8.0.0`）
+## 2. 后续迭代规划（`v8.0.0+`）
 
-| 版本 | 主攻轨道 | 核心目标 |
+| 版本 | 主攻轨道 | 核心目标与交付批次 |
 | --- | --- | --- |
-| **`v7.9.0`** | **高阶交互与视觉补完版（UI 层）** | ① 补齐剩余 5 个工作流页 `EmptyStateOverlay` 等视觉统一；<br/>② 文本双栏 **代码缩略地图（Minimap）** 与多光标/列选编辑；<br/>③ 主窗口 **多标签左右分屏**、自定义工具栏与 120Hz/Win11 Sparse MSIX 打磨。 |
-| **`v8.0.0`** | **工程化与跨平台基座版** | ① 持续性能回归看门狗与发版自动化签名流水线；<br/>② 基于纯净无 UI 核心层评估向 macOS / Linux 扩展。 |
+| **`v8.0.0`** | **国际化、跨平台基座与深度反超版** | ① **i18n 国际化底座**（中/英双语切换，逐步替换硬编码中文文案）；<br/>② 抽离 `Source/src/` Win32 耦合层，评估并推进 **macOS / Linux 跨平台扩展**（POSIX 目录扫描、跨平台加密与 ELF/Mach-O 查看器）；<br/>③ 持续性能回归看门狗与发版自动化代码签名流水线；<br/>④ 差异化反超能力：三方结构化语义合并（JSON/YAML/XML 树级三方合并）与文件夹跨格式规则比对。 |
 
 ---
 
 ## 3. 历史版本按需查阅（不常驻本文件）
 
-- 如需回顾已发布里程碑（`v5.07–v7.8.0`），按需读取 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md)；
+- 如需回顾已发布里程碑（`v5.07–v7.9.0`），按需读取 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md)；
 - 如需查看 `v6.6–v7.5` 详细批次归档或逐条变更，分别读取 [Source/docs/ITERATION_ARCHIVE.md](Source/docs/ITERATION_ARCHIVE.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
 ---

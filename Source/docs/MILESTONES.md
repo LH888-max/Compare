@@ -1,9 +1,10 @@
-# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.8.0`）
+# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.9.0`）
 
 > 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，`v6.6–v7.5` 详细批次归档见 [ITERATION_ARCHIVE.md](ITERATION_ARCHIVE.md)。
 
 | 版本 | Tag | 核心里程碑主题 |
 | --- | --- | --- |
+| **v7.9.0** | `v7.9.0` | **BC5 无缝手感统一、100% 纯 Apple 精修、本地高频闭环与极致瘦身版（四批完整交付）**：全 11 页单行工具栏统一 + Apple 分 Tab `SessionRulesDialog` + 45+ `ToggleSwitch` + 100% `EmptyStateOverlay` + 3 区 `DropOverlay`；扩展 7 编码 + 无损 `Windows-1252` 写回、文件夹 Flatten 平铺/外部导出/Open With 与 `ExternalChangeBanner` 外部修改检测；4 文件 QML 主页 1:1 重写为纯 Qt Widgets（卸载全部 QML/QtQuick/D3D 依赖并移出 `vc_redist.x64.exe` 与压测工具，绿色包瘦身约 `-65%`）；双栏代码缩略图 `TextMinimapWidget`、同窗左右分屏 `SplitSessionView`、Win11 Sparse MSIX 一级右键设置卡与原生刷新率滚动；全可点击表面 100%/150% DPI 机审+视觉 0 P0/0 P1，独立对抗审查 20 项发现清零 |
 | **v7.8.0** | `v7.8.0` | **格式广度、专业对比维度与极限性能版（核心层四轨并行交付）**：Win32 `FindFirstFileExW` 原生扫描 + 50 万级内存缓存（50k 文件/侧 `3.46s → 0.317s` 提速 **10.9×**、峰值内存减半）、PE 版本 / NTFS 属性 / 软硬链接维度与大小/日期/属性高级过滤器；纯源码静态 `libxls v1.6.4` 支持 `.xls`（BIFF5/BIFF8）+ 表格不重要列次要差异过滤 + 无键乱序行对齐；`.pptx`/`.odt`/`.rtf` 提取 + 多栏/表格 PDF 坐标重排 + 文本 `Unsorted` 乱序对齐；纯 `libarchive` 单轨 + Windows CNG 加密 ZIP（ZipCrypto / AES-128/256）解密 + 图像单通道 R/G/B/A 与人眼感知色差容差；独立只读对抗审查 11 项发现清零 |
 | **v7.7.1** | `v7.7.1` | **内部架构纯化与开源底座彻底重构版（零 UI 布局变动）**：9 个许可安全开源库纯源码静态置换（`xxHash`/`libxdiff`/`SQLite3`/`toml++`/`ryml`/`yyjson`/`lexbor`/`TagLib`/`libarchive`）、零外部 `tar.exe`/`winsqlite3.dll`、工具链零硬编码、10 页正名 `*Page` + `Source/src/` 9 子目录 + 3 算法库解耦、`REFACTOR_LEDGER` 21/21 清零、43/43 T1 ASan 与 1,511 官方畸形集 / 10.2 GiB 真实大样本全绿 |
 | **v7.7.0** | `v7.7.0` | **算法深度版（核心文本引擎四大跃迁）**：代码块移动检测 2.0（三阶段 + `DiffColorRole::Moved` + 沟槽跳转）、核心层真·手工对齐 2.0（分段 Diff + 实时编辑锚点平移）、32 MiB 增量局部 Diff（80k 行 7–10 ms + 120 步模糊等价）、三方合并块内智能消解（`zdiff3` + 非重叠词元合并 + `AutoMerged`） |
