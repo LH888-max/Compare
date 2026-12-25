@@ -1,7 +1,7 @@
 #include "folderincremental.h"
+#include "folderwinfs.h"
 
 #include <QDir>
-#include <QDirIterator>
 #include <QFileInfo>
 #include <QHash>
 #include <QSet>
@@ -40,40 +40,80 @@ void enumerateSingleSideSubtree(const QString& sideRoot,
                                 bool* canceled,
                                 QVector<foldercompare::FolderEntry>* out)
 {
-    const QString subRoot = QDir(sideRoot).filePath(dirPrefix);
+    const QString subRoot = QDir::fromNativeSeparators(
+        QDir::cleanPath(QDir(sideRoot).filePath(dirPrefix)));
     const QFileInfo subInfo(subRoot);
     if (!subInfo.exists() || !subInfo.isDir()) {
         return;
     }
-    QDir::Filters filters = QDir::Files | QDir::NoDotAndDotDot;
-    if (options.includeHidden) filters |= QDir::Hidden | QDir::System;
-    QDirIterator it(subRoot, filters, QDirIterator::Subdirectories);
-    const QDir baseDir(sideRoot);
-    while (it.hasNext()) {
+
+    struct PendingDir {
+        QString absPath;
+        QString relPrefix;
+    };
+    QVector<PendingDir> stack;
+    stack.append(PendingDir{subRoot, normalizeRelPath(dirPrefix)});
+    QVector<foldercompare::winfs::RawDirEntry> rawChildren;
+
+    while (!stack.isEmpty()) {
         if (shouldCancel && shouldCancel()) {
             *canceled = true;
             return;
         }
-        const QString absPath = it.next();
-        const QFileInfo fi(absPath);
-        if (!fi.isFile() || fi.isSymLink()) continue;
-        foldercompare::FolderEntry entry;
-        entry.relativePath = normalizeRelPath(baseDir.relativeFilePath(absPath));
-        entry.isDirectory = false;
-        if (!isRightSide) {
-            entry.leftPath = absPath;
-            entry.leftSize = fi.size();
-            entry.leftModifiedMs = fi.lastModified().toMSecsSinceEpoch();
-            entry.status = foldercompare::LeftOnly;
-            entry.detail = text("仅左侧存在");
-        } else {
-            entry.rightPath = absPath;
-            entry.rightSize = fi.size();
-            entry.rightModifiedMs = fi.lastModified().toMSecsSinceEpoch();
-            entry.status = foldercompare::RightOnly;
-            entry.detail = text("仅右侧存在");
+        const PendingDir cur = stack.takeLast();
+        if (!foldercompare::winfs::enumerateDirectory(cur.absPath, &rawChildren)) {
+            continue;
         }
-        out->append(entry);
+        for (const foldercompare::winfs::RawDirEntry& raw : std::as_const(rawChildren)) {
+            if (shouldCancel && shouldCancel()) {
+                *canceled = true;
+                return;
+            }
+            if (!options.includeHidden && raw.isHidden) {
+                continue;
+            }
+            const QString rel = cur.relPrefix.isEmpty()
+                ? raw.name
+                : (cur.relPrefix + QLatin1Char('/') + raw.name);
+            const QString absPath = cur.absPath.endsWith(QLatin1Char('/'))
+                ? (cur.absPath + raw.name)
+                : (cur.absPath + QLatin1Char('/') + raw.name);
+            const bool isLink = raw.isReparsePoint
+                && foldercompare::isReparseLinkKind(raw.linkKind);
+            if (raw.isDirectory) {
+                if (isLink || foldercompare::shouldExcludeDirectory(options, rel)) {
+                    continue;
+                }
+                stack.append(PendingDir{absPath, rel});
+                continue;
+            }
+            if (isLink) {
+                continue;
+            }
+            if (!foldercompare::shouldIncludePath(options, rel)
+                || !foldercompare::matchesMetadataFilter(options, raw.size, raw.modifiedMs, raw.attributes)) {
+                continue;
+            }
+            foldercompare::FolderEntry entry;
+            entry.relativePath = rel;
+            entry.isDirectory = false;
+            if (!isRightSide) {
+                entry.leftPath = absPath;
+                entry.leftSize = raw.size;
+                entry.leftModifiedMs = raw.modifiedMs;
+                entry.leftAttributes = raw.attributes;
+                entry.status = foldercompare::LeftOnly;
+                entry.detail = text("仅左侧存在");
+            } else {
+                entry.rightPath = absPath;
+                entry.rightSize = raw.size;
+                entry.rightModifiedMs = raw.modifiedMs;
+                entry.rightAttributes = raw.attributes;
+                entry.status = foldercompare::RightOnly;
+                entry.detail = text("仅右侧存在");
+            }
+            out->append(std::move(entry));
+        }
     }
 }
 
@@ -88,10 +128,12 @@ bool compareSingleFilePair(const QString& leftRoot,
 {
     const QString leftAbs = QDir(leftRoot).filePath(relPath);
     const QString rightAbs = QDir(rightRoot).filePath(relPath);
-    const QFileInfo lInfo(leftAbs);
-    const QFileInfo rInfo(rightAbs);
-    const bool hasLeft = lInfo.exists() && lInfo.isFile() && !lInfo.isSymLink();
-    const bool hasRight = rInfo.exists() && rInfo.isFile() && !rInfo.isSymLink();
+    const foldercompare::winfs::FileStatResult lStat = foldercompare::winfs::statSinglePath(leftAbs);
+    const foldercompare::winfs::FileStatResult rStat = foldercompare::winfs::statSinglePath(rightAbs);
+    const bool hasLeft = lStat.exists && !lStat.isDirectory
+        && !foldercompare::isReparseLinkKind(lStat.linkKind);
+    const bool hasRight = rStat.exists && !rStat.isDirectory
+        && !foldercompare::isReparseLinkKind(rStat.linkKind);
 
     if (!hasLeft && !hasRight) {
         *existsAny = false;
@@ -103,8 +145,9 @@ bool compareSingleFilePair(const QString& leftRoot,
         foldercompare::FolderEntry e;
         e.relativePath = relPath;
         e.leftPath = leftAbs;
-        e.leftSize = lInfo.size();
-        e.leftModifiedMs = lInfo.lastModified().toMSecsSinceEpoch();
+        e.leftSize = lStat.size;
+        e.leftModifiedMs = lStat.modifiedMs;
+        e.leftAttributes = lStat.attributes;
         e.status = foldercompare::LeftOnly;
         e.detail = text("仅左侧存在");
         *outEntry = e;
@@ -114,8 +157,9 @@ bool compareSingleFilePair(const QString& leftRoot,
         foldercompare::FolderEntry e;
         e.relativePath = relPath;
         e.rightPath = rightAbs;
-        e.rightSize = rInfo.size();
-        e.rightModifiedMs = rInfo.lastModified().toMSecsSinceEpoch();
+        e.rightSize = rStat.size;
+        e.rightModifiedMs = rStat.modifiedMs;
+        e.rightAttributes = rStat.attributes;
         e.status = foldercompare::RightOnly;
         e.detail = text("仅右侧存在");
         *outEntry = e;
@@ -136,14 +180,17 @@ bool compareSingleFilePair(const QString& leftRoot,
     singleOpts.excludePatterns.clear();
     singleOpts.compareEmptyDirs = false;
     singleOpts.expandArchives = false;
+    singleOpts.scanCache.reset();
 
     // Exclude immediate subdirectories inside parentRel so we never recurse into unrelated subtrees.
     const auto collectSubdirs = [](const QString& dirPath, QSet<QString>* names) {
-        QDir d(dirPath);
-        const QStringList subdirs = d.entryList(
-            QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
-        for (const QString& sd : subdirs) {
-            names->insert(sd);
+        QVector<foldercompare::winfs::RawDirEntry> entries;
+        if (foldercompare::winfs::enumerateDirectory(dirPath, &entries)) {
+            for (const auto& entry : std::as_const(entries)) {
+                if (entry.isDirectory) {
+                    names->insert(entry.name);
+                }
+            }
         }
     };
     QSet<QString> subdirsToPrune;
@@ -164,10 +211,12 @@ bool compareSingleFilePair(const QString& leftRoot,
         errEntry.relativePath = relPath;
         errEntry.leftPath = leftAbs;
         errEntry.rightPath = rightAbs;
-        errEntry.leftSize = lInfo.size();
-        errEntry.rightSize = rInfo.size();
-        errEntry.leftModifiedMs = lInfo.lastModified().toMSecsSinceEpoch();
-        errEntry.rightModifiedMs = rInfo.lastModified().toMSecsSinceEpoch();
+        errEntry.leftSize = lStat.size;
+        errEntry.rightSize = rStat.size;
+        errEntry.leftModifiedMs = lStat.modifiedMs;
+        errEntry.rightModifiedMs = rStat.modifiedMs;
+        errEntry.leftAttributes = lStat.attributes;
+        errEntry.rightAttributes = rStat.attributes;
         errEntry.status = foldercompare::ReadError;
         errEntry.detail = subRes.error.isEmpty() ? text("局部刷新读取失败") : subRes.error;
         *outEntry = errEntry;
@@ -297,7 +346,9 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
         const bool leftExists = QFileInfo(leftSub).isDir();
         const bool rightExists = QFileInfo(rightSub).isDir();
         if (leftExists && rightExists) {
-            const FolderCompareResult sub = compareFolders(leftSub, rightSub, options, shouldCancel);
+            FolderCompareOptions subOpts = options;
+            subOpts.scanCache.reset();
+            const FolderCompareResult sub = compareFolders(leftSub, rightSub, subOpts, shouldCancel);
             if (sub.canceled) {
                 canceled = true;
                 break;

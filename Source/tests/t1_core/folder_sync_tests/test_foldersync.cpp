@@ -347,6 +347,16 @@ int main(int argc, char* argv[])
             2000, {}, true, false, nullptr, true);
         failures += !require(diffPlan.movedCount == 0 && diffPlan.leftToRightCount == 1 && diffPlan.deleteRightCount == 1,
                              "same-size files with different CRC must never be paired as rename/move");
+
+        // v7.8.0: Symlink / directory junction safety bottom line — sync must never recommend modifying reparse links
+        foldercompare::FolderEntry linkEntry = entry(foldercompare::LeftOnly, QStringLiteral("ext_link"));
+        linkEntry.leftLinkKind = foldercompare::LinkKind::DirectoryJunction;
+        foldercompare::FolderEntry symEntry = entry(foldercompare::Different, QStringLiteral("sym_file"));
+        symEntry.leftLinkKind = foldercompare::LinkKind::FileSymlink;
+        symEntry.rightLinkKind = foldercompare::LinkKind::FileSymlink;
+        failures += !require(foldersync::recommendedAction(linkEntry) == foldersync::NoAction
+                             && foldersync::recommendedAction(symEntry) == foldersync::NoAction,
+                             "sync must never recommend copying or overwriting symlink/junction entries");
     }
 
     if (failures == 0) {

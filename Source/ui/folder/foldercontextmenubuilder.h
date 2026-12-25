@@ -92,6 +92,10 @@ struct FolderShellCallbacks {
     std::function<void(bool)> loadSnapshot;
     std::function<void(bool)> selectNewer;
     std::function<void(bool)> selectOrphans;
+    std::function<void()> selectDifferences;
+    std::function<void()> selectAllNewer;
+    std::function<void()> selectAllOrphans;
+    std::function<void()> editAdvancedFilters;
     std::function<void(int)> applyFilter;
 };
 

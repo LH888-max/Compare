@@ -1,13 +1,17 @@
 #include "foldercomparer.h"
 #include "folderoperation.h"
+#include "folderscancache.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QTemporaryDir>
 
+#include <atomic>
 #include <iostream>
+#include <memory>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
@@ -712,6 +716,333 @@ int main(int argc, char* argv[])
             failures += !require(foldercompare::setFileReadOnly(roFile, false, &roErr)
                                      && QFileInfo(roFile).isWritable(),
                                  "setFileReadOnly(false) should restore writable permission");
+        }
+
+        // v7.8.0: NTFS attributes comparison, PE version callback, symlinks/junctions/hardlinks,
+        // advanced metadata filters (size/date/attributes), session scan cache, and MT cancellation.
+        {
+            const QString v78Left = directory.filePath(QStringLiteral("v78_left"));
+            const QString v78Right = directory.filePath(QStringLiteral("v78_right"));
+            QDir().mkpath(v78Left);
+            QDir().mkpath(v78Right);
+
+            // 1. PE file version callback comparison
+            failures += !require(
+                writeFile(v78Left + QStringLiteral("/mod_newer.dll"), "same-bytes")
+                    && writeFile(v78Right + QStringLiteral("/mod_newer.dll"), "same-bytes")
+                    && writeFile(v78Left + QStringLiteral("/mod_older.dll"), "same-bytes")
+                    && writeFile(v78Right + QStringLiteral("/mod_older.dll"), "same-bytes")
+                    && writeFile(v78Left + QStringLiteral("/mod_same.dll"), "same-bytes")
+                    && writeFile(v78Right + QStringLiteral("/mod_same.dll"), "same-bytes"),
+                "v7.8.0 PE version callback fixtures");
+            const qint64 tsSame = timestampBase + 50000;
+            for (const QString& n : {QStringLiteral("/mod_newer.dll"),
+                                     QStringLiteral("/mod_older.dll"),
+                                     QStringLiteral("/mod_same.dll")}) {
+                failures += !require(setModifiedTime(v78Left + n, tsSame)
+                                     && setModifiedTime(v78Right + n, tsSame),
+                                     "v7.8.0 PE version equal timestamps");
+            }
+            foldercompare::FolderCompareOptions verOpts;
+            verOpts.compareContent = false;
+            verOpts.compareModifiedTimes = true;
+            verOpts.compareFileVersions = true;
+            verOpts.versionExtractor = [&](const QString& path, QString* out) -> bool {
+                const bool isLeft = path.contains(QStringLiteral("v78_left"), Qt::CaseInsensitive);
+                if (path.endsWith(QStringLiteral("mod_newer.dll"), Qt::CaseInsensitive)) {
+                    *out = isLeft ? QStringLiteral("2.4.0.1") : QStringLiteral("2.3.9.9");
+                    return true;
+                }
+                if (path.endsWith(QStringLiteral("mod_older.dll"), Qt::CaseInsensitive)) {
+                    *out = isLeft ? QStringLiteral("1.0.0.1") : QStringLiteral("1.0.1.0");
+                    return true;
+                }
+                if (path.endsWith(QStringLiteral("mod_same.dll"), Qt::CaseInsensitive)) {
+                    *out = QStringLiteral("3.1.4.15");
+                    return true;
+                }
+                return false;
+            };
+            const auto verRes = foldercompare::compareFolders(v78Left, v78Right, verOpts);
+            const auto* vn = findEntry(verRes.entries, QStringLiteral("mod_newer.dll"));
+            const auto* vo = findEntry(verRes.entries, QStringLiteral("mod_older.dll"));
+            const auto* vs = findEntry(verRes.entries, QStringLiteral("mod_same.dll"));
+            failures += !require(verRes.ok
+                                 && vn && vn->status == foldercompare::LeftNewer
+                                 && vn->leftVersion() == QStringLiteral("2.4.0.1")
+                                 && vn->rightVersion() == QStringLiteral("2.3.9.9")
+                                 && vn->detail.contains(QStringLiteral("文件版本不同"))
+                                 && vo && vo->status == foldercompare::RightNewer
+                                 && vs && vs->status == foldercompare::Equal
+                                 && vs->leftVersion() == QStringLiteral("3.1.4.15"),
+                                 "compareFileVersions callback must classify newer/older/equal PE versions");
+
+            // 2. NTFS file attributes comparison & attribute filter (R/H/S/A)
+#ifdef Q_OS_WIN
+            const QString aLeft = directory.filePath(QStringLiteral("attr_left"));
+            const QString aRight = directory.filePath(QStringLiteral("attr_right"));
+            QDir().mkpath(aLeft);
+            QDir().mkpath(aRight);
+            const QString attrDiffL = aLeft + QStringLiteral("/attr_diff.txt");
+            const QString attrDiffR = aRight + QStringLiteral("/attr_diff.txt");
+            const QString attrRoOnlyL = aLeft + QStringLiteral("/ro_only.txt");
+            const QString attrRoOnlyR = aRight + QStringLiteral("/ro_only.txt");
+            const QString attrRoHiddenL = aLeft + QStringLiteral("/ro_hidden.txt");
+            const QString attrRoHiddenR = aRight + QStringLiteral("/ro_hidden.txt");
+            failures += !require(
+                writeFile(attrDiffL, "attr-body") && writeFile(attrDiffR, "attr-body")
+                    && writeFile(attrRoOnlyL, "ro-body") && writeFile(attrRoOnlyR, "ro-body")
+                    && writeFile(attrRoHiddenL, "rh-body") && writeFile(attrRoHiddenR, "rh-body"),
+                "v7.8.0 NTFS attribute fixtures");
+            SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(attrDiffL).utf16()),
+                               FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN);
+            SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(attrDiffR).utf16()),
+                               FILE_ATTRIBUTE_ARCHIVE);
+            SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(attrRoOnlyL).utf16()),
+                               FILE_ATTRIBUTE_READONLY);
+            SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(attrRoOnlyR).utf16()),
+                               FILE_ATTRIBUTE_READONLY);
+            SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(attrRoHiddenL).utf16()),
+                               FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN);
+            SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(attrRoHiddenR).utf16()),
+                               FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN);
+
+            foldercompare::FolderCompareOptions attrOff;
+            attrOff.compareModifiedTimes = false;
+            attrOff.compareAttributes = false;
+            const auto attrOffRes = foldercompare::compareFolders(aLeft, aRight, attrOff);
+            const auto* adOff = findEntry(attrOffRes.entries, QStringLiteral("attr_diff.txt"));
+            failures += !require(attrOffRes.ok && adOff && adOff->status == foldercompare::Equal,
+                                 "compareAttributes=false should treat attribute-only diff as Equal");
+
+            foldercompare::FolderCompareOptions attrOn = attrOff;
+            attrOn.compareAttributes = true;
+            const auto attrOnRes = foldercompare::compareFolders(aLeft, aRight, attrOn);
+            const auto* adOn = findEntry(attrOnRes.entries, QStringLiteral("attr_diff.txt"));
+            failures += !require(attrOnRes.ok && adOn && adOn->status == foldercompare::Different
+                                 && (adOn->leftAttributes & foldercompare::AttrReadOnly) != 0
+                                 && (adOn->leftAttributes & foldercompare::AttrHidden) != 0
+                                 && adOn->detail.contains(QStringLiteral("属性不同"))
+                                 && foldercompare::formatAttributes(adOn->leftAttributes) == QStringLiteral("RH"),
+                                 "compareAttributes=true must detect NTFS R/H/S/A attribute difference");
+
+            foldercompare::FolderCompareOptions attrFilt = attrOff;
+            attrFilt.attributeFilter.includeMask = foldercompare::AttrReadOnly;
+            attrFilt.attributeFilter.excludeMask = foldercompare::AttrHidden;
+            const auto attrFiltRes = foldercompare::compareFolders(aLeft, aRight, attrFilt);
+            failures += !require(attrFiltRes.ok
+                                 && findEntry(attrFiltRes.entries, QStringLiteral("ro_only.txt")) != nullptr
+                                 && findEntry(attrFiltRes.entries, QStringLiteral("ro_hidden.txt")) == nullptr
+                                 && findEntry(attrFiltRes.entries, QStringLiteral("attr_diff.txt")) == nullptr,
+                                 "attributeFilter includeMask=R excludeMask=H must keep R-only and exclude R+H/A");
+
+            for (const QString& p : {attrDiffL, attrDiffR, attrRoOnlyL, attrRoOnlyR, attrRoHiddenL, attrRoHiddenR}) {
+                SetFileAttributesW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(p).utf16()),
+                                   FILE_ATTRIBUTE_NORMAL);
+            }
+
+            // 3. Symlinks / Directory Junctions / Dangling Junctions / Hard Links / Cycle Prevention
+            const QString symLeft = directory.filePath(QStringLiteral("sym_left"));
+            const QString symRight = directory.filePath(QStringLiteral("sym_right"));
+            const QString targetA = directory.filePath(QStringLiteral("sym_target_a"));
+            const QString targetB = directory.filePath(QStringLiteral("sym_target_b"));
+            const QString doomedDir = directory.filePath(QStringLiteral("sym_doomed"));
+            QDir().mkpath(symLeft);
+            QDir().mkpath(symRight);
+            QDir().mkpath(targetA);
+            QDir().mkpath(targetB);
+            QDir().mkpath(doomedDir);
+            failures += !require(writeFile(targetA + QStringLiteral("/secret_outside.txt"), "outside-a")
+                                 && writeFile(targetB + QStringLiteral("/secret_outside.txt"), "outside-b")
+                                 && writeFile(symLeft + QStringLiteral("/hardlink.dat"), "hardlink-shared-payload"),
+                                 "v7.8.0 link target fixtures");
+
+            const QString jSameL = QDir::toNativeSeparators(symLeft + QStringLiteral("/j_same"));
+            const QString jSameR = QDir::toNativeSeparators(symRight + QStringLiteral("/j_same"));
+            const QString jDiffL = QDir::toNativeSeparators(symLeft + QStringLiteral("/j_diff"));
+            const QString jDiffR = QDir::toNativeSeparators(symRight + QStringLiteral("/j_diff"));
+            const QString jBrokenL = QDir::toNativeSeparators(symLeft + QStringLiteral("/j_broken"));
+            const QString jLoopL = QDir::toNativeSeparators(symLeft + QStringLiteral("/loop_to_root"));
+            const QString tANat = QDir::toNativeSeparators(targetA);
+            const QString tBNat = QDir::toNativeSeparators(targetB);
+            const QString doomedNat = QDir::toNativeSeparators(doomedDir);
+            const QString symLeftNat = QDir::toNativeSeparators(symLeft);
+            QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), jSameL, tANat});
+            QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), jSameR, tANat});
+            QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), jDiffL, tANat});
+            QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), jDiffR, tBNat});
+            QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), jBrokenL, doomedNat});
+            QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"), jLoopL, symLeftNat});
+            QDir().rmdir(doomedDir);
+
+            const QString hlRightNat = QDir::toNativeSeparators(symRight + QStringLiteral("/hardlink.dat"));
+            const QString hlLeftNat = QDir::toNativeSeparators(symLeft + QStringLiteral("/hardlink.dat"));
+            const BOOL hlCreated = CreateHardLinkW(
+                reinterpret_cast<LPCWSTR>(hlRightNat.utf16()),
+                reinterpret_cast<LPCWSTR>(hlLeftNat.utf16()),
+                nullptr);
+
+            foldercompare::FolderCompareOptions symOn;
+            symOn.compareContent = true;
+            symOn.compareModifiedTimes = false;
+            symOn.compareSymlinks = true;
+            const auto symRes = foldercompare::compareFolders(symLeft, symRight, symOn);
+            const auto* jSameEntry = findEntry(symRes.entries, QStringLiteral("j_same"));
+            const auto* jDiffEntry = findEntry(symRes.entries, QStringLiteral("j_diff"));
+            const auto* jBrokenEntry = findEntry(symRes.entries, QStringLiteral("j_broken"));
+            const auto* hlEntry = findEntry(symRes.entries, QStringLiteral("hardlink.dat"));
+            const auto* leaked = findEntry(symRes.entries, QStringLiteral("j_same/secret_outside.txt"));
+            failures += !require(symRes.ok && leaked == nullptr
+                                 && jSameEntry && jSameEntry->status == foldercompare::Equal
+                                 && jSameEntry->leftLinkKind == foldercompare::LinkKind::DirectoryJunction
+                                 && jSameEntry->leftLinkTarget().contains(QStringLiteral("sym_target_a"), Qt::CaseInsensitive)
+                                 && jDiffEntry && jDiffEntry->status == foldercompare::Different
+                                 && jDiffEntry->detail.contains(QStringLiteral("目标不同"))
+                                 && jBrokenEntry && jBrokenEntry->status == foldercompare::LeftOnly
+                                 && jBrokenEntry->leftLinkBroken(),
+                                 "compareSymlinks=true must compare junction targets without recursing cycles or escaping root");
+            if (hlCreated) {
+                failures += !require(hlEntry && hlEntry->status == foldercompare::Equal
+                                     && hlEntry->leftLinkKind == foldercompare::LinkKind::HardLink
+                                     && hlEntry->leftHardLinkCount() >= 2
+                                     && hlEntry->detail.contains(QStringLiteral("硬链接相同节点")),
+                                     "compareSymlinks=true must detect shared-inode NTFS hard links");
+            }
+
+            foldercompare::FolderCompareOptions symOff;
+            symOff.compareSymlinks = false;
+            const auto symOffRes = foldercompare::compareFolders(symLeft, symRight, symOff);
+            const auto* jBrokenOff = findEntry(symOffRes.entries, QStringLiteral("j_broken"));
+            failures += !require(symOffRes.ok
+                                 && jBrokenOff && jBrokenOff->status == foldercompare::ReadError
+                                 && findEntry(symOffRes.entries, QStringLiteral("j_same/secret_outside.txt")) == nullptr,
+                                 "compareSymlinks=false must flag dangling junction as ReadError and never follow junctions");
+
+            for (const QString& jp : {jSameL, jSameR, jDiffL, jDiffR, jBrokenL, jLoopL}) {
+                QProcess::execute(QStringLiteral("cmd.exe"), {QStringLiteral("/c"), QStringLiteral("rmdir"), jp});
+            }
+#endif
+
+            // 4. Advanced Size Range & Modified Date Range Filtering + Validation
+            const QString fLeft = directory.filePath(QStringLiteral("flt_left"));
+            const QString fRight = directory.filePath(QStringLiteral("flt_right"));
+            QDir().mkpath(fLeft);
+            QDir().mkpath(fRight);
+            failures += !require(
+                writeFile(fLeft + QStringLiteral("/tiny.bin"), QByteArray(4, 't'))
+                    && writeFile(fRight + QStringLiteral("/tiny.bin"), QByteArray(4, 't'))
+                    && writeFile(fLeft + QStringLiteral("/mid.bin"), QByteArray(25, 'm'))
+                    && writeFile(fRight + QStringLiteral("/mid.bin"), QByteArray(25, 'm'))
+                    && writeFile(fLeft + QStringLiteral("/big.bin"), QByteArray(200, 'b'))
+                    && writeFile(fRight + QStringLiteral("/big.bin"), QByteArray(200, 'b'))
+                    && writeFile(fLeft + QStringLiteral("/straddle.bin"), QByteArray(5, 's'))
+                    && writeFile(fRight + QStringLiteral("/straddle.bin"), QByteArray(30, 'S')),
+                "v7.8.0 metadata filter fixtures");
+            const qint64 tOld = QDateTime(QDate(2020, 1, 1), QTime(0, 0), Qt::UTC).toMSecsSinceEpoch();
+            const qint64 tMid = QDateTime(QDate(2023, 6, 15), QTime(12, 0), Qt::UTC).toMSecsSinceEpoch();
+            const qint64 tNew = QDateTime(QDate(2026, 1, 1), QTime(0, 0), Qt::UTC).toMSecsSinceEpoch();
+            failures += !require(
+                setModifiedTime(fLeft + QStringLiteral("/tiny.bin"), tOld)
+                    && setModifiedTime(fRight + QStringLiteral("/tiny.bin"), tOld)
+                    && setModifiedTime(fLeft + QStringLiteral("/mid.bin"), tMid)
+                    && setModifiedTime(fRight + QStringLiteral("/mid.bin"), tMid)
+                    && setModifiedTime(fLeft + QStringLiteral("/big.bin"), tNew)
+                    && setModifiedTime(fRight + QStringLiteral("/big.bin"), tNew)
+                    && setModifiedTime(fLeft + QStringLiteral("/straddle.bin"), tMid)
+                    && setModifiedTime(fRight + QStringLiteral("/straddle.bin"), tMid),
+                "v7.8.0 date filter timestamps");
+
+            foldercompare::FolderCompareOptions sizeRangeOpts;
+            sizeRangeOpts.compareModifiedTimes = false;
+            sizeRangeOpts.minFileSizeBytes = 10;
+            sizeRangeOpts.maxFileSizeBytes = 50;
+            const auto szRes = foldercompare::compareFolders(fLeft, fRight, sizeRangeOpts);
+            const auto* straddle = findEntry(szRes.entries, QStringLiteral("straddle.bin"));
+            failures += !require(szRes.ok && szRes.entries.size() == 2
+                                 && findEntry(szRes.entries, QStringLiteral("mid.bin")) != nullptr
+                                 && straddle && straddle->status == foldercompare::Different
+                                 && straddle->leftSize == 5 && straddle->rightSize == 30,
+                                 "size range filter must exclude out-of-range pairs and keep straddling pair intact");
+
+            foldercompare::FolderCompareOptions dateRangeOpts;
+            dateRangeOpts.compareModifiedTimes = false;
+            dateRangeOpts.minModifiedMs = tMid - 60000;
+            dateRangeOpts.maxModifiedMs = tMid + 60000;
+            const auto dtRes = foldercompare::compareFolders(fLeft, fRight, dateRangeOpts);
+            failures += !require(dtRes.ok && dtRes.entries.size() == 2
+                                 && findEntry(dtRes.entries, QStringLiteral("tiny.bin")) == nullptr
+                                 && findEntry(dtRes.entries, QStringLiteral("big.bin")) == nullptr,
+                                 "modified date range filter must keep only entries within [minModifiedMs, maxModifiedMs]");
+
+            foldercompare::FolderCompareOptions badSizeRange;
+            badSizeRange.minFileSizeBytes = 100;
+            badSizeRange.maxFileSizeBytes = 50;
+            const auto badSzRes = foldercompare::compareFolders(fLeft, fRight, badSizeRange);
+            foldercompare::FolderCompareOptions badDateRange;
+            badDateRange.minModifiedMs = tNew;
+            badDateRange.maxModifiedMs = tOld;
+            const auto badDtRes = foldercompare::compareFolders(fLeft, fRight, badDateRange);
+            failures += !require(!badSzRes.ok && !badSzRes.error.isEmpty()
+                                 && !badDtRes.ok && !badDtRes.error.isEmpty(),
+                                 "invalid min > max size/date ranges must return clean Chinese error");
+
+            // 5. Session-level Memory Scan Cache (hit on filter switch, bypass on F5 manual refresh)
+            auto cache = std::make_shared<foldercompare::FolderScanCache>();
+            foldercompare::FolderCompareOptions cacheOpts;
+            cacheOpts.compareModifiedTimes = false;
+            cacheOpts.scanCache = cache;
+            cacheOpts.bypassScanCache = false;
+            const auto c1 = foldercompare::compareFolders(fLeft, fRight, cacheOpts);
+            const auto s1 = cache->stats();
+            failures += !require(c1.ok && c1.entries.size() == 4
+                                 && s1.misses == 2 && s1.hits == 0 && s1.cachedSides == 2,
+                                 "first cached compare should populate both sides with 2 misses and 0 hits");
+
+            // Write a probe file on disk AND switch size filter -> must hit cache without disk rescan
+            failures += !require(writeFile(fLeft + QStringLiteral("/after_cache_probe.bin"), QByteArray(25, 'p')),
+                                 "write post-cache disk probe");
+            cacheOpts.minFileSizeBytes = 10;
+            cacheOpts.maxFileSizeBytes = 50;
+            const auto c2 = foldercompare::compareFolders(fLeft, fRight, cacheOpts);
+            const auto s2 = cache->stats();
+            failures += !require(c2.ok && c2.entries.size() == 2
+                                 && s2.hits == 2 && s2.misses == 2
+                                 && findEntry(c2.entries, QStringLiteral("after_cache_probe.bin")) == nullptr,
+                                 "filter switch must reuse memory scan cache without re-walking disk");
+
+            // Manual F5 refresh (bypassScanCache = true) must bypass cache and discover new disk file
+            cacheOpts.bypassScanCache = true;
+            const auto c3 = foldercompare::compareFolders(fLeft, fRight, cacheOpts);
+            failures += !require(c3.ok && c3.entries.size() == 3
+                                 && findEntry(c3.entries, QStringLiteral("after_cache_probe.bin")) != nullptr,
+                                 "bypassScanCache=true (F5) must re-walk disk and refresh memory scan cache");
+
+            // 6. Multi-threaded mid-run cancellation stress
+            const QString cnLeft = directory.filePath(QStringLiteral("cn_left"));
+            const QString cnRight = directory.filePath(QStringLiteral("cn_right"));
+            for (int d = 0; d < 10; ++d) {
+                for (int f = 0; f < 40; ++f) {
+                    const QString rel = QStringLiteral("/b%1/item_%2.dat").arg(d).arg(f);
+                    failures += !require(writeFile(cnLeft + rel, QByteArray(128, 'X'))
+                                         && writeFile(cnRight + rel, QByteArray(128, 'X')),
+                                         "mt cancel fixture");
+                }
+            }
+            std::atomic<bool> triggerCancel{false};
+            foldercompare::FolderCompareOptions cancelOpts;
+            cancelOpts.compareContent = true;
+            cancelOpts.compareModifiedTimes = false;
+            cancelOpts.maxThreads = 4;
+            const auto cancelRes = foldercompare::compareFolders(
+                cnLeft, cnRight, cancelOpts,
+                [&triggerCancel]() { return triggerCancel.load(std::memory_order_acquire); },
+                [&triggerCancel](const foldercompare::FolderProgress& p) {
+                    if (p.filesProcessed >= 1) {
+                        triggerCancel.store(true, std::memory_order_release);
+                    }
+                });
+            failures += !require(cancelRes.canceled && !cancelRes.ok,
+                                 "multi-threaded folder compare must stop promptly on mid-run cancellation");
         }
     }
 

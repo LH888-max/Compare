@@ -66,6 +66,16 @@ qint64 FolderComparePage::syncToleranceMs() const
 
 void FolderComparePage::startCompare()
 {
+    startCompareInternal(true);
+}
+
+void FolderComparePage::reapplyFiltersFromCache()
+{
+    startCompareInternal(false);
+}
+
+void FolderComparePage::startCompareInternal(bool bypassScanCache)
+{
     if (busy()) return;
     if (syncPanel_) syncPanel_->clearAndHide();
     const QString left = leftEdit_->text().trimmed();
@@ -74,7 +84,7 @@ void FolderComparePage::startCompare()
         QMessageBox::warning(this, text("缺少文件夹"), text("请选择左右两个文件夹。"));
         return;
     }
-    const foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions();
+    const foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions(bypassScanCache);
     model_->setTimestampToleranceMs(syncToleranceMs());
     model_->setIgnoreDstHour(options.ignoreDstHour);
     model_->setSyncOverrides({});

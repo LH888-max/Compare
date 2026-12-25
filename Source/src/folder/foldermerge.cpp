@@ -1,5 +1,6 @@
 #include "foldermerge.h"
 #include "foldercomparer.h"
+#include "folderwinfs.h"
 
 #include <QDir>
 #include <QFile>
@@ -40,32 +41,42 @@ bool addFiles(const QString& root,
         result->error = QString::fromUtf8("三方合并输入文件夹不存在或不可读：") + root;
         return false;
     }
-    const QDir rootDir(root);
-    QDir::Filters entryFilters = QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot;
-    if (options.includeHidden) {
-        entryFilters |= QDir::Hidden;
-    }
+    const QString cleanRoot = QDir::fromNativeSeparators(QDir::cleanPath(rootInfo.absoluteFilePath()));
 
-    QVector<QString> pendingDirs;
-    pendingDirs.append(root);
+    struct PendingDir {
+        QString absPath;
+        QString relPrefix;
+    };
+    QVector<PendingDir> pendingDirs;
+    pendingDirs.append(PendingDir{cleanRoot, QString()});
+    QVector<foldercompare::winfs::RawDirEntry> rawChildren;
+
     while (!pendingDirs.isEmpty()) {
         if (shouldCancel && shouldCancel()) {
             result->canceled = true;
             return false;
         }
-        const QString currentDirPath = pendingDirs.takeLast();
-        const QDir currentDir(currentDirPath);
-        const QFileInfoList children = currentDir.entryInfoList(
-            entryFilters, QDir::DirsFirst | QDir::Name);
-        for (const QFileInfo& info : children) {
+        const PendingDir currentDir = pendingDirs.takeLast();
+        if (!foldercompare::winfs::enumerateDirectory(currentDir.absPath, &rawChildren)) {
+            continue;
+        }
+        for (const foldercompare::winfs::RawDirEntry& raw : std::as_const(rawChildren)) {
             if (shouldCancel && shouldCancel()) {
                 result->canceled = true;
                 return false;
             }
-            const QString path = info.absoluteFilePath();
-            const QString relative = QDir::cleanPath(rootDir.relativeFilePath(path));
-            const bool isLink = info.isSymLink() || info.isSymbolicLink() || info.isJunction();
-            if (info.isDir()) {
+            if (!options.includeHidden && raw.isHidden) {
+                continue;
+            }
+            const QString relative = currentDir.relPrefix.isEmpty()
+                ? raw.name
+                : (currentDir.relPrefix + QLatin1Char('/') + raw.name);
+            const QString path = currentDir.absPath.endsWith(QLatin1Char('/'))
+                ? (currentDir.absPath + raw.name)
+                : (currentDir.absPath + QLatin1Char('/') + raw.name);
+            const bool isLink = raw.isReparsePoint
+                && foldercompare::isReparseLinkKind(raw.linkKind);
+            if (raw.isDirectory) {
                 if (foldercompare::shouldExcludeDirectory(filterOpts, relative)) {
                     continue;
                 }
@@ -80,7 +91,7 @@ bool addFiles(const QString& root,
                     }
                     continue;
                 }
-                pendingDirs.append(path);
+                pendingDirs.append(PendingDir{path, relative});
                 continue;
             }
             if (isLink) {
@@ -103,8 +114,8 @@ bool addFiles(const QString& root,
             FileState& state = (*files)[relative.toCaseFolded()];
             state.present = true;
             state.path = path;
-            state.size = info.size();
-            state.modifiedMs = info.lastModified().toMSecsSinceEpoch();
+            state.size = raw.size;
+            state.modifiedMs = raw.modifiedMs;
         }
     }
     return true;

@@ -427,11 +427,19 @@ add_library(bfc_algo_core STATIC
     src/folder/folderoperation.cpp
     src/folder/folderoperation.h
     src/folder/folderoperation_journal.cpp
+    src/folder/folderpaireval.cpp
+    src/folder/folderpaireval.h
+    src/folder/folderpathfilter.cpp
+    src/folder/folderpathfilter.h
     src/folder/folderrename.cpp
     src/folder/folderrename.h
+    src/folder/folderscancache.cpp
+    src/folder/folderscancache.h
     src/folder/foldersnapshot.cpp
     src/folder/foldersync.cpp
     src/folder/foldersync.h
+    src/folder/folderwinfs.cpp
+    src/folder/folderwinfs.h
     src/table/tablecomparer.cpp
     src/table/tablecomparer.h
     src/table/tablecomparer_internal.h
@@ -801,6 +809,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderactionexecutor.cpp
     ui/folder/folderactionexecutor.h
     ui/folder/folderactionexecutor_actions.cpp
+    ui/folder/folderadvancedfilterdialog.cpp
+    ui/folder/folderadvancedfilterdialog.h
     ui/folder/folderalignoverridedialog.cpp
     ui/folder/folderalignoverridedialog.h
     ui/folder/folderarchiveops.cpp

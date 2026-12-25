@@ -3,7 +3,7 @@
 
 #include "foldercomparer.h"
 
-#include <QMap>
+#include <QHash>
 #include <QString>
 #include <QVector>
 
@@ -13,62 +13,73 @@
 namespace foldercompare {
 namespace detail {
 
-struct FilePair {
-    FilePair()
-        : hasLeft(false),
-          hasRight(false),
-          isDirectory(false),
-          leftVirtual(false),
-          rightVirtual(false),
-          hasLeftCrc(false),
-          hasRightCrc(false),
-          leftReadError(false),
-          rightReadError(false),
-          leftSize(-1),
-          rightSize(-1),
-          leftModifiedMs(-1),
-          rightModifiedMs(-1),
-          leftCrc32(0),
-          rightCrc32(0)
-    {
-    }
+enum PairFlag : quint8 {
+    PairHasLeft = 1u << 0,
+    PairHasRight = 1u << 1,
+    PairLeftVirtual = 1u << 2,
+    PairRightVirtual = 1u << 3,
+    PairAlignedOverride = 1u << 4,
+    PairHasRare = 1u << 5
+};
 
-    bool hasLeft;
-    bool hasRight;
-    bool isDirectory;
-    bool leftVirtual;
-    bool rightVirtual;
-    bool hasLeftCrc;
-    bool hasRightCrc;
-    bool leftReadError;
-    bool rightReadError;
-    bool alignedOverride = false;
-    QString leftReadErrorDetail;
-    QString rightReadErrorDetail;
-    QString relativePath;
-    QString rightRelativePath;
-    QString leftPath;
-    QString rightPath;
-    qint64 leftSize;
-    qint64 rightSize;
-    qint64 leftModifiedMs;
-    qint64 rightModifiedMs;
-    quint32 leftCrc32;
-    quint32 rightCrc32;
+enum ScannedFlag : quint8 {
+    ScanIsDirectory = 1u << 0,
+    ScanIsVirtual = 1u << 1,
+    ScanHasCrc = 1u << 2,
+    ScanLinkBroken = 1u << 3,
+    ScanReadError = 1u << 4
+};
+
+struct ScannedItemExtra {
+    QString virtualPath;
+    QString linkTarget;
+    QString readErrorDetail;
+    quint32 crc32 = 0;
+    quint32 volumeSerial = 0;
+    quint64 fileIndex = 0;
+    quint32 hardLinkCount = 1;
 };
 
 struct ScannedItem {
-    QString key;
     QString relativePath;
-    QString path;
     qint64 size = -1;
     qint64 modifiedMs = -1;
-    quint32 crc32 = 0;
-    bool hasCrc = false;
-    bool isDirectory = false;
-    bool isVirtual = false;
-    bool readError = false;
-    QString readErrorDetail;
+    quint32 attributes = AttrNone;
+    int extraIdx = -1;
+    LinkKind linkKind = LinkKind::None;
+    quint8 flags = 0;
+};
+
+struct ScannedBatch {
+    QVector<ScannedItem> items;
+    QVector<ScannedItemExtra> extras;
+
+    void clear()
+    {
+        QVector<ScannedItem>().swap(items);
+        QVector<ScannedItemExtra>().swap(extras);
+    }
+};
+
+struct RarePairInfo {
+    bool hasLeftCrc = false;
+    bool hasRightCrc = false;
+    bool leftReadError = false;
+    bool rightReadError = false;
+    quint32 leftCrc32 = 0;
+    quint32 rightCrc32 = 0;
+    quint32 leftVolumeSerial = 0;
+    quint32 rightVolumeSerial = 0;
+    quint64 leftFileIndex = 0;
+    quint64 rightFileIndex = 0;
+    QString leftReadErrorDetail;
+    QString rightReadErrorDetail;
+};
+
+struct PairedWorkspace {
+    QVector<FolderEntry> entries;
+    QVector<quint8> flags;
+    QHash<int, RarePairInfo> rare;
 };
 
 bool isSafeRelativePath(const QString& rel);
@@ -76,20 +87,20 @@ bool shouldInclude(const FolderCompareOptions& options, const QString& relativeP
 bool enumerateSideParallel(const QString& rootPath,
                            const FolderCompareOptions& options,
                            int workerCount,
-                           QVector<ScannedItem>* outItems,
+                           ScannedBatch* outBatch,
                            std::atomic<quint64>* discoveredCount,
                            std::mutex* progressMutex,
                            FolderProgress* sharedProgress,
                            CancelCallback shouldCancel,
                            ProgressCallback onProgress,
                            bool* canceledOut);
-void mergeScannedItems(const QVector<ScannedItem>& items,
-                       bool left,
-                       QMap<QString, FilePair>* pairs);
+void pairScannedBatches(ScannedBatch* leftBatch,
+                        ScannedBatch* rightBatch,
+                        PairedWorkspace* outWorkspace);
 bool addSnapshotEntries(const QString& snapshotPath,
                         bool left,
                         const FolderCompareOptions& options,
-                        QMap<QString, FilePair>* pairs,
+                        ScannedBatch* outBatch,
                         FolderCompareResult* result,
                         CancelCallback shouldCancel,
                         ProgressCallback onProgress);

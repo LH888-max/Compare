@@ -73,6 +73,9 @@ ExecutableCompareResult compareExecutables(
     CancelCallback shouldCancel = CancelCallback(),
     ProgressCallback onProgress = ProgressCallback());
 
+// Fast read-only extraction of PE FileVersion (fixed VS_FIXEDFILEINFO or StringFileInfo fallback).
+[[nodiscard]] bool readPeFileVersionFast(const QString& path, QString* versionOut);
+
 } // namespace executablecompare
 
 Q_DECLARE_METATYPE(executablecompare::ExecutableCompareResult)

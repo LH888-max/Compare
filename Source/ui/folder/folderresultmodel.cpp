@@ -316,6 +316,31 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
               << text("右侧：") + formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short) + text("，")
                      + formatutils::formatTimestampMs(entry.rightModifiedMs)
               << text("同步建议：") + foldersync::actionName(effectiveAction);
+        if (entry.leftAttributes != foldercompare::AttrNone
+            || entry.rightAttributes != foldercompare::AttrNone) {
+            lines << text("NTFS 属性：左 %1 / 右 %2")
+                         .arg(foldercompare::formatAttributes(entry.leftAttributes),
+                              foldercompare::formatAttributes(entry.rightAttributes));
+        }
+        const QString leftVer = entry.leftVersion();
+        const QString rightVer = entry.rightVersion();
+        if (!leftVer.isEmpty() || !rightVer.isEmpty()) {
+            lines << text("PE 版本：左 %1 / 右 %2")
+                         .arg(leftVer.isEmpty() ? text("-") : leftVer,
+                              rightVer.isEmpty() ? text("-") : rightVer);
+        }
+        if (foldercompare::isReparseLinkKind(entry.leftLinkKind)
+            || foldercompare::isReparseLinkKind(entry.rightLinkKind)) {
+            const QString lt = entry.leftLinkTarget();
+            const QString rt = entry.rightLinkTarget();
+            lines << text("链接目标：左 %1 / 右 %2")
+                         .arg(lt.isEmpty() ? text("-") : lt,
+                              rt.isEmpty() ? text("-") : rt);
+        }
+        if (entry.leftHardLinkCount() > 1 || entry.rightHardLinkCount() > 1) {
+            lines << text("硬链接数：左 %1 / 右 %2")
+                         .arg(entry.leftHardLinkCount()).arg(entry.rightHardLinkCount());
+        }
         if (!entry.detail.isEmpty()) {
             lines << text("说明：") + entry.detail;
         }

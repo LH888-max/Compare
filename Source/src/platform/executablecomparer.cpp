@@ -987,4 +987,61 @@ ExecutableCompareResult compareExecutables(const QString& leftPath,
     return result;
 }
 
+bool readPeFileVersionFast(const QString& path, QString* versionOut)
+{
+    if (versionOut) versionOut->clear();
+    if (path.isEmpty() || !versionOut) return false;
+    QFile probe(path);
+    char mz[2] = {};
+    if (!probe.open(QIODevice::ReadOnly) || probe.size() < 64
+        || probe.read(mz, 2) != 2 || mz[0] != 'M' || mz[1] != 'Z') {
+        return false;
+    }
+    probe.close();
+#ifdef Q_OS_WIN
+    const std::wstring widePath = path.toStdWString();
+    DWORD ignored = 0;
+    const DWORD size = GetFileVersionInfoSizeExW(FILE_VER_GET_NEUTRAL, widePath.c_str(), &ignored);
+    if (size == 0 || size > 64u * 1024u * 1024u) return false;
+    QByteArray buffer(static_cast<int>(size), 0);
+    if (!GetFileVersionInfoExW(FILE_VER_GET_NEUTRAL, widePath.c_str(), 0, size, buffer.data())) {
+        return false;
+    }
+    bool hasFixedZero = false;
+    LPVOID fixedValue = nullptr;
+    UINT fixedLength = 0;
+    if (VerQueryValueW(buffer.data(), L"\\", &fixedValue, &fixedLength)
+        && fixedValue && fixedLength >= sizeof(VS_FIXEDFILEINFO)) {
+        const auto* fixed = static_cast<const VS_FIXEDFILEINFO*>(fixedValue);
+        if (fixed->dwSignature == 0xFEEF04BDu) {
+            if (fixed->dwFileVersionMS != 0 || fixed->dwFileVersionLS != 0) {
+                *versionOut = versionNumber(fixed->dwFileVersionMS, fixed->dwFileVersionLS);
+                return true;
+            }
+            hasFixedZero = true;
+        }
+    }
+    QVector<Translation> translations;
+    LPVOID transValue = nullptr;
+    UINT transLength = 0;
+    if (VerQueryValueW(buffer.data(), L"\\VarFileInfo\\Translation", &transValue, &transLength)
+        && transValue && transLength >= sizeof(Translation)) {
+        const auto* values = static_cast<const Translation*>(transValue);
+        const int count = static_cast<int>(transLength / sizeof(Translation));
+        for (int i = 0; i < count; ++i) translations.append(values[i]);
+    }
+    if (translations.isEmpty()) translations.append(Translation{0x0409, 0x04b0});
+    const QString strVer = versionString(buffer, translations, QStringLiteral("FileVersion")).trimmed();
+    if (!strVer.isEmpty()) {
+        *versionOut = strVer;
+        return true;
+    }
+    if (hasFixedZero) {
+        *versionOut = QStringLiteral("0.0.0.0");
+        return true;
+    }
+#endif
+    return false;
+}
+
 } // namespace executablecompare
