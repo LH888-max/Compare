@@ -20,6 +20,16 @@ enum DifferenceStatus {
     RightOnly
 };
 
+enum class ArchiveAuthStatus {
+    None = 0,
+    Unlocked,
+    PasswordRequired,
+    WrongPassword,
+    UnsupportedEncryptedFormat
+};
+
+typedef std::function<QString(const QString& archivePath, int attempt)> PassphraseCallback;
+
 struct ArchiveEntry {
     ArchiveEntry();
 
@@ -49,6 +59,9 @@ struct ArchiveCompareOptions {
     ArchiveCompareOptions();
 
     bool compareTimestamps;
+    QString leftPassphrase;
+    QString rightPassphrase;
+    PassphraseCallback passphraseCallback;
 };
 
 struct ArchiveProgress {
@@ -66,6 +79,9 @@ struct ArchiveCompareResult {
     bool canceled;
     QString error;
     QVector<ArchiveDifference> differences;
+    ArchiveAuthStatus authStatus;
+    bool leftNeedsPassword;
+    bool rightNeedsPassword;
 };
 
 typedef std::function<bool()> CancelCallback;
@@ -89,13 +105,19 @@ bool listArchiveEntries(const QString& archivePath,
                         QVector<ArchiveEntry>* entries,
                         QString* error,
                         CancelCallback shouldCancel = CancelCallback(),
-                        bool* canceled = nullptr);
+                        bool* canceled = nullptr,
+                        const QString& passphrase = QString(),
+                        PassphraseCallback passphraseCallback = PassphraseCallback(),
+                        ArchiveAuthStatus* authStatusOut = nullptr);
 
 bool extractEntry(const QString& archivePath,
                   const QString& entryPath,
                   const QString& outputPath,
                   quint64 maxBytes,
-                  QString* error);
+                  QString* error,
+                  const QString& passphrase = QString(),
+                  PassphraseCallback passphraseCallback = PassphraseCallback(),
+                  ArchiveAuthStatus* authStatusOut = nullptr);
 
 struct BoundedZipReadItem {
     bool found = false;

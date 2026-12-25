@@ -1,6 +1,7 @@
 #include "imagecomparer.h"
 
 #include "atomicdocumentwriter.h"
+#include "imagecolordiff.h"
 
 #include <QIODevice>
 #include <QImageReader>
@@ -192,46 +193,6 @@ namespace {
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
-}
-
-int channelDifference(QRgb left, QRgb right, bool includeAlpha)
-{
-    if (includeAlpha && (qAlpha(left) == 0 || qAlpha(right) == 0)) {
-        return qAbs(qAlpha(left) - qAlpha(right));
-    }
-    int difference = qMax(qAbs(qRed(left) - qRed(right)),
-                          qAbs(qGreen(left) - qGreen(right)));
-    difference = qMax(difference, qAbs(qBlue(left) - qBlue(right)));
-    if (includeAlpha) {
-        difference = qMax(difference, qAbs(qAlpha(left) - qAlpha(right)));
-    }
-    return difference;
-}
-
-bool matchesIgnoreColor(QRgb pixel,
-                        const imagecompare::ImageCompareOptions& options)
-{
-    if (!options.ignoreColorEnabled) {
-        return false;
-    }
-    return channelDifference(pixel, options.ignoreColor, options.includeAlpha)
-        <= options.ignoreTolerance;
-}
-
-QRgb mismatchHeatColor(int diff)
-{
-    const int d = qBound(0, diff, 255);
-    if (d == 0) return qRgba(12, 16, 26, 255);
-    if (d < 85) {
-        const int t = d * 3;
-        return qRgba(0, t, 255 - t / 2, 255);
-    }
-    if (d < 170) {
-        const int t = (d - 85) * 3;
-        return qRgba(t, 255, 128 - t / 2, 255);
-    }
-    const int t = (d - 170) * 3;
-    return qRgba(255, qMax(0, 255 - t), 0, 255);
 }
 
 bool prepareReaderForPage(QImageReader* reader, int pageIndex, int* pageCountOut)
@@ -541,8 +502,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                     const QRgb pixelA = hasA ? rowA[srcXA] : 0;
                     const QRgb pixelB = hasB ? rowB[srcXB] : 0;
                     const bool isIgnored = options.ignoreColorEnabled
-                        && ((hasA && matchesIgnoreColor(pixelA, options))
-                            || (hasB && matchesIgnoreColor(pixelB, options)));
+                        && ((hasA && detail::matchesIgnoreColor(pixelA, options))
+                            || (hasB && detail::matchesIgnoreColor(pixelB, options)));
                     if (isIgnored) {
                         ++result.ignoredPixels;
                         if (differenceRow) {
@@ -550,10 +511,14 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                         }
                         continue;
                     }
-                    const int difference = hasA && hasB
-                        ? channelDifference(pixelA, pixelB, options.includeAlpha) : 255;
+                    const detail::PixelDiffEval eval = detail::evaluatePixelDiff(
+                        pixelA, pixelB, hasA, hasB, options,
+                        decodeOnce ? &fullA : nullptr,
+                        decodeOnce ? &fullB : nullptr,
+                        ax, ay, bx, by);
+                    const int difference = eval.metricDiff;
                     result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
-                    const bool isDiff = !hasA || !hasB || difference > options.channelTolerance;
+                    const bool isDiff = eval.exceedsTolerance;
                     if (isDiff) {
                         ++result.differingPixels;
                         detail::BlockStats& blk = blockStats[blkRowOff + (cx / result.differenceRegionBlockWidth)];
@@ -568,28 +533,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                         maximumY = qMax(maximumY, cy);
                     }
                     if (differenceRow) {
-                        if (options.diffMode == DiffMode::MismatchIntensity) {
-                            differenceRow[cx] = mismatchHeatColor(isDiff ? difference : 0);
-                        } else if (options.diffMode == DiffMode::Xor) {
-                            if (options.includeAlpha && hasA && hasB
-                                && qAlpha(pixelA) == 0 && qAlpha(pixelB) == 0) {
-                                differenceRow[cx] = qRgba(0, 0, 0, 255);
-                            } else {
-                                const QRgb a = hasA ? pixelA : 0;
-                                const QRgb b = hasB ? pixelB : 0;
-                                differenceRow[cx] = qRgba(qRed(a) ^ qRed(b),
-                                                          qGreen(a) ^ qGreen(b),
-                                                          qBlue(a) ^ qBlue(b), 255);
-                            }
-                        } else if (isDiff) {
-                            differenceRow[cx] = qRgba(255, 45, 45, 255);
-                        } else if (difference > 0) {
-                            differenceRow[cx] = qRgba(59, 130, 246, 255);
-                        } else {
-                            const int gray = qGray(pixelA);
-                            const int bright = qBound(48, gray / 2 + 96, 232);
-                            differenceRow[cx] = qRgba(bright, bright, bright, 255);
-                        }
+                        differenceRow[cx] = detail::renderDiffPixel(
+                            pixelA, pixelB, hasA, hasB, eval, options);
                     }
                 }
             }
@@ -641,6 +586,8 @@ ImageCompareOptions::ImageCompareOptions()
       offsetX(0),
       offsetY(0),
       diffMode(DiffMode::Highlight),
+      channelMask(ChannelMask::AllRgba),
+      perceptualTolerance(false),
       leftRotationDeg(0),
       rightRotationDeg(0),
       leftFlipH(false),
@@ -903,26 +850,29 @@ PixelSample samplePixel(const QImage& left,
     if (sample.hasB) {
         sample.colorB = right.pixel(bx, by);
     }
+    sample.ignored = options.ignoreColorEnabled
+        && ((sample.hasA && detail::matchesIgnoreColor(sample.colorA, options))
+            || (sample.hasB && detail::matchesIgnoreColor(sample.colorB, options)));
+    const detail::PixelDiffEval eval = detail::evaluatePixelDiff(
+        sample.colorA, sample.colorB, sample.hasA, sample.hasB, options,
+        sample.hasA ? &left : nullptr, sample.hasB ? &right : nullptr,
+        x, y, bx, by);
     if (sample.hasA && sample.hasB) {
         const bool transparentZero = options.includeAlpha
+            && options.channelMask == ChannelMask::AllRgba
             && (qAlpha(sample.colorA) == 0 || qAlpha(sample.colorB) == 0);
         sample.diffR = transparentZero ? 0 : qAbs(qRed(sample.colorA) - qRed(sample.colorB));
         sample.diffG = transparentZero ? 0 : qAbs(qGreen(sample.colorA) - qGreen(sample.colorB));
         sample.diffB = transparentZero ? 0 : qAbs(qBlue(sample.colorA) - qBlue(sample.colorB));
         sample.diffA = qAbs(qAlpha(sample.colorA) - qAlpha(sample.colorB));
-        sample.maxDiff = channelDifference(sample.colorA, sample.colorB, options.includeAlpha);
     } else {
         sample.diffR = 255;
         sample.diffG = 255;
         sample.diffB = 255;
-        sample.diffA = options.includeAlpha ? 255 : 0;
-        sample.maxDiff = 255;
+        sample.diffA = (options.includeAlpha || options.channelMask == ChannelMask::Alpha) ? 255 : 0;
     }
-    sample.ignored = options.ignoreColorEnabled
-        && ((sample.hasA && matchesIgnoreColor(sample.colorA, options))
-            || (sample.hasB && matchesIgnoreColor(sample.colorB, options)));
-    sample.different = !sample.ignored
-        && (!sample.hasA || !sample.hasB || sample.maxDiff > options.channelTolerance);
+    sample.maxDiff = eval.metricDiff;
+    sample.different = !sample.ignored && eval.exceedsTolerance;
     return sample;
 }
 

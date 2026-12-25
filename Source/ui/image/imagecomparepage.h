@@ -30,6 +30,7 @@ class QSlider;
 class QSpinBox;
 class QStackedWidget;
 class QTimer;
+class ToggleSwitch;
 
 class ImageComparePage : public QWidget, public IWorkflowPage {
     Q_OBJECT
@@ -135,6 +136,8 @@ private:
     QSpinBox* toleranceSpin_ = nullptr;
     QSlider* toleranceQuickSlider_ = nullptr;
     QLabel* toleranceQuickValue_ = nullptr;
+    ToggleSwitch* perceptualToggle_ = nullptr;
+    ToggleSwitch* perceptualQuickToggle_ = nullptr;
     QSlider* zoomQuickSlider_ = nullptr;
     QLabel* zoomQuickValue_ = nullptr;
     QPushButton* quickFitButton_ = nullptr;

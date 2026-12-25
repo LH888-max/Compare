@@ -6,8 +6,9 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
-#include <QWidget>
+#include <QHash>
 #include <QJsonObject>
+#include <QWidget>
 #include <memory>
 #include <optional>
 
@@ -108,6 +109,8 @@ public:
                                    const QString& entryPath,
                                    bool isDirectory,
                                    const QString& targetDir);
+    Q_INVOKABLE void setSessionPassword(bool rightSide, const QString& password);
+    Q_INVOKABLE void clearSessionPasswords();
 
 signals:
     void busyChanged();
@@ -139,6 +142,15 @@ private:
     bool selectedArchiveTarget(QString* outPath, bool* outIsDir,
                                bool* outHasLeft, bool* outHasRight) const;
     void promptExtractSelected(bool rightSide);
+    void promptUnlockEncryptedArchive();
+    bool extractSideEntryInteractive(const QString& archivePath,
+                                     const QString& entryPath,
+                                     const QString& outputPath,
+                                     quint64 maxBytes,
+                                     QString* error);
+    QString sessionPasswordFor(const QString& archivePath) const;
+    void storeSessionPassword(const QString& archivePath, const QString& password);
+    void evictSessionPassword(const QString& archivePath);
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
@@ -151,6 +163,7 @@ private:
     QPushButton* exportButton_;
     QPushButton* extractLeftButton_;
     QPushButton* extractRightButton_;
+    QPushButton* unlockButton_;
     QComboBox* filterCombo_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
@@ -178,6 +191,10 @@ private:
     std::unique_ptr<QTemporaryDir> extractDir_;
     int extractSeq_ = 0;
     bool restoring_;
+    QHash<QString, QString> sessionPasswords_;
+    bool leftNeedsPassword_ = false;
+    bool rightNeedsPassword_ = false;
+    archivecompare::ArchiveAuthStatus lastAuthStatus_ = archivecompare::ArchiveAuthStatus::None;
 };
 
 #endif // ARCHIVECOMPAREPAGE_H

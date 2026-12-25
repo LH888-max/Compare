@@ -283,9 +283,9 @@ void ImageViewportController::refreshPreviews()
     const QSize effC = effectiveFullCanvasSize();
     const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
     const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
-    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()));
-    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()));
-    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0));
+    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()), true);
+    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()), true);
+    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0), false);
     refreshBlendCanvas();
     updatePreviewState();
     updateRegionState();
@@ -340,7 +340,7 @@ void ImageViewportController::refreshBlendCanvas()
     w_.blendCanvas->setImages(transformedPreview(leftPreviewImage_), transformedPreview(rightPreviewImage_));
 }
 
-QImage ImageViewportController::transformedPreview(const QImage& image) const
+QImage ImageViewportController::transformedPreview(const QImage& image, bool applyChannelFilter) const
 {
     if (image.isNull()) return image;
     QImage out = (flipHorizontal_ || flipVertical_) ? image.mirrored(flipHorizontal_, flipVertical_) : image;
@@ -349,7 +349,7 @@ QImage ImageViewportController::transformedPreview(const QImage& image) const
         t.rotate(rotationDegrees_);
         out = out.transformed(t, Qt::SmoothTransformation);
     }
-    const int ch = w_.channelCombo ? w_.channelCombo->currentIndex() : 0;
+    const int ch = (applyChannelFilter && w_.channelCombo) ? w_.channelCombo->currentIndex() : 0;
     if (ch > 0 && ch <= 4) {
         QImage filtered = out.convertToFormat(QImage::Format_ARGB32);
         for (int y = 0; y < filtered.height(); ++y) {
@@ -380,11 +380,12 @@ QRect ImageViewportController::transformedRegion(const QRect& region, const QSiz
 }
 
 void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image,
-                                               const QSize& fullPaneSize, const QPoint& paneOriginInCanvas)
+                                               const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
+                                               bool applyChannelFilter)
 {
     if (!label || !scroll) return;
     if (image.isNull()) { label->setPixmap(QPixmap()); label->setText(text("无法显示预览")); return; }
-    QImage rendered = transformedPreview(image);
+    QImage rendered = transformedPreview(image, applyChannelFilter);
     const QSize trueFull = (fullPaneSize.isValid() && !fullPaneSize.isEmpty()) ? fullPaneSize : image.size();
     const QSize transFull = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(trueFull.height(), trueFull.width()) : trueFull;
     const double scale = sharedPreviewScale(scroll);

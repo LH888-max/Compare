@@ -499,6 +499,8 @@ target_link_libraries(bfc_algo_core
 add_library(bfc_algo_media STATIC
     src/media/imagealign.cpp
     src/media/imagealign.h
+    src/media/imagecolordiff.cpp
+    src/media/imagecolordiff.h
     src/media/imagecomparer.cpp
     src/media/imagecomparer.h
     src/media/imagemetadata.cpp
@@ -885,6 +887,8 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparepage.h
     ui/viewers/archivecomparepage_model.cpp
     ui/viewers/archivecomparepage_model.h
+    ui/viewers/archivepassworddialog.cpp
+    ui/viewers/archivepassworddialog.h
     ui/viewers/archivewriteactions.cpp
     ui/viewers/archivewriteactions.h
     ui/viewers/executablecomparepage.cpp
@@ -1284,6 +1288,7 @@ add_bfc_test(tests/t1_core/foundation_tests test_foundation foundation bfc_execu
 
 # T1 Infrastructure tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/archive_tests test_archivecomparer archivecomparer bfc_infrastructure)
+target_link_libraries(test_archivecomparer PRIVATE archive_static)
 add_bfc_test(tests/t1_core/archive_tests test_archivewriter archivewriter bfc_algo_core)
 add_bfc_test(tests/t1_core/binary_report_tests test_binaryreport binaryreport bfc_infrastructure)
 add_bfc_test(tests/t1_core/executable_report_tests test_executablereport executablereport bfc_infrastructure)
@@ -1315,6 +1320,7 @@ add_dependencies(test_scriptengine Compare)
 # T2 Isolated Module UI tests (each links ONLY its own module + bfc_ui_test_support)
 add_bfc_test(tests/t2_ui/binary_ui_tests test_binarycomparepage binarycomparepage bfc_ui_binary)
 add_bfc_test(tests/t2_ui/archive_ui_tests test_archivecomparepage archivecomparepage bfc_ui_viewers)
+target_link_libraries(test_archivecomparepage PRIVATE archive_static)
 add_bfc_test(tests/t2_ui/executable_ui_tests test_executablecomparepage executablecomparepage bfc_ui_viewers)
 target_sources(test_executablecomparepage PRIVATE tests/t2_ui/executable_ui_tests/test_version.rc)
 add_bfc_test(tests/t2_ui/media_ui_tests test_mediacomparepage mediacomparepage bfc_ui_viewers)

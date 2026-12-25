@@ -18,6 +18,14 @@ enum class DiffMode {
     Xor = 2
 };
 
+enum class ChannelMask {
+    AllRgba = 0,
+    Red = 1,
+    Green = 2,
+    Blue = 3,
+    Alpha = 4
+};
+
 struct ImageCompareOptions {
     ImageCompareOptions();
 
@@ -30,6 +38,8 @@ struct ImageCompareOptions {
     int offsetX;
     int offsetY;
     DiffMode diffMode;
+    ChannelMask channelMask = ChannelMask::AllRgba;
+    bool perceptualTolerance = false;
     int leftRotationDeg;
     int rightRotationDeg;
     bool leftFlipH;

@@ -47,6 +47,7 @@
 #include <algorithm>
 
 #include "archivecomparepage_model.h"
+#include "archivepassworddialog.h"
 #include "archivewriteactions.h"
 
 namespace {
@@ -54,6 +55,13 @@ namespace {
 QString text(const char* value)
 {
     return QString::fromUtf8(value);
+}
+
+QString passwordCacheKey(const QString& archivePath)
+{
+    const QString trimmed = archivePath.trimmed();
+    if (trimmed.isEmpty()) return QString();
+    return QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath()).toLower();
 }
 
 } // namespace
@@ -74,6 +82,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       exportButton_(new QPushButton(text("导出 JSON"), this)),
       extractLeftButton_(new QPushButton(text("提取左侧"), this)),
       extractRightButton_(new QPushButton(text("提取右侧"), this)),
+      unlockButton_(new QPushButton(text("输入密码"), this)),
       filterCombo_(new QComboBox(this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
@@ -131,6 +140,8 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     extractRightButton_->setObjectName(QStringLiteral("archiveExtractRightButton"));
     extractLeftButton_->setToolTip(text("将左侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
     extractRightButton_->setToolTip(text("将右侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
+    unlockButton_->setObjectName(QStringLiteral("archiveUnlockButton"));
+    unlockButton_->setToolTip(text("为加密 ZIP 压缩包输入解密密码（仅存当前标签页内存，不落盘）。"));
     filterCombo_->setObjectName(QStringLiteral("archiveFilter"));
     progressBar_->setObjectName(QStringLiteral("archiveProgress"));
     statusLabel_->setObjectName(QStringLiteral("archiveStatus"));
@@ -265,6 +276,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
     controls->addButton(extractLeftButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(extractRightButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(unlockButton_, ResponsiveCommandBar::WideOnly);
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
@@ -380,6 +392,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     connect(exportButton_, &QPushButton::clicked, this, &ArchiveComparePage::exportReport);
     connect(extractLeftButton_, &QPushButton::clicked, this, [this]() { promptExtractSelected(false); });
     connect(extractRightButton_, &QPushButton::clicked, this, [this]() { promptExtractSelected(true); });
+    connect(unlockButton_, &QPushButton::clicked, this, &ArchiveComparePage::promptUnlockEncryptedArchive);
     setupExtractContextMenus();
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ArchiveComparePage::applyFilter);
@@ -446,6 +459,126 @@ ArchiveComparePage::~ArchiveComparePage()
     if (taskHost_) {
         taskHost_->cancelAndWait();
     }
+    clearSessionPasswords();
+}
+
+void ArchiveComparePage::setSessionPassword(bool rightSide, const QString& password)
+{
+    const QString path = inputPath(rightSide);
+    if (path.isEmpty()) return;
+    if (password.isEmpty()) {
+        evictSessionPassword(path);
+    } else {
+        storeSessionPassword(path, password);
+    }
+}
+
+void ArchiveComparePage::clearSessionPasswords()
+{
+    for (auto it = sessionPasswords_.begin(); it != sessionPasswords_.end(); ++it) {
+        it.value().fill(QChar(0));
+    }
+    sessionPasswords_.clear();
+}
+
+QString ArchiveComparePage::sessionPasswordFor(const QString& archivePath) const
+{
+    const QString key = passwordCacheKey(archivePath);
+    return key.isEmpty() ? QString() : sessionPasswords_.value(key);
+}
+
+void ArchiveComparePage::storeSessionPassword(const QString& archivePath, const QString& password)
+{
+    const QString key = passwordCacheKey(archivePath);
+    if (!key.isEmpty() && !password.isEmpty()) {
+        sessionPasswords_.insert(key, password);
+    }
+}
+
+void ArchiveComparePage::evictSessionPassword(const QString& archivePath)
+{
+    const QString key = passwordCacheKey(archivePath);
+    auto it = sessionPasswords_.find(key);
+    if (it != sessionPasswords_.end()) {
+        it.value().fill(QChar(0));
+        sessionPasswords_.erase(it);
+    }
+}
+
+bool ArchiveComparePage::extractSideEntryInteractive(const QString& archivePath,
+                                                     const QString& entryPath,
+                                                     const QString& outputPath,
+                                                     quint64 maxBytes,
+                                                     QString* error)
+{
+    QString pwd = sessionPasswordFor(archivePath);
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        archivecompare::ArchiveAuthStatus auth = archivecompare::ArchiveAuthStatus::None;
+        QString localErr;
+        if (archivecompare::extractEntry(archivePath, entryPath, outputPath, maxBytes,
+                                         &localErr, pwd, {}, &auth)) {
+            setProperty("archiveLastAuthStatus", static_cast<int>(auth));
+            return true;
+        }
+        setProperty("archiveLastAuthStatus", static_cast<int>(auth));
+        if (auth == archivecompare::ArchiveAuthStatus::WrongPassword) {
+            evictSessionPassword(archivePath);
+            pwd.fill(QChar(0));
+            pwd.clear();
+        }
+        if ((auth == archivecompare::ArchiveAuthStatus::PasswordRequired
+             || auth == archivecompare::ArchiveAuthStatus::WrongPassword)
+            && attempt < 3) {
+            const QString errHint = (auth == archivecompare::ArchiveAuthStatus::WrongPassword)
+                ? text("密码错误，请重新输入压缩包密码。")
+                : QString();
+            QString entered;
+            if (!ArchivePasswordDialog::promptPassword(this, archivePath, errHint, &entered)) {
+                if (error) *error = text("已取消密码输入。");
+                return false;
+            }
+            storeSessionPassword(archivePath, entered);
+            pwd = entered;
+            continue;
+        }
+        if (error) *error = localErr;
+        return false;
+    }
+    if (error) *error = text("压缩包密码尝试次数过多。");
+    return false;
+}
+
+void ArchiveComparePage::promptUnlockEncryptedArchive()
+{
+    if (busy()) return;
+    const QString leftPath = leftEdit_->text().trimmed();
+    const QString rightPath = rightEdit_->text().trimmed();
+    bool updated = false;
+    if (leftNeedsPassword_ && !leftPath.isEmpty()) {
+        QString pwd;
+        if (ArchivePasswordDialog::promptPassword(this, leftPath, QString(), &pwd)) {
+            storeSessionPassword(leftPath, pwd);
+            updated = true;
+        }
+    }
+    if (rightNeedsPassword_ && !rightPath.isEmpty()
+        && passwordCacheKey(rightPath) != passwordCacheKey(leftPath)) {
+        QString pwd;
+        if (ArchivePasswordDialog::promptPassword(this, rightPath, QString(), &pwd)) {
+            storeSessionPassword(rightPath, pwd);
+            updated = true;
+        }
+    }
+    if (!updated && !leftNeedsPassword_ && !rightNeedsPassword_ && !leftPath.isEmpty()) {
+        QString pwd;
+        if (ArchivePasswordDialog::promptPassword(this, leftPath, QString(), &pwd)) {
+            storeSessionPassword(leftPath, pwd);
+            updated = true;
+        }
+    }
+    if (updated) {
+        startCompare();
+    }
 }
 
 bool ArchiveComparePage::busy() const
@@ -480,8 +613,8 @@ void ArchiveComparePage::openSelectedEntry(int row, int)
         const QString name = QFileInfo(diff.left.path).fileName();
         leftOut = extractDir_->filePath(
             QStringLiteral("left_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
-        if (!archivecompare::extractEntry(leftEdit_->text().trimmed(), diff.left.path,
-                                          leftOut, kMaxExtractBytes, &error)) {
+        if (!extractSideEntryInteractive(leftEdit_->text().trimmed(), diff.left.path,
+                                         leftOut, kMaxExtractBytes, &error)) {
             statusLabel_->setText(text("提取左侧压缩包条目失败：") + error);
             return;
         }
@@ -490,8 +623,8 @@ void ArchiveComparePage::openSelectedEntry(int row, int)
         const QString name = QFileInfo(diff.right.path).fileName();
         rightOut = extractDir_->filePath(
             QStringLiteral("right_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
-        if (!archivecompare::extractEntry(rightEdit_->text().trimmed(), diff.right.path,
-                                          rightOut, kMaxExtractBytes, &error)) {
+        if (!extractSideEntryInteractive(rightEdit_->text().trimmed(), diff.right.path,
+                                         rightOut, kMaxExtractBytes, &error)) {
             statusLabel_->setText(text("提取右侧压缩包条目失败：") + error);
             return;
         }
@@ -649,7 +782,12 @@ void ArchiveComparePage::startCompare()
     }
     archivecompare::ArchiveCompareOptions options;
     options.compareTimestamps = timestampsCheck_->isChecked();
+    options.leftPassphrase = sessionPasswordFor(leftPath);
+    options.rightPassphrase = sessionPasswordFor(rightPath);
     comparisonComplete_ = false;
+    leftNeedsPassword_ = false;
+    rightNeedsPassword_ = false;
+    lastAuthStatus_ = archivecompare::ArchiveAuthStatus::None;
     model_->clearAndReset(&differences_);
     treeView_->clear();
     progressBar_->setValue(0);
@@ -679,7 +817,15 @@ void ArchiveComparePage::startCompare()
             out.error = resultBox->error.isEmpty() ? text("无法完成归档比较。") : resultBox->error;
             return out;
         },
-        [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
+        [this, leftPath, rightPath, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            leftNeedsPassword_ = resultBox->leftNeedsPassword;
+            rightNeedsPassword_ = resultBox->rightNeedsPassword;
+            lastAuthStatus_ = resultBox->authStatus;
+            setProperty("archiveLastAuthStatus", static_cast<int>(lastAuthStatus_));
+            if (lastAuthStatus_ == archivecompare::ArchiveAuthStatus::WrongPassword) {
+                if (leftNeedsPassword_) evictSessionPassword(leftPath);
+                if (rightNeedsPassword_) evictSessionPassword(rightPath);
+            }
             if (out.canceled || resultBox->canceled) comparisonCanceled();
             else if (!out.ok || !resultBox->ok) comparisonFailed(out.error);
             else comparisonCompleted(resultBox->differences);
@@ -747,7 +893,13 @@ void ArchiveComparePage::comparisonCompleted(
         .arg(differences_.size() - equalCount)
         .arg(crcBasis);
     if (encryptedCount > 0) {
-        summary += text("（含 %1 个已加密条目，仅显示目录与元数据）").arg(encryptedCount);
+        if (leftNeedsPassword_ || rightNeedsPassword_) {
+            summary += text("（含 %1 个已加密条目，点击“输入密码”或双击/提取条目输入密码解密）").arg(encryptedCount);
+        } else if (lastAuthStatus_ == archivecompare::ArchiveAuthStatus::Unlocked) {
+            summary += text("（已解密验证 %1 个加密条目）").arg(encryptedCount);
+        } else {
+            summary += text("（含 %1 个已加密条目，仅显示目录与元数据）").arg(encryptedCount);
+        }
     }
     statusLabel_->setText(summary);
 }
@@ -790,6 +942,8 @@ void ArchiveComparePage::setRunning(bool running)
     exportButton_->setEnabled(!running && comparisonComplete_);
     extractLeftButton_->setEnabled(!running && comparisonComplete_);
     extractRightButton_->setEnabled(!running && comparisonComplete_);
+    unlockButton_->setEnabled(!running && (leftNeedsPassword_ || rightNeedsPassword_
+                                           || lastAuthStatus_ == archivecompare::ArchiveAuthStatus::WrongPassword));
     startAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     leftBrowseAction_->setEnabled(!running);

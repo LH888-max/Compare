@@ -47,6 +47,7 @@
 #include <algorithm>
 
 #include "archivecomparepage_model.h"
+#include "archivepassworddialog.h"
 #include "archivewriteactions.h"
 
 namespace {
@@ -246,6 +247,16 @@ void ArchiveComparePage::promptExtractSelected(bool rightSide)
     const QString outDir = QFileDialog::getExistingDirectory(
         this, rightSide ? text("选择右侧提取目标目录") : text("选择左侧提取目标目录"));
     if (outDir.isEmpty()) return;
+    const QString archivePath = (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+    const bool needsPwd = rightSide ? rightNeedsPassword_ : leftNeedsPassword_;
+    if (needsPwd && sessionPasswordFor(archivePath).isEmpty()) {
+        QString entered;
+        if (!ArchivePasswordDialog::promptPassword(this, archivePath, QString(), &entered)) {
+            statusLabel_->setText(text("已取消密码输入。"));
+            return;
+        }
+        storeSessionPassword(archivePath, entered);
+    }
     extractPathTo(rightSide, targetPath, isDir, outDir);
 }
 
@@ -258,15 +269,17 @@ bool ArchiveComparePage::extractPathTo(bool rightSide,
     const QString archivePath = (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
     if (archivePath.isEmpty() || targetDir.trimmed().isEmpty()) return false;
 
+    const QString passphrase = sessionPasswordFor(archivePath);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在提取归档条目..."));
     auto resultBox = std::make_shared<archivecompare::ArchiveExtractResult>();
     taskHost_->start(
-        [archivePath, entryPath, isDirectory, targetDir, resultBox](
+        [archivePath, entryPath, isDirectory, targetDir, passphrase, resultBox](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
             archivecompare::ArchiveExtractOptions opts;
+            opts.passphrase = passphrase;
             *resultBox = archivecompare::extractSubtree(
                 archivePath, entryPath, isDirectory, targetDir, opts,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
@@ -283,7 +296,17 @@ bool ArchiveComparePage::extractPathTo(bool rightSide,
             out.error = resultBox->error.isEmpty() ? text("归档提取失败。") : resultBox->error;
             return out;
         },
-        [this, resultBox, targetDir](const comparetask::AsyncTaskOutcome& out) {
+        [this, archivePath, rightSide, resultBox, targetDir](const comparetask::AsyncTaskOutcome& out) {
+            lastAuthStatus_ = resultBox->authStatus;
+            setProperty("archiveLastAuthStatus", static_cast<int>(lastAuthStatus_));
+            if (resultBox->authStatus == archivecompare::ArchiveAuthStatus::WrongPassword) {
+                evictSessionPassword(archivePath);
+                if (rightSide) rightNeedsPassword_ = true;
+                else leftNeedsPassword_ = true;
+            } else if (resultBox->authStatus == archivecompare::ArchiveAuthStatus::PasswordRequired) {
+                if (rightSide) rightNeedsPassword_ = true;
+                else leftNeedsPassword_ = true;
+            }
             if (out.canceled || resultBox->canceled) {
                 statusLabel_->setText(text("归档提取已取消。"));
             } else if (!out.ok || !resultBox->ok) {

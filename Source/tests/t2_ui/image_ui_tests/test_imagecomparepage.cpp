@@ -655,6 +655,88 @@ int main(int argc, char* argv[])
             tolSpin->setValue(0);
             failures += !require(tolSlider->value() == 0, "tolerance spinbox must sync back to quick tolerance slider");
         }
+        // v7.8.0 Track D: Bidirectional channelCombo_ kernel recompare + perceptual ToggleSwitch + session persistence
+        {
+            QImage chUiA(64, 64, QImage::Format_ARGB32);
+            chUiA.fill(qRgba(20, 30, 40, 255));
+            QImage chUiB = chUiA;
+            for (int y = 10; y < 20; ++y) {
+                for (int x = 10; x < 20; ++x) {
+                    chUiB.setPixel(x, y, qRgba(220, 30, 40, 255)); // 100 pixels changed ONLY in Red
+                }
+            }
+            const QString chUiPathA = directory.filePath(QStringLiteral("ui_ch_a.png"));
+            const QString chUiPathB = directory.filePath(QStringLiteral("ui_ch_b.png"));
+            failures += !require(chUiA.save(chUiPathA, "PNG") && chUiB.save(chUiPathB, "PNG"),
+                                 "channel UI fixtures should be saved");
+
+            auto* chCombo = proDlg.findChild<QComboBox*>(QStringLiteral("imageChannelCombo"));
+            auto* percToggle = proDlg.findChild<QCheckBox*>(QStringLiteral("imagePerceptualTolerance"));
+            auto* percQuick = proDlg.findChild<QCheckBox*>(QStringLiteral("imageQuickPerceptualToggle"));
+            failures += !require(chCombo && percToggle && percQuick,
+                                 "channel combo and perceptual tolerance Apple ToggleSwitch controls should be discoverable");
+
+            proDlg.setInputPath(false, chUiPathA);
+            proDlg.setInputPath(true, chUiPathB);
+            proDlg.runCompare();
+            waitIdle(proDlg);
+            failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 100,
+                                 "RGBA channel compare should detect all 100 Red-changed pixels");
+
+            if (chCombo) {
+                chCombo->setCurrentIndex(2); // Green channel -> must trigger real kernel recompare and report 0 diffs!
+                waitIdle(proDlg);
+                failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 0
+                                         && proDlg.property("imageDifferenceRegionCount").toInt() == 0
+                                         && proStatus->text().contains(QString::fromUtf8("差异像素 0")),
+                                     "switching imageChannelCombo to Green must re-run core diff and report 0 differing pixels");
+
+                chCombo->setCurrentIndex(1); // Red channel -> must restore 100 differing pixels!
+                waitIdle(proDlg);
+                failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 100
+                                         && proDlg.property("imageDifferenceRegionCount").toInt() == 1
+                                         && proStatus->text().contains(QString::fromUtf8("仅 R 通道")),
+                                     "switching imageChannelCombo to Red must re-run core diff and detect 100 differing pixels");
+                chCombo->setCurrentIndex(0);
+                waitIdle(proDlg);
+            }
+
+            // Perceptual ToggleSwitch: syncs quick toggle <-> rule toggle, suppresses ΔE < 2.3 jitter, persists in sessionState
+            QImage uiJitA(32, 32, QImage::Format_ARGB32);
+            uiJitA.fill(qRgba(12, 12, 18, 255));
+            QImage uiJitB(32, 32, QImage::Format_ARGB32);
+            uiJitB.fill(qRgba(12, 12, 21, 255)); // ΔB = 3, ΔE < 2.3
+            const QString uiJitPathA = directory.filePath(QStringLiteral("ui_jit_a.png"));
+            const QString uiJitPathB = directory.filePath(QStringLiteral("ui_jit_b.png"));
+            failures += !require(uiJitA.save(uiJitPathA, "PNG") && uiJitB.save(uiJitPathB, "PNG"),
+                                 "UI perceptual jitter fixtures should be saved");
+            proDlg.setInputPath(false, uiJitPathA);
+            proDlg.setInputPath(true, uiJitPathB);
+            proDlg.runCompare();
+            waitIdle(proDlg);
+            failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 1024,
+                                 "strict mode should count all 1024 jittered pixels before enabling perceptual toggle");
+            if (percQuick && percToggle) {
+                percQuick->setChecked(true);
+                failures += !require(percToggle->isChecked(),
+                                     "quick perceptual ToggleSwitch must sync to advanced perceptual ToggleSwitch");
+                failures += !require(QTest::qWaitFor([&]() {
+                    return !proDlg.busy() && proDlg.property("imageDifferingPixels").toULongLong() == 0;
+                }, 5000),
+                                     "enabling perceptual ToggleSwitch must re-run kernel diff and suppress ΔE < 2.3 jitter");
+                const QJsonObject percState = proDlg.sessionState();
+                failures += !require(percState.value(QStringLiteral("imagePerceptualTolerance")).toBool(false),
+                                     "sessionState must persist imagePerceptualTolerance");
+                percToggle->setChecked(false);
+                failures += !require(!percQuick->isChecked(),
+                                     "advanced perceptual ToggleSwitch must sync back to quick toggle");
+                QString percRestoreErr;
+                failures += !require(proDlg.restoreState(percState, &percRestoreErr)
+                                         && percToggle->isChecked() && percQuick->isChecked(),
+                                     "restoreState must round-trip imagePerceptualTolerance across both toggles");
+            }
+        }
+
         proDlg.hide();
     }
 

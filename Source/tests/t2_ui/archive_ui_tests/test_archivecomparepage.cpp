@@ -1,19 +1,27 @@
 #include "archivecomparepage.h"
 #include "archivecomparer.h"
+#include "archivepassworddialog.h"
 #include "bfc_ui_test_support.h"
+
+#include "archive.h"
+#include "archive_entry.h"
 
 #include <QApplication>
 #include <QBrush>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QHeaderView>
 #include <QImage>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QSignalSpy>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -21,10 +29,23 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QWidget>
+#include <QtZlib/zlib.h>
 
 #include <iostream>
+#include <string>
 
 namespace {
+
+quint32 calcZipCrc32(const QByteArray& data)
+{
+    return static_cast<quint32>(::crc32(
+        0u, reinterpret_cast<const Bytef*>(data.constData()),
+        static_cast<uInt>(data.size())));
+}
+
+#ifdef crc32
+#undef crc32
+#endif
 
 bool require(bool condition, const char* message)
 {
@@ -46,13 +67,34 @@ void append32(QByteArray* data, quint32 value)
     append16(data, static_cast<quint16>(value >> 16));
 }
 
-QByteArray archive(int entryCount, quint32 crc32)
+QByteArray makeZipFixture(int entryCount, char fillByte)
 {
+    QByteArray body;
     QByteArray central;
+    body.reserve(entryCount * 64);
+    central.reserve(entryCount * 64);
     for (int i = 0; i < entryCount; ++i) {
         const quint32 size = i == 0 ? 10u : i == 1 ? 2u : 4u;
         const QByteArray name = QStringLiteral("inside_%1.bin")
             .arg(i, 5, 10, QLatin1Char('0')).toUtf8();
+        const QByteArray payload(static_cast<int>(size), fillByte);
+        const quint32 crc = calcZipCrc32(payload);
+        const quint32 localOff = static_cast<quint32>(body.size());
+
+        append32(&body, 0x04034b50u);
+        append16(&body, 20);
+        append16(&body, 0x0800u);
+        append16(&body, 0);
+        append16(&body, 0);
+        append16(&body, 0);
+        append32(&body, crc);
+        append32(&body, size);
+        append32(&body, size);
+        append16(&body, static_cast<quint16>(name.size()));
+        append16(&body, 0);
+        body += name;
+        body += payload;
+
         append32(&central, 0x02014b50u);
         append16(&central, 20);
         append16(&central, 20);
@@ -60,7 +102,7 @@ QByteArray archive(int entryCount, quint32 crc32)
         append16(&central, 0);
         append16(&central, 0);
         append16(&central, 0);
-        append32(&central, crc32);
+        append32(&central, crc);
         append32(&central, size);
         append32(&central, size);
         append16(&central, static_cast<quint16>(name.size()));
@@ -69,19 +111,52 @@ QByteArray archive(int entryCount, quint32 crc32)
         append16(&central, 0);
         append16(&central, 0);
         append32(&central, 0);
-        append32(&central, 0);
+        append32(&central, localOff);
         central += name;
     }
-    QByteArray data = central;
+    const quint32 cdOffset = static_cast<quint32>(body.size());
+    QByteArray data = body + central;
     append32(&data, 0x06054b50u);
     append16(&data, 0);
     append16(&data, 0);
     append16(&data, static_cast<quint16>(entryCount));
     append16(&data, static_cast<quint16>(entryCount));
     append32(&data, static_cast<quint32>(central.size()));
-    append32(&data, 0);
+    append32(&data, cdOffset);
     append16(&data, 0);
     return data;
+}
+
+bool writeEncryptedZip(const QString& path,
+                       const QString& entryName,
+                       const QByteArray& payload,
+                       const QString& passphrase,
+                       const char* encMode)
+{
+    struct archive* aw = archive_write_new();
+    if (!aw) return false;
+    bool ok = (archive_write_set_format_zip(aw) == ARCHIVE_OK)
+        && (archive_write_set_format_option(aw, "zip", "encryption", encMode) == ARCHIVE_OK);
+    if (ok && !passphrase.isEmpty()) {
+        const QByteArray pwdUtf8 = passphrase.toUtf8();
+        ok = (archive_write_set_passphrase(aw, pwdUtf8.constData()) == ARCHIVE_OK);
+    }
+    const std::wstring wpath = QDir::toNativeSeparators(path).toStdWString();
+    if (ok) ok = (archive_write_open_filename_w(aw, wpath.c_str()) == ARCHIVE_OK);
+    if (ok) {
+        struct archive_entry* e = archive_entry_new();
+        const QByteArray u8 = entryName.toUtf8();
+        archive_entry_set_pathname_utf8(e, u8.constData());
+        archive_entry_set_filetype(e, AE_IFREG);
+        archive_entry_set_perm(e, 0644);
+        archive_entry_set_size(e, payload.size());
+        ok = (archive_write_header(aw, e) == ARCHIVE_OK)
+            && (archive_write_data(aw, payload.constData(), static_cast<size_t>(payload.size())) == payload.size());
+        archive_entry_free(e);
+    }
+    if (archive_write_close(aw) != ARCHIVE_OK) ok = false;
+    archive_write_free(aw);
+    return ok;
 }
 
 bool writeFile(const QString& path, const QByteArray& data)
@@ -113,8 +188,8 @@ int main(int argc, char* argv[])
     const QString leftPath = directory.filePath(QStringLiteral("left.zip"));
     const QString rightPath = directory.filePath(QStringLiteral("right.zip"));
     const int entryCount = 5000;
-    if (!require(writeFile(leftPath, archive(entryCount, 1))
-                     && writeFile(rightPath, archive(entryCount - 1, 2)),
+    if (!require(writeFile(leftPath, makeZipFixture(entryCount, 'A'))
+                     && writeFile(rightPath, makeZipFixture(entryCount - 1, 'B')),
                  "archive UI fixtures should be written")) {
         return 1;
     }
@@ -436,6 +511,111 @@ int main(int argc, char* argv[])
             && archivecompare::archiveFormatName(QStringLiteral("a.rar")) == QStringLiteral("RAR")
             && archivecompare::archiveFormatName(leftPath) == QStringLiteral("ZIP"),
         "archiveFormatName must report exact format names instead of assuming ZIP");
+
+    // v7.8.0 Track D: Encrypted ZIP session-memory password UX & ArchivePasswordDialog contract
+    {
+        const QString secretPwd = QStringLiteral("UiSecret#780");
+        const QString encZipL = directory.filePath(QStringLiteral("ui_enc_left.zip"));
+        const QString encZipR = directory.filePath(QStringLiteral("ui_enc_right.zip"));
+        failures += !require(
+            writeEncryptedZip(encZipL, QStringLiteral("vault/doc.txt"), QByteArray("left-secret-v1"), secretPwd, "aes256")
+                && writeEncryptedZip(encZipR, QStringLiteral("vault/doc.txt"), QByteArray("right-secret-v2"), secretPwd, "aes256"),
+            "encrypted UI ZIP fixtures should be written");
+
+        // Verify standalone ArchivePasswordDialog controls, echo-mode toggle, and empty-input guard
+        ArchivePasswordDialog pwdDlg(encZipL, QString::fromUtf8("密码错误，请重试"));
+        auto* pwdEdit = pwdDlg.findChild<QLineEdit*>(QStringLiteral("archivePasswordEdit"));
+        auto* pwdReveal = pwdDlg.findChild<QCheckBox*>(QStringLiteral("archivePasswordReveal"));
+        auto* pwdOk = pwdDlg.findChild<QPushButton*>(QStringLiteral("archivePasswordOk"));
+        auto* pwdErr = pwdDlg.findChild<QLabel*>(QStringLiteral("archivePasswordError"));
+        failures += !require(pwdEdit && pwdReveal && pwdOk && pwdErr
+                                 && pwdEdit->echoMode() == QLineEdit::Password
+                                 && !pwdOk->isEnabled()
+                                 && !pwdErr->isHidden(),
+                             "ArchivePasswordDialog should mask password, disable OK while empty, and display error hint");
+        if (pwdEdit && pwdReveal && pwdOk) {
+            pwdEdit->setText(secretPwd);
+            pwdReveal->setChecked(true);
+            failures += !require(pwdOk->isEnabled()
+                                     && pwdEdit->echoMode() == QLineEdit::Normal
+                                     && pwdDlg.password() == secretPwd,
+                                 "ArchivePasswordDialog should enable OK on text and toggle reveal mode");
+        }
+
+        auto waitArchiveIdle = [&dialog]() {
+            QEventLoop wLoop;
+            QTimer wPoll, wLimit;
+            wPoll.setInterval(10);
+            wLimit.setSingleShot(true);
+            wLimit.setInterval(5000);
+            QObject::connect(&wLimit, &QTimer::timeout, &wLoop, &QEventLoop::quit);
+            QObject::connect(&wPoll, &QTimer::timeout, [&]() { if (!dialog.busy()) wLoop.quit(); });
+            wLimit.start();
+            wPoll.start();
+            wLoop.exec();
+        };
+
+        auto* unlockBtn = dialog.findChild<QPushButton*>(QStringLiteral("archiveUnlockButton"));
+        failures += !require(unlockBtn != nullptr, "ArchiveComparePage should expose archiveUnlockButton");
+        dialog.setInputPath(false, encZipL);
+        dialog.setInputPath(true, encZipR);
+        dialog.clearSessionPasswords();
+        dialog.runCompare();
+        waitArchiveIdle();
+        failures += !require(
+            !dialog.busy()
+                && unlockBtn && unlockBtn->isEnabled()
+                && dialog.property("archiveLastAuthStatus").toInt()
+                    == static_cast<int>(archivecompare::ArchiveAuthStatus::PasswordRequired)
+                && status->text().contains(QString::fromUtf8("输入密码")),
+            "comparing encrypted ZIP without password should prompt unlock action and report PasswordRequired");
+
+        // Store password in page memory only — must NEVER leak into sessionState() JSON
+        dialog.setSessionPassword(false, secretPwd);
+        dialog.setSessionPassword(true, secretPwd);
+        const QByteArray sessionJson = QJsonDocument(dialog.sessionState()).toJson(QJsonDocument::Compact);
+        failures += !require(!sessionJson.contains(secretPwd.toUtf8()),
+                             "ArchiveComparePage::sessionState() must never serialize plaintext passwords");
+
+        dialog.runCompare();
+        waitArchiveIdle();
+        failures += !require(
+            !dialog.busy()
+                && dialog.property("archiveLastAuthStatus").toInt()
+                    == static_cast<int>(archivecompare::ArchiveAuthStatus::Unlocked)
+                && status->text().contains(QString::fromUtf8("已解密验证")),
+            "comparing encrypted ZIP with session password should unlock and verify content CRC32");
+
+        const QString encExtractDir = directory.filePath(QStringLiteral("ui_enc_extracted"));
+        failures += !require(dialog.extractPathTo(false, QStringLiteral("vault/doc.txt"), false, encExtractDir),
+                             "ArchiveComparePage should launch extraction for unlocked encrypted ZIP");
+        waitArchiveIdle();
+        QFile decFile(encExtractDir + QStringLiteral("/vault/doc.txt"));
+        failures += !require(!dialog.busy()
+                                 && decFile.open(QIODevice::ReadOnly)
+                                 && decFile.readAll() == "left-secret-v1",
+                             "ArchiveComparePage should extract exact decrypted bytes using session-memory password");
+
+        // Double-click drill-down (openSelectedEntry) on encrypted ZIP must decrypt both sides and emit openFilesRequested
+        QSignalSpy drillSpy(&dialog, &ArchiveComparePage::openFilesRequested);
+        filter->setCurrentIndex(0);
+        QApplication::processEvents();
+        failures += !require(
+            table->model()->rowCount() == 1
+                && QMetaObject::invokeMethod(&dialog, "openSelectedEntry", Qt::DirectConnection,
+                                             Q_ARG(int, 0), Q_ARG(int, 0))
+                && drillSpy.count() == 1,
+            "double-clicking unlocked encrypted ZIP entry must emit openFilesRequested");
+        if (drillSpy.count() == 1) {
+            const QString leftDrillPath = drillSpy.at(0).at(0).toString();
+            const QString rightDrillPath = drillSpy.at(0).at(1).toString();
+            QFile dl(leftDrillPath), dr(rightDrillPath);
+            failures += !require(dl.open(QIODevice::ReadOnly) && dl.readAll() == "left-secret-v1"
+                                     && dr.open(QIODevice::ReadOnly) && dr.readAll() == "right-secret-v2",
+                                 "drill-down extracted files from encrypted ZIP must contain exact decrypted bytes");
+        }
+        dialog.clearSessionPasswords();
+    }
 
     if (failures == 0) {
         std::cout << "All archive compare dialog tests passed" << std::endl;
