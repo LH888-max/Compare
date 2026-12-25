@@ -339,6 +339,15 @@ bool writeTextWithEncoding(const QString& path,
                            const QByteArray& lineEnding,
                            QString* error)
 {
+    QChar badChar;
+    if (!textcodec::canEncodeLosslessly(text, encoding, &badChar)) {
+        if (error) {
+            *error = QString::fromUtf8("当前内容包含目标编码 %1 无法无损表示的字符（U+%2），已中止写入以避免数据损坏。")
+                         .arg(textcodec::encodingName(encoding),
+                              QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+        }
+        return false;
+    }
     const QByteArray eol = lineEnding.isEmpty() ? QByteArrayLiteral("\n") : lineEnding;
     const QByteArray encoded = textcodec::encodeText(text, encoding, hasBom, eol);
     return writeBytes(path, encoded, error);
@@ -365,6 +374,16 @@ bool writeTextDocument(const QString& path,
         lineEnding = expectedSnapshot->lineEnding.isEmpty()
             ? QByteArrayLiteral("\n")
             : expectedSnapshot->lineEnding;
+    }
+
+    QChar badChar;
+    if (!textcodec::canEncodeLosslessly(text, encoding, &badChar)) {
+        if (error) {
+            *error = QString::fromUtf8("当前内容包含原编码 %1 无法无损表示的字符（U+%2），已中止写入以避免数据损坏。")
+                         .arg(textcodec::encodingName(encoding),
+                              QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+        }
+        return false;
     }
 
     const QByteArray encoded = textcodec::encodeText(text, encoding, hasBom, lineEnding);

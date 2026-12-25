@@ -197,22 +197,21 @@ void CompareWindow::initSubObjects()
         }
     };
     menuCb.recompareActive = [this]() {
-        QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        QWidget* current = focusedOrPrimaryWorkflowPage();
         if (!current || current == workbenchPage_) return;
         startWorkflowCompare(current);
     };
     menuCb.dispatchViewRecompare = [this]() {
-        const int index = store_->activeSessionIndex();
-        if (index < 0 || index >= store_->count()) return;
-        const auto& session = store_->at(index);
-        if (!session.contract) {
+        QWidget* targetPage = focusedOrPrimaryWorkflowPage();
+        IWorkflowPage* contract = workflowContract(targetPage);
+        if (!contract) {
             showStatus(text("当前比较页暂不支持从公共菜单重新比较。"), 5000);
             return;
         }
-        if (!session.contract->supportsMenuRecompare()) {
+        if (!contract->supportsMenuRecompare()) {
             return;
         }
-        QPointer<QWidget> page(session.page);
+        QPointer<QWidget> page(targetPage);
         if (page) {
             QTimer::singleShot(0, page, [page]() {
                 if (auto* wf = workflowContract(page)) {
@@ -332,6 +331,9 @@ void CompareWindow::initWorkspaceShell()
         if (externalChangeBanner_) {
             externalChangeBanner_->hideForSessionSwitch(isOnWorkflowPage() ? store_->activeSessionId() : QString());
         }
+        if (isActiveWindow() && isOnWorkflowPage() && externalCheckTimer_) {
+            externalCheckTimer_->start();
+        }
     });
     auto* navigation = new HomePageWidget(this, workflowStack_);
     workbenchPage_ = navigation;
@@ -351,7 +353,10 @@ void CompareWindow::initWorkspaceShell()
         if (idx < 0 || idx >= store_->count()) return;
         const auto& s = store_->at(idx);
         if (!s.page || TabSessionStore::taskRunning(s)) return;
-        if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->resolveUnsavedChanges()) return;
+        if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->resolveUnsavedChanges()) {
+            checkActiveExternalChanges();
+            return;
+        }
         refreshExternalFileSnapshot(sid);
         startWorkflowCompare(s.page);
     });
@@ -370,11 +375,17 @@ void CompareWindow::initWorkspaceShell()
     layout->addWidget(splitView_, 1);
     setCentralWidget(workspaceShell);
 
-    dropOverlay_ = new DropOverlay(workflowStack_);
+    dropOverlay_ = new DropOverlay(splitView_);
     toastWidget_ = new ToastWidget(workspaceShell);
     tabSpinnerTimer_ = new QTimer(this);
     tabSpinnerTimer_->setInterval(120);
     connect(tabSpinnerTimer_, &QTimer::timeout, this, &CompareWindow::updateTabSpinners);
+    externalCheckTimer_ = new QTimer(this);
+    externalCheckTimer_->setSingleShot(true);
+    externalCheckTimer_->setInterval(120);
+    connect(externalCheckTimer_, &QTimer::timeout, this, [this]() {
+        if (isActiveWindow()) checkActiveExternalChanges();
+    });
 
     connect(sessionTabs_, &QTabBar::currentChanged, this, [this](int index) {
         if (!synchronizingSessionTabs_ && index >= 0) activateSession(index);
@@ -600,6 +611,9 @@ void CompareWindow::trackDirty(const QString& sessionId, const QString& workflow
                 }
             }
         });
+    contract->bindDocumentSavedSignal(this, [this, sessionId]() {
+        refreshExternalFileSnapshot(sessionId);
+    });
     refreshExternalFileSnapshot(sessionId);
 }
 
@@ -617,15 +631,24 @@ void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
 bool CompareWindow::checkActiveExternalChanges()
 {
     if (!externalChangeBanner_ || !isOnWorkflowPage()) return false;
-    const int idx = store_->activeSessionIndex();
-    if (idx < 0 || idx >= store_->count()) return false;
-    const auto& s = store_->at(idx);
-    if (!s.page || TabSessionStore::taskRunning(s)) return false;
-    const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
-    return externalChangeBanner_->checkSession(
-        s.sessionId,
-        workflowfactory::visibleSessionPaths(s.workflowId, st),
-        TabSessionStore::pageHasUnsavedEdits(s));
+    auto checkIdx = [this](int idx) -> bool {
+        if (idx < 0 || idx >= store_->count()) return false;
+        const auto& s = store_->at(idx);
+        if (!s.page || TabSessionStore::taskRunning(s)) return false;
+        const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+        return externalChangeBanner_->checkSession(
+            s.sessionId,
+            workflowfactory::visibleSessionPaths(s.workflowId, st),
+            TabSessionStore::pageHasUnsavedEdits(s));
+    };
+    if (checkIdx(store_->activeSessionIndex())) return true;
+    if (splitView_ && splitView_->isSplitActive()) {
+        const int secIdx = store_->sessionIndex(splitView_->secondarySessionId());
+        if (secIdx >= 0 && secIdx != store_->activeSessionIndex() && checkIdx(secIdx)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void CompareWindow::updateSessionTab(int index)
@@ -635,29 +658,11 @@ void CompareWindow::updateSessionTab(int index)
     const bool dirty = TabSessionStore::hasBlockingParamDirty(session)
         || TabSessionStore::pageHasUnsavedEdits(session);
     const bool running = TabSessionStore::taskRunning(session);
-    QString displayTitle = session.title;
+    const QString displayTitle = sessionDisplayTitle(index);
     QString leftPathTip, rightPathTip;
     if (const auto* desc = workflowfactory::findWorkflow(session.workflowId)) {
         if (!desc->leftPathKey.isEmpty()) leftPathTip = session.state.value(desc->leftPathKey).toString().trimmed();
         if (!desc->rightPathKey.isEmpty()) rightPathTip = session.state.value(desc->rightPathKey).toString().trimmed();
-        const QString base = TabSessionStore::workflowTitle(session.workflowId);
-        const bool isDefaultTitle = session.savedPath.isEmpty()
-            && (session.title == base || session.title.startsWith(base + text(" (")));
-        if (isDefaultTitle && (!leftPathTip.isEmpty() || !rightPathTip.isEmpty())) {
-            const auto shortName = [](const QString& raw) -> QString {
-                if (raw.isEmpty()) return {};
-                const QString cleaned = QDir::cleanPath(QDir::fromNativeSeparators(raw));
-                const QFileInfo fi(cleaned);
-                return fi.fileName().isEmpty() ? cleaned : fi.fileName();
-            };
-            const QString ln = shortName(leftPathTip);
-            const QString rn = shortName(rightPathTip);
-            if (!ln.isEmpty() && !rn.isEmpty()) {
-                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0) ? ln : (ln + text(" ↔ ") + rn);
-            } else {
-                displayTitle = !ln.isEmpty() ? ln : rn;
-            }
-        }
     }
     const QString label = (running ? text("[比较中] ") : QString())
         + (session.locked ? text("[锁定] ") : QString())
@@ -727,7 +732,9 @@ bool CompareWindow::activateSession(int index)
         splitView_->clearSecondary(workflowStack_);
         if (previousIndex >= 0 && previousIndex < store_->count() && previousIndex != index) {
             const auto& prev = store_->at(previousIndex);
-            if (prev.page) splitView_->setSecondarySession(prev.sessionId, prev.title, prev.page);
+            if (prev.page) {
+                splitView_->setSecondarySession(prev.sessionId, sessionDisplayTitle(previousIndex), prev.page);
+            }
         }
     }
     store_->setActiveSessionId(session.sessionId);
@@ -824,6 +831,7 @@ void CompareWindow::moveSession(int from, int to)
 void CompareWindow::clearOpenSessions()
 {
     if (splitView_) splitView_->clearSecondary(workflowStack_);
+    if (externalChangeBanner_) externalChangeBanner_->clearAll();
     if (menuBinder_) menuBinder_->clearClassicMenuBar();
     for (const auto& session : store_->sessions()) {
         if (session.page) {

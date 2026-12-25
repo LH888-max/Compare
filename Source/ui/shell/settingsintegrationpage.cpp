@@ -7,8 +7,11 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QPointer>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QShowEvent>
+#include <QStandardPaths>
 #include <memory>
 #include <QClipboard>
 #include <QComboBox>
@@ -282,31 +285,67 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
     explorerStatusLabel_->setVisible(true);
 
     auto outMsg = std::make_shared<QString>();
+    QPointer<SettingsIntegrationPage> self(this);
     explorerTaskHost_->start(
         [scriptPath, exePath, action, mode, outMsg](
-            const std::atomic_bool&,
+            const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             QProcess proc;
-            proc.setProgram(QStringLiteral("pwsh"));
-            QStringList args = {
-                QStringLiteral("-NoProfile"),
-                QStringLiteral("-File"), scriptPath,
-                QStringLiteral("-Action"), action,
-                QStringLiteral("-Mode"), mode
-            };
-            if (action != QLatin1String("Uninstall")) {
-                args << QStringLiteral("-ExecutablePath") << exePath;
+            const QString pwshExe = QStandardPaths::findExecutable(QStringLiteral("pwsh"));
+            if (!pwshExe.isEmpty()) {
+                proc.setProgram(pwshExe);
+                QStringList args = {
+                    QStringLiteral("-NoProfile"),
+                    QStringLiteral("-File"), scriptPath,
+                    QStringLiteral("-Action"), action,
+                    QStringLiteral("-Mode"), mode
+                };
+                if (action != QLatin1String("Uninstall")) {
+                    args << QStringLiteral("-ExecutablePath") << exePath;
+                }
+                proc.setArguments(args);
+            } else {
+                const QString winPs = QStandardPaths::findExecutable(QStringLiteral("powershell.exe"));
+                proc.setProgram(winPs.isEmpty() ? QStringLiteral("powershell.exe") : winPs);
+                QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+                env.insert(QStringLiteral("BFC_EXT_SCRIPT"), scriptPath);
+                env.insert(QStringLiteral("BFC_EXT_ACTION"), action);
+                env.insert(QStringLiteral("BFC_EXT_MODE"), mode);
+                env.insert(QStringLiteral("BFC_EXT_EXE"), exePath);
+                proc.setProcessEnvironment(env);
+                const QString runner = QStringLiteral(
+                    "$code = (Get-Content -LiteralPath $env:BFC_EXT_SCRIPT -Raw -Encoding UTF8) "
+                    "-replace '(?m)^\\s*#Requires\\s+-Version\\s+7\\.0\\s*$', ''; "
+                    "$p = @{ Action = $env:BFC_EXT_ACTION; Mode = $env:BFC_EXT_MODE }; "
+                    "if ($env:BFC_EXT_ACTION -ne 'Uninstall') { $p.ExecutablePath = $env:BFC_EXT_EXE }; "
+                    "& ([scriptblock]::Create($code)) @p");
+                proc.setArguments({QStringLiteral("-NoProfile"),
+                                   QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
+                                   QStringLiteral("-Command"), runner});
             }
-            proc.setArguments(args);
             proc.start();
             comparetask::AsyncTaskOutcome res;
             if (!proc.waitForStarted(5000)) {
-                *outMsg = text("未检测到 PowerShell 7 (pwsh)，请先安装 PowerShell 7 或通过安装程序启用右键菜单。");
+                *outMsg = text("未检测到 PowerShell 运行环境，请通过安装程序启用右键菜单。");
                 res.ok = false;
                 return res;
             }
-            if (!proc.waitForFinished(15000)) {
+            bool finished = false;
+            for (int tick = 0; tick < 150; ++tick) {
+                if (canceled.load(std::memory_order_acquire)) {
+                    proc.kill();
+                    proc.waitForFinished(1000);
+                    res.canceled = true;
+                    return res;
+                }
+                if (proc.waitForFinished(100)) {
+                    finished = true;
+                    break;
+                }
+            }
+            if (!finished) {
                 proc.kill();
+                proc.waitForFinished(1000);
                 *outMsg = text("右键菜单配置超时（15 秒）。");
                 res.ok = false;
                 return res;
@@ -319,12 +358,14 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 : (!stdErr.isEmpty() ? stdErr : (!stdOut.isEmpty() ? stdOut : text("右键菜单配置失败。")));
             return res;
         },
-        [this, outMsg](const comparetask::AsyncTaskOutcome&) {
-            explorerClassicBtn_->setEnabled(true);
-            explorerWin11Btn_->setEnabled(true);
-            explorerRemoveBtn_->setEnabled(true);
-            explorerStatusLabel_->setText(*outMsg);
-            explorerStatusLabel_->setVisible(true);
+        [self, outMsg](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->explorerClassicBtn_->setEnabled(true);
+            self->explorerWin11Btn_->setEnabled(true);
+            self->explorerRemoveBtn_->setEnabled(true);
+            if (out.canceled) return;
+            self->explorerStatusLabel_->setText(*outMsg);
+            self->explorerStatusLabel_->setVisible(true);
         });
 }
 
@@ -339,6 +380,7 @@ void SettingsIntegrationPage::refreshGitStatus()
     gitBothBtn_->setEnabled(false);
     gitRemoveBtn_->setEnabled(false);
     auto statusPtr = std::make_shared<externaltoolconfig::GitIntegrationStatus>();
+    QPointer<SettingsIntegrationPage> self(this);
     gitTaskHost_->start(
         [statusPtr](const std::atomic_bool&,
                     const comparetask::AsyncTaskHost::ProgressReporter&) {
@@ -347,32 +389,33 @@ void SettingsIntegrationPage::refreshGitStatus()
             res.ok = true;
             return res;
         },
-        [this, statusPtr](const comparetask::AsyncTaskOutcome&) {
+        [self, statusPtr](const comparetask::AsyncTaskOutcome&) {
+            if (!self) return;
             const externaltoolconfig::GitIntegrationStatus& st = *statusPtr;
             if (!st.gitAvailable) {
-                gitStatusLabel_->setText(text("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
-                gitDetailLabel_->setText(text("下方仍可复制手动配置模板。"));
-                gitDetailLabel_->setVisible(true);
-                gitDiffBtn_->setEnabled(false);
-                gitMergeBtn_->setEnabled(false);
-                gitBothBtn_->setEnabled(false);
-                gitRemoveBtn_->setEnabled(false);
+                self->gitStatusLabel_->setText(text("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
+                self->gitDetailLabel_->setText(text("下方仍可复制手动配置模板。"));
+                self->gitDetailLabel_->setVisible(true);
+                self->gitDiffBtn_->setEnabled(false);
+                self->gitMergeBtn_->setEnabled(false);
+                self->gitBothBtn_->setEnabled(false);
+                self->gitRemoveBtn_->setEnabled(false);
                 return;
             }
-            gitStatusLabel_->setText(text("Git 状态：已检测到 %1").arg(st.gitVersion));
+            self->gitStatusLabel_->setText(text("Git 状态：已检测到 %1").arg(st.gitVersion));
             const QString diffState = st.compareConfiguredAsDiff
                 ? text("已设为 Compare")
                 : (st.currentDiffTool.isEmpty() ? text("未配置") : st.currentDiffTool);
             const QString mergeState = st.compareConfiguredAsMerge
                 ? text("已设为 Compare")
                 : (st.currentMergeTool.isEmpty() ? text("未配置") : st.currentMergeTool);
-            gitDetailLabel_->setText(
+            self->gitDetailLabel_->setText(
                 text("当前全局 diff.tool：%1    |    merge.tool：%2").arg(diffState, mergeState));
-            gitDetailLabel_->setVisible(true);
-            gitDiffBtn_->setEnabled(true);
-            gitMergeBtn_->setEnabled(true);
-            gitBothBtn_->setEnabled(true);
-            gitRemoveBtn_->setEnabled(st.compareConfiguredAsDiff || st.compareConfiguredAsMerge
+            self->gitDetailLabel_->setVisible(true);
+            self->gitDiffBtn_->setEnabled(true);
+            self->gitMergeBtn_->setEnabled(true);
+            self->gitBothBtn_->setEnabled(true);
+            self->gitRemoveBtn_->setEnabled(st.compareConfiguredAsDiff || st.compareConfiguredAsMerge
                                       || !st.currentDiffCmd.isEmpty() || !st.currentMergeCmd.isEmpty());
         });
 }

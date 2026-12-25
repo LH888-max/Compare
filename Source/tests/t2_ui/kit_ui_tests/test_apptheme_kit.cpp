@@ -624,6 +624,22 @@ private slots:
         reloadBtn->click();
         QVERIFY(!banner.isVisible());
         QCOMPARE(reloadedSid, QStringLiteral("s1"));
+
+        // Paths containing '#' and '!' must be tracked, and file->dir replacement must alert
+        const QString specialPath = extDir.filePath(QStringLiteral("C#_note!1.txt"));
+        {
+            QFile f(specialPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("initial");
+        }
+        banner.recordSnapshot(QStringLiteral("s2"), {specialPath});
+        QVERIFY(!banner.checkSession(QStringLiteral("s2"), {specialPath}, false));
+        QVERIFY(QFile::remove(specialPath));
+        QVERIFY(QDir().mkpath(specialPath));
+        QVERIFY(banner.checkSession(QStringLiteral("s2"), {specialPath}, false));
+        QVERIFY(banner.isVisible());
+        banner.clearAll();
+        QVERIFY(!banner.isVisible());
     }
 };
 

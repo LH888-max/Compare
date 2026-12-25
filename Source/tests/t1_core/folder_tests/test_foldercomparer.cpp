@@ -1121,6 +1121,27 @@ int main(int argc, char* argv[])
                 failures += !require(flatRes.ok && equalShared == 1 && diffChanged == 1
                                          && itemEntries == 2 && pairedItems == 1,
                                      "ignoreFolderStructure must pair same-named files across directories without dropping duplicates");
+
+                // Deterministic exact-relativePath-first pairing for duplicate filenames
+                const QString detLeft = directory.filePath(QStringLiteral("det_left"));
+                const QString detRight = directory.filePath(QStringLiteral("det_right"));
+                QDir().mkpath(detLeft + QStringLiteral("/a"));
+                QDir().mkpath(detLeft + QStringLiteral("/b"));
+                QDir().mkpath(detRight + QStringLiteral("/a"));
+                QDir().mkpath(detRight + QStringLiteral("/b"));
+                failures += !require(
+                    writeFile(detLeft + QStringLiteral("/a/cfg.ini"), "alpha-content")
+                        && writeFile(detLeft + QStringLiteral("/b/cfg.ini"), "beta-content")
+                        && writeFile(detRight + QStringLiteral("/a/cfg.ini"), "alpha-content")
+                        && writeFile(detRight + QStringLiteral("/b/cfg.ini"), "beta-content"),
+                    "deterministic flatten fixtures");
+                const auto detRes = foldercompare::compareFolders(detLeft, detRight, flatOpts);
+                int detEqual = 0;
+                for (const auto& e : detRes.entries) {
+                    if (e.status == foldercompare::Equal && e.rightRelativePath.isEmpty()) ++detEqual;
+                }
+                failures += !require(detRes.ok && detRes.entries.size() == 2 && detEqual == 2,
+                                     "ignoreFolderStructure must deterministically pair identical relativePaths first");
             }
         }
     }

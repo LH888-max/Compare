@@ -120,6 +120,8 @@ void FolderActionExecutor::startCopy(bool toRight)
         const QString source = toRight ? entry.leftPath : entry.rightPath;
         const QString existingTarget = toRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) continue;
+        const QString targetRel = (toRight && !entry.rightRelativePath.isEmpty())
+            ? entry.rightRelativePath : entry.relativePath;
 
         QString srcArch, srcInner;
         const bool srcVirt = splitVirtualArchivePath(source, &srcArch, &srcInner);
@@ -127,7 +129,7 @@ void FolderActionExecutor::startCopy(bool toRight)
         bool dstVirt = splitVirtualArchivePath(existingTarget, &dstArch, &dstInner);
         if (!dstVirt) {
             dstVirt = resolveTargetArchiveInRoot(
-                toRight ? rightRoot : leftRoot, entry.relativePath, &dstArch, &dstInner);
+                toRight ? rightRoot : leftRoot, targetRel, &dstArch, &dstInner);
         }
         if (srcVirt || dstVirt) {
             VirtualArchiveCopyOp aop;
@@ -135,9 +137,12 @@ void FolderActionExecutor::startCopy(bool toRight)
             aop.dstIsArchive = dstVirt;
             aop.srcPath = srcVirt ? srcArch : source;
             aop.srcInner = srcInner;
-            aop.dstPath = dstVirt ? dstArch : QDir(toRight ? rightRoot : leftRoot).filePath(entry.relativePath);
+            aop.dstPath = dstVirt ? dstArch
+                                  : (!existingTarget.isEmpty()
+                                         ? existingTarget
+                                         : QDir(toRight ? rightRoot : leftRoot).filePath(targetRel));
             aop.dstInner = dstInner;
-            aop.relPath = entry.relativePath;
+            aop.relPath = targetRel;
             archiveOps.append(aop);
             continue;
         }
@@ -145,8 +150,10 @@ void FolderActionExecutor::startCopy(bool toRight)
         folderoperation::Operation operation;
         operation.type = folderoperation::CopyFile;
         operation.sourcePath = source;
-        operation.destinationPath = QDir(toRight ? rightRoot : leftRoot).filePath(entry.relativePath);
-        operation.relativePath = entry.relativePath;
+        operation.destinationPath = !existingTarget.isEmpty()
+            ? existingTarget
+            : QDir(toRight ? rightRoot : leftRoot).filePath(targetRel);
+        operation.relativePath = targetRel;
         operation.expectedSize = toRight ? entry.leftSize : entry.rightSize;
         operation.expectedModifiedMs = toRight ? entry.leftModifiedMs : entry.rightModifiedMs;
         if (toRight) {
@@ -311,10 +318,19 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
 
     const auto& entries = ctx_.tree->entries();
     const QVector<int> sel = ctx_.tree->selectedIndices();
+    bool effectiveRight = rightSide;
+    if (sel.size() == 1 && sel.first() >= 0 && sel.first() < entries.size()) {
+        const auto& single = entries.at(sel.first());
+        if (effectiveRight && single.rightPath.isEmpty() && !single.leftPath.isEmpty()) {
+            effectiveRight = false;
+        } else if (!effectiveRight && single.leftPath.isEmpty() && !single.rightPath.isEmpty()) {
+            effectiveRight = true;
+        }
+    }
     folderoperation::Plan plan;
     const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
-    plan.leftRoot = rightSide ? cleanDest : roots.first;
-    plan.rightRoot = rightSide ? roots.second : cleanDest;
+    plan.leftRoot = effectiveRight ? cleanDest : roots.first;
+    plan.rightRoot = effectiveRight ? roots.second : cleanDest;
 
     QSet<QString> seenDestinations;
     int skippedVirtual = 0;
@@ -322,14 +338,13 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
         if (entryIndex < 0 || entryIndex >= entries.size()) continue;
         const foldercompare::FolderEntry& entry = entries.at(entryIndex);
         if (entry.isDirectory) continue;
-        const bool useRight = rightSide ? !entry.rightPath.isEmpty() : entry.leftPath.isEmpty();
-        const QString source = useRight ? entry.rightPath : entry.leftPath;
+        const QString source = effectiveRight ? entry.rightPath : entry.leftPath;
         if (source.isEmpty()) continue;
         if (isVirtualPath(source)) {
             ++skippedVirtual;
             continue;
         }
-        const QString rel = (useRight && !entry.rightRelativePath.isEmpty())
+        const QString rel = (effectiveRight && !entry.rightRelativePath.isEmpty())
             ? entry.rightRelativePath : entry.relativePath;
         const QString targetRel = keepStructure ? rel : QFileInfo(source).fileName();
         const QString dstPath = QDir::cleanPath(QDir(cleanDest).filePath(targetRel));
@@ -351,8 +366,8 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
         op.sourcePath = source;
         op.destinationPath = dstPath;
         op.relativePath = targetRel;
-        op.expectedSize = useRight ? entry.rightSize : entry.leftSize;
-        op.expectedModifiedMs = useRight ? entry.rightModifiedMs : entry.leftModifiedMs;
+        op.expectedSize = effectiveRight ? entry.rightSize : entry.leftSize;
+        op.expectedModifiedMs = effectiveRight ? entry.rightModifiedMs : entry.leftModifiedMs;
         const QFileInfo existingTarget(dstPath);
         if (existingTarget.exists() && existingTarget.isFile()) {
             op.targetSize = existingTarget.size();
@@ -369,6 +384,13 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
             *error = skippedVirtual > 0
                 ? text("选中项仅包含快照或压缩包内虚拟路径，暂不支持直接导出到外部文件夹。")
                 : text("当前选中项中没有可导出的本地文件。");
+        }
+        return false;
+    }
+
+    if (QFileInfo::exists(folderoperation::journalPath(plan.leftRoot, plan.rightRoot))) {
+        if (error) {
+            *error = text("当前目标文件夹存在未完成的文件操作恢复记录，请先恢复或放弃后再试。");
         }
         return false;
     }
@@ -421,8 +443,13 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
         operation.expectedSize = onRight ? entry.rightSize : entry.leftSize;
         operation.expectedModifiedMs = onRight ? entry.rightModifiedMs : entry.leftModifiedMs;
         if (type == folderoperation::MoveFile) {
-            operation.destinationPath = QDir(onRight ? roots.first : roots.second)
-                .filePath(entry.relativePath);
+            const QString targetRel = (!onRight && !entry.rightRelativePath.isEmpty())
+                ? entry.rightRelativePath : entry.relativePath;
+            const QString existingTarget = onRight ? entry.leftPath : entry.rightPath;
+            operation.destinationPath = !existingTarget.isEmpty()
+                ? existingTarget
+                : QDir(onRight ? roots.first : roots.second).filePath(targetRel);
+            operation.relativePath = targetRel;
             if (onRight) {
                 operation.targetSize = entry.leftPath.isEmpty() ? -1 : entry.leftSize;
                 operation.targetModifiedMs = entry.leftModifiedMs;

@@ -96,6 +96,8 @@ private:
     QPushButton* helpBtn_ = nullptr;
     QPushButton* aboutBtn_ = nullptr;
 
+    QString lastAutoSignature_;
+    QString lastSavedSignature_;
     int selectedSavedSourceIndex_ = -1;
 };
 

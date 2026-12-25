@@ -81,8 +81,12 @@ bool WindowDropRouter::handleDragEnterEvent(QWidget* owner,
         event->acceptProposedAction();
         if (overlay && stack && owner) {
             const QPoint local = stack->mapFromGlobal(owner->mapToGlobal(event->position().toPoint()));
+            QRect targetRect;
+            if (QWidget* ovParent = overlay->parentWidget()) {
+                targetRect = QRect(ovParent->mapFromGlobal(stack->mapToGlobal(QPoint(0, 0))), stack->size());
+            }
             overlay->showForPosition(local, event->mimeData()->urls().size(),
-                                     (wf && wf->maxDropCount() == 3) ? 3 : 2);
+                                     (wf && wf->maxDropCount() == 3) ? 3 : 2, targetRect);
         }
         return true;
     }
@@ -105,8 +109,12 @@ bool WindowDropRouter::handleDragMoveEvent(QWidget* owner,
         event->acceptProposedAction();
         if (overlay && stack && owner) {
             const QPoint local = stack->mapFromGlobal(owner->mapToGlobal(event->position().toPoint()));
+            QRect targetRect;
+            if (QWidget* ovParent = overlay->parentWidget()) {
+                targetRect = QRect(ovParent->mapFromGlobal(stack->mapToGlobal(QPoint(0, 0))), stack->size());
+            }
             overlay->showForPosition(local, event->mimeData()->urls().size(),
-                                     (wf && wf->maxDropCount() == 3) ? 3 : 2);
+                                     (wf && wf->maxDropCount() == 3) ? 3 : 2, targetRect);
         }
         return true;
     }
@@ -158,16 +166,29 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
         }
     }
 
+    auto overlayHostFor = [wfPage, stack]() -> QWidget* {
+        if (auto* pageWidget = dynamic_cast<QWidget*>(wfPage)) {
+            if (!stack || !stack->isAncestorOf(pageWidget)) return pageWidget;
+        }
+        return stack;
+    };
+    auto showOverlayAt = [&](const QPointF& pos, int urlCount) {
+        if (!overlay) return;
+        QWidget* host = overlayHostFor();
+        if (!host) return;
+        const QPoint local = host->mapFromGlobal(target->mapToGlobal(pos.toPoint()));
+        QRect targetRect;
+        if (QWidget* ovParent = overlay->parentWidget()) {
+            targetRect = QRect(ovParent->mapFromGlobal(host->mapToGlobal(QPoint(0, 0))), host->size());
+        }
+        overlay->showForPosition(local, urlCount, (wfPage && wfPage->maxDropCount() == 3) ? 3 : 2, targetRect);
+    };
+
     if (event->type() == QEvent::DragEnter) {
         auto* drag = static_cast<QDragEnterEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
             drag->acceptProposedAction();
-            if (overlay && stack) {
-                const QPoint local = stack->mapFromGlobal(
-                    target->mapToGlobal(drag->position().toPoint()));
-                overlay->showForPosition(local, drag->mimeData()->urls().size(),
-                                         (wfPage && wfPage->maxDropCount() == 3) ? 3 : 2);
-            }
+            showOverlayAt(drag->position(), drag->mimeData()->urls().size());
             if (callbacks_.showStatus) callbacks_.showStatus(text("可以在当前页面释放本地文件或文件夹。"), 0);
             return true;
         }
@@ -175,12 +196,7 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
         auto* drag = static_cast<QDragMoveEvent*>(event);
         if (drag->mimeData()->hasUrls()) {
             drag->acceptProposedAction();
-            if (overlay && stack) {
-                const QPoint local = stack->mapFromGlobal(
-                    target->mapToGlobal(drag->position().toPoint()));
-                overlay->showForPosition(local, drag->mimeData()->urls().size(),
-                                         (wfPage && wfPage->maxDropCount() == 3) ? 3 : 2);
-            }
+            showOverlayAt(drag->position(), drag->mimeData()->urls().size());
             if (callbacks_.showStatus) callbacks_.showStatus(text("松开以载入比较输入。"), 0);
             return true;
         }

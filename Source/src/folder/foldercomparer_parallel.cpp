@@ -732,7 +732,17 @@ void pairScannedBatches(ScannedBatch* leftBatch,
             const QString fileName = slash >= 0 ? norm.mid(slash + 1) : norm;
             return fileName.toCaseFolded();
         };
+        const auto sortByRelPath = [](QVector<ScannedItem>& items) {
+            std::sort(items.begin(), items.end(), [](const ScannedItem& a, const ScannedItem& b) {
+                const int cmp = QString::compare(a.relativePath, b.relativePath, Qt::CaseInsensitive);
+                return cmp != 0 ? (cmp < 0) : (a.relativePath < b.relativePath);
+            });
+        };
+        if (leftBatch && leftBatch->items.size() > 1) sortByRelPath(leftBatch->items);
+        if (rightBatch && rightBatch->items.size() > 1) sortByRelPath(rightBatch->items);
+
         QHash<QString, QVector<int>> leftSlots;
+        QHash<QString, int> exactRelToIdx;
         ws->entries.reserve(leftCount);
         ws->flags.reserve(leftCount);
         if (leftBatch) {
@@ -745,21 +755,44 @@ void pairScannedBatches(ScannedBatch* leftBatch,
                 applyItemSideToEntry(item, leftBatch->extras, true, targetIdx,
                                      ws->entries[targetIdx], ws->flags[targetIdx], ws->rare);
                 leftSlots[key].append(targetIdx);
+                exactRelToIdx.insert(QDir::fromNativeSeparators(ws->entries[targetIdx].relativePath).toCaseFolded(),
+                                     targetIdx);
             }
             leftBatch->clear();
         }
         if (rightBatch && !rightBatch->items.isEmpty()) {
-            QHash<QString, int> usedSlotCursor;
-            for (ScannedItem& item : rightBatch->items) {
+            std::vector<bool> leftMatched(static_cast<size_t>(ws->entries.size()), false);
+            std::vector<int> rightTarget(static_cast<size_t>(rightBatch->items.size()), -1);
+            // Pass 1: deterministically match identical relativePath entries first.
+            for (int ri = 0; ri < rightBatch->items.size(); ++ri) {
+                const ScannedItem& item = rightBatch->items.at(ri);
                 if ((item.flags & ScanIsDirectory) != 0) continue;
-                const QString key = flatKeyFor(item.relativePath);
-                int targetIdx = -1;
-                auto it = leftSlots.find(key);
-                if (it != leftSlots.end()) {
-                    const int cursor = usedSlotCursor.value(key, 0);
-                    if (cursor < it->size()) {
-                        targetIdx = it->at(cursor);
-                        usedSlotCursor.insert(key, cursor + 1);
+                const QString relKey = QDir::fromNativeSeparators(item.relativePath).toCaseFolded();
+                const auto exactIt = exactRelToIdx.constFind(relKey);
+                if (exactIt != exactRelToIdx.constEnd()) {
+                    const int idx = exactIt.value();
+                    if (!leftMatched[static_cast<size_t>(idx)]) {
+                        leftMatched[static_cast<size_t>(idx)] = true;
+                        rightTarget[static_cast<size_t>(ri)] = idx;
+                    }
+                }
+            }
+            // Pass 2: cross-directory pairing in deterministic sorted relativePath order.
+            for (int ri = 0; ri < rightBatch->items.size(); ++ri) {
+                ScannedItem& item = rightBatch->items[ri];
+                if ((item.flags & ScanIsDirectory) != 0) continue;
+                int targetIdx = rightTarget[static_cast<size_t>(ri)];
+                if (targetIdx < 0) {
+                    const QString key = flatKeyFor(item.relativePath);
+                    const auto it = leftSlots.constFind(key);
+                    if (it != leftSlots.constEnd()) {
+                        for (int candIdx : it.value()) {
+                            if (!leftMatched[static_cast<size_t>(candIdx)]) {
+                                leftMatched[static_cast<size_t>(candIdx)] = true;
+                                targetIdx = candIdx;
+                                break;
+                            }
+                        }
                     }
                 }
                 const bool pairedExisting = (targetIdx >= 0);

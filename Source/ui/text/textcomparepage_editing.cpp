@@ -7,6 +7,7 @@
 #include "texteditcontroller.h"
 #include "textfindbar.h"
 #include "textlexer.h"
+#include "textminimapwidget.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvisualhighlighter.h"
@@ -173,25 +174,29 @@ bool TextComparePage::saveInlineTo(bool rightSide, const QString& path)
     QString st; if (!edit_->saveInlineTo(rightSide, path, &st)) { statusLabel_->setText(st); return false; }
     (rightSide ? comparedRightPath_ : comparedLeftPath_) = path; setPathText(rightSide ? rightEdit_ : leftEdit_, path);
     textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, path, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory"));
-    refreshEncodingLabels(); setInlineDirty(); statusLabel_->setText(st); return true;
+    refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); statusLabel_->setText(st); return true;
 }
 void TextComparePage::saveInlineSideWithUi(bool rightSide)
 {
-    QString t, st; if (edit_->saveInlineSide(this, rightSide, &t, &st)) { if (!t.isEmpty()) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); } refreshEncodingLabels(); setInlineDirty(); } statusLabel_->setText(st);
+    QString t, st; if (edit_->saveInlineSide(this, rightSide, &t, &st)) { if (!t.isEmpty()) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); } refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); } statusLabel_->setText(st);
 }
 void TextComparePage::saveInlineWithFormat(bool rightSide)
 {
     if (!edit_->inlineEditing()) { openEditor(); if (!edit_->inlineEditing()) return; }
-    QString t, st; if (edit_->saveInlineWithFormatDialog(this, rightSide, &t, &st)) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); refreshEncodingLabels(); setInlineDirty(); } if (!st.isEmpty()) statusLabel_->setText(st);
+    QString t, st; if (edit_->saveInlineWithFormatDialog(this, rightSide, &t, &st)) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); } if (!st.isEmpty()) statusLabel_->setText(st);
 }
 bool TextComparePage::saveDirty()
 {
     if (!hasUnsavedChanges()) return true;
     bool ok = true;
-    if (edit_->inlineEditing()) { if (leftPreview_->document()->isModified()) { QString t, s; ok = edit_->saveInlineSide(this, false, &t, &s) && ok; } if (rightPreview_->document()->isModified()) { QString t, s; ok = edit_->saveInlineSide(this, true, &t, &s) && ok; } }
-    if (structured_->hasDirtySide(false)) ok = saveStructuredTreeSide(false) && ok;
-    if (structured_->hasDirtySide(true)) ok = saveStructuredTreeSide(true) && ok;
-    setInlineDirty(); return ok && !hasUnsavedChanges();
+    bool savedAny = false;
+    if (edit_->inlineEditing()) {
+        if (leftPreview_->document()->isModified()) { QString t, s; const bool r = edit_->saveInlineSide(this, false, &t, &s); ok = r && ok; savedAny = savedAny || r; }
+        if (rightPreview_->document()->isModified()) { QString t, s; const bool r = edit_->saveInlineSide(this, true, &t, &s); ok = r && ok; savedAny = savedAny || r; }
+    }
+    if (structured_->hasDirtySide(false)) { const bool r = saveStructuredTreeSide(false); ok = r && ok; savedAny = savedAny || r; }
+    if (structured_->hasDirtySide(true)) { const bool r = saveStructuredTreeSide(true); ok = r && ok; savedAny = savedAny || r; }
+    setInlineDirty(); if (savedAny) emit documentSaved(); return ok && !hasUnsavedChanges();
 }
 void TextComparePage::setInlineDirty()
 {
@@ -209,6 +214,8 @@ void TextComparePage::invalidateInlineDifferences()
     edit_->setInlineRecomparePending(false); visual_->invalidateInlineDiffCache(); model_->setRows({}); differenceBlockA_.clear(); differenceBlockB_.clear();
     differencesFound_ = 0; maxDifferencesReached_ = false; comparisonAvailable_ = false; currentDifference_ = -1;
     overview_->clearDifferences(); gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); showDifferencePreview(-1);
+    if (leftMinimap_) leftMinimap_->clearDifferences();
+    if (rightMinimap_) rightMinimap_->clearDifferences();
     comparisonStateLabel_->setText(text("待重比")); updateCopyActions(); setRunning(false);
 }
 void TextComparePage::scheduleInlineRecompare()

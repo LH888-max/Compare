@@ -93,6 +93,8 @@ public:
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
+    void bindDocumentSavedSignal(QObject* receiver,
+                                 const std::function<void()>& onSaved) override;
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override
     {
         Q_UNUSED(autoStart);
@@ -145,6 +147,7 @@ signals:
     void openTextMergeRequested(const QString& leftPath, const QString& rightPath);
     void sessionStateChanged();
     void inlineDirtyChanged(bool dirty);
+    void documentSaved();
     void textBookmarksChanged();
     void taskStateChanged(const QString& taskId, const QString& sessionId,
                           quint64 generation, comparetask::TaskState state);

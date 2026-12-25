@@ -40,8 +40,10 @@ void invokeOpenWithDialog(QWidget* parentWidget, const QString& filePath)
             info.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_EXEC;
             const HWND hwnd = parentWidget && parentWidget->window()
                 ? reinterpret_cast<HWND>(parentWidget->window()->winId()) : nullptr;
-            fn(hwnd, &info);
-            return;
+            const HRESULT hr = fn(hwnd, &info);
+            if (SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+                return;
+            }
         }
     }
     QProcess::startDetached(QStringLiteral("rundll32.exe"),
@@ -212,7 +214,10 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     QAction* refreshFileAct = menu.addAction(text("局部刷新此文件"));
     refreshFileAct->setEnabled(!isBusy && !isVirtualPath(entry.leftPath) && !isVirtualPath(entry.rightPath));
     connect(refreshFileAct, &QAction::triggered, this, [cb, entry]() {
-        if (cb.refreshRelativePaths) cb.refreshRelativePaths({entry.relativePath}, {});
+        if (!cb.refreshRelativePaths) return;
+        QStringList rels{entry.relativePath};
+        if (!entry.rightRelativePath.isEmpty()) rels.append(entry.rightRelativePath);
+        cb.refreshRelativePaths(rels, {});
     });
     menu.addSeparator();
     QAction* toRightAct = menu.addAction(text("复制到右侧 (Ctrl+Alt+Right)"));

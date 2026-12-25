@@ -49,7 +49,7 @@ bool validateFolderState(const QString& workflowId, const QJsonObject& state, QS
                                "folderRulesIgnoreEol", "folderRulesIgnoreComments",
                                "folderExpandArchives", "folderSyncBackup",
                                "folderCompareAttributes", "folderCompareSymlinks",
-                               "folderCompareFileVersions"}) {
+                               "folderCompareFileVersions", "folderIgnoreStructure"}) {
         if (!checkOptionalBool(state, optKey, "工作区文件夹隐藏/空目录选项参数无效。",
                                &expectedKeys, error)) {
             return false;

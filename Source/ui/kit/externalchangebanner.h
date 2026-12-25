@@ -23,6 +23,7 @@ public:
                       const QStringList& currentPaths,
                       bool hasUnsavedEdits);
     void clearSession(const QString& sessionId);
+    void clearAll();
     void hideForSessionSwitch(const QString& activeSessionId);
     QString activeSessionId() const { return displayedSessionId_; }
 

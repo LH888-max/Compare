@@ -91,12 +91,13 @@ void TextMinimapWidget::paintEvent(QPaintEvent* event)
     QTextDocument* doc = editor_->document();
     const int totalBlocks = qMax(1, doc->blockCount());
     const int h = height();
-    if (h <= 4) return;
+    if (h < 16) return;
 
     // Sample at most h/2 visual rows so even 100k-line files render in < 1ms.
     const int maxRows = qMax(1, h / 2);
     const int drawRows = qMin(totalBlocks, maxRows);
     const double step = static_cast<double>(totalBlocks) / static_cast<double>(drawRows);
+    const double contentSpan = (totalBlocks <= maxRows) ? (totalBlocks * 2.0) : static_cast<double>(h);
     const int barAreaLeft = kMinimapPaddingX + 4;
     const int barAreaWidth = qMax(8, width() - barAreaLeft - kMinimapPaddingX);
 
@@ -108,26 +109,34 @@ void TextMinimapWidget::paintEvent(QPaintEvent* event)
     const QColor sideCol = apptheme::diffColor(
         rightSide_ ? apptheme::DiffColorRole::RightOnly : apptheme::DiffColorRole::LeftOnly, dark);
 
+    // Paint all diff marks directly (never miss a 1-line diff in a 100k-line file).
+    const int baseStripeH = (totalBlocks <= maxRows)
+        ? 2
+        : qMax(2, static_cast<int>(std::ceil(contentSpan / static_cast<double>(totalBlocks))));
+    for (auto it = diffMarks_.constBegin(); it != diffMarks_.constEnd(); ++it) {
+        const int blkNum = it.key();
+        const DiffMark mark = it.value();
+        if (mark == DiffMark::None || blkNum < 0 || blkNum >= totalBlocks) continue;
+        const int y = (totalBlocks <= maxRows)
+            ? (blkNum * 2)
+            : qBound(0, static_cast<int>((static_cast<double>(blkNum) / totalBlocks) * contentSpan), h - baseStripeH);
+        QColor stripe = diffCol;
+        if (mark == DiffMark::Minor) stripe = minorCol;
+        else if (mark == DiffMark::Moved) stripe = movedCol;
+        else if (mark == DiffMark::Missing) stripe = sideCol;
+
+        QColor wash = stripe;
+        wash.setAlpha(dark ? 70 : 52);
+        painter.fillRect(QRect(1, y, width() - 1, baseStripeH), wash);
+        painter.fillRect(QRect(1, y, 3, baseStripeH), stripe);
+    }
+
     for (int row = 0; row < drawRows; ++row) {
         const int blkNum = qBound(0, static_cast<int>(row * step), totalBlocks - 1);
         const int y = (totalBlocks <= maxRows)
             ? (row * 2)
             : qBound(0, static_cast<int>((static_cast<double>(row) / drawRows) * h), h - 2);
         const int rowH = (totalBlocks <= maxRows) ? 2 : qMax(1, static_cast<int>(std::ceil(static_cast<double>(h) / drawRows)));
-
-        // Diff indicator strip along left edge + soft row wash
-        const DiffMark mark = diffMarks_.value(blkNum, DiffMark::None);
-        if (mark != DiffMark::None) {
-            QColor stripe = diffCol;
-            if (mark == DiffMark::Minor) stripe = minorCol;
-            else if (mark == DiffMark::Moved) stripe = movedCol;
-            else if (mark == DiffMark::Missing) stripe = sideCol;
-
-            QColor wash = stripe;
-            wash.setAlpha(dark ? 70 : 52);
-            painter.fillRect(QRect(1, y, width() - 1, rowH), wash);
-            painter.fillRect(QRect(1, y, 3, rowH), stripe);
-        }
 
         const QTextBlock block = doc->findBlockByNumber(blkNum);
         if (block.isValid() && block.isVisible()) {
@@ -150,9 +159,12 @@ void TextMinimapWidget::paintEvent(QPaintEvent* event)
     const QScrollBar* sb = editor_->verticalScrollBar();
     const int firstVis = sb ? sb->value() : 0;
     const int pageStep = sb ? qMax(1, sb->pageStep()) : totalBlocks;
-    const double contentSpan = (totalBlocks <= maxRows) ? (totalBlocks * 2.0) : static_cast<double>(h);
-    const int lensTop = qBound(0, static_cast<int>((static_cast<double>(firstVis) / totalBlocks) * contentSpan), h - 10);
-    const int lensH = qBound(12, static_cast<int>((static_cast<double>(pageStep) / totalBlocks) * contentSpan), h - lensTop);
+    const int maxLensTop = qMax(0, h - 12);
+    const int lensTop = qBound(0, static_cast<int>((static_cast<double>(firstVis) / totalBlocks) * contentSpan), maxLensTop);
+    const int maxLensH = qMax(1, h - lensTop);
+    const int lensH = qBound(qMin(12, maxLensH),
+                             static_cast<int>((static_cast<double>(pageStep) / totalBlocks) * contentSpan),
+                             maxLensH);
     QColor lensFill = tk.accentSoft;
     lensFill.setAlpha(dark ? 90 : 72);
     painter.fillRect(QRect(1, lensTop, width() - 1, lensH), lensFill);

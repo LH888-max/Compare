@@ -883,6 +883,22 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     failures += !require(dialog.restoreWorkflowSessionState(miniState, &restoreErr)
                          && minimapAct->isChecked() && leftMini->isVisible(),
                          "restoreWorkflowSessionState should restore textShowMinimap=true");
+    // Regression lock: SessionRulesDialog Tab 1 (advancedWidget) must stay visible after startCompare()
+    if (auto* rulesBtn = dialog.findChild<QPushButton*>(QStringLiteral("textAdvancedButton"))) {
+        rulesBtn->click();
+        app.processEvents();
+        if (auto* rulesDlg = dialog.findChild<QDialog*>(QStringLiteral("textRulesDialog"))) {
+            QWidget* tab1 = dialog.findChild<QWidget*>(QStringLiteral("textAdvancedPanel"));
+            failures += !require(rulesDlg->isVisible() && (!tab1 || tab1->isVisible()),
+                                 "SessionRulesDialog Tab 1 must remain visible after running startCompare");
+            rulesDlg->hide();
+            app.processEvents();
+        }
+    }
+    // Tiny-height minimap paint must not assert or crash
+    leftMini->resize(64, 8);
+    const QPixmap tinyGrab = leftMini->grab();
+    failures += !require(!tinyGrab.isNull(), "tiny-height minimap grab should stay safe");
     minimapAct->setChecked(false);
     app.processEvents();
 

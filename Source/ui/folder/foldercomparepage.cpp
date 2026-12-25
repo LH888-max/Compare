@@ -913,7 +913,10 @@ void FolderComparePage::refreshSelectedSubset()
         if (entryIndex >= 0 && entryIndex < entries.size()) {
             const foldercompare::FolderEntry& entry = entries.at(entryIndex);
             if (entry.isDirectory) dirRels.append(entry.relativePath);
-            else fileRels.append(entry.relativePath);
+            else {
+                fileRels.append(entry.relativePath);
+                if (!entry.rightRelativePath.isEmpty()) fileRels.append(entry.rightRelativePath);
+            }
             continue;
         }
         const QString dirRel = idx.data(Qt::UserRole + 2).toString();
@@ -940,6 +943,10 @@ bool FolderComparePage::refreshRelativePaths(const QStringList& fileRels, const 
     const QString left = leftRoot_, right = rightRoot_;
     const QVector<foldercompare::FolderEntry> existing = tree_->entries();
     const foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions(true);
+    if (options.ignoreFolderStructure) {
+        startCompare();
+        return true;
+    }
     model_->setTimestampToleranceMs(syncToleranceMs());
     model_->setIgnoreDstHour(options.ignoreDstHour);
     progressBar_->setRange(0, 0);

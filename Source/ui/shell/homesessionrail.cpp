@@ -57,6 +57,14 @@ public:
         setProperty("selected", selected_);
     }
 
+    void setSelected(bool selected)
+    {
+        if (selected_ == selected) return;
+        selected_ = selected;
+        setProperty("selected", selected_);
+        update();
+    }
+
     std::function<void()> onSelect;
     std::function<void()> onOpen;
 
@@ -425,6 +433,28 @@ void HomeSessionRail::rebuildAutoList(const QVariantList& items,
                                       const QString& selectedGroup,
                                       int selectedIndex)
 {
+    QString sig;
+    sig.reserve(items.size() * 48);
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantMap entry = items.at(i).toMap();
+        sig += entry.value(QStringLiteral("title")).toString();
+        sig += QLatin1Char('\x1f');
+        sig += entry.value(QStringLiteral("type")).toString();
+        sig += QLatin1Char('\x1f');
+        sig += entry.value(QStringLiteral("subtitle")).toString();
+        sig += QLatin1Char('\x1f');
+        sig += QString::number(entry.value(QStringLiteral("sourceIndex")).toInt());
+        sig += QLatin1Char('\x1e');
+    }
+    if (sig == lastAutoSignature_ && autoListLayout_->count() == items.size()) {
+        for (int i = 0; i < autoListLayout_->count(); ++i) {
+            if (auto* btn = dynamic_cast<SessionRowButton*>(autoListLayout_->itemAt(i)->widget())) {
+                btn->setSelected(selectedGroup == QLatin1String("auto") && selectedIndex == i);
+            }
+        }
+        return;
+    }
+    lastAutoSignature_ = sig;
     clearLayout(autoListLayout_);
     for (int i = 0; i < items.size(); ++i) {
         const QVariantMap entry = items.at(i).toMap();
@@ -453,10 +483,39 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
                                        const QVariantMap& selectedEntry,
                                        bool hasSelection)
 {
-    clearLayout(savedListLayout_);
     const int selectedSource = (selectedGroup == QLatin1String("saved") && hasSelection)
         ? selectedEntry.value(QStringLiteral("sourceIndex")).toInt()
         : -1;
+    QString sig;
+    sig.reserve(rows.size() * 64);
+    for (const HomeSessionTreeRow& row : rows) {
+        sig += row.kind + QLatin1Char('|') + row.label + QLatin1Char('|') + row.name
+            + QLatin1Char('|') + row.path + QLatin1Char('|') + QString::number(row.depth)
+            + QLatin1Char('|') + QString::number(row.count)
+            + QLatin1Char('|') + (row.expanded ? QLatin1Char('1') : QLatin1Char('0'))
+            + QLatin1Char('|') + QString::number(row.flatIndex)
+            + QLatin1Char('|') + row.entry.value(QStringLiteral("title")).toString()
+            + QLatin1Char('|') + QString::number(row.entry.value(QStringLiteral("sourceIndex")).toInt())
+            + QLatin1Char('|') + (row.entry.value(QStringLiteral("pinned")).toBool() ? QLatin1Char('P') : QLatin1Char('-'))
+            + QLatin1Char('|') + (row.entry.value(QStringLiteral("locked")).toBool() ? QLatin1Char('L') : QLatin1Char('-'))
+            + QLatin1Char('\x1e');
+    }
+    if (sig == lastSavedSignature_ && savedListLayout_->count() == rows.size()) {
+        for (int i = 0; i < savedListLayout_->count(); ++i) {
+            if (QWidget* w = savedListLayout_->itemAt(i)->widget()) {
+                for (QAbstractButton* ab : w->findChildren<QAbstractButton*>()) {
+                    if (auto* btn = dynamic_cast<SessionRowButton*>(ab)) {
+                        const int src = btn->property("homeSavedSourceIndex").toInt();
+                        btn->setSelected(selectedGroup == QLatin1String("saved")
+                                         && hasSelection && src == selectedSource);
+                    }
+                }
+            }
+        }
+        return;
+    }
+    lastSavedSignature_ = sig;
+    clearLayout(savedListLayout_);
     const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
 
     for (const HomeSessionTreeRow& row : rows) {
@@ -478,6 +537,7 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
                 QStringLiteral("%1 (%2)").arg(row.name).arg(row.count), folderHost);
             toggleBtn->setObjectName(QStringLiteral("homeSessionFolderNode_") + row.path);
             toggleBtn->setProperty("homeFolderNode", true);
+            toggleBtn->setProperty("homeFolderExpanded", row.expanded);
             toggleBtn->setIcon(apptheme::icon(
                 row.expanded ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight,
                 tk.textMuted));
@@ -530,6 +590,7 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
 
             auto* btn = new SessionRowButton(displayTitle, sub, isSel, holder);
             btn->setObjectName(QStringLiteral("homeSavedSession_") + QString::number(row.flatIndex));
+            btn->setProperty("homeSavedSourceIndex", sourceIndex);
             btn->setAccessibleName(QString::fromUtf8("选择保存的会话 ") + rawTitle);
             const QString folder = entry.value(QStringLiteral("folder")).toString();
             const QString path = entry.value(QStringLiteral("path")).toString();
@@ -566,5 +627,16 @@ void HomeSessionRail::refreshUtilityIcons()
 void HomeSessionRail::applyTheme()
 {
     refreshUtilityIcons();
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+    if (savedListWidget_) {
+        for (QPushButton* btn : savedListWidget_->findChildren<QPushButton*>()) {
+            if (btn->property("homeFolderNode").toBool()) {
+                const bool expanded = btn->property("homeFolderExpanded").toBool();
+                btn->setIcon(apptheme::icon(
+                    expanded ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight,
+                    tk.textMuted));
+            }
+        }
+    }
     update();
 }

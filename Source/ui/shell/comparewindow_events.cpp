@@ -282,9 +282,54 @@ bool CompareWindow::toggleSplitSession(int index)
         return false;
     }
     embedWorkflowPage(target.workflowId, target.page);
-    splitView_->setSecondarySession(target.sessionId, target.title, target.page);
-    showStatus(text("已在右侧分屏打开「%1」。").arg(target.title), 5000);
+    const QString disp = sessionDisplayTitle(targetIdx);
+    splitView_->setSecondarySession(target.sessionId, disp, target.page);
+    showStatus(text("已在右侧分屏打开「%1」。").arg(disp), 5000);
     return true;
+}
+
+QWidget* CompareWindow::focusedOrPrimaryWorkflowPage() const
+{
+    if (splitView_ && splitView_->isSplitActive()) {
+        if (QWidget* sec = splitView_->secondaryPage()) {
+            if (QWidget* fw = QApplication::focusWidget()) {
+                if (fw == sec || sec->isAncestorOf(fw)) return sec;
+            }
+        }
+    }
+    return workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+}
+
+QString CompareWindow::sessionDisplayTitle(int index) const
+{
+    if (!store_ || index < 0 || index >= store_->count()) return {};
+    const auto& session = store_->at(index);
+    QString displayTitle = session.title;
+    if (const auto* desc = workflowfactory::findWorkflow(session.workflowId)) {
+        const QString lp = !desc->leftPathKey.isEmpty()
+            ? session.state.value(desc->leftPathKey).toString().trimmed() : QString();
+        const QString rp = !desc->rightPathKey.isEmpty()
+            ? session.state.value(desc->rightPathKey).toString().trimmed() : QString();
+        const QString base = TabSessionStore::workflowTitle(session.workflowId);
+        const bool isDefaultTitle = session.savedPath.isEmpty()
+            && (session.title == base || session.title.startsWith(base + text(" (")));
+        if (isDefaultTitle && (!lp.isEmpty() || !rp.isEmpty())) {
+            const auto shortName = [](const QString& raw) -> QString {
+                if (raw.isEmpty()) return {};
+                const QString cleaned = QDir::cleanPath(QDir::fromNativeSeparators(raw));
+                const QFileInfo fi(cleaned);
+                return fi.fileName().isEmpty() ? cleaned : fi.fileName();
+            };
+            const QString ln = shortName(lp);
+            const QString rn = shortName(rp);
+            if (!ln.isEmpty() && !rn.isEmpty()) {
+                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0) ? ln : (ln + text(" ↔ ") + rn);
+            } else {
+                displayTitle = !ln.isEmpty() ? ln : rn;
+            }
+        }
+    }
+    return displayTitle;
 }
 
 bool CompareWindow::detachSessionToNewWindow(int index, const QPoint& globalPos)
@@ -355,7 +400,7 @@ void CompareWindow::exportSessionScript()
 
 void CompareWindow::saveActiveOrSession()
 {
-    if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr);
+    if (auto* wf = workflowContract(focusedOrPrimaryWorkflowPage());
         wf && wf->hasUnsavedChanges()) {
         wf->saveUnsavedChanges();
         return;
@@ -517,7 +562,9 @@ void CompareWindow::resizeEvent(QResizeEvent* event)
 {
     QMainWindow::resizeEvent(event);
     if (toastWidget_ && toastWidget_->isVisible()) toastWidget_->reposition();
-    if (dropOverlay_ && dropOverlay_->isVisible() && workflowStack_) dropOverlay_->setGeometry(workflowStack_->rect());
+    if (dropOverlay_ && dropOverlay_->isVisible() && dropOverlay_->parentWidget()) {
+        dropOverlay_->setGeometry(dropOverlay_->parentWidget()->rect());
+    }
 }
 
 void CompareWindow::showToast(const QString& message, const QString& actionText, std::function<void()> onAction)
@@ -635,10 +682,8 @@ void CompareWindow::changeEvent(QEvent* event)
     QMainWindow::changeEvent(event);
     if (!event) return;
     if (event->type() == QEvent::WindowStateChange && titleBar_) titleBar_->setMaximized(isMaximized());
-    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
-        QTimer::singleShot(120, this, [this]() {
-            if (isActiveWindow()) checkActiveExternalChanges();
-        });
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() && externalCheckTimer_) {
+        externalCheckTimer_->start();
     }
 }
 

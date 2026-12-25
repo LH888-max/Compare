@@ -1448,6 +1448,21 @@ int main(int argc, char* argv[])
                              && !crossItem.leftPath.isEmpty() && !crossItem.rightPath.isEmpty()
                              && flatPage.sessionState().value(QStringLiteral("folderIgnoreStructure")).toBool(false),
                              "ignoreFolderStructure UI should pair cross-dir files and persist in sessionState");
+        // Verify cross-dir flatten copyRel updates existing rightRelativePath (subB/cross.txt), NOT subA/cross.txt
+        failures += !require(writeFile(lRoot + QStringLiteral("/subA/cross.txt"), QByteArray("updated-left-body")),
+                             "update cross-dir left fixture");
+        flatPage.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !flatPage.busy(); }, 5000),
+                             "flatten recompare before copyRel should finish");
+        QString copyRelErr;
+        failures += !require(flatPage.copyRel(QStringLiteral("subA/cross.txt"), true, &copyRelErr)
+                             && !QFileInfo::exists(rRoot + QStringLiteral("/subA/cross.txt")),
+                             "flatten copyRel must copy into paired rightRelativePath instead of creating left relativePath");
+        {
+            QFile rf(rRoot + QStringLiteral("/subB/cross.txt"));
+            failures += !require(rf.open(QIODevice::ReadOnly) && rf.readAll() == "updated-left-body",
+                                 "flatten copyRel must update paired subB/cross.txt content");
+        }
 
         auto* fTable = flatPage.findChild<QTableView*>(QStringLiteral("folderResults"));
         auto* fPaired = flatPage.findChild<PairedResultView*>();

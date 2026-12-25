@@ -59,6 +59,13 @@ void IWorkflowPage::bindHostSignals(QObject* receiver,
     Q_UNUSED(onDirtyChanged);
 }
 
+void IWorkflowPage::bindDocumentSavedSignal(QObject* receiver,
+                                            const std::function<void()>& onSaved)
+{
+    Q_UNUSED(receiver);
+    Q_UNUSED(onSaved);
+}
+
 bool IWorkflowPage::openWorkflowPair(const QString& leftPath,
                                      const QString& rightPath,
                                      bool autoStart)

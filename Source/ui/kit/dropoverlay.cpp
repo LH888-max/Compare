@@ -14,9 +14,14 @@ DropOverlay::DropOverlay(QWidget* parent)
     hide();
 }
 
-void DropOverlay::showForPosition(const QPoint& localPos, int urlCount, int zoneCount)
+void DropOverlay::showForPosition(const QPoint& localPos,
+                                  int urlCount,
+                                  int zoneCount,
+                                  const QRect& targetRect)
 {
-    if (parentWidget()) {
+    if (targetRect.isValid()) {
+        setGeometry(targetRect);
+    } else if (parentWidget()) {
         setGeometry(parentWidget()->rect());
     }
     urlCount_ = qMax(1, urlCount);

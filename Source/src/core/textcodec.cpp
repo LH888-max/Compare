@@ -60,7 +60,9 @@ QString decodeUtf32(const QByteArray& bytes, bool bigEndian)
         const quint32 cp = bigEndian
             ? ((quint32(src[o]) << 24) | (quint32(src[o + 1]) << 16) | (quint32(src[o + 2]) << 8) | quint32(src[o + 3]))
             : (quint32(src[o]) | (quint32(src[o + 1]) << 8) | (quint32(src[o + 2]) << 16) | (quint32(src[o + 3]) << 24));
-        if (cp <= 0xFFFFu) {
+        if (cp >= 0xD800u && cp <= 0xDFFFu) {
+            out.append(QChar(0xFFFD));
+        } else if (cp <= 0xFFFFu) {
             out.append(QChar(static_cast<ushort>(cp)));
         } else if (cp <= 0x10FFFFu) {
             const quint32 v = cp - 0x10000u;
@@ -69,6 +71,9 @@ QString decodeUtf32(const QByteArray& bytes, bool bigEndian)
         } else {
             out.append(QChar(0xFFFD));
         }
+    }
+    if ((bytes.size() % 4) != 0) {
+        out.append(QChar(0xFFFD));
     }
     return out;
 }
@@ -87,6 +92,8 @@ QByteArray encodeUtf32(const QString& value, bool bigEndian, bool hasBom)
         if (QChar::isHighSurrogate(cp) && i + 1 < count && QChar::isLowSurrogate(src[i + 1].unicode())) {
             cp = QChar::surrogateToUcs4(src[i], src[i + 1]);
             ++i;
+        } else if (QChar::isSurrogate(cp)) {
+            cp = 0xFFFDu;
         }
         if (bigEndian) {
             out.append(static_cast<char>((cp >> 24) & 0xFFu));
@@ -280,7 +287,18 @@ bool canEncodeLosslessly(const QString& value, Encoding enc, QChar* firstUnrepre
         codec->fromUnicode(value.constData(), value.size(), &state);
         if (state.invalidChars == 0) return true;
         if (firstUnrepresentable) {
-            for (const QChar ch : value) {
+            for (int i = 0; i < value.size(); ++i) {
+                const QChar ch = value.at(i);
+                if (ch.isHighSurrogate() && i + 1 < value.size() && value.at(i + 1).isLowSurrogate()) {
+                    QTextCodec::ConverterState pairSt;
+                    codec->fromUnicode(value.constData() + i, 2, &pairSt);
+                    if (pairSt.invalidChars > 0) {
+                        *firstUnrepresentable = QChar(0xFFFD);
+                        break;
+                    }
+                    ++i;
+                    continue;
+                }
                 if (!codec->canEncode(ch)) {
                     *firstUnrepresentable = ch;
                     break;

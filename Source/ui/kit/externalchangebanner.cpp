@@ -15,7 +15,6 @@ bool isLocalRegularFilePath(const QString& rawPath)
 {
     const QString trimmed = rawPath.trimmed();
     if (trimmed.isEmpty()) return false;
-    if (trimmed.contains(QLatin1Char('#')) || trimmed.contains(QLatin1Char('!'))) return false;
     const QFileInfo info(trimmed);
     return info.exists() && info.isFile();
 }
@@ -78,12 +77,10 @@ QVector<ExternalChangeBanner::FileStamp> ExternalChangeBanner::captureStamps(con
     for (const QString& raw : paths) {
         const QString clean = QDir::cleanPath(raw.trimmed());
         if (clean.isEmpty()) continue;
-        if (clean.contains(QLatin1Char('#')) || clean.contains(QLatin1Char('!'))) continue;
         const QString key = clean.toCaseFolded();
         if (seen.contains(key)) continue;
         seen.insert(key);
         const QFileInfo info(clean);
-        if (info.exists() && info.isDir()) continue;
         FileStamp st;
         st.path = clean;
         st.exists = info.exists() && info.isFile();
@@ -181,6 +178,15 @@ void ExternalChangeBanner::clearSession(const QString& sessionId)
         displayedSessionId_.clear();
         displayedChangedStamps_.clear();
     }
+}
+
+void ExternalChangeBanner::clearAll()
+{
+    baselines_.clear();
+    dismissed_.clear();
+    displayedSessionId_.clear();
+    displayedChangedStamps_.clear();
+    hide();
 }
 
 void ExternalChangeBanner::hideForSessionSwitch(const QString& activeSessionId)

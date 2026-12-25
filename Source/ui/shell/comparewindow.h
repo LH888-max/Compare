@@ -173,6 +173,8 @@ private:
     QLabel* activeStatusLabel() const;
     void applyStyle();
     void refreshExternalFileSnapshot(const QString& sessionId);
+    QWidget* focusedOrPrimaryWorkflowPage() const;
+    QString sessionDisplayTitle(int index) const;
 
     TabSessionStore* store_ = nullptr;
     WindowMenuActionBinder* menuBinder_ = nullptr;
@@ -196,6 +198,7 @@ private:
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;
     int tabSpinnerAngle_ = 0;
+    QTimer* externalCheckTimer_ = nullptr;
     QTimer* statusRestoreTimer_ = nullptr;
     QPointer<QLabel> savedStatusLabel_;
     QString savedStatusText_;

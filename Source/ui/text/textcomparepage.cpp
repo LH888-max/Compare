@@ -650,6 +650,12 @@ void TextComparePage::bindHostSignals(QObject* receiver, const std::function<voi
     }
 }
 
+void TextComparePage::bindDocumentSavedSignal(QObject* receiver, const std::function<void()>& onSaved)
+{
+    if (!receiver || !onSaved) return;
+    connect(this, &TextComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
+}
+
 void TextComparePage::applyPreferences() { workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->rehighlightAll(); if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_); if (overview_) overview_->update(); if (gutter_) gutter_->update(); }
 bool TextComparePage::rejectBusyDrop() { if (!isComparisonRunning()) return false; setDropStatus(text("文本比较正在运行，暂不能替换输入；请等待当前比较结束。")); return true; }
 bool TextComparePage::handleDropPaths(const QStringList& paths, QWidget* target, const QPointF& position, std::optional<bool> forcedSide)
@@ -679,11 +685,13 @@ void TextComparePage::startCompare()
     if (lp.isEmpty() || rp.isEmpty()) { statusLabel_->setText(text("请选择左右两个文本文件后再开始比较。")); return; }
     edit_->maybeClearAlignForCompare(); syncAlign(); rememberCurrentPaths();
     const auto opts = currentOptions();
-    advancedButton_->setChecked(false); advancedWidget_->hide();
+    advancedButton_->setChecked(false);
     comparedLeftPath_ = lp; comparedRightPath_ = rp; comparedOptions_ = opts;
     refreshEncodingLabels(); differencesFound_ = 0; maxDifferencesReached_ = false;
     model_->setRows({}); differenceBlockA_.clear(); differenceBlockB_.clear();
     visual_->setOverviewUsesPreviewLines(false); overview_->clearDifferences();
+    if (leftMinimap_) leftMinimap_->clearDifferences();
+    if (rightMinimap_) rightMinimap_->clearDifferences();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
     taskRunner_->cancelLargeFileWindow(); visual_->invalidateInlineDiffCache();
     edit_->setInlineRecomparePending(false); comparisonAvailable_ = false; previewDocumentsLoaded_ = false;

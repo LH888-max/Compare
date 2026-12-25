@@ -293,7 +293,12 @@ bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString
         }
         return false;
     }
-    const QString dest = QDir(toRight ? roots.second : roots.first).filePath(entry.relativePath);
+    const QString existingTarget = toRight ? entry.rightPath : entry.leftPath;
+    const QString targetRel = (toRight && !entry.rightRelativePath.isEmpty())
+        ? entry.rightRelativePath : entry.relativePath;
+    const QString dest = !existingTarget.isEmpty()
+        ? existingTarget
+        : QDir(toRight ? roots.second : roots.first).filePath(targetRel);
     folderoperation::Plan plan;
     plan.leftRoot = roots.first;
     plan.rightRoot = roots.second;
@@ -301,7 +306,7 @@ bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString
     op.type = folderoperation::CopyFile;
     op.sourcePath = source;
     op.destinationPath = dest;
-    op.relativePath = entry.relativePath;
+    op.relativePath = targetRel;
     op.expectedSize = toRight ? entry.leftSize : entry.rightSize;
     op.expectedModifiedMs = toRight ? entry.leftModifiedMs : entry.rightModifiedMs;
     if (toRight) {

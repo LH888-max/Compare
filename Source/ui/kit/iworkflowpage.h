@@ -70,6 +70,8 @@ public:
                                  const std::function<void()>& onInputsChanged,
                                  const std::function<void()>& onBusyChanged,
                                  const std::function<void()>& onDirtyChanged);
+    virtual void bindDocumentSavedSignal(QObject* receiver,
+                                         const std::function<void()>& onSaved);
 
     // Cross-workflow launch capabilities (shared by paired comparison pages)
     virtual bool openWorkflowPair(const QString& leftPath,

@@ -287,11 +287,14 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
         if (!p.isEmpty()) pathEdit->setText(p);
     });
     auto* encCombo = new QComboBox(&dlg);
-    encCombo->addItem(text("UTF-8（无 BOM）"), static_cast<int>(textcodec::Encoding::Utf8));
-    encCombo->addItem(text("UTF-8（带 BOM）"), static_cast<int>(textcodec::Encoding::Utf8Bom));
-    encCombo->addItem(text("UTF-16 LE"), static_cast<int>(textcodec::Encoding::Utf16Le));
-    encCombo->addItem(text("UTF-16 BE"), static_cast<int>(textcodec::Encoding::Utf16Be));
-    encCombo->addItem(text("GB18030"), static_cast<int>(textcodec::Encoding::Gb18030));
+    for (const auto& choice : textcodec::encodingMenuChoices()) {
+        const QString key = QString::fromLatin1(choice.key);
+        if (key.isEmpty()) continue;
+        textcodec::Encoding enc = textcodec::Encoding::Utf8;
+        if (textcodec::parseEncodingName(key, &enc)) {
+            encCombo->addItem(QString::fromUtf8(choice.label), static_cast<int>(enc));
+        }
+    }
     const int curEncIdx = encCombo->findData(static_cast<int>(snap->encoding));
     if (curEncIdx >= 0) encCombo->setCurrentIndex(curEncIdx);
     auto* eolCombo = new QComboBox(&dlg);
@@ -315,14 +318,24 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
     if (dlg.exec() != QDialog::Accepted) return false;
     const QString targetPath = pathEdit->text().trimmed();
     if (targetPath.isEmpty()) return false;
+    const auto prevEnc = snap->encoding;
+    const bool prevBom = snap->hasBom;
+    const bool prevUtf8Bom = snap->utf8Bom;
+    const QByteArray prevEol = snap->lineEnding;
     const auto chosenEnc = static_cast<textcodec::Encoding>(encCombo->currentData().toInt());
     snap->encoding = chosenEnc;
     snap->hasBom = (chosenEnc == textcodec::Encoding::Utf8Bom
                     || chosenEnc == textcodec::Encoding::Utf16Le
-                    || chosenEnc == textcodec::Encoding::Utf16Be);
+                    || chosenEnc == textcodec::Encoding::Utf16Be
+                    || chosenEnc == textcodec::Encoding::Utf32Le
+                    || chosenEnc == textcodec::Encoding::Utf32Be);
     snap->utf8Bom = (chosenEnc == textcodec::Encoding::Utf8Bom);
     snap->lineEnding = eolCombo->currentData().toByteArray();
     if (!saveInlineTo(rightSide, targetPath, statusOut)) {
+        snap->encoding = prevEnc;
+        snap->hasBom = prevBom;
+        snap->utf8Bom = prevUtf8Bom;
+        snap->lineEnding = prevEol;
         QMessageBox::critical(owner, text("保存失败"), statusOut ? *statusOut : QString());
         return false;
     }

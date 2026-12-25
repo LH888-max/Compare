@@ -9,7 +9,10 @@ class DropOverlay final : public QWidget {
 public:
     explicit DropOverlay(QWidget* parent = nullptr);
 
-    void showForPosition(const QPoint& localPos, int urlCount, int zoneCount = 2);
+    void showForPosition(const QPoint& localPos,
+                         int urlCount,
+                         int zoneCount = 2,
+                         const QRect& targetRect = QRect());
     void hideOverlay();
     int activeSide() const { return activeSide_; } // 0 = all, 1 = left, 2 = right, 3 = base
     int zoneCount() const { return zoneCount_; }

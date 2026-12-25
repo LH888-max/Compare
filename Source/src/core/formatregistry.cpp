@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -111,6 +113,12 @@ QVector<Rule> defaultRules()
 
 namespace {
 
+QMutex& ruleCacheMutex()
+{
+    static QMutex mtx;
+    return mtx;
+}
+
 QVector<Rule>& cachedRulesStore()
 {
     static QVector<Rule> cached;
@@ -125,6 +133,7 @@ bool& cachedRulesValid()
 
 void invalidateRuleCache()
 {
+    QMutexLocker lock(&ruleCacheMutex());
     cachedRulesValid() = false;
     cachedRulesStore().clear();
 }
@@ -458,12 +467,17 @@ QString classifyFileNameWorkflow(const QString& fileName)
     if (fileName.trimmed().isEmpty()) {
         return workflowid::id(workflowid::kBinary);
     }
-    if (!cachedRulesValid()) {
-        cachedRulesStore() = rules();
-        cachedRulesValid() = true;
+    QVector<Rule> configured;
+    {
+        QMutexLocker lock(&ruleCacheMutex());
+        if (!cachedRulesValid()) {
+            cachedRulesStore() = rules();
+            cachedRulesValid() = true;
+        }
+        configured = cachedRulesStore();
     }
     static const QVector<Rule> kDefaults = defaultRules();
-    return classifySingleFile(fileName, cachedRulesStore(), kDefaults, false);
+    return classifySingleFile(fileName, configured, kDefaults, false);
 }
 
 QString routeWorkflow(const QString& leftPath, const QString& rightPath)
