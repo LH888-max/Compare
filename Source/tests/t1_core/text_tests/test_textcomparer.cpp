@@ -254,12 +254,17 @@ int main(int argc, char* argv[])
                                  == textcompare::AlignMode::Patience && parseOk
                              && textcompare::parseAlignMode(QStringLiteral("unaligned"), &parseOk)
                                  == textcompare::AlignMode::Unaligned && parseOk
+                             && textcompare::parseAlignMode(QStringLiteral("unsorted"), &parseOk)
+                                 == textcompare::AlignMode::Unsorted && parseOk
+                             && textcompare::alignModeKey(textcompare::AlignMode::Unsorted)
+                                 == QStringLiteral("unsorted")
                              && (textcompare::parseAlignMode(QStringLiteral("bogus"), &parseOk), !parseOk)
                              && (textcompare::parseAlignMode(QStringLiteral("smart"), &parseOk), !parseOk)
                              && (textcompare::parseAlignMode(QStringLiteral("quick"), &parseOk), !parseOk)
                              && (textcompare::parseAlignMode(QStringLiteral("none"), &parseOk), !parseOk)
                              && !textcompare::alignModeLabel(textcompare::AlignMode::Myers).contains(QStringLiteral("Myers"))
-                             && !textcompare::alignModeLabel(textcompare::AlignMode::Patience).contains(QStringLiteral("Patience")),
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Patience).contains(QStringLiteral("Patience"))
+                             && !textcompare::alignModeLabel(textcompare::AlignMode::Unsorted).contains(QStringLiteral("Unsorted")),
                              "alignMode parser should recognize canonical modes, reject legacy aliases, and expose natural Chinese labels");
 
         textcompare::TextCompareOptions badSkew;
@@ -1849,6 +1854,106 @@ int main(int argc, char* argv[])
                                  && histRes.differences.at(2).kind == textcompare::RightOnly
                                  && histRes.differences.at(3).kind == textcompare::RightOnly,
                              "Standard mode (xdiff Histogram + indent heuristic) must group newly inserted function cleanly without splitting surrounding blocks");
+    }
+
+    // v7.8.0 Track B: AlignMode::Unsorted (multiset line pairing, duplicate multiplicity, rules, RTF compareTextFiles)
+    {
+        // 1. Pure permutation compares equal
+        textcompare::TextCompareOptions uOpts;
+        uOpts.alignMode = textcompare::AlignMode::Unsorted;
+        const auto permRes = textcompare::compareTextContents(
+            QStringLiteral("gamma\nalpha\nbeta\n"),
+            QStringLiteral("alpha\nbeta\ngamma\n"),
+            uOpts);
+        failures += !require(permRes.ok && permRes.equal && permRes.differences.isEmpty(),
+                             "Unsorted mode must compare permuted identical line sets as equal");
+
+        // 2. Duplicate lines preserve exact multiplicity (3x 'x' vs 1x 'x' -> 2 LeftOnly diffs)
+        const auto dupRes = textcompare::compareTextContents(
+            QStringLiteral("x\ny\nx\nx\n"),
+            QStringLiteral("y\nx\n"),
+            uOpts);
+        failures += !require(dupRes.ok && !dupRes.equal && dupRes.differences.size() == 2
+                                 && dupRes.differences.at(0).kind == textcompare::LeftOnly
+                                 && dupRes.differences.at(0).lineA == 3
+                                 && dupRes.differences.at(1).kind == textcompare::LeftOnly
+                                 && dupRes.differences.at(1).lineA == 4,
+                             "Unsorted mode must preserve exact multiplicity of duplicate lines");
+
+        // 3. Symmetric duplicates + unique leftovers on both sides
+        const auto symRes = textcompare::compareTextContents(
+            QStringLiteral("a\nb\nb\nonlyL\n"),
+            QStringLiteral("b\na\na\nonlyR\n"),
+            uOpts);
+        failures += !require(symRes.ok && !symRes.equal && symRes.differences.size() == 4
+                                 && symRes.differences.at(0).kind == textcompare::LeftOnly
+                                 && symRes.differences.at(0).textA == QStringLiteral("b")
+                                 && symRes.differences.at(1).kind == textcompare::LeftOnly
+                                 && symRes.differences.at(1).textA == QStringLiteral("onlyL")
+                                 && symRes.differences.at(2).kind == textcompare::RightOnly
+                                 && symRes.differences.at(2).textB == QStringLiteral("a")
+                                 && symRes.differences.at(3).kind == textcompare::RightOnly
+                                 && symRes.differences.at(3).textB == QStringLiteral("onlyR"),
+                             "Unsorted mode must report extra duplicates and unique unmatched lines on both sides");
+
+        // 4. Cooperation with ignoreWhitespace, ignoreCase, ignorePatterns & two-pass exact-first minor pairing
+        textcompare::TextCompareOptions ruleOpts;
+        ruleOpts.alignMode = textcompare::AlignMode::Unsorted;
+        ruleOpts.ignoreWhitespace = true;
+        ruleOpts.ignoreCase = true;
+        ruleOpts.ignorePatterns = {QStringLiteral("\\[\\d{2}:\\d{2}\\]")};
+        ruleOpts.hideMinor = true;
+        const auto ruleEq = textcompare::compareTextContents(
+            QStringLiteral("[10:01]   Beta   Value \n[10:02] ALPHA\n"),
+            QStringLiteral("[23:59] alpha\n[00:00] beta value\n"),
+            ruleOpts);
+        failures += !require(ruleEq.ok && ruleEq.equal && ruleEq.differences.isEmpty(),
+                             "Unsorted mode with ignoreWhitespace/ignoreCase/ignorePatterns/hideMinor must pair normalized fingerprints");
+
+        // When hideMinor=false, exact raw matches must pair first so swapped exact duplicates produce 0 minor diffs
+        ruleOpts.hideMinor = false;
+        const auto exactFirst = textcompare::compareTextContents(
+            QStringLiteral("Apple\napple\n"),
+            QStringLiteral("apple\nApple\n"),
+            ruleOpts);
+        failures += !require(exactFirst.ok && exactFirst.equal && exactFirst.differences.isEmpty(),
+                             "Unsorted two-pass exact-first pairing must not emit false minor diffs when exact raw partners exist");
+
+        // Genuine minor diff when only case-differing partner exists
+        const auto genuineMinor = textcompare::compareTextContents(
+            QStringLiteral("Beta\nALPHA\n"),
+            QStringLiteral("alpha\nBeta\n"),
+            ruleOpts);
+        failures += !require(genuineMinor.ok && !genuineMinor.equal && genuineMinor.differences.size() == 1
+                                 && genuineMinor.differences.first().kind == textcompare::Modified
+                                 && genuineMinor.differences.first().minor
+                                 && genuineMinor.differences.first().lineA == 2
+                                 && genuineMinor.differences.first().lineB == 1,
+                             "Unsorted mode with hideMinor=false must classify normalized-only match as minor Modified");
+
+        // Manual alignments notice in Unsorted mode
+        textcompare::TextCompareOptions maUnsorted = uOpts;
+        textcompare::ManualAlignment maPin;
+        maPin.kind = textcompare::ManualAlignment::AlignLines;
+        maPin.firstLineA = 1; maPin.lastLineA = 1;
+        maPin.firstLineB = 1; maPin.lastLineB = 1;
+        maUnsorted.manualAlignments.append(maPin);
+        const auto maNoticeRes = textcompare::compareTextContents(
+            QStringLiteral("b\na\n"), QStringLiteral("a\nb\n"), maUnsorted);
+        failures += !require(maNoticeRes.ok && maNoticeRes.equal && !maNoticeRes.notice.isEmpty(),
+                             "Unsorted mode with manual alignments must report a Chinese notice");
+
+        // compareTextFiles end-to-end with .rtf documents
+        const QString rtfA = directory.filePath(QStringLiteral("docA.rtf"));
+        const QString rtfB = directory.filePath(QStringLiteral("docB.rtf"));
+        failures += !require(
+            writeFile(rtfA, QByteArray("{\\rtf1\\ansi Line One\\par Line Two A\\par}"))
+                && writeFile(rtfB, QByteArray("{\\rtf1\\ansi Line One\\par Line Two B\\par}")),
+            "RTF fixtures for compareTextFiles should be written");
+        const auto rtfCmp = textcompare::compareTextFiles(rtfA, rtfB);
+        failures += !require(rtfCmp.ok && !rtfCmp.equal && rtfCmp.differences.size() == 1
+                                 && rtfCmp.differences.first().lineA == 2,
+                             "compareTextFiles should extract and compare .rtf documents");
     }
 
     if (failures == 0) {

@@ -182,6 +182,14 @@ void compareSegmentRange(const QVector<TextSegment>& left,
                          bool* canceled,
                          const DifferenceEmitter& emitDiff);
 
+void compareUnsortedSegments(const QVector<TextSegment>& left,
+                             const QVector<TextSegment>& right,
+                             const TextCompareOptions& options,
+                             const CancelCallback& shouldCancel,
+                             const std::function<bool()>& shouldStopEarly,
+                             bool* canceled,
+                             const DifferenceEmitter& emitDiff);
+
 } // namespace detail
 } // namespace textcompare
 

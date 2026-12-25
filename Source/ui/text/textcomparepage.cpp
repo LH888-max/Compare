@@ -418,7 +418,9 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(alignModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         const auto m = static_cast<textcompare::AlignMode>(alignModeCombo_->currentData().toInt());
         closenessCheck_->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
-        skewSpin_->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unaligned);
+        skewSpin_->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unaligned
+                              && m != textcompare::AlignMode::Unsorted);
+        detectMovedCheck_->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
         emit sessionStateChanged(); recompareIfReady();
     });
     connect(skewSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) { emit sessionStateChanged(); recompareIfReady(); });
@@ -720,7 +722,9 @@ bool TextComparePage::loadPreviewDocuments()
     const QString dR = textsessioncodec::truncateLongLinesForPreview(right.text, &rT);
     if (lT || rT) edit_->setPreviewReadOnlyFallback(true);
     structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
-    visual_->populateAlignedPreview(dL, dR, differences_, maxDifferencesReached_, &differenceBlockA_, &differenceBlockB_);
+    const bool disableAlignedPlaceholders = maxDifferencesReached_
+        || comparedOptions_.alignMode == textcompare::AlignMode::Unsorted;
+    visual_->populateAlignedPreview(dL, dR, differences_, disableAlignedPlaceholders, &differenceBlockA_, &differenceBlockB_);
     return true;
 }
 

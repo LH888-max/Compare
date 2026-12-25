@@ -249,7 +249,10 @@ void TextComparePage::applyInlineCompareResult(const textcompare::TextCompareRes
 {
     if (!result.ok) { invalidateInlineDifferences(); statusLabel_->setText(text("动态重比较失败：") + result.error); return; }
     edit_->setInlineRecomparePending(false); if (!keepInlineCache) visual_->invalidateInlineDiffCache();
-    const bool allowPh = !result.maxDifferencesReached && (!alignController_->realText(false).isEmpty() || !edit_->leftSnapshot().path.isEmpty()) && (!alignController_->realText(true).isEmpty() || !edit_->rightSnapshot().path.isEmpty());
+    const bool allowPh = !result.maxDifferencesReached
+        && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted
+        && (!alignController_->realText(false).isEmpty() || !edit_->leftSnapshot().path.isEmpty())
+        && (!alignController_->realText(true).isEmpty() || !edit_->rightSnapshot().path.isEmpty());
     const bool pl = leftPreview_->viewport()->updatesEnabled(), pr = rightPreview_->viewport()->updatesEnabled();
     leftPreview_->viewport()->setUpdatesEnabled(false); rightPreview_->viewport()->setUpdatesEnabled(false);
     const auto g = qScopeGuard([this, pl, pr]() { leftPreview_->viewport()->setUpdatesEnabled(pl); rightPreview_->viewport()->setUpdatesEnabled(pr); leftPreview_->viewport()->update(); rightPreview_->viewport()->update(); });
@@ -277,7 +280,8 @@ void TextComparePage::attachAutoLiveEdit(bool equal)
     textcompare::TextCompareResult res; res.ok = true; res.equal = equal; res.maxDifferencesReached = maxDifferencesReached_; res.differences = differences_; res.progress.differencesFound = differencesFound_;
     edit_->setApplyingInlineDocument(true); leftPreview_->setPlainText(edit_->leftSnapshot().text); rightPreview_->setPlainText(edit_->rightSnapshot().text);
     edit_->enterInlineBuffers(this, editButton_, startButton_); alignController_->reset(); alignController_->setActive(true); alignController_->syncLinearFromEditors(true);
-    const auto al = alignController_->applyCompareResult(res, true, true, true); differenceBlockA_ = al.diffBlocksA; differenceBlockB_ = al.diffBlocksB;
+    const bool allowPh = comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
+    const auto al = alignController_->applyCompareResult(res, allowPh, true, true); differenceBlockA_ = al.diffBlocksA; differenceBlockB_ = al.diffBlocksB;
     alignController_->syncIncrementalBaseline(alignController_->realText(false), alignController_->realText(true), comparedOptions_, res);
     leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false); edit_->setApplyingInlineDocument(false); setInlineDirty();
 }
@@ -347,7 +351,8 @@ void TextComparePage::syncBookmarks()
 void TextComparePage::setManualAlignments(const QVector<TextManualAlignment>& aligns) { edit_->setManualAlignments(aligns); if (previewDocumentsLoaded_) { buildAlignPreview(); applyDifferenceHighlights(currentDifference_, false); } syncAlign(); emit sessionStateChanged(); }
 void TextComparePage::syncAlign()
 {
-    const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_;
+    const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_
+        && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
     acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av); acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment()); acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
     setProperty("textManualAlignmentCount", edit_->manualAlignmentCount()); setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
 }

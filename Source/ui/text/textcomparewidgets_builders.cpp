@@ -125,7 +125,8 @@ void configureOptionControls(const OptionControls& o)
     }
     o.alignMode->setObjectName(QStringLiteral("textAlignMode"));
     for (const auto m : {textcompare::AlignMode::Standard, textcompare::AlignMode::Myers,
-                         textcompare::AlignMode::Patience, textcompare::AlignMode::Unaligned}) {
+                         textcompare::AlignMode::Patience, textcompare::AlignMode::Unaligned,
+                         textcompare::AlignMode::Unsorted}) {
         o.alignMode->addItem(textcompare::alignModeLabel(m), static_cast<int>(m));
     }
     o.skew->setObjectName(QStringLiteral("textSkewTolerance"));
@@ -626,13 +627,15 @@ void applyRunningWidgetStates(bool running, const OptionControls& o, const Toolb
                        static_cast<QWidget*>(o.ignoreCase), static_cast<QWidget*>(o.compareEol),
                        static_cast<QWidget*>(o.ignoreComments), static_cast<QWidget*>(o.orphansImportant),
                        static_cast<QWidget*>(o.ignoreRegex), static_cast<QWidget*>(o.replacementRules),
-                       static_cast<QWidget*>(o.detectMoved), static_cast<QWidget*>(o.structuredFormat),
+                       static_cast<QWidget*>(o.structuredFormat),
                        static_cast<QWidget*>(b.minorFilter), static_cast<QWidget*>(o.alignMode),
                        static_cast<QWidget*>(o.neverAlign), static_cast<QWidget*>(o.maxDifferences),
                        static_cast<QWidget*>(o.stopAtMax), static_cast<QWidget*>(b.advanced),
                        static_cast<QWidget*>(b.edit)}) w->setEnabled(!running);
-    o.skew->setEnabled(!running && mode != textcompare::AlignMode::Unaligned);
+    o.skew->setEnabled(!running && mode != textcompare::AlignMode::Unaligned
+                       && mode != textcompare::AlignMode::Unsorted);
     o.closeness->setEnabled(!running && mode == textcompare::AlignMode::Standard);
+    o.detectMoved->setEnabled(!running && mode != textcompare::AlignMode::Unsorted);
     swapAct->setEnabled(!running); recompareAct->setEnabled(!running); cancelAct->setEnabled(running);
     for (QAction* a : {pasteL, pasteR, clipAct, expPatch, appPatch, rulePresetsAct}) if (a) a->setEnabled(!running);
     b.exportBtn->setEnabled(!running && comparisonAvailable);

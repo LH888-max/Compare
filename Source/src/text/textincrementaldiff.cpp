@@ -53,7 +53,7 @@ bool usesLexState(const TextCompareOptions& o)
 bool optionsEligible(const TextCompareOptions& o)
 {
     if (o.structuredFormat != StructuredFormat::None) return false;
-    if (o.alignMode == AlignMode::Unaligned) return false;
+    if (o.alignMode == AlignMode::Unaligned || o.alignMode == AlignMode::Unsorted) return false;
     if (!o.manualAlignments.isEmpty()) return false;
     if (o.compareEol) return false;
     if (o.maxDifferences == 0) return false;

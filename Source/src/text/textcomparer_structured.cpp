@@ -91,7 +91,9 @@ bool preprocessStructuredText(const QString& input,
 bool isDocumentTextPath(const QString& path)
 {
     const QString lower = path.toLower();
-    if (lower.endsWith(QLatin1String(".docx")) || lower.endsWith(QLatin1String(".pdf"))) {
+    if (lower.endsWith(QLatin1String(".docx")) || lower.endsWith(QLatin1String(".pdf"))
+        || lower.endsWith(QLatin1String(".pptx")) || lower.endsWith(QLatin1String(".odt"))
+        || lower.endsWith(QLatin1String(".rtf"))) {
         return true;
     }
     return externalconverter::hasConverterForPath(path);
@@ -115,6 +117,15 @@ bool extractDocumentText(const QString& path, QString* textOut, QString* error)
     const QString lower = path.toLower();
     if (lower.endsWith(QLatin1String(".docx"))) {
         return docext::extractDocxText(path, textOut, error);
+    }
+    if (lower.endsWith(QLatin1String(".pptx"))) {
+        return docext::extractPptxText(path, textOut, error);
+    }
+    if (lower.endsWith(QLatin1String(".odt"))) {
+        return docext::extractOdtText(path, textOut, error);
+    }
+    if (lower.endsWith(QLatin1String(".rtf"))) {
+        return docext::extractRtfText(path, textOut, error);
     }
     if (lower.endsWith(QLatin1String(".pdf"))) {
         return docext::extractPdfText(path, textOut, error);

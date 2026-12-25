@@ -136,6 +136,8 @@ QString alignModeKey(AlignMode mode)
         return QStringLiteral("patience");
     case AlignMode::Unaligned:
         return QStringLiteral("unaligned");
+    case AlignMode::Unsorted:
+        return QStringLiteral("unsorted");
     }
     return QStringLiteral("standard");
 }
@@ -156,6 +158,9 @@ AlignMode parseAlignMode(const QString& key, bool* ok)
     if (lowered == QLatin1String("unaligned")) {
         return AlignMode::Unaligned;
     }
+    if (lowered == QLatin1String("unsorted")) {
+        return AlignMode::Unsorted;
+    }
     if (ok) *ok = false;
     return AlignMode::Standard;
 }
@@ -171,6 +176,8 @@ QString alignModeLabel(AlignMode mode)
         return text("结构块对齐");
     case AlignMode::Unaligned:
         return text("不对齐");
+    case AlignMode::Unsorted:
+        return text("忽略行序");
     }
     return text("标准对齐");
 }
@@ -567,6 +574,26 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         }
         if (!overflowed) {
             updateProgress(true);
+            const auto shouldStopEarly = [&]() {
+                return result.maxDifferencesReached && options.stopAfterMaxDifferences;
+            };
+            if (options.alignMode == AlignMode::Unsorted) {
+                bool canceled = false;
+                detail::compareUnsortedSegments(left, right, options, shouldCancel,
+                                                shouldStopEarly, &canceled, appendDifference);
+                if (canceled) {
+                    result.canceled = true;
+                    updateProgress();
+                    return result;
+                }
+                if (!options.manualAlignments.isEmpty()) {
+                    result.notice = text("当前为忽略行序模式，手动行对齐规则未生效。");
+                }
+                updateProgress(true);
+                result.equal = result.progress.differencesFound == 0;
+                result.ok = true;
+                return result;
+            }
             QVector<ManualAlignment> alignAnchors;
             QVector<bool> isolatedA;
             QVector<bool> isolatedB;
@@ -616,9 +643,6 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                 }
             }
 
-            const auto shouldStopEarly = [&]() {
-                return result.maxDifferencesReached && options.stopAfterMaxDifferences;
-            };
             const QVector<bool>* isoAPtr = isolatedA.isEmpty() ? nullptr : &isolatedA;
             const QVector<bool>* isoBPtr = isolatedB.isEmpty() ? nullptr : &isolatedB;
             bool canceled = false;
@@ -788,7 +812,9 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
     if (options.detectMovedBlocks) {
         annotateMovedBlocks(&result.differences, options, shouldCancel);
     }
-    if (!options.manualAlignments.isEmpty()) {
+    if (options.alignMode == AlignMode::Unsorted) {
+        result.notice = text("当前文件超过忽略行序内存上限，已切换至大文件顺序比较模式。");
+    } else if (!options.manualAlignments.isEmpty()) {
         result.notice = text("当前文件过大，已切换至大文件快速比较模式，手动行对齐规则未生效。");
     }
 

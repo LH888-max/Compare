@@ -152,7 +152,7 @@ bool saveTextDocument(TextDocumentSnapshot* snapshot,
         return false;
     }
     if (textcompare::isDocumentTextPath(snapshot->path)) {
-        if (error) *error = text("Word/PDF 提取内容仅支持只读浏览或另存为文本文件，不支持覆盖原文档。");
+        if (error) *error = text("办公文档/PDF 提取内容仅支持只读浏览或另存为文本文件，不支持覆盖原文档。");
         return false;
     }
     if (!documentMatchesSnapshot(*snapshot, error)) return false;

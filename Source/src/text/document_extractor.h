@@ -7,6 +7,9 @@ namespace textcompare {
 namespace docext {
 
 bool extractDocxText(const QString& path, QString* textOut, QString* error);
+bool extractPptxText(const QString& path, QString* textOut, QString* error);
+bool extractOdtText(const QString& path, QString* textOut, QString* error);
+bool extractRtfText(const QString& path, QString* textOut, QString* error);
 bool extractPdfText(const QString& path, QString* textOut, QString* error);
 
 } // namespace docext
