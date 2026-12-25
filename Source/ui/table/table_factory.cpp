@@ -42,6 +42,12 @@ bool validateTableState(const QJsonObject& state, QString* error)
                                 "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
         || !checkOptionalString(state, "tableFixedWidths", 1024,
                                 "工作区表格固定宽度列参数无效。", &expectedKeys, error)
+        || !checkOptionalString(state, "tableUnimportantColumns", 4096,
+                                "工作区表格不重要列参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "tableIgnoreMinorDifferences",
+                              "工作区表格隐藏次要差异参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "tableAlignUnsortedRows",
+                              "工作区表格无键乱序对齐参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "tableMergeMode", 0, 1,
                              "工作区表格合并或公式模式参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "tableFormulaMode", 0, 1,

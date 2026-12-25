@@ -19,6 +19,7 @@ const int kMaximumWorkspaceSessions = 64;
 const int kMaximumStateFields = 64;
 const int kStateStringMax = 32768;
 const int kStateItemsMax = 4096;
+const double kMaxStateNumericAbs = 9007199254740991.0; // IEEE-754 max safe integer (supports epoch ms & >1 TiB sizes)
 
 QString text(const char* value)
 {
@@ -61,8 +62,8 @@ bool validStateValue(const QJsonValue& value)
     }
     if (value.isDouble()) {
         const double number = value.toDouble();
-        return std::isfinite(number) && number >= -1000000000000.0
-            && number <= 1000000000000.0;
+        return std::isfinite(number) && number >= -kMaxStateNumericAbs
+            && number <= kMaxStateNumericAbs;
     }
     if (!value.isArray()) {
         return false;
@@ -92,8 +93,8 @@ bool validStateValue(const QJsonValue& value)
                 || (fieldValue.isString() && fieldValue.toString().size() > 64)
                 || (fieldValue.isDouble()
                     && (!std::isfinite(fieldValue.toDouble())
-                        || fieldValue.toDouble() < -1000000000000.0
-                        || fieldValue.toDouble() > 1000000000000.0))
+                        || fieldValue.toDouble() < -kMaxStateNumericAbs
+                        || fieldValue.toDouble() > kMaxStateNumericAbs))
                 || (!fieldValue.isString() && !fieldValue.isDouble()
                     && !fieldValue.isBool())) {
                 return false;

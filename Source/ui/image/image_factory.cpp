@@ -29,6 +29,8 @@ bool validateImageState(const QJsonObject& state, QString* error)
                               "工作区图像单侧翻转参数无效。", &expectedKeys, error)
         || !checkOptionalBool(state, "imageRightFlipV",
                               "工作区图像单侧翻转参数无效。", &expectedKeys, error)
+        || !checkOptionalBool(state, "imagePerceptualTolerance",
+                              "工作区图像感知容差开关参数无效。", &expectedKeys, error)
         || !checkOptionalString(state, "imageIgnoreColor", 0,
                                 "工作区图像忽略色值参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "imageIgnoreTolerance", 0, 255,
