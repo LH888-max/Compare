@@ -4,6 +4,24 @@
 
 ---
 
+## v7.7.1（2026-12-25 · 构建号 `20261225_132500` · Tag `v7.7.1`）
+
+> 主题：**内部架构纯化与开源底座彻底重构版（零 UI 布局变动 · 9 个许可安全开源库纯源码静态编入 · 零外部 `tar.exe`/`winsqlite3.dll` 依赖 · 10 页正名 `*Page` 与 `Source/src/` 9 子目录物理重构 · 重构总账 `21/21` 清零 · `23/23` 自检 · `26` 条棘轮/下限 · `70/70` CTest · `43/43` T1 ASan · `4/4` QmlLint）**
+
+- **开源底座全面静态置换（`third_party/` + `Source/src/`）**：
+  - 纯源码静态编入 `xxHash`、`libxdiff`、`SQLite3`、`toml++`、`rapidyaml (ryml)`、`yyjson`、`lexbor`、`TagLib` 与 `libarchive`（含 `zlib`/`liblzma`/`bzip2`/`zstd`），彻底移除手写解析器与外部 `tar.exe`/`winsqlite3.dll` 运行时依赖；默认标准文本对齐无感升级为 Histogram + 缩进启发式；
+  - `Compare.exe` 实测仅增重 `+3.46 MiB`（预算 `≤ 8 MiB`），完整运行包瘦身至 ~`87 MiB`，同步补齐 18 份 `Source/licenses/` 许可文件与 `Source/THIRD_PARTY_NOTICES.md`。
+- **全仓契约清债、安全加固与零硬编码（`Source/src/` + `Source/ui/` + `Source/tools/`）**：
+  - 5 个纯头文件拆 `.cpp`；核心层 `QSettings` 收口至 `bfc_infrastructure`；清理死兼容控件与历史旧键（含 `lookaheadSpin_`）；确立 `appidentity`/`workflowid`/`formatutils`/`isDarkPalette`/HTML 报告色单一真源并新增便携 INI 配置模式；
+  - 新增 `toolchain_env.psm1` 与 `Qt6 6.8...<7.0` 实现换机零硬编码；封堵无界 `readAll()`、裸 `delete`、裸 Win32 句柄、`detach` 线程与 CLI `OrganizationName` 缺陷；全仓热点文件压回 `≤ 1,050` 行、消灭 `*_ops.cpp` 假拆；修复 `DelimitedRecordReader` 不对称行数 EOF 4 MiB 反复分配瓶颈（`nginx_json_logs.jsonl` 由 >45s 超时压至 `2.16s`）；补齐根目录 `.clang-tidy` 并修正 QML `10→11px` 与语法色单源。
+- **结构正名、算法解耦与门禁升级（`Source/ui/` + `Source/src/` + `Source/cmake/` + `.github/`）**：
+  - 10 个内嵌工作流页正名 `*Page`（49 文件重命名）；`Source/src/` 归入 9 个业务子目录并消除跨模块 `*_internal.h`；拆出 `bfc_algo_core`/`bfc_algo_media`/`bfc_algo_platform` 3 个依赖解耦算法库；
+  - 升级 `legacy_guards.cmake`（`23/23` 自检、`26` 条棘轮/下限、`13` 类硬锁含 `HexViewWidget`）、`REFACTOR_LEDGER.json`（`21/21` 清零并接入 CI `-Mode All`）与 `.github/workflows/ci.yml` SHA-256 校验。
+- **高压真实样本与全量验收**：
+  - 通过 T1 MSVC ASan（`43/43`）、`test_real_samples.ps1 -Full -CleanPath`（`1,511/1,511` 官方畸形集 + `66/66` 真实配对与三方合并，`0` 失败）及 `-Large`（5.91/3.71 GiB ISO 恒定 `146 MiB` 峰值工作集，141 MiB `.tar.xz` 归档全量解压校验 `PeakWs ≤ 107 MiB`）。
+
+---
+
 ## v7.7.0（2026-12-23 · 构建号 `20261223_194500` · Tag `v7.7.0`）
 
 > 主题：**算法深度版（代码块移动检测 2.0 + 核心层真·手工行对齐 2.0 + 32 MiB 实时编辑增量局部 Diff 引擎 + 三方合并块内智能消解 · 独立对抗审计 3 P0 / 6 P1 / 6 P2 清零 · 80,000 行局部编辑 7–10 ms · 全库 409 生产文件 `<= 1,200` 行 · `194/194` 头文件 `<= 300` 行且全量登记 · `22/22` 棘轮 `0/0` · `19/19` 自检 · `70/70` CTest · `4/4` QmlLint）**

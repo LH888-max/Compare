@@ -1,9 +1,10 @@
-# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.7.0`）
+# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.7.1`）
 
 > 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，`v6.6–v7.5` 详细批次归档见 [ITERATION_ARCHIVE.md](ITERATION_ARCHIVE.md)。
 
 | 版本 | Tag | 核心里程碑主题 |
 | --- | --- | --- |
+| **v7.7.1** | `v7.7.1` | **内部架构纯化与开源底座彻底重构版（零 UI 布局变动）**：9 个许可安全开源库纯源码静态置换（`xxHash`/`libxdiff`/`SQLite3`/`toml++`/`ryml`/`yyjson`/`lexbor`/`TagLib`/`libarchive`）、零外部 `tar.exe`/`winsqlite3.dll`、工具链零硬编码、10 页正名 `*Page` + `Source/src/` 9 子目录 + 3 算法库解耦、`REFACTOR_LEDGER` 21/21 清零、43/43 T1 ASan 与 1,511 官方畸形集 / 10.2 GiB 真实大样本全绿 |
 | **v7.7.0** | `v7.7.0` | **算法深度版（核心文本引擎四大跃迁）**：代码块移动检测 2.0（三阶段 + `DiffColorRole::Moved` + 沟槽跳转）、核心层真·手工对齐 2.0（分段 Diff + 实时编辑锚点平移）、32 MiB 增量局部 Diff（80k 行 7–10 ms + 120 步模糊等价）、三方合并块内智能消解（`zdiff3` + 非重叠词元合并 + `AutoMerged`） |
 | **v7.6.0** | `v7.6.0` | **全表面 Apple UI 精修、Plan A 顶栏菜单重构与 100% 交互实窗验收**（`AppleProxyStyle`、Win11 DWM 弹窗圆角、级联 `+6px`、`QCalendarWidget` 定制、全仓零 Win95 助记符、40/40 交互断言 + 90 图 0 P0/P1） |
 | **v7.5.0** | `v7.5.0` | 全仓深度 Apple 视觉质感精修与实窗像素级硬伤清零（4 轮对抗 QA + BC5 双边对照） |
