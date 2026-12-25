@@ -387,8 +387,18 @@ PairedResultView::PairedResultView(QWidget* parent)
     nextButton_->setIconSize(QSize(14, 14));
     previousButton_->setProperty("compactAction", true);
     nextButton_->setProperty("compactAction", true);
-    workflowux::bindCustomShortcut(previousButton_, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
-    workflowux::bindCustomShortcut(nextButton_, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    auto* prevSc = new QShortcut(QKeySequence(Qt::Key_F7), this);
+    prevSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(prevSc, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
+    connect(prevSc, &QShortcut::activated, this, [this]() {
+        if (previousButton_ && previousButton_->isEnabled()) previousButton_->click();
+    });
+    auto* nextSc = new QShortcut(QKeySequence(Qt::Key_F8), this);
+    nextSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(nextSc, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    connect(nextSc, &QShortcut::activated, this, [this]() {
+        if (nextButton_ && nextButton_->isEnabled()) nextButton_->click();
+    });
     previousButton_->setToolTip(text("上一处差异 (F7)"));
     nextButton_->setToolTip(text("下一处差异 (F8)"));
     previousButton_->setAccessibleName(text("上一处差异"));

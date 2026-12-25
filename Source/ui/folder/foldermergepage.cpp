@@ -505,10 +505,12 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     };
     auto* prevConflictAct = new QAction(text("上一处冲突"), this);
     workflowux::bindCustomShortcut(prevConflictAct, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
+    prevConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     addAction(prevConflictAct);
     connect(prevConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(-1); });
     auto* nextConflictAct = new QAction(text("下一处冲突"), this);
     workflowux::bindCustomShortcut(nextConflictAct, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    nextConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     addAction(nextConflictAct);
     connect(nextConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(1); });
     workflowux::installStandardShortcuts(this, analyzeButton_, cancelButton_);

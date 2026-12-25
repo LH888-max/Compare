@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
-  "generated_at": "2026-12-25T23:36:36",
-  "total_violations": 5,
+  "generated_at": "2026-12-25T23:39:14",
+  "total_violations": 0,
   "rules": {
     "UI_DOUBLE_STYLESHEET": {
       "batch": "Batch-1",
@@ -55,7 +55,7 @@
     },
     "WORKFLOW_WINDOW_SCOPE_SHORTCUT": {
       "batch": "Batch-5",
-      "baseline_count": 5,
+      "baseline_count": 0,
       "target_count": 0
     },
     "SMOOTH_SCROLL_NO_SLIDER_CANCEL": {
@@ -74,36 +74,5 @@
       "target_count": 0
     }
   },
-  "findings": [
-    {
-      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
-      "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 507,
-      "detail": "prevConflictAct missing Qt::WidgetWithChildrenShortcut"
-    },
-    {
-      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
-      "path": "Source/ui/folder/foldermergepage.cpp",
-      "line": 511,
-      "detail": "nextConflictAct missing Qt::WidgetWithChildrenShortcut"
-    },
-    {
-      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
-      "path": "Source/ui/kit/pairedresultview.cpp",
-      "line": 390,
-      "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
-    },
-    {
-      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
-      "path": "Source/ui/kit/pairedresultview.cpp",
-      "line": 391,
-      "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
-    },
-    {
-      "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",
-      "path": "Source/ui/text/textmergepage.cpp",
-      "line": 193,
-      "detail": "workflow button shortcut defaults to Qt::WindowShortcut (collides in split view)"
-    }
-  ]
+  "findings": []
 }

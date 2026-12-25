@@ -115,6 +115,24 @@ QString elidePathMiddle(const QString& path, const QFontMetrics& fm, int maxWidt
     if (fm.horizontalAdvance(path) <= maxWidth) {
         return path;
     }
+    const int sepIdx = (std::max)(path.lastIndexOf(QLatin1Char('/')), path.lastIndexOf(QLatin1Char('\\')));
+    if (sepIdx > 0 && sepIdx + 1 < path.size()) {
+        const QChar sep = path.at(sepIdx);
+        const QString tail = QString(QChar(0x2026)) + sep + path.mid(sepIdx + 1);
+        const int tailW = fm.horizontalAdvance(tail);
+        if (tailW < maxWidth) {
+            const QString prefix = path.left(sepIdx);
+            const QString keptPrefix = fm.elidedText(prefix, Qt::ElideRight, maxWidth - tailW);
+            QString candidate = keptPrefix;
+            if (candidate.endsWith(QChar(0x2026))) {
+                candidate.chop(1);
+            }
+            candidate += tail;
+            if (fm.horizontalAdvance(candidate) <= maxWidth) {
+                return candidate;
+            }
+        }
+    }
     return fm.elidedText(path, Qt::ElideMiddle, maxWidth);
 }
 

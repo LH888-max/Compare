@@ -185,12 +185,21 @@ TextMergePage::TextMergePage(const QString& basePath,
     }
     outputEdit_->setProperty("flushViewport", true);
     outputEdit_->setFont(fixedFont);
-    useLeftButton_->setShortcut(QKeySequence(QStringLiteral("Alt+L")));
-    useBaseButton_->setShortcut(QKeySequence(QStringLiteral("Alt+B")));
-    useRightButton_->setShortcut(QKeySequence(QStringLiteral("Alt+R")));
-    useBothButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+B")));
+    const struct { QPushButton* btn; const char* seq; } kScopedChoiceShortcuts[] = {
+        {useLeftButton_, "Alt+L"},
+        {useBaseButton_, "Alt+B"},
+        {useRightButton_, "Alt+R"},
+        {useBothButton_, "Alt+Shift+B"},
+        {useBothRightFirstButton_, "Alt+Shift+R"},
+    };
+    for (const auto& entry : kScopedChoiceShortcuts) {
+        auto* sc = new QShortcut(QKeySequence(QString::fromLatin1(entry.seq)), this);
+        sc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(sc, &QShortcut::activated, this, [btn = entry.btn]() {
+            if (btn && btn->isEnabled()) btn->click();
+        });
+    }
     useBothButton_->setToolTip(text("采用两侧：先左侧后右侧 (Alt+Shift+B)"));
-    useBothRightFirstButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+R")));
     useBothRightFirstButton_->setToolTip(text("采用两侧：先右侧后左侧 (Alt+Shift+R)"));
 
     conflictActionsWidget_->setProperty("flatActionBar", true);

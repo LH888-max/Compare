@@ -1363,6 +1363,28 @@ target_sources(test_textcomparepage PRIVATE
     tests/t2_ui/text_ui_tests/test_textcomparepage_advanced.cpp
     compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
+add_bfc_test(tests/t2_ui/perf_ux_tests test_perf_budgets perf_budgets bfc_ui_kit)
+target_link_libraries(test_perf_budgets PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_perf_budgets PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/qhexedit2"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+add_bfc_test(tests/t2_ui/perf_ux_tests test_ux_contracts ux_contracts bfc_shell)
+target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_ux_contracts PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_ux_contracts PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)
 # Intentional test-only link: verifies PrintBus PDF export against real Binary/Image widgets
 target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)

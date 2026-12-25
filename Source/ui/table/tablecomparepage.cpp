@@ -439,12 +439,13 @@ void TableComparePage::startCompare()
     lastRightSnapshot_ = atomicwriter::FileSnapshot();
     lastLeftOriginRow_ = lastLeftOriginCol_ = 1;
     lastRightOriginRow_ = lastRightOriginCol_ = 1;
-    if (!sameFiles) ui_.gridView->clearResults();
-    model_->replaceResults({}, {}, {});
-    ui_.gridView->clearResults();
+    if (!sameFiles) {
+        model_->replaceResults({}, {}, {});
+        ui_.gridView->clearResults();
+        ui_.pairedResults->setEmptyText(text("尚未开始比较"));
+        ui_.pairedResults->setResultAvailable(false);
+    }
     ui_.gridView->clearWriteError();
-    ui_.pairedResults->setEmptyText(text("尚未开始比较"));
-    ui_.pairedResults->setResultAvailable(false);
     updateFilterCount();
     updateCellDetail();
     ui_.progressBar->setRange(0, 1000);
