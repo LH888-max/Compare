@@ -1,3 +1,4 @@
+#include "archivewriter.h"
 #include "commandline.h"
 #include "filecomparer.h"
 #include "formatregistry.h"
@@ -1502,6 +1503,84 @@ int main(int argc, char* argv[])
                              && outBytes.startsWith(QByteArray("\xFF\xFE", 2))
                              && decoded == QStringLiteral("甲改\r\n乙\r\n丙改\r\n"),
                              "CLI --merge must preserve original UTF-16LE BOM encoding and CRLF line endings");
+    }
+
+    // --- v7.7.1: CLI --text-compare --structured semantic preprocessing & malformed fallback notice ---
+    {
+        const QString jA = directory.filePath(QStringLiteral("cli_struct_a.json"));
+        const QString jB = directory.filePath(QStringLiteral("cli_struct_b.json"));
+        const QString jBad = directory.filePath(QStringLiteral("cli_struct_bad.json"));
+        failures += !require(writeFile(jA, QByteArray("{\"b\":2,\"a\":1}\n"))
+                             && writeFile(jB, QByteArray("{\n  \"a\": 1,\n  \"b\": 2\n}\n"))
+                             && writeFile(jBad, QByteArray("{\"broken\": [1, 2")),
+                             "CLI structured JSON fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--structured") << QStringLiteral("auto")
+                          << jA << jB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::EqualExit
+                                 && parseJson(output).value(QStringLiteral("equal")).toBool(),
+                             "CLI --structured auto must treat key-reordered JSON as equal");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--structured") << QStringLiteral("json")
+                          << jBad << jBad,
+            &output, &errors);
+        const QJsonObject badJsonObj = parseJson(output);
+        failures += !require(exitCode == commandline::EqualExit
+                                 && !badJsonObj.value(QStringLiteral("notice")).toString().isEmpty(),
+                             "CLI --structured json on malformed JSON must emit fallback notice");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-compare")
+                          << QStringLiteral("--structured") << QStringLiteral("bogus")
+                          << jA << jB,
+            &output, &errors);
+        failures += !require(exitCode == commandline::ErrorExit,
+                             "CLI --structured bogus must fail with invocation error");
+    }
+
+    // --- v7.7.1: CLI --archive-compare bounded JSON retention (--max-differences / --all-differences) ---
+    {
+        const QString zA = directory.filePath(QStringLiteral("bounded_a.zip"));
+        const QString zB = directory.filePath(QStringLiteral("bounded_b.zip"));
+        QString zErr;
+        archivewriter::WriteOperation o1{archivewriter::WriteOperation::PutBytes, QStringLiteral("a_same.txt"), QByteArray("same"), QString()};
+        archivewriter::WriteOperation o2{archivewriter::WriteOperation::PutBytes, QStringLiteral("b_same.txt"), QByteArray("same2"), QString()};
+        archivewriter::WriteOperation o3a{archivewriter::WriteOperation::PutBytes, QStringLiteral("z_diff.txt"), QByteArray("left"), QString()};
+        archivewriter::WriteOperation o3b{archivewriter::WriteOperation::PutBytes, QStringLiteral("z_diff.txt"), QByteArray("right"), QString()};
+        failures += !require(archivewriter::modifyArchive(zA, {o1, o2, o3a}, &zErr)
+                             && archivewriter::modifyArchive(zB, {o1, o2, o3b}, &zErr),
+                             "bounded archive CLI fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--max-differences") << QStringLiteral("1")
+                          << zA << zB,
+            &output, &errors);
+        const QJsonObject truncJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && truncJson.value(QStringLiteral("totalEntries")).toInt() == 3
+                                 && truncJson.value(QStringLiteral("entriesRetained")).toInt() == 1
+                                 && truncJson.value(QStringLiteral("entriesTruncated")).toBool()
+                                 && truncJson.value(QStringLiteral("entries")).toArray().first().toObject()
+                                        .value(QStringLiteral("left")).toObject()
+                                        .value(QStringLiteral("path")).toString()
+                                     == QStringLiteral("z_diff.txt"),
+                             "CLI --archive-compare --max-differences 1 must truncate JSON and prioritize differing entries");
+
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--archive-compare")
+                          << QStringLiteral("--all-differences")
+                          << zA << zB,
+            &output, &errors);
+        const QJsonObject allJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                                 && allJson.value(QStringLiteral("totalEntries")).toInt() == 3
+                                 && allJson.value(QStringLiteral("entriesRetained")).toInt() == 3
+                                 && !allJson.value(QStringLiteral("entriesTruncated")).toBool(),
+                             "CLI --archive-compare --all-differences must retain all entries");
     }
 
     if (failures == 0) {

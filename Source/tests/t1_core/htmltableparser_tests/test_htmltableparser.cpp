@@ -1,7 +1,14 @@
 #include "htmltableparser.h"
 #include "tablecomparer.h"
 
+#include <QCoreApplication>
+#include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTextCodec>
 #include <QtTest>
@@ -13,6 +20,7 @@ private slots:
     void recognizesHtmlPaths();
     void singleTable();
     void rejectShapes();
+    void officialHtml5libSuite();
 };
 
 namespace {
@@ -197,6 +205,113 @@ void HtmlTests::rejectShapes()
     }
 }
 
-QTEST_APPLESS_MAIN(HtmlTests)
+void HtmlTests::officialHtml5libSuite()
+{
+    QDir probeDir(QCoreApplication::applicationDirPath());
+    QString html5Dir;
+    for (int depth = 0; depth < 6; ++depth) {
+        const QString candidate = probeDir.filePath(
+            QStringLiteral("_real_samples/00_malformed_edge/official_suites/html5lib_tests"));
+        if (QFileInfo::exists(candidate)) {
+            html5Dir = candidate;
+            break;
+        }
+        if (!probeDir.cdUp()) break;
+    }
+    if (html5Dir.isEmpty()) {
+        return;
+    }
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString rawPath = tempDir.filePath(QStringLiteral("suite_raw.html"));
+    const QString wrappedPath = tempDir.filePath(QStringLiteral("suite_wrapped.html"));
+    const QString outPath = tempDir.filePath(QStringLiteral("suite_out.tsv"));
+
+    int totalFiles = 0;
+    int totalSnippets = 0;
+    int wrappedConverted = 0;
+
+    QDirIterator it(html5Dir, {QStringLiteral("*.dat"), QStringLiteral("*.test")},
+                    QDir::Files, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        const QByteArray raw = f.read(16 * 1024 * 1024);
+        ++totalFiles;
+
+        QVector<QByteArray> snippets;
+        if (path.endsWith(QLatin1String(".dat"), Qt::CaseInsensitive)) {
+            const QList<QByteArray> lines = raw.split('\n');
+            bool inData = false;
+            QByteArray cur;
+            for (const QByteArray& line : lines) {
+                const QByteArray trimmed = line.trimmed();
+                if (trimmed == "#data") {
+                    if (inData && !cur.isEmpty()) snippets.append(cur);
+                    cur.clear();
+                    inData = true;
+                } else if (trimmed.startsWith('#')) {
+                    if (inData && !cur.isEmpty()) snippets.append(cur);
+                    cur.clear();
+                    inData = false;
+                } else if (inData) {
+                    if (!cur.isEmpty()) cur.append('\n');
+                    cur.append(line);
+                }
+            }
+            if (inData && !cur.isEmpty()) snippets.append(cur);
+        } else {
+            const QJsonDocument doc = QJsonDocument::fromJson(raw);
+            if (doc.isObject()) {
+                const QJsonArray arr = doc.object().value(QStringLiteral("tests")).toArray();
+                for (const QJsonValue& v : arr) {
+                    const QJsonValue inp = v.toObject().value(QStringLiteral("input"));
+                    if (inp.isString()) {
+                        snippets.append(inp.toString().toUtf8());
+                    }
+                }
+            }
+        }
+        if (snippets.isEmpty()) continue;
+        totalSnippets += snippets.size();
+
+        QByteArray rawHtml("<!DOCTYPE html><html><body>");
+        QByteArray wrappedHtml("<!DOCTYPE html><html><body><table><tr><th>Case</th><th>Payload</th></tr>");
+        for (int i = 0; i < snippets.size(); ++i) {
+            rawHtml.append(snippets.at(i));
+            rawHtml.append('\n');
+            wrappedHtml.append("<tr><td>");
+            wrappedHtml.append(QByteArray::number(i));
+            wrappedHtml.append("</td><td>");
+            wrappedHtml.append(snippets.at(i));
+            wrappedHtml.append("</td></tr>");
+        }
+        rawHtml.append("</body></html>");
+        wrappedHtml.append("</table></body></html>");
+
+        QVERIFY(writeFile(rawPath, rawHtml));
+        QString err;
+        const QStringList rawTables = htmltable::tableNames(rawPath, &err);
+        if (!rawTables.isEmpty()) {
+            (void)htmltable::convertToTabSeparated(rawPath, outPath, false, &err);
+        }
+
+        QVERIFY(writeFile(wrappedPath, wrappedHtml));
+        err.clear();
+        const QStringList wrappedTables = htmltable::tableNames(wrappedPath, &err);
+        QVERIFY2(!wrappedTables.isEmpty(), qPrintable(QStringLiteral("Expected wrapped table for ") + path));
+        QVERIFY2(htmltable::convertToTabSeparated(wrappedPath, outPath, true, &err),
+                 qPrintable(QStringLiteral("Lexbor conversion failed for ") + path + QStringLiteral(": ") + err));
+        ++wrappedConverted;
+    }
+
+    QVERIFY2(totalFiles >= 20, "Expected >=20 official html5lib-tests suite files");
+    QVERIFY2(totalSnippets >= 500, "Expected >=500 extracted HTML5 test snippets");
+    QVERIFY2(wrappedConverted >= 15, "Expected >=15 html5lib-tests suites converted through lexbor");
+}
+
+QTEST_GUILESS_MAIN(HtmlTests)
 
 #include "test_htmltableparser.moc"

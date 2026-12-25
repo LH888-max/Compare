@@ -47,26 +47,14 @@ bool archiveResultEqual(const ArchiveCompareResult& result)
     return true;
 }
 
-QJsonObject archiveResultJson(const ArchiveCompareResult& result)
+QJsonObject archiveResultJson(const ArchiveCompareResult& result, int maxEntries)
 {
     const bool equal = archiveResultEqual(result);
-    QJsonObject json;
-    json.insert(QStringLiteral("softwareVersion"),
-                QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
-    json.insert(QStringLiteral("status"),
-                result.canceled ? QStringLiteral("canceled")
-                                : result.ok ? (equal ? QStringLiteral("equal")
-                                                     : QStringLiteral("different"))
-                                            : QStringLiteral("error"));
-    json.insert(QStringLiteral("mode"), QStringLiteral("archive"));
-    json.insert(QStringLiteral("equal"), equal);
-    json.insert(QStringLiteral("entriesRetained"), result.differences.size());
-    if (!result.error.isEmpty()) {
-        json.insert(QStringLiteral("error"), result.error);
-    }
+    const int totalEntries = result.differences.size();
+    const bool truncated = (maxEntries > 0 && totalEntries > maxEntries);
+
     QJsonArray entries;
-    for (int i = 0; i < result.differences.size(); ++i) {
-        const ArchiveDifference& difference = result.differences.at(i);
+    const auto appendEntry = [&entries](const ArchiveDifference& difference) {
         QJsonObject item;
         item.insert(QStringLiteral("status"), statusName(difference.status));
         item.insert(QStringLiteral("hasLeft"), difference.hasLeft);
@@ -78,6 +66,42 @@ QJsonObject archiveResultJson(const ArchiveCompareResult& result)
             item.insert(QStringLiteral("right"), archiveEntryJson(difference.right));
         }
         entries.append(item);
+    };
+
+    if (truncated) {
+        for (int i = 0; i < totalEntries && entries.size() < maxEntries; ++i) {
+            if (result.differences.at(i).status != Equal) {
+                appendEntry(result.differences.at(i));
+            }
+        }
+        for (int i = 0; i < totalEntries && entries.size() < maxEntries; ++i) {
+            if (result.differences.at(i).status == Equal) {
+                appendEntry(result.differences.at(i));
+            }
+        }
+    } else {
+        for (int i = 0; i < totalEntries; ++i) {
+            appendEntry(result.differences.at(i));
+        }
+    }
+
+    QJsonObject json;
+    json.insert(QStringLiteral("softwareVersion"),
+                QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+    json.insert(QStringLiteral("status"),
+                result.canceled ? QStringLiteral("canceled")
+                                : result.ok ? (equal ? QStringLiteral("equal")
+                                                     : QStringLiteral("different"))
+                                            : QStringLiteral("error"));
+    json.insert(QStringLiteral("mode"), QStringLiteral("archive"));
+    json.insert(QStringLiteral("equal"), equal);
+    json.insert(QStringLiteral("totalEntries"), totalEntries);
+    json.insert(QStringLiteral("entriesRetained"), entries.size());
+    if (truncated) {
+        json.insert(QStringLiteral("entriesTruncated"), true);
+    }
+    if (!result.error.isEmpty()) {
+        json.insert(QStringLiteral("error"), result.error);
     }
     json.insert(QStringLiteral("entries"), entries);
     return json;

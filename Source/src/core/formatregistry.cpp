@@ -80,12 +80,13 @@ QVector<Rule> defaultRules()
           QStringLiteral("*.tiff"), QStringLiteral("*.webp"), QStringLiteral("*.svg")},
          QStringLiteral("图像比较"), 40, true, true,
          QStringLiteral("逐像素比较，支持通道容差、Alpha 通道、EXIF 方向校正与差异图导出。")},
-        {workflowid::id(workflowid::kArchive), QStringLiteral("归档类型"), QStringLiteral("ZIP / TAR / GZ / 7z / RAR 压缩包"),
+        {workflowid::id(workflowid::kArchive), QStringLiteral("归档类型"), QStringLiteral("ZIP / TAR / GZ / BZ2 / XZ / 7z / RAR 压缩包"),
          {QStringLiteral("*.zip"), QStringLiteral("*.tar"), QStringLiteral("*.tar.gz"),
-          QStringLiteral("*.tgz"), QStringLiteral("*.gz"), QStringLiteral("*.7z"),
-          QStringLiteral("*.rar")},
+          QStringLiteral("*.tgz"), QStringLiteral("*.gz"), QStringLiteral("*.tar.bz2"),
+          QStringLiteral("*.tbz2"), QStringLiteral("*.tar.xz"), QStringLiteral("*.txz"),
+          QStringLiteral("*.7z"), QStringLiteral("*.rar")},
          QStringLiteral("压缩包比较"), 50, true, true,
-         QStringLiteral("支持 ZIP/ZIP64、TAR、TAR.GZ/TGZ、GZ、7z、RAR 只读比较与条目下钻查看（不支持跨卷）。")},
+         QStringLiteral("支持 ZIP/ZIP64、TAR、TAR.GZ/TGZ、GZ、TAR.BZ2/TBZ2、TAR.XZ/TXZ、7z、RAR 只读比较与条目下钻查看（不支持跨卷）。")},
         {workflowid::id(workflowid::kExecutable), QStringLiteral("文件格式"), QStringLiteral("Windows 程序 / 动态库（EXE / DLL）"),
          {QStringLiteral("*.exe"), QStringLiteral("*.dll"), QStringLiteral("*.sys"),
           QStringLiteral("*.ocx"), QStringLiteral("*.cpl")},
@@ -93,9 +94,13 @@ QVector<Rule> defaultRules()
          QStringLiteral("比较文件版本、产品信息、签名与 PE 头元数据。")},
         {workflowid::id(workflowid::kMedia), QStringLiteral("文件格式"), QStringLiteral("音视频媒体标签"),
          {QStringLiteral("*.mp3"), QStringLiteral("*.flac"), QStringLiteral("*.wav"),
-          QStringLiteral("*.wave"), QStringLiteral("*.ogg"), QStringLiteral("*.opus"),
-          QStringLiteral("*.mp4"), QStringLiteral("*.m4a"), QStringLiteral("*.m4b"),
-          QStringLiteral("*.mov"), QStringLiteral("*.mkv"), QStringLiteral("*.webm")},
+          QStringLiteral("*.wave"), QStringLiteral("*.ogg"), QStringLiteral("*.oga"),
+          QStringLiteral("*.opus"), QStringLiteral("*.spx"), QStringLiteral("*.mp4"),
+          QStringLiteral("*.m4a"), QStringLiteral("*.m4b"), QStringLiteral("*.mov"),
+          QStringLiteral("*.mkv"), QStringLiteral("*.webm"), QStringLiteral("*.wma"),
+          QStringLiteral("*.asf"), QStringLiteral("*.aif"), QStringLiteral("*.aiff"),
+          QStringLiteral("*.aifc"), QStringLiteral("*.ape"), QStringLiteral("*.wv"),
+          QStringLiteral("*.mpc")},
          QStringLiteral("媒体标签比较"), 70, true, true,
          QStringLiteral("比较音视频元数据标签、轨道流信息与封面哈希。")},
         {workflowid::id(workflowid::kRegistry), QStringLiteral("文件格式"), QStringLiteral("注册表导出（.reg）"),
@@ -308,7 +313,7 @@ QString classifySingleFile(const QString& path,
         }
     }
 
-    if (!suppressedWorkflows.contains(QStringLiteral("table"))
+    if (!suppressedWorkflows.contains(workflowid::id(workflowid::kTable))
         && (ext == QLatin1String("xlsx") || ext == QLatin1String("xlsm")
             || ext == QLatin1String("ods") || ext == QLatin1String("csv")
             || ext == QLatin1String("tsv") || ext == QLatin1String("tab")
@@ -316,43 +321,49 @@ QString classifySingleFile(const QString& path,
             || ((ext == QLatin1String("sqlite") || ext == QLatin1String("sqlite3")
                  || ext == QLatin1String("db"))
                 && looksLikeSqliteFile(path)))) {
-        return QStringLiteral("table");
+        return workflowid::id(workflowid::kTable);
     }
-    if (!suppressedWorkflows.contains(QStringLiteral("image"))
+    if (!suppressedWorkflows.contains(workflowid::id(workflowid::kImage))
         && (ext == QLatin1String("png") || ext == QLatin1String("jpg")
             || ext == QLatin1String("jpeg") || ext == QLatin1String("bmp")
             || ext == QLatin1String("gif") || ext == QLatin1String("tif")
             || ext == QLatin1String("tiff") || ext == QLatin1String("webp")
             || ext == QLatin1String("svg"))) {
-        return QStringLiteral("image");
+        return workflowid::id(workflowid::kImage);
     }
-    if (!suppressedWorkflows.contains(QStringLiteral("archive"))
+    if (!suppressedWorkflows.contains(workflowid::id(workflowid::kArchive))
         && (ext == QLatin1String("zip") || ext == QLatin1String("tar")
             || ext == QLatin1String("tgz") || ext == QLatin1String("gz")
+            || ext == QLatin1String("tbz2") || ext == QLatin1String("txz")
             || ext == QLatin1String("7z") || ext == QLatin1String("rar")
             || lowerName.endsWith(QLatin1String(".tar.gz"))
             || lowerName.endsWith(QLatin1String(".tar.bz2"))
             || lowerName.endsWith(QLatin1String(".tar.xz")))) {
-        return QStringLiteral("archive");
+        return workflowid::id(workflowid::kArchive);
     }
-    if (!suppressedWorkflows.contains(QStringLiteral("executable"))
+    if (!suppressedWorkflows.contains(workflowid::id(workflowid::kExecutable))
         && (ext == QLatin1String("exe") || ext == QLatin1String("dll")
             || ext == QLatin1String("sys") || ext == QLatin1String("ocx")
             || ext == QLatin1String("cpl"))) {
-        return QStringLiteral("executable");
+        return workflowid::id(workflowid::kExecutable);
     }
-    if (!suppressedWorkflows.contains(QStringLiteral("media"))
+    if (!suppressedWorkflows.contains(workflowid::id(workflowid::kMedia))
         && (ext == QLatin1String("mp3") || ext == QLatin1String("flac")
             || ext == QLatin1String("wav") || ext == QLatin1String("wave")
-            || ext == QLatin1String("ogg") || ext == QLatin1String("opus")
+            || ext == QLatin1String("ogg") || ext == QLatin1String("oga")
+            || ext == QLatin1String("opus") || ext == QLatin1String("spx")
             || ext == QLatin1String("mp4") || ext == QLatin1String("m4a")
             || ext == QLatin1String("m4b") || ext == QLatin1String("mov")
-            || ext == QLatin1String("mkv") || ext == QLatin1String("webm"))) {
-        return QStringLiteral("media");
+            || ext == QLatin1String("mkv") || ext == QLatin1String("webm")
+            || ext == QLatin1String("wma") || ext == QLatin1String("asf")
+            || ext == QLatin1String("aif") || ext == QLatin1String("aiff")
+            || ext == QLatin1String("aifc") || ext == QLatin1String("ape")
+            || ext == QLatin1String("wv") || ext == QLatin1String("mpc"))) {
+        return workflowid::id(workflowid::kMedia);
     }
-    if (!suppressedWorkflows.contains(QStringLiteral("registry"))
+    if (!suppressedWorkflows.contains(workflowid::id(workflowid::kRegistry))
         && ext == QLatin1String("reg")) {
-        return QStringLiteral("registry");
+        return workflowid::id(workflowid::kRegistry);
     }
     static const QStringList kTextExts = {
         QStringLiteral("txt"), QStringLiteral("md"), QStringLiteral("markdown"),
@@ -396,17 +407,17 @@ QString classifySingleFile(const QString& path,
         QStringLiteral("readme")
     };
     if (kTextExts.contains(ext) || kTextNames.contains(lowerName)) {
-        return QStringLiteral("text");
+        return workflowid::id(workflowid::kText);
     }
     if (!isKnownBinaryExt(ext) && looksLikeLocalTextFile(path)) {
-        return QStringLiteral("text");
+        return workflowid::id(workflowid::kText);
     }
-    return QStringLiteral("binary");
+    return workflowid::id(workflowid::kBinary);
 }
 
 QString ruleIdForWorkflow(const QString& workflowId)
 {
-    if (workflowId == QLatin1String("image")) {
+    if (workflowId == QLatin1String(workflowid::kImage)) {
         return QStringLiteral("picture");
     }
     return workflowId;
@@ -420,7 +431,7 @@ QString routeWorkflow(const QString& leftPath, const QString& rightPath)
     const QVector<Rule> defaults = defaultRules();
     const QString leftKind = classifySingleFile(leftPath, configured, defaults);
     const QString rightKind = classifySingleFile(rightPath, configured, defaults);
-    if (leftKind == rightKind && leftKind != QLatin1String("binary")) {
+    if (leftKind == rightKind && leftKind != QLatin1String(workflowid::kBinary)) {
         if (isEnabled(ruleIdForWorkflow(leftKind))) {
             return leftKind;
         }
@@ -431,22 +442,23 @@ QString routeWorkflow(const QString& leftPath, const QString& rightPath)
     const auto isHtmlExt = [](const QString& ext) {
         return ext == QLatin1String("html") || ext == QLatin1String("htm");
     };
-    if (((leftKind == QLatin1String("table") && (rightKind == QLatin1String("table") || isHtmlExt(rightExt)))
-         || (rightKind == QLatin1String("table") && isHtmlExt(leftExt)))
-        && isEnabled(QStringLiteral("table"))) {
-        return QStringLiteral("table");
+    if (((leftKind == QLatin1String(workflowid::kTable)
+          && (rightKind == QLatin1String(workflowid::kTable) || isHtmlExt(rightExt)))
+         || (rightKind == QLatin1String(workflowid::kTable) && isHtmlExt(leftExt)))
+        && isEnabled(workflowid::id(workflowid::kTable))) {
+        return workflowid::id(workflowid::kTable);
     }
     // Cross-extension plain-text pair (e.g. .txt vs .csv/.tsv, or .html vs .txt)
-    const bool leftTextLike = (leftKind == QLatin1String("text"))
-        || (leftKind == QLatin1String("table") && isPlainTextTableExt(leftExt))
-        || (leftKind == QLatin1String("registry"));
-    const bool rightTextLike = (rightKind == QLatin1String("text"))
-        || (rightKind == QLatin1String("table") && isPlainTextTableExt(rightExt))
-        || (rightKind == QLatin1String("registry"));
-    if (leftTextLike && rightTextLike && isEnabled(QStringLiteral("text"))) {
-        return QStringLiteral("text");
+    const bool leftTextLike = (leftKind == QLatin1String(workflowid::kText))
+        || (leftKind == QLatin1String(workflowid::kTable) && isPlainTextTableExt(leftExt))
+        || (leftKind == QLatin1String(workflowid::kRegistry));
+    const bool rightTextLike = (rightKind == QLatin1String(workflowid::kText))
+        || (rightKind == QLatin1String(workflowid::kTable) && isPlainTextTableExt(rightExt))
+        || (rightKind == QLatin1String(workflowid::kRegistry));
+    if (leftTextLike && rightTextLike && isEnabled(workflowid::id(workflowid::kText))) {
+        return workflowid::id(workflowid::kText);
     }
-    return QStringLiteral("binary");
+    return workflowid::id(workflowid::kBinary);
 }
 
 } // namespace formatregistry

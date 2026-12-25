@@ -281,6 +281,7 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
     progress.phase = text("合并比较");
     progress.entriesTotal = static_cast<quint64>(left.size())
         + static_cast<quint64>(right.size());
+    result.differences.reserve(qMax(left.size(), right.size()));
     int leftIndex = 0;
     int rightIndex = 0;
     while (leftIndex < left.size() || rightIndex < right.size()) {
@@ -294,28 +295,33 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
                 && left.at(leftIndex).path < right.at(rightIndex).path)) {
             difference.status = LeftOnly;
             difference.hasLeft = true;
-            difference.left = left.at(leftIndex++);
+            difference.left = std::move(left[leftIndex++]);
         } else if (leftIndex >= left.size()
                    || right.at(rightIndex).path < left.at(leftIndex).path) {
             difference.status = RightOnly;
             difference.hasRight = true;
-            difference.right = right.at(rightIndex++);
+            difference.right = std::move(right[rightIndex++]);
         } else {
             difference.hasLeft = true;
             difference.hasRight = true;
-            difference.left = left.at(leftIndex++);
-            difference.right = right.at(rightIndex++);
+            difference.left = std::move(left[leftIndex++]);
+            difference.right = std::move(right[rightIndex++]);
             difference.status = entryEqual(difference.left, difference.right, options)
                 ? Equal
                 : Different;
         }
-        result.differences.append(difference);
+        result.differences.append(std::move(difference));
         progress.entriesProcessed = static_cast<quint64>(leftIndex)
             + static_cast<quint64>(rightIndex);
-        if (onProgress) {
+        if (onProgress && (progress.entriesProcessed % 256 == 0
+                           || progress.entriesProcessed == progress.entriesTotal)) {
             onProgress(progress);
         }
     }
+    left.clear();
+    left.squeeze();
+    right.clear();
+    right.squeeze();
     result.ok = true;
     return result;
 }

@@ -400,6 +400,9 @@ QJsonObject textResultJson(const textcompare::TextCompareResult& result)
     if (!result.error.isEmpty()) {
         json.insert(QStringLiteral("error"), result.error);
     }
+    if (!result.notice.isEmpty()) {
+        json.insert(QStringLiteral("notice"), result.notice);
+    }
     QJsonArray differences;
     for (int i = 0; i < result.differences.size(); ++i) {
         const textcompare::TextDifference& difference = result.differences.at(i);

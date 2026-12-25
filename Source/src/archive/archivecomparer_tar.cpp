@@ -72,6 +72,11 @@ bool isLikelySingleGzip(const QString& path)
 
 bool openLibArchiveRead(const QString& path, ScopedArchiveRead* scoped, QString* error)
 {
+    const QFileInfo fi(path);
+    if (!fi.exists() || !fi.isFile() || fi.size() == 0) {
+        if (error) *error = text("无法读取归档（文件不存在或为空）：") + path;
+        return false;
+    }
     scoped->a = archive_read_new();
     if (!scoped->a) {
         if (error) *error = text("无法初始化归档读取引擎。");

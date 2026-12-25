@@ -8,7 +8,7 @@
 namespace archivecompare {
 
 bool archiveResultEqual(const ArchiveCompareResult& result);
-QJsonObject archiveResultJson(const ArchiveCompareResult& result);
+QJsonObject archiveResultJson(const ArchiveCompareResult& result, int maxEntries = 0);
 bool saveArchiveReportJson(const QString& path,
                            const QString& leftPath,
                            const QString& rightPath,

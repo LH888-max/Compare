@@ -9,14 +9,15 @@
 
 | 维度 | 指标项 | P0 基线 | P4 收官实测 | 结论 |
 | --- | --- | --- | --- | --- |
-| **体积** | `Compare.exe`（Release） | `9,201,152` B（`8.775 MiB`） | `12,816,896` B（`12.223 MiB`） | **`+3.45 MiB`**（远低于 `≤ 8 MiB` 预算） |
-| **体积** | 完整运行包目录（`Compare/`） | `128,046,988` B（`122.12 MiB`） | `91,221,823` B（`87.00 MiB`） | **`-35.12 MiB`**（零多余 `lib/`/`include/` 与三方 DLL） |
-| **断言与门禁** | CTest 静态断言 / 门禁套件 | Qt `3,325` / `REQUIRE` `2,412` | Qt `3,355` / `REQUIRE` `2,431`；70/70 CTest + 43/43 T1 ASan | 全部抬升且 0 告警、0 ASan 越界/泄漏 |
-| **重构总账** | `check_refactor_ledger.ps1 -Mode All` | `0/21` CLEARED | **`21/21`（100% CLEARED, failures=0）** | 全部清零并收紧检测盲区 |
-| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` | `27` 畸形 + `58` 配对 | **`1,511/1,511` 畸形 + `58/58` 合法配对**（`113.4s`，`failures=0`） | 全量官方畸形集零崩溃；不对称 JSONL 表格提速 >20x（`>45s → 2.16s`） |
-| **真实大样本（5.91 GiB）** | `ubuntu-24.04.2-desktop-amd64.iso`（`6,049.37 MiB`） | — | `5.37 s`（`1,126 MiB/s`），`PeakWorkingSet64=146.07 MiB` / `PeakPriv=132.22 MiB` | O(1) 恒定有界内存 |
-| **真实大样本（3.71 GiB）** | `debian-12.9.0-amd64-DVD-1.iso`（`3,796.84 MiB`） | — | `3.14 s`（`1,208 MiB/s`），`PeakWorkingSet64=146.09 MiB` / `PeakPriv=132.24 MiB` | O(1) 恒定有界内存 |
-| **真实大样本（压缩归档）** | `enwiki` `.bz2`（288 MiB）/ `linux-6.12.6.tar.xz`（141 MiB）/ `llvm-19.1.7.tar.xz`（135 MiB） | — | `288 ms` / `170 ms` / `163 ms`，`PeakWorkingSet64=146.08–146.10 MiB` | 全套 `5/5` 零失败（`9.26s`） |
+| **体积** | `Compare.exe`（Release） | `9,201,152` B（`8.775 MiB`） | `12,825,600` B（`12.231 MiB`） | **`+3.46 MiB`**（远低于 `≤ 8 MiB` 预算） |
+| **体积** | 完整运行包目录（`Compare/`） | `128,046,988` B（`122.12 MiB`） | `91,230,527` B（`87.00 MiB`） | **`-35.12 MiB`**（零多余 `lib/`/`include/` 与三方 DLL） |
+| **断言与门禁** | CTest 静态断言 / 门禁套件 | Qt `3,325` / `REQUIRE` `2,412` | Qt `3,367` / `REQUIRE` `2,444`；70/70 CTest + 43/43 T1 ASan | 全部抬升且 0 告警、0 ASan 越界/泄漏 |
+| **重构总账** | `check_refactor_ledger.ps1 -Mode All` | `0/21` CLEARED | **`21/21`（100% CLEARED, failures=0）** | 全部清零并同步接入 CI `-Mode All` |
+| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` | `27` 畸形 + `58` 配对 | **`1,511/1,511` 畸形（结构化解析回退 `820` + 严格报错拒绝 `17` + `lexbor` HTML5 `17`）+ `66/66` 配对与三方合并**（`90.7s`，`failures=0`） | 官方 4 大畸形集经 CLI 与 T1 ASan 双链路实测零崩溃；覆盖 `03_text_merge`（7 组）与 `05_folder_merge` |
+| **真实大样本（二进制 5.91 GiB）** | `--binary-compare` `ubuntu-24.04.2-desktop-amd64.iso`（`6,049.37 MiB`） | — | `5.55 s`（`1,090 MiB/s`），`PeakWs=146.11 MiB` / `PeakPriv=132.28 MiB` | O(1) 恒定有界内存（断言 `≤ 512 MiB`） |
+| **真实大样本（二进制 3.71 GiB）** | `--binary-compare` `debian-12.9.0-amd64-DVD-1.iso`（`3,796.84 MiB`） | — | `3.32 s`（`1,143 MiB/s`），`PeakWs=146.06 MiB` / `PeakPriv=132.23 MiB` | O(1) 恒定有界内存（断言 `≤ 512 MiB`） |
+| **真实大样本（二进制跨文件 9.62 GiB）** | `--binary-compare` `ubuntu.iso` vs `debian.iso` + `enwiki.bz2`（288 MiB） | — | 跨 ISO `139 ms`（exit `1`，`PeakWs=147.09 MiB`）；`enwiki.bz2` 原始字节流 `288 ms`（`PeakWs=146.05 MiB`） | 跨大文件快速判异且恒定有界内存 |
+| **真实大样本（真归档解压对比）** | `--archive-compare` `linux-6.12.6.tar.xz`（141 MiB）/ `llvm-19.1.7.tar.xz`（135 MiB）/ `sqlite.zip`（2.7 MiB） | — | `13.62 s`（`PeakWs=70.10 MiB`） / `13.72 s`（`PeakWs=106.61 MiB`） / `37 ms` | 静态 `libarchive+liblzma` 全量解压校验 CRC + CLI 有界保留，`7/7` 全绿（`36.8s`，全项 `PeakWs ≤ 512 MiB`） |
 | **换机模拟** | 最小系统 `PATH` + 零硬编码环境变量 | `RESULT=READY` | `verify_toolchain.ps1` `RESULT=READY`（exit `0`） | 换机即用、零系统 `tar.exe`/`winsqlite3` |
 
 ## v7.7.1 P0 重构基线快照（2026-12-25，`refactor/v7.7.1-architecture`）

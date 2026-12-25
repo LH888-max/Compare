@@ -46,6 +46,10 @@ void FormatRegistryTests::defaults()
                                 << QStringLiteral("*.tar.gz")
                                 << QStringLiteral("*.tgz")
                                 << QStringLiteral("*.gz")
+                                << QStringLiteral("*.tar.bz2")
+                                << QStringLiteral("*.tbz2")
+                                << QStringLiteral("*.tar.xz")
+                                << QStringLiteral("*.txz")
                                 << QStringLiteral("*.7z")
                                 << QStringLiteral("*.rar"));
     QVERIFY(archive.capability.contains(QStringLiteral("只读")));
@@ -87,11 +91,19 @@ void FormatRegistryTests::stateReset()
              QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.gz"), QStringLiteral("b.7z")),
              QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.bz2"), QStringLiteral("b.tbz2")),
+             QStringLiteral("archive"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.tar.xz"), QStringLiteral("b.txz")),
+             QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.rar"), QStringLiteral("b.tar")),
              QStringLiteral("archive"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.exe"), QStringLiteral("b.dll")),
              QStringLiteral("executable"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.mp3"), QStringLiteral("b.wav")),
+             QStringLiteral("media"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.wma"), QStringLiteral("b.aiff")),
+             QStringLiteral("media"));
+    QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.ape"), QStringLiteral("b.wv")),
              QStringLiteral("media"));
     QCOMPARE(formatregistry::routeWorkflow(QStringLiteral("a.reg"), QStringLiteral("b.reg")),
              QStringLiteral("registry"));

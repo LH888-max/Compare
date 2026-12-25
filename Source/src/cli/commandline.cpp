@@ -10,6 +10,7 @@
 #include "htmlreport2.h"
 #include "scriptengine.h"
 #include "textpatch.h"
+#include "workflowid.h"
 #include "workflowrouter.h"
 
 #include <QCommandLineOption>
@@ -83,7 +84,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption executableOption(QStringLiteral("executable-compare"),
                                               text("比较 Windows EXE/DLL 版本信息。"));
     const QCommandLineOption mediaOption(QStringLiteral("media-compare"),
-                                         text("比较 MP3/FLAC/WAV/Ogg/Opus/MP4/M4A 媒体标签。"));
+                                         text("比较音视频媒体标签（MP3/FLAC/WAV/Ogg/Opus/MP4/M4A/WMA/AIFF/APE 等）。"));
     const QCommandLineOption registryOption(QStringLiteral("registry-compare"),
                                              text("比较两个 .reg 注册表导出文件。"));
     const QCommandLineOption folderOption(QStringLiteral("folder-compare"),
@@ -91,7 +92,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption imageOption(QStringLiteral("image-compare"),
                                          text("逐像素比较两个图像。"));
     const QCommandLineOption archiveOption(QStringLiteral("archive-compare"),
-                                           text("比较两个 ZIP/ZIP64 目录。"));
+                                           text("比较两个压缩包目录（ZIP/TAR/GZ/BZ2/XZ/7z/RAR）。"));
     const QCommandLineOption autoOption(QStringLiteral("auto-compare"),
                                         text("按路径与文件格式自动选择比较模式。"));
     const QCommandLineOption helpOption(QStringLiteral("cli-help"),
@@ -136,8 +137,11 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     const QCommandLineOption showMinorOption(QStringLiteral("show-minor"),
                                              text("在文本比较结果中保留并标记不重要差异。"));
     const QCommandLineOption alignOption(QStringLiteral("align"),
-                                         text("文本对齐算法：standard、myers、patience 或 unaligned。"),
+                                         text("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）或 unaligned（不对齐）。"),
                                          text("模式"), QStringLiteral("standard"));
+    const QCommandLineOption structuredOption(QStringLiteral("structured"),
+                                              text("文本结构化语义预处理：none、auto、json、yaml、toml、xml 或 ini。"),
+                                              text("格式"), QStringLiteral("none"));
     const QCommandLineOption skewOption(QStringLiteral("skew-tolerance"),
                                         text("文本对齐歪斜容差行数，范围 1..100000。"),
                                         text("行数"), QStringLiteral("2000"));
@@ -263,6 +267,7 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(ignoreRegexOption);
     parser.addOption(showMinorOption);
     parser.addOption(alignOption);
+    parser.addOption(structuredOption);
     parser.addOption(skewOption);
     parser.addOption(neverAlignOption);
     parser.addOption(noClosenessOption);
@@ -350,21 +355,21 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     }
     if (autoMode) {
         const QString routed = workflowrouter::routePaths(positional.at(0), positional.at(1));
-        if (routed == QLatin1String("folder")) {
+        if (routed == QLatin1String(workflowid::kFolder)) {
             folderMode = true;
-        } else if (routed == QLatin1String("table")) {
+        } else if (routed == QLatin1String(workflowid::kTable)) {
             tableMode = true;
-        } else if (routed == QLatin1String("image")) {
+        } else if (routed == QLatin1String(workflowid::kImage)) {
             imageMode = true;
-        } else if (routed == QLatin1String("archive")) {
+        } else if (routed == QLatin1String(workflowid::kArchive)) {
             archiveMode = true;
-        } else if (routed == QLatin1String("executable")) {
+        } else if (routed == QLatin1String(workflowid::kExecutable)) {
             executableMode = true;
-        } else if (routed == QLatin1String("media")) {
+        } else if (routed == QLatin1String(workflowid::kMedia)) {
             mediaMode = true;
-        } else if (routed == QLatin1String("registry")) {
+        } else if (routed == QLatin1String(workflowid::kRegistry)) {
             registryMode = true;
-        } else if (routed == QLatin1String("text")) {
+        } else if (routed == QLatin1String(workflowid::kText)) {
             textMode = true;
         } else {
             binaryMode = true;

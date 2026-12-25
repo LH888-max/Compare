@@ -135,8 +135,13 @@ int runTextCommand(const QCommandLineParser& parser,
     bool alignOk = true;
     textOptions.alignMode = textcompare::parseAlignMode(parser.value(QStringLiteral("align")), &alignOk);
     if (!alignOk) {
-        return invocationError(text("--align 仅支持 standard、myers、patience 或 unaligned。"),
+        return invocationError(text("--align 仅支持 standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）或 unaligned（不对齐）。"),
                                output, errorOutput);
+    }
+    bool structuredOk = true;
+    textOptions.structuredFormat = textcompare::parseStructuredFormat(parser.value(QStringLiteral("structured")), &structuredOk);
+    if (!structuredOk) {
+        return invocationError(text("--structured 仅支持 none、auto、json、yaml、toml、xml 或 ini。"), output, errorOutput);
     }
     textOptions.neverAlignDiffs = parser.isSet(QStringLiteral("never-align-diffs"));
     textOptions.useCloseness = !parser.isSet(QStringLiteral("no-closeness"));
@@ -920,9 +925,15 @@ int runArchiveCommand(const QCommandLineParser& parser,
                       QTextStream* errorOutput)
 {
     if (parser.isSet(QStringLiteral("report"))) {
-        return invocationError(
-            text("压缩包模式通过 JSON 输出条目，不接受 --report。"),
-            output, errorOutput);
+        return invocationError(text("压缩包模式通过 JSON 输出条目，不接受 --report。"), output, errorOutput);
+    }
+    int maxEntries = parser.isSet(QStringLiteral("all-differences")) ? 0 : 2000;
+    if (maxEntries > 0 && parser.isSet(QStringLiteral("max-differences"))) {
+        quint64 val = 0; QString err;
+        if (!parseUnsigned(parser.value(QStringLiteral("max-differences")), text("--max-differences"), &val, &err) || val < 1 || val > 1000000) {
+            return invocationError(err.isEmpty() ? text("--max-differences 必须在 1 到 1000000 之间。") : err, output, errorOutput);
+        }
+        maxEntries = static_cast<int>(val);
     }
     archivecompare::ArchiveCompareOptions archiveOptions;
     archiveOptions.compareTimestamps = parser.isSet(QStringLiteral("compare-archive-timestamps"));
@@ -930,28 +941,20 @@ int runArchiveCommand(const QCommandLineParser& parser,
     {
         consolecancel::ScopedCancelGuard cancelGuard;
         const bool showArchiveProgress = parser.isSet(QStringLiteral("progress"));
-        archiveResult =
-            archivecompare::compareArchives(
-                positional.at(0), positional.at(1), archiveOptions,
-                []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
-                [showArchiveProgress, errorOutput](
-                    const archivecompare::ArchiveProgress& progress) {
-                    if (showArchiveProgress) {
-                        *errorOutput << text("progress phase=%1 entries=%2 total=%3\n")
-                                            .arg(progress.phase)
-                                            .arg(progress.entriesProcessed)
-                                            .arg(progress.entriesTotal);
-                        errorOutput->flush();
-                    }
-                });
+        archiveResult = archivecompare::compareArchives(
+            positional.at(0), positional.at(1), archiveOptions,
+            []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
+            [showArchiveProgress, errorOutput](const archivecompare::ArchiveProgress& progress) {
+                if (showArchiveProgress) {
+                    *errorOutput << text("progress phase=%1 entries=%2 total=%3\n")
+                                        .arg(progress.phase).arg(progress.entriesProcessed).arg(progress.entriesTotal);
+                    errorOutput->flush();
+                }
+            });
     }
-    writeJson(output, archivecompare::archiveResultJson(archiveResult));
-    if (archiveResult.canceled) {
-        return CanceledExit;
-    }
-    if (!archiveResult.ok) {
-        return ErrorExit;
-    }
+    writeJson(output, archivecompare::archiveResultJson(archiveResult, maxEntries));
+    if (archiveResult.canceled) return CanceledExit;
+    if (!archiveResult.ok) return ErrorExit;
     return archivecompare::archiveResultEqual(archiveResult) ? EqualExit : DifferentExit;
 }
 

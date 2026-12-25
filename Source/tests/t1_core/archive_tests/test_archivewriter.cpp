@@ -128,9 +128,20 @@ int main(int argc, char* argv[])
 
     // 3. Real complex samples validation (if present on local machine)
     {
-        const QString realSamplesRoot = QStringLiteral("D:/software/CompareDev/_real_samples/08_archive");
-        const QString encSrc = realSamplesRoot + QStringLiteral("/encrypted_aes256_pass123456.zip");
-        if (QFileInfo::exists(encSrc)) {
+        QDir probeDir(QCoreApplication::applicationDirPath());
+        QString realSamplesRoot;
+        for (int depth = 0; depth < 6; ++depth) {
+            const QString candidate = probeDir.filePath(QStringLiteral("_real_samples/08_archive"));
+            if (QFileInfo::exists(candidate)) {
+                realSamplesRoot = candidate;
+                break;
+            }
+            if (!probeDir.cdUp()) break;
+        }
+        const QString encSrc = realSamplesRoot.isEmpty()
+            ? QString()
+            : realSamplesRoot + QStringLiteral("/encrypted_aes256_pass123456.zip");
+        if (!encSrc.isEmpty() && QFileInfo::exists(encSrc)) {
             const QString encCopy = temp.filePath(QStringLiteral("enc_copy.zip"));
             require(QFile::copy(encSrc, encCopy), "copy encrypted zip sample");
             const QByteArray shaBefore = fileSha256(encCopy);
@@ -142,8 +153,10 @@ int main(int argc, char* argv[])
                     "rejected encrypted archive must remain byte-for-byte unchanged");
         }
 
-        const QString gbkSrc = realSamplesRoot + QStringLiteral("/legacy_gbk_filenames_v1.zip");
-        if (QFileInfo::exists(gbkSrc)) {
+        const QString gbkSrc = realSamplesRoot.isEmpty()
+            ? QString()
+            : realSamplesRoot + QStringLiteral("/legacy_gbk_filenames_v1.zip");
+        if (!gbkSrc.isEmpty() && QFileInfo::exists(gbkSrc)) {
             const QString gbkCopy = temp.filePath(QStringLiteral("gbk_copy.zip"));
             require(QFile::copy(gbkSrc, gbkCopy), "copy legacy GBK zip sample");
             QVector<archivecompare::ArchiveEntry> beforeEntries;
