@@ -215,6 +215,10 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.thumbnail->setObjectName(QStringLiteral("textThumbnailAction"));
     a_.thumbnail->setCheckable(true);
     a_.thumbnail->setChecked(true);
+    a_.minimap = viewMenu->addAction(text("代码缩略图"));
+    a_.minimap->setObjectName(QStringLiteral("textMinimapAction"));
+    a_.minimap->setCheckable(true);
+    a_.minimap->setChecked(false);
     a_.details = viewMenu->addAction(text("文本详情"));
     a_.details->setObjectName(QStringLiteral("textDetailsAction"));
     a_.details->setCheckable(true);

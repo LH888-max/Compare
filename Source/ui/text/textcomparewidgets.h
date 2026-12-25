@@ -210,7 +210,8 @@ QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& po
                           const QString& fmtName, const QFont& fixedFont,
                           QLabel** posOut, QLabel** fmtOut);
 QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit* prev,
-                       QWidget* ruler, QLabel* posLabel, QLabel* fmtLabel, bool rightSide);
+                       QWidget* ruler, QLabel* posLabel, QLabel* fmtLabel, bool rightSide,
+                       QWidget* minimap = nullptr);
 QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
                         QLabel* leftDetail, QLabel* rightDetail, TextVisualWidgets* vw);
 QAction* addButtonAction(QMenu* menu, const QString& title, QAbstractButton* btn);

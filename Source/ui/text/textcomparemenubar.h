@@ -58,6 +58,7 @@ struct TextCompareMenuActions {
     QAction* syntaxHighlighting = nullptr;
     QAction* ruler = nullptr;
     QAction* thumbnail = nullptr;
+    QAction* minimap = nullptr;
     QAction* details = nullptr;
     QAction* toolbar = nullptr;
     QAction* saveLeftFormat = nullptr;

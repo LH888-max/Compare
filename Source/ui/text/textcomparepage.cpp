@@ -7,6 +7,7 @@
 #include "texteditcontroller.h"
 #include "textfindbar.h"
 #include "textlexer.h"
+#include "textminimapwidget.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvisualhighlighter.h"
@@ -183,8 +184,17 @@ TextComparePage::TextComparePage(const QString& leftPath,
     vw.differenceDetailLabel = differenceDetailLabel_; vw.leftLineDetailLabel = leftLineDetailLabel_; vw.rightLineDetailLabel = rightLineDetailLabel_;
     vw.leftRulerWidget = textcomparewidgets::buildRulerWidget(this, QStringLiteral("textLeftRuler"), QStringLiteral("textLeftRulerPosition"), QStringLiteral("textLeftRulerFormat"), fixedFont, &vw.leftRulerLabel, &vw.leftRulerFormatLabel);
     vw.rightRulerWidget = textcomparewidgets::buildRulerWidget(this, QStringLiteral("textRightRuler"), QStringLiteral("textRightRulerPosition"), QStringLiteral("textRightRulerFormat"), fixedFont, &vw.rightRulerLabel, &vw.rightRulerFormatLabel);
-    QFrame* leftPane = textcomparewidgets::buildPaneFrame(this, QStringLiteral("textLeftPane"), leftPreview_, vw.leftRulerWidget, vw.leftRulerLabel, vw.leftRulerFormatLabel, false);
-    QFrame* rightPane = textcomparewidgets::buildPaneFrame(this, QStringLiteral("textRightPane"), rightPreview_, vw.rightRulerWidget, vw.rightRulerLabel, vw.rightRulerFormatLabel, true);
+    leftMinimap_ = new TextMinimapWidget(leftPreview_, false, this);
+    rightMinimap_ = new TextMinimapWidget(rightPreview_, true, this);
+    QFrame* leftPane = textcomparewidgets::buildPaneFrame(this, QStringLiteral("textLeftPane"), leftPreview_, vw.leftRulerWidget, vw.leftRulerLabel, vw.leftRulerFormatLabel, false, leftMinimap_);
+    QFrame* rightPane = textcomparewidgets::buildPaneFrame(this, QStringLiteral("textRightPane"), rightPreview_, vw.rightRulerWidget, vw.rightRulerLabel, vw.rightRulerFormatLabel, true, rightMinimap_);
+    if (acts_.minimap) {
+        connect(acts_.minimap, &QAction::toggled, this, [this](bool vis) {
+            if (leftMinimap_) leftMinimap_->setVisible(vis);
+            if (rightMinimap_) rightMinimap_->setVisible(vis);
+            emit sessionStateChanged();
+        });
+    }
     for (QWidget* w : QList<QWidget*>{leftEdit_, leftButton_, leftSaveButton_, leftPathLabel, leftMetadataLabel_, leftLineDetailLabel_}) w->setProperty("textDropRight", false);
     for (QWidget* w : QList<QWidget*>{rightEdit_, rightButton_, rightSaveButton_, rightPathLabel, rightMetadataLabel_, rightLineDetailLabel_}) w->setProperty("textDropRight", true);
 
@@ -583,7 +593,11 @@ texttask::TextSessionState TextComparePage::sessionState() const
 
 QJsonObject TextComparePage::workflowSessionState() const
 {
-    return textsessioncodec::serializeWorkflowState(sessionState(), manualAlignments(), acts_.fileInfo != nullptr, acts_.fileInfo && acts_.fileInfo->isChecked());
+    QJsonObject obj = textsessioncodec::serializeWorkflowState(sessionState(), manualAlignments(), acts_.fileInfo != nullptr, acts_.fileInfo && acts_.fileInfo->isChecked());
+    if (acts_.minimap) {
+        obj.insert(QStringLiteral("textShowMinimap"), acts_.minimap->isChecked());
+    }
+    return obj;
 }
 
 bool TextComparePage::restoreWorkflowSessionState(const QJsonObject& state, QString* error)
@@ -592,6 +606,9 @@ bool TextComparePage::restoreWorkflowSessionState(const QJsonObject& state, QStr
     if (!textsessioncodec::parseWorkflowState(state, &s, &aligns, &hasInfo, &showInfo, error)) return false;
     if (!restoreSessionState(s, error)) return false;
     if (acts_.fileInfo && hasInfo) acts_.fileInfo->setChecked(showInfo);
+    if (acts_.minimap && state.contains(QStringLiteral("textShowMinimap"))) {
+        acts_.minimap->setChecked(state.value(QStringLiteral("textShowMinimap")).toBool(false));
+    }
     if (!aligns.isEmpty()) setManualAlignments(aligns);
     return true;
 }
@@ -805,6 +822,8 @@ void TextComparePage::showDifferencePreview(int row, bool moveCursor)
 void TextComparePage::applyDifferenceHighlights(int row, bool moveCursor)
 {
     visual_->applyDifferenceHighlights(row, moveCursor, differences_, differenceBlockA_, differenceBlockB_, comparedOptions_, previewDocumentsLoaded_, edit_->inlineEditing(), isComparisonRunning(), taskRunner_->largeWindowTargetBlockA(), taskRunner_->largeWindowTargetBlockB(), alignController_, &navigatingDifference_);
+    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
+    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
 }
 
 void TextComparePage::applyPreviewFilter(int filter)

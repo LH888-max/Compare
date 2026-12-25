@@ -1,11 +1,53 @@
 #include "homesessiondetailcard.h"
 
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QStyle>
 #include <QVBoxLayout>
+
+namespace {
+
+class ElidedPathLabel final : public QLabel {
+public:
+    explicit ElidedPathLabel(const QString& initial, QWidget* parent = nullptr)
+        : QLabel(initial, parent), fullText_(initial)
+    {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    }
+
+    void setFullText(const QString& value)
+    {
+        fullText_ = value;
+        setToolTip(value);
+        updateElided();
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QLabel::resizeEvent(event);
+        updateElided();
+    }
+
+private:
+    void updateElided()
+    {
+        const int avail = contentsRect().width();
+        if (avail <= 4) {
+            QLabel::setText(fullText_);
+            return;
+        }
+        QLabel::setText(fontMetrics().elidedText(fullText_, Qt::ElideMiddle, avail));
+    }
+
+    QString fullText_;
+};
+
+} // namespace
 
 HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     : QFrame(parent)
@@ -55,15 +97,13 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     pathsCol->setContentsMargins(0, 0, 0, 0);
     pathsCol->setSpacing(2);
 
-    leftPathLabel_ = new QLabel(QString::fromUtf8("左：—"), pathsContainer_);
+    leftPathLabel_ = new ElidedPathLabel(QString::fromUtf8("左：—"), pathsContainer_);
     leftPathLabel_->setObjectName(QStringLiteral("homeSelectedLeftPath"));
     leftPathLabel_->setProperty("mutedHint", true);
-    leftPathLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
-    rightPathLabel_ = new QLabel(QString::fromUtf8("右：—"), pathsContainer_);
+    rightPathLabel_ = new ElidedPathLabel(QString::fromUtf8("右：—"), pathsContainer_);
     rightPathLabel_->setObjectName(QStringLiteral("homeSelectedRightPath"));
     rightPathLabel_->setProperty("mutedHint", true);
-    rightPathLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     pathsCol->addWidget(leftPathLabel_);
     pathsCol->addWidget(rightPathLabel_);
@@ -191,10 +231,8 @@ void HomeSessionDetailCard::setSelection(const QString& group,
     const QString rightDisplay = !rightPath.isEmpty()
         ? QString::fromUtf8("右：") + rightPath
         : QString::fromUtf8("右：—");
-    leftPathLabel_->setText(leftDisplay);
-    leftPathLabel_->setToolTip(leftDisplay);
-    rightPathLabel_->setText(rightDisplay);
-    rightPathLabel_->setToolTip(rightDisplay);
+    static_cast<ElidedPathLabel*>(leftPathLabel_)->setFullText(leftDisplay);
+    static_cast<ElidedPathLabel*>(rightPathLabel_)->setFullText(rightDisplay);
 
     openBtn_->setEnabled(available);
     editBtn_->setVisible(isSaved || !hasSelection_);

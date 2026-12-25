@@ -589,7 +589,10 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     excLay->addWidget(new QLabel(text("排除规则")));
     excLay->addWidget(c.excludeEdit, 1);
     t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("名称与目录过滤"), {
-        incRow, excRow, makeRow({c.hiddenCheck, c.emptyDirsCheck, c.ignoreFolderStructureCheck, c.advancedFiltersButton})
+        incRow,
+        excRow,
+        makeRow({c.hiddenCheck, c.emptyDirsCheck}),
+        makeRow({c.ignoreFolderStructureCheck, c.advancedFiltersButton})
     }, c.advancedWidget));
     dlg->addTab(text("名称过滤"), c.advancedWidget);
 
@@ -628,7 +631,8 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
         rxRow
     }, t3));
     t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("归档展开与对齐覆盖"), {
-        makeRow({c.expandArchivesCheck, c.alignOverridesButton})
+        makeRow({c.expandArchivesCheck}),
+        makeRow({c.alignOverridesButton})
     }, t3));
     dlg->addTab(text("文本规则与归档"), t3);
 

@@ -857,6 +857,35 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     failures += !require(opened && openedA == 6 && openedB == 6,
                          "double-click handler should hand byte offsets to the main window");
 
+    // v7.9.0 Batch 4: Optional dual-pane code minimap toggle, painting, and session round-trip
+    QAction* minimapAct = dialog.findChild<QAction*>(QStringLiteral("textMinimapAction"));
+    QWidget* leftMini = dialog.findChild<QWidget*>(QStringLiteral("textLeftMinimap"));
+    QWidget* rightMini = dialog.findChild<QWidget*>(QStringLiteral("textRightMinimap"));
+    failures += !require(minimapAct != nullptr && leftMini != nullptr && rightMini != nullptr
+                         && !minimapAct->isChecked() && !leftMini->isVisible() && !rightMini->isVisible(),
+                         "dual-pane code minimap should exist and default to hidden");
+    minimapAct->setChecked(true);
+    app.processEvents();
+    failures += !require(leftMini->isVisible() && rightMini->isVisible()
+                         && leftMini->width() >= 48 && rightMini->width() >= 48,
+                         "enabling textMinimapAction should show both minimap panes");
+    const QPixmap miniGrab = leftMini->grab();
+    failures += !require(!miniGrab.isNull() && miniGrab.width() > 0 && miniGrab.height() > 0,
+                         "minimap should render a valid non-empty pixmap");
+    QTest::mouseClick(leftMini, Qt::LeftButton, Qt::NoModifier, QPoint(leftMini->width() / 2, leftMini->height() - 4));
+    app.processEvents();
+    const QJsonObject miniState = dialog.workflowSessionState();
+    failures += !require(miniState.value(QStringLiteral("textShowMinimap")).toBool(),
+                         "workflowSessionState should persist textShowMinimap=true");
+    minimapAct->setChecked(false);
+    app.processEvents();
+    QString restoreErr;
+    failures += !require(dialog.restoreWorkflowSessionState(miniState, &restoreErr)
+                         && minimapAct->isChecked() && leftMini->isVisible(),
+                         "restoreWorkflowSessionState should restore textShowMinimap=true");
+    minimapAct->setChecked(false);
+    app.processEvents();
+
 }
 
 } // namespace textui_test

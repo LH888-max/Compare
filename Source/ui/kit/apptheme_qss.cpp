@@ -355,7 +355,7 @@ QString buildStyleSheet(bool dark)
         "QPushButton[dangerAction=\"true\"]:enabled { background: {{DANGER_BG}}; color: {{DANGER_TEXT}}; border-color: {{DANGER_BORDER}}; }"
         "QPushButton[dangerAction=\"true\"]:enabled:hover { background: {{DANGER_HOVER}}; border-color: {{DANGER_TEXT}}; }"
         "QPushButton[dangerAction=\"true\"]:pressed:enabled { background: {{DANGER_PRESSED}}; }"
-        "QPushButton:disabled { color: {{TEXT_DISABLED}}; background: {{SUNKEN}}; border-color: {{BORDER}}; }"
+        "QPushButton:disabled { color: {{TEXT_DISABLED}}; background: {{SUNKEN}}; border-color: {{BORDER_STRONG}}; }"
         "QLabel[statusRole=\"true\"] { background: {{ACCENT_SOFT}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{ACCENT_BORDER}}; border-radius: 6px; padding: 4px 8px; }"
         "QLabel#reportTitle { color: {{TEXT_PRIMARY}}; font-size: 18pt; font-weight: 700; }"
         "QFrame#reportSummary, QFrame#reportFiles { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 8px; }"
@@ -385,6 +385,7 @@ QString buildStyleSheet(bool dark)
         "QScrollArea[homeRailScroll=\"true\"], QWidget[homeRailScrollContent=\"true\"] { background: transparent; border: 0; }"
         "QFrame[homeHairline=\"true\"] { background: {{BORDER}}; border: 0; }"
         "QLineEdit[homeSearchField=\"true\"] { min-height: 28px; background: {{SEGMENTED_TRACK}}; color: {{TEXT_PRIMARY}}; border: 1px solid transparent; border-radius: 8px; padding: 2px 8px; }"
+        "QLineEdit[homeSearchField=\"true\"] QToolButton { min-height: 0px; max-height: 18px; min-width: 16px; padding: 0px; border: 0; background: transparent; }"
         "QLineEdit[homeSearchField=\"true\"]:hover:enabled { border-color: {{BORDER_STRONG}}; }"
         "QLineEdit[homeSearchField=\"true\"]:focus:enabled { border: 1.5px solid {{ACCENT}}; background: {{SURFACE}}; }"
         "QLabel[homeRailSection=\"true\"] { color: {{TEXT_MUTED}}; font-weight: 600; padding-left: 8px; padding-top: 2px; }"
@@ -414,6 +415,12 @@ QString buildStyleSheet(bool dark)
         "QPushButton[homeRailFooter=\"true\"] { min-width: 0px; min-height: 26px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: {{TEXT_SECONDARY}}; }"
         "QPushButton[homeRailFooter=\"true\"]:hover:enabled { background: {{SEGMENTED_TRACK}}; color: {{TEXT_PRIMARY}}; }"
         "QPushButton[homeRailFooter=\"true\"]:pressed:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; }"
+        "QFrame[splitHeader=\"true\"] { background: {{SIDEBAR}}; border: 0; border-bottom: 1px solid {{BORDER}}; }"
+        "QToolButton[splitClose=\"true\"] { min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px; padding: 0px; border: 0; border-radius: 6px; background: transparent; }"
+        "QToolButton[splitClose=\"true\"]:hover { background: {{HOVER}}; }"
+        "QSplitter#sessionSplitView::handle:horizontal { width: 1px; border-left: 2px solid {{CANVAS}}; border-right: 2px solid {{CANVAS}}; background: {{BORDER}}; }"
+        "QTabBar QToolButton { min-height: 0px; min-width: 0px; padding: 0px; border: 0; border-radius: 4px; background: {{SURFACE}}; }"
+        "QKeySequenceEdit QLineEdit { min-height: 0px; padding: 1px 6px; }"
     );
 
     const QPair<const char*, QString> replacements[] = {

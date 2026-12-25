@@ -35,7 +35,8 @@ EmptyStateOverlay::EmptyStateOverlay(QWidget* parent)
     descLabel_->setProperty("role", QStringLiteral("mutedHint"));
     descLabel_->setAlignment(Qt::AlignCenter);
     descLabel_->setWordWrap(true);
-    descLabel_->setMaximumWidth(360);
+    descLabel_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Minimum);
+    descLabel_->setFixedWidth(360);
 
     actionButton_->setObjectName(QStringLiteral("emptyStateAction"));
     actionButton_->setAutoDefault(false);
@@ -87,6 +88,7 @@ void EmptyStateOverlay::setDescription(const QString& description)
 {
     descLabel_->setText(description);
     descLabel_->setVisible(!description.isEmpty());
+    syncGeometryToHost();
 }
 
 void EmptyStateOverlay::setAction(const QString& text, std::function<void()> callback)
@@ -137,6 +139,15 @@ void EmptyStateOverlay::syncGeometryToHost()
     if (host_) {
         setGeometry(host_->rect());
     }
+    if (descLabel_ && descLabel_->isVisible()) {
+        const int avail = host_ ? (host_->width() - 64) : 380;
+        const int descW = qBound(180, avail, 420);
+        descLabel_->setFixedWidth(descW);
+        const int descH = descLabel_->hasHeightForWidth()
+            ? descLabel_->heightForWidth(descW)
+            : descLabel_->sizeHint().height();
+        descLabel_->setMinimumHeight(qMax(20, descH));
+    }
 }
 
 void EmptyStateOverlay::refreshVisuals()
@@ -158,6 +169,9 @@ void EmptyStateOverlay::paintEvent(QPaintEvent*)
     p.setRenderHint(QPainter::Antialiasing, true);
     const bool dark = apptheme::isDark();
     const apptheme::Tokens tk = apptheme::tokens(dark);
+    QColor backdrop = tk.surface;
+    backdrop.setAlpha(dark ? 236 : 240);
+    p.fillRect(rect(), backdrop);
     const QRectF badgeRect = QRectF(iconBadge_->geometry()).adjusted(0.5, 0.5, -0.5, -0.5);
     p.setPen(QPen(tk.border, 1.0));
     p.setBrush(tk.sunken);

@@ -29,13 +29,13 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     setWindowTitle(title);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setModal(false);
-    setMinimumWidth(520);
-    resize(600, 440);
+    setMinimumWidth(580);
+    resize(620, 440);
 
     tabBar_->setObjectName(QStringLiteral("sessionRulesTabs"));
     tabBar_->setExpanding(false);
     tabBar_->setDrawBase(false);
-    tabBar_->setUsesScrollButtons(true);
+    tabBar_->setUsesScrollButtons(false);
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(16, 12, 16, 14);
@@ -179,7 +179,7 @@ void SessionRulesDialog::openRules()
             const QRect pr = parentWidget()->window()->frameGeometry();
             adjustSize();
             const QSize target = size().boundedTo(QSize(720, 560));
-            resize(qMax(target.width(), 520), qMax(target.height(), 280));
+            resize(qMax(target.width(), 580), qMax(target.height(), 280));
             move(pr.center() - QPoint(width() / 2, height() / 2));
         }
         show();

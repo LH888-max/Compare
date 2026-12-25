@@ -11,6 +11,7 @@
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "settingsstore.h"
+#include "splitsessionview.h"
 #include "tabsessionstore.h"
 #include "titlebar.h"
 #include "toastwidget.h"
@@ -139,6 +140,9 @@ CompareWindow::CompareWindow(QWidget* parent)
 CompareWindow::~CompareWindow()
 {
     qApp->removeEventFilter(this);
+    if (splitView_) {
+        splitView_->clearSecondary(workflowStack_);
+    }
     for (const auto& session : store_->sessions()) {
         if (session.page) {
             disconnect(session.page, nullptr, this, nullptr);
@@ -174,6 +178,8 @@ void CompareWindow::initSubObjects()
     menuCb.activateSession = [this](int idx) { activateSession(idx); };
     menuCb.closeSession = [this](int idx) { closeSession(idx); };
     menuCb.detachSession = [this](int idx) { detachSessionToNewWindow(idx); };
+    menuCb.toggleSplitSession = [this](int idx) { toggleSplitSession(idx); };
+    menuCb.isSplitViewActive = [this]() { return isSplitViewActive(); };
     menuCb.newTab = [this]() {
         const int idx = store_->activeSessionIndex();
         const QString wfId = (idx >= 0 && isOnWorkflowPage())
@@ -350,7 +356,18 @@ void CompareWindow::initWorkspaceShell()
         startWorkflowCompare(s.page);
     });
     layout->addWidget(externalChangeBanner_);
-    layout->addWidget(workflowStack_, 1);
+    splitView_ = new SplitSessionView(workflowStack_, workspaceShell);
+    connect(splitView_, &SplitSessionView::closeSplitRequested, this, [this]() {
+        if (splitView_ && splitView_->isSplitActive()) {
+            splitView_->clearSecondary(workflowStack_);
+            showStatus(text("已取消分屏视图。"), 4000);
+        }
+    });
+    connect(splitView_, &SplitSessionView::promoteSecondaryRequested, this, [this](const QString& sid) {
+        const int idx = store_->sessionIndex(sid);
+        if (idx >= 0) activateSession(idx);
+    });
+    layout->addWidget(splitView_, 1);
     setCentralWidget(workspaceShell);
 
     dropOverlay_ = new DropOverlay(workflowStack_);
@@ -667,6 +684,9 @@ void CompareWindow::updateSessionTab(int index)
         if (!session.relPath.isEmpty()) tooltip += text(" / ") + session.relPath;
     }
     sessionTabs_->setTabToolTip(index, tooltip);
+    if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
+        splitView_->updateSecondaryTitle(displayTitle);
+    }
     if (index == store_->activeSessionIndex() && menuBinder_) {
         menuBinder_->updateActiveSessionMenuState(false, true, session.locked,
                                                   !session.savedPath.isEmpty(), running);
@@ -703,6 +723,13 @@ bool CompareWindow::activateSession(int index)
     }
     store_->captureState(previousIndex);
     const auto& session = store_->at(index);
+    if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+        if (previousIndex >= 0 && previousIndex < store_->count() && previousIndex != index) {
+            const auto& prev = store_->at(previousIndex);
+            if (prev.page) splitView_->setSecondarySession(prev.sessionId, prev.title, prev.page);
+        }
+    }
     store_->setActiveSessionId(session.sessionId);
     activateWorkflowPage(session.workflowId, session.title, session.page);
     synchronizingSessionTabs_ = true;
@@ -754,6 +781,11 @@ void CompareWindow::closeSession(int index)
     synchronizingSessionTabs_ = false;
     if (childNav_) childNav_->detachChildren(session.sessionId);
     if (externalChangeBanner_) externalChangeBanner_->clearSession(session.sessionId);
+    if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+    } else if (splitView_ && splitView_->isSplitActive() && store_->count() < 2) {
+        splitView_->clearSecondary(workflowStack_);
+    }
     if (session.page) {
         if (menuBinder_) menuBinder_->clearClassicMenuBar();
         workflowStack_->removeWidget(session.page);
@@ -791,6 +823,7 @@ void CompareWindow::moveSession(int from, int to)
 
 void CompareWindow::clearOpenSessions()
 {
+    if (splitView_) splitView_->clearSecondary(workflowStack_);
     if (menuBinder_) menuBinder_->clearClassicMenuBar();
     for (const auto& session : store_->sessions()) {
         if (session.page) {
@@ -841,6 +874,7 @@ void CompareWindow::finishClose()
 void CompareWindow::showWorkbench()
 {
     if (!workflowStack_ || !workbenchPage_) return;
+    if (splitView_) splitView_->clearSecondary(workflowStack_);
     store_->captureState(store_->activeSessionIndex());
     store_->setActiveSessionId(QString());
     if (sessionTabs_) {

@@ -6,6 +6,8 @@
 #include "externaltoolconfig.h"
 
 #include <QApplication>
+#include <QDir>
+#include <QProcess>
 #include <QShowEvent>
 #include <memory>
 #include <QClipboard>
@@ -73,9 +75,9 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitDetailLabel_ = new QLabel(gitCard);
     gitDetailLabel_->setObjectName(QStringLiteral("settingsGitDetailLabel"));
     gitDetailLabel_->setWordWrap(true);
+    gitDetailLabel_->setVisible(false);
     gitLayout->addWidget(gitDetailLabel_);
 
-    QHBoxLayout* gitBtns = new QHBoxLayout();
     gitDiffBtn_ = new QPushButton(text("设为 Git difftool"), gitCard);
     gitDiffBtn_->setObjectName(QStringLiteral("settingsGitDiffBtn"));
     gitMergeBtn_ = new QPushButton(text("设为 Git mergetool"), gitCard);
@@ -89,14 +91,55 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     QPushButton* refreshBtn = new QPushButton(text("刷新检测"), gitCard);
     refreshBtn->setObjectName(QStringLiteral("settingsGitRefreshBtn"));
 
-    gitBtns->addWidget(gitDiffBtn_);
-    gitBtns->addWidget(gitMergeBtn_);
-    gitBtns->addWidget(gitBothBtn_);
-    gitBtns->addWidget(gitRemoveBtn_);
-    gitBtns->addStretch(1);
-    gitBtns->addWidget(refreshBtn);
-    gitLayout->addLayout(gitBtns);
+    auto* gitBtnsRow1 = new QHBoxLayout();
+    gitBtnsRow1->setSpacing(8);
+    gitBtnsRow1->addWidget(gitDiffBtn_);
+    gitBtnsRow1->addWidget(gitMergeBtn_);
+    gitBtnsRow1->addWidget(gitBothBtn_);
+    gitBtnsRow1->addStretch(1);
+    gitLayout->addLayout(gitBtnsRow1);
+
+    auto* gitBtnsRow2 = new QHBoxLayout();
+    gitBtnsRow2->setSpacing(8);
+    gitBtnsRow2->addWidget(gitRemoveBtn_);
+    gitBtnsRow2->addWidget(refreshBtn);
+    gitBtnsRow2->addStretch(1);
+    gitLayout->addLayout(gitBtnsRow2);
     root->addWidget(gitCard);
+
+    // Card 1b: Windows Explorer & Win11 Top-Level Sparse MSIX Context Menu
+    QVBoxLayout* explorerLayout = nullptr;
+    QWidget* explorerCard = makeCard(
+        text("Windows 资源管理器右键菜单（支持 Win11 顶层菜单）"), this, &explorerLayout);
+    explorerCard->setObjectName(QStringLiteral("settingsExplorerCard"));
+
+    auto* explorerHint = new QLabel(
+        text("注册现代 IExplorerCommand 右键扩展（支持“选择左侧/对比左侧/两项直比/三项三方合并”）。"
+             "Windows 11 可选 Sparse MSIX 模式直接显示在顶层右键菜单（需开启系统开发者模式）。"),
+        explorerCard);
+    explorerHint->setWordWrap(true);
+    explorerLayout->addWidget(explorerHint);
+
+    auto* explorerBtns = new QHBoxLayout();
+    explorerClassicBtn_ = new QPushButton(text("注册传统右键菜单"), explorerCard);
+    explorerClassicBtn_->setObjectName(QStringLiteral("settingsExplorerClassicBtn"));
+    explorerWin11Btn_ = new QPushButton(text("注册 Win11 顶层菜单 (Sparse MSIX)"), explorerCard);
+    explorerWin11Btn_->setObjectName(QStringLiteral("settingsExplorerWin11Btn"));
+    explorerRemoveBtn_ = new QPushButton(text("卸载右键菜单"), explorerCard);
+    explorerRemoveBtn_->setObjectName(QStringLiteral("settingsExplorerRemoveBtn"));
+    explorerRemoveBtn_->setProperty("dangerAction", true);
+    explorerBtns->addWidget(explorerClassicBtn_);
+    explorerBtns->addWidget(explorerWin11Btn_);
+    explorerBtns->addWidget(explorerRemoveBtn_);
+    explorerBtns->addStretch(1);
+    explorerLayout->addLayout(explorerBtns);
+
+    explorerStatusLabel_ = new QLabel(explorerCard);
+    explorerStatusLabel_->setObjectName(QStringLiteral("settingsExplorerStatusLabel"));
+    explorerStatusLabel_->setWordWrap(true);
+    explorerStatusLabel_->setVisible(false);
+    explorerLayout->addWidget(explorerStatusLabel_);
+    root->addWidget(explorerCard);
 
     // Card 2: Developer Tool CLI Snippets
     QVBoxLayout* snippetLayout = nullptr;
@@ -168,6 +211,15 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     connect(gitBothBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::configureGitBoth);
     connect(gitRemoveBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::removeGitConfig);
     connect(refreshBtn, &QPushButton::clicked, this, &SettingsIntegrationPage::refreshGitStatus);
+    connect(explorerClassicBtn_, &QPushButton::clicked, this, [this]() {
+        runExplorerIntegration(QStringLiteral("Install"), QStringLiteral("ClassicCom"));
+    });
+    connect(explorerWin11Btn_, &QPushButton::clicked, this, [this]() {
+        runExplorerIntegration(QStringLiteral("Install"), QStringLiteral("SparseMsix"));
+    });
+    connect(explorerRemoveBtn_, &QPushButton::clicked, this, [this]() {
+        runExplorerIntegration(QStringLiteral("Uninstall"), QStringLiteral("SparseMsix"));
+    });
     connect(snippetToolCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &SettingsIntegrationPage::updateSnippetPreview);
     connect(copySnippetBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::copySnippet);
@@ -175,6 +227,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     connect(importBundleBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::importConfigBundle);
 
     gitTaskHost_ = new comparetask::AsyncTaskHost(this);
+    explorerTaskHost_ = new comparetask::AsyncTaskHost(this);
     gitStatusLabel_->setText(text("Git 状态：点击进入本页后自动检测..."));
     gitDiffBtn_->setEnabled(false);
     gitMergeBtn_->setEnabled(false);
@@ -196,6 +249,83 @@ QString SettingsIntegrationPage::currentExePath() const
 {
     const QString appPath = QCoreApplication::applicationFilePath();
     return appPath.isEmpty() ? QStringLiteral("Compare.exe") : appPath;
+}
+
+QString SettingsIntegrationPage::resolveExplorerScriptPath() const
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QDir(appDir).filePath(QStringLiteral("tools/manage_explorer_integration.ps1")),
+        QDir(appDir).filePath(QStringLiteral("../tools/manage_explorer_integration.ps1")),
+        QDir(appDir).filePath(QStringLiteral("../../Source/tools/manage_explorer_integration.ps1"))
+    };
+    for (const QString& c : candidates) {
+        if (QFileInfo::exists(c)) return QFileInfo(c).canonicalFilePath();
+    }
+    return QString();
+}
+
+void SettingsIntegrationPage::runExplorerIntegration(const QString& action, const QString& mode)
+{
+    if (!explorerTaskHost_ || explorerTaskHost_->isRunning()) return;
+    const QString scriptPath = resolveExplorerScriptPath();
+    if (scriptPath.isEmpty()) {
+        explorerStatusLabel_->setText(text("未找到 tools/manage_explorer_integration.ps1，请从完整安装目录运行。"));
+        explorerStatusLabel_->setVisible(true);
+        return;
+    }
+    const QString exePath = currentExePath();
+    explorerClassicBtn_->setEnabled(false);
+    explorerWin11Btn_->setEnabled(false);
+    explorerRemoveBtn_->setEnabled(false);
+    explorerStatusLabel_->setText(text("正在执行资源管理器右键菜单配置，请稍候..."));
+    explorerStatusLabel_->setVisible(true);
+
+    auto outMsg = std::make_shared<QString>();
+    explorerTaskHost_->start(
+        [scriptPath, exePath, action, mode, outMsg](
+            const std::atomic_bool&,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            QProcess proc;
+            proc.setProgram(QStringLiteral("pwsh"));
+            QStringList args = {
+                QStringLiteral("-NoProfile"),
+                QStringLiteral("-File"), scriptPath,
+                QStringLiteral("-Action"), action,
+                QStringLiteral("-Mode"), mode
+            };
+            if (action != QLatin1String("Uninstall")) {
+                args << QStringLiteral("-ExecutablePath") << exePath;
+            }
+            proc.setArguments(args);
+            proc.start();
+            comparetask::AsyncTaskOutcome res;
+            if (!proc.waitForStarted(5000)) {
+                *outMsg = text("未检测到 PowerShell 7 (pwsh)，请先安装 PowerShell 7 或通过安装程序启用右键菜单。");
+                res.ok = false;
+                return res;
+            }
+            if (!proc.waitForFinished(15000)) {
+                proc.kill();
+                *outMsg = text("右键菜单配置超时（15 秒）。");
+                res.ok = false;
+                return res;
+            }
+            const QString stdOut = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+            const QString stdErr = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+            res.ok = (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0);
+            *outMsg = res.ok
+                ? (!stdOut.isEmpty() ? stdOut : text("资源管理器右键菜单配置已完成。"))
+                : (!stdErr.isEmpty() ? stdErr : (!stdOut.isEmpty() ? stdOut : text("右键菜单配置失败。")));
+            return res;
+        },
+        [this, outMsg](const comparetask::AsyncTaskOutcome&) {
+            explorerClassicBtn_->setEnabled(true);
+            explorerWin11Btn_->setEnabled(true);
+            explorerRemoveBtn_->setEnabled(true);
+            explorerStatusLabel_->setText(*outMsg);
+            explorerStatusLabel_->setVisible(true);
+        });
 }
 
 void SettingsIntegrationPage::refreshGitStatus()
@@ -222,6 +352,7 @@ void SettingsIntegrationPage::refreshGitStatus()
             if (!st.gitAvailable) {
                 gitStatusLabel_->setText(text("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
                 gitDetailLabel_->setText(text("下方仍可复制手动配置模板。"));
+                gitDetailLabel_->setVisible(true);
                 gitDiffBtn_->setEnabled(false);
                 gitMergeBtn_->setEnabled(false);
                 gitBothBtn_->setEnabled(false);
@@ -237,6 +368,7 @@ void SettingsIntegrationPage::refreshGitStatus()
                 : (st.currentMergeTool.isEmpty() ? text("未配置") : st.currentMergeTool);
             gitDetailLabel_->setText(
                 text("当前全局 diff.tool：%1    |    merge.tool：%2").arg(diffState, mergeState));
+            gitDetailLabel_->setVisible(true);
             gitDiffBtn_->setEnabled(true);
             gitMergeBtn_->setEnabled(true);
             gitBothBtn_->setEnabled(true);

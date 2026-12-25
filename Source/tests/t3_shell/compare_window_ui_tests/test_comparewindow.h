@@ -279,6 +279,7 @@ private slots:
     void configBundleAndScriptExport();
     void fluentExperience();
     void sessionTreeGroupingAndPinning();
+    void splitViewAndUiSurfaceAudit();
     void visualShowcase();
 
 private:

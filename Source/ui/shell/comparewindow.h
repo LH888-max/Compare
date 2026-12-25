@@ -30,6 +30,7 @@ class QStackedWidget;
 class QTabBar;
 class QTimer;
 class QWidget;
+class SplitSessionView;
 class TabSessionStore;
 class TitleBar;
 class ToastWidget;
@@ -87,6 +88,8 @@ public:
     Q_INVOKABLE CompareWindow* openNewWindow();
     Q_INVOKABLE bool saveActiveSessionAsDefault();
     Q_INVOKABLE bool resetActiveSessionDefault();
+    Q_INVOKABLE bool toggleSplitSession(int index = -1);
+    Q_INVOKABLE bool isSplitViewActive() const;
     bool detachSessionToNewWindow(int index, const QPoint& globalPos = QPoint());
 
 signals:
@@ -182,6 +185,7 @@ private:
     TitleBar* titleBar_ = nullptr;
     QTabBar* sessionTabs_ = nullptr;
     QStackedWidget* workflowStack_ = nullptr;
+    SplitSessionView* splitView_ = nullptr;
     QWidget* workbenchPage_ = nullptr;
     bool synchronizingSessionTabs_ = false;
     bool restoringSessionState_ = false;

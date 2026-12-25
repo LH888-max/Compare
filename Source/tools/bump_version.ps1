@@ -44,7 +44,8 @@ function Read-VersionState {
     $s.IssVerLabel = if ($is -match '#define MyAppVersionLabel "(v\d+\.\d+\.\d+)"') { $Matches[1] } else { '' }
     $s.IssBuild = if ($is -match '#define MyAppBuild "(\d{8}_\d{6})"') { $Matches[1] } else { '' }
     $s.IssOutput = if ($is -match '#define MyOutputBaseFilename "Compare_(v\d+\.\d+\.\d+)_Setup_x64"') { $Matches[1] } else { '' }
-    $s.AppxVer = if ($ax -match 'Version="(\d+\.\d+\.\d+)\.0"') { 'v' + $Matches[1] } else { '' }
+    $s.AppxVer = if ($ax -match '(?s)<Identity\b[^>]*\bVersion="(\d+\.\d+\.\d+)\.0"') { 'v' + $Matches[1] } else { '' }
+    $s.AppxMinVer = if ($ax -match '(?s)<TargetDeviceFamily\b[^>]*\bMinVersion="(\d+\.\d+\.\d+\.\d+)"') { $Matches[1] } else { '' }
     return [pscustomobject]$s
 }
 
@@ -92,9 +93,9 @@ if (-not $CheckOnly) {
     $is = [regex]::Replace($is, '#define MyOutputBaseFilename "Compare_v[^"]+_Setup_x64"', "#define MyOutputBaseFilename `"Compare_${Version}_Setup_x64`"")
     [System.IO.File]::WriteAllText($issPath, $is, [System.Text.UTF8Encoding]::new($true))
 
-    # 5. Source/shell_ext/AppxManifest.xml (UTF-8 no BOM)
+    # 5. Source/shell_ext/AppxManifest.xml (UTF-8 no BOM; only update <Identity Version="...">, preserve TargetDeviceFamily MinVersion)
     $ax = Get-Content -LiteralPath $appxPath -Raw -Encoding utf8
-    $ax = [regex]::Replace($ax, 'Version="\d+\.\d+\.\d+\.\d+"', "Version=`"$num4`"")
+    $ax = [regex]::Replace($ax, '(?s)(<Identity\b[^>]*?\bVersion=")\d+\.\d+\.\d+\.\d+(")', "`${1}$num4`${2}")
     [System.IO.File]::WriteAllText($appxPath, $ax, [System.Text.UTF8Encoding]::new($false))
 }
 
@@ -124,6 +125,9 @@ foreach ($pair in @(
     if ($pair[1] -cne $refBuild) {
         $issues.Add("$($pair[0]) 构建号不一致：期望 $refBuild，实际 '$($pair[1])'")
     }
+}
+if ($state.AppxMinVer -cne '10.0.19041.0') {
+    $issues.Add("shell_ext/AppxManifest.xml TargetDeviceFamily MinVersion 必须为 10.0.19041.0，实际 '$($state.AppxMinVer)'")
 }
 
 $installerScripts = Get-ChildItem -LiteralPath (Join-Path $sourceDir 'installer') -File |

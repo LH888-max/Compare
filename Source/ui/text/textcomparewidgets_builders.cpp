@@ -331,7 +331,7 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
 
     auto* expNorm = new QPushButton(text("导出规范化文件"), owner);
     expNorm->setObjectName(QStringLiteral("textExportNormalizedButton"));
-    expNorm->setProperty("compactAction", true);
+    expNorm->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     expNorm->setEnabled(false);
 
     auto* presets = new QPushButton(text("预设..."), owner);
@@ -440,7 +440,7 @@ QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& po
 }
 
 QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit* prev,
-                       QWidget* ruler, QLabel*, QLabel*, bool rightSide)
+                       QWidget* ruler, QLabel*, QLabel*, bool rightSide, QWidget* minimap)
 {
     auto* grp = new QFrame(owner);
     grp->setObjectName(frameName);
@@ -453,7 +453,16 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
     auto* lay = new QVBoxLayout(grp);
     lay->setContentsMargins(0, 0, 0, 0);
     lay->setSpacing(0);
-    lay->addWidget(prev);
+    if (minimap) {
+        auto* editorRow = new QHBoxLayout;
+        editorRow->setContentsMargins(0, 0, 0, 0);
+        editorRow->setSpacing(0);
+        editorRow->addWidget(prev, 1);
+        editorRow->addWidget(minimap, 0);
+        lay->addLayout(editorRow, 1);
+    } else {
+        lay->addWidget(prev);
+    }
     lay->addWidget(ruler);
     return grp;
 }

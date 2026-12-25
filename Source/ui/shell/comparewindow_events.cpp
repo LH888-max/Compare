@@ -9,6 +9,7 @@
 #include "sessiondefaults.h"
 #include "settingsdialog.h"
 #include "settingsstore.h"
+#include "splitsessionview.h"
 #include "tabsessionstore.h"
 #include "titlebar.h"
 #include "toastwidget.h"
@@ -247,9 +248,51 @@ CompareWindow* CompareWindow::openNewWindow()
     return win;
 }
 
+bool CompareWindow::isSplitViewActive() const
+{
+    return splitView_ && splitView_->isSplitActive();
+}
+
+bool CompareWindow::toggleSplitSession(int index)
+{
+    if (!splitView_ || !workflowStack_ || !store_) return false;
+    if (index < 0 && splitView_->isSplitActive()) {
+        splitView_->clearSecondary(workflowStack_);
+        showStatus(text("已取消分屏视图。"), 4000);
+        return false;
+    }
+    if (store_->count() < 2) {
+        showStatus(text("请至少打开两个会话标签后再使用分屏视图。"), 5000);
+        return false;
+    }
+    int activeIdx = store_->activeSessionIndex();
+    if (activeIdx < 0 || !isOnWorkflowPage()) {
+        activateSession(0);
+        activeIdx = store_->activeSessionIndex();
+    }
+    int targetIdx = index;
+    if (targetIdx < 0 || targetIdx >= store_->count() || targetIdx == activeIdx) {
+        targetIdx = (activeIdx + 1) % store_->count();
+    }
+    const auto& target = store_->at(targetIdx);
+    if (!target.page) return false;
+    if (splitView_->isSplitActive() && splitView_->secondarySessionId() == target.sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+        showStatus(text("已取消分屏视图。"), 4000);
+        return false;
+    }
+    embedWorkflowPage(target.workflowId, target.page);
+    splitView_->setSecondarySession(target.sessionId, target.title, target.page);
+    showStatus(text("已在右侧分屏打开「%1」。").arg(target.title), 5000);
+    return true;
+}
+
 bool CompareWindow::detachSessionToNewWindow(int index, const QPoint& globalPos)
 {
     if (index < 0 || index >= store_->count()) return false;
+    if (splitView_ && splitView_->secondarySessionId() == store_->at(index).sessionId) {
+        splitView_->clearSecondary(workflowStack_);
+    }
     if (TabSessionStore::taskRunning(store_->at(index))) {
         showStatus(text("当前标签任务仍在运行，请等待结束后再移出到新窗口。"), 6000);
         return false;
@@ -746,6 +789,7 @@ void CompareWindow::applyStyle()
     ensureNativeFrame();
     apptheme::refreshTopLevelFrames(dark);
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
+    if (splitView_) splitView_->applyTheme();
     if (sessionTabs_) {
         for (int i = 0; i < sessionTabs_->count(); ++i) {
             if (i < store_->count() && !TabSessionStore::taskRunning(store_->at(i))) {

@@ -37,6 +37,7 @@ class TextDiffGutter;
 class TextEditController;
 class TextFindBar;
 class TextPreviewEdit;
+class TextMinimapWidget;
 class TextResultModel;
 class TextStructuredBridge;
 class TextTitle;
@@ -264,6 +265,7 @@ private:
            *leftLineDetailLabel_ = nullptr, *rightLineDetailLabel_ = nullptr,
            *structuredBadgeLabel_ = nullptr;
     TextPreviewEdit *leftPreview_ = nullptr, *rightPreview_ = nullptr;
+    TextMinimapWidget *leftMinimap_ = nullptr, *rightMinimap_ = nullptr;
     TextAlignController* alignController_ = nullptr;
     DiffOverviewWidget* overview_ = nullptr;
     TextDiffGutter* gutter_ = nullptr;

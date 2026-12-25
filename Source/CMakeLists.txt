@@ -797,6 +797,8 @@ add_library(bfc_ui_text STATIC
     ui/text/textmergevisualcontroller.h
     ui/text/textmergewidgets.cpp
     ui/text/textmergewidgets.h
+    ui/text/textminimapwidget.cpp
+    ui/text/textminimapwidget.h
     ui/text/textpatchdialog.cpp
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
@@ -946,6 +948,8 @@ add_library(bfc_shell STATIC
     ui/shell/homesessiondetailcard.h
     ui/shell/homesessionrail.cpp
     ui/shell/homesessionrail.h
+    ui/shell/splitsessionview.cpp
+    ui/shell/splitsessionview.h
     ui/shell/tabsessionstore.cpp
     ui/shell/tabsessionstore.h
     ui/shell/windowdroprouter.cpp

@@ -603,6 +603,13 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
                   [this]() { if (callbacks_.openNewWindow) callbacks_.openNewWindow(); }});
     const int curIdx = store_->activeSessionIndex();
     if (curIdx >= 0) {
+        if (store_->count() >= 2 && callbacks_.toggleSplitSession) {
+            const bool splitOn = callbacks_.isSplitViewActive && callbacks_.isSplitViewActive();
+            items.append({QStringLiteral("split_tab"),
+                          splitOn ? text("取消主窗口分屏视图") : text("并排分屏查看两个会话标签"),
+                          text("窗口"), QStringLiteral("fp split side by side"), QString(), apptheme::IconId::Sessions,
+                          [this]() { if (callbacks_.toggleSplitSession) callbacks_.toggleSplitSession(-1); }});
+        }
         items.append({QStringLiteral("detach_tab"), text("将当前标签移出到独立新窗口"), text("窗口"), QStringLiteral("bq detach tear out window"), QString(), apptheme::IconId::Sessions,
                       [this, curIdx]() { if (callbacks_.detachSession) callbacks_.detachSession(curIdx); }});
         if (saveSessionDefaultAction_ && saveSessionDefaultAction_->isEnabled()) {
@@ -728,6 +735,16 @@ void WindowMenuActionBinder::showTabContextMenu(QTabBar* sessionTabs, const QPoi
     const QString targetSid = sess.sessionId;
 
     QMenu menu(owner_);
+    QAction* splitAct = menu.addAction(
+        (callbacks_.isSplitViewActive && callbacks_.isSplitViewActive())
+            ? text("切换 / 取消向右分屏")
+            : text("向右分屏查看"));
+    splitAct->setObjectName(QStringLiteral("tabContextSplitAction"));
+    splitAct->setEnabled(store_->count() >= 2);
+    connect(splitAct, &QAction::triggered, owner_, [this, targetSid]() {
+        const int i = store_->sessionIndex(targetSid);
+        if (i >= 0 && callbacks_.toggleSplitSession) callbacks_.toggleSplitSession(i);
+    });
     QAction* detachAct = menu.addAction(text("在独立新窗口中打开"));
     connect(detachAct, &QAction::triggered, owner_, [this, targetSid]() {
         const int i = store_->sessionIndex(targetSid);

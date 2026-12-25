@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QPointer>
+#include <QScreen>
 #include <QScrollBar>
 #include <QTimer>
 #include <QWheelEvent>
@@ -19,12 +20,22 @@ bool smoothEnabled()
     return QGuiApplication::platformName() != QLatin1String("offscreen");
 }
 
+int nativeFrameIntervalMs(const QWidget* widget)
+{
+    QScreen* screen = widget ? widget->screen() : nullptr;
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    const qreal hz = screen ? screen->refreshRate() : 60.0;
+    const qreal clampedHz = qBound(60.0, hz > 1.0 ? hz : 60.0, 240.0);
+    return qBound(4, qRound(1000.0 / clampedHz), 16);
+}
+
 class SmoothScrollAnimator final : public QObject {
 public:
     explicit SmoothScrollAnimator(QScrollBar* bar)
         : QObject(bar), bar_(bar), timer_(new QTimer(this))
     {
-        timer_->setInterval(8); // ~120Hz target cadence; damping itself is dt-independent
+        timer_->setTimerType(Qt::PreciseTimer);
+        timer_->setInterval(nativeFrameIntervalMs(bar));
         connect(timer_, &QTimer::timeout, this, &SmoothScrollAnimator::step);
     }
 
@@ -32,6 +43,7 @@ public:
     {
         if (!bar_) return;
         if (!timer_->isActive()) {
+            timer_->setInterval(nativeFrameIntervalMs(bar_));
             current_ = static_cast<double>(bar_->value());
             target_ = current_;
             clock_.restart();
@@ -62,6 +74,7 @@ public:
             bar_->setValue(clamped);
             return;
         }
+        timer_->setInterval(nativeFrameIntervalMs(bar_));
         current_ = static_cast<double>(bar_->value());
         target_ = static_cast<double>(clamped);
         clock_.restart();

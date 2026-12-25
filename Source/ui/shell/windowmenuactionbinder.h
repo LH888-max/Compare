@@ -42,6 +42,8 @@ public:
         std::function<void(int)> activateSession;
         std::function<void(int)> closeSession;
         std::function<void(int)> detachSession;
+        std::function<void(int)> toggleSplitSession;
+        std::function<bool()> isSplitViewActive;
         std::function<void()> newTab;
         std::function<void()> closeActiveTab;
         std::function<void(int)> cycleTab;

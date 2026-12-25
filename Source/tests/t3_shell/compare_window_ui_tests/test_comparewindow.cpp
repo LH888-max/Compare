@@ -1,6 +1,7 @@
 #include "test_comparewindow.h"
 #include "bfc_ui_test_support.h"
 #include "homepagewidget.h"
+#include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include <QCryptographicHash>
 #include <QFontMetrics>
@@ -1532,9 +1533,11 @@ void WindowTests::lightTheme()
              QStringLiteral("saved"));
     QCOMPARE(navigation->property("selectedSessionIndex").toInt(), 0);
     QVERIFY(editSelectedSession->isEnabled());
-    QCOMPARE(navigation->findChild<QLabel*>(
-                 QStringLiteral("homeSelectedLeftPath"))->text(),
+    auto* leftPathLbl = navigation->findChild<QLabel*>(QStringLiteral("homeSelectedLeftPath"));
+    QVERIFY(leftPathLbl != nullptr);
+    QCOMPARE(leftPathLbl->toolTip(),
              QString::fromUtf8("左：") + QDir::toNativeSeparators(savedLeftPath));
+    QVERIFY(leftPathLbl->text().startsWith(QString::fromUtf8("左：")));
     const QString migrationCaptureDirectory = qEnvironmentVariable(
         "BFC_V360_CAPTURE_DIR");
     if (!migrationCaptureDirectory.isEmpty()) {
@@ -2396,6 +2399,180 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(tabs != nullptr);
     QCOMPARE(tabs->count(), 2);
+}
+
+void WindowTests::splitViewAndUiSurfaceAudit()
+{
+    const auto restoreTheme = qScopeGuard([]() {
+        apptheme::setMode(apptheme::Mode::System);
+    });
+
+    CompareWindow window;
+    window.resize(1360, 820);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    // 1. Split view requires >= 2 sessions
+    QVERIFY(!window.isSplitViewActive());
+    QVERIFY(!window.toggleSplitSession());
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    QVERIFY(!window.toggleSplitSession());
+
+    // 2. Open a second session and split side-by-side
+    window.launchWorkflow(QStringLiteral("folder"));
+    QCoreApplication::processEvents();
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs != nullptr);
+    QCOMPARE(tabs->count(), 2);
+    QVERIFY(window.toggleSplitSession(0));
+    QCoreApplication::processEvents();
+    QVERIFY(window.isSplitViewActive());
+
+    QWidget* splitHost = window.findChild<QWidget*>(QStringLiteral("splitSecondaryHost"));
+    QVERIFY(splitHost != nullptr && splitHost->isVisible());
+    auto* promoteBtn = window.findChild<QToolButton*>(QStringLiteral("splitPromoteButton"));
+    auto* closeSplitBtn = window.findChild<QToolButton*>(QStringLiteral("splitCloseButton"));
+    QVERIFY(promoteBtn != nullptr && closeSplitBtn != nullptr);
+
+    // Promoting secondary swaps active tab cleanly while keeping split open
+    const int beforeActive = tabs->currentIndex();
+    promoteBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(tabs->currentIndex() != beforeActive);
+    QVERIFY(window.isSplitViewActive());
+
+    // Closing split preserves both tabs
+    closeSplitBtn->click();
+    QCoreApplication::processEvents();
+    QVERIFY(!window.isSplitViewActive());
+    QCOMPARE(tabs->count(), 2);
+
+    // Re-split and verify showWorkbench() clears split safely
+    QVERIFY(window.toggleSplitSession());
+    QCoreApplication::processEvents();
+    QVERIFY(window.isSplitViewActive());
+    window.showWorkbench();
+    QCoreApplication::processEvents();
+    QVERIFY(!window.isSplitViewActive());
+
+    // 3. Automated full clickable UI surface traversal & bfctest::auditWidgetTree()
+    const QString captureRoot = qEnvironmentVariable("BFC_UI_SURFACE_AUDIT_DIR");
+    const bool capture = !captureRoot.isEmpty();
+    if (capture) {
+        QVERIFY(QDir().mkpath(captureRoot));
+    }
+    const auto saveShot = [&](const QString& name, QWidget* target) {
+        if (!capture || !target) return;
+        QCoreApplication::processEvents();
+        QVERIFY2(target->grab().save(QDir(captureRoot).filePath(name + QStringLiteral(".png"))),
+                 qPrintable(name));
+    };
+
+    const QStringList themes = {QStringLiteral("light"), QStringLiteral("dark")};
+    const QStringList workflows = {
+        QStringLiteral("text"), QStringLiteral("folder"), QStringLiteral("foldersync"),
+        QStringLiteral("binary"), QStringLiteral("table"), QStringLiteral("image"),
+        QStringLiteral("merge"), QStringLiteral("foldermerge"), QStringLiteral("archive"),
+        QStringLiteral("executable"), QStringLiteral("media"), QStringLiteral("registry")
+    };
+
+    QStackedWidget* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(stack != nullptr);
+
+    for (const QString& theme : themes) {
+        window.setThemeMode(theme);
+        window.showWorkbench();
+        QCoreApplication::processEvents();
+        QWidget* homeWidget = window.findChild<QWidget*>(QStringLiteral("workbenchPage"));
+        QVERIFY(homeWidget != nullptr);
+        const auto homeAudit = bfctest::auditWidgetTree(homeWidget);
+        QVERIFY2(homeAudit.ok(), qPrintable(theme + QStringLiteral("/home: ") + homeAudit.summary()));
+        saveShot(theme + QStringLiteral("_00_home"), &window);
+
+        if (theme == QLatin1String("light")) {
+            // Open every workflow page once and audit in light mode
+            for (int wi = 0; wi < workflows.size(); ++wi) {
+                const QString& wf = workflows.at(wi);
+                window.launchWorkflow(wf);
+                QCoreApplication::processEvents();
+                QWidget* page = stack->currentWidget();
+                QVERIFY(page != nullptr);
+                const auto pageAudit = bfctest::auditWidgetTree(page);
+                QVERIFY2(pageAudit.ok(), qPrintable(theme + QLatin1Char('/') + wf + QStringLiteral(": ") + pageAudit.summary()));
+                saveShot(QStringLiteral("%1_%2_%3").arg(theme).arg(wi + 1, 2, 10, QLatin1Char('0')).arg(wf), &window);
+
+                // Audit SessionRulesDialog tabs when present on core pages
+                if (wf == QLatin1String("text") || wf == QLatin1String("folder")
+                    || wf == QLatin1String("binary") || wf == QLatin1String("table")) {
+                    if (auto* rulesDlg = page->findChild<SessionRulesDialog*>(wf + QStringLiteral("RulesDialog"))) {
+                        rulesDlg->openRules();
+                        QCoreApplication::processEvents();
+                        if (auto* dlgStack = rulesDlg->findChild<QStackedWidget*>()) {
+                            for (int ti = 0; ti < dlgStack->count(); ++ti) {
+                                rulesDlg->setCurrentTab(ti);
+                                QCoreApplication::processEvents();
+                                const auto dlgAudit = bfctest::auditWidgetTree(rulesDlg);
+                                QVERIFY2(dlgAudit.ok(), qPrintable(wf + QStringLiteral("/rules_tab") + QString::number(ti) + QStringLiteral(": ") + dlgAudit.summary()));
+                                if (ti == 0) {
+                                    saveShot(QStringLiteral("%1_rules_%2").arg(theme, wf), rulesDlg);
+                                }
+                            }
+                        }
+                        rulesDlg->reject();
+                        QCoreApplication::processEvents();
+                    }
+                }
+            }
+            // Capture split view in light mode
+            QVERIFY(window.toggleSplitSession(0));
+            QCoreApplication::processEvents();
+            QWidget* splitHostWidget = window.findChild<QWidget*>(QStringLiteral("sessionSplitView"));
+            QVERIFY(splitHostWidget != nullptr);
+            const auto splitAudit = bfctest::auditWidgetTree(splitHostWidget);
+            QVERIFY2(splitAudit.ok(), qPrintable(QStringLiteral("light/split: ") + splitAudit.summary()));
+            saveShot(QStringLiteral("light_split_view"), &window);
+            window.toggleSplitSession();
+            QCoreApplication::processEvents();
+        } else {
+            // In dark mode, audit key already-open pages + SettingsDialog (incl. Win11 Explorer card) + HelpDialog
+            for (int ti = 0; ti < tabs->count(); ++ti) {
+                tabs->setCurrentIndex(ti);
+                QCoreApplication::processEvents();
+                QWidget* page = stack->currentWidget();
+                QVERIFY(page != nullptr);
+                const auto pageAudit = bfctest::auditWidgetTree(page);
+                QVERIFY2(pageAudit.ok(), qPrintable(QStringLiteral("dark/tab") + QString::number(ti) + QStringLiteral(": ") + pageAudit.summary()));
+                if (ti == 0 || ti == 1 || ti == 3 || ti == 4 || ti == 5) {
+                    saveShot(QStringLiteral("dark_tab_%1").arg(ti, 2, 10, QLatin1Char('0')), &window);
+                }
+            }
+            QVERIFY(window.toggleSplitSession(0));
+            QCoreApplication::processEvents();
+            saveShot(QStringLiteral("dark_split_view"), &window);
+            window.toggleSplitSession();
+            QCoreApplication::processEvents();
+
+            window.launchWorkflow(QStringLiteral("settings"));
+            QCoreApplication::processEvents();
+            if (auto* settingsDlg = window.findChild<QDialog*>(QStringLiteral("settingsDialog"))) {
+                if (auto* nav = settingsDlg->findChild<QListWidget*>(QStringLiteral("settingsNav"))) {
+                    for (int row = 0; row < nav->count(); ++row) {
+                        nav->setCurrentRow(row);
+                        QCoreApplication::processEvents();
+                        const auto sAudit = bfctest::auditWidgetTree(settingsDlg);
+                        QVERIFY2(sAudit.ok(), qPrintable(QStringLiteral("dark/settings_") + QString::number(row) + QStringLiteral(": ") + sAudit.summary()));
+                        if (row == 0 || row == nav->count() - 1) {
+                            saveShot(QStringLiteral("dark_settings_%1").arg(row), settingsDlg);
+                        }
+                    }
+                }
+                QVERIFY(settingsDlg->findChild<QPushButton*>(QStringLiteral("settingsExplorerWin11Btn")) != nullptr);
+                settingsDlg->reject();
+                QCoreApplication::processEvents();
+            }
+        }
+    }
 }
 
 int main(int argc, char** argv)
