@@ -521,6 +521,21 @@ int main(int argc, char* argv[])
         require(textcompare::docext::extractPdfText(stressPdf, &extracted, &err)
                     && extracted.contains(QStringLiteral("SafeText")),
                 "malformed PDF with deep q stack, huge cm, and unclosed string must not crash or overflow");
+
+        // 6F. Inline image (BI ... ID ... EI) containing unbalanced '(' and '<' in ASCII85 data
+        //     must NOT swallow subsequent BT ... ET text blocks (real-world pdfminer issue-1008 regression)
+        const QString inlineImgPdf = temp.filePath(QStringLiteral("inline_img.pdf"));
+        const QByteArray inlineImgStream(
+            "q\r\n"
+            "BI\r\n  /W 4 /H 4 /BPC 8 /CS /RGB /F [/A85 /Fl]\r\n"
+            "ID\r\nGb\"/l4(unbalanced<hex(data_with_BT_inside~>\r\nEI\r\n"
+            "Q\r\n"
+            "BT /F1 12 Tf 1 0 0 1 72 700 Tm (Recovered After Inline Image) Tj ET\r\n");
+        require(writeRawFile(inlineImgPdf, buildPdfFromStreams({inlineImgStream}, false)),
+                "write inline-image PDF fixture");
+        require(textcompare::docext::extractPdfText(inlineImgPdf, &extracted, &err)
+                    && extracted.contains(QStringLiteral("Recovered After Inline Image")),
+                "PDF text after BI/ID/EI inline image with unbalanced '(' must be extracted");
     }
 
     if (g_failures > 0) {

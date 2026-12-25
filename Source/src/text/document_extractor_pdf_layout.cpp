@@ -78,6 +78,89 @@ bool isPdfDelimiter(unsigned char c)
         || c == '[' || c == ']' || c == '{' || c == '}' || c == '/' || c == '%';
 }
 
+void skipPdfInlineImage(const QByteArray& content, int* pos)
+{
+    const int n = content.size();
+    int p = *pos;
+    const int headerLimit = (std::min)(n, p + 4096);
+    bool isAscii85 = false;
+    int dataStart = -1;
+
+    while (p < headerLimit) {
+        const unsigned char c = static_cast<unsigned char>(content.at(p));
+        if (std::isspace(c)) {
+            ++p;
+            continue;
+        }
+        if (c == '%') {
+            while (p < headerLimit && content.at(p) != '\n' && content.at(p) != '\r') ++p;
+            continue;
+        }
+        if (c == '/') {
+            const int start = ++p;
+            while (p < headerLimit && !isPdfDelimiter(static_cast<unsigned char>(content.at(p)))) ++p;
+            const QByteArray name = content.mid(start, p - start);
+            if (name == "A85" || name == "ASCII85Decode") isAscii85 = true;
+            continue;
+        }
+        if (isPdfDelimiter(c)) {
+            ++p;
+            continue;
+        }
+        const int start = p;
+        while (p < headerLimit && !isPdfDelimiter(static_cast<unsigned char>(content.at(p)))) ++p;
+        const QByteArray kw = content.mid(start, p - start);
+        if (kw == "BT") return; // Malformed BI without ID; do not consume text block
+        if (kw == "ID") {
+            if (p < n && content.at(p) == '\r') {
+                ++p;
+                if (p < n && content.at(p) == '\n') ++p;
+            } else if (p < n && std::isspace(static_cast<unsigned char>(content.at(p)))) {
+                ++p;
+            }
+            dataStart = p;
+            break;
+        }
+    }
+    if (dataStart < 0) return;
+
+    auto isEiAt = [&](int idx) -> bool {
+        if (idx < dataStart || idx + 1 >= n) return false;
+        if (content.at(idx) != 'E' || content.at(idx + 1) != 'I') return false;
+        const bool prevOk = (idx == dataStart)
+            || std::isspace(static_cast<unsigned char>(content.at(idx - 1)))
+            || (idx >= 2 && content.at(idx - 2) == '~' && content.at(idx - 1) == '>');
+        if (!prevOk) return false;
+        if (idx + 2 < n && !isPdfDelimiter(static_cast<unsigned char>(content.at(idx + 2)))) {
+            return false;
+        }
+        int after = idx + 2;
+        while (after < n && std::isspace(static_cast<unsigned char>(content.at(after)))) ++after;
+        if (after >= n) return true;
+        const unsigned char next = static_cast<unsigned char>(content.at(after));
+        return next >= 0x21u && next <= 0x7Eu;
+    };
+
+    int scan = dataStart;
+    if (isAscii85) {
+        const int eod = content.indexOf("~>", dataStart);
+        if (eod >= dataStart) scan = eod + 2;
+    }
+    while (scan + 1 < n) {
+        const int ei = content.indexOf("EI", scan);
+        if (ei < 0) {
+            *pos = n;
+            return;
+        }
+        if (isEiAt(ei)) {
+            *pos = ei + 2;
+            return;
+        }
+        scan = ei + 2;
+    }
+    *pos = n;
+}
+
 bool isWideCjkChar(QChar ch)
 {
     const ushort u = ch.unicode();
@@ -808,7 +891,9 @@ void collectPdfPageFragments(const QByteArray& content,
             continue;
         }
 
-        if (tok == "q") {
+        if (tok == "BI" && !inText) {
+            skipPdfInlineImage(content, &i);
+        } else if (tok == "q") {
             if (gStack.size() < kMaxGraphicsStackDepth) gStack.append(state);
         } else if (tok == "Q") {
             if (!gStack.isEmpty()) {
