@@ -574,7 +574,7 @@ void WindowTests::binaryReport()
     filter->setCurrentText(QString::fromUtf8("替换"));
     QCOMPARE(table->model()->rowCount(), 1);
 
-    QSignalSpy activated(&dialog, SIGNAL(differenceActivated(int)));
+    QSignalSpy activated(&dialog, &BinaryReportDialog::differenceActivated);
     QVERIFY(QMetaObject::invokeMethod(&dialog, "activateCurrentDifference",
                                       Q_ARG(QModelIndex, table->model()->index(0, 0))));
     QCOMPARE(activated.count(), 1);

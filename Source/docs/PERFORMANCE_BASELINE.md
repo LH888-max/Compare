@@ -3,6 +3,22 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
+## v7.7.1 P4 收官实测快照（2026-12-25，`refactor/v7.7.1-architecture`）
+
+- **构建配置**：Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja） · 洁净部署包 `_build/p4-install/`（0 预编译三方 DLL，18 份 `licenses/` 文件）
+
+| 维度 | 指标项 | P0 基线 | P4 收官实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| **体积** | `Compare.exe`（Release） | `9,201,152` B（`8.775 MiB`） | `12,816,896` B（`12.223 MiB`） | **`+3.45 MiB`**（远低于 `≤ 8 MiB` 预算） |
+| **体积** | 完整运行包目录（`Compare/`） | `128,046,988` B（`122.12 MiB`） | `91,221,823` B（`87.00 MiB`） | **`-35.12 MiB`**（零多余 `lib/`/`include/` 与三方 DLL） |
+| **断言与门禁** | CTest 静态断言 / 门禁套件 | Qt `3,325` / `REQUIRE` `2,412` | Qt `3,355` / `REQUIRE` `2,431`；70/70 CTest + 43/43 T1 ASan | 全部抬升且 0 告警、0 ASan 越界/泄漏 |
+| **重构总账** | `check_refactor_ledger.ps1 -Mode All` | `0/21` CLEARED | **`21/21`（100% CLEARED, failures=0）** | 全部清零并收紧检测盲区 |
+| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` | `27` 畸形 + `58` 配对 | **`1,511/1,511` 畸形 + `58/58` 合法配对**（`113.4s`，`failures=0`） | 全量官方畸形集零崩溃；不对称 JSONL 表格提速 >20x（`>45s → 2.16s`） |
+| **真实大样本（5.91 GiB）** | `ubuntu-24.04.2-desktop-amd64.iso`（`6,049.37 MiB`） | — | `5.37 s`（`1,126 MiB/s`），`PeakWorkingSet64=146.07 MiB` / `PeakPriv=132.22 MiB` | O(1) 恒定有界内存 |
+| **真实大样本（3.71 GiB）** | `debian-12.9.0-amd64-DVD-1.iso`（`3,796.84 MiB`） | — | `3.14 s`（`1,208 MiB/s`），`PeakWorkingSet64=146.09 MiB` / `PeakPriv=132.24 MiB` | O(1) 恒定有界内存 |
+| **真实大样本（压缩归档）** | `enwiki` `.bz2`（288 MiB）/ `linux-6.12.6.tar.xz`（141 MiB）/ `llvm-19.1.7.tar.xz`（135 MiB） | — | `288 ms` / `170 ms` / `163 ms`，`PeakWorkingSet64=146.08–146.10 MiB` | 全套 `5/5` 零失败（`9.26s`） |
+| **换机模拟** | 最小系统 `PATH` + 零硬编码环境变量 | `RESULT=READY` | `verify_toolchain.ps1` `RESULT=READY`（exit `0`） | 换机即用、零系统 `tar.exe`/`winsqlite3` |
+
 ## v7.7.1 P0 重构基线快照（2026-12-25，`refactor/v7.7.1-architecture`）
 
 - **对比基线版本**：`v7.7.0`（`v7.7.0_20261223_194500`） · Qt `6.8.3`（CMake 范围已升至 `6.8...<7.0`） · MSVC `19.44` x64

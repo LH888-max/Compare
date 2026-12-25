@@ -80,8 +80,8 @@ $largeArtifacts = @(
     },
     [ordered]@{
         name       = 'ubuntu-24.04.2-desktop-amd64.iso'
-        url        = 'https://releases.ubuntu.com/24.04.2/ubuntu-24.04.2-desktop-amd64.iso'
-        approxMB   = 6000
+        url        = 'https://old-releases.ubuntu.com/releases/24.04.2/ubuntu-24.04.2-desktop-amd64.iso'
+        approxMB   = 6050
         category   = 'multi_gb_binary_iso'
     },
     [ordered]@{
@@ -93,14 +93,8 @@ $largeArtifacts = @(
     [ordered]@{
         name       = 'enwiki-latest-pages-articles-multistream1.xml-p1p41242.bz2'
         url        = 'https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles-multistream1.xml-p1p41242.bz2'
-        approxMB   = 270
+        approxMB   = 288
         category   = 'large_xml_bz2'
-    },
-    [ordered]@{
-        name       = 'enwiki-latest-abstract.xml.gz'
-        url        = 'https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-abstract.xml.gz'
-        approxMB   = 850
-        category   = 'large_xml_gz'
     }
 )
 

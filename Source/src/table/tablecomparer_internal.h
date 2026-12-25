@@ -44,6 +44,7 @@ public:
     quint64 bytesRead() const;
     bool failed() const { return failed_; }
     bool canceled() const { return canceled_; }
+    bool atEnd() const { return eof_; }
     QString error() const { return error_; }
 
 private:
@@ -65,6 +66,7 @@ private:
     quint64 recordNumber_;
     bool failed_;
     bool canceled_;
+    bool eof_;
     QString error_;
 };
 

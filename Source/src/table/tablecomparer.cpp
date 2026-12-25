@@ -776,6 +776,7 @@ TableCompareResult compareTables(const QString& pathA,
     QVector<TableRecord> right;
     const int bufferSize = !keyColumns.isEmpty() ? options.lookaheadRecords + 1 : 1;
     QString recordError;
+    quint64 recordsCompared = 0;
     while (!(result.maxDifferencesReached && options.stopAfterMaxDifferences)) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -808,7 +809,9 @@ TableCompareResult compareTables(const QString& pathA,
             updateProgress();
             return result;
         }
-        updateProgress();
+        if ((recordsCompared++ & 1023ull) == 0) {
+            updateProgress();
+        }
         if (left.isEmpty() && right.isEmpty()) {
             break;
         }

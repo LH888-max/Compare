@@ -1,4 +1,4 @@
-# 第三方素材说明
+# 第三方开源组件与素材说明
 
 ## Qt 6.8.3
 
@@ -29,7 +29,7 @@
 - 用途：二进制文件的分块覆盖、插入、删除、撤销/重做和流式输出后端
 - 本项目修改：增加修改字节计数、保留已打开输出设备、修正范围写入、检测短写、支持空文件插入和单步撤销的等长多字节覆盖；源文件中的修改处有标记
 
-许可证原文：源码包内为 `src/third_party/qhexedit2/LICENSE.txt`，运行包内为 `licenses/QHexEdit2-LGPL-2.1.txt`
+许可证原文：源码包内为 `src/third_party/qhexedit2/LICENSE.txt`，运行包内为 `licenses/QHexEdit2-LGPL-2.1.txt`。
 
 ## QXlsx
 
@@ -39,4 +39,85 @@
 - 本项目边界：支持合并单元格双模式（填充/锚点）与公式缓存值/公式文本双模式，不做实时公式重算；XLSX 包限制为 64 MiB，单工作表限制为 1,000,000 个单元格，不支持 `.xls`
 - 本项目修改：仅调整 CMake 集成和调用适配，不修改 QXlsx 源码
 
-许可证原文：源码包内为 `src/third_party/qxlsx/LICENSE`，运行包内为 `licenses/QXlsx-MIT.txt`
+许可证原文：源码包内为 `src/third_party/qxlsx/LICENSE`，运行包内为 `licenses/QXlsx-MIT.txt`。
+
+## xxHash (`v0.8.3`)
+
+- 来源：[Cyan4973/xxHash](https://github.com/Cyan4973/xxHash)
+- 许可证：BSD-2-Clause License
+- 链接方式：纯源码静态编入（`bfc_xxhash`）
+- 用途：文件夹快速内容摘要与行级高频哈希加速
+
+许可证原文：源码包内为 `src/third_party/xxhash/LICENSE`，运行包内为 `licenses/xxHash-BSD-2-Clause.txt`。
+
+## xdiff（取自 libgit2 `v1.9.0`）
+
+- 来源：[libgit2/libgit2](https://github.com/libgit2/libgit2)（`deps/xdiff`）
+- 许可证：GNU Lesser General Public License 2.1 or later（LGPL-2.1）
+- 链接方式：纯源码静态编入（`bfc_xdiff`）
+- 用途：工业级文本差异对齐引擎（Histogram + 缩进启发式 / Myers / Patience）
+
+许可证原文：源码包内为 `src/third_party/xdiff/LICENSE`，运行包内为 `licenses/xdiff-LGPL-2.1.txt`。
+
+## SQLite (`3.55.0` Amalgamation)
+
+- 来源：[SQLite Official](https://www.sqlite.org/)
+- 许可证：Public Domain（SQLite Blessing）
+- 链接方式：纯源码静态编入（`bfc_sqlite`，零外部 `winsqlite3.dll` 依赖）
+- 用途：SQLite 数据库（`.db`/`.sqlite`/`.sqlite3`）多表只读直开与表结构/数据对比
+
+许可证原文：源码包内为 `src/third_party/sqlite/LICENSE`，运行包内为 `licenses/SQLite-Public-Domain.txt`。
+
+## toml++ (`v3.5.2`)
+
+- 来源：[marzer/tomlplusplus](https://github.com/marzer/tomlplusplus)
+- 许可证：MIT License
+- 链接方式：纯源码静态编入（`bfc_tomlplusplus`）
+- 用途：结构化文本语义解析（TOML v1.0.0 标准兼容）
+
+许可证原文：源码包内为 `src/third_party/tomlplusplus/LICENSE`，运行包内为 `licenses/tomlplusplus-MIT.txt`。
+
+## RapidYAML (`ryml` `v0.16.0`)
+
+- 来源：[biojppm/rapidyaml](https://github.com/biojppm/rapidyaml)
+- 许可证：MIT License
+- 链接方式：纯源码静态编入（`bfc_ryml`）
+- 用途：结构化文本语义解析（YAML 1.2 锚点/别名/多文档解析）
+
+许可证原文：源码包内为 `src/third_party/ryml/LICENSE`，运行包内为 `licenses/ryml-MIT.txt`。
+
+## yyjson (`v0.13.0`)
+
+- 来源：[ibireme/yyjson](https://github.com/ibireme/yyjson)
+- 许可证：MIT License
+- 链接方式：纯源码静态编入（`bfc_yyjson`）
+- 用途：高性能 JSON / JSONL 语义解析与精确 64 位整数/浮点保真处理
+
+许可证原文：源码包内为 `src/third_party/yyjson/LICENSE`，运行包内为 `licenses/yyjson-MIT.txt`。
+
+## Lexbor (`v3.0.0`)
+
+- 来源：[lexbor/lexbor](https://github.com/lexbor/lexbor)
+- 许可证：Apache License 2.0
+- 链接方式：纯源码静态编入（`bfc_lexbor`）
+- 用途：WHATWG HTML5 标准 DOM 解析与表格提取
+
+许可证原文：源码包内为 `src/third_party/lexbor/LICENSE`，运行包内为 `licenses/Lexbor-Apache-2.0.txt`。
+
+## TagLib (`v2.3.2`) + utfcpp (`v4.0.6`)
+
+- 来源：[taglib/taglib](https://github.com/taglib/taglib) · [nemtrif/utfcpp](https://github.com/nemtrif/utfcpp)
+- 许可证：TagLib 采用 GNU Lesser General Public License 2.1（LGPL-2.1）与 Mozilla Public License 1.1（MPL-1.1）双许可；utfcpp 采用 Boost Software License 1.0（BSL-1.0）
+- 链接方式：纯源码静态编入（`bfc_taglib`）
+- 用途：MP3 / FLAC / WAV / Ogg Vorbis / Opus / WMA / AIFF / APE / WavPack 音视频元数据标签与内嵌封面解析
+
+许可证原文：源码包内为 `src/third_party/taglib/LICENSE`、`COPYING.LGPL`、`COPYING.MPL` 及 `3rdparty/utfcpp/LICENSE`；运行包内为 `licenses/TagLib-LICENSE.txt`、`licenses/TagLib-LGPL-2.1.txt`、`licenses/TagLib-MPL-1.1.txt`、`licenses/utfcpp-BSL-1.0.txt`。
+
+## libarchive (`v3.8.12`) + bzip2 (`1.0.8`) + xz / liblzma (`v5.8.5`)
+
+- 来源：[libarchive/libarchive](https://github.com/libarchive/libarchive) · [bzip2](https://sourceware.org/bzip2/) · [tukaani-project/xz](https://github.com/tukaani-project/xz)
+- 许可证：libarchive 采用 BSD-2-Clause License；bzip2 采用 bzip2 License（BSD 风格）；xz / liblzma 采用 0BSD / Public Domain
+- 链接方式：纯源码静态编入（`archive_static`、`bfc_bzip2`、`liblzma`，零外部 `tar.exe` 依赖）
+- 用途：TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / 7z / RAR / GZ 跨格式只读流式归档对比、安全提取与 TAR/TAR.GZ 写入
+
+许可证原文：源码包内为 `src/third_party/libarchive/LICENSE`、`deps/bzip2/LICENSE`、`deps/xz/COPYING.0BSD`；运行包内为 `licenses/libarchive-BSD-2-Clause.txt`、`licenses/bzip2-LICENSE.txt`、`licenses/xz-0BSD.txt`。

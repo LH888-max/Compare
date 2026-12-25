@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <chrono>
 #include <iostream>
 
 namespace {
@@ -861,6 +862,47 @@ int main(int argc, char* argv[])
         const tablecompare::TableCompareResult autoRes = tablecompare::compareTables(fwLeft, fwRight, autoOpts);
         failures += !require(autoRes.ok && !autoRes.equal && autoRes.differences.size() == 1,
                              "auto fixed-width mode (delimiter==0) should detect columns and diff cleanly");
+    }
+
+    // Asymmetric-length table regression: short side at EOF must not trigger repeated
+    // 4 MiB QFile::read allocations on every remaining row of the longer side.
+    {
+        QTemporaryDir asymDir;
+        failures += !require(asymDir.isValid(), "asymmetric table temp dir should be valid");
+        const QString longPath = asymDir.filePath(QStringLiteral("asym_long.tsv"));
+        const QString shortPath = asymDir.filePath(QStringLiteral("asym_short.tsv"));
+        QByteArray longData;
+        longData.reserve(12001 * 48);
+        QByteArray shortData;
+        shortData.reserve(101 * 48);
+        const QByteArray header = "id\tname\tstatus\tbytes\n";
+        longData.append(header);
+        shortData.append(header);
+        for (int i = 1; i <= 12000; ++i) {
+            const QByteArray row = QByteArray::number(i) + "\titem_" + QByteArray::number(i) + "\t200\t1024\n";
+            longData.append(row);
+            if (i <= 100) {
+                shortData.append(row);
+            }
+        }
+        failures += !require(writeFile(longPath, longData) && writeFile(shortPath, shortData),
+                             "asymmetric table fixtures should be written");
+        tablecompare::TableCompareOptions asymOpts;
+        asymOpts.delimiter = '\t';
+        asymOpts.hasHeader = true;
+        int progressCalls = 0;
+        const auto start = std::chrono::steady_clock::now();
+        const tablecompare::TableCompareResult asymRes = tablecompare::compareTables(
+            longPath, shortPath, asymOpts, {},
+            [&](const tablecompare::TableProgress&) { ++progressCalls; });
+        const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        failures += !require(asymRes.ok && !asymRes.equal
+                                 && asymRes.progress.differencesFound == 11900
+                                 && asymRes.equalRowsFound == 100
+                                 && progressCalls >= 2 && progressCalls < 64
+                                 && elapsedMs < 5000,
+                             "asymmetric 12k-vs-100 table compare should finish rapidly without EOF refill thrashing");
     }
 
     if (failures == 0) {

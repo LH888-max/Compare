@@ -1526,7 +1526,11 @@ void WindowTests::lightTheme()
         QCoreApplication::processEvents();
     }
 
-    QSignalSpy workflowSpy(navigation->rootObject(), SIGNAL(workflowActivated(QString)));
+    QObject* navRoot = navigation->rootObject();
+    QVERIFY(navRoot != nullptr);
+    const int workflowSigIdx = navRoot->metaObject()->indexOfSignal("workflowActivated(QString)");
+    QVERIFY(workflowSigIdx >= 0);
+    QSignalSpy workflowSpy(navRoot, navRoot->metaObject()->method(workflowSigIdx));
     binaryCard->forceActiveFocus();
     QTRY_VERIFY(binaryCard->hasActiveFocus());
     const QString keyboardCapturePath = qEnvironmentVariable("COMPARE_KEYBOARD_CAPTURE");

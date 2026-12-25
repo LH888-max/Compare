@@ -280,7 +280,9 @@ set(XZ_TOOL_SCRIPTS OFF CACHE BOOL "" FORCE)
 set(XZ_TOOL_SYMLINKS OFF CACHE BOOL "" FORCE)
 set(XZ_TOOL_SYMLINKS_LZMA OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(CMAKE_SKIP_INSTALL_RULES TRUE)
 add_subdirectory(src/third_party/libarchive/deps/xz EXCLUDE_FROM_ALL)
+unset(CMAKE_SKIP_INSTALL_RULES)
 set_target_properties(liblzma PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_compile_options(liblzma PRIVATE /W0 /utf-8)
 
@@ -1003,6 +1005,62 @@ install(FILES
 install(FILES src/third_party/qxlsx/LICENSE
     DESTINATION licenses
     RENAME QXlsx-MIT.txt
+)
+install(FILES src/third_party/xxhash/LICENSE
+    DESTINATION licenses
+    RENAME xxHash-BSD-2-Clause.txt
+)
+install(FILES src/third_party/xdiff/LICENSE
+    DESTINATION licenses
+    RENAME xdiff-LGPL-2.1.txt
+)
+install(FILES src/third_party/sqlite/LICENSE
+    DESTINATION licenses
+    RENAME SQLite-Public-Domain.txt
+)
+install(FILES src/third_party/tomlplusplus/LICENSE
+    DESTINATION licenses
+    RENAME tomlplusplus-MIT.txt
+)
+install(FILES src/third_party/ryml/LICENSE
+    DESTINATION licenses
+    RENAME ryml-MIT.txt
+)
+install(FILES src/third_party/yyjson/LICENSE
+    DESTINATION licenses
+    RENAME yyjson-MIT.txt
+)
+install(FILES src/third_party/lexbor/LICENSE
+    DESTINATION licenses
+    RENAME Lexbor-Apache-2.0.txt
+)
+install(FILES src/third_party/taglib/LICENSE
+    DESTINATION licenses
+    RENAME TagLib-LICENSE.txt
+)
+install(FILES src/third_party/taglib/COPYING.LGPL
+    DESTINATION licenses
+    RENAME TagLib-LGPL-2.1.txt
+)
+install(FILES src/third_party/taglib/COPYING.MPL
+    DESTINATION licenses
+    RENAME TagLib-MPL-1.1.txt
+)
+install(FILES src/third_party/taglib/3rdparty/utfcpp/LICENSE
+    DESTINATION licenses
+    RENAME utfcpp-BSL-1.0.txt
+)
+install(FILES src/third_party/libarchive/LICENSE
+    DESTINATION licenses
+    RENAME libarchive-BSD-2-Clause.txt
+)
+install(FILES src/third_party/libarchive/deps/bzip2/LICENSE
+    DESTINATION licenses
+    RENAME bzip2-LICENSE.txt
+)
+install(FILES src/third_party/libarchive/deps/xz/COPYING.0BSD
+    DESTINATION licenses
+    RENAME xz-0BSD.txt
 )
 qt_generate_deploy_qml_app_script(
     TARGET Compare

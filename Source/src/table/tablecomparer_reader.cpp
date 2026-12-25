@@ -88,12 +88,14 @@ DelimitedRecordReader::DelimitedRecordReader(const QString& path,
       bytesConsumed_(0),
       recordNumber_(0),
       failed_(false),
-      canceled_(false)
+      canceled_(false),
+      eof_(false)
 {
 }
 
 bool DelimitedRecordReader::open()
 {
+    eof_ = false;
     if (!file_.open(QIODevice::ReadOnly)) {
         error_ = text("无法打开表格文件：") + file_.fileName();
         failed_ = true;
@@ -374,6 +376,11 @@ quint64 DelimitedRecordReader::bytesRead() const
 
 bool DelimitedRecordReader::refill()
 {
+    if (eof_ || failed_ || canceled_) {
+        buffer_.clear();
+        bufferPosition_ = 0;
+        return false;
+    }
     if (encoding_ == textcodec::Encoding::Utf16Le
         || encoding_ == textcodec::Encoding::Utf16Be) {
         QByteArray raw = pendingUtf16_ + file_.read(1024 * 1024);
@@ -425,13 +432,28 @@ bool DelimitedRecordReader::refill()
             ? QByteArray()
             : textcodec::decodeLine(raw, encoding_).toUtf8();
     } else {
-        buffer_ = file_.read(4 * 1024 * 1024);
+        constexpr qint64 kReadChunkBytes = 4 * 1024 * 1024;
+        if (buffer_.capacity() < kReadChunkBytes) {
+            buffer_.reserve(kReadChunkBytes);
+        }
+        buffer_.resize(kReadChunkBytes);
+        const qint64 n = file_.read(buffer_.data(), kReadChunkBytes);
+        if (n < 0) {
+            buffer_.clear();
+            bufferPosition_ = 0;
+            error_ = text("读取表格文件失败：") + file_.fileName();
+            failed_ = true;
+            return false;
+        }
+        buffer_.resize(static_cast<qsizetype>(n));
     }
     bufferPosition_ = 0;
     if (!buffer_.isEmpty()) {
         return true;
     }
-    if (!file_.atEnd()) {
+    if (file_.atEnd()) {
+        eof_ = true;
+    } else {
         error_ = text("读取表格文件失败：") + file_.fileName();
         failed_ = true;
     }
@@ -567,7 +589,7 @@ void fillBuffer(QVector<TableRecord>* buffer,
                 int targetSize,
                 QString* error)
 {
-    while (buffer->size() < targetSize) {
+    while (buffer->size() < targetSize && !reader->atEnd()) {
         TableRecord record;
         if (!readRecord(reader, options, columnOrder, keyColumns, &record, error)) {
             break;

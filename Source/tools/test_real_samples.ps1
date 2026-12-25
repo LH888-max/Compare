@@ -189,10 +189,10 @@ if ($Quick -or $Full) {
     foreach ($cat in $workflowDirs) {
         $catPath = Join-Path $samplesRoot $cat
         if (-not (Test-Path -LiteralPath $catPath -PathType Container)) { continue }
-        # Separate intentionally password-protected files into malformed/protected checks so valid pairs stay strictly exit 0..1
+        # Separate intentionally password-protected / corrupt / malformed fixtures into malformed checks so valid pairs stay strictly exit 0..1
         $allCatFiles = @(Get-ChildItem -LiteralPath $catPath -Recurse -File | Sort-Object FullName)
-        $protectedFiles = @($allCatFiles | Where-Object { $_.Name -match 'password_protected|encrypted' })
-        $validFiles = @($allCatFiles | Where-Object { $_.Name -notmatch 'password_protected|encrypted' })
+        $protectedFiles = @($allCatFiles | Where-Object { $_.Name -match 'password_protected|encrypted|corrupt_|malformed_' })
+        $validFiles = @($allCatFiles | Where-Object { $_.Name -notmatch 'password_protected|encrypted|corrupt_|malformed_' })
 
         foreach ($pf in $protectedFiles) {
             $malTotal++
