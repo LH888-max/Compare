@@ -14,6 +14,7 @@
 #include <memory>
 
 class DropOverlay;
+class ExternalChangeBanner;
 class FolderChildNavigator;
 class IWorkflowPage;
 class QCloseEvent;
@@ -60,6 +61,7 @@ public:
     QVariantMap themeTokens() const;
     Q_INVOKABLE void setThemeMode(const QString& mode);
     Q_INVOKABLE void openCmdPalette();
+    Q_INVOKABLE bool checkActiveExternalChanges();
     bool openStartupArguments(const QStringList& arguments);
     bool openExplorerComparison(const QStringList& paths);
     bool saveCurrentSessionFile(const QString& path, bool saveAsCopy, QString* error);
@@ -167,6 +169,7 @@ private:
     void clearStatus();
     QLabel* activeStatusLabel() const;
     void applyStyle();
+    void refreshExternalFileSnapshot(const QString& sessionId);
 
     TabSessionStore* store_ = nullptr;
     WindowMenuActionBinder* menuBinder_ = nullptr;
@@ -185,6 +188,7 @@ private:
     bool closePending_ = false;
     bool nativeStyleApplied_ = false;
     DropOverlay* dropOverlay_ = nullptr;
+    ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;
     int tabSpinnerAngle_ = 0;

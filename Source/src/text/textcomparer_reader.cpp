@@ -320,48 +320,37 @@ bool SegmentReader::refillBuffer()
 
 bool SegmentReader::read(TextSegment* segment)
 {
-    const bool isUtf16 = (encoding_ == textcodec::Encoding::Utf16Le
-                          || encoding_ == textcodec::Encoding::Utf16Be);
-    if (isUtf16) {
+    const int unit = textcodec::codeUnitBytes(encoding_);
+    if (unit > 1) {
         if (device_->atEnd()) return false;
         const qint64 offset = device_->pos();
-        QByteArray rawUtf16;
-        const qint64 limit = qMax<qint64>(2, options_.maxSegmentBytes & ~qint64(1));
-        char pair[2];
-        while (rawUtf16.size() < limit && !device_->atEnd()) {
-            const qint64 got = device_->read(pair, 2);
+        QByteArray rawWide;
+        const qint64 limit = qMax<qint64>(unit, options_.maxSegmentBytes - (options_.maxSegmentBytes % unit));
+        char buf[4];
+        while (rawWide.size() < limit && !device_->atEnd()) {
+            const qint64 got = device_->read(buf, unit);
             if (got <= 0) break;
-            rawUtf16.append(pair, static_cast<int>(got));
-            if (got < 2) break;
-            const quint16 ch = encoding_ == textcodec::Encoding::Utf16Le
-                ? static_cast<quint16>(static_cast<unsigned char>(pair[0])
-                                       | (static_cast<unsigned char>(pair[1]) << 8))
-                : static_cast<quint16>((static_cast<unsigned char>(pair[0]) << 8)
-                                       | static_cast<unsigned char>(pair[1]));
+            rawWide.append(buf, static_cast<int>(got));
+            if (got < unit) break;
+            const quint32 ch = textcodec::readWideCodeUnit(buf, encoding_);
             if (ch == 0x000Au) break;
             if (ch == 0x000Du) {
-                char nextPair[2];
-                const qint64 peeked = device_->peek(nextPair, 2);
-                if (peeked == 2) {
-                    const quint16 nextCh = encoding_ == textcodec::Encoding::Utf16Le
-                        ? static_cast<quint16>(static_cast<unsigned char>(nextPair[0])
-                                               | (static_cast<unsigned char>(nextPair[1]) << 8))
-                        : static_cast<quint16>((static_cast<unsigned char>(nextPair[0]) << 8)
-                                               | static_cast<unsigned char>(nextPair[1]));
-                    if (nextCh == 0x000Au && rawUtf16.size() + 2 <= limit) {
-                        device_->read(nextPair, 2);
-                        rawUtf16.append(nextPair, 2);
-                    }
+                char nextBuf[4];
+                if (device_->peek(nextBuf, unit) == unit
+                    && textcodec::readWideCodeUnit(nextBuf, encoding_) == 0x000Au
+                    && rawWide.size() + unit <= limit) {
+                    device_->read(nextBuf, unit);
+                    rawWide.append(nextBuf, unit);
                 }
                 break;
             }
         }
-        if (rawUtf16.isEmpty() && !device_->atEnd()) {
+        if (rawWide.isEmpty() && !device_->atEnd()) {
             error_ = text("读取文本内容失败：") + name_;
             failed_ = true;
             return false;
         }
-        const QByteArray data = textcodec::decodeLine(rawUtf16, encoding_).toUtf8();
+        const QByteArray data = textcodec::decodeLine(rawWide, encoding_).toUtf8();
         segment->lineNumber = lineNumber_;
         segment->offset = static_cast<quint64>(offset);
         splitLineEnding(data, &segment->rawBody, &segment->rawEol);
@@ -429,8 +418,8 @@ bool SegmentReader::read(TextSegment* segment)
     segment->lineNumber = lineNumber_;
     segment->offset = static_cast<quint64>(offset);
     splitLineEnding(data, &segment->rawBody, &segment->rawEol);
-    if ((encoding_ == textcodec::Encoding::Gb18030
-         || encoding_ == textcodec::Encoding::Windows1252)
+    if (encoding_ != textcodec::Encoding::Utf8
+        && encoding_ != textcodec::Encoding::Utf8Bom
         && !segment->rawBody.isEmpty()) {
         segment->rawBody = textcodec::decodeLine(segment->rawBody, encoding_).toUtf8();
     }

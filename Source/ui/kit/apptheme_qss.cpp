@@ -168,6 +168,8 @@ QString buildStyleSheet(bool dark)
         "QToolButton[metaChip=\"true\"][popupMode=\"2\"] { padding-right: 16px; }"
         "QToolButton[metaChip=\"true\"]:hover:enabled { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
         "QToolButton[metaChip=\"true\"]:pressed:enabled { background: {{PRESSED}}; }"
+        "QFrame[externalChangeBanner=\"true\"] { background: {{WARNING_BG}}; border-bottom: 1px solid {{WARNING_BORDER}}; }"
+        "QFrame[externalChangeBanner=\"true\"] QLabel { background: transparent; color: {{TEXT_PRIMARY}}; font-size: 8.5pt; }"
         "QAbstractButton[filterPill=\"true\"]:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; border-color: {{ACCENT_BORDER}}; font-weight: 600; }"
         "QAbstractButton[segmentedItem=\"true\"] { background: transparent; border: 0; border-radius: 6px; min-height: 22px; max-height: 26px; padding: 0px 8px; color: {{TEXT_SECONDARY}}; font-weight: 500; }"
         "QAbstractButton[segmentedItem=\"true\"]:hover:!checked:enabled { background: transparent; color: {{TEXT_PRIMARY}}; }"

@@ -14,29 +14,17 @@ QString trText(const char* value)
     return QString::fromUtf8(value);
 }
 
-bool isUtf16Encoding(textcodec::Encoding enc)
-{
-    return enc == textcodec::Encoding::Utf16Le || enc == textcodec::Encoding::Utf16Be;
-}
-
 int charByteStride(textcodec::Encoding enc)
 {
-    return isUtf16Encoding(enc) ? 2 : 1;
+    return textcodec::codeUnitBytes(enc);
 }
 
 bool matchAsciiAt(const QByteArray& bytes, int pos, char ch, textcodec::Encoding enc)
 {
-    if (enc == textcodec::Encoding::Utf16Le) {
-        return pos + 1 < bytes.size()
-            && static_cast<unsigned char>(bytes.at(pos)) == static_cast<unsigned char>(ch)
-            && bytes.at(pos + 1) == '\0';
-    }
-    if (enc == textcodec::Encoding::Utf16Be) {
-        return pos + 1 < bytes.size()
-            && bytes.at(pos) == '\0'
-            && static_cast<unsigned char>(bytes.at(pos + 1)) == static_cast<unsigned char>(ch);
-    }
-    return pos < bytes.size() && bytes.at(pos) == ch;
+    const int stride = textcodec::codeUnitBytes(enc);
+    if (pos + stride > bytes.size()) return false;
+    if (stride == 1) return bytes.at(pos) == ch;
+    return textcodec::readWideCodeUnit(bytes.constData() + pos, enc) == static_cast<unsigned char>(ch);
 }
 
 struct RawLineSpan {

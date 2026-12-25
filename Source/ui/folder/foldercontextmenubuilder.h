@@ -26,6 +26,8 @@ struct FolderContextMenuCallbacks {
     std::function<void()> copyLeft;
     std::function<void()> moveRight;
     std::function<void()> moveLeft;
+    std::function<void(bool)> copyToExternal;
+    std::function<void(bool)> moveToExternal;
     std::function<void()> deleteLeft;
     std::function<void()> deleteRight;
     std::function<void(const QString&)> applyQuickExclude;
@@ -77,6 +79,7 @@ struct FolderShellMenuRefs {
     QAction* refreshSelectedAction = nullptr;
     QAction* exportCascadeHtmlAction = nullptr;
     QAction* exportFolderPatchAction = nullptr;
+    QAction* ignoreStructureAction = nullptr;
     QAction* filterActions[3] = {};
 };
 
@@ -88,6 +91,7 @@ struct FolderShellCallbacks {
     std::function<void()> promptExportCascadeHtml;
     std::function<void()> promptExportFolderPatch;
     std::function<void()> refreshSelectedSubset;
+    std::function<void(bool)> toggleIgnoreStructure;
     std::function<void(bool)> saveSnapshot;
     std::function<void(bool)> loadSnapshot;
     std::function<void(bool)> selectNewer;

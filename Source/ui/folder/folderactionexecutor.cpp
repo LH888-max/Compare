@@ -15,6 +15,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QHash>
 #include <QInputDialog>
@@ -251,6 +252,141 @@ void FolderActionExecutor::startCopyOperations(
         plan.operations.append(operation);
     }
     startOperationPlan(plan, confirmationText, askConfirmation, true);
+}
+
+void FolderActionExecutor::startTransferToExternalFolder(bool moveAction, bool rightSide)
+{
+    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) return;
+    const QString title = moveAction
+        ? text("移动到外部文件夹（选择目标目录）")
+        : text("复制到外部文件夹（选择目标目录）");
+    const QString destFolder = QFileDialog::getExistingDirectory(ctx_.hostWidget, title);
+    if (destFolder.trimmed().isEmpty()) return;
+
+    QMessageBox box(ctx_.hostWidget);
+    box.setWindowTitle(moveAction ? text("移动到外部文件夹") : text("复制到外部文件夹"));
+    box.setText(text("目标文件夹：%1\n请选择导出目录结构方式：").arg(QDir::toNativeSeparators(destFolder)));
+    QPushButton* keepBtn = box.addButton(text("保留原目录结构"), QMessageBox::AcceptRole);
+    box.addButton(text("平铺到同一目录"), QMessageBox::ActionRole);
+    QPushButton* cancelBtn = box.addButton(text("取消"), QMessageBox::RejectRole);
+    box.setDefaultButton(keepBtn);
+    box.exec();
+    if (box.clickedButton() == cancelBtn || !box.clickedButton()) return;
+    const bool keepStructure = (box.clickedButton() == keepBtn);
+
+    QString err;
+    if (!transferSelectedToExternalFolder(destFolder, moveAction, rightSide, keepStructure, true, &err)
+        && !err.isEmpty()) {
+        QMessageBox::warning(ctx_.hostWidget,
+                             moveAction ? text("无法移动到外部文件夹") : text("无法复制到外部文件夹"),
+                             err);
+    }
+}
+
+bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destFolder,
+                                                            bool moveAction,
+                                                            bool rightSide,
+                                                            bool keepStructure,
+                                                            bool askConfirmation,
+                                                            QString* error)
+{
+    if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) {
+        if (error) *error = text("当前文件夹任务正在运行，请等待结束后重试。");
+        return false;
+    }
+    const QString cleanDest = QDir::cleanPath(destFolder.trimmed());
+    if (cleanDest.isEmpty()) {
+        if (error) *error = text("目标文件夹路径为空。");
+        return false;
+    }
+    const QFileInfo destInfo(cleanDest);
+    if (destInfo.exists() && !destInfo.isDir()) {
+        if (error) *error = text("目标路径已存在且不是文件夹：%1").arg(cleanDest);
+        return false;
+    }
+    if (!destInfo.exists() && !QDir().mkpath(cleanDest)) {
+        if (error) *error = text("无法创建目标文件夹：%1").arg(cleanDest);
+        return false;
+    }
+
+    const auto& entries = ctx_.tree->entries();
+    const QVector<int> sel = ctx_.tree->selectedIndices();
+    folderoperation::Plan plan;
+    const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
+    plan.leftRoot = rightSide ? cleanDest : roots.first;
+    plan.rightRoot = rightSide ? roots.second : cleanDest;
+
+    QSet<QString> seenDestinations;
+    int skippedVirtual = 0;
+    for (int entryIndex : sel) {
+        if (entryIndex < 0 || entryIndex >= entries.size()) continue;
+        const foldercompare::FolderEntry& entry = entries.at(entryIndex);
+        if (entry.isDirectory) continue;
+        const bool useRight = rightSide ? !entry.rightPath.isEmpty() : entry.leftPath.isEmpty();
+        const QString source = useRight ? entry.rightPath : entry.leftPath;
+        if (source.isEmpty()) continue;
+        if (isVirtualPath(source)) {
+            ++skippedVirtual;
+            continue;
+        }
+        const QString rel = (useRight && !entry.rightRelativePath.isEmpty())
+            ? entry.rightRelativePath : entry.relativePath;
+        const QString targetRel = keepStructure ? rel : QFileInfo(source).fileName();
+        const QString dstPath = QDir::cleanPath(QDir(cleanDest).filePath(targetRel));
+        if (QString::compare(QDir::cleanPath(source), dstPath, Qt::CaseInsensitive) == 0) {
+            continue;
+        }
+        const QString dstKey = dstPath.toCaseFolded();
+        if (seenDestinations.contains(dstKey)) {
+            if (error) {
+                *error = text("平铺导出检测到重名文件冲突（%1），请改选“保留原目录结构”以避免相互覆盖。")
+                             .arg(QFileInfo(dstPath).fileName());
+            }
+            return false;
+        }
+        seenDestinations.insert(dstKey);
+
+        folderoperation::Operation op;
+        op.type = moveAction ? folderoperation::MoveFile : folderoperation::CopyFile;
+        op.sourcePath = source;
+        op.destinationPath = dstPath;
+        op.relativePath = targetRel;
+        op.expectedSize = useRight ? entry.rightSize : entry.leftSize;
+        op.expectedModifiedMs = useRight ? entry.rightModifiedMs : entry.leftModifiedMs;
+        const QFileInfo existingTarget(dstPath);
+        if (existingTarget.exists() && existingTarget.isFile()) {
+            op.targetSize = existingTarget.size();
+            op.targetModifiedMs = existingTarget.lastModified().toMSecsSinceEpoch();
+        } else {
+            op.targetSize = -1;
+            op.targetModifiedMs = -1;
+        }
+        plan.operations.append(op);
+    }
+
+    if (plan.operations.isEmpty()) {
+        if (error) {
+            *error = skippedVirtual > 0
+                ? text("选中项仅包含快照或压缩包内虚拟路径，暂不支持直接导出到外部文件夹。")
+                : text("当前选中项中没有可导出的本地文件。");
+        }
+        return false;
+    }
+
+    QString prepErr;
+    if (!folderoperation::preparePlan(&plan, &prepErr)) {
+        if (error) *error = prepErr;
+        return false;
+    }
+
+    const QString actionWord = moveAction ? text("移动") : text("复制");
+    const QString modeWord = keepStructure ? text("（保留目录结构）") : text("（平铺到目标目录）");
+    const QString confirmText = text("将安全%1 %2 个文件到外部文件夹%3：\n%4\n已存在的目标文件会被替换。是否继续？")
+        .arg(actionWord)
+        .arg(plan.operations.size())
+        .arg(modeWord, QDir::toNativeSeparators(cleanDest));
+    startOperationPlan(plan, confirmText, askConfirmation, false);
+    return true;
 }
 
 void FolderActionExecutor::startSelectedOperations(folderoperation::OperationType type,

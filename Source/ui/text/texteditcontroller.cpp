@@ -103,13 +103,11 @@ bool TextEditController::loadPreviewSide(const QString& path,
         return true;
     }
     if (textedit::loadTextDocument(path, textsessioncodec::kMaximumPreviewBytes, snap, &err, overrideEnc)) {
-        if (snap->encoding == textcodec::Encoding::Windows1252) previewReadOnlyFallback_ = true;
         return true;
     }
     if (overrideEnc.trimmed().isEmpty()
         && textedit::loadTextDocument(path, textsessioncodec::kMaximumPreviewBytes, snap, &err,
                                       QStringLiteral("windows-1252"))) {
-        previewReadOnlyFallback_ = true;
         return true;
     }
     return false;
@@ -136,23 +134,31 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
         return false;
     }
     if (previewReadOnlyFallback_) {
-        const QString err = text("当前为只读预览模式（Windows-1252 编码或包含超长行），为避免损坏原文件暂不支持主窗格直接编辑。");
+        const QString err = text("当前为只读预览模式（包含超长行截断），为避免损坏原文件暂不支持主窗格直接编辑。");
         if (statusOut) *statusOut = err;
         QMessageBox::information(owner, text("只读预览"), err);
         return false;
     }
     textedit::TextDocumentSnapshot left, right;
     QString err;
-    if (!textedit::loadTextDocument(leftPath, textsessioncodec::kMaximumPreviewBytes, &left, &err, leftEncodingOverride_)
-        || !textedit::loadTextDocument(rightPath, textsessioncodec::kMaximumPreviewBytes, &right, &err, rightEncodingOverride_)) {
+    const auto loadEditableSide = [&](const QString& p, const QString& ov, textedit::TextDocumentSnapshot* out) {
+        if (textedit::loadTextDocument(p, textsessioncodec::kMaximumPreviewBytes, out, &err, ov)) {
+            return true;
+        }
+        if (ov.trimmed().isEmpty()) {
+            QString fbErr;
+            if (textedit::loadTextDocument(p, textsessioncodec::kMaximumPreviewBytes, out, &fbErr,
+                                           QStringLiteral("windows-1252"))) {
+                err.clear();
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!loadEditableSide(leftPath, leftEncodingOverride_, &left)
+        || !loadEditableSide(rightPath, rightEncodingOverride_, &right)) {
         if (statusOut) *statusOut = err;
         QMessageBox::critical(owner, text("无法进入主窗格编辑"), err);
-        return false;
-    }
-    if (left.encoding == textcodec::Encoding::Windows1252 || right.encoding == textcodec::Encoding::Windows1252) {
-        const QString wErr = text("Windows-1252 编码文件当前仅支持只读预览，不支持直接写回以免丢失非拉丁字符。");
-        if (statusOut) *statusOut = wErr;
-        QMessageBox::information(owner, text("只读预览"), wErr);
         return false;
     }
     inlineLeftSnapshot_ = left;

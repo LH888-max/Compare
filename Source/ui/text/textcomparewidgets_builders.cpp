@@ -5,6 +5,7 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
+#include "textcodec.h"
 #include "textlexer.h"
 #include "textpreviewedit.h"
 #include "textsessioncodec.h"
@@ -773,18 +774,8 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
         langBtn->setMenu(langMenu);
 
         auto* encMenu = new QMenu(encBtn);
-        struct EncItem { const char* label; const char* key; };
-        static const EncItem kEncs[] = {
-            {"自动检测", ""},
-            {"UTF-8", "utf-8"},
-            {"UTF-8 (BOM)", "utf-8-bom"},
-            {"GB18030 / GBK", "gb18030"},
-            {"Windows-1252", "windows-1252"},
-            {"UTF-16 LE", "utf-16le"},
-            {"UTF-16 BE", "utf-16be"}
-        };
         const int mask = rightSide ? 2 : 1;
-        for (const EncItem& ei : kEncs) {
+        for (const auto& ei : textcodec::encodingMenuChoices()) {
             QAction* a = encMenu->addAction(text(ei.label));
             QObject::connect(a, &QAction::triggered, parent, [onSelectEncoding, mask, k = QString::fromLatin1(ei.key)]() {
                 if (onSelectEncoding) onSelectEncoding(mask, k);

@@ -589,7 +589,7 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     excLay->addWidget(new QLabel(text("排除规则")));
     excLay->addWidget(c.excludeEdit, 1);
     t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("名称与目录过滤"), {
-        incRow, excRow, makeRow({c.hiddenCheck, c.emptyDirsCheck, c.advancedFiltersButton})
+        incRow, excRow, makeRow({c.hiddenCheck, c.emptyDirsCheck, c.ignoreFolderStructureCheck, c.advancedFiltersButton})
     }, c.advancedWidget));
     dlg->addTab(text("名称过滤"), c.advancedWidget);
 

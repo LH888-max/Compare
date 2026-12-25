@@ -56,6 +56,7 @@ struct FolderSessionWidgets {
     QPushButton* advancedFiltersButton = nullptr;
     QProgressBar* progressBar = nullptr;
     QLabel* statusLabel = nullptr;
+    QCheckBox* ignoreFolderStructureCheck = nullptr;
 };
 
 class FolderSessionCodec : public QObject {

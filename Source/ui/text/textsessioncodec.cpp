@@ -528,24 +528,15 @@ QToolButton* buildEncodingMenuButton(
 
     auto* menu = new QMenu(encodingButton);
     menu->setObjectName(QStringLiteral("textEncodingMenu"));
-    struct EncChoice { const char* label; const char* key; const char* tag; };
-    static const EncChoice kChoices[] = {
-        {"自动检测", "", "Auto"},
-        {"UTF-8", "utf-8", "Utf8"},
-        {"UTF-8 (BOM)", "utf-8-bom", "Utf8Bom"},
-        {"GB18030 / GBK", "gb18030", "Gb18030"},
-        {"Windows-1252 (Latin-1)", "windows-1252", "Win1252"},
-        {"UTF-16 LE", "utf-16le", "Utf16Le"},
-        {"UTF-16 BE", "utf-16be", "Utf16Be"},
-    };
+    const auto& choices = textcodec::encodingMenuChoices();
     const auto addSideMenu = [&](const char* title, int mask, const char* prefix) {
         QMenu* sub = menu->addMenu(text(title));
         auto* grp = new QActionGroup(sub);
         grp->setExclusive(true);
-        for (const EncChoice& c : kChoices) {
+        for (const auto& c : choices) {
             QAction* act = sub->addAction(text(c.label));
             act->setObjectName(QStringLiteral("textEncoding%1%2")
-                                   .arg(QString::fromLatin1(prefix), QString::fromLatin1(c.tag)));
+                                   .arg(QString::fromLatin1(prefix), QString::fromLatin1(c.menuTag)));
             act->setCheckable(true);
             act->setData(QString::fromLatin1(c.key));
             grp->addAction(act);
@@ -563,9 +554,11 @@ QToolButton* buildEncodingMenuButton(
     addSideMenu("左侧编码", 1, "Left");
     addSideMenu("右侧编码", 2, "Right");
     menu->addSeparator();
-    for (const EncChoice& c : {kChoices[0], kChoices[1], kChoices[3], kChoices[4]}) {
+    for (int idx : {0, 1, 3, 7}) {
+        if (idx >= choices.size()) continue;
+        const auto& c = choices.at(idx);
         QAction* act = menu->addAction(text("双侧：%1").arg(text(c.label)));
-        act->setObjectName(QStringLiteral("textEncodingBoth%1").arg(QString::fromLatin1(c.tag)));
+        act->setObjectName(QStringLiteral("textEncodingBoth%1").arg(QString::fromLatin1(c.menuTag)));
         QObject::connect(act, &QAction::triggered, owner, [onSelectOverride, key = QString::fromLatin1(c.key)]() {
             if (onSelectOverride) onSelectOverride(3, key);
         });

@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "appversion.h"
 #include "dropoverlay.h"
+#include "externalchangebanner.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
@@ -338,7 +339,12 @@ void CompareWindow::initWorkspaceShell()
 
     workflowStack_ = new QStackedWidget(this);
     workflowStack_->setObjectName(text("workflowStack"));
-    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int) { syncMenus(); });
+    connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int) {
+        syncMenus();
+        if (externalChangeBanner_) {
+            externalChangeBanner_->hideForSessionSwitch(isOnWorkflowPage() ? store_->activeSessionId() : QString());
+        }
+    });
     auto* navigation = new QQuickWidget(workflowStack_);
     navigation->setObjectName(text("modernNavigation"));
     navigation->setResizeMode(QQuickWidget::SizeRootObjectToView);
@@ -359,6 +365,17 @@ void CompareWindow::initWorkspaceShell()
     layout->setSpacing(0);
     layout->addWidget(titleBar_);
     if (menuBinder_ && menuBinder_->classicMenuBar()) layout->addWidget(menuBinder_->classicMenuBar());
+    externalChangeBanner_ = new ExternalChangeBanner(workspaceShell);
+    connect(externalChangeBanner_, &ExternalChangeBanner::reloadRequested, this, [this](const QString& sid) {
+        const int idx = store_->sessionIndex(sid);
+        if (idx < 0 || idx >= store_->count()) return;
+        const auto& s = store_->at(idx);
+        if (!s.page || TabSessionStore::taskRunning(s)) return;
+        if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->resolveUnsavedChanges()) return;
+        refreshExternalFileSnapshot(sid);
+        startWorkflowCompare(s.page);
+    });
+    layout->addWidget(externalChangeBanner_);
     layout->addWidget(workflowStack_, 1);
     setCentralWidget(workspaceShell);
 
@@ -568,19 +585,56 @@ void CompareWindow::trackDirty(const QString& sessionId, const QString& workflow
     if (!contract) return;
     contract->bindHostSignals(
         this,
-        [this, sessionId]() { store_->markDirty(sessionId, restoringSessionState_); },
+        [this, sessionId]() {
+            store_->markDirty(sessionId, restoringSessionState_);
+            refreshExternalFileSnapshot(sessionId);
+        },
         [this, sessionId, workflowId, page]() {
             const int idx = store_->sessionIndex(sessionId);
             if (idx < 0) return;
             updateSessionTab(idx);
+            if (!TabSessionStore::taskRunning(store_->at(idx))) {
+                refreshExternalFileSnapshot(sessionId);
+            }
             if (idx == store_->activeSessionIndex() && menuBinder_) {
                 menuBinder_->setViewActions(workflowId, page);
             }
         },
         [this, sessionId]() {
             const int idx = store_->sessionIndex(sessionId);
-            if (idx >= 0) updateSessionTab(idx);
+            if (idx >= 0) {
+                updateSessionTab(idx);
+                if (!TabSessionStore::pageHasUnsavedEdits(store_->at(idx))) {
+                    refreshExternalFileSnapshot(sessionId);
+                }
+            }
         });
+    refreshExternalFileSnapshot(sessionId);
+}
+
+void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
+{
+    if (!externalChangeBanner_ || sessionId.isEmpty()) return;
+    const int idx = store_->sessionIndex(sessionId);
+    if (idx < 0 || idx >= store_->count()) return;
+    const auto& s = store_->at(idx);
+    if (!s.page || TabSessionStore::taskRunning(s)) return;
+    const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+    externalChangeBanner_->recordSnapshot(sessionId, workflowfactory::visibleSessionPaths(s.workflowId, st));
+}
+
+bool CompareWindow::checkActiveExternalChanges()
+{
+    if (!externalChangeBanner_ || !isOnWorkflowPage()) return false;
+    const int idx = store_->activeSessionIndex();
+    if (idx < 0 || idx >= store_->count()) return false;
+    const auto& s = store_->at(idx);
+    if (!s.page || TabSessionStore::taskRunning(s)) return false;
+    const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+    return externalChangeBanner_->checkSession(
+        s.sessionId,
+        workflowfactory::visibleSessionPaths(s.workflowId, st),
+        TabSessionStore::pageHasUnsavedEdits(s));
 }
 
 void CompareWindow::updateSessionTab(int index)
@@ -725,6 +779,7 @@ void CompareWindow::closeSession(int index)
     sessionTabs_->removeTab(index);
     synchronizingSessionTabs_ = false;
     if (childNav_) childNav_->detachChildren(session.sessionId);
+    if (externalChangeBanner_) externalChangeBanner_->clearSession(session.sessionId);
     if (session.page) {
         if (menuBinder_) menuBinder_->clearClassicMenuBar();
         workflowStack_->removeWidget(session.page);

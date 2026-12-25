@@ -3,6 +3,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QVector>
 #include <QtGlobal>
 
 namespace textcodec {
@@ -12,9 +13,28 @@ enum class Encoding {
     Utf8Bom,
     Utf16Le,
     Utf16Be,
+    Utf32Le,
+    Utf32Be,
     Gb18030,
+    ShiftJis,
+    Big5,
+    EucKr,
+    Iso8859_1,
     Windows1252
 };
+
+struct EncodingMenuChoice {
+    const char* label;
+    const char* key;
+    const char* menuTag;
+};
+
+const QVector<EncodingMenuChoice>& encodingMenuChoices();
+int codeUnitBytes(Encoding enc);
+quint32 readWideCodeUnit(const char* bytes, Encoding enc);
+bool canEncodeLosslessly(const QString& value,
+                         Encoding enc,
+                         QChar* firstUnrepresentable = nullptr);
 
 QString encodingName(Encoding enc);
 QString encodingKey(Encoding enc);

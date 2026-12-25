@@ -591,7 +591,13 @@ bool CompareWindow::event(QEvent* event)
 void CompareWindow::changeEvent(QEvent* event)
 {
     QMainWindow::changeEvent(event);
-    if (event && event->type() == QEvent::WindowStateChange && titleBar_) titleBar_->setMaximized(isMaximized());
+    if (!event) return;
+    if (event->type() == QEvent::WindowStateChange && titleBar_) titleBar_->setMaximized(isMaximized());
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
+        QTimer::singleShot(120, this, [this]() {
+            if (isActiveWindow()) checkActiveExternalChanges();
+        });
+    }
 }
 
 bool CompareWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)

@@ -169,6 +169,64 @@ int main(int argc, char* argv[])
                          && readFile(path) == loneTrail,
                          "truncated trailing multi-byte sequence should be rejected without losing bytes");
 
+    // v7.9.0 Batch 2A: Extended encodings (Shift-JIS, Big5, EUC-KR, ISO-8859-1, UTF-32 LE/BE)
+    // and safe lossless writeback for Windows-1252 (with lossy-char guard)
+    {
+        struct EncRoundtrip {
+            const char* key;
+            textcodec::Encoding expectedEnc;
+            QString sample;
+        };
+        const QVector<EncRoundtrip> cases = {
+            {"shift-jis", textcodec::Encoding::ShiftJis, QString::fromUtf8("日本語テスト\nShift-JIS 123\n")},
+            {"big5", textcodec::Encoding::Big5, QString::fromUtf8("繁體中文測試\nBig5 456\n")},
+            {"euc-kr", textcodec::Encoding::EucKr, QString::fromUtf8("한국어 테스트\nEUC-KR 789\n")},
+            {"iso-8859-1", textcodec::Encoding::Iso8859_1, QString::fromUtf8("café résumé\nLatin1\n")},
+            {"utf-32le", textcodec::Encoding::Utf32Le, QString::fromUtf8("UTF-32 LE 你好 😀\n")},
+            {"utf-32be", textcodec::Encoding::Utf32Be, QString::fromUtf8("UTF-32 BE 世界 🚀\n")},
+        };
+        for (const auto& c : cases) {
+            const bool isUtf32 = (c.expectedEnc == textcodec::Encoding::Utf32Le
+                                  || c.expectedEnc == textcodec::Encoding::Utf32Be);
+            const QByteArray raw = textcodec::encodeText(c.sample, c.expectedEnc, isUtf32, QByteArray("\n"));
+            const QString encPath = directory.filePath(QStringLiteral("rt_%1.txt").arg(QString::fromLatin1(c.key)));
+            failures += !require(writeFile(encPath, raw), "extended encoding fixture write");
+            textedit::TextDocumentSnapshot rtSnap;
+            QString rtErr;
+            const QString overrideKey = isUtf32 ? QString() : QString::fromLatin1(c.key);
+            failures += !require(textedit::loadTextDocument(encPath, 4096, &rtSnap, &rtErr, overrideKey)
+                                     && rtSnap.encoding == c.expectedEnc
+                                     && rtSnap.text == c.sample,
+                                 "extended encoding should load and decode accurately (including auto-detected UTF-32 BOM)");
+            const QString edited = c.sample + QStringLiteral("tail\n");
+            failures += !require(textedit::saveTextDocument(&rtSnap, edited, &rtErr)
+                                     && readFile(encPath) == textcodec::encodeText(edited, c.expectedEnc, isUtf32, QByteArray("\n")),
+                                 "extended encoding should save back losslessly preserving original encoding");
+        }
+
+        // Windows-1252 lossless edit + unrepresentable character rejection
+        const QString winPath = directory.filePath(QStringLiteral("win1252_edit.txt"));
+        const QString winOriginal = QString::fromUtf8("Price: €100 — naïve\r\n");
+        const QByteArray winRaw = textcodec::encodeText(winOriginal, textcodec::Encoding::Windows1252, false, QByteArray("\r\n"));
+        failures += !require(writeFile(winPath, winRaw), "write Windows-1252 fixture");
+        textedit::TextDocumentSnapshot winSnap;
+        QString winErr;
+        failures += !require(textedit::loadTextDocument(winPath, 4096, &winSnap, &winErr, QStringLiteral("windows-1252"))
+                                 && winSnap.encoding == textcodec::Encoding::Windows1252
+                                 && winSnap.text == winOriginal,
+                             "Windows-1252 file should load cleanly for editing");
+        const QString winEdited = QString::fromUtf8("Price: €250 — résumé\r\n");
+        failures += !require(textedit::saveTextDocument(&winSnap, winEdited, &winErr)
+                                 && readFile(winPath) == textcodec::encodeText(winEdited, textcodec::Encoding::Windows1252, false, QByteArray("\r\n")),
+                             "Windows-1252 lossless edit must save back preserving CP1252 bytes and CRLF");
+        const QByteArray beforeBadSave = readFile(winPath);
+        QString lossyErr;
+        failures += !require(!textedit::saveTextDocument(&winSnap, winEdited + QString::fromUtf8("中文不可表示"), &lossyErr)
+                                 && lossyErr.contains(QString::fromUtf8("无法无损表示"))
+                                 && readFile(winPath) == beforeBadSave,
+                             "Windows-1252 save must reject unrepresentable CJK characters without corrupting file");
+    }
+
     if (failures == 0) std::cout << "All text edit file tests passed" << std::endl;
     return failures == 0 ? 0 : 1;
 }

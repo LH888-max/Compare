@@ -49,24 +49,102 @@ QByteArray encodeUtf16(const QString& value, bool bigEndian, bool hasBom)
     return out;
 }
 
-bool isValidGb18030(const QByteArray& bytes, bool allowTruncatedTail, QString* decoded = nullptr)
+QString decodeUtf32(const QByteArray& bytes, bool bigEndian)
 {
-    QTextCodec* codec = QTextCodec::codecForName("GB18030");
-    if (!codec) {
-        return false;
+    const int count = bytes.size() / 4;
+    QString out;
+    out.reserve(count);
+    const unsigned char* src = reinterpret_cast<const unsigned char*>(bytes.constData());
+    for (int i = 0; i < count; ++i) {
+        const int o = i * 4;
+        const quint32 cp = bigEndian
+            ? ((quint32(src[o]) << 24) | (quint32(src[o + 1]) << 16) | (quint32(src[o + 2]) << 8) | quint32(src[o + 3]))
+            : (quint32(src[o]) | (quint32(src[o + 1]) << 8) | (quint32(src[o + 2]) << 16) | (quint32(src[o + 3]) << 24));
+        if (cp <= 0xFFFFu) {
+            out.append(QChar(static_cast<ushort>(cp)));
+        } else if (cp <= 0x10FFFFu) {
+            const quint32 v = cp - 0x10000u;
+            out.append(QChar(static_cast<ushort>(0xD800u + (v >> 10))));
+            out.append(QChar(static_cast<ushort>(0xDC00u + (v & 0x3FFu))));
+        } else {
+            out.append(QChar(0xFFFD));
+        }
     }
+    return out;
+}
+
+QByteArray encodeUtf32(const QString& value, bool bigEndian, bool hasBom)
+{
+    QByteArray out;
+    out.reserve((hasBom ? 4 : 0) + value.size() * 4);
+    if (hasBom) {
+        out.append(bigEndian ? QByteArray("\x00\x00\xFE\xFF", 4) : QByteArray("\xFF\xFE\x00\x00", 4));
+    }
+    const QChar* src = value.constData();
+    const int count = value.size();
+    for (int i = 0; i < count; ++i) {
+        quint32 cp = src[i].unicode();
+        if (QChar::isHighSurrogate(cp) && i + 1 < count && QChar::isLowSurrogate(src[i + 1].unicode())) {
+            cp = QChar::surrogateToUcs4(src[i], src[i + 1]);
+            ++i;
+        }
+        if (bigEndian) {
+            out.append(static_cast<char>((cp >> 24) & 0xFFu));
+            out.append(static_cast<char>((cp >> 16) & 0xFFu));
+            out.append(static_cast<char>((cp >> 8) & 0xFFu));
+            out.append(static_cast<char>(cp & 0xFFu));
+        } else {
+            out.append(static_cast<char>(cp & 0xFFu));
+            out.append(static_cast<char>((cp >> 8) & 0xFFu));
+            out.append(static_cast<char>((cp >> 16) & 0xFFu));
+            out.append(static_cast<char>((cp >> 24) & 0xFFu));
+        }
+    }
+    return out;
+}
+
+QString decodeIso8859_1(const QByteArray& bytes)
+{
+    return QString::fromLatin1(bytes.constData(), bytes.size());
+}
+
+QByteArray encodeIso8859_1(const QString& value)
+{
+    QByteArray out;
+    out.reserve(value.size());
+    for (const QChar ch : value) {
+        const ushort u = ch.unicode();
+        out.append(u <= 0xFFu ? static_cast<char>(u) : '?');
+    }
+    return out;
+}
+
+const char* qtCodecName(Encoding enc)
+{
+    switch (enc) {
+    case Encoding::Gb18030: return "GB18030";
+    case Encoding::ShiftJis: return "Shift-JIS";
+    case Encoding::Big5: return "Big5";
+    case Encoding::EucKr: return "EUC-KR";
+    default: return nullptr;
+    }
+}
+
+bool isValidByCodec(const char* name, const QByteArray& bytes, bool allowTruncatedTail, QString* decoded = nullptr)
+{
+    QTextCodec* codec = QTextCodec::codecForName(name);
+    if (!codec) return false;
     QTextCodec::ConverterState state;
     const QString result = codec->toUnicode(bytes.constData(), bytes.size(), &state);
-    if (state.invalidChars != 0) {
-        return false;
-    }
-    if (!allowTruncatedTail && state.remainingChars != 0) {
-        return false;
-    }
-    if (decoded) {
-        *decoded = result;
-    }
+    if (state.invalidChars != 0) return false;
+    if (!allowTruncatedTail && state.remainingChars != 0) return false;
+    if (decoded) *decoded = result;
     return true;
+}
+
+bool isValidGb18030(const QByteArray& bytes, bool allowTruncatedTail, QString* decoded = nullptr)
+{
+    return isValidByCodec("GB18030", bytes, allowTruncatedTail, decoded);
 }
 
 QString decodeWindows1252(const QByteArray& bytes)
@@ -115,13 +193,119 @@ QByteArray encodeWindows1252(const QString& value)
 
 } // namespace
 
+const QVector<EncodingMenuChoice>& encodingMenuChoices()
+{
+    static const QVector<EncodingMenuChoice> kChoices = {
+        {"自动检测", "", "Auto"},
+        {"UTF-8", "utf-8", "Utf8"},
+        {"UTF-8 (BOM)", "utf-8-bom", "Utf8Bom"},
+        {"GB18030 / GBK", "gb18030", "Gb18030"},
+        {"Shift-JIS (日文)", "shift-jis", "ShiftJis"},
+        {"Big5 (繁体中文)", "big5", "Big5"},
+        {"EUC-KR (韩文)", "euc-kr", "EucKr"},
+        {"Windows-1252", "windows-1252", "Win1252"},
+        {"ISO-8859-1 (Latin-1)", "iso-8859-1", "Iso88591"},
+        {"UTF-16 LE", "utf-16le", "Utf16Le"},
+        {"UTF-16 BE", "utf-16be", "Utf16Be"},
+        {"UTF-32 LE", "utf-32le", "Utf32Le"},
+        {"UTF-32 BE", "utf-32be", "Utf32Be"},
+    };
+    return kChoices;
+}
+
+int codeUnitBytes(Encoding enc)
+{
+    if (enc == Encoding::Utf16Le || enc == Encoding::Utf16Be) return 2;
+    if (enc == Encoding::Utf32Le || enc == Encoding::Utf32Be) return 4;
+    return 1;
+}
+
+quint32 readWideCodeUnit(const char* bytes, Encoding enc)
+{
+    const auto* u = reinterpret_cast<const unsigned char*>(bytes);
+    if (enc == Encoding::Utf16Le) return quint32(u[0]) | (quint32(u[1]) << 8);
+    if (enc == Encoding::Utf16Be) return (quint32(u[0]) << 8) | quint32(u[1]);
+    if (enc == Encoding::Utf32Le) return quint32(u[0]) | (quint32(u[1]) << 8) | (quint32(u[2]) << 16) | (quint32(u[3]) << 24);
+    if (enc == Encoding::Utf32Be) return (quint32(u[0]) << 24) | (quint32(u[1]) << 16) | (quint32(u[2]) << 8) | quint32(u[3]);
+    return quint32(u[0]);
+}
+
+bool canEncodeLosslessly(const QString& value, Encoding enc, QChar* firstUnrepresentable)
+{
+    switch (enc) {
+    case Encoding::Utf8:
+    case Encoding::Utf8Bom:
+    case Encoding::Utf16Le:
+    case Encoding::Utf16Be:
+    case Encoding::Utf32Le:
+    case Encoding::Utf32Be:
+        return true;
+    case Encoding::Iso8859_1:
+        for (const QChar ch : value) {
+            if (ch.unicode() > 0xFFu) {
+                if (firstUnrepresentable) *firstUnrepresentable = ch;
+                return false;
+            }
+        }
+        return true;
+    case Encoding::Windows1252: {
+        static constexpr ushort kCp1252High[32] = {
+            0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+            0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
+            0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+            0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178
+        };
+        for (const QChar ch : value) {
+            const ushort u = ch.unicode();
+            if (u < 0x80u || (u >= 0xA0u && u <= 0xFFu)) continue;
+            bool ok = false;
+            for (int k = 0; k < 32; ++k) {
+                if (kCp1252High[k] == u) { ok = true; break; }
+            }
+            if (!ok) {
+                if (firstUnrepresentable) *firstUnrepresentable = ch;
+                return false;
+            }
+        }
+        return true;
+    }
+    case Encoding::Gb18030:
+    case Encoding::ShiftJis:
+    case Encoding::Big5:
+    case Encoding::EucKr: {
+        const char* cname = qtCodecName(enc);
+        QTextCodec* codec = cname ? QTextCodec::codecForName(cname) : nullptr;
+        if (!codec) return false;
+        QTextCodec::ConverterState state;
+        codec->fromUnicode(value.constData(), value.size(), &state);
+        if (state.invalidChars == 0) return true;
+        if (firstUnrepresentable) {
+            for (const QChar ch : value) {
+                if (!codec->canEncode(ch)) {
+                    *firstUnrepresentable = ch;
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+    }
+    return true;
+}
+
 QString encodingName(Encoding enc)
 {
     switch (enc) {
     case Encoding::Utf8Bom: return QStringLiteral("UTF-8 BOM");
     case Encoding::Utf16Le: return QStringLiteral("UTF-16 LE");
     case Encoding::Utf16Be: return QStringLiteral("UTF-16 BE");
+    case Encoding::Utf32Le: return QStringLiteral("UTF-32 LE");
+    case Encoding::Utf32Be: return QStringLiteral("UTF-32 BE");
     case Encoding::Gb18030: return QStringLiteral("GB18030");
+    case Encoding::ShiftJis: return QStringLiteral("Shift-JIS");
+    case Encoding::Big5: return QStringLiteral("Big5");
+    case Encoding::EucKr: return QStringLiteral("EUC-KR");
+    case Encoding::Iso8859_1: return QStringLiteral("ISO-8859-1");
     case Encoding::Windows1252: return QStringLiteral("Windows-1252");
     case Encoding::Utf8:
     default:
@@ -135,7 +319,13 @@ QString encodingKey(Encoding enc)
     case Encoding::Utf8Bom: return QStringLiteral("utf-8-bom");
     case Encoding::Utf16Le: return QStringLiteral("utf-16le");
     case Encoding::Utf16Be: return QStringLiteral("utf-16be");
+    case Encoding::Utf32Le: return QStringLiteral("utf-32le");
+    case Encoding::Utf32Be: return QStringLiteral("utf-32be");
     case Encoding::Gb18030: return QStringLiteral("gb18030");
+    case Encoding::ShiftJis: return QStringLiteral("shift-jis");
+    case Encoding::Big5: return QStringLiteral("big5");
+    case Encoding::EucKr: return QStringLiteral("euc-kr");
+    case Encoding::Iso8859_1: return QStringLiteral("iso-8859-1");
     case Encoding::Windows1252: return QStringLiteral("windows-1252");
     case Encoding::Utf8:
     default:
@@ -163,12 +353,35 @@ bool parseEncodingName(const QString& key, Encoding* enc)
         if (enc) *enc = Encoding::Utf16Be;
         return true;
     }
+    if (k == QLatin1String("utf-32le") || k == QLatin1String("utf-32 le") || k == QLatin1String("utf32le")) {
+        if (enc) *enc = Encoding::Utf32Le;
+        return true;
+    }
+    if (k == QLatin1String("utf-32be") || k == QLatin1String("utf-32 be") || k == QLatin1String("utf32be")) {
+        if (enc) *enc = Encoding::Utf32Be;
+        return true;
+    }
     if (k == QLatin1String("gb18030") || k == QLatin1String("gbk") || k == QLatin1String("gb2312")) {
         if (enc) *enc = Encoding::Gb18030;
         return true;
     }
-    if (k == QLatin1String("windows-1252") || k == QLatin1String("cp1252") || k == QLatin1String("latin1")
-        || k == QLatin1String("iso-8859-1") || k == QLatin1String("ansi")) {
+    if (k == QLatin1String("shift-jis") || k == QLatin1String("shift_jis") || k == QLatin1String("sjis") || k == QLatin1String("cp932")) {
+        if (enc) *enc = Encoding::ShiftJis;
+        return true;
+    }
+    if (k == QLatin1String("big5") || k == QLatin1String("cp950")) {
+        if (enc) *enc = Encoding::Big5;
+        return true;
+    }
+    if (k == QLatin1String("euc-kr") || k == QLatin1String("euckr") || k == QLatin1String("cp949")) {
+        if (enc) *enc = Encoding::EucKr;
+        return true;
+    }
+    if (k == QLatin1String("iso-8859-1") || k == QLatin1String("iso8859-1") || k == QLatin1String("latin1")) {
+        if (enc) *enc = Encoding::Iso8859_1;
+        return true;
+    }
+    if (k == QLatin1String("windows-1252") || k == QLatin1String("cp1252") || k == QLatin1String("ansi")) {
         if (enc) *enc = Encoding::Windows1252;
         return true;
     }
@@ -189,7 +402,14 @@ int bomLength(const QByteArray& sample, Encoding enc)
     if (enc == Encoding::Utf8Bom && sample.startsWith(QByteArray("\xEF\xBB\xBF", 3))) {
         return 3;
     }
-    if (enc == Encoding::Utf16Le && sample.startsWith(QByteArray("\xFF\xFE", 2))) {
+    if (enc == Encoding::Utf32Le && sample.startsWith(QByteArray("\xFF\xFE\x00\x00", 4))) {
+        return 4;
+    }
+    if (enc == Encoding::Utf32Be && sample.startsWith(QByteArray("\x00\x00\xFE\xFF", 4))) {
+        return 4;
+    }
+    if (enc == Encoding::Utf16Le && sample.startsWith(QByteArray("\xFF\xFE", 2))
+        && !(sample.size() >= 4 && sample.at(2) == '\0' && sample.at(3) == '\0')) {
         return 2;
     }
     if (enc == Encoding::Utf16Be && sample.startsWith(QByteArray("\xFE\xFF", 2))) {
@@ -234,11 +454,23 @@ bool detectEncoding(const QByteArray& sample,
         if (hasBom) *hasBom = true;
         return true;
     }
-    if (sample.startsWith(QByteArray("\xFF\xFE", 2))) {
-        // Avoid misidentifying UTF-32 LE BOM (\xFF\xFE\x00\x00)
-        if (sample.size() >= 4 && sample.at(2) == '\0' && sample.at(3) == '\0') {
+    if (sample.startsWith(QByteArray("\xFF\xFE\x00\x00", 4))) {
+        if (!isPrefixSample && ((sample.size() - 4) % 4) != 0) {
             return false;
         }
+        if (enc) *enc = Encoding::Utf32Le;
+        if (hasBom) *hasBom = true;
+        return true;
+    }
+    if (sample.startsWith(QByteArray("\x00\x00\xFE\xFF", 4))) {
+        if (!isPrefixSample && ((sample.size() - 4) % 4) != 0) {
+            return false;
+        }
+        if (enc) *enc = Encoding::Utf32Be;
+        if (hasBom) *hasBom = true;
+        return true;
+    }
+    if (sample.startsWith(QByteArray("\xFF\xFE", 2))) {
         if (!isPrefixSample && ((sample.size() - 2) % 2) != 0) {
             return false;
         }
@@ -380,6 +612,12 @@ bool decodeBytes(const QByteArray& raw,
     case Encoding::Utf16Be:
         decoded = decodeUtf16(payload, true);
         break;
+    case Encoding::Utf32Le:
+        decoded = decodeUtf32(payload, false);
+        break;
+    case Encoding::Utf32Be:
+        decoded = decodeUtf32(payload, true);
+        break;
     case Encoding::Gb18030:
         if (!isValidGb18030(payload, false, &decoded)) {
             if (error) {
@@ -387,6 +625,19 @@ bool decodeBytes(const QByteArray& raw,
             }
             return false;
         }
+        break;
+    case Encoding::ShiftJis:
+    case Encoding::Big5:
+    case Encoding::EucKr:
+        if (!isValidByCodec(qtCodecName(detected), payload, false, &decoded)) {
+            if (error) {
+                *error = trText("无法按 %1 解码文本文件，请确认文件编码或检查字节完整性。").arg(encodingName(detected));
+            }
+            return false;
+        }
+        break;
+    case Encoding::Iso8859_1:
+        decoded = decodeIso8859_1(payload);
         break;
     case Encoding::Windows1252:
         decoded = decodeWindows1252(payload);
@@ -426,11 +677,20 @@ QString decodeLine(const QByteArray& bytes, Encoding enc)
         return decodeUtf16(bytes, false);
     case Encoding::Utf16Be:
         return decodeUtf16(bytes, true);
+    case Encoding::Utf32Le:
+        return decodeUtf32(bytes, false);
+    case Encoding::Utf32Be:
+        return decodeUtf32(bytes, true);
     case Encoding::Gb18030:
-        if (QTextCodec* codec = QTextCodec::codecForName("GB18030")) {
+    case Encoding::ShiftJis:
+    case Encoding::Big5:
+    case Encoding::EucKr:
+        if (QTextCodec* codec = QTextCodec::codecForName(qtCodecName(enc))) {
             return codec->toUnicode(bytes);
         }
         return QString::fromLocal8Bit(bytes);
+    case Encoding::Iso8859_1:
+        return decodeIso8859_1(bytes);
     case Encoding::Windows1252:
         return decodeWindows1252(bytes);
     case Encoding::Utf8:
@@ -464,11 +724,20 @@ QByteArray encodeText(const QString& value,
         return encodeUtf16(normalized, false, hasBom);
     case Encoding::Utf16Be:
         return encodeUtf16(normalized, true, hasBom);
+    case Encoding::Utf32Le:
+        return encodeUtf32(normalized, false, hasBom);
+    case Encoding::Utf32Be:
+        return encodeUtf32(normalized, true, hasBom);
     case Encoding::Gb18030:
-        if (QTextCodec* codec = QTextCodec::codecForName("GB18030")) {
+    case Encoding::ShiftJis:
+    case Encoding::Big5:
+    case Encoding::EucKr:
+        if (QTextCodec* codec = QTextCodec::codecForName(qtCodecName(enc))) {
             return codec->fromUnicode(normalized);
         }
         return normalized.toLocal8Bit();
+    case Encoding::Iso8859_1:
+        return encodeIso8859_1(normalized);
     case Encoding::Windows1252:
         return encodeWindows1252(normalized);
     case Encoding::Utf8:

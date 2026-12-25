@@ -332,7 +332,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
             }
         }
 
-        detail::pairScannedBatches(&leftBatch, &rightBatch, &workspace);
+        detail::pairScannedBatches(&leftBatch, &rightBatch, &workspace, options.ignoreFolderStructure);
     }
 
     if (!alignMatcher.isEmpty()) {

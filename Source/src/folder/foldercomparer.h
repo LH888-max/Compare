@@ -151,6 +151,7 @@ struct FolderCompareOptions {
     AttributeFilter attributeFilter;
     std::shared_ptr<FolderScanCache> scanCache;
     bool bypassScanCache = false;
+    bool ignoreFolderStructure = false;
 };
 
 struct DirectorySummary {

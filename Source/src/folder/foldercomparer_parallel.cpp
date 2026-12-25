@@ -713,7 +713,8 @@ bool enumerateSideParallel(const QString& rootPath,
 
 void pairScannedBatches(ScannedBatch* leftBatch,
                         ScannedBatch* rightBatch,
-                        PairedWorkspace* ws)
+                        PairedWorkspace* ws,
+                        bool ignoreFolderStructure)
 {
     if (!ws) return;
     ws->entries.clear();
@@ -723,6 +724,62 @@ void pairScannedBatches(ScannedBatch* leftBatch,
     const int leftCount = leftBatch ? leftBatch->items.size() : 0;
     const int rightCount = rightBatch ? rightBatch->items.size() : 0;
     if (leftCount == 0 && rightCount == 0) return;
+
+    if (ignoreFolderStructure) {
+        const auto flatKeyFor = [](const QString& relPath) {
+            const QString norm = QDir::fromNativeSeparators(relPath);
+            const int slash = norm.lastIndexOf(QLatin1Char('/'));
+            const QString fileName = slash >= 0 ? norm.mid(slash + 1) : norm;
+            return fileName.toCaseFolded();
+        };
+        QHash<QString, QVector<int>> leftSlots;
+        ws->entries.reserve(leftCount);
+        ws->flags.reserve(leftCount);
+        if (leftBatch) {
+            for (ScannedItem& item : leftBatch->items) {
+                if ((item.flags & ScanIsDirectory) != 0) continue;
+                const QString key = flatKeyFor(item.relativePath);
+                const int targetIdx = ws->entries.size();
+                ws->entries.append(FolderEntry());
+                ws->flags.append(0u);
+                applyItemSideToEntry(item, leftBatch->extras, true, targetIdx,
+                                     ws->entries[targetIdx], ws->flags[targetIdx], ws->rare);
+                leftSlots[key].append(targetIdx);
+            }
+            leftBatch->clear();
+        }
+        if (rightBatch && !rightBatch->items.isEmpty()) {
+            QHash<QString, int> usedSlotCursor;
+            for (ScannedItem& item : rightBatch->items) {
+                if ((item.flags & ScanIsDirectory) != 0) continue;
+                const QString key = flatKeyFor(item.relativePath);
+                int targetIdx = -1;
+                auto it = leftSlots.find(key);
+                if (it != leftSlots.end()) {
+                    const int cursor = usedSlotCursor.value(key, 0);
+                    if (cursor < it->size()) {
+                        targetIdx = it->at(cursor);
+                        usedSlotCursor.insert(key, cursor + 1);
+                    }
+                }
+                const bool pairedExisting = (targetIdx >= 0);
+                const QString rightRel = item.relativePath;
+                if (!pairedExisting) {
+                    targetIdx = ws->entries.size();
+                    ws->entries.append(FolderEntry());
+                    ws->flags.append(0u);
+                }
+                applyItemSideToEntry(item, rightBatch->extras, false, targetIdx,
+                                     ws->entries[targetIdx], ws->flags[targetIdx], ws->rare);
+                if (pairedExisting
+                    && QString::compare(ws->entries[targetIdx].relativePath, rightRel, Qt::CaseInsensitive) != 0) {
+                    ws->entries[targetIdx].rightRelativePath = rightRel;
+                }
+            }
+            rightBatch->clear();
+        }
+        return;
+    }
 
     const size_t tableCap = nextPowerOfTwo(static_cast<size_t>(qMax(16, leftCount * 2)));
     const size_t mask = tableCap - 1u;

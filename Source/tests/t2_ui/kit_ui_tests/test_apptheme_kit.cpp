@@ -4,6 +4,7 @@
 #include "diffoverviewwidget.h"
 #include "dropoverlay.h"
 #include "emptystateoverlay.h"
+#include "externalchangebanner.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
@@ -23,6 +24,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTabBar>
@@ -575,6 +577,53 @@ private slots:
         const auto regDark = apptheme::regionHighlightColors(true, false);
         QVERIFY(regLight.first.isValid() && regLight.second.alpha() > 0);
         QVERIFY(regDark.first.isValid() && regDark.second.alpha() > 0);
+
+        // v7.9.0 Batch 2C: ExternalChangeBanner detect -> dismiss -> re-detect -> reload cycle
+        QTemporaryDir extDir;
+        QVERIFY(extDir.isValid());
+        const QString fPath = extDir.filePath(QStringLiteral("watched.txt"));
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("v1");
+        }
+        ExternalChangeBanner banner(&host);
+        QString reloadedSid;
+        connect(&banner, &ExternalChangeBanner::reloadRequested, this, [&](const QString& sid) {
+            reloadedSid = sid;
+        });
+        banner.recordSnapshot(QStringLiteral("s1"), {fPath});
+        QVERIFY(!banner.checkSession(QStringLiteral("s1"), {fPath}, false));
+        QVERIFY(!banner.isVisible());
+
+        // External modification (different size guarantees stamp change regardless of FS mtime granularity)
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("v2-modified-externally");
+        }
+        QVERIFY(banner.checkSession(QStringLiteral("s1"), {fPath}, false));
+        QVERIFY(banner.isVisible());
+
+        // Dismiss -> must stay hidden for the same external state
+        auto* dismissBtn = banner.findChild<QPushButton*>(QStringLiteral("externalChangeDismissButton"));
+        auto* reloadBtn = banner.findChild<QPushButton*>(QStringLiteral("externalChangeReloadButton"));
+        QVERIFY(dismissBtn && reloadBtn);
+        dismissBtn->click();
+        QVERIFY(!banner.isVisible());
+        QVERIFY(!banner.checkSession(QStringLiteral("s1"), {fPath}, false));
+
+        // Second external modification -> banner must resurface, Reload emits reloadRequested
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("v3-modified-again-longer");
+        }
+        QVERIFY(banner.checkSession(QStringLiteral("s1"), {fPath}, true));
+        QVERIFY(banner.isVisible());
+        reloadBtn->click();
+        QVERIFY(!banner.isVisible());
+        QCOMPARE(reloadedSid, QStringLiteral("s1"));
     }
 };
 

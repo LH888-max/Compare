@@ -159,6 +159,12 @@ public:
     Q_INVOKABLE bool applyQuickExclude(const QString& pattern);
     Q_INVOKABLE bool beginInlineRename(int row, bool onRight);
     Q_INVOKABLE bool handleCrossSideDrop(int sourceSide, int targetSide, bool moveAction);
+    Q_INVOKABLE void setIgnoreFolderStructure(bool enabled);
+    Q_INVOKABLE bool ignoreFolderStructure() const;
+    Q_INVOKABLE bool transferSelectedToExternalFolder(const QString& destFolder,
+                                                      bool moveAction,
+                                                      bool rightSide,
+                                                      bool keepStructure);
     void refreshSelectedSubset();
     bool refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels);
     bool exportCascadeHtmlReportTo(const QString& path, QString* error = nullptr) const;
@@ -214,6 +220,7 @@ private:
     QCheckBox* exactCheck_ = nullptr;
     QCheckBox* hiddenCheck_ = nullptr;
     QCheckBox* emptyDirsCheck_ = nullptr;
+    QCheckBox* ignoreFolderStructureCheck_ = nullptr;
     QCheckBox* modifiedTimeCheck_ = nullptr;
     QCheckBox* ignoreDstCheck_ = nullptr;
     QCheckBox* rulesCompareCheck_ = nullptr;

@@ -177,6 +177,9 @@ QJsonObject FolderSessionCodec::sessionState() const
     if (ui_.quickFilterEdit && !ui_.quickFilterEdit->text().isEmpty()) {
         state.insert(QStringLiteral("folderQuickFilter"), ui_.quickFilterEdit->text());
     }
+    if (ui_.ignoreFolderStructureCheck && ui_.ignoreFolderStructureCheck->isChecked()) {
+        state.insert(QStringLiteral("folderIgnoreStructure"), true);
+    }
     if (ui_.syncPanel && ui_.syncPanel->syncOperationIndex() > 0) {
         state.insert(QStringLiteral("folderSyncOperation"), ui_.syncPanel->syncOperationIndex());
     }
@@ -223,6 +226,9 @@ bool FolderSessionCodec::restoreState(const QJsonObject& state,
     if (ui_.syncPanel) ui_.syncPanel->setBackupBeforeOverwrite(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode));
     if (ui_.modifiedTimeToleranceSpin) ui_.modifiedTimeToleranceSpin->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt(2));
     if (ui_.quickFilterEdit) ui_.quickFilterEdit->setText(state.value(QStringLiteral("folderQuickFilter")).toString());
+    if (ui_.ignoreFolderStructureCheck) {
+        ui_.ignoreFolderStructureCheck->setChecked(state.value(QStringLiteral("folderIgnoreStructure")).toBool(false));
+    }
     if (ui_.syncPanel && state.contains(QStringLiteral("folderSyncOperation"))) {
         ui_.syncPanel->setSyncOperationIndex(state.value(QStringLiteral("folderSyncOperation")).toInt(0));
     }
@@ -273,6 +279,7 @@ foldercompare::FolderCompareOptions FolderSessionCodec::buildCurrentCompareOptio
     options.attributeFilter = advancedFilter_.attributeFilter;
     options.scanCache = scanCache_;
     options.bypassScanCache = bypassScanCache;
+    options.ignoreFolderStructure = ui_.ignoreFolderStructureCheck && ui_.ignoreFolderStructureCheck->isChecked();
     options.alignmentOverrides = alignmentOverrides_;
     options.modifiedTimeToleranceSeconds = ui_.modifiedTimeToleranceSpin
         ? ui_.modifiedTimeToleranceSpin->value() : 2;

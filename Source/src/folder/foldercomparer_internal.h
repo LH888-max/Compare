@@ -96,7 +96,8 @@ bool enumerateSideParallel(const QString& rootPath,
                            bool* canceledOut);
 void pairScannedBatches(ScannedBatch* leftBatch,
                         ScannedBatch* rightBatch,
-                        PairedWorkspace* outWorkspace);
+                        PairedWorkspace* outWorkspace,
+                        bool ignoreFolderStructure = false);
 bool addSnapshotEntries(const QString& snapshotPath,
                         bool left,
                         const FolderCompareOptions& options,

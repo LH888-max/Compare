@@ -1073,6 +1073,55 @@ int main(int argc, char* argv[])
                 foldercompare::setFileReadOnly(subL, false);
             }
 #endif
+
+            // 8. v7.9.0 Batch 2B: Ignore Folder Structure (Flatten cross-directory pairing by filename)
+            {
+                const QString flLeft = directory.filePath(QStringLiteral("flat_left"));
+                const QString flRight = directory.filePath(QStringLiteral("flat_right"));
+                QDir().mkpath(flLeft + QStringLiteral("/alpha/nested"));
+                QDir().mkpath(flLeft + QStringLiteral("/dup1"));
+                QDir().mkpath(flLeft + QStringLiteral("/dup2"));
+                QDir().mkpath(flRight + QStringLiteral("/beta/deep"));
+                QDir().mkpath(flRight + QStringLiteral("/other"));
+                failures += !require(
+                    writeFile(flLeft + QStringLiteral("/alpha/nested/shared.txt"), "same-content")
+                        && writeFile(flRight + QStringLiteral("/beta/deep/shared.txt"), "same-content")
+                        && writeFile(flLeft + QStringLiteral("/alpha/changed.txt"), "left-v1")
+                        && writeFile(flRight + QStringLiteral("/other/changed.txt"), "right-v2")
+                        && writeFile(flLeft + QStringLiteral("/dup1/item.dat"), "d1")
+                        && writeFile(flLeft + QStringLiteral("/dup2/item.dat"), "d2")
+                        && writeFile(flRight + QStringLiteral("/other/item.dat"), "d1"),
+                    "flatten pairing fixtures");
+
+                foldercompare::FolderCompareOptions flatOpts;
+                flatOpts.compareContent = true;
+                flatOpts.compareModifiedTimes = false;
+                flatOpts.ignoreFolderStructure = true;
+                const auto flatRes = foldercompare::compareFolders(flLeft, flRight, flatOpts);
+                int equalShared = 0;
+                int diffChanged = 0;
+                int itemEntries = 0;
+                int pairedItems = 0;
+                for (const auto& e : flatRes.entries) {
+                    if (e.relativePath.endsWith(QStringLiteral("shared.txt"))
+                        && !e.leftPath.isEmpty() && !e.rightPath.isEmpty()
+                        && e.status == foldercompare::Equal) {
+                        ++equalShared;
+                    }
+                    if (e.relativePath.endsWith(QStringLiteral("changed.txt"))
+                        && !e.leftPath.isEmpty() && !e.rightPath.isEmpty()
+                        && e.status == foldercompare::Different) {
+                        ++diffChanged;
+                    }
+                    if (e.relativePath.endsWith(QStringLiteral("item.dat"))) {
+                        ++itemEntries;
+                        if (!e.leftPath.isEmpty() && !e.rightPath.isEmpty()) ++pairedItems;
+                    }
+                }
+                failures += !require(flatRes.ok && equalShared == 1 && diffChanged == 1
+                                         && itemEntries == 2 && pairedItems == 1,
+                                     "ignoreFolderStructure must pair same-named files across directories without dropping duplicates");
+            }
         }
     }
 

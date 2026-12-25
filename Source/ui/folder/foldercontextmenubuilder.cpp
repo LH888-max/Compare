@@ -3,6 +3,7 @@
 #include "folderresultmodel.h"
 #include "foldertreecontroller.h"
 #include "pairedresultview.h"
+#include "winhandle.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -16,6 +17,42 @@
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shlobj.h>
+#endif
+
+namespace {
+
+void invokeOpenWithDialog(QWidget* parentWidget, const QString& filePath)
+{
+    if (filePath.isEmpty() || !QFileInfo::exists(filePath)) return;
+#ifdef Q_OS_WIN
+    using OpenWithFn = HRESULT (WINAPI*)(HWND, const OPENASINFO*);
+    winraii::ScopedLibrary shell32 = winraii::ScopedLibrary::loadSystem(L"shell32.dll");
+    if (shell32) {
+        auto* fn = reinterpret_cast<OpenWithFn>(GetProcAddress(shell32.get(), "SHOpenWithDialog"));
+        if (fn) {
+            const std::wstring wpath = QDir::toNativeSeparators(filePath).toStdWString();
+            OPENASINFO info = {};
+            info.pcszFile = wpath.c_str();
+            info.oaifInFlags = OAIF_ALLOW_REGISTRATION | OAIF_EXEC;
+            const HWND hwnd = parentWidget && parentWidget->window()
+                ? reinterpret_cast<HWND>(parentWidget->window()->winId()) : nullptr;
+            fn(hwnd, &info);
+            return;
+        }
+    }
+    QProcess::startDetached(QStringLiteral("rundll32.exe"),
+                            {QStringLiteral("shell32.dll,OpenAs_RunDLL"),
+                             QDir::toNativeSeparators(filePath)});
+#else
+    Q_UNUSED(parentWidget);
+#endif
+}
+
+} // namespace
 
 using namespace foldercommon;
 
@@ -89,6 +126,20 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         connect(toLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.copyLeft) cb.copyLeft();
+        });
+        QAction* copyDirExtAct = menu.addAction(text("复制到外部文件夹..."));
+        copyDirExtAct->setObjectName(QStringLiteral("folderCopyToExternalAction"));
+        copyDirExtAct->setEnabled(!isBusy && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
+        connect(copyDirExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.copyToExternal) cb.copyToExternal(viewSide == 2);
+        });
+        QAction* moveDirExtAct = menu.addAction(text("移动到外部文件夹..."));
+        moveDirExtAct->setObjectName(QStringLiteral("folderMoveToExternalAction"));
+        moveDirExtAct->setEnabled(!isBusy && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
+        connect(moveDirExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.moveToExternal) cb.moveToExternal(viewSide == 2);
         });
         QString cleanDirRel = QDir::fromNativeSeparators(dirRel).trimmed();
         while (cleanDirRel.startsWith(QLatin1Char('/'))) cleanDirRel.remove(0, 1);
@@ -188,6 +239,22 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         ensureRowSelected(row);
         if (cb.moveLeft) cb.moveLeft();
     });
+    QAction* copyExtAct = menu.addAction(text("复制到外部文件夹..."));
+    copyExtAct->setObjectName(QStringLiteral("folderCopyToExternalAction"));
+    copyExtAct->setEnabled(!isBusy && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
+                                       || (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))));
+    connect(copyExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.copyToExternal) cb.copyToExternal(viewSide == 2);
+    });
+    QAction* moveExtAct = menu.addAction(text("移动到外部文件夹..."));
+    moveExtAct->setObjectName(QStringLiteral("folderMoveToExternalAction"));
+    moveExtAct->setEnabled(!isBusy && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
+                                       || (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))));
+    connect(moveExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.moveToExternal) cb.moveToExternal(viewSide == 2);
+    });
     QAction* delLeftAct = menu.addAction(text("删除左侧选中项..."));
     delLeftAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
     connect(delLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
@@ -237,6 +304,12 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     });
     const QString revealPath = (viewSide == 2 && !entry.rightPath.isEmpty())
         ? entry.rightPath : (!entry.leftPath.isEmpty() ? entry.leftPath : entry.rightPath);
+    QAction* openWithAct = menu.addAction(text("使用外部程序打开..."));
+    openWithAct->setObjectName(QStringLiteral("folderOpenWithAction"));
+    openWithAct->setEnabled(!revealPath.isEmpty() && !isVirtualPath(revealPath) && QFileInfo::exists(revealPath));
+    connect(openWithAct, &QAction::triggered, this, [pairedResults, revealPath]() {
+        invokeOpenWithDialog(pairedResults, revealPath);
+    });
     QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
     revealAct->setEnabled(!revealPath.isEmpty() && !isVirtualPath(revealPath));
     connect(revealAct, &QAction::triggered, this, [revealPath]() {
@@ -418,6 +491,15 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
     auto* rightNewerAct = new QAction(text("仅右侧较新"), shell);
     connect(rightNewerAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(7); });
 
+    auto* ignoreStructAct = new QAction(text("忽略文件夹结构（扁平对比）"), shell);
+    ignoreStructAct->setObjectName(QStringLiteral("folderIgnoreStructureAction"));
+    ignoreStructAct->setCheckable(true);
+    ignoreStructAct->setToolTip(text("忽略子目录层级，按纯文件名跨目录配对并扁平展示所有文件"));
+    connect(ignoreStructAct, &QAction::toggled, actionOwner, [cb](bool checked) {
+        if (cb.toggleIgnoreStructure) cb.toggleIgnoreStructure(checked);
+    });
+    outRefs->ignoreStructureAction = ignoreStructAct;
+
     shellCommands.view = {{text("全部"), nullptr, outRefs->filterActions[0]},
                           {text("差异"), nullptr, outRefs->filterActions[1]},
                           {text("相同"), nullptr, outRefs->filterActions[2]},
@@ -426,7 +508,9 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {QString(), nullptr, readErrAct},
                           {QString(), nullptr, leftNewerAct},
                           {QString(), nullptr, rightNewerAct},
-                          {text("结构"), c.structureButton}, {text("展开全部"), c.expandButton},
+                          {text("结构"), c.structureButton},
+                          {QString(), nullptr, ignoreStructAct},
+                          {text("展开全部"), c.expandButton},
                           {text("折叠全部"), c.collapseButton}, {text("刷新"), c.refreshButton},
                           {QString(), nullptr, refreshSelectedAction}};
     auto* advFilterMenuAct = new QAction(text("高级过滤（大小 / 日期 / 属性）..."), actionOwner);

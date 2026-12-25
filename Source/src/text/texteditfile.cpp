@@ -171,6 +171,22 @@ bool saveTextDocumentAs(const QString& path,
     if (snapshot->lineEnding.isEmpty()) {
         snapshot->lineEnding = QByteArray("\n");
     }
+    textcodec::Encoding effEnc = snapshot->encoding;
+    if (effEnc == textcodec::Encoding::Utf8 && snapshot->utf8Bom) {
+        effEnc = textcodec::Encoding::Utf8Bom;
+    } else if (effEnc == textcodec::Encoding::Utf8Bom && !snapshot->utf8Bom) {
+        effEnc = textcodec::Encoding::Utf8;
+    }
+    QChar badChar;
+    if (!textcodec::canEncodeLosslessly(value, effEnc, &badChar)) {
+        if (error) {
+            *error = text("当前文件编码（%1）无法无损表示字符「%2」（U+%3），为防止丢字已阻止写入；请先切换或另存为 UTF-8 编码。")
+                         .arg(textcodec::encodingName(effEnc))
+                         .arg(badChar)
+                         .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+        }
+        return false;
+    }
     const QByteArray data = encode(*snapshot, value);
     atomicwriter::FileSnapshot refreshed = *snapshot;
     if (!atomicwriter::writeBytes(path, data, nullptr, &refreshed, error)) {

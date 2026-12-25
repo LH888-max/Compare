@@ -143,6 +143,7 @@ struct LayoutControls {
     QPushButton* resumeOperationsButton = nullptr;
     QPushButton* discardRecoveryButton = nullptr;
     SessionRulesDialog* rulesDialog = nullptr;
+    QCheckBox* ignoreFolderStructureCheck = nullptr;
 };
 
 void configureControlDefaults(const LayoutControls& c);

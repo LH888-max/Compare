@@ -1416,6 +1416,88 @@ int main(int argc, char* argv[])
                              "minFileSizeBytes=50 must hide 5-byte small.txt while keeping 120-byte diff.txt");
     }
 
+    // --- v7.9.0 Batch 2B: Ignore Folder Structure (Flatten), Copy/Move to External Folder, Open With menu ---
+    {
+        QTemporaryDir b2Dir;
+        failures += !require(b2Dir.isValid(), "v7.9.0 Batch 2B temp dir");
+        const QString lRoot = b2Dir.filePath(QStringLiteral("left"));
+        const QString rRoot = b2Dir.filePath(QStringLiteral("right"));
+        const QString extKeep = b2Dir.filePath(QStringLiteral("export_keep"));
+        const QString extFlat = b2Dir.filePath(QStringLiteral("export_flat"));
+        const QString extMove = b2Dir.filePath(QStringLiteral("export_move"));
+        QDir().mkpath(lRoot + QStringLiteral("/subA"));
+        QDir().mkpath(rRoot + QStringLiteral("/subB"));
+        failures += !require(
+            writeFile(lRoot + QStringLiteral("/subA/cross.txt"), QByteArray("same-body"))
+                && writeFile(rRoot + QStringLiteral("/subB/cross.txt"), QByteArray("same-body"))
+                && writeFile(lRoot + QStringLiteral("/subA/movable.txt"), QByteArray("move-me")),
+            "v7.9.0 Batch 2B folder fixtures");
+
+        FolderComparePage flatPage;
+        flatPage.resize(960, 620);
+        flatPage.show();
+        flatPage.setInputPath(false, lRoot);
+        flatPage.setInputPath(true, rRoot);
+        flatPage.setIgnoreFolderStructure(true);
+        flatPage.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !flatPage.busy(); }, 5000),
+                             "flatten folder compare should finish");
+        const auto crossItem = flatPage.findByRel(QStringLiteral("subA/cross.txt"));
+        failures += !require(flatPage.ignoreFolderStructure()
+                             && crossItem.valid()
+                             && !crossItem.leftPath.isEmpty() && !crossItem.rightPath.isEmpty()
+                             && flatPage.sessionState().value(QStringLiteral("folderIgnoreStructure")).toBool(false),
+                             "ignoreFolderStructure UI should pair cross-dir files and persist in sessionState");
+
+        auto* fTable = flatPage.findChild<QTableView*>(QStringLiteral("folderResults"));
+        auto* fPaired = flatPage.findChild<PairedResultView*>();
+        failures += !require(fTable && fTable->model() && fPaired, "folder table must exist");
+        int crossRow = -1, moveRow = -1;
+        for (int r = 0; r < fTable->model()->rowCount(); ++r) {
+            const QString txt = fTable->model()->index(r, 1).data().toString();
+            if (txt.contains(QStringLiteral("cross.txt"))) crossRow = r;
+            if (txt.contains(QStringLiteral("movable.txt"))) moveRow = r;
+        }
+        failures += !require(crossRow >= 0 && moveRow >= 0, "flatten rows should be present");
+        if (crossRow >= 0) {
+            QMenu ctxMenu;
+            flatPage.populateContextMenu(ctxMenu, crossRow, 1);
+            bool hasCopyExt = false, hasMoveExt = false, hasOpenWith = false;
+            for (QAction* a : ctxMenu.actions()) {
+                if (!a) continue;
+                if (a->objectName() == QLatin1String("folderCopyToExternalAction")) hasCopyExt = a->isEnabled();
+                if (a->objectName() == QLatin1String("folderMoveToExternalAction")) hasMoveExt = a->isEnabled();
+                if (a->objectName() == QLatin1String("folderOpenWithAction")) hasOpenWith = a->isEnabled();
+            }
+            failures += !require(hasCopyExt && hasMoveExt && hasOpenWith,
+                                 "folder file context menu must expose enabled Copy/Move to External Folder and Open With");
+
+            // Copy to external folder keeping relative structure
+            fPaired->selectRow(crossRow);
+            QApplication::processEvents();
+            failures += !require(flatPage.transferSelectedToExternalFolder(extKeep, false, false, true)
+                                     && QTest::qWaitFor([&]() { return !flatPage.busy(); }, 5000)
+                                     && QFileInfo::exists(extKeep + QStringLiteral("/subA/cross.txt")),
+                                 "copy to external folder (keep structure) must create subA/cross.txt");
+            // Copy to external folder flat
+            fPaired->selectRow(crossRow);
+            QApplication::processEvents();
+            failures += !require(flatPage.transferSelectedToExternalFolder(extFlat, false, false, false)
+                                     && QTest::qWaitFor([&]() { return !flatPage.busy(); }, 5000)
+                                     && QFileInfo::exists(extFlat + QStringLiteral("/cross.txt")),
+                                 "copy to external folder (flat) must create cross.txt at root");
+        }
+        if (moveRow >= 0) {
+            fPaired->selectRow(moveRow);
+            QApplication::processEvents();
+            failures += !require(flatPage.transferSelectedToExternalFolder(extMove, true, false, false)
+                                     && QTest::qWaitFor([&]() { return !flatPage.busy(); }, 5000)
+                                     && QFileInfo::exists(extMove + QStringLiteral("/movable.txt"))
+                                     && !QFileInfo::exists(lRoot + QStringLiteral("/subA/movable.txt")),
+                                 "move to external folder must move source file cleanly");
+        }
+    }
+
     if (failures == 0) {
         std::cout << "All folder compare dialog tests passed" << std::endl;
     }
