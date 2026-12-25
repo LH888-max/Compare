@@ -45,6 +45,7 @@ TextMinimapWidget::TextMinimapWidget(TextPreviewEdit* editor,
         }
         if (QTextDocument* doc = editor_->document()) {
             connect(doc, &QTextDocument::contentsChanged, this, [this]() {
+                laneCache_.invalidate();
                 if (isVisible()) update();
             });
         }
@@ -68,12 +69,14 @@ void TextMinimapWidget::setDifferences(const QVector<textcompare::TextDifference
         else if (d.minor) mark = DiffMark::Minor;
         diffMarks_.insert(blk, mark);
     }
+    laneCache_.invalidate();
     if (isVisible()) update();
 }
 
 void TextMinimapWidget::clearDifferences()
 {
     diffMarks_.clear();
+    laneCache_.clear();
     if (isVisible()) update();
 }
 
@@ -84,76 +87,94 @@ void TextMinimapWidget::paintEvent(QPaintEvent* event)
     const bool dark = apptheme::isDark();
     const apptheme::Tokens tk = apptheme::tokens(dark);
 
-    painter.fillRect(rect(), tk.sidebar);
-    painter.fillRect(QRect(0, 0, 1, height()), tk.border);
-
-    if (!editor_ || !editor_->document()) return;
+    if (!editor_ || !editor_->document()) {
+        painter.fillRect(rect(), tk.sidebar);
+        painter.fillRect(QRect(0, 0, 1, height()), tk.border);
+        return;
+    }
     QTextDocument* doc = editor_->document();
     const int totalBlocks = qMax(1, doc->blockCount());
     const int h = height();
     if (h < 16) return;
 
-    // Sample at most h/2 visual rows so even 100k-line files render in < 1ms.
     const int maxRows = qMax(1, h / 2);
-    const int drawRows = qMin(totalBlocks, maxRows);
-    const double step = static_cast<double>(totalBlocks) / static_cast<double>(drawRows);
     const double contentSpan = (totalBlocks <= maxRows) ? (totalBlocks * 2.0) : static_cast<double>(h);
-    const int barAreaLeft = kMinimapPaddingX + 4;
-    const int barAreaWidth = qMax(8, width() - barAreaLeft - kMinimapPaddingX);
 
-    QColor codeColor = tk.textSecondary;
-    codeColor.setAlpha(dark ? 115 : 95);
-    const QColor diffCol = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
-    const QColor minorCol = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
-    const QColor movedCol = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
-    const QColor sideCol = apptheme::diffColor(
-        rightSide_ ? apptheme::DiffColorRole::RightOnly : apptheme::DiffColorRole::LeftOnly, dark);
+    const QPixmap& staticMap = laneCache_.ensure(
+        size(), devicePixelRatioF(), dark,
+        [&](QPainter& p) {
+            p.fillRect(rect(), tk.sidebar);
+            p.fillRect(QRect(0, 0, 1, h), tk.border);
 
-    // Paint all diff marks directly (never miss a 1-line diff in a 100k-line file).
-    const int baseStripeH = (totalBlocks <= maxRows)
-        ? 2
-        : qMax(2, static_cast<int>(std::ceil(contentSpan / static_cast<double>(totalBlocks))));
-    for (auto it = diffMarks_.constBegin(); it != diffMarks_.constEnd(); ++it) {
-        const int blkNum = it.key();
-        const DiffMark mark = it.value();
-        if (mark == DiffMark::None || blkNum < 0 || blkNum >= totalBlocks) continue;
-        const int y = (totalBlocks <= maxRows)
-            ? (blkNum * 2)
-            : qBound(0, static_cast<int>((static_cast<double>(blkNum) / totalBlocks) * contentSpan), h - baseStripeH);
-        QColor stripe = diffCol;
-        if (mark == DiffMark::Minor) stripe = minorCol;
-        else if (mark == DiffMark::Moved) stripe = movedCol;
-        else if (mark == DiffMark::Missing) stripe = sideCol;
+            const int drawRows = qMin(totalBlocks, maxRows);
+            const double step = static_cast<double>(totalBlocks) / static_cast<double>(drawRows);
+            const int barAreaLeft = kMinimapPaddingX + 4;
+            const int barAreaWidth = qMax(8, width() - barAreaLeft - kMinimapPaddingX);
 
-        QColor wash = stripe;
-        wash.setAlpha(dark ? 70 : 52);
-        painter.fillRect(QRect(1, y, width() - 1, baseStripeH), wash);
-        painter.fillRect(QRect(1, y, 3, baseStripeH), stripe);
-    }
+            QColor codeColor = tk.textSecondary;
+            codeColor.setAlpha(dark ? 115 : 95);
+            const QColor diffCol = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+            const QColor minorCol = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
+            const QColor movedCol = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+            const QColor sideCol = apptheme::diffColor(
+                rightSide_ ? apptheme::DiffColorRole::RightOnly : apptheme::DiffColorRole::LeftOnly, dark);
 
-    for (int row = 0; row < drawRows; ++row) {
-        const int blkNum = qBound(0, static_cast<int>(row * step), totalBlocks - 1);
-        const int y = (totalBlocks <= maxRows)
-            ? (row * 2)
-            : qBound(0, static_cast<int>((static_cast<double>(row) / drawRows) * h), h - 2);
-        const int rowH = (totalBlocks <= maxRows) ? 2 : qMax(1, static_cast<int>(std::ceil(static_cast<double>(h) / drawRows)));
-
-        const QTextBlock block = doc->findBlockByNumber(blkNum);
-        if (block.isValid() && block.isVisible()) {
-            const QString line = block.text();
-            int firstNonSpace = 0;
-            while (firstNonSpace < line.size() && line.at(firstNonSpace).isSpace()) {
-                ++firstNonSpace;
+            // Deduplicate per pixel row when rendering cached minimap stripes.
+            const int baseStripeH = (totalBlocks <= maxRows)
+                ? 2
+                : qMax(2, static_cast<int>(std::ceil(contentSpan / static_cast<double>(totalBlocks))));
+            QVector<quint8> rowMarks(h, 0);
+            for (auto it = diffMarks_.constBegin(); it != diffMarks_.constEnd(); ++it) {
+                const int blkNum = it.key();
+                const DiffMark mark = it.value();
+                if (mark == DiffMark::None || blkNum < 0 || blkNum >= totalBlocks) continue;
+                const int y = (totalBlocks <= maxRows)
+                    ? (blkNum * 2)
+                    : qBound(0, static_cast<int>((static_cast<double>(blkNum) / totalBlocks) * contentSpan), h - baseStripeH);
+                const quint8 rank = static_cast<quint8>(mark);
+                if (y >= 0 && y < h && (rowMarks[y] == 0 || rank == static_cast<quint8>(DiffMark::Different))) {
+                    rowMarks[y] = rank;
+                }
             }
-            const int trimmedLen = line.size() - firstNonSpace;
-            if (trimmedLen > 0) {
-                const int indentPx = qMin(barAreaWidth / 2, firstNonSpace / 2);
-                const int barPx = qBound(2, static_cast<int>((trimmedLen / 96.0) * barAreaWidth),
-                                         qMax(2, barAreaWidth - indentPx));
-                painter.fillRect(QRect(barAreaLeft + indentPx, y, barPx, qMax(1, rowH - 1)), codeColor);
+            for (int y = 0; y < h; ++y) {
+                if (rowMarks[y] == 0) continue;
+                const DiffMark mark = static_cast<DiffMark>(rowMarks[y]);
+                QColor stripe = diffCol;
+                if (mark == DiffMark::Minor) stripe = minorCol;
+                else if (mark == DiffMark::Moved) stripe = movedCol;
+                else if (mark == DiffMark::Missing) stripe = sideCol;
+
+                QColor wash = stripe;
+                wash.setAlpha(dark ? 70 : 52);
+                p.fillRect(QRect(1, y, width() - 1, baseStripeH), wash);
+                p.fillRect(QRect(1, y, 3, baseStripeH), stripe);
             }
-        }
-    }
+
+            for (int row = 0; row < drawRows; ++row) {
+                const int blkNum = qBound(0, static_cast<int>(row * step), totalBlocks - 1);
+                const int y = (totalBlocks <= maxRows)
+                    ? (row * 2)
+                    : qBound(0, static_cast<int>((static_cast<double>(row) / drawRows) * h), h - 2);
+                const int rowH = (totalBlocks <= maxRows) ? 2 : qMax(1, static_cast<int>(std::ceil(static_cast<double>(h) / drawRows)));
+
+                const QTextBlock block = doc->findBlockByNumber(blkNum);
+                if (block.isValid() && block.isVisible()) {
+                    const QString line = block.text();
+                    int firstNonSpace = 0;
+                    while (firstNonSpace < line.size() && line.at(firstNonSpace).isSpace()) {
+                        ++firstNonSpace;
+                    }
+                    const int trimmedLen = line.size() - firstNonSpace;
+                    if (trimmedLen > 0) {
+                        const int indentPx = qMin(barAreaWidth / 2, firstNonSpace / 2);
+                        const int barPx = qBound(2, static_cast<int>((trimmedLen / 96.0) * barAreaWidth),
+                                                 qMax(2, barAreaWidth - indentPx));
+                        p.fillRect(QRect(barAreaLeft + indentPx, y, barPx, qMax(1, rowH - 1)), codeColor);
+                    }
+                }
+            }
+        });
+    painter.drawPixmap(0, 0, staticMap);
 
     // Translucent viewport lens
     const QScrollBar* sb = editor_->verticalScrollBar();

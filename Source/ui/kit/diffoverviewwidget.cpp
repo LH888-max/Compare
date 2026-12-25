@@ -45,6 +45,7 @@ void DiffOverviewWidget::setDifferences(const QVector<bincompare::DifferenceRang
     viewportOffset_ = 0;
     viewportBytes_ = 0;
     selectedIndex_ = differences_.isEmpty() ? -1 : 0;
+    laneCache_.invalidate();
     update();
 }
 
@@ -54,6 +55,7 @@ void DiffOverviewWidget::setOverviewBins(const QVector<quint8>& bins, quint64 to
     if (totalBytes > 0) {
         totalBytes_ = totalBytes;
     }
+    laneCache_.invalidate();
     update();
 }
 
@@ -65,18 +67,21 @@ void DiffOverviewWidget::clearDifferences()
     viewportOffset_ = 0;
     viewportBytes_ = 0;
     selectedIndex_ = -1;
+    laneCache_.clear();
     update();
 }
 
 void DiffOverviewWidget::setBookmarks(const QVector<quint64>& bookmarks)
 {
     bookmarks_ = bookmarks;
+    laneCache_.invalidate();
     update();
 }
 
 void DiffOverviewWidget::clearBookmarks()
 {
     bookmarks_.clear();
+    laneCache_.invalidate();
     update();
 }
 
@@ -86,6 +91,7 @@ void DiffOverviewWidget::setDifferenceColors(const QColor& color,
     differenceColor_ = color;
     selectedDifferenceColor_ = selectedColor;
     hasCustomColors_ = true;
+    laneCache_.invalidate();
     update();
 }
 
@@ -151,18 +157,76 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     const QPalette colors = palette();
-    painter.fillRect(rect(), colors.color(QPalette::Base));
-
-    const int insetX = width() <= 20 ? 3 : 8;
-    const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
     const bool dark = apptheme::isDarkPalette(colors);
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(tk.sunken);
-    painter.drawRoundedRect(lane, 4.0, 4.0);
-    painter.restore();
+    const int insetX = width() <= 20 ? 3 : 8;
+    const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
+
+    const QPixmap& staticLane = laneCache_.ensure(
+        size(), devicePixelRatioF(), dark,
+        [&](QPainter& p) {
+            p.fillRect(rect(), colors.color(QPalette::Base));
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setPen(Qt::NoPen);
+            p.setBrush(tk.sunken);
+            p.drawRoundedRect(lane, 4.0, 4.0);
+            p.restore();
+
+            QColor activeDiffColor = hasCustomColors_ ? differenceColor_ : tk.danger;
+            if (!hasCustomColors_) {
+                activeDiffColor.setAlpha(dark ? 170 : 148);
+            }
+
+            p.save();
+            p.setClipRect(lane.adjusted(1, 1, -1, -1));
+            if (!overviewBins_.isEmpty()) {
+                const int binCount = overviewBins_.size();
+                const int available = (std::max)(1, lane.height());
+                QColor denseColor = activeDiffColor;
+                denseColor.setAlpha(dark ? 155 : 130);
+                QColor sparseColor = activeDiffColor;
+                sparseColor.setAlpha(dark ? 95 : 75);
+                for (int b = 0; b < binCount; ++b) {
+                    const quint8 lvl = overviewBins_.at(b);
+                    if (lvl == 0) continue;
+                    const int y0 = lane.top() + static_cast<int>(static_cast<quint64>(b) * available / binCount);
+                    const int y1 = lane.top() + static_cast<int>(static_cast<quint64>(b + 1) * available / binCount);
+                    const int bh = (std::max)(2, y1 - y0);
+                    p.fillRect(QRect(lane.left() + 1, y0, qMax(1, lane.width() - 2), bh),
+                               lvl >= 2 ? denseColor : sparseColor);
+                }
+            }
+            int lastY = -1;
+            int lastH = 0;
+            const int barW = qMax(1, lane.width() - 2);
+            for (int i = 0; i < differences_.size(); ++i) {
+                const int y = yForDifference(i);
+                const int h = heightForDifference(i);
+                if (y == lastY && h <= lastH) continue;
+                lastY = y;
+                lastH = h;
+                p.fillRect(QRect(lane.left() + 1, y, barW, h), activeDiffColor);
+            }
+            p.restore();
+
+            p.setPen(QPen(apptheme::bookmarkColor(dark), 2));
+            for (int i = 0; i < bookmarks_.size(); ++i) {
+                const int y = yAtOffset(bookmarks_.at(i));
+                p.drawLine(lane.left() - 2, y, lane.right() + 2, y);
+            }
+        });
+    painter.drawPixmap(0, 0, staticLane);
+
+    if (selectedIndex_ >= 0 && selectedIndex_ < differences_.size()) {
+        const QColor activeSelectedColor = hasCustomColors_ ? selectedDifferenceColor_ : tk.accent;
+        painter.save();
+        painter.setClipRect(lane.adjusted(1, 1, -1, -1));
+        painter.fillRect(QRect(lane.left() + 1, yForDifference(selectedIndex_),
+                               qMax(1, lane.width() - 2), heightForDifference(selectedIndex_)),
+                         activeSelectedColor);
+        painter.restore();
+    }
 
     const QRect indicator = viewportIndicatorRect();
     QColor indicatorColor = apptheme::accentColor(dark);
@@ -172,52 +236,6 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
     painter.setPen(Qt::NoPen);
     painter.setBrush(indicatorColor);
     painter.drawRoundedRect(indicator.adjusted(0, 0, -1, -1), 3.0, 3.0);
-    painter.restore();
-
-    QColor activeDiffColor = hasCustomColors_ ? differenceColor_ : tk.danger;
-    if (!hasCustomColors_) {
-        activeDiffColor.setAlpha(dark ? 170 : 148);
-    }
-    const QColor activeSelectedColor = hasCustomColors_ ? selectedDifferenceColor_ : tk.accent;
-
-    painter.save();
-    painter.setClipRect(lane.adjusted(1, 1, -1, -1));
-    if (!overviewBins_.isEmpty()) {
-        const int binCount = overviewBins_.size();
-        const int available = (std::max)(1, lane.height());
-        QColor denseColor = activeDiffColor;
-        denseColor.setAlpha(dark ? 155 : 130);
-        QColor sparseColor = activeDiffColor;
-        sparseColor.setAlpha(dark ? 95 : 75);
-        for (int b = 0; b < binCount; ++b) {
-            const quint8 lvl = overviewBins_.at(b);
-            if (lvl == 0) continue;
-            const int y0 = lane.top() + static_cast<int>(static_cast<quint64>(b) * available / binCount);
-            const int y1 = lane.top() + static_cast<int>(static_cast<quint64>(b + 1) * available / binCount);
-            const int bh = (std::max)(2, y1 - y0);
-            painter.fillRect(QRect(lane.left() + 1, y0, qMax(1, lane.width() - 2), bh),
-                             lvl >= 2 ? denseColor : sparseColor);
-        }
-    }
-
-    for (int i = 0; i < differences_.size(); ++i) {
-        const int y = yForDifference(i);
-        const int h = heightForDifference(i);
-        const QColor color = i == selectedIndex_
-            ? activeSelectedColor
-            : activeDiffColor;
-        painter.fillRect(QRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h), color);
-    }
-    painter.restore();
-
-    painter.setPen(QPen(apptheme::bookmarkColor(dark), 2));
-    for (int i = 0; i < bookmarks_.size(); ++i) {
-        const int y = yAtOffset(bookmarks_.at(i));
-        painter.drawLine(lane.left() - 2, y, lane.right() + 2, y);
-    }
-
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setBrush(Qt::NoBrush);
     QColor vpEdge = apptheme::accentColor(dark);
     vpEdge.setAlpha(dark ? 165 : 130);

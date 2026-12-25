@@ -54,6 +54,7 @@ void RowDifferenceOverview::rebuildCache()
             }
         }
     }
+    laneCache_.invalidate();
     update();
 }
 
@@ -64,50 +65,62 @@ void RowDifferenceOverview::paintEvent(QPaintEvent*)
     const QPalette colors = view_->palette();
     const bool dark = apptheme::isDarkPalette(colors);
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    painter.fillRect(rect(), colors.color(QPalette::Base));
-    painter.setPen(tk.border);
-    painter.drawLine(rect().right(), rect().top(), rect().right(), rect().bottom());
-
     const QRect lane = rect().adjusted(4, 2, -4, -2);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(colors.color(QPalette::AlternateBase));
-    painter.drawRoundedRect(lane, 3.0, 3.0);
+
+    const QPixmap& staticLane = laneCache_.ensure(
+        size(), devicePixelRatioF(), dark,
+        [&](QPainter& p) {
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.fillRect(rect(), colors.color(QPalette::Base));
+            p.setPen(tk.border);
+            p.drawLine(rect().right(), rect().top(), rect().right(), rect().bottom());
+            p.setPen(Qt::NoPen);
+            p.setBrush(colors.color(QPalette::AlternateBase));
+            p.drawRoundedRect(lane, 3.0, 3.0);
+            if (!model_ || totalRows_ <= 0) {
+                return;
+            }
+            const int rows = totalRows_;
+            QColor fallbackDiff = tk.danger;
+            fallbackDiff.setAlpha(dark ? 165 : 140);
+            int lastY = -1;
+            p.save();
+            p.setClipRect(lane.adjusted(1, 1, -1, -1));
+            for (const OverviewEntry& entry : diffEntries_) {
+                const int row = entry.row;
+                const int y = lane.top() + static_cast<int>(qint64(row) * lane.height() / rows);
+                const int nextY = lane.top() + static_cast<int>(qint64(row + 1) * lane.height() / rows);
+                const int h = (std::min)(10, (std::max)(2, nextY - y));
+                if (y == lastY && h <= 2) {
+                    continue;
+                }
+                lastY = y;
+                QColor c = entry.color.isValid() ? entry.color : fallbackDiff;
+                if (entry.color.isValid() && c.alpha() > 175) {
+                    c.setAlpha(dark ? 170 : 145);
+                }
+                p.fillRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h, c);
+            }
+            p.restore();
+        });
+    painter.drawPixmap(0, 0, staticLane);
+
     if (!model_ || totalRows_ <= 0) {
         return;
     }
-    const int rows = totalRows_;
     const int current = view_->currentIndex().row();
-    const QColor curColor = tk.accent;
-    QColor fallbackDiff = tk.danger;
-    fallbackDiff.setAlpha(dark ? 165 : 140);
-    int lastY = -1;
-    int currentY = -1;
-    int currentH = 3;
-    painter.save();
-    painter.setClipRect(lane.adjusted(1, 1, -1, -1));
-    for (const OverviewEntry& entry : diffEntries_) {
-        const int row = entry.row;
-        const int y = lane.top() + static_cast<int>(qint64(row) * lane.height() / rows);
-        const int nextY = lane.top() + static_cast<int>(qint64(row + 1) * lane.height() / rows);
-        const int h = (std::min)(10, (std::max)(2, nextY - y));
-        if (row == current) {
-            currentY = y;
-            currentH = (std::min)(5, (std::max)(3, h));
+    if (current >= 0 && current < totalRows_) {
+        const auto it = std::lower_bound(
+            diffEntries_.cbegin(), diffEntries_.cend(), current,
+            [](const OverviewEntry& e, int r) { return e.row < r; });
+        if (it != diffEntries_.cend() && it->row == current) {
+            const int y = lane.top() + static_cast<int>(qint64(current) * lane.height() / totalRows_);
+            const int nextY = lane.top() + static_cast<int>(qint64(current + 1) * lane.height() / totalRows_);
+            const int currentH = (std::min)(5, (std::max)(3, nextY - y));
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(tk.accent);
+            painter.drawRoundedRect(QRectF(lane.left(), y, lane.width(), currentH), 1.5, 1.5);
         }
-        if (y == lastY && h <= 2) {
-            continue;
-        }
-        lastY = y;
-        QColor c = entry.color.isValid() ? entry.color : fallbackDiff;
-        if (entry.color.isValid() && c.alpha() > 175) {
-            c.setAlpha(dark ? 170 : 145);
-        }
-        painter.fillRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h, c);
-    }
-    painter.restore();
-    if (currentY >= 0) {
-        painter.setBrush(curColor);
-        painter.drawRoundedRect(QRectF(lane.left(), currentY, lane.width(), currentH), 1.5, 1.5);
     }
     QScrollBar* scroll = view_->verticalScrollBar();
     const qint64 range = qint64(scroll->maximum()) - scroll->minimum() + scroll->pageStep();

@@ -19,6 +19,7 @@
 // Modified 2026-08-07 for Compare: expose changed-byte count,
 // preserve already-open output devices and interpret count as a byte count.
 #include "chunks.h"
+#include <algorithm>
 #include <limits.h>
 
 #define NORMAL 0
@@ -27,32 +28,96 @@
 #define BUFFER_SIZE 0x10000
 #define CHUNK_SIZE 0x1000
 #define READ_CHUNK_MASK Q_INT64_C(0xfffffffffffff000)
+static constexpr qint64 kSlidingCacheBytes = 256 * 1024;
 
 // ***************************************** Constructors and file settings
 
-Chunks::Chunks(QObject *parent): QObject(parent)
+Chunks::Chunks(QObject *parent): QObject(parent), _ioDevice(nullptr), _pos(0), _size(0)
 {
     QBuffer *buf = new QBuffer(this);
     setIODevice(*buf);
 }
 
-Chunks::Chunks(QIODevice &ioDevice, QObject *parent): QObject(parent)
+Chunks::Chunks(QIODevice &ioDevice, QObject *parent): QObject(parent), _ioDevice(nullptr), _pos(0), _size(0)
 {
     setIODevice(ioDevice);
 }
 
+Chunks::~Chunks()
+{
+    releaseDevice();
+}
+
+void Chunks::releaseDevice() const
+{
+    if (_ioDevice && _ioDevice->isOpen())
+        _ioDevice->close();
+}
+
+bool Chunks::ensureDeviceOpen() const
+{
+    if (!_ioDevice)
+        return false;
+    if (_ioDevice->isOpen())
+        return true;
+    ++_openCount;
+    return _ioDevice->open(QIODevice::ReadOnly);
+}
+
+QByteArray Chunks::readFromDeviceCached(qint64 devPos, qint64 count) const
+{
+    if (count <= 0 || devPos < 0 || !_ioDevice)
+        return QByteArray();
+
+    // Serve directly from 256 KiB sliding page cache on hit (0 syscalls).
+    if (_readCachePos >= 0
+        && devPos >= _readCachePos
+        && (devPos + count) <= (_readCachePos + _readCache.size()))
+    {
+        return _readCache.mid(static_cast<qsizetype>(devPos - _readCachePos),
+                              static_cast<qsizetype>(count));
+    }
+
+    if (!ensureDeviceOpen())
+        return QByteArray();
+
+    // Large sequential reads bypass the small cache to avoid wasting copies.
+    if (count >= kSlidingCacheBytes)
+    {
+        if (!_ioDevice->seek(devPos))
+            return QByteArray();
+        return _ioDevice->read(count);
+    }
+
+    const qint64 pageStart = devPos & READ_CHUNK_MASK;
+    const qint64 fetchLen = qMax(kSlidingCacheBytes, (devPos - pageStart) + count);
+    if (!_ioDevice->seek(pageStart))
+        return QByteArray();
+    _readCache = _ioDevice->read(fetchLen);
+    _readCachePos = pageStart;
+    if (devPos < _readCachePos || devPos >= _readCachePos + _readCache.size())
+        return QByteArray();
+    const qint64 avail = (_readCachePos + _readCache.size()) - devPos;
+    return _readCache.mid(static_cast<qsizetype>(devPos - _readCachePos),
+                          static_cast<qsizetype>(qMin(count, avail)));
+}
+
 bool Chunks::setIODevice(QIODevice &ioDevice)
 {
+    if (_ioDevice && _ioDevice != &ioDevice && _ioDevice->isOpen())
+        _ioDevice->close();
     _ioDevice = &ioDevice;
-    bool ok = _ioDevice->open(QIODevice::ReadOnly);
-    if (ok)   // Try to open IODevice
+    _readCache.clear();
+    _readCachePos = -1;
+    bool ok = _ioDevice->isOpen() ? true : (++_openCount, _ioDevice->open(QIODevice::ReadOnly));
+    if (ok)   // Keep read-only handle open persistently for O(1) cached scrolling
     {
         _size = _ioDevice->size();
-        _ioDevice->close();
     }
     else                                        // Fallback is an empty buffer
     {
         QBuffer *buf = new QBuffer(this);
+        buf->open(QIODevice::ReadOnly);
         _ioDevice = buf;
         _size = 0;
     }
@@ -69,87 +134,89 @@ QByteArray Chunks::data(qint64 pos, qint64 maxSize, QByteArray *highlighted) con
     qint64 ioDelta = 0;
     int chunkIdx = 0;
 
-    Chunk chunk;
     QByteArray buffer;
 
     // Do some checks and some arrangements
     if (highlighted)
         highlighted->clear();
 
-    if (pos >= _size)
+    if (pos < 0 || pos >= _size)
         return buffer;
 
     if (maxSize < 0)
-        maxSize = _size;
-    else
-        if ((pos + maxSize) > _size)
-            maxSize = _size - pos;
+        maxSize = _size - pos;
+    else if ((pos + maxSize) > _size)
+        maxSize = _size - pos;
 
-    if (!_ioDevice->open(QIODevice::ReadOnly))
+    if (maxSize <= 0)
         return buffer;
 
+    // Fast path: unedited file (common viewing/comparing case) hits 256 KiB page cache directly.
+    if (_chunks.isEmpty())
+    {
+        buffer = readFromDeviceCached(pos, maxSize);
+        if (highlighted)
+            *highlighted = QByteArray(buffer.size(), NORMAL);
+        return buffer;
+    }
+
+    buffer.reserve(static_cast<qsizetype>(qMin<qint64>(maxSize, BUFFER_SIZE * 4)));
     while (maxSize > 0)
     {
-        chunk.absPos = LLONG_MAX;
-        bool chunksLoopOngoing = true;
-        while ((chunkIdx < _chunks.count()) && chunksLoopOngoing)
+        qint64 nextChunkAbsPos = LLONG_MAX;
+        while (chunkIdx < _chunks.count())
         {
-            // In this section, we track changes before our required data and
-            // we take the editdet data, if availible. ioDelta is a difference
-            // counter to justify the read pointer to the original data, if
-            // data in between was deleted or inserted.
-
-            chunk = _chunks[chunkIdx];
+            const Chunk &chunk = _chunks.at(chunkIdx);
             if (chunk.absPos > pos)
-                chunksLoopOngoing = false;
+            {
+                nextChunkAbsPos = chunk.absPos;
+                break;
+            }
+            chunkIdx += 1;
+            const qint64 chunkOfs = pos - chunk.absPos;
+            const qint64 chunkSize = static_cast<qint64>(chunk.data.size());
+            if (chunkOfs >= chunkSize)
+            {
+                ioDelta += CHUNK_SIZE - chunkSize;
+                continue;
+            }
+            qint64 count;
+            if (maxSize > (chunkSize - chunkOfs))
+            {
+                count = chunkSize - chunkOfs;
+                ioDelta += CHUNK_SIZE - chunkSize;
+            }
             else
             {
-                chunkIdx += 1;
-                qint64 count;
-                qint64 chunkOfs = pos - chunk.absPos;
-                if (maxSize > ((qint64)chunk.data.size() - chunkOfs))
-                {
-                    count = (qint64)chunk.data.size() - chunkOfs;
-                    ioDelta += CHUNK_SIZE - chunk.data.size();
-                }
-                else
-                    count = maxSize;
-                if (count > 0)
-                {
-                    buffer += chunk.data.mid(chunkOfs, (int)count);
-                    maxSize -= count;
-                    pos += count;
-                    if (highlighted)
-                        *highlighted += chunk.dataChanged.mid(chunkOfs, (int)count);
-                }
+                count = maxSize;
             }
+            if (count > 0)
+            {
+                buffer.append(chunk.data.constData() + chunkOfs, static_cast<qsizetype>(count));
+                maxSize -= count;
+                pos += count;
+                if (highlighted)
+                    highlighted->append(chunk.dataChanged.constData() + chunkOfs, static_cast<qsizetype>(count));
+            }
+            if (maxSize <= 0)
+                break;
         }
 
-        if ((maxSize > 0) && (pos < chunk.absPos))
+        if ((maxSize > 0) && (pos < nextChunkAbsPos))
         {
-            // In this section, we read data from the original source. This only will
-            // happen, whe no copied data is available
-
-            qint64 byteCount;
-            QByteArray readBuffer;
-            if ((chunk.absPos - pos) > maxSize)
-                byteCount = maxSize;
-            else
-                byteCount = chunk.absPos - pos;
-
+            const qint64 byteCount = ((nextChunkAbsPos - pos) > maxSize)
+                ? maxSize
+                : (nextChunkAbsPos - pos);
             maxSize -= byteCount;
-            if (!_ioDevice->seek(pos + ioDelta))
-                break;
-            readBuffer = _ioDevice->read(byteCount);
-            buffer += readBuffer;
+            const QByteArray readBuffer = readFromDeviceCached(pos + ioDelta, byteCount);
+            buffer.append(readBuffer);
             if (highlighted)
-                *highlighted += QByteArray(readBuffer.size(), NORMAL);
+                highlighted->append(readBuffer.size(), NORMAL);
             pos += readBuffer.size();
             if (readBuffer.size() != byteCount)
                 break;
         }
     }
-    _ioDevice->close();
     return buffer;
 }
 
@@ -224,13 +291,17 @@ void Chunks::setDataChanged(qint64 pos, bool dataChanged)
 
 bool Chunks::dataChanged(qint64 pos) const
 {
-    foreach (Chunk chunk, _chunks)
-    {
-        if (pos >= chunk.absPos && pos < (chunk.absPos + chunk.dataChanged.size()))
-        {
-            return bool(chunk.dataChanged.at(pos - chunk.absPos));
-        }
-    }
+    if (_chunks.isEmpty() || pos < 0 || pos >= _size)
+        return false;
+    const auto it = std::upper_bound(
+        _chunks.cbegin(), _chunks.cend(), pos,
+        [](qint64 p, const Chunk &c) { return p < c.absPos; });
+    if (it == _chunks.cbegin())
+        return false;
+    const Chunk &chunk = *(it - 1);
+    const qint64 rel = pos - chunk.absPos;
+    if (rel >= 0 && rel < chunk.dataChanged.size())
+        return chunk.dataChanged.at(static_cast<qsizetype>(rel)) != 0;
     return false;
 }
 
@@ -342,6 +413,138 @@ bool Chunks::removeAt(qint64 pos)
     return true;
 }
 
+bool Chunks::overwriteRange(qint64 pos, const QByteArray &ba,
+                            QByteArray *prevData, QByteArray *prevChanged)
+{
+    const qint64 len = ba.size();
+    if (len == 0)
+        return true;
+    if (pos < 0 || pos + len > _size)
+        return false;
+    if (prevData || prevChanged)
+    {
+        QByteArray hl;
+        const QByteArray old = data(pos, len, prevChanged ? &hl : nullptr);
+        if (old.size() != len)
+            return false;
+        if (prevData) *prevData = old;
+        if (prevChanged) *prevChanged = hl;
+    }
+    qint64 offset = 0;
+    while (offset < len)
+    {
+        const qint64 curPos = pos + offset;
+        const int chunkIdx = getChunkIndex(curPos);
+        Chunk &chunk = _chunks[chunkIdx];
+        const qint64 inChunk = curPos - chunk.absPos;
+        const qint64 avail = chunk.data.size() - inChunk;
+        if (avail <= 0)
+            return false;
+        const qint64 take = qMin(len - offset, avail);
+        memcpy(chunk.data.data() + inChunk, ba.constData() + offset, static_cast<size_t>(take));
+        memset(chunk.dataChanged.data() + inChunk, 1, static_cast<size_t>(take));
+        offset += take;
+    }
+    _pos = pos + len - 1;
+    return true;
+}
+
+bool Chunks::restoreRange(qint64 pos, const QByteArray &ba, const QByteArray &changedFlags)
+{
+    const qint64 len = ba.size();
+    if (len == 0)
+        return true;
+    if (pos < 0 || pos + len > _size || changedFlags.size() != len)
+        return false;
+    qint64 offset = 0;
+    while (offset < len)
+    {
+        const qint64 curPos = pos + offset;
+        const int chunkIdx = getChunkIndex(curPos);
+        Chunk &chunk = _chunks[chunkIdx];
+        const qint64 inChunk = curPos - chunk.absPos;
+        const qint64 avail = chunk.data.size() - inChunk;
+        if (avail <= 0)
+            return false;
+        const qint64 take = qMin(len - offset, avail);
+        memcpy(chunk.data.data() + inChunk, ba.constData() + offset, static_cast<size_t>(take));
+        memcpy(chunk.dataChanged.data() + inChunk, changedFlags.constData() + offset, static_cast<size_t>(take));
+        offset += take;
+    }
+    _pos = pos;
+    return true;
+}
+
+bool Chunks::insertRange(qint64 pos, const QByteArray &ba, const QByteArray *changedFlags)
+{
+    const qint64 len = ba.size();
+    if (len == 0)
+        return true;
+    if (pos < 0 || pos > _size)
+        return false;
+    const QByteArray flags = (changedFlags && changedFlags->size() == len)
+        ? *changedFlags
+        : QByteArray(static_cast<qsizetype>(len), char(1));
+    if (_size == 0)
+    {
+        Chunk chunk;
+        chunk.absPos = 0;
+        chunk.data = ba;
+        chunk.dataChanged = flags;
+        _chunks.append(chunk);
+        _size = len;
+        _pos = 0;
+        return true;
+    }
+    const int chunkIdx = (pos == _size) ? getChunkIndex(pos - 1) : getChunkIndex(pos);
+    const qint64 posInBa = pos - _chunks[chunkIdx].absPos;
+    _chunks[chunkIdx].data.insert(static_cast<qsizetype>(posInBa), ba);
+    _chunks[chunkIdx].dataChanged.insert(static_cast<qsizetype>(posInBa), flags);
+    for (int idx = chunkIdx + 1; idx < _chunks.size(); ++idx)
+        _chunks[idx].absPos += len;
+    _size += len;
+    _pos = pos;
+    return true;
+}
+
+bool Chunks::removeRange(qint64 pos, qint64 len,
+                         QByteArray *removedData, QByteArray *removedChanged)
+{
+    if (len <= 0)
+        return true;
+    if (pos < 0 || pos >= _size)
+        return false;
+    const qint64 clampedLen = qMin(len, _size - pos);
+    if (removedData || removedChanged)
+    {
+        QByteArray hl;
+        const QByteArray old = data(pos, clampedLen, removedChanged ? &hl : nullptr);
+        if (old.size() != clampedLen)
+            return false;
+        if (removedData) *removedData = old;
+        if (removedChanged) *removedChanged = hl;
+    }
+    qint64 remaining = clampedLen;
+    while (remaining > 0)
+    {
+        const int chunkIdx = getChunkIndex(pos);
+        Chunk &chunk = _chunks[chunkIdx];
+        const qint64 inChunk = pos - chunk.absPos;
+        const qint64 avail = chunk.data.size() - inChunk;
+        if (avail <= 0)
+            return false;
+        const qint64 take = qMin(remaining, avail);
+        chunk.data.remove(static_cast<qsizetype>(inChunk), static_cast<qsizetype>(take));
+        chunk.dataChanged.remove(static_cast<qsizetype>(inChunk), static_cast<qsizetype>(take));
+        for (int idx = chunkIdx + 1; idx < _chunks.size(); ++idx)
+            _chunks[idx].absPos -= take;
+        _size -= take;
+        remaining -= take;
+    }
+    _pos = pos;
+    return true;
+}
+
 
 // ***************************************** Utility functions
 
@@ -374,7 +577,7 @@ int Chunks::getChunkIndex(qint64 absPos) const
 
     for (int idx=0; idx < _chunks.size(); idx++)
     {
-        Chunk chunk = _chunks[idx];
+        const Chunk &chunk = _chunks.at(idx);
         if ((absPos >= chunk.absPos) && (absPos < (chunk.absPos + chunk.data.size())))
         {
             foundIdx = idx;
@@ -394,12 +597,7 @@ int Chunks::getChunkIndex(qint64 absPos) const
         Chunk newChunk;
         qint64 readAbsPos = absPos - ioDelta;
         qint64 readPos = (readAbsPos & READ_CHUNK_MASK);
-        if (_ioDevice->open(QIODevice::ReadOnly))
-        {
-            if (_ioDevice->seek(readPos))
-                newChunk.data = _ioDevice->read(CHUNK_SIZE);
-            _ioDevice->close();
-        }
+        newChunk.data = readFromDeviceCached(readPos, CHUNK_SIZE);
         newChunk.absPos = absPos - (readAbsPos - readPos);
         newChunk.dataChanged = QByteArray(newChunk.data.size(), char(0));
         _chunks.insert(insertIdx, newChunk);

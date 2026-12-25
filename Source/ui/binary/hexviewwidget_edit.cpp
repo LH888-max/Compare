@@ -148,6 +148,13 @@ bool HexViewWidget::redoEdit()
 bool HexViewWidget::canUndoEdit() const { return undoStack_->canUndo(); }
 bool HexViewWidget::canRedoEdit() const { return undoStack_->canRedo(); }
 
+void HexViewWidget::releaseFileHandle()
+{
+    if (chunks_) {
+        chunks_->releaseDevice();
+    }
+}
+
 bool HexViewWidget::saveEdits(QString* error)
 {
     if (!hasEdits()) return true;
@@ -165,6 +172,7 @@ bool HexViewWidget::saveEdits(QString* error)
         && chunks_->size() == loadedFileSize_;
     bool savedOk = false;
     if (canInPlace) {
+        chunks_->releaseDevice();
         QFile inPlace(path_);
         if (inPlace.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) {
             if (chunks_->writeInPlace(inPlace) && inPlace.flush()) {
@@ -180,7 +188,10 @@ bool HexViewWidget::saveEdits(QString* error)
         if (!atomicwriter::writeStream(
                 path_,
                 [this](QIODevice& output, QString* writerErr) {
-                    if (!chunks_->write(output)) {
+                    const bool ok = chunks_->write(output);
+                    // Close persistent read handle before atomic commit replaces path_ on Windows.
+                    chunks_->releaseDevice();
+                    if (!ok) {
                         if (writerErr) {
                             *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
                         }
@@ -438,11 +449,11 @@ quint64 HexViewWidget::toLogicalLine(quint64 displayLine) const
     if (!differencesOnly_ || displayBands_.isEmpty()) {
         return displayLine;
     }
-    for (int i = 0; i < displayBands_.size(); ++i) {
-        const DisplayBand& band = displayBands_.at(i);
-        if (displayLine < band.displayStart + band.lineCount) {
-            return band.startLine + (displayLine - band.displayStart);
-        }
+    const auto it = std::upper_bound(
+        displayBands_.cbegin(), displayBands_.cend(), displayLine,
+        [](quint64 dl, const DisplayBand& b) { return dl < b.displayStart + b.lineCount; });
+    if (it != displayBands_.cend()) {
+        return it->startLine + (displayLine - it->displayStart);
     }
     const DisplayBand& last = displayBands_.last();
     return last.startLine + last.lineCount - 1;
@@ -453,14 +464,14 @@ quint64 HexViewWidget::toDisplayLine(quint64 logicalLine) const
     if (!differencesOnly_ || displayBands_.isEmpty()) {
         return differencesOnly_ ? 0 : logicalLine;
     }
-    for (int i = 0; i < displayBands_.size(); ++i) {
-        const DisplayBand& band = displayBands_.at(i);
-        if (logicalLine < band.startLine) {
-            return band.displayStart;
+    const auto it = std::upper_bound(
+        displayBands_.cbegin(), displayBands_.cend(), logicalLine,
+        [](quint64 ll, const DisplayBand& b) { return ll < b.startLine + b.lineCount; });
+    if (it != displayBands_.cend()) {
+        if (logicalLine < it->startLine) {
+            return it->displayStart;
         }
-        if (logicalLine - band.startLine < band.lineCount) {
-            return band.displayStart + logicalLine - band.startLine;
-        }
+        return it->displayStart + (logicalLine - it->startLine);
     }
     return totalLines() - 1;
 }
@@ -614,13 +625,15 @@ void HexViewWidget::setFirstLine(quint64 line, bool notify)
 
 void HexViewWidget::wheelEvent(QWheelEvent* event)
 {
-    const int deltaY = event->angleDelta().y();
-    if (deltaY == 0) {
-        event->ignore();
-        return;
-    }
+    const QPoint pixelDelta = event->pixelDelta();
+    const QPoint angleDelta = event->angleDelta();
     if (event->modifiers() & Qt::ControlModifier) {
-        const int step = deltaY > 0 ? 1 : -1;
+        const int dy = angleDelta.y() != 0 ? angleDelta.y() : pixelDelta.y();
+        if (dy == 0) {
+            event->ignore();
+            return;
+        }
+        const int step = dy > 0 ? 1 : -1;
         if (isSignalConnected(QMetaMethod::fromSignal(&HexViewWidget::fontZoomRequested))) {
             emit fontZoomRequested(step);
         } else {
@@ -630,6 +643,45 @@ void HexViewWidget::wheelEvent(QWheelEvent* event)
             setFont(f);
         }
         event->accept();
+        return;
+    }
+
+    // Horizontal scrolling via touchpad pixelDelta.x, angleDelta.x, or Shift + wheel.
+    const int hDelta = (event->modifiers() & Qt::ShiftModifier)
+        ? (pixelDelta.y() != 0 ? pixelDelta.y() : angleDelta.y())
+        : (pixelDelta.x() != 0 ? pixelDelta.x() : angleDelta.x());
+    if (hDelta != 0 && horizontalScrollBar() && horizontalScrollBar()->maximum() > 0) {
+        const int shiftPx = (pixelDelta.x() != 0 || ((event->modifiers() & Qt::ShiftModifier) && pixelDelta.y() != 0))
+            ? -hDelta
+            : -(hDelta / 2);
+        horizontalScrollBar()->setValue(horizontalScrollBar()->value() + shiftPx);
+        event->accept();
+        return;
+    }
+
+    // High-precision touchpad vertical pixelDelta.
+    if (pixelDelta.y() != 0) {
+        const int lineHeight = qMax(12, hexLineHeight(QFontMetrics(font())));
+        wheelDeltaRemainder_ += pixelDelta.y();
+        const int lineSteps = wheelDeltaRemainder_ / lineHeight;
+        if (lineSteps != 0) {
+            wheelDeltaRemainder_ -= lineSteps * lineHeight;
+            quint64 line = firstLine_;
+            if (lineSteps > 0) {
+                const quint64 amount = static_cast<quint64>(lineSteps);
+                line = line > amount ? line - amount : 0;
+            } else {
+                line += static_cast<quint64>(-lineSteps);
+            }
+            setFirstLine(line, true);
+        }
+        event->accept();
+        return;
+    }
+
+    const int deltaY = angleDelta.y();
+    if (deltaY == 0) {
+        event->ignore();
         return;
     }
     wheelDeltaRemainder_ += deltaY;

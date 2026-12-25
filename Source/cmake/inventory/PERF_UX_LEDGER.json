@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
-  "generated_at": "2026-12-25T23:05:05",
-  "total_violations": 62,
+  "generated_at": "2026-12-25T23:14:58",
+  "total_violations": 52,
   "rules": {
     "UI_DOUBLE_STYLESHEET": {
       "batch": "Batch-1",
@@ -30,22 +30,22 @@
     },
     "CHUNKS_PER_CALL_OPEN_CLOSE": {
       "batch": "Batch-2",
-      "baseline_count": 1,
+      "baseline_count": 0,
       "target_count": 0
     },
     "HEX_PER_BYTE_UNDO_CMD": {
       "batch": "Batch-2",
-      "baseline_count": 4,
+      "baseline_count": 0,
       "target_count": 0
     },
     "IMAGE_UNCACHED_CHECKERBOARD_LOOP": {
       "batch": "Batch-2",
-      "baseline_count": 1,
+      "baseline_count": 0,
       "target_count": 0
     },
     "OVERVIEW_UNCACHED_PAINT_LOOP": {
       "batch": "Batch-2",
-      "baseline_count": 4,
+      "baseline_count": 0,
       "target_count": 0
     },
     "TEXT_DUPLICATE_ESC_SHORTCUT": {
@@ -350,66 +350,6 @@
       "path": "Source/ui/table/tablegridmodel.cpp",
       "line": 24,
       "detail": "hot-path 'QRegularExpression' in helper alignedNumeric() called from data()/paintEvent()"
-    },
-    {
-      "rule": "CHUNKS_PER_CALL_OPEN_CLOSE",
-      "path": "Source/src/third_party/qhexedit2/chunks.cpp",
-      "line": 88,
-      "detail": "Chunks::data() opens/closes _ioDevice on every read"
-    },
-    {
-      "rule": "HEX_PER_BYTE_UNDO_CMD",
-      "path": "Source/src/third_party/qhexedit2/commands.cpp",
-      "line": 146,
-      "detail": "per-byte new CharCommand() inside range loop"
-    },
-    {
-      "rule": "HEX_PER_BYTE_UNDO_CMD",
-      "path": "Source/src/third_party/qhexedit2/commands.cpp",
-      "line": 159,
-      "detail": "per-byte new CharCommand() inside range loop"
-    },
-    {
-      "rule": "HEX_PER_BYTE_UNDO_CMD",
-      "path": "Source/src/third_party/qhexedit2/commands.cpp",
-      "line": 168,
-      "detail": "per-byte new CharCommand() inside range loop"
-    },
-    {
-      "rule": "HEX_PER_BYTE_UNDO_CMD",
-      "path": "Source/src/third_party/qhexedit2/commands.cpp",
-      "line": 193,
-      "detail": "per-byte new CharCommand() inside range loop"
-    },
-    {
-      "rule": "IMAGE_UNCACHED_CHECKERBOARD_LOOP",
-      "path": "Source/ui/image/imageblendcanvas.cpp",
-      "line": 32,
-      "detail": "nested for-loop fillRect checkerboard (use tiled QBrush)"
-    },
-    {
-      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
-      "path": "Source/ui/kit/diffoverviewwidget.cpp",
-      "line": 203,
-      "detail": "uncached O(D) loop over differences_ inside paintEvent()"
-    },
-    {
-      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
-      "path": "Source/ui/kit/pairedresultview_overview.cpp",
-      "line": 88,
-      "detail": "uncached O(D) loop over diffEntries_ inside paintEvent()"
-    },
-    {
-      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
-      "path": "Source/ui/table/tableoverviewbar.cpp",
-      "line": 68,
-      "detail": "uncached O(D) loop over diffRows_ inside paintEvent()"
-    },
-    {
-      "rule": "OVERVIEW_UNCACHED_PAINT_LOOP",
-      "path": "Source/ui/text/textminimapwidget.cpp",
-      "line": 116,
-      "detail": "uncached O(D) loop over diffMarks_ inside paintEvent()"
     },
     {
       "rule": "WORKFLOW_WINDOW_SCOPE_SHORTCUT",

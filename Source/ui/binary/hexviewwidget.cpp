@@ -580,54 +580,102 @@ bool hasBookmarkAt(const QVector<quint64>& bookmarks, quint64 logicalOffset)
     return std::binary_search(bookmarks.constBegin(), bookmarks.constEnd(), logicalOffset);
 }
 
-void fillCellBackground(QPainter& painter,
-                        const QRect& rect,
-                        const CellState& cell,
-                        const PaintPalette& pal)
+const QString& hexByteLookup(unsigned char v)
 {
-    if (cell.isVirtualGap) {
-        painter.fillRect(rect, pal.gapBg);
-    } else if (!cell.hasByte) {
-        if (cell.different) painter.fillRect(rect, pal.missingBg);
-    } else if (cell.selected && cell.multiSelected) {
-        painter.fillRect(rect, pal.multiSelBg);
-    } else if (cell.edited) {
-        painter.fillRect(rect, pal.editBg);
-    } else if (cell.search) {
-        painter.fillRect(rect, pal.searchBg);
-    } else if (cell.current && cell.different) {
-        painter.fillRect(rect, pal.currentDiffBg);
-    } else if (cell.different) {
-        painter.fillRect(rect, pal.diffBg);
-    } else if (cell.current) {
-        painter.fillRect(rect, pal.currentFocusBg);
-    }
-
-    if (cell.hasByte && cell.current) {
-        painter.setPen(pal.focusEdge);
-        painter.drawLine(rect.topLeft(), rect.topRight());
-        painter.drawLine(rect.bottomLeft(), rect.bottomRight());
-    }
+    static const QVector<QString> kTable = []() {
+        QVector<QString> t;
+        t.reserve(256);
+        static constexpr char kHex[] = "0123456789ABCDEF";
+        for (int i = 0; i < 256; ++i) {
+            QChar chars[2] = {QLatin1Char(kHex[(i >> 4) & 0xF]), QLatin1Char(kHex[i & 0xF])};
+            t.append(QString(chars, 2));
+        }
+        return t;
+    }();
+    return kTable.at(v);
 }
 
-void paintHexAndAsciiBackground(QPainter& painter,
-                                int rowY,
-                                int lineHeight,
-                                int charWidth,
-                                int hexCellX,
-                                int asciiCellX,
-                                bool showAsciiColumn,
-                                const CellState& cell,
-                                const PaintPalette& pal)
+QColor resolveCellBg(const CellState& cell, const PaintPalette& pal)
 {
-    const QRect tokenRect(hexCellX - 1, rowY, 2 * charWidth + 2, lineHeight);
-    fillCellBackground(painter, tokenRect, cell, pal);
-    if (cell.showPendingNibble) {
-        painter.fillRect(tokenRect, pal.editBg);
+    if (cell.showPendingNibble) return pal.editBg;
+    if (cell.isVirtualGap) return pal.gapBg;
+    if (!cell.hasByte) return cell.different ? pal.missingBg : QColor();
+    if (cell.selected && cell.multiSelected) return pal.multiSelBg;
+    if (cell.edited) return pal.editBg;
+    if (cell.search) return pal.searchBg;
+    if (cell.current && cell.different) return pal.currentDiffBg;
+    if (cell.different) return pal.diffBg;
+    if (cell.current) return pal.currentFocusBg;
+    return QColor();
+}
+
+void paintRowBackgroundRuns(QPainter& painter,
+                            int rowY,
+                            int lineHeight,
+                            int charWidth,
+                            int hexX,
+                            int bytePitch,
+                            int groupGap,
+                            int asciiX,
+                            bool showAsciiColumn,
+                            const QVector<CellState>& rowCells,
+                            const PaintPalette& pal)
+{
+    const int n = rowCells.size();
+    // 1. Merged contiguous hex background runs (split across the 8-byte group gap if present).
+    int col = 0;
+    while (col < n) {
+        const QColor bg = resolveCellBg(rowCells.at(col), pal);
+        if (!bg.isValid()) {
+            ++col;
+            continue;
+        }
+        const int runStart = col;
+        const int halfLimit = (col < 8 && groupGap > 0) ? qMin(8, n) : n;
+        ++col;
+        while (col < halfLimit && resolveCellBg(rowCells.at(col), pal) == bg) {
+            ++col;
+        }
+        const int gap = runStart >= 8 ? groupGap : 0;
+        const int x0 = hexX + runStart * bytePitch + gap - 1;
+        const int x1 = hexX + (col - 1) * bytePitch + gap + 2 * charWidth + 1;
+        painter.fillRect(QRect(x0, rowY, x1 - x0, lineHeight), bg);
     }
+
+    // 2. Merged contiguous ASCII background runs.
     if (showAsciiColumn) {
-        const QRect asciiRect(asciiCellX, rowY, charWidth, lineHeight);
-        fillCellBackground(painter, asciiRect, cell, pal);
+        col = 0;
+        while (col < n) {
+            const QColor bg = resolveCellBg(rowCells.at(col), pal);
+            if (!bg.isValid()) {
+                ++col;
+                continue;
+            }
+            const int runStart = col;
+            ++col;
+            while (col < n && resolveCellBg(rowCells.at(col), pal) == bg) {
+                ++col;
+            }
+            painter.fillRect(QRect(asciiX + runStart * charWidth, rowY,
+                                   (col - runStart) * charWidth, lineHeight), bg);
+        }
+    }
+
+    // 3. Focus edges for current-diff cells.
+    painter.setPen(pal.focusEdge);
+    for (int i = 0; i < n; ++i) {
+        const CellState& c = rowCells.at(i);
+        if (!c.hasByte || !c.current) continue;
+        const int gap = i >= 8 ? groupGap : 0;
+        const int cellX = hexX + i * bytePitch + gap;
+        const QRect hr(cellX - 1, rowY, 2 * charWidth + 2, lineHeight);
+        painter.drawLine(hr.topLeft(), hr.topRight());
+        painter.drawLine(hr.bottomLeft(), hr.bottomRight());
+        if (showAsciiColumn) {
+            const QRect ar(asciiX + i * charWidth, rowY, charWidth, lineHeight);
+            painter.drawLine(ar.topLeft(), ar.topRight());
+            painter.drawLine(ar.bottomLeft(), ar.bottomRight());
+        }
     }
 }
 
@@ -641,6 +689,9 @@ void paintHexAndAsciiForeground(QPainter& painter,
                                 const CellState& cell,
                                 const PaintPalette& pal)
 {
+    static const QString kGapToken = QString::fromUtf8("··");
+    static const QString kMissingToken = QStringLiteral("--");
+
     const QRect tokenRect(hexCellX - 1, rowY, 2 * charWidth + 2, lineHeight);
     const bool highlighted = cell.hasByte
         && (cell.edited || cell.search || cell.current || cell.different);
@@ -648,16 +699,21 @@ void paintHexAndAsciiForeground(QPainter& painter,
         ? (cell.different ? pal.diffFg : (highlighted ? pal.hiFg : pal.textColor))
         : pal.mutedTextColor;
 
-    const QString token = cell.showPendingNibble
-        ? (QString::number(cell.pendingNibble, 16).toUpper() + QLatin1Char('_'))
-        : (cell.hasByte
-               ? QString::number(cell.value, 16).rightJustified(2, QLatin1Char('0')).toUpper()
-               : (cell.isVirtualGap ? QString::fromUtf8("··") : QStringLiteral("--")));
-
     painter.setPen(cell.showPendingNibble ? pal.selectBorder : fg);
-    painter.drawText(QRect(hexCellX, rowY, 2 * charWidth, lineHeight),
-                     Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextDontClip,
-                     token);
+    if (cell.showPendingNibble) {
+        const QString pending = hexByteLookup(static_cast<unsigned char>(cell.pendingNibble & 0xF)).right(1)
+            + QLatin1Char('_');
+        painter.drawText(QRect(hexCellX, rowY, 2 * charWidth, lineHeight),
+                         Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextDontClip,
+                         pending);
+    } else {
+        const QString& token = cell.hasByte
+            ? hexByteLookup(cell.value)
+            : (cell.isVirtualGap ? kGapToken : kMissingToken);
+        painter.drawText(QRect(hexCellX, rowY, 2 * charWidth, lineHeight),
+                         Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextDontClip,
+                         token);
+    }
 
     if (cell.hasByte && cell.isBookmarked) {
         painter.fillRect(QRect(tokenRect.left() + 1, tokenRect.bottom() - 2,
@@ -678,7 +734,7 @@ void paintHexAndAsciiForeground(QPainter& painter,
             : (cell.isVirtualGap ? QChar(0x00B7) : QLatin1Char(' '));
         painter.drawText(asciiRect,
                          Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextDontClip,
-                         QString(ascii));
+                         QStringView(&ascii, 1).toString());
         if (cell.isCursor) {
             painter.setPen(QPen(pal.selectBorder, cell.asciiColumnActive ? 2 : 1));
             painter.drawRect(asciiRect.adjusted(0, 0, -1, -1));
@@ -767,10 +823,9 @@ void HexViewWidget::paintEvent(QPaintEvent*)
     for (int col = 0; col < bytesPerLine_; ++col) {
         const int gap = col >= 8 ? groupGap : 0;
         const int colX = hexX + col * bytePitch + gap;
-        const QString colLabel = QString::number(col, 16).rightJustified(2, QLatin1Char('0')).toUpper();
         painter.drawText(QRect(colX, 0, 2 * charWidth, headerH),
                          Qt::AlignHCenter | Qt::AlignVCenter,
-                         colLabel);
+                         hexByteLookup(static_cast<unsigned char>(col & 0xFF)));
     }
     if (showAsciiColumn_) {
         painter.drawText(QRect(asciiX, 0, bytesPerLine_ * charWidth, headerH),
@@ -944,14 +999,9 @@ void HexViewWidget::paintEvent(QPaintEvent*)
         painter.setPen(mutedTextColor);
         painter.drawText(offsetX, baseline, address);
 
-        for (int column = 0; column < bytesPerLine_; ++column) {
-            const int gap = column >= 8 ? groupGap : 0;
-            const int cellX = hexX + column * bytePitch + gap;
-            const int asciiCellX = asciiX + column * charWidth;
-            paintHexAndAsciiBackground(painter, rowY, lineHeight, charWidth,
-                                       cellX, asciiCellX, showAsciiColumn_,
-                                       rowCells.at(column), pal);
-        }
+        paintRowBackgroundRuns(painter, rowY, lineHeight, charWidth,
+                               hexX, bytePitch, groupGap, asciiX,
+                               showAsciiColumn_, rowCells, pal);
         for (int column = 0; column < bytesPerLine_; ++column) {
             const int gap = column >= 8 ? groupGap : 0;
             const int cellX = hexX + column * bytePitch + gap;

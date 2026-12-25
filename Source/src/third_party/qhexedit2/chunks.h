@@ -53,7 +53,11 @@ public:
     // Constructors and file settings
     explicit Chunks(QObject *parent);
     Chunks(QIODevice &ioDevice, QObject *parent);
+    ~Chunks() override;
     bool setIODevice(QIODevice &ioDevice);
+    void releaseDevice() const;
+    quint64 deviceOpenCount() const { return _openCount; }
+    void resetDeviceOpenCount() { _openCount = 0; }
 
     // Getting data out of Chunks
     QByteArray data(qint64 pos=0, qint64 count=-1, QByteArray *highlighted=0) const;
@@ -69,10 +73,19 @@ public:
     qint64 indexOf(const QByteArray &ba, qint64 from) const;
     qint64 lastIndexOf(const QByteArray &ba, qint64 from) const;
 
-    // Char manipulations
+    // Char & block manipulations
     bool insert(qint64 pos, char b);
     bool overwrite(qint64 pos, char b);
     bool removeAt(qint64 pos);
+    bool overwriteRange(qint64 pos, const QByteArray &ba,
+                        QByteArray *prevData = nullptr,
+                        QByteArray *prevChanged = nullptr);
+    bool restoreRange(qint64 pos, const QByteArray &ba, const QByteArray &changedFlags);
+    bool insertRange(qint64 pos, const QByteArray &ba,
+                     const QByteArray *changedFlags = nullptr);
+    bool removeRange(qint64 pos, qint64 len,
+                     QByteArray *removedData = nullptr,
+                     QByteArray *removedChanged = nullptr);
 
     // Utility functions
     char operator[](qint64 pos) const;
@@ -81,12 +94,17 @@ public:
 
 
 private:
+    bool ensureDeviceOpen() const;
+    QByteArray readFromDeviceCached(qint64 devPos, qint64 count) const;
     int getChunkIndex(qint64 absPos) const;
 
     QIODevice * _ioDevice;
     qint64 _pos;
     qint64 _size;
     mutable QList<Chunk> _chunks;
+    mutable qint64 _readCachePos = -1;
+    mutable QByteArray _readCache;
+    mutable quint64 _openCount = 0;
 
 #ifdef MODUL_TEST
 public:

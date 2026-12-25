@@ -1,5 +1,6 @@
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
+#include "cachedoverviewlane.h"
 #include "colorswatchwidget.h"
 #include "diffoverviewwidget.h"
 #include "dropoverlay.h"
@@ -26,6 +27,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSpinBox>
@@ -694,6 +696,20 @@ private slots:
         PairedResultView paired;
         QCOMPARE(paired.leftView()->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
         QCOMPARE(paired.rightView()->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
+
+        // 5. CachedOverviewLane DPR-aware caching: hits on same DPR, rebuilds on DPR change
+        overviewcache::CachedOverviewLane lane;
+        int renders = 0;
+        const auto renderFn = [&](QPainter& p) { ++renders; p.fillRect(0, 0, 16, 100, Qt::red); };
+        const QPixmap& pm1 = lane.ensure(QSize(16, 100), 1.0, false, renderFn);
+        QCOMPARE(renders, 1);
+        QCOMPARE(pm1.size(), QSize(16, 100));
+        (void)lane.ensure(QSize(16, 100), 1.0, false, renderFn);
+        QCOMPARE(renders, 1);
+        const QPixmap& pm2 = lane.ensure(QSize(16, 100), 1.5, false, renderFn);
+        QCOMPARE(renders, 2);
+        QCOMPARE(pm2.size(), QSize(24, 150));
+        QCOMPARE(pm2.devicePixelRatio(), 1.5);
     }
 };
 

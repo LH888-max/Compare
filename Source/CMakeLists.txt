@@ -666,6 +666,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/appleproxystyle.h
     ui/kit/apptheme_qss.cpp
     ui/kit/apptheme_win.cpp
+    ui/kit/cachedoverviewlane.cpp
+    ui/kit/cachedoverviewlane.h
     ui/kit/colorswatchwidget.cpp
     ui/kit/colorswatchwidget.h
     ui/kit/configbundle.cpp

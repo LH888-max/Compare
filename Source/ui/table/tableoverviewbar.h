@@ -1,6 +1,8 @@
 #ifndef TABLEOVERVIEWBAR_H
 #define TABLEOVERVIEWBAR_H
 
+#include "cachedoverviewlane.h"
+
 #include <QVector>
 #include <QWidget>
 
@@ -31,6 +33,7 @@ private:
     int visibleRows_ = 0;
     int selectedRow_ = -1;
     QVector<int> diffRows_;
+    mutable overviewcache::CachedOverviewLane laneCache_;
 };
 
 #endif // TABLEOVERVIEWBAR_H

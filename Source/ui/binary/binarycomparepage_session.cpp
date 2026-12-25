@@ -284,6 +284,8 @@ bool BinaryComparePage::applyBinaryPatchFile(const QString& patchPath, bool targ
 {
     if (busy()) { if (error) *error = text("当前任务正在运行，请稍后再应用补丁。"); return false; }
     if (hasUnsavedEdits()) { if (error) *error = text("当前存在未保存的十六进制修改，请先保存或放弃后再应用补丁。"); return false; }
+    if (ui_.leftHexEdit) ui_.leftHexEdit->releaseFileHandle();
+    if (ui_.rightHexEdit) ui_.rightHexEdit->releaseFileHandle();
     int chunks = 0;
     if (!BinaryPatchAndExportController::applyBinaryPatchFile(targetRightSide ? rightPath() : leftPath(),
                                                               patchPath, reverse, &chunks, error)) return false;

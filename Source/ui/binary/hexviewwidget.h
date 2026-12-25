@@ -89,6 +89,7 @@ public:
     QByteArray readBytesAt(quint64 logicalOffset, int maxLength) const;
     bool lastSaveUsedInPlaceFastPath() const { return lastSaveInPlace_; }
     void setEditingEnabled(bool enabled);
+    void releaseFileHandle();
 
 signals:
     void firstOffsetChanged(quint64 logicalOffset);

@@ -75,11 +75,8 @@ QImage ImageCompareRunner::loadBoundedPreviewImage(const QString& path,
         const QColorSpace cs = img.colorSpace();
         if (cs.isValid()) *colorSpaceFallback = cs.description();
     }
-    if (!img.isNull()
-        && (img.format() == QImage::Format_Indexed8
-            || img.format() == QImage::Format_Mono
-            || img.format() == QImage::Format_MonoLSB)) {
-        img = img.convertToFormat(QImage::Format_ARGB32);
+    if (!img.isNull() && img.format() != QImage::Format_ARGB32_Premultiplied) {
+        img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     }
     return img;
 }

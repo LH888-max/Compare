@@ -6,6 +6,7 @@
 #include <QColor>
 #include <QImage>
 #include <QObject>
+#include <QPixmap>
 #include <QPoint>
 #include <QRect>
 #include <QSize>
@@ -120,8 +121,23 @@ private:
     QRect transformedRegion(const QRect& region, const QSize& imageSize) const;
     void showImagePreview(QLabel* label, QScrollArea* scroll, const QImage& image,
                           const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
-                          bool applyChannelFilter = true);
+                          bool applyChannelFilter = true, int paneSlot = -1);
+    void refreshRegionOverlaysOnly();
+    void invalidatePaneCaches();
     void showPixelContextMenu(const QPoint& globalPos, int x, int y);
+
+    struct CachedPaneBase {
+        qint64 imageKey = 0;
+        QSize targetSize;
+        int rotation = 0;
+        bool flipH = false;
+        bool flipV = false;
+        int channel = 0;
+        bool dark = false;
+        bool fastScale = false;
+        QPixmap basePixmap;
+    };
+    CachedPaneBase paneCaches_[3];
 
     Widgets w_;
     std::function<imagecompare::ImageCompareOptions()> optionsProvider_;

@@ -480,48 +480,57 @@ void BinaryCompareRunner::resetDynamicTempDir()
 
 quint64 BinaryCompareRunner::mapAtoB(quint64 logicalOffset) const
 {
-    quint64 anchorA = 0;
-    quint64 anchorB = 0;
-    for (int i = 0; i < differences_.size(); ++i) {
-        const bincompare::DifferenceRange& d = differences_.at(i);
-        if (d.offsetA < lastOptions_.startOffsetA || d.offsetB < lastOptions_.startOffsetB) {
-            continue;
-        }
-        const quint64 startA = d.offsetA - lastOptions_.startOffsetA;
-        const quint64 startB = d.offsetB - lastOptions_.startOffsetB;
-        if (logicalOffset < startA) {
-            return anchorB + (logicalOffset - anchorA);
-        }
-        if (d.lengthA > 0 && logicalOffset - startA < d.lengthA) {
+    if (differences_.isEmpty()) {
+        return logicalOffset;
+    }
+    const quint64 baseA = lastOptions_.startOffsetA;
+    const quint64 baseB = lastOptions_.startOffsetB;
+    const quint64 absTarget = baseA + logicalOffset;
+    // Find first diff with offsetA > absTarget (differences_ is ordered by offsetA).
+    const auto it = std::upper_bound(
+        differences_.cbegin(), differences_.cend(), absTarget,
+        [](quint64 target, const bincompare::DifferenceRange& d) { return target < d.offsetA; });
+    auto scan = it;
+    while (scan != differences_.cbegin()) {
+        --scan;
+        if (scan->offsetA < baseA || scan->offsetB < baseB) continue;
+        const quint64 startA = scan->offsetA - baseA;
+        const quint64 startB = scan->offsetB - baseB;
+        if (scan->lengthA > 0 && logicalOffset - startA < scan->lengthA) {
             return startB;
         }
-        anchorA = startA + d.lengthA;
-        anchorB = startB + d.lengthB;
+        const quint64 anchorA = startA + scan->lengthA;
+        const quint64 anchorB = startB + scan->lengthB;
+        return anchorB + (logicalOffset >= anchorA ? (logicalOffset - anchorA) : 0);
     }
-    return anchorB + (logicalOffset - anchorA);
+    return logicalOffset;
 }
 
 quint64 BinaryCompareRunner::mapBtoA(quint64 logicalOffset) const
 {
-    quint64 anchorA = 0;
-    quint64 anchorB = 0;
-    for (int i = 0; i < differences_.size(); ++i) {
-        const bincompare::DifferenceRange& d = differences_.at(i);
-        if (d.offsetA < lastOptions_.startOffsetA || d.offsetB < lastOptions_.startOffsetB) {
-            continue;
-        }
-        const quint64 startA = d.offsetA - lastOptions_.startOffsetA;
-        const quint64 startB = d.offsetB - lastOptions_.startOffsetB;
-        if (logicalOffset < startB) {
-            return anchorA + (logicalOffset - anchorB);
-        }
-        if (d.lengthB > 0 && logicalOffset - startB < d.lengthB) {
+    if (differences_.isEmpty()) {
+        return logicalOffset;
+    }
+    const quint64 baseA = lastOptions_.startOffsetA;
+    const quint64 baseB = lastOptions_.startOffsetB;
+    const quint64 absTarget = baseB + logicalOffset;
+    const auto it = std::upper_bound(
+        differences_.cbegin(), differences_.cend(), absTarget,
+        [](quint64 target, const bincompare::DifferenceRange& d) { return target < d.offsetB; });
+    auto scan = it;
+    while (scan != differences_.cbegin()) {
+        --scan;
+        if (scan->offsetA < baseA || scan->offsetB < baseB) continue;
+        const quint64 startA = scan->offsetA - baseA;
+        const quint64 startB = scan->offsetB - baseB;
+        if (scan->lengthB > 0 && logicalOffset - startB < scan->lengthB) {
             return startA;
         }
-        anchorA = startA + d.lengthA;
-        anchorB = startB + d.lengthB;
+        const quint64 anchorA = startA + scan->lengthA;
+        const quint64 anchorB = startB + scan->lengthB;
+        return anchorA + (logicalOffset >= anchorB ? (logicalOffset - anchorB) : 0);
     }
-    return anchorA + (logicalOffset - anchorB);
+    return logicalOffset;
 }
 
 void BinaryCompareRunner::recordLogicalOffset(quint64 logicalOffset)
