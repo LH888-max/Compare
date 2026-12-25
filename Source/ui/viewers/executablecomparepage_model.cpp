@@ -132,6 +132,11 @@ QVariant ExecutableResultModel::data(const QModelIndex& index, int role) const
         if (role == Qt::UserRole + 1) {
             return false;
         }
+        if (role == Qt::DecorationRole && index.column() == 0) {
+            const bool collapsed = collapsedGroups_.value(row.groupKey, false);
+            return apptheme::icon(collapsed ? apptheme::IconId::ChevronRight
+                                            : apptheme::IconId::ChevronDown);
+        }
         if (role == Qt::DisplayRole) {
             if (index.column() == 0) return row.field;
             if (index.column() == 1) return row.leftValue;
@@ -419,8 +424,7 @@ void ExecutableResultModel::rebuildVisibleRows()
         RowItem header;
         header.isGroupHeader = true;
         header.groupKey = b.key;
-        header.field = QStringLiteral("%1 %2（共 %3 项%4）")
-            .arg(collapsed ? QString::fromUtf8("›") : QString::fromUtf8("⌄"))
+        header.field = QStringLiteral("%1（共 %2 项%3）")
             .arg(b.title)
             .arg(b.items.size())
             .arg(b.diffCount > 0 ? text("，差异 %1 项").arg(b.diffCount) : QString());

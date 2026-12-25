@@ -3,11 +3,13 @@
 #include "apptheme.h"
 #include "apptheme_internal.h"
 
+#include <QDialogButtonBox>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleFactory>
 #include <QStyleOptionMenuItem>
+#include <QStyleOptionProgressBar>
 
 namespace apptheme {
 
@@ -125,6 +127,8 @@ int AppleProxyStyle::styleHint(StyleHint hint,
         return 1;
     case SH_Menu_MouseTracking:
         return 1;
+    case SH_DialogButtonLayout:
+        return QDialogButtonBox::MacLayout;
     default:
         break;
     }
@@ -189,6 +193,24 @@ void AppleProxyStyle::drawControl(ControlElement element,
                                   QPainter* painter,
                                   const QWidget* widget) const
 {
+    if (element == CE_ProgressBarLabel) {
+        if (const auto* pb = qstyleoption_cast<const QStyleOptionProgressBar*>(option)) {
+            if (!pb->text.isEmpty() && pb->textVisible) {
+                const qint64 span = static_cast<qint64>(pb->maximum) - static_cast<qint64>(pb->minimum);
+                const double ratio = (span > 0)
+                    ? static_cast<double>(static_cast<qint64>(pb->progress) - static_cast<qint64>(pb->minimum))
+                          / static_cast<double>(span)
+                    : 0.0;
+                const Tokens tk = tokens(isDark());
+                painter->save();
+                painter->setFont(pb->fontMetrics.height() > 0 ? painter->font() : QFont());
+                painter->setPen(ratio >= 0.45 ? QColor(Qt::white) : tk.textPrimary);
+                painter->drawText(pb->rect, Qt::AlignCenter | Qt::TextSingleLine, pb->text);
+                painter->restore();
+                return;
+            }
+        }
+    }
     if (element == CE_MenuEmptyArea) {
         const Tokens tk = tokens(isDark());
         painter->fillRect(option->rect, tk.elevated);

@@ -1369,6 +1369,7 @@ target_sources(test_comparewindow_ui PRIVATE
     tests/t3_shell/compare_window_ui_tests/test_comparewindow.h
     tests/t3_shell/compare_window_ui_tests/test_comparewindow_drops.cpp
     tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp
+    tests/t3_shell/compare_window_ui_tests/test_comparewindow_surface_audit.cpp
     compare_app/compare_resources.qrc)
 target_link_libraries(test_comparewindow_ui PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)

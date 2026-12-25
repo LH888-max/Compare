@@ -307,7 +307,9 @@ TextComparePage::TextComparePage(const QString& leftPath,
     shellLayout->insertWidget(0, menuBar_);
     for (QAction* a : {acts_.recompare, acts_.cancel, acts_.swap, acts_.prevSection, acts_.nextSection, acts_.prevDiff, acts_.nextDiff}) a->setParent(shell);
     for (QAction* a : acts_.filter) a->setParent(shell);
-    layout->addWidget(shell, 1); statusLabel_->setWordWrap(true);
+    layout->addWidget(shell, 1);
+    statusLabel_->setWordWrap(false);
+    statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     // Menu action wiring
     const auto openPresets = [this]() {

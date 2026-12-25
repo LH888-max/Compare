@@ -255,6 +255,14 @@ bool FolderMergePage::entryMatchesFilter(const foldermerge::MergeEntry& entry) c
     return true;
 }
 
+void FolderMergePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+    if (!entries_.isEmpty()) {
+        rebuildTable();
+    }
+}
+
 void FolderMergePage::rebuildTable()
 {
     const bool dark = apptheme::isDark();

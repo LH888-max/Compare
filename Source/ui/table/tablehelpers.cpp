@@ -512,7 +512,9 @@ void buildTableUi(QWidget* page,
     c->ignoredColumnsEdit->setObjectName(QStringLiteral("tableIgnoredColumns"));
     c->unimportantColumnsEdit->setObjectName(QStringLiteral("tableUnimportantColumns"));
     c->columnMappingEdit->setObjectName(QStringLiteral("tableColumnMapping"));
+    c->columnMappingEdit->setMinimumWidth(140);
     c->columnRulesEdit->setObjectName(QStringLiteral("tableColumnRules"));
+    c->columnRulesEdit->setMinimumWidth(140);
     c->numericToleranceSpin->setObjectName(QStringLiteral("tableNumericTolerance"));
     c->dateTimeToleranceSpin->setObjectName(QStringLiteral("tableDateTimeTolerance"));
     c->sortCheck->setObjectName(QStringLiteral("tableExternalSort"));
@@ -737,10 +739,24 @@ void buildTableUi(QWidget* page,
         makeRow({new QLabel(text("分隔符")), c->delimiterCombo, c->fixedWidthsEdit, c->autoDetectWidthsBtn}),
         makeRow({c->headerCheck, c->alignColumnsCheck})
     }, c->advancedWidget));
+    auto* mapRuleGridHost = new QWidget(c->advancedWidget);
+    auto* mapRuleGrid = new QGridLayout(mapRuleGridHost);
+    mapRuleGrid->setContentsMargins(0, 0, 0, 0);
+    mapRuleGrid->setHorizontalSpacing(8);
+    mapRuleGrid->setVerticalSpacing(6);
+    mapRuleGrid->addWidget(new QLabel(text("忽略列")), 0, 0);
+    mapRuleGrid->addWidget(c->ignoredColumnsEdit, 0, 1);
+    mapRuleGrid->addWidget(new QLabel(text("不重要列")), 0, 2);
+    mapRuleGrid->addWidget(c->unimportantColumnsEdit, 0, 3);
+    mapRuleGrid->addWidget(new QLabel(text("列映射")), 1, 0);
+    mapRuleGrid->addWidget(c->columnMappingEdit, 1, 1);
+    mapRuleGrid->addWidget(new QLabel(text("列规则")), 1, 2);
+    mapRuleGrid->addWidget(c->columnRulesEdit, 1, 3);
+    mapRuleGrid->setColumnStretch(1, 1);
+    mapRuleGrid->setColumnStretch(3, 1);
     t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("关键列与列筛选"), {
         makeRow({new QLabel(text("关键列")), c->keyColumnSpin, new QLabel(text("附加关键列")), c->additionalKeyColumnsEdit, new QLabel(text("重同步窗口")), c->lookaheadSpin}),
-        makeRow({new QLabel(text("忽略列")), c->ignoredColumnsEdit, new QLabel(text("不重要列")), c->unimportantColumnsEdit}),
-        makeRow({new QLabel(text("列映射")), c->columnMappingEdit, new QLabel(text("列规则")), c->columnRulesEdit})
+        mapRuleGridHost
     }, c->advancedWidget));
     c->rulesDialog->addTab(text("结构与列"), c->advancedWidget);
 
@@ -753,7 +769,8 @@ void buildTableUi(QWidget* page,
         makeRow({new QLabel(text("数字容差")), c->numericToleranceSpin, new QLabel(text("日期时间容差（秒）")), c->dateTimeToleranceSpin})
     }, t2));
     t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("内存与差异上限"), {
-        makeRow({new QLabel(text("记录上限 MiB")), c->recordSizeSpin, new QLabel(text("最多保留差异")), c->maxDifferencesSpin, c->stopAtMaxCheck})
+        makeRow({new QLabel(text("记录上限 MiB")), c->recordSizeSpin, new QLabel(text("最多保留差异")), c->maxDifferencesSpin}),
+        makeRow({c->stopAtMaxCheck})
     }, t2));
     c->rulesDialog->addTab(text("比较与容差"), t2);
 

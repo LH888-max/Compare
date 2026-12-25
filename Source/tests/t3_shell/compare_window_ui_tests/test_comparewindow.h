@@ -280,6 +280,7 @@ private slots:
     void fluentExperience();
     void sessionTreeGroupingAndPinning();
     void splitViewAndUiSurfaceAudit();
+    void exhaustiveClickableUiAudit();
     void visualShowcase();
 
 private:

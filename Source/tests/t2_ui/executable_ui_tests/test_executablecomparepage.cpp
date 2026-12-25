@@ -122,15 +122,18 @@ int main(int argc, char* argv[])
                          "executable panes should eliminate duplicate key column and disable last-section stretch");
     failures += !require(status->text().contains(QString::fromUtf8("所有已读取属性相同")),
                          "identical executable metadata should be reported as equal");
-    // v6.6.0-2 Track 4D: verify collapsible group header row & toggle
+    // v6.6.0-2 Track 4D & v7.9.1: verify collapsible group header row, vector icon & toggle
     const int expandedRows = table->model()->rowCount();
     const QString group0Before = table->model()->index(0, 0).data().toString();
+    const QIcon iconBefore = table->model()->index(0, 0).data(Qt::DecorationRole).value<QIcon>();
     QMetaObject::invokeMethod(table, "clicked", Qt::DirectConnection,
                               Q_ARG(QModelIndex, table->model()->index(0, 0)));
     const int collapsedRows = table->model()->rowCount();
     const QString group0After = table->model()->index(0, 0).data().toString();
-    failures += !require(group0Before.startsWith(QString::fromUtf8("⌄"))
-                         && group0After.startsWith(QString::fromUtf8("›"))
+    const QIcon iconAfter = table->model()->index(0, 0).data(Qt::DecorationRole).value<QIcon>();
+    failures += !require(!iconBefore.isNull() && !iconAfter.isNull()
+                         && !group0Before.contains(QChar(0x2304))
+                         && !group0After.contains(QChar(0x2304))
                          && collapsedRows < expandedRows,
                          "clicking executable group header should collapse and hide its child rows");
     QMetaObject::invokeMethod(table, "clicked", Qt::DirectConnection,

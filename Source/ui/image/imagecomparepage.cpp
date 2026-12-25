@@ -802,6 +802,7 @@ void ImageComparePage::applyPreferences()
     workflowux::refreshPagePreferences(this);
     imagecomparepage_detail::updateLegendText(legendLabel_);
     updateIgnoreColorBtn();
+    if (viewport_) viewport_->refreshPreviews();
 }
 
 void ImageComparePage::updateIgnoreColorBtn()

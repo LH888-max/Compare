@@ -312,8 +312,8 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
     okBtn->setDefault(true);
     QObject::connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
     QObject::connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
-    btnRow->addWidget(okBtn);
     btnRow->addWidget(cancelBtn);
+    btnRow->addWidget(okBtn);
     lay->addLayout(btnRow);
     if (dlg.exec() != QDialog::Accepted) return false;
     const QString targetPath = pathEdit->text().trimmed();

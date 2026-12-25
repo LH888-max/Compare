@@ -375,7 +375,7 @@ void CompareWindow::initWorkspaceShell()
     layout->addWidget(splitView_, 1);
     setCentralWidget(workspaceShell);
 
-    dropOverlay_ = new DropOverlay(splitView_);
+    dropOverlay_ = new DropOverlay(workspaceShell);
     toastWidget_ = new ToastWidget(workspaceShell);
     tabSpinnerTimer_ = new QTimer(this);
     tabSpinnerTimer_->setInterval(120);
@@ -389,6 +389,9 @@ void CompareWindow::initWorkspaceShell()
 
     connect(sessionTabs_, &QTabBar::currentChanged, this, [this](int index) {
         if (!synchronizingSessionTabs_ && index >= 0) activateSession(index);
+    });
+    connect(sessionTabs_, &QTabBar::tabBarClicked, this, [this](int index) {
+        if (!synchronizingSessionTabs_ && index >= 0 && !isOnWorkflowPage()) activateSession(index);
     });
     connect(sessionTabs_, &QTabBar::tabCloseRequested, this, &CompareWindow::closeSession);
     connect(sessionTabs_, &QTabBar::tabMoved, this, &CompareWindow::moveSession);

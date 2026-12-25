@@ -231,16 +231,16 @@ void TextPatchDialog::setupApplyUi()
 
     auto* bottomRow = new QHBoxLayout;
     bottomRow->addStretch(1);
+    auto* cancelBtn = new QPushButton(text("取消"), this);
+    connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
+    bottomRow->addWidget(cancelBtn);
+
     applyButton_ = new QPushButton(text("应用并保存"), this);
     applyButton_->setObjectName(QStringLiteral("patchApplyConfirmButton"));
     applyButton_->setProperty("primaryAction", true);
     applyButton_->setEnabled(false);
     connect(applyButton_, &QPushButton::clicked, this, &TextPatchDialog::applyPatchNow);
     bottomRow->addWidget(applyButton_);
-
-    auto* cancelBtn = new QPushButton(text("取消"), this);
-    connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
-    bottomRow->addWidget(cancelBtn);
     root->addLayout(bottomRow);
 
     if (leftPath_.isEmpty() && !rightPath_.isEmpty()) {

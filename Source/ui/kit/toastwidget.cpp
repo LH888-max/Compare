@@ -86,7 +86,7 @@ QPoint ToastWidget::targetPosition() const
     QWidget* host = parentWidget();
     if (!host) return QPoint(0, 0);
     const int margin = 16;
-    const int bottomOffset = 42;
+    const int bottomOffset = 72;
     const int x = qMax(margin, host->width() - width() - margin);
     const int y = qMax(margin, host->height() - height() - bottomOffset);
     return QPoint(x, y);

@@ -605,13 +605,13 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
         makeRow({c.exactCheck}),
         makeRow({c.modifiedTimeCheck, new QLabel(text("容差")), c.modifiedTimeToleranceSpin, c.ignoreDstCheck})
     }, t2));
-    QList<QWidget*> proWidgets;
-    if (c.compareAttributesCheck) proWidgets.append(c.compareAttributesCheck);
-    if (c.compareSymlinksCheck) proWidgets.append(c.compareSymlinksCheck);
-    if (c.compareFileVersionsCheck) proWidgets.append(c.compareFileVersionsCheck);
-    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("扩展属性与版本"), {
-        makeRow(proWidgets)
-    }, t2));
+    QList<QWidget*> proRow1;
+    if (c.compareAttributesCheck) proRow1.append(c.compareAttributesCheck);
+    if (c.compareSymlinksCheck) proRow1.append(c.compareSymlinksCheck);
+    QList<QWidget*> proCards;
+    if (!proRow1.isEmpty()) proCards.append(makeRow(proRow1));
+    if (c.compareFileVersionsCheck) proCards.append(makeRow({c.compareFileVersionsCheck}));
+    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("扩展属性与版本"), proCards, t2));
     dlg->addTab(text("比较维度"), t2);
 
     // Tab 3: Text Rules, Archives & Alignment Overrides
@@ -700,10 +700,10 @@ void configurePairedTableViews(PairedResultView* pairedResults)
 {
     pairedResults->setProperty("sessionSection", QStringLiteral("content"));
     const QFontMetrics monoFm(apptheme::monoFont(9));
-    const int sizeColW = qMax(82, monoFm.horizontalAdvance(QStringLiteral("999.9 MB")) + 14);
-    const int timeColW = qMax(148, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 12);
+    const int sizeColW = qMax(64, monoFm.horizontalAdvance(QStringLiteral("999.9 MB")) + 6);
+    const int timeColW = qMax(116, monoFm.horizontalAdvance(QStringLiteral("26-12-31 23:59")) + 10);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
-        const int statusColW = qMax(88, view->fontMetrics().horizontalAdvance(text("→ 右侧较新")) + 18);
+        const int statusColW = qMax(68, view->fontMetrics().horizontalAdvance(text("右侧较新")) + 16);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);

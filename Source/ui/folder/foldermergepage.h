@@ -59,7 +59,7 @@ public:
         Q_UNUSED(isCurrentTab);
         scheduleAutoAnalyze();
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void applyPreferences() override;
     int maxDropCount() const override { return 3; }
     bool handleDropPaths(const QStringList& paths,
                          QWidget* target,

@@ -159,7 +159,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     setObjectName(QStringLiteral("settingsDialog"));
     setProperty("bfcThemeAware", true);
     setWindowTitle(text("设置"));
-    resize(960, 580);
+    resize(1040, 620);
     setMinimumSize(760, 480);
     setAttribute(Qt::WA_DeleteOnClose);
 
@@ -551,17 +551,17 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     formatTable->horizontalHeader()->setStretchLastSection(true);
     formatTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-    formatTable->setColumnWidth(0, 50);
+    formatTable->setColumnWidth(0, 46);
     formatTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
-    formatTable->setColumnWidth(1, 66);
+    formatTable->setColumnWidth(1, 62);
     formatTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-    formatTable->setColumnWidth(2, 136);
+    formatTable->setColumnWidth(2, 186);
     formatTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-    formatTable->setColumnWidth(3, 168);
+    formatTable->setColumnWidth(3, 196);
     formatTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-    formatTable->setColumnWidth(4, 118);
+    formatTable->setColumnWidth(4, 98);
     formatTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed);
-    formatTable->setColumnWidth(5, 50);
+    formatTable->setColumnWidth(5, 48);
     formatTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
     formatTable->verticalHeader()->setDefaultSectionSize(38);
     formatTable->verticalHeader()->setVisible(false);
@@ -627,7 +627,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     QHBoxLayout* scHeader = new QHBoxLayout;
     QLabel* scTitle = new QLabel(text("快捷键编辑器（点击单元格录入新按键，自动检测冲突）"), shortcutsPage);
-    scTitle->setProperty("paneHeader", true);
+    scTitle->setProperty("role", QStringLiteral("mutedHint"));
     QPushButton* resetScBtn = new QPushButton(text("恢复默认快捷键"), shortcutsPage);
     resetScBtn->setObjectName(QStringLiteral("settingsResetShortcutsButton"));
     scHeader->addWidget(scTitle, 1);
