@@ -277,6 +277,18 @@ int main()
                              "P1 #4: toggling detectMovedBlocks must fall back cleanly instead of reusing stale move flags");
     }
 
+    // 7. v7.8.0 Track B: AlignMode::Unsorted declines local incremental diff (global multiset requires full O(N) hash compare)
+    {
+        textcompare::TextCompareOptions uOpts;
+        uOpts.alignMode = textcompare::AlignMode::Unsorted;
+        const QString uL = QStringLiteral("c\na\nb\n");
+        const QString uR = QStringLiteral("a\nb\nc\n");
+        const auto uRes = textcompare::compareTextContents(uL, uR, uOpts);
+        textcompare::IncrementalDiffSession uSession;
+        failures += !require(uRes.ok && uRes.equal && !uSession.reset(uL, uR, uOpts, uRes),
+                             "IncrementalDiffSession::reset must decline AlignMode::Unsorted cleanly");
+    }
+
     if (failures == 0) {
         std::cout << "All incremental diff tests passed" << std::endl;
     }

@@ -1,11 +1,13 @@
 #include "atomicdocumentwriter.h"
 #include "document_extractor.h"
+#include "document_extractor_pdf_layout.h"
 #include "textcodec.h"
 
 #include <QByteArray>
 #include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 #include <QVector>
 #include <QtZlib/zlib.h>
@@ -19,6 +21,8 @@ namespace {
 
 constexpr qint64 kMaxDocFileBytes = 32ll * 1024ll * 1024ll;
 constexpr int kMaxExtractedChars = 32 * 1024 * 1024;
+constexpr int kMaxPageFragments = 200000;
+constexpr int kMaxTotalFragments = 500000;
 
 QString text(const char* value) { return QString::fromUtf8(value); }
 
@@ -410,50 +414,24 @@ QString decodePdfString(const QByteArray& raw,
     return clean;
 }
 
-void extractPdfTextOps(const QByteArray& content,
-                       const QHash<QByteArray, int>& fontNameToObj,
-                       const QHash<int, PdfFontInfo>& fontObjs,
-                       const QHash<int, PdfCMap>& cmapsByObj,
-                       const PdfCMap& fallbackCMap,
-                       QString* out)
+void extractReflowedPdfContent(const QByteArray& content,
+                               const QHash<QByteArray, int>& fontNameToObj,
+                               const QHash<int, PdfFontInfo>& fontObjs,
+                               const QHash<int, PdfCMap>& cmapsByObj,
+                               const PdfCMap& fallbackCMap,
+                               int* remainingFragmentBudget,
+                               QString* out)
 {
-    struct PendingPiece {
-        QByteArray raw;
-        bool isSpace = false;
-    };
-    const int n = content.size();
-    int i = 0;
-    bool inText = false;
-    bool inArray = false;
-    bool hasLastTmY = false;
-    double lastTmY = 0.0;
-    QString currentLine;
-    QByteArray lastName;
+    if (!out || !remainingFragmentBudget || *remainingFragmentBudget <= 0 || content.isEmpty()) {
+        return;
+    }
+    const int remainChars = kMaxExtractedChars - out->size();
+    if (remainChars <= 0) return;
+
     const PdfCMap* activeCMap = nullptr;
     PdfFontEncoding activeEnc = PdfFontEncoding::Default;
-    QVector<PendingPiece> pendingPieces;
-    QVector<double> numStack;
 
-    auto flushLine = [&]() {
-        if (!currentLine.trimmed().isEmpty()) {
-            out->append(currentLine);
-            out->append(QLatin1Char('\n'));
-        }
-        currentLine.clear();
-    };
-    auto emitPending = [&]() {
-        for (const PendingPiece& p : pendingPieces) {
-            if (p.isSpace) {
-                if (!currentLine.isEmpty() && !currentLine.endsWith(QLatin1Char(' '))) {
-                    currentLine.append(QLatin1Char(' '));
-                }
-            } else {
-                currentLine.append(decodePdfString(p.raw, activeCMap, activeEnc, fallbackCMap));
-            }
-        }
-        pendingPieces.clear();
-    };
-    auto selectFont = [&](const QByteArray& fname) {
+    auto onSelectFont = [&](const QByteArray& fname) {
         activeCMap = nullptr;
         activeEnc = PdfFontEncoding::Default;
         const int fObj = fontNameToObj.value(fname, -1);
@@ -466,171 +444,23 @@ void extractPdfTextOps(const QByteArray& content,
             }
         }
     };
+    auto onDecodeString = [&](const QByteArray& raw) -> QString {
+        return decodePdfString(raw, activeCMap, activeEnc, fallbackCMap);
+    };
 
-    while (i < n && out->size() < kMaxExtractedChars) {
-        const unsigned char ch = static_cast<unsigned char>(content.at(i));
-        if (std::isspace(ch)) { ++i; continue; }
-        if (ch == '%') {
-            while (i < n && content.at(i) != '\n' && content.at(i) != '\r') ++i;
-            continue;
+    const int pageCap = qMin(kMaxPageFragments, *remainingFragmentBudget);
+    QVector<PdfTextFragment> fragments;
+    collectPdfPageFragments(content, onSelectFont, onDecodeString, pageCap, &fragments);
+    *remainingFragmentBudget -= fragments.size();
+    if (fragments.isEmpty()) return;
+
+    const QString pageText = reflowPdfPageFragments(fragments, remainChars);
+    if (!pageText.trimmed().isEmpty()) {
+        if (!out->isEmpty() && !out->endsWith(QLatin1Char('\n'))) {
+            out->append(QLatin1Char('\n'));
         }
-        if (ch == '(') {
-            ++i;
-            QByteArray raw;
-            int depth = 1;
-            while (i < n && depth > 0) {
-                const char c = content.at(i++);
-                if (c == '\\' && i < n) {
-                    const char esc = content.at(i++);
-                    switch (esc) {
-                    case 'n': raw.append('\n'); break;
-                    case 'r': raw.append('\r'); break;
-                    case 't': raw.append('\t'); break;
-                    case 'b': raw.append('\b'); break;
-                    case 'f': raw.append('\f'); break;
-                    case '\r': if (i < n && content.at(i) == '\n') ++i; break;
-                    case '\n': break;
-                    case '(': case ')': case '\\': raw.append(esc); break;
-                    default:
-                        if (esc >= '0' && esc <= '7') {
-                            int val = esc - '0';
-                            for (int d = 0; d < 2 && i < n && content.at(i) >= '0' && content.at(i) <= '7'; ++d) {
-                                val = val * 8 + (content.at(i++) - '0');
-                            }
-                            raw.append(static_cast<char>(val & 0xFF));
-                        } else {
-                            raw.append(esc);
-                        }
-                        break;
-                    }
-                } else if (c == '(') {
-                    ++depth;
-                    raw.append(c);
-                } else if (c == ')') {
-                    --depth;
-                    if (depth > 0) raw.append(c);
-                } else {
-                    raw.append(c);
-                }
-            }
-            if (inText) pendingPieces.append(PendingPiece{ raw, false });
-            continue;
-        }
-        if (ch == '<' && i + 1 < n && content.at(i + 1) == '<') {
-            i += 2;
-            continue;
-        }
-        if (ch == '>' && i + 1 < n && content.at(i + 1) == '>') {
-            i += 2;
-            continue;
-        }
-        if (ch == '<') {
-            ++i;
-            QByteArray hex;
-            while (i < n && content.at(i) != '>') {
-                if (std::isxdigit(static_cast<unsigned char>(content.at(i)))) {
-                    hex.append(content.at(i));
-                }
-                ++i;
-            }
-            if (i < n) ++i;
-            if (hex.size() % 2 == 1) hex.append('0');
-            if (inText) pendingPieces.append(PendingPiece{ QByteArray::fromHex(hex), false });
-            continue;
-        }
-        if (ch == '/') {
-            const int start = ++i;
-            while (i < n && !isPdfDelimiter(static_cast<unsigned char>(content.at(i)))) ++i;
-            lastName = content.mid(start, i - start);
-            continue;
-        }
-        if (ch == '[') {
-            inArray = true;
-            ++i;
-            continue;
-        }
-        if (ch == ']') {
-            inArray = false;
-            ++i;
-            continue;
-        }
-        if (ch == '\'' || ch == '"') {
-            if (inText) {
-                flushLine();
-                emitPending();
-            }
-            numStack.clear();
-            ++i;
-            continue;
-        }
-        const int tokStart = i;
-        while (i < n && !isPdfDelimiter(static_cast<unsigned char>(content.at(i)))) ++i;
-        if (i == tokStart) { ++i; continue; }
-        const QByteArray tok = content.mid(tokStart, i - tokStart);
-        bool isNum = false;
-        const double numVal = tok.toDouble(&isNum);
-        if (isNum) {
-            if (inText && inArray && numVal <= -180.0 && !pendingPieces.isEmpty() && !pendingPieces.last().isSpace) {
-                pendingPieces.append(PendingPiece{ QByteArray(), true });
-            } else if (inText && !inArray) {
-                if (numStack.size() >= 8) numStack.removeFirst();
-                numStack.append(numVal);
-            }
-            continue;
-        }
-        if (tok == "BT") {
-            inText = true;
-            inArray = false;
-            hasLastTmY = false;
-            pendingPieces.clear();
-            numStack.clear();
-        } else if (tok == "ET") {
-            flushLine();
-            pendingPieces.clear();
-            numStack.clear();
-            inText = false;
-            inArray = false;
-        } else if (inText) {
-            if (tok == "Tf") {
-                selectFont(lastName);
-                pendingPieces.clear();
-            } else if (tok == "Tj" || tok == "TJ") {
-                emitPending();
-            } else if (tok == "T*") {
-                flushLine();
-                pendingPieces.clear();
-            } else if (tok == "Td" || tok == "TD") {
-                if (numStack.size() >= 2) {
-                    const double tx = numStack.at(numStack.size() - 2);
-                    const double ty = numStack.at(numStack.size() - 1);
-                    if (qAbs(ty) >= 0.5) {
-                        flushLine();
-                    } else if (tx > 1.5 && !currentLine.isEmpty() && !currentLine.endsWith(QLatin1Char(' '))) {
-                        currentLine.append(QLatin1Char(' '));
-                    }
-                } else {
-                    flushLine();
-                }
-                pendingPieces.clear();
-            } else if (tok == "Tm") {
-                if (numStack.size() >= 6) {
-                    const double ty = numStack.at(numStack.size() - 1);
-                    if (hasLastTmY && qAbs(ty - lastTmY) >= 1.5) {
-                        flushLine();
-                    }
-                    lastTmY = ty;
-                    hasLastTmY = true;
-                } else {
-                    flushLine();
-                }
-                pendingPieces.clear();
-            } else if (tok == "BDC" || tok == "BMC" || tok == "EMC") {
-                pendingPieces.clear();
-            }
-            numStack.clear();
-        }
+        out->append(pageText);
     }
-    flushLine();
 }
 
 } // namespace
@@ -669,6 +499,7 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
     QHash<QByteArray, int> fontNameToObj;
     QHash<int, QByteArray> objectDictChunks;
     QVector<int> indirectFontDictIds;
+    QVector<QVector<int>> multiStreamPageGroups;
     QVector<PdfStreamItem> streams;
 
     static const QRegularExpression objHeaderRe(QStringLiteral("(\\d+)\\s+\\d+\\s+obj\\b"));
@@ -678,6 +509,8 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
     static const QRegularExpression fontResRe(QStringLiteral("/([A-Za-z0-9_\\-\\.\\+]+)\\s+(\\d+)\\s+\\d+\\s+R"));
     static const QRegularExpression objStmNRe(QStringLiteral("/N\\s+(\\d+)"));
     static const QRegularExpression objStmFirstRe(QStringLiteral("/First\\s+(\\d+)"));
+    static const QRegularExpression contentsArrRe(QStringLiteral("/Contents\\s*\\[([^\\]]+)\\]"));
+    static const QRegularExpression objRefRe(QStringLiteral("(\\d+)\\s+\\d+\\s+R"));
 
     auto scanPdfObjectDict = [&](int objId, const QByteArray& chunk) {
         if (chunk.isEmpty()) return;
@@ -708,6 +541,20 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
             const int targetId = mFontRef.captured(1).toInt();
             if (targetId >= 0 && !indirectFontDictIds.contains(targetId)) {
                 indirectFontDictIds.append(targetId);
+            }
+        }
+        if ((chunk.contains("/Type/Page") || chunk.contains("/Type /Page"))
+            && !chunk.contains("/Type/Pages") && !chunk.contains("/Type /Pages")) {
+            const auto mContents = contentsArrRe.match(chunkStr);
+            if (mContents.hasMatch() && multiStreamPageGroups.size() < 4096) {
+                QVector<int> ids;
+                auto rm = objRefRe.globalMatch(mContents.captured(1));
+                while (rm.hasNext() && ids.size() < 256) {
+                    ids.append(rm.next().captured(1).toInt());
+                }
+                if (ids.size() >= 2) {
+                    multiStreamPageGroups.append(std::move(ids));
+                }
             }
         }
         const int fontDictIdx = chunk.indexOf("/Font");
@@ -893,32 +740,81 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
         }
     }
 
-    // Pass 3: Extract text from page / form content streams only (bounded decompression budget)
-    QString out;
-    int cmapCursor = 0;
-    for (int idx = 0; idx < streams.size() && out.size() < kMaxExtractedChars; ++idx) {
-        if (cmapCursor < cmapStreamIndices.size() && cmapStreamIndices.at(cmapCursor) == idx) {
-            ++cmapCursor;
-            continue;
-        }
-        const PdfStreamItem& item = streams.at(idx);
-        if (item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
+    // Pass 3: Coordinate-aware layout reflow over page / form content streams (bounded budget)
+    auto isNonTextStream = [](const PdfStreamItem& item) {
+        return item.dict.contains("/Subtype/Image") || item.dict.contains("/Subtype /Image")
             || item.dict.contains("/FontFile") || item.dict.contains("/Metadata")
             || item.dict.contains("/Type/XRef") || item.dict.contains("/Type /XRef")
             || item.dict.contains("/Type/ObjStm") || item.dict.contains("/Type /ObjStm")
             || item.dict.contains("/EmbeddedFile") || item.dict.contains("/DCTDecode")
-            || item.dict.contains("/JPXDecode") || item.dict.contains("/CCITTFaxDecode")) {
+            || item.dict.contains("/JPXDecode") || item.dict.contains("/CCITTFaxDecode");
+    };
+
+    QHash<int, int> objIdToStreamIdx;
+    QSet<int> cmapStreamSet(cmapStreamIndices.cbegin(), cmapStreamIndices.cend());
+    for (int idx = 0; idx < streams.size(); ++idx) {
+        const int oid = streams.at(idx).objId;
+        if (oid >= 0 && !objIdToStreamIdx.contains(oid)) {
+            objIdToStreamIdx.insert(oid, idx);
+        }
+    }
+
+    QHash<int, int> streamToPageGroup;
+    for (int g = 0; g < multiStreamPageGroups.size(); ++g) {
+        for (int oid : multiStreamPageGroups.at(g)) {
+            const int sIdx = objIdToStreamIdx.value(oid, -1);
+            if (sIdx >= 0 && !streamToPageGroup.contains(sIdx)) {
+                streamToPageGroup.insert(sIdx, g);
+            }
+        }
+    }
+
+    QString out;
+    int remainingFragmentBudget = kMaxTotalFragments;
+    QSet<int> processedStreams;
+    for (int idx = 0; idx < streams.size() && out.size() < kMaxExtractedChars
+         && remainingFragmentBudget > 0; ++idx) {
+        if (processedStreams.contains(idx) || cmapStreamSet.contains(idx)) continue;
+        if (totalInflated >= kMaxTotalInflated) break;
+
+        if (streamToPageGroup.contains(idx)) {
+            const int g = streamToPageGroup.value(idx);
+            QByteArray combined;
+            for (int oid : multiStreamPageGroups.at(g)) {
+                const int sIdx = objIdToStreamIdx.value(oid, -1);
+                if (sIdx < 0 || processedStreams.contains(sIdx) || cmapStreamSet.contains(sIdx)) {
+                    continue;
+                }
+                processedStreams.insert(sIdx);
+                const PdfStreamItem& part = streams.at(sIdx);
+                if (isNonTextStream(part) || totalInflated >= kMaxTotalInflated) continue;
+                const QByteArray payload = decodePdfStream(part);
+                totalInflated += payload.size();
+                if (!payload.isEmpty() && combined.size() + payload.size() + 1 <= kMaxDocFileBytes) {
+                    if (!combined.isEmpty()) combined.append('\n');
+                    combined.append(payload);
+                }
+            }
+            if (!combined.isEmpty() && combined.contains("BT")) {
+                extractReflowedPdfContent(combined, fontNameToObj, fontObjs, cmapsByObj,
+                                          fallbackCMap, &remainingFragmentBudget, &out);
+            }
             continue;
         }
-        if (totalInflated >= kMaxTotalInflated) break;
+
+        processedStreams.insert(idx);
+        const PdfStreamItem& item = streams.at(idx);
+        if (isNonTextStream(item)) continue;
         const QByteArray payload = decodePdfStream(item);
         totalInflated += payload.size();
         if (payload.isEmpty() || !payload.contains("BT")) continue;
-        extractPdfTextOps(payload, fontNameToObj, fontObjs, cmapsByObj, fallbackCMap, &out);
+        extractReflowedPdfContent(payload, fontNameToObj, fontObjs, cmapsByObj,
+                                  fallbackCMap, &remainingFragmentBudget, &out);
     }
 
     if (out.trimmed().isEmpty() && streams.isEmpty() && bytes.contains("BT")) {
-        extractPdfTextOps(bytes, fontNameToObj, fontObjs, cmapsByObj, fallbackCMap, &out);
+        extractReflowedPdfContent(bytes, fontNameToObj, fontObjs, cmapsByObj,
+                                  fallbackCMap, &remainingFragmentBudget, &out);
     }
     if (out.trimmed().isEmpty()) {
         if (error) *error = text("PDF 文档未能提取到可比较的文本（可能为纯扫描图像或受保护文档）。");

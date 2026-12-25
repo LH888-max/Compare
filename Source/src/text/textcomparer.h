@@ -21,7 +21,8 @@ enum class AlignMode {
     Standard,
     Myers,
     Patience,
-    Unaligned
+    Unaligned,
+    Unsorted
 };
 
 enum class StructuredFormat {

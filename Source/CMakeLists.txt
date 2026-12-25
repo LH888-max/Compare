@@ -445,6 +445,9 @@ add_library(bfc_algo_core STATIC
     src/text/document_extractor.cpp
     src/text/document_extractor.h
     src/text/document_extractor_pdf.cpp
+    src/text/document_extractor_pdf_layout.cpp
+    src/text/document_extractor_pdf_layout.h
+    src/text/document_extractor_rtf.cpp
     src/text/externalconverter.cpp
     src/text/externalconverter.h
     src/text/linediff.cpp
@@ -466,6 +469,7 @@ add_library(bfc_algo_core STATIC
     src/text/textcomparer_internal.h
     src/text/textcomparer_reader.cpp
     src/text/textcomparer_structured.cpp
+    src/text/textcomparer_unsorted.cpp
     src/text/texteditfile.cpp
     src/text/texteditfile.h
     src/text/textincrementaldiff.cpp

@@ -763,6 +763,133 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             }
             incDlg.hide();
         }
+        // v7.8.0 Track B: AlignMode::Unsorted UI workflow (combo switch, control disabling, live edit, session round-trip)
+        {
+            const QString uL = directory.filePath(QStringLiteral("unsorted_left.txt"));
+            const QString uR = directory.filePath(QStringLiteral("unsorted_right.txt"));
+            writeFile(uL, QByteArray("gamma\nalpha\nalpha\nonly_left\nbeta\n"));
+            writeFile(uR, QByteArray("beta\nalpha\ngamma\nonly_right\n"));
+            TextComparePage uDlg(uL, uR);
+            uDlg.resize(1100, 680);
+            uDlg.show();
+            uDlg.recompare();
+            failures += !require(QTest::qWaitFor([&uDlg]() { return !uDlg.isComparisonRunning(); }, 5000),
+                                 "Unsorted UI initial comparison should finish");
+            app.processEvents();
+
+            auto* alignCombo = uDlg.findChild<QComboBox*>(QStringLiteral("textAlignMode"));
+            auto* skewSpin = uDlg.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance"));
+            auto* closeCheck = uDlg.findChild<QCheckBox*>(QStringLiteral("textUseCloseness"));
+            auto* movedCheck = uDlg.findChild<QCheckBox*>(QStringLiteral("textDetectMovedBlocks"));
+            auto* uTable = uDlg.findChild<QTableView*>(QStringLiteral("textResults"));
+            auto* uLeftEd = uDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+            auto* uRightEd = uDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            auto* uState = uDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+            auto* uNext = uDlg.findChild<QAction*>(QStringLiteral("textNextDifferenceAction"));
+            failures += !require(alignCombo && skewSpin && closeCheck && movedCheck
+                                     && uTable && uLeftEd && uRightEd && uState && uNext,
+                                 "Unsorted UI test controls must exist");
+            if (alignCombo && skewSpin && closeCheck && movedCheck
+                && uTable && uLeftEd && uRightEd && uState && uNext) {
+                const int unsortedIdx = alignCombo->findData(static_cast<int>(textcompare::AlignMode::Unsorted));
+                failures += !require(unsortedIdx >= 0, "textAlignMode combo must include AlignMode::Unsorted");
+                if (unsortedIdx >= 0) {
+                    alignCombo->setCurrentIndex(unsortedIdx);
+                    app.processEvents();
+                    failures += !require(QTest::qWaitFor([&uDlg]() { return !uDlg.isComparisonRunning(); }, 5000),
+                                         "switching to Unsorted mode should complete recompare");
+                    app.processEvents();
+                    // 3 unmatched lines: LeftOnly("alpha" #2), LeftOnly("only_left"), RightOnly("only_right")
+                    failures += !require(!skewSpin->isEnabled()
+                                             && !closeCheck->isEnabled()
+                                             && !movedCheck->isEnabled()
+                                             && uTable->model()->rowCount() == 3
+                                             && !uLeftEd->isReadOnly()
+                                             && uLeftEd->document()->blockCount() == 6
+                                             && uRightEd->document()->blockCount() == 5
+                                             && uNext->isEnabled(),
+                                         qPrintable(QStringLiteral("Unsorted UI must disable order-only controls, show 3 diffs without virtual placeholders, and stay live-editable (rows=%1)")
+                                                        .arg(uTable->model()->rowCount())));
+                    // Navigation across Unsorted differences must not crash and must update selection
+                    uNext->trigger();
+                    app.processEvents();
+
+                    // Live edit in Unsorted mode: replace "only_left" -> "only_right" and verify live recompare drops diffs 3 -> 1 while preserving Undo
+                    const int onlyLeftBlk = exactBlock(uLeftEd, QStringLiteral("only_left"));
+                    failures += !require(onlyLeftBlk >= 0, "Unsorted left editor must contain only_left line");
+                    if (onlyLeftBlk >= 0) {
+                        const QTextBlock b = uLeftEd->document()->findBlockByNumber(onlyLeftBlk);
+                        QTextCursor cur(b);
+                        cur.setPosition(b.position());
+                        cur.setPosition(b.position() + b.text().size(), QTextCursor::KeepAnchor);
+                        cur.insertText(QStringLiteral("only_right"));
+                        {
+                            QEventLoop uLoop;
+                            QTimer uTimeout;
+                            uTimeout.setSingleShot(true);
+                            uTimeout.setInterval(3000);
+                            QTimer uPoll;
+                            uPoll.setInterval(20);
+                            QObject::connect(&uTimeout, &QTimer::timeout, &uLoop, &QEventLoop::quit);
+                            QObject::connect(&uPoll, &QTimer::timeout, &uLoop, [&]() {
+                                if (uTable->model()->rowCount() == 1) uLoop.quit();
+                            });
+                            uTimeout.start();
+                            uPoll.start();
+                            uLoop.exec();
+                        }
+                        auto* uStatus = uDlg.findChild<QLabel*>(QStringLiteral("textStatus"));
+                        auto* uTimer = uDlg.findChild<QTimer*>(QStringLiteral("textInlineRecompareTimer"));
+                        failures += !require(uTable->model()->rowCount() == 1,
+                                             qPrintable(QStringLiteral("live edit in Unsorted mode must dynamically recompare from 3 diffs down to 1 (rows=%1, inline=%2, timer=%3, status=%4)")
+                                                            .arg(uTable->model()->rowCount())
+                                                            .arg(uDlg.property("textInlineEditing").toBool())
+                                                            .arg(uTimer ? uTimer->isActive() : false)
+                                                            .arg(uStatus ? uStatus->text() : QString())));
+                        failures += !require(uLeftEd->document()->isUndoAvailable(),
+                                             "live edit in Unsorted mode must preserve native Qt Undo stack");
+                        uLeftEd->setFocus();
+                        QTest::keyClick(uLeftEd, Qt::Key_Z, Qt::ControlModifier);
+                        app.processEvents();
+                        failures += !require(uTable->model()->rowCount() == 3,
+                                             "Ctrl+Z undo in Unsorted mode must restore 3 diffs");
+                    }
+
+                    // Session persistence JSON round-trip for textAlignMode == "unsorted"
+                    const QJsonObject uJson = uDlg.workflowSessionState();
+                    failures += !require(uJson.value(QStringLiteral("textAlignMode")).toString()
+                                             == QStringLiteral("unsorted"),
+                                         "workflowSessionState must persist textAlignMode=unsorted");
+                    TextComparePage uRestored(QString{}, QString{});
+                    QString uRestoreErr;
+                    failures += !require(uRestored.restoreWorkflowSessionState(uJson, &uRestoreErr)
+                                             && uRestored.sessionState().options.alignMode
+                                                 == textcompare::AlignMode::Unsorted,
+                                         "restoreWorkflowSessionState must round-trip AlignMode::Unsorted");
+                }
+            }
+            uDlg.hide();
+
+            // Read-only office document (.rtf) comparison must stay read-only in TextComparePage
+            const QString rtfUiL = directory.filePath(QStringLiteral("ui_left.rtf"));
+            const QString rtfUiR = directory.filePath(QStringLiteral("ui_right.rtf"));
+            writeFile(rtfUiL, QByteArray("{\\rtf1\\ansi Hello RTF Left\\par}"));
+            writeFile(rtfUiR, QByteArray("{\\rtf1\\ansi Hello RTF Right\\par}"));
+            TextComparePage rtfDlg(rtfUiL, rtfUiR);
+            rtfDlg.resize(1000, 620);
+            rtfDlg.show();
+            rtfDlg.recompare();
+            failures += !require(QTest::qWaitFor([&rtfDlg]() { return !rtfDlg.isComparisonRunning(); }, 5000),
+                                 "RTF UI comparison should finish");
+            app.processEvents();
+            auto* rtfLeft = rtfDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+            auto* rtfTable = rtfDlg.findChild<QTableView*>(QStringLiteral("textResults"));
+            failures += !require(rtfLeft && rtfLeft->isReadOnly()
+                                     && rtfLeft->toPlainText().contains(QStringLiteral("Hello RTF Left"))
+                                     && rtfTable && rtfTable->model()->rowCount() == 1,
+                                 "RTF document comparison in TextComparePage must extract text and stay read-only");
+            rtfDlg.hide();
+        }
         rxDlg.hide();
     }
 }

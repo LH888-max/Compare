@@ -130,7 +130,7 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
         return false;
     }
     if (textcompare::isDocumentTextPath(leftPath) || textcompare::isDocumentTextPath(rightPath)) {
-        const QString err = text("Word / PDF 文档当前仅支持只读提取对比，不支持直接文本写回。");
+        const QString err = text("办公文档 / PDF 当前仅支持只读提取对比，不支持直接文本写回。");
         if (statusOut) *statusOut = err;
         QMessageBox::information(owner, text("只读文档"), err);
         return false;

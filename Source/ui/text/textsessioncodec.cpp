@@ -105,6 +105,9 @@ QString textFileKind(const QFileInfo& info)
         || suffix == QStringLiteral("ts") || suffix == QStringLiteral("tsx"))
         return QStringLiteral("JavaScript");
     if (suffix == QStringLiteral("docx")) return text("Word 文档");
+    if (suffix == QStringLiteral("pptx")) return text("PowerPoint 演示文稿");
+    if (suffix == QStringLiteral("odt")) return text("OpenDocument 文档");
+    if (suffix == QStringLiteral("rtf")) return text("RTF 富文本");
     if (suffix == QStringLiteral("pdf")) return text("PDF 文档");
     if (suffix == QStringLiteral("xml")) return QStringLiteral("XML");
     if (suffix == QStringLiteral("csv") || suffix == QStringLiteral("tsv")) return QStringLiteral("Delimited Text");

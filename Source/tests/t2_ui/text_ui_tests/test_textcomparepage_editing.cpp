@@ -492,7 +492,7 @@ void runTextEditingAndPatchTests(QApplication& app,
         auto* skewSpin = clipDialog.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance"));
         auto* closeCheck = clipDialog.findChild<QCheckBox*>(QStringLiteral("textUseCloseness"));
         auto* neverCheck = clipDialog.findChild<QCheckBox*>(QStringLiteral("textNeverAlignDiffs"));
-        failures += !require(alignCombo && alignCombo->count() == 4
+        failures += !require(alignCombo && alignCombo->count() == 5
                              && skewSpin && skewSpin->value() == 2000
                              && closeCheck && closeCheck->isChecked()
                              && neverCheck && !neverCheck->isChecked(),
