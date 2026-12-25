@@ -26,7 +26,7 @@
 
 ---
 
-## 2. 四大永久共享底座设计（一次建设，全仓继承）
+## 2. 五大永久共享底座设计（一次建设，全仓继承）
 
 ### 底座 A：`CachedPreferences` + 细粒度 `PreferencesBus` + 全局单层缓存 QSS
 - **内存配置镜像**：`settingsstore` 维护进程内缓存镜像，所有高频读（主题/字体/快捷键/格式规则/会话默认状态）走 `O(1)` 内存读取，运行期热路径 `0` 次注册表/INI 打开；写入支持批量事务或 `300 ms` 合并 `sync()`（消灭保存设置 48 次连续 `sync()` 与恢复工作区 40 次 `sync()`）。
@@ -110,20 +110,21 @@
   - `Source/ui/kit/apptheme.cpp:200-220, 464-535, 898-908`：缓存 `systemPrefersDark()`、`customShortcut()`、`monoFontSize()`、`classicMenu()`；设置 `QPixmapCache::setCacheLimit(48 * 1024)`。
   - `Source/src/core/settingsstore.cpp` + `Source/ui/shell/settingsdialog.cpp:809-1042` + `Source/ui/kit/pathhistory.cpp:25-135` + `Source/ui/kit/sessiondefaults.cpp:85-110`：建立进程内缓存与批量/防抖 `sync()`，拆分 `PreferencesBus` 变更域（隐藏标签标脏延迟刷新）；`SettingsDialog` 字体列表按需懒枚举（切到 Tab 2 时再枚举）。
   - `Source/ui/shell/tabsessionstore.cpp:340-424` + `Source/ui/shell/comparewindow.cpp:586-700`：`.bfcsession` 元数据索引异步化/缓存，`autoSessionRequested` 不再重读全盘重建隐藏主页；`trackDirty` / `refreshExternalFileSnapshot` 防抖去重。
-- **共用滚动与基础交互**：
-  - `Source/ui/kit/smoothscroll.cpp:32-168`：监听 `sliderPressed` / `actionTriggered` / 外部跳转停动画，双栏滚动互斥协同。
+- **共用滚动、原生融入与基础交互**：
+  - `Source/compare_app/` & `Source/CMakeLists.txt`：为 `Compare.exe` 嵌入标准 Windows 应用清单（声明 `longPathAware=true` + `dpiAwareness=PerMonitorV2`）；为 `CompareWindow` 补齐单实例 `QLocalServer` 标签复用与可配置开关（资源管理器右键/外部拉起优先新开标签）。
+  - `Source/ui/kit/smoothscroll.cpp:32-168` & `Source/ui/kit/workflowux.cpp`：监听 `sliderPressed` / `actionTriggered` / 外部跳转停动画并双栏互斥；提供统一 `150 ms` 延迟忙碌防闪烁、智能 `QFileDialog` 目录记忆助手、长路径中间省略工具与全 12 页 `workflowux::normalizePathInput()` 引号路径去噪。
   - `Source/ui/kit/pairedresultview.cpp:345-346, 703-768`：锁 `QHeaderView::Fixed` 固定行高 + 缓存 `differenceRows_` 消除选行 `O(N)` 扫描。
-  - 统一 `Esc` 责任链（修复 `textcomparepage.cpp:509, 521` / `textcomparemenubar.cpp:304` / `textfindbar.cpp:153` / `textmergepage.cpp:446` / `hexsearchbar.cpp:265`）；全 12 页路径输入接入 `workflowux::normalizePathInput()` 去引号。
+  - 统一 `Esc` 责任链与焦点回归（修复 `textcomparepage.cpp:509, 521` / `textcomparemenubar.cpp:304` / `textfindbar.cpp:153` / `textmergepage.cpp:446` / `hexsearchbar.cpp:265`）。
 
 ### 批次 2：通用概览缓存 + 二进制与图像极致丝滑
 - **通用 `CachedOverviewLane`（`bfc_ui_kit`）**：
-  - `Source/ui/kit/diffoverviewwidget.cpp:178-186`、`Source/ui/kit/pairedresultview_overview.cpp:58-129`、`Source/ui/table/tableoverviewbar.cpp:52-88`、`Source/ui/text/textminimapwidget.cpp:80-177` 全部切换离屏 `QPixmap` 缓存（按像素行去重，滚动仅 `drawPixmap` + 视口框，单条约 `~50 KB`）。
+  - `Source/ui/kit/diffoverviewwidget.cpp:178-186`、`Source/ui/kit/pairedresultview_overview.cpp:58-129`、`Source/ui/table/tableoverviewbar.cpp:52-88`、`Source/ui/text/textminimapwidget.cpp:80-177` 全部切换离屏 `QPixmap` 缓存（缓存键含 `devicePixelRatioF()` 按物理像素绘制、按像素行去重，滚动仅 `drawPixmap` + 视口框，单条约 `~50 KB`）。
 - **二进制比较（彻底根治用户实测卡顿）**：
-  - `Source/src/third_party/qhexedit2/chunks.cpp:85-146, 212-220`：长驻只读文件句柄 + `256 KiB` 滑动页缓存 + `dataChanged` 范围二分/快速空检查（彻底消灭每帧 4~160 次 `CreateFileW/CloseHandle` 与 `HexInspectorBar` 光标移动读盘）。
+  - `Source/src/third_party/qhexedit2/chunks.cpp:85-146, 212-220`：长驻只读文件句柄（共享读兼容被占用文件）+ `256 KiB` 滑动页缓存 + `dataChanged` 范围二分/快速空检查（彻底消灭每帧 4~160 次 `CreateFileW/CloseHandle` 与 `HexInspectorBar` 光标移动读盘）。
   - `Source/src/third_party/qhexedit2/commands.cpp:95-209`：实现块级 `BlockCommand`，替换循环逐字节 `new CharCommand`（16 MiB 复制从 1,670 万堆对象/系统调用降为 `1` 个对象）。
-  - `Source/ui/binary/hexviewwidget.cpp:576-654, 801-950`：静态 `00..FF` 查表 + 合并同行同色连续背景 `fillRect` + 整段批绘文本 + `differencesOnly_`/`hasAlignmentGaps_` 整视口一次预取；`Source/ui/binary/binarycomparerunner.cpp:479-520` (`mapAtoB`/`mapBtoA`) 与 `hexviewwidget_edit.cpp:439-466` (`toLogicalLine`/`toDisplayLine`) 全部二分化；大文件保存/快照迁入后台并保留原子写盘。
+  - `Source/ui/binary/hexviewwidget.cpp:576-654, 801-950`：静态 `00..FF` 查表 + 合并同行同色连续背景 `fillRect` + 整段批绘文本 + `differencesOnly_`/`hasAlignmentGaps_` 整视口一次预取；`Source/ui/binary/hexviewwidget_edit.cpp:617` 补齐高精度触控板 `pixelDelta()` 与横滚支持；`Source/ui/binary/binarycomparerunner.cpp:479-520` (`mapAtoB`/`mapBtoA`) 与 `hexviewwidget_edit.cpp:439-466` (`toLogicalLine`/`toDisplayLine`) 全部二分化；大文件保存/快照迁入后台并保留原子写盘。
 - **图像比较**：
-  - `Source/ui/image/imageblendcanvas.cpp:25-44, 211-363`：棋盘格改 `16×16` 瓦片 `QBrush`；按可见视口裁剪源矩形绘制 + 视口级 `QPixmap` 缓存（不整图 800% 进内存）；统一采用 `Format_ARGB32_Premultiplied` 走 SSE2/AVX2 快路径。
+  - `Source/ui/image/imageblendcanvas.cpp:25-44, 152, 211-363`：棋盘格改 `16×16` 瓦片 `QBrush`；按可见视口裁剪源矩形绘制 + DPR 感知视口级 `QPixmap` 缓存（不整图 800% 进内存）；统一采用 `Format_ARGB32_Premultiplied` 走 SSE2/AVX2 快路径；补齐触控板 `pixelDelta()` 平移/缩放。
   - `Source/ui/image/imageviewportcontroller.cpp:277-436` & `imagecomparepage.cpp:463-531, 711`：`refreshPreviews` 跳过隐藏页、差异框改为轻量叠加层（F7/F8 不再重缩 3 张 16MP 大图）、缩放滑块与 resize 防抖、单侧预览异步化、消除 worker 二次重复解码（`imagecomparerunner.cpp:100-120`）。
 
 ### 批次 3：文本比较 & 三方文本合并引擎边界与滚动重构
@@ -148,10 +149,12 @@
   - 修复 `tablecomparepage.cpp:431` 误清 `ui_.gridView->clearResults()`；
   - 修复 `foldercomparepage_run.cpp:94, 211-214`、`textcomparepage.cpp:695-797`、`imagecomparepage.cpp:857, 915, 946`、`binarycomparepage.cpp:389, 599-615`、`archive`/`executable`/`media`/`registry` 重比闪空与跳回第 0 项；
   - 修复 `foldermergepage.cpp:416-445` 过滤键入清空已选冲突决策。
-- **交互细节与快捷键收口**：
-  - 修复分屏下 `F7`/`F8`、`Alt+Shift+R`、`Alt+Up` 局部作用域与 `Ctrl+L` 目标焦点（`comparewindow.cpp:416-420`）；
+- **交互细节、三级反馈、安全默认与快捷键收口**：
+  - 修复分屏下 `F7`/`F8`、`Alt+Shift+R`、`Alt+Up` 局部作用域与 `Ctrl+L` 目标焦点（`comparewindow.cpp:416-420`）；工具栏高频按钮 Tooltip 动态附带当前快捷键；
+  - 将常规提示/差异绕回类阻塞 `QMessageBox` 迁移至非阻塞 `ToastWidget`/状态栏，核查全仓破坏性确认弹窗默认焦点落「取消」且含量化摘要；全页 `QFileDialog` 接入智能目录记忆助手；
+  - 校验关标签页/切文件后大文档、解码图像、索引与句柄确定性释放，补齐轻量会话防丢快照恢复；
   - `ExternalChangeBanner` 补齐 `BinaryComparePage` 单侧保存回调刷新与 `TextMergePage` 基准文件路径监控；
-  - 统一 `QSplitter` 比例与表头列宽防抖持久化；路径栏与标签右键统一提供「在资源管理器中显示」；注册表/PE/媒体/归档树补齐双击查看与键盘快捷键。
+  - 统一 `QSplitter` 比例与表头列宽防抖持久化；路径栏与标签右键统一提供「在资源管理器中显示」；注册表/PE/媒体/归档树补齐双击查看与键盘快捷键；表格/文件夹 `Ctrl+C` 输出标准 TSV。
 - **永久自动化门禁与基线**：
   - 将 `audit_perf_hotpaths.py --check-ledger` 接入 `Source/tools/lint_diff.ps1` 与 `pre_commit_hook.ps1`；
   - 新增 CTest `test_perf_budgets` & `test_ux_contracts` 并落地封装脚本 `Source/tools/run_perf_budgets.ps1`；

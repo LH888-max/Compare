@@ -30,7 +30,7 @@
   2. `AtomicDocumentWriter`：快照防篡改 → 保原编码/换行符 → 临时文件原子提交；**禁从截断预览回读写盘**。
   3. `IWorkflowPage`（ISP 最小契约）：11 类嵌入式工作流页继承 `QWidget`（仅独立弹窗继承 `QDialog`，命名名实一致），专项能力走可选接口。
   4. `PreferencesBus + apptheme`：L1 Design Tokens → L2 语义属性 → L3 薄原语（`ToggleSwitch`/`SegmentedGroup`/`ColorSwatchWidget`/`EmptyStateOverlay`）；**全局仅在 `qApp` 挂单层缓存 QSS，禁业务内联/窗口二层 `setStyleSheet` 与裸 `Qt::BDiagPattern`**。
-  5. **性能、低开销与交互契约底座**（详规见 [PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md)）：守住 **高性能 × `O(visible)` 120Hz 流畅 × 有界低内存低开销**（严禁狂吃内存换速度）；配置高频读走内存镜像、概览条/缩略图走离屏有界缓存、大视图全虚拟化并锁固定行高、全页统一 `Esc` 责任链/引号路径去噪/无闪白原位重比。
+  5. **性能、低开销、全交互与原生融入契约底座**（详规见 [PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md)）：守住 **高性能 × `O(visible)` 120Hz 流畅 × 有界低内存低开销**（严禁狂吃内存换速度）；内存配置镜像、DPR 感知离屏有界缓存、全虚拟化固定行高、150ms 防闪烁与关标签回收、统一 `Esc`/焦点/三级反馈/引号路径/原位重比、Windows 原生清单（`longPathAware`+`PerMonitorV2`）与单实例标签复用。
   6. **契约/实现解耦与反贴线治理**：
      - **声明与实现严禁串写**：`.h`/`.hpp` 只放稳定声明（类型、枚举、结构体、签名、`constexpr` 与语法必需模板，最多 1 行 trivial getter/setter 或 `= default`/`= delete`）；`.c`/`.cpp` 隐藏全部逻辑（禁非模板函数体塞 `.h`，禁裸 `extern` 散落跨文件契约）。
      - **硬红线 + 软水位减压**：守住实现（`.c`/`.cpp`/`.qml`/`shell_ext/`）`≤ 1,200` 行、头文件 `≤ 300` 行（全登记 `SOURCES`）、单类 `≤ 2,500` 行，**绝不放宽阈值**；软水位 `950–1,000` 行，触及 `> 1,050` 行须顺手抽 1 个高内聚子模块压回 `800–900` 行（禁 `*_ops.cpp` 假拆与机械碎拆）。
