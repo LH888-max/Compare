@@ -7,6 +7,7 @@
 - 修复可执行/PE 比较首个分组标题在微软雅黑 Bold 字体下渲染缺字豆腐块 `▯` 的问题（升级为 `Qt::DecorationRole` 矢量 `ChevronRight`/`ChevronDown` 图标，并清理目录树 `U+2304` 字符）。
 - 修复 `DropOverlay` 挂载于 `QSplitter` 导致 2 区 / 3 区拖拽引导浮层被吞噬不渲染的问题。
 - 修复从主页点击当前已激活标签页无法切回工作流页面的问题（连接 `QTabBar::tabBarClicked`）。
+- 修复焦点停留在路径输入框时关闭文本比较页可能触发 `editingFinished` 访问已析构 `edit_` 成员的 Use-After-Free 崩溃（`TextComparePage::~TextComparePage()` 前置断开子输入信号并守卫 `refreshEncodingLabels()`）。
 
 ## P1 / P2 视觉与交互精修
 - 优化 `QProgressBar` 浅/深双主题填充与文字对比度（全区间 WCAG AAA），消除浅色 100% 蓝条黑字低对比度。

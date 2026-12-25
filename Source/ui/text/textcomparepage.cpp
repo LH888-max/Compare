@@ -528,6 +528,15 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
 TextComparePage::~TextComparePage()
 {
+    // Disconnect child input signals before std::unique_ptr members (edit_/visual_/structured_)
+    // are destroyed and QWidget::~QWidget() clears focus (emitting QLineEdit::editingFinished).
+    for (QComboBox* c : {leftEdit_, rightEdit_}) {
+        if (!c) continue;
+        c->disconnect(this);
+        if (c->lineEdit()) c->lineEdit()->disconnect(this);
+    }
+    if (ignoreRegexEdit_) ignoreRegexEdit_->disconnect(this);
+    if (replacementRulesEdit_) replacementRulesEdit_->disconnect(this);
     if (taskRunner_) taskRunner_->cancelAndWait();
     if (alignController_) alignController_->cancelAndWait();
 }

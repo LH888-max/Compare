@@ -12,7 +12,8 @@
   - **深色模式三方文件夹合并行背景修复**：覆写 `FolderMergePage::applyPreferences()`，切换深浅主题时实时重刷表格行背景色，彻底消除深色模式下白字配浅色马卡龙底不可读问题；
   - **PE / 版本比较分组标题缺字豆腐块根治**：将 `ExecutableResultModel` 分组行展开指示由易触发微软雅黑 Bold 缺字（`glyph=2785`）的 Unicode 符号升级为 `Qt::DecorationRole` 矢量 `apptheme::IconId::ChevronRight/ChevronDown` 图标（并同步替换 `FolderResultModel` 的 `U+2304` 字符为 `▾`/`▸`）；
   - **拖放引导浮层 `DropOverlay` 挂载修复**：将 `DropOverlay` 父级从 `SplitSessionView`（`QSplitter` 会接管子控件导致浮层被吞）迁移至顶层 `workspaceShell` 并同步窗口缩放几何，恢复 2 区 / 3 区虚线落区浮层清晰渲染；
-  - **主页切回当前激活标签页修复**：连接 `QTabBar::tabBarClicked`，从主页点击当前已选中的标签页即可立即切回对应工作流，不再因 `currentChanged` 未触发而无响应。
+  - **主页切回当前激活标签页修复**：连接 `QTabBar::tabBarClicked`，从主页点击当前已选中的标签页即可立即切回对应工作流，不再因 `currentChanged` 未触发而无响应；
+  - **文本比较页关闭析构 Use-After-Free 修复**：在 `TextComparePage::~TextComparePage()` 中于 `std::unique_ptr` 成员销毁前先断开 `leftEdit_`/`rightEdit_`/`ignoreRegexEdit_`/`replacementRulesEdit_` 的 `editingFinished` 信号（并在 `refreshEncodingLabels()` 补空指针守卫），根治焦点停留在路径输入框时关闭文本页偶发触发 `0xC0000005` 崩溃的问题。
 - **10 大类 P1 视觉对比度、窄栏自适应与弹窗一致性精修**：
   - **进度条 WCAG AAA 全区间对比度**：重构 `QProgressBar` 纯 QSS 配色（浅色柔和冰蓝填充 + 深字 11:1+、深色深蓝填充 + 亮白字 6.1:1+），根治 Binary / Table / Image / TextMerge / Media / Registry 浅色 100% 饱和蓝条黑字低对比度；
   - **分屏窄栏工具栏与状态栏精修**：修正 `ResponsiveCommandBar::updateMode()` 仅参考主窗口总宽的缺陷，在分屏窄栏下自动按自身容器宽度折叠次要按钮至「更多」菜单，杜绝按钮压扁为 `重...较`；在 `workflowux::ShellStatus` 统一引入 `ElidedStatusLabel`（覆盖主状态消息与全部指标项）并关闭文本状态栏折行，杜绝窄栏截断与纵向裁切；
