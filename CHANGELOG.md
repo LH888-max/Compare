@@ -4,6 +4,24 @@
 
 ---
 
+## v7.9.1（2026-12-25 · 构建号 `20261225_211800` · Tag `v7.9.1`）
+
+> 主题：**全软件可点击 UI 表面穷举巡检与深度体验精修补丁版（12 大工作流满载真实样本 × 全部 13 个独立弹窗 + 2 个内联弹窗 × 全部 9 个 `SessionRulesDialog` 全子页签 × `SettingsDialog` 全 6 页签 × `HelpDialog` 全 5 页签 × 菜单与运行时浮层 · 浅/深双主题 × 100%/150% DPI 累计 154+58 张截图独立视觉审计与机审 0 P0 / 0 P1 清零）**
+
+- **4 项 P0 严重体验与渲染缺陷根治**：
+  - **深色模式三方文件夹合并行背景修复**：覆写 `FolderMergePage::applyPreferences()`，切换深浅主题时实时重刷表格行背景色，彻底消除深色模式下白字配浅色马卡龙底不可读问题；
+  - **PE / 版本比较分组标题缺字豆腐块根治**：将 `ExecutableResultModel` 分组行展开指示由易触发微软雅黑 Bold 缺字（`glyph=2785`）的 Unicode 符号升级为 `Qt::DecorationRole` 矢量 `apptheme::IconId::ChevronRight/ChevronDown` 图标（并同步替换 `FolderResultModel` 的 `U+2304` 字符为 `▾`/`▸`）；
+  - **拖放引导浮层 `DropOverlay` 挂载修复**：将 `DropOverlay` 父级从 `SplitSessionView`（`QSplitter` 会接管子控件导致浮层被吞）迁移至顶层 `workspaceShell` 并同步窗口缩放几何，恢复 2 区 / 3 区虚线落区浮层清晰渲染；
+  - **主页切回当前激活标签页修复**：连接 `QTabBar::tabBarClicked`，从主页点击当前已选中的标签页即可立即切回对应工作流，不再因 `currentChanged` 未触发而无响应。
+- **10 大类 P1 视觉对比度、窄栏自适应与弹窗一致性精修**：
+  - **进度条 WCAG AAA 全区间对比度**：重构 `QProgressBar` 纯 QSS 配色（浅色柔和冰蓝填充 + 深字 11:1+、深色深蓝填充 + 亮白字 6.1:1+），根治 Binary / Table / Image / TextMerge / Media / Registry 浅色 100% 饱和蓝条黑字低对比度；
+  - **分屏窄栏工具栏与状态栏精修**：修正 `ResponsiveCommandBar::updateMode()` 仅参考主窗口总宽的缺陷，在分屏窄栏下自动按自身容器宽度折叠次要按钮至「更多」菜单，杜绝按钮压扁为 `重...较`；在 `workflowux::ShellStatus` 统一引入 `ElidedStatusLabel`（覆盖主状态消息与全部指标项）并关闭文本状态栏折行，杜绝窄栏截断与纵向裁切；
+  - **深色模式弹窗对比度与按钮顺序一统**：提升暗色 `Tokens::dangerText`（`#FF9B95`）与 `Tokens::textDisabled`（`#84848A`），修复 `BinaryReportDialog`（`{{ACCENT_TEXT}}` + 长路径换行）与 `TextRulePresetsDialog`（`tk.accentText` + 列表加宽）；在 `AppleProxyStyle::styleHint(SH_DialogButtonLayout)` 统一返回 `QDialogButtonBox::MacLayout` 并对齐全部手写弹窗底栏为一致的 `[取消] [主操作]`；
+  - **高密度弹窗与 150% DPI 零溢流**：重构 `HomeSessionRail` 分组筛选芯片按真实像素宽度自动折行并省略；拆行优化文件夹规则 Tab 2（扩展属性与版本）与表格规则 Tab 1/2（`QGridLayout` 列映射/列规则 + 内存上限双行）并适配 `SessionRulesDialog` 150% DPI 尺寸，彻底消除双向滚动条；加宽 `SettingsDialog`（`1040×620`）与格式表列宽消除 8/8 行截断，统一 Tab 4 标题字重；
+  - **图像视口、归档列距、Toast 与工程守卫**：`ImageComparePage::applyPreferences()` 同步刷新差异视口与棋盘格，消除折叠/展开侧栏后的视口偏右与多余滚动条；`ArchiveComparePage` `压缩后` 居中拉开列间呼吸带；`ToastWidget` 抬高避开 `TextFindBar` 按钮；`workflowux::setTabSequence` 增加同窗口守卫消除 Qt `setTabOrder` 跨窗口警告；新增永久性 CTest 全表面穷举守卫 `WindowTests::exhaustiveClickableUiAudit`。
+
+---
+
 ## v7.9.0（2026-12-25 · 构建号 `20261225_201500` · Tag `v7.9.0`）
 
 > 主题：**BC5 无缝手感统一、100% 纯 Apple 精修、本地高频闭环与极致瘦身版（四批完整交付 · 全 11 页工具栏统一 + Apple 分 Tab `SessionRulesDialog` · 纯 Qt Widgets Apple 主页卸载全部 QML/QtQuick/D3D 使绿色包瘦身约 `-65%` · 文本双栏代码缩略图 Minimap · 主窗口多标签左右分屏 Split View · Win11 Sparse MSIX 一级右键菜单设置卡 · 文件夹平铺/外部导出/打开方式 · 扩展 7 编码 + 无损 `Windows-1252` 写回 · 外部文件修改检测横幅 · 全可点击表面 100%/150% DPI 机审+视觉 0 P0/0 P1 · 独立只读对抗审查 20 项发现清零）**

@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2026-12-25 · 当前正式基线：**`v7.9.0`**（构建号 `20261225_201500`，Tag `v7.9.0`）
+> 更新日期：2026-12-25 · 当前正式基线：**`v7.9.1`**（构建号 `20261225_211800`，Tag `v7.9.1`）
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 已发布里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -22,7 +22,7 @@
 
 ## 3. 历史版本按需查阅（不常驻本文件）
 
-- 如需回顾已发布里程碑（`v5.07–v7.9.0`），按需读取 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md)；
+- 如需回顾已发布里程碑（`v5.07–v7.9.1`），按需读取 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md)；
 - 如需查看 `v6.6–v7.5` 详细批次归档或逐条变更，分别读取 [Source/docs/ITERATION_ARCHIVE.md](Source/docs/ITERATION_ARCHIVE.md) 与 [CHANGELOG.md](CHANGELOG.md)。
 
 ---

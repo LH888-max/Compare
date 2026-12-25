@@ -1,9 +1,10 @@
-# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.9.0`）
+# Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.9.1`）
 
 > 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，`v6.6–v7.5` 详细批次归档见 [ITERATION_ARCHIVE.md](ITERATION_ARCHIVE.md)。
 
 | 版本 | Tag | 核心里程碑主题 |
 | --- | --- | --- |
+| **v7.9.1** | `v7.9.1` | **全软件可点击 UI 表面穷举巡检与体验精修补丁版**：覆盖 12 大工作流满载真实样本 × 全部 13+2 弹窗 × 全部 9 个 `SessionRulesDialog` 全子页签 × 设置 6 页签 / 帮助 5 页签 × 菜单与浮层（双主题 × 100%/150% DPI 独立视觉审图 0 P0/0 P1）；根治深色三方文件夹合并行背景、PE 分组标题缺字豆腐块（升级矢量 `Chevron` 图标）、`DropOverlay` 被 `QSplitter` 吞噬及主页点击已激活标签切不回 4 项 P0；统一全仓弹窗 `[取消][主操作]` 顺序、`QProgressBar` WCAG AAA 配色、分屏窄栏 `ResponsiveCommandBar` 折叠与 `ElidedStatusLabel` 自动省略、150% DPI 规则/设置表零溢流及 `exhaustiveClickableUiAudit` 永久守卫 |
 | **v7.9.0** | `v7.9.0` | **BC5 无缝手感统一、100% 纯 Apple 精修、本地高频闭环与极致瘦身版（四批完整交付）**：全 11 页单行工具栏统一 + Apple 分 Tab `SessionRulesDialog` + 45+ `ToggleSwitch` + 100% `EmptyStateOverlay` + 3 区 `DropOverlay`；扩展 7 编码 + 无损 `Windows-1252` 写回、文件夹 Flatten 平铺/外部导出/Open With 与 `ExternalChangeBanner` 外部修改检测；4 文件 QML 主页 1:1 重写为纯 Qt Widgets（卸载全部 QML/QtQuick/D3D 依赖并移出 `vc_redist.x64.exe` 与压测工具，绿色包瘦身约 `-65%`）；双栏代码缩略图 `TextMinimapWidget`、同窗左右分屏 `SplitSessionView`、Win11 Sparse MSIX 一级右键设置卡与原生刷新率滚动；全可点击表面 100%/150% DPI 机审+视觉 0 P0/0 P1，独立对抗审查 20 项发现清零 |
 | **v7.8.0** | `v7.8.0` | **格式广度、专业对比维度与极限性能版（核心层四轨并行交付）**：Win32 `FindFirstFileExW` 原生扫描 + 50 万级内存缓存（50k 文件/侧 `3.46s → 0.317s` 提速 **10.9×**、峰值内存减半）、PE 版本 / NTFS 属性 / 软硬链接维度与大小/日期/属性高级过滤器；纯源码静态 `libxls v1.6.4` 支持 `.xls`（BIFF5/BIFF8）+ 表格不重要列次要差异过滤 + 无键乱序行对齐；`.pptx`/`.odt`/`.rtf` 提取 + 多栏/表格 PDF 坐标重排 + 文本 `Unsorted` 乱序对齐；纯 `libarchive` 单轨 + Windows CNG 加密 ZIP（ZipCrypto / AES-128/256）解密 + 图像单通道 R/G/B/A 与人眼感知色差容差；独立只读对抗审查 11 项发现清零 |
 | **v7.7.1** | `v7.7.1` | **内部架构纯化与开源底座彻底重构版（零 UI 布局变动）**：9 个许可安全开源库纯源码静态置换（`xxHash`/`libxdiff`/`SQLite3`/`toml++`/`ryml`/`yyjson`/`lexbor`/`TagLib`/`libarchive`）、零外部 `tar.exe`/`winsqlite3.dll`、工具链零硬编码、10 页正名 `*Page` + `Source/src/` 9 子目录 + 3 算法库解耦、`REFACTOR_LEDGER` 21/21 清零、43/43 T1 ASan 与 1,511 官方畸形集 / 10.2 GiB 真实大样本全绿 |
