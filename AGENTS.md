@@ -8,10 +8,10 @@
 
 ## 1. 环境与高频命令速查（零探测直调）
 
-- **可移植环境**：VS2022 `v143` x64 + Ninja + Qt `6.8+`（`<7.0`）+ Inno Setup 6 + `clang-tidy`/`clang-format`/`qmllint`/MSVC ASan + 本机原生工具（`rg`/`python`/`sccache`/`7z`/`ffmpeg`/BC5，自动探测优雅降级）+ `_real_samples/`（不入 Git）。**所有项目 `.ps1` 一律用 `pwsh -NoProfile -File ...`（PS 7）执行，严禁用 `powershell.exe`**，禁在 PS 5.1 内嵌套 `pwsh -Command` 传双引号变量。
+- **可移植环境**：VS2022 `v143` x64 + Ninja + Qt `6.8+`（`<7.0`）+ Inno Setup 6 + `clang-tidy`/`clang-format`/MSVC ASan + 本机原生工具（`rg`/`python`/`sccache`/`7z`/`ffmpeg`/BC5，自动探测优雅降级）+ `_real_samples/`（不入 Git）。**所有项目 `.ps1` 一律用 `pwsh -NoProfile -File ...`（PS 7）执行，严禁用 `powershell.exe`**，禁在 PS 5.1 内嵌套 `pwsh -Command` 传双引号变量。
 - **高频命令**（全表见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)）：
   - **增量编测**（`-Compact` 降噪、`-Asan` 跑 T1 内存检测）：`pwsh -NoProfile -File Source/tools/dev.ps1 -Targets <t1,t2> -TestRegex "<re>"` 或 `-Labels <t1_core|ui_text|ui_kit|shell>`
-  - **增量静态体检**：`pwsh -NoProfile -File Source/tools/lint_diff.ps1`
+  - **增量静态 + CI 总账单体检**：`pwsh -NoProfile -File Source/tools/lint_diff.ps1` + `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode All`
   - **热路径与交互秒检**：`python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json`
   - **真实样本与 DPI 实窗回归**：`pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（发版前 `-Full -CleanPath` 与 `-Large`）+ `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick`（或 `-Full`）
   - **完整门禁 & 回滚必红**：
@@ -32,7 +32,7 @@
   5. **性能、低开销、BC5 零配置与原生底座**（详规见 [PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md)）：
      - 守住 **高性能 × `O(visible)` 120Hz 流畅 × 有界低内存**（大视图一律分页虚拟化与有界缓存，禁往内存控件硬塞大文件）；内存配置镜像、DPR 离屏缓存、固定行高、150ms 防闪烁、关标签回收、单 `Esc` 链、引号路径、原位重比、`longPathAware+PerMonitorV2` 与单实例复用。
      - **BC5 零配置默认铁律**：交互与默认体验以 Beyond Compare 5 为参考基准并只许超越；出厂默认即最优（90% 场景零配置直用），线程数/块大小/缓冲/缓存上限自动适配禁甩给用户；规则弹窗统一提供「仅当前视图 / 同时设为以后默认」。
-  6. **契约/实现解耦与反贴线治理**：`.h`/`.hpp` 只放稳定声明（最多 1 行 trivial getter/setter 或 `= default`/`= delete`，禁函数体塞 `.h` 与裸 `extern`）；实现 `≤ 1,200` 行、`.h ≤ 300` 行（全登记 `SOURCES`）、单类 `≤ 2,500` 行（绝不放宽阈值）；软水位 `950–1,000` 行，触及 `> 1,050` 行须顺手抽高内聚子模块压回 `800–900` 行（禁 `*_ops.cpp` 假拆）。
+  6. **契约/实现解耦与反贴线治理**：`.h`/`.hpp` 只放稳定声明（最多 1 行 trivial getter/setter 或 `= default`/`= delete`，禁函数体塞 `.h` 与裸 `extern`）；**与 CI 同口径硬红线**：实现 `.cpp ≤ 1,050` 行（受 CI `p2_hotspot_over_1050` 强卡，`900–950` 行即软预警提前按高内聚职责拆出，禁 `*_ops.cpp` 假拆；`legacy_guards` `1,200` 仅作兜底阀）、`.h ≤ 300` 行（全登记 `SOURCES`）、单类 `≤ 2,500` 行、`0` 处裸 `delete`（绝不放宽阈值）。
 
 ---
 
@@ -68,5 +68,5 @@
 | **纯文档 / `.gitignore`** | 免编译 | 免测（改 `Source/tools/*.ps1` 跑 `verify_toolchain.ps1`） |
 | **局部修复（单算法/单模块）** | `dev.ps1 -Targets <test,Compare>` | `dev.ps1 -Labels`/`-TestRegex` + `lint_diff.ps1`；未改布局免实窗 |
 | **L1 单业务模块交付** | 复用 `_build` 增量 Release | 本模块 T1+T2 CTest + `_real_samples/`；改布局/渲染必跑 `test_dpi_real_samples.ps1`（真实样本双主题 100%/150% 实窗） |
-| **L1 底座 / `shell` / `CMakeLists.txt`** | 复用 `_build` 增量 Release | `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck` + 受影响实窗与真实样本 |
-| **L2 里程碑发版（收官 1 次）** | 清 `_build`/`_install` 清洁构建 | **前置独立对抗审查核验目标闭环** → 完整 L2 流水线（见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)）→ 清临时目录 → 推双远端与 Tag |
+| **L1 底座 / `shell` / `CMakeLists.txt`** | 复用 `_build` 增量 Release | `check_refactor_ledger.ps1 -Mode All` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck` + 受影响实窗与真实样本 |
+| **L2 里程碑发版（收官 1 次）** | 清 `_build`/`_install` 清洁构建 | **前置独立对抗审查核验目标闭环** → `check_refactor_ledger.ps1 -Mode All` + 完整 L2 流水线（见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)）→ 清临时目录 → 推双远端与 Tag |

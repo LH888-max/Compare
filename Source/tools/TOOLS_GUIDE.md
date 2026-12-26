@@ -9,7 +9,7 @@
 | 脚本 | 职责 | 常用命令 |
 | --- | --- | --- |
 | `dev.ps1` | 增量配置 + 单目标编译 + 定向/分层 CTest（自动加载 vcvars64/Qt/Ninja，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -Labels ui_kit` |
-| `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、`qmllint`、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
+| `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、热路径静态审计、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
 | `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 全工作流 GB 级峰值内存压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
 | `fetch_real_samples.ps1` | 拉取 12 套公开官方畸形测试集、全工作流 GB 级真实大样本与 90–105 GB 双盘极限单文件至 `_real_samples/`（依赖 `download_sample_helper.py`，零自造数据、支持原地偏移断点续传） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile All`（极限百 GB：`-Profile Extreme100GB -ExtremeDir C:\CompareLargeSamples`） |
@@ -26,6 +26,8 @@
 | `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
 | `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
 | `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 14 类性能/低开销/交互热路径反模式，支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁（极简防耗 Token 输出） | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
+| `run_perf_budgets.ps1` | 增量编译并串行运行 `test_perf_budgets` 与 `test_ux_contracts` 帧耗时/低内存/交互预算门禁 | `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` |
+| `download_sample_helper.py` | 纯标准库多线程原地偏移断点续传与流式解压辅助器（供 `fetch_real_samples.ps1` 调用） | `python Source/tools/download_sample_helper.py --help` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
 | `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
 | `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |
@@ -73,8 +75,8 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 0. **前置独立对抗审查（强制准入闸门）**：在改版本号和清洁构建前，先独立对照本版本迭代目标与全部改动（`prevTag..HEAD`）做对抗审查，确认所有目标真实实现闭环、无敷衍降级且 **0 P0 / 0 P1**；发现未达标或 P0/P1 缺陷须先修复补测并重跑 Full 门禁，全部达标后方可进入步骤 1。
 1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
 2. 跑全量账单、门禁与回滚必红：`check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` + `gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
-3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → QmlLint → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
-4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `_real_samples/00_malformed_edge` 零崩溃冒烟。
+3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
+4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `test_real_samples.ps1 -Full -CleanPath`、`test_real_samples.ps1 -Large` 与 `test_dpi_real_samples.ps1 -Full`。
 5. 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。
 
 ### 5.2 批次交付汇报必备四项（只认原始输出，禁止转述）

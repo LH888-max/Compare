@@ -1,4 +1,4 @@
-# 架构整改盘点与债务去向清单（AGENTS.md §5.1–§5.3）
+# 架构整改盘点与债务去向清单（AGENTS.md §3.6）
 
 本目录存放所有受 `Source/cmake/legacy_guards.cmake` 与 `Source/tools/gate.ps1` 校验的结构化盘点清单（JSON）。
 
