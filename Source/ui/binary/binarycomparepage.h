@@ -52,6 +52,13 @@ public:
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
+    void bindDocumentSavedSignal(QObject* receiver,
+                                 const std::function<void()>& onSaved) override
+    {
+        if (receiver && onSaved) {
+            connect(this, &BinaryComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
+        }
+    }
     bool openWorkflowPair(const QString& leftPath,
                           const QString& rightPath,
                           bool autoStart = true) override
@@ -149,6 +156,7 @@ signals:
     void inputsChanged();
     void busyChanged();
     void dirtyChanged(bool modified);
+    void documentSaved();
     void autoSessionRequested();
 
 private slots:

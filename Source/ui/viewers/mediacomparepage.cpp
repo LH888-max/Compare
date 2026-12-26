@@ -433,9 +433,16 @@ void MediaComparePage::startCompare()
                              text("请选择左右两个媒体文件。"));
         return;
     }
-    result_ = mediacompare::MediaCompareResult();
-    coverPanel_->clearCovers();
-    model_->refresh(0, differencesOnlyCheck_->isChecked());
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && result_.ok);
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
+    if (!sameFiles) {
+        result_ = mediacompare::MediaCompareResult();
+        coverPanel_->clearCovers();
+        model_->refresh(0, differencesOnlyCheck_->isChecked());
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取媒体元数据..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);

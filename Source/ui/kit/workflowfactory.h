@@ -95,6 +95,7 @@ const WorkflowDescriptor* findWorkflow(const QString& workflowId);
 QString workflowTitle(const QString& workflowId);
 QString primaryFocusObjectName(const QString& workflowId);
 QStringList visibleSessionPaths(const QString& workflowId, const QJsonObject& state);
+QStringList monitoredSessionPaths(const QString& workflowId, const QJsonObject& state);
 bool validateWorkflowState(const QString& workflowId,
                            const QJsonObject& state,
                            QString* error);

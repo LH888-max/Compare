@@ -455,8 +455,15 @@ void ExecutableComparePage::startCompare()
         QMessageBox::warning(this, text("缺少文件"), text("请选择左右两个 PE 文件。"));
         return;
     }
-    result_ = executablecompare::ExecutableCompareResult();
-    model_->refresh(0, differencesOnlyCheck_->isChecked());
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && result_.ok);
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
+    if (!sameFiles) {
+        result_ = executablecompare::ExecutableCompareResult();
+        model_->refresh(0, differencesOnlyCheck_->isChecked());
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取 PE 头和版本资源..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);

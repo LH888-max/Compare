@@ -33,6 +33,7 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPixmapCache>
 #include <QScreen>
 #include <QStackedWidget>
 #include <QStatusBar>
@@ -55,6 +56,10 @@ void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr)
     if (!page) {
         return;
     }
+    if (auto* wf = dynamic_cast<IWorkflowPage*>(page)) {
+        wf->requestCancel();
+    }
+    const QString objName = page->objectName();
     if (disconnectReceiver) {
         QObject::disconnect(page, nullptr, disconnectReceiver, nullptr);
     }
@@ -62,6 +67,10 @@ void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr)
     page->setParent(nullptr);
     page->deleteLater();
     QCoreApplication::sendPostedEvents(page, QEvent::DeferredDelete);
+    if (objName.contains(QStringLiteral("image"), Qt::CaseInsensitive)
+        || objName.contains(QStringLiteral("media"), Qt::CaseInsensitive)) {
+        QPixmapCache::clear();
+    }
 }
 
 IWorkflowPage* workflowContract(QWidget* page)
@@ -438,6 +447,15 @@ bool CompareWindow::isOnWorkflowPage() const
 void CompareWindow::focusPrimaryInput()
 {
     QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    // In split view, Ctrl+L must target whichever split pane currently owns keyboard focus.
+    if (splitView_ && splitView_->isSplitActive()) {
+        if (QWidget* sec = splitView_->secondaryPage()) {
+            if (QWidget* focus = QApplication::focusWidget();
+                focus && (focus == sec || sec->isAncestorOf(focus))) {
+                current = sec;
+            }
+        }
+    }
     if (!current || current == workbenchPage_) return;
     if (auto* wf = workflowContract(current); wf && wf->focusPrimaryInput()) return;
     const QList<QLineEdit*> edits = current->findChildren<QLineEdit*>();

@@ -2,16 +2,25 @@
 #include "apptheme.h"
 #include "settingsstore.h"
 
+#include <QAbstractButton>
+#include <QAction>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QHeaderView>
+#include <QKeySequence>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPointer>
+#include <QProcess>
+#include <QSplitter>
 #include <QStyleOptionTab>
 #include <QStylePainter>
 #include <QTabBar>
 #include <QTimer>
+#include <QUrl>
 
 namespace workflowux {
 
@@ -106,6 +115,131 @@ void installPathInputNormalizer(QLineEdit* edit)
     QObject::connect(edit, &QLineEdit::textChanged, edit, stripQuotesIfWrapped);
     QObject::connect(edit, &QLineEdit::editingFinished, edit, normalizeOnCommit);
     QObject::connect(edit, &QLineEdit::returnPressed, edit, normalizeOnCommit);
+
+    if (edit->contextMenuPolicy() == Qt::DefaultContextMenu) {
+        edit->setContextMenuPolicy(Qt::CustomContextMenu);
+        QObject::connect(edit, &QWidget::customContextMenuRequested, edit, [safeEdit](const QPoint& pos) {
+            if (!safeEdit) return;
+            QMenu* menu = safeEdit->createStandardContextMenu();
+            if (!menu) return;
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            const QString targetPath = normalizePathInput(safeEdit->text());
+            if (!targetPath.isEmpty() && QFileInfo::exists(targetPath)) {
+                menu->addSeparator();
+                QAction* revealAct = menu->addAction(QString::fromUtf8("在资源管理器中显示"));
+                QObject::connect(revealAct, &QAction::triggered, safeEdit, [targetPath]() {
+                    revealInExplorer(targetPath);
+                });
+            }
+            menu->popup(safeEdit->mapToGlobal(pos));
+        });
+    }
+}
+
+void revealInExplorer(const QString& path)
+{
+    const QString cleaned = normalizePathInput(path);
+    if (cleaned.isEmpty()) return;
+    const QFileInfo info(cleaned);
+    if (!info.exists()) return;
+    const QString nativePath = QDir::toNativeSeparators(info.absoluteFilePath());
+#ifdef Q_OS_WIN
+    if (info.isDir()) {
+        QProcess::startDetached(QStringLiteral("explorer.exe"), {nativePath});
+    } else {
+        QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                {QStringLiteral("/select,"), nativePath});
+    }
+#else
+    QDesktopServices::openUrl(QUrl::fromLocalFile(info.isDir() ? info.absoluteFilePath() : info.absolutePath()));
+#endif
+}
+
+void appendShortcutTooltip(QAbstractButton* button, const QKeySequence& seq)
+{
+    if (!button || seq.isEmpty()) return;
+    const QString keyText = seq.toString(QKeySequence::NativeText);
+    if (keyText.isEmpty()) return;
+    QString base = button->property("bfcBaseToolTip").toString();
+    if (base.isEmpty()) {
+        base = button->toolTip();
+        if (base.isEmpty()) base = button->text().remove(QLatin1Char('&'));
+        button->setProperty("bfcBaseToolTip", base);
+    }
+    if (base.contains(keyText, Qt::CaseInsensitive)) return;
+    button->setToolTip(QStringLiteral("%1 (%2)").arg(base, keyText));
+}
+
+void persistSplitter(QSplitter* splitter, const QString& settingsKey)
+{
+    if (!splitter || settingsKey.isEmpty() || splitter->property("bfcSplitterPersisted").toBool()) return;
+    splitter->setProperty("bfcSplitterPersisted", true);
+    const QString fullKey = QStringLiteral("layout/splitters/") + settingsKey;
+    const QString saved = settingsstore::readCachedValue(fullKey, QString()).toString();
+    if (!saved.isEmpty()) {
+        const QStringList parts = saved.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        if (parts.size() == splitter->count()) {
+            QList<int> sizes;
+            bool allValid = true;
+            for (const QString& p : parts) {
+                bool ok = false;
+                const int v = p.toInt(&ok);
+                if (!ok || v <= 0) { allValid = false; break; }
+                sizes.append(v);
+            }
+            if (allValid && sizes.size() == splitter->count()) {
+                splitter->setSizes(sizes);
+            }
+        }
+    }
+    auto* timer = new QTimer(splitter);
+    timer->setSingleShot(true);
+    timer->setInterval(300);
+    QPointer<QSplitter> safeSplitter(splitter);
+    QObject::connect(timer, &QTimer::timeout, splitter, [safeSplitter, fullKey]() {
+        if (!safeSplitter) return;
+        QStringList parts;
+        for (int sz : safeSplitter->sizes()) {
+            if (sz <= 0) return;
+            parts.append(QString::number(sz));
+        }
+        if (!parts.isEmpty()) {
+            settingsstore::writeCachedValue(fullKey, parts.join(QLatin1Char(',')), false);
+        }
+    });
+    QObject::connect(splitter, &QSplitter::splitterMoved, timer, [timer]() { timer->start(); });
+}
+
+void persistHeaderWidths(QHeaderView* header, const QString& settingsKey)
+{
+    if (!header || settingsKey.isEmpty() || header->property("bfcHeaderPersisted").toBool()) return;
+    header->setProperty("bfcHeaderPersisted", true);
+    const QString fullKey = QStringLiteral("layout/headers/") + settingsKey;
+    const QString saved = settingsstore::readCachedValue(fullKey, QString()).toString();
+    if (!saved.isEmpty()) {
+        const QStringList parts = saved.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (int i = 0; i < parts.size() && i < header->count(); ++i) {
+            bool ok = false;
+            const int w = parts.at(i).toInt(&ok);
+            if (ok && w >= 24 && w <= 2400) {
+                header->resizeSection(i, w);
+            }
+        }
+    }
+    auto* timer = new QTimer(header);
+    timer->setSingleShot(true);
+    timer->setInterval(300);
+    QPointer<QHeaderView> safeHeader(header);
+    QObject::connect(timer, &QTimer::timeout, header, [safeHeader, fullKey]() {
+        if (!safeHeader || safeHeader->count() <= 0) return;
+        QStringList parts;
+        parts.reserve(safeHeader->count());
+        for (int i = 0; i < safeHeader->count(); ++i) {
+            parts.append(QString::number(safeHeader->sectionSize(i)));
+        }
+        settingsstore::writeCachedValue(fullKey, parts.join(QLatin1Char(',')), false);
+    });
+    QObject::connect(header, &QHeaderView::sectionResized, timer, [timer](int, int, int) { timer->start(); });
 }
 
 QString elidePathMiddle(const QString& path, const QFontMetrics& fm, int maxWidth)

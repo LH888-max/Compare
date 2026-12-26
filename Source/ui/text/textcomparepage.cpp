@@ -710,16 +710,25 @@ void TextComparePage::startCompare()
     edit_->maybeClearAlignForCompare(); syncAlign(); rememberCurrentPaths();
     const auto opts = currentOptions();
     advancedButton_->setChecked(false);
+    const bool sameFiles = (lp == comparedLeftPath_ && rp == comparedRightPath_ && previewDocumentsLoaded_);
+    setProperty("bfcSameFileRecompare", sameFiles);
+    setProperty("bfcSavedScroll", (sameFiles && leftPreview_->verticalScrollBar()) ? leftPreview_->verticalScrollBar()->value() : 0);
     comparedLeftPath_ = lp; comparedRightPath_ = rp; comparedOptions_ = opts;
     refreshEncodingLabels(); differencesFound_ = 0; maxDifferencesReached_ = false;
     model_->setRows({}); differenceBlockA_.clear(); differenceBlockB_.clear();
-    visual_->setOverviewUsesPreviewLines(false); overview_->clearDifferences();
-    if (leftMinimap_) leftMinimap_->clearDifferences();
-    if (rightMinimap_) rightMinimap_->clearDifferences();
-    gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    visual_->setOverviewUsesPreviewLines(false);
+    if (!sameFiles) {
+        overview_->clearDifferences();
+        if (leftMinimap_) leftMinimap_->clearDifferences();
+        if (rightMinimap_) rightMinimap_->clearDifferences();
+        gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    }
     taskRunner_->cancelLargeFileWindow(); visual_->invalidateInlineDiffCache();
     edit_->setInlineRecomparePending(false); comparisonAvailable_ = false; previewDocumentsLoaded_ = false;
-    currentDifference_ = -1; differenceListButton_->setChecked(false); showDifferencePreview(-1);
+    currentDifference_ = -1; differenceListButton_->setChecked(false);
+    if (!sameFiles) {
+        showDifferencePreview(-1);
+    }
     progressBar_->setValue(0); statusIconLabel_->hide(); statusLabel_->setText(text("正在流式比较文本..."));
     differencePositionLabel_->setText(text("正在比较"));
     comparisonStateLabel_->setText(text("扫描中")); editModeLabel_->setText(text("只读")); loadTimeLabel_->setText(text("用时 0.0 秒"));
@@ -751,6 +760,13 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
     if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
     if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);
+    if (property("bfcSameFileRecompare").toBool()) {
+        const int savedScroll = property("bfcSavedScroll").toInt();
+        if (leftPreview_->verticalScrollBar() && savedScroll > 0) {
+            leftPreview_->verticalScrollBar()->setValue(qMin(savedScroll, leftPreview_->verticalScrollBar()->maximum()));
+        }
+        setProperty("bfcSameFileRecompare", false);
+    }
     applyPreviewFilter(previewFilter_); scheduleWrapHeightSync();
     progressBar_->setValue(maxDiffReached && comparedOptions_.stopAfterMaxDifferences ? progressBar_->value() : 1000);
     visual_->updateComparisonStatus(

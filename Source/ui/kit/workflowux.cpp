@@ -429,9 +429,11 @@ void installStandardShortcuts(QWidget* owner,
                               std::function<bool()> onEscapeBeforeCancel)
 {
     installShortcut(owner, QStringLiteral("recompare"), Qt::Key_F5, start);
+    if (start) appendShortcutTooltip(start, QKeySequence(apptheme::customShortcut(QStringLiteral("recompare")).isEmpty() ? QStringLiteral("F5") : apptheme::customShortcut(QStringLiteral("recompare"))));
     if (owner && (cancel || onEscapeBeforeCancel)) {
         const QString custom = apptheme::customShortcut(QStringLiteral("cancelTask"));
         const QKeySequence seq = custom.isEmpty() ? QKeySequence(Qt::Key_Escape) : QKeySequence(custom);
+        if (cancel) appendShortcutTooltip(cancel, seq);
         auto* shortcut = new QShortcut(seq, owner);
         shortcut->setProperty("customShortcutId", QStringLiteral("cancelTask"));
         shortcut->setContext(Qt::WidgetWithChildrenShortcut);
@@ -447,7 +449,9 @@ void installStandardShortcuts(QWidget* owner,
         });
     }
     installShortcut(owner, QStringLiteral("prevDiff"), Qt::Key_F7, previous);
+    if (previous) appendShortcutTooltip(previous, QKeySequence(apptheme::customShortcut(QStringLiteral("prevDiff")).isEmpty() ? QStringLiteral("F7") : apptheme::customShortcut(QStringLiteral("prevDiff"))));
     installShortcut(owner, QStringLiteral("nextDiff"), Qt::Key_F8, next);
+    if (next) appendShortcutTooltip(next, QKeySequence(apptheme::customShortcut(QStringLiteral("nextDiff")).isEmpty() ? QStringLiteral("F8") : apptheme::customShortcut(QStringLiteral("nextDiff"))));
 }
 
 void bindCustomShortcut(QAction* action, const QString& shortcutId, const QKeySequence& fallback)
@@ -471,7 +475,9 @@ void bindCustomShortcut(QAbstractButton* button, const QString& shortcutId, cons
     if (!button || shortcutId.isEmpty()) return;
     button->setProperty("customShortcutId", shortcutId);
     const QString custom = apptheme::customShortcut(shortcutId);
-    button->setShortcut(custom.isEmpty() ? fallback : QKeySequence(custom));
+    const QKeySequence seq = custom.isEmpty() ? fallback : QKeySequence(custom);
+    button->setShortcut(seq);
+    appendShortcutTooltip(button, seq);
 }
 
 void refreshCustomShortcuts(QWidget* root)

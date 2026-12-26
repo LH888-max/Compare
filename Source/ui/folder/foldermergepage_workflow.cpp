@@ -504,7 +504,14 @@ void FolderMergePage::execute()
             return;
         }
     }
-    if (QMessageBox::question(this, text("确认执行合并"), text("将按当前预览写入输出文件夹，是否继续？")) != QMessageBox::Yes) return;
+    if (QMessageBox::question(
+            this,
+            text("确认执行合并"),
+            text("将按当前预览向输出文件夹复制 %1 项、删除 %2 项（其余项跳过）。确认继续执行合并吗？")
+                .arg(plan.copies.size())
+                .arg(plan.deletes.size()),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No) != QMessageBox::Yes) return;
     if (busy()) return;
     if (!QDir().mkpath(output)) {
         QMessageBox::warning(this, text("创建输出失败"), text("无法创建输出文件夹。"));

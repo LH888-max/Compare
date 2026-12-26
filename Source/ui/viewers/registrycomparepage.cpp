@@ -767,7 +767,14 @@ void RegistryComparePage::startCompare()
     registrycompare::RegistryCompareOptions options;
     options.sortMemoryBytes = static_cast<qint64>(memorySpin_->value()) * 1024ll * 1024ll;
     options.sortTemporaryDirectory = temporaryEdit_->text().trimmed();
-    clearResultBeforeCompare();
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && result_.ok);
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
+    if (!sameFiles) {
+        clearResultBeforeCompare();
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(
         (regsnapshot::isLiveRegistryPath(leftPath) || regsnapshot::isLiveRegistryPath(rightPath))

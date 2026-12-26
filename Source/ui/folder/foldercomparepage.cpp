@@ -10,6 +10,7 @@
 #include "foldersyncpanel.h"
 #include "foldertreecontroller.h"
 #include "folderwidgets.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
@@ -20,6 +21,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -301,6 +303,28 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     for (int i = 0; i < 3; ++i) tw.filterActions[i] = menuRefs_.filterActions[i];
     tree_->attachWidgets(tw);
     connect(tree_, &FolderTreeController::copyButtonsUpdateRequested, this, &FolderComparePage::updateCopyButtons);
+    auto* copyTsvSc = new QShortcut(QKeySequence::Copy, pairedResults_);
+    copyTsvSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(copyTsvSc, &QShortcut::activated, this, [this]() {
+        const QVector<int> sel = tree_->selectedIndices();
+        if (sel.isEmpty()) return;
+        const auto& entries = tree_->entries();
+        QStringList lines;
+        lines.reserve(sel.size());
+        for (int idx : sel) {
+            if (idx < 0 || idx >= entries.size()) continue;
+            const auto& e = entries.at(idx);
+            const QString ls = e.leftPath.isEmpty() ? QString() : formatutils::formatBytes(e.leftSize, formatutils::ByteUnitStyle::Short, -1);
+            const QString rs = e.rightPath.isEmpty() ? QString() : formatutils::formatBytes(e.rightSize, formatutils::ByteUnitStyle::Short, -1);
+            const QString lt = e.leftPath.isEmpty() ? QString() : formatutils::formatTimestampCached(e.leftModifiedMs);
+            const QString rt = e.rightPath.isEmpty() ? QString() : formatutils::formatTimestampCached(e.rightModifiedMs);
+            lines.append(QStringLiteral("%1\t%2\t%3\t%4\t%5\t%6")
+                             .arg(e.relativePath, foldercompare::statusName(e.status), ls, rs, lt, rt));
+        }
+        if (!lines.isEmpty() && QApplication::clipboard()) {
+            QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+        }
+    });
 
     FolderSessionWidgets sw{
         this, leftEdit_, rightEdit_, includeEdit_, excludeEdit_, exactCheck_, hiddenCheck_,

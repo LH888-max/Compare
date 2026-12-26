@@ -876,7 +876,7 @@ void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
     const auto& s = store_->at(idx);
     if (!s.page || TabSessionStore::taskRunning(s)) return;
     const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
-    externalChangeBanner_->recordSnapshot(sessionId, workflowfactory::visibleSessionPaths(s.workflowId, st));
+    externalChangeBanner_->recordSnapshot(sessionId, workflowfactory::monitoredSessionPaths(s.workflowId, st));
 }
 
 bool CompareWindow::checkActiveExternalChanges()
@@ -889,7 +889,7 @@ bool CompareWindow::checkActiveExternalChanges()
         const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
         return externalChangeBanner_->checkSession(
             s.sessionId,
-            workflowfactory::visibleSessionPaths(s.workflowId, st),
+            workflowfactory::monitoredSessionPaths(s.workflowId, st),
             TabSessionStore::pageHasUnsavedEdits(s));
     };
     if (checkIdx(store_->activeSessionIndex())) return true;

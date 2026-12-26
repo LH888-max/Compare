@@ -11,9 +11,10 @@
 | --- | --- | --- | --- | --- |
 | **热路径静态门禁** | `audit_perf_hotpaths.py --check-ledger PERF_UX_LEDGER.json` | 14/14 规则 `0` 违规 | **`14/14` 清零（69 → `0` 违规，1.7s）** | 接入 `lint_diff.ps1` 与 `pre_commit_hook.ps1` 永久锁死 |
 | **配置与样式开销** | `settingsstore` 4,000 次读配置 / `CompareWindow` 单层 QSS | 磁盘打开 `0` 次 / 窗口 QSS 空串 | **`5 ms`（`directOpens=0`）** / `window.styleSheet().isEmpty()` | 消除高频 `QSettings` I/O 与双层 QSS 级联 |
-| **二进制热路径** | `Chunks` 4 MiB 文件 200 次随机读 / `1 MiB` 块覆盖撤销 | `deviceOpens ≤ 1` / `undoCount == 1` | **`0 ms`（`deviceOpens=0`）** / **`1 ms`（`undoCount=1`）** | 持续只读句柄 + 256 KiB 页缓存 + 块级撤销替代 1M 逐字节命令 |
-| **概览条 DPR 缓存** | `DiffOverviewWidget` 20,000 差异单帧渲染 / 1.0→2.0 DPR 切换 | `< 2.0 ms/帧` / 像素尺寸精确匹配 | **`0.0115 ms/帧`**（`32×800` @ DPR 2.0） | O(1) 离屏缓存，较 `< 0.5 ms` 目标快 43× |
-| **文本视口切片** | `TextComparePage` 10,000 行（5,000 差异）`ExtraSelections` | 视口有界（`< 500`） | **`extraSelections = 32`**（原 5,000+） | 消除 O(N) 高亮、3×→1× `setPlainText`、按钮池 ≤ 64 |
+| **二进制热路径** | `Chunks` 4 MiB 文件 200 次随机读 / `1 MiB` & `16 MiB` 块覆盖撤销 / 4.7 MB 全差异单帧绘制 & 关标签句柄释放 | `deviceOpens ≤ 1` / `undoCount == 1` / `< 5 ms/帧` | **`0 ms`（`deviceOpens=0`）** / **`1 ms`（`undoCount=1`）** / **`2.57 ms/帧`**（离屏全视口） | 持续只读句柄 + 256 KiB 页缓存 + 块级撤销 + `>4 MiB` 后台原子流式保存 |
+| **图像热路径** | 4K 图像 `800%` 卷帘单帧绘制 / F7·F8 差异框叠加切换 | `< 4.0 ms/帧` / `< 5.0 ms/步` | **`0.509 ms/帧`** / **`0.165 ms/步`** | 单次解码 + DPR 感知离屏缓存 + 视口裁剪绘制 + 隐藏并排页跳过渲染 |
+| **概览条 DPR 缓存** | `DiffOverviewWidget` 20,000 差异单帧渲染 / 1.0→2.0 DPR 切换 | `< 2.0 ms/帧` / 像素尺寸精确匹配 | **`0.013 ms/帧`**（`32×800` @ DPR 2.0） | O(1) 离屏缓存，较 `< 0.5 ms` 目标快 38× |
+| **文本视口切片与滚动** | 10k 行 `ExtraSelections` / 1.6 MB 加载 `setPlainText` 次数 / 50k 行高差异滚动单帧 | `< 500` / `== 1` / `< 3.0 ms/帧` | **`32`** / **`1`** / **`1.628 ms/帧`** | 后台预处理与对齐文本一次交付、视口切片高亮与软换行惰性排版 |
 | **表格与目录模型** | 50k 行 `TableGridModel` 1,250 格 / `TableResultModel` 幂等排序 ×2 / 50k `FolderResultModel` 2,000 格 | `< 50 ms` / `< 5 ms` / `< 50 ms` | **`0.228 ms`** / **`0.0001 ms`** / **`1.463 ms`** | 无正则扫描对齐、单次背景绘制、全视图虚拟化（0 `QTableWidget`/`QTreeWidget`） |
 | **后台事件节流** | `AsyncTaskHost::shouldEmitProgress` 100,000 次紧循环 | `≤ 10` 次放行且终态必达 | **`emitted = 1`** + 终态必达 | 33ms 节流彻底杜绝 100k 跨线程事件队列风暴 |
 

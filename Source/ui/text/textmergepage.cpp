@@ -271,6 +271,8 @@ TextMergePage::TextMergePage(const QString& basePath,
     contentSplitter_->setStretchFactor(0, 1);
     contentSplitter_->setStretchFactor(1, 1);
     contentSplitter_->setSizes(QList<int>() << 1 << 1);
+    workflowux::persistSplitter(sourceSplitter_, QStringLiteral("textmerge_sources"));
+    workflowux::persistSplitter(contentSplitter_, QStringLiteral("textmerge_content"));
 
     auto* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));

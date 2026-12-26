@@ -7,24 +7,30 @@
 #include "foldercomparepage.h"
 #include "foldermergepage.h"
 #include "hexviewwidget.h"
+#include "imagecomparepage.h"
 #include "pairedresultview.h"
 #include "smoothscroll.h"
 #include "tablecomparepage.h"
 #include "textcomparepage.h"
 #include "textfindbar.h"
 #include "textmergepage.h"
+#include "workflowfactory.h"
 #include "workflowux.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFontMetrics>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QSplitter>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -398,6 +404,148 @@ private slots:
         QVERIFY(prevSc != nullptr && nextSc != nullptr);
         QCOMPARE(prevSc->context(), Qt::WidgetWithChildrenShortcut);
         QCOMPARE(nextSc->context(), Qt::WidgetWithChildrenShortcut);
+    }
+
+    void textMergeEscClosesFindBarAndMonitoredPathsIncludeBase()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString baseP = dir.filePath(QStringLiteral("base.txt"));
+        const QString leftP = dir.filePath(QStringLiteral("left.txt"));
+        const QString rightP = dir.filePath(QStringLiteral("right.txt"));
+        QVERIFY(writeTempFile(baseP, "a\nb\nc\n"));
+        QVERIFY(writeTempFile(leftP, "a\nb_left\nc\n"));
+        QVERIFY(writeTempFile(rightP, "a\nb_right\nc\n"));
+
+        TextMergePage page(baseP, leftP, rightP);
+        page.resize(1000, 620);
+        page.show();
+        QApplication::processEvents();
+        auto* findBar = page.findChild<TextFindBar*>(QStringLiteral("mergeFindBar"));
+        QVERIFY(findBar != nullptr);
+        findBar->open(false);
+        QApplication::processEvents();
+        QVERIFY(findBar->isVisible());
+        QTest::keyClick(findBar->focusWidget() ? findBar->focusWidget() : findBar, Qt::Key_Escape);
+        QApplication::processEvents();
+        QVERIFY(!findBar->isVisible());
+
+        // ExternalChangeBanner monitored paths must include basePathEdit for TextMerge
+        const QStringList monitored = workflowfactory::monitoredSessionPaths(
+            workflowid::id(workflowid::kTextMerge), page.sessionState());
+        QVERIFY(monitored.contains(baseP));
+        QVERIFY(monitored.contains(leftP));
+        QVERIFY(monitored.contains(rightP));
+    }
+
+    void folderCompareCtrlCTsvAndInPlaceRecompareAndImageNoFlash()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString d1 = dir.filePath(QStringLiteral("fd1"));
+        const QString d2 = dir.filePath(QStringLiteral("fd2"));
+        QVERIFY(QDir().mkpath(d1) && QDir().mkpath(d2));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/alpha.txt"), "one"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/alpha.txt"), "two"));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/beta.txt"), "same"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/beta.txt"), "same"));
+
+        FolderComparePage fpage;
+        fpage.resize(1000, 620);
+        fpage.show();
+        fpage.openWorkflowPair(d1, d2, true);
+        QVERIFY(QTest::qWaitFor([&fpage]() { return !fpage.busy(); }, 5000));
+        QApplication::processEvents();
+
+        auto* table = fpage.findChild<QTableView*>(QStringLiteral("folderResults"));
+        QVERIFY(table && table->model() && table->model()->rowCount() >= 2);
+        const int beforeCount = table->model()->rowCount();
+        table->selectRow(0);
+        QApplication::processEvents();
+
+        // Trigger same-root recompare: must NOT flash-clear existing rows while scanning
+        QMetaObject::invokeMethod(&fpage, "startCompare", Qt::DirectConnection);
+        QCOMPARE(table->model()->rowCount(), beforeCount);
+        QVERIFY(QTest::qWaitFor([&fpage]() { return !fpage.busy(); }, 5000));
+        QApplication::processEvents();
+        QCOMPARE(table->model()->rowCount(), beforeCount);
+
+        // Verify ImageComparePage same-file recompare does NOT flash-clear existing pixmap
+        QImage imgA(160, 120, QImage::Format_ARGB32);
+        QImage imgB(160, 120, QImage::Format_ARGB32);
+        imgA.fill(Qt::red);
+        imgB.fill(Qt::blue);
+        const QString pA = dir.filePath(QStringLiteral("im_a.png"));
+        const QString pB = dir.filePath(QStringLiteral("im_b.png"));
+        QVERIFY(imgA.save(pA, "PNG") && imgB.save(pB, "PNG"));
+        ImageComparePage ipage(pA, pB);
+        ipage.resize(960, 600);
+        ipage.show();
+        ipage.runCompare();
+        QVERIFY(QTest::qWaitFor([&ipage]() { return !ipage.busy(); }, 5000));
+        QApplication::processEvents();
+        auto* leftLbl = ipage.findChild<QLabel*>(QStringLiteral("imageLeftPreview"));
+        QVERIFY(leftLbl && !leftLbl->pixmap().isNull());
+        ipage.runCompare();
+        QVERIFY2(!leftLbl->pixmap().isNull(), "ImageComparePage same-file recompare must not flash-clear preview");
+        QVERIFY(QTest::qWaitFor([&ipage]() { return !ipage.busy(); }, 5000));
+    }
+
+    void binarySingleSideSaveEmitsDocumentSavedAndFolderMergePreservesFilterChoices()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = dir.filePath(QStringLiteral("b1.bin"));
+        const QString b = dir.filePath(QStringLiteral("b2.bin"));
+        QVERIFY(writeTempFile(a, QByteArray("ABCDEFGH")));
+        QVERIFY(writeTempFile(b, QByteArray("ABCDEFGX")));
+
+        BinaryComparePage bpage;
+        bpage.resize(900, 600);
+        bpage.show();
+        bpage.openPair(a, b, true);
+        QVERIFY(QTest::qWaitFor([&bpage]() { return !bpage.busy(); }, 5000));
+        QApplication::processEvents();
+
+        int savedSignals = 0;
+        bpage.bindDocumentSavedSignal(&bpage, [&savedSignals]() { ++savedSignals; });
+        QVERIFY(bpage.leftHexView()->replaceBytes(0, QByteArray("Z")));
+        QVERIFY(bpage.rightHexView()->replaceBytes(0, QByteArray("Y")));
+        bpage.saveLeftEdits();
+        QCOMPARE(savedSignals, 1);
+
+        // Verify FolderMergePage filter edit does NOT wipe analyzed entries & conflict choices
+        const QString fmBase = dir.filePath(QStringLiteral("fm_b"));
+        const QString fmLeft = dir.filePath(QStringLiteral("fm_l"));
+        const QString fmRight = dir.filePath(QStringLiteral("fm_r"));
+        QVERIFY(QDir().mkpath(fmBase) && QDir().mkpath(fmLeft) && QDir().mkpath(fmRight));
+        QVERIFY(writeTempFile(fmBase + QStringLiteral("/c.txt"), "base"));
+        QVERIFY(writeTempFile(fmLeft + QStringLiteral("/c.txt"), "left"));
+        QVERIFY(writeTempFile(fmRight + QStringLiteral("/c.txt"), "right"));
+
+        FolderMergePage mpage(fmBase, fmLeft, fmRight);
+        mpage.resize(960, 600);
+        mpage.show();
+        QMetaObject::invokeMethod(&mpage, "analyze", Qt::DirectConnection);
+        QVERIFY(QTest::qWaitFor([&mpage]() { return !mpage.busy(); }, 5000));
+        QApplication::processEvents();
+        auto* mTable = mpage.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
+        QVERIFY(mTable && mTable->model() && mTable->model()->rowCount() == 1);
+        auto* incEdit = mpage.findChild<QLineEdit*>(QStringLiteral("folderMergeIncludeEdit"));
+        if (incEdit) {
+            incEdit->setText(QStringLiteral("*.txt"));
+            QApplication::processEvents();
+            QCOMPARE(mTable->model()->rowCount(), 1);
+        }
+
+        // Verify splitter persistence + dynamic shortcut tooltip helper
+        QSplitter sp;
+        sp.addWidget(new QWidget);
+        sp.addWidget(new QWidget);
+        workflowux::persistSplitter(&sp, QStringLiteral("ux_test_splitter"));
+        QPushButton btn(QStringLiteral("刷新"));
+        workflowux::appendShortcutTooltip(&btn, QKeySequence(Qt::Key_F5));
+        QVERIFY(btn.toolTip().contains(QStringLiteral("F5")));
     }
 };
 

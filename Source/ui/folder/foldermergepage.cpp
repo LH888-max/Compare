@@ -456,12 +456,18 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         });
     }
     for (QLineEdit* edit : {includeEdit_, excludeEdit_}) {
-        connect(edit, &QLineEdit::textChanged, this, [invalidateAnalysis]() {
-            invalidateAnalysis(text("过滤规则已变更，请重新分析三方差异。"));
+        connect(edit, &QLineEdit::textChanged, this, [this]() {
+            if (restoring_ || entries_.isEmpty()) return;
+            executeButton_->setEnabled(false);
+            executeAction_->setEnabled(false);
+            summaryLabel_->setText(text("过滤规则已变更，请按回车或点击「分析三方差异」生效（当前裁决已保留）。"));
         });
     }
-    connect(hiddenCheck_, &QCheckBox::toggled, this, [invalidateAnalysis](bool) {
-        invalidateAnalysis(text("隐藏文件选项已变更，请重新分析三方差异。"));
+    connect(hiddenCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (restoring_ || entries_.isEmpty()) return;
+        executeButton_->setEnabled(false);
+        executeAction_->setEnabled(false);
+        summaryLabel_->setText(text("隐藏文件选项已变更，请重新分析三方差异（当前裁决已保留）。"));
     });
     connect(outputEdit_, &QLineEdit::textChanged, this, [this]() {
         if (!restoring_ && !entries_.isEmpty()) updateSummary();

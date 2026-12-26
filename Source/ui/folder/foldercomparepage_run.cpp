@@ -37,6 +37,7 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
 #include <QTableView>
@@ -88,14 +89,27 @@ void FolderComparePage::startCompareInternal(bool bypassScanCache)
     model_->setTimestampToleranceMs(syncToleranceMs());
     model_->setIgnoreDstHour(options.ignoreDstHour);
     model_->setSyncOverrides({});
+    const bool sameRoots = (left == leftRoot_ && right == rightRoot_ && !tree_->entries().isEmpty());
+    setProperty("bfcSameRootRecompare", sameRoots);
+    setProperty("bfcSavedScroll", (sameRoots && table_->verticalScrollBar()) ? table_->verticalScrollBar()->value() : 0);
+    QString savedRel;
+    if (sameRoots) {
+        const QVector<int> sel = tree_->selectedIndices();
+        if (!sel.isEmpty() && sel.first() >= 0 && sel.first() < tree_->entries().size()) {
+            savedRel = tree_->entries().at(sel.first()).relativePath;
+        }
+    }
+    setProperty("bfcSavedSelectedRelPath", savedRel);
     leftRoot_ = left;
     rightRoot_ = right;
     tree_->updateBreadcrumbBar(leftRoot_, rightRoot_);
     if (streamRefreshTimer_) streamRefreshTimer_->stop();
     const quint64 generation = ++compareGeneration_;
     firstStreamRefreshDone_ = false;
-    pairedResults_->setResultAvailable(false);
-    model_->replaceEntries({});
+    if (!sameRoots) {
+        pairedResults_->setResultAvailable(false);
+        model_->replaceEntries({});
+    }
     progressBar_->setRange(0, 0);
     statusLabel_->setText(text("正在枚举文件夹..."));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
@@ -171,6 +185,10 @@ void FolderComparePage::appendStreamingBatch(quint64 generation, const QVector<f
         || compareTaskHost_->isCancelRequested()) {
         return;
     }
+    // Preserve previous rows during same-root in-place recompare (no flash-clear mid-scan).
+    if (property("bfcSameRootRecompare").toBool()) {
+        return;
+    }
     model_->appendEntriesBatch(batch);
     if (!firstStreamRefreshDone_) {
         firstStreamRefreshDone_ = true;
@@ -243,10 +261,31 @@ void FolderComparePage::comparisonCompleted(const QVector<foldercompare::FolderE
         else ++differenceCount;
     }
     tree_->refreshTable();
-    table_->clearSelection();
-    pairedResults_->rightView()->clearSelection();
-    table_->scrollToTop();
-    pairedResults_->rightView()->scrollToTop();
+    const bool sameRoots = property("bfcSameRootRecompare").toBool();
+    const int savedScroll = property("bfcSavedScroll").toInt();
+    const QString savedRel = property("bfcSavedSelectedRelPath").toString();
+    setProperty("bfcSameRootRecompare", false);
+    if (sameRoots) {
+        int restoreRow = -1;
+        if (!savedRel.isEmpty()) {
+            for (int r = 0; r < model_->rowCount(); ++r) {
+                if (model_->index(r, 0).data(Qt::DisplayRole).toString() == savedRel) { restoreRow = r; break; }
+            }
+        }
+        if (restoreRow >= 0) {
+            pairedResults_->selectRow(restoreRow);
+        } else {
+            table_->clearSelection();
+            pairedResults_->rightView()->clearSelection();
+        }
+        if (table_->verticalScrollBar()) table_->verticalScrollBar()->setValue(savedScroll);
+        if (pairedResults_->rightView()->verticalScrollBar()) pairedResults_->rightView()->verticalScrollBar()->setValue(savedScroll);
+    } else {
+        table_->clearSelection();
+        pairedResults_->rightView()->clearSelection();
+        table_->scrollToTop();
+        pairedResults_->rightView()->scrollToTop();
+    }
     progressBar_->setRange(0, 1000);
     if (syncFocusedMode_ && !cur.isEmpty()) syncSuggested();
     progressBar_->setValue(1000);

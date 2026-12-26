@@ -387,18 +387,27 @@ void BinaryComparePage::startCompare()
     const QFileInfo infoA(pathA), infoB(pathB);
     recompareTimer_->stop();
     runner_->resetDynamicTempDir();
-    ui_.diffOverview->clearDifferences();
-    ui_.diffOverview->clearBookmarks();
-    ui_.differencesOnlyAction->setChecked(false);
+    const bool sameFiles = (pathA == runner_->lastLeftPath() && pathB == runner_->lastRightPath()
+                            && ui_.leftHexEdit->hasLoadedFile());
+    const quint64 savedOffset = sameFiles ? ui_.leftHexEdit->firstOffset() : 0;
+    setProperty("bfcSameFileRecompare", sameFiles);
+    setProperty("bfcSavedRecompareOffset", QVariant::fromValue(savedOffset));
+    if (!sameFiles) {
+        ui_.diffOverview->clearDifferences();
+        ui_.diffOverview->clearBookmarks();
+        ui_.differencesOnlyAction->setChecked(false);
+    }
     ui_.differencesOnlyAction->setEnabled(false);
-    if (!runner_->restoreBookmarks()) runner_->clearBookmarks();
+    if (!runner_->restoreBookmarks() && !sameFiles) runner_->clearBookmarks();
     runner_->setRestoreBookmarks(false);
     syncBookmarksToViews();
-    ui_.leftHexEdit->setFiles(pathA, pathB, options.startOffsetA, options.startOffsetB, options.compareLength);
-    ui_.rightHexEdit->setFiles(pathB, pathA, options.startOffsetB, options.startOffsetA, options.compareLength);
-    ui_.leftHexEdit->setLineBytes(effectiveLineBytes());
-    ui_.rightHexEdit->setLineBytes(effectiveLineBytes());
-    ui_.diffOverview->setViewport(0, ui_.leftHexEdit->visibleByteCount());
+    if (!sameFiles) {
+        ui_.leftHexEdit->setFiles(pathA, pathB, options.startOffsetA, options.startOffsetB, options.compareLength);
+        ui_.rightHexEdit->setFiles(pathB, pathA, options.startOffsetB, options.startOffsetA, options.compareLength);
+        ui_.leftHexEdit->setLineBytes(effectiveLineBytes());
+        ui_.rightHexEdit->setLineBytes(effectiveLineBytes());
+        ui_.diffOverview->setViewport(0, ui_.leftHexEdit->visibleByteCount());
+    }
     ui_.progressBar->setValue(0);
     ui_.progressBar->setFormat(text("比较中 %p%"));
     ui_.progressBar->setToolTip(ui_.progressBar->format());
@@ -594,7 +603,14 @@ void BinaryComparePage::handleCompareFinished(int status, quint64 totalBytes, qu
                                         maxDifferencesReached, runner_->elapsedMs(), totalBytes, bytesCompared,
                                         static_cast<quint64>(runner_->differences().size()));
     setRunning(false);
-    if (!runner_->differences().isEmpty() && !isDynamic) {
+    const bool wasSameFile = !isDynamic && property("bfcSameFileRecompare").toBool();
+    const quint64 restoredOffset = property("bfcSavedRecompareOffset").toULongLong();
+    setProperty("bfcSameFileRecompare", false);
+    if (wasSameFile && ui_.leftHexEdit->hasLoadedFile() && restoredOffset < ui_.leftHexEdit->availableLogicalBytes()) {
+        ui_.leftHexEdit->setFirstOffset(restoredOffset);
+        ui_.rightHexEdit->setFirstOffset(runner_->mapAtoB(restoredOffset));
+        ui_.diffOverview->setViewport(restoredOffset, ui_.leftHexEdit->visibleByteCount());
+    } else if (!runner_->differences().isEmpty() && !isDynamic) {
         showDifference(0);
         const auto& firstDiff = runner_->differences().first();
         const quint64 logicalA = firstDiff.offsetA >= runner_->lastOptions().startOffsetA
@@ -824,6 +840,7 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
                     return;
                 }
                 if (viewPtr) viewPtr->completeAsyncSave();
+                emit self->documentSaved();
                 if (!self->hasUnsavedEdits()) self->startCompare();
                 else self->ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
             });
@@ -835,6 +852,7 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
     const bool ok = view->saveEdits(&error);
     if (other) other->setFileAccessSuspended(false);
     if (!ok) { QMessageBox::critical(this, text("保存失败"), error); return; }
+    emit documentSaved();
     if (!hasUnsavedEdits()) startCompare();
     else ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
 }

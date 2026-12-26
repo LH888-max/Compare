@@ -872,8 +872,12 @@ void ImageComparePage::startCompare()
     if (busy()) return;
     const QString lp = leftEdit_->text().trimmed(), rp = rightEdit_->text().trimmed();
     if (lp.isEmpty() || rp.isEmpty()) { QMessageBox::warning(this, text("缺少图像"), text("请选择左右两个图像文件。")); return; }
+    const bool sameFiles = (lp == comparedLeftPath_ && rp == comparedRightPath_ && !viewport_->leftImage().isNull());
+    setProperty("bfcSameFileRecompare", sameFiles);
+    setProperty("bfcSavedRegionIdx", sameFiles ? viewport_->currentRegionIndex() : -1);
     comparedLeftPath_ = lp; comparedRightPath_ = rp;
-    viewport_->clearImages(); setPreview(false); progressBar_->setValue(0);
+    if (!sameFiles) { viewport_->clearImages(); setPreview(false); }
+    progressBar_->setValue(0);
     statusLabel_->setText(text("正在解码并比较图像..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     const QPointer<ImageComparePage> self(this);
@@ -909,6 +913,11 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
                          QSize(r.widthA, r.heightA), QSize(r.widthB, r.heightB), fullCanvas,
                          QPoint(r.canvasOriginX, r.canvasOriginY), r.differenceRegions,
                          r.differenceRegionBlockWidth, r.regionHeight);
+    if (property("bfcSameFileRecompare").toBool()) {
+        const int prevIdx = property("bfcSavedRegionIdx").toInt();
+        if (prevIdx >= 0 && prevIdx < r.differenceRegions.size()) viewport_->setCurrentRegionIndex(prevIdx);
+    }
+    setProperty("bfcSameFileRecompare", false);
     if (sizeMismatchBanner_) {
         const bool mm = r.widthA != r.widthB || r.heightA != r.heightB;
         sizeMismatchBanner_->setVisible(mm);

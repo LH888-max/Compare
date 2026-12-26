@@ -14,6 +14,7 @@ class QAction;
 class QApplication;
 class QComboBox;
 class QFontMetrics;
+class QHeaderView;
 class QKeySequence;
 class QLabel;
 class QLineEdit;
@@ -21,6 +22,7 @@ class QLayout;
 class QMenuBar;
 class QProgressBar;
 class QShortcut;
+class QSplitter;
 class QTabBar;
 class QTimer;
 class QToolButton;
@@ -179,6 +181,10 @@ QString browseExistingDirectory(QWidget* parent,
                                 const QString& otherPath,
                                 const QString& workflowKey);
 void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs = 150);
+void revealInExplorer(const QString& path);
+void appendShortcutTooltip(QAbstractButton* button, const QKeySequence& seq);
+void persistSplitter(QSplitter* splitter, const QString& settingsKey);
+void persistHeaderWidths(QHeaderView* header, const QString& settingsKey);
 
 class DelayedBusyController final : public QObject {
     Q_OBJECT

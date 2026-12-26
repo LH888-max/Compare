@@ -807,12 +807,19 @@ void ArchiveComparePage::startCompare()
     options.compareTimestamps = timestampsCheck_->isChecked();
     options.leftPassphrase = sessionPasswordFor(leftPath);
     options.rightPassphrase = sessionPasswordFor(rightPath);
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && !differences_.isEmpty());
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
     comparisonComplete_ = false;
     leftNeedsPassword_ = false;
     rightNeedsPassword_ = false;
     lastAuthStatus_ = archivecompare::ArchiveAuthStatus::None;
-    model_->clearAndReset(&differences_);
-    rebuildTreeView();
+    if (!sameFiles) {
+        model_->clearAndReset(&differences_);
+        rebuildTreeView();
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取压缩包目录..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
