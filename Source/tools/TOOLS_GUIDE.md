@@ -69,6 +69,7 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 ## 5. L2 里程碑发布标准流水线与汇报模板
 
 ### 5.1 标准步骤（每阶段在独立 `pwsh` 进程执行防 PATH 溢出）
+0. **前置独立对抗审查（强制准入闸门）**：在改版本号和清洁构建前，先独立对照本版本迭代目标与全部改动（`prevTag..HEAD`）做对抗审查，确认所有目标真实实现闭环、无敷衍降级且 **0 P0 / 0 P1**；发现未达标或 P0/P1 缺陷须先修复补测并重跑 Full 门禁，全部达标后方可进入步骤 1。
 1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
 2. 跑门禁与回滚必红：`gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
 3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → QmlLint → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。

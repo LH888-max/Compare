@@ -60,6 +60,7 @@
    - `Source/cmake/legacy_guards.cmake`、`guard_selftest/*`、`Source/tools/gate.ps1`、`.github/workflows/ci.yml` 受 CI SHA-256 保护，**未经用户明确授权严禁修改或放宽 `QUOTA`**。
    - 禁静默跳过测试、`QSKIP` 或丢弃 `QTest::qWaitFor` 返回值；修复须通过 **`gate_report.json` + 语义守卫 + `RevertCheck` 回滚必红 + 主入口集成测试**；计数 > 0 严禁称“清零/全部”。
    - 跨阶段大改须落盘可机检总账单、分批停靠小步提交，阶段收官经独立只读对抗审查清零，并同步更新 `ITERATION_PLAN.md`。
+   - **L2 发版前置独立对抗审查铁律**：每次进入 L2 里程碑发布前，**必须**先执行独立对抗审查，逐项核验当前版本所有迭代目标是否真实闭环落地（严禁敷衍应付或未达标硬发）；若仍有未完成项或 P0/P1 缺陷，必须继续修复补测直至 0 P0 / 0 P1 且目标全部达标，方可进入 L2。
 
 ---
 
@@ -71,4 +72,4 @@
 | **局部修复（单算法/单模块）** | `dev.ps1 -Targets <test,Compare>` | `dev.ps1 -Labels`/`-TestRegex` + `lint_diff.ps1`；未改布局免实窗 |
 | **L1 单业务模块交付** | 复用 `_build` 增量 Release | 本模块 T1+T2 CTest + `_real_samples/`；改布局/渲染跑双主题 100%/150% 实窗 |
 | **L1 底座 / `shell` / `CMakeLists.txt`** | 复用 `_build` 增量 Release | `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck` + 受影响实窗与真实样本 |
-| **L2 里程碑发版（收官 1 次）** | 清 `_build`/`_install` 清洁构建 | 完整 L2 流水线（见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)）→ 清临时目录 → 推双远端与 Tag |
+| **L2 里程碑发版（收官 1 次）** | 清 `_build`/`_install` 清洁构建 | **前置独立对抗审查核验目标闭环** → 完整 L2 流水线（见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)）→ 清临时目录 → 推双远端与 Tag |
