@@ -231,16 +231,20 @@ QVariant RegistryResultModel::value(const registrycompare::RegistryDifference& d
 
 void RegistryResultModel::sortRows()
 {
-    if (entries_.isEmpty()) {
+    if (entries_.isEmpty() || rows_.size() <= 1) {
         return;
     }
     const int column = sortColumn_;
     const Qt::SortOrder order = sortOrder_;
-    std::stable_sort(rows_.begin(), rows_.end(),
-                     [this, column, order](int left, int right) {
-        const int comparison = QString::localeAwareCompare(
-            value(entries_.at(left), column).toString(),
-            value(entries_.at(right), column).toString());
-        return order == Qt::AscendingOrder ? comparison < 0 : comparison > 0;
+    struct KeyedRow { int entryIdx; QString key; };
+    QVector<KeyedRow> keyed;
+    keyed.reserve(rows_.size());
+    for (int idx : std::as_const(rows_)) {
+        keyed.push_back(KeyedRow{idx, value(entries_.at(idx), column).toString()});
+    }
+    std::stable_sort(keyed.begin(), keyed.end(), [order](const KeyedRow& a, const KeyedRow& b) {
+        const int cmp = QString::localeAwareCompare(a.key, b.key);
+        return order == Qt::AscendingOrder ? (cmp < 0) : (cmp > 0);
     });
+    for (int i = 0; i < keyed.size(); ++i) rows_[i] = keyed.at(i).entryIdx;
 }

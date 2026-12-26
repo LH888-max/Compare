@@ -560,7 +560,6 @@ void RegistryComparePage::comparisonCompleted(
 {
     result_ = result;
     populateTable();
-    pairedResults_->selectFirstDifference();
     progressBar_->setValue(1000);
     statusLabel_->setText(result.equal ? text("注册表比较完成：相同。")
                                        : text("注册表比较完成：发现 %1 项差异。")

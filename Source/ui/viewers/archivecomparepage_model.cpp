@@ -300,6 +300,21 @@ void ArchiveResultModel::sortRows()
     const int column = sortColumn_;
     const Qt::SortOrder order = sortOrder_;
     const QVector<archivecompare::ArchiveDifference>* differences = differences_;
+    const bool isStringCol = (column < 2 || column > 11);
+    if (isStringCol && rows_.size() > 1) {
+        struct KeyedRow { int diffIdx; QString key; };
+        QVector<KeyedRow> keyed;
+        keyed.reserve(rows_.size());
+        for (int idx : std::as_const(rows_)) {
+            keyed.push_back(KeyedRow{idx, value(differences->at(idx), column).toString()});
+        }
+        std::stable_sort(keyed.begin(), keyed.end(), [order](const KeyedRow& a, const KeyedRow& b) {
+            const int cmp = QString::localeAwareCompare(a.key, b.key);
+            return order == Qt::AscendingOrder ? (cmp < 0) : (cmp > 0);
+        });
+        for (int i = 0; i < keyed.size(); ++i) rows_[i] = keyed.at(i).diffIdx;
+        return;
+    }
     std::stable_sort(rows_.begin(), rows_.end(),
                      [this, differences, column, order](int left, int right) {
         const archivecompare::ArchiveDifference& leftDifference =

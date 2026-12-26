@@ -243,14 +243,17 @@ private slots:
         QApplication::processEvents();
 
         auto* table = page.findChild<QTableView*>(QStringLiteral("tableResults"));
-        QVERIFY(table && table->model() && table->model()->rowCount() > 0);
-        const int beforeRows = table->model()->rowCount();
+        QVERIFY(table && table->model());
+        // While in Grid mode, hidden Summary TableResultModel must stay lazily unpopulated (0 rows).
+        QCOMPARE(table->model()->rowCount(), 0);
 
-        // Switch to Summary view so TableResultModel::data() is actively painted during same-file recompare
+        // Switch to Summary view so TableResultModel populates lazily and is actively painted during same-file recompare
         auto* summaryBtn = page.findChild<QToolButton*>(QStringLiteral("tableSummaryViewButton"));
         QVERIFY(summaryBtn != nullptr);
         summaryBtn->click();
         QApplication::processEvents();
+        QVERIFY(table->model()->rowCount() > 0);
+        const int beforeRows = table->model()->rowCount();
 
         // Trigger same-file in-place recompare: rows must not be wiped and reading data() must not OOB crash
         page.runCompare();

@@ -422,51 +422,102 @@ void SettingsIntegrationPage::refreshGitStatus()
 
 void SettingsIntegrationPage::configureGitDiff()
 {
-    QString err;
-    if (!externaltoolconfig::configureGitDiffTool(currentExePath(), true, &err)) {
-        QMessageBox::warning(this, text("Git 配置失败"), err);
-        return;
-    }
-    refreshGitStatus();
-    QMessageBox::information(this, text("Git 配置完成"),
-                             text("已将 Compare 设为 Git 全局 difftool，可直接运行 git difftool。"));
+    if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
+    gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
+    gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
+    gitStatusLabel_->setText(text("正在配置 Git 全局 difftool..."));
+    const QString exe = currentExePath();
+    auto errBox = std::make_shared<QString>();
+    QPointer<SettingsIntegrationPage> self(this);
+    gitTaskHost_->start(
+        [exe, errBox](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            out.ok = externaltoolconfig::configureGitDiffTool(exe, true, errBox.get());
+            out.error = *errBox;
+            return out;
+        },
+        [self](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->refreshGitStatus();
+            if (!out.ok) QMessageBox::warning(self, text("Git 配置失败"), out.error);
+            else QMessageBox::information(self, text("Git 配置完成"),
+                                          text("已将 Compare 设为 Git 全局 difftool，可直接运行 git difftool。"));
+        });
 }
 
 void SettingsIntegrationPage::configureGitMerge()
 {
-    QString err;
-    if (!externaltoolconfig::configureGitMergeTool(currentExePath(), true, &err)) {
-        QMessageBox::warning(this, text("Git 配置失败"), err);
-        return;
-    }
-    refreshGitStatus();
-    QMessageBox::information(this, text("Git 配置完成"),
-                             text("已将 Compare 设为 Git 全局 mergetool，可直接运行 git mergetool。"));
+    if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
+    gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
+    gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
+    gitStatusLabel_->setText(text("正在配置 Git 全局 mergetool..."));
+    const QString exe = currentExePath();
+    auto errBox = std::make_shared<QString>();
+    QPointer<SettingsIntegrationPage> self(this);
+    gitTaskHost_->start(
+        [exe, errBox](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            out.ok = externaltoolconfig::configureGitMergeTool(exe, true, errBox.get());
+            out.error = *errBox;
+            return out;
+        },
+        [self](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->refreshGitStatus();
+            if (!out.ok) QMessageBox::warning(self, text("Git 配置失败"), out.error);
+            else QMessageBox::information(self, text("Git 配置完成"),
+                                          text("已将 Compare 设为 Git 全局 mergetool，可直接运行 git mergetool。"));
+        });
 }
 
 void SettingsIntegrationPage::configureGitBoth()
 {
-    QString err;
-    if (!externaltoolconfig::configureGitDiffTool(currentExePath(), true, &err)
-        || !externaltoolconfig::configureGitMergeTool(currentExePath(), true, &err)) {
-        QMessageBox::warning(this, text("Git 配置失败"), err);
-        return;
-    }
-    refreshGitStatus();
-    QMessageBox::information(this, text("Git 配置完成"),
-                             text("已将 Compare 同时设为 Git 全局 difftool 与 mergetool。"));
+    if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
+    gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
+    gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
+    gitStatusLabel_->setText(text("正在配置 Git 全局 difftool 与 mergetool..."));
+    const QString exe = currentExePath();
+    auto errBox = std::make_shared<QString>();
+    QPointer<SettingsIntegrationPage> self(this);
+    gitTaskHost_->start(
+        [exe, errBox](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            out.ok = externaltoolconfig::configureGitDiffTool(exe, true, errBox.get())
+                && externaltoolconfig::configureGitMergeTool(exe, true, errBox.get());
+            out.error = *errBox;
+            return out;
+        },
+        [self](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->refreshGitStatus();
+            if (!out.ok) QMessageBox::warning(self, text("Git 配置失败"), out.error);
+            else QMessageBox::information(self, text("Git 配置完成"),
+                                          text("已将 Compare 同时设为 Git 全局 difftool 与 mergetool。"));
+        });
 }
 
 void SettingsIntegrationPage::removeGitConfig()
 {
-    QString err;
-    if (!externaltoolconfig::removeGitIntegration(&err)) {
-        QMessageBox::warning(this, text("移除配置失败"), err);
-        return;
-    }
-    refreshGitStatus();
-    QMessageBox::information(this, text("已移除配置"),
-                             text("已从 Git 全局配置中移除 Compare 相关项。"));
+    if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
+    gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
+    gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
+    gitStatusLabel_->setText(text("正在移除 Git 全局配置..."));
+    auto errBox = std::make_shared<QString>();
+    QPointer<SettingsIntegrationPage> self(this);
+    gitTaskHost_->start(
+        [errBox](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            out.ok = externaltoolconfig::removeGitIntegration(errBox.get());
+            out.error = *errBox;
+            return out;
+        },
+        [self](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->refreshGitStatus();
+            if (!out.ok) QMessageBox::warning(self, text("移除配置失败"), out.error);
+            else QMessageBox::information(self, text("已移除配置"),
+                                          text("已从 Git 全局配置中移除 Compare 相关项。"));
+        });
 }
 
 void SettingsIntegrationPage::updateSnippetPreview()

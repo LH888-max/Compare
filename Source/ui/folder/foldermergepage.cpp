@@ -66,17 +66,33 @@ bool looksNonTextMergeFile(const QString& path)
     if (route != QLatin1String("text") && route != QLatin1String("table")) {
         return true;
     }
+    // Bounded probe cache keyed by (path, size, mtime) to avoid repeated UI-thread disk reads on context menu.
+    struct BinaryProbeEntry { qint64 size = -1; qint64 mtimeMs = -1; bool isBinary = false; };
+    static QHash<QString, BinaryProbeEntry> probeCache;
+    const QFileInfo fi(path);
+    if (!fi.exists() || !fi.isFile()) return false;
+    const qint64 fSize = fi.size();
+    const qint64 fMtime = fi.lastModified().toMSecsSinceEpoch();
+    auto it = probeCache.constFind(path);
+    if (it != probeCache.constEnd() && it->size == fSize && it->mtimeMs == fMtime) {
+        return it->isBinary;
+    }
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return false;
-    const QByteArray head = f.read(8192);
+    const QByteArray head = f.read(4096);
+    bool isBin = false;
     if (head.size() >= 2) {
         const unsigned char b0 = static_cast<unsigned char>(head.at(0));
         const unsigned char b1 = static_cast<unsigned char>(head.at(1));
-        if ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF)) {
-            return false;
+        if (!((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF))) {
+            isBin = head.contains('\0');
         }
+    } else {
+        isBin = head.contains('\0');
     }
-    return head.contains('\0');
+    if (probeCache.size() >= 4096) probeCache.clear();
+    probeCache.insert(path, BinaryProbeEntry{fSize, fMtime, isBin});
+    return isBin;
 }
 
 bool isBinaryMergeEntry(const foldermerge::MergeEntry& e)

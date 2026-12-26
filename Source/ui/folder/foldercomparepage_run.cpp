@@ -176,6 +176,10 @@ void FolderComparePage::appendStreamingBatch(quint64 generation, const QVector<f
         firstStreamRefreshDone_ = true;
         flushStreamingRefresh();
     } else if (streamRefreshTimer_ && !streamRefreshTimer_->isActive()) {
+        // Exponential backoff interval prevents O(N^2) full model resets on huge directories.
+        const int count = tree_->entries().size();
+        const int intervalMs = (count > 50000) ? 1000 : ((count > 10000) ? 500 : ((count > 2000) ? 250 : 100));
+        streamRefreshTimer_->setInterval(intervalMs);
         streamRefreshTimer_->start();
     }
 }

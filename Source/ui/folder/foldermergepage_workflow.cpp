@@ -96,6 +96,15 @@ public:
         endResetModel();
     }
 
+    void notifyRowsChanged(const QList<int>& rows)
+    {
+        for (int row : rows) {
+            if (row >= 0 && row < visibleIndices_.size()) {
+                emit dataChanged(index(row, 0), index(row, 8));
+            }
+        }
+    }
+
     int entryIndexAt(int row) const
     {
         return (row >= 0 && row < visibleIndices_.size()) ? visibleIndices_.at(row) : -1;
@@ -343,7 +352,12 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
             entries_[entryIdx].status = foldermerge::Conflict;
         }
     }
-    rebuildTable();
+    const int filterMode = filterCombo_ ? filterCombo_->currentData().toInt() : 0;
+    if (filterMode == 1 || !tableModel_) {
+        rebuildTable();
+    } else {
+        tableModel_->notifyRowsChanged(rows);
+    }
     updateSummary();
 }
 

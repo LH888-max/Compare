@@ -71,6 +71,7 @@ public:
     enum ColumnKind { AutoKind = 0, TextKind = 1, NumberKind = 2, DateKind = 3 };
 
     explicit TableSheetCoordinator(QObject* parent = nullptr);
+    ~TableSheetCoordinator() override;
 
     void clearRuns();
     const QVector<SheetRun>& runs() const { return sheetRuns_; }
@@ -147,6 +148,8 @@ private:
     QString lastSheetRightPath_;
     QString lastAutoHeaderKey_;
     bool userTouchedHeader_ = false;
+    comparetask::AsyncTaskHost* sheetProbeHost_ = nullptr;
+    quint64 sheetProbeGen_ = 0;
 };
 
 #endif // BFC_TABLESHEETCOORDINATOR_H

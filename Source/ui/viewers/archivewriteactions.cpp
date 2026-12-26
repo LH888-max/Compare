@@ -1,11 +1,14 @@
 #include "archivewriteactions.h"
 
 #include "archivewriter.h"
+#include "asynctaskhost.h"
+#include "workflowux.h"
 
 #include <QAction>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QPointer>
+#include <memory>
 
 namespace archivewriteactions {
 
@@ -33,6 +36,44 @@ QString normalizeSubdirPrefix(const QString& entryPath, bool isDir)
     return (slash >= 0) ? p.left(slash + 1) : QString();
 }
 
+void runArchiveWriteAsync(QWidget* parent,
+                          const QString& failureTitle,
+                          const std::function<bool(QString* err)>& work,
+                          const std::function<void()>& onModified)
+{
+    if (!parent) return;
+    auto* host = parent->findChild<comparetask::AsyncTaskHost*>(
+        QStringLiteral("archiveWriteTaskHost"), Qt::FindDirectChildrenOnly);
+    if (!host) {
+        host = new comparetask::AsyncTaskHost(parent);
+        host->setObjectName(QStringLiteral("archiveWriteTaskHost"));
+    }
+    if (host->isRunning()) {
+        QMessageBox::information(parent, failureTitle,
+                                 QString::fromUtf8("正在执行另一项压缩包写入任务，请稍候完成。"));
+        return;
+    }
+    auto errBox = std::make_shared<QString>();
+    const QPointer<QWidget> parentPtr(parent);
+    host->start(
+        [work, errBox](const std::atomic_bool& canceled,
+                       const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+            out.ok = work(errBox.get());
+            out.error = *errBox;
+            return out;
+        },
+        [parentPtr, failureTitle, onModified](const comparetask::AsyncTaskOutcome& out) {
+            if (!parentPtr || out.canceled) return;
+            if (!out.ok) {
+                QMessageBox::warning(parentPtr, failureTitle, out.error);
+                return;
+            }
+            if (onModified) onModified();
+        });
+}
+
 } // namespace
 
 void populateContextMenu(QMenu& menu,
@@ -51,26 +92,26 @@ void populateContextMenu(QMenu& menu,
     if (!ctx.isDirectory && ctx.hasLeft && leftWritable && rightWritable) {
         QAction* copyL2R = menu.addAction(QStringLiteral("复制到右侧压缩包"));
         QObject::connect(copyL2R, &QAction::triggered, parent, [parent, ctx, onModified]() {
-            QString err;
-            if (!archivewriter::copyEntryBetweenArchives(
-                    ctx.leftArchivePath, ctx.entryPath, ctx.rightArchivePath, ctx.entryPath, &err)) {
-                QMessageBox::warning(parent, QStringLiteral("写入压缩包失败"), err);
-                return;
-            }
-            if (onModified) onModified();
+            runArchiveWriteAsync(
+                parent, QStringLiteral("写入压缩包失败"),
+                [ctx](QString* err) {
+                    return archivewriter::copyEntryBetweenArchives(
+                        ctx.leftArchivePath, ctx.entryPath, ctx.rightArchivePath, ctx.entryPath, err);
+                },
+                onModified);
         });
     }
 
     if (!ctx.isDirectory && ctx.hasRight && leftWritable && rightWritable) {
         QAction* copyR2L = menu.addAction(QStringLiteral("复制到左侧压缩包"));
         QObject::connect(copyR2L, &QAction::triggered, parent, [parent, ctx, onModified]() {
-            QString err;
-            if (!archivewriter::copyEntryBetweenArchives(
-                    ctx.rightArchivePath, ctx.entryPath, ctx.leftArchivePath, ctx.entryPath, &err)) {
-                QMessageBox::warning(parent, QStringLiteral("写入压缩包失败"), err);
-                return;
-            }
-            if (onModified) onModified();
+            runArchiveWriteAsync(
+                parent, QStringLiteral("写入压缩包失败"),
+                [ctx](QString* err) {
+                    return archivewriter::copyEntryBetweenArchives(
+                        ctx.rightArchivePath, ctx.entryPath, ctx.leftArchivePath, ctx.entryPath, err);
+                },
+                onModified);
         });
     }
 
@@ -86,13 +127,13 @@ void populateContextMenu(QMenu& menu,
                 QMessageBox::Yes | QMessageBox::No,
                 QMessageBox::No);
             if (btn != QMessageBox::Yes) return;
-            QString err;
-            if (!archivewriter::deleteEntryFromArchive(
-                    ctx.leftArchivePath, ctx.entryPath, ctx.isDirectory, &err)) {
-                QMessageBox::warning(parent, QStringLiteral("删除压缩包条目失败"), err);
-                return;
-            }
-            if (onModified) onModified();
+            runArchiveWriteAsync(
+                parent, QStringLiteral("删除压缩包条目失败"),
+                [ctx](QString* err) {
+                    return archivewriter::deleteEntryFromArchive(
+                        ctx.leftArchivePath, ctx.entryPath, ctx.isDirectory, err);
+                },
+                onModified);
         });
     }
 
@@ -108,47 +149,51 @@ void populateContextMenu(QMenu& menu,
                 QMessageBox::Yes | QMessageBox::No,
                 QMessageBox::No);
             if (btn != QMessageBox::Yes) return;
-            QString err;
-            if (!archivewriter::deleteEntryFromArchive(
-                    ctx.rightArchivePath, ctx.entryPath, ctx.isDirectory, &err)) {
-                QMessageBox::warning(parent, QStringLiteral("删除压缩包条目失败"), err);
-                return;
-            }
-            if (onModified) onModified();
+            runArchiveWriteAsync(
+                parent, QStringLiteral("删除压缩包条目失败"),
+                [ctx](QString* err) {
+                    return archivewriter::deleteEntryFromArchive(
+                        ctx.rightArchivePath, ctx.entryPath, ctx.isDirectory, err);
+                },
+                onModified);
         });
     }
 
     if (leftWritable) {
         QAction* addLeft = menu.addAction(QStringLiteral("向左侧压缩包添加本地文件..."));
         QObject::connect(addLeft, &QAction::triggered, parent, [parent, ctx, onModified]() {
-            const QString localFile = QFileDialog::getOpenFileName(
-                parent, QStringLiteral("选择要添加到左侧压缩包的本地文件"));
+            const QString localFile = workflowux::browseOpenFile(
+                parent, QStringLiteral("选择要添加到左侧压缩包的本地文件"),
+                ctx.leftArchivePath, ctx.rightArchivePath, QStringLiteral("archive"));
             if (localFile.isEmpty()) return;
             const QString targetPath =
                 normalizeSubdirPrefix(ctx.entryPath, ctx.isDirectory) + QFileInfo(localFile).fileName();
-            QString err;
-            if (!archivewriter::addLocalFileToArchive(ctx.leftArchivePath, localFile, targetPath, &err)) {
-                QMessageBox::warning(parent, QStringLiteral("添加文件到压缩包失败"), err);
-                return;
-            }
-            if (onModified) onModified();
+            runArchiveWriteAsync(
+                parent, QStringLiteral("添加文件到压缩包失败"),
+                [ctx, localFile, targetPath](QString* err) {
+                    return archivewriter::addLocalFileToArchive(
+                        ctx.leftArchivePath, localFile, targetPath, err);
+                },
+                onModified);
         });
     }
 
     if (rightWritable) {
         QAction* addRight = menu.addAction(QStringLiteral("向右侧压缩包添加本地文件..."));
         QObject::connect(addRight, &QAction::triggered, parent, [parent, ctx, onModified]() {
-            const QString localFile = QFileDialog::getOpenFileName(
-                parent, QStringLiteral("选择要添加到右侧压缩包的本地文件"));
+            const QString localFile = workflowux::browseOpenFile(
+                parent, QStringLiteral("选择要添加到右侧压缩包的本地文件"),
+                ctx.rightArchivePath, ctx.leftArchivePath, QStringLiteral("archive"));
             if (localFile.isEmpty()) return;
             const QString targetPath =
                 normalizeSubdirPrefix(ctx.entryPath, ctx.isDirectory) + QFileInfo(localFile).fileName();
-            QString err;
-            if (!archivewriter::addLocalFileToArchive(ctx.rightArchivePath, localFile, targetPath, &err)) {
-                QMessageBox::warning(parent, QStringLiteral("添加文件到压缩包失败"), err);
-                return;
-            }
-            if (onModified) onModified();
+            runArchiveWriteAsync(
+                parent, QStringLiteral("添加文件到压缩包失败"),
+                [ctx, localFile, targetPath](QString* err) {
+                    return archivewriter::addLocalFileToArchive(
+                        ctx.rightArchivePath, localFile, targetPath, err);
+                },
+                onModified);
         });
     }
 }

@@ -202,4 +202,22 @@ void AsyncTaskHost::cancelAndWait()
     cancelFlag_.reset();
 }
 
+void AsyncTaskHost::cancelAndDetach()
+{
+    requestCancel();
+    if (worker_) {
+        WorkerThread* active = worker_;
+        worker_ = nullptr;
+        running_ = false;
+        active->disconnect(this);
+        active->setParent(nullptr);
+        connect(active, &QThread::finished, active, &QObject::deleteLater);
+        if (active->isFinished()) {
+            active->deleteLater();
+        }
+        emit busyChanged(false);
+    }
+    cancelFlag_.reset();
+}
+
 } // namespace comparetask

@@ -70,6 +70,7 @@ public:
 
     void requestCancel();
     void cancelAndWait();
+    void cancelAndDetach();
 
 signals:
     void busyChanged(bool running);

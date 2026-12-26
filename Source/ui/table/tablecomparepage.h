@@ -117,6 +117,7 @@ private:
     void applyFilter(int filter);
     void applySearchFilter(const QString& keyword);
     void updateFilterCount();
+    void ensureSummaryModelPopulated();
     const tablecompare::TableDifference* activeDifferenceAtCurrentRow() const;
     int findSummaryRowForDifference(quint64 rowA, quint64 rowB) const;
     int findGridRowForDifference(quint64 rowA, quint64 rowB) const;
@@ -151,6 +152,7 @@ private:
     int lastRightOriginRow_ = 1;
     int lastRightOriginCol_ = 1;
     bool gridMode_ = true;
+    bool summaryModelDirty_ = false;
     bool ignoreMinorDifferences_ = false;
     bool syncingViewRow_ = false;
     bool restoring_ = false;

@@ -17,6 +17,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QBrush>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QColor>
 #include <QDir>
@@ -25,6 +26,7 @@
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -461,9 +463,23 @@ void MediaComparePage::startCompare()
                 payload->rightCover = mediacompare::extractCoverArt(rightPath);
                 auto decodeThumb = [](const mediacompare::CoverArtInfo& info) {
                     if (!info.present || info.imageBytes.isEmpty()) return QImage();
-                    QImage img = QImage::fromData(info.imageBytes);
-                    return img.isNull() ? QImage()
-                                        : img.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    QByteArray copy = info.imageBytes;
+                    QBuffer buf(&copy);
+                    buf.open(QIODevice::ReadOnly);
+                    QImageReader reader(&buf);
+                    reader.setAutoTransform(true);
+                    const QSize rawSz = reader.size();
+                    if (rawSz.isValid() && !rawSz.isEmpty()) {
+                        QSize scaled = rawSz;
+                        scaled.scale(96, 96, Qt::KeepAspectRatio);
+                        reader.setScaledSize(scaled);
+                    }
+                    QImage img = reader.read();
+                    if (img.isNull()) return QImage();
+                    if (img.width() > 96 || img.height() > 96) {
+                        img = img.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    }
+                    return img;
                 };
                 payload->leftThumb = decodeThumb(payload->leftCover);
                 payload->rightThumb = decodeThumb(payload->rightCover);

@@ -1,4 +1,5 @@
 #include "foldersyncpanel.h"
+#include "asynctaskhost.h"
 #include "toggleswitch.h"
 
 #include <QAbstractTableModel>
@@ -9,12 +10,14 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMetaObject>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QStyledItemDelegate>
 #include <QTreeView>
 
 #include <functional>
+#include <memory>
 
 namespace {
 
@@ -190,7 +193,8 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
       syncNowButton_(new QPushButton(text("立即同步"), this)),
       decisionTree_(new QTreeView(this)),
       conflictBar_(new QWidget(this)),
-      backupCheck_(new ToggleSwitch(text("覆盖或删除前自动版本化备份（.compare_backup）"), this))
+      backupCheck_(new ToggleSwitch(text("覆盖或删除前自动版本化备份（.compare_backup）"), this)),
+      previewTaskHost_(new comparetask::AsyncTaskHost(this))
 {
     setObjectName(QStringLiteral("folderSyncPreview"));
     operationCombo_->setObjectName(QStringLiteral("folderSyncOperation"));
@@ -286,6 +290,11 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     connect(acceptButton_, &QPushButton::clicked, this, &FolderSyncPanel::acceptPreview);
     connect(cancelPreviewButton_, &QPushButton::clicked, this, &FolderSyncPanel::cancelPreview);
     connect(syncNowButton_, &QPushButton::clicked, this, &FolderSyncPanel::executePreview);
+}
+
+FolderSyncPanel::~FolderSyncPanel()
+{
+    if (previewTaskHost_) previewTaskHost_->cancelAndWait();
 }
 
 void FolderSyncPanel::openPreview(const QVector<foldercompare::FolderEntry>& entries,
@@ -389,13 +398,90 @@ void FolderSyncPanel::rebuildPreview()
     emit overridesChanged(overrides_);
     const foldersync::SyncMode mode = static_cast<foldersync::SyncMode>(
         operationCombo_->currentIndex());
+    const bool backup = backupCheck_->isChecked();
+    const quint64 gen = ++previewGen_;
+    previewAccepted_ = false;
+    syncNowButton_->setEnabled(false);
+
+    // Small folders stay instant synchronously; larger folders move JSON/CRC32/preparePlan off UI thread.
+    constexpr int kAsyncSyncPreviewEntryThreshold = 256;
+    if (entries_.size() > kAsyncSyncPreviewEntryThreshold && previewTaskHost_) {
+        acceptButton_->setEnabled(false);
+        summaryLabel_->setText(text("正在后台生成同步预览…"));
+        if (previewTaskHost_->isRunning()) {
+            previewPending_ = true;
+            previewTaskHost_->requestCancel();
+            return;
+        }
+        previewPending_ = false;
+        struct PreviewJob {
+            foldersync::OperationPlan opPlan;
+            folderoperation::Plan prepared;
+            bool prepareOk = true;
+            QString prepareErr;
+        };
+        auto box = std::make_shared<PreviewJob>();
+        const auto entries = entries_;
+        const QString leftRoot = leftRoot_;
+        const QString rightRoot = rightRoot_;
+        const qint64 tolMs = toleranceMs_;
+        const bool ignoreDst = ignoreDstHour_;
+        const auto overrides = overrides_;
+        const QPointer<FolderSyncPanel> self(this);
+        previewTaskHost_->start(
+            [entries, leftRoot, rightRoot, mode, tolMs, overrides, ignoreDst, backup, box](
+                const std::atomic_bool& canceled,
+                const comparetask::AsyncTaskHost::ProgressReporter&) {
+                comparetask::AsyncTaskOutcome out;
+                if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+                foldersync::SyncState prevState;
+                const bool hasPrevState = (mode == foldersync::UpdateBoth)
+                    && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot, rightRoot), &prevState);
+                if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+                box->opPlan = foldersync::buildOperationPlan(
+                    entries, leftRoot, rightRoot, mode, tolMs, overrides, true,
+                    ignoreDst, hasPrevState ? &prevState : nullptr, true, kUiPreviewRenameHashLimit);
+                box->prepared = box->opPlan.plan;
+                box->prepared.backupBeforeOverwrite = backup;
+                if (!canceled.load(std::memory_order_acquire) && !box->prepared.operations.isEmpty()) {
+                    box->prepareOk = folderoperation::preparePlan(&box->prepared, &box->prepareErr);
+                }
+                out.canceled = canceled.load(std::memory_order_acquire);
+                out.ok = !out.canceled;
+                return out;
+            },
+            [self, gen, box](const comparetask::AsyncTaskOutcome& out) {
+                if (!self) return;
+                if (self->previewPending_) {
+                    self->previewPending_ = false;
+                    if (self->isVisible()) self->rebuildPreview();
+                    return;
+                }
+                if (out.canceled || gen != self->previewGen_ || !self->isVisible()) return;
+                self->applyBuiltPreview(box->opPlan, box->prepared, box->prepareOk, box->prepareErr);
+            });
+        return;
+    }
+
     foldersync::SyncState prevState;
     const bool hasPrevState = (mode == foldersync::UpdateBoth)
         && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot_, rightRoot_), &prevState);
     const foldersync::OperationPlan plan = foldersync::buildOperationPlan(
         entries_, leftRoot_, rightRoot_, mode, toleranceMs_, overrides_, true,
         ignoreDstHour_, hasPrevState ? &prevState : nullptr, true, kUiPreviewRenameHashLimit);
-    previewPlan_ = plan.plan;
+    folderoperation::Plan prepared = plan.plan;
+    prepared.backupBeforeOverwrite = backup;
+    QString error;
+    const bool prepOk = prepared.operations.isEmpty() || folderoperation::preparePlan(&prepared, &error);
+    applyBuiltPreview(plan, prepared, prepOk, error);
+}
+
+void FolderSyncPanel::applyBuiltPreview(const foldersync::OperationPlan& plan,
+                                        const folderoperation::Plan& preparedPlan,
+                                        bool preparedOk,
+                                        const QString& prepareError)
+{
+    previewPlan_ = preparedPlan;
     previewAccepted_ = false;
     syncNowButton_->setEnabled(false);
 
@@ -431,13 +517,10 @@ void FolderSyncPanel::rebuildPreview()
         decisionTree_->verticalScrollBar()->setValue(prevScroll);
     }
 
-    previewPlan_.backupBeforeOverwrite = backupCheck_->isChecked();
-    QString error;
-    if (!previewPlan_.operations.isEmpty()
-        && !folderoperation::preparePlan(&previewPlan_, &error)) {
+    if (!previewPlan_.operations.isEmpty() && !preparedOk) {
         previewPlan_.operations.clear();
         acceptButton_->setEnabled(false);
-        summaryLabel_->setText(error);
+        summaryLabel_->setText(prepareError);
         return;
     }
     acceptButton_->setEnabled(controlsEnabled_ && !previewPlan_.operations.isEmpty());
