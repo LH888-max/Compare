@@ -6,8 +6,14 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
+#include <QMetaObject>
+#include <QObject>
+#include <QPointer>
+#include <QSet>
 
+#include <atomic>
 #include <mutex>
 
 namespace settingsstore {
@@ -120,16 +126,184 @@ QString formatMasksKey(const QString& id)
 constexpr const char* kExternalConvertersGroup = "ExternalConverters";
 constexpr const char* kExternalConvertersJsonKey = "rulesJson";
 
+struct CachedMirror {
+    bool loaded = false;
+    QString scopeId;
+    QHash<QString, QVariant> values;
+    int batchDepth = 0;
+    QHash<QString, QVariant> pendingWrites;
+    QSet<QString> pendingRemovals;
+};
+
+std::mutex& mirrorMutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+CachedMirror& cachedMirror()
+{
+    static CachedMirror mirror;
+    return mirror;
+}
+
+std::atomic<std::uint64_t>& generationCounter()
+{
+    static std::atomic<std::uint64_t> gen{1};
+    return gen;
+}
+
+std::atomic<std::uint64_t>& openCounter()
+{
+    static std::atomic<std::uint64_t> count{0};
+    return count;
+}
+
+QSettings openDirectUnlocked(const QString& iniPath)
+{
+    openCounter().fetch_add(1, std::memory_order_relaxed);
+    if (!iniPath.isEmpty()) {
+        return QSettings(iniPath, QSettings::IniFormat);
+    }
+    return QSettings(QSettings::defaultFormat(),
+                     QSettings::UserScope,
+                     QString::fromLatin1(kOrganization),
+                     QString::fromLatin1(kApplication));
+}
+
+QString currentScopeId(const QString& iniPath)
+{
+    if (!iniPath.isEmpty()) {
+        return QStringLiteral("ini:") + iniPath;
+    }
+    return QStringLiteral("native:") + QString::fromLatin1(kOrganization)
+        + QLatin1Char('/') + QString::fromLatin1(kApplication);
+}
+
+void ensureMirrorLoadedLocked(const QString& iniPath)
+{
+    CachedMirror& m = cachedMirror();
+    const QString scope = currentScopeId(iniPath);
+    if (m.loaded && m.scopeId == scope) {
+        return;
+    }
+    m.values.clear();
+    m.scopeId = scope;
+    const QSettings settings = openDirectUnlocked(iniPath);
+    const QStringList keys = settings.allKeys();
+    m.values.reserve(keys.size());
+    for (const QString& k : keys) {
+        m.values.insert(k, settings.value(k));
+    }
+    m.loaded = true;
+}
+
+void removePrefixFromHash(QHash<QString, QVariant>& map, const QString& prefix)
+{
+    map.remove(prefix);
+    const QString slashPrefix = prefix.endsWith(QLatin1Char('/')) ? prefix : (prefix + QLatin1Char('/'));
+    for (auto it = map.begin(); it != map.end();) {
+        if (it.key().startsWith(slashPrefix)) {
+            it = map.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+std::atomic<bool>& debouncedFlushScheduled()
+{
+    static std::atomic<bool> scheduled{false};
+    return scheduled;
+}
+
+void ensurePostRoutineInstalled()
+{
+    static std::atomic<bool> installed{false};
+    if (!installed.exchange(true, std::memory_order_acq_rel)) {
+        qAddPostRoutine([]() {
+            settingsstore::flushPendingSync();
+        });
+    }
+}
+
+class DebouncedFlushRelay final : public QObject {
+public:
+    explicit DebouncedFlushRelay(QObject* parent = nullptr) : QObject(parent) {}
+
+    void schedule()
+    {
+        if (timerId_ != 0) killTimer(timerId_);
+        timerId_ = startTimer(300);
+    }
+
+protected:
+    void timerEvent(QTimerEvent* event) override
+    {
+        Q_UNUSED(event);
+        if (timerId_ != 0) {
+            killTimer(timerId_);
+            timerId_ = 0;
+        }
+        debouncedFlushScheduled().store(false, std::memory_order_release);
+        settingsstore::flushPendingSync();
+    }
+
+private:
+    int timerId_ = 0;
+};
+
+void scheduleDebouncedFlush()
+{
+    QCoreApplication* app = QCoreApplication::instance();
+    if (!app) {
+        return;
+    }
+    ensurePostRoutineInstalled();
+    if (debouncedFlushScheduled().exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+    QMetaObject::invokeMethod(app, [app]() {
+        static QPointer<DebouncedFlushRelay> relay;
+        if (!relay) {
+            relay = new DebouncedFlushRelay(app);
+        }
+        relay->schedule();
+    }, Qt::QueuedConnection);
+}
+
+void flushPendingLocked(const QString& iniPath)
+{
+    CachedMirror& m = cachedMirror();
+    if (m.pendingWrites.isEmpty() && m.pendingRemovals.isEmpty()) {
+        return;
+    }
+    QSettings settings = openDirectUnlocked(iniPath);
+    for (const QString& key : std::as_const(m.pendingRemovals)) {
+        settings.remove(key);
+    }
+    for (auto it = m.pendingWrites.constBegin(); it != m.pendingWrites.constEnd(); ++it) {
+        settings.setValue(it.key(), it.value());
+    }
+    settings.sync();
+    m.pendingWrites.clear();
+    m.pendingRemovals.clear();
+}
+
 } // namespace
 
 void setPortableConfigPath(const QString& iniPath)
 {
-    const std::lock_guard<std::mutex> guard(portableMutex());
-    const QString trimmed = iniPath.trimmed();
-    portablePathOverride() = trimmed.isEmpty()
-        ? QString()
-        : QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath());
-    autoPortableCache().probed = false;
+    flushPendingSync();
+    {
+        const std::lock_guard<std::mutex> guard(portableMutex());
+        const QString trimmed = iniPath.trimmed();
+        portablePathOverride() = trimmed.isEmpty()
+            ? QString()
+            : QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath());
+        autoPortableCache().probed = false;
+    }
+    invalidateCache();
 }
 
 QString portableConfigPath()
@@ -143,16 +317,142 @@ bool isPortableMode()
     return !portableConfigPath().isEmpty();
 }
 
-QSettings open()
+void flushPendingSync()
 {
     const QString iniPath = portableConfigPath();
-    if (!iniPath.isEmpty()) {
-        return QSettings(iniPath, QSettings::IniFormat);
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    if (cachedMirror().batchDepth == 0) {
+        flushPendingLocked(iniPath);
     }
-    return QSettings(QSettings::defaultFormat(),
-                     QSettings::UserScope,
-                     QString::fromLatin1(kOrganization),
-                     QString::fromLatin1(kApplication));
+}
+
+void invalidateCache()
+{
+    flushPendingSync();
+    {
+        const std::lock_guard<std::mutex> lock(mirrorMutex());
+        CachedMirror& m = cachedMirror();
+        m.loaded = false;
+        m.values.clear();
+    }
+    generationCounter().fetch_add(1, std::memory_order_acq_rel);
+}
+
+std::uint64_t cacheGeneration()
+{
+    return generationCounter().load(std::memory_order_acquire);
+}
+
+std::uint64_t directOpenCount()
+{
+    return openCounter().load(std::memory_order_relaxed);
+}
+
+BatchWriteScope::BatchWriteScope()
+{
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    ++cachedMirror().batchDepth;
+}
+
+BatchWriteScope::~BatchWriteScope()
+{
+    const QString iniPath = portableConfigPath();
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    CachedMirror& m = cachedMirror();
+    if (m.batchDepth > 0) {
+        --m.batchDepth;
+    }
+    if (m.batchDepth == 0) {
+        flushPendingLocked(iniPath);
+    }
+}
+
+QVariant readCachedValue(const QString& key, const QVariant& defaultValue)
+{
+    const QString iniPath = portableConfigPath();
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    ensureMirrorLoadedLocked(iniPath);
+    const auto it = cachedMirror().values.constFind(key);
+    return (it != cachedMirror().values.constEnd()) ? it.value() : defaultValue;
+}
+
+bool hasCachedKey(const QString& key)
+{
+    const QString iniPath = portableConfigPath();
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    ensureMirrorLoadedLocked(iniPath);
+    return cachedMirror().values.contains(key);
+}
+
+void writeCachedValue(const QString& key, const QVariant& value, bool syncImmediately)
+{
+    const QString iniPath = portableConfigPath();
+    bool needSchedule = false;
+    {
+        const std::lock_guard<std::mutex> lock(mirrorMutex());
+        ensureMirrorLoadedLocked(iniPath);
+        CachedMirror& m = cachedMirror();
+        const auto existing = m.values.constFind(key);
+        if (existing != m.values.constEnd() && existing.value() == value) {
+            return;
+        }
+        m.values.insert(key, value);
+        m.pendingRemovals.remove(key);
+        m.pendingWrites.insert(key, value);
+        if (m.batchDepth > 0) {
+            return;
+        }
+        if (syncImmediately || !QCoreApplication::instance()) {
+            flushPendingLocked(iniPath);
+            return;
+        }
+        needSchedule = true;
+    }
+    if (needSchedule) {
+        scheduleDebouncedFlush();
+    }
+}
+
+void removeCachedKey(const QString& key, bool syncImmediately)
+{
+    const QString iniPath = portableConfigPath();
+    bool needSchedule = false;
+    {
+        const std::lock_guard<std::mutex> lock(mirrorMutex());
+        ensureMirrorLoadedLocked(iniPath);
+        CachedMirror& m = cachedMirror();
+        removePrefixFromHash(m.values, key);
+        removePrefixFromHash(m.pendingWrites, key);
+        m.pendingRemovals.insert(key);
+        if (m.batchDepth > 0) {
+            return;
+        }
+        if (syncImmediately || !QCoreApplication::instance()) {
+            flushPendingLocked(iniPath);
+            return;
+        }
+        needSchedule = true;
+    }
+    if (needSchedule) {
+        scheduleDebouncedFlush();
+    }
+}
+
+QSettings open()
+{
+    // Direct QSettings callers (e.g., tests or external tools) may mutate keys outside the mirror.
+    invalidateCache();
+    return openDirectUnlocked(portableConfigPath());
+}
+
+bool readSingleInstance()
+{
+    return readCachedValue(QString::fromLatin1(kSingleInstance), true).toBool();
+}
+
+void writeSingleInstance(bool enabled)
+{
+    writeCachedValue(QString::fromLatin1(kSingleInstance), enabled, true);
 }
 
 SettingsKeyValueStore::SettingsKeyValueStore(QSettings* settings)
@@ -202,68 +502,59 @@ bool SettingsKeyValueStore::sync()
 
 BinaryHexPreferences readBinaryHexPreferences()
 {
-    const QSettings settings = open();
     BinaryHexPreferences prefs;
-    const int savedFont = settings.value(QStringLiteral("binary/hexFontSize"), 0).toInt();
+    const int savedFont = readCachedValue(QStringLiteral("binary/hexFontSize"), 0).toInt();
     prefs.fontSize = (savedFont >= 8 && savedFont <= 24) ? savedFont : 0;
-    const int savedBpl = settings.value(QStringLiteral("binary/bytesPerLine"), 16).toInt();
+    const int savedBpl = readCachedValue(QStringLiteral("binary/bytesPerLine"), 16).toInt();
     prefs.bytesPerLine = (savedBpl >= 1 && savedBpl <= 256) ? savedBpl : 16;
-    prefs.showAsciiColumn = settings.value(QStringLiteral("binary/showAsciiColumn"), true).toBool();
+    prefs.showAsciiColumn = readCachedValue(QStringLiteral("binary/showAsciiColumn"), true).toBool();
     return prefs;
 }
 
 void writeBinaryHexFontSize(int pointSize)
 {
-    QSettings settings = open();
     if (pointSize >= 8 && pointSize <= 24) {
-        settings.setValue(QStringLiteral("binary/hexFontSize"), pointSize);
+        writeCachedValue(QStringLiteral("binary/hexFontSize"), pointSize, false);
     } else {
-        settings.remove(QStringLiteral("binary/hexFontSize"));
+        removeCachedKey(QStringLiteral("binary/hexFontSize"), false);
     }
 }
 
 void writeBinaryBytesPerLine(int bytesPerLine)
 {
     if (bytesPerLine >= 1 && bytesPerLine <= 256) {
-        QSettings settings = open();
-        settings.setValue(QStringLiteral("binary/bytesPerLine"), bytesPerLine);
+        writeCachedValue(QStringLiteral("binary/bytesPerLine"), bytesPerLine, false);
     }
 }
 
 void writeBinaryShowAsciiColumn(bool visible)
 {
-    QSettings settings = open();
-    settings.setValue(QStringLiteral("binary/showAsciiColumn"), visible);
+    writeCachedValue(QStringLiteral("binary/showAsciiColumn"), visible, false);
 }
 
 QStringList readFilterHistory(const QString& key)
 {
-    const QSettings settings = open();
-    return settings.value(key).toStringList();
+    return readCachedValue(key).toStringList();
 }
 
 void writeFilterHistory(const QString& key, const QStringList& entries)
 {
-    QSettings settings = open();
-    settings.setValue(key, entries);
+    writeCachedValue(key, entries, false);
 }
 
 QByteArray readMainWindowGeometry()
 {
-    const QSettings settings = open();
-    return settings.value(QString::fromLatin1(kMainWindowGeometry)).toByteArray();
+    return readCachedValue(QString::fromLatin1(kMainWindowGeometry)).toByteArray();
 }
 
 void writeMainWindowGeometry(const QByteArray& geometry)
 {
-    QSettings settings = open();
-    settings.setValue(QString::fromLatin1(kMainWindowGeometry), geometry);
+    writeCachedValue(QString::fromLatin1(kMainWindowGeometry), geometry, true);
 }
 
 QStringList readSavedSessionPaths(int limit)
 {
-    const QSettings settings = open();
-    const QStringList paths = settings.value(QStringLiteral("home/savedSessionPaths")).toStringList();
+    const QStringList paths = readCachedValue(QStringLiteral("home/savedSessionPaths")).toStringList();
     QStringList uniquePaths;
     for (const QString& path : paths) {
         const QString normalized = QDir::toNativeSeparators(path.trimmed());
@@ -279,9 +570,7 @@ QStringList readSavedSessionPaths(int limit)
 
 void writeSavedSessionPaths(const QStringList& paths)
 {
-    QSettings settings = open();
-    settings.setValue(QStringLiteral("home/savedSessionPaths"), paths);
-    settings.sync();
+    writeCachedValue(QStringLiteral("home/savedSessionPaths"), paths, true);
 }
 
 QString normalizeSessionFolderPath(const QString& raw)
@@ -307,47 +596,41 @@ QString normalizeSessionFolderPath(const QString& raw)
 
 QString readSavedSessionFolder(const QString& sessionPath)
 {
-    const QSettings settings = open();
     const QString key = sessionFolderKey(sessionPath);
-    if (settings.contains(key)) {
-        return normalizeSessionFolderPath(settings.value(key).toString());
+    if (hasCachedKey(key)) {
+        return normalizeSessionFolderPath(readCachedValue(key).toString());
     }
     return QString();
 }
 
 void writeSavedSessionFolder(const QString& sessionPath, const QString& folder)
 {
-    QSettings settings = open();
     const QString key = sessionFolderKey(sessionPath);
     const QString trimmed = normalizeSessionFolderPath(folder);
     if (trimmed.isEmpty()) {
-        settings.remove(key);
+        removeCachedKey(key, true);
     } else {
-        settings.setValue(key, trimmed);
+        writeCachedValue(key, trimmed, true);
     }
-    settings.sync();
 }
 
 bool readSavedSessionPinned(const QString& sessionPath)
 {
-    const QSettings settings = open();
     const QString key = sessionPinnedKey(sessionPath);
-    if (settings.contains(key)) {
-        return settings.value(key, false).toBool();
+    if (hasCachedKey(key)) {
+        return readCachedValue(key, false).toBool();
     }
     return false;
 }
 
 void writeSavedSessionPinned(const QString& sessionPath, bool pinned)
 {
-    QSettings settings = open();
     const QString key = sessionPinnedKey(sessionPath);
     if (!pinned) {
-        settings.remove(key);
+        removeCachedKey(key, true);
     } else {
-        settings.setValue(key, true);
+        writeCachedValue(key, true, true);
     }
-    settings.sync();
 }
 
 bool readAutoSessionRecord(AutoSessionRecord* record)
@@ -356,12 +639,11 @@ bool readAutoSessionRecord(AutoSessionRecord* record)
         return false;
     }
 
-    const QSettings settings = open();
-    if (!settings.value(QStringLiteral("home/autoSession/enabled"), false).toBool()) {
+    if (!readCachedValue(QStringLiteral("home/autoSession/enabled"), false).toBool()) {
         return false;
     }
 
-    const QByteArray raw = settings.value(QStringLiteral("home/autoSession/stateJson")).toByteArray();
+    const QByteArray raw = readCachedValue(QStringLiteral("home/autoSession/stateJson")).toByteArray();
     if (raw.isEmpty()) {
         return false;
     }
@@ -371,9 +653,9 @@ bool readAutoSessionRecord(AutoSessionRecord* record)
         return false;
     }
     const QJsonObject obj = doc.object();
-    const QString wfId = settings.value(QStringLiteral("home/autoSession/workflowId")).toString().trimmed();
+    const QString wfId = readCachedValue(QStringLiteral("home/autoSession/workflowId")).toString().trimmed();
     record->workflowId = wfId.isEmpty() ? QString::fromLatin1(workflowid::kBinary) : wfId;
-    const QString savedTitle = settings.value(QStringLiteral("home/autoSession/title")).toString().trimmed();
+    const QString savedTitle = readCachedValue(QStringLiteral("home/autoSession/title")).toString().trimmed();
     record->title = savedTitle.isEmpty() ? QString::fromUtf8("上次比较会话") : savedTitle;
     if (record->workflowId == QLatin1String(workflowid::kBinary)
         && (obj.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
@@ -389,13 +671,11 @@ void writeAutoSessionRecord(const AutoSessionRecord& record)
     if (record.workflowId.trimmed().isEmpty() || record.state.isEmpty()) {
         return;
     }
-    QSettings settings = open();
-    settings.setValue(QStringLiteral("home/autoSession/enabled"), true);
-    settings.setValue(QStringLiteral("home/autoSession/workflowId"), record.workflowId.trimmed());
-    settings.setValue(QStringLiteral("home/autoSession/title"), record.title.trimmed());
-    settings.setValue(QStringLiteral("home/autoSession/stateJson"),
-                      QJsonDocument(record.state).toJson(QJsonDocument::Compact));
-    settings.sync();
+    writeCachedValue(QStringLiteral("home/autoSession/enabled"), true, false);
+    writeCachedValue(QStringLiteral("home/autoSession/workflowId"), record.workflowId.trimmed(), false);
+    writeCachedValue(QStringLiteral("home/autoSession/title"), record.title.trimmed(), false);
+    writeCachedValue(QStringLiteral("home/autoSession/stateJson"),
+                     QJsonDocument(record.state).toJson(QJsonDocument::Compact), false);
 }
 
 bool readAutoBinarySessionState(QJsonObject* state)
@@ -426,15 +706,12 @@ void writeAutoBinarySessionState(const QJsonObject& state)
 
 bool readFormatEnabled(const QString& id, bool defaultValue)
 {
-    const QSettings settings = open();
-    return settings.value(formatEnabledKey(id), defaultValue).toBool();
+    return readCachedValue(formatEnabledKey(id), defaultValue).toBool();
 }
 
 void writeFormatEnabled(const QString& id, bool enabled)
 {
-    QSettings settings = open();
-    settings.setValue(formatEnabledKey(id), enabled);
-    settings.sync();
+    writeCachedValue(formatEnabledKey(id), enabled, true);
 }
 
 bool readFormatMasks(const QString& id, QStringList* masksOut)
@@ -442,68 +719,51 @@ bool readFormatMasks(const QString& id, QStringList* masksOut)
     if (!masksOut) {
         return false;
     }
-    const QSettings settings = open();
     const QString key = formatMasksKey(id);
-    if (!settings.contains(key)) {
+    if (!hasCachedKey(key)) {
         return false;
     }
-    *masksOut = settings.value(key).toStringList();
+    *masksOut = readCachedValue(key).toStringList();
     return true;
 }
 
 void writeFormatMasks(const QString& id, const QStringList& masks)
 {
-    QSettings settings = open();
-    settings.setValue(formatMasksKey(id), masks);
-    settings.sync();
+    writeCachedValue(formatMasksKey(id), masks, true);
 }
 
 void removeFormatMasks(const QString& id)
 {
-    QSettings settings = open();
-    settings.remove(formatMasksKey(id));
-    settings.sync();
+    removeCachedKey(formatMasksKey(id), true);
 }
 
 void resetFormatMasks()
 {
-    QSettings settings = open();
-    settings.remove(QStringLiteral("formats/masks"));
-    settings.sync();
+    removeCachedKey(QStringLiteral("formats/masks"), true);
 }
 
 void resetFormats()
 {
-    QSettings settings = open();
-    settings.remove(QStringLiteral("formats"));
-    settings.sync();
+    removeCachedKey(QStringLiteral("formats"), true);
 }
 
 QByteArray readExternalConvertersJson()
 {
-    QSettings settings = open();
-    settings.beginGroup(QLatin1String(kExternalConvertersGroup));
-    const QByteArray raw = settings.value(QLatin1String(kExternalConvertersJsonKey)).toByteArray();
-    settings.endGroup();
-    return raw;
+    const QString key = QString::fromLatin1(kExternalConvertersGroup)
+        + QLatin1Char('/') + QString::fromLatin1(kExternalConvertersJsonKey);
+    return readCachedValue(key).toByteArray();
 }
 
 void writeExternalConvertersJson(const QByteArray& jsonBytes)
 {
-    QSettings settings = open();
-    settings.beginGroup(QLatin1String(kExternalConvertersGroup));
-    settings.setValue(QLatin1String(kExternalConvertersJsonKey), jsonBytes);
-    settings.endGroup();
-    settings.sync();
+    const QString key = QString::fromLatin1(kExternalConvertersGroup)
+        + QLatin1Char('/') + QString::fromLatin1(kExternalConvertersJsonKey);
+    writeCachedValue(key, jsonBytes, true);
 }
 
 void resetExternalConverters()
 {
-    QSettings settings = open();
-    settings.beginGroup(QLatin1String(kExternalConvertersGroup));
-    settings.remove(QString());
-    settings.endGroup();
-    settings.sync();
+    removeCachedKey(QString::fromLatin1(kExternalConvertersGroup), true);
 }
 
 void installExternalConverterBackend()

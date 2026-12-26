@@ -24,8 +24,7 @@ QString bucketKey(const QString& bucket)
 
 QStringList loadBucket(const QString& bucket)
 {
-    const QSettings s = settingsstore::open();
-    QStringList items = s.value(bucketKey(bucket)).toStringList();
+    QStringList items = settingsstore::readCachedValue(bucketKey(bucket)).toStringList();
     items.removeAll(QString());
     if (items.size() > kMaxHistoryItems) items = items.mid(0, kMaxHistoryItems);
     return items;
@@ -33,9 +32,7 @@ QStringList loadBucket(const QString& bucket)
 
 void saveBucket(const QString& bucket, const QStringList& items)
 {
-    QSettings s = settingsstore::open();
-    s.setValue(bucketKey(bucket), items);
-    s.sync();
+    settingsstore::writeCachedValue(bucketKey(bucket), items, false);
 }
 
 } // namespace

@@ -70,6 +70,7 @@ private:
     QString searchText_;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
+    bool sorted_ = false;
 };
 
 #endif // TABLERESULTMODEL_H

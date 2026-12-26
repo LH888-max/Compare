@@ -60,6 +60,12 @@ public:
                                        bool allowPlaceholders,
                                        bool forceRebuildDocs,
                                        bool resetUndo);
+    RecompareOutput applyCompareResultFromTexts(const QString& realLeft,
+                                                const QString& realRight,
+                                                const textcompare::TextCompareResult& result,
+                                                bool allowPlaceholders,
+                                                bool forceRebuildDocs,
+                                                bool resetUndo);
 
     void requestAsyncRecompare(
         const QString& realLeft,

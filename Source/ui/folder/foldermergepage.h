@@ -18,8 +18,9 @@ class QLineEdit;
 class QLabel;
 class QProgressBar;
 class QPushButton;
-class QTableWidget;
+class QTableView;
 class QToolButton;
+class FolderMergeTableModel;
 
 namespace comparetask {
 class AsyncTaskHost;
@@ -151,6 +152,8 @@ private:
     bool entryMatchesFilter(const foldermerge::MergeEntry& entry) const;
     void rebuildTable();
     void updateSummary();
+    int entryIndexAtRow(int row) const;
+    void initTableModel();
 
     QLineEdit* leftEdit_;
     QLineEdit* baseEdit_;
@@ -184,7 +187,8 @@ private:
     QCheckBox* hiddenCheck_ = nullptr;
     QLabel* summaryLabel_;
     QProgressBar* progressBar_;
-    QTableWidget* table_;
+    QTableView* table_;
+    FolderMergeTableModel* tableModel_ = nullptr;
     QVector<foldermerge::MergeEntry> entries_;
     int lastSkippedSymlinks_ = 0;
     comparetask::AsyncTaskHost* taskHost_ = nullptr;

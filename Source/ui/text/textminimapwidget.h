@@ -1,6 +1,7 @@
 #ifndef TEXTMINIMAPWIDGET_H
 #define TEXTMINIMAPWIDGET_H
 
+#include "cachedoverviewlane.h"
 #include "textcomparer.h"
 
 #include <QHash>
@@ -45,6 +46,7 @@ private:
     bool rightSide_ = false;
     bool dragging_ = false;
     QHash<int, DiffMark> diffMarks_;
+    mutable overviewcache::CachedOverviewLane laneCache_;
 };
 
 #endif // TEXTMINIMAPWIDGET_H

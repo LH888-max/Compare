@@ -137,6 +137,12 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
         }
         return;
     }
+    // Cap syntax highlighting on very large documents (> 4 MiB or > 60k lines) to keep scroll O(visible).
+    if (const QTextDocument* doc = document()) {
+        if (doc->characterCount() > 4 * 1024 * 1024 || doc->blockCount() > 60000) {
+            return;
+        }
+    }
     if (value.isEmpty() || value.size() > kMaxHighlightLine) {
         textlexer::LexState outState = inState;
         if (value.size() > kMaxHighlightLine
@@ -159,13 +165,28 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
     }
 
     if (!tokens.isEmpty()) {
+        struct CachedSyntaxFormats {
+            bool valid = false;
+            QTextCharFormat kw, type, str, num, cmt, acc;
+        };
+        static CachedSyntaxFormats kFmts[2];
         const bool dark = apptheme::isDarkPalette(preview_);
-        const QTextCharFormat kwFmt = makeFmt(keywordColor(dark), true);
-        const QTextCharFormat typeFmt = makeFmt(typeColor(dark));
-        const QTextCharFormat strFmt = makeFmt(stringColor(dark));
-        const QTextCharFormat numFmt = makeFmt(numberColor(dark));
-        const QTextCharFormat cmtFmt = makeFmt(commentColor(dark), false, true);
-        const QTextCharFormat accFmt = makeFmt(accentTokenColor(dark), true);
+        CachedSyntaxFormats& cf = kFmts[dark ? 1 : 0];
+        if (!cf.valid) {
+            cf.kw = makeFmt(keywordColor(dark), true);
+            cf.type = makeFmt(typeColor(dark));
+            cf.str = makeFmt(stringColor(dark));
+            cf.num = makeFmt(numberColor(dark));
+            cf.cmt = makeFmt(commentColor(dark), false, true);
+            cf.acc = makeFmt(accentTokenColor(dark), true);
+            cf.valid = true;
+        }
+        const QTextCharFormat& kwFmt = cf.kw;
+        const QTextCharFormat& typeFmt = cf.type;
+        const QTextCharFormat& strFmt = cf.str;
+        const QTextCharFormat& numFmt = cf.num;
+        const QTextCharFormat& cmtFmt = cf.cmt;
+        const QTextCharFormat& accFmt = cf.acc;
 
         for (const textlexer::Token& tok : tokens) {
             switch (tok.kind) {

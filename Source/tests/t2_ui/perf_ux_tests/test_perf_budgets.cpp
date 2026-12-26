@@ -1,0 +1,507 @@
+#include "apptheme.h"
+#include "asynctaskhost.h"
+#include "bfc_ui_test_support.h"
+#include "cachedoverviewlane.h"
+#include "chunks.h"
+#include "commands.h"
+#include "diffoverviewwidget.h"
+#include "folderresultmodel.h"
+#include "formatutils.h"
+#include "hexviewwidget.h"
+#include "imageblendcanvas.h"
+#include "imagecomparepage.h"
+#include "settingsstore.h"
+#include "tablegridmodel.h"
+#include "tableresultmodel.h"
+#include "textcomparepage.h"
+#include "textmergepage.h"
+#include "textpreviewedit.h"
+
+#include <QApplication>
+#include <QBuffer>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QImage>
+#include <QPainter>
+#include <QPixmap>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTextDocument>
+
+#include <atomic>
+#include <iostream>
+#include <memory>
+
+namespace {
+
+bool writeTempFile(const QString& path, const QByteArray& data)
+{
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(data) == data.size();
+}
+
+} // namespace
+
+class PerfBudgetsTests final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void settingsStoreMemoryMirrorZeroDiskOpens()
+    {
+        // Warm cache once
+        apptheme::currentMode();
+        apptheme::monoFontFamily();
+        apptheme::monoFontSize();
+        settingsstore::readCachedValue(QStringLiteral("ui/perf_test_key"), QStringLiteral("default"));
+
+        const quint64 opensBefore = settingsstore::directOpenCount();
+        QElapsedTimer timer;
+        timer.start();
+        for (int i = 0; i < 1000; ++i) {
+            (void)apptheme::currentMode();
+            (void)apptheme::monoFontFamily();
+            (void)apptheme::monoFontSize();
+            (void)settingsstore::readCachedValue(QStringLiteral("ui/perf_test_key"), QStringLiteral("default"));
+        }
+        const qint64 elapsedMs = timer.elapsed();
+        const quint64 opensAfter = settingsstore::directOpenCount();
+        std::cout << "[PERF] settingsStore 4000 cached reads: " << elapsedMs
+                  << " ms, directOpens=" << (opensAfter - opensBefore) << std::endl;
+        QCOMPARE(opensAfter - opensBefore, quint64(0));
+        QVERIFY2(elapsedMs < 150, qPrintable(QStringLiteral("Cached reads too slow: %1 ms").arg(elapsedMs)));
+
+        const quint64 batchBefore = settingsstore::directOpenCount();
+        {
+            settingsstore::BatchWriteScope batch;
+            for (int i = 0; i < 10; ++i) {
+                settingsstore::writeCachedValue(QStringLiteral("ui/perf_batch_%1").arg(i), i);
+            }
+        }
+        const quint64 batchOpens = settingsstore::directOpenCount() - batchBefore;
+        QVERIFY2(batchOpens <= 1, qPrintable(QStringLiteral("BatchWriteScope opened QSettings %1 times").arg(batchOpens)));
+    }
+
+    void chunksPersistentReadHandleAndBlockUndo()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString binPath = dir.filePath(QStringLiteral("sample_4mb.bin"));
+        QByteArray payload(4 * 1024 * 1024, '\x5A');
+        for (int i = 0; i < payload.size(); i += 4096) {
+            payload[i] = static_cast<char>(i & 0xFF);
+        }
+        QVERIFY(writeTempFile(binPath, payload));
+
+        QFile file(binPath);
+        Chunks chunks(file, nullptr);
+        chunks.resetDeviceOpenCount();
+        QElapsedTimer readTimer;
+        readTimer.start();
+        for (int i = 0; i < 200; ++i) {
+            const qint64 pos = static_cast<qint64>((i * 19937) % (payload.size() - 512));
+            const QByteArray slice = chunks.data(pos, 512);
+            QCOMPARE(slice.size(), 512);
+        }
+        const qint64 readMs = readTimer.elapsed();
+        const quint64 openDelta = chunks.deviceOpenCount();
+        std::cout << "[PERF] Chunks 200 random reads on 4 MiB file: " << readMs
+                  << " ms, deviceOpens=" << openDelta << std::endl;
+        QVERIFY2(openDelta <= 1, qPrintable(QStringLiteral("Chunks reopened file %1 times").arg(openDelta)));
+        QVERIFY2(readMs < 100, qPrintable(QStringLiteral("Chunks random reads took %1 ms").arg(readMs)));
+
+        // Block-level undo for 1 MiB overwrite must create 1 command, not 1,048,576 CharCommands
+        QByteArray memBuf(2 * 1024 * 1024, '\x11');
+        QBuffer qbuf(&memBuf);
+        Chunks memChunks(qbuf, nullptr);
+        UndoStack undo(&memChunks, nullptr);
+        const QByteArray oneMb(1024 * 1024, '\x22');
+
+        QElapsedTimer blockTimer;
+        blockTimer.start();
+        undo.overwrite(4096, oneMb);
+        const qint64 overwriteMs = blockTimer.elapsed();
+        std::cout << "[PERF] 1 MiB block overwrite: " << overwriteMs
+                  << " ms, undoCount=" << undo.count() << std::endl;
+        QCOMPARE(undo.count(), 1);
+        QCOMPARE(memChunks.data(4096, 16), QByteArray(16, '\x22'));
+        QVERIFY2(overwriteMs < 150, qPrintable(QStringLiteral("1 MiB block overwrite took %1 ms").arg(overwriteMs)));
+
+        undo.undo();
+        QCOMPARE(memChunks.data(4096, 16), QByteArray(16, '\x11'));
+        chunks.releaseDevice();
+    }
+
+    void overviewLaneDprCacheAnd20kDiffPaintBudget()
+    {
+        overviewcache::CachedOverviewLane lane;
+        int paintCalls = 0;
+        const auto render = [&paintCalls](QPainter& p) {
+            ++paintCalls;
+            p.fillRect(0, 0, 16, 400, Qt::blue);
+        };
+        const QPixmap& p1 = lane.ensure(QSize(16, 400), 1.0, false, render);
+        QCOMPARE(p1.size(), QSize(16, 400));
+        QCOMPARE(paintCalls, 1);
+        const QPixmap& p1Cached = lane.ensure(QSize(16, 400), 1.0, false, render);
+        QCOMPARE(p1Cached.size(), QSize(16, 400));
+        QCOMPARE(paintCalls, 1);
+        const QPixmap& p2 = lane.ensure(QSize(16, 400), 2.0, false, render);
+        QCOMPARE(p2.size(), QSize(32, 800));
+        QCOMPARE(p2.devicePixelRatio(), 2.0);
+        QCOMPARE(paintCalls, 2);
+
+        DiffOverviewWidget overview;
+        overview.resize(16, 600);
+        QVector<bincompare::DifferenceRange> ranges;
+        ranges.reserve(20000);
+        for (int i = 0; i < 20000; ++i) {
+            bincompare::DifferenceRange r;
+            r.offsetA = static_cast<quint64>(i) * 16ull;
+            r.offsetB = r.offsetA;
+            r.length = 4;
+            ranges.append(r);
+        }
+        overview.setDifferences(ranges, bincompare::CompareOptions(), 20000ull * 16ull);
+        QImage target(16, 600, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter p(&target);
+            overview.render(&p); // Warm cache
+        }
+        QElapsedTimer paintTimer;
+        paintTimer.start();
+        for (int frame = 0; frame < 30; ++frame) {
+            QPainter p(&target);
+            overview.render(&p);
+        }
+        const double avgMs = static_cast<double>(paintTimer.nsecsElapsed()) / 1e6 / 30.0;
+        std::cout << "[PERF] DiffOverviewWidget 20k diffs avg paint: " << avgMs << " ms/frame" << std::endl;
+        QVERIFY2(avgMs < 2.0, qPrintable(QStringLiteral("Overview paint exceeded budget: %1 ms").arg(avgMs)));
+    }
+
+    void tableModels50kHotPathAndIdempotentSort()
+    {
+        constexpr int kRows = 50000;
+        auto dataset = std::make_shared<TableGridDataset>();
+        dataset->dataColumnCount = 4;
+        dataset->headerA = {QStringLiteral("ID"), QStringLiteral("Amount"), QStringLiteral("Date"), QStringLiteral("Note")};
+        dataset->headerB = dataset->headerA;
+        dataset->differences.reserve(kRows);
+        for (int i = 0; i < kRows; ++i) {
+            tablecompare::TableDifference d;
+            d.kind = (i % 5 == 0) ? tablecompare::Modified : tablecompare::Equal;
+            d.rowA = static_cast<quint64>(i + 1);
+            d.rowB = static_cast<quint64>(i + 1);
+            d.key = QString::number(i + 1);
+            d.gridCellsA = {QString::number(i), QStringLiteral("$1,234.56"), QStringLiteral("2026-12-25"), QStringLiteral("alpha text")};
+            d.gridCellsB = {QString::number(i), QStringLiteral("$1,234.99"), QStringLiteral("2026-12-25"), QStringLiteral("beta text")};
+            if (d.kind == tablecompare::Modified) d.changedColumns = {1, 3};
+            dataset->differences.append(std::move(d));
+        }
+        dataset->rebuildRows();
+        TableGridModel gridModel(dataset, false);
+        QCOMPARE(gridModel.rowCount(), kRows);
+
+        // Verify numeric/date alignment accuracy without regex
+        QCOMPARE(gridModel.data(gridModel.index(0, 2), Qt::TextAlignmentRole).toInt(),
+                 static_cast<int>(Qt::AlignVCenter | Qt::AlignRight));
+        QCOMPARE(gridModel.data(gridModel.index(0, 3), Qt::TextAlignmentRole).toInt(),
+                 static_cast<int>(Qt::AlignVCenter | Qt::AlignRight));
+        QCOMPARE(gridModel.data(gridModel.index(0, 4), Qt::TextAlignmentRole).toInt(),
+                 static_cast<int>(Qt::AlignVCenter | Qt::AlignLeft));
+
+        QElapsedTimer cellTimer;
+        cellTimer.start();
+        for (int r = 0; r < 250; ++r) {
+            for (int c = 0; c < 5; ++c) {
+                const QModelIndex idx = gridModel.index(r, c);
+                (void)gridModel.data(idx, Qt::DisplayRole);
+                (void)gridModel.data(idx, Qt::TextAlignmentRole);
+                (void)gridModel.data(idx, Qt::BackgroundRole);
+            }
+        }
+        const double cellMs = static_cast<double>(cellTimer.nsecsElapsed()) / 1e6;
+        std::cout << "[PERF] TableGridModel 1250 cells (Display+Align+Bg): " << cellMs << " ms" << std::endl;
+        QVERIFY2(cellMs < 50.0, qPrintable(QStringLiteral("TableGridModel cell query too slow: %1 ms").arg(cellMs)));
+
+        // Verify TableResultModel idempotent sort short-circuit
+        QVector<tablecompare::TableDifference> diffsCopy = dataset->differences;
+        QVector<tablecompare::TableDifference> eqEmpty;
+        TableResultModel summaryModel(&diffsCopy, &eqEmpty, nullptr);
+        summaryModel.replaceResults(dataset->differences, eqEmpty, dataset->headerA);
+        QElapsedTimer sortTimer;
+        sortTimer.start();
+        summaryModel.sort(0, Qt::AscendingOrder);
+        summaryModel.sort(0, Qt::AscendingOrder);
+        const double idempotentSortMs = static_cast<double>(sortTimer.nsecsElapsed()) / 1e6;
+        std::cout << "[PERF] TableResultModel 50k idempotent sort x2: " << idempotentSortMs << " ms" << std::endl;
+        QVERIFY2(idempotentSortMs < 5.0, qPrintable(QStringLiteral("Idempotent sort was not short-circuited: %1 ms").arg(idempotentSortMs)));
+    }
+
+    void folderModel50kHotPathAndAsyncThrottle()
+    {
+        constexpr int kEntries = 50000;
+        QVector<foldercompare::FolderEntry> entries;
+        entries.reserve(kEntries);
+        for (int i = 0; i < kEntries; ++i) {
+            foldercompare::FolderEntry e;
+            e.relativePath = QStringLiteral("dir_%1/file_%2.txt").arg(i / 500).arg(i);
+            e.leftPath = QStringLiteral("C:/left/") + e.relativePath;
+            e.rightPath = QStringLiteral("C:/right/") + e.relativePath;
+            e.leftSize = 1024 + i;
+            e.rightSize = (i % 4 == 0) ? (2048 + i) : (1024 + i);
+            e.leftModifiedMs = 1766678400000ll + (i % 60) * 1000ll;
+            e.rightModifiedMs = e.leftModifiedMs;
+            e.status = (i % 4 == 0) ? foldercompare::Different : foldercompare::Equal;
+            entries.append(std::move(e));
+        }
+
+        QVector<foldercompare::FolderEntry> backing;
+        FolderResultModel model(&backing, nullptr);
+        model.setStructured(false);
+        model.replaceEntries(entries);
+        QCOMPARE(model.rowCount(), kEntries);
+
+        QElapsedTimer dataTimer;
+        dataTimer.start();
+        for (int r = 0; r < 250; ++r) {
+            for (int c = 0; c < 8; ++c) {
+                const QModelIndex idx = model.index(r, c);
+                (void)model.data(idx, Qt::DisplayRole);
+                (void)model.data(idx, Qt::BackgroundRole);
+            }
+        }
+        const double dataMs = static_cast<double>(dataTimer.nsecsElapsed()) / 1e6;
+        std::cout << "[PERF] FolderResultModel 2000 cells (Display+Bg): " << dataMs << " ms" << std::endl;
+        QVERIFY2(dataMs < 50.0, qPrintable(QStringLiteral("FolderResultModel data() too slow: %1 ms").arg(dataMs)));
+        QCOMPARE(formatutils::formatTimestampCached(1766678400000ll),
+                 formatutils::formatTimestampMs(1766678400000ll));
+
+        // AsyncTaskHost 33ms throttle prevents 100k progress callback storm
+        std::atomic<qint64> lastTick{-1};
+        int emitted = 0;
+        for (int i = 0; i < 100000; ++i) {
+            if (comparetask::AsyncTaskHost::shouldEmitProgress(lastTick, false)) {
+                ++emitted;
+            }
+        }
+        const bool finalEmitted = comparetask::AsyncTaskHost::shouldEmitProgress(lastTick, true);
+        std::cout << "[PERF] AsyncTaskHost 100k progress calls emitted=" << emitted << std::endl;
+        QVERIFY(emitted >= 1 && emitted <= 10);
+        QVERIFY(finalEmitted);
+    }
+
+    void textViewportSlicedExtraSelections()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString leftPath = dir.filePath(QStringLiteral("big_left.txt"));
+        const QString rightPath = dir.filePath(QStringLiteral("big_right.txt"));
+        QByteArray leftData, rightData;
+        leftData.reserve(400000);
+        rightData.reserve(400000);
+        for (int i = 0; i < 10000; ++i) {
+            leftData.append("line_");
+            leftData.append(QByteArray::number(i));
+            leftData.append((i % 2 == 0) ? "_LEFT_DIFF\n" : "_SAME\n");
+            rightData.append("line_");
+            rightData.append(QByteArray::number(i));
+            rightData.append((i % 2 == 0) ? "_RIGHT_DIFF\n" : "_SAME\n");
+        }
+        QVERIFY(writeTempFile(leftPath, leftData));
+        QVERIFY(writeTempFile(rightPath, rightData));
+
+        TextComparePage page(leftPath, rightPath);
+        page.resize(1000, 600);
+        page.show();
+        page.recompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 10000));
+        QApplication::processEvents();
+
+        auto* leftEdit = page.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        QVERIFY(leftEdit != nullptr);
+        const int selCount = leftEdit->extraSelections().size();
+        std::cout << "[PERF] TextComparePage 10k lines (5k diffs) extraSelections=" << selCount << std::endl;
+        // Viewport slicing must keep ExtraSelections strictly bounded to visible window + buffer, not 5000+
+        QVERIFY2(selCount < 500, qPrintable(QStringLiteral("ExtraSelections not viewport-sliced: %1").arg(selCount)));
+    }
+
+    void binary47MbAllDiffPaintAnd16MbBlockCommand()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        constexpr int kSize = 4700 * 1024;
+        const QString pathA = dir.filePath(QStringLiteral("diff_a.bin"));
+        const QString pathB = dir.filePath(QStringLiteral("diff_b.bin"));
+        QByteArray dataA(kSize, '\x41');
+        QByteArray dataB(kSize, '\x42');
+        QVERIFY(writeTempFile(pathA, dataA) && writeTempFile(pathB, dataB));
+
+        HexViewWidget hexView;
+        hexView.resize(720, 480);
+        hexView.setFiles(pathA, pathB, 0, 0, kSize);
+        hexView.setDifferenceRanges({{0, static_cast<quint64>(kSize)}});
+        hexView.show();
+        QApplication::processEvents();
+
+        QImage target(720, 480, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter p(&target);
+            hexView.viewport()->render(&p); // Warm font metrics & cache
+        }
+        QElapsedTimer paintTimer;
+        paintTimer.start();
+        for (int f = 0; f < 20; ++f) {
+            hexView.setFirstOffset(static_cast<quint64>(f) * 4096ull);
+            QPainter p(&target);
+            hexView.viewport()->render(&p);
+        }
+        const double avgMs = static_cast<double>(paintTimer.nsecsElapsed()) / 1e6 / 20.0;
+        std::cout << "[PERF] Binary 4.7MB all-diff HexViewWidget paint: " << avgMs << " ms/frame" << std::endl;
+        QVERIFY2(avgMs < 5.0, qPrintable(QStringLiteral("HexViewWidget paint too slow: %1 ms").arg(avgMs)));
+
+        // Verify deterministic handle release on releaseFileHandle() so Windows allows immediate removal
+        hexView.releaseFileHandle();
+        hexView.clearView();
+        QVERIFY2(QFile::remove(pathA), "Closing/clearing HexViewWidget must release OS handle on Windows");
+
+        // 16 MiB block copy must create exactly 1 UndoStack command (no 16M CharCommands)
+        QByteArray buf16(16 * 1024 * 1024, '\x10');
+        QBuffer qbuf(&buf16);
+        Chunks chunks16(qbuf, nullptr);
+        UndoStack undo16(&chunks16, nullptr);
+        QByteArray patch16(16 * 1024 * 1024, '\x20');
+        undo16.overwrite(0, patch16);
+        QCOMPARE(undo16.count(), 1);
+    }
+
+    void image4k800PercentBlendPaintAndF7F8OverlayBudget()
+    {
+        QImage img4kA(3840, 2160, QImage::Format_ARGB32_Premultiplied);
+        QImage img4kB(3840, 2160, QImage::Format_ARGB32_Premultiplied);
+        img4kA.fill(qRgba(40, 80, 120, 255));
+        img4kB.fill(qRgba(40, 80, 125, 255));
+
+        ImageBlendCanvas canvas;
+        canvas.resize(960, 600);
+        canvas.setImages(img4kA, img4kB);
+        canvas.setMode(ImageBlendCanvas::SplitMode);
+        canvas.setZoom(false, 800);
+        canvas.show();
+        QApplication::processEvents();
+
+        QImage target(960, 600, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter p(&target);
+            canvas.render(&p); // Warm checker tile
+        }
+        QElapsedTimer timer;
+        timer.start();
+        for (int f = 0; f < 15; ++f) {
+            canvas.setRatio(30 + f * 3);
+            QPainter p(&target);
+            canvas.render(&p);
+        }
+        const double avgMs = static_cast<double>(timer.nsecsElapsed()) / 1e6 / 15.0;
+        std::cout << "[PERF] Image 4K 800% blend canvas paint: " << avgMs << " ms/frame" << std::endl;
+        QVERIFY2(avgMs < 8.0, qPrintable(QStringLiteral("4K 800% blend paint too slow: %1 ms").arg(avgMs)));
+
+        // Verify F7/F8 difference region navigation uses cached base pixmap (< 15 ms per step)
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QImage pA(1200, 800, QImage::Format_ARGB32);
+        QImage pB(1200, 800, QImage::Format_ARGB32);
+        pA.fill(qRgba(20, 30, 40, 255));
+        pB.fill(qRgba(20, 30, 40, 255));
+        for (int k = 0; k < 5; ++k) {
+            for (int y = 40 + k * 120; y < 80 + k * 120; ++y) {
+                for (int x = 50 + k * 180; x < 100 + k * 180; ++x) {
+                    pB.setPixel(x, y, qRgba(240, 50, 50, 255));
+                }
+            }
+        }
+        const QString fA = dir.filePath(QStringLiteral("img_a.png"));
+        const QString fB = dir.filePath(QStringLiteral("img_b.png"));
+        QVERIFY(pA.save(fA, "PNG") && pB.save(fB, "PNG"));
+        ImageComparePage page(fA, fB);
+        page.resize(1000, 620);
+        page.show();
+        page.runCompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 8000));
+        QApplication::processEvents();
+        auto* nextBtn = page.findChild<QPushButton*>(QStringLiteral("imageNextRegion"));
+        QVERIFY(nextBtn != nullptr);
+        QElapsedTimer navTimer;
+        navTimer.start();
+        for (int i = 0; i < 6; ++i) nextBtn->click();
+        const double avgNavMs = static_cast<double>(navTimer.nsecsElapsed()) / 1e6 / 6.0;
+        std::cout << "[PERF] Image F7/F8 cached region overlay step: " << avgNavMs << " ms/step" << std::endl;
+        QVERIFY2(avgNavMs < 25.0, qPrintable(QStringLiteral("Image F7/F8 overlay step too slow: %1 ms").arg(avgNavMs)));
+    }
+
+    void text50kScrollPaintAndSingleSetPlainTextBudget()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pL = dir.filePath(QStringLiteral("t50k_l.txt"));
+        const QString pR = dir.filePath(QStringLiteral("t50k_r.txt"));
+        QByteArray dL, dR;
+        dL.reserve(1600000);
+        dR.reserve(1600000);
+        for (int i = 0; i < 50000; ++i) {
+            dL.append("row_number_");
+            dL.append(QByteArray::number(i));
+            dL.append((i % 7 == 0) ? "_LEFT_VARIANT_PAYLOAD\n" : "_COMMON_LINE_PAYLOAD\n");
+            dR.append("row_number_");
+            dR.append(QByteArray::number(i));
+            dR.append((i % 7 == 0) ? "_RIGHT_VARIANT_PAYLOAD\n" : "_COMMON_LINE_PAYLOAD\n");
+        }
+        QVERIFY(writeTempFile(pL, dL) && writeTempFile(pR, dR));
+
+        TextComparePage page(pL, pR);
+        page.resize(1000, 620);
+        page.show();
+        auto* leftEdit = page.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        QVERIFY(leftEdit != nullptr);
+        int docResetCount = 0;
+        QObject::connect(leftEdit->document(), &QTextDocument::contentsChange, &page,
+                         [&docResetCount](int pos, int, int added) {
+            if (pos == 0 && added > 100000) ++docResetCount;
+        });
+
+        page.recompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 12000));
+        QApplication::processEvents();
+        std::cout << "[PERF] Text 1.6MB load full-doc populations=" << docResetCount << std::endl;
+        QVERIFY2(docResetCount == 1, qPrintable(QStringLiteral("Expected single setPlainText population, got %1").arg(docResetCount)));
+
+        QImage target(480, 520, QImage::Format_ARGB32_Premultiplied);
+        QScrollBar* sb = leftEdit->verticalScrollBar();
+        QVERIFY(sb != nullptr && sb->maximum() > 1000);
+        {
+            QPainter p(&target);
+            leftEdit->viewport()->render(&p); // Warm paint
+        }
+        QElapsedTimer scrollTimer;
+        scrollTimer.start();
+        for (int i = 0; i < 20; ++i) {
+            sb->setValue(i * 1500);
+            QPainter p(&target);
+            leftEdit->viewport()->render(&p);
+        }
+        const double avgScrollMs = static_cast<double>(scrollTimer.nsecsElapsed()) / 1e6 / 20.0;
+        std::cout << "[PERF] Text 50k lines scroll paint: " << avgScrollMs << " ms/frame" << std::endl;
+        QVERIFY2(avgScrollMs < 6.0, qPrintable(QStringLiteral("Text 50k scroll paint too slow: %1 ms").arg(avgScrollMs)));
+    }
+};
+
+int main(int argc, char** argv)
+{
+    bfctest::BfcUiTestApp testApp(argc, argv);
+    if (!testApp.isValid()) return 1;
+    PerfBudgetsTests suite;
+    return QTest::qExec(&suite, argc, argv);
+}
+
+#include "test_perf_budgets.moc"

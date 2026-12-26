@@ -47,6 +47,7 @@ struct ImageCompareOptions {
     bool rightFlipH;
     bool rightFlipV;
     int pageIndex = -1;
+    bool capturePreviews = false;
 };
 
 struct PixelSample {
@@ -103,6 +104,10 @@ struct ImageCompareResult {
     int differenceRegionBlockWidth;
     int regionHeight;
     QImage differenceImage;
+    QImage previewA;
+    QImage previewB;
+    QString colorSpaceA;
+    QString colorSpaceB;
 };
 
 typedef std::function<bool()> CancelCallback;

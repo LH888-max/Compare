@@ -161,6 +161,16 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
         QMessageBox::critical(owner, text("无法进入主窗格编辑"), err);
         return false;
     }
+    bool leftTrunc = false, rightTrunc = false;
+    (void)textsessioncodec::truncateLongLinesForPreview(left.text, &leftTrunc);
+    (void)textsessioncodec::truncateLongLinesForPreview(right.text, &rightTrunc);
+    if (leftTrunc || rightTrunc) {
+        previewReadOnlyFallback_ = true;
+        const QString msg = text("当前文本包含超长单行，已强制保持只读预览模式以避免卡顿或损坏原文件。");
+        if (statusOut) *statusOut = msg;
+        QMessageBox::information(owner, text("只读预览"), msg);
+        return false;
+    }
     inlineLeftSnapshot_ = left;
     inlineRightSnapshot_ = right;
     return true;

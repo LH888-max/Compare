@@ -8,6 +8,7 @@
 #include <QSettings>
 #include <QString>
 #include <QStringList>
+#include <cstdint>
 
 namespace settingsstore {
 
@@ -21,6 +22,7 @@ inline constexpr const char* kThemeMode = "appearance/themeMode";
 inline constexpr const char* kAccentMode = "appearance/accentMode";
 inline constexpr const char* kClassicMenu = "appearance/classicMenu";
 inline constexpr const char* kStartupPage = "appearance/startupPage";
+inline constexpr const char* kSingleInstance = "app/singleInstance";
 inline constexpr const char* kMonoFontFamily = "appearance/monoFontFamily";
 inline constexpr const char* kMonoFontSize = "appearance/monoFontSize";
 inline constexpr const char* kDiffPaletteGroup = "diffPalette";
@@ -31,6 +33,27 @@ QString portableConfigPath();
 bool isPortableMode();
 
 QSettings open();
+
+// In-memory configuration mirror + batched sync transaction (PERFORMANCE_AND_UX_CONTRACT.md §2A).
+class BatchWriteScope final {
+public:
+    BatchWriteScope();
+    ~BatchWriteScope();
+    BatchWriteScope(const BatchWriteScope&) = delete;
+    BatchWriteScope& operator=(const BatchWriteScope&) = delete;
+};
+
+QVariant readCachedValue(const QString& key, const QVariant& defaultValue = QVariant());
+bool hasCachedKey(const QString& key);
+void writeCachedValue(const QString& key, const QVariant& value, bool syncImmediately = true);
+void removeCachedKey(const QString& key, bool syncImmediately = true);
+void flushPendingSync();
+void invalidateCache();
+std::uint64_t cacheGeneration();
+std::uint64_t directOpenCount();
+
+bool readSingleInstance();
+void writeSingleInstance(bool enabled);
 
 class KeyValueStore {
 public:

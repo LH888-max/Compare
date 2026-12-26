@@ -280,8 +280,7 @@ void TextCompareMenuBar::bindViewToggles(QWidget* owner,
 void TextCompareMenuBar::installFindShortcuts(QWidget* owner,
                                               const std::function<void(bool)>& onShowFind,
                                               const std::function<void(bool)>& onStepFind,
-                                              const std::function<void()>& onGoToLine,
-                                              const std::function<void()>& onEscape)
+                                              const std::function<void()>& onGoToLine)
 {
     auto* fSc = new QShortcut(QKeySequence::Find, owner);
     workflowux::bindCustomShortcut(fSc, QStringLiteral("find"), QKeySequence::Find);
@@ -301,9 +300,6 @@ void TextCompareMenuBar::installFindShortcuts(QWidget* owner,
     workflowux::bindCustomShortcut(gSc, QStringLiteral("goToLine"), QKeySequence(QStringLiteral("Ctrl+G")));
     gSc->setContext(Qt::WidgetWithChildrenShortcut);
     QObject::connect(gSc, &QShortcut::activated, owner, onGoToLine);
-    auto* escSc = new QShortcut(QKeySequence(Qt::Key_Escape), owner);
-    escSc->setContext(Qt::WidgetWithChildrenShortcut);
-    QObject::connect(escSc, &QShortcut::activated, owner, onEscape);
 }
 
 void TextCompareMenuBar::bindMenuActions(QWidget* owner, const MenuActionCallbacks& cb)

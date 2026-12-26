@@ -21,7 +21,8 @@ class QPushButton;
 class QResizeEvent;
 class QSpinBox;
 class QSplitter;
-class QTableWidget;
+class QTableView;
+class QTimer;
 class QToolButton;
 class QWidget;
 namespace comparetask {
@@ -31,6 +32,7 @@ class DiffOverviewWidget;
 class EmptyStateOverlay;
 class SessionRulesDialog;
 class MergeCodeEdit;
+class MergeConflictTableModel;
 class TextFindBar;
 class TextMergeStateController;
 class TextMergeVisualController;
@@ -178,6 +180,7 @@ private:
     bool shouldAutoRunMerge() const;
     void scheduleAutoMerge();
     void loadSourcePreview(const QString& path, MergeCodeEdit* preview);
+    void launchSourcePreviewWorker(int slot, quint64 gen, const QString& path, MergeCodeEdit* preview);
     void updatePathLayout();
     void rebuildConflictTable();
     void updateConflictControls();
@@ -242,7 +245,8 @@ private:
     QPushButton* useBothRightFirstButton_ = nullptr;
     QPushButton* adoptLeftSelectionButton_ = nullptr;
     QPushButton* adoptRightSelectionButton_ = nullptr;
-    QTableWidget* conflictTable_ = nullptr;
+    QTableView* conflictTable_ = nullptr;
+    MergeConflictTableModel* conflictModel_ = nullptr;
     MergeCodeEdit* basePreview_ = nullptr;
     MergeCodeEdit* leftPreview_ = nullptr;
     MergeCodeEdit* rightPreview_ = nullptr;
@@ -252,8 +256,11 @@ private:
     DiffOverviewWidget* mergeOverview_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
+    QTimer* outputEditSyncTimer_ = nullptr;
     comparetask::AsyncTaskHost* taskHost_ = nullptr;
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
+    quint64 previewGen_[3] = {0, 0, 0};
+    QString pendingPreviewPaths_[3];
     bool restoring_ = false;
     bool autoMergeScheduled_ = false;
     bool pathFieldsPlaced_ = false;

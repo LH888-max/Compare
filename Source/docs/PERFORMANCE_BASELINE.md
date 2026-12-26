@@ -3,6 +3,24 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
+## v7.10.0 性能、低开销与全交互深度优化实测快照（2026-12-26，`v7.10.0` L2 收官）
+
+- **测试环境**：Windows 11 x86_64 · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）· `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` & L2 清洁构建封包
+
+| 维度 | 指标项 | 硬预算红线 | v7.10.0 实测 | 结论 |
+| --- | --- | --- | --- | --- |
+| **体积（L2 正式包）** | `Compare.exe` / `Compare/` / `Setup_x64.exe` | 保持纯 Qt Widgets 极致轻量 | **`12.816 MiB`（`13,438,976` B）** / **`44.66 MiB`（`46,834,464` B，104 文件）** / **`15.75 MiB`（`16,515,970` B）** | 仅增 `Compare.exe` `+229 KB`、安装包 `+58 KB`（含 `HexViewPainter` 与全套低开销架构） |
+| **断言与门禁** | CTest / 守卫 / 回滚必红 / 干净 `PATH` 实窗 | 0 告警、0 违规、全绿 | Qt **`3,687`** / `REQUIRE` **`2,734`**；`72/72` 离屏 + `69/69` 实窗 CTest + `23/23` 自检 + `26/26` 棘轮 + `RevertCheck` + `verify_runtime`（CLI + 100%/150% DPI） | 新增 `test_perf_budgets` & `test_ux_contracts` 永久门禁 |
+| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` & `-Large` | 零崩溃、零失败 | **`1,518/1,518` 畸形（fallback=820, err=21, html5=17）+ `66/66` 配对与三方合并（`63.4s`）+ `7/7` 超大样本（`38.4s`）**（`failures=0`） | 干净 `PATH` 与超大有界流式全绿 |
+| **热路径静态门禁** | `audit_perf_hotpaths.py --check-ledger PERF_UX_LEDGER.json` | 14/14 规则 `0` 违规 | **`14/14` 清零（69 → `0` 违规，1.7s）** | 接入 `lint_diff.ps1` 与 `pre_commit_hook.ps1` 永久锁死 |
+| **配置与样式开销** | `settingsstore` 4,000 次读配置 / `CompareWindow` 单层 QSS | 磁盘打开 `0` 次 / 窗口 QSS 空串 | **`5 ms`（`directOpens=0`）** / `window.styleSheet().isEmpty()` | 消除高频 `QSettings` I/O 与双层 QSS 级联 |
+| **二进制热路径** | `Chunks` 4 MiB 文件 200 次随机读 / `1 MiB` & `16 MiB` 块覆盖撤销 / 4.7 MB 全差异单帧绘制 & 关标签句柄释放 | `deviceOpens ≤ 1` / `undoCount == 1` / `< 2.0 ms/帧`（测试红线 `< 5 ms/帧`） | **`0 ms`（`deviceOpens=0`）** / **`1 ms`（`undoCount=1`）** / **`1.05 ms/帧`**（`QGlyphRun` 批绘离屏全视口） | 持续只读句柄 + 256 KiB 页缓存 + 块级撤销 + `HexViewPainter` `QGlyphRun` 批绘 + `>4 MiB` 后台原子流式保存 |
+| **图像热路径** | 4K 图像 `800%` 卷帘单帧绘制 / F7·F8 差异框叠加切换 | `< 4.0 ms/帧` / `< 5.0 ms/步` | **`0.509 ms/帧`** / **`0.165 ms/步`** | 单次解码 + DPR 感知离屏缓存 + 视口裁剪绘制 + 隐藏并排页跳过渲染 |
+| **概览条 DPR 缓存** | `DiffOverviewWidget` 20,000 差异单帧渲染 / 1.0→2.0 DPR 切换 | `< 2.0 ms/帧` / 像素尺寸精确匹配 | **`0.013 ms/帧`**（`32×800` @ DPR 2.0） | O(1) 离屏缓存，较 `< 0.5 ms` 目标快 38× |
+| **文本视口切片与滚动** | 10k 行 `ExtraSelections` / 1.6 MB 加载 `setPlainText` 次数 / 50k 行高差异滚动单帧 | `< 500` / `== 1` / `< 3.0 ms/帧` | **`32`** / **`1`** / **`1.628 ms/帧`** | 后台预处理与对齐文本一次交付、视口切片高亮与软换行惰性排版 |
+| **表格与目录模型** | 50k 行 `TableGridModel` 1,250 格 / `TableResultModel` 幂等排序 ×2 / 50k `FolderResultModel` 2,000 格 | `< 50 ms` / `< 5 ms` / `< 50 ms` | **`0.228 ms`** / **`0.0001 ms`** / **`1.463 ms`** | 无正则扫描对齐、单次背景绘制、全视图虚拟化（0 `QTableWidget`/`QTreeWidget`） |
+| **后台事件节流** | `AsyncTaskHost::shouldEmitProgress` 100,000 次紧循环 | `≤ 10` 次放行且终态必达 | **`emitted = 1`** + 终态必达 | 33ms 节流彻底杜绝 100k 跨线程事件队列风暴 |
+
 ## v7.9.0 收官实测快照（2026-12-25，`feat/v7.9.0`）
 
 - **测试环境**：Windows 11 x86_64 · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）· 纯 Qt Widgets 架构（零 QML/QtQuick/D3D 依赖）

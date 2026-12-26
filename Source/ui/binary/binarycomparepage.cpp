@@ -240,6 +240,8 @@ void BinaryComparePage::wireRunner()
     connect(runner_, &BinaryCompareRunner::replaceFinished,
             this, [this](bool ok, bool canceled, quint64 replacements,
                          quint64 processed, const QString& error, const QString& sideName) {
+        ui_.leftHexEdit->setFileAccessSuspended(false);
+        ui_.rightHexEdit->setFileAccessSuspended(false);
         if (!canceled && ok) ui_.progressBar->setValue(ui_.progressBar->maximum());
         QString statusMsg;
         BinaryPatchAndExportController::formatReplaceOutcome(
@@ -385,18 +387,27 @@ void BinaryComparePage::startCompare()
     const QFileInfo infoA(pathA), infoB(pathB);
     recompareTimer_->stop();
     runner_->resetDynamicTempDir();
-    ui_.diffOverview->clearDifferences();
-    ui_.diffOverview->clearBookmarks();
-    ui_.differencesOnlyAction->setChecked(false);
+    const bool sameFiles = (pathA == runner_->lastLeftPath() && pathB == runner_->lastRightPath()
+                            && ui_.leftHexEdit->hasLoadedFile());
+    const quint64 savedOffset = sameFiles ? ui_.leftHexEdit->firstOffset() : 0;
+    setProperty("bfcSameFileRecompare", sameFiles);
+    setProperty("bfcSavedRecompareOffset", QVariant::fromValue(savedOffset));
+    if (!sameFiles) {
+        ui_.diffOverview->clearDifferences();
+        ui_.diffOverview->clearBookmarks();
+        ui_.differencesOnlyAction->setChecked(false);
+    }
     ui_.differencesOnlyAction->setEnabled(false);
-    if (!runner_->restoreBookmarks()) runner_->clearBookmarks();
+    if (!runner_->restoreBookmarks() && !sameFiles) runner_->clearBookmarks();
     runner_->setRestoreBookmarks(false);
     syncBookmarksToViews();
-    ui_.leftHexEdit->setFiles(pathA, pathB, options.startOffsetA, options.startOffsetB, options.compareLength);
-    ui_.rightHexEdit->setFiles(pathB, pathA, options.startOffsetB, options.startOffsetA, options.compareLength);
-    ui_.leftHexEdit->setLineBytes(effectiveLineBytes());
-    ui_.rightHexEdit->setLineBytes(effectiveLineBytes());
-    ui_.diffOverview->setViewport(0, ui_.leftHexEdit->visibleByteCount());
+    if (!sameFiles) {
+        ui_.leftHexEdit->setFiles(pathA, pathB, options.startOffsetA, options.startOffsetB, options.compareLength);
+        ui_.rightHexEdit->setFiles(pathB, pathA, options.startOffsetB, options.startOffsetA, options.compareLength);
+        ui_.leftHexEdit->setLineBytes(effectiveLineBytes());
+        ui_.rightHexEdit->setLineBytes(effectiveLineBytes());
+        ui_.diffOverview->setViewport(0, ui_.leftHexEdit->visibleByteCount());
+    }
     ui_.progressBar->setValue(0);
     ui_.progressBar->setFormat(text("比较中 %p%"));
     ui_.progressBar->setToolTip(ui_.progressBar->format());
@@ -592,7 +603,14 @@ void BinaryComparePage::handleCompareFinished(int status, quint64 totalBytes, qu
                                         maxDifferencesReached, runner_->elapsedMs(), totalBytes, bytesCompared,
                                         static_cast<quint64>(runner_->differences().size()));
     setRunning(false);
-    if (!runner_->differences().isEmpty() && !isDynamic) {
+    const bool wasSameFile = !isDynamic && property("bfcSameFileRecompare").toBool();
+    const quint64 restoredOffset = property("bfcSavedRecompareOffset").toULongLong();
+    setProperty("bfcSameFileRecompare", false);
+    if (wasSameFile && ui_.leftHexEdit->hasLoadedFile() && restoredOffset < ui_.leftHexEdit->availableLogicalBytes()) {
+        ui_.leftHexEdit->setFirstOffset(restoredOffset);
+        ui_.rightHexEdit->setFirstOffset(runner_->mapAtoB(restoredOffset));
+        ui_.diffOverview->setViewport(restoredOffset, ui_.leftHexEdit->visibleByteCount());
+    } else if (!runner_->differences().isEmpty() && !isDynamic) {
         showDifference(0);
         const auto& firstDiff = runner_->differences().first();
         const quint64 logicalA = firstDiff.offsetA >= runner_->lastOptions().startOffsetA
@@ -782,14 +800,65 @@ void BinaryComparePage::copyRangeBetweenSides(bool leftToRight)
     if (!status.isEmpty()) ui_.statusLabel->setText(status);
 }
 
-void BinaryComparePage::saveLeftEdits() { saveHexEdits(ui_.leftHexEdit, text("左侧")); }
-void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, text("右侧")); }
+void BinaryComparePage::saveLeftEdits() { saveHexEdits(ui_.leftHexEdit, text("左侧"), true); }
+void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, text("右侧"), true); }
 
-void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName)
+void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName, bool allowAsync)
 {
     if (!view || !view->hasEdits() || busy()) return;
+    constexpr quint64 kAsyncSaveThresholdBytes = 4ull * 1024ull * 1024ull;
+    if (allowAsync && view->logicalFileSize() > kAsyncSaveThresholdBytes) {
+        QString targetPath;
+        HexViewWidget::AsyncSaveWriter writer;
+        QString error;
+        if (!view->prepareAsyncSave(&targetPath, &writer, &error)) {
+            QMessageBox::critical(this, text("保存失败"), error);
+            return;
+        }
+        // Suspend both views' persistent read handles so Windows atomic commit cannot hit ERROR_ACCESS_DENIED.
+        if (ui_.leftHexEdit) ui_.leftHexEdit->setFileAccessSuspended(true);
+        if (ui_.rightHexEdit) ui_.rightHexEdit->setFileAccessSuspended(true);
+        setRunning(true);
+        ui_.progressBar->setRange(0, 1000);
+        ui_.progressBar->setValue(0);
+        ui_.statusLabel->setText(text("正在后台保存%1字节修改...").arg(sideName));
+        QPointer<BinaryComparePage> self(this);
+        QPointer<HexViewWidget> viewPtr(view);
+        const bool started = runner_->startSaveEditsTask(
+            targetPath, writer, sideName,
+            [self, viewPtr, sideName](bool ok, bool canceled, const QString& err) {
+                if (!self) return;
+                if (self->ui_.leftHexEdit) self->ui_.leftHexEdit->setFileAccessSuspended(false);
+                if (self->ui_.rightHexEdit) self->ui_.rightHexEdit->setFileAccessSuspended(false);
+                self->setRunning(false);
+                if (canceled) {
+                    self->ui_.statusLabel->setText(text("已取消保存%1字节修改（原文件未改动）。").arg(sideName));
+                    return;
+                }
+                if (!ok) {
+                    QMessageBox::critical(self, text("保存失败"), err);
+                    return;
+                }
+                if (viewPtr) viewPtr->completeAsyncSave();
+                emit self->documentSaved();
+                if (!self->hasUnsavedEdits()) self->startCompare();
+                else self->ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
+            });
+        if (!started) {
+            if (ui_.leftHexEdit) ui_.leftHexEdit->setFileAccessSuspended(false);
+            if (ui_.rightHexEdit) ui_.rightHexEdit->setFileAccessSuspended(false);
+            setRunning(false);
+            ui_.statusLabel->setText(text("当前已有后台写入任务正在执行，请稍后再保存。"));
+        }
+        return;
+    }
+    HexViewWidget* other = (view == ui_.leftHexEdit) ? ui_.rightHexEdit : ui_.leftHexEdit;
+    if (other) other->setFileAccessSuspended(true);
     QString error;
-    if (!view->saveEdits(&error)) { QMessageBox::critical(this, text("保存失败"), error); return; }
+    const bool ok = view->saveEdits(&error);
+    if (other) other->setFileAccessSuspended(false);
+    if (!ok) { QMessageBox::critical(this, text("保存失败"), error); return; }
+    emit documentSaved();
     if (!hasUnsavedEdits()) startCompare();
     else ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
 }
@@ -896,6 +965,8 @@ void BinaryComparePage::replaceAllSearch()
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
+    ui_.leftHexEdit->setFileAccessSuspended(true);
+    ui_.rightHexEdit->setFileAccessSuspended(true);
     ui_.progressBar->setValue(0);
     ui_.statusLabel->setText(text("正在全部替换 ") + sideName + text("..."));
     recompareAfterReplace_ = false;

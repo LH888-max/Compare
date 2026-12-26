@@ -2,6 +2,9 @@
 
 #include <QDateTime>
 
+#include <mutex>
+#include <unordered_map>
+
 namespace formatutils {
 
 QString formatBytes(qint64 bytes, ByteUnitStyle style, int precision)
@@ -42,6 +45,34 @@ QString formatTimestampMs(qint64 modifiedMs, const QString& emptyPlaceholder)
     }
     return QDateTime::fromMSecsSinceEpoch(modifiedMs)
         .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+}
+
+QString formatTimestampCached(qint64 modifiedMs, const QString& emptyPlaceholder)
+{
+    if (modifiedMs < 0) {
+        return emptyPlaceholder;
+    }
+    const qint64 sec = modifiedMs / 1000;
+    static std::mutex s_mutex;
+    static std::unordered_map<qint64, QString> s_cache;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        const auto it = s_cache.find(sec);
+        if (it != s_cache.end()) {
+            return it->second;
+        }
+    }
+    const QString formatted = QDateTime::fromSecsSinceEpoch(sec)
+                                  .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        constexpr std::size_t kMaxCachedTimestamps = 2048;
+        if (s_cache.size() >= kMaxCachedTimestamps) {
+            s_cache.clear();
+        }
+        s_cache.emplace(sec, formatted);
+    }
+    return formatted;
 }
 
 } // namespace formatutils

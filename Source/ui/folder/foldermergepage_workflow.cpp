@@ -9,7 +9,9 @@
 #include "responsivecommandbar.h"
 #include "workflowux.h"
 
+#include <QAbstractTableModel>
 #include <QAction>
+#include <QBrush>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
@@ -27,8 +29,7 @@
 #include <QPushButton>
 #include <QSet>
 #include <QSizePolicy>
-#include <QTableWidget>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -76,15 +77,139 @@ QString formatMergeSize(qint64 bytes)
 
 QString formatMergeTime(qint64 modifiedMs)
 {
-    if (modifiedMs < 0) return QStringLiteral("-");
-    return QDateTime::fromMSecsSinceEpoch(modifiedMs).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    return formatutils::formatTimestampCached(modifiedMs);
 }
 
 } // namespace
 
+class FolderMergeTableModel final : public QAbstractTableModel {
+public:
+    FolderMergeTableModel(const QVector<foldermerge::MergeEntry>* entries, QObject* parent)
+        : QAbstractTableModel(parent), entries_(entries)
+    {
+    }
+
+    void setVisibleIndices(QVector<int> indices)
+    {
+        beginResetModel();
+        visibleIndices_ = std::move(indices);
+        endResetModel();
+    }
+
+    void notifyRowsChanged(const QList<int>& rows)
+    {
+        for (int row : rows) {
+            if (row >= 0 && row < visibleIndices_.size()) {
+                emit dataChanged(index(row, 0), index(row, 8));
+            }
+        }
+    }
+
+    int entryIndexAt(int row) const
+    {
+        return (row >= 0 && row < visibleIndices_.size()) ? visibleIndices_.at(row) : -1;
+    }
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : static_cast<int>(visibleIndices_.size());
+    }
+
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        return parent.isValid() ? 0 : 9;
+    }
+
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
+    {
+        if (!index.isValid() || !entries_) return {};
+        const int entryIdx = entryIndexAt(index.row());
+        if (entryIdx < 0 || entryIdx >= entries_->size()) return {};
+        const foldermerge::MergeEntry& entry = entries_->at(entryIdx);
+        if (role == Qt::UserRole) {
+            return entryIdx;
+        }
+        if (role == Qt::TextAlignmentRole) {
+            if (index.column() >= 3 && index.column() <= 5) {
+                return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
+            }
+            return {};
+        }
+        if (role == Qt::BackgroundRole) {
+            const bool dark = apptheme::isAppDarkPalette();
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            const auto tintFor = [&](const QColor& c, int alpha) {
+                return apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), alpha), tk.surface);
+            };
+            if (entry.choice == foldermerge::Unresolved
+                || entry.status == foldermerge::Conflict
+                || entry.status == foldermerge::AddedConflict
+                || entry.status == foldermerge::DeleteConflict
+                || entry.status == foldermerge::ReadError) {
+                return QBrush(tintFor(tk.danger, dark ? 64 : 36));
+            }
+            if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
+                return QBrush(tintFor(tk.success, dark ? 56 : 34));
+            }
+            if (entry.status != foldermerge::Equal) {
+                return QBrush(tintFor(tk.accent, dark ? 44 : 26));
+            }
+            return {};
+        }
+        if (role == Qt::ToolTipRole) {
+            return text("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
+                .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
+                     formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
+                     formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
+        }
+        if (role != Qt::DisplayRole) {
+            return {};
+        }
+        switch (index.column()) {
+        case 0: return entry.relativePath;
+        case 1: return foldermerge::statusName(entry.status);
+        case 2: return foldermerge::choiceName(entry.choice);
+        case 3: return formatMergeSize(entry.leftSize);
+        case 4: return formatMergeSize(entry.baseSize);
+        case 5: return formatMergeSize(entry.rightSize);
+        case 6: return formatMergeTime(entry.leftModifiedMs);
+        case 7: return formatMergeTime(entry.baseModifiedMs);
+        case 8: return formatMergeTime(entry.rightModifiedMs);
+        default: return {};
+        }
+    }
+
+    QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override
+    {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
+        static const char* kHeaders[9] = {
+            "相对路径", "三方状态", "采用选择",
+            "左侧大小", "基准大小", "右侧大小",
+            "左侧修改时间", "基准修改时间", "右侧修改时间"
+        };
+        return (section >= 0 && section < 9) ? text(kHeaders[section]) : QVariant();
+    }
+
+private:
+    const QVector<foldermerge::MergeEntry>* entries_ = nullptr;
+    QVector<int> visibleIndices_;
+};
+
+void FolderMergePage::initTableModel()
+{
+    tableModel_ = new FolderMergeTableModel(&entries_, this);
+    table_->setModel(tableModel_);
+}
+
+int FolderMergePage::entryIndexAtRow(int row) const
+{
+    return tableModel_ ? tableModel_->entryIndexAt(row) : -1;
+}
+
 void FolderMergePage::browseLeft()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择左侧文件夹"), leftEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择左侧文件夹"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         leftEdit_->setText(chosen);
         if (!baseEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
@@ -93,7 +218,8 @@ void FolderMergePage::browseLeft()
 
 void FolderMergePage::browseBase()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择基准文件夹"), baseEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择基准文件夹"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         baseEdit_->setText(chosen);
         if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
@@ -102,7 +228,8 @@ void FolderMergePage::browseBase()
 
 void FolderMergePage::browseRight()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择右侧文件夹"), rightEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择右侧文件夹"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         rightEdit_->setText(chosen);
         if (!leftEdit_->text().trimmed().isEmpty() && !baseEdit_->text().trimmed().isEmpty()) analyze();
@@ -111,7 +238,8 @@ void FolderMergePage::browseRight()
 
 void FolderMergePage::browseOutput()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择输出文件夹"), outputEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择输出文件夹"), outputEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge_out"));
     if (!chosen.isEmpty()) outputEdit_->setText(chosen);
 }
 
@@ -203,8 +331,8 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
             selectedRows.insert(idx.row());
         }
     }
-    if (selectedRows.isEmpty() && table_->currentRow() >= 0) {
-        selectedRows.insert(table_->currentRow());
+    if (selectedRows.isEmpty() && table_->currentIndex().isValid()) {
+        selectedRows.insert(table_->currentIndex().row());
     }
     if (selectedRows.isEmpty()) {
         summaryLabel_->setText(text("请先在结果表中选择一行或多行后再设置裁决。"));
@@ -214,9 +342,7 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
     std::sort(rows.begin(), rows.end());
     QString error;
     for (int row : rows) {
-        if (row < 0 || row >= table_->rowCount()) continue;
-        QTableWidgetItem* pathItem = table_->item(row, 0);
-        const int entryIdx = pathItem ? pathItem->data(Qt::UserRole).toInt() : -1;
+        const int entryIdx = entryIndexAtRow(row);
         if (entryIdx < 0 || entryIdx >= entries_.size()) continue;
         if (!foldermerge::setChoice(&entries_, entryIdx, choice, &error)) {
             QMessageBox::warning(this, text("选择失败"), error);
@@ -226,7 +352,12 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
             entries_[entryIdx].status = foldermerge::Conflict;
         }
     }
-    rebuildTable();
+    const int filterMode = filterCombo_ ? filterCombo_->currentData().toInt() : 0;
+    if (filterMode == 1 || !tableModel_) {
+        rebuildTable();
+    } else {
+        tableModel_->notifyRowsChanged(rows);
+    }
     updateSummary();
 }
 
@@ -258,66 +389,25 @@ bool FolderMergePage::entryMatchesFilter(const foldermerge::MergeEntry& entry) c
 void FolderMergePage::applyPreferences()
 {
     workflowux::refreshPagePreferences(this);
-    if (!entries_.isEmpty()) {
-        rebuildTable();
+    if (table_ && table_->viewport()) {
+        table_->viewport()->update();
     }
 }
 
 void FolderMergePage::rebuildTable()
 {
-    const bool dark = apptheme::isDark();
-    table_->setRowCount(0);
     if (emptyOverlay_) {
         emptyOverlay_->setVisible(entries_.isEmpty());
     }
+    QVector<int> visible;
+    visible.reserve(entries_.size());
     for (int i = 0; i < entries_.size(); ++i) {
-        const foldermerge::MergeEntry& entry = entries_.at(i);
-        if (!entryMatchesFilter(entry)) continue;
-        const int row = table_->rowCount();
-        table_->insertRow(row);
-        auto* pathItem = new QTableWidgetItem(entry.relativePath);
-        pathItem->setData(Qt::UserRole, i);
-        auto* statusItem = new QTableWidgetItem(foldermerge::statusName(entry.status));
-        auto* choiceItem = new QTableWidgetItem(foldermerge::choiceName(entry.choice));
-        auto* leftSizeItem = new QTableWidgetItem(formatMergeSize(entry.leftSize));
-        auto* baseSizeItem = new QTableWidgetItem(formatMergeSize(entry.baseSize));
-        auto* rightSizeItem = new QTableWidgetItem(formatMergeSize(entry.rightSize));
-        auto* leftTimeItem = new QTableWidgetItem(formatMergeTime(entry.leftModifiedMs));
-        auto* baseTimeItem = new QTableWidgetItem(formatMergeTime(entry.baseModifiedMs));
-        auto* rightTimeItem = new QTableWidgetItem(formatMergeTime(entry.rightModifiedMs));
-        leftSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        baseSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        rightSizeItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        const QString tip = text("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
-            .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
-                 formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
-                 formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
-        const apptheme::Tokens tk = apptheme::tokens(dark);
-        auto tintFor = [&](const QColor& c, int alpha) {
-            return apptheme::blendOver(QColor(c.red(), c.green(), c.blue(), alpha), tk.surface);
-        };
-        QColor tint;
-        if (entry.choice == foldermerge::Unresolved
-            || entry.status == foldermerge::Conflict
-            || entry.status == foldermerge::AddedConflict
-            || entry.status == foldermerge::DeleteConflict
-            || entry.status == foldermerge::ReadError) {
-            tint = tintFor(tk.danger, dark ? 64 : 36);
-        } else if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
-            tint = tintFor(tk.success, dark ? 56 : 34);
-        } else if (entry.status != foldermerge::Equal) {
-            tint = tintFor(tk.accent, dark ? 44 : 26);
+        if (entryMatchesFilter(entries_.at(i))) {
+            visible.append(i);
         }
-        QTableWidgetItem* rowItems[9] = {
-            pathItem, statusItem, choiceItem,
-            leftSizeItem, baseSizeItem, rightSizeItem,
-            leftTimeItem, baseTimeItem, rightTimeItem
-        };
-        for (int col = 0; col < 9; ++col) {
-            rowItems[col]->setToolTip(tip);
-            if (tint.isValid()) rowItems[col]->setBackground(tint);
-            table_->setItem(row, col, rowItems[col]);
-        }
+    }
+    if (tableModel_) {
+        tableModel_->setVisibleIndices(std::move(visible));
     }
     updateChoiceButtons();
 }
@@ -414,7 +504,14 @@ void FolderMergePage::execute()
             return;
         }
     }
-    if (QMessageBox::question(this, text("确认执行合并"), text("将按当前预览写入输出文件夹，是否继续？")) != QMessageBox::Yes) return;
+    if (QMessageBox::question(
+            this,
+            text("确认执行合并"),
+            text("将按当前预览向输出文件夹复制 %1 项、删除 %2 项（其余项跳过）。确认继续执行合并吗？")
+                .arg(plan.copies.size())
+                .arg(plan.deletes.size()),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No) != QMessageBox::Yes) return;
     if (busy()) return;
     if (!QDir().mkpath(output)) {
         QMessageBox::warning(this, text("创建输出失败"), text("无法创建输出文件夹。"));

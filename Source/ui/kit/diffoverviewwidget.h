@@ -1,6 +1,7 @@
 #ifndef DIFFOVERVIEWWIDGET_H
 #define DIFFOVERVIEWWIDGET_H
 
+#include "cachedoverviewlane.h"
 #include "filecomparer.h"
 
 #include <QColor>
@@ -66,6 +67,7 @@ private:
     QPoint pressPos_;
     int pressedDiffIndex_ = -1;
     bool currentMarkerVisible_;
+    mutable overviewcache::CachedOverviewLane laneCache_;
 };
 
 #endif // DIFFOVERVIEWWIDGET_H

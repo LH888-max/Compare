@@ -15,6 +15,7 @@ public:
     void notifyFontChanged();
     void notifyShortcutsChanged();
     void notifyFormatsChanged();
+    void notifySessionListChanged();
     void notifyAllChanged();
 
 signals:
@@ -23,6 +24,7 @@ signals:
     void fontChanged(const QFont& monoFont);
     void shortcutsChanged();
     void formatsChanged();
+    void sessionListChanged();
     void preferencesChanged();
 
 private:

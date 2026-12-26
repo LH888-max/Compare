@@ -5,7 +5,9 @@
 #include "commandline.h"
 #include "crashdump.h"
 #include "explorerintegration.h"
+#include "preferencesbus.h"
 #include "settingsstore.h"
+#include "singleinstanceipc.h"
 #include "winhandle.h"
 
 #include <QApplication>
@@ -52,6 +54,28 @@ bool hasExplorerOption(int argc, char* argv[])
         }
     }
     return false;
+}
+
+bool hasNewWindowOption(int argc, char* argv[])
+{
+    for (int index = 1; index < argc; ++index) {
+        if (std::strcmp(argv[index], "--new-window") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+QStringList filterInternalFlags(const QStringList& args)
+{
+    QStringList out;
+    out.reserve(args.size());
+    for (const QString& a : args) {
+        if (a != QLatin1String("--new-window")) {
+            out.append(a);
+        }
+    }
+    return out;
 }
 
 } // namespace
@@ -120,15 +144,54 @@ int main(int argc, char* argv[])
         }
     }
 
+    const bool allowSingleInstance = apptheme::singleInstance() && !hasNewWindowOption(argc, argv);
+    const QStringList startupArgs = filterInternalFlags(QCoreApplication::arguments().mid(1));
+    if (allowSingleInstance) {
+        const QString ipcMode = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
+            ? QStringLiteral("explorer")
+            : QStringLiteral("args");
+        const QStringList ipcArgs = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
+            ? explorerResult.comparisonPaths
+            : startupArgs;
+        if (SingleInstanceIpc::tryForwardToExisting(ipcMode, ipcArgs)) {
+            return 0;
+        }
+    }
+
     apptheme::applyApplicationStyle(app);
     app.setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
 
     CompareWindow window;
+    SingleInstanceIpc singleInstanceIpc(&window);
+    const auto syncSingleInstance = [&singleInstanceIpc]() {
+        if (apptheme::singleInstance()) {
+            singleInstanceIpc.startListening();
+        } else {
+            singleInstanceIpc.stopListening();
+        }
+    };
+    syncSingleInstance();
+    QObject::connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged,
+                     &singleInstanceIpc, syncSingleInstance);
+    QObject::connect(&singleInstanceIpc, &SingleInstanceIpc::requestReceived,
+                     &window, [&window](const QString& mode, const QStringList& args) {
+        if (window.isMinimized()) {
+            window.showNormal();
+        }
+        window.raise();
+        window.activateWindow();
+        if (mode == QLatin1String("explorer")) {
+            window.openExplorerComparison(args);
+        } else if (!args.isEmpty()) {
+            window.openStartupArguments(args);
+        }
+    });
+
     window.show();
     if (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare) {
         window.openExplorerComparison(explorerResult.comparisonPaths);
     } else {
-        window.openStartupArguments(QCoreApplication::arguments().mid(1));
+        window.openStartupArguments(startupArgs);
     }
 
     return app.exec();

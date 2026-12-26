@@ -425,12 +425,33 @@ void installStandardShortcuts(QWidget* owner,
                               QAbstractButton* start,
                               QAbstractButton* cancel,
                               QAbstractButton* previous,
-                              QAbstractButton* next)
+                              QAbstractButton* next,
+                              std::function<bool()> onEscapeBeforeCancel)
 {
     installShortcut(owner, QStringLiteral("recompare"), Qt::Key_F5, start);
-    installShortcut(owner, QStringLiteral("cancelTask"), Qt::Key_Escape, cancel);
+    if (start) appendShortcutTooltip(start, QKeySequence(apptheme::customShortcut(QStringLiteral("recompare")).isEmpty() ? QStringLiteral("F5") : apptheme::customShortcut(QStringLiteral("recompare"))));
+    if (owner && (cancel || onEscapeBeforeCancel)) {
+        const QString custom = apptheme::customShortcut(QStringLiteral("cancelTask"));
+        const QKeySequence seq = custom.isEmpty() ? QKeySequence(Qt::Key_Escape) : QKeySequence(custom);
+        if (cancel) appendShortcutTooltip(cancel, seq);
+        auto* shortcut = new QShortcut(seq, owner);
+        shortcut->setProperty("customShortcutId", QStringLiteral("cancelTask"));
+        shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+        QPointer<QAbstractButton> safeCancel(cancel);
+        QObject::connect(shortcut, &QShortcut::activated, owner,
+                         [safeCancel, onEscapeBeforeCancel = std::move(onEscapeBeforeCancel)]() {
+            if (onEscapeBeforeCancel && onEscapeBeforeCancel()) {
+                return;
+            }
+            if (safeCancel && safeCancel->isEnabled()) {
+                safeCancel->click();
+            }
+        });
+    }
     installShortcut(owner, QStringLiteral("prevDiff"), Qt::Key_F7, previous);
+    if (previous) appendShortcutTooltip(previous, QKeySequence(apptheme::customShortcut(QStringLiteral("prevDiff")).isEmpty() ? QStringLiteral("F7") : apptheme::customShortcut(QStringLiteral("prevDiff"))));
     installShortcut(owner, QStringLiteral("nextDiff"), Qt::Key_F8, next);
+    if (next) appendShortcutTooltip(next, QKeySequence(apptheme::customShortcut(QStringLiteral("nextDiff")).isEmpty() ? QStringLiteral("F8") : apptheme::customShortcut(QStringLiteral("nextDiff"))));
 }
 
 void bindCustomShortcut(QAction* action, const QString& shortcutId, const QKeySequence& fallback)
@@ -454,7 +475,9 @@ void bindCustomShortcut(QAbstractButton* button, const QString& shortcutId, cons
     if (!button || shortcutId.isEmpty()) return;
     button->setProperty("customShortcutId", shortcutId);
     const QString custom = apptheme::customShortcut(shortcutId);
-    button->setShortcut(custom.isEmpty() ? fallback : QKeySequence(custom));
+    const QKeySequence seq = custom.isEmpty() ? fallback : QKeySequence(custom);
+    button->setShortcut(seq);
+    appendShortcutTooltip(button, seq);
 }
 
 void refreshCustomShortcuts(QWidget* root)
@@ -558,6 +581,7 @@ void configurePathField(QLabel* label,
     edit->setProperty("sessionPathEdit", true);
     edit->setAccessibleName(accessibleName);
     edit->setAccessibleDescription(text("输入路径，或使用旁边的浏览按钮选择。"));
+    installPathInputNormalizer(edit);
     pathhistory::install(edit);
     configureBrowseButton(browse, accessibleName);
 }
@@ -575,6 +599,7 @@ void configurePathField(QLabel* label,
     if (combo->lineEdit()) {
         combo->lineEdit()->setAccessibleName(accessibleName);
         combo->lineEdit()->setAccessibleDescription(combo->accessibleDescription());
+        installPathInputNormalizer(combo->lineEdit());
     }
     configureBrowseButton(browse, accessibleName);
 }
@@ -701,123 +726,6 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
     help->addActions(appMenus.help);
     help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;
-}
-
-class SessionTabBar final : public QTabBar {
-public:
-    explicit SessionTabBar(QWidget* parent = nullptr)
-        : QTabBar(parent)
-    {
-        setElideMode(Qt::ElideRight);
-        setUsesScrollButtons(true);
-    }
-
-    QSize sizeHint() const override
-    {
-        if (count() == 0) {
-            return QSize(0, 32);
-        }
-        return QTabBar::sizeHint();
-    }
-
-    QSize minimumSizeHint() const override
-    {
-        if (count() == 0) {
-            return QSize(0, 32);
-        }
-        return QTabBar::minimumSizeHint();
-    }
-
-protected:
-    void tabInserted(int index) override
-    {
-        QTabBar::tabInserted(index);
-        updateGeometry();
-    }
-
-    void tabRemoved(int index) override
-    {
-        QTabBar::tabRemoved(index);
-        updateGeometry();
-    }
-
-    QSize tabSizeHint(int index) const override
-    {
-        QSize sz = QTabBar::tabSizeHint(index);
-        if (index >= 0 && index < count()) {
-            QFont boldFont = font();
-            boldFont.setWeight(QFont::DemiBold);
-            const int iconW = tabIcon(index).isNull() ? 0 : (iconSize().width() + 6);
-            const int rightWidgetW = tabButton(index, QTabBar::RightSide) ? 26 : 0;
-            const int boldW = QFontMetrics(boldFont).horizontalAdvance(tabText(index));
-            const int needed = qBound(112, boldW + 30 + iconW + rightWidgetW, 340);
-            sz.setWidth(qBound(112, qMax(sz.width() + 12, needed), 340));
-        }
-        return sz;
-    }
-
-    void paintEvent(QPaintEvent* event) override
-    {
-        Q_UNUSED(event);
-        QStylePainter painter(this);
-        for (int i = 0; i < count(); ++i) {
-            QStyleOptionTab opt;
-            initStyleOption(&opt, i);
-            const QString fullText = opt.text;
-            const QIcon icon = opt.icon;
-            opt.text.clear();
-            opt.icon = QIcon();
-            painter.drawControl(QStyle::CE_TabBarTabShape, opt);
-
-            const bool selected = (i == currentIndex());
-            QFont textFont = font();
-            if (selected) {
-                textFont.setWeight(QFont::DemiBold);
-            }
-            painter.setFont(textFont);
-
-            const QRect r = opt.rect;
-            int left = r.left() + 14;
-            int right = r.right() - 10;
-            if (QWidget* rb = tabButton(i, QTabBar::RightSide)) {
-                right = qMin(right, rb->geometry().left() - 4);
-            }
-            if (!icon.isNull()) {
-                const QSize isz = iconSize().isValid() ? iconSize() : QSize(14, 14);
-                const QRect iconRect(left, r.center().y() - isz.height() / 2 + 1, isz.width(), isz.height());
-                icon.paint(&painter, iconRect, Qt::AlignCenter,
-                           isEnabled() ? QIcon::Normal : QIcon::Disabled);
-                left += isz.width() + 6;
-            }
-            if (right > left) {
-                const QRect textRect(left, r.top(), right - left, r.height());
-                const QString elided = QFontMetrics(textFont).elidedText(
-                    fullText, Qt::ElideRight, textRect.width());
-                const bool isDark = apptheme::isDark();
-                const apptheme::Tokens tk = apptheme::tokens(isDark);
-                const bool hovered = (opt.state & QStyle::State_MouseOver) != 0;
-                const QColor textColor = selected
-                    ? tk.textPrimary
-                    : (hovered ? tk.textPrimary : tk.textSecondary);
-                painter.setPen(textColor);
-                painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, elided);
-            }
-        }
-    }
-};
-
-QTabBar* createTitle(QWidget* parent, const QString& title)
-{
-    QTabBar* tabs = new SessionTabBar(parent);
-    tabs->setObjectName(QStringLiteral("sessionTabs"));
-    tabs->setDocumentMode(true);
-    tabs->setDrawBase(false);
-    tabs->setExpanding(false);
-    tabs->setTabsClosable(false);
-    tabs->addTab(title);
-    tabs->setTabToolTip(0, text("当前会话标签"));
-    tabs->setAccessibleName(text("当前会话"));
-    return tabs;
 }
 
 void installSessionShell(QVBoxLayout* layout,

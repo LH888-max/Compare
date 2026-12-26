@@ -108,6 +108,8 @@ private:
     std::function<void(QMenu*, int)> contextMenuHook_;
     std::function<void()> layoutChanged_;
     QVector<quint8> lineEndings_;
+    quint64 cachedMaxSourceLine_ = 0;
+    int lastLineAreaWidth_ = -1;
     quint8 defaultLineEnding_ = textwindow::LineEndingNone;
     bool showLineEndings_ = false;
     bool lineNumbersVisible_ = true;

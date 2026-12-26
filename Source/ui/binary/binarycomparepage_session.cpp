@@ -166,14 +166,16 @@ void BinaryComparePage::dropFiles(const QStringList& paths, std::optional<bool> 
 void BinaryComparePage::browseLeftFile()
 {
     if (ui_.leftHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, text("左侧"))) return;
-    const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文件 A"));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧文件 A"), ui_.leftFileEdit->text(), ui_.rightFileEdit->text(), QStringLiteral("binary"));
     if (!path.isEmpty()) { ui_.leftFileEdit->setText(path); refreshBinary(true); }
 }
 
 void BinaryComparePage::browseRightFile()
 {
     if (ui_.rightHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, text("右侧"))) return;
-    const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文件 B"));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧文件 B"), ui_.rightFileEdit->text(), ui_.leftFileEdit->text(), QStringLiteral("binary"));
     if (!path.isEmpty()) { ui_.rightFileEdit->setText(path); refreshBinary(true); }
 }
 
@@ -203,7 +205,7 @@ bool BinaryComparePage::navigateHistoryForward()
 
 bool BinaryComparePage::busy() const { return runner_->isBusy(); }
 bool BinaryComparePage::hasUnsavedEdits() const { return (ui_.leftHexEdit && ui_.leftHexEdit->hasEdits()) || (ui_.rightHexEdit && ui_.rightHexEdit->hasEdits()); }
-bool BinaryComparePage::saveAllEdits() { if (ui_.leftHexEdit->hasEdits()) saveLeftEdits(); if (ui_.rightHexEdit->hasEdits()) saveRightEdits(); return !hasUnsavedEdits(); }
+bool BinaryComparePage::saveAllEdits() { if (ui_.leftHexEdit->hasEdits()) saveHexEdits(ui_.leftHexEdit, text("左侧"), false); if (ui_.rightHexEdit->hasEdits()) saveHexEdits(ui_.rightHexEdit, text("右侧"), false); return !hasUnsavedEdits(); }
 void BinaryComparePage::discardEdits() { recompareTimer_->stop(); ui_.leftHexEdit->clearView(); ui_.rightHexEdit->clearView(); emit dirtyChanged(false); }
 bool BinaryComparePage::canRecompare() const { return !busy(); }
 void BinaryComparePage::recompare() { startCompare(); }
@@ -284,6 +286,8 @@ bool BinaryComparePage::applyBinaryPatchFile(const QString& patchPath, bool targ
 {
     if (busy()) { if (error) *error = text("当前任务正在运行，请稍后再应用补丁。"); return false; }
     if (hasUnsavedEdits()) { if (error) *error = text("当前存在未保存的十六进制修改，请先保存或放弃后再应用补丁。"); return false; }
+    if (ui_.leftHexEdit) ui_.leftHexEdit->releaseFileHandle();
+    if (ui_.rightHexEdit) ui_.rightHexEdit->releaseFileHandle();
     int chunks = 0;
     if (!BinaryPatchAndExportController::applyBinaryPatchFile(targetRightSide ? rightPath() : leftPath(),
                                                               patchPath, reverse, &chunks, error)) return false;

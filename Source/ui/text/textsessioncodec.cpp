@@ -296,8 +296,6 @@ AlignedTextPreview alignTextPreview(const QString& textA,
     if (!map.buildDisplayTexts(textA, textB, differences, &result.textA, &result.textB)) {
         return result;
     }
-    result.displayA = result.textA.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
-    result.displayB = result.textB.split(QLatin1Char('\n'), Qt::KeepEmptyParts);
     result.linesA = map.sourceLines(false);
     result.linesB = map.sourceLines(true);
     result.differenceBlocksA = map.differenceVisualRows(false);

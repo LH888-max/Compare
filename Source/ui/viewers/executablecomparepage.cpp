@@ -31,6 +31,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -265,7 +266,18 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
         });
     }
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableComparePage::notifyInputsChanged);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &ExecutableComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &ExecutableComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || model_->rowCount() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     connect(leftButton_, &QPushButton::clicked, this, &ExecutableComparePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &ExecutableComparePage::browseRight);
     connect(startButton_, &QPushButton::clicked, this, &ExecutableComparePage::startCompare);
@@ -400,9 +412,9 @@ bool ExecutableComparePage::restoreState(const QJsonObject& state, QString* erro
 
 void ExecutableComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧 PE 文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("executable")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧 PE 文件"), leftEdit_->text(), rightEdit_->text(),
+        QStringLiteral("executable"), formatregistry::fileDialogFilter(QStringLiteral("executable")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
@@ -418,9 +430,9 @@ void ExecutableComparePage::swapSides()
 
 void ExecutableComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧 PE 文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("executable")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧 PE 文件"), rightEdit_->text(), leftEdit_->text(),
+        QStringLiteral("executable"), formatregistry::fileDialogFilter(QStringLiteral("executable")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
@@ -443,8 +455,15 @@ void ExecutableComparePage::startCompare()
         QMessageBox::warning(this, text("缺少文件"), text("请选择左右两个 PE 文件。"));
         return;
     }
-    result_ = executablecompare::ExecutableCompareResult();
-    model_->refresh(0, differencesOnlyCheck_->isChecked());
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && result_.ok);
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
+    if (!sameFiles) {
+        result_ = executablecompare::ExecutableCompareResult();
+        model_->refresh(0, differencesOnlyCheck_->isChecked());
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取 PE 头和版本资源..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);

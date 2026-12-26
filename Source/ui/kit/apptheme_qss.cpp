@@ -19,6 +19,17 @@ namespace apptheme {
 
 QString buildStyleSheet(bool dark)
 {
+    struct QssCacheSlot {
+        quint64 version = 0;
+        QString qss;
+    };
+    static QssCacheSlot cache[2];
+    const int slot = dark ? 1 : 0;
+    const quint64 currentVer = detail::styleCacheVersion();
+    if (cache[slot].version == currentVer && !cache[slot].qss.isEmpty()) {
+        return cache[slot].qss;
+    }
+
     ensureQssIconsResource();
     const Tokens tk = tokens(dark);
     const QColor hoverSurface = tk.hoverSurface;
@@ -479,6 +490,8 @@ QString buildStyleSheet(bool dark)
     for (const auto& pair : replacements) {
         qss.replace(QLatin1String(pair.first), pair.second);
     }
+    cache[slot].version = currentVer;
+    cache[slot].qss = qss;
     return qss;
 }
 

@@ -3,6 +3,7 @@
 
 #include "compareworkspace.h"
 
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
 #include <QRect>
@@ -15,6 +16,10 @@
 class IWorkflowPage;
 class QStackedWidget;
 class QWidget;
+
+namespace comparetask {
+class AsyncTaskHost;
+}
 
 namespace bincompare {
 struct WorkflowSession;
@@ -100,6 +105,7 @@ public:
                                      int sourceIndex) const;
     QVariantList savedSessionEntries() const;
     QVariantList savedEntries() const;
+    void prefetchSavedSessionMetaAsync();
 
     // Saved session metadata mutations
     bool renameSavedSession(int index, const QString& title, QString* error);
@@ -130,8 +136,23 @@ signals:
     void sessionTabChanged(int index);
 
 private:
+    struct CachedSessionMeta {
+        qint64 mtimeMs = 0;
+        qint64 fileSize = -1;
+        bool valid = false;
+        QString title;
+        QString subtitle;
+        QString leftPath;
+        QString rightPath;
+        QString type;
+        bool locked = false;
+    };
+
     QVector<OpenSession> sessions_;
     QString activeSessionId_;
+    mutable QHash<QString, CachedSessionMeta> sessionMetaCache_;
+    QByteArray lastAutoSessionDigest_;
+    comparetask::AsyncTaskHost* metaPrefetchHost_ = nullptr;
 };
 
 #endif // TABSESSIONSTORE_H

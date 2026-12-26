@@ -1,4 +1,5 @@
 #include "homesessiondetailcard.h"
+#include "workflowux.h"
 
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -41,7 +42,7 @@ private:
             QLabel::setText(fullText_);
             return;
         }
-        QLabel::setText(fontMetrics().elidedText(fullText_, Qt::ElideMiddle, avail));
+        QLabel::setText(workflowux::elidePathMiddle(fullText_, fontMetrics(), avail));
     }
 
     QString fullText_;

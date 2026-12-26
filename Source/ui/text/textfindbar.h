@@ -52,6 +52,9 @@ signals:
     void criteriaChanged();
     void closed();
 
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+
 private:
     QLineEdit* findEdit_;
     QToolButton* prevButton_;

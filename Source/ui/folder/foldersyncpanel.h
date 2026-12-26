@@ -14,13 +14,16 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
-class QTreeWidget;
+class QTreeView;
+class FolderSyncDecisionModel;
+namespace comparetask { class AsyncTaskHost; }
 
 class FolderSyncPanel : public QWidget {
     Q_OBJECT
 
 public:
     explicit FolderSyncPanel(bool standaloneStyle, QWidget* parent = nullptr);
+    ~FolderSyncPanel() override;
 
     void openPreview(const QVector<foldercompare::FolderEntry>& entries,
                      const QString& leftRoot,
@@ -56,13 +59,18 @@ private slots:
 
 private:
     void applyConflictOverride(foldersync::SyncAction action);
+    void applyBuiltPreview(const foldersync::OperationPlan& plan,
+                           const folderoperation::Plan& preparedPlan,
+                           bool preparedOk,
+                           const QString& prepareError);
 
     QComboBox* operationCombo_ = nullptr;
     QLabel* summaryLabel_ = nullptr;
     QPushButton* acceptButton_ = nullptr;
     QPushButton* cancelPreviewButton_ = nullptr;
     QPushButton* syncNowButton_ = nullptr;
-    QTreeWidget* decisionTree_ = nullptr;
+    QTreeView* decisionTree_ = nullptr;
+    FolderSyncDecisionModel* decisionModel_ = nullptr;
     QWidget* conflictBar_ = nullptr;
     QCheckBox* backupCheck_ = nullptr;
 
@@ -76,6 +84,9 @@ private:
     QHash<QString, foldersync::SyncAction> overrides_;
     folderoperation::Plan previewPlan_;
     bool previewAccepted_ = false;
+    comparetask::AsyncTaskHost* previewTaskHost_ = nullptr;
+    quint64 previewGen_ = 0;
+    bool previewPending_ = false;
 };
 
 #endif // BFC_FOLDERSYNCPANEL_H

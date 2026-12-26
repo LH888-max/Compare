@@ -2,13 +2,138 @@
 #include "diffoverviewwidget.h"
 #include "textpreviewedit.h"
 
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QUuid>
 #include <algorithm>
+#include <atomic>
 #include <memory>
+
+namespace {
+
+bool loadPreviewSideOffThread(const QString& path,
+                              const QString& overrideEnc,
+                              textedit::TextDocumentSnapshot* snap,
+                              bool* readOnlyFallbackOut)
+{
+    QString err;
+    if (textcompare::isDocumentTextPath(path)) {
+        if (!textcompare::extractDocumentText(path, &snap->text, &err)) return false;
+        snap->path = path;
+        snap->encoding = textcodec::Encoding::Utf8;
+        snap->lineEnding = QByteArray("\n");
+        if (readOnlyFallbackOut) *readOnlyFallbackOut = true;
+        return true;
+    }
+    if (textedit::loadTextDocument(path, textsessioncodec::kMaximumPreviewBytes, snap, &err, overrideEnc)) {
+        return true;
+    }
+    if (overrideEnc.trimmed().isEmpty()
+        && textedit::loadTextDocument(path, textsessioncodec::kMaximumPreviewBytes, snap, &err,
+                                      QStringLiteral("windows-1252"))) {
+        return true;
+    }
+    return false;
+}
+
+void preparePreviewPayloadOffThread(const QString& leftPath,
+                                    const QString& rightPath,
+                                    const textcompare::TextCompareOptions& options,
+                                    const QString& leftEnc,
+                                    const QString& rightEnc,
+                                    const textcompare::TextCompareResult& cmp,
+                                    const std::atomic_bool& canceled,
+                                    TextCompareTaskRunner::PreparedPreview* out)
+{
+    if (!out || !cmp.ok || cmp.canceled || canceled.load(std::memory_order_acquire)) return;
+    const QFileInfo li(leftPath), ri(rightPath);
+    if (!li.exists() || !ri.exists() || li.size() < 0 || ri.size() < 0
+        || static_cast<quint64>(li.size()) + static_cast<quint64>(ri.size())
+            > textsessioncodec::kMaximumPreviewBytes) {
+        return;
+    }
+    bool roFallback = false;
+    if (!loadPreviewSideOffThread(leftPath, leftEnc, &out->leftSnap, &roFallback)
+        || canceled.load(std::memory_order_acquire)
+        || !loadPreviewSideOffThread(rightPath, rightEnc, &out->rightSnap, &roFallback)
+        || canceled.load(std::memory_order_acquire)) {
+        return;
+    }
+
+    QString procLeft = out->leftSnap.text;
+    QString procRight = out->rightSnap.text;
+    if (options.structuredFormat != textcompare::StructuredFormat::None) {
+        textcompare::StructuredFormat effFmt = options.structuredFormat;
+        if (effFmt == textcompare::StructuredFormat::Auto) {
+            effFmt = textcompare::detectStructuredFormat(leftPath);
+            if (effFmt == textcompare::StructuredFormat::None) {
+                effFmt = textcompare::detectStructuredFormat(rightPath);
+            }
+        }
+        if (effFmt != textcompare::StructuredFormat::None) {
+            bool anyFmt = false;
+            QString formatted;
+            if (textcompare::preprocessStructuredText(procLeft, effFmt, &formatted)) {
+                procLeft = formatted;
+                out->normalizedLeft = formatted;
+                anyFmt = true;
+            }
+            if (textcompare::preprocessStructuredText(procRight, effFmt, &formatted)) {
+                procRight = formatted;
+                out->normalizedRight = formatted;
+                anyFmt = true;
+            }
+            if (anyFmt) out->activeFormat = effFmt;
+        }
+    }
+    if (canceled.load(std::memory_order_acquire)) return;
+
+    bool lT = false, rT = false;
+    out->displayLeft = textsessioncodec::truncateLongLinesForPreview(procLeft, &lT);
+    out->displayRight = textsessioncodec::truncateLongLinesForPreview(procRight, &rT);
+    if (lT || rT) roFallback = true;
+    out->readOnlyFallback = roFallback;
+
+    const bool canAutoLive = !cmp.maxDifferencesReached
+        && static_cast<quint64>(li.size()) + static_cast<quint64>(ri.size()) <= 8ull * 1024ull * 1024ull
+        && !roFallback
+        && out->activeFormat == textcompare::StructuredFormat::None;
+    const bool disableAligned = cmp.maxDifferencesReached
+        || options.alignMode == textcompare::AlignMode::Unsorted;
+    if (!canAutoLive && !disableAligned && !canceled.load(std::memory_order_acquire)) {
+        const auto& differences = cmp.differences;
+        QVector<textcompare::TextDifference> uniq;
+        QVector<int> origToUniq(differences.size(), -1);
+        quint64 mA = 0, mB = 0;
+        for (int i = 0; i < differences.size(); ++i) {
+            const auto& d = differences.at(i);
+            if (!uniq.isEmpty() && ((d.lineA != 0 && d.lineA <= mA) || (d.lineB != 0 && d.lineB <= mB))) {
+                origToUniq[i] = uniq.size() - 1;
+            } else {
+                origToUniq[i] = uniq.size();
+                uniq.append(d);
+            }
+            mA = qMax(mA, d.lineA);
+            mB = qMax(mB, d.lineB);
+        }
+        out->aligned = textsessioncodec::alignTextPreview(out->displayLeft, out->displayRight, uniq);
+        if (out->aligned.valid) {
+            out->diffBlockA.fill(-1, differences.size());
+            out->diffBlockB.fill(-1, differences.size());
+            for (int i = 0; i < differences.size(); ++i) {
+                out->diffBlockA[i] = out->aligned.differenceBlocksA.value(origToUniq.at(i), -1);
+                out->diffBlockB[i] = out->aligned.differenceBlocksB.value(origToUniq.at(i), -1);
+            }
+            out->hasAligned = true;
+        }
+    }
+    out->valid = !canceled.load(std::memory_order_acquire);
+}
+
+} // namespace
 
 TextCompareTaskRunner::TextCompareTaskRunner(QObject* parent)
     : QObject(parent),
@@ -45,12 +170,15 @@ void TextCompareTaskRunner::setLargeWindowTargetBlocks(int blockA, int blockB)
 
 void TextCompareTaskRunner::startCompare(const QString& leftPath,
                                          const QString& rightPath,
-                                         const textcompare::TextCompareOptions& options)
+                                         const textcompare::TextCompareOptions& options,
+                                         const QString& leftEncodingOverride,
+                                         const QString& rightEncodingOverride)
 {
     if (isRunning()) return;
     cancelLargeFileWindow();
     largeWindowTargetBlockA_ = -1;
     largeWindowTargetBlockB_ = -1;
+    lastPreparedPreview_.reset();
 
     compareTimer_.start();
     texttask::TextTaskRequest request;
@@ -71,10 +199,12 @@ void TextCompareTaskRunner::startCompare(const QString& leftPath,
     resultBox->taskId = request.taskId;
     resultBox->sessionId = request.sessionId;
     resultBox->generation = request.generation;
+    auto previewBox = std::make_shared<PreparedPreview>();
+    auto lastProgressTick = std::make_shared<std::atomic<qint64>>(-1);
     QPointer<TextCompareTaskRunner> self(this);
 
     compareTaskHost_->start(
-        [self, request, resultBox](
+        [self, request, leftEncodingOverride, rightEncodingOverride, resultBox, previewBox, lastProgressTick](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             *resultBox = texttask::executeTask(
@@ -96,8 +226,9 @@ void TextCompareTaskRunner::startCompare(const QString& leftPath,
                         },
                         Qt::QueuedConnection);
                 },
-                [self, request, &canceled](const textcompare::TextProgress& progress) {
+                [self, request, &canceled, lastProgressTick](const textcompare::TextProgress& progress) {
                     if (canceled.load(std::memory_order_acquire) || !self) return;
+                    if (!comparetask::AsyncTaskHost::shouldEmitProgress(*lastProgressTick, false)) return;
                     QMetaObject::invokeMethod(
                         self.data(),
                         [self, request, progress]() {
@@ -108,17 +239,26 @@ void TextCompareTaskRunner::startCompare(const QString& leftPath,
                         },
                         Qt::QueuedConnection);
                 });
+            if (resultBox->comparison.ok && !resultBox->comparison.canceled
+                && !canceled.load(std::memory_order_acquire)) {
+                preparePreviewPayloadOffThread(
+                    request.leftPath, request.rightPath, request.options,
+                    leftEncodingOverride, rightEncodingOverride,
+                    resultBox->comparison, canceled, previewBox.get());
+            }
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->comparison.ok;
             out.canceled = resultBox->comparison.canceled;
             out.error = resultBox->comparison.error;
             return out;
         },
-        [self, request, resultBox](const comparetask::AsyncTaskOutcome&) {
+        [self, request, resultBox, previewBox](const comparetask::AsyncTaskOutcome&) {
             if (!self) return;
+            self->lastPreparedPreview_ = (previewBox && previewBox->valid) ? previewBox : nullptr;
             self->handleTaskState(request.taskId, request.sessionId, request.generation,
                                   resultBox->taskSummary.state);
             self->handleTaskResult(*resultBox);
+            self->lastPreparedPreview_.reset();
             if (!self->taskResultHandled_
                 && self->taskState_ == comparetask::TaskState::CancelRequested) {
                 self->taskResultHandled_ = true;
@@ -127,6 +267,14 @@ void TextCompareTaskRunner::startCompare(const QString& leftPath,
             }
             emit self->taskFinished();
         });
+}
+
+bool TextCompareTaskRunner::takePreparedPreview(PreparedPreview* out)
+{
+    if (!lastPreparedPreview_ || !lastPreparedPreview_->valid) return false;
+    if (out) *out = std::move(*lastPreparedPreview_);
+    lastPreparedPreview_.reset();
+    return true;
 }
 
 void TextCompareTaskRunner::requestCancel()

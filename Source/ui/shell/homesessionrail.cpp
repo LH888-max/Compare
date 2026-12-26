@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "smoothscroll.h"
+#include "workflowux.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -109,7 +110,7 @@ protected:
         painter.setPen(selected_ ? tk.accentText : tk.textPrimary);
         const QFontMetrics titleFm(titleFont);
         const int topH = titleFm.height();
-        const QString elidedTitle = titleFm.elidedText(title_, Qt::ElideMiddle, textArea.width());
+        const QString elidedTitle = workflowux::elidePathMiddle(title_, titleFm, textArea.width());
         painter.drawText(QRect(textArea.left(), textArea.top(), textArea.width(), topH),
                          Qt::AlignLeft | Qt::AlignVCenter, elidedTitle);
 
@@ -390,8 +391,16 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
 void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
                                              const QString& selectedFilter)
 {
-    clearLayout(folderFilterBar_->layout());
     const bool showBar = savedFolders.size() > 1;
+    const int availW = qMax(188, (folderFilterBar_->width() > 60 ? folderFilterBar_->width() : 232) - 4);
+    const QString sig = showBar
+        ? (QString::number(availW) + QLatin1Char('|') + selectedFilter + QLatin1Char('|') + savedFolders.join(QLatin1Char('\x1f')))
+        : QStringLiteral("__hidden__");
+    if (sig == lastFolderFilterSignature_) {
+        return;
+    }
+    lastFolderFilterSignature_ = sig;
+    clearLayout(folderFilterBar_->layout());
     folderFilterBar_->setVisible(showBar);
     if (!showBar) return;
 
@@ -400,7 +409,6 @@ void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
     currentRow->setContentsMargins(0, 0, 0, 0);
     currentRow->setSpacing(4);
     vbox->addLayout(currentRow);
-    const int availW = qMax(188, (folderFilterBar_->width() > 60 ? folderFilterBar_->width() : 232) - 4);
     int rowWidth = 0;
 
     auto addPill = [&](const QString& label, const QString& filterValue) {
@@ -411,7 +419,7 @@ void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
         btn->setToolTip(label);
         const QFontMetrics fm(btn->font());
         const int maxTextW = qMax(60, availW - 22);
-        const QString display = fm.elidedText(label, Qt::ElideMiddle, maxTextW);
+        const QString display = workflowux::elidePathMiddle(label, fm, maxTextW);
         btn->setText(display);
         const int pillW = qMin(availW, fm.horizontalAdvance(display) + 20);
         btn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);

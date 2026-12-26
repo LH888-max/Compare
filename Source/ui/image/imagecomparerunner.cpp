@@ -75,11 +75,8 @@ QImage ImageCompareRunner::loadBoundedPreviewImage(const QString& path,
         const QColorSpace cs = img.colorSpace();
         if (cs.isValid()) *colorSpaceFallback = cs.description();
     }
-    if (!img.isNull()
-        && (img.format() == QImage::Format_Indexed8
-            || img.format() == QImage::Format_Mono
-            || img.format() == QImage::Format_MonoLSB)) {
-        img = img.convertToFormat(QImage::Format_ARGB32);
+    if (!img.isNull() && img.format() != QImage::Format_ARGB32_Premultiplied) {
+        img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     }
     return img;
 }
@@ -98,8 +95,10 @@ void ImageCompareRunner::startCompare(
         [leftPath, rightPath, options, payload](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            imagecompare::ImageCompareOptions compareOpts = options;
+            compareOpts.capturePreviews = true;
             payload->result = imagecompare::compareImages(
-                leftPath, rightPath, options,
+                leftPath, rightPath, compareOpts,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
                 [&report](const imagecompare::ImageProgress& progress) {
                     report(progress.rowsProcessed, progress.rowsTotal, QString());
@@ -107,18 +106,26 @@ void ImageCompareRunner::startCompare(
             if (payload->result.ok && !payload->result.canceled
                 && !canceled.load(std::memory_order_acquire)) {
                 const int pageIdx = payload->result.comparedPageIndex;
-                const QImage rawLeft = (pageIdx < payload->result.pageCountA)
-                    ? loadBoundedPreviewImage(leftPath, &payload->leftCsFallback, pageIdx)
-                    : QImage();
-                const QImage rawRight = (pageIdx < payload->result.pageCountB)
-                    ? loadBoundedPreviewImage(rightPath, &payload->rightCsFallback, pageIdx)
-                    : QImage();
-                payload->leftMeta = imagecompare::readImageMetadata(leftPath, rawLeft);
-                payload->rightMeta = imagecompare::readImageMetadata(rightPath, rawRight);
-                payload->leftPreview = imagecompare::applySideTransform(
-                    rawLeft, options.leftRotationDeg, options.leftFlipH, options.leftFlipV);
-                payload->rightPreview = imagecompare::applySideTransform(
-                    rawRight, options.rightRotationDeg, options.rightFlipH, options.rightFlipV);
+                if (!payload->result.previewA.isNull()) {
+                    payload->leftPreview = payload->result.previewA;
+                    const QColorSpace csA = payload->leftPreview.colorSpace();
+                    if (csA.isValid()) payload->leftCsFallback = csA.description();
+                } else if (pageIdx < payload->result.pageCountA) {
+                    const QImage rawLeft = loadBoundedPreviewImage(leftPath, &payload->leftCsFallback, pageIdx);
+                    payload->leftPreview = imagecompare::applySideTransform(
+                        rawLeft, options.leftRotationDeg, options.leftFlipH, options.leftFlipV);
+                }
+                if (!payload->result.previewB.isNull()) {
+                    payload->rightPreview = payload->result.previewB;
+                    const QColorSpace csB = payload->rightPreview.colorSpace();
+                    if (csB.isValid()) payload->rightCsFallback = csB.description();
+                } else if (pageIdx < payload->result.pageCountB) {
+                    const QImage rawRight = loadBoundedPreviewImage(rightPath, &payload->rightCsFallback, pageIdx);
+                    payload->rightPreview = imagecompare::applySideTransform(
+                        rawRight, options.rightRotationDeg, options.rightFlipH, options.rightFlipV);
+                }
+                payload->leftMeta = imagecompare::readImageMetadata(leftPath, payload->leftPreview);
+                payload->rightMeta = imagecompare::readImageMetadata(rightPath, payload->rightPreview);
             }
             comparetask::AsyncTaskOutcome out;
             out.ok = payload->result.ok;
@@ -172,6 +179,47 @@ void ImageCompareRunner::startAutoAlign(
                            alignBox->offsetY,
                            alignBox->confidence);
             }
+        });
+}
+
+bool ImageCompareRunner::startSingleSidePreview(
+    const QString& path,
+    const std::function<void(bool canceled, bool ok, const QImage& image,
+                             const imagecompare::ImageMetadata& meta,
+                             const QString& colorSpaceFallback)>& onFinished)
+{
+    struct SinglePreviewPayload {
+        QImage image;
+        imagecompare::ImageMetadata meta;
+        QString csFallback;
+    };
+    auto box = std::make_shared<SinglePreviewPayload>();
+    const QPointer<ImageCompareRunner> self(this);
+    return taskHost_->start(
+        [path, box](const std::atomic_bool& canceled,
+                    const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            if (canceled.load(std::memory_order_acquire)) {
+                out.canceled = true;
+                return out;
+            }
+            box->image = loadBoundedPreviewImage(path, &box->csFallback, 0);
+            if (canceled.load(std::memory_order_acquire)) {
+                out.canceled = true;
+                return out;
+            }
+            if (box->image.isNull()) {
+                out.error = text("无法解码单侧图像");
+                return out;
+            }
+            box->meta = imagecompare::readImageMetadata(path, box->image);
+            out.ok = true;
+            return out;
+        },
+        [self, box, onFinished](const comparetask::AsyncTaskOutcome& out) {
+            if (!self || !onFinished) return;
+            onFinished(out.canceled, out.ok && !box->image.isNull(),
+                       box->image, box->meta, box->csFallback);
         });
 }
 
