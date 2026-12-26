@@ -372,14 +372,9 @@ struct HexPainterCache {
     }
 };
 
-void HexPainterCacheDeleter::operator()(HexPainterCache* ptr) const noexcept
-{
-    delete ptr;
-}
-
 HexPainterCachePtr HexViewPainter::createCache()
 {
-    return HexPainterCachePtr(new HexPainterCache());
+    return std::make_shared<HexPainterCache>();
 }
 
 void HexViewPainter::invalidateMetrics(HexPainterCache* cache)

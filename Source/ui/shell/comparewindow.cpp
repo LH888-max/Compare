@@ -51,7 +51,14 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr)
+IWorkflowPage* workflowContract(QWidget* page)
+{
+    return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
+}
+
+} // namespace
+
+void CompareWindow::destroyDetachedPage(QWidget* page, QObject* disconnectReceiver)
 {
     if (!page) {
         return;
@@ -72,13 +79,6 @@ void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr)
         QPixmapCache::clear();
     }
 }
-
-IWorkflowPage* workflowContract(QWidget* page)
-{
-    return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
-}
-
-} // namespace
 
 CompareWindow::CompareWindow(QWidget* parent)
     : QMainWindow(parent),
@@ -913,136 +913,4 @@ void CompareWindow::showWorkbench()
     statusBar()->hide();
     if (!pageChanged) syncMenus();
     setWindowTitle(text("主页 - Compare 对比大师"));
-}
-
-bool CompareWindow::openStartup()
-{
-    const QString page = apptheme::startupPage();
-    if (page == QLatin1String("binary")) {
-        openSession(QStringLiteral("binary"));
-        if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-            wf->setDropStatus(text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可点击左上角“主页”。"));
-        }
-        const int idx = store_->activeSessionIndex();
-        return idx >= 0 && store_->at(idx).workflowId == QLatin1String("binary");
-    }
-    if (page == QLatin1String("text") || page == QLatin1String("folder")) {
-        openSession(page);
-        const int idx = store_->activeSessionIndex();
-        return idx >= 0 && store_->at(idx).workflowId == page;
-    }
-    showWorkbench();
-    return workflowStack_ && workflowStack_->currentWidget() == workbenchPage_;
-}
-
-bool CompareWindow::saveCurrentSessionFile(const QString& path, bool saveAsCopy, QString* error)
-{
-    if (!store_->saveCurrentSessionFile(path, saveAsCopy, error)) return false;
-    showStatus(text("会话已保存：") + path, 10000);
-    return true;
-}
-
-bool CompareWindow::exportCurrentSessionScript(const QString& path, QString* error)
-{
-    if (!store_->exportCurrentSessionScript(path, error)) return false;
-    showStatus(text("自动化脚本已导出：") + path, 10000);
-    return true;
-}
-
-bool CompareWindow::loadSessionFile(const QString& path, QString* error)
-{
-    bincompare::WorkspaceEntry entry;
-    if (!store_->loadSessionEntry(path, &entry, error)) return false;
-    QWidget* page = createWorkflowPage(entry.workflowId);
-    if (!page) {
-        if (error) *error = text("无法创建会话页面：") + entry.workflowId;
-        return false;
-    }
-    if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
-        destroyDetachedPage(page);
-        return false;
-    }
-    if (auto* wf = workflowContract(page)) wf->onRestoredFromPersistence(false);
-    addSession(entry.sessionId, entry.workflowId, entry.title, page, entry.state,
-               true, entry.locked, QDir::toNativeSeparators(path));
-    store_->rememberSession(path);
-    showStatus(text("已载入保存的会话：") + path, 10000);
-    return true;
-}
-
-bool CompareWindow::saveWorkspaceFile(const QString& path, QString* error)
-{
-    QRect winGeo = isMaximized() ? normalGeometry() : geometry();
-    if (!winGeo.isValid()) winGeo = geometry();
-    return store_->saveWorkspaceFile(path, winGeo, isMaximized(), error);
-}
-
-bool CompareWindow::applyWorkspace(const bincompare::CompareWorkspace& workspace, QString* error)
-{
-    QVector<TabSessionStore::OpenSession> staged;
-    for (const auto& entry : workspace.entries) {
-        QWidget* page = createWorkflowPage(entry.workflowId);
-        if (!page) {
-            if (error) *error = text("无法创建工作区页面：") + entry.workflowId;
-            for (const auto& s : staged) {
-                destroyDetachedPage(s.page);
-            }
-            return false;
-        }
-        if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
-            destroyDetachedPage(page);
-            for (const auto& s : staged) {
-                destroyDetachedPage(s.page);
-            }
-            return false;
-        }
-        if (auto* wf = workflowContract(page)) wf->onRestoredFromPersistence(true);
-        const QJsonObject restoredState = TabSessionStore::workflowState(entry.workflowId, page);
-        TabSessionStore::OpenSession s;
-        s.sessionId = entry.sessionId;
-        s.workflowId = entry.workflowId;
-        s.title = entry.title;
-        s.page = page;
-        s.contract = workflowContract(page);
-        s.state = restoredState;
-        s.baselineState = restoredState;
-        s.locked = entry.locked;
-        staged.append(s);
-    }
-    clearOpenSessions();
-    for (const auto& s : staged) {
-        addSession(s.sessionId, s.workflowId, s.title, s.page, s.state, false, s.locked);
-        if (!store_->isEmpty()) (*store_)[store_->count() - 1].trackParamDirty = true;
-    }
-    if (isMaximized()) showNormal();
-    resize(workspace.windowWidth, workspace.windowHeight);
-    move(workspace.windowX, workspace.windowY);
-    if (workspace.maximized) showMaximized();
-    if (workspace.activeSessionId == QLatin1String("workbench")) {
-        showWorkbench();
-    } else if (!activateSession(store_->sessionIndex(workspace.activeSessionId))) {
-        if (error) *error = text("无法激活工作区会话：") + workspace.activeSessionId;
-        return false;
-    }
-    return true;
-}
-
-bool CompareWindow::loadWorkspaceFile(const QString& path, QString* error)
-{
-    bincompare::CompareWorkspace workspace;
-    if (!store_->loadWorkspaceData(path, &workspace, error)) return false;
-    store_->captureState(store_->activeSessionIndex());
-    int dirtyCount = 0;
-    bool hasBinaryEdits = false;
-    store_->dirtySummary(&dirtyCount, nullptr, &hasBinaryEdits);
-    if ((dirtyCount > 0 || hasBinaryEdits)
-        && QMessageBox::question(
-               this, text("载入工作区"),
-               text("载入会关闭当前 %1 个未保存会话（参数或文本修改）%2。继续并放弃这些修改吗？")
-                   .arg(dirtyCount).arg(hasBinaryEdits ? text("，以及未保存的字节修改") : QString()),
-               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
-        if (error) error->clear();
-        return false;
-    }
-    return applyWorkspace(workspace, error);
 }

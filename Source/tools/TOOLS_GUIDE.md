@@ -15,7 +15,7 @@
 | `fetch_real_samples.ps1` | 拉取 12 套公开官方畸形测试集、全工作流 GB 级真实大样本与 90–105 GB 双盘极限单文件至 `_real_samples/`（依赖 `download_sample_helper.py`，零自造数据、支持原地偏移断点续传） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile All`（极限百 GB：`-Profile Extreme100GB -ExtremeDir C:\CompareLargeSamples`） |
 | `test_dpi_real_samples.ps1` | 基于 `_real_samples/` 真实样本（含脏样本）在 `PerMonitorV2` 下执行 100%/150% DPI × 浅/深色全工作流实窗校验与截屏留证 | `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick`（或 `-Full`） |
 | `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
-| `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Baseline` |
+| `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收，CI 必跑 `-Mode All`） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode All` |
 | `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
 | `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量 CTest + QmlLint + `RevertCheck` | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
@@ -72,7 +72,7 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 ### 5.1 标准步骤（每阶段在独立 `pwsh` 进程执行防 PATH 溢出）
 0. **前置独立对抗审查（强制准入闸门）**：在改版本号和清洁构建前，先独立对照本版本迭代目标与全部改动（`prevTag..HEAD`）做对抗审查，确认所有目标真实实现闭环、无敷衍降级且 **0 P0 / 0 P1**；发现未达标或 P0/P1 缺陷须先修复补测并重跑 Full 门禁，全部达标后方可进入步骤 1。
 1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
-2. 跑门禁与回滚必红：`gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
+2. 跑全量账单、门禁与回滚必红：`check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` + `gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
 3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → QmlLint → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
 4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `_real_samples/00_malformed_edge` 零崩溃冒烟。
 5. 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。

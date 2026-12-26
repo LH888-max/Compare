@@ -864,6 +864,7 @@ add_library(bfc_ui_table STATIC
     ui/table/tablecelldelegate.h
     ui/table/tablecomparepage.cpp
     ui/table/tablecomparepage.h
+    ui/table/tablecomparepage_run.cpp
     ui/table/tableeditcontroller.cpp
     ui/table/tableeditcontroller.h
     ui/table/tablegridmodel.cpp
@@ -890,6 +891,7 @@ add_library(bfc_ui_image STATIC
     ui/image/imageblendcanvas.h
     ui/image/imagecomparepage.cpp
     ui/image/imagecomparepage.h
+    ui/image/imagecomparepage_run.cpp
     ui/image/imagecomparerunner.cpp
     ui/image/imagecomparerunner.h
     ui/image/imageflickercontroller.cpp
@@ -944,6 +946,7 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
     ui/shell/comparewindow_events.cpp
+    ui/shell/comparewindow_sessions.cpp
     ui/shell/folderchildnavigator.cpp
     ui/shell/folderchildnavigator.h
     ui/shell/homedropzone.cpp
@@ -968,6 +971,7 @@ add_library(bfc_shell STATIC
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
     ui/shell/settingsdialog.h
+    ui/shell/settingsdialog_persistence.cpp
     ui/shell/settingsintegrationpage.cpp
     ui/shell/settingsintegrationpage.h
 )

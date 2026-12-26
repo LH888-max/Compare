@@ -11,11 +11,7 @@ class QPaintEvent;
 
 struct HexPainterCache;
 
-struct HexPainterCacheDeleter {
-    void operator()(HexPainterCache* ptr) const noexcept;
-};
-
-using HexPainterCachePtr = std::unique_ptr<HexPainterCache, HexPainterCacheDeleter>;
+using HexPainterCachePtr = std::shared_ptr<HexPainterCache>;
 
 struct HexViewPainter {
     static HexPainterCachePtr createCache();

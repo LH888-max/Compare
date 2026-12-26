@@ -178,6 +178,7 @@ private:
     void scheduleExternalFileSnapshot(const QString& sessionId);
     QWidget* focusedOrPrimaryWorkflowPage() const;
     QString sessionDisplayTitle(int index) const;
+    static void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr);
 
     TabSessionStore* store_ = nullptr;
     WindowMenuActionBinder* menuBinder_ = nullptr;

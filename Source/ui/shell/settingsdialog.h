@@ -1,6 +1,8 @@
 #ifndef SETTINGSDIALOG_H
 #define SETTINGSDIALOG_H
 
+#include "apptheme.h"
+
 #include <QDialog>
 #include <QVector>
 
@@ -45,6 +47,7 @@ private:
     void reloadFromPreferences();
     void openPalettePicker(int index);
     void ensureFontFamiliesLoaded();
+    static const QVector<apptheme::DiffColorRole>& orderedDiffRoles();
 
     QListWidget* navList_;
     QStackedWidget* pageStack_;
