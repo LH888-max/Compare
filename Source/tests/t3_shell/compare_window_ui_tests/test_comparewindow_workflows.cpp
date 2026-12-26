@@ -1684,8 +1684,10 @@ void WindowTests::folderChildStepNavigation()
     nextAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    QVERIFY(qobject_cast<ImageComparePage*>(stack->currentWidget()) != 0);
-    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
+    auto* imgPage = qobject_cast<ImageComparePage*>(stack->currentWidget());
+    QVERIFY(imgPage != 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!imgPage->busy(), 5000);
+    QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
 
     // Ctrl+M steps in-place Image -> Text.
     nextAct->trigger();
@@ -1716,8 +1718,10 @@ void WindowTests::folderChildStepNavigation()
     prevAct->trigger();
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), baseTabs + 1);
-    QVERIFY(qobject_cast<ImageComparePage*>(stack->currentWidget()) != 0);
-    QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
+    imgPage = qobject_cast<ImageComparePage*>(stack->currentWidget());
+    QVERIFY(imgPage != 0);
+    QTRY_VERIFY_WITH_TIMEOUT(!imgPage->busy(), 5000);
+    QTRY_COMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("02_only.png"));
 
     // Alt+Up returns to parent folder tab with 02_only.png selected.
     parentAct->trigger();

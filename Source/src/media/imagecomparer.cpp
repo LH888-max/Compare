@@ -3,7 +3,6 @@
 #include "atomicdocumentwriter.h"
 #include "imagecolordiff.h"
 
-#include <QColorSpace>
 #include <QIODevice>
 #include <QImageReader>
 #include <QRect>
@@ -356,8 +355,6 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     }
     QImage fullA;
     QImage fullB;
-    QString colorSpaceA;
-    QString colorSpaceB;
     if (decodeOnce) {
         if (QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 512) {
             QImageReader::setAllocationLimit(512);
@@ -368,8 +365,6 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         }
         if (hasPageA && result.widthA > 0 && result.heightA > 0) {
             if (predecodedA && !predecodedA->isNull()) {
-                const QColorSpace cs = predecodedA->colorSpace();
-                if (cs.isValid()) colorSpaceA = cs.description();
                 fullA = predecodedA->format() == QImage::Format_ARGB32
                     ? *predecodedA : predecodedA->convertToFormat(QImage::Format_ARGB32);
             } else {
@@ -380,8 +375,6 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                     result.error = text("无法读取左侧图像：") + fullReaderA.errorString();
                     return result;
                 }
-                const QColorSpace cs = decodedA.colorSpace();
-                if (cs.isValid()) colorSpaceA = cs.description();
                 fullA = decodedA.format() == QImage::Format_ARGB32
                     ? decodedA : decodedA.convertToFormat(QImage::Format_ARGB32);
             }
@@ -395,8 +388,6 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         }
         if (hasPageB && result.widthB > 0 && result.heightB > 0) {
             if (predecodedB && !predecodedB->isNull()) {
-                const QColorSpace cs = predecodedB->colorSpace();
-                if (cs.isValid()) colorSpaceB = cs.description();
                 fullB = predecodedB->format() == QImage::Format_ARGB32
                     ? *predecodedB : predecodedB->convertToFormat(QImage::Format_ARGB32);
             } else {
@@ -407,8 +398,6 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                     result.error = text("无法读取右侧图像：") + fullReaderB.errorString();
                     return result;
                 }
-                const QColorSpace cs = decodedB.colorSpace();
-                if (cs.isValid()) colorSpaceB = cs.description();
                 fullB = decodedB.format() == QImage::Format_ARGB32
                     ? decodedB : decodedB.convertToFormat(QImage::Format_ARGB32);
             }
@@ -601,8 +590,6 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         };
         result.previewA = buildBoundedPreview(fullA);
         result.previewB = buildBoundedPreview(fullB);
-        result.colorSpaceA = colorSpaceA;
-        result.colorSpaceB = colorSpaceB;
     }
     result.ok = true;
     return result;

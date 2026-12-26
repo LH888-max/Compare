@@ -9,8 +9,9 @@
 #include <QHash>
 #include <QJsonDocument>
 #include <QMetaObject>
+#include <QObject>
+#include <QPointer>
 #include <QSet>
-#include <QTimer>
 
 #include <atomic>
 #include <mutex>
@@ -226,6 +227,32 @@ void ensurePostRoutineInstalled()
     }
 }
 
+class DebouncedFlushRelay final : public QObject {
+public:
+    explicit DebouncedFlushRelay(QObject* parent = nullptr) : QObject(parent) {}
+
+    void schedule()
+    {
+        if (timerId_ != 0) killTimer(timerId_);
+        timerId_ = startTimer(300);
+    }
+
+protected:
+    void timerEvent(QTimerEvent* event) override
+    {
+        Q_UNUSED(event);
+        if (timerId_ != 0) {
+            killTimer(timerId_);
+            timerId_ = 0;
+        }
+        debouncedFlushScheduled().store(false, std::memory_order_release);
+        settingsstore::flushPendingSync();
+    }
+
+private:
+    int timerId_ = 0;
+};
+
 void scheduleDebouncedFlush()
 {
     QCoreApplication* app = QCoreApplication::instance();
@@ -237,10 +264,11 @@ void scheduleDebouncedFlush()
         return;
     }
     QMetaObject::invokeMethod(app, [app]() {
-        QTimer::singleShot(300, app, []() {
-            debouncedFlushScheduled().store(false, std::memory_order_release);
-            settingsstore::flushPendingSync();
-        });
+        static QPointer<DebouncedFlushRelay> relay;
+        if (!relay) {
+            relay = new DebouncedFlushRelay(app);
+        }
+        relay->schedule();
     }, Qt::QueuedConnection);
 }
 

@@ -108,7 +108,8 @@ void ImageCompareRunner::startCompare(
                 const int pageIdx = payload->result.comparedPageIndex;
                 if (!payload->result.previewA.isNull()) {
                     payload->leftPreview = payload->result.previewA;
-                    payload->leftCsFallback = payload->result.colorSpaceA;
+                    const QColorSpace csA = payload->leftPreview.colorSpace();
+                    if (csA.isValid()) payload->leftCsFallback = csA.description();
                 } else if (pageIdx < payload->result.pageCountA) {
                     const QImage rawLeft = loadBoundedPreviewImage(leftPath, &payload->leftCsFallback, pageIdx);
                     payload->leftPreview = imagecompare::applySideTransform(
@@ -116,7 +117,8 @@ void ImageCompareRunner::startCompare(
                 }
                 if (!payload->result.previewB.isNull()) {
                     payload->rightPreview = payload->result.previewB;
-                    payload->rightCsFallback = payload->result.colorSpaceB;
+                    const QColorSpace csB = payload->rightPreview.colorSpace();
+                    if (csB.isValid()) payload->rightCsFallback = csB.description();
                 } else if (pageIdx < payload->result.pageCountB) {
                     const QImage rawRight = loadBoundedPreviewImage(rightPath, &payload->rightCsFallback, pageIdx);
                     payload->rightPreview = imagecompare::applySideTransform(
