@@ -8,7 +8,9 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonDocument>
+#include <QMetaObject>
 #include <QSet>
+#include <QTimer>
 
 #include <atomic>
 #include <mutex>
@@ -208,6 +210,40 @@ void removePrefixFromHash(QHash<QString, QVariant>& map, const QString& prefix)
     }
 }
 
+std::atomic<bool>& debouncedFlushScheduled()
+{
+    static std::atomic<bool> scheduled{false};
+    return scheduled;
+}
+
+void ensurePostRoutineInstalled()
+{
+    static std::atomic<bool> installed{false};
+    if (!installed.exchange(true, std::memory_order_acq_rel)) {
+        qAddPostRoutine([]() {
+            settingsstore::flushPendingSync();
+        });
+    }
+}
+
+void scheduleDebouncedFlush()
+{
+    QCoreApplication* app = QCoreApplication::instance();
+    if (!app) {
+        return;
+    }
+    ensurePostRoutineInstalled();
+    if (debouncedFlushScheduled().exchange(true, std::memory_order_acq_rel)) {
+        return;
+    }
+    QMetaObject::invokeMethod(app, [app]() {
+        QTimer::singleShot(300, app, []() {
+            debouncedFlushScheduled().store(false, std::memory_order_release);
+            settingsstore::flushPendingSync();
+        });
+    }, Qt::QueuedConnection);
+}
+
 void flushPendingLocked(const QString& iniPath)
 {
     CachedMirror& m = cachedMirror();
@@ -230,6 +266,7 @@ void flushPendingLocked(const QString& iniPath)
 
 void setPortableConfigPath(const QString& iniPath)
 {
+    flushPendingSync();
     {
         const std::lock_guard<std::mutex> guard(portableMutex());
         const QString trimmed = iniPath.trimmed();
@@ -252,8 +289,18 @@ bool isPortableMode()
     return !portableConfigPath().isEmpty();
 }
 
+void flushPendingSync()
+{
+    const QString iniPath = portableConfigPath();
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    if (cachedMirror().batchDepth == 0) {
+        flushPendingLocked(iniPath);
+    }
+}
+
 void invalidateCache()
 {
+    flushPendingSync();
     {
         const std::lock_guard<std::mutex> lock(mirrorMutex());
         CachedMirror& m = cachedMirror();
@@ -312,42 +359,54 @@ bool hasCachedKey(const QString& key)
 void writeCachedValue(const QString& key, const QVariant& value, bool syncImmediately)
 {
     const QString iniPath = portableConfigPath();
-    const std::lock_guard<std::mutex> lock(mirrorMutex());
-    ensureMirrorLoadedLocked(iniPath);
-    CachedMirror& m = cachedMirror();
-    const auto existing = m.values.constFind(key);
-    if (existing != m.values.constEnd() && existing.value() == value) {
-        return;
-    }
-    m.values.insert(key, value);
-    if (m.batchDepth > 0) {
+    bool needSchedule = false;
+    {
+        const std::lock_guard<std::mutex> lock(mirrorMutex());
+        ensureMirrorLoadedLocked(iniPath);
+        CachedMirror& m = cachedMirror();
+        const auto existing = m.values.constFind(key);
+        if (existing != m.values.constEnd() && existing.value() == value) {
+            return;
+        }
+        m.values.insert(key, value);
         m.pendingRemovals.remove(key);
         m.pendingWrites.insert(key, value);
-        return;
+        if (m.batchDepth > 0) {
+            return;
+        }
+        if (syncImmediately || !QCoreApplication::instance()) {
+            flushPendingLocked(iniPath);
+            return;
+        }
+        needSchedule = true;
     }
-    QSettings settings = openDirectUnlocked(iniPath);
-    settings.setValue(key, value);
-    if (syncImmediately) {
-        settings.sync();
+    if (needSchedule) {
+        scheduleDebouncedFlush();
     }
 }
 
 void removeCachedKey(const QString& key, bool syncImmediately)
 {
     const QString iniPath = portableConfigPath();
-    const std::lock_guard<std::mutex> lock(mirrorMutex());
-    ensureMirrorLoadedLocked(iniPath);
-    CachedMirror& m = cachedMirror();
-    removePrefixFromHash(m.values, key);
-    if (m.batchDepth > 0) {
+    bool needSchedule = false;
+    {
+        const std::lock_guard<std::mutex> lock(mirrorMutex());
+        ensureMirrorLoadedLocked(iniPath);
+        CachedMirror& m = cachedMirror();
+        removePrefixFromHash(m.values, key);
         removePrefixFromHash(m.pendingWrites, key);
         m.pendingRemovals.insert(key);
-        return;
+        if (m.batchDepth > 0) {
+            return;
+        }
+        if (syncImmediately || !QCoreApplication::instance()) {
+            flushPendingLocked(iniPath);
+            return;
+        }
+        needSchedule = true;
     }
-    QSettings settings = openDirectUnlocked(iniPath);
-    settings.remove(key);
-    if (syncImmediately) {
-        settings.sync();
+    if (needSchedule) {
+        scheduleDebouncedFlush();
     }
 }
 
@@ -584,7 +643,6 @@ void writeAutoSessionRecord(const AutoSessionRecord& record)
     if (record.workflowId.trimmed().isEmpty() || record.state.isEmpty()) {
         return;
     }
-    const BatchWriteScope batch;
     writeCachedValue(QStringLiteral("home/autoSession/enabled"), true, false);
     writeCachedValue(QStringLiteral("home/autoSession/workflowId"), record.workflowId.trimmed(), false);
     writeCachedValue(QStringLiteral("home/autoSession/title"), record.title.trimmed(), false);

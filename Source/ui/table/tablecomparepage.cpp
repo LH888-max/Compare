@@ -371,19 +371,24 @@ void TableComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
 
 void TableComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择左侧表格"), QString(), formatregistry::fileDialogFilter(QStringLiteral("table")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧表格"), ui_.leftEdit->text(), ui_.rightEdit->text(),
+        QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
     if (!path.isEmpty()) { ui_.leftEdit->setText(path); refreshXlsxSheets(); if (!ui_.rightEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 void TableComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择右侧表格"), QString(), formatregistry::fileDialogFilter(QStringLiteral("table")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧表格"), ui_.rightEdit->text(), ui_.leftEdit->text(),
+        QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
     if (!path.isEmpty()) { ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 void TableComparePage::browseTempDir()
 {
-    const QString path = QFileDialog::getExistingDirectory(this, text("选择表格排序临时目录"), ui_.sortTemporaryEdit->text().trimmed());
+    const QString path = workflowux::browseExistingDirectory(
+        this, text("选择表格排序临时目录"), ui_.sortTemporaryEdit->text(), ui_.leftEdit->text(), QStringLiteral("table_temp"));
     if (!path.isEmpty()) ui_.sortTemporaryEdit->setText(path);
 }
 

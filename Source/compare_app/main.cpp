@@ -5,6 +5,7 @@
 #include "commandline.h"
 #include "crashdump.h"
 #include "explorerintegration.h"
+#include "preferencesbus.h"
 #include "settingsstore.h"
 #include "singleinstanceipc.h"
 #include "winhandle.h"
@@ -162,9 +163,16 @@ int main(int argc, char* argv[])
 
     CompareWindow window;
     SingleInstanceIpc singleInstanceIpc(&window);
-    if (apptheme::singleInstance()) {
-        singleInstanceIpc.startListening();
-    }
+    const auto syncSingleInstance = [&singleInstanceIpc]() {
+        if (apptheme::singleInstance()) {
+            singleInstanceIpc.startListening();
+        } else {
+            singleInstanceIpc.stopListening();
+        }
+    };
+    syncSingleInstance();
+    QObject::connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged,
+                     &singleInstanceIpc, syncSingleInstance);
     QObject::connect(&singleInstanceIpc, &SingleInstanceIpc::requestReceived,
                      &window, [&window](const QString& mode, const QStringList& args) {
         if (window.isMinimized()) {

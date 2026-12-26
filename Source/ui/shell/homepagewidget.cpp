@@ -537,7 +537,13 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     connect(findShortcut, &QShortcut::activated, sessionRail_, &HomeSessionRail::focusSearch);
 
     if (workspace_) {
-        connect(workspace_, &CompareWindow::homeListsChanged, this, &HomePageWidget::refreshSessions);
+        connect(workspace_, &CompareWindow::homeListsChanged, this, [this]() {
+            if (!isVisible()) {
+                sessionsDirty_ = true;
+                return;
+            }
+            refreshSessions();
+        });
         connect(workspace_, &CompareWindow::themeChanged, this, &HomePageWidget::applyTheme);
     }
 
@@ -555,8 +561,16 @@ QString HomePageWidget::versionText() const
 {
     return QStringLiteral(BINARY_FILE_COMPARER_VERSION) + QString::fromUtf8(" · 会话主页");
 }
-int HomePageWidget::savedSessionCount() const { return filteredSavedSessions_.size(); }
-int HomePageWidget::autoSavedSessionCount() const { return filteredAutoSessions_.size(); }
+int HomePageWidget::savedSessionCount() const
+{
+    if (sessionsDirty_) const_cast<HomePageWidget*>(this)->refreshSessions();
+    return filteredSavedSessions_.size();
+}
+int HomePageWidget::autoSavedSessionCount() const
+{
+    if (sessionsDirty_) const_cast<HomePageWidget*>(this)->refreshSessions();
+    return filteredAutoSessions_.size();
+}
 bool HomePageWidget::isDarkMode() const { return apptheme::isDark(); }
 QColor HomePageWidget::bgCanvas() const { return apptheme::tokens(apptheme::isDark()).canvas; }
 QColor HomePageWidget::bgCard() const { return apptheme::tokens(apptheme::isDark()).surface; }
@@ -636,6 +650,7 @@ void HomePageWidget::activateWorkflow(const QString& workflowId)
 
 void HomePageWidget::refreshSessions()
 {
+    sessionsDirty_ = false;
     const QVariantList allSaved = workspace_ ? workspace_->savedSessionEntries() : QVariantList{};
     const QVariantList allAuto = workspace_ ? workspace_->savedEntries() : QVariantList{};
     totalSavedCount_ = allSaved.size();
@@ -869,7 +884,9 @@ void HomePageWidget::resizeEvent(QResizeEvent* event)
 void HomePageWidget::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
-    if (uiSyncDirty_) {
+    if (sessionsDirty_) {
+        refreshSessions();
+    } else if (uiSyncDirty_) {
         syncUiState();
     }
 }

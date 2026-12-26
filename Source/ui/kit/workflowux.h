@@ -167,6 +167,18 @@ QString smartDialogDir(const QString& currentPath,
                        const QString& otherPath,
                        const QString& workflowKey);
 void rememberDialogDir(const QString& workflowKey, const QString& selectedPath);
+QString browseOpenFile(QWidget* parent,
+                       const QString& title,
+                       const QString& currentPath,
+                       const QString& otherPath,
+                       const QString& workflowKey,
+                       const QString& filter = QString());
+QString browseExistingDirectory(QWidget* parent,
+                                const QString& title,
+                                const QString& currentPath,
+                                const QString& otherPath,
+                                const QString& workflowKey);
+void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs = 150);
 
 class DelayedBusyController final : public QObject {
     Q_OBJECT

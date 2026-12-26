@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "smoothscroll.h"
+#include "workflowux.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -109,7 +110,7 @@ protected:
         painter.setPen(selected_ ? tk.accentText : tk.textPrimary);
         const QFontMetrics titleFm(titleFont);
         const int topH = titleFm.height();
-        const QString elidedTitle = titleFm.elidedText(title_, Qt::ElideMiddle, textArea.width());
+        const QString elidedTitle = workflowux::elidePathMiddle(title_, titleFm, textArea.width());
         painter.drawText(QRect(textArea.left(), textArea.top(), textArea.width(), topH),
                          Qt::AlignLeft | Qt::AlignVCenter, elidedTitle);
 
@@ -418,7 +419,7 @@ void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
         btn->setToolTip(label);
         const QFontMetrics fm(btn->font());
         const int maxTextW = qMax(60, availW - 22);
-        const QString display = fm.elidedText(label, Qt::ElideMiddle, maxTextW);
+        const QString display = workflowux::elidePathMiddle(label, fm, maxTextW);
         btn->setText(display);
         const int pillW = qMin(availW, fm.horizontalAdvance(display) + 20);
         btn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);

@@ -3,6 +3,7 @@
 #include "settingsstore.h"
 
 #include <QDir>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QLineEdit>
@@ -165,6 +166,59 @@ void rememberDialogDir(const QString& workflowKey, const QString& selectedPath)
     }
     settingsstore::writeCachedValue(dialogDirKey(workflowKey), dir, false);
     settingsstore::writeCachedValue(dialogDirKey(QString()), dir, false);
+}
+
+QString browseOpenFile(QWidget* parent,
+                       const QString& title,
+                       const QString& currentPath,
+                       const QString& otherPath,
+                       const QString& workflowKey,
+                       const QString& filter)
+{
+    const QString startDir = smartDialogDir(currentPath, otherPath, workflowKey);
+    const QString chosen = QFileDialog::getOpenFileName(parent, title, startDir, filter);
+    if (!chosen.isEmpty()) {
+        rememberDialogDir(workflowKey, chosen);
+    }
+    return chosen;
+}
+
+QString browseExistingDirectory(QWidget* parent,
+                                const QString& title,
+                                const QString& currentPath,
+                                const QString& otherPath,
+                                const QString& workflowKey)
+{
+    const QString startDir = smartDialogDir(currentPath, otherPath, workflowKey);
+    const QString chosen = QFileDialog::getExistingDirectory(parent, title, startDir);
+    if (!chosen.isEmpty()) {
+        rememberDialogDir(workflowKey, chosen);
+    }
+    return chosen;
+}
+
+void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs)
+{
+    if (!indicator) {
+        return;
+    }
+    auto* ctrl = indicator->findChild<DelayedBusyController*>(
+        QStringLiteral("bfcDelayedBusyController"), Qt::FindDirectChildrenOnly);
+    if (!ctrl) {
+        ctrl = new DelayedBusyController(indicator, delayMs);
+        ctrl->setObjectName(QStringLiteral("bfcDelayedBusyController"));
+    }
+    if (running) {
+        QPointer<QWidget> target(indicator);
+        ctrl->start([target](bool visible) {
+            if (target) {
+                target->setVisible(visible);
+            }
+        });
+    } else {
+        ctrl->stop();
+        indicator->setVisible(false);
+    }
 }
 
 DelayedBusyController::DelayedBusyController(QObject* parent, int delayMs)

@@ -575,8 +575,10 @@ FolderComparePage::~FolderComparePage()
 
 void FolderComparePage::browseSide(bool rightSide)
 {
-    const QString path = QFileDialog::getExistingDirectory(
-        this, rightSide ? text("选择右侧文件夹 B") : text("选择左侧文件夹 A"));
+    const QString path = workflowux::browseExistingDirectory(
+        this, rightSide ? text("选择右侧文件夹 B") : text("选择左侧文件夹 A"),
+        inputPath(rightSide), inputPath(!rightSide),
+        syncFocusedMode_ ? QStringLiteral("foldersync") : QStringLiteral("folder"));
     if (!path.isEmpty() && !busy()) {
         setInputPath(rightSide, path);
         if (!inputPath(!rightSide).isEmpty()) startCompare();

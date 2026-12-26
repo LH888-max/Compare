@@ -199,7 +199,8 @@ int FolderMergePage::entryIndexAtRow(int row) const
 
 void FolderMergePage::browseLeft()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择左侧文件夹"), leftEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择左侧文件夹"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         leftEdit_->setText(chosen);
         if (!baseEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
@@ -208,7 +209,8 @@ void FolderMergePage::browseLeft()
 
 void FolderMergePage::browseBase()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择基准文件夹"), baseEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择基准文件夹"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         baseEdit_->setText(chosen);
         if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
@@ -217,7 +219,8 @@ void FolderMergePage::browseBase()
 
 void FolderMergePage::browseRight()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择右侧文件夹"), rightEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择右侧文件夹"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         rightEdit_->setText(chosen);
         if (!leftEdit_->text().trimmed().isEmpty() && !baseEdit_->text().trimmed().isEmpty()) analyze();
@@ -226,7 +229,8 @@ void FolderMergePage::browseRight()
 
 void FolderMergePage::browseOutput()
 {
-    const QString chosen = QFileDialog::getExistingDirectory(this, text("选择输出文件夹"), outputEdit_->text());
+    const QString chosen = workflowux::browseExistingDirectory(
+        this, text("选择输出文件夹"), outputEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge_out"));
     if (!chosen.isEmpty()) outputEdit_->setText(chosen);
 }
 

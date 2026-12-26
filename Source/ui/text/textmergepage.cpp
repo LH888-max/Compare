@@ -857,21 +857,24 @@ void TextMergePage::changeEvent(QEvent* event)
 
 void TextMergePage::browseBase()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择基准文本"), baseEdit_->text());
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择基准文本"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     baseEdit_->setText(path); loadSourcePreview(path, basePreview_);
     if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();
 }
 void TextMergePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文本"), leftEdit_->text());
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧文本"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     leftEdit_->setText(path); loadSourcePreview(path, leftPreview_);
     if (!rightEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();
 }
 void TextMergePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文本"), rightEdit_->text());
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧文本"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     rightEdit_->setText(path); loadSourcePreview(path, rightPreview_);
     if (!leftEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();

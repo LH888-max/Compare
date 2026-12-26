@@ -1,5 +1,6 @@
 #include "tabsessionstore.h"
 
+#include "asynctaskhost.h"
 #include "atomicdocumentwriter.h"
 #include "comparesession.h"
 #include "iworkflowpage.h"
@@ -10,10 +11,13 @@
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QPointer>
 #include <QSet>
 #include <QStackedWidget>
 #include <QUuid>
 #include <QWidget>
+#include <memory>
 
 namespace {
 
@@ -37,7 +41,8 @@ IWorkflowPage* contractOf(QWidget* page)
 } // namespace
 
 TabSessionStore::TabSessionStore(QObject* parent)
-    : QObject(parent)
+    : QObject(parent),
+      metaPrefetchHost_(new comparetask::AsyncTaskHost(this))
 {
 }
 
@@ -343,8 +348,90 @@ void TabSessionStore::saveAutoSession(QStackedWidget* stack)
     if (!currentAutoSession(stack, &record.workflowId, &record.title, &record.state)) {
         return;
     }
+    const QByteArray digest = record.workflowId.toUtf8() + '\x1F'
+        + record.title.toUtf8() + '\x1F'
+        + QJsonDocument(record.state).toJson(QJsonDocument::Compact);
+    if (digest == lastAutoSessionDigest_) {
+        return;
+    }
+    lastAutoSessionDigest_ = digest;
     settingsstore::writeAutoSessionRecord(record);
     emit homeListsChanged();
+}
+
+void TabSessionStore::prefetchSavedSessionMetaAsync()
+{
+    if (!metaPrefetchHost_ || metaPrefetchHost_->isRunning()) {
+        return;
+    }
+    const QStringList paths = rememberedSessionPaths();
+    if (paths.isEmpty()) {
+        return;
+    }
+    struct PrefetchResult {
+        QHash<QString, CachedSessionMeta> entries;
+    };
+    auto box = std::make_shared<PrefetchResult>();
+    const QPointer<TabSessionStore> self(this);
+    metaPrefetchHost_->start(
+        [paths, box](const std::atomic_bool& canceled,
+                     const comparetask::AsyncTaskHost::ProgressReporter&) {
+            for (const QString& path : paths) {
+                if (canceled.load(std::memory_order_acquire)) {
+                    break;
+                }
+                const QFileInfo info(path);
+                const bool exists = info.exists() && info.isFile();
+                CachedSessionMeta meta;
+                meta.mtimeMs = exists ? info.lastModified().toMSecsSinceEpoch() : -1;
+                meta.fileSize = exists ? info.size() : -1;
+                bincompare::WorkflowSession ws;
+                QString err;
+                if (exists && bincompare::loadWorkflowSession(path, &ws, &err)) {
+                    const QStringList visible = workflowfactory::visibleSessionPaths(ws.workflowId, ws.state);
+                    meta.valid = true;
+                    meta.title = ws.title;
+                    meta.subtitle = compactPathName(visible.value(0)) + text("  ↔  ")
+                        + compactPathName(visible.value(1));
+                    meta.leftPath = QDir::toNativeSeparators(visible.value(0));
+                    meta.rightPath = QDir::toNativeSeparators(visible.value(1));
+                    meta.type = TabSessionStore::workflowTitle(ws.workflowId);
+                    meta.locked = ws.locked;
+                } else {
+                    const QString fallbackTitle = info.completeBaseName().isEmpty()
+                        ? info.fileName() : info.completeBaseName();
+                    meta.valid = false;
+                    meta.title = fallbackTitle.isEmpty() ? path : fallbackTitle;
+                    meta.subtitle = text("会话文件不可用或格式不受支持");
+                    meta.type = text("会话");
+                    meta.locked = false;
+                }
+                box->entries.insert(path, meta);
+            }
+            comparetask::AsyncTaskOutcome out;
+            out.ok = true;
+            out.canceled = canceled.load(std::memory_order_acquire);
+            return out;
+        },
+        [self, box](const comparetask::AsyncTaskOutcome& out) {
+            if (!self || out.canceled || box->entries.isEmpty()) {
+                return;
+            }
+            bool changed = false;
+            for (auto it = box->entries.constBegin(); it != box->entries.constEnd(); ++it) {
+                const auto cur = self->sessionMetaCache_.constFind(it.key());
+                if (cur == self->sessionMetaCache_.constEnd()
+                    || cur->mtimeMs != it->mtimeMs
+                    || cur->fileSize != it->fileSize
+                    || cur->title != it->title) {
+                    self->sessionMetaCache_.insert(it.key(), it.value());
+                    changed = true;
+                }
+            }
+            if (changed) {
+                emit self->homeListsChanged();
+            }
+        });
 }
 
 QVariantMap TabSessionStore::workflowSessionEntry(

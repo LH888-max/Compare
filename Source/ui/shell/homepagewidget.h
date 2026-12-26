@@ -105,6 +105,7 @@ private:
     int lastPrimaryCols_ = 0;
     int lastSecondaryCols_ = 0;
     bool uiSyncDirty_ = false;
+    bool sessionsDirty_ = false;
 
     QString sessionSearchText_;
     QString selectedFolderFilter_;

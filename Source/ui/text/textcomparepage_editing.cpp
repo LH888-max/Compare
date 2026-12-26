@@ -66,13 +66,15 @@ bool TextComparePage::confirmDiscardInlineEdits(const QString& actionLabel)
 void TextComparePage::browseLeft()
 {
     if (!confirmDiscardInlineEdits(text("更换左侧文件"))) return;
-    const QString p = QFileDialog::getOpenFileName(this, text("选择左侧文本文件"));
+    const QString p = workflowux::browseOpenFile(
+        this, text("选择左侧文本文件"), pathText(leftEdit_), pathText(rightEdit_), QStringLiteral("text"));
     if (!p.isEmpty()) { leaveInline(); setPathText(leftEdit_, p); setInputOrigin(false, texttask::TextInputOrigin::DirectPage); textsessioncodec::rememberPath(leftEdit_, p, QStringLiteral("text/leftPathHistory")); refreshEncodingLabels(); if (!pathText(rightEdit_).trimmed().isEmpty()) startCompare(); }
 }
 void TextComparePage::browseRight()
 {
     if (!confirmDiscardInlineEdits(text("更换右侧文件"))) return;
-    const QString p = QFileDialog::getOpenFileName(this, text("选择右侧文本文件"));
+    const QString p = workflowux::browseOpenFile(
+        this, text("选择右侧文本文件"), pathText(rightEdit_), pathText(leftEdit_), QStringLiteral("text"));
     if (!p.isEmpty()) { leaveInline(); setPathText(rightEdit_, p); setInputOrigin(true, texttask::TextInputOrigin::DirectPage); textsessioncodec::rememberPath(rightEdit_, p, QStringLiteral("text/rightPathHistory")); refreshEncodingLabels(); if (!pathText(leftEdit_).trimmed().isEmpty()) startCompare(); }
 }
 void TextComparePage::openEditor()

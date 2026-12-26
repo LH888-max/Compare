@@ -387,9 +387,9 @@ bool MediaComparePage::restoreState(const QJsonObject& state, QString* error)
 
 void MediaComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧媒体文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("media")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧媒体文件"), leftEdit_->text(), rightEdit_->text(),
+        QStringLiteral("media"), formatregistry::fileDialogFilter(QStringLiteral("media")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
@@ -405,9 +405,9 @@ void MediaComparePage::swapSides()
 
 void MediaComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧媒体文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("media")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧媒体文件"), rightEdit_->text(), leftEdit_->text(),
+        QStringLiteral("media"), formatregistry::fileDialogFilter(QStringLiteral("media")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();

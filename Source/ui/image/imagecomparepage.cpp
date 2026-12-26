@@ -825,8 +825,8 @@ void ImageComparePage::setSideTransform(bool r, int deg, bool fh, bool fv, bool 
 void ImageComparePage::triggerSideTransformRecompare() { notifyInputsChanged(); if (!restoring_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) startCompare(); }
 void ImageComparePage::setFlickerIntervalMs(int ms) { const int cl = qBound(150, ms, 2000); if (auto* s = findChild<QSpinBox*>(QStringLiteral("imageFlickerInterval"))) { const QSignalBlocker b(s); s->setValue(cl); } flickerController_->setIntervalMs(cl); notifyInputsChanged(); }
 void ImageComparePage::setMetadataPanelVisible(bool v) { if (metadataPanel_) metadataPanel_->setVisible(v); if (metadataToggleButton_ && metadataToggleButton_->isChecked() != v) { const QSignalBlocker b(metadataToggleButton_); metadataToggleButton_->setChecked(v); } }
-void ImageComparePage::browseLeft() { const QString p = QFileDialog::getOpenFileName(this, text("选择左侧图像"), QString(), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { leftEdit_->setText(p); if (!rightEdit_->text().trimmed().isEmpty()) startCompare(); } }
-void ImageComparePage::browseRight() { const QString p = QFileDialog::getOpenFileName(this, text("选择右侧图像"), QString(), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { rightEdit_->setText(p); if (!leftEdit_->text().trimmed().isEmpty()) startCompare(); } }
+void ImageComparePage::browseLeft() { const QString p = workflowux::browseOpenFile(this, text("选择左侧图像"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("image"), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { leftEdit_->setText(p); if (!rightEdit_->text().trimmed().isEmpty()) startCompare(); } }
+void ImageComparePage::browseRight() { const QString p = workflowux::browseOpenFile(this, text("选择右侧图像"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("image"), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { rightEdit_->setText(p); if (!leftEdit_->text().trimmed().isEmpty()) startCompare(); } }
 
 void ImageComparePage::runAutoAlign()
 {

@@ -596,6 +596,25 @@ void CompareWindow::updateTabSpinners()
         }
     }
     const bool anyBusy = !busyIndices.isEmpty();
+    auto* busyGate = findChild<workflowux::DelayedBusyController*>(
+        QStringLiteral("bfcTabSpinnerBusyGate"), Qt::FindDirectChildrenOnly);
+    if (!busyGate) {
+        busyGate = new workflowux::DelayedBusyController(this, 150);
+        busyGate->setObjectName(QStringLiteral("bfcTabSpinnerBusyGate"));
+    }
+    if (anyBusy && !busyGate->isActive()) {
+        QPointer<CompareWindow> self(this);
+        busyGate->start([self](bool visible) {
+            if (self && visible) self->updateTabSpinners();
+        });
+        return;
+    }
+    if (anyBusy && !busyGate->isBusyVisible()) {
+        return;
+    }
+    if (!anyBusy) {
+        busyGate->stop();
+    }
     if (anyBusy) {
         tabSpinnerAngle_ = (tabSpinnerAngle_ + 36) % 360;
         const qreal dpr = devicePixelRatioF();

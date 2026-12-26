@@ -47,6 +47,7 @@ QVariant readCachedValue(const QString& key, const QVariant& defaultValue = QVar
 bool hasCachedKey(const QString& key);
 void writeCachedValue(const QString& key, const QVariant& value, bool syncImmediately = true);
 void removeCachedKey(const QString& key, bool syncImmediately = true);
+void flushPendingSync();
 void invalidateCache();
 std::uint64_t cacheGeneration();
 std::uint64_t directOpenCount();

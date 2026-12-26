@@ -412,9 +412,9 @@ bool ExecutableComparePage::restoreState(const QJsonObject& state, QString* erro
 
 void ExecutableComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧 PE 文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("executable")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧 PE 文件"), leftEdit_->text(), rightEdit_->text(),
+        QStringLiteral("executable"), formatregistry::fileDialogFilter(QStringLiteral("executable")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
@@ -430,9 +430,9 @@ void ExecutableComparePage::swapSides()
 
 void ExecutableComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧 PE 文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("executable")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧 PE 文件"), rightEdit_->text(), leftEdit_->text(),
+        QStringLiteral("executable"), formatregistry::fileDialogFilter(QStringLiteral("executable")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();

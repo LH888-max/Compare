@@ -467,8 +467,9 @@ bool RegistryComparePage::restoreState(const QJsonObject& state, QString* error)
 
 void RegistryComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧注册表导出"), QString(), formatregistry::fileDialogFilter(QStringLiteral("registry")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧注册表导出"), leftEdit_->text(), rightEdit_->text(),
+        QStringLiteral("registry"), formatregistry::fileDialogFilter(QStringLiteral("registry")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
@@ -477,8 +478,9 @@ void RegistryComparePage::browseLeft()
 
 void RegistryComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧注册表导出"), QString(), formatregistry::fileDialogFilter(QStringLiteral("registry")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧注册表导出"), rightEdit_->text(), leftEdit_->text(),
+        QStringLiteral("registry"), formatregistry::fileDialogFilter(QStringLiteral("registry")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
@@ -487,8 +489,8 @@ void RegistryComparePage::browseRight()
 
 void RegistryComparePage::browseTemporaryDirectory()
 {
-    const QString path = QFileDialog::getExistingDirectory(
-        this, text("选择外部排序临时目录"), temporaryEdit_->text());
+    const QString path = workflowux::browseExistingDirectory(
+        this, text("选择外部排序临时目录"), temporaryEdit_->text(), leftEdit_->text(), QStringLiteral("registry_temp"));
     if (!path.isEmpty()) temporaryEdit_->setText(path);
 }
 

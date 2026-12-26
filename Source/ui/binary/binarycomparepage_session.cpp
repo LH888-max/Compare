@@ -166,14 +166,16 @@ void BinaryComparePage::dropFiles(const QStringList& paths, std::optional<bool> 
 void BinaryComparePage::browseLeftFile()
 {
     if (ui_.leftHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, text("左侧"))) return;
-    const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文件 A"));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧文件 A"), ui_.leftFileEdit->text(), ui_.rightFileEdit->text(), QStringLiteral("binary"));
     if (!path.isEmpty()) { ui_.leftFileEdit->setText(path); refreshBinary(true); }
 }
 
 void BinaryComparePage::browseRightFile()
 {
     if (ui_.rightHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, text("右侧"))) return;
-    const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文件 B"));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧文件 B"), ui_.rightFileEdit->text(), ui_.leftFileEdit->text(), QStringLiteral("binary"));
     if (!path.isEmpty()) { ui_.rightFileEdit->setText(path); refreshBinary(true); }
 }
 

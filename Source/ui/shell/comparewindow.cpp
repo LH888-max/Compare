@@ -134,6 +134,7 @@ CompareWindow::CompareWindow(QWidget* parent)
     }
     syncMenus();
     showWorkbench();
+    QTimer::singleShot(0, store_, &TabSessionStore::prefetchSavedSessionMetaAsync);
     if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
         const QByteArray savedGeo = settingsstore::readMainWindowGeometry();
         if (!savedGeo.isEmpty() && restoreGeometry(savedGeo)) {
