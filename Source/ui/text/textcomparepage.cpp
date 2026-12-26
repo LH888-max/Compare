@@ -573,8 +573,8 @@ bool TextComparePage::hasUnsavedChanges() const { return edit_->hasInlineChanges
 bool TextComparePage::canPrint() const { return !isComparisonRunning() && comparisonAvailable_; }
 void TextComparePage::recompare() { if (canRecompare()) acts_.recompare->trigger(); }
 void TextComparePage::cancelCompare() { requestCancel(); }
-void TextComparePage::refreshViewportHighlights() { if (previewDocumentsLoaded_ && !differences_.isEmpty() && !edit_->applyingInlineDocument()) applyDifferenceHighlights(currentDifference_, false); }
-void TextComparePage::scheduleWrapHeightSync() { if (!wrapSyncTimer_) return; if (!acts_.wordWrap || !acts_.wordWrap->isChecked()) { wrapSyncTimer_->stop(); visual_->syncSoftWrapHeights(); } else wrapSyncTimer_->start(0); }
+void TextComparePage::refreshViewportHighlights() { if (previewDocumentsLoaded_ && !differences_.isEmpty() && !edit_->applyingInlineDocument()) applyDifferenceHighlights(currentDifference_, false); if (acts_.wordWrap && acts_.wordWrap->isChecked()) scheduleWrapHeightSync(); }
+void TextComparePage::scheduleWrapHeightSync() { if (!wrapSyncTimer_) return; if (!acts_.wordWrap || !acts_.wordWrap->isChecked()) { wrapSyncTimer_->stop(); visual_->syncSoftWrapHeights(); } else wrapSyncTimer_->start(16); }
 
 void TextComparePage::requestCancel()
 {
@@ -725,7 +725,7 @@ void TextComparePage::startCompare()
     comparisonStateLabel_->setText(text("扫描中")); editModeLabel_->setText(text("只读")); loadTimeLabel_->setText(text("用时 0.0 秒"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     setRunning(true);
-    taskRunner_->startCompare(lp, rp, opts);
+    taskRunner_->startCompare(lp, rp, opts, edit_->encodingOverride(false), edit_->encodingOverride(true));
 }
 
 void TextComparePage::comparisonFailed(const QString& err) { visual_->updateTaskStopped(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, false, err, taskRunner_->elapsedSeconds()); differencePositionLabel_->setText(text("比较失败")); workflowux::setRetryState(startButton_, text("重新比较"), true); }
@@ -805,6 +805,35 @@ bool TextComparePage::loadPreviewDocuments(bool deferPopulateIfEditable, bool* d
     visual_->setRulerFormats(textsessioncodec::rulerFormatText(pathText(leftEdit_).trimmed(), edit_->encodingOverride(false)),
                              textsessioncodec::rulerFormatText(pathText(rightEdit_).trimmed(), edit_->encodingOverride(true)));
     differenceBlockA_.fill(-1, differences_.size()); differenceBlockB_.fill(-1, differences_.size());
+    TextCompareTaskRunner::PreparedPreview prepared;
+    if (taskRunner_->takePreparedPreview(&prepared)) {
+        edit_->leftSnapshot() = std::move(prepared.leftSnap);
+        edit_->rightSnapshot() = std::move(prepared.rightSnap);
+        edit_->setPreviewReadOnlyFallback(prepared.readOnlyFallback);
+        structured_->applyPreprocessed(prepared.activeFormat, prepared.normalizedLeft, prepared.normalizedRight);
+        structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
+        const bool shouldDeferAutoLive = deferPopulateIfEditable
+            && !edit_->previewReadOnlyFallback()
+            && structured_->activeFormat() == textcompare::StructuredFormat::None;
+        if (shouldDeferAutoLive) {
+            if (deferredForAutoLive) *deferredForAutoLive = true;
+            visual_->invalidateInlineDiffCache();
+            return true;
+        }
+        if (prepared.hasAligned) {
+            visual_->applyPrecomputedAlignedPreview(
+                prepared.displayLeft, prepared.displayRight,
+                prepared.aligned, prepared.diffBlockA, prepared.diffBlockB,
+                differences_, &differenceBlockA_, &differenceBlockB_);
+        } else {
+            const bool disableAlignedPlaceholders = maxDifferencesReached_
+                || comparedOptions_.alignMode == textcompare::AlignMode::Unsorted;
+            visual_->populateAlignedPreview(
+                prepared.displayLeft, prepared.displayRight, differences_,
+                disableAlignedPlaceholders, &differenceBlockA_, &differenceBlockB_);
+        }
+        return true;
+    }
     const QFileInfo li(comparedLeftPath_), ri(comparedRightPath_);
     if (!li.exists() || !ri.exists() || li.size() < 0 || ri.size() < 0
         || static_cast<quint64>(li.size()) + static_cast<quint64>(ri.size()) > textsessioncodec::kMaximumPreviewBytes) {

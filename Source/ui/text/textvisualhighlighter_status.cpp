@@ -130,6 +130,32 @@ void TextVisualHighlighter::populateAlignedPreview(
     invalidateInlineDiffCache();
 }
 
+void TextVisualHighlighter::applyPrecomputedAlignedPreview(
+    const QString& displayLeft,
+    const QString& displayRight,
+    const AlignedTextPreview& aligned,
+    const QVector<int>& preBlockA,
+    const QVector<int>& preBlockB,
+    const QVector<textcompare::TextDifference>& differences,
+    QVector<int>* blockA,
+    QVector<int>* blockB)
+{
+    if (aligned.valid && preBlockA.size() == differences.size() && preBlockB.size() == differences.size()) {
+        w_.leftPreview->setPlainText(aligned.textA);
+        w_.rightPreview->setPlainText(aligned.textB);
+        w_.leftPreview->setSourceLines(aligned.linesA);
+        w_.rightPreview->setSourceLines(aligned.linesB);
+        *blockA = preBlockA;
+        *blockB = preBlockB;
+        invalidateInlineDiffCache();
+        return;
+    }
+    w_.leftPreview->setPlainText(displayLeft);
+    w_.rightPreview->setPlainText(displayRight);
+    mapDiffLinear(differences, blockA, blockB);
+    invalidateInlineDiffCache();
+}
+
 void TextVisualHighlighter::updateComparisonStatus(QLabel* iconLabel,
                                                    QLabel* statusLabel,
                                                    QLabel* stateLabel,

@@ -170,6 +170,29 @@ void synchronizeWrappedPair(QPlainTextEdit* left,
     const qreal leftW = (std::max)(16.0, static_cast<qreal>(left->viewport()->width()) - 8.0);
     const qreal rightW = (std::max)(16.0, static_cast<qreal>(right->viewport()->width()) - 8.0);
     const qreal avgW = (std::max)(1.0, static_cast<qreal>(left->fontMetrics().horizontalAdvance(QLatin1Char('M'))));
+    const int charsPerLineL = (std::max)(1, static_cast<int>(leftW / avgW));
+    const int charsPerLineR = (std::max)(1, static_cast<int>(rightW / avgW));
+
+    // Viewport-lazy wrap sync: shape exact QTextLayout only within the visible window + buffer
+    // for large documents (>600 blocks), using fast O(1) width estimation outside the viewport.
+    constexpr int kExactLayoutFullThreshold = 600;
+    int exactStart = 0;
+    int exactEnd = limit;
+    if (limit > kExactLayoutFullThreshold) {
+        int anchorBlock = 0;
+        if (const QScrollBar* sb = left->verticalScrollBar()) {
+            const int mapped = leftLayout->blockForVisualLine(sb->value());
+            anchorBlock = (mapped >= 0) ? mapped : qBound(0, sb->value(), (std::max)(0, limit - 1));
+        }
+        const int lineH = (std::max)(1, left->fontMetrics().lineSpacing());
+        const int visRows = (std::max)(24, left->viewport()->height() / lineH + 16);
+        exactStart = (std::max)(0, anchorBlock - 64);
+        exactEnd = (std::min)(limit, anchorBlock + visRows + 128);
+    }
+    const auto fastEstimateLines = [](const QTextBlock& blk, int charsPerLine) -> int {
+        const int len = (std::max)(0, blk.length() - 1);
+        return len <= charsPerLine ? 1 : (len + charsPerLine - 1) / charsPerLine;
+    };
 
     QTextBlock bL = left->document()->firstBlock();
     QTextBlock bR = right->document()->firstBlock();
@@ -179,8 +202,13 @@ void synchronizeWrappedPair(QPlainTextEdit* left,
         prefixLeft[i] = accL;
         prefixRight[i] = accR;
         if (bL.isVisible() && bR.isVisible()) {
-            const int linesL = wrappedLineCountForBlock(left, bL, leftW, avgW);
-            const int linesR = wrappedLineCountForBlock(right, bR, rightW, avgW);
+            const bool exact = (i >= exactStart && i < exactEnd);
+            const int linesL = exact
+                ? wrappedLineCountForBlock(left, bL, leftW, avgW)
+                : fastEstimateLines(bL, charsPerLineL);
+            const int linesR = exact
+                ? wrappedLineCountForBlock(right, bR, rightW, avgW)
+                : fastEstimateLines(bR, charsPerLineR);
             const int target = (std::max)(linesL, linesR);
             extraLeft[i] = (std::max)(0, target - linesL);
             extraRight[i] = (std::max)(0, target - linesR);

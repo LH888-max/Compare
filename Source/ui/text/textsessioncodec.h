@@ -20,8 +20,6 @@ class ShellStatus;
 using TextManualAlignment = textcompare::ManualAlignment;
 
 struct AlignedTextPreview {
-    QStringList displayA;
-    QStringList displayB;
     QString textA;
     QString textB;
     QVector<quint64> linesA;

@@ -23,6 +23,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
+#include <QPointer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -359,27 +360,56 @@ void TextMergePage::setRunning(bool running)
 void TextMergePage::loadSourcePreview(const QString& path, MergeCodeEdit* preview)
 {
     const int slot = (preview == basePreview_) ? 0 : (preview == leftPreview_ ? 1 : (preview == rightPreview_ ? 2 : -1));
-    if (slot >= 0 && previewHosts_[slot] && previewHosts_[slot]->isRunning()) previewHosts_[slot]->cancelAndWait();
+    quint64 gen = 0;
+    if (slot >= 0) {
+        gen = ++previewGen_[slot];
+        pendingPreviewPaths_[slot].clear();
+    }
     preview->clear();
     preview->setLineDiffTags({});
     preview->clearActiveHighlight();
     preview->clearSearchHighlight();
-    if (path.trimmed().isEmpty()) { visual_->setSourceSyntaxPath(slot, QString(), 0); return; }
+    if (path.trimmed().isEmpty()) {
+        if (slot >= 0 && previewHosts_[slot] && previewHosts_[slot]->isRunning()) {
+            previewHosts_[slot]->requestCancel();
+        }
+        visual_->setSourceSyntaxPath(slot, QString(), 0);
+        return;
+    }
     QFileInfo info(path);
     if (!info.exists() || !info.isFile()) {
+        if (slot >= 0 && previewHosts_[slot] && previewHosts_[slot]->isRunning()) {
+            previewHosts_[slot]->requestCancel();
+        }
         visual_->setSourceSyntaxPath(slot, QString(), 0);
         preview->setPlainText(text("无法读取预览"));
         return;
     }
-    constexpr qint64 kAsyncPreviewThresholdBytes = 4ll * 1024ll * 1024ll;
+    constexpr qint64 kAsyncPreviewThresholdBytes = 64ll * 1024ll;
     visual_->setSourceSyntaxPath(slot, path, info.size());
     if (info.size() <= kAsyncPreviewThresholdBytes || slot < 0 || !previewHosts_[slot]) {
+        if (slot >= 0 && previewHosts_[slot] && previewHosts_[slot]->isRunning()) {
+            previewHosts_[slot]->requestCancel();
+        }
         bool ok = false;
         preview->setPlainText(TextMergeStateController::decodeSourcePreviewFile(path, &ok));
         return;
     }
     preview->setPlainText(text("正在后台加载预览…"));
+    if (previewHosts_[slot]->isRunning()) {
+        pendingPreviewPaths_[slot] = path;
+        previewHosts_[slot]->requestCancel();
+        return;
+    }
+    launchSourcePreviewWorker(slot, gen, path, preview);
+}
+
+void TextMergePage::launchSourcePreviewWorker(int slot, quint64 gen, const QString& path, MergeCodeEdit* preview)
+{
+    if (slot < 0 || slot >= 3 || !previewHosts_[slot] || !preview) return;
     auto contentBox = std::make_shared<QString>();
+    QPointer<TextMergePage> self(this);
+    QPointer<MergeCodeEdit> previewPtr(preview);
     previewHosts_[slot]->start(
         [path, contentBox](const std::atomic_bool& canceled,
                            const comparetask::AsyncTaskHost::ProgressReporter&) {
@@ -391,14 +421,21 @@ void TextMergePage::loadSourcePreview(const QString& path, MergeCodeEdit* previe
             out.canceled = canceled.load(std::memory_order_acquire);
             return out;
         },
-        [this, preview, path, contentBox](const comparetask::AsyncTaskOutcome& out) {
-            if (out.canceled) return;
-            const QString currentPath = (preview == basePreview_) ? baseEdit_->text().trimmed()
-                : (preview == leftPreview_ ? leftEdit_->text().trimmed() : rightEdit_->text().trimmed());
+        [self, slot, gen, previewPtr, path, contentBox](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            if (!self->pendingPreviewPaths_[slot].isEmpty()) {
+                const QString nextPath = self->pendingPreviewPaths_[slot];
+                self->pendingPreviewPaths_[slot].clear();
+                self->launchSourcePreviewWorker(slot, self->previewGen_[slot], nextPath, previewPtr);
+                return;
+            }
+            if (out.canceled || gen != self->previewGen_[slot] || !previewPtr) return;
+            const QString currentPath = (previewPtr == self->basePreview_) ? self->baseEdit_->text().trimmed()
+                : (previewPtr == self->leftPreview_ ? self->leftEdit_->text().trimmed() : self->rightEdit_->text().trimmed());
             if (currentPath != path.trimmed()) return;
-            preview->setPlainText(*contentBox);
-            visual_->rebuildSourceDiffTags(*state_);
-            visual_->updateAnchorMarks(*state_, this);
+            previewPtr->setPlainText(*contentBox);
+            self->visual_->rebuildSourceDiffTags(*self->state_);
+            self->visual_->updateAnchorMarks(*self->state_, self);
         });
 }
 

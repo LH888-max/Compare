@@ -22,6 +22,7 @@ class TextAlignController;
 class TextDiffGutter;
 class TextPreviewEdit;
 class TextSyntaxHighlighter;
+struct AlignedTextPreview;
 
 struct TextVisualWidgets {
     TextPreviewEdit* leftPreview = nullptr;
@@ -158,6 +159,14 @@ public:
                                 bool maxDifferencesReached,
                                 QVector<int>* blockA,
                                 QVector<int>* blockB);
+    void applyPrecomputedAlignedPreview(const QString& displayLeft,
+                                        const QString& displayRight,
+                                        const AlignedTextPreview& aligned,
+                                        const QVector<int>& preBlockA,
+                                        const QVector<int>& preBlockB,
+                                        const QVector<textcompare::TextDifference>& differences,
+                                        QVector<int>* blockA,
+                                        QVector<int>* blockB);
     void updateComparisonStatus(QLabel* iconLabel,
                                 QLabel* statusLabel,
                                 QLabel* stateLabel,

@@ -3,6 +3,8 @@
 
 #include "asynctaskhost.h"
 #include "textcomparer.h"
+#include "texteditfile.h"
+#include "textsessioncodec.h"
 #include "texttask.h"
 #include "textwindowreader.h"
 
@@ -10,6 +12,7 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
+#include <memory>
 
 class DiffOverviewWidget;
 class TextPreviewEdit;
@@ -30,9 +33,28 @@ public:
     void setSessionId(const QString& sessionId) { taskSessionId_ = sessionId; }
     double elapsedSeconds() const;
 
+    struct PreparedPreview {
+        bool valid = false;
+        bool readOnlyFallback = false;
+        bool hasAligned = false;
+        textedit::TextDocumentSnapshot leftSnap;
+        textedit::TextDocumentSnapshot rightSnap;
+        textcompare::StructuredFormat activeFormat = textcompare::StructuredFormat::None;
+        QString normalizedLeft;
+        QString normalizedRight;
+        QString displayLeft;
+        QString displayRight;
+        AlignedTextPreview aligned;
+        QVector<int> diffBlockA;
+        QVector<int> diffBlockB;
+    };
+
     void startCompare(const QString& leftPath,
                       const QString& rightPath,
-                      const textcompare::TextCompareOptions& options);
+                      const textcompare::TextCompareOptions& options,
+                      const QString& leftEncodingOverride = QString(),
+                      const QString& rightEncodingOverride = QString());
+    bool takePreparedPreview(PreparedPreview* out);
     void requestCancel();
     void cancelAndWait();
     void handleTaskState(const QString& taskId,
@@ -116,6 +138,7 @@ private:
     PendingLargeWindow pendingLargeWindow_;
     int largeWindowTargetBlockA_ = -1;
     int largeWindowTargetBlockB_ = -1;
+    std::shared_ptr<PreparedPreview> lastPreparedPreview_;
 };
 
 #endif // TEXTCOMPARETASKRUNNER_H

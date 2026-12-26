@@ -180,6 +180,7 @@ private:
     bool shouldAutoRunMerge() const;
     void scheduleAutoMerge();
     void loadSourcePreview(const QString& path, MergeCodeEdit* preview);
+    void launchSourcePreviewWorker(int slot, quint64 gen, const QString& path, MergeCodeEdit* preview);
     void updatePathLayout();
     void rebuildConflictTable();
     void updateConflictControls();
@@ -258,6 +259,8 @@ private:
     QTimer* outputEditSyncTimer_ = nullptr;
     comparetask::AsyncTaskHost* taskHost_ = nullptr;
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
+    quint64 previewGen_[3] = {0, 0, 0};
+    QString pendingPreviewPaths_[3];
     bool restoring_ = false;
     bool autoMergeScheduled_ = false;
     bool pathFieldsPlaced_ = false;

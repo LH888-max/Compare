@@ -90,13 +90,29 @@ bool TextComparePage::loadInlineDocumentsWithUi()
 {
     QString st; if (!edit_->loadInlineDocuments(this, comparedLeftPath_, comparedRightPath_, &st)) { statusLabel_->setText(st); return false; }
     edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); alignController_->reset();
+    const auto fullRes = textcompare::compareTextContents(edit_->leftSnapshot().text, edit_->rightSnapshot().text, comparedOptions_);
+    if (!fullRes.ok) { statusLabel_->setText(fullRes.error); return false; }
+    const bool allowPh = !fullRes.maxDifferencesReached
+        && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
     edit_->setApplyingInlineDocument(true);
-    leftPreview_->setPlainText(edit_->leftSnapshot().text); rightPreview_->setPlainText(edit_->rightSnapshot().text);
-    leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false);
     edit_->enterInlineBuffers(this, editButton_, startButton_);
-    alignController_->setActive(true); alignController_->syncLinearFromEditors(true);
-    edit_->setApplyingInlineDocument(false); previewFilter_ = 0; setInlineDirty(); setRunning(false);
-    runInlineRecompare(true, true, false); return true;
+    alignController_->setActive(true);
+    const auto aligned = alignController_->applyCompareResultFromTexts(
+        edit_->leftSnapshot().text, edit_->rightSnapshot().text, fullRes, allowPh, true, true);
+    alignController_->syncIncrementalBaseline(alignController_->realText(false), alignController_->realText(true), comparedOptions_, fullRes);
+    leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false);
+    edit_->setApplyingInlineDocument(false);
+    differencesFound_ = fullRes.progress.differencesFound; maxDifferencesReached_ = fullRes.maxDifferencesReached;
+    comparisonAvailable_ = true; previewDocumentsLoaded_ = true; currentDifference_ = -1;
+    model_->setRows(fullRes.differences); differenceBlockA_ = aligned.diffBlocksA; differenceBlockB_ = aligned.diffBlocksB;
+    updateInlineOverview(); gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
+    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
+    previewFilter_ = 0; applyPreviewFilter(0); visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
+    showDifferencePreview(differences_.isEmpty() ? -1 : 0, true); scheduleWrapHeightSync(); progressBar_->setValue(1000);
+    visual_->updateInlineStatus(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, fullRes.equal, fullRes.progress.differencesFound, fullRes.differences);
+    setInlineDirty(); setRunning(false);
+    return true;
 }
 void TextComparePage::leaveInline() { inlineRecompareTimer_->stop(); edit_->leaveInlineBuffers(this, editButton_, startButton_); setInlineDirty(); setRunning(false); }
 void TextComparePage::openPair(const QString& lp, const QString& rp) { if (isComparisonRunning()) return; leaveInline(); leftPreview_->setEmptySide(false); rightPreview_->setEmptySide(false); setInputPath(false, lp); setInputPath(true, rp); startCompare(); }
@@ -153,20 +169,27 @@ bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool
     quint64 ob = edit_->inlineEditing() ? static_cast<quint64>(alignController_->realText(!rightSide).toUtf8().size()) : (op.isEmpty() ? 0 : static_cast<quint64>(QFileInfo(op).size()));
     if (nb + ob > textsessioncodec::kMaximumPreviewBytes) { statusLabel_->setText(text("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限。")); return false; }
     textedit::TextDocumentSnapshot otherLoaded; bool loadDisk = !edit_->inlineEditing() && !op.isEmpty();
-    if (loadDisk) { QString err; if (!textedit::loadTextDocument(op, textsessioncodec::kMaximumPreviewBytes, &otherLoaded, &err)) { statusLabel_->setText(err); return false; } }
+    if (loadDisk) {
+        QString err; if (!textedit::loadTextDocument(op, textsessioncodec::kMaximumPreviewBytes, &otherLoaded, &err)) { statusLabel_->setText(err); return false; }
+        bool otherTrunc = false;
+        const QString safeOther = textsessioncodec::truncateLongLinesForPreview(otherLoaded.text, &otherTrunc);
+        if (otherTrunc) { otherLoaded.text = safeOther; otherLoaded.path.clear(); }
+    }
+    bool clipTrunc = false;
+    const QString safeContent = textsessioncodec::truncateLongLinesForPreview(content, &clipTrunc);
     edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); alignController_->cancelAsyncRecompare();
     const QString preservedReal = edit_->inlineEditing() ? alignController_->realText(!rightSide) : QString();
     const bool preservedMod = edit_->inlineEditing() && (rightSide ? leftPreview_ : rightPreview_)->document()->isModified();
     edit_->setApplyingInlineDocument(true);
     if (!edit_->inlineEditing()) {
-        if (loadDisk) { (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()) = otherLoaded; (rightSide ? comparedLeftPath_ : comparedRightPath_) = op; (rightSide ? leftPreview_ : rightPreview_)->setPlainText(otherLoaded.text); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(false); }
+        if (loadDisk) { (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()) = otherLoaded; (rightSide ? comparedLeftPath_ : comparedRightPath_) = otherLoaded.path; (rightSide ? leftPreview_ : rightPreview_)->setPlainText(otherLoaded.text); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(false); }
         else { (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()) = {}; (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()).lineEnding = "\n"; (rightSide ? comparedLeftPath_ : comparedRightPath_).clear(); (rightSide ? leftPreview_ : rightPreview_)->clear(); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(false); }
         edit_->enterInlineBuffers(this, editButton_, startButton_);
     } else { (rightSide ? leftPreview_ : rightPreview_)->setPlainText(preservedReal); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(preservedMod); }
-    textedit::TextDocumentSnapshot snap; snap.text = content; snap.lineEnding = "\n"; snap.size = static_cast<qint64>(nb); snap.encoding = textcodec::Encoding::Utf8;
+    textedit::TextDocumentSnapshot snap; snap.text = safeContent; snap.lineEnding = "\n"; snap.size = static_cast<qint64>(nb); snap.encoding = textcodec::Encoding::Utf8;
     (rightSide ? edit_->rightSnapshot() : edit_->leftSnapshot()) = snap; (rightSide ? comparedRightPath_ : comparedLeftPath_).clear();
-    setPathText(rightSide ? rightEdit_ : leftEdit_, {}); (rightSide ? rightPreview_ : leftPreview_)->setPlainText(content); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false);
-    (rightSide ? rightMetadataLabel_ : leftMetadataLabel_)->setText(textsessioncodec::bufferMetaText(content, fromClipboard));
+    setPathText(rightSide ? rightEdit_ : leftEdit_, {}); (rightSide ? rightPreview_ : leftPreview_)->setPlainText(safeContent); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false);
+    (rightSide ? rightMetadataLabel_ : leftMetadataLabel_)->setText(textsessioncodec::bufferMetaText(safeContent, fromClipboard));
     alignController_->setActive(true); alignController_->syncLinearFromEditors(true); edit_->setApplyingInlineDocument(false);
     setProperty("textClipboardMode", true); previewFilter_ = 0; setInlineDirty(); setRunning(false);
     runInlineRecompare(true, !preservedMod, false); return true;

@@ -914,8 +914,13 @@ int main(int argc, char* argv[])
         failures += !require(writeFile(bigPath, bigData), "over-1MiB fixture should be written");
         TextMergePage bigDlg(QString(), bigPath, bigPath);
         bigDlg.show();
-        app.processEvents();
         auto* bigLeftEd = bigDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
+        timer.restart();
+        while (timer.elapsed() < 5000
+               && (!bigLeftEd || !bigLeftEd->toPlainText().contains(QStringLiteral("TAIL_MARKER_BEYOND_1MIB")))) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
         const QString bigText = bigLeftEd ? bigLeftEd->toPlainText() : QString();
         failures += !require(bigText.contains(QStringLiteral("TAIL_MARKER_BEYOND_1MIB"))
                              && !bigText.contains(QStringLiteral("1 MiB")),
