@@ -584,18 +584,25 @@ void TextVisualHighlighter::applyDifferenceHighlights(
         int visFA = 0, visLA = -1, visFB = 0, visLB = -1;
         const bool hasVisA = w_.leftPreview->visibleBlockRange(&visFA, &visLA);
         const bool hasVisB = w_.rightPreview->visibleBlockRange(&visFB, &visLB);
+        constexpr int kViewportBufferLines = 24;
         QSet<QPair<int, int>> seenBlocks;
         for (int i = 0; i < differences.size(); ++i) {
             const auto& d = differences.at(i);
+            const int bA = blockA.value(i, -1), bB = blockB.value(i, -1);
+            const bool isCur = (i == row);
+            const bool inVisA = !hasVisA || (bA >= visFA - kViewportBufferLines && bA <= visLA + kViewportBufferLines);
+            const bool inVisB = !hasVisB || (bB >= visFB - kViewportBufferLines && bB <= visLB + kViewportBufferLines);
+            if (!isCur && !inVisA && !inVisB) {
+                continue;
+            }
             const QColor bg = lineBgForDiff(d);
             const QColor fg;
-            const int bA = blockA.value(i, -1), bB = blockB.value(i, -1);
             const QPair<int, int> key(bA, bB);
             const bool dup = seenBlocks.contains(key);
             if (!dup) {
                 seenBlocks.insert(key);
-                addLineSel(w_.leftPreview, bA, bg, fg, d.lineA == 0, &leftSels);
-                addLineSel(w_.rightPreview, bB, bg, fg, d.lineB == 0, &rightSels);
+                if (isCur || inVisA) addLineSel(w_.leftPreview, bA, bg, fg, d.lineA == 0, &leftSels);
+                if (isCur || inVisB) addLineSel(w_.rightPreview, bB, bg, fg, d.lineB == 0, &rightSels);
             }
             if (d.kind != textcompare::Modified) {
                 if (d.moved && d.movedModified && d.movedPairLine > 0) {
@@ -627,11 +634,10 @@ void TextVisualHighlighter::applyDifferenceHighlights(
                 }
                 continue;
             }
-            const bool isCur = (i == row);
             if (dup && !isCur) continue;
-            const bool inVisA = hasVisA && bA >= visFA - 4 && bA <= visLA + 4;
-            const bool inVisB = hasVisB && bB >= visFB - 4 && bB <= visLB + 4;
-            if (!isCur && !inVisA && !inVisB) continue;
+            const bool inInlineVisA = hasVisA && bA >= visFA - 4 && bA <= visLA + 4;
+            const bool inInlineVisB = hasVisB && bB >= visFB - 4 && bB <= visLB + 4;
+            if (!isCur && !inInlineVisA && !inInlineVisB) continue;
             if (!isCur && inlineHighlightedRows >= kMaxVisibleInlineRows) continue;
             const QTextBlock lb = w_.leftPreview->document()->findBlockByNumber(bA);
             const QTextBlock rb = w_.rightPreview->document()->findBlockByNumber(bB);

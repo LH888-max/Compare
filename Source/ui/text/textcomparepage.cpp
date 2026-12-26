@@ -510,15 +510,28 @@ TextComparePage::TextComparePage(const QString& leftPath,
         this,
         [this](bool rep) { edit_->showFindBar(rep); },
         [this](bool back) { if (findBar_->isVisible() && !findBar_->needle().isEmpty()) edit_->runFind(back); else edit_->showFindBar(false); },
-        [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
-        [this]() {
-            if (edit_->manualAlignmentPending()) { edit_->cancelPendingManualAlignment(); syncAlign(); statusLabel_->setText(text("已取消手动对齐。")); return; }
-            if (findBar_->isVisible()) { findBar_->closeBar(); return; }
-            if (advancedButton_->isChecked()) advancedButton_->setChecked(false);
-        });
+        [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); });
 
     workflowux::configureExport(exportButton_, text("当前文本差异及完整比较结果"));
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_, previousDifferenceButton_, nextDifferenceButton_);
+    workflowux::installStandardShortcuts(
+        this, startButton_, cancelButton_, previousDifferenceButton_, nextDifferenceButton_,
+        [this]() {
+            if (edit_->manualAlignmentPending()) {
+                edit_->cancelPendingManualAlignment();
+                syncAlign();
+                statusLabel_->setText(text("已取消手动对齐。"));
+                return true;
+            }
+            if (findBar_->isVisible()) {
+                findBar_->closeBar();
+                return true;
+            }
+            if (advancedButton_->isChecked()) {
+                advancedButton_->setChecked(false);
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {leftPreview_, rightPreview_, vw.detailAlignView});
     textcomparewidgets::installShellActionTags(tbBtns, acts_.recompare, acts_.swap, acts_.prevDiff, acts_.nextDiff, acts_.filter);
     leftLineDetailLabel_->setText(text("» -")); rightLineDetailLabel_->setText(text("» -"));
@@ -560,8 +573,8 @@ bool TextComparePage::hasUnsavedChanges() const { return edit_->hasInlineChanges
 bool TextComparePage::canPrint() const { return !isComparisonRunning() && comparisonAvailable_; }
 void TextComparePage::recompare() { if (canRecompare()) acts_.recompare->trigger(); }
 void TextComparePage::cancelCompare() { requestCancel(); }
-void TextComparePage::refreshViewportHighlights() { if (previewDocumentsLoaded_ && !differences_.isEmpty() && !edit_->applyingInlineDocument()) applyDifferenceHighlights(currentDifference_, false); }
-void TextComparePage::scheduleWrapHeightSync() { if (!wrapSyncTimer_) return; if (!acts_.wordWrap || !acts_.wordWrap->isChecked()) { wrapSyncTimer_->stop(); visual_->syncSoftWrapHeights(); } else wrapSyncTimer_->start(0); }
+void TextComparePage::refreshViewportHighlights() { if (previewDocumentsLoaded_ && !differences_.isEmpty() && !edit_->applyingInlineDocument()) applyDifferenceHighlights(currentDifference_, false); if (acts_.wordWrap && acts_.wordWrap->isChecked()) scheduleWrapHeightSync(); }
+void TextComparePage::scheduleWrapHeightSync() { if (!wrapSyncTimer_) return; if (!acts_.wordWrap || !acts_.wordWrap->isChecked()) { wrapSyncTimer_->stop(); visual_->syncSoftWrapHeights(); } else wrapSyncTimer_->start(16); }
 
 void TextComparePage::requestCancel()
 {
@@ -697,22 +710,31 @@ void TextComparePage::startCompare()
     edit_->maybeClearAlignForCompare(); syncAlign(); rememberCurrentPaths();
     const auto opts = currentOptions();
     advancedButton_->setChecked(false);
+    const bool sameFiles = (lp == comparedLeftPath_ && rp == comparedRightPath_ && previewDocumentsLoaded_);
+    setProperty("bfcSameFileRecompare", sameFiles);
+    setProperty("bfcSavedScroll", (sameFiles && leftPreview_->verticalScrollBar()) ? leftPreview_->verticalScrollBar()->value() : 0);
     comparedLeftPath_ = lp; comparedRightPath_ = rp; comparedOptions_ = opts;
     refreshEncodingLabels(); differencesFound_ = 0; maxDifferencesReached_ = false;
     model_->setRows({}); differenceBlockA_.clear(); differenceBlockB_.clear();
-    visual_->setOverviewUsesPreviewLines(false); overview_->clearDifferences();
-    if (leftMinimap_) leftMinimap_->clearDifferences();
-    if (rightMinimap_) rightMinimap_->clearDifferences();
-    gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    visual_->setOverviewUsesPreviewLines(false);
+    if (!sameFiles) {
+        overview_->clearDifferences();
+        if (leftMinimap_) leftMinimap_->clearDifferences();
+        if (rightMinimap_) rightMinimap_->clearDifferences();
+        gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    }
     taskRunner_->cancelLargeFileWindow(); visual_->invalidateInlineDiffCache();
     edit_->setInlineRecomparePending(false); comparisonAvailable_ = false; previewDocumentsLoaded_ = false;
-    currentDifference_ = -1; differenceListButton_->setChecked(false); showDifferencePreview(-1);
+    currentDifference_ = -1; differenceListButton_->setChecked(false);
+    if (!sameFiles) {
+        showDifferencePreview(-1);
+    }
     progressBar_->setValue(0); statusIconLabel_->hide(); statusLabel_->setText(text("正在流式比较文本..."));
     differencePositionLabel_->setText(text("正在比较"));
     comparisonStateLabel_->setText(text("扫描中")); editModeLabel_->setText(text("只读")); loadTimeLabel_->setText(text("用时 0.0 秒"));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     setRunning(true);
-    taskRunner_->startCompare(lp, rp, opts);
+    taskRunner_->startCompare(lp, rp, opts, edit_->encodingOverride(false), edit_->encodingOverride(true));
 }
 
 void TextComparePage::comparisonFailed(const QString& err) { visual_->updateTaskStopped(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, false, err, taskRunner_->elapsedSeconds()); differencePositionLabel_->setText(text("比较失败")); workflowux::setRetryState(startButton_, text("重新比较"), true); }
@@ -724,17 +746,27 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
 {
     differencesFound_ = diffFound; maxDifferencesReached_ = maxDiffReached; comparisonAvailable_ = true;
     model_->setRows(diffs);
-    previewDocumentsLoaded_ = loadPreviewDocuments();
-    visual_->updateOverviewFromDifferences(differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, comparedLeftPath_, comparedRightPath_);
     const qint64 ls = (std::max)(qint64(0), QFileInfo(comparedLeftPath_).size()), rs = (std::max)(qint64(0), QFileInfo(comparedRightPath_).size());
-    const bool autoLive = previewDocumentsLoaded_ && !edit_->previewReadOnlyFallback() && !maxDiffReached
-        && structured_->activeFormat() == textcompare::StructuredFormat::None
+    const bool canAutoLiveCandidate = !maxDiffReached
         && static_cast<quint64>(ls) + static_cast<quint64>(rs) <= 8ull * 1024ull * 1024ull;
+    bool deferredAutoLive = false;
+    previewDocumentsLoaded_ = loadPreviewDocuments(canAutoLiveCandidate, &deferredAutoLive);
+    const bool autoLive = previewDocumentsLoaded_ && deferredAutoLive;
     if (autoLive) attachAutoLiveEdit(equal);
+    visual_->updateOverviewFromDifferences(differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, comparedLeftPath_, comparedRightPath_);
     if (structured_->isTreeActive() && !structured_->hasDirtySide()) reloadStructuredTree();
     visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_);
+    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
+    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
     showDifferencePreview(differences_.isEmpty() ? -1 : 0);
+    if (property("bfcSameFileRecompare").toBool()) {
+        const int savedScroll = property("bfcSavedScroll").toInt();
+        if (leftPreview_->verticalScrollBar() && savedScroll > 0) {
+            leftPreview_->verticalScrollBar()->setValue(qMin(savedScroll, leftPreview_->verticalScrollBar()->maximum()));
+        }
+        setProperty("bfcSameFileRecompare", false);
+    }
     applyPreviewFilter(previewFilter_); scheduleWrapHeightSync();
     progressBar_->setValue(maxDiffReached && comparedOptions_.stopAfterMaxDifferences ? progressBar_->value() : 1000);
     visual_->updateComparisonStatus(
@@ -781,13 +813,43 @@ void TextComparePage::setRunning(bool running)
     if (wasEn != (acts_.recompare && acts_.recompare->isEnabled())) emit recompareAvailabilityChanged();
 }
 
-bool TextComparePage::loadPreviewDocuments()
+bool TextComparePage::loadPreviewDocuments(bool deferPopulateIfEditable, bool* deferredForAutoLive)
 {
+    if (deferredForAutoLive) *deferredForAutoLive = false;
     edit_->setPreviewReadOnlyFallback(false);
     visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
     visual_->setRulerFormats(textsessioncodec::rulerFormatText(pathText(leftEdit_).trimmed(), edit_->encodingOverride(false)),
                              textsessioncodec::rulerFormatText(pathText(rightEdit_).trimmed(), edit_->encodingOverride(true)));
     differenceBlockA_.fill(-1, differences_.size()); differenceBlockB_.fill(-1, differences_.size());
+    TextCompareTaskRunner::PreparedPreview prepared;
+    if (taskRunner_->takePreparedPreview(&prepared)) {
+        edit_->leftSnapshot() = std::move(prepared.leftSnap);
+        edit_->rightSnapshot() = std::move(prepared.rightSnap);
+        edit_->setPreviewReadOnlyFallback(prepared.readOnlyFallback);
+        structured_->applyPreprocessed(prepared.activeFormat, prepared.normalizedLeft, prepared.normalizedRight);
+        structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
+        const bool shouldDeferAutoLive = deferPopulateIfEditable
+            && !edit_->previewReadOnlyFallback()
+            && structured_->activeFormat() == textcompare::StructuredFormat::None;
+        if (shouldDeferAutoLive) {
+            if (deferredForAutoLive) *deferredForAutoLive = true;
+            visual_->invalidateInlineDiffCache();
+            return true;
+        }
+        if (prepared.hasAligned) {
+            visual_->applyPrecomputedAlignedPreview(
+                prepared.displayLeft, prepared.displayRight,
+                prepared.aligned, prepared.diffBlockA, prepared.diffBlockB,
+                differences_, &differenceBlockA_, &differenceBlockB_);
+        } else {
+            const bool disableAlignedPlaceholders = maxDifferencesReached_
+                || comparedOptions_.alignMode == textcompare::AlignMode::Unsorted;
+            visual_->populateAlignedPreview(
+                prepared.displayLeft, prepared.displayRight, differences_,
+                disableAlignedPlaceholders, &differenceBlockA_, &differenceBlockB_);
+        }
+        return true;
+    }
     const QFileInfo li(comparedLeftPath_), ri(comparedRightPath_);
     if (!li.exists() || !ri.exists() || li.size() < 0 || ri.size() < 0
         || static_cast<quint64>(li.size()) + static_cast<quint64>(ri.size()) > textsessioncodec::kMaximumPreviewBytes) {
@@ -803,6 +865,14 @@ bool TextComparePage::loadPreviewDocuments()
     const QString dR = textsessioncodec::truncateLongLinesForPreview(right.text, &rT);
     if (lT || rT) edit_->setPreviewReadOnlyFallback(true);
     structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
+    const bool shouldDeferAutoLive = deferPopulateIfEditable
+        && !edit_->previewReadOnlyFallback()
+        && structured_->activeFormat() == textcompare::StructuredFormat::None;
+    if (shouldDeferAutoLive) {
+        if (deferredForAutoLive) *deferredForAutoLive = true;
+        visual_->invalidateInlineDiffCache();
+        return true;
+    }
     const bool disableAlignedPlaceholders = maxDifferencesReached_
         || comparedOptions_.alignMode == textcompare::AlignMode::Unsorted;
     visual_->populateAlignedPreview(dL, dR, differences_, disableAlignedPlaceholders, &differenceBlockA_, &differenceBlockB_);
@@ -841,8 +911,6 @@ void TextComparePage::showDifferencePreview(int row, bool moveCursor)
 void TextComparePage::applyDifferenceHighlights(int row, bool moveCursor)
 {
     visual_->applyDifferenceHighlights(row, moveCursor, differences_, differenceBlockA_, differenceBlockB_, comparedOptions_, previewDocumentsLoaded_, edit_->inlineEditing(), isComparisonRunning(), taskRunner_->largeWindowTargetBlockA(), taskRunner_->largeWindowTargetBlockB(), alignController_, &navigatingDifference_);
-    if (leftMinimap_) leftMinimap_->setDifferences(differences_, differenceBlockA_);
-    if (rightMinimap_) rightMinimap_->setDifferences(differences_, differenceBlockB_);
 }
 
 void TextComparePage::applyPreviewFilter(int filter)

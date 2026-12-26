@@ -16,6 +16,7 @@ namespace comparetask {
 class AsyncTaskHost;
 }
 class ArchiveResultModel;
+class ArchiveTreeModel;
 class EmptyStateOverlay;
 class SessionRulesDialog;
 class PairedResultView;
@@ -29,7 +30,7 @@ class QPushButton;
 class QTableView;
 class QTemporaryDir;
 class QToolButton;
-class QTreeWidget;
+class QTreeView;
 
 class ArchiveComparePage : public QWidget, public IWorkflowPage {
     Q_OBJECT
@@ -61,11 +62,7 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override
-    {
-        workflowux::refreshPagePreferences(this);
-        if (!differences_.isEmpty()) rebuildTreeView();
-    }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath,
                           const QString& rightPath,
@@ -139,6 +136,8 @@ private:
     void notifyInputsChanged();
     void setRunning(bool running);
     void populateTable();
+    void initTreeModel();
+    void selectTreeDiffIndex(int diffIdx);
     void rebuildTreeView();
     void setupExtractContextMenus();
     bool selectedArchiveTarget(QString* outPath, bool* outIsDir,
@@ -184,7 +183,8 @@ private:
     QAction* exportAction_;
     QAction* advancedAction_;
     PairedResultView* pairedResults_;
-    QTreeWidget* treeView_;
+    QTreeView* treeView_;
+    ArchiveTreeModel* treeModel_ = nullptr;
     EmptyStateOverlay* treeEmptyOverlay_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     QTableView* table_;

@@ -1,4 +1,5 @@
 #include "textmergestatecontroller.h"
+#include "textsessioncodec.h"
 
 #include <QDir>
 #include <QFile>
@@ -845,6 +846,8 @@ QString TextMergeStateController::decodeSourcePreviewFile(const QString& filePat
     } else {
         content = textcodec::decodePreview(bytes, truncated);
     }
+    bool longLineTrunc = false;
+    content = textsessioncodec::truncateLongLinesForPreview(content, &longLineTrunc);
     if (truncated) {
         content += trUtf8("\n\n—— 文件超过 64 MiB，仅预览前 64 MiB ——");
     }

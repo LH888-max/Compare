@@ -397,21 +397,31 @@ void ExecutableResultModel::sortBuckets()
 {
     const int col = sortColumn_;
     const Qt::SortOrder order = sortOrder_;
-    std::stable_sort(buckets_.begin(), buckets_.end(),
-                     [order](const executablecomparepage_detail::GroupBucket& a,
-                             const executablecomparepage_detail::GroupBucket& b) {
-        const int cmp = QString::localeAwareCompare(a.title, b.title);
-        return order == Qt::AscendingOrder ? cmp < 0 : cmp > 0;
-    });
-    for (auto& bucket : buckets_) {
-        std::stable_sort(bucket.items.begin(), bucket.items.end(),
-                         [col, order](const executablecomparepage_detail::RowItem& a,
-                                      const executablecomparepage_detail::RowItem& b) {
-            const int cmp = QString::localeAwareCompare(
-                displayValue(a, col).toString(),
-                displayValue(b, col).toString());
-            return order == Qt::AscendingOrder ? cmp < 0 : cmp > 0;
+    if (buckets_.size() > 1) {
+        std::stable_sort(buckets_.begin(), buckets_.end(),
+                         [order](const executablecomparepage_detail::GroupBucket& a,
+                                 const executablecomparepage_detail::GroupBucket& b) {
+            const int cmp = QString::localeAwareCompare(a.title, b.title);
+            return order == Qt::AscendingOrder ? (cmp < 0) : (cmp > 0);
         });
+    }
+    for (auto& bucket : buckets_) {
+        if (bucket.items.size() <= 1) continue;
+        QVector<QString> keys;
+        keys.reserve(bucket.items.size());
+        for (const auto& item : std::as_const(bucket.items)) {
+            keys.push_back(displayValue(item, col).toString());
+        }
+        QVector<int> idxOrder(bucket.items.size());
+        for (int i = 0; i < idxOrder.size(); ++i) idxOrder[i] = i;
+        std::stable_sort(idxOrder.begin(), idxOrder.end(), [&](int a, int b) {
+            const int cmp = QString::localeAwareCompare(keys.at(a), keys.at(b));
+            return order == Qt::AscendingOrder ? (cmp < 0) : (cmp > 0);
+        });
+        QVector<executablecomparepage_detail::RowItem> sortedItems;
+        sortedItems.reserve(bucket.items.size());
+        for (int idx : idxOrder) sortedItems.push_back(std::move(bucket.items[idx]));
+        bucket.items = std::move(sortedItems);
     }
 }
 

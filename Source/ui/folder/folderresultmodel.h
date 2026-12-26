@@ -76,9 +76,11 @@ public:
     foldercompare::DirectorySummary directorySummary(const QString& dirPath) const;
 
 private:
-    foldersync::SyncAction effectiveSyncAction(const foldercompare::FolderEntry& entry) const;
-    QVariant value(const foldercompare::FolderEntry& entry, int column) const;
+    foldersync::SyncAction effectiveSyncAction(int entryIndex, const foldercompare::FolderEntry& entry) const;
+    QVariant value(int entryIndex, const foldercompare::FolderEntry& entry, int column) const;
+    void rebuildEntrySyncOverrides();
     static QString parentDir(const QString& relPath);
+    static QString baseNameOf(const QString& path);
     QSet<QString> directoryPaths() const;
     void rebuildRows();
     void appendTree(const QString& parent,
@@ -93,6 +95,7 @@ private:
     QVector<Row> rows_;
     QHash<QString, foldercompare::DirectorySummary> dirSummaries_;
     QHash<QString, foldersync::SyncAction> syncOverrides_;
+    QHash<int, foldersync::SyncAction> entrySyncOverrides_;
     std::function<void(int, bool, const QString&)> inlineRenameHandler_;
     int inlineEditRow_ = -1;
     int inlineEditSide_ = 0;

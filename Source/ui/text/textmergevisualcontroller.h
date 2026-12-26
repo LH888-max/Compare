@@ -14,8 +14,9 @@ class MergeCodeEdit;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
-class QTableWidget;
+class QTableView;
 class QWidget;
+class MergeConflictTableModel;
 class TextFindBar;
 class TextMergeStateController;
 class TextSyntaxHighlighter;
@@ -48,8 +49,10 @@ public:
     void rebuildOutputSectionMetas(const TextMergeStateController& state);
     void updateMergeOverview(const TextMergeStateController& state);
     void updateMergeSummaryLabel(const TextMergeStateController& state);
-    void configureConflictTable(QTableWidget* table) const;
-    void rebuildConflictTable(QTableWidget* table, const TextMergeStateController& state) const;
+    void configureConflictTable(QTableView* table, MergeConflictTableModel* model) const;
+    void rebuildConflictTable(QTableView* table,
+                              MergeConflictTableModel* model,
+                              const TextMergeStateController& state) const;
     void showOutputGutterMenu(QWidget* parent,
                               int sectionIndex,
                               const QPoint& globalPos,

@@ -8,6 +8,9 @@ namespace smoothscroll {
 
 void install(QAbstractScrollArea* area);
 void animateTo(QScrollBar* bar, int targetValue);
+void stop(QScrollBar* bar);
+void linkPair(QScrollBar* a, QScrollBar* b);
+bool isAnimating(QScrollBar* bar);
 
 } // namespace smoothscroll
 

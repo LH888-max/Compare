@@ -1940,10 +1940,10 @@ void WindowTests::mergeLifecycle()
     window.launchWorkflow(QStringLiteral("foldermerge"));
     auto* fmPage = qobject_cast<FolderMergePage*>(stack->currentWidget());
     QVERIFY(fmPage);
-    auto* fmTable = fmPage->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+    auto* fmTable = fmPage->findChild<QTableView*>(QStringLiteral("folderMergeResults"));
     auto* fmStatus = fmPage->findChild<QLabel*>(QStringLiteral("folderMergeStatus"));
     auto* fmExec = fmPage->findChild<QPushButton*>(QStringLiteral("folderMergeExecute"));
-    QVERIFY(fmTable && fmStatus && fmExec);
+    QVERIFY(fmTable && fmTable->model() && fmStatus && fmExec);
     QVERIFY(sendDrop(fmTable, {leftDir, baseDir, rightDir}));
     QCOMPARE(fmPage->inputPath(0), leftDir);
     QCOMPARE(fmPage->inputPath(1), baseDir);
@@ -1954,7 +1954,7 @@ void WindowTests::mergeLifecycle()
     QVERIFY2(fmStatus->text().contains(QStringLiteral("文件夹")), qPrintable(fmStatus->text()));
     fmPage->setInputPath(3, outDir);
     fmPage->analyze();
-    QTRY_VERIFY_WITH_TIMEOUT(!fmPage->busy() && fmTable->rowCount() == 1, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!fmPage->busy() && fmTable->model()->rowCount() == 1, 5000);
     QVERIFY(fmExec->isEnabled());
 
     // 3. Multi-tab workspace save & restore roundtrips both merge workflows via typed state API.

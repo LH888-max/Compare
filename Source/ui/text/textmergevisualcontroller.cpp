@@ -19,8 +19,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QScrollBar>
-#include <QTableWidget>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -53,26 +52,50 @@ int mapLineAcrossPanes(const QVector<textmerge::TextMergeSection>& sections,
 {
     if (sections.isEmpty()) return line0;
     const int line1 = line0 + 1;
-    int lastTarget0 = 0;
-    for (const auto& sec : sections) {
+    const auto upper = std::upper_bound(
+        sections.cbegin(), sections.cend(), line1,
+        [fromPane](int targetLine1, const textmerge::TextMergeSection& sec) {
+            return targetLine1 < sectionStartLine1(sec, fromPane);
+        });
+
+    const int upperIdx = static_cast<int>(upper - sections.cbegin());
+    int lastValidBefore = -1;
+    for (int i = upperIdx - 1; i >= 0; --i) {
+        const auto& sec = sections.at(i);
         const int fStart = sectionStartLine1(sec, fromPane);
         const int fCount = sectionLineCount(sec, fromPane);
         const int tStart = sectionStartLine1(sec, toPane);
         const int tCount = sectionLineCount(sec, toPane);
         if (fStart <= 0 || tStart <= 0) continue;
-
-        if (fCount > 0 && line1 >= fStart && line1 < fStart + fCount) {
-            if (tCount <= 0) return qMax(0, tStart - 1);
-            const double ratio = static_cast<double>(line1 - fStart) / static_cast<double>(fCount);
-            const int mapped1 = tStart + qBound(0, qRound(ratio * tCount), qMax(0, tCount - 1));
-            return qMax(0, mapped1 - 1);
+        if (lastValidBefore < 0) lastValidBefore = i;
+        if (fCount > 0) {
+            if (line1 >= fStart && line1 < fStart + fCount) {
+                if (tCount <= 0) return qMax(0, tStart - 1);
+                const double ratio = static_cast<double>(line1 - fStart) / static_cast<double>(fCount);
+                const int mapped1 = tStart + qBound(0, qRound(ratio * tCount), qMax(0, tCount - 1));
+                return qMax(0, mapped1 - 1);
+            }
+            break;
         }
+    }
+
+    for (int i = upperIdx; i < sections.size(); ++i) {
+        const auto& sec = sections.at(i);
+        const int fStart = sectionStartLine1(sec, fromPane);
+        const int tStart = sectionStartLine1(sec, toPane);
+        if (fStart <= 0 || tStart <= 0) continue;
         if (line1 < fStart) {
             return qMax(0, tStart - 1);
         }
-        lastTarget0 = qMax(0, (tStart + qMax(0, tCount - 1)) - 1);
     }
-    return lastTarget0;
+
+    if (lastValidBefore >= 0) {
+        const auto& sec = sections.at(lastValidBefore);
+        const int tStart = sectionStartLine1(sec, toPane);
+        const int tCount = sectionLineCount(sec, toPane);
+        return qMax(0, (tStart + qMax(0, tCount - 1)) - 1);
+    }
+    return 0;
 }
 
 bool buildMergeFindRegex(const QString& needle,
@@ -374,13 +397,14 @@ void TextMergeVisualController::updateMergeSummaryLabel(const TextMergeStateCont
     panes_.mergeSummaryLabel->setToolTip(summary);
 }
 
-void TextMergeVisualController::configureConflictTable(QTableWidget* table) const
+void TextMergeVisualController::configureConflictTable(QTableView* table,
+                                                       MergeConflictTableModel* model) const
 {
-    if (!table) return;
-    table->setColumnCount(3);
-    table->setHorizontalHeaderLabels(QStringList()
-        << trUtf8("冲突序号") << trUtf8("基准行范围") << trUtf8("结果行范围"));
+    if (!table || !model) return;
+    table->setModel(model);
     table->verticalHeader()->setVisible(false);
+    table->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    table->verticalHeader()->setDefaultSectionSize(24);
     table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
     table->setColumnWidth(0, 88);
@@ -451,13 +475,15 @@ void TextMergeVisualController::showOutputContextMenu(
     }
 }
 
-void TextMergeVisualController::rebuildConflictTable(QTableWidget* table,
+void TextMergeVisualController::rebuildConflictTable(QTableView* table,
+                                                     MergeConflictTableModel* model,
                                                      const TextMergeStateController& state) const
 {
-    if (!table || !panes_.outputEdit) return;
+    if (!table || !model || !panes_.outputEdit) return;
     const auto& active = state.activeConflictIndices();
     const auto& tracked = state.trackedConflicts();
-    table->setRowCount(active.size());
+    QVector<MergeConflictTableRow> rows;
+    rows.reserve(active.size());
     QTextDocument* doc = panes_.outputEdit->document();
     const int maxPos = qMax(0, doc->characterCount() - 1);
     for (int row = 0; row < active.size(); ++row) {
@@ -466,12 +492,15 @@ void TextMergeVisualController::rebuildConflictTable(QTableWidget* table,
         const int e = qBound(s, tc.endPos, maxPos);
         const int startLine = doc->findBlock(s).blockNumber() + 1;
         const int endLine = doc->findBlock(qMax(s, e - 1)).blockNumber() + 1;
-        table->setItem(row, 0, new QTableWidgetItem(QString::number(row + 1)));
-        table->setItem(row, 1, new QTableWidgetItem(
-            QStringLiteral("%1-%2").arg(tc.data.baseStartLine).arg(tc.data.baseEndLine)));
-        table->setItem(row, 2, new QTableWidgetItem(
-            trUtf8("第 %1-%2 行").arg(startLine).arg(qMax(startLine, endLine))));
+        rows.append(MergeConflictTableRow{
+            row + 1,
+            tc.data.baseStartLine,
+            tc.data.baseEndLine,
+            startLine,
+            qMax(startLine, endLine)
+        });
     }
+    model->setRows(std::move(rows));
     table->setVisible(!active.isEmpty());
 }
 
@@ -920,7 +949,7 @@ void TextMergeVisualController::refreshOnPaletteChange()
 
 bool TextMergeVisualController::canPrint() const
 {
-    return panes_.outputEdit && !panes_.outputEdit->toPlainText().isEmpty();
+    return panes_.outputEdit && !panes_.outputEdit->document()->isEmpty();
 }
 
 bool TextMergeVisualController::exportPdfReport(const TextMergeStateController& state,

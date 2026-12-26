@@ -38,6 +38,7 @@
 #include <QSpinBox>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -326,7 +327,18 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     connect(exportButton_, &QPushButton::clicked, this, &RegistryComparePage::exportReport);
     connect(exportPatchButton_, &QPushButton::clicked, this, &RegistryComparePage::exportPatch);
     connect(swapButton_, &QToolButton::clicked, this, &RegistryComparePage::swapSides);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &RegistryComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &RegistryComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || model_->rowCount() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     auto setRegistryFilter = [this](int mode) {
         filterMode_ = mode;
         allButton_->setChecked(mode == 0);
@@ -455,8 +467,9 @@ bool RegistryComparePage::restoreState(const QJsonObject& state, QString* error)
 
 void RegistryComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧注册表导出"), QString(), formatregistry::fileDialogFilter(QStringLiteral("registry")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧注册表导出"), leftEdit_->text(), rightEdit_->text(),
+        QStringLiteral("registry"), formatregistry::fileDialogFilter(QStringLiteral("registry")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
@@ -465,8 +478,9 @@ void RegistryComparePage::browseLeft()
 
 void RegistryComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧注册表导出"), QString(), formatregistry::fileDialogFilter(QStringLiteral("registry")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧注册表导出"), rightEdit_->text(), leftEdit_->text(),
+        QStringLiteral("registry"), formatregistry::fileDialogFilter(QStringLiteral("registry")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
@@ -475,8 +489,8 @@ void RegistryComparePage::browseRight()
 
 void RegistryComparePage::browseTemporaryDirectory()
 {
-    const QString path = QFileDialog::getExistingDirectory(
-        this, text("选择外部排序临时目录"), temporaryEdit_->text());
+    const QString path = workflowux::browseExistingDirectory(
+        this, text("选择外部排序临时目录"), temporaryEdit_->text(), leftEdit_->text(), QStringLiteral("registry_temp"));
     if (!path.isEmpty()) temporaryEdit_->setText(path);
 }
 
@@ -546,7 +560,6 @@ void RegistryComparePage::comparisonCompleted(
 {
     result_ = result;
     populateTable();
-    pairedResults_->selectFirstDifference();
     progressBar_->setValue(1000);
     statusLabel_->setText(result.equal ? text("注册表比较完成：相同。")
                                        : text("注册表比较完成：发现 %1 项差异。")
@@ -754,7 +767,14 @@ void RegistryComparePage::startCompare()
     registrycompare::RegistryCompareOptions options;
     options.sortMemoryBytes = static_cast<qint64>(memorySpin_->value()) * 1024ll * 1024ll;
     options.sortTemporaryDirectory = temporaryEdit_->text().trimmed();
-    clearResultBeforeCompare();
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && result_.ok);
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
+    if (!sameFiles) {
+        clearResultBeforeCompare();
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(
         (regsnapshot::isLiveRegistryPath(leftPath) || regsnapshot::isLiveRegistryPath(rightPath))

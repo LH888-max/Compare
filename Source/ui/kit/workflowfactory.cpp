@@ -199,6 +199,16 @@ QStringList visibleSessionPaths(const QString& workflowId, const QJsonObject& st
     };
 }
 
+QStringList monitoredSessionPaths(const QString& workflowId, const QJsonObject& state)
+{
+    QStringList paths = visibleSessionPaths(workflowId, state);
+    const QString basePath = state.value(QStringLiteral("basePathEdit")).toString().trimmed();
+    if (!basePath.isEmpty() && !paths.contains(basePath)) {
+        paths.append(basePath);
+    }
+    return paths;
+}
+
 bool validateWorkflowState(const QString& workflowId,
                            const QJsonObject& state,
                            QString* error)

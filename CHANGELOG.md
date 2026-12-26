@@ -4,6 +4,29 @@
 
 ---
 
+## v7.10.0（2026-12-26 · 构建号 `20261226_120500` · Tag `v7.10.0`）
+
+> 主题：**高性能 × 120Hz 极致流畅 × 低内存低开销架构与全交互精修版（5 批全量交付 + 两轮独立对抗审查 0 P0 / 0 P1 · 14 条热路径静态规则 69 → 0 违规清零并接入 `lint_diff`/pre-commit · `HexViewPainter` `QGlyphRun` 批绘 `1.05 ms/帧` · 4K `800%` 图像卷帘 `0.509 ms/帧` · 20k 差异概览条 `0.013 ms/帧` · 50k 高差异文本滚动 `1.628 ms/帧` · 12 页防闪白原位重比与统一交互闭环 · 新增永久性 `test_perf_budgets` & `test_ux_contracts` 套件 · 72/72 CTest 全绿）**
+
+- **壳层、配置镜像与原生融入底座（Batch 1）**：
+  - `SettingsStore` 建立线程安全内存镜像与批量写回防抖，4,000 次热读配置仅 `5 ms` 且磁盘打开 `0` 次；全仓统一单层 `qApp` 缓存 QSS（窗口 `styleSheet()` 为空串）；`CompareWindow` 全局 `qApp` 事件过滤器前置 `O(1)` `event->type()` 早退；
+  - 嵌入 Windows 原生清单（`longPathAware` + `PerMonitorV2`）与单实例 IPC 标签复用；`SmoothScrollAnimator` 响应滑块拖拽/外部滚动立即让位不再打架；引入 `150 ms` 防闪烁忙碌提示与全 12 页 `smartDialogDir` 智能目录记忆；统一全页单 `Esc` 责任链与引号路径规范化；`PairedResultView` 固定行高与异步会话预取。
+- **通用 DPR 概览缓存、二进制与图像 120Hz 热路径（Batch 2）**：
+  - 新增通用 DPR 感知 `CachedOverviewLane` 离屏缓存，`DiffOverviewWidget` 20,000 差异单帧渲染压至 **`0.013 ms/帧`**（含 1.0→2.0 DPR 精确像素重建）；
+  - 二进制 `Chunks` 升级持久共享只读句柄（4 MiB 200 次随机读 `0 ms`、`deviceOpens = 0`）+ `256 KiB` 滑窗页缓存 + Windows 关标签句柄确定性释放（含挂起后恢复路径修复）；`UndoStack` 新增块级 `BlockCommand`（1 MiB/16 MiB 覆盖 `1 ms`、`undoCount = 1`）；抽出 `HexViewPainter` 采用 `QRawFont` + `QGlyphRun` 按色批绘，4.7 MB 全差异视口单帧从 `2.57 ms`（并发 `6.13 ms`）优化至 **`1.05 ms/帧`**；`>4 MiB` 保存升级后台原子流式写盘（启动失败安全解锁恢复）；
+  - 图像对比升级单次解码、瓦片棋盘格画刷、视口裁剪 DPR 缓存与隐藏并排页跳过渲染，4K 图像 `800%` 卷帘 **`0.509 ms/帧`**、F7/F8 差异框叠加切换 **`0.165 ms/步`**，单侧预览全异步化。
+- **文本与三方合并视口切片与内存封顶（Batch 3）**：
+  - 文本高亮升级视口切片 `ExtraSelections`（10k 行 / 5k 差异仅 **`32`** 个）、后台对齐预处理后单次 `setPlainText`（`== 1`）、50k 行高差异滚动 **`1.628 ms/帧`**；消除 `toPlainText().isEmpty()` 整文档拷贝、大文件软换行惰性排版、结构化树自动展开上限 `≤ 2,000` 节点（超限仅展开差异）、三方合并冲突区虚拟化与异步合并预览。
+- **表格、文件夹/同步/归档与 `AsyncTaskHost 2.0`（Batch 4）**：
+  - `AsyncTaskHost` 统一 33 ms 进度节流（100,000 次紧循环仅放行 **`1`** 次 + 终态必达）与非阻塞取消；
+  - `TableGridModel` 去正则扫描对齐与单次背景绘制（50k 行 1,250 格 **`0.228 ms`**）、`TableResultModel` 同列排序幂等短路（**`0.0001 ms`**）、懒建摘要表；
+  - `FolderResultModel` 去 `QFileInfo`/重复时间格式化/热分配（50k 项 2,000 格 **`1.463 ms`**）；清零全仓非虚拟 `QTableWidget`/`QTreeWidget`；`FolderSyncPanel` 冲突覆写改为纯内存态刷新并清理取消/隐藏竞态；全仓过滤防抖与归档/预览异步化。
+- **全 12 页体验收口、永久性能/交互门禁与两轮对抗审查（Batch 5 & Audit）**：
+  - 全 12 页防闪白原位重比、三级反馈、破坏性确认默认取消、关标签回收、`WidgetWithChildrenShortcut` 分屏快捷键隔离；
+  - 新增静态热路径秒检 `audit_perf_hotpaths.py`（14 条规则清零 **`69 → 0`** 违规并接入 `lint_diff.ps1`/pre-commit）与永久 CTest 套件 `test_perf_budgets`、`test_ux_contracts`；完成两轮独立对抗审查，清零全部 4 P0 / 6 P1 缺陷并确立「L2 发布前置独立对抗审查」长期工程铁律。
+
+---
+
 ## v7.9.1（2026-12-25 · 构建号 `20261225_211800` · Tag `v7.9.1`）
 
 > 主题：**全软件可点击 UI 表面穷举巡检与深度体验精修补丁版（12 大工作流满载真实样本 × 全部 13 个独立弹窗 + 2 个内联弹窗 × 全部 9 个 `SessionRulesDialog` 全子页签 × `SettingsDialog` 全 6 页签 × `HelpDialog` 全 5 页签 × 菜单与运行时浮层 · 浅/深双主题 × 100%/150% DPI 累计 154+58 张截图独立视觉审计与机审 0 P0 / 0 P1 清零）**

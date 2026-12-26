@@ -10,6 +10,7 @@
 #include <QLineEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QThread>
@@ -39,12 +40,13 @@ int main(int argc, char** argv)
         emptyDlg.resize(960, 560);
         emptyDlg.show();
         QCoreApplication::processEvents();
-        auto* emptyTable = emptyDlg.findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+        auto* emptyTable = emptyDlg.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
         auto* bL = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseLeft"));
         auto* bB = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseBase"));
         auto* bR = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseRight"));
         auto* bS = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeSkip"));
-        if (!emptyTable || emptyTable->columnCount() != 9
+        if (!emptyTable || !emptyTable->model() || emptyTable->model()->columnCount() != 9
+            || emptyDlg.findChild<QTableWidget*>() != nullptr
             || emptyTable->columnWidth(1) <= 0 || emptyTable->columnWidth(8) <= 0
             || !bL || bL->isEnabled() || !bB || bB->isEnabled()
             || !bR || bR->isEnabled() || !bS || bS->isEnabled()) {
@@ -72,16 +74,16 @@ int main(int argc, char** argv)
     FolderMergePage dialog(base, left, right);
     const QString outDir = temp.filePath("out");
     dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeOutputPath"))->setText(outDir);
-    QTableWidget* table = dialog.findChild<QTableWidget*>();
+    QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
     QElapsedTimer timer;
     timer.start();
-    while ((!table || table->rowCount() < 3 || dialog.busy()) && timer.elapsed() < 5000) {
+    while ((!table || !table->model() || table->model()->rowCount() < 3 || dialog.busy()) && timer.elapsed() < 5000) {
         QCoreApplication::processEvents();
         QThread::msleep(10);
     }
     QCoreApplication::processEvents();
     if (dialog.busy()) return 1;
-    if (!table || table->rowCount() != 3 || table->columnCount() != 9) return 1;
+    if (!table || !table->model() || table->model()->rowCount() != 3 || table->model()->columnCount() != 9) return 1;
 
     // v6.6.0-2: binary conflict double-click emits openFilesRequested, NOT openTextMergeRequested
     {
@@ -93,22 +95,22 @@ int main(int argc, char** argv)
         int openFilesEmitted = 0;
         QObject::connect(&binDlg, &FolderMergePage::openTextMergeRequested, &binDlg, [&]() { ++textMergeEmitted; });
         QObject::connect(&binDlg, &FolderMergePage::openFilesRequested, &binDlg, [&]() { ++openFilesEmitted; });
-        auto* binTable = binDlg.findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
+        auto* binTable = binDlg.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
         timer.restart();
-        while ((!binTable || binTable->rowCount() < 4 || binDlg.busy()) && timer.elapsed() < 5000) {
+        while ((!binTable || !binTable->model() || binTable->model()->rowCount() < 4 || binDlg.busy()) && timer.elapsed() < 5000) {
             QCoreApplication::processEvents();
             QThread::msleep(10);
         }
         int pngRow = -1;
-        for (int r = 0; binTable && r < binTable->rowCount(); ++r) {
-            if (binTable->item(r, 0) && binTable->item(r, 0)->text() == QStringLiteral("img.png")) {
+        for (int r = 0; binTable && binTable->model() && r < binTable->model()->rowCount(); ++r) {
+            if (binTable->model()->index(r, 0).data().toString() == QStringLiteral("img.png")) {
                 pngRow = r;
                 break;
             }
         }
         if (pngRow < 0) return 1;
-        QMetaObject::invokeMethod(binTable, "cellDoubleClicked", Qt::DirectConnection,
-                                  Q_ARG(int, pngRow), Q_ARG(int, 0));
+        QMetaObject::invokeMethod(binTable, "doubleClicked", Qt::DirectConnection,
+                                  Q_ARG(QModelIndex, binTable->model()->index(pngRow, 0)));
         QCoreApplication::processEvents();
         if (textMergeEmitted != 0 || openFilesEmitted != 1) return 1;
         QFile::remove(base + "/img.png");
@@ -124,7 +126,7 @@ int main(int argc, char** argv)
     if (executeBtn->isEnabled()) return 1; // 2 unresolved conflicts
     filterCombo->setCurrentIndex(1);
     QCoreApplication::processEvents();
-    if (table->rowCount() != 2) return 1;
+    if (table->model()->rowCount() != 2) return 1;
 
     // Multi-select batch decision: select both conflict rows and click UseLeft.
     table->selectAll();
@@ -138,7 +140,7 @@ int main(int argc, char** argv)
     if (!dialog.markRelativePathMerged(QStringLiteral("c1.txt"), mergedFile)) return 1;
     filterCombo->setCurrentIndex(2); // Merged filter
     QCoreApplication::processEvents();
-    if (table->rowCount() != 1) return 1;
+    if (table->model()->rowCount() != 1) return 1;
 
     // v6.5.0-4: Filter patterns, symlink/junction skip without aborting batch, and session round-trip
     const QString extDir = temp.filePath(QStringLiteral("ext_target"));
@@ -169,7 +171,7 @@ int main(int argc, char** argv)
         QProcess::execute(QStringLiteral("cmd.exe"),
                           {QStringLiteral("/c"), QStringLiteral("rmdir"), junctionPath});
     }
-    if (dialog.busy() || table->rowCount() != 3) return 1;
+    if (dialog.busy() || table->model()->rowCount() != 3) return 1;
     if (junctionCreated && !statusLbl->text().contains(QString::fromUtf8("符号链接"))) return 1;
 
     const QJsonObject st = dialog.sessionState();

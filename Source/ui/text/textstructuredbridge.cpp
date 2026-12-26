@@ -103,6 +103,15 @@ void TextStructuredBridge::preprocessPair(const QString& leftPath,
     if (anyFormatted) activeFormat_ = effFormat;
 }
 
+void TextStructuredBridge::applyPreprocessed(textcompare::StructuredFormat activeFormat,
+                                             const QString& normalizedLeft,
+                                             const QString& normalizedRight)
+{
+    activeFormat_ = activeFormat;
+    normalizedLeft_ = normalizedLeft;
+    normalizedRight_ = normalizedRight;
+}
+
 void TextStructuredBridge::updateUi(QLabel* badgeLabel,
                                     QPushButton* exportBtn,
                                     QAction* exportAct,

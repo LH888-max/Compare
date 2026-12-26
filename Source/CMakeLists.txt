@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 7.9.1.0 LANGUAGES C CXX RC)
+project(Compare VERSION 7.10.0.0 LANGUAGES C CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -661,10 +661,13 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme_dialogs.cpp
     ui/kit/apptheme_icons.cpp
     ui/kit/apptheme_internal.h
+    ui/kit/apptheme_palette.cpp
     ui/kit/appleproxystyle.cpp
     ui/kit/appleproxystyle.h
     ui/kit/apptheme_qss.cpp
     ui/kit/apptheme_win.cpp
+    ui/kit/cachedoverviewlane.cpp
+    ui/kit/cachedoverviewlane.h
     ui/kit/colorswatchwidget.cpp
     ui/kit/colorswatchwidget.h
     ui/kit/configbundle.cpp
@@ -710,6 +713,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowfactory.h
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
+    ui/kit/workflowux_helpers.cpp
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
 target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -738,6 +742,8 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexsearchbar.h
     ui/binary/hexviewinteraction.cpp
     ui/binary/hexviewinteraction.h
+    ui/binary/hexviewpainter.cpp
+    ui/binary/hexviewpainter.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
     ui/binary/hexviewwidget_edit.cpp
@@ -858,6 +864,7 @@ add_library(bfc_ui_table STATIC
     ui/table/tablecelldelegate.h
     ui/table/tablecomparepage.cpp
     ui/table/tablecomparepage.h
+    ui/table/tablecomparepage_run.cpp
     ui/table/tableeditcontroller.cpp
     ui/table/tableeditcontroller.h
     ui/table/tablegridmodel.cpp
@@ -884,6 +891,7 @@ add_library(bfc_ui_image STATIC
     ui/image/imageblendcanvas.h
     ui/image/imagecomparepage.cpp
     ui/image/imagecomparepage.h
+    ui/image/imagecomparepage_run.cpp
     ui/image/imagecomparerunner.cpp
     ui/image/imagecomparerunner.h
     ui/image/imageflickercontroller.cpp
@@ -938,6 +946,7 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.cpp
     ui/shell/comparewindow.h
     ui/shell/comparewindow_events.cpp
+    ui/shell/comparewindow_sessions.cpp
     ui/shell/folderchildnavigator.cpp
     ui/shell/folderchildnavigator.h
     ui/shell/homedropzone.cpp
@@ -948,6 +957,8 @@ add_library(bfc_shell STATIC
     ui/shell/homesessiondetailcard.h
     ui/shell/homesessionrail.cpp
     ui/shell/homesessionrail.h
+    ui/shell/singleinstanceipc.cpp
+    ui/shell/singleinstanceipc.h
     ui/shell/splitsessionview.cpp
     ui/shell/splitsessionview.h
     ui/shell/tabsessionstore.cpp
@@ -960,6 +971,7 @@ add_library(bfc_shell STATIC
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
     ui/shell/settingsdialog.h
+    ui/shell/settingsdialog_persistence.cpp
     ui/shell/settingsintegrationpage.cpp
     ui/shell/settingsintegrationpage.h
 )
@@ -991,6 +1003,7 @@ configure_file(
 qt_add_executable(Compare WIN32
     compare_app/main.cpp
     compare_app/compare_resources.qrc
+    compare_app/Compare.manifest
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
 )
 target_link_libraries(Compare PRIVATE
@@ -1356,6 +1369,29 @@ target_sources(test_textcomparepage PRIVATE
     tests/t2_ui/text_ui_tests/test_textcomparepage_advanced.cpp
     compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
+add_bfc_test(tests/t2_ui/perf_ux_tests test_perf_budgets perf_budgets bfc_ui_kit)
+target_link_libraries(test_perf_budgets PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_perf_budgets PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/qhexedit2"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+set_tests_properties(test_perf_budgets PROPERTIES RUN_SERIAL TRUE)
+add_bfc_test(tests/t2_ui/perf_ux_tests test_ux_contracts ux_contracts bfc_shell)
+target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_ux_contracts PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_ux_contracts PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)
 # Intentional test-only link: verifies PrintBus PDF export against real Binary/Image widgets
 target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)

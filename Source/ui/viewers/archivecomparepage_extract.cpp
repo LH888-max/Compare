@@ -41,7 +41,7 @@
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <QToolButton>
-#include <QTreeWidget>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -185,11 +185,12 @@ bool ArchiveComparePage::selectedArchiveTarget(QString* outPath,
                                                  bool* outHasRight) const
 {
     if (treeView_->isVisible()) {
-        QTreeWidgetItem* item = treeView_->currentItem();
-        if (!item) return false;
-        const QString p = item->data(0, Qt::UserRole).toString();
-        const bool isDir = item->data(0, Qt::UserRole + 1).toBool();
-        const int diffIdx = item->data(0, Qt::UserRole + 2).toInt();
+        const QModelIndex idx = treeView_->currentIndex();
+        if (!idx.isValid()) return false;
+        const QModelIndex col0 = idx.siblingAtColumn(0);
+        const QString p = col0.data(Qt::UserRole).toString();
+        const bool isDir = col0.data(Qt::UserRole + 1).toBool();
+        const int diffIdx = col0.data(Qt::UserRole + 2).toInt();
         if (p.isEmpty()) return false;
         if (outPath) *outPath = p;
         if (outIsDir) *outIsDir = isDir;

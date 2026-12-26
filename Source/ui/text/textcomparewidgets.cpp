@@ -249,10 +249,16 @@ void TextDiffGutter::refreshLayout()
 int TextDiffGutter::visibleSectionCount() const
 {
     ViewportCtx ctx;
-    if (!buildViewportCtx(&ctx)) return 0;
+    if (!buildViewportCtx(&ctx) || sections_.isEmpty()) return 0;
+    const int minVis = (std::min)(ctx.visFirstA, ctx.visFirstB);
+    const auto startIt = std::lower_bound(
+        sections_.cbegin(), sections_.cend(), minVis,
+        [](const Section& s, int v) { return (std::max)(s.lastA, s.lastB) < v; });
     int visible = 0;
     int tA = 0, bA = 0, tB = 0, bB = 0;
-    for (int i = 0; i < sections_.size(); ++i) {
+    for (int i = static_cast<int>(startIt - sections_.cbegin()); i < sections_.size(); ++i) {
+        const Section& sec = sections_.at(i);
+        if (sec.firstA > ctx.visLastA && sec.firstB > ctx.visLastB) break;
         if (sectionSpan(i, ctx, &tA, &bA, &tB, &bB)) {
             ++visible;
         }
@@ -336,11 +342,16 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
     const qreal cx1 = xLeft + span * 0.46;
     const qreal cx2 = xRight - span * 0.46;
 
-    for (int i = 0; i < sections_.size(); ++i) {
+    const int minVis = (std::min)(ctx.visFirstA, ctx.visFirstB);
+    const auto startIt = std::lower_bound(
+        sections_.cbegin(), sections_.cend(), minVis,
+        [](const Section& s, int v) { return (std::max)(s.lastA, s.lastB) < v; });
+    for (int i = static_cast<int>(startIt - sections_.cbegin()); i < sections_.size(); ++i) {
+        const Section& section = sections_.at(i);
+        if (section.firstA > ctx.visLastA && section.firstB > ctx.visLastB) break;
         int topA = 0, bottomA = 0, topB = 0, bottomB = 0;
         if (!sectionSpan(i, ctx, &topA, &bottomA, &topB, &bottomB)) continue;
 
-        const Section& section = sections_.at(i);
         const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
         const bool hovered = (i == hoveredSection_);
         const QColor movedBase = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);

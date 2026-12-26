@@ -37,6 +37,7 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
 #include <QTableView>
@@ -88,30 +89,48 @@ void FolderComparePage::startCompareInternal(bool bypassScanCache)
     model_->setTimestampToleranceMs(syncToleranceMs());
     model_->setIgnoreDstHour(options.ignoreDstHour);
     model_->setSyncOverrides({});
+    const bool sameRoots = (left == leftRoot_ && right == rightRoot_ && !tree_->entries().isEmpty());
+    setProperty("bfcSameRootRecompare", sameRoots);
+    setProperty("bfcSavedScroll", (sameRoots && table_->verticalScrollBar()) ? table_->verticalScrollBar()->value() : 0);
+    QString savedRel;
+    if (sameRoots) {
+        const QVector<int> sel = tree_->selectedIndices();
+        if (!sel.isEmpty() && sel.first() >= 0 && sel.first() < tree_->entries().size()) {
+            savedRel = tree_->entries().at(sel.first()).relativePath;
+        }
+    }
+    setProperty("bfcSavedSelectedRelPath", savedRel);
     leftRoot_ = left;
     rightRoot_ = right;
     tree_->updateBreadcrumbBar(leftRoot_, rightRoot_);
     if (streamRefreshTimer_) streamRefreshTimer_->stop();
     const quint64 generation = ++compareGeneration_;
     firstStreamRefreshDone_ = false;
-    pairedResults_->setResultAvailable(false);
-    model_->replaceEntries({});
+    if (!sameRoots) {
+        pairedResults_->setResultAvailable(false);
+        model_->replaceEntries({});
+    }
     progressBar_->setRange(0, 0);
     statusLabel_->setText(text("正在枚举文件夹..."));
     logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
                               + text("开始比较：") + left + text(" ↔ ") + right);
     workflowux::setRetryState(startButton_, text("重新比较"), false);
     auto resultBox = std::make_shared<foldercompare::FolderCompareResult>();
+    auto lastProgressTickMs = std::make_shared<std::atomic<qint64>>(-1);
     QPointer<FolderComparePage> self(this);
     compareTaskHost_->start(
-        [self, left, right, options, resultBox, generation](
+        [self, left, right, options, resultBox, lastProgressTickMs, generation](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             *resultBox = foldercompare::compareFolders(
                 left, right, options,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
-                [self, &canceled, generation](const foldercompare::FolderProgress& p) {
+                [self, &canceled, lastProgressTickMs, generation](const foldercompare::FolderProgress& p) {
                     if (canceled.load(std::memory_order_acquire) || !self) return;
+                    const bool isFinal = !p.enumerating && p.filesTotal > 0 && p.filesProcessed >= p.filesTotal;
+                    if (!comparetask::AsyncTaskHost::shouldEmitProgress(*lastProgressTickMs, isFinal)) {
+                        return;
+                    }
                     QMetaObject::invokeMethod(
                         self,
                         [self, p, generation]() {
@@ -166,11 +185,19 @@ void FolderComparePage::appendStreamingBatch(quint64 generation, const QVector<f
         || compareTaskHost_->isCancelRequested()) {
         return;
     }
+    // Preserve previous rows during same-root in-place recompare (no flash-clear mid-scan).
+    if (property("bfcSameRootRecompare").toBool()) {
+        return;
+    }
     model_->appendEntriesBatch(batch);
     if (!firstStreamRefreshDone_) {
         firstStreamRefreshDone_ = true;
         flushStreamingRefresh();
     } else if (streamRefreshTimer_ && !streamRefreshTimer_->isActive()) {
+        // Exponential backoff interval prevents O(N^2) full model resets on huge directories.
+        const int count = tree_->entries().size();
+        const int intervalMs = (count > 50000) ? 1000 : ((count > 10000) ? 500 : ((count > 2000) ? 250 : 100));
+        streamRefreshTimer_->setInterval(intervalMs);
         streamRefreshTimer_->start();
     }
 }
@@ -234,10 +261,31 @@ void FolderComparePage::comparisonCompleted(const QVector<foldercompare::FolderE
         else ++differenceCount;
     }
     tree_->refreshTable();
-    table_->clearSelection();
-    pairedResults_->rightView()->clearSelection();
-    table_->scrollToTop();
-    pairedResults_->rightView()->scrollToTop();
+    const bool sameRoots = property("bfcSameRootRecompare").toBool();
+    const int savedScroll = property("bfcSavedScroll").toInt();
+    const QString savedRel = property("bfcSavedSelectedRelPath").toString();
+    setProperty("bfcSameRootRecompare", false);
+    if (sameRoots) {
+        int restoreRow = -1;
+        if (!savedRel.isEmpty()) {
+            for (int r = 0; r < model_->rowCount(); ++r) {
+                if (model_->index(r, 0).data(Qt::DisplayRole).toString() == savedRel) { restoreRow = r; break; }
+            }
+        }
+        if (restoreRow >= 0) {
+            pairedResults_->selectRow(restoreRow);
+        } else {
+            table_->clearSelection();
+            pairedResults_->rightView()->clearSelection();
+        }
+        if (table_->verticalScrollBar()) table_->verticalScrollBar()->setValue(savedScroll);
+        if (pairedResults_->rightView()->verticalScrollBar()) pairedResults_->rightView()->verticalScrollBar()->setValue(savedScroll);
+    } else {
+        table_->clearSelection();
+        pairedResults_->rightView()->clearSelection();
+        table_->scrollToTop();
+        pairedResults_->rightView()->scrollToTop();
+    }
     progressBar_->setRange(0, 1000);
     if (syncFocusedMode_ && !cur.isEmpty()) syncSuggested();
     progressBar_->setValue(1000);
@@ -340,4 +388,178 @@ void FolderComparePage::setSyncFocusedMode(bool enabled)
         if (syncPanel_) syncPanel_->setBackupBeforeOverwrite(true);
         statusLabel_->setText(text("请选择左右两个文件夹，比对后自动打开同步预览与覆盖前版本备份。"));
     }
+}
+
+bool FolderComparePage::setSubfolderAsBase(const QString& dirRel)
+{
+    const auto target = tree_->resolveSubfolderBase(dirRel, leftRoot_, rightRoot_, busy());
+    if (!target) return false;
+    leftEdit_->setText(target->first);
+    rightEdit_->setText(target->second);
+    startCompare();
+    return true;
+}
+
+bool FolderComparePage::navigateToBaseLevel(int levelIndex)
+{
+    const auto target = tree_->resolveBaseLevel(levelIndex, busy());
+    if (!target) return false;
+    leftEdit_->setText(target->first);
+    rightEdit_->setText(target->second);
+    startCompare();
+    return true;
+}
+
+bool FolderComparePage::navigateParentBase()
+{
+    const auto target = tree_->resolveParentBase(leftRoot_, rightRoot_, busy());
+    if (!target) return false;
+    leftEdit_->setText(target->first);
+    rightEdit_->setText(target->second);
+    startCompare();
+    return true;
+}
+
+bool FolderComparePage::applyQuickExclude(const QString& pattern)
+{
+    return tree_->applyQuickExclude(
+        pattern, busy(),
+        [this]() { return session_->buildCurrentCompareOptions(); },
+        [this]() { updateSyncPreview(); });
+}
+
+bool FolderComparePage::handleCrossSideDrop(int sourceSide, int targetSide, bool moveAction)
+{
+    if (busy() || sourceSide == targetSide || (sourceSide != 1 && sourceSide != 2)
+        || (targetSide != 1 && targetSide != 2)) {
+        return false;
+    }
+    const bool toRight = (sourceSide == 1 && targetSide == 2);
+    if (moveAction) actions_->startSelectedOperations(folderoperation::MoveFile, !toRight);
+    else actions_->startCopy(toRight);
+    return true;
+}
+
+void FolderComparePage::openSelectedFile(int row, int)
+{
+    const QModelIndex index = model_->index(row, 0);
+    const int entryIndex = index.isValid() ? index.data(Qt::UserRole).toInt() : -1;
+    if (entryIndex < 0) {
+        if (model_->toggleDirectory(row)) pairedResults_->refreshNavigation();
+        return;
+    }
+    if (entryIndex >= tree_->entries().size()) return;
+    const foldercompare::FolderEntry& entry = tree_->entries().at(entryIndex);
+    if (entry.isDirectory || (entry.leftPath.isEmpty() && entry.rightPath.isEmpty())) return;
+    bool leftSnap = false, rightSnap = false;
+    QString err;
+    const QString resolvedLeft = actions_->resolveVirtualPath(entry.leftPath, &leftSnap, &err);
+    if (!err.isEmpty()) {
+        statusLabel_->setText(text("无法提取左侧归档条目：") + err);
+        QMessageBox::warning(this, text("无法打开归档文件"), err);
+        return;
+    }
+    const QString resolvedRight = actions_->resolveVirtualPath(entry.rightPath, &rightSnap, &err);
+    if (!err.isEmpty()) {
+        statusLabel_->setText(text("无法提取右侧归档条目：") + err);
+        QMessageBox::warning(this, text("无法打开归档文件"), err);
+        return;
+    }
+    if (resolvedLeft.isEmpty() && resolvedRight.isEmpty()) {
+        statusLabel_->setText((leftSnap || rightSnap)
+            ? text("目录快照仅保存元数据与 CRC32 校验和，无法直接查看文件内容。")
+            : text("当前条目无可打开的本地文件内容。"));
+        return;
+    }
+    emit openFilesRequested(resolvedLeft, resolvedRight);
+}
+
+void FolderComparePage::refreshSelectedSubset()
+{
+    if (busy() || !table_ || !table_->selectionModel()) return;
+    QStringList fileRels, dirRels;
+    const auto& entries = tree_->entries();
+    const QModelIndexList rows = table_->selectionModel()->selectedRows();
+    for (const QModelIndex& idx : rows) {
+        const int entryIndex = idx.data(Qt::UserRole).toInt();
+        if (entryIndex >= 0 && entryIndex < entries.size()) {
+            const foldercompare::FolderEntry& entry = entries.at(entryIndex);
+            if (entry.isDirectory) dirRels.append(entry.relativePath);
+            else {
+                fileRels.append(entry.relativePath);
+                if (!entry.rightRelativePath.isEmpty()) fileRels.append(entry.rightRelativePath);
+            }
+            continue;
+        }
+        const QString dirRel = idx.data(Qt::UserRole + 2).toString();
+        if (!dirRel.isEmpty()) dirRels.append(dirRel);
+    }
+    if (fileRels.isEmpty() && dirRels.isEmpty()) {
+        statusLabel_->setText(text("请先在结果列表中选择要局部刷新的文件或子目录。"));
+        return;
+    }
+    refreshRelativePaths(fileRels, dirRels);
+}
+
+bool FolderComparePage::refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels)
+{
+    if (busy()) return false;
+    if (leftRoot_.isEmpty() || rightRoot_.isEmpty()) {
+        statusLabel_->setText(text("请先完成文件夹比较，再执行局部刷新。"));
+        return false;
+    }
+    foldercompare::IncrementalRefreshRequest req;
+    req.relativeFilePaths = fileRels;
+    req.relativeDirPrefixes = dirRels;
+    session_->invalidateScanCache();
+    const QString left = leftRoot_, right = rightRoot_;
+    const QVector<foldercompare::FolderEntry> existing = tree_->entries();
+    const foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions(true);
+    if (options.ignoreFolderStructure) {
+        startCompare();
+        return true;
+    }
+    model_->setTimestampToleranceMs(syncToleranceMs());
+    model_->setIgnoreDstHour(options.ignoreDstHour);
+    progressBar_->setRange(0, 0);
+    statusLabel_->setText(text("正在局部刷新选中项..."));
+    auto resultBox = std::make_shared<foldercompare::IncrementalRefreshResult>();
+    QPointer<FolderComparePage> self(this);
+    compareTaskHost_->start(
+        [left, right, existing, req, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            *resultBox = foldercompare::refreshFolderSubset(
+                left, right, existing, req, options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("局部刷新失败。") : resultBox->error;
+            return out;
+        },
+        [self, resultBox](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->progressBar_->setRange(0, 1000);
+            self->progressBar_->setValue(1000);
+            if (out.canceled || resultBox->canceled) {
+                self->statusLabel_->setText(text("局部刷新已取消。"));
+            } else if (!out.ok || !resultBox->ok) {
+                self->statusLabel_->setText(out.error);
+            } else {
+                self->model_->replaceEntries(resultBox->mergedEntries);
+                self->tree_->refreshTable();
+                if (self->syncPanel_->isVisible()) self->updateSyncPreview();
+                self->statusLabel_->setText(
+                    text("局部刷新完成：更新 %1 项，新增 %2 项，移除 %3 项（当前共 %4 项）。")
+                        .arg(resultBox->refreshedItems).arg(resultBox->addedItems)
+                        .arg(resultBox->removedItems).arg(self->tree_->entries().size()));
+                self->logView_->appendPlainText(
+                    QDateTime::currentDateTime().toString(text("HH:mm:ss ")) + self->statusLabel_->text());
+            }
+            self->setRunning(false);
+            self->actions_->updateRecoveryButtons();
+        });
+    setRunning(true);
+    return true;
 }

@@ -153,21 +153,21 @@ void ShellE2ETests::folderMergeToTextMergeRoundTrip()
     folderMerge->analyze();
     QTRY_VERIFY_WITH_TIMEOUT(!folderMerge->busy(), 5000);
 
-    auto* results = folderMerge->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
-    QVERIFY(results != nullptr);
+    auto* results = folderMerge->findChild<QTableView*>(QStringLiteral("folderMergeResults"));
+    QVERIFY(results != nullptr && results->model() != nullptr);
     int conflictRow = -1;
-    for (int r = 0; r < results->rowCount(); ++r) {
-        if (results->item(r, 0) && results->item(r, 0)->text().contains(QStringLiteral("conflict.txt"))) {
+    for (int r = 0; r < results->model()->rowCount(); ++r) {
+        if (results->model()->index(r, 0).data().toString().contains(QStringLiteral("conflict.txt"))) {
             conflictRow = r;
             break;
         }
     }
     QVERIFY2(conflictRow >= 0, "conflict.txt row not found in FolderMergePage");
-    QVERIFY(results->item(conflictRow, 1)->text().contains(QString::fromUtf8("冲突")));
+    QVERIFY(results->model()->index(conflictRow, 1).data().toString().contains(QString::fromUtf8("冲突")));
 
     // Double-click conflict row -> CompareWindow opens TextMergePage with outputPath wired.
     const int tabsBefore = tabs->count();
-    emit results->cellDoubleClicked(conflictRow, 0);
+    emit results->doubleClicked(results->model()->index(conflictRow, 0));
     QCoreApplication::processEvents();
     QCOMPARE(tabs->count(), tabsBefore + 1);
     auto* textMerge = qobject_cast<TextMergePage*>(stack->currentWidget());
@@ -194,22 +194,22 @@ void ShellE2ETests::folderMergeToTextMergeRoundTrip()
     tabs->setCurrentIndex(folderMergeTabIdx);
     QCoreApplication::processEvents();
     int updatedRow = -1;
-    for (int r = 0; r < results->rowCount(); ++r) {
-        if (results->item(r, 0) && results->item(r, 0)->text().contains(QStringLiteral("conflict.txt"))) {
+    for (int r = 0; r < results->model()->rowCount(); ++r) {
+        if (results->model()->index(r, 0).data().toString().contains(QStringLiteral("conflict.txt"))) {
             updatedRow = r;
             break;
         }
     }
     QVERIFY(updatedRow >= 0);
-    QVERIFY2(results->item(updatedRow, 1)->text().contains(QString::fromUtf8("已手动合并")),
-             qPrintable(results->item(updatedRow, 1)->text()));
+    QVERIFY2(results->model()->index(updatedRow, 1).data().toString().contains(QString::fromUtf8("已手动合并")),
+             qPrintable(results->model()->index(updatedRow, 1).data().toString()));
 
     auto* filterCombo = folderMerge->findChild<QComboBox*>(QStringLiteral("folderMergeFilterCombo"));
     QVERIFY(filterCombo != nullptr);
     filterCombo->setCurrentIndex(2); // 仅已手动合并
     QCoreApplication::processEvents();
-    QCOMPARE(results->rowCount(), 1);
-    QVERIFY(results->item(0, 0)->text().contains(QStringLiteral("conflict.txt")));
+    QCOMPARE(results->model()->rowCount(), 1);
+    QVERIFY(results->model()->index(0, 0).data().toString().contains(QStringLiteral("conflict.txt")));
 }
 
 void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
@@ -1541,8 +1541,8 @@ void ShellE2ETests::folderExplorerAndMergeUpgradeE2e()
     fmExc->setText(QStringLiteral("*.tmp"));
     fmPage->analyze();
     QTRY_VERIFY_WITH_TIMEOUT(!fmPage->busy(), 5000);
-    auto* fmTable = fmPage->findChild<QTableWidget*>(QStringLiteral("folderMergeResults"));
-    QVERIFY(fmTable && fmTable->rowCount() == 1);
+    auto* fmTable = fmPage->findChild<QTableView*>(QStringLiteral("folderMergeResults"));
+    QVERIFY(fmTable && fmTable->model() && fmTable->model()->rowCount() == 1);
 
     const QString sessionPath = dir.filePath(QStringLiteral("v6504_foldermerge.bfcsession"));
     QString err;

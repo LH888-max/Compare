@@ -9,6 +9,8 @@ class QWidget;
 namespace apptheme::detail {
 
 QColor blendColors(const QColor& base, const QColor& overlay, qreal ratio);
+quint64 styleCacheVersion();
+void clearPaletteAndShortcutCaches();
 
 #ifdef Q_OS_WIN
 quint32 windowsBuildNumber();

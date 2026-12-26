@@ -71,6 +71,7 @@ signals:
 protected:
     void keyPressEvent(QKeyEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     bool sessionMatches(const QVariantMap& entry) const;
@@ -103,6 +104,8 @@ private:
     QList<QWidget*> secondaryTiles_;
     int lastPrimaryCols_ = 0;
     int lastSecondaryCols_ = 0;
+    bool uiSyncDirty_ = false;
+    bool sessionsDirty_ = false;
 
     QString sessionSearchText_;
     QString selectedFolderFilter_;

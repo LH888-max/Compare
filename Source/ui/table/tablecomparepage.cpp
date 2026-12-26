@@ -206,19 +206,48 @@ void TableComparePage::wireSignals()
     connect(focusSearchSc, &QShortcut::activated, this, [this]() {
         if (ui_.searchEdit) { ui_.searchEdit->setFocus(Qt::ShortcutFocusReason); ui_.searchEdit->selectAll(); }
     });
-    auto* gridPrevSc = new QShortcut(QKeySequence(Qt::Key_F7), ui_.gridView);
+    auto* gridPrevSc = new QShortcut(QKeySequence(Qt::Key_F7), this);
     gridPrevSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(gridPrevSc, &QShortcut::activated, ui_.gridView, &TableGridView::selectPreviousDifference);
-    auto* gridNextSc = new QShortcut(QKeySequence(Qt::Key_F8), ui_.gridView);
+    workflowux::bindCustomShortcut(gridPrevSc, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
+    connect(gridPrevSc, &QShortcut::activated, this, [this]() {
+        if (gridMode_) {
+            if (ui_.gridView) ui_.gridView->selectPreviousDifference();
+        } else if (ui_.pairedResults && ui_.pairedResults->previousButton()->isEnabled()) {
+            ui_.pairedResults->previousButton()->click();
+        }
+    });
+    auto* gridNextSc = new QShortcut(QKeySequence(Qt::Key_F8), this);
     gridNextSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(gridNextSc, &QShortcut::activated, ui_.gridView, &TableGridView::selectNextDifference);
-    connect(ui_.searchEdit, &QLineEdit::textChanged, this, &TableComparePage::applySearchFilter);
+    workflowux::bindCustomShortcut(gridNextSc, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    connect(gridNextSc, &QShortcut::activated, this, [this]() {
+        if (gridMode_) {
+            if (ui_.gridView) ui_.gridView->selectNextDifference();
+        } else if (ui_.pairedResults && ui_.pairedResults->nextButton()->isEnabled()) {
+            ui_.pairedResults->nextButton()->click();
+        }
+    });
+    if (ui_.pairedResults) ui_.pairedResults->setShortcutsEnabled(false);
+    searchDebounceTimer_ = new QTimer(this);
+    searchDebounceTimer_->setSingleShot(true);
+    searchDebounceTimer_->setInterval(150);
+    connect(searchDebounceTimer_, &QTimer::timeout, this, [this]() {
+        if (ui_.searchEdit) applySearchFilter(ui_.searchEdit->text());
+    });
+    connect(ui_.searchEdit, &QLineEdit::textChanged, this, [this](const QString& keyword) {
+        const int totalRows = ui_.gridView ? ui_.gridView->totalRowsForMode() : model_->totalRowsForMode();
+        if (!ui_.searchEdit->hasFocus() || totalRows <= 2000) {
+            searchDebounceTimer_->stop();
+            applySearchFilter(keyword);
+        } else {
+            searchDebounceTimer_->start();
+        }
+    });
     connect(ui_.columnsButton, &QToolButton::clicked, this, [this]() {
         showColumnsMenu(ui_.columnsButton->mapToGlobal(QPoint(0, ui_.columnsButton->height())), false, -1);
     });
     connect(ui_.detailButton, &QToolButton::toggled, this, [this](bool) { updateCellDetail(); });
     connect(ui_.table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this](const QModelIndex& cur, const QModelIndex&) {
-        if (!syncingViewRow_ && cur.isValid()) {
+        if (!gridMode_ && !syncingViewRow_ && cur.isValid()) {
             if (const auto* diff = model_->differenceAtRow(cur.row())) {
                 syncingViewRow_ = true;
                 const int gRow = findGridRowForDifference(diff->rowA, diff->rowB);
@@ -229,7 +258,7 @@ void TableComparePage::wireSignals()
         updateCellDetail();
     });
     connect(ui_.gridView, &TableGridView::currentRowChanged, this, [this](int visualRow) {
-        if (!syncingViewRow_ && visualRow >= 0) {
+        if (!gridMode_ && !syncingViewRow_ && visualRow >= 0) {
             if (const auto* diff = ui_.gridView->differenceAtRow(visualRow)) {
                 syncingViewRow_ = true;
                 const int sRow = findSummaryRowForDifference(diff->rowA, diff->rowB);
@@ -299,10 +328,37 @@ void TableComparePage::setViewMode(bool gridMode)
     gridMode_ = gridMode;
     if (ui_.gridViewButton) ui_.gridViewButton->setChecked(gridMode);
     if (ui_.summaryViewButton) ui_.summaryViewButton->setChecked(!gridMode);
+    if (!gridMode) {
+        ensureSummaryModelPopulated();
+        if (const auto* diff = ui_.gridView ? ui_.gridView->differenceAtRow(ui_.gridView->currentRow()) : nullptr) {
+            syncingViewRow_ = true;
+            const int sRow = findSummaryRowForDifference(diff->rowA, diff->rowB);
+            if (sRow >= 0) ui_.pairedResults->selectRow(sRow);
+            syncingViewRow_ = false;
+        }
+    }
     if (ui_.viewStack) ui_.viewStack->setCurrentIndex(gridMode ? 0 : 1);
+    tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount();
     updateCellDetail();
     notifyInputsChanged();
+}
+
+void TableComparePage::ensureSummaryModelPopulated()
+{
+    if (!summaryModelDirty_) return;
+    summaryModelDirty_ = false;
+    ui_.table->setSortingEnabled(false);
+    ui_.pairedResults->rightView()->setSortingEnabled(false);
+    model_->setIgnoreMinorDifferences(ignoreMinorDifferences_);
+    const int activeFilter = (ui_.differencesButton && ui_.differencesButton->isChecked()) ? 1
+        : ((ui_.sameButton && ui_.sameButton->isChecked()) ? 2 : 0);
+    model_->setFilter(activeFilter);
+    model_->setSearchText(ui_.searchEdit ? ui_.searchEdit->text() : QString());
+    model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA);
+    ui_.table->setSortingEnabled(true);
+    ui_.pairedResults->rightView()->setSortingEnabled(true);
+    ui_.pairedResults->refreshNavigation();
 }
 
 bool TableComparePage::busy() const { return taskHost_ && taskHost_->isRunning(); }
@@ -342,19 +398,24 @@ void TableComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
 
 void TableComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择左侧表格"), QString(), formatregistry::fileDialogFilter(QStringLiteral("table")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧表格"), ui_.leftEdit->text(), ui_.rightEdit->text(),
+        QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
     if (!path.isEmpty()) { ui_.leftEdit->setText(path); refreshXlsxSheets(); if (!ui_.rightEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 void TableComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择右侧表格"), QString(), formatregistry::fileDialogFilter(QStringLiteral("table")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧表格"), ui_.rightEdit->text(), ui_.leftEdit->text(),
+        QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
     if (!path.isEmpty()) { ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 void TableComparePage::browseTempDir()
 {
-    const QString path = QFileDialog::getExistingDirectory(this, text("选择表格排序临时目录"), ui_.sortTemporaryEdit->text().trimmed());
+    const QString path = workflowux::browseExistingDirectory(
+        this, text("选择表格排序临时目录"), ui_.sortTemporaryEdit->text(), ui_.leftEdit->text(), QStringLiteral("table_temp"));
     if (!path.isEmpty()) ui_.sortTemporaryEdit->setText(path);
 }
 
@@ -395,333 +456,21 @@ void TableComparePage::updateSortControls()
     ui_.sortTemporaryButton->setEnabled(en);
 }
 
-void TableComparePage::runCompare() { startCompare(); }
-
-void TableComparePage::startCompare()
-{
-    if (busy()) return;
-    const QString leftPath = ui_.leftEdit->text().trimmed();
-    const QString rightPath = ui_.rightEdit->text().trimmed();
-    if (leftPath.isEmpty() || rightPath.isEmpty()) { QMessageBox::warning(this, text("缺少表格"), text("请选择左右两个表格文件。")); return; }
-    const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
-    const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
-    const bool leftHtml = htmltable::isHtmlPath(leftPath);
-    const bool rightHtml = htmltable::isHtmlPath(rightPath);
-    if (!ui_.xlsxSheetCombo->isEnabled() && (leftXlsx || leftHtml)) refreshXlsxSheets();
-    if (!ui_.rightSheetCombo->isEnabled() && (rightXlsx || rightHtml)) refreshXlsxSheets();
-
-    tablecompare::TableCompareOptions options;
-    QString title, error;
-    if (!sheets_->buildCompareOptions(ui_.toOptionsControls(), busy(), restoring_, &options, &title, &error)) {
-        QMessageBox::warning(this, title, error);
-        return;
-    }
-    const bool sameFiles = (leftPath == lastLeftPath_ && rightPath == lastRightPath_);
-    lastLeftPath_ = leftPath;
-    lastRightPath_ = rightPath;
-    lastOptions_ = options;
-    lastResult_ = tablecompare::TableCompareResult();
-    lastLeftSnapshot_ = atomicwriter::FileSnapshot();
-    lastRightSnapshot_ = atomicwriter::FileSnapshot();
-    lastLeftOriginRow_ = lastLeftOriginCol_ = 1;
-    lastRightOriginRow_ = lastRightOriginCol_ = 1;
-    if (!sameFiles) ui_.gridView->clearResults();
-    model_->replaceResults({}, {}, {});
-    ui_.gridView->clearResults();
-    ui_.gridView->clearWriteError();
-    ui_.pairedResults->setEmptyText(text("尚未开始比较"));
-    ui_.pairedResults->setResultAvailable(false);
-    updateFilterCount();
-    updateCellDetail();
-    ui_.progressBar->setRange(0, 1000);
-    ui_.progressBar->setValue(0);
-    workflowux::setRetryState(ui_.startButton, text("重新比较"), false);
-
-    if (leftXlsx && rightXlsx && !sheets_->leftSheets().isEmpty() && !sheets_->rightSheets().isEmpty()) {
-        refreshSheetTabs();
-        ui_.statusLabel->setText(text("正在读取工作簿并比较全部工作表..."));
-        const QPointer<TableComparePage> self(this);
-        const bool started = sheets_->startWorkbookCompare(
-            taskHost_, leftPath, rightPath, options,
-            [self](int cur, int total, const QString& msg) {
-                if (!self) return;
-                self->ui_.progressBar->setRange(0, total);
-                self->ui_.progressBar->setValue(cur);
-                self->ui_.statusLabel->setText(msg);
-            },
-            [self](bool canceled, const QString& err, int showIdx) {
-                if (!self) return;
-                if (canceled) self->comparisonCanceled();
-                else if (showIdx < 0) self->comparisonFailed(err);
-                else { self->refreshSheetTabs(); self->showSheetRun(showIdx); }
-                self->setRunning(false);
-            },
-            ui_.xlsxSheetCombo, ui_.rightSheetCombo);
-        if (started) { setRunning(true); return; }
-    }
-    sheets_->clearRuns();
-    refreshSheetTabs();
-    ui_.statusLabel->setText((leftXlsx || rightXlsx) ? text("正在读取 XLSX 工作表并比较...")
-                             : (leftHtml || rightHtml) ? text("正在转换 HTML 表格并比较...")
-                             : options.sortByKeyColumns ? text("正在流式读取表格并建立外部排序段...")
-                             : text("正在流式读取并比较表格记录..."));
-
-    struct Payload {
-        tablecompare::TableCompareResult result;
-        atomicwriter::FileSnapshot leftSnap, rightSnap;
-        int leftOriginRow = 1, leftOriginCol = 1, rightOriginRow = 1, rightOriginCol = 1;
-    };
-    auto payload = std::make_shared<Payload>();
-    const QPointer<TableComparePage> self(this);
-    taskHost_->start(
-        [leftPath, rightPath, options, leftXlsx, rightXlsx, payload](
-            const std::atomic_bool& canceled, const comparetask::AsyncTaskHost::ProgressReporter& report) {
-            constexpr quint64 kMaxEditable = 64ull * 1024ull * 1024ull;
-            if (QFileInfo(leftPath).size() <= static_cast<qint64>(kMaxEditable)) atomicwriter::captureSnapshot(leftPath, &payload->leftSnap, nullptr, kMaxEditable);
-            if (QFileInfo(rightPath).size() <= static_cast<qint64>(kMaxEditable)) atomicwriter::captureSnapshot(rightPath, &payload->rightSnap, nullptr, kMaxEditable);
-            if (leftXlsx) xlsxcompare::sheetDimensionOrigin(leftPath, !options.leftSheetName.isEmpty() ? options.leftSheetName : options.xlsxSheetName, &payload->leftOriginRow, &payload->leftOriginCol);
-            if (rightXlsx) xlsxcompare::sheetDimensionOrigin(rightPath, !options.rightSheetName.isEmpty() ? options.rightSheetName : options.xlsxSheetName, &payload->rightOriginRow, &payload->rightOriginCol);
-            tableadapter::TableFileComparer adapter;
-            comparetask::AsyncTaskOutcome out;
-            if (!adapter.open(leftPath, rightPath, &payload->result.error)) {
-                out.ok = false;
-                out.canceled = canceled.load(std::memory_order_acquire);
-                out.error = payload->result.error.isEmpty() ? text("无法完成表格比较。") : payload->result.error;
-                return out;
-            }
-            payload->result = adapter.compare([&canceled]() { return canceled.load(std::memory_order_acquire); }, options,
-                [&report](const tablecompare::TableProgress& p) {
-                    if (p.phase == tablecompare::ReadingRecords) {
-                        const quint64 total = p.sizeA + p.sizeB, done = p.bytesReadA + p.bytesReadB;
-                        report(total == 0 ? 1000 : static_cast<int>(qMin<quint64>(1000, done * 1000 / total)), 1000,
-                               text("正在读取：A %1/%2，B %3/%4；差异 %5。").arg(p.bytesReadA).arg(p.sizeA).arg(p.bytesReadB).arg(p.sizeB).arg(p.differencesFound));
-                    } else {
-                        report(0, 0, p.phase == tablecompare::SortingRuns ? text("源文件读取完成，正在归并外部排序段...")
-                                                                         : text("外部排序完成，正在比较记录；差异 %1。").arg(p.differencesFound));
-                    }
-                });
-            out.ok = payload->result.ok;
-            out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
-            out.error = payload->result.error.isEmpty() ? text("无法完成表格比较。") : payload->result.error;
-            return out;
-        },
-        [self, payload](const comparetask::AsyncTaskOutcome& out) {
-            if (!self) return;
-            if (out.canceled || payload->result.canceled) self->comparisonCanceled();
-            else if (!out.ok || !payload->result.ok) self->comparisonFailed(out.error);
-            else {
-                self->lastLeftSnapshot_ = payload->leftSnap;
-                self->lastRightSnapshot_ = payload->rightSnap;
-                self->lastLeftOriginRow_ = payload->leftOriginRow;
-                self->lastLeftOriginCol_ = payload->leftOriginCol;
-                self->lastRightOriginRow_ = payload->rightOriginRow;
-                self->lastRightOriginCol_ = payload->rightOriginCol;
-                self->comparisonCompleted(payload->result);
-            }
-            self->setRunning(false);
-        },
-        [self](int cur, int total, const QString& msg) {
-            if (!self) return;
-            self->ui_.progressBar->setRange(0, total);
-            if (total > 0) self->ui_.progressBar->setValue(cur);
-            self->ui_.statusLabel->setText(msg);
-        });
-    setRunning(true);
-}
-
-void TableComparePage::cancelCompare()
-{
-    if (!busy()) return;
-    taskHost_->requestCancel();
-    ui_.cancelButton->setEnabled(false);
-    ui_.cancelAction->setEnabled(false);
-    ui_.statusLabel->setText(text("正在取消表格比较..."));
-}
-
-void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResult& result)
-{
-    const int prevRow = gridMode_ ? ui_.gridView->currentRow() : -1;
-    const int prevScroll = (gridMode_ && ui_.gridView->leftView()->verticalScrollBar())
-        ? ui_.gridView->leftView()->verticalScrollBar()->value() : 0;
-    tablecompare::TableCompareResult next = result;
-    const auto diffs = next.differences, eqRows = next.equalRows;
-    next.differences.clear();
-    next.equalRows.clear();
-    lastResult_ = next;
-    ui_.table->setSortingEnabled(false);
-    ui_.pairedResults->rightView()->setSortingEnabled(false);
-    model_->replaceResults(diffs, eqRows, lastResult_.headerA);
-    ui_.table->setSortingEnabled(true);
-    ui_.pairedResults->rightView()->setSortingEnabled(true);
-    const auto ctx = writeContext();
-    ui_.gridView->setResults(diffs, eqRows, lastResult_.headerA, lastResult_.headerB,
-                             lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
-                             lastOptions_.unimportantColumns,
-                             editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true));
-    ui_.gridView->setHighlightNullToken(sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
-    ui_.gridView->setEditHint(tableui::editHintText(lastLeftPath_, lastRightPath_,
-                                                    editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true),
-                                                    !lastOptions_.fixedColumnWidths.isEmpty()));
-    ui_.pairedResults->refreshNavigation();
-    if (prevRow >= 0 && prevRow < ui_.gridView->rowCount()) {
-        ui_.gridView->selectRow(prevRow);
-        if (ui_.gridView->leftView()->verticalScrollBar()) ui_.gridView->leftView()->verticalScrollBar()->setValue(prevScroll);
-    } else {
-        ui_.pairedResults->selectFirstDifference();
-        if (gridMode_) ui_.gridView->selectFirstDifference();
-    }
-    tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, lastResult_.progress.differencesFound, lastResult_.ok);
-    updateFilterCount();
-    updateCellDetail();
-    ui_.progressBar->setRange(0, 1000);
-    ui_.progressBar->setValue(1000);
-    updateSourceInfo();
-    if (result.equal) ui_.statusLabel->setText(text("表格比较完成：内容相同（共 %1 行相同）。").arg(result.equalRowsFound));
-    else if (result.maxDifferencesReached && lastOptions_.stopAfterMaxDifferences) ui_.statusLabel->setText(text("表格比较提前停止：已保留前 %1 处差异。").arg(result.differences.size()));
-    else if (result.maxDifferencesReached) ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异，已保留前 %2 处。").arg(result.progress.differencesFound).arg(result.differences.size()));
-    else if (result.minorDifferencesFound > 0) ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异（含 %2 处次要差异），%3 行相同。").arg(result.progress.differencesFound).arg(result.minorDifferencesFound).arg(result.equalRowsFound));
-    else ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异，%2 行相同。").arg(result.progress.differencesFound).arg(result.equalRowsFound));
-}
-
-void TableComparePage::comparisonCanceled()
-{
-    ui_.progressBar->setRange(0, 1000);
-    ui_.progressBar->setValue(0);
-    ui_.statusLabel->setText(text("表格比较已取消。"));
-}
-
-void TableComparePage::comparisonFailed(const QString& error)
-{
-    ui_.progressBar->setRange(0, 1000);
-    ui_.progressBar->setValue(0);
-    ui_.statusLabel->setText(text("表格比较失败：") + error);
-    workflowux::setRetryState(ui_.startButton, text("重新比较"), true);
-}
-
-void TableComparePage::setRunning(bool running)
-{
-    tableui::applyTableRunningState(&ui_, running, !running && lastResult_.ok);
-    emit busyChanged();
-}
-
-void TableComparePage::updateResultActions()
-{
-    const bool ready = canPrint();
-    ui_.exportButton->setEnabled(ready);
-    ui_.exportAction->setEnabled(ready);
-    if (ui_.printPreviewAction) ui_.printPreviewAction->setEnabled(ready);
-    if (ui_.exportPdfAction) ui_.exportPdfAction->setEnabled(ready);
-}
-
-bool TableComparePage::canPrint() const { return !busy() && lastResult_.ok; }
-void TableComparePage::exportReport() { QString s; TableEditAndExportController::exportReport(this, writeContext(), &s); if (!s.isEmpty()) ui_.statusLabel->setText(s); }
-void TableComparePage::printPreview() { if (!canPrint()) { ui_.statusLabel->setText(text("请先完成表格比较再进行打印预览。")); return; } TableEditAndExportController::printPreview(this, writeContext()); }
-void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(text("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) ui_.statusLabel->setText(text("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p)); }
-bool TableComparePage::exportPdfReport(const QString& path, QString* error) const { if (!canPrint()) { if (error) *error = text("当前没有可导出的表格比较结果。"); return false; } return TableEditAndExportController::exportPdfReport(writeContext(), path, error); }
-void TableComparePage::updateSourceInfo() { if (ui_.sourceInfoLabel) { const QString i = tableui::sourceInfo(lastLeftPath_, lastRightPath_, lastOptions_, lastResult_); ui_.sourceInfoLabel->setText(i); ui_.sourceInfoLabel->setToolTip(i); } }
-
-void TableComparePage::refreshSheetTabs()
-{
-    sheets_->refreshSheetTabs(ui_.sheetTabs, ui_.xlsxSheetCombo, ui_.rightSheetCombo, apptheme::isDarkPalette(this));
-}
-
-void TableComparePage::refreshXlsxSheets()
-{
-    if (busy()) return;
-    sheets_->refreshSheets(ui_.leftEdit->text().trimmed(), ui_.rightEdit->text().trimmed(), restoring_,
-                           ui_.sheetBar, ui_.xlsxSheetLabel, ui_.rightSheetLabel,
-                           ui_.xlsxSheetCombo, ui_.rightSheetCombo, ui_.sheetTabs,
-                           apptheme::isDarkPalette(this));
-}
-
-bool TableComparePage::showSheetRun(int index)
-{
-    const auto& runs = sheets_->runs();
-    if (index < 0 || index >= runs.size()) return false;
-    const auto& run = runs.at(index);
-    sheets_->setActiveRunIndex(index);
-    lastResult_ = run.result;
-    lastOptions_ = run.options;
-    lastLeftSnapshot_ = run.leftSnap;
-    lastRightSnapshot_ = run.rightSnap;
-    lastLeftOriginRow_ = run.leftRow;
-    lastLeftOriginCol_ = run.leftCol;
-    lastRightOriginRow_ = run.rightRow;
-    lastRightOriginCol_ = run.rightCol;
-    {
-        const QSignalBlocker bl(ui_.xlsxSheetCombo), br(ui_.rightSheetCombo), bt(ui_.sheetTabs);
-        const bool isSchema = TableSheetCoordinator::isSchemaTab(run, index, runs.size(), lastLeftPath_, lastRightPath_);
-        ui_.xlsxSheetCombo->setCurrentIndex((!isSchema && !run.leftSheet.isEmpty()) ? ui_.xlsxSheetCombo->findData(run.leftSheet) : -1);
-        ui_.rightSheetCombo->setCurrentIndex((!isSchema && !run.rightSheet.isEmpty()) ? ui_.rightSheetCombo->findData(run.rightSheet) : -1);
-        if (ui_.sheetTabs && index < ui_.sheetTabs->count()) ui_.sheetTabs->setCurrentIndex(index);
-    }
-    if (!busy()) {
-        ui_.xlsxSheetCombo->setEnabled(ui_.xlsxSheetCombo->currentData().isValid());
-        ui_.rightSheetCombo->setEnabled(ui_.rightSheetCombo->currentData().isValid());
-    }
-    if (ui_.gridView) ui_.gridView->setHighlightNullToken(sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
-    if (run.result.ok) {
-        if (ui_.gridView) ui_.gridView->clearWriteError();
-        ui_.pairedResults->setEmptyText(text("尚未开始比较"));
-        comparisonCompleted(run.result);
-        ui_.pairedResults->setResultAvailable(true);
-        ui_.pairedResults->selectFirstDifference();
-        if (gridMode_) ui_.gridView->selectFirstDifference();
-    } else {
-        const QString err = run.result.error.isEmpty() ? text("无法比较工作表。") : run.result.error;
-        lastResult_ = tablecompare::TableCompareResult();
-        model_->replaceResults({}, {}, {});
-        if (ui_.gridView) { ui_.gridView->clearResults(); ui_.gridView->clearWriteError(); ui_.gridView->showWriteError(err); }
-        ui_.pairedResults->setEmptyText(err);
-        ui_.pairedResults->setResultAvailable(false);
-        ui_.pairedResults->refreshNavigation();
-        tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, 0, false);
-        updateFilterCount();
-        updateCellDetail();
-        comparisonFailed(err);
-    }
-    updateResultActions();
-    updateSourceInfo();
-    return true;
-}
-
-bool TableComparePage::selectWorkbookSheet(int index)
-{
-    if (busy() || sheets_->leftSheets().isEmpty() || sheets_->rightSheets().isEmpty()) return false;
-    const auto pairs = xlsxcompare::sheetPairs(sheets_->leftSheets(), sheets_->rightSheets());
-    const auto& runs = sheets_->runs();
-    if (index == pairs.size() && runs.size() == pairs.size() + 1) return showSheetRun(index);
-    if (index < 0 || index >= pairs.size()) return false;
-    const auto& pair = pairs.at(index);
-    if (runs.size() == pairs.size() || (runs.size() == pairs.size() + 1 && runs.last().leftSheet == sqlitecompare::schemaTabName())) {
-        bool matches = true;
-        for (int i = 0; i < pairs.size(); ++i) {
-            if (runs.at(i).leftSheet != pairs.at(i).left || runs.at(i).rightSheet != pairs.at(i).right) { matches = false; break; }
-        }
-        if (matches) return showSheetRun(index);
-    }
-    sheets_->setActiveRunIndex(index);
-    {
-        const QSignalBlocker bl(ui_.xlsxSheetCombo), br(ui_.rightSheetCombo);
-        const int la = ui_.xlsxSheetCombo->findData(pair.left), ra = ui_.rightSheetCombo->findData(pair.right);
-        if (la >= 0) ui_.xlsxSheetCombo->setCurrentIndex(la);
-        if (ra >= 0) ui_.rightSheetCombo->setCurrentIndex(ra);
-    }
-    notifyInputsChanged();
-    if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
-    return true;
-}
-
 void TableComparePage::applyFilter(int filter)
 {
-    ui_.table->setSortingEnabled(false);
-    ui_.pairedResults->rightView()->setSortingEnabled(false);
-    model_->setFilter(filter);
-    ui_.table->setSortingEnabled(true);
-    ui_.pairedResults->rightView()->setSortingEnabled(true);
+    if (!gridMode_) {
+        ensureSummaryModelPopulated();
+        ui_.table->setSortingEnabled(false);
+        ui_.pairedResults->rightView()->setSortingEnabled(false);
+        model_->setFilter(filter);
+        ui_.table->setSortingEnabled(true);
+        ui_.pairedResults->rightView()->setSortingEnabled(true);
+        ui_.pairedResults->refreshNavigation();
+        ui_.pairedResults->selectFirstDifference();
+    } else {
+        summaryModelDirty_ = true;
+    }
     ui_.gridView->setFilter(filter);
-    ui_.pairedResults->refreshNavigation();
-    ui_.pairedResults->selectFirstDifference();
     if (gridMode_) ui_.gridView->selectFirstDifference();
     tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount();
@@ -732,14 +481,19 @@ void TableComparePage::setSearchFilter(const QString& keyword) { if (ui_.searchE
 
 void TableComparePage::applySearchFilter(const QString& keyword)
 {
-    ui_.table->setSortingEnabled(false);
-    ui_.pairedResults->rightView()->setSortingEnabled(false);
-    model_->setSearchText(keyword);
-    ui_.table->setSortingEnabled(true);
-    ui_.pairedResults->rightView()->setSortingEnabled(true);
+    if (!gridMode_) {
+        ensureSummaryModelPopulated();
+        ui_.table->setSortingEnabled(false);
+        ui_.pairedResults->rightView()->setSortingEnabled(false);
+        model_->setSearchText(keyword);
+        ui_.table->setSortingEnabled(true);
+        ui_.pairedResults->rightView()->setSortingEnabled(true);
+        ui_.pairedResults->refreshNavigation();
+        ui_.pairedResults->selectFirstDifference();
+    } else {
+        summaryModelDirty_ = true;
+    }
     ui_.gridView->setSearchText(keyword);
-    ui_.pairedResults->refreshNavigation();
-    ui_.pairedResults->selectFirstDifference();
     if (gridMode_) ui_.gridView->selectFirstDifference();
     tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount();
@@ -789,11 +543,16 @@ void TableComparePage::setIgnoreMinorDifferences(bool ignore)
     if (ignoreMinorDifferences_ == ignore) return;
     ignoreMinorDifferences_ = ignore;
     if (ui_.ignoreMinorButton && ui_.ignoreMinorButton->isChecked() != ignore) { const QSignalBlocker b(ui_.ignoreMinorButton); ui_.ignoreMinorButton->setChecked(ignore); }
-    ui_.table->setSortingEnabled(false); ui_.pairedResults->rightView()->setSortingEnabled(false);
-    model_->setIgnoreMinorDifferences(ignore);
-    ui_.table->setSortingEnabled(true); ui_.pairedResults->rightView()->setSortingEnabled(true);
+    if (!gridMode_) {
+        ensureSummaryModelPopulated();
+        ui_.table->setSortingEnabled(false); ui_.pairedResults->rightView()->setSortingEnabled(false);
+        model_->setIgnoreMinorDifferences(ignore);
+        ui_.table->setSortingEnabled(true); ui_.pairedResults->rightView()->setSortingEnabled(true);
+        ui_.pairedResults->refreshNavigation();
+    } else {
+        summaryModelDirty_ = true;
+    }
     ui_.gridView->setIgnoreMinorDifferences(ignore);
-    ui_.pairedResults->refreshNavigation();
     tableui::syncNavigationBar(ui_.gridView, ui_.pairedResults, gridMode_, lastResult_.progress.differencesFound, lastResult_.ok);
     updateFilterCount(); updateCellDetail(); notifyInputsChanged();
 }

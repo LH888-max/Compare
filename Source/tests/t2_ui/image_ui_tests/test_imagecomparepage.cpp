@@ -337,7 +337,7 @@ int main(int argc, char* argv[])
     const QSize compactRightFitSize = rightPreview->pixmap().size();
     const QSize compactDifferenceFitSize = differencePreview->pixmap().size();
     dialog.resize(1100, 700);
-    app.processEvents();
+    QTest::qWait(80);
     app.processEvents();
     failures += !require(leftPreview->pixmap().width() > compactLeftFitSize.width()
                          && leftPreview->pixmap().height() > compactLeftFitSize.height()
@@ -627,7 +627,12 @@ int main(int argc, char* argv[])
         proDlg.setSideTransform(true, 0, false, false, false);
         proDlg.setInputPath(false, tallPath);
         proDlg.setInputPath(true, shortPath);
-        QMetaObject::invokeMethod(&proDlg, "fitPreviews", Qt::DirectConnection);
+        if (auto* diffModeBtn = proDlg.findChild<QPushButton*>(QStringLiteral("imageDifferenceMode"))) {
+            diffModeBtn->click();
+        }
+        if (auto* fitBtn = proDlg.findChild<QPushButton*>(QStringLiteral("imageFit"))) {
+            fitBtn->click();
+        }
         proDlg.runCompare();
         waitIdle(proDlg);
         auto* pLeftLbl = proDlg.findChild<QLabel*>(QStringLiteral("imageLeftPreview"));

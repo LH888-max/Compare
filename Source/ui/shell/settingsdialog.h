@@ -1,6 +1,8 @@
 #ifndef SETTINGSDIALOG_H
 #define SETTINGSDIALOG_H
 
+#include "apptheme.h"
+
 #include <QDialog>
 #include <QVector>
 
@@ -44,14 +46,18 @@ private:
     void refreshPaletteSwatches();
     void reloadFromPreferences();
     void openPalettePicker(int index);
+    void ensureFontFamiliesLoaded();
+    static const QVector<apptheme::DiffColorRole>& orderedDiffRoles();
 
     QListWidget* navList_;
     QStackedWidget* pageStack_;
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
     QCheckBox* smoothScrollCheck_ = nullptr;
+    QCheckBox* singleInstanceCheck_ = nullptr;
     QComboBox* startupCombo_;
     QComboBox* monoFamilyCombo_;
+    bool fontFamiliesLoaded_ = false;
     QSlider* monoSizeSlider_;
     QLabel* monoSizeLabel_;
     QPlainTextEdit* fontPreview_;

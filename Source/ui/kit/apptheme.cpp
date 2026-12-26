@@ -51,26 +51,59 @@ constexpr const char* kMonoFontKey = settingsstore::kMonoFontFamily;
 constexpr const char* kMonoSizeKey = settingsstore::kMonoFontSize;
 
 struct ThemeCache {
+    std::uint64_t settingsGen = 0;
+    quint64 styleVersion = 1;
     bool modeValid = false;
     Mode mode = Mode::System;
     bool accentModeValid = false;
     AccentMode accentMode = AccentMode::Brand;
     bool sysAccentValid = false;
     QColor sysAccent;
+    bool sysDarkValid = false;
+    bool sysDark = false;
     bool tokensValid[2] = {false, false};
     Tokens tkCache[2];
     bool monoMetaValid = false;
     bool smoothValid = false;
     bool smoothEnabled = true;
+    bool classicMenuValid = false;
+    bool classicMenuEnabled = false;
+    bool startupPageValid = false;
+    QString startupPageValue;
+    bool singleInstanceValid = false;
+    bool singleInstanceEnabled = true;
+    bool monoFamilyValid = false;
     QString monoFamily;
+    bool monoSizeValid = false;
     int monoSize = -1;
     QString resolvedMono;
     QHash<int, QFont> monoFonts;
 };
 
+ThemeCache& themeCache();
+void clearThemeCache();
+
 ThemeCache& themeCache()
 {
     static ThemeCache cache;
+    const std::uint64_t gen = settingsstore::cacheGeneration();
+    if (cache.settingsGen != gen) {
+        cache.settingsGen = gen;
+        cache.modeValid = false;
+        cache.accentModeValid = false;
+        cache.sysAccentValid = false;
+        cache.tokensValid[0] = false;
+        cache.tokensValid[1] = false;
+        cache.monoMetaValid = false;
+        cache.smoothValid = false;
+        cache.classicMenuValid = false;
+        cache.startupPageValid = false;
+        cache.singleInstanceValid = false;
+        cache.monoFamilyValid = false;
+        cache.monoSizeValid = false;
+        cache.monoFonts.clear();
+        ++cache.styleVersion;
+    }
     return cache;
 }
 
@@ -83,7 +116,13 @@ void clearThemeCache()
     c.tokensValid[0] = false;
     c.tokensValid[1] = false;
     c.monoMetaValid = false;
+    c.classicMenuValid = false;
+    c.startupPageValid = false;
+    c.singleInstanceValid = false;
+    c.monoFamilyValid = false;
+    c.monoSizeValid = false;
     c.monoFonts.clear();
+    ++c.styleVersion;
 }
 
 const QSet<QString>& fontFamilySet()
@@ -211,19 +250,30 @@ bool systemPrefersDark()
             return false;
         }
     }
+    ThemeCache& c = themeCache();
+    if (c.sysDarkValid) {
+        return c.sysDark;
+    }
 #ifdef Q_OS_WIN
     const QSettings personalize(
         QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
         QSettings::NativeFormat);
-    return personalize.value(QStringLiteral("AppsUseLightTheme"), 1).toInt() == 0;
+    c.sysDark = personalize.value(QStringLiteral("AppsUseLightTheme"), 1).toInt() == 0;
 #else
-    return false;
+    c.sysDark = false;
 #endif
+    c.sysDarkValid = true;
+    return c.sysDark;
 }
 
 } // namespace
 
 namespace detail {
+
+quint64 styleCacheVersion()
+{
+    return themeCache().styleVersion;
+}
 
 QColor blendColors(const QColor& base, const QColor& overlay, qreal ratio)
 {
@@ -321,9 +371,8 @@ Mode currentMode()
 {
     ThemeCache& c = themeCache();
     if (!c.modeValid) {
-        const QSettings settings = settingsstore::open();
-        c.mode = parseMode(settings.value(QString::fromLatin1(kThemeModeKey),
-                                          QStringLiteral("system")).toString());
+        c.mode = parseMode(settingsstore::readCachedValue(
+            QString::fromLatin1(kThemeModeKey), QStringLiteral("system")).toString());
         c.modeValid = true;
     }
     return c.mode;
@@ -362,9 +411,7 @@ void syncColorScheme(Mode mode)
 
 void setMode(Mode mode)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(QString::fromLatin1(kThemeModeKey), modeKey(mode));
-    settings.sync();
+    settingsstore::writeCachedValue(QString::fromLatin1(kThemeModeKey), modeKey(mode), true);
     clearThemeCache();
     QPixmapCache::clear();
     syncColorScheme(mode);
@@ -444,9 +491,8 @@ AccentMode currentAccentMode()
 {
     ThemeCache& c = themeCache();
     if (!c.accentModeValid) {
-        const QSettings settings = settingsstore::open();
-        c.accentMode = parseAccentMode(settings.value(QString::fromLatin1(kAccentModeKey),
-                                                      QStringLiteral("brand")).toString());
+        c.accentMode = parseAccentMode(settingsstore::readCachedValue(
+            QString::fromLatin1(kAccentModeKey), QStringLiteral("brand")).toString());
         c.accentModeValid = true;
     }
     return c.accentMode;
@@ -454,46 +500,56 @@ AccentMode currentAccentMode()
 
 void setAccentMode(AccentMode mode)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(QString::fromLatin1(kAccentModeKey), accentModeKey(mode));
-    settings.sync();
+    settingsstore::writeCachedValue(QString::fromLatin1(kAccentModeKey), accentModeKey(mode), true);
     clearThemeCache();
     QPixmapCache::clear();
 }
 
 bool classicMenu()
 {
-    const QSettings settings = settingsstore::open();
-    return settings.value(QString::fromLatin1(kClassicMenuKey), false).toBool();
+    ThemeCache& c = themeCache();
+    if (!c.classicMenuValid) {
+        c.classicMenuEnabled = settingsstore::readCachedValue(
+            QString::fromLatin1(kClassicMenuKey), false).toBool();
+        c.classicMenuValid = true;
+    }
+    return c.classicMenuEnabled;
 }
 
 void setClassicMenu(bool enabled)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(QString::fromLatin1(kClassicMenuKey), enabled);
-    settings.sync();
+    settingsstore::writeCachedValue(QString::fromLatin1(kClassicMenuKey), enabled, true);
+    ThemeCache& c = themeCache();
+    c.classicMenuEnabled = enabled;
+    c.classicMenuValid = true;
 }
 
 QString startupPage()
 {
-    const QSettings settings = settingsstore::open();
-    return normalizeStartupPage(settings.value(QString::fromLatin1(kStartupPageKey),
-                                               workflowid::id(workflowid::kHome)).toString());
+    ThemeCache& c = themeCache();
+    if (!c.startupPageValid) {
+        c.startupPageValue = normalizeStartupPage(settingsstore::readCachedValue(
+            QString::fromLatin1(kStartupPageKey), workflowid::id(workflowid::kHome)).toString());
+        c.startupPageValid = true;
+    }
+    return c.startupPageValue;
 }
 
 void setStartupPage(const QString& page)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(QString::fromLatin1(kStartupPageKey), normalizeStartupPage(page));
-    settings.sync();
+    const QString norm = normalizeStartupPage(page);
+    settingsstore::writeCachedValue(QString::fromLatin1(kStartupPageKey), norm, true);
+    ThemeCache& c = themeCache();
+    c.startupPageValue = norm;
+    c.startupPageValid = true;
 }
 
 bool smoothScrolling()
 {
     ThemeCache& c = themeCache();
     if (!c.smoothValid) {
-        const QSettings settings = settingsstore::open();
-        c.smoothEnabled = settings.value(QString::fromLatin1(kSmoothScrollKey), true).toBool();
+        c.smoothEnabled = settingsstore::readCachedValue(
+            QString::fromLatin1(kSmoothScrollKey), true).toBool();
         c.smoothValid = true;
     }
     return c.smoothEnabled;
@@ -501,44 +557,67 @@ bool smoothScrolling()
 
 void setSmoothScrolling(bool enabled)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(QString::fromLatin1(kSmoothScrollKey), enabled);
-    settings.sync();
+    settingsstore::writeCachedValue(QString::fromLatin1(kSmoothScrollKey), enabled, true);
     ThemeCache& c = themeCache();
     c.smoothEnabled = enabled;
     c.smoothValid = true;
 }
 
+bool singleInstance()
+{
+    ThemeCache& c = themeCache();
+    if (!c.singleInstanceValid) {
+        c.singleInstanceEnabled = settingsstore::readSingleInstance();
+        c.singleInstanceValid = true;
+    }
+    return c.singleInstanceEnabled;
+}
+
+void setSingleInstance(bool enabled)
+{
+    settingsstore::writeSingleInstance(enabled);
+    ThemeCache& c = themeCache();
+    c.singleInstanceEnabled = enabled;
+    c.singleInstanceValid = true;
+}
+
 QString monoFontFamily()
 {
-    const QSettings settings = settingsstore::open();
-    return settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
+    ThemeCache& c = themeCache();
+    if (!c.monoFamilyValid) {
+        c.monoFamily = settingsstore::readCachedValue(
+            QString::fromLatin1(kMonoFontKey)).toString().trimmed();
+        c.monoFamilyValid = true;
+    }
+    return c.monoFamily;
 }
 
 void setMonoFontFamily(const QString& family)
 {
-    QSettings settings = settingsstore::open();
-    if (family.trimmed().isEmpty()) {
-        settings.remove(QString::fromLatin1(kMonoFontKey));
+    const QString trimmed = family.trimmed();
+    if (trimmed.isEmpty()) {
+        settingsstore::removeCachedKey(QString::fromLatin1(kMonoFontKey), true);
     } else {
-        settings.setValue(QString::fromLatin1(kMonoFontKey), family.trimmed());
+        settingsstore::writeCachedValue(QString::fromLatin1(kMonoFontKey), trimmed, true);
     }
-    settings.sync();
     clearThemeCache();
 }
 
 int monoFontSize()
 {
-    const QSettings settings = settingsstore::open();
-    const int val = settings.value(QString::fromLatin1(kMonoSizeKey), 10).toInt();
-    return qBound(8, val, 24);
+    ThemeCache& c = themeCache();
+    if (!c.monoSizeValid) {
+        const int val = settingsstore::readCachedValue(
+            QString::fromLatin1(kMonoSizeKey), 10).toInt();
+        c.monoSize = qBound(8, val, 24);
+        c.monoSizeValid = true;
+    }
+    return c.monoSize;
 }
 
 void setMonoFontSize(int pointSize)
 {
-    QSettings settings = settingsstore::open();
-    settings.setValue(QString::fromLatin1(kMonoSizeKey), qBound(8, pointSize, 24));
-    settings.sync();
+    settingsstore::writeCachedValue(QString::fromLatin1(kMonoSizeKey), qBound(8, pointSize, 24), true);
     clearThemeCache();
 }
 
@@ -803,161 +882,42 @@ QPalette buildPalette(bool dark)
     return palette;
 }
 
-static QString diffRoleKey(DiffColorRole role)
-{
-    switch (role) {
-    case DiffColorRole::Equal: return QStringLiteral("equal");
-    case DiffColorRole::Different: return QStringLiteral("different");
-    case DiffColorRole::LeftOnly: return QStringLiteral("leftOnly");
-    case DiffColorRole::RightOnly: return QStringLiteral("rightOnly");
-    case DiffColorRole::Conflict: return QStringLiteral("conflict");
-    case DiffColorRole::MinorDiff: return QStringLiteral("minorDiff");
-    case DiffColorRole::Moved: return QStringLiteral("moved");
-    }
-    return QStringLiteral("different");
-}
-
-QColor defaultDiffColor(DiffColorRole role, bool dark)
-{
-    switch (role) {
-    case DiffColorRole::Equal:     return dark ? QColor(34, 52, 40) : QColor(238, 248, 241);
-    case DiffColorRole::Different: return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
-    case DiffColorRole::LeftOnly:  return dark ? QColor(66, 53, 34) : QColor(255, 246, 232);
-    case DiffColorRole::RightOnly: return dark ? QColor(33, 54, 76) : QColor(236, 245, 255);
-    case DiffColorRole::Conflict:  return dark ? QColor(78, 40, 62) : QColor(255, 232, 244);
-    case DiffColorRole::MinorDiff: return dark ? QColor(52, 52, 56) : QColor(244, 244, 248);
-    case DiffColorRole::Moved:     return dark ? QColor(56, 44, 78) : QColor(242, 236, 255);
-    }
-    return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
-}
-
-static QHash<int, QColor>& diffColorCache()
-{
-    static QHash<int, QColor> cache;
-    return cache;
-}
-
-QColor diffColor(DiffColorRole role, bool dark)
-{
-    const int cacheKey = (static_cast<int>(role) << 1) | (dark ? 1 : 0);
-    auto& cache = diffColorCache();
-    const auto it = cache.constFind(cacheKey);
-    if (it != cache.constEnd()) {
-        return it.value();
-    }
-    QSettings s = settingsstore::open();
-    const QString key = QStringLiteral("diffPalette/%1/%2")
-                            .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
-                                 diffRoleKey(role));
-    const QString hex = s.value(key).toString().trimmed();
-    const QColor c(hex);
-    const QColor resolved = c.isValid() ? c : defaultDiffColor(role, dark);
-    cache.insert(cacheKey, resolved);
-    return resolved;
-}
-
-void setDiffColor(DiffColorRole role, const QColor& color, bool dark)
-{
-    if (!color.isValid()) return;
-    QSettings s = settingsstore::open();
-    const QString key = QStringLiteral("diffPalette/%1/%2")
-                            .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"),
-                                 diffRoleKey(role));
-    s.setValue(key, color.name(QColor::HexRgb));
-    s.sync();
-    diffColorCache().clear();
-}
-
-void resetDiffColors()
-{
-    QSettings s = settingsstore::open();
-    s.remove(QStringLiteral("diffPalette"));
-    s.sync();
-    diffColorCache().clear();
-}
-
-QVector<ShortcutEntry> shortcutDefinitions()
-{
-    return {
-        {QStringLiteral("cmdPalette"), QString::fromUtf8("打开全局命令面板"), QStringLiteral("Ctrl+K")},
-        {QStringLiteral("newWindow"), QString::fromUtf8("新建独立窗口"), QStringLiteral("Ctrl+N")},
-        {QStringLiteral("recompare"), QString::fromUtf8("开始 / 重新比较"), QStringLiteral("F5")},
-        {QStringLiteral("cancelTask"), QString::fromUtf8("取消当前比较任务"), QStringLiteral("Esc")},
-        {QStringLiteral("nextDiff"), QString::fromUtf8("跳转到下一处差异"), QStringLiteral("F8")},
-        {QStringLiteral("prevDiff"), QString::fromUtf8("跳转到上一处差异"), QStringLiteral("F7")},
-        {QStringLiteral("find"), QString::fromUtf8("查找内容"), QStringLiteral("Ctrl+F")},
-        {QStringLiteral("replace"), QString::fromUtf8("查找与替换"), QStringLiteral("Ctrl+H")},
-        {QStringLiteral("goToLine"), QString::fromUtf8("跳转到行 / 偏移"), QStringLiteral("Ctrl+G")},
-        {QStringLiteral("printPreview"), QString::fromUtf8("打印预览 / 导出 PDF"), QStringLiteral("Ctrl+P")},
-        {QStringLiteral("folderCompare"), QString::fromUtf8("新建文件夹比较"), QStringLiteral("Ctrl+Shift+D")},
-        {QStringLiteral("textCompare"), QString::fromUtf8("新建文本比较"), QStringLiteral("Ctrl+Shift+T")},
-        {QStringLiteral("clipboardCompare"), QString::fromUtf8("新建剪贴板比较"), QStringLiteral("Ctrl+Shift+C")}
-    };
-}
-
-QString customShortcut(const QString& id)
-{
-    QSettings s = settingsstore::open();
-    const QString val = s.value(QStringLiteral("shortcuts/") + id).toString().trimmed();
-    if (!val.isEmpty()) return val;
-    for (const auto& def : shortcutDefinitions()) {
-        if (def.id == id) return def.defaultSequence;
-    }
-    return QString();
-}
-
-void setCustomShortcut(const QString& id, const QString& sequence)
-{
-    QSettings s = settingsstore::open();
-    s.setValue(QStringLiteral("shortcuts/") + id, sequence.trimmed());
-    s.sync();
-}
-
-void resetCustomShortcuts()
-{
-    QSettings s = settingsstore::open();
-    s.remove(QStringLiteral("shortcuts"));
-    s.sync();
-}
-
-QPair<QColor, QColor> checkerboardColors(bool dark)
-{
-    const Tokens tk = tokens(dark);
-    return dark ? qMakePair(tk.elevated, tk.surface) : qMakePair(tk.surface, tk.sunken);
-}
-
-QPair<QColor, QColor> regionHighlightColors(bool dark, bool selected)
-{
-    const Tokens tk = tokens(dark);
-    const QColor base = selected ? tk.warning.lighter(dark ? 125 : 118) : tk.warning;
-    QColor fill = base;
-    fill.setAlpha(selected ? 48 : 24);
-    QColor stroke = base;
-    stroke.setAlpha(selected ? 240 : 190);
-    return qMakePair(fill, stroke);
-}
-
-IconId workflowIcon(const QString& workflowId)
-{
-    const QString id = workflowId.trimmed().toLower();
-    if (id == QLatin1String(workflowid::kFolder)) return IconId::FolderCompare;
-    if (id == QLatin1String(workflowid::kText)) return IconId::TextCompare;
-    if (id == QLatin1String(workflowid::kTextMerge)) return IconId::TextMerge;
-    if (id == QLatin1String(workflowid::kFolderMerge)) return IconId::FolderMerge;
-    if (id == QLatin1String(workflowid::kTable)) return IconId::TableCompare;
-    if (id == QLatin1String(workflowid::kBinary)) return IconId::Binary;
-    if (id == QLatin1String(workflowid::kImage)) return IconId::ImageCompare;
-    if (id == QLatin1String(workflowid::kArchive)) return IconId::ArchiveCompare;
-    if (id == QLatin1String(workflowid::kExecutable)) return IconId::ExecutableCompare;
-    if (id == QLatin1String(workflowid::kMedia)) return IconId::MediaCompare;
-    if (id == QLatin1String(workflowid::kRegistry)) return IconId::RegistryCompare;
-    return IconId::File;
-}
-
 void invalidateCaches()
 {
     clearThemeCache();
-    diffColorCache().clear();
+    themeCache().sysDarkValid = false;
+    detail::clearPaletteAndShortcutCaches();
+}
+
+void invalidateSystemDarkCache()
+{
+    ThemeCache& c = themeCache();
+    c.sysDarkValid = false;
+    c.sysAccentValid = false;
+    c.tokensValid[0] = false;
+    c.tokensValid[1] = false;
+    ++c.styleVersion;
+}
+
+void applyThemeToApplication(QApplication& app, bool dark)
+{
+    if (!app.property("bfcPixmapCacheConfigured").toBool()) {
+        QPixmapCache::setCacheLimit(48 * 1024);
+        app.setProperty("bfcPixmapCacheConfigured", true);
+    }
+    const quint64 ver = detail::styleCacheVersion();
+    const bool alreadyApplied =
+        app.property("bfcAppliedQssDark").isValid()
+        && app.property("bfcAppliedQssDark").toBool() == dark
+        && app.property("bfcAppliedQssVersion").toULongLong() == ver
+        && !app.styleSheet().isEmpty();
+    if (alreadyApplied) {
+        return;
+    }
+    app.setPalette(buildPalette(dark));
+    app.setStyleSheet(buildStyleSheet(dark));
+    app.setProperty("bfcAppliedQssDark", dark);
+    app.setProperty("bfcAppliedQssVersion", static_cast<qulonglong>(ver));
 }
 
 void applyApplicationStyle(QApplication& app)
@@ -974,8 +934,7 @@ void applyApplicationStyle(QApplication& app)
     const Mode mode = currentMode();
     syncColorScheme(mode);
     const bool dark = isDark(mode);
-    app.setPalette(buildPalette(dark));
-    app.setStyleSheet(buildStyleSheet(dark));
+    applyThemeToApplication(app, dark);
     installDialogFrameHook(app);
     refreshTopLevelFrames(dark);
 }

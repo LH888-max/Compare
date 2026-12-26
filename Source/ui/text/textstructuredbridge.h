@@ -35,6 +35,9 @@ public:
                         textcompare::StructuredFormat requestedFormat,
                         QString* leftTextInOut,
                         QString* rightTextInOut);
+    void applyPreprocessed(textcompare::StructuredFormat activeFormat,
+                           const QString& normalizedLeft,
+                           const QString& normalizedRight);
 
     void updateUi(QLabel* badgeLabel,
                   QPushButton* exportBtn,

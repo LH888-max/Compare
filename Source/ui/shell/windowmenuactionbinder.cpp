@@ -757,12 +757,24 @@ void WindowMenuActionBinder::showTabContextMenu(QTabBar* sessionTabs, const QPoi
             connect(copyLeft, &QAction::triggered, owner_, [leftP]() {
                 if (QClipboard* cb = QApplication::clipboard()) cb->setText(QDir::toNativeSeparators(leftP));
             });
+            if (QFileInfo::exists(leftP)) {
+                QAction* revealLeft = menu.addAction(text("在资源管理器中显示左侧"));
+                connect(revealLeft, &QAction::triggered, owner_, [leftP]() {
+                    workflowux::revealInExplorer(leftP);
+                });
+            }
         }
         if (!rightP.isEmpty()) {
             QAction* copyRight = menu.addAction(text("复制右侧路径"));
             connect(copyRight, &QAction::triggered, owner_, [rightP]() {
                 if (QClipboard* cb = QApplication::clipboard()) cb->setText(QDir::toNativeSeparators(rightP));
             });
+            if (QFileInfo::exists(rightP)) {
+                QAction* revealRight = menu.addAction(text("在资源管理器中显示右侧"));
+                connect(revealRight, &QAction::triggered, owner_, [rightP]() {
+                    workflowux::revealInExplorer(rightP);
+                });
+            }
         }
     }
     menu.addSeparator();

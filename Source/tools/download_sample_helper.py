@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Resumable multi-range downloader and streaming extractor for _real_samples/ (stdlib only)."""
+
+from __future__ import annotations
+
+import argparse
+import bz2
+import concurrent.futures
+import gzip
+import os
+import shutil
+import sys
+import tarfile
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+USER_AGENT = "CompareRealSamplesFetcher/1.0 (curl/8.5)"
+
+
+def probe_url(url: str, timeout: int = 20) -> tuple[int | None, bool]:
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            cl = resp.headers.get("Content-Length")
+            ar = (resp.headers.get("Accept-Ranges") or "").lower()
+            size = int(cl) if cl and cl.isdigit() else None
+            return size, ("bytes" in ar)
+    except Exception:
+        return None, False
+
+
+def download_single(url: str, dest: Path, expected_size: int | None) -> int:
+    import subprocess
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_suffix(dest.suffix + ".part")
+    existing = part.stat().st_size if part.exists() else 0
+    if expected_size and existing == expected_size:
+        part.replace(dest)
+        return existing
+
+    curl_exe = shutil.which("curl.exe") or shutil.which("curl")
+    if curl_exe:
+        last_rc = 1
+        for attempt in range(1, 9):
+            before = part.stat().st_size if part.exists() else 0
+            cmd = [
+                curl_exe, "-fL", "--silent", "--show-error",
+                "--ssl-no-revoke",
+                "--connect-timeout", "30",
+                "--retry", "5", "--retry-delay", "3",
+                "-A", USER_AGENT,
+                "-C", "-",
+                "-o", str(part),
+                url,
+            ]
+            last_rc = subprocess.run(cmd).returncode
+            now = part.stat().st_size if part.exists() else 0
+            if last_rc == 0 and now > 0 and (expected_size is None or now >= expected_size):
+                part.replace(dest)
+                return now
+            if now > before:
+                continue
+            time.sleep(3 * attempt)
+        raise RuntimeError(
+            f"curl download incomplete (rc={last_rc}) for {url}: got {part.stat().st_size if part.exists() else 0} of {expected_size}"
+        )
+
+    failures = 0
+    while failures < 8:
+        existing = part.stat().st_size if part.exists() else 0
+        before = existing
+        headers = {"User-Agent": USER_AGENT}
+        if existing > 0:
+            headers["Range"] = f"bytes={existing}-"
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                status = getattr(resp, "status", 200)
+                mode = "ab" if (existing > 0 and status == 206) else "wb"
+                if mode == "wb":
+                    existing = 0
+                with part.open(mode) as fh:
+                    while True:
+                        chunk = resp.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        fh.write(chunk)
+                        existing += len(chunk)
+            if expected_size is None or existing >= expected_size:
+                part.replace(dest)
+                return existing
+            if existing > before:
+                failures = 0
+                time.sleep(1)
+                continue
+            failures += 1
+            time.sleep(2 * failures)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 416 and expected_size and existing >= expected_size:
+                part.replace(dest)
+                return existing
+            failures += 1
+            if failures >= 8:
+                raise
+            wait_s = 6 * failures if exc.code == 429 else 2 * failures
+            time.sleep(wait_s)
+        except Exception:
+            if part.exists() and part.stat().st_size > before:
+                failures = 0
+                time.sleep(1)
+                continue
+            failures += 1
+            if failures >= 8:
+                raise
+            time.sleep(2 * failures)
+    raise RuntimeError(f"Download incomplete for {url}: got {existing} of {expected_size}")
+
+
+def download_multi_range(url: str, dest: Path, total_size: int, connections: int) -> int:
+    """In-place offset-segmented concurrent downloader: uses 1x disk space (zero merge copy) and resumable state."""
+    import json
+    import threading
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_suffix(dest.suffix + ".part")
+    state_path = dest.with_suffix(dest.suffix + ".ranges.json")
+    chunk_size = (total_size + connections - 1) // connections
+    ranges = []
+    for idx in range(connections):
+        start = idx * chunk_size
+        end = min(total_size - 1, (idx + 1) * chunk_size - 1)
+        if start <= end:
+            ranges.append((idx, start, end))
+
+    state: dict[str, int] = {}
+    if part.exists() and part.stat().st_size == total_size and state_path.exists():
+        try:
+            loaded = json.loads(state_path.read_text(encoding="utf-8"))
+            if loaded.get("total_size") == total_size and loaded.get("connections") == connections:
+                state = {str(k): int(v) for k, v in loaded.get("done", {}).items()}
+        except Exception:
+            state = {}
+
+    if not state:
+        # Allocate exact target size once so concurrent writers never expand or double disk usage.
+        with part.open("wb") as fh:
+            if total_size > 0:
+                fh.seek(total_size - 1)
+                fh.write(b"\x00")
+        state = {str(idx): 0 for idx, _, _ in ranges}
+        state_path.write_text(
+            json.dumps({"total_size": total_size, "connections": connections, "done": state}),
+            encoding="utf-8",
+        )
+
+    state_lock = threading.Lock()
+
+    def save_progress(idx: int, have: int) -> None:
+        with state_lock:
+            state[str(idx)] = have
+            tmp_s = state_path.with_suffix(".tmp")
+            tmp_s.write_text(
+                json.dumps({"total_size": total_size, "connections": connections, "done": state}),
+                encoding="utf-8",
+            )
+            tmp_s.replace(state_path)
+
+    def fetch_slice(item: tuple[int, int, int]) -> None:
+        idx, start, end = item
+        want = end - start + 1
+        failures = 0
+        while failures < 12:
+            with state_lock:
+                have = state.get(str(idx), 0)
+            if have >= want:
+                return
+            before = have
+            cur_start = start + have
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": USER_AGENT, "Range": f"bytes={cur_start}-{end}"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    if getattr(resp, "status", 200) != 206:
+                        raise RuntimeError(f"Range not honored (status={getattr(resp, 'status', 0)})")
+                    with part.open("r+b") as fh:
+                        fh.seek(cur_start)
+                        last_saved = have
+                        while have < want:
+                            buf = resp.read(min(1024 * 1024, want - have))
+                            if not buf:
+                                break
+                            fh.write(buf)
+                            have += len(buf)
+                            if have - last_saved >= 16 * 1024 * 1024 or have >= want:
+                                fh.flush()
+                                save_progress(idx, have)
+                                last_saved = have
+                if have >= want:
+                    return
+                if have > before:
+                    failures = 0
+                    time.sleep(1)
+                    continue
+                failures += 1
+                time.sleep(2 * failures)
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429:
+                    raise
+                failures += 1
+                if failures >= 12:
+                    raise
+                time.sleep(2 * failures)
+            except Exception:
+                if have > before:
+                    save_progress(idx, have)
+                    failures = 0
+                    time.sleep(1)
+                    continue
+                failures += 1
+                if failures >= 12:
+                    raise
+                time.sleep(2 * failures)
+        raise RuntimeError(f"Slice {idx} incomplete for {url}")
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=connections) as ex:
+        list(ex.map(fetch_slice, ranges))
+
+    part.replace(dest)
+    state_path.unlink(missing_ok=True)
+    return dest.stat().st_size
+
+
+def cmd_download(args: argparse.Namespace) -> int:
+    dest = Path(args.dest)
+    if dest.exists() and not args.force:
+        sz = dest.stat().st_size
+        if sz > 0:
+            print(f"SKIP {dest.name} ({sz / 1048576:.2f} MiB)")
+            return 0
+
+    t0 = time.time()
+    size, accepts_ranges = probe_url(args.url)
+    use_multi = (
+        args.connections > 1
+        and accepts_ranges
+        and size is not None
+        and size >= 16 * 1024 * 1024
+    )
+    if use_multi:
+        try:
+            got = download_multi_range(args.url, dest, size, args.connections)
+        except Exception as exc:
+            print(f"WARN multi-range fallback to single for {dest.name}: {exc}", file=sys.stderr)
+            got = download_single(args.url, dest, size)
+    else:
+        got = download_single(args.url, dest, size)
+    dt = max(0.001, time.time() - t0)
+    print(f"OK   {dest.name} ({got / 1048576:.2f} MiB in {dt:.1f}s, {(got / 1048576) / dt:.2f} MiB/s)")
+    return 0
+
+
+def cmd_decompress(args: argparse.Namespace) -> int:
+    src = Path(args.src)
+    dest = Path(args.dest)
+    if dest.exists() and not args.force and dest.stat().st_size > 0:
+        print(f"SKIP decompress {dest.name} ({dest.stat().st_size / 1048576:.2f} MiB)")
+        return 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    t0 = time.time()
+    kind = args.kind
+    max_bytes = int(args.max_mb * 1048576) if args.max_mb and args.max_mb > 0 else 0
+    written = 0
+
+    if kind == "bz2":
+        opener = lambda p: bz2.open(p, "rb")
+    elif kind == "gz":
+        opener = lambda p: gzip.open(p, "rb")
+    elif kind == "zip-member":
+        with zipfile.ZipFile(src, "r") as zf:
+            members = [m for m in zf.infolist() if not m.is_dir()]
+            if args.member:
+                matches = [m for m in members if m.filename.lower().endswith(args.member.lower())]
+                if not matches:
+                    raise RuntimeError(f"Member {args.member} not found in {src}")
+                target = matches[0]
+            else:
+                target = max(members, key=lambda m: m.file_size)
+            with zf.open(target, "r") as inp, tmp.open("wb") as out:
+                while True:
+                    chunk = inp.read(4 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    written += len(chunk)
+        tmp.replace(dest)
+        dt = max(0.001, time.time() - t0)
+        print(f"OK   extracted {dest.name} ({written / 1048576:.2f} MiB in {dt:.1f}s)")
+        return 0
+    else:
+        raise ValueError(f"Unsupported kind: {kind}")
+
+    with opener(src) as inp, tmp.open("wb") as out:
+        while True:
+            want = 4 * 1024 * 1024
+            if max_bytes > 0:
+                rem = max_bytes - written
+                if rem <= 0:
+                    break
+                want = min(want, rem)
+            chunk = inp.read(want)
+            if not chunk:
+                break
+            out.write(chunk)
+            written += len(chunk)
+    tmp.replace(dest)
+    dt = max(0.001, time.time() - t0)
+    print(f"OK   decompressed {dest.name} ({written / 1048576:.2f} MiB in {dt:.1f}s)")
+    return 0
+
+
+def cmd_extract_tar(args: argparse.Namespace) -> int:
+    src = Path(args.src)
+    dest_dir = Path(args.dest)
+    if dest_dir.exists() and not args.force and any(dest_dir.iterdir()):
+        print(f"SKIP extract-tar {dest_dir.name} (already populated)")
+        return 0
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    count = 0
+    with tarfile.open(src, "r:*") as tf:
+        for member in tf:
+            # Skip symlinks/hardlinks/special devices on Windows to avoid privilege errors, keep real files/dirs
+            if not (member.isfile() or member.isdir()):
+                continue
+            rel = Path(member.name)
+            if rel.is_absolute() or ".." in rel.parts:
+                continue
+            out_path = dest_dir / rel
+            if member.isdir():
+                out_path.mkdir(parents=True, exist_ok=True)
+            else:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    inp = tf.extractfile(member)
+                    if inp is not None:
+                        with inp, out_path.open("wb") as out:
+                            shutil.copyfileobj(inp, out, length=1024 * 1024)
+                        count += 1
+                except OSError:
+                    # Skip Windows reserved names (e.g. aux/con/nul) if present in Linux kernel trees
+                    continue
+    dt = max(0.001, time.time() - t0)
+    print(f"OK   extracted {count} files from {src.name} -> {dest_dir} in {dt:.1f}s")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_dl = sub.add_parser("download")
+    p_dl.add_argument("--url", required=True)
+    p_dl.add_argument("--dest", required=True)
+    p_dl.add_argument("--connections", type=int, default=1)
+    p_dl.add_argument("--force", action="store_true")
+    p_dl.set_defaults(func=cmd_download)
+
+    p_dec = sub.add_parser("decompress")
+    p_dec.add_argument("--src", required=True)
+    p_dec.add_argument("--dest", required=True)
+    p_dec.add_argument("--kind", choices=["bz2", "gz", "zip-member"], required=True)
+    p_dec.add_argument("--member", default="")
+    p_dec.add_argument("--max-mb", type=int, default=0)
+    p_dec.add_argument("--force", action="store_true")
+    p_dec.set_defaults(func=cmd_decompress)
+
+    p_tar = sub.add_parser("extract-tar")
+    p_tar.add_argument("--src", required=True)
+    p_tar.add_argument("--dest", required=True)
+    p_tar.add_argument("--force", action="store_true")
+    p_tar.set_defaults(func=cmd_extract_tar)
+
+    args = ap.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

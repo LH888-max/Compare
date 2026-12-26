@@ -3,6 +3,7 @@
 
 #include "textcomparer.h"
 
+#include <QAbstractTableModel>
 #include <QColor>
 #include <QHash>
 #include <QPlainTextEdit>
@@ -126,8 +127,31 @@ class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
-class QTableWidget;
 class QWidget;
+
+struct MergeConflictTableRow {
+    int number = 0;
+    quint64 baseStartLine = 0;
+    quint64 baseEndLine = 0;
+    int outputStartLine = 0;
+    int outputEndLine = 0;
+};
+
+class MergeConflictTableModel final : public QAbstractTableModel {
+    Q_OBJECT
+
+public:
+    explicit MergeConflictTableModel(QObject* parent = nullptr);
+
+    void setRows(QVector<MergeConflictTableRow> rows);
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    int columnCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
+
+private:
+    QVector<MergeConflictTableRow> rows_;
+};
 
 namespace textmergewidgets {
 QWidget* createPathField(const QString& badge,

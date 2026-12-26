@@ -17,6 +17,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QBrush>
+#include <QBuffer>
 #include <QCheckBox>
 #include <QColor>
 #include <QDir>
@@ -25,6 +26,7 @@
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -33,6 +35,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -238,7 +241,18 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     connect(leftEdit_, &QLineEdit::textChanged, this, &MediaComparePage::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &MediaComparePage::notifyInputsChanged);
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &MediaComparePage::notifyInputsChanged);
-    connect(quickFilterEdit_, &QLineEdit::textChanged, this, &MediaComparePage::populateTable);
+    auto* filterDebounce = new QTimer(this);
+    filterDebounce->setSingleShot(true);
+    filterDebounce->setInterval(150);
+    connect(filterDebounce, &QTimer::timeout, this, &MediaComparePage::populateTable);
+    connect(quickFilterEdit_, &QLineEdit::textChanged, this, [this, filterDebounce](const QString&) {
+        if (!quickFilterEdit_->hasFocus() || model_->rowCount() <= 1000) {
+            filterDebounce->stop();
+            populateTable();
+        } else {
+            filterDebounce->start();
+        }
+    });
     connect(leftButton_, &QPushButton::clicked, this, &MediaComparePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &MediaComparePage::browseRight);
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
@@ -375,9 +389,9 @@ bool MediaComparePage::restoreState(const QJsonObject& state, QString* error)
 
 void MediaComparePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择左侧媒体文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("media")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧媒体文件"), leftEdit_->text(), rightEdit_->text(),
+        QStringLiteral("media"), formatregistry::fileDialogFilter(QStringLiteral("media")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
         if (!rightEdit_->text().trimmed().isEmpty()) startCompare();
@@ -393,9 +407,9 @@ void MediaComparePage::swapSides()
 
 void MediaComparePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(
-        this, text("选择右侧媒体文件"), QString(),
-        formatregistry::fileDialogFilter(QStringLiteral("media")));
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧媒体文件"), rightEdit_->text(), leftEdit_->text(),
+        QStringLiteral("media"), formatregistry::fileDialogFilter(QStringLiteral("media")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
@@ -419,9 +433,16 @@ void MediaComparePage::startCompare()
                              text("请选择左右两个媒体文件。"));
         return;
     }
-    result_ = mediacompare::MediaCompareResult();
-    coverPanel_->clearCovers();
-    model_->refresh(0, differencesOnlyCheck_->isChecked());
+    const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
+                            && rightPath == property("bfcLastRightPath").toString()
+                            && result_.ok);
+    setProperty("bfcLastLeftPath", leftPath);
+    setProperty("bfcLastRightPath", rightPath);
+    if (!sameFiles) {
+        result_ = mediacompare::MediaCompareResult();
+        coverPanel_->clearCovers();
+        model_->refresh(0, differencesOnlyCheck_->isChecked());
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(text("正在读取媒体元数据..."));
     workflowux::setRetryState(startButton_, text("重新比较"), false);
@@ -449,9 +470,23 @@ void MediaComparePage::startCompare()
                 payload->rightCover = mediacompare::extractCoverArt(rightPath);
                 auto decodeThumb = [](const mediacompare::CoverArtInfo& info) {
                     if (!info.present || info.imageBytes.isEmpty()) return QImage();
-                    QImage img = QImage::fromData(info.imageBytes);
-                    return img.isNull() ? QImage()
-                                        : img.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    QByteArray copy = info.imageBytes;
+                    QBuffer buf(&copy);
+                    buf.open(QIODevice::ReadOnly);
+                    QImageReader reader(&buf);
+                    reader.setAutoTransform(true);
+                    const QSize rawSz = reader.size();
+                    if (rawSz.isValid() && !rawSz.isEmpty()) {
+                        QSize scaled = rawSz;
+                        scaled.scale(96, 96, Qt::KeepAspectRatio);
+                        reader.setScaledSize(scaled);
+                    }
+                    QImage img = reader.read();
+                    if (img.isNull()) return QImage();
+                    if (img.width() > 96 || img.height() > 96) {
+                        img = img.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    }
+                    return img;
                 };
                 payload->leftThumb = decodeThumb(payload->leftCover);
                 payload->rightThumb = decodeThumb(payload->rightCover);

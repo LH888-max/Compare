@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeView>
 #include <QTreeWidget>
 #include <QWidget>
 #include <QtZlib/zlib.h>
@@ -213,8 +214,12 @@ int main(int argc, char* argv[])
         QStringLiteral("pairedDifferencePosition"));
     QWidget* pairedResults = dialog.findChild<QWidget*>(
         QStringLiteral("archivePairedResults"));
-    QTreeWidget* treeView = dialog.findChild<QTreeWidget*>(
+    QTreeView* treeView = dialog.findChild<QTreeView*>(
         QStringLiteral("archiveTreeView"));
+    if (!require(dialog.findChild<QTreeWidget*>() == nullptr,
+                 "archive tree view should use virtualized QTreeView instead of QTreeWidget")) {
+        return 1;
+    }
     QToolButton* treeViewButton = dialog.findChild<QToolButton*>(
         QStringLiteral("archiveTreeViewButton"));
     QWidget* overview = dialog.findChild<QWidget*>(
@@ -476,24 +481,25 @@ int main(int argc, char* argv[])
         auto* expandBtn = dialog.findChild<QToolButton*>(QStringLiteral("archiveExpandAll"));
         auto* collapseBtn = dialog.findChild<QToolButton*>(QStringLiteral("archiveCollapseAll"));
         auto* treeBtn = dialog.findChild<QToolButton*>(QStringLiteral("archiveTreeViewButton"));
-        auto* tree = dialog.findChild<QTreeWidget*>(QStringLiteral("archiveTreeView"));
-        failures += !require(expandBtn && collapseBtn && treeBtn && tree,
+        auto* tree = dialog.findChild<QTreeView*>(QStringLiteral("archiveTreeView"));
+        failures += !require(expandBtn && collapseBtn && treeBtn && tree && tree->model(),
                              "archive expand/collapse buttons must exist");
         filter->setCurrentIndex(0);
         treeBtn->setChecked(true);
         QApplication::processEvents();
-        failures += !require(tree->topLevelItemCount() > 0,
+        failures += !require(tree->model()->rowCount() > 0,
                              "archive tree must populate directory nodes when showing all entries");
-        if (expandBtn && collapseBtn && treeBtn && tree && tree->topLevelItemCount() > 0) {
-            failures += !require(tree->topLevelItem(0)->text(1) == QString::fromUtf8("含差异"),
+        if (expandBtn && collapseBtn && treeBtn && tree && tree->model()->rowCount() > 0) {
+            const QModelIndex top0 = tree->model()->index(0, 0);
+            failures += !require(tree->model()->index(0, 1).data().toString() == QString::fromUtf8("含差异"),
                                  "parent directory entry appearing before differing children must roll up to '含差异'");
             failures += !require(tree->columnWidth(0) >= 260,
                                  "archive tree path column must keep readable minimum width");
             expandBtn->click();
-            failures += !require(tree->topLevelItem(0)->isExpanded(),
+            failures += !require(tree->isExpanded(top0),
                                  "archive expand button must expand directory nodes");
             collapseBtn->click();
-            failures += !require(!tree->topLevelItem(0)->isExpanded(),
+            failures += !require(!tree->isExpanded(top0),
                                  "archive collapse button must collapse directory nodes");
             treeBtn->setChecked(false);
             failures += !require(!expandBtn->isEnabled() && !collapseBtn->isEnabled(),

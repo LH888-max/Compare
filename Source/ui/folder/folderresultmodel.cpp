@@ -289,12 +289,12 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
             const QString marker = collapsedDirectories_.contains(row.path)
                 ? text("▸ ") : text("▾ ");
             return QString(row.depth * 2, QLatin1Char(' ')) + marker
-                + QFileInfo(row.path).fileName() + text(" (") + dirCountLabel(sum) + text(")");
+                + baseNameOf(row.path) + text(" (") + dirCountLabel(sum) + text(")");
         }
         case 2: return sum.leftFileCount > 0 ? formatutils::formatBytes(sum.leftTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
         case 3: return sum.rightFileCount > 0 ? formatutils::formatBytes(sum.rightTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
-        case 4: return formatutils::formatTimestampMs(sum.leftNewestMs);
-        case 5: return formatutils::formatTimestampMs(sum.rightNewestMs);
+        case 4: return formatutils::formatTimestampCached(sum.leftNewestMs);
+        case 5: return formatutils::formatTimestampCached(sum.rightNewestMs);
         case 6: return dirSyncAdvice(sum);
         case 7: return dirDetailText(sum);
         default: return QVariant();
@@ -303,20 +303,20 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
 
     const int entryIndex = row.entryIndex;
     const foldercompare::FolderEntry& entry = entries_->at(entryIndex);
-    const foldersync::SyncAction effectiveAction = effectiveSyncAction(entry);
 
     if (role == Qt::EditRole && index.column() == 1) {
         const QString targetPath = inlineEditSide_ == 2 ? entry.rightPath : entry.leftPath;
-        return QFileInfo(targetPath).fileName();
+        return baseNameOf(targetPath);
     }
     if (role == Qt::ToolTipRole) {
+        const foldersync::SyncAction effectiveAction = effectiveSyncAction(entryIndex, entry);
         QStringList lines;
         lines << text("状态：") + foldercompare::statusName(entry.status)
               << text("路径：") + entry.relativePath
               << text("左侧：") + formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short) + text("，")
-                     + formatutils::formatTimestampMs(entry.leftModifiedMs)
+                     + formatutils::formatTimestampCached(entry.leftModifiedMs)
               << text("右侧：") + formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short) + text("，")
-                     + formatutils::formatTimestampMs(entry.rightModifiedMs)
+                     + formatutils::formatTimestampCached(entry.rightModifiedMs)
               << text("同步建议：") + foldersync::actionName(effectiveAction);
         if (entry.leftAttributes != foldercompare::AttrNone
             || entry.rightAttributes != foldercompare::AttrNone) {
@@ -368,10 +368,10 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         return badgeForStatus(entry.status);
     }
     if (role == PairedResultView::SpineKindRole) {
-        return spineKindForStatus(entry.status, effectiveAction);
+        return spineKindForStatus(entry.status, effectiveSyncAction(entryIndex, entry));
     }
     if (role == PairedResultView::SpineSymbolRole) {
-        return spineSymbolForKind(spineKindForStatus(entry.status, effectiveAction));
+        return spineSymbolForKind(spineKindForStatus(entry.status, effectiveSyncAction(entryIndex, entry)));
     }
     if (role == Qt::DecorationRole && index.column() == 1) {
         const int slash = entry.relativePath.lastIndexOf(QLatin1Char('/'));
@@ -400,7 +400,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         if (trailingSlash) name += QLatin1Char('/');
         return QString(row.depth * 2, QLatin1Char(' ')) + text("  ") + name;
     }
-    return value(entry, index.column());
+    return value(entryIndex, entry, index.column());
 }
 
 QVariant FolderResultModel::headerData(int section,
@@ -472,6 +472,7 @@ void FolderResultModel::setIgnoreDstHour(bool ignoreDstHour)
 void FolderResultModel::setSyncOverrides(const QHash<QString, foldersync::SyncAction>& overrides)
 {
     syncOverrides_ = overrides;
+    rebuildEntrySyncOverrides();
     if (!rows_.isEmpty()) {
         emit dataChanged(index(0, 0), index(rows_.size() - 1, 6));
     }
@@ -603,29 +604,65 @@ foldercompare::DirectorySummary FolderResultModel::directorySummary(const QStrin
     return dirSummaries_.value(dirPath);
 }
 
+void FolderResultModel::rebuildEntrySyncOverrides()
+{
+    entrySyncOverrides_.clear();
+    if (syncOverrides_.isEmpty() || !entries_) {
+        return;
+    }
+    entrySyncOverrides_.reserve(syncOverrides_.size());
+    for (int i = 0; i < entries_->size(); ++i) {
+        const QString key = entries_->at(i).relativePath.toCaseFolded();
+        const auto it = syncOverrides_.constFind(key);
+        if (it != syncOverrides_.constEnd()) {
+            entrySyncOverrides_.insert(i, it.value());
+        }
+    }
+}
+
 foldersync::SyncAction FolderResultModel::effectiveSyncAction(
+    int entryIndex,
     const foldercompare::FolderEntry& entry) const
 {
-    const QString overrideKey = entry.relativePath.toCaseFolded();
-    if (syncOverrides_.contains(overrideKey)) {
-        return syncOverrides_.value(overrideKey);
+    if (!entrySyncOverrides_.isEmpty()) {
+        const auto it = entrySyncOverrides_.constFind(entryIndex);
+        if (it != entrySyncOverrides_.constEnd()) {
+            return it.value();
+        }
     }
     return foldersync::recommendedAction(entry, timestampToleranceMs_, ignoreDstHour_);
 }
 
-QVariant FolderResultModel::value(const foldercompare::FolderEntry& entry, int column) const
+QVariant FolderResultModel::value(int entryIndex,
+                                  const foldercompare::FolderEntry& entry,
+                                  int column) const
 {
     switch (column) {
     case 0: return foldercompare::statusName(entry.status);
     case 1: return entry.relativePath;
     case 2: return formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short);
     case 3: return formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short);
-    case 4: return formatutils::formatTimestampMs(entry.leftModifiedMs);
-    case 5: return formatutils::formatTimestampMs(entry.rightModifiedMs);
-    case 6: return foldersync::actionName(effectiveSyncAction(entry));
+    case 4: return formatutils::formatTimestampCached(entry.leftModifiedMs);
+    case 5: return formatutils::formatTimestampCached(entry.rightModifiedMs);
+    case 6: return foldersync::actionName(effectiveSyncAction(entryIndex, entry));
     case 7: return entry.detail;
     default: return QVariant();
     }
+}
+
+QString FolderResultModel::baseNameOf(const QString& path)
+{
+    if (path.isEmpty()) return QString();
+    int end = path.size();
+    while (end > 0 && (path.at(end - 1) == QLatin1Char('/') || path.at(end - 1) == QLatin1Char('\\'))) {
+        --end;
+    }
+    if (end == 0) return QString();
+    int slash = end - 1;
+    while (slash >= 0 && path.at(slash) != QLatin1Char('/') && path.at(slash) != QLatin1Char('\\')) {
+        --slash;
+    }
+    return path.mid(slash + 1, end - slash - 1);
 }
 
 QString FolderResultModel::parentDir(const QString& relPath)
@@ -654,6 +691,7 @@ void FolderResultModel::rebuildRows()
 {
     rows_.clear();
     dirSummaries_.clear();
+    rebuildEntrySyncOverrides();
     if (!structured_) {
         rows_.reserve(entries_->size());
         for (int i = 0; i < entries_->size(); ++i) {
@@ -770,8 +808,8 @@ bool FolderResultModel::entryLess(int leftIndex, int rightIndex) const
     case 5: comparison = compareInteger(leftEntry.rightModifiedMs, rightEntry.rightModifiedMs); break;
     default:
         comparison = QString::localeAwareCompare(
-            value(leftEntry, sortColumn_).toString(),
-            value(rightEntry, sortColumn_).toString());
+            value(leftIndex, leftEntry, sortColumn_).toString(),
+            value(rightIndex, rightEntry, sortColumn_).toString());
         break;
     }
     return sortOrder_ == Qt::AscendingOrder ? comparison < 0 : comparison > 0;

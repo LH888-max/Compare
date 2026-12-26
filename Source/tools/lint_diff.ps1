@@ -138,3 +138,15 @@ if ($RunClangTidy -and $tuFiles.Count -gt 0) {
 }
 
 Write-Output "RESULT=LINT_DIFF_OK; changedFiles=$($Files.Count); cppFiles=$($cppFiles.Count); qmlFiles=$($qmlFiles.Count)"
+
+# 8. Performance & UX hot-path ledger check (<0.5s) when Source/ files changed
+$perfScript = Join-Path $PSScriptRoot 'audit_perf_hotpaths.py'
+$perfLedger = Join-Path $sourceDir 'cmake\inventory\PERF_UX_LEDGER.json'
+if ($cppFiles.Count -gt 0 -and (Test-Path -LiteralPath $perfScript -PathType Leaf) -and (Test-Path -LiteralPath $perfLedger -PathType Leaf)) {
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
+    if ($pyCmd) {
+        & $pyCmd.Source $perfScript --check-ledger $perfLedger
+        if ($LASTEXITCODE -ne 0) { throw "性能与交互热路径静态门禁失败（请运行 audit_perf_hotpaths.py 查看详情）" }
+    }
+}

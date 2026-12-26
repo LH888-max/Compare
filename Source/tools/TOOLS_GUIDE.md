@@ -11,10 +11,11 @@
 | `dev.ps1` | 增量配置 + 单目标编译 + 定向/分层 CTest（自动加载 vcvars64/Qt/Ninja，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -Labels ui_kit` |
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、`qmllint`、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
-| `test_real_samples.ps1` | 一键回归 `_real_samples/`（官方脏样本零崩溃 + 严格退出码工作流样本 + `-Large` 峰值内存压测 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
-| `fetch_real_samples.ps1` | 拉取公开官方畸形测试集（JSON/TOML/YAML/HTML）与真实大样本至 `_real_samples/`（零自造数据） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile Malformed`（或 `-Profile Large`） |
+| `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 全工作流 GB 级峰值内存压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
+| `fetch_real_samples.ps1` | 拉取 12 套公开官方畸形测试集、全工作流 GB 级真实大样本与 90–105 GB 双盘极限单文件至 `_real_samples/`（依赖 `download_sample_helper.py`，零自造数据、支持原地偏移断点续传） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile All`（极限百 GB：`-Profile Extreme100GB -ExtremeDir C:\CompareLargeSamples`） |
+| `test_dpi_real_samples.ps1` | 基于 `_real_samples/` 真实样本（含脏样本）在 `PerMonitorV2` 下执行 100%/150% DPI × 浅/深色全工作流实窗校验与截屏留证 | `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick`（或 `-Full`） |
 | `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
-| `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode Baseline` |
+| `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收，CI 必跑 `-Mode All`） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode All` |
 | `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
 | `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量 CTest + QmlLint + `RevertCheck` | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
@@ -24,6 +25,7 @@
 | `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit` |
 | `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
 | `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
+| `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 14 类性能/低开销/交互热路径反模式，支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁（极简防耗 Token 输出） | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
 | `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
 | `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |
@@ -68,8 +70,9 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 ## 5. L2 里程碑发布标准流水线与汇报模板
 
 ### 5.1 标准步骤（每阶段在独立 `pwsh` 进程执行防 PATH 溢出）
+0. **前置独立对抗审查（强制准入闸门）**：在改版本号和清洁构建前，先独立对照本版本迭代目标与全部改动（`prevTag..HEAD`）做对抗审查，确认所有目标真实实现闭环、无敷衍降级且 **0 P0 / 0 P1**；发现未达标或 P0/P1 缺陷须先修复补测并重跑 Full 门禁，全部达标后方可进入步骤 1。
 1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
-2. 跑门禁与回滚必红：`gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
+2. 跑全量账单、门禁与回滚必红：`check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` + `gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
 3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → QmlLint → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
 4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `_real_samples/00_malformed_edge` 零崩溃冒烟。
 5. 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。
@@ -84,10 +87,10 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 
 ## 6. `_real_samples/` 本地真实样本库索引（不入 Git）
 
-- `00_malformed_edge/`：27 个显式畸形/截断/0 字节/混合编码/损坏头脏样本
-- `01_table/`：CSV / TSV / XLSX / XLSM / ODS / HTML / JSONL / SQLite / 固定宽度样本
-- `02_text/` & `03_text_merge/`：多编码源码、大日志、JSON/JSONC/YAML/TOML/XML/INI、中文 PDF/DOCX、三方冲突样本
-- `04_folder/` & `05_folder_merge/`：复杂工程目录与三方文件夹合并样本
-- `06_binary_hex/`：大二进制与密集差异样本
-- `07_image/`：高像素实拍图、透明 PNG、多页 TIFF
-- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器真实样本
+- `00_malformed_edge/`：34 个核心截断/0 字节/混合编码/损坏头样本 + **12 套官方公开畸形测试集（2,190+ 文件）**：`JSONTestSuite`、`toml-test`、`yaml-test-suite`、`html5lib-tests`、`libxml2_xml_errors`、`PngSuite`、`csv-spectrum`、`snyk_zip_slip`、`calamine_office`、`taglib_media`、`qpdf_pdf`、`goblin_pe`
+- `01_table/`：常规 CSV/TSV/XLSX/XLSM/ODS/HTML/JSONL/SQLite + **`large_table/`**（`GeoNames 1.67 GiB / 1,200 万行` UTF-8 TSV + `OpenFoodFacts 13.27 GiB` 全球食品大 CSV）
+- `02_text/` & `03_text_merge/`：多编码源码、PDF/DOCX/ODT/RTF、16 类 `Loghub` 生产日志、**`large_text/`**（`1.06 GiB` + `1.70 GiB` 双侧真实维基百科 XML，远超 `64 MiB`）与三方合并样本
+- `04_folder/` & `05_folder_merge/`：常规源码目录 + **`mixed_multiformat_v1 / v2`**（跨格式规则目录对）+ **`linux_large_pair/`**（`Linux 6.12.6` vs `6.12.7`，`86,620 × 2 = 173,240` 个真实文件）
+- `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（Ubuntu 24.04.2/24.04.4 + Debian 12.9/13.8，约 `20 GiB`）、Linux/LLVM 大源码归档；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 `90 GiB` OSM Planet PBF 与 `24.2 GiB`（解压 `~100 GiB`）完整维基 XML
+- `07_image/`：常规各格式图片 + **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
+- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本 + **`160+ MiB` 相邻版本 `Electron` PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表**

@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QPoint>
 #include <QPointF>
+#include <QSet>
 #include <QStringList>
 #include <QVariant>
 #include <functional>
@@ -172,9 +173,12 @@ private:
     void clearStatus();
     QLabel* activeStatusLabel() const;
     void applyStyle();
+    void applyPreferencesToVisiblePages();
     void refreshExternalFileSnapshot(const QString& sessionId);
+    void scheduleExternalFileSnapshot(const QString& sessionId);
     QWidget* focusedOrPrimaryWorkflowPage() const;
     QString sessionDisplayTitle(int index) const;
+    static void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr);
 
     TabSessionStore* store_ = nullptr;
     WindowMenuActionBinder* menuBinder_ = nullptr;
@@ -198,7 +202,10 @@ private:
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;
     int tabSpinnerAngle_ = 0;
+    QSet<QString> busySpinnerSessionIds_;
     QTimer* externalCheckTimer_ = nullptr;
+    QTimer* externalSnapshotTimer_ = nullptr;
+    QSet<QString> pendingExternalSnapshotIds_;
     QTimer* statusRestoreTimer_ = nullptr;
     QPointer<QLabel> savedStatusLabel_;
     QString savedStatusText_;

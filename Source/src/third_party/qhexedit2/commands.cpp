@@ -119,6 +119,77 @@ void CharCommand::redo()
     }
 }
 
+// Block-level undo command: 1 heap object covers arbitrarily large inserts/removals/overwrites.
+class BlockCommand final : public QUndoCommand
+{
+public:
+    enum Kind { Insert, Remove, Overwrite, Replace };
+
+    BlockCommand(Chunks *chunks, Kind kind, qint64 pos, qint64 removeLen,
+                 const QByteArray &newBytes, const QString &label, QUndoCommand *parent = nullptr)
+        : QUndoCommand(label, parent)
+        , _chunks(chunks)
+        , _kind(kind)
+        , _pos(pos)
+        , _removeLen(removeLen)
+        , _newBytes(newBytes)
+    {
+    }
+
+    void undo() override
+    {
+        if (!_applied)
+            return;
+        switch (_kind)
+        {
+        case Insert:
+            _chunks->removeRange(_pos, _newBytes.size());
+            break;
+        case Remove:
+            _chunks->insertRange(_pos, _oldBytes, &_oldChanged);
+            break;
+        case Overwrite:
+            _chunks->restoreRange(_pos, _oldBytes, _oldChanged);
+            break;
+        case Replace:
+            _chunks->removeRange(_pos, _newBytes.size());
+            _chunks->insertRange(_pos, _oldBytes, &_oldChanged);
+            break;
+        }
+        _applied = false;
+    }
+
+    void redo() override
+    {
+        switch (_kind)
+        {
+        case Insert:
+            _applied = _chunks->insertRange(_pos, _newBytes);
+            break;
+        case Remove:
+            _applied = _chunks->removeRange(_pos, _removeLen, &_oldBytes, &_oldChanged);
+            break;
+        case Overwrite:
+            _applied = _chunks->overwriteRange(_pos, _newBytes, &_oldBytes, &_oldChanged);
+            break;
+        case Replace:
+            _applied = _chunks->removeRange(_pos, _removeLen, &_oldBytes, &_oldChanged)
+                && _chunks->insertRange(_pos, _newBytes);
+            break;
+        }
+    }
+
+private:
+    Chunks *_chunks;
+    Kind _kind;
+    qint64 _pos;
+    qint64 _removeLen;
+    QByteArray _newBytes;
+    QByteArray _oldBytes;
+    QByteArray _oldChanged;
+    bool _applied = false;
+};
+
 UndoStack::UndoStack(Chunks * chunks, QObject * parent)
     : QUndoStack(parent)
 {
@@ -137,38 +208,27 @@ void UndoStack::insert(qint64 pos, char c)
 
 void UndoStack::insert(qint64 pos, const QByteArray &ba)
 {
-    if ((pos >= 0) && (pos <= _chunks->size()))
+    if (!ba.isEmpty() && (pos >= 0) && (pos <= _chunks->size()))
     {
-        QString txt = QString::fromUtf8("插入 %1 字节").arg(ba.size());
-        beginMacro(txt);
-        for (int idx=0; idx < ba.size(); idx++)
-        {
-            QUndoCommand *cc = new CharCommand(_chunks, CharCommand::insert, pos + idx, ba.at(idx));
-            this->push(cc);
-        }
-        endMacro();
+        const QString txt = QString::fromUtf8("插入 %1 字节").arg(ba.size());
+        this->push(new BlockCommand(_chunks, BlockCommand::Insert, pos, 0, ba, txt));
     }
 }
 
 void UndoStack::removeAt(qint64 pos, qint64 len)
 {
-    if ((pos >= 0) && (pos < _chunks->size()))
+    if ((pos >= 0) && (pos < _chunks->size()) && len > 0)
     {
-        if (len==1)
+        if (len == 1)
         {
             QUndoCommand *cc = new CharCommand(_chunks, CharCommand::removeAt, pos, char(0));
             this->push(cc);
         }
         else
         {
-            QString txt = QString::fromUtf8("删除 %1 字节").arg(len);
-            beginMacro(txt);
-            for (qint64 cnt=0; cnt<len; cnt++)
-            {
-                QUndoCommand *cc = new CharCommand(_chunks, CharCommand::removeAt, pos, char(0));
-                push(cc);
-            }
-            endMacro();
+            const qint64 clamped = qMin(len, _chunks->size() - pos);
+            const QString txt = QString::fromUtf8("删除 %1 字节").arg(clamped);
+            this->push(new BlockCommand(_chunks, BlockCommand::Remove, pos, clamped, QByteArray(), txt));
         }
     }
 }
@@ -186,25 +246,23 @@ void UndoStack::overwrite(qint64 pos, const QByteArray &ba)
 {
     if (ba.isEmpty() || pos < 0 || pos > _chunks->size() - ba.size())
         return;
-    QString txt = QString::fromUtf8("覆写 %1 字节").arg(ba.size());
-    beginMacro(txt);
-    for (int idx=0; idx < ba.size(); ++idx)
-    {
-        QUndoCommand *cc = new CharCommand(_chunks, CharCommand::overwrite,
-                                            pos + idx, ba.at(idx));
-        this->push(cc);
-    }
-    endMacro();
+    const QString txt = QString::fromUtf8("覆写 %1 字节").arg(ba.size());
+    this->push(new BlockCommand(_chunks, BlockCommand::Overwrite, pos, ba.size(), ba, txt));
 }
 
 void UndoStack::overwrite(qint64 pos, int len, const QByteArray &ba)
 {
-    if ((pos >= 0) && (pos < _chunks->size()))
+    if ((pos >= 0) && (pos < _chunks->size()) && len >= 0)
     {
-        QString txt = QString::fromUtf8("覆写 %1 字节").arg(len);
-        beginMacro(txt);
-        removeAt(pos, len);
-        insert(pos, ba);
-        endMacro();
+        const QString txt = QString::fromUtf8("覆写 %1 字节").arg(len);
+        if (len == ba.size() && pos <= _chunks->size() - len)
+        {
+            this->push(new BlockCommand(_chunks, BlockCommand::Overwrite, pos, len, ba, txt));
+        }
+        else
+        {
+            const qint64 clamped = qMin<qint64>(len, _chunks->size() - pos);
+            this->push(new BlockCommand(_chunks, BlockCommand::Replace, pos, clamped, ba, txt));
+        }
     }
 }

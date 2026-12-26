@@ -55,6 +55,10 @@ private:
     QList<Item*> items_;
     QList<AuxiliaryItem*> auxiliaryItems_;
     QString currentMode_;
+    bool modeDirty_ = true;
+    int lastLogicalWidth_ = -1;
+    int lastAvailWidth_ = -1;
+    int lastItemCount_ = -1;
 };
 
 #endif

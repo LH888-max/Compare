@@ -74,6 +74,27 @@ bool AsyncTaskHost::isCancelRequested() const
     return cancelFlag_ && cancelFlag_->load(std::memory_order_acquire);
 }
 
+bool AsyncTaskHost::shouldEmitProgress(std::atomic<qint64>& lastTickMs, bool isFinal)
+{
+    const qint64 nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             std::chrono::steady_clock::now().time_since_epoch())
+                             .count();
+    if (isFinal) {
+        lastTickMs.store(nowMs, std::memory_order_release);
+        return true;
+    }
+    qint64 prevMs = lastTickMs.load(std::memory_order_acquire);
+    while (true) {
+        if (prevMs >= 0 && (nowMs - prevMs) < kProgressThrottleIntervalMs) {
+            return false;
+        }
+        if (lastTickMs.compare_exchange_weak(
+                prevMs, nowMs, std::memory_order_acq_rel, std::memory_order_acquire)) {
+            return true;
+        }
+    }
+}
+
 bool AsyncTaskHost::start(WorkFunction work,
                           CompletionHandler onFinished,
                           ProgressHandler onProgress)
@@ -92,23 +113,9 @@ bool AsyncTaskHost::start(WorkFunction work,
         if (cancelFlag->load(std::memory_order_acquire)) {
             return;
         }
-        const qint64 nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                 std::chrono::steady_clock::now().time_since_epoch())
-                                 .count();
         const bool isFinal = (total > 0 && current >= total);
-        if (!isFinal) {
-            qint64 prevMs = lastProgressTickMs->load(std::memory_order_acquire);
-            while (true) {
-                if (prevMs >= 0 && (nowMs - prevMs) < kProgressThrottleIntervalMs) {
-                    return;
-                }
-                if (lastProgressTickMs->compare_exchange_weak(
-                        prevMs, nowMs, std::memory_order_acq_rel, std::memory_order_acquire)) {
-                    break;
-                }
-            }
-        } else {
-            lastProgressTickMs->store(nowMs, std::memory_order_release);
+        if (!shouldEmitProgress(*lastProgressTickMs, isFinal)) {
+            return;
         }
         if (!self) {
             return;
@@ -191,6 +198,24 @@ void AsyncTaskHost::cancelAndWait()
         active->setParent(nullptr);
         active->deleteLater();
         QCoreApplication::sendPostedEvents(active, QEvent::DeferredDelete);
+    }
+    cancelFlag_.reset();
+}
+
+void AsyncTaskHost::cancelAndDetach()
+{
+    requestCancel();
+    if (worker_) {
+        WorkerThread* active = worker_;
+        worker_ = nullptr;
+        running_ = false;
+        active->disconnect(this);
+        active->setParent(nullptr);
+        connect(active, &QThread::finished, active, &QObject::deleteLater);
+        if (active->isFinished()) {
+            active->deleteLater();
+        }
+        emit busyChanged(false);
     }
     cancelFlag_.reset();
 }

@@ -51,7 +51,16 @@ QString kindName(int kind)
 
 } // namespace
 
-TableSheetCoordinator::TableSheetCoordinator(QObject* parent) : QObject(parent) {}
+TableSheetCoordinator::TableSheetCoordinator(QObject* parent)
+    : QObject(parent),
+      sheetProbeHost_(new comparetask::AsyncTaskHost(this))
+{
+}
+
+TableSheetCoordinator::~TableSheetCoordinator()
+{
+    if (sheetProbeHost_) sheetProbeHost_->cancelAndWait();
+}
 
 void TableSheetCoordinator::clearRuns()
 {
@@ -167,31 +176,28 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
                                           QTabBar* sheetTabs,
                                           bool dark)
 {
-    const auto populateSide = [](QComboBox* combo, const QString& path, QStringList* xlsxOut) {
+    const auto applyNamesToSide = [](QComboBox* combo, const QString& path,
+                                     const QStringList& names, QStringList* xlsxOut) {
         const QString prev = combo->currentText();
         const QSignalBlocker block(combo);
         combo->clear();
         if (xlsxcompare::isSpreadsheetPath(path)) {
-            QString err;
-            const QStringList sheets = xlsxcompare::sheetNames(path, &err);
-            if (xlsxOut) *xlsxOut = sheets;
-            if (sheets.isEmpty()) {
+            if (xlsxOut) *xlsxOut = names;
+            if (names.isEmpty()) {
                 combo->addItem(text("无法读取工作表"));
                 combo->setEnabled(false);
             } else {
-                for (const QString& sheet : sheets) combo->addItem(sheet, sheet);
+                for (const QString& sheet : names) combo->addItem(sheet, sheet);
                 const int idx = combo->findText(prev);
                 combo->setCurrentIndex(idx >= 0 ? idx : 0);
                 combo->setEnabled(true);
             }
         } else if (htmltable::isHtmlPath(path)) {
-            QString err;
-            const QStringList tables = htmltable::tableNames(path, &err);
-            if (tables.isEmpty()) {
+            if (names.isEmpty()) {
                 combo->addItem(text("未找到 HTML 表格"));
                 combo->setEnabled(false);
             } else {
-                for (int i = 0; i < tables.size(); ++i) combo->addItem(tables.at(i), i);
+                for (int i = 0; i < names.size(); ++i) combo->addItem(names.at(i), i);
                 const int idx = combo->findText(prev);
                 combo->setCurrentIndex(idx >= 0 ? idx : 0);
                 combo->setEnabled(true);
@@ -200,6 +206,13 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
             combo->addItem(text("当前格式无需选表"));
             combo->setEnabled(false);
         }
+    };
+
+    const auto probeNamesForPath = [](const QString& path) -> QStringList {
+        QString err;
+        if (xlsxcompare::isSpreadsheetPath(path)) return xlsxcompare::sheetNames(path, &err);
+        if (htmltable::isHtmlPath(path)) return htmltable::tableNames(path, &err);
+        return {};
     };
 
     const QString prevLeft = leftSheetCombo->isEnabled() ? leftSheetCombo->currentText() : QString();
@@ -224,23 +237,74 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
     rightSheetCombo->setVisible(showSelectors);
     if (sheetTabs) sheetTabs->setVisible(false);
 
-    populateSide(leftSheetCombo, leftPathRaw, &leftSheets_);
-    populateSide(rightSheetCombo, rightPathRaw, &rightSheets_);
+    const quint64 gen = ++sheetProbeGen_;
+    if (sheetProbeHost_ && sheetProbeHost_->isRunning()) {
+        sheetProbeHost_->cancelAndDetach();
+    }
 
-    if (!leftSheets_.isEmpty() && !rightSheets_.isEmpty()
-        && !leftSheets_.contains(prevLeft) && !rightSheets_.contains(prevRight)) {
-        for (const QString& sheet : std::as_const(leftSheets_)) {
-            if (!rightSheets_.contains(sheet)) continue;
-            const QSignalBlocker bl(leftSheetCombo), br(rightSheetCombo);
-            leftSheetCombo->setCurrentText(sheet);
-            rightSheetCombo->setCurrentText(sheet);
-            break;
+    constexpr qint64 kAsyncProbeThresholdBytes = 256ll * 1024ll;
+    const bool largeLeft = showSheetRow && QFileInfo(leftPathRaw).size() > kAsyncProbeThresholdBytes;
+    const bool largeRight = showSheetRow && QFileInfo(rightPathRaw).size() > kAsyncProbeThresholdBytes;
+
+    auto finishApply = [this, applyNamesToSide, showSheetRow, prevLeft, prevRight, dark](
+                           const QString& lPath, const QString& rPath,
+                           const QStringList& lNames, const QStringList& rNames,
+                           QComboBox* lCombo, QComboBox* rCombo, QTabBar* tabs) {
+        if (!lCombo || !rCombo) return;
+        applyNamesToSide(lCombo, lPath, lNames, &leftSheets_);
+        applyNamesToSide(rCombo, rPath, rNames, &rightSheets_);
+        if (!leftSheets_.isEmpty() && !rightSheets_.isEmpty()
+            && !leftSheets_.contains(prevLeft) && !rightSheets_.contains(prevRight)) {
+            for (const QString& sheet : std::as_const(leftSheets_)) {
+                if (!rightSheets_.contains(sheet)) continue;
+                const QSignalBlocker bl(lCombo), br(rCombo);
+                lCombo->setCurrentText(sheet);
+                rCombo->setCurrentText(sheet);
+                break;
+            }
         }
+        refreshSheetTabs(tabs, lCombo, rCombo, dark);
+        if (tabs) {
+            tabs->setVisible(showSheetRow && !leftSheets_.isEmpty() && !rightSheets_.isEmpty() && tabs->count() > 0);
+        }
+    };
+
+    if ((largeLeft || largeRight) && sheetProbeHost_) {
+        for (QComboBox* cb : {leftSheetCombo, rightSheetCombo}) {
+            const QSignalBlocker b(cb);
+            cb->clear();
+            cb->addItem(text("正在读取工作表..."));
+            cb->setEnabled(false);
+        }
+        struct ProbeResult { QStringList left; QStringList right; };
+        auto box = std::make_shared<ProbeResult>();
+        const QPointer<TableSheetCoordinator> self(this);
+        const QPointer<QComboBox> lCb(leftSheetCombo);
+        const QPointer<QComboBox> rCb(rightSheetCombo);
+        const QPointer<QTabBar> tabsPtr(sheetTabs);
+        sheetProbeHost_->start(
+            [leftPathRaw, rightPathRaw, probeNamesForPath, box](
+                const std::atomic_bool& canceled,
+                const comparetask::AsyncTaskHost::ProgressReporter&) {
+                comparetask::AsyncTaskOutcome out;
+                if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+                box->left = probeNamesForPath(leftPathRaw);
+                if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+                box->right = probeNamesForPath(rightPathRaw);
+                out.ok = true;
+                return out;
+            },
+            [self, gen, leftPathRaw, rightPathRaw, finishApply, box, lCb, rCb, tabsPtr](
+                const comparetask::AsyncTaskOutcome& out) {
+                if (!self || out.canceled || gen != self->sheetProbeGen_) return;
+                finishApply(leftPathRaw, rightPathRaw, box->left, box->right, lCb, rCb, tabsPtr);
+            });
+        return;
     }
-    refreshSheetTabs(sheetTabs, leftSheetCombo, rightSheetCombo, dark);
-    if (sheetTabs) {
-        sheetTabs->setVisible(showSheetRow && !leftSheets_.isEmpty() && !rightSheets_.isEmpty() && sheetTabs->count() > 0);
-    }
+
+    finishApply(leftPathRaw, rightPathRaw,
+                probeNamesForPath(leftPathRaw), probeNamesForPath(rightPathRaw),
+                leftSheetCombo, rightSheetCombo, sheetTabs);
 }
 
 bool TableSheetCoordinator::startWorkbookCompare(

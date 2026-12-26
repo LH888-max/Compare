@@ -39,8 +39,7 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
-#include <QTableWidget>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -77,9 +76,11 @@ TextMergePage::TextMergePage(const QString& basePath,
       conflictPositionLabel_(new QLabel(text("冲突 0 / 0"), this)), useBaseButton_(new QPushButton(text("基准"), this)), useLeftButton_(new QPushButton(text("左侧"), this)),
       useRightButton_(new QPushButton(text("右侧"), this)), useBothButton_(new QPushButton(text("左+右"), this)), useBothRightFirstButton_(new QPushButton(text("右+左"), this)),
       adoptLeftSelectionButton_(new QPushButton(text("采左选区"), this)), adoptRightSelectionButton_(new QPushButton(text("采右选区"), this)),
-      conflictTable_(new QTableWidget(this)), basePreview_(new MergeCodeEdit(this)), leftPreview_(new MergeCodeEdit(this)),
+      conflictTable_(new QTableView(this)), conflictModel_(new MergeConflictTableModel(this)),
+      basePreview_(new MergeCodeEdit(this)), leftPreview_(new MergeCodeEdit(this)),
       rightPreview_(new MergeCodeEdit(this)), outputEdit_(new MergeCodeEdit(this)),
-      contentSplitter_(new QSplitter(Qt::Vertical, this)), taskHost_(new comparetask::AsyncTaskHost(this))
+      contentSplitter_(new QSplitter(Qt::Vertical, this)),
+      outputEditSyncTimer_(new QTimer(this)), taskHost_(new comparetask::AsyncTaskHost(this))
 {
     statusBar_ = new workflowux::ShellStatus(
         text("选择左侧和右侧文本文件（基准留空则按两方直接合并）。"), this, false);
@@ -184,12 +185,21 @@ TextMergePage::TextMergePage(const QString& basePath,
     }
     outputEdit_->setProperty("flushViewport", true);
     outputEdit_->setFont(fixedFont);
-    useLeftButton_->setShortcut(QKeySequence(QStringLiteral("Alt+L")));
-    useBaseButton_->setShortcut(QKeySequence(QStringLiteral("Alt+B")));
-    useRightButton_->setShortcut(QKeySequence(QStringLiteral("Alt+R")));
-    useBothButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+B")));
+    const struct { QPushButton* btn; const char* seq; } kScopedChoiceShortcuts[] = {
+        {useLeftButton_, "Alt+L"},
+        {useBaseButton_, "Alt+B"},
+        {useRightButton_, "Alt+R"},
+        {useBothButton_, "Alt+Shift+B"},
+        {useBothRightFirstButton_, "Alt+Shift+R"},
+    };
+    for (const auto& entry : kScopedChoiceShortcuts) {
+        auto* sc = new QShortcut(QKeySequence(QString::fromLatin1(entry.seq)), this);
+        sc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(sc, &QShortcut::activated, this, [btn = entry.btn]() {
+            if (btn && btn->isEnabled()) btn->click();
+        });
+    }
     useBothButton_->setToolTip(text("采用两侧：先左侧后右侧 (Alt+Shift+B)"));
-    useBothRightFirstButton_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+R")));
     useBothRightFirstButton_->setToolTip(text("采用两侧：先右侧后左侧 (Alt+Shift+R)"));
 
     conflictActionsWidget_->setProperty("flatActionBar", true);
@@ -261,6 +271,8 @@ TextMergePage::TextMergePage(const QString& basePath,
     contentSplitter_->setStretchFactor(0, 1);
     contentSplitter_->setStretchFactor(1, 1);
     contentSplitter_->setSizes(QList<int>() << 1 << 1);
+    workflowux::persistSplitter(sourceSplitter_, QStringLiteral("textmerge_sources"));
+    workflowux::persistSplitter(contentSplitter_, QStringLiteral("textmerge_content"));
 
     auto* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -305,7 +317,7 @@ TextMergePage::TextMergePage(const QString& basePath,
         mergeOverview_, mergeSummaryLabel_, findBar_};
     visual_ = std::make_unique<TextMergeVisualController>(visualPanes);
     visual_->initSyntaxHighlighters();
-    visual_->configureConflictTable(conflictTable_);
+    visual_->configureConflictTable(conflictTable_, conflictModel_);
 
     connect(mergeOverview_, &DiffOverviewWidget::differenceActivated, this, [this](int idx) {
         visual_->scrollToOverviewDifference(idx);
@@ -414,8 +426,12 @@ TextMergePage::TextMergePage(const QString& basePath,
             }
         });
     }
-    connect(conflictTable_, &QTableWidget::cellClicked, this, &TextMergePage::jumpToConflict);
-    connect(conflictTable_, &QTableWidget::cellDoubleClicked, this, &TextMergePage::jumpToConflict);
+    connect(conflictTable_, &QTableView::clicked, this, [this](const QModelIndex& index) {
+        if (index.isValid()) jumpToConflict(index.row(), index.column());
+    });
+    connect(conflictTable_, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
+        if (index.isValid()) jumpToConflict(index.row(), index.column());
+    });
     outputEdit_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(outputEdit_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         visual_->showOutputContextMenu(
@@ -457,18 +473,34 @@ TextMergePage::TextMergePage(const QString& basePath,
             this, [this](int pos, int rem, int add) {
         state_->onOutputContentsChange(outputEdit_->document(), pos, rem, add);
     });
+    outputEditSyncTimer_->setSingleShot(true);
+    outputEditSyncTimer_->setInterval(60);
+    connect(outputEditSyncTimer_, &QTimer::timeout, this, &TextMergePage::syncUiAfterOutputEdit);
     connect(outputEdit_->document(), &QTextDocument::contentsChanged, this, [this]() {
         if (!state_->updatingOutput()
             && (!state_->trackedConflicts().isEmpty() || !state_->trackedSections().isEmpty())) {
-            syncUiAfterOutputEdit();
+            if (outputEdit_->document()->blockCount() <= 1500
+                && state_->trackedSections().size() <= 256) {
+                outputEditSyncTimer_->stop();
+                syncUiAfterOutputEdit();
+            } else {
+                outputEditSyncTimer_->start();
+            }
         }
     });
     connect(outputEdit_->document(), &QTextDocument::modificationChanged, this, [this](bool) {
         notifyDirty();
     });
     workflowux::configureExport(saveButton_, text("将当前可编辑合并结果保存到目标文件"));
-    workflowux::installStandardShortcuts(this, mergeButton_, cancelButton_,
-                                         previousConflictButton_, nextConflictButton_);
+    workflowux::installStandardShortcuts(
+        this, mergeButton_, cancelButton_, previousConflictButton_, nextConflictButton_,
+        [this]() {
+            if (findBar_ && findBar_->isVisible()) {
+                findBar_->closeBar();
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {basePreview_, leftPreview_, rightPreview_, outputEdit_});
     workflowux::setTabSequence({leftEdit_, leftButton_, baseEdit_, baseButton_,
                                 rightEdit_, rightButton_, mergeButton_, cancelButton_,
@@ -736,6 +768,10 @@ void TextMergePage::setOutputPath(const QString& path)
 
 bool TextMergePage::saveResult()
 {
+    if (outputEditSyncTimer_ && outputEditSyncTimer_->isActive()) {
+        outputEditSyncTimer_->stop();
+        syncUiAfterOutputEdit();
+    }
     const QString textToSave = outputEdit_->toPlainText();
     const QByteArray utf8Check = textToSave.toUtf8();
     if (TextMergeStateController::hasConflictMarker(utf8Check)
@@ -823,21 +859,24 @@ void TextMergePage::changeEvent(QEvent* event)
 
 void TextMergePage::browseBase()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择基准文本"), baseEdit_->text());
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择基准文本"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     baseEdit_->setText(path); loadSourcePreview(path, basePreview_);
     if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();
 }
 void TextMergePage::browseLeft()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择左侧文本"), leftEdit_->text());
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择左侧文本"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     leftEdit_->setText(path); loadSourcePreview(path, leftPreview_);
     if (!rightEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();
 }
 void TextMergePage::browseRight()
 {
-    const QString path = QFileDialog::getOpenFileName(this, text("选择右侧文本"), rightEdit_->text());
+    const QString path = workflowux::browseOpenFile(
+        this, text("选择右侧文本"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     rightEdit_->setText(path); loadSourcePreview(path, rightPreview_);
     if (!leftEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();

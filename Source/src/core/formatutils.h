@@ -22,6 +22,9 @@ QString formatBytes(quint64 bytes,
 QString formatTimestampMs(qint64 modifiedMs,
                           const QString& emptyPlaceholder = QStringLiteral("-"));
 
+QString formatTimestampCached(qint64 modifiedMs,
+                              const QString& emptyPlaceholder = QStringLiteral("-"));
+
 } // namespace formatutils
 
 #endif // BFC_FORMATUTILS_H

@@ -96,8 +96,7 @@ QJsonObject loadDefaultState(const QString& workflowId)
     if (!supportedWorkflowIds().contains(workflowId)) {
         return {};
     }
-    QSettings settings = settingsstore::open();
-    const QByteArray raw = settings.value(storageKey(workflowId)).toByteArray();
+    const QByteArray raw = settingsstore::readCachedValue(storageKey(workflowId)).toByteArray();
     if (raw.isEmpty()) {
         return {};
     }
@@ -118,26 +117,21 @@ bool saveDefaultState(const QString& workflowId, const QJsonObject& state)
     if (clean.isEmpty()) {
         return false;
     }
-    QSettings settings = settingsstore::open();
-    settings.setValue(storageKey(workflowId),
-                      QJsonDocument(clean).toJson(QJsonDocument::Compact));
-    settings.sync();
-    return settings.status() == QSettings::NoError;
+    settingsstore::writeCachedValue(storageKey(workflowId),
+                                    QJsonDocument(clean).toJson(QJsonDocument::Compact),
+                                    true);
+    return true;
 }
 
 void clearDefaultState(const QString& workflowId)
 {
     if (workflowId.isEmpty()) return;
-    QSettings settings = settingsstore::open();
-    settings.remove(storageKey(workflowId));
-    settings.sync();
+    settingsstore::removeCachedKey(storageKey(workflowId), true);
 }
 
 void clearAllDefaults()
 {
-    QSettings settings = settingsstore::open();
-    settings.remove(QStringLiteral("sessionDefaults"));
-    settings.sync();
+    settingsstore::removeCachedKey(QStringLiteral("sessionDefaults"), true);
 }
 
 bool applyToPage(const QString& workflowId, IWorkflowPage* page, QString* error)
