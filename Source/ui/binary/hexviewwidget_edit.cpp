@@ -153,12 +153,19 @@ void HexViewWidget::releaseFileHandle()
     if (chunks_) {
         chunks_->releaseDevice();
     }
+    if (otherDevice_ && otherDevice_->isOpen()) {
+        otherDevice_->close();
+    }
+    HexViewPainter::invalidateReadCache(painterCache_.get());
 }
 
 void HexViewWidget::setFileAccessSuspended(bool suspended)
 {
     if (chunks_) {
         chunks_->setReadSuspended(suspended);
+    }
+    if (suspended) {
+        HexViewPainter::invalidateReadCache(painterCache_.get());
     }
 }
 
@@ -415,10 +422,10 @@ QByteArray HexViewWidget::readOtherLogical(quint64 otherLogicalOffset, int lengt
         || otherStartOffset_ > static_cast<quint64>((std::numeric_limits<qint64>::max)()) - otherLogicalOffset) {
         return QByteArray();
     }
-    if (!otherDevice_->seek(static_cast<qint64>(otherStartOffset_ + otherLogicalOffset))) {
-        return QByteArray();
-    }
-    return otherDevice_->read(want);
+    return HexViewPainter::readOtherCached(painterCache_.get(),
+                                           otherDevice_,
+                                           otherStartOffset_ + otherLogicalOffset,
+                                           want);
 }
 
 quint64 HexViewWidget::effectiveVisualBytes() const

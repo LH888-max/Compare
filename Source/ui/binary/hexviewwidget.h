@@ -2,6 +2,7 @@
 #define HEXVIEWWIDGET_H
 
 #include "filecomparer.h"
+#include "hexviewpainter.h"
 
 #include <QAbstractScrollArea>
 #include <QByteArray>
@@ -125,6 +126,7 @@ private slots:
 
 private:
     friend struct HexViewInteraction;
+    friend struct HexViewPainter;
     static const int kScrollResolution = 1000000;
 
     struct DisplayBand {
@@ -207,6 +209,7 @@ private:
     qint64 loadedFileSize_ = -1;
     qint64 loadedFileMtimeMs_ = -1;
     int wheelDeltaRemainder_ = 0;
+    HexPainterCachePtr painterCache_;
 };
 
 #endif // HEXVIEWWIDGET_H

@@ -742,6 +742,8 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexsearchbar.h
     ui/binary/hexviewinteraction.cpp
     ui/binary/hexviewinteraction.h
+    ui/binary/hexviewpainter.cpp
+    ui/binary/hexviewpainter.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
     ui/binary/hexviewwidget_edit.cpp
@@ -1374,6 +1376,7 @@ target_include_directories(test_perf_budgets PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+set_tests_properties(test_perf_budgets PROPERTIES RUN_SERIAL TRUE)
 add_bfc_test(tests/t2_ui/perf_ux_tests test_ux_contracts ux_contracts bfc_shell)
 target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_ux_contracts PRIVATE
