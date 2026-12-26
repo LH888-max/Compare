@@ -177,3 +177,52 @@
 1. **分支核查与合并**：执行 `git branch -a` 检查本地开发/特性分支；已完成验收的特性分支统一合入 `main`（无冲突且通过门禁），并清理已合并的临时分支，保持主干单一清晰。
 2. **发版提交与打标**：更新版本号、当期 `Source/release/vX.Y.Z/`、`LATEST.txt`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md` 与 `Source/README.md`，并创建标准版本 Tag（如 `v6.6.0`）。
 3. **双远端同步与核对**：推送 `main` 与 Tag 至 Gitee 与 GitHub（若 GitHub `main` 受分支保护则同步推送 `release/vX.Y.Z` 发起 PR 待 CI 绿灯合并），核对 `git status` 与远端 Tag 一致性。
+
+---
+
+## 5. `v7.10.0` 五批次详细落地台账（从 `PERFORMANCE_AND_UX_CONTRACT.md` 归档）
+
+> 以下台账记录 `v7.10.0` 实施时的源码定位历史（后续重构如 `6756045` 可能微调行号），仅作历史追溯参考。
+
+### 批次 1：壳层、配置、全局事件与基础交互底座
+- **壳层全局热路径**：`comparewindow_events.cpp` & `windowdroprouter.cpp`（`eventFilter` 前置拖拽事件类型早退）；`main.cpp` / `apptheme.cpp` / `apptheme_qss.cpp` / `comparewindow_events.cpp`（缓存 `buildStyleSheet(dark)`、删除窗口二层 `setStyleSheet`）；`comparewindow.cpp`（去切标签重复 `embedWorkflowPage` 与双次 `syncMenus`）；`updateTabSpinners()` 仅刷新忙碌标签；`responsivecommandbar.cpp` 构造批处理 + resize 幂等；`homepagewidget.cpp` & `homesessionrail.cpp` 去 1024px 启动缩图并加签名防重绘。
+- **内存配置中心与细粒度总线**：`formatregistry.cpp` 接入缓存（消 144 次 `QSettings::open()`）；`apptheme.cpp` 缓存主题/快捷键/字号并设 `QPixmapCache` 48 MiB；`settingsstore.cpp` / `settingsdialog.cpp` / `pathhistory.cpp` / `sessiondefaults.cpp` 内存镜像与防抖 `sync()`、`PreferencesBus` 拆分变更域与隐藏页标脏、`SettingsDialog` 字体懒枚举；`tabsessionstore.cpp` `.bfcsession` 异步索引缓存。
+- **共用滚动、原生融入与基础交互**：`Compare.exe` 内嵌 `longPathAware + PerMonitorV2` 清单与单实例 `QLocalServer` 标签复用；`smoothscroll.cpp` 监听 `sliderPressed`/跳转停动画；`workflowux.cpp` 150ms 防闪烁/目录记忆/路径省略/引号去噪；`pairedresultview.cpp` 锁固定行高与缓存 `differenceRows_`；统一 `Esc` 责任链与焦点回归。
+
+### 批次 2：通用概览缓存 + 二进制与图像极致丝滑
+- **通用 `CachedOverviewLane`**：`diffoverviewwidget`、`pairedresultview_overview`、`tableoverviewbar`、`textminimapwidget` 全切 DPR 离屏 `QPixmap` 缓存（~50 KB/条）。
+- **二进制比较**：`qhexedit2/chunks.cpp` 长驻共享只读句柄 + `256 KiB` 页缓存；`qhexedit2/commands.cpp` 块级 `BlockCommand`；`hexviewwidget.cpp` + `hexviewpainter.cpp` 查表 + 合并背景 + `QGlyphRun` 批绘 + `pixelDelta()` + 偏移二分 + `>4 MiB` 后台流式原子保存。
+- **图像比较**：`imageblendcanvas.cpp` 16×16 棋盘格瓦片 + 视口裁剪 DPR 缓存 + `ARGB32_Premultiplied` + 触控板支持；`imageviewportcontroller.cpp` & `imagecomparepage.cpp` 跳过隐藏页、轻量差异叠加层、防抖与消除二次解码。
+
+### 批次 3：文本比较 & 三方文本合并引擎边界与滚动重构
+- `textvisualhighlighter.cpp` 视口切片 `ExtraSelections`；`textpreviewedit.cpp` 消灭每差异块 `new QToolButton` 与缓存行号宽；`textcomparewidgets.cpp` 二分查找可见差异段；`textwraplayout.cpp` 惰性排版；`structuredtreepanel.cpp` 限流展开 `≤ 2,000`；`textcomparepage.cpp` 后台预处理一次交付（`1× setPlainText`）与超长单行截断保护；`textsyntax.cpp` 4 MiB 上限与格式缓存；`textaligncontroller.cpp` 撤销总字节 `≤ 64 MiB`；`textmergepage_conflicts.cpp` & `textmergevisualcontroller.cpp` 消灭 `toPlainText().isEmpty()` 与二分映射。
+
+### 批次 4：表格 + 文件夹/同步/合并/归档 + `AsyncTaskHost 2.0`
+- `asynctaskhost.{h,cpp}` 泛型 33ms 节流 + 代际非阻塞取消 + move-only 交付；`tablegridmodel.cpp` & `tablecelldelegate.cpp` 去正则对齐与双重绘制、`tablecomparepage.cpp` 幂等排序与懒建汇总模型、`tablesheetcoordinator.cpp` 异步探测；`foldermergepage*.cpp` 虚拟化替换 `QTableWidget`；`foldersyncpanel.cpp` / `archivewriteactions.cpp` / `settingsintegrationpage.cpp` 全迁后台；`folderresultmodel.cpp` 去高频 `toCaseFolded` 与缓存时间戳；四大查看器防抖与预计算排序键。
+
+### 批次 5：全 12 页体验收口 + 永久自动化门禁上线
+- 全 12 页无闪白原位重比（保留位置与过滤态）；分屏快捷键 `WidgetWithChildrenShortcut` 与 `Ctrl+L` 焦点；常规提示迁非阻塞 `ToastWidget`、破坏性确认默认焦点「取消」；智能目录记忆、关标签释放句柄与轻量防丢快照；`ExternalChangeBanner` 覆盖单侧保存与三方基准；`QSplitter`/列宽持久化、路径栏「在资源管理器中显示」、TSV 复制；接入 `audit_perf_hotpaths.py`、`test_perf_budgets`、`test_ux_contracts` 与 `run_perf_budgets.ps1`。
+
+---
+
+## 6. 历史性能实测基线归档（`V5.7 – v7.7.1`，从 `PERFORMANCE_BASELINE.md` 归档）
+
+### v7.7.1 P4 收官实测快照（2026-12-25，`refactor/v7.7.1-architecture`）
+- `Compare.exe` `12.231 MiB` / `Compare/` `87.00 MiB`（0 预编译三方 DLL，18 份 `licenses/`）；Qt `3,367` / `REQUIRE` `2,444`；70/70 CTest + 43/43 T1 ASan；`REFACTOR_LEDGER` `21/21` CLEARED；`1,511` 畸形 + `66` 配对与三方合并 `failures=0`；Ubuntu 5.91 GiB ISO `5.55 s`（`1,090 MiB/s`, `PeakWs=146.11 MiB`）、Debian 3.71 GiB ISO `3.32 s`（`1,143 MiB/s`, `PeakWs=146.06 MiB`）、Linux 141 MiB tar.xz `13.62 s`（`PeakWs=70.10 MiB`）、LLVM 135 MiB tar.xz `13.72 s`（`PeakWs=106.61 MiB`）。
+
+### v7.7.1 P0 重构基线快照（2026-12-25）
+- 对比基线 `v7.7.0`：`Compare.exe` `8.775 MiB` / `Compare/` `122.12 MiB` / `Setup_x64.exe` `50.56 MiB`；Qt `3,325` / `REQUIRE` `2,412`；官方 4 套件 + 27 畸形 = `1,504`；`test_real_samples -Quick -CleanPath` `5.78 s`。
+
+### v7.7.0 算法专项实测基线（2026-12-23）
+- 80,000 行/侧（~10 MiB）实时编辑增量局部 Diff：`7–10 ms`（120 步模糊测试 100% 等价）；三方合并块内智能消解（5 组多语言仓库样本）零引号/注释误合并；全量真实样本 `8.70 s`（`malformed=27/27`, `workflowPairs=58/58`）。
+
+### v6.9.0 – V5.7 历代 4 GB 二进制 & 5 万文件基线演进
+
+| 版本 | 4 GB 非稀疏二进制（耗时 / 吞吐 / 峰值私有内存 / 取消） | 5 万小文件/侧快速扫描 | 5 万小文件/侧精确内容扫描 |
+| --- | --- | --- | --- |
+| **v6.9.0**（2026-12-20） | `5.90 s` / `694.7 MiB/s` / `258.4 MiB` / `43 ms` | `6.26 s`（`7,989/s`, `69.5 MiB`） | `10.75 s`（`4,653/s`, `72.6 MiB`, 取消 `41 ms`）；另 50 万行 CSV `4.68 s` |
+| **v6.5.0**（2026-12-16） | `4.51 s` / `907.8 MiB/s` / `258.4 MiB` / `24 ms` | `7.21 s`（`6,935/s`, `50.6 MiB`） | `10.76 s`（`4,648/s`, `55.2 MiB`, 取消 `18 ms`） |
+| **v6.3.0**（2026-12-13） | `4.83 s` / `847.3 MiB/s` / `258.4 MiB` / `27 ms` | `5.01 s`（`9,973/s`, `37.4 MiB`） | `12.12 s`（`4,126/s`, `45.9 MiB`, 取消 `8 ms`） |
+| **v6.2.0**（2026-12-11） | `4.17 s` / `981.8 MiB/s` / `258.4 MiB` / `21 ms` | `4.56 s`（`10,973/s`, `35.9 MiB`） | `11.17 s`（`4,475/s`, `42.2 MiB`, 取消 `10 ms`） |
+| **v6.0.0**（2026-12-07） | `6.56 s` / `624.6 MiB/s` / `258.4 MiB` / `36 ms` | `5.14 s`（`9,738/s`, `40.2 MiB`） | `11.54 s`（`4,335/s`, `41.6 MiB`, 取消 `9 ms`） |
+| **V5.7**（2026-12-06） | `3.58 s` / `1145.4 MiB/s` / `130.1 MiB` / `4 ms` | `15.22 s`（`3,287/s`, `45.6 MiB`） | `23.31 s`（`2,146/s`, `44.0 MiB`, 取消 `11 ms`） |

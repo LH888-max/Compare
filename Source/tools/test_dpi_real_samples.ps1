@@ -22,7 +22,8 @@ param(
     [string[]]$Themes = @('light', 'dark'),
     [int]$LogicalWidth = 1400,
     [int]$LogicalHeight = 840,
-    [int]$WaitMs = 2600
+    [int]$WaitMs = 2600,
+    [switch]$VerboseCases
 )
 
 $ErrorActionPreference = 'Stop'
@@ -319,7 +320,7 @@ foreach ($scale in $ScaleFactors) {
             if (-not $ok) {
                 $failures.Add($rec)
                 Write-Output "FAIL $tag : $err"
-            } else {
+            } elseif ($VerboseCases) {
                 Write-Output "PASS $tag ($($measured[2])x$($measured[3]))"
             }
         }
