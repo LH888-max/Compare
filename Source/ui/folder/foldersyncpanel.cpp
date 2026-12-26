@@ -1,5 +1,6 @@
 #include "foldersyncpanel.h"
 #include "asynctaskhost.h"
+#include "formatutils.h"
 #include "toggleswitch.h"
 
 #include <QAbstractTableModel>
@@ -9,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QMetaObject>
 #include <QPointer>
 #include <QPushButton>
@@ -217,10 +219,11 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     backupCheck_->setObjectName(QStringLiteral("folderSyncBackup"));
 
     operationCombo_->addItem(text("按建议双向更新"));
-    operationCombo_->addItem(text("仅执行建议的 A → B"));
-    operationCombo_->addItem(text("仅执行建议的 B → A"));
+    operationCombo_->addItem(text("更新右侧 (A → B，安全默认)"));
+    operationCombo_->addItem(text("仅更新左侧 (B → A)"));
     operationCombo_->addItem(text("镜像 A → B（删除 B 侧孤立文件）"));
     operationCombo_->addItem(text("镜像 B → A（删除 A 侧孤立文件）"));
+    operationCombo_->setCurrentIndex(static_cast<int>(foldersync::UpdateLeftToRight));
     summaryLabel_->setWordWrap(true);
     syncNowButton_->setEnabled(false);
 
@@ -568,6 +571,27 @@ void FolderSyncPanel::cancelPreview()
 void FolderSyncPanel::executePreview()
 {
     if (!previewAccepted_ || previewPlan_.operations.isEmpty() || !controlsEnabled_) return;
+    int deleteCount = 0;
+    qint64 deleteBytes = 0;
+    for (const folderoperation::Operation& op : std::as_const(previewPlan_.operations)) {
+        if (op.type == folderoperation::DeleteFile || op.type == folderoperation::DeleteDirectory) {
+            ++deleteCount;
+            if (op.expectedSize > 0) deleteBytes += op.expectedSize;
+        }
+    }
+    if (deleteCount > 0) {
+        const auto answer = QMessageBox::question(
+            this,
+            text("确认同步删除操作"),
+            text("本次同步计划包含 %1 个删除项（约 %2，共 %3 项操作）。\n"
+                 "被删除的文件将优先移入系统回收站（不会直接永久删除）。是否继续执行同步？")
+                .arg(deleteCount)
+                .arg(formatutils::formatBytes(deleteBytes, formatutils::ByteUnitStyle::Short))
+                .arg(previewPlan_.operations.size()),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (answer != QMessageBox::Yes) return;
+    }
     const folderoperation::Plan plan = previewPlan_;
     const bool persistSyncState = (operationCombo_->currentIndex() == foldersync::UpdateBoth);
     clearAndHide();

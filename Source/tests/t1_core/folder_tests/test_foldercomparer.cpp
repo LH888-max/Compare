@@ -1,4 +1,5 @@
 #include "foldercomparer.h"
+#include "filecontentpipeline.h"
 #include "folderoperation.h"
 #include "folderscancache.h"
 
@@ -1142,6 +1143,67 @@ int main(int argc, char* argv[])
                 }
                 failures += !require(detRes.ok && detRes.entries.size() == 2 && detEqual == 2,
                                      "ignoreFolderStructure must deterministically pair identical relativePaths first");
+            }
+
+            // 9. v7.11.0 Batch 1: BC5 defaults, FileContentPipeline rules dispatch, and progressive onBatch streaming
+            {
+                const foldercompare::FolderCompareOptions defaults;
+                failures += !require(defaults.ignoreDstHour && defaults.rulesStructuredNormalize,
+                                     "BC5 defaults must enable ignoreDstHour and rulesStructuredNormalize");
+
+                const QString pipeLeft = directory.filePath(QStringLiteral("pipe_left"));
+                const QString pipeRight = directory.filePath(QStringLiteral("pipe_right"));
+                QDir().mkpath(pipeLeft);
+                QDir().mkpath(pipeRight);
+                failures += !require(
+                    writeFile(pipeLeft + QStringLiteral("/cfg.json"), "{\"b\":2,\"a\":1}\n")
+                        && writeFile(pipeRight + QStringLiteral("/cfg.json"), "{\n  \"a\": 1,\n  \"b\": 2\n}\n")
+                        && writeFile(pipeLeft + QStringLiteral("/note.rtf"), "{\\rtf1\\ansi Hello World\\par}")
+                        && writeFile(pipeRight + QStringLiteral("/note.rtf"), "{\\rtf1\\ansi\\b0 Hello   World\\par}")
+                        && writeFile(pipeLeft + QStringLiteral("/code.cpp"), "int x = 1; // left comment\n")
+                        && writeFile(pipeRight + QStringLiteral("/code.cpp"), "int x = 1; // right comment\n")
+                        && writeFile(pipeLeft + QStringLiteral("/raw.bin"), QByteArray("\x00\x01\x02\x03", 4))
+                        && writeFile(pipeRight + QStringLiteral("/raw.bin"), QByteArray("\x00\x01\x02\x04", 4)),
+                    "FileContentPipeline folder rules fixtures should be written");
+
+                failures += !require(
+                    contentpipeline::classifyPath(pipeLeft + QStringLiteral("/note.rtf"), true)
+                        == contentpipeline::ContentKind::DocumentExtract
+                    && contentpipeline::classifyPath(pipeLeft + QStringLiteral("/cfg.json"), true)
+                        == contentpipeline::ContentKind::StructuredData
+                    && contentpipeline::classifyPath(pipeLeft + QStringLiteral("/code.cpp"), true)
+                        == contentpipeline::ContentKind::SourceCode
+                    && contentpipeline::classifyPath(pipeLeft + QStringLiteral("/raw.bin"), true)
+                        == contentpipeline::ContentKind::Binary,
+                    "FileContentPipeline::classifyPath must dispatch document/structured/source/binary accurately");
+
+                foldercompare::FolderCompareOptions pipeOpts;
+                pipeOpts.compareContent = true;
+                pipeOpts.compareRules = true;
+                pipeOpts.compareModifiedTimes = false;
+                pipeOpts.rulesIgnoreWhitespace = true;
+                pipeOpts.rulesIgnoreComments = true;
+                pipeOpts.rulesStructuredNormalize = true;
+
+                int batchCalls = 0;
+                int streamedCount = 0;
+                const auto pipeRes = foldercompare::compareFolders(
+                    pipeLeft, pipeRight, pipeOpts, {}, {},
+                    [&](const QVector<foldercompare::FolderEntry>& batch) {
+                        ++batchCalls;
+                        streamedCount += batch.size();
+                    });
+                const auto* cfg = findEntry(pipeRes.entries, QStringLiteral("cfg.json"));
+                const auto* rtf = findEntry(pipeRes.entries, QStringLiteral("note.rtf"));
+                const auto* cpp = findEntry(pipeRes.entries, QStringLiteral("code.cpp"));
+                const auto* raw = findEntry(pipeRes.entries, QStringLiteral("raw.bin"));
+                failures += !require(
+                    pipeRes.ok && batchCalls >= 1 && streamedCount == pipeRes.entries.size()
+                    && cfg && cfg->status == foldercompare::Equal
+                    && rtf && rtf->status == foldercompare::Equal
+                    && cpp && cpp->status == foldercompare::Equal
+                    && raw && raw->status == foldercompare::Different,
+                    "FileContentPipeline rules compare must normalize JSON, extract RTF, strip C++ comments, keep binary diff, and stream via onBatch");
             }
         }
     }

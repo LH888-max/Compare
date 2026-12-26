@@ -78,7 +78,7 @@ private:
     QString leftRoot_;
     QString rightRoot_;
     qint64 toleranceMs_ = 0;
-    bool ignoreDstHour_ = false;
+    bool ignoreDstHour_ = true;
     bool controlsEnabled_ = true;
 
     QHash<QString, foldersync::SyncAction> overrides_;

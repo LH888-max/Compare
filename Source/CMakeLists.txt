@@ -418,6 +418,7 @@ add_library(bfc_algo_core STATIC
     src/folder/foldercomparer.h
     src/folder/foldercomparer_internal.h
     src/folder/foldercomparer_parallel.cpp
+    src/folder/foldercomparer_stream.cpp
     src/folder/foldercopy.cpp
     src/folder/foldercopy.h
     src/folder/folderincremental.cpp
@@ -458,6 +459,8 @@ add_library(bfc_algo_core STATIC
     src/text/document_extractor_rtf.cpp
     src/text/externalconverter.cpp
     src/text/externalconverter.h
+    src/text/filecontentpipeline.cpp
+    src/text/filecontentpipeline.h
     src/text/linediff.cpp
     src/text/linediff.h
     src/text/structured_diff.cpp
@@ -833,10 +836,13 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparepage.cpp
     ui/folder/foldercomparepage.h
     ui/folder/foldercomparepage_run.cpp
+    ui/folder/foldercomparepage_ui.h
     ui/folder/foldercontextmenubuilder.cpp
     ui/folder/foldercontextmenubuilder.h
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/folderquickpreviewpane.cpp
+    ui/folder/folderquickpreviewpane.h
     ui/folder/folderresultmodel.cpp
     ui/folder/folderresultmodel.h
     ui/folder/foldersessioncodec.cpp

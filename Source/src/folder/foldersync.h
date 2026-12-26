@@ -76,7 +76,7 @@ struct OperationPlan {
 
 SyncAction recommendedAction(const foldercompare::FolderEntry& entry,
                              qint64 timestampToleranceMs = 2000,
-                             bool ignoreDstHour = false);
+                             bool ignoreDstHour = true);
 QString actionName(SyncAction action);
 
 QString syncStatePath(const QString& leftRoot, const QString& rightRoot);
@@ -94,7 +94,7 @@ OperationPlan buildOperationPlan(const QVector<foldercompare::FolderEntry>& entr
                                  qint64 timestampToleranceMs = 2000,
                                  const QHash<QString, SyncAction>& overrides = {},
                                  bool skipUnresolvedConflicts = false,
-                                 bool ignoreDstHour = false,
+                                 bool ignoreDstHour = true,
                                  const SyncState* previousState = nullptr,
                                  bool detectRenames = false,
                                  qint64 maxRenameHashBytes = 0);

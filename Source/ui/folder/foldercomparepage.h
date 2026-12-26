@@ -8,32 +8,18 @@
 #include "iworkflowpage.h"
 #include "workflowux.h"
 
-#include <QWidget>
 #include <QJsonObject>
+#include <QWidget>
+
+#include <memory>
 #include <optional>
 
 class FolderActionExecutor;
-class FolderBreadcrumbBar;
-class FolderFilterBar;
-class FolderResultModel;
 class FolderSessionCodec;
-class FolderStatusSpine;
-class FolderSyncPanel;
 class FolderTreeController;
-class PairedResultView;
-class QCheckBox;
-class QComboBox;
-class QLabel;
-class QLineEdit;
 class QMenu;
-class QPlainTextEdit;
-class QProgressBar;
-class QPushButton;
-class QSpinBox;
-class QTableView;
 class QTimer;
-class QToolButton;
-class SessionRulesDialog;
+struct FolderComparePageUi;
 
 namespace comparetask {
 class AsyncTaskHost;
@@ -67,67 +53,32 @@ public:
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
 
-    QString workflowId() const override
-    {
-        return syncFocusedMode_ ? workflowid::id(workflowid::kFolderSync)
-                                : workflowid::id(workflowid::kFolder);
-    }
-    bool isBusy() const override { return busy(); }
-    void requestCancel() override { cancelCompare(); }
-    QJsonObject workflowSessionState() const override { return sessionState(); }
-    bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override
-    {
-        return restoreState(state, error);
-    }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
-    bool triggerRecompare() override { recompare(); return true; }
-    bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override
-    {
-        if (busy()) return false;
-        setInputPath(false, leftPath);
-        setInputPath(true, rightPath);
-        if (autoStart) recompare();
-        return true;
-    }
+    QString workflowId() const override;
+    bool isBusy() const override;
+    void requestCancel() override;
+    QJsonObject workflowSessionState() const override;
+    bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override;
+    void applyPreferences() override;
+    bool triggerRecompare() override;
+    bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
     bool handleDropPaths(const QStringList& paths,
                          QWidget* target,
                          const QPointF& position,
-                         std::optional<bool> forcedSide = std::nullopt) override
-    {
-        if (rejectBusyDrop()) return true;
-        std::optional<bool> side = forcedSide;
-        if (!side && target && position.x() >= 0 && position.y() >= 0) {
-            side = dropSide(target->mapToGlobal(position.toPoint()));
-        }
-        dropFolders(paths, side);
-        return true;
-    }
-    bool supportsPrint() const override { return true; }
-    void printWorkflowPreview() override { printPreview(); }
-    void promptWorkflowExportPdf() override { promptExportPdf(); }
+                         std::optional<bool> forcedSide = std::nullopt) override;
+    bool supportsPrint() const override;
+    void printWorkflowPreview() override;
+    void promptWorkflowExportPdf() override;
     void bindHostSignals(QObject* receiver,
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
-                         const std::function<void()>& onDirtyChanged) override
-    {
-        Q_UNUSED(onDirtyChanged);
-        if (!receiver) return;
-        if (onInputsChanged) connect(this, &FolderComparePage::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
-        if (onBusyChanged) connect(this, &FolderComparePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
-    }
+                         const std::function<void()>& onDirtyChanged) override;
 
     WorkflowChildItem findChildByRel(const QString& relPath) const override;
     WorkflowChildItem findChildByPaths(const QString& leftPath, const QString& rightPath) const override;
     WorkflowChildItem stepDiffChild(const QString& currentRel, int dir) const override;
-    bool selectChildByRel(const QString& relPath) override { return selectRel(relPath); }
-    void childDiffPosition(const QString& currentRel, int* pos, int* total) const override
-    {
-        diffPos(currentRel, pos, total);
-    }
-    bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr) override
-    {
-        return copyRel(relPath, toRight, error);
-    }
+    bool selectChildByRel(const QString& relPath) override;
+    void childDiffPosition(const QString& currentRel, int* pos, int* total) const override;
+    bool copyChildByRel(const QString& relPath, bool toRight, QString* error = nullptr) override;
 
     void cancelCompare();
     FileItem findFile(const QString& leftPath, const QString& rightPath) const;
@@ -142,6 +93,8 @@ public:
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
     void setSyncFocusedMode(bool enabled);
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
+    void setInlinePreviewVisible(bool visible, bool persist = false);
+    bool isInlinePreviewVisible() const;
     QVector<foldercompare::AlignmentOverrideRule> alignmentOverrides() const;
     void setAlignmentOverrides(const QVector<foldercompare::AlignmentOverrideRule>& rules);
     FolderAdvancedFilterConfig advancedFilterConfig() const;
@@ -192,6 +145,7 @@ private:
     void setRunning(bool running);
     void updateCopyButtons();
     void updateSyncButton();
+    void updateQuickPreviewForSelection(bool immediate = false);
     void syncSuggested();
     void updateSyncPreview();
     void appendStreamingBatch(quint64 generation, const QVector<foldercompare::FolderEntry>& batch);
@@ -210,75 +164,7 @@ private:
     FolderContextMenuBuilder* menuBuilder_ = nullptr;
     FolderSessionCodec* session_ = nullptr;
     FolderShellMenuRefs menuRefs_;
-
-    QLineEdit* leftEdit_ = nullptr;
-    QLineEdit* rightEdit_ = nullptr;
-    QLineEdit* includeEdit_ = nullptr;
-    QLineEdit* excludeEdit_ = nullptr;
-    QPushButton* leftButton_ = nullptr;
-    QPushButton* rightButton_ = nullptr;
-    QCheckBox* exactCheck_ = nullptr;
-    QCheckBox* hiddenCheck_ = nullptr;
-    QCheckBox* emptyDirsCheck_ = nullptr;
-    QCheckBox* ignoreFolderStructureCheck_ = nullptr;
-    QCheckBox* modifiedTimeCheck_ = nullptr;
-    QCheckBox* ignoreDstCheck_ = nullptr;
-    QCheckBox* rulesCompareCheck_ = nullptr;
-    QCheckBox* rulesIgnoreWsCheck_ = nullptr;
-    QCheckBox* rulesIgnoreCaseCheck_ = nullptr;
-    QCheckBox* rulesIgnoreEolCheck_ = nullptr;
-    QCheckBox* rulesIgnoreCommentsCheck_ = nullptr;
-    QCheckBox* rulesStructuredCheck_ = nullptr;
-    QLineEdit* rulesIgnoreRegexEdit_ = nullptr;
-    QCheckBox* expandArchivesCheck_ = nullptr;
-    QCheckBox* compareAttributesCheck_ = nullptr;
-    QCheckBox* compareSymlinksCheck_ = nullptr;
-    QCheckBox* compareFileVersionsCheck_ = nullptr;
-    QPushButton* alignOverridesButton_ = nullptr;
-    QPushButton* advancedFiltersButton_ = nullptr;
-    QSpinBox* modifiedTimeToleranceSpin_ = nullptr;
-    FolderFilterBar* filterBar_ = nullptr;
-    QLineEdit* quickFilterEdit_ = nullptr;
-    QPushButton* startButton_ = nullptr;
-    QPushButton* cancelButton_ = nullptr;
-    QComboBox* filterCombo_ = nullptr;
-    QPushButton* exportButton_ = nullptr;
-    QPushButton* copyToLeftButton_ = nullptr;
-    QPushButton* copyToRightButton_ = nullptr;
-    QPushButton* moveToLeftButton_ = nullptr;
-    QPushButton* moveToRightButton_ = nullptr;
-    QPushButton* deleteLeftButton_ = nullptr;
-    QPushButton* deleteRightButton_ = nullptr;
-    QPushButton* renameLeftButton_ = nullptr;
-    QPushButton* renameRightButton_ = nullptr;
-    QPushButton* touchButton_ = nullptr;
-    QPushButton* pauseOperationsButton_ = nullptr;
-    QPushButton* retryOperationsButton_ = nullptr;
-    QPushButton* resumeOperationsButton_ = nullptr;
-    QPushButton* discardRecoveryButton_ = nullptr;
-    QPushButton* syncButton_ = nullptr;
-    FolderSyncPanel* syncPanel_ = nullptr;
-    QPushButton* allButton_ = nullptr;
-    QPushButton* differencesButton_ = nullptr;
-    QPushButton* sameButton_ = nullptr;
-    QPushButton* contentCompareButton_ = nullptr;
-    QPushButton* structureButton_ = nullptr;
-    QPushButton* filtersButton_ = nullptr;
-    QPushButton* expandButton_ = nullptr;
-    QPushButton* collapseButton_ = nullptr;
-    QPushButton* refreshButton_ = nullptr;
-    QProgressBar* progressBar_ = nullptr;
-    QLabel* statusLabel_ = nullptr;
-    QToolButton* logToggleButton_ = nullptr;
-    QPlainTextEdit* logView_ = nullptr;
-    QToolButton* advancedButton_ = nullptr;
-    QWidget* advancedWidget_ = nullptr;
-    SessionRulesDialog* rulesDialog_ = nullptr;
-    FolderBreadcrumbBar* breadcrumbBar_ = nullptr;
-    FolderStatusSpine* statusSpine_ = nullptr;
-    PairedResultView* pairedResults_ = nullptr;
-    QTableView* table_ = nullptr;
-    FolderResultModel* model_ = nullptr;
+    std::unique_ptr<FolderComparePageUi> ui_;
     QTimer* streamRefreshTimer_ = nullptr;
     comparetask::AsyncTaskHost* compareTaskHost_ = nullptr;
     quint64 compareGeneration_ = 0;

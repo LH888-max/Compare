@@ -23,6 +23,7 @@ inline constexpr const char* kAccentMode = "appearance/accentMode";
 inline constexpr const char* kClassicMenu = "appearance/classicMenu";
 inline constexpr const char* kStartupPage = "appearance/startupPage";
 inline constexpr const char* kSingleInstance = "app/singleInstance";
+inline constexpr const char* kFolderInlinePreview = "folder/inlinePreviewVisible";
 inline constexpr const char* kMonoFontFamily = "appearance/monoFontFamily";
 inline constexpr const char* kMonoFontSize = "appearance/monoFontSize";
 inline constexpr const char* kDiffPaletteGroup = "diffPalette";

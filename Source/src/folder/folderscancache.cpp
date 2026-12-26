@@ -41,6 +41,25 @@ bool FolderScanCache::excludesCompatible(const QStringList& cachedPruned,
     return true;
 }
 
+bool FolderScanCache::hasCached(const QString& rootPath,
+                                bool expandArchives,
+                                bool needHardLinks,
+                                const QStringList& currentPrunedExcludes) const
+{
+    const QString key = normalizeRootKey(rootPath);
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (int i = 0; i < sides_.size(); ++i) {
+        const CachedSide& side = sides_.at(i);
+        if (side.normalizedRoot == key
+            && side.expandArchives == expandArchives
+            && (!needHardLinks || side.hasHardLinks)
+            && excludesCompatible(side.prunedExcludes, currentPrunedExcludes)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FolderScanCache::lookup(const QString& rootPath,
                              bool expandArchives,
                              bool needHardLinks,
