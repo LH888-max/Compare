@@ -48,7 +48,7 @@ public:
                         const std::function<void(bool canceled, bool ok, const QString& error,
                                                  int offsetX, int offsetY, double confidence)>& onFinished);
 
-    void startSingleSidePreview(const QString& path,
+    bool startSingleSidePreview(const QString& path,
                                 const std::function<void(bool canceled, bool ok, const QImage& image,
                                                          const imagecompare::ImageMetadata& meta,
                                                          const QString& colorSpaceFallback)>& onFinished);

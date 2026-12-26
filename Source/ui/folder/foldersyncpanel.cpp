@@ -116,6 +116,16 @@ public:
         return -1;
     }
 
+    QVector<QString> conflictKeys() const
+    {
+        QVector<QString> keys;
+        keys.reserve(rows_.size());
+        for (const SyncDecisionRow& row : rows_) {
+            keys.append(row.foldedKey);
+        }
+        return keys;
+    }
+
     int rowCount(const QModelIndex& parent = QModelIndex()) const override
     {
         return parent.isValid() ? 0 : static_cast<int>(rows_.size());
@@ -333,6 +343,11 @@ void FolderSyncPanel::refreshPreview(const QVector<foldercompare::FolderEntry>& 
 
 void FolderSyncPanel::clearAndHide()
 {
+    ++previewGen_;
+    previewPending_ = false;
+    if (previewTaskHost_ && previewTaskHost_->isRunning()) {
+        previewTaskHost_->requestCancel();
+    }
     setVisible(false);
     previewPlan_ = folderoperation::Plan();
     previewAccepted_ = false;
@@ -378,17 +393,11 @@ const QHash<QString, foldersync::SyncAction>& FolderSyncPanel::overrides() const
 
 void FolderSyncPanel::applyConflictOverride(foldersync::SyncAction action)
 {
-    const auto mode = static_cast<foldersync::SyncMode>(operationCombo_->currentIndex());
-    foldersync::SyncState prevState;
-    const bool hasPrevState = (mode == foldersync::UpdateBoth)
-        && foldersync::loadSyncState(foldersync::syncStatePath(leftRoot_, rightRoot_), &prevState);
-    const auto base = foldersync::buildOperationPlan(
-        entries_, leftRoot_, rightRoot_, mode, toleranceMs_, {}, false,
-        ignoreDstHour_, hasPrevState ? &prevState : nullptr, true, kUiPreviewRenameHashLimit);
-    for (const auto& item : base.items) {
-        if (item.defaultAction == foldersync::Conflict) {
-            overrides_.insert(item.relativePath.toCaseFolded(), action);
-        }
+    if (!decisionModel_) return;
+    const QVector<QString> keys = decisionModel_->conflictKeys();
+    if (keys.isEmpty()) return;
+    for (const QString& key : keys) {
+        overrides_.insert(key, action);
     }
     rebuildPreview();
 }

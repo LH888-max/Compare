@@ -65,7 +65,7 @@ public:
     void startCompareTask(CompareLaunchParams&& params);
     void startSearchTask(const SearchLaunchParams& params);
     void startReplaceAllTask(const QByteArray& replacement, const QString& sideName);
-    void startSaveEditsTask(
+    bool startSaveEditsTask(
         const QString& targetPath,
         const std::function<bool(QIODevice&,
                                  const std::function<bool()>&,

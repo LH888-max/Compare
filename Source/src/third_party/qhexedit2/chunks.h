@@ -115,6 +115,7 @@ private:
     mutable QList<Chunk> _chunks;
     mutable qint64 _readCachePos = -1;
     mutable QByteArray _readCache;
+    QString _sourceFileName;
     mutable quint64 _openCount = 0;
     bool _readSuspended = false;
 

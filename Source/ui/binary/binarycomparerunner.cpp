@@ -340,7 +340,7 @@ void BinaryCompareRunner::startReplaceAllTask(const QByteArray& replacement, con
         });
 }
 
-void BinaryCompareRunner::startSaveEditsTask(
+bool BinaryCompareRunner::startSaveEditsTask(
     const QString& targetPath,
     const std::function<bool(QIODevice&,
                              const std::function<bool()>&,
@@ -349,7 +349,7 @@ void BinaryCompareRunner::startSaveEditsTask(
     const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished)
 {
     const QPointer<BinaryCompareRunner> self(this);
-    replaceTaskHost_->start(
+    return replaceTaskHost_->start(
         [targetPath, writer, sideName](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {

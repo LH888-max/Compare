@@ -164,8 +164,9 @@ void HexViewWidget::setFileAccessSuspended(bool suspended)
     if (chunks_) {
         chunks_->setReadSuspended(suspended);
     }
-    if (suspended) {
-        HexViewPainter::invalidateReadCache(painterCache_.get());
+    HexViewPainter::invalidateReadCache(painterCache_.get());
+    if (!suspended) {
+        viewport()->update();
     }
 }
 

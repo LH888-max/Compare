@@ -514,6 +514,12 @@ private slots:
         bpage.saveLeftEdits();
         QCOMPARE(savedSignals, 1);
 
+        // Verify setFileAccessSuspended(true -> false) cleanly restores readable bytes without handle lock
+        bpage.leftHexView()->setFileAccessSuspended(true);
+        QVERIFY(bpage.leftHexView()->readBytesAt(0, 4).isEmpty());
+        bpage.leftHexView()->setFileAccessSuspended(false);
+        QCOMPARE(bpage.leftHexView()->readBytesAt(0, 4), QByteArray("ZBCD"));
+
         // Verify FolderMergePage filter edit does NOT wipe analyzed entries & conflict choices
         const QString fmBase = dir.filePath(QStringLiteral("fm_b"));
         const QString fmLeft = dir.filePath(QStringLiteral("fm_l"));

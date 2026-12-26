@@ -66,19 +66,26 @@ void Chunks::setReadSuspended(bool suspended)
 {
     _readSuspended = suspended;
     if (suspended)
+    {
+        _readCache.clear();
+        _readCachePos = -1;
         releaseDevice();
+    }
 }
 
 namespace {
 
-bool openDeviceReadOnlyShared(QIODevice *device)
+bool openDeviceReadOnlyShared(QIODevice *device, const QString &fallbackPath = QString())
 {
     if (!device)
         return false;
 #ifdef Q_OS_WIN
     if (QFile *file = qobject_cast<QFile *>(device))
     {
-        const QString nativePath = QDir::toNativeSeparators(file->fileName());
+        if (file->fileName().isEmpty() && !fallbackPath.isEmpty())
+            file->setFileName(fallbackPath);
+        const QString path = !file->fileName().isEmpty() ? file->fileName() : fallbackPath;
+        const QString nativePath = QDir::toNativeSeparators(path);
         if (!nativePath.isEmpty())
         {
             const std::wstring wpath = nativePath.toStdWString();
@@ -119,7 +126,7 @@ bool Chunks::ensureDeviceOpen() const
     if (_ioDevice->isOpen())
         return true;
     ++_openCount;
-    return openDeviceReadOnlyShared(_ioDevice);
+    return openDeviceReadOnlyShared(_ioDevice, _sourceFileName);
 }
 
 QByteArray Chunks::readFromDeviceCached(qint64 devPos, qint64 count) const
@@ -165,10 +172,13 @@ bool Chunks::setIODevice(QIODevice &ioDevice)
     if (_ioDevice && _ioDevice != &ioDevice && _ioDevice->isOpen())
         _ioDevice->close();
     _ioDevice = &ioDevice;
+    _sourceFileName.clear();
+    if (auto *f = qobject_cast<QFile *>(&ioDevice))
+        _sourceFileName = f->fileName();
     _readCache.clear();
     _readCachePos = -1;
     _readSuspended = false;
-    bool ok = _ioDevice->isOpen() ? true : (++_openCount, openDeviceReadOnlyShared(_ioDevice));
+    bool ok = _ioDevice->isOpen() ? true : (++_openCount, openDeviceReadOnlyShared(_ioDevice, _sourceFileName));
     if (ok)   // Keep read-only handle open persistently for O(1) cached scrolling
     {
         _size = _ioDevice->size();

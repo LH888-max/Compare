@@ -721,12 +721,13 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
     setRunning(true);
     statusLabel_->setText(text("正在加载单侧图像：%1...").arg(QFileInfo(path).fileName()));
     QPointer<ImageComparePage> self(this);
-    runner_->startSingleSidePreview(path, [self, rightSide, path](bool canceled, bool ok, const QImage& img,
+    const bool started = runner_->startSingleSidePreview(path, [self, rightSide, path](bool canceled, bool ok, const QImage& img,
                                                                   const imagecompare::ImageMetadata& sideMeta,
                                                                   const QString& csFallback) {
         if (!self) return;
         self->setRunning(false);
         if (canceled) { self->statusLabel_->setText(text("单侧图像预览已取消。")); return; }
+        if (self->inputPath(rightSide) != path.trimmed()) return;
         if (!ok || img.isNull()) { self->statusLabel_->setText(text("无法解码单侧图像：") + QFileInfo(path).fileName()); return; }
         self->comparedLeftPath_ = rightSide ? QString() : path; self->comparedRightPath_ = rightSide ? path : QString();
         self->leftMetadata_ = rightSide ? imagecompare::ImageMetadata() : sideMeta;
@@ -742,6 +743,9 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
         self->setPreview(true); self->viewport_->refreshPreviews();
         self->statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
     });
+    if (!started) {
+        setRunning(false);
+    }
 }
 
 QJsonObject ImageComparePage::sessionState() const

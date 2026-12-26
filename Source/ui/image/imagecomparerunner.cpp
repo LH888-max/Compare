@@ -182,7 +182,7 @@ void ImageCompareRunner::startAutoAlign(
         });
 }
 
-void ImageCompareRunner::startSingleSidePreview(
+bool ImageCompareRunner::startSingleSidePreview(
     const QString& path,
     const std::function<void(bool canceled, bool ok, const QImage& image,
                              const imagecompare::ImageMetadata& meta,
@@ -195,7 +195,7 @@ void ImageCompareRunner::startSingleSidePreview(
     };
     auto box = std::make_shared<SinglePreviewPayload>();
     const QPointer<ImageCompareRunner> self(this);
-    taskHost_->start(
+    return taskHost_->start(
         [path, box](const std::atomic_bool& canceled,
                     const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome out;

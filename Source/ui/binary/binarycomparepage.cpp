@@ -824,7 +824,7 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
         ui_.statusLabel->setText(text("正在后台保存%1字节修改...").arg(sideName));
         QPointer<BinaryComparePage> self(this);
         QPointer<HexViewWidget> viewPtr(view);
-        runner_->startSaveEditsTask(
+        const bool started = runner_->startSaveEditsTask(
             targetPath, writer, sideName,
             [self, viewPtr, sideName](bool ok, bool canceled, const QString& err) {
                 if (!self) return;
@@ -844,6 +844,12 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
                 if (!self->hasUnsavedEdits()) self->startCompare();
                 else self->ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
             });
+        if (!started) {
+            if (ui_.leftHexEdit) ui_.leftHexEdit->setFileAccessSuspended(false);
+            if (ui_.rightHexEdit) ui_.rightHexEdit->setFileAccessSuspended(false);
+            setRunning(false);
+            ui_.statusLabel->setText(text("当前已有后台写入任务正在执行，请稍后再保存。"));
+        }
         return;
     }
     HexViewWidget* other = (view == ui_.leftHexEdit) ? ui_.rightHexEdit : ui_.leftHexEdit;

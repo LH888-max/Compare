@@ -11,7 +11,7 @@
 | --- | --- | --- | --- | --- |
 | **热路径静态门禁** | `audit_perf_hotpaths.py --check-ledger PERF_UX_LEDGER.json` | 14/14 规则 `0` 违规 | **`14/14` 清零（69 → `0` 违规，1.7s）** | 接入 `lint_diff.ps1` 与 `pre_commit_hook.ps1` 永久锁死 |
 | **配置与样式开销** | `settingsstore` 4,000 次读配置 / `CompareWindow` 单层 QSS | 磁盘打开 `0` 次 / 窗口 QSS 空串 | **`5 ms`（`directOpens=0`）** / `window.styleSheet().isEmpty()` | 消除高频 `QSettings` I/O 与双层 QSS 级联 |
-| **二进制热路径** | `Chunks` 4 MiB 文件 200 次随机读 / `1 MiB` & `16 MiB` 块覆盖撤销 / 4.7 MB 全差异单帧绘制 & 关标签句柄释放 | `deviceOpens ≤ 1` / `undoCount == 1` / `< 5 ms/帧` | **`0 ms`（`deviceOpens=0`）** / **`1 ms`（`undoCount=1`）** / **`2.57 ms/帧`**（离屏全视口） | 持续只读句柄 + 256 KiB 页缓存 + 块级撤销 + `>4 MiB` 后台原子流式保存 |
+| **二进制热路径** | `Chunks` 4 MiB 文件 200 次随机读 / `1 MiB` & `16 MiB` 块覆盖撤销 / 4.7 MB 全差异单帧绘制 & 关标签句柄释放 | `deviceOpens ≤ 1` / `undoCount == 1` / `< 2.0 ms/帧`（测试红线 `< 5 ms/帧`） | **`0 ms`（`deviceOpens=0`）** / **`1 ms`（`undoCount=1`）** / **`1.05 ms/帧`**（`QGlyphRun` 批绘离屏全视口） | 持续只读句柄 + 256 KiB 页缓存 + 块级撤销 + `HexViewPainter` `QGlyphRun` 批绘 + `>4 MiB` 后台原子流式保存 |
 | **图像热路径** | 4K 图像 `800%` 卷帘单帧绘制 / F7·F8 差异框叠加切换 | `< 4.0 ms/帧` / `< 5.0 ms/步` | **`0.509 ms/帧`** / **`0.165 ms/步`** | 单次解码 + DPR 感知离屏缓存 + 视口裁剪绘制 + 隐藏并排页跳过渲染 |
 | **概览条 DPR 缓存** | `DiffOverviewWidget` 20,000 差异单帧渲染 / 1.0→2.0 DPR 切换 | `< 2.0 ms/帧` / 像素尺寸精确匹配 | **`0.013 ms/帧`**（`32×800` @ DPR 2.0） | O(1) 离屏缓存，较 `< 0.5 ms` 目标快 38× |
 | **文本视口切片与滚动** | 10k 行 `ExtraSelections` / 1.6 MB 加载 `setPlainText` 次数 / 50k 行高差异滚动单帧 | `< 500` / `== 1` / `< 3.0 ms/帧` | **`32`** / **`1`** / **`1.628 ms/帧`** | 后台预处理与对齐文本一次交付、视口切片高亮与软换行惰性排版 |
