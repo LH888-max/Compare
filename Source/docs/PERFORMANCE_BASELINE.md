@@ -3,12 +3,15 @@
 - **工具**：`Source/performance_benchmark/`（`CompareLargeFileValidation`）
 - **原则**：禁止用稀疏文件或小文件推算 100/300 GB 结论；每次大阶段架构或核心引擎改动后重跑本机 4 GB 非稀疏文件与 5 万小文件/侧基线防退化。
 
-## v7.10.0 性能、低开销与全交互深度优化实测快照（2026-12-25，`perf/v7.10.0`）
+## v7.10.0 性能、低开销与全交互深度优化实测快照（2026-12-26，`v7.10.0` L2 收官）
 
-- **测试环境**：Windows 11 x86_64 · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）· `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1`
+- **测试环境**：Windows 11 x86_64 · Release（VS2022 `v143` x64 / MSVC `19.44` / Qt `6.8.3` / Ninja）· `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` & L2 清洁构建封包
 
 | 维度 | 指标项 | 硬预算红线 | v7.10.0 实测 | 结论 |
 | --- | --- | --- | --- | --- |
+| **体积（L2 正式包）** | `Compare.exe` / `Compare/` / `Setup_x64.exe` | 保持纯 Qt Widgets 极致轻量 | **`12.816 MiB`（`13,438,976` B）** / **`44.66 MiB`（`46,834,464` B，104 文件）** / **`15.75 MiB`（`16,515,970` B）** | 仅增 `Compare.exe` `+229 KB`、安装包 `+58 KB`（含 `HexViewPainter` 与全套低开销架构） |
+| **断言与门禁** | CTest / 守卫 / 回滚必红 / 干净 `PATH` 实窗 | 0 告警、0 违规、全绿 | Qt **`3,687`** / `REQUIRE` **`2,734`**；`72/72` 离屏 + `69/69` 实窗 CTest + `23/23` 自检 + `26/26` 棘轮 + `RevertCheck` + `verify_runtime`（CLI + 100%/150% DPI） | 新增 `test_perf_budgets` & `test_ux_contracts` 永久门禁 |
+| **真实样本全量** | `test_real_samples.ps1 -Full -CleanPath` & `-Large` | 零崩溃、零失败 | **`1,518/1,518` 畸形（fallback=820, err=21, html5=17）+ `66/66` 配对与三方合并（`63.4s`）+ `7/7` 超大样本（`38.4s`）**（`failures=0`） | 干净 `PATH` 与超大有界流式全绿 |
 | **热路径静态门禁** | `audit_perf_hotpaths.py --check-ledger PERF_UX_LEDGER.json` | 14/14 规则 `0` 违规 | **`14/14` 清零（69 → `0` 违规，1.7s）** | 接入 `lint_diff.ps1` 与 `pre_commit_hook.ps1` 永久锁死 |
 | **配置与样式开销** | `settingsstore` 4,000 次读配置 / `CompareWindow` 单层 QSS | 磁盘打开 `0` 次 / 窗口 QSS 空串 | **`5 ms`（`directOpens=0`）** / `window.styleSheet().isEmpty()` | 消除高频 `QSettings` I/O 与双层 QSS 级联 |
 | **二进制热路径** | `Chunks` 4 MiB 文件 200 次随机读 / `1 MiB` & `16 MiB` 块覆盖撤销 / 4.7 MB 全差异单帧绘制 & 关标签句柄释放 | `deviceOpens ≤ 1` / `undoCount == 1` / `< 2.0 ms/帧`（测试红线 `< 5 ms/帧`） | **`0 ms`（`deviceOpens=0`）** / **`1 ms`（`undoCount=1`）** / **`1.05 ms/帧`**（`QGlyphRun` 批绘离屏全视口） | 持续只读句柄 + 256 KiB 页缓存 + 块级撤销 + `HexViewPainter` `QGlyphRun` 批绘 + `>4 MiB` 后台原子流式保存 |
