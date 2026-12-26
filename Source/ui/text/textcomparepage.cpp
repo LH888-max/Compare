@@ -739,10 +739,10 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
     model_->setRows(diffs);
     const qint64 ls = (std::max)(qint64(0), QFileInfo(comparedLeftPath_).size()), rs = (std::max)(qint64(0), QFileInfo(comparedRightPath_).size());
     const bool canAutoLiveCandidate = !maxDiffReached
-        && structured_->activeFormat() == textcompare::StructuredFormat::None
         && static_cast<quint64>(ls) + static_cast<quint64>(rs) <= 8ull * 1024ull * 1024ull;
-    previewDocumentsLoaded_ = loadPreviewDocuments(canAutoLiveCandidate);
-    const bool autoLive = previewDocumentsLoaded_ && !edit_->previewReadOnlyFallback() && canAutoLiveCandidate;
+    bool deferredAutoLive = false;
+    previewDocumentsLoaded_ = loadPreviewDocuments(canAutoLiveCandidate, &deferredAutoLive);
+    const bool autoLive = previewDocumentsLoaded_ && deferredAutoLive;
     if (autoLive) attachAutoLiveEdit(equal);
     visual_->updateOverviewFromDifferences(differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, comparedLeftPath_, comparedRightPath_);
     if (structured_->isTreeActive() && !structured_->hasDirtySide()) reloadStructuredTree();
@@ -797,8 +797,9 @@ void TextComparePage::setRunning(bool running)
     if (wasEn != (acts_.recompare && acts_.recompare->isEnabled())) emit recompareAvailabilityChanged();
 }
 
-bool TextComparePage::loadPreviewDocuments(bool deferPopulateIfEditable)
+bool TextComparePage::loadPreviewDocuments(bool deferPopulateIfEditable, bool* deferredForAutoLive)
 {
+    if (deferredForAutoLive) *deferredForAutoLive = false;
     edit_->setPreviewReadOnlyFallback(false);
     visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
     visual_->setRulerFormats(textsessioncodec::rulerFormatText(pathText(leftEdit_).trimmed(), edit_->encodingOverride(false)),
@@ -819,7 +820,11 @@ bool TextComparePage::loadPreviewDocuments(bool deferPopulateIfEditable)
     const QString dR = textsessioncodec::truncateLongLinesForPreview(right.text, &rT);
     if (lT || rT) edit_->setPreviewReadOnlyFallback(true);
     structured_->updateUi(structuredBadgeLabel_, exportNormalizedButton_, acts_.exportNormalized, isComparisonRunning());
-    if (deferPopulateIfEditable && !edit_->previewReadOnlyFallback()) {
+    const bool shouldDeferAutoLive = deferPopulateIfEditable
+        && !edit_->previewReadOnlyFallback()
+        && structured_->activeFormat() == textcompare::StructuredFormat::None;
+    if (shouldDeferAutoLive) {
+        if (deferredForAutoLive) *deferredForAutoLive = true;
         visual_->invalidateInlineDiffCache();
         return true;
     }

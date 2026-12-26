@@ -206,12 +206,27 @@ void TableComparePage::wireSignals()
     connect(focusSearchSc, &QShortcut::activated, this, [this]() {
         if (ui_.searchEdit) { ui_.searchEdit->setFocus(Qt::ShortcutFocusReason); ui_.searchEdit->selectAll(); }
     });
-    auto* gridPrevSc = new QShortcut(QKeySequence(Qt::Key_F7), ui_.gridView);
+    auto* gridPrevSc = new QShortcut(QKeySequence(Qt::Key_F7), this);
     gridPrevSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(gridPrevSc, &QShortcut::activated, ui_.gridView, &TableGridView::selectPreviousDifference);
-    auto* gridNextSc = new QShortcut(QKeySequence(Qt::Key_F8), ui_.gridView);
+    workflowux::bindCustomShortcut(gridPrevSc, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
+    connect(gridPrevSc, &QShortcut::activated, this, [this]() {
+        if (gridMode_) {
+            if (ui_.gridView) ui_.gridView->selectPreviousDifference();
+        } else if (ui_.pairedResults && ui_.pairedResults->previousButton()->isEnabled()) {
+            ui_.pairedResults->previousButton()->click();
+        }
+    });
+    auto* gridNextSc = new QShortcut(QKeySequence(Qt::Key_F8), this);
     gridNextSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(gridNextSc, &QShortcut::activated, ui_.gridView, &TableGridView::selectNextDifference);
+    workflowux::bindCustomShortcut(gridNextSc, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    connect(gridNextSc, &QShortcut::activated, this, [this]() {
+        if (gridMode_) {
+            if (ui_.gridView) ui_.gridView->selectNextDifference();
+        } else if (ui_.pairedResults && ui_.pairedResults->nextButton()->isEnabled()) {
+            ui_.pairedResults->nextButton()->click();
+        }
+    });
+    if (ui_.pairedResults) ui_.pairedResults->setShortcutsEnabled(false);
     searchDebounceTimer_ = new QTimer(this);
     searchDebounceTimer_->setSingleShot(true);
     searchDebounceTimer_->setInterval(150);
@@ -434,12 +449,12 @@ void TableComparePage::startCompare()
     lastLeftPath_ = leftPath;
     lastRightPath_ = rightPath;
     lastOptions_ = options;
-    lastResult_ = tablecompare::TableCompareResult();
-    lastLeftSnapshot_ = atomicwriter::FileSnapshot();
-    lastRightSnapshot_ = atomicwriter::FileSnapshot();
-    lastLeftOriginRow_ = lastLeftOriginCol_ = 1;
-    lastRightOriginRow_ = lastRightOriginCol_ = 1;
     if (!sameFiles) {
+        lastResult_ = tablecompare::TableCompareResult();
+        lastLeftSnapshot_ = atomicwriter::FileSnapshot();
+        lastRightSnapshot_ = atomicwriter::FileSnapshot();
+        lastLeftOriginRow_ = lastLeftOriginCol_ = 1;
+        lastRightOriginRow_ = lastRightOriginCol_ = 1;
         model_->replaceResults({}, {}, {});
         ui_.gridView->clearResults();
         ui_.pairedResults->setEmptyText(text("尚未开始比较"));
@@ -560,9 +575,9 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
         ? ui_.gridView->leftView()->verticalScrollBar()->value() : 0;
     tablecompare::TableCompareResult next = result;
     const auto diffs = next.differences, eqRows = next.equalRows;
-    next.differences.clear();
-    next.equalRows.clear();
-    lastResult_ = next;
+    next.differences = lastResult_.differences;
+    next.equalRows = lastResult_.equalRows;
+    lastResult_ = std::move(next);
     ui_.table->setSortingEnabled(false);
     ui_.pairedResults->rightView()->setSortingEnabled(false);
     model_->replaceResults(diffs, eqRows, lastResult_.headerA);

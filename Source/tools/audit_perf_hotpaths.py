@@ -632,12 +632,51 @@ def count_by_rule(findings: list[Finding]) -> dict[str, int]:
     return counts
 
 
+RULE_INVENTORY_META: dict[str, tuple[str, str, str]] = {
+    "UI_DOUBLE_STYLESHEET": ("ui/shell/comparewindow.cpp", "duplicate window-level setStyleSheet()", "single-layer cached qApp QSS via apptheme::applyThemeToApplication()"),
+    "QAPP_FILTER_LATE_TYPE_CHECK": ("ui/shell/comparewindow_events.cpp", "dynamic_cast/parentWidget before event->type() check", "O(1) event->type() early-exit guard at top of filter"),
+    "UI_TO_PLAIN_TEXT_ISEMPTY": ("ui/text/textmergepage_conflicts.cpp", "toPlainText().isEmpty() full-document copy", "O(1) document()->isEmpty() check"),
+    "UI_LARGE_VIEW_NON_VIRTUAL": ("ui/folder/foldermergepage.cpp", "non-virtual QTableWidget/QTreeWidget in high-row-count views", "virtualized QTableView/QTreeView with QAbstractItemModel"),
+    "UI_DATA_HOT_ALLOC_OR_IO": ("ui/folder/folderresultmodel.cpp", "QRegularExpression/QFileInfo/formatTimestampMs/toCaseFolded in data()", "zero-regex scan, baseNameOf, cached timestamps, entryIndex override map"),
+    "CHUNKS_PER_CALL_OPEN_CLOSE": ("src/third_party/qhexedit2/chunks.cpp", "per-call open()/close() on every read", "persistent read-only handle + 256 KiB sliding page cache + releaseDevice()"),
+    "HEX_PER_BYTE_UNDO_CMD": ("src/third_party/qhexedit2/commands.cpp", "per-byte CharCommand loop for block edits", "single BlockCommand via overwriteRange/insertRange/removeRange"),
+    "IMAGE_UNCACHED_CHECKERBOARD_LOOP": ("ui/image/imageblendcanvas.cpp", "nested fillRect checkerboard loop per paintEvent", "cached 16x16 tiled checkerboard QBrush"),
+    "OVERVIEW_UNCACHED_PAINT_LOOP": ("ui/kit/cachedoverviewlane.cpp", "uncached O(D) diff loop inside overview paintEvent()", "DPR-aware CachedOverviewLane offscreen QPixmap cache"),
+    "TEXT_DUPLICATE_ESC_SHORTCUT": ("ui/text/textcomparepage.cpp", "duplicate active Key_Escape QShortcuts across page and find bar", "single unified Esc chain via workflowux::installStandardShortcuts()"),
+    "WORKFLOW_WINDOW_SCOPE_SHORTCUT": ("ui/kit/pairedresultview.cpp", "window-scoped button/action shortcuts colliding in split view", "Qt::WidgetWithChildrenShortcut scoped QShortcut/QAction"),
+    "SMOOTH_SCROLL_NO_SLIDER_CANCEL": ("ui/kit/smoothscroll.cpp", "SmoothScrollAnimator fights user scrollbar dragging", "stops animation immediately on sliderPressed/actionTriggered/external change"),
+    "PAIRED_VIEW_UNFIXED_ROW_HEIGHT": ("ui/kit/pairedresultview.cpp", "unfixed vertical header height causing O(N) layout queries", "QHeaderView::Fixed row height on paired views"),
+    "UNBOUNDED_TREE_EXPAND_ALL": ("ui/text/structuredtreepanel.cpp", "unbounded treeView_->expandAll() stalling large trees", "bounded auto-expand (<=2000 nodes) with expandDiffs fallback"),
+}
+
+
 def write_ledger(path: pathlib.Path, findings: list[Finding]) -> None:
     counts = count_by_rule(findings)
+    items = []
+    for rule_id, _ in ALL_CHECKS:
+        rel_file, old_desc, new_desc = RULE_INVENTORY_META[rule_id]
+        if counts[rule_id] == 0:
+            items.append({
+                "id": f"perf_ux_{rule_id.lower()}",
+                "file": rel_file,
+                "status": "converted",
+                "old": old_desc,
+                "new": new_desc,
+            })
+        else:
+            items.append({
+                "id": f"perf_ux_{rule_id.lower()}",
+                "file": rel_file,
+                "status": "deferred",
+                "delete_in": "v7.10.0-1",
+                "reason": f"{counts[rule_id]} finding(s) remaining for {rule_id}",
+            })
     payload = {
         "schema": "bfc.perf_ux_ledger.v1",
+        "guard": "Perf_UX_Hotpaths_v7_10",
         "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "total_violations": len(findings),
+        "items": items,
         "rules": {
             rule_id: {
                 "batch": RULE_BATCH[rule_id],

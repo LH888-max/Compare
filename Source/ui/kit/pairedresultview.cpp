@@ -387,13 +387,17 @@ PairedResultView::PairedResultView(QWidget* parent)
     nextButton_->setIconSize(QSize(14, 14));
     previousButton_->setProperty("compactAction", true);
     nextButton_->setProperty("compactAction", true);
-    auto* prevSc = new QShortcut(QKeySequence(Qt::Key_F7), this);
+    QWidget* shortcutScope = parent ? parent : this;
+    setProperty("pairedShortcutScope", QVariant::fromValue<QObject*>(shortcutScope));
+    auto* prevSc = new QShortcut(QKeySequence(Qt::Key_F7), shortcutScope);
+    prevSc->setObjectName(QStringLiteral("pairedPrevDiffShortcut"));
     prevSc->setContext(Qt::WidgetWithChildrenShortcut);
     workflowux::bindCustomShortcut(prevSc, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
     connect(prevSc, &QShortcut::activated, this, [this]() {
         if (previousButton_ && previousButton_->isEnabled()) previousButton_->click();
     });
-    auto* nextSc = new QShortcut(QKeySequence(Qt::Key_F8), this);
+    auto* nextSc = new QShortcut(QKeySequence(Qt::Key_F8), shortcutScope);
+    nextSc->setObjectName(QStringLiteral("pairedNextDiffShortcut"));
     nextSc->setContext(Qt::WidgetWithChildrenShortcut);
     workflowux::bindCustomShortcut(nextSc, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
     connect(nextSc, &QShortcut::activated, this, [this]() {
@@ -708,6 +712,20 @@ void PairedResultView::attachNav(ResponsiveCommandBar* bar)
     bar->addAuxiliaryWidget(navigationLabel_, ResponsiveCommandBar::Secondary);
     workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
     workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
+}
+
+void PairedResultView::setShortcutsEnabled(bool enabled)
+{
+    QObject* scope = property("pairedShortcutScope").value<QObject*>();
+    if (!scope) scope = parentWidget() ? static_cast<QObject*>(parentWidget()) : static_cast<QObject*>(this);
+    if (auto* prevSc = scope->findChild<QShortcut*>(QStringLiteral("pairedPrevDiffShortcut"),
+                                                    Qt::FindDirectChildrenOnly)) {
+        prevSc->setEnabled(enabled);
+    }
+    if (auto* nextSc = scope->findChild<QShortcut*>(QStringLiteral("pairedNextDiffShortcut"),
+                                                    Qt::FindDirectChildrenOnly)) {
+        nextSc->setEnabled(enabled);
+    }
 }
 
 QTableView* PairedResultView::leftView() const { return leftView_; }

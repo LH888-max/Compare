@@ -50,6 +50,7 @@ public:
     void setCenterWidget(QWidget* widget);
     void setSplitRatio(int leftWeight, int rightWeight);
     void attachNav(ResponsiveCommandBar* bar);
+    void setShortcutsEnabled(bool enabled);
 
     QPushButton* nextButton() const { return nextButton_; }
     QPushButton* previousButton() const { return previousButton_; }

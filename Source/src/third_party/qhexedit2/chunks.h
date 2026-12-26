@@ -56,6 +56,8 @@ public:
     ~Chunks() override;
     bool setIODevice(QIODevice &ioDevice);
     void releaseDevice() const;
+    void setReadSuspended(bool suspended);
+    bool isReadSuspended() const { return _readSuspended; }
     quint64 deviceOpenCount() const { return _openCount; }
     void resetDeviceOpenCount() { _openCount = 0; }
 
@@ -105,6 +107,7 @@ private:
     mutable qint64 _readCachePos = -1;
     mutable QByteArray _readCache;
     mutable quint64 _openCount = 0;
+    bool _readSuspended = false;
 
 #ifdef MODUL_TEST
 public:

@@ -240,6 +240,8 @@ void BinaryComparePage::wireRunner()
     connect(runner_, &BinaryCompareRunner::replaceFinished,
             this, [this](bool ok, bool canceled, quint64 replacements,
                          quint64 processed, const QString& error, const QString& sideName) {
+        ui_.leftHexEdit->setFileAccessSuspended(false);
+        ui_.rightHexEdit->setFileAccessSuspended(false);
         if (!canceled && ok) ui_.progressBar->setValue(ui_.progressBar->maximum());
         QString statusMsg;
         BinaryPatchAndExportController::formatReplaceOutcome(
@@ -788,8 +790,12 @@ void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, text("
 void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName)
 {
     if (!view || !view->hasEdits() || busy()) return;
+    HexViewWidget* other = (view == ui_.leftHexEdit) ? ui_.rightHexEdit : ui_.leftHexEdit;
+    if (other) other->setFileAccessSuspended(true);
     QString error;
-    if (!view->saveEdits(&error)) { QMessageBox::critical(this, text("保存失败"), error); return; }
+    const bool ok = view->saveEdits(&error);
+    if (other) other->setFileAccessSuspended(false);
+    if (!ok) { QMessageBox::critical(this, text("保存失败"), error); return; }
     if (!hasUnsavedEdits()) startCompare();
     else ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
 }
@@ -896,6 +902,8 @@ void BinaryComparePage::replaceAllSearch()
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
+    ui_.leftHexEdit->setFileAccessSuspended(true);
+    ui_.rightHexEdit->setFileAccessSuspended(true);
     ui_.progressBar->setValue(0);
     ui_.statusLabel->setText(text("正在全部替换 ") + sideName + text("..."));
     recompareAfterReplace_ = false;

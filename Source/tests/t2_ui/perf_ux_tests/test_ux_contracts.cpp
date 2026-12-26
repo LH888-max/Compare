@@ -1,9 +1,12 @@
 #include "apptheme.h"
 #include "archivecomparepage.h"
 #include "bfc_ui_test_support.h"
+#include "binarycomparepage.h"
+#include "filereplacer.h"
 #include "comparewindow.h"
 #include "foldercomparepage.h"
 #include "foldermergepage.h"
+#include "hexviewwidget.h"
 #include "pairedresultview.h"
 #include "smoothscroll.h"
 #include "tablecomparepage.h"
@@ -14,6 +17,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFontMetrics>
@@ -25,6 +29,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 #include <QTreeView>
 #include <QTreeWidget>
 
@@ -170,23 +175,28 @@ private slots:
         QCOMPARE(shown, 1);
         QCOMPARE(hidden, 1);
 
-        // SmoothScroll stops immediately on sliderPressed
+        // SmoothScroll stops immediately on sliderPressed (real active animation, non-tautological)
+        qApp->setProperty("bfcForceSmoothScrollForTest", true);
         QPlainTextEdit editor;
         QStringList lines;
-        lines.reserve(200);
-        for (int i = 0; i < 200; ++i) lines.append(QStringLiteral("row %1").arg(i));
+        lines.reserve(240);
+        for (int i = 0; i < 240; ++i) lines.append(QStringLiteral("row %1").arg(i));
         editor.setPlainText(lines.join(QLatin1Char('\n')));
-        editor.resize(400, 200);
+        editor.resize(400, 180);
         editor.show();
         QApplication::processEvents();
         smoothscroll::install(&editor);
         QScrollBar* sb = editor.verticalScrollBar();
-        QVERIFY(sb != nullptr && sb->maximum() > 50);
+        QVERIFY(sb != nullptr && sb->maximum() > 100);
         sb->setValue(0);
+        smoothscroll::animateTo(sb, 120);
+        QVERIFY2(smoothscroll::isAnimating(sb), "SmoothScroll must actually start animating");
         emit sb->sliderPressed();
+        QVERIFY2(!smoothscroll::isAnimating(sb), "sliderPressed must immediately cancel smooth scroll animation");
         sb->setValue(40);
-        QTest::qWait(50);
+        QTest::qWait(60);
         QCOMPARE(sb->value(), 40);
+        qApp->setProperty("bfcForceSmoothScrollForTest", false);
     }
 
     void textSingleEscChainClosesFindBarWithoutAmbiguity()
@@ -236,13 +246,155 @@ private slots:
         QVERIFY(table && table->model() && table->model()->rowCount() > 0);
         const int beforeRows = table->model()->rowCount();
 
-        // Trigger same-file in-place recompare: rows must not be wiped to 0 synchronously
+        // Switch to Summary view so TableResultModel::data() is actively painted during same-file recompare
+        auto* summaryBtn = page.findChild<QToolButton*>(QStringLiteral("tableSummaryViewButton"));
+        QVERIFY(summaryBtn != nullptr);
+        summaryBtn->click();
+        QApplication::processEvents();
+
+        // Trigger same-file in-place recompare: rows must not be wiped and reading data() must not OOB crash
         page.runCompare();
         QVERIFY2(table->model()->rowCount() == beforeRows,
                  "Same-file TableComparePage recompare should not flash-clear existing rows");
+        for (int r = 0; r < table->model()->rowCount(); ++r) {
+            const QVariant v = table->model()->data(table->model()->index(r, 0), Qt::DisplayRole);
+            QVERIFY(v.isValid());
+        }
         QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
         QApplication::processEvents();
         QCOMPARE(table->model()->rowCount(), beforeRows);
+    }
+
+    void textPlainToStructuredTransitionUpdatesAutoLiveState()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString p1 = dir.filePath(QStringLiteral("plain1.txt"));
+        const QString p2 = dir.filePath(QStringLiteral("plain2.txt"));
+        const QString j1 = dir.filePath(QStringLiteral("a.json"));
+        const QString j2 = dir.filePath(QStringLiteral("b.json"));
+        QVERIFY(writeTempFile(p1, "alpha\nbeta\n"));
+        QVERIFY(writeTempFile(p2, "alpha\ngamma\n"));
+        QVERIFY(writeTempFile(j1, "{\"b\":2,\"a\":1}\n"));
+        QVERIFY(writeTempFile(j2, "{\"a\":1,\"b\":3}\n"));
+
+        TextComparePage page(p1, p2);
+        page.resize(1000, 620);
+        page.show();
+        auto* fmtCombo = page.findChild<QComboBox*>(QStringLiteral("textStructuredFormatCombo"));
+        QVERIFY(fmtCombo != nullptr);
+        // Enable Auto structured format detection so .json triggers structured preprocessing while .txt stays plain
+        const int autoIdx = fmtCombo->findData(static_cast<int>(textcompare::StructuredFormat::Auto));
+        QVERIFY(autoIdx >= 0);
+        fmtCombo->setCurrentIndex(autoIdx);
+        page.recompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 5000));
+        QApplication::processEvents();
+        auto* leftEdit = page.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        QVERIFY(leftEdit != nullptr);
+        QVERIFY2(!leftEdit->isReadOnly(), "Plain small files should enter auto-live editing");
+
+        // Transition Plain -> JSON (structured): must NOT enter live-edit on raw un-normalized text
+        page.openPair(j1, j2);
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 5000));
+        QApplication::processEvents();
+        QVERIFY2(leftEdit->isReadOnly(), "Structured JSON pair must disable auto-live and show normalized preview");
+
+        // Transition JSON -> Plain: must re-enable auto-live cleanly (no stale structured format)
+        page.openPair(p1, p2);
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 5000));
+        QApplication::processEvents();
+        QVERIFY2(!leftEdit->isReadOnly(), "Returning to plain files must re-enable auto-live editing");
+    }
+
+    void binaryPersistentHandleAllowsAtomicReplaceAndSameFileSave()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = dir.filePath(QStringLiteral("bin_a.dat"));
+        const QString b = dir.filePath(QStringLiteral("bin_b.dat"));
+        QVERIFY(writeTempFile(a, QByteArray("AAAA1111BBBB2222")));
+        QVERIFY(writeTempFile(b, QByteArray("AAAA9999BBBB2222")));
+
+        BinaryComparePage page;
+        page.resize(1000, 620);
+        page.show();
+        page.openPair(a, b, true);
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
+        QApplication::processEvents();
+
+        // Suspend file handles (as replaceAllSearch does) and repaint during replace:
+        // Windows atomic commit must succeed without sharing violation even if repaint occurs.
+        page.leftHexView()->setFileAccessSuspended(true);
+        page.rightHexView()->setFileAccessSuspended(true);
+        page.leftHexView()->repaint();
+        QApplication::processEvents();
+        const auto rr = binreplace::replaceMasked(
+            a, QByteArray("1111"), QByteArray(4, '\xFF'), QByteArray("3333"), 0, 16, 4096, nullptr, nullptr);
+        page.leftHexView()->setFileAccessSuspended(false);
+        page.rightHexView()->setFileAccessSuspended(false);
+        QVERIFY2(rr.ok && rr.replacements == 1, qPrintable(rr.error));
+
+        // Same-file edit + atomic save with both sides open on the same file
+        page.openPair(a, a, true);
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
+        QApplication::processEvents();
+        QVERIFY(page.leftHexView()->replaceBytes(0, QByteArray("ZZZZ")));
+        QVERIFY(page.hasUnsavedEdits());
+        page.rightHexView()->setFileAccessSuspended(true);
+        QString saveErr;
+        const bool saved = page.leftHexView()->saveEdits(&saveErr);
+        page.rightHexView()->setFileAccessSuspended(false);
+        QVERIFY2(saved, qPrintable(saveErr));
+        QVERIFY(!page.leftHexView()->lastSaveUsedInPlaceFastPath());
+        QFile verifyFile(a);
+        QVERIFY(verifyFile.open(QIODevice::ReadOnly));
+        QCOMPARE(verifyFile.readAll(), QByteArray("ZZZZ3333BBBB2222"));
+    }
+
+    void pairedResultViewF7F8WorksFromToolbarWithoutAmbiguity()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = dir.filePath(QStringLiteral("t1.csv"));
+        const QString b = dir.filePath(QStringLiteral("t2.csv"));
+        QVERIFY(writeTempFile(a, "k,v\n1,a\n2,b\n3,c\n"));
+        QVERIFY(writeTempFile(b, "k,v\n1,x\n2,b\n3,y\n"));
+
+        TableComparePage page(a, b);
+        page.resize(1000, 620);
+        page.show();
+        page.runCompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
+        QApplication::processEvents();
+
+        // Count enabled F7 shortcuts under TableComparePage: must be exactly 1 (no ambiguity)
+        int enabledF7 = 0;
+        const auto shortcuts = page.findChildren<QShortcut*>();
+        for (QShortcut* sc : shortcuts) {
+            if (sc->isEnabled() && sc->key() == QKeySequence(Qt::Key_F7)) ++enabledF7;
+        }
+        QCOMPARE(enabledF7, 1);
+
+        // Focus search box in top command bar and ensure PairedResultView shortcuts exist at page scope on FolderComparePage
+        const QString d1 = dir.filePath(QStringLiteral("d1"));
+        const QString d2 = dir.filePath(QStringLiteral("d2"));
+        QVERIFY(QDir().mkpath(d1) && QDir().mkpath(d2));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/f1.txt"), "1"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/f1.txt"), "2"));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/f2.txt"), "3"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/f2.txt"), "4"));
+        FolderComparePage fpage;
+        fpage.resize(1000, 620);
+        fpage.show();
+        fpage.openWorkflowPair(d1, d2, true);
+        QVERIFY(QTest::qWaitFor([&fpage]() { return !fpage.busy(); }, 5000));
+        QApplication::processEvents();
+        auto* prevSc = fpage.findChild<QShortcut*>(QStringLiteral("pairedPrevDiffShortcut"), Qt::FindDirectChildrenOnly);
+        auto* nextSc = fpage.findChild<QShortcut*>(QStringLiteral("pairedNextDiffShortcut"), Qt::FindDirectChildrenOnly);
+        QVERIFY(prevSc != nullptr && nextSc != nullptr);
+        QCOMPARE(prevSc->context(), Qt::WidgetWithChildrenShortcut);
+        QCOMPARE(nextSc->context(), Qt::WidgetWithChildrenShortcut);
     }
 };
 

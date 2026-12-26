@@ -16,6 +16,10 @@ namespace {
 
 bool smoothEnabled()
 {
+    if (QCoreApplication::instance()
+        && QCoreApplication::instance()->property("bfcForceSmoothScrollForTest").toBool()) {
+        return true;
+    }
     if (!apptheme::smoothScrolling()) return false;
     return QGuiApplication::platformName() != QLatin1String("offscreen");
 }
@@ -94,6 +98,8 @@ public:
             lastAppliedValue_ = bar_->value();
         }
     }
+
+    bool isRunning() const { return timer_ && timer_->isActive(); }
 
     void scrollTo(int value)
     {
@@ -248,6 +254,16 @@ void linkPair(QScrollBar* a, QScrollBar* b)
     if (!a || !b || a == b) return;
     animatorFor(a)->setPartner(b);
     animatorFor(b)->setPartner(a);
+}
+
+bool isAnimating(QScrollBar* bar)
+{
+    if (!bar) return false;
+    if (auto* anim = static_cast<SmoothScrollAnimator*>(
+            bar->findChild<QObject*>(QStringLiteral("bfcSmoothAnimator"), Qt::FindDirectChildrenOnly))) {
+        return anim->isRunning();
+    }
+    return false;
 }
 
 } // namespace smoothscroll

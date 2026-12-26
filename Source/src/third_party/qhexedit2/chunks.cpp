@@ -21,6 +21,14 @@
 #include "chunks.h"
 #include <algorithm>
 #include <limits.h>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #define NORMAL 0
 #define HIGHLIGHTED 1
@@ -54,14 +62,64 @@ void Chunks::releaseDevice() const
         _ioDevice->close();
 }
 
+void Chunks::setReadSuspended(bool suspended)
+{
+    _readSuspended = suspended;
+    if (suspended)
+        releaseDevice();
+}
+
+namespace {
+
+bool openDeviceReadOnlyShared(QIODevice *device)
+{
+    if (!device)
+        return false;
+#ifdef Q_OS_WIN
+    if (QFile *file = qobject_cast<QFile *>(device))
+    {
+        const QString nativePath = QDir::toNativeSeparators(file->fileName());
+        if (!nativePath.isEmpty())
+        {
+            const std::wstring wpath = nativePath.toStdWString();
+            const HANDLE handle = CreateFileW(
+                wpath.c_str(),
+                GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nullptr,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS,
+                nullptr);
+            if (handle != INVALID_HANDLE_VALUE)
+            {
+                const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_RDONLY | _O_BINARY);
+                if (fd != -1)
+                {
+                    if (file->open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle))
+                        return true;
+                    _close(fd);
+                }
+                else
+                {
+                    CloseHandle(handle);
+                }
+            }
+        }
+    }
+#endif
+    return device->open(QIODevice::ReadOnly);
+}
+
+} // namespace
+
 bool Chunks::ensureDeviceOpen() const
 {
-    if (!_ioDevice)
+    if (!_ioDevice || _readSuspended)
         return false;
     if (_ioDevice->isOpen())
         return true;
     ++_openCount;
-    return _ioDevice->open(QIODevice::ReadOnly);
+    return openDeviceReadOnlyShared(_ioDevice);
 }
 
 QByteArray Chunks::readFromDeviceCached(qint64 devPos, qint64 count) const
@@ -109,7 +167,8 @@ bool Chunks::setIODevice(QIODevice &ioDevice)
     _ioDevice = &ioDevice;
     _readCache.clear();
     _readCachePos = -1;
-    bool ok = _ioDevice->isOpen() ? true : (++_openCount, _ioDevice->open(QIODevice::ReadOnly));
+    _readSuspended = false;
+    bool ok = _ioDevice->isOpen() ? true : (++_openCount, openDeviceReadOnlyShared(_ioDevice));
     if (ok)   // Keep read-only handle open persistently for O(1) cached scrolling
     {
         _size = _ioDevice->size();

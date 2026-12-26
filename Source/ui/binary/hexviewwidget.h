@@ -90,6 +90,7 @@ public:
     bool lastSaveUsedInPlaceFastPath() const { return lastSaveInPlace_; }
     void setEditingEnabled(bool enabled);
     void releaseFileHandle();
+    void setFileAccessSuspended(bool suspended);
 
 signals:
     void firstOffsetChanged(quint64 logicalOffset);

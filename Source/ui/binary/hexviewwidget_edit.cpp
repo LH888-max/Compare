@@ -155,6 +155,13 @@ void HexViewWidget::releaseFileHandle()
     }
 }
 
+void HexViewWidget::setFileAccessSuspended(bool suspended)
+{
+    if (chunks_) {
+        chunks_->setReadSuspended(suspended);
+    }
+}
+
 bool HexViewWidget::saveEdits(QString* error)
 {
     if (!hasEdits()) return true;
@@ -167,42 +174,25 @@ bool HexViewWidget::saveEdits(QString* error)
         return false;
     }
     lastSaveInPlace_ = false;
-    const bool canInPlace = !lengthMutated_
-        && loadedFileSize_ >= 0
-        && chunks_->size() == loadedFileSize_;
-    bool savedOk = false;
-    if (canInPlace) {
-        chunks_->releaseDevice();
-        QFile inPlace(path_);
-        if (inPlace.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) {
-            if (chunks_->writeInPlace(inPlace) && inPlace.flush()) {
-                inPlace.close();
-                savedOk = true;
-                lastSaveInPlace_ = true;
-            } else {
-                inPlace.close();
-            }
-        }
-    }
-    if (!savedOk) {
-        if (!atomicwriter::writeStream(
-                path_,
-                [this](QIODevice& output, QString* writerErr) {
-                    const bool ok = chunks_->write(output);
-                    // Close persistent read handle before atomic commit replaces path_ on Windows.
-                    chunks_->releaseDevice();
-                    if (!ok) {
-                        if (writerErr) {
-                            *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
-                        }
-                        return false;
+    const bool written = atomicwriter::writeStream(
+            path_,
+            [this](QIODevice& output, QString* writerErr) {
+                const bool ok = chunks_->write(output);
+                // Suspend & close persistent read handle before atomic commit replaces path_ on Windows.
+                chunks_->setReadSuspended(true);
+                if (!ok) {
+                    if (writerErr) {
+                        *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
                     }
-                    return true;
-                },
-                nullptr,
-                error)) {
-            return false;
-        }
+                    return false;
+                }
+                return true;
+            },
+            nullptr,
+            error);
+    chunks_->setReadSuspended(false);
+    if (!written) {
+        return false;
     }
     sourceDevice_->close();
     sourceDevice_->setFileName(path_);

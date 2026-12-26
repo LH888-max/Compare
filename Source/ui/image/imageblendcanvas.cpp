@@ -9,6 +9,7 @@
 #include <QPalette>
 #include <QPen>
 #include <QPixmap>
+#include <QPixmapCache>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -22,25 +23,21 @@ QString text(const char* value)
 
 QBrush cachedCheckerBrush(bool dark)
 {
-    struct Slot {
-        QColor c1;
-        QColor c2;
-        QBrush brush;
-    };
-    static Slot cache[2];
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    Slot& s = cache[dark ? 1 : 0];
-    if (s.c1 != tk.surface || s.c2 != tk.sunken || s.brush.style() == Qt::NoBrush) {
-        QPixmap tile(16, 16);
+    const QString key = QStringLiteral("bfc_img_checker_%1_%2_%3")
+        .arg(dark ? 1 : 0)
+        .arg(static_cast<qulonglong>(tk.surface.rgba()), 0, 16)
+        .arg(static_cast<qulonglong>(tk.sunken.rgba()), 0, 16);
+    QPixmap tile;
+    if (!QPixmapCache::find(key, &tile)) {
+        tile = QPixmap(16, 16);
         tile.fill(tk.surface);
         QPainter tp(&tile);
         tp.fillRect(0, 8, 8, 8, tk.sunken);
         tp.fillRect(8, 0, 8, 8, tk.sunken);
-        s.c1 = tk.surface;
-        s.c2 = tk.sunken;
-        s.brush = QBrush(tile);
+        QPixmapCache::insert(key, tile);
     }
-    return s.brush;
+    return QBrush(tile);
 }
 
 QImage toFastPremultiplied(const QImage& img)
