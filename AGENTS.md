@@ -13,7 +13,7 @@
   - **增量编测**（`-Compact` 降噪、`-Asan` 跑 T1 内存检测）：`pwsh -NoProfile -File Source/tools/dev.ps1 -Targets <t1,t2> -TestRegex "<re>"` 或 `-Labels <t1_core|ui_text|ui_kit|shell>`
   - **增量静态体检**：`pwsh -NoProfile -File Source/tools/lint_diff.ps1`
   - **热路径与交互秒检**：`python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json`
-  - **真实样本回归**：`pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（发版前 `-Full -CleanPath` 与 `-Large`）
+  - **真实样本与 DPI 实窗回归**：`pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（发版前 `-Full -CleanPath` 与 `-Large`）+ `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick`（或 `-Full`）
   - **完整门禁 & 回滚必红**：
     `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests`
     `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode RevertCheck -RevertCheckPhase CTest -RevertFiles <file> -RevertTestRegex <re> -OffscreenTests`
@@ -47,8 +47,8 @@
 3. **技术选型与零环境硬编码（换机即用）**：
    - **实证先行 + 护城河自研，外围借力开源**：本体守住 `C++20 + C（静态开源库）+ Qt 6` 极致轻量；外围解析/压缩/哈希优先选许可安全库（MIT/BSD/Apache-2.0/Zlib/MPL/Public Domain/LGPL，禁 GPL/AGPL）**纯源码静态编入 `third_party/`**（0 预编译二进制、留 `LICENSE`、薄适配器、禁留双套路径）。
    - **零硬编码**：源码与脚本禁写死绝对盘符、IDE 发行版、Qt 补丁号及宿主机外部 DLL/EXE（如 `tar.exe`/`winsqlite3.dll`）；按「显式参数 → 环境变量 → 动态探测」解析，运行期支持便携配置。
-4. **真实高压样本、全表面交互与写盘四重不变量**：
-   - 正常大样本与脏数据取自公开真实数据集/官方畸形集入 `_real_samples/`（不入 Git）；回归覆盖大容量（含 `> 4 GB`/万级目录峰值内存）与全量畸形集，禁跳过大文件或放宽合法退出码。
+4. **全真实样本（禁自造）、DPI 实窗与写盘四重不变量**：
+   - **禁自造假数据**：回归、大文件/性能压测与 100%/150% DPI 实窗巡检一律使用 `_real_samples/` 公开真实样本（12 套官方畸形集 + 全工作流 GB 级样本），经 `test_real_samples.ps1` 与 `test_dpi_real_samples.ps1` 验证，禁跳过大文件或放宽合法退出码。
    - UI 验收覆盖 **全浮层 × 动态交互 × 浅深/100%–150% DPI 热切换**，不超 `PerMonitorV2` 工作区；写盘/合并/同步/归档守四重不变量：① 原编码/换行零篡改；② 失败/取消原文件 SHA-256 零损坏零残留；③ 可撤销回滚；④ 畸形/超限零崩溃并自然中文提示。
 5. **C++20 / Qt 6 安全底线、热路径红线与体验防腐**：
    - 禁 `QObject` 混用智能指针、裸 `new`/`delete`、无上限 `file.readAll()`、`[&]` 异步捕获栈变量、旧式 `SIGNAL()`/`SLOT()`、回调自毁/嵌套 `exec()`、UI 线程同步 I/O、全局 QSS 锁字号；非 `const` 容器遍历用 `std::as_const`，64 位算术用 `qint64`/`quint64`。
@@ -67,6 +67,6 @@
 | --- | --- | --- |
 | **纯文档 / `.gitignore`** | 免编译 | 免测（改 `Source/tools/*.ps1` 跑 `verify_toolchain.ps1`） |
 | **局部修复（单算法/单模块）** | `dev.ps1 -Targets <test,Compare>` | `dev.ps1 -Labels`/`-TestRegex` + `lint_diff.ps1`；未改布局免实窗 |
-| **L1 单业务模块交付** | 复用 `_build` 增量 Release | 本模块 T1+T2 CTest + `_real_samples/`；改布局/渲染跑双主题 100%/150% 实窗 |
+| **L1 单业务模块交付** | 复用 `_build` 增量 Release | 本模块 T1+T2 CTest + `_real_samples/`；改布局/渲染必跑 `test_dpi_real_samples.ps1`（真实样本双主题 100%/150% 实窗） |
 | **L1 底座 / `shell` / `CMakeLists.txt`** | 复用 `_build` 增量 Release | `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck` + 受影响实窗与真实样本 |
 | **L2 里程碑发版（收官 1 次）** | 清 `_build`/`_install` 清洁构建 | **前置独立对抗审查核验目标闭环** → 完整 L2 流水线（见 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)）→ 清临时目录 → 推双远端与 Tag |

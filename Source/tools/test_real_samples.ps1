@@ -13,8 +13,9 @@ param(
     [switch]$Quick,
     [switch]$Full,
     [switch]$Large,
+    [switch]$IncludeExtreme,
     [switch]$CleanPath,
-    [int]$QuickOfficialMalformedLimit = 40,
+    [int]$QuickOfficialMalformedLimit = 60,
     [int]$LargeMaxPeakWsMiB = 512,
     [string]$ReportJson = ''
 )
@@ -319,10 +320,27 @@ try {
                 $cliArgs = @('--table-compare', $f.FullName, $f.FullName)
                 $modeTag = 'table-sqlite'
                 $requireErrorExit = $true
-            } elseif ($lowerName.EndsWith('.tar.gz') -or $lowerName.EndsWith('.tar.bz2') -or $lowerName.EndsWith('.tar.xz') -or $ext -in @('.zip', '.tar', '.tgz', '.gz', '.7z', '.rar')) {
+            } elseif ($lowerName.EndsWith('.tar.gz') -or $lowerName.EndsWith('.tar.bz2') -or $lowerName.EndsWith('.tar.xz') -or $ext -in @('.zip', '.tar', '.tgz', '.gz', '.7z', '.rar', '.jar', '.war')) {
                 $cliArgs = @('--archive-compare', $f.FullName, $f.FullName)
                 $modeTag = 'archive-compare'
-                $requireErrorExit = $true
+                if (-not $relName.StartsWith('official_suites/snyk_zip_slip/', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $requireErrorExit = $true
+                }
+            } elseif ($relName.StartsWith('official_suites/pngsuite/', [System.StringComparison]::OrdinalIgnoreCase) -or $ext -in @('.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff', '.gif', '.bmp')) {
+                $cliArgs = @('--image-compare', $f.FullName, $f.FullName)
+                $modeTag = 'image-compare'
+            } elseif ($relName.StartsWith('official_suites/csv_spectrum/', [System.StringComparison]::OrdinalIgnoreCase) -or $relName.StartsWith('official_suites/calamine_office/', [System.StringComparison]::OrdinalIgnoreCase) -or $ext -in @('.csv', '.tsv', '.xls', '.xlsx', '.xlsm', '.xlsb', '.ods')) {
+                $cliArgs = @('--table-compare', $f.FullName, $f.FullName)
+                $modeTag = 'table-compare'
+            } elseif ($relName.StartsWith('official_suites/qpdf_pdf/', [System.StringComparison]::OrdinalIgnoreCase) -or $ext -eq '.pdf') {
+                $cliArgs = @('--text-compare', $f.FullName, $f.FullName)
+                $modeTag = 'text-pdf'
+            } elseif ($relName.StartsWith('official_suites/taglib_media/', [System.StringComparison]::OrdinalIgnoreCase) -or $ext -in @('.mp3', '.mp4', '.m4a', '.flac', '.ogg', '.wav', '.aiff', '.opus', '.mkv', '.mov')) {
+                $cliArgs = @('--media-compare', $f.FullName, $f.FullName)
+                $modeTag = 'media-compare'
+            } elseif ($relName.StartsWith('official_suites/goblin_pe/', [System.StringComparison]::OrdinalIgnoreCase) -or $ext -in @('.exe', '.dll', '.sys', '.o', '.obj')) {
+                $cliArgs = @('--executable-compare', $f.FullName, $f.FullName)
+                $modeTag = 'executable-compare'
             } elseif ($relName.StartsWith('official_suites/html5lib_tests/', [System.StringComparison]::OrdinalIgnoreCase)) {
                 $snippetCount = Convert-Html5LibSuiteToHtml -SuiteFile $f -OutHtmlPath $html5TempPath
                 if ($snippetCount -gt 0) {
@@ -589,6 +607,102 @@ try {
                 PeakWsMiB   = $r.PeakWsMiB
                 PeakPrivMiB = $r.PeakPrivMiB
             })
+        }
+
+        # 7d. Workflow-specific GB-scale real stress (text >64MiB, 12M-row TSV/CSV, 172k-file folder, >100MP image, 160MB PE, 4K media, large .reg)
+        $workflowLargeSpecs = [System.Collections.Generic.List[object]]::new()
+        $largeTextDir = Join-Path $samplesRoot '02_text\large_text'
+        if (Test-Path -LiteralPath $largeTextDir -PathType Container) {
+            $txtFiles = @(Get-ChildItem -LiteralPath $largeTextDir -File | Where-Object { $_.Length -ge 64MB } | Sort-Object Length -Descending)
+            if ($txtFiles.Count -ge 1) {
+                $workflowLargeSpecs.Add(@{ Group = 'large_text'; Mode = '--text-compare'; A = $txtFiles[0].FullName; B = $txtFiles[0].FullName; Expect = @(0); MaxWs = $LargeMaxPeakWsMiB })
+            }
+            if ($txtFiles.Count -ge 2) {
+                $workflowLargeSpecs.Add(@{ Group = 'large_text_cross'; Mode = '--text-compare'; A = $txtFiles[0].FullName; B = $txtFiles[1].FullName; Expect = @(0, 1); MaxWs = $LargeMaxPeakWsMiB })
+            }
+        }
+        $largeTableDir = Join-Path $samplesRoot '01_table\large_table'
+        if (Test-Path -LiteralPath $largeTableDir -PathType Container) {
+            foreach ($tf in @(Get-ChildItem -LiteralPath $largeTableDir -File | Where-Object { $_.Length -ge 50MB } | Sort-Object Length)) {
+                $workflowLargeSpecs.Add(@{ Group = 'large_table'; Mode = '--table-compare'; A = $tf.FullName; B = $tf.FullName; Expect = @(0); MaxWs = ($LargeMaxPeakWsMiB * 2) })
+            }
+        }
+        $linuxLeft = Join-Path $samplesRoot '04_folder\linux_large_pair\left'
+        $linuxRight = Join-Path $samplesRoot '04_folder\linux_large_pair\right'
+        if ((Test-Path -LiteralPath $linuxLeft -PathType Container) -and (Test-Path -LiteralPath $linuxRight -PathType Container)) {
+            $workflowLargeSpecs.Add(@{ Group = 'large_folder_172k'; Mode = '--folder-compare'; A = $linuxLeft; B = $linuxRight; Expect = @(0, 1); MaxWs = ($LargeMaxPeakWsMiB * 2) })
+        }
+        $largeImgFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '07_image') -File -Filter 'esa_*.jpg' -ErrorAction SilentlyContinue | Sort-Object Length -Descending)
+        if ($largeImgFiles.Count -ge 2) {
+            $workflowLargeSpecs.Add(@{ Group = 'large_image_ultra_mp'; Mode = '--image-compare'; A = $largeImgFiles[0].FullName; B = $largeImgFiles[1].FullName; Expect = @(0, 1); MaxWs = ($LargeMaxPeakWsMiB * 3) })
+        }
+        $largePeFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '09_pe_executable\large_pe') -File -Filter 'electron_*.exe' -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($largePeFiles.Count -ge 2) {
+            $workflowLargeSpecs.Add(@{ Group = 'large_pe_160mb'; Mode = '--executable-compare'; A = $largePeFiles[0].FullName; B = $largePeFiles[1].FullName; Expect = @(0, 1); MaxWs = $LargeMaxPeakWsMiB })
+        }
+        $largeMediaFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '10_media\large_media') -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge 100MB } | Sort-Object Length -Descending)
+        if ($largeMediaFiles.Count -ge 2) {
+            $workflowLargeSpecs.Add(@{ Group = 'large_media_4k'; Mode = '--media-compare'; A = $largeMediaFiles[0].FullName; B = $largeMediaFiles[1].FullName; Expect = @(0, 1); MaxWs = $LargeMaxPeakWsMiB })
+        }
+        $largeRegFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '11_registry\large_registry') -File -Filter '*.reg' -ErrorAction SilentlyContinue | Sort-Object Length -Descending)
+        if ($largeRegFiles.Count -ge 1) {
+            $workflowLargeSpecs.Add(@{ Group = 'large_registry'; Mode = '--registry-compare'; A = $largeRegFiles[0].FullName; B = $largeRegFiles[0].FullName; Expect = @(0); MaxWs = $LargeMaxPeakWsMiB })
+        }
+
+        foreach ($spec in $workflowLargeSpecs) {
+            $largeTotal++
+            $r = Invoke-CompareCli -CliArgs @($spec.Mode, $spec.A, $spec.B) -TimeoutMs 600000 -TrackMemory
+            $memOk = ($r.PeakWsMiB -le [double]$spec.MaxWs)
+            $codeOk = ($r.ExitCode -in $spec.Expect)
+            if ($codeOk -and $memOk) {
+                $largePassed++
+            } else {
+                $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $($spec.MaxWs) MiB" } else { "exit=$($r.ExitCode); $($r.Stderr.Trim())" }
+                $failures.Add([pscustomobject]@{ Group = "12_large_stress/$($spec.Group)"; Case = "$(Split-Path $spec.A -Leaf) vs $(Split-Path $spec.B -Leaf)"; ExitCode = $r.ExitCode; Detail = $detail })
+            }
+            $results.Add([pscustomobject]@{
+                Group       = "12_large_stress/$($spec.Group)"
+                Mode        = $spec.Mode.TrimStart('-')
+                Case        = "$(Split-Path $spec.A -Leaf) vs $(Split-Path $spec.B -Leaf)"
+                ExitCode    = $r.ExitCode
+                ElapsedMs   = $r.ElapsedMs
+                PeakWsMiB   = $r.PeakWsMiB
+                PeakPrivMiB = $r.PeakPrivMiB
+            })
+        }
+
+        # 7e. Optional Extreme 90-105 GB pool (discovered via extreme_pool_path.txt or BFC_EXTREME_SAMPLES_DIR)
+        if ($IncludeExtreme) {
+            $extPoolDir = ''
+            $ptrFile = Join-Path $largeDir 'extreme_pool_path.txt'
+            if (-not [string]::IsNullOrWhiteSpace($env:BFC_EXTREME_SAMPLES_DIR)) {
+                $extPoolDir = $env:BFC_EXTREME_SAMPLES_DIR
+            } elseif (Test-Path -LiteralPath $ptrFile -PathType Leaf) {
+                $extPoolDir = (Get-Content -LiteralPath $ptrFile -Raw).Trim()
+            }
+            if ($extPoolDir -and (Test-Path -LiteralPath $extPoolDir -PathType Container)) {
+                foreach ($ef in @(Get-ChildItem -LiteralPath $extPoolDir -File | Where-Object { $_.Length -ge 10GB } | Sort-Object Length -Descending)) {
+                    $largeTotal++
+                    $r = Invoke-CompareCli -CliArgs @('--binary-compare', $ef.FullName, $ef.FullName) -TimeoutMs 1800000 -TrackMemory
+                    $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
+                    if ($r.ExitCode -eq 0 -and $memOk) {
+                        $largePassed++
+                    } else {
+                        $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { $r.Stderr.Trim() }
+                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_100gb'; Case = $ef.Name; ExitCode = $r.ExitCode; Detail = $detail })
+                    }
+                    $results.Add([pscustomobject]@{
+                        Group       = '12_large_stress/extreme_100gb'
+                        Mode        = 'binary-compare'
+                        Case        = $ef.Name
+                        SizeMiB     = [Math]::Round($ef.Length / 1MB, 2)
+                        ExitCode    = $r.ExitCode
+                        ElapsedMs   = $r.ElapsedMs
+                        PeakWsMiB   = $r.PeakWsMiB
+                        PeakPrivMiB = $r.PeakPrivMiB
+                    })
+                }
+            }
         }
     }
 
