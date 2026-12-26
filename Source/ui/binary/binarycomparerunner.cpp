@@ -1,15 +1,18 @@
 #include "binarycomparerunner.h"
 #include "asynctaskhost.h"
+#include "atomicdocumentwriter.h"
 #include "binarypatch.h"
 #include "filereplacer.h"
 #include "filesearcher.h"
 #include "formatutils.h"
 
+#include <QIODevice>
 #include <QMetaObject>
 #include <QPointer>
 #include <QUuid>
 
 #include <algorithm>
+#include <atomic>
 
 namespace {
 inline QString text(const char* utf8)
@@ -125,13 +128,16 @@ void BinaryCompareRunner::startCompareTask(CompareLaunchParams&& params)
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             const QByteArray pathAUtf8 = pathA.toUtf8();
             const QByteArray pathBUtf8 = pathB.toUtf8();
+            auto lastProgressTick = std::make_shared<std::atomic<qint64>>(-1);
             payload->result = bincompare::compareFiles(
                 pathAUtf8.constData(),
                 pathBUtf8.constData(),
                 options,
                 [&canceled]() { return canceled.load(std::memory_order_acquire); },
-                [self, &canceled](const bincompare::CompareProgress& progress) {
+                [self, &canceled, lastProgressTick](const bincompare::CompareProgress& progress) {
                     if (canceled.load(std::memory_order_acquire) || !self) return;
+                    const bool isFinal = (progress.totalBytes > 0 && progress.bytesCompared >= progress.totalBytes);
+                    if (!comparetask::AsyncTaskHost::shouldEmitProgress(*lastProgressTick, isFinal)) return;
                     const quint64 totalBytes = progress.totalBytes;
                     const quint64 bytesCompared = progress.bytesCompared;
                     const quint64 differencesFound = progress.differencesFound;
@@ -327,6 +333,60 @@ void BinaryCompareRunner::startReplaceAllTask(const QByteArray& replacement, con
                                        resultBox->bytesProcessed,
                                        out.error,
                                        sideName);
+            emit self->busyChanged();
+        },
+        [self](int current, int total, const QString& message) {
+            if (self) emit self->replaceProgress(current, total, message);
+        });
+}
+
+void BinaryCompareRunner::startSaveEditsTask(
+    const QString& targetPath,
+    const std::function<bool(QIODevice&,
+                             const std::function<bool()>&,
+                             const std::function<void(qint64, qint64)>&)>& writer,
+    const QString& sideName,
+    const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished)
+{
+    const QPointer<BinaryCompareRunner> self(this);
+    replaceTaskHost_->start(
+        [targetPath, writer, sideName](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter& report) {
+            comparetask::AsyncTaskOutcome out;
+            QString writeErr;
+            const bool written = atomicwriter::writeStream(
+                targetPath,
+                [&writer, &canceled, &report, &sideName](QIODevice& output, QString* err) {
+                    const bool ok = writer(
+                        output,
+                        [&canceled]() { return canceled.load(std::memory_order_acquire); },
+                        [&report, &sideName](qint64 done, qint64 total) {
+                            const int pct = total <= 0 ? 0
+                                : static_cast<int>(qMin<qint64>(1000, done * 1000 / total));
+                            report(pct, 1000,
+                                   text("正在保存%1字节修改：").arg(sideName)
+                                       + formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, done)),
+                                                                  formatutils::ByteUnitStyle::Short)
+                                       + text(" / ")
+                                       + formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, total)),
+                                                                  formatutils::ByteUnitStyle::Short));
+                        });
+                    if (!ok && err && !canceled.load(std::memory_order_acquire)) {
+                        *err = text("源文件读取不完整或已被外部修改。");
+                    }
+                    return ok;
+                },
+                nullptr,
+                &writeErr);
+            out.canceled = canceled.load(std::memory_order_acquire);
+            out.ok = written && !out.canceled;
+            out.error = writeErr;
+            return out;
+        },
+        [self, onFinished](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            if (onFinished) onFinished(out.ok, out.canceled, out.error);
             emit self->busyChanged();
         },
         [self](int current, int total, const QString& message) {

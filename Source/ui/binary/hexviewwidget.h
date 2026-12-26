@@ -9,9 +9,11 @@
 #include <QPointer>
 #include <QString>
 #include <QVector>
+#include <functional>
 
 class Chunks;
 class QFile;
+class QIODevice;
 class UndoStack;
 
 class HexViewWidget : public QAbstractScrollArea {
@@ -75,7 +77,13 @@ public:
     bool redoEdit();
     bool canUndoEdit() const;
     bool canRedoEdit() const;
+    using AsyncSaveWriter = std::function<bool(
+        QIODevice&,
+        const std::function<bool()>&,
+        const std::function<void(qint64, qint64)>&)>;
     bool saveEdits(QString* error = 0);
+    bool prepareAsyncSave(QString* targetPathOut, AsyncSaveWriter* writerOut, QString* error = nullptr) const;
+    void completeAsyncSave();
     bool writeSnapshot(const QString& path, QString* error = 0) const;
     int editedByteCount() const;
     bool hasEdits() const;

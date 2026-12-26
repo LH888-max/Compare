@@ -171,7 +171,7 @@ private:
     void updateDifferenceOverview(quint64 totalBytes);
     void updateHexDiffs();
     void syncBookmarksToViews();
-    void saveHexEdits(HexViewWidget* view, const QString& sideName);
+    void saveHexEdits(HexViewWidget* view, const QString& sideName, bool allowAsync = true);
     void invalidateEdit();
     HexViewWidget* activeHexView() const;
     void copyRangeBetweenSides(bool leftToRight);

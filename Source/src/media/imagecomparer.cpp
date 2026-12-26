@@ -3,6 +3,7 @@
 #include "atomicdocumentwriter.h"
 #include "imagecolordiff.h"
 
+#include <QColorSpace>
 #include <QIODevice>
 #include <QImageReader>
 #include <QRect>
@@ -355,6 +356,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     }
     QImage fullA;
     QImage fullB;
+    QString colorSpaceA;
+    QString colorSpaceB;
     if (decodeOnce) {
         if (QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 512) {
             QImageReader::setAllocationLimit(512);
@@ -365,16 +368,22 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         }
         if (hasPageA && result.widthA > 0 && result.heightA > 0) {
             if (predecodedA && !predecodedA->isNull()) {
+                const QColorSpace cs = predecodedA->colorSpace();
+                if (cs.isValid()) colorSpaceA = cs.description();
                 fullA = predecodedA->format() == QImage::Format_ARGB32
                     ? *predecodedA : predecodedA->convertToFormat(QImage::Format_ARGB32);
             } else {
                 QImageReader fullReaderA(pathA);
                 prepareReaderForPage(&fullReaderA, pageIndex, nullptr);
-                fullA = fullReaderA.read().convertToFormat(QImage::Format_ARGB32);
-                if (fullA.isNull()) {
+                const QImage decodedA = fullReaderA.read();
+                if (decodedA.isNull()) {
                     result.error = text("无法读取左侧图像：") + fullReaderA.errorString();
                     return result;
                 }
+                const QColorSpace cs = decodedA.colorSpace();
+                if (cs.isValid()) colorSpaceA = cs.description();
+                fullA = decodedA.format() == QImage::Format_ARGB32
+                    ? decodedA : decodedA.convertToFormat(QImage::Format_ARGB32);
             }
             if (hasLeftTransform) {
                 fullA = applySideTransform(fullA, leftRot, options.leftFlipH, options.leftFlipV);
@@ -386,16 +395,22 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         }
         if (hasPageB && result.widthB > 0 && result.heightB > 0) {
             if (predecodedB && !predecodedB->isNull()) {
+                const QColorSpace cs = predecodedB->colorSpace();
+                if (cs.isValid()) colorSpaceB = cs.description();
                 fullB = predecodedB->format() == QImage::Format_ARGB32
                     ? *predecodedB : predecodedB->convertToFormat(QImage::Format_ARGB32);
             } else {
                 QImageReader fullReaderB(pathB);
                 prepareReaderForPage(&fullReaderB, pageIndex, nullptr);
-                fullB = fullReaderB.read().convertToFormat(QImage::Format_ARGB32);
-                if (fullB.isNull()) {
+                const QImage decodedB = fullReaderB.read();
+                if (decodedB.isNull()) {
                     result.error = text("无法读取右侧图像：") + fullReaderB.errorString();
                     return result;
                 }
+                const QColorSpace cs = decodedB.colorSpace();
+                if (cs.isValid()) colorSpaceB = cs.description();
+                fullB = decodedB.format() == QImage::Format_ARGB32
+                    ? decodedB : decodedB.convertToFormat(QImage::Format_ARGB32);
             }
             if (hasRightTransform) {
                 fullB = applySideTransform(fullB, rightRot, options.rightFlipH, options.rightFlipV);
@@ -568,6 +583,27 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         ? (100.0 * static_cast<double>(result.differingPixels) / static_cast<double>(result.totalPixels))
         : 0.0;
     result.equal = (result.differingPixels == 0 && hasPageA && hasPageB);
+    if (decodeOnce && options.capturePreviews && buildDiffImage) {
+        constexpr quint64 kMaxPreviewPixels = 16ull * 1024ull * 1024ull;
+        const auto buildBoundedPreview = [](const QImage& src) -> QImage {
+            if (src.isNull()) return QImage();
+            QImage out = src;
+            const quint64 px = static_cast<quint64>(out.width()) * static_cast<quint64>(out.height());
+            if (px > kMaxPreviewPixels) {
+                QSize scaled = out.size();
+                scaled.scale(4096, 4096, Qt::KeepAspectRatio);
+                out = out.scaled(scaled, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            }
+            if (out.format() != QImage::Format_ARGB32_Premultiplied) {
+                out = out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            }
+            return out;
+        };
+        result.previewA = buildBoundedPreview(fullA);
+        result.previewB = buildBoundedPreview(fullB);
+        result.colorSpaceA = colorSpaceA;
+        result.colorSpaceB = colorSpaceB;
+    }
     result.ok = true;
     return result;
 }

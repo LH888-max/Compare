@@ -306,6 +306,105 @@ bool Chunks::write(QIODevice &iODevice, qint64 pos, qint64 count) const
     return ok;
 }
 
+bool Chunks::writeStreamSnapshot(
+    const QString &sourcePath,
+    qint64 logicalSize,
+    const QList<Chunk> &dirtyChunks,
+    QIODevice &output,
+    const std::function<bool()> &shouldCancel,
+    const std::function<void(qint64 written, qint64 total)> &onProgress)
+{
+    if (logicalSize < 0)
+        return false;
+    QFile srcFile(sourcePath);
+    bool srcOpened = false;
+    auto ensureSrcOpen = [&]() -> bool {
+        if (srcOpened)
+            return true;
+        if (sourcePath.isEmpty())
+            return false;
+        srcOpened = openDeviceReadOnlyShared(&srcFile);
+        return srcOpened;
+    };
+    const bool wasOpen = output.isOpen();
+    bool ok = wasOpen || output.open(QIODevice::WriteOnly);
+    qint64 pos = 0;
+    qint64 ioDelta = 0;
+    int chunkIdx = 0;
+    QByteArray copyBuf;
+    copyBuf.resize(BUFFER_SIZE);
+
+    while (ok && pos < logicalSize)
+    {
+        if (shouldCancel && shouldCancel())
+        {
+            ok = false;
+            break;
+        }
+        if (chunkIdx < dirtyChunks.size() && dirtyChunks.at(chunkIdx).absPos <= pos)
+        {
+            const Chunk &chunk = dirtyChunks.at(chunkIdx++);
+            const qint64 chunkSize = static_cast<qint64>(chunk.data.size());
+            const qint64 chunkOfs = pos - chunk.absPos;
+            if (chunkOfs < chunkSize)
+            {
+                const qint64 toWrite = qMin(chunkSize - chunkOfs, logicalSize - pos);
+                if (toWrite > 0)
+                {
+                    if (output.write(chunk.data.constData() + chunkOfs, toWrite) != toWrite)
+                    {
+                        ok = false;
+                        break;
+                    }
+                    pos += toWrite;
+                    if (onProgress)
+                        onProgress(pos, logicalSize);
+                }
+            }
+            ioDelta += CHUNK_SIZE - chunkSize;
+            continue;
+        }
+
+        const qint64 nextBoundary = (chunkIdx < dirtyChunks.size())
+            ? qMin(logicalSize, dirtyChunks.at(chunkIdx).absPos)
+            : logicalSize;
+        qint64 remaining = nextBoundary - pos;
+        if (remaining > 0)
+        {
+            if (!ensureSrcOpen() || !srcFile.seek(pos + ioDelta))
+            {
+                ok = false;
+                break;
+            }
+            while (remaining > 0)
+            {
+                if (shouldCancel && shouldCancel())
+                {
+                    ok = false;
+                    break;
+                }
+                const qint64 step = qMin<qint64>(BUFFER_SIZE, remaining);
+                const qint64 got = srcFile.read(copyBuf.data(), step);
+                if (got != step || output.write(copyBuf.constData(), got) != got)
+                {
+                    ok = false;
+                    break;
+                }
+                pos += got;
+                remaining -= got;
+                if (onProgress)
+                    onProgress(pos, logicalSize);
+            }
+        }
+    }
+
+    if (srcOpened)
+        srcFile.close();
+    if (!wasOpen)
+        output.close();
+    return ok;
+}
+
 bool Chunks::writeInPlace(QIODevice &iODevice) const
 {
     if (!iODevice.isOpen() || !iODevice.isWritable())

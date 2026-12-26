@@ -11,7 +11,10 @@
 #include <QString>
 #include <QTemporaryDir>
 #include <QVector>
+#include <functional>
 #include <memory>
+
+class QIODevice;
 
 namespace comparetask {
 class AsyncTaskHost;
@@ -62,6 +65,13 @@ public:
     void startCompareTask(CompareLaunchParams&& params);
     void startSearchTask(const SearchLaunchParams& params);
     void startReplaceAllTask(const QByteArray& replacement, const QString& sideName);
+    void startSaveEditsTask(
+        const QString& targetPath,
+        const std::function<bool(QIODevice&,
+                                 const std::function<bool()>&,
+                                 const std::function<void(qint64, qint64)>&)>& writer,
+        const QString& sideName,
+        const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished);
     void startBuildPatchTask(const QString& leftPath,
                              const QString& rightPath,
                              const QString& outPath);

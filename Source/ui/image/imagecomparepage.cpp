@@ -559,9 +559,19 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         if (toleranceQuickValue_) toleranceQuickValue_->setText(QStringLiteral("%1 / 255").arg(v));
         if (toleranceSpin_->value() != v) toleranceSpin_->setValue(v);
     });
-    if (zoomQuickSlider_) connect(zoomQuickSlider_, &QSlider::valueChanged, this, [this](int v) {
-        viewport_->setFitToWindow(false); viewport_->setZoomPercent(v); viewport_->refreshPreviews();
-    });
+    zoomDebounceTimer_ = new QTimer(this); zoomDebounceTimer_->setSingleShot(true); zoomDebounceTimer_->setInterval(32);
+    connect(zoomDebounceTimer_, &QTimer::timeout, this, [this]() { viewport_->refreshPreviews(); });
+    if (zoomQuickSlider_) {
+        connect(zoomQuickSlider_, &QSlider::valueChanged, this, [this](int v) {
+            viewport_->setFitToWindow(false); viewport_->setZoomPercent(v);
+            if (zoomQuickValue_) zoomQuickValue_->setText(text("%1%").arg(v));
+            if (zoomQuickSlider_->isSliderDown()) zoomDebounceTimer_->start();
+            else { zoomDebounceTimer_->stop(); viewport_->refreshPreviews(); }
+        });
+        connect(zoomQuickSlider_, &QSlider::sliderReleased, this, [this]() {
+            if (zoomDebounceTimer_->isActive()) { zoomDebounceTimer_->stop(); viewport_->refreshPreviews(); }
+        });
+    }
     if (quickFitButton_) connect(quickFitButton_, &QPushButton::clicked, viewport_, &ImageViewportController::fitPreviews);
     if (regionList_) connect(regionList_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row < 0 || row >= viewport_->regions().size() || row == viewport_->currentRegionIndex()) return;
@@ -627,13 +637,14 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
                                 previousRegionButton_, nextRegionButton_, saveDifferenceButton_, differenceScroll_});
     viewport_->updatePreviewState(); viewport_->updateRegionState(); viewport_->updateFlickerControls();
     setPreview(false); setRunning(false);
-    resizeTimer_ = new QTimer(this); resizeTimer_->setSingleShot(true); resizeTimer_->setInterval(0);
+    resizeTimer_ = new QTimer(this); resizeTimer_->setSingleShot(true); resizeTimer_->setInterval(50);
     connect(resizeTimer_, &QTimer::timeout, this, [this]() { if (viewport_->fitToWindow() && !viewport_->leftImage().isNull()) viewport_->refreshPreviews(); });
 }
 
 ImageComparePage::~ImageComparePage()
 {
     if (resizeTimer_) resizeTimer_->stop();
+    if (zoomDebounceTimer_) zoomDebounceTimer_->stop();
     if (flickerController_) flickerController_->setActive(false);
     if (runner_) runner_->cancelAndWait();
 }
@@ -707,23 +718,30 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
 {
     if (busy() || path.isEmpty()) return;
     setInputPath(rightSide, path); setInputPath(!rightSide, QString());
-    QString csFallback;
-    const QImage img = ImageCompareRunner::loadBoundedPreviewImage(path, &csFallback);
-    if (img.isNull()) { statusLabel_->setText(text("无法解码单侧图像：") + QFileInfo(path).fileName()); return; }
-    const auto sideMeta = imagecompare::readImageMetadata(path, img);
-    comparedLeftPath_ = rightSide ? QString() : path; comparedRightPath_ = rightSide ? path : QString();
-    leftMetadata_ = rightSide ? imagecompare::ImageMetadata() : sideMeta;
-    rightMetadata_ = rightSide ? sideMeta : imagecompare::ImageMetadata();
-    if (metadataPanel_) metadataPanel_->setMetadata(leftMetadata_, rightMetadata_, rightSide ? QString() : csFallback, rightSide ? csFallback : QString());
-    const QSize trueSz(sideMeta.width > 0 ? sideMeta.width : img.width(), sideMeta.height > 0 ? sideMeta.height : img.height());
-    viewport_->setImages(rightSide ? QImage() : img, rightSide ? img : QImage(), QImage(),
-                         rightSide ? QSize() : trueSz, rightSide ? trueSz : QSize(), trueSz, QPoint(0, 0), {}, 0, 0);
-    comparedPageIndex_ = 0; totalPageCount_ = qMax(1, sideMeta.pageCount);
-    const QString meta = text("%1 × %2；%3").arg(trueSz.width()).arg(trueSz.height()).arg(QFileInfo(path).fileName());
-    leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
-    rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
-    setPreview(true); viewport_->refreshPreviews();
-    statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
+    setRunning(true);
+    statusLabel_->setText(text("正在加载单侧图像：%1...").arg(QFileInfo(path).fileName()));
+    QPointer<ImageComparePage> self(this);
+    runner_->startSingleSidePreview(path, [self, rightSide, path](bool canceled, bool ok, const QImage& img,
+                                                                  const imagecompare::ImageMetadata& sideMeta,
+                                                                  const QString& csFallback) {
+        if (!self) return;
+        self->setRunning(false);
+        if (canceled) { self->statusLabel_->setText(text("单侧图像预览已取消。")); return; }
+        if (!ok || img.isNull()) { self->statusLabel_->setText(text("无法解码单侧图像：") + QFileInfo(path).fileName()); return; }
+        self->comparedLeftPath_ = rightSide ? QString() : path; self->comparedRightPath_ = rightSide ? path : QString();
+        self->leftMetadata_ = rightSide ? imagecompare::ImageMetadata() : sideMeta;
+        self->rightMetadata_ = rightSide ? sideMeta : imagecompare::ImageMetadata();
+        if (self->metadataPanel_) self->metadataPanel_->setMetadata(self->leftMetadata_, self->rightMetadata_, rightSide ? QString() : csFallback, rightSide ? csFallback : QString());
+        const QSize trueSz(sideMeta.width > 0 ? sideMeta.width : img.width(), sideMeta.height > 0 ? sideMeta.height : img.height());
+        self->viewport_->setImages(rightSide ? QImage() : img, rightSide ? img : QImage(), QImage(),
+                                   rightSide ? QSize() : trueSz, rightSide ? trueSz : QSize(), trueSz, QPoint(0, 0), {}, 0, 0);
+        self->comparedPageIndex_ = 0; self->totalPageCount_ = qMax(1, sideMeta.pageCount);
+        const QString meta = text("%1 × %2；%3").arg(trueSz.width()).arg(trueSz.height()).arg(QFileInfo(path).fileName());
+        self->leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
+        self->rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
+        self->setPreview(true); self->viewport_->refreshPreviews();
+        self->statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
+    });
 }
 
 QJsonObject ImageComparePage::sessionState() const

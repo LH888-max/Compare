@@ -784,12 +784,51 @@ void BinaryComparePage::copyRangeBetweenSides(bool leftToRight)
     if (!status.isEmpty()) ui_.statusLabel->setText(status);
 }
 
-void BinaryComparePage::saveLeftEdits() { saveHexEdits(ui_.leftHexEdit, text("左侧")); }
-void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, text("右侧")); }
+void BinaryComparePage::saveLeftEdits() { saveHexEdits(ui_.leftHexEdit, text("左侧"), true); }
+void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, text("右侧"), true); }
 
-void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName)
+void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName, bool allowAsync)
 {
     if (!view || !view->hasEdits() || busy()) return;
+    constexpr quint64 kAsyncSaveThresholdBytes = 4ull * 1024ull * 1024ull;
+    if (allowAsync && view->logicalFileSize() > kAsyncSaveThresholdBytes) {
+        QString targetPath;
+        HexViewWidget::AsyncSaveWriter writer;
+        QString error;
+        if (!view->prepareAsyncSave(&targetPath, &writer, &error)) {
+            QMessageBox::critical(this, text("保存失败"), error);
+            return;
+        }
+        // Suspend both views' persistent read handles so Windows atomic commit cannot hit ERROR_ACCESS_DENIED.
+        if (ui_.leftHexEdit) ui_.leftHexEdit->setFileAccessSuspended(true);
+        if (ui_.rightHexEdit) ui_.rightHexEdit->setFileAccessSuspended(true);
+        setRunning(true);
+        ui_.progressBar->setRange(0, 1000);
+        ui_.progressBar->setValue(0);
+        ui_.statusLabel->setText(text("正在后台保存%1字节修改...").arg(sideName));
+        QPointer<BinaryComparePage> self(this);
+        QPointer<HexViewWidget> viewPtr(view);
+        runner_->startSaveEditsTask(
+            targetPath, writer, sideName,
+            [self, viewPtr, sideName](bool ok, bool canceled, const QString& err) {
+                if (!self) return;
+                if (self->ui_.leftHexEdit) self->ui_.leftHexEdit->setFileAccessSuspended(false);
+                if (self->ui_.rightHexEdit) self->ui_.rightHexEdit->setFileAccessSuspended(false);
+                self->setRunning(false);
+                if (canceled) {
+                    self->ui_.statusLabel->setText(text("已取消保存%1字节修改（原文件未改动）。").arg(sideName));
+                    return;
+                }
+                if (!ok) {
+                    QMessageBox::critical(self, text("保存失败"), err);
+                    return;
+                }
+                if (viewPtr) viewPtr->completeAsyncSave();
+                if (!self->hasUnsavedEdits()) self->startCompare();
+                else self->ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
+            });
+        return;
+    }
     HexViewWidget* other = (view == ui_.leftHexEdit) ? ui_.rightHexEdit : ui_.leftHexEdit;
     if (other) other->setFileAccessSuspended(true);
     QString error;

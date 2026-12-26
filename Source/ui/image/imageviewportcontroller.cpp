@@ -164,12 +164,13 @@ QPoint ImageViewportController::mapPreviewPos(const QLabel* label, const QPoint&
 {
     if (!label || origSize.isEmpty()) return QPoint(-1, -1);
     const QPixmap pm = label->pixmap();
-    if (pm.isNull() || pm.width() <= 0 || pm.height() <= 0) return QPoint(-1, -1);
-    const int rx = pos.x() - qMax(0, (label->width() - pm.width()) / 2), ry = pos.y();
-    if (rx < 0 || rx >= pm.width() || ry < 0 || ry >= pm.height()) return QPoint(-1, -1);
+    const QSize dispSz = pm.deviceIndependentSize().toSize();
+    if (pm.isNull() || dispSz.width() <= 0 || dispSz.height() <= 0) return QPoint(-1, -1);
+    const int rx = pos.x() - qMax(0, (label->width() - dispSz.width()) / 2), ry = pos.y();
+    if (rx < 0 || rx >= dispSz.width() || ry < 0 || ry >= dispSz.height()) return QPoint(-1, -1);
     const QSize ts = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(origSize.height(), origSize.width()) : origSize;
-    return inverseTransformPos(QPoint(qBound(0, static_cast<int>(qint64(rx) * ts.width() / pm.width()), ts.width() - 1),
-                                      qBound(0, static_cast<int>(qint64(ry) * ts.height() / pm.height()), ts.height() - 1)), origSize);
+    return inverseTransformPos(QPoint(qBound(0, static_cast<int>(qint64(rx) * ts.width() / dispSz.width()), ts.width() - 1),
+                                      qBound(0, static_cast<int>(qint64(ry) * ts.height() / dispSz.height()), ts.height() - 1)), origSize);
 }
 
 void ImageViewportController::showPixelContextMenu(const QPoint& globalPos, int x, int y)
@@ -287,28 +288,31 @@ void ImageViewportController::invalidatePaneCaches()
 
 void ImageViewportController::refreshRegionOverlaysOnly()
 {
-    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
-    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
-    const QSize effC = effectiveFullCanvasSize();
-    const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
-    const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
-    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()), true, 0);
-    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()), true, 1);
-    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0), false, 2);
+    if (viewMode_ == 0) {
+        const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+        const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+        const QSize effC = effectiveFullCanvasSize();
+        const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
+        const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
+        showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()), true, 0);
+        showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()), true, 1);
+        showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0), false, 2);
+    }
     updateRegionState();
 }
 
 void ImageViewportController::refreshPreviews()
 {
-    const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
-    const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
-    const QSize effC = effectiveFullCanvasSize();
-    const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
-    const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
-    showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()), true, 0);
-    showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()), true, 1);
-    showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0), false, 2);
-    if (viewMode_ != 0) {
+    if (viewMode_ == 0) {
+        const QSize effA = fullSizeA_.isValid() ? fullSizeA_ : leftPreviewImage_.size();
+        const QSize effB = fullSizeB_.isValid() ? fullSizeB_ : rightPreviewImage_.size();
+        const QSize effC = effectiveFullCanvasSize();
+        const int offX = (w_.offsetXSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetXSpin->value() : 0;
+        const int offY = (w_.offsetYSpin && !leftPreviewImage_.isNull() && !rightPreviewImage_.isNull()) ? w_.offsetYSpin->value() : 0;
+        showImagePreview(w_.leftImageLabel, w_.leftScroll, leftPreviewImage_, effA, QPoint(-canvasOrigin_.x(), -canvasOrigin_.y()), true, 0);
+        showImagePreview(w_.rightImageLabel, w_.rightScroll, rightPreviewImage_, effB, QPoint(offX - canvasOrigin_.x(), offY - canvasOrigin_.y()), true, 1);
+        showImagePreview(w_.diffImageLabel, w_.diffScroll, differencePreviewImage_, effC, QPoint(0, 0), false, 2);
+    } else {
         refreshBlendCanvas();
     }
     updatePreviewState();
@@ -421,11 +425,17 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
     const QSize trueFull = (fullPaneSize.isValid() && !fullPaneSize.isEmpty()) ? fullPaneSize : image.size();
     const QSize transFull = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(trueFull.height(), trueFull.width()) : trueFull;
     const double scale = sharedPreviewScale(scroll);
+    const qreal dpr = qMax<qreal>(1.0, label->devicePixelRatioF());
     double effScale = scale;
-    const double reqPixels = double(transFull.width()) * effScale * double(transFull.height()) * effScale;
-    if (reqPixels > 16000000.0 && reqPixels > 0.0) effScale *= std::sqrt(16000000.0 / reqPixels);
-    const QSize targetSize(qMax(1, qRound(transFull.width() * effScale)),
-                           qMax(1, qRound(transFull.height() * effScale)));
+    const double reqLogicalPixels = double(transFull.width()) * effScale * double(transFull.height()) * effScale;
+    const double reqPhysPixels = reqLogicalPixels * dpr * dpr;
+    if (reqPhysPixels > 16000000.0 && reqPhysPixels > 0.0) {
+        effScale *= std::sqrt(16000000.0 / reqPhysPixels);
+    }
+    const QSize logicalTargetSize(qMax(1, qRound(transFull.width() * effScale)),
+                                  qMax(1, qRound(transFull.height() * effScale)));
+    const QSize physTargetSize(qMax(1, qRound(logicalTargetSize.width() * dpr)),
+                               qMax(1, qRound(logicalTargetSize.height() * dpr)));
     const int channel = (applyChannelFilter && w_.channelCombo) ? w_.channelCombo->currentIndex() : 0;
     const bool dark = apptheme::isDarkPalette(w_.owner);
     const bool fastScale = (!fitToWindow_ && zoomPercent_ >= 400);
@@ -436,7 +446,8 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
         const CachedPaneBase& slot = paneCaches_[paneSlot];
         if (!slot.basePixmap.isNull()
             && slot.imageKey == image.cacheKey()
-            && slot.targetSize == targetSize
+            && slot.targetSize == physTargetSize
+            && qFuzzyCompare(slot.dpr, dpr)
             && slot.rotation == rotationDegrees_
             && slot.flipH == flipHorizontal_
             && slot.flipV == flipVertical_
@@ -449,14 +460,16 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
     }
     if (!cacheHit) {
         QImage rendered = transformedPreview(image, applyChannelFilter);
-        rendered = rendered.scaled(targetSize.width(), targetSize.height(),
+        rendered = rendered.scaled(physTargetSize.width(), physTargetSize.height(),
                                    Qt::IgnoreAspectRatio,
                                    fastScale ? Qt::FastTransformation : Qt::SmoothTransformation);
         basePixmap = QPixmap::fromImage(imageui::compositeOnCheckerboard(rendered, dark));
+        basePixmap.setDevicePixelRatio(dpr);
         if (paneSlot >= 0 && paneSlot < 3) {
             CachedPaneBase& slot = paneCaches_[paneSlot];
             slot.imageKey = image.cacheKey();
-            slot.targetSize = targetSize;
+            slot.targetSize = physTargetSize;
+            slot.dpr = dpr;
             slot.rotation = rotationDegrees_;
             slot.flipH = flipHorizontal_;
             slot.flipV = flipVertical_;
@@ -468,8 +481,9 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
     }
 
     QPixmap finalPixmap = basePixmap;
+    const QSizeF dispSize = finalPixmap.deviceIndependentSize();
     if (!differenceRegions_.isEmpty() && !transFull.isEmpty() && !finalPixmap.isNull()) {
-        // Lightweight overlay pass on cached base pixmap (F7/F8 no longer rescales 16MP images).
+        // Lightweight overlay pass on cached DPR-aware base pixmap (F7/F8 no longer rescales 16MP images).
         QPainter painter(&finalPixmap);
         painter.setRenderHint(QPainter::Antialiasing, false);
         const double activeW = qBound(1.5, 1.5 + std::sqrt(qMax(0.01, scale)) * 1.2, 4.0);
@@ -477,11 +491,11 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
         const auto drawOne = [&](int idx, bool active) {
             const QRect region = transformedRegion(differenceRegions_.at(idx).translated(-paneOriginInCanvas), trueFull);
             if (region.isEmpty()) return;
-            QRectF box(region.x() * double(finalPixmap.width()) / transFull.width(),
-                       region.y() * double(finalPixmap.height()) / transFull.height(),
-                       qMax(4.0, region.width() * double(finalPixmap.width()) / transFull.width()),
-                       qMax(4.0, region.height() * double(finalPixmap.height()) / transFull.height()));
-            box = box.intersected(QRectF(0.0, 0.0, finalPixmap.width(), finalPixmap.height()));
+            QRectF box(region.x() * dispSize.width() / transFull.width(),
+                       region.y() * dispSize.height() / transFull.height(),
+                       qMax(4.0, region.width() * dispSize.width() / transFull.width()),
+                       qMax(4.0, region.height() * dispSize.height() / transFull.height()));
+            box = box.intersected(QRectF(0.0, 0.0, dispSize.width(), dispSize.height()));
             if (box.width() < 1.0 || box.height() < 1.0) return;
             const double pw = active ? activeW : inactiveW;
             const auto [regionFill, regionStroke] = apptheme::regionHighlightColors(dark, active);
@@ -498,8 +512,9 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
     label->setPixmap(finalPixmap);
     const QSize full = effectiveFullCanvasSize();
     const QSize trans = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(full.height(), full.width()) : full;
-    label->resize(qMax(scroll->viewport()->width(), qMax(finalPixmap.width(), qMax(1, qRound(trans.width() * scale)))),
-                  qMax(scroll->viewport()->height(), qMax(finalPixmap.height(), qMax(1, qRound(trans.height() * scale)))));
+    const QSize logicalDisp = dispSize.toSize();
+    label->resize(qMax(scroll->viewport()->width(), qMax(logicalDisp.width(), qMax(1, qRound(trans.width() * scale)))),
+                  qMax(scroll->viewport()->height(), qMax(logicalDisp.height(), qMax(1, qRound(trans.height() * scale)))));
 }
 
 void ImageViewportController::zoomIn() { const bool wf = fitToWindow_; fitToWindow_ = false; zoomPercent_ = qMin(800, zoomPercent_ + 25); refreshPreviews(); if (wf) centerCurrentRegion(); }
@@ -519,7 +534,8 @@ void ImageViewportController::centerCurrentRegion()
     const QRect region = transformedRegion(differenceRegions_.at(currentRegionIndex_), full);
     if (region.isEmpty()) return;
     const QSize ts = (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(full.height(), full.width()) : full;
-    const QSize rs = w_.diffImageLabel->pixmap().size();
+    const QSize rs = w_.diffImageLabel->pixmap().deviceIndependentSize().toSize();
+    if (rs.isEmpty()) return;
     const int cx = qRound(region.center().x() * double(rs.width()) / ts.width());
     const int cy = qRound(region.center().y() * double(rs.height()) / ts.height());
     const int left = qMax(0, (w_.diffImageLabel->width() - rs.width()) / 2);

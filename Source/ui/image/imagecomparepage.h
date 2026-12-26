@@ -130,6 +130,7 @@ private:
     ImageFlickerController* flickerController_ = nullptr;
     ImageMetadataPanel* metadataPanel_ = nullptr;
     QTimer* resizeTimer_ = nullptr;
+    QTimer* zoomDebounceTimer_ = nullptr;
 
     QLineEdit* leftEdit_ = nullptr;
     QLineEdit* rightEdit_ = nullptr;

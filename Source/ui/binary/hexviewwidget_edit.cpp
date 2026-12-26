@@ -205,6 +205,48 @@ bool HexViewWidget::saveEdits(QString* error)
     return true;
 }
 
+bool HexViewWidget::prepareAsyncSave(QString* targetPathOut,
+                                     AsyncSaveWriter* writerOut,
+                                     QString* error) const
+{
+    if (!hasEdits()) return false;
+    const QFileInfo currentInfo(path_);
+    if (!currentInfo.exists() || !currentInfo.isFile()
+        || (loadedFileSize_ >= 0 && currentInfo.size() != loadedFileSize_)
+        || (loadedFileMtimeMs_ >= 0
+            && currentInfo.lastModified().toMSecsSinceEpoch() != loadedFileMtimeMs_)) {
+        if (error) *error = QString::fromUtf8("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
+        return false;
+    }
+    const QString sourcePath = path_;
+    const qint64 logicalSize = chunks_->size();
+    const QList<Chunk> dirtyChunks = chunks_->cloneDirtyChunks();
+    if (targetPathOut) *targetPathOut = sourcePath;
+    if (writerOut) {
+        *writerOut = [sourcePath, logicalSize, dirtyChunks](
+                         QIODevice& output,
+                         const std::function<bool()>& shouldCancel,
+                         const std::function<void(qint64, qint64)>& onProgress) {
+            return Chunks::writeStreamSnapshot(
+                sourcePath, logicalSize, dirtyChunks, output, shouldCancel, onProgress);
+        };
+    }
+    return true;
+}
+
+void HexViewWidget::completeAsyncSave()
+{
+    lastSaveInPlace_ = false;
+    sourceDevice_->close();
+    sourceDevice_->setFileName(path_);
+    chunks_->setIODevice(*sourceDevice_);
+    const QFileInfo savedInfo(path_);
+    loadedFileSize_ = savedInfo.exists() ? savedInfo.size() : -1;
+    loadedFileMtimeMs_ = savedInfo.exists() ? savedInfo.lastModified().toMSecsSinceEpoch() : -1;
+    clearEditState();
+    refreshLogicalSize();
+}
+
 bool HexViewWidget::writeSnapshot(const QString& path, QString* error) const
 {
     if (path.isEmpty()) {

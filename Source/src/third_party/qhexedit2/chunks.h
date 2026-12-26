@@ -38,6 +38,7 @@
  */
 
 #include <QtCore>
+#include <functional>
 
 struct Chunk
 {
@@ -65,6 +66,14 @@ public:
     QByteArray data(qint64 pos=0, qint64 count=-1, QByteArray *highlighted=0) const;
     bool write(QIODevice &iODevice, qint64 pos=0, qint64 count=-1) const;
     bool writeInPlace(QIODevice &iODevice) const;
+    QList<Chunk> cloneDirtyChunks() const { return _chunks; }
+    static bool writeStreamSnapshot(
+        const QString &sourcePath,
+        qint64 logicalSize,
+        const QList<Chunk> &dirtyChunks,
+        QIODevice &output,
+        const std::function<bool()> &shouldCancel = {},
+        const std::function<void(qint64 written, qint64 total)> &onProgress = {});
 
     // Set and get highlighting infos
     void setDataChanged(qint64 pos, bool dataChanged);

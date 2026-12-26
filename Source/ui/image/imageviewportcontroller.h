@@ -73,6 +73,7 @@ public:
                    const QPoint& canvasOrigin, const QVector<QRect>& regions,
                    int blockW, int blockH);
     void clearImages();
+    void invalidatePaneCaches();
 
     const QImage& leftImage() const { return leftPreviewImage_; }
     const QImage& rightImage() const { return rightPreviewImage_; }
@@ -123,12 +124,12 @@ private:
                           const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
                           bool applyChannelFilter = true, int paneSlot = -1);
     void refreshRegionOverlaysOnly();
-    void invalidatePaneCaches();
     void showPixelContextMenu(const QPoint& globalPos, int x, int y);
 
     struct CachedPaneBase {
         qint64 imageKey = 0;
         QSize targetSize;
+        qreal dpr = 1.0;
         int rotation = 0;
         bool flipH = false;
         bool flipV = false;

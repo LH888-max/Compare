@@ -205,7 +205,7 @@ bool BinaryComparePage::navigateHistoryForward()
 
 bool BinaryComparePage::busy() const { return runner_->isBusy(); }
 bool BinaryComparePage::hasUnsavedEdits() const { return (ui_.leftHexEdit && ui_.leftHexEdit->hasEdits()) || (ui_.rightHexEdit && ui_.rightHexEdit->hasEdits()); }
-bool BinaryComparePage::saveAllEdits() { if (ui_.leftHexEdit->hasEdits()) saveLeftEdits(); if (ui_.rightHexEdit->hasEdits()) saveRightEdits(); return !hasUnsavedEdits(); }
+bool BinaryComparePage::saveAllEdits() { if (ui_.leftHexEdit->hasEdits()) saveHexEdits(ui_.leftHexEdit, text("左侧"), false); if (ui_.rightHexEdit->hasEdits()) saveHexEdits(ui_.rightHexEdit, text("右侧"), false); return !hasUnsavedEdits(); }
 void BinaryComparePage::discardEdits() { recompareTimer_->stop(); ui_.leftHexEdit->clearView(); ui_.rightHexEdit->clearView(); emit dirtyChanged(false); }
 bool BinaryComparePage::canRecompare() const { return !busy(); }
 void BinaryComparePage::recompare() { startCompare(); }
