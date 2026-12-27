@@ -615,10 +615,10 @@ bool compareFoldersStreaming(const QString& leftRoot,
                     rightCache->append(std::move(ci));
                 }
                 const bool emitLeftEmpty = options.compareEmptyDirs
-                    && (populateCache ? leftEmpty : leftVisEmpty)
+                    && leftVisEmpty
                     && (options.includeHidden || !cur.leftInheritedHidden);
                 const bool emitRightEmpty = options.compareEmptyDirs
-                    && (populateCache ? rightEmpty : rightVisEmpty)
+                    && rightVisEmpty
                     && (options.includeHidden || !cur.rightInheritedHidden);
                 if ((emitLeftEmpty || emitRightEmpty) && filter.shouldInclude(cur.relPrefix)) {
                     FolderEntry e;

@@ -143,6 +143,18 @@ private:
         QPixmap basePixmap;
     };
     CachedPaneBase paneCaches_[3];
+    struct NavigatorSourceKey {
+        qint64 imageKey = 0;
+        QSize fullCanvas;
+        int rotation = 0;
+        bool flipH = false;
+        bool flipV = false;
+        qsizetype regionCount = 0;
+        QRect firstRegion;
+        bool operator==(const NavigatorSourceKey& o) const = default;
+    };
+    NavigatorSourceKey navSourceKey_;
+    bool navSourceValid_ = false;
 
     Widgets w_;
     std::function<imagecompare::ImageCompareOptions()> optionsProvider_;

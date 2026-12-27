@@ -29,6 +29,25 @@ double StartupProfiler::elapsedMs(Clock::time_point from, Clock::time_point to) 
     return std::chrono::duration<double, std::milli>(to - from).count();
 }
 
+void StartupProfiler::setInitialMarks(Clock::time_point tStart,
+                                      Clock::time_point tQApp,
+                                      Clock::time_point tEnv,
+                                      Clock::time_point tTheme,
+                                      Clock::time_point tWindowCtor)
+{
+    tStart_ = tStart;
+    tQApp_ = tQApp;
+    tEnv_ = tEnv;
+    tTheme_ = tTheme;
+    tWindowCtor_ = tWindowCtor;
+    tShow_ = tWindowCtor;
+    tFirstFrame_ = tWindowCtor;
+    report_.qappMs = elapsedMs(tStart_, tQApp_);
+    report_.envMs = elapsedMs(tQApp_, tEnv_);
+    report_.themeMs = elapsedMs(tEnv_, tTheme_);
+    report_.windowCtorMs = elapsedMs(tTheme_, tWindowCtor_);
+}
+
 void StartupProfiler::markQAppReady()
 {
     tQApp_ = Clock::now();

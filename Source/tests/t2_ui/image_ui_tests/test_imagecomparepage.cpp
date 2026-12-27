@@ -797,6 +797,22 @@ int main(int argc, char* argv[])
                 app.processEvents();
                 failures += !require(nav->isVisible() && !nav->grab().isNull(),
                                      "zoom Navigator must auto-appear when zoomed beyond viewport");
+                // v7.11.0 P1-5 regression: pan/scroll and 90-deg rotation must keep Navigator valid without thrashing
+                auto* diffScroll = proDlg.findChild<QScrollArea*>(QStringLiteral("imageDiffScroll"));
+                if (diffScroll && diffScroll->horizontalScrollBar()) {
+                    for (int s = 1; s <= 5; ++s) {
+                        diffScroll->horizontalScrollBar()->setValue(s * 10);
+                        app.processEvents();
+                    }
+                    failures += !require(nav->isVisible() && !nav->grab().isNull(),
+                                         "zoom Navigator must remain valid during scroll/pan");
+                }
+                if (auto* rotRight = proDlg.findChild<QPushButton*>(QStringLiteral("imageRotateRight"))) {
+                    rotRight->click();
+                    app.processEvents();
+                    failures += !require(nav->isVisible() && !nav->grab().isNull(),
+                                         "zoom Navigator must remain valid under 90-degree rotation");
+                }
                 fitBtn->click();
                 app.processEvents();
                 failures += !require(!nav->isVisible(),

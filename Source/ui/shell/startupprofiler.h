@@ -15,6 +15,8 @@ class StartupProfiler final : public QObject {
     Q_OBJECT
 
 public:
+    using Clock = std::chrono::steady_clock;
+
     struct Report {
         double totalMs = 0.0;
         double qappMs = 0.0;
@@ -35,6 +37,11 @@ public:
     bool isEnabled() const noexcept { return enabled_; }
     bool exitAfterFirstFrame() const noexcept { return exitAfterFirstFrame_; }
 
+    void setInitialMarks(Clock::time_point tStart,
+                         Clock::time_point tQApp,
+                         Clock::time_point tEnv,
+                         Clock::time_point tTheme,
+                         Clock::time_point tWindowCtor);
     void markQAppReady();
     void markEnvReady();
     void markThemeReady();
@@ -50,8 +57,6 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    using Clock = std::chrono::steady_clock;
-
     static double elapsedMs(Clock::time_point from, Clock::time_point to) noexcept;
     void handleFirstFrame(bool fromPaintEvent);
     void runDeferredPhase();

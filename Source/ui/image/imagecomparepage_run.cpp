@@ -85,8 +85,8 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     rightMetadataLabel_->setText(text("%1 × %2；%3 字节").arg(r.widthB).arg(r.heightB).arg(rightMetadata_.fileSize));
     const int effX = (r.widthA > 0 && r.widthB > 0) ? offsetXSpin_->value() : 0;
     const int effY = (r.widthA > 0 && r.widthB > 0) ? offsetYSpin_->value() : 0;
-    const QSize fullCanvas = !r.differenceImage.isNull() ? r.differenceImage.size()
-        : QSize(qMax(r.widthA, effX + r.widthB) - r.canvasOriginX, qMax(r.heightA, effY + r.heightB) - r.canvasOriginY);
+    const QSize fullCanvas(qMax(0, qMax(r.widthA, effX + r.widthB) - r.canvasOriginX),
+                           qMax(0, qMax(r.heightA, effY + r.heightB) - r.canvasOriginY));
     comparedPageIndex_ = r.comparedPageIndex; totalPageCount_ = qMax(1, qMax(r.pageCountA, r.pageCountB));
     viewport_->setImages(payload.leftPreview, payload.rightPreview, r.differenceImage,
                          QSize(r.widthA, r.heightA), QSize(r.widthB, r.heightB), fullCanvas,

@@ -286,6 +286,7 @@ void ImageViewportController::invalidatePaneCaches()
     for (CachedPaneBase& slot : paneCaches_) {
         slot = CachedPaneBase{};
     }
+    navSourceValid_ = false;
 }
 
 void ImageViewportController::refreshRegionOverlaysOnly()
@@ -675,7 +676,24 @@ void ImageViewportController::updateNavigator()
         w_.navigator->hide();
         return;
     }
-    w_.navigator->setThumbnailSource(transformedPreview(srcImg, false), effectiveFullCanvasSize(), differenceRegions_);
+    const QSize full = effectiveFullCanvasSize();
+    const NavigatorSourceKey navKey{
+        srcImg.cacheKey(), full, rotationDegrees_, flipHorizontal_, flipVertical_,
+        differenceRegions_.size(), differenceRegions_.isEmpty() ? QRect() : differenceRegions_.first()
+    };
+    if (!navSourceValid_ || !(navKey == navSourceKey_)) {
+        const QSize transFull = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+            ? QSize(full.height(), full.width()) : full;
+        QVector<QRect> transRegions;
+        transRegions.reserve(differenceRegions_.size());
+        for (const QRect& r : std::as_const(differenceRegions_)) {
+            const QRect tr = transformedRegion(r, full);
+            if (!tr.isEmpty()) transRegions.append(tr);
+        }
+        w_.navigator->setThumbnailSource(transformedPreview(srcImg, false), transFull, transRegions);
+        navSourceKey_ = navKey;
+        navSourceValid_ = true;
+    }
     w_.navigator->setViewportRect(normVp);
     w_.navigator->repositionInParent();
     w_.navigator->show();

@@ -381,7 +381,7 @@ void FolderQuickPreviewPane::runPendingPreview()
     if (!expanded_ || !pending_.valid) return;
     if (taskHost_->isRunning()) {
         taskHost_->requestCancel();
-        debounceTimer_->start(60);
+        QTimer::singleShot(60, this, &FolderQuickPreviewPane::runPendingPreview);
         return;
     }
 

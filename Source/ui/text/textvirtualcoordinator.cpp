@@ -155,8 +155,8 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
 {
     cancelStreamingFind();
     ++indexGen_;
-    if (indexHost_ && indexHost_->isRunning()) {
-        indexHost_->requestCancel();
+    if (indexHost_) {
+        indexHost_->cancelAndDetach();
     }
 
     leftPane_->clearSource();
@@ -185,7 +185,7 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
     const quint64 gen = indexGen_;
     auto box = std::make_shared<BuiltIndexPair>();
     QPointer<TextVirtualCoordinator> self(this);
-    indexHost_->start(
+    const bool started = indexHost_->start(
         [leftPath, rightPath, leftEncodingOverride, rightEncodingOverride, box](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
@@ -255,14 +255,21 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
                 self->emitViewportMetrics();
             }
         });
+    if (!started) {
+        const QString msg = trText("超大文本索引任务忙，请稍后重试。");
+        leftPane_->setPlaceholderText(msg);
+        rightPane_->setPlaceholderText(msg);
+        banner_->setText(msg);
+        emit statusMessage(msg);
+    }
 }
 
 void TextVirtualCoordinator::deactivate()
 {
     cancelStreamingFind();
     ++indexGen_;
-    if (indexHost_ && indexHost_->isRunning()) {
-        indexHost_->requestCancel();
+    if (indexHost_) {
+        indexHost_->cancelAndDetach();
     }
     active_ = false;
     indexReady_ = false;
@@ -328,8 +335,8 @@ void TextVirtualCoordinator::scrollToByteOffset(quint64 byteOffset)
 void TextVirtualCoordinator::cancelStreamingFind()
 {
     ++findGen_;
-    if (findHost_ && findHost_->isRunning()) {
-        findHost_->requestCancel();
+    if (findHost_) {
+        findHost_->cancelAndDetach();
     }
 }
 
@@ -402,7 +409,7 @@ void TextVirtualCoordinator::runStreamingFind(TextFindBar* findBar, bool backwar
     QPointer<TextVirtualCoordinator> self(this);
     QPointer<TextFindBar> barPtr(findBar);
 
-    findHost_->start(
+    const bool findStarted = findHost_->start(
         [sides, opts, outBox](const std::atomic_bool& canceled,
                               const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome out;
@@ -462,6 +469,9 @@ void TextVirtualCoordinator::runStreamingFind(TextFindBar* findBar, bool backwar
                     trText("已定位 · %1第 %2 行%3").arg(sideLabel).arg(m.lineIndex0 + 1).arg(wrapSuffix));
             }
         });
+    if (!findStarted) {
+        findBar->setStatusText(trText("流式查找任务忙，请稍后重试。"));
+    }
 }
 
 void TextVirtualCoordinator::goToLinePrompt(QWidget* parent, QString* statusOut)

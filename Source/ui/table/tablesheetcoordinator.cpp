@@ -687,6 +687,22 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
 
     tablecompare::TableCompareOptions options;
+    if (!restoring) {
+        const QString pairKey = leftPath + QLatin1Char('|') + rightPath;
+        if (pairKey != lastAutoPairKey_) {
+            lastAutoPairKey_ = pairKey;
+            if (autoAppliedAlignColumns_ && !userTouchedAlignColumns_) {
+                const QSignalBlocker block(c.alignColumnsCheck);
+                c.alignColumnsCheck->setChecked(false);
+                autoAppliedAlignColumns_ = false;
+            }
+            if (autoAppliedKeyColumn_ && !userTouchedKeyColumn_) {
+                const QSignalBlocker block(c.keyColumnSpin);
+                c.keyColumnSpin->setValue(0);
+                autoAppliedKeyColumn_ = false;
+            }
+        }
+    }
     options.keyColumn = c.keyColumnSpin->value() > 0 ? (c.keyColumnSpin->value() - 1) : -1;
     if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &options.keyColumns, errorOut)) {
         if (titleOut) *titleOut = text("表格规则无效");
@@ -780,13 +796,17 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
                     c.alignColumnsCheck->setEnabled(!busy);
                     c.alignColumnsCheck->setChecked(true);
                     options.alignColumnsByHeader = true;
+                    autoAppliedAlignColumns_ = true;
                 }
             }
             if (!userTouchedKeyColumn_ && options.keyColumn < 0 && options.keyColumns.isEmpty()
+                && !options.ignoredColumns.contains(0) && !options.unimportantColumns.contains(0)
                 && rowsSuggestFirstColumnKey(rowsA, rowsB, options.hasHeader)) {
                 const QSignalBlocker block(c.keyColumnSpin);
                 c.keyColumnSpin->setValue(1);
                 options.keyColumn = 0;
+                allKeys.prepend(0);
+                autoAppliedKeyColumn_ = true;
             }
         }
     }

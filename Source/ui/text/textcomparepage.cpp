@@ -472,12 +472,15 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(acts_.prevSection, &QAction::triggered, this, [this]() {
         if (edit_->inlineRecomparePending() || differences_.isEmpty()) return;
         const auto s = currentDifferenceSection();
+        if (s.first < 0) { const int r = currentDifference_ > 0 ? currentDifference_ - 1 : differences_.size() - 1; table_->selectRow(r); showDifferencePreview(r); return; }
         const int r = textsessioncodec::sectionSpan(qBound(0, s.first > 0 ? s.first - 1 : differences_.size() - 1, differences_.size() - 1), differenceBlockA_, differenceBlockB_).first;
         if (r >= 0) { table_->selectRow(r); showDifferencePreview(r); }
     });
     connect(acts_.nextSection, &QAction::triggered, this, [this]() {
         if (edit_->inlineRecomparePending() || differences_.isEmpty()) return;
-        const auto s = currentDifferenceSection(); int r = s.first < 0 ? 0 : s.first + s.second; if (r >= differences_.size()) r = 0;
+        const auto s = currentDifferenceSection();
+        int r = s.first < 0 ? ((currentDifference_ >= 0 && currentDifference_ + 1 < differences_.size()) ? currentDifference_ + 1 : 0) : (s.first + s.second);
+        if (r >= differences_.size()) r = 0;
         table_->selectRow(r); showDifferencePreview(r);
     });
     connect(acts_.swap, &QAction::triggered, this, [this]() {
@@ -742,7 +745,8 @@ void TextComparePage::startCompare()
     edit_->maybeClearAlignForCompare(); syncAlign(); rememberCurrentPaths();
     const auto opts = currentOptions();
     advancedButton_->setChecked(false);
-    const bool sameFiles = (lp == comparedLeftPath_ && rp == comparedRightPath_ && previewDocumentsLoaded_);
+    const bool sameFiles = (lp == comparedLeftPath_ && rp == comparedRightPath_
+                            && (previewDocumentsLoaded_ || (virtualView_ && virtualView_->isActive())));
     setProperty("bfcSameFileRecompare", sameFiles);
     setProperty("bfcSavedScroll", (sameFiles && leftPreview_->verticalScrollBar()) ? leftPreview_->verticalScrollBar()->value() : 0);
     comparedLeftPath_ = lp; comparedRightPath_ = rp; comparedOptions_ = opts;
@@ -750,10 +754,7 @@ void TextComparePage::startCompare()
     model_->setRows({}); differenceBlockA_.clear(); differenceBlockB_.clear();
     visual_->setOverviewUsesPreviewLines(false);
     if (!sameFiles) {
-        if (virtualView_ && virtualView_->isActive()) {
-            virtualView_->deactivate();
-            if (paneStack_) paneStack_->setCurrentIndex(0);
-        }
+        exitVirtualView();
         overview_->clearDifferences();
         if (leftMinimap_) leftMinimap_->clearDifferences();
         if (rightMinimap_) rightMinimap_->clearDifferences();

@@ -1163,7 +1163,15 @@ int main(int argc, char* argv[])
                         && writeFile(pipeLeft + QStringLiteral("/code.cpp"), "int x = 1; // left comment\n")
                         && writeFile(pipeRight + QStringLiteral("/code.cpp"), "int x = 1; // right comment\n")
                         && writeFile(pipeLeft + QStringLiteral("/raw.bin"), QByteArray("\x00\x01\x02\x03", 4))
-                        && writeFile(pipeRight + QStringLiteral("/raw.bin"), QByteArray("\x00\x01\x02\x04", 4)),
+                        && writeFile(pipeRight + QStringLiteral("/raw.bin"), QByteArray("\x00\x01\x02\x04", 4))
+                        && writeFile(pipeLeft + QStringLiteral("/scan_same.pdf"),
+                                     QByteArray("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"))
+                        && writeFile(pipeRight + QStringLiteral("/scan_same.pdf"),
+                                     QByteArray("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"))
+                        && writeFile(pipeLeft + QStringLiteral("/scan_diff.pdf"),
+                                     QByteArray("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"))
+                        && writeFile(pipeRight + QStringLiteral("/scan_diff.pdf"),
+                                     QByteArray("%PDF-1.4\n1 0 obj << /Type /Catalog /Extra 1 >> endobj\n%%EOF\n")),
                     "FileContentPipeline folder rules fixtures should be written");
 
                 failures += !require(
@@ -1197,13 +1205,17 @@ int main(int argc, char* argv[])
                 const auto* rtf = findEntry(pipeRes.entries, QStringLiteral("note.rtf"));
                 const auto* cpp = findEntry(pipeRes.entries, QStringLiteral("code.cpp"));
                 const auto* raw = findEntry(pipeRes.entries, QStringLiteral("raw.bin"));
+                const auto* pdfSame = findEntry(pipeRes.entries, QStringLiteral("scan_same.pdf"));
+                const auto* pdfDiff = findEntry(pipeRes.entries, QStringLiteral("scan_diff.pdf"));
                 failures += !require(
                     pipeRes.ok && batchCalls >= 1 && streamedCount == pipeRes.entries.size()
                     && cfg && cfg->status == foldercompare::Equal
                     && rtf && rtf->status == foldercompare::Equal
                     && cpp && cpp->status == foldercompare::Equal
-                    && raw && raw->status == foldercompare::Different,
-                    "FileContentPipeline rules compare must normalize JSON, extract RTF, strip C++ comments, keep binary diff, and stream via onBatch");
+                    && raw && raw->status == foldercompare::Different
+                    && pdfSame && pdfSame->status == foldercompare::Equal
+                    && pdfDiff && pdfDiff->status == foldercompare::Different,
+                    "FileContentPipeline rules compare must normalize JSON, extract RTF, strip C++ comments, fallback unextractable PDFs to byte compare, and stream via onBatch");
             }
         }
     }

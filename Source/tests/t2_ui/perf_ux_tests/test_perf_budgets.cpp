@@ -641,12 +641,26 @@ private slots:
             const QString copied = hitPane->copySelectionToClipboard();
             QCOMPARE(copied, QStringLiteral("telemetry/frame/00999"));
 
-            // Keep raw handle pointers to verify tab close releases both OS handles immediately
+            // v7.11.0 P1-1 regression: rapid back-to-back streaming find must cancelAndDetach without hanging
+            findBar->setNeedle(QStringLiteral("telemetry/frame/00001"));
+            emit findBar->findRequested(false);
+            findBar->setNeedle(QStringLiteral("telemetry/frame/00500"));
+            emit findBar->findRequested(false);
+            QVERIFY(QTest::qWaitFor([vLeft, vRight]() {
+                auto check = [](VirtualTextPane* p) {
+                    return p->hasSearchHighlight() && p->copySelectionToClipboard() == QStringLiteral("telemetry/frame/00500");
+                };
+                return check(vLeft) || check(vRight);
+            }, 10000));
+
+            // Keep raw handle pointers to verify P1-2 (clipboard mode exits virtual stack & releases handles immediately)
             const auto leftHandle = vLeft->source();
             const auto rightHandle = vRight->source();
-            page.reset();
+            QVERIFY(page->setBufferText(false, QStringLiteral("paste_left_after_virtual\n"), true));
+            QCOMPARE(paneStack->currentIndex(), 0);
             QVERIFY(!leftHandle->isOpen());
             QVERIFY(!rightHandle->isOpen());
+            page.reset();
         }
     }
 

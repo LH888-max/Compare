@@ -79,98 +79,207 @@ bool decodePageRange(QFile& file,
 
     const quint64 rawSpan = pageEndOffset - pageStartOffset;
     const quint64 stride = static_cast<quint64>(textcodec::codeUnitBytes(encoding));
-    quint64 bytesToRead = (std::min)(rawSpan, PagedTextIndex::kMaxPageReadBytes);
-    if (stride > 1) {
-        bytesToRead -= (bytesToRead % stride);
-    }
-
-    if (!file.seek(static_cast<qint64>(pageStartOffset))) {
-        return false;
-    }
-    const QByteArray chunk = bytesToRead > 0 ? file.read(static_cast<qint64>(bytesToRead)) : QByteArray();
-    const bool pageTruncated = rawSpan > static_cast<quint64>(chunk.size());
     const bool isUtf8Like = (encoding == textcodec::Encoding::Utf8
                              || encoding == textcodec::Encoding::Utf8Bom);
+    const int maxDecodeBytes = static_cast<int>(PagedTextIndex::kMaxLineChars * (stride == 1 ? 4 : stride));
+    constexpr quint64 kSkipChunkBytes = 256ull * 1024ull;
+
+    QByteArray chunk;
+    quint64 chunkFileOffset = pageStartOffset;
+    int pos = 0;
+    int limit = 0;
+    bool ioError = false;
+    const int step = static_cast<int>(stride);
+
+    const auto refillFrom = [&](quint64 absOffset, quint64 maxRead) -> bool {
+        if (absOffset >= pageEndOffset) {
+            chunk.clear();
+            chunkFileOffset = pageEndOffset;
+            pos = 0;
+            limit = 0;
+            return false;
+        }
+        quint64 toRead = (std::min)(pageEndOffset - absOffset, maxRead);
+        if (stride > 1) {
+            toRead -= (toRead % stride);
+        }
+        if (toRead == 0) {
+            chunk.clear();
+            chunkFileOffset = absOffset;
+            pos = 0;
+            limit = 0;
+            return false;
+        }
+        if (!file.seek(static_cast<qint64>(absOffset))) {
+            ioError = true;
+            return false;
+        }
+        chunk = file.read(static_cast<qint64>(toRead));
+        chunkFileOffset = absOffset;
+        pos = 0;
+        limit = chunk.size() - (stride > 1 ? (chunk.size() % step) : 0);
+        return limit > 0;
+    };
+
+    if (rawSpan > 0) {
+        refillFrom(pageStartOffset, PagedTextIndex::kMaxPageReadBytes);
+        if (ioError) {
+            return false;
+        }
+    }
 
     outLines->reserve(static_cast<qsizetype>(expectedCount));
-    const char* data = chunk.constData();
-    const int limit = chunk.size() - (stride > 1 ? (chunk.size() % static_cast<int>(stride)) : 0);
-    int pos = 0;
 
     for (quint64 idx = 0; idx < expectedCount; ++idx) {
         PagedLineInfo info;
         info.lineNumber1 = firstLine0 + idx + 1;
-        info.byteOffset = pageStartOffset + static_cast<quint64>(pos);
         if (pos >= limit) {
-            info.truncated = pageTruncated;
+            const quint64 nextAbs = chunkFileOffset + static_cast<quint64>(pos);
+            if (nextAbs < pageEndOffset) {
+                refillFrom(nextAbs, PagedTextIndex::kMaxPageReadBytes);
+                if (ioError) return false;
+            }
+        }
+        const quint64 lineStartAbs = chunkFileOffset + static_cast<quint64>(pos);
+        info.byteOffset = lineStartAbs;
+        if (pos >= limit) {
             outLines->append(std::move(info));
             continue;
         }
 
-        const int lineStart = pos;
-        int textEnd = pos;
+        QByteArray lineRaw;
+        bool lineClipped = false;
         quint8 ending = LineEndingNone;
-        if (stride == 1) {
-            while (pos < limit) {
-                const char c = data[pos];
-                if (c == '\n') {
-                    textEnd = pos;
-                    ++pos;
-                    ending = LineEndingLf;
-                    break;
+
+        const auto appendSegment = [&](const char* ptr, int segLen) {
+            if (segLen <= 0) return;
+            if (lineRaw.size() < maxDecodeBytes) {
+                const int avail = maxDecodeBytes - lineRaw.size();
+                int take = (std::min)(segLen, avail);
+                if (stride > 1) take -= (take % step);
+                if (take > 0) lineRaw.append(ptr, take);
+                if (take < segLen) lineClipped = true;
+            } else {
+                lineClipped = true;
+            }
+        };
+
+        while (true) {
+            const char* data = chunk.constData();
+            const int segStart = pos;
+            bool foundEnding = false;
+            if (stride == 1) {
+                if (lineClipped) {
+                    const int rem = limit - pos;
+                    const void* nl = std::memchr(data + pos, '\n', static_cast<size_t>(rem));
+                    const void* cr = std::memchr(data + pos, '\r', static_cast<size_t>(rem));
+                    if (nl && cr) {
+                        pos = static_cast<int>((std::min)(static_cast<const char*>(nl),
+                                                          static_cast<const char*>(cr)) - data);
+                    } else if (nl) {
+                        pos = static_cast<int>(static_cast<const char*>(nl) - data);
+                    } else if (cr) {
+                        pos = static_cast<int>(static_cast<const char*>(cr) - data);
+                    } else {
+                        pos = limit;
+                    }
                 }
-                if (c == '\r') {
-                    textEnd = pos;
-                    ++pos;
-                    if (pos < limit && data[pos] == '\n') {
+                while (pos < limit) {
+                    const char c = data[pos];
+                    if (c == '\n') {
+                        appendSegment(data + segStart, pos - segStart);
                         ++pos;
-                        ending = LineEndingCrLf;
-                    } else {
-                        ending = LineEndingCr;
+                        ending = LineEndingLf;
+                        foundEnding = true;
+                        break;
                     }
-                    break;
+                    if (c == '\r') {
+                        appendSegment(data + segStart, pos - segStart);
+                        ++pos;
+                        if (pos < limit) {
+                            if (data[pos] == '\n') {
+                                ++pos;
+                                ending = LineEndingCrLf;
+                            } else {
+                                ending = LineEndingCr;
+                            }
+                        } else {
+                            const quint64 afterCr = chunkFileOffset + static_cast<quint64>(pos);
+                            if (afterCr < pageEndOffset && refillFrom(afterCr, PagedTextIndex::kMaxPageReadBytes)) {
+                                if (chunk.constData()[0] == '\n') {
+                                    pos = 1;
+                                    ending = LineEndingCrLf;
+                                } else {
+                                    ending = LineEndingCr;
+                                }
+                            } else {
+                                if (ioError) return false;
+                                ending = LineEndingCr;
+                            }
+                        }
+                        foundEnding = true;
+                        break;
+                    }
+                    ++pos;
                 }
-                ++pos;
-                textEnd = pos;
-            }
-        } else {
-            const int step = static_cast<int>(stride);
-            while (pos + step <= limit) {
-                const quint32 cu = textcodec::readWideCodeUnit(data + pos, encoding);
-                if (cu == '\n') {
-                    textEnd = pos;
-                    pos += step;
-                    ending = LineEndingLf;
-                    break;
-                }
-                if (cu == '\r') {
-                    textEnd = pos;
-                    pos += step;
-                    if (pos + step <= limit
-                        && textcodec::readWideCodeUnit(data + pos, encoding) == '\n') {
+            } else {
+                while (pos + step <= limit) {
+                    const quint32 cu = textcodec::readWideCodeUnit(data + pos, encoding);
+                    if (cu == '\n') {
+                        appendSegment(data + segStart, pos - segStart);
                         pos += step;
-                        ending = LineEndingCrLf;
-                    } else {
-                        ending = LineEndingCr;
+                        ending = LineEndingLf;
+                        foundEnding = true;
+                        break;
                     }
-                    break;
+                    if (cu == '\r') {
+                        appendSegment(data + segStart, pos - segStart);
+                        pos += step;
+                        if (pos + step <= limit) {
+                            if (textcodec::readWideCodeUnit(data + pos, encoding) == '\n') {
+                                pos += step;
+                                ending = LineEndingCrLf;
+                            } else {
+                                ending = LineEndingCr;
+                            }
+                        } else {
+                            const quint64 afterCr = chunkFileOffset + static_cast<quint64>(pos);
+                            if (afterCr < pageEndOffset && refillFrom(afterCr, PagedTextIndex::kMaxPageReadBytes)) {
+                                if (limit >= step && textcodec::readWideCodeUnit(chunk.constData(), encoding) == '\n') {
+                                    pos = step;
+                                    ending = LineEndingCrLf;
+                                } else {
+                                    ending = LineEndingCr;
+                                }
+                            } else {
+                                if (ioError) return false;
+                                ending = LineEndingCr;
+                            }
+                        }
+                        foundEnding = true;
+                        break;
+                    }
+                    pos += step;
                 }
-                pos += step;
-                textEnd = pos;
+            }
+
+            if (foundEnding) {
+                break;
+            }
+            appendSegment(data + segStart, pos - segStart);
+            const quint64 nextAbs = chunkFileOffset + static_cast<quint64>(pos);
+            if (nextAbs >= pageEndOffset) {
+                break;
+            }
+            if (!refillFrom(nextAbs, lineClipped ? kSkipChunkBytes : PagedTextIndex::kMaxPageReadBytes)) {
+                if (ioError) return false;
+                break;
             }
         }
 
-        info.byteLength = static_cast<quint64>(pos - lineStart);
+        const quint64 lineEndAbs = chunkFileOffset + static_cast<quint64>(pos);
+        info.byteLength = lineEndAbs >= lineStartAbs ? (lineEndAbs - lineStartAbs) : 0;
         info.lineEnding = ending;
-        int rawLen = textEnd - lineStart;
-        bool lineClipped = (pageTruncated && pos >= limit && ending == LineEndingNone);
-        const int maxDecodeBytes = static_cast<int>(PagedTextIndex::kMaxLineChars * (stride == 1 ? 4 : stride));
-        if (rawLen > maxDecodeBytes) {
-            rawLen = maxDecodeBytes - (stride > 1 ? (maxDecodeBytes % static_cast<int>(stride)) : 0);
-            lineClipped = true;
-        }
-
-        QByteArray lineRaw(data + lineStart, rawLen);
         if (lineClipped && isUtf8Like) {
             trimIncompleteUtf8Tail(&lineRaw);
         }

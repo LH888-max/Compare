@@ -50,6 +50,7 @@ void TableComparePage::startCompare()
         QMessageBox::warning(this, title, error);
         return;
     }
+    updateSortControls();
     const bool sameFiles = (leftPath == lastLeftPath_ && rightPath == lastRightPath_);
     lastLeftPath_ = leftPath;
     lastRightPath_ = rightPath;

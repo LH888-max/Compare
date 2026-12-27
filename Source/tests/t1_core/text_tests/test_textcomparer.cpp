@@ -2056,6 +2056,39 @@ int main(int argc, char* argv[])
                                  "PagedTextIndex must truncate oversized line cleanly without UTF-8 corruption");
             idx.close();
 
+            // v7.11.0 P1-3 regression: >2 MiB (kMaxPageReadBytes) single line followed by normal lines in same 256-line page
+            const QString hugePagePath = directory.filePath(QStringLiteral("paged_over2mib_line.txt"));
+            QByteArray hugeData(2621440, 'X');
+            hugeData.append('\n');
+            for (int i = 0; i < 20; ++i) {
+                hugeData.append(i == 14
+                                    ? QByteArray("after_huge_14_FIND_NEEDLE_AFTER_2MIB\n")
+                                    : QStringLiteral("after_huge_%1\n").arg(i, 2, 10, QLatin1Char('0')).toUtf8());
+            }
+            failures += !require(writeFile(hugePagePath, hugeData), "over-2MiB line file write");
+            failures += !require(idx.buildIndex(hugePagePath) && idx.totalLines() == 21,
+                                 "PagedTextIndex must index >2 MiB line + 20 normal lines in page 0");
+            textwindow::PagedLineInfo h0, h1, h15;
+            failures += !require(idx.readLine(0, &h0) && h0.truncated && h0.byteLength == 2621441ull,
+                                 "PagedTextIndex must report exact byteLength for >2 MiB line");
+            failures += !require(idx.readLine(1, &h1) && !h1.truncated
+                                     && h1.text == QStringLiteral("after_huge_00")
+                                     && h1.byteOffset == 2621441ull,
+                                 "PagedTextIndex must decode line after >2 MiB line without blanking or offset drift");
+            failures += !require(idx.readLine(15, &h15)
+                                     && h15.text == QStringLiteral("after_huge_14_FIND_NEEDLE_AFTER_2MIB")
+                                     && idx.lineForByteOffset(h15.byteOffset) == 15,
+                                 "PagedTextIndex must preserve text and lineForByteOffset for later lines in same page");
+            textwindow::PagedFindOptions hugeFindOpts;
+            hugeFindOpts.needle = QStringLiteral("FIND_NEEDLE_AFTER_2MIB");
+            const std::atomic_bool hugeFindCancel{false};
+            const auto hugeHit = textwindow::PagedTextIndex::findStreaming(
+                hugePagePath, idx.encoding(), idx.bomBytes(), idx.fileSize(), idx.checkpoints(),
+                idx.totalLines(), 0, 0, hugeFindOpts, hugeFindCancel);
+            failures += !require(hugeHit.found && hugeHit.lineIndex0 == 15 && hugeHit.column == 14,
+                                 "PagedTextIndex::findStreaming must find matches on lines after a >2 MiB line");
+            idx.close();
+
             const QString u16Path = directory.filePath(QStringLiteral("paged_u16.txt"));
             QString u16Text;
             for (int i = 1; i <= 300; ++i) u16Text += QStringLiteral("宽字符行_%1\r\n").arg(i);

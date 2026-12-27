@@ -152,6 +152,7 @@ private:
     bool reloadStructuredTree();
     bool saveStructuredTreeSide(bool rightSide);
     bool loadInlineDocumentsWithUi();
+    void exitVirtualView();
     void leaveInline();
     void setInlineDirty();
     void scheduleInlineRecompare();

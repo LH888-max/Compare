@@ -1117,6 +1117,20 @@ int main(int argc, char* argv[])
                                  && smartKey && smartKey->value() == 1
                                  && smartGridL && smartGridL->model()->rowCount() == 5,
                              "TableComparePage should auto-sniff semicolon delimiter, align reordered headers, and align inserted row via unique first-column key");
+
+        // v7.11.0 P1-7 regression: switching to another CSV in the same tab must NOT leak auto-inferred alignColumns/keyColumn
+        const QString plainL = directory.filePath(QStringLiteral("plain_switch_l.csv"));
+        const QString plainR = directory.filePath(QStringLiteral("plain_switch_r.csv"));
+        failures += !require(
+            writeFile(plainL, QByteArray("dup,val\n1,a\n1,b\n2,c\n"))
+                && writeFile(plainR, QByteArray("dup,val\n1,a\n1,x\n2,c\n")),
+            "v7.11.0 plain switch fixtures should be written");
+        smartDlg.openWorkflowPair(plainL, plainR, true);
+        waitIdle(smartDlg);
+        failures += !require(smartDelim && smartDelim->currentData().toInt() == static_cast<int>(',')
+                                 && smartAlign && !smartAlign->isChecked()
+                                 && smartKey && smartKey->value() == 0,
+                             "Switching files in TableComparePage must reset prior auto-inferred alignColumns and keyColumn");
     }
 
     dialog.hide();

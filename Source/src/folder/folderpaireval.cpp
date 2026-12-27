@@ -264,7 +264,9 @@ EntryStatus compareContentsByRules(const QString& leftPath,
             *canceled = true;
             return ReadError;
         }
-        if (!extLeft.ok || !extRight.ok) {
+        if (!extLeft.ok || !extRight.ok
+            || extLeft.kind == contentpipeline::ContentKind::Binary
+            || extRight.kind == contentpipeline::ContentKind::Binary) {
             // Graceful fallback to byte comparison for image-only/protected/corrupted documents
             // (still returns ReadError if the underlying file cannot be opened/read).
             if (leftSize != rightSize) {

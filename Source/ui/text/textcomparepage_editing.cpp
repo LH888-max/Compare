@@ -10,6 +10,7 @@
 #include "textminimapwidget.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
+#include "textvirtualcoordinator.h"
 #include "textvisualhighlighter.h"
 #include "textwraplayout.h"
 
@@ -116,9 +117,21 @@ bool TextComparePage::loadInlineDocumentsWithUi()
 }
 void TextComparePage::leaveInline() { inlineRecompareTimer_->stop(); edit_->leaveInlineBuffers(this, editButton_, startButton_); setInlineDirty(); setRunning(false); }
 void TextComparePage::openPair(const QString& lp, const QString& rp) { if (isComparisonRunning()) return; leaveInline(); leftPreview_->setEmptySide(false); rightPreview_->setEmptySide(false); setInputPath(false, lp); setInputPath(true, rp); startCompare(); }
+void TextComparePage::exitVirtualView()
+{
+    if (virtualView_ && virtualView_->isActive()) {
+        virtualView_->deactivate();
+    }
+    if (paneStack_ && paneStack_->currentIndex() != 0) {
+        paneStack_->setCurrentIndex(0);
+    }
+}
+
 void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
 {
-    if (isComparisonRunning() || path.trimmed().isEmpty()) return; leaveInline();
+    if (isComparisonRunning() || path.trimmed().isEmpty()) return;
+    exitVirtualView();
+    leaveInline();
     setInputPath(rightSide, path); setInputPath(!rightSide, QString());
     textedit::TextDocumentSnapshot loaded;
     if (!edit_->loadPreviewSide(path, edit_->encodingOverride(rightSide), &loaded)) { statusLabel_->setText(text("无法加载单侧文本预览。")); return; }
@@ -136,6 +149,7 @@ void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
 void TextComparePage::enterClipboardMode()
 {
     if (isComparisonRunning()) return;
+    exitVirtualView();
     const QString clip = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
     if (!clip.isEmpty() && setBufferText(false, clip, true)) { rightPreview_->setFocus(); return; }
     if (!edit_->inlineEditing()) {
@@ -177,6 +191,7 @@ bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool
     }
     bool clipTrunc = false;
     const QString safeContent = textsessioncodec::truncateLongLinesForPreview(content, &clipTrunc);
+    exitVirtualView();
     edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); alignController_->cancelAsyncRecompare();
     const QString preservedReal = edit_->inlineEditing() ? alignController_->realText(!rightSide) : QString();
     const bool preservedMod = edit_->inlineEditing() && (rightSide ? leftPreview_ : rightPreview_)->document()->isModified();
