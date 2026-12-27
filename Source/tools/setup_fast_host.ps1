@@ -47,6 +47,19 @@ Write-Output ("NINJA={0}" -f $tc.Ninja)
 Write-Output ("SCCACHE={0}" -f $tc.Sccache)
 Write-Output ("ISCC={0}" -f $tc.Iscc)
 
+$existingCorpusRoot = ''
+if (Test-Path -LiteralPath $localConfigPath -PathType Leaf) {
+    try {
+        $prevCfg = Get-Content -LiteralPath $localConfigPath -Raw | ConvertFrom-Json
+        if ($prevCfg.corpusRoot -and -not [string]::IsNullOrWhiteSpace([string]$prevCfg.corpusRoot)) {
+            $existingCorpusRoot = [string]$prevCfg.corpusRoot
+        }
+    } catch { }
+}
+if (-not $existingCorpusRoot -and -not [string]::IsNullOrWhiteSpace($env:BFC_CORPUS_ROOT)) {
+    $existingCorpusRoot = $env:BFC_CORPUS_ROOT
+}
+
 if ($WriteLocalConfig) {
     $cfgObj = [ordered]@{
         vsPath   = $tc.VsPath
@@ -55,6 +68,9 @@ if ($WriteLocalConfig) {
         ninja    = $tc.Ninja
         iscc     = $tc.Iscc
         sccache  = $tc.Sccache
+    }
+    if ($existingCorpusRoot) {
+        $cfgObj.corpusRoot = $existingCorpusRoot
     }
     $llvmBin = Resolve-BfcLlvmTool -ToolName 'lld-link.exe' -VsPath $tc.VsPath
     if ($llvmBin) {
@@ -112,11 +128,14 @@ if ($ConfigureDefenderExclusions) {
     } else {
         Join-Path $env:LOCALAPPDATA 'Mozilla\sccache\cache'
     }
-    $exclusions = @(
-        (Join-Path $repoRoot '_build'),
-        (Join-Path $repoRoot '_install'),
-        $cacheDir
-    ) | Select-Object -Unique
+    $exclusions = [System.Collections.Generic.List[string]]::new()
+    $exclusions.Add((Join-Path $repoRoot '_build'))
+    $exclusions.Add((Join-Path $repoRoot '_install'))
+    $exclusions.Add($cacheDir)
+    if ($existingCorpusRoot -and (Test-Path -LiteralPath $existingCorpusRoot -PathType Container)) {
+        $exclusions.Add($existingCorpusRoot)
+    }
+    $exclusions = @($exclusions | Select-Object -Unique)
 
     if ($DryRun) {
         foreach ($ex in $exclusions) {
