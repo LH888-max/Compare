@@ -2,7 +2,7 @@
 
 > **定位**：与 [DESIGN_SYSTEM.md](../ui/DESIGN_SYSTEM.md)（视觉规范）及 [CODE_MAP.md](CODE_MAP.md)（源码索引）平级的按需架构手册，为 **`v7.10.0` 及全部后续迭代**确立永久性能、低开销与高频交互红线。
 >
-> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互 · E 原生融入）· §3 14 条机审反模式 · §4 自动化验收预算表 · §5 BC5 零配置默认与 `v7.11.0+` 演进契约（`v7.10.0` 历史施工台账已归档至 [ITERATION_ARCHIVE.md §5](ITERATION_ARCHIVE.md)）。
+> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互 · E 原生融入）· §3 14 条机审反模式 · §4 自动化验收预算表 · §5 BC5 零配置默认与 `v7.11.0+` 演进契约。
 >
 > **自动化机审入口**：
 > - 静态热路径与交互反模式扫描（`<0.5s`，极简摘要输出）：`python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json`
@@ -100,8 +100,6 @@
 ---
 
 ## 4. 自动化性能与交互验收预算表（`test_perf_budgets` + `test_ux_contracts`）
-
-> 注：`v7.10.0` 五批次历史源码定位台账已完整归档至 [ITERATION_ARCHIVE.md §5](ITERATION_ARCHIVE.md)，本节仅保留现行生效的永久验收红线。
 
 | 测试类别 | 场景 / 断言项 | 硬预算红线 |
 | --- | --- | --- |

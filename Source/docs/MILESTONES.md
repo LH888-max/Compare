@@ -1,6 +1,6 @@
 # Compare 对比大师 — 已发布里程碑索引（`v5.07 – v7.11.0`）
 
-> 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，`v6.6–v7.5` 详细批次归档见 [ITERATION_ARCHIVE.md](ITERATION_ARCHIVE.md)。
+> 按需查阅文档（由 [ITERATION_PLAN.md](../../ITERATION_PLAN.md) 外置以控常驻上下文体积）。完整逐条变更见 [CHANGELOG.md](../../CHANGELOG.md)，更早批次细节与历史发行说明均保留在 Git Tag 历史中。
 
 | 版本 | Tag | 核心里程碑主题 |
 | --- | --- | --- |
