@@ -508,9 +508,11 @@ void FolderComparePage::updateSyncButton()
         }
     }
     ui_->syncButton->setEnabled(hasSuggestion);
-    ui_->syncButton->setToolTip(hasSnapshot
-        ? text("快照对比模式为只读基线，无法直接同步修改；请切换为两个真实文件夹后再同步。")
-        : text("打开文件夹同步预览面板，批量对齐左右差异文件"));
+    if (hasSnapshot) {
+        ui_->syncButton->setToolTip(text("快照对比模式为只读基线，无法直接同步修改；请切换为两个真实文件夹后再同步。"));
+    } else if (ui_->syncButton->toolTip().startsWith(text("快照对比模式"))) {
+        ui_->syncButton->setToolTip(text("文件夹同步"));
+    }
 }
 
 void FolderComparePage::syncSuggested()
