@@ -174,6 +174,9 @@ int main(int argc, char** argv)
     if (dialog.busy() || table->model()->rowCount() != 3) return 1;
     if (junctionCreated && !statusLbl->text().contains(QString::fromUtf8("符号链接"))) return 1;
 
+    auto* diffOverview = dialog.findChild<QWidget*>(QStringLiteral("folderMergeDiffOverview"));
+    if (!diffOverview || diffOverview->grab().isNull()) return 1;
+
     const QJsonObject st = dialog.sessionState();
     FolderMergePage restored;
     QString err;

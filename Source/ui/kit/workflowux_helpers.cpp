@@ -496,8 +496,10 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
     tabs->setDrawBase(false);
     tabs->setExpanding(false);
     tabs->setTabsClosable(false);
-    tabs->addTab(title);
-    tabs->setTabToolTip(0, QString::fromUtf8("当前会话标签"));
+    if (!title.isEmpty()) {
+        tabs->addTab(title);
+        tabs->setTabToolTip(0, QString::fromUtf8("当前会话标签"));
+    }
     tabs->setAccessibleName(QString::fromUtf8("当前会话"));
     return tabs;
 }

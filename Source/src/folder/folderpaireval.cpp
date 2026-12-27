@@ -1,4 +1,5 @@
 #include "folderpaireval.h"
+#include "filecontentpipeline.h"
 #include "textcomparer.h"
 
 #include <QDir>
@@ -87,10 +88,10 @@ EntryStatus compareContents(const QString& leftPath,
     const std::wstring wLeft = toWinComparePath(leftPath);
     const std::wstring wRight = toWinComparePath(rightPath);
     const winraii::ScopedWinHandle hLeft(CreateFileW(
-        wLeft.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        wLeft.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
     const winraii::ScopedWinHandle hRight(CreateFileW(
-        wRight.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        wRight.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
     if (!hLeft || !hRight) {
         *detail = kCannotOpen;
@@ -202,19 +203,6 @@ EntryStatus compareContents(const QString& leftPath,
 #endif
 }
 
-bool looksBinaryFile(const QString& path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) return false;
-    const QByteArray sample = file.read(8192);
-    if (sample.size() >= 2) {
-        const unsigned char b0 = static_cast<unsigned char>(sample.at(0));
-        const unsigned char b1 = static_cast<unsigned char>(sample.at(1));
-        if ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF)) return false;
-    }
-    return sample.contains('\0');
-}
-
 EntryStatus compareContentsByRules(const QString& leftPath,
                                    const QString& rightPath,
                                    qint64 leftSize,
@@ -226,7 +214,9 @@ EntryStatus compareContentsByRules(const QString& leftPath,
                                    const std::function<void()>& reportProgress,
                                    bool* canceled)
 {
-    if (looksBinaryFile(leftPath) || looksBinaryFile(rightPath)) {
+    const contentpipeline::ContentKind leftKind = contentpipeline::classifyPath(leftPath, true);
+    const contentpipeline::ContentKind rightKind = contentpipeline::classifyPath(rightPath, true);
+    if (!contentpipeline::canCompareAsRulesText(leftKind, rightKind)) {
         if (leftSize != rightSize) {
             *detail = QStringLiteral("文件大小不同");
             return Different;
@@ -234,6 +224,7 @@ EntryStatus compareContentsByRules(const QString& leftPath,
         return compareContents(leftPath, rightPath, leftSize, options.blockSize,
                                bytesCompared, detail, shouldCancel, reportProgress, canceled);
     }
+
     textcompare::TextCompareOptions textOpts;
     textOpts.hideMinor = true;
     textOpts.ignoreWhitespace = options.rulesIgnoreWhitespace;
@@ -246,8 +237,76 @@ EntryStatus compareContentsByRules(const QString& leftPath,
     textOpts.ignorePatterns = options.rulesIgnorePatterns;
     textOpts.maxDifferences = 1;
     textOpts.stopAfterMaxDifferences = true;
-    const textcompare::TextCompareResult res = textcompare::compareTextFiles(
-        leftPath, rightPath, textOpts, shouldCancel);
+
+    const bool needsPipelineExtract =
+        leftKind == contentpipeline::ContentKind::DocumentExtract
+        || rightKind == contentpipeline::ContentKind::DocumentExtract
+        || leftKind == contentpipeline::ContentKind::ExternalConverted
+        || rightKind == contentpipeline::ContentKind::ExternalConverted;
+
+    textcompare::TextCompareResult res;
+    QString pipelineTag;
+    if (needsPipelineExtract) {
+        contentpipeline::ExtractOptions extOpts;
+        extOpts.allowExternalConverter = true;
+        extOpts.allowDocumentExtract = true;
+        extOpts.allowStructuredNormalize = options.rulesStructuredNormalize;
+        extOpts.maxBytes = 64ll * 1024ll * 1024ll;
+        const auto extLeft = contentpipeline::extractFileContent(leftPath, extOpts, shouldCancel);
+        if (extLeft.canceled) {
+            *canceled = true;
+            return ReadError;
+        }
+        const auto extRight = extLeft.ok
+            ? contentpipeline::extractFileContent(rightPath, extOpts, shouldCancel)
+            : contentpipeline::ExtractedContent{};
+        if (extRight.canceled) {
+            *canceled = true;
+            return ReadError;
+        }
+        if (!extLeft.ok || !extRight.ok
+            || extLeft.kind == contentpipeline::ContentKind::Binary
+            || extRight.kind == contentpipeline::ContentKind::Binary) {
+            // Graceful fallback to byte comparison for image-only/protected/corrupted documents
+            // (still returns ReadError if the underlying file cannot be opened/read).
+            if (leftSize != rightSize) {
+                QFile probeL(leftPath);
+                QFile probeR(rightPath);
+                if (probeL.open(QIODevice::ReadOnly) && probeR.open(QIODevice::ReadOnly)) {
+                    *detail = QStringLiteral("文档无可提取文本，已回退字节比对（文件大小不同）");
+                    return Different;
+                }
+            }
+            QString binDetail;
+            const EntryStatus binStatus = compareContents(
+                leftPath, rightPath, leftSize, options.blockSize,
+                bytesCompared, &binDetail, shouldCancel, reportProgress, canceled);
+            if (*canceled) return ReadError;
+            if (binStatus == ReadError) {
+                *detail = !extLeft.ok ? extLeft.error : extRight.error;
+                if (detail->isEmpty()) *detail = binDetail;
+                return ReadError;
+            }
+            *detail = (binStatus == Equal)
+                ? QStringLiteral("文档无可提取文本，已回退字节比对（完全相同）")
+                : QStringLiteral("文档无可提取文本，已回退字节比对（文件内容不同）");
+            return binStatus;
+        }
+        textOpts.structuredFormat = textcompare::StructuredFormat::None;
+        textOpts.languageHintPath = leftPath;
+        res = textcompare::compareTextContents(extLeft.text, extRight.text, textOpts, shouldCancel);
+        pipelineTag = !extLeft.formatBadge.isEmpty() ? extLeft.formatBadge : extRight.formatBadge;
+    } else {
+        res = textcompare::compareTextFiles(leftPath, rightPath, textOpts, shouldCancel);
+        if (options.rulesStructuredNormalize
+            && (leftKind == contentpipeline::ContentKind::StructuredData
+                || rightKind == contentpipeline::ContentKind::StructuredData)) {
+            pipelineTag = contentpipeline::contentKindLabel(
+                contentpipeline::ContentKind::StructuredData,
+                leftKind == contentpipeline::ContentKind::StructuredData ? leftPath : rightPath);
+        }
+    }
+
     if (res.canceled) {
         *canceled = true;
         return ReadError;
@@ -261,10 +320,14 @@ EntryStatus compareContentsByRules(const QString& leftPath,
         if (reportProgress) reportProgress();
     }
     if (!res.equal) {
-        *detail = QStringLiteral("文件内容不同（规则比对）");
+        *detail = pipelineTag.isEmpty()
+            ? QStringLiteral("文件内容不同（规则比对）")
+            : QStringLiteral("文件内容不同（%1 规则比对）").arg(pipelineTag);
         return Different;
     }
-    *detail = QStringLiteral("按文本规则相同");
+    *detail = pipelineTag.isEmpty()
+        ? QStringLiteral("按文本规则相同")
+        : QStringLiteral("按 %1 规则相同").arg(pipelineTag);
     return Equal;
 }
 

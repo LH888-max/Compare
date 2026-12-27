@@ -3,6 +3,7 @@
 #include "colorswatchwidget.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
+#include "imagenavigatoroverlay.h"
 #include "imageworkbenchlayout.h"
 
 #include <QAction>
@@ -71,6 +72,7 @@ void ImageViewportController::clearImages()
     blockWidth_ = 0;
     blockHeight_ = 0;
     invalidatePaneCaches();
+    if (w_.navigator) w_.navigator->clear();
     updateRegionState();
 }
 
@@ -284,6 +286,7 @@ void ImageViewportController::invalidatePaneCaches()
     for (CachedPaneBase& slot : paneCaches_) {
         slot = CachedPaneBase{};
     }
+    navSourceValid_ = false;
 }
 
 void ImageViewportController::refreshRegionOverlaysOnly()
@@ -317,6 +320,7 @@ void ImageViewportController::refreshPreviews()
     }
     updatePreviewState();
     updateRegionState();
+    updateNavigator();
 }
 
 void ImageViewportController::updateFlickerControls()
@@ -596,6 +600,7 @@ void ImageViewportController::updatePreviewState()
 void ImageViewportController::connectScrollSync()
 {
     if (w_.blendCanvas) {
+        w_.blendCanvas->setViewportChangedHandler([this]() { updateNavigator(); });
         w_.blendCanvas->setHoverHandler([this](const QPoint& transPos, const QSize&) {
             const QSize os = !leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size();
             if (os.isEmpty()) return;
@@ -612,19 +617,106 @@ void ImageViewportController::connectScrollSync()
     }
     const QList<QScrollArea*> scrolls = {w_.leftScroll, w_.rightScroll, w_.diffScroll};
     for (QScrollArea* src : scrolls) {
-        connect(src->horizontalScrollBar(), &QScrollBar::valueChanged, this, [src, scrolls](int val) {
+        connect(src->horizontalScrollBar(), &QScrollBar::valueChanged, this, [this, src, scrolls](int val) {
             for (QScrollArea* dst : scrolls) {
                 if (dst == src) continue;
                 const QSignalBlocker b(dst->horizontalScrollBar());
                 dst->horizontalScrollBar()->setValue(val);
             }
+            updateNavigator();
         });
-        connect(src->verticalScrollBar(), &QScrollBar::valueChanged, this, [src, scrolls](int val) {
+        connect(src->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, src, scrolls](int val) {
             for (QScrollArea* dst : scrolls) {
                 if (dst == src) continue;
                 const QSignalBlocker b(dst->verticalScrollBar());
                 dst->verticalScrollBar()->setValue(val);
             }
+            updateNavigator();
         });
+    }
+    if (w_.navigator) {
+        connect(w_.navigator, &ImageNavigatorOverlay::navigateRequested,
+                this, &ImageViewportController::navigateToNormalized);
+    }
+}
+
+void ImageViewportController::updateNavigator()
+{
+    if (!w_.navigator) return;
+    const QImage& srcImg = !differencePreviewImage_.isNull()
+        ? differencePreviewImage_
+        : (!leftPreviewImage_.isNull() ? leftPreviewImage_ : rightPreviewImage_);
+    if (srcImg.isNull() || fitToWindow_) {
+        w_.navigator->hide();
+        return;
+    }
+    QRectF normVp(0.0, 0.0, 1.0, 1.0);
+    bool overflowing = false;
+    if (viewMode_ == 0) {
+        QScrollArea* activeScroll = (!differencePreviewImage_.isNull() && w_.diffScroll)
+            ? w_.diffScroll
+            : ((!leftPreviewImage_.isNull() && w_.leftScroll) ? w_.leftScroll : w_.rightScroll);
+        if (activeScroll) {
+            QScrollBar* hb = activeScroll->horizontalScrollBar();
+            QScrollBar* vb = activeScroll->verticalScrollBar();
+            const qreal totalW = qMax<qreal>(1.0, hb->maximum() - hb->minimum() + hb->pageStep());
+            const qreal totalH = qMax<qreal>(1.0, vb->maximum() - vb->minimum() + vb->pageStep());
+            const qreal nw = qBound(0.02, hb->pageStep() / totalW, 1.0);
+            const qreal nh = qBound(0.02, vb->pageStep() / totalH, 1.0);
+            const qreal nx = qBound(0.0, (hb->value() - hb->minimum()) / totalW, 1.0 - nw);
+            const qreal ny = qBound(0.0, (vb->value() - vb->minimum()) / totalH, 1.0 - nh);
+            normVp = QRectF(nx, ny, nw, nh);
+            overflowing = (hb->maximum() > hb->minimum()) || (vb->maximum() > vb->minimum());
+        }
+    } else if (w_.blendCanvas) {
+        normVp = w_.blendCanvas->normalizedViewport();
+        overflowing = (zoomPercent_ > 100) || (normVp.width() < 0.995) || (normVp.height() < 0.995);
+    }
+    if (!overflowing) {
+        w_.navigator->hide();
+        return;
+    }
+    const QSize full = effectiveFullCanvasSize();
+    const NavigatorSourceKey navKey{
+        srcImg.cacheKey(), full, rotationDegrees_, flipHorizontal_, flipVertical_,
+        differenceRegions_.size(), differenceRegions_.isEmpty() ? QRect() : differenceRegions_.first()
+    };
+    if (!navSourceValid_ || !(navKey == navSourceKey_)) {
+        const QSize transFull = (rotationDegrees_ == 90 || rotationDegrees_ == 270)
+            ? QSize(full.height(), full.width()) : full;
+        QVector<QRect> transRegions;
+        transRegions.reserve(differenceRegions_.size());
+        for (const QRect& r : std::as_const(differenceRegions_)) {
+            const QRect tr = transformedRegion(r, full);
+            if (!tr.isEmpty()) transRegions.append(tr);
+        }
+        w_.navigator->setThumbnailSource(transformedPreview(srcImg, false), transFull, transRegions);
+        navSourceKey_ = navKey;
+        navSourceValid_ = true;
+    }
+    w_.navigator->setViewportRect(normVp);
+    w_.navigator->repositionInParent();
+    w_.navigator->show();
+    w_.navigator->raise();
+}
+
+void ImageViewportController::navigateToNormalized(double normX, double normY)
+{
+    if (fitToWindow_) return;
+    if (viewMode_ == 0) {
+        QScrollArea* activeScroll = (!differencePreviewImage_.isNull() && w_.diffScroll)
+            ? w_.diffScroll
+            : ((!leftPreviewImage_.isNull() && w_.leftScroll) ? w_.leftScroll : w_.rightScroll);
+        if (!activeScroll) return;
+        QScrollBar* hb = activeScroll->horizontalScrollBar();
+        QScrollBar* vb = activeScroll->verticalScrollBar();
+        const double totalW = static_cast<double>(hb->maximum() - hb->minimum() + hb->pageStep());
+        const double totalH = static_cast<double>(vb->maximum() - vb->minimum() + vb->pageStep());
+        const int targetX = hb->minimum() + qRound(normX * totalW) - hb->pageStep() / 2;
+        const int targetY = vb->minimum() + qRound(normY * totalH) - vb->pageStep() / 2;
+        hb->setValue(qBound(hb->minimum(), targetX, hb->maximum()));
+        vb->setValue(qBound(vb->minimum(), targetY, vb->maximum()));
+    } else if (w_.blendCanvas) {
+        w_.blendCanvas->centerOnNormalized(normX, normY);
     }
 }

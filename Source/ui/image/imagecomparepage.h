@@ -18,6 +18,7 @@ class ImageBlendCanvas;
 class SessionRulesDialog;
 class ImageFlickerController;
 class ImageMetadataPanel;
+class ImageNavigatorOverlay;
 class QAction;
 class QCheckBox;
 class QComboBox;
@@ -145,6 +146,7 @@ private:
     QLabel* zoomQuickValue_ = nullptr;
     QPushButton* quickFitButton_ = nullptr;
     QLabel* sizeMismatchBanner_ = nullptr;
+    QLabel* downsampledBanner_ = nullptr;
     QLabel* legendLabel_ = nullptr;
     QLabel* regionSummaryLabel_ = nullptr;
     QListWidget* regionList_ = nullptr;
@@ -199,6 +201,7 @@ private:
     QAction* exportPdfAction_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
+    ImageNavigatorOverlay* navigatorOverlay_ = nullptr;
     QString comparedLeftPath_;
     QString comparedRightPath_;
     imagecompare::ImageMetadata leftMetadata_;

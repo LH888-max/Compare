@@ -98,7 +98,10 @@ CompareWindow::CompareWindow(QWidget* parent)
     Q_UNUSED(workflowsRegistered);
 
     setWindowFlags(windowFlags() | Qt::FramelessWindowHint);
-    setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
+    const QIcon appIcon = (qApp && !qApp->windowIcon().isNull())
+        ? qApp->windowIcon()
+        : QIcon(QStringLiteral(":/app/app_icon.ico"));
+    setWindowIcon(appIcon);
     setWindowTitle(text("Compare 对比大师"));
     setAcceptDrops(true);
     resize(1360, 860);
@@ -110,7 +113,13 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(store_, &TabSessionStore::sessionTabChanged, this, &CompareWindow::updateSessionTab);
 
     initSubObjects();
-    applyStyle();
+    const bool dark = apptheme::isDark();
+    if (qApp && (!qApp->property("bfcAppliedQssDark").isValid()
+                 || qApp->property("bfcAppliedQssDark").toBool() != dark
+                 || qApp->styleSheet().isEmpty())) {
+        apptheme::syncColorScheme(apptheme::currentMode());
+        apptheme::applyThemeToApplication(*qApp, dark);
+    }
     connect(&PreferencesBus::instance(), &PreferencesBus::formatsChanged, this, [this]() {
         if (menuBinder_) menuBinder_->updateFormatActions();
     });
@@ -139,11 +148,10 @@ CompareWindow::CompareWindow(QWidget* parent)
 
     initWorkspaceShell();
     if (titleBar_) {
-        titleBar_->setDark(apptheme::isDark());
+        titleBar_->setDark(dark);
     }
     syncMenus();
     showWorkbench();
-    QTimer::singleShot(0, store_, &TabSessionStore::prefetchSavedSessionMetaAsync);
     if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
         const QByteArray savedGeo = settingsstore::readMainWindowGeometry();
         if (!savedGeo.isEmpty() && restoreGeometry(savedGeo)) {
@@ -157,6 +165,20 @@ CompareWindow::CompareWindow(QWidget* parent)
             }
             if (!visibleOnScreen) resize(1240, 820);
         }
+    }
+}
+
+void CompareWindow::runPostFirstFrameInit()
+{
+    if (postFirstFrameDone_) {
+        return;
+    }
+    postFirstFrameDone_ = true;
+    if (menuBinder_) {
+        menuBinder_->ensureMenuIconsLoaded();
+    }
+    if (store_) {
+        store_->prefetchSavedSessionMetaAsync();
     }
 }
 
@@ -320,8 +342,7 @@ void CompareWindow::initSubObjects()
 
 void CompareWindow::initWorkspaceShell()
 {
-    sessionTabs_ = workflowux::createTitle(this, text("二进制比较"));
-    sessionTabs_->removeTab(0);
+    sessionTabs_ = workflowux::createTitle(this, QString());
     sessionTabs_->setIconSize(QSize(13, 13));
     sessionTabs_->setTabsClosable(true);
     sessionTabs_->setMovable(true);
@@ -897,6 +918,14 @@ void CompareWindow::finishClose()
 void CompareWindow::showWorkbench()
 {
     if (!workflowStack_ || !workbenchPage_) return;
+    const QString homeTitle = text("主页 - Compare 对比大师");
+    const bool alreadyOnWorkbench = (workflowStack_->currentWidget() == workbenchPage_)
+        && store_->activeSessionIndex() < 0
+        && (!splitView_ || !splitView_->isSplitActive())
+        && windowTitle() == homeTitle;
+    if (alreadyOnWorkbench) {
+        return;
+    }
     if (splitView_) splitView_->clearSecondary(workflowStack_);
     store_->captureState(store_->activeSessionIndex());
     store_->setActiveSessionId(QString());
@@ -912,5 +941,5 @@ void CompareWindow::showWorkbench()
     statusBar()->clearMessage();
     statusBar()->hide();
     if (!pageChanged) syncMenus();
-    setWindowTitle(text("主页 - Compare 对比大师"));
+    setWindowTitle(homeTitle);
 }

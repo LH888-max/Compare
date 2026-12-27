@@ -771,6 +771,126 @@ bool saveDifferenceImage(const QString& path,
     return imagecompare::saveDifferenceImage(path, image, error);
 }
 
+void appendJsonEscaped(QString* out, QStringView value)
+{
+    out->append(QLatin1Char('"'));
+    const int n = value.size();
+    for (int i = 0; i < n; ++i) {
+        const QChar ch = value.at(i);
+        const ushort u = ch.unicode();
+        switch (u) {
+        case '"': out->append(QStringLiteral("\\\"")); break;
+        case '\\': out->append(QStringLiteral("\\\\")); break;
+        case '\b': out->append(QStringLiteral("\\b")); break;
+        case '\f': out->append(QStringLiteral("\\f")); break;
+        case '\n': out->append(QStringLiteral("\\n")); break;
+        case '\r': out->append(QStringLiteral("\\r")); break;
+        case '\t': out->append(QStringLiteral("\\t")); break;
+        default:
+            if (u < 0x20u) {
+                static const char kHex[] = "0123456789abcdef";
+                char esc[7] = {'\\', 'u', '0', '0', kHex[(u >> 4) & 0xFu], kHex[u & 0xFu], '\0'};
+                out->append(QLatin1String(esc, 6));
+            } else {
+                out->append(ch);
+            }
+            break;
+        }
+    }
+    out->append(QLatin1Char('"'));
+}
+
+void writeFolderResultJson(QTextStream* output, const foldercompare::FolderCompareResult& result)
+{
+    if (!output) return;
+    const bool equal = folderResultEqual(result);
+    const bool hasFatalOrReadError = !result.ok || result.readErrorCount > 0;
+    const QString effectiveError = !result.error.isEmpty() ? result.error : result.firstReadError;
+    const QString statusStr = result.canceled
+        ? QStringLiteral("canceled")
+        : !hasFatalOrReadError
+              ? (equal ? QStringLiteral("equal") : QStringLiteral("different"))
+              : QStringLiteral("error");
+
+    constexpr int kFlushThresholdChars = 65536;
+    QString buf;
+    buf.reserve(kFlushThresholdChars + 4096);
+    const auto flushIfNeeded = [&]() {
+        if (buf.size() >= kFlushThresholdChars) {
+            *output << buf;
+            buf.clear();
+        }
+    };
+    const auto appendKvStr = [&](QLatin1String key, QStringView val, bool comma) {
+        if (comma) buf.append(QLatin1Char(','));
+        buf.append(QLatin1Char('"'));
+        buf.append(key);
+        buf.append(QLatin1String("\":"));
+        appendJsonEscaped(&buf, val);
+    };
+    const auto appendKvRaw = [&](QLatin1String key, QStringView rawVal, bool comma) {
+        if (comma) buf.append(QLatin1Char(','));
+        buf.append(QLatin1Char('"'));
+        buf.append(key);
+        buf.append(QLatin1String("\":"));
+        buf.append(rawVal);
+    };
+
+    buf.append(QLatin1Char('{'));
+    appendKvStr(QLatin1String("softwareVersion"),
+                QString::fromLatin1(BINARY_FILE_COMPARER_VERSION), false);
+    appendKvStr(QLatin1String("status"), statusStr, true);
+    appendKvStr(QLatin1String("mode"), QStringLiteral("folder"), true);
+    appendKvRaw(QLatin1String("equal"), equal ? QStringLiteral("true") : QStringLiteral("false"), true);
+    appendKvRaw(QLatin1String("readErrorCount"), QString::number(result.readErrorCount), true);
+    appendKvStr(QLatin1String("filesTotal"), QString::number(result.progress.filesTotal), true);
+    appendKvStr(QLatin1String("filesProcessed"), QString::number(result.progress.filesProcessed), true);
+    appendKvStr(QLatin1String("bytesTotal"), QString::number(result.progress.bytesTotal), true);
+    appendKvStr(QLatin1String("bytesCompared"), QString::number(result.progress.bytesCompared), true);
+    appendKvRaw(QLatin1String("entriesRetained"), QString::number(result.entries.size()), true);
+    if (!effectiveError.isEmpty()) {
+        appendKvStr(QLatin1String("error"), effectiveError, true);
+    }
+    buf.append(QLatin1String(",\"entries\":["));
+
+    for (int i = 0; i < result.entries.size(); ++i) {
+        if (i > 0) buf.append(QLatin1Char(','));
+        const foldercompare::FolderEntry& entry = result.entries.at(i);
+        buf.append(QLatin1Char('{'));
+        appendKvStr(QLatin1String("relativePath"), entry.relativePath, false);
+        appendKvStr(QLatin1String("leftPath"), entry.leftPath, true);
+        appendKvStr(QLatin1String("rightPath"), entry.rightPath, true);
+        appendKvStr(QLatin1String("leftSize"), QString::number(entry.leftSize), true);
+        appendKvStr(QLatin1String("rightSize"), QString::number(entry.rightSize), true);
+        appendKvStr(QLatin1String("leftModifiedMs"), QString::number(entry.leftModifiedMs), true);
+        appendKvStr(QLatin1String("rightModifiedMs"), QString::number(entry.rightModifiedMs), true);
+        appendKvStr(QLatin1String("status"), foldercompare::statusName(entry.status), true);
+        appendKvStr(QLatin1String("detail"), entry.detail, true);
+        const QString leftVer = entry.leftVersion();
+        if (!leftVer.isEmpty()) appendKvStr(QLatin1String("leftVersion"), leftVer, true);
+        const QString rightVer = entry.rightVersion();
+        if (!rightVer.isEmpty()) appendKvStr(QLatin1String("rightVersion"), rightVer, true);
+        if (entry.leftAttributes != foldercompare::AttrNone) {
+            appendKvStr(QLatin1String("leftAttributes"),
+                        foldercompare::formatAttributes(entry.leftAttributes), true);
+        }
+        if (entry.rightAttributes != foldercompare::AttrNone) {
+            appendKvStr(QLatin1String("rightAttributes"),
+                        foldercompare::formatAttributes(entry.rightAttributes), true);
+        }
+        const QString leftLink = entry.leftLinkTarget();
+        if (!leftLink.isEmpty()) appendKvStr(QLatin1String("leftLinkTarget"), leftLink, true);
+        const QString rightLink = entry.rightLinkTarget();
+        if (!rightLink.isEmpty()) appendKvStr(QLatin1String("rightLinkTarget"), rightLink, true);
+        buf.append(QLatin1Char('}'));
+        flushIfNeeded();
+    }
+
+    buf.append(QLatin1String("]}\n"));
+    *output << buf;
+    output->flush();
+}
+
 void writeJson(QTextStream* output, const QJsonObject& value)
 {
     *output << QString::fromUtf8(

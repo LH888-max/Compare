@@ -64,6 +64,7 @@ public:
     WindowMenuActionBinder(QMainWindow* owner, TabSessionStore* store, Callbacks callbacks);
 
     void buildMenusAndShortcuts();
+    void ensureMenuIconsLoaded();
     void bindTitleBarMenus(TitleBar* titleBar);
     void clearClassicMenuBar();
     void syncMenus(QWidget* currentPage, QWidget* workbenchPage, TitleBar* titleBar);
@@ -133,6 +134,7 @@ private:
     QVector<QMenu*> defaultMenus_;
     QVector<QAction*> homeMenuSeparators_;
     bool onWorkbench_ = true;
+    bool menuIconsLoaded_ = false;
 };
 
 #endif // WINDOWMENUACTIONBINDER_H

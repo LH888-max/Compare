@@ -286,9 +286,9 @@ void registerOptions(QCommandLineParser* parser)
         text("执行三方文件夹合并（位置参数顺序：左侧 右侧 基准）。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("sync-mode"),
-        text("文件夹同步模式：update-both（默认）、update-ltr、update-rtl、mirror-ltr、mirror-rtl。"),
+        text("文件夹同步模式：update-ltr（默认，安全更新右侧）、update-both、update-rtl、mirror-ltr、mirror-rtl。"),
         text("模式"),
-        QStringLiteral("update-both")));
+        QStringLiteral("update-ltr")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("dry-run"),
         text("仅预览同步或合并计划，不写入磁盘。")));

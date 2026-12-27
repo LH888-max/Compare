@@ -1,4 +1,5 @@
 #include "imagecomparepage.h"
+#include "imagesessionstate.h"
 #include "bfc_ui_test_support.h"
 
 #include <QApplication>
@@ -775,6 +776,57 @@ int main(int argc, char* argv[])
                 failures += !require(!rightPanel->isHidden() && rightToggle->isChecked(),
                                      "clicking right sidebar toggle again must expand right panel");
             }
+        }
+
+        // v7.11.0 Batch 2: floating zoom Navigator, >16 MP hint banner, and ImageSessionState round-trip
+        {
+            auto* nav = proDlg.findChild<QWidget*>(QStringLiteral("imageZoomNavigator"));
+            auto* downBanner = proDlg.findChild<QLabel*>(QStringLiteral("imageDownsampledBanner"));
+            auto* zIn = proDlg.findChild<QPushButton*>(QStringLiteral("imageZoomIn"));
+            auto* fitBtn = proDlg.findChild<QPushButton*>(QStringLiteral("imageFit"));
+            failures += !require(nav && downBanner && zIn && fitBtn,
+                                 "v7.11.0 image zoom Navigator and >16 MP hint banner must exist");
+            if (nav && downBanner && zIn && fitBtn) {
+                failures += !require(!downBanner->isVisible(),
+                                     "<=16 MP image must keep downsampled hint banner hidden");
+                fitBtn->click();
+                app.processEvents();
+                failures += !require(!nav->isVisible(),
+                                     "zoom Navigator must stay hidden in fit-to-window mode");
+                for (int k = 0; k < 20; ++k) zIn->click();
+                app.processEvents();
+                failures += !require(nav->isVisible() && !nav->grab().isNull(),
+                                     "zoom Navigator must auto-appear when zoomed beyond viewport");
+                // v7.11.0 P1-5 regression: pan/scroll and 90-deg rotation must keep Navigator valid without thrashing
+                auto* diffScroll = proDlg.findChild<QScrollArea*>(QStringLiteral("imageDiffScroll"));
+                if (diffScroll && diffScroll->horizontalScrollBar()) {
+                    for (int s = 1; s <= 5; ++s) {
+                        diffScroll->horizontalScrollBar()->setValue(s * 10);
+                        app.processEvents();
+                    }
+                    failures += !require(nav->isVisible() && !nav->grab().isNull(),
+                                         "zoom Navigator must remain valid during scroll/pan");
+                }
+                if (auto* rotRight = proDlg.findChild<QPushButton*>(QStringLiteral("imageRotateRight"))) {
+                    rotRight->click();
+                    app.processEvents();
+                    failures += !require(nav->isVisible() && !nav->grab().isNull(),
+                                         "zoom Navigator must remain valid under 90-degree rotation");
+                }
+                fitBtn->click();
+                app.processEvents();
+                failures += !require(!nav->isVisible(),
+                                     "zoom Navigator must auto-hide after returning to fit-to-window");
+            }
+            ImageSessionState st;
+            st.tolerance = 9;
+            st.perceptualTolerance = true;
+            st.zoomPercent = 250;
+            st.fitToWindow = false;
+            const ImageSessionState rt = ImageSessionState::fromJson(st.toJson());
+            failures += !require(rt.tolerance == 9 && rt.perceptualTolerance
+                                     && rt.zoomPercent == 250 && !rt.fitToWindow,
+                                 "ImageSessionState JSON round-trip must preserve typed fields");
         }
 
         proDlg.hide();

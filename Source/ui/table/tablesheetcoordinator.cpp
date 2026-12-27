@@ -1,19 +1,24 @@
 #include "tablesheetcoordinator.h"
 #include "asynctaskhost.h"
 #include "htmltableparser.h"
+#include "jsonl_table_adapter.h"
 #include "sqlite_table_adapter.h"
 #include "tableadapter.h"
 #include "tablefixedwidth.h"
 #include "tablehelpers.h"
 #include "tableresultmodel.h"
+#include "textcodec.h"
 #include "xlsx_table_adapter.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QLineEdit>
 #include <QPointer>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabBar>
@@ -47,6 +52,144 @@ QString kindName(int kind)
     if (kind == TableSheetCoordinator::NumberKind) return QStringLiteral("number");
     if (kind == TableSheetCoordinator::DateKind) return QStringLiteral("datetime");
     return QString();
+}
+
+bool isPlainDelimitedTablePath(const QString& path)
+{
+    if (path.trimmed().isEmpty()) return false;
+    return !xlsxcompare::isSpreadsheetPath(path)
+        && !htmltable::isHtmlPath(path)
+        && !jsonlcompare::isJsonlPath(path)
+        && !sqlitecompare::isSqlitePath(path);
+}
+
+QVector<QStringList> readSampleDelimitedRows(const QString& path, char delim, int maxRows)
+{
+    QVector<QStringList> rows;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return rows;
+    const QByteArray raw = file.read(65536);
+    if (raw.isEmpty()) return rows;
+    QString decoded;
+    if (!textcodec::decodeBytes(raw, &decoded)) {
+        decoded = textcodec::decodePreview(raw, false);
+    }
+    QStringList current;
+    QString field;
+    bool inQuotes = false;
+    const qsizetype n = decoded.size();
+    for (qsizetype i = 0; i < n && rows.size() < maxRows; ++i) {
+        const QChar ch = decoded.at(i);
+        if (inQuotes) {
+            if (ch == QLatin1Char('"')) {
+                if (i + 1 < n && decoded.at(i + 1) == QLatin1Char('"')) {
+                    field.append(QLatin1Char('"'));
+                    ++i;
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                field.append(ch);
+            }
+            continue;
+        }
+        if (ch == QLatin1Char('"') && field.isEmpty()) {
+            inQuotes = true;
+        } else if (ch == QLatin1Char(delim)) {
+            current.append(field.trimmed());
+            field.clear();
+        } else if (ch == QLatin1Char('\n') || ch == QLatin1Char('\r')) {
+            if (ch == QLatin1Char('\r') && i + 1 < n && decoded.at(i + 1) == QLatin1Char('\n')) ++i;
+            current.append(field.trimmed());
+            field.clear();
+            bool hasVal = false;
+            for (const QString& c : current) {
+                if (!c.isEmpty()) { hasVal = true; break; }
+            }
+            if (hasVal) rows.append(current);
+            current.clear();
+        } else {
+            field.append(ch);
+        }
+    }
+    if (rows.size() < maxRows && (!field.isEmpty() || !current.isEmpty())) {
+        current.append(field.trimmed());
+        rows.append(current);
+    }
+    return rows;
+}
+
+bool headersSuggestAlignByName(const QStringList& hA, const QStringList& hB)
+{
+    if (hA.size() < 2 || hB.size() < 2) return false;
+    QStringList normA, normB;
+    normA.reserve(hA.size());
+    normB.reserve(hB.size());
+    QSet<QString> setA, setB;
+    for (const QString& s : hA) {
+        const QString k = s.trimmed().toCaseFolded();
+        normA.append(k);
+        if (!k.isEmpty()) setA.insert(k);
+    }
+    for (const QString& s : hB) {
+        const QString k = s.trimmed().toCaseFolded();
+        normB.append(k);
+        if (!k.isEmpty()) setB.insert(k);
+    }
+    if (setA.size() < 2 || setB.size() < 2) return false;
+    // Duplicate headers on either side make header-name alignment ambiguous.
+    if (setA.size() != normA.size() || setB.size() != normB.size()) return false;
+    if (normA == normB) return false;
+    int shared = 0;
+    for (const QString& k : std::as_const(setA)) {
+        if (setB.contains(k)) ++shared;
+    }
+    const int minCols = qMin(setA.size(), setB.size());
+    return shared >= 2 && shared * 10 >= minCols * 6;
+}
+
+bool rowsSuggestFirstColumnKey(const QVector<QStringList>& rowsA,
+                               const QVector<QStringList>& rowsB,
+                               bool hasHeader)
+{
+    const int startRow = hasHeader ? 1 : 0;
+    const int countA = rowsA.size() - startRow;
+    const int countB = rowsB.size() - startRow;
+    if (countA < 4 || countB < 4) return false;
+    QSet<QString> keysA, keysB;
+    QStringList seqA, seqB;
+    seqA.reserve(countA);
+    seqB.reserve(countB);
+    for (int i = startRow; i < rowsA.size(); ++i) {
+        if (rowsA.at(i).isEmpty()) return false;
+        const QString k = rowsA.at(i).constFirst().trimmed();
+        if (k.isEmpty()) return false;
+        keysA.insert(k);
+        seqA.append(k);
+    }
+    for (int i = startRow; i < rowsB.size(); ++i) {
+        if (rowsB.at(i).isEmpty()) return false;
+        const QString k = rowsB.at(i).constFirst().trimmed();
+        if (k.isEmpty()) return false;
+        keysB.insert(k);
+        seqB.append(k);
+    }
+    if (keysA.size() * 100 < countA * 95 || keysB.size() * 100 < countB * 95) return false;
+    int shared = 0;
+    for (const QString& k : std::as_const(keysA)) {
+        if (keysB.contains(k)) ++shared;
+    }
+    const int minKeys = qMin(keysA.size(), keysB.size());
+    if (shared * 2 < minKeys) return false;
+    // Trigger automatic first-column key alignment only when row counts or key positions actually shifted.
+    if (countA != countB) return true;
+    int positionalMismatches = 0;
+    for (int i = 0; i < seqA.size(); ++i) {
+        if (seqA.at(i) != seqB.at(i) && keysB.contains(seqA.at(i))) {
+            ++positionalMismatches;
+        }
+    }
+    return positionalMismatches >= 2;
 }
 
 } // namespace
@@ -223,7 +366,15 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
     lastSheetLeftPath_ = leftPathRaw;
     lastSheetRightPath_ = rightPathRaw;
     if (pathsChanged) clearRuns();
-    if (pathsChanged && !restoring) userTouchedHeader_ = false;
+    if (pathsChanged && !restoring) {
+        userTouchedHeader_ = false;
+        userTouchedDelimiter_ = false;
+        userTouchedAlignColumns_ = false;
+        userTouchedKeyColumn_ = false;
+        lastAutoHeaderKey_.clear();
+        lastAutoDelimKey_.clear();
+        lastAutoSmartKey_.clear();
+    }
     const bool showSheetRow = xlsxcompare::isSpreadsheetPath(leftPathRaw)
         || xlsxcompare::isSpreadsheetPath(rightPathRaw)
         || htmltable::isHtmlPath(leftPathRaw)
@@ -536,6 +687,22 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
 
     tablecompare::TableCompareOptions options;
+    if (!restoring) {
+        const QString pairKey = leftPath + QLatin1Char('|') + rightPath;
+        if (pairKey != lastAutoPairKey_) {
+            lastAutoPairKey_ = pairKey;
+            if (autoAppliedAlignColumns_ && !userTouchedAlignColumns_) {
+                const QSignalBlocker block(c.alignColumnsCheck);
+                c.alignColumnsCheck->setChecked(false);
+                autoAppliedAlignColumns_ = false;
+            }
+            if (autoAppliedKeyColumn_ && !userTouchedKeyColumn_) {
+                const QSignalBlocker block(c.keyColumnSpin);
+                c.keyColumnSpin->setValue(0);
+                autoAppliedKeyColumn_ = false;
+            }
+        }
+    }
     options.keyColumn = c.keyColumnSpin->value() > 0 ? (c.keyColumnSpin->value() - 1) : -1;
     if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &options.keyColumns, errorOut)) {
         if (titleOut) *titleOut = text("表格规则无效");
@@ -553,6 +720,32 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     }
     options.unimportantColumns.subtract(options.ignoredColumns);
     options.delimiter = static_cast<char>(c.delimiterCombo->currentData().toInt());
+    if (!userTouchedDelimiter_ && !restoring && options.delimiter != 0
+        && (isPlainDelimitedTablePath(leftPath) || isPlainDelimitedTablePath(rightPath))) {
+        const QString delimKey = leftPath + QLatin1Char('|') + rightPath;
+        if (delimKey != lastAutoDelimKey_) {
+            lastAutoDelimKey_ = delimKey;
+            const char dLeft = isPlainDelimitedTablePath(leftPath)
+                ? tablecompare::detectDelimiter(leftPath, ',')
+                : ',';
+            const char dRight = isPlainDelimitedTablePath(rightPath)
+                ? tablecompare::detectDelimiter(rightPath, dLeft)
+                : dLeft;
+            const char primaryDelim = isPlainDelimitedTablePath(leftPath) ? dLeft : dRight;
+            const int idx = c.delimiterCombo->findData(static_cast<int>(primaryDelim));
+            if (idx >= 0 && c.delimiterCombo->currentIndex() != idx) {
+                const QSignalBlocker block(c.delimiterCombo);
+                c.delimiterCombo->setCurrentIndex(idx);
+            }
+            options.delimiter = primaryDelim;
+            options.delimiterB = (dRight != primaryDelim) ? dRight : 0;
+        } else {
+            const char dRight = isPlainDelimitedTablePath(rightPath)
+                ? tablecompare::detectDelimiter(rightPath, options.delimiter)
+                : options.delimiter;
+            options.delimiterB = (dRight != options.delimiter) ? dRight : 0;
+        }
+    }
     if (options.delimiter == 0 && c.fixedWidthsEdit && !c.fixedWidthsEdit->text().trimmed().isEmpty()) {
         QString fwErr;
         options.fixedColumnWidths = tablecompare::parseFixedWidthsSpec(c.fixedWidthsEdit->text(), &fwErr);
@@ -585,6 +778,37 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
             }
         }
         options.hasHeader = c.headerCheck->isChecked();
+    }
+    if (!restoring && options.delimiter != 0
+        && isPlainDelimitedTablePath(leftPath) && isPlainDelimitedTablePath(rightPath)) {
+        const char rightDelim = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
+        const QString smartKey = leftPath + QLatin1Char('|') + rightPath
+            + QLatin1Char('|') + QLatin1Char(options.delimiter)
+            + QLatin1Char('|') + QLatin1Char(rightDelim)
+            + QLatin1Char('|') + (options.hasHeader ? QLatin1Char('1') : QLatin1Char('0'));
+        if (smartKey != lastAutoSmartKey_) {
+            lastAutoSmartKey_ = smartKey;
+            const QVector<QStringList> rowsA = readSampleDelimitedRows(leftPath, options.delimiter, 128);
+            const QVector<QStringList> rowsB = readSampleDelimitedRows(rightPath, rightDelim, 128);
+            if (options.hasHeader && !userTouchedAlignColumns_ && !rowsA.isEmpty() && !rowsB.isEmpty()) {
+                if (headersSuggestAlignByName(rowsA.first(), rowsB.first())) {
+                    const QSignalBlocker block(c.alignColumnsCheck);
+                    c.alignColumnsCheck->setEnabled(!busy);
+                    c.alignColumnsCheck->setChecked(true);
+                    options.alignColumnsByHeader = true;
+                    autoAppliedAlignColumns_ = true;
+                }
+            }
+            if (!userTouchedKeyColumn_ && options.keyColumn < 0 && options.keyColumns.isEmpty()
+                && !options.ignoredColumns.contains(0) && !options.unimportantColumns.contains(0)
+                && rowsSuggestFirstColumnKey(rowsA, rowsB, options.hasHeader)) {
+                const QSignalBlocker block(c.keyColumnSpin);
+                c.keyColumnSpin->setValue(1);
+                options.keyColumn = 0;
+                allKeys.prepend(0);
+                autoAppliedKeyColumn_ = true;
+            }
+        }
     }
     if (leftXlsx) {
         if (!c.leftSheetCombo->isEnabled() || !c.leftSheetCombo->currentData().isValid()) {

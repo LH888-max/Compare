@@ -214,6 +214,12 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
                                                text("MiB"), QStringLiteral("1"));
     const QCommandLineOption sizeOnlyOption(QStringLiteral("size-only"),
                                             text("文件夹模式仅按大小比较共同文件。"));
+    const QCommandLineOption compareRulesOption(
+        QStringLiteral("compare-rules"),
+        text("文件夹模式按统一内容管线执行规则比对（支持文档抽取、结构化归一化、源码词法与外部转换器）。"));
+    const QCommandLineOption noRulesStructuredOption(
+        QStringLiteral("no-rules-structured"),
+        text("文件夹规则比对时关闭 JSON/YAML/TOML/XML/INI 结构化归一化。"));
     const QCommandLineOption folderBlockOption(QStringLiteral("folder-block-mib"),
                                                text("文件夹内容比较块 MiB，范围 1..512。"),
                                                text("MiB"), QStringLiteral("8"));
@@ -333,6 +339,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     parser.addOption(tableLookaheadOption);
     parser.addOption(recordSizeOption);
     parser.addOption(sizeOnlyOption);
+    parser.addOption(compareRulesOption);
+    parser.addOption(noRulesStructuredOption);
     parser.addOption(folderBlockOption);
     parser.addOption(compareModifiedTimeOption);
     parser.addOption(modifiedTimeToleranceOption);

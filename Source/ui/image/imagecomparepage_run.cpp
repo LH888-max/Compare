@@ -85,8 +85,8 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     rightMetadataLabel_->setText(text("%1 × %2；%3 字节").arg(r.widthB).arg(r.heightB).arg(rightMetadata_.fileSize));
     const int effX = (r.widthA > 0 && r.widthB > 0) ? offsetXSpin_->value() : 0;
     const int effY = (r.widthA > 0 && r.widthB > 0) ? offsetYSpin_->value() : 0;
-    const QSize fullCanvas = !r.differenceImage.isNull() ? r.differenceImage.size()
-        : QSize(qMax(r.widthA, effX + r.widthB) - r.canvasOriginX, qMax(r.heightA, effY + r.heightB) - r.canvasOriginY);
+    const QSize fullCanvas(qMax(0, qMax(r.widthA, effX + r.widthB) - r.canvasOriginX),
+                           qMax(0, qMax(r.heightA, effY + r.heightB) - r.canvasOriginY));
     comparedPageIndex_ = r.comparedPageIndex; totalPageCount_ = qMax(1, qMax(r.pageCountA, r.pageCountB));
     viewport_->setImages(payload.leftPreview, payload.rightPreview, r.differenceImage,
                          QSize(r.widthA, r.heightA), QSize(r.widthB, r.heightB), fullCanvas,
@@ -101,6 +101,19 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
         const bool mm = r.widthA != r.widthB || r.heightA != r.heightB;
         sizeMismatchBanner_->setVisible(mm);
         if (mm) sizeMismatchBanner_->setText(text("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
+    }
+    if (downsampledBanner_) {
+        constexpr quint64 kPreviewHintPixelThreshold = 16ull * 1024ull * 1024ull;
+        const quint64 pxA = static_cast<quint64>(qMax(0, r.widthA)) * static_cast<quint64>(qMax(0, r.heightA));
+        const quint64 pxB = static_cast<quint64>(qMax(0, r.widthB)) * static_cast<quint64>(qMax(0, r.heightB));
+        const bool isUltraRes = (pxA > kPreviewHintPixelThreshold) || (pxB > kPreviewHintPixelThreshold);
+        downsampledBanner_->setVisible(isUltraRes);
+        if (isUltraRes) {
+            const double mpMax = static_cast<double>(qMax(pxA, pxB)) / 1000000.0;
+            downsampledBanner_->setText(
+                text("超清原图（%1 MP > 16 MP）：画布已自动降采样以保持流畅缩放与低内存，差异像素与统计仍按原始全分辨率精确计算。")
+                    .arg(mpMax, 0, 'f', 1));
+        }
     }
     if (regionSummaryLabel_) {
         const QString chTag = (channelCombo_ && channelCombo_->currentIndex() > 0)

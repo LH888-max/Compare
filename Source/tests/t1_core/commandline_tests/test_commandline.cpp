@@ -1944,6 +1944,52 @@ int main(int argc, char* argv[])
                              "CLI per-side archive passwords should unlock both sides without echoing secrets");
     }
 
+    // v7.11.0 Batch 1: --folder-compare --compare-rules (FileContentPipeline) + streaming JSON + safe --folder-sync default
+    {
+        const QString rLeft = directory.filePath(QStringLiteral("cli_rules_L"));
+        const QString rRight = directory.filePath(QStringLiteral("cli_rules_R"));
+        QDir().mkpath(rLeft);
+        QDir().mkpath(rRight);
+        failures += !require(
+            writeFile(rLeft + QStringLiteral("/data.json"), "{\"z\":1,\"a\":2}\n")
+                && writeFile(rRight + QStringLiteral("/data.json"), "{\n  \"a\": 2,\n  \"z\": 1\n}\n")
+                && writeFile(rLeft + QStringLiteral("/doc.rtf"), "{\\rtf1\\ansi Alpha Beta\\par}")
+                && writeFile(rRight + QStringLiteral("/doc.rtf"), "{\\rtf1\\ansi\\b0 Alpha   Beta\\par}"),
+            "CLI --compare-rules fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-compare")
+                          << QStringLiteral("--compare-rules")
+                          << rLeft << rRight,
+            &output, &errors);
+        const QJsonObject rulesJson = parseJson(output);
+        failures += !require(exitCode == commandline::EqualExit
+                             && rulesJson.value(QStringLiteral("equal")).toBool()
+                             && rulesJson.value(QStringLiteral("entriesRetained")).toInt() == 2
+                             && rulesJson.value(QStringLiteral("entries")).toArray().size() == 2,
+                             "CLI --folder-compare --compare-rules must normalize JSON and extract RTF via FileContentPipeline with valid streaming JSON");
+
+        // Safe default --folder-sync --dry-run (without --sync-mode) must default to update-ltr (no deletes, no B->A)
+        const QString sLeft = directory.filePath(QStringLiteral("cli_sync_def_L"));
+        const QString sRight = directory.filePath(QStringLiteral("cli_sync_def_R"));
+        QDir().mkpath(sLeft);
+        QDir().mkpath(sRight);
+        failures += !require(
+            writeFile(sLeft + QStringLiteral("/only_left.txt"), "L")
+                && writeFile(sRight + QStringLiteral("/only_right.txt"), "R"),
+            "CLI default sync fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--folder-sync")
+                          << QStringLiteral("--dry-run") << sLeft << sRight,
+            &output, &errors);
+        const QJsonObject syncDefJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && syncDefJson.value(QStringLiteral("syncMode")).toString() == QStringLiteral("update-ltr")
+                             && syncDefJson.value(QStringLiteral("leftToRightCount")).toInt() == 1
+                             && syncDefJson.value(QStringLiteral("rightToLeftCount")).toInt() == 0
+                             && syncDefJson.value(QStringLiteral("deleteRightCount")).toInt() == 0,
+                             "CLI --folder-sync without --sync-mode must default to safe update-ltr");
+    }
+
     if (failures == 0) {
         std::cout << "All command line tests passed" << std::endl;
     }

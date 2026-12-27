@@ -82,6 +82,9 @@ public:
     const QStringList& rightSheets() const { return rightSheets_; }
     void setUserTouchedHeader(bool v) { userTouchedHeader_ = v; }
     bool userTouchedHeader() const { return userTouchedHeader_; }
+    void setUserTouchedDelimiter(bool v) { userTouchedDelimiter_ = v; }
+    void setUserTouchedAlignColumns(bool v) { userTouchedAlignColumns_ = v; if (v) autoAppliedAlignColumns_ = false; }
+    void setUserTouchedKeyColumn(bool v) { userTouchedKeyColumn_ = v; if (v) autoAppliedKeyColumn_ = false; }
 
     void refreshSheets(const QString& leftPathRaw,
                        const QString& rightPathRaw,
@@ -147,7 +150,15 @@ private:
     QString lastSheetLeftPath_;
     QString lastSheetRightPath_;
     QString lastAutoHeaderKey_;
+    QString lastAutoDelimKey_;
+    QString lastAutoSmartKey_;
+    QString lastAutoPairKey_;
     bool userTouchedHeader_ = false;
+    bool userTouchedDelimiter_ = false;
+    bool userTouchedAlignColumns_ = false;
+    bool userTouchedKeyColumn_ = false;
+    bool autoAppliedAlignColumns_ = false;
+    bool autoAppliedKeyColumn_ = false;
     comparetask::AsyncTaskHost* sheetProbeHost_ = nullptr;
     quint64 sheetProbeGen_ = 0;
 };

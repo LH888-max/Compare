@@ -64,19 +64,13 @@ IWorkflowPage* workflowContract(QWidget* page)
 
 } // namespace
 
-QVariantList CompareWindow::savedSessionEntries() const { return store_->savedSessionEntries(); }
+QVariantList CompareWindow::savedSessionEntries(bool allowDiskRead) const
+{
+    return store_->savedSessionEntries(allowDiskRead);
+}
 QVariantList CompareWindow::savedEntries() const { return store_->savedEntries(); }
 bool CompareWindow::isDarkTheme() const { return apptheme::isDark(); }
 QString CompareWindow::themeMode() const { return apptheme::modeKey(apptheme::currentMode()); }
-QString CompareWindow::accentHex() const { return apptheme::accentColor(apptheme::isDark()).name(); }
-QString CompareWindow::accentSoftHex() const { return apptheme::accentSoftColor(apptheme::isDark()).name(); }
-QString CompareWindow::accentFgHex() const
-{
-    QString hex = apptheme::accentColor(apptheme::isDark()).name();
-    if (hex.startsWith(QLatin1Char('#'))) hex.remove(0, 1);
-    return hex;
-}
-QVariantMap CompareWindow::themeTokens() const { return apptheme::themeTokensMap(apptheme::isDark()); }
 void CompareWindow::setThemeMode(const QString& mode)
 {
     apptheme::setMode(apptheme::parseMode(mode));
@@ -441,6 +435,9 @@ void CompareWindow::showEvent(QShowEvent* event)
     QMainWindow::showEvent(event);
     ensureNativeFrame();
     if (titleBar_) titleBar_->setMaximized(isMaximized());
+    if (!postFirstFrameDone_) {
+        QTimer::singleShot(0, this, &CompareWindow::runPostFirstFrameInit);
+    }
 }
 
 void CompareWindow::scheduleExternalFileSnapshot(const QString& sessionId)

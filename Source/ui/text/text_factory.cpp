@@ -223,6 +223,8 @@ bool validateTextMergeState(const QJsonObject& state, QString* error)
     return validateFields(state, kFields, &expectedKeys, error)
         && checkOptionalBool(state, "mergeIgnoreComments",
                              "工作区三方合并注释规则参数无效。", &expectedKeys, error)
+        && checkOptionalBool(state, "mergeShowMinimap",
+                             "工作区三方合并代码缩略图参数无效。", &expectedKeys, error)
         && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kTextMerge), error);
 }
 

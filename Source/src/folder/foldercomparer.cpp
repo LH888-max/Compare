@@ -1,6 +1,8 @@
 #include "foldercomparer.h"
 #include "foldercomparer_internal.h"
 #include "folderpaireval.h"
+#include "folderpathfilter.h"
+#include "folderscancache.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -99,12 +101,13 @@ FolderCompareOptions::FolderCompareOptions()
       blockSize(8ll * 1024ll * 1024ll),
       includeHidden(true),
       compareEmptyDirs(false),
-      ignoreDstHour(false),
+      ignoreDstHour(true),
       compareRules(false),
       rulesIgnoreWhitespace(true),
       rulesIgnoreCase(false),
       rulesIgnoreEol(true),
       rulesIgnoreComments(false),
+      rulesStructuredNormalize(true),
       expandArchives(false),
       maxThreads(0)
 {
@@ -265,6 +268,42 @@ FolderCompareResult compareFolders(const QString& leftRoot,
     const int workers = resolveWorkerCount(options.maxThreads);
     const int sideThreads = qMax(1, workers / 2);
 
+    // Progressive co-traversal scan ("边扫边看" + low peak memory without duplicate scan batches)
+    // Used for standard local directory pairs when scanCache isn't already populated for both sides.
+    if (!leftIsSnap && !rightIsSnap && !options.ignoreFolderStructure
+        && alignMatcher.isEmpty() && !options.expandArchives) {
+        bool useCachedBatchPath = false;
+        if (options.scanCache && !options.bypassScanCache) {
+            const detail::CompiledPathFilter filter(options);
+            const QStringList prunedExcludes = filter.prunedExcludeList(options);
+            const QString cleanLeft = QDir::fromNativeSeparators(
+                QDir::cleanPath(QFileInfo(leftRoot).absoluteFilePath()));
+            const QString cleanRight = QDir::fromNativeSeparators(
+                QDir::cleanPath(QFileInfo(rightRoot).absoluteFilePath()));
+            const bool hitL = options.scanCache->hasCached(
+                cleanLeft, options.expandArchives, options.compareSymlinks, prunedExcludes);
+            const bool hitR = options.scanCache->hasCached(
+                cleanRight, options.expandArchives, options.compareSymlinks, prunedExcludes);
+            useCachedBatchPath = hitL && hitR;
+            if (!useCachedBatchPath) {
+                if (!hitL) {
+                    (void)options.scanCache->lookup(
+                        cleanLeft, options.expandArchives, options.compareSymlinks, prunedExcludes, nullptr);
+                }
+                if (!hitR) {
+                    (void)options.scanCache->lookup(
+                        cleanRight, options.expandArchives, options.compareSymlinks, prunedExcludes, nullptr);
+                }
+            }
+        }
+        if (!useCachedBatchPath) {
+            detail::compareFoldersStreaming(
+                leftRoot, rightRoot, options, workers,
+                shouldCancel, onProgress, onBatch, &result);
+            return result;
+        }
+    }
+
     std::atomic<quint64> discoveredCount{0};
     std::mutex progressMutex;
     FolderProgress sharedProgress;
@@ -382,7 +421,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         const qint64 nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - startTime).count();
         qint64 prev = lastProgressMs.load(std::memory_order_relaxed);
-        if (nowMs - prev < 40) return;
+        if (nowMs - prev < 33) return;
         if (!lastProgressMs.compare_exchange_strong(prev, nowMs, std::memory_order_relaxed)) return;
         std::lock_guard<std::mutex> lock(callbackMutex);
         if (anyCanceled.load(std::memory_order_acquire)) return;
@@ -403,7 +442,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         const auto now = std::chrono::steady_clock::now();
         const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             now - lastBatchTime).count();
-        if (pendingBatch.size() >= 64 || elapsedMs >= 50) {
+        if (pendingBatch.size() >= 64 || elapsedMs >= 33) {
             QVector<FolderEntry> flush;
             flush.swap(pendingBatch);
             pendingBatch.reserve(64);

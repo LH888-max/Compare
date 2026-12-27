@@ -29,6 +29,22 @@ Set-Location -LiteralPath $repoRoot
 & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'bump_version.ps1') -CheckOnly
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+# 1b. Always-injected AGENTS.md truncation guard (<= 10 KiB hard ceiling, keeping 2 KiB safety margin under 12 KiB) & root 7-doc hygiene
+$agentsPath = Join-Path $repoRoot 'AGENTS.md'
+if (Test-Path -LiteralPath $agentsPath -PathType Leaf) {
+    $agentsBytes = (Get-Item -LiteralPath $agentsPath).Length
+    if ($agentsBytes -gt 10240) {
+        throw "AGENTS.md 体积超限：$agentsBytes bytes > 10240 bytes (10 KiB)。请压缩或下沉详规至 Source/docs/，防止规则注入截断！"
+    }
+}
+$allowedRootDocs = @('AGENTS.md', 'BUILD_FAILURE_LOG.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'ITERATION_PLAN.md', 'LICENSE', 'README.md')
+$rootExtraDocs = @(Get-ChildItem -LiteralPath $repoRoot -File |
+    Where-Object { ($_.Extension -in @('.md', '.txt')) -and ($_.Name -notin $allowedRootDocs) } |
+    Select-Object -ExpandProperty Name)
+if ($rootExtraDocs.Count -gt 0) {
+    throw "仓库根目录仅允许 7 份核心文档，发现多余文档：$($rootExtraDocs -join ', ')"
+}
+
 # 2. Collect changed files from git if -Files not passed
 if ($Files.Count -eq 0) {
     $gitStatus = @(& git status --porcelain)
@@ -95,6 +111,35 @@ $cppFiles = @($Files | Where-Object {
     ($_ -match '^Source/(src|ui|compare_app|shell_ext|test_support|tests)/.*\.(cpp|h)$') -and
     ($_ -notmatch 'third_party/')
 })
+
+# 6b. CI-aligned incremental production file guard (<=1050 .cpp, <=300 .h, 0 raw delete — prevents local-green/CI-red drift)
+$prodCppHeaders = @($Files | Where-Object {
+    ($_ -match '^Source/(src|ui|compare_app|shell_ext)/.*\.(cpp|h|hpp)$') -and
+    ($_ -notmatch 'third_party/')
+})
+if ($prodCppHeaders.Count -gt 0) {
+    $ledgerViolations = [System.Collections.Generic.List[string]]::new()
+    foreach ($pf in $prodCppHeaders) {
+        $fullPf = Join-Path $repoRoot $pf
+        $lines = [System.IO.File]::ReadAllLines($fullPf)
+        if ($pf -like '*.cpp' -and $lines.Count -gt 1050) {
+            $ledgerViolations.Add("$pf 行数超 CI 红线：$($lines.Count) > 1050 (p2_hotspot_over_1050)")
+        } elseif (($pf -like '*.h' -or $pf -like '*.hpp') -and $lines.Count -gt 300) {
+            $ledgerViolations.Add("$pf 头文件行数超红线：$($lines.Count) > 300")
+        }
+        $lineNo = 0
+        foreach ($ln in $lines) {
+            $lineNo++
+            if ($ln -match '^\s*//') { continue }
+            if ($ln -match '\bdelete(\[\])?\s+[A-Za-z_]' -and $ln -notmatch '=\s*delete\b') {
+                $ledgerViolations.Add("${pf}:${lineNo} 存在裸 delete (p2_raw_delete)")
+            }
+        }
+    }
+    if ($ledgerViolations.Count -gt 0) {
+        throw ("CI 同口径增量守卫失败：`n  - " + ($ledgerViolations -join "`n  - "))
+    }
+}
 
 if ($FormatCheck -and $cppFiles.Count -gt 0) {
     $cfPath = Resolve-BfcLlvmTool -ToolName 'clang-format.exe'

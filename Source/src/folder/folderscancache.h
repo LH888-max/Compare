@@ -50,6 +50,11 @@ public:
     FolderScanCache(const FolderScanCache&) = delete;
     FolderScanCache& operator=(const FolderScanCache&) = delete;
 
+    [[nodiscard]] bool hasCached(const QString& rootPath,
+                                 bool expandArchives,
+                                 bool needHardLinks,
+                                 const QStringList& currentPrunedExcludes) const;
+
     [[nodiscard]] bool lookup(const QString& rootPath,
                               bool expandArchives,
                               bool needHardLinks,

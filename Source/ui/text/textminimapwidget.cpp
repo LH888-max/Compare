@@ -1,10 +1,10 @@
 #include "textminimapwidget.h"
 
 #include "apptheme.h"
-#include "textpreviewedit.h"
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QScrollBar>
 #include <QTextBlock>
 #include <QTextDocument>
@@ -19,7 +19,7 @@ constexpr int kMinimapPaddingX = 4;
 
 } // namespace
 
-TextMinimapWidget::TextMinimapWidget(TextPreviewEdit* editor,
+TextMinimapWidget::TextMinimapWidget(QPlainTextEdit* editor,
                                      bool rightSide,
                                      QWidget* parent)
     : QWidget(parent),
@@ -69,6 +69,13 @@ void TextMinimapWidget::setDifferences(const QVector<textcompare::TextDifference
         else if (d.minor) mark = DiffMark::Minor;
         diffMarks_.insert(blk, mark);
     }
+    laneCache_.invalidate();
+    if (isVisible()) update();
+}
+
+void TextMinimapWidget::setBlockMarks(const QHash<int, DiffMark>& marks)
+{
+    diffMarks_ = marks;
     laneCache_.invalidate();
     if (isVisible()) update();
 }

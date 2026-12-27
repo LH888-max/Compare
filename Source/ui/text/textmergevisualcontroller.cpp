@@ -6,6 +6,7 @@
 #include "textcomparer.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
+#include "textminimapwidget.h"
 #include "textsyntax.h"
 
 #include <QApplication>
@@ -354,6 +355,17 @@ void TextMergeVisualController::rebuildOutputSectionMetas(const TextMergeStateCo
 
     panes_.outputEdit->setHasBaseSource(hasBasePath());
     panes_.outputEdit->setOutputLineMetas(metas);
+    if (panes_.outputMinimap) {
+        QHash<int, TextMinimapWidget::DiffMark> marks;
+        for (int b = 0; b < metas.size(); ++b) {
+            const MergeLineTag t = metas.at(b).tag;
+            if (t == MergeLineTag::Conflict) marks.insert(b, TextMinimapWidget::DiffMark::Different);
+            else if (t == MergeLineTag::LeftDiff || t == MergeLineTag::RightDiff) marks.insert(b, TextMinimapWidget::DiffMark::Missing);
+            else if (t == MergeLineTag::Manual) marks.insert(b, TextMinimapWidget::DiffMark::Moved);
+            else if (t != MergeLineTag::Normal) marks.insert(b, TextMinimapWidget::DiffMark::Minor);
+        }
+        panes_.outputMinimap->setBlockMarks(marks);
+    }
     updateMergeOverview(state);
 }
 

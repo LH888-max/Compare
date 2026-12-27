@@ -10,6 +10,7 @@
 #include "textminimapwidget.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
+#include "textvirtualcoordinator.h"
 #include "textvisualhighlighter.h"
 #include "textwraplayout.h"
 
@@ -116,9 +117,21 @@ bool TextComparePage::loadInlineDocumentsWithUi()
 }
 void TextComparePage::leaveInline() { inlineRecompareTimer_->stop(); edit_->leaveInlineBuffers(this, editButton_, startButton_); setInlineDirty(); setRunning(false); }
 void TextComparePage::openPair(const QString& lp, const QString& rp) { if (isComparisonRunning()) return; leaveInline(); leftPreview_->setEmptySide(false); rightPreview_->setEmptySide(false); setInputPath(false, lp); setInputPath(true, rp); startCompare(); }
+void TextComparePage::exitVirtualView()
+{
+    if (virtualView_ && virtualView_->isActive()) {
+        virtualView_->deactivate();
+    }
+    if (paneStack_ && paneStack_->currentIndex() != 0) {
+        paneStack_->setCurrentIndex(0);
+    }
+}
+
 void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
 {
-    if (isComparisonRunning() || path.trimmed().isEmpty()) return; leaveInline();
+    if (isComparisonRunning() || path.trimmed().isEmpty()) return;
+    exitVirtualView();
+    leaveInline();
     setInputPath(rightSide, path); setInputPath(!rightSide, QString());
     textedit::TextDocumentSnapshot loaded;
     if (!edit_->loadPreviewSide(path, edit_->encodingOverride(rightSide), &loaded)) { statusLabel_->setText(text("无法加载单侧文本预览。")); return; }
@@ -136,6 +149,7 @@ void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
 void TextComparePage::enterClipboardMode()
 {
     if (isComparisonRunning()) return;
+    exitVirtualView();
     const QString clip = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
     if (!clip.isEmpty() && setBufferText(false, clip, true)) { rightPreview_->setFocus(); return; }
     if (!edit_->inlineEditing()) {
@@ -177,6 +191,7 @@ bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool
     }
     bool clipTrunc = false;
     const QString safeContent = textsessioncodec::truncateLongLinesForPreview(content, &clipTrunc);
+    exitVirtualView();
     edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); alignController_->cancelAsyncRecompare();
     const QString preservedReal = edit_->inlineEditing() ? alignController_->realText(!rightSide) : QString();
     const bool preservedMod = edit_->inlineEditing() && (rightSide ? leftPreview_ : rightPreview_)->document()->isModified();
@@ -191,6 +206,9 @@ bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool
     setPathText(rightSide ? rightEdit_ : leftEdit_, {}); (rightSide ? rightPreview_ : leftPreview_)->setPlainText(safeContent); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false);
     (rightSide ? rightMetadataLabel_ : leftMetadataLabel_)->setText(textsessioncodec::bufferMetaText(safeContent, fromClipboard));
     alignController_->setActive(true); alignController_->syncLinearFromEditors(true); edit_->setApplyingInlineDocument(false);
+    visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
+    visual_->sniffSyntaxFromBuffers(alignController_->realText(false), alignController_->realText(true));
+    refreshEncodingLabels();
     setProperty("textClipboardMode", true); previewFilter_ = 0; setInlineDirty(); setRunning(false);
     runInlineRecompare(true, !preservedMod, false); return true;
 }
@@ -229,10 +247,12 @@ void TextComparePage::setInlineDirty()
     const bool lm = leftPreview_->document()->isModified(), rm = rightPreview_->document()->isModified();
     const bool lc = edit_->leftSnapshot().path.isEmpty() && !alignController_->realText(false).isEmpty();
     const bool rc = edit_->rightSnapshot().path.isEmpty() && !alignController_->realText(true).isEmpty();
-    const bool was = property("textInlineUnsaved").toBool(), dirty = lm || rm;
+    const bool was = property("textInlineUnsaved").toBool(), dirty = edit_->hasInlineChanges();
     leftSaveButton_->setEnabled(!isComparisonRunning() && (lm || lc)); rightSaveButton_->setEnabled(!isComparisonRunning() && (rm || rc));
     setProperty("textInlineUnsaved", dirty); if (was != dirty) emit inlineDirtyChanged(dirty);
-    editModeLabel_->setText((lm && rm) ? text("编辑 · 左右未保存") : (lm ? text("编辑 · 左未保存") : (rm ? text("编辑 · 右未保存") : (edit_->leftSnapshot().path.isEmpty() || edit_->rightSnapshot().path.isEmpty() ? text("编辑 · 剪贴板") : text("实时编辑")))));
+    const bool realLeftDirty = !edit_->leftSnapshot().path.isEmpty() && lm;
+    const bool realRightDirty = !edit_->rightSnapshot().path.isEmpty() && rm;
+    editModeLabel_->setText((realLeftDirty && realRightDirty) ? text("编辑 · 左右未保存") : (realLeftDirty ? text("编辑 · 左未保存") : (realRightDirty ? text("编辑 · 右未保存") : (edit_->leftSnapshot().path.isEmpty() || edit_->rightSnapshot().path.isEmpty() ? text("编辑 · 草稿/剪贴板") : text("实时编辑")))));
 }
 void TextComparePage::invalidateInlineDifferences()
 {
@@ -473,6 +493,80 @@ QString TextComparePage::pathText(const QComboBox* combo) const { return combo ?
 void TextComparePage::setPathText(QComboBox* combo, const QString& path) { textsessioncodec::setPathText(combo, path); if (combo == leftEdit_) updateWindowTitle(); }
 void TextComparePage::updateWindowTitle() { QString fn = QFileInfo(pathText(leftEdit_).trimmed()).fileName(); setWindowTitle((fn.isEmpty() ? text("未命名") : fn) + text(" - 文本比较 - Compare")); titleBar_->setTitle(windowTitle()); }
 void TextComparePage::rememberCurrentPaths() { textsessioncodec::rememberPath(leftEdit_, pathText(leftEdit_), QStringLiteral("text/leftPathHistory")); textsessioncodec::rememberPath(rightEdit_, pathText(rightEdit_), QStringLiteral("text/rightPathHistory")); updateWindowTitle(); }
+
+texttask::TextSessionState TextComparePage::sessionState() const
+{
+    texttask::TextSessionState s;
+    s.leftPath = inputPath(false); s.rightPath = inputPath(true); s.options = currentOptions();
+    s.bookmarks = textBookmarks(); s.dirty = hasUnsavedChanges(); s.generation = taskRunner_->taskGeneration();
+    s.leftInputOrigin = leftInputOrigin_; s.rightInputOrigin = rightInputOrigin_; s.sessionOrigin = sessionOrigin_;
+    return s;
+}
+
+QJsonObject TextComparePage::workflowSessionState() const
+{
+    QJsonObject obj = textsessioncodec::serializeWorkflowState(sessionState(), manualAlignments(), acts_.fileInfo != nullptr, acts_.fileInfo && acts_.fileInfo->isChecked());
+    if (acts_.minimap) {
+        obj.insert(QStringLiteral("textShowMinimap"), acts_.minimap->isChecked());
+    }
+    return obj;
+}
+
+bool TextComparePage::restoreWorkflowSessionState(const QJsonObject& state, QString* error)
+{
+    texttask::TextSessionState s; QVector<TextManualAlignment> aligns; bool hasInfo = false, showInfo = false;
+    if (!textsessioncodec::parseWorkflowState(state, &s, &aligns, &hasInfo, &showInfo, error)) return false;
+    if (!restoreSessionState(s, error)) return false;
+    if (acts_.fileInfo && hasInfo) acts_.fileInfo->setChecked(showInfo);
+    if (acts_.minimap && state.contains(QStringLiteral("textShowMinimap"))) {
+        acts_.minimap->setChecked(state.value(QStringLiteral("textShowMinimap")).toBool(false));
+    }
+    if (!aligns.isEmpty()) setManualAlignments(aligns);
+    return true;
+}
+
+bool TextComparePage::restoreSessionState(const texttask::TextSessionState& state, QString* error)
+{
+    if (state.options.maxDifferences == 0 || state.options.maxDifferences > 1000000) { if (error) *error = text("文本会话的最大差异数超出有效范围。"); return false; }
+    if (state.bookmarks.size() > 10) { if (error) *error = text("文本会话书签数量超出上限。"); return false; }
+    setInputPath(false, state.leftPath); setInputPath(true, state.rightPath);
+    ignoreWhitespaceCheck_->setChecked(state.options.ignoreWhitespace); ignoreLeadWsCheck_->setChecked(state.options.ignoreLeadWs);
+    ignoreInnerWsCheck_->setChecked(state.options.ignoreInnerWs); ignoreTrailWsCheck_->setChecked(state.options.ignoreTrailWs);
+    ignoreCaseCheck_->setChecked(state.options.ignoreCase); compareEolCheck_->setChecked(state.options.compareEol);
+    ignoreCommentsCheck_->setChecked(state.options.ignoreComments);
+    ignoreStrings_ = state.options.ignoreStrings; ignoreNumbers_ = state.options.ignoreNumbers;
+    ignoreIdentifiers_ = state.options.ignoreIdentifiers; ignorePreprocessor_ = state.options.ignorePreprocessor;
+    orphansImportantCheck_->setChecked(state.options.orphansImportant); minorDifferencesButton_->setChecked(state.options.hideMinor);
+    ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
+    replacementRulesEdit_->setText(state.options.replacementRules.join(QStringLiteral("; ")));
+    detectMovedCheck_->setChecked(state.options.detectMovedBlocks);
+    if (const int idx = structuredFormatCombo_->findData(static_cast<int>(state.options.structuredFormat)); idx >= 0) structuredFormatCombo_->setCurrentIndex(idx);
+    if (const int idx = alignModeCombo_->findData(static_cast<int>(state.options.alignMode)); idx >= 0) alignModeCombo_->setCurrentIndex(idx);
+    skewSpin_->setValue(qBound(1, state.options.skewTolerance, 100000)); closenessCheck_->setChecked(state.options.useCloseness);
+    neverAlignCheck_->setChecked(state.options.neverAlignDiffs); maxDifferencesSpin_->setValue(static_cast<int>(state.options.maxDifferences));
+    stopAtMaxCheck_->setChecked(state.options.stopAfterMaxDifferences); comparedOptions_ = state.options;
+    edit_->setEncodingOverride(false, state.options.leftEncodingOverride); edit_->setEncodingOverride(true, state.options.rightEncodingOverride);
+    refreshEncodingLabels(); setTextBookmarks(state.bookmarks);
+    leftInputOrigin_ = state.leftInputOrigin; rightInputOrigin_ = state.rightInputOrigin; sessionOrigin_ = state.sessionOrigin;
+    return true;
+}
+
+void TextComparePage::bindHostSignals(QObject* receiver, const std::function<void()>& onInputs, const std::function<void()>& onBusy, const std::function<void()>& onDirty)
+{
+    if (!receiver) return;
+    if (onDirty) connect(this, &TextComparePage::inlineDirtyChanged, receiver, [onDirty](bool) { onDirty(); });
+    if (onInputs) connect(this, &TextComparePage::sessionStateChanged, receiver, [onInputs]() { onInputs(); });
+    if (onBusy) {
+        connect(this, &TextComparePage::taskStateChanged, receiver, [onBusy](const QString& tid, const QString& sid, quint64 g, comparetask::TaskState) { if (!tid.isEmpty() && !sid.isEmpty() && g != 0) onBusy(); });
+        connect(this, &TextComparePage::recompareAvailabilityChanged, receiver, [onBusy]() { onBusy(); });
+    }
+}
+
+void TextComparePage::bindDocumentSavedSignal(QObject* receiver, const std::function<void()>& onSaved)
+{
+    if (!receiver || !onSaved) return;
+    connect(this, &TextComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
+}
 void TextComparePage::closeEvent(QCloseEvent* event) { if (!edit_->hasInlineChanges()) { requestCancel(); QWidget::closeEvent(event); return; } if (QMessageBox::question(this, text("放弃未保存修改"), text("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore(); }
 void TextComparePage::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (edit_ && visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { const bool p = edit_->applyingInlineDocument(); edit_->setApplyingInlineDocument(true); visual_->rehighlightAll(); edit_->setApplyingInlineDocument(p); } }
 void TextComparePage::showEvent(QShowEvent* event) { QWidget::showEvent(event); if (isWindow()) { titleBar_->updateMaximizeButton(); textsessioncodec::applyDwmCaption(this); } }

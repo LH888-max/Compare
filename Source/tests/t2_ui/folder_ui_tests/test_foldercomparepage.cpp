@@ -4,6 +4,7 @@
 #include "apptheme.h"
 #include "foldersync.h"
 #include "pairedresultview.h"
+#include "settingsstore.h"
 
 #include <QApplication>
 #include <QAction>
@@ -601,21 +602,25 @@ int main(int argc, char* argv[])
             syncPreviewButton->click();
             QApplication::processEvents();
             failures += !require(syncPreview->isVisible()
+                                     && syncOperation->currentIndex() == static_cast<int>(foldersync::UpdateLeftToRight)
                                      && syncSummary->text().contains(QStringLiteral("A → B 1"))
-                                     && syncSummary->text().contains(QStringLiteral("B → A 1"))
+                                     && syncSummary->text().contains(QStringLiteral("B → A 0"))
+                                     && syncSummary->text().contains(QStringLiteral("删除 B 0"))
+                                     && syncSummary->text().contains(QStringLiteral("执行 1 个"))
                                      && syncSummary->palette().color(QPalette::WindowText)
                                             == apptheme::tokens(apptheme::isDark()).textPrimary
                                      && !syncNow->isEnabled(),
-                                 "Folder Sync should show a readable bidirectional preview before execution");
-            syncOperation->setCurrentIndex(1);
-            failures += !require(syncSummary->text().contains(QStringLiteral("执行 1 个")),
-                                 "direction selection should immediately recalculate the preview");
-            syncOperation->setCurrentIndex(3);
+                                 "Folder Sync default should show safe Update Right preview without deletions");
+            syncOperation->setCurrentIndex(static_cast<int>(foldersync::UpdateBoth));
+            failures += !require(syncSummary->text().contains(QStringLiteral("A → B 1"))
+                                     && syncSummary->text().contains(QStringLiteral("B → A 1")),
+                                 "switching to UpdateBoth should show bidirectional preview");
+            syncOperation->setCurrentIndex(static_cast<int>(foldersync::MirrorLeftToRight));
             failures += !require(syncSummary->text().contains(QStringLiteral("删除 B 1"))
                                      && syncSummary->text().contains(
                                          QString::fromUtf8("系统回收站")),
                                  "mirror-to-right preview should expose destructive delete semantics");
-            syncOperation->setCurrentIndex(1);
+            syncOperation->setCurrentIndex(static_cast<int>(foldersync::UpdateLeftToRight));
             syncAccept->click();
             failures += !require(syncNow->isEnabled()
                                      && syncSummary->text().contains(QStringLiteral("预览已接受")),
@@ -1511,6 +1516,70 @@ int main(int argc, char* argv[])
                                      && !QFileInfo::exists(lRoot + QStringLiteral("/subA/movable.txt")),
                                  "move to external folder must move source file cleanly");
         }
+    }
+
+    // v7.11.0 Batch 1: BC5 UI defaults + collapsible inline quick preview pane
+    {
+        settingsstore::writeCachedValue(QLatin1String(settingsstore::kFolderInlinePreview), false);
+        QTemporaryDir prevDir;
+        const QString pLeft = prevDir.filePath(QStringLiteral("L"));
+        const QString pRight = prevDir.filePath(QStringLiteral("R"));
+        QDir().mkpath(pLeft);
+        QDir().mkpath(pRight);
+        QFile fl(pLeft + QStringLiteral("/sample.json"));
+        QFile fr(pRight + QStringLiteral("/sample.json"));
+        failures += !require(fl.open(QIODevice::WriteOnly) && fl.write("{\"b\":2,\"a\":1}\n") > 0
+                             && fr.open(QIODevice::WriteOnly) && fr.write("{\"a\":1,\"b\":3}\n") > 0,
+                             "quick preview fixtures should be written");
+        fl.close();
+        fr.close();
+
+        FolderComparePage pvPage;
+        auto* dstChk = pvPage.findChild<QCheckBox*>(QStringLiteral("folderIgnoreDstHour"));
+        auto* structChk = pvPage.findChild<QCheckBox*>(QStringLiteral("folderRulesStructured"));
+        auto* syncCombo = pvPage.findChild<QComboBox*>(QStringLiteral("folderSyncOperation"));
+        auto* prevToggle = pvPage.findChild<QPushButton*>(QStringLiteral("folderPreviewToggleButton"));
+        auto* prevPane = pvPage.findChild<QWidget*>(QStringLiteral("folderQuickPreviewPane"));
+        auto* prevLeft = pvPage.findChild<QPlainTextEdit*>(QStringLiteral("folderQuickPreviewLeft"));
+        auto* prevRight = pvPage.findChild<QPlainTextEdit*>(QStringLiteral("folderQuickPreviewRight"));
+        auto* prevClose = pvPage.findChild<QToolButton*>(QStringLiteral("folderQuickPreviewClose"));
+        auto* pvPaired = pvPage.findChild<PairedResultView*>(QStringLiteral("folderPairedResults"));
+        failures += !require(
+            dstChk && dstChk->isChecked()
+            && structChk && structChk->isChecked()
+            && syncCombo && syncCombo->currentIndex() == static_cast<int>(foldersync::UpdateLeftToRight)
+            && prevToggle && !prevToggle->isChecked()
+            && prevPane && !pvPage.isInlinePreviewVisible()
+            && prevLeft && prevRight && prevClose && pvPaired,
+            "BC5 defaults (ignoreDstHour, structured rules, UpdateLeftToRight, collapsed quick preview) must hold");
+
+        pvPage.setInputPath(false, pLeft);
+        pvPage.setInputPath(true, pRight);
+        QMetaObject::invokeMethod(&pvPage, "startCompare", Qt::DirectConnection);
+        failures += !require(QTest::qWaitFor([&]() { return !pvPage.busy(); }, 5000),
+                             "quick preview compare should finish");
+
+        if (pvPaired && prevToggle && prevLeft && prevRight && prevClose) {
+            pvPaired->selectRow(0);
+            prevToggle->click();
+            failures += !require(pvPage.isInlinePreviewVisible() && prevToggle->isChecked(),
+                                 "toolbar toggle must expand inline quick preview");
+            failures += !require(QTest::qWaitFor([&]() {
+                return prevLeft->toPlainText().contains(QStringLiteral("\"a\""))
+                    && prevRight->toPlainText().contains(QStringLiteral("3"));
+            }, 4000), "expanded inline preview must asynchronously load content via FileContentPipeline");
+            failures += !require(settingsstore::readCachedValue(
+                                     QLatin1String(settingsstore::kFolderInlinePreview), false).toBool(),
+                                 "expanding inline preview via toolbar must persist preference");
+            prevClose->click();
+            failures += !require(!pvPage.isInlinePreviewVisible()
+                                 && !prevToggle->isChecked()
+                                 && prevLeft->toPlainText().isEmpty()
+                                 && !settingsstore::readCachedValue(
+                                     QLatin1String(settingsstore::kFolderInlinePreview), true).toBool(),
+                                 "closing inline preview must collapse, clear text, and persist collapsed state");
+        }
+        settingsstore::writeCachedValue(QLatin1String(settingsstore::kFolderInlinePreview), false);
     }
 
     if (failures == 0) {

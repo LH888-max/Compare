@@ -105,6 +105,14 @@ bool addSnapshotEntries(const QString& snapshotPath,
                         FolderCompareResult* result,
                         CancelCallback shouldCancel,
                         ProgressCallback onProgress);
+bool compareFoldersStreaming(const QString& leftRoot,
+                             const QString& rightRoot,
+                             const FolderCompareOptions& options,
+                             int workerCount,
+                             CancelCallback shouldCancel,
+                             ProgressCallback onProgress,
+                             EntryBatchCallback onBatch,
+                             FolderCompareResult* result);
 
 } // namespace detail
 } // namespace foldercompare

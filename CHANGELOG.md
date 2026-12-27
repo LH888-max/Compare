@@ -4,6 +4,26 @@
 
 ---
 
+## v7.11.0（2026-12-27 · 构建号 `20261227_191500` · Tag `v7.11.0`）
+
+> 主题：**BC5 零配置全面超越、文件夹跨格式管线与边扫边看、12/12 全工作流差异地图、突破 `64 MiB` 超大文本分页虚拟画布与冷启动加速版（Batch 1–4 全量交付 + 独立对抗审查 7 P1 清零复审 GO · 173k 文件流式 JSON 峰值 WS `739 → 130.2 MiB` · 324 MP 天文原图流式比对零超时 · `>64 MiB` `QGlyphRun` 分页双栏流畅滚屏 · 首帧延迟初始化与冷启动硬预算 · 72/72 CTest · 43/43 T1 ASan · 2,197 畸形 + 68 工作流 + 21 GB 级大样本 + 52/52 DPI 实窗全绿）**
+
+- **文件夹反超 BC5 与跨格式内容管线（Batch 1：`Source/src/{text,folder,cli}/` + `Source/ui/folder/`）**：
+  - 新增统一内容提取与结构化归一化管线 `FileContentPipeline`（`filecontentpipeline.{h,cpp}`），贯通文件夹规则比对、文本比对与 CLI（`--compare-rules` / `--no-rules-structured`），自动覆盖 DOCX/PPTX/ODT/RTF/PDF 文本提取（无可提取文本的扫描 PDF 自动回退原始字节比对）、JSON/YAML/XML/TOML 结构化归一化、源码词法与外部转换器，严守 A5 隔离；
+  - 文件夹扫描升级慢盘渐进式「边扫边看」（`foldercomparer_stream.cpp` + `onBatch` 33 ms / 64 条节流与 `FolderScanCache::hasCached()` 缓存命中直出）；CLI 文件夹 JSON 报告改为流式输出（`writeFolderResultJson`），173,240 文件真实样本 `linux_large_pair` 峰值工作集由 `739 MiB` 压降至 **`130.2 MiB`**（`3.54s`）；
+  - 新增默认折叠、记忆状态、一键展开的文件夹内联快速预览栏 `FolderQuickPreviewPane`；收口 BC5 零配置默认（`ignoreDstHour=true`、`rulesStructuredNormalize=true`、同步默认安全更新右侧 `UpdateLeftToRight` + 含删除项二次量化确认）；抽薄 `foldercomparepage.h` 至 `177` 行。
+- **12/12 差异地图、BC5 零配置默认收口与 324 MP 图像流式修复（Batch 2：`Source/ui/` + `Source/src/{table,media}/` + `Source/installer/`）**：
+  - 补齐 12/12 全工作流差异地图：文本一键缩略图、三方合并缩略图、图像缩放悬浮 Navigator（`NavigatorSourceKey` 平移免重绘 + 旋转/翻转差异框同步）与三方文件夹合并右侧差异地图条；
+  - 全部 `SessionRulesDialog` 统一底部「仅当前视图 / 同时设为以后默认」（直连 `sessiondefaults`）；表格新增分隔符自动嗅探与智能表头/键列对齐（同标签切换文件自动复位推断态）；文本新增次要差异分层与空白草稿粘贴即比；
+  - 修复 `324 MP` 超高分辨率图像 `--image-compare` 超时卡死缺陷（WIC 滑窗分条流式解码 + 单遍 `<=4096×4096` 有界预览图 + 按侧独立 EXIF 旋转解码 + `>16 MP` 温和提示）；Inno Setup 新增首装可选右键菜单任务（`checkedonce`）；抽离 `ImageSessionState`、抽薄 `textcomparepage.h`、清理 `CompareWindow` 历史 QML 遗留胶水。
+- **突破 `64 MiB` 超大文本分页虚拟双栏画布（Batch 3：`Source/src/text/` + `Source/ui/text/`）**：
+  - `≤64 MiB` 保留原有成熟实时编辑与原子写盘链路零回归；`>64 MiB` 自动切入自研 `QGlyphRun` 恒定低内存分页虚拟双栏只读视图（`sharedreadfile_win` / `pagedtextindex` / `virtualtextpainter` / `virtualtextpane` / `textvirtualcoordinator`），支持 64 位偏移分页索引、`>2 MiB` 超长单行滚动块安全解码、行号、差异/行内高亮、地图条跳转、无重入竞态流式查找、选区复制、F5 同文件原位刷新、`prevSection`/`nextSection` 导航及切出/关标签秒释 OS 句柄。
+- **冷启动提速、可观测性与独立对抗审查收官（Batch 4 & Audit：`Source/ui/shell/` + `Source/compare_app/` + `Source/tests/`）**：
+  - 新增 `--profile-startup` / `--profile-startup-exit` 轻量启动探针 `StartupProfiler` 与首帧后延迟初始化队列（延迟 `QTranslator`、主页首帧前 0 次 `.bfcsession` 磁盘读取、延迟创建隐藏菜单图标，并将 `SingleInstanceIpc` 移至窗口显示前）；新增永久冷启动预算测试于 `test_perf_budgets`；抽薄 `winhandle.h` 至 `192` 行；
+  - 授权加固 `gate.ps1` 增加 `ctest --no-tests=error` 并同步 `.github/workflows/ci.yml` SHA-256；完成前置独立对抗审查，清零 7 项 P1 缺陷与 EXIF+324 MP 混比问题，复审 **GO（0 P0 / 0 P1）**。
+
+---
+
 ## v7.10.0（2026-12-26 · 构建号 `20261226_120500` · Tag `v7.10.0`）
 
 > 主题：**高性能 × 120Hz 极致流畅 × 低内存低开销架构与全交互精修版（5 批全量交付 + 两轮独立对抗审查 0 P0 / 0 P1 · 14 条热路径静态规则 69 → 0 违规清零并接入 `lint_diff`/pre-commit · `HexViewPainter` `QGlyphRun` 批绘 `1.05 ms/帧` · 4K `800%` 图像卷帘 `0.509 ms/帧` · 20k 差异概览条 `0.013 ms/帧` · 50k 高差异文本滚动 `1.628 ms/帧` · 12 页防闪白原位重比与统一交互闭环 · 新增永久性 `test_perf_budgets` & `test_ux_contracts` 套件 · 72/72 CTest 全绿）**

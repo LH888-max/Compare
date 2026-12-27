@@ -59,6 +59,7 @@ QJsonObject mediaResultJson(const mediacompare::MediaCompareResult& result);
 QJsonObject registryResultJson(const registrycompare::RegistryCompareResult& result);
 bool folderResultEqual(const foldercompare::FolderCompareResult& result);
 QJsonObject folderResultJson(const foldercompare::FolderCompareResult& result);
+void writeFolderResultJson(QTextStream* output, const foldercompare::FolderCompareResult& result);
 QJsonObject imageResultJson(const imagecompare::ImageCompareResult& result);
 bool saveDifferenceImage(const QString& path, const QImage& image, QString* error);
 void writeJson(QTextStream* output, const QJsonObject& value);

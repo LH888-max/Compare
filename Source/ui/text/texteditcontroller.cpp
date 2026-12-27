@@ -46,8 +46,10 @@ TextEditController::TextEditController(TextPreviewEdit* leftPreview,
 
 bool TextEditController::hasInlineChanges() const
 {
-    return inlineEditing_
-        && (leftPreview_->document()->isModified() || rightPreview_->document()->isModified());
+    if (!inlineEditing_) return false;
+    const bool leftDirty = !inlineLeftSnapshot_.path.isEmpty() && leftPreview_->document()->isModified();
+    const bool rightDirty = !inlineRightSnapshot_.path.isEmpty() && rightPreview_->document()->isModified();
+    return leftDirty || rightDirty;
 }
 
 void TextEditController::swapSides()

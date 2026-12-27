@@ -39,6 +39,13 @@ QRgb renderDiffPixel(QRgb pixelA,
                      const PixelDiffEval& eval,
                      const ImageCompareOptions& options);
 
+QImage allocateBoundedPreview(int fullW, int fullH);
+void blitStripToBoundedPreview(const QImage& strip,
+                               int stripY0,
+                               int fullW,
+                               int fullH,
+                               QImage* preview);
+
 } // namespace detail
 } // namespace imagecompare
 

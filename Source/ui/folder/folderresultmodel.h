@@ -102,7 +102,7 @@ private:
     int filter_;
     QString quickFilter_;
     qint64 timestampToleranceMs_ = 2000;
-    bool ignoreDstHour_ = false;
+    bool ignoreDstHour_ = true;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
     bool structured_;

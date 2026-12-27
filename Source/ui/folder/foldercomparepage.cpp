@@ -1,10 +1,12 @@
 #include "foldercomparepage.h"
+#include "foldercomparepage_ui.h"
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "folderactionexecutor.h"
 #include "folderfilterbar.h"
 #include "folderincremental.h"
+#include "folderquickpreviewpane.h"
 #include "folderresultmodel.h"
 #include "foldersessioncodec.h"
 #include "foldersyncpanel.h"
@@ -14,6 +16,7 @@
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
+#include "settingsstore.h"
 #include "toggleswitch.h"
 
 #include <QAbstractItemDelegate>
@@ -42,6 +45,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
@@ -68,121 +72,124 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
       actions_(new FolderActionExecutor(this)),
       menuBuilder_(new FolderContextMenuBuilder(this)),
       session_(new FolderSessionCodec(this)),
-      leftEdit_(new QLineEdit(this)),
-      rightEdit_(new QLineEdit(this)),
-      includeEdit_(new QLineEdit(text("*"), this)),
-      excludeEdit_(new QLineEdit(this)),
-      leftButton_(new QPushButton(text("浏览..."), this)),
-      rightButton_(new QPushButton(text("浏览..."), this)),
-      exactCheck_(new ToggleSwitch(text("精确比较文件内容"), this)),
-      hiddenCheck_(new ToggleSwitch(text("包含隐藏文件"), this)),
-      emptyDirsCheck_(new ToggleSwitch(text("比较空目录"), this)),
-      ignoreFolderStructureCheck_(new ToggleSwitch(text("忽略文件夹结构（按文件名扁平对比）"), this)),
-      modifiedTimeCheck_(new ToggleSwitch(text("比较修改时间"), this)),
-      ignoreDstCheck_(new ToggleSwitch(text("忽略夏令时 1 小时时差"), this)),
-      rulesCompareCheck_(new ToggleSwitch(text("按文本规则比较内容"), this)),
-      rulesIgnoreWsCheck_(new ToggleSwitch(text("忽略空白"), this)),
-      rulesIgnoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)),
-      rulesIgnoreEolCheck_(new ToggleSwitch(text("忽略行尾"), this)),
-      rulesIgnoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
-      rulesStructuredCheck_(new ToggleSwitch(text("规范化 JSON/XML/INI"), this)),
-      rulesIgnoreRegexEdit_(new QLineEdit(this)),
-      expandArchivesCheck_(new ToggleSwitch(text("原地展开归档（.zip / .tar / .7z / .rar）"), this)),
-      compareAttributesCheck_(new ToggleSwitch(text("比较 NTFS 属性 (R/H/S/A)"), this)),
-      compareSymlinksCheck_(new ToggleSwitch(text("比对符号链接与联接目标"), this)),
-      compareFileVersionsCheck_(new ToggleSwitch(text("比较 PE 文件版本 (.exe/.dll)"), this)),
-      modifiedTimeToleranceSpin_(new QSpinBox(this)),
-      filterBar_(new FolderFilterBar(this)),
-      quickFilterEdit_(filterBar_->lineEdit()),
-      startButton_(new QPushButton(text("重新比较"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      filterCombo_(new QComboBox(this)),
-      exportButton_(new QPushButton(text("导出"), this)),
-      copyToLeftButton_(new QPushButton(text("复制到左侧"), this)),
-      copyToRightButton_(new QPushButton(text("复制到右侧"), this)),
-      moveToLeftButton_(new QPushButton(text("移动到左侧"), this)),
-      moveToRightButton_(new QPushButton(text("移动到右侧"), this)),
-      deleteLeftButton_(new QPushButton(text("删除左侧"), this)),
-      deleteRightButton_(new QPushButton(text("删除右侧"), this)),
-      renameLeftButton_(new QPushButton(text("重命名左侧"), this)),
-      renameRightButton_(new QPushButton(text("重命名右侧"), this)),
-      touchButton_(new QPushButton(text("修改时间..."), this)),
-      pauseOperationsButton_(new QPushButton(text("暂停操作"), this)),
-      retryOperationsButton_(new QPushButton(text("重试失败项"), this)),
-      resumeOperationsButton_(new QPushButton(text("恢复未完成任务"), this)),
-      discardRecoveryButton_(new QPushButton(text("放弃恢复"), this)),
-      syncButton_(new QPushButton(text("文件夹同步"), this)),
-      allButton_(new QPushButton(text("全部"), this)),
-      differencesButton_(new QPushButton(text("差异"), this)),
-      sameButton_(new QPushButton(text("相同"), this)),
-      structureButton_(new QPushButton(text("结构"), this)),
-      filtersButton_(new QPushButton(text("过滤"), this)),
-      expandButton_(new QPushButton(text("展开"), this)),
-      collapseButton_(new QPushButton(text("折叠"), this)),
-      refreshButton_(new QPushButton(text("刷新"), this)),
-      logView_(new QPlainTextEdit(this)),
-      advancedButton_(new QToolButton(this)),
-      advancedWidget_(new QWidget(this)),
-      pairedResults_(new PairedResultView(this)),
+      ui_(std::make_unique<FolderComparePageUi>()),
       compareTaskHost_(new comparetask::AsyncTaskHost(this))
 {
+    ui_->leftEdit = new QLineEdit(this);
+    ui_->rightEdit = new QLineEdit(this);
+    ui_->includeEdit = new QLineEdit(text("*"), this);
+    ui_->excludeEdit = new QLineEdit(this);
+    ui_->leftButton = new QPushButton(text("浏览..."), this);
+    ui_->rightButton = new QPushButton(text("浏览..."), this);
+    ui_->exactCheck = new ToggleSwitch(text("精确比较文件内容"), this);
+    ui_->hiddenCheck = new ToggleSwitch(text("包含隐藏文件"), this);
+    ui_->emptyDirsCheck = new ToggleSwitch(text("比较空目录"), this);
+    ui_->ignoreFolderStructureCheck = new ToggleSwitch(text("忽略文件夹结构（按文件名扁平对比）"), this);
+    ui_->modifiedTimeCheck = new ToggleSwitch(text("比较修改时间"), this);
+    ui_->ignoreDstCheck = new ToggleSwitch(text("忽略夏令时 1 小时时差"), this);
+    ui_->rulesCompareCheck = new ToggleSwitch(text("按文本规则比较内容"), this);
+    ui_->rulesIgnoreWsCheck = new ToggleSwitch(text("忽略空白"), this);
+    ui_->rulesIgnoreCaseCheck = new ToggleSwitch(text("忽略大小写"), this);
+    ui_->rulesIgnoreEolCheck = new ToggleSwitch(text("忽略行尾"), this);
+    ui_->rulesIgnoreCommentsCheck = new ToggleSwitch(text("忽略注释"), this);
+    ui_->rulesStructuredCheck = new ToggleSwitch(text("结构化归一化（JSON/YAML/XML/TOML/INI）"), this);
+    ui_->rulesIgnoreRegexEdit = new QLineEdit(this);
+    ui_->expandArchivesCheck = new ToggleSwitch(text("原地展开归档（.zip / .tar / .7z / .rar）"), this);
+    ui_->compareAttributesCheck = new ToggleSwitch(text("比较 NTFS 属性 (R/H/S/A)"), this);
+    ui_->compareSymlinksCheck = new ToggleSwitch(text("比对符号链接与联接目标"), this);
+    ui_->compareFileVersionsCheck = new ToggleSwitch(text("比较 PE 文件版本 (.exe/.dll)"), this);
+    ui_->modifiedTimeToleranceSpin = new QSpinBox(this);
+    ui_->filterBar = new FolderFilterBar(this);
+    ui_->quickFilterEdit = ui_->filterBar->lineEdit();
+    ui_->startButton = new QPushButton(text("重新比较"), this);
+    ui_->cancelButton = new QPushButton(text("取消"), this);
+    ui_->filterCombo = new QComboBox(this);
+    ui_->exportButton = new QPushButton(text("导出"), this);
+    ui_->copyToLeftButton = new QPushButton(text("复制到左侧"), this);
+    ui_->copyToRightButton = new QPushButton(text("复制到右侧"), this);
+    ui_->moveToLeftButton = new QPushButton(text("移动到左侧"), this);
+    ui_->moveToRightButton = new QPushButton(text("移动到右侧"), this);
+    ui_->deleteLeftButton = new QPushButton(text("删除左侧"), this);
+    ui_->deleteRightButton = new QPushButton(text("删除右侧"), this);
+    ui_->renameLeftButton = new QPushButton(text("重命名左侧"), this);
+    ui_->renameRightButton = new QPushButton(text("重命名右侧"), this);
+    ui_->touchButton = new QPushButton(text("修改时间..."), this);
+    ui_->pauseOperationsButton = new QPushButton(text("暂停操作"), this);
+    ui_->retryOperationsButton = new QPushButton(text("重试失败项"), this);
+    ui_->resumeOperationsButton = new QPushButton(text("恢复未完成任务"), this);
+    ui_->discardRecoveryButton = new QPushButton(text("放弃恢复"), this);
+    ui_->syncButton = new QPushButton(text("文件夹同步"), this);
+    ui_->allButton = new QPushButton(text("全部"), this);
+    ui_->differencesButton = new QPushButton(text("差异"), this);
+    ui_->sameButton = new QPushButton(text("相同"), this);
+    ui_->structureButton = new QPushButton(text("结构"), this);
+    ui_->contentCompareButton = new QPushButton(text("内容比对"), this);
+    ui_->previewToggleButton = new QPushButton(text("快速预览"), this);
+    ui_->filtersButton = new QPushButton(text("过滤"), this);
+    ui_->expandButton = new QPushButton(text("展开"), this);
+    ui_->collapseButton = new QPushButton(text("折叠"), this);
+    ui_->refreshButton = new QPushButton(text("刷新"), this);
+    ui_->logView = new QPlainTextEdit(this);
+    ui_->advancedButton = new QToolButton(this);
+    ui_->advancedWidget = new QWidget(this);
+    ui_->pairedResults = new PairedResultView(this);
+
     auto* sessionStatusBar = new workflowux::ShellStatus(text("请选择左右两个文件夹。"), this, false);
-    progressBar_ = sessionStatusBar->progressBar();
-    statusLabel_ = sessionStatusBar->messageLabel();
+    ui_->progressBar = sessionStatusBar->progressBar();
+    ui_->statusLabel = sessionStatusBar->messageLabel();
     qRegisterMetaType<QVector<foldercompare::FolderEntry>>("QVector<foldercompare::FolderEntry>");
     setWindowTitle(text("递归文件夹比较"));
     resize(1080, 700);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
 
-    contentCompareButton_ = new QPushButton(text("内容比对"), this);
     const auto lc = foldercomparewidgets::LayoutControls{
-        this, leftEdit_, rightEdit_, leftButton_, rightButton_, filterBar_, advancedWidget_,
-        includeEdit_, excludeEdit_, exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
-        modifiedTimeToleranceSpin_, ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
-        rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_, rulesStructuredCheck_,
-        rulesIgnoreRegexEdit_, expandArchivesCheck_, compareAttributesCheck_,
-        compareSymlinksCheck_, compareFileVersionsCheck_, nullptr, nullptr, startButton_, cancelButton_,
-        allButton_, differencesButton_, sameButton_, structureButton_, contentCompareButton_,
-        advancedButton_, filtersButton_, expandButton_, collapseButton_, refreshButton_,
-        exportButton_, copyToLeftButton_, copyToRightButton_, syncButton_, pairedResults_,
-        filterCombo_, logView_, statusLabel_, moveToLeftButton_, moveToRightButton_,
-        deleteLeftButton_, deleteRightButton_, renameLeftButton_, renameRightButton_,
-        touchButton_, pauseOperationsButton_, retryOperationsButton_, resumeOperationsButton_,
-        discardRecoveryButton_
+        this, ui_->leftEdit, ui_->rightEdit, ui_->leftButton, ui_->rightButton, ui_->filterBar, ui_->advancedWidget,
+        ui_->includeEdit, ui_->excludeEdit, ui_->exactCheck, ui_->hiddenCheck, ui_->emptyDirsCheck, ui_->modifiedTimeCheck,
+        ui_->modifiedTimeToleranceSpin, ui_->ignoreDstCheck, ui_->rulesCompareCheck, ui_->rulesIgnoreWsCheck,
+        ui_->rulesIgnoreCaseCheck, ui_->rulesIgnoreEolCheck, ui_->rulesIgnoreCommentsCheck, ui_->rulesStructuredCheck,
+        ui_->rulesIgnoreRegexEdit, ui_->expandArchivesCheck, ui_->compareAttributesCheck,
+        ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, nullptr, nullptr, ui_->startButton, ui_->cancelButton,
+        ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
+        ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton, ui_->refreshButton,
+        ui_->exportButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton, ui_->pairedResults,
+        ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
+        ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
+        ui_->touchButton, ui_->pauseOperationsButton, ui_->retryOperationsButton, ui_->resumeOperationsButton,
+        ui_->discardRecoveryButton
     };
     foldercomparewidgets::configureControlDefaults(lc);
-    table_ = pairedResults_->leftView();
-    progressBar_->setRange(0, 1000);
-    progressBar_->setValue(0);
+    ui_->table = ui_->pairedResults->leftView();
+    ui_->progressBar->setRange(0, 1000);
+    ui_->progressBar->setValue(0);
 
-    logToggleButton_ = new QToolButton(this);
-    logToggleButton_->setObjectName(QStringLiteral("folderLogToggle"));
-    logToggleButton_->setCheckable(true);
-    logToggleButton_->setAutoRaise(true);
-    logToggleButton_->setProperty("statusBarControl", true);
-    logToggleButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    logToggleButton_->setIconSize(QSize(11, 11));
-    logToggleButton_->setIcon(apptheme::icon(apptheme::IconId::ChevronRight));
-    logToggleButton_->setText(text("日志 (0)"));
-    logToggleButton_->setToolTip(text("展开或收起底部操作日志抽屉"));
-    sessionStatusBar->addIndicator(logToggleButton_);
+    ui_->logToggleButton = new QToolButton(this);
+    ui_->logToggleButton->setObjectName(QStringLiteral("folderLogToggle"));
+    ui_->logToggleButton->setCheckable(true);
+    ui_->logToggleButton->setAutoRaise(true);
+    ui_->logToggleButton->setProperty("statusBarControl", true);
+    ui_->logToggleButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    ui_->logToggleButton->setIconSize(QSize(11, 11));
+    ui_->logToggleButton->setIcon(apptheme::icon(apptheme::IconId::ChevronRight));
+    ui_->logToggleButton->setText(text("日志 (0)"));
+    ui_->logToggleButton->setToolTip(text("展开或收起底部操作日志抽屉"));
+    sessionStatusBar->addIndicator(ui_->logToggleButton);
     const auto updateLogToggle = [this]() {
-        const int count = logView_->document()->isEmpty() ? 0 : logView_->document()->blockCount();
-        const bool open = logView_->isVisible();
-        logToggleButton_->setChecked(open);
-        logToggleButton_->setIcon(apptheme::icon(open ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight));
-        logToggleButton_->setText(text("日志 (%1)").arg(count));
+        const int count = ui_->logView->document()->isEmpty() ? 0 : ui_->logView->document()->blockCount();
+        const bool open = ui_->logView->isVisible();
+        ui_->logToggleButton->setChecked(open);
+        ui_->logToggleButton->setIcon(apptheme::icon(open ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight));
+        ui_->logToggleButton->setText(text("日志 (%1)").arg(count));
     };
-    connect(logToggleButton_, &QToolButton::toggled, this, [this, updateLogToggle](bool checked) {
-        logView_->setVisible(checked);
+    connect(ui_->logToggleButton, &QToolButton::toggled, this, [this, updateLogToggle](bool checked) {
+        ui_->logView->setVisible(checked);
         updateLogToggle();
     });
-    connect(logView_, &QPlainTextEdit::textChanged, this, updateLogToggle);
+    connect(ui_->logView, &QPlainTextEdit::textChanged, this, updateLogToggle);
 
-    model_ = tree_->model();
+    ui_->model = tree_->model();
     QPointer<FolderComparePage> self(this);
-    model_->setInlineRenameHandler([self](int entryIndex, bool onRight, const QString& newName) {
+    ui_->model->setInlineRenameHandler([self](int entryIndex, bool onRight, const QString& newName) {
         if (!self) return;
         QMetaObject::invokeMethod(
             self,
@@ -191,53 +198,62 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
             },
             Qt::QueuedConnection);
     });
-    pairedResults_->setModel(model_);
-    pairedResults_->setVisibleColumns({0, 1, 2, 4}, {1, 3, 5});
+    ui_->pairedResults->setModel(ui_->model);
+    ui_->pairedResults->setVisibleColumns({0, 1, 2, 4}, {1, 3, 5});
 
-    statusSpine_ = new FolderStatusSpine(pairedResults_, this);
-    statusSpine_->setContextMenuCallback([this](int row, const QPoint& globalPos) {
-        QMenu menu(statusSpine_);
+    ui_->statusSpine = new FolderStatusSpine(ui_->pairedResults, this);
+    ui_->statusSpine->setContextMenuCallback([this](int row, const QPoint& globalPos) {
+        QMenu menu(ui_->statusSpine);
         populateContextMenu(menu, row, 1);
         if (!menu.actions().isEmpty()) menu.exec(globalPos);
     });
-    pairedResults_->setCenterWidget(statusSpine_);
-    statusSpine_->bindModel();
+    ui_->pairedResults->setCenterWidget(ui_->statusSpine);
+    ui_->statusSpine->bindModel();
 
-    breadcrumbBar_ = new FolderBreadcrumbBar(this);
-    connect(breadcrumbBar_, &FolderBreadcrumbBar::upRequested, this, &FolderComparePage::navigateParentBase);
-    connect(breadcrumbBar_, &FolderBreadcrumbBar::levelSelected, this, &FolderComparePage::navigateToBaseLevel);
+    ui_->breadcrumbBar = new FolderBreadcrumbBar(this);
+    connect(ui_->breadcrumbBar, &FolderBreadcrumbBar::upRequested, this, &FolderComparePage::navigateParentBase);
+    connect(ui_->breadcrumbBar, &FolderBreadcrumbBar::levelSelected, this, &FolderComparePage::navigateToBaseLevel);
 
     streamRefreshTimer_ = new QTimer(this);
     streamRefreshTimer_->setSingleShot(true);
-    streamRefreshTimer_->setInterval(100);
+    streamRefreshTimer_->setInterval(33);
     connect(streamRefreshTimer_, &QTimer::timeout, this, &FolderComparePage::flushStreamingRefresh);
-    for (QTableView* view : {table_, pairedResults_->rightView()}) {
+    for (QTableView* view : {ui_->table, ui_->pairedResults->rightView()}) {
         if (auto* del = view->itemDelegate()) {
             connect(del, &QAbstractItemDelegate::closeEditor, this, [this]() {
-                if (model_) model_->disarmInlineEdit();
+                if (ui_->model) ui_->model->disarmInlineEdit();
             });
         }
     }
 
-    syncPanel_ = new FolderSyncPanel(menus.session.isEmpty(), this);
+    ui_->syncPanel = new FolderSyncPanel(menus.session.isEmpty(), this);
     QWidget* pathContent = foldercomparewidgets::buildPathBar(lc);
     foldercomparewidgets::LayoutControls advLc = lc;
-    ignoreFolderStructureCheck_->setObjectName(QStringLiteral("folderIgnoreStructureCheck"));
-    advLc.ignoreFolderStructureCheck = ignoreFolderStructureCheck_;
+    ui_->ignoreFolderStructureCheck->setObjectName(QStringLiteral("folderIgnoreStructureCheck"));
+    advLc.ignoreFolderStructureCheck = ui_->ignoreFolderStructureCheck;
     QWidget* sessionAdvancedRow = foldercomparewidgets::buildAdvancedPanel(advLc);
-    alignOverridesButton_ = advLc.alignOverridesButton;
-    advancedFiltersButton_ = advLc.advancedFiltersButton;
-    rulesDialog_ = advLc.rulesDialog;
-    connect(alignOverridesButton_, &QPushButton::clicked, this, [this]() {
+    ui_->alignOverridesButton = advLc.alignOverridesButton;
+    ui_->advancedFiltersButton = advLc.advancedFiltersButton;
+    ui_->rulesDialog = advLc.rulesDialog;
+    connect(ui_->alignOverridesButton, &QPushButton::clicked, this, [this]() {
         if (session_->editAlignmentOverrides(busy())) {
             emit inputsChanged();
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
         }
     });
-    connect(advancedFiltersButton_, &QPushButton::clicked, this, [this]() { editAdvancedFilters(); });
+    connect(ui_->advancedFiltersButton, &QPushButton::clicked, this, [this]() { editAdvancedFilters(); });
     foldercomparewidgets::applyToolbarIcons(lc);
     auto* controls = foldercomparewidgets::buildCommandBar(lc);
-    foldercomparewidgets::configurePairedTableViews(pairedResults_);
+    foldercomparewidgets::configurePairedTableViews(ui_->pairedResults);
+
+    ui_->previewPane = new FolderQuickPreviewPane(this);
+    ui_->mainSplitter = new QSplitter(Qt::Vertical, this);
+    ui_->mainSplitter->setObjectName(QStringLiteral("folderMainSplitter"));
+    ui_->mainSplitter->setChildrenCollapsible(false);
+    ui_->mainSplitter->addWidget(ui_->pairedResults);
+    ui_->mainSplitter->addWidget(ui_->previewPane);
+    ui_->mainSplitter->setStretchFactor(0, 3);
+    ui_->mainSplitter->setStretchFactor(1, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathContent, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -246,10 +262,10 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     auto* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(breadcrumbBar_);
-    sessionContentLayout->addWidget(syncPanel_);
-    sessionContentLayout->addWidget(pairedResults_);
-    sessionContentLayout->addWidget(logView_);
+    sessionContentLayout->addWidget(ui_->breadcrumbBar);
+    sessionContentLayout->addWidget(ui_->syncPanel);
+    sessionContentLayout->addWidget(ui_->mainSplitter, 1);
+    sessionContentLayout->addWidget(ui_->logView);
 
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
     auto* layout = new QVBoxLayout(this);
@@ -257,13 +273,13 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     layout->setSpacing(0);
 
     const FolderShellControls sc{
-        leftButton_, rightButton_, startButton_, cancelButton_, exportButton_,
-        copyToLeftButton_, copyToRightButton_, moveToLeftButton_, moveToRightButton_,
-        deleteLeftButton_, deleteRightButton_, renameLeftButton_, renameRightButton_,
-        touchButton_, allButton_, differencesButton_, sameButton_, structureButton_,
-        expandButton_, collapseButton_, refreshButton_, filtersButton_, advancedButton_,
-        syncButton_, pauseOperationsButton_, retryOperationsButton_, resumeOperationsButton_,
-        discardRecoveryButton_, filterCombo_
+        ui_->leftButton, ui_->rightButton, ui_->startButton, ui_->cancelButton, ui_->exportButton,
+        ui_->copyToLeftButton, ui_->copyToRightButton, ui_->moveToLeftButton, ui_->moveToRightButton,
+        ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
+        ui_->touchButton, ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton,
+        ui_->expandButton, ui_->collapseButton, ui_->refreshButton, ui_->filtersButton, ui_->advancedButton,
+        ui_->syncButton, ui_->pauseOperationsButton, ui_->retryOperationsButton, ui_->resumeOperationsButton,
+        ui_->discardRecoveryButton, ui_->filterCombo
     };
 
     FolderShellCallbacks scb;
@@ -291,19 +307,19 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     layout->addWidget(shell, 1);
 
     FolderTreeWidgets tw;
-    tw.pairedResults = pairedResults_;
-    tw.table = table_;
-    tw.filterCombo = filterCombo_;
-    tw.breadcrumbBar = breadcrumbBar_;
-    tw.statusSpine = statusSpine_;
-    tw.statusLabel = statusLabel_;
-    tw.logView = logView_;
-    tw.excludeEdit = excludeEdit_;
-    tw.syncPanel = syncPanel_;
+    tw.pairedResults = ui_->pairedResults;
+    tw.table = ui_->table;
+    tw.filterCombo = ui_->filterCombo;
+    tw.breadcrumbBar = ui_->breadcrumbBar;
+    tw.statusSpine = ui_->statusSpine;
+    tw.statusLabel = ui_->statusLabel;
+    tw.logView = ui_->logView;
+    tw.excludeEdit = ui_->excludeEdit;
+    tw.syncPanel = ui_->syncPanel;
     for (int i = 0; i < 3; ++i) tw.filterActions[i] = menuRefs_.filterActions[i];
     tree_->attachWidgets(tw);
     connect(tree_, &FolderTreeController::copyButtonsUpdateRequested, this, &FolderComparePage::updateCopyButtons);
-    auto* copyTsvSc = new QShortcut(QKeySequence::Copy, pairedResults_);
+    auto* copyTsvSc = new QShortcut(QKeySequence::Copy, ui_->pairedResults);
     copyTsvSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(copyTsvSc, &QShortcut::activated, this, [this]() {
         const QVector<int> sel = tree_->selectedIndices();
@@ -327,26 +343,26 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     });
 
     FolderSessionWidgets sw{
-        this, leftEdit_, rightEdit_, includeEdit_, excludeEdit_, exactCheck_, hiddenCheck_,
-        emptyDirsCheck_, modifiedTimeCheck_, ignoreDstCheck_, rulesCompareCheck_,
-        rulesIgnoreWsCheck_, rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
-        rulesStructuredCheck_, rulesIgnoreRegexEdit_, expandArchivesCheck_,
-        compareAttributesCheck_, compareSymlinksCheck_, compareFileVersionsCheck_,
-        modifiedTimeToleranceSpin_, quickFilterEdit_, syncPanel_, alignOverridesButton_,
-        advancedFiltersButton_, progressBar_, statusLabel_, ignoreFolderStructureCheck_
+        this, ui_->leftEdit, ui_->rightEdit, ui_->includeEdit, ui_->excludeEdit, ui_->exactCheck, ui_->hiddenCheck,
+        ui_->emptyDirsCheck, ui_->modifiedTimeCheck, ui_->ignoreDstCheck, ui_->rulesCompareCheck,
+        ui_->rulesIgnoreWsCheck, ui_->rulesIgnoreCaseCheck, ui_->rulesIgnoreEolCheck, ui_->rulesIgnoreCommentsCheck,
+        ui_->rulesStructuredCheck, ui_->rulesIgnoreRegexEdit, ui_->expandArchivesCheck,
+        ui_->compareAttributesCheck, ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck,
+        ui_->modifiedTimeToleranceSpin, ui_->quickFilterEdit, ui_->syncPanel, ui_->alignOverridesButton,
+        ui_->advancedFiltersButton, ui_->progressBar, ui_->statusLabel, ui_->ignoreFolderStructureCheck
     };
     session_->attachWidgets(sw);
 
     FolderActionContext ac;
     ac.hostWidget = this;
-    ac.pairedResults = pairedResults_;
-    ac.progressBar = progressBar_;
-    ac.statusLabel = statusLabel_;
-    ac.logView = logView_;
-    ac.pauseButton = pauseOperationsButton_;
-    ac.retryButton = retryOperationsButton_;
-    ac.resumeButton = resumeOperationsButton_;
-    ac.discardButton = discardRecoveryButton_;
+    ac.pairedResults = ui_->pairedResults;
+    ac.progressBar = ui_->progressBar;
+    ac.statusLabel = ui_->statusLabel;
+    ac.logView = ui_->logView;
+    ac.pauseButton = ui_->pauseOperationsButton;
+    ac.retryButton = ui_->retryOperationsButton;
+    ac.resumeButton = ui_->resumeOperationsButton;
+    ac.discardButton = ui_->discardRecoveryButton;
     ac.tree = tree_;
     ac.isBusy = [this]() { return busy(); };
     ac.setRunning = [this](bool r) { setRunning(r); };
@@ -357,18 +373,18 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ac.alignmentOverridesEmpty = [this]() { return session_->alignmentOverrides().isEmpty(); };
     actions_->attachContext(ac);
 
-    for (auto* edit : {leftEdit_, rightEdit_, includeEdit_, excludeEdit_, rulesIgnoreRegexEdit_})
+    for (auto* edit : {ui_->leftEdit, ui_->rightEdit, ui_->includeEdit, ui_->excludeEdit, ui_->rulesIgnoreRegexEdit})
         connect(edit, &QLineEdit::textChanged, this, &FolderComparePage::inputsChanged);
-    for (auto* edit : {includeEdit_, excludeEdit_, rulesIgnoreRegexEdit_}) {
+    for (auto* edit : {ui_->includeEdit, ui_->excludeEdit, ui_->rulesIgnoreRegexEdit}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
         });
     }
-    for (auto* box : {exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
-                      ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
-                      rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_,
-                      rulesStructuredCheck_, expandArchivesCheck_, compareAttributesCheck_,
-                      compareSymlinksCheck_, compareFileVersionsCheck_}) {
+    for (auto* box : {ui_->exactCheck, ui_->hiddenCheck, ui_->emptyDirsCheck, ui_->modifiedTimeCheck,
+                      ui_->ignoreDstCheck, ui_->rulesCompareCheck, ui_->rulesIgnoreWsCheck,
+                      ui_->rulesIgnoreCaseCheck, ui_->rulesIgnoreEolCheck, ui_->rulesIgnoreCommentsCheck,
+                      ui_->rulesStructuredCheck, ui_->expandArchivesCheck, ui_->compareAttributesCheck,
+                      ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck}) {
         connect(box, &QCheckBox::toggled, this, [this](bool) {
             emit inputsChanged();
             if (!busy() && !tree_->entries().isEmpty()
@@ -377,15 +393,15 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
             }
         });
     }
-    connect(ignoreFolderStructureCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(ui_->ignoreFolderStructureCheck, &QCheckBox::toggled, this, [this](bool checked) {
         if (menuRefs_.ignoreStructureAction && menuRefs_.ignoreStructureAction->isChecked() != checked) {
             QSignalBlocker b(menuRefs_.ignoreStructureAction);
             menuRefs_.ignoreStructureAction->setChecked(checked);
         }
-        if (checked && structureButton_ && structureButton_->isChecked()) {
-            structureButton_->setChecked(false);
-        } else if (!checked && structureButton_ && !structureButton_->isChecked()) {
-            structureButton_->setChecked(true);
+        if (checked && ui_->structureButton && ui_->structureButton->isChecked()) {
+            ui_->structureButton->setChecked(false);
+        } else if (!checked && ui_->structureButton && !ui_->structureButton->isChecked()) {
+            ui_->structureButton->setChecked(true);
         }
         emit inputsChanged();
         if (!busy() && !tree_->entries().isEmpty()
@@ -393,118 +409,118 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
             reapplyFiltersFromCache();
         }
     });
-    connect(rulesCompareCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(ui_->rulesCompareCheck, &QCheckBox::toggled, this, [this](bool checked) {
         const bool enableSub = checked && !busy();
-        for (QCheckBox* sub : {rulesIgnoreWsCheck_, rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_,
-                               rulesIgnoreCommentsCheck_, rulesStructuredCheck_}) {
+        for (QCheckBox* sub : {ui_->rulesIgnoreWsCheck, ui_->rulesIgnoreCaseCheck, ui_->rulesIgnoreEolCheck,
+                               ui_->rulesIgnoreCommentsCheck, ui_->rulesStructuredCheck}) {
             if (sub) sub->setEnabled(enableSub);
         }
-        if (rulesIgnoreRegexEdit_) rulesIgnoreRegexEdit_->setEnabled(enableSub);
+        if (ui_->rulesIgnoreRegexEdit) ui_->rulesIgnoreRegexEdit->setEnabled(enableSub);
     });
-    connect(syncPanel_, &FolderSyncPanel::settingsChanged, this, &FolderComparePage::inputsChanged);
-    connect(syncPanel_, &FolderSyncPanel::overridesChanged, this,
+    connect(ui_->syncPanel, &FolderSyncPanel::settingsChanged, this, &FolderComparePage::inputsChanged);
+    connect(ui_->syncPanel, &FolderSyncPanel::overridesChanged, this,
             [this](const QHash<QString, foldersync::SyncAction>& overrides) {
-        model_->setSyncOverrides(overrides);
-        if (statusSpine_) statusSpine_->update();
+        ui_->model->setSyncOverrides(overrides);
+        if (ui_->statusSpine) ui_->statusSpine->update();
     });
-    connect(syncPanel_, &FolderSyncPanel::previewAccepted, this, [this](int count) {
-        logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                  + text("已接受同步预览：%1 个文件。").arg(count));
+    connect(ui_->syncPanel, &FolderSyncPanel::previewAccepted, this, [this](int count) {
+        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                                      + text("已接受同步预览：%1 个文件。").arg(count));
     });
-    connect(syncPanel_, &FolderSyncPanel::previewCanceled, this, [this]() {
-        statusLabel_->setText(text("同步预览已取消，未修改任何文件。"));
-        logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                  + text("同步预览已取消。"));
+    connect(ui_->syncPanel, &FolderSyncPanel::previewCanceled, this, [this]() {
+        ui_->statusLabel->setText(text("同步预览已取消，未修改任何文件。"));
+        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                                      + text("同步预览已取消。"));
     });
-    connect(syncPanel_, &FolderSyncPanel::executeRequested, this,
+    connect(ui_->syncPanel, &FolderSyncPanel::executeRequested, this,
             [this](const folderoperation::Plan& plan, bool persistSyncState) {
         if (busy() || plan.operations.isEmpty()) return;
-        logView_->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                  + text("开始执行同步预览：%1 个文件。").arg(plan.operations.size()));
+        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
+                                      + text("开始执行同步预览：%1 个文件。").arg(plan.operations.size()));
         actions_->startOperationPlan(plan, QString(), false, true, persistSyncState);
     });
-    connect(modifiedTimeToleranceSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
-        model_->setTimestampToleranceMs(syncToleranceMs());
-        if (statusSpine_) statusSpine_->update();
-        if (syncPanel_->isVisible()) updateSyncPreview();
+    connect(ui_->modifiedTimeToleranceSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+        ui_->model->setTimestampToleranceMs(syncToleranceMs());
+        if (ui_->statusSpine) ui_->statusSpine->update();
+        if (ui_->syncPanel->isVisible()) updateSyncPreview();
         emit inputsChanged();
     });
-    connect(filterBar_, &FolderFilterBar::filterTextChanged, this, [this](const QString& pattern) {
-        model_->setQuickFilter(pattern);
-        pairedResults_->refreshNavigation();
+    connect(ui_->filterBar, &FolderFilterBar::filterTextChanged, this, [this](const QString& pattern) {
+        ui_->model->setQuickFilter(pattern);
+        ui_->pairedResults->refreshNavigation();
         if (!tree_->entries().isEmpty()) {
-            statusLabel_->setText(text("当前显示 %1 / %2 个结果。")
-                                      .arg(model_->visibleFileCount()).arg(tree_->entries().size()));
+            ui_->statusLabel->setText(text("当前显示 %1 / %2 个结果。")
+                                          .arg(ui_->model->visibleFileCount()).arg(tree_->entries().size()));
         }
     });
-    connect(filterBar_, &FolderFilterBar::excludePresetRequested, this, [this](const QString& preset) {
+    connect(ui_->filterBar, &FolderFilterBar::excludePresetRequested, this, [this](const QString& preset) {
         if (busy()) return;
-        excludeEdit_->setText(preset);
+        ui_->excludeEdit->setText(preset);
         if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
     });
-    connect(filterBar_, &FolderFilterBar::includePresetRequested, this, [this](const QString& preset) {
+    connect(ui_->filterBar, &FolderFilterBar::includePresetRequested, this, [this](const QString& preset) {
         if (busy()) return;
-        includeEdit_->setText(preset);
+        ui_->includeEdit->setText(preset);
         if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
     });
-    connect(filterBar_, &FolderFilterBar::clearRulesRequested, this, [this]() {
+    connect(ui_->filterBar, &FolderFilterBar::clearRulesRequested, this, [this]() {
         if (busy()) return;
-        includeEdit_->setText(text("*"));
-        excludeEdit_->clear();
+        ui_->includeEdit->setText(text("*"));
+        ui_->excludeEdit->clear();
         session_->setAdvancedFilter(FolderAdvancedFilterConfig{});
         if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
     });
-    connect(filterBar_, &FolderFilterBar::advancedFilterRequested, this, [this]() { editAdvancedFilters(); });
-    connect(filterBar_, &FolderFilterBar::selectDifferencesRequested, this, [this]() { selectDifferences(); });
-    connect(filterBar_, &FolderFilterBar::selectAllNewerRequested, this, [this]() { selectAllNewer(); });
-    connect(filterBar_, &FolderFilterBar::selectAllOrphansRequested, this, [this]() { selectAllOrphans(); });
-    connect(touchButton_, &QPushButton::clicked, this, [this]() { actions_->touchSelected(); });
-    connect(leftButton_, &QPushButton::clicked, this, [this]() { browseSide(false); });
-    connect(rightButton_, &QPushButton::clicked, this, [this]() { browseSide(true); });
-    for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
+    connect(ui_->filterBar, &FolderFilterBar::advancedFilterRequested, this, [this]() { editAdvancedFilters(); });
+    connect(ui_->filterBar, &FolderFilterBar::selectDifferencesRequested, this, [this]() { selectDifferences(); });
+    connect(ui_->filterBar, &FolderFilterBar::selectAllNewerRequested, this, [this]() { selectAllNewer(); });
+    connect(ui_->filterBar, &FolderFilterBar::selectAllOrphansRequested, this, [this]() { selectAllOrphans(); });
+    connect(ui_->touchButton, &QPushButton::clicked, this, [this]() { actions_->touchSelected(); });
+    connect(ui_->leftButton, &QPushButton::clicked, this, [this]() { browseSide(false); });
+    connect(ui_->rightButton, &QPushButton::clicked, this, [this]() { browseSide(true); });
+    for (QLineEdit* edit : {ui_->leftEdit, ui_->rightEdit}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    connect(startButton_, &QPushButton::clicked, menuRefs_.recompareAction, &QAction::trigger);
-    connect(cancelButton_, &QPushButton::clicked, menuRefs_.cancelAction, &QAction::trigger);
-    connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+    connect(ui_->startButton, &QPushButton::clicked, menuRefs_.recompareAction, &QAction::trigger);
+    connect(ui_->cancelButton, &QPushButton::clicked, menuRefs_.cancelAction, &QAction::trigger);
+    connect(ui_->filterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             tree_, &FolderTreeController::applyFilter);
-    connect(structureButton_, &QPushButton::toggled, this, [this](bool checked) {
-        model_->setStructured(checked);
-        pairedResults_->refreshNavigation();
+    connect(ui_->structureButton, &QPushButton::toggled, this, [this](bool checked) {
+        ui_->model->setStructured(checked);
+        ui_->pairedResults->refreshNavigation();
     });
-    connect(filtersButton_, &QPushButton::clicked, advancedButton_, &QToolButton::click);
-    connect(expandButton_, &QPushButton::clicked, this, [this]() {
-        model_->expandAll();
-        pairedResults_->refreshNavigation();
+    connect(ui_->filtersButton, &QPushButton::clicked, ui_->advancedButton, &QToolButton::click);
+    connect(ui_->expandButton, &QPushButton::clicked, this, [this]() {
+        ui_->model->expandAll();
+        ui_->pairedResults->refreshNavigation();
     });
-    connect(collapseButton_, &QPushButton::clicked, this, [this]() {
-        model_->collapseAll();
-        pairedResults_->refreshNavigation();
+    connect(ui_->collapseButton, &QPushButton::clicked, this, [this]() {
+        ui_->model->collapseAll();
+        ui_->pairedResults->refreshNavigation();
     });
-    connect(refreshButton_, &QPushButton::clicked, this, &FolderComparePage::startCompare);
+    connect(ui_->refreshButton, &QPushButton::clicked, this, &FolderComparePage::startCompare);
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(focusFilterSc, &QShortcut::activated, this, [this]() {
-        if (quickFilterEdit_) {
-            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
-            quickFilterEdit_->selectAll();
+        if (ui_->quickFilterEdit) {
+            ui_->quickFilterEdit->setFocus(Qt::ShortcutFocusReason);
+            ui_->quickFilterEdit->selectAll();
         }
     });
-    auto* toggleDirSc = new QShortcut(QKeySequence(Qt::Key_Space), pairedResults_);
+    auto* toggleDirSc = new QShortcut(QKeySequence(Qt::Key_Space), ui_->pairedResults);
     toggleDirSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(toggleDirSc, &QShortcut::activated, this, [this]() {
-        const QModelIndex cur = table_->currentIndex();
-        if (cur.isValid() && model_->toggleDirectory(cur.row())) pairedResults_->refreshNavigation();
+        const QModelIndex cur = ui_->table->currentIndex();
+        if (cur.isValid() && ui_->model->toggleDirectory(cur.row())) ui_->pairedResults->refreshNavigation();
     });
-    auto* deleteSc = new QShortcut(QKeySequence(Qt::Key_Delete), pairedResults_);
+    auto* deleteSc = new QShortcut(QKeySequence(Qt::Key_Delete), ui_->pairedResults);
     deleteSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(deleteSc, &QShortcut::activated, this, [this]() {
         if (busy()) return;
         QWidget* focus = QApplication::focusWidget();
-        const bool rightFocus = focus && (focus == pairedResults_->rightView()
-                                          || pairedResults_->rightView()->isAncestorOf(focus));
+        const bool rightFocus = focus && (focus == ui_->pairedResults->rightView()
+                                          || ui_->pairedResults->rightView()->isAncestorOf(focus));
         actions_->startSelectedOperations(folderoperation::DeleteFile, rightFocus);
     });
     auto* copyRightSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Right")), this);
@@ -513,18 +529,18 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     auto* copyLeftSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Left")), this);
     copyLeftSc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(copyLeftSc, &QShortcut::activated, this, [this]() { actions_->startCopy(false); });
-    auto* renameF2Sc = new QShortcut(QKeySequence(Qt::Key_F2), pairedResults_);
+    auto* renameF2Sc = new QShortcut(QKeySequence(Qt::Key_F2), ui_->pairedResults);
     renameF2Sc->setContext(Qt::WidgetWithChildrenShortcut);
     connect(renameF2Sc, &QShortcut::activated, this, [this]() {
-        if (busy() || !table_->selectionModel()) return;
+        if (busy() || !ui_->table->selectionModel()) return;
         QWidget* focus = QApplication::focusWidget();
-        const bool rightFocus = focus && (focus == pairedResults_->rightView()
-                                          || pairedResults_->rightView()->isAncestorOf(focus));
+        const bool rightFocus = focus && (focus == ui_->pairedResults->rightView()
+                                          || ui_->pairedResults->rightView()->isAncestorOf(focus));
         if (tree_->selectedIndices().size() > 1) {
             actions_->renameSelected(rightFocus);
             return;
         }
-        const QModelIndex cur = rightFocus ? pairedResults_->rightView()->currentIndex() : table_->currentIndex();
+        const QModelIndex cur = rightFocus ? ui_->pairedResults->rightView()->currentIndex() : ui_->table->currentIndex();
         if (cur.isValid()) beginInlineRename(cur.row(), rightFocus);
     });
     auto* upBaseSc = new QShortcut(QKeySequence(QStringLiteral("Alt+Up")), this);
@@ -536,57 +552,78 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         [this]() { return busy(); },
         [this](int src, int dst, bool move) { handleCrossSideDrop(src, dst, move); });
 
-    connect(exportButton_, &QPushButton::clicked, this, [this]() {
-        session_->exportReport(tree_->entries(), model_, leftRoot_, rightRoot_);
+    connect(ui_->exportButton, &QPushButton::clicked, this, [this]() {
+        session_->exportReport(tree_->entries(), ui_->model, leftRoot_, rightRoot_);
     });
-    connect(copyToLeftButton_, &QPushButton::clicked, this, [this]() { actions_->startCopy(false); });
-    connect(copyToRightButton_, &QPushButton::clicked, this, [this]() { actions_->startCopy(true); });
-    connect(moveToLeftButton_, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::MoveFile, true); });
-    connect(moveToRightButton_, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::MoveFile, false); });
-    connect(deleteLeftButton_, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::DeleteFile, false); });
-    connect(deleteRightButton_, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::DeleteFile, true); });
-    connect(renameLeftButton_, &QPushButton::clicked, this, [this]() { actions_->renameSelected(false); });
-    connect(renameRightButton_, &QPushButton::clicked, this, [this]() { actions_->renameSelected(true); });
-    connect(pauseOperationsButton_, &QPushButton::clicked, this, [this]() { actions_->togglePause(); });
-    connect(retryOperationsButton_, &QPushButton::clicked, this, [this]() { actions_->retryOperations(); });
-    connect(resumeOperationsButton_, &QPushButton::clicked, this, [this]() { actions_->resumeOperations(); });
-    connect(discardRecoveryButton_, &QPushButton::clicked, this, [this]() { actions_->discardOperationRecovery(); });
-    connect(syncButton_, &QPushButton::clicked, this, &FolderComparePage::syncSuggested);
-    connect(contentCompareButton_, &QPushButton::clicked, this, [this](bool checked) {
-        if (exactCheck_->isChecked() != checked) exactCheck_->setChecked(checked);
+    connect(ui_->copyToLeftButton, &QPushButton::clicked, this, [this]() { actions_->startCopy(false); });
+    connect(ui_->copyToRightButton, &QPushButton::clicked, this, [this]() { actions_->startCopy(true); });
+    connect(ui_->moveToLeftButton, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::MoveFile, true); });
+    connect(ui_->moveToRightButton, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::MoveFile, false); });
+    connect(ui_->deleteLeftButton, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::DeleteFile, false); });
+    connect(ui_->deleteRightButton, &QPushButton::clicked, this, [this]() { actions_->startSelectedOperations(folderoperation::DeleteFile, true); });
+    connect(ui_->renameLeftButton, &QPushButton::clicked, this, [this]() { actions_->renameSelected(false); });
+    connect(ui_->renameRightButton, &QPushButton::clicked, this, [this]() { actions_->renameSelected(true); });
+    connect(ui_->pauseOperationsButton, &QPushButton::clicked, this, [this]() { actions_->togglePause(); });
+    connect(ui_->retryOperationsButton, &QPushButton::clicked, this, [this]() { actions_->retryOperations(); });
+    connect(ui_->resumeOperationsButton, &QPushButton::clicked, this, [this]() { actions_->resumeOperations(); });
+    connect(ui_->discardRecoveryButton, &QPushButton::clicked, this, [this]() { actions_->discardOperationRecovery(); });
+    connect(ui_->syncButton, &QPushButton::clicked, this, &FolderComparePage::syncSuggested);
+    connect(ui_->contentCompareButton, &QPushButton::clicked, this, [this](bool checked) {
+        if (ui_->exactCheck->isChecked() != checked) ui_->exactCheck->setChecked(checked);
         if (!leftRoot_.isEmpty() && !rightRoot_.isEmpty() && !busy()) reapplyFiltersFromCache();
     });
-    connect(exactCheck_, &QCheckBox::toggled, this, [this](bool checked) {
-        if (contentCompareButton_ && contentCompareButton_->isChecked() != checked)
-            contentCompareButton_->setChecked(checked);
+    connect(ui_->exactCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (ui_->contentCompareButton && ui_->contentCompareButton->isChecked() != checked)
+            ui_->contentCompareButton->setChecked(checked);
     });
-    connect(ignoreDstCheck_, &QCheckBox::toggled, this, [this](bool checked) {
-        model_->setIgnoreDstHour(checked);
-        if (statusSpine_) statusSpine_->update();
-        if (syncPanel_->isVisible()) updateSyncPreview();
+    connect(ui_->previewToggleButton, &QPushButton::clicked, this, [this](bool checked) {
+        setInlinePreviewVisible(checked, true);
     });
-    connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
-        advancedButton_->setArrowType(Qt::NoArrow);
-        workflowux::setDisclosureButton(advancedButton_, checked);
-        if (!rulesDialog_) return;
-        if (checked) rulesDialog_->openRules();
-        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    connect(ui_->previewPane, &FolderQuickPreviewPane::closeRequested, this, [this]() {
+        setInlinePreviewVisible(false, true);
     });
-    if (rulesDialog_) {
-        connect(rulesDialog_, &QDialog::finished, this, [this](int) {
-            if (advancedButton_ && advancedButton_->isChecked()) {
-                advancedButton_->setChecked(false);
+    connect(ui_->previewPane, &FolderQuickPreviewPane::openFullRequested, this, [this]() {
+        const QModelIndex cur = ui_->table ? ui_->table->currentIndex() : QModelIndex();
+        if (cur.isValid()) openSelectedFile(cur.row(), 1);
+    });
+    connect(ui_->ignoreDstCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        ui_->model->setIgnoreDstHour(checked);
+        if (ui_->statusSpine) ui_->statusSpine->update();
+        if (ui_->syncPanel->isVisible()) updateSyncPreview();
+    });
+    connect(ui_->advancedButton, &QToolButton::toggled, this, [this](bool checked) {
+        ui_->advancedButton->setArrowType(Qt::NoArrow);
+        workflowux::setDisclosureButton(ui_->advancedButton, checked);
+        if (!ui_->rulesDialog) return;
+        if (checked) ui_->rulesDialog->openRules();
+        else if (ui_->rulesDialog->isVisible()) ui_->rulesDialog->reject();
+    });
+    if (ui_->rulesDialog) {
+        connect(ui_->rulesDialog, &QDialog::finished, this, [this](int) {
+            if (ui_->advancedButton && ui_->advancedButton->isChecked()) {
+                ui_->advancedButton->setChecked(false);
             }
         });
     }
-    connect(table_->selectionModel(), &QItemSelectionModel::selectionChanged, this, &FolderComparePage::updateCopyButtons);
-    connect(pairedResults_, &PairedResultView::rowActivated, this, &FolderComparePage::openSelectedFile);
-    pairedResults_->setMenuHook([this](QMenu& menu, int row, int viewSide) { populateContextMenu(menu, row, viewSide); });
-    workflowux::configureExport(exportButton_, text("当前筛选后可见的文件夹结果"));
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
-    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), statusSpine_});
-    workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_, startButton_,
-                                cancelButton_, advancedButton_, filterCombo_, exportButton_, pairedResults_->leftView()});
+    connect(ui_->table->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() {
+        updateCopyButtons();
+        updateQuickPreviewForSelection();
+    });
+    connect(ui_->table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, [this]() {
+        updateQuickPreviewForSelection();
+    });
+    connect(ui_->pairedResults, &PairedResultView::rowActivated, this, &FolderComparePage::openSelectedFile);
+    ui_->pairedResults->setMenuHook([this](QMenu& menu, int row, int viewSide) { populateContextMenu(menu, row, viewSide); });
+    workflowux::configureExport(ui_->exportButton, text("当前筛选后可见的文件夹结果"));
+    workflowux::installStandardShortcuts(this, ui_->startButton, ui_->cancelButton);
+    workflowux::installLinkedFontZoom(this, {ui_->pairedResults->leftView(), ui_->pairedResults->rightView(), ui_->statusSpine});
+    workflowux::setTabSequence({ui_->leftEdit, ui_->leftButton, ui_->rightEdit, ui_->rightButton, ui_->startButton,
+                                ui_->cancelButton, ui_->advancedButton, ui_->filterCombo, ui_->exportButton,
+                                ui_->pairedResults->leftView()});
+
+    const bool savedPreviewVisible = settingsstore::readCachedValue(
+        QLatin1String(settingsstore::kFolderInlinePreview), false).toBool();
+    setInlinePreviewVisible(savedPreviewVisible, false);
     setRunning(false);
 }
 
@@ -613,20 +650,20 @@ void FolderComparePage::setRunning(bool running)
 {
     const bool hasEntries = !tree_->entries().isEmpty();
     const foldercomparewidgets::LayoutControls lc{
-        this, leftEdit_, rightEdit_, leftButton_, rightButton_, filterBar_, advancedWidget_,
-        includeEdit_, excludeEdit_, exactCheck_, hiddenCheck_, emptyDirsCheck_, modifiedTimeCheck_,
-        modifiedTimeToleranceSpin_, ignoreDstCheck_, rulesCompareCheck_, rulesIgnoreWsCheck_,
-        rulesIgnoreCaseCheck_, rulesIgnoreEolCheck_, rulesIgnoreCommentsCheck_, rulesStructuredCheck_,
-        rulesIgnoreRegexEdit_, expandArchivesCheck_, compareAttributesCheck_,
-        compareSymlinksCheck_, compareFileVersionsCheck_, alignOverridesButton_,
-        advancedFiltersButton_, startButton_, cancelButton_,
-        allButton_, differencesButton_, sameButton_, structureButton_, contentCompareButton_,
-        advancedButton_, filtersButton_, expandButton_, collapseButton_, refreshButton_,
-        exportButton_, copyToLeftButton_, copyToRightButton_, syncButton_, pairedResults_,
-        filterCombo_, logView_, statusLabel_, moveToLeftButton_, moveToRightButton_,
-        deleteLeftButton_, deleteRightButton_, renameLeftButton_, renameRightButton_,
-        touchButton_, pauseOperationsButton_, retryOperationsButton_, resumeOperationsButton_,
-        discardRecoveryButton_
+        this, ui_->leftEdit, ui_->rightEdit, ui_->leftButton, ui_->rightButton, ui_->filterBar, ui_->advancedWidget,
+        ui_->includeEdit, ui_->excludeEdit, ui_->exactCheck, ui_->hiddenCheck, ui_->emptyDirsCheck, ui_->modifiedTimeCheck,
+        ui_->modifiedTimeToleranceSpin, ui_->ignoreDstCheck, ui_->rulesCompareCheck, ui_->rulesIgnoreWsCheck,
+        ui_->rulesIgnoreCaseCheck, ui_->rulesIgnoreEolCheck, ui_->rulesIgnoreCommentsCheck, ui_->rulesStructuredCheck,
+        ui_->rulesIgnoreRegexEdit, ui_->expandArchivesCheck, ui_->compareAttributesCheck,
+        ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, ui_->alignOverridesButton,
+        ui_->advancedFiltersButton, ui_->startButton, ui_->cancelButton,
+        ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
+        ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton,
+        ui_->refreshButton, ui_->exportButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton,
+        ui_->pairedResults, ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
+        ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
+        ui_->touchButton, ui_->pauseOperationsButton, ui_->retryOperationsButton, ui_->resumeOperationsButton,
+        ui_->discardRecoveryButton
     };
     foldercomparewidgets::applyRunningControls(lc, running, hasEntries, actions_->isRunning());
     if (menuRefs_.refreshSelectedAction) menuRefs_.refreshSelectedAction->setEnabled(!running && hasEntries);
@@ -639,7 +676,7 @@ void FolderComparePage::setRunning(bool running)
     }
     if (menuRefs_.printPreviewAction) menuRefs_.printPreviewAction->setEnabled(canPrint());
     if (menuRefs_.exportPdfAction) menuRefs_.exportPdfAction->setEnabled(canPrint());
-    if (syncPanel_) syncPanel_->setControlsEnabled(!running);
+    if (ui_->syncPanel) ui_->syncPanel->setControlsEnabled(!running);
     if (!running) updateCopyButtons();
     emit busyChanged();
 }
@@ -667,8 +704,8 @@ void FolderComparePage::populateContextMenu(QMenu& menu, int row, int viewSide)
     cb.resolveVirtualPath = [this](const QString& p, bool* snap, QString* err) {
         return actions_->resolveVirtualPath(p, snap, err);
     };
-    menuBuilder_->populateContextMenu(menu, row, viewSide, tree_, pairedResults_,
-                                      statusLabel_, leftRoot_, rightRoot_, cb);
+    menuBuilder_->populateContextMenu(menu, row, viewSide, tree_, ui_->pairedResults,
+                                      ui_->statusLabel, leftRoot_, rightRoot_, cb);
 }
 
 bool FolderComparePage::busy() const
@@ -685,12 +722,12 @@ bool FolderComparePage::canRecompare() const
 
 QString FolderComparePage::inputPath(bool rightSide) const
 {
-    return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
+    return (rightSide ? ui_->rightEdit : ui_->leftEdit)->text().trimmed();
 }
 
 void FolderComparePage::setInputPath(bool rightSide, const QString& path)
 {
-    if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path);
+    if (!busy()) (rightSide ? ui_->rightEdit : ui_->leftEdit)->setText(path);
 }
 
 QJsonObject FolderComparePage::sessionState() const { return session_->sessionState(); }
@@ -700,7 +737,7 @@ bool FolderComparePage::restoreState(const QJsonObject& state, QString* error)
     return session_->restoreState(state, busy(), syncFocusedMode_, error);
 }
 
-void FolderComparePage::setDropStatus(const QString& message) { statusLabel_->setText(message); }
+void FolderComparePage::setDropStatus(const QString& message) { ui_->statusLabel->setText(message); }
 
 bool FolderComparePage::rejectBusyDrop()
 {
@@ -712,8 +749,8 @@ bool FolderComparePage::rejectBusyDrop()
 std::optional<bool> FolderComparePage::dropSide(const QPoint& globalPos) const
 {
     return workflowux::resolveDropSide(
-        this, globalPos, {table_, leftEdit_, leftButton_},
-        {pairedResults_->rightView(), rightEdit_, rightButton_});
+        this, globalPos, {ui_->table, ui_->leftEdit, ui_->leftButton},
+        {ui_->pairedResults->rightView(), ui_->rightEdit, ui_->rightButton});
 }
 
 void FolderComparePage::dropFolders(const QStringList& paths, std::optional<bool> side)
@@ -746,19 +783,19 @@ bool FolderComparePage::exportPdfReport(const QString& path, QString* error) con
         if (error) *error = text("当前没有可导出的文件夹比较结果。");
         return false;
     }
-    return session_->exportPdfReport(tree_->entries(), model_, leftRoot_, rightRoot_, path, error);
+    return session_->exportPdfReport(tree_->entries(), ui_->model, leftRoot_, rightRoot_, path, error);
 }
 
 void FolderComparePage::printPreview()
 {
-    if (!canPrint()) { statusLabel_->setText(text("请先完成文件夹比较再进行打印预览。")); return; }
-    session_->printPreview(tree_->entries(), model_, leftRoot_, rightRoot_);
+    if (!canPrint()) { ui_->statusLabel->setText(text("请先完成文件夹比较再进行打印预览。")); return; }
+    session_->printPreview(tree_->entries(), ui_->model, leftRoot_, rightRoot_);
 }
 
 void FolderComparePage::promptExportPdf()
 {
-    if (!canPrint()) { statusLabel_->setText(text("请先完成文件夹比较再导出 PDF。")); return; }
-    session_->promptExportPdf(tree_->entries(), model_, leftRoot_, rightRoot_);
+    if (!canPrint()) { ui_->statusLabel->setText(text("请先完成文件夹比较再导出 PDF。")); return; }
+    session_->promptExportPdf(tree_->entries(), ui_->model, leftRoot_, rightRoot_);
 }
 
 QVector<foldercompare::AlignmentOverrideRule> FolderComparePage::alignmentOverrides() const
@@ -837,45 +874,45 @@ FolderComparePage::FileItem FolderComparePage::stepDiffFile(const QString& cur, 
 bool FolderComparePage::selectRel(const QString& rel) { return tree_->selectRel(rel); }
 void FolderComparePage::diffPos(const QString& cur, int* pos, int* total) const { tree_->diffPos(cur, pos, total); }
 bool FolderComparePage::copyRel(const QString& rel, bool toRight, QString* error) { return actions_->copyRel(rel, toRight, error); }
-int FolderComparePage::selectNewer(bool rightSide) { return tree_->selectNewer(rightSide, syncToleranceMs(), ignoreDstCheck_ && ignoreDstCheck_->isChecked()); }
+int FolderComparePage::selectNewer(bool rightSide) { return tree_->selectNewer(rightSide, syncToleranceMs(), ui_->ignoreDstCheck && ui_->ignoreDstCheck->isChecked()); }
 int FolderComparePage::selectOrphans(bool rightSide) { return tree_->selectOrphans(rightSide); }
 int FolderComparePage::selectDifferences() { return tree_->selectDifferences(); }
-int FolderComparePage::selectAllNewer() { return tree_->selectAllNewer(syncToleranceMs(), ignoreDstCheck_ && ignoreDstCheck_->isChecked()); }
+int FolderComparePage::selectAllNewer() { return tree_->selectAllNewer(syncToleranceMs(), ui_->ignoreDstCheck && ui_->ignoreDstCheck->isChecked()); }
 int FolderComparePage::selectAllOrphans() { return tree_->selectAllOrphans(); }
 bool FolderComparePage::beginInlineRename(int row, bool onRight) { return actions_->beginInlineRename(row, onRight); }
 
 bool FolderComparePage::exportCascadeHtmlReportTo(const QString& path, QString* error) const
 {
-    return session_->exportCascadeHtmlReportTo(tree_->entries(), model_, leftRoot_, rightRoot_, path, error);
+    return session_->exportCascadeHtmlReportTo(tree_->entries(), ui_->model, leftRoot_, rightRoot_, path, error);
 }
 
 bool FolderComparePage::exportFolderPatchTo(const QString& path, QString* error) const
 {
-    return session_->exportFolderPatchTo(tree_->entries(), model_, leftRoot_, rightRoot_, path, error);
+    return session_->exportFolderPatchTo(tree_->entries(), ui_->model, leftRoot_, rightRoot_, path, error);
 }
 
 void FolderComparePage::promptExportCascadeHtml()
 {
-    session_->promptExportCascadeHtml(tree_->entries(), model_, leftRoot_, rightRoot_, busy(),
+    session_->promptExportCascadeHtml(tree_->entries(), ui_->model, leftRoot_, rightRoot_, busy(),
                                       [this](bool r) { setRunning(r); });
 }
 
 void FolderComparePage::promptExportFolderPatch()
 {
-    session_->promptExportFolderPatch(tree_->entries(), model_, leftRoot_, rightRoot_, busy(),
+    session_->promptExportFolderPatch(tree_->entries(), ui_->model, leftRoot_, rightRoot_, busy(),
                                       [this](bool r) { setRunning(r); });
 }
 
 void FolderComparePage::setIgnoreFolderStructure(bool enabled)
 {
-    if (ignoreFolderStructureCheck_ && ignoreFolderStructureCheck_->isChecked() != enabled) {
-        ignoreFolderStructureCheck_->setChecked(enabled);
+    if (ui_->ignoreFolderStructureCheck && ui_->ignoreFolderStructureCheck->isChecked() != enabled) {
+        ui_->ignoreFolderStructureCheck->setChecked(enabled);
     }
 }
 
 bool FolderComparePage::ignoreFolderStructure() const
 {
-    return ignoreFolderStructureCheck_ && ignoreFolderStructureCheck_->isChecked();
+    return ui_->ignoreFolderStructureCheck && ui_->ignoreFolderStructureCheck->isChecked();
 }
 
 bool FolderComparePage::transferSelectedToExternalFolder(const QString& destFolder,
@@ -886,4 +923,3 @@ bool FolderComparePage::transferSelectedToExternalFolder(const QString& destFold
     return actions_ && actions_->transferSelectedToExternalFolder(
         destFolder, moveAction, rightSide, keepStructure, false, nullptr);
 }
-

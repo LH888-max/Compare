@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 7.10.0.0 LANGUAGES C CXX RC)
+project(Compare VERSION 7.11.0.0 LANGUAGES C CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -387,6 +387,8 @@ target_link_libraries(bfc_domain
 add_library(bfc_io STATIC
     src/core/atomicdocumentwriter.cpp
     src/core/atomicdocumentwriter.h
+    src/platform/sharedreadfile_win.cpp
+    src/platform/sharedreadfile_win.h
 )
 target_compile_options(bfc_io PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_io PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
@@ -418,6 +420,7 @@ add_library(bfc_algo_core STATIC
     src/folder/foldercomparer.h
     src/folder/foldercomparer_internal.h
     src/folder/foldercomparer_parallel.cpp
+    src/folder/foldercomparer_stream.cpp
     src/folder/foldercopy.cpp
     src/folder/foldercopy.h
     src/folder/folderincremental.cpp
@@ -458,8 +461,12 @@ add_library(bfc_algo_core STATIC
     src/text/document_extractor_rtf.cpp
     src/text/externalconverter.cpp
     src/text/externalconverter.h
+    src/text/filecontentpipeline.cpp
+    src/text/filecontentpipeline.h
     src/text/linediff.cpp
     src/text/linediff.h
+    src/text/pagedtextindex.cpp
+    src/text/pagedtextindex.h
     src/text/structured_diff.cpp
     src/text/structured_formats.cpp
     src/text/structured_history.cpp
@@ -523,12 +530,14 @@ add_library(bfc_algo_media STATIC
     src/media/mediacomparer_mp4.cpp
     src/media/mediacover.cpp
     src/media/mediacover.h
+    src/platform/imagestream_win.cpp
+    src/platform/imagestream_win.h
 )
 target_compile_options(bfc_algo_media PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_algo_media PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_algo_media
     PUBLIC bfc_io Qt6::Gui
-    PRIVATE bfc_taglib
+    PRIVATE bfc_taglib windowscodecs ole32
 )
 
 add_library(bfc_algo_platform STATIC
@@ -771,6 +780,7 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparepage.cpp
     ui/text/textcomparepage.h
     ui/text/textcomparepage_editing.cpp
+    ui/text/textcomparepage_ui.h
     ui/text/textcomparemenubar.cpp
     ui/text/textcomparemenubar.h
     ui/text/textcomparetaskrunner.cpp
@@ -811,6 +821,12 @@ add_library(bfc_ui_text STATIC
     ui/text/textrulepresetsdialog.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
+    ui/text/textvirtualcoordinator.cpp
+    ui/text/textvirtualcoordinator.h
+    ui/text/virtualtextpainter.cpp
+    ui/text/virtualtextpainter.h
+    ui/text/virtualtextpane.cpp
+    ui/text/virtualtextpane.h
 )
 target_include_directories(bfc_ui_text PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/text")
 target_compile_options(bfc_ui_text PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -833,10 +849,13 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercomparepage.cpp
     ui/folder/foldercomparepage.h
     ui/folder/foldercomparepage_run.cpp
+    ui/folder/foldercomparepage_ui.h
     ui/folder/foldercontextmenubuilder.cpp
     ui/folder/foldercontextmenubuilder.h
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/folderquickpreviewpane.cpp
+    ui/folder/folderquickpreviewpane.h
     ui/folder/folderresultmodel.cpp
     ui/folder/folderresultmodel.h
     ui/folder/foldersessioncodec.cpp
@@ -898,6 +917,10 @@ add_library(bfc_ui_image STATIC
     ui/image/imageflickercontroller.h
     ui/image/imagemetadatapanel.cpp
     ui/image/imagemetadatapanel.h
+    ui/image/imagenavigatoroverlay.cpp
+    ui/image/imagenavigatoroverlay.h
+    ui/image/imagesessionstate.cpp
+    ui/image/imagesessionstate.h
     ui/image/imageviewportcontroller.cpp
     ui/image/imageviewportcontroller.h
     ui/image/imageworkbenchlayout.cpp
@@ -961,6 +984,8 @@ add_library(bfc_shell STATIC
     ui/shell/singleinstanceipc.h
     ui/shell/splitsessionview.cpp
     ui/shell/splitsessionview.h
+    ui/shell/startupprofiler.cpp
+    ui/shell/startupprofiler.h
     ui/shell/tabsessionstore.cpp
     ui/shell/tabsessionstore.h
     ui/shell/windowdroprouter.cpp
@@ -1369,9 +1394,11 @@ target_sources(test_textcomparepage PRIVATE
     tests/t2_ui/text_ui_tests/test_textcomparepage_advanced.cpp
     compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
-add_bfc_test(tests/t2_ui/perf_ux_tests test_perf_budgets perf_budgets bfc_ui_kit)
+add_bfc_test(tests/t2_ui/perf_ux_tests test_perf_budgets perf_budgets bfc_shell)
+target_sources(test_perf_budgets PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_perf_budgets PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+add_dependencies(test_perf_budgets Compare)
 target_include_directories(test_perf_budgets PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/qhexedit2"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"

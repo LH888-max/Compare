@@ -2,6 +2,7 @@
 #include "structuredsemantic.h"
 #include "externalconverter.h"
 #include "textwindowreader.h"
+#include "pagedtextindex.h"
 #include "textcodec.h"
 #include "textlexer.h"
 
@@ -1954,6 +1955,152 @@ int main(int argc, char* argv[])
         failures += !require(rtfCmp.ok && !rtfCmp.equal && rtfCmp.differences.size() == 1
                                  && rtfCmp.differences.first().lineA == 2,
                              "compareTextFiles should extract and compare .rtf documents");
+
+        // v7.11.0 Batch 3: PagedTextIndex 64-bit sparse checkpoints, bounded LRU, streaming find & handle release
+        {
+            const QString pagedPath = directory.filePath(QStringLiteral("paged_multiline.log"));
+            QByteArray raw;
+            raw.reserve(120000);
+            quint64 line500Off = 0;
+            for (int i = 1; i <= 1100; ++i) {
+                if (i == 500) line500Off = static_cast<quint64>(raw.size());
+                raw.append(QStringLiteral("ROW_%1_ALPHA_%2_中文记录").arg(i, 4, 10, QLatin1Char('0')).arg(i == 777 ? QStringLiteral("NEEDLE_TOKEN") : QStringLiteral("COMMON")).toUtf8());
+                raw.append((i % 2 == 0) ? "\r\n" : "\n");
+            }
+            failures += !require(writeFile(pagedPath, raw), "paged_multiline.log should be written");
+
+            textwindow::PagedTextIndex idx;
+            QString err;
+            failures += !require(idx.buildIndex(pagedPath, QString(), nullptr, &err)
+                                     && idx.isOpen() && idx.totalLines() == 1100
+                                     && idx.checkpoints().size() == 5,
+                                 "PagedTextIndex must build sparse 256-line checkpoints with exact line count");
+            idx.resetOpenCount();
+
+            textwindow::PagedLineInfo l500;
+            failures += !require(idx.readLine(499, &l500) && l500.lineNumber1 == 500
+                                     && l500.byteOffset == line500Off
+                                     && l500.lineEnding == textwindow::LineEndingCrLf
+                                     && l500.text.startsWith(QStringLiteral("ROW_0500_ALPHA_")),
+                                 "PagedTextIndex::readLine must decode exact mid-file line and byte offset");
+            failures += !require(idx.lineForByteOffset(line500Off + 4) == 499
+                                     && idx.byteOffsetForLine(499) == line500Off,
+                                 "PagedTextIndex offset<->line lookup must round-trip accurately");
+            // Touch all pages and verify zero file re-opens and bounded LRU <= 8
+            for (int p = 0; p < 1100; p += 137) {
+                textwindow::PagedLineInfo tmp;
+                failures += !require(idx.readLine(static_cast<quint64>(p), &tmp)
+                                         && tmp.lineNumber1 == static_cast<quint64>(p + 1),
+                                     "PagedTextIndex random reads must succeed across all pages");
+            }
+            failures += !require(idx.openCount() == 0 && idx.cachedPageCount() <= textwindow::PagedTextIndex::kMaxCachedPages,
+                                 "PagedTextIndex scrolling must perform 0 file reopens and stay within bounded LRU cache");
+
+            // Copy range preserving original EOLs
+            bool trunc = false;
+            const QString copied = idx.copyRange(498, 0, 500, 8, 1024 * 1024, &trunc);
+            failures += !require(!trunc && copied.contains(QStringLiteral("ROW_0499_"))
+                                     && copied.contains(QStringLiteral("\r\nROW_0501")),
+                                 "PagedTextIndex::copyRange must preserve original line endings across lines");
+
+            // Streaming forward, backward, wrap-around, regex, and invalid regex find
+            std::atomic_bool cancelFlag{false};
+            textwindow::PagedFindOptions fOpts;
+            fOpts.needle = QStringLiteral("needle_token");
+            fOpts.caseSensitive = false;
+            const auto hitFwd = textwindow::PagedTextIndex::findStreaming(
+                pagedPath, idx.encoding(), idx.bomBytes(), idx.fileSize(),
+                idx.checkpoints(), idx.totalLines(), 0, 0, fOpts, cancelFlag);
+            failures += !require(hitFwd.found && !hitFwd.wrapped && hitFwd.lineIndex0 == 776,
+                                 "PagedTextIndex::findStreaming must locate case-insensitive match forward");
+            const auto hitWrap = textwindow::PagedTextIndex::findStreaming(
+                pagedPath, idx.encoding(), idx.bomBytes(), idx.fileSize(),
+                idx.checkpoints(), idx.totalLines(), 900, 0, fOpts, cancelFlag);
+            failures += !require(hitWrap.found && hitWrap.wrapped && hitWrap.lineIndex0 == 776,
+                                 "PagedTextIndex::findStreaming must wrap around when searching past match");
+            fOpts.backwards = true;
+            const auto hitBack = textwindow::PagedTextIndex::findStreaming(
+                pagedPath, idx.encoding(), idx.bomBytes(), idx.fileSize(),
+                idx.checkpoints(), idx.totalLines(), 1000, 0, fOpts, cancelFlag);
+            failures += !require(hitBack.found && !hitBack.wrapped && hitBack.lineIndex0 == 776,
+                                 "PagedTextIndex::findStreaming must support backward search");
+            fOpts.useRegex = true;
+            fOpts.needle = QStringLiteral("[invalid");
+            const auto hitBadRe = textwindow::PagedTextIndex::findStreaming(
+                pagedPath, idx.encoding(), idx.bomBytes(), idx.fileSize(),
+                idx.checkpoints(), idx.totalLines(), 0, 0, fOpts, cancelFlag);
+            failures += !require(!hitBadRe.found && !hitBadRe.error.isEmpty(),
+                                 "PagedTextIndex::findStreaming must report invalid regex cleanly");
+
+            // Close releases Windows file handle immediately so file can be removed
+            idx.close();
+            failures += !require(!idx.isOpen() && idx.cachedPageCount() == 0 && QFile::remove(pagedPath),
+                                 "PagedTextIndex::close must release OS file handle immediately");
+
+            // Empty file + oversized single UTF-8 Chinese line + UTF-16LE BOM
+            const QString emptyPath = directory.filePath(QStringLiteral("paged_empty.txt"));
+            failures += !require(writeFile(emptyPath, QByteArray()), "empty file write");
+            failures += !require(idx.buildIndex(emptyPath) && idx.totalLines() == 0,
+                                 "PagedTextIndex must handle empty file with 0 lines");
+            idx.close();
+
+            const QString longPath = directory.filePath(QStringLiteral("paged_long.txt"));
+            const QByteArray longUtf8 = QString::fromUtf8("超长中文单行测试_").repeated(2500).toUtf8() + "\ntail_ok\n";
+            failures += !require(writeFile(longPath, longUtf8), "long line file write");
+            failures += !require(idx.buildIndex(longPath) && idx.totalLines() == 2,
+                                 "PagedTextIndex must index oversized single line + tail");
+            textwindow::PagedLineInfo longLine, tailLine;
+            failures += !require(idx.readLine(0, &longLine) && longLine.truncated
+                                     && !longLine.text.contains(QChar::ReplacementCharacter)
+                                     && idx.readLine(1, &tailLine) && tailLine.text == QStringLiteral("tail_ok"),
+                                 "PagedTextIndex must truncate oversized line cleanly without UTF-8 corruption");
+            idx.close();
+
+            // v7.11.0 P1-3 regression: >2 MiB (kMaxPageReadBytes) single line followed by normal lines in same 256-line page
+            const QString hugePagePath = directory.filePath(QStringLiteral("paged_over2mib_line.txt"));
+            QByteArray hugeData(2621440, 'X');
+            hugeData.append('\n');
+            for (int i = 0; i < 20; ++i) {
+                hugeData.append(i == 14
+                                    ? QByteArray("after_huge_14_FIND_NEEDLE_AFTER_2MIB\n")
+                                    : QStringLiteral("after_huge_%1\n").arg(i, 2, 10, QLatin1Char('0')).toUtf8());
+            }
+            failures += !require(writeFile(hugePagePath, hugeData), "over-2MiB line file write");
+            failures += !require(idx.buildIndex(hugePagePath) && idx.totalLines() == 21,
+                                 "PagedTextIndex must index >2 MiB line + 20 normal lines in page 0");
+            textwindow::PagedLineInfo h0, h1, h15;
+            failures += !require(idx.readLine(0, &h0) && h0.truncated && h0.byteLength == 2621441ull,
+                                 "PagedTextIndex must report exact byteLength for >2 MiB line");
+            failures += !require(idx.readLine(1, &h1) && !h1.truncated
+                                     && h1.text == QStringLiteral("after_huge_00")
+                                     && h1.byteOffset == 2621441ull,
+                                 "PagedTextIndex must decode line after >2 MiB line without blanking or offset drift");
+            failures += !require(idx.readLine(15, &h15)
+                                     && h15.text == QStringLiteral("after_huge_14_FIND_NEEDLE_AFTER_2MIB")
+                                     && idx.lineForByteOffset(h15.byteOffset) == 15,
+                                 "PagedTextIndex must preserve text and lineForByteOffset for later lines in same page");
+            textwindow::PagedFindOptions hugeFindOpts;
+            hugeFindOpts.needle = QStringLiteral("FIND_NEEDLE_AFTER_2MIB");
+            const std::atomic_bool hugeFindCancel{false};
+            const auto hugeHit = textwindow::PagedTextIndex::findStreaming(
+                hugePagePath, idx.encoding(), idx.bomBytes(), idx.fileSize(), idx.checkpoints(),
+                idx.totalLines(), 0, 0, hugeFindOpts, hugeFindCancel);
+            failures += !require(hugeHit.found && hugeHit.lineIndex0 == 15 && hugeHit.column == 14,
+                                 "PagedTextIndex::findStreaming must find matches on lines after a >2 MiB line");
+            idx.close();
+
+            const QString u16Path = directory.filePath(QStringLiteral("paged_u16.txt"));
+            QString u16Text;
+            for (int i = 1; i <= 300; ++i) u16Text += QStringLiteral("宽字符行_%1\r\n").arg(i);
+            failures += !require(writeFile(u16Path, textcodec::encodeText(u16Text, textcodec::Encoding::Utf16Le, true, "\r\n")),
+                                 "utf16 file write");
+            failures += !require(idx.buildIndex(u16Path) && idx.encoding() == textcodec::Encoding::Utf16Le && idx.totalLines() == 300,
+                                 "PagedTextIndex must support UTF-16LE BOM indexing");
+            textwindow::PagedLineInfo u16Info;
+            failures += !require(idx.readLine(299, &u16Info) && u16Info.text == QString::fromUtf8("宽字符行_300"),
+                                 "PagedTextIndex must decode UTF-16LE page lines accurately");
+            idx.close();
+        }
     }
 
     if (failures == 0) {

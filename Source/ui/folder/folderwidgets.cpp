@@ -467,7 +467,7 @@ void configureControlDefaults(const LayoutControls& c)
     c.rulesIgnoreCaseCheck->setChecked(false);
     c.rulesIgnoreEolCheck->setChecked(true);
     c.rulesIgnoreCommentsCheck->setChecked(false);
-    c.rulesStructuredCheck->setChecked(false);
+    c.rulesStructuredCheck->setChecked(true);
     c.expandArchivesCheck->setObjectName(QStringLiteral("folderExpandArchives"));
     if (c.compareAttributesCheck) {
         c.compareAttributesCheck->setObjectName(QStringLiteral("folderCompareAttributes"));
@@ -488,6 +488,7 @@ void configureControlDefaults(const LayoutControls& c)
     c.modifiedTimeToleranceSpin->setSuffix(text(" 秒"));
     c.modifiedTimeToleranceSpin->setValue(2);
     c.modifiedTimeCheck->setChecked(true);
+    c.ignoreDstCheck->setChecked(true);
     c.exactCheck->setChecked(false);
     c.hiddenCheck->setChecked(true);
     c.emptyDirsCheck->setChecked(false);
@@ -495,6 +496,12 @@ void configureControlDefaults(const LayoutControls& c)
     c.contentCompareButton->setCheckable(true);
     c.contentCompareButton->setChecked(false);
     c.contentCompareButton->setToolTip(text("开启后逐字节精确比对文件内容（默认按大小+修改时间 2 秒容差快速比较）"));
+    if (c.previewToggleButton) {
+        c.previewToggleButton->setObjectName(QStringLiteral("folderPreviewToggleButton"));
+        c.previewToggleButton->setCheckable(true);
+        c.previewToggleButton->setChecked(false);
+        c.previewToggleButton->setToolTip(text("展开或收起底部内联快速预览栏（默认折叠，记忆上次习惯）"));
+    }
     c.filterCombo->addItems({text("全部"), text("仅差异和单侧"), text("仅相同"), text("仅左侧"),
                              text("仅右侧"), text("仅读取错误"), text("左侧较新"), text("右侧较新")});
     c.filterCombo->setVisible(false);
@@ -651,6 +658,7 @@ void applyToolbarIcons(const LayoutControls& c)
     setCmdIcon(c.sameButton, apptheme::IconId::FilterSame);
     setCmdIcon(c.structureButton, apptheme::IconId::Structure);
     setCmdIcon(c.contentCompareButton, apptheme::IconId::TextCompare);
+    setCmdIcon(c.previewToggleButton, apptheme::IconId::File);
     setCmdIcon(c.filtersButton, apptheme::IconId::Rules);
     setCmdIcon(c.expandButton, apptheme::IconId::ExpandAll);
     setCmdIcon(c.collapseButton, apptheme::IconId::CollapseAll);
@@ -675,6 +683,9 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
     controls->addButton(c.structureButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c.contentCompareButton, ResponsiveCommandBar::Secondary);
+    if (c.previewToggleButton) {
+        controls->addButton(c.previewToggleButton, ResponsiveCommandBar::Secondary);
+    }
     controls->addButton(c.filtersButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c.pairedResults->attachNav(controls);

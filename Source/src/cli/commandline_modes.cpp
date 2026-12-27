@@ -649,7 +649,18 @@ int runFolderCommand(const QCommandLineParser& parser,
                      QTextStream* errorOutput)
 {
     foldercompare::FolderCompareOptions folderOptions;
-    folderOptions.compareContent = !parser.isSet(QStringLiteral("size-only"));
+    folderOptions.compareRules = parser.isSet(QStringLiteral("compare-rules"));
+    folderOptions.compareContent = !parser.isSet(QStringLiteral("size-only")) || folderOptions.compareRules;
+    if (folderOptions.compareRules) {
+        if (parser.isSet(QStringLiteral("ignore-whitespace"))) folderOptions.rulesIgnoreWhitespace = true;
+        if (parser.isSet(QStringLiteral("ignore-case"))) folderOptions.rulesIgnoreCase = true;
+        if (parser.isSet(QStringLiteral("compare-eol"))) folderOptions.rulesIgnoreEol = false;
+        if (parser.isSet(QStringLiteral("ignore-comments"))) folderOptions.rulesIgnoreComments = true;
+        folderOptions.rulesStructuredNormalize = !parser.isSet(QStringLiteral("no-rules-structured"));
+        if (parser.isSet(QStringLiteral("ignore-regex"))) {
+            folderOptions.rulesIgnorePatterns = parser.values(QStringLiteral("ignore-regex"));
+        }
+    }
     folderOptions.compareModifiedTimes = parser.isSet(QStringLiteral("compare-modified-time"));
     folderOptions.compareFileVersions = parser.isSet(QStringLiteral("compare-versions"));
     if (folderOptions.compareFileVersions) {
@@ -800,7 +811,7 @@ int runFolderCommand(const QCommandLineParser& parser,
     }
     QString folderPatchErr;
     if (!folderResult.canceled && folderResult.ok && !cli_v63::maybeSaveFolderPatch(parser, folderResult.entries, &folderPatchErr)) return invocationError(folderPatchErr, output, errorOutput);
-    writeJson(output, folderResultJson(folderResult));
+    writeFolderResultJson(output, folderResult);
     if (folderResult.canceled) {
         return CanceledExit;
     }

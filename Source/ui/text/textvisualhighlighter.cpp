@@ -108,6 +108,12 @@ void TextVisualHighlighter::setSyntaxPaths(const QString& leftPath, const QStrin
     if (rightSyntax_) rightSyntax_->setFilePath(rightPath);
 }
 
+void TextVisualHighlighter::sniffSyntaxFromBuffers(const QString& leftContent, const QString& rightContent)
+{
+    if (leftSyntax_) leftSyntax_->setContentHint(leftContent);
+    if (rightSyntax_) rightSyntax_->setContentHint(rightContent);
+}
+
 void TextVisualHighlighter::setSyntaxLanguageOverride(bool rightSide, std::optional<textlexer::Language> lang)
 {
     TextSyntaxHighlighter* target = rightSide ? rightSyntax_ : leftSyntax_;

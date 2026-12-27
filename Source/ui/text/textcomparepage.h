@@ -4,6 +4,7 @@
 #include "iworkflowpage.h"
 #include "textcomparer.h"
 #include "textcomparemenubar.h"
+#include "textcomparepage_ui.h"
 #include "textcomparewidgets.h"
 #include "textsessioncodec.h"
 #include "texttask.h"
@@ -14,35 +15,6 @@
 #include <QPair>
 #include <QVector>
 #include <memory>
-
-class DiffOverviewWidget;
-class QAction;
-class QCheckBox;
-class QCloseEvent;
-class QComboBox;
-class QEvent;
-class QLabel;
-class QLineEdit;
-class QMenu;
-class QProgressBar;
-class QPushButton;
-class QShowEvent;
-class QSpinBox;
-class QTableView;
-class QTimer;
-class QToolButton;
-class TextAlignController;
-class TextCompareTaskRunner;
-class TextDiffGutter;
-class TextEditController;
-class TextFindBar;
-class TextPreviewEdit;
-class TextMinimapWidget;
-class TextResultModel;
-class TextStructuredBridge;
-class TextTitle;
-class TextVisualHighlighter;
-namespace textwindow { struct TextWindowSlice; }
 
 class TextComparePage : public QWidget, public IWorkflowPage, public IClipboardWorkflowPage {
     Q_OBJECT
@@ -70,43 +42,30 @@ public:
     texttask::TextSessionState sessionState() const;
     bool restoreSessionState(const texttask::TextSessionState& state, QString* error = 0);
     bool hasUnsavedChanges() const override;
-    bool saveUnsavedChanges() override { return saveDirty(); }
-    QString workflowId() const override { return workflowid::id(workflowid::kText); }
-    bool isBusy() const override { return isComparisonRunning(); }
+    bool saveUnsavedChanges() override;
+    QString workflowId() const override;
+    bool isBusy() const override;
     QJsonObject workflowSessionState() const override;
     bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override;
-    void setWorkflowSessionId(const QString& sessionId) override { setSession(sessionId); }
-    void onRestoredFromPersistence(bool isWorkspace) override
-    {
-        setSessionOrigin(isWorkspace ? texttask::TextSessionOrigin::WorkspaceRestore
-                                     : texttask::TextSessionOrigin::SavedSession);
-    }
+    void setWorkflowSessionId(const QString& sessionId) override;
+    void onRestoredFromPersistence(bool isWorkspace) override;
     void applyPreferences() override;
-    bool triggerRecompare() override { recompare(); return true; }
+    bool triggerRecompare() override;
     bool rejectBusyDrop() override;
     bool handleDropPaths(const QStringList& paths, QWidget* target, const QPointF& position,
                          std::optional<bool> forcedSide = std::nullopt) override;
-    bool supportsPrint() const override { return true; }
-    void printWorkflowPreview() override { printPreview(); }
-    void promptWorkflowExportPdf() override { promptExportPdf(); }
+    bool supportsPrint() const override;
+    void printWorkflowPreview() override;
+    void promptWorkflowExportPdf() override;
     void bindHostSignals(QObject* receiver,
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
     void bindDocumentSavedSignal(QObject* receiver,
                                  const std::function<void()>& onSaved) override;
-    bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override
-    {
-        Q_UNUSED(autoStart);
-        openPair(leftPath, rightPath);
-        return true;
-    }
-    bool previewWorkflowSingleSide(bool rightSide, const QString& path) override
-    {
-        previewSingleSide(rightSide, path);
-        return true;
-    }
-    bool enterWorkflowClipboardMode() override { enterClipboardMode(); return true; }
+    bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
+    bool previewWorkflowSingleSide(bool rightSide, const QString& path) override;
+    bool enterWorkflowClipboardMode() override;
     bool saveDirty();
     void openPair(const QString& leftPath, const QString& rightPath);
     void previewSingleSide(bool rightSide, const QString& path);
@@ -142,15 +101,13 @@ public:
     int inlineSegmentCount() const;
 
 signals:
-    void openOffsetsRequested(const QString& leftPath, const QString& rightPath,
-                              quint64 offsetA, quint64 offsetB);
+    void openOffsetsRequested(const QString& leftPath, const QString& rightPath, quint64 offsetA, quint64 offsetB);
     void openTextMergeRequested(const QString& leftPath, const QString& rightPath);
     void sessionStateChanged();
     void inlineDirtyChanged(bool dirty);
     void documentSaved();
     void textBookmarksChanged();
-    void taskStateChanged(const QString& taskId, const QString& sessionId,
-                          quint64 generation, comparetask::TaskState state);
+    void taskStateChanged(const QString& taskId, const QString& sessionId, quint64 generation, comparetask::TaskState state);
     void recompareAvailabilityChanged();
 
 protected:
@@ -171,8 +128,7 @@ private:
     void setRunning(bool running);
     textcompare::TextCompareOptions currentOptions() const;
     void showDifferencePreview(int row, bool moveCursor = true);
-    bool loadPreviewDocuments(bool deferPopulateIfEditable = false,
-                              bool* deferredForAutoLive = nullptr);
+    bool loadPreviewDocuments(bool deferPopulateIfEditable = false, bool* deferredForAutoLive = nullptr);
     void applyDifferenceHighlights(int row, bool moveCursor = true);
     void refreshViewportHighlights();
     void scheduleWrapHeightSync();
@@ -196,13 +152,12 @@ private:
     bool reloadStructuredTree();
     bool saveStructuredTreeSide(bool rightSide);
     bool loadInlineDocumentsWithUi();
+    void exitVirtualView();
     void leaveInline();
     void setInlineDirty();
     void scheduleInlineRecompare();
     void runInlineRecompare(bool forceRebuildDocs, bool resetUndo, bool preserveCursor);
-    void applyInlineCompareResult(const textcompare::TextCompareResult& result,
-                                  bool forceRebuildDocs, bool resetUndo, bool preserveCursor,
-                                  bool keepInlineCache = false);
+    void applyInlineCompareResult(const textcompare::TextCompareResult& result, bool forceRebuildDocs, bool resetUndo, bool preserveCursor, bool keepInlineCache = false);
     void invalidateInlineDifferences();
     void updateInlineOverview();
     void updateCopyActions();
@@ -217,12 +172,8 @@ private:
     void setPathText(QComboBox* combo, const QString& path);
     void updateWindowTitle();
     void rememberCurrentPaths();
-    void handleComparisonCompleted(bool equal, bool maxDiffReached, quint64 diffFound,
-                                   const QVector<textcompare::TextDifference>& diffs,
-                                   const QString& notice);
-    void handleLargeWindowLoaded(const textwindow::TextWindowSlice& leftSlice,
-                                 const textwindow::TextWindowSlice& rightSlice,
-                                 int highlightRow);
+    void handleComparisonCompleted(bool equal, bool maxDiffReached, quint64 diffFound, const QVector<textcompare::TextDifference>& diffs, const QString& notice);
+    void handleLargeWindowLoaded(const textwindow::TextWindowSlice& leftSlice, const textwindow::TextWindowSlice& rightSlice, int highlightRow);
 
     TextCompareTaskRunner* taskRunner_ = nullptr;
     std::unique_ptr<TextEditController> edit_;
@@ -251,7 +202,7 @@ private:
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     textcomparewidgets::MetaBarChips metaChips_;
     QToolButton *advancedButton_ = nullptr, *structuredTreeToggle_ = nullptr,
-                *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
+                *minimapButton_ = nullptr, *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
                 *leftSaveButton_ = nullptr, *rightSaveButton_ = nullptr,
                 *previousDifferenceButton_ = nullptr, *nextDifferenceButton_ = nullptr,
                 *allFilterButton_ = nullptr, *differencesFilterButton_ = nullptr,
@@ -270,6 +221,8 @@ private:
            *structuredBadgeLabel_ = nullptr;
     TextPreviewEdit *leftPreview_ = nullptr, *rightPreview_ = nullptr;
     TextMinimapWidget *leftMinimap_ = nullptr, *rightMinimap_ = nullptr;
+    QStackedWidget* paneStack_ = nullptr;
+    TextVirtualCoordinator* virtualView_ = nullptr;
     TextAlignController* alignController_ = nullptr;
     DiffOverviewWidget* overview_ = nullptr;
     TextDiffGutter* gutter_ = nullptr;

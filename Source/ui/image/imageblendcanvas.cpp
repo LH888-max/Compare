@@ -171,6 +171,37 @@ void ImageBlendCanvas::setContextMenuHandler(
     contextMenuRequested_ = handler;
 }
 
+void ImageBlendCanvas::setViewportChangedHandler(const std::function<void()>& handler)
+{
+    viewportChanged_ = handler;
+}
+
+QRectF ImageBlendCanvas::normalizedViewport() const
+{
+    if (canvasRect_.isEmpty() || width() <= 0 || height() <= 0) {
+        return QRectF(0.0, 0.0, 1.0, 1.0);
+    }
+    const QRect vis = canvasRect_.intersected(rect());
+    if (vis.isEmpty()) return QRectF(0.0, 0.0, 1.0, 1.0);
+    const double x = static_cast<double>(vis.left() - canvasRect_.left()) / canvasRect_.width();
+    const double y = static_cast<double>(vis.top() - canvasRect_.top()) / canvasRect_.height();
+    const double w = static_cast<double>(vis.width()) / canvasRect_.width();
+    const double h = static_cast<double>(vis.height()) / canvasRect_.height();
+    return QRectF(qBound(0.0, x, 1.0), qBound(0.0, y, 1.0), qBound(0.0, w, 1.0), qBound(0.0, h, 1.0));
+}
+
+void ImageBlendCanvas::centerOnNormalized(double normX, double normY)
+{
+    if (fitToWindow_ || canvasRect_.isEmpty()) return;
+    const int baseOriginX = canvasRect_.left() - panOffset_.x();
+    const int baseOriginY = canvasRect_.top() - panOffset_.y();
+    const int targetCanvasX = baseOriginX + qRound(qBound(0.0, normX, 1.0) * canvasRect_.width());
+    const int targetCanvasY = baseOriginY + qRound(qBound(0.0, normY, 1.0) * canvasRect_.height());
+    panOffset_ = QPoint(width() / 2 - targetCanvasX, height() / 2 - targetCanvasY);
+    update();
+    if (viewportChanged_) viewportChanged_();
+}
+
 void ImageBlendCanvas::contextMenuEvent(QContextMenuEvent* event)
 {
     QPoint pixel;
@@ -249,6 +280,7 @@ void ImageBlendCanvas::mouseMoveEvent(QMouseEvent* event)
         panOffset_ += (cur - panStart_);
         panStart_ = cur;
         update();
+        if (viewportChanged_) viewportChanged_();
         event->accept();
         return;
     }

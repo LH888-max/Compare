@@ -108,9 +108,11 @@ void configureOptionControls(const OptionControls& o)
     o.ignoreLeadWs->setObjectName(QStringLiteral("textIgnoreLeadWs"));
     o.ignoreInnerWs->setObjectName(QStringLiteral("textIgnoreInnerWs"));
     o.ignoreTrailWs->setObjectName(QStringLiteral("textIgnoreTrailWs"));
+    o.ignoreTrailWs->setChecked(true);
     o.ignoreCase->setObjectName(QStringLiteral("textIgnoreCase"));
     o.compareEol->setObjectName(QStringLiteral("textCompareEol"));
     o.ignoreComments->setObjectName(QStringLiteral("textIgnoreComments"));
+    o.ignoreComments->setChecked(true);
     o.orphansImportant->setObjectName(QStringLiteral("textOrphansImportant"));
     o.orphansImportant->setChecked(true);
     o.ignoreRegex->setObjectName(QStringLiteral("textIgnoreRegex"));
@@ -156,6 +158,14 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.structuredTree->setText(text("树形"));
     b.structuredTree->setCheckable(true);
     b.structuredTree->setProperty("sectionToggle", true);
+    if (b.minimap) {
+        b.minimap->setObjectName(QStringLiteral("textMinimapToggle"));
+        b.minimap->setText(text("缩略图"));
+        b.minimap->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
+        b.minimap->setCheckable(true);
+        b.minimap->setProperty("sectionToggle", true);
+        b.minimap->setToolTip(text("一键显示或隐藏左右双栏代码缩略图"));
+    }
     b.home->setObjectName(QStringLiteral("textToolbarHome"));
     b.sessions->setObjectName(QStringLiteral("textToolbarSessions"));
     b.start->setObjectName(QStringLiteral("textStartButton"));
@@ -199,7 +209,8 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.swap->setText(text("交换")); b.swap->setIcon(apptheme::icon(apptheme::IconId::Swap));
     b.start->setText(text("重新比较")); b.start->setIcon(apptheme::icon(apptheme::IconId::Reload));
     for (QToolButton* tb : {b.home, b.sessions, b.minorFilter, b.advanced, b.structuredTree,
-                            b.copy, b.prevDiff, b.nextDiff, b.swap, b.start}) {
+                            b.minimap, b.copy, b.prevDiff, b.nextDiff, b.swap, b.start}) {
+        if (!tb) continue;
         tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         tb->setIconSize(QSize(14, 14));
         tb->setFixedHeight(26);
@@ -641,6 +652,9 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     controls->addButton(b.minorFilter, ResponsiveCommandBar::Secondary);
     controls->addButton(b.advanced, ResponsiveCommandBar::Secondary);
     controls->addButton(b.structuredTree, ResponsiveCommandBar::WideOnly);
+    if (b.minimap) {
+        controls->addButton(b.minimap, ResponsiveCommandBar::WideOnly);
+    }
     auto* infoBtn = new QToolButton(owner);
     infoBtn->setObjectName(QStringLiteral("textFileInfoToggle"));
     infoBtn->setText(text("信息"));

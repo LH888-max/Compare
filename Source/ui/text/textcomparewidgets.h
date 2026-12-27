@@ -170,6 +170,7 @@ struct ToolbarButtons {
     QToolButton* minorFilter = nullptr;
     QToolButton* advanced = nullptr;
     QToolButton* structuredTree = nullptr;
+    QToolButton* minimap = nullptr;
     QToolButton* copy = nullptr;
     QToolButton* prevDiff = nullptr;
     QToolButton* nextDiff = nullptr;

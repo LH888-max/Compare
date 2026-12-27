@@ -8,6 +8,7 @@
 #include "smoothscroll.h"
 
 #include <QAbstractButton>
+#include <QApplication>
 #include <QFontMetrics>
 #include <QFrame>
 #include <QGridLayout>
@@ -372,7 +373,10 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     brandIconLabel_->setFixedSize(32, 32);
     brandIconLabel_->setScaledContents(true);
     brandIconLabel_->setProperty("source", QUrl(QStringLiteral("qrc:/app/app_icon_1024.png")));
-    brandIconLabel_->setPixmap(QIcon(QStringLiteral(":/app/app_icon.ico")).pixmap(QSize(32, 32)));
+    const QIcon appIcon = (qApp && !qApp->windowIcon().isNull())
+        ? qApp->windowIcon()
+        : QIcon(QStringLiteral(":/app/app_icon.ico"));
+    brandIconLabel_->setPixmap(appIcon.pixmap(QSize(32, 32)));
     headerRow->addWidget(brandIconLabel_, 0, Qt::AlignVCenter);
 
     auto* titleCol = new QVBoxLayout();
@@ -548,7 +552,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     }
 
     rebuildGridsForWidth(900);
-    refreshSessions();
+    sessionsDirty_ = true;
     applyTheme();
 }
 
@@ -595,7 +599,12 @@ void HomePageWidget::selectHomeSession(const QString& group, int index)
 {
     selectedSessionGroup_ = group;
     selectedSessionIndex_ = index;
-    syncUiState();
+    if (group == QLatin1String("saved")
+        && selectedSessionEntry().value(QStringLiteral("pendingMeta")).toBool()) {
+        refreshSessions(true);
+    } else {
+        syncUiState();
+    }
     emit selectionChanged();
 }
 
@@ -648,10 +657,10 @@ void HomePageWidget::activateWorkflow(const QString& workflowId)
     if (workspace_) workspace_->launchWorkflow(workflowId);
 }
 
-void HomePageWidget::refreshSessions()
+void HomePageWidget::refreshSessions(bool allowDiskRead)
 {
     sessionsDirty_ = false;
-    const QVariantList allSaved = workspace_ ? workspace_->savedSessionEntries() : QVariantList{};
+    const QVariantList allSaved = workspace_ ? workspace_->savedSessionEntries(allowDiskRead) : QVariantList{};
     const QVariantList allAuto = workspace_ ? workspace_->savedEntries() : QVariantList{};
     totalSavedCount_ = allSaved.size();
     totalAutoCount_ = allAuto.size();
@@ -885,8 +894,13 @@ void HomePageWidget::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
     if (sessionsDirty_) {
-        refreshSessions();
+        const bool allowDiskRead = initialShowDone_;
+        initialShowDone_ = true;
+        refreshSessions(allowDiskRead);
     } else if (uiSyncDirty_) {
+        initialShowDone_ = true;
         syncUiState();
+    } else {
+        initialShowDone_ = true;
     }
 }

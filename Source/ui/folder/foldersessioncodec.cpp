@@ -180,7 +180,7 @@ QJsonObject FolderSessionCodec::sessionState() const
     if (ui_.ignoreFolderStructureCheck && ui_.ignoreFolderStructureCheck->isChecked()) {
         state.insert(QStringLiteral("folderIgnoreStructure"), true);
     }
-    if (ui_.syncPanel && ui_.syncPanel->syncOperationIndex() > 0) {
+    if (ui_.syncPanel) {
         state.insert(QStringLiteral("folderSyncOperation"), ui_.syncPanel->syncOperationIndex());
     }
     if (!alignmentOverrides_.isEmpty()) {
@@ -211,13 +211,13 @@ bool FolderSessionCodec::restoreState(const QJsonObject& state,
     }
     if (ui_.emptyDirsCheck) ui_.emptyDirsCheck->setChecked(state.value(QStringLiteral("folderCompareEmptyDirs")).toBool(false));
     if (ui_.modifiedTimeCheck) ui_.modifiedTimeCheck->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool(true));
-    if (ui_.ignoreDstCheck) ui_.ignoreDstCheck->setChecked(state.value(QStringLiteral("folderIgnoreDstHour")).toBool(false));
+    if (ui_.ignoreDstCheck) ui_.ignoreDstCheck->setChecked(state.value(QStringLiteral("folderIgnoreDstHour")).toBool(true));
     if (ui_.rulesCompareCheck) ui_.rulesCompareCheck->setChecked(state.value(QStringLiteral("folderCompareRules")).toBool(false));
     if (ui_.rulesIgnoreWsCheck) ui_.rulesIgnoreWsCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreWs")).toBool(true));
     if (ui_.rulesIgnoreCaseCheck) ui_.rulesIgnoreCaseCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreCase")).toBool(false));
     if (ui_.rulesIgnoreEolCheck) ui_.rulesIgnoreEolCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreEol")).toBool(true));
     if (ui_.rulesIgnoreCommentsCheck) ui_.rulesIgnoreCommentsCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreComments")).toBool(false));
-    if (ui_.rulesStructuredCheck) ui_.rulesStructuredCheck->setChecked(state.value(QStringLiteral("folderRulesStructured")).toBool(false));
+    if (ui_.rulesStructuredCheck) ui_.rulesStructuredCheck->setChecked(state.value(QStringLiteral("folderRulesStructured")).toBool(true));
     if (ui_.rulesIgnoreRegexEdit) ui_.rulesIgnoreRegexEdit->setText(state.value(QStringLiteral("folderRulesIgnoreRegex")).toString());
     if (ui_.expandArchivesCheck) ui_.expandArchivesCheck->setChecked(state.value(QStringLiteral("folderExpandArchives")).toBool(false));
     if (ui_.compareAttributesCheck) ui_.compareAttributesCheck->setChecked(state.value(QStringLiteral("folderCompareAttributes")).toBool(false));
@@ -229,8 +229,10 @@ bool FolderSessionCodec::restoreState(const QJsonObject& state,
     if (ui_.ignoreFolderStructureCheck) {
         ui_.ignoreFolderStructureCheck->setChecked(state.value(QStringLiteral("folderIgnoreStructure")).toBool(false));
     }
-    if (ui_.syncPanel && state.contains(QStringLiteral("folderSyncOperation"))) {
-        ui_.syncPanel->setSyncOperationIndex(state.value(QStringLiteral("folderSyncOperation")).toInt(0));
+    if (ui_.syncPanel) {
+        ui_.syncPanel->setSyncOperationIndex(
+            state.value(QStringLiteral("folderSyncOperation"))
+                 .toInt(static_cast<int>(foldersync::UpdateLeftToRight)));
     }
     FolderAdvancedFilterConfig restoredFilter;
     restoredFilter.minFileSizeBytes = state.value(QStringLiteral("folderMinFileSizeBytes")).toInteger(-1);

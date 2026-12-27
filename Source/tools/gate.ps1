@@ -285,7 +285,7 @@ if ($Mode -eq 'Full' -and $cfgRes.ExitCode -eq 0) {
         try {
             $env:PATH = "$qtPrefixResolved\bin;$env:PATH"
             if ($OffscreenTests) { $env:QT_QPA_PLATFORM = 'offscreen' }
-            $ctOut = & ctest --test-dir $BuildDir -j $ctestJobs --output-on-failure --timeout 180 2>&1
+            $ctOut = & ctest --test-dir $BuildDir -j $ctestJobs --output-on-failure --timeout 180 --no-tests=error 2>&1
             $ctCode = $LASTEXITCODE
             $ctLines = @($ctOut | ForEach-Object { $_.ToString() })
             $ctSummary = ($ctLines | Where-Object { $_ -match 'tests passed' } | Select-Object -Last 1)
@@ -396,7 +396,7 @@ if ($Mode -eq 'RevertCheck') {
             $postBuild = Invoke-VsDevCommand "cmake --build `"$BuildDir`""
             $postRestoreExit = $postBuild.ExitCode
             if ($postRestoreExit -eq 0) {
-                $ctArgs2 = @('--test-dir', $BuildDir, '-j', $ctestJobs, '--output-on-failure', '--timeout', '180')
+                $ctArgs2 = @('--test-dir', $BuildDir, '-j', $ctestJobs, '--output-on-failure', '--timeout', '180', '--no-tests=error')
                 if (-not [string]::IsNullOrWhiteSpace($RevertTestRegex)) { $ctArgs2 += @('-R', $RevertTestRegex) }
                 $null = & ctest @ctArgs2 2>&1
                 $postRestoreExit = $LASTEXITCODE

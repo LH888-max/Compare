@@ -7,9 +7,11 @@
 #include "emptystateoverlay.h"
 #include "externalchangebanner.h"
 #include "formatregistry.h"
+#include "iworkflowpage.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessiondefaults.h"
 #include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "smoothscroll.h"
@@ -20,6 +22,7 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QFile>
 #include <QGuiApplication>
@@ -710,6 +713,56 @@ private slots:
         QCOMPARE(renders, 2);
         QCOMPARE(pm2.size(), QSize(24, 150));
         QCOMPARE(pm2.devicePixelRatio(), 1.5);
+    }
+
+    void testSessionRulesDialogApplyScopeDefaults()
+    {
+        class DummyWorkflow final : public QWidget, public IWorkflowPage {
+        public:
+            QString workflowId() const override { return workflowid::id(workflowid::kImage); }
+            bool isBusy() const override { return false; }
+            void requestCancel() override {}
+            QJsonObject workflowSessionState() const override
+            {
+                return {{QStringLiteral("imageTolerance"), tol}, {QStringLiteral("imageLeftPath"), QStringLiteral("C:/tmp/a.png")}};
+            }
+            bool restoreWorkflowSessionState(const QJsonObject& s, QString*) override
+            {
+                tol = s.value(QStringLiteral("imageTolerance")).toInt(0);
+                return true;
+            }
+            int tol = 12;
+        };
+
+        const QString wfId = workflowid::id(workflowid::kImage);
+        const QJsonObject prevDefault = sessiondefaults::loadDefaultState(wfId);
+        sessiondefaults::clearDefaultState(wfId);
+
+        DummyWorkflow page;
+        SessionRulesDialog dlg(QStringLiteral("测试规则"), &page);
+        auto* tab = new QWidget(&dlg);
+        dlg.addTab(QStringLiteral("常规"), tab);
+        auto* scopeCombo = dlg.findChild<QComboBox*>(QStringLiteral("sessionRulesApplyScope"));
+        QVERIFY(scopeCombo != nullptr && scopeCombo->count() == 2);
+
+        dlg.openRules();
+        QCOMPARE(dlg.applyScope(), SessionRulesDialog::ApplyScope::CurrentViewOnly);
+        dlg.accept();
+        QVERIFY(!sessiondefaults::hasDefaultState(wfId));
+
+        QString savedWf;
+        QObject::connect(&dlg, &SessionRulesDialog::defaultsUpdated, &dlg, [&](const QString& id) { savedWf = id; });
+        dlg.openRules();
+        QCOMPARE(dlg.applyScope(), SessionRulesDialog::ApplyScope::CurrentViewOnly);
+        dlg.setApplyScope(SessionRulesDialog::ApplyScope::AlsoUpdateDefault);
+        dlg.accept();
+        QCOMPARE(savedWf, wfId);
+        const QJsonObject stored = sessiondefaults::loadDefaultState(wfId);
+        QCOMPARE(stored.value(QStringLiteral("imageTolerance")).toInt(-1), 12);
+        QVERIFY(!stored.contains(QStringLiteral("imageLeftPath")));
+
+        sessiondefaults::clearDefaultState(wfId);
+        if (!prevDefault.isEmpty()) sessiondefaults::saveDefaultState(wfId, prevDefault);
     }
 };
 

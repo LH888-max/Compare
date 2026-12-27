@@ -1,5 +1,7 @@
 #include "sessionrulesdialog.h"
 #include "apptheme.h"
+#include "iworkflowpage.h"
+#include "sessiondefaults.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -22,6 +24,7 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
       tabBar_(new QTabBar(this)),
       stack_(new QStackedWidget(this)),
       resetButton_(new QPushButton(QString::fromUtf8("恢复默认"), this)),
+      applyScopeCombo_(new QComboBox(this)),
       cancelButton_(new QPushButton(QString::fromUtf8("取消"), this)),
       okButton_(new QPushButton(QString::fromUtf8("确定"), this))
 {
@@ -58,12 +61,21 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     footer->setContentsMargins(0, 2, 0, 0);
     footer->setSpacing(8);
     resetButton_->setObjectName(QStringLiteral("sessionRulesResetButton"));
+    applyScopeCombo_->setObjectName(QStringLiteral("sessionRulesApplyScope"));
+    applyScopeCombo_->addItem(QString::fromUtf8("仅用于当前视图"),
+                              static_cast<int>(ApplyScope::CurrentViewOnly));
+    applyScopeCombo_->addItem(QString::fromUtf8("同时设为以后默认"),
+                              static_cast<int>(ApplyScope::AlsoUpdateDefault));
+    applyScopeCombo_->setToolTip(
+        QString::fromUtf8("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
     cancelButton_->setObjectName(QStringLiteral("sessionRulesCancelButton"));
     okButton_->setObjectName(QStringLiteral("sessionRulesOkButton"));
     okButton_->setProperty("dialogPrimaryAction", true);
     okButton_->setDefault(true);
     resetButton_->setVisible(false);
+    applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
     footer->addWidget(resetButton_);
+    footer->addWidget(applyScopeCombo_);
     footer->addStretch(1);
     footer->addWidget(cancelButton_);
     footer->addWidget(okButton_);
@@ -132,6 +144,40 @@ void SessionRulesDialog::setApplyHandler(std::function<void()> onApply)
     applyHandler_ = std::move(onApply);
 }
 
+void SessionRulesDialog::setWorkflowPage(IWorkflowPage* page)
+{
+    workflowPage_ = page;
+    if (applyScopeCombo_) {
+        applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
+    }
+}
+
+SessionRulesDialog::ApplyScope SessionRulesDialog::applyScope() const
+{
+    if (!applyScopeCombo_) return ApplyScope::CurrentViewOnly;
+    return static_cast<ApplyScope>(applyScopeCombo_->currentData().toInt());
+}
+
+void SessionRulesDialog::setApplyScope(ApplyScope scope)
+{
+    if (!applyScopeCombo_) return;
+    const int idx = applyScopeCombo_->findData(static_cast<int>(scope));
+    if (idx >= 0) applyScopeCombo_->setCurrentIndex(idx);
+}
+
+IWorkflowPage* SessionRulesDialog::resolveWorkflowPage() const
+{
+    if (workflowPage_) return workflowPage_;
+    QWidget* p = parentWidget();
+    while (p) {
+        if (auto* wf = dynamic_cast<IWorkflowPage*>(p)) {
+            return wf;
+        }
+        p = p->parentWidget();
+    }
+    return nullptr;
+}
+
 QWidget* SessionRulesDialog::createGroupCard(const QString& groupTitle,
                                              const QList<QWidget*>& rows,
                                              QWidget* parent)
@@ -174,6 +220,12 @@ QWidget* SessionRulesDialog::createGroupCard(const QString& groupTitle,
 void SessionRulesDialog::openRules()
 {
     if (!isVisible()) {
+        if (applyScopeCombo_) {
+            const IWorkflowPage* wf = resolveWorkflowPage();
+            const bool supported = wf && sessiondefaults::supportedWorkflowIds().contains(wf->workflowId());
+            applyScopeCombo_->setVisible(supported);
+            applyScopeCombo_->setCurrentIndex(0);
+        }
         captureSnapshot();
         if (parentWidget()) {
             const QRect pr = parentWidget()->window()->frameGeometry();
@@ -210,6 +262,7 @@ void SessionRulesDialog::reject()
 
 void SessionRulesDialog::accept()
 {
+    const ApplyScope scope = applyScope();
     snapshot_.clear();
     QDialog::accept();
     if (parentWidget() && parentWidget()->window()) {
@@ -217,6 +270,14 @@ void SessionRulesDialog::accept()
     }
     if (applyHandler_) {
         applyHandler_();
+    }
+    if (scope == ApplyScope::AlsoUpdateDefault) {
+        if (IWorkflowPage* wf = resolveWorkflowPage()) {
+            const QString wfId = wf->workflowId();
+            if (sessiondefaults::saveDefaultState(wfId, wf->workflowSessionState())) {
+                emit defaultsUpdated(wfId);
+            }
+        }
     }
     emit rulesApplied();
 }

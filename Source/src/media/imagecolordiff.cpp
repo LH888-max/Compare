@@ -368,5 +368,51 @@ QRgb renderDiffPixel(QRgb pixelA,
     return qRgba(bright, bright, bright, 255);
 }
 
+QImage allocateBoundedPreview(int fullW, int fullH)
+{
+    if (fullW <= 0 || fullH <= 0) {
+        return QImage();
+    }
+    QSize scaled(fullW, fullH);
+    scaled.scale(4096, 4096, Qt::KeepAspectRatio);
+    scaled.setWidth(qMax(1, scaled.width()));
+    scaled.setHeight(qMax(1, scaled.height()));
+    QImage preview(scaled, QImage::Format_ARGB32_Premultiplied);
+    if (!preview.isNull()) {
+        preview.fill(0);
+    }
+    return preview;
+}
+
+void blitStripToBoundedPreview(const QImage& strip,
+                               int stripY0,
+                               int fullW,
+                               int fullH,
+                               QImage* preview)
+{
+    if (!preview || preview->isNull() || strip.isNull()
+        || fullW <= 0 || fullH <= 0 || strip.height() <= 0 || strip.width() <= 0) {
+        return;
+    }
+    const int pw = preview->width();
+    const int ph = preview->height();
+    const int stripY1 = stripY0 + strip.height();
+    const int pyStart = qBound(0, static_cast<int>((static_cast<qint64>(stripY0) * ph) / fullH), ph);
+    const int pyEnd = qBound(0, static_cast<int>((static_cast<qint64>(stripY1) * ph + fullH - 1) / fullH), ph);
+    const int maxSrcX = strip.width() - 1;
+    for (int py = pyStart; py < pyEnd; ++py) {
+        const int srcY = static_cast<int>((static_cast<qint64>(py) * fullH) / ph);
+        if (srcY < stripY0 || srcY >= stripY1) {
+            continue;
+        }
+        const QRgb* srcRow = reinterpret_cast<const QRgb*>(strip.constScanLine(srcY - stripY0));
+        QRgb* dstRow = reinterpret_cast<QRgb*>(preview->scanLine(py));
+        for (int px = 0; px < pw; ++px) {
+            const int srcX = qMin(maxSrcX, static_cast<int>((static_cast<qint64>(px) * fullW) / pw));
+            dstRow[px] = qPremultiply(srcRow[srcX]);
+        }
+    }
+}
+
 } // namespace detail
 } // namespace imagecompare

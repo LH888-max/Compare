@@ -147,8 +147,16 @@ void TableComparePage::wireSignals()
         if (!checked) ui_.alignColumnsCheck->setChecked(false);
         recompareIfLoaded();
     });
-    connect(ui_.keyColumnSpin, qOverload<int>(&QSpinBox::valueChanged), this, [this]() { updateSortControls(); notifyInputsChanged(); });
-    connect(ui_.additionalKeyColumnsEdit, &QLineEdit::textChanged, this, [this]() { updateSortControls(); notifyInputsChanged(); });
+    connect(ui_.keyColumnSpin, qOverload<int>(&QSpinBox::valueChanged), this, [this]() {
+        if (!restoring_) sheets_->setUserTouchedKeyColumn(true);
+        updateSortControls();
+        notifyInputsChanged();
+    });
+    connect(ui_.additionalKeyColumnsEdit, &QLineEdit::textChanged, this, [this]() {
+        if (!restoring_) sheets_->setUserTouchedKeyColumn(true);
+        updateSortControls();
+        notifyInputsChanged();
+    });
     connect(ui_.sortCheck, &QCheckBox::toggled, this, [this]() { updateSortControls(); notifyInputsChanged(); });
     for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit, ui_.ignoredColumnsEdit, ui_.unimportantColumnsEdit, ui_.columnMappingEdit, ui_.columnRulesEdit, ui_.sortTemporaryEdit}) {
         if (edit) connect(edit, &QLineEdit::textChanged, this, &TableComparePage::notifyInputsChanged);
@@ -159,11 +167,16 @@ void TableComparePage::wireSignals()
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    for (QCheckBox* check : {ui_.alignColumnsCheck, ui_.whitespaceCheck, ui_.caseCheck, ui_.alignUnsortedCheck}) {
+    connect(ui_.alignColumnsCheck, &QCheckBox::toggled, this, [this, recompareIfLoaded](bool) {
+        if (!restoring_) sheets_->setUserTouchedAlignColumns(true);
+        recompareIfLoaded();
+    });
+    for (QCheckBox* check : {ui_.whitespaceCheck, ui_.caseCheck, ui_.alignUnsortedCheck}) {
         if (check) connect(check, &QCheckBox::toggled, this, [recompareIfLoaded](bool) { recompareIfLoaded(); });
     }
     connect(ui_.stopAtMaxCheck, &QCheckBox::toggled, this, &TableComparePage::notifyInputsChanged);
     connect(ui_.delimiterCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, recompareIfLoaded](int) {
+        if (!restoring_) sheets_->setUserTouchedDelimiter(true);
         const bool fixedMode = (ui_.delimiterCombo->currentData().toInt() == 0);
         if (ui_.fixedWidthsEdit) ui_.fixedWidthsEdit->setVisible(fixedMode);
         if (ui_.autoDetectWidthsBtn) ui_.autoDetectWidthsBtn->setVisible(fixedMode);

@@ -8,6 +8,8 @@
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
 #include "imagemetadatapanel.h"
+#include "imagenavigatoroverlay.h"
+#include "imagesessionstate.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
@@ -433,6 +435,12 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
 
     auto* sessionContent = new QWidget(this); sessionContent->setObjectName(QStringLiteral("sessionContent"));
     auto* contentLayout = new QVBoxLayout(sessionContent); contentLayout->setContentsMargins(0, 0, 0, 0); contentLayout->setSpacing(2);
+    downsampledBanner_ = new QLabel(sessionContent);
+    downsampledBanner_->setObjectName(QStringLiteral("imageDownsampledBanner"));
+    downsampledBanner_->setProperty("role", QStringLiteral("warningBanner"));
+    downsampledBanner_->setWordWrap(true);
+    downsampledBanner_->setVisible(false);
+    contentLayout->addWidget(downsampledBanner_);
     contentLayout->addWidget(viewportStack, 1); contentLayout->addWidget(imageMetadataRow);
     contentLayout->addWidget(metadataPanel_); contentLayout->addWidget(previewControls); contentLayout->addWidget(pixelBar);
     emptyOverlay_ = new EmptyStateOverlay(viewportStack);
@@ -441,6 +449,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     emptyOverlay_->setDescription(text("拖入两张 PNG / JPG / WebP / BMP / TIFF / SVG 图像，支持差异热图、卷帘、洋葱皮与闪烁比对"));
     emptyOverlay_->setAction(text("选择左侧图像"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(viewportStack);
+    navigatorOverlay_ = new ImageNavigatorOverlay(viewportStack);
 
     ImageViewportController::Widgets vw{
         this, leftImageLabel_, rightImageLabel_, differenceImageLabel_,
@@ -448,7 +457,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         viewportStack, blendCanvas, blendSliderBar, blendSlider, blendSliderLabel,
         flickerBar, flickerPlayPause, flickerState, flickerController_,
         leftSwatch, rightSwatch, pixelInfo, regionStateLabel, previewStateLabel,
-        zoomQuickSlider_, zoomQuickValue_, regionList_
+        zoomQuickSlider_, zoomQuickValue_, regionList_, navigatorOverlay_
     };
     viewport_->setWidgets(vw);
     viewport_->setOptionsProvider([this]() { return currentOptions(); });
@@ -658,6 +667,9 @@ bool ImageComparePage::eventFilter(QObject* watched, QEvent* event)
 void ImageComparePage::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
+    if (navigatorOverlay_ && navigatorOverlay_->isVisible()) {
+        navigatorOverlay_->repositionInParent();
+    }
     if (!viewport_->fitToWindow() || viewport_->leftImage().isNull() || !resizeTimer_) return;
     resizeTimer_->start();
 }
@@ -741,6 +753,17 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
         self->leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
         self->rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
         self->setPreview(true); self->viewport_->refreshPreviews();
+        if (self->downsampledBanner_) {
+            constexpr quint64 kPreviewHintPixelThreshold = 16ull * 1024ull * 1024ull;
+            const quint64 px = static_cast<quint64>(qMax(0, trueSz.width())) * static_cast<quint64>(qMax(0, trueSz.height()));
+            const bool isUltra = px > kPreviewHintPixelThreshold;
+            self->downsampledBanner_->setVisible(isUltra);
+            if (isUltra) {
+                self->downsampledBanner_->setText(
+                    text("超清原图（%1 MP > 16 MP）：画布已自动降采样以保持流畅缩放与低内存。")
+                        .arg(static_cast<double>(px) / 1000000.0, 0, 'f', 1));
+            }
+        }
         self->statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
     });
     if (!started) {
@@ -750,47 +773,58 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
 
 QJsonObject ImageComparePage::sessionState() const
 {
-    return {{QStringLiteral("imageLeftPath"), leftEdit_->text()}, {QStringLiteral("imageRightPath"), rightEdit_->text()},
-            {QStringLiteral("imageTolerance"), toleranceSpin_->value()}, {QStringLiteral("imageCompareAlpha"), alphaCheck_->isChecked()},
-            {QStringLiteral("imageIgnoreColorEnabled"), ignoreColorCheck_->isChecked()}, {QStringLiteral("imageIgnoreColor"), ignoreColor_.name(QColor::HexArgb)},
-            {QStringLiteral("imageIgnoreTolerance"), ignoreTolSpin_->value()}, {QStringLiteral("imageOffsetX"), offsetXSpin_->value()},
-            {QStringLiteral("imageOffsetY"), offsetYSpin_->value()}, {QStringLiteral("imageDiffMode"), diffModeCombo_->currentIndex()},
-            {QStringLiteral("imageChannel"), channelCombo_->currentIndex()}, {QStringLiteral("imagePerceptualTolerance"), perceptualToggle_ && perceptualToggle_->isChecked()},
-            {QStringLiteral("imageZoomPercent"), viewport_->zoomPercent()},
-            {QStringLiteral("imageFitToWindow"), viewport_->fitToWindow()}, {QStringLiteral("imageLeftRotation"), comboRotationDegrees(leftRotationCombo_)},
-            {QStringLiteral("imageRightRotation"), comboRotationDegrees(rightRotationCombo_)}, {QStringLiteral("imageLeftFlipH"), leftFlipHCheck_->isChecked()},
-            {QStringLiteral("imageLeftFlipV"), leftFlipVCheck_->isChecked()}, {QStringLiteral("imageRightFlipH"), rightFlipHCheck_->isChecked()},
-            {QStringLiteral("imageRightFlipV"), rightFlipVCheck_->isChecked()}, {QStringLiteral("imageFlickerIntervalMs"), flickerController_->intervalMs()}};
+    ImageSessionState s;
+    s.leftPath = leftEdit_->text();
+    s.rightPath = rightEdit_->text();
+    s.tolerance = toleranceSpin_->value();
+    s.compareAlpha = alphaCheck_->isChecked();
+    s.ignoreColorEnabled = ignoreColorCheck_->isChecked();
+    s.ignoreColor = ignoreColor_;
+    s.ignoreTolerance = ignoreTolSpin_->value();
+    s.offsetX = offsetXSpin_->value();
+    s.offsetY = offsetYSpin_->value();
+    s.diffMode = diffModeCombo_->currentIndex();
+    s.channel = channelCombo_->currentIndex();
+    s.perceptualTolerance = perceptualToggle_ && perceptualToggle_->isChecked();
+    s.zoomPercent = viewport_->zoomPercent();
+    s.fitToWindow = viewport_->fitToWindow();
+    s.leftRotation = comboRotationDegrees(leftRotationCombo_);
+    s.rightRotation = comboRotationDegrees(rightRotationCombo_);
+    s.leftFlipH = leftFlipHCheck_->isChecked();
+    s.leftFlipV = leftFlipVCheck_->isChecked();
+    s.rightFlipH = rightFlipHCheck_->isChecked();
+    s.rightFlipV = rightFlipVCheck_->isChecked();
+    s.flickerIntervalMs = flickerController_->intervalMs();
+    return s.toJson();
 }
 
 bool ImageComparePage::restoreState(const QJsonObject& state, QString* error)
 {
     if (busy()) { if (error) *error = text("图片任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true;
-    leftEdit_->setText(state.value(QStringLiteral("imageLeftPath")).toString());
-    rightEdit_->setText(state.value(QStringLiteral("imageRightPath")).toString());
-    toleranceSpin_->setValue(state.value(QStringLiteral("imageTolerance")).toInt());
-    alphaCheck_->setChecked(state.value(QStringLiteral("imageCompareAlpha")).toBool(true));
-    ignoreColorCheck_->setChecked(state.value(QStringLiteral("imageIgnoreColorEnabled")).toBool(false));
-    const QColor c(state.value(QStringLiteral("imageIgnoreColor")).toString(QStringLiteral("#ffff00ff")));
-    ignoreColor_ = c.isValid() ? c : QColor(255, 0, 255, 255);
-    ignoreTolSpin_->setValue(state.value(QStringLiteral("imageIgnoreTolerance")).toInt(0));
-    offsetXSpin_->setValue(state.value(QStringLiteral("imageOffsetX")).toInt(0));
-    offsetYSpin_->setValue(state.value(QStringLiteral("imageOffsetY")).toInt(0));
-    const int dm = state.value(QStringLiteral("imageDiffMode")).toInt(0); if (dm >= 0 && dm < diffModeCombo_->count()) diffModeCombo_->setCurrentIndex(dm);
-    const int ch = state.value(QStringLiteral("imageChannel")).toInt(0); if (ch >= 0 && ch < channelCombo_->count()) channelCombo_->setCurrentIndex(ch);
-    const bool perc = state.value(QStringLiteral("imagePerceptualTolerance")).toBool(false);
-    if (perceptualToggle_) perceptualToggle_->setChecked(perc);
-    if (perceptualQuickToggle_) perceptualQuickToggle_->setChecked(perc);
-    setComboRotationDegrees(leftRotationCombo_, state.value(QStringLiteral("imageLeftRotation")).toInt(0));
-    setComboRotationDegrees(rightRotationCombo_, state.value(QStringLiteral("imageRightRotation")).toInt(0));
-    leftFlipHCheck_->setChecked(state.value(QStringLiteral("imageLeftFlipH")).toBool(false));
-    leftFlipVCheck_->setChecked(state.value(QStringLiteral("imageLeftFlipV")).toBool(false));
-    rightFlipHCheck_->setChecked(state.value(QStringLiteral("imageRightFlipH")).toBool(false));
-    rightFlipVCheck_->setChecked(state.value(QStringLiteral("imageRightFlipV")).toBool(false));
-    setFlickerIntervalMs(state.value(QStringLiteral("imageFlickerIntervalMs")).toInt(500));
-    viewport_->setZoomPercent(qBound(25, state.value(QStringLiteral("imageZoomPercent")).toInt(100), 800));
-    viewport_->setFitToWindow(state.value(QStringLiteral("imageFitToWindow")).toBool(true));
+    const ImageSessionState s = ImageSessionState::fromJson(state);
+    leftEdit_->setText(s.leftPath);
+    rightEdit_->setText(s.rightPath);
+    toleranceSpin_->setValue(s.tolerance);
+    alphaCheck_->setChecked(s.compareAlpha);
+    ignoreColorCheck_->setChecked(s.ignoreColorEnabled);
+    ignoreColor_ = s.ignoreColor;
+    ignoreTolSpin_->setValue(s.ignoreTolerance);
+    offsetXSpin_->setValue(s.offsetX);
+    offsetYSpin_->setValue(s.offsetY);
+    if (s.diffMode >= 0 && s.diffMode < diffModeCombo_->count()) diffModeCombo_->setCurrentIndex(s.diffMode);
+    if (s.channel >= 0 && s.channel < channelCombo_->count()) channelCombo_->setCurrentIndex(s.channel);
+    if (perceptualToggle_) perceptualToggle_->setChecked(s.perceptualTolerance);
+    if (perceptualQuickToggle_) perceptualQuickToggle_->setChecked(s.perceptualTolerance);
+    setComboRotationDegrees(leftRotationCombo_, s.leftRotation);
+    setComboRotationDegrees(rightRotationCombo_, s.rightRotation);
+    leftFlipHCheck_->setChecked(s.leftFlipH);
+    leftFlipVCheck_->setChecked(s.leftFlipV);
+    rightFlipHCheck_->setChecked(s.rightFlipH);
+    rightFlipVCheck_->setChecked(s.rightFlipV);
+    setFlickerIntervalMs(s.flickerIntervalMs);
+    viewport_->setZoomPercent(s.zoomPercent);
+    viewport_->setFitToWindow(s.fitToWindow);
     viewport_->refreshBlendCanvas(); updateIgnoreColorBtn(); viewport_->updatePreviewState(); viewport_->updateFlickerControls();
     restoring_ = false;
     return true;

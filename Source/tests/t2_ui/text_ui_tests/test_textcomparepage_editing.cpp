@@ -1061,6 +1061,41 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && restoredDlg.manualAlignmentCount() == 1
                              && restoredDlg.manualAlignments().first() == ma,
                              "textManualAlignments should round-trip through workflowSessionState");
+
+        // v7.11.0 Batch 2: one-click text minimap toggle, default minor-diff layering, draft syntax sniffing & clean close
+        auto* mmBtn = v63Dlg.findChild<QToolButton*>(QStringLiteral("textMinimapToggle"));
+        auto* mmL = v63Dlg.findChild<QWidget*>(QStringLiteral("textLeftMinimap"));
+        auto* mmR = v63Dlg.findChild<QWidget*>(QStringLiteral("textRightMinimap"));
+        failures += !require(mmBtn && mmL && mmR && !mmBtn->isChecked() && !mmL->isVisible(),
+                             "one-click text minimap toggle should exist and default off");
+        if (mmBtn && mmL && mmR) {
+            mmBtn->click();
+            app.processEvents();
+            failures += !require(mmBtn->isChecked() && mmL->isVisible() && mmR->isVisible(),
+                                 "clicking textMinimapToggle should reveal both minimaps");
+            mmBtn->click();
+            app.processEvents();
+            failures += !require(!mmL->isVisible() && !mmR->isVisible(),
+                                 "clicking textMinimapToggle again should hide both minimaps");
+        }
+        TextComparePage draftDlg{QString(), QString()};
+        draftDlg.show();
+        auto* defTrail = draftDlg.findChild<QCheckBox*>(QStringLiteral("textIgnoreTrailWs"));
+        auto* defComm = draftDlg.findChild<QCheckBox*>(QStringLiteral("textIgnoreComments"));
+        failures += !require(defTrail && defTrail->isChecked() && defComm && defComm->isChecked(),
+                             "BC5 minor-diff layering should default trailing-ws and comment diffs to minor");
+        draftDlg.setBufferText(false, QStringLiteral("{\"a\": 1, \"b\": 2}\n"), true);
+        draftDlg.setBufferText(true, QStringLiteral("{\"a\": 1, \"b\": 2}   \n"), true);
+        app.processEvents();
+        auto* draftState = draftDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
+        auto* draftLeftEdit = draftDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        if (draftLeftEdit) draftLeftEdit->insertPlainText(QStringLiteral(" "));
+        app.processEvents();
+        failures += !require(draftState && draftState->text() == QString::fromUtf8("仅次要差异")
+                             && !draftDlg.hasUnsavedChanges()
+                             && TextSyntaxHighlighter::sniffLangFromContent(QStringLiteral("{\"k\": 1}")) == SyntaxLang::Json
+                             && TextSyntaxHighlighter::sniffLangFromContent(QStringLiteral("#include <vector>\nint main() {}")) == SyntaxLang::Cpp,
+                             "blank draft should sniff syntax, classify trailing-ws as minor, and close without unsaved modal");
     }
 
 }

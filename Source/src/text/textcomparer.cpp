@@ -1,4 +1,5 @@
 #include "textcomparer.h"
+#include "filecontentpipeline.h"
 #include "textcomparer_internal.h"
 #include "textmovedetect.h"
 #include "textcodec.h"
@@ -838,58 +839,38 @@ TextCompareResult compareTextFiles(const QString& pathA,
         result.error = text("左侧或右侧文本文件不存在。");
         return result;
     }
-    const auto decodeFileWithOverride = [](const QString& path,
-                                           const QString& overrideEnc,
-                                           qint64 maxBytes,
-                                           QString* out,
-                                           QString* err) -> bool {
-        const QFileInfo fi(path);
-        if (!fi.exists() || !fi.isFile() || fi.size() > maxBytes) {
-            if (err) *err = text("文件不存在或超过内存读取上限：") + path;
-            return false;
-        }
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly)) {
-            if (err) *err = text("无法读取文件：") + path;
-            return false;
-        }
-        const QByteArray raw = f.read(maxBytes);
-        textcodec::Encoding forced = textcodec::Encoding::Utf8;
-        if (!overrideEnc.trimmed().isEmpty() && textcodec::parseEncodingName(overrideEnc, &forced)) {
-            return textcodec::decodeBytesWithEncoding(raw, forced, out, nullptr, err);
-        }
-        if (textcodec::decodeBytes(raw, out, nullptr, nullptr, nullptr)) return true;
-        *out = textcodec::decodePreview(raw, false);
-        return true;
-    };
     if (isDocumentTextPath(pathA) || isDocumentTextPath(pathB)) {
-        constexpr qint64 kMaxDocSideBytes = 64ll * 1024ll * 1024ll;
-        QString docA;
-        QString docB;
-        QString docErr;
-        if (isDocumentTextPath(pathA)) {
-            if (!extractDocumentText(pathA, &docA, &docErr)) {
-                TextCompareResult res;
-                res.error = docErr;
-                return res;
-            }
-        } else if (!decodeFileWithOverride(pathA, options.leftEncodingOverride, kMaxDocSideBytes, &docA, &docErr)) {
+        contentpipeline::ExtractOptions optsA;
+        optsA.allowExternalConverter = true;
+        optsA.allowDocumentExtract = true;
+        optsA.allowStructuredNormalize = false;
+        optsA.encodingOverride = options.leftEncodingOverride;
+        optsA.maxBytes = 64ll * 1024ll * 1024ll;
+        const auto extA = contentpipeline::extractFileContent(pathA, optsA, shouldCancel);
+        if (extA.canceled) {
             TextCompareResult res;
-            res.error = docErr;
+            res.canceled = true;
             return res;
         }
-        if (isDocumentTextPath(pathB)) {
-            if (!extractDocumentText(pathB, &docB, &docErr)) {
-                TextCompareResult res;
-                res.error = docErr;
-                return res;
-            }
-        } else if (!decodeFileWithOverride(pathB, options.rightEncodingOverride, kMaxDocSideBytes, &docB, &docErr)) {
+        if (!extA.ok) {
             TextCompareResult res;
-            res.error = docErr;
+            res.error = extA.error;
             return res;
         }
-        return compareTextContents(docA, docB, options, shouldCancel, onProgress);
+        contentpipeline::ExtractOptions optsB = optsA;
+        optsB.encodingOverride = options.rightEncodingOverride;
+        const auto extB = contentpipeline::extractFileContent(pathB, optsB, shouldCancel);
+        if (extB.canceled) {
+            TextCompareResult res;
+            res.canceled = true;
+            return res;
+        }
+        if (!extB.ok) {
+            TextCompareResult res;
+            res.error = extB.error;
+            return res;
+        }
+        return compareTextContents(extA.text, extB.text, options, shouldCancel, onProgress);
     }
     if (options.structuredFormat != StructuredFormat::None) {
         StructuredFormat effFormat = options.structuredFormat;
@@ -900,10 +881,17 @@ TextCompareResult compareTextFiles(const QString& pathA,
         if (effFormat != StructuredFormat::None) {
             constexpr qint64 kMaxStructuredFileBytes = 16ll * 1024ll * 1024ll;
             if (infoA.size() <= kMaxStructuredFileBytes && infoB.size() <= kMaxStructuredFileBytes) {
-                QString rawA;
-                QString rawB;
-                if (decodeFileWithOverride(pathA, options.leftEncodingOverride, kMaxStructuredFileBytes, &rawA, nullptr)
-                    && decodeFileWithOverride(pathB, options.rightEncodingOverride, kMaxStructuredFileBytes, &rawB, nullptr)) {
+                contentpipeline::ExtractOptions sOptsA;
+                sOptsA.allowExternalConverter = false;
+                sOptsA.allowDocumentExtract = false;
+                sOptsA.allowStructuredNormalize = false;
+                sOptsA.encodingOverride = options.leftEncodingOverride;
+                sOptsA.maxBytes = kMaxStructuredFileBytes;
+                contentpipeline::ExtractOptions sOptsB = sOptsA;
+                sOptsB.encodingOverride = options.rightEncodingOverride;
+                const auto extA = contentpipeline::extractFileContent(pathA, sOptsA, shouldCancel);
+                const auto extB = contentpipeline::extractFileContent(pathB, sOptsB, shouldCancel);
+                if (extA.ok && extB.ok) {
                     TextCompareOptions effectiveOpts = options;
                     effectiveOpts.structuredFormat = effFormat;
                     if (effectiveOpts.languageHintPath.isEmpty()) {
@@ -911,7 +899,7 @@ TextCompareResult compareTextFiles(const QString& pathA,
                             textlexer::detectLanguage(pathA) != textlexer::Language::Plain
                                 ? pathA : pathB;
                     }
-                    return compareTextContents(rawA, rawB, effectiveOpts, shouldCancel, onProgress);
+                    return compareTextContents(extA.text, extB.text, effectiveOpts, shouldCancel, onProgress);
                 }
             } else {
                 TextCompareOptions rawOpts = options;

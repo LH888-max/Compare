@@ -135,7 +135,7 @@ struct FolderCompareOptions {
     bool rulesIgnoreCase;
     bool rulesIgnoreEol;
     bool rulesIgnoreComments;
-    bool rulesStructuredNormalize = false;
+    bool rulesStructuredNormalize = true;
     QStringList rulesIgnorePatterns;
     QVector<AlignmentOverrideRule> alignmentOverrides;
     bool expandArchives;

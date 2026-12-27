@@ -60,7 +60,7 @@ public:
 
     Q_INVOKABLE void selectHomeSession(const QString& group, int index);
     void applyTheme();
-    void refreshSessions();
+    void refreshSessions(bool allowDiskRead = true);
 
 signals:
     void workflowActivated(const QString& workflowId);
@@ -106,6 +106,7 @@ private:
     int lastSecondaryCols_ = 0;
     bool uiSyncDirty_ = false;
     bool sessionsDirty_ = false;
+    bool initialShowDone_ = false;
 
     QString sessionSearchText_;
     QString selectedFolderFilter_;
