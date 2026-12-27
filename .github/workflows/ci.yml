@@ -12,9 +12,10 @@ jobs:
     env:
       QT_VERSION: 6.8.3
       EXPECTED_LEGACY_GUARDS_SHA256: 567955FF7BE100270350B9E65916567C0599486E87E2DF09788501B54B9D4517
-      EXPECTED_GATE_SCRIPT_SHA256: DB6E021D4A1F84D80A68EA0EDCB177F7ACB1AC94E16EA9C84E6CE49B08588D49
+      EXPECTED_GATE_SCRIPT_SHA256: 84C0D6B674CCB608664DE3C039102FE1FC11A8FE49420BD04BD086EC37036B4D
       EXPECTED_GUARD_SELFTEST_COUNT: '23'
       EXPECTED_GUARD_SELFTEST_SHA256: 8C05D6691700E2198FCB93DB5191EED7C07CCB446D93E3A72A7E225D7BB98F92
+      SCCACHE_GHA_ENABLED: 'true'
 
     steps:
       - name: Checkout repository
@@ -70,13 +71,28 @@ jobs:
         with:
           arch: amd64
 
-      - name: Setup Ninja
+      - name: Setup Ninja (reuse preinstalled VS2022 Ninja when available)
         shell: pwsh
         run: |
-          choco install ninja -y --no-progress
+          if (-not (Get-Command ninja.exe -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          } else {
+            Write-Host ("Reusing preinstalled Ninja: " + (Get-Command ninja.exe).Source)
+          }
+
+      - name: Setup sccache (GitHub Actions C++ compiler cache)
+        uses: mozilla-actions/sccache-action@v0.0.7
 
       - name: Run Full Gate (Guards + Inventory + Honesty + Build + Parallel CTest + QmlLint)
         shell: pwsh
         run: |
           $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
           pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -BuildDir _build/ci-release -QtPrefix "$qtRoot" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
+
+      - name: Show sccache stats
+        if: always()
+        shell: pwsh
+        run: |
+          if (Get-Command sccache -ErrorAction SilentlyContinue) {
+            sccache --show-stats
+          }
