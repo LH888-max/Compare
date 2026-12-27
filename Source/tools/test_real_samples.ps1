@@ -1,7 +1,11 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    One-command _real_samples/ regression runner (real parser malformed suites + strict-exit-code real workflow/merge pairs + honest -Large binary/archive peak memory stress + -CleanPath).
+    High-speed zero-degradation _real_samples/ regression runner:
+    - Persistent --cli-batch-stdin multi-worker pool (12-14x CPU) with per-case crash/timeout isolation & auto-respawn
+    - Cold-start isolated probes for --cli-version and representative core malformed cases
+    - Strict-exit-code real workflow/merge pairs
+    - Exclusive serial -Large GB-scale peak memory stress (uncontaminated PeakWorkingSet64) + -CleanPath
 .EXAMPLE
     pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick
     pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Full -CleanPath
@@ -15,6 +19,8 @@ param(
     [switch]$Large,
     [switch]$IncludeExtreme,
     [switch]$CleanPath,
+    [switch]$SingleProcess,
+    [int]$WorkerCount = 0,
     [int]$QuickOfficialMalformedLimit = 60,
     [int]$LargeMaxPeakWsMiB = 512,
     [string]$ReportJson = ''
@@ -30,6 +36,14 @@ $samplesRoot = Join-Path $repoRoot '_real_samples'
 if (-not $Quick -and -not $Full -and -not $Large) { $Quick = $true }
 if (-not (Test-Path -LiteralPath $samplesRoot -PathType Container)) {
     throw "未找到真实样本库目录：$samplesRoot"
+}
+
+if ($WorkerCount -le 0) {
+    $WorkerCount = if ($SingleProcess) {
+        1
+    } else {
+        [Math]::Max(4, [Math]::Min(14, [Environment]::ProcessorCount - 2))
+    }
 }
 
 if ([string]::IsNullOrWhiteSpace($CompareExe)) {
@@ -142,6 +156,147 @@ function Invoke-CompareCli {
     }
 }
 
+function Invoke-BatchWorkerPool {
+    param(
+        [object[]]$Tasks,
+        [int]$Workers
+    )
+    if ($Tasks.Count -eq 0) { return @() }
+    $effectiveWorkers = [Math]::Max(1, [Math]::Min($Workers, $Tasks.Count))
+    $buckets = [System.Collections.Generic.List[object]]::new($effectiveWorkers)
+    for ($i = 0; $i -lt $effectiveWorkers; $i++) {
+        $buckets.Add([System.Collections.Generic.List[object]]::new())
+    }
+    for ($i = 0; $i -lt $Tasks.Count; $i++) {
+        $buckets[$i % $effectiveWorkers].Add($Tasks[$i])
+    }
+
+    $exePath = $CompareExe
+    $workDir = $exeDir
+    $pathEnv = $runPath
+
+    $allOut = @($buckets | ForEach-Object -Parallel {
+        $bucket = $_
+        $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+        $resultsLocal = [System.Collections.Generic.List[object]]::new($bucket.Count)
+        $proc = $null
+        $stdinWriter = $null
+        $stdoutReader = $null
+
+        $startWorker = {
+            $psi = [System.Diagnostics.ProcessStartInfo]::new()
+            $psi.FileName = $using:exePath
+            $psi.WorkingDirectory = $using:workDir
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $psi.RedirectStandardInput = $true
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $psi.StandardInputEncoding = $utf8NoBom
+            $psi.StandardOutputEncoding = $utf8NoBom
+            $psi.StandardErrorEncoding = $utf8NoBom
+            [void]$psi.ArgumentList.Add('--cli-batch-stdin')
+            $psi.Environment['PATH'] = $using:pathEnv
+            $psi.Environment['QT_QPA_PLATFORM'] = 'offscreen'
+            $p = [System.Diagnostics.Process]::new()
+            $p.StartInfo = $psi
+            [void]$p.Start()
+            return $p
+        }
+
+        $stopWorker = {
+            param($p)
+            if ($null -ne $p) {
+                try { if (-not $p.HasExited) { $p.Kill($true) } } catch { }
+                try { $p.Dispose() } catch { }
+            }
+        }
+
+        try {
+            foreach ($task in $bucket) {
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                if ($null -eq $proc -or $proc.HasExited) {
+                    & $stopWorker $proc
+                    $proc = & $startWorker
+                    $stdinWriter = $proc.StandardInput
+                    $stdoutReader = $proc.StandardOutput
+                }
+
+                $exitCode = -999
+                $stdoutText = ''
+                $stderrText = ''
+                $needsRespawn = $false
+                try {
+                    $reqJson = ConvertTo-Json -InputObject @($task.CliArgs) -Compress -Depth 4
+                    $stdinWriter.WriteLine($reqJson)
+                    $stdinWriter.Flush()
+
+                    $readTask = $stdoutReader.ReadLineAsync()
+                    $timeoutMs = [int]$task.TimeoutMs
+                    if ($readTask.Wait($timeoutMs)) {
+                        $line = $readTask.GetAwaiter().GetResult()
+                        if ($null -eq $line) {
+                            $needsRespawn = $true
+                            $exitCode = if ($proc.HasExited) { $proc.ExitCode } else { -998 }
+                            $stderrText = 'WORKER_CRASHED_OR_EOF'
+                        } else {
+                            $resp = $line | ConvertFrom-Json -Depth 8
+                            $exitCode = [int]$resp.exitCode
+                            $stdoutText = [string]$resp.stdout
+                            $stderrText = [string]$resp.stderr
+                        }
+                    } else {
+                        $needsRespawn = $true
+                        $exitCode = -999
+                        $stderrText = 'TIMEOUT'
+                    }
+                } catch {
+                    $needsRespawn = $true
+                    $exitCode = -997
+                    $stderrText = $_.Exception.Message
+                }
+                $sw.Stop()
+
+                if ($needsRespawn) {
+                    & $stopWorker $proc
+                    $proc = $null
+                    $stdinWriter = $null
+                    $stdoutReader = $null
+                }
+
+                $resultsLocal.Add([pscustomobject]@{
+                    Task      = $task
+                    ExitCode  = $exitCode
+                    ElapsedMs = $sw.ElapsedMilliseconds
+                    Stdout    = $stdoutText
+                    Stderr    = $stderrText
+                })
+            }
+        } finally {
+            if ($null -ne $proc) {
+                try {
+                    if ($null -ne $stdinWriter -and -not $proc.HasExited) {
+                        $stdinWriter.Close()
+                        [void]$proc.WaitForExit(3000)
+                    }
+                } catch { }
+                & $stopWorker $proc
+            }
+        }
+        $resultsLocal
+    } -ThrottleLimit $effectiveWorkers)
+
+    $flat = [System.Collections.Generic.List[object]]::new($Tasks.Count)
+    foreach ($item in $allOut) {
+        if ($item -is [System.Collections.IEnumerable] -and -not ($item -is [string]) -and -not ($item -is [pscustomobject])) {
+            foreach ($sub in $item) { $flat.Add($sub) }
+        } else {
+            $flat.Add($item)
+        }
+    }
+    return @($flat | Sort-Object { $_.Task.Order })
+}
+
 function Convert-Html5LibSuiteToHtml {
     param(
         [System.IO.FileInfo]$SuiteFile,
@@ -246,7 +401,7 @@ $tempWorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("bfc_real_samples_{0
 New-Item -ItemType Directory -Path $tempWorkDir -Force | Out-Null
 
 try {
-    # 1. CLI Version check (must exit 0)
+    # 1. CLI Version check (always isolated cold process, must exit 0)
     $verRes = Invoke-CompareCli -CliArgs @('--cli-version') -TimeoutMs 15000
     if ($verRes.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($verRes.Stdout.Trim())) {
         $failures.Add([pscustomobject]@{ Group = 'cli_version'; Case = '--cli-version'; ExitCode = $verRes.ExitCode; Detail = $verRes.Stderr })
@@ -264,7 +419,7 @@ try {
     $largeTotal = 0
 
     if ($Quick -or $Full) {
-        # 2. Malformed edge samples (actually invoke real structured/SQLite/archive/lexbor parsers; zero crash/timeout)
+        # 2. Prepare Malformed edge samples & Workflow pair tasks
         $malDir = Join-Path $samplesRoot '00_malformed_edge'
         $coreMalFiles = @(Get-ChildItem -LiteralPath $malDir -File -ErrorAction SilentlyContinue | Sort-Object Name)
         $officialSuiteDir = Join-Path $malDir 'official_suites'
@@ -286,8 +441,10 @@ try {
 
         $allMalFiles = @($coreMalFiles) + @($officialMalFiles)
         $malTotal = $allMalFiles.Count
-        $html5TempPath = Join-Path $tempWorkDir 'html5_suite_case.html'
-        $yamlTempPath = Join-Path $tempWorkDir 'yaml_suite_case.yaml'
+        $batchTasks = [System.Collections.Generic.List[object]]::new()
+        $orderIdx = 0
+        $convIdx = 0
+
         foreach ($f in $allMalFiles) {
             $relName = [System.IO.Path]::GetRelativePath($malDir, $f.FullName).Replace('\', '/')
             $lowerName = $f.Name.ToLowerInvariant()
@@ -307,6 +464,7 @@ try {
                 }
                 $targetFile = $f.FullName
                 if ($relName.StartsWith('official_suites/yaml_test_suite/', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $yamlTempPath = Join-Path $tempWorkDir ("yaml_suite_{0}.yaml" -f ($convIdx++))
                     if (Convert-YamlTestSuiteSpecToPayload -SpecFile $f -OutYamlPath $yamlTempPath) {
                         $targetFile = $yamlTempPath
                     }
@@ -342,6 +500,7 @@ try {
                 $cliArgs = @('--executable-compare', $f.FullName, $f.FullName)
                 $modeTag = 'executable-compare'
             } elseif ($relName.StartsWith('official_suites/html5lib_tests/', [System.StringComparison]::OrdinalIgnoreCase)) {
+                $html5TempPath = Join-Path $tempWorkDir ("html5_suite_{0}.html" -f ($convIdx++))
                 $snippetCount = Convert-Html5LibSuiteToHtml -SuiteFile $f -OutHtmlPath $html5TempPath
                 if ($snippetCount -gt 0) {
                     $cliArgs = @('--table-compare', $html5TempPath, $html5TempPath)
@@ -353,51 +512,19 @@ try {
                 }
             }
 
-            $r = Invoke-CompareCli -CliArgs $cliArgs -TimeoutMs 20000
-            $hasNotice = $false
-            if ($modeTag.StartsWith('text-structured:') -and -not [string]::IsNullOrWhiteSpace($r.Stdout)) {
-                try {
-                    $parsedOut = $r.Stdout | ConvertFrom-Json -Depth 8
-                    if (-not [string]::IsNullOrWhiteSpace($parsedOut.notice)) {
-                        $hasNotice = $true
-                        $parserFallbackTriggered++
-                    }
-                } catch { }
-            }
-            if ($r.ExitCode -eq 2) { $parserErrorTriggered++ }
-
-            $caseOk = if ($requireErrorExit) {
-                $r.ExitCode -eq 2
-            } elseif ($requireNotice) {
-                ($r.ExitCode -in @(0, 1, 2)) -and $hasNotice
-            } else {
-                $r.ExitCode -in @(0, 1, 2)
-            }
-
-            if ($caseOk) {
-                $malPassed++
-            } else {
-                $detail = if ($requireErrorExit) { "expected exit=2 (parser rejection), got $($r.ExitCode); $($r.Stderr.Trim())" }
-                          elseif ($requireNotice -and -not $hasNotice) { "expected structured parser fallback notice, got empty notice" }
-                          else { $r.Stderr.Trim() }
-                $failures.Add([pscustomobject]@{ Group = 'malformed_edge'; Case = $relName; Mode = $modeTag; ExitCode = $r.ExitCode; Detail = $detail })
-            }
-            $results.Add([pscustomobject]@{ Group = 'malformed_edge'; Case = $relName; Mode = $modeTag; ExitCode = $r.ExitCode; Notice = $hasNotice; ElapsedMs = $r.ElapsedMs })
-        }
-
-        if ($Full -and $parserFallbackTriggered -lt 500) {
-            $failures.Add([pscustomobject]@{
-                Group    = 'malformed_edge'
-                Case     = 'parser_engagement_assertion'
-                ExitCode = -1
-                Detail   = "Full malformed run only triggered $parserFallbackTriggered structured parser fallbacks (expected >= 500; prevents silent no-op)"
-            })
-        } elseif (($parserFallbackTriggered + $parserErrorTriggered) -lt 5) {
-            $failures.Add([pscustomobject]@{
-                Group    = 'malformed_edge'
-                Case     = 'parser_engagement_assertion'
-                ExitCode = -1
-                Detail   = "Malformed run only triggered $($parserFallbackTriggered + $parserErrorTriggered) parser fallbacks/errors (expected >= 5)"
+            $batchTasks.Add([pscustomobject]@{
+                Order            = $orderIdx++
+                Kind             = 'malformed_edge'
+                Group            = 'malformed_edge'
+                Case             = $relName
+                Mode             = $modeTag
+                CliArgs          = $cliArgs
+                TimeoutMs        = 20000
+                RequireErrorExit = $requireErrorExit
+                RequireNotice    = $requireNotice
+                Bytes            = $f.Length
+                MergeOut         = ''
+                ColdProbe        = ($orderIdx -le 6)
             })
         }
 
@@ -415,12 +542,20 @@ try {
 
             foreach ($pf in $protectedFiles) {
                 $malTotal++
-                $r = Invoke-CompareCli -CliArgs @('--auto-compare', $pf.FullName, $pf.FullName) -TimeoutMs 30000
-                if ($r.ExitCode -in @(0, 1, 2)) {
-                    $malPassed++
-                } else {
-                    $failures.Add([pscustomobject]@{ Group = "$cat/protected"; Case = $pf.Name; ExitCode = $r.ExitCode; Detail = $r.Stderr.Trim() })
-                }
+                $batchTasks.Add([pscustomobject]@{
+                    Order            = $orderIdx++
+                    Kind             = 'protected'
+                    Group            = "$cat/protected"
+                    Case             = $pf.Name
+                    Mode             = 'auto-compare'
+                    CliArgs          = @('--auto-compare', $pf.FullName, $pf.FullName)
+                    TimeoutMs        = 30000
+                    RequireErrorExit = $false
+                    RequireNotice    = $false
+                    Bytes            = $pf.Length
+                    MergeOut         = ''
+                    ColdProbe        = $false
+                })
             }
 
             if ($validFiles.Count -lt 2) { continue }
@@ -436,13 +571,20 @@ try {
                     $pairTotal++
                     $pairsRun++
                     $timeout = if ([Math]::Max($a.Length, $b.Length) -ge 25MB) { 120000 } else { 45000 }
-                    $r = Invoke-CompareCli -CliArgs @('--auto-compare', $a.FullName, $b.FullName) -TimeoutMs $timeout
-                    if ($r.ExitCode -in @(0, 1)) {
-                        $pairPassed++
-                    } else {
-                        $failures.Add([pscustomobject]@{ Group = $cat; Case = "$($a.Name) vs $($b.Name)"; ExitCode = $r.ExitCode; Detail = $r.Stderr.Trim() })
-                    }
-                    $results.Add([pscustomobject]@{ Group = $cat; Case = "$($a.Name) vs $($b.Name)"; ExitCode = $r.ExitCode; ElapsedMs = $r.ElapsedMs; Bytes = ($a.Length + $b.Length) })
+                    $batchTasks.Add([pscustomobject]@{
+                        Order            = $orderIdx++
+                        Kind             = 'pair'
+                        Group            = $cat
+                        Case             = "$($a.Name) vs $($b.Name)"
+                        Mode             = 'auto-compare'
+                        CliArgs          = @('--auto-compare', $a.FullName, $b.FullName)
+                        TimeoutMs        = $timeout
+                        RequireErrorExit = $false
+                        RequireNotice    = $false
+                        Bytes            = ($a.Length + $b.Length)
+                        MergeOut         = ''
+                        ColdProbe        = $false
+                    })
                 }
             }
         }
@@ -464,14 +606,20 @@ try {
                 $pairTotal++
                 $mergedCount++
                 $mergeOut = Join-Path $tempWorkDir "text_merge_${prefix}.out"
-                $r = Invoke-CompareCli -CliArgs @('--text-merge', $bf.FullName, $lf.FullName, $rf.FullName, '--merge-output', $mergeOut) -TimeoutMs 60000
-                $outValid = (Test-Path -LiteralPath $mergeOut -PathType Leaf) -and ((Get-Item -LiteralPath $mergeOut).Length -gt 0)
-                if (($r.ExitCode -in @(0, 1)) -and $outValid) {
-                    $pairPassed++
-                } else {
-                    $failures.Add([pscustomobject]@{ Group = '03_text_merge'; Case = $prefix; ExitCode = $r.ExitCode; Detail = "outValid=$outValid $($r.Stderr.Trim())" })
-                }
-                $results.Add([pscustomobject]@{ Group = '03_text_merge'; Case = $prefix; Mode = 'text-merge'; ExitCode = $r.ExitCode; ElapsedMs = $r.ElapsedMs })
+                $batchTasks.Add([pscustomobject]@{
+                    Order            = $orderIdx++
+                    Kind             = 'text_merge'
+                    Group            = '03_text_merge'
+                    Case             = $prefix
+                    Mode             = 'text-merge'
+                    CliArgs          = @('--text-merge', $bf.FullName, $lf.FullName, $rf.FullName, '--merge-output', $mergeOut)
+                    TimeoutMs        = 60000
+                    RequireErrorExit = $false
+                    RequireNotice    = $false
+                    Bytes            = ($bf.Length + $lf.Length + $rf.Length)
+                    MergeOut         = $mergeOut
+                    ColdProbe        = $false
+                })
             }
         }
 
@@ -481,13 +629,20 @@ try {
             $subDirs = @(Get-ChildItem -LiteralPath $folderDir -Directory | Sort-Object Name)
             if ($subDirs.Count -ge 2) {
                 $pairTotal++
-                $r = Invoke-CompareCli -CliArgs @('--folder-compare', $subDirs[0].FullName, $subDirs[1].FullName) -TimeoutMs 60000
-                if ($r.ExitCode -in @(0, 1)) {
-                    $pairPassed++
-                } else {
-                    $failures.Add([pscustomobject]@{ Group = '04_folder'; Case = "$($subDirs[0].Name) vs $($subDirs[1].Name)"; ExitCode = $r.ExitCode; Detail = $r.Stderr.Trim() })
-                }
-                $results.Add([pscustomobject]@{ Group = '04_folder'; Case = "$($subDirs[0].Name) vs $($subDirs[1].Name)"; ExitCode = $r.ExitCode; ElapsedMs = $r.ElapsedMs })
+                $batchTasks.Add([pscustomobject]@{
+                    Order            = $orderIdx++
+                    Kind             = 'folder'
+                    Group            = '04_folder'
+                    Case             = "$($subDirs[0].Name) vs $($subDirs[1].Name)"
+                    Mode             = 'folder-compare'
+                    CliArgs          = @('--folder-compare', $subDirs[0].FullName, $subDirs[1].FullName)
+                    TimeoutMs        = 60000
+                    RequireErrorExit = $false
+                    RequireNotice    = $false
+                    Bytes            = 0
+                    MergeOut         = ''
+                    ColdProbe        = $false
+                })
             }
         }
 
@@ -500,26 +655,147 @@ try {
             $fmRight = $fmDirs | Where-Object { $_.Name -like 'right*' } | Select-Object -First 1
             if ($fmBase -and $fmLeft -and $fmRight) {
                 $pairTotal++
-                $rFail = Invoke-CompareCli -CliArgs @('--folder-merge', $fmLeft.FullName, $fmRight.FullName, $fmBase.FullName, '--dry-run', '--conflict-policy', 'fail') -TimeoutMs 60000
-                $fmOk = $false
-                if ($rFail.ExitCode -in @(0, 4)) {
-                    try {
-                        $fmJson = $rFail.Stdout | ConvertFrom-Json -Depth 8
-                        $fmOk = ($fmJson.mode -eq 'folder-merge') -and ([int]$fmJson.totalCount -gt 0)
-                    } catch { }
-                }
-                if ($fmOk) {
-                    $pairPassed++
-                } else {
-                    $failures.Add([pscustomobject]@{ Group = '05_folder_merge'; Case = "$($fmLeft.Name)+$($fmRight.Name)/$($fmBase.Name)"; ExitCode = $rFail.ExitCode; Detail = $rFail.Stderr.Trim() })
-                }
-                $results.Add([pscustomobject]@{ Group = '05_folder_merge'; Case = "$($fmLeft.Name)+$($fmRight.Name)/$($fmBase.Name)"; Mode = 'folder-merge'; ExitCode = $rFail.ExitCode; ElapsedMs = $rFail.ElapsedMs })
+                $batchTasks.Add([pscustomobject]@{
+                    Order            = $orderIdx++
+                    Kind             = 'folder_merge'
+                    Group            = '05_folder_merge'
+                    Case             = "$($fmLeft.Name)+$($fmRight.Name)/$($fmBase.Name)"
+                    Mode             = 'folder-merge'
+                    CliArgs          = @('--folder-merge', $fmLeft.FullName, $fmRight.FullName, $fmBase.FullName, '--dry-run', '--conflict-policy', 'fail')
+                    TimeoutMs        = 60000
+                    RequireErrorExit = $false
+                    RequireNotice    = $false
+                    Bytes            = 0
+                    MergeOut         = ''
+                    ColdProbe        = $false
+                })
             }
+        }
+
+        # Execute tasks: cold probes via isolated processes + bulk via persistent worker pool
+        $executed = [System.Collections.Generic.List[object]]::new($batchTasks.Count)
+        if ($SingleProcess) {
+            foreach ($t in $batchTasks) {
+                $r = Invoke-CompareCli -CliArgs $t.CliArgs -TimeoutMs $t.TimeoutMs
+                $executed.Add([pscustomobject]@{ Task = $t; ExitCode = $r.ExitCode; ElapsedMs = $r.ElapsedMs; Stdout = $r.Stdout; Stderr = $r.Stderr })
+            }
+        } else {
+            $coldTasks = @($batchTasks | Where-Object { $_.ColdProbe })
+            $poolTasks = @($batchTasks | Where-Object { -not $_.ColdProbe })
+            foreach ($t in $coldTasks) {
+                $r = Invoke-CompareCli -CliArgs $t.CliArgs -TimeoutMs $t.TimeoutMs
+                $executed.Add([pscustomobject]@{ Task = $t; ExitCode = $r.ExitCode; ElapsedMs = $r.ElapsedMs; Stdout = $r.Stdout; Stderr = $r.Stderr })
+            }
+            if ($poolTasks.Count -gt 0) {
+                foreach ($res in (Invoke-BatchWorkerPool -Tasks $poolTasks -Workers $WorkerCount)) {
+                    $executed.Add($res)
+                }
+            }
+        }
+
+        foreach ($item in ($executed | Sort-Object { $_.Task.Order })) {
+            $t = $item.Task
+            switch ($t.Kind) {
+                'malformed_edge' {
+                    $hasNotice = $false
+                    if ($t.Mode.StartsWith('text-structured:') -and -not [string]::IsNullOrWhiteSpace($item.Stdout)) {
+                        try {
+                            $parsedOut = $item.Stdout | ConvertFrom-Json -Depth 8
+                            if (-not [string]::IsNullOrWhiteSpace($parsedOut.notice)) {
+                                $hasNotice = $true
+                                $parserFallbackTriggered++
+                            }
+                        } catch { }
+                    }
+                    if ($item.ExitCode -eq 2) { $parserErrorTriggered++ }
+
+                    $caseOk = if ($t.RequireErrorExit) {
+                        $item.ExitCode -eq 2
+                    } elseif ($t.RequireNotice) {
+                        ($item.ExitCode -in @(0, 1, 2)) -and $hasNotice
+                    } else {
+                        $item.ExitCode -in @(0, 1, 2)
+                    }
+
+                    if ($caseOk) {
+                        $malPassed++
+                    } else {
+                        $detail = if ($t.RequireErrorExit) { "expected exit=2 (parser rejection), got $($item.ExitCode); $($item.Stderr.Trim())" }
+                                  elseif ($t.RequireNotice -and -not $hasNotice) { "expected structured parser fallback notice, got empty notice" }
+                                  else { $item.Stderr.Trim() }
+                        $failures.Add([pscustomobject]@{ Group = 'malformed_edge'; Case = $t.Case; Mode = $t.Mode; ExitCode = $item.ExitCode; Detail = $detail })
+                    }
+                    $results.Add([pscustomobject]@{ Group = 'malformed_edge'; Case = $t.Case; Mode = $t.Mode; ExitCode = $item.ExitCode; Notice = $hasNotice; ElapsedMs = $item.ElapsedMs })
+                }
+                'protected' {
+                    if ($item.ExitCode -in @(0, 1, 2)) {
+                        $malPassed++
+                    } else {
+                        $failures.Add([pscustomobject]@{ Group = $t.Group; Case = $t.Case; ExitCode = $item.ExitCode; Detail = $item.Stderr.Trim() })
+                    }
+                }
+                'pair' {
+                    if ($item.ExitCode -in @(0, 1)) {
+                        $pairPassed++
+                    } else {
+                        $failures.Add([pscustomobject]@{ Group = $t.Group; Case = $t.Case; ExitCode = $item.ExitCode; Detail = $item.Stderr.Trim() })
+                    }
+                    $results.Add([pscustomobject]@{ Group = $t.Group; Case = $t.Case; ExitCode = $item.ExitCode; ElapsedMs = $item.ElapsedMs; Bytes = $t.Bytes })
+                }
+                'text_merge' {
+                    $outValid = (Test-Path -LiteralPath $t.MergeOut -PathType Leaf) -and ((Get-Item -LiteralPath $t.MergeOut).Length -gt 0)
+                    if (($item.ExitCode -in @(0, 1)) -and $outValid) {
+                        $pairPassed++
+                    } else {
+                        $failures.Add([pscustomobject]@{ Group = '03_text_merge'; Case = $t.Case; ExitCode = $item.ExitCode; Detail = "outValid=$outValid $($item.Stderr.Trim())" })
+                    }
+                    $results.Add([pscustomobject]@{ Group = '03_text_merge'; Case = $t.Case; Mode = 'text-merge'; ExitCode = $item.ExitCode; ElapsedMs = $item.ElapsedMs })
+                }
+                'folder' {
+                    if ($item.ExitCode -in @(0, 1)) {
+                        $pairPassed++
+                    } else {
+                        $failures.Add([pscustomobject]@{ Group = '04_folder'; Case = $t.Case; ExitCode = $item.ExitCode; Detail = $item.Stderr.Trim() })
+                    }
+                    $results.Add([pscustomobject]@{ Group = '04_folder'; Case = $t.Case; ExitCode = $item.ExitCode; ElapsedMs = $item.ElapsedMs })
+                }
+                'folder_merge' {
+                    $fmOk = $false
+                    if ($item.ExitCode -in @(0, 4)) {
+                        try {
+                            $fmJson = $item.Stdout | ConvertFrom-Json -Depth 8
+                            $fmOk = ($fmJson.mode -eq 'folder-merge') -and ([int]$fmJson.totalCount -gt 0)
+                        } catch { }
+                    }
+                    if ($fmOk) {
+                        $pairPassed++
+                    } else {
+                        $failures.Add([pscustomobject]@{ Group = '05_folder_merge'; Case = $t.Case; ExitCode = $item.ExitCode; Detail = $item.Stderr.Trim() })
+                    }
+                    $results.Add([pscustomobject]@{ Group = '05_folder_merge'; Case = $t.Case; Mode = 'folder-merge'; ExitCode = $item.ExitCode; ElapsedMs = $item.ElapsedMs })
+                }
+            }
+        }
+
+        if ($Full -and $parserFallbackTriggered -lt 500) {
+            $failures.Add([pscustomobject]@{
+                Group    = 'malformed_edge'
+                Case     = 'parser_engagement_assertion'
+                ExitCode = -1
+                Detail   = "Full malformed run only triggered $parserFallbackTriggered structured parser fallbacks (expected >= 500; prevents silent no-op)"
+            })
+        } elseif (($parserFallbackTriggered + $parserErrorTriggered) -lt 5) {
+            $failures.Add([pscustomobject]@{
+                Group    = 'malformed_edge'
+                Case     = 'parser_engagement_assertion'
+                ExitCode = -1
+                Detail   = "Malformed run only triggered $($parserFallbackTriggered + $parserErrorTriggered) parser fallbacks/errors (expected >= 5)"
+            })
         }
     }
 
     if ($Large) {
-        # 7. Honest large real-sample stress with bounded-memory assertions (12_large_stress)
+        # 7. Honest large real-sample stress with bounded-memory assertions (12_large_stress) - ALWAYS SERIAL
         $largeDir = Join-Path $samplesRoot '12_large_stress'
         if (-not (Test-Path -LiteralPath $largeDir -PathType Container)) {
             throw "未找到大样本目录：$largeDir（请先运行 Source/tools/fetch_real_samples.ps1 -Profile Large）"
@@ -537,7 +813,6 @@ try {
             throw "12_large_stress 目录中无可用真实大样本（请先运行 Source/tools/fetch_real_samples.ps1 -Profile Large）"
         }
 
-        # 7a. Binary streaming self-compare (>=50 MiB non-archive blobs: ISOs & raw compressed blobs)
         foreach ($lf in $binaryLargeFiles) {
             $largeTotal++
             $r = Invoke-CompareCli -CliArgs @('--binary-compare', $lf.FullName, $lf.FullName) -TimeoutMs 600000 -TrackMemory
@@ -560,7 +835,6 @@ try {
             })
         }
 
-        # 7b. Cross-file large binary compare (e.g., Ubuntu 5.91 GiB ISO vs Debian 3.71 GiB ISO)
         $isoFiles = @($binaryLargeFiles | Where-Object { $_.Extension.Equals('.iso', [System.StringComparison]::OrdinalIgnoreCase) })
         if ($isoFiles.Count -ge 2) {
             $largeTotal++
@@ -586,7 +860,6 @@ try {
             })
         }
 
-        # 7c. Real compressed archive decompression & CRC stress (--archive-compare, NOT --binary-compare)
         foreach ($af in $archiveLargeFiles) {
             $largeTotal++
             $r = Invoke-CompareCli -CliArgs @('--archive-compare', $af.FullName, $af.FullName) -TimeoutMs 600000 -TrackMemory
@@ -609,7 +882,6 @@ try {
             })
         }
 
-        # 7d. Workflow-specific GB-scale real stress (text >64MiB, 12M-row TSV/CSV, 172k-file folder, >100MP image, 160MB PE, 4K media, large .reg)
         $workflowLargeSpecs = [System.Collections.Generic.List[object]]::new()
         $largeTextDir = Join-Path $samplesRoot '02_text\large_text'
         if (Test-Path -LiteralPath $largeTextDir -PathType Container) {
@@ -671,7 +943,6 @@ try {
             })
         }
 
-        # 7e. Optional Extreme 90-105 GB pool (discovered via extreme_pool_path.txt or BFC_EXTREME_SAMPLES_DIR)
         if ($IncludeExtreme) {
             $extPoolDir = ''
             $ptrFile = Join-Path $largeDir 'extreme_pool_path.txt'
@@ -711,6 +982,7 @@ try {
         mode                    = $modeLabel
         compareExe              = $CompareExe
         cleanPath               = $CleanPath.IsPresent
+        workerCount             = $WorkerCount
         cliVersion              = $verRes.Stdout.Trim()
         malformedPassed         = $malPassed
         malformedTotal          = $malTotal
@@ -734,9 +1006,9 @@ try {
         $summary | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportJson -Encoding utf8
     }
 
-    Write-Output ("RESULT=REAL_SAMPLES_{0}; mode={1}; malformed={2}/{3} (fallback={4},err={5},html5={6}); workflowPairs={7}/{8}; large={9}/{10}; failures={11}; elapsedMs={12}" -f
+    Write-Output ("RESULT=REAL_SAMPLES_{0}; mode={1}; workers={2}; malformed={3}/{4} (fallback={5},err={6},html5={7}); workflowPairs={8}/{9}; large={10}/{11}; failures={12}; elapsedMs={13}" -f
         $(if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }),
-        $modeLabel, $malPassed, $malTotal, $parserFallbackTriggered, $parserErrorTriggered, $html5Exercised,
+        $modeLabel, $WorkerCount, $malPassed, $malTotal, $parserFallbackTriggered, $parserErrorTriggered, $html5Exercised,
         $pairPassed, $pairTotal, $largePassed, $largeTotal, $failures.Count, $totalSw.ElapsedMilliseconds)
 
     if ($failures.Count -gt 0) {

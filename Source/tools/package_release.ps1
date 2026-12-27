@@ -33,6 +33,25 @@ $installerName = "Compare_${versionLabel}_Setup_x64.exe"
 $requiredDocs = @('README.md', 'TASK_CHECKLIST.md', 'BUILD_INFO.txt')
 $requiredItems = @('Compare', 'Source', $installerName, 'INSTALLER_SHA256.txt', 'RUNTIME_MANIFEST.txt', 'SOURCE_MANIFEST.txt', 'VERSION.txt') + $requiredDocs
 
+$hashThreads = [Math]::Max(4, [Math]::Min(16, [Environment]::ProcessorCount))
+
+function Copy-TreeFast {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourcePath,
+        [Parameter(Mandatory = $true)][string]$DestinationPath
+    )
+    New-Item -ItemType Directory -Path $DestinationPath -Force | Out-Null
+    $robo = Join-Path $env:SystemRoot 'System32\robocopy.exe'
+    if (Test-Path -LiteralPath $robo -PathType Leaf) {
+        $null = & $robo $SourcePath $DestinationPath /E /MT:$hashThreads /NFL /NDL /NJH /NJS /NP /R:2 /W:1
+        if ($LASTEXITCODE -ge 8) {
+            throw "robocopy 复制失败（exit=$LASTEXITCODE）：$SourcePath -> $DestinationPath"
+        }
+        return
+    }
+    Copy-Item -LiteralPath $SourcePath -Destination $DestinationPath -Recurse -Force
+}
+
 function Get-RelPath {
     param(
         [Parameter(Mandatory = $true)][string]$BasePath,
@@ -47,19 +66,29 @@ function Assert-CleanTrees {
         [Parameter(Mandatory = $true)][string]$SourcePath,
         [Parameter(Mandatory = $true)][string]$RootPath
     )
-    $generated = Get-ChildItem -LiteralPath $SourcePath -Recurse -File | Where-Object {
-        $_.Extension -in @('.exe', '.dll', '.obj', '.pdb', '.ilk', '.lib', '.exp', '.pyc') -or
-        $_.Name -in @('CMakeCache.txt', 'build.ninja', '.ninja_deps', '.ninja_log')
-    } | Select-Object -First 1
-    if ($generated) {
-        throw "源码树含生成或二进制产物：$($generated.FullName)"
-    }
     if (Test-Path -LiteralPath (Join-Path $ComparePath 'docs\references')) {
         throw '运行树不应包含 docs/references。'
     }
-    $zip = Get-ChildItem -LiteralPath $RootPath -Recurse -File -Filter '*.zip' | Select-Object -First 1
-    if ($zip) {
-        throw "发布目录不得包含 ZIP：$($zip.FullName)"
+    $forbiddenExts = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@('.exe', '.dll', '.obj', '.pdb', '.ilk', '.lib', '.exp', '.pyc'),
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+    $forbiddenNames = [System.Collections.Generic.HashSet[string]]::new(
+        [string[]]@('CMakeCache.txt', 'build.ninja', '.ninja_deps', '.ninja_log'),
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+    $sourceFull = [System.IO.Path]::GetFullPath($SourcePath).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    foreach ($file in [System.IO.Directory]::EnumerateFiles($RootPath, '*', [System.IO.SearchOption]::AllDirectories)) {
+        if ($file.EndsWith('.zip', [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "发布目录不得包含 ZIP：$file"
+        }
+        if ($file.StartsWith($sourceFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $ext = [System.IO.Path]::GetExtension($file)
+            $name = [System.IO.Path]::GetFileName($file)
+            if ($forbiddenExts.Contains($ext) -or $forbiddenNames.Contains($name)) {
+                throw "源码树含生成或二进制产物：$file"
+            }
+        }
     }
 }
 
@@ -68,16 +97,33 @@ function Write-TreeManifest {
         [Parameter(Mandatory = $true)][string]$TreePath,
         [Parameter(Mandatory = $true)][string]$ManifestPath
     )
-    $files = Get-ChildItem -LiteralPath $TreePath -Recurse -File | Sort-Object FullName
+    $files = @(Get-ChildItem -LiteralPath $TreePath -Recurse -File)
+    $entries = @($files | ForEach-Object -Parallel {
+        $f = $_
+        $rel = [System.IO.Path]::GetRelativePath($using:TreePath, $f.FullName).Replace('\', '/')
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $fs = [System.IO.File]::OpenRead($f.FullName)
+            try {
+                $hashBytes = $sha.ComputeHash($fs)
+            } finally {
+                $fs.Dispose()
+            }
+            $hash = [System.Convert]::ToHexString($hashBytes)
+        } finally {
+            $sha.Dispose()
+        }
+        [pscustomobject]@{ FullName = $f.FullName; Rel = $rel; Length = $f.Length; Line = "$hash  $($f.Length)  $rel" }
+    } -ThrottleLimit $hashThreads)
+    $sorted = @($entries | Sort-Object -Property FullName)
     $totalBytes = [long]0
-    $lines = foreach ($file in $files) {
-        $rel = Get-RelPath -BasePath $TreePath -FullPath $file.FullName
-        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-        $totalBytes += $file.Length
-        "$hash  $($file.Length)  $rel"
+    $lines = [System.Collections.Generic.List[string]]::new($sorted.Count)
+    foreach ($e in $sorted) {
+        $totalBytes += $e.Length
+        $lines.Add($e.Line)
     }
     Set-Content -LiteralPath $ManifestPath -Value $lines -Encoding utf8
-    return [pscustomobject]@{ Count = $files.Count; Bytes = $totalBytes }
+    return [pscustomobject]@{ Count = $sorted.Count; Bytes = $totalBytes }
 }
 
 function Test-TreeManifest {
@@ -102,9 +148,11 @@ function Test-TreeManifest {
             Length = [long]$Matches[2]
         })
     }
+    $files = @(Get-ChildItem -LiteralPath $TreePath -Recurse -File)
     $seen = 0
     $totalBytes = [long]0
-    foreach ($file in (Get-ChildItem -LiteralPath $TreePath -Recurse -File)) {
+    $toHash = [System.Collections.Generic.List[object]]::new($files.Count)
+    foreach ($file in $files) {
         $rel = Get-RelPath -BasePath $TreePath -FullPath $file.FullName
         if (-not $expected.ContainsKey($rel)) {
             throw "目录包含清单外文件：$TreePath / $rel"
@@ -113,15 +161,33 @@ function Test-TreeManifest {
         if ($file.Length -ne $entry.Length) {
             throw "文件长度与清单不符：$TreePath / $rel"
         }
-        $actualHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-        if ($actualHash -cne $entry.Hash) {
-            throw "文件 SHA-256 与清单不符：$TreePath / $rel"
-        }
+        $toHash.Add([pscustomobject]@{ FullName = $file.FullName; Rel = $rel; ExpectedHash = $entry.Hash })
         $seen++
         $totalBytes += $file.Length
     }
     if ($seen -ne $expected.Count) {
         throw "目录缺少清单中登记的文件：$TreePath（实际 $seen，清单 $($expected.Count)）"
+    }
+    $mismatches = @($toHash | ForEach-Object -Parallel {
+        $item = $_
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $fs = [System.IO.File]::OpenRead($item.FullName)
+            try {
+                $hashBytes = $sha.ComputeHash($fs)
+            } finally {
+                $fs.Dispose()
+            }
+            $actualHash = [System.Convert]::ToHexString($hashBytes)
+        } finally {
+            $sha.Dispose()
+        }
+        if ($actualHash -cne $item.ExpectedHash) {
+            $item.Rel
+        }
+    } -ThrottleLimit $hashThreads)
+    if ($mismatches.Count -gt 0) {
+        throw "文件 SHA-256 与清单不符：$TreePath / $($mismatches[0])"
     }
     return [pscustomobject]@{ Count = $seen; Bytes = $totalBytes }
 }
@@ -138,8 +204,8 @@ switch ($Phase) {
             throw "正式目录已存在，拒绝覆盖：$formalDir"
         }
         New-Item -ItemType Directory -Path $stagingDir | Out-Null
-        Copy-Item -LiteralPath $installDir -Destination $runtimeDir -Recurse
-        Copy-Item -LiteralPath $sourceDir -Destination $stagedSourceDir -Recurse
+        Copy-TreeFast -SourcePath $installDir -DestinationPath $runtimeDir
+        Copy-TreeFast -SourcePath $sourceDir -DestinationPath $stagedSourceDir
         Copy-Item -LiteralPath $versionFile -Destination (Join-Path $stagingDir 'VERSION.txt')
         foreach ($doc in $requiredDocs) {
             $docPath = Join-Path $docsDir $doc
@@ -167,7 +233,7 @@ switch ($Phase) {
         if (Test-Path -LiteralPath $formalDir) {
             throw "正式目录已存在，拒绝覆盖：$formalDir"
         }
-        Copy-Item -LiteralPath $stagingDir -Destination $formalDir -Recurse
+        Copy-TreeFast -SourcePath $stagingDir -DestinationPath $formalDir
         Write-Output "RESULT=PUBLISH_READY; formal=$formalDir"
     }
     'FormalAudit' {

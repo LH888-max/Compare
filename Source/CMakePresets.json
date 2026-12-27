@@ -73,7 +73,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "jobs": 6,
+        "jobs": 12,
         "noTestsAction": "error"
       }
     },
@@ -89,7 +89,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "jobs": 6
+        "jobs": 12
       }
     },
     {
@@ -104,7 +104,7 @@
         "outputOnFailure": true
       },
       "execution": {
-        "jobs": 6
+        "jobs": 12
       }
     }
   ],

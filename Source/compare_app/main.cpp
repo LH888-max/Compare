@@ -13,12 +13,15 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QIcon>
 #include <QIODevice>
 #include <QLibraryInfo>
 #include <QMessageBox>
 #include <QStringConverter>
 #include <QTextStream>
+#include <QTimer>
 #include <QTranslator>
 
 #include <cstring>
@@ -161,9 +164,13 @@ int main(int argc, char* argv[])
         }
     }
 
+    const QString harnessReadyFile = qEnvironmentVariable("BFC_DPI_HARNESS_READY_FILE");
+    const bool harnessMode = !harnessReadyFile.isEmpty();
+
     const bool allowSingleInstance = apptheme::singleInstance()
         && !hasNewWindowOption(argc, argv)
-        && !profileStartup;
+        && !profileStartup
+        && !harnessMode;
     const QStringList startupArgs = filterInternalFlags(QCoreApplication::arguments().mid(1));
     if (allowSingleInstance) {
         const QString ipcMode = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
@@ -191,8 +198,8 @@ int main(int argc, char* argv[])
     startupProfiler.setInitialMarks(tProcessStart, tQAppReady, tEnvReady, tThemeReady, tWindowCtor);
 
     SingleInstanceIpc singleInstanceIpc(&window);
-    const auto syncSingleInstance = [&singleInstanceIpc]() {
-        if (apptheme::singleInstance()) {
+    const auto syncSingleInstance = [&singleInstanceIpc, harnessMode]() {
+        if (harnessMode || apptheme::singleInstance()) {
             singleInstanceIpc.startListening();
         } else {
             singleInstanceIpc.stopListening();
@@ -201,8 +208,63 @@ int main(int argc, char* argv[])
     syncSingleInstance();
     QObject::connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged,
                      &singleInstanceIpc, syncSingleInstance);
+
+    QTimer* harnessTimer = nullptr;
+    QString harnessPendingSeq;
+    int harnessIdleTicks = 0;
+    QElapsedTimer harnessElapsed;
+    const auto writeHarnessReady = [&harnessReadyFile](const QString& seq) {
+        if (harnessReadyFile.isEmpty()) return;
+        const QString tmpPath = harnessReadyFile + QStringLiteral(".tmp");
+        QFile f(tmpPath);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            f.write(seq.toUtf8());
+            f.write("\n");
+            f.flush();
+            f.close();
+            QFile::remove(harnessReadyFile);
+            QFile::rename(tmpPath, harnessReadyFile);
+        }
+    };
+    if (harnessMode) {
+        harnessTimer = new QTimer(&window);
+        harnessTimer->setTimerType(Qt::PreciseTimer);
+        harnessTimer->setInterval(30);
+        QObject::connect(harnessTimer, &QTimer::timeout, &window,
+                         [&window, harnessTimer, &harnessPendingSeq, &harnessIdleTicks, &harnessElapsed, writeHarnessReady]() {
+            const qint64 ms = harnessElapsed.elapsed();
+            const bool busy = window.isActiveWorkflowBusy();
+            if (!busy && ms >= 80) {
+                ++harnessIdleTicks;
+            } else {
+                harnessIdleTicks = 0;
+            }
+            if (harnessIdleTicks >= 3 || ms >= 15000) {
+                harnessTimer->stop();
+                writeHarnessReady(harnessPendingSeq);
+            }
+        });
+    }
+    const auto scheduleHarnessReady = [harnessMode, harnessTimer, &harnessPendingSeq, &harnessIdleTicks, &harnessElapsed](const QString& seq) {
+        if (!harnessMode || !harnessTimer) return;
+        harnessPendingSeq = seq;
+        harnessIdleTicks = 0;
+        harnessElapsed.restart();
+        harnessTimer->start();
+    };
+
     QObject::connect(&singleInstanceIpc, &SingleInstanceIpc::requestReceived,
-                     &window, [&window](const QString& mode, const QStringList& args) {
+                     &window, [&window, harnessMode, scheduleHarnessReady](const QString& mode, const QStringList& args) {
+        if (harnessMode && mode == QLatin1String("harness_case")) {
+            const QString seq = args.isEmpty() ? QStringLiteral("0") : args.first();
+            const QStringList caseArgs = args.size() > 1 ? args.mid(1) : QStringList();
+            window.resetToWorkbenchForHarness();
+            if (!caseArgs.isEmpty()) {
+                window.openStartupArguments(caseArgs);
+            }
+            scheduleHarnessReady(seq);
+            return;
+        }
         if (window.isMinimized()) {
             window.showNormal();
         }
@@ -215,7 +277,7 @@ int main(int argc, char* argv[])
         }
     });
 
-    startupProfiler.attachToWindow(&window, [&app, &window, &qtTranslator, &qtBaseTranslator]() {
+    startupProfiler.attachToWindow(&window, [&app, &window, &qtTranslator, &qtBaseTranslator, harnessMode, scheduleHarnessReady]() {
         const QStringList transDirs = {
             QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
             QLibraryInfo::path(QLibraryInfo::TranslationsPath)
@@ -229,6 +291,9 @@ int main(int argc, char* argv[])
             }
         }
         window.runPostFirstFrameInit();
+        if (harnessMode) {
+            scheduleHarnessReady(QStringLiteral("0"));
+        }
     });
 
     window.show();

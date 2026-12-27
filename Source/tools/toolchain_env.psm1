@@ -399,6 +399,12 @@ function Resolve-BfcSccache {
     if (-not [string]::IsNullOrWhiteSpace($env:BFC_SCCACHE) -and (Test-Path -LiteralPath $env:BFC_SCCACHE -PathType Leaf)) {
         return (Resolve-Path -LiteralPath $env:BFC_SCCACHE).Path
     }
+    $localCfg = Get-BfcLocalToolchainConfig
+    if ($localCfg -and $localCfg.PSObject.Properties['sccache'] -and
+        -not [string]::IsNullOrWhiteSpace($localCfg.sccache) -and
+        (Test-Path -LiteralPath $localCfg.sccache -PathType Leaf)) {
+        return (Resolve-Path -LiteralPath $localCfg.sccache).Path
+    }
     $cmd = Get-Command sccache.exe -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
     if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
@@ -442,6 +448,110 @@ function Get-BfcToolchainEnv {
     }
 }
 
+function Import-BfcMsvcEnv {
+    param(
+        [string]$VsPath = '',
+        [switch]$ForceRefresh
+    )
+    if (-not $ForceRefresh -and -not [string]::IsNullOrWhiteSpace($env:VSCMD_VER) -and
+        -not [string]::IsNullOrWhiteSpace($env:INCLUDE) -and -not [string]::IsNullOrWhiteSpace($env:LIB)) {
+        $env:VSLANG = '1033'
+        return $true
+    }
+    $vs = if (-not [string]::IsNullOrWhiteSpace($VsPath)) { $VsPath } else { Resolve-BfcVsInstallation }
+    if (-not $vs) { return $false }
+    $vcvars = Resolve-BfcVcvars64 -VsPath $vs
+    if (-not $vcvars) { return $false }
+    $msvcBin = Resolve-BfcMsvcBinDir -VsPath $vs
+    $vcvarsStamp = (Get-Item -LiteralPath $vcvars).LastWriteTimeUtc.Ticks
+    $cacheKey = "$vs|$msvcBin|$vcvarsStamp"
+
+    $cacheDir = if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        Join-Path $env:LOCALAPPDATA 'CompareDev'
+    } else {
+        [System.IO.Path]::GetTempPath()
+    }
+    $cachePath = Join-Path $cacheDir 'vcvars64_env_cache.json'
+    $origPsModulePath = $env:PSModulePath
+
+    if (-not $ForceRefresh -and (Test-Path -LiteralPath $cachePath -PathType Leaf)) {
+        try {
+            $cached = Get-Content -LiteralPath $cachePath -Raw -Encoding utf8 | ConvertFrom-Json
+            if ($cached -and $cached.key -eq $cacheKey -and $cached.vars -and
+                $msvcBin -and (Test-Path -LiteralPath (Join-Path $msvcBin 'cl.exe') -PathType Leaf)) {
+                foreach ($prop in $cached.vars.PSObject.Properties) {
+                    if ($prop.Name -ieq 'PSModulePath') { continue }
+                    if ($prop.Name -ieq 'Path') {
+                        $existingParts = @($env:PATH -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+                        $cachedParts = @([string]$prop.Value -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+                        $merged = [System.Collections.Generic.List[string]]::new()
+                        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                        foreach ($p in ($cachedParts + $existingParts)) {
+                            if ($seen.Add($p)) { $merged.Add($p) }
+                        }
+                        $env:PATH = $merged -join ';'
+                    } else {
+                        Set-Item -LiteralPath ("Env:" + $prop.Name) -Value ([string]$prop.Value)
+                    }
+                }
+                $env:PSModulePath = $origPsModulePath
+                $env:VSLANG = '1033'
+                return $true
+            }
+        } catch {
+            # Cache corrupted; rebuild below
+        }
+    }
+
+    $before = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in [System.Environment]::GetEnvironmentVariables().GetEnumerator()) {
+        $before[[string]$entry.Key] = [string]$entry.Value
+    }
+
+    $cmd = "`"$vcvars`" >nul && set"
+    $lines = & $env:ComSpec /d /s /c $cmd
+    if ($LASTEXITCODE -ne 0) {
+        throw "vcvars64.bat failed with exit code $LASTEXITCODE"
+    }
+
+    $delta = [ordered]@{}
+    foreach ($line in $lines) {
+        $sep = $line.IndexOf('=')
+        if ($sep -le 0) { continue }
+        $name = $line.Substring(0, $sep)
+        $val = $line.Substring($sep + 1)
+        if ($name -ieq 'PSModulePath') { continue }
+        if ($name -ieq 'Path') {
+            if ($val -notmatch '\\VC\\Tools\\MSVC\\') { continue }
+            $origSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            if ($before.ContainsKey('Path')) {
+                foreach ($p in ($before['Path'] -split ';')) {
+                    if (-not [string]::IsNullOrWhiteSpace($p)) { [void]$origSet.Add($p) }
+                }
+            }
+            $addedPath = @($val -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and -not $origSet.Contains($_) })
+            $delta['Path'] = $addedPath -join ';'
+            $env:PATH = $val
+            continue
+        }
+        if (-not $before.ContainsKey($name) -or $before[$name] -cne $val) {
+            $delta[$name] = $val
+            Set-Item -LiteralPath ("Env:" + $name) -Value $val
+        }
+    }
+    $env:PSModulePath = $origPsModulePath
+    $env:VSLANG = '1033'
+
+    try {
+        New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+        ([ordered]@{ key = $cacheKey; vars = $delta } | ConvertTo-Json -Depth 4) |
+            Set-Content -LiteralPath $cachePath -Encoding utf8
+    } catch {
+        # Best-effort cache write
+    }
+    return $true
+}
+
 Export-ModuleMember -Function @(
     'Get-BfcLocalToolchainConfig',
     'Get-BfcFixedDriveRoots',
@@ -458,5 +568,6 @@ Export-ModuleMember -Function @(
     'Resolve-BfcNinja',
     'Resolve-BfcIscc',
     'Resolve-BfcSccache',
-    'Get-BfcToolchainEnv'
+    'Get-BfcToolchainEnv',
+    'Import-BfcMsvcEnv'
 )

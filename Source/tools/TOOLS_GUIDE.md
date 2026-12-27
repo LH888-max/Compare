@@ -8,7 +8,7 @@
 
 | 脚本 | 职责 | 常用命令 |
 | --- | --- | --- |
-| `dev.ps1` | 增量配置 + 单目标编译 + 定向/分层 CTest（自动加载 vcvars64/Qt/Ninja，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -Labels ui_kit` |
+| `dev.ps1` | 增量配置 + 单目标编译 + `-Affected` 构建图最小影响回归 + 定向/分层 CTest（缓存 `vcvars64` + `VSLANG=1033` + Qt + Ninja + 高并发 Offscreen，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Affected -Compact`（或 `-Targets test_apptheme_kit,Compare -Labels ui_kit`） |
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、热路径静态审计、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
 | `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 全工作流 GB 级峰值内存压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
@@ -30,6 +30,8 @@
 | `download_sample_helper.py` | 纯标准库多线程原地偏移断点续传与流式解压辅助器（供 `fetch_real_samples.ps1` 调用） | `python Source/tools/download_sample_helper.py --help` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
 | `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
+| `clean_workspace.ps1` | 白名单防呆多线程极速清理重建目录（`_build` / `_install` / `_staging_*`），底层 `robocopy /MIR /MT` | `pwsh -NoProfile -File Source/tools/clean_workspace.ps1`（加 `-Scope Build` / `-DryRun`） |
+| `setup_fast_host.ps1` | 一键生成 `.toolchain.local.json`、检查/加装 VS2022 英语语言包解锁 `sccache`、配置 Defender 排除构建目录 | `pwsh -NoProfile -File Source/tools/setup_fast_host.ps1 -WriteLocalConfig -InstallVsEnglishPack -ConfigureDefenderExclusions` |
 | `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |
 
 ---

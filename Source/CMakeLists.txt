@@ -42,9 +42,12 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/shell_ext/AppxManifest.xml")
     endif()
 endif()
 
-option(BFC_ENABLE_PCH "Enable Qt Widgets precompiled headers for faster local builds" ON)
+option(BFC_ENABLE_PCH "Enable Qt Widgets/Core precompiled headers for faster local builds" ON)
 option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for memory safety verification" OFF)
 option(BFC_ENABLE_SCCACHE "Auto-enable sccache when compatible with MSVC /showIncludes encoding" ON)
+option(BFC_ENABLE_THIRD_PARTY_UNITY "Enable UNITY_BUILD for stable static third-party libraries only" ON)
+option(BFC_USE_LLD "Use lld-link when available for faster local dev linking" OFF)
+set(BFC_LINK_JOBS "4" CACHE STRING "Max concurrent link jobs in Ninja JOB_POOLS (0 = unlimited)")
 
 if(BFC_ENABLE_SCCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT BFC_ENABLE_ASAN)
     set(_bfc_sccache_showincludes_safe TRUE)
@@ -57,8 +60,11 @@ if(BFC_ENABLE_SCCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT BFC_ENABLE_ASA
             HINTS "$ENV{LOCALAPPDATA}/Microsoft/WinGet/Links" ${BFC_WINGET_SCCACHE_DIRS})
         if(BFC_SCCACHE_PROGRAM)
             set(CMAKE_CXX_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
+            if(NOT CMAKE_C_COMPILER_LAUNCHER)
+                set(CMAKE_C_COMPILER_LAUNCHER "${BFC_SCCACHE_PROGRAM}")
+            endif()
             set(BFC_ENABLE_PCH OFF CACHE BOOL "" FORCE)
-            message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM} (PCH auto-disabled for max cache hit)")
+            message(STATUS "Compiler cache enabled: ${BFC_SCCACHE_PROGRAM} (C/C++; PCH auto-disabled for max cache hit)")
         endif()
     else()
         message(STATUS "Compiler cache auto-disabled: non-ASCII MSVC /showIncludes prefix breaks Ninja header deps under sccache (PCH remains enabled)")
@@ -73,6 +79,21 @@ endif()
 
 if(NOT CMAKE_GENERATOR MATCHES "^Ninja")
     message(FATAL_ERROR "Compare requires the Ninja generator.")
+endif()
+
+if(BFC_LINK_JOBS AND BFC_LINK_JOBS GREATER 0)
+    set_property(GLOBAL PROPERTY JOB_POOLS "link_pool=${BFC_LINK_JOBS}")
+    set(CMAKE_JOB_POOL_LINK link_pool)
+endif()
+
+if(BFC_USE_LLD)
+    find_program(BFC_LLD_LINK_PROGRAM lld-link)
+    if(BFC_LLD_LINK_PROGRAM)
+        set(CMAKE_LINKER "${BFC_LLD_LINK_PROGRAM}" CACHE FILEPATH "" FORCE)
+        message(STATUS "Fast linker enabled: ${BFC_LLD_LINK_PROGRAM}")
+    else()
+        message(STATUS "BFC_USE_LLD=ON requested, but lld-link was not found; falling back to MSVC link.exe")
+    endif()
 endif()
 
 if(NOT MSVC)
@@ -1178,22 +1199,66 @@ install(FILES tools/run_large_file.ps1
 )
 install(FILES tools/manage_explorer_integration.ps1 DESTINATION tools)
 
-if(BFC_ENABLE_PCH)
-    foreach(bfc_pch_target IN ITEMS
-            bfc_ui_kit bfc_ui_binary bfc_ui_text bfc_ui_folder
-            bfc_ui_table bfc_ui_image bfc_ui_viewers bfc_shell)
-        target_precompile_headers(${bfc_pch_target} PRIVATE
-            <QColor>
-            <QEvent>
-            <QFont>
-            <QJsonObject>
-            <QLayout>
-            <QList>
-            <QObject>
-            <QPainter>
-            <QString>
-            <QWidget>
+if(BFC_ENABLE_THIRD_PARTY_UNITY)
+    foreach(bfc_tp_unity_target IN ITEMS
+            bfc_qxlsx bfc_lexbor bfc_libxls bfc_bzip2)
+        set_target_properties(${bfc_tp_unity_target} PROPERTIES
+            UNITY_BUILD ON
+            UNITY_BUILD_BATCH_SIZE 16
         )
+    endforeach()
+endif()
+
+if(BFC_ENABLE_PCH)
+    foreach(bfc_core_pch_target IN ITEMS
+            bfc_algo_core bfc_infrastructure bfc_application)
+        target_precompile_headers(${bfc_core_pch_target} PRIVATE
+            <QByteArray>
+            <QDir>
+            <QFile>
+            <QFileInfo>
+            <QHash>
+            <QJsonArray>
+            <QJsonDocument>
+            <QJsonObject>
+            <QList>
+            <QString>
+            <QStringList>
+            <algorithm>
+            <cstdint>
+            <memory>
+            <string>
+            <vector>
+        )
+    endforeach()
+    target_precompile_headers(bfc_ui_kit PRIVATE
+        <QColor>
+        <QEvent>
+        <QFont>
+        <QJsonObject>
+        <QLayout>
+        <QList>
+        <QObject>
+        <QPainter>
+        <QString>
+        <QWidget>
+    )
+    target_precompile_headers(bfc_ui_text PRIVATE
+        <QColor>
+        <QEvent>
+        <QFont>
+        <QJsonObject>
+        <QLayout>
+        <QList>
+        <QObject>
+        <QPainter>
+        <QString>
+        <QWidget>
+    )
+    foreach(bfc_pch_target IN ITEMS
+            bfc_ui_binary bfc_ui_folder
+            bfc_ui_table bfc_ui_image bfc_ui_viewers bfc_shell)
+        target_precompile_headers(${bfc_pch_target} REUSE_FROM bfc_ui_text)
     endforeach()
 endif()
 
@@ -1407,8 +1472,15 @@ target_include_directories(test_perf_budgets PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
-set_tests_properties(test_perf_budgets PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(test_perf_budgets PROPERTIES RUN_SERIAL TRUE COST 120)
+set_tests_properties(test_textcomparepage PROPERTIES COST 80)
+set_tests_properties(test_foldercomparepage PROPERTIES COST 75)
+set_tests_properties(test_tablecomparepage PROPERTIES COST 65)
+set_tests_properties(test_imagecomparepage PROPERTIES COST 60)
+set_tests_properties(test_foldermergepage PROPERTIES COST 55)
+set_tests_properties(test_textmergepage PROPERTIES COST 55)
 add_bfc_test(tests/t2_ui/perf_ux_tests test_ux_contracts ux_contracts bfc_shell)
+set_tests_properties(test_ux_contracts PROPERTIES COST 70)
 target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_ux_contracts PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
