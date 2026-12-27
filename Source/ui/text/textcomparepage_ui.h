@@ -16,6 +16,7 @@ class QProgressBar;
 class QPushButton;
 class QShowEvent;
 class QSpinBox;
+class QStackedWidget;
 class QTableView;
 class QTimer;
 class QToolButton;
@@ -30,6 +31,7 @@ class TextPreviewEdit;
 class TextResultModel;
 class TextStructuredBridge;
 class TextTitle;
+class TextVirtualCoordinator;
 class TextVisualHighlighter;
 
 namespace textwindow {

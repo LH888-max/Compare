@@ -13,19 +13,26 @@
 #include "settingsstore.h"
 #include "tablegridmodel.h"
 #include "tableresultmodel.h"
+#include "pagedtextindex.h"
 #include "textcomparepage.h"
+#include "textfindbar.h"
 #include "textmergepage.h"
 #include "textpreviewedit.h"
+#include "virtualtextpane.h"
 
 #include <QApplication>
 #include <QBuffer>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
+#include <QLabel>
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocument>
@@ -493,6 +500,147 @@ private slots:
         const double avgScrollMs = static_cast<double>(scrollTimer.nsecsElapsed()) / 1e6 / 20.0;
         std::cout << "[PERF] Text 50k lines scroll paint: " << avgScrollMs << " ms/frame" << std::endl;
         QVERIFY2(avgScrollMs < 6.0, qPrintable(QStringLiteral("Text 50k scroll paint too slow: %1 ms").arg(avgScrollMs)));
+    }
+
+    void virtualLargeTextQGlyphRunBudgetAndHandleRelease()
+    {
+        // Locate real >64 MiB sample pair (_real_samples/02_text/huge_streaming_55mb_v1/v2.log = 98.2 MiB)
+        QDir searchDir(QCoreApplication::applicationDirPath());
+        QString realL, realR;
+        for (int depth = 0; depth < 6; ++depth) {
+            const QString candL = searchDir.filePath(QStringLiteral("_real_samples/02_text/huge_streaming_55mb_v1.log"));
+            const QString candR = searchDir.filePath(QStringLiteral("_real_samples/02_text/huge_streaming_55mb_v2.log"));
+            if (QFileInfo::exists(candL) && QFileInfo::exists(candR)) {
+                realL = candL;
+                realR = candR;
+                break;
+            }
+            if (!searchDir.cdUp()) break;
+        }
+
+        QTemporaryDir fallbackDir;
+        QVERIFY(fallbackDir.isValid());
+        QString samplePath = realL;
+        if (samplePath.isEmpty()) {
+            samplePath = fallbackDir.filePath(QStringLiteral("virtual_fallback_10k.log"));
+            QByteArray raw;
+            raw.reserve(640000);
+            for (int i = 0; i < 10000; ++i) {
+                raw.append("2026-12-27 INFO [worker-01] event_id=");
+                raw.append(QByteArray::number(i));
+                raw.append(" payload=alpha_beta_gamma_delta\n");
+            }
+            QVERIFY(writeTempFile(samplePath, raw));
+        }
+
+        auto idx = std::make_shared<textwindow::PagedTextIndex>();
+        QElapsedTimer idxTimer;
+        idxTimer.start();
+        QVERIFY(idx->buildIndex(samplePath));
+        const qint64 idxMs = idxTimer.elapsed();
+        QVERIFY(idx->totalLines() >= 10000);
+        idx->resetOpenCount();
+
+        QVector<textcompare::TextDifference> diffs;
+        diffs.reserve(200);
+        for (int i = 0; i < 200; ++i) {
+            textcompare::TextDifference d;
+            d.kind = textcompare::Modified;
+            d.lineA = static_cast<quint64>(i) * (idx->totalLines() / 200) + 1;
+            d.lineB = d.lineA;
+            d.textA = QStringLiteral("2026-12-27 INFO [worker-01] event_id=%1 payload=alpha_old").arg(i);
+            d.textB = QStringLiteral("2026-12-27 INFO [worker-01] event_id=%1 payload=alpha_new").arg(i);
+            diffs.append(d);
+        }
+
+        VirtualTextPane pane(false);
+        pane.resize(900, 620);
+        pane.setSource(idx);
+        pane.setDifferences(&diffs, textcompare::TextCompareOptions());
+        pane.setCurrentDiffRow(0);
+
+        QImage target(900, 620, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter p(&target);
+            pane.viewport()->render(&p); // Warm QRawFont & initial page
+        }
+
+        QElapsedTimer paintTimer;
+        paintTimer.start();
+        constexpr int kFrames = 30;
+        const quint64 maxStart = idx->totalLines() > 60 ? (idx->totalLines() - 60) : 0;
+        for (int f = 0; f < kFrames; ++f) {
+            const quint64 jumpLine = (maxStart * static_cast<quint64>(f)) / static_cast<quint64>(kFrames);
+            pane.scrollToLine(jumpLine, false);
+            QPainter p(&target);
+            pane.viewport()->render(&p);
+        }
+        const double avgMs = static_cast<double>(paintTimer.nsecsElapsed()) / 1e6 / static_cast<double>(kFrames);
+        std::cout << "[PERF] VirtualTextPane (" << (idx->fileSize() / (1024 * 1024))
+                  << " MiB, " << idx->totalLines() << " lines) index=" << idxMs
+                  << " ms, QGlyphRun avg paint=" << avgMs << " ms/frame"
+                  << ", opens=" << idx->openCount()
+                  << ", cachedPages=" << idx->cachedPageCount() << std::endl;
+        QCOMPARE(idx->openCount(), quint64(0));
+        QVERIFY(idx->cachedPageCount() <= textwindow::PagedTextIndex::kMaxCachedPages);
+        QVERIFY2(idxMs < 1000, qPrintable(QStringLiteral("PagedTextIndex 49 MiB indexing exceeded 1000 ms budget: %1 ms").arg(idxMs)));
+        QVERIFY2(avgMs < 2.0, qPrintable(QStringLiteral("VirtualTextPane QGlyphRun paint exceeded 2.0 ms budget: %1 ms").arg(avgMs)));
+
+        // Closing pane must immediately drop handles and cache
+        pane.clearSource();
+        QVERIFY(!idx->isOpen());
+        QCOMPARE(idx->cachedPageCount(), 0);
+
+        // End-to-end TextComparePage automatic >64 MiB virtual dual-pane switch on real 98.2 MiB sample
+        if (!realL.isEmpty() && !realR.isEmpty()) {
+            auto page = std::make_unique<TextComparePage>(realL, realR);
+            page->resize(1100, 680);
+            page->show();
+            page->recompare();
+            QVERIFY(QTest::qWaitFor([&page]() { return !page->isComparisonRunning(); }, 30000));
+            auto* paneStack = page->findChild<QStackedWidget*>(QStringLiteral("textPaneStack"));
+            auto* banner = page->findChild<QLabel*>(QStringLiteral("textLargeVirtualBanner"));
+            auto* vLeft = page->findChild<VirtualTextPane*>(QStringLiteral("textVirtualLeftPane"));
+            auto* vRight = page->findChild<VirtualTextPane*>(QStringLiteral("textVirtualRightPane"));
+            QVERIFY(paneStack != nullptr && banner != nullptr && vLeft != nullptr && vRight != nullptr);
+            QCOMPARE(paneStack->currentIndex(), 1);
+            QVERIFY(banner->isVisible());
+            QVERIFY(QTest::qWaitFor([vLeft, vRight]() {
+                return vLeft->source() && vLeft->source()->isOpen()
+                    && vRight->source() && vRight->source()->isOpen();
+            }, 15000));
+            QVERIFY(vLeft->source()->totalLines() > 100000);
+            QVERIFY(vRight->source()->totalLines() > 100000);
+
+            // Verify overview map offset jump moves virtual viewport
+            auto* overview = page->findChild<DiffOverviewWidget*>();
+            QVERIFY(overview != nullptr);
+            emit overview->logicalOffsetActivated(vLeft->source()->fileSize() / 2);
+            QVERIFY(vLeft->firstVisibleLine() > 50000);
+
+            // Verify streaming find via TextFindBar on real 98.2 MiB pair
+            auto* findBar = page->findChild<TextFindBar*>();
+            QVERIFY(findBar != nullptr);
+            findBar->open(false);
+            findBar->setNeedle(QStringLiteral("telemetry/frame/00999"));
+            emit findBar->findRequested(false);
+            QVERIFY(QTest::qWaitFor([vLeft, vRight]() {
+                return vLeft->hasSearchHighlight() || vRight->hasSearchHighlight();
+            }, 10000));
+            QVERIFY(vLeft->searchHighlightLine() >= 999 || vRight->searchHighlightLine() >= 999);
+
+            // Verify selection copy on virtual pane
+            VirtualTextPane* hitPane = vLeft->hasSearchHighlight() ? vLeft : vRight;
+            const QString copied = hitPane->copySelectionToClipboard();
+            QCOMPARE(copied, QStringLiteral("telemetry/frame/00999"));
+
+            // Keep raw handle pointers to verify tab close releases both OS handles immediately
+            const auto leftHandle = vLeft->source();
+            const auto rightHandle = vRight->source();
+            page.reset();
+            QVERIFY(!leftHandle->isOpen());
+            QVERIFY(!rightHandle->isOpen());
+        }
     }
 };
 

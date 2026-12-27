@@ -387,6 +387,8 @@ target_link_libraries(bfc_domain
 add_library(bfc_io STATIC
     src/core/atomicdocumentwriter.cpp
     src/core/atomicdocumentwriter.h
+    src/platform/sharedreadfile_win.cpp
+    src/platform/sharedreadfile_win.h
 )
 target_compile_options(bfc_io PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_io PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
@@ -463,6 +465,8 @@ add_library(bfc_algo_core STATIC
     src/text/filecontentpipeline.h
     src/text/linediff.cpp
     src/text/linediff.h
+    src/text/pagedtextindex.cpp
+    src/text/pagedtextindex.h
     src/text/structured_diff.cpp
     src/text/structured_formats.cpp
     src/text/structured_history.cpp
@@ -817,6 +821,12 @@ add_library(bfc_ui_text STATIC
     ui/text/textrulepresetsdialog.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
+    ui/text/textvirtualcoordinator.cpp
+    ui/text/textvirtualcoordinator.h
+    ui/text/virtualtextpainter.cpp
+    ui/text/virtualtextpainter.h
+    ui/text/virtualtextpane.cpp
+    ui/text/virtualtextpane.h
 )
 target_include_directories(bfc_ui_text PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/text")
 target_compile_options(bfc_ui_text PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)

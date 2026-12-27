@@ -220,6 +220,8 @@ private:
            *structuredBadgeLabel_ = nullptr;
     TextPreviewEdit *leftPreview_ = nullptr, *rightPreview_ = nullptr;
     TextMinimapWidget *leftMinimap_ = nullptr, *rightMinimap_ = nullptr;
+    QStackedWidget* paneStack_ = nullptr;
+    TextVirtualCoordinator* virtualView_ = nullptr;
     TextAlignController* alignController_ = nullptr;
     DiffOverviewWidget* overview_ = nullptr;
     TextDiffGutter* gutter_ = nullptr;
