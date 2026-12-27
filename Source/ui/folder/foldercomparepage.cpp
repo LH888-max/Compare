@@ -105,6 +105,12 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->cancelButton = new QPushButton(text("取消"), this);
     ui_->filterCombo = new QComboBox(this);
     ui_->exportButton = new QPushButton(text("导出"), this);
+    ui_->snapshotButton = new QToolButton(this);
+    ui_->snapshotButton->setObjectName(QStringLiteral("folderSnapshotButton"));
+    ui_->snapshotButton->setText(text("快照"));
+    ui_->snapshotButton->setToolTip(text("保存或加载目录快照 (.bfcsnap)，支持跨时间与离线目录对比"));
+    ui_->snapshotButton->setPopupMode(QToolButton::InstantPopup);
+    ui_->snapshotButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     ui_->copyToLeftButton = new QPushButton(text("复制到左侧"), this);
     ui_->copyToRightButton = new QPushButton(text("复制到右侧"), this);
     ui_->moveToLeftButton = new QPushButton(text("移动到左侧"), this);
@@ -152,7 +158,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, nullptr, nullptr, ui_->startButton, ui_->cancelButton,
         ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
         ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton, ui_->refreshButton,
-        ui_->exportButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton, ui_->pairedResults,
+        ui_->exportButton, ui_->snapshotButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton, ui_->pairedResults,
         ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
         ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
         ui_->touchButton, ui_->pauseOperationsButton, ui_->retryOperationsButton, ui_->resumeOperationsButton,
@@ -291,6 +297,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     scb.promptExportFolderPatch = [this]() { promptExportFolderPatch(); };
     scb.refreshSelectedSubset = [this]() { refreshSelectedSubset(); };
     scb.toggleIgnoreStructure = [this](bool enabled) { setIgnoreFolderStructure(enabled); };
+    scb.expandDiffDirs = [this]() { expandDiffDirectoriesOnly(); };
     scb.saveSnapshot = [this](bool r) { session_->saveSnapshot(r, busy(), [this](bool run) { setRunning(run); }); };
     scb.loadSnapshot = [this](bool r) {
         session_->loadSnapshot(r, busy(), [this](bool side, const QString& p) { setInputPath(side, p); },
@@ -304,6 +311,24 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     scb.editAdvancedFilters = [this]() { editAdvancedFilters(); };
     scb.applyFilter = [this](int i) { tree_->applyFilter(i); };
     menuBuilder_->installShellMenus(shell, this, menus, sc, scb, &menuRefs_);
+    if (ui_->snapshotButton) {
+        auto* snapMenu = new QMenu(ui_->snapshotButton);
+        snapMenu->setObjectName(QStringLiteral("folderSnapshotMenu"));
+        QAction* saveL = snapMenu->addAction(text("保存左侧目录快照 (.bfcsnap)..."));
+        saveL->setObjectName(QStringLiteral("folderToolbarSaveLeftSnapshotAction"));
+        connect(saveL, &QAction::triggered, this, [scb]() { if (scb.saveSnapshot) scb.saveSnapshot(false); });
+        QAction* saveR = snapMenu->addAction(text("保存右侧目录快照 (.bfcsnap)..."));
+        saveR->setObjectName(QStringLiteral("folderToolbarSaveRightSnapshotAction"));
+        connect(saveR, &QAction::triggered, this, [scb]() { if (scb.saveSnapshot) scb.saveSnapshot(true); });
+        snapMenu->addSeparator();
+        QAction* loadL = snapMenu->addAction(text("加载快照到左侧对比 (.bfcsnap)..."));
+        loadL->setObjectName(QStringLiteral("folderToolbarLoadLeftSnapshotAction"));
+        connect(loadL, &QAction::triggered, this, [scb]() { if (scb.loadSnapshot) scb.loadSnapshot(false); });
+        QAction* loadR = snapMenu->addAction(text("加载快照到右侧对比 (.bfcsnap)..."));
+        loadR->setObjectName(QStringLiteral("folderToolbarLoadRightSnapshotAction"));
+        connect(loadR, &QAction::triggered, this, [scb]() { if (scb.loadSnapshot) scb.loadSnapshot(true); });
+        ui_->snapshotButton->setMenu(snapMenu);
+    }
     layout->addWidget(shell, 1);
 
     FolderTreeWidgets tw;

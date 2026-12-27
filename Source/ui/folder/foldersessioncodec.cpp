@@ -10,6 +10,8 @@
 #include "foldersyncpanel.h"
 #include "printbus.h"
 #include "textrulepresets.h"
+#include "toastwidget.h"
+#include "workflowux.h"
 
 #include <QCheckBox>
 #include <QDir>
@@ -244,10 +246,13 @@ void FolderSessionCodec::saveSnapshot(bool rightSide,
                              text("请先在%1选择一个有效的本地文件夹。").arg(rightSide ? text("右侧") : text("左侧")));
         return;
     }
-    const QString defaultName = QDir(root).dirName() + QStringLiteral(".bfcsnap");
+    const QString defaultDir = workflowux::smartDialogDir(root, QString(), QStringLiteral("folder_snapshot"));
+    const QString defaultFile = QDir(defaultDir).filePath(QDir(root).dirName() + QStringLiteral(".bfcsnap"));
     const QString outPath = QFileDialog::getSaveFileName(
-        ui_.hostWidget, text("保存目录快照"), defaultName, text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
+        ui_.hostWidget, text("保存目录快照"), defaultFile,
+        text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
     if (outPath.isEmpty()) return;
+    workflowux::rememberDialogDir(QStringLiteral("folder_snapshot"), outPath);
     foldercompare::FolderCompareOptions opts;
     opts.includeHidden = ui_.hiddenCheck && ui_.hiddenCheck->isChecked();
     opts.compareEmptyDirs = ui_.emptyDirsCheck && ui_.emptyDirsCheck->isChecked();
@@ -286,6 +291,9 @@ void FolderSessionCodec::saveSnapshot(bool rightSide,
                 return;
             }
             if (self->ui_.statusLabel) self->ui_.statusLabel->setText(text("已保存目录快照（含 CRC32）：") + outPath);
+            if (self->ui_.hostWidget) {
+                ToastWidget::showToast(self->ui_.hostWidget, text("目录快照已保存：") + QFileInfo(outPath).fileName());
+            }
         });
 }
 
@@ -296,8 +304,15 @@ void FolderSessionCodec::loadSnapshot(
     const std::function<void()>& startCompare)
 {
     if (isBusy) return;
-    const QString snapPath = QFileDialog::getOpenFileName(
-        ui_.hostWidget, text("选择目录快照 (.bfcsnap)"), QString(), text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
+    const QString curPath = rightSide
+        ? (ui_.rightEdit ? ui_.rightEdit->text() : QString())
+        : (ui_.leftEdit ? ui_.leftEdit->text() : QString());
+    const QString peerPath = rightSide
+        ? (ui_.leftEdit ? ui_.leftEdit->text() : QString())
+        : (ui_.rightEdit ? ui_.rightEdit->text() : QString());
+    const QString snapPath = workflowux::browseOpenFile(
+        ui_.hostWidget, text("选择目录快照 (.bfcsnap)"), curPath, peerPath,
+        QStringLiteral("folder_snapshot"), text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
     if (snapPath.isEmpty()) return;
     if (setInputPath) setInputPath(rightSide, snapPath);
     if (ui_.leftEdit && ui_.rightEdit

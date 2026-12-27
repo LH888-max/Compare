@@ -134,10 +134,15 @@ public:
     bool setDataColumnIgnored(const OptionsControls& c, int columnIndex, bool ignored, QString* errorOut);
     bool setDataColumnUnimportant(const OptionsControls& c, int columnIndex, bool unimportant, QString* errorOut);
     bool setPrimaryKeyColumn(const OptionsControls& c, int columnIndex, QString* errorOut);
+    bool clearPrimaryKeyColumn(const OptionsControls& c);
     bool setAdditionalKeyColumn(const OptionsControls& c, int columnIndex, bool enabled, QString* errorOut);
     bool setColumnRuleType(const OptionsControls& c, int columnIndex, int kind);
+    bool setColumnNumericTolerance(const OptionsControls& c, int columnIndex, double tolerance);
+    bool setColumnDateTimeTolerance(const OptionsControls& c, int columnIndex, qint64 seconds);
+    bool resetColumnRules(const OptionsControls& c, int columnIndex, QString* errorOut);
 
     static int ruleKind(const QString& raw, int column);
+    static QString ruleToleranceText(const QString& raw, int column, int* kindOut = nullptr);
     static QString shiftColumnListText(const QString& raw, int delta);
     static bool isSchemaTab(const SheetRun& run, int index, int totalCount,
                             const QString& leftPath, const QString& rightPath);

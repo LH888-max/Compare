@@ -129,6 +129,11 @@ public:
     void markAlign() const;
 
     // Find & replace
+    void setDiffBlockSources(const QVector<int>* leftBlocks, const QVector<int>* rightBlocks)
+    {
+        diffBlocksLeft_ = leftBlocks;
+        diffBlocksRight_ = rightBlocks;
+    }
     void showFindBar(bool withReplace);
     void updateFindMatchSummary();
     void runFind(bool backwards);
@@ -157,6 +162,8 @@ private:
     TextPreviewEdit* rightPreview_ = nullptr;
     TextAlignController* alignController_ = nullptr;
     TextFindBar* findBar_ = nullptr;
+    const QVector<int>* diffBlocksLeft_ = nullptr;
+    const QVector<int>* diffBlocksRight_ = nullptr;
 
     textedit::TextDocumentSnapshot inlineLeftSnapshot_;
     textedit::TextDocumentSnapshot inlineRightSnapshot_;

@@ -22,6 +22,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -437,15 +438,21 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             menu.addAction(gridView->headerFor(column, rightPane))->setEnabled(false);
             const int primary = opts.keyColumnSpin->value() - 1;
             QAction* primaryAct = menu.addAction(text("设为主关键列"));
+            primaryAct->setObjectName(QStringLiteral("tableHeaderPrimaryKeyAction"));
             primaryAct->setCheckable(true);
             primaryAct->setChecked(primary == column);
             QObject::connect(primaryAct, &QAction::triggered, parent, [column, primary, cb](bool checked) {
-                if (checked != (primary == column) && cb.setPrimaryKey && cb.setPrimaryKey(column) && cb.scheduleCompare) cb.scheduleCompare();
+                if (checked && primary != column) {
+                    if (cb.setPrimaryKey && cb.setPrimaryKey(column) && cb.scheduleCompare) cb.scheduleCompare();
+                } else if (!checked && primary == column) {
+                    if (cb.clearPrimaryKey && cb.clearPrimaryKey() && cb.scheduleCompare) cb.scheduleCompare();
+                }
             });
             QVector<int> extra;
             QString err;
             const bool extraOk = sheets->parseKeyColumns(opts.keyColumnSpin, opts.additionalKeyColumnsEdit, &extra, &err);
             QAction* extraAct = menu.addAction(text("加入附加关键列"));
+            extraAct->setObjectName(QStringLiteral("tableHeaderAdditionalKeyAction"));
             extraAct->setCheckable(true);
             extraAct->setEnabled(extraOk);
             extraAct->setChecked(extraOk && extra.contains(column));
@@ -455,6 +462,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             QSet<int> ignored;
             const bool ignoredOk = sheets->parseIgnoredColumns(opts.ignoredColumnsEdit, {}, &ignored, &err);
             QAction* ignoreAct = menu.addAction(text("忽略本列"));
+            ignoreAct->setObjectName(QStringLiteral("tableHeaderIgnoreColAction"));
             ignoreAct->setCheckable(true);
             ignoreAct->setEnabled(ignoredOk);
             ignoreAct->setChecked(ignoredOk && ignored.contains(column));
@@ -464,6 +472,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             QSet<int> unimportant;
             const bool unimportantOk = sheets->parseUnimportantColumns(opts.unimportantColumnsEdit, {}, &unimportant, &err);
             QAction* unimportantAct = menu.addAction(text("设为不重要列"));
+            unimportantAct->setObjectName(QStringLiteral("tableHeaderUnimportantColAction"));
             unimportantAct->setCheckable(true);
             unimportantAct->setEnabled(unimportantOk);
             unimportantAct->setChecked(unimportantOk && unimportant.contains(column));
@@ -473,6 +482,8 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             QMenu* typeMenu = menu.addMenu(text("列数据类型"));
             auto* group = new QActionGroup(typeMenu);
             group->setExclusive(true);
+            int tolKind = TableSheetCoordinator::AutoKind;
+            const QString currentTol = TableSheetCoordinator::ruleToleranceText(opts.columnRulesEdit->text(), column, &tolKind);
             const int currentKind = TableSheetCoordinator::ruleKind(opts.columnRulesEdit->text(), column);
             const QStringList titles{text("自动识别"), text("文本"), text("数值"), text("日期时间")};
             for (int kind = TableSheetCoordinator::AutoKind; kind <= TableSheetCoordinator::DateKind; ++kind) {
@@ -485,6 +496,53 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                         && cb.setRuleType && cb.setRuleType(column, kind) && cb.scheduleCompare) cb.scheduleCompare();
                 });
             }
+            const QString numTolTitle = (tolKind == TableSheetCoordinator::NumberKind && !currentTol.isEmpty())
+                ? text("设置本列数值容差 (当前 ±%1)...").arg(currentTol)
+                : text("设置本列数值容差...");
+            QAction* numTolAct = menu.addAction(numTolTitle);
+            numTolAct->setObjectName(QStringLiteral("tableHeaderNumTolAction"));
+            QObject::connect(numTolAct, &QAction::triggered, parent, [parent, column, opts, currentTol, tolKind, cb]() {
+                bool okParse = false;
+                const double initVal = (tolKind == TableSheetCoordinator::NumberKind && !currentTol.isEmpty())
+                    ? currentTol.toDouble(&okParse)
+                    : (opts.numericToleranceSpin ? opts.numericToleranceSpin->value() : 0.0);
+                bool ok = false;
+                const double val = QInputDialog::getDouble(
+                    parent, text("设置单列数值容差"),
+                    text("第 %1 列数值允许误差范围（≥ 0）：").arg(column + 1),
+                    okParse ? initVal : (opts.numericToleranceSpin ? opts.numericToleranceSpin->value() : 0.0),
+                    0.0, 1e12, 6, &ok);
+                if (ok && cb.setNumericTolerance && cb.setNumericTolerance(column, val) && cb.scheduleCompare) {
+                    cb.scheduleCompare();
+                }
+            });
+            const QString dateTolTitle = (tolKind == TableSheetCoordinator::DateKind && !currentTol.isEmpty())
+                ? text("设置本列时间容差 (当前 ±%1 秒)...").arg(currentTol)
+                : text("设置本列时间容差（秒）...");
+            QAction* dateTolAct = menu.addAction(dateTolTitle);
+            dateTolAct->setObjectName(QStringLiteral("tableHeaderDateTolAction"));
+            QObject::connect(dateTolAct, &QAction::triggered, parent, [parent, column, opts, currentTol, tolKind, cb]() {
+                bool okParse = false;
+                const int initVal = (tolKind == TableSheetCoordinator::DateKind && !currentTol.isEmpty())
+                    ? currentTol.toInt(&okParse)
+                    : (opts.dateTimeToleranceSpin ? opts.dateTimeToleranceSpin->value() : 0);
+                bool ok = false;
+                const int val = QInputDialog::getInt(
+                    parent, text("设置单列时间容差"),
+                    text("第 %1 列日期时间允许偏差（秒，≥ 0）：").arg(column + 1),
+                    okParse ? initVal : (opts.dateTimeToleranceSpin ? opts.dateTimeToleranceSpin->value() : 0),
+                    0, 8640000, 1, &ok);
+                if (ok && cb.setDateTimeTolerance && cb.setDateTimeTolerance(column, val) && cb.scheduleCompare) {
+                    cb.scheduleCompare();
+                }
+            });
+            QAction* resetColAct = menu.addAction(text("恢复本列默认规则"));
+            resetColAct->setObjectName(QStringLiteral("tableHeaderResetColRuleAction"));
+            QObject::connect(resetColAct, &QAction::triggered, parent, [column, cb]() {
+                if (cb.resetColumnRules && cb.resetColumnRules(column) && cb.scheduleCompare) {
+                    cb.scheduleCompare();
+                }
+            });
             menu.addSeparator();
         }
         menu.addAction(text("双栏网格显示列"))->setEnabled(false);

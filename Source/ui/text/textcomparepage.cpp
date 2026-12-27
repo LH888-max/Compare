@@ -100,6 +100,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
       table_(new QTableView(this)), inlineRecompareTimer_(new QTimer(this)), wrapSyncTimer_(new QTimer(this))
 {
     edit_ = std::make_unique<TextEditController>(leftPreview_, rightPreview_, alignController_);
+    edit_->setDiffBlockSources(&differenceBlockA_, &differenceBlockB_);
     structured_ = std::make_unique<TextStructuredBridge>();
 
     wrapSyncTimer_->setSingleShot(true);

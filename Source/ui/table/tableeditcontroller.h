@@ -104,10 +104,14 @@ public:
 
     struct ColumnsMenuCallbacks {
         std::function<bool(int)> setPrimaryKey;
+        std::function<bool()> clearPrimaryKey;
         std::function<bool(int, bool)> setAdditionalKey;
         std::function<bool(int, bool)> setIgnored;
         std::function<bool(int, bool)> setUnimportant;
         std::function<bool(int, int)> setRuleType;
+        std::function<bool(int, double)> setNumericTolerance;
+        std::function<bool(int, qint64)> setDateTimeTolerance;
+        std::function<bool(int)> resetColumnRules;
         std::function<void()> resetLayout;
         std::function<void()> scheduleCompare;
     };

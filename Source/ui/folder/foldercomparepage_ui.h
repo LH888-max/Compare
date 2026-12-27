@@ -54,6 +54,7 @@ struct FolderComparePageUi {
     QPushButton* cancelButton = nullptr;
     QComboBox* filterCombo = nullptr;
     QPushButton* exportButton = nullptr;
+    QToolButton* snapshotButton = nullptr;
     QPushButton* copyToLeftButton = nullptr;
     QPushButton* copyToRightButton = nullptr;
     QPushButton* moveToLeftButton = nullptr;

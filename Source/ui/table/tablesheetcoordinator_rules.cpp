@@ -208,6 +208,26 @@ int TableSheetCoordinator::ruleKind(const QString& raw, int column)
     return AutoKind;
 }
 
+QString TableSheetCoordinator::ruleToleranceText(const QString& raw, int column, int* kindOut)
+{
+    if (kindOut) *kindOut = AutoKind;
+    const QStringList tokens = raw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString& token : tokens) {
+        const QString part = token.trimmed();
+        if (columnFromToken(part) != column) continue;
+        const QStringList fields = part.split(QLatin1Char(':'));
+        const QString kindStr = fields.value(1).trimmed().toLower();
+        int k = AutoKind;
+        if (kindStr == QStringLiteral("text")) k = TextKind;
+        else if (kindStr == QStringLiteral("number")) k = NumberKind;
+        else if (kindStr == QStringLiteral("datetime")) k = DateKind;
+        if (kindOut) *kindOut = k;
+        if (fields.size() >= 3) return fields.at(2).trimmed();
+        return QString();
+    }
+    return QString();
+}
+
 QString TableSheetCoordinator::shiftColumnListText(const QString& raw, int delta)
 {
     const QString trimmed = raw.trimmed();
@@ -586,6 +606,13 @@ bool TableSheetCoordinator::setPrimaryKeyColumn(const OptionsControls& c, int co
     return true;
 }
 
+bool TableSheetCoordinator::clearPrimaryKeyColumn(const OptionsControls& c)
+{
+    if (!c.keyColumnSpin) return false;
+    c.keyColumnSpin->setValue(0);
+    return true;
+}
+
 bool TableSheetCoordinator::setAdditionalKeyColumn(const OptionsControls& c, int columnIndex, bool enabled, QString* errorOut)
 {
     if (columnIndex < 0 || columnIndex > 4095) return false;
@@ -634,5 +661,52 @@ bool TableSheetCoordinator::setColumnRuleType(const OptionsControls& c, int colu
     }
     const QString joined = kept.join(QLatin1Char(';'));
     if (joined != c.columnRulesEdit->text().trimmed()) c.columnRulesEdit->setText(joined);
+    return true;
+}
+
+bool TableSheetCoordinator::setColumnNumericTolerance(const OptionsControls& c, int columnIndex, double tolerance)
+{
+    if (columnIndex < 0 || columnIndex > 4095 || !c.columnRulesEdit || tolerance < 0.0) return false;
+    const QStringList raw = c.columnRulesEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    QStringList kept;
+    for (const QString& token : raw) {
+        const QString part = token.trimmed();
+        if (part.isEmpty() || columnFromToken(part) == columnIndex) continue;
+        kept.append(part);
+    }
+    kept.append(QStringLiteral("%1:number:%2")
+                    .arg(columnIndex + 1)
+                    .arg(QString::number(tolerance, 'g', 12)));
+    c.columnRulesEdit->setText(kept.join(QLatin1Char(';')));
+    return true;
+}
+
+bool TableSheetCoordinator::setColumnDateTimeTolerance(const OptionsControls& c, int columnIndex, qint64 seconds)
+{
+    if (columnIndex < 0 || columnIndex > 4095 || !c.columnRulesEdit || seconds < 0) return false;
+    const QStringList raw = c.columnRulesEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    QStringList kept;
+    for (const QString& token : raw) {
+        const QString part = token.trimmed();
+        if (part.isEmpty() || columnFromToken(part) == columnIndex) continue;
+        kept.append(part);
+    }
+    kept.append(QStringLiteral("%1:datetime:%2")
+                    .arg(columnIndex + 1)
+                    .arg(seconds));
+    c.columnRulesEdit->setText(kept.join(QLatin1Char(';')));
+    return true;
+}
+
+bool TableSheetCoordinator::resetColumnRules(const OptionsControls& c, int columnIndex, QString* errorOut)
+{
+    if (columnIndex < 0 || columnIndex > 4095) return false;
+    if (c.keyColumnSpin && c.keyColumnSpin->value() == columnIndex + 1) {
+        c.keyColumnSpin->setValue(0);
+    }
+    if (!setAdditionalKeyColumn(c, columnIndex, false, errorOut)) return false;
+    if (!setDataColumnIgnored(c, columnIndex, false, errorOut)) return false;
+    if (c.unimportantColumnsEdit && !setDataColumnUnimportant(c, columnIndex, false, errorOut)) return false;
+    setColumnRuleType(c, columnIndex, AutoKind);
     return true;
 }

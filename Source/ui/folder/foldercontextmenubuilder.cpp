@@ -1,5 +1,6 @@
 #include "foldercontextmenubuilder.h"
 
+#include "archivecomparer.h"
 #include "folderresultmodel.h"
 #include "foldertreecontroller.h"
 #include "pairedresultview.h"
@@ -88,6 +89,11 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         pairedResults->selectRow(targetRow);
     };
 
+    const bool leftIsSnap = foldercompare::isSnapshotPath(leftRoot);
+    const bool rightIsSnap = foldercompare::isSnapshotPath(rightRoot);
+    const bool anySnap = leftIsSnap || rightIsSnap;
+    const bool expandArchOn = cb.isExpandArchivesEnabled && cb.isExpandArchivesEnabled();
+
     const QModelIndex idx = model->index(row, 0);
     const int entryIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
     if (entryIndex < 0) {
@@ -102,8 +108,9 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         }
         const QString leftDir = QDir(leftRoot).filePath(dirRel);
         const QString rightDir = QDir(rightRoot).filePath(dirRel);
+        const bool isArchiveDir = expandArchOn && archivecompare::isSupportedArchivePath(dirRel);
         QAction* setBaseAct = menu.addAction(text("设为基准文件夹"));
-        setBaseAct->setEnabled(!isBusy && QFileInfo(leftDir).isDir() && QFileInfo(rightDir).isDir());
+        setBaseAct->setEnabled(!isBusy && !anySnap && !isArchiveDir && QFileInfo(leftDir).isDir() && QFileInfo(rightDir).isDir());
         connect(setBaseAct, &QAction::triggered, this, [cb, dirRel]() {
             if (cb.setSubfolderAsBase) cb.setSubfolderAsBase(dirRel);
         });
@@ -111,34 +118,42 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         connect(toggleAct, &QAction::triggered, this, [model, pairedResults, row]() {
             if (model->toggleDirectory(row)) pairedResults->refreshNavigation();
         });
+        if (isArchiveDir && cb.setExpandArchivesEnabled) {
+            QAction* collapseArchAct = menu.addAction(text("收起树内归档展开"));
+            collapseArchAct->setObjectName(QStringLiteral("folderCollapseArchiveInTreeAction"));
+            collapseArchAct->setEnabled(!isBusy);
+            connect(collapseArchAct, &QAction::triggered, this, [cb]() {
+                cb.setExpandArchivesEnabled(false);
+            });
+        }
         QAction* refreshDirAct = menu.addAction(text("局部刷新此目录"));
-        refreshDirAct->setEnabled(!isBusy);
+        refreshDirAct->setEnabled(!isBusy && !anySnap && !isArchiveDir);
         connect(refreshDirAct, &QAction::triggered, this, [cb, dirRel]() {
             if (cb.refreshRelativePaths) cb.refreshRelativePaths({}, {dirRel});
         });
         menu.addSeparator();
         QAction* toRightAct = menu.addAction(text("复制目录到右侧"));
-        toRightAct->setEnabled(!isBusy && leftCount > 0);
+        toRightAct->setEnabled(!isBusy && !anySnap && leftCount > 0);
         connect(toRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.copyRight) cb.copyRight();
         });
         QAction* toLeftAct = menu.addAction(text("复制目录到左侧"));
-        toLeftAct->setEnabled(!isBusy && rightCount > 0);
+        toLeftAct->setEnabled(!isBusy && !anySnap && rightCount > 0);
         connect(toLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.copyLeft) cb.copyLeft();
         });
         QAction* copyDirExtAct = menu.addAction(text("复制到外部文件夹..."));
         copyDirExtAct->setObjectName(QStringLiteral("folderCopyToExternalAction"));
-        copyDirExtAct->setEnabled(!isBusy && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
+        copyDirExtAct->setEnabled(!isBusy && !anySnap && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
         connect(copyDirExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.copyToExternal) cb.copyToExternal(viewSide == 2);
         });
         QAction* moveDirExtAct = menu.addAction(text("移动到外部文件夹..."));
         moveDirExtAct->setObjectName(QStringLiteral("folderMoveToExternalAction"));
-        moveDirExtAct->setEnabled(!isBusy && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
+        moveDirExtAct->setEnabled(!isBusy && !anySnap && (viewSide == 2 ? rightCount > 0 : leftCount > 0 || rightCount > 0));
         connect(moveDirExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.moveToExternal) cb.moveToExternal(viewSide == 2);
@@ -150,30 +165,40 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
             cleanDirRel.isEmpty()
                 ? text("排除此目录...")
                 : text("排除此目录 (%1)").arg(cleanDirRel));
+        excludeDirAct->setObjectName(QStringLiteral("folderExcludeDirAction"));
         excludeDirAct->setEnabled(!isBusy && !cleanDirRel.isEmpty());
         connect(excludeDirAct, &QAction::triggered, this, [cb, cleanDirRel]() {
             if (cb.applyQuickExclude) cb.applyQuickExclude(cleanDirRel + QLatin1Char('/'));
         });
         menu.addSeparator();
         QAction* renLeftAct = menu.addAction(text("批量重命名左侧目录文件..."));
-        renLeftAct->setEnabled(!isBusy && leftCount > 0);
+        renLeftAct->setEnabled(!isBusy && !leftIsSnap && leftCount > 0);
         connect(renLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.renameSelected) cb.renameSelected(false);
         });
         QAction* renRightAct = menu.addAction(text("批量重命名右侧目录文件..."));
-        renRightAct->setEnabled(!isBusy && rightCount > 0);
+        renRightAct->setEnabled(!isBusy && !rightIsSnap && rightCount > 0);
         connect(renRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.renameSelected) cb.renameSelected(true);
         });
         QAction* touchDirAct = menu.addAction(text("批量修改时间与属性 (Touch)..."));
-        touchDirAct->setEnabled(!isBusy && (leftCount > 0 || rightCount > 0));
+        touchDirAct->setEnabled(!isBusy && !anySnap && (leftCount > 0 || rightCount > 0));
         connect(touchDirAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
             if (cb.touchSelected) cb.touchSelected();
         });
         menu.addSeparator();
+        QAction* expandDiffAct = menu.addAction(text("仅展开含差异目录"));
+        expandDiffAct->setObjectName(QStringLiteral("folderExpandDiffDirsAction"));
+        connect(expandDiffAct, &QAction::triggered, this, [cb, model, pairedResults]() {
+            if (cb.expandDiffDirs) cb.expandDiffDirs();
+            else {
+                model->expandDiffDirectoriesOnly();
+                pairedResults->refreshNavigation();
+            }
+        });
         menu.addAction(text("展开全部目录"), this, [model, pairedResults]() {
             model->expandAll();
             pairedResults->refreshNavigation();
@@ -200,6 +225,22 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     connect(openAct, &QAction::triggered, this, [cb, row]() {
         if (cb.openSelectedFile) cb.openSelectedFile(row);
     });
+    const bool isArchiveFile = archivecompare::isSupportedArchivePath(entry.relativePath)
+        || (!entry.leftPath.isEmpty() && archivecompare::isSupportedArchivePath(entry.leftPath))
+        || (!entry.rightPath.isEmpty() && archivecompare::isSupportedArchivePath(entry.rightPath));
+    const bool isInsideArchive = isVirtualPath(entry.leftPath) || isVirtualPath(entry.rightPath);
+    if (cb.setExpandArchivesEnabled && (isArchiveFile || isInsideArchive)) {
+        const bool nextExpand = !expandArchOn;
+        QAction* archToggleAct = menu.addAction(
+            nextExpand ? text("在树内原地展开归档并重新比对") : text("收起树内归档展开"));
+        archToggleAct->setObjectName(nextExpand
+            ? QStringLiteral("folderExpandArchiveInTreeAction")
+            : QStringLiteral("folderCollapseArchiveInTreeAction"));
+        archToggleAct->setEnabled(!isBusy);
+        connect(archToggleAct, &QAction::triggered, this, [cb, nextExpand]() {
+            cb.setExpandArchivesEnabled(nextExpand);
+        });
+    }
     QAction* openTextAct = menu.addAction(text("以文本方式打开"));
     connect(openTextAct, &QAction::triggered, this, [cb, statusLabel, entry]() {
         if (!cb.resolveVirtualPath || !cb.openAsText) return;
@@ -221,32 +262,32 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     });
     menu.addSeparator();
     QAction* toRightAct = menu.addAction(text("复制到右侧 (Ctrl+Alt+Right)"));
-    toRightAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
+    toRightAct->setEnabled(!isBusy && !anySnap && !entry.leftPath.isEmpty());
     connect(toRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.copyRight) cb.copyRight();
     });
     QAction* toLeftAct = menu.addAction(text("复制到左侧 (Ctrl+Alt+Left)"));
-    toLeftAct->setEnabled(!isBusy && !entry.rightPath.isEmpty());
+    toLeftAct->setEnabled(!isBusy && !anySnap && !entry.rightPath.isEmpty());
     connect(toLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.copyLeft) cb.copyLeft();
     });
     QAction* moveRightAct = menu.addAction(text("移动到右侧"));
-    moveRightAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
+    moveRightAct->setEnabled(!isBusy && !anySnap && !entry.leftPath.isEmpty());
     connect(moveRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.moveRight) cb.moveRight();
     });
     QAction* moveLeftAct = menu.addAction(text("移动到左侧"));
-    moveLeftAct->setEnabled(!isBusy && !entry.rightPath.isEmpty());
+    moveLeftAct->setEnabled(!isBusy && !anySnap && !entry.rightPath.isEmpty());
     connect(moveLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.moveLeft) cb.moveLeft();
     });
     QAction* copyExtAct = menu.addAction(text("复制到外部文件夹..."));
     copyExtAct->setObjectName(QStringLiteral("folderCopyToExternalAction"));
-    copyExtAct->setEnabled(!isBusy && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
+    copyExtAct->setEnabled(!isBusy && !anySnap && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
                                        || (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))));
     connect(copyExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
         ensureRowSelected(row);
@@ -254,20 +295,20 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     });
     QAction* moveExtAct = menu.addAction(text("移动到外部文件夹..."));
     moveExtAct->setObjectName(QStringLiteral("folderMoveToExternalAction"));
-    moveExtAct->setEnabled(!isBusy && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
+    moveExtAct->setEnabled(!isBusy && !anySnap && ((!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath))
                                        || (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))));
     connect(moveExtAct, &QAction::triggered, this, [cb, row, viewSide, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.moveToExternal) cb.moveToExternal(viewSide == 2);
     });
     QAction* delLeftAct = menu.addAction(text("删除左侧选中项..."));
-    delLeftAct->setEnabled(!isBusy && !entry.leftPath.isEmpty());
+    delLeftAct->setEnabled(!isBusy && !leftIsSnap && !entry.leftPath.isEmpty());
     connect(delLeftAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.deleteLeft) cb.deleteLeft();
     });
     QAction* delRightAct = menu.addAction(text("删除右侧选中项..."));
-    delRightAct->setEnabled(!isBusy && !entry.rightPath.isEmpty());
+    delRightAct->setEnabled(!isBusy && !rightIsSnap && !entry.rightPath.isEmpty());
     connect(delRightAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
         if (cb.deleteRight) cb.deleteRight();
@@ -275,6 +316,7 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     menu.addSeparator();
     const QFileInfo relInfo(entry.relativePath);
     QAction* excludeFileAct = menu.addAction(text("排除此文件 (%1)").arg(relInfo.fileName()));
+    excludeFileAct->setObjectName(QStringLiteral("folderExcludeFileAction"));
     excludeFileAct->setEnabled(!isBusy);
     connect(excludeFileAct, &QAction::triggered, this, [cb, relInfo]() {
         if (cb.applyQuickExclude) cb.applyQuickExclude(relInfo.fileName());
@@ -282,11 +324,32 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     if (!relInfo.suffix().isEmpty()) {
         const QString extPat = QStringLiteral("*.") + relInfo.suffix();
         QAction* excludeExtAct = menu.addAction(text("排除所有 %1 文件").arg(extPat));
+        excludeExtAct->setObjectName(QStringLiteral("folderExcludeExtAction"));
         excludeExtAct->setEnabled(!isBusy);
         connect(excludeExtAct, &QAction::triggered, this, [cb, extPat]() {
             if (cb.applyQuickExclude) cb.applyQuickExclude(extPat);
         });
     }
+    const QString normRel = QDir::fromNativeSeparators(entry.relativePath);
+    const qsizetype lastSlash = normRel.lastIndexOf(QLatin1Char('/'));
+    if (lastSlash > 0) {
+        const QString parentDirRel = normRel.left(lastSlash);
+        QAction* excludeParentAct = menu.addAction(text("排除所在目录 (%1/)").arg(parentDirRel));
+        excludeParentAct->setObjectName(QStringLiteral("folderExcludeParentDirAction"));
+        excludeParentAct->setEnabled(!isBusy);
+        connect(excludeParentAct, &QAction::triggered, this, [cb, parentDirRel]() {
+            if (cb.applyQuickExclude) cb.applyQuickExclude(parentDirRel + QLatin1Char('/'));
+        });
+    }
+    QAction* expandDiffFileAct = menu.addAction(text("仅展开含差异目录"));
+    expandDiffFileAct->setObjectName(QStringLiteral("folderExpandDiffDirsAction"));
+    connect(expandDiffFileAct, &QAction::triggered, this, [cb, model, pairedResults]() {
+        if (cb.expandDiffDirs) cb.expandDiffDirs();
+        else {
+            model->expandDiffDirectoriesOnly();
+            pairedResults->refreshNavigation();
+        }
+    });
     const bool sideHasLocal = (viewSide == 2)
         ? (!entry.rightPath.isEmpty() && !isVirtualPath(entry.rightPath))
         : (!entry.leftPath.isEmpty() && !isVirtualPath(entry.leftPath));
@@ -505,6 +568,15 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
     });
     outRefs->ignoreStructureAction = ignoreStructAct;
 
+    auto* expandDiffViewAct = new QAction(text("仅展开含差异目录"), shell);
+    expandDiffViewAct->setObjectName(QStringLiteral("folderViewExpandDiffDirsAction"));
+    expandDiffViewAct->setToolTip(text("折叠所有完全相同的子目录，仅展开包含差异或孤立项的目录"));
+    expandDiffViewAct->setEnabled(false);
+    connect(expandDiffViewAct, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.expandDiffDirs) cb.expandDiffDirs();
+    });
+    outRefs->expandDiffDirsAction = expandDiffViewAct;
+
     shellCommands.view = {{text("全部"), nullptr, outRefs->filterActions[0]},
                           {text("差异"), nullptr, outRefs->filterActions[1]},
                           {text("相同"), nullptr, outRefs->filterActions[2]},
@@ -516,6 +588,7 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {text("结构"), c.structureButton},
                           {QString(), nullptr, ignoreStructAct},
                           {text("展开全部"), c.expandButton},
+                          {QString(), nullptr, expandDiffViewAct},
                           {text("折叠全部"), c.collapseButton}, {text("刷新"), c.refreshButton},
                           {QString(), nullptr, refreshSelectedAction}};
     auto* advFilterMenuAct = new QAction(text("高级过滤（大小 / 日期 / 属性）..."), actionOwner);

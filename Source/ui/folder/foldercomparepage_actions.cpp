@@ -91,7 +91,7 @@ void FolderComparePage::setRunning(bool running)
         ui_->advancedFiltersButton, ui_->startButton, ui_->cancelButton,
         ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
         ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton,
-        ui_->refreshButton, ui_->exportButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton,
+        ui_->refreshButton, ui_->exportButton, ui_->snapshotButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton,
         ui_->pairedResults, ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
         ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
         ui_->touchButton, ui_->pauseOperationsButton, ui_->retryOperationsButton, ui_->resumeOperationsButton,
@@ -99,6 +99,7 @@ void FolderComparePage::setRunning(bool running)
     };
     foldercomparewidgets::applyRunningControls(lc, running, hasEntries, actions_->isRunning());
     if (menuRefs_.refreshSelectedAction) menuRefs_.refreshSelectedAction->setEnabled(!running && hasEntries);
+    if (menuRefs_.expandDiffDirsAction) menuRefs_.expandDiffDirsAction->setEnabled(!running && hasEntries);
     if (menuRefs_.exportCascadeHtmlAction) menuRefs_.exportCascadeHtmlAction->setEnabled(!running && hasEntries);
     if (menuRefs_.exportFolderPatchAction) menuRefs_.exportFolderPatchAction->setEnabled(!running && hasEntries);
     menuRefs_.recompareAction->setEnabled(!running);
@@ -128,6 +129,9 @@ void FolderComparePage::populateContextMenu(QMenu& menu, int row, int viewSide)
     cb.deleteLeft = [this]() { actions_->startSelectedOperations(folderoperation::DeleteFile, false); };
     cb.deleteRight = [this]() { actions_->startSelectedOperations(folderoperation::DeleteFile, true); };
     cb.applyQuickExclude = [this](const QString& p) { applyQuickExclude(p); };
+    cb.expandDiffDirs = [this]() { expandDiffDirectoriesOnly(); };
+    cb.isExpandArchivesEnabled = [this]() { return expandArchives(); };
+    cb.setExpandArchivesEnabled = [this](bool en) { setExpandArchives(en); };
     cb.renameSelected = [this](bool r) { actions_->renameSelected(r); };
     cb.beginInlineRename = [this](int r, bool right) { beginInlineRename(r, right); };
     cb.touchSelected = [this]() { actions_->touchSelected(); };

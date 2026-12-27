@@ -125,6 +125,7 @@ struct LayoutControls {
     QPushButton* collapseButton = nullptr;
     QPushButton* refreshButton = nullptr;
     QPushButton* exportButton = nullptr;
+    QToolButton* snapshotButton = nullptr;
     QPushButton* copyToLeftButton = nullptr;
     QPushButton* copyToRightButton = nullptr;
     QPushButton* syncButton = nullptr;

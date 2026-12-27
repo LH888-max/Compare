@@ -46,11 +46,11 @@ const WorkflowCardInfo kWorkflows[] = {
     {"merge", "merge", "三方文本合并", "基于基准文件解决左右冲突并输出"},
     {"foldermerge", "foldermerge", "三方文件夹合并", "分析三方目录差异并安全输出"},
     {"image", "image", "图像比较", "并排热力图、卷帘滑块与洋葱皮"},
-    {"archive", "archive", "压缩包比较", "比对 ZIP/TAR/GZ/7z/RAR 条目与下钻内容比较"},
-    {"table", "table", "表格比较", "CSV / XLSX / SQLite 比对"},
+    {"archive", "archive", "压缩包比较", "比对 ZIP/TAR/GZ/7z/RAR 条目下钻，支持 ZIP/TAR 写入同步"},
+    {"table", "table", "表格比较", "CSV / XLSX / XLS / ODS / SQLite 比对"},
     {"executable", "executable", "EXE / DLL 信息", "比对 PE 架构与版本资源元数据"},
     {"media", "media", "媒体标签", "比对音视频编码参数与元数据标签"},
-    {"registry", "registry", "注册表导出", "比对两个 .reg 文件的键、值与数据"}
+    {"registry", "registry", "注册表比较", "比对 .reg 文件与本机注册表只读快照"}
 };
 
 class PrimaryWorkflowCard final : public QAbstractButton {

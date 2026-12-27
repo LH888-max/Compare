@@ -31,6 +31,7 @@ TextFindBar::TextFindBar(QWidget* parent)
       caseCheck_(new QToolButton(this)),
       wholeWordCheck_(new QToolButton(this)),
       regexCheck_(new QToolButton(this)),
+      diffOnlyCheck_(new QToolButton(this)),
       statusLabel_(new QLabel(this)),
       closeButton_(new QToolButton(this)),
       replaceRow_(new QWidget(this)),
@@ -89,6 +90,8 @@ TextFindBar::TextFindBar(QWidget* parent)
              text("整词匹配（仅匹配完整单词边界）"), text("整词"));
     initPill(regexCheck_, QStringLiteral("textFindRegex"), QStringLiteral(".*"),
              text("使用正则表达式"), text("正则"));
+    initPill(diffOnlyCheck_, QStringLiteral("textFindDiffOnly"), text("仅差异"),
+             text("仅在差异行内查找与替换"), text("仅差异行"));
     statusLabel_->setObjectName(QStringLiteral("textFindStatus"));
 
     closeButton_->setObjectName(QStringLiteral("textFindCloseButton"));
@@ -105,6 +108,7 @@ TextFindBar::TextFindBar(QWidget* parent)
     findLayout->addWidget(caseCheck_);
     findLayout->addWidget(wholeWordCheck_);
     findLayout->addWidget(regexCheck_);
+    findLayout->addWidget(diffOnlyCheck_);
     findLayout->addWidget(statusLabel_);
     findLayout->addWidget(closeButton_);
     root->addLayout(findLayout);
@@ -145,6 +149,7 @@ TextFindBar::TextFindBar(QWidget* parent)
     connect(caseCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
     connect(wholeWordCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
     connect(regexCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
+    connect(diffOnlyCheck_, &QToolButton::toggled, this, [this](bool) { emit criteriaChanged(); });
     connect(replaceOneButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(false); });
     connect(replaceAllButton_, &QPushButton::clicked, this, [this]() { emit replaceRequested(true); });
     connect(replaceEdit_, &QLineEdit::returnPressed, this, [this]() { emit replaceRequested(false); });
@@ -204,6 +209,22 @@ bool TextFindBar::wholeWord() const
 bool TextFindBar::useRegex() const
 {
     return regexCheck_->isChecked();
+}
+
+bool TextFindBar::diffLinesOnly() const
+{
+    return diffOnlyCheck_->isVisibleTo(this) && diffOnlyCheck_->isChecked();
+}
+
+void TextFindBar::setDiffLinesOnly(bool enabled)
+{
+    diffOnlyCheck_->setChecked(enabled);
+}
+
+void TextFindBar::setDiffLinesOnlyVisible(bool visible)
+{
+    diffOnlyCheck_->setVisible(visible);
+    if (!visible) diffOnlyCheck_->setChecked(false);
 }
 
 TextFindBar::Scope TextFindBar::scope() const

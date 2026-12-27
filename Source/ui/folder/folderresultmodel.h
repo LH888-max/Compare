@@ -70,6 +70,7 @@ public:
     void setStructured(bool structured);
     void expandAll();
     void collapseAll();
+    int expandDiffDirectoriesOnly();
     bool toggleDirectory(int row);
     int visibleFileCount() const;
     bool matchesEntry(const foldercompare::FolderEntry& entry) const;

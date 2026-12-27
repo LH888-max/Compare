@@ -149,3 +149,15 @@ QString ToastWidget::currentMessage() const
 {
     return messageLabel_ ? messageLabel_->text() : QString();
 }
+
+void ToastWidget::showToast(QWidget* host, const QString& message, int durationMs)
+{
+    if (!host || message.trimmed().isEmpty()) return;
+    QWidget* top = host->window();
+    if (!top) top = host;
+    ToastWidget* toast = top->findChild<ToastWidget*>();
+    if (!toast) {
+        toast = new ToastWidget(top);
+    }
+    toast->showMessage(message, QString(), {}, durationMs);
+}

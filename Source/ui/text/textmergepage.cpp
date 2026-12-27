@@ -297,6 +297,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     sessionContentLayout->setSpacing(3);
     findBar_ = new TextFindBar(sessionContent);
     findBar_->setObjectName(QStringLiteral("mergeFindBar"));
+    findBar_->setDiffLinesOnlyVisible(false);
     findBar_->setCustomScopes({
         {text("全部窗格"), 0}, {text("合并结果"), 1}, {text("左侧修改"), 2},
         {text("基准文件"), 3}, {text("右侧修改"), 4}
