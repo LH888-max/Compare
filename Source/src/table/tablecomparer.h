@@ -2,6 +2,7 @@
 #define TABLECOMPARER_H
 
 #include "atomicdocumentwriter.h"
+#include "tabletextarena.h"
 
 #include <QHash>
 #include <QMetaType>
@@ -13,6 +14,7 @@
 #include <QtGlobal>
 
 #include <functional>
+#include <memory>
 
 namespace tablecompare {
 
@@ -38,21 +40,23 @@ struct TableDifference {
 
     DifferenceKind kind;
     bool isMinor;
+    int fieldCountA;
+    int fieldCountB;
     quint64 rowA;
     quint64 rowB;
     quint64 offsetA;
     quint64 offsetB;
-    QString key;
+    TableTextArena::Span keySpan;
+    TableTextArena::RowSlice cellsA;
+    TableTextArena::RowSlice cellsB;
     QVector<int> changedColumns;
-    int fieldCountA;
-    int fieldCountB;
-    QVector<int> fieldPreviewColumns;
-    QStringList fieldPreviewsA;
-    QStringList fieldPreviewsB;
-    QStringList gridCellsA;
-    QStringList gridCellsB;
-    QString previewA;
-    QString previewB;
+
+    QString keyText(const TableTextArena* arena) const;
+    int cellCount(bool rightSide) const { return static_cast<int>(rightSide ? cellsB.cellCount : cellsA.cellCount); }
+    QString cellText(const TableTextArena* arena, int col, bool rightSide) const;
+    QString previewText(const TableTextArena* arena, bool rightSide, int maxChars = 240) const;
+    QString fieldPreviewText(const TableTextArena* arena, int col, bool rightSide, int maxChars = 96) const;
+    QVector<int> previewColumns() const;
 };
 
 enum class ColumnDataType {
@@ -131,8 +135,16 @@ struct TableCompareResult {
     QStringList headerB;
     QVector<int> rightColumnOrder;
     TableProgress progress;
+    std::shared_ptr<TableTextArena> arena;
     QVector<TableDifference> differences;
     QVector<TableDifference> equalRows;
+
+    TableTextArena* ensureArena();
+    QString keyText(const TableDifference& diff) const;
+    QString cellText(const TableDifference& diff, int col, bool rightSide) const;
+    QString previewText(const TableDifference& diff, bool rightSide, int maxChars = 240) const;
+    QString fieldPreviewText(const TableDifference& diff, int col, bool rightSide, int maxChars = 96) const;
+    quint64 estimatedMemoryBytes() const;
 };
 
 typedef std::function<bool()> CancelCallback;

@@ -100,6 +100,7 @@ public:
                                  TableGridView* gridView,
                                  TableResultModel* model,
                                  const tablecompare::TableDifference* diff,
+                                 const tablecompare::TableTextArena* arena = nullptr,
                                  const QSet<int>& unimportantColumns = {});
 
     struct ColumnsMenuCallbacks {

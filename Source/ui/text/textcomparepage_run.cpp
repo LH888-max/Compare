@@ -212,7 +212,7 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
         textsessioncodec::differenceSectionCount(differences_, differenceBlockA_, differenceBlockB_),
         diffFound, diffs, taskRunner_->elapsedSeconds(), autoLive, notice);
     if (useVirtualLarge) {
-        editModeLabel_->setText(text("虚拟只读"));
+        editModeLabel_->setText(text("虚拟补丁编辑"));
     }
 }
 
@@ -379,6 +379,15 @@ QPair<int, int> TextComparePage::currentDifferenceSection() const { return texts
 
 void TextComparePage::updateCopyActions()
 {
+    if (virtualView_ && virtualView_->isActive()) {
+        const bool en = comparisonAvailable_ && virtualView_->isIndexReady()
+            && currentDifference_ >= 0 && currentDifference_ < differences_.size()
+            && !isComparisonRunning();
+        copyButton_->setEnabled(en);
+        acts_.copyToRight->setEnabled(en);
+        acts_.copyToLeft->setEnabled(en);
+        return;
+    }
     const auto sec = currentDifferenceSection();
     const bool en = sec.first >= 0 && sec.second > 0 && comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !isComparisonRunning() && !edit_->inlineRecomparePending();
     copyButton_->setEnabled(en); acts_.copyToRight->setEnabled(en); acts_.copyToLeft->setEnabled(en);

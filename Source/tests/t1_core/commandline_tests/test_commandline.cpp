@@ -2071,6 +2071,21 @@ int main(int argc, char* argv[])
                              "CLI explicit --structured json on malformed input must return ErrorExit without corrupting output");
     }
 
+    // Batch 3 (v8.0.0): --cli-help must document --cli-batch-stdin JSONL protocol contract
+    {
+        QString helpOut;
+        QString helpErr;
+        const int helpCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--cli-help"),
+            &helpOut, &helpErr);
+        failures += !require(
+            helpCode == commandline::EqualExit
+                && helpOut.contains(QStringLiteral("--cli-batch-stdin"))
+                && helpOut.contains(QStringLiteral("JSONL"))
+                && helpOut.contains(QStringLiteral("exitCode")),
+            "--cli-help must document --cli-batch-stdin JSONL request/response contract");
+    }
+
     if (failures == 0) {
         std::cout << "All command line tests passed" << std::endl;
     }

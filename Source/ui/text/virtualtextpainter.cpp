@@ -319,7 +319,7 @@ void paintVirtualTextPane(VirtualTextPane* pane, QPaintEvent* event)
     const int scrollX = pane->horizontalScrollBar() ? pane->horizontalScrollBar()->value() : 0;
     const int visibleRows = (std::max)(1, (vpRect.height() + lineHeight - 1) / lineHeight + 1);
     const quint64 firstLine = pane->firstVisibleLine();
-    const quint64 totalLines = src->totalLines();
+    const quint64 totalLines = pane->displayTotalLines();
 
     // Paint line number gutter background and right divider
     painter.fillRect(QRect(0, 0, gutterW, vpRect.height()), tk.canvas);
@@ -377,19 +377,24 @@ void paintVirtualTextPane(VirtualTextPane* pane, QPaintEvent* event)
     for (int row = 0; row < visibleRows; ++row) {
         const quint64 lineIdx = firstLine + static_cast<quint64>(row);
         if (lineIdx >= totalLines) break;
-        if (!src->readLine(lineIdx, &info)) break;
+        if (!pane->readDisplayLine(lineIdx, &info)) break;
+        const bool isPatchedLine = pane->isDisplayLinePatched(lineIdx);
 
         while (tagIt != diffTags.constEnd() && tagIt->lineIndex0 < lineIdx) {
             ++tagIt;
         }
-        const LineDiffTag* tag = (tagIt != diffTags.constEnd() && tagIt->lineIndex0 == lineIdx)
+        const LineDiffTag* tag = (!isPatchedLine && tagIt != diffTags.constEnd() && tagIt->lineIndex0 == lineIdx)
             ? &(*tagIt) : nullptr;
         const bool isCurrentDiff = tag && currentDiffRow >= 0 && tag->diffRow == currentDiffRow;
         const int rowY = row * lineHeight;
         const qreal baselineY = static_cast<qreal>(rowY) + vCenterOffset;
 
-        // 1. Diff / current row background + gutter bar
-        if (tag) {
+        // 1. Diff / patched / current row background + gutter bar
+        if (isPatchedLine) {
+            painter.fillRect(QRect(gutterW, rowY, vpRect.width() - gutterW, lineHeight),
+                             QColor(tk.success.red(), tk.success.green(), tk.success.blue(), dark ? 34 : 24));
+            painter.fillRect(QRect(0, rowY, 3, lineHeight), tk.success);
+        } else if (tag) {
             const QColor rowBg = diffLineBackground(*tag, dark);
             painter.fillRect(QRect(gutterW, rowY, vpRect.width() - gutterW, lineHeight), rowBg);
             painter.fillRect(QRect(0, rowY, 3, lineHeight), diffGutterBarColor(*tag, dark));

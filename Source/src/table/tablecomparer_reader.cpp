@@ -11,29 +11,6 @@
 namespace tablecompare {
 namespace detail {
 
-namespace {
-
-QString compactFieldPreview(const QByteArray& field)
-{
-    QString value = fieldText(field);
-    value.replace(QLatin1Char('\n'), text("\\n"));
-    value.replace(QLatin1Char('\r'), text("\\r"));
-    const int maximumCharacters = 96;
-    return value.size() > maximumCharacters
-        ? value.left(maximumCharacters) + QChar(0x2026) : value;
-}
-
-QString compactGridCell(const QByteArray& field)
-{
-    QString value = fieldText(field);
-    value.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    value.replace(QLatin1Char('\r'), QLatin1Char('\n'));
-    return value.size() > tablecompare::kMaxGridCellChars
-        ? value.left(tablecompare::kMaxGridCellChars) + QChar(0x2026) : value;
-}
-
-} // namespace
-
 QString fieldText(const QByteArray& field)
 {
     // The reader already consumed the file signature. U+FEFF inside a field is data.
@@ -479,51 +456,28 @@ bool DelimitedRecordReader::take(char* value)
     return true;
 }
 
-void captureGridCells(const TableRecord* left,
-                      const TableRecord* right,
-                      TableDifference* row)
+void captureArenaCells(TableTextArena* arena,
+                       const TableRecord* left,
+                       const TableRecord* right,
+                       bool shareIdentical,
+                       TableDifference* row)
 {
+    row->fieldCountA = left ? static_cast<int>(left->fields.size()) : 0;
+    row->fieldCountB = right ? static_cast<int>(right->fields.size()) : 0;
+    if (!arena) {
+        return;
+    }
     const int maxGridCols = tablecompare::kMaxGridColumns;
     if (left) {
-        const int count = qMin(left->fields.size(), maxGridCols);
-        row->gridCellsA.reserve(count);
-        for (int i = 0; i < count; ++i) {
-            row->gridCellsA.append(compactGridCell(left->fields.at(i)));
-        }
+        row->cellsA = arena->appendFields(left->fields, maxGridCols);
     }
     if (right) {
-        const int count = qMin(right->fields.size(), maxGridCols);
-        row->gridCellsB.reserve(count);
-        for (int i = 0; i < count; ++i) {
-            row->gridCellsB.append(compactGridCell(right->fields.at(i)));
+        if (shareIdentical && left && left->fields == right->fields) {
+            row->cellsB = row->cellsA;
+        } else {
+            row->cellsB = arena->appendFields(right->fields, maxGridCols);
         }
     }
-}
-
-void captureFieldPreviews(const TableRecord* left,
-                          const TableRecord* right,
-                          TableDifference* difference)
-{
-    difference->fieldCountA = left ? left->fields.size() : 0;
-    difference->fieldCountB = right ? right->fields.size() : 0;
-    const int maximumColumns = 8;
-    const int fieldCount = qMax(difference->fieldCountA, difference->fieldCountB);
-    for (int column = 0; column < qMin(3, fieldCount); ++column) {
-        difference->fieldPreviewColumns.append(column);
-    }
-    for (int column : difference->changedColumns) {
-        if (difference->fieldPreviewColumns.size() >= maximumColumns) break;
-        if (!difference->fieldPreviewColumns.contains(column)) {
-            difference->fieldPreviewColumns.append(column);
-        }
-    }
-    for (int column : difference->fieldPreviewColumns) {
-        difference->fieldPreviewsA.append(left && column < left->fields.size()
-            ? compactFieldPreview(left->fields.at(column)) : QString());
-        difference->fieldPreviewsB.append(right && column < right->fields.size()
-            ? compactFieldPreview(right->fields.at(column)) : QString());
-    }
-    captureGridCells(left, right, difference);
 }
 
 bool readRecord(DelimitedRecordReader* reader,
@@ -537,7 +491,6 @@ bool readRecord(DelimitedRecordReader* reader,
     if (!reader->read(&rawFields, &record->rowNumber, &record->offset)) {
         return false;
     }
-    record->preview = fieldsPreview(rawFields);
     record->fields.clear();
     record->fields.reserve(rawFields.size());
     for (int i = 0; i < rawFields.size(); ++i) {
@@ -575,7 +528,7 @@ bool readRecord(DelimitedRecordReader* reader,
         }
         record->key = fieldsPreview(keyFields);
     } else {
-        record->key = QString::number(record->rowNumber);
+        record->key.clear();
         record->matchKey = QByteArray::number(record->rowNumber);
     }
     return true;

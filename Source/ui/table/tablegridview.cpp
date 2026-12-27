@@ -320,10 +320,12 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
                                const QSet<int>& ignoredColumns,
                                const QSet<int>& unimportantColumns,
                                bool leftEditable,
-                               bool rightEditable)
+                               bool rightEditable,
+                               const std::shared_ptr<tablecompare::TableTextArena>& arena)
 {
     leftModel_->beginReset();
     rightModel_->beginReset();
+    dataset_->arena = arena;
     dataset_->differences = differences;
     dataset_->equalRows = equalRows;
     dataset_->headerA = headerA;
@@ -336,11 +338,11 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
 
     int maxCols = qMax(headerA.size(), headerB.size());
     for (const auto& d : differences) {
-        maxCols = qMax(maxCols, qMax(d.gridCellsA.size(), d.gridCellsB.size()));
+        maxCols = qMax(maxCols, qMax(d.cellCount(false), d.cellCount(true)));
         maxCols = qMax(maxCols, qMax(d.fieldCountA, d.fieldCountB));
     }
     for (const auto& d : equalRows) {
-        maxCols = qMax(maxCols, qMax(d.gridCellsA.size(), d.gridCellsB.size()));
+        maxCols = qMax(maxCols, qMax(d.cellCount(false), d.cellCount(true)));
         maxCols = qMax(maxCols, qMax(d.fieldCountA, d.fieldCountB));
     }
     dataset_->dataColumnCount = qMin(maxCols, tablecompare::kMaxGridColumns);
@@ -359,6 +361,7 @@ void TableGridView::clearResults()
 {
     leftModel_->beginReset();
     rightModel_->beginReset();
+    dataset_->arena.reset();
     dataset_->differences.clear();
     dataset_->equalRows.clear();
     dataset_->headerA.clear();

@@ -426,7 +426,9 @@ add_library(bfc_algo_core STATIC
     src/archive/archiveextract.h
     src/archive/archivewriter.cpp
     src/archive/archivewriter.h
+    src/archive/archivewriter_internal.h
     src/archive/archivewriter_tar.cpp
+    src/archive/archivewriter_zip64.cpp
     src/binary/binarypatch.cpp
     src/binary/binarypatch.h
     src/binary/binarypatch_build.cpp
@@ -480,6 +482,8 @@ add_library(bfc_algo_core STATIC
     src/table/tableedit.cpp
     src/table/tablefixedwidth.cpp
     src/table/tablefixedwidth.h
+    src/table/tabletextarena.cpp
+    src/table/tabletextarena.h
     src/text/document_extractor.cpp
     src/text/document_extractor.h
     src/text/document_extractor_pdf.cpp
@@ -495,6 +499,8 @@ add_library(bfc_algo_core STATIC
     src/text/linediff.h
     src/text/pagedtextindex.cpp
     src/text/pagedtextindex.h
+    src/text/pagedtextpatch.cpp
+    src/text/pagedtextpatch.h
     src/text/structured_diff.cpp
     src/text/structured_formats.cpp
     src/text/structured_history.cpp

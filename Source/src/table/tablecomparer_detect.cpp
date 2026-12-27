@@ -14,13 +14,65 @@ using detail::text;
 TableDifference::TableDifference()
     : kind(Modified),
       isMinor(false),
+      fieldCountA(0),
+      fieldCountB(0),
       rowA(0),
       rowB(0),
       offsetA(0),
-      offsetB(0),
-      fieldCountA(0),
-      fieldCountB(0)
+      offsetB(0)
 {
+}
+
+QString TableDifference::keyText(const TableTextArena* arena) const
+{
+    if (arena && !keySpan.isEmpty()) {
+        return arena->spanText(keySpan);
+    }
+    const quint64 row = rowA > 0 ? rowA : rowB;
+    return row > 0 ? QString::number(row) : QString();
+}
+
+QString TableDifference::cellText(const TableTextArena* arena, int col, bool rightSide) const
+{
+    if (!arena || col < 0) {
+        return QString();
+    }
+    return arena->cellText(rightSide ? cellsB : cellsA, col);
+}
+
+QString TableDifference::previewText(const TableTextArena* arena, bool rightSide, int maxChars) const
+{
+    if (!arena) {
+        return QString();
+    }
+    return arena->rowPreview(rightSide ? cellsB : cellsA, maxChars);
+}
+
+QString TableDifference::fieldPreviewText(const TableTextArena* arena, int col, bool rightSide, int maxChars) const
+{
+    if (!arena || col < 0) {
+        return QString();
+    }
+    return arena->fieldPreview(rightSide ? cellsB : cellsA, col, maxChars);
+}
+
+QVector<int> TableDifference::previewColumns() const
+{
+    QVector<int> cols;
+    const int maximumColumns = 8;
+    const int fieldCount = qMax(fieldCountA, fieldCountB);
+    const int head = qMin(3, fieldCount);
+    cols.reserve(qMin(maximumColumns, head + changedColumns.size()));
+    for (int c = 0; c < head; ++c) {
+        cols.append(c);
+    }
+    for (int c : changedColumns) {
+        if (cols.size() >= maximumColumns) break;
+        if (!cols.contains(c)) {
+            cols.append(c);
+        }
+    }
+    return cols;
 }
 
 TableCompareOptions::TableCompareOptions()
@@ -71,6 +123,45 @@ TableCompareResult::TableCompareResult()
       equalRowsFound(0),
       minorDifferencesFound(0)
 {
+}
+
+TableTextArena* TableCompareResult::ensureArena()
+{
+    if (!arena) {
+        arena = std::make_shared<TableTextArena>();
+    }
+    return arena.get();
+}
+
+QString TableCompareResult::keyText(const TableDifference& diff) const
+{
+    return diff.keyText(arena.get());
+}
+
+QString TableCompareResult::cellText(const TableDifference& diff, int col, bool rightSide) const
+{
+    return diff.cellText(arena.get(), col, rightSide);
+}
+
+QString TableCompareResult::previewText(const TableDifference& diff, bool rightSide, int maxChars) const
+{
+    return diff.previewText(arena.get(), rightSide, maxChars);
+}
+
+QString TableCompareResult::fieldPreviewText(const TableDifference& diff, int col, bool rightSide, int maxChars) const
+{
+    return diff.fieldPreviewText(arena.get(), col, rightSide, maxChars);
+}
+
+quint64 TableCompareResult::estimatedMemoryBytes() const
+{
+    quint64 bytes = arena ? arena->memoryBytes() : 0ull;
+    bytes += static_cast<quint64>(differences.capacity()) * sizeof(TableDifference);
+    bytes += static_cast<quint64>(equalRows.capacity()) * sizeof(TableDifference);
+    for (const TableDifference& d : differences) {
+        bytes += static_cast<quint64>(d.changedColumns.capacity()) * sizeof(int);
+    }
+    return bytes;
 }
 
 QString differenceKindName(DifferenceKind kind)

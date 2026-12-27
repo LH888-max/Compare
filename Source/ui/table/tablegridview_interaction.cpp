@@ -90,17 +90,12 @@ void TableGridView::applySampledRowHeights()
         const auto* d = dataset_->rowAt(r);
         if (!d) continue;
         int maxLines = 1;
-        const auto checkList = [&](const QStringList& cells) {
-            for (const QString& cell : cells) {
-                if (cell.contains(QLatin1Char('\n'))) {
-                    const int lines = qMin(4, static_cast<int>(cell.count(QLatin1Char('\n'))) + 1);
-                    if (lines > maxLines) maxLines = lines;
-                    if (maxLines >= 4) return;
-                }
+        if (dataset_->arena) {
+            maxLines = dataset_->arena->maxCellLineCount(d->cellsA, 4);
+            if (maxLines < 4) {
+                maxLines = qMax(maxLines, dataset_->arena->maxCellLineCount(d->cellsB, 4));
             }
-        };
-        checkList(d->gridCellsA);
-        if (maxLines < 4) checkList(d->gridCellsB);
+        }
         if (maxLines > 1) {
             const int h = baseH + (maxLines - 1) * lineH;
             leftView_->setRowHeight(r, h);

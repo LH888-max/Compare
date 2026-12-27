@@ -255,6 +255,25 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(virtualView_, &TextVirtualCoordinator::openBinaryOffsetsRequested, this, [this](quint64 lo, quint64 ro) {
         emit openOffsetsRequested(comparedLeftPath_, comparedRightPath_, lo, ro);
     });
+    connect(virtualView_, &TextVirtualCoordinator::dirtyChanged, this, [this](bool) {
+        setInlineDirty();
+        updateCopyActions();
+    });
+    connect(virtualView_, &TextVirtualCoordinator::indexReadyChanged, this, [this](bool) {
+        updateCopyActions();
+        setInlineDirty();
+    });
+    connect(virtualView_, &TextVirtualCoordinator::adoptDifferenceRequested, this, [this](bool l2r) {
+        applyCurrentSectionCopy(l2r);
+    });
+    connect(virtualView_, &TextVirtualCoordinator::saveSideRequested, this, [this](bool r) {
+        saveInlineSideWithUi(r);
+    });
+    connect(virtualView_, &TextVirtualCoordinator::sideSaved, this, [this](bool) {
+        refreshEncodingLabels();
+        setInlineDirty();
+        emit documentSaved();
+    });
     emptyOverlay_ = new EmptyStateOverlay(mainContent);
     emptyOverlay_->setIcon(apptheme::IconId::TextCompare);
     emptyOverlay_->setTitle(text("开始文本比较"));
@@ -382,9 +401,35 @@ TextComparePage::TextComparePage(const QString& leftPath,
     mcb.exportPdf = [this]() { promptExportPdf(); };
     mcb.exportPatch = [this]() { if (isComparisonRunning()) return; QString l, r, err; if (!edit_->currentTextPairForPatch(inputPath(false), inputPath(true), &l, &r, &err)) { QMessageBox::warning(this, text("导出补丁失败"), err); return; } textsessioncodec::openExportPatchDialog(this, inputPath(false), inputPath(true), l, r); };
     mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, text("应用差异补丁"), text("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, inputPath(false), inputPath(true), &ap)) { statusLabel_->setText(text("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
-    mcb.undoEdit = [this]() { if (edit_->inlineEditing()) alignController_->undo(edit_->focusedPreview() == rightPreview_); };
-    mcb.redoEdit = [this]() { if (edit_->inlineEditing()) alignController_->redo(edit_->focusedPreview() == rightPreview_); };
-    mcb.queryEditMenu = [this](bool* u, bool* r, bool* c) { const bool isR = edit_->focusedPreview() == rightPreview_; *u = edit_->inlineEditing() && alignController_->canUndo(isR); *r = edit_->inlineEditing() && alignController_->canRedo(isR); *c = !isComparisonRunning() && previewDocumentsLoaded_; };
+    mcb.undoEdit = [this]() {
+        if (virtualView_ && virtualView_->isActive()) {
+            QString st;
+            if (virtualView_->undoSide(virtualView_->isLastFocusedRight(), &st) && !st.isEmpty()) statusLabel_->setText(st);
+            return;
+        }
+        if (edit_->inlineEditing()) alignController_->undo(edit_->focusedPreview() == rightPreview_);
+    };
+    mcb.redoEdit = [this]() {
+        if (virtualView_ && virtualView_->isActive()) {
+            QString st;
+            if (virtualView_->redoSide(virtualView_->isLastFocusedRight(), &st) && !st.isEmpty()) statusLabel_->setText(st);
+            return;
+        }
+        if (edit_->inlineEditing()) alignController_->redo(edit_->focusedPreview() == rightPreview_);
+    };
+    mcb.queryEditMenu = [this](bool* u, bool* r, bool* c) {
+        if (virtualView_ && virtualView_->isActive()) {
+            const bool isR = virtualView_->isLastFocusedRight();
+            *u = virtualView_->canUndo(isR);
+            *r = virtualView_->canRedo(isR);
+            *c = !isComparisonRunning() && virtualView_->isIndexReady();
+            return;
+        }
+        const bool isR = edit_->focusedPreview() == rightPreview_;
+        *u = edit_->inlineEditing() && alignController_->canUndo(isR);
+        *r = edit_->inlineEditing() && alignController_->canRedo(isR);
+        *c = !isComparisonRunning() && previewDocumentsLoaded_;
+    };
     mcb.copySelection = [this](bool r) { copySelectedLinesInline(r); };
     mcb.findReplace = [this]() { edit_->showFindBar(true); };
     mcb.pasteClipboard = [this](bool r) { pasteClipboard(r); };
@@ -661,7 +706,12 @@ void TextComparePage::setSession(const QString& sessionId) { taskRunner_->setSes
 void TextComparePage::setInputOrigin(bool rightSide, texttask::TextInputOrigin origin) { (rightSide ? rightInputOrigin_ : leftInputOrigin_) = origin; emit sessionStateChanged(); }
 void TextComparePage::setSessionOrigin(texttask::TextSessionOrigin origin) { sessionOrigin_ = origin; emit sessionStateChanged(); }
 void TextComparePage::setDropStatus(const QString& msg) { statusLabel_->setText(msg); statusLabel_->setToolTip(msg); statusLabel_->setAccessibleDescription(msg); }
-bool TextComparePage::hasUnsavedChanges() const { return edit_->hasInlineChanges() || structured_->hasDirtySide(); }
+bool TextComparePage::hasUnsavedChanges() const
+{
+    return edit_->hasInlineChanges()
+        || structured_->hasDirtySide()
+        || (virtualView_ && virtualView_->hasUnsavedChanges());
+}
 bool TextComparePage::saveUnsavedChanges() { return saveDirty(); }
 QString TextComparePage::workflowId() const { return workflowid::id(workflowid::kText); }
 bool TextComparePage::isBusy() const { return isComparisonRunning(); }

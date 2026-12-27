@@ -346,6 +346,7 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                                                     TableGridView* gridView,
                                                     TableResultModel* model,
                                                     const tablecompare::TableDifference* diff,
+                                                    const tablecompare::TableTextArena* arena,
                                                     const QSet<int>& unimportantColumns)
 {
     if (!detailPane || !detailTree || !detailTitleLabel) return;
@@ -360,31 +361,34 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
     const QString kindTitle = diff->isMinor
         ? text("修改（次要）")
         : tablecompare::differenceKindName(diff->kind);
+    const QString keyStr = diff->keyText(arena);
     detailTitleLabel->setText(text("单元格详情 · %1 · 左侧行 %2 / 右侧行 %3 · 键 %4")
                                   .arg(kindTitle)
                                   .arg(rowText(diff->rowA)).arg(rowText(diff->rowB))
-                                  .arg(diff->key.isEmpty() ? text("-") : diff->key));
+                                  .arg(keyStr.isEmpty() ? text("-") : keyStr));
     const QStringList& headers = model->headers();
     const bool dark = apptheme::isAppDarkPalette();
     const QColor diffTint = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor minorTint = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
-    const QVector<int>& cols = !diff->changedColumns.isEmpty() ? diff->changedColumns : diff->fieldPreviewColumns;
+    const QVector<int> previewCols = diff->previewColumns();
+    const QVector<int>& cols = !diff->changedColumns.isEmpty() ? diff->changedColumns : previewCols;
     if (cols.isEmpty()) {
         auto* item = new QTreeWidgetItem(detailTree);
+        const QString prevA = diff->previewText(arena, false);
+        const QString prevB = diff->previewText(arena, true);
         item->setText(0, text("整行"));
-        item->setText(1, diff->previewA.isEmpty() ? text("<无>") : diff->previewA);
-        item->setText(2, diff->previewB.isEmpty() ? text("<无>") : diff->previewB);
+        item->setText(1, prevA.isEmpty() ? text("<无>") : prevA);
+        item->setText(2, prevB.isEmpty() ? text("<无>") : prevB);
         item->setText(3, kindTitle);
         item->setData(0, Qt::UserRole, -1);
     } else {
         for (int col : cols) {
-            const int pos = diff->fieldPreviewColumns.indexOf(col);
             const bool hasA = diff->rowA > 0 && col < diff->fieldCountA;
             const bool hasB = diff->rowB > 0 && col < diff->fieldCountB;
             const QString valA = !hasA ? text("<缺失>")
-                : (pos >= 0 && pos < diff->fieldPreviewsA.size() ? diff->fieldPreviewsA.at(pos) : QString(QChar(0x2026)));
+                : (col < diff->cellCount(false) && arena ? diff->fieldPreviewText(arena, col, false) : QString(QChar(0x2026)));
             const QString valB = !hasB ? text("<缺失>")
-                : (pos >= 0 && pos < diff->fieldPreviewsB.size() ? diff->fieldPreviewsB.at(pos) : QString(QChar(0x2026)));
+                : (col < diff->cellCount(true) && arena ? diff->fieldPreviewText(arena, col, true) : QString(QChar(0x2026)));
             const bool colUnimportant = unimportantColumns.contains(col);
             QString note;
             if (!hasA && hasB) note = text("仅右侧存在");

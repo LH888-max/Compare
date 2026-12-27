@@ -352,10 +352,36 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     const bool decodeOnceA = pixelsA <= kFullDecodePixelLimit;
     const bool decodeOnceB = pixelsB <= kFullDecodePixelLimit;
     const bool decodeOnce = decodeOnceA && decodeOnceB;
-    if ((!decodeOnceA && hasLeftTransform) || (!decodeOnceB && hasRightTransform)) {
-        result.error = text("超大图像暂不支持单侧旋转或翻转实时像素比对，请先恢复 0° 且不翻转。");
+    const bool leftNeedsTranspose = (leftRot == 90 || leftRot == 270);
+    const bool rightNeedsTranspose = (rightRot == 90 || rightRot == 270);
+    if ((!decodeOnceA && leftNeedsTranspose) || (!decodeOnceB && rightNeedsTranspose)) {
+        const double mp = static_cast<double>(!decodeOnceA && leftNeedsTranspose ? pixelsA : pixelsB) / 1000000.0;
+        result.error = text("超清图像（%1 MP > 64 MP）处于分条流式低内存模式：支持水平/垂直翻转与 180° 旋转精确比对，暂不支持单侧 90°/270° 转置比对（可先使用上方视图工具栏旋转预览，或恢复 0°/180° 后继续）。")
+                           .arg(mp, 0, 'f', 1);
         return result;
     }
+    const bool streamFlipHA = !decodeOnceA && (options.leftFlipH ^ (leftRot == 180));
+    const bool streamFlipVA = !decodeOnceA && (options.leftFlipV ^ (leftRot == 180));
+    const bool streamFlipHB = !decodeOnceB && (options.rightFlipH ^ (rightRot == 180));
+    const bool streamFlipVB = !decodeOnceB && (options.rightFlipV ^ (rightRot == 180));
+    const auto applyStripFlip = [](QImage* img, bool flipH, bool flipV) {
+        if (!img || img->isNull() || (!flipH && !flipV)) return;
+        const int w = img->width();
+        const int h = img->height();
+        if (flipV) {
+            for (int y = 0; y < h / 2; ++y) {
+                QRgb* top = reinterpret_cast<QRgb*>(img->scanLine(y));
+                QRgb* bot = reinterpret_cast<QRgb*>(img->scanLine(h - 1 - y));
+                for (int x = 0; x < w; ++x) std::swap(top[x], bot[x]);
+            }
+        }
+        if (flipH) {
+            for (int y = 0; y < h; ++y) {
+                QRgb* row = reinterpret_cast<QRgb*>(img->scanLine(y));
+                std::reverse(row, row + w);
+            }
+        }
+    };
     QImage fullA;
     QImage fullB;
     if ((decodeOnceA || decodeOnceB) && QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 512) {
@@ -470,15 +496,16 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
             if (a1 > a0) {
                 stripAY0 = a0;
                 stripAH = a1 - a0;
+                const int physAY0 = streamFlipVA ? (result.heightA - (stripAY0 + stripAH)) : stripAY0;
                 bool okA = false;
                 QString errA;
                 if (useWicA) {
-                    okA = stripReaderA.readStrip(stripAY0, stripAH, &stripA, &errA);
+                    okA = stripReaderA.readStrip(physAY0, stripAH, &stripA, &errA);
                 }
                 if (!okA) {
                     QImageReader readerA(pathA);
                     prepareReaderForPage(&readerA, pageIndex, nullptr);
-                    readerA.setClipRect(QRect(0, stripAY0, result.widthA, stripAH));
+                    readerA.setClipRect(QRect(0, physAY0, result.widthA, stripAH));
                     stripA = readerA.read().convertToFormat(QImage::Format_ARGB32);
                     if (stripA.isNull()) {
                         result.error = text("无法分块读取左侧图像：")
@@ -486,6 +513,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                         return result;
                     }
                 }
+                applyStripFlip(&stripA, streamFlipHA, streamFlipVA);
                 if (!streamPreviewA.isNull()) {
                     detail::blitStripToBoundedPreview(stripA, stripAY0, result.widthA, result.heightA, &streamPreviewA);
                 }
@@ -501,15 +529,16 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
             if (b1 > b0) {
                 stripBY0 = b0;
                 stripBH = b1 - b0;
+                const int physBY0 = streamFlipVB ? (result.heightB - (stripBY0 + stripBH)) : stripBY0;
                 bool okB = false;
                 QString errB;
                 if (useWicB) {
-                    okB = stripReaderB.readStrip(stripBY0, stripBH, &stripB, &errB);
+                    okB = stripReaderB.readStrip(physBY0, stripBH, &stripB, &errB);
                 }
                 if (!okB) {
                     QImageReader readerB(pathB);
                     prepareReaderForPage(&readerB, pageIndex, nullptr);
-                    readerB.setClipRect(QRect(0, stripBY0, result.widthB, stripBH));
+                    readerB.setClipRect(QRect(0, physBY0, result.widthB, stripBH));
                     stripB = readerB.read().convertToFormat(QImage::Format_ARGB32);
                     if (stripB.isNull()) {
                         result.error = text("无法分块读取右侧图像：")
@@ -517,6 +546,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                         return result;
                     }
                 }
+                applyStripFlip(&stripB, streamFlipHB, streamFlipVB);
                 if (!streamPreviewB.isNull()) {
                     detail::blitStripToBoundedPreview(stripB, stripBY0, result.widthB, result.heightB, &streamPreviewB);
                 }

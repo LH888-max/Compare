@@ -15,7 +15,7 @@ namespace {
 qint64 recordMemoryBytes(const TableRecord& record)
 {
     qint64 bytes = 256 + record.matchKey.size()
-        + static_cast<qint64>(record.key.size() + record.preview.size()) * 2;
+        + static_cast<qint64>(record.key.size()) * 2;
     for (int i = 0; i < record.fields.size(); ++i) {
         bytes += 32 + record.fields.at(i).size();
     }
@@ -36,8 +36,7 @@ void writeRunRecord(QDataStream* stream, const TableRecord& record)
             << record.offset
             << record.fields
             << record.matchKey
-            << record.key
-            << record.preview;
+            << record.key;
 }
 
 bool writeSortedRun(const QString& path,
@@ -180,8 +179,7 @@ bool SortedRunReader::read(TableRecord* record, bool* atEnd, QString* error)
             >> record->offset
             >> record->fields
             >> record->matchKey
-            >> record->key
-            >> record->preview;
+            >> record->key;
     if (stream_.status() != QDataStream::Ok) {
         *error = text("表格排序临时文件已损坏或读取失败：") + file_.fileName();
         return false;

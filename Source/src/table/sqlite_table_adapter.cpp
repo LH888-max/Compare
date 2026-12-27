@@ -580,6 +580,7 @@ tablecompare::TableCompareResult buildSchemaDiffResult(const QString& leftDbPath
     result.headerB = result.headerA;
     result.rightColumnOrder = {0, 1, 2, 3};
 
+    tablecompare::TableTextArena* arena = result.ensureArena();
     quint64 rowA = 1;
     quint64 rowB = 1;
     for (const PairedObj& p : paired) {
@@ -587,16 +588,14 @@ tablecompare::TableCompareResult buildSchemaDiffResult(const QString& leftDbPath
         row.fieldCountA = p.hasLeft ? 4 : 0;
         row.fieldCountB = p.hasRight ? 4 : 0;
         const SchemaObject& primary = p.hasLeft ? p.left : p.right;
-        row.key = schemaTypeLabel(primary.type) + QLatin1Char(':') + primary.name;
+        row.keySpan = arena->appendString(schemaTypeLabel(primary.type) + QLatin1Char(':') + primary.name);
         if (p.hasLeft) {
             row.rowA = rowA++;
-            row.gridCellsA = {schemaTypeLabel(p.left.type), p.left.name, p.left.tblName, p.left.sql};
-            row.previewA = p.left.sql;
+            row.cellsA = arena->appendStrings({schemaTypeLabel(p.left.type), p.left.name, p.left.tblName, p.left.sql}, tablecompare::kMaxGridColumns);
         }
         if (p.hasRight) {
             row.rowB = rowB++;
-            row.gridCellsB = {schemaTypeLabel(p.right.type), p.right.name, p.right.tblName, p.right.sql};
-            row.previewB = p.right.sql;
+            row.cellsB = arena->appendStrings({schemaTypeLabel(p.right.type), p.right.name, p.right.tblName, p.right.sql}, tablecompare::kMaxGridColumns);
         }
         if (p.hasLeft && !p.hasRight) {
             row.kind = tablecompare::LeftOnly;

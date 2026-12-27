@@ -17,6 +17,7 @@ struct TableGridDataset {
         int index = 0;
     };
 
+    std::shared_ptr<tablecompare::TableTextArena> arena;
     QVector<tablecompare::TableDifference> differences;
     QVector<tablecompare::TableDifference> equalRows;
     QStringList headerA;

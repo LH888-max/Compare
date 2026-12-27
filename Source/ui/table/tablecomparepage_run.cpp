@@ -194,7 +194,7 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
         summaryModelDirty_ = false;
         ui_.table->setSortingEnabled(false);
         ui_.pairedResults->rightView()->setSortingEnabled(false);
-        model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA);
+        model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.arena);
         ui_.table->setSortingEnabled(true);
         ui_.pairedResults->rightView()->setSortingEnabled(true);
     }
@@ -202,7 +202,8 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
     ui_.gridView->setResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.headerB,
                              lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                              lastOptions_.unimportantColumns,
-                             editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true));
+                             editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true),
+                             lastResult_.arena);
     ui_.gridView->setHighlightNullToken(sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
     ui_.gridView->setEditHint(tableui::editHintText(lastLeftPath_, lastRightPath_,
                                                     editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true),

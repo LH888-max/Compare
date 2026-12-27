@@ -2,6 +2,7 @@
 #define BFC_VIRTUALTEXTPANE_H
 
 #include "pagedtextindex.h"
+#include "pagedtextpatch.h"
 #include "textcomparer.h"
 #include "virtualtextpainter.h"
 
@@ -24,8 +25,16 @@ public:
     QString placeholderText() const { return placeholderText_; }
 
     void setSource(const std::shared_ptr<textwindow::PagedTextIndex>& source);
+    void setPatchLayer(const std::shared_ptr<textwindow::PagedTextPatch>& patch);
     void clearSource();
     std::shared_ptr<textwindow::PagedTextIndex> source() const { return source_; }
+    std::shared_ptr<textwindow::PagedTextPatch> patchLayer() const { return patch_; }
+
+    quint64 displayTotalLines() const;
+    bool readDisplayLine(quint64 lineIndex0, textwindow::PagedLineInfo* out) const;
+    bool isDisplayLinePatched(quint64 lineIndex0) const;
+    quint64 displayByteOffsetForLine(quint64 lineIndex0) const;
+    void notifyPatchChanged();
 
     void setDifferences(const QVector<textcompare::TextDifference>* differences,
                         const textcompare::TextCompareOptions& options);
@@ -77,6 +86,10 @@ signals:
     void openBinaryOffsetRequested(quint64 offset);
     void fontZoomRequested(int steps);
     void copyFeedback(const QString& message);
+    void adoptCurrentDiffRequested(bool leftToRight);
+    void undoRequested();
+    void redoRequested();
+    void saveRequested();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -105,6 +118,7 @@ private:
     bool rightSide_ = false;
     QString placeholderText_;
     std::shared_ptr<textwindow::PagedTextIndex> source_;
+    std::shared_ptr<textwindow::PagedTextPatch> patch_;
     const QVector<textcompare::TextDifference>* differences_ = nullptr;
     textcompare::TextCompareOptions options_;
     QVector<virtualtext::LineDiffTag> lineDiffTags_;

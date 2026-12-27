@@ -282,6 +282,161 @@ int main(int argc, char* argv[])
                 "./-prefixed and case-sensitive TAR entries must NOT be silently dropped");
     }
 
+    // Batch 3 (v8.0.0): ZIP64 read/modify/writeback + corrupt ZIP64 SHA-256 preservation
+    {
+        QTemporaryDir z64Dir;
+        require(z64Dir.isValid(), "ZIP64 temp dir should be valid");
+        const QString z64Path = z64Dir.filePath(QStringLiteral("sample_zip64.zip"));
+        // Build a valid ZIP64 archive (with ZIP64 Extra 0x0001 + ZIP64 EOCD + ZIP64 Locator)
+        auto append16 = [](QByteArray* b, quint16 v) {
+            b->append(static_cast<char>(v & 0xFFu));
+            b->append(static_cast<char>((v >> 8) & 0xFFu));
+        };
+        auto append32 = [](QByteArray* b, quint32 v) {
+            b->append(static_cast<char>(v & 0xFFu));
+            b->append(static_cast<char>((v >> 8) & 0xFFu));
+            b->append(static_cast<char>((v >> 16) & 0xFFu));
+            b->append(static_cast<char>((v >> 24) & 0xFFu));
+        };
+        auto append64 = [&](QByteArray* b, quint64 v) {
+            append32(b, static_cast<quint32>(v & 0xFFFFFFFFu));
+            append32(b, static_cast<quint32>((v >> 32) & 0xFFFFFFFFu));
+        };
+        const QByteArray payload("zip64-payload-data");
+        const QByteArray name("dir/keep.txt");
+        // Standard CRC-32 of "zip64-payload-data" via archivewriter first to avoid zlib include
+        const QString seedZip = z64Dir.filePath(QStringLiteral("seed.zip"));
+        archivewriter::WriteOperation seedOp;
+        seedOp.kind = archivewriter::WriteOperation::PutBytes;
+        seedOp.entryPath = QStringLiteral("dir/keep.txt");
+        seedOp.payload = payload;
+        QString err;
+        require(archivewriter::modifyArchive(seedZip, {seedOp}, &err), "seed zip should be created");
+        QFile seedF(seedZip);
+        require(seedF.open(QIODevice::ReadOnly), "seed zip should open");
+        const QByteArray seedBytes = seedF.readAll();
+        seedF.close();
+        const uchar* sPtr = reinterpret_cast<const uchar*>(seedBytes.constData());
+        const quint32 crcVal = static_cast<quint32>(sPtr[14]) | (static_cast<quint32>(sPtr[15]) << 8)
+            | (static_cast<quint32>(sPtr[16]) << 16) | (static_cast<quint32>(sPtr[17]) << 24);
+
+        QByteArray z64;
+        // Local header with ZIP64 extra field (stored method 0)
+        QByteArray localExtra;
+        append16(&localExtra, 0x0001u);
+        append16(&localExtra, 16);
+        append64(&localExtra, static_cast<quint64>(payload.size()));
+        append64(&localExtra, static_cast<quint64>(payload.size()));
+        append32(&z64, 0x04034b50u);
+        append16(&z64, 45);
+        append16(&z64, 0x0800u);
+        append16(&z64, 0);
+        append32(&z64, 0);
+        append32(&z64, crcVal);
+        append32(&z64, 0xFFFFFFFFu);
+        append32(&z64, 0xFFFFFFFFu);
+        append16(&z64, static_cast<quint16>(name.size()));
+        append16(&z64, static_cast<quint16>(localExtra.size()));
+        z64.append(name);
+        z64.append(localExtra);
+        z64.append(payload);
+
+        const quint64 cdOffset = static_cast<quint64>(z64.size());
+        QByteArray cdExtra;
+        append16(&cdExtra, 0x0001u);
+        append16(&cdExtra, 24);
+        append64(&cdExtra, static_cast<quint64>(payload.size()));
+        append64(&cdExtra, static_cast<quint64>(payload.size()));
+        append64(&cdExtra, 0ull);
+        append32(&z64, 0x02014b50u);
+        append16(&z64, 45);
+        append16(&z64, 45);
+        append16(&z64, 0x0800u);
+        append16(&z64, 0);
+        append32(&z64, 0);
+        append32(&z64, crcVal);
+        append32(&z64, 0xFFFFFFFFu);
+        append32(&z64, 0xFFFFFFFFu);
+        append16(&z64, static_cast<quint16>(name.size()));
+        append16(&z64, static_cast<quint16>(cdExtra.size()));
+        append16(&z64, 0);
+        append16(&z64, 0);
+        append16(&z64, 0);
+        append32(&z64, 0);
+        append32(&z64, 0xFFFFFFFFu);
+        z64.append(name);
+        z64.append(cdExtra);
+        const quint64 cdSize = static_cast<quint64>(z64.size()) - cdOffset;
+
+        const quint64 z64EocdOff = static_cast<quint64>(z64.size());
+        append32(&z64, 0x06064b50u);
+        append64(&z64, 44);
+        append16(&z64, 45);
+        append16(&z64, 45);
+        append32(&z64, 0);
+        append32(&z64, 0);
+        append64(&z64, 1);
+        append64(&z64, 1);
+        append64(&z64, cdSize);
+        append64(&z64, cdOffset);
+
+        append32(&z64, 0x07064b50u);
+        append32(&z64, 0);
+        append64(&z64, z64EocdOff);
+        append32(&z64, 1);
+
+        append32(&z64, 0x06054b50u);
+        append16(&z64, 0);
+        append16(&z64, 0);
+        append16(&z64, 0xFFFFu);
+        append16(&z64, 0xFFFFu);
+        append32(&z64, 0xFFFFFFFFu);
+        append32(&z64, 0xFFFFFFFFu);
+        append16(&z64, 0);
+
+        {
+            QFile zf(z64Path);
+            require(zf.open(QIODevice::WriteOnly) && zf.write(z64) == z64.size(), "write ZIP64 fixture");
+        }
+
+        // Modify ZIP64 archive: add a second file and verify both entries intact
+        archivewriter::WriteOperation addOp;
+        addOp.kind = archivewriter::WriteOperation::PutBytes;
+        addOp.entryPath = QStringLiteral("added/new.txt");
+        addOp.payload = QByteArray("added-into-zip64");
+        require(archivewriter::modifyArchive(z64Path, {addOp}, &err),
+                "modifyArchive should read and rewrite ZIP64 archive cleanly");
+
+        QVector<archivecompare::ArchiveEntry> z64Entries;
+        require(archivecompare::listArchiveEntries(z64Path, &z64Entries, &err) && z64Entries.size() == 2,
+                "rewritten ZIP64 archive should expose both entries");
+        const QString ext1 = z64Dir.filePath(QStringLiteral("ext_keep.txt"));
+        const QString ext2 = z64Dir.filePath(QStringLiteral("ext_new.txt"));
+        require(archivecompare::extractEntry(z64Path, QStringLiteral("dir/keep.txt"), ext1, 1024 * 1024, &err)
+                    && archivecompare::extractEntry(z64Path, QStringLiteral("added/new.txt"), ext2, 1024 * 1024, &err),
+                "entries from rewritten ZIP64 archive should extract cleanly");
+        QFile f1(ext1), f2(ext2);
+        require(f1.open(QIODevice::ReadOnly) && f1.readAll() == payload
+                    && f2.open(QIODevice::ReadOnly) && f2.readAll() == QByteArray("added-into-zip64"),
+                "extracted ZIP64 payloads must match byte-for-byte");
+
+        // Corrupt ZIP64 locator must fail cleanly with zero modification to original file
+        const QString badZ64Path = z64Dir.filePath(QStringLiteral("corrupt_zip64.zip"));
+        QByteArray badZ64 = z64;
+        const int locPos = badZ64.size() - 22 - 20;
+        badZ64[locPos] = 'X';
+        {
+            QFile bf(badZ64Path);
+            require(bf.open(QIODevice::WriteOnly) && bf.write(badZ64) == badZ64.size(), "write corrupt ZIP64");
+        }
+        QString badErr;
+        require(!archivewriter::modifyArchive(badZ64Path, {addOp}, &badErr) && !badErr.isEmpty(),
+                "corrupt ZIP64 locator must be rejected with clear diagnostic");
+        QFile verifyBad(badZ64Path);
+        require(verifyBad.open(QIODevice::ReadOnly) && verifyBad.readAll() == badZ64,
+                "failed ZIP64 write must leave original bytes untouched");
+    }
+
     if (g_failures == 0) {
         std::cout << "All archive writer tests passed." << std::endl;
     }

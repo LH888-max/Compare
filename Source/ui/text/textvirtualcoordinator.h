@@ -2,7 +2,9 @@
 #define BFC_TEXTVIRTUALCOORDINATOR_H
 
 #include "asynctaskhost.h"
+#include "atomicdocumentwriter.h"
 #include "pagedtextindex.h"
+#include "pagedtextpatch.h"
 #include "textcomparer.h"
 
 #include <QFont>
@@ -35,6 +37,15 @@ public:
     bool isIndexReady() const { return indexReady_; }
     bool isIndexing() const;
     bool isFinding() const;
+    bool isLastFocusedRight() const { return lastFocusedRight_; }
+    bool isSideDirty(bool rightSide) const;
+    bool hasUnsavedChanges() const;
+    bool canUndo(bool rightSide) const;
+    bool canRedo(bool rightSide) const;
+    bool adoptDifferenceSection(int diffRow, bool leftToRight, QString* statusOut = nullptr);
+    bool undoSide(bool rightSide, QString* statusOut = nullptr);
+    bool redoSide(bool rightSide, QString* statusOut = nullptr);
+    bool saveSide(bool rightSide, QString* statusOut = nullptr, QString* errorOut = nullptr);
 
     void activate(const QString& leftPath,
                   const QString& rightPath,
@@ -66,6 +77,10 @@ signals:
     void goToLineRequested();
     void openBinaryOffsetsRequested(quint64 leftOffset, quint64 rightOffset);
     void indexReadyChanged(bool ready);
+    void dirtyChanged(bool dirty);
+    void sideSaved(bool rightSide);
+    void adoptDifferenceRequested(bool leftToRight);
+    void saveSideRequested(bool rightSide);
 
 private:
     void syncPeerVerticalScroll(VirtualTextPane* sourcePane, VirtualTextPane* peerPane, quint64 firstLine);
@@ -91,6 +106,10 @@ private:
 
     QString leftPath_;
     QString rightPath_;
+    QString leftEncodingOverride_;
+    QString rightEncodingOverride_;
+    std::shared_ptr<textwindow::PagedTextPatch> leftPatch_;
+    std::shared_ptr<textwindow::PagedTextPatch> rightPatch_;
     const QVector<textcompare::TextDifference>* differences_ = nullptr;
     textcompare::TextCompareOptions options_;
 };

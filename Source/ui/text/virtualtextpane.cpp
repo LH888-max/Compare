@@ -43,7 +43,7 @@ VirtualTextPane::VirtualTextPane(bool rightSide, QWidget* parent)
 
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
         if (updatingScrollBars_ || !source_) return;
-        const quint64 total = source_->totalLines();
+        const quint64 total = displayTotalLines();
         const quint64 vis = static_cast<quint64>(visibleLineCount());
         const quint64 maxLine = total > vis ? (total - vis) : 0;
         quint64 target = 0;
@@ -92,8 +92,58 @@ void VirtualTextPane::setSource(const std::shared_ptr<textwindow::PagedTextIndex
     emitCursorPosition();
 }
 
+void VirtualTextPane::setPatchLayer(const std::shared_ptr<textwindow::PagedTextPatch>& patch)
+{
+    patch_ = patch;
+    notifyPatchChanged();
+}
+
+quint64 VirtualTextPane::displayTotalLines() const
+{
+    if (patch_ && patch_->isOpen()) return patch_->totalLines();
+    return source_ ? source_->totalLines() : 0;
+}
+
+bool VirtualTextPane::readDisplayLine(quint64 lineIndex0, textwindow::PagedLineInfo* out) const
+{
+    if (patch_ && patch_->isOpen()) return patch_->readLine(lineIndex0, out);
+    return source_ ? source_->readLine(lineIndex0, out) : false;
+}
+
+bool VirtualTextPane::isDisplayLinePatched(quint64 lineIndex0) const
+{
+    return patch_ && patch_->isOpen() && patch_->isLinePatched(lineIndex0);
+}
+
+quint64 VirtualTextPane::displayByteOffsetForLine(quint64 lineIndex0) const
+{
+    if (patch_ && patch_->isOpen()) return patch_->byteOffsetForLine(lineIndex0);
+    return source_ ? source_->byteOffsetForLine(lineIndex0) : 0;
+}
+
+void VirtualTextPane::notifyPatchChanged()
+{
+    const quint64 total = displayTotalLines();
+    if (total == 0) {
+        firstLine_ = 0;
+        cursorLine_ = 0;
+        cursorCol_ = 0;
+        anchorLine_ = 0;
+        anchorCol_ = 0;
+    } else {
+        if (cursorLine_ >= total) cursorLine_ = total - 1;
+        if (anchorLine_ >= total) anchorLine_ = total - 1;
+    }
+    painterCache_.invalidateInlineCache();
+    refreshMaxLineWidthEstimate();
+    updateScrollBars();
+    viewport()->update();
+    emitCursorPosition();
+}
+
 void VirtualTextPane::clearSource()
 {
+    patch_.reset();
     if (source_) {
         source_->close();
         source_.reset();
@@ -187,8 +237,9 @@ void VirtualTextPane::clearSearchHighlight()
 
 void VirtualTextPane::scrollToLine(quint64 lineIndex0, bool center)
 {
-    if (!source_ || source_->totalLines() == 0) return;
-    const quint64 clamped = (std::min)(lineIndex0, source_->totalLines() - 1);
+    const quint64 total = displayTotalLines();
+    if (total == 0) return;
+    const quint64 clamped = (std::min)(lineIndex0, total - 1);
     const quint64 vis = static_cast<quint64>(visibleLineCount());
     quint64 targetFirst = clamped;
     if (center && vis > 2) {
@@ -235,7 +286,8 @@ int VirtualTextPane::lineHeight() const
 int VirtualTextPane::gutterWidth() const
 {
     const_cast<virtualtext::PainterCache&>(painterCache_).ensureMetrics(font());
-    quint64 lines = source_ ? source_->totalLines() : 100;
+    quint64 lines = displayTotalLines();
+    if (lines == 0) lines = 100;
     int digits = 1;
     while (lines >= 10) {
         lines /= 10;
@@ -247,18 +299,19 @@ int VirtualTextPane::gutterWidth() const
 
 quint64 VirtualTextPane::topByteOffset() const
 {
-    if (!source_ || source_->totalLines() == 0) return 0;
-    return source_->byteOffsetForLine(firstLine_);
+    if (displayTotalLines() == 0) return 0;
+    return displayByteOffsetForLine(firstLine_);
 }
 
 quint64 VirtualTextPane::visibleByteSpan() const
 {
-    if (!source_ || source_->totalLines() == 0) return 1;
-    const quint64 startOff = source_->byteOffsetForLine(firstLine_);
+    const quint64 total = displayTotalLines();
+    if (total == 0) return 1;
+    const quint64 startOff = displayByteOffsetForLine(firstLine_);
     const quint64 endLine = (std::min)(
-        source_->totalLines() - 1,
+        total - 1,
         firstLine_ + static_cast<quint64>(visibleLineCount()));
-    const quint64 endOff = source_->byteOffsetForLine(endLine);
+    const quint64 endOff = displayByteOffsetForLine(endLine);
     return endOff > startOff ? (endOff - startOff) : quint64(1);
 }
 
@@ -289,7 +342,9 @@ QString VirtualTextPane::copySelectionToClipboard()
     int sc = 0, ec = 0;
     normalizedSelection(&sl, &sc, &el, &ec);
     bool truncated = false;
-    const QString copied = source_->copyRange(sl, sc, el, ec, 8ll * 1024ll * 1024ll, &truncated);
+    const QString copied = (patch_ && patch_->isOpen())
+        ? patch_->copyRange(sl, sc, el, ec, 8ll * 1024ll * 1024ll, &truncated)
+        : source_->copyRange(sl, sc, el, ec, 8ll * 1024ll * 1024ll, &truncated);
     if (QClipboard* cb = QApplication::clipboard()) {
         cb->setText(copied);
     }
@@ -303,12 +358,13 @@ QString VirtualTextPane::copySelectionToClipboard()
 
 void VirtualTextPane::selectAllBounded()
 {
-    if (!source_ || source_->totalLines() == 0) return;
+    const quint64 total = displayTotalLines();
+    if (total == 0) return;
     anchorLine_ = 0;
     anchorCol_ = 0;
-    cursorLine_ = source_->totalLines() - 1;
+    cursorLine_ = total - 1;
     textwindow::PagedLineInfo lastInfo;
-    cursorCol_ = source_->readLine(cursorLine_, &lastInfo) ? lastInfo.text.size() : 0;
+    cursorCol_ = readDisplayLine(cursorLine_, &lastInfo) ? static_cast<int>(lastInfo.text.size()) : 0;
     viewport()->update();
     emitCursorPosition();
 }
@@ -472,8 +528,30 @@ void VirtualTextPane::contextMenuEvent(QContextMenuEvent* event)
     connect(copyAct, &QAction::triggered, this, [this]() { copySelectionToClipboard(); });
 
     QAction* selectAllAct = menu.addAction(trText("全选 (Ctrl+A)"));
-    selectAllAct->setEnabled(source_ && source_->totalLines() > 0);
+    selectAllAct->setEnabled(displayTotalLines() > 0);
     connect(selectAllAct, &QAction::triggered, this, &VirtualTextPane::selectAllBounded);
+
+    menu.addSeparator();
+    const bool hasDiffs = differences_ && !differences_->isEmpty();
+    QAction* adoptToRightAct = menu.addAction(trText("采纳当前差异块到右侧"));
+    adoptToRightAct->setEnabled(hasDiffs && currentDiffRow_ >= 0);
+    connect(adoptToRightAct, &QAction::triggered, this, [this]() { emit adoptCurrentDiffRequested(true); });
+
+    QAction* adoptToLeftAct = menu.addAction(trText("采纳当前差异块到左侧"));
+    adoptToLeftAct->setEnabled(hasDiffs && currentDiffRow_ >= 0);
+    connect(adoptToLeftAct, &QAction::triggered, this, [this]() { emit adoptCurrentDiffRequested(false); });
+
+    QAction* undoAct = menu.addAction(trText("撤销本侧采纳 (Ctrl+Z)"));
+    undoAct->setEnabled(patch_ && patch_->canUndo());
+    connect(undoAct, &QAction::triggered, this, &VirtualTextPane::undoRequested);
+
+    QAction* redoAct = menu.addAction(trText("重做本侧采纳 (Ctrl+Y)"));
+    redoAct->setEnabled(patch_ && patch_->canRedo());
+    connect(redoAct, &QAction::triggered, this, &VirtualTextPane::redoRequested);
+
+    QAction* saveAct = menu.addAction(trText("流式原子保存本侧 (Ctrl+S)"));
+    saveAct->setEnabled(patch_ && patch_->isDirty());
+    connect(saveAct, &QAction::triggered, this, &VirtualTextPane::saveRequested);
 
     menu.addSeparator();
     QAction* findAct = menu.addAction(trText("流式查找 (Ctrl+F)..."));
@@ -482,9 +560,9 @@ void VirtualTextPane::contextMenuEvent(QContextMenuEvent* event)
     QAction* gotoAct = menu.addAction(trText("转到行 (Ctrl+G)..."));
     connect(gotoAct, &QAction::triggered, this, &VirtualTextPane::goToLineRequested);
 
-    if (source_ && source_->isOpen() && source_->totalLines() > 0) {
+    if (source_ && source_->isOpen() && displayTotalLines() > 0) {
         menu.addSeparator();
-        const quint64 off = source_->byteOffsetForLine(cursorLine_);
+        const quint64 off = displayByteOffsetForLine(cursorLine_);
         QAction* binAct = menu.addAction(trText("在二进制比较中打开此偏移 (0x%1)").arg(off, 0, 16).toUpper());
         connect(binAct, &QAction::triggered, this, [this, off]() {
             emit openBinaryOffsetRequested(off);
@@ -495,8 +573,24 @@ void VirtualTextPane::contextMenuEvent(QContextMenuEvent* event)
 
 void VirtualTextPane::keyPressEvent(QKeyEvent* event)
 {
-    if (!event || !source_ || source_->totalLines() == 0) {
+    const quint64 total = displayTotalLines();
+    if (!event || total == 0) {
         QAbstractScrollArea::keyPressEvent(event);
+        return;
+    }
+    if (event->matches(QKeySequence::Undo)) {
+        emit undoRequested();
+        event->accept();
+        return;
+    }
+    if (event->matches(QKeySequence::Redo)) {
+        emit redoRequested();
+        event->accept();
+        return;
+    }
+    if (event->matches(QKeySequence::Save)) {
+        emit saveRequested();
+        event->accept();
         return;
     }
     if (event->matches(QKeySequence::Copy)) {
@@ -511,7 +605,7 @@ void VirtualTextPane::keyPressEvent(QKeyEvent* event)
     }
     const bool shift = (event->modifiers() & Qt::ShiftModifier) != 0;
     const bool ctrl = (event->modifiers() & Qt::ControlModifier) != 0;
-    const quint64 lastLine = source_->totalLines() - 1;
+    const quint64 lastLine = total - 1;
     const quint64 page = static_cast<quint64>((std::max)(1, visibleLineCount() - 1));
     bool moved = false;
 
@@ -538,7 +632,7 @@ void VirtualTextPane::keyPressEvent(QKeyEvent* event)
     case Qt::Key_End: {
         if (ctrl) cursorLine_ = lastLine;
         textwindow::PagedLineInfo li;
-        cursorCol_ = source_->readLine(cursorLine_, &li) ? li.text.size() : 0;
+        cursorCol_ = readDisplayLine(cursorLine_, &li) ? static_cast<int>(li.text.size()) : 0;
         moved = true;
         break;
     }
@@ -549,13 +643,13 @@ void VirtualTextPane::keyPressEvent(QKeyEvent* event)
         } else if (cursorLine_ > 0) {
             --cursorLine_;
             textwindow::PagedLineInfo li;
-            cursorCol_ = source_->readLine(cursorLine_, &li) ? li.text.size() : 0;
+            cursorCol_ = readDisplayLine(cursorLine_, &li) ? static_cast<int>(li.text.size()) : 0;
             moved = true;
         }
         break;
     case Qt::Key_Right: {
         textwindow::PagedLineInfo li;
-        const int len = source_->readLine(cursorLine_, &li) ? li.text.size() : 0;
+        const int len = readDisplayLine(cursorLine_, &li) ? static_cast<int>(li.text.size()) : 0;
         if (cursorCol_ < len) {
             ++cursorCol_;
             moved = true;
@@ -573,8 +667,8 @@ void VirtualTextPane::keyPressEvent(QKeyEvent* event)
 
     if (moved) {
         textwindow::PagedLineInfo li;
-        if (source_->readLine(cursorLine_, &li)) {
-            cursorCol_ = qBound(0, cursorCol_, li.text.size());
+        if (readDisplayLine(cursorLine_, &li)) {
+            cursorCol_ = qBound(0, cursorCol_, static_cast<int>(li.text.size()));
         }
         if (!shift) {
             anchorLine_ = cursorLine_;
@@ -615,7 +709,7 @@ void VirtualTextPane::changeEvent(QEvent* event)
 void VirtualTextPane::updateScrollBars()
 {
     updatingScrollBars_ = true;
-    const quint64 total = source_ ? source_->totalLines() : 0;
+    const quint64 total = displayTotalLines();
     const quint64 vis = static_cast<quint64>(visibleLineCount());
     const quint64 maxLine = total > vis ? (total - vis) : 0;
     if (firstLine_ > maxLine) firstLine_ = maxLine;
@@ -646,7 +740,7 @@ void VirtualTextPane::updateScrollBars()
 
 void VirtualTextPane::applyFirstLine(quint64 newFirstLine, bool emitSignal)
 {
-    const quint64 total = source_ ? source_->totalLines() : 0;
+    const quint64 total = displayTotalLines();
     const quint64 vis = static_cast<quint64>(visibleLineCount());
     const quint64 maxLine = total > vis ? (total - vis) : 0;
     const quint64 clamped = (std::min)(newFirstLine, maxLine);
@@ -662,7 +756,7 @@ void VirtualTextPane::applyFirstLine(quint64 newFirstLine, bool emitSignal)
 void VirtualTextPane::syncVerticalBarFromFirstLine()
 {
     updatingScrollBars_ = true;
-    const quint64 total = source_ ? source_->totalLines() : 0;
+    const quint64 total = displayTotalLines();
     const quint64 vis = static_cast<quint64>(visibleLineCount());
     const quint64 maxLine = total > vis ? (total - vis) : 0;
     if (maxLine == 0) {
@@ -690,15 +784,16 @@ void VirtualTextPane::hitTestPoint(const QPoint& pos, quint64* lineOut, int* col
     } else {
         targetLine = firstLine_ + static_cast<quint64>(relRow);
     }
-    if (source_ && source_->totalLines() > 0) {
-        targetLine = (std::min)(targetLine, source_->totalLines() - 1);
+    const quint64 total = displayTotalLines();
+    if (total > 0) {
+        targetLine = (std::min)(targetLine, total - 1);
     } else {
         targetLine = 0;
     }
 
     int col = 0;
     textwindow::PagedLineInfo info;
-    if (source_ && source_->readLine(targetLine, &info)) {
+    if (readDisplayLine(targetLine, &info)) {
         const qreal relX = static_cast<qreal>(pos.x() - (gutterWidth() + 8) + horizontalScrollBar()->value());
         col = painterCache_.columnAtXOffset(info.text, relX);
     }
@@ -708,7 +803,7 @@ void VirtualTextPane::hitTestPoint(const QPoint& pos, quint64* lineOut, int* col
 
 void VirtualTextPane::ensureCursorVisible()
 {
-    if (!source_ || source_->totalLines() == 0) return;
+    if (displayTotalLines() == 0) return;
     const quint64 vis = static_cast<quint64>(visibleLineCount());
     if (cursorLine_ < firstLine_) {
         applyFirstLine(cursorLine_, true);
@@ -721,14 +816,15 @@ void VirtualTextPane::ensureCursorVisible()
 
 void VirtualTextPane::emitCursorPosition()
 {
-    if (!source_ || source_->totalLines() == 0) return;
-    const quint64 off = source_->byteOffsetForLine(cursorLine_);
+    if (displayTotalLines() == 0) return;
+    const quint64 off = displayByteOffsetForLine(cursorLine_);
     emit cursorMoved(cursorLine_ + 1, cursorCol_ + 1, off);
 }
 
 void VirtualTextPane::refreshMaxLineWidthEstimate()
 {
-    if (!source_ || source_->totalLines() == 0) {
+    const quint64 total = displayTotalLines();
+    if (total == 0) {
         maxLineWidthPx_ = 0;
         return;
     }
@@ -738,8 +834,8 @@ void VirtualTextPane::refreshMaxLineWidthEstimate()
     textwindow::PagedLineInfo info;
     for (int i = 0; i < vis + 2; ++i) {
         const quint64 ln = firstLine_ + static_cast<quint64>(i);
-        if (ln >= source_->totalLines()) break;
-        if (source_->readLine(ln, &info)) {
+        if (ln >= total) break;
+        if (readDisplayLine(ln, &info)) {
             widestChars = (std::max)(widestChars, static_cast<int>(info.text.size()) + 8);
         }
     }

@@ -20,8 +20,7 @@ using detail::SortedRunReader;
 using detail::TableRecord;
 using detail::buildColumnOrder;
 using detail::buildSortedRuns;
-using detail::captureFieldPreviews;
-using detail::captureGridCells;
+using detail::captureArenaCells;
 using detail::changedColumns;
 using detail::collapseSortedRuns;
 using detail::decodedFields;
@@ -170,26 +169,29 @@ TableCompareResult compareTables(const QString& pathA,
         }
         if (static_cast<quint64>(result.differences.size()) < options.maxDifferences
             && result.differences.size() < (std::numeric_limits<int>::max)()) {
+            TableTextArena* arena = result.ensureArena();
             TableDifference difference;
             difference.kind = kind;
             difference.isMinor = minor;
+            QString explicitKey;
             if (left) {
                 difference.rowA = left->rowNumber;
                 difference.offsetA = left->offset;
-                difference.previewA = left->preview;
-                difference.key = left->key;
+                explicitKey = left->key;
             }
             if (right) {
                 difference.rowB = right->rowNumber;
                 difference.offsetB = right->offset;
-                difference.previewB = right->preview;
-                if (difference.key.isEmpty()) {
-                    difference.key = right->key;
+                if (explicitKey.isEmpty()) {
+                    explicitKey = right->key;
                 }
             }
+            if (!explicitKey.isEmpty()) {
+                difference.keySpan = arena->appendString(explicitKey);
+            }
             difference.changedColumns = std::move(diffCols);
-            captureFieldPreviews(left, right, &difference);
-            result.differences.append(difference);
+            captureArenaCells(arena, left, right, false, &difference);
+            result.differences.append(std::move(difference));
         }
         if (result.progress.differencesFound >= options.maxDifferences) {
             result.maxDifferencesReached = true;
@@ -203,26 +205,27 @@ TableCompareResult compareTables(const QString& pathA,
             || result.equalRows.size() >= (std::numeric_limits<int>::max)()) {
             return;
         }
+        TableTextArena* arena = result.ensureArena();
         TableDifference row;
         row.kind = Equal;
+        QString explicitKey;
         if (left) {
             row.rowA = left->rowNumber;
             row.offsetA = left->offset;
-            row.previewA = left->preview;
-            row.key = left->key;
-            row.fieldCountA = left->fields.size();
+            explicitKey = left->key;
         }
         if (right) {
             row.rowB = right->rowNumber;
             row.offsetB = right->offset;
-            row.previewB = right->preview;
-            if (row.key.isEmpty()) {
-                row.key = right->key;
+            if (explicitKey.isEmpty()) {
+                explicitKey = right->key;
             }
-            row.fieldCountB = right->fields.size();
         }
-        captureGridCells(left, right, &row);
-        result.equalRows.append(row);
+        if (!explicitKey.isEmpty()) {
+            row.keySpan = arena->appendString(explicitKey);
+        }
+        captureArenaCells(arena, left, right, true, &row);
+        result.equalRows.append(std::move(row));
     };
 
     QVector<int> rightColumnOrder;
@@ -317,13 +320,11 @@ TableCompareResult compareTables(const QString& pathA,
             headerA.rowNumber = 1;
             headerA.offset = 0;
             headerA.fields = normalizedA;
-            headerA.preview = fieldsPreview(rawA);
             headerA.key = text("表头");
             TableRecord headerB;
             headerB.rowNumber = 1;
             headerB.offset = 0;
             headerB.fields = comparableB;
-            headerB.preview = fieldsPreview(rawB);
             headerB.key = text("表头");
             appendDifference(HeaderDifferent, &headerA, &headerB);
         }

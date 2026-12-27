@@ -102,3 +102,17 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 - `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（Ubuntu 24.04.2/24.04.4 + Debian 12.9/13.8，约 `20 GiB`）、Linux/LLVM 大源码归档；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 `90 GiB` OSM Planet PBF 与 `24.2 GiB`（解压 `~100 GiB`）完整维基 XML
 - `07_image/`：常规各格式图片 + **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
 - `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本 + **`160+ MiB` 相邻版本 `Electron` PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表**
+
+---
+
+## 7. `--cli-batch-stdin` 高速 JSONL 管道协议（产品化契约）
+
+用于免进程冷启动高频批量比对/合并（如 `test_real_samples.ps1`、`run_corpus_stress.ps1` 与外部 CI 自动化）：
+
+- **启动**：`Compare.exe --cli-batch-stdin`
+- **请求（stdin，UTF-8 JSONL，单行 `≤ 1 MiB`，空行忽略）**：
+  - 纯参数数组：`["--text-compare", "a.txt", "b.txt"]`
+  - 带关联 ID 对象：`{"id": "req-001", "args": ["--text-merge", "--structured", "auto", "base.json", "l.json", "r.json", "--merge-output", "out.json"]}`
+- **响应（stdout，每请求一行紧凑 JSON，立即 flush）**：
+  - `{"exitCode": 0|1|2, "stdout": "...", "stderr": "..."[, "id": "req-001"]}`
+- **安全与退出契约**：`0` 相同/成功、`1` 差异/冲突、`2` 参数或运行错误；拒绝非字符串元素、超 1 MiB 畸形行及嵌套 `--cli-batch-stdin`；`stdin` 关闭后干净退出 `0`。

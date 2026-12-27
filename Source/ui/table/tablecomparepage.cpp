@@ -368,7 +368,7 @@ void TableComparePage::ensureSummaryModelPopulated()
         : ((ui_.sameButton && ui_.sameButton->isChecked()) ? 2 : 0);
     model_->setFilter(activeFilter);
     model_->setSearchText(ui_.searchEdit ? ui_.searchEdit->text() : QString());
-    model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA);
+    model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.arena);
     ui_.table->setSortingEnabled(true);
     ui_.pairedResults->rightView()->setSortingEnabled(true);
     ui_.pairedResults->refreshNavigation();
@@ -643,7 +643,7 @@ void TableComparePage::updateCellDetail()
     TableEditAndExportController::updateCellDetail(
         ui_.detailPane, ui_.detailTitleLabel, ui_.detailTree, ui_.contentSplitter,
         ui_.detailButton && ui_.detailButton->isChecked(), gridMode_, ui_.gridView, model_,
-        activeDifferenceAtCurrentRow(), lastOptions_.unimportantColumns);
+        activeDifferenceAtCurrentRow(), lastResult_.arena.get(), lastOptions_.unimportantColumns);
 }
 
 void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, int dataColumn)

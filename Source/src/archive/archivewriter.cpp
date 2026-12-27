@@ -1,8 +1,8 @@
 #include "archivewriter.h"
+#include "archivewriter_internal.h"
 
 #include "archivecomparer.h"
 #include "atomicdocumentwriter.h"
-#include "textcodec.h"
 
 #include <QDate>
 #include <QDateTime>
@@ -20,42 +20,21 @@
 
 namespace archivewriter {
 
+using detail::OutputCentralRecord;
+using detail::RawCentralEntry;
+using detail::appendLe16;
+using detail::appendLe32;
+using detail::buildZip64LocalExtra;
+using detail::kFlagDataDescriptor;
+using detail::kFlagUtf8;
+using detail::kSigLocalHeader;
+using detail::kZip32Max;
+using detail::readLe16;
+using detail::readLe32;
+using detail::readZipCentralDirectory;
+using detail::writeCentralDirectoryAndEocd;
+
 namespace {
-
-constexpr quint32 kSigLocalHeader = 0x04034b50u;
-constexpr quint32 kSigCentralDir = 0x02014b50u;
-constexpr quint32 kSigEndOfCentralDir = 0x06054b50u;
-constexpr quint16 kFlagEncrypted = 0x0001u;
-constexpr quint16 kFlagDataDescriptor = 0x0008u;
-constexpr quint16 kFlagUtf8 = 0x0800u;
-constexpr quint64 kMaxZip32Value = 0xFFFFFFFEull;
-
-quint16 readLe16(const uchar* p)
-{
-    return static_cast<quint16>(p[0]) | (static_cast<quint16>(p[1]) << 8);
-}
-
-quint32 readLe32(const uchar* p)
-{
-    return static_cast<quint32>(p[0])
-           | (static_cast<quint32>(p[1]) << 8)
-           | (static_cast<quint32>(p[2]) << 16)
-           | (static_cast<quint32>(p[3]) << 24);
-}
-
-void appendLe16(QByteArray* out, quint16 v)
-{
-    out->append(static_cast<char>(v & 0xFFu));
-    out->append(static_cast<char>((v >> 8) & 0xFFu));
-}
-
-void appendLe32(QByteArray* out, quint32 v)
-{
-    out->append(static_cast<char>(v & 0xFFu));
-    out->append(static_cast<char>((v >> 8) & 0xFFu));
-    out->append(static_cast<char>((v >> 16) & 0xFFu));
-    out->append(static_cast<char>((v >> 24) & 0xFFu));
-}
 
 quint32 dateTimeToDos(const QDateTime& dt)
 {
@@ -101,190 +80,28 @@ bool deflateRaw(const QByteArray& input, QByteArray* compressedOut)
     return rc == Z_STREAM_END;
 }
 
-struct RawCentralEntry {
-    QString decodedPath;
-    QByteArray rawNameBytes;
-    QByteArray rawCommentBytes;
-    quint16 versionMadeBy = 20;
-    quint16 versionNeeded = 20;
-    quint16 flags = 0;
-    quint16 compressionMethod = 0;
-    quint32 dosTimestamp = 0;
-    quint32 crc32 = 0;
-    quint32 compressedSize = 0;
-    quint32 uncompressedSize = 0;
-    quint16 internalAttr = 0;
-    quint32 externalAttr = 0;
-    quint64 localHeaderOffset = 0;
-    bool directory = false;
-};
-
-struct OutputCentralRecord {
-    QByteArray rawNameBytes;
-    QByteArray rawCommentBytes;
-    quint16 versionMadeBy = 20;
-    quint16 versionNeeded = 20;
-    quint16 flags = 0;
-    quint16 compressionMethod = 0;
-    quint32 dosTimestamp = 0;
-    quint32 crc32 = 0;
-    quint32 compressedSize = 0;
-    quint32 uncompressedSize = 0;
-    quint16 internalAttr = 0;
-    quint32 externalAttr = 0;
-    quint32 localHeaderOffset = 0;
-};
-
-bool readExistingCentralDirectory(const QString& zipPath,
-                                  QVector<RawCentralEntry>* outEntries,
-                                  QString* error)
-{
-    outEntries->clear();
-    QFile file(zipPath);
-    if (!file.exists()) {
-        return true;
-    }
-    if (!file.open(QIODevice::ReadOnly)) {
-        if (error) {
-            *error = QStringLiteral("无法打开压缩包进行读取：") + file.errorString();
-        }
-        return false;
-    }
-
-    const qint64 fileSize = file.size();
-    if (fileSize == 0) {
-        return true;
-    }
-    if (fileSize < 22) {
-        if (error) {
-            *error = QStringLiteral("压缩包文件格式无效或已损坏（长度不足）。");
-        }
-        return false;
-    }
-    if (static_cast<quint64>(fileSize) > kMaxZip32Value) {
-        if (error) {
-            *error = QStringLiteral("暂不支持修改超过 4 GB 的 ZIP64 压缩包。");
-        }
-        return false;
-    }
-
-    const qint64 tailSize = std::min<qint64>(fileSize, 65535 + 22);
-    if (!file.seek(fileSize - tailSize)) {
-        if (error) *error = QStringLiteral("无法定位压缩包目录结尾记录。");
-        return false;
-    }
-    const QByteArray tail = file.read(tailSize);
-    int eocdPos = -1;
-    for (int i = tail.size() - 22; i >= 0; --i) {
-        if (readLe32(reinterpret_cast<const uchar*>(tail.constData() + i)) == kSigEndOfCentralDir) {
-            const quint16 commentLen = readLe16(reinterpret_cast<const uchar*>(tail.constData() + i + 20));
-            if (i + 22 + commentLen == tail.size()) {
-                eocdPos = i;
-                break;
-            }
-        }
-    }
-    if (eocdPos < 0) {
-        if (error) *error = QStringLiteral("压缩包缺少有效的结束目录记录（EOCD）。");
-        return false;
-    }
-
-    const uchar* eocd = reinterpret_cast<const uchar*>(tail.constData() + eocdPos);
-    const quint16 totalEntries = readLe16(eocd + 10);
-    const quint32 cdSize = readLe32(eocd + 12);
-    const quint32 cdOffset = readLe32(eocd + 16);
-    if (totalEntries == 0xFFFFu || cdSize == 0xFFFFFFFFu || cdOffset == 0xFFFFFFFFu) {
-        if (error) *error = QStringLiteral("暂不支持修改 ZIP64 扩展格式压缩包。");
-        return false;
-    }
-    if (static_cast<qint64>(cdOffset) + static_cast<qint64>(cdSize) > fileSize) {
-        if (error) *error = QStringLiteral("压缩包中央目录越界，已中止修改。");
-        return false;
-    }
-    if (!file.seek(cdOffset)) {
-        if (error) *error = QStringLiteral("无法定位压缩包中央目录。");
-        return false;
-    }
-    const QByteArray cdBytes = file.read(cdSize);
-    if (cdBytes.size() != static_cast<int>(cdSize)) {
-        if (error) *error = QStringLiteral("读取压缩包中央目录失败。");
-        return false;
-    }
-
-    int cursor = 0;
-    for (quint16 idx = 0; idx < totalEntries; ++idx) {
-        if (cursor + 46 > cdBytes.size()) {
-            if (error) *error = QStringLiteral("压缩包中央目录条目截断。");
-            return false;
-        }
-        const uchar* hdr = reinterpret_cast<const uchar*>(cdBytes.constData() + cursor);
-        if (readLe32(hdr) != kSigCentralDir) {
-            if (error) *error = QStringLiteral("压缩包中央目录签名无效。");
-            return false;
-        }
-        RawCentralEntry entry;
-        entry.versionMadeBy = readLe16(hdr + 4);
-        entry.versionNeeded = readLe16(hdr + 6);
-        entry.flags = readLe16(hdr + 8);
-        entry.compressionMethod = readLe16(hdr + 10);
-        entry.dosTimestamp = (static_cast<quint32>(readLe16(hdr + 14)) << 16) | readLe16(hdr + 12);
-        entry.crc32 = readLe32(hdr + 16);
-        entry.compressedSize = readLe32(hdr + 20);
-        entry.uncompressedSize = readLe32(hdr + 24);
-        const quint16 nameLen = readLe16(hdr + 28);
-        const quint16 extraLen = readLe16(hdr + 30);
-        const quint16 commentLen = readLe16(hdr + 32);
-        entry.internalAttr = readLe16(hdr + 36);
-        entry.externalAttr = readLe32(hdr + 38);
-        entry.localHeaderOffset = readLe32(hdr + 42);
-
-        if ((entry.flags & kFlagEncrypted) != 0) {
-            if (error) {
-                *error = QStringLiteral("暂不支持修改加密压缩包，已取消写入以保护原文件。");
-            }
-            return false;
-        }
-        if (entry.compressedSize == 0xFFFFFFFFu || entry.uncompressedSize == 0xFFFFFFFFu
-            || entry.localHeaderOffset == 0xFFFFFFFFu) {
-            if (error) {
-                *error = QStringLiteral("暂不支持修改包含 ZIP64 扩展条目的压缩包。");
-            }
-            return false;
-        }
-        if (cursor + 46 + nameLen + extraLen + commentLen > cdBytes.size()) {
-            if (error) *error = QStringLiteral("压缩包中央目录长度异常。");
-            return false;
-        }
-        entry.rawNameBytes = cdBytes.mid(cursor + 46, nameLen);
-        entry.rawCommentBytes = cdBytes.mid(cursor + 46 + nameLen + extraLen, commentLen);
-        entry.decodedPath = textcodec::decodeZipName(entry.rawNameBytes, entry.flags);
-        entry.decodedPath.replace(QLatin1Char('\\'), QLatin1Char('/'));
-        entry.directory = entry.decodedPath.endsWith(QLatin1Char('/'));
-        outEntries->append(std::move(entry));
-        cursor += 46 + nameLen + extraLen + commentLen;
-    }
-    return true;
-}
-
 bool writeLocalHeaderAndData(QIODevice& out,
                              const OutputCentralRecord& rec,
                              const QByteArray& compressedData,
                              QString* error)
 {
+    const QByteArray extra = buildZip64LocalExtra(rec.uncompressedSize, rec.compressedSize);
+    const quint16 verNeeded = extra.isEmpty() ? rec.versionNeeded : std::max<quint16>(rec.versionNeeded, 45);
     QByteArray localHdr;
-    localHdr.reserve(30 + rec.rawNameBytes.size());
+    localHdr.reserve(30 + rec.rawNameBytes.size() + extra.size());
     appendLe32(&localHdr, kSigLocalHeader);
-    appendLe16(&localHdr, rec.versionNeeded);
+    appendLe16(&localHdr, verNeeded);
     appendLe16(&localHdr, rec.flags);
     appendLe16(&localHdr, rec.compressionMethod);
     appendLe16(&localHdr, static_cast<quint16>(rec.dosTimestamp & 0xFFFFu));
     appendLe16(&localHdr, static_cast<quint16>((rec.dosTimestamp >> 16) & 0xFFFFu));
-    appendLe32(&localHdr, rec.crc32);
-    appendLe32(&localHdr, rec.compressedSize);
-    appendLe32(&localHdr, rec.uncompressedSize);
+    appendLe32(&localHdr, rec.crc32Val);
+    appendLe32(&localHdr, extra.isEmpty() ? static_cast<quint32>(rec.compressedSize) : 0xFFFFFFFFu);
+    appendLe32(&localHdr, extra.isEmpty() ? static_cast<quint32>(rec.uncompressedSize) : 0xFFFFFFFFu);
     appendLe16(&localHdr, static_cast<quint16>(rec.rawNameBytes.size()));
-    appendLe16(&localHdr, 0);
+    appendLe16(&localHdr, static_cast<quint16>(extra.size()));
     localHdr.append(rec.rawNameBytes);
+    localHdr.append(extra);
 
     if (out.write(localHdr) != localHdr.size()
         || (!compressedData.isEmpty() && out.write(compressedData) != compressedData.size())) {
@@ -317,12 +134,7 @@ bool streamPassthroughEntry(QFile& sourceZip,
         return false;
     }
 
-    const qint64 newOffset = out.pos();
-    if (static_cast<quint64>(newOffset) > kMaxZip32Value) {
-        if (error) *error = QStringLiteral("写入后压缩包体积超过 ZIP32 上限（4 GB）。");
-        return false;
-    }
-
+    const quint64 newOffset = static_cast<quint64>(out.pos());
     OutputCentralRecord rec;
     rec.rawNameBytes = srcEntry.rawNameBytes;
     rec.rawCommentBytes = srcEntry.rawCommentBytes;
@@ -331,27 +143,30 @@ bool streamPassthroughEntry(QFile& sourceZip,
     rec.flags = static_cast<quint16>(srcEntry.flags & ~kFlagDataDescriptor);
     rec.compressionMethod = srcEntry.compressionMethod;
     rec.dosTimestamp = srcEntry.dosTimestamp;
-    rec.crc32 = srcEntry.crc32;
+    rec.crc32Val = srcEntry.crc32Val;
     rec.compressedSize = srcEntry.compressedSize;
     rec.uncompressedSize = srcEntry.uncompressedSize;
     rec.internalAttr = srcEntry.internalAttr;
     rec.externalAttr = srcEntry.externalAttr;
-    rec.localHeaderOffset = static_cast<quint32>(newOffset);
+    rec.localHeaderOffset = newOffset;
 
+    const QByteArray extra = buildZip64LocalExtra(rec.uncompressedSize, rec.compressedSize);
+    const quint16 verNeeded = extra.isEmpty() ? rec.versionNeeded : std::max<quint16>(rec.versionNeeded, 45);
     QByteArray localHdr;
-    localHdr.reserve(30 + rec.rawNameBytes.size());
+    localHdr.reserve(30 + rec.rawNameBytes.size() + extra.size());
     appendLe32(&localHdr, kSigLocalHeader);
-    appendLe16(&localHdr, rec.versionNeeded);
+    appendLe16(&localHdr, verNeeded);
     appendLe16(&localHdr, rec.flags);
     appendLe16(&localHdr, rec.compressionMethod);
     appendLe16(&localHdr, static_cast<quint16>(rec.dosTimestamp & 0xFFFFu));
     appendLe16(&localHdr, static_cast<quint16>((rec.dosTimestamp >> 16) & 0xFFFFu));
-    appendLe32(&localHdr, rec.crc32);
-    appendLe32(&localHdr, rec.compressedSize);
-    appendLe32(&localHdr, rec.uncompressedSize);
+    appendLe32(&localHdr, rec.crc32Val);
+    appendLe32(&localHdr, extra.isEmpty() ? static_cast<quint32>(rec.compressedSize) : 0xFFFFFFFFu);
+    appendLe32(&localHdr, extra.isEmpty() ? static_cast<quint32>(rec.uncompressedSize) : 0xFFFFFFFFu);
     appendLe16(&localHdr, static_cast<quint16>(rec.rawNameBytes.size()));
-    appendLe16(&localHdr, 0);
+    appendLe16(&localHdr, static_cast<quint16>(extra.size()));
     localHdr.append(rec.rawNameBytes);
+    localHdr.append(extra);
     if (out.write(localHdr) != localHdr.size()) {
         if (error) *error = QStringLiteral("写入透传条目头失败。");
         return false;
@@ -393,13 +208,6 @@ bool matchesDeleteRule(const QString& entryPath, const QString& deleteTarget, bo
 }
 
 } // namespace
-
-namespace detail {
-bool isTarArchivePath(const QString& archivePath);
-bool modifyTarArchive(const QString& archivePath,
-                      const QVector<WriteOperation>& operations,
-                      QString* error);
-} // namespace detail
 
 bool isWritableArchivePath(const QString& archivePath)
 {
@@ -519,7 +327,7 @@ bool modifyArchive(const QString& zipPath,
     }
 
     QVector<RawCentralEntry> existingEntries;
-    if (zipExists && !readExistingCentralDirectory(zipPath, &existingEntries, error)) {
+    if (zipExists && !readZipCentralDirectory(zipPath, &existingEntries, error)) {
         return false;
     }
 
@@ -558,11 +366,7 @@ bool modifyArchive(const QString& zipPath,
 
         // 2. Write new / replaced entries
         for (const PreparedPut& put : puts) {
-            const qint64 offset = out.pos();
-            if (static_cast<quint64>(offset) > kMaxZip32Value) {
-                if (writerErr) *writerErr = QStringLiteral("写入后压缩包体积超过 ZIP32 上限（4 GB）。");
-                return false;
-            }
+            const quint64 offset = static_cast<quint64>(out.pos());
             QByteArray compressed;
             quint16 method = 0;
             if (!put.rawPayload.isEmpty() && deflateRaw(put.rawPayload, &compressed)
@@ -586,13 +390,13 @@ bool modifyArchive(const QString& zipPath,
             rec.flags = kFlagUtf8;
             rec.compressionMethod = method;
             rec.dosTimestamp = dateTimeToDos(put.modifiedUtc);
-            rec.crc32 = crc;
-            rec.compressedSize = static_cast<quint32>(compressed.size());
-            rec.uncompressedSize = static_cast<quint32>(put.rawPayload.size());
+            rec.crc32Val = crc;
+            rec.compressedSize = static_cast<quint64>(compressed.size());
+            rec.uncompressedSize = static_cast<quint64>(put.rawPayload.size());
             rec.externalAttr = put.normalizedPath.endsWith(QLatin1Char('/'))
                                    ? ((0040755u << 16) | 0x10u)
                                    : ((0100644u << 16) | 0x20u);
-            rec.localHeaderOffset = static_cast<quint32>(offset);
+            rec.localHeaderOffset = offset;
 
             if (!writeLocalHeaderAndData(out, rec, compressed, writerErr)) {
                 return false;
@@ -600,59 +404,8 @@ bool modifyArchive(const QString& zipPath,
             centralRecords.append(std::move(rec));
         }
 
-        if (centralRecords.size() >= 0xFFFF) {
-            if (writerErr) *writerErr = QStringLiteral("压缩包条目数超过 ZIP32 上限（65534）。");
-            return false;
-        }
-
-        // 3. Write Central Directory
-        const qint64 cdOffset = out.pos();
-        if (static_cast<quint64>(cdOffset) > kMaxZip32Value) {
-            if (writerErr) *writerErr = QStringLiteral("中央目录偏移超出 ZIP32 上限。");
-            return false;
-        }
-        for (const OutputCentralRecord& rec : centralRecords) {
-            QByteArray cd;
-            cd.reserve(46 + rec.rawNameBytes.size() + rec.rawCommentBytes.size());
-            appendLe32(&cd, kSigCentralDir);
-            appendLe16(&cd, rec.versionMadeBy);
-            appendLe16(&cd, rec.versionNeeded);
-            appendLe16(&cd, rec.flags);
-            appendLe16(&cd, rec.compressionMethod);
-            appendLe16(&cd, static_cast<quint16>(rec.dosTimestamp & 0xFFFFu));
-            appendLe16(&cd, static_cast<quint16>((rec.dosTimestamp >> 16) & 0xFFFFu));
-            appendLe32(&cd, rec.crc32);
-            appendLe32(&cd, rec.compressedSize);
-            appendLe32(&cd, rec.uncompressedSize);
-            appendLe16(&cd, static_cast<quint16>(rec.rawNameBytes.size()));
-            appendLe16(&cd, 0);
-            appendLe16(&cd, static_cast<quint16>(rec.rawCommentBytes.size()));
-            appendLe16(&cd, 0);
-            appendLe16(&cd, rec.internalAttr);
-            appendLe32(&cd, rec.externalAttr);
-            appendLe32(&cd, rec.localHeaderOffset);
-            cd.append(rec.rawNameBytes);
-            cd.append(rec.rawCommentBytes);
-            if (out.write(cd) != cd.size()) {
-                if (writerErr) *writerErr = QStringLiteral("写入压缩包中央目录失败。");
-                return false;
-            }
-        }
-        const qint64 cdSize = out.pos() - cdOffset;
-
-        // 4. Write End of Central Directory (EOCD)
-        QByteArray eocd;
-        eocd.reserve(22);
-        appendLe32(&eocd, kSigEndOfCentralDir);
-        appendLe16(&eocd, 0);
-        appendLe16(&eocd, 0);
-        appendLe16(&eocd, static_cast<quint16>(centralRecords.size()));
-        appendLe16(&eocd, static_cast<quint16>(centralRecords.size()));
-        appendLe32(&eocd, static_cast<quint32>(cdSize));
-        appendLe32(&eocd, static_cast<quint32>(cdOffset));
-        appendLe16(&eocd, 0);
-        if (out.write(eocd) != eocd.size()) {
-            if (writerErr) *writerErr = QStringLiteral("写入压缩包结束记录失败。");
+        // 3. Write Central Directory + EOCD (auto-upgrades to ZIP64 when >65534 entries or >4 GiB)
+        if (!writeCentralDirectoryAndEocd(out, centralRecords, writerErr)) {
             return false;
         }
         // Release Windows read handle before atomicwriter commits temp file over zipPath

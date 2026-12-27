@@ -409,14 +409,14 @@ QJsonObject tableResultJson(const tablecompare::TableCompareResult& result)
         item.insert(QStringLiteral("rowB"), QString::number(difference.rowB));
         item.insert(QStringLiteral("offsetA"), QString::number(difference.offsetA));
         item.insert(QStringLiteral("offsetB"), QString::number(difference.offsetB));
-        item.insert(QStringLiteral("key"), difference.key);
+        item.insert(QStringLiteral("key"), result.keyText(difference));
         QJsonArray changedColumns;
         for (int column = 0; column < difference.changedColumns.size(); ++column) {
             changedColumns.append(difference.changedColumns.at(column));
         }
         item.insert(QStringLiteral("changedColumns"), changedColumns);
-        item.insert(QStringLiteral("previewA"), difference.previewA);
-        item.insert(QStringLiteral("previewB"), difference.previewB);
+        item.insert(QStringLiteral("previewA"), result.previewText(difference, false));
+        item.insert(QStringLiteral("previewB"), result.previewText(difference, true));
         differences.append(item);
     }
     json.insert(QStringLiteral("differences"), differences);

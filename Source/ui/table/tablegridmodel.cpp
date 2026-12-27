@@ -183,14 +183,9 @@ QString TableGridDataset::cellValue(const tablecompare::TableDifference& diff,
     if (sideRow == 0 || logicalCol < 0) {
         return QString();
     }
-    const QStringList& gridCells = rightSide ? diff.gridCellsB : diff.gridCellsA;
-    if (logicalCol < gridCells.size()) {
-        return gridCells.at(logicalCol);
-    }
-    const int pos = diff.fieldPreviewColumns.indexOf(logicalCol);
-    const QStringList& previews = rightSide ? diff.fieldPreviewsB : diff.fieldPreviewsA;
-    if (pos >= 0 && pos < previews.size()) {
-        return previews.at(pos);
+    const int storedCount = diff.cellCount(rightSide);
+    if (logicalCol < storedCount && arena) {
+        return diff.cellText(arena.get(), logicalCol, rightSide);
     }
     const int fieldCount = rightSide ? diff.fieldCountB : diff.fieldCountA;
     return logicalCol < fieldCount ? QString(QChar(0x2026)) : QString();
@@ -200,9 +195,9 @@ bool TableGridDataset::isCellTruncated(const tablecompare::TableDifference& diff
                                        int logicalCol,
                                        bool rightSide) const
 {
-    const QStringList& gridCells = rightSide ? diff.gridCellsB : diff.gridCellsA;
+    const int storedCount = diff.cellCount(rightSide);
     const int fieldCount = rightSide ? diff.fieldCountB : diff.fieldCountA;
-    if (logicalCol >= gridCells.size() && logicalCol < fieldCount) {
+    if (logicalCol >= storedCount && logicalCol < fieldCount) {
         return true;
     }
     const QString val = cellValue(diff, logicalCol, rightSide);
@@ -248,20 +243,21 @@ int TableGridDataset::totalRowsForMode() const
 void TableGridDataset::rebuildRows()
 {
     rows.clear();
-    const auto matches = [this](const tablecompare::TableDifference& diff) {
+    const QByteArray asciiNeedleLower = searchText.isEmpty() ? QByteArray() : searchText.toLower().toUtf8();
+    const auto matches = [this, &asciiNeedleLower](const tablecompare::TableDifference& diff) {
         if (searchText.isEmpty()) return true;
-        if (diff.key.contains(searchText, Qt::CaseInsensitive)
-            || diff.previewA.contains(searchText, Qt::CaseInsensitive)
-            || diff.previewB.contains(searchText, Qt::CaseInsensitive)
+        if (diff.keyText(arena.get()).contains(searchText, Qt::CaseInsensitive)
             || tablecompare::differenceKindName(diff.kind).contains(searchText, Qt::CaseInsensitive)
             || columnsText(diff.changedColumns, headerA).contains(searchText, Qt::CaseInsensitive)) {
             return true;
         }
-        for (const QString& cell : diff.gridCellsA) {
-            if (cell.contains(searchText, Qt::CaseInsensitive)) return true;
-        }
-        for (const QString& cell : diff.gridCellsB) {
-            if (cell.contains(searchText, Qt::CaseInsensitive)) return true;
+        if (arena) {
+            if (arena->rowContains(diff.cellsA, asciiNeedleLower, searchText)) return true;
+            if (diff.cellsB.byteOffset != diff.cellsA.byteOffset
+                || diff.cellsB.cellStart != diff.cellsA.cellStart
+                || diff.cellsB.cellCount != diff.cellsA.cellCount) {
+                if (arena->rowContains(diff.cellsB, asciiNeedleLower, searchText)) return true;
+            }
         }
         return false;
     };
