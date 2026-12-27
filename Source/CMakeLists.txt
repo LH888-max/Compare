@@ -776,8 +776,11 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binarypatchcontroller.h
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
+    ui/binary/binarysessionstate.cpp
+    ui/binary/binarysessionstate.h
     ui/binary/binarywidgets.cpp
     ui/binary/binarywidgets.h
+    ui/binary/binarywidgets_state.cpp
     ui/binary/hexinspectorbar.cpp
     ui/binary/hexinspectorbar.h
     ui/binary/hexsearchbar.cpp
@@ -813,6 +816,7 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparepage.cpp
     ui/text/textcomparepage.h
     ui/text/textcomparepage_editing.cpp
+    ui/text/textcomparepage_run.cpp
     ui/text/textcomparepage_ui.h
     ui/text/textcomparemenubar.cpp
     ui/text/textcomparemenubar.h
@@ -844,6 +848,7 @@ add_library(bfc_ui_text STATIC
     ui/text/textmergestatecontroller.h
     ui/text/textmergevisualcontroller.cpp
     ui/text/textmergevisualcontroller.h
+    ui/text/textmergevisualcontroller_find.cpp
     ui/text/textmergewidgets.cpp
     ui/text/textmergewidgets.h
     ui/text/textminimapwidget.cpp
@@ -893,6 +898,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderresultmodel.h
     ui/folder/foldersessioncodec.cpp
     ui/folder/foldersessioncodec.h
+    ui/folder/foldersessionstate.cpp
+    ui/folder/foldersessionstate.h
     ui/folder/foldersyncpanel.cpp
     ui/folder/foldersyncpanel.h
     ui/folder/foldertouchdialog.cpp
@@ -929,8 +936,11 @@ add_library(bfc_ui_table STATIC
     ui/table/tableoverviewbar.h
     ui/table/tableresultmodel.cpp
     ui/table/tableresultmodel.h
+    ui/table/tablesessionstate.cpp
+    ui/table/tablesessionstate.h
     ui/table/tablesheetcoordinator.cpp
     ui/table/tablesheetcoordinator.h
+    ui/table/tablesheetcoordinator_rules.cpp
 )
 target_include_directories(bfc_ui_table PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
 target_compile_options(bfc_ui_table PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -974,6 +984,8 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparepage_model.h
     ui/viewers/archivepassworddialog.cpp
     ui/viewers/archivepassworddialog.h
+    ui/viewers/archivesessionstate.cpp
+    ui/viewers/archivesessionstate.h
     ui/viewers/archivewriteactions.cpp
     ui/viewers/archivewriteactions.h
     ui/viewers/executablecomparepage.cpp

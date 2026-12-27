@@ -1,4 +1,5 @@
 #include "foldersessioncodec.h"
+#include "foldersessionstate.h"
 
 #include "asynctaskhost.h"
 #include "executablecomparer.h"
@@ -116,78 +117,35 @@ void FolderSessionCodec::invalidateScanCache()
 
 QJsonObject FolderSessionCodec::sessionState() const
 {
-    QJsonObject state{
-        {QStringLiteral("folderLeftPath"), ui_.leftEdit ? ui_.leftEdit->text() : QString()},
-        {QStringLiteral("folderRightPath"), ui_.rightEdit ? ui_.rightEdit->text() : QString()},
-        {QStringLiteral("folderIncludePatterns"), ui_.includeEdit ? ui_.includeEdit->text() : QString()},
-        {QStringLiteral("folderExcludePatterns"), ui_.excludeEdit ? ui_.excludeEdit->text() : QString()},
-        {QStringLiteral("folderExactContent"), ui_.exactCheck && ui_.exactCheck->isChecked()},
-        {QStringLiteral("folderIncludeHidden"), ui_.hiddenCheck && ui_.hiddenCheck->isChecked()},
-        {QStringLiteral("folderCompareEmptyDirs"), ui_.emptyDirsCheck && ui_.emptyDirsCheck->isChecked()},
-        {QStringLiteral("folderCompareModifiedTime"), ui_.modifiedTimeCheck && ui_.modifiedTimeCheck->isChecked()},
-        {QStringLiteral("folderIgnoreDstHour"), ui_.ignoreDstCheck && ui_.ignoreDstCheck->isChecked()},
-        {QStringLiteral("folderCompareRules"), ui_.rulesCompareCheck && ui_.rulesCompareCheck->isChecked()},
-        {QStringLiteral("folderExpandArchives"), ui_.expandArchivesCheck && ui_.expandArchivesCheck->isChecked()},
-        {QStringLiteral("folderCompareAttributes"), ui_.compareAttributesCheck && ui_.compareAttributesCheck->isChecked()},
-        {QStringLiteral("folderCompareSymlinks"), ui_.compareSymlinksCheck && ui_.compareSymlinksCheck->isChecked()},
-        {QStringLiteral("folderCompareFileVersions"), ui_.compareFileVersionsCheck && ui_.compareFileVersionsCheck->isChecked()},
-        {QStringLiteral("folderSyncBackup"), ui_.syncPanel && ui_.syncPanel->backupBeforeOverwrite()},
-        {QStringLiteral("folderModifiedTimeTolerance"), ui_.modifiedTimeToleranceSpin ? ui_.modifiedTimeToleranceSpin->value() : 2}
-    };
-    if (advancedFilter_.minFileSizeBytes >= 0) {
-        state.insert(QStringLiteral("folderMinFileSizeBytes"), advancedFilter_.minFileSizeBytes);
-    }
-    if (advancedFilter_.maxFileSizeBytes >= 0) {
-        state.insert(QStringLiteral("folderMaxFileSizeBytes"), advancedFilter_.maxFileSizeBytes);
-    }
-    if (advancedFilter_.minModifiedMs >= 0) {
-        state.insert(QStringLiteral("folderMinModifiedMs"), advancedFilter_.minModifiedMs);
-    }
-    if (advancedFilter_.maxModifiedMs >= 0) {
-        state.insert(QStringLiteral("folderMaxModifiedMs"), advancedFilter_.maxModifiedMs);
-    }
-    if (advancedFilter_.attributeFilter.includeMask != foldercompare::AttrNone) {
-        state.insert(QStringLiteral("folderAttrIncludeMask"),
-                     static_cast<qint64>(advancedFilter_.attributeFilter.includeMask));
-    }
-    if (advancedFilter_.attributeFilter.excludeMask != foldercompare::AttrNone) {
-        state.insert(QStringLiteral("folderAttrExcludeMask"),
-                     static_cast<qint64>(advancedFilter_.attributeFilter.excludeMask));
-    }
-    if (ui_.rulesCompareCheck && ui_.rulesCompareCheck->isChecked()) {
-        if (ui_.rulesIgnoreWsCheck) {
-            state.insert(QStringLiteral("folderRulesIgnoreWs"), ui_.rulesIgnoreWsCheck->isChecked());
-        }
-        if (ui_.rulesIgnoreCaseCheck) {
-            state.insert(QStringLiteral("folderRulesIgnoreCase"), ui_.rulesIgnoreCaseCheck->isChecked());
-        }
-        if (ui_.rulesIgnoreEolCheck) {
-            state.insert(QStringLiteral("folderRulesIgnoreEol"), ui_.rulesIgnoreEolCheck->isChecked());
-        }
-        if (ui_.rulesIgnoreCommentsCheck) {
-            state.insert(QStringLiteral("folderRulesIgnoreComments"), ui_.rulesIgnoreCommentsCheck->isChecked());
-        }
-        if (ui_.rulesStructuredCheck) {
-            state.insert(QStringLiteral("folderRulesStructured"), ui_.rulesStructuredCheck->isChecked());
-        }
-        if (ui_.rulesIgnoreRegexEdit && !ui_.rulesIgnoreRegexEdit->text().trimmed().isEmpty()) {
-            state.insert(QStringLiteral("folderRulesIgnoreRegex"), ui_.rulesIgnoreRegexEdit->text().trimmed());
-        }
-    }
-    if (ui_.quickFilterEdit && !ui_.quickFilterEdit->text().isEmpty()) {
-        state.insert(QStringLiteral("folderQuickFilter"), ui_.quickFilterEdit->text());
-    }
-    if (ui_.ignoreFolderStructureCheck && ui_.ignoreFolderStructureCheck->isChecked()) {
-        state.insert(QStringLiteral("folderIgnoreStructure"), true);
-    }
-    if (ui_.syncPanel) {
-        state.insert(QStringLiteral("folderSyncOperation"), ui_.syncPanel->syncOperationIndex());
-    }
-    if (!alignmentOverrides_.isEmpty()) {
-        state.insert(QStringLiteral("folderAlignmentOverrides"),
-                     foldercompare::alignmentRulesToJson(alignmentOverrides_));
-    }
-    return state;
+    FolderSessionState s;
+    s.leftPath = ui_.leftEdit ? ui_.leftEdit->text() : QString();
+    s.rightPath = ui_.rightEdit ? ui_.rightEdit->text() : QString();
+    s.includePatterns = ui_.includeEdit ? ui_.includeEdit->text() : QString();
+    s.excludePatterns = ui_.excludeEdit ? ui_.excludeEdit->text() : QString();
+    s.exactContent = ui_.exactCheck && ui_.exactCheck->isChecked();
+    s.includeHidden = ui_.hiddenCheck && ui_.hiddenCheck->isChecked();
+    s.compareEmptyDirs = ui_.emptyDirsCheck && ui_.emptyDirsCheck->isChecked();
+    s.compareModifiedTime = ui_.modifiedTimeCheck && ui_.modifiedTimeCheck->isChecked();
+    s.ignoreDstHour = ui_.ignoreDstCheck && ui_.ignoreDstCheck->isChecked();
+    s.compareRules = ui_.rulesCompareCheck && ui_.rulesCompareCheck->isChecked();
+    s.rulesIgnoreWs = ui_.rulesIgnoreWsCheck ? ui_.rulesIgnoreWsCheck->isChecked() : true;
+    s.rulesIgnoreCase = ui_.rulesIgnoreCaseCheck && ui_.rulesIgnoreCaseCheck->isChecked();
+    s.rulesIgnoreEol = ui_.rulesIgnoreEolCheck ? ui_.rulesIgnoreEolCheck->isChecked() : true;
+    s.rulesIgnoreComments = ui_.rulesIgnoreCommentsCheck && ui_.rulesIgnoreCommentsCheck->isChecked();
+    s.rulesStructured = ui_.rulesStructuredCheck ? ui_.rulesStructuredCheck->isChecked() : true;
+    s.rulesIgnoreRegex = ui_.rulesIgnoreRegexEdit ? ui_.rulesIgnoreRegexEdit->text() : QString();
+    s.expandArchives = ui_.expandArchivesCheck && ui_.expandArchivesCheck->isChecked();
+    s.compareAttributes = ui_.compareAttributesCheck && ui_.compareAttributesCheck->isChecked();
+    s.compareSymlinks = ui_.compareSymlinksCheck && ui_.compareSymlinksCheck->isChecked();
+    s.compareFileVersions = ui_.compareFileVersionsCheck && ui_.compareFileVersionsCheck->isChecked();
+    s.syncBackup = ui_.syncPanel && ui_.syncPanel->backupBeforeOverwrite();
+    s.modifiedTimeTolerance = ui_.modifiedTimeToleranceSpin ? ui_.modifiedTimeToleranceSpin->value() : 2;
+    s.quickFilter = ui_.quickFilterEdit ? ui_.quickFilterEdit->text() : QString();
+    s.ignoreStructure = ui_.ignoreFolderStructureCheck && ui_.ignoreFolderStructureCheck->isChecked();
+    if (ui_.syncPanel) s.syncOperation = ui_.syncPanel->syncOperationIndex();
+    s.advancedFilter = advancedFilter_;
+    s.alignmentOverrides = alignmentOverrides_;
+    return s.toJson();
 }
 
 bool FolderSessionCodec::restoreState(const QJsonObject& state,
@@ -199,53 +157,34 @@ bool FolderSessionCodec::restoreState(const QJsonObject& state,
         if (error) *error = text("文件夹任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
-    if (ui_.leftEdit) ui_.leftEdit->setText(state.value(QStringLiteral("folderLeftPath")).toString());
-    if (ui_.rightEdit) ui_.rightEdit->setText(state.value(QStringLiteral("folderRightPath")).toString());
-    if (ui_.includeEdit) ui_.includeEdit->setText(state.value(QStringLiteral("folderIncludePatterns")).toString());
-    if (ui_.excludeEdit) ui_.excludeEdit->setText(state.value(QStringLiteral("folderExcludePatterns")).toString());
-    if (ui_.exactCheck) ui_.exactCheck->setChecked(state.value(QStringLiteral("folderExactContent")).toBool(false));
-    if (ui_.hiddenCheck) {
-        ui_.hiddenCheck->setChecked(state.contains(QStringLiteral("folderIncludeHidden"))
-                                        ? state.value(QStringLiteral("folderIncludeHidden")).toBool()
-                                        : true);
-    }
-    if (ui_.emptyDirsCheck) ui_.emptyDirsCheck->setChecked(state.value(QStringLiteral("folderCompareEmptyDirs")).toBool(false));
-    if (ui_.modifiedTimeCheck) ui_.modifiedTimeCheck->setChecked(state.value(QStringLiteral("folderCompareModifiedTime")).toBool(true));
-    if (ui_.ignoreDstCheck) ui_.ignoreDstCheck->setChecked(state.value(QStringLiteral("folderIgnoreDstHour")).toBool(true));
-    if (ui_.rulesCompareCheck) ui_.rulesCompareCheck->setChecked(state.value(QStringLiteral("folderCompareRules")).toBool(false));
-    if (ui_.rulesIgnoreWsCheck) ui_.rulesIgnoreWsCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreWs")).toBool(true));
-    if (ui_.rulesIgnoreCaseCheck) ui_.rulesIgnoreCaseCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreCase")).toBool(false));
-    if (ui_.rulesIgnoreEolCheck) ui_.rulesIgnoreEolCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreEol")).toBool(true));
-    if (ui_.rulesIgnoreCommentsCheck) ui_.rulesIgnoreCommentsCheck->setChecked(state.value(QStringLiteral("folderRulesIgnoreComments")).toBool(false));
-    if (ui_.rulesStructuredCheck) ui_.rulesStructuredCheck->setChecked(state.value(QStringLiteral("folderRulesStructured")).toBool(true));
-    if (ui_.rulesIgnoreRegexEdit) ui_.rulesIgnoreRegexEdit->setText(state.value(QStringLiteral("folderRulesIgnoreRegex")).toString());
-    if (ui_.expandArchivesCheck) ui_.expandArchivesCheck->setChecked(state.value(QStringLiteral("folderExpandArchives")).toBool(false));
-    if (ui_.compareAttributesCheck) ui_.compareAttributesCheck->setChecked(state.value(QStringLiteral("folderCompareAttributes")).toBool(false));
-    if (ui_.compareSymlinksCheck) ui_.compareSymlinksCheck->setChecked(state.value(QStringLiteral("folderCompareSymlinks")).toBool(false));
-    if (ui_.compareFileVersionsCheck) ui_.compareFileVersionsCheck->setChecked(state.value(QStringLiteral("folderCompareFileVersions")).toBool(false));
-    if (ui_.syncPanel) ui_.syncPanel->setBackupBeforeOverwrite(state.value(QStringLiteral("folderSyncBackup")).toBool(syncFocusedMode));
-    if (ui_.modifiedTimeToleranceSpin) ui_.modifiedTimeToleranceSpin->setValue(state.value(QStringLiteral("folderModifiedTimeTolerance")).toInt(2));
-    if (ui_.quickFilterEdit) ui_.quickFilterEdit->setText(state.value(QStringLiteral("folderQuickFilter")).toString());
-    if (ui_.ignoreFolderStructureCheck) {
-        ui_.ignoreFolderStructureCheck->setChecked(state.value(QStringLiteral("folderIgnoreStructure")).toBool(false));
-    }
-    if (ui_.syncPanel) {
-        ui_.syncPanel->setSyncOperationIndex(
-            state.value(QStringLiteral("folderSyncOperation"))
-                 .toInt(static_cast<int>(foldersync::UpdateLeftToRight)));
-    }
-    FolderAdvancedFilterConfig restoredFilter;
-    restoredFilter.minFileSizeBytes = state.value(QStringLiteral("folderMinFileSizeBytes")).toInteger(-1);
-    restoredFilter.maxFileSizeBytes = state.value(QStringLiteral("folderMaxFileSizeBytes")).toInteger(-1);
-    restoredFilter.minModifiedMs = state.value(QStringLiteral("folderMinModifiedMs")).toInteger(-1);
-    restoredFilter.maxModifiedMs = state.value(QStringLiteral("folderMaxModifiedMs")).toInteger(-1);
-    restoredFilter.attributeFilter.includeMask = static_cast<quint32>(
-        qMax<qint64>(0, state.value(QStringLiteral("folderAttrIncludeMask")).toInteger(0)));
-    restoredFilter.attributeFilter.excludeMask = static_cast<quint32>(
-        qMax<qint64>(0, state.value(QStringLiteral("folderAttrExcludeMask")).toInteger(0)));
-    setAdvancedFilter(restoredFilter);
-    setAlignmentOverrides(foldercompare::alignmentRulesFromJson(
-        state.value(QStringLiteral("folderAlignmentOverrides")).toArray()));
+    const FolderSessionState s = FolderSessionState::fromJson(state, syncFocusedMode);
+    if (ui_.leftEdit) ui_.leftEdit->setText(s.leftPath);
+    if (ui_.rightEdit) ui_.rightEdit->setText(s.rightPath);
+    if (ui_.includeEdit) ui_.includeEdit->setText(s.includePatterns);
+    if (ui_.excludeEdit) ui_.excludeEdit->setText(s.excludePatterns);
+    if (ui_.exactCheck) ui_.exactCheck->setChecked(s.exactContent);
+    if (ui_.hiddenCheck) ui_.hiddenCheck->setChecked(s.includeHidden);
+    if (ui_.emptyDirsCheck) ui_.emptyDirsCheck->setChecked(s.compareEmptyDirs);
+    if (ui_.modifiedTimeCheck) ui_.modifiedTimeCheck->setChecked(s.compareModifiedTime);
+    if (ui_.ignoreDstCheck) ui_.ignoreDstCheck->setChecked(s.ignoreDstHour);
+    if (ui_.rulesCompareCheck) ui_.rulesCompareCheck->setChecked(s.compareRules);
+    if (ui_.rulesIgnoreWsCheck) ui_.rulesIgnoreWsCheck->setChecked(s.rulesIgnoreWs);
+    if (ui_.rulesIgnoreCaseCheck) ui_.rulesIgnoreCaseCheck->setChecked(s.rulesIgnoreCase);
+    if (ui_.rulesIgnoreEolCheck) ui_.rulesIgnoreEolCheck->setChecked(s.rulesIgnoreEol);
+    if (ui_.rulesIgnoreCommentsCheck) ui_.rulesIgnoreCommentsCheck->setChecked(s.rulesIgnoreComments);
+    if (ui_.rulesStructuredCheck) ui_.rulesStructuredCheck->setChecked(s.rulesStructured);
+    if (ui_.rulesIgnoreRegexEdit) ui_.rulesIgnoreRegexEdit->setText(s.rulesIgnoreRegex);
+    if (ui_.expandArchivesCheck) ui_.expandArchivesCheck->setChecked(s.expandArchives);
+    if (ui_.compareAttributesCheck) ui_.compareAttributesCheck->setChecked(s.compareAttributes);
+    if (ui_.compareSymlinksCheck) ui_.compareSymlinksCheck->setChecked(s.compareSymlinks);
+    if (ui_.compareFileVersionsCheck) ui_.compareFileVersionsCheck->setChecked(s.compareFileVersions);
+    if (ui_.syncPanel) ui_.syncPanel->setBackupBeforeOverwrite(s.syncBackup);
+    if (ui_.modifiedTimeToleranceSpin) ui_.modifiedTimeToleranceSpin->setValue(s.modifiedTimeTolerance);
+    if (ui_.quickFilterEdit) ui_.quickFilterEdit->setText(s.quickFilter);
+    if (ui_.ignoreFolderStructureCheck) ui_.ignoreFolderStructureCheck->setChecked(s.ignoreStructure);
+    if (ui_.syncPanel) ui_.syncPanel->setSyncOperationIndex(s.syncOperation);
+    setAdvancedFilter(s.advancedFilter);
+    setAlignmentOverrides(s.alignmentOverrides);
     return true;
 }
 

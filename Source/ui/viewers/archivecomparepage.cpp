@@ -1,4 +1,5 @@
 #include "archivecomparepage.h"
+#include "archivesessionstate.h"
 
 #include "apptheme.h"
 #include "archiveextract.h"
@@ -719,9 +720,11 @@ void ArchiveComparePage::dropFiles(const QStringList& paths, std::optional<bool>
 
 QJsonObject ArchiveComparePage::sessionState() const
 {
-    return {
-        {QStringLiteral("archiveLeftPath"), leftEdit_->text()},         {QStringLiteral("archiveRightPath"), rightEdit_->text()},         {QStringLiteral("archiveCompareTimestamps"), timestampsCheck_->isChecked()}
-    };
+    ArchiveSessionState s;
+    s.leftPath = leftEdit_->text();
+    s.rightPath = rightEdit_->text();
+    s.compareTimestamps = timestampsCheck_->isChecked();
+    return s.toJson();
 }
 
 bool ArchiveComparePage::restoreState(const QJsonObject& state, QString* error)
@@ -730,8 +733,11 @@ bool ArchiveComparePage::restoreState(const QJsonObject& state, QString* error)
         if (error) *error = text("归档任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
+    const ArchiveSessionState s = ArchiveSessionState::fromJson(state);
     restoring_ = true;
-    leftEdit_->setText(state.value(QStringLiteral("archiveLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("archiveRightPath")).toString());     timestampsCheck_->setChecked(state.value(QStringLiteral("archiveCompareTimestamps")).toBool());
+    leftEdit_->setText(s.leftPath);
+    rightEdit_->setText(s.rightPath);
+    timestampsCheck_->setChecked(s.compareTimestamps);
     restoring_ = false;
     return true;
 }
