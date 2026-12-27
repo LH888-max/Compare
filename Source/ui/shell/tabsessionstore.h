@@ -103,7 +103,7 @@ public:
                                      const QString& path,
                                      bool available,
                                      int sourceIndex) const;
-    QVariantList savedSessionEntries() const;
+    QVariantList savedSessionEntries(bool allowDiskRead = true) const;
     QVariantList savedEntries() const;
     void prefetchSavedSessionMetaAsync();
 

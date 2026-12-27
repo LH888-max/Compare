@@ -45,8 +45,9 @@ public:
     explicit CompareWindow(QWidget* parent = nullptr);
     ~CompareWindow() override;
 
-    QVariantList savedSessionEntries() const;
+    QVariantList savedSessionEntries(bool allowDiskRead = true) const;
     QVariantList savedEntries() const;
+    void runPostFirstFrameInit();
     bool isDarkTheme() const;
     QString themeMode() const;
     void setThemeMode(const QString& mode);
@@ -185,6 +186,7 @@ private:
     bool restoringSessionState_ = false;
     bool closePending_ = false;
     bool nativeStyleApplied_ = false;
+    bool postFirstFrameDone_ = false;
     DropOverlay* dropOverlay_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;

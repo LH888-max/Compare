@@ -14,28 +14,20 @@
 
 namespace winraii {
 
-class ScopedWinHandle final {
+namespace detail {
+
+template <typename HandleT, typename CloseFn, typename ValidityFn>
+class BasicScopedHandle {
 public:
-    ScopedWinHandle() = default;
-    explicit ScopedWinHandle(HANDLE handle) noexcept
-        : handle_(handle)
-    {
-    }
+    BasicScopedHandle() = default;
+    explicit BasicScopedHandle(HandleT handle) noexcept : handle_(handle) {}
+    ~BasicScopedHandle() noexcept { reset(); }
 
-    ~ScopedWinHandle() noexcept
-    {
-        reset();
-    }
+    BasicScopedHandle(const BasicScopedHandle&) = delete;
+    BasicScopedHandle& operator=(const BasicScopedHandle&) = delete;
 
-    ScopedWinHandle(const ScopedWinHandle&) = delete;
-    ScopedWinHandle& operator=(const ScopedWinHandle&) = delete;
-
-    ScopedWinHandle(ScopedWinHandle&& other) noexcept
-        : handle_(other.release())
-    {
-    }
-
-    ScopedWinHandle& operator=(ScopedWinHandle&& other) noexcept
+    BasicScopedHandle(BasicScopedHandle&& other) noexcept : handle_(other.release()) {}
+    BasicScopedHandle& operator=(BasicScopedHandle&& other) noexcept
     {
         if (this != &other) {
             reset(other.release());
@@ -43,33 +35,54 @@ public:
         return *this;
     }
 
-    HANDLE get() const noexcept { return handle_; }
-
-    bool isValid() const noexcept
-    {
-        return handle_ != nullptr && handle_ != INVALID_HANDLE_VALUE;
-    }
-
+    HandleT get() const noexcept { return handle_; }
+    bool isValid() const noexcept { return ValidityFn{}(handle_); }
     explicit operator bool() const noexcept { return isValid(); }
 
-    HANDLE release() noexcept
+    HandleT* put() noexcept
     {
-        HANDLE raw = handle_;
+        reset();
+        return &handle_;
+    }
+
+    HandleT release() noexcept
+    {
+        HandleT raw = handle_;
         handle_ = nullptr;
         return raw;
     }
 
-    void reset(HANDLE handle = nullptr) noexcept
+    void reset(HandleT handle = nullptr) noexcept
     {
         if (isValid()) {
-            CloseHandle(handle_);
+            CloseFn{}(handle_);
         }
         handle_ = handle;
     }
 
 private:
-    HANDLE handle_ = nullptr;
+    HandleT handle_ = nullptr;
 };
+
+struct WinHandleCloser { void operator()(HANDLE h) const noexcept { CloseHandle(h); } };
+struct WinHandleValid {
+    bool operator()(HANDLE h) const noexcept
+    {
+        return h != nullptr && h != INVALID_HANDLE_VALUE;
+    }
+};
+struct RegKeyCloser { void operator()(HKEY k) const noexcept { RegCloseKey(k); } };
+struct LibraryCloser { void operator()(HMODULE m) const noexcept { FreeLibrary(m); } };
+
+template <typename HandleT>
+struct NonNullValid {
+    bool operator()(HandleT h) const noexcept { return h != nullptr; }
+};
+
+} // namespace detail
+
+using ScopedWinHandle =
+    detail::BasicScopedHandle<HANDLE, detail::WinHandleCloser, detail::WinHandleValid>;
 
 class ScopedNamedMutex final {
 public:
@@ -94,9 +107,8 @@ public:
 
     ScopedNamedMutex(ScopedNamedMutex&& other) noexcept
         : handle_(std::move(other.handle_)),
-          locked_(other.locked_)
+          locked_(std::exchange(other.locked_, false))
     {
-        other.locked_ = false;
     }
 
     ScopedNamedMutex& operator=(ScopedNamedMutex&& other) noexcept
@@ -106,8 +118,7 @@ public:
                 ReleaseMutex(handle_.get());
             }
             handle_ = std::move(other.handle_);
-            locked_ = other.locked_;
-            other.locked_ = false;
+            locked_ = std::exchange(other.locked_, false);
         }
         return *this;
     }
@@ -120,58 +131,11 @@ private:
     bool locked_ = false;
 };
 
-class ScopedRegKey final {
+class ScopedRegKey final
+    : public detail::BasicScopedHandle<HKEY, detail::RegKeyCloser, detail::NonNullValid<HKEY>> {
+    using Base = detail::BasicScopedHandle<HKEY, detail::RegKeyCloser, detail::NonNullValid<HKEY>>;
 public:
-    ScopedRegKey() = default;
-    explicit ScopedRegKey(HKEY key) noexcept
-        : key_(key)
-    {
-    }
-
-    ~ScopedRegKey() noexcept
-    {
-        reset();
-    }
-
-    ScopedRegKey(const ScopedRegKey&) = delete;
-    ScopedRegKey& operator=(const ScopedRegKey&) = delete;
-
-    ScopedRegKey(ScopedRegKey&& other) noexcept
-        : key_(other.release())
-    {
-    }
-
-    ScopedRegKey& operator=(ScopedRegKey&& other) noexcept
-    {
-        if (this != &other) {
-            reset(other.release());
-        }
-        return *this;
-    }
-
-    HKEY get() const noexcept { return key_; }
-    explicit operator bool() const noexcept { return key_ != nullptr; }
-
-    HKEY* put() noexcept
-    {
-        reset();
-        return &key_;
-    }
-
-    HKEY release() noexcept
-    {
-        HKEY raw = key_;
-        key_ = nullptr;
-        return raw;
-    }
-
-    void reset(HKEY key = nullptr) noexcept
-    {
-        if (key_ != nullptr) {
-            RegCloseKey(key_);
-        }
-        key_ = key;
-    }
+    using Base::Base;
 
     static LONG open(HKEY root, const wchar_t* subKey, REGSAM access, ScopedRegKey* out) noexcept
     {
@@ -188,75 +152,22 @@ public:
             return ERROR_INVALID_PARAMETER;
         }
         out->reset();
-        return RegCreateKeyExW(root,
-                               subKey,
-                               0,
-                               nullptr,
-                               REG_OPTION_NON_VOLATILE,
-                               access,
-                               nullptr,
-                               out->put(),
-                               nullptr);
+        return RegCreateKeyExW(root, subKey, 0, nullptr, REG_OPTION_NON_VOLATILE,
+                               access, nullptr, out->put(), nullptr);
     }
-
-private:
-    HKEY key_ = nullptr;
 };
 
-class ScopedLibrary final {
+class ScopedLibrary final
+    : public detail::BasicScopedHandle<HMODULE, detail::LibraryCloser, detail::NonNullValid<HMODULE>> {
+    using Base =
+        detail::BasicScopedHandle<HMODULE, detail::LibraryCloser, detail::NonNullValid<HMODULE>>;
 public:
-    ScopedLibrary() = default;
-    explicit ScopedLibrary(HMODULE module) noexcept
-        : module_(module)
-    {
-    }
+    using Base::Base;
 
     static ScopedLibrary loadSystem(const wchar_t* dllName) noexcept
     {
         return ScopedLibrary(LoadLibraryExW(dllName, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
     }
-
-    ~ScopedLibrary() noexcept
-    {
-        reset();
-    }
-
-    ScopedLibrary(const ScopedLibrary&) = delete;
-    ScopedLibrary& operator=(const ScopedLibrary&) = delete;
-
-    ScopedLibrary(ScopedLibrary&& other) noexcept
-        : module_(other.release())
-    {
-    }
-
-    ScopedLibrary& operator=(ScopedLibrary&& other) noexcept
-    {
-        if (this != &other) {
-            reset(other.release());
-        }
-        return *this;
-    }
-
-    HMODULE get() const noexcept { return module_; }
-    explicit operator bool() const noexcept { return module_ != nullptr; }
-
-    HMODULE release() noexcept
-    {
-        HMODULE raw = module_;
-        module_ = nullptr;
-        return raw;
-    }
-
-    void reset(HMODULE module = nullptr) noexcept
-    {
-        if (module_ != nullptr) {
-            FreeLibrary(module_);
-        }
-        module_ = module;
-    }
-
-private:
-    HMODULE module_ = nullptr;
 };
 
 } // namespace winraii
@@ -265,20 +176,8 @@ private:
 #include <wincrypt.h>
 namespace winraii {
 template <typename HandleT, typename CloseFn>
-class ScopedCryptResource final {
-public:
-    ScopedCryptResource() = default;
-    explicit ScopedCryptResource(HandleT handle) noexcept : handle_(handle) {}
-    ~ScopedCryptResource() noexcept { reset(); }
-    ScopedCryptResource(const ScopedCryptResource&) = delete;
-    ScopedCryptResource& operator=(const ScopedCryptResource&) = delete;
-    HandleT get() const noexcept { return handle_; }
-    explicit operator bool() const noexcept { return handle_ != nullptr; }
-    HandleT* put() noexcept { reset(); return &handle_; }
-    void reset(HandleT handle = nullptr) noexcept { if (handle_) CloseFn{}(handle_); handle_ = handle; }
-private:
-    HandleT handle_ = nullptr;
-};
+using ScopedCryptResource =
+    detail::BasicScopedHandle<HandleT, CloseFn, detail::NonNullValid<HandleT>>;
 struct CertStoreCloser { void operator()(HCERTSTORE h) const noexcept { CertCloseStore(h, 0); } };
 struct CryptMsgCloser { void operator()(HCRYPTMSG h) const noexcept { CryptMsgClose(h); } };
 struct CertContextCloser { void operator()(PCCERT_CONTEXT h) const noexcept { CertFreeCertificateContext(h); } };

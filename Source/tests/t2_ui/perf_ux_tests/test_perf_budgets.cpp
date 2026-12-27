@@ -4,13 +4,17 @@
 #include "cachedoverviewlane.h"
 #include "chunks.h"
 #include "commands.h"
+#include "comparesession.h"
+#include "comparewindow.h"
 #include "diffoverviewwidget.h"
 #include "folderresultmodel.h"
 #include "formatutils.h"
 #include "hexviewwidget.h"
+#include "homepagewidget.h"
 #include "imageblendcanvas.h"
 #include "imagecomparepage.h"
 #include "settingsstore.h"
+#include "startupprofiler.h"
 #include "tablegridmodel.h"
 #include "tableresultmodel.h"
 #include "pagedtextindex.h"
@@ -30,7 +34,10 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPixmap>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QTemporaryDir>
@@ -641,6 +648,116 @@ private slots:
             QVERIFY(!leftHandle->isOpen());
             QVERIFY(!rightHandle->isOpen());
         }
+    }
+
+    void coldStartFirstFrameAndDeferredSessionBudget()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString iniPath = dir.filePath(QStringLiteral("cold_start.ini"));
+        const QString prevPortable = settingsstore::portableConfigPath();
+        struct PortableScopeGuard {
+            QString prev;
+            ~PortableScopeGuard() { settingsstore::setPortableConfigPath(prev); }
+        } guard{prevPortable};
+        settingsstore::setPortableConfigPath(iniPath);
+
+        QStringList sessionPaths;
+        sessionPaths.reserve(12);
+        for (int i = 1; i <= 12; ++i) {
+            bincompare::WorkflowSession ws;
+            ws.sessionId = QStringLiteral("cold-start-sess-%1").arg(i, 2, 10, QLatin1Char('0'));
+            ws.workflowId = QStringLiteral("text");
+            ws.title = QStringLiteral("ColdStart_Session_%1").arg(i, 2, 10, QLatin1Char('0'));
+            QJsonObject st;
+            st.insert(QStringLiteral("textLeftPath"), dir.filePath(QStringLiteral("left_%1.txt").arg(i)));
+            st.insert(QStringLiteral("textRightPath"), dir.filePath(QStringLiteral("right_%1.txt").arg(i)));
+            ws.state = st;
+            const QString sp = dir.filePath(QStringLiteral("sess_%1.bfcsession").arg(i, 2, 10, QLatin1Char('0')));
+            QString err;
+            QVERIFY2(bincompare::saveWorkflowSession(sp, ws, &err), qPrintable(err));
+            sessionPaths.append(sp);
+        }
+        settingsstore::writeSavedSessionPaths(sessionPaths);
+
+        QElapsedTimer inProcTimer;
+        inProcTimer.start();
+        auto window = std::make_unique<CompareWindow>();
+        StartupProfiler inProcProfiler(false, false);
+        bool deferredRan = false;
+        inProcProfiler.attachToWindow(window.get(), [&window, &deferredRan]() {
+            window->runPostFirstFrameInit();
+            deferredRan = true;
+        });
+        window->show();
+        QVERIFY(QTest::qWaitFor([&inProcProfiler]() {
+            return inProcProfiler.report().totalMs > 0.0;
+        }, 5000));
+        const double firstFrameMs = static_cast<double>(inProcTimer.nsecsElapsed()) / 1e6;
+
+        auto* home = window->findChild<HomePageWidget*>(QStringLiteral("workbenchPage"));
+        QVERIFY(home != nullptr);
+        QCOMPARE(home->property("savedSessionCount").toInt(), 12);
+        QVERIFY2(firstFrameMs < 600.0,
+                 qPrintable(QStringLiteral("In-process CompareWindow cold-start first frame too slow: %1 ms").arg(firstFrameMs)));
+
+        // Verify post-first-frame deferred prefetch populates cached session metadata asynchronously
+        QVERIFY(QTest::qWaitFor([&deferredRan, &window]() {
+            if (!deferredRan) return false;
+            const QVariantList cached = window->savedSessionEntries(false);
+            return cached.size() == 12
+                && cached.at(0).toMap().value(QStringLiteral("title")).toString()
+                       == QStringLiteral("ColdStart_Session_01");
+        }, 5000));
+        window.reset();
+
+        // Subprocess Compare.exe --profile-startup-exit cold-start verification
+        QString exePath = QDir(QCoreApplication::applicationDirPath())
+                              .absoluteFilePath(QStringLiteral("../../bin/Compare.exe"));
+        if (!QFileInfo::exists(exePath)) {
+            exePath = QDir(QCoreApplication::applicationDirPath())
+                          .absoluteFilePath(QStringLiteral("../bin/Compare.exe"));
+        }
+        QVERIFY2(QFileInfo::exists(exePath),
+                 qPrintable(QStringLiteral("Compare.exe not found at %1").arg(exePath)));
+
+        const QString emptyIni = dir.filePath(QStringLiteral("empty_subprocess.ini"));
+        QVERIFY(writeTempFile(emptyIni, QByteArray()));
+
+        QProcess proc;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("BFC_PORTABLE_CONFIG_FILE"), emptyIni);
+        const QString platform = QGuiApplication::platformName();
+        if (!platform.isEmpty()) {
+            env.insert(QStringLiteral("QT_QPA_PLATFORM"), platform);
+        }
+        proc.setProcessEnvironment(env);
+        proc.setProgram(exePath);
+        proc.setArguments({QStringLiteral("--profile-startup-exit")});
+        proc.start();
+        QVERIFY2(proc.waitForStarted(5000), "Compare.exe --profile-startup-exit failed to start");
+        QVERIFY2(proc.waitForFinished(15000), "Compare.exe --profile-startup-exit timed out");
+        QCOMPARE(proc.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(proc.exitCode(), 0);
+
+        const QString stdoutText = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+        std::cout << "[PERF] Cold-start in-proc(12 sessions)=" << firstFrameMs
+                  << " ms | subprocess: " << stdoutText.toStdString() << std::endl;
+
+        const QRegularExpression re(QStringLiteral(
+            "STARTUP_PROFILE\\s+total_ms=([0-9.]+)\\s+qapp_ms=([0-9.]+)\\s+env_ms=([0-9.]+)\\s+"
+            "theme_ms=([0-9.]+)\\s+window_ctor_ms=([0-9.]+)\\s+show_ms=([0-9.]+)\\s+"
+            "first_paint_ms=([0-9.]+)\\s+deferred_ms=([0-9.]+)\\s+paint_event=([01])"));
+        const QRegularExpressionMatch m = re.match(stdoutText);
+        QVERIFY2(m.hasMatch(),
+                 qPrintable(QStringLiteral("Malformed STARTUP_PROFILE output: %1").arg(stdoutText)));
+        const double totalMs = m.captured(1).toDouble();
+        const int paintEvent = m.captured(9).toInt();
+        QCOMPARE(paintEvent, 1);
+        const double budgetMs = (platform == QLatin1String("offscreen")) ? 800.0 : 1500.0;
+        QVERIFY2(totalMs > 0.0 && totalMs < budgetMs,
+                 qPrintable(QStringLiteral("Cold-start total_ms=%1 ms exceeded budget %2 ms")
+                                .arg(totalMs).arg(budgetMs)));
     }
 };
 

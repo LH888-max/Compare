@@ -8,6 +8,7 @@
 #include "preferencesbus.h"
 #include "settingsstore.h"
 #include "singleinstanceipc.h"
+#include "startupprofiler.h"
 #include "winhandle.h"
 
 #include <QApplication>
@@ -66,12 +67,38 @@ bool hasNewWindowOption(int argc, char* argv[])
     return false;
 }
 
+bool hasProfileStartupOption(int argc, char* argv[])
+{
+    for (int index = 1; index < argc; ++index) {
+        if (std::strcmp(argv[index], "--profile-startup") == 0
+            || std::strcmp(argv[index], "--profile-startup-exit") == 0
+            || std::strcmp(argv[index], "--profile-startup=exit") == 0) {
+            return true;
+        }
+    }
+    return qEnvironmentVariableIntValue("BFC_PROFILE_STARTUP") != 0;
+}
+
+bool hasProfileStartupExitOption(int argc, char* argv[])
+{
+    for (int index = 1; index < argc; ++index) {
+        if (std::strcmp(argv[index], "--profile-startup-exit") == 0
+            || std::strcmp(argv[index], "--profile-startup=exit") == 0) {
+            return true;
+        }
+    }
+    return qEnvironmentVariableIntValue("BFC_PROFILE_STARTUP_EXIT") != 0;
+}
+
 QStringList filterInternalFlags(const QStringList& args)
 {
     QStringList out;
     out.reserve(args.size());
     for (const QString& a : args) {
-        if (a != QLatin1String("--new-window")) {
+        if (a != QLatin1String("--new-window")
+            && a != QLatin1String("--profile-startup")
+            && a != QLatin1String("--profile-startup-exit")
+            && a != QLatin1String("--profile-startup=exit")) {
             out.append(a);
         }
     }
@@ -95,7 +122,12 @@ int main(int argc, char* argv[])
         errorOutput.setEncoding(QStringConverter::Utf8);
         return commandline::run(QCoreApplication::arguments(), &output, &errorOutput);
     }
+    const bool profileStartup = hasProfileStartupOption(argc, argv);
+    const bool profileStartupExit = hasProfileStartupExitOption(argc, argv);
+    StartupProfiler startupProfiler(profileStartup, profileStartupExit);
+
     QApplication app(argc, argv);
+    startupProfiler.markQAppReady();
     QApplication::setOrganizationName(QString::fromLatin1(appidentity::kOrganization));
     QApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
     QApplication::setApplicationDisplayName(QString::fromLatin1(appidentity::kDisplayName));
@@ -106,21 +138,6 @@ int main(int argc, char* argv[])
     const ScopedCrashDumpGuard crashDumpGuard;
     const winraii::ScopedNamedMutex appMutex(appidentity::kAppMutexName);
 #endif
-
-    QTranslator qtTranslator;
-    QTranslator qtBaseTranslator;
-    const QStringList transDirs = {
-        QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
-        QLibraryInfo::path(QLibraryInfo::TranslationsPath)
-    };
-    for (const QString& dir : transDirs) {
-        if (qtTranslator.isEmpty() && qtTranslator.load(QStringLiteral("qt_zh_CN"), dir)) {
-            app.installTranslator(&qtTranslator);
-        }
-        if (qtBaseTranslator.isEmpty() && qtBaseTranslator.load(QStringLiteral("qtbase_zh_CN"), dir)) {
-            app.installTranslator(&qtBaseTranslator);
-        }
-    }
 
     explorerintegration::Result explorerResult;
     if (explorerShellRequest) {
@@ -144,7 +161,9 @@ int main(int argc, char* argv[])
         }
     }
 
-    const bool allowSingleInstance = apptheme::singleInstance() && !hasNewWindowOption(argc, argv);
+    const bool allowSingleInstance = apptheme::singleInstance()
+        && !hasNewWindowOption(argc, argv)
+        && !profileStartup;
     const QStringList startupArgs = filterInternalFlags(QCoreApplication::arguments().mid(1));
     if (allowSingleInstance) {
         const QString ipcMode = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
@@ -157,11 +176,17 @@ int main(int argc, char* argv[])
             return 0;
         }
     }
+    startupProfiler.markEnvReady();
 
     apptheme::applyApplicationStyle(app);
     app.setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
+    startupProfiler.markThemeReady();
 
     CompareWindow window;
+    startupProfiler.markWindowConstructed();
+
+    QTranslator qtTranslator;
+    QTranslator qtBaseTranslator;
     SingleInstanceIpc singleInstanceIpc(&window);
     const auto syncSingleInstance = [&singleInstanceIpc]() {
         if (apptheme::singleInstance()) {
@@ -170,29 +195,46 @@ int main(int argc, char* argv[])
             singleInstanceIpc.stopListening();
         }
     };
-    syncSingleInstance();
-    QObject::connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged,
-                     &singleInstanceIpc, syncSingleInstance);
-    QObject::connect(&singleInstanceIpc, &SingleInstanceIpc::requestReceived,
-                     &window, [&window](const QString& mode, const QStringList& args) {
-        if (window.isMinimized()) {
-            window.showNormal();
+
+    startupProfiler.attachToWindow(&window, [&]() {
+        const QStringList transDirs = {
+            QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
+            QLibraryInfo::path(QLibraryInfo::TranslationsPath)
+        };
+        for (const QString& dir : transDirs) {
+            if (qtTranslator.isEmpty() && qtTranslator.load(QStringLiteral("qt_zh_CN"), dir)) {
+                app.installTranslator(&qtTranslator);
+            }
+            if (qtBaseTranslator.isEmpty() && qtBaseTranslator.load(QStringLiteral("qtbase_zh_CN"), dir)) {
+                app.installTranslator(&qtBaseTranslator);
+            }
         }
-        window.raise();
-        window.activateWindow();
-        if (mode == QLatin1String("explorer")) {
-            window.openExplorerComparison(args);
-        } else if (!args.isEmpty()) {
-            window.openStartupArguments(args);
-        }
+        syncSingleInstance();
+        QObject::connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged,
+                         &singleInstanceIpc, syncSingleInstance);
+        QObject::connect(&singleInstanceIpc, &SingleInstanceIpc::requestReceived,
+                         &window, [&window](const QString& mode, const QStringList& args) {
+            if (window.isMinimized()) {
+                window.showNormal();
+            }
+            window.raise();
+            window.activateWindow();
+            if (mode == QLatin1String("explorer")) {
+                window.openExplorerComparison(args);
+            } else if (!args.isEmpty()) {
+                window.openStartupArguments(args);
+            }
+        });
+        window.runPostFirstFrameInit();
     });
 
     window.show();
     if (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare) {
         window.openExplorerComparison(explorerResult.comparisonPaths);
-    } else {
+    } else if (!startupArgs.isEmpty() || apptheme::startupPage() != QLatin1String("workbench")) {
         window.openStartupArguments(startupArgs);
     }
+    startupProfiler.markShowIssued();
 
     return app.exec();
 }

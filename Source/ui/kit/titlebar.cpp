@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 
+#include <QApplication>
 #include <QEnterEvent>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -187,7 +188,10 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
 
     brandIcon_->setObjectName(QStringLiteral("titleBrandIcon"));
     brandIcon_->setFixedSize(18, 18);
-    brandIcon_->setPixmap(QIcon(QStringLiteral(":/app/app_icon.ico")).pixmap(18, 18));
+    const QIcon appIcon = (qApp && !qApp->windowIcon().isNull())
+        ? qApp->windowIcon()
+        : QIcon(QStringLiteral(":/app/app_icon.ico"));
+    brandIcon_->setPixmap(appIcon.pixmap(18, 18));
     brandIcon_->setScaledContents(true);
     brandIcon_->setAttribute(Qt::WA_TransparentForMouseEvents);
 

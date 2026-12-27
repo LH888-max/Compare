@@ -64,7 +64,10 @@ IWorkflowPage* workflowContract(QWidget* page)
 
 } // namespace
 
-QVariantList CompareWindow::savedSessionEntries() const { return store_->savedSessionEntries(); }
+QVariantList CompareWindow::savedSessionEntries(bool allowDiskRead) const
+{
+    return store_->savedSessionEntries(allowDiskRead);
+}
 QVariantList CompareWindow::savedEntries() const { return store_->savedEntries(); }
 bool CompareWindow::isDarkTheme() const { return apptheme::isDark(); }
 QString CompareWindow::themeMode() const { return apptheme::modeKey(apptheme::currentMode()); }
@@ -432,6 +435,9 @@ void CompareWindow::showEvent(QShowEvent* event)
     QMainWindow::showEvent(event);
     ensureNativeFrame();
     if (titleBar_) titleBar_->setMaximized(isMaximized());
+    if (!postFirstFrameDone_) {
+        QTimer::singleShot(0, this, &CompareWindow::runPostFirstFrameInit);
+    }
 }
 
 void CompareWindow::scheduleExternalFileSnapshot(const QString& sessionId)

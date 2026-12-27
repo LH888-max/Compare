@@ -456,7 +456,7 @@ QVariantMap TabSessionStore::workflowSessionEntry(
     return entry;
 }
 
-QVariantList TabSessionStore::savedSessionEntries() const
+QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
 {
     QVariantList entries;
     const QStringList paths = rememberedSessionPaths();
@@ -465,12 +465,45 @@ QVariantList TabSessionStore::savedSessionEntries() const
         const QString rawFolder = settingsstore::readSavedSessionFolder(path);
         const QString folder = rawFolder.isEmpty() ? QString::fromUtf8("默认") : rawFolder;
         const bool pinned = settingsstore::readSavedSessionPinned(path);
+
+        auto cacheIt = sessionMetaCache_.find(path);
+        if (!allowDiskRead) {
+            QVariantMap entry;
+            if (cacheIt != sessionMetaCache_.end()) {
+                const CachedSessionMeta& meta = cacheIt.value();
+                entry.insert(QStringLiteral("title"), meta.title);
+                entry.insert(QStringLiteral("subtitle"), meta.subtitle);
+                if (meta.valid) {
+                    entry.insert(QStringLiteral("leftPath"), meta.leftPath);
+                    entry.insert(QStringLiteral("rightPath"), meta.rightPath);
+                }
+                entry.insert(QStringLiteral("type"), meta.type);
+                entry.insert(QStringLiteral("available"), meta.valid);
+                entry.insert(QStringLiteral("locked"), meta.locked);
+            } else {
+                const QFileInfo nameOnly(path);
+                const QString fallbackTitle = nameOnly.completeBaseName().isEmpty()
+                    ? nameOnly.fileName() : nameOnly.completeBaseName();
+                entry.insert(QStringLiteral("title"), fallbackTitle.isEmpty() ? path : fallbackTitle);
+                entry.insert(QStringLiteral("subtitle"), text("正在后台读取会话信息…"));
+                entry.insert(QStringLiteral("type"), text("会话"));
+                entry.insert(QStringLiteral("available"), true);
+                entry.insert(QStringLiteral("locked"), false);
+                entry.insert(QStringLiteral("pendingMeta"), true);
+            }
+            entry.insert(QStringLiteral("path"), path);
+            entry.insert(QStringLiteral("sourceIndex"), index);
+            entry.insert(QStringLiteral("folder"), folder);
+            entry.insert(QStringLiteral("pinned"), pinned);
+            entries.append(entry);
+            continue;
+        }
+
         const QFileInfo info(path);
         const bool exists = info.exists() && info.isFile();
         const qint64 mtimeMs = exists ? info.lastModified().toMSecsSinceEpoch() : -1;
         const qint64 fileSize = exists ? info.size() : -1;
 
-        auto cacheIt = sessionMetaCache_.find(path);
         if (cacheIt == sessionMetaCache_.end()
             || cacheIt->mtimeMs != mtimeMs
             || cacheIt->fileSize != fileSize) {

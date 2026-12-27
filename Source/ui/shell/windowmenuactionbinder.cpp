@@ -87,8 +87,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     binaryCompareAction_ = new QAction(text("二进制比较"), owner_);
     folderCompareAction_ = new QAction(text("比较文件夹"), owner_);
     textCompareAction_ = new QAction(text("比较文本"), owner_);
-    clipboardCompareAction_ = new QAction(apptheme::icon(apptheme::IconId::Clipboard),
-                                          text("剪贴板比较"), owner_);
+    clipboardCompareAction_ = new QAction(text("剪贴板比较"), owner_);
     textMergeAction_ = new QAction(text("三方合并文本"), owner_);
     folderMergeAction_ = new QAction(text("三方合并文件夹"), owner_);
     imageCompareAction_ = new QAction(text("比较图像"), owner_);
@@ -105,9 +104,9 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     copyRightNextAction_ = new QAction(text("复制到右侧并打开下一差异文件"), owner_);
     copyLeftNextAction_ = new QAction(text("复制到左侧并打开下一差异文件"), owner_);
 
-    QAction* helpAction = new QAction(apptheme::icon(apptheme::IconId::Help), text("使用帮助"), owner_);
-    QAction* aboutAction = new QAction(apptheme::icon(apptheme::IconId::Info), text("关于 Compare"), owner_);
-    QAction* settingsAction = new QAction(apptheme::icon(apptheme::IconId::Settings), text("设置"), owner_);
+    QAction* helpAction = new QAction(text("使用帮助"), owner_);
+    QAction* aboutAction = new QAction(text("关于 Compare"), owner_);
+    QAction* settingsAction = new QAction(text("设置"), owner_);
     helpAction_ = helpAction;
     aboutAction_ = aboutAction;
     settingsAction_ = settingsAction;
@@ -156,7 +155,6 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     describeAction(saveSessionAction_, QStringLiteral("saveSessionAction"), text("保存当前会话，便于以后继续载入。"));
     describeAction(saveSessionAsAction_, QStringLiteral("saveSessionAsAction"), text("把当前会话另存为新的会话文件。"));
     describeAction(exportScriptAction_, QStringLiteral("exportScriptAction"), text("将当前比较会话导出为可由命令行自动执行的 @script.txt 脚本。"));
-    exportScriptAction_->setIcon(apptheme::icon(apptheme::IconId::File));
     exportScriptAction_->setEnabled(false);
     describeAction(loadSessionAction_, QStringLiteral("loadSessionAction"), text("载入已有 Compare 会话文件。"));
     describeAction(lockSessionAction_, QStringLiteral("lockSessionAction"), text("锁定或解锁当前会话，避免误改参数。"));
@@ -188,11 +186,6 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
         act->setEnabled(false);
         act->setVisible(false);
     }
-    nextFileAction_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
-    prevFileAction_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
-    parentDirAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
-    copyRightNextAction_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
-    copyLeftNextAction_->setIcon(apptheme::icon(apptheme::IconId::CopyLeft));
 
     updateFormatActions();
     lockSessionAction_->setCheckable(true);
@@ -209,24 +202,6 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     mediaCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+M")));
     registryCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+R")));
 
-    saveSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
-    saveSessionAsAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
-    loadSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
-    saveWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
-    loadWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
-    viewRecompareAction_->setIcon(apptheme::icon(apptheme::IconId::Reload));
-    binaryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::Binary));
-    folderCompareAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
-    textCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TextCompare));
-    textMergeAction_->setIcon(apptheme::icon(apptheme::IconId::TextMerge));
-    folderMergeAction_->setIcon(apptheme::icon(apptheme::IconId::FolderMerge));
-    imageCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ImageCompare));
-    archiveCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ArchiveCompare));
-    tableCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TableCompare));
-    executableCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ExecutableCompare));
-    mediaCompareAction_->setIcon(apptheme::icon(apptheme::IconId::MediaCompare));
-    registryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::RegistryCompare));
-
     owner_->menuBar()->setObjectName(QStringLiteral("unusedNativeMenuBar"));
     owner_->menuBar()->hide();
     owner_->menuBar()->setMaximumHeight(0);
@@ -237,7 +212,8 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
 
     QMenu* sessionMenu = new QMenu(text("会话"), owner_);
     sessionMenu->setObjectName(QStringLiteral("sessionMenu"));
-    newSessionMenu_ = sessionMenu->addMenu(apptheme::icon(apptheme::IconId::Plus), text("新建会话"));
+    newSessionMenu_ = sessionMenu->addMenu(text("新建会话"));
+    connect(newSessionMenu_, &QMenu::aboutToShow, owner_, [this]() { ensureMenuIconsLoaded(); });
     newSessionMenu_->setObjectName(QStringLiteral("newSessionMenu"));
     newSessionMenu_->menuAction()->setObjectName(QStringLiteral("newSessionRootAction"));
     newSessionMenu_->menuAction()->setToolTip(text("按比较类型新建会话，入口与成熟比较工具习惯保持一致。"));
@@ -278,12 +254,10 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     saveSessionDefaultAction_ = new QAction(text("将当前规则设为新建默认值"), owner_);
     describeAction(saveSessionDefaultAction_, QStringLiteral("saveSessionDefaultAction"),
                    text("把当前工作流页面的对比规则保存为新建会话默认模板（不包含具体文件路径）。"));
-    saveSessionDefaultAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
     saveSessionDefaultAction_->setEnabled(false);
     resetSessionDefaultAction_ = new QAction(text("恢复当前类型新建默认值"), owner_);
     describeAction(resetSessionDefaultAction_, QStringLiteral("resetSessionDefaultAction"),
                    text("清除当前工作流类型的自定义默认模板，恢复内置出厂规则。"));
-    resetSessionDefaultAction_->setIcon(apptheme::icon(apptheme::IconId::Reset));
     resetSessionDefaultAction_->setEnabled(false);
     sessionMenu->addAction(saveSessionDefaultAction_);
     sessionMenu->addAction(resetSessionDefaultAction_);
@@ -320,7 +294,6 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     appMenus_.settings = settingsAction;
     appMenus_.help = {helpAction, aboutAction};
     workbenchAction_->setObjectName(text("workbenchAction"));
-    workbenchAction_->setIcon(apptheme::icon(apptheme::IconId::Home));
 
     connect(nextFileAction_, &QAction::triggered, owner_, [this]() { if (callbacks_.stepChildFile) callbacks_.stepChildFile(1); });
     connect(prevFileAction_, &QAction::triggered, owner_, [this]() { if (callbacks_.stepChildFile) callbacks_.stepChildFile(-1); });
@@ -369,6 +342,45 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     });
 }
 
+void WindowMenuActionBinder::ensureMenuIconsLoaded()
+{
+    if (menuIconsLoaded_) {
+        return;
+    }
+    menuIconsLoaded_ = true;
+    if (clipboardCompareAction_) clipboardCompareAction_->setIcon(apptheme::icon(apptheme::IconId::Clipboard));
+    if (helpAction_) helpAction_->setIcon(apptheme::icon(apptheme::IconId::Help));
+    if (aboutAction_) aboutAction_->setIcon(apptheme::icon(apptheme::IconId::Info));
+    if (settingsAction_) settingsAction_->setIcon(apptheme::icon(apptheme::IconId::Settings));
+    if (exportScriptAction_) exportScriptAction_->setIcon(apptheme::icon(apptheme::IconId::File));
+    if (nextFileAction_) nextFileAction_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    if (prevFileAction_) prevFileAction_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    if (parentDirAction_) parentDirAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
+    if (copyRightNextAction_) copyRightNextAction_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
+    if (copyLeftNextAction_) copyLeftNextAction_->setIcon(apptheme::icon(apptheme::IconId::CopyLeft));
+    if (saveSessionAction_) saveSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    if (saveSessionAsAction_) saveSessionAsAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    if (loadSessionAction_) loadSessionAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    if (saveWorkspaceAction_) saveWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    if (loadWorkspaceAction_) loadWorkspaceAction_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    if (viewRecompareAction_) viewRecompareAction_->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    if (binaryCompareAction_) binaryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::Binary));
+    if (folderCompareAction_) folderCompareAction_->setIcon(apptheme::icon(apptheme::IconId::FolderCompare));
+    if (textCompareAction_) textCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TextCompare));
+    if (textMergeAction_) textMergeAction_->setIcon(apptheme::icon(apptheme::IconId::TextMerge));
+    if (folderMergeAction_) folderMergeAction_->setIcon(apptheme::icon(apptheme::IconId::FolderMerge));
+    if (imageCompareAction_) imageCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ImageCompare));
+    if (archiveCompareAction_) archiveCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ArchiveCompare));
+    if (tableCompareAction_) tableCompareAction_->setIcon(apptheme::icon(apptheme::IconId::TableCompare));
+    if (executableCompareAction_) executableCompareAction_->setIcon(apptheme::icon(apptheme::IconId::ExecutableCompare));
+    if (mediaCompareAction_) mediaCompareAction_->setIcon(apptheme::icon(apptheme::IconId::MediaCompare));
+    if (registryCompareAction_) registryCompareAction_->setIcon(apptheme::icon(apptheme::IconId::RegistryCompare));
+    if (newSessionMenu_) newSessionMenu_->setIcon(apptheme::icon(apptheme::IconId::Plus));
+    if (saveSessionDefaultAction_) saveSessionDefaultAction_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    if (resetSessionDefaultAction_) resetSessionDefaultAction_->setIcon(apptheme::icon(apptheme::IconId::Reset));
+    if (workbenchAction_) workbenchAction_->setIcon(apptheme::icon(apptheme::IconId::Home));
+}
+
 void WindowMenuActionBinder::bindTitleBarMenus(TitleBar* titleBar)
 {
     if (!titleBar || !owner_) return;
@@ -376,6 +388,7 @@ void WindowMenuActionBinder::bindTitleBarMenus(TitleBar* titleBar)
     mainMenuPopup_ = new QMenu(owner_);
     mainMenuPopup_->setObjectName(QStringLiteral("mainMenuPopup"));
     connect(mainMenuPopup_, &QMenu::aboutToShow, owner_, [this]() {
+        ensureMenuIconsLoaded();
         const QList<QAction*> old = mainMenuPopup_->actions();
         for (QAction* a : old) mainMenuPopup_->removeAction(a);
         for (QAction* sep : std::as_const(homeMenuSeparators_)) {
