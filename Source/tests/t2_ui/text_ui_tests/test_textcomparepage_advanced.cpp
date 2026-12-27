@@ -433,13 +433,25 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             app.processEvents();
             auto* mToggle = mDlg.findChild<QToolButton*>(QStringLiteral("textStructuredTreeToggle"));
             auto* docCombo = mDlg.findChild<QComboBox*>(QStringLiteral("structuredYamlDocCombo"));
+            auto* allDocsBtn = mDlg.findChild<QToolButton*>(QStringLiteral("structuredYamlAllDocsBtn"));
             auto* mNext = mDlg.findChild<QToolButton*>(QStringLiteral("structuredNextDiffBtn"));
             auto* mMerge = mDlg.findChild<QToolButton*>(QStringLiteral("structuredMergeL2RBtn"));
             if (mToggle && docCombo && mNext && mMerge) {
                 mToggle->click();
                 app.processEvents();
-                failures += !require(docCombo->isVisible() && docCombo->count() == 2,
-                                     "Multi-doc YAML must display slot combo with 2 documents");
+                failures += !require(docCombo->isVisible() && docCombo->count() == 2
+                                         && allDocsBtn && allDocsBtn->isVisible(),
+                                     "Multi-doc YAML must display slot combo with 2 documents and All-Docs toggle");
+                if (allDocsBtn) {
+                    allDocsBtn->click();
+                    app.processEvents();
+                    auto* mPanel = mDlg.findChild<StructuredTreePanel*>();
+                    failures += !require(mPanel && mPanel->isLoaded() && mPanel->activeYamlDocIndex() == -1
+                                             && mPanel->totalLeafDiffs() >= 1,
+                                         "All-Docs toggle must load full multi-doc YAML semantic tree");
+                    allDocsBtn->click();
+                    app.processEvents();
+                }
                 docCombo->setCurrentIndex(1);
                 app.processEvents();
                 mNext->click();

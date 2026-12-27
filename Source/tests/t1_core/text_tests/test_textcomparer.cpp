@@ -1461,12 +1461,17 @@ int main(int argc, char* argv[])
                         == QStringLiteral("$['a.b']"),
                     "JSON serializer must preserve lossless bigint lexeme and quote dotted keys in JSONPath");
 
-                // v7.0.0-4 regressions: YAML multi-doc/alias-bomb/unparsed-line, TOML nested [[arr]], XML comments
+                // v7.0.0-4 / v8.0.0 Batch 2: multi-doc YAML parses into distinct document nodes (never silently merged)
                 semantic::Document yMulti;
+                QString yMultiSer;
                 failures += !require(
-                    !semantic::parseDocument(QStringLiteral("a: 1\n---\nb: 2\n"),
-                                             textcompare::StructuredFormat::Yaml, &yMulti),
-                    "Multi-document YAML must be rejected rather than silently merged");
+                    semantic::parseDocument(QStringLiteral("a: 1\n---\nb: 2\n"),
+                                            textcompare::StructuredFormat::Yaml, &yMulti)
+                        && yMulti.ok && yMulti.isMultiDocYaml
+                        && yMulti.root.kind == semantic::Node::Array && yMulti.root.children.size() == 2
+                        && semantic::serializeDocument(yMulti, &yMultiSer)
+                        && yMultiSer.contains(QStringLiteral("---\n")),
+                    "Multi-document YAML must parse into distinct document nodes rather than silently merging");
                 semantic::Document yBomb;
                 const QString yamlBomb = QStringLiteral(
                     "a: &a [1, 2]\n"

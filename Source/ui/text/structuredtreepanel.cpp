@@ -77,6 +77,22 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     });
     tb->addWidget(yamlDocCombo_);
 
+    yamlAllDocsBtn_ = new QToolButton(toolbar);
+    yamlAllDocsBtn_->setObjectName(QStringLiteral("structuredYamlAllDocsBtn"));
+    yamlAllDocsBtn_->setText(zh("全部文档"));
+    yamlAllDocsBtn_->setToolTip(zh("在整棵树中总览并合并全部 --- 多文档 YAML"));
+    yamlAllDocsBtn_->setCheckable(true);
+    yamlAllDocsBtn_->setAutoRaise(true);
+    yamlAllDocsBtn_->hide();
+    connect(yamlAllDocsBtn_, &QToolButton::toggled, this, [this](bool checked) {
+        if (checked) {
+            selectYamlDoc(-1);
+        } else if (activeYamlDocIdx_ < 0) {
+            selectYamlDoc(yamlDocCombo_ ? qMax(0, yamlDocCombo_->currentIndex()) : 0);
+        }
+    });
+    tb->addWidget(yamlAllDocsBtn_);
+
     summaryLabel_ = new QLabel(zh("未加载"), toolbar);
     summaryLabel_->setObjectName(QStringLiteral("structuredTreeSummary"));
     tb->addWidget(summaryLabel_);
@@ -287,6 +303,11 @@ void StructuredTreePanel::updateYamlDocCombo()
     const bool multi = leftYamlMulti_ || rightYamlMulti_;
     if (!multi || format_ != textcompare::StructuredFormat::Yaml) {
         yamlDocCombo_->hide();
+        if (yamlAllDocsBtn_) {
+            QSignalBlocker b2(yamlAllDocsBtn_);
+            yamlAllDocsBtn_->setChecked(false);
+            yamlAllDocsBtn_->hide();
+        }
         return;
     }
     const int count = qMax(leftYamlSlices_.size(), rightYamlSlices_.size());
@@ -305,15 +326,20 @@ void StructuredTreePanel::updateYamlDocCombo()
         else if (!hasL && hasR) label += zh(" (仅右)");
         yamlDocCombo_->addItem(label);
     }
-    yamlDocCombo_->setCurrentIndex(qBound(0, activeYamlDocIdx_, qMax(0, count - 1)));
+    yamlDocCombo_->setCurrentIndex(qBound(0, activeYamlDocIdx_ < 0 ? 0 : activeYamlDocIdx_, qMax(0, count - 1)));
     yamlDocCombo_->show();
+    if (yamlAllDocsBtn_) {
+        QSignalBlocker b2(yamlAllDocsBtn_);
+        yamlAllDocsBtn_->setChecked(activeYamlDocIdx_ < 0);
+        yamlAllDocsBtn_->show();
+    }
 }
 
 void StructuredTreePanel::commitActiveYamlSlot(bool rightSide)
 {
     auto& slices = rightSide ? rightYamlSlices_ : leftYamlSlices_;
     const bool anyMulti = (leftYamlMulti_ || rightYamlMulti_);
-    if (!anyMulti || format_ != textcompare::StructuredFormat::Yaml || activeYamlDocIdx_ < 0) {
+    if (!anyMulti || format_ != textcompare::StructuredFormat::Yaml) {
         return;
     }
     const QString& origSlotText = rightSide ? origRightText_ : origLeftText_;
@@ -327,6 +353,16 @@ void StructuredTreePanel::commitActiveYamlSlot(bool rightSide)
     }
     QString updated;
     if (!semantic::patchDocumentText(origSlotText, origSlotDoc, curDoc, &updated)) {
+        return;
+    }
+    if (activeYamlDocIdx_ < 0) {
+        QVector<semantic::YamlDocSlice> resplit;
+        if (semantic::splitYamlDocuments(updated, &resplit) && !resplit.isEmpty()) {
+            slices = std::move(resplit);
+            if (rightSide) rightYamlMulti_ = (slices.size() > 1);
+            else leftYamlMulti_ = (slices.size() > 1);
+            updateYamlDocCombo();
+        }
         return;
     }
     if (updated.endsWith(QStringLiteral("\r\n"))) updated.chop(2);
@@ -349,12 +385,12 @@ void StructuredTreePanel::commitActiveYamlSlot(bool rightSide)
 
 bool StructuredTreePanel::loadActiveYamlSlot()
 {
-    const QString leftSlot = (activeYamlDocIdx_ < leftYamlSlices_.size())
-        ? leftYamlSlices_.at(activeYamlDocIdx_).rawText
-        : QString();
-    const QString rightSlot = (activeYamlDocIdx_ < rightYamlSlices_.size())
-        ? rightYamlSlices_.at(activeYamlDocIdx_).rawText
-        : QString();
+    const QString leftSlot = (activeYamlDocIdx_ < 0)
+        ? semantic::joinYamlDocumentSlices(leftYamlSlices_)
+        : ((activeYamlDocIdx_ < leftYamlSlices_.size()) ? leftYamlSlices_.at(activeYamlDocIdx_).rawText : QString());
+    const QString rightSlot = (activeYamlDocIdx_ < 0)
+        ? semantic::joinYamlDocumentSlices(rightYamlSlices_)
+        : ((activeYamlDocIdx_ < rightYamlSlices_.size()) ? rightYamlSlices_.at(activeYamlDocIdx_).rawText : QString());
     origLeftText_ = leftSlot;
     origRightText_ = rightSlot;
     undoStack_.clear();
@@ -363,23 +399,31 @@ bool StructuredTreePanel::loadActiveYamlSlot()
     diffResult_ = semantic::DiffResult();
     diffPaths_.clear();
 
+    auto makeEmptyYamlDoc = []() {
+        semantic::Document d;
+        d.format = textcompare::StructuredFormat::Yaml;
+        d.ok = true;
+        d.root.kind = semantic::Node::Object;
+        return d;
+    };
     const bool okL = leftSlot.trimmed().isEmpty()
-        ? (leftDoc_ = semantic::Document{textcompare::StructuredFormat::Yaml, true, QString(),
-                                         semantic::Node{semantic::Node::Object}, false, QString(), false}, true)
+        ? (leftDoc_ = makeEmptyYamlDoc(), true)
         : semantic::parseDocument(leftSlot, format_, &leftDoc_);
     const bool okR = rightSlot.trimmed().isEmpty()
-        ? (rightDoc_ = semantic::Document{textcompare::StructuredFormat::Yaml, true, QString(),
-                                          semantic::Node{semantic::Node::Object}, false, QString(), false}, true)
+        ? (rightDoc_ = makeEmptyYamlDoc(), true)
         : semantic::parseDocument(rightSlot, format_, &rightDoc_);
     origLeftDoc_ = leftDoc_;
     origRightDoc_ = rightDoc_;
 
     if (!okL || !okR) {
         QString msg;
-        if (!okL) msg = zh("左侧文档 %1 解析失败：%2").arg(activeYamlDocIdx_ + 1).arg(leftDoc_.error);
+        const QString slotLabel = (activeYamlDocIdx_ < 0)
+            ? zh("多文档 YAML")
+            : zh("文档 %1").arg(activeYamlDocIdx_ + 1);
+        if (!okL) msg = zh("左侧%1解析失败：%2").arg(slotLabel, leftDoc_.error);
         if (!okR) {
             if (!msg.isEmpty()) msg.append(zh("；"));
-            msg.append(zh("右侧文档 %1 解析失败：%2").arg(activeYamlDocIdx_ + 1).arg(rightDoc_.error));
+            msg.append(zh("右侧%1解析失败：%2").arg(slotLabel, rightDoc_.error));
         }
         errorBanner_->setText(msg);
         errorBanner_->show();
@@ -399,17 +443,23 @@ bool StructuredTreePanel::selectYamlDoc(int index)
         return false;
     }
     const int count = qMax(leftYamlSlices_.size(), rightYamlSlices_.size());
-    if (index < 0 || index >= count || index == activeYamlDocIdx_) return false;
+    if (index < -1 || index >= count || index == activeYamlDocIdx_) return false;
 
     if (leftDirty_) commitActiveYamlSlot(false);
     if (rightDirty_) commitActiveYamlSlot(true);
     activeYamlDocIdx_ = index;
-    if (yamlDocCombo_ && yamlDocCombo_->currentIndex() != index) {
+    if (yamlDocCombo_ && index >= 0 && yamlDocCombo_->currentIndex() != index) {
         QSignalBlocker b(yamlDocCombo_);
         yamlDocCombo_->setCurrentIndex(index);
     }
+    if (yamlAllDocsBtn_) {
+        QSignalBlocker b2(yamlAllDocsBtn_);
+        yamlAllDocsBtn_->setChecked(index < 0);
+    }
     const bool ok = loadActiveYamlSlot();
-    emit statusMessage(zh("已切换到 YAML %1 / %2").arg(index + 1).arg(count));
+    emit statusMessage(index < 0
+        ? zh("已切换到多文档 YAML 全部文档总览树（共 %1 份）").arg(count)
+        : zh("已切换到 YAML %1 / %2").arg(index + 1).arg(count));
     return ok;
 }
 
@@ -459,6 +509,7 @@ bool StructuredTreePanel::loadTexts(const QString& leftText,
         leftYamlMulti_ = (leftYamlSlices_.size() > 1);
         rightYamlMulti_ = (rightYamlSlices_.size() > 1);
         if (leftYamlMulti_ || rightYamlMulti_) {
+            activeYamlDocIdx_ = 0;
             updateYamlDocCombo();
             const bool ok = loadActiveYamlSlot();
             emit dirtyChanged(false, false);
@@ -572,6 +623,10 @@ bool StructuredTreePanel::buildSideOutput(bool rightSide,
     if (usedFallback) *usedFallback = fallback;
 
     if (format_ == textcompare::StructuredFormat::Yaml && (leftYamlMulti_ || rightYamlMulti_)) {
+        if (activeYamlDocIdx_ < 0) {
+            *out = std::move(slotOut);
+            return true;
+        }
         const auto& slices = rightSide ? rightYamlSlices_ : leftYamlSlices_;
         if (slices.isEmpty()) {
             *out = slotOut;

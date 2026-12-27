@@ -107,6 +107,53 @@ int runTextMergeCommand(const QCommandLineParser& parser,
             text("文本合并不接受 --report、--all-differences、--continue-after-limit 或 --segment-kib。"),
             output, errorOutput);
     }
+    const QString outputPath = parser.value(QStringLiteral("merge-output"));
+    bool structuredOk = true;
+    const textcompare::StructuredFormat structuredFmt =
+        textcompare::parseStructuredFormat(parser.value(QStringLiteral("structured")), &structuredOk);
+    if (!structuredOk) {
+        return invocationError(
+            text("--structured 仅支持 none、auto、json、yaml、toml、xml 或 ini。"),
+            output, errorOutput);
+    }
+    QString structuredFallbackNotice;
+    if (structuredFmt != textcompare::StructuredFormat::None) {
+        textcompare::StructuredFormat resolvedFmt = structuredFmt;
+        if (resolvedFmt == textcompare::StructuredFormat::Auto) {
+            resolvedFmt = textcompare::detectStructuredFormat(positional.at(1));
+            if (resolvedFmt == textcompare::StructuredFormat::None) {
+                resolvedFmt = textcompare::detectStructuredFormat(positional.at(2));
+            }
+            if (resolvedFmt == textcompare::StructuredFormat::None) {
+                resolvedFmt = textcompare::detectStructuredFormat(positional.at(0));
+            }
+        }
+        if (resolvedFmt != textcompare::StructuredFormat::None) {
+            semantic::StructuredMergeOptions smOpts;
+            smOpts.format = resolvedFmt;
+            const semantic::StructuredMergeResult smRes = semantic::mergeFilesThreeWay(
+                positional.at(0), positional.at(1), positional.at(2), smOpts);
+            if (smRes.ok) {
+                QString saveError;
+                const QByteArray encodedOut = textcodec::encodeText(
+                    smRes.mergedText,
+                    smRes.detectedEncoding,
+                    smRes.detectedBom,
+                    smRes.detectedLineEnding);
+                if (!checkOutput(QFileInfo(outputPath), positional, &saveError)
+                    || !textmerge::saveMergedText(outputPath, encodedOut, &saveError)) {
+                    return invocationError(saveError, output, errorOutput);
+                }
+                writeJson(output, structuredMergeResultJson(smRes, outputPath));
+                return smRes.clean ? EqualExit : DifferentExit;
+            }
+            if (structuredFmt != textcompare::StructuredFormat::Auto) {
+                writeJson(output, structuredMergeResultJson(smRes, outputPath));
+                return ErrorExit;
+            }
+            structuredFallbackNotice = text("结构化解析未通过，已安全回退为行级三方合并：") + smRes.error;
+        }
+    }
     textmerge::TextMergeOptions mergeOptions;
     mergeOptions.ignoreWhitespace = parser.isSet(QStringLiteral("ignore-whitespace"));
     mergeOptions.ignoreCase = parser.isSet(QStringLiteral("ignore-case"));
@@ -165,7 +212,6 @@ int runTextMergeCommand(const QCommandLineParser& parser,
                 }
             });
     }
-    const QString outputPath = parser.value(QStringLiteral("merge-output"));
     if (mergeResult.ok) {
         QString saveError;
         const QByteArray encodedOut = textcodec::encodeText(
@@ -178,7 +224,12 @@ int runTextMergeCommand(const QCommandLineParser& parser,
             return invocationError(saveError, output, errorOutput);
         }
     }
-    writeJson(output, textMergeResultJson(mergeResult, outputPath));
+    QJsonObject resJson = textMergeResultJson(mergeResult, outputPath);
+    if (!structuredFallbackNotice.isEmpty()) {
+        resJson.insert(QStringLiteral("structuredFallback"), true);
+        resJson.insert(QStringLiteral("notice"), structuredFallbackNotice);
+    }
+    writeJson(output, resJson);
     if (mergeResult.canceled) return CanceledExit;
     if (!mergeResult.ok) return ErrorExit;
     return mergeResult.clean ? EqualExit : DifferentExit;

@@ -1,4 +1,5 @@
 #include "textmergepage.h"
+#include "structuredmergepanel.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 #include "bfc_ui_test_support.h"
@@ -1098,6 +1099,60 @@ int main(int argc, char* argv[])
                                      "merge restoreState must restore minimap toggle");
             }
             smDlg.hide();
+        }
+
+        // 9. v8.0.0 Batch 2: Structured 3-way tree merge UI panel (key-order immunity, node adoption, undo/redo, atomic save)
+        {
+            const QString sjB = directory.filePath(QStringLiteral("ui-sm-base.json"));
+            const QString sjL = directory.filePath(QStringLiteral("ui-sm-left.json"));
+            const QString sjR = directory.filePath(QStringLiteral("ui-sm-right.json"));
+            const QString sjOut = directory.filePath(QStringLiteral("ui-sm-out.json"));
+            failures += !require(
+                writeFile(sjB, "{\n  \"host\": \"127.0.0.1\",\n  \"port\": 8080,\n  \"title\": \"base\"\n}\n")
+                && writeFile(sjL, "{\n  \"title\": \"left-t\",\n  \"port\": 8080,\n  \"host\": \"0.0.0.0\"\n}\n")
+                && writeFile(sjR, "{\"port\":9090,\"host\":\"127.0.0.1\",\"title\":\"right-t\"}\n"),
+                "Batch 2 structured tree merge UI JSON fixtures should be written");
+            TextMergePage sjDlg(sjB, sjL, sjR);
+            sjDlg.setOutputPath(sjOut);
+            sjDlg.resize(1040, 680);
+            sjDlg.show();
+            app.processEvents();
+            timer.restart();
+            while (timer.elapsed() < 5000 && sjDlg.busy()) {
+                app.processEvents();
+                QThread::msleep(5);
+            }
+            auto* treeToggle = sjDlg.findChild<QToolButton*>(QStringLiteral("mergeStructuredTreeToggle"));
+            failures += !require(treeToggle && treeToggle->isEnabled(),
+                                 "structured tree merge toggle must be enabled for JSON inputs");
+            failures += !require(sjDlg.setStructuredTreeMode(true) && sjDlg.isStructuredTreeMode(),
+                                 "TextMergePage must switch into structured 3-way tree merge mode");
+            app.processEvents();
+            StructuredMergePanel* panel = sjDlg.structuredMergePanel();
+            failures += !require(panel && panel->isLoaded() && panel->conflictCount() == 1,
+                                 "structured tree panel must auto-merge host/port and report only 1 true conflict on $.title");
+            failures += !require(panel->selectNodeByPath(QStringLiteral("$.title"))
+                                     && panel->applyChoiceToSelected(semantic::MergeChoice::Right)
+                                     && panel->conflictCount() == 0,
+                                 "adopting Right on $.title in tree panel must resolve conflict to 0");
+            panel->undo();
+            failures += !require(panel->conflictCount() == 1,
+                                 "undo in structured merge panel must restore conflict count to 1");
+            panel->redo();
+            failures += !require(panel->conflictCount() == 0,
+                                 "redo in structured merge panel must re-resolve conflict to 0");
+            failures += !require(sjDlg.saveResult(),
+                                 "saving from structured tree merge mode must atomically write output");
+            QFile outF(sjOut);
+            const QString savedJson = outF.open(QIODevice::ReadOnly) ? QString::fromUtf8(outF.readAll()) : QString();
+            semantic::Document parsedSaved;
+            failures += !require(semantic::parseDocument(savedJson, textcompare::StructuredFormat::Json, &parsedSaved)
+                                     && parsedSaved.ok
+                                     && savedJson.contains(QStringLiteral("0.0.0.0"))
+                                     && savedJson.contains(QStringLiteral("9090"))
+                                     && savedJson.contains(QStringLiteral("right-t")),
+                                 "saved JSON from structured tree merge must parse cleanly with all auto-merges and resolved conflict");
+            sjDlg.hide();
         }
     }
 

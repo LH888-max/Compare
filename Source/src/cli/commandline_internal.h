@@ -9,6 +9,7 @@
 #include "imagecomparer.h"
 #include "mediacomparer.h"
 #include "registrycomparer.h"
+#include "structured_merge.h"
 #include "tablecomparer.h"
 #include "textcomparer.h"
 #include "textmerger.h"
@@ -53,6 +54,8 @@ QJsonObject resultJson(const bincompare::CompareResult& result);
 QJsonObject textResultJson(const textcompare::TextCompareResult& result);
 QJsonObject textMergeResultJson(const textmerge::TextMergeResult& result,
                                 const QString& outputPath);
+QJsonObject structuredMergeResultJson(const semantic::StructuredMergeResult& result,
+                                      const QString& outputPath);
 QJsonObject tableResultJson(const tablecompare::TableCompareResult& result);
 QJsonObject executableResultJson(const executablecompare::ExecutableCompareResult& result);
 QJsonObject mediaResultJson(const mediacompare::MediaCompareResult& result);

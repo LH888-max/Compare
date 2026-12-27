@@ -134,6 +134,7 @@ private:
 
     QLabel* formatBadge_ = nullptr;
     QComboBox* yamlDocCombo_ = nullptr;
+    QToolButton* yamlAllDocsBtn_ = nullptr;
     QLabel* summaryLabel_ = nullptr;
     QLabel* errorBanner_ = nullptr;
     QToolButton* filterButtons_[5] = {};

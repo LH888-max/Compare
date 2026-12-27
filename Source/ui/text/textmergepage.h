@@ -21,6 +21,7 @@ class QPushButton;
 class QResizeEvent;
 class QSpinBox;
 class QSplitter;
+class QStackedWidget;
 class QTableView;
 class QTimer;
 class QToolButton;
@@ -31,6 +32,7 @@ class AsyncTaskHost;
 class DiffOverviewWidget;
 class EmptyStateOverlay;
 class SessionRulesDialog;
+class StructuredMergePanel;
 class MergeCodeEdit;
 class MergeConflictTableModel;
 class TextFindBar;
@@ -146,6 +148,9 @@ public:
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
     Q_INVOKABLE void runFind(bool backwards);
     Q_INVOKABLE void runReplace(bool replaceAll);
+    bool setStructuredTreeMode(bool enabled);
+    bool isStructuredTreeMode() const;
+    StructuredMergePanel* structuredMergePanel() const { return structuredMergePanel_; }
 
 signals:
     void dirtyChanged(bool dirty);
@@ -194,6 +199,8 @@ private:
     void notifyDirty();
     void notifyInputsChanged();
     void syncAnchorActions();
+    void syncStructuredTreeMergedText(const QString& mergedText, int remainingConflicts);
+    void updateStructuredTreeAvailability();
 
     std::unique_ptr<TextMergeStateController> state_;
     std::unique_ptr<TextMergeVisualController> visual_;
@@ -214,6 +221,7 @@ private:
     QCheckBox* ignoreCaseCheck_ = nullptr;
     QCheckBox* ignoreCommentsCheck_ = nullptr;
     QToolButton* rulesButton_ = nullptr;
+    QToolButton* structuredTreeButton_ = nullptr;
     QToolButton* minimapButton_ = nullptr;
     QWidget* rulesWidget_ = nullptr;
     QPushButton* mergeButton_ = nullptr;
@@ -231,6 +239,7 @@ private:
     QAction* clearAlignAction_ = nullptr;
     QAction* findAction_ = nullptr;
     QAction* replaceAction_ = nullptr;
+    QAction* structuredTreeAction_ = nullptr;
     QProgressBar* progressBar_ = nullptr;
     QLabel* statusLabel_ = nullptr;
     QLabel* mergeSummaryLabel_ = nullptr;
@@ -255,6 +264,8 @@ private:
     MergeCodeEdit* outputEdit_ = nullptr;
     QSplitter* sourceSplitter_ = nullptr;
     QSplitter* contentSplitter_ = nullptr;
+    QStackedWidget* mergeViewStack_ = nullptr;
+    StructuredMergePanel* structuredMergePanel_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
     TextMinimapWidget* outputMinimap_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;

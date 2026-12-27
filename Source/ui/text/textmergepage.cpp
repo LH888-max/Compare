@@ -1,4 +1,5 @@
 #include "textmergepage.h"
+#include "structuredmergepanel.h"
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
@@ -40,6 +41,7 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -65,13 +67,14 @@ TextMergePage::TextMergePage(const QString& basePath,
       baseEdit_(new QLineEdit(basePath, this)), leftEdit_(new QLineEdit(leftPath, this)), rightEdit_(new QLineEdit(rightPath, this)),
       baseButton_(new QPushButton(text("浏览"), this)), leftButton_(new QPushButton(text("浏览"), this)), rightButton_(new QPushButton(text("浏览"), this)),
       ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略空白差异"), this)), ignoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)), ignoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
-      rulesButton_(new QToolButton(this)), minimapButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
+      rulesButton_(new QToolButton(this)), structuredTreeButton_(new QToolButton(this)), minimapButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
       mergeButton_(new QPushButton(text("开始合并"), this)), cancelButton_(new QPushButton(text("取消"), this)), saveButton_(new QPushButton(text("保存结果"), this)),
       mergeAction_(new QAction(text("开始合并"), this)), cancelAction_(new QAction(text("取消"), this)),
       baseBrowseAction_(new QAction(text("选择基准文件..."), this)), leftBrowseAction_(new QAction(text("选择左侧文件..."), this)), rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
       saveAction_(new QAction(text("保存结果"), this)), pinLeftAction_(new QAction(text("锚定左侧当前行到基准"), this)), pinRightAction_(new QAction(text("锚定右侧当前行到基准"), this)),
       undoAlignAction_(new QAction(text("撤销手工对齐"), this)), clearAlignAction_(new QAction(text("清空手工对齐"), this)),
       findAction_(new QAction(text("查找..."), this)), replaceAction_(new QAction(text("替换..."), this)),
+      structuredTreeAction_(new QAction(text("结构化树合并视图"), this)),
       mergeSummaryLabel_(new QLabel(this)), syncScrollCheck_(new ToggleSwitch(text("同步滚动"), this)),
       conflictActionsWidget_(new QWidget(this)), previousConflictButton_(new QPushButton(text("上一冲突"), this)), nextConflictButton_(new QPushButton(text("下一冲突"), this)),
       conflictPositionLabel_(new QLabel(text("冲突 0 / 0"), this)), useBaseButton_(new QPushButton(text("基准"), this)), useLeftButton_(new QPushButton(text("左侧"), this)),
@@ -248,6 +251,17 @@ TextMergePage::TextMergePage(const QString& basePath,
     options->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     options->addSeparator(ResponsiveCommandBar::Secondary);
     options->addButton(rulesButton_, ResponsiveCommandBar::Secondary, text("规则"));
+    structuredTreeButton_->setObjectName(QStringLiteral("mergeStructuredTreeToggle"));
+    structuredTreeButton_->setText(text("结构化树"));
+    structuredTreeButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    structuredTreeButton_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    structuredTreeButton_->setIconSize(QSize(14, 14));
+    structuredTreeButton_->setCheckable(true);
+    structuredTreeButton_->setProperty("sectionToggle", true);
+    structuredTreeButton_->setToolTip(text("切换 JSON / YAML / TOML / XML / INI 树级三方结构化语义合并视图"));
+    structuredTreeAction_->setObjectName(QStringLiteral("mergeStructuredTreeAction"));
+    structuredTreeAction_->setCheckable(true);
+    options->addButton(structuredTreeButton_, ResponsiveCommandBar::Secondary, text("结构化树"));
     minimapButton_->setObjectName(QStringLiteral("mergeMinimapToggle"));
     minimapButton_->setText(text("缩略图"));
     minimapButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
@@ -326,7 +340,13 @@ TextMergePage::TextMergePage(const QString& basePath,
     emptyOverlay_->setDescription(text("拖入左侧、基准、右侧文件（或留空基准进行两方合并），快速解决冲突并保存"));
     emptyOverlay_->setAction(text("选择左侧文件"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(mergeBody);
-    sessionContentLayout->addWidget(mergeBody, 1);
+    mergeViewStack_ = new QStackedWidget(sessionContent);
+    mergeViewStack_->setObjectName(QStringLiteral("mergeViewStack"));
+    mergeViewStack_->addWidget(mergeBody);
+    structuredMergePanel_ = new StructuredMergePanel(mergeViewStack_);
+    mergeViewStack_->addWidget(structuredMergePanel_);
+    mergeViewStack_->setCurrentIndex(0);
+    sessionContentLayout->addWidget(mergeViewStack_, 1);
 
     TextMergeVisualPanes visualPanes{
         baseEdit_, leftEdit_, rightEdit_, basePreview_, leftPreview_, rightPreview_,
@@ -389,7 +409,8 @@ TextMergePage::TextMergePage(const QString& basePath,
     shellCommands.search = {{QString(), nullptr, findAction_}, {QString(), nullptr, replaceAction_},
                             {QString(), nullptr, buttonAction(text("上一冲突"), previousConflictButton_)},
                             {QString(), nullptr, buttonAction(text("下一冲突"), nextConflictButton_)}};
-    shellCommands.tools = {{QString(), nullptr, buttonAction(text("合并规则"), rulesButton_)}};
+    shellCommands.tools = {{QString(), nullptr, buttonAction(text("合并规则"), rulesButton_)},
+                           {QString(), nullptr, structuredTreeAction_}};
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -436,6 +457,18 @@ TextMergePage::TextMergePage(const QString& basePath,
         if (visible) rulesDialog_->openRules();
         else if (rulesDialog_->isVisible()) rulesDialog_->reject();
     });
+    connect(structuredTreeButton_, &QToolButton::toggled, this, [this](bool checked) {
+        setStructuredTreeMode(checked);
+    });
+    connect(structuredTreeAction_, &QAction::toggled, this, [this](bool checked) {
+        setStructuredTreeMode(checked);
+    });
+    connect(structuredMergePanel_, &StructuredMergePanel::mergedTextChanged,
+            this, &TextMergePage::syncStructuredTreeMergedText);
+    connect(structuredMergePanel_, &StructuredMergePanel::statusMessage,
+            this, [this](const QString& msg) { statusLabel_->setText(msg); });
+    connect(structuredMergePanel_, &StructuredMergePanel::switchToTextRequested,
+            this, [this]() { setStructuredTreeMode(false); });
     if (rulesDialog_) {
         connect(rulesDialog_, &QDialog::finished, this, [this](int) {
             if (rulesButton_ && rulesButton_->isChecked()) {
@@ -527,6 +560,7 @@ TextMergePage::TextMergePage(const QString& basePath,
         previewHosts_[i] = new comparetask::AsyncTaskHost(this);
     }
     updateConflictControls();
+    updateStructuredTreeAvailability();
     loadSourcePreview(basePath, basePreview_);
     loadSourcePreview(leftPath, leftPreview_);
     loadSourcePreview(rightPath, rightPreview_);

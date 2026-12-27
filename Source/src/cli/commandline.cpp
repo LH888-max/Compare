@@ -220,7 +220,7 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
                                          text("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）、unaligned（不对齐）或 unsorted（忽略行序对齐）。"),
                                          text("模式"), QStringLiteral("standard"));
     const QCommandLineOption structuredOption(QStringLiteral("structured"),
-                                              text("文本结构化语义预处理：none、auto、json、yaml、toml、xml 或 ini。"),
+                                              text("文本比较结构化预处理或 --text-merge 树级三方结构化语义合并：none、auto、json、yaml、toml、xml 或 ini。"),
                                               text("格式"), QStringLiteral("none"));
     const QCommandLineOption skewOption(QStringLiteral("skew-tolerance"),
                                         text("文本对齐歪斜容差行数，范围 1..100000。"),

@@ -590,7 +590,23 @@ DiffResult diffDocuments(const Document& leftDoc,
     const QString rootKey = isXml ? QStringLiteral("/") : QStringLiteral("$");
     QVector<PathStep> rootSteps;
     rootSteps.append(PathStep{PathStep::Root, {}, {}, {}, {}, {}, -1});
-    res.root = diffPair(leftDoc.root, rightDoc.root, rootKey, rootPath, rootSteps, effOpts);
+    const bool multiYaml = (leftDoc.format == textcompare::StructuredFormat::Yaml)
+        && (leftDoc.isMultiDocYaml || rightDoc.isMultiDocYaml);
+    if (multiYaml) {
+        Node lWrap = leftDoc.isMultiDocYaml ? leftDoc.root : Node{Node::Array, false, false, {}, {}, {leftDoc.root}, {}, {}, {}};
+        Node rWrap = rightDoc.isMultiDocYaml ? rightDoc.root : Node{Node::Array, false, false, {}, {}, {rightDoc.root}, {}, {}, {}};
+        res.root = diffPair(lWrap, rWrap, zh("YAML 文档流"), rootPath, rootSteps, effOpts);
+        for (int i = 0; i < res.root.children.size(); ++i) {
+            const Node* lblNode = (i < lWrap.children.size())
+                ? &lWrap.children.at(i)
+                : (i < rWrap.children.size() ? &rWrap.children.at(i) : nullptr);
+            if (lblNode) {
+                res.root.children[i].key = yamlDocNodeDisplayKey(*lblNode, i);
+            }
+        }
+    } else {
+        res.root = diffPair(leftDoc.root, rightDoc.root, rootKey, rootPath, rootSteps, effOpts);
+    }
     tallyStatus(&res.root, &res);
     res.ok = true;
     return res;

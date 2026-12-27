@@ -308,7 +308,9 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
             if (callbacks_.openSession) callbacks_.openSession(workflowid::id(workflowid::kTextMerge));
             QWidget* cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(cur)) {
-                merge->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
+                merge->startWorkflowThreeWayMerge(
+                    basePath, leftPath, rightPath, outputPath,
+                    callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
                 if (callbacks_.showStatus) callbacks_.showStatus(text("已从") + sourceName + text("打开三方文本合并并开始合并。"), 6000);
                 return true;
             }

@@ -1,4 +1,5 @@
 #include "textmergepage.h"
+#include "structuredmergepanel.h"
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
@@ -96,6 +97,7 @@ void TextMergePage::scheduleAutoMerge()
 
 void TextMergePage::notifyInputsChanged()
 {
+    updateStructuredTreeAvailability();
     if (!restoring_) emit inputsChanged();
 }
 
@@ -113,6 +115,7 @@ void TextMergePage::setInputPath(int slot, const QString& path)
     MergeCodeEdit* preview = (slot == 0) ? basePreview_ : (slot == 1 ? leftPreview_ : rightPreview_);
     edit->setText(path);
     loadSourcePreview(path, preview);
+    updateStructuredTreeAvailability();
 }
 
 bool TextMergePage::rejectBusyDrop()
@@ -202,7 +205,9 @@ bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
         minimapButton_->setChecked(state.value(QStringLiteral("mergeShowMinimap")).toBool(false));
     }
     loadSourcePreview(base, basePreview_); loadSourcePreview(left, leftPreview_); loadSourcePreview(right, rightPreview_);
-    visual_->updateAnchorMarks(*state_, this); syncAnchorActions(); restoring_ = false; scheduleAutoMerge();
+    visual_->updateAnchorMarks(*state_, this); syncAnchorActions(); restoring_ = false;
+    updateStructuredTreeAvailability();
+    scheduleAutoMerge();
     return true;
 }
 
@@ -299,7 +304,17 @@ bool TextMergePage::saveResult()
     }
     const QString textToSave = outputEdit_->toPlainText();
     const QByteArray utf8Check = textToSave.toUtf8();
-    if (TextMergeStateController::hasConflictMarker(utf8Check)
+    if (isStructuredTreeMode() && structuredMergePanel_ && structuredMergePanel_->isLoaded()
+        && structuredMergePanel_->conflictCount() > 0) {
+        if (QMessageBox::question(
+                this, text("仍有未解决语义冲突"),
+                text("结构化树合并中仍有 %1 处语义冲突未显式解决（当前按默认采纳输出）。确定仍要保存吗？")
+                    .arg(structuredMergePanel_->conflictCount()),
+                QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel)
+            != QMessageBox::Save) {
+            return false;
+        }
+    } else if (TextMergeStateController::hasConflictMarker(utf8Check)
         && QMessageBox::question(this, text("仍有冲突标记"),
                                  text("合并结果中仍有冲突标记。确定仍要保存吗？"),
                                  QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel)

@@ -167,11 +167,14 @@ int main(int argc, char* argv[])
     const QString harnessReadyFile = qEnvironmentVariable("BFC_DPI_HARNESS_READY_FILE");
     const bool harnessMode = !harnessReadyFile.isEmpty();
 
+    const QStringList startupArgs = filterInternalFlags(QCoreApplication::arguments().mid(1));
+    const bool isMergeToolLaunch = !startupArgs.isEmpty()
+        && startupArgs.first() == QLatin1String("--merge");
     const bool allowSingleInstance = apptheme::singleInstance()
         && !hasNewWindowOption(argc, argv)
         && !profileStartup
-        && !harnessMode;
-    const QStringList startupArgs = filterInternalFlags(QCoreApplication::arguments().mid(1));
+        && !harnessMode
+        && !isMergeToolLaunch;
     if (allowSingleInstance) {
         const QString ipcMode = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
             ? QStringLiteral("explorer")
@@ -304,5 +307,9 @@ int main(int argc, char* argv[])
     }
     startupProfiler.markShowIssued();
 
-    return app.exec();
+    const int exitCode = app.exec();
+    if (exitCode == 0 && isMergeToolLaunch && startupArgs.size() == 5 && !window.mergeToolOutputSaved()) {
+        return 1;
+    }
+    return exitCode;
 }

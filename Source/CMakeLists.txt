@@ -498,6 +498,11 @@ add_library(bfc_algo_core STATIC
     src/text/structured_diff.cpp
     src/text/structured_formats.cpp
     src/text/structured_history.cpp
+    src/text/structured_merge.cpp
+    src/text/structured_merge.h
+    src/text/structured_merge_array.cpp
+    src/text/structured_merge_internal.h
+    src/text/structured_merge_output.cpp
     src/text/structured_patch.cpp
     src/text/structured_patch_internal.h
     src/text/structured_patch_json.cpp
@@ -819,6 +824,10 @@ add_library(bfc_ui_text STATIC
     ui/text/externalconverterdialog.h
     ui/text/semanticdiffmodel.cpp
     ui/text/semanticdiffmodel.h
+    ui/text/structuredmergemodel.cpp
+    ui/text/structuredmergemodel.h
+    ui/text/structuredmergepanel.cpp
+    ui/text/structuredmergepanel.h
     ui/text/structuredtreepanel.cpp
     ui/text/structuredtreepanel.h
     ui/text/structuredtreepanel_actions.cpp

@@ -261,7 +261,10 @@ QString gitConfigSnippet(const QString& compareExePath)
                "    prompt = false\n"
                "[mergetool \"compare\"]\n"
                "    cmd = \"%1\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"\n"
-               "    trustExitCode = true\n")
+               "    trustExitCode = true\n"
+               "\n"
+               "# 可选：JSON/YAML/XML/TOML 树级三方结构化语义自动合并（CLI / Git merge driver）\n"
+               "# \"%1\" --text-merge --structured auto \"$BASE\" \"$LOCAL\" \"$REMOTE\" --merge-output \"$MERGED\"\n")
         .arg(exe);
 }
 

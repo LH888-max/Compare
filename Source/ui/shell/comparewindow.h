@@ -76,6 +76,7 @@ public:
     void lockHome(int index, bool locked);
     void showWorkbench();
     bool isActiveWorkflowBusy() const;
+    bool mergeToolOutputSaved() const { return mergeToolOutputSaved_; }
     void resetToWorkbenchForHarness();
     CompareWindow* openNewWindow();
     bool saveActiveSessionAsDefault();
@@ -189,6 +190,7 @@ private:
     bool closePending_ = false;
     bool nativeStyleApplied_ = false;
     bool postFirstFrameDone_ = false;
+    bool mergeToolOutputSaved_ = false;
     DropOverlay* dropOverlay_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;

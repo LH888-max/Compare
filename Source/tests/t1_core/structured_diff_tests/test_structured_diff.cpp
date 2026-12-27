@@ -1,4 +1,5 @@
 #include "structuredsemantic.h"
+#include "structured_merge.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -105,6 +106,37 @@ int main(int argc, char* argv[])
         require(replaced.contains(QStringLiteral("svc-b"))
                     && replaced.contains(QStringLiteral("mode: prod # inline comment")),
                 "replaceYamlDocumentSlice must keep untouched doc and inline comment");
+
+        // v8.0.0 Batch 2: native multi-doc YAML parseDocument, canonicalizeText, diffDocuments, and lossless patchDocumentText
+        semantic::Document multiDocL, multiDocR;
+        const QString yamlR = QString::fromUtf8(
+            "# header comment\n"
+            "kind: Service\n"
+            "metadata:\n"
+            "  name: svc-b\n"
+            "---\n"
+            "kind: ConfigMap\n"
+            "data:\n"
+            "  mode: prod # inline comment\n");
+        require(semantic::parseDocument(yaml, textcompare::StructuredFormat::Yaml, &multiDocL)
+                    && multiDocL.ok && multiDocL.isMultiDocYaml && multiDocL.root.children.size() == 2
+                    && semantic::parseDocument(yamlR, textcompare::StructuredFormat::Yaml, &multiDocR)
+                    && multiDocR.ok && multiDocR.isMultiDocYaml,
+                "parseDocument must natively parse multi-doc YAML streams");
+        const semantic::DiffResult multiDiff = semantic::diffDocuments(multiDocL, multiDocR);
+        require(multiDiff.ok && multiDiff.totalLeafDiffs == 1 && multiDiff.modifiedCount == 1,
+                "multi-doc YAML diff must report exact 1 leaf diff across documents");
+        QString patchedMulti, canonMulti, warnMulti;
+        bool multiFb = false;
+        require(semantic::patchDocumentText(yaml, multiDocL, multiDocR, &patchedMulti, &multiFb, &warnMulti)
+                    && !multiFb
+                    && patchedMulti.contains(QStringLiteral("svc-b"))
+                    && patchedMulti.contains(QStringLiteral("# header comment"))
+                    && patchedMulti.contains(QStringLiteral("mode: prod # inline comment")),
+                "patchDocumentText on multi-doc YAML must preserve untouched doc comments and headers");
+        require(semantic::canonicalizeText(yaml, textcompare::StructuredFormat::Yaml, &canonMulti, &warnMulti)
+                    && canonMulti.contains(QStringLiteral("---\n")),
+                "canonicalizeText must support multi-doc YAML round-trip");
     }
 
     // 3. XML attribute diff, comment ignore toggle, and merge
@@ -369,6 +401,170 @@ int main(int argc, char* argv[])
                         "official yaml-test-suite must actually exercise ryml on embedded valid & fail payloads without crashing");
             }
         }
+    }
+
+    // 8. v8.0.0 Batch 2: Tree-level 3-Way Structured Semantic Merge (JSON/YAML multi-doc/XML/TOML + smart arrays)
+    {
+        // 8a. JSON: key-order independent auto-merge + comment-preserving JSONC patch + conflict resolution
+        const QString jBase = QStringLiteral(
+            "{\n"
+            "  // service config\n"
+            "  \"host\": \"127.0.0.1\",\n"
+            "  \"port\": 8080,\n"
+            "  \"retries\": 3,\n"
+            "  \"nested\": { \"a\": 1, \"b\": 2 }\n"
+            "}\n");
+        const QString jLeft = QStringLiteral(
+            "{\n"
+            "  // service config\n"
+            "  \"nested\": { \"b\": 2, \"a\": 10 },\n"
+            "  \"retries\": 3,\n"
+            "  \"port\": 8080,\n"
+            "  \"host\": \"0.0.0.0\"\n"
+            "}\n");
+        const QString jRight = QStringLiteral(
+            "{\"port\":9090,\"host\":\"127.0.0.1\",\"retries\":3,\"nested\":{\"a\":1,\"b\":20}}\n");
+        semantic::StructuredMergeOptions jOpts;
+        jOpts.format = textcompare::StructuredFormat::Json;
+        const semantic::StructuredMergeResult jRes = semantic::mergeDocumentsThreeWay(jBase, jLeft, jRight, jOpts);
+        semantic::Document jVerify;
+        require(jRes.ok && jRes.clean && jRes.conflictCount == 0
+                    && jRes.autoLeftCount == 2 && jRes.autoRightCount == 2
+                    && !jRes.usedFallbackSerializer
+                    && jRes.mergedText.contains(QStringLiteral("// service config"))
+                    && semantic::parseDocument(jRes.mergedText, textcompare::StructuredFormat::Json, &jVerify)
+                    && jVerify.ok,
+                "JSON 3-way semantic merge must ignore key order & whitespace, auto-merge cleanly, and preserve comments");
+
+        // 8b. JSON conflict + node-level choice resolution + keyed object array smart matching
+        const QString aBase = QStringLiteral(
+            "{\"title\":\"base\",\"users\":[{\"id\":1,\"role\":\"user\"},{\"id\":2,\"role\":\"viewer\"}],\"tags\":[\"a\",\"b\",\"c\"]}");
+        const QString aLeft = QStringLiteral(
+            "{\"title\":\"left-title\",\"users\":[{\"id\":0,\"role\":\"bot\"},{\"id\":1,\"role\":\"admin\"},{\"id\":2,\"role\":\"viewer\"}],\"tags\":[\"A\",\"b\",\"c\"]}");
+        const QString aRight = QStringLiteral(
+            "{\"title\":\"right-title\",\"users\":[{\"id\":1,\"role\":\"user\"},{\"id\":2,\"role\":\"editor\"}],\"tags\":[\"a\",\"b\",\"c\",\"d\"]}");
+        semantic::StructuredMergeResult aRes = semantic::mergeDocumentsThreeWay(aBase, aLeft, aRight, jOpts);
+        require(aRes.ok && !aRes.clean && aRes.conflictCount == 1,
+                "keyed object array insertion + remote field edit + LCS scalar array edit must leave only 1 true conflict on $.title");
+        QVector<QString> cPaths;
+        semantic::collectMergeConflictPaths(aRes.root, &cPaths);
+        require(cPaths.size() == 1 && cPaths.first() == QStringLiteral("$.title"),
+                "only $.title must be reported as a conflict");
+        QString cErr;
+        require(semantic::setMergeNodeChoice(&aRes, QStringLiteral("$.title"), semantic::MergeChoice::Right, &cErr)
+                    && aRes.clean && aRes.conflictCount == 0
+                    && aRes.mergedText.contains(QStringLiteral("\"right-title\""))
+                    && aRes.mergedText.contains(QStringLiteral("\"bot\""))
+                    && aRes.mergedText.contains(QStringLiteral("\"admin\""))
+                    && aRes.mergedText.contains(QStringLiteral("\"editor\""))
+                    && aRes.mergedText.contains(QStringLiteral("\"A\""))
+                    && aRes.mergedText.contains(QStringLiteral("\"d\"")),
+                "resolving $.title to Right must preserve smart keyed array and LCS array auto-merges cleanly");
+
+        // 8c. Multi-document YAML 3-way merge with reordered docs and comment preservation
+        const QString yBase = QStringLiteral(
+            "# svc header\n"
+            "kind: Service\n"
+            "metadata:\n"
+            "  name: api\n"
+            "spec:\n"
+            "  port: 80\n"
+            "---\n"
+            "# cm header\n"
+            "kind: ConfigMap\n"
+            "metadata:\n"
+            "  name: cfg\n"
+            "data:\n"
+            "  env: staging\n");
+        const QString yLeft = QStringLiteral(
+            "# cm header\n"
+            "kind: ConfigMap\n"
+            "metadata:\n"
+            "  name: cfg\n"
+            "data:\n"
+            "  env: staging\n"
+            "---\n"
+            "# svc header\n"
+            "kind: Service\n"
+            "metadata:\n"
+            "  name: api\n"
+            "spec:\n"
+            "  port: 443\n");
+        const QString yRight = QStringLiteral(
+            "# svc header\n"
+            "kind: Service\n"
+            "metadata:\n"
+            "  name: api\n"
+            "spec:\n"
+            "  port: 80\n"
+            "---\n"
+            "# cm header\n"
+            "kind: ConfigMap\n"
+            "metadata:\n"
+            "  name: cfg\n"
+            "data:\n"
+            "  env: prod\n");
+        semantic::StructuredMergeOptions yOpts;
+        yOpts.format = textcompare::StructuredFormat::Yaml;
+        const semantic::StructuredMergeResult yRes = semantic::mergeDocumentsThreeWay(yBase, yLeft, yRight, yOpts);
+        semantic::Document yVerify;
+        require(yRes.ok && yRes.clean && yRes.conflictCount == 0
+                    && yRes.mergedText.contains(QStringLiteral("443"))
+                    && yRes.mergedText.contains(QStringLiteral("prod"))
+                    && yRes.mergedText.contains(QStringLiteral("# svc header"))
+                    && yRes.mergedText.contains(QStringLiteral("# cm header"))
+                    && semantic::parseDocument(yRes.mergedText, textcompare::StructuredFormat::Yaml, &yVerify)
+                    && yVerify.ok && yVerify.isMultiDocYaml && yVerify.root.children.size() == 2,
+                "multi-doc YAML 3-way merge must match documents by kind/name even when reordered and keep comments");
+
+        // 8d. XML 3-way merge: attribute order independent + keyed element matching
+        const QString xBase = QStringLiteral(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<cfg><item id=\"1\" a=\"1\" b=\"2\"/><item id=\"2\" a=\"3\" b=\"4\"/></cfg>\n");
+        const QString xLeft = QStringLiteral(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<cfg><item b=\"2\" id=\"1\" a=\"10\"/><item id=\"2\" a=\"3\" b=\"4\"/></cfg>\n");
+        const QString xRight = QStringLiteral(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<cfg><item id=\"2\" b=\"40\" a=\"3\"/><item id=\"1\" a=\"1\" b=\"2\"/></cfg>\n");
+        semantic::StructuredMergeOptions xOpts;
+        xOpts.format = textcompare::StructuredFormat::Xml;
+        const semantic::StructuredMergeResult xRes = semantic::mergeDocumentsThreeWay(xBase, xLeft, xRight, xOpts);
+        semantic::Document xVerify;
+        require(xRes.ok && xRes.clean && xRes.conflictCount == 0
+                    && xRes.mergedText.contains(QStringLiteral("a=\"10\""))
+                    && xRes.mergedText.contains(QStringLiteral("b=\"40\""))
+                    && semantic::parseDocument(xRes.mergedText, textcompare::StructuredFormat::Xml, &xVerify)
+                    && xVerify.ok,
+                "XML 3-way merge must match elements by @id and ignore attribute/element order");
+
+        // 8e. TOML 3-way merge with comments preserved
+        const QString tBase = QStringLiteral("# app toml\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n");
+        const QString tLeft = QStringLiteral("# app toml\n[server]\nhost = \"0.0.0.0\"\nport = 8080\n");
+        const QString tRight = QStringLiteral("# app toml\n[server]\nport = 9090\nhost = \"127.0.0.1\"\n");
+        semantic::StructuredMergeOptions tOpts;
+        tOpts.format = textcompare::StructuredFormat::Toml;
+        const semantic::StructuredMergeResult tRes = semantic::mergeDocumentsThreeWay(tBase, tLeft, tRight, tOpts);
+        semantic::Document tVerify;
+        require(tRes.ok && tRes.clean && tRes.conflictCount == 0
+                    && !tRes.usedFallbackSerializer
+                    && tRes.mergedText.contains(QStringLiteral("# app toml"))
+                    && tRes.mergedText.contains(QStringLiteral("0.0.0.0"))
+                    && tRes.mergedText.contains(QStringLiteral("9090"))
+                    && semantic::parseDocument(tRes.mergedText, textcompare::StructuredFormat::Toml, &tVerify)
+                    && tVerify.ok,
+                "TOML 3-way merge must auto-merge independent keys while preserving comments");
+
+        // 8f. Modify vs Delete conflict + malformed input safety
+        const QString mdResBase = QStringLiteral("{\"k\":1,\"keep\":true}");
+        const QString mdResLeft = QStringLiteral("{\"keep\":true}");
+        const QString mdResRight = QStringLiteral("{\"k\":2,\"keep\":true}");
+        const semantic::StructuredMergeResult mdRes = semantic::mergeDocumentsThreeWay(mdResBase, mdResLeft, mdResRight, jOpts);
+        require(mdRes.ok && !mdRes.clean && mdRes.conflictCount == 1,
+                "delete-vs-modify on same key must produce a conflict");
+        const semantic::StructuredMergeResult badRes = semantic::mergeDocumentsThreeWay(jBase, QStringLiteral("{bad"), jRight, jOpts);
+        require(!badRes.ok && !badRes.error.isEmpty(),
+                "malformed structured merge input must fail cleanly with error message");
     }
 
     if (g_failures > 0) {

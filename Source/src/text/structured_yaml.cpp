@@ -614,9 +614,23 @@ bool parseYamlDocument(const QString& input, Document* docOut)
         if (rootRef.is_stream()) {
             const size_t docs = rootRef.num_children();
             if (docs > 1) {
-                docOut->error = zh("检测到多文档 YAML（共 %1 个文档），暂不支持树形语义视图，已回退为原始文本")
-                                    .arg(static_cast<qint64>(docs));
-                return false;
+                Node streamRoot;
+                streamRoot.kind = Node::Array;
+                streamRoot.children.reserve(static_cast<int>(docs));
+                int budget = kMaxRymlNodesBudget;
+                QString convErr;
+                for (const ryml::ConstNodeRef docChild : rootRef.children()) {
+                    Node docNode;
+                    if (!convertRymlNode(docChild, &docNode, 1, &budget, &convErr)) {
+                        docOut->error = !convErr.isEmpty() ? convErr : zh("YAML 解析失败，已回退为原始文本");
+                        return false;
+                    }
+                    streamRoot.children.append(std::move(docNode));
+                }
+                docOut->root = std::move(streamRoot);
+                docOut->isMultiDocYaml = true;
+                docOut->ok = true;
+                return true;
             }
             if (docs == 1) {
                 rootRef = rootRef.first_child();
@@ -654,6 +668,17 @@ bool serializeYamlDocument(const Document& doc, QString* out, QString* error)
     if (!out) return false;
     out->clear();
     out->reserve(1024);
+    if (doc.isMultiDocYaml && doc.root.kind == Node::Array) {
+        for (int i = 0; i < doc.root.children.size(); ++i) {
+            if (i > 0) {
+                if (!out->endsWith(QLatin1Char('\n'))) out->append(QLatin1Char('\n'));
+                out->append(QStringLiteral("---\n"));
+            }
+            if (!emitYamlNode(doc.root.children.at(i), 0, true, 0, out, error)) return false;
+            if (!out->endsWith(QLatin1Char('\n'))) out->append(QLatin1Char('\n'));
+        }
+        return true;
+    }
     if (!emitYamlNode(doc.root, 0, true, 0, out, error)) return false;
     if (!out->endsWith(QLatin1Char('\n'))) out->append(QLatin1Char('\n'));
     return true;
@@ -810,6 +835,38 @@ QString replaceYamlDocumentSlice(const QVector<YamlDocSlice>& slices,
         copy[docIndex].rawText = body;
     }
     return joinYamlDocumentSlices(copy);
+}
+
+QString yamlDocMatchKey(const Node& docNode)
+{
+    if (docNode.kind != Node::Object) return QString();
+    QString kindVal;
+    QString nameVal;
+    for (const auto& kv : docNode.entries) {
+        if (kv.first == QLatin1String("kind") && kv.second.kind == Node::String) {
+            kindVal = kv.second.textVal.trimmed();
+        } else if (kv.first == QLatin1String("metadata") && kv.second.kind == Node::Object) {
+            for (const auto& mkv : kv.second.entries) {
+                if (mkv.first == QLatin1String("name") && mkv.second.kind == Node::String) {
+                    nameVal = mkv.second.textVal.trimmed();
+                    break;
+                }
+            }
+        } else if (nameVal.isEmpty() && (kv.first == QLatin1String("name") || kv.first == QLatin1String("id"))
+                   && (kv.second.kind == Node::String || kv.second.kind == Node::Number)) {
+            nameVal = kv.second.textVal.trimmed();
+        }
+    }
+    if (!kindVal.isEmpty() && !nameVal.isEmpty()) return kindVal + QLatin1Char('/') + nameVal;
+    if (!nameVal.isEmpty()) return nameVal;
+    return kindVal;
+}
+
+QString yamlDocNodeDisplayKey(const Node& docNode, int index)
+{
+    const QString mk = yamlDocMatchKey(docNode);
+    if (!mk.isEmpty()) return zh("文档 %1 · %2").arg(index + 1).arg(mk);
+    return zh("文档 %1").arg(index + 1);
 }
 
 } // namespace semantic

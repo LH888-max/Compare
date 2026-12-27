@@ -329,6 +329,49 @@ QJsonObject textMergeResultJson(const textmerge::TextMergeResult& result,
     return json;
 }
 
+QJsonObject structuredMergeResultJson(const semantic::StructuredMergeResult& result,
+                                      const QString& outputPath)
+{
+    QJsonObject json;
+    json.insert(QStringLiteral("softwareVersion"),
+                QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+    json.insert(QStringLiteral("status"),
+                result.ok ? (result.clean ? QStringLiteral("clean") : QStringLiteral("conflicts"))
+                          : QStringLiteral("error"));
+    json.insert(QStringLiteral("mode"), QStringLiteral("text-merge"));
+    json.insert(QStringLiteral("structuredMerge"), true);
+    json.insert(QStringLiteral("structuredFormat"), textcompare::structuredFormatKey(result.format));
+    json.insert(QStringLiteral("clean"), result.clean);
+    json.insert(QStringLiteral("conflictsFound"), QString::number(result.conflictCount));
+    json.insert(QStringLiteral("autoLeftCount"), result.autoLeftCount);
+    json.insert(QStringLiteral("autoRightCount"), result.autoRightCount);
+    json.insert(QStringLiteral("autoBothSameCount"), result.autoBothSameCount);
+    json.insert(QStringLiteral("autoMergedCount"),
+                result.autoLeftCount + result.autoRightCount + result.autoBothSameCount);
+    json.insert(QStringLiteral("usedFallbackSerializer"), result.usedFallbackSerializer);
+    if (!outputPath.isEmpty()) json.insert(QStringLiteral("outputPath"), outputPath);
+    if (!result.error.isEmpty()) json.insert(QStringLiteral("error"), result.error);
+    QJsonArray conflicts;
+    QVector<QString> conflictPaths;
+    if (result.ok) {
+        semantic::collectMergeConflictPaths(result.root, &conflictPaths);
+    }
+    for (const QString& p : conflictPaths) {
+        const semantic::MergeNode* mn = semantic::findMergeNodeByPath(result.root, p);
+        QJsonObject item;
+        item.insert(QStringLiteral("path"), p);
+        if (mn) {
+            item.insert(QStringLiteral("reason"), mn->conflictReason);
+            item.insert(QStringLiteral("base"), mn->baseSummary);
+            item.insert(QStringLiteral("left"), mn->leftSummary);
+            item.insert(QStringLiteral("right"), mn->rightSummary);
+        }
+        conflicts.append(item);
+    }
+    json.insert(QStringLiteral("conflicts"), conflicts);
+    return json;
+}
+
 QJsonObject tableResultJson(const tablecompare::TableCompareResult& result)
 {
     QJsonObject json;

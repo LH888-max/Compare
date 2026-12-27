@@ -337,6 +337,10 @@ void CompareWindow::initSubObjects()
     dropCb.openRoutedFiles = [this](const QString& l, const QString& r, const QString& src) {
         return openRoutedFiles(l, r, src);
     };
+    dropCb.mergeSavedReceiver = this;
+    dropCb.onMergeOutputSaved = [this](const QString&) {
+        mergeToolOutputSaved_ = true;
+    };
     dropRouter_ = std::make_unique<WindowDropRouter>(std::move(dropCb));
 }
 
