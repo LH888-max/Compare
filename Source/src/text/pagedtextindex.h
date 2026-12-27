@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 namespace textwindow {
 
@@ -73,7 +74,7 @@ public:
 
     quint64 openCount() const { return openCount_; }
     void resetOpenCount() { openCount_ = 0; }
-    int cachedPageCount() const { return static_cast<int>(cache_.size()); }
+    int cachedPageCount() const;
 
     bool readLine(quint64 lineIndex0, PagedLineInfo* out) const;
     quint64 lineForByteOffset(quint64 byteOffset) const;
@@ -114,6 +115,7 @@ private:
     quint64 totalLines_ = 0;
     QVector<quint64> checkpoints_;
 
+    mutable std::mutex ioMutex_;
     mutable QFile file_;
     mutable quint64 openCount_ = 0;
     mutable quint64 lruCounter_ = 0;

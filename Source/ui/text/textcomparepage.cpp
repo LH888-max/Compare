@@ -722,7 +722,7 @@ bool TextComparePage::hasUnsavedChanges() const
 }
 bool TextComparePage::saveUnsavedChanges() { return saveDirty(); }
 QString TextComparePage::workflowId() const { return workflowid::id(workflowid::kText); }
-bool TextComparePage::isBusy() const { return isComparisonRunning(); }
+bool TextComparePage::isBusy() const { return isComparisonRunning() || (virtualView_ && virtualView_->isSaving()); }
 void TextComparePage::setWorkflowSessionId(const QString& sessionId) { setSession(sessionId); }
 void TextComparePage::onRestoredFromPersistence(bool isWorkspace) { setSessionOrigin(isWorkspace ? texttask::TextSessionOrigin::WorkspaceRestore : texttask::TextSessionOrigin::SavedSession); }
 bool TextComparePage::triggerRecompare() { recompare(); return true; }

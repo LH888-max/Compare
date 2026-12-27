@@ -223,6 +223,7 @@ void TextComparePage::saveInlineSideWithUi(bool rightSide)
 {
     if (virtualView_ && virtualView_->isActive()) {
         virtualView_->saveSideAsync(rightSide);
+        setInlineDirty();
         return;
     }
     QString t, st; if (edit_->saveInlineSide(this, rightSide, &t, &st)) { if (!t.isEmpty()) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); } refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); } statusLabel_->setText(st);
