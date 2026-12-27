@@ -429,6 +429,8 @@ add_library(bfc_algo_core STATIC
     src/archive/archivewriter_tar.cpp
     src/binary/binarypatch.cpp
     src/binary/binarypatch.h
+    src/binary/binarypatch_build.cpp
+    src/binary/binarypatch_internal.h
     src/binary/filecomparer.cpp
     src/binary/filecomparer.h
     src/binary/filecomparer_internal.h
@@ -442,6 +444,7 @@ add_library(bfc_algo_core STATIC
     src/folder/foldercomparer.cpp
     src/folder/foldercomparer.h
     src/folder/foldercomparer_internal.h
+    src/folder/foldercomparer_pairing.cpp
     src/folder/foldercomparer_parallel.cpp
     src/folder/foldercomparer_stream.cpp
     src/folder/foldercopy.cpp
@@ -468,6 +471,7 @@ add_library(bfc_algo_core STATIC
     src/folder/folderwinfs.h
     src/table/tablecomparer.cpp
     src/table/tablecomparer.h
+    src/table/tablecomparer_detect.cpp
     src/table/tablecomparer_internal.h
     src/table/tablecomparer_reader.cpp
     src/table/tablecomparer_sort.cpp
@@ -505,6 +509,7 @@ add_library(bfc_algo_core STATIC
     src/text/textalignmap.h
     src/text/textcomparer.cpp
     src/text/textcomparer.h
+    src/text/textcomparer_align.cpp
     src/text/textcomparer_inline.cpp
     src/text/textcomparer_internal.h
     src/text/textcomparer_reader.cpp
@@ -682,8 +687,10 @@ add_library(bfc_application STATIC
     src/cli/commandline.h
     src/cli/commandline_internal.h
     src/cli/commandline_modes.cpp
+    src/cli/commandline_patch.cpp
     src/cli/commandline_reports.cpp
     src/cli/commandline_specialized_modes.cpp
+    src/cli/commandline_table.cpp
     src/cli/scriptengine.cpp
     src/cli/scriptengine.h
     src/cli/scriptengine_reports.cpp
@@ -756,6 +763,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
     ui/kit/workflowux_helpers.cpp
+    ui/kit/workflowux_shell.cpp
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
 target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -769,11 +777,13 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binary_factory.cpp
     ui/binary/binarycomparepage.cpp
     ui/binary/binarycomparepage.h
+    ui/binary/binarycomparepage_actions.cpp
     ui/binary/binarycomparepage_session.cpp
     ui/binary/binarycomparerunner.cpp
     ui/binary/binarycomparerunner.h
     ui/binary/binarypatchcontroller.cpp
     ui/binary/binarypatchcontroller.h
+    ui/binary/binarypatchcontroller_report.cpp
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
     ui/binary/binarysessionstate.cpp
@@ -789,6 +799,8 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexviewinteraction.h
     ui/binary/hexviewpainter.cpp
     ui/binary/hexviewpainter.h
+    ui/binary/hexviewpainter_cache.cpp
+    ui/binary/hexviewpainter_internal.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
     ui/binary/hexviewwidget_edit.cpp
@@ -809,6 +821,7 @@ add_library(bfc_ui_text STATIC
     ui/text/semanticdiffmodel.h
     ui/text/structuredtreepanel.cpp
     ui/text/structuredtreepanel.h
+    ui/text/structuredtreepanel_actions.cpp
     ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
@@ -844,8 +857,10 @@ add_library(bfc_ui_text STATIC
     ui/text/textmergepage.cpp
     ui/text/textmergepage.h
     ui/text/textmergepage_conflicts.cpp
+    ui/text/textmergepage_session.cpp
     ui/text/textmergestatecontroller.cpp
     ui/text/textmergestatecontroller.h
+    ui/text/textmergestatecontroller_resolve.cpp
     ui/text/textmergevisualcontroller.cpp
     ui/text/textmergevisualcontroller.h
     ui/text/textmergevisualcontroller_find.cpp
@@ -886,6 +901,7 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderbatchrenamedialog.h
     ui/folder/foldercomparepage.cpp
     ui/folder/foldercomparepage.h
+    ui/folder/foldercomparepage_actions.cpp
     ui/folder/foldercomparepage_run.cpp
     ui/folder/foldercomparepage_ui.h
     ui/folder/foldercontextmenubuilder.cpp
@@ -930,8 +946,10 @@ add_library(bfc_ui_table STATIC
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
     ui/table/tablegridview.h
+    ui/table/tablegridview_interaction.cpp
     ui/table/tablehelpers.cpp
     ui/table/tablehelpers.h
+    ui/table/tablehelpers_ui.cpp
     ui/table/tableoverviewbar.cpp
     ui/table/tableoverviewbar.h
     ui/table/tableresultmodel.cpp
@@ -978,6 +996,7 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/viewers_factory.cpp
     ui/viewers/archivecomparepage.cpp
     ui/viewers/archivecomparepage_extract.cpp
+    ui/viewers/archivecomparepage_run.cpp
     ui/viewers/archivecomparepage_tree.cpp
     ui/viewers/archivecomparepage.h
     ui/viewers/archivecomparepage_model.cpp
@@ -1015,12 +1034,14 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.h
     ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_sessions.cpp
+    ui/shell/comparewindow_tabs.cpp
     ui/shell/folderchildnavigator.cpp
     ui/shell/folderchildnavigator.h
     ui/shell/homedropzone.cpp
     ui/shell/homedropzone.h
     ui/shell/homepagewidget.cpp
     ui/shell/homepagewidget.h
+    ui/shell/homepagewidget_sessions.cpp
     ui/shell/homesessiondetailcard.cpp
     ui/shell/homesessiondetailcard.h
     ui/shell/homesessionrail.cpp
