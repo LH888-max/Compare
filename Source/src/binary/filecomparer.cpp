@@ -117,9 +117,33 @@ std::FILE* fileFromHandle(winraii::ScopedWinHandle&& handle, int flags, const ch
     return file;
 }
 
+std::wstring toExtendedWidePath(const std::string& path)
+{
+    std::wstring wide = toWide(path);
+    if (wide.empty()) {
+        return wide;
+    }
+    for (wchar_t& ch : wide) {
+        if (ch == L'/') {
+            ch = L'\\';
+        }
+    }
+    if (wide.size() >= 240
+        && wide.rfind(L"\\\\?\\", 0) != 0
+        && wide.rfind(L"\\\\.\\", 0) != 0) {
+        if (wide.size() >= 2 && wide[0] == L'\\' && wide[1] == L'\\') {
+            return L"\\\\?\\UNC\\" + wide.substr(2);
+        }
+        if (wide.size() >= 2 && wide[1] == L':') {
+            return L"\\\\?\\" + wide;
+        }
+    }
+    return wide;
+}
+
 std::FILE* openInputFile(const std::string& path)
 {
-    const std::wstring widePath = toWide(path);
+    const std::wstring widePath = toExtendedWidePath(path);
     if (widePath.empty()) {
         return 0;
     }

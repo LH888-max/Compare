@@ -56,6 +56,20 @@ IWorkflowPage* workflowContract(QWidget* page)
     return page ? dynamic_cast<IWorkflowPage*>(page) : nullptr;
 }
 
+void removeSessionTabAt(QTabBar* tabs, int index)
+{
+    if (!tabs || index < 0 || index >= tabs->count()) {
+        return;
+    }
+    if (QWidget* btn = tabs->tabButton(index, QTabBar::RightSide)) {
+        tabs->setTabButton(index, QTabBar::RightSide, nullptr);
+        btn->hide();
+        btn->setParent(nullptr);
+        btn->deleteLater();
+    }
+    tabs->removeTab(index);
+}
+
 } // namespace
 
 
@@ -110,6 +124,11 @@ void CompareWindow::addSession(const QString& sessionId,
             }
         }
     });
+    if (QWidget* defaultClose = sessionTabs_->tabButton(tabIndex, QTabBar::RightSide)) {
+        defaultClose->hide();
+        defaultClose->setParent(nullptr);
+        defaultClose->deleteLater();
+    }
     sessionTabs_->setTabButton(tabIndex, QTabBar::RightSide, closeButton);
     synchronizingSessionTabs_ = false;
     updateSessionTab(tabIndex);
@@ -287,7 +306,7 @@ void CompareWindow::closeSession(int index)
     const bool wasActive = session.sessionId == store_->activeSessionId();
     store_->removeAt(index);
     synchronizingSessionTabs_ = true;
-    sessionTabs_->removeTab(index);
+    removeSessionTabAt(sessionTabs_, index);
     synchronizingSessionTabs_ = false;
     if (childNav_) childNav_->detachChildren(session.sessionId);
     if (externalChangeBanner_) externalChangeBanner_->clearSession(session.sessionId);
@@ -344,7 +363,7 @@ void CompareWindow::clearOpenSessions()
     }
     store_->clear();
     synchronizingSessionTabs_ = true;
-    while (sessionTabs_->count() > 0) sessionTabs_->removeTab(sessionTabs_->count() - 1);
+    while (sessionTabs_->count() > 0) removeSessionTabAt(sessionTabs_, sessionTabs_->count() - 1);
     synchronizingSessionTabs_ = false;
     syncMenus();
 }

@@ -1458,6 +1458,10 @@ add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_a
 add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algo_core)
 add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algo_core)
 add_bfc_test(tests/t1_core/text_tests test_textincrementaldiff textincrementaldiff bfc_algo_core)
+add_bfc_test(tests/t1_core/devil_boundary_tests test_devil_boundaries_core devil_boundaries_core bfc_algo_core)
+if(WIN32)
+    target_link_libraries(test_devil_boundaries_core PRIVATE advapi32)
+endif()
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
 add_bfc_test(tests/t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)
@@ -1594,6 +1598,22 @@ target_include_directories(test_shell_e2e PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+
+add_bfc_test(tests/t3_shell/devil_boundary_tests test_devil_boundaries_shell devil_boundaries_shell bfc_shell)
+target_sources(test_devil_boundaries_shell PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_devil_boundaries_shell PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+if(WIN32)
+    target_link_libraries(test_devil_boundaries_shell PRIVATE psapi user32)
+endif()
+target_include_directories(test_devil_boundaries_shell PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+set_tests_properties(test_devil_boundaries_shell PROPERTIES RUN_SERIAL TRUE COST 140)
 
 add_bfc_test(tests/t3_shell/responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)
