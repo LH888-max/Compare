@@ -75,6 +75,8 @@ public:
     void removeHomeSession(int index);
     void lockHome(int index, bool locked);
     void showWorkbench();
+    bool isActiveWorkflowBusy() const;
+    void resetToWorkbenchForHarness();
     CompareWindow* openNewWindow();
     bool saveActiveSessionAsDefault();
     bool resetActiveSessionDefault();

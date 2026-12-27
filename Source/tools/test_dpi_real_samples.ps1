@@ -1,11 +1,12 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Real-sample PerMonitorV2 DPI + Light/Dark real-window verification & screenshot matrix across all 12 workflows + malformed edge cases.
+    High-speed Real-sample PerMonitorV2 DPI + Light/Dark real-window verification & screenshot matrix across all 12 workflows + malformed edge cases.
 .DESCRIPTION
-    Launches Compare.exe directly against real files from _real_samples/ (never synthetic data) under exact requested DPR
-    (100% / 150% via QT_SCALE_FACTOR normalized to the monitor's live native DPI, never modifying OS scaling) and Light/Dark themes.
-    Asserts live HWND creation, PerMonitorV2 WorkingArea containment (zero off-screen overflow), zero crash exit, and saves PNG evidence.
+    Launches 1 live Compare.exe window per (ScaleFactor, Theme) group (4 launches total instead of 52) against real files from _real_samples/
+    under exact requested DPR (100% / 150% via QT_SCALE_FACTOR normalized to the monitor's live native DPI, never modifying OS scaling).
+    Drives subsequent real-sample cases via isolated SingleInstanceIpc WM_COPYDATA + deterministic BFC_DPI_HARNESS_READY_FILE signaling
+    (waiting for real async compare completion + paint instead of blind 2600ms sleeps), with automatic per-case crash/timeout recovery.
 .EXAMPLE
     pwsh -NoProfile -NonInteractive -File Source/tools/test_dpi_real_samples.ps1 -Quick
     pwsh -NoProfile -NonInteractive -File Source/tools/test_dpi_real_samples.ps1 -Full -OutDir _build/dpi_real_samples
@@ -16,6 +17,7 @@ param(
     [string]$OutDir = '',
     [switch]$Quick,
     [switch]$Full,
+    [switch]$LegacySingleLaunch,
     [ValidateSet('1', '1.5', '2')]
     [string[]]$ScaleFactors = @('1', '1.5'),
     [ValidateSet('light', 'dark')]
@@ -23,6 +25,7 @@ param(
     [int]$LogicalWidth = 1400,
     [int]$LogicalHeight = 840,
     [int]$WaitMs = 2600,
+    [int]$SettleMs = 150,
     [switch]$VerboseCases
 )
 
@@ -63,7 +66,7 @@ if ([string]::IsNullOrWhiteSpace($OutDir)) {
 }
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
-if (-not ('BfcDpiMatrixWin32' -as [type])) {
+if (-not ('BfcDpiMatrixWin32V3' -as [type])) {
     Add-Type -AssemblyName System.Drawing
     Add-Type -AssemblyName System.Windows.Forms
     $refAsm = @([AppDomain]::CurrentDomain.GetAssemblies() |
@@ -77,7 +80,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
-public static class BfcDpiMatrixWin32 {
+public static class BfcDpiMatrixWin32V3 {
     [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -89,11 +92,20 @@ public static class BfcDpiMatrixWin32 {
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr childAfter, string className, string windowName);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeoutW(IntPtr hWnd, uint msg, IntPtr wParam, ref COPYDATASTRUCT lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
     [DllImport("kernel32.dll")] private static extern void Sleep(uint dwMilliseconds);
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct COPYDATASTRUCT {
+        public UIntPtr dwData;
+        public uint cbData;
+        public IntPtr lpData;
+    }
 
     public static void EnablePerMonitorV2() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
 
@@ -123,10 +135,43 @@ public static class BfcDpiMatrixWin32 {
         return found;
     }
 
-    public static int[] PlaceCaptureAndMeasure(IntPtr hwnd, int workX, int workY, int physW, int physH, string pngPath) {
+    public static bool SendHarnessIpcByPid(uint targetPid, string jsonUtf8) {
+        IntPtr msgParent = new IntPtr(-3); // HWND_MESSAGE
+        IntPtr prev = IntPtr.Zero;
+        IntPtr target = IntPtr.Zero;
+        for (int guard = 0; guard < 256; ++guard) {
+            IntPtr h = FindWindowExW(msgParent, prev, "CompareMasterIpcWindowClass", null);
+            if (h == IntPtr.Zero) break;
+            uint wp;
+            GetWindowThreadProcessId(h, out wp);
+            if (wp == targetPid) {
+                target = h;
+                break;
+            }
+            prev = h;
+        }
+        if (target == IntPtr.Zero) return false;
+        byte[] bytes = Encoding.UTF8.GetBytes(jsonUtf8);
+        IntPtr buf = Marshal.AllocHGlobal(bytes.Length);
+        try {
+            Marshal.Copy(bytes, 0, buf, bytes.Length);
+            var cds = new COPYDATASTRUCT {
+                dwData = new UIntPtr(0x42464331u),
+                cbData = (uint)bytes.Length,
+                lpData = buf
+            };
+            UIntPtr result;
+            IntPtr ok = SendMessageTimeoutW(target, 0x004Au, IntPtr.Zero, ref cds, 0x0003u, 5000u, out result);
+            return ok != IntPtr.Zero && result.ToUInt64() == 1ul;
+        } finally {
+            Marshal.FreeHGlobal(buf);
+        }
+    }
+
+    public static int[] PlaceCaptureAndMeasure(IntPtr hwnd, int workX, int workY, int physW, int physH, string pngPath, int settleMs) {
         MoveWindow(hwnd, workX, workY, physW, physH, true);
         SetWindowPos(hwnd, new IntPtr(-1), workX, workY, physW, physH, 0x0040);
-        Sleep(250);
+        if (settleMs > 0) Sleep((uint)settleMs);
         RECT rc;
         GetWindowRect(hwnd, out rc);
         int w = Math.Max(1, rc.Right - rc.Left);
@@ -149,8 +194,41 @@ public static class BfcDpiMatrixWin32 {
 "@
 }
 
+function Get-IpcChannelName([string]$PortableConfigPath) {
+    $norm = $PortableConfigPath.ToLowerInvariant()
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($norm)
+    $sha1 = [System.Security.Cryptography.SHA1]::Create()
+    try {
+        $hashHex = [System.Convert]::ToHexString($sha1.ComputeHash($bytes)).ToLowerInvariant().Substring(0, 12)
+    } finally {
+        $sha1.Dispose()
+    }
+    return "CompareMaster_SingleInstance_$hashHex"
+}
+
+function Wait-ReadySeq {
+    param(
+        [System.Diagnostics.Process]$Proc,
+        [string]$ReadyFile,
+        [string]$ExpectedSeq,
+        [int]$TimeoutMs = 18000
+    )
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ((-not $Proc.HasExited) -and ([DateTime]::UtcNow -lt $deadline)) {
+        if (Test-Path -LiteralPath $ReadyFile -PathType Leaf) {
+            try {
+                $val = ([System.IO.File]::ReadAllText($ReadyFile)).Trim()
+                if ($val -eq $ExpectedSeq) { return $true }
+            } catch { }
+        }
+        Start-Sleep -Milliseconds 30
+        $Proc.Refresh()
+    }
+    return $false
+}
+
 function Find-RealPair {
-    param([string]$SubDir, [string[]]$Preferred, [string]$Filter = '*')
+    param([string]$SubDir, [object[]]$Preferred, [string]$Filter = '*')
     foreach ($p in $Preferred) {
         $a = Join-Path $samplesRoot $p[0]
         $b = Join-Path $samplesRoot $p[1]
@@ -243,10 +321,11 @@ if (Test-Path -LiteralPath $brokenJson -PathType Leaf) {
 
 $casesToRun = if ($Full) { @($allCases) } else { @($allCases | Where-Object { $_.Core }) }
 
-[BfcDpiMatrixWin32]::EnablePerMonitorV2()
-$m = [BfcDpiMatrixWin32]::GetPrimaryMetrics()
+[BfcDpiMatrixWin32V3]::EnablePerMonitorV2()
+$m = [BfcDpiMatrixWin32V3]::GetPrimaryMetrics()
 $workX = $m[0]; $workY = $m[1]; $workW = $m[2]; $workH = $m[3]; $nativeDpi = $m[4]
-Write-Output "DISPLAY_METRICS: work=${workW}x${workH} at (${workX},${workY}); nativeDpi=$nativeDpi; cases=$($casesToRun.Count)"
+$totalSw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Output "DISPLAY_METRICS: work=${workW}x${workH} at (${workX},${workY}); nativeDpi=$nativeDpi; cases=$($casesToRun.Count); reuseMode=$(-not $LegacySingleLaunch)"
 
 $qtBin = Resolve-BfcQtBin
 $runPath = if ($qtBin) { "$qtBin;$($env:PATH)" } else { $env:PATH }
@@ -259,79 +338,186 @@ foreach ($scale in $ScaleFactors) {
     $physH = [Math]::Min($workH, [int][Math]::Round($LogicalHeight * ([double]$scale)))
 
     foreach ($theme in $Themes) {
-        foreach ($c in $casesToRun) {
-            $tag = "{0}_dpi{1}_{2}" -f $c.Name, ($scale.Replace('.', '_')), $theme
-            $pngPath = Join-Path $OutDir "$tag.png"
-            $psi = [System.Diagnostics.ProcessStartInfo]::new()
-            $psi.FileName = $CompareExe
-            $psi.WorkingDirectory = $exeDir
-            $psi.UseShellExecute = $false
-            foreach ($a in $c.Args) { [void]$psi.ArgumentList.Add($a) }
-            $psi.Environment['PATH'] = $runPath
-            $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
-            $psi.Environment['BFC_FORCE_THEME'] = $theme
-            $psi.Environment['BFC_PORTABLE_CONFIG'] = (Join-Path $OutDir "cfg_$tag.ini")
+        if ($LegacySingleLaunch) {
+            foreach ($c in $casesToRun) {
+                $tag = "{0}_dpi{1}_{2}" -f $c.Name, ($scale.Replace('.', '_')), $theme
+                $pngPath = Join-Path $OutDir "$tag.png"
+                $readyFile = Join-Path $OutDir "ready_$tag.txt"
+                if (Test-Path -LiteralPath $readyFile) { Remove-Item -LiteralPath $readyFile -Force }
 
-            $proc = [System.Diagnostics.Process]::Start($psi)
-            $ok = $false
-            $err = ''
-            $measured = @(0, 0, 0, 0)
-            try {
-                $deadline = [DateTime]::UtcNow.AddSeconds(18)
-                $hwnd = [IntPtr]::Zero
-                while ((-not $proc.HasExited) -and ($hwnd -eq [IntPtr]::Zero) -and ([DateTime]::UtcNow -lt $deadline)) {
-                    Start-Sleep -Milliseconds 120
-                    $proc.Refresh()
-                    $hwnd = [BfcDpiMatrixWin32]::FindMainWindow([uint32]$proc.Id)
-                }
-                if ($hwnd -eq [IntPtr]::Zero) {
-                    $err = "18s 内未检测到实窗 (exited=$($proc.HasExited))"
-                } else {
-                    Start-Sleep -Milliseconds $WaitMs
-                    $measured = [BfcDpiMatrixWin32]::PlaceCaptureAndMeasure($hwnd, $workX, $workY, $physW, $physH, $pngPath)
-                    $fitsWork = ($measured[2] -le ($workW + 16)) -and ($measured[3] -le ($workH + 16))
-                    $pngOk = (Test-Path -LiteralPath $pngPath -PathType Leaf) -and ((Get-Item -LiteralPath $pngPath).Length -gt 2048)
-                    if ($fitsWork -and $pngOk) {
-                        $ok = $true
-                    } else {
-                        $err = "fitsWork=$fitsWork measured=$($measured[2])x$($measured[3]) work=${workW}x${workH} pngOk=$pngOk"
+                $psi = [System.Diagnostics.ProcessStartInfo]::new()
+                $psi.FileName = $CompareExe
+                $psi.WorkingDirectory = $exeDir
+                $psi.UseShellExecute = $false
+                foreach ($a in $c.Args) { [void]$psi.ArgumentList.Add($a) }
+                $psi.Environment['PATH'] = $runPath
+                $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
+                $psi.Environment['BFC_FORCE_THEME'] = $theme
+                $psi.Environment['BFC_PORTABLE_CONFIG'] = (Join-Path $OutDir "cfg_$tag.ini")
+                $psi.Environment['BFC_DPI_HARNESS_READY_FILE'] = $readyFile
+
+                $proc = [System.Diagnostics.Process]::Start($psi)
+                $ok = $false; $err = ''; $measured = @(0, 0, 0, 0)
+                try {
+                    $deadline = [DateTime]::UtcNow.AddSeconds(18)
+                    $hwnd = [IntPtr]::Zero
+                    while ((-not $proc.HasExited) -and ($hwnd -eq [IntPtr]::Zero) -and ([DateTime]::UtcNow -lt $deadline)) {
+                        Start-Sleep -Milliseconds 60
+                        $proc.Refresh()
+                        $hwnd = [BfcDpiMatrixWin32V3]::FindMainWindow([uint32]$proc.Id)
                     }
-                    [BfcDpiMatrixWin32]::CloseWindow($hwnd)
-                    if (-not $proc.WaitForExit(5000)) { $proc.Kill($true) }
+                    if ($hwnd -eq [IntPtr]::Zero) {
+                        $err = "18s 内未检测到实窗 (exited=$($proc.HasExited))"
+                    } else {
+                        if (-not (Wait-ReadySeq -Proc $proc -ReadyFile $readyFile -ExpectedSeq '0' -TimeoutMs ([Math]::Max($WaitMs, 15000)))) {
+                            Start-Sleep -Milliseconds 200
+                        }
+                        $measured = [BfcDpiMatrixWin32V3]::PlaceCaptureAndMeasure($hwnd, $workX, $workY, $physW, $physH, $pngPath, $SettleMs)
+                        $fitsWork = ($measured[2] -le ($workW + 16)) -and ($measured[3] -le ($workH + 16))
+                        $pngOk = (Test-Path -LiteralPath $pngPath -PathType Leaf) -and ((Get-Item -LiteralPath $pngPath).Length -gt 2048)
+                        if ($fitsWork -and $pngOk) { $ok = $true }
+                        else { $err = "fitsWork=$fitsWork measured=$($measured[2])x$($measured[3]) work=${workW}x${workH} pngOk=$pngOk" }
+                        [BfcDpiMatrixWin32V3]::CloseWindow($hwnd)
+                        if (-not $proc.WaitForExit(5000)) { $proc.Kill($true) }
+                    }
+                } catch {
+                    $err = $_.Exception.Message
+                    if (-not $proc.HasExited) { $proc.Kill($true) }
+                } finally {
+                    $proc.Dispose()
+                    Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
                 }
-            } catch {
-                $err = $_.Exception.Message
-                if (-not $proc.HasExited) { $proc.Kill($true) }
-            } finally {
-                $proc.Dispose()
-            }
 
-            $rec = [ordered]@{
-                case    = $c.Name
-                dpi     = $scale
-                theme   = $theme
-                ok      = $ok
-                width   = $measured[2]
-                height  = $measured[3]
-                png     = $pngPath
-                error   = $err
+                $rec = [ordered]@{ case = $c.Name; dpi = $scale; theme = $theme; ok = $ok; width = $measured[2]; height = $measured[3]; png = $pngPath; error = $err }
+                $records.Add($rec)
+                if (-not $ok) { $failures.Add($rec); Write-Output "FAIL $tag : $err" }
+                elseif ($VerboseCases) { Write-Output "PASS $tag ($($measured[2])x$($measured[3]))" }
             }
-            $records.Add($rec)
-            if (-not $ok) {
-                $failures.Add($rec)
-                Write-Output "FAIL $tag : $err"
-            } elseif ($VerboseCases) {
-                Write-Output "PASS $tag ($($measured[2])x$($measured[3]))"
+            continue
+        }
+
+        # Reused 1-window-per-(DPI, Theme) mode with per-case crash/timeout auto-recovery
+        $groupTag = "dpi{0}_{1}" -f ($scale.Replace('.', '_')), $theme
+        $cfgPath = Join-Path $OutDir "cfg_$groupTag.ini"
+        $readyFile = Join-Path $OutDir "ready_$groupTag.txt"
+        $grpState = @{ Proc = $null; Hwnd = [IntPtr]::Zero; Seq = 0 }
+
+        function Stop-GroupWindow([hashtable]$State) {
+            if ($null -ne $State.Proc) {
+                try {
+                    if ($State.Hwnd -ne [IntPtr]::Zero -and -not $State.Proc.HasExited) {
+                        [BfcDpiMatrixWin32V3]::CloseWindow($State.Hwnd)
+                        if (-not $State.Proc.WaitForExit(4000)) { $State.Proc.Kill($true) }
+                    } elseif (-not $State.Proc.HasExited) {
+                        $State.Proc.Kill($true)
+                    }
+                } catch { }
+                try { $State.Proc.Dispose() } catch { }
+                $State.Proc = $null
+                $State.Hwnd = [IntPtr]::Zero
             }
+        }
+
+        try {
+            for ($idx = 0; $idx -lt $casesToRun.Count; $idx++) {
+                $c = $casesToRun[$idx]
+                $tag = "{0}_{1}" -f $c.Name, $groupTag
+                $pngPath = Join-Path $OutDir "$tag.png"
+                $ok = $false; $err = ''; $measured = @(0, 0, 0, 0)
+
+                try {
+                    $needColdLaunch = ($null -eq $grpState.Proc -or $grpState.Proc.HasExited -or $grpState.Hwnd -eq [IntPtr]::Zero)
+                    if ($needColdLaunch) {
+                        Stop-GroupWindow $grpState
+                        if (Test-Path -LiteralPath $readyFile) { Remove-Item -LiteralPath $readyFile -Force }
+                        $psi = [System.Diagnostics.ProcessStartInfo]::new()
+                        $psi.FileName = $CompareExe
+                        $psi.WorkingDirectory = $exeDir
+                        $psi.UseShellExecute = $false
+                        foreach ($a in $c.Args) { [void]$psi.ArgumentList.Add($a) }
+                        $psi.Environment['PATH'] = $runPath
+                        $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
+                        $psi.Environment['BFC_FORCE_THEME'] = $theme
+                        $psi.Environment['BFC_PORTABLE_CONFIG'] = $cfgPath
+                        $psi.Environment['BFC_DPI_HARNESS_READY_FILE'] = $readyFile
+                        $grpState.Proc = [System.Diagnostics.Process]::Start($psi)
+
+                        $deadline = [DateTime]::UtcNow.AddSeconds(18)
+                        while ((-not $grpState.Proc.HasExited) -and ($grpState.Hwnd -eq [IntPtr]::Zero) -and ([DateTime]::UtcNow -lt $deadline)) {
+                            Start-Sleep -Milliseconds 50
+                            $grpState.Proc.Refresh()
+                            $grpState.Hwnd = [BfcDpiMatrixWin32V3]::FindMainWindow([uint32]$grpState.Proc.Id)
+                        }
+                        if ($grpState.Hwnd -eq [IntPtr]::Zero) {
+                            $err = "18s 内未检测到实窗 (exited=$($grpState.Proc.HasExited))"
+                            Stop-GroupWindow $grpState
+                        } else {
+                            $readyOk = Wait-ReadySeq -Proc $grpState.Proc -ReadyFile $readyFile -ExpectedSeq '0' -TimeoutMs 18000
+                            if (-not $readyOk) {
+                                $err = "冷启等待就绪信号超时 (exited=$($grpState.Proc.HasExited))"
+                                Stop-GroupWindow $grpState
+                            }
+                        }
+                    } else {
+                        $grpState.Seq++
+                        $seqStr = [string]$grpState.Seq
+                        $payloadArgs = [System.Collections.Generic.List[string]]::new()
+                        $payloadArgs.Add($seqStr)
+                        foreach ($a in $c.Args) { $payloadArgs.Add([string]$a) }
+                        $payloadJson = ([ordered]@{ mode = 'harness_case'; args = @($payloadArgs) } | ConvertTo-Json -Compress -Depth 4)
+                        $sent = [BfcDpiMatrixWin32V3]::SendHarnessIpcByPid([uint32]$grpState.Proc.Id, $payloadJson)
+                        if (-not $sent) {
+                            $err = "IPC 切换用例失败 (pid=$($grpState.Proc.Id))"
+                            Stop-GroupWindow $grpState
+                        } else {
+                            $readyOk = Wait-ReadySeq -Proc $grpState.Proc -ReadyFile $readyFile -ExpectedSeq $seqStr -TimeoutMs 18000
+                            if (-not $readyOk) {
+                                $err = "切换用例等待就绪超时 seq=$seqStr (exited=$($grpState.Proc.HasExited))"
+                                Stop-GroupWindow $grpState
+                            }
+                        }
+                    }
+
+                    if ([string]::IsNullOrEmpty($err) -and $grpState.Hwnd -ne [IntPtr]::Zero -and -not $grpState.Proc.HasExited) {
+                        $measured = [BfcDpiMatrixWin32V3]::PlaceCaptureAndMeasure($grpState.Hwnd, $workX, $workY, $physW, $physH, $pngPath, $SettleMs)
+                        $fitsWork = ($measured[2] -le ($workW + 16)) -and ($measured[3] -le ($workH + 16))
+                        $pngOk = (Test-Path -LiteralPath $pngPath -PathType Leaf) -and ((Get-Item -LiteralPath $pngPath).Length -gt 2048)
+                        if ($fitsWork -and $pngOk) {
+                            $ok = $true
+                        } else {
+                            $err = "fitsWork=$fitsWork measured=$($measured[2])x$($measured[3]) work=${workW}x${workH} pngOk=$pngOk"
+                        }
+                    }
+                } catch {
+                    $err = $_.Exception.Message
+                    Stop-GroupWindow $grpState
+                }
+
+                $rec = [ordered]@{ case = $c.Name; dpi = $scale; theme = $theme; ok = $ok; width = $measured[2]; height = $measured[3]; png = $pngPath; error = $err }
+                $records.Add($rec)
+                if (-not $ok) {
+                    $failures.Add($rec)
+                    Write-Output "FAIL $tag : $err"
+                } elseif ($VerboseCases) {
+                    Write-Output "PASS $tag ($($measured[2])x$($measured[3]))"
+                }
+            }
+        } finally {
+            Stop-GroupWindow $grpState
+            Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath ($readyFile + '.tmp') -Force -ErrorAction SilentlyContinue
         }
     }
 }
 
+$totalSw.Stop()
 $report = [ordered]@{
     compareExe = $CompareExe
     outDir     = $OutDir
     workArea   = "${workW}x${workH}"
     nativeDpi  = $nativeDpi
+    reuseMode  = (-not $LegacySingleLaunch)
+    elapsedMs  = $totalSw.ElapsedMilliseconds
     total      = $records.Count
     passed     = ($records.Count - $failures.Count)
     failed     = $failures.Count
@@ -340,6 +526,6 @@ $report = [ordered]@{
 $reportPath = Join-Path $OutDir 'dpi_real_samples_report.json'
 $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding utf8
 
-Write-Output ("RESULT=DPI_REAL_SAMPLES_{0}; passed={1}/{2}; outDir={3}" -f $(if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }), ($records.Count - $failures.Count), $records.Count, $OutDir)
+Write-Output ("RESULT=DPI_REAL_SAMPLES_{0}; passed={1}/{2}; elapsedMs={3}; outDir={4}" -f $(if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }), ($records.Count - $failures.Count), $records.Count, $totalSw.ElapsedMilliseconds, $OutDir)
 if ($failures.Count -gt 0) { exit 1 }
 exit 0

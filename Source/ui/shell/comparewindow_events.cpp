@@ -80,6 +80,15 @@ void CompareWindow::openCmdPalette() { showCmdPalette(); }
 void CompareWindow::showCmdPalette() { if (menuBinder_) menuBinder_->openCmdPalette(isOnWorkflowPage()); }
 bool CompareWindow::openStartupArguments(const QStringList& args) { return dropRouter_ && dropRouter_->openStartupArguments(args); }
 bool CompareWindow::openExplorerComparison(const QStringList& paths) { return dropRouter_ && dropRouter_->openExplorerComparison(paths); }
+bool CompareWindow::isActiveWorkflowBusy() const { return store_ && store_->hasRunningTask(); }
+void CompareWindow::resetToWorkbenchForHarness()
+{
+    if (store_) {
+        store_->cancelAllTasks();
+    }
+    clearOpenSessions();
+    showWorkbench();
+}
 void CompareWindow::openDroppedUrls(const QVariantList& urls) { if (dropRouter_) dropRouter_->handleDrop(urls, this, this, workflowStack_); }
 bool CompareWindow::renameSavedSession(int i, const QString& t, QString* e) { return store_->renameSavedSession(i, t, e); }
 bool CompareWindow::removeSavedSession(int i, QString* e) { return store_->removeSavedSession(i, e); }

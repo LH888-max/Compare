@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QImage>
@@ -664,6 +665,44 @@ int main(int argc, char* argv[])
         QDir::Dirs | QDir::NoDotAndDotDot);
     failures += !require(temporaryDirectories.isEmpty(),
                          "table and registry workflows should clean external-sort temporary directories");
+
+    // Batch stdin worker mode: multiple requests in one process + invalid JSON + nested guard + EOF clean exit
+    {
+        QProcess batchProc;
+        batchProc.start(executable, QStringList() << QStringLiteral("--cli-batch-stdin"));
+        const bool started = batchProc.waitForStarted(10000);
+        QByteArray batchPayload;
+        batchPayload += "[\"--cli-version\"]\n";
+        batchPayload += QJsonDocument(QJsonArray{
+            QStringLiteral("--binary-compare"), rtfLeft, rtfRight
+        }).toJson(QJsonDocument::Compact) + "\n";
+        batchPayload += "{broken_json\n";
+        batchPayload += "[\"--cli-batch-stdin\"]\n";
+        if (started) {
+            batchProc.write(batchPayload);
+            batchProc.closeWriteChannel();
+        }
+        const bool finished = started && batchProc.waitForFinished(30000);
+        const QList<QByteArray> respLines = batchProc.readAllStandardOutput().split('\n');
+        QList<QJsonObject> parsedResps;
+        for (const QByteArray& ln : respLines) {
+            const QByteArray trimmed = ln.trimmed();
+            if (!trimmed.isEmpty()) {
+                parsedResps.append(QJsonDocument::fromJson(trimmed).object());
+            }
+        }
+        failures += !require(finished
+                                 && batchProc.exitStatus() == QProcess::NormalExit
+                                 && batchProc.exitCode() == 0
+                                 && parsedResps.size() == 4
+                                 && parsedResps[0].value(QStringLiteral("exitCode")).toInt() == 0
+                                 && parsedResps[0].value(QStringLiteral("stdout")).toString()
+                                        .contains(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION))
+                                 && parsedResps[1].value(QStringLiteral("exitCode")).toInt() == 1
+                                 && parsedResps[2].value(QStringLiteral("exitCode")).toInt() == 2
+                                 && parsedResps[3].value(QStringLiteral("exitCode")).toInt() == 2,
+                             "real CLI process --cli-batch-stdin should handle multi-request worker stream, reject invalid JSON and nesting, and exit 0 on EOF");
+    }
 
     if (failures == 0) {
         std::cout << "All CLI process tests passed" << std::endl;

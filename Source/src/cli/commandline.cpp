@@ -20,11 +20,14 @@
 #include <QIODevice>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QStringConverter>
 #include <QTextStream>
 
 #include <cstring>
 #include <filesystem>
+#include <iostream>
+#include <string>
 
 namespace commandline {
 
@@ -49,6 +52,7 @@ bool isCliRequest(int argc, char* argv[])
             || std::strcmp(argv[i], "--image-compare") == 0
             || std::strcmp(argv[i], "--archive-compare") == 0
             || std::strcmp(argv[i], "--auto-compare") == 0
+            || std::strcmp(argv[i], "--cli-batch-stdin") == 0
             || std::strcmp(argv[i], "--cli-help") == 0
             || std::strcmp(argv[i], "--cli-version") == 0) {
             return true;
@@ -57,7 +61,83 @@ bool isCliRequest(int argc, char* argv[])
     return false;
 }
 
+namespace {
+
+int runSingleInvocation(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput);
+
+int runBatchStdinWorker(const QString& programName, QTextStream* output)
+{
+    std::string rawLine;
+    while (std::getline(std::cin, rawLine)) {
+        if (!rawLine.empty() && rawLine.back() == '\r') {
+            rawLine.pop_back();
+        }
+        if (rawLine.empty()) {
+            continue;
+        }
+        QJsonParseError parseErr;
+        const QJsonDocument reqDoc = QJsonDocument::fromJson(
+            QByteArray(rawLine.data(), static_cast<qsizetype>(rawLine.size())), &parseErr);
+        QJsonObject resp;
+        if (parseErr.error != QJsonParseError::NoError || !reqDoc.isArray()) {
+            resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
+            resp.insert(QStringLiteral("stdout"), QString());
+            resp.insert(QStringLiteral("stderr"),
+                        QStringLiteral("无效的批处理 JSON 参数行：%1").arg(parseErr.errorString()));
+        } else {
+            QStringList subArgs;
+            const QJsonArray arr = reqDoc.array();
+            subArgs.reserve(arr.size() + 1);
+            subArgs.append(programName);
+            bool nestedBatch = false;
+            for (const QJsonValue& v : arr) {
+                const QString arg = v.toString();
+                if (arg == QLatin1String("--cli-batch-stdin")) {
+                    nestedBatch = true;
+                }
+                subArgs.append(arg);
+            }
+            if (nestedBatch) {
+                resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
+                resp.insert(QStringLiteral("stdout"), QString());
+                resp.insert(QStringLiteral("stderr"), QStringLiteral("禁止在批处理内嵌套 --cli-batch-stdin"));
+            } else {
+                QString outBuf;
+                QString errBuf;
+                QTextStream outStream(&outBuf, QIODevice::WriteOnly);
+                QTextStream errStream(&errBuf, QIODevice::WriteOnly);
+                const int code = runSingleInvocation(subArgs, &outStream, &errStream);
+                outStream.flush();
+                errStream.flush();
+                resp.insert(QStringLiteral("exitCode"), code);
+                resp.insert(QStringLiteral("stdout"), outBuf);
+                resp.insert(QStringLiteral("stderr"), errBuf);
+            }
+        }
+        if (output) {
+            *output << QString::fromUtf8(QJsonDocument(resp).toJson(QJsonDocument::Compact)) << '\n';
+            output->flush();
+        }
+    }
+    return EqualExit;
+}
+
+} // namespace
+
 int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput)
+{
+    for (int i = 1; i < arguments.size(); ++i) {
+        if (arguments.at(i) == QLatin1String("--cli-batch-stdin")) {
+            const QString prog = arguments.isEmpty() ? QStringLiteral("Compare") : arguments.first();
+            return runBatchStdinWorker(prog, output);
+        }
+    }
+    return runSingleInvocation(arguments, output, errorOutput);
+}
+
+namespace {
+
+int runSingleInvocation(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput)
 {
     scriptengine::ScriptOptions scriptOpts;
     QString scriptParseErr;
@@ -471,6 +551,8 @@ int run(const QStringList& arguments, QTextStream* output, QTextStream* errorOut
     }
     return detail::runBinaryCommand(parser, positional, output, errorOutput);
 }
+
+} // namespace
 
 } // namespace commandline
 

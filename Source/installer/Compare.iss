@@ -40,6 +40,7 @@ UninstallDisplayIcon={app}\Compare.exe
 UninstallDisplayName=Compare 对比大师 {#MyAppVersionLabel}
 Compression=lzma2/ultra64
 SolidCompression=yes
+LZMANumBlockThreads=8
 WizardStyle=modern dynamic
 DisableProgramGroupPage=yes
 ChangesAssociations=yes

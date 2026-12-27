@@ -66,21 +66,28 @@ function Resolve-QtPrefix([string]$Requested) {
     throw '未找到 Qt 6.8+ (<7.0) MSVC2022 x64 路径，请通过 -QtPrefix、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
 }
 
+$script:GateToolchain = $null
 function Invoke-VsDevCommand([string]$CmdLine) {
-    $tc = Get-BfcToolchainEnv
-    $vcvars = $tc.Vcvars64
+    if ($null -eq $script:GateToolchain) {
+        $script:GateToolchain = Get-BfcToolchainEnv
+        if ($script:GateToolchain.VsPath) {
+            [void](Import-BfcMsvcEnv -VsPath $script:GateToolchain.VsPath)
+        }
+    }
+    $tc = $script:GateToolchain
     $prevVslang = $env:VSLANG
     $prevPath = $env:PATH
     $env:VSLANG = '1033'
     $extraPath = [System.Collections.Generic.List[string]]::new()
+    if ($tc.Sccache) { $extraPath.Add((Split-Path $tc.Sccache -Parent)) }
     if ($tc.NinjaBinDir) { $extraPath.Add($tc.NinjaBinDir) }
     if ($tc.CmakeBinDir) { $extraPath.Add($tc.CmakeBinDir) }
     if ($extraPath.Count -gt 0) {
         $env:PATH = (($extraPath | Select-Object -Unique) -join ';') + ';' + $env:PATH
     }
     try {
-        if ($vcvars -and -not $env:VSCMD_VER) {
-            $output = & cmd.exe /c "`"$vcvars`" >nul && $CmdLine 2>&1"
+        if ($tc.Vcvars64 -and -not $env:VSCMD_VER) {
+            $output = & cmd.exe /c "`"$($tc.Vcvars64)`" >nul && $CmdLine 2>&1"
         } else {
             $output = & cmd.exe /c "$CmdLine 2>&1"
         }
@@ -93,6 +100,40 @@ function Invoke-VsDevCommand([string]$CmdLine) {
         ExitCode = $code
         Output   = @($output | ForEach-Object { $_.ToString() })
     }
+}
+
+function Resolve-RevertBuildCommand([string]$BuildPath, [string]$Regex) {
+    $baseCmd = "cmake --build `"$BuildPath`""
+    if ([string]::IsNullOrWhiteSpace($Regex)) { return $baseCmd }
+    $listed = @(& ctest --test-dir $BuildPath -N -R $Regex 2>$null)
+    if ($LASTEXITCODE -ne 0) { return $baseCmd }
+    $targets = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in $listed) {
+        if ($line -match '^\s*Test\s+#\d+:\s+(\S+)\s*$') {
+            $name = $Matches[1]
+            if ($name -eq 'test_large_file_validation_tool') {
+                $targets.Add('performance_benchmark')
+                continue
+            }
+            if ($name -eq 'test_explorer_integration_script') {
+                $targets.Add('Compare')
+                $targets.Add('CompareShellExt')
+                continue
+            }
+            $stem = ($name -replace '_shard\d+$', '') -replace '_150$|_200$', ''
+            if (-not [string]::IsNullOrWhiteSpace($stem)) {
+                $targets.Add($stem)
+                if ($stem -in @('test_cli_process', 'test_scriptengine', 'test_perf_budgets')) {
+                    $targets.Add('Compare')
+                } elseif ($stem -eq 'test_shellext') {
+                    $targets.Add('CompareShellExt')
+                }
+            }
+        }
+    }
+    $unique = @($targets | Select-Object -Unique)
+    if ($unique.Count -eq 0) { return $baseCmd }
+    return "$baseCmd --target " + ($unique -join ' ')
 }
 
 function Parse-GuardLines([string[]]$Lines) {
@@ -269,7 +310,11 @@ $honestyRes = Test-Honesty $guardData.ratchets $msgToCheck
 $buildRes = $null
 $ctestRes = $null
 $qmlLintRes = $null
-$ctestJobs = [Math]::Max(2, [Math]::Min(6, [Environment]::ProcessorCount))
+$ctestJobs = if ($OffscreenTests) {
+    [Math]::Max(4, [Math]::Min(14, [Environment]::ProcessorCount - 2))
+} else {
+    [Math]::Max(2, [Math]::Min(6, [Environment]::ProcessorCount))
+}
 if ($Mode -eq 'Full' -and $cfgRes.ExitCode -eq 0) {
     $buildCmd = "cmake --build `"$BuildDir`""
     $b = Invoke-VsDevCommand $buildCmd
@@ -356,7 +401,8 @@ if ($Mode -eq 'RevertCheck') {
         } else {
             $env:PATH = "$qtPrefixResolved\bin;$env:PATH"
             if ($OffscreenTests) { $env:QT_QPA_PLATFORM = 'offscreen' }
-            $revBuild = Invoke-VsDevCommand "cmake --build `"$BuildDir`""
+            $revBuildCmd = Resolve-RevertBuildCommand $BuildDir $RevertTestRegex
+            $revBuild = Invoke-VsDevCommand $revBuildCmd
             if ($revBuild.ExitCode -ne 0) {
                 $revRun = $revBuild
                 $revFailedAsExpected = $true
@@ -393,7 +439,8 @@ if ($Mode -eq 'RevertCheck') {
         try {
             $env:PATH = "$qtPrefixResolved\bin;$env:PATH"
             if ($OffscreenTests) { $env:QT_QPA_PLATFORM = 'offscreen' }
-            $postBuild = Invoke-VsDevCommand "cmake --build `"$BuildDir`""
+            $postBuildCmd = Resolve-RevertBuildCommand $BuildDir $RevertTestRegex
+            $postBuild = Invoke-VsDevCommand $postBuildCmd
             $postRestoreExit = $postBuild.ExitCode
             if ($postRestoreExit -eq 0) {
                 $ctArgs2 = @('--test-dir', $BuildDir, '-j', $ctestJobs, '--output-on-failure', '--timeout', '180', '--no-tests=error')

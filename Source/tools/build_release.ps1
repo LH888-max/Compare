@@ -35,32 +35,18 @@ if ([string]::IsNullOrWhiteSpace($vsPath)) {
     throw 'A Visual Studio 2022 instance with x64 C++ tools was not found.'
 }
 
-$vsDevCmd = Resolve-BfcVsDevCmd -VsPath $vsPath
-if (-not $vsDevCmd) {
-    throw "VsDevCmd.bat was not found under $vsPath"
-}
-
-$environmentCommand = '"' + $vsDevCmd + '" -arch=x64 -host_arch=x64 >nul && set'
-$environmentLines = & $env:ComSpec /d /s /c $environmentCommand
-if ($LASTEXITCODE -ne 0) {
-    throw "VsDevCmd.bat failed with exit code $LASTEXITCODE"
-}
-foreach ($line in $environmentLines) {
-    $separator = $line.IndexOf('=')
-    if ($separator -gt 0) {
-        $name = $line.Substring(0, $separator)
-        $value = $line.Substring($separator + 1)
-        if ($name -ieq 'Path' -and $value -notmatch '\\VC\\Tools\\MSVC\\') {
-            continue
-        }
-        Set-Item -LiteralPath ("Env:" + $name) -Value $value
-    }
+if (-not (Import-BfcMsvcEnv -VsPath $vsPath)) {
+    throw "Failed to initialize MSVC x64 environment under $vsPath"
 }
 $env:PSModulePath = $originalPsModulePath
 
 # Keep /showIncludes output stable for CMake's Ninja dependency scanner.
 $env:VSLANG = '1033'
 
+$sccachePath = Resolve-BfcSccache
+if ($sccachePath) {
+    $env:PATH = (Split-Path $sccachePath -Parent) + ';' + $env:PATH
+}
 $ninjaPath = Resolve-BfcNinja -VsPath $vsPath
 if ($ninjaPath) {
     $env:PATH = (Split-Path $ninjaPath -Parent) + ';' + $env:PATH

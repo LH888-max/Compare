@@ -1,10 +1,11 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Fast local incremental configure, build & targeted CTest runner (auto-loads vcvars64 + VSLANG=1033 + Qt + Ninja).
+    Fast local incremental configure, build & targeted CTest runner (cached vcvars64 + VSLANG=1033 + Qt + Ninja + affected-target auto selection).
 .EXAMPLE
     pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_apptheme_kit,Compare -TestRegex "^test_apptheme_kit$"
     pwsh -NoProfile -File Source/tools/dev.ps1 -Targets test_textcomparer -Labels core_algorithms
+    pwsh -NoProfile -File Source/tools/dev.ps1 -Affected -Compact
     pwsh -NoProfile -File Source/tools/dev.ps1 -Asan -Targets test_textcomparer -TestRegex "^test_textcomparer$"
 #>
 [CmdletBinding()]
@@ -17,6 +18,8 @@ param(
     [int]$Jobs = 0,
     [switch]$Configure,
     [switch]$Asan,
+    [switch]$Affected,
+    [string]$AffectedBase = 'HEAD',
     [switch]$NoBuild,
     [switch]$KeepGoing,
     [switch]$Compact,
@@ -35,7 +38,12 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
     }
 }
 if ($Jobs -le 0) {
-    $Jobs = [Math]::Max(2, [Math]::Min(6, [Environment]::ProcessorCount))
+    $cpu = [Environment]::ProcessorCount
+    $Jobs = if ($Offscreen) {
+        [Math]::Max(4, [Math]::Min(14, $cpu - 2))
+    } else {
+        [Math]::Max(2, [Math]::Min(6, $cpu))
+    }
 }
 
 $tc = Get-BfcToolchainEnv -QtPrefix $QtPrefix
@@ -43,8 +51,10 @@ $qtRoot = $tc.QtPrefix
 if ([string]::IsNullOrWhiteSpace($qtRoot)) {
     throw '未找到 Qt 6.8+ (<7.0) 路径，请通过 -QtPrefix、$env:Qt6_DIR、$env:CMAKE_PREFIX_PATH 或 Source/tools/.toolchain.local.json 指定。'
 }
-$vsPath = $tc.VsPath
-$vcvars = $tc.Vcvars64
+
+if ($tc.VsPath) {
+    [void](Import-BfcMsvcEnv -VsPath $tc.VsPath)
+}
 
 $env:VSLANG = '1033'
 $extraPath = [System.Collections.Generic.List[string]]::new()
@@ -59,14 +69,13 @@ if ($extraPath.Count -gt 0) {
     $env:PATH = (($extraPath | Select-Object -Unique) -join ';') + ';' + $env:PATH
 }
 
-function Invoke-InMsvc([string]$CmdLine, [bool]$CompactOutput = $false) {
-    $fullCmd = if ($vcvars -and -not $env:VSCMD_VER) { "`"$vcvars`" >nul && $CmdLine" } else { $CmdLine }
+function Invoke-BuildTool([string]$FilePath, [string[]]$Arguments, [bool]$CompactOutput = $false) {
     if (-not $CompactOutput) {
-        & cmd.exe /c $fullCmd
+        & $FilePath @Arguments
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }
-    $lines = @(& cmd.exe /c $fullCmd 2>&1)
+    $lines = @(& $FilePath @Arguments 2>&1 | ForEach-Object { $_.ToString() })
     $code = $LASTEXITCODE
     if ($code -eq 0) {
         $warns = @($lines | Where-Object { $_ -match ':\s*warning C\d+' })
@@ -86,21 +95,124 @@ function Invoke-InMsvc([string]$CmdLine, [bool]$CompactOutput = $false) {
     exit $code
 }
 
+function Resolve-AffectedTargetsAndRegex([string]$BuildPath, [string]$BaseRef) {
+    $changed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($gitArgs in @(
+        @('-C', $repoRoot, 'diff', '--name-only', $BaseRef),
+        @('-C', $repoRoot, 'diff', '--name-only', '--cached'),
+        @('-C', $repoRoot, 'ls-files', '--others', '--exclude-standard')
+    )) {
+        $out = @(& git @gitArgs 2>$null)
+        foreach ($line in $out) {
+            if (-not [string]::IsNullOrWhiteSpace($line)) { [void]$changed.Add($line.Trim().Replace('\', '/')) }
+        }
+    }
+    $targets = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $allTests = @(& ctest --test-dir $BuildPath -N 2>$null | ForEach-Object {
+        if ($_ -match '^\s*Test\s+#\d+:\s+(\S+)\s*$') { $Matches[1] }
+    })
+    $testExeSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($t in $allTests) {
+        $base = ($t -replace '_shard\d+$', '') -replace '_150$|_200$', ''
+        [void]$testExeSet.Add($base)
+    }
+
+    # Walk Ninja dependency graph forward from changed Source files to discover affected test targets
+    $ninja = if ($tc.Ninja) { $tc.Ninja } else { 'ninja.exe' }
+    $queue = [System.Collections.Generic.Queue[string]]::new()
+    $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($rel in $changed) {
+        if ($rel -match '^Source/CMakeLists\.txt$|^Source/cmake/') {
+            return [pscustomobject]@{ FullFallback = $true; Targets = @(); Regex = '' }
+        }
+        if ($rel.StartsWith('Source/', [System.StringComparison]::OrdinalIgnoreCase)) {
+            $abs = (Join-Path $repoRoot $rel).Replace('\', '/')
+            if ($visited.Add($abs)) { $queue.Enqueue($abs) }
+            $relFromSource = $rel.Substring(7)
+            if ($visited.Add($relFromSource)) { $queue.Enqueue($relFromSource) }
+        }
+    }
+
+    $steps = 0
+    while ($queue.Count -gt 0 -and $steps -lt 400) {
+        $node = $queue.Dequeue()
+        $steps++
+        $qOut = @(& $ninja -C $BuildPath -t query $node 2>$null)
+        if ($LASTEXITCODE -ne 0) { continue }
+        $inOutputs = $false
+        foreach ($line in $qOut) {
+            if ($line -match '^\s*outputs:\s*$') { $inOutputs = $true; continue }
+            if ($line -match '^\s*input:') { $inOutputs = $false; continue }
+            if ($inOutputs -and $line -match '^\s{4}(\S.*)$') {
+                $outNode = $Matches[1].Trim()
+                if ($outNode -match '(?:^|/)([^/]+)\.exe$') {
+                    $exeStem = $Matches[1]
+                    if ($exeStem -eq 'Compare' -or $testExeSet.Contains($exeStem)) {
+                        [void]$targets.Add($exeStem)
+                    }
+                } elseif ($outNode -match '\.(obj|lib|pch|cpp|h)$' -and $visited.Add($outNode)) {
+                    $queue.Enqueue($outNode)
+                }
+            }
+        }
+    }
+
+    $matchedTests = @($allTests | Where-Object {
+        $base = ($_ -replace '_shard\d+$', '') -replace '_150$|_200$', ''
+        $targets.Contains($base)
+    })
+    $regex = if ($matchedTests.Count -gt 0) {
+        '^(' + (($matchedTests | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')$'
+    } else {
+        ''
+    }
+    return [pscustomobject]@{
+        FullFallback = $false
+        Targets      = @($targets | Sort-Object)
+        Regex        = $regex
+    }
+}
+
 $cacheFile = Join-Path $BuildDir 'CMakeCache.txt'
 if ($Configure -or -not (Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
     $buildType = if ($Asan) { 'RelWithDebInfo' } else { 'Release' }
     $offscreenFlag = if ($Offscreen) { 'ON' } else { 'OFF' }
     $asanFlag = if ($Asan) { 'ON' } else { 'OFF' }
     $pchFlag = if ($Asan) { 'OFF' } else { 'ON' }
-    $cfgCmd = "cmake -S `"$sourceDir`" -B `"$BuildDir`" -G Ninja -DCMAKE_BUILD_TYPE=$buildType " +
-              "-DBFC_OFFSCREEN_TESTS=$offscreenFlag -DBFC_ENABLE_ASAN=$asanFlag -DBFC_ENABLE_PCH=$pchFlag " +
-              "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON `"-DCMAKE_PREFIX_PATH=$qtRoot`""
-    Invoke-InMsvc $cfgCmd
+    $cfgArgs = @(
+        '-S', $sourceDir,
+        '-B', $BuildDir,
+        '-G', 'Ninja',
+        "-DCMAKE_BUILD_TYPE=$buildType",
+        "-DBFC_OFFSCREEN_TESTS=$offscreenFlag",
+        "-DBFC_ENABLE_ASAN=$asanFlag",
+        "-DBFC_ENABLE_PCH=$pchFlag",
+        '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
+        "-DCMAKE_PREFIX_PATH=$qtRoot"
+    )
+    Invoke-BuildTool 'cmake.exe' $cfgArgs $false
+}
+
+$targetList = @($Targets -split ',' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+if ($Affected -and $targetList.Count -eq 0 -and [string]::IsNullOrWhiteSpace($TestRegex) -and [string]::IsNullOrWhiteSpace($Labels)) {
+    $aff = Resolve-AffectedTargetsAndRegex -BuildPath $BuildDir -BaseRef $AffectedBase
+    if ($aff.FullFallback) {
+        Write-Output 'AFFECTED_MODE: CMakeLists/cmake changed -> falling back to full build & test'
+        $TestRegex = '.*'
+    } elseif ($aff.Targets.Count -eq 0) {
+        Write-Output 'AFFECTED_MODE: no C++ build targets affected by current git diff'
+        exit 0
+    } else {
+        $targetList = @($aff.Targets)
+        $TestRegex = $aff.Regex
+        Write-Output ("AFFECTED_MODE: targets=({0})" -f ($targetList -join ', '))
+    }
 }
 
 if (-not $NoBuild) {
-    $buildCmd = "cmake --build `"$BuildDir`""
-    $targetList = @($Targets -split ',' | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $buildArgs = [System.Collections.Generic.List[string]]::new()
+    $buildArgs.Add('--build')
+    $buildArgs.Add($BuildDir)
     if ($targetList.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($Labels)) {
         $listed = @(& ctest --test-dir $BuildDir -N -L $Labels)
         $targetList = @($listed | ForEach-Object {
@@ -113,17 +225,20 @@ if (-not $NoBuild) {
         } | Where-Object { $_ -and $_ -notmatch '^test_(large_file_validation_tool|explorer_integration_script)$' } | Select-Object -Unique)
     }
     if ($targetList.Count -gt 0) {
-        $buildCmd += ' --target ' + ($targetList -join ' ')
+        $buildArgs.Add('--target')
+        foreach ($t in $targetList) { $buildArgs.Add($t) }
     }
     if ($KeepGoing) {
-        $buildCmd += ' -- -k 0'
+        $buildArgs.Add('--')
+        $buildArgs.Add('-k')
+        $buildArgs.Add('0')
     }
-    Invoke-InMsvc $buildCmd $Compact.IsPresent
+    Invoke-BuildTool 'cmake.exe' @($buildArgs) $Compact.IsPresent
 }
 
 if (-not [string]::IsNullOrWhiteSpace($TestRegex) -or -not [string]::IsNullOrWhiteSpace($Labels)) {
     if ($Offscreen) { $env:QT_QPA_PLATFORM = 'offscreen' }
-    $ctestArgs = @('--test-dir', $BuildDir, '-j', "$Jobs", '--output-on-failure', '--timeout', '180')
+    $ctestArgs = @('--test-dir', $BuildDir, '-j', "$Jobs", '--output-on-failure', '--timeout', '180', '--no-tests=error')
     if (-not [string]::IsNullOrWhiteSpace($TestRegex)) {
         $ctestArgs += @('-R', $TestRegex)
     }
