@@ -274,6 +274,8 @@ bool StructuredMergePanel::loadTexts(const QString& baseText,
 
 void StructuredMergePanel::applyLoadedResult(const semantic::StructuredMergeResult& res)
 {
+    const QString prevPath = selectedPath();
+    model_->setSource(nullptr, filterMode_, searchEdit_->text());
     result_ = res;
     undoStack_.clear();
     redoStack_.clear();
@@ -284,7 +286,6 @@ void StructuredMergePanel::applyLoadedResult(const semantic::StructuredMergeResu
         formatBadge_->setText(zh("不支持"));
         errorBanner_->setText(result_.error.isEmpty() ? zh("结构化三方合并加载失败。") : result_.error);
         errorBanner_->show();
-        model_->setSource(nullptr, filterMode_, searchEdit_->text());
         updateSummaryAndButtons();
         return;
     }
@@ -292,7 +293,7 @@ void StructuredMergePanel::applyLoadedResult(const semantic::StructuredMergeResu
     formatBadge_->setText(formatShortName(result_.format));
     errorBanner_->hide();
     semantic::collectMergeConflictPaths(result_.root, &conflictPaths_);
-    refreshModel(true);
+    refreshModel(true, prevPath);
     if (!conflictPaths_.isEmpty()) {
         stepConflict(1);
     }
@@ -301,21 +302,21 @@ void StructuredMergePanel::applyLoadedResult(const semantic::StructuredMergeResu
 
 void StructuredMergePanel::clear()
 {
+    model_->setSource(nullptr, filterMode_, QString());
     result_ = semantic::StructuredMergeResult();
     conflictPaths_.clear();
     currentConflictIdx_ = -1;
     undoStack_.clear();
     redoStack_.clear();
     errorBanner_->hide();
-    model_->setSource(nullptr, filterMode_, QString());
     pathEdit_->clear();
     reasonLabel_->hide();
     updateSummaryAndButtons();
 }
 
-void StructuredMergePanel::refreshModel(bool expandChanges)
+void StructuredMergePanel::refreshModel(bool expandChanges, const QString& restorePath)
 {
-    const QString prevPath = selectedPath();
+    const QString prevPath = restorePath.isEmpty() ? selectedPath() : restorePath;
     conflictPaths_.clear();
     if (result_.ok) {
         semantic::collectMergeConflictPaths(result_.root, &conflictPaths_);
@@ -375,15 +376,23 @@ bool StructuredMergePanel::applyChoiceToSelected(semantic::MergeChoice choice)
         return false;
     }
 
-    pushUndoSnapshot(semantic::mergeChoiceLabel(choice));
+    const QString prevPath = selectedPath();
+    semantic::MergeNode backupRoot = result_.root;
     QString err;
     for (const QString& p : paths) {
         if (!semantic::setMergeNodeChoice(&result_, p, choice, &err)) {
+            model_->setSource(nullptr, filterMode_, searchEdit_->text());
+            result_.root = std::move(backupRoot);
+            semantic::rebuildMergedOutput(&result_);
+            refreshModel(true, prevPath);
             emit statusMessage(zh("节点采纳失败：") + err);
             return false;
         }
     }
-    refreshModel(true);
+    undoStack_.append({std::move(backupRoot), semantic::mergeChoiceLabel(choice)});
+    if (undoStack_.size() > kMaxMergeUndoSteps) undoStack_.removeFirst();
+    redoStack_.clear();
+    refreshModel(true, prevPath);
     emit mergedTextChanged(result_.mergedText, result_.conflictCount);
     emit statusMessage(zh("已对 %1 个节点应用“%2”（剩余 %3 处冲突）。")
                            .arg(paths.size())
@@ -395,13 +404,21 @@ bool StructuredMergePanel::applyChoiceToSelected(semantic::MergeChoice choice)
 bool StructuredMergePanel::applyChoiceToAllConflicts(semantic::MergeChoice choice)
 {
     if (!result_.ok || result_.conflictCount == 0) return false;
-    pushUndoSnapshot(zh("批量·") + semantic::mergeChoiceLabel(choice));
+    const QString prevPath = selectedPath();
+    semantic::MergeNode backupRoot = result_.root;
     QString err;
     if (!semantic::applyChoiceToAllConflicts(&result_, choice, &err)) {
+        model_->setSource(nullptr, filterMode_, searchEdit_->text());
+        result_.root = std::move(backupRoot);
+        semantic::rebuildMergedOutput(&result_);
+        refreshModel(true, prevPath);
         emit statusMessage(zh("批量解决失败：") + err);
         return false;
     }
-    refreshModel(true);
+    undoStack_.append({std::move(backupRoot), zh("批量·") + semantic::mergeChoiceLabel(choice)});
+    if (undoStack_.size() > kMaxMergeUndoSteps) undoStack_.removeFirst();
+    redoStack_.clear();
+    refreshModel(true, prevPath);
     emit mergedTextChanged(result_.mergedText, result_.conflictCount);
     emit statusMessage(zh("已将全部语义冲突解决为“%1”，可保存结果。").arg(semantic::mergeChoiceLabel(choice)));
     return true;
@@ -463,11 +480,13 @@ void StructuredMergePanel::collapseAll()
 void StructuredMergePanel::undo()
 {
     if (undoStack_.isEmpty()) return;
+    const QString prevPath = selectedPath();
+    model_->setSource(nullptr, filterMode_, searchEdit_->text());
     HistorySnapshot snap = undoStack_.takeLast();
-    redoStack_.append({result_.root, snap.label});
+    redoStack_.append({std::move(result_.root), snap.label});
     result_.root = std::move(snap.rootCopy);
     semantic::rebuildMergedOutput(&result_);
-    refreshModel(true);
+    refreshModel(true, prevPath);
     emit mergedTextChanged(result_.mergedText, result_.conflictCount);
     emit statusMessage(zh("已撤销节点采纳（剩余 %1 处冲突）。").arg(result_.conflictCount));
 }
@@ -475,11 +494,13 @@ void StructuredMergePanel::undo()
 void StructuredMergePanel::redo()
 {
     if (redoStack_.isEmpty()) return;
+    const QString prevPath = selectedPath();
+    model_->setSource(nullptr, filterMode_, searchEdit_->text());
     HistorySnapshot snap = redoStack_.takeLast();
-    undoStack_.append({result_.root, snap.label});
+    undoStack_.append({std::move(result_.root), snap.label});
     result_.root = std::move(snap.rootCopy);
     semantic::rebuildMergedOutput(&result_);
-    refreshModel(true);
+    refreshModel(true, prevPath);
     emit mergedTextChanged(result_.mergedText, result_.conflictCount);
     emit statusMessage(zh("已重做节点采纳（剩余 %1 处冲突）。").arg(result_.conflictCount));
 }

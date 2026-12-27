@@ -289,13 +289,18 @@ bool rebuildMergedOutput(StructuredMergeResult* result, QString* error)
     if (!materializeMergedNode(result->root, &rootNode)) {
         rootNode.kind = Node::Null;
     }
+    const bool streamMode = (result->format == textcompare::StructuredFormat::Yaml)
+        && ((result->hasBase && result->baseDoc.isMultiDocYaml)
+            || result->leftDoc.isMultiDocYaml
+            || result->rightDoc.isMultiDocYaml);
     result->mergedDoc.root = std::move(rootNode);
     result->mergedDoc.ok = true;
-    if (result->mergedDoc.format == textcompare::StructuredFormat::Yaml
-        && result->mergedDoc.isMultiDocYaml
+    result->mergedDoc.isMultiDocYaml = streamMode;
+    if (streamMode
         && result->mergedDoc.root.kind == Node::Array
         && result->mergedDoc.root.children.size() == 1) {
-        result->mergedDoc.root = result->mergedDoc.root.children.first();
+        Node single = std::move(result->mergedDoc.root.children.first());
+        result->mergedDoc.root = std::move(single);
         result->mergedDoc.isMultiDocYaml = false;
     }
 

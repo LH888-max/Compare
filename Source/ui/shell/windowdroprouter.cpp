@@ -290,7 +290,8 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
         const QFileInfo leftInfo(leftPath);
         const QFileInfo rightInfo(rightPath);
         const QFileInfo baseInfo(basePath);
-        if (!baseInfo.exists() || !leftInfo.exists() || !rightInfo.exists()) {
+        const bool baseOptionalMissing = (paths.size() == 4) && !baseInfo.exists() && leftInfo.isFile() && rightInfo.isFile();
+        if ((!baseInfo.exists() && !baseOptionalMissing) || !leftInfo.exists() || !rightInfo.exists()) {
             if (callbacks_.showStatus) callbacks_.showStatus(sourceName + text("路径不存在，请重新选择三个本地项目。"), 0);
             return false;
         }
@@ -298,18 +299,20 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
             if (callbacks_.openSession) callbacks_.openSession(workflowid::id(workflowid::kFolderMerge));
             QWidget* cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(cur)) {
-                merge->startWorkflowThreeWayMerge(basePath, leftPath, rightPath, outputPath, nullptr, nullptr);
+                merge->startWorkflowThreeWayMerge(
+                    basePath, leftPath, rightPath, outputPath,
+                    callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
                 if (callbacks_.showStatus) callbacks_.showStatus(text("已从") + sourceName + text("打开三方文件夹合并并开始分析。"), 6000);
                 return true;
             }
             return false;
         }
-        if (baseInfo.isFile() && leftInfo.isFile() && rightInfo.isFile()) {
+        if ((baseInfo.isFile() || baseOptionalMissing) && leftInfo.isFile() && rightInfo.isFile()) {
             if (callbacks_.openSession) callbacks_.openSession(workflowid::id(workflowid::kTextMerge));
             QWidget* cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
             if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(cur)) {
                 merge->startWorkflowThreeWayMerge(
-                    basePath, leftPath, rightPath, outputPath,
+                    baseOptionalMissing ? QString() : basePath, leftPath, rightPath, outputPath,
                     callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
                 if (callbacks_.showStatus) callbacks_.showStatus(text("已从") + sourceName + text("打开三方文本合并并开始合并。"), 6000);
                 return true;

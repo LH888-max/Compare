@@ -177,13 +177,15 @@ void ImageComparePage::triggerSideTransformRecompare()
     if (badL || badR) {
         if (badL && leftRotationCombo_) {
             const QSignalBlocker b(leftRotationCombo_);
-            leftRotationCombo_->setCurrentIndex(0);
+            const int prevL = property("imagePrevRotIdxLeft").isValid() ? property("imagePrevRotIdxLeft").toInt() : 0;
+            leftRotationCombo_->setCurrentIndex(qBound(0, prevL, leftRotationCombo_->count() - 1));
         }
         if (badR && rightRotationCombo_) {
             const QSignalBlocker b(rightRotationCombo_);
-            rightRotationCombo_->setCurrentIndex(0);
+            const int prevR = property("imagePrevRotIdxRight").isValid() ? property("imagePrevRotIdxRight").toInt() : 0;
+            rightRotationCombo_->setCurrentIndex(qBound(0, prevR, rightRotationCombo_->count() - 1));
         }
-        const QString msg = text("超清流式图像（> 64 MP）不支持单侧 90°/270° 像素转置，已自动保持 0° 并保留当前画布（支持 180°/翻转比对，或使用上方视图旋转按钮）。");
+        const QString msg = text("超清流式图像（> 64 MP）不支持单侧 90°/270° 像素转置，已自动恢复原旋转角度并保留当前画布（支持 180°/翻转比对，或使用上方视图旋转按钮）。");
         statusLabel_->setText(msg);
         if (downsampledBanner_) {
             downsampledBanner_->setText(msg);
@@ -191,6 +193,8 @@ void ImageComparePage::triggerSideTransformRecompare()
         }
         return;
     }
+    if (leftRotationCombo_) setProperty("imagePrevRotIdxLeft", leftRotationCombo_->currentIndex());
+    if (rightRotationCombo_) setProperty("imagePrevRotIdxRight", rightRotationCombo_->currentIndex());
     if (!restoring_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) {
         startCompare();
     }

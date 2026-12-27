@@ -142,6 +142,7 @@ void TextMergePage::mergeCompleted(bool clean,
     visual_->resetFindAnchor();
     state_->setUpdatingOutput(false);
     outputEdit_->document()->setModified(false);
+    boundOutputUnsaved_ = !state_->outputPath().isEmpty();
     notifyDirty();
     visual_->rebuildSourceDiffTags(*state_);
     visual_->rebuildOutputSectionMetas(*state_);
@@ -288,6 +289,19 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
         return false;
     }
 
+    if (outputEdit_ && outputEdit_->document()->isModified() && !isStructuredTreeMode()) {
+        const auto ans = QMessageBox::question(
+            this,
+            text("切换至结构化树合并"),
+            text("当前纯文本合并输出有未保存的手工修改。进入结构化树合并将按源文件重新生成语义树并覆盖纯文本输出，是否继续？"),
+            QMessageBox::Yes | QMessageBox::Cancel,
+            QMessageBox::Cancel);
+        if (ans != QMessageBox::Yes) {
+            syncToggles(false);
+            return false;
+        }
+    }
+
     const bool ok = structuredMergePanel_->loadFiles(basePath, leftPath, rightPath, textcompare::StructuredFormat::Auto);
     mergeViewStack_->setCurrentIndex(1);
     syncToggles(true);
@@ -298,6 +312,9 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
     if (ok) {
         const auto& res = structuredMergePanel_->mergeResult();
         state_->setMergeMetadata(res.detectedEncoding, res.detectedBom, res.detectedLineEnding, {}, {});
+        state_->applyMergeCompleted(res.mergedText.toUtf8(), {}, outputEdit_->document());
+        visual_->rebuildOutputSectionMetas(*state_);
+        rebuildConflictTable();
         const int autoCnt = res.autoLeftCount + res.autoRightCount + res.autoBothSameCount;
         statusLabel_->setText(res.conflictCount == 0
             ? text("树级三方结构化语义合并完成：自动合并 %1 处，0 处冲突；可直接保存。")
@@ -316,8 +333,11 @@ void TextMergePage::syncStructuredTreeMergedText(const QString& mergedText, int 
     if (outputEditSyncTimer_) outputEditSyncTimer_->stop();
     state_->setUpdatingOutput(true);
     outputEdit_->setPlainText(mergedText);
+    state_->applyMergeCompleted(mergedText.toUtf8(), {}, outputEdit_->document());
     outputEdit_->document()->setModified(true);
     state_->setUpdatingOutput(false);
+    visual_->rebuildOutputSectionMetas(*state_);
+    rebuildConflictTable();
     saveButton_->setEnabled(true);
     saveAction_->setEnabled(true);
     notifyDirty();

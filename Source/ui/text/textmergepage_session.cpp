@@ -330,6 +330,7 @@ bool TextMergePage::saveResult()
         return false;
     }
     outputEdit_->document()->setModified(false);
+    boundOutputUnsaved_ = false;
     notifyDirty();
     statusLabel_->setText(text("已保存合并结果：") + path);
     emit mergedFileSaved(path);
@@ -338,7 +339,7 @@ bool TextMergePage::saveResult()
 
 bool TextMergePage::hasUnsavedChanges() const
 {
-    return state_->hasUnsavedChanges(outputEdit_->document());
+    return state_->hasUnsavedChanges(outputEdit_->document()) || boundOutputUnsaved_;
 }
 
 void TextMergePage::notifyDirty()

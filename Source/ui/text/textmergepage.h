@@ -278,6 +278,7 @@ private:
     bool restoring_ = false;
     bool autoMergeScheduled_ = false;
     bool pathFieldsPlaced_ = false;
+    bool boundOutputUnsaved_ = false;
 };
 
 #endif // TEXTMERGEPAGE_H

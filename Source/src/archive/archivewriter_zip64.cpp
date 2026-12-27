@@ -126,7 +126,7 @@ bool readZipCentralDirectory(const QString& zipPath,
             return false;
         }
         const quint64 zip64EocdOffset = readLe64(reinterpret_cast<const uchar*>(locator.constData() + 8));
-        if (zip64EocdOffset > static_cast<quint64>(fileSize) - 56) {
+        if (fileSize < 56 || zip64EocdOffset > static_cast<quint64>(fileSize) - 56) {
             if (error) *error = QStringLiteral("ZIP64 结束记录偏移越界。");
             return false;
         }

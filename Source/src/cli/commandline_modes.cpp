@@ -135,6 +135,14 @@ int runTextMergeCommand(const QCommandLineParser& parser,
                 positional.at(0), positional.at(1), positional.at(2), smOpts);
             if (smRes.ok) {
                 QString saveError;
+                QChar badChar;
+                if (!textcodec::canEncodeLosslessly(smRes.mergedText, smRes.detectedEncoding, &badChar)) {
+                    saveError = text("目标编码（%1）无法无损保存合并结果中的字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
+                                    .arg(textcodec::encodingName(smRes.detectedEncoding))
+                                    .arg(badChar)
+                                    .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+                    return invocationError(saveError, output, errorOutput);
+                }
                 const QByteArray encodedOut = textcodec::encodeText(
                     smRes.mergedText,
                     smRes.detectedEncoding,
@@ -214,8 +222,17 @@ int runTextMergeCommand(const QCommandLineParser& parser,
     }
     if (mergeResult.ok) {
         QString saveError;
+        const QString mergedUtf16 = QString::fromUtf8(mergeResult.mergedText);
+        QChar badChar;
+        if (!textcodec::canEncodeLosslessly(mergedUtf16, mergeResult.detectedEncoding, &badChar)) {
+            saveError = text("目标编码（%1）无法无损保存合并结果中的字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
+                            .arg(textcodec::encodingName(mergeResult.detectedEncoding))
+                            .arg(badChar)
+                            .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+            return invocationError(saveError, output, errorOutput);
+        }
         const QByteArray encodedOut = textcodec::encodeText(
-            QString::fromUtf8(mergeResult.mergedText),
+            mergedUtf16,
             mergeResult.detectedEncoding,
             mergeResult.detectedBom,
             mergeResult.detectedLineEnding);

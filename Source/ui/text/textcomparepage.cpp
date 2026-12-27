@@ -274,6 +274,10 @@ TextComparePage::TextComparePage(const QString& leftPath,
         setInlineDirty();
         emit documentSaved();
     });
+    connect(virtualView_, &TextVirtualCoordinator::saveFailed, this, [this](bool, const QString& err) {
+        setInlineDirty();
+        if (!err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err);
+    });
     emptyOverlay_ = new EmptyStateOverlay(mainContent);
     emptyOverlay_->setIcon(apptheme::IconId::TextCompare);
     emptyOverlay_->setTitle(text("开始文本比较"));
@@ -403,26 +407,29 @@ TextComparePage::TextComparePage(const QString& leftPath,
     mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, text("应用差异补丁"), text("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, inputPath(false), inputPath(true), &ap)) { statusLabel_->setText(text("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
     mcb.undoEdit = [this]() {
         if (virtualView_ && virtualView_->isActive()) {
+            const bool pref = virtualView_->isLastFocusedRight();
+            const bool target = virtualView_->canUndo(pref) ? pref : !pref;
             QString st;
-            if (virtualView_->undoSide(virtualView_->isLastFocusedRight(), &st) && !st.isEmpty()) statusLabel_->setText(st);
+            if (virtualView_->undoSide(target, &st) && !st.isEmpty()) statusLabel_->setText(st);
             return;
         }
         if (edit_->inlineEditing()) alignController_->undo(edit_->focusedPreview() == rightPreview_);
     };
     mcb.redoEdit = [this]() {
         if (virtualView_ && virtualView_->isActive()) {
+            const bool pref = virtualView_->isLastFocusedRight();
+            const bool target = virtualView_->canRedo(pref) ? pref : !pref;
             QString st;
-            if (virtualView_->redoSide(virtualView_->isLastFocusedRight(), &st) && !st.isEmpty()) statusLabel_->setText(st);
+            if (virtualView_->redoSide(target, &st) && !st.isEmpty()) statusLabel_->setText(st);
             return;
         }
         if (edit_->inlineEditing()) alignController_->redo(edit_->focusedPreview() == rightPreview_);
     };
     mcb.queryEditMenu = [this](bool* u, bool* r, bool* c) {
         if (virtualView_ && virtualView_->isActive()) {
-            const bool isR = virtualView_->isLastFocusedRight();
-            *u = virtualView_->canUndo(isR);
-            *r = virtualView_->canRedo(isR);
-            *c = !isComparisonRunning() && virtualView_->isIndexReady();
+            *u = virtualView_->canUndo(false) || virtualView_->canUndo(true);
+            *r = virtualView_->canRedo(false) || virtualView_->canRedo(true);
+            *c = false;
             return;
         }
         const bool isR = edit_->focusedPreview() == rightPreview_;
@@ -531,6 +538,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     });
     connect(acts_.swap, &QAction::triggered, this, [this]() {
         if (isComparisonRunning()) return;
+        if (!edit_->inlineEditing() && hasUnsavedChanges() && !confirmDiscardInlineEdits(text("交换左右文件"))) return;
         edit_->swapSides();
         const QString lp = pathText(leftEdit_); setPathText(leftEdit_, pathText(rightEdit_)); setPathText(rightEdit_, lp); rememberCurrentPaths();
         if (edit_->inlineEditing()) {
@@ -592,7 +600,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     });
     connect(findBar_, &TextFindBar::replaceRequested, this, [this](bool all) {
         if (virtualView_ && virtualView_->isActive()) {
-            findBar_->setStatusText(text("超大文本虚拟视图为只读模式，不支持就地替换。"));
+            findBar_->setStatusText(text("超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。"));
             return;
         }
         bool needOpen = false; int n = edit_->runReplace(all, &needOpen);

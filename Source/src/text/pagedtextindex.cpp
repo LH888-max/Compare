@@ -409,6 +409,34 @@ void PagedTextIndex::close()
     lruCounter_ = 0;
 }
 
+void PagedTextIndex::releaseFileHandle()
+{
+    if (file_.isOpen()) {
+        file_.close();
+    }
+}
+
+bool PagedTextIndex::reopenFileHandle(QString* errorOut)
+{
+    if (file_.isOpen()) {
+        return true;
+    }
+    if (filePath_.isEmpty()) {
+        if (errorOut) {
+            *errorOut = QString::fromUtf8("分页索引路径为空，无法重新打开。");
+        }
+        return false;
+    }
+    if (!bfcplatform::openSharedReadOnlyFile(&file_, filePath_)) {
+        if (errorOut) {
+            *errorOut = QString::fromUtf8("无法重新打开源文件：%1").arg(file_.errorString());
+        }
+        return false;
+    }
+    ++openCount_;
+    return true;
+}
+
 bool PagedTextIndex::isOpen() const
 {
     return file_.isOpen();

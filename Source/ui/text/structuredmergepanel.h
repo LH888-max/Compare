@@ -74,7 +74,7 @@ private:
     };
 
     void applyLoadedResult(const semantic::StructuredMergeResult& res);
-    void refreshModel(bool expandChanges);
+    void refreshModel(bool expandChanges, const QString& restorePath = QString());
     void setFilterMode(FilterMode mode);
     void updateSummaryAndButtons();
     void updateSelectionDetails();

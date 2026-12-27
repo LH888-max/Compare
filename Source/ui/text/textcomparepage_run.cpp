@@ -106,7 +106,7 @@ bool TextComparePage::handleDropPaths(const QStringList& paths, QWidget* target,
 void TextComparePage::dropFiles(const QStringList& paths, QWidget* target, const QPointF& position)
 {
     QString err;
-    if (!textsessioncodec::validateDropPaths(paths, edit_->inlineEditing(), edit_->hasInlineChanges(), &err)) { if (!err.isEmpty()) setDropStatus(err); return; }
+    if (!textsessioncodec::validateDropPaths(paths, edit_->inlineEditing() || (virtualView_ && virtualView_->isActive()), hasUnsavedChanges(), &err)) { if (!err.isEmpty()) setDropStatus(err); return; }
     if (edit_->inlineEditing()) leaveInline();
     const bool pair = paths.size() == 2;
     bool right = !inputPath(false).isEmpty() && inputPath(true).isEmpty();
@@ -124,6 +124,8 @@ void TextComparePage::startCompare()
             || !pathText(rightEdit_).trimmed().isEmpty();
         if (!edit_->hasInlineChanges() && hasBoundPaths) leaveInline();
         else { runInlineRecompare(false, false, true); return; }
+    } else if (hasUnsavedChanges() && !confirmDiscardInlineEdits(text("重新比较"))) {
+        return;
     }
     const QString lp = pathText(leftEdit_).trimmed(), rp = pathText(rightEdit_).trimmed();
     if (lp.isEmpty() || rp.isEmpty()) { statusLabel_->setText(text("请选择左右两个文本文件后再开始比较。")); return; }

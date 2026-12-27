@@ -1154,6 +1154,39 @@ int main(int argc, char* argv[])
                                  "saved JSON from structured tree merge must parse cleanly with all auto-merges and resolved conflict");
             sjDlg.hide();
         }
+
+        // 10. Pre-L2 UI P1-1 regression: clean auto-merge with bound outputPath (--merge / git mergetool)
+        // must report hasUnsavedChanges() == true so Ctrl+S saves output and clears dirty state.
+        {
+            const QString gmB = directory.filePath(QStringLiteral("gm-base.txt"));
+            const QString gmL = directory.filePath(QStringLiteral("gm-left.txt"));
+            const QString gmR = directory.filePath(QStringLiteral("gm-right.txt"));
+            const QString gmOut = directory.filePath(QStringLiteral("gm-out.txt"));
+            failures += !require(
+                writeFile(gmB, "a\nb\nc\n")
+                && writeFile(gmL, "a-left\nb\nc\n")
+                && writeFile(gmR, "a\nb\nc-right\n"),
+                "git mergetool clean auto-merge fixtures should be written");
+            TextMergePage gmDlg(gmB, gmL, gmR);
+            gmDlg.setOutputPath(gmOut);
+            gmDlg.resize(960, 640);
+            gmDlg.show();
+            app.processEvents();
+            timer.restart();
+            while (timer.elapsed() < 5000 && gmDlg.busy()) {
+                app.processEvents();
+                QThread::msleep(5);
+            }
+            failures += !require(gmDlg.hasUnsavedChanges(),
+                                 "clean auto-merge with bound outputPath must report hasUnsavedChanges() == true before save");
+            failures += !require(gmDlg.saveUnsavedChanges() && !gmDlg.hasUnsavedChanges(),
+                                 "saveUnsavedChanges() must write bound outputPath and clear dirty state");
+            QFile gmCheck(gmOut);
+            const QByteArray gmBytes = gmCheck.open(QIODevice::ReadOnly) ? gmCheck.readAll() : QByteArray();
+            failures += !require(gmBytes == QByteArray("a-left\nb\nc-right\n"),
+                                 "saved git mergetool output must contain cleanly merged content");
+            gmDlg.hide();
+        }
     }
 
     if (failures == 0) std::cout << "All text merge dialog tests passed" << std::endl;

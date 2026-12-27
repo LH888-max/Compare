@@ -134,6 +134,9 @@ void VirtualTextPane::notifyPatchChanged()
         if (cursorLine_ >= total) cursorLine_ = total - 1;
         if (anchorLine_ >= total) anchorLine_ = total - 1;
     }
+    if (differences_ && !differences_->isEmpty()) {
+        setDifferences(differences_, options_);
+    }
     painterCache_.invalidateInlineCache();
     refreshMaxLineWidthEstimate();
     updateScrollBars();
@@ -181,8 +184,14 @@ void VirtualTextPane::setDifferences(const QVector<textcompare::TextDifference>*
         const auto& d = differences->at(i);
         const quint64 line1 = rightSide_ ? d.lineB : d.lineA;
         if (line1 == 0) continue;
+        quint64 mappedLine0 = line1 - 1;
+        if (patch_ && patch_->isOpen()) {
+            bool replaced = false;
+            mappedLine0 = patch_->mapOriginalLineToVirtual(line1 - 1, &replaced);
+            if (replaced) continue;
+        }
         virtualtext::LineDiffTag tag;
-        tag.lineIndex0 = line1 - 1;
+        tag.lineIndex0 = mappedLine0;
         tag.diffRow = i;
         tag.kind = d.kind;
         tag.minor = d.minor;
@@ -404,7 +413,7 @@ void VirtualTextPane::wheelEvent(QWheelEvent* event)
         return;
     }
 
-    if (!source_ || source_->totalLines() == 0) {
+    if (displayTotalLines() == 0) {
         event->ignore();
         return;
     }
@@ -436,7 +445,7 @@ void VirtualTextPane::wheelEvent(QWheelEvent* event)
 
 void VirtualTextPane::mousePressEvent(QMouseEvent* event)
 {
-    if (!event || !source_ || source_->totalLines() == 0) {
+    if (!event || displayTotalLines() == 0) {
         QAbstractScrollArea::mousePressEvent(event);
         return;
     }
@@ -466,7 +475,7 @@ void VirtualTextPane::mousePressEvent(QMouseEvent* event)
 
 void VirtualTextPane::mouseMoveEvent(QMouseEvent* event)
 {
-    if (!event || !mouseSelecting_ || !source_ || source_->totalLines() == 0) {
+    if (!event || !mouseSelecting_ || displayTotalLines() == 0) {
         QAbstractScrollArea::mouseMoveEvent(event);
         return;
     }
@@ -492,7 +501,7 @@ void VirtualTextPane::mouseReleaseEvent(QMouseEvent* event)
 
 void VirtualTextPane::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    if (!event || event->button() != Qt::LeftButton || !source_ || source_->totalLines() == 0) {
+    if (!event || event->button() != Qt::LeftButton || displayTotalLines() == 0) {
         QAbstractScrollArea::mouseDoubleClickEvent(event);
         return;
     }
@@ -500,7 +509,7 @@ void VirtualTextPane::mouseDoubleClickEvent(QMouseEvent* event)
     int hitCol = 0;
     hitTestPoint(event->pos(), &hitLine, &hitCol);
     textwindow::PagedLineInfo info;
-    if (!source_->readLine(hitLine, &info) || info.text.isEmpty()) return;
+    if (!readDisplayLine(hitLine, &info) || info.text.isEmpty()) return;
     const int n = info.text.size();
     int s = qBound(0, hitCol, n - 1);
     int e = s;

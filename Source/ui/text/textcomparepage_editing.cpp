@@ -222,12 +222,7 @@ bool TextComparePage::saveInlineTo(bool rightSide, const QString& path)
 void TextComparePage::saveInlineSideWithUi(bool rightSide)
 {
     if (virtualView_ && virtualView_->isActive()) {
-        QString st, err;
-        if (!virtualView_->saveSide(rightSide, &st, &err)) {
-            if (!err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err);
-        }
-        if (!st.isEmpty()) statusLabel_->setText(st);
-        setInlineDirty();
+        virtualView_->saveSideAsync(rightSide);
         return;
     }
     QString t, st; if (edit_->saveInlineSide(this, rightSide, &t, &st)) { if (!t.isEmpty()) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); } refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); } statusLabel_->setText(st);
@@ -246,27 +241,36 @@ bool TextComparePage::saveDirty()
         if (leftPreview_->document()->isModified()) { QString t, s; const bool r = edit_->saveInlineSide(this, false, &t, &s); ok = r && ok; savedAny = savedAny || r; }
         if (rightPreview_->document()->isModified()) { QString t, s; const bool r = edit_->saveInlineSide(this, true, &t, &s); ok = r && ok; savedAny = savedAny || r; }
     }
+    bool virtualSaved = false;
     if (virtualView_ && virtualView_->isActive()) {
-        if (virtualView_->isSideDirty(false)) { QString st, err; const bool r = virtualView_->saveSide(false, &st, &err); ok = r && ok; savedAny = savedAny || r; if (!st.isEmpty()) statusLabel_->setText(st); }
-        if (virtualView_->isSideDirty(true)) { QString st, err; const bool r = virtualView_->saveSide(true, &st, &err); ok = r && ok; savedAny = savedAny || r; if (!st.isEmpty()) statusLabel_->setText(st); }
+        if (virtualView_->isSideDirty(false)) { QString st, err; const bool r = virtualView_->saveSide(false, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err); }
+        if (virtualView_->isSideDirty(true)) { QString st, err; const bool r = virtualView_->saveSide(true, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err); }
     }
     if (structured_->hasDirtySide(false)) { const bool r = saveStructuredTreeSide(false); ok = r && ok; savedAny = savedAny || r; }
     if (structured_->hasDirtySide(true)) { const bool r = saveStructuredTreeSide(true); ok = r && ok; savedAny = savedAny || r; }
-    setInlineDirty(); if (savedAny) emit documentSaved(); return ok && !hasUnsavedChanges();
+    setInlineDirty(); if (savedAny && !virtualSaved) emit documentSaved(); return ok && !hasUnsavedChanges();
 }
 void TextComparePage::setInlineDirty()
 {
     if (virtualView_ && virtualView_->isActive()) {
         const bool ld = virtualView_->isSideDirty(false), rd = virtualView_->isSideDirty(true);
         const bool was = property("textInlineUnsaved").toBool(), dirty = ld || rd;
-        leftSaveButton_->setEnabled(!isComparisonRunning() && ld);
-        rightSaveButton_->setEnabled(!isComparisonRunning() && rd);
+        leftSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && ld);
+        rightSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && rd);
         setProperty("textInlineUnsaved", dirty);
         if (was != dirty) emit inlineDirtyChanged(dirty);
         editModeLabel_->setText((ld && rd) ? text("虚拟补丁 · 左右未保存") : (ld ? text("虚拟补丁 · 左未保存") : (rd ? text("虚拟补丁 · 右未保存") : text("虚拟补丁编辑"))));
         return;
     }
-    if (!edit_->inlineEditing()) { leftSaveButton_->setEnabled(false); rightSaveButton_->setEnabled(false); return; }
+    if (!edit_->inlineEditing()) {
+        leftSaveButton_->setEnabled(false);
+        rightSaveButton_->setEnabled(false);
+        const bool was = property("textInlineUnsaved").toBool();
+        const bool dirty = hasUnsavedChanges();
+        setProperty("textInlineUnsaved", dirty);
+        if (was != dirty) emit inlineDirtyChanged(dirty);
+        return;
+    }
     const bool lm = leftPreview_->document()->isModified(), rm = rightPreview_->document()->isModified();
     const bool lc = edit_->leftSnapshot().path.isEmpty() && !alignController_->realText(false).isEmpty();
     const bool rc = edit_->rightSnapshot().path.isEmpty() && !alignController_->realText(true).isEmpty();
@@ -511,7 +515,7 @@ void TextComparePage::refreshEncodingLabels()
 }
 void TextComparePage::setEncodingOverride(int mask, const QString& key)
 {
-    if (isComparisonRunning() || (edit_->hasInlineChanges() && !confirmDiscardInlineEdits(text("切换文本编码")))) return;
+    if (isComparisonRunning() || (hasUnsavedChanges() && !confirmDiscardInlineEdits(text("切换文本编码")))) return;
     if (mask & 1) edit_->setEncodingOverride(false, key); if (mask & 2) edit_->setEncodingOverride(true, key);
     refreshEncodingLabels(); emit sessionStateChanged();
     if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) { if (edit_->inlineEditing()) leaveInline(); startCompare(); }

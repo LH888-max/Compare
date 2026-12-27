@@ -319,8 +319,12 @@ bool PagedTextPatch::readExactOriginalLine(quint64 origLine0,
     if (budgetRem) {
         *budgetRem -= static_cast<qint64>(byteLen);
     }
+    const textcodec::Encoding bodyEnc =
+        (base_->encoding() == textcodec::Encoding::Utf8Bom)
+            ? textcodec::Encoding::Utf8
+            : base_->encoding();
     QString decoded;
-    if (!textcodec::decodeBytesWithEncoding(raw, base_->encoding(), &decoded, nullptr, errorOut)) {
+    if (!textcodec::decodeBytesWithEncoding(raw, bodyEnc, &decoded, nullptr, errorOut)) {
         return false;
     }
     stripTrailingLineEnding(&decoded);
@@ -551,11 +555,33 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
     }
 
     const textcodec::Encoding enc = base_->encoding();
+    const textcodec::Encoding bodyEnc =
+        (enc == textcodec::Encoding::Utf8Bom) ? textcodec::Encoding::Utf8 : enc;
     const quint64 bomBytes = base_->bomBytes();
     const quint64 baseTotal = base_->totalLines();
     const quint64 baseSize = base_->fileSize();
     const QByteArray eolBytes = defaultLineEndingBytes();
-    const QByteArray encodedEol = textcodec::encodeText(QString::fromLatin1(eolBytes), enc, false, eolBytes);
+    const QByteArray encodedEol = textcodec::encodeText(QString::fromLatin1(eolBytes), bodyEnc, false, eolBytes);
+
+    // Pre-validate lossless encoding for all active patched lines before touching disk (Writeback Invariant #1)
+    for (const Piece& p : pieces_) {
+        if (!p.isPatched) {
+            continue;
+        }
+        const auto& lines = patchBuffers_.at(p.patchIndex);
+        for (const QString& line : lines) {
+            QChar badChar;
+            if (!textcodec::canEncodeLosslessly(line, bodyEnc, &badChar)) {
+                if (errorOut) {
+                    *errorOut = trText("当前原文件编码（%1）无法无损保存字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
+                                    .arg(textcodec::encodingName(enc))
+                                    .arg(badChar)
+                                    .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+                }
+                return false;
+            }
+        }
+    }
 
     QFile srcFile;
     if (!bfcplatform::openSharedReadOnlyFile(&srcFile, srcPath)) {
@@ -596,7 +622,7 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
                 for (int li = 0; li < lines.size(); ++li) {
                     const bool isLastOverall = isLastPiece && (li + 1 == lines.size());
                     const bool needEol = !isLastOverall || origTrailingNewline_;
-                    const QByteArray encodedLine = textcodec::encodeText(lines.at(li), enc, false, eolBytes);
+                    const QByteArray encodedLine = textcodec::encodeText(lines.at(li), bodyEnc, false, eolBytes);
                     if (!encodedLine.isEmpty() && out.write(encodedLine) != encodedLine.size()) {
                         if (writerErr) *writerErr = trText("写入采纳行内容失败。");
                         return false;
@@ -609,10 +635,10 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
             }
         }
 
-        // Release Windows read handles before atomicwriter commits temp file over targetPath
+        // Release Windows read handles non-destructively before atomicwriter commits over targetPath
         srcFile.close();
         if (sameTarget) {
-            base_->close();
+            base_->releaseFileHandle();
         }
         return true;
     };
@@ -621,6 +647,10 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
         targetPath, writer, (sameTarget && snapshot_.valid) ? &snapshot_ : nullptr, errorOut);
     if (srcFile.isOpen()) {
         srcFile.close();
+    }
+    if (!ok && sameTarget) {
+        // Restore OS handle on failed commit so patches, dirty state, undo/redo, and retry remain intact
+        base_->reopenFileHandle(nullptr);
     }
     if (ok && updatedSnapshotOut) {
         atomicwriter::captureSnapshot(targetPath, updatedSnapshotOut, nullptr);

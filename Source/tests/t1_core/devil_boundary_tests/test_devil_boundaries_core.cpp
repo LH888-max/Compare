@@ -7,6 +7,7 @@
 #include "foldersync.h"
 #include "pagedtextindex.h"
 #include "pagedtextpatch.h"
+#include "structured_merge.h"
 #include "tablecomparer.h"
 #include "textcomparer.h"
 
@@ -624,11 +625,23 @@ void DevilBoundariesCoreTests::readOnlyFilesAndPermissionDeniedDirs()
         QString patchErr;
         QVERIFY(!patch.writeAtomically(roFile, nullptr, &patchErr));
         QVERIFY(!patchErr.trimmed().isEmpty());
+        // Core P1-2 / UI P0-2 regression: failed commit must NOT destroy base_ or lose patches
+        QVERIFY(patch.isOpen());
+        QVERIFY(patch.isDirty());
+        textwindow::PagedLineInfo afterFailLine;
+        QVERIFY(patch.readLine(0, &afterFailLine));
+        QCOMPARE(afterFailLine.text, QStringLiteral("lineA_patched"));
 
         QVERIFY2(findTempResidueFiles(temp.path()).isEmpty(),
                  qPrintable(findTempResidueFiles(temp.path()).join(QStringLiteral(", "))));
     }
     QCOMPARE(sha256OfFile(roFile), origHash);
+    // Retry save after clearing read-only attribute must succeed cleanly
+    QString retryErr;
+    QVERIFY2(patch.writeAtomically(roFile, nullptr, &retryErr), qPrintable(retryErr));
+    QFile retried(roFile);
+    QVERIFY(retried.open(QIODevice::ReadOnly));
+    QCOMPARE(retried.readAll(), QByteArray("lineA_patched\r\nlineB\r\n"));
 
     // 2. Permission-denied subdirectory during FolderCompare (graceful error, readable siblings succeed)
     const QString leftRoot = temp.filePath(QStringLiteral("acl_left"));
@@ -802,6 +815,56 @@ void DevilBoundariesCoreTests::writebackFourInvariantsUnderMidFlightCancel()
     QVERIFY(!evilErr.trimmed().isEmpty());
     QCOMPARE(sha256OfFile(zipPath), origZipHash);
     QVERIFY(findTempResidueFiles(temp.path()).isEmpty());
+
+    // 4. Core P0-1 regression: UTF-8 BOM file patched via PagedTextPatch must NOT inject mid-file BOMs
+    const QString bomPath = temp.filePath(QStringLiteral("utf8_bom.txt"));
+    const QByteArray bomOrig = QByteArray("\xEF\xBB\xBFline0\r\nline1\r\nline2\r\n");
+    QVERIFY(writeFileBytes(bomPath, bomOrig));
+    auto bomIdx = std::make_shared<textwindow::PagedTextIndex>();
+    QVERIFY(bomIdx->buildIndex(bomPath));
+    atomicwriter::FileSnapshot bomSnap;
+    QVERIFY(atomicwriter::captureSnapshot(bomPath, &bomSnap));
+    textwindow::PagedTextPatch bomPatch;
+    bomPatch.reset(bomIdx, bomSnap);
+    QVERIFY(bomPatch.replaceLineRange(0, 1, {QStringLiteral("patched0"), QStringLiteral("inserted1")}));
+    QString bomErr;
+    QVERIFY2(bomPatch.writeAtomically(bomPath, nullptr, &bomErr), qPrintable(bomErr));
+    QFile bomCheck(bomPath);
+    QVERIFY(bomCheck.open(QIODevice::ReadOnly));
+    const QByteArray bomSaved = bomCheck.readAll();
+    QCOMPARE(bomSaved, QByteArray("\xEF\xBB\xBFpatched0\r\ninserted1\r\nline1\r\nline2\r\n"));
+    QCOMPARE(bomSaved.count("\xEF\xBB\xBF"), 1);
+
+    // 5. Core P1-1 regression: legacy Windows-1252 file refuses unrepresentable chars cleanly
+    const QString w1252Path = temp.filePath(QStringLiteral("latin1.txt"));
+    const QByteArray w1252Orig = QByteArray("caf\xE9\r\nline2\r\n");
+    QVERIFY(writeFileBytes(w1252Path, w1252Orig));
+    const QByteArray w1252Hash = sha256OfFile(w1252Path);
+    auto wIdx = std::make_shared<textwindow::PagedTextIndex>();
+    QVERIFY(wIdx->buildIndex(w1252Path, QStringLiteral("windows-1252")));
+    atomicwriter::FileSnapshot wSnap;
+    QVERIFY(atomicwriter::captureSnapshot(w1252Path, &wSnap));
+    textwindow::PagedTextPatch wPatch;
+    wPatch.reset(wIdx, wSnap);
+    QVERIFY(wPatch.replaceLineRange(0, 1, {QString::fromUtf8("中文😀")}));
+    QString lossyErr;
+    QVERIFY(!wPatch.writeAtomically(w1252Path, nullptr, &lossyErr));
+    QVERIFY(!lossyErr.trimmed().isEmpty());
+    QCOMPARE(sha256OfFile(w1252Path), w1252Hash);
+
+    // 6. Core P1-3 regression: multi-doc YAML 3-way merge dropping to 1 doc then restoring 2nd doc keeps '---'
+    const QString yBase = QStringLiteral("kind: A\nname: one\n---\nkind: B\nname: two\nreplicas: 1\n");
+    const QString yLeft = QStringLiteral("kind: A\nname: one\n");
+    const QString yRight = QStringLiteral("kind: A\nname: one\n---\nkind: B\nname: two\nreplicas: 3\n");
+    semantic::StructuredMergeOptions yOpt;
+    yOpt.format = textcompare::StructuredFormat::Yaml;
+    semantic::StructuredMergeResult yRes = semantic::mergeDocumentsThreeWay(yBase, yLeft, yRight, yOpt);
+    QVERIFY2(yRes.ok, qPrintable(yRes.error));
+    QVERIFY(yRes.conflictCount >= 1);
+    QString yErr;
+    QVERIFY2(semantic::applyChoiceToAllConflicts(&yRes, semantic::MergeChoice::Right, &yErr), qPrintable(yErr));
+    QVERIFY2(yRes.mergedText.contains(QStringLiteral("---")), qPrintable(yRes.mergedText));
+    QVERIFY2(yRes.mergedText.contains(QStringLiteral("replicas: 3")), qPrintable(yRes.mergedText));
 }
 
 QTEST_MAIN(DevilBoundariesCoreTests)

@@ -37,6 +37,7 @@ public:
     bool isIndexReady() const { return indexReady_; }
     bool isIndexing() const;
     bool isFinding() const;
+    bool isSaving() const;
     bool isLastFocusedRight() const { return lastFocusedRight_; }
     bool isSideDirty(bool rightSide) const;
     bool hasUnsavedChanges() const;
@@ -46,6 +47,7 @@ public:
     bool undoSide(bool rightSide, QString* statusOut = nullptr);
     bool redoSide(bool rightSide, QString* statusOut = nullptr);
     bool saveSide(bool rightSide, QString* statusOut = nullptr, QString* errorOut = nullptr);
+    void saveSideAsync(bool rightSide);
 
     void activate(const QString& leftPath,
                   const QString& rightPath,
@@ -79,6 +81,7 @@ signals:
     void indexReadyChanged(bool ready);
     void dirtyChanged(bool dirty);
     void sideSaved(bool rightSide);
+    void saveFailed(bool rightSide, const QString& error);
     void adoptDifferenceRequested(bool leftToRight);
     void saveSideRequested(bool rightSide);
 
@@ -95,8 +98,10 @@ private:
 
     comparetask::AsyncTaskHost* indexHost_ = nullptr;
     comparetask::AsyncTaskHost* findHost_ = nullptr;
+    comparetask::AsyncTaskHost* saveHost_ = nullptr;
     quint64 indexGen_ = 0;
     quint64 findGen_ = 0;
+    quint64 saveGen_ = 0;
 
     bool active_ = false;
     bool indexReady_ = false;

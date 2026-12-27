@@ -60,6 +60,8 @@ public:
                     const std::atomic_bool* canceled = nullptr,
                     QString* errorOut = nullptr);
     void close();
+    void releaseFileHandle();
+    bool reopenFileHandle(QString* errorOut = nullptr);
 
     bool isOpen() const;
     QString filePath() const { return filePath_; }
