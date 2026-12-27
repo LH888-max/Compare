@@ -431,6 +431,8 @@ add_library(bfc_algo_core STATIC
     src/binary/binarypatch.h
     src/binary/filecomparer.cpp
     src/binary/filecomparer.h
+    src/binary/filecomparer_internal.h
+    src/binary/filecomparer_resync.cpp
     src/binary/filereplacer.cpp
     src/binary/filereplacer.h
     src/binary/filesearcher.cpp
@@ -479,6 +481,7 @@ add_library(bfc_algo_core STATIC
     src/text/document_extractor_pdf.cpp
     src/text/document_extractor_pdf_layout.cpp
     src/text/document_extractor_pdf_layout.h
+    src/text/document_extractor_pdf_stream.cpp
     src/text/document_extractor_rtf.cpp
     src/text/externalconverter.cpp
     src/text/externalconverter.h
@@ -502,6 +505,7 @@ add_library(bfc_algo_core STATIC
     src/text/textalignmap.h
     src/text/textcomparer.cpp
     src/text/textcomparer.h
+    src/text/textcomparer_inline.cpp
     src/text/textcomparer_internal.h
     src/text/textcomparer_reader.cpp
     src/text/textcomparer_structured.cpp
@@ -518,6 +522,8 @@ add_library(bfc_algo_core STATIC
     src/text/textlexer_tables.cpp
     src/text/textmerger.cpp
     src/text/textmerger.h
+    src/text/textmerger_changes.cpp
+    src/text/textmerger_internal.h
     src/text/textmerger_resolve.cpp
     src/text/textmerger_resolve.h
     src/text/textmovedetect.cpp
@@ -543,12 +549,16 @@ add_library(bfc_algo_media STATIC
     src/media/imagecolordiff.h
     src/media/imagecomparer.cpp
     src/media/imagecomparer.h
+    src/media/imagecomparer_internal.h
+    src/media/imagecomparer_page.cpp
     src/media/imagemetadata.cpp
     src/media/imagemetadata.h
     src/media/mediacomparer.cpp
     src/media/mediacomparer.h
     src/media/mediacomparer_internal.h
+    src/media/mediacomparer_mkv.cpp
     src/media/mediacomparer_mp4.cpp
+    src/media/mediacomparer_riff_ogg.cpp
     src/media/mediacover.cpp
     src/media/mediacover.h
     src/platform/imagestream_win.cpp
@@ -564,6 +574,8 @@ target_link_libraries(bfc_algo_media
 add_library(bfc_algo_platform STATIC
     src/platform/executablecomparer.cpp
     src/platform/executablecomparer.h
+    src/platform/executablecomparer_internal.h
+    src/platform/executablecomparer_tables.cpp
     src/platform/peauthenticode.cpp
     src/platform/peauthenticode.h
     src/platform/registrycomparer.cpp

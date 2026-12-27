@@ -9,6 +9,13 @@
 #include <QString>
 #include <QStringList>
 
+namespace TagLib {
+class String;
+namespace ID3v2 {
+class Tag;
+}
+}
+
 namespace mediacompare {
 namespace detail {
 
@@ -82,6 +89,10 @@ bool parseVorbisComment(const QByteArray& block,
                         const QString& prefix,
                         QMap<QString, QStringList>* values,
                         QString* error);
+
+QString fromTagString(const TagLib::String& s);
+void extractId3v2Frames(TagLib::ID3v2::Tag* tag,
+                        MediaMetadata* metadata);
 
 bool parseWave(QFile* file,
                const QByteArray& header,
