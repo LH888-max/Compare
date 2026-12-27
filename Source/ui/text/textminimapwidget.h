@@ -11,7 +11,7 @@
 
 class QMouseEvent;
 class QPaintEvent;
-class TextPreviewEdit;
+class QPlainTextEdit;
 
 class TextMinimapWidget final : public QWidget {
     Q_OBJECT
@@ -25,12 +25,13 @@ public:
         Missing = 4
     };
 
-    explicit TextMinimapWidget(TextPreviewEdit* editor,
+    explicit TextMinimapWidget(QPlainTextEdit* editor,
                                bool rightSide,
                                QWidget* parent = nullptr);
 
     void setDifferences(const QVector<textcompare::TextDifference>& differences,
                         const QVector<int>& diffBlocks);
+    void setBlockMarks(const QHash<int, DiffMark>& marks);
     void clearDifferences();
 
 protected:
@@ -42,7 +43,7 @@ protected:
 private:
     void scrollToY(int y);
 
-    QPointer<TextPreviewEdit> editor_;
+    QPointer<QPlainTextEdit> editor_;
     bool rightSide_ = false;
     bool dragging_ = false;
     QHash<int, DiffMark> diffMarks_;

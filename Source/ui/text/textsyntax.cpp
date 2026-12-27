@@ -85,9 +85,73 @@ void TextSyntaxHighlighter::setLanguageOverride(std::optional<SyntaxLang> lang)
     }
 }
 
+void TextSyntaxHighlighter::setContentHint(const QString& content)
+{
+    if (languageOverride_.has_value() || !lastPath_.trimmed().isEmpty()) return;
+    const SyntaxLang next = sniffLangFromContent(content);
+    if (lang_ == next) return;
+    lang_ = next;
+    pendingStartBlock_ = -1;
+    pendingResumeBlock_ = -1;
+    setProperty("syntaxLanguage", langName(lang_));
+    if (enabled_) {
+        rehighlight();
+    }
+}
+
 SyntaxLang TextSyntaxHighlighter::detectLang(const QString& path)
 {
     return textlexer::detectLanguage(path);
+}
+
+SyntaxLang TextSyntaxHighlighter::sniffLangFromContent(const QString& content)
+{
+    const QString head = content.left(2048).trimmed();
+    if (head.isEmpty()) return SyntaxLang::Plain;
+    if (head.startsWith(QLatin1String("<?xml"), Qt::CaseInsensitive)
+        || head.startsWith(QLatin1String("<!DOCTYPE"), Qt::CaseInsensitive)
+        || head.startsWith(QLatin1String("<html"), Qt::CaseInsensitive)
+        || head.startsWith(QLatin1String("<svg"), Qt::CaseInsensitive)) {
+        return SyntaxLang::Xml;
+    }
+    if ((head.startsWith(QLatin1Char('{')) || head.startsWith(QLatin1Char('[')))
+        && head.contains(QLatin1String("\":"))) {
+        return SyntaxLang::Json;
+    }
+    if (head.startsWith(QLatin1String("#!/"))) {
+        const QString firstLine = head.section(QLatin1Char('\n'), 0, 0).toLower();
+        if (firstLine.contains(QLatin1String("python"))) return SyntaxLang::Python;
+        if (firstLine.contains(QLatin1String("bash")) || firstLine.contains(QLatin1String("/sh"))) return SyntaxLang::Shell;
+    }
+    if (head.contains(QLatin1String("#include ")) || head.contains(QLatin1String("std::"))
+        || head.contains(QLatin1String("int main("))) {
+        return SyntaxLang::Cpp;
+    }
+    if (head.contains(QLatin1String("def ")) && head.contains(QLatin1String(":\n"))) {
+        return SyntaxLang::Python;
+    }
+    if (head.contains(QLatin1String("function ")) || head.contains(QLatin1String("export default"))
+        || (head.contains(QLatin1String("const ")) && head.contains(QLatin1String("=>")))) {
+        return SyntaxLang::Js;
+    }
+    const QString upper = head.toUpper();
+    if ((upper.startsWith(QLatin1String("SELECT ")) || upper.startsWith(QLatin1String("CREATE TABLE"))
+         || upper.startsWith(QLatin1String("INSERT INTO")))
+        && (upper.contains(QLatin1String(" FROM ")) || upper.contains(QLatin1String(" VALUES")))) {
+        return SyntaxLang::Sql;
+    }
+    int yamlPairs = 0;
+    const QStringList lines = head.split(QLatin1Char('\n'));
+    for (int i = 0; i < qMin(lines.size(), 12); ++i) {
+        const QString ln = lines.at(i).trimmed();
+        if (ln.isEmpty() || ln.startsWith(QLatin1Char('#'))) continue;
+        const int colon = ln.indexOf(QLatin1String(": "));
+        if (colon > 0 && !ln.contains(QLatin1Char('{')) && !ln.contains(QLatin1Char(';'))) {
+            ++yamlPairs;
+        }
+    }
+    if (yamlPairs >= 2) return SyntaxLang::Yaml;
+    return SyntaxLang::Plain;
 }
 
 QString TextSyntaxHighlighter::langName(SyntaxLang lang)

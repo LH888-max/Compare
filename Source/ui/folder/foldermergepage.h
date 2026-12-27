@@ -25,6 +25,9 @@ class FolderMergeTableModel;
 namespace comparetask {
 class AsyncTaskHost;
 }
+namespace pairedresultview_detail {
+class RowDifferenceOverview;
+}
 
 class FolderMergePage : public QWidget, public IWorkflowPage, public IMergeWorkflowPage {
     Q_OBJECT
@@ -188,6 +191,7 @@ private:
     QLabel* summaryLabel_;
     QProgressBar* progressBar_;
     QTableView* table_;
+    pairedresultview_detail::RowDifferenceOverview* diffOverview_ = nullptr;
     FolderMergeTableModel* tableModel_ = nullptr;
     QVector<foldermerge::MergeEntry> entries_;
     int lastSkippedSymlinks_ = 0;

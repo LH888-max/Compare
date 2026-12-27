@@ -5,6 +5,8 @@
 #include "emptystateoverlay.h"
 #include "foldercopy.h"
 #include "formatutils.h"
+#include "pairedresultview.h"
+#include "pairedresultview_overview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
@@ -128,6 +130,27 @@ public:
         const foldermerge::MergeEntry& entry = entries_->at(entryIdx);
         if (role == Qt::UserRole) {
             return entryIdx;
+        }
+        if (role == Qt::UserRole + 1) {
+            return entry.status != foldermerge::Equal || entry.choice == foldermerge::Unresolved;
+        }
+        if (role == PairedResultView::OverviewColorRole) {
+            const bool dark = apptheme::isAppDarkPalette();
+            const apptheme::Tokens tk = apptheme::tokens(dark);
+            if (entry.choice == foldermerge::Unresolved
+                || entry.status == foldermerge::Conflict
+                || entry.status == foldermerge::AddedConflict
+                || entry.status == foldermerge::DeleteConflict
+                || entry.status == foldermerge::ReadError) {
+                return tk.danger;
+            }
+            if (entry.status == foldermerge::Merged || entry.choice == foldermerge::UseMerged) {
+                return tk.success;
+            }
+            if (entry.status != foldermerge::Equal) {
+                return tk.accent;
+            }
+            return QVariant();
         }
         if (role == Qt::TextAlignmentRole) {
             if (index.column() >= 3 && index.column() <= 5) {
@@ -357,6 +380,7 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
         rebuildTable();
     } else {
         tableModel_->notifyRowsChanged(rows);
+        if (diffOverview_) diffOverview_->rebuildCache();
     }
     updateSummary();
 }
@@ -408,6 +432,9 @@ void FolderMergePage::rebuildTable()
     }
     if (tableModel_) {
         tableModel_->setVisibleIndices(std::move(visible));
+    }
+    if (diffOverview_) {
+        diffOverview_->rebuildCache();
     }
     updateChoiceButtons();
 }

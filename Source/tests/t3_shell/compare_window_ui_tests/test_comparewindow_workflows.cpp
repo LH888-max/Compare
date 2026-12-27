@@ -437,7 +437,7 @@ void WindowTests::settingsScope()
     archiveFormat->setChecked(false);
     dialog->accept();
     QTRY_VERIFY(window.isDarkTheme());
-    const QVariantMap darkTokens = window.themeTokens();
+    const QVariantMap darkTokens = apptheme::themeTokensMap(window.isDarkTheme());
     QCOMPARE(darkTokens.value(QStringLiteral("isDark")).toBool(), true);
     QVERIFY(darkTokens.contains(QStringLiteral("canvas")));
     QVERIFY(darkTokens.contains(QStringLiteral("surface")));

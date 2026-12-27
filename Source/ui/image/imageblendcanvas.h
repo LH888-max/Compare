@@ -44,6 +44,9 @@ public:
     void setHoverHandler(const std::function<void(const QPoint&, const QSize&)>& handler);
     void setLeaveHandler(const std::function<void()>& handler);
     void setContextMenuHandler(const std::function<void(const QPoint&, const QPoint&, const QSize&)>& handler);
+    void setViewportChangedHandler(const std::function<void()>& handler);
+    QRectF normalizedViewport() const;
+    void centerOnNormalized(double normX, double normY);
 
 protected:
     void wheelEvent(QWheelEvent* event) override;
@@ -70,6 +73,7 @@ private:
     std::function<void()> hoverLeft_;
     std::function<void(const QPoint&, const QPoint&, const QSize&)> contextMenuRequested_;
     std::function<void(int)> zoomStep_;
+    std::function<void()> viewportChanged_;
     int mode_ = SplitMode;
     int ratio_ = 50;
     bool flickerShowRight_ = false;

@@ -36,6 +36,7 @@ class MergeConflictTableModel;
 class TextFindBar;
 class TextMergeStateController;
 class TextMergeVisualController;
+class TextMinimapWidget;
 enum class MergeConflictChoice;
 
 class TextMergePage : public QWidget, public IWorkflowPage, public IMergeWorkflowPage {
@@ -213,6 +214,7 @@ private:
     QCheckBox* ignoreCaseCheck_ = nullptr;
     QCheckBox* ignoreCommentsCheck_ = nullptr;
     QToolButton* rulesButton_ = nullptr;
+    QToolButton* minimapButton_ = nullptr;
     QWidget* rulesWidget_ = nullptr;
     QPushButton* mergeButton_ = nullptr;
     QPushButton* cancelButton_ = nullptr;
@@ -254,6 +256,7 @@ private:
     QSplitter* sourceSplitter_ = nullptr;
     QSplitter* contentSplitter_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
+    TextMinimapWidget* outputMinimap_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     QTimer* outputEditSyncTimer_ = nullptr;

@@ -4,6 +4,7 @@
 #include "textcodec.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
+#include "textminimapwidget.h"
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
@@ -64,7 +65,7 @@ TextMergePage::TextMergePage(const QString& basePath,
       baseEdit_(new QLineEdit(basePath, this)), leftEdit_(new QLineEdit(leftPath, this)), rightEdit_(new QLineEdit(rightPath, this)),
       baseButton_(new QPushButton(text("浏览"), this)), leftButton_(new QPushButton(text("浏览"), this)), rightButton_(new QPushButton(text("浏览"), this)),
       ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略空白差异"), this)), ignoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)), ignoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
-      rulesButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
+      rulesButton_(new QToolButton(this)), minimapButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
       mergeButton_(new QPushButton(text("开始合并"), this)), cancelButton_(new QPushButton(text("取消"), this)), saveButton_(new QPushButton(text("保存结果"), this)),
       mergeAction_(new QAction(text("开始合并"), this)), cancelAction_(new QAction(text("取消"), this)),
       baseBrowseAction_(new QAction(text("选择基准文件..."), this)), leftBrowseAction_(new QAction(text("选择左侧文件..."), this)), rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
@@ -247,6 +248,15 @@ TextMergePage::TextMergePage(const QString& basePath,
     options->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
     options->addSeparator(ResponsiveCommandBar::Secondary);
     options->addButton(rulesButton_, ResponsiveCommandBar::Secondary, text("规则"));
+    minimapButton_->setObjectName(QStringLiteral("mergeMinimapToggle"));
+    minimapButton_->setText(text("缩略图"));
+    minimapButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
+    minimapButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    minimapButton_->setIconSize(QSize(14, 14));
+    minimapButton_->setCheckable(true);
+    minimapButton_->setProperty("sectionToggle", true);
+    minimapButton_->setToolTip(text("一键显示或隐藏合并结果代码缩略图"));
+    options->addButton(minimapButton_, ResponsiveCommandBar::WideOnly, text("缩略图"));
     options->addStretch(1);
     options->addButton(saveButton_, ResponsiveCommandBar::WideOnly);
 
@@ -263,8 +273,14 @@ TextMergePage::TextMergePage(const QString& basePath,
 
     contentSplitter_->setObjectName(QStringLiteral("mergeContentSplitter"));
     contentSplitter_->addWidget(sourceSplitter_);
+    outputMinimap_ = new TextMinimapWidget(outputEdit_, true, this);
+    outputMinimap_->setObjectName(QStringLiteral("mergeOutputMinimap"));
+    connect(minimapButton_, &QToolButton::toggled, this, [this](bool vis) {
+        if (outputMinimap_) outputMinimap_->setVisible(vis);
+        notifyInputsChanged();
+    });
     QWidget* outputPane = textmergewidgets::createSourcePane(
-        text("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, syncScrollCheck_);
+        text("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, syncScrollCheck_, outputMinimap_);
     outputPane->setObjectName(QStringLiteral("mergeOutputPane"));
     contentSplitter_->addWidget(outputPane);
     contentSplitter_->setChildrenCollapsible(false);
@@ -314,7 +330,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     TextMergeVisualPanes visualPanes{
         baseEdit_, leftEdit_, rightEdit_, basePreview_, leftPreview_, rightPreview_,
         outputEdit_, ignoreWhitespaceCheck_, ignoreCaseCheck_, syncScrollCheck_,
-        mergeOverview_, mergeSummaryLabel_, findBar_};
+        mergeOverview_, outputMinimap_, mergeSummaryLabel_, findBar_};
     visual_ = std::make_unique<TextMergeVisualController>(visualPanes);
     visual_->initSyntaxHighlighters();
     visual_->configureConflictTable(conflictTable_, conflictModel_);
@@ -657,9 +673,13 @@ void TextMergePage::dropFiles(const QStringList& paths, std::optional<int> slot)
 
 QJsonObject TextMergePage::sessionState() const
 {
-    return state_->buildSessionState(baseEdit_->text(), leftEdit_->text(), rightEdit_->text(),
-                                     ignoreWhitespaceCheck_->isChecked(), ignoreCaseCheck_->isChecked(),
-                                     ignoreCommentsCheck_->isChecked());
+    QJsonObject obj = state_->buildSessionState(baseEdit_->text(), leftEdit_->text(), rightEdit_->text(),
+                                                ignoreWhitespaceCheck_->isChecked(), ignoreCaseCheck_->isChecked(),
+                                                ignoreCommentsCheck_->isChecked());
+    if (minimapButton_) {
+        obj.insert(QStringLiteral("mergeShowMinimap"), minimapButton_->isChecked());
+    }
+    return obj;
 }
 
 bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
@@ -667,6 +687,7 @@ bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
     if (busy()) { if (error) *error = text("三方合并任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true; state_->clearAll(); state_->setUpdatingOutput(true);
     outputEdit_->clear(); outputEdit_->document()->setModified(false); outputEdit_->setOutputLineMetas({});
+    if (outputMinimap_) outputMinimap_->clearDifferences();
     state_->setUpdatingOutput(false); rebuildConflictTable(); updateConflictControls();
     visual_->updateMergeSummaryLabel(*state_); notifyDirty();
     const QString base = state.value(QStringLiteral("basePathEdit")).toString();
@@ -676,6 +697,9 @@ bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
     ignoreWhitespaceCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreWhitespace")).toBool());
     ignoreCaseCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreCase")).toBool());
     ignoreCommentsCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreComments")).toBool(false));
+    if (minimapButton_ && state.contains(QStringLiteral("mergeShowMinimap"))) {
+        minimapButton_->setChecked(state.value(QStringLiteral("mergeShowMinimap")).toBool(false));
+    }
     loadSourcePreview(base, basePreview_); loadSourcePreview(left, leftPreview_); loadSourcePreview(right, rightPreview_);
     visual_->updateAnchorMarks(*state_, this); syncAnchorActions(); restoring_ = false; scheduleAutoMerge();
     return true;

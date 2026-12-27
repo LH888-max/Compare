@@ -69,15 +69,15 @@ FinishedHeadingLabel=Compare {#MyAppVersionLabel} 安装完成
 [CustomMessages]
 AdditionalIconsGroup=快捷方式：
 CreateDesktopIcon=创建桌面快捷方式(&D)
-IntegrationGroup=系统集成（推荐）：
-AddExplorerMenu=注册 Windows 资源管理器现代右键菜单（动态对比 / 2 项直比 / 3 项三方合并）
+IntegrationGroup=系统集成（首装默认勾选，可按需取消）：
+AddExplorerMenu=集成到 Windows 资源管理器右键菜单（动态对比 / 2 项直比 / 3 项三方合并）
 AssociateSession=关联 .bfcsession 会话文件与 .bfcworkspace 工作区文件（双击直接打开）
 LaunchProgram=安装完成后立即启动 Compare
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
-Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"
-Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"; Flags: checkedonce
+Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"; Flags: checkedonce
+Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"; Flags: checkedonce
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\qml"

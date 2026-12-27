@@ -641,7 +641,8 @@ QWidget* createSourcePane(const QString& title,
                           QPlainTextEdit* editor,
                           QWidget* parent,
                           QWidget* headerTrailing,
-                          QWidget* headerExtra)
+                          QWidget* headerExtra,
+                          QWidget* trailingWidget)
 {
     auto* pane = new QFrame(parent);
     pane->setProperty("surfacePane", true);
@@ -672,7 +673,18 @@ QWidget* createSourcePane(const QString& title,
         divider->setProperty("unifiedDivider", true);
         layout->addWidget(divider);
     }
-    layout->addWidget(editor, 1);
+    if (trailingWidget) {
+        auto* bodyRow = new QWidget(pane);
+        auto* bodyLay = new QHBoxLayout(bodyRow);
+        bodyLay->setContentsMargins(0, 0, 0, 0);
+        bodyLay->setSpacing(0);
+        bodyLay->addWidget(editor, 1);
+        trailingWidget->setParent(bodyRow);
+        bodyLay->addWidget(trailingWidget, 0);
+        layout->addWidget(bodyRow, 1);
+    } else {
+        layout->addWidget(editor, 1);
+    }
     return pane;
 }
 

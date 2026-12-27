@@ -16,6 +16,7 @@
 class ColorSwatchWidget;
 class ImageBlendCanvas;
 class ImageFlickerController;
+class ImageNavigatorOverlay;
 class QComboBox;
 class QEvent;
 class QLabel;
@@ -59,6 +60,7 @@ public:
         QSlider* zoomQuickSlider = nullptr;
         QLabel* zoomQuickValue = nullptr;
         QListWidget* regionList = nullptr;
+        ImageNavigatorOverlay* navigator = nullptr;
     };
 
     explicit ImageViewportController(QObject* parent = nullptr);
@@ -99,6 +101,8 @@ public:
     void updateRegionState();
     void updatePreviewState();
     void updateFlickerControls();
+    void updateNavigator();
+    void navigateToNormalized(double normX, double normY);
     void setViewMode(int mode);
     void zoomIn();
     void zoomOut();

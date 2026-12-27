@@ -191,6 +191,9 @@ bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool
     setPathText(rightSide ? rightEdit_ : leftEdit_, {}); (rightSide ? rightPreview_ : leftPreview_)->setPlainText(safeContent); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false);
     (rightSide ? rightMetadataLabel_ : leftMetadataLabel_)->setText(textsessioncodec::bufferMetaText(safeContent, fromClipboard));
     alignController_->setActive(true); alignController_->syncLinearFromEditors(true); edit_->setApplyingInlineDocument(false);
+    visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
+    visual_->sniffSyntaxFromBuffers(alignController_->realText(false), alignController_->realText(true));
+    refreshEncodingLabels();
     setProperty("textClipboardMode", true); previewFilter_ = 0; setInlineDirty(); setRunning(false);
     runInlineRecompare(true, !preservedMod, false); return true;
 }
@@ -229,10 +232,12 @@ void TextComparePage::setInlineDirty()
     const bool lm = leftPreview_->document()->isModified(), rm = rightPreview_->document()->isModified();
     const bool lc = edit_->leftSnapshot().path.isEmpty() && !alignController_->realText(false).isEmpty();
     const bool rc = edit_->rightSnapshot().path.isEmpty() && !alignController_->realText(true).isEmpty();
-    const bool was = property("textInlineUnsaved").toBool(), dirty = lm || rm;
+    const bool was = property("textInlineUnsaved").toBool(), dirty = edit_->hasInlineChanges();
     leftSaveButton_->setEnabled(!isComparisonRunning() && (lm || lc)); rightSaveButton_->setEnabled(!isComparisonRunning() && (rm || rc));
     setProperty("textInlineUnsaved", dirty); if (was != dirty) emit inlineDirtyChanged(dirty);
-    editModeLabel_->setText((lm && rm) ? text("编辑 · 左右未保存") : (lm ? text("编辑 · 左未保存") : (rm ? text("编辑 · 右未保存") : (edit_->leftSnapshot().path.isEmpty() || edit_->rightSnapshot().path.isEmpty() ? text("编辑 · 剪贴板") : text("实时编辑")))));
+    const bool realLeftDirty = !edit_->leftSnapshot().path.isEmpty() && lm;
+    const bool realRightDirty = !edit_->rightSnapshot().path.isEmpty() && rm;
+    editModeLabel_->setText((realLeftDirty && realRightDirty) ? text("编辑 · 左右未保存") : (realLeftDirty ? text("编辑 · 左未保存") : (realRightDirty ? text("编辑 · 右未保存") : (edit_->leftSnapshot().path.isEmpty() || edit_->rightSnapshot().path.isEmpty() ? text("编辑 · 草稿/剪贴板") : text("实时编辑")))));
 }
 void TextComparePage::invalidateInlineDifferences()
 {

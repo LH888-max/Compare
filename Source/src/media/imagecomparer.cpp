@@ -2,6 +2,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "imagecolordiff.h"
+#include "imagestream_win.h"
 
 #include <QIODevice>
 #include <QImageReader>
@@ -246,6 +247,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
 
     QSize sizeA(0, 0);
     QSize sizeB(0, 0);
+    QImageIOHandler::Transformations transA = QImageIOHandler::TransformationNone;
+    QImageIOHandler::Transformations transB = QImageIOHandler::TransformationNone;
     if (hasPageA) {
         if (predecodedA && !predecodedA->isNull()) {
             sizeA = predecodedA->size();
@@ -257,7 +260,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                 return result;
             }
             sizeA = sizeReaderA.size();
-            if (sizeA.isValid() && (sizeReaderA.transformation() & QImageIOHandler::TransformationRotate90)) {
+            transA = sizeReaderA.transformation();
+            if (sizeA.isValid() && (transA & QImageIOHandler::TransformationRotate90)) {
                 sizeA.transpose();
             }
             if (sizeA.isValid() && (leftRot == 90 || leftRot == 270)) {
@@ -280,7 +284,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                 return result;
             }
             sizeB = sizeReaderB.size();
-            if (sizeB.isValid() && (sizeReaderB.transformation() & QImageIOHandler::TransformationRotate90)) {
+            transB = sizeReaderB.transformation();
+            if (sizeB.isValid() && (transB & QImageIOHandler::TransformationRotate90)) {
                 sizeB.transpose();
             }
             if (sizeB.isValid() && (rightRot == 90 || rightRot == 270)) {
@@ -337,6 +342,9 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
 
     constexpr quint64 kFullDecodePixelLimit = 64ull * 1024ull * 1024ull;
     const bool createFullDifferenceImage = buildDiffImage && canvasPixels <= kFullDecodePixelLimit;
+    const bool createDownsampledDiffImage = buildDiffImage && !createFullDifferenceImage && width > 0 && height > 0;
+    QSize downsampledDiffSize;
+    QVector<quint8> downsampledDiffPriority;
     if (createFullDifferenceImage) {
         result.differenceImage = QImage(width, height, QImage::Format_ARGB32);
         if (result.differenceImage.isNull() && width > 0 && height > 0) {
@@ -344,6 +352,15 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
             return result;
         }
         result.differenceImage.fill(qRgba(0, 0, 0, 255));
+    } else if (createDownsampledDiffImage) {
+        downsampledDiffSize = QSize(width, height).scaled(4096, 4096, Qt::KeepAspectRatio);
+        downsampledDiffSize.setWidth(qMax(1, downsampledDiffSize.width()));
+        downsampledDiffSize.setHeight(qMax(1, downsampledDiffSize.height()));
+        result.differenceImage = QImage(downsampledDiffSize, QImage::Format_ARGB32);
+        if (!result.differenceImage.isNull()) {
+            result.differenceImage.fill(qRgba(0, 0, 0, 255));
+            downsampledDiffPriority.fill(0, downsampledDiffSize.width() * downsampledDiffSize.height());
+        }
     }
 
     const quint64 pixelsA = quint64(result.widthA) * quint64(result.heightA);
@@ -413,137 +430,203 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     int minimumY = height;
     int maximumX = -1;
     int maximumY = -1;
-    const int tileSize = 512;
-    for (int tileTop = 0; tileTop < height; tileTop += tileSize) {
-        for (int tileLeft = 0; tileLeft < width; tileLeft += tileSize) {
+
+    ImageStripReader stripReaderA;
+    ImageStripReader stripReaderB;
+    bool useWicA = false;
+    bool useWicB = false;
+    if (!decodeOnce) {
+        if (hasPageA && transA == QImageIOHandler::TransformationNone
+            && stripReaderA.open(pathA, pageIndex)
+            && stripReaderA.width() == result.widthA
+            && stripReaderA.height() == result.heightA) {
+            useWicA = true;
+        }
+        if (hasPageB && transB == QImageIOHandler::TransformationNone
+            && stripReaderB.open(pathB, pageIndex)
+            && stripReaderB.width() == result.widthB
+            && stripReaderB.height() == result.heightB) {
+            useWicB = true;
+        }
+    }
+
+    // Cap per-strip buffer to ~32 MiB/side (max 256 rows) for single-pass ultra-MP streaming.
+    const int stripRows = decodeOnce
+        ? 512
+        : qBound(32, static_cast<int>((8ull * 1024ull * 1024ull) / static_cast<quint64>(qMax(1, width))), 256);
+    QImage stripA;
+    QImage stripB;
+    const int dsW = downsampledDiffSize.width();
+    const int dsH = downsampledDiffSize.height();
+    const bool writeDownsampledDiff = createDownsampledDiffImage && !result.differenceImage.isNull() && dsW > 0 && dsH > 0;
+
+    for (int stripTop = 0; stripTop < height; stripTop += stripRows) {
+        if (shouldCancel && shouldCancel()) {
+            result.canceled = true;
+            return result;
+        }
+        const int curStripH = qMin(stripRows, height - stripTop);
+        int stripAY0 = 0;
+        int stripAH = 0;
+        int stripBY0 = 0;
+        int stripBH = 0;
+        if (!decodeOnce) {
+            if (hasPageA && result.widthA > 0 && result.heightA > 0) {
+                const int a0 = qMax(0, stripTop + originY);
+                const int a1 = qMin(result.heightA, stripTop + curStripH + originY);
+                if (a1 > a0) {
+                    stripAY0 = a0;
+                    stripAH = a1 - a0;
+                    bool okA = false;
+                    QString errA;
+                    if (useWicA) {
+                        okA = stripReaderA.readStrip(stripAY0, stripAH, &stripA, &errA);
+                    }
+                    if (!okA) {
+                        QImageReader readerA(pathA);
+                        prepareReaderForPage(&readerA, pageIndex, nullptr);
+                        readerA.setClipRect(QRect(0, stripAY0, result.widthA, stripAH));
+                        stripA = readerA.read().convertToFormat(QImage::Format_ARGB32);
+                        if (stripA.isNull()) {
+                            result.error = text("无法分块读取左侧图像：")
+                                + (!errA.isEmpty() ? errA : readerA.errorString());
+                            return result;
+                        }
+                    }
+                }
+            }
             if (shouldCancel && shouldCancel()) {
                 result.canceled = true;
                 return result;
             }
-            const QRect tile(tileLeft, tileTop,
-                             qMin(tileSize, width - tileLeft),
-                             qMin(tileSize, height - tileTop));
-            QImage tileA;
-            QImage tileB;
-            QRect tileARect;
-            QRect tileBRect;
-            if (!decodeOnce) {
-                if (hasPageA) {
-                    tileARect = tile.translated(originX, originY)
-                        .intersected(QRect(0, 0, result.widthA, result.heightA));
-                    if (!tileARect.isEmpty()) {
-                        QImageReader readerA(pathA);
-                        prepareReaderForPage(&readerA, pageIndex, nullptr);
-                        readerA.setClipRect(tileARect);
-                        tileA = readerA.read().convertToFormat(QImage::Format_ARGB32);
-                        if (tileA.isNull()) {
-                            result.error = text("无法分块读取图像：") + readerA.errorString();
-                            return result;
-                        }
+            if (hasPageB && result.widthB > 0 && result.heightB > 0) {
+                const int b0 = qMax(0, stripTop + originY - effOffY);
+                const int b1 = qMin(result.heightB, stripTop + curStripH + originY - effOffY);
+                if (b1 > b0) {
+                    stripBY0 = b0;
+                    stripBH = b1 - b0;
+                    bool okB = false;
+                    QString errB;
+                    if (useWicB) {
+                        okB = stripReaderB.readStrip(stripBY0, stripBH, &stripB, &errB);
                     }
-                }
-                if (hasPageB) {
-                    tileBRect = tile.translated(originX - effOffX, originY - effOffY)
-                        .intersected(QRect(0, 0, result.widthB, result.heightB));
-                    if (!tileBRect.isEmpty()) {
+                    if (!okB) {
                         QImageReader readerB(pathB);
                         prepareReaderForPage(&readerB, pageIndex, nullptr);
-                        readerB.setClipRect(tileBRect);
-                        tileB = readerB.read().convertToFormat(QImage::Format_ARGB32);
-                        if (tileB.isNull()) {
-                            result.error = text("无法分块读取图像：") + readerB.errorString();
+                        readerB.setClipRect(QRect(0, stripBY0, result.widthB, stripBH));
+                        stripB = readerB.read().convertToFormat(QImage::Format_ARGB32);
+                        if (stripB.isNull()) {
+                            result.error = text("无法分块读取右侧图像：")
+                                + (!errB.isEmpty() ? errB : readerB.errorString());
                             return result;
                         }
                     }
                 }
-                if (shouldCancel && shouldCancel()) {
-                    result.canceled = true;
-                    return result;
+            }
+            if (shouldCancel && shouldCancel()) {
+                result.canceled = true;
+                return result;
+            }
+        }
+
+        const int srcW_A = decodeOnce ? fullA.width() : stripA.width();
+        const int srcW_B = decodeOnce ? fullB.width() : stripB.width();
+        for (int localY = 0; localY < curStripH; ++localY) {
+            const int cy = stripTop + localY;
+            const int ay = cy + originY;
+            const int by = ay - effOffY;
+            const QRgb* rowA = nullptr;
+            if (hasPageA && ay >= 0 && ay < result.heightA) {
+                if (decodeOnce) {
+                    rowA = ay < fullA.height() ? reinterpret_cast<const QRgb*>(fullA.constScanLine(ay)) : nullptr;
+                } else if (stripAH > 0 && !stripA.isNull() && ay >= stripAY0 && ay < stripAY0 + stripAH) {
+                    const int localAY = ay - stripAY0;
+                    if (localAY >= 0 && localAY < stripA.height()) {
+                        rowA = reinterpret_cast<const QRgb*>(stripA.constScanLine(localAY));
+                    }
                 }
             }
-            for (int localY = 0; localY < tile.height(); ++localY) {
-                const int cy = tile.top() + localY;
-                const int ay = cy + originY;
-                const int by = ay - effOffY;
-                const QRgb* rowA = nullptr;
-                if (hasPageA && ay >= 0 && ay < result.heightA) {
-                    if (decodeOnce) {
-                        rowA = ay < fullA.height() ? reinterpret_cast<const QRgb*>(fullA.constScanLine(ay)) : nullptr;
-                    } else if (!tileA.isNull() && ay >= tileARect.top() && ay <= tileARect.bottom()) {
-                        const int localAY = ay - tileARect.top();
-                        if (localAY >= 0 && localAY < tileA.height()) {
-                            rowA = reinterpret_cast<const QRgb*>(tileA.constScanLine(localAY));
-                        }
+            const QRgb* rowB = nullptr;
+            if (hasPageB && by >= 0 && by < result.heightB) {
+                if (decodeOnce) {
+                    rowB = by < fullB.height() ? reinterpret_cast<const QRgb*>(fullB.constScanLine(by)) : nullptr;
+                } else if (stripBH > 0 && !stripB.isNull() && by >= stripBY0 && by < stripBY0 + stripBH) {
+                    const int localBY = by - stripBY0;
+                    if (localBY >= 0 && localBY < stripB.height()) {
+                        rowB = reinterpret_cast<const QRgb*>(stripB.constScanLine(localBY));
                     }
                 }
-                const QRgb* rowB = nullptr;
-                if (hasPageB && by >= 0 && by < result.heightB) {
-                    if (decodeOnce) {
-                        rowB = by < fullB.height() ? reinterpret_cast<const QRgb*>(fullB.constScanLine(by)) : nullptr;
-                    } else if (!tileB.isNull() && by >= tileBRect.top() && by <= tileBRect.bottom()) {
-                        const int localBY = by - tileBRect.top();
-                        if (localBY >= 0 && localBY < tileB.height()) {
-                            rowB = reinterpret_cast<const QRgb*>(tileB.constScanLine(localBY));
-                        }
-                    }
-                }
-                QRgb* differenceRow = createFullDifferenceImage
-                    ? reinterpret_cast<QRgb*>(result.differenceImage.scanLine(cy)) : nullptr;
-                const int srcW_A = decodeOnce ? fullA.width() : tileA.width();
-                const int srcW_B = decodeOnce ? fullB.width() : tileB.width();
-                const int blkRowOff = (cy / result.regionHeight) * blockColumns;
-                for (int localX = 0; localX < tile.width(); ++localX) {
-                    const int cx = tile.left() + localX;
-                    const int ax = cx + originX;
-                    const int bx = ax - effOffX;
-                    const int srcXA = decodeOnce ? ax : (ax - tileARect.left());
-                    const int srcXB = decodeOnce ? bx : (bx - tileBRect.left());
-                    const bool hasA = rowA && ax >= 0 && ax < result.widthA
-                        && srcXA >= 0 && srcXA < srcW_A;
-                    const bool hasB = rowB && bx >= 0 && bx < result.widthB
-                        && srcXB >= 0 && srcXB < srcW_B;
-                    if (!hasA && !hasB) continue;
-                    const QRgb pixelA = hasA ? rowA[srcXA] : 0;
-                    const QRgb pixelB = hasB ? rowB[srcXB] : 0;
-                    const bool isIgnored = options.ignoreColorEnabled
-                        && ((hasA && detail::matchesIgnoreColor(pixelA, options))
-                            || (hasB && detail::matchesIgnoreColor(pixelB, options)));
-                    if (isIgnored) {
-                        ++result.ignoredPixels;
-                        if (differenceRow) {
-                            differenceRow[cx] = qRgba(48, 128, 152, 255);
-                        }
-                        continue;
-                    }
-                    const detail::PixelDiffEval eval = detail::evaluatePixelDiff(
-                        pixelA, pixelB, hasA, hasB, options,
-                        decodeOnce ? &fullA : nullptr,
-                        decodeOnce ? &fullB : nullptr,
-                        ax, ay, bx, by);
-                    const int difference = eval.metricDiff;
-                    result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
-                    const bool isDiff = eval.exceedsTolerance;
-                    if (isDiff) {
-                        ++result.differingPixels;
-                        detail::BlockStats& blk = blockStats[blkRowOff + (cx / result.differenceRegionBlockWidth)];
-                        ++blk.diffCount;
-                        blk.diffSum += static_cast<quint64>(difference);
-                        if (static_cast<quint8>(qMin(255, difference)) > blk.maxDiff) {
-                            blk.maxDiff = static_cast<quint8>(qMin(255, difference));
-                        }
-                        minimumX = qMin(minimumX, cx);
-                        minimumY = qMin(minimumY, cy);
-                        maximumX = qMax(maximumX, cx);
-                        maximumY = qMax(maximumY, cy);
-                    }
+            }
+            QRgb* differenceRow = createFullDifferenceImage
+                ? reinterpret_cast<QRgb*>(result.differenceImage.scanLine(cy)) : nullptr;
+            QRgb* dsRow = nullptr;
+            int dsRowBase = 0;
+            if (writeDownsampledDiff) {
+                const int py = qBound(0, static_cast<int>((static_cast<qint64>(cy) * dsH) / height), dsH - 1);
+                dsRow = reinterpret_cast<QRgb*>(result.differenceImage.scanLine(py));
+                dsRowBase = py * dsW;
+            }
+            const int blkRowOff = (cy / result.regionHeight) * blockColumns;
+            for (int cx = 0; cx < width; ++cx) {
+                const int ax = cx + originX;
+                const int bx = ax - effOffX;
+                const bool hasA = rowA && ax >= 0 && ax < result.widthA && ax < srcW_A;
+                const bool hasB = rowB && bx >= 0 && bx < result.widthB && bx < srcW_B;
+                if (!hasA && !hasB) continue;
+                const QRgb pixelA = hasA ? rowA[ax] : 0;
+                const QRgb pixelB = hasB ? rowB[bx] : 0;
+                const bool isIgnored = options.ignoreColorEnabled
+                    && ((hasA && detail::matchesIgnoreColor(pixelA, options))
+                        || (hasB && detail::matchesIgnoreColor(pixelB, options)));
+                if (isIgnored) {
+                    ++result.ignoredPixels;
                     if (differenceRow) {
-                        differenceRow[cx] = detail::renderDiffPixel(
+                        differenceRow[cx] = qRgba(48, 128, 152, 255);
+                    } else if (dsRow) {
+                        const int px = qBound(0, static_cast<int>((static_cast<qint64>(cx) * dsW) / width), dsW - 1);
+                        if (downsampledDiffPriority[dsRowBase + px] < 2) {
+                            downsampledDiffPriority[dsRowBase + px] = 2;
+                            dsRow[px] = qRgba(48, 128, 152, 255);
+                        }
+                    }
+                    continue;
+                }
+                const detail::PixelDiffEval eval = detail::evaluatePixelDiff(
+                    pixelA, pixelB, hasA, hasB, options,
+                    decodeOnce ? &fullA : nullptr,
+                    decodeOnce ? &fullB : nullptr,
+                    ax, ay, bx, by);
+                const int difference = eval.metricDiff;
+                result.maxChannelDifference = qMax(result.maxChannelDifference, difference);
+                const bool isDiff = eval.exceedsTolerance;
+                if (isDiff) {
+                    ++result.differingPixels;
+                    detail::BlockStats& blk = blockStats[blkRowOff + (cx / result.differenceRegionBlockWidth)];
+                    ++blk.diffCount;
+                    blk.diffSum += static_cast<quint64>(difference);
+                    if (static_cast<quint8>(qMin(255, difference)) > blk.maxDiff) {
+                        blk.maxDiff = static_cast<quint8>(qMin(255, difference));
+                    }
+                    minimumX = qMin(minimumX, cx);
+                    minimumY = qMin(minimumY, cy);
+                    maximumX = qMax(maximumX, cx);
+                    maximumY = qMax(maximumY, cy);
+                }
+                if (differenceRow) {
+                    differenceRow[cx] = detail::renderDiffPixel(
+                        pixelA, pixelB, hasA, hasB, eval, options);
+                } else if (dsRow) {
+                    const int px = qBound(0, static_cast<int>((static_cast<qint64>(cx) * dsW) / width), dsW - 1);
+                    const quint8 prio = isDiff ? 3 : (difference > 0 ? 2 : 1);
+                    if (prio > downsampledDiffPriority[dsRowBase + px]) {
+                        downsampledDiffPriority[dsRowBase + px] = prio;
+                        dsRow[px] = detail::renderDiffPixel(
                             pixelA, pixelB, hasA, hasB, eval, options);
                     }
                 }
             }
         }
-        progress.rowsProcessed = qMin(height, tileTop + tileSize);
+        progress.rowsProcessed = qMin(height, stripTop + curStripH);
         if (onProgress) {
             onProgress(progress);
         }

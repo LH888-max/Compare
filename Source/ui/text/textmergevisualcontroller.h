@@ -19,6 +19,7 @@ class QWidget;
 class MergeConflictTableModel;
 class TextFindBar;
 class TextMergeStateController;
+class TextMinimapWidget;
 class TextSyntaxHighlighter;
 
 struct TextMergeVisualPanes {
@@ -33,6 +34,7 @@ struct TextMergeVisualPanes {
     QCheckBox* ignoreCaseCheck = nullptr;
     QCheckBox* syncScrollCheck = nullptr;
     DiffOverviewWidget* mergeOverview = nullptr;
+    TextMinimapWidget* outputMinimap = nullptr;
     QLabel* mergeSummaryLabel = nullptr;
     TextFindBar* findBar = nullptr;
 };

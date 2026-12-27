@@ -526,12 +526,14 @@ add_library(bfc_algo_media STATIC
     src/media/mediacomparer_mp4.cpp
     src/media/mediacover.cpp
     src/media/mediacover.h
+    src/platform/imagestream_win.cpp
+    src/platform/imagestream_win.h
 )
 target_compile_options(bfc_algo_media PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_algo_media PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
 target_link_libraries(bfc_algo_media
     PUBLIC bfc_io Qt6::Gui
-    PRIVATE bfc_taglib
+    PRIVATE bfc_taglib windowscodecs ole32
 )
 
 add_library(bfc_algo_platform STATIC
@@ -774,6 +776,7 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparepage.cpp
     ui/text/textcomparepage.h
     ui/text/textcomparepage_editing.cpp
+    ui/text/textcomparepage_ui.h
     ui/text/textcomparemenubar.cpp
     ui/text/textcomparemenubar.h
     ui/text/textcomparetaskrunner.cpp
@@ -904,6 +907,10 @@ add_library(bfc_ui_image STATIC
     ui/image/imageflickercontroller.h
     ui/image/imagemetadatapanel.cpp
     ui/image/imagemetadatapanel.h
+    ui/image/imagenavigatoroverlay.cpp
+    ui/image/imagenavigatoroverlay.h
+    ui/image/imagesessionstate.cpp
+    ui/image/imagesessionstate.h
     ui/image/imageviewportcontroller.cpp
     ui/image/imageviewportcontroller.h
     ui/image/imageworkbenchlayout.cpp

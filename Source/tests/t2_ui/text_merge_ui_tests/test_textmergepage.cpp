@@ -1075,6 +1075,28 @@ int main(int argc, char* argv[])
             app.processEvents();
             failures += !require(smOut && smOut->toPlainText() == QStringLiteral("hdr\ndouble calc(int a, int b) // new\ntail\n"),
                                  "Ctrl+Z after rolling back AutoMerged line must restore smart merged output");
+
+            // v7.11.0 Batch 2: one-click merge minimap toggle + session state round-trip
+            auto* mmToggle = smDlg.findChild<QToolButton*>(QStringLiteral("mergeMinimapToggle"));
+            auto* mmWidget = smDlg.findChild<QWidget*>(QStringLiteral("mergeOutputMinimap"));
+            failures += !require(mmToggle && mmWidget && !mmToggle->isChecked() && !mmWidget->isVisible(),
+                                 "merge minimap toggle and widget should exist and start hidden");
+            if (mmToggle && mmWidget) {
+                mmToggle->click();
+                app.processEvents();
+                failures += !require(mmToggle->isChecked() && mmWidget->isVisible() && !mmWidget->grab().isNull(),
+                                     "clicking merge minimap toggle should show output minimap");
+                const QJsonObject mmState = smDlg.sessionState();
+                failures += !require(mmState.value(QStringLiteral("mergeShowMinimap")).toBool(),
+                                     "merge sessionState must persist mergeShowMinimap");
+                TextMergePage mmRestored{QString(), QString(), QString()};
+                QString mmErr;
+                failures += !require(mmRestored.restoreState(mmState, &mmErr),
+                                     "merge restoreState must accept mergeShowMinimap");
+                auto* rToggle = mmRestored.findChild<QToolButton*>(QStringLiteral("mergeMinimapToggle"));
+                failures += !require(rToggle && rToggle->isChecked(),
+                                     "merge restoreState must restore minimap toggle");
+            }
             smDlg.hide();
         }
     }

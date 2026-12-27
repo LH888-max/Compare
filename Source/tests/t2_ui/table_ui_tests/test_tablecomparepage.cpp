@@ -1097,6 +1097,26 @@ int main(int argc, char* argv[])
                 && xlsSnapAfter.sha256 == xlsSnapBefore.sha256,
             "editing read-only .xls in UI must be rejected cleanly with error banner and untouched disk file");
         xlsDlg.hide();
+
+        // v7.11.0 Batch 2: auto delimiter sniffing, smart header alignment, and smart primary-key alignment
+        const QString semiL = directory.filePath(QStringLiteral("auto_semi_l.csv"));
+        const QString semiR = directory.filePath(QStringLiteral("auto_semi_r.csv"));
+        failures += !require(
+            writeFile(semiL, QByteArray("id;name;score\n1;Alice;90\n2;Bob;85\n3;Carol;92\n4;Dave;88\n"))
+                && writeFile(semiR, QByteArray("id;score;name\n1;90;Alice\n2;85;Bob\n2b;77;Inserted\n3;92;Carol\n4;88;Dave\n")),
+            "v7.11.0 smart table fixtures should be written");
+        TableComparePage smartDlg(semiL, semiR);
+        smartDlg.runCompare();
+        waitIdle(smartDlg);
+        auto* smartDelim = smartDlg.findChild<QComboBox*>(QStringLiteral("tableDelimiter"));
+        auto* smartAlign = smartDlg.findChild<QCheckBox*>(QStringLiteral("tableAlignColumns"));
+        auto* smartKey = smartDlg.findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
+        auto* smartGridL = smartDlg.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+        failures += !require(smartDelim && smartDelim->currentData().toInt() == static_cast<int>(';')
+                                 && smartAlign && smartAlign->isChecked()
+                                 && smartKey && smartKey->value() == 1
+                                 && smartGridL && smartGridL->model()->rowCount() == 5,
+                             "TableComparePage should auto-sniff semicolon delimiter, align reordered headers, and align inserted row via unique first-column key");
     }
 
     dialog.hide();

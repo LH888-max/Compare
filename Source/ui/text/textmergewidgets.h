@@ -163,7 +163,8 @@ QWidget* createSourcePane(const QString& title,
                           QPlainTextEdit* editor,
                           QWidget* parent,
                           QWidget* headerTrailing = nullptr,
-                          QWidget* headerExtra = nullptr);
+                          QWidget* headerExtra = nullptr,
+                          QWidget* trailingWidget = nullptr);
 void updatePathGridStretch(QGridLayout* pathLayout, QSplitter* sourceSplitter);
 } // namespace textmergewidgets
 

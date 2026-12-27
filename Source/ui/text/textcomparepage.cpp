@@ -41,6 +41,7 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSpinBox>
@@ -80,7 +81,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
       skewSpin_(new QSpinBox(this)), maxDifferencesSpin_(new QSpinBox(this)),
       titleBar_(new TextTitle(this)), advancedWidget_(new QWidget(this)),
       advancedButton_(new QToolButton(this)), structuredTreeToggle_(new QToolButton(this)),
-      homeButton_(new QToolButton(this)), sessionsButton_(new QToolButton(this)), startButton_(new QToolButton(this)),
+      minimapButton_(new QToolButton(this)), homeButton_(new QToolButton(this)), sessionsButton_(new QToolButton(this)), startButton_(new QToolButton(this)),
       leftSaveButton_(new QToolButton(this)), rightSaveButton_(new QToolButton(this)),
       previousDifferenceButton_(new QToolButton(this)), nextDifferenceButton_(new QToolButton(this)),
       allFilterButton_(new QToolButton(this)), differencesFilterButton_(new QToolButton(this)),
@@ -134,7 +135,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     const textcomparewidgets::ToolbarButtons tbBtns{
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
-        structuredTreeToggle_, copyButton_, previousDifferenceButton_, nextDifferenceButton_,
+        structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_,
         swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_
     };
     textcomparewidgets::configureToolbarButtons(tbBtns, embeddedMode);
@@ -190,10 +191,21 @@ TextComparePage::TextComparePage(const QString& leftPath,
     QFrame* rightPane = textcomparewidgets::buildPaneFrame(this, QStringLiteral("textRightPane"), rightPreview_, vw.rightRulerWidget, vw.rightRulerLabel, vw.rightRulerFormatLabel, true, rightMinimap_);
     if (acts_.minimap) {
         connect(acts_.minimap, &QAction::toggled, this, [this](bool vis) {
+            if (minimapButton_ && minimapButton_->isChecked() != vis) {
+                const QSignalBlocker b(minimapButton_);
+                minimapButton_->setChecked(vis);
+            }
             if (leftMinimap_) leftMinimap_->setVisible(vis);
             if (rightMinimap_) rightMinimap_->setVisible(vis);
             emit sessionStateChanged();
         });
+        if (minimapButton_) {
+            connect(minimapButton_, &QToolButton::toggled, this, [this](bool vis) {
+                if (acts_.minimap && acts_.minimap->isChecked() != vis) {
+                    acts_.minimap->setChecked(vis);
+                }
+            });
+        }
     }
     for (QWidget* w : QList<QWidget*>{leftEdit_, leftButton_, leftSaveButton_, leftPathLabel, leftMetadataLabel_, leftLineDetailLabel_}) w->setProperty("textDropRight", false);
     for (QWidget* w : QList<QWidget*>{rightEdit_, rightButton_, rightSaveButton_, rightPathLabel, rightMetadataLabel_, rightLineDetailLabel_}) w->setProperty("textDropRight", true);
@@ -219,9 +231,22 @@ TextComparePage::TextComparePage(const QString& leftPath,
     emptyOverlay_ = new EmptyStateOverlay(mainContent);
     emptyOverlay_->setIcon(apptheme::IconId::TextCompare);
     emptyOverlay_->setTitle(text("开始文本比较"));
-    emptyOverlay_->setDescription(text("拖入两个文本或代码文件，或点击下方按钮选择文件开始逐行与字符级对比"));
+    emptyOverlay_->setDescription(text("拖入两个文本或代码文件，或直接按 Ctrl+V 粘贴剪贴板文本即时对比"));
     emptyOverlay_->setAction(text("选择左侧文件"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(mainContent);
+    auto* blankPasteSc = new QShortcut(QKeySequence::Paste, this);
+    blankPasteSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(blankPasteSc, &QShortcut::activated, this, [this]() {
+        QWidget* fw = QApplication::focusWidget();
+        if (fw && (qobject_cast<QLineEdit*>(fw) || qobject_cast<QComboBox*>(fw))) return;
+        if (fw && (fw == leftPreview_ || fw == rightPreview_)) {
+            if (!static_cast<QPlainTextEdit*>(fw)->isReadOnly()) {
+                static_cast<QPlainTextEdit*>(fw)->paste();
+                return;
+            }
+        }
+        compareClipboard();
+    });
 
     auto* contentSplitter = new QSplitter(Qt::Vertical, this); contentSplitter->setObjectName(QStringLiteral("textContentSplitter"));
     contentSplitter->setChildrenCollapsible(false);
@@ -570,6 +595,18 @@ void TextComparePage::setInputOrigin(bool rightSide, texttask::TextInputOrigin o
 void TextComparePage::setSessionOrigin(texttask::TextSessionOrigin origin) { sessionOrigin_ = origin; emit sessionStateChanged(); }
 void TextComparePage::setDropStatus(const QString& msg) { statusLabel_->setText(msg); statusLabel_->setToolTip(msg); statusLabel_->setAccessibleDescription(msg); }
 bool TextComparePage::hasUnsavedChanges() const { return edit_->hasInlineChanges() || structured_->hasDirtySide(); }
+bool TextComparePage::saveUnsavedChanges() { return saveDirty(); }
+QString TextComparePage::workflowId() const { return workflowid::id(workflowid::kText); }
+bool TextComparePage::isBusy() const { return isComparisonRunning(); }
+void TextComparePage::setWorkflowSessionId(const QString& sessionId) { setSession(sessionId); }
+void TextComparePage::onRestoredFromPersistence(bool isWorkspace) { setSessionOrigin(isWorkspace ? texttask::TextSessionOrigin::WorkspaceRestore : texttask::TextSessionOrigin::SavedSession); }
+bool TextComparePage::triggerRecompare() { recompare(); return true; }
+bool TextComparePage::supportsPrint() const { return true; }
+void TextComparePage::printWorkflowPreview() { printPreview(); }
+void TextComparePage::promptWorkflowExportPdf() { promptExportPdf(); }
+bool TextComparePage::openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart) { Q_UNUSED(autoStart); openPair(leftPath, rightPath); return true; }
+bool TextComparePage::previewWorkflowSingleSide(bool rightSide, const QString& path) { previewSingleSide(rightSide, path); return true; }
+bool TextComparePage::enterWorkflowClipboardMode() { enterClipboardMode(); return true; }
 bool TextComparePage::canPrint() const { return !isComparisonRunning() && comparisonAvailable_; }
 void TextComparePage::recompare() { if (canRecompare()) acts_.recompare->trigger(); }
 void TextComparePage::cancelCompare() { requestCancel(); }
@@ -704,7 +741,12 @@ void TextComparePage::startCompare()
 {
     if (isComparisonRunning()) return;
     leftPreview_->setEmptySide(false); rightPreview_->setEmptySide(false);
-    if (edit_->inlineEditing()) { if (!edit_->hasInlineChanges()) leaveInline(); else { runInlineRecompare(false, false, true); return; } }
+    if (edit_->inlineEditing()) {
+        const bool hasBoundPaths = !pathText(leftEdit_).trimmed().isEmpty()
+            || !pathText(rightEdit_).trimmed().isEmpty();
+        if (!edit_->hasInlineChanges() && hasBoundPaths) leaveInline();
+        else { runInlineRecompare(false, false, true); return; }
+    }
     const QString lp = pathText(leftEdit_).trimmed(), rp = pathText(rightEdit_).trimmed();
     if (lp.isEmpty() || rp.isEmpty()) { statusLabel_->setText(text("请选择左右两个文本文件后再开始比较。")); return; }
     edit_->maybeClearAlignForCompare(); syncAlign(); rememberCurrentPaths();
@@ -795,7 +837,7 @@ void TextComparePage::setRunning(bool running)
     textcomparewidgets::applyRunningWidgetStates(
         running,
         {ignoreWhitespaceCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_, ignoreCaseCheck_, compareEolCheck_, ignoreCommentsCheck_, orphansImportantCheck_, detectMovedCheck_, closenessCheck_, neverAlignCheck_, stopAtMaxCheck_, ignoreRegexEdit_, replacementRulesEdit_, structuredFormatCombo_, alignModeCombo_, skewSpin_, maxDifferencesSpin_},
-        {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
+        {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
         leftEdit_, rightEdit_, leftButton_, rightButton_,
         canPrint(), comparisonAvailable_, !differences_.isEmpty(), allowNav, previewDocumentsLoaded_,
         acts_.swap, acts_.recompare, acts_.cancel, acts_.filter, acts_.prevSection, acts_.nextSection,

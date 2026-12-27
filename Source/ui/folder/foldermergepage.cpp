@@ -5,6 +5,7 @@
 #include "emptystateoverlay.h"
 #include "foldercopy.h"
 #include "formatregistry.h"
+#include "pairedresultview_overview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
@@ -370,10 +371,17 @@ FolderMergePage::FolderMergePage(const QString& basePath,
 
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
-    QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
+    QHBoxLayout* sessionContentLayout = new QHBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
+    diffOverview_ = new pairedresultview_detail::RowDifferenceOverview(table_, sessionContent);
+    diffOverview_->setObjectName(QStringLiteral("folderMergeDiffOverview"));
+    diffOverview_->setAccessibleName(text("三方文件夹合并差异地图"));
+    diffOverview_->setToolTip(text("三方文件夹差异地图：红=冲突/异常，绿=已合并，蓝=单侧变更；点击快速定位"));
+    diffOverview_->setRole(Qt::UserRole + 1);
+    diffOverview_->setModel(table_->model());
     sessionContentLayout->addWidget(table_, 1);
+    sessionContentLayout->addWidget(diffOverview_, 0);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(commands, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);

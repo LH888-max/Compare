@@ -20,11 +20,13 @@ public:
     bool isHighlightingEnabled() const { return enabled_; }
 
     void setFilePath(const QString& path);
+    void setContentHint(const QString& content);
     void setLanguageOverride(std::optional<SyntaxLang> lang);
     std::optional<SyntaxLang> languageOverride() const { return languageOverride_; }
     SyntaxLang language() const { return lang_; }
 
     static SyntaxLang detectLang(const QString& path);
+    static SyntaxLang sniffLangFromContent(const QString& content);
     static QString langName(SyntaxLang lang);
     static QColor keywordColor(bool dark);
     static QColor typeColor(bool dark);
