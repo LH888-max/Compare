@@ -12,6 +12,7 @@
 #include "imagecomparepage.h"
 #include "pairedresultview.h"
 #include "registrycomparepage.h"
+#include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "settingsdialog.h"
 #include "settingsstore.h"
@@ -29,6 +30,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFontMetrics>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QListWidget>
@@ -218,17 +220,22 @@ private slots:
             SettingsDialog settings;
             settings.show();
             QCoreApplication::processEvents();
-            const QList<QWidget*> segGroups = settings.findChildren<QWidget*>();
+            const QList<SegmentedGroup*> segGroups = settings.findChildren<SegmentedGroup*>();
+            QVERIFY2(segGroups.size() >= 2,
+                     qPrintable(QStringLiteral("Expected >=2 SegmentedGroups in SettingsDialog, got %1")
+                                    .arg(segGroups.size())));
             int checkedSegButtons = 0;
-            for (QWidget* w : segGroups) {
-                if (w->property("segmentedGroup").toBool()) {
-                    for (QAbstractButton* btn : w->findChildren<QAbstractButton*>()) {
-                        QVERIFY2(btn->focusPolicy() != Qt::StrongFocus || btn->property("segmented").toBool(),
-                                 qPrintable(btn->objectName()));
-                        ++checkedSegButtons;
-                    }
+            for (SegmentedGroup* sg : segGroups) {
+                for (QAbstractButton* btn : sg->buttons()) {
+                    QVERIFY2(btn != nullptr, "Null button in SegmentedGroup");
+                    QVERIFY2(btn->property("segmentedItem").toBool(), qPrintable(btn->objectName()));
+                    QCOMPARE(btn->focusPolicy(), Qt::TabFocus);
+                    ++checkedSegButtons;
                 }
             }
+            QVERIFY2(checkedSegButtons >= 5,
+                     qPrintable(QStringLiteral("Expected >=5 SegmentedGroup buttons audited, got %1")
+                                    .arg(checkedSegButtons)));
             if (auto* nav = settings.findChild<QListWidget*>()) {
                 for (int i = 0; i < nav->count(); ++i) {
                     nav->setCurrentRow(i);
@@ -245,26 +252,33 @@ private slots:
                 auditCombosInWidget(&settings, QStringLiteral("Settings"), &totalCombosChecked);
             }
             settings.close();
-            Q_UNUSED(checkedSegButtons);
         }
 
-        // Verify QSS never applies dual focus border to mouse-clicked SegmentedGroup buttons
-        const QString lightQss = apptheme::buildStyleSheet(false);
-        QVERIFY(!lightQss.contains(QStringLiteral("QPushButton:focus {")));
+        // Verify QSS suppresses outer focus border on SegmentedGroup items (both light & dark)
+        for (bool dark : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(dark);
+            QVERIFY2(qss.contains(QStringLiteral("QPushButton[segmentedItem=\"true\"]:focus:enabled")),
+                     "Missing segmentedItem focus border suppression rule in QSS");
+            QVERIFY2(qss.contains(QStringLiteral("border: 0; outline: 0;")),
+                     "Missing border/outline zeroing for segmentedItem focus rule in QSS");
+        }
         QVERIFY2(totalCombosChecked >= 12,
                  qPrintable(QStringLiteral("Expected >=12 QComboBoxes audited, got %1").arg(totalCombosChecked)));
 
-        // Verify FolderMergePage & RegistryComparePage column widths fit realistic content without elision
+        // Verify FolderMergePage & RegistryComparePage scroll modes, row heights & column widths
         {
             FolderMergePage fm;
             fm.resize(1280, 760);
             fm.show();
             QCoreApplication::processEvents();
-            auto* tv = fm.findChild<QTreeView*>();
-            if (tv) {
-                QCOMPARE(tv->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
-                QVERIFY(tv->uniformRowHeights());
-            }
+            auto* tv = fm.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
+            QVERIFY2(tv != nullptr, "FolderMergePage QTableView#folderMergeResults not found");
+            QCOMPARE(tv->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+            QCOMPARE(tv->horizontalScrollMode(), QAbstractItemView::ScrollPerPixel);
+            QCOMPARE(tv->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
+            QVERIFY(tv->columnWidth(1) >= 136);
+            QVERIFY(tv->columnWidth(2) >= 96);
+            QVERIFY(tv->columnWidth(6) >= 164);
         }
         {
             RegistryComparePage reg;
@@ -295,9 +309,10 @@ private slots:
         }
 
         // 2. External converter OS command injection defense with hostile filename
-        // Uses NTFS-legal shell metacharacters (&, $, ;, ', %, spaces) that would inject under shell interpolation.
+        // Filename embeds NTFS-legal single-quote breakout AND double-quote subexpression payload
+        // targeting pwned_marker.txt; naive shell interpolation would execute Set-Content and create it.
         const QString markerFile = dir.filePath(QStringLiteral("pwned_marker.txt"));
-        const QString hostileFile = dir.filePath(QStringLiteral("evil & $(echo pwned) ; 'whoami' %.txt"));
+        const QString hostileFile = dir.filePath(QStringLiteral("evil';$(Set-Content pwned_marker.txt 1);& %.txt"));
         QVERIFY(writeBytes(hostileFile, QByteArrayLiteral("SAFE_PAYLOAD_LINE\n")));
         externalconverter::Rule safeRule;
         safeRule.id = QStringLiteral("adv_test");
@@ -305,8 +320,10 @@ private slots:
         safeRule.masks = {QStringLiteral("*.txt")};
         safeRule.enabled = true;
         const QString winPs = QStandardPaths::findExecutable(QStringLiteral("powershell.exe"));
-        safeRule.command = QStringLiteral("\"%1\" -NoProfile -InputFormat None -Command \"Get-Content -LiteralPath $env:COMPARE_INPUT_FILE -Raw\"")
-                               .arg(winPs.isEmpty() ? QStringLiteral("powershell.exe") : winPs);
+        QString psDir = dir.path();
+        psDir.replace(QLatin1Char('\''), QStringLiteral("''"));
+        safeRule.command = QStringLiteral("\"%1\" -NoProfile -InputFormat None -Command \"Set-Location -LiteralPath '%2'; Get-Content -LiteralPath $env:COMPARE_INPUT_FILE -Raw\"")
+                               .arg(winPs.isEmpty() ? QStringLiteral("powershell.exe") : winPs, psDir);
         QString outText;
         QString err;
         QVERIFY2(externalconverter::runRule(safeRule, hostileFile, &outText, &err), qPrintable(err));
@@ -370,15 +387,45 @@ private slots:
                  "Forged-header 36 MiB DOCX ZIP bomb should have been blocked by streaming cap!");
         QVERIFY2(!docErr.isEmpty(), "ZIP bomb rejection must produce a clear user-facing error");
 
-        // 6. Git config POSIX shell metacharacter escaping & --new-window
+        // 6. Git config POSIX shell metacharacter escaping, .gitconfig quote preservation & --new-window
+        const QString spacedExe = QStringLiteral("C:/Program Files/Compare/Compare.exe");
+        const QString spacedSnippet = externaltoolconfig::gitConfigSnippet(spacedExe);
+        QVERIFY2(spacedSnippet.contains(QStringLiteral("--new-window")), qPrintable(spacedSnippet));
+        QVERIFY2(spacedSnippet.contains(QStringLiteral("\\\"$LOCAL\\\" \\\"$REMOTE\\\"")), qPrintable(spacedSnippet));
+
         const QString trickyExe = QStringLiteral("C:/Apps/$HOME/`id`/\"Compare\"/Compare.exe");
         const QString snippet = externaltoolconfig::gitConfigSnippet(trickyExe);
         QVERIFY2(snippet.contains(QStringLiteral("--new-window")), qPrintable(snippet));
         QVERIFY2(!snippet.contains(QStringLiteral("/$HOME/")), qPrintable(snippet));
         QVERIFY2(!snippet.contains(QStringLiteral("/`id`/")), qPrintable(snippet));
-        QVERIFY2(snippet.contains(QStringLiteral("\\$HOME")), qPrintable(snippet));
-        QVERIFY2(snippet.contains(QStringLiteral("\\`id\\`")), qPrintable(snippet));
-        QVERIFY2(snippet.contains(QStringLiteral("\\\"Compare\\\"")), qPrintable(snippet));
+
+        const QString gitExe = QStandardPaths::findExecutable(QStringLiteral("git"));
+        if (!gitExe.isEmpty()) {
+            const QString cfgPath = dir.filePath(QStringLiteral("spaced.gitconfig"));
+            QVERIFY(writeBytes(cfgPath, spacedSnippet.toUtf8()));
+            auto readCfg = [&gitExe](const QString& file, const QString& key) {
+                QProcess p;
+                p.setProgram(gitExe);
+                p.setArguments({QStringLiteral("config"), QStringLiteral("--file"), file, QStringLiteral("--get"), key});
+                p.start();
+                if (!p.waitForStarted(3000) || !p.waitForFinished(5000) || p.exitCode() != 0) {
+                    return QString();
+                }
+                return QString::fromUtf8(p.readAllStandardOutput()).trimmed();
+            };
+            QCOMPARE(readCfg(cfgPath, QStringLiteral("difftool.compare.cmd")),
+                     QStringLiteral("\"C:/Program Files/Compare/Compare.exe\" --new-window \"$LOCAL\" \"$REMOTE\""));
+            QCOMPARE(readCfg(cfgPath, QStringLiteral("mergetool.compare.cmd")),
+                     QStringLiteral("\"C:/Program Files/Compare/Compare.exe\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\""));
+
+            const QString trickyCfgPath = dir.filePath(QStringLiteral("tricky.gitconfig"));
+            QVERIFY(writeBytes(trickyCfgPath, snippet.toUtf8()));
+            const QString parsedTricky = readCfg(trickyCfgPath, QStringLiteral("difftool.compare.cmd"));
+            QVERIFY2(parsedTricky.contains(QStringLiteral("\\$HOME")), qPrintable(parsedTricky));
+            QVERIFY2(parsedTricky.contains(QStringLiteral("\\`id\\`")), qPrintable(parsedTricky));
+            QVERIFY2(parsedTricky.contains(QStringLiteral("\\\"Compare\\\"")), qPrintable(parsedTricky));
+            QVERIFY2(parsedTricky.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\"")), qPrintable(parsedTricky));
+        }
     }
 
     void externalEntriesDualProcessIpcAndPs51Encoding()

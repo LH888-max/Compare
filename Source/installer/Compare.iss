@@ -89,7 +89,7 @@ Type: files; Name: "{app}\Compare.exe"
 [Files]
 Source: "{#MyRuntimeDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyRuntimeDir}\CompareShellExt.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Excludes: "CompareShellExt.dll"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Excludes: "CompareShellExt.dll,LICENSE"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Compare"; Filename: "{app}\Compare.exe"
@@ -190,6 +190,11 @@ begin
   begin
     if Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       Result := (ResultCode = 0);
+  end
+  else if (ExistingDir = '') or (not FileExists(AddBackslash(ExistingDir) + 'Compare.exe')) then
+  begin
+    // 旧安装目录已手动删除仅剩孤立卸载注册表项，不阻断全新安装
+    Result := True;
   end;
 end;
 
@@ -328,12 +333,12 @@ procedure CleanupExplorerIntegrationOnUninstall;
 var
   ResultCode: Integer;
 begin
-  ; 卸载当前用户 Sparse MSIX 顶层右键包（如有）
+  // 卸载当前用户 Windows 11 顶层右键包（如有）
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
        '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-AppxPackage -Name ''LiHao.Compare.ShellExtension'' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"',
        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
-  ; 同步清理当前用户（HKCU）右键菜单注册表，避免管理员模式卸载后残留用户态菜单
+  // 同步清理当前用户（HKCU）右键菜单注册表，避免管理员模式卸载后残留用户态菜单
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.ModernMenu');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.ModernMenu');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\Compare.ModernMenu');
@@ -345,7 +350,7 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareToLeft');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareSelected');
 
-  ; 清理右键“选择左侧”暂存路径，避免残留孤立注册表值
+  // 清理右键“选择左侧”暂存路径，避免残留孤立注册表值
   RegDeleteValue(HKCU, 'Software\LiHao\Compare\explorer', 'selectedLeftPath');
   RegDeleteValue(HKCU, 'Software\LiHao\Compare', 'explorer\selectedLeftPath');
 end;

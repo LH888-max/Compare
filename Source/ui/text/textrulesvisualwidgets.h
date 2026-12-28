@@ -34,6 +34,9 @@ public:
 
     void setControlsEnabled(bool enabled);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
     void loadIgnoreFromBacking();
     void flushIgnoreToBacking();

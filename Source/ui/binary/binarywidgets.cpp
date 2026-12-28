@@ -143,7 +143,7 @@ void buildMenus(QWidget* page,
     describeAction(c->reloadAction, QStringLiteral("binaryRecompareAction"), text("重新比较当前左右文件；也可按 F5。"));
     describeAction(c->allAction, QStringLiteral("binaryAllAction"), text("显示全部已保留的二进制比较内容。"));
     describeAction(c->differencesOnlyAction, QStringLiteral("differencesOnlyAction"), text("只显示当前保留的差异区域。"));
-    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), text("规则仅包括比较范围、读取块和差异保留策略；不提供内容转换或完整文件格式表达式。"));
+    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), text("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
     describeAction(c->formatAction, QStringLiteral("binaryFormatAction"), text("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
     describeAction(c->swapAction, QStringLiteral("binarySwapAction"), text("互换左右文件及起始偏移。"));
     describeAction(c->copyLeftToRightAction, QStringLiteral("binaryCopyLeftToRightAction"), text("将左侧选区或当前差异块复制到右侧（支持 Ctrl+Z 撤销）。"));
@@ -286,7 +286,7 @@ void buildMenus(QWidget* page,
         if (c->rulesDialog) c->rulesDialog->openRules();
         c->leftStartEdit->setFocus();
         c->leftStartEdit->selectAll();
-        c->statusLabel->setText(text("二进制规则仅包括起始偏移、比较长度、读取块和差异保留策略；当前不提供内容转换或完整文件格式表达式。"));
+        c->statusLabel->setText(text("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
     });
     QObject::connect(c->formatAction, &QAction::triggered, page, [c]() {
         if (c->rulesDialog) c->rulesDialog->setCurrentTab(0);

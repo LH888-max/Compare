@@ -6,6 +6,8 @@
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QDialog>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -177,6 +179,8 @@ TextImportanceRulesPanel::TextImportanceRulesPanel(const BackingControls& backin
         connect(backing_.ignoreRegexBacking, &QLineEdit::textChanged, this, [this]() {
             if (!syncingIgnore_) loadIgnoreFromBacking();
         });
+        backing_.ignoreRegexBacking->installEventFilter(this);
+        setControlsEnabled(backing_.ignoreRegexBacking->isEnabled());
         loadIgnoreFromBacking();
     }
     if (backing_.replacementBacking) {
@@ -185,6 +189,20 @@ TextImportanceRulesPanel::TextImportanceRulesPanel(const BackingControls& backin
         });
         loadReplacementsFromBacking();
     }
+    if (auto* parentDlg = qobject_cast<QDialog*>(parent)) {
+        connect(parentDlg, &QDialog::rejected, this, [this]() {
+            loadIgnoreFromBacking();
+            loadReplacementsFromBacking();
+        });
+    }
+}
+
+bool TextImportanceRulesPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == backing_.ignoreRegexBacking && event && event->type() == QEvent::EnabledChange) {
+        setControlsEnabled(backing_.ignoreRegexBacking->isEnabled());
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TextImportanceRulesPanel::setControlsEnabled(bool enabled)

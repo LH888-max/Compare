@@ -450,13 +450,20 @@ void WindowDropRouter::openDroppedPath(const QString& path, bool rightSide) cons
         return;
     }
     QWidget* page = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
-    if (auto* wf = contractOf(page)) {
-        if (wf->handleDropPaths({normalized}, page, QPointF(-1, -1), rightSide)) {
-            return;
+    const bool currentBusy = page && contractOf(page) && contractOf(page)->isBusy();
+    if (!currentBusy) {
+        if (auto* wf = contractOf(page)) {
+            if (wf->handleDropPaths({normalized}, page, QPointF(-1, -1), rightSide)) {
+                return;
+            }
         }
     }
     if (info.isDir()) {
-        if (callbacks_.showFolderCompare) callbacks_.showFolderCompare();
+        if (currentBusy && callbacks_.openSession) {
+            callbacks_.openSession(workflowid::id(workflowid::kFolder));
+        } else if (callbacks_.showFolderCompare) {
+            callbacks_.showFolderCompare();
+        }
         page = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
         auto* folderPage = contractOf(page);
         if (!folderPage || !dynamic_cast<IFolderChildHost*>(page)) {
@@ -472,7 +479,8 @@ void WindowDropRouter::openDroppedPath(const QString& path, bool rightSide) cons
     const int activeIdx = callbacks_.activeSessionIndex ? callbacks_.activeSessionIndex() : -1;
     const QString activeWf = callbacks_.activeSessionWorkflowId ? callbacks_.activeSessionWorkflowId() : QString();
     QWidget* activePage = callbacks_.activeSessionPage ? callbacks_.activeSessionPage() : nullptr;
-    if (activeIdx < 0 || activeWf != targetWorkflow || page != activePage) {
+    const bool activeBusy = activePage && contractOf(activePage) && contractOf(activePage)->isBusy();
+    if (activeIdx < 0 || activeWf != targetWorkflow || page != activePage || activeBusy) {
         if (callbacks_.openSession) callbacks_.openSession(targetWorkflow);
     }
     page = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;

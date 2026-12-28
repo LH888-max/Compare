@@ -205,13 +205,13 @@ try {
                 Add-AppxPackage -Register $fullManifestPath -ExternalLocation $externalLocation -ErrorAction Stop
             }
             catch {
-                throw "Sparse MSIX（Windows 11 顶层右键菜单）注册失败：$($_.Exception.Message)。请确认已在系统设置中开启【开发者模式】，或改用默认 ClassicCom 模式。"
+                throw "Windows 11 顶层右键菜单注册失败：$($_.Exception.Message)。请确认已在系统设置中开启【开发者模式】，或改用传统右键菜单模式。"
             }
-            Write-Output '资源管理器集成安装完成（已启用原生 COM + Windows 11 顶层 Sparse MSIX 菜单）。'
+            Write-Output '资源管理器右键菜单配置完成（已启用 Windows 11 顶层右键菜单）。'
             return
         }
 
-        Write-Output '资源管理器集成安装完成（原生 IExplorerCommand COM 扩展）。'
+        Write-Output '资源管理器右键菜单配置完成（已启用传统右键菜单）。'
         return
     }
 

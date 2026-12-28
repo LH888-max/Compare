@@ -287,26 +287,27 @@ bool removeGitIntegration(QString* error,
 QString gitConfigSnippet(const QString& compareExePath)
 {
     const QString shellExe = escapePosixDoubleQuoted(normalizeCompareExePath(compareExePath));
-    const QString cfgExe = escapeGitConfigValue(shellExe);
+    const QString diffCmdCfg = escapeGitConfigValue(buildGitDiffCommand(compareExePath));
+    const QString mergeCmdCfg = escapeGitConfigValue(buildGitMergeCommand(compareExePath));
     return QStringLiteral(
                "[diff]\n"
                "    tool = compare\n"
                "[difftool]\n"
                "    prompt = false\n"
                "[difftool \"compare\"]\n"
-               "    cmd = \"%1\" --new-window \"$LOCAL\" \"$REMOTE\"\n"
+               "    cmd = %1\n"
                "\n"
                "[merge]\n"
                "    tool = compare\n"
                "[mergetool]\n"
                "    prompt = false\n"
                "[mergetool \"compare\"]\n"
-               "    cmd = \"%1\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"\n"
+               "    cmd = %2\n"
                "    trustExitCode = true\n"
                "\n"
                "# 可选：JSON/YAML/XML/TOML 树级三方结构化语义自动合并（CLI / Git merge driver）\n"
-               "# \"%2\" --text-merge --structured auto \"$BASE\" \"$LOCAL\" \"$REMOTE\" --merge-output \"$MERGED\"\n")
-        .arg(cfgExe, shellExe);
+               "# \"%3\" --text-merge --structured auto \"$BASE\" \"$LOCAL\" \"$REMOTE\" --merge-output \"$MERGED\"\n")
+        .arg(diffCmdCfg, mergeCmdCfg, shellExe);
 }
 
 QString vsCodeSettingsSnippet(const QString& compareExePath)

@@ -37,7 +37,7 @@
 - 许可证：MIT License
 - 用途：读取 `.xlsx` 工作簿选定工作表并转换为 Table Compare 使用的 UTF-8 TSV 输入，以及保留多工作表与既有格式的 `.xlsx` 单元格/整行原位写回
 - 本项目边界：支持合并单元格双模式（填充/锚点）与公式缓存值/公式文本双模式，不做实时公式重算；XLSX 包限制为 64 MiB，单工作表限制为 1,000,000 个单元格；旧版 `.xls`（BIFF5/BIFF8）由下方静态编入的 `libxls` 提供只读对比
-- 本项目修改：仅调整 CMake 集成和调用适配，不修改 QXlsx 源码
+- 本项目修改：调整 CMake 集成与调用适配，并强化 `xlsxzipreader.cpp`/`xlsxzipreader_p.h` 为 64 KiB 分块真流式解压与单文件/总解压字节上限安全防护，抵御伪造 ZIP 头的压缩炸弹攻击
 
 许可证原文：源码包内为 `src/third_party/qxlsx/LICENSE`，运行包内为 `licenses/QXlsx-MIT.txt`。
 

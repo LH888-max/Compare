@@ -391,9 +391,9 @@ int main(int argc, char* argv[])
         const QString fakeExe = QStringLiteral("D:/Tools/Compare/Compare.exe");
         const QString gitSnip = externaltoolconfig::gitConfigSnippet(fakeExe);
         require(!gitSnip.contains(QStringLiteral("--text-compare"))
-                    && gitSnip.contains(QStringLiteral("--new-window \"$LOCAL\" \"$REMOTE\""))
-                    && gitSnip.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
-                "git snippet should launch GUI diff with --new-window and --merge with $MERGED");
+                    && gitSnip.contains(QStringLiteral("--new-window \\\"$LOCAL\\\" \\\"$REMOTE\\\""))
+                    && gitSnip.contains(QStringLiteral("--merge \\\"$LOCAL\\\" \\\"$REMOTE\\\" \\\"$BASE\\\" \\\"$MERGED\\\"")),
+                "git snippet should escape quotes for raw .gitconfig and include --new-window and --merge");
         require(externaltoolconfig::vsCodeSettingsSnippet(fakeExe).contains(fakeExe),
                 "vscode snippet should contain exe path");
         require(externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("diff-cmd")),
