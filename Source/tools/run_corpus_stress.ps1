@@ -57,7 +57,7 @@ function Resolve-CorpusRootPath {
             }
         } catch { }
     }
-    throw '未指定语料库根目录：请传 -CorpusRoot <目录>、设置环境变量 BFC_CORPUS_ROOT，或在 Source/tools/.toolchain.local.json 中配置 corpusRoot。'
+    return (Join-Path $repoRoot '_real_samples\13_stress_corpus')
 }
 
 function Initialize-CorpusScaffold {
@@ -254,9 +254,32 @@ $allTasks = [System.Collections.Generic.List[object]]::new()
 $skippedUnpaired = 0
 $orderCounter = 0
 
-# 1. dirty/<subcat>/**
+# 1. dirty/** (root files + <subcat>/**)
 $dirtyRoot = Join-Path $CorpusRoot 'dirty'
 if (Test-Path -LiteralPath $dirtyRoot -PathType Container) {
+    if (Test-CategoryMatch -GroupName 'dirty/root' -Filters $catFilters) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $dirtyRoot -File -ErrorAction SilentlyContinue | Where-Object { Test-IsSampleFile $_ } | Sort-Object Name)) {
+            $spec = Resolve-CliSpecForFile -File $f -SubCategory ''
+            $isLarge = ($f.Length -ge $largeThresholdBytes)
+            $allTasks.Add([pscustomobject]@{
+                Order         = $orderCounter++
+                Key           = "dirty/$($f.Name)"
+                Domain        = 'dirty'
+                Group         = 'dirty/root'
+                Case          = $f.Name
+                Mode          = $spec.Mode
+                CliArgs       = (@($spec.BaseArgs) + @($f.FullName, $f.FullName))
+                ExpectCodes   = @(0, 1, 2)
+                Bytes         = $f.Length
+                IsLarge       = $isLarge
+                TimeoutMs     = (Get-DynamicTimeoutMs -Bytes $f.Length -IsLargeBucket $isLarge -SmallMs $SmallTimeoutMs -LargeBaseSec $LargeTimeoutSec)
+                MaxWsMiB      = if ($MaxPeakWsMiB -gt 0) { $MaxPeakWsMiB * $spec.MemMultiplier } else { 0 }
+                MergeInputs   = @()
+                MergeOut      = ''
+                CheckFolderJson = $false
+            })
+        }
+    }
     foreach ($subDir in @(Get-ChildItem -LiteralPath $dirtyRoot -Directory | Sort-Object Name)) {
         $group = "dirty/$($subDir.Name)"
         if (-not (Test-CategoryMatch -GroupName $group -Filters $catFilters)) { continue }
@@ -532,9 +555,31 @@ if (Test-Path -LiteralPath $mergeRoot -PathType Container) {
     }
 }
 
-# 4. extreme_large/<subcat>/**
+# 4. extreme_large/** (root files + <subcat>/**)
 $extremeRoot = Join-Path $CorpusRoot 'extreme_large'
 if (Test-Path -LiteralPath $extremeRoot -PathType Container) {
+    if (Test-CategoryMatch -GroupName 'extreme_large/root' -Filters $catFilters) {
+        foreach ($ef in @(Get-ChildItem -LiteralPath $extremeRoot -File -ErrorAction SilentlyContinue | Where-Object { Test-IsSampleFile $_ } | Sort-Object Length -Descending)) {
+            $spec = Resolve-CliSpecForFile -File $ef -SubCategory ''
+            $allTasks.Add([pscustomobject]@{
+                Order         = $orderCounter++
+                Key           = "extreme_large/$($ef.Name)"
+                Domain        = 'extreme_large'
+                Group         = 'extreme_large/root'
+                Case          = $ef.Name
+                Mode          = $spec.Mode
+                CliArgs       = (@($spec.BaseArgs) + @($ef.FullName, $ef.FullName))
+                ExpectCodes   = @(0)
+                Bytes         = $ef.Length
+                IsLarge       = $true
+                TimeoutMs     = (Get-DynamicTimeoutMs -Bytes $ef.Length -IsLargeBucket $true -SmallMs $SmallTimeoutMs -LargeBaseSec $LargeTimeoutSec)
+                MaxWsMiB      = if ($MaxPeakWsMiB -gt 0) { $MaxPeakWsMiB * $spec.MemMultiplier } else { 0 }
+                MergeInputs   = @()
+                MergeOut      = ''
+                CheckFolderJson = $false
+            })
+        }
+    }
     foreach ($subDir in @(Get-ChildItem -LiteralPath $extremeRoot -Directory | Sort-Object Name)) {
         $subName = $subDir.Name
         $group = "extreme_large/$subName"

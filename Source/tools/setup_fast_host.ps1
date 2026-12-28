@@ -59,6 +59,12 @@ if (Test-Path -LiteralPath $localConfigPath -PathType Leaf) {
 if (-not $existingCorpusRoot -and -not [string]::IsNullOrWhiteSpace($env:BFC_CORPUS_ROOT)) {
     $existingCorpusRoot = $env:BFC_CORPUS_ROOT
 }
+if (-not $existingCorpusRoot) {
+    $defaultCorpusDir = Join-Path $repoRoot '_real_samples\13_stress_corpus'
+    if (Test-Path -LiteralPath $defaultCorpusDir -PathType Container) {
+        $existingCorpusRoot = $defaultCorpusDir
+    }
+}
 
 if ($WriteLocalConfig) {
     $cfgObj = [ordered]@{
