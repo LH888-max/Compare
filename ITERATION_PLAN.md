@@ -57,6 +57,9 @@
   - **文本重要度与替换升级为 BC5 同款可视化交互**：语法勾选清单 + 可视化「查找 → 替换」表格，淘汰单行手写 `;` 正则与 `foo=>bar` 微语法及“孤立行重要”等黑话；
   - 全工作流规则弹窗统一保留“仅用于当前视图 / 同时设为以后默认”且默认即最优。
 - **全软件 100% 用户可见界面说人话通扫（P2-1）**：覆盖安装器、`shell_ext`、顶栏菜单、`Ctrl+K`、全部 12 页、设置 6 页签、全部规则与二级弹窗、Toast/报错及 `Source/src/` 核心用户报错，清零 `IExplorerCommand`、`Sparse MSIX`、`BIFF8`、`原位写回`、`兜底视图`、`两项直比` 等开发者黑话，统一品牌称呼。
+- **未来多语言（i18n）零返工架构护栏（只打地基、本版不做英文翻译）**：
+  - 拆除 3 处“拿中文文案判逻辑/存配置”的架构地雷：`executablecomparepage_model.cpp:24-32`（PE 分组改 `enum class`）、`foldercomparepage_run.cpp:513`（改布尔状态而非读 `toolTip().startsWith(...)`）、`settingsstore.cpp:591` & `comparewindow_sessions.cpp:208`（默认会话目录持久化用稳定空串/英文键，仅展示层显示“默认”）；
+  - 收口统一薄翻译转发入口（底层走 `QCoreApplication::translate`，纯中文零 `.qm` 时零开销原样返回中文），新改文案一律用 `.arg()` 整句占位符（杜绝 `+` 拼接碎片）；`shell_ext` 文案表集中管理并预留 `Compare.iss` / 主程序 / 右键共享的单一语言配置键（默认 `zh_CN`，暂不暴露切换 UI）。
 
 ### Batch 4 · 仿 BC5 离线 `F1` 帮助中心 + 永久防漏守卫 + 对抗复审与 `v8.0.1` 签收
 - **仿 BC5 独立离线帮助中心（P1-11/19）**：升级 `Source/ui/shell/helpdialog.cpp` 为单实例非模态独立窗口（可与主窗口并排操作、左 8 章节目录+搜索、右离线自适应浅/深 HTML、`F1` 按当前工作流上下文直达章节），并在「关于与开源许可」完整展示 GPLv3、Qt LGPLv3 与全部 12 个静态开源库声明。
@@ -71,7 +74,7 @@
 
 ## 3. 下一里程碑：`v8.1.0` — 开源公开发布准备版（`v8.0.1` 完成后启动）
 
-- **Batch 1 · 中英双语 i18n**：全仓 UI 迁移 Qt `tr()` + `.ts/.qm` + 静态中文防漏扫脚本，扩展 4 窗热切换 DPI Harness 覆盖 **中/英 × 100%/150% DPI × 浅/深色** 零截断；
+- **Batch 1 · 中英双语 i18n（基于 `v8.0.1` 预埋架构一次性切换）**：`Compare.iss` 开放安装语言选择并自动写入共享语言键，主程序/`CompareShellExt.dll`/`F1` 帮助中心按统一键联动，通过 `lupdate` 一键导出 `.ts`/`.qm` + 静态中文防漏扫脚本，扩展 4 窗热切换 DPI Harness 覆盖 **中/英 × 100%/150% DPI × 浅/深色** 零截断；
 - **Batch 2 · 产品级开源门面**：基于 150% DPI 真实样本生成高颜值图集（浅/深双拼主图 + 核心工作流截图），重写面向外部用户的中/英 README、竞品对比表与 SmartScreen 说明；
 - **Batch 3 · 自动化发包与分发**：补齐 `.github/ISSUE_TEMPLATE/`、`.github/workflows/release.yml`（Tag 自动产安装包 + 便携 ZIP + `SHA256SUMS.txt`）与 Winget / Scoop 清单。
 
