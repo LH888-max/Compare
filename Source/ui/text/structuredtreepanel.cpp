@@ -1,5 +1,6 @@
 #include "structuredtreepanel.h"
 #include "apptheme.h"
+#include "smoothscroll.h"
 
 #include "semanticdiffmodel.h"
 
@@ -224,6 +225,9 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     treeView_->setObjectName(QStringLiteral("structuredDiffTree"));
     treeView_->setModel(model_);
     treeView_->setUniformRowHeights(true);
+    treeView_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    treeView_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(treeView_);
     treeView_->setAlternatingRowColors(false);
     treeView_->setSelectionBehavior(QAbstractItemView::SelectRows);
     treeView_->setSelectionMode(QAbstractItemView::ExtendedSelection);

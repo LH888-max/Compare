@@ -138,6 +138,12 @@ void TextVisualHighlighter::rehighlightAll()
     if (rightSyntax_) rightSyntax_->rehighlight();
 }
 
+void TextVisualHighlighter::scheduleThemeRehighlight()
+{
+    if (leftSyntax_) leftSyntax_->scheduleThemeRehighlight();
+    if (rightSyntax_) rightSyntax_->scheduleThemeRehighlight();
+}
+
 void TextVisualHighlighter::invalidateInlineDiffCache()
 {
     inlineDiffCache_.clear();

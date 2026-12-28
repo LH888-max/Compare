@@ -509,9 +509,50 @@ void CompareWindow::applyPreferencesToVisiblePages()
 
 void CompareWindow::applyStyle()
 {
+    if (applyingStyle_) {
+        return;
+    }
+    struct ApplyGuard {
+        bool& active;
+        explicit ApplyGuard(bool& flag) : active(flag) { active = true; }
+        ~ApplyGuard() { active = false; }
+    } guard(applyingStyle_);
+
     const bool dark = apptheme::isDark();
+    const quint64 ver = apptheme::styleVersion();
+    const bool appAlreadyApplied = qApp
+        && qApp->property("bfcAppliedQssDark").isValid()
+        && qApp->property("bfcAppliedQssDark").toBool() == dark
+        && qApp->property("bfcAppliedQssVersion").toULongLong() == ver
+        && !qApp->styleSheet().isEmpty();
+    if (lastAppliedDark_ == (dark ? 1 : 0)
+        && lastAppliedStyleVersion_ == ver
+        && appAlreadyApplied) {
+        emit themeChanged();
+        return;
+    }
+
+    struct ScopedUpdatesGuard {
+        QWidget* widget = nullptr;
+        bool prev = true;
+        explicit ScopedUpdatesGuard(QWidget* w) : widget(w), prev(w ? w->updatesEnabled() : true)
+        {
+            if (widget && prev) {
+                widget->setUpdatesEnabled(false);
+            }
+        }
+        ~ScopedUpdatesGuard()
+        {
+            if (widget && prev) {
+                widget->setUpdatesEnabled(true);
+                widget->update();
+            }
+        }
+    } updatesGuard(this);
+
+    lastAppliedDark_ = dark ? 1 : 0;
+    lastAppliedStyleVersion_ = ver;
     QPixmapCache::clear();
-    apptheme::syncColorScheme(apptheme::currentMode());
     if (qApp) {
         apptheme::applyThemeToApplication(*qApp, dark);
     }
@@ -531,10 +572,12 @@ void CompareWindow::applyStyle()
     applyPreferencesToVisiblePages();
     if (menuBinder_) menuBinder_->applyPreferences();
     for (QWidget* w : findChildren<QWidget*>()) {
-        if (w->property("bfcThemeAware").toBool()) w->update();
-    }
-    for (QAbstractItemView* iv : findChildren<QAbstractItemView*>()) {
-        if (iv->viewport()) iv->viewport()->update();
+        if (!w->isVisible()) continue;
+        if (w->property("bfcThemeAware").toBool()) {
+            w->update();
+        } else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) {
+            if (iv->viewport()) iv->viewport()->update();
+        }
     }
     emit themeChanged();
 }

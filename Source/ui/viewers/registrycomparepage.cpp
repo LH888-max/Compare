@@ -258,19 +258,23 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
+        const QFontMetrics regFm(view->font());
+        const int regStatusW = qMax(80, regFm.horizontalAdvance(text("仅右侧")) + 24);
+        const int regTypeW = qMax(136, regFm.horizontalAdvance(QStringLiteral("REG_EXPAND_SZ")) + 24);
+        const int regDetailW = qMax(132, regFm.horizontalAdvance(text("类型和数据已修改")) + 26);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-        view->setColumnWidth(0, 64);
+        view->setColumnWidth(0, regStatusW);
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-        view->setColumnWidth(2, 108);
+        view->setColumnWidth(2, regTypeW);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
         view->setColumnWidth(3, 240);
         view->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-        view->setColumnWidth(4, 108);
+        view->setColumnWidth(4, regTypeW);
         view->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
-        view->setColumnWidth(6, qMax(108, view->fontMetrics().horizontalAdvance(text("类型和数据已修改")) + 22));
+        view->setColumnWidth(6, regDetailW);
     }
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);

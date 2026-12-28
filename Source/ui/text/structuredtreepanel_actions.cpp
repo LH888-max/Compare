@@ -379,7 +379,26 @@ void StructuredTreePanel::showContextMenu(const QPoint& pos)
     QAction* actExpDiff = menu.addAction(zh("展开所有差异节点"));
     connect(actExpDiff, &QAction::triggered, this, &StructuredTreePanel::expandDiffs);
     QAction* actExpAll = menu.addAction(zh("全部展开"));
-    connect(actExpAll, &QAction::triggered, treeView_, &QTreeView::expandAll);
+    connect(actExpAll, &QAction::triggered, this, [this]() {
+        if (!treeView_ || !model_) return;
+        constexpr int kMaxAutoExpand = 2000;
+        int nodeCount = 0;
+        std::function<void(const QModelIndex&)> countNodes = [&](const QModelIndex& parent) {
+            if (nodeCount > kMaxAutoExpand) return;
+            const int rows = model_->rowCount(parent);
+            for (int r = 0; r < rows && nodeCount <= kMaxAutoExpand; ++r) {
+                ++nodeCount;
+                countNodes(model_->index(r, 0, parent));
+            }
+        };
+        countNodes(QModelIndex());
+        if (nodeCount <= kMaxAutoExpand) {
+            treeView_->expandAll();
+        } else {
+            treeView_->expandToDepth(2);
+            emit statusMessage(zh("结构化节点超过 2,000 项，为保持流畅已展开前 3 层。"));
+        }
+    });
     QAction* actCol = menu.addAction(zh("全部折叠"));
     connect(actCol, &QAction::triggered, this, &StructuredTreePanel::collapseAll);
 

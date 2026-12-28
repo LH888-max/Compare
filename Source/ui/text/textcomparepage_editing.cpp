@@ -602,5 +602,5 @@ void TextComparePage::bindDocumentSavedSignal(QObject* receiver, const std::func
     connect(this, &TextComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
 }
 void TextComparePage::closeEvent(QCloseEvent* event) { if (!hasUnsavedChanges()) { requestCancel(); QWidget::closeEvent(event); return; } if (QMessageBox::question(this, text("放弃未保存修改"), text("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore(); }
-void TextComparePage::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (edit_ && visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { const bool p = edit_->applyingInlineDocument(); edit_->setApplyingInlineDocument(true); visual_->rehighlightAll(); edit_->setApplyingInlineDocument(p); } }
+void TextComparePage::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { visual_->scheduleThemeRehighlight(); } }
 void TextComparePage::showEvent(QShowEvent* event) { QWidget::showEvent(event); if (isWindow()) { titleBar_->updateMaximizeButton(); textsessioncodec::applyDwmCaption(this); } }

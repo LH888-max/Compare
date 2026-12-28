@@ -136,6 +136,8 @@ enum class IconId {
 
 Mode currentMode();
 void setMode(Mode mode);
+bool isSyncingColorScheme();
+quint64 styleVersion();
 bool isDark();
 bool isDark(Mode mode);
 bool isDarkColor(const QColor& color, qreal threshold = 0.5);

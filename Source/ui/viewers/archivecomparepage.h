@@ -139,6 +139,7 @@ private:
     void initTreeModel();
     void selectTreeDiffIndex(int diffIdx);
     void rebuildTreeView();
+    void expandTreeSafely();
     void setupExtractContextMenus();
     bool selectedArchiveTarget(QString* outPath, bool* outIsDir,
                                bool* outHasLeft, bool* outHasRight) const;

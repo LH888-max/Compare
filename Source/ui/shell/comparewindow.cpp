@@ -120,6 +120,8 @@ CompareWindow::CompareWindow(QWidget* parent)
         apptheme::syncColorScheme(apptheme::currentMode());
         apptheme::applyThemeToApplication(*qApp, dark);
     }
+    lastAppliedDark_ = dark ? 1 : 0;
+    lastAppliedStyleVersion_ = apptheme::styleVersion();
     connect(&PreferencesBus::instance(), &PreferencesBus::formatsChanged, this, [this]() {
         if (menuBinder_) menuBinder_->updateFormatActions();
     });
@@ -139,6 +141,9 @@ CompareWindow::CompareWindow(QWidget* parent)
     if (QGuiApplication::styleHints()) {
         connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
                 this, [this](Qt::ColorScheme) {
+            if (apptheme::isSyncingColorScheme()) {
+                return;
+            }
             apptheme::invalidateSystemDarkCache();
             if (apptheme::currentMode() == apptheme::Mode::System) {
                 applyStyle();

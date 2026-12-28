@@ -179,6 +179,8 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     initTreeModel();
     treeView_->setAlternatingRowColors(true);
     treeView_->setUniformRowHeights(true);
+    treeView_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    treeView_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     smoothscroll::install(treeView_);
     const QFontMetrics archFm(treeView_->font());
     const QFontMetrics archMonoFm(apptheme::monoFont(9));
@@ -388,7 +390,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
             rebuildTreeView();
         }
     });
-    connect(expandAllButton_, &QToolButton::clicked, treeView_, &QTreeView::expandAll);
+    connect(expandAllButton_, &QToolButton::clicked, this, &ArchiveComparePage::expandTreeSafely);
     connect(collapseAllButton_, &QToolButton::clicked, treeView_, &QTreeView::collapseAll);
     for (QLineEdit* edit : {leftEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {

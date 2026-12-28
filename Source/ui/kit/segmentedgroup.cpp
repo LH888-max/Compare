@@ -56,6 +56,7 @@ void SegmentedGroup::addButton(QAbstractButton* button)
     }
     button->setProperty("segmentedItem", true);
     button->setProperty("bfcThemeAware", true);
+    button->setFocusPolicy(Qt::TabFocus);
     button->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     button->installEventFilter(this);
     buttons_.append(button);

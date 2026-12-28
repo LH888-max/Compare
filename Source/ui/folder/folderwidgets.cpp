@@ -713,10 +713,10 @@ void configurePairedTableViews(PairedResultView* pairedResults)
 {
     pairedResults->setProperty("sessionSection", QStringLiteral("content"));
     const QFontMetrics monoFm(apptheme::monoFont(9));
-    const int sizeColW = qMax(64, monoFm.horizontalAdvance(QStringLiteral("999.9 MB")) + 6);
-    const int timeColW = qMax(116, monoFm.horizontalAdvance(QStringLiteral("26-12-31 23:59")) + 10);
+    const int sizeColW = qMax(96, monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
+    const int timeColW = qMax(164, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 22);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
-        const int statusColW = qMax(68, view->fontMetrics().horizontalAdvance(text("右侧较新")) + 16);
+        const int statusColW = qMax(78, view->fontMetrics().horizontalAdvance(text("右侧较新")) + 22);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);

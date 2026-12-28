@@ -191,6 +191,9 @@ private:
     bool nativeStyleApplied_ = false;
     bool postFirstFrameDone_ = false;
     bool mergeToolOutputSaved_ = false;
+    bool applyingStyle_ = false;
+    int lastAppliedDark_ = -1;
+    quint64 lastAppliedStyleVersion_ = 0;
     DropOverlay* dropOverlay_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;

@@ -1,6 +1,7 @@
 #include "structuredmergepanel.h"
 #include "structuredmergemodel.h"
 #include "apptheme.h"
+#include "smoothscroll.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -161,6 +162,9 @@ StructuredMergePanel::StructuredMergePanel(QWidget* parent)
     treeView_->setObjectName(QStringLiteral("structuredMergeTree"));
     treeView_->setModel(model_);
     treeView_->setUniformRowHeights(true);
+    treeView_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    treeView_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(treeView_);
     treeView_->setAlternatingRowColors(false);
     treeView_->setSelectionBehavior(QAbstractItemView::SelectRows);
     treeView_->setSelectionMode(QAbstractItemView::ExtendedSelection);

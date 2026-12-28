@@ -20,6 +20,7 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
@@ -27,8 +28,6 @@
 #include <QTableView>
 #include <QToolTip>
 #include <QVBoxLayout>
-
-#include <algorithm>
 
 #include <algorithm>
 #include <cstdlib>
@@ -312,10 +311,10 @@ public:
     }
 
 protected:
-    void paintEvent(QPaintEvent* event) override
+    void resizeEvent(QResizeEvent* event) override
     {
+        QTableView::resizeEvent(event);
         syncOverlay();
-        QTableView::paintEvent(event);
     }
 
 private:
@@ -344,6 +343,8 @@ void configureTable(QTableView* table)
     table->setSortingEnabled(true);
     table->setWordWrap(false);
     table->setTextElideMode(Qt::ElideMiddle);
+    table->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     table->verticalHeader()->setVisible(false);
     table->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     table->verticalHeader()->setDefaultSectionSize(26);

@@ -409,12 +409,28 @@ void syncColorScheme(Mode mode)
 #endif
 }
 
+bool isSyncingColorScheme()
+{
+    return colorSchemeSyncGuard();
+}
+
+quint64 styleVersion()
+{
+    return themeCache().styleVersion;
+}
+
 void setMode(Mode mode)
 {
-    settingsstore::writeCachedValue(QString::fromLatin1(kThemeModeKey), modeKey(mode), true);
-    clearThemeCache();
-    QPixmapCache::clear();
+    const bool wasDark = isDark();
+    settingsstore::writeCachedValue(QString::fromLatin1(kThemeModeKey), modeKey(mode), false);
+    ThemeCache& c = themeCache();
+    c.mode = mode;
+    c.modeValid = true;
     syncColorScheme(mode);
+    const bool nowDark = isDark(mode);
+    if (nowDark != wasDark) {
+        QPixmapCache::clear();
+    }
 }
 
 bool isDark(Mode mode)
@@ -833,6 +849,8 @@ void applyThemeToApplication(QApplication& app, bool dark)
     }
     app.setPalette(buildPalette(dark));
     app.setStyleSheet(buildStyleSheet(dark));
+    const int applyCount = app.property("bfcStyleSheetApplyCount").toInt();
+    app.setProperty("bfcStyleSheetApplyCount", applyCount + 1);
     app.setProperty("bfcAppliedQssDark", dark);
     app.setProperty("bfcAppliedQssVersion", static_cast<qulonglong>(ver));
 }

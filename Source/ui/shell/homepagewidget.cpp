@@ -374,7 +374,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
         btn->setCheckable(true);
         btn->setMinimumHeight(26);
         btn->setIconSize(QSize(12, 12));
-        btn->setFocusPolicy(Qt::StrongFocus);
+        btn->setFocusPolicy(Qt::TabFocus);
         btn->setAccessibleName(tip);
         btn->setToolTip(tip);
         connect(btn, &QPushButton::clicked, this, [this, mode]() {
