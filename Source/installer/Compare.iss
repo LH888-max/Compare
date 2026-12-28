@@ -63,22 +63,21 @@ SetupWindowTitle=安装 - Compare {#MyAppVersionLabel}
 UninstallAppTitle=卸载 - Compare
 UninstallAppFullTitle=卸载 Compare {#MyAppVersionLabel}
 WelcomeLabel1=欢迎使用 Compare {#MyAppVersionLabel} 安装向导
-WelcomeLabel2=本向导将在您的计算机上安装 [name/ver]（Windows x64 本地文件、文件夹、文本与二进制比较工具）。%n%n支持现代浅色/深色双主题、剪贴板直接比较、多算法文本对齐、不重要差异过滤与上百 GB 级流式二进制比较。建议在继续前关闭正在运行的 Compare。
 SelectDirDesc=您想将 Compare 安装在何处？
 FinishedHeadingLabel=Compare {#MyAppVersionLabel} 安装完成
 
 [CustomMessages]
 AdditionalIconsGroup=快捷方式：
 CreateDesktopIcon=创建桌面快捷方式(&D)
-IntegrationGroup=系统集成（首装默认勾选，可按需取消）：
-AddExplorerMenu=集成到 Windows 资源管理器右键菜单（动态对比 / 2 项直比 / 3 项三方合并）
-AssociateSession=关联 .bfcsession 会话文件与 .bfcworkspace 工作区文件（双击直接打开）
+IntegrationGroup=系统集成：
+AddExplorerMenu=添加到资源管理器右键菜单
+AssociateSession=关联 Compare 会话和工作区文件
 LaunchProgram=安装完成后立即启动 Compare
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"; Flags: checkedonce
-Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"; Flags: checkedonce
-Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
+Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"
+Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\qml"
