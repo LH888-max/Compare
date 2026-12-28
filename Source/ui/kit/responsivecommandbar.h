@@ -17,7 +17,8 @@ public:
     enum Priority {
         Essential,
         Secondary,
-        WideOnly
+        WideOnly,
+        OverflowOnly
     };
 
     explicit ResponsiveCommandBar(const QString& objectName, QWidget* parent = 0);

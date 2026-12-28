@@ -225,7 +225,7 @@ QString editHintText(const QString& leftPath,
         return text("当前为网页表格视图（只读）");
     }
     if (xlscompare::isXlsPath(leftPath) || xlscompare::isXlsPath(rightPath)) {
-        return text("当前为 XLS（BIFF8）工作簿视图（只读，不支持原位写回）");
+        return text("当前为旧版 Excel（.xls）只读视图（请另存为 .xlsx 或 .csv 后再编辑）");
     }
     if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
         return text("当前为只读电子表格格式（仅支持查看）");
@@ -406,8 +406,7 @@ TableSheetCoordinator::OptionsControls TableControls::toOptionsControls() const
             delimiterCombo, fixedWidthsEdit, headerCheck, alignColumnsCheck, keyColumnSpin,
             additionalKeyColumnsEdit, whitespaceCheck, caseCheck, ignoredColumnsEdit,
             unimportantColumnsEdit, columnMappingEdit, columnRulesEdit, numericToleranceSpin,
-            dateTimeToleranceSpin, sortCheck, alignUnsortedCheck, sortMemorySpin, sortTemporaryEdit,
-            lookaheadSpin, recordSizeSpin, maxDifferencesSpin, stopAtMaxCheck};
+            dateTimeToleranceSpin, sortCheck, alignUnsortedCheck};
 }
 
 

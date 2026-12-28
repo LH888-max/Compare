@@ -92,7 +92,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->rulesIgnoreCaseCheck = new ToggleSwitch(text("忽略大小写"), this);
     ui_->rulesIgnoreEolCheck = new ToggleSwitch(text("忽略行尾"), this);
     ui_->rulesIgnoreCommentsCheck = new ToggleSwitch(text("忽略注释"), this);
-    ui_->rulesStructuredCheck = new ToggleSwitch(text("结构化归一化（JSON/YAML/XML/TOML/INI）"), this);
+    ui_->rulesStructuredCheck = new ToggleSwitch(text("按结构化格式对比（忽略 JSON/YAML/XML/TOML/INI 键序与缩进差异）"), this);
     ui_->rulesIgnoreRegexEdit = new QLineEdit(this);
     ui_->expandArchivesCheck = new ToggleSwitch(text("原地展开归档（.zip / .tar / .7z / .rar）"), this);
     ui_->compareAttributesCheck = new ToggleSwitch(text("比较 NTFS 属性 (R/H/S/A)"), this);

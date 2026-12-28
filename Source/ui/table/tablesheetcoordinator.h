@@ -60,12 +60,6 @@ public:
         QSpinBox* dateTimeToleranceSpin = nullptr;
         QCheckBox* sortCheck = nullptr;
         QCheckBox* alignUnsortedCheck = nullptr;
-        QSpinBox* sortMemorySpin = nullptr;
-        QLineEdit* sortTemporaryEdit = nullptr;
-        QSpinBox* lookaheadSpin = nullptr;
-        QSpinBox* recordSizeSpin = nullptr;
-        QSpinBox* maxDifferencesSpin = nullptr;
-        QCheckBox* stopAtMaxCheck = nullptr;
     };
 
     enum ColumnKind { AutoKind = 0, TextKind = 1, NumberKind = 2, DateKind = 3 };

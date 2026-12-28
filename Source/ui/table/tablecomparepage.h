@@ -102,7 +102,6 @@ signals:
 private slots:
     void browseLeft();
     void browseRight();
-    void browseTempDir();
     void autoDetectFixedWidths();
     void refreshXlsxSheets();
     void updateSortControls();

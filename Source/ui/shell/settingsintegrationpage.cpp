@@ -67,7 +67,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 1: Git One-Click Integration
     QVBoxLayout* gitLayout = nullptr;
-    QWidget* gitCard = makeCard(text("Git 一键集成（difftool / mergetool）"), this, &gitLayout);
+    QWidget* gitCard = makeCard(text("Git 一键集成（差异对比 / 冲突合并）"), this, &gitLayout);
     gitCard->setObjectName(QStringLiteral("settingsGitCard"));
 
     gitStatusLabel_ = new QLabel(gitCard);
@@ -81,14 +81,16 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitDetailLabel_->setVisible(false);
     gitLayout->addWidget(gitDetailLabel_);
 
-    gitDiffBtn_ = new QPushButton(text("设为 Git difftool"), gitCard);
+    gitDiffBtn_ = new QPushButton(text("设为 Git 差异工具"), gitCard);
     gitDiffBtn_->setObjectName(QStringLiteral("settingsGitDiffBtn"));
-    gitMergeBtn_ = new QPushButton(text("设为 Git mergetool"), gitCard);
+    gitDiffBtn_->setToolTip(text("配置 git difftool 使用 Compare 对比大师"));
+    gitMergeBtn_ = new QPushButton(text("设为 Git 合并工具"), gitCard);
     gitMergeBtn_->setObjectName(QStringLiteral("settingsGitMergeBtn"));
+    gitMergeBtn_->setToolTip(text("配置 git mergetool 使用 Compare 对比大师"));
     gitBothBtn_ = new QPushButton(text("一键全部配置"), gitCard);
     gitBothBtn_->setObjectName(QStringLiteral("settingsGitBothBtn"));
     gitBothBtn_->setProperty("primaryAction", true);
-    gitRemoveBtn_ = new QPushButton(text("移除 Compare 配置"), gitCard);
+    gitRemoveBtn_ = new QPushButton(text("移除 Compare 对比大师配置"), gitCard);
     gitRemoveBtn_->setObjectName(QStringLiteral("settingsGitRemoveBtn"));
     gitRemoveBtn_->setProperty("dangerAction", true);
     QPushButton* refreshBtn = new QPushButton(text("刷新检测"), gitCard);
@@ -117,8 +119,8 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     explorerCard->setObjectName(QStringLiteral("settingsExplorerCard"));
 
     auto* explorerHint = new QLabel(
-        text("注册现代 IExplorerCommand 右键扩展（支持“选择左侧/对比左侧/两项直比/三项三方合并”）。"
-             "Windows 11 可选 Sparse MSIX 模式直接显示在顶层右键菜单（需开启系统开发者模式）。"),
+        text("注册 Windows 资源管理器右键菜单（支持「选择左侧」「与左侧比较」「比较所选两项」「三方合并」）。"
+             "Windows 11 可选「直接显示在顶层右键菜单」模式（需在系统设置中开启开发者模式）。"),
         explorerCard);
     explorerHint->setWordWrap(true);
     explorerLayout->addWidget(explorerHint);
@@ -126,7 +128,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     auto* explorerBtns = new QHBoxLayout();
     explorerClassicBtn_ = new QPushButton(text("注册传统右键菜单"), explorerCard);
     explorerClassicBtn_->setObjectName(QStringLiteral("settingsExplorerClassicBtn"));
-    explorerWin11Btn_ = new QPushButton(text("注册 Win11 顶层菜单 (Sparse MSIX)"), explorerCard);
+    explorerWin11Btn_ = new QPushButton(text("注册 Win11 顶层右键菜单"), explorerCard);
     explorerWin11Btn_->setObjectName(QStringLiteral("settingsExplorerWin11Btn"));
     explorerRemoveBtn_ = new QPushButton(text("卸载右键菜单"), explorerCard);
     explorerRemoveBtn_->setObjectName(QStringLiteral("settingsExplorerRemoveBtn"));

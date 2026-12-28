@@ -99,8 +99,8 @@ void TableComparePage::startCompare()
     refreshSheetTabs();
     ui_.statusLabel->setText((leftXlsx || rightXlsx) ? text("正在读取 XLSX 工作表并比较...")
                              : (leftHtml || rightHtml) ? text("正在转换 HTML 表格并比较...")
-                             : options.sortByKeyColumns ? text("正在流式读取表格并建立外部排序段...")
-                             : text("正在流式读取并比较表格记录..."));
+                             : options.sortByKeyColumns ? text("正在读取表格并按关键列排序...")
+                             : text("正在读取并比较表格行..."));
 
     struct Payload {
         tablecompare::TableCompareResult result;
@@ -132,8 +132,8 @@ void TableComparePage::startCompare()
                         report(total == 0 ? 1000 : static_cast<int>(qMin<quint64>(1000, done * 1000 / total)), 1000,
                                text("正在读取：A %1/%2，B %3/%4；差异 %5。").arg(p.bytesReadA).arg(p.sizeA).arg(p.bytesReadB).arg(p.sizeB).arg(p.differencesFound));
                     } else {
-                        report(0, 0, p.phase == tablecompare::SortingRuns ? text("源文件读取完成，正在归并外部排序段...")
-                                                                         : text("外部排序完成，正在比较记录；差异 %1。").arg(p.differencesFound));
+                        report(0, 0, p.phase == tablecompare::SortingRuns ? text("源文件读取完成，正在合并排序结果...")
+                                                                         : text("排序完成，正在比较表格行；差异 %1。").arg(p.differencesFound));
                     }
                 });
             out.ok = payload->result.ok;

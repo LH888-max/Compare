@@ -107,10 +107,16 @@ int main(int argc, char* argv[])
     QCheckBox* ignoreCase = dialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"));
     QCheckBox* ignoreWhitespace = dialog.findChild<QCheckBox*>(
         QStringLiteral("textIgnoreWhitespace"));
-    QSpinBox* maxDifferences = dialog.findChild<QSpinBox*>(
-        QStringLiteral("textMaxDifferences"));
-    QCheckBox* stopAtMax = dialog.findChild<QCheckBox*>(
-        QStringLiteral("textStopAtMaxDifferences"));
+    QCheckBox* ignoreStrings = dialog.findChild<QCheckBox*>(QStringLiteral("textIgnoreStrings"));
+    QWidget* importancePanel = dialog.findChild<QWidget*>(QStringLiteral("textImportanceRulesPanel"));
+    QTableView* unimportantTable = dialog.findChild<QTableView*>(QStringLiteral("textUnimportantRulesTable"));
+    QTableView* replacementsTable = dialog.findChild<QTableView*>(QStringLiteral("textReplacementsTable"));
+    if (!require(dialog.findChild<QSpinBox*>(QStringLiteral("textMaxDifferences")) == nullptr
+                 && dialog.findChild<QCheckBox*>(QStringLiteral("textStopAtMaxDifferences")) == nullptr
+                 && dialog.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance")) == nullptr,
+                 "forbidden low-level text engine knobs must not be exposed in UI")) {
+        return 1;
+    }
     QToolButton* advanced = dialog.findChild<QToolButton*>(
         QStringLiteral("textAdvancedToggle"));
     QWidget* advancedOptions = dialog.findChild<QWidget*>(
@@ -278,7 +284,8 @@ int main(int argc, char* argv[])
     if (!require(leftEdit && rightEdit && leftPathLine && rightPathLine
                  && leftPathSlot && rightPathSlot
                  && leftBrowse && rightBrowse && leftPathSave && rightPathSave
-                 && ignoreCase && ignoreWhitespace && maxDifferences && stopAtMax
+                 && ignoreCase && ignoreWhitespace && ignoreStrings
+                 && importancePanel && unimportantTable && replacementsTable
                  && advanced && advancedOptions
                  && customTitleBar && customTitle && customTitleIcon
                  && titleMinimize && titleMaximize && titleClose
@@ -323,27 +330,29 @@ int main(int argc, char* argv[])
         QStringLiteral("textIgnoreWhitespace"));
     QCheckBox* contractIgnoreCase = contractDialog.findChild<QCheckBox*>(
         QStringLiteral("textIgnoreCase"));
-    QSpinBox* contractMaxDifferences = contractDialog.findChild<QSpinBox*>(
-        QStringLiteral("textMaxDifferences"));
-    QCheckBox* contractStopAtMax = contractDialog.findChild<QCheckBox*>(
-        QStringLiteral("textStopAtMaxDifferences"));
+    QCheckBox* contractIgnoreStrings = contractDialog.findChild<QCheckBox*>(
+        QStringLiteral("textIgnoreStrings"));
+    QCheckBox* contractIgnoreNumbers = contractDialog.findChild<QCheckBox*>(
+        QStringLiteral("textIgnoreNumbers"));
     if (!require(contractIgnoreWhitespace && contractIgnoreCase
-                     && contractMaxDifferences && contractStopAtMax,
+                     && contractIgnoreStrings && contractIgnoreNumbers,
                  "text typed session controls should be available on a fresh page")) {
         return 1;
     }
     contractIgnoreWhitespace->setChecked(true);
     contractIgnoreCase->setChecked(true);
-    contractMaxDifferences->setValue(1234);
-    contractStopAtMax->setChecked(true);
+    contractIgnoreStrings->setChecked(true);
+    contractIgnoreNumbers->setChecked(true);
     contractDialog.setTextBookmarks({qMakePair(3, quint64(2))});
     const texttask::TextSessionState snapshot = contractDialog.sessionState();
     if (!require(snapshot.leftPath == leftPath
                      && snapshot.rightPath == rightPath
                      && snapshot.options.ignoreWhitespace
                      && snapshot.options.ignoreCase
-                     && snapshot.options.maxDifferences == 1234
-                     && snapshot.options.stopAfterMaxDifferences
+                     && snapshot.options.ignoreStrings
+                     && snapshot.options.ignoreNumbers
+                     && snapshot.options.maxDifferences == 10000
+                     && !snapshot.options.stopAfterMaxDifferences
                      && snapshot.bookmarks == QVector<QPair<int, quint64> >{
                             qMakePair(3, quint64(2))}
                      && !snapshot.dirty
@@ -356,8 +365,8 @@ int main(int argc, char* argv[])
     }
     contractIgnoreWhitespace->setChecked(false);
     contractIgnoreCase->setChecked(false);
-    contractMaxDifferences->setValue(1);
-    contractStopAtMax->setChecked(false);
+    contractIgnoreStrings->setChecked(false);
+    contractIgnoreNumbers->setChecked(false);
     contractDialog.setTextBookmarks({});
     QString restoreError;
     if (!require(contractDialog.restoreSessionState(snapshot, &restoreError),
@@ -366,8 +375,8 @@ int main(int argc, char* argv[])
     }
     if (!require(contractIgnoreWhitespace->isChecked()
                      && contractIgnoreCase->isChecked()
-                     && contractMaxDifferences->value() == 1234
-                     && contractStopAtMax->isChecked()
+                     && contractIgnoreStrings->isChecked()
+                     && contractIgnoreNumbers->isChecked()
                      && contractDialog.textBookmarks() == snapshot.bookmarks,
                  "text typed session restore should update the real page controls")) {
         return 1;
@@ -885,18 +894,17 @@ int main(int argc, char* argv[])
         return 1;
     }
     ignoreCase->setChecked(true);
-    if (!require(!advancedOptions->isVisible() && !maxDifferences->isVisible()
-                     && !stopAtMax->isChecked()
+    if (!require(!advancedOptions->isVisible()
                      && !copySectionLeftToRight->isVisible()
                      && !copySectionRightToLeft->isVisible()
                      && !toolbarCopy->isEnabled(),
-                 "automatic text mode should hide limits and scan fully by default")) {
+                 "automatic text mode should keep rules collapsed by default")) {
         return 1;
     }
     advanced->click();
     app.processEvents();
-    if (!require(advancedOptions->isVisible() && maxDifferences->isVisible(),
-                 "text retention and early-stop controls should remain available in advanced rules")) {
+    if (!require(advancedOptions->isVisible() && ignoreCase->isVisible(),
+                 "text rules dialog should show general options when opened")) {
         return 1;
     }
     advanced->click();

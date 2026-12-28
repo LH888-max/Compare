@@ -7,6 +7,7 @@
 #include "emptystateoverlay.h"
 #include "externalchangebanner.h"
 #include "formatregistry.h"
+#include "i18n.h"
 #include "iworkflowpage.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
@@ -853,6 +854,38 @@ private slots:
         // Cross-lightness change must apply QSS exactly once
         apptheme::setMode(apptheme::Mode::Dark);
         apptheme::applyThemeToApplication(*qApp, true);
+
+        // 5. v8.0.1 Batch 3: ResponsiveCommandBar::OverflowOnly & i18n guardrails
+        ResponsiveCommandBar bar(QStringLiteral("v801TestBar"), &host);
+        auto* coreBtn = new QPushButton(QStringLiteral("核心"), &bar);
+        auto* extraBtn = new QPushButton(QStringLiteral("低频动作"), &bar);
+        bool extraClicked = false;
+        QObject::connect(extraBtn, &QPushButton::clicked, &host, [&extraClicked]() { extraClicked = true; });
+        bar.addButton(coreBtn, ResponsiveCommandBar::Essential);
+        bar.addButton(extraBtn, ResponsiveCommandBar::OverflowOnly);
+        bar.resize(1400, 32);
+        bar.show();
+        QCoreApplication::processEvents();
+        QVERIFY(coreBtn->isVisible());
+        QVERIFY(!extraBtn->isVisible());
+        auto* moreBtn = bar.findChild<QToolButton*>(QStringLiteral("v801TestBarOverflow"));
+        QVERIFY(moreBtn != nullptr && moreBtn->isVisible() && moreBtn->menu() != nullptr);
+        QMetaObject::invokeMethod(moreBtn->menu(), "aboutToShow", Qt::DirectConnection);
+        QAction* extraAct = nullptr;
+        for (QAction* act : moreBtn->menu()->actions()) {
+            if (act->isVisible() && act->text() == QStringLiteral("低频动作")) extraAct = act;
+        }
+        QVERIFY(extraAct != nullptr);
+        extraAct->trigger();
+        QVERIFY(extraClicked);
+
+        QCOMPARE(i18n::tr("测试文案"), QString::fromUtf8("测试文案"));
+        QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("zh_CN"));
+        QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("en-US")), QStringLiteral("en_US"));
+        QCOMPARE(settingsstore::normalizeSessionFolderPath(QString::fromLatin1(i18n::kDefaultSessionFolderToken)), QString());
+        QCOMPARE(settingsstore::normalizeSessionFolderPath(QStringLiteral("default")), QString());
+        settingsstore::writeLanguage(QStringLiteral("zh_CN"));
+        QCOMPARE(settingsstore::readLanguage(), QStringLiteral("zh_CN"));
         QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore + 1);
         apptheme::setMode(apptheme::Mode::Light);
         apptheme::applyThemeToApplication(*qApp, false);

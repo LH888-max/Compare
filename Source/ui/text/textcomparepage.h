@@ -191,13 +191,12 @@ private:
     QCheckBox *ignoreWhitespaceCheck_ = nullptr, *ignoreLeadWsCheck_ = nullptr,
               *ignoreInnerWsCheck_ = nullptr, *ignoreTrailWsCheck_ = nullptr,
               *ignoreCaseCheck_ = nullptr, *compareEolCheck_ = nullptr,
-              *ignoreCommentsCheck_ = nullptr, *orphansImportantCheck_ = nullptr,
+              *ignoreCommentsCheck_ = nullptr, *ignoreStringsCheck_ = nullptr,
+              *ignoreNumbersCheck_ = nullptr, *ignoreIdentifiersCheck_ = nullptr,
+              *ignorePreprocessorCheck_ = nullptr, *orphansImportantCheck_ = nullptr,
               *detectMovedCheck_ = nullptr, *closenessCheck_ = nullptr,
-              *neverAlignCheck_ = nullptr, *stopAtMaxCheck_ = nullptr;
-    bool ignoreStrings_ = false, ignoreNumbers_ = false,
-         ignoreIdentifiers_ = false, ignorePreprocessor_ = false;
+              *neverAlignCheck_ = nullptr;
     QLineEdit *ignoreRegexEdit_ = nullptr, *replacementRulesEdit_ = nullptr;
-    QSpinBox *skewSpin_ = nullptr, *maxDifferencesSpin_ = nullptr;
     TextTitle* titleBar_ = nullptr;
     QWidget* advancedWidget_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;

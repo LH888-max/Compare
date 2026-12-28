@@ -35,7 +35,8 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QShortcut>
-#include <QSpinBox>
+#include "toggleswitch.h"
+#include <QCheckBox>
 #include <QTableView>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -61,13 +62,12 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),
-      temporaryEdit_(new QLineEdit(this)),
-      memorySpin_(new QSpinBox(this)),
+      ignoreCaseCheck_(new ToggleSwitch(text("忽略注册表值大小写"), this)),
+      ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略注册表值空白差异"), this)),
       leftButton_(new QPushButton(text("浏览..."), this)),
       rightButton_(new QPushButton(text("浏览..."), this)),
       leftLiveButton_(new QPushButton(text("本机键"), this)),
       rightLiveButton_(new QPushButton(text("本机键"), this)),
-      temporaryButton_(new QPushButton(text("选择目录..."), this)),
       startButton_(new QPushButton(text("重新比较"), this)),
       cancelButton_(new QPushButton(text("取消"), this)),
       exportButton_(new QPushButton(text("导出 CSV"), this)),
@@ -127,8 +127,8 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     const QString liveTip = text("以只读方式抓取 Windows 本机注册表子树快照（绝不写入系统注册表）。");
     leftLiveButton_->setToolTip(liveTip);
     rightLiveButton_->setToolTip(liveTip);
-    temporaryEdit_->setObjectName(QStringLiteral("registryTemporaryPath"));
-    memorySpin_->setObjectName(QStringLiteral("registrySortMemory"));
+    ignoreCaseCheck_->setObjectName(QStringLiteral("registryIgnoreCase"));
+    ignoreWhitespaceCheck_->setObjectName(QStringLiteral("registryIgnoreWhitespace"));
     startButton_->setObjectName(QStringLiteral("registryStartButton"));
     cancelButton_->setObjectName(QStringLiteral("registryCancelButton"));
     exportButton_->setObjectName(QStringLiteral("registryExportButton"));
@@ -175,9 +175,6 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     pairedResults_->setModel(model_);
     pairedResults_->setVisibleColumns({0, 1, 2, 3, 6}, {4, 5});
     pairedResults_->setSplitRatio(68, 32);
-    memorySpin_->setRange(1, 512);
-    memorySpin_->setValue(64);
-    memorySpin_->setSuffix(text(" MiB"));
     progressBar_->setRange(0, 1000);
 
     QGridLayout* inputs = new QGridLayout;
@@ -206,22 +203,11 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
 
     auto* advLay = new QVBoxLayout(advancedWidget_);
     advLay->setContentsMargins(0, 0, 0, 0);
-    auto* tmpRow = new QWidget;
-    auto* tmpLay = new QHBoxLayout(tmpRow);
-    tmpLay->setContentsMargins(0, 0, 0, 0);
-    tmpLay->addWidget(new QLabel(text("排序临时目录")));
-    tmpLay->addWidget(temporaryEdit_, 1);
-    tmpLay->addWidget(temporaryButton_);
-    auto* memRow = new QWidget;
-    auto* memLay = new QHBoxLayout(memRow);
-    memLay->setContentsMargins(0, 0, 0, 0);
-    memLay->addWidget(new QLabel(text("排序内存")));
-    memLay->addWidget(memorySpin_);
-    memLay->addStretch(1);
-    advLay->addWidget(SessionRulesDialog::createGroupCard(text("外部排序与临时缓存"), {tmpRow, memRow}, advancedWidget_));
+    advLay->addWidget(SessionRulesDialog::createGroupCard(
+        text("值内容比对选项"), {ignoreCaseCheck_, ignoreWhitespaceCheck_}, advancedWidget_));
     rulesDialog_ = new SessionRulesDialog(text("注册表比较规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("registryRulesDialog"));
-    rulesDialog_->addTab(text("排序与缓存"), advancedWidget_);
+    rulesDialog_->addTab(text("比对选项"), advancedWidget_);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
@@ -253,8 +239,8 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
-    controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(exportPatchButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(exportButton_, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(exportPatchButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
@@ -317,15 +303,12 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    connect(temporaryEdit_, &QLineEdit::textChanged, this, &RegistryComparePage::notifyInputsChanged);
-    connect(memorySpin_, static_cast<void (QSpinBox::*)(int)>(&QSpinBox::valueChanged),
-            this, &RegistryComparePage::notifyInputsChanged);
+    connect(ignoreCaseCheck_, &QCheckBox::toggled, this, &RegistryComparePage::notifyInputsChanged);
+    connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, &RegistryComparePage::notifyInputsChanged);
     connect(leftButton_, &QPushButton::clicked, this, &RegistryComparePage::browseLeft);
     connect(rightButton_, &QPushButton::clicked, this, &RegistryComparePage::browseRight);
     connect(leftLiveButton_, &QPushButton::clicked, this, [this]() { promptLiveKey(false); });
     connect(rightLiveButton_, &QPushButton::clicked, this, [this]() { promptLiveKey(true); });
-    connect(temporaryButton_, &QPushButton::clicked,
-             this, &RegistryComparePage::browseTemporaryDirectory);
     connect(startButton_, &QPushButton::clicked, this, &RegistryComparePage::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &RegistryComparePage::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &RegistryComparePage::exportReport);
@@ -453,7 +436,12 @@ void RegistryComparePage::dropFiles(const QStringList& paths, std::optional<bool
 QJsonObject RegistryComparePage::sessionState() const
 {
     return {
-        {QStringLiteral("registryLeftPath"), leftEdit_->text()},         {QStringLiteral("registryRightPath"), rightEdit_->text()},         {QStringLiteral("registryTemporaryPath"), temporaryEdit_->text()},         {QStringLiteral("registrySortMemory"), memorySpin_->value()}
+        {QStringLiteral("registryLeftPath"), leftEdit_->text()},
+        {QStringLiteral("registryRightPath"), rightEdit_->text()},
+        {QStringLiteral("registryTemporaryPath"), QString()},
+        {QStringLiteral("registrySortMemory"), 64},
+        {QStringLiteral("registryIgnoreCase"), ignoreCaseCheck_->isChecked()},
+        {QStringLiteral("registryIgnoreWhitespace"), ignoreWhitespaceCheck_->isChecked()}
     };
 }
 
@@ -464,7 +452,10 @@ bool RegistryComparePage::restoreState(const QJsonObject& state, QString* error)
         return false;
     }
     restoring_ = true;
-    leftEdit_->setText(state.value(QStringLiteral("registryLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("registryRightPath")).toString());     temporaryEdit_->setText(state.value(QStringLiteral("registryTemporaryPath")).toString());     memorySpin_->setValue(state.value(QStringLiteral("registrySortMemory")).toInt(64));
+    leftEdit_->setText(state.value(QStringLiteral("registryLeftPath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("registryRightPath")).toString());
+    ignoreCaseCheck_->setChecked(state.value(QStringLiteral("registryIgnoreCase")).toBool(false));
+    ignoreWhitespaceCheck_->setChecked(state.value(QStringLiteral("registryIgnoreWhitespace")).toBool(false));
     restoring_ = false;
     return true;
 }
@@ -489,13 +480,6 @@ void RegistryComparePage::browseRight()
         rightEdit_->setText(path);
         if (!leftEdit_->text().trimmed().isEmpty()) startCompare();
     }
-}
-
-void RegistryComparePage::browseTemporaryDirectory()
-{
-    const QString path = workflowux::browseExistingDirectory(
-        this, text("选择外部排序临时目录"), temporaryEdit_->text(), leftEdit_->text(), QStringLiteral("registry_temp"));
-    if (!path.isEmpty()) temporaryEdit_->setText(path);
 }
 
 void RegistryComparePage::runCompare()
@@ -555,7 +539,7 @@ void RegistryComparePage::updateProgress(int phase, quint64 bytesReadA,
     progressBar_->setValue(total == 0 ? 0 : static_cast<int>((read * 1000) / total));
     const QString phaseName = phase == registrycompare::ReadingLeft ? text("读取左侧")
         : phase == registrycompare::ReadingRight ? text("读取右侧")
-        : phase == registrycompare::Sorting ? text("外部排序") : text("比较");
+        : phase == registrycompare::Sorting ? text("正在排序") : text("比较");
     statusLabel_->setText(text("%1：条目 %2，差异 %3").arg(phaseName).arg(entries).arg(differences));
 }
 
@@ -636,9 +620,8 @@ void RegistryComparePage::setRunning(bool running)
     rightButton_->setEnabled(!running);
     leftLiveButton_->setEnabled(!running);
     rightLiveButton_->setEnabled(!running);
-    temporaryEdit_->setEnabled(!running);
-    memorySpin_->setEnabled(!running);
-    temporaryButton_->setEnabled(!running);
+    ignoreCaseCheck_->setEnabled(!running);
+    ignoreWhitespaceCheck_->setEnabled(!running);
     advancedButton_->setEnabled(!running);
     swapButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
@@ -769,8 +752,8 @@ void RegistryComparePage::startCompare()
         return;
     }
     registrycompare::RegistryCompareOptions options;
-    options.sortMemoryBytes = static_cast<qint64>(memorySpin_->value()) * 1024ll * 1024ll;
-    options.sortTemporaryDirectory = temporaryEdit_->text().trimmed();
+    options.ignoreValueCase = ignoreCaseCheck_->isChecked();
+    options.ignoreValueWhitespace = ignoreWhitespaceCheck_->isChecked();
     const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
                             && rightPath == property("bfcLastRightPath").toString()
                             && result_.ok);
@@ -844,7 +827,7 @@ void RegistryComparePage::startCompare()
                         : static_cast<int>(qMin<quint64>(1000, (read * 1000) / total));
                     const QString phaseName = progress.phase == registrycompare::ReadingLeft ? text("读取左侧")
                         : progress.phase == registrycompare::ReadingRight ? text("读取右侧")
-                        : progress.phase == registrycompare::Sorting ? text("外部排序") : text("比较");
+                        : progress.phase == registrycompare::Sorting ? text("正在排序") : text("比较");
                     report(pct, 1000,
                            text("%1：条目 %2，差异 %3")
                                .arg(phaseName)

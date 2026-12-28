@@ -397,6 +397,8 @@ add_library(bfc_domain STATIC
     src/core/appversion.h
     src/core/formatutils.cpp
     src/core/formatutils.h
+    src/core/i18n.cpp
+    src/core/i18n.h
     src/core/maskedpattern.cpp
     src/core/maskedpattern.h
     src/core/winhandle.h
@@ -909,6 +911,8 @@ add_library(bfc_ui_text STATIC
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
     ui/text/textrulepresetsdialog.h
+    ui/text/textrulesvisualwidgets.cpp
+    ui/text/textrulesvisualwidgets.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
     ui/text/textvirtualcoordinator.cpp

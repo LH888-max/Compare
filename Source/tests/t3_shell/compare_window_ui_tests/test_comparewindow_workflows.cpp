@@ -1901,10 +1901,9 @@ void WindowTests::schemaAndContractRestore()
     auto* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
     auto* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
     auto* showAll = window.findChild<QCheckBox*>(QStringLiteral("showAllDifferences"));
-    QVERIFY(leftEdit != 0 && rightEdit != 0 && showAll != 0);
+    QVERIFY(leftEdit != 0 && rightEdit != 0 && showAll == nullptr);
     QCOMPARE(leftEdit->text(), binA);
     QCOMPARE(rightEdit->text(), binB);
-    QVERIFY(showAll->isChecked());
 
     // 3. Pure WorkflowSession binary .bfcsession restores directly.
     bincompare::WorkflowSession wfSession;
@@ -1932,9 +1931,8 @@ void WindowTests::schemaAndContractRestore()
     QCOMPARE(sessRightEdit->text(), binA);
     auto* lineBytesEdit = sessPage->findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
     auto* stopCheck = sessPage->findChild<QCheckBox*>(QStringLiteral("stopAtMaxDifferences"));
-    QVERIFY(lineBytesEdit != 0 && stopCheck != 0);
+    QVERIFY(lineBytesEdit != 0 && stopCheck == nullptr);
     QCOMPARE(lineBytesEdit->text(), QStringLiteral("32"));
-    QVERIFY(stopCheck->isChecked());
 
     // 4. All 2-sided workflows support direct IWorkflowPage::openWorkflowPair without findChild.
     const QStringList pairWorkflows = {

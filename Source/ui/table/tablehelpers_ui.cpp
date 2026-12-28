@@ -76,15 +76,8 @@ void buildTableUi(QWidget* page,
     c->columnRulesEdit = new QLineEdit(page);
     c->numericToleranceSpin = new QDoubleSpinBox(page);
     c->dateTimeToleranceSpin = new QSpinBox(page);
-    c->sortCheck = new ToggleSwitch(text("按关键列外部排序"), page);
+    c->sortCheck = new ToggleSwitch(text("按关键列自动排序对齐"), page);
     c->alignUnsortedCheck = new ToggleSwitch(text("无主键智能行对齐"), page);
-    c->sortMemorySpin = new QSpinBox(page);
-    c->sortTemporaryEdit = new QLineEdit(page);
-    c->sortTemporaryButton = new QPushButton(text("浏览..."), page);
-    c->lookaheadSpin = new QSpinBox(page);
-    c->recordSizeSpin = new QSpinBox(page);
-    c->maxDifferencesSpin = new QSpinBox(page);
-    c->stopAtMaxCheck = new ToggleSwitch(text("达到保留上限后提前停止"), page);
     c->startButton = new QPushButton(text("重新比较"), page);
     c->cancelButton = new QPushButton(text("取消"), page);
     c->exportButton = new QPushButton(text("导出报告"), page);
@@ -157,14 +150,7 @@ void buildTableUi(QWidget* page,
     c->dateTimeToleranceSpin->setObjectName(QStringLiteral("tableDateTimeTolerance"));
     c->sortCheck->setObjectName(QStringLiteral("tableExternalSort"));
     c->alignUnsortedCheck->setObjectName(QStringLiteral("tableAlignUnsortedRows"));
-    c->alignUnsortedCheck->setToolTip(text("未设置关键列时，按归一化行指纹与列相似度对齐插删/乱序行，避免后续大面积错位。"));
-    c->sortMemorySpin->setObjectName(QStringLiteral("tableSortMemoryMb"));
-    c->sortTemporaryEdit->setObjectName(QStringLiteral("tableSortTemporaryDirectory"));
-    c->sortTemporaryButton->setObjectName(QStringLiteral("tableSortTemporaryBrowse"));
-    c->lookaheadSpin->setObjectName(QStringLiteral("tableLookahead"));
-    c->recordSizeSpin->setObjectName(QStringLiteral("tableRecordSizeMb"));
-    c->maxDifferencesSpin->setObjectName(QStringLiteral("tableMaxDifferences"));
-    c->stopAtMaxCheck->setObjectName(QStringLiteral("tableStopAtMaxDifferences"));
+    c->alignUnsortedCheck->setToolTip(text("未设置关键列时，按行内容相似度自动对齐插删和乱序行，避免后续整片错位。"));
     c->startButton->setObjectName(QStringLiteral("tableStartButton"));
     c->cancelButton->setObjectName(QStringLiteral("tableCancelButton"));
     c->exportButton->setObjectName(QStringLiteral("tableExportButton"));
@@ -229,17 +215,6 @@ void buildTableUi(QWidget* page,
     c->numericToleranceSpin->setValue(0.0);
     c->dateTimeToleranceSpin->setRange(0, 315360000);
     c->dateTimeToleranceSpin->setValue(0);
-    c->sortMemorySpin->setRange(1, 512);
-    c->sortMemorySpin->setValue(64);
-    c->sortTemporaryEdit->setPlaceholderText(text("留空时使用系统临时目录"));
-    c->sortTemporaryEdit->setToolTip(text("请选择有足够可用空间的本地临时目录。"));
-    c->lookaheadSpin->setRange(1, 1024);
-    c->lookaheadSpin->setValue(16);
-    c->recordSizeSpin->setRange(1, 64);
-    c->recordSizeSpin->setValue(1);
-    c->maxDifferencesSpin->setRange(1, 1000000);
-    c->maxDifferencesSpin->setValue(100000);
-    c->stopAtMaxCheck->setChecked(false);
     c->progressBar->setRange(0, 1000);
     c->progressBar->setValue(0);
 
@@ -289,10 +264,6 @@ void buildTableUi(QWidget* page,
     sheetLayout->addWidget(c->rightSheetCombo, 1);
     sheetLayout->addWidget(c->sheetTabs, 1);
     c->sheetBar->setVisible(false);
-
-    auto* sortWarn = new QLabel(text("外部排序用于记录顺序不同的表格；临时磁盘占用可能达到或超过两侧文件总大小。"), page);
-    sortWarn->setWordWrap(true);
-    sortWarn->setProperty("role", QStringLiteral("mutedHint"));
 
     auto* controls = new ResponsiveCommandBar(QStringLiteral("tableCommandBar"), page);
     controls->setProperty("responsiveCompactWidth", 1120);
@@ -344,14 +315,15 @@ void buildTableUi(QWidget* page,
     controls->addButton(c->ignoreMinorButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c->advancedButton, ResponsiveCommandBar::Essential, text("规则"));
-    controls->addButton(c->formatButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c->pairedResults->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(c->swapButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c->startButton, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(c->cancelButton, ResponsiveCommandBar::Essential, text("取消"));
-    controls->addButton(c->exportButton, ResponsiveCommandBar::WideOnly);
+    // Low-frequency table commands live in the "更多" overflow menu and menus/header context menu.
+    controls->addButton(c->formatButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c->swapButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c->exportButton, ResponsiveCommandBar::OverflowOnly);
     workflowux::setShellAction(c->allButton, workflowux::ShellAll);
     workflowux::setShellAction(c->differencesButton, workflowux::ShellDifferences);
     workflowux::setShellAction(c->sameButton, workflowux::ShellSame);
@@ -393,7 +365,7 @@ void buildTableUi(QWidget* page,
     mapRuleGrid->setColumnStretch(1, 1);
     mapRuleGrid->setColumnStretch(3, 1);
     t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("关键列与列筛选"), {
-        makeRow({new QLabel(text("关键列")), c->keyColumnSpin, new QLabel(text("附加关键列")), c->additionalKeyColumnsEdit, new QLabel(text("重同步窗口")), c->lookaheadSpin}),
+        makeRow({new QLabel(text("关键列")), c->keyColumnSpin, new QLabel(text("附加关键列")), c->additionalKeyColumnsEdit}),
         mapRuleGridHost
     }, c->advancedWidget));
     c->rulesDialog->addTab(text("结构与列"), c->advancedWidget);
@@ -406,28 +378,17 @@ void buildTableUi(QWidget* page,
         makeRow({c->whitespaceCheck, c->caseCheck}),
         makeRow({new QLabel(text("数字容差")), c->numericToleranceSpin, new QLabel(text("日期时间容差（秒）")), c->dateTimeToleranceSpin})
     }, t2));
-    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("内存与差异上限"), {
-        makeRow({new QLabel(text("记录上限 MiB")), c->recordSizeSpin, new QLabel(text("最多保留差异")), c->maxDifferencesSpin}),
-        makeRow({c->stopAtMaxCheck})
-    }, t2));
     c->rulesDialog->addTab(text("比较与容差"), t2);
 
     auto* t3 = new QWidget(c->rulesDialog);
     auto* t3Lay = new QVBoxLayout(t3);
     t3Lay->setContentsMargins(0, 0, 0, 0);
     t3Lay->setSpacing(10);
-    auto* tmpRow = new QWidget;
-    auto* tmpLay = new QHBoxLayout(tmpRow);
-    tmpLay->setContentsMargins(0, 0, 0, 0);
-    tmpLay->addWidget(new QLabel(text("临时目录")));
-    tmpLay->addWidget(c->sortTemporaryEdit, 1);
-    tmpLay->addWidget(c->sortTemporaryButton);
-    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("工作簿与排序"), {
+    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("工作簿与行排序"), {
         makeRow({c->mergeModeCombo, c->formulaModeCombo}),
-        makeRow({c->alignUnsortedCheck, c->sortCheck, new QLabel(text("排序内存 MiB")), c->sortMemorySpin}),
-        tmpRow, sortWarn
+        makeRow({c->alignUnsortedCheck, c->sortCheck})
     }, t3));
-    c->rulesDialog->addTab(text("排序与合并"), t3);
+    c->rulesDialog->addTab(text("排序与工作簿"), t3);
 
     c->sessionAdvancedRow = new QWidget(page);
     c->sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -488,8 +449,8 @@ void buildTableUi(QWidget* page,
     viewSeg->setObjectName(QStringLiteral("tableViewSegment"));
     viewSeg->setButtons({c->gridViewButton, c->summaryViewButton});
     controls->addAuxiliaryWidget(viewSeg, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c->columnsButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c->detailButton, ResponsiveCommandBar::WideOnly);
+    controls->addButton(c->columnsButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c->detailButton, ResponsiveCommandBar::OverflowOnly);
     controls->addAuxiliaryWidget(c->searchEdit, ResponsiveCommandBar::WideOnly);
     controls->addAuxiliaryWidget(c->filterCountLabel, ResponsiveCommandBar::WideOnly);
 
@@ -589,14 +550,6 @@ void applyTableRunningState(TableControls* c, bool running, bool canPrint)
     c->sortCheck->setEnabled(!running && hasKey);
     if (c->alignUnsortedCheck) c->alignUnsortedCheck->setEnabled(!running && !hasKey);
     if (c->ignoreMinorButton) c->ignoreMinorButton->setEnabled(!running);
-    const bool sortEn = !running && hasKey && c->sortCheck->isChecked();
-    c->sortMemorySpin->setEnabled(sortEn);
-    c->sortTemporaryEdit->setEnabled(sortEn);
-    c->sortTemporaryButton->setEnabled(sortEn);
-    c->lookaheadSpin->setEnabled(!running);
-    c->recordSizeSpin->setEnabled(!running);
-    c->maxDifferencesSpin->setEnabled(!running);
-    c->stopAtMaxCheck->setEnabled(!running);
     c->advancedButton->setEnabled(!running);
     c->formatButton->setEnabled(!running);
     c->swapButton->setEnabled(!running);

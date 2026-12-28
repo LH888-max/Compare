@@ -260,9 +260,7 @@ void WindowTests::inlineSave()
         optionalStack->currentWidget());
     QVERIFY(optionalPage != 0);
     QVERIFY(optionalPage->textBookmarks().isEmpty());
-    QCOMPARE(optionalPage->findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))
-                 ->value(),
-             10000);
+    QCOMPARE(optionalPage->sessionState().options.maxDifferences, quint64(10000));
     QVERIFY(!optionalTabs->tabText(0).endsWith(QString::fromUtf8(" \xE2\x97\x8F")));
 
     window.launchWorkflow(QStringLiteral("text"));
@@ -910,9 +908,11 @@ void WindowTests::workspaceRoundTrip()
     source.findChild<QCheckBox*>(QStringLiteral("textIgnoreWhitespace"))
         ->setChecked(true);
     source.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"))->setChecked(true);
-    source.findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))->setValue(4321);
-    source.findChild<QCheckBox*>(QStringLiteral("textStopAtMaxDifferences"))
-        ->setChecked(true);
+    source.findChild<QCheckBox*>(QStringLiteral("textIgnoreStrings"))->setChecked(true);
+    QVERIFY(source.findChild<QLineEdit*>(QStringLiteral("binaryBlockSizeMb")) == nullptr);
+    QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("textMaxDifferences")) == nullptr);
+    QVERIFY(source.findChild<QCheckBox*>(QStringLiteral("textStopAtMaxDifferences")) == nullptr);
+    QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance")) == nullptr);
     source.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->setText(
         QStringLiteral("C:/merge/base.txt"));
     QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
@@ -921,12 +921,14 @@ void WindowTests::workspaceRoundTrip()
     source.findChild<QCheckBox*>(QStringLiteral("archiveCompareTimestamps"))
         ->setChecked(false);
     source.findChild<QComboBox*>(QStringLiteral("tableDelimiter"))->setCurrentIndex(3);
-    source.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences"))->setValue(4321);
+    QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences")) == nullptr);
+    source.findChild<QCheckBox*>(QStringLiteral("tableIgnoreCase"))->setChecked(true);
     source.findChild<QCheckBox*>(QStringLiteral("executableDifferencesOnly"))
         ->setChecked(true);
     source.findChild<QCheckBox*>(QStringLiteral("mediaDifferencesOnly"))
         ->setChecked(true);
-    source.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->setValue(96);
+    QVERIFY(source.findChild<QSpinBox*>(QStringLiteral("registrySortMemory")) == nullptr);
+    source.findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"))->setChecked(true);
     sourceTabs->setCurrentIndex(tableSessionIndex);
     QCoreApplication::processEvents();
     QVERIFY(source.styleSheet().isEmpty());
@@ -967,10 +969,7 @@ void WindowTests::workspaceRoundTrip()
     QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("textIgnoreWhitespace"))
                 ->isChecked());
     QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("textIgnoreCase"))->isChecked());
-    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("textMaxDifferences"))->value(),
-             4321);
-    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("textStopAtMaxDifferences"))
-                ->isChecked());
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("textIgnoreStrings"))->isChecked());
     QCOMPARE(restored.findChild<QLineEdit*>(QStringLiteral("basePathEdit"))->text(),
              QStringLiteral("C:/merge/base.txt"));
     QVERIFY(restored.findChild<QSpinBox*>(QStringLiteral("mergeLookahead")) == nullptr);
@@ -981,14 +980,12 @@ void WindowTests::workspaceRoundTrip()
     QCOMPARE(restored.findChild<QComboBox*>(QStringLiteral("tableDelimiter"))
                  ->currentIndex(),
              3);
-    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences"))->value(),
-             4321);
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("tableIgnoreCase"))->isChecked());
     QVERIFY(restored.findChild<QCheckBox*>(
                 QStringLiteral("executableDifferencesOnly"))->isChecked());
     QVERIFY(restored.findChild<QCheckBox*>(
                 QStringLiteral("mediaDifferencesOnly"))->isChecked());
-    QCOMPARE(restored.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->value(),
-             96);
+    QVERIFY(restored.findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"))->isChecked());
     QVERIFY(restored.findChild<QAction*>(QStringLiteral("saveWorkspaceAction")) != 0);
     QVERIFY(restored.findChild<QAction*>(QStringLiteral("loadWorkspaceAction")) != 0);
 
@@ -1633,8 +1630,9 @@ void WindowTests::lightTheme()
              savedLeftPath);
     QCOMPARE(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("binaryRightPath"))->text(),
              savedRightPath);
-    QCOMPARE(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("maxDifferences"))->text(),
-             QStringLiteral("2000"));
+    QVERIFY(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("maxDifferences")) == nullptr);
+    QCOMPARE(editBinaryPage->findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"))->text(),
+             QStringLiteral("16"));
     if (!migrationCaptureDirectory.isEmpty()) {
         QCoreApplication::processEvents();
         QVERIFY(window.grab().save(QDir(migrationCaptureDirectory).filePath(
@@ -2084,13 +2082,13 @@ void WindowTests::pagesFit()
     QVERIFY(parameterFrame != 0);
     QVERIFY(parameterToggle != 0);
     QVERIFY(parameterSummary != 0);
-    QVERIFY(stopAtMax != 0);
+    QVERIFY(stopAtMax == nullptr);
     QVERIFY(binaryBar->height() <= 42);
     QVERIFY(ruleFrame->height() <= 42);
     QVERIFY(!parameterFrame->isVisible());
-    QVERIFY(parameterSummary->text().contains(QString::fromUtf8("自动显示差异")));
+    QVERIFY(parameterSummary->text().contains(QString::fromUtf8("全文件")));
+    QVERIFY(!parameterSummary->text().contains(QString::fromUtf8("64 MB")));
     QVERIFY(!parameterSummary->text().contains(QString::fromUtf8("上限 2000")));
-    QVERIFY(!stopAtMax->isChecked());
     QVERIFY(window.findChild<HexViewWidget*>(QStringLiteral("leftHexView"))->height() >= 220);
     parameterToggle->click();
     QCoreApplication::processEvents();

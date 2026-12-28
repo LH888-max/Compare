@@ -39,10 +39,6 @@ struct Controls {
     QLineEdit* rightStartEdit = nullptr;
     QLineEdit* compareLengthEdit = nullptr;
     QLineEdit* lineBytesEdit = nullptr;
-    QLineEdit* blockSizeEdit = nullptr;
-    QLineEdit* maxDiffEdit = nullptr;
-    QCheckBox* showAllDiffCheck = nullptr;
-    QCheckBox* stopAtMaxCheck = nullptr;
     QCheckBox* showAsciiCheck = nullptr;
     QPushButton* leftFileButton = nullptr;
     QPushButton* rightFileButton = nullptr;

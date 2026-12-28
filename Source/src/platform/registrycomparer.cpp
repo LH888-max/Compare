@@ -558,6 +558,8 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     tableOptions.keyColumns = QVector<int>() << 0;
     tableOptions.ignoredColumns = QSet<int>() << 3 << 4 << 5;
     tableOptions.sortByKeyColumns = true;
+    tableOptions.ignoreCase = options.ignoreValueCase;
+    tableOptions.ignoreWhitespace = options.ignoreValueWhitespace;
     tableOptions.sortMemoryBytes = options.sortMemoryBytes;
     tableOptions.sortTemporaryDirectory = temporaryDirectory.path();
     tableOptions.maxRecordBytes = options.maxLogicalLineBytes;

@@ -3,6 +3,7 @@
 #include "apptheme.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QColor>
 #include <QEventLoop>
 #include <QFile>
@@ -75,7 +76,11 @@ int main(int argc, char* argv[])
     QLabel* leftPathLabel = dialog.findChild<QLabel*>(QStringLiteral("registryLeftPathLabel"));
     QLabel* rightPathLabel = dialog.findChild<QLabel*>(QStringLiteral("registryRightPathLabel"));
     QPushButton* rightBrowse = dialog.findChild<QPushButton*>(QStringLiteral("registryRightBrowse"));
-    QSpinBox* memory = dialog.findChild<QSpinBox*>(QStringLiteral("registrySortMemory"));
+    QCheckBox* ignoreCase = dialog.findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"));
+    QCheckBox* ignoreWs = dialog.findChild<QCheckBox*>(QStringLiteral("registryIgnoreWhitespace"));
+    if (!require(dialog.findChild<QSpinBox*>(QStringLiteral("registrySortMemory")) == nullptr
+                 && dialog.findChild<QLineEdit*>(QStringLiteral("registryTemporaryPath")) == nullptr,
+                 "forbidden registry engine knobs must not be exposed in UI")) return 1;
     QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("registryStartButton"));
     QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("registryCancelButton"));
     QPushButton* exportButton = dialog.findChild<QPushButton*>(QStringLiteral("registryExportButton"));
@@ -97,7 +102,7 @@ int main(int argc, char* argv[])
     QWidget* pairedResults = dialog.findChild<QWidget*>(
         QStringLiteral("registryPairedResults"));
     if (!require(leftEdit && rightEdit && leftPathLabel && rightPathLabel && rightBrowse
-                  && memory && start && cancel && exportButton
+                  && ignoreCase && ignoreWs && start && cancel && exportButton
                   && allButton && differencesButton && swapButton
                  && status && table && rightTable && previousDifference && nextDifference
                  && differencePosition && pairedResults,
@@ -127,7 +132,6 @@ int main(int argc, char* argv[])
                       - rightEdit->geometry().center().y()) <= 2
                      && pairedResults->height() > dialog.height() / 2,
                   "compact registry layout should keep path controls visible and results dominant")) return 1;
-    memory->setValue(1);
     if (!require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
                  "registry comparison should start")) return 1;
     const bool locked = !leftEdit->isEnabled() && !rightEdit->isEnabled()

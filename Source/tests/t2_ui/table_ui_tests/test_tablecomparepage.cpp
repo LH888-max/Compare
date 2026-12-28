@@ -209,19 +209,20 @@ int main(int argc, char* argv[])
     QDoubleSpinBox* numericTolerance = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericTolerance"));
     QSpinBox* dateTimeTolerance = dialog.findChild<QSpinBox*>(QStringLiteral("tableDateTimeTolerance"));
     QCheckBox* externalSort = dialog.findChild<QCheckBox*>(QStringLiteral("tableExternalSort"));
-    QSpinBox* maxDifferences = dialog.findChild<QSpinBox*>(
-        QStringLiteral("tableMaxDifferences"));
-    QCheckBox* stopAtMax = dialog.findChild<QCheckBox*>(
-        QStringLiteral("tableStopAtMaxDifferences"));
     QToolButton* advanced = dialog.findChild<QToolButton*>(
         QStringLiteral("tableAdvancedToggle"));
     QWidget* advancedOptions = dialog.findChild<QWidget*>(
         QStringLiteral("tableAdvancedOptions"));
-    QSpinBox* sortMemory = dialog.findChild<QSpinBox*>(QStringLiteral("tableSortMemoryMb"));
-    QLineEdit* sortTemporaryDirectory = dialog.findChild<QLineEdit*>(
-        QStringLiteral("tableSortTemporaryDirectory"));
-    QPushButton* sortBrowse = dialog.findChild<QPushButton*>(
-        QStringLiteral("tableSortTemporaryBrowse"));
+    if (!require(dialog.findChild<QSpinBox*>(QStringLiteral("tableSortMemoryMb")) == nullptr
+                 && dialog.findChild<QLineEdit*>(QStringLiteral("tableSortTemporaryDirectory")) == nullptr
+                 && dialog.findChild<QPushButton*>(QStringLiteral("tableSortTemporaryBrowse")) == nullptr
+                 && dialog.findChild<QSpinBox*>(QStringLiteral("tableLookahead")) == nullptr
+                 && dialog.findChild<QSpinBox*>(QStringLiteral("tableRecordSizeMb")) == nullptr
+                 && dialog.findChild<QSpinBox*>(QStringLiteral("tableMaxDifferences")) == nullptr
+                 && dialog.findChild<QCheckBox*>(QStringLiteral("tableStopAtMaxDifferences")) == nullptr,
+                 "forbidden low-level table engine knobs must not be exposed in UI")) {
+        return 1;
+    }
     QPushButton* start = dialog.findChild<QPushButton*>(QStringLiteral("tableStartButton"));
     QPushButton* cancel = dialog.findChild<QPushButton*>(QStringLiteral("tableCancelButton"));
     QPushButton* exportButton = dialog.findChild<QPushButton*>(QStringLiteral("tableExportButton"));
@@ -247,8 +248,7 @@ int main(int argc, char* argv[])
     QTableView* gridRight = dialog.findChild<QTableView*>(QStringLiteral("tableGridRight"));
     if (!require(leftEdit && rightEdit && keyColumn && additionalKeyColumns && alignColumns
                  && ignoredColumns && numericTolerance && dateTimeTolerance
-                 && externalSort && maxDifferences && stopAtMax && advanced && advancedOptions
-                 && sortMemory && sortTemporaryDirectory && sortBrowse
+                 && externalSort && advanced && advancedOptions
                  && start && cancel && exportButton && status && table && rightTable
                  && nextDifference && differencePosition && pairedResults
                  && allButton && differencesButton && sameButton
@@ -298,8 +298,7 @@ int main(int argc, char* argv[])
     }
     summaryViewButton->click();
     QApplication::processEvents();
-    if (!require(!advancedOptions->isVisible() && !maxDifferences->isVisible()
-                     && !stopAtMax->isChecked()
+    if (!require(!advancedOptions->isVisible()
                      && qAbs(leftEdit->geometry().center().y()
                       - rightEdit->geometry().center().y()) <= 2
                      && pairedResults->height() > dialog.height() / 2
@@ -317,8 +316,8 @@ int main(int argc, char* argv[])
     }
     rulesTabBar->setCurrentIndex(1);
     QApplication::processEvents();
-    if (!require(maxDifferences->isVisible(),
-                 "table retention and early-stop controls should remain available in comparison rules")) {
+    if (!require(numericTolerance->isVisible() && dateTimeTolerance->isVisible(),
+                 "table tolerance controls should remain available in comparison rules")) {
         return 1;
     }
     rulesTabBar->setCurrentIndex(0);
@@ -337,8 +336,6 @@ int main(int argc, char* argv[])
     numericTolerance->setValue(0.1);
     dateTimeTolerance->setValue(60);
     externalSort->setChecked(true);
-    sortMemory->setValue(1);
-    sortTemporaryDirectory->setText(directory.path());
     if (!require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
                  "table comparison should start through the dialog")) {
         return 1;
@@ -347,8 +344,7 @@ int main(int argc, char* argv[])
     int failures = 0;
     failures += !require(!leftEdit->isEnabled() && !rightEdit->isEnabled()
                          && !start->isEnabled() && cancel->isEnabled()
-                         && !externalSort->isEnabled() && !sortMemory->isEnabled()
-                         && !sortTemporaryDirectory->isEnabled() && !sortBrowse->isEnabled(),
+                         && !externalSort->isEnabled(),
                          "table controls should lock while comparison is running");
 
     QEventLoop loop;
@@ -811,8 +807,8 @@ int main(int argc, char* argv[])
         auto* overview = compatDlg.findChild<QWidget*>(QStringLiteral("tableDifferenceOverview"));
         auto* sourceInfo = compatDlg.findChild<QLabel*>(QStringLiteral("tableSourceInfo"));
         failures += !require(
-            maxDiffSpin && maxDiffSpin->value() == 100000 && overview && sourceInfo,
-            "v6.7.0-2 table dialog should default maxDifferences to 100000 and expose overview bar & source info");
+            maxDiffSpin == nullptr && overview && sourceInfo,
+            "v8.0.1 table dialog should hide maxDifferences knob and expose overview bar & source info");
 
         // Verify horizontal scroll stays at 0 (row number + primary key visible) when first diff is in column 80
         TableComparePage scrollDlg(wideL, wideR);
@@ -1085,7 +1081,7 @@ int main(int argc, char* argv[])
                 && xlsGridL && xlsGridR && xlsGridL->model()->rowCount() == 1
                 && xlsGridL->model()->index(0, 2).data(Qt::DisplayRole).toString() == QStringLiteral("旧产品")
                 && xlsGridR->model()->index(0, 2).data(Qt::DisplayRole).toString() == QStringLiteral("新产品")
-                && xlsHint && xlsHint->text().contains(QStringLiteral("XLS"))
+                && xlsHint && xlsHint->text().contains(QStringLiteral(".xls"), Qt::CaseInsensitive)
                 && xlsHint->text().contains(QStringLiteral("只读")),
             "TableComparePage should display multi-sheet .xls tabs, Chinese cells, and read-only XLS hint");
         xlsDlg.editGridCell(true, 0, 1, QStringLiteral("不应写回"));

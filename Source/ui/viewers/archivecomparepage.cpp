@@ -280,10 +280,10 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
-    controls->addButton(extractLeftButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(extractRightButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(unlockButton_, ResponsiveCommandBar::WideOnly);
-    controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
+    controls->addButton(extractLeftButton_, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(extractRightButton_, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(unlockButton_, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(exportButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
 
@@ -298,7 +298,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     auto* archRulesLay = new QVBoxLayout(archRulesTab);
     archRulesLay->setContentsMargins(0, 0, 0, 0);
     archRulesLay->addWidget(SessionRulesDialog::createGroupCard(text("条目比对选项"), {timestampsCheck_}, archRulesTab));
-    rulesDialog_->addTab(text("归档规则"), archRulesTab);
+    rulesDialog_->addTab(text("压缩包规则"), archRulesTab);
     const int archCrcW = qMax(96, archMonoFm.horizontalAdvance(QStringLiteral("0xFFFFFFFF")) + 18);
     const int archSingleMethodW = qMax(78, archFm.horizontalAdvance(text("Deflate")) + 18);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {

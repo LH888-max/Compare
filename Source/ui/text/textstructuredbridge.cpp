@@ -131,7 +131,7 @@ void TextStructuredBridge::updateUi(QLabel* badgeLabel,
             }
             badgeLabel->setText(text("结构化：%1").arg(fmtName));
             badgeLabel->setToolTip(
-                text("当前已按 %1 规范化排序与缩进对比，可通过“导出规范化文件”保存规范化结果或切换“树形语义”视图").arg(fmtName));
+                text("当前已按 %1 整理键序与缩进后对比，可通过“导出整理后文件”保存结果或切换“树形”视图").arg(fmtName));
             badgeLabel->show();
         } else {
             badgeLabel->hide();
@@ -235,7 +235,7 @@ bool TextStructuredBridge::saveTreeSide(QWidget* owner,
     panel_->markSideSaved(rightSide);
     if (statusOut) {
         *statusOut = usedFallback
-            ? sideName + text("结构化文件已保留原编码安全保存（部分结构变更已规范化格式）。")
+            ? sideName + text("结构化文件已保留原编码安全保存（部分结构变更已自动整理格式）。")
             : sideName + text("结构化文件已保留原编码、注释与格式安全保存。");
     }
     return true;
@@ -246,7 +246,7 @@ bool TextStructuredBridge::exportNormalizedFiles(const QString& leftOutPath,
                                                  QString* error) const
 {
     if (activeFormat_ == textcompare::StructuredFormat::None || !hasNormalizedTexts()) {
-        if (error) *error = text("当前未启用结构化预处理，没有可导出的规范化结果。");
+        if (error) *error = text("当前未启用结构化格式整理，没有可导出的结果。");
         return false;
     }
     if (!leftOutPath.trimmed().isEmpty() && !normalizedLeft_.isEmpty()) {
@@ -269,12 +269,12 @@ void TextStructuredBridge::promptExportNormalized(QWidget* owner,
                                                   QString* statusOut) const
 {
     if (activeFormat_ == textcompare::StructuredFormat::None || !hasNormalizedTexts()) {
-        QMessageBox::information(owner, text("导出规范化文件"),
+        QMessageBox::information(owner, text("导出整理后文件"),
                                  text("当前未处于 JSON / YAML / TOML / XML / INI 结构化对比状态。"));
         return;
     }
     const QString dir = QFileDialog::getExistingDirectory(
-        owner, text("选择规范化文件导出目录"), QFileInfo(comparedLeftPath).absolutePath());
+        owner, text("选择导出目录"), QFileInfo(comparedLeftPath).absolutePath());
     if (dir.isEmpty()) return;
     const QFileInfo li(comparedLeftPath);
     const QString ext = li.suffix().isEmpty() ? QStringLiteral("txt") : li.suffix();
@@ -284,10 +284,10 @@ void TextStructuredBridge::promptExportNormalized(QWidget* owner,
     const QString rightOut = QDir(dir).filePath(rightBase + QStringLiteral(".normalized.") + ext);
     QString err;
     if (!exportNormalizedFiles(leftOut, rightOut, &err)) {
-        QMessageBox::critical(owner, text("导出规范化文件失败"), err);
+        QMessageBox::critical(owner, text("导出整理后文件失败"), err);
         return;
     }
-    if (statusOut) *statusOut = text("已导出规范化文件到：%1").arg(QDir::toNativeSeparators(dir));
+    if (statusOut) *statusOut = text("已导出整理后文件到：%1").arg(QDir::toNativeSeparators(dir));
 }
 
 bool TextStructuredBridge::beginExitTreeMode(QWidget* owner,
