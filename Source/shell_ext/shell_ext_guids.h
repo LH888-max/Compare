@@ -39,6 +39,12 @@ inline constexpr wchar_t kDefaultExplorerStateSubKey[] =
 inline constexpr wchar_t kSelectedLeftValueName[] = L"selectedLeftPath";
 inline constexpr wchar_t kStateSubKeyOverrideEnv[] = L"COMPARE_SHELLEXT_REG_SUBKEY";
 
+// Shared UI language preference key matching Compare.exe ("app/language") and Compare.iss
+inline constexpr wchar_t kDefaultAppStateSubKey[] =
+    L"Software\\LiHao\\Compare\\app";
+inline constexpr wchar_t kLanguageValueName[] = L"language";
+inline constexpr wchar_t kDefaultUiLanguage[] = L"zh_CN";
+
 } // namespace shell_ext
 
 #endif // COMPARE_SHELL_EXT_GUIDS_H

@@ -205,7 +205,7 @@ void CompareWindow::promptHomeSessionFolder(int index)
 int CompareWindow::openHomeSessionFolder(const QString& folderPath)
 {
     const QString normTarget = settingsstore::normalizeSessionFolderPath(folderPath);
-    const bool matchDefault = folderPath.trimmed() == text("默认") || normTarget.isEmpty();
+    const bool matchDefault = normTarget.isEmpty();
     const QStringList paths = store_->rememberedSessionPaths();
     int opened = 0;
     for (const QString& p : paths) {

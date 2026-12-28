@@ -27,6 +27,16 @@ QString formatExportDetail(const ExportSymbol& sym)
 
 } // namespace
 
+void insertField(ExecutableMetadata* metadata,
+                 FieldGroup group,
+                 const QString& key,
+                 const QString& value)
+{
+    if (!metadata) return;
+    metadata->fields.insert(key, value);
+    metadata->fieldGroups.insert(key, group);
+}
+
 bool rvaToFileOffset(const QVector<PeSectionRange>& sections,
                      quint64 fileSize,
                      quint32 rva,
@@ -99,12 +109,12 @@ void parseExportTable(QFile& file,
     if (dllNameRva != 0 && rvaToFileOffset(sections, fileSize, dllNameRva, &dllNameOff)) {
         const QString expDll = readAsciiAt(file, fileSize, dllNameOff, 256);
         if (!expDll.isEmpty()) {
-            metadata->fields.insert(text("导出模块名"), expDll);
+            insertField(metadata, FieldGroup::ExportsMeta, text("导出模块名"), expDll);
         }
     }
-    metadata->fields.insert(text("导出序号基址"), QString::number(ordinalBase));
-    metadata->fields.insert(text("导出数量"), QString::number(qMax(numFunctions, numNames)));
-    metadata->fields.insert(text("按名导出数"), QString::number(numNames));
+    insertField(metadata, FieldGroup::ExportsMeta, text("导出序号基址"), QString::number(ordinalBase));
+    insertField(metadata, FieldGroup::ExportsMeta, text("导出数量"), QString::number(qMax(numFunctions, numNames)));
+    insertField(metadata, FieldGroup::ExportsMeta, text("按名导出数"), QString::number(numNames));
 
     const quint32 cappedNames = qMin(numNames, kMaxExportSymbols);
     const quint32 cappedFuncs = qMin(numFunctions, kMaxExportSymbols);
@@ -205,7 +215,7 @@ void parseExportTable(QFile& file,
     });
 
     if (forwarderCount > 0) {
-        metadata->fields.insert(text("转发导出数"), QString::number(forwarderCount));
+        insertField(metadata, FieldGroup::ExportsMeta, text("转发导出数"), QString::number(forwarderCount));
     }
     if (!allEntriesForDigest.isEmpty()) {
         allEntriesForDigest.sort(Qt::CaseInsensitive);
@@ -214,8 +224,8 @@ void parseExportTable(QFile& file,
             digest.addData(e.toUtf8());
             digest.addData(QByteArrayView("\n", 1));
         }
-        metadata->fields.insert(text("导出符号摘要 SHA-256"),
-                                QString::fromLatin1(digest.result().toHex().toUpper()));
+        insertField(metadata, FieldGroup::ExportsMeta, text("导出符号摘要 SHA-256"),
+                    QString::fromLatin1(digest.result().toHex().toUpper()));
     }
 }
 
@@ -306,9 +316,9 @@ void parseImportTable(QFile& file,
     });
 
     if (!importedDlls.isEmpty()) {
-        metadata->fields.insert(text("导入 DLL 数量"), QString::number(importedDlls.size()));
-        metadata->fields.insert(text("导入函数总数"), QString::number(totalFuncs));
-        metadata->fields.insert(text("导入 DLL 列表"), importedDlls.join(QStringLiteral(", ")));
+        insertField(metadata, FieldGroup::ImportsMeta, text("导入 DLL 数量"), QString::number(importedDlls.size()));
+        insertField(metadata, FieldGroup::ImportsMeta, text("导入函数总数"), QString::number(totalFuncs));
+        insertField(metadata, FieldGroup::ImportsMeta, text("导入 DLL 列表"), importedDlls.join(QStringLiteral(", ")));
     }
 }
 

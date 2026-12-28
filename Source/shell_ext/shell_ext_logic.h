@@ -48,6 +48,25 @@ bool pathsEqualIgnoreCase(const std::wstring& lhs, const std::wstring& rhs);
 std::wstring extractDisplayName(const std::wstring& path);
 std::wstring truncateMiddle(const std::wstring& text, std::size_t maxChars = 36);
 
+struct ShellStrings {
+    const wchar_t* rootTitle;
+    const wchar_t* compareToLeftPrefix;
+    const wchar_t* compareToLeftSuffix;
+    const wchar_t* selectBackgroundAsLeft;
+    const wchar_t* selectAsLeft;
+    const wchar_t* clearLeft;
+    const wchar_t* compareTwoFolders;
+    const wchar_t* compareTwoFiles;
+    const wchar_t* selectNamedPrefix;
+    const wchar_t* selectNamedSuffix;
+    const wchar_t* mergeThreeFolders;
+    const wchar_t* mergeThreeFiles;
+    const wchar_t* compareFirstTwo;
+};
+
+std::wstring readUiLanguage(const std::wstring& subKeyOverride = std::wstring());
+const ShellStrings& shellStrings(const std::wstring& language = std::wstring());
+
 std::wstring activeStateSubKey();
 std::wstring readSelectedLeftPath(const std::wstring& subKeyOverride = std::wstring());
 bool writeSelectedLeftPath(const std::wstring& path,

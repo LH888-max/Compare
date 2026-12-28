@@ -1,6 +1,8 @@
 #include "explorer_command.h"
 #include "shell_ext_guids.h"
 
+#include <memory>
+
 #include <shlobj.h>
 #include <shlwapi.h>
 
@@ -91,7 +93,7 @@ IFACEMETHODIMP_(ULONG) CompareSubCommand::Release()
 {
     const ULONG count = --refCount_;
     if (count == 0) {
-        delete this;
+        std::unique_ptr<CompareSubCommand>(this).reset();
     }
     return count;
 }
@@ -212,7 +214,7 @@ IFACEMETHODIMP_(ULONG) CompareEnumCommands::Release()
 {
     const ULONG count = --refCount_;
     if (count == 0) {
-        delete this;
+        std::unique_ptr<CompareEnumCommands>(this).reset();
     }
     return count;
 }
@@ -305,7 +307,7 @@ IFACEMETHODIMP_(ULONG) CompareRootCommand::Release()
 {
     const ULONG count = --refCount_;
     if (count == 0) {
-        delete this;
+        std::unique_ptr<CompareRootCommand>(this).reset();
     }
     return count;
 }
@@ -316,7 +318,7 @@ IFACEMETHODIMP CompareRootCommand::GetTitle(IShellItemArray*, LPWSTR* ppszName)
         return E_POINTER;
     }
     *ppszName = nullptr;
-    return SHStrDupW(L"Compare 对比大师", ppszName);
+    return SHStrDupW(shellStrings(readUiLanguage()).rootTitle, ppszName);
 }
 
 IFACEMETHODIMP CompareRootCommand::GetIcon(IShellItemArray*, LPWSTR* ppszIcon)
@@ -512,7 +514,7 @@ IFACEMETHODIMP_(ULONG) CompareClassFactory::Release()
 {
     const ULONG count = --refCount_;
     if (count == 0) {
-        delete this;
+        std::unique_ptr<CompareClassFactory>(this).reset();
     }
     return count;
 }

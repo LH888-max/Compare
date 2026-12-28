@@ -22,6 +22,7 @@ inline constexpr const char* kThemeMode = "appearance/themeMode";
 inline constexpr const char* kAccentMode = "appearance/accentMode";
 inline constexpr const char* kClassicMenu = "appearance/classicMenu";
 inline constexpr const char* kStartupPage = "appearance/startupPage";
+inline constexpr const char* kLanguage = "app/language";
 inline constexpr const char* kSingleInstance = "app/singleInstance";
 inline constexpr const char* kFolderInlinePreview = "folder/inlinePreviewVisible";
 inline constexpr const char* kMonoFontFamily = "appearance/monoFontFamily";
@@ -56,6 +57,9 @@ std::uint64_t directOpenCount();
 
 bool readSingleInstance();
 void writeSingleInstance(bool enabled);
+
+QString readLanguage();
+void writeLanguage(const QString& language);
 
 class KeyValueStore {
 public:

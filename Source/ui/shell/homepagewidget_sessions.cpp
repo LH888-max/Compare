@@ -1,4 +1,5 @@
 #include "homepagewidget.h"
+#include "i18n.h"
 
 #include "apptheme.h"
 #include "appversion.h"
@@ -195,11 +196,13 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
     totalSavedCount_ = allSaved.size();
     totalAutoCount_ = allAuto.size();
 
+    const QString defaultToken = QString::fromLatin1(i18n::kDefaultSessionFolderToken);
+    const QString defaultLabel = i18n::tr("默认");
     savedFolders_.clear();
     QSet<QString> seenFolders;
     for (const QVariant& item : allSaved) {
         const QString f = item.toMap().value(QStringLiteral("folder")).toString();
-        const QString norm = f.isEmpty() ? QString::fromUtf8("默认") : f;
+        const QString norm = f.isEmpty() ? defaultToken : f;
         if (!seenFolders.contains(norm)) {
             seenFolders.insert(norm);
             savedFolders_.append(norm);
@@ -219,7 +222,7 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
         const QVariantMap m = item.toMap();
         if (!sessionMatches(m)) continue;
         const QString folder = m.value(QStringLiteral("folder")).toString();
-        const QString effFolder = folder.isEmpty() ? QString::fromUtf8("默认") : folder;
+        const QString effFolder = folder.isEmpty() ? defaultToken : folder;
         if (!selectedFolderFilter_.isEmpty()
             && effFolder != selectedFolderFilter_
             && !effFolder.startsWith(selectedFolderFilter_ + QLatin1Char('/'))) {
@@ -254,8 +257,17 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
     FolderTreeNode rootNode;
     for (const QVariant& item : filteredSavedSessions_) {
         const QVariantMap m = item.toMap();
-        QString folderPath = m.value(QStringLiteral("folder")).toString();
-        if (folderPath.isEmpty()) folderPath = QString::fromUtf8("默认");
+        const QString folderPath = m.value(QStringLiteral("folder")).toString();
+        if (folderPath.isEmpty()) {
+            auto& child = rootNode.children[defaultToken];
+            if (!child) {
+                child = std::make_unique<FolderTreeNode>();
+                child->name = defaultLabel;
+                child->path = defaultToken;
+            }
+            child->sessions.append(item);
+            continue;
+        }
         const QStringList parts = folderPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
         FolderTreeNode* cur = &rootNode;
         QString acc;
@@ -272,10 +284,9 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
         cur->sessions.append(item);
     }
 
-    const QString defaultLabel = QString::fromUtf8("默认");
     const bool singleDefault = (rootNode.children.size() == 1
-                                && rootNode.children.count(defaultLabel) == 1
-                                && rootNode.children[defaultLabel]->children.empty());
+                                && rootNode.children.count(defaultToken) == 1
+                                && rootNode.children[defaultToken]->children.empty());
     emitTreeRows(rootNode, 0, singleDefault, !sessionSearchText_.trimmed().isEmpty(),
                  collapsedFolders_, flatIdx, savedTreeRows_);
 

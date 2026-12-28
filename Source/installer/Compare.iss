@@ -58,21 +58,21 @@ VersionInfoCopyright=Copyright (C) 李昊
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
-SetupAppTitle=安装 - Compare {#MyAppVersionLabel}
-SetupWindowTitle=安装 - Compare {#MyAppVersionLabel}
-UninstallAppTitle=卸载 - Compare
-UninstallAppFullTitle=卸载 Compare {#MyAppVersionLabel}
-WelcomeLabel1=欢迎使用 Compare {#MyAppVersionLabel} 安装向导
-SelectDirDesc=您想将 Compare 安装在何处？
-FinishedHeadingLabel=Compare {#MyAppVersionLabel} 安装完成
+SetupAppTitle=安装 - Compare 对比大师 {#MyAppVersionLabel}
+SetupWindowTitle=安装 - Compare 对比大师 {#MyAppVersionLabel}
+UninstallAppTitle=卸载 - Compare 对比大师
+UninstallAppFullTitle=卸载 Compare 对比大师 {#MyAppVersionLabel}
+WelcomeLabel1=欢迎使用 Compare 对比大师 {#MyAppVersionLabel} 安装向导
+SelectDirDesc=您想将 Compare 对比大师安装在何处？
+FinishedHeadingLabel=Compare 对比大师 {#MyAppVersionLabel} 安装完成
 
 [CustomMessages]
 AdditionalIconsGroup=快捷方式：
 CreateDesktopIcon=创建桌面快捷方式(&D)
 IntegrationGroup=系统集成：
 AddExplorerMenu=添加到资源管理器右键菜单
-AssociateSession=关联 Compare 会话和工作区文件
-LaunchProgram=安装完成后立即启动 Compare
+AssociateSession=关联 Compare 对比大师会话和工作区文件
+LaunchProgram=安装完成后立即启动 Compare 对比大师
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
@@ -97,6 +97,9 @@ Name: "{group}\卸载 Compare"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Compare"; Filename: "{app}\Compare.exe"; Tasks: desktopicon
 
 [Registry]
+; 写入与主程序/右键扩展共享的界面语言配置键（不覆盖用户已有选择）
+Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "zh_CN"; Flags: createvalueifdoesntexist
+
 ; 清理旧版静态右键菜单，避免升级后重复显示
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu

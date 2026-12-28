@@ -30,9 +30,19 @@ struct SymbolDifference {
     QString rightValue;
 };
 
+enum class FieldGroup {
+    Basic,
+    PeHeader,
+    Sections,
+    Signature,
+    ExportsMeta,
+    ImportsMeta
+};
+
 struct ExecutableMetadata {
     QString path;
     QMap<QString, QString> fields;
+    QMap<QString, FieldGroup> fieldGroups;
     QVector<ExportSymbol> exports;
     QVector<ImportModule> imports;
 };

@@ -1,5 +1,6 @@
 #include "settingsstore.h"
 #include "externalconverter.h"
+#include "i18n.h"
 #include "workflowid.h"
 
 #include <QCoreApplication>
@@ -514,6 +515,19 @@ void writeSingleInstance(bool enabled)
     writeCachedValue(QString::fromLatin1(kSingleInstance), enabled, true);
 }
 
+QString readLanguage()
+{
+    return i18n::normalizeLanguageCode(
+        readCachedValue(QString::fromLatin1(kLanguage),
+                        QString::fromLatin1(i18n::kDefaultLanguage)).toString());
+}
+
+void writeLanguage(const QString& language)
+{
+    writeCachedValue(QString::fromLatin1(kLanguage),
+                     i18n::normalizeLanguageCode(language), true);
+}
+
 SettingsKeyValueStore::SettingsKeyValueStore(QSettings* settings)
     : settings_(settings)
 {
@@ -647,7 +661,10 @@ QString normalizeSessionFolderPath(const QString& raw)
         parts.append(t);
     }
     const QString joined = parts.join(QLatin1Char('/'));
-    if (joined.isEmpty() || joined == QString::fromUtf8("默认")) {
+    if (joined.isEmpty()
+        || joined == QLatin1String(i18n::kDefaultSessionFolderToken)
+        || joined.compare(QLatin1String("default"), Qt::CaseInsensitive) == 0
+        || joined == QString::fromUtf8("默认")) { // legacy pre-v8.0.1 persisted label migration
         return QString();
     }
     return joined;

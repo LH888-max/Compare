@@ -463,7 +463,7 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
     for (int index = 0; index < paths.size(); ++index) {
         const QString path = paths.at(index);
         const QString rawFolder = settingsstore::readSavedSessionFolder(path);
-        const QString folder = rawFolder.isEmpty() ? QString::fromUtf8("默认") : rawFolder;
+        const QString folder = rawFolder;
         const bool pinned = settingsstore::readSavedSessionPinned(path);
 
         auto cacheIt = sessionMetaCache_.find(path);

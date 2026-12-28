@@ -52,6 +52,11 @@ inline QString hexValue64(quint64 value, int width)
     return text("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
 }
 
+void insertField(ExecutableMetadata* metadata,
+                 FieldGroup group,
+                 const QString& key,
+                 const QString& value);
+
 bool rvaToFileOffset(const QVector<PeSectionRange>& sections,
                      quint64 fileSize,
                      quint32 rva,
