@@ -1,5 +1,6 @@
 #include "diffoverviewwidget.h"
 #include "apptheme.h"
+#include "workflowux.h"
 
 #include <QApplication>
 #include <QMouseEvent>
@@ -300,7 +301,7 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
                       .arg(hovered + 1).arg(differences_.size())
                       .arg(QString::number(d.offsetA, 16).toUpper())
                       .arg(d.length);
-            QToolTip::showText(event->globalPosition().toPoint(), tip, this);
+            workflowux::showPlainToolTip(event->globalPosition().toPoint(), tip, this);
         } else if (!overviewBins_.isEmpty() && totalBytes_ > 0) {
             const int insetX = width() <= 20 ? 3 : 8;
             const QRect lane = rect().adjusted(insetX, 6, -insetX, -6);
@@ -311,11 +312,11 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
                 const quint64 approxOff = static_cast<quint64>(binIdx) * totalBytes_
                     / static_cast<quint64>(overviewBins_.size());
                 const int pct = binIdx * 100 / overviewBins_.size();
-                QToolTip::showText(event->globalPosition().toPoint(),
-                                   QString::fromUtf8("全文件差异概览 · 约 %1%（偏移 0x%2）· 点击跳转")
-                                       .arg(pct)
-                                       .arg(QString::number(approxOff, 16).toUpper()),
-                                   this);
+                workflowux::showPlainToolTip(event->globalPosition().toPoint(),
+                                             QString::fromUtf8("全文件差异概览 · 约 %1%（偏移 0x%2）· 点击跳转")
+                                                 .arg(pct)
+                                                 .arg(QString::number(approxOff, 16).toUpper()),
+                                             this);
             }
         }
         return;

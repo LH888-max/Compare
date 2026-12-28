@@ -292,7 +292,7 @@ bool FolderStatusSpine::event(QEvent* event)
             const QString tip = paired_->leftView()->model()->index(row, 0)
                 .data(Qt::ToolTipRole).toString();
             if (!tip.isEmpty()) {
-                QToolTip::showText(helpEvent->globalPos(), tip, this);
+                workflowux::showPlainToolTip(helpEvent->globalPos(), tip, this);
                 return true;
             }
         }

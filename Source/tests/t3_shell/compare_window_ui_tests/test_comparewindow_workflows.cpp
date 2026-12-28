@@ -2093,6 +2093,9 @@ void WindowTests::configBundleAndScriptExport()
     QVERIFY(foundMyCsv);
     QCOMPARE(externalconverter::rules().size(), 1);
     QCOMPARE(externalconverter::rules().at(0).name, QStringLiteral("Test Converter"));
+    QCOMPARE(externalconverter::rules().at(0).enabled, false);
+    QCOMPARE(summary.appliedConverters, 1);
+    QCOMPARE(summary.disabledConverters, 1);
     QVERIFY(sessiondefaults::hasDefaultState(QStringLiteral("text")));
     QCOMPARE(sessiondefaults::loadDefaultState(QStringLiteral("text")).value(QStringLiteral("ignoreCase")).toBool(), true);
 

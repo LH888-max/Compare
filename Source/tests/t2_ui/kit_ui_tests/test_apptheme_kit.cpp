@@ -33,6 +33,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QTextDocument>
 #include <QSpinBox>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -763,6 +764,31 @@ private slots:
 
         sessiondefaults::clearDefaultState(wfId);
         if (!prevDefault.isEmpty()) sessiondefaults::saveDefaultState(wfId, prevDefault);
+    }
+
+    void testPlainToolTipEscaping()
+    {
+        QCOMPARE(workflowux::escapePlainToolTip(QString()), QString());
+        const QString plainSample = QStringLiteral("D:\\Docs\\a & b\\report.csv");
+        QCOMPARE(workflowux::escapePlainToolTip(plainSample), plainSample);
+        QVERIFY(!Qt::mightBeRichText(workflowux::escapePlainToolTip(plainSample)));
+
+        const QStringList samples = {
+            QStringLiteral("<b>bold</b> & <img src=\"\\\\attacker\\share\\x.png\">"),
+            QStringLiteral("a & b < c > d \"quoted\""),
+            QStringLiteral("line1\n  line2\n<script>alert(1)</script>")
+        };
+        for (const QString& raw : samples) {
+            const QString escaped = workflowux::escapePlainToolTip(raw);
+            QVERIFY2(Qt::mightBeRichText(escaped), qPrintable(escaped));
+            QVERIFY(!escaped.contains(QStringLiteral("<img")));
+            QVERIFY(!escaped.contains(QStringLiteral("<script")));
+            QVERIFY(!escaped.contains(QStringLiteral("<b>")));
+
+            QTextDocument doc;
+            doc.setHtml(escaped);
+            QCOMPARE(doc.toPlainText(), raw);
+        }
     }
 };
 

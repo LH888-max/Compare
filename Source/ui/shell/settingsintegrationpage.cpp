@@ -578,13 +578,27 @@ void SettingsIntegrationPage::importConfigBundle()
         QMessageBox::warning(this, text("导入配置包失败"), err);
         return;
     }
-    bundleStatusLabel_->setText(
+    QString statusText =
         text("导入成功：调色盘 %1 项、快捷键 %2 项、格式规则 %3 项、外部转换器 %4 项、会话模板 %5 项。")
             .arg(summary.appliedPaletteColors)
             .arg(summary.appliedShortcuts)
             .arg(summary.appliedFormats)
             .arg(summary.appliedConverters)
-            .arg(summary.appliedSessionDefaults));
+            .arg(summary.appliedSessionDefaults);
+    if (summary.appliedConverters > 0) {
+        statusText += text("（导入的外部转换器已默认全部禁用，请逐条审核后启用）");
+    }
+    bundleStatusLabel_->setText(statusText);
     bundleStatusLabel_->setVisible(true);
     emit bundleImported();
+    if (summary.appliedConverters > 0) {
+        QMessageBox::warning(
+            this,
+            text("安全提示：已隔离导入的外部转换器"),
+            text("此配置包包含 %1 条外部文件转换器规则。\n\n"
+                 "外部转换器会在比较对应文件时执行本机命令行程序。为防止陌生配置包带来安全风险，"
+                 "所有导入的规则已默认设为“禁用”。\n\n"
+                 "请前往「格式与规则 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。")
+                .arg(summary.appliedConverters));
+    }
 }

@@ -113,6 +113,50 @@ QStringList splitCommandArguments(const QString& commandLine)
     return args;
 }
 
+QString normalizedProgramFileName(const QString& program)
+{
+    const QString trimmed = program.trimmed();
+    const QString base = QFileInfo(trimmed).fileName().toLower();
+    return base.isEmpty() ? trimmed.toLower() : base;
+}
+
+bool isCmdShellProgram(const QString& program)
+{
+    const QString base = normalizedProgramFileName(program);
+    return base == QLatin1String("cmd")
+        || base == QLatin1String("cmd.exe")
+        || base.endsWith(QLatin1String(".bat"))
+        || base.endsWith(QLatin1String(".cmd"));
+}
+
+bool isShellInterpreter(const QString& program)
+{
+    const QString base = normalizedProgramFileName(program);
+    if (isCmdShellProgram(program)) {
+        return true;
+    }
+    return base == QLatin1String("powershell")
+        || base == QLatin1String("powershell.exe")
+        || base == QLatin1String("pwsh")
+        || base == QLatin1String("pwsh.exe")
+        || base == QLatin1String("sh")
+        || base == QLatin1String("sh.exe")
+        || base == QLatin1String("bash")
+        || base == QLatin1String("bash.exe")
+        || base == QLatin1String("zsh")
+        || base == QLatin1String("wsl")
+        || base == QLatin1String("wsl.exe")
+        || base == QLatin1String("wscript")
+        || base == QLatin1String("wscript.exe")
+        || base == QLatin1String("cscript")
+        || base == QLatin1String("cscript.exe")
+        || base == QLatin1String("mshta")
+        || base == QLatin1String("mshta.exe")
+        || base.endsWith(QLatin1String(".ps1"))
+        || base.endsWith(QLatin1String(".vbs"))
+        || base.endsWith(QLatin1String(".js"));
+}
+
 } // namespace
 
 QStringList parseMaskString(const QString& raw)
@@ -270,7 +314,10 @@ bool runRule(const Rule& rule,
     }
 
     std::optional<QTemporaryDir> tempDir;
-    const bool usesTargetFile = cmdLine.contains(QStringLiteral("%t"), Qt::CaseInsensitive);
+    const bool usesTargetPlaceholder = cmdLine.contains(QStringLiteral("%t"), Qt::CaseInsensitive);
+    const bool usesTargetEnv = cmdLine.contains(QStringLiteral("COMPARE_OUTPUT_FILE"), Qt::CaseInsensitive);
+    const bool usesTargetFile = usesTargetPlaceholder || usesTargetEnv;
+    const bool referencesEnvSource = cmdLine.contains(QStringLiteral("COMPARE_INPUT_FILE"), Qt::CaseInsensitive);
     QString targetPath;
     if (usesTargetFile) {
         tempDir.emplace();
@@ -287,37 +334,74 @@ bool runRule(const Rule& rule,
         return false;
     }
 
+    const QString program = tokens.takeFirst();
+    const bool shellProgram = isShellInterpreter(program);
+    if (shellProgram) {
+        bool hasInjectedPlaceholder = false;
+        for (const QString& tok : std::as_const(tokens)) {
+            if (tok.contains(QStringLiteral("%s"), Qt::CaseInsensitive)
+                || tok.contains(QStringLiteral("%t"), Qt::CaseInsensitive)) {
+                hasInjectedPlaceholder = true;
+                break;
+            }
+        }
+        if (hasInjectedPlaceholder) {
+            if (error) {
+                *error = trUtf8("为防止特殊文件名触发命令注入，调用命令行解释器（%1）时禁止直接拼接 %s 或 %t；"
+                                "请改用环境变量 $env:COMPARE_INPUT_FILE 与 $env:COMPARE_OUTPUT_FILE。")
+                             .arg(program);
+            }
+            return false;
+        }
+        if (isCmdShellProgram(program)
+            && (cmdLine.contains(QStringLiteral("%COMPARE_INPUT_FILE%"), Qt::CaseInsensitive)
+                || cmdLine.contains(QStringLiteral("%COMPARE_OUTPUT_FILE%"), Qt::CaseInsensitive))) {
+            if (error) {
+                *error = trUtf8("cmd 批处理对 %COMPARE_INPUT_FILE% / %COMPARE_OUTPUT_FILE% 的展开存在命令注入风险，"
+                                "请改用 PowerShell（$env:COMPARE_INPUT_FILE）或直接调用目标可执行程序。");
+            }
+            return false;
+        }
+    }
+
     const QString nativeSrc = QDir::toNativeSeparators(fi.absoluteFilePath());
     const QString nativeDst = QDir::toNativeSeparators(targetPath);
     bool substitutedSource = false;
-    for (QString& tok : tokens) {
-        QString expanded;
-        expanded.reserve(tok.size());
-        for (int i = 0; i < tok.size(); ++i) {
-            if (tok.at(i) == QLatin1Char('%') && i + 1 < tok.size()) {
-                const QChar next = tok.at(i + 1).toLower();
-                if (next == QLatin1Char('s')) {
-                    expanded.append(nativeSrc);
-                    substitutedSource = true;
-                    ++i;
-                    continue;
+    if (!shellProgram) {
+        for (QString& tok : tokens) {
+            QString expanded;
+            expanded.reserve(tok.size());
+            for (int i = 0; i < tok.size(); ++i) {
+                if (tok.at(i) == QLatin1Char('%') && i + 1 < tok.size()) {
+                    const QChar next = tok.at(i + 1).toLower();
+                    if (next == QLatin1Char('s')) {
+                        expanded.append(nativeSrc);
+                        substitutedSource = true;
+                        ++i;
+                        continue;
+                    }
+                    if (usesTargetPlaceholder && next == QLatin1Char('t')) {
+                        expanded.append(nativeDst);
+                        ++i;
+                        continue;
+                    }
                 }
-                if (usesTargetFile && next == QLatin1Char('t')) {
-                    expanded.append(nativeDst);
-                    ++i;
-                    continue;
-                }
+                expanded.append(tok.at(i));
             }
-            expanded.append(tok.at(i));
+            tok = expanded;
         }
-        tok = expanded;
-    }
-    const QString program = tokens.takeFirst();
-    if (!substitutedSource) {
-        tokens.append(nativeSrc);
+        if (!substitutedSource && !referencesEnvSource) {
+            tokens.append(nativeSrc);
+        }
     }
 
     QProcess proc;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("COMPARE_INPUT_FILE"), nativeSrc);
+    if (usesTargetFile) {
+        env.insert(QStringLiteral("COMPARE_OUTPUT_FILE"), nativeDst);
+    }
+    proc.setProcessEnvironment(env);
     proc.setProgram(program);
     proc.setArguments(tokens);
     proc.start(QIODevice::ReadOnly);
@@ -452,7 +536,7 @@ QVector<Rule> samplePresets()
          {QStringLiteral("*.json")}, QStringLiteral("python -m json.tool --sort-keys \"%s\""), 15000, true},
         {QStringLiteral("preset-powershell-sort"), trUtf8("按行排序输出 (PowerShell)"),
          {QStringLiteral("*.sorted.txt")},
-         QStringLiteral("powershell -NoProfile -Command \"Get-Content -LiteralPath '%s' | Sort-Object\""),
+         QStringLiteral("powershell -NoProfile -Command \"Get-Content -LiteralPath $env:COMPARE_INPUT_FILE | Sort-Object\""),
          15000, true}
     };
 }

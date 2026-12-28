@@ -1278,9 +1278,10 @@ int main(int argc, char* argv[])
 
                 externalconverter::Rule stdoutRule;
                 stdoutRule.id = QStringLiteral("test-stdout");
-                stdoutRule.name = QStringLiteral("CmdType");
+                stdoutRule.name = QStringLiteral("PsSafeRead");
                 stdoutRule.masks = {QStringLiteral("*.extconv")};
-                stdoutRule.command = QStringLiteral("cmd /c type \"%s\"");
+                stdoutRule.command = QStringLiteral(
+                    "powershell -NoProfile -Command \"Get-Content -LiteralPath $env:COMPARE_INPUT_FILE\"");
                 stdoutRule.timeoutMs = 10000;
                 stdoutRule.enabled = true;
                 externalconverter::setRules({stdoutRule});
@@ -1293,12 +1294,13 @@ int main(int argc, char* argv[])
                                      "compareTextFiles must transparently execute external converter rules");
 
                 externalconverter::Rule targetFileRule = stdoutRule;
-                targetFileRule.command = QStringLiteral("cmd /c copy /y \"%s\" \"%t\" >nul");
+                targetFileRule.command = QStringLiteral(
+                    "powershell -NoProfile -Command \"Copy-Item -LiteralPath $env:COMPARE_INPUT_FILE -Destination $env:COMPARE_OUTPUT_FILE -Force\"");
                 QString targetOut, targetErr;
                 failures += !require(
                     externalconverter::runRule(targetFileRule, cA, &targetOut, &targetErr)
                         && targetOut.contains(QStringLiteral("line-two")),
-                    "external converter %t temp output file mode must succeed");
+                    "external converter COMPARE_OUTPUT_FILE temp output file mode must succeed");
 
                 externalconverter::Rule failRule = stdoutRule;
                 failRule.command = QStringLiteral("cmd /c exit /b 7");
@@ -1307,6 +1309,44 @@ int main(int argc, char* argv[])
                     !externalconverter::runRule(failRule, cA, &failOut, &failErr)
                         && failErr.contains(QStringLiteral("7")),
                     "external converter non-zero exit must fail with Chinese error containing exit code");
+
+                // v8.0.1 security: shell %s/%t interpolation and cmd %VAR% expansion MUST be blocked
+                for (const QString& unsafeCmd : {
+                         QStringLiteral("cmd /c type \"%s\""),
+                         QStringLiteral("powershell -NoProfile -Command \"Get-Content -LiteralPath '%s'\""),
+                         QStringLiteral("cmd /c copy /y \"%s\" \"%t\""),
+                         QStringLiteral("cmd /c type \"%COMPARE_INPUT_FILE%\"")}) {
+                    externalconverter::Rule badRule = stdoutRule;
+                    badRule.command = unsafeCmd;
+                    QString badOut, badErr;
+                    failures += !require(
+                        !externalconverter::runRule(badRule, cA, &badOut, &badErr)
+                            && badErr.contains(QStringLiteral("命令注入")),
+                        "unsafe shell placeholder/cmd env expansion must be rejected before launch");
+                }
+
+                // v8.0.1 security: hostile filename metacharacters with safe PowerShell preset
+                const QString markerPath = directory.filePath(QStringLiteral("pwned_marker.txt"));
+                const QString hostilePath = directory.filePath(
+                    QStringLiteral("evil'&$(New-Item pwned);!.sorted.txt"));
+                writeFile(hostilePath, "zeta\nalpha\n");
+                const auto presets = externalconverter::samplePresets();
+                externalconverter::Rule psSortRule;
+                for (const auto& p : presets) {
+                    if (p.id == QLatin1String("preset-powershell-sort")) {
+                        psSortRule = p;
+                        break;
+                    }
+                }
+                QString hostileOut, hostileErr;
+                failures += !require(
+                    !psSortRule.command.isEmpty()
+                        && !psSortRule.command.contains(QStringLiteral("%s"))
+                        && externalconverter::runRule(psSortRule, hostilePath, &hostileOut, &hostileErr)
+                        && hostileOut.indexOf(QStringLiteral("alpha")) >= 0
+                        && hostileOut.indexOf(QStringLiteral("zeta")) > hostileOut.indexOf(QStringLiteral("alpha"))
+                        && !QFileInfo::exists(markerPath),
+                    "PowerShell preset via $env:COMPARE_INPUT_FILE must handle hostile filenames with zero injection");
 
                 externalconverter::reset();
             }

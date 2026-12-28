@@ -263,7 +263,7 @@ public:
         if (tooltip.isEmpty()) {
             return false;
         }
-        QToolTip::showText(event->globalPos(), tooltip, view, option.rect);
+        workflowux::showPlainToolTip(event->globalPos(), tooltip, view, option.rect);
         return true;
     }
 };

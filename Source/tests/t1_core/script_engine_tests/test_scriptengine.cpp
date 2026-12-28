@@ -427,6 +427,28 @@ int main(int argc, char* argv[])
                 externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
             require(!cleanedSt.compareConfiguredAsDiff && !cleanedSt.compareConfiguredAsMerge,
                     "removeGitIntegration should clear Compare diff and merge config");
+
+            // v8.0.1 security: POSIX shell metacharacters ($, `, ") in exe path must be escaped
+            const QString metaExe = QStringLiteral("D:/My$Tools/`id`/Compare.exe");
+            require(externaltoolconfig::configureGitDiffTool(
+                        metaExe, true, &cfgErr, QStringLiteral("git"), isolatedGitCfg)
+                        && externaltoolconfig::configureGitMergeTool(
+                            metaExe, true, &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "configureGit tools should succeed for paths containing POSIX metacharacters");
+            const externaltoolconfig::GitIntegrationStatus metaSt =
+                externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
+            require(metaSt.currentDiffCmd.contains(QStringLiteral("\\$Tools"))
+                        && metaSt.currentDiffCmd.contains(QStringLiteral("\\`id\\`"))
+                        && metaSt.currentMergeCmd.contains(QStringLiteral("\\$Tools"))
+                        && metaSt.currentMergeCmd.contains(QStringLiteral("\\`id\\`")),
+                    "git difftool/mergetool cmd must escape $ and backtick inside POSIX double quotes");
+            const QString metaSnip = externaltoolconfig::gitConfigSnippet(metaExe);
+            require(metaSnip.contains(QStringLiteral("\\\\$Tools"))
+                        && metaSnip.contains(QStringLiteral("\\\\`id\\\\`")),
+                    "gitConfigSnippet must escape POSIX metacharacters for raw gitconfig text");
+            require(externaltoolconfig::removeGitIntegration(
+                        &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "cleanup metacharacter git config should succeed");
         }
     }
 
