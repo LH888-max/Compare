@@ -1101,6 +1101,8 @@ add_library(bfc_shell STATIC
     ui/shell/windowdroprouter.h
     ui/shell/windowmenuactionbinder.cpp
     ui/shell/windowmenuactionbinder.h
+    ui/shell/helpcontent.cpp
+    ui/shell/helpcontent.h
     ui/shell/helpdialog.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
@@ -1562,7 +1564,10 @@ target_sources(test_textcomparepage PRIVATE
     compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
 add_bfc_test(tests/t2_ui/perf_ux_tests test_perf_budgets perf_budgets bfc_shell)
-target_sources(test_perf_budgets PRIVATE compare_app/compare_resources.qrc)
+target_sources(test_perf_budgets PRIVATE
+    tests/t2_ui/perf_ux_tests/test_perf_budgets_theme.h
+    tests/t2_ui/perf_ux_tests/test_perf_budgets_theme.cpp
+    compare_app/compare_resources.qrc)
 target_link_libraries(test_perf_budgets PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
 add_dependencies(test_perf_budgets Compare)
@@ -1587,6 +1592,18 @@ target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_ux_contracts PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
 target_include_directories(test_ux_contracts PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+add_bfc_test(tests/t2_ui/perf_ux_tests test_v801_ux_security v801_ux_security bfc_shell)
+set_tests_properties(test_v801_ux_security PROPERTIES COST 65)
+target_sources(test_v801_ux_security PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_v801_ux_security PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_v801_ux_security PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"

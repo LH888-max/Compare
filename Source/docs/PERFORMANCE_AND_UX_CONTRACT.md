@@ -112,7 +112,7 @@
 | **帧耗时（文本）** | `50,000` 行高差异滚动单帧 + `1–8 MB` 加载 `setPlainText` 次数 + 百万字节合并打字 | `< 3.0 ms/帧`；`setPlainText == 1`；`< 5 ms` |
 | **帧耗时（图像）** | `4K` 图像 `800%` 缩放平移单帧 + F7/F8 切换差异框 | `< 4.0 ms/帧`；`< 5 ms` |
 | **帧耗时（表格/目录/概览）** | `50k` 行表格滚动/选行、`50k` 行文件夹选行、`20k` 差异概览条单帧 | 表格 `< 3 ms` / 选行 `< 1 ms`；目录 `< 2 ms`；概览 `< 0.5 ms` |
-| **主题切换预算** | 多标签满载下切换「系统 / 浅色 / 深色」：同明暗切换与跨明暗切换的 `setStyleSheet` 次数与总耗时 | 同明暗 `setStyleSheet == 0` 且 `< 15 ms`；跨明暗 `setStyleSheet == 1` 且 `< 120 ms` |
+| **主题切换预算** | 主页及多标签满载下切换「系统 / 浅色 / 深色」：同明暗切换与跨明暗切换的 `setStyleSheet` 次数与总耗时 | 同明暗 `setStyleSheet == 0` 且 `< 15 ms`；主页跨明暗 `setStyleSheet == 1` 且 `< 120 ms`；4 标签满载跨明暗 `setStyleSheet == 1` 且无二次重入/重排风暴 |
 | **低内存与低系统开销** | `CompareWindow::styleSheet().isEmpty()`；1,000 次读配置 `QSettings` 打开次数；16 MB 二进制复制命令对象数；200 次文本编辑撤销字节；隐藏表格汇总模型行数；关闭大文件标签后缓存/句柄回落；离屏缓存 DPR 切换重建 | 空串；`open == 0`；`cmds == 1`；`≤ 64 MiB`；未提前分配；无残留句柄/大缓存；DPR 匹配 |
 | **高频交互、弹出层与列宽契约** | `Text`/`TextMerge` 按 `Esc` 关查找栏且焦点回主视口；全 12 页粘贴引号路径；全页 F5 重比不闪空态且保位置/过滤态；`SmoothScroll` 遇 `sliderPressed` 即停；分屏快捷键零串栏；脏态守护与破坏性弹窗默认焦点「取消」；`<150ms` 不闪遮罩；**动态 `showPopup()` 全部规则弹窗 `QComboBox` 零截断零滚动箭头**；**`SegmentedGroup` 点击无双焦点框**；**文件夹 `大小`/`修改时间` 列宽零省略** | 100% 通过，0 `AmbiguousShortcut`，0 弹出层截断，0 列宽省略 |
 | **测试隔离与成品总安检** | 全部自动化与 DPI 实窗测试强制使用 `COMPARE_CONFIG_FILE`（禁废弃 `BFC_PORTABLE_CONFIG*`）；`audit_install.ps1` 自动验 `LICENSE`、`CompareShellExt.dll`、`AppxManifest` PNG、`GUARD_CF` 与零本机源码路径泄露；安全对抗（命令注入/ZIP 炸弹/Tooltip XSS）与外围入口（Git/VS Code/SVN/双进程 IPC）自动化闭环 | 0 宿主机注册表污染，0 漏包许可，0 路径泄露，100% 闭环通过 |

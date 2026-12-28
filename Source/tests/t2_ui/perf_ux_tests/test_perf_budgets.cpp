@@ -1,5 +1,6 @@
 #include "appidentity.h"
 #include "apptheme.h"
+#include "test_perf_budgets_theme.h"
 #include "asynctaskhost.h"
 #include "bfc_ui_test_support.h"
 #include "cachedoverviewlane.h"
@@ -1010,6 +1011,11 @@ private slots:
         QCOMPARE(detEnc, textcodec::Encoding::Utf16Le);
         QVERIFY(detBom);
         QCOMPARE(decodedU16, QString::fromUtf8("第一行\r\n第二行已采纳\r\n第三行\r\n"));
+    }
+
+    void multiTabThemeSwitchBudget()
+    {
+        perfbudgetstheme::verifyMultiTabThemeSwitchBudget();
     }
 };
 

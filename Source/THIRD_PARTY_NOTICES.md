@@ -5,7 +5,7 @@
 - 来源：[Qt 6.8.3](https://download.qt.io/archive/qt/6.8/6.8.3/)
 - 版权所有：The Qt Company Ltd. 及 Qt 贡献者
 - 许可证：本运行包使用开源 Qt 动态库，相关模块按 GNU Lesser General Public License version 3 提供
-- 用途：Qt Core、Core5Compat、GUI、Widgets、Quick/QML、QuickWidgets、Network、PrintSupport、SVG、Windows 平台、图片格式、样式和翻译运行库
+- 用途：Qt Core、Core5Compat、GUI、Widgets、Network、PrintSupport、SVG、Windows 平台、图片格式、样式和翻译动态库
 - 链接方式：动态链接；Qt DLL 和插件作为独立文件随运行包提供
 - 修改：本项目未修改随包分发的 Qt DLL 和插件
 

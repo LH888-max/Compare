@@ -324,6 +324,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                     "if ($env:BFC_EXT_ACTION -ne 'Uninstall') { $p.ExecutablePath = $env:BFC_EXT_EXE }; "
                     "& ([scriptblock]::Create($code)) @p");
                 proc.setArguments({QStringLiteral("-NoProfile"),
+                                   QStringLiteral("-InputFormat"), QStringLiteral("None"),
                                    QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
                                    QStringLiteral("-Command"), runner});
             }
@@ -334,6 +335,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 res.ok = false;
                 return res;
             }
+            proc.closeWriteChannel();
             bool finished = false;
             for (int tick = 0; tick < 150; ++tick) {
                 if (canceled.load(std::memory_order_acquire)) {

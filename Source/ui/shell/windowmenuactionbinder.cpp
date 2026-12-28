@@ -328,14 +328,17 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     connect(workbenchAction_, &QAction::triggered, owner_, [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); });
     connect(settingsAction, &QAction::triggered, owner_, [this]() { if (callbacks_.showSettings) callbacks_.showSettings(); });
     connect(helpAction, &QAction::triggered, owner_, [this]() {
-        auto* dialog = new HelpDialog(HelpDialog::QuickStartPage, owner_);
-        dialog->show();
-        apptheme::applyWindowFrame(dialog, apptheme::isDark());
+        QString activeWorkflow;
+        if (!onWorkbench_ && store_) {
+            const int idx = store_->activeSessionIndex();
+            if (idx >= 0 && idx < store_->count()) {
+                activeWorkflow = store_->at(idx).workflowId;
+            }
+        }
+        HelpDialog::openForWorkflow(activeWorkflow, owner_);
     });
     connect(aboutAction, &QAction::triggered, owner_, [this]() {
-        auto* dialog = new HelpDialog(HelpDialog::SoftwareInformationPage, owner_);
-        dialog->show();
-        apptheme::applyWindowFrame(dialog, apptheme::isDark());
+        HelpDialog::openPage(HelpDialog::SoftwareInformationPage, owner_);
     });
     connect(viewRecompareAction_, &QAction::triggered, owner_, [this]() {
         if (callbacks_.dispatchViewRecompare) callbacks_.dispatchViewRecompare();

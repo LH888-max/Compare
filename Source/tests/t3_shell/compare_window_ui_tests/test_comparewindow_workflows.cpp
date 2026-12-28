@@ -214,11 +214,13 @@ void WindowTests::helpContent()
     helpAction->trigger();
     HelpDialog* help = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
     QTRY_VERIFY(help != 0);
+    QVERIFY(!help->isModal());
+    QCOMPARE(help->windowModality(), Qt::NonModal);
     QVERIFY(help->width() <= 860);
     QVERIFY(help->height() <= 600);
     QTabWidget* tabs = help->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
     QVERIFY(tabs != 0);
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 8);
     QCOMPARE(tabs->currentIndex(), 0);
     const QString helpCapturePath = qEnvironmentVariable("COMPARE_HELP_CAPTURE");
     if (!helpCapturePath.isEmpty()) {
@@ -241,6 +243,46 @@ void WindowTests::helpContent()
     QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出")));
     QVERIFY(featureText.contains(QString::fromUtf8("F5")));
     QVERIFY(featureText.contains(QString::fromUtf8("Ctrl+K")));
+    QVERIFY(!featureText.contains(QString::fromUtf8("差异上限设为 1")));
+
+    // Real-time search filter across 8 chapters + restore
+    QLineEdit* helpSearch = help->findChild<QLineEdit*>(QStringLiteral("helpSearchEdit"));
+    QListView* helpNav = help->findChild<QListView*>(QStringLiteral("helpNav"));
+    QVERIFY(helpSearch != nullptr);
+    QVERIFY(helpNav != nullptr);
+    QCOMPARE(helpNav->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+    QCOMPARE(helpNav->model()->rowCount(), 8);
+    helpSearch->setText(QStringLiteral("SQLite"));
+    QCoreApplication::processEvents();
+    QVERIFY(helpNav->model()->rowCount() >= 1);
+    QVERIFY(helpNav->model()->rowCount() < 8);
+    helpSearch->clear();
+    QCoreApplication::processEvents();
+    QCOMPARE(helpNav->model()->rowCount(), 8);
+
+    // Single-instance reuse & context-sensitive F1 workflow jump
+    window.launchWorkflow(QStringLiteral("table"));
+    QCoreApplication::processEvents();
+    helpAction->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(window.findChildren<HelpDialog*>(QStringLiteral("helpDialog")).size(), 1);
+    QCOMPARE(window.findChild<HelpDialog*>(QStringLiteral("helpDialog")), help);
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::TablePage));
+
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    helpAction->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::BinaryAndImagePage));
+
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    helpAction->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::TextPage));
+
+    help->navigateTo(HelpDialog::QuickStartPage);
+    QCoreApplication::processEvents();
     const QString lightHtml = quickStart->toHtml().toLower();
     QVERIFY(!lightHtml.contains(QStringLiteral("#1e222a")));
     QVERIFY(!lightHtml.contains(QStringLiteral("#153a5b")));
@@ -253,15 +295,13 @@ void WindowTests::helpContent()
     QVERIFY(darkHtml.contains(apptheme::tokens(true).canvas.name(QColor::HexRgb).toLower()));
     window.setThemeMode(QStringLiteral("light"));
     QCoreApplication::processEvents();
-    help->close();
-    QCoreApplication::sendPostedEvents(help, QEvent::DeferredDelete);
 
+    // Single-instance reuse when switching to About & Open Source Licenses
     aboutAction->trigger();
+    QCoreApplication::processEvents();
     HelpDialog* about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
-    QTRY_VERIFY(about != 0);
-    tabs = about->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
-    QVERIFY(tabs != 0);
-    QCOMPARE(tabs->currentIndex(), 2);
+    QCOMPARE(about, help);
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::SoftwareInformationPage));
     QTextBrowser* information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
     QVERIFY(information != 0);
     const QString informationText = information->toPlainText();
@@ -274,6 +314,13 @@ void WindowTests::helpContent()
     QVERIFY(informationText.contains(QString::fromUtf8("构建时间")));
     QVERIFY(informationText.contains(QString::fromUtf8("对比、合并与同步")));
     QVERIFY(informationText.contains(QString::fromUtf8("不会联网上传")));
+    QVERIFY(informationText.contains(QStringLiteral("GPLv3")));
+    QVERIFY(informationText.contains(QStringLiteral("LGPLv3")));
+    for (const char* lib : {"QHexEdit2", "QXlsx", "xxHash", "xdiff", "SQLite",
+                            "toml++", "RapidYAML", "yyjson", "Lexbor", "TagLib",
+                            "libarchive", "libxls"}) {
+        QVERIFY2(informationText.contains(QLatin1String(lib)), lib);
+    }
     QVERIFY(!informationText.contains(QString::fromUtf8("构建号")));
     QVERIFY(!informationText.contains(QString::fromUtf8("技术栈")));
     QVERIFY(!informationText.contains(QString::fromUtf8("Qt 运行库")));

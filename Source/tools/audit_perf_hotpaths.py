@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fast (<0.5s), zero-dependency static hotpath & UX contract auditor for Compare.
 
-Enforces the 14 rules defined in Source/docs/PERFORMANCE_AND_UX_CONTRACT.md.
+Enforces the 19 rules defined in Source/docs/PERFORMANCE_AND_UX_CONTRACT.md.
 Designed for ultra-compact, low-token output and ledger-based ratcheting.
 """
 from __future__ import annotations
@@ -33,6 +33,11 @@ RULE_BATCH: dict[str, str] = {
     "UI_DATA_HOT_ALLOC_OR_IO": "Batch-4",
     "UI_LARGE_VIEW_NON_VIRTUAL": "Batch-4",
     "WORKFLOW_WINDOW_SCOPE_SHORTCUT": "Batch-5",
+    "SMOOTH_SCROLL_PER_ITEM_MISMATCH": "v8.0.1-Batch-4",
+    "UI_FORBIDDEN_ENGINE_KNOB": "v8.0.1-Batch-4",
+    "THEME_SWITCH_REENTRANT_OR_UNCACHED": "v8.0.1-Batch-4",
+    "UNESCAPED_RICH_TOOLTIP": "v8.0.1-Batch-4",
+    "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": "v8.0.1-Batch-4",
 }
 
 
@@ -511,6 +516,137 @@ def check_unbounded_tree_expand_all(files: dict[str, str]) -> list[Finding]:
     return findings
 
 
+def check_smooth_scroll_per_item_mismatch(files: dict[str, str]) -> list[Finding]:
+    findings: list[Finding] = []
+    per_item_re = re.compile(r"\bScrollPerItem\b")
+    paired_views = ("pairedresultview.cpp", "tablegridview.cpp")
+    for rel, raw in files.items():
+        if not rel.startswith("Source/ui/") or not rel.endswith(".cpp"):
+            continue
+        clean = strip_comments(raw)
+        for m in per_item_re.finditer(clean):
+            findings.append(Finding(
+                "SMOOTH_SCROLL_PER_ITEM_MISMATCH", rel, line_of(clean, m.start()),
+                "ScrollPerItem conflicts with pixel-level smooth scrolling (use ScrollPerPixel)"
+            ))
+        if rel.endswith(paired_views) and "smoothscroll::install" in clean and "smoothscroll::linkPair" not in clean:
+            m = re.search(r"smoothscroll::install\s*\(", clean)
+            findings.append(Finding(
+                "SMOOTH_SCROLL_PER_ITEM_MISMATCH", rel, line_of(clean, m.start()) if m else 1,
+                "paired smoothscroll view missing smoothscroll::linkPair()"
+            ))
+        if "smoothscroll::install" in clean and re.search(r"\bnew\s+Q(Table|Tree|List)View\b", clean):
+            if "ScrollPerPixel" not in clean:
+                m = re.search(r"smoothscroll::install\s*\(", clean)
+                findings.append(Finding(
+                    "SMOOTH_SCROLL_PER_ITEM_MISMATCH", rel, line_of(clean, m.start()) if m else 1,
+                    "smoothscroll::install() on item view without ScrollPerPixel"
+                ))
+    return findings
+
+
+def check_ui_forbidden_engine_knob(files: dict[str, str]) -> list[Finding]:
+    findings: list[Finding] = []
+    forbidden_re = re.compile(
+        r"块 MB|排序内存|重同步窗口|记录上限|单记录字节|上限与性能|外部排序临时|歪斜容差|达到上限后提前停止|差异上限设为"
+    )
+    for rel, raw in files.items():
+        if not rel.startswith("Source/ui/"):
+            continue
+        clean = strip_comments(raw)
+        for m in forbidden_re.finditer(clean):
+            findings.append(Finding(
+                "UI_FORBIDDEN_ENGINE_KNOB", rel, line_of(clean, m.start()),
+                f"forbidden low-level engine knob text '{m.group(0)}' exposed in UI"
+            ))
+    return findings
+
+
+def check_theme_switch_reentrant_or_uncached(files: dict[str, str]) -> list[Finding]:
+    findings: list[Finding] = []
+    for rel, raw in files.items():
+        if not rel.startswith("Source/ui/") or not rel.endswith(".cpp"):
+            continue
+        clean = strip_comments(raw)
+        if rel.endswith("apptheme.cpp"):
+            for body_start, body in find_function_bodies(clean, r"\bsyncColorScheme\s*\([^)]*\)"):
+                if "colorSchemeSyncGuard" not in body:
+                    findings.append(Finding(
+                        "THEME_SWITCH_REENTRANT_OR_UNCACHED", rel, line_of(clean, body_start),
+                        "syncColorScheme() missing colorSchemeSyncGuard reentrancy guard"
+                    ))
+            for body_start, body in find_function_bodies(clean, r"\bsetMode\s*\([^)]*\)"):
+                if re.search(r"\binvalidateThemeCaches\s*\(|\bsetStyleSheet\s*\(", body):
+                    findings.append(Finding(
+                        "THEME_SWITCH_REENTRANT_OR_UNCACHED", rel, line_of(clean, body_start),
+                        "setMode() unconditionally invalidates QSS cache or calls setStyleSheet()"
+                    ))
+        elif rel.endswith("comparewindow_events.cpp"):
+            for body_start, body in find_function_bodies(clean, r"\bCompareWindow::applyStyle\s*\([^)]*\)"):
+                if "applyingStyle_" not in body or "lastAppliedDark_" not in body or "setUpdatesEnabled" not in body:
+                    findings.append(Finding(
+                        "THEME_SWITCH_REENTRANT_OR_UNCACHED", rel, line_of(clean, body_start),
+                        "CompareWindow::applyStyle() missing reentrancy guard, same-lightness short-circuit, or update batching"
+                    ))
+        elif rel.startswith("Source/ui/text/"):
+            for body_start, body in find_function_bodies(clean, r"::applyPreferences\s*\([^)]*\)"):
+                m = re.search(r"\brehighlightAll\s*\(|->rehighlight\s*\(", body)
+                if m:
+                    findings.append(Finding(
+                        "THEME_SWITCH_REENTRANT_OR_UNCACHED", rel, line_of(clean, body_start + m.start()),
+                        "synchronous full-document rehighlight() inside applyPreferences() stalls theme switch"
+                    ))
+    return findings
+
+
+def check_unescaped_rich_tooltip(files: dict[str, str]) -> list[Finding]:
+    findings: list[Finding] = []
+    show_re = re.compile(r"\bQToolTip::showText\s*\(([^;]*)\)")
+    safe_re = re.compile(r"escapePlainToolTip\s*\(|toHtmlEscaped\s*\(|convertFromPlainText\s*\(|QString\s*\(\s*\)")
+    for rel, raw in files.items():
+        if not rel.startswith("Source/ui/") or not rel.endswith(".cpp"):
+            continue
+        clean = strip_comments(raw)
+        for m in show_re.finditer(clean):
+            args_text = m.group(1)
+            if not safe_re.search(args_text):
+                findings.append(Finding(
+                    "UNESCAPED_RICH_TOOLTIP", rel, line_of(clean, m.start()),
+                    "QToolTip::showText() without HTML/plain-text escaping (use workflowux::showPlainToolTip)"
+                ))
+    return findings
+
+
+def check_unbounded_view_resize_to_contents(files: dict[str, str]) -> list[Finding]:
+    findings: list[Finding] = []
+    # Small bounded metadata/config dialogs (<20 rows) permitted to size fixed label columns.
+    small_dialog_allowlist = {
+        "Source/ui/folder/folderalignoverridedialog.cpp",
+        "Source/ui/image/imagemetadatapanel.cpp",
+        "Source/ui/shell/settingsdialog.cpp",
+        "Source/ui/table/tablehelpers_ui.cpp",
+        "Source/ui/text/externalconverterdialog.cpp",
+    }
+    resize_call_re = re.compile(r"\bresizeColumnsToContents\s*\(")
+    resize_mode_re = re.compile(r"\bQHeaderView::ResizeToContents\b")
+    for rel, raw in files.items():
+        if not rel.startswith("Source/ui/") or not rel.endswith(".cpp"):
+            continue
+        clean = strip_comments(raw)
+        for m in resize_call_re.finditer(clean):
+            findings.append(Finding(
+                "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS", rel, line_of(clean, m.start()),
+                "resizeColumnsToContents() triggers O(N) full-table measurement"
+            ))
+        if rel not in small_dialog_allowlist:
+            for m in resize_mode_re.finditer(clean):
+                findings.append(Finding(
+                    "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS", rel, line_of(clean, m.start()),
+                    "QHeaderView::ResizeToContents in unbounded data view causes O(N) layout stalls"
+                ))
+    return findings
+
+
 ALL_CHECKS = [
     ("UI_DOUBLE_STYLESHEET", check_double_stylesheet),
     ("QAPP_FILTER_LATE_TYPE_CHECK", check_qapp_filter_late_type),
@@ -526,6 +662,11 @@ ALL_CHECKS = [
     ("SMOOTH_SCROLL_NO_SLIDER_CANCEL", check_smooth_scroll_cancel),
     ("PAIRED_VIEW_UNFIXED_ROW_HEIGHT", check_paired_view_fixed_height),
     ("UNBOUNDED_TREE_EXPAND_ALL", check_unbounded_tree_expand_all),
+    ("SMOOTH_SCROLL_PER_ITEM_MISMATCH", check_smooth_scroll_per_item_mismatch),
+    ("UI_FORBIDDEN_ENGINE_KNOB", check_ui_forbidden_engine_knob),
+    ("THEME_SWITCH_REENTRANT_OR_UNCACHED", check_theme_switch_reentrant_or_uncached),
+    ("UNESCAPED_RICH_TOOLTIP", check_unescaped_rich_tooltip),
+    ("UNBOUNDED_VIEW_RESIZE_TO_CONTENTS", check_unbounded_view_resize_to_contents),
 ]
 
 
@@ -610,6 +751,26 @@ def run_self_test() -> int:
             {"Source/ui/text/structuredtreepanel.cpp": "void StructuredTreePanel::rebuildDiff(bool e) { if (e) treeView_->expandAll(); }"},
             {"Source/ui/text/structuredtreepanel.cpp": "void StructuredTreePanel::rebuildDiff(bool e) { if (e && nodeCount <= 2000) treeView_->expandAll(); }"},
         ),
+        "SMOOTH_SCROLL_PER_ITEM_MISMATCH": (
+            {"Source/ui/folder/foldermergepage.cpp": "void f() { auto* v = new QTableView(this); v->setVerticalScrollMode(QAbstractItemView::ScrollPerItem); smoothscroll::install(v); }"},
+            {"Source/ui/folder/foldermergepage.cpp": "void f() { auto* v = new QTableView(this); v->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel); smoothscroll::install(v); }"},
+        ),
+        "UI_FORBIDDEN_ENGINE_KNOB": (
+            {"Source/ui/table/tablehelpers_ui.cpp": 'void f() { auto* l = new QLabel(text("排序内存 (MiB)")); }'},
+            {"Source/ui/table/tablehelpers_ui.cpp": 'void f() { auto* l = new QLabel(text("按关键列自动排序对齐")); }'},
+        ),
+        "THEME_SWITCH_REENTRANT_OR_UNCACHED": (
+            {"Source/ui/text/textcomparepage.cpp": "void TextComparePage::applyPreferences() { visualHighlighter_->rehighlightAll(); }"},
+            {"Source/ui/text/textcomparepage.cpp": "void TextComparePage::applyPreferences() { visualHighlighter_->scheduleThemeRehighlight(); }"},
+        ),
+        "UNESCAPED_RICH_TOOLTIP": (
+            {"Source/ui/folder/folderwidgets.cpp": "void f(const QString& tip) { QToolTip::showText(pos, tip, this); }"},
+            {"Source/ui/kit/workflowux_helpers.cpp": "void f(const QString& tip) { QToolTip::showText(pos, escapePlainToolTip(tip), this); }"},
+        ),
+        "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": (
+            {"Source/ui/folder/foldersyncpanel.cpp": "void f() { tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents); }"},
+            {"Source/ui/folder/foldersyncpanel.cpp": "void f() { tree_->header()->setSectionResizeMode(0, QHeaderView::Interactive); }"},
+        ),
     }
     failed = 0
     for rule_id, fn in ALL_CHECKS:
@@ -647,6 +808,11 @@ RULE_INVENTORY_META: dict[str, tuple[str, str, str]] = {
     "SMOOTH_SCROLL_NO_SLIDER_CANCEL": ("ui/kit/smoothscroll.cpp", "SmoothScrollAnimator fights user scrollbar dragging", "stops animation immediately on sliderPressed/actionTriggered/external change"),
     "PAIRED_VIEW_UNFIXED_ROW_HEIGHT": ("ui/kit/pairedresultview.cpp", "unfixed vertical header height causing O(N) layout queries", "QHeaderView::Fixed row height on paired views"),
     "UNBOUNDED_TREE_EXPAND_ALL": ("ui/text/structuredtreepanel.cpp", "unbounded treeView_->expandAll() stalling large trees", "bounded auto-expand (<=2000 nodes) with expandDiffs fallback"),
+    "SMOOTH_SCROLL_PER_ITEM_MISMATCH": ("ui/kit/pairedresultview.cpp", "ScrollPerItem or missing smoothscroll::linkPair() on smooth-scrolled item views", "ScrollPerPixel + fixed/uniform row height + smoothscroll::linkPair()"),
+    "UI_FORBIDDEN_ENGINE_KNOB": ("ui/table/tablehelpers_ui.cpp", "low-level engine knobs (block MB, sort memory, lookahead, max diffs) exposed in UI", "100% auto-adapted in backend; UI keeps BC5 business rules only"),
+    "THEME_SWITCH_REENTRANT_OR_UNCACHED": ("ui/kit/apptheme.cpp", "reentrant colorSchemeChanged, uncached QSS churn, or sync full-doc rehighlight on theme switch", "colorSchemeSyncGuard + same-lightness zero-QSS short-circuit + deferred theme rehighlight"),
+    "UNESCAPED_RICH_TOOLTIP": ("ui/kit/workflowux_helpers.cpp", "QToolTip::showText() passed unescaped untrusted filenames/content", "centralized workflowux::showPlainToolTip() with HTML escaping"),
+    "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": ("ui/folder/foldersyncpanel.cpp", "QHeaderView::ResizeToContents / resizeColumnsToContents() in unbounded data views", "Interactive/Fixed column widths sized from font metrics"),
 }
 
 

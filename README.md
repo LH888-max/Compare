@@ -58,8 +58,8 @@ Compare 面向本地文件和文件夹工作流，提供双栏比较、差异导
 
 - [本版发行说明](Source/release/v8.0.0/README.md)
 - [正式构建信息](Source/release/v8.0.0/BUILD_INFO.txt)
-- [正式发布与验收清单](Source/release/v7.11.0/TASK_CHECKLIST.md)
-- [上一版发行说明 (v7.10.0)](Source/release/v7.10.0/README.md) · [完整更新日志](CHANGELOG.md)
+- [正式发布与验收清单](Source/release/v8.0.0/TASK_CHECKLIST.md)
+- [上一版发行说明 (v7.11.0)](Source/release/v7.11.0/README.md) · [完整更新日志](CHANGELOG.md)
 - [开源许可证（GPLv3）](LICENSE) · [贡献指南](CONTRIBUTING.md)
 
 ## 相关文档
