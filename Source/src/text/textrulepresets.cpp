@@ -166,7 +166,7 @@ QVector<UnimportantRulePreset> builtinUnimportantPresets()
             text("Windows 盘符路径"),
             text("忽略不同机器上的盘符绝对路径（如 C:\\Users\\...）"),
             QStringLiteral("[A-Za-z]:\\\\(?:[^\\\\/:*?\"<>|\\s]+\\\\)*[^\\\\/:*?\"<>|\\s]*"),
-            QStringLiteral("root=D:\\workspace\\CompareDev\\build")
+            QStringLiteral("root=D:\\DemoApp\\build")
         }
     };
 }

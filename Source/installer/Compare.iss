@@ -87,6 +87,7 @@ Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\Compare.exe"
 
 [Files]
+Source: "{#MyRuntimeDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

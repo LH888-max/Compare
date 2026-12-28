@@ -136,7 +136,8 @@ bool readBoundedZipEntries(const QString& zipPath,
                            const QStringList& entryPaths,
                            quint64 maxEntryBytes,
                            QHash<QString, BoundedZipReadItem>* resultsOut,
-                           QString* error);
+                           QString* error,
+                           quint64 maxTotalBytes = 0);
 
 } // namespace archivecompare
 

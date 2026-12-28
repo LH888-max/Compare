@@ -108,6 +108,28 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "V3.0 supports only 64-bit builds.")
 endif()
 
+cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH BFC_REPO_ROOT)
+cmake_path(NATIVE_PATH BFC_REPO_ROOT BFC_REPO_ROOT_NATIVE)
+cmake_path(NATIVE_PATH CMAKE_BINARY_DIR BFC_BINARY_DIR_NATIVE)
+
+# Reproducible, hardened MSVC binaries with zero local source-path leakage (AGENTS.md §3)
+add_compile_options(
+    $<$<COMPILE_LANGUAGE:C,CXX>:/Brepro>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/experimental:deterministic>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/pathmap:${BFC_BINARY_DIR_NATIVE}=build>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/pathmap:${BFC_REPO_ROOT_NATIVE}=Compare>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/wd5048>
+)
+if(NOT BFC_ENABLE_ASAN)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/guard:cf>)
+    add_link_options("LINKER:/GUARD:CF")
+endif()
+add_link_options(
+    "LINKER:/CETCOMPAT"
+    "LINKER:/Brepro"
+    "LINKER:/PDBALTPATH:%_PDB%"
+)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -143,7 +165,7 @@ target_compile_definitions(bfc_qxlsx PRIVATE
 if(MSVC)
     target_compile_options(bfc_qxlsx PRIVATE "SHELL:/permissive")
 endif()
-target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
+target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate PRIVATE Qt6::ZlibPrivate)
 
 add_library(bfc_qhexedit2 STATIC
     src/third_party/qhexedit2/chunks.cpp
@@ -1148,8 +1170,18 @@ if(WIN32)
     )
     install(TARGETS CompareShellExt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     install(FILES shell_ext/AppxManifest.xml DESTINATION shell_ext)
+    install(FILES
+        shell_ext/assets/StoreLogo.png
+        shell_ext/assets/Square150x150Logo.png
+        shell_ext/assets/Square44x44Logo.png
+        DESTINATION shell_ext/assets
+    )
+endif()
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
+    message(FATAL_ERROR "Missing root GPLv3 LICENSE file at ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
 endif()
 install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE"
     THIRD_PARTY_NOTICES.md
     VERSION.txt
     DESTINATION .
