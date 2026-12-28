@@ -32,6 +32,7 @@ inline constexpr const char* kShortcutsGroup = "shortcuts";
 void setPortableConfigPath(const QString& iniPath);
 QString portableConfigPath();
 bool isPortableMode();
+bool isPortableConfigReadOnly(QString* reasonOut = nullptr);
 
 QSettings open();
 
@@ -118,7 +119,12 @@ bool readAutoSessionRecord(AutoSessionRecord* record);
 void writeAutoSessionRecord(const AutoSessionRecord& record);
 
 bool readAutoBinarySessionState(QJsonObject* state);
-void writeAutoBinarySessionState(const QJsonObject& state);
+
+bool readCleanExitFlag();
+void writeCleanExitFlag(bool clean);
+QByteArray readRecoveryWorkspaceJson();
+void writeRecoveryWorkspaceJson(const QByteArray& json);
+void clearRecoveryWorkspace();
 
 bool readFormatEnabled(const QString& id, bool defaultValue);
 void writeFormatEnabled(const QString& id, bool enabled);

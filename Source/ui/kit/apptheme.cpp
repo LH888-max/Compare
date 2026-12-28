@@ -768,9 +768,10 @@ QFont monoFont(int pointSize)
 {
     ThemeCache& c = themeCache();
     if (!c.monoMetaValid) {
-        const QSettings settings = settingsstore::open();
-        c.monoFamily = settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
-        c.monoSize = settings.value(QString::fromLatin1(kMonoSizeKey), -1).toInt();
+        c.monoFamily = settingsstore::readCachedValue(
+            QString::fromLatin1(kMonoFontKey)).toString().trimmed();
+        c.monoSize = settingsstore::readCachedValue(
+            QString::fromLatin1(kMonoSizeKey), -1).toInt();
 
         const QFont systemFixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
         QString chosenFamily = systemFixed.family();
@@ -826,10 +827,16 @@ void invalidateSystemDarkCache()
 {
     ThemeCache& c = themeCache();
     c.sysDarkValid = false;
-    c.sysAccentValid = false;
-    c.tokensValid[0] = false;
-    c.tokensValid[1] = false;
-    ++c.styleVersion;
+    if (currentAccentMode() == AccentMode::System) {
+        const QColor freshAccent = rawSystemAccentColor();
+        if (!c.sysAccentValid || freshAccent != c.sysAccent) {
+            c.sysAccent = freshAccent;
+            c.sysAccentValid = true;
+            c.tokensValid[0] = false;
+            c.tokensValid[1] = false;
+            ++c.styleVersion;
+        }
+    }
 }
 
 void applyThemeToApplication(QApplication& app, bool dark)

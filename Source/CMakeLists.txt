@@ -1089,6 +1089,8 @@ add_library(bfc_shell STATIC
     ui/shell/splitsessionview.h
     ui/shell/startupprofiler.cpp
     ui/shell/startupprofiler.h
+    ui/shell/sessionrecoverycontroller.cpp
+    ui/shell/sessionrecoverycontroller.h
     ui/shell/tabsessionstore.cpp
     ui/shell/tabsessionstore.h
     ui/shell/windowdroprouter.cpp

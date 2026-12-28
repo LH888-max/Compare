@@ -237,10 +237,16 @@ bool validateCompareWorkspace(const CompareWorkspace& workspace, QString* error)
     return true;
 }
 
-bool saveCompareWorkspace(const QString& path,
-                          const CompareWorkspace& workspace,
-                          QString* error)
+bool serializeCompareWorkspace(const CompareWorkspace& workspace,
+                               QByteArray* jsonOut,
+                               QString* error)
 {
+    if (!jsonOut) {
+        if (error) {
+            *error = text("工作区输出缓冲区无效。");
+        }
+        return false;
+    }
     if (!validateCompareWorkspace(workspace, error)) {
         return false;
     }
@@ -270,13 +276,13 @@ bool saveCompareWorkspace(const QString& path,
     root.insert(QStringLiteral("activeSessionId"), workspace.activeSessionId);
     root.insert(QStringLiteral("workflows"), entries);
 
-    const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    return atomicwriter::writeBytes(path, data, error);
+    *jsonOut = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return true;
 }
 
-bool loadCompareWorkspace(const QString& path,
-                          CompareWorkspace* workspace,
-                          QString* error)
+bool deserializeCompareWorkspace(const QByteArray& raw,
+                                 CompareWorkspace* workspace,
+                                 QString* error)
 {
     if (!workspace) {
         if (error) {
@@ -284,21 +290,9 @@ bool loadCompareWorkspace(const QString& path,
         }
         return false;
     }
-
-    const QFileInfo info(path);
-    if (!info.exists() || !info.isFile() || info.size() < 0
-        || info.size() > kMaximumWorkspaceBytes) {
+    if (raw.isEmpty() || raw.size() > kMaximumWorkspaceBytes) {
         if (error) {
-            *error = text("工作区文件不存在或超过 2 MiB 安全上限。");
-        }
-        return false;
-    }
-
-    QByteArray raw;
-    QString readErr;
-    if (!atomicwriter::readBoundedFile(path, kMaximumWorkspaceBytes, &raw, &readErr)) {
-        if (error) {
-            *error = text("无法读取工作区文件：") + readErr;
+            *error = text("工作区内容为空或超过 2 MiB 安全上限。");
         }
         return false;
     }
@@ -381,6 +375,49 @@ bool loadCompareWorkspace(const QString& path,
     }
     *workspace = loaded;
     return true;
+}
+
+bool saveCompareWorkspace(const QString& path,
+                          const CompareWorkspace& workspace,
+                          QString* error)
+{
+    QByteArray data;
+    if (!serializeCompareWorkspace(workspace, &data, error)) {
+        return false;
+    }
+    return atomicwriter::writeBytes(path, data, error);
+}
+
+bool loadCompareWorkspace(const QString& path,
+                          CompareWorkspace* workspace,
+                          QString* error)
+{
+    if (!workspace) {
+        if (error) {
+            *error = text("工作区输出参数无效。");
+        }
+        return false;
+    }
+
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile() || info.size() < 0
+        || info.size() > kMaximumWorkspaceBytes) {
+        if (error) {
+            *error = text("工作区文件不存在或超过 2 MiB 安全上限。");
+        }
+        return false;
+    }
+
+    QByteArray raw;
+    QString readErr;
+    if (!atomicwriter::readBoundedFile(path, kMaximumWorkspaceBytes, &raw, &readErr)) {
+        if (error) {
+            *error = text("无法读取工作区文件：") + readErr;
+        }
+        return false;
+    }
+
+    return deserializeCompareWorkspace(raw, workspace, error);
 }
 
 } // namespace bincompare

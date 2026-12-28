@@ -2,9 +2,11 @@
 
 #include "appversion.h"
 #include "atomicdocumentwriter.h"
+#include "crashdump.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QScreen>
@@ -54,26 +56,14 @@ QString reportText()
                 "系统区域：%15\n"
                 "逻辑处理器：%16\n"
                 "主屏幕：%17\n"
+                "崩溃转储目录：%18\n"
                 "\n"
                 "隐私边界：本报告不包含输入文件路径、文件内容、差异内容或报告内容；软件不会自动上传本报告。\n"
                 "运行事件日志：当前版本不在后台自动采集或写入持久化事件日志。\n"
                 "\n"
-                "请由测试人员补充：\n"
-                "测试编号：\n"
-                "测试场景：\n"
-                "CPU 型号：\n"
-                "物理内存：\n"
-                "左侧磁盘型号/接口/文件系统：\n"
-                "右侧磁盘型号/接口/文件系统：\n"
-                "文件大小（请注明 GB 或 GiB）：\n"
-                "差异分布与数量：\n"
-                "冷缓存/热缓存：\n"
-                "开始时间：\n"
-                "结束时间：\n"
-                "总耗时：\n"
-                "峰值内存：\n"
-                "结果与退出状态：\n"
-                "复现步骤及备注：\n")
+                "问题反馈建议补充（选填）：\n"
+                "发生问题的操作步骤：\n"
+                "预期结果与实际现象：\n")
         .arg(QDateTime::currentDateTime().toString(Qt::ISODateWithMs))
         .arg(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION))
         .arg(BINARY_FILE_COMPARER_VERSION_MAJOR)
@@ -90,7 +80,8 @@ QString reportText()
         .arg(sizeof(void*) * 8)
         .arg(QLocale::system().name())
         .arg(QThread::idealThreadCount())
-        .arg(screenText());
+        .arg(screenText())
+        .arg(QDir::toNativeSeparators(crashdump::dumpDirectory()));
 }
 
 bool saveReport(const QString& path, QString* error)

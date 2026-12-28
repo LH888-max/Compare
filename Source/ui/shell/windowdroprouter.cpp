@@ -48,6 +48,62 @@ bool isTableNativeExt(const QString& path)
         || ext == QLatin1String("ods");
 }
 
+bool tryExtractSvnDiffPaths(const QStringList& args, QStringList* outPair)
+{
+    // Subversion diff-cmd invokes: [-u] -L <label1> -L <label2> <leftFile> <rightFile>
+    if (args.size() < 6) {
+        return false;
+    }
+    bool sawSvnFlag = false;
+    QStringList positional;
+    for (int i = 0; i < args.size(); ++i) {
+        const QString& a = args.at(i);
+        if (a == QLatin1String("-L") || a == QLatin1String("--label")) {
+            sawSvnFlag = true;
+            ++i; // Skip label value
+            continue;
+        }
+        if (a == QLatin1String("-u") || a == QLatin1String("-U")
+            || a.startsWith(QLatin1String("-u")) || a.startsWith(QLatin1String("-x"))) {
+            sawSvnFlag = true;
+            continue;
+        }
+        positional.append(a);
+    }
+    if (!sawSvnFlag || positional.size() != 2) {
+        return false;
+    }
+    if (outPair) {
+        *outPair = positional;
+    }
+    return true;
+}
+
+bool tryExtractSvnMergePaths(const QStringList& args, QStringList* outMergeTuple)
+{
+    // Subversion merge-tool-cmd invokes 5 args: <base> <theirs> <mine> <merged> <wcPath>
+    if (args.size() != 5) {
+        return false;
+    }
+    if (args.first().startsWith(QLatin1Char('-'))) {
+        return false;
+    }
+    const QFileInfo baseInfo(args.at(0));
+    const QFileInfo theirsInfo(args.at(1));
+    const QFileInfo mineInfo(args.at(2));
+    if (!baseInfo.exists() || !theirsInfo.exists() || !mineInfo.exists()) {
+        return false;
+    }
+    if (!baseInfo.isFile() || !theirsInfo.isFile() || !mineInfo.isFile()) {
+        return false;
+    }
+    if (outMergeTuple) {
+        // openLocalPaths expects: {left (mine), right (theirs), base, output (merged)}
+        *outMergeTuple = {args.at(2), args.at(1), args.at(0), args.at(3)};
+    }
+    return true;
+}
+
 } // namespace
 
 WindowDropRouter::WindowDropRouter(Callbacks callbacks)
@@ -233,13 +289,13 @@ bool WindowDropRouter::openStartupArguments(const QStringList& arguments) const
     if (arguments.isEmpty()) {
         return callbacks_.openStartupPage ? callbacks_.openStartupPage() : false;
     }
-    if (callbacks_.hasRunningTask && callbacks_.hasRunningTask()) {
-        if (callbacks_.showStatus) callbacks_.showStatus(text("当前任务正在运行，无法处理新的启动参数。"), 0);
-        return false;
-    }
     if (arguments.size() == 1) {
         const QString path = QDir::toNativeSeparators(arguments.constFirst());
         if (path.endsWith(QStringLiteral(".bfcworkspace"), Qt::CaseInsensitive)) {
+            if (callbacks_.hasRunningTask && callbacks_.hasRunningTask()) {
+                if (callbacks_.showStatus) callbacks_.showStatus(text("当前任务正在运行，暂无法替换整个工作区。"), 0);
+                return false;
+            }
             QString error;
             if (!callbacks_.loadWorkspaceFile || !callbacks_.loadWorkspaceFile(path, &error)) {
                 if (callbacks_.showStatus) callbacks_.showStatus(text("无法从启动参数载入工作区：") + error, 0);
@@ -248,27 +304,47 @@ bool WindowDropRouter::openStartupArguments(const QStringList& arguments) const
             if (callbacks_.showStatus) callbacks_.showStatus(text("已从启动参数恢复完整工作区：") + path, 10000);
             return true;
         }
-        if (!path.endsWith(QStringLiteral(".bfcsession"), Qt::CaseInsensitive)) {
-            if (callbacks_.showStatus) {
-                callbacks_.showStatus(text("启动参数需要一个 .bfcworkspace 工作区、一个 .bfcsession 会话，或两个/三个本地文件/文件夹。"), 0);
+        if (path.endsWith(QStringLiteral(".bfcsession"), Qt::CaseInsensitive)) {
+            QString error;
+            if (!callbacks_.loadSessionFile || !callbacks_.loadSessionFile(path, &error)) {
+                if (callbacks_.showStatus) callbacks_.showStatus(text("无法从启动参数载入会话：") + error, 0);
+                return false;
             }
-            return false;
+            if (callbacks_.showStatus) callbacks_.showStatus(text("已从启动参数载入会话：") + path, 10000);
+            return true;
         }
-        QString error;
-        if (!callbacks_.loadSessionFile || !callbacks_.loadSessionFile(path, &error)) {
-            if (callbacks_.showStatus) callbacks_.showStatus(text("无法从启动参数载入会话：") + error, 0);
-            return false;
+        const QFileInfo singleInfo(path);
+        if (singleInfo.exists() && (singleInfo.isFile() || singleInfo.isDir())) {
+            openDroppedPath(path, false);
+            if (callbacks_.showStatus) {
+                callbacks_.showStatus(
+                    singleInfo.isDir()
+                        ? text("已载入左侧文件夹：%1，请拖入或选择右侧文件夹开始对比。").arg(path)
+                        : text("已载入左侧文件：%1，可粘贴剪贴板或拖入右侧文件开始对比。").arg(path),
+                    8000);
+            }
+            return true;
         }
-        if (callbacks_.showStatus) callbacks_.showStatus(text("已从启动参数载入会话：") + path, 10000);
-        return true;
+        if (callbacks_.showStatus) {
+            callbacks_.showStatus(text("启动参数指向的路径不存在，请传入有效的本地文件、文件夹、会话或工作区文件。"), 0);
+        }
+        return false;
     }
     if ((arguments.size() == 4 || arguments.size() == 5)
         && arguments.at(0) == QLatin1String("--merge")) {
         return openLocalPaths(arguments.mid(1), text("启动参数"));
     }
+    QStringList svnPair;
+    if (tryExtractSvnDiffPaths(arguments, &svnPair)) {
+        return openLocalPaths(svnPair, text("SVN 对比"));
+    }
+    QStringList svnMerge;
+    if (tryExtractSvnMergePaths(arguments, &svnMerge)) {
+        return openLocalPaths(svnMerge, text("SVN 合并"));
+    }
     if (arguments.size() != 2 && arguments.size() != 3) {
         if (callbacks_.showStatus) {
-            callbacks_.showStatus(text("启动参数只支持一个 .bfcworkspace、一个 .bfcsession，或两个/三个本地文件/文件夹。"), 0);
+            callbacks_.showStatus(text("启动参数只支持本地文件/文件夹、.bfcsession 会话、.bfcworkspace 工作区或 Git/SVN 外部工具参数。"), 0);
         }
         return false;
     }
@@ -338,9 +414,18 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
     }
 
     if (leftInfo.isDir() && rightInfo.isDir()) {
-        if (callbacks_.showFolderCompare) callbacks_.showFolderCompare();
         QWidget* cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
         auto* folder = contractOf(cur);
+        const bool canReuseCurrent = folder && dynamic_cast<IFolderChildHost*>(cur) && !folder->rejectBusyDrop();
+        if (!canReuseCurrent) {
+            if (callbacks_.openSession) {
+                callbacks_.openSession(workflowid::id(workflowid::kFolder));
+            } else if (callbacks_.showFolderCompare) {
+                callbacks_.showFolderCompare();
+            }
+            cur = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
+            folder = contractOf(cur);
+        }
         if (!folder || !dynamic_cast<IFolderChildHost*>(cur) || folder->rejectBusyDrop()) {
             return false;
         }

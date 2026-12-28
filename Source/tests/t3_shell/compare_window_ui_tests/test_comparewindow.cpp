@@ -667,7 +667,10 @@ void WindowTests::startupRestore()
             QStringLiteral("startup_session.png"))));
     }
 
-    QVERIFY(!window.openStartupArguments(QStringList() << leftFile));
+    // v8.0.1 Batch 2: existing single local file opens directly into left pane (VS Code tasks.json support);
+    // nonexistent single path or mismatched/unsupported multi-arg counts remain rejected.
+    QVERIFY(!window.openStartupArguments(QStringList() << directory.filePath(QStringLiteral("missing_single.txt"))));
+    QVERIFY(window.openStartupArguments(QStringList() << leftFile));
     QVERIFY(!window.openStartupArguments(QStringList() << leftFile << leftFolder));
     QVERIFY(!window.openStartupArguments(QStringList() << leftFile << rightFile << leftFolder));
     QVERIFY(!window.openStartupArguments(QStringList()
@@ -831,7 +834,11 @@ void WindowTests::startupPage()
     autoState.insert(QStringLiteral("showAllDifferences"), false);
     autoState.insert(QStringLiteral("stopAtMaxDifferences"), true);
     autoState.insert(QStringLiteral("binaryBookmarks"), QJsonArray());
-    settingsstore::writeAutoBinarySessionState(autoState);
+    settingsstore::AutoSessionRecord autoRec;
+    autoRec.workflowId = QStringLiteral("binary");
+    autoRec.title = QString::fromUtf8("上次二进制比较");
+    autoRec.state = autoState;
+    settingsstore::writeAutoSessionRecord(autoRec);
 
     apptheme::setStartupPage(QStringLiteral("binary"));
     CompareWindow recentWindow;
@@ -1402,7 +1409,11 @@ void WindowTests::lightTheme()
         autoState.insert(QStringLiteral("showAllDifferences"), false);
         autoState.insert(QStringLiteral("stopAtMaxDifferences"), false);
         autoState.insert(QStringLiteral("binaryBookmarks"), QJsonArray());
-        settingsstore::writeAutoBinarySessionState(autoState);
+        settingsstore::AutoSessionRecord autoRec;
+        autoRec.workflowId = QStringLiteral("binary");
+        autoRec.title = QString::fromUtf8("上次二进制比较");
+        autoRec.state = autoState;
+        settingsstore::writeAutoSessionRecord(autoRec);
     }
 
     CompareWindow window;

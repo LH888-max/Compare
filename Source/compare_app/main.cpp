@@ -168,13 +168,15 @@ int main(int argc, char* argv[])
     const bool harnessMode = !harnessReadyFile.isEmpty();
 
     const QStringList startupArgs = filterInternalFlags(QCoreApplication::arguments().mid(1));
-    const bool isMergeToolLaunch = !startupArgs.isEmpty()
-        && startupArgs.first() == QLatin1String("--merge");
+    const bool isMergeToolLaunch = (!startupArgs.isEmpty() && startupArgs.first() == QLatin1String("--merge"))
+        || (startupArgs.size() == 5 && !startupArgs.first().startsWith(QLatin1Char('-')));
+    const bool isSvnDiffLaunch = startupArgs.size() >= 6 && startupArgs.contains(QStringLiteral("-L"));
     const bool allowSingleInstance = apptheme::singleInstance()
         && !hasNewWindowOption(argc, argv)
         && !profileStartup
         && !harnessMode
-        && !isMergeToolLaunch;
+        && !isMergeToolLaunch
+        && !isSvnDiffLaunch;
     if (allowSingleInstance) {
         const QString ipcMode = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
             ? QStringLiteral("explorer")
@@ -269,7 +271,11 @@ int main(int argc, char* argv[])
             return;
         }
         if (window.isMinimized()) {
-            window.showNormal();
+            if (window.windowState().testFlag(Qt::WindowMaximized)) {
+                window.showMaximized();
+            } else {
+                window.showNormal();
+            }
         }
         window.raise();
         window.activateWindow();

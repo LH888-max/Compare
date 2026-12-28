@@ -1,6 +1,7 @@
 #ifndef BFC_BINARYCOMPARERUNNER_H
 #define BFC_BINARYCOMPARERUNNER_H
 
+#include "atomicdocumentwriter.h"
 #include "binaryreport.h"
 #include "filecomparer.h"
 
@@ -71,7 +72,8 @@ public:
                                  const std::function<bool()>&,
                                  const std::function<void(qint64, qint64)>&)>& writer,
         const QString& sideName,
-        const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished);
+        const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished,
+        const atomicwriter::FileSnapshot& expectedSnapshot = {});
     void startBuildPatchTask(const QString& leftPath,
                              const QString& rightPath,
                              const QString& outPath);

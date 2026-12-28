@@ -9,6 +9,7 @@
 #include "hexviewwidget.h"
 #include "imagecomparepage.h"
 #include "pairedresultview.h"
+#include "settingsstore.h"
 #include "smoothscroll.h"
 #include "tablecomparepage.h"
 #include "textcomparepage.h"
@@ -22,8 +23,10 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFontMetrics>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -762,6 +765,102 @@ private slots:
         const QStringList ignorePatterns = page.sessionState().options.ignorePatterns;
         QVERIFY2(ignorePatterns.contains(QStringLiteral("v1\\.2")),
                  qPrintable(ignorePatterns.join(QLatin1Char(';'))));
+    }
+
+    void batch2ColumnsThemeExternalArgsAndRecovery()
+    {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString fBase = dir.filePath(QStringLiteral("base.txt"));
+        const QString fLeft = dir.filePath(QStringLiteral("left.txt"));
+        const QString fRight = dir.filePath(QStringLiteral("right.txt"));
+        const QString fOut = dir.filePath(QStringLiteral("merged.txt"));
+        QVERIFY(writeTempFile(fBase, "line1\nline2\n"));
+        QVERIFY(writeTempFile(fLeft, "line1\nleft2\n"));
+        QVERIFY(writeTempFile(fRight, "line1\nright2\n"));
+
+        // 1. Folder compare size & modified-time columns must fit full formatted samples with zero ellipsis
+        {
+            FolderComparePage folderPage;
+            folderPage.resize(1360, 820);
+            folderPage.show();
+            QCoreApplication::processEvents();
+            auto* paired = folderPage.findChild<PairedResultView*>();
+            QVERIFY(paired != nullptr);
+            const QFontMetrics monoFm(apptheme::monoFont(9));
+            const int needSizeW = monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 16;
+            const int needTimeW = monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 16;
+            QVERIFY2(paired->leftView()->columnWidth(2) >= needSizeW,
+                     qPrintable(QStringLiteral("Folder size col %1 < %2").arg(paired->leftView()->columnWidth(2)).arg(needSizeW)));
+            QVERIFY2(paired->leftView()->columnWidth(4) >= needTimeW,
+                     qPrintable(QStringLiteral("Folder time col %1 < %2").arg(paired->leftView()->columnWidth(4)).arg(needTimeW)));
+            QCOMPARE(paired->leftView()->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+        }
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
+        // 2. CompareWindow: Home theme switch budget (<15ms same-lightness, <120ms cross-lightness)
+        CompareWindow window;
+        window.resize(1280, 800);
+        window.show();
+        QCoreApplication::processEvents();
+
+        window.setThemeMode(QStringLiteral("light"));
+        QCoreApplication::processEvents();
+        const int beforeHomeSame = qApp->property("bfcStyleSheetApplyCount").toInt();
+        QElapsedTimer homeSameTimer;
+        homeSameTimer.start();
+        window.setThemeMode(QStringLiteral("light"));
+        const qint64 homeSameMs = homeSameTimer.elapsed();
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), beforeHomeSame);
+        QVERIFY2(homeSameMs < 15, qPrintable(QStringLiteral("Home same-lightness switch took %1 ms").arg(homeSameMs)));
+
+        const int beforeHomeCross = qApp->property("bfcStyleSheetApplyCount").toInt();
+        QElapsedTimer homeCrossTimer;
+        homeCrossTimer.start();
+        window.setThemeMode(QStringLiteral("dark"));
+        const qint64 homeCrossMs = homeCrossTimer.elapsed();
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), beforeHomeCross + 1);
+        QVERIFY2(homeCrossMs < 120, qPrintable(QStringLiteral("Home cross-lightness switch took %1 ms").arg(homeCrossMs)));
+        window.setThemeMode(QStringLiteral("light"));
+
+        // 3. External tool args: VS Code single file, SVN 7-arg diff, SVN 5-arg merge
+        QVERIFY(window.openStartupArguments({fLeft}));
+        QVERIFY(window.openStartupArguments({
+            QStringLiteral("-u"), QStringLiteral("-L"), QStringLiteral("left_label"),
+            QStringLiteral("-L"), QStringLiteral("right_label"), fLeft, fRight
+        }));
+        QVERIFY(window.openStartupArguments({fBase, fRight, fLeft, fOut, fOut}));
+
+        // Multi-tab loaded: same lightness still 0 setStyleSheet & <15ms; cross lightness strictly 1 setStyleSheet
+        window.setThemeMode(QStringLiteral("light"));
+        QCoreApplication::processEvents();
+        const int beforeMultiSame = qApp->property("bfcStyleSheetApplyCount").toInt();
+        QElapsedTimer multiSameTimer;
+        multiSameTimer.start();
+        window.setThemeMode(QStringLiteral("light"));
+        const qint64 multiSameMs = multiSameTimer.elapsed();
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), beforeMultiSame);
+        QVERIFY2(multiSameMs < 15, qPrintable(QStringLiteral("Multi-tab same-lightness switch took %1 ms").arg(multiSameMs)));
+
+        const int beforeMultiCross = qApp->property("bfcStyleSheetApplyCount").toInt();
+        window.setThemeMode(QStringLiteral("dark"));
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), beforeMultiCross + 1);
+        window.setThemeMode(QStringLiteral("light"));
+
+        // 3. Read-only portable config detection
+        const QString prevPortable = settingsstore::portableConfigPath();
+        const QString roIni = dir.filePath(QStringLiteral("readonly_compare.ini"));
+        QVERIFY(writeTempFile(roIni, "[General]\n"));
+        QVERIFY(QFile::setPermissions(roIni, QFileDevice::ReadOwner | QFileDevice::ReadUser));
+        settingsstore::setPortableConfigPath(roIni);
+        QString roReason;
+        QVERIFY(settingsstore::isPortableConfigReadOnly(&roReason));
+        QVERIFY(!roReason.isEmpty());
+        QFile::setPermissions(roIni, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                         | QFileDevice::ReadUser | QFileDevice::WriteUser);
+        QVERIFY(!settingsstore::isPortableConfigReadOnly());
+        settingsstore::setPortableConfigPath(prevPortable);
     }
 };
 

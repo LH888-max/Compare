@@ -790,6 +790,73 @@ private slots:
             QCOMPARE(doc.toPlainText(), raw);
         }
     }
+
+    void testV801ComboPopupSegmentedFocusAndThemeZeroReapply()
+    {
+        // 1. QComboBox popup must not truncate items or show spurious scrollbars/scrollers
+        QWidget host;
+        auto* lay = new QVBoxLayout(&host);
+        auto* combo = new QComboBox(&host);
+        combo->addItems({QStringLiteral("仅用于当前视图"),
+                         QStringLiteral("同时更新为新建此类会话的默认值"),
+                         QStringLiteral("快速比对（大小与修改时间）"),
+                         QStringLiteral("内容规则比对")});
+        lay->addWidget(combo);
+        host.resize(360, 120);
+        host.show();
+        QCoreApplication::processEvents();
+
+        QCOMPARE(qApp->style()->styleHint(QStyle::SH_ComboBox_Popup, nullptr, combo), 0);
+        combo->showPopup();
+        QCoreApplication::processEvents();
+        QAbstractItemView* popupView = combo->view();
+        QVERIFY(popupView != nullptr);
+        QVERIFY(popupView->isVisible());
+        QVERIFY2(!popupView->verticalScrollBar()->isVisible(),
+                 "QComboBox popup with 4 items must not show vertical scrollbar or scroller");
+        const QModelIndex lastIdx = combo->model()->index(combo->count() - 1, 0);
+        const QRect lastRect = popupView->visualRect(lastIdx);
+        QVERIFY2(lastRect.isValid() && lastRect.bottom() <= popupView->viewport()->rect().bottom(),
+                 qPrintable(QStringLiteral("Last combo item truncated: itemBottom=%1 viewportBottom=%2")
+                                .arg(lastRect.bottom()).arg(popupView->viewport()->rect().bottom())));
+        combo->hidePopup();
+
+        // 2. SegmentedGroup buttons must use TabFocus so mouse clicks do not leave dual focus rings
+        auto* seg = new SegmentedGroup(&host);
+        auto* b1 = new QToolButton(seg);
+        b1->setText(QStringLiteral("全部"));
+        b1->setCheckable(true);
+        b1->setChecked(true);
+        auto* b2 = new QToolButton(seg);
+        b2->setText(QStringLiteral("差异"));
+        b2->setCheckable(true);
+        seg->setButtons({b1, b2});
+        lay->addWidget(seg);
+        QCOMPARE(b1->focusPolicy(), Qt::TabFocus);
+        QCOMPARE(b2->focusPolicy(), Qt::TabFocus);
+
+        // 3. PairedResultView must use ScrollPerPixel + Fixed row height
+        PairedResultView paired(&host);
+        QCOMPARE(paired.leftView()->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+        QCOMPARE(paired.rightView()->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+        QCOMPARE(paired.leftView()->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
+
+        // 4. Same-lightness theme mode change must NOT invalidate styleVersion or re-apply QSS
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyThemeToApplication(*qApp, false);
+        const quint64 verBefore = apptheme::styleVersion();
+        const int countBefore = qApp->property("bfcStyleSheetApplyCount").toInt();
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyThemeToApplication(*qApp, false);
+        QCOMPARE(apptheme::styleVersion(), verBefore);
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore);
+        // Cross-lightness change must apply QSS exactly once
+        apptheme::setMode(apptheme::Mode::Dark);
+        apptheme::applyThemeToApplication(*qApp, true);
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore + 1);
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyThemeToApplication(*qApp, false);
+    }
 };
 
 int main(int argc, char** argv)

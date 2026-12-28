@@ -8,6 +8,7 @@
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
+#include "sessionrecoverycontroller.h"
 #include "settingsdialog.h"
 #include "settingsstore.h"
 #include "splitsessionview.h"
@@ -174,44 +175,35 @@ void CompareWindow::updateTabSpinners()
     QVector<int> busyIndices;
     for (int i = 0; i < store_->count() && i < sessionTabs_->count(); ++i) {
         const auto& session = store_->at(i);
-        if (TabSessionStore::taskRunning(session)) {
-            busyIndices.append(i);
-        } else if (busySpinnerSessionIds_.remove(session.sessionId)) {
+        if (TabSessionStore::taskRunning(session)) busyIndices.append(i);
+        else if (busySpinnerSessionIds_.remove(session.sessionId)) {
             sessionTabs_->setTabIcon(i, apptheme::icon(apptheme::workflowIcon(session.workflowId)));
         }
     }
     const bool anyBusy = !busyIndices.isEmpty();
-    auto* busyGate = findChild<workflowux::DelayedBusyController*>(
-        QStringLiteral("bfcTabSpinnerBusyGate"), Qt::FindDirectChildrenOnly);
+    auto* busyGate = findChild<workflowux::DelayedBusyController*>(QStringLiteral("bfcTabSpinnerBusyGate"), Qt::FindDirectChildrenOnly);
     if (!busyGate) {
         busyGate = new workflowux::DelayedBusyController(this, 150);
         busyGate->setObjectName(QStringLiteral("bfcTabSpinnerBusyGate"));
     }
     if (anyBusy && !busyGate->isActive()) {
         QPointer<CompareWindow> self(this);
-        busyGate->start([self](bool visible) {
-            if (self && visible) self->updateTabSpinners();
-        });
+        busyGate->start([self](bool visible) { if (self && visible) self->updateTabSpinners(); });
         return;
     }
-    if (anyBusy && !busyGate->isBusyVisible()) {
-        return;
-    }
-    if (!anyBusy) {
-        busyGate->stop();
-    }
+    if (anyBusy && !busyGate->isBusyVisible()) return;
+    if (!anyBusy) busyGate->stop();
     if (anyBusy) {
         tabSpinnerAngle_ = (tabSpinnerAngle_ + 36) % 360;
         const qreal dpr = devicePixelRatioF();
         QPixmap pm(qRound(14 * dpr), qRound(14 * dpr));
         pm.setDevicePixelRatio(dpr);
         pm.fill(Qt::transparent);
-        {
-            QPainter p(&pm);
-            p.setRenderHint(QPainter::Antialiasing, true);
-            p.setPen(QPen(apptheme::accentColor(apptheme::isDark()), 2.0, Qt::SolidLine, Qt::RoundCap));
-            p.drawArc(QRectF(2.0, 2.0, 10.0, 10.0), -tabSpinnerAngle_ * 16, 250 * 16);
-        }
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(QPen(apptheme::accentColor(apptheme::isDark()), 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(QRectF(2.0, 2.0, 10.0, 10.0), -tabSpinnerAngle_ * 16, 250 * 16);
+        p.end();
         const QIcon spinIcon(pm);
         for (int idx : busyIndices) {
             busySpinnerSessionIds_.insert(store_->at(idx).sessionId);
@@ -273,6 +265,7 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
         settingsstore::writeMainWindowGeometry(saveGeometry());
     }
+    if (recovery_) recovery_->markCleanExit();
     store_->saveAutoSession(workflowStack_);
     QMainWindow::closeEvent(event);
 }
@@ -509,53 +502,28 @@ void CompareWindow::applyPreferencesToVisiblePages()
 
 void CompareWindow::applyStyle()
 {
-    if (applyingStyle_) {
-        return;
-    }
-    struct ApplyGuard {
-        bool& active;
-        explicit ApplyGuard(bool& flag) : active(flag) { active = true; }
-        ~ApplyGuard() { active = false; }
-    } guard(applyingStyle_);
+    if (applyingStyle_) return;
+    applyingStyle_ = true;
+    struct Guard { bool& f; ~Guard() { f = false; } } guard{applyingStyle_};
 
     const bool dark = apptheme::isDark();
     const quint64 ver = apptheme::styleVersion();
-    const bool appAlreadyApplied = qApp
-        && qApp->property("bfcAppliedQssDark").isValid()
+    const bool appReady = qApp && qApp->property("bfcAppliedQssDark").isValid()
         && qApp->property("bfcAppliedQssDark").toBool() == dark
         && qApp->property("bfcAppliedQssVersion").toULongLong() == ver
         && !qApp->styleSheet().isEmpty();
-    if (lastAppliedDark_ == (dark ? 1 : 0)
-        && lastAppliedStyleVersion_ == ver
-        && appAlreadyApplied) {
+    if (lastAppliedDark_ == (dark ? 1 : 0) && lastAppliedStyleVersion_ == ver && appReady) {
         emit themeChanged();
         return;
     }
 
-    struct ScopedUpdatesGuard {
-        QWidget* widget = nullptr;
-        bool prev = true;
-        explicit ScopedUpdatesGuard(QWidget* w) : widget(w), prev(w ? w->updatesEnabled() : true)
-        {
-            if (widget && prev) {
-                widget->setUpdatesEnabled(false);
-            }
-        }
-        ~ScopedUpdatesGuard()
-        {
-            if (widget && prev) {
-                widget->setUpdatesEnabled(true);
-                widget->update();
-            }
-        }
-    } updatesGuard(this);
+    const bool prevUpdates = updatesEnabled();
+    if (prevUpdates) setUpdatesEnabled(false);
+    struct UpdatesRestorer { QWidget* w; bool on; ~UpdatesRestorer() { if (on) { w->setUpdatesEnabled(true); w->update(); } } } ur{this, prevUpdates};
 
     lastAppliedDark_ = dark ? 1 : 0;
     lastAppliedStyleVersion_ = ver;
-    QPixmapCache::clear();
-    if (qApp) {
-        apptheme::applyThemeToApplication(*qApp, dark);
-    }
+    if (qApp) apptheme::applyThemeToApplication(*qApp, dark);
     ensureNativeFrame();
     apptheme::refreshTopLevelFrames(dark);
     if (titleBar_) { titleBar_->setDark(dark); titleBar_->setMaximized(isMaximized()); }
@@ -570,14 +538,10 @@ void CompareWindow::applyStyle()
         sessionTabs_->update();
     }
     applyPreferencesToVisiblePages();
-    if (menuBinder_) menuBinder_->applyPreferences();
     for (QWidget* w : findChildren<QWidget*>()) {
         if (!w->isVisible()) continue;
-        if (w->property("bfcThemeAware").toBool()) {
-            w->update();
-        } else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) {
-            if (iv->viewport()) iv->viewport()->update();
-        }
+        if (w->property("bfcThemeAware").toBool()) w->update();
+        else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) if (iv->viewport()) iv->viewport()->update();
     }
     emit themeChanged();
 }
@@ -630,18 +594,16 @@ bool CompareWindow::openRoutedFiles(const QString& leftPath, const QString& righ
 
 void CompareWindow::openFolderFiles(const QString& leftPath, const QString& rightPath)
 {
-    QWidget* folderWidget = qobject_cast<QWidget*>(sender());
-    if (!FolderChildNavigator::folderHost(folderWidget) && workflowStack_) folderWidget = workflowStack_->currentWidget();
-    auto* folder = FolderChildNavigator::folderHost(folderWidget);
+    QWidget* fw = qobject_cast<QWidget*>(sender());
+    if (!FolderChildNavigator::folderHost(fw) && workflowStack_) fw = workflowStack_->currentWidget();
     QString parentId, relPath;
-    if (folder && folderWidget) {
-        parentId = store_->findSessionIdByPage(folderWidget);
+    if (auto* folder = FolderChildNavigator::folderHost(fw); folder && fw) {
+        parentId = store_->findSessionIdByPage(fw);
         relPath = folder->findChildByPaths(leftPath, rightPath).relPath;
     }
     if (relPath.isEmpty()) relPath = QFileInfo(!leftPath.isEmpty() ? leftPath : rightPath).fileName();
     if (!parentId.isEmpty() && !relPath.isEmpty()) {
-        const int existing = store_->childIndex(parentId, relPath);
-        if (existing >= 0) {
+        if (const int existing = store_->childIndex(parentId, relPath); existing >= 0) {
             activateSession(existing);
             showStatus(text("已切换到已打开的子会话：%1").arg(store_->at(existing).title), 5000);
             return;
@@ -652,24 +614,19 @@ void CompareWindow::openFolderFiles(const QString& leftPath, const QString& righ
 
 void CompareWindow::openFolderAsText(const QString& leftPath, const QString& rightPath)
 {
-    QWidget* folderWidget = qobject_cast<QWidget*>(sender());
-    if (!FolderChildNavigator::folderHost(folderWidget) && workflowStack_) folderWidget = workflowStack_->currentWidget();
-    auto* folder = FolderChildNavigator::folderHost(folderWidget);
+    QWidget* fw = qobject_cast<QWidget*>(sender());
+    if (!FolderChildNavigator::folderHost(fw) && workflowStack_) fw = workflowStack_->currentWidget();
     QString parentId, relPath;
-    if (folder && folderWidget) {
-        parentId = store_->findSessionIdByPage(folderWidget);
+    if (auto* folder = FolderChildNavigator::folderHost(fw); folder && fw) {
+        parentId = store_->findSessionIdByPage(fw);
         relPath = folder->findChildByPaths(leftPath, rightPath).relPath;
     }
     if (relPath.isEmpty()) relPath = QFileInfo(!leftPath.isEmpty() ? leftPath : rightPath).fileName();
     openSession(QStringLiteral("text"));
     auto* wf = workflowContract(workflowStack_->currentWidget());
     if (!wf) return;
-    if (leftPath.isEmpty() != rightPath.isEmpty()) {
-        const bool isRight = leftPath.isEmpty();
-        wf->previewWorkflowSingleSide(isRight, isRight ? rightPath : leftPath);
-    } else {
-        wf->openWorkflowPair(leftPath, rightPath, true);
-    }
+    if (leftPath.isEmpty() != rightPath.isEmpty()) wf->previewWorkflowSingleSide(leftPath.isEmpty(), leftPath.isEmpty() ? rightPath : leftPath);
+    else wf->openWorkflowPair(leftPath, rightPath, true);
     if (!parentId.isEmpty() && childNav_) childNav_->bindChild(store_->activeSessionIndex(), parentId, relPath, leftPath, rightPath);
 }
 

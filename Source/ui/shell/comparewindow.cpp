@@ -10,6 +10,7 @@
 #include "iworkflowpage.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
+#include "sessionrecoverycontroller.h"
 #include "settingsstore.h"
 #include "splitsessionview.h"
 #include "tabsessionstore.h"
@@ -110,7 +111,10 @@ CompareWindow::CompareWindow(QWidget* parent)
     connect(statusRestoreTimer_, &QTimer::timeout, this, &CompareWindow::clearStatus);
 
     connect(store_, &TabSessionStore::homeListsChanged, this, &CompareWindow::homeListsChanged);
-    connect(store_, &TabSessionStore::sessionTabChanged, this, &CompareWindow::updateSessionTab);
+    connect(store_, &TabSessionStore::sessionTabChanged, this, [this](int idx) {
+        updateSessionTab(idx);
+        if (recovery_) recovery_->scheduleSnapshot();
+    });
 
     initSubObjects();
     const bool dark = apptheme::isDark();
@@ -141,13 +145,11 @@ CompareWindow::CompareWindow(QWidget* parent)
     if (QGuiApplication::styleHints()) {
         connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
                 this, [this](Qt::ColorScheme) {
-            if (apptheme::isSyncingColorScheme()) {
+            if (apptheme::isSyncingColorScheme() || apptheme::currentMode() != apptheme::Mode::System) {
                 return;
             }
             apptheme::invalidateSystemDarkCache();
-            if (apptheme::currentMode() == apptheme::Mode::System) {
-                applyStyle();
-            }
+            applyStyle();
         });
     }
 
@@ -175,16 +177,16 @@ CompareWindow::CompareWindow(QWidget* parent)
 
 void CompareWindow::runPostFirstFrameInit()
 {
-    if (postFirstFrameDone_) {
-        return;
-    }
+    if (postFirstFrameDone_) return;
     postFirstFrameDone_ = true;
-    if (menuBinder_) {
-        menuBinder_->ensureMenuIconsLoaded();
-    }
-    if (store_) {
-        store_->prefetchSavedSessionMetaAsync();
-    }
+    if (menuBinder_) menuBinder_->ensureMenuIconsLoaded();
+    if (store_) store_->prefetchSavedSessionMetaAsync();
+    if (recovery_) recovery_->checkStartupAlertsAndRecovery();
+}
+
+bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)
+{
+    return recovery_ && recovery_->tryRestoreRecoveryWorkspace(error);
 }
 
 CompareWindow::~CompareWindow()
@@ -209,6 +211,18 @@ CompareWindow::~CompareWindow()
 
 void CompareWindow::initSubObjects()
 {
+    SessionRecoveryController::Callbacks recCb;
+    recCb.hasSessions = [this]() { return store_ && store_->count() > 0; };
+    recCb.isRestoring = [this]() { return restoringSessionState_; };
+    recCb.buildWorkspace = [this]() {
+        QRect g = isMaximized() ? normalGeometry() : geometry();
+        return store_->buildWorkspace(g.isValid() ? g : geometry(), isMaximized());
+    };
+    recCb.applyWorkspace = [this](const bincompare::CompareWorkspace& ws, QString* e) { return applyWorkspace(ws, e); };
+    recCb.showToast = [this](const QString& m, const QString& a, std::function<void()> fn) { showToast(m, a, std::move(fn)); };
+    recCb.showStatus = [this](const QString& m, int ms) { showStatus(m, ms); };
+    recovery_ = new SessionRecoveryController(std::move(recCb), this);
+
     WindowMenuActionBinder::Callbacks menuCb;
     menuCb.saveSession = [this]() { saveSession(); };
     menuCb.saveSessionAs = [this]() { saveSessionAs(); };
@@ -544,7 +558,10 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     }
     workflowfactory::HostBridge bridge;
     bridge.receiver = this;
-    bridge.onAutoSessionRequested = [this]() { store_->saveAutoSession(workflowStack_); };
+    bridge.onAutoSessionRequested = [this]() {
+        store_->saveAutoSession(workflowStack_);
+        if (recovery_) recovery_->scheduleSnapshot();
+    };
     bridge.onOpenFilesRequested = [this](QWidget*, const QString& l, const QString& r) { openFolderFiles(l, r); };
     bridge.onOpenAsTextRequested = [this](QWidget*, const QString& l, const QString& r) { openFolderAsText(l, r); };
     bridge.onFolderResultsReset = [this](QWidget* senderPage) {

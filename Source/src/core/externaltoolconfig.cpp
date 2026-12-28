@@ -151,7 +151,7 @@ QString escapeJsonString(const QString& raw)
 QString buildGitDiffCommand(const QString& compareExePath)
 {
     const QString exe = escapePosixDoubleQuoted(normalizeCompareExePath(compareExePath));
-    return QStringLiteral("\"%1\" \"$LOCAL\" \"$REMOTE\"").arg(exe);
+    return QStringLiteral("\"%1\" --new-window \"$LOCAL\" \"$REMOTE\"").arg(exe);
 }
 
 QString buildGitMergeCommand(const QString& compareExePath)
@@ -294,7 +294,7 @@ QString gitConfigSnippet(const QString& compareExePath)
                "[difftool]\n"
                "    prompt = false\n"
                "[difftool \"compare\"]\n"
-               "    cmd = \"%1\" \"$LOCAL\" \"$REMOTE\"\n"
+               "    cmd = \"%1\" --new-window \"$LOCAL\" \"$REMOTE\"\n"
                "\n"
                "[merge]\n"
                "    tool = compare\n"

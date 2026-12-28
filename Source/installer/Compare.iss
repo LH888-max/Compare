@@ -88,7 +88,8 @@ Type: files; Name: "{app}\Compare.exe"
 
 [Files]
 Source: "{#MyRuntimeDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyRuntimeDir}\CompareShellExt.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Excludes: "CompareShellExt.dll"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Compare"; Filename: "{app}\Compare.exe"
@@ -306,15 +307,50 @@ begin
   Result := S;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if CurStep = ssInstall then
+  Result := '';
+  if DetectedExisting then
   begin
-    if DetectedExisting then
+    if not WizardSilent then
+      WizardForm.StatusLabel.Caption := '正在卸载旧版本 Compare ' + ExistingVer + '，请稍候...';
+    if not UninstallAllExisting then
     begin
-      if not WizardSilent then
-        WizardForm.StatusLabel.Caption := '正在卸载旧版本 Compare ' + ExistingVer + '，请稍候...';
-      UninstallAllExisting;
+      Result := '未能完成旧版本 Compare ' + ExistingVer + ' 的卸载。为避免新旧版本双副本共存，本次安装已安全中止。请以管理员身份重试，或先手动卸载旧版本后再安装。';
     end;
+  end;
+end;
+
+procedure CleanupExplorerIntegrationOnUninstall;
+var
+  ResultCode: Integer;
+begin
+  ; 卸载当前用户 Sparse MSIX 顶层右键包（如有）
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+       '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-AppxPackage -Name ''LiHao.Compare.ShellExtension'' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  ; 同步清理当前用户（HKCU）右键菜单注册表，避免管理员模式卸载后残留用户态菜单
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.ModernMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.ModernMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\Compare.ModernMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.SelectLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareToLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareSelected');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.SelectLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareToLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareSelected');
+
+  ; 清理右键“选择左侧”暂存路径，避免残留孤立注册表值
+  RegDeleteValue(HKCU, 'Software\LiHao\Compare\explorer', 'selectedLeftPath');
+  RegDeleteValue(HKCU, 'Software\LiHao\Compare', 'explorer\selectedLeftPath');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    CleanupExplorerIntegrationOnUninstall;
   end;
 end;

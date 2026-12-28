@@ -391,9 +391,9 @@ int main(int argc, char* argv[])
         const QString fakeExe = QStringLiteral("D:/Tools/Compare/Compare.exe");
         const QString gitSnip = externaltoolconfig::gitConfigSnippet(fakeExe);
         require(!gitSnip.contains(QStringLiteral("--text-compare"))
-                    && gitSnip.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                    && gitSnip.contains(QStringLiteral("--new-window \"$LOCAL\" \"$REMOTE\""))
                     && gitSnip.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
-                "git snippet should launch GUI diff and --merge with $MERGED");
+                "git snippet should launch GUI diff with --new-window and --merge with $MERGED");
         require(externaltoolconfig::vsCodeSettingsSnippet(fakeExe).contains(fakeExe),
                 "vscode snippet should contain exe path");
         require(externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("diff-cmd")),
@@ -417,9 +417,9 @@ int main(int argc, char* argv[])
             require(afterSt.compareConfiguredAsDiff && afterSt.compareConfiguredAsMerge,
                     "inspectGitIntegration should report both diff and merge configured");
             require(!afterSt.currentDiffCmd.contains(QStringLiteral("--text-compare"))
-                        && afterSt.currentDiffCmd.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                        && afterSt.currentDiffCmd.contains(QStringLiteral("--new-window \"$LOCAL\" \"$REMOTE\""))
                         && afterSt.currentMergeCmd.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
-                    "configured git commands should launch GUI diff and --merge");
+                    "configured git commands should launch GUI diff with --new-window and --merge");
             require(externaltoolconfig::removeGitIntegration(
                         &cfgErr, QStringLiteral("git"), isolatedGitCfg),
                     "removeGitIntegration should succeed");

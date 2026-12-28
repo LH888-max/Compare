@@ -2,6 +2,7 @@
 
 #include "winhandle.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -170,6 +171,26 @@ QString lastInstalledDumpDirectory()
 #else
     return QString();
 #endif
+}
+
+QString latestCrashDumpPath(qint64 newerThanMs)
+{
+    const QDir dir(dumpDirectory());
+    if (!dir.exists()) {
+        return QString();
+    }
+    const QFileInfoList dumps = dir.entryInfoList(
+        {QStringLiteral("*.dmp")}, QDir::Files, QDir::Time);
+    for (const QFileInfo& info : dumps) {
+        if (info.size() <= 0) {
+            continue;
+        }
+        if (newerThanMs > 0 && info.lastModified().toMSecsSinceEpoch() < newerThanMs) {
+            continue;
+        }
+        return QDir::toNativeSeparators(info.absoluteFilePath());
+    }
+    return QString();
 }
 
 void installUnhandledExceptionFilter(const QString& customDir)

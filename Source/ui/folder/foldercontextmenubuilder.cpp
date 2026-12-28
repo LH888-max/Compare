@@ -5,6 +5,7 @@
 #include "foldertreecontroller.h"
 #include "pairedresultview.h"
 #include "winhandle.h"
+#include "workflowux.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -212,8 +213,7 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
         revealAct->setEnabled(!revealDir.isEmpty() && QFileInfo::exists(revealDir));
         connect(revealAct, &QAction::triggered, this, [revealDir]() {
-            QProcess::startDetached(QStringLiteral("explorer.exe"),
-                                    {QDir::toNativeSeparators(revealDir)});
+            workflowux::revealInExplorer(revealDir);
         });
         return;
     }
@@ -381,8 +381,7 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
     QAction* revealAct = menu.addAction(text("在资源管理器中显示"));
     revealAct->setEnabled(!revealPath.isEmpty() && !isVirtualPath(revealPath));
     connect(revealAct, &QAction::triggered, this, [revealPath]() {
-        QProcess::startDetached(QStringLiteral("explorer.exe"),
-                                {QStringLiteral("/select,") + QDir::toNativeSeparators(revealPath)});
+        workflowux::revealInExplorer(revealPath);
     });
 }
 

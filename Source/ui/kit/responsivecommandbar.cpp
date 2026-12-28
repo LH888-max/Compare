@@ -45,6 +45,7 @@ ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* p
       hasExplicitStretch_(false)
 {
     setObjectName(objectName);
+    setProperty("sessionSection", QStringLiteral("commandBar"));
     layout_->setContentsMargins(0, 0, 0, 0);
     layout_->setSpacing(3);
     overflowButton_->setObjectName(objectName + QStringLiteral("Overflow"));

@@ -314,6 +314,8 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 env.insert(QStringLiteral("BFC_EXT_EXE"), exePath);
                 proc.setProcessEnvironment(env);
                 const QString runner = QStringLiteral(
+                    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+                    "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
                     "$code = (Get-Content -LiteralPath $env:BFC_EXT_SCRIPT -Raw -Encoding UTF8) "
                     "-replace '(?m)^\\s*#Requires\\s+-Version\\s+7\\.0\\s*$', ''; "
                     "$p = @{ Action = $env:BFC_EXT_ACTION; Mode = $env:BFC_EXT_MODE }; "
@@ -350,8 +352,16 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 res.ok = false;
                 return res;
             }
-            const QString stdOut = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-            const QString stdErr = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+            const auto decodeProcessText = [](const QByteArray& raw) -> QString {
+                if (raw.isEmpty()) return QString();
+                const QString utf8 = QString::fromUtf8(raw);
+                if (!utf8.contains(QChar(0xFFFD))) {
+                    return utf8.trimmed();
+                }
+                return QString::fromLocal8Bit(raw).trimmed();
+            };
+            const QString stdOut = decodeProcessText(proc.readAllStandardOutput());
+            const QString stdErr = decodeProcessText(proc.readAllStandardError());
             res.ok = (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0);
             *outMsg = res.ok
                 ? (!stdOut.isEmpty() ? stdOut : text("资源管理器右键菜单配置已完成。"))
