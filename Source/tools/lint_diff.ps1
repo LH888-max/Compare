@@ -182,12 +182,13 @@ if ($RunClangTidy -and $tuFiles.Count -gt 0) {
     Write-Output "CLANG_TIDY_DIFF_OK: $($tuFiles.Count) file(s)"
 }
 
-Write-Output "RESULT=LINT_DIFF_OK; changedFiles=$($Files.Count); cppFiles=$($cppFiles.Count); qmlFiles=$($qmlFiles.Count)"
-
 # 8. Performance & UX hot-path ledger check (<0.5s) when Source/ files changed
 $perfScript = Join-Path $PSScriptRoot 'audit_perf_hotpaths.py'
 $perfLedger = Join-Path $sourceDir 'cmake\inventory\PERF_UX_LEDGER.json'
-if ($cppFiles.Count -gt 0 -and (Test-Path -LiteralPath $perfScript -PathType Leaf) -and (Test-Path -LiteralPath $perfLedger -PathType Leaf)) {
+$shouldRunPerfAudit = ($cppFiles.Count -gt 0) `
+    -or ($Files -contains 'Source/tools/audit_perf_hotpaths.py') `
+    -or ($Files -contains 'Source/cmake/inventory/PERF_UX_LEDGER.json')
+if ($shouldRunPerfAudit -and (Test-Path -LiteralPath $perfScript -PathType Leaf) -and (Test-Path -LiteralPath $perfLedger -PathType Leaf)) {
     $pyCmd = Get-Command python -ErrorAction SilentlyContinue
     if (-not $pyCmd) { $pyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
     if ($pyCmd) {
@@ -195,3 +196,57 @@ if ($cppFiles.Count -gt 0 -and (Test-Path -LiteralPath $perfScript -PathType Lea
         if ($LASTEXITCODE -ne 0) { throw "性能与交互热路径静态门禁失败（请运行 audit_perf_hotpaths.py 查看详情）" }
     }
 }
+
+# 9. Local Markdown dead-link check on changed .md files
+$mdFiles = @($Files | Where-Object { $_ -like '*.md' })
+if ($mdFiles.Count -gt 0) {
+    $deadLinks = [System.Collections.Generic.List[string]]::new()
+    $linkRegex = [regex]'\[[^\]]*\]\(([^)]+)\)'
+    foreach ($mf in $mdFiles) {
+        $fullMd = Join-Path $repoRoot $mf
+        if (-not (Test-Path -LiteralPath $fullMd -PathType Leaf)) { continue }
+        $mdDir = Split-Path -Parent $fullMd
+        $lines = [System.IO.File]::ReadAllLines($fullMd)
+        $inFence = $false
+        $lineNo = 0
+        foreach ($rawLine in $lines) {
+            $lineNo++
+            if ($rawLine -match '^\s*`{3,}') {
+                $inFence = -not $inFence
+                continue
+            }
+            if ($inFence) { continue }
+            $scrubbed = [regex]::Replace($rawLine, '`[^`]*`', '')
+            foreach ($m in $linkRegex.Matches($scrubbed)) {
+                $target = $m.Groups[1].Value.Trim()
+                if ($target.StartsWith('<') -and $target.EndsWith('>') -and $target.Length -gt 2) {
+                    $target = $target.Substring(1, $target.Length - 2).Trim()
+                }
+                if ($target -match '^(\S+)\s+["'']') {
+                    $target = $Matches[1]
+                }
+                if ([string]::IsNullOrWhiteSpace($target)) { continue }
+                if ($target.StartsWith('#')) { continue }
+                if ($target -match '^(?i)(https?|mailto|file|conversation|ftp|tel):') { continue }
+                if ($target -match '[<>{}\*]') { continue }
+                $pathPart = ($target -split '[#?]')[0].Trim()
+                if ([string]::IsNullOrWhiteSpace($pathPart)) { continue }
+                try { $pathPart = [System.Uri]::UnescapeDataString($pathPart) } catch { }
+                $resolved = if ($pathPart.StartsWith('/')) {
+                    Join-Path $repoRoot $pathPart.TrimStart('/')
+                } else {
+                    Join-Path $mdDir $pathPart
+                }
+                if (-not (Test-Path -LiteralPath $resolved)) {
+                    $deadLinks.Add("${mf}:${lineNo} 本地 Markdown 死链 -> $target")
+                }
+            }
+        }
+    }
+    if ($deadLinks.Count -gt 0) {
+        throw ("本地 Markdown 死链检查失败：`n  - " + ($deadLinks -join "`n  - "))
+    }
+    Write-Output "MARKDOWN_LINKS_OK: $($mdFiles.Count) file(s)"
+}
+
+Write-Output "RESULT=LINT_DIFF_OK; changedFiles=$($Files.Count); cppFiles=$($cppFiles.Count); qmlFiles=$($qmlFiles.Count); mdFiles=$($mdFiles.Count)"

@@ -1,3 +1,4 @@
+#include "appidentity.h"
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "bfc_ui_test_support.h"
@@ -751,7 +752,7 @@ private slots:
 
         QProcess proc;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert(QStringLiteral("BFC_PORTABLE_CONFIG_FILE"), emptyIni);
+        env.insert(QString::fromLatin1(appidentity::kPortableConfigEnvVar), emptyIni);
         const QString platform = QGuiApplication::platformName();
         if (!platform.isEmpty()) {
             env.insert(QStringLiteral("QT_QPA_PLATFORM"), platform);
