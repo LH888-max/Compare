@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 7.11.0.0 LANGUAGES C CXX RC)
+project(Compare VERSION 8.0.0.0 LANGUAGES C CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -426,11 +426,17 @@ add_library(bfc_algo_core STATIC
     src/archive/archiveextract.h
     src/archive/archivewriter.cpp
     src/archive/archivewriter.h
+    src/archive/archivewriter_internal.h
     src/archive/archivewriter_tar.cpp
+    src/archive/archivewriter_zip64.cpp
     src/binary/binarypatch.cpp
     src/binary/binarypatch.h
+    src/binary/binarypatch_build.cpp
+    src/binary/binarypatch_internal.h
     src/binary/filecomparer.cpp
     src/binary/filecomparer.h
+    src/binary/filecomparer_internal.h
+    src/binary/filecomparer_resync.cpp
     src/binary/filereplacer.cpp
     src/binary/filereplacer.h
     src/binary/filesearcher.cpp
@@ -440,6 +446,7 @@ add_library(bfc_algo_core STATIC
     src/folder/foldercomparer.cpp
     src/folder/foldercomparer.h
     src/folder/foldercomparer_internal.h
+    src/folder/foldercomparer_pairing.cpp
     src/folder/foldercomparer_parallel.cpp
     src/folder/foldercomparer_stream.cpp
     src/folder/foldercopy.cpp
@@ -466,6 +473,7 @@ add_library(bfc_algo_core STATIC
     src/folder/folderwinfs.h
     src/table/tablecomparer.cpp
     src/table/tablecomparer.h
+    src/table/tablecomparer_detect.cpp
     src/table/tablecomparer_internal.h
     src/table/tablecomparer_reader.cpp
     src/table/tablecomparer_sort.cpp
@@ -474,11 +482,14 @@ add_library(bfc_algo_core STATIC
     src/table/tableedit.cpp
     src/table/tablefixedwidth.cpp
     src/table/tablefixedwidth.h
+    src/table/tabletextarena.cpp
+    src/table/tabletextarena.h
     src/text/document_extractor.cpp
     src/text/document_extractor.h
     src/text/document_extractor_pdf.cpp
     src/text/document_extractor_pdf_layout.cpp
     src/text/document_extractor_pdf_layout.h
+    src/text/document_extractor_pdf_stream.cpp
     src/text/document_extractor_rtf.cpp
     src/text/externalconverter.cpp
     src/text/externalconverter.h
@@ -488,9 +499,16 @@ add_library(bfc_algo_core STATIC
     src/text/linediff.h
     src/text/pagedtextindex.cpp
     src/text/pagedtextindex.h
+    src/text/pagedtextpatch.cpp
+    src/text/pagedtextpatch.h
     src/text/structured_diff.cpp
     src/text/structured_formats.cpp
     src/text/structured_history.cpp
+    src/text/structured_merge.cpp
+    src/text/structured_merge.h
+    src/text/structured_merge_array.cpp
+    src/text/structured_merge_internal.h
+    src/text/structured_merge_output.cpp
     src/text/structured_patch.cpp
     src/text/structured_patch_internal.h
     src/text/structured_patch_json.cpp
@@ -502,6 +520,8 @@ add_library(bfc_algo_core STATIC
     src/text/textalignmap.h
     src/text/textcomparer.cpp
     src/text/textcomparer.h
+    src/text/textcomparer_align.cpp
+    src/text/textcomparer_inline.cpp
     src/text/textcomparer_internal.h
     src/text/textcomparer_reader.cpp
     src/text/textcomparer_structured.cpp
@@ -518,6 +538,8 @@ add_library(bfc_algo_core STATIC
     src/text/textlexer_tables.cpp
     src/text/textmerger.cpp
     src/text/textmerger.h
+    src/text/textmerger_changes.cpp
+    src/text/textmerger_internal.h
     src/text/textmerger_resolve.cpp
     src/text/textmerger_resolve.h
     src/text/textmovedetect.cpp
@@ -543,12 +565,16 @@ add_library(bfc_algo_media STATIC
     src/media/imagecolordiff.h
     src/media/imagecomparer.cpp
     src/media/imagecomparer.h
+    src/media/imagecomparer_internal.h
+    src/media/imagecomparer_page.cpp
     src/media/imagemetadata.cpp
     src/media/imagemetadata.h
     src/media/mediacomparer.cpp
     src/media/mediacomparer.h
     src/media/mediacomparer_internal.h
+    src/media/mediacomparer_mkv.cpp
     src/media/mediacomparer_mp4.cpp
+    src/media/mediacomparer_riff_ogg.cpp
     src/media/mediacover.cpp
     src/media/mediacover.h
     src/platform/imagestream_win.cpp
@@ -564,6 +590,8 @@ target_link_libraries(bfc_algo_media
 add_library(bfc_algo_platform STATIC
     src/platform/executablecomparer.cpp
     src/platform/executablecomparer.h
+    src/platform/executablecomparer_internal.h
+    src/platform/executablecomparer_tables.cpp
     src/platform/peauthenticode.cpp
     src/platform/peauthenticode.h
     src/platform/registrycomparer.cpp
@@ -670,8 +698,10 @@ add_library(bfc_application STATIC
     src/cli/commandline.h
     src/cli/commandline_internal.h
     src/cli/commandline_modes.cpp
+    src/cli/commandline_patch.cpp
     src/cli/commandline_reports.cpp
     src/cli/commandline_specialized_modes.cpp
+    src/cli/commandline_table.cpp
     src/cli/scriptengine.cpp
     src/cli/scriptengine.h
     src/cli/scriptengine_reports.cpp
@@ -744,6 +774,7 @@ add_library(bfc_ui_kit STATIC
     ui/kit/workflowux.cpp
     ui/kit/workflowux.h
     ui/kit/workflowux_helpers.cpp
+    ui/kit/workflowux_shell.cpp
 )
 target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/kit")
 target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -757,15 +788,20 @@ add_library(bfc_ui_binary STATIC
     ui/binary/binary_factory.cpp
     ui/binary/binarycomparepage.cpp
     ui/binary/binarycomparepage.h
+    ui/binary/binarycomparepage_actions.cpp
     ui/binary/binarycomparepage_session.cpp
     ui/binary/binarycomparerunner.cpp
     ui/binary/binarycomparerunner.h
     ui/binary/binarypatchcontroller.cpp
     ui/binary/binarypatchcontroller.h
+    ui/binary/binarypatchcontroller_report.cpp
     ui/binary/binaryreportdialog.cpp
     ui/binary/binaryreportdialog.h
+    ui/binary/binarysessionstate.cpp
+    ui/binary/binarysessionstate.h
     ui/binary/binarywidgets.cpp
     ui/binary/binarywidgets.h
+    ui/binary/binarywidgets_state.cpp
     ui/binary/hexinspectorbar.cpp
     ui/binary/hexinspectorbar.h
     ui/binary/hexsearchbar.cpp
@@ -774,6 +810,8 @@ add_library(bfc_ui_binary STATIC
     ui/binary/hexviewinteraction.h
     ui/binary/hexviewpainter.cpp
     ui/binary/hexviewpainter.h
+    ui/binary/hexviewpainter_cache.cpp
+    ui/binary/hexviewpainter_internal.h
     ui/binary/hexviewwidget.cpp
     ui/binary/hexviewwidget.h
     ui/binary/hexviewwidget_edit.cpp
@@ -792,8 +830,13 @@ add_library(bfc_ui_text STATIC
     ui/text/externalconverterdialog.h
     ui/text/semanticdiffmodel.cpp
     ui/text/semanticdiffmodel.h
+    ui/text/structuredmergemodel.cpp
+    ui/text/structuredmergemodel.h
+    ui/text/structuredmergepanel.cpp
+    ui/text/structuredmergepanel.h
     ui/text/structuredtreepanel.cpp
     ui/text/structuredtreepanel.h
+    ui/text/structuredtreepanel_actions.cpp
     ui/text/text_factory.cpp
     ui/text/textaligncontroller.cpp
     ui/text/textaligncontroller.h
@@ -801,6 +844,7 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparepage.cpp
     ui/text/textcomparepage.h
     ui/text/textcomparepage_editing.cpp
+    ui/text/textcomparepage_run.cpp
     ui/text/textcomparepage_ui.h
     ui/text/textcomparemenubar.cpp
     ui/text/textcomparemenubar.h
@@ -828,10 +872,13 @@ add_library(bfc_ui_text STATIC
     ui/text/textmergepage.cpp
     ui/text/textmergepage.h
     ui/text/textmergepage_conflicts.cpp
+    ui/text/textmergepage_session.cpp
     ui/text/textmergestatecontroller.cpp
     ui/text/textmergestatecontroller.h
+    ui/text/textmergestatecontroller_resolve.cpp
     ui/text/textmergevisualcontroller.cpp
     ui/text/textmergevisualcontroller.h
+    ui/text/textmergevisualcontroller_find.cpp
     ui/text/textmergewidgets.cpp
     ui/text/textmergewidgets.h
     ui/text/textminimapwidget.cpp
@@ -869,6 +916,7 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderbatchrenamedialog.h
     ui/folder/foldercomparepage.cpp
     ui/folder/foldercomparepage.h
+    ui/folder/foldercomparepage_actions.cpp
     ui/folder/foldercomparepage_run.cpp
     ui/folder/foldercomparepage_ui.h
     ui/folder/foldercontextmenubuilder.cpp
@@ -881,6 +929,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/folderresultmodel.h
     ui/folder/foldersessioncodec.cpp
     ui/folder/foldersessioncodec.h
+    ui/folder/foldersessionstate.cpp
+    ui/folder/foldersessionstate.h
     ui/folder/foldersyncpanel.cpp
     ui/folder/foldersyncpanel.h
     ui/folder/foldertouchdialog.cpp
@@ -911,14 +961,19 @@ add_library(bfc_ui_table STATIC
     ui/table/tablegridmodel.h
     ui/table/tablegridview.cpp
     ui/table/tablegridview.h
+    ui/table/tablegridview_interaction.cpp
     ui/table/tablehelpers.cpp
     ui/table/tablehelpers.h
+    ui/table/tablehelpers_ui.cpp
     ui/table/tableoverviewbar.cpp
     ui/table/tableoverviewbar.h
     ui/table/tableresultmodel.cpp
     ui/table/tableresultmodel.h
+    ui/table/tablesessionstate.cpp
+    ui/table/tablesessionstate.h
     ui/table/tablesheetcoordinator.cpp
     ui/table/tablesheetcoordinator.h
+    ui/table/tablesheetcoordinator_rules.cpp
 )
 target_include_directories(bfc_ui_table PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/table")
 target_compile_options(bfc_ui_table PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
@@ -956,12 +1011,15 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/viewers_factory.cpp
     ui/viewers/archivecomparepage.cpp
     ui/viewers/archivecomparepage_extract.cpp
+    ui/viewers/archivecomparepage_run.cpp
     ui/viewers/archivecomparepage_tree.cpp
     ui/viewers/archivecomparepage.h
     ui/viewers/archivecomparepage_model.cpp
     ui/viewers/archivecomparepage_model.h
     ui/viewers/archivepassworddialog.cpp
     ui/viewers/archivepassworddialog.h
+    ui/viewers/archivesessionstate.cpp
+    ui/viewers/archivesessionstate.h
     ui/viewers/archivewriteactions.cpp
     ui/viewers/archivewriteactions.h
     ui/viewers/executablecomparepage.cpp
@@ -991,12 +1049,14 @@ add_library(bfc_shell STATIC
     ui/shell/comparewindow.h
     ui/shell/comparewindow_events.cpp
     ui/shell/comparewindow_sessions.cpp
+    ui/shell/comparewindow_tabs.cpp
     ui/shell/folderchildnavigator.cpp
     ui/shell/folderchildnavigator.h
     ui/shell/homedropzone.cpp
     ui/shell/homedropzone.h
     ui/shell/homepagewidget.cpp
     ui/shell/homepagewidget.h
+    ui/shell/homepagewidget_sessions.cpp
     ui/shell/homesessiondetailcard.cpp
     ui/shell/homesessiondetailcard.h
     ui/shell/homesessionrail.cpp
@@ -1398,6 +1458,10 @@ add_bfc_test(tests/t1_core/text_align_tests test_textalignmap textalignmap bfc_a
 add_bfc_test(tests/t1_core/text_patch_tests test_textpatch textpatch bfc_algo_core)
 add_bfc_test(tests/t1_core/text_tests test_textcomparer textcomparer bfc_algo_core)
 add_bfc_test(tests/t1_core/text_tests test_textincrementaldiff textincrementaldiff bfc_algo_core)
+add_bfc_test(tests/t1_core/devil_boundary_tests test_devil_boundaries_core devil_boundaries_core bfc_algo_core)
+if(WIN32)
+    target_link_libraries(test_devil_boundaries_core PRIVATE advapi32)
+endif()
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
 add_bfc_test(tests/t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)
@@ -1534,6 +1598,22 @@ target_include_directories(test_shell_e2e PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+
+add_bfc_test(tests/t3_shell/devil_boundary_tests test_devil_boundaries_shell devil_boundaries_shell bfc_shell)
+target_sources(test_devil_boundaries_shell PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_devil_boundaries_shell PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+if(WIN32)
+    target_link_libraries(test_devil_boundaries_shell PRIVATE psapi user32)
+endif()
+target_include_directories(test_devil_boundaries_shell PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+set_tests_properties(test_devil_boundaries_shell PROPERTIES RUN_SERIAL TRUE COST 140)
 
 add_bfc_test(tests/t3_shell/responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)
 target_sources(test_responsivecommands PRIVATE compare_app/compare_resources.qrc)

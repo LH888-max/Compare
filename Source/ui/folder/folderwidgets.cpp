@@ -664,6 +664,7 @@ void applyToolbarIcons(const LayoutControls& c)
     setCmdIcon(c.collapseButton, apptheme::IconId::CollapseAll);
     setCmdIcon(c.refreshButton, apptheme::IconId::Reload);
     setCmdIcon(c.exportButton, apptheme::IconId::Save);
+    if (c.snapshotButton) setCmdIcon(c.snapshotButton, apptheme::IconId::FolderCompare);
     setCmdIcon(c.copyToLeftButton, apptheme::IconId::CopyLeft);
     setCmdIcon(c.copyToRightButton, apptheme::IconId::CopyRight);
     setCmdIcon(c.syncButton, apptheme::IconId::Sync);
@@ -696,6 +697,7 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.expandButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.collapseButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.refreshButton, ResponsiveCommandBar::WideOnly);
+    if (c.snapshotButton) controls->addButton(c.snapshotButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.exportButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.copyToLeftButton, ResponsiveCommandBar::WideOnly);
     controls->addButton(c.copyToRightButton, ResponsiveCommandBar::WideOnly);
@@ -756,6 +758,7 @@ void applyRunningControls(const LayoutControls& c, bool running, bool hasEntries
         if (button) button->setEnabled(!running && (button == c.filtersButton || button == c.structureButton || hasEntries));
     }
     if (c.exportButton) c.exportButton->setEnabled(!running && hasEntries);
+    if (c.snapshotButton) c.snapshotButton->setEnabled(!running);
     if (c.pauseOperationsButton) c.pauseOperationsButton->setEnabled(running && opRunning);
     if (c.retryOperationsButton) c.retryOperationsButton->setEnabled(false);
     if (c.resumeOperationsButton) c.resumeOperationsButton->setEnabled(false);

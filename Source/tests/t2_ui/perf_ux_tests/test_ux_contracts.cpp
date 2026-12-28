@@ -26,10 +26,12 @@
 #include <QFontMetrics>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QTableView>
 #include <QTableWidget>
@@ -552,6 +554,214 @@ private slots:
         QPushButton btn(QStringLiteral("刷新"));
         workflowux::appendShortcutTooltip(&btn, QKeySequence(Qt::Key_F5));
         QVERIFY(btn.toolTip().contains(QStringLiteral("F5")));
+    }
+
+    void staleCopyZeroReadOnlyArchiveAndRegistryLiveSupport()
+    {
+        CompareWindow window;
+        auto* archiveAct = window.findChild<QAction*>(QStringLiteral("archiveCompareAction"));
+        auto* tableAct = window.findChild<QAction*>(QStringLiteral("tableCompareAction"));
+        auto* registryAct = window.findChild<QAction*>(QStringLiteral("registryCompareAction"));
+        QVERIFY(archiveAct != nullptr && tableAct != nullptr && registryAct != nullptr);
+        QVERIFY2(!archiveAct->toolTip().contains(QString::fromUtf8("只读")),
+                 qPrintable(archiveAct->toolTip()));
+        QVERIFY2(archiveAct->toolTip().contains(QString::fromUtf8("写入")),
+                 qPrintable(archiveAct->toolTip()));
+        QVERIFY2(tableAct->toolTip().contains(QStringLiteral("SQLite")),
+                 qPrintable(tableAct->toolTip()));
+        QVERIFY2(!registryAct->toolTip().contains(QString::fromUtf8("不读取")),
+                 qPrintable(registryAct->toolTip()));
+        QVERIFY2(registryAct->toolTip().contains(QString::fromUtf8("本机注册表")),
+                 qPrintable(registryAct->toolTip()));
+    }
+
+    void folderBc5QuickExcludeExpandDiffOnlySnapshotAndContextMenu()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString d1 = dir.filePath(QStringLiteral("bc5_l"));
+        const QString d2 = dir.filePath(QStringLiteral("bc5_r"));
+        QVERIFY(QDir().mkpath(d1 + QStringLiteral("/same_dir")));
+        QVERIFY(QDir().mkpath(d2 + QStringLiteral("/same_dir")));
+        QVERIFY(QDir().mkpath(d1 + QStringLiteral("/diff_dir/sub")));
+        QVERIFY(QDir().mkpath(d2 + QStringLiteral("/diff_dir/sub")));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/same_dir/ok.txt"), "identical"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/same_dir/ok.txt"), "identical"));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/diff_dir/sub/changed.log"), "v1"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/diff_dir/sub/changed.log"), "v2_longer"));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/diff_dir/sub/extra.tmp"), "left_only"));
+        QVERIFY(writeTempFile(d1 + QStringLiteral("/diff_dir/keep.txt"), "aaa"));
+        QVERIFY(writeTempFile(d2 + QStringLiteral("/diff_dir/keep.txt"), "bbbb"));
+
+        FolderComparePage fpage;
+        fpage.resize(1100, 660);
+        fpage.show();
+        fpage.openWorkflowPair(d1, d2, true);
+        QVERIFY(QTest::qWaitFor([&fpage]() { return !fpage.busy(); }, 5000));
+        QApplication::processEvents();
+
+        // 1. Explicit snapshot toolbar button & 4 actions
+        auto* snapBtn = fpage.findChild<QToolButton*>(QStringLiteral("folderSnapshotButton"));
+        QVERIFY(snapBtn != nullptr && snapBtn->menu() != nullptr);
+        QVERIFY(snapBtn->menu()->findChild<QAction*>(QStringLiteral("folderToolbarSaveLeftSnapshotAction")) != nullptr);
+        QVERIFY(snapBtn->menu()->findChild<QAction*>(QStringLiteral("folderToolbarLoadRightSnapshotAction")) != nullptr);
+
+        // 2. Expand diff directories only: same_dir collapsed (ok.txt hidden), diff_dir/sub expanded
+        const int expandedDiffDirs = fpage.expandDiffDirectoriesOnly();
+        QVERIFY(expandedDiffDirs >= 2);
+        auto* table = fpage.findChild<QTableView*>(QStringLiteral("folderResults"));
+        QVERIFY(table && table->model());
+        auto modelContainsName = [table](const QString& needle) {
+            for (int r = 0; r < table->model()->rowCount(); ++r) {
+                const QString txt = table->model()->data(table->model()->index(r, 1), Qt::DisplayRole).toString();
+                if (txt.contains(needle)) return true;
+            }
+            return false;
+        };
+        QVERIFY2(!modelContainsName(QStringLiteral("ok.txt")), "Identical dir child must be collapsed");
+        QVERIFY2(modelContainsName(QStringLiteral("changed.log")), "Diff dir child must stay expanded");
+
+        // 3. Context menu on a nested file row exposes file/ext/parent-dir quick exclude + expand-diff-dirs
+        int logRow = -1;
+        for (int r = 0; r < table->model()->rowCount(); ++r) {
+            if (table->model()->data(table->model()->index(r, 1), Qt::DisplayRole).toString().contains(QStringLiteral("changed.log"))) {
+                logRow = r;
+                break;
+            }
+        }
+        QVERIFY(logRow >= 0);
+        QMenu ctxMenu;
+        fpage.populateContextMenu(ctxMenu, logRow, 1);
+        QVERIFY(ctxMenu.findChild<QAction*>(QStringLiteral("folderExcludeFileAction")) != nullptr);
+        QVERIFY(ctxMenu.findChild<QAction*>(QStringLiteral("folderExcludeExtAction")) != nullptr);
+        QVERIFY(ctxMenu.findChild<QAction*>(QStringLiteral("folderExcludeParentDirAction")) != nullptr);
+        QVERIFY(ctxMenu.findChild<QAction*>(QStringLiteral("folderExpandDiffDirsAction")) != nullptr);
+
+        // 4. Quick exclude extension & folder immediately filters visible results
+        QVERIFY(fpage.applyQuickExclude(QStringLiteral("*.log")));
+        QVERIFY(!modelContainsName(QStringLiteral("changed.log")));
+        QVERIFY(modelContainsName(QStringLiteral("extra.tmp")));
+        QVERIFY(fpage.applyQuickExclude(QStringLiteral("diff_dir/sub/")));
+        QVERIFY(!modelContainsName(QStringLiteral("extra.tmp")));
+        QVERIFY(modelContainsName(QStringLiteral("keep.txt")));
+
+        // 5. Snapshot comparison disables mutating actions cleanly
+        const QString snapPath = dir.filePath(QStringLiteral("left.bfcsnap"));
+        QString snapErr;
+        QVERIFY2(foldercompare::saveFolderSnapshot(d1, snapPath, foldercompare::FolderCompareOptions{}, &snapErr),
+                 qPrintable(snapErr));
+        fpage.openWorkflowPair(snapPath, d2, true);
+        QVERIFY(QTest::qWaitFor([&fpage]() { return !fpage.busy(); }, 5000));
+        QApplication::processEvents();
+        if (table->model()->rowCount() > 0) table->selectRow(0);
+        QApplication::processEvents();
+        auto* syncBtn = fpage.findChild<QPushButton*>(QStringLiteral("folderSyncButton"));
+        auto* copyRBtn = fpage.findChild<QPushButton*>(QStringLiteral("folderCopyToRightButton"));
+        auto* delLBtn = fpage.findChild<QPushButton*>(QStringLiteral("folderDeleteLeftButton"));
+        QVERIFY(syncBtn && !syncBtn->isEnabled());
+        QVERIFY(copyRBtn && !copyRBtn->isEnabled());
+        QVERIFY(delLBtn && !delLBtn->isEnabled());
+    }
+
+    void tableBc5ColumnHeaderKeyToggleToleranceAndReset()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = dir.filePath(QStringLiteral("tol_a.csv"));
+        const QString b = dir.filePath(QStringLiteral("tol_b.csv"));
+        QVERIFY(writeTempFile(a, "id,price,note\n1,10.00,same\n2,20.00,alpha\n"));
+        QVERIFY(writeTempFile(b, "id,price,note\n1,10.04,same\n2,20.00,beta\n"));
+
+        TableComparePage page(a, b);
+        page.resize(1000, 620);
+        page.show();
+        page.runCompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
+        QApplication::processEvents();
+
+        // Key column set & clear roundtrip
+        QVERIFY(page.setPrimaryKeyColumn(0, false));
+        auto* keySpin = page.findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
+        QVERIFY(keySpin != nullptr);
+        QCOMPARE(keySpin->value(), 1);
+        QVERIFY(page.clearPrimaryKeyColumn(false));
+        QCOMPARE(keySpin->value(), 0);
+
+        // Per-column numeric tolerance absorbs 10.00 vs 10.04 on column 1
+        QVERIFY(page.setColumnNumericTolerance(1, 0.05, true));
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
+        QApplication::processEvents();
+        auto* rulesEdit = page.findChild<QLineEdit*>(QStringLiteral("tableColumnRules"));
+        QVERIFY(rulesEdit && rulesEdit->text().contains(QStringLiteral("2:number:0.05")));
+        const QJsonObject stAfterTol = page.sessionState();
+        QVERIFY(stAfterTol.value(QStringLiteral("tableColumnRules")).toString().contains(QStringLiteral("2:number:0.05")));
+
+        // Mark column 2 as unimportant, then reset column 1 rules cleanly
+        QVERIFY(page.setDataColumnUnimportant(2, true, false));
+        QVERIFY(page.resetColumnRules(1, true));
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.busy(); }, 5000));
+        QVERIFY(!rulesEdit->text().contains(QStringLiteral("2:number")));
+    }
+
+    void textBc5MarkSelectionUnimportantAndFindReplaceDiffLinesOnly()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString a = dir.filePath(QStringLiteral("tx_a.txt"));
+        const QString b = dir.filePath(QStringLiteral("tx_b.txt"));
+        QVERIFY(writeTempFile(a, "keep token line1\nold token v1.2\nsame token line3\n"));
+        QVERIFY(writeTempFile(b, "keep token line1\nnew token v1.3\nsame token line3\n"));
+
+        TextComparePage page(a, b);
+        page.resize(1050, 660);
+        page.show();
+        page.recompare();
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 5000));
+        QApplication::processEvents();
+
+        auto* leftEdit = page.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+        auto* findBar = page.findChild<TextFindBar*>(QStringLiteral("textFindBar"));
+        QVERIFY(leftEdit != nullptr && findBar != nullptr);
+        auto* diffOnlyBtn = findBar->findChild<QToolButton*>(QStringLiteral("textFindDiffOnly"));
+        QVERIFY(diffOnlyBtn != nullptr);
+
+        // 1. Find & Replace ONLY in diff lines: line1 and line3 must NOT be touched!
+        findBar->open(true);
+        findBar->setScope(TextFindBar::Scope::LeftOnly);
+        findBar->setNeedle(QStringLiteral("token"));
+        auto* replaceEdit = findBar->findChild<QLineEdit*>(QStringLiteral("textReplaceEdit"));
+        QVERIFY(replaceEdit != nullptr);
+        replaceEdit->setText(QStringLiteral("FIXED"));
+        findBar->setDiffLinesOnly(true);
+        QApplication::processEvents();
+        QTest::qWait(180);
+        auto* findStatus = findBar->findChild<QLabel*>(QStringLiteral("textFindStatus"));
+        QVERIFY(findStatus != nullptr);
+        QVERIFY2(findStatus->text().contains(QStringLiteral("1")),
+                 qPrintable(QStringLiteral("Expected 1 diff-line match, got: ") + findStatus->text()));
+
+        auto* replaceAllBtn = findBar->findChild<QPushButton*>(QStringLiteral("textReplaceAllButton"));
+        QVERIFY(replaceAllBtn != nullptr);
+        replaceAllBtn->click();
+        QApplication::processEvents();
+        const QString afterText = leftEdit->toPlainText();
+        QVERIFY2(afterText.contains(QStringLiteral("keep token line1")), qPrintable(afterText));
+        QVERIFY2(afterText.contains(QStringLiteral("old FIXED v1.2")), qPrintable(afterText));
+        QVERIFY2(afterText.contains(QStringLiteral("same token line3")), qPrintable(afterText));
+        findBar->closeBar();
+
+        // 2. Mark selected text as unimportant difference (escapes regex metachar '.' properly)
+        const int vPos = afterText.indexOf(QStringLiteral("v1.2"));
+        QVERIFY(vPos >= 0);
+        QTextCursor selCur(leftEdit->document());
+        selCur.setPosition(vPos);
+        selCur.setPosition(vPos + 4, QTextCursor::KeepAnchor);
+        leftEdit->setTextCursor(selCur);
+        QVERIFY(page.markSelectionAsUnimportant(false));
+        QVERIFY(QTest::qWaitFor([&page]() { return !page.isComparisonRunning(); }, 5000));
+        const QStringList ignorePatterns = page.sessionState().options.ignorePatterns;
+        QVERIFY2(ignorePatterns.contains(QStringLiteral("v1\\.2")),
+                 qPrintable(ignorePatterns.join(QLatin1Char(';'))));
     }
 };
 

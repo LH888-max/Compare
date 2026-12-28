@@ -104,15 +104,23 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     }
     if (downsampledBanner_) {
         constexpr quint64 kPreviewHintPixelThreshold = 16ull * 1024ull * 1024ull;
+        constexpr quint64 kStreamPixelLimit = 64ull * 1024ull * 1024ull;
         const quint64 pxA = static_cast<quint64>(qMax(0, r.widthA)) * static_cast<quint64>(qMax(0, r.heightA));
         const quint64 pxB = static_cast<quint64>(qMax(0, r.widthB)) * static_cast<quint64>(qMax(0, r.heightB));
+        const bool streamA = pxA > kStreamPixelLimit;
+        const bool streamB = pxB > kStreamPixelLimit;
+        setProperty("imageUltraResLeft", streamA);
+        setProperty("imageUltraResRight", streamB);
         const bool isUltraRes = (pxA > kPreviewHintPixelThreshold) || (pxB > kPreviewHintPixelThreshold);
         downsampledBanner_->setVisible(isUltraRes);
         if (isUltraRes) {
             const double mpMax = static_cast<double>(qMax(pxA, pxB)) / 1000000.0;
             downsampledBanner_->setText(
-                text("超清原图（%1 MP > 16 MP）：画布已自动降采样以保持流畅缩放与低内存，差异像素与统计仍按原始全分辨率精确计算。")
-                    .arg(mpMax, 0, 'f', 1));
+                (streamA || streamB)
+                    ? text("超清流式模式（%1 MP > 64 MP）：全分辨率精确统计已开启，支持 0°/180° 与水平/垂直翻转；单侧 90°/270° 旋转将自动降级保护内存（可用上方工具栏旋转视图）。")
+                          .arg(mpMax, 0, 'f', 1)
+                    : text("超清原图（%1 MP > 16 MP）：画布已自动降采样以保持流畅缩放与低内存，差异像素与统计仍按原始全分辨率精确计算。")
+                          .arg(mpMax, 0, 'f', 1));
         }
     }
     if (regionSummaryLabel_) {
@@ -156,6 +164,41 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
 
 void ImageComparePage::comparisonCanceled() { statusLabel_->setText(text("图像比较已取消。")); }
 void ImageComparePage::comparisonFailed(const QString& err) { statusLabel_->setText(text("图像比较失败：") + err); workflowux::setRetryState(startButton_, text("重新比较"), true); }
+
+void ImageComparePage::triggerSideTransformRecompare()
+{
+    notifyInputsChanged();
+    const bool ultraL = property("imageUltraResLeft").toBool();
+    const bool ultraR = property("imageUltraResRight").toBool();
+    const int degL = leftRotationCombo_ ? leftRotationCombo_->currentData().toInt() : 0;
+    const int degR = rightRotationCombo_ ? rightRotationCombo_->currentData().toInt() : 0;
+    const bool badL = ultraL && (degL == 90 || degL == 270);
+    const bool badR = ultraR && (degR == 90 || degR == 270);
+    if (badL || badR) {
+        if (badL && leftRotationCombo_) {
+            const QSignalBlocker b(leftRotationCombo_);
+            const int prevL = property("imagePrevRotIdxLeft").isValid() ? property("imagePrevRotIdxLeft").toInt() : 0;
+            leftRotationCombo_->setCurrentIndex(qBound(0, prevL, leftRotationCombo_->count() - 1));
+        }
+        if (badR && rightRotationCombo_) {
+            const QSignalBlocker b(rightRotationCombo_);
+            const int prevR = property("imagePrevRotIdxRight").isValid() ? property("imagePrevRotIdxRight").toInt() : 0;
+            rightRotationCombo_->setCurrentIndex(qBound(0, prevR, rightRotationCombo_->count() - 1));
+        }
+        const QString msg = text("超清流式图像（> 64 MP）不支持单侧 90°/270° 像素转置，已自动恢复原旋转角度并保留当前画布（支持 180°/翻转比对，或使用上方视图旋转按钮）。");
+        statusLabel_->setText(msg);
+        if (downsampledBanner_) {
+            downsampledBanner_->setText(msg);
+            downsampledBanner_->setVisible(true);
+        }
+        return;
+    }
+    if (leftRotationCombo_) setProperty("imagePrevRotIdxLeft", leftRotationCombo_->currentIndex());
+    if (rightRotationCombo_) setProperty("imagePrevRotIdxRight", rightRotationCombo_->currentIndex());
+    if (!restoring_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) {
+        startCompare();
+    }
+}
 
 void ImageComparePage::setRunning(bool r)
 {

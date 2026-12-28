@@ -38,20 +38,23 @@ int main(int argc, char* argv[])
     options.sortMemoryBytes = 32ll * 1024ll * 1024ll;
     options.sortTemporaryDirectory = QString::fromUtf8("D:/临时/表格排序");
     options.stopAfterMaxDifferences = false;
+    tablecompare::TableCompareResult result;
+    result.ok = true;
+    result.progress.differencesFound = 3;
+    result.maxDifferencesReached = true;
+    auto* arena = result.ensureArena();
     tablecompare::TableDifference difference;
     difference.kind = tablecompare::Modified;
     difference.rowA = 7;
     difference.rowB = 8;
     difference.offsetA = 5000000000ull;
     difference.offsetB = 6000000000ull;
-    difference.key = QString::fromUtf8("租户,A");
+    difference.keySpan = arena->appendString(QString::fromUtf8("租户,A"));
     difference.changedColumns = QVector<int>() << 2 << 5;
-    difference.previewA = QString::fromUtf8("左,\"旧\"");
-    difference.previewB = QString::fromUtf8("右\n新");
-    tablecompare::TableCompareResult result;
-    result.ok = true;
-    result.progress.differencesFound = 3;
-    result.maxDifferencesReached = true;
+    difference.fieldCountA = 1;
+    difference.fieldCountB = 1;
+    difference.cellsA = arena->appendStrings({QString::fromUtf8("左,\"旧\"")}, tablecompare::kMaxGridColumns);
+    difference.cellsB = arena->appendStrings({QString::fromUtf8("右\n新")}, tablecompare::kMaxGridColumns);
     result.differences.append(difference);
 
     const QString path = directory.filePath(QStringLiteral("table-report.csv"));
@@ -91,7 +94,7 @@ int main(int argc, char* argv[])
                          && content.contains(QString::fromUtf8("租户,A")),
                          "table report should preserve 64-bit offsets and composite keys");
     failures += !require(content.contains(QString::fromUtf8("\"左,\"\"旧\"\"\""))
-                         && normalizedContent.contains(QString::fromUtf8("右\n新")),
+                         && normalizedContent.contains(QString::fromUtf8("右\\n新")),
                          "table report should escape commas, quotes and multiline previews");
 
     const QString invalidPath = directory.filePath(QStringLiteral("missing/report.csv"));
@@ -112,9 +115,11 @@ int main(int argc, char* argv[])
     eqRow.kind = tablecompare::Equal;
     eqRow.rowA = 2;
     eqRow.rowB = 2;
-    eqRow.key = QStringLiteral("k2");
-    eqRow.previewA = QStringLiteral("same");
-    eqRow.previewB = QStringLiteral("same");
+    eqRow.fieldCountA = 1;
+    eqRow.fieldCountB = 1;
+    eqRow.keySpan = arena->appendString(QStringLiteral("k2"));
+    eqRow.cellsA = arena->appendStrings({QStringLiteral("same")}, tablecompare::kMaxGridColumns);
+    eqRow.cellsB = eqRow.cellsA;
     result.equalRows.append(eqRow);
     result.equalRowsFound = 12;
     failures += !require(tablecompare::saveTableReportHtml(

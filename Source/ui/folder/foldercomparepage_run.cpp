@@ -16,6 +16,7 @@
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "settingsstore.h"
+#include "toastwidget.h"
 
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
@@ -478,21 +479,25 @@ void FolderComparePage::updateCopyButtons()
             if (!entry.rightPath.isEmpty()) ++selectedRight;
         }
     }
-    ui_->copyToLeftButton->setEnabled(selectedRight > 0);
-    ui_->copyToRightButton->setEnabled(selectedLeft > 0);
-    ui_->moveToLeftButton->setEnabled(selectedRight > 0);
-    ui_->moveToRightButton->setEnabled(selectedLeft > 0);
-    ui_->deleteLeftButton->setEnabled(selectedLeft > 0);
-    ui_->deleteRightButton->setEnabled(selectedRight > 0);
-    ui_->renameLeftButton->setEnabled(selectedLeft > 0);
-    ui_->renameRightButton->setEnabled(selectedRight > 0);
+    const bool leftIsSnap = foldercompare::isSnapshotPath(leftRoot_);
+    const bool rightIsSnap = foldercompare::isSnapshotPath(rightRoot_);
+    ui_->copyToLeftButton->setEnabled(selectedRight > 0 && !leftIsSnap && !rightIsSnap);
+    ui_->copyToRightButton->setEnabled(selectedLeft > 0 && !leftIsSnap && !rightIsSnap);
+    ui_->moveToLeftButton->setEnabled(selectedRight > 0 && !leftIsSnap && !rightIsSnap);
+    ui_->moveToRightButton->setEnabled(selectedLeft > 0 && !leftIsSnap && !rightIsSnap);
+    ui_->deleteLeftButton->setEnabled(selectedLeft > 0 && !leftIsSnap);
+    ui_->deleteRightButton->setEnabled(selectedRight > 0 && !rightIsSnap);
+    ui_->renameLeftButton->setEnabled(selectedLeft > 0 && !leftIsSnap);
+    ui_->renameRightButton->setEnabled(selectedRight > 0 && !rightIsSnap);
     updateSyncButton();
 }
 
 void FolderComparePage::updateSyncButton()
 {
     bool hasSuggestion = false;
-    if (!busy()) {
+    const bool hasSnapshot = foldercompare::isSnapshotPath(leftRoot_)
+        || foldercompare::isSnapshotPath(rightRoot_);
+    if (!busy() && !hasSnapshot) {
         const auto& entries = tree_->entries();
         for (int i = 0; i < entries.size(); ++i) {
             const foldercompare::EntryStatus status = entries.at(i).status;
@@ -503,6 +508,11 @@ void FolderComparePage::updateSyncButton()
         }
     }
     ui_->syncButton->setEnabled(hasSuggestion);
+    if (hasSnapshot) {
+        ui_->syncButton->setToolTip(text("快照对比模式为只读基线，无法直接同步修改；请切换为两个真实文件夹后再同步。"));
+    } else if (ui_->syncButton->toolTip().startsWith(text("快照对比模式"))) {
+        ui_->syncButton->setToolTip(text("文件夹同步"));
+    }
 }
 
 void FolderComparePage::syncSuggested()
@@ -566,6 +576,39 @@ bool FolderComparePage::applyQuickExclude(const QString& pattern)
         pattern, busy(),
         [this]() { return session_->buildCurrentCompareOptions(); },
         [this]() { updateSyncPreview(); });
+}
+
+int FolderComparePage::expandDiffDirectoriesOnly()
+{
+    if (busy() || !ui_->model) return 0;
+    if (ui_->structureButton && !ui_->structureButton->isChecked()) {
+        ui_->structureButton->setChecked(true);
+    }
+    const int expanded = ui_->model->expandDiffDirectoriesOnly();
+    ui_->pairedResults->refreshNavigation();
+    if (ui_->statusSpine) ui_->statusSpine->update();
+    const QString msg = expanded > 0
+        ? text("已仅展开 %1 个含差异目录（其余完全相同目录已折叠）。").arg(expanded)
+        : text("当前未发现含差异目录，已折叠全部目录。");
+    ui_->statusLabel->setText(msg);
+    ToastWidget::showToast(this, msg);
+    return expanded;
+}
+
+void FolderComparePage::setExpandArchives(bool enabled)
+{
+    if (busy() || !ui_->expandArchivesCheck) return;
+    if (ui_->expandArchivesCheck->isChecked() != enabled) {
+        ui_->expandArchivesCheck->setChecked(enabled);
+        if (canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    }
+}
+
+bool FolderComparePage::expandArchives() const
+{
+    return ui_->expandArchivesCheck && ui_->expandArchivesCheck->isChecked();
 }
 
 bool FolderComparePage::handleCrossSideDrop(int sourceSide, int targetSide, bool moveAction)

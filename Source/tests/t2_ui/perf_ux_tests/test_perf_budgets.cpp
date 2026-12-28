@@ -18,6 +18,7 @@
 #include "tablegridmodel.h"
 #include "tableresultmodel.h"
 #include "pagedtextindex.h"
+#include "pagedtextpatch.h"
 #include "textcomparepage.h"
 #include "textfindbar.h"
 #include "textmergepage.h"
@@ -198,6 +199,7 @@ private slots:
     {
         constexpr int kRows = 50000;
         auto dataset = std::make_shared<TableGridDataset>();
+        dataset->arena = std::make_shared<tablecompare::TableTextArena>();
         dataset->dataColumnCount = 4;
         dataset->headerA = {QStringLiteral("ID"), QStringLiteral("Amount"), QStringLiteral("Date"), QStringLiteral("Note")};
         dataset->headerB = dataset->headerA;
@@ -207,10 +209,19 @@ private slots:
             d.kind = (i % 5 == 0) ? tablecompare::Modified : tablecompare::Equal;
             d.rowA = static_cast<quint64>(i + 1);
             d.rowB = static_cast<quint64>(i + 1);
-            d.key = QString::number(i + 1);
-            d.gridCellsA = {QString::number(i), QStringLiteral("$1,234.56"), QStringLiteral("2026-12-25"), QStringLiteral("alpha text")};
-            d.gridCellsB = {QString::number(i), QStringLiteral("$1,234.99"), QStringLiteral("2026-12-25"), QStringLiteral("beta text")};
-            if (d.kind == tablecompare::Modified) d.changedColumns = {1, 3};
+            d.fieldCountA = 4;
+            d.fieldCountB = 4;
+            d.cellsA = dataset->arena->appendStrings(
+                {QString::number(i), QStringLiteral("$1,234.56"), QStringLiteral("2026-12-25"), QStringLiteral("alpha text")},
+                tablecompare::kMaxGridColumns);
+            if (d.kind == tablecompare::Modified) {
+                d.cellsB = dataset->arena->appendStrings(
+                    {QString::number(i), QStringLiteral("$1,234.99"), QStringLiteral("2026-12-25"), QStringLiteral("beta text")},
+                    tablecompare::kMaxGridColumns);
+                d.changedColumns = {1, 3};
+            } else {
+                d.cellsB = d.cellsA;
+            }
             dataset->differences.append(std::move(d));
         }
         dataset->rebuildRows();
@@ -243,7 +254,7 @@ private slots:
         QVector<tablecompare::TableDifference> diffsCopy = dataset->differences;
         QVector<tablecompare::TableDifference> eqEmpty;
         TableResultModel summaryModel(&diffsCopy, &eqEmpty, nullptr);
-        summaryModel.replaceResults(dataset->differences, eqEmpty, dataset->headerA);
+        summaryModel.replaceResults(dataset->differences, eqEmpty, dataset->headerA, dataset->arena);
         QElapsedTimer sortTimer;
         sortTimer.start();
         summaryModel.sort(0, Qt::AscendingOrder);
@@ -772,6 +783,232 @@ private slots:
         QVERIFY2(totalMs > 0.0 && totalMs < budgetMs,
                  qPrintable(QStringLiteral("Cold-start total_ms=%1 ms exceeded budget %2 ms")
                                 .arg(totalMs).arg(budgetMs)));
+    }
+
+    void tableArena500kCompactMemoryAndFrameBudget()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString leftPath = dir.filePath(QStringLiteral("arena_500k_l.csv"));
+        const QString rightPath = dir.filePath(QStringLiteral("arena_500k_r.csv"));
+        constexpr int kDataRows = 500000;
+
+        {
+            QFile fl(leftPath);
+            QFile fr(rightPath);
+            QVERIFY(fl.open(QIODevice::WriteOnly));
+            QVERIFY(fr.open(QIODevice::WriteOnly));
+            QByteArray bufL;
+            QByteArray bufR;
+            bufL.reserve(256 * 1024);
+            bufR.reserve(256 * 1024);
+            bufL.append("id,dept,region,amount,status,note\n");
+            bufR.append("id,dept,region,amount,status,note\n");
+            for (int i = 1; i <= kDataRows; ++i) {
+                const QByteArray base = QByteArray::number(i) + ",ENG,APAC,1234.56,OK,";
+                bufL.append(base);
+                bufL.append("stable_row\n");
+                bufR.append(base);
+                if (i % 5000 == 0) {
+                    bufR.append("changed_row\n");
+                } else {
+                    bufR.append("stable_row\n");
+                }
+                if (bufL.size() >= 200 * 1024) {
+                    QCOMPARE(fl.write(bufL), qint64(bufL.size()));
+                    QCOMPARE(fr.write(bufR), qint64(bufR.size()));
+                    bufL.clear();
+                    bufR.clear();
+                }
+            }
+            if (!bufL.isEmpty()) {
+                QCOMPARE(fl.write(bufL), qint64(bufL.size()));
+                QCOMPARE(fr.write(bufR), qint64(bufR.size()));
+            }
+        }
+
+        tablecompare::TableCompareOptions opts;
+        opts.hasHeader = true;
+        opts.maxDifferences = 100000;
+        opts.maxEqualRows = static_cast<quint64>(kDataRows);
+        opts.stopAfterMaxDifferences = false;
+
+        QElapsedTimer cmpTimer;
+        cmpTimer.start();
+        const tablecompare::TableCompareResult res = tablecompare::compareTables(leftPath, rightPath, opts);
+        const qint64 cmpMs = cmpTimer.elapsed();
+        QVERIFY2(res.ok, qPrintable(res.error));
+        QCOMPARE(res.differences.size(), kDataRows / 5000);
+        QCOMPARE(res.equalRows.size(), kDataRows - (kDataRows / 5000));
+        QVERIFY(res.arena != nullptr);
+
+        // Old per-row QStringList storage took ~650-900 MiB for 500k x 6 cols;
+        // Compact UTF-8 Arena + deduplicated equal rows must stay well under 160 MiB (75%+ reduction).
+        const quint64 estBytes = res.estimatedMemoryBytes();
+        const double estMiB = static_cast<double>(estBytes) / (1024.0 * 1024.0);
+        std::cout << "[PERF] TableTextArena 500k x 6 CSV: compare=" << cmpMs
+                  << " ms, estMem=" << estMiB << " MiB (arena="
+                  << (static_cast<double>(res.arena->memoryBytes()) / (1024.0 * 1024.0))
+                  << " MiB)" << std::endl;
+        QVERIFY2(estBytes < 160ull * 1024ull * 1024ull,
+                 qPrintable(QStringLiteral("500k table Arena memory exceeded 160 MiB: %1 MiB").arg(estMiB, 0, 'f', 1)));
+
+        // Verify virtualized viewport query (< 3 ms/frame for 40 visible rows x 7 cols = 280 cells)
+        auto dataset = std::make_shared<TableGridDataset>();
+        dataset->arena = res.arena;
+        dataset->differences = res.differences;
+        dataset->equalRows = res.equalRows;
+        dataset->headerA = res.headerA;
+        dataset->headerB = res.headerB;
+        dataset->dataColumnCount = 6;
+        dataset->rebuildRows();
+        TableGridModel gridModel(dataset, false);
+        QCOMPARE(gridModel.rowCount(), kDataRows);
+        QCOMPARE(gridModel.data(gridModel.index(4999, 6), Qt::DisplayRole).toString(),
+                 QStringLiteral("stable_row"));
+        TableGridModel rightModel(dataset, true);
+        QCOMPARE(rightModel.data(rightModel.index(4999, 6), Qt::DisplayRole).toString(),
+                 QStringLiteral("changed_row"));
+
+        QElapsedTimer frameTimer;
+        frameTimer.start();
+        constexpr int kFrames = 30;
+        for (int f = 0; f < kFrames; ++f) {
+            const int baseRow = (f * 15000) % (kDataRows - 40);
+            for (int r = 0; r < 40; ++r) {
+                for (int c = 0; c < 7; ++c) {
+                    const QModelIndex idx = gridModel.index(baseRow + r, c);
+                    (void)gridModel.data(idx, Qt::DisplayRole);
+                    (void)gridModel.data(idx, Qt::TextAlignmentRole);
+                    (void)gridModel.data(idx, Qt::BackgroundRole);
+                }
+            }
+        }
+        const double avgFrameMs = static_cast<double>(frameTimer.nsecsElapsed()) / 1e6 / kFrames;
+        std::cout << "[PERF] TableGridModel 500k Arena viewport avg frame (40x7): "
+                  << avgFrameMs << " ms/frame" << std::endl;
+        QVERIFY2(avgFrameMs < 3.0,
+                 qPrintable(QStringLiteral("500k table viewport frame exceeded 3 ms: %1 ms").arg(avgFrameMs)));
+    }
+
+    void pagedTextPatchAdoptionAndStreamingAtomicSave()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // 1. Large UTF-8 file (>64 MiB combined) patch adoption + undo/redo + streaming save + low patch RAM
+        const QString bigPath = dir.filePath(QStringLiteral("large_patch_target.txt"));
+        constexpr int kLines = 120000;
+        {
+            QFile f(bigPath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QByteArray chunk;
+            chunk.reserve(256 * 1024);
+            for (int i = 1; i <= kLines; ++i) {
+                chunk.append("LINE_");
+                chunk.append(QByteArray::number(i));
+                chunk.append("_PAYLOAD_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789\r\n");
+                if (chunk.size() >= 200 * 1024) {
+                    QCOMPARE(f.write(chunk), qint64(chunk.size()));
+                    chunk.clear();
+                }
+            }
+            if (!chunk.isEmpty()) QCOMPARE(f.write(chunk), qint64(chunk.size()));
+        }
+
+        auto idx = std::make_shared<textwindow::PagedTextIndex>();
+        QString err;
+        QVERIFY2(idx->buildIndex(bigPath, QString(), nullptr, &err), qPrintable(err));
+        QCOMPARE(idx->totalLines(), quint64(kLines));
+
+        atomicwriter::FileSnapshot snap;
+        QVERIFY(atomicwriter::captureSnapshot(bigPath, &snap, &err));
+
+        textwindow::PagedTextPatch patch;
+        patch.reset(idx, snap);
+        QCOMPARE(patch.pieceCount(), 1);
+        QVERIFY(!patch.isDirty());
+
+        // Adopt a 3-line modification in the middle + 2-line insertion near end
+        QVERIFY(patch.replaceLineRange(60000, 3, {
+            QStringLiteral("ADOPTED_MIDDLE_A"),
+            QStringLiteral("ADOPTED_MIDDLE_B")
+        }));
+        QCOMPARE(patch.totalLines(), quint64(kLines - 1));
+        QVERIFY(patch.isDirty());
+        QVERIFY(patch.canUndo());
+        QVERIFY(patch.isLinePatched(60000));
+        QVERIFY(patch.isLinePatched(60001));
+        QVERIFY(!patch.isLinePatched(59999));
+
+        textwindow::PagedLineInfo info;
+        QVERIFY(patch.readLine(60000, &info));
+        QCOMPARE(info.text, QStringLiteral("ADOPTED_MIDDLE_A"));
+        QVERIFY(patch.readLine(60002, &info));
+        QVERIFY(info.text.startsWith(QStringLiteral("LINE_60004_")));
+
+        // Patch memory overhead must stay tiny (< 64 KiB) regardless of file size
+        QVERIFY2(patch.patchMemoryBytes() < 64ull * 1024ull,
+                 qPrintable(QStringLiteral("Patch overhead too high: %1 bytes").arg(patch.patchMemoryBytes())));
+
+        // Undo & redo round-trip
+        QVERIFY(patch.undo());
+        QCOMPARE(patch.totalLines(), quint64(kLines));
+        QVERIFY(!patch.isDirty());
+        QVERIFY(patch.redo());
+        QCOMPARE(patch.totalLines(), quint64(kLines - 1));
+        QVERIFY(patch.isDirty());
+
+        // Streaming atomic save preserving CRLF and UTF-8
+        QElapsedTimer saveTimer;
+        saveTimer.start();
+        atomicwriter::FileSnapshot afterSnap;
+        QVERIFY2(patch.writeAtomically(bigPath, &afterSnap, &err), qPrintable(err));
+        const qint64 saveMs = saveTimer.elapsed();
+        std::cout << "[PERF] PagedTextPatch streaming atomic save (" << kLines
+                  << " lines, CRLF): " << saveMs << " ms, patchMem="
+                  << patch.patchMemoryBytes() << " B" << std::endl;
+        QVERIFY(saveMs < 2000);
+
+        // Verify saved file on disk
+        auto verifyIdx = std::make_shared<textwindow::PagedTextIndex>();
+        QVERIFY2(verifyIdx->buildIndex(bigPath, QString(), nullptr, &err), qPrintable(err));
+        QCOMPARE(verifyIdx->totalLines(), quint64(kLines - 1));
+        QVERIFY(verifyIdx->readLine(60000, &info));
+        QCOMPARE(info.text, QStringLiteral("ADOPTED_MIDDLE_A"));
+        QCOMPARE(info.lineEnding, textwindow::LineEndingCrLf);
+        QVERIFY(verifyIdx->readLine(60001, &info));
+        QCOMPARE(info.text, QStringLiteral("ADOPTED_MIDDLE_B"));
+        QCOMPARE(info.lineEnding, textwindow::LineEndingCrLf);
+        QVERIFY(verifyIdx->readLine(60002, &info));
+        QVERIFY(info.text.startsWith(QStringLiteral("LINE_60004_")));
+        verifyIdx->close();
+
+        // 2. Encoding + BOM preservation (UTF-16 LE BOM + CRLF + Chinese) & external-edit guard
+        const QString u16Path = dir.filePath(QStringLiteral("u16_patch.txt"));
+        const QByteArray u16Raw = textcodec::encodeText(
+            QString::fromUtf8("第一行\r\n第二行旧\r\n第三行\r\n"),
+            textcodec::Encoding::Utf16Le, true, QByteArrayLiteral("\r\n"));
+        QVERIFY(writeTempFile(u16Path, u16Raw));
+        auto u16Idx = std::make_shared<textwindow::PagedTextIndex>();
+        QVERIFY(u16Idx->buildIndex(u16Path, QString(), nullptr, &err));
+        atomicwriter::FileSnapshot u16Snap;
+        QVERIFY(atomicwriter::captureSnapshot(u16Path, &u16Snap, &err));
+        textwindow::PagedTextPatch u16Patch;
+        u16Patch.reset(u16Idx, u16Snap);
+        QVERIFY(u16Patch.replaceLineRange(1, 1, {QString::fromUtf8("第二行已采纳")}));
+        QVERIFY2(u16Patch.writeAtomically(u16Path, nullptr, &err), qPrintable(err));
+        QFile checkU16(u16Path);
+        QVERIFY(checkU16.open(QIODevice::ReadOnly));
+        const QByteArray savedU16 = checkU16.readAll();
+        QVERIFY(savedU16.startsWith(QByteArray("\xFF\xFE", 2)));
+        QString decodedU16;
+        textcodec::Encoding detEnc = textcodec::Encoding::Utf8;
+        bool detBom = false;
+        QVERIFY(textcodec::decodeBytes(savedU16, &decodedU16, &detEnc, &detBom));
+        QCOMPARE(detEnc, textcodec::Encoding::Utf16Le);
+        QVERIFY(detBom);
+        QCOMPARE(decodedU16, QString::fromUtf8("第一行\r\n第二行已采纳\r\n第三行\r\n"));
     }
 };
 

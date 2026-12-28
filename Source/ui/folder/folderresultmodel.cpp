@@ -550,6 +550,39 @@ void FolderResultModel::collapseAll()
     endResetModel();
 }
 
+int FolderResultModel::expandDiffDirectoriesOnly()
+{
+    beginResetModel();
+    collapsedDirectories_.clear();
+    const QSet<QString> allDirs = directoryPaths();
+    QSet<QString> diffDirs;
+    if (entries_) {
+        for (const foldercompare::FolderEntry& entry : std::as_const(*entries_)) {
+            if (entry.status == foldercompare::Equal) continue;
+            if (!matchesEntry(entry)) continue;
+            QString cur = entry.isDirectory
+                ? QDir::fromNativeSeparators(entry.relativePath)
+                : parentDir(entry.relativePath);
+            while (cur.endsWith(QLatin1Char('/'))) cur.chop(1);
+            while (!cur.isEmpty()) {
+                diffDirs.insert(cur);
+                cur = parentDir(cur);
+            }
+        }
+    }
+    int expandedCount = 0;
+    for (const QString& dir : allDirs) {
+        if (diffDirs.contains(dir)) {
+            ++expandedCount;
+        } else {
+            collapsedDirectories_.insert(dir);
+        }
+    }
+    rebuildRows();
+    endResetModel();
+    return expandedCount;
+}
+
 bool FolderResultModel::toggleDirectory(int row)
 {
     if (row < 0 || row >= rows_.size() || !rows_.at(row).directory) {

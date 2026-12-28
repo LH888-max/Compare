@@ -152,7 +152,7 @@ int main(int argc, char* argv[])
     failures += !require(result.ok && result.differences.size() == 1
                          && result.differences.first().kind == tablecompare::LeftOnly
                          && result.differences.first().rowA == 2
-                         && result.differences.first().key == QStringLiteral("A | 1"),
+                         && result.keyText(result.differences.first()) == QStringLiteral("A | 1"),
                          "multiple key columns should disambiguate repeated primary keys and resynchronize");
 
     failures += !require(writeFile(leftPath, QByteArray("id,name,value\n1,A,10\n"))
@@ -164,16 +164,14 @@ int main(int argc, char* argv[])
                          && result.differences.first().changedColumns == (QVector<int>() << 1 << 2)
                          && result.differences.first().fieldCountA == 3
                          && result.differences.first().fieldCountB == 3
-                         && result.differences.first().fieldPreviewColumns
+                         && result.differences.first().previewColumns()
                                 == (QVector<int>() << 0 << 1 << 2)
-                         && result.differences.first().fieldPreviewsA
-                                == (QStringList() << QStringLiteral("1")
-                                                  << QStringLiteral("A")
-                                                  << QStringLiteral("10"))
-                         && result.differences.first().fieldPreviewsB
-                                == (QStringList() << QStringLiteral("1")
-                                                  << QStringLiteral("B")
-                                                  << QStringLiteral("11")),
+                         && result.fieldPreviewText(result.differences.first(), 0, false) == QStringLiteral("1")
+                         && result.fieldPreviewText(result.differences.first(), 1, false) == QStringLiteral("A")
+                         && result.fieldPreviewText(result.differences.first(), 2, false) == QStringLiteral("10")
+                         && result.fieldPreviewText(result.differences.first(), 0, true) == QStringLiteral("1")
+                         && result.fieldPreviewText(result.differences.first(), 1, true) == QStringLiteral("B")
+                         && result.fieldPreviewText(result.differences.first(), 2, true) == QStringLiteral("11"),
                          "modified keyed row should retain bounded previews for exact changed fields");
 
     const QByteArray longLeft(100, 'a');
@@ -187,8 +185,8 @@ int main(int argc, char* argv[])
                          "bounded field preview fixtures should be written");
     result = tablecompare::compareTables(leftPath, rightPath, keyed);
     failures += !require(result.ok && result.differences.size() == 1
-                         && result.differences.first().fieldPreviewColumns.size() == 8
-                         && result.differences.first().fieldPreviewsA.at(1)
+                         && result.differences.first().previewColumns().size() == 8
+                         && result.fieldPreviewText(result.differences.first(), 1, false)
                                 == QString(96, QLatin1Char('a')) + QChar(0x2026),
                          "field previews should retain at most eight columns and 96 characters per value");
 
@@ -199,7 +197,7 @@ int main(int argc, char* argv[])
     failures += !require(result.ok && result.differences.size() == 1
                          && result.differences.first().fieldCountA == 3
                          && result.differences.first().fieldCountB == 2
-                         && result.differences.first().fieldPreviewsB.at(2).isEmpty(),
+                         && result.fieldPreviewText(result.differences.first(), 2, true).isEmpty(),
                          "field previews should preserve the missing-side boundary");
 
     failures += !require(writeFile(leftPath, QByteArray("id,name\n1,  Alpha   BETA \n"))
@@ -356,11 +354,11 @@ int main(int argc, char* argv[])
     result = tablecompare::compareTables(leftPath, rightPath, sortedOptions);
     failures += !require(result.ok && result.differences.size() == 3
                          && result.differences.at(0).kind == tablecompare::Modified
-                         && result.differences.at(0).key == QStringLiteral("1")
+                         && result.keyText(result.differences.at(0)) == QStringLiteral("1")
                          && result.differences.at(1).kind == tablecompare::LeftOnly
-                         && result.differences.at(1).key == QStringLiteral("2")
+                         && result.keyText(result.differences.at(1)) == QStringLiteral("2")
                          && result.differences.at(2).kind == tablecompare::RightOnly
-                         && result.differences.at(2).key == QStringLiteral("4"),
+                         && result.keyText(result.differences.at(2)) == QStringLiteral("4"),
                          "external sorting should report modified and one-sided rows in key order");
 
     failures += !require(writeFile(leftPath, QByteArray("id,value\n2,same\n1,first-left\n1,second-left\n"))
@@ -456,7 +454,7 @@ int main(int argc, char* argv[])
                          "unclosed quote fixtures should be written");
     result = tablecompare::compareTables(leftPath, rightPath, noHeaderOptions());
     failures += !require(result.ok && !result.equal && result.differences.size() == 1
-                             && result.differences.first().previewA.contains(QStringLiteral("unterminated")),
+                             && result.previewText(result.differences.first(), false).contains(QStringLiteral("unterminated")),
                          "unclosed quoted field at EOF should be parsed leniently");
 
     failures += !require(writeFile(leftPath, QByteArray("a,\"ok\"_MOD\n"))
@@ -464,7 +462,7 @@ int main(int argc, char* argv[])
                          "post-quote suffix fixture should be written");
     result = tablecompare::compareTables(leftPath, rightPath, noHeaderOptions());
     failures += !require(result.ok && !result.equal && result.differences.size() == 1
-                             && result.differences.first().previewA.contains(QStringLiteral("ok_MOD")),
+                             && result.previewText(result.differences.first(), false).contains(QStringLiteral("ok_MOD")),
                          "characters after closing quote should be preserved leniently");
 
     failures += !require(writeFile(leftPath, QByteArray("123456789\n"))
@@ -557,8 +555,8 @@ int main(int argc, char* argv[])
                              "GB18030 vs UTF-8 CSV fixtures should be written");
         const auto gbRes = tablecompare::compareTables(leftPath, rightPath);
         failures += !require(gbRes.ok && !gbRes.equal && gbRes.differences.size() == 1
-                                 && gbRes.differences.first().previewA.contains(QString::fromUtf8("旧描述"))
-                                 && gbRes.differences.first().previewB.contains(QString::fromUtf8("新描述")),
+                                 && gbRes.previewText(gbRes.differences.first(), false).contains(QString::fromUtf8("旧描述"))
+                                 && gbRes.previewText(gbRes.differences.first(), true).contains(QString::fromUtf8("新描述")),
                              "GB18030 CSV should decode Chinese cleanly when compared with UTF-8 CSV");
 
         const QByteArray u16Tsv = textcodec::encodeText(
@@ -583,8 +581,8 @@ int main(int argc, char* argv[])
                          "GB18030 vs UTF-8 CSV fixtures should be written");
     result = tablecompare::compareTables(leftPath, rightPath);
     failures += !require(result.ok && !result.equal && result.differences.size() == 1
-                         && result.differences.first().previewA.contains(QString::fromUtf8("旧描述"))
-                         && result.differences.first().previewB.contains(QString::fromUtf8("新描述")),
+                         && result.previewText(result.differences.first(), false).contains(QString::fromUtf8("旧描述"))
+                         && result.previewText(result.differences.first(), true).contains(QString::fromUtf8("新描述")),
                          "GB18030 CSV should compare cleanly against UTF-8 CSV without mojibake");
 
     const QByteArray u16Tsv = textcodec::encodeText(
@@ -636,7 +634,7 @@ int main(int argc, char* argv[])
         const auto mapRes = tablecompare::compareTables(mapLeft, mapRight, mapOpts);
         failures += !require(
             mapRes.ok && !mapRes.equal && mapRes.differences.size() == 1
-                && mapRes.differences.first().key == QStringLiteral("2")
+                && mapRes.keyText(mapRes.differences.first()) == QStringLiteral("2")
                 && mapRes.differences.first().changedColumns.contains(2),
             "V5.9-3 cross-name mapping + per-column Number tolerance + strict Text rule should match row 1 and flag row 2 code");
 
@@ -725,12 +723,13 @@ int main(int argc, char* argv[])
         const auto gRes = tablecompare::compareTables(gridL, gridR, gOpts);
         failures += !require(
             gRes.ok && gRes.differences.size() == 1 && gRes.equalRows.size() == 1
-                && gRes.differences.first().gridCellsA.size() == 6
-                && gRes.differences.first().gridCellsA.at(3) == QStringLiteral("mid1")
-                && gRes.differences.first().gridCellsB.at(5) == QStringLiteral("new")
-                && gRes.equalRows.first().gridCellsA.size() == 6
-                && gRes.equalRows.first().gridCellsA.at(3) == QStringLiteral("m3"),
-            "compareTables should populate full gridCellsA/B for both differences and equalRows");
+                && gRes.differences.first().cellCount(false) == 6
+                && gRes.cellText(gRes.differences.first(), 3, false) == QStringLiteral("mid1")
+                && gRes.cellText(gRes.differences.first(), 5, true) == QStringLiteral("new")
+                && gRes.equalRows.first().cellCount(false) == 6
+                && gRes.cellText(gRes.equalRows.first(), 3, false) == QStringLiteral("m3")
+                && gRes.equalRows.first().cellsA.byteOffset == gRes.equalRows.first().cellsB.byteOffset,
+            "compareTables should populate compact arena cells and deduplicate identical equal rows");
 
         atomicwriter::FileSnapshot staleSnap;
         failures += !require(atomicwriter::captureSnapshot(gbkPath, &staleSnap, &writeErr),
@@ -943,14 +942,14 @@ int main(int argc, char* argv[])
             const auto& row2 = mRes.differences.at(0);
             const auto& row3 = mRes.differences.at(1);
             failures += !require(
-                row2.key == QStringLiteral("2") && row2.kind == tablecompare::Modified
+                mRes.keyText(row2) == QStringLiteral("2") && row2.kind == tablecompare::Modified
                     && row2.isMinor
                     && row2.changedColumns == QVector<int>({2})
-                    && row2.gridCellsA.at(2) == QStringLiteral("10:01")
-                    && row2.gridCellsB.at(2) == QStringLiteral("10:59"),
+                    && mRes.cellText(row2, 2, false) == QStringLiteral("10:01")
+                    && mRes.cellText(row2, 2, true) == QStringLiteral("10:59"),
                 "minor-only row should retain full cell data and mark isMinor=true");
             failures += !require(
-                row3.key == QStringLiteral("3") && row3.kind == tablecompare::Modified
+                mRes.keyText(row3) == QStringLiteral("3") && row3.kind == tablecompare::Modified
                     && !row3.isMinor
                     && row3.changedColumns == QVector<int>({1, 2}),
                 "row with both important and unimportant changes must remain major (isMinor=false)");
@@ -1030,14 +1029,14 @@ int main(int argc, char* argv[])
         for (const auto& d : insRes.differences) {
             if (d.kind == tablecompare::Modified && d.isMinor
                 && d.changedColumns == QVector<int>({4})
-                && d.gridCellsA.value(0) == QStringLiteral("Bob")
-                && d.gridCellsB.value(0) == QStringLiteral("Bob")) {
+                && insRes.cellText(d, 0, false) == QStringLiteral("Bob")
+                && insRes.cellText(d, 0, true) == QStringLiteral("Bob")) {
                 sawBobMod = true;
             } else if (d.kind == tablecompare::LeftOnly
-                       && d.gridCellsA.value(0) == QStringLiteral("DeletedRow")) {
+                       && insRes.cellText(d, 0, false) == QStringLiteral("DeletedRow")) {
                 sawDelLeft = true;
             } else if (d.kind == tablecompare::RightOnly
-                       && d.gridCellsB.value(0) == QStringLiteral("InsertedTop")) {
+                       && insRes.cellText(d, 0, true) == QStringLiteral("InsertedTop")) {
                 sawInsRight = true;
             }
         }

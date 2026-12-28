@@ -226,7 +226,7 @@ int executeTableReport(const QStringList& tokens,
             item.path = QStringLiteral("R%1:R%2").arg(d.rowA).arg(d.rowB);
             item.status = QStringLiteral("different");
             item.severity = QStringLiteral("warning");
-            item.detail = d.previewA + QStringLiteral(" | ") + d.previewB;
+            item.detail = cmp.previewText(d, false) + QStringLiteral(" | ") + cmp.previewText(d, true);
             rep.items.append(item);
         }
         ok = cliautomation::writeStructuredReport(outputTo, fmt, rep, &saveErr);

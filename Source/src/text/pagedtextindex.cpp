@@ -395,6 +395,7 @@ PagedTextIndex::~PagedTextIndex()
 
 void PagedTextIndex::close()
 {
+    std::lock_guard<std::mutex> lock(ioMutex_);
     if (file_.isOpen()) {
         file_.close();
     }
@@ -409,9 +410,38 @@ void PagedTextIndex::close()
     lruCounter_ = 0;
 }
 
+void PagedTextIndex::releaseFileHandle()
+{
+    std::lock_guard<std::mutex> lock(ioMutex_);
+    if (file_.isOpen()) file_.close();
+}
+
+bool PagedTextIndex::reopenFileHandle(QString* errorOut)
+{
+    std::lock_guard<std::mutex> lock(ioMutex_);
+    if (file_.isOpen()) return true;
+    if (filePath_.isEmpty()) {
+        if (errorOut) *errorOut = QString::fromUtf8("分页索引路径为空，无法重新打开。");
+        return false;
+    }
+    if (!bfcplatform::openSharedReadOnlyFile(&file_, filePath_)) {
+        if (errorOut) *errorOut = QString::fromUtf8("无法重新打开源文件：%1").arg(file_.errorString());
+        return false;
+    }
+    ++openCount_;
+    return true;
+}
+
 bool PagedTextIndex::isOpen() const
 {
+    std::lock_guard<std::mutex> lock(ioMutex_);
     return file_.isOpen();
+}
+
+int PagedTextIndex::cachedPageCount() const
+{
+    std::lock_guard<std::mutex> lock(ioMutex_);
+    return static_cast<int>(cache_.size());
 }
 
 bool PagedTextIndex::buildIndex(const QString& path,
@@ -631,38 +661,28 @@ bool PagedTextIndex::decodePageFromFile(QFile& file, quint64 pageIndex, CachedPa
 
 bool PagedTextIndex::readLine(quint64 lineIndex0, PagedLineInfo* out) const
 {
-    if (!out || lineIndex0 >= totalLines_) {
-        return false;
-    }
+    std::lock_guard<std::mutex> lock(ioMutex_);
+    if (!out || lineIndex0 >= totalLines_) return false;
     const quint64 pageIndex = lineIndex0 / kLinesPerPage;
     const quint64 within = lineIndex0 % kLinesPerPage;
     const CachedPage* page = fetchPage(pageIndex);
-    if (!page || within >= static_cast<quint64>(page->lines.size())) {
-        return false;
-    }
+    if (!page || within >= static_cast<quint64>(page->lines.size())) return false;
     *out = page->lines.at(static_cast<qsizetype>(within));
     return true;
 }
 
 quint64 PagedTextIndex::lineForByteOffset(quint64 byteOffset) const
 {
-    if (totalLines_ == 0 || checkpoints_.isEmpty()) {
-        return 0;
-    }
-    if (byteOffset <= bomBytes_) {
-        return 0;
-    }
-    if (byteOffset >= fileSize_) {
-        return totalLines_ - 1;
-    }
+    std::lock_guard<std::mutex> lock(ioMutex_);
+    if (totalLines_ == 0 || checkpoints_.isEmpty()) return 0;
+    if (byteOffset <= bomBytes_) return 0;
+    if (byteOffset >= fileSize_) return totalLines_ - 1;
     const auto it = std::upper_bound(checkpoints_.constBegin(), checkpoints_.constEnd(), byteOffset);
     const quint64 pageIndex = it == checkpoints_.constBegin()
         ? 0
         : static_cast<quint64>(std::distance(checkpoints_.constBegin(), it) - 1);
     const CachedPage* page = fetchPage(pageIndex);
-    if (!page || page->lines.isEmpty()) {
-        return (std::min)(pageIndex * kLinesPerPage, totalLines_ - 1);
-    }
+    if (!page || page->lines.isEmpty()) return (std::min)(pageIndex * kLinesPerPage, totalLines_ - 1);
     const quint64 baseLine = pageIndex * kLinesPerPage;
     for (int i = 0; i < page->lines.size(); ++i) {
         const PagedLineInfo& li = page->lines.at(i);
@@ -702,7 +722,7 @@ QString PagedTextIndex::copyRange(quint64 startLine0,
                                   bool* truncatedOut) const
 {
     if (truncatedOut) *truncatedOut = false;
-    if (totalLines_ == 0 || !file_.isOpen()) return QString();
+    if (totalLines_ == 0 || !isOpen()) return QString();
 
     if (startLine0 > endLine0 || (startLine0 == endLine0 && startCol > endCol)) {
         std::swap(startLine0, endLine0);

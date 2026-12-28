@@ -78,8 +78,12 @@ public:
     Q_INVOKABLE void setIgnoreMinorDifferences(bool ignore);
     bool isIgnoringMinorDifferences() const { return ignoreMinorDifferences_; }
     Q_INVOKABLE bool setPrimaryKeyColumn(int columnIndex, bool triggerRecompare = true);
+    Q_INVOKABLE bool clearPrimaryKeyColumn(bool triggerRecompare = true);
     Q_INVOKABLE bool setAdditionalKeyColumn(int columnIndex, bool enabled, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnRuleType(int columnIndex, int kind, bool triggerRecompare = true);
+    Q_INVOKABLE bool setColumnNumericTolerance(int columnIndex, double tolerance, bool triggerRecompare = true);
+    Q_INVOKABLE bool setColumnDateTimeTolerance(int columnIndex, qint64 seconds, bool triggerRecompare = true);
+    Q_INVOKABLE bool resetColumnRules(int columnIndex, bool triggerRecompare = true);
     Q_INVOKABLE bool selectWorkbookSheet(int index);
     Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
     Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);

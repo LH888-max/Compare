@@ -4,6 +4,7 @@
 #include "foldersyncpanel.h"
 #include "folderwidgets.h"
 #include "pairedresultview.h"
+#include "toastwidget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -601,6 +602,7 @@ bool FolderTreeController::applyQuickExclude(
     const QString msg = text("已排除“%1”，隐藏 %2 项（剩余 %3 项）。")
         .arg(cleaned).arg(hiddenCount).arg(entries_.size());
     if (ui_.statusLabel) ui_.statusLabel->setText(msg);
+    if (ui_.pairedResults) ToastWidget::showToast(ui_.pairedResults, msg);
     if (ui_.logView) {
         ui_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss ")) + msg);
     }

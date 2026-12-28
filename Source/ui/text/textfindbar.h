@@ -36,6 +36,9 @@ public:
     bool caseSensitive() const;
     bool wholeWord() const;
     bool useRegex() const;
+    bool diffLinesOnly() const;
+    void setDiffLinesOnly(bool enabled);
+    void setDiffLinesOnlyVisible(bool visible);
     Scope scope() const;
     void setScope(Scope scope);
     void setCustomScopes(const QVector<QPair<QString, int>>& scopes, int defaultId);
@@ -63,6 +66,7 @@ private:
     QToolButton* caseCheck_;
     QToolButton* wholeWordCheck_;
     QToolButton* regexCheck_;
+    QToolButton* diffOnlyCheck_;
     QLabel* statusLabel_;
     QToolButton* closeButton_;
     QWidget* replaceRow_;

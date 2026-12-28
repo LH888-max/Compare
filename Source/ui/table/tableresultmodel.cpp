@@ -53,18 +53,17 @@ QString columnsText(const QVector<int>& columns, const QStringList& headers)
 }
 
 QString changedFieldsText(const tablecompare::TableDifference& difference,
+                          const tablecompare::TableTextArena* arena,
                           bool left,
                           const QStringList& headers)
 {
     QStringList values;
     const int fieldCount = left ? difference.fieldCountA : difference.fieldCountB;
-    const QStringList& previews = left ? difference.fieldPreviewsA
-                                       : difference.fieldPreviewsB;
+    const int storedCount = difference.cellCount(!left);
     for (int column : difference.changedColumns) {
-        const int position = difference.fieldPreviewColumns.indexOf(column);
         const QString field = column >= fieldCount ? text("<缺失>")
-            : position >= 0 && position < previews.size() ? previews.at(position)
-                                                          : QChar(0x2026);
+            : (column < storedCount && arena ? difference.fieldPreviewText(arena, column, !left)
+                                             : QString(QChar(0x2026)));
         values.append(text("%1 = %2").arg(columnLabel(column, headers), field));
     }
     return values.join(text(" · "));
@@ -277,7 +276,8 @@ const tablecompare::TableDifference* TableResultModel::differenceAtRow(int row) 
 
 void TableResultModel::replaceResults(const QVector<tablecompare::TableDifference>& differences,
                                       const QVector<tablecompare::TableDifference>& equalRows,
-                                      const QStringList& headers)
+                                      const QStringList& headers,
+                                      const std::shared_ptr<tablecompare::TableTextArena>& arena)
 {
     beginResetModel();
     if (differences_) {
@@ -286,6 +286,7 @@ void TableResultModel::replaceResults(const QVector<tablecompare::TableDifferenc
     if (equalRows_) {
         *equalRows_ = equalRows;
     }
+    arena_ = arena;
     headers_ = headers;
     rebuildRows();
     endResetModel();
@@ -301,18 +302,19 @@ bool TableResultModel::matchesSearch(const tablecompare::TableDifference& diff) 
     if (searchText_.isEmpty()) {
         return true;
     }
-    if (diff.key.contains(searchText_, Qt::CaseInsensitive)
-        || diff.previewA.contains(searchText_, Qt::CaseInsensitive)
-        || diff.previewB.contains(searchText_, Qt::CaseInsensitive)
+    if (diff.keyText(arena_.get()).contains(searchText_, Qt::CaseInsensitive)
         || tablecompare::differenceKindName(diff.kind).contains(searchText_, Qt::CaseInsensitive)
         || columnsText(diff.changedColumns, headers_).contains(searchText_, Qt::CaseInsensitive)) {
         return true;
     }
-    for (const QString& field : diff.fieldPreviewsA) {
-        if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
-    }
-    for (const QString& field : diff.fieldPreviewsB) {
-        if (field.contains(searchText_, Qt::CaseInsensitive)) return true;
+    if (arena_) {
+        const QByteArray lower = searchText_.toLower().toUtf8();
+        if (arena_->rowContains(diff.cellsA, lower, searchText_)) return true;
+        if (diff.cellsB.byteOffset != diff.cellsA.byteOffset
+            || diff.cellsB.cellStart != diff.cellsA.cellStart
+            || diff.cellsB.cellCount != diff.cellsA.cellCount) {
+            if (arena_->rowContains(diff.cellsB, lower, searchText_)) return true;
+        }
     }
     return false;
 }
@@ -360,20 +362,20 @@ QVariant TableResultModel::value(const tablecompare::TableDifference& difference
     case 4:
         return difference.rowB == 0 ? text("-") : QString::number(difference.offsetB);
     case 5:
-        return difference.key;
+        return difference.keyText(arena_.get());
     case 6:
         return difference.kind == tablecompare::Equal
             ? text("-") : columnsText(difference.changedColumns, headers_);
     case 7:
         return difference.kind == tablecompare::Equal
-            ? text("-") : changedFieldsText(difference, true, headers_);
+            ? text("-") : changedFieldsText(difference, arena_.get(), true, headers_);
     case 8:
         return difference.kind == tablecompare::Equal
-            ? text("-") : changedFieldsText(difference, false, headers_);
+            ? text("-") : changedFieldsText(difference, arena_.get(), false, headers_);
     case 9:
-        return difference.previewA;
+        return difference.previewText(arena_.get(), false);
     case 10:
-        return difference.previewB;
+        return difference.previewText(arena_.get(), true);
     default:
         return QVariant();
     }

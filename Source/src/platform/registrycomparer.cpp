@@ -433,31 +433,29 @@ bool canonicalizeRegistry(const QString& sourcePath,
     return true;
 }
 
-QString capturedField(const tablecompare::TableDifference& difference,
+QString capturedField(const tablecompare::TableCompareResult& tableResult,
+                      const tablecompare::TableDifference& difference,
                       bool left,
                       int column)
 {
-    const QStringList& gridCells = left ? difference.gridCellsA
-                                        : difference.gridCellsB;
-    if (column >= 0 && column < gridCells.size()) {
-        return gridCells.at(column);
+    if (column >= 0 && column < difference.cellCount(!left)) {
+        return tableResult.cellText(difference, column, !left);
     }
-    const int position = difference.fieldPreviewColumns.indexOf(column);
-    if (position < 0) return QString();
-    const QStringList& values = left ? difference.fieldPreviewsA
-                                     : difference.fieldPreviewsB;
-    return position < values.size() ? values.at(position) : QString();
+    return QString();
 }
 
-QString capturedIdentity(const tablecompare::TableDifference& difference)
+QString capturedIdentity(const tablecompare::TableCompareResult& tableResult,
+                         const tablecompare::TableDifference& difference)
 {
-    if (!difference.gridCellsA.isEmpty() && !difference.gridCellsA.first().isEmpty()) {
-        return difference.gridCellsA.first();
+    if (difference.cellCount(false) > 0) {
+        const QString firstA = tableResult.cellText(difference, 0, false);
+        if (!firstA.isEmpty()) return firstA;
     }
-    if (!difference.gridCellsB.isEmpty() && !difference.gridCellsB.first().isEmpty()) {
-        return difference.gridCellsB.first();
+    if (difference.cellCount(true) > 0) {
+        const QString firstB = tableResult.cellText(difference, 0, true);
+        if (!firstB.isEmpty()) return firstB;
     }
-    return difference.key;
+    return tableResult.keyText(difference);
 }
 
 } // namespace
@@ -581,11 +579,11 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     auto populateEntry = [&](const tablecompare::TableDifference& source, DifferenceKind kind) {
         RegistryDifference entry;
         entry.kind = kind;
-        entry.identity = capturedIdentity(source);
-        const QString origKeyA = capturedField(source, true, 3);
-        const QString origKeyB = capturedField(source, false, 3);
-        const QString origValA = capturedField(source, true, 4);
-        const QString origValB = capturedField(source, false, 4);
+        entry.identity = capturedIdentity(tableResult, source);
+        const QString origKeyA = capturedField(tableResult, source, true, 3);
+        const QString origKeyB = capturedField(tableResult, source, false, 3);
+        const QString origValA = capturedField(tableResult, source, true, 4);
+        const QString origValB = capturedField(tableResult, source, false, 4);
         entry.keyPath = !origKeyA.isEmpty() ? origKeyA : origKeyB;
         entry.valueName = !origValA.isEmpty() ? origValA : origValB;
         const auto splitIt = slashValueSplits.constFind(entry.identity);
@@ -593,14 +591,14 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
             if (entry.keyPath.isEmpty()) entry.keyPath = splitIt.value().first;
             if (entry.valueName.isEmpty()) entry.valueName = splitIt.value().second;
         }
-        entry.typeA = capturedField(source, true, 1);
-        entry.valueA = capturedField(source, true, 2);
-        entry.rawHexA = capturedField(source, true, 5);
-        entry.typeB = capturedField(source, false, 1);
-        entry.valueB = capturedField(source, false, 2);
-        entry.rawHexB = capturedField(source, false, 5);
-        entry.previewA = source.previewA;
-        entry.previewB = source.previewB;
+        entry.typeA = capturedField(tableResult, source, true, 1);
+        entry.valueA = capturedField(tableResult, source, true, 2);
+        entry.rawHexA = capturedField(tableResult, source, true, 5);
+        entry.typeB = capturedField(tableResult, source, false, 1);
+        entry.valueB = capturedField(tableResult, source, false, 2);
+        entry.rawHexB = capturedField(tableResult, source, false, 5);
+        entry.previewA = tableResult.previewText(source, false);
+        entry.previewB = tableResult.previewText(source, true);
         return entry;
     };
     for (int i = 0; i < tableResult.differences.size(); ++i) {

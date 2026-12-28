@@ -601,6 +601,82 @@ bool patchToml(const QString& originalText,
     return true;
 }
 
+bool patchMultiDocYaml(const QString& originalText,
+                       const Document& originalDoc,
+                       const Document& targetDoc,
+                       QString* out)
+{
+    if (!targetDoc.isMultiDocYaml || targetDoc.root.kind != Node::Array) return false;
+    QVector<YamlDocSlice> origSlices;
+    if (!splitYamlDocuments(originalText, &origSlices)) return false;
+
+    const bool useCrlf = originalText.contains(QStringLiteral("\r\n"));
+    const QString eol = useCrlf ? QStringLiteral("\r\n") : QStringLiteral("\n");
+    const bool hadTrailNl = originalText.endsWith(QLatin1Char('\n'));
+
+    QVector<Node> origNodes;
+    if (originalDoc.isMultiDocYaml && originalDoc.root.kind == Node::Array) {
+        origNodes = originalDoc.root.children;
+    } else if (originalDoc.ok) {
+        origNodes.append(originalDoc.root);
+    }
+
+    QVector<YamlDocSlice> outSlices;
+    outSlices.reserve(targetDoc.root.children.size());
+    QSet<int> usedOrig;
+    for (int i = 0; i < targetDoc.root.children.size(); ++i) {
+        const Node& tNode = targetDoc.root.children.at(i);
+        int matchIdx = -1;
+        const QString tKey = yamlDocMatchKey(tNode);
+        if (!tKey.isEmpty()) {
+            for (int j = 0; j < origNodes.size() && j < origSlices.size(); ++j) {
+                if (!usedOrig.contains(j) && yamlDocMatchKey(origNodes.at(j)) == tKey) {
+                    matchIdx = j;
+                    break;
+                }
+            }
+        }
+        if (matchIdx < 0 && i < origNodes.size() && i < origSlices.size() && !usedOrig.contains(i)) {
+            matchIdx = i;
+        }
+        YamlDocSlice slice;
+        slice.index = i;
+        slice.hasExplicitStart = (i > 0) || (matchIdx >= 0 && origSlices.at(matchIdx).hasExplicitStart);
+        slice.hasTrailingNewline = true;
+        Document tSingle;
+        tSingle.format = textcompare::StructuredFormat::Yaml;
+        tSingle.ok = true;
+        tSingle.root = tNode;
+        if (matchIdx >= 0) {
+            usedOrig.insert(matchIdx);
+            Document oSingle;
+            oSingle.format = textcompare::StructuredFormat::Yaml;
+            oSingle.ok = true;
+            oSingle.root = origNodes.at(matchIdx);
+            QString patchedBody;
+            if (patchDocumentText(origSlices.at(matchIdx).rawText, oSingle, tSingle, &patchedBody)) {
+                if (patchedBody.endsWith(QStringLiteral("\r\n"))) patchedBody.chop(2);
+                else if (patchedBody.endsWith(QLatin1Char('\n'))) patchedBody.chop(1);
+                slice.rawText = patchedBody;
+            } else {
+                return false;
+            }
+        } else {
+            QString serialized;
+            if (!serializeYamlDocument(tSingle, &serialized)) return false;
+            if (useCrlf) serialized.replace(QLatin1Char('\n'), eol);
+            if (serialized.endsWith(eol)) serialized.chop(eol.size());
+            slice.rawText = serialized;
+        }
+        outSlices.append(std::move(slice));
+    }
+    if (!outSlices.isEmpty()) {
+        outSlices.last().hasTrailingNewline = hadTrailNl;
+    }
+    *out = joinYamlDocumentSlices(outSlices);
+    return true;
+}
+
 } // namespace
 
 bool patchDocumentText(const QString& originalText,
@@ -624,26 +700,31 @@ bool patchDocumentText(const QString& originalText,
             return true;
         }
         if (diff.ok) {
-            QVector<PatchEdit> edits;
-            collectMinimalEdits(diff.root, targetDoc, &edits);
             QString candidate;
             bool patched = false;
-            switch (targetDoc.format) {
-            case textcompare::StructuredFormat::Json:
-                patched = patchJsonc(originalText, edits, &candidate);
-                break;
-            case textcompare::StructuredFormat::Ini:
-                patched = patchIni(originalText, edits, &candidate);
-                break;
-            case textcompare::StructuredFormat::Yaml:
-                patched = patchYaml(originalText, edits, &candidate);
-                break;
-            case textcompare::StructuredFormat::Toml:
-                patched = patchToml(originalText, edits, &candidate);
-                break;
-            default:
-                patched = false;
-                break;
+            if (targetDoc.format == textcompare::StructuredFormat::Yaml
+                && (originalDoc.isMultiDocYaml || targetDoc.isMultiDocYaml)) {
+                patched = patchMultiDocYaml(originalText, originalDoc, targetDoc, &candidate);
+            } else {
+                QVector<PatchEdit> edits;
+                collectMinimalEdits(diff.root, targetDoc, &edits);
+                switch (targetDoc.format) {
+                case textcompare::StructuredFormat::Json:
+                    patched = patchJsonc(originalText, edits, &candidate);
+                    break;
+                case textcompare::StructuredFormat::Ini:
+                    patched = patchIni(originalText, edits, &candidate);
+                    break;
+                case textcompare::StructuredFormat::Yaml:
+                    patched = patchYaml(originalText, edits, &candidate);
+                    break;
+                case textcompare::StructuredFormat::Toml:
+                    patched = patchToml(originalText, edits, &candidate);
+                    break;
+                default:
+                    patched = false;
+                    break;
+                }
             }
             if (patched) {
                 Document verifyDoc;

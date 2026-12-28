@@ -30,6 +30,8 @@ public:
         std::function<QString()> activeSessionWorkflowId;
         std::function<QWidget*()> activeSessionPage;
         std::function<bool(const QString&, const QString&, const QString&)> openRoutedFiles;
+        QObject* mergeSavedReceiver = nullptr;
+        std::function<void(const QString&)> onMergeOutputSaved;
     };
 
     explicit WindowDropRouter(Callbacks callbacks);

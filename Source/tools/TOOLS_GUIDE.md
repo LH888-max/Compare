@@ -18,9 +18,9 @@
 | `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
 | `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收，CI 必跑 `-Mode All`） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode All` |
 | `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
-| `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量 CTest + QmlLint + `RevertCheck` | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
+| `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量并发 CTest + `RevertCheck`（支持缓存 MSVC 环境与最小目标集） | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
-| `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `QmlLint` / `Install` | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build` |
+| `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `Install`（保留历史 `QmlLint` 兼容空阶段） | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build` |
 | `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数与 `docs/references` 排除 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
 | `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt` | 由 `package_release.ps1 -Phase Stage` 自动调用 |
 | `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit` |
@@ -41,10 +41,10 @@
 
 ### 2.1 `Source/CMakePresets.json` 预设
 - `dev`：Release + Ninja + `BFC_OFFSCREEN_TESTS=ON` + `CMAKE_EXPORT_COMPILE_COMMANDS=ON` → `_build/gate-check`
-- `v3-msvc2022-release`：Release + Ninja + 实窗测试（6 并发 + 桌面互斥锁）→ `_build/v3-msvc2022-release`
+- `v3-msvc2022-release`：Release + Ninja + 实窗测试（12 并发 + 桌面互斥锁）→ `_build/v3-msvc2022-release`
 - `asan`：RelWithDebInfo + Ninja + MSVC `/fsanitize=address`（专用于 T1 无 UI 核心层内存越界/UAF 检测）→ `_build/asan`
 
-> **编译加速说明**：中文 Windows MSVC 环境下 `sccache` 会将 `/showIncludes` 输出转为 CP936 导致 Ninja 丢失头文件依赖，`Source/CMakeLists.txt` 会自动检测非 ASCII 前缀并禁用 `sccache`、保留 Qt Widgets PCH；在纯英文 MSVC 环境下仍会自动启用 `sccache`。
+> **编译加速说明**：中文 Windows MSVC 默认环境下 `sccache` 会因非 ASCII `/showIncludes` 前缀自动回退为 Core/UI 共享 PCH + 第三方静态库 `UNITY_BUILD`；运行 `pwsh -NoProfile -File Source/tools/setup_fast_host.ps1 -InstallVsEnglishPack -ConfigureDefenderExclusions` 加装 VS 英语包后即可通过 `VSLANG=1033` 自动解锁 `sccache` 跨目录缓存。
 
 ### 2.2 CTest `LABELS` 分层（配合 `dev.ps1 -Labels` 使用）
 - **层级标签**：`t1_core`、`t2_ui`、`t3_shell`
@@ -63,12 +63,15 @@
 
 ---
 
-## 4. 本地 Git `pre-commit` 钩子启用（可选）
+## 4. 本地 Git `pre-commit` 钩子与高频排障备忘
 
 ```powershell
 # 一次设置即可在每次 git commit 前自动拦截 BOM 丢失、门禁误改与版本不一致
 Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh`npwsh -NoProfile -File Source/tools/pre_commit_hook.ps1`nexit `$?`n"
 ```
+
+- **PDF 导出禁 `QPrinter(HighResolution)`**：Windows Print Spooler 查询可能卡死 80+ 秒，统一使用纯软件 `QPdfWriter`（150 DPI）。
+- **新增持久化会话/工作区字段**：必须同步在对应模块 `*_factory.cpp` 校验表中登记，否则 `WindowTests::workspaceRoundTrip` / `test_shell_e2e` 会报未知字段错误。
 
 ---
 
@@ -78,9 +81,9 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 0. **前置独立对抗审查（强制准入闸门）**：在改版本号和清洁构建前，先独立对照本版本迭代目标与全部改动（`prevTag..HEAD`）做对抗审查，确认所有目标真实实现闭环、无敷衍降级且 **0 P0 / 0 P1**；发现未达标或 P0/P1 缺陷须先修复补测并重跑 Full 门禁，全部达标后方可进入步骤 1。
 1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
 2. 跑全量账单、门禁与回滚必红：`check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` + `gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
-3. 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
+3. 通过 `clean_workspace.ps1` 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
 4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `test_real_samples.ps1 -Full -CleanPath`、`test_real_samples.ps1 -Large` 与 `test_dpi_real_samples.ps1 -Full`。
-5. 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。
+5. 通过 `clean_workspace.ps1` 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。
 
 ### 5.2 批次交付汇报必备四项（只认原始输出，禁止转述）
 1. `gate_report.json` 核心字段（守卫自检、棘轮/下限/行数读数、Inventory & Honesty、CTest 摘要、新增主入口测试名）；
@@ -99,3 +102,17 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 - `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（Ubuntu 24.04.2/24.04.4 + Debian 12.9/13.8，约 `20 GiB`）、Linux/LLVM 大源码归档；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 `90 GiB` OSM Planet PBF 与 `24.2 GiB`（解压 `~100 GiB`）完整维基 XML
 - `07_image/`：常规各格式图片 + **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
 - `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本 + **`160+ MiB` 相邻版本 `Electron` PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表**
+
+---
+
+## 7. `--cli-batch-stdin` 高速 JSONL 管道协议（产品化契约）
+
+用于免进程冷启动高频批量比对/合并（如 `test_real_samples.ps1`、`run_corpus_stress.ps1` 与外部 CI 自动化）：
+
+- **启动**：`Compare.exe --cli-batch-stdin`
+- **请求（stdin，UTF-8 JSONL，单行 `≤ 1 MiB`，空行忽略）**：
+  - 纯参数数组：`["--text-compare", "a.txt", "b.txt"]`
+  - 带关联 ID 对象：`{"id": "req-001", "args": ["--text-merge", "--structured", "auto", "base.json", "l.json", "r.json", "--merge-output", "out.json"]}`
+- **响应（stdout，每请求一行紧凑 JSON，立即 flush）**：
+  - `{"exitCode": 0|1|2, "stdout": "...", "stderr": "..."[, "id": "req-001"]}`
+- **安全与退出契约**：`0` 相同/成功、`1` 差异/冲突、`2` 参数或运行错误；拒绝非字符串元素、超 1 MiB 畸形行及嵌套 `--cli-batch-stdin`；`stdin` 关闭后干净退出 `0`。

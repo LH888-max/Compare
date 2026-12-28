@@ -165,11 +165,11 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     describeAction(textMergeAction_, QStringLiteral("textMergeAction"), text("新建三方文本合并会话；选择基准、左侧和右侧文本。"));
     describeAction(folderMergeAction_, QStringLiteral("folderMergeAction"), text("新建三方文件夹合并会话；输出到独立空目录。"));
     describeAction(imageCompareAction_, QStringLiteral("imageCompareAction"), text("新建图像像素比较会话，支持 PNG、JPG、BMP、GIF、TIFF、WebP、SVG 等常见图像格式。"));
-    describeAction(archiveCompareAction_, QStringLiteral("archiveCompareAction"), text("新建压缩包比较会话（只读支持 ZIP/ZIP64、TAR、TAR.GZ/GZ、7z、RAR 条目比较与内容下钻）。"));
-    describeAction(tableCompareAction_, QStringLiteral("tableCompareAction"), text("新建 CSV/TSV/HTML/XLSX 表格比较会话。"));
+    describeAction(archiveCompareAction_, QStringLiteral("archiveCompareAction"), text("新建压缩包比较会话（支持 ZIP/ZIP64、TAR、TAR.GZ/GZ、7z、RAR 条目比较与内容下钻，以及 ZIP/TAR 写入同步与删除）。"));
+    describeAction(tableCompareAction_, QStringLiteral("tableCompareAction"), text("新建 CSV/TSV/XLSX/XLS/ODS/HTML/JSONL/SQLite 表格比较会话。"));
     describeAction(executableCompareAction_, QStringLiteral("executableCompareAction"), text("新建 EXE/DLL 版本信息比较会话；比较元数据，不比较完整程序字节。"));
     describeAction(mediaCompareAction_, QStringLiteral("mediaCompareAction"), text("新建媒体标签比较会话；比较标签和流信息，不比较音频波形。"));
-    describeAction(registryCompareAction_, QStringLiteral("registryCompareAction"), text("新建 .reg 注册表导出比较会话；不读取或修改系统注册表。"));
+    describeAction(registryCompareAction_, QStringLiteral("registryCompareAction"), text("新建注册表比较会话，支持 .reg 导出文件与 Windows 本机注册表只读快照对比（绝不写入系统注册表）。"));
 
     describeAction(nextFileAction_, QStringLiteral("nextDiffFileAction"), text("在当前子会话中原地切换到父文件夹的下一个差异或单侧文件。"));
     describeAction(prevFileAction_, QStringLiteral("prevDiffFileAction"), text("在当前子会话中原地切换到父文件夹的上一个差异或单侧文件。"));

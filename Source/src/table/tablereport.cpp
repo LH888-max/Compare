@@ -153,10 +153,10 @@ bool saveTableReportCsv(const QString& path,
                        << csvField(optionalNumber(difference.rowB, difference.rowB)) << ','
                        << csvField(optionalNumber(difference.rowA, difference.offsetA)) << ','
                        << csvField(optionalNumber(difference.rowB, difference.offsetB)) << ','
-                       << csvField(difference.key) << ','
+                       << csvField(result.keyText(difference)) << ','
                        << csvField(columnList(difference.changedColumns)) << ','
-                       << csvField(difference.previewA) << ','
-                       << csvField(difference.previewB) << '\n';
+                       << csvField(result.previewText(difference, false)) << ','
+                       << csvField(result.previewText(difference, true)) << '\n';
             }
             stream.flush();
             if (stream.status() != QTextStream::Ok) {
@@ -250,10 +250,10 @@ QString buildTableReportHtml(const QString& leftPath,
           << QStringLiteral("<td><span class=\"badge\">") << htmlreport2::escape(differenceKindName(diff.kind)) << QStringLiteral("</span></td>")
           << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(diff.rowA, diff.rowA)) << QStringLiteral("</td>")
           << QStringLiteral("<td class=\"mono num\">") << htmlreport2::escape(optionalNumber(diff.rowB, diff.rowB)) << QStringLiteral("</td>")
-          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(diff.key) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(result.keyText(diff)) << QStringLiteral("</td>")
           << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(columnList(diff.changedColumns)) << QStringLiteral("</td>")
-          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(diff.previewA) << QStringLiteral("</td>")
-          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(diff.previewB) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(result.previewText(diff, false)) << QStringLiteral("</td>")
+          << QStringLiteral("<td class=\"mono\">") << htmlreport2::escape(result.previewText(diff, true)) << QStringLiteral("</td>")
           << QStringLiteral("<td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td>")
           << QStringLiteral("</tr>\n");
     };

@@ -107,6 +107,61 @@ int runTextMergeCommand(const QCommandLineParser& parser,
             text("文本合并不接受 --report、--all-differences、--continue-after-limit 或 --segment-kib。"),
             output, errorOutput);
     }
+    const QString outputPath = parser.value(QStringLiteral("merge-output"));
+    bool structuredOk = true;
+    const textcompare::StructuredFormat structuredFmt =
+        textcompare::parseStructuredFormat(parser.value(QStringLiteral("structured")), &structuredOk);
+    if (!structuredOk) {
+        return invocationError(
+            text("--structured 仅支持 none、auto、json、yaml、toml、xml 或 ini。"),
+            output, errorOutput);
+    }
+    QString structuredFallbackNotice;
+    if (structuredFmt != textcompare::StructuredFormat::None) {
+        textcompare::StructuredFormat resolvedFmt = structuredFmt;
+        if (resolvedFmt == textcompare::StructuredFormat::Auto) {
+            resolvedFmt = textcompare::detectStructuredFormat(positional.at(1));
+            if (resolvedFmt == textcompare::StructuredFormat::None) {
+                resolvedFmt = textcompare::detectStructuredFormat(positional.at(2));
+            }
+            if (resolvedFmt == textcompare::StructuredFormat::None) {
+                resolvedFmt = textcompare::detectStructuredFormat(positional.at(0));
+            }
+        }
+        if (resolvedFmt != textcompare::StructuredFormat::None) {
+            semantic::StructuredMergeOptions smOpts;
+            smOpts.format = resolvedFmt;
+            const semantic::StructuredMergeResult smRes = semantic::mergeFilesThreeWay(
+                positional.at(0), positional.at(1), positional.at(2), smOpts);
+            if (smRes.ok) {
+                QString saveError;
+                QChar badChar;
+                if (!textcodec::canEncodeLosslessly(smRes.mergedText, smRes.detectedEncoding, &badChar)) {
+                    saveError = text("目标编码（%1）无法无损保存合并结果中的字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
+                                    .arg(textcodec::encodingName(smRes.detectedEncoding))
+                                    .arg(badChar)
+                                    .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+                    return invocationError(saveError, output, errorOutput);
+                }
+                const QByteArray encodedOut = textcodec::encodeText(
+                    smRes.mergedText,
+                    smRes.detectedEncoding,
+                    smRes.detectedBom,
+                    smRes.detectedLineEnding);
+                if (!checkOutput(QFileInfo(outputPath), positional, &saveError)
+                    || !textmerge::saveMergedText(outputPath, encodedOut, &saveError)) {
+                    return invocationError(saveError, output, errorOutput);
+                }
+                writeJson(output, structuredMergeResultJson(smRes, outputPath));
+                return smRes.clean ? EqualExit : DifferentExit;
+            }
+            if (structuredFmt != textcompare::StructuredFormat::Auto) {
+                writeJson(output, structuredMergeResultJson(smRes, outputPath));
+                return ErrorExit;
+            }
+            structuredFallbackNotice = text("结构化解析未通过，已安全回退为行级三方合并：") + smRes.error;
+        }
+    }
     textmerge::TextMergeOptions mergeOptions;
     mergeOptions.ignoreWhitespace = parser.isSet(QStringLiteral("ignore-whitespace"));
     mergeOptions.ignoreCase = parser.isSet(QStringLiteral("ignore-case"));
@@ -165,11 +220,19 @@ int runTextMergeCommand(const QCommandLineParser& parser,
                 }
             });
     }
-    const QString outputPath = parser.value(QStringLiteral("merge-output"));
     if (mergeResult.ok) {
         QString saveError;
+        const QString mergedUtf16 = QString::fromUtf8(mergeResult.mergedText);
+        QChar badChar;
+        if (!textcodec::canEncodeLosslessly(mergedUtf16, mergeResult.detectedEncoding, &badChar)) {
+            saveError = text("目标编码（%1）无法无损保存合并结果中的字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
+                            .arg(textcodec::encodingName(mergeResult.detectedEncoding))
+                            .arg(badChar)
+                            .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
+            return invocationError(saveError, output, errorOutput);
+        }
         const QByteArray encodedOut = textcodec::encodeText(
-            QString::fromUtf8(mergeResult.mergedText),
+            mergedUtf16,
             mergeResult.detectedEncoding,
             mergeResult.detectedBom,
             mergeResult.detectedLineEnding);
@@ -178,7 +241,12 @@ int runTextMergeCommand(const QCommandLineParser& parser,
             return invocationError(saveError, output, errorOutput);
         }
     }
-    writeJson(output, textMergeResultJson(mergeResult, outputPath));
+    QJsonObject resJson = textMergeResultJson(mergeResult, outputPath);
+    if (!structuredFallbackNotice.isEmpty()) {
+        resJson.insert(QStringLiteral("structuredFallback"), true);
+        resJson.insert(QStringLiteral("notice"), structuredFallbackNotice);
+    }
+    writeJson(output, resJson);
     if (mergeResult.canceled) return CanceledExit;
     if (!mergeResult.ok) return ErrorExit;
     return mergeResult.clean ? EqualExit : DifferentExit;
@@ -310,337 +378,6 @@ int runTextCommand(const QCommandLineParser& parser,
         return ErrorExit;
     }
     return textResult.equal ? EqualExit : DifferentExit;
-}
-
-int runTableCommand(const QCommandLineParser& parser,
-                    const QStringList& positional,
-                    QTextStream* output,
-                    QTextStream* errorOutput)
-{
-    if (parser.isSet(QStringLiteral("all-differences")) || parser.isSet(QStringLiteral("continue-after-limit"))) {
-        return invocationError(
-            text("表格模式不接受 --all-differences 或 --continue-after-limit。"),
-            output, errorOutput);
-    }
-    tablecompare::TableCompareOptions tableOptions;
-    const QString delimiter = parser.value(QStringLiteral("delimiter")).trimmed().toLower();
-    const bool delimiterExplicit = parser.isSet(QStringLiteral("delimiter"));
-    if (delimiterExplicit) {
-        if (delimiter == QStringLiteral("comma")) {
-            tableOptions.delimiter = ',';
-        } else if (delimiter == QStringLiteral("tab")) {
-            tableOptions.delimiter = '\t';
-        } else if (delimiter == QStringLiteral("semicolon")) {
-            tableOptions.delimiter = ';';
-        } else if (delimiter == QStringLiteral("pipe")) {
-            tableOptions.delimiter = '|';
-        } else {
-            return invocationError(text("--delimiter 必须是 comma、tab、semicolon 或 pipe。"),
-                                   output, errorOutput);
-        }
-    }
-    tableOptions.hasHeader = !parser.isSet(QStringLiteral("no-header"));
-    tableOptions.alignColumnsByHeader = parser.isSet(QStringLiteral("align-columns-by-header"));
-    tableOptions.ignoreWhitespace = parser.isSet(QStringLiteral("ignore-whitespace"));
-    tableOptions.ignoreCase = parser.isSet(QStringLiteral("ignore-case"));
-    QString tableParseError;
-    quint64 tableValue = 0;
-    const QStringList keyValues = parser.values(QStringLiteral("key-column"));
-    for (int i = 0; i < keyValues.size(); ++i) {
-        if (!parseUnsigned(keyValues.at(i), text("--key-column"),
-                           &tableValue, &tableParseError)
-            || tableValue > 4095) {
-            return invocationError(tableParseError.isEmpty()
-                                       ? text("--key-column 超出有效列范围（最多支持 4096 列）。")
-                                       : tableParseError,
-                                   output, errorOutput);
-        }
-        const int column = static_cast<int>(tableValue);
-        if (column == tableOptions.keyColumn || tableOptions.keyColumns.contains(column)) {
-            return invocationError(text("--key-column 不能重复。"), output, errorOutput);
-        }
-        if (tableOptions.keyColumn < 0) {
-            tableOptions.keyColumn = column;
-        } else {
-            tableOptions.keyColumns.append(column);
-        }
-    }
-    const QStringList ignoredValues = parser.values(QStringLiteral("ignore-column"));
-    for (int i = 0; i < ignoredValues.size(); ++i) {
-        if (!parseUnsigned(ignoredValues.at(i), text("--ignore-column"),
-                           &tableValue, &tableParseError)
-            || tableValue > 4095) {
-            return invocationError(tableParseError.isEmpty()
-                                       ? text("--ignore-column 超出有效列范围（最多支持 4096 列）。")
-                                       : tableParseError,
-                                   output, errorOutput);
-        }
-        const int column = static_cast<int>(tableValue);
-        if (tableOptions.ignoredColumns.contains(column)) {
-            return invocationError(text("--ignore-column 不能重复。"), output, errorOutput);
-        }
-        tableOptions.ignoredColumns.insert(column);
-    }
-    const QStringList unimportantValues = parser.values(QStringLiteral("unimportant-column"));
-    for (int i = 0; i < unimportantValues.size(); ++i) {
-        if (!parseUnsigned(unimportantValues.at(i), text("--unimportant-column"),
-                           &tableValue, &tableParseError)
-            || tableValue > 4095) {
-            return invocationError(tableParseError.isEmpty()
-                                       ? text("--unimportant-column 超出有效列范围（最多支持 4096 列）。")
-                                       : tableParseError,
-                                   output, errorOutput);
-        }
-        const int column = static_cast<int>(tableValue);
-        if (tableOptions.unimportantColumns.contains(column)) {
-            return invocationError(text("--unimportant-column 不能重复。"), output, errorOutput);
-        }
-        tableOptions.unimportantColumns.insert(column);
-    }
-    tableOptions.alignUnsortedRows = parser.isSet(QStringLiteral("align-unsorted-rows"));
-    bool doubleOk = false;
-    tableOptions.numericTolerance = parser.value(QStringLiteral("numeric-tolerance")).toDouble(&doubleOk);
-    if (!doubleOk || !qIsFinite(tableOptions.numericTolerance)
-        || tableOptions.numericTolerance < 0.0
-        || tableOptions.numericTolerance > 1.0e100) {
-        return invocationError(text("--numeric-tolerance 必须是 0 到 1e100 的数值。"),
-                               output, errorOutput);
-    }
-    if (!parseUnsigned(parser.value(QStringLiteral("datetime-tolerance-seconds")),
-                       text("--datetime-tolerance-seconds"),
-                       &tableValue, &tableParseError)
-        || tableValue > 315360000ull) {
-        return invocationError(tableParseError.isEmpty()
-                                   ? text("--datetime-tolerance-seconds 超出有效范围。")
-                                   : tableParseError,
-                               output, errorOutput);
-    }
-    tableOptions.dateTimeToleranceSeconds = static_cast<qint64>(tableValue);
-    if (!parseUnsigned(parser.value(QStringLiteral("table-lookahead")), text("--table-lookahead"),
-                       &tableValue, &tableParseError)
-        || tableValue < 1 || tableValue > 1024) {
-        return invocationError(tableParseError.isEmpty()
-                                   ? text("--table-lookahead 必须在 1 到 1024 之间。")
-                                   : tableParseError,
-                               output, errorOutput);
-    }
-    tableOptions.lookaheadRecords = static_cast<int>(tableValue);
-    if (!parseUnsigned(parser.value(QStringLiteral("record-mib")), text("--record-mib"),
-                       &tableValue, &tableParseError)
-        || tableValue < 1 || tableValue > 64) {
-        return invocationError(tableParseError.isEmpty()
-                                   ? text("--record-mib 必须在 1 到 64 之间。")
-                                   : tableParseError,
-                               output, errorOutput);
-    }
-    tableOptions.maxRecordBytes = static_cast<qint64>(tableValue * 1024ull * 1024ull);
-    // Table comparison keeps its own larger default; the shared CLI option default
-    // stays at 2000 for text and binary callers.
-    const QString tableLimit = parser.isSet(QStringLiteral("max-differences"))
-        ? parser.value(QStringLiteral("max-differences")) : QStringLiteral("100000");
-    if (!parseUnsigned(tableLimit, text("--max-differences"),
-                       &tableValue, &tableParseError)
-        || tableValue < 1 || tableValue > 1000000) {
-        return invocationError(tableParseError.isEmpty()
-                                   ? text("--max-differences 必须在 1 到 1000000 之间。")
-                                   : tableParseError,
-                               output, errorOutput);
-    }
-    tableOptions.maxDifferences = tableValue;
-    tableOptions.sortByKeyColumns = parser.isSet(QStringLiteral("sort-by-key"));
-    if (!parseUnsigned(parser.value(QStringLiteral("sort-memory-mib")), text("--sort-memory-mib"),
-                       &tableValue, &tableParseError)
-        || tableValue < 1 || tableValue > 512) {
-        return invocationError(tableParseError.isEmpty()
-                                   ? text("--sort-memory-mib 必须在 1 到 512 之间。")
-                                   : tableParseError,
-                               output, errorOutput);
-    }
-    tableOptions.sortMemoryBytes = static_cast<qint64>(tableValue * 1024ull * 1024ull);
-    tableOptions.sortTemporaryDirectory = parser.value(QStringLiteral("sort-temp")).trimmed();
-
-    const bool leftXlsx = xlsxcompare::isSpreadsheetPath(positional.at(0));
-    const bool rightXlsx = xlsxcompare::isSpreadsheetPath(positional.at(1));
-    const bool leftHtml = htmltable::isHtmlPath(positional.at(0));
-    const bool rightHtml = htmltable::isHtmlPath(positional.at(1));
-    const bool leftJsonl = jsonlcompare::isJsonlPath(positional.at(0));
-    const bool rightJsonl = jsonlcompare::isJsonlPath(positional.at(1));
-    if ((parser.isSet(QStringLiteral("xlsx-sheet")) || parser.isSet(QStringLiteral("xlsx-right-sheet")))
-        && !leftXlsx && !rightXlsx) {
-        return invocationError(text("--xlsx-sheet / --xlsx-right-sheet 仅适用于工作簿比较。"),
-                               output, errorOutput);
-    }
-    const QString mergeModeRaw = parser.value(QStringLiteral("xlsx-merge-mode")).trimmed().toLower();
-    if (mergeModeRaw == QLatin1String("expand")) {
-        tableOptions.mergeMode = 0;
-    } else if (mergeModeRaw == QLatin1String("top-left")) {
-        tableOptions.mergeMode = 1;
-    } else {
-        return invocationError(text("--xlsx-merge-mode 仅支持 expand 或 top-left。"),
-                               output, errorOutput);
-    }
-    const QString formulaModeRaw = parser.value(QStringLiteral("xlsx-formula-mode")).trimmed().toLower();
-    if (formulaModeRaw == QLatin1String("value")) {
-        tableOptions.formulaMode = 0;
-    } else if (formulaModeRaw == QLatin1String("formula")) {
-        tableOptions.formulaMode = 1;
-    } else {
-        return invocationError(text("--xlsx-formula-mode 仅支持 value 或 formula。"),
-                               output, errorOutput);
-    }
-    if (parser.isSet(QStringLiteral("html-table"))) {
-        quint64 htmlIdx = 0;
-        if (!parseUnsigned(parser.value(QStringLiteral("html-table")), text("--html-table"),
-                           &htmlIdx, &tableParseError)
-            || htmlIdx > 10000) {
-            return invocationError(tableParseError.isEmpty()
-                                       ? text("--html-table 必须是非负整数。")
-                                       : tableParseError,
-                                   output, errorOutput);
-        }
-        tableOptions.leftHtmlTable = static_cast<int>(htmlIdx);
-        tableOptions.rightHtmlTable = static_cast<int>(htmlIdx);
-    }
-
-    QString leftPath = positional.at(0);
-    QString rightPath = positional.at(1);
-    char leftDelim = (!delimiterExplicit && !leftXlsx && !leftHtml && !leftJsonl)
-        ? tablecompare::detectDelimiter(leftPath, tableOptions.delimiter)
-        : tableOptions.delimiter;
-    char rightDelim = (!delimiterExplicit && !rightXlsx && !rightHtml && !rightJsonl)
-        ? tablecompare::detectDelimiter(rightPath, leftDelim)
-        : tableOptions.delimiter;
-    QTemporaryDir tableTempDir;
-    consolecancel::ScopedCancelGuard cancelGuard;
-    if ((leftXlsx || rightXlsx || leftHtml || rightHtml || leftJsonl || rightJsonl) && !tableTempDir.isValid()) {
-        return invocationError(text("无法创建表格转换临时目录。"), output, errorOutput);
-    }
-
-    xlsxcompare::ReadOptions xlsxOpts;
-    xlsxOpts.mergeMode = tableOptions.mergeMode == 1
-        ? xlsxcompare::MergeMode::TopLeft : xlsxcompare::MergeMode::ExpandFill;
-    xlsxOpts.formulaMode = tableOptions.formulaMode == 1
-        ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
-    const xlsxcompare::CancelCallback shouldCancel =
-        []() { return consolecancel::ScopedCancelGuard::isCanceled(); };
-
-    QString leftSheet = parser.value(QStringLiteral("xlsx-sheet")).trimmed();
-    QString rightSheet = parser.isSet(QStringLiteral("xlsx-right-sheet"))
-        ? parser.value(QStringLiteral("xlsx-right-sheet")).trimmed()
-        : leftSheet;
-    QString xlsxError;
-    if (leftXlsx && rightXlsx) {
-        if (!xlsxcompare::chooseSheetPair(leftPath, rightPath, leftSheet, rightSheet,
-                                          &leftSheet, &rightSheet, &xlsxError)) {
-            return invocationError(xlsxError, output, errorOutput);
-        }
-    } else if (leftXlsx) {
-        leftSheet = xlsxcompare::chooseSingleSheet(leftPath, leftSheet, &xlsxError);
-        if (leftSheet.isEmpty()) return invocationError(xlsxError, output, errorOutput);
-    } else if (rightXlsx) {
-        rightSheet = xlsxcompare::chooseSingleSheet(rightPath, rightSheet, &xlsxError);
-        if (rightSheet.isEmpty()) return invocationError(xlsxError, output, errorOutput);
-    }
-
-    if (leftXlsx) {
-        leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
-        if (!xlsxcompare::convertSheetToTsv(positional.at(0), leftSheet, leftPath,
-                                            &xlsxError, shouldCancel, xlsxOpts)) {
-            if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
-            return invocationError(xlsxError, output, errorOutput);
-        }
-        leftDelim = '\t';
-        tableOptions.leftSheetName = leftSheet;
-    } else if (leftJsonl) {
-        leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
-        if (!jsonlcompare::convertToTsv(positional.at(0), leftPath, &xlsxError, shouldCancel)) {
-            if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
-            return invocationError(xlsxError, output, errorOutput);
-        }
-        leftDelim = '\t';
-    } else if (leftHtml) {
-        leftPath = tableTempDir.filePath(QStringLiteral("left.tsv"));
-        htmltable::ParseOptions htmlOpts;
-        htmlOpts.tableIndex = tableOptions.leftHtmlTable;
-        htmlOpts.expandMerged = tableOptions.mergeMode != 1;
-        if (!htmltable::convertToTabSeparated(positional.at(0), leftPath,
-                                              tableOptions.hasHeader, &tableParseError, htmlOpts)) {
-            return invocationError(tableParseError, output, errorOutput);
-        }
-        leftDelim = '\t';
-    }
-    if (rightXlsx) {
-        rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
-        if (!xlsxcompare::convertSheetToTsv(positional.at(1), rightSheet, rightPath,
-                                            &xlsxError, shouldCancel, xlsxOpts)) {
-            if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
-            return invocationError(xlsxError, output, errorOutput);
-        }
-        rightDelim = '\t';
-        tableOptions.rightSheetName = rightSheet;
-    } else if (rightJsonl) {
-        rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
-        if (!jsonlcompare::convertToTsv(positional.at(1), rightPath, &xlsxError, shouldCancel)) {
-            if (consolecancel::ScopedCancelGuard::isCanceled()) return CanceledExit;
-            return invocationError(xlsxError, output, errorOutput);
-        }
-        rightDelim = '\t';
-    } else if (rightHtml) {
-        rightPath = tableTempDir.filePath(QStringLiteral("right.tsv"));
-        htmltable::ParseOptions htmlOpts;
-        htmlOpts.tableIndex = tableOptions.rightHtmlTable;
-        htmlOpts.expandMerged = tableOptions.mergeMode != 1;
-        if (!htmltable::convertToTabSeparated(positional.at(1), rightPath,
-                                              tableOptions.hasHeader, &tableParseError, htmlOpts)) {
-            return invocationError(tableParseError, output, errorOutput);
-        }
-        rightDelim = '\t';
-    }
-    tableOptions.delimiter = leftDelim;
-    tableOptions.delimiterB = rightDelim;
-    if (leftXlsx && rightXlsx && leftSheet == rightSheet) {
-        tableOptions.xlsxSheetName = leftSheet;
-    }
-
-    const bool showTableProgress = parser.isSet(QStringLiteral("progress"));
-    const tablecompare::TableCompareResult tableResult = tablecompare::compareTables(
-        leftPath,
-        rightPath,
-        tableOptions,
-        []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
-        [showTableProgress, errorOutput](const tablecompare::TableProgress& progress) {
-            if (showTableProgress) {
-                *errorOutput << text("progress readA=%1 sizeA=%2 readB=%3 sizeB=%4 differences=%5 phase=%6\n")
-                                    .arg(progress.bytesReadA).arg(progress.sizeA)
-                                    .arg(progress.bytesReadB).arg(progress.sizeB)
-                                    .arg(progress.differencesFound)
-                                    .arg(static_cast<int>(progress.phase));
-                errorOutput->flush();
-            }
-        });
-    if (tableResult.ok && parser.isSet(QStringLiteral("report"))) {
-        const QString reportPath = parser.value(QStringLiteral("report"));
-        const bool htmlReport = reportPath.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
-            || reportPath.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive);
-        QString reportError;
-        const bool saved = checkOutput(QFileInfo(reportPath), positional, &reportError)
-            && (htmlReport
-                ? tablecompare::saveTableReportHtml(reportPath, positional.at(0), positional.at(1),
-                                                    tableOptions, tableResult, &reportError)
-                : tablecompare::saveTableReportCsv(reportPath, positional.at(0), positional.at(1),
-                                                   tableOptions, tableResult, &reportError));
-        if (!saved) {
-            return invocationError(reportError, output, errorOutput);
-        }
-    }
-    writeJson(output, tableResultJson(tableResult));
-    if (tableResult.canceled) {
-        return CanceledExit;
-    }
-    if (!tableResult.ok) {
-        return ErrorExit;
-    }
-    return tableResult.equal ? EqualExit : DifferentExit;
 }
 
 int runFolderCommand(const QCommandLineParser& parser,

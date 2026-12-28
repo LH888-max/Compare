@@ -867,33 +867,4 @@ void refreshMetaBarChips(const MetaBarChips& chips,
     updateSide(chips.rightLang, chips.rightEnc, chips.rightEol, rightPath, rightLangLabel, rightEncOverride);
 }
 
-void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk, bool canCopySection, const QVector<int>& diffBlocks,
-                               const QVector<textcompare::TextDifference>& differences, QAction* alignWithAct, QAction* isolateLinesAct,
-                               const std::function<void(int)>& onCopySection, const std::function<void(quint64, bool)>& onJumpMovedPair,
-                               const std::function<void(bool)>& onShowFind, const std::function<void()>& onGoToLine)
-{
-    if (!menu) return;
-    int hitIdx = -1;
-    for (int i = 0; i < diffBlocks.size(); ++i) { if (diffBlocks.at(i) == blk) { hitIdx = i; break; } }
-    if (hitIdx >= 0 && hitIdx < differences.size() && onJumpMovedPair) {
-        const auto& md = differences.at(hitIdx);
-        if (((!isRight && md.kind == textcompare::LeftOnly) || (isRight && md.kind == textcompare::RightOnly)) && md.moved && md.movedPairLine > 0) {
-            const quint64 pl = md.movedPairLine;
-            QAction* jumpAct = new QAction(text("跳转到移动配对行（%1 第 %2 行）").arg(isRight ? text("左侧") : text("右侧")).arg(pl), menu);
-            QObject::connect(jumpAct, &QAction::triggered, owner, [onJumpMovedPair, pl, isRight]() { onJumpMovedPair(pl, !isRight); });
-            if (!menu->actions().isEmpty()) menu->insertAction(menu->actions().first(), jumpAct); else menu->addAction(jumpAct);
-        }
-    }
-    if (canCopySection && hitIdx >= 0) {
-        QAction* act = new QAction(isRight ? text("复制到左侧（当前差异段）") : text("复制到右侧（当前差异段）"), menu);
-        QObject::connect(act, &QAction::triggered, owner, [onCopySection, hitIdx]() { onCopySection(hitIdx); });
-        if (!menu->actions().isEmpty()) { menu->insertAction(menu->actions().first(), act); menu->insertSeparator(menu->actions().at(1)); } else menu->addAction(act);
-    }
-    menu->addSeparator();
-    QAction* findAct = menu->addAction(text("查找"), owner, [onShowFind]() { onShowFind(false); }); findAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+F")));
-    QAction* replaceAct = menu->addAction(text("查找并替换"), owner, [onShowFind]() { onShowFind(true); }); replaceAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
-    QAction* gotoAct = menu->addAction(text("跳转到行"), owner, onGoToLine); gotoAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
-    menu->addSeparator(); menu->addAction(alignWithAct); menu->addAction(isolateLinesAct);
-}
-
 } // namespace textcomparewidgets

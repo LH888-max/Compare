@@ -29,7 +29,8 @@ public:
                     const QSet<int>& ignoredColumns,
                     const QSet<int>& unimportantColumns,
                     bool leftEditable,
-                    bool rightEditable);
+                    bool rightEditable,
+                    const std::shared_ptr<tablecompare::TableTextArena>& arena = {});
     void clearResults();
     void setFilter(int filter);
     void setIgnoreMinorDifferences(bool ignore);

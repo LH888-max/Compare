@@ -25,7 +25,7 @@ constexpr int kMaxComparableCols = 256;
 qint64 estimateRecordBytes(const TableRecord& rec)
 {
     qint64 bytes = 256 + rec.matchKey.size()
-        + static_cast<qint64>(rec.key.size() + rec.preview.size()) * 2;
+        + static_cast<qint64>(rec.key.size()) * 2;
     for (const QByteArray& f : rec.fields) {
         bytes += 32 + f.size();
     }

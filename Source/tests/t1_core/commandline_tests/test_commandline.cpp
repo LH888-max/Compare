@@ -1990,6 +1990,102 @@ int main(int argc, char* argv[])
                              "CLI --folder-sync without --sync-mode must default to safe update-ltr");
     }
 
+    // --- v8.0.0 Batch 2: CLI --text-merge --structured (JSON/YAML/malformed fallback & encoding preservation) ---
+    {
+        const QString smBase = directory.filePath(QStringLiteral("sm_base.json"));
+        const QString smLeft = directory.filePath(QStringLiteral("sm_left.json"));
+        const QString smRight = directory.filePath(QStringLiteral("sm_right.json"));
+        const QString smOut = directory.filePath(QStringLiteral("sm_out.json"));
+        const QByteArray utf8Bom("\xEF\xBB\xBF", 3);
+        failures += !require(
+            writeFile(smBase, utf8Bom + "{\r\n  \"a\": 1,\r\n  \"b\": 2\r\n}\r\n")
+                && writeFile(smLeft, utf8Bom + "{\r\n  \"b\": 2,\r\n  \"a\": 10\r\n}\r\n")
+                && writeFile(smRight, utf8Bom + "{\r\n  \"a\": 1,\r\n  \"b\": 20\r\n}\r\n"),
+            "CLI structured merge JSON fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-merge")
+                          << QStringLiteral("--structured") << QStringLiteral("auto")
+                          << smBase << smLeft << smRight
+                          << QStringLiteral("--merge-output") << smOut,
+            &output, &errors);
+        const QJsonObject smJson = parseJson(output);
+        QFile smOutFile(smOut);
+        const QByteArray smBytes = smOutFile.open(QIODevice::ReadOnly) ? smOutFile.readAll() : QByteArray();
+        failures += !require(exitCode == commandline::EqualExit
+                             && smJson.value(QStringLiteral("structuredMerge")).toBool()
+                             && smJson.value(QStringLiteral("structuredFormat")).toString() == QStringLiteral("json")
+                             && smJson.value(QStringLiteral("clean")).toBool()
+                             && smBytes.startsWith(utf8Bom) && smBytes.contains("\r\n")
+                             && smBytes.contains("10") && smBytes.contains("20"),
+                             "CLI --text-merge --structured auto must cleanly merge reordered JSON and preserve UTF-8 BOM + CRLF");
+
+        // Conflict exit code 1 with structured conflict paths
+        const QString ycBase = directory.filePath(QStringLiteral("sm_conf_b.yaml"));
+        const QString ycLeft = directory.filePath(QStringLiteral("sm_conf_l.yaml"));
+        const QString ycRight = directory.filePath(QStringLiteral("sm_conf_r.yaml"));
+        const QString ycOut = directory.filePath(QStringLiteral("sm_conf_out.yaml"));
+        failures += !require(
+            writeFile(ycBase, "kind: Service\nmetadata:\n  name: s1\nspec:\n  port: 80\n---\nkind: ConfigMap\nmetadata:\n  name: c1\ndata:\n  v: 1\n")
+                && writeFile(ycLeft, "kind: Service\nmetadata:\n  name: s1\nspec:\n  port: 8080\n---\nkind: ConfigMap\nmetadata:\n  name: c1\ndata:\n  v: 1\n")
+                && writeFile(ycRight, "kind: Service\nmetadata:\n  name: s1\nspec:\n  port: 9090\n---\nkind: ConfigMap\nmetadata:\n  name: c1\ndata:\n  v: 2\n"),
+            "CLI multi-doc YAML conflict fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-merge")
+                          << QStringLiteral("--structured") << QStringLiteral("yaml")
+                          << ycBase << ycLeft << ycRight
+                          << QStringLiteral("--merge-output") << ycOut,
+            &output, &errors);
+        const QJsonObject ycJson = parseJson(output);
+        failures += !require(exitCode == commandline::DifferentExit
+                             && ycJson.value(QStringLiteral("structuredMerge")).toBool()
+                             && !ycJson.value(QStringLiteral("clean")).toBool()
+                             && ycJson.value(QStringLiteral("conflicts")).toArray().size() == 1,
+                             "CLI --text-merge --structured yaml must return exit code 1 with 1 exact semantic conflict");
+
+        // Malformed JSON: auto safely falls back to line merge; explicit json returns ErrorExit without corrupting existing output
+        const QString badLeft = directory.filePath(QStringLiteral("sm_bad_l.json"));
+        const QString badOutAuto = directory.filePath(QStringLiteral("sm_bad_auto.json"));
+        const QString badOutStrict = directory.filePath(QStringLiteral("sm_bad_strict.json"));
+        failures += !require(writeFile(badLeft, "{ broken json") && writeFile(badOutStrict, "SENTINEL"),
+                             "malformed structured merge fixtures should be written");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-merge")
+                          << QStringLiteral("--structured") << QStringLiteral("auto")
+                          << smBase << badLeft << smRight
+                          << QStringLiteral("--merge-output") << badOutAuto,
+            &output, &errors);
+        const QJsonObject fbJson = parseJson(output);
+        failures += !require((exitCode == commandline::EqualExit || exitCode == commandline::DifferentExit)
+                             && fbJson.value(QStringLiteral("structuredFallback")).toBool()
+                             && !fbJson.value(QStringLiteral("notice")).toString().isEmpty(),
+                             "CLI --structured auto must safely fall back to line merge on malformed JSON");
+        exitCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--text-merge")
+                          << QStringLiteral("--structured") << QStringLiteral("json")
+                          << smBase << badLeft << smRight
+                          << QStringLiteral("--merge-output") << badOutStrict,
+            &output, &errors);
+        QFile sentinelCheck(badOutStrict);
+        const QByteArray sentinelBytes = sentinelCheck.open(QIODevice::ReadOnly) ? sentinelCheck.readAll() : QByteArray();
+        failures += !require(exitCode == commandline::ErrorExit && sentinelBytes == "SENTINEL",
+                             "CLI explicit --structured json on malformed input must return ErrorExit without corrupting output");
+    }
+
+    // Batch 3 (v8.0.0): --cli-help must document --cli-batch-stdin JSONL protocol contract
+    {
+        QString helpOut;
+        QString helpErr;
+        const int helpCode = runCommand(
+            QStringList() << QStringLiteral("Compare.exe") << QStringLiteral("--cli-help"),
+            &helpOut, &helpErr);
+        failures += !require(
+            helpCode == commandline::EqualExit
+                && helpOut.contains(QStringLiteral("--cli-batch-stdin"))
+                && helpOut.contains(QStringLiteral("JSONL"))
+                && helpOut.contains(QStringLiteral("exitCode")),
+            "--cli-help must document --cli-batch-stdin JSONL request/response contract");
+    }
+
     if (failures == 0) {
         std::cout << "All command line tests passed" << std::endl;
     }

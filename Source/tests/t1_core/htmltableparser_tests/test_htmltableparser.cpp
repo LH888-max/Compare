@@ -76,8 +76,8 @@ void HtmlTests::singleTable()
     QCOMPARE(result.headerA, QStringList() << QStringLiteral("Name")
                                            << QStringLiteral("Value"));
     QCOMPARE(result.differences.size(), 1);
-    QVERIFY(result.differences.first().previewA.contains(QStringLiteral("two")));
-    QCOMPARE(result.differences.first().previewB, QStringLiteral("B | changed"));
+    QVERIFY(result.previewText(result.differences.first(), false).contains(QStringLiteral("two")));
+    QCOMPARE(result.previewText(result.differences.first(), true), QStringLiteral("B | changed"));
 }
 
 void HtmlTests::rejectShapes()

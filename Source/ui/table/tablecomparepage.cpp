@@ -368,7 +368,7 @@ void TableComparePage::ensureSummaryModelPopulated()
         : ((ui_.sameButton && ui_.sameButton->isChecked()) ? 2 : 0);
     model_->setFilter(activeFilter);
     model_->setSearchText(ui_.searchEdit ? ui_.searchEdit->text() : QString());
-    model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA);
+    model_->replaceResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.arena);
     ui_.table->setSortingEnabled(true);
     ui_.pairedResults->rightView()->setSortingEnabled(true);
     ui_.pairedResults->refreshNavigation();
@@ -589,6 +589,36 @@ bool TableComparePage::setColumnRuleType(int col, int kind, bool recompareNow)
     if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
     return true;
 }
+bool TableComparePage::clearPrimaryKeyColumn(bool recompareNow)
+{
+    if (busy() || !sheets_->clearPrimaryKeyColumn(ui_.toOptionsControls())) return false;
+    updateSortControls();
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
+bool TableComparePage::setColumnNumericTolerance(int col, double tolerance, bool recompareNow)
+{
+    if (busy() || !sheets_->setColumnNumericTolerance(ui_.toOptionsControls(), col, tolerance)) return false;
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
+bool TableComparePage::setColumnDateTimeTolerance(int col, qint64 seconds, bool recompareNow)
+{
+    if (busy() || !sheets_->setColumnDateTimeTolerance(ui_.toOptionsControls(), col, seconds)) return false;
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
+bool TableComparePage::resetColumnRules(int col, bool recompareNow)
+{
+    QString err;
+    if (busy() || !sheets_->resetColumnRules(ui_.toOptionsControls(), col, &err)) {
+        if (!err.isEmpty()) ui_.statusLabel->setText(err);
+        return false;
+    }
+    updateSortControls();
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
 
 const tablecompare::TableDifference* TableComparePage::activeDifferenceAtCurrentRow() const
 {
@@ -613,17 +643,21 @@ void TableComparePage::updateCellDetail()
     TableEditAndExportController::updateCellDetail(
         ui_.detailPane, ui_.detailTitleLabel, ui_.detailTree, ui_.contentSplitter,
         ui_.detailButton && ui_.detailButton->isChecked(), gridMode_, ui_.gridView, model_,
-        activeDifferenceAtCurrentRow(), lastOptions_.unimportantColumns);
+        activeDifferenceAtCurrentRow(), lastResult_.arena.get(), lastOptions_.unimportantColumns);
 }
 
 void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, int dataColumn)
 {
     TableEditAndExportController::ColumnsMenuCallbacks cb;
     cb.setPrimaryKey = [this](int c) { return setPrimaryKeyColumn(c, false); };
+    cb.clearPrimaryKey = [this]() { return clearPrimaryKeyColumn(false); };
     cb.setAdditionalKey = [this](int c, bool en) { return setAdditionalKeyColumn(c, en, false); };
     cb.setIgnored = [this](int c, bool ig) { return setDataColumnIgnored(c, ig, false); };
     cb.setUnimportant = [this](int c, bool u) { return setDataColumnUnimportant(c, u, false); };
     cb.setRuleType = [this](int c, int k) { return setColumnRuleType(c, k, false); };
+    cb.setNumericTolerance = [this](int c, double t) { return setColumnNumericTolerance(c, t, false); };
+    cb.setDateTimeTolerance = [this](int c, qint64 s) { return setColumnDateTimeTolerance(c, s, false); };
+    cb.resetColumnRules = [this](int c) { return resetColumnRules(c, false); };
     cb.resetLayout = [this]() { resetColumnLayout(); };
     cb.scheduleCompare = [this]() {
         QTimer::singleShot(0, this, [this]() {

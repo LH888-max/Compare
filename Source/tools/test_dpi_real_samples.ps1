@@ -69,6 +69,11 @@ New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 if (-not ('BfcDpiMatrixWin32V3' -as [type])) {
     Add-Type -AssemblyName System.Drawing
     Add-Type -AssemblyName System.Windows.Forms
+    foreach ($rootAsm in @([System.Drawing.Bitmap].Assembly, [System.Windows.Forms.Form].Assembly)) {
+        foreach ($ref in $rootAsm.GetReferencedAssemblies()) {
+            try { [void][System.Reflection.Assembly]::Load($ref) } catch {}
+        }
+    }
     $refAsm = @([AppDomain]::CurrentDomain.GetAssemblies() |
         Where-Object { -not $_.IsDynamic -and -not [string]::IsNullOrWhiteSpace($_.Location) } |
         Select-Object -ExpandProperty Location -Unique)

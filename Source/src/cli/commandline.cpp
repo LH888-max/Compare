@@ -67,6 +67,7 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
 
 int runBatchStdinWorker(const QString& programName, QTextStream* output)
 {
+    constexpr size_t kMaxBatchLineBytes = 1024u * 1024u;
     std::string rawLine;
     while (std::getline(std::cin, rawLine)) {
         if (!rawLine.empty() && rawLine.back() == '\r') {
@@ -75,43 +76,84 @@ int runBatchStdinWorker(const QString& programName, QTextStream* output)
         if (rawLine.empty()) {
             continue;
         }
-        QJsonParseError parseErr;
-        const QJsonDocument reqDoc = QJsonDocument::fromJson(
-            QByteArray(rawLine.data(), static_cast<qsizetype>(rawLine.size())), &parseErr);
         QJsonObject resp;
-        if (parseErr.error != QJsonParseError::NoError || !reqDoc.isArray()) {
+        if (rawLine.size() > kMaxBatchLineBytes) {
             resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
             resp.insert(QStringLiteral("stdout"), QString());
             resp.insert(QStringLiteral("stderr"),
-                        QStringLiteral("无效的批处理 JSON 参数行：%1").arg(parseErr.errorString()));
+                        QStringLiteral("批处理请求行超过 1 MiB 安全上限。"));
         } else {
-            QStringList subArgs;
-            const QJsonArray arr = reqDoc.array();
-            subArgs.reserve(arr.size() + 1);
-            subArgs.append(programName);
-            bool nestedBatch = false;
-            for (const QJsonValue& v : arr) {
-                const QString arg = v.toString();
-                if (arg == QLatin1String("--cli-batch-stdin")) {
-                    nestedBatch = true;
+            QJsonParseError parseErr;
+            const QJsonDocument reqDoc = QJsonDocument::fromJson(
+                QByteArray(rawLine.data(), static_cast<qsizetype>(rawLine.size())), &parseErr);
+            QJsonArray arr;
+            bool shapeValid = false;
+            QString shapeErr;
+            if (parseErr.error != QJsonParseError::NoError) {
+                shapeErr = QStringLiteral("无效的批处理 JSON 参数行：%1").arg(parseErr.errorString());
+            } else if (reqDoc.isArray()) {
+                arr = reqDoc.array();
+                shapeValid = true;
+            } else if (reqDoc.isObject()) {
+                const QJsonObject reqObj = reqDoc.object();
+                if (reqObj.contains(QStringLiteral("id"))) {
+                    resp.insert(QStringLiteral("id"), reqObj.value(QStringLiteral("id")));
                 }
-                subArgs.append(arg);
+                if (reqObj.value(QStringLiteral("args")).isArray()) {
+                    arr = reqObj.value(QStringLiteral("args")).toArray();
+                    shapeValid = true;
+                } else {
+                    shapeErr = QStringLiteral("批处理 JSON 对象缺少有效的 args 字符串数组。");
+                }
+            } else {
+                shapeErr = QStringLiteral("批处理请求行必须为 JSON 字符串数组或 {\"id\", \"args\": [...]} 对象。");
             }
-            if (nestedBatch) {
+
+            if (!shapeValid) {
                 resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
                 resp.insert(QStringLiteral("stdout"), QString());
-                resp.insert(QStringLiteral("stderr"), QStringLiteral("禁止在批处理内嵌套 --cli-batch-stdin"));
+                resp.insert(QStringLiteral("stderr"), shapeErr);
+            } else if (arr.isEmpty()) {
+                resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
+                resp.insert(QStringLiteral("stdout"), QString());
+                resp.insert(QStringLiteral("stderr"), QStringLiteral("批处理参数数组不能为空。"));
             } else {
-                QString outBuf;
-                QString errBuf;
-                QTextStream outStream(&outBuf, QIODevice::WriteOnly);
-                QTextStream errStream(&errBuf, QIODevice::WriteOnly);
-                const int code = runSingleInvocation(subArgs, &outStream, &errStream);
-                outStream.flush();
-                errStream.flush();
-                resp.insert(QStringLiteral("exitCode"), code);
-                resp.insert(QStringLiteral("stdout"), outBuf);
-                resp.insert(QStringLiteral("stderr"), errBuf);
+                QStringList subArgs;
+                subArgs.reserve(arr.size() + 1);
+                subArgs.append(programName);
+                bool nestedBatch = false;
+                bool nonStringArg = false;
+                for (const QJsonValue& v : arr) {
+                    if (!v.isString()) {
+                        nonStringArg = true;
+                        break;
+                    }
+                    const QString arg = v.toString();
+                    if (arg == QLatin1String("--cli-batch-stdin")) {
+                        nestedBatch = true;
+                    }
+                    subArgs.append(arg);
+                }
+                if (nonStringArg) {
+                    resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
+                    resp.insert(QStringLiteral("stdout"), QString());
+                    resp.insert(QStringLiteral("stderr"), QStringLiteral("批处理参数数组的每一项都必须为字符串。"));
+                } else if (nestedBatch) {
+                    resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
+                    resp.insert(QStringLiteral("stdout"), QString());
+                    resp.insert(QStringLiteral("stderr"), QStringLiteral("禁止在批处理内嵌套 --cli-batch-stdin"));
+                } else {
+                    QString outBuf;
+                    QString errBuf;
+                    QTextStream outStream(&outBuf, QIODevice::WriteOnly);
+                    QTextStream errStream(&errBuf, QIODevice::WriteOnly);
+                    const int code = runSingleInvocation(subArgs, &outStream, &errStream);
+                    outStream.flush();
+                    errStream.flush();
+                    resp.insert(QStringLiteral("exitCode"), code);
+                    resp.insert(QStringLiteral("stdout"), outBuf);
+                    resp.insert(QStringLiteral("stderr"), errBuf);
+                }
             }
         }
         if (output) {
@@ -175,6 +217,9 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
                                            text("比较两个压缩包目录（ZIP/TAR/GZ/BZ2/XZ/7z/RAR）。"));
     const QCommandLineOption autoOption(QStringLiteral("auto-compare"),
                                         text("按路径与文件格式自动选择比较模式。"));
+    const QCommandLineOption batchStdinOption(
+        QStringLiteral("cli-batch-stdin"),
+        text("启动常驻 JSONL 高速批处理管道（逐行读取 JSON 参数数组或 {\"id\",\"args\":[...]} 并输出单行 JSON 结果，EOF 退出）。"));
     const QCommandLineOption helpOption(QStringLiteral("cli-help"),
                                         text("显示命令行帮助。"));
     const QCommandLineOption versionOption(QStringLiteral("cli-version"),
@@ -220,7 +265,7 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
                                          text("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）、unaligned（不对齐）或 unsorted（忽略行序对齐）。"),
                                          text("模式"), QStringLiteral("standard"));
     const QCommandLineOption structuredOption(QStringLiteral("structured"),
-                                              text("文本结构化语义预处理：none、auto、json、yaml、toml、xml 或 ini。"),
+                                              text("文本比较结构化预处理或 --text-merge 树级三方结构化语义合并：none、auto、json、yaml、toml、xml 或 ini。"),
                                               text("格式"), QStringLiteral("none"));
     const QCommandLineOption skewOption(QStringLiteral("skew-tolerance"),
                                         text("文本对齐歪斜容差行数，范围 1..100000。"),
@@ -367,6 +412,7 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     parser.addOption(imageOption);
     parser.addOption(archiveOption);
     parser.addOption(autoOption);
+    parser.addOption(batchStdinOption);
     parser.addOption(helpOption);
     parser.addOption(versionOption);
     parser.addOption(startAOption);
@@ -450,6 +496,14 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     }
     if (parser.isSet(helpOption)) {
         *output << parser.helpText();
+        *output << text(
+            "\n批处理高速管道协议（--cli-batch-stdin）：\n"
+            "  输入（stdin，UTF-8 JSONL，单行 <= 1 MiB，空行忽略）：\n"
+            "    1) 数组格式：[\"--text-compare\", \"left.txt\", \"right.txt\"]\n"
+            "    2) 对象格式：{\"id\": \"job-1\", \"args\": [\"--auto-compare\", \"a\", \"b\"]}\n"
+            "  输出（stdout，逐行紧凑 JSON）：\n"
+            "    {\"exitCode\": 0|1|2, \"stdout\": \"...\", \"stderr\": \"...\"[, \"id\": ...]}\n"
+            "  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。\n");
         output->flush();
         return EqualExit;
     }

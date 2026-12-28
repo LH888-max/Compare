@@ -22,6 +22,8 @@ struct PdfTextFragment {
 using PdfFontSelectCallback = std::function<void(const QByteArray& fontName)>;
 using PdfDecodeStringCallback = std::function<QString(const QByteArray& rawBytes)>;
 
+bool isWideCjkChar(QChar ch);
+
 void collectPdfPageFragments(const QByteArray& content,
                              const PdfFontSelectCallback& onSelectFont,
                              const PdfDecodeStringCallback& onDecodeString,

@@ -551,3 +551,51 @@ void TextResultModel::setRows(const QVector<textcompare::TextDifference>& rows)
     endResetModel();
 }
 
+namespace textcomparewidgets {
+
+void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int blk, bool canCopySection, const QVector<int>& diffBlocks,
+                               const QVector<textcompare::TextDifference>& differences, QAction* alignWithAct, QAction* isolateLinesAct,
+                               const std::function<void(int)>& onCopySection, const std::function<void(quint64, bool)>& onJumpMovedPair,
+                               const std::function<void(bool)>& onShowFind, const std::function<void()>& onGoToLine,
+                               const QString& selectedText, const std::function<void()>& onMarkUnimportant)
+{
+    if (!menu) return;
+    int hitIdx = -1;
+    for (int i = 0; i < diffBlocks.size(); ++i) { if (diffBlocks.at(i) == blk) { hitIdx = i; break; } }
+    if (!selectedText.isEmpty() && onMarkUnimportant) {
+        const QString clipped = selectedText.size() > 28
+            ? selectedText.left(28) + QString(QChar(0x2026))
+            : selectedText;
+        QAction* markAct = new QAction(QString::fromUtf8("将选中内容标为不重要差异 (“%1”)").arg(clipped), menu);
+        markAct->setObjectName(QStringLiteral("textMarkSelectionUnimportantAction"));
+        QObject::connect(markAct, &QAction::triggered, owner, [onMarkUnimportant]() { onMarkUnimportant(); });
+        if (!menu->actions().isEmpty()) {
+            menu->insertAction(menu->actions().first(), markAct);
+            menu->insertSeparator(menu->actions().at(1));
+        } else {
+            menu->addAction(markAct);
+        }
+    }
+    if (hitIdx >= 0 && hitIdx < differences.size() && onJumpMovedPair) {
+        const auto& md = differences.at(hitIdx);
+        if (((!isRight && md.kind == textcompare::LeftOnly) || (isRight && md.kind == textcompare::RightOnly)) && md.moved && md.movedPairLine > 0) {
+            const quint64 pl = md.movedPairLine;
+            QAction* jumpAct = new QAction(QString::fromUtf8("跳转到移动配对行（%1 第 %2 行）").arg(isRight ? QString::fromUtf8("左侧") : QString::fromUtf8("右侧")).arg(pl), menu);
+            QObject::connect(jumpAct, &QAction::triggered, owner, [onJumpMovedPair, pl, isRight]() { onJumpMovedPair(pl, !isRight); });
+            if (!menu->actions().isEmpty()) menu->insertAction(menu->actions().first(), jumpAct); else menu->addAction(jumpAct);
+        }
+    }
+    if (canCopySection && hitIdx >= 0) {
+        QAction* act = new QAction(isRight ? QString::fromUtf8("复制到左侧（当前差异段）") : QString::fromUtf8("复制到右侧（当前差异段）"), menu);
+        QObject::connect(act, &QAction::triggered, owner, [onCopySection, hitIdx]() { onCopySection(hitIdx); });
+        if (!menu->actions().isEmpty()) { menu->insertAction(menu->actions().first(), act); menu->insertSeparator(menu->actions().at(1)); } else menu->addAction(act);
+    }
+    menu->addSeparator();
+    QAction* findAct = menu->addAction(QString::fromUtf8("查找"), owner, [onShowFind]() { onShowFind(false); }); findAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+F")));
+    QAction* replaceAct = menu->addAction(QString::fromUtf8("查找并替换"), owner, [onShowFind]() { onShowFind(true); }); replaceAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
+    QAction* gotoAct = menu->addAction(QString::fromUtf8("跳转到行"), owner, onGoToLine); gotoAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
+    menu->addSeparator(); menu->addAction(alignWithAct); menu->addAction(isolateLinesAct);
+}
+
+} // namespace textcomparewidgets
+

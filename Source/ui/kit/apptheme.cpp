@@ -738,60 +738,6 @@ Tokens tokens(bool dark)
     return tk;
 }
 
-QVariantMap themeTokensMap(bool dark)
-{
-    const Tokens tk = tokens(dark);
-    const QColor hoverSurface = dark ? QColor(QStringLiteral("#48484A"))
-                                     : QColor(QStringLiteral("#ECECF1"));
-    const QColor pressedSurface = dark ? QColor(QStringLiteral("#545458"))
-                                       : QColor(QStringLiteral("#E2E2E8"));
-    const QColor cardHoverSurface = detail::blendColors(tk.surface, tk.textPrimary, dark ? 0.05 : 0.025);
-    const QColor cardShadow = dark ? QColor(0, 0, 0, 96) : QColor(0, 0, 0, 18);
-    const QColor dangerSoft = detail::blendColors(tk.surface, tk.danger, dark ? 0.18 : 0.09);
-    const QColor dangerBorder = detail::blendColors(blendOver(tk.borderStrong, tk.surface), tk.danger, dark ? 0.50 : 0.40);
-    auto toQmlColor = [](const QColor& color) -> QString {
-        if (!color.isValid()) {
-            return QStringLiteral("transparent");
-        }
-        return color.alpha() >= 255 ? color.name(QColor::HexRgb) : color.name(QColor::HexArgb);
-    };
-    return {
-        {QStringLiteral("isDark"), dark},
-        {QStringLiteral("canvas"), toQmlColor(tk.canvas)},
-        {QStringLiteral("sidebar"), toQmlColor(tk.sidebar)},
-        {QStringLiteral("surface"), toQmlColor(tk.surface)},
-        {QStringLiteral("elevated"), toQmlColor(tk.elevated)},
-        {QStringLiteral("sunken"), toQmlColor(tk.sunken)},
-        {QStringLiteral("segmentedTrack"), toQmlColor(tk.segmentedTrack)},
-        {QStringLiteral("hover"), toQmlColor(hoverSurface)},
-        {QStringLiteral("cardHover"), toQmlColor(cardHoverSurface)},
-        {QStringLiteral("cardShadow"), toQmlColor(cardShadow)},
-        {QStringLiteral("pressed"), toQmlColor(pressedSurface)},
-        {QStringLiteral("border"), toQmlColor(tk.border)},
-        {QStringLiteral("borderStrong"), toQmlColor(tk.borderStrong)},
-        {QStringLiteral("borderOpaque"), toQmlColor(tk.borderOpaque)},
-        {QStringLiteral("edgeLight"), toQmlColor(tk.edgeLight)},
-        {QStringLiteral("edgeShadow"), toQmlColor(tk.edgeShadow)},
-        {QStringLiteral("textPrimary"), toQmlColor(tk.textPrimary)},
-        {QStringLiteral("textSecondary"), toQmlColor(tk.textSecondary)},
-        {QStringLiteral("textMuted"), toQmlColor(tk.textMuted)},
-        {QStringLiteral("textDisabled"), toQmlColor(tk.textDisabled)},
-        {QStringLiteral("accent"), toQmlColor(tk.accent)},
-        {QStringLiteral("accentFill"), toQmlColor(tk.accentFill)},
-        {QStringLiteral("accentHover"), toQmlColor(tk.accentHover)},
-        {QStringLiteral("accentPressed"), toQmlColor(tk.accentPressed)},
-        {QStringLiteral("accentSoft"), toQmlColor(tk.accentSoft)},
-        {QStringLiteral("accentBorder"), toQmlColor(tk.accentBorder)},
-        {QStringLiteral("accentForeground"), QStringLiteral("#ffffff")},
-        {QStringLiteral("danger"), toQmlColor(tk.danger)},
-        {QStringLiteral("dangerText"), toQmlColor(tk.dangerText)},
-        {QStringLiteral("dangerSoft"), toQmlColor(dangerSoft)},
-        {QStringLiteral("dangerBorder"), toQmlColor(dangerBorder)},
-        {QStringLiteral("warning"), toQmlColor(tk.warning)},
-        {QStringLiteral("success"), toQmlColor(tk.success)}
-    };
-}
-
 QColor accentColor(bool dark)
 {
     return tokens(dark).accent;
@@ -851,35 +797,6 @@ QFont monoFont(int pointSize)
     font.setFixedPitch(true);
     c.monoFonts.insert(targetSize, font);
     return font;
-}
-
-QPalette buildPalette(bool dark)
-{
-    const Tokens tk = tokens(dark);
-    QPalette palette;
-    palette.setColor(QPalette::Window, tk.canvas);
-    palette.setColor(QPalette::WindowText, tk.textPrimary);
-    palette.setColor(QPalette::Base, tk.surface);
-    palette.setColor(QPalette::AlternateBase, dark ? QColor(QStringLiteral("#323236"))
-                                                   : QColor(QStringLiteral("#F9F9FB")));
-    palette.setColor(QPalette::ToolTipBase, tk.elevated);
-    palette.setColor(QPalette::ToolTipText, tk.textPrimary);
-    palette.setColor(QPalette::Text, tk.textPrimary);
-    palette.setColor(QPalette::PlaceholderText, tk.textDisabled);
-    palette.setColor(QPalette::Button, dark ? tk.elevated : tk.surface);
-    palette.setColor(QPalette::ButtonText, tk.textPrimary);
-    palette.setColor(QPalette::BrightText, Qt::white);
-    palette.setColor(QPalette::Link, tk.accent);
-    const QColor selectBg = detail::blendColors(tk.surface, tk.accent, dark ? 0.34 : 0.22);
-    palette.setColor(QPalette::Highlight, selectBg);
-    palette.setColor(QPalette::HighlightedText, tk.textPrimary);
-    palette.setColor(QPalette::Mid, tk.borderOpaque);
-    palette.setColor(QPalette::Dark, tk.sunken);
-    palette.setColor(QPalette::Light, tk.surface);
-    palette.setColor(QPalette::Disabled, QPalette::WindowText, tk.textDisabled);
-    palette.setColor(QPalette::Disabled, QPalette::Text, tk.textDisabled);
-    palette.setColor(QPalette::Disabled, QPalette::ButtonText, tk.textDisabled);
-    return palette;
 }
 
 void invalidateCaches()

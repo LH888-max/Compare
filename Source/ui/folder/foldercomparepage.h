@@ -110,6 +110,9 @@ public:
     Q_INVOKABLE bool navigateToBaseLevel(int levelIndex);
     Q_INVOKABLE bool navigateParentBase();
     Q_INVOKABLE bool applyQuickExclude(const QString& pattern);
+    Q_INVOKABLE int expandDiffDirectoriesOnly();
+    Q_INVOKABLE void setExpandArchives(bool enabled);
+    Q_INVOKABLE bool expandArchives() const;
     Q_INVOKABLE bool beginInlineRename(int row, bool onRight);
     Q_INVOKABLE bool handleCrossSideDrop(int sourceSide, int targetSide, bool moveAction);
     Q_INVOKABLE void setIgnoreFolderStructure(bool enabled);

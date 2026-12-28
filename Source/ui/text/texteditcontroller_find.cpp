@@ -74,13 +74,43 @@ bool rangeTouchesPlaceholder(TextPreviewEdit* editor, int start, int end)
     return false;
 }
 
+QSet<int> buildDiffBlockSet(const QVector<int>* blocks)
+{
+    QSet<int> set;
+    if (!blocks) return set;
+    set.reserve(blocks->size());
+    for (int b : *blocks) {
+        if (b >= 0) set.insert(b);
+    }
+    return set;
+}
+
+bool rangeIntersectsDiffBlocks(TextPreviewEdit* editor,
+                               int start,
+                               int end,
+                               const QSet<int>& diffSet)
+{
+    if (!editor || !editor->document() || diffSet.isEmpty()) return false;
+    QTextDocument* doc = editor->document();
+    const int sBlk = doc->findBlock(start).blockNumber();
+    const int eBlk = doc->findBlock(end > start ? end - 1 : start).blockNumber();
+    for (int b = sBlk; b <= eBlk; ++b) {
+        if (diffSet.contains(b)) return true;
+    }
+    return false;
+}
+
 QVector<FindMatchHit> collectPaneMatches(TextPreviewEdit* editor,
                                          bool isRight,
                                          const QRegularExpression& re,
+                                         const QVector<int>* diffBlocks = nullptr,
+                                         bool diffOnly = false,
                                          int maxCount = 50000)
 {
     QVector<FindMatchHit> hits;
     if (!editor || !editor->document()) return hits;
+    const QSet<int> diffSet = diffOnly ? buildDiffBlockSet(diffBlocks) : QSet<int>{};
+    if (diffOnly && diffSet.isEmpty()) return hits;
     const QString content = editor->toPlainText();
     if (content.isEmpty()) return hits;
     auto it = re.globalMatch(content);
@@ -90,6 +120,7 @@ QVector<FindMatchHit> collectPaneMatches(TextPreviewEdit* editor,
         const int s = static_cast<int>(m.capturedStart());
         const int e = static_cast<int>(m.capturedEnd());
         if (rangeTouchesPlaceholder(editor, s, e)) continue;
+        if (diffOnly && !rangeIntersectsDiffBlocks(editor, s, e, diffSet)) continue;
         hits.append({isRight, s, e});
     }
     return hits;
@@ -122,15 +153,27 @@ void TextEditController::updateFindMatchSummary()
         return;
     }
     int total = 0;
+    const bool diffOnly = findBar_->diffLinesOnly();
     const auto scope = findBar_->scope();
-    if (scope == TextFindBar::Scope::BothPanes) total = collectPaneMatches(leftPreview_, false, re).size() + collectPaneMatches(rightPreview_, true, re).size();
-    else if (scope == TextFindBar::Scope::LeftOnly) total = collectPaneMatches(leftPreview_, false, re).size();
-    else if (scope == TextFindBar::Scope::RightOnly) total = collectPaneMatches(rightPreview_, true, re).size();
-    else {
+    if (scope == TextFindBar::Scope::BothPanes) {
+        total = collectPaneMatches(leftPreview_, false, re, diffBlocksLeft_, diffOnly).size()
+            + collectPaneMatches(rightPreview_, true, re, diffBlocksRight_, diffOnly).size();
+    } else if (scope == TextFindBar::Scope::LeftOnly) {
+        total = collectPaneMatches(leftPreview_, false, re, diffBlocksLeft_, diffOnly).size();
+    } else if (scope == TextFindBar::Scope::RightOnly) {
+        total = collectPaneMatches(rightPreview_, true, re, diffBlocksRight_, diffOnly).size();
+    } else {
         TextPreviewEdit* active = lastFocusedRight_ ? rightPreview_ : leftPreview_;
-        total = collectPaneMatches(active, active == rightPreview_, re).size();
+        const bool isR = (active == rightPreview_);
+        total = collectPaneMatches(active, isR, re, isR ? diffBlocksRight_ : diffBlocksLeft_, diffOnly).size();
     }
-    findBar_->setStatusText(total > 0 ? text("共 %1 处匹配").arg(total) : text("未找到匹配项"));
+    if (total > 0) {
+        findBar_->setStatusText(diffOnly ? text("差异行共 %1 处匹配").arg(total)
+                                         : text("共 %1 处匹配").arg(total));
+    } else {
+        findBar_->setStatusText(diffOnly ? text("差异行中未找到匹配项")
+                                         : text("未找到匹配项"));
+    }
 }
 
 void TextEditController::runFind(bool backwards)
@@ -144,18 +187,25 @@ void TextEditController::runFind(bool backwards)
         findBar_->setStatusText(text("正则无效：") + err);
         return;
     }
+    const bool diffOnly = findBar_->diffLinesOnly();
     const auto scope = findBar_->scope();
     QVector<FindMatchHit> hits;
     if (scope == TextFindBar::Scope::BothPanes) {
-        hits = collectPaneMatches(leftPreview_, false, re);
-        hits += collectPaneMatches(rightPreview_, true, re);
-    } else if (scope == TextFindBar::Scope::LeftOnly) hits = collectPaneMatches(leftPreview_, false, re);
-    else if (scope == TextFindBar::Scope::RightOnly) hits = collectPaneMatches(rightPreview_, true, re);
-    else {
+        hits = collectPaneMatches(leftPreview_, false, re, diffBlocksLeft_, diffOnly);
+        hits += collectPaneMatches(rightPreview_, true, re, diffBlocksRight_, diffOnly);
+    } else if (scope == TextFindBar::Scope::LeftOnly) {
+        hits = collectPaneMatches(leftPreview_, false, re, diffBlocksLeft_, diffOnly);
+    } else if (scope == TextFindBar::Scope::RightOnly) {
+        hits = collectPaneMatches(rightPreview_, true, re, diffBlocksRight_, diffOnly);
+    } else {
         TextPreviewEdit* active = lastFocusedRight_ ? rightPreview_ : leftPreview_;
-        hits = collectPaneMatches(active, active == rightPreview_, re);
+        const bool isR = (active == rightPreview_);
+        hits = collectPaneMatches(active, isR, re, isR ? diffBlocksRight_ : diffBlocksLeft_, diffOnly);
     }
-    if (hits.isEmpty()) { findBar_->setStatusText(text("未找到匹配项")); return; }
+    if (hits.isEmpty()) {
+        findBar_->setStatusText(diffOnly ? text("差异行中未找到匹配项") : text("未找到匹配项"));
+        return;
+    }
     const bool curIsRight = scope == TextFindBar::Scope::RightOnly ? true : (scope == TextFindBar::Scope::LeftOnly ? false : lastFocusedRight_);
     const QTextCursor cur = (curIsRight ? rightPreview_ : leftPreview_)->textCursor();
     const int curStart = cur.selectionStart(), curEnd = cur.selectionEnd();
@@ -209,6 +259,7 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
     }
     const QString replacement = findBar_->replacement();
     const bool useRegex = findBar_->useRegex();
+    const bool diffOnly = findBar_->diffLinesOnly();
     const auto scope = findBar_->scope();
     QVector<TextPreviewEdit*> targets;
     if (scope == TextFindBar::Scope::LeftOnly) targets.append(leftPreview_);
@@ -218,8 +269,11 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
     int replaced = 0;
     if (!replaceAll) {
         TextPreviewEdit* target = targets.first();
+        const bool isR = (target == rightPreview_);
+        const QSet<int> diffSet = diffOnly ? buildDiffBlockSet(isR ? diffBlocksRight_ : diffBlocksLeft_) : QSet<int>{};
         QTextCursor cur = target->textCursor();
-        if (cur.hasSelection() && !rangeTouchesPlaceholder(target, cur.selectionStart(), cur.selectionEnd())) {
+        const bool diffAllowed = !diffOnly || rangeIntersectsDiffBlocks(target, cur.selectionStart(), cur.selectionEnd(), diffSet);
+        if (cur.hasSelection() && diffAllowed && !rangeTouchesPlaceholder(target, cur.selectionStart(), cur.selectionEnd())) {
             const QString sel = cur.selectedText();
             const QRegularExpressionMatch m = re.match(sel);
             if (m.hasMatch() && m.capturedLength() == sel.size()) {
@@ -233,7 +287,8 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
         runFind(false);
     } else {
         for (TextPreviewEdit* target : targets) {
-            const auto hits = collectPaneMatches(target, target == rightPreview_, re);
+            const bool isR = (target == rightPreview_);
+            const auto hits = collectPaneMatches(target, isR, re, isR ? diffBlocksRight_ : diffBlocksLeft_, diffOnly);
             if (hits.isEmpty()) continue;
             QTextCursor editCur(target->document());
             editCur.beginEditBlock();
@@ -248,8 +303,12 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
             editCur.endEditBlock();
         }
     }
-    if (replaced > 0) findBar_->setStatusText(text("已替换 %1 处").arg(replaced));
-    else if (replaceAll) findBar_->setStatusText(text("未找到匹配项"));
+    if (replaced > 0) {
+        findBar_->setStatusText(diffOnly ? text("已在差异行中替换 %1 处").arg(replaced)
+                                         : text("已替换 %1 处").arg(replaced));
+    } else if (replaceAll) {
+        findBar_->setStatusText(diffOnly ? text("差异行中未找到匹配项") : text("未找到匹配项"));
+    }
     return replaced;
 }
 

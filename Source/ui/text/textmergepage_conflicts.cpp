@@ -1,4 +1,6 @@
 #include "textmergepage.h"
+#include "structuredmergepanel.h"
+#include "textcomparer.h"
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
@@ -34,9 +36,11 @@
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -138,6 +142,7 @@ void TextMergePage::mergeCompleted(bool clean,
     visual_->resetFindAnchor();
     state_->setUpdatingOutput(false);
     outputEdit_->document()->setModified(false);
+    boundOutputUnsaved_ = !state_->outputPath().isEmpty();
     notifyDirty();
     visual_->rebuildSourceDiffTags(*state_);
     visual_->rebuildOutputSectionMetas(*state_);
@@ -147,10 +152,19 @@ void TextMergePage::mergeCompleted(bool clean,
     progressBar_->setValue(1000);
     saveButton_->setEnabled(true);
     saveAction_->setEnabled(true);
+    updateStructuredTreeAvailability();
+    const bool structuredCandidate = structuredTreeButton_ && structuredTreeButton_->isEnabled();
+    if (isStructuredTreeMode()) {
+        setStructuredTreeMode(true);
+        return;
+    }
     statusLabel_->setText(clean
         ? text("自动合并完成，没有冲突；可自由编辑、点击左侧来源条切换采纳并保存结果。")
-        : text("合并完成，存在 %1 个冲突；可导航采用基准/左/右/先左后右/先右后左，或点击来源条切换（支持 Ctrl+Z 撤销）。")
-              .arg(state_->activeConflictIndices().size()));
+        : (structuredCandidate
+            ? text("合并完成，存在 %1 个冲突；支持节点级合并——可点击“结构化树”按语义自动消解键序/数组冲突。")
+                  .arg(state_->activeConflictIndices().size())
+            : text("合并完成，存在 %1 个冲突；可导航采用基准/左/右/先左后右/先右后左，或点击来源条切换（支持 Ctrl+Z 撤销）。")
+                  .arg(state_->activeConflictIndices().size())));
 }
 
 void TextMergePage::startTwoWayMerge(const QString& leftPath, const QString& rightPath)
@@ -204,6 +218,10 @@ void TextMergePage::jumpToConflict(int row, int)
 
 void TextMergePage::previousConflict()
 {
+    if (isStructuredTreeMode() && structuredMergePanel_) {
+        structuredMergePanel_->stepConflict(-1);
+        return;
+    }
     const int n = state_->activeConflictIndices().size();
     if (!state_->conflictNavigationValid() || n == 0) return;
     selectConflict((state_->currentConflict() + n - 1) % n);
@@ -211,9 +229,118 @@ void TextMergePage::previousConflict()
 
 void TextMergePage::nextConflict()
 {
+    if (isStructuredTreeMode() && structuredMergePanel_) {
+        structuredMergePanel_->stepConflict(1);
+        return;
+    }
     const int n = state_->activeConflictIndices().size();
     if (!state_->conflictNavigationValid() || n == 0) return;
     selectConflict((state_->currentConflict() + 1) % n);
+}
+
+bool TextMergePage::isStructuredTreeMode() const
+{
+    return mergeViewStack_ && mergeViewStack_->currentIndex() == 1;
+}
+
+void TextMergePage::updateStructuredTreeAvailability()
+{
+    if (!structuredTreeButton_ || !structuredTreeAction_) return;
+    const QString leftPath = leftEdit_->text().trimmed();
+    const QString rightPath = rightEdit_->text().trimmed();
+    const QString basePath = baseEdit_->text().trimmed();
+    textcompare::StructuredFormat fmt = textcompare::detectStructuredFormat(leftPath);
+    if (fmt == textcompare::StructuredFormat::None) fmt = textcompare::detectStructuredFormat(rightPath);
+    if (fmt == textcompare::StructuredFormat::None) fmt = textcompare::detectStructuredFormat(basePath);
+    const bool hasInputs = !leftPath.isEmpty() && !rightPath.isEmpty();
+    const bool supported = !busy() && hasInputs && (fmt != textcompare::StructuredFormat::None);
+    structuredTreeButton_->setEnabled(supported || isStructuredTreeMode());
+    structuredTreeAction_->setEnabled(supported || isStructuredTreeMode());
+}
+
+bool TextMergePage::setStructuredTreeMode(bool enabled)
+{
+    if (!mergeViewStack_ || !structuredMergePanel_) return false;
+    auto syncToggles = [this](bool checked) {
+        if (structuredTreeButton_ && structuredTreeButton_->isChecked() != checked) {
+            QSignalBlocker b(structuredTreeButton_);
+            structuredTreeButton_->setChecked(checked);
+        }
+        if (structuredTreeAction_ && structuredTreeAction_->isChecked() != checked) {
+            QSignalBlocker b(structuredTreeAction_);
+            structuredTreeAction_->setChecked(checked);
+        }
+    };
+
+    if (!enabled) {
+        mergeViewStack_->setCurrentIndex(0);
+        syncToggles(false);
+        updateConflictControls();
+        updateStructuredTreeAvailability();
+        return true;
+    }
+
+    const QString basePath = baseEdit_->text().trimmed();
+    const QString leftPath = leftEdit_->text().trimmed();
+    const QString rightPath = rightEdit_->text().trimmed();
+    if (leftPath.isEmpty() || rightPath.isEmpty()) {
+        syncToggles(false);
+        statusLabel_->setText(text("请先选择左侧和右侧结构化配置文件后再进入结构化树合并视图。"));
+        return false;
+    }
+
+    if (outputEdit_ && outputEdit_->document()->isModified() && !isStructuredTreeMode()) {
+        const auto ans = QMessageBox::question(
+            this,
+            text("切换至结构化树合并"),
+            text("当前纯文本合并输出有未保存的手工修改。进入结构化树合并将按源文件重新生成语义树并覆盖纯文本输出，是否继续？"),
+            QMessageBox::Yes | QMessageBox::Cancel,
+            QMessageBox::Cancel);
+        if (ans != QMessageBox::Yes) {
+            syncToggles(false);
+            return false;
+        }
+    }
+
+    const bool ok = structuredMergePanel_->loadFiles(basePath, leftPath, rightPath, textcompare::StructuredFormat::Auto);
+    mergeViewStack_->setCurrentIndex(1);
+    syncToggles(true);
+    conflictActionsWidget_->hide();
+    if (conflictTable_) conflictTable_->hide();
+    saveButton_->setEnabled(ok || saveButton_->isEnabled());
+    saveAction_->setEnabled(ok || saveAction_->isEnabled());
+    if (ok) {
+        const auto& res = structuredMergePanel_->mergeResult();
+        state_->setMergeMetadata(res.detectedEncoding, res.detectedBom, res.detectedLineEnding, {}, {});
+        state_->applyMergeCompleted(res.mergedText.toUtf8(), {}, outputEdit_->document());
+        visual_->rebuildOutputSectionMetas(*state_);
+        rebuildConflictTable();
+        const int autoCnt = res.autoLeftCount + res.autoRightCount + res.autoBothSameCount;
+        statusLabel_->setText(res.conflictCount == 0
+            ? text("树级三方结构化语义合并完成：自动合并 %1 处，0 处冲突；可直接保存。")
+                  .arg(autoCnt)
+            : text("树级三方结构化语义合并：自动合并 %1 处，剩余 %2 处真实语义冲突（可逐节点采纳并保存）。")
+                  .arg(autoCnt).arg(res.conflictCount));
+    }
+    updateStructuredTreeAvailability();
+    return ok;
+}
+
+void TextMergePage::syncStructuredTreeMergedText(const QString& mergedText, int remainingConflicts)
+{
+    Q_UNUSED(remainingConflicts);
+    if (!outputEdit_) return;
+    if (outputEditSyncTimer_) outputEditSyncTimer_->stop();
+    state_->setUpdatingOutput(true);
+    outputEdit_->setPlainText(mergedText);
+    state_->applyMergeCompleted(mergedText.toUtf8(), {}, outputEdit_->document());
+    outputEdit_->document()->setModified(true);
+    state_->setUpdatingOutput(false);
+    visual_->rebuildOutputSectionMetas(*state_);
+    rebuildConflictTable();
+    saveButton_->setEnabled(true);
+    saveAction_->setEnabled(true);
+    notifyDirty();
 }
 
 void TextMergePage::useBaseConflict() { applyConflictChoice(MergeConflictChoice::UseBase); }
@@ -354,6 +481,7 @@ void TextMergePage::setRunning(bool running)
     const bool canSave = !running && (!state_->originalMergedText().isNull() || outputEdit_->document()->isModified());
     saveButton_->setEnabled(canSave);
     saveAction_->setEnabled(canSave);
+    updateStructuredTreeAvailability();
     emit busyChanged();
 }
 

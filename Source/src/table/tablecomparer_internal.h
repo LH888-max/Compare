@@ -28,7 +28,6 @@ struct TableRecord {
     QVector<QByteArray> fields;
     QByteArray matchKey;
     QString key;
-    QString preview;
 };
 
 class DelimitedRecordReader {
@@ -84,12 +83,11 @@ private:
 QString fieldText(const QByteArray& field);
 QByteArray normalizedField(const QByteArray& field, const TableCompareOptions& options);
 QString fieldsPreview(const QVector<QByteArray>& fields);
-void captureGridCells(const TableRecord* left,
-                      const TableRecord* right,
-                      TableDifference* row);
-void captureFieldPreviews(const TableRecord* left,
-                          const TableRecord* right,
-                          TableDifference* difference);
+void captureArenaCells(TableTextArena* arena,
+                       const TableRecord* left,
+                       const TableRecord* right,
+                       bool shareIdentical,
+                       TableDifference* row);
 bool readRecord(DelimitedRecordReader* reader,
                 const TableCompareOptions& options,
                 const QVector<int>& columnOrder,

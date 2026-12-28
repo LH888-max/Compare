@@ -107,6 +107,12 @@ void FolderActionExecutor::startCopy(bool toRight)
     const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
     const QString leftRoot = roots.first;
     const QString rightRoot = roots.second;
+    if (foldercompare::isSnapshotPath(leftRoot) || foldercompare::isSnapshotPath(rightRoot)) {
+        if (ctx_.statusLabel) {
+            ctx_.statusLabel->setText(text("目录快照（.bfcsnap）仅记录元数据与校验和，不支持跨侧复制文件。"));
+        }
+        return;
+    }
     const auto& entries = ctx_.tree->entries();
 
     folderoperation::Plan plan;
@@ -419,6 +425,18 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
         return;
     }
     const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
+    const bool targetSnap = onRight
+        ? foldercompare::isSnapshotPath(roots.second)
+        : foldercompare::isSnapshotPath(roots.first);
+    const bool peerSnap = onRight
+        ? foldercompare::isSnapshotPath(roots.first)
+        : foldercompare::isSnapshotPath(roots.second);
+    if (targetSnap || (type == folderoperation::MoveFile && peerSnap)) {
+        if (ctx_.statusLabel) {
+            ctx_.statusLabel->setText(text("目录快照（.bfcsnap）为只读基线，不支持移动或删除快照内条目。"));
+        }
+        return;
+    }
     const auto& entries = ctx_.tree->entries();
     folderoperation::Plan plan;
     plan.leftRoot = roots.first;

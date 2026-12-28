@@ -25,8 +25,20 @@ inline QString trText(const char* value)
 struct BuiltIndexPair {
     std::shared_ptr<textwindow::PagedTextIndex> left;
     std::shared_ptr<textwindow::PagedTextIndex> right;
+    atomicwriter::FileSnapshot leftSnap;
+    atomicwriter::FileSnapshot rightSnap;
     QString error;
 };
+
+bool areAdjacentDiffRows(const textcompare::TextDifference& prev,
+                         const textcompare::TextDifference& next)
+{
+    const bool adjA = (prev.lineA > 0 && next.lineA == prev.lineA + 1)
+        || (prev.lineA == 0 && next.lineA == 0 && prev.insertionLineA == next.insertionLineA);
+    const bool adjB = (prev.lineB > 0 && next.lineB == prev.lineB + 1)
+        || (prev.lineB == 0 && next.lineB == 0 && prev.insertionLineB == next.insertionLineB);
+    return adjA && adjB;
+}
 
 struct StreamingFindSide {
     bool rightSide = false;
@@ -55,7 +67,8 @@ TextVirtualCoordinator::TextVirtualCoordinator(QWidget* parent)
       leftPane_(new VirtualTextPane(false, splitter_)),
       rightPane_(new VirtualTextPane(true, splitter_)),
       indexHost_(new comparetask::AsyncTaskHost(this)),
-      findHost_(new comparetask::AsyncTaskHost(this))
+      findHost_(new comparetask::AsyncTaskHost(this)),
+      saveHost_(new comparetask::AsyncTaskHost(this))
 {
     container_->setObjectName(QStringLiteral("textVirtualViewContainer"));
 
@@ -127,10 +140,31 @@ TextVirtualCoordinator::TextVirtualCoordinator(QWidget* parent)
         const quint64 leftOff = leftPane_->topByteOffset();
         emit openBinaryOffsetsRequested(leftOff, off);
     });
+    connect(leftPane_, &VirtualTextPane::adoptCurrentDiffRequested, this, &TextVirtualCoordinator::adoptDifferenceRequested);
+    connect(rightPane_, &VirtualTextPane::adoptCurrentDiffRequested, this, &TextVirtualCoordinator::adoptDifferenceRequested);
+    connect(leftPane_, &VirtualTextPane::undoRequested, this, [this]() {
+        QString st;
+        if (undoSide(false, &st) && !st.isEmpty()) emit statusMessage(st);
+    });
+    connect(rightPane_, &VirtualTextPane::undoRequested, this, [this]() {
+        QString st;
+        if (undoSide(true, &st) && !st.isEmpty()) emit statusMessage(st);
+    });
+    connect(leftPane_, &VirtualTextPane::redoRequested, this, [this]() {
+        QString st;
+        if (redoSide(false, &st) && !st.isEmpty()) emit statusMessage(st);
+    });
+    connect(rightPane_, &VirtualTextPane::redoRequested, this, [this]() {
+        QString st;
+        if (redoSide(true, &st) && !st.isEmpty()) emit statusMessage(st);
+    });
+    connect(leftPane_, &VirtualTextPane::saveRequested, this, [this]() { emit saveSideRequested(false); });
+    connect(rightPane_, &VirtualTextPane::saveRequested, this, [this]() { emit saveSideRequested(true); });
 }
 
 TextVirtualCoordinator::~TextVirtualCoordinator()
 {
+    blockSignals(true);
     cancelAndWait();
     deactivate();
 }
@@ -155,17 +189,29 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
 {
     cancelStreamingFind();
     ++indexGen_;
+    ++saveGen_;
     if (indexHost_) {
         indexHost_->cancelAndDetach();
     }
+    if (saveHost_) {
+        saveHost_->cancelAndWait();
+    }
 
+    const bool wasDirty = hasUnsavedChanges();
     leftPane_->clearSource();
     rightPane_->clearSource();
+    leftPatch_.reset();
+    rightPatch_.reset();
+    if (wasDirty) {
+        emit dirtyChanged(false);
+    }
 
     active_ = true;
     indexReady_ = false;
     leftPath_ = leftPath;
     rightPath_ = rightPath;
+    leftEncodingOverride_ = leftEncodingOverride;
+    rightEncodingOverride_ = rightEncodingOverride;
     differences_ = differences;
     options_ = options;
     pendingDiffRow_ = initialDiffRow;
@@ -173,7 +219,7 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
     const qint64 leftSz = (std::max)(qint64(0), QFileInfo(leftPath).size());
     const qint64 rightSz = (std::max)(qint64(0), QFileInfo(rightPath).size());
     banner_->setText(
-        trText("超大文本分页虚拟只读视图（合计 %1，超过 64 MiB 编辑阈值）：正在构建 64 位分页索引，随后即可恒定低内存流畅滚屏、差异跳转、流式查找与选区复制。")
+        trText("超大文本分页虚拟编辑视图（合计 %1，超过 64 MiB 内存编辑阈值）：正在构建 64 位分页索引，随后即可低内存滚屏、逐块采纳与流式原子写盘。")
             .arg(formatutils::formatBytes(static_cast<quint64>(leftSz + rightSz))));
 
     leftPane_->setPlaceholderText(trText("正在构建左侧超大文本 64 位分页索引..."));
@@ -213,6 +259,8 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
             }
             leftIdx->resetOpenCount();
             rightIdx->resetOpenCount();
+            atomicwriter::captureSnapshot(leftPath, &box->leftSnap, nullptr);
+            atomicwriter::captureSnapshot(rightPath, &box->rightSnap, nullptr);
             box->left = std::move(leftIdx);
             box->right = std::move(rightIdx);
             out.ok = true;
@@ -239,12 +287,19 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
                 return;
             }
 
+            self->leftPatch_ = std::make_shared<textwindow::PagedTextPatch>();
+            self->leftPatch_->reset(box->left, box->leftSnap);
+            self->rightPatch_ = std::make_shared<textwindow::PagedTextPatch>();
+            self->rightPatch_->reset(box->right, box->rightSnap);
             self->leftPane_->setSource(box->left);
             self->rightPane_->setSource(box->right);
+            self->leftPane_->setPatchLayer(self->leftPatch_);
+            self->rightPane_->setPatchLayer(self->rightPatch_);
             self->leftPane_->setDifferences(self->differences_, self->options_);
             self->rightPane_->setDifferences(self->differences_, self->options_);
             self->indexReady_ = true;
             self->updateBannerSummary();
+            emit self->dirtyChanged(false);
             emit self->indexReadyChanged(true);
 
             if (self->pendingDiffRow_ >= 0) {
@@ -268,25 +323,44 @@ void TextVirtualCoordinator::deactivate()
 {
     cancelStreamingFind();
     ++indexGen_;
+    ++saveGen_;
     if (indexHost_) {
         indexHost_->cancelAndDetach();
     }
+    if (saveHost_) {
+        saveHost_->cancelAndWait();
+    }
+    const bool wasDirty = hasUnsavedChanges();
     active_ = false;
     indexReady_ = false;
     pendingDiffRow_ = -1;
     differences_ = nullptr;
     leftPath_.clear();
     rightPath_.clear();
+    leftEncodingOverride_.clear();
+    rightEncodingOverride_.clear();
+    leftPatch_.reset();
+    rightPatch_.reset();
     if (leftPane_) leftPane_->clearSource();
     if (rightPane_) rightPane_->clearSource();
+    if (wasDirty) {
+        emit dirtyChanged(false);
+    }
 }
 
 void TextVirtualCoordinator::cancelAndWait()
 {
     ++indexGen_;
     ++findGen_;
+    ++saveGen_;
     if (findHost_) findHost_->cancelAndWait();
     if (indexHost_) indexHost_->cancelAndWait();
+    if (saveHost_) saveHost_->cancelAndWait();
+}
+
+bool TextVirtualCoordinator::isSaving() const
+{
+    return saveHost_ && saveHost_->isRunning();
 }
 
 void TextVirtualCoordinator::showDifference(int row)
@@ -305,21 +379,247 @@ void TextVirtualCoordinator::showDifference(int row)
     const auto& d = differences_->at(row);
     syncingScroll_ = true;
     if (d.lineA > 0) {
-        leftPane_->scrollToLine(d.lineA - 1, true);
+        const quint64 vA = (leftPatch_ && leftPatch_->isOpen())
+            ? leftPatch_->mapOriginalLineToVirtual(d.lineA - 1) : (d.lineA - 1);
+        leftPane_->scrollToLine(vA, true);
     } else if (d.insertionLineA > 0) {
-        leftPane_->scrollToLine(d.insertionLineA - 1, true);
+        const quint64 vA = (leftPatch_ && leftPatch_->isOpen())
+            ? leftPatch_->mapOriginalLineToVirtual(d.insertionLineA - 1) : (d.insertionLineA - 1);
+        leftPane_->scrollToLine(vA, true);
     } else {
         leftPane_->scrollToByteOffset(d.offsetA > 0 ? d.offsetA : d.offsetB, true);
     }
     if (d.lineB > 0) {
-        rightPane_->scrollToLine(d.lineB - 1, true);
+        const quint64 vB = (rightPatch_ && rightPatch_->isOpen())
+            ? rightPatch_->mapOriginalLineToVirtual(d.lineB - 1) : (d.lineB - 1);
+        rightPane_->scrollToLine(vB, true);
     } else if (d.insertionLineB > 0) {
-        rightPane_->scrollToLine(d.insertionLineB - 1, true);
+        const quint64 vB = (rightPatch_ && rightPatch_->isOpen())
+            ? rightPatch_->mapOriginalLineToVirtual(d.insertionLineB - 1) : (d.insertionLineB - 1);
+        rightPane_->scrollToLine(vB, true);
     } else {
         rightPane_->scrollToByteOffset(d.offsetB > 0 ? d.offsetB : d.offsetA, true);
     }
     syncingScroll_ = false;
     emitViewportMetrics();
+}
+
+bool TextVirtualCoordinator::isSideDirty(bool rightSide) const
+{
+    const auto& p = rightSide ? rightPatch_ : leftPatch_;
+    return active_ && p && p->isOpen() && p->isDirty();
+}
+
+bool TextVirtualCoordinator::hasUnsavedChanges() const
+{
+    return isSideDirty(false) || isSideDirty(true);
+}
+
+bool TextVirtualCoordinator::canUndo(bool rightSide) const
+{
+    const auto& p = rightSide ? rightPatch_ : leftPatch_;
+    return active_ && indexReady_ && p && p->isOpen() && p->canUndo();
+}
+
+bool TextVirtualCoordinator::canRedo(bool rightSide) const
+{
+    const auto& p = rightSide ? rightPatch_ : leftPatch_;
+    return active_ && indexReady_ && p && p->isOpen() && p->canRedo();
+}
+
+bool TextVirtualCoordinator::adoptDifferenceSection(int diffRow, bool leftToRight, QString* statusOut)
+{
+    if (!active_ || !indexReady_ || isSaving() || !differences_ || !leftPatch_ || !rightPatch_
+        || diffRow < 0 || diffRow >= differences_->size()) {
+        if (statusOut) *statusOut = trText("超大文本分页索引尚未就绪或未选中有效差异块。");
+        return false;
+    }
+
+    int secStart = diffRow;
+    while (secStart > 0 && areAdjacentDiffRows(differences_->at(secStart - 1), differences_->at(secStart))) {
+        --secStart;
+    }
+    int secEnd = diffRow;
+    while (secEnd + 1 < differences_->size()
+           && areAdjacentDiffRows(differences_->at(secEnd), differences_->at(secEnd + 1))) {
+        ++secEnd;
+    }
+
+    quint64 firstOrigA = 0, lastOrigA = 0, insA = 0;
+    quint64 firstOrigB = 0, lastOrigB = 0, insB = 0;
+    bool hasA = false, hasB = false;
+    for (int i = secStart; i <= secEnd; ++i) {
+        const auto& d = differences_->at(i);
+        if (d.lineA > 0) {
+            if (!hasA) firstOrigA = d.lineA - 1;
+            lastOrigA = d.lineA - 1;
+            hasA = true;
+        } else if (insA == 0 && d.insertionLineA > 0) {
+            insA = d.insertionLineA;
+        }
+        if (d.lineB > 0) {
+            if (!hasB) firstOrigB = d.lineB - 1;
+            lastOrigB = d.lineB - 1;
+            hasB = true;
+        } else if (insB == 0 && d.insertionLineB > 0) {
+            insB = d.insertionLineB;
+        }
+    }
+
+    const quint64 origStartA = hasA ? firstOrigA : (insA > 0 ? (insA - 1) : leftPatch_->baseIndex()->totalLines());
+    const quint64 countA = hasA ? (lastOrigA - firstOrigA + 1) : 0;
+    const quint64 origStartB = hasB ? firstOrigB : (insB > 0 ? (insB - 1) : rightPatch_->baseIndex()->totalLines());
+    const quint64 countB = hasB ? (lastOrigB - firstOrigB + 1) : 0;
+
+    const auto& srcPatch = leftToRight ? leftPatch_ : rightPatch_;
+    const auto& dstPatch = leftToRight ? rightPatch_ : leftPatch_;
+    VirtualTextPane* dstPane = leftToRight ? rightPane_ : leftPane_;
+    const quint64 srcOrigStart = leftToRight ? origStartA : origStartB;
+    const quint64 srcCount = leftToRight ? countA : countB;
+    const quint64 dstOrigStart = leftToRight ? origStartB : origStartA;
+    const quint64 dstCount = leftToRight ? countB : countA;
+
+    const quint64 srcVirtStart = srcPatch->mapOriginalLineToVirtual(srcOrigStart);
+    bool dstAlreadyReplaced = false;
+    const quint64 dstVirtStart = dstPatch->mapOriginalLineToVirtual(dstOrigStart, &dstAlreadyReplaced);
+    const bool pureInsertAlreadyApplied = (dstCount == 0 && srcCount > 0
+        && dstVirtStart < dstPatch->totalLines() && dstPatch->isLinePatched(dstVirtStart));
+    if ((dstAlreadyReplaced && dstCount > 0) || pureInsertAlreadyApplied) {
+        if (statusOut) *statusOut = trText("该差异块已采纳过；如需调整请先撤销（Ctrl+Z）或保存后重比。");
+        return false;
+    }
+
+    QVector<QString> adoptedLines;
+    QString err;
+    if (srcCount > 0 && !srcPatch->readExactLinesForAdoption(srcVirtStart, srcCount, &adoptedLines, &err)) {
+        if (statusOut) *statusOut = trText("超大文本采纳失败：") + err;
+        return false;
+    }
+
+    if (!dstPatch->replaceLineRange(dstVirtStart, dstCount, adoptedLines)) {
+        if (statusOut) *statusOut = trText("未能应用差异块补丁。");
+        return false;
+    }
+    dstPane->notifyPatchChanged();
+    dstPane->scrollToLine(dstVirtStart, true);
+    updateBannerSummary();
+    emit dirtyChanged(hasUnsavedChanges());
+    if (statusOut) {
+        *statusOut = leftToRight
+            ? trText("已轻量采纳差异块到右侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1)
+            : trText("已轻量采纳差异块到左侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1);
+    }
+    return true;
+}
+
+bool TextVirtualCoordinator::undoSide(bool rightSide, QString* statusOut)
+{
+    const auto& patch = rightSide ? rightPatch_ : leftPatch_;
+    VirtualTextPane* pane = rightSide ? rightPane_ : leftPane_;
+    if (!active_ || !indexReady_ || isSaving() || !patch || !patch->undo()) return false;
+    pane->notifyPatchChanged();
+    updateBannerSummary();
+    emit dirtyChanged(hasUnsavedChanges());
+    if (statusOut) {
+        *statusOut = rightSide ? trText("已撤销右侧虚拟补丁。") : trText("已撤销左侧虚拟补丁。");
+    }
+    return true;
+}
+
+bool TextVirtualCoordinator::redoSide(bool rightSide, QString* statusOut)
+{
+    const auto& patch = rightSide ? rightPatch_ : leftPatch_;
+    VirtualTextPane* pane = rightSide ? rightPane_ : leftPane_;
+    if (!active_ || !indexReady_ || isSaving() || !patch || !patch->redo()) return false;
+    pane->notifyPatchChanged();
+    updateBannerSummary();
+    emit dirtyChanged(hasUnsavedChanges());
+    if (statusOut) {
+        *statusOut = rightSide ? trText("已重做右侧虚拟补丁。") : trText("已重做左侧虚拟补丁。");
+    }
+    return true;
+}
+
+bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QString* errorOut)
+{
+    const auto& patch = rightSide ? rightPatch_ : leftPatch_;
+    VirtualTextPane* pane = rightSide ? rightPane_ : leftPane_;
+    const QString path = rightSide ? rightPath_ : leftPath_;
+    const QString encOverride = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
+    if (!active_ || !indexReady_ || isSaving() || !patch || !patch->isOpen() || path.isEmpty()) {
+        if (errorOut) *errorOut = trText("超大文本分页索引未就绪或正在保存，请稍候。");
+        return false;
+    }
+    if (!patch->isDirty()) {
+        if (statusOut) *statusOut = trText("当前侧没有未保存的补丁修改。");
+        return true;
+    }
+    cancelStreamingFind();
+    atomicwriter::FileSnapshot freshSnap;
+    QString err;
+    if (!patch->writeAtomically(path, &freshSnap, &err)) {
+        if (errorOut) *errorOut = err;
+        if (statusOut) *statusOut = trText("流式原子保存失败：") + err;
+        return false;
+    }
+    auto freshIdx = std::make_shared<textwindow::PagedTextIndex>();
+    if (freshIdx->buildIndex(path, encOverride, nullptr, &err)) {
+        freshIdx->resetOpenCount();
+        patch->reset(freshIdx, freshSnap);
+        pane->setSource(freshIdx);
+        pane->setPatchLayer(patch);
+    } else {
+        patch->clear();
+        pane->clearSource();
+    }
+    updateBannerSummary();
+    emit dirtyChanged(hasUnsavedChanges());
+    emit sideSaved(rightSide);
+    if (statusOut) {
+        *statusOut = rightSide
+            ? trText("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
+            : trText("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。");
+    }
+    return true;
+}
+
+void TextVirtualCoordinator::saveSideAsync(bool rightSide)
+{
+    const auto patch = rightSide ? rightPatch_ : leftPatch_;
+    const QString path = rightSide ? rightPath_ : leftPath_;
+    const QString encOverride = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
+    if (!active_ || !indexReady_ || isSaving() || !patch || !patch->isOpen() || path.isEmpty()) {
+        emit statusMessage(trText("超大文本分页索引未就绪或正在保存，请稍候。")); return;
+    }
+    if (!patch->isDirty()) { emit statusMessage(trText("当前侧没有未保存的补丁修改。")); return; }
+    cancelStreamingFind();
+    const quint64 gen = ++saveGen_;
+    emit statusMessage(rightSide ? trText("正在后台流式原子保存右侧超大文本...") : trText("正在后台流式原子保存左侧超大文本..."));
+    struct SaveOut { atomicwriter::FileSnapshot snap; std::shared_ptr<textwindow::PagedTextIndex> freshIdx; QString err; bool writeOk = false; };
+    auto box = std::make_shared<SaveOut>();
+    QPointer<TextVirtualCoordinator> self(this);
+    saveHost_->start(
+        [patch, path, encOverride, box](const std::atomic_bool& canceled, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            box->writeOk = patch->writeAtomically(path, &box->snap, &box->err);
+            out.ok = box->writeOk;
+            if (!box->writeOk) { out.error = box->err; return out; }
+            auto idx = std::make_shared<textwindow::PagedTextIndex>();
+            if (idx->buildIndex(path, encOverride, &canceled, &box->err)) { idx->resetOpenCount(); box->freshIdx = std::move(idx); }
+            return out;
+        },
+        [self, gen, rightSide, patch, box](const comparetask::AsyncTaskOutcome&) {
+            if (!self || gen != self->saveGen_ || !self->active_) return;
+            VirtualTextPane* pane = rightSide ? self->rightPane_ : self->leftPane_;
+            if (!box->writeOk) { emit self->statusMessage(trText("流式原子保存失败：") + box->err); emit self->saveFailed(rightSide, box->err); return; }
+            if (box->freshIdx) { patch->reset(box->freshIdx, box->snap); pane->setSource(box->freshIdx); pane->setPatchLayer(patch); }
+            else { patch->clear(); pane->clearSource(); }
+            self->updateBannerSummary();
+            emit self->dirtyChanged(self->hasUnsavedChanges());
+            emit self->sideSaved(rightSide);
+            emit self->statusMessage(rightSide ? trText("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
+                                               : trText("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。"));
+        });
 }
 
 void TextVirtualCoordinator::scrollToByteOffset(quint64 byteOffset)
@@ -481,22 +781,22 @@ void TextVirtualCoordinator::goToLinePrompt(QWidget* parent, QString* statusOut)
         return;
     }
     VirtualTextPane* activePane = lastFocusedRight_ ? rightPane_ : leftPane_;
-    const auto src = activePane ? activePane->source() : nullptr;
-    if (!src || src->totalLines() == 0) return;
+    const quint64 totalLines = activePane ? activePane->displayTotalLines() : 0;
+    if (totalLines == 0) return;
 
     bool ok = false;
     const QString input = QInputDialog::getText(
         parent,
         trText("转到行（超大文本）"),
-        trText("行号（1 – %1）：").arg(src->totalLines()),
+        trText("行号（1 – %1）：").arg(totalLines),
         QLineEdit::Normal,
         QString::number(activePane->cursorLine() + 1),
         &ok);
     if (!ok || input.trimmed().isEmpty()) return;
     bool parsed = false;
     const quint64 target1 = input.trimmed().toULongLong(&parsed);
-    if (!parsed || target1 == 0 || target1 > src->totalLines()) {
-        if (statusOut) *statusOut = trText("行号超出范围（有效范围：1 – %1）。").arg(src->totalLines());
+    if (!parsed || target1 == 0 || target1 > totalLines) {
+        if (statusOut) *statusOut = trText("行号超出范围（有效范围：1 – %1）。").arg(totalLines);
         return;
     }
     activePane->scrollToLine(target1 - 1, true);
@@ -545,17 +845,17 @@ void TextVirtualCoordinator::syncPeerVerticalScroll(VirtualTextPane* sourcePane,
                                                     quint64 firstLine)
 {
     if (!sourcePane || !peerPane) return;
-    const auto src = sourcePane->source();
-    const auto dst = peerPane->source();
-    if (!src || !dst || src->totalLines() == 0 || dst->totalLines() == 0) return;
+    const quint64 srcTotal = sourcePane->displayTotalLines();
+    const quint64 dstTotal = peerPane->displayTotalLines();
+    if (srcTotal == 0 || dstTotal == 0) return;
 
     syncingScroll_ = true;
     const quint64 srcVis = static_cast<quint64>(sourcePane->visibleLineCount());
     const quint64 dstVis = static_cast<quint64>(peerPane->visibleLineCount());
-    const quint64 srcMax = src->totalLines() > srcVis ? (src->totalLines() - srcVis) : 0;
-    const quint64 dstMax = dst->totalLines() > dstVis ? (dst->totalLines() - dstVis) : 0;
+    const quint64 srcMax = srcTotal > srcVis ? (srcTotal - srcVis) : 0;
+    const quint64 dstMax = dstTotal > dstVis ? (dstTotal - dstVis) : 0;
     quint64 peerLine = firstLine;
-    if (srcMax > 0 && dstMax > 0 && src->totalLines() != dst->totalLines()) {
+    if (srcMax > 0 && dstMax > 0 && srcTotal != dstTotal) {
         peerLine = static_cast<quint64>(
             (static_cast<long double>(firstLine) / static_cast<long double>(srcMax))
             * static_cast<long double>(dstMax));
@@ -575,11 +875,18 @@ void TextVirtualCoordinator::updateBannerSummary()
     const auto lSrc = leftPane_->source();
     const auto rSrc = rightPane_->source();
     const quint64 totalBytes = (lSrc ? lSrc->fileSize() : 0) + (rSrc ? rSrc->fileSize() : 0);
-    const quint64 lLines = lSrc ? lSrc->totalLines() : 0;
-    const quint64 rLines = rSrc ? rSrc->totalLines() : 0;
+    const quint64 lLines = leftPane_->displayTotalLines();
+    const quint64 rLines = rightPane_->displayTotalLines();
+    const bool lDirty = isSideDirty(false);
+    const bool rDirty = isSideDirty(true);
+    QString dirtyTag;
+    if (lDirty && rDirty) dirtyTag = trText(" · 左右有未保存采纳补丁");
+    else if (lDirty) dirtyTag = trText(" · 左侧有未保存采纳补丁");
+    else if (rDirty) dirtyTag = trText(" · 右侧有未保存采纳补丁");
     banner_->setText(
-        trText("超大文本分页虚拟只读视图（合计 %1 · 左 %2 行 / 右 %3 行）：恒定低内存流畅滚屏，支持差异跳转、左侧地图条定位、Ctrl+F 流式查找、Ctrl+G 转到行与选区复制。")
+        trText("超大文本分页虚拟编辑视图（合计 %1 · 左 %2 行 / 右 %3 行%4）：恒定低内存滚屏，支持逐块左↔右采纳、Ctrl+Z 撤销、Ctrl+S 流式原子保存与 Ctrl+F 流式查找。")
             .arg(formatutils::formatBytes(totalBytes))
             .arg(lLines)
-            .arg(rLines));
+            .arg(rLines)
+            .arg(dirtyTag));
 }

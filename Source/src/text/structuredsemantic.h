@@ -46,6 +46,7 @@ struct Document {
     bool ok = false;
     QString error;
     Node root;
+    bool isMultiDocYaml = false;
     bool hasXmlDecl = false;
     QString xmlVersion;
     bool xmlStandalone = false;
@@ -142,6 +143,8 @@ QString joinYamlDocumentSlices(const QVector<YamlDocSlice>& slices);
 QString replaceYamlDocumentSlice(const QVector<YamlDocSlice>& slices,
                                  int docIndex,
                                  const QString& newBody);
+QString yamlDocMatchKey(const Node& docNode);
+QString yamlDocNodeDisplayKey(const Node& docNode, int index);
 
 bool parseTomlDocument(const QString& input, Document* docOut);
 bool serializeTomlDocument(const Document& doc, QString* out, QString* error = nullptr);

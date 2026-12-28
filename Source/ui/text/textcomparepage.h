@@ -99,6 +99,8 @@ public:
     void stepInlineDifference(int delta);
     int currentInlineSegmentIndex() const;
     int inlineSegmentCount() const;
+    Q_INVOKABLE bool addUnimportantLiteralRule(const QString& literal, bool triggerRecompare = true);
+    Q_INVOKABLE bool markSelectionAsUnimportant(bool rightSide);
 
 signals:
     void openOffsetsRequested(const QString& leftPath, const QString& rightPath, quint64 offsetA, quint64 offsetB);

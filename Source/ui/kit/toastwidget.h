@@ -26,6 +26,8 @@ public:
     void reposition();
     QString currentMessage() const;
 
+    static void showToast(QWidget* host, const QString& message, int durationMs = 2400);
+
 protected:
     void changeEvent(QEvent* event) override;
 
