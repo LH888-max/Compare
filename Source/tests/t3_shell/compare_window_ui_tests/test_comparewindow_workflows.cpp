@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QGraphicsDropShadowEffect>
 #include <QScrollArea>
+#include <QTreeView>
 
 void WindowTests::binaryProgress()
 {
@@ -212,25 +213,22 @@ void WindowTests::helpContent()
     QVERIFY(aboutAction != 0);
 
     helpAction->trigger();
-    HelpDialog* help = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
-    QTRY_VERIFY(help != 0);
+    HelpDialog* help = HelpDialog::activeInstance();
+    QTRY_VERIFY(help != nullptr);
     QVERIFY(!help->isModal());
     QCOMPARE(help->windowModality(), Qt::NonModal);
-    QVERIFY(help->width() <= 860);
-    QVERIFY(help->height() <= 600);
-    QTabWidget* tabs = help->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
-    QVERIFY(tabs != 0);
-    QCOMPARE(tabs->count(), 8);
-    QCOMPARE(tabs->currentIndex(), 0);
+    QCOMPARE(help->volumeCount(), 4);
+    QCOMPARE(help->topicCount(), 22);
+    QCOMPARE(help->currentTopicId(), QStringLiteral("quick_start"));
     const QString helpCapturePath = qEnvironmentVariable("COMPARE_HELP_CAPTURE");
     if (!helpCapturePath.isEmpty()) {
         QCoreApplication::processEvents();
         QVERIFY(help->grab().save(helpCapturePath));
     }
 
-    QTextBrowser* quickStart = help->findChild<QTextBrowser*>(QStringLiteral("quickStartHelp"));
-    QVERIFY(quickStart != 0);
-    const QString featureText = quickStart->toPlainText();
+    QTextBrowser* browser = help->findChild<QTextBrowser*>(QStringLiteral("helpContentBrowser"));
+    QVERIFY(browser != nullptr);
+    const QString featureText = browser->toPlainText();
     QVERIFY(featureText.contains(QString::fromUtf8("二进制 / 十六进制比较")));
     QVERIFY(featureText.contains(QString::fromUtf8("文件夹比较")));
     QVERIFY(featureText.contains(QString::fromUtf8("文本比较与三方合并")));
@@ -245,66 +243,151 @@ void WindowTests::helpContent()
     QVERIFY(featureText.contains(QString::fromUtf8("Ctrl+K")));
     QVERIFY(!featureText.contains(QString::fromUtf8("差异上限设为 1")));
 
-    // Real-time search filter across 8 chapters + restore
+    // Real-time hierarchical search filter across 4 volumes / 22 topics + right-pane highlight
     QLineEdit* helpSearch = help->findChild<QLineEdit*>(QStringLiteral("helpSearchEdit"));
-    QListView* helpNav = help->findChild<QListView*>(QStringLiteral("helpNav"));
+    QTreeView* helpNav = help->findChild<QTreeView*>(QStringLiteral("helpNav"));
     QVERIFY(helpSearch != nullptr);
     QVERIFY(helpNav != nullptr);
     QCOMPARE(helpNav->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
-    QCOMPARE(helpNav->model()->rowCount(), 8);
+    QCOMPARE(helpNav->model()->rowCount(), 4);
+    auto countVisibleTopics = [&helpNav]() {
+        int total = 0;
+        const QAbstractItemModel* m = helpNav->model();
+        for (int v = 0; v < m->rowCount(); ++v) {
+            total += m->rowCount(m->index(v, 0));
+        }
+        return total;
+    };
+    QCOMPARE(countVisibleTopics(), 22);
     helpSearch->setText(QStringLiteral("SQLite"));
     QCoreApplication::processEvents();
-    QVERIFY(helpNav->model()->rowCount() >= 1);
-    QVERIFY(helpNav->model()->rowCount() < 8);
+    const int filteredCount = countVisibleTopics();
+    QVERIFY(filteredCount >= 1 && filteredCount < 22);
+    QVERIFY(!browser->extraSelections().isEmpty());
     helpSearch->clear();
     QCoreApplication::processEvents();
-    QCOMPARE(helpNav->model()->rowCount(), 8);
+    QCOMPARE(countVisibleTopics(), 22);
+    QVERIFY(browser->extraSelections().isEmpty());
 
-    // Single-instance reuse & context-sensitive F1 workflow jump
+    // Process-level true single-instance reuse across multiple CompareWindows & workflow F1 jumps
+    auto countOpenHelpWindows = []() {
+        int n = 0;
+        for (QWidget* w : QApplication::topLevelWidgets()) {
+            if (qobject_cast<HelpDialog*>(w)) ++n;
+        }
+        return n;
+    };
     window.launchWorkflow(QStringLiteral("table"));
     QCoreApplication::processEvents();
     helpAction->trigger();
     QCoreApplication::processEvents();
-    QCOMPARE(window.findChildren<HelpDialog*>(QStringLiteral("helpDialog")).size(), 1);
-    QCOMPARE(window.findChild<HelpDialog*>(QStringLiteral("helpDialog")), help);
-    QCOMPARE(tabs->currentIndex(), int(HelpDialog::TablePage));
+    QCOMPARE(countOpenHelpWindows(), 1);
+    QCOMPARE(HelpDialog::activeInstance(), help);
+    QCOMPARE(help->currentTopicId(), QStringLiteral("table_compare"));
 
-    window.launchWorkflow(QStringLiteral("binary"));
+    // Back / Forward / Home history navigation
+    auto* backBtn = help->findChild<QToolButton*>(QStringLiteral("helpBackButton"));
+    auto* fwdBtn = help->findChild<QToolButton*>(QStringLiteral("helpForwardButton"));
+    auto* homeBtn = help->findChild<QToolButton*>(QStringLiteral("helpHomeButton"));
+    QVERIFY(backBtn != nullptr && fwdBtn != nullptr && homeBtn != nullptr);
+    QVERIFY(help->canGoBack());
+    backBtn->click();
     QCoreApplication::processEvents();
-    helpAction->trigger();
+    QVERIFY(help->canGoForward());
+    fwdBtn->click();
     QCoreApplication::processEvents();
-    QCOMPARE(tabs->currentIndex(), int(HelpDialog::BinaryAndImagePage));
+    QCOMPARE(help->currentTopicId(), QStringLiteral("table_compare"));
+
+    // Second CompareWindow requesting help reuses the SAME single process-level HelpDialog
+    {
+        CompareWindow window2;
+        window2.launchWorkflow(QStringLiteral("binary"));
+        QCoreApplication::processEvents();
+        QAction* helpAction2 = window2.findChild<QAction*>(QStringLiteral("helpAction"));
+        QVERIFY(helpAction2 != nullptr);
+        helpAction2->trigger();
+        QCoreApplication::processEvents();
+        QCOMPARE(countOpenHelpWindows(), 1);
+        QCOMPARE(HelpDialog::activeInstance(), help);
+        QCOMPARE(help->currentTopicId(), QStringLiteral("binary_compare"));
+    }
 
     window.launchWorkflow(QStringLiteral("text"));
     QCoreApplication::processEvents();
     helpAction->trigger();
     QCoreApplication::processEvents();
-    QCOMPARE(tabs->currentIndex(), int(HelpDialog::TextPage));
+    QCOMPARE(help->currentTopicId(), QStringLiteral("text_compare"));
 
-    help->navigateTo(HelpDialog::QuickStartPage);
+    // Dialog-level F1 / Help button context jump from SettingsDialog & SessionRulesDialog
+    {
+        SettingsDialog settingsDlg(&window);
+        if (auto* nav = settingsDlg.findChild<QListWidget*>(QStringLiteral("settingsNav"))) {
+            nav->setCurrentRow(3); // Format & Archive Rules
+        }
+        auto* settingsHelpBtn = settingsDlg.findChild<QToolButton*>(QStringLiteral("settingsHelpButton"));
+        QVERIFY(settingsHelpBtn != nullptr);
+        settingsHelpBtn->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(countOpenHelpWindows(), 1);
+        QCOMPARE(help->currentTopicId(), QStringLiteral("global_settings"));
+    }
+    {
+        auto* textRules = window.findChild<QDialog*>(QStringLiteral("textRulesDialog"));
+        QVERIFY(textRules != nullptr);
+        auto* rulesHelpBtn = textRules->findChild<QToolButton*>(QStringLiteral("sessionRulesHelpButton"));
+        QVERIFY(rulesHelpBtn != nullptr);
+        rulesHelpBtn->click();
+        QCoreApplication::processEvents();
+        QCOMPARE(countOpenHelpWindows(), 1);
+        QCOMPARE(help->currentTopicId(), QStringLiteral("session_rules"));
+    }
+
+    // Internal topic:// cross-link navigation records Back/Forward history
+    QMetaObject::invokeMethod(
+        browser, "anchorClicked", Qt::DirectConnection,
+        Q_ARG(QUrl, QUrl(QStringLiteral("topic://cli_scripting#script_engine"))));
     QCoreApplication::processEvents();
-    const QString lightHtml = quickStart->toHtml().toLower();
-    QVERIFY(!lightHtml.contains(QStringLiteral("#1e222a")));
-    QVERIFY(!lightHtml.contains(QStringLiteral("#153a5b")));
-    QVERIFY(!lightHtml.contains(QStringLiteral("#1d5683")));
-    window.setThemeMode(QStringLiteral("dark"));
+    QCOMPARE(help->currentTopicId(), QStringLiteral("cli_scripting"));
+    QVERIFY(help->canGoBack());
+    backBtn->click();
     QCoreApplication::processEvents();
-    const QString darkHtml = quickStart->toHtml().toLower();
-    QVERIFY(!darkHtml.contains(QStringLiteral("#1e222a")));
-    QVERIFY(!darkHtml.contains(QStringLiteral("#60cdff")));
-    QVERIFY(darkHtml.contains(apptheme::tokens(true).canvas.name(QColor::HexRgb).toLower()));
+    QCOMPARE(help->currentTopicId(), QStringLiteral("session_rules"));
+
+    // Status legend renders live theme diff color swatches and reacts to Light/Dark switch
     window.setThemeMode(QStringLiteral("light"));
     QCoreApplication::processEvents();
+    help->navigateToTopic(QStringLiteral("status_legend"));
+    QCoreApplication::processEvents();
+    const QString lightLegendHtml = browser->toHtml().toLower();
+    QVERIFY(lightLegendHtml.contains(apptheme::diffColor(apptheme::DiffColorRole::Conflict, false).name(QColor::HexRgb).toLower()));
+    window.setThemeMode(QStringLiteral("dark"));
+    QCoreApplication::processEvents();
+    const QString darkLegendHtml = browser->toHtml().toLower();
+    QVERIFY(darkLegendHtml.contains(apptheme::tokens(true).canvas.name(QColor::HexRgb).toLower()));
+    QVERIFY(darkLegendHtml.contains(apptheme::diffColor(apptheme::DiffColorRole::Conflict, true).name(QColor::HexRgb).toLower()));
+    window.setThemeMode(QStringLiteral("light"));
+    QCoreApplication::processEvents();
+
+    homeBtn->click();
+    QCoreApplication::processEvents();
+    QCOMPARE(help->currentTopicId(), QStringLiteral("quick_start"));
+
+    // Verify all 22 zh_CN topics load non-empty content and pass widget audit
+    for (int i = 0; i < help->topicCount(); ++i) {
+        help->navigateTo(i);
+        QVERIFY2(!browser->toPlainText().trimmed().isEmpty(),
+                 qPrintable(QStringLiteral("Empty zh_CN topic #%1: %2").arg(i).arg(help->currentTopicId())));
+    }
+    const auto helpAudit = bfctest::auditWidgetTree(help);
+    QVERIFY2(helpAudit.ok(), qPrintable(helpAudit.summary()));
 
     // Single-instance reuse when switching to About & Open Source Licenses
     aboutAction->trigger();
     QCoreApplication::processEvents();
-    HelpDialog* about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
+    HelpDialog* about = HelpDialog::activeInstance();
     QCOMPARE(about, help);
-    QCOMPARE(tabs->currentIndex(), int(HelpDialog::SoftwareInformationPage));
-    QTextBrowser* information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
-    QVERIFY(information != 0);
-    const QString informationText = information->toPlainText();
+    QCOMPARE(about->currentTopicId(), QStringLiteral("about_licenses"));
+    const QString informationText = browser->toPlainText();
     QVERIFY(informationText.contains(QString::fromUtf8("作者")));
     QVERIFY(informationText.contains(QString::fromUtf8("李昊")));
     QVERIFY(informationText.contains(QString::fromUtf8("Windows 10 / 11（64 位）")));
@@ -314,11 +397,12 @@ void WindowTests::helpContent()
     QVERIFY(informationText.contains(QString::fromUtf8("构建时间")));
     QVERIFY(informationText.contains(QString::fromUtf8("对比、合并与同步")));
     QVERIFY(informationText.contains(QString::fromUtf8("不会联网上传")));
+    QVERIFY(informationText.contains(QStringLiteral("https://github.com/LH888-max/Compare")));
     QVERIFY(informationText.contains(QStringLiteral("GPLv3")));
     QVERIFY(informationText.contains(QStringLiteral("LGPLv3")));
     for (const char* lib : {"QHexEdit2", "QXlsx", "xxHash", "xdiff", "SQLite",
                             "toml++", "RapidYAML", "yyjson", "Lexbor", "TagLib",
-                            "libarchive", "libxls"}) {
+                            "libarchive", "Zstandard", "LZ4", "libxls"}) {
         QVERIFY2(informationText.contains(QLatin1String(lib)), lib);
     }
     QVERIFY(!informationText.contains(QString::fromUtf8("构建号")));
@@ -327,8 +411,7 @@ void WindowTests::helpContent()
     QVERIFY(!informationText.contains(QString::fromUtf8("本 EXE 编译时间")));
     QVERIFY(!informationText.contains(QString::fromUtf8("主版本")));
     QVERIFY(!informationText.contains(QString::fromUtf8("次版本")));
-    QVERIFY(!information->toHtml().isEmpty());
-
+    QVERIFY(!browser->toHtml().isEmpty());
 
     QPushButton* copyButton = about->findChild<QPushButton*>(
         QStringLiteral("copySoftwareInformationButton"));
@@ -370,15 +453,17 @@ void WindowTests::helpContent()
     QVERIFY(navigation != 0);
     window.setThemeMode(QStringLiteral("light"));
     aboutAction->trigger();
-    about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
-    QTRY_VERIFY(about != 0);
-    information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
-    QVERIFY(information != 0);
-    const QString lightThemeInformationHtml = information->toHtml().toLower();
+    about = HelpDialog::activeInstance();
+    QTRY_VERIFY(about != nullptr);
+    browser = about->findChild<QTextBrowser*>(QStringLiteral("helpContentBrowser"));
+    QVERIFY(browser != nullptr);
+    const QString lightThemeInformationHtml = browser->toHtml().toLower();
     QVERIFY(lightThemeInformationHtml.contains(apptheme::tokens(false).surface.name(QColor::HexRgb).toLower()));
     QVERIFY(lightThemeInformationHtml.contains(apptheme::tokens(false).textPrimary.name(QColor::HexRgb).toLower()));
     QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20252b")));
     QVERIFY(!lightThemeInformationHtml.contains(QStringLiteral("#20242b")));
+    about->close();
+    QCoreApplication::sendPostedEvents(about, QEvent::DeferredDelete);
     window.setThemeMode(QStringLiteral("system"));
 }
 
@@ -1536,8 +1621,52 @@ void WindowTests::u2ShellSkeletonRegression()
     SettingsDialog settingsDialog;
     auto* startupCombo = settingsDialog.findChild<QComboBox*>(QStringLiteral("settingsStartupPage"));
     QVERIFY(startupCombo != 0);
-    QCOMPARE(settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu")), nullptr);
+    auto* classicMenuCheck = settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu"));
+    QVERIFY(classicMenuCheck != nullptr && !classicMenuCheck->isChecked());
     QCOMPARE(startupCombo->count(), 4);
+
+    // v9.0.0 Batch 2: toggling classic menu bar shows sessionMenuBar live with Alt+S/F/E/V mnemonics
+    apptheme::setClassicMenu(true);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+    QVERIFY(classicMenus->isVisible() && classicMenus->height() > 0);
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    QVERIFY(classicMenus->isVisible());
+    bool hasAltS = false, hasAltF = false, hasAltE = false, hasAltV = false;
+    for (QAction* act : classicMenus->actions()) {
+        if (!act) continue;
+        if (act->text().contains(QStringLiteral("&S"))) hasAltS = true;
+        if (act->text().contains(QStringLiteral("&F"))) hasAltF = true;
+        if (act->text().contains(QStringLiteral("&E"))) hasAltE = true;
+        if (act->text().contains(QStringLiteral("&V"))) hasAltV = true;
+    }
+    QVERIFY(hasAltS && hasAltF && hasAltE && hasAltV);
+    apptheme::setClassicMenu(false);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+    QVERIFY(!classicMenus->isVisible());
+
+    // v9.0.0 Batch 2: unmodified temporary read-only tabs close silently without confirmation dialog
+    QTemporaryDir silentDir;
+    QVERIFY(silentDir.isValid());
+    const QString wsFile = silentDir.filePath(QStringLiteral("temp_ro.compare-workspace"));
+    window.launchWorkflow(QStringLiteral("image"));
+    QCoreApplication::processEvents();
+    QString wsErr;
+    QVERIFY2(window.saveWorkspaceFile(wsFile, &wsErr), qPrintable(wsErr));
+    QVERIFY2(window.loadWorkspaceFile(wsFile, &wsErr), qPrintable(wsErr));
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs && tabs->count() >= 2);
+    // Modify an input field on temporary tab (no file edits) and close it -> must close silently!
+    if (auto* imgLeft = window.findChild<QLineEdit*>(QStringLiteral("imageLeftPath"))) {
+        imgLeft->setText(silentDir.filePath(QStringLiteral("fake.png")));
+        QCoreApplication::processEvents();
+    }
+    const int beforeCloseCount = tabs->count();
+    emit tabs->tabCloseRequested(tabs->currentIndex());
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), beforeCloseCount - 1);
 
     const QStringList zombies = {
         QStringLiteral("binarySameAction"),
@@ -2018,30 +2147,38 @@ void WindowTests::preferencesBusAndShortcuts()
     QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, true), expectedDarkDiff);
     QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, false), expectedLightDiff);
 
-    // 2. Multi-window PreferencesBus broadcast + live mono font + all 13/13 custom shortcuts.
+    // 2. Multi-window PreferencesBus broadcast + live mono font + all 39/39 custom shortcuts.
     CompareWindow win1;
     CompareWindow win2;
     win2.launchWorkflow(QStringLiteral("text"));
 
     const QVector<apptheme::ShortcutEntry> defs = apptheme::shortcutDefinitions();
-    QCOMPARE(defs.size(), 13);
-    const QStringList customSeqs = {
-        QStringLiteral("Ctrl+Alt+K"),
-        QStringLiteral("Ctrl+Alt+N"),
-        QStringLiteral("Ctrl+F5"),
-        QStringLiteral("Ctrl+Shift+Esc"),
-        QStringLiteral("Ctrl+F8"),
-        QStringLiteral("Ctrl+F7"),
-        QStringLiteral("Ctrl+Alt+F"),
-        QStringLiteral("Ctrl+Alt+H"),
-        QStringLiteral("Ctrl+Alt+G"),
-        QStringLiteral("Ctrl+Alt+P"),
-        QStringLiteral("Ctrl+Alt+D"),
-        QStringLiteral("Ctrl+Alt+T"),
-        QStringLiteral("Ctrl+Alt+C")
+    QVERIFY(defs.size() >= 35);
+    QSet<QString> defaultSeqs;
+    for (const auto& d : defs) {
+        QVERIFY2(!defaultSeqs.contains(d.defaultSequence),
+                 qPrintable(QStringLiteral("Duplicate default shortcut: ") + d.defaultSequence));
+        defaultSeqs.insert(d.defaultSequence);
+    }
+    const QStringList keyPool = {
+        QStringLiteral("Ctrl+Alt+A"), QStringLiteral("Ctrl+Alt+B"), QStringLiteral("Ctrl+Alt+C"),
+        QStringLiteral("Ctrl+Alt+D"), QStringLiteral("Ctrl+Alt+E"), QStringLiteral("Ctrl+Alt+F"),
+        QStringLiteral("Ctrl+Alt+G"), QStringLiteral("Ctrl+Alt+H"), QStringLiteral("Ctrl+Alt+I"),
+        QStringLiteral("Ctrl+Alt+J"), QStringLiteral("Ctrl+Alt+K"), QStringLiteral("Ctrl+Alt+L"),
+        QStringLiteral("Ctrl+Alt+M"), QStringLiteral("Ctrl+Alt+N"), QStringLiteral("Ctrl+Alt+O"),
+        QStringLiteral("Ctrl+Alt+P"), QStringLiteral("Ctrl+Alt+Q"), QStringLiteral("Ctrl+Alt+R"),
+        QStringLiteral("Ctrl+Alt+S"), QStringLiteral("Ctrl+Alt+T"), QStringLiteral("Ctrl+Alt+U"),
+        QStringLiteral("Ctrl+Alt+V"), QStringLiteral("Ctrl+Alt+W"), QStringLiteral("Ctrl+Alt+X"),
+        QStringLiteral("Ctrl+Alt+Y"), QStringLiteral("Ctrl+Alt+Z"),
+        QStringLiteral("Ctrl+Alt+0"), QStringLiteral("Ctrl+Alt+1"), QStringLiteral("Ctrl+Alt+2"),
+        QStringLiteral("Ctrl+Alt+3"), QStringLiteral("Ctrl+Alt+4"), QStringLiteral("Ctrl+Alt+5"),
+        QStringLiteral("Ctrl+Alt+6"), QStringLiteral("Ctrl+Alt+7"), QStringLiteral("Ctrl+Alt+8"),
+        QStringLiteral("Ctrl+Alt+9"), QStringLiteral("Ctrl+F5"), QStringLiteral("Ctrl+F7"),
+        QStringLiteral("Ctrl+F8"), QStringLiteral("Ctrl+F9"), QStringLiteral("Ctrl+F10")
     };
+    QVERIFY(keyPool.size() >= defs.size());
     for (int i = 0; i < defs.size(); ++i) {
-        apptheme::setCustomShortcut(defs.at(i).id, customSeqs.at(i));
+        apptheme::setCustomShortcut(defs.at(i).id, keyPool.at(i));
     }
     apptheme::setMonoFontSize(14);
     PreferencesBus::instance().notifyAllChanged();
@@ -2154,12 +2291,38 @@ void WindowTests::configBundleAndScriptExport()
     futureVer.insert(QStringLiteral("schemaVersion"), 99);
     QVERIFY(!configbundle::applyBundleJson(futureVer, nullptr, &err));
 
-    // 2. SettingsDialog integration page renders and updates snippets
+    // 2. SettingsDialog integration page renders, updates snippets, and reflects portable mode status
     {
+        struct PortableResetGuard {
+            QString prev;
+            ~PortableResetGuard() { settingsstore::setPortableConfigPath(prev); }
+        } guard{settingsstore::portableConfigPath()};
+
+        settingsstore::setPortableConfigPath(QString());
         SettingsDialog dlg;
         auto* combo = dlg.findChild<QComboBox*>(QStringLiteral("settingsSnippetCombo"));
         auto* preview = dlg.findChild<QPlainTextEdit*>(QStringLiteral("settingsSnippetPreview"));
+        auto* portableStatus = dlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeStatusLabel"));
+        auto* portableDetail = dlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeDetailLabel"));
+        auto* openPortableBtn = dlg.findChild<QPushButton*>(QStringLiteral("settingsOpenPortableDirBtn"));
         QVERIFY(combo != nullptr && preview != nullptr);
+        QVERIFY(portableStatus != nullptr && portableDetail != nullptr && openPortableBtn != nullptr);
+        QVERIFY(portableStatus->text().contains(QStringLiteral("标准安装模式")));
+        QVERIFY(openPortableBtn->isHidden());
+
+        const QString portableIni = temp.filePath(QStringLiteral("portable_ui_test/Compare.ini"));
+        QVERIFY(QDir().mkpath(QFileInfo(portableIni).absolutePath()));
+        settingsstore::setPortableConfigPath(portableIni);
+        SettingsDialog portableDlg;
+        auto* pStatus = portableDlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeStatusLabel"));
+        auto* pDetail = portableDlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeDetailLabel"));
+        auto* pOpenBtn = portableDlg.findChild<QPushButton*>(QStringLiteral("settingsOpenPortableDirBtn"));
+        QVERIFY(pStatus != nullptr && pDetail != nullptr && pOpenBtn != nullptr);
+        QVERIFY(pStatus->text().contains(QStringLiteral("绿色便携模式")));
+        QVERIFY(pDetail->text().contains(QStringLiteral("Compare.ini")));
+        QVERIFY(!pOpenBtn->isHidden());
+        QVERIFY(pOpenBtn->isEnabled());
+
         combo->setCurrentIndex(combo->findData(QStringLiteral("tortoisegit")));
         QVERIFY(preview->toPlainText().contains(QStringLiteral("%merged")));
         combo->setCurrentIndex(combo->findData(QStringLiteral("vscode")));
@@ -2199,4 +2362,143 @@ void WindowTests::configBundleAndScriptExport()
     externalconverter::reset();
     sessiondefaults::clearAllDefaults();
     PreferencesBus::instance().notifyAllChanged();
+}
+
+void WindowTests::englishUiZeroCjkAndSurfaceAudit()
+{
+    QTemporaryDir isoDir;
+    QVERIFY(isoDir.isValid());
+    const QString prevPortable = settingsstore::portableConfigPath();
+    settingsstore::setPortableConfigPath(isoDir.filePath(QStringLiteral("en_audit.ini")));
+
+    i18n::ensureResourcesInitialized();
+    QTranslator enTranslator;
+    QVERIFY2(enTranslator.load(QStringLiteral(":/i18n/compare_en_US.qm")),
+             "Embedded :/i18n/compare_en_US.qm failed to load");
+    qApp->installTranslator(&enTranslator);
+    i18n::setActiveLanguage(QStringLiteral("en_US"));
+    apptheme::applyApplicationStyle(*qApp);
+
+    auto restoreZh = qScopeGuard([&enTranslator, prevPortable]() {
+        qApp->removeTranslator(&enTranslator);
+        i18n::setActiveLanguage(QStringLiteral("zh_CN"));
+        settingsstore::setPortableConfigPath(prevPortable);
+        settingsstore::writeLanguage(QStringLiteral("zh_CN"));
+        apptheme::applyApplicationStyle(*qApp);
+    });
+
+    const QRegularExpression cjkRe(QStringLiteral("[\\x{4E00}-\\x{9FFF}]"));
+    auto collectCjkLeaks = [&cjkRe](QWidget* root) -> QStringList {
+        QStringList leaks;
+        if (!root) return leaks;
+        auto checkText = [&](const QString& where, const QString& val) {
+            const QString t = val.trimmed();
+            if (t.isEmpty() || t == QStringLiteral("简体中文")) return;
+            if (cjkRe.match(t).hasMatch()) {
+                leaks.append(where + QStringLiteral(": ") + t.left(60));
+            }
+        };
+        checkText(QStringLiteral("windowTitle"), root->windowTitle());
+        for (QLabel* lbl : root->findChildren<QLabel*>()) {
+            if (lbl->isVisible()) checkText(QStringLiteral("QLabel#") + lbl->objectName(), lbl->text());
+        }
+        for (QAbstractButton* btn : root->findChildren<QAbstractButton*>()) {
+            if (btn->isVisible()) checkText(QStringLiteral("Button#") + btn->objectName(), btn->text());
+        }
+        for (QTabBar* tb : root->findChildren<QTabBar*>()) {
+            if (!tb->isVisible()) continue;
+            for (int i = 0; i < tb->count(); ++i) {
+                checkText(QStringLiteral("Tab#") + tb->objectName(), tb->tabText(i));
+            }
+        }
+        for (QComboBox* cb : root->findChildren<QComboBox*>()) {
+            if (!cb->isVisible()) continue;
+            for (int i = 0; i < cb->count(); ++i) {
+                checkText(QStringLiteral("Combo#") + cb->objectName(), cb->itemText(i));
+            }
+        }
+        for (QListWidget* lw : root->findChildren<QListWidget*>()) {
+            if (!lw->isVisible()) continue;
+            for (int i = 0; i < lw->count(); ++i) {
+                if (QListWidgetItem* it = lw->item(i)) {
+                    checkText(QStringLiteral("List#") + lw->objectName(), it->text());
+                }
+            }
+        }
+        return leaks;
+    };
+
+    // 1. CompareWindow Home + core workflows in en_US
+    CompareWindow win;
+    win.resize(1360, 840);
+    win.show();
+    QCoreApplication::processEvents();
+    const QStringList homeLeaks = collectCjkLeaks(&win);
+    QVERIFY2(homeLeaks.isEmpty(), qPrintable(QStringLiteral("CJK leaks in en_US Home:\n") + homeLeaks.join(QLatin1Char('\n'))));
+    const auto homeAudit = bfctest::auditWidgetTree(&win);
+    QVERIFY2(homeAudit.ok(), qPrintable(homeAudit.summary()));
+
+    for (const QString& wf : {QStringLiteral("text"), QStringLiteral("folder"), QStringLiteral("table"), QStringLiteral("binary")}) {
+        win.launchWorkflow(wf);
+        QCoreApplication::processEvents();
+        const QStringList wfLeaks = collectCjkLeaks(&win);
+        QVERIFY2(wfLeaks.isEmpty(), qPrintable(QStringLiteral("CJK leaks in en_US ") + wf + QStringLiteral(":\n") + wfLeaks.join(QLatin1Char('\n'))));
+    }
+
+    // 2. SettingsDialog (ALL tabs) + language selector check in en_US
+    SettingsDialog dlg(&win);
+    dlg.resize(1040, 620);
+    dlg.show();
+    QCoreApplication::processEvents();
+    auto* langCombo = dlg.findChild<QComboBox*>(QStringLiteral("settingsLanguageMode"));
+    QVERIFY(langCombo != nullptr);
+    QCOMPARE(langCombo->count(), 3);
+    QCOMPARE(langCombo->itemData(0).toString(), QStringLiteral("auto"));
+    QCOMPARE(langCombo->itemData(1).toString(), QStringLiteral("zh_CN"));
+    QCOMPARE(langCombo->itemData(2).toString(), QStringLiteral("en_US"));
+    QCOMPARE(langCombo->itemText(1), QStringLiteral("简体中文"));
+    QCOMPARE(langCombo->itemText(2), QStringLiteral("English"));
+
+    auto* navList = dlg.findChild<QListWidget*>(QStringLiteral("settingsNav"));
+    QVERIFY(navList != nullptr && navList->count() >= 6);
+    for (int i = 0; i < navList->count(); ++i) {
+        navList->setCurrentRow(i);
+        QCoreApplication::processEvents();
+        const QStringList tabLeaks = collectCjkLeaks(&dlg);
+        QVERIFY2(tabLeaks.isEmpty(),
+                 qPrintable(QStringLiteral("CJK leaks in en_US Settings tab %1:\n").arg(i)
+                            + tabLeaks.join(QLatin1Char('\n'))));
+        const auto tabAudit = bfctest::auditWidgetTree(&dlg);
+        QVERIFY2(tabAudit.ok(),
+                 qPrintable(QStringLiteral("en_US Settings tab %1 audit:\n").arg(i)
+                            + tabAudit.summary()));
+    }
+
+    // 3. HelpDialog (ALL 4 volumes / 22 topics) in en_US — zero CJK & clean audit
+    HelpDialog helpDlg(QStringLiteral("quick_start"), nullptr);
+    helpDlg.show();
+    QCoreApplication::processEvents();
+    QCOMPARE(helpDlg.volumeCount(), 4);
+    QCOMPARE(helpDlg.topicCount(), 22);
+    const QStringList helpChromeLeaks = collectCjkLeaks(&helpDlg);
+    QVERIFY2(helpChromeLeaks.isEmpty(),
+             qPrintable(QStringLiteral("CJK leaks in en_US HelpDialog chrome:\n")
+                        + helpChromeLeaks.join(QLatin1Char('\n'))));
+    auto* helpBrowser = helpDlg.findChild<QTextBrowser*>(QStringLiteral("helpContentBrowser"));
+    QVERIFY(helpBrowser != nullptr);
+    for (int i = 0; i < helpDlg.topicCount(); ++i) {
+        helpDlg.navigateTo(i);
+        const QString plain = helpBrowser->toPlainText();
+        QVERIFY2(!plain.trimmed().isEmpty(),
+                 qPrintable(QStringLiteral("Empty en_US topic #%1: %2").arg(i).arg(helpDlg.currentTopicId())));
+        QVERIFY2(!cjkRe.match(plain).hasMatch(),
+                 qPrintable(QStringLiteral("CJK leak in en_US help topic %1").arg(helpDlg.currentTopicId())));
+    }
+    const QString enInfo = HelpDialog::softwareInformationText();
+    QVERIFY2(!cjkRe.match(enInfo).hasMatch(), qPrintable(enInfo));
+    QVERIFY(enInfo.contains(QStringLiteral("Li Hao")));
+    QVERIFY(enInfo.contains(QStringLiteral("https://github.com/LH888-max/Compare")));
+    const auto enHelpAudit = bfctest::auditWidgetTree(&helpDlg);
+    QVERIFY2(enHelpAudit.ok(), qPrintable(enHelpAudit.summary()));
+    helpDlg.close();
 }

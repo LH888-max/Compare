@@ -1,4 +1,5 @@
 #include "textwindowreader.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -9,10 +10,6 @@ namespace textwindow {
 
 namespace {
 
-QString trText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 int charByteStride(textcodec::Encoding enc)
 {
@@ -139,13 +136,13 @@ TextWindowSlice readWindowAroundOffset(const QString& path,
     TextWindowSlice result;
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile() || info.size() < 0) {
-        result.error = trText("找不到要预览的文本文件。");
+        result.error = i18n::tr("找不到要预览的文本文件。");
         return result;
     }
 
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        result.error = trText("无法打开文本文件以读取预览窗口。");
+        result.error = i18n::tr("无法打开文本文件以读取预览窗口。");
         return result;
     }
 
@@ -182,7 +179,7 @@ TextWindowSlice readWindowAroundOffset(const QString& path,
     }
 
     if (!file.seek(static_cast<qint64>(startOffset))) {
-        result.error = trText("无法定位到目标文本位置。");
+        result.error = i18n::tr("无法定位到目标文本位置。");
         return result;
     }
     const quint64 bytesToRead = (std::min)(effectiveMax, fileSize > startOffset ? fileSize - startOffset : quint64(0));

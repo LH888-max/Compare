@@ -1,6 +1,7 @@
 #include "foldercomparer_internal.h"
 #include "atomicdocumentwriter.h"
 #include "folderwinfs.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -122,24 +123,24 @@ bool computeFileCrc32(const QString& filePath,
                       CancelCallback shouldCancel)
 {
     if (!crcOut) {
-        if (error) *error = QStringLiteral("CRC32 输出指针为空。");
+        if (error) *error = i18n::tr("CRC32 输出指针为空。");
         return false;
     }
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = QStringLiteral("无法读取文件以计算校验和：%1").arg(filePath);
+        if (error) *error = i18n::tr("无法读取文件以计算校验和：%1").arg(filePath);
         return false;
     }
     uLong crc = calcFileCrc32(0L, Z_NULL, 0);
     QByteArray buffer(64 * 1024, Qt::Uninitialized);
     while (!file.atEnd()) {
         if (shouldCancel && shouldCancel()) {
-            if (error) *error = QStringLiteral("已取消计算校验和。");
+            if (error) *error = i18n::tr("已取消计算校验和。");
             return false;
         }
         const qint64 readLen = file.read(buffer.data(), buffer.size());
         if (readLen < 0) {
-            if (error) *error = QStringLiteral("读取文件失败：%1").arg(filePath);
+            if (error) *error = i18n::tr("读取文件失败：%1").arg(filePath);
             return false;
         }
         if (readLen == 0) {
@@ -161,11 +162,11 @@ bool saveFolderSnapshot(const QString& rootDir,
 {
     const QFileInfo rootInfo(rootDir);
     if (!rootInfo.exists() || !rootInfo.isDir()) {
-        if (error) *error = QStringLiteral("目录不存在，无法生成快照：%1").arg(rootDir);
+        if (error) *error = i18n::tr("目录不存在，无法生成快照：%1").arg(rootDir);
         return false;
     }
     if (snapshotPath.isEmpty()) {
-        if (error) *error = QStringLiteral("快照保存路径为空。");
+        if (error) *error = i18n::tr("快照保存路径为空。");
         return false;
     }
 
@@ -183,7 +184,7 @@ bool saveFolderSnapshot(const QString& rootDir,
     int count = 0;
     while (!stack.isEmpty()) {
         if (shouldCancel && shouldCancel()) {
-            if (error) *error = QStringLiteral("已取消生成目录快照。");
+            if (error) *error = i18n::tr("已取消生成目录快照。");
             return false;
         }
         const PendingDir cur = stack.takeLast();
@@ -193,7 +194,7 @@ bool saveFolderSnapshot(const QString& rootDir,
         int visibleCount = 0;
         for (const winfs::RawDirEntry& raw : std::as_const(rawChildren)) {
             if (shouldCancel && shouldCancel()) {
-                if (error) *error = QStringLiteral("已取消生成目录快照。");
+                if (error) *error = i18n::tr("已取消生成目录快照。");
                 return false;
             }
             if (!options.includeHidden && raw.isHidden) {
@@ -221,7 +222,7 @@ bool saveFolderSnapshot(const QString& rootDir,
                 continue;
             }
             if (count >= kMaxSnapshotEntries) {
-                if (error) *error = QStringLiteral("目录条目超过快照安全上限（500000 项）。");
+                if (error) *error = i18n::tr("目录条目超过快照安全上限（500000 项）。");
                 return false;
             }
             quint32 crc = 0;
@@ -260,12 +261,12 @@ bool saveFolderSnapshot(const QString& rootDir,
 
     const QByteArray payload = QJsonDocument(docObj).toJson(QJsonDocument::Compact);
     if (!QDir().mkpath(QFileInfo(snapshotPath).absolutePath())) {
-        if (error) *error = QStringLiteral("无法创建快照保存目录：%1").arg(QFileInfo(snapshotPath).absolutePath());
+        if (error) *error = i18n::tr("无法创建快照保存目录：%1").arg(QFileInfo(snapshotPath).absolutePath());
         return false;
     }
     QString writeErr;
     if (!atomicwriter::writeBytes(snapshotPath, payload, &writeErr)) {
-        if (error) *error = QStringLiteral("无法保存快照文件：%1（%2）").arg(snapshotPath, writeErr);
+        if (error) *error = i18n::tr("无法保存快照文件：%1（%2）").arg(snapshotPath, writeErr);
         return false;
     }
     return true;
@@ -276,41 +277,41 @@ bool loadFolderSnapshot(const QString& snapshotPath,
                         QString* error)
 {
     if (!entries) {
-        if (error) *error = QStringLiteral("快照条目输出目标为空。");
+        if (error) *error = i18n::tr("快照条目输出目标为空。");
         return false;
     }
     entries->clear();
     const QFileInfo info(snapshotPath);
     if (!info.exists() || !info.isFile()) {
-        if (error) *error = QStringLiteral("目录快照文件不存在：%1").arg(snapshotPath);
+        if (error) *error = i18n::tr("目录快照文件不存在：%1").arg(snapshotPath);
         return false;
     }
     if (info.size() <= 0 || info.size() > kMaxSnapshotBytes) {
-        if (error) *error = QStringLiteral("目录快照文件为空或超过 64 MiB 安全上限：%1").arg(snapshotPath);
+        if (error) *error = i18n::tr("目录快照文件为空或超过 64 MiB 安全上限：%1").arg(snapshotPath);
         return false;
     }
     QByteArray raw;
     QString readErr;
     if (!atomicwriter::readBoundedFile(snapshotPath, kMaxSnapshotBytes, &raw, &readErr)) {
-        if (error) *error = readErr.isEmpty() ? QStringLiteral("无法打开目录快照文件：%1").arg(snapshotPath) : readErr;
+        if (error) *error = readErr.isEmpty() ? i18n::tr("无法打开目录快照文件：%1").arg(snapshotPath) : readErr;
         return false;
     }
     QJsonParseError parseErr;
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-        if (error) *error = QStringLiteral("目录快照格式无效：%1").arg(parseErr.errorString());
+        if (error) *error = i18n::tr("目录快照格式无效：%1").arg(parseErr.errorString());
         return false;
     }
     const QJsonObject root = doc.object();
     if (root.value(QStringLiteral("format")).toString() != QLatin1String("compare-folder-snapshot")
         || root.value(QStringLiteral("version")).toInt() != 1
         || !root.value(QStringLiteral("entries")).isArray()) {
-        if (error) *error = QStringLiteral("不支持的目录快照格式或版本。");
+        if (error) *error = i18n::tr("不支持的目录快照格式或版本。");
         return false;
     }
     const QJsonArray arr = root.value(QStringLiteral("entries")).toArray();
     if (arr.size() > kMaxSnapshotEntries) {
-        if (error) *error = QStringLiteral("目录快照条目超过安全上限。");
+        if (error) *error = i18n::tr("目录快照条目超过安全上限。");
         return false;
     }
     entries->reserve(arr.size());
@@ -318,7 +319,7 @@ bool loadFolderSnapshot(const QString& snapshotPath,
         const QJsonObject item = val.toObject();
         const QString rel = item.value(QStringLiteral("relativePath")).toString();
         if (!detail::isSafeRelativePath(rel)) {
-            if (error) *error = QStringLiteral("目录快照包含非法相对路径：%1").arg(rel);
+            if (error) *error = i18n::tr("目录快照包含非法相对路径：%1").arg(rel);
             return false;
         }
         SnapshotEntry se;

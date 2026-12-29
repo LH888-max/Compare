@@ -6,6 +6,7 @@
 #include "apptheme.h"
 #include "emptystateoverlay.h"
 #include "smoothscroll.h"
+#include "i18n.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -28,7 +29,6 @@
 
 #include <algorithm>
 
-using tableui::text;
 
 TableGridView::TableGridView(QWidget* parent)
     : QWidget(parent),
@@ -39,7 +39,7 @@ TableGridView::TableGridView(QWidget* parent)
       copyCellRtoLButton_(new QToolButton(this)),
       copyRowLtoRButton_(new QToolButton(this)),
       copyRowRtoLButton_(new QToolButton(this)),
-      editHintLabel_(new QLabel(text("双击单元格可直接编辑（CSV / TSV / XLSX）"), this)),
+      editHintLabel_(new QLabel(i18n::tr("双击单元格可直接编辑（CSV / TSV / XLSX）"), this)),
       errorBanner_(new QFrame(this)),
       errorBannerLabel_(new QLabel(this)),
       splitter_(new QSplitter(Qt::Horizontal, this)),
@@ -60,24 +60,24 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->setSpacing(4);
 
     copyCellLtoRButton_->setObjectName(QStringLiteral("tableGridCopyCellLtoR"));
-    copyCellLtoRButton_->setText(text("复制单元格 →"));
-    copyCellLtoRButton_->setToolTip(text("将左侧当前单元格内容写回右侧对应单元格"));
+    copyCellLtoRButton_->setText(i18n::tr("复制单元格 →"));
+    copyCellLtoRButton_->setToolTip(i18n::tr("将左侧当前单元格内容写回右侧对应单元格"));
     copyCellRtoLButton_->setObjectName(QStringLiteral("tableGridCopyCellRtoL"));
-    copyCellRtoLButton_->setText(text("← 复制单元格"));
-    copyCellRtoLButton_->setToolTip(text("将右侧当前单元格内容写回左侧对应单元格"));
+    copyCellRtoLButton_->setText(i18n::tr("← 复制单元格"));
+    copyCellRtoLButton_->setToolTip(i18n::tr("将右侧当前单元格内容写回左侧对应单元格"));
     copyRowLtoRButton_->setObjectName(QStringLiteral("tableGridCopyRowLtoR"));
-    copyRowLtoRButton_->setText(text("复制整行 →"));
-    copyRowLtoRButton_->setToolTip(text("将左侧当前行所有映射列写回右侧对应行"));
+    copyRowLtoRButton_->setText(i18n::tr("复制整行 →"));
+    copyRowLtoRButton_->setToolTip(i18n::tr("将左侧当前行所有映射列写回右侧对应行"));
     copyRowRtoLButton_->setObjectName(QStringLiteral("tableGridCopyRowRtoL"));
-    copyRowRtoLButton_->setText(text("← 复制整行"));
-    copyRowRtoLButton_->setToolTip(text("将右侧当前行所有映射列写回左侧对应行"));
+    copyRowRtoLButton_->setText(i18n::tr("← 复制整行"));
+    copyRowRtoLButton_->setToolTip(i18n::tr("将右侧当前行所有映射列写回左侧对应行"));
     prevDiffColButton_ = new QToolButton(this);
     prevDiffColButton_->setObjectName(QStringLiteral("tableGridPrevDiffCol"));
-    prevDiffColButton_->setToolTip(text("横向滚动到当前行左侧视口外的差异列"));
+    prevDiffColButton_->setToolTip(i18n::tr("横向滚动到当前行左侧视口外的差异列"));
     prevDiffColButton_->setVisible(false);
     nextDiffColButton_ = new QToolButton(this);
     nextDiffColButton_->setObjectName(QStringLiteral("tableGridNextDiffCol"));
-    nextDiffColButton_->setToolTip(text("横向滚动到当前行右侧视口外的差异列"));
+    nextDiffColButton_->setToolTip(i18n::tr("横向滚动到当前行右侧视口外的差异列"));
     nextDiffColButton_->setVisible(false);
     for (QToolButton* btn : {copyCellLtoRButton_, copyCellRtoLButton_,
                              copyRowLtoRButton_, copyRowRtoLButton_,
@@ -124,8 +124,8 @@ TableGridView::TableGridView(QWidget* parent)
     splitter_->setStretchFactor(1, 102);
     emptyOverlay_ = new EmptyStateOverlay(this);
     emptyOverlay_->setIcon(apptheme::IconId::TableCompare);
-    emptyOverlay_->setTitle(text("开始表格比较"));
-    emptyOverlay_->setDescription(text("拖入 CSV / TSV / Excel / ODS / JSONL / SQLite 文件，自动对齐行列并支持单元格级对比"));
+    emptyOverlay_->setTitle(i18n::tr("开始表格比较"));
+    emptyOverlay_->setDescription(i18n::tr("拖入 CSV / TSV / Excel / ODS / JSONL / SQLite 文件，自动对齐行列并支持单元格级对比"));
     emptyOverlay_->attachTo(this);
     connect(splitter_, &QSplitter::splitterMoved, this, [this](int, int) {
         if (!syncingSplitter_) {
@@ -255,7 +255,7 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->horizontalHeader()->setTextElideMode(Qt::ElideRight);
     view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setContextMenuPolicy(Qt::CustomContextMenu);
-    view->setAccessibleName(rightSide ? text("右侧表格网格") : text("左侧表格网格"));
+    view->setAccessibleName(rightSide ? i18n::tr("右侧表格网格") : i18n::tr("左侧表格网格"));
 
     connect(view->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this, view, rightSide](const QPoint& pos) {

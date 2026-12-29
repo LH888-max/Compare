@@ -1,6 +1,8 @@
 #include "crashdump.h"
 
+#include "apppaths.h"
 #include "winhandle.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -157,7 +159,7 @@ LONG WINAPI unhandledExceptionHandler(EXCEPTION_POINTERS* exceptionInfo) noexcep
 
 QString dumpDirectory()
 {
-    QString base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QString base = apppaths::appLocalDataDir();
     if (base.isEmpty()) {
         base = QDir::tempPath();
     }
@@ -241,7 +243,7 @@ bool writeMiniDumpForCurrentProcess(const QString& dumpFilePath, QString* error)
 {
     if (dumpFilePath.trimmed().isEmpty()) {
         if (error) {
-            *error = QString::fromUtf8("转储文件路径不能为空。");
+            *error = i18n::tr("转储文件路径不能为空。");
         }
         return false;
     }
@@ -250,7 +252,7 @@ bool writeMiniDumpForCurrentProcess(const QString& dumpFilePath, QString* error)
     const QString parentDir = info.dir().absolutePath();
     if (!parentDir.isEmpty() && !QDir().mkpath(parentDir)) {
         if (error) {
-            *error = QString::fromUtf8("无法创建转储文件目录。");
+            *error = i18n::tr("无法创建转储文件目录。");
         }
         return false;
     }
@@ -258,7 +260,7 @@ bool writeMiniDumpForCurrentProcess(const QString& dumpFilePath, QString* error)
     DWORD errCode = ERROR_SUCCESS;
     if (!writeMiniDumpOnDemand(widePath.c_str(), nullptr, &errCode)) {
         if (error) {
-            *error = QString::fromUtf8("写入崩溃转储文件失败（错误码 %1）。").arg(errCode);
+            *error = i18n::tr("写入崩溃转储文件失败（错误码 %1）。").arg(errCode);
         }
         return false;
     }
@@ -266,7 +268,7 @@ bool writeMiniDumpForCurrentProcess(const QString& dumpFilePath, QString* error)
 #else
     Q_UNUSED(dumpFilePath);
     if (error) {
-        *error = QString::fromUtf8("当前平台不支持生成 MiniDump 转储文件。");
+        *error = i18n::tr("当前平台不支持生成 MiniDump 转储文件。");
     }
     return false;
 #endif

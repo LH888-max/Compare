@@ -1,5 +1,6 @@
 #include "textmergewidgets.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QEvent>
 #include <QFontMetrics>
@@ -14,10 +15,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QColor blendTint(const QColor& base, const QColor& accent, qreal alpha)
 {
@@ -524,14 +521,14 @@ void MergeCodeEdit::handleGutterHover(const QPoint& pos)
     if (clickable && colUsable) {
         gutter_->setCursor(Qt::PointingHandCursor);
         QString tip;
-        if (col == 0) tip = text("点击采纳左侧内容（右键可切换两侧顺序）");
-        else if (col == 1) tip = text("点击采纳基准内容（右键可切换两侧顺序）");
-        else if (col == 2) tip = text("点击采纳右侧内容（右键可切换两侧顺序）");
-        else tip = text("点击循环切换此区块来源（左 / 基准 / 右 / 先左后右 / 先右后左）");
+        if (col == 0) tip = i18n::tr("点击采纳左侧内容（右键可切换两侧顺序）");
+        else if (col == 1) tip = i18n::tr("点击采纳基准内容（右键可切换两侧顺序）");
+        else if (col == 2) tip = i18n::tr("点击采纳右侧内容（右键可切换两侧顺序）");
+        else tip = i18n::tr("点击循环切换此区块来源（左 / 基准 / 右 / 先左后右 / 先右后左）");
         gutter_->setToolTip(tip);
     } else if (clickable && col == 1 && !hasBaseSource_) {
         gutter_->setCursor(Qt::ForbiddenCursor);
-        gutter_->setToolTip(text("两方合并模式无基准文件"));
+        gutter_->setToolTip(i18n::tr("两方合并模式无基准文件"));
     } else {
         gutter_->unsetCursor();
         gutter_->setToolTip(QString());
@@ -626,7 +623,7 @@ QWidget* createPathField(const QString& badge,
     label->setAccessibleName(toolTip);
     label->setBuddy(edit);
     label->setProperty("paneHeader", true);
-    workflowux::configurePathField(label, edit, button, toolTip + QString::fromUtf8("路径"));
+    workflowux::configurePathField(label, edit, button, toolTip + i18n::tr("路径"));
     label->setMinimumWidth(32);
     label->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     label->setAlignment(Qt::AlignCenter);
@@ -741,7 +738,7 @@ QVariant MergeConflictTableModel::data(const QModelIndex& index, int role) const
     case 1:
         return QStringLiteral("%1-%2").arg(item.baseStartLine).arg(item.baseEndLine);
     case 2:
-        return QString::fromUtf8("第 %1-%2 行").arg(item.outputStartLine).arg(item.outputEndLine);
+        return i18n::tr("第 %1-%2 行").arg(item.outputStartLine).arg(item.outputEndLine);
     default:
         return {};
     }
@@ -752,11 +749,11 @@ QVariant MergeConflictTableModel::headerData(int section, Qt::Orientation orient
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
     switch (section) {
     case 0:
-        return QString::fromUtf8("冲突序号");
+        return i18n::tr("冲突序号");
     case 1:
-        return QString::fromUtf8("基准行范围");
+        return i18n::tr("基准行范围");
     case 2:
-        return QString::fromUtf8("结果行范围");
+        return i18n::tr("结果行范围");
     default:
         return {};
     }

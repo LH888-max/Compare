@@ -1,0 +1,112 @@
+<p class="toc"><b>On This Page:</b> <a href="#customizable">All 39 Customizable Global Shortcuts</a> &middot; <a href="#inview">In-View Extras</a> &middot; <a href="#palette-menu">Command Palette &amp; Classic Menu Bar</a> &middot; <a href="#customize">Customizing Shortcuts &amp; Conflict Detection</a></p>
+
+<a name="customizable"></a>
+<h2>All 39 Customizable Global Shortcuts</h2>
+<p>The tables below list all 39 global shortcuts defined by Compare that can be rebound in Settings, grouped by task area. Defaults balance familiar Beyond Compare conventions with modern editor ergonomics.</p>
+
+<h3>Window &amp; Tabs (8)</h3>
+<table>
+<tr><th width="26%">Default Shortcut</th><th width="34%">Action</th><th>Description</th></tr>
+<tr><td><code>Ctrl+K</code></td><td>Open Command Palette</td><td>Fuzzy-search and run any command, switch themes, or open saved sessions.</td></tr>
+<tr><td><code>Ctrl+N</code></td><td>New Independent Window</td><td>Open a new top-level Compare window.</td></tr>
+<tr><td><code>Ctrl+T</code></td><td>New Home Tab</td><td>Open a new Home tab inside the current window.</td></tr>
+<tr><td><code>Ctrl+W</code></td><td>Close Current Tab</td><td>Close the active tab (unmodified temporary tabs close silently).</td></tr>
+<tr><td><code>Ctrl+Tab</code></td><td>Next Tab</td><td>Switch to the next open tab.</td></tr>
+<tr><td><code>Ctrl+Shift+Tab</code></td><td>Previous Tab</td><td>Switch to the previous open tab.</td></tr>
+<tr><td><code>Ctrl+L</code></td><td>Focus Path Input</td><td>Move keyboard focus directly to the active session's path bar.</td></tr>
+<tr><td><code>F1</code></td><td>Open Offline Help</td><td>Open the standalone offline Help Center at the topic for the active workflow.</td></tr>
+</table>
+
+<h3>Session, Workspace &amp; Print (5)</h3>
+<table>
+<tr><th width="26%">Default Shortcut</th><th width="34%">Action</th><th>Description</th></tr>
+<tr><td><code>Ctrl+S</code></td><td>Save Active File or Session</td><td>Save edits in the active editor, or save the current session (<code>.bfcsession</code>).</td></tr>
+<tr><td><code>Ctrl+O</code></td><td>Load Session</td><td>Open a saved single-session file (<code>.bfcsession</code>).</td></tr>
+<tr><td><code>Ctrl+Alt+S</code></td><td>Save Full Workspace</td><td>Save all open tabs and split-view layout as a <code>.bfcworkspace</code> file.</td></tr>
+<tr><td><code>Ctrl+Alt+O</code></td><td>Load Full Workspace</td><td>Restore an entire saved multi-tab workspace (<code>.bfcworkspace</code>).</td></tr>
+<tr><td><code>Ctrl+P</code></td><td>Print Preview / Export PDF</td><td>Open Print Preview or export a PDF report for the focused view or split pane.</td></tr>
+</table>
+
+<h3>Compare, Navigation &amp; Adoption (10)</h3>
+<table>
+<tr><th width="26%">Default Shortcut</th><th width="34%">Action</th><th>Description</th></tr>
+<tr><td><code>F5</code></td><td>Start / Recompare</td><td>Run or re-run comparison for the active session.</td></tr>
+<tr><td><code>Ctrl+R</code></td><td>Quick Refresh Comparison</td><td>Reload and refresh the active comparison results.</td></tr>
+<tr><td><code>Esc</code></td><td>Cancel Current Task</td><td>Step through the unified escape chain: dismiss popups/find bar, exit manual align, or cancel a running task.</td></tr>
+<tr><td><code>F8</code></td><td>Next Difference</td><td>Jump to the next difference section or conflict while keeping focus in the viewport.</td></tr>
+<tr><td><code>F7</code></td><td>Previous Difference</td><td>Jump to the previous difference section or conflict.</td></tr>
+<tr><td><code>Ctrl+F</code></td><td>Find</td><td>Open the find bar in the active view (Text, Table, Binary, Folder, etc.).</td></tr>
+<tr><td><code>Ctrl+H</code></td><td>Find &amp; Replace</td><td>Open Find and Replace in editable Text and Binary views.</td></tr>
+<tr><td><code>Ctrl+G</code></td><td>Go to Line / Offset</td><td>Jump directly to a line/row number or hexadecimal byte offset.</td></tr>
+<tr><td><code>Ctrl+Alt+Right</code></td><td>Copy to Right</td><td>Copy the selected difference block, cell, or file entry from left to right.</td></tr>
+<tr><td><code>Ctrl+Alt+Left</code></td><td>Copy to Left</td><td>Copy the selected difference block, cell, or file entry from right to left.</td></tr>
+</table>
+
+<h3>Folder Child Navigation (5)</h3>
+<table>
+<tr><th width="26%">Default Shortcut</th><th width="34%">Action</th><th>Description</th></tr>
+<tr><td><code>Ctrl+M</code></td><td>Open Next Diff File</td><td>Advance a folder child tab directly to the next differing file pair.</td></tr>
+<tr><td><code>Ctrl+Alt+M</code></td><td>Open Previous Diff File</td><td>Return a folder child tab to the previous differing file pair.</td></tr>
+<tr><td><code>Alt+Up</code></td><td>Return to Parent Folder</td><td>Switch back to the parent Folder Compare tab that opened this child session.</td></tr>
+<tr><td><code>Alt+Shift+R</code></td><td>Copy to Right &amp; Next Diff File</td><td>Copy the current file to the right folder and immediately open the next differing file.</td></tr>
+<tr><td><code>Alt+Shift+L</code></td><td>Copy to Left &amp; Next Diff File</td><td>Copy the current file to the left folder and immediately open the next differing file.</td></tr>
+</table>
+
+<h3>New Workflow Sessions (11)</h3>
+<table>
+<tr><th width="26%">Default Shortcut</th><th width="34%">Action</th><th>Workflow Opened</th></tr>
+<tr><td><code>Ctrl+Shift+D</code></td><td>New Folder Compare</td><td><a href="topic://folder_compare">Folder Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+F</code></td><td>New 3-Way Folder Merge</td><td><a href="topic://folder_merge">3-Way Folder Merge</a></td></tr>
+<tr><td><code>Ctrl+Shift+T</code></td><td>New Text Compare</td><td><a href="topic://text_compare">Text Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+C</code></td><td>New Clipboard Compare</td><td>Clipboard-based quick text comparison</td></tr>
+<tr><td><code>Ctrl+Shift+G</code></td><td>New 3-Way Text Merge</td><td><a href="topic://text_merge">3-Way Text Merge</a></td></tr>
+<tr><td><code>Ctrl+Shift+B</code></td><td>New Table Compare</td><td><a href="topic://table_compare">Table Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+I</code></td><td>New Image Compare</td><td><a href="topic://image_compare">Image Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+Z</code></td><td>New Archive Compare</td><td><a href="topic://special_viewers">Archive Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+V</code></td><td>New Executable Compare</td><td><a href="topic://special_viewers">EXE / DLL Version Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+M</code></td><td>New Media Tag Compare</td><td><a href="topic://special_viewers">Audio Media Tag Compare</a></td></tr>
+<tr><td><code>Ctrl+Shift+R</code></td><td>New Registry Compare</td><td><a href="topic://special_viewers">Registry &amp; Snapshot Compare</a></td></tr>
+</table>
+
+<a name="inview"></a>
+<h2>In-View Extras</h2>
+<p>In addition to the 39 customizable global bindings above, individual viewers provide local keyboard shortcuts scoped strictly to the focused pane (so split panes never interfere with each other):</p>
+<table>
+<tr><th width="32%">Shortcut</th><th>Viewer &amp; Behavior</th></tr>
+<tr><td><code>F3</code> / <code>Shift+F3</code></td><td>Find next or previous match inside the active find bar.</td></tr>
+<tr><td><code>Ctrl+Wheel</code> / <code>Ctrl+0</code></td><td>Zoom text/table font size or image canvas in and out; <code>Ctrl+0</code> resets zoom to 100%.</td></tr>
+<tr><td><code>Ctrl+Shift+0..9</code> / <code>Ctrl+0..9</code></td><td>Set or jump to numbered bookmarks (0 through 9) in <a href="topic://text_compare">Text Compare</a>.</td></tr>
+<tr><td><code>Ctrl+B</code> / <code>Ctrl+Alt+Up</code> / <code>Ctrl+Alt+Down</code></td><td>Toggle a byte-offset bookmark or jump to the previous/next bookmark in <a href="topic://binary_compare">Binary Compare</a>.</td></tr>
+<tr><td><code>Alt+Left</code> / <code>Alt+Right</code></td><td>Navigate backward or forward through hex offset jump history in Binary Compare, or through page history inside the Help Center.</td></tr>
+</table>
+
+<a name="palette-menu"></a>
+<h2>Command Palette &amp; Classic Menu Bar</h2>
+<ul>
+<li><b>Command Palette (<code>Ctrl+K</code>):</b> Press <code>Ctrl+K</code> from anywhere to open a lightweight floating command search bar. Type any part of a command name, workflow, theme, or saved session name, then press Enter to run it without touching the mouse.</li>
+<li><b>Classic Menu Bar Toggle:</b> Compare defaults to a clean modern title and command bar. If you prefer a traditional desktop menu bar with keyboard mnemonics, go to <b>Settings &rarr; Appearance &amp; Theme</b> and enable <b>Show classic menu bar</b>. This displays the persistent top menu bar with classic access keys including <code>Alt+S</code> (Session), <code>Alt+F</code> (File), <code>Alt+E</code> (Edit), and <code>Alt+V</code> (View).</li>
+</ul>
+
+<a name="customize"></a>
+<h2>Customizing Shortcuts &amp; Conflict Detection</h2>
+<p>Open <b>Settings &rarr; Shortcuts</b> (see <a href="topic://global_settings">Global Settings</a>) to customize any of the 39 global shortcuts:</p>
+<ol>
+<li>Select the desired command row and press the new key combination you want to assign.</li>
+<li><b>Live Conflict Detection:</b> If the chosen key sequence is already bound to another command, the dialog flags the exact conflicting action immediately so you never overwrite a binding silently.</li>
+<li><b>Immediate Update &amp; Reset:</b> Saved bindings take effect across all open windows and tooltips right away. Use the reset button anytime to restore all factory defaults.</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Backup &amp; Portability:</b> Custom shortcut bindings are stored alongside your preferences in <code>Compare.ini</code> (in Portable Mode) or your user configuration directory, and are included when you export or import settings in <b>Settings</b>.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://quick_start">Quick Start</a></li>
+<li><a href="topic://workspace_tabs">Tabs, Split View &amp; Child Navigation</a></li>
+<li><a href="topic://sessions_portable">Sessions, Default Templates &amp; Portable Mode</a></li>
+<li><a href="topic://global_settings">Global Settings</a></li>
+<li><a href="topic://cli_scripting">CLI &amp; Scripting</a></li>
+</ul>
+</div>

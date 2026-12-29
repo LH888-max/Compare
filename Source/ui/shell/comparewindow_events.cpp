@@ -6,6 +6,7 @@
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
+#include "i18n.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "sessionrecoverycontroller.h"
@@ -43,6 +44,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
+#include <QProcess>
 #include <QTimer>
 #include <QUuid>
 
@@ -53,10 +55,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* workflowContract(QWidget* page)
 {
@@ -218,12 +216,55 @@ void CompareWindow::updateTabSpinners()
     }
 }
 
+namespace {
+
+bool confirmDirtySessionsBeforeClose(QWidget* parent, TabSessionStore* store)
+{
+    if (!store) return true;
+    int dirtyCount = 0;
+    bool hasUnsavedEdits = false;
+    store->dirtySummary(&dirtyCount, &hasUnsavedEdits, nullptr);
+    if (hasUnsavedEdits) {
+        QMessageBox box(QMessageBox::Question, i18n::tr("关闭未保存会话"),
+                        i18n::tr("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？").arg(qMax(1, dirtyCount)),
+                        QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, parent);
+        box.setDefaultButton(QMessageBox::No);
+        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(i18n::tr("保存并关闭"));
+        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(i18n::tr("放弃并关闭"));
+        if (auto* btn = box.button(QMessageBox::No)) btn->setText(i18n::tr("取消"));
+        const int chosen = box.exec();
+        if (chosen == QMessageBox::No) return false;
+        if (chosen == QMessageBox::Save) {
+            bool allSaved = true;
+            for (const auto& s : store->sessions()) {
+                if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->saveUnsavedChanges()) allSaved = false;
+            }
+            if (!allSaved) return false;
+        }
+    } else if (dirtyCount > 0
+               && QMessageBox::question(parent, i18n::tr("关闭未保存会话"),
+                                        i18n::tr("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？").arg(dirtyCount),
+                                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
 void CompareWindow::closeEvent(QCloseEvent* event)
 {
+    if (losslessRestarting_) {
+        // promptLosslessLanguageRestart() already confirmed dirty sessions, persisted
+        // geometry/auto-session, and wrote the single prepareLosslessRestart() snapshot.
+        closePending_ = false;
+        QMainWindow::closeEvent(event);
+        return;
+    }
     if (store_->hasRunningTask()) {
         if (!closePending_) {
             const auto choice = QMessageBox::question(
-                this, text("比较仍在进行"), text("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
+                this, i18n::tr("比较仍在进行"), i18n::tr("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
             if (choice == QMessageBox::Yes) { event->ignore(); return; }
             closePending_ = true;
@@ -235,37 +276,16 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     }
     closePending_ = false;
     store_->captureState(store_->activeSessionIndex());
-    int dirtyCount = 0;
-    bool hasUnsavedEdits = false;
-    store_->dirtySummary(&dirtyCount, &hasUnsavedEdits, nullptr);
-    if (hasUnsavedEdits) {
-        QMessageBox box(QMessageBox::Question, text("关闭未保存会话"),
-                        text("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？").arg(qMax(1, dirtyCount)),
-                        QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, this);
-        box.setDefaultButton(QMessageBox::No);
-        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(text("保存并关闭"));
-        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(text("放弃并关闭"));
-        if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
-        const int chosen = box.exec();
-        if (chosen == QMessageBox::No) { event->ignore(); return; }
-        if (chosen == QMessageBox::Save) {
-            bool allSaved = true;
-            for (const auto& s : store_->sessions()) {
-                if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->saveUnsavedChanges()) allSaved = false;
-            }
-            if (!allSaved) { event->ignore(); return; }
-        }
-    } else if (dirtyCount > 0
-               && QMessageBox::question(this, text("关闭未保存会话"),
-                                        text("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？").arg(dirtyCount),
-                                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+    if (!confirmDirtySessionsBeforeClose(this, store_)) {
         event->ignore();
         return;
     }
     if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
         settingsstore::writeMainWindowGeometry(saveGeometry());
     }
-    if (recovery_) recovery_->markCleanExit();
+    if (recovery_) {
+        recovery_->markCleanExit();
+    }
     store_->saveAutoSession(workflowStack_);
     QMainWindow::closeEvent(event);
 }
@@ -427,9 +447,66 @@ void CompareWindow::clearStatus()
 void CompareWindow::showSettings()
 {
     auto* dialog = new SettingsDialog(this);
-    connect(dialog, &QDialog::accepted, this, [this]() { showStatus(text("设置已保存并应用到所有窗口。"), 8000); });
+    connect(dialog, &QDialog::accepted, this, [this]() { showStatus(i18n::tr("设置已保存并应用到所有窗口。"), 8000); });
+    connect(dialog, &SettingsDialog::languageRestartRequested,
+            this, &CompareWindow::promptLosslessLanguageRestart, Qt::QueuedConnection);
     dialog->show();
     apptheme::applyWindowFrame(dialog, apptheme::isDark());
+}
+
+void CompareWindow::promptLosslessLanguageRestart()
+{
+    if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) != 0) {
+        showStatus(i18n::tr("界面语言已保存，将在下次启动时生效。"), 8000);
+        return;
+    }
+    if (store_->hasRunningTask()) {
+        QMessageBox::information(this, i18n::tr("比较仍在进行"),
+                                 i18n::tr("界面语言已保存，下次重启后生效。"));
+        return;
+    }
+    const QMessageBox::StandardButton choice = QMessageBox::question(
+        this,
+        i18n::tr("切换界面语言"),
+        i18n::tr("界面语言已保存，需要重启程序以完整生效。\n\n是否立即无损重启？当前打开的标签页与工作区将在重启后自动恢复。"),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::Yes);
+    if (choice != QMessageBox::Yes) {
+        showStatus(i18n::tr("界面语言已保存，下次重启后生效。"), 8000);
+        return;
+    }
+    store_->captureState(store_->activeSessionIndex());
+    // Confirm/save dirty sessions BEFORE writing auto-restore state or launching the replacement process.
+    if (!confirmDirtySessionsBeforeClose(this, store_)) {
+        showStatus(i18n::tr("界面语言已保存，下次重启后生效。"), 8000);
+        return;
+    }
+    settingsstore::writeMainWindowGeometry(saveGeometry());
+    store_->saveAutoSession(workflowStack_);
+    if (recovery_) {
+        recovery_->prepareLosslessRestart();
+    }
+    const QString exePath = QCoreApplication::applicationFilePath();
+    if (!QProcess::startDetached(exePath, QStringList{QStringLiteral("--new-window")})) {
+        settingsstore::writeAutoRestoreOnce(false);
+        QMessageBox::warning(this, i18n::tr("切换界面语言"),
+                             i18n::tr("未能自动重启程序，请手动关闭并重新启动 Compare。"));
+        return;
+    }
+    losslessRestarting_ = true;
+    for (QWidget* top : QApplication::topLevelWidgets()) {
+        if (auto* otherWin = qobject_cast<CompareWindow*>(top); otherWin && otherWin != this) {
+            if (otherWin->store_ && !otherWin->store_->hasRunningTask()) {
+                int otherDirty = 0;
+                otherWin->store_->dirtySummary(&otherDirty, nullptr, nullptr);
+                if (otherDirty == 0) {
+                    otherWin->losslessRestarting_ = true;
+                    otherWin->close();
+                }
+            }
+        }
+    }
+    close();
 }
 
 void CompareWindow::showEvent(QShowEvent* event)
@@ -507,6 +584,7 @@ void CompareWindow::applyStyle()
     struct Guard { bool& f; ~Guard() { f = false; } } guard{applyingStyle_};
 
     const bool dark = apptheme::isDark();
+    if (menuBinder_) menuBinder_->applyClassicMenuVisibility();
     const quint64 ver = apptheme::styleVersion();
     const bool appReady = qApp && qApp->property("bfcAppliedQssDark").isValid()
         && qApp->property("bfcAppliedQssDark").toBool() == dark
@@ -544,102 +622,4 @@ void CompareWindow::applyStyle()
         else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) if (iv->viewport()) iv->viewport()->update();
     }
     emit themeChanged();
-}
-
-bool CompareWindow::openRoutedFiles(const QString& leftPath, const QString& rightPath,
-                                    const QString& sourceName, const QString& parentId,
-                                    const QString& relPath)
-{
-    const auto finishChild = [this, &parentId, &relPath, &leftPath, &rightPath]() {
-        if (!parentId.isEmpty() && childNav_) {
-            childNav_->bindChild(store_->activeSessionIndex(), parentId, relPath, leftPath, rightPath);
-        }
-    };
-    const bool singleSide = leftPath.isEmpty() != rightPath.isEmpty();
-    const QString workflowId = FolderChildNavigator::routeForFiles(leftPath, rightPath);
-    if (singleSide) {
-        const bool isRight = leftPath.isEmpty();
-        const QString& targetPath = isRight ? rightPath : leftPath;
-        const QString targetWf = (workflowId == QLatin1String(workflowid::kText) || workflowId == QLatin1String(workflowid::kImage))
-            ? workflowId : workflowid::id(workflowid::kBinary);
-        openSession(targetWf);
-        if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
-            wf->previewWorkflowSingleSide(isRight, targetPath);
-            finishChild();
-            if (targetWf == QLatin1String(workflowid::kBinary)) wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
-            else showStatus(text("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? text("打开单侧文本内容预览。") : text("打开单侧图像预览。")), 6000);
-            return true;
-        }
-        return false;
-    }
-    if (workflowId != QLatin1String(workflowid::kBinary)) {
-        openSession(workflowId);
-        if (auto* wf = workflowContract(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
-            if (wf->openWorkflowPair(leftPath, rightPath, true)) {
-                finishChild();
-                showStatus(text("已从") + sourceName + text("按类型自动打开两个文件并开始比较。"), 6000);
-                return true;
-            }
-        }
-    }
-    openSession(QStringLiteral("binary"));
-    if (auto* wf = workflowContract(workflowStack_->currentWidget())) {
-        finishChild();
-        wf->setDropStatus(text("已从") + sourceName + text("载入两个文件，正在自动比较。"));
-        wf->openWorkflowPair(leftPath, rightPath, true);
-        return true;
-    }
-    return false;
-}
-
-void CompareWindow::openFolderFiles(const QString& leftPath, const QString& rightPath)
-{
-    QWidget* fw = qobject_cast<QWidget*>(sender());
-    if (!FolderChildNavigator::folderHost(fw) && workflowStack_) fw = workflowStack_->currentWidget();
-    QString parentId, relPath;
-    if (auto* folder = FolderChildNavigator::folderHost(fw); folder && fw) {
-        parentId = store_->findSessionIdByPage(fw);
-        relPath = folder->findChildByPaths(leftPath, rightPath).relPath;
-    }
-    if (relPath.isEmpty()) relPath = QFileInfo(!leftPath.isEmpty() ? leftPath : rightPath).fileName();
-    if (!parentId.isEmpty() && !relPath.isEmpty()) {
-        if (const int existing = store_->childIndex(parentId, relPath); existing >= 0) {
-            activateSession(existing);
-            showStatus(text("已切换到已打开的子会话：%1").arg(store_->at(existing).title), 5000);
-            return;
-        }
-    }
-    openRoutedFiles(leftPath, rightPath, text("文件夹比较"), parentId, relPath);
-}
-
-void CompareWindow::openFolderAsText(const QString& leftPath, const QString& rightPath)
-{
-    QWidget* fw = qobject_cast<QWidget*>(sender());
-    if (!FolderChildNavigator::folderHost(fw) && workflowStack_) fw = workflowStack_->currentWidget();
-    QString parentId, relPath;
-    if (auto* folder = FolderChildNavigator::folderHost(fw); folder && fw) {
-        parentId = store_->findSessionIdByPage(fw);
-        relPath = folder->findChildByPaths(leftPath, rightPath).relPath;
-    }
-    if (relPath.isEmpty()) relPath = QFileInfo(!leftPath.isEmpty() ? leftPath : rightPath).fileName();
-    openSession(QStringLiteral("text"));
-    auto* wf = workflowContract(workflowStack_->currentWidget());
-    if (!wf) return;
-    if (leftPath.isEmpty() != rightPath.isEmpty()) wf->previewWorkflowSingleSide(leftPath.isEmpty(), leftPath.isEmpty() ? rightPath : leftPath);
-    else wf->openWorkflowPair(leftPath, rightPath, true);
-    if (!parentId.isEmpty() && childNav_) childNav_->bindChild(store_->activeSessionIndex(), parentId, relPath, leftPath, rightPath);
-}
-
-void CompareWindow::openArchiveFiles(const QString& leftPath, const QString& rightPath)
-{
-    openRoutedFiles(leftPath, rightPath, text("压缩包比较"));
-}
-
-void CompareWindow::openTextOffsets(const QString& leftPath, const QString& rightPath,
-                                    quint64 offsetA, quint64 offsetB)
-{
-    openSession(QStringLiteral("binary"));
-    if (auto* bin = dynamic_cast<IBinaryOffsetPage*>(workflowStack_->currentWidget())) {
-        bin->openWorkflowAtOffsets(leftPath, rightPath, offsetA, offsetB);
-    }
 }

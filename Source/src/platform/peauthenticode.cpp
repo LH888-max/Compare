@@ -7,14 +7,11 @@
 #ifdef Q_OS_WIN
 #define BFC_WINHANDLE_WINCRYPT
 #include "winhandle.h"
+#include "i18n.h"
 #endif
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 #ifdef Q_OS_WIN
 
@@ -134,7 +131,7 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
                           storeGuard.put(),
                           msgGuard.put(),
                           nullptr)) {
-        info.diagnostic = text("无法解析内嵌 PKCS#7 证书结构");
+        info.diagnostic = i18n::tr("无法解析内嵌 PKCS#7 证书结构");
         return info;
     }
 
@@ -143,12 +140,12 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
     DWORD signerInfoSize = 0;
     if (!CryptMsgGetParam(msgGuard.get(), CMSG_SIGNER_INFO_PARAM, 0, nullptr, &signerInfoSize)
         || signerInfoSize == 0 || signerInfoSize > 1024u * 1024u) {
-        info.diagnostic = text("签名消息中缺少签名者信息");
+        info.diagnostic = i18n::tr("签名消息中缺少签名者信息");
         return info;
     }
     QByteArray signerBuf(static_cast<int>(signerInfoSize), '\0');
     if (!CryptMsgGetParam(msgGuard.get(), CMSG_SIGNER_INFO_PARAM, 0, signerBuf.data(), &signerInfoSize)) {
-        info.diagnostic = text("读取签名者信息失败");
+        info.diagnostic = i18n::tr("读取签名者信息失败");
         return info;
     }
     const auto* signerInfo = reinterpret_cast<const CMSG_SIGNER_INFO*>(signerBuf.constData());
@@ -165,7 +162,7 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
         &searchInfo,
         nullptr));
     if (!certGuard || !certGuard.get()->pCertInfo) {
-        info.diagnostic = text("签名证书存储中未找到匹配的签名者证书");
+        info.diagnostic = i18n::tr("签名证书存储中未找到匹配的签名者证书");
         return info;
     }
 
@@ -180,7 +177,7 @@ AuthenticodeInfo inspectAuthenticodeSignature(const QString& filePath)
     info.parsed = true;
 #else
     Q_UNUSED(filePath);
-    info.diagnostic = text("仅 Windows 平台支持读取 Authenticode 证书");
+    info.diagnostic = i18n::tr("仅 Windows 平台支持读取 Authenticode 证书");
 #endif
     return info;
 }

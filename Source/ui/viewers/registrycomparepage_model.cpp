@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -13,10 +14,6 @@
 
 namespace registrycomparepage_detail {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString registryFieldStatus(const registrycompare::RegistryDifference& difference)
 {
@@ -26,13 +23,13 @@ QString registryFieldStatus(const registrycompare::RegistryDifference& differenc
     const bool typeChanged = difference.typeA != difference.typeB;
     const bool valueChanged = difference.valueA != difference.valueB;
     if (typeChanged && valueChanged) {
-        return text("类型和数据已修改");
+        return i18n::tr("类型和数据已修改");
     }
     if (typeChanged) {
-        return text("类型已修改");
+        return i18n::tr("类型已修改");
     }
     if (valueChanged) {
-        return text("数据已修改");
+        return i18n::tr("数据已修改");
     }
     return registrycompare::differenceKindName(difference.kind);
 }
@@ -44,7 +41,7 @@ QString displayKeyAndValue(const registrycompare::RegistryDifference& difference
     }
     if (difference.identity.startsWith(QStringLiteral("D:"))) {
         const QString base = !difference.keyPath.isEmpty() ? difference.keyPath : difference.identity.mid(2);
-        return base + text("\\（默认值）");
+        return base + i18n::tr("\\（默认值）");
     }
     if (!difference.keyPath.isEmpty() && !difference.valueName.isEmpty()) {
         return difference.keyPath + QLatin1Char('\\') + difference.valueName;
@@ -159,9 +156,9 @@ QVariant RegistryResultModel::headerData(int section, Qt::Orientation orientatio
         return QVariant();
     }
     static const char* headers[] = {
-        "条目", "键路径 / 值名", "类型", "数据", "类型", "数据", "状态"
+        i18n::trNoop("条目"), i18n::trNoop("键路径 / 值名"), i18n::trNoop("类型"), i18n::trNoop("数据"), i18n::trNoop("类型"), i18n::trNoop("数据"), i18n::trNoop("状态")
     };
-    return section >= 0 && section < 7 ? registrycomparepage_detail::text(headers[section]) : QVariant();
+    return section >= 0 && section < 7 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void RegistryResultModel::sort(int column, Qt::SortOrder order)
@@ -217,8 +214,8 @@ QVariant RegistryResultModel::value(const registrycompare::RegistryDifference& d
 {
     switch (column) {
     case 0: return difference.identity.startsWith(QStringLiteral("K:"))
-        ? registrycomparepage_detail::text("键")
-        : registrycomparepage_detail::text("值");
+        ? i18n::tr("键")
+        : i18n::tr("值");
     case 1: return registrycomparepage_detail::displayKeyAndValue(difference);
     case 2: return difference.typeA;
     case 3: return registrycomparepage_detail::displayValueData(difference.typeA, difference.valueA);

@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -15,12 +16,12 @@ namespace tableui {
 
 QString rowText(quint64 row)
 {
-    return row == 0 ? text("-") : QString::number(row);
+    return row == 0 ? i18n::tr("-") : QString::number(row);
 }
 
 QString excelColumnName(int zeroBasedColumn)
 {
-    if (zeroBasedColumn < 0) return text("A");
+    if (zeroBasedColumn < 0) return i18n::tr("A");
     int n = zeroBasedColumn;
     QString out;
     do {
@@ -38,9 +39,9 @@ QString columnLabel(int column, const QStringList& headers)
         h.replace(QStringLiteral("\r\n"), QStringLiteral(" "));
         h.replace(QLatin1Char('\n'), QLatin1Char(' '));
         h.replace(QLatin1Char('\r'), QLatin1Char(' '));
-        return text("%1 [%2]").arg(h.trimmed(), letter);
+        return i18n::tr("%1 [%2]").arg(h.trimmed(), letter);
     }
-    return text("列 %1").arg(letter);
+    return i18n::tr("列 %1").arg(letter);
 }
 
 QString columnsText(const QVector<int>& columns, const QStringList& headers)
@@ -49,7 +50,7 @@ QString columnsText(const QVector<int>& columns, const QStringList& headers)
     for (int column : columns) {
         values.append(columnLabel(column, headers));
     }
-    return values.join(text(", "));
+    return values.join(i18n::tr(", "));
 }
 
 QString changedFieldsText(const tablecompare::TableDifference& difference,
@@ -61,12 +62,12 @@ QString changedFieldsText(const tablecompare::TableDifference& difference,
     const int fieldCount = left ? difference.fieldCountA : difference.fieldCountB;
     const int storedCount = difference.cellCount(!left);
     for (int column : difference.changedColumns) {
-        const QString field = column >= fieldCount ? text("<缺失>")
+        const QString field = column >= fieldCount ? i18n::tr("<缺失>")
             : (column < storedCount && arena ? difference.fieldPreviewText(arena, column, !left)
                                              : QString(QChar(0x2026)));
-        values.append(text("%1 = %2").arg(columnLabel(column, headers), field));
+        values.append(i18n::tr("%1 = %2").arg(columnLabel(column, headers), field));
     }
-    return values.join(text(" · "));
+    return values.join(i18n::tr(" · "));
 }
 
 } // namespace tableui
@@ -74,7 +75,6 @@ QString changedFieldsText(const tablecompare::TableDifference& difference,
 using tableui::changedFieldsText;
 using tableui::columnsText;
 using tableui::rowText;
-using tableui::text;
 
 TableResultModel::TableResultModel(QVector<tablecompare::TableDifference>* differences,
                                    QVector<tablecompare::TableDifference>* equalRows,
@@ -184,10 +184,10 @@ QVariant TableResultModel::headerData(int section,
         return QVariant();
     }
     static const char* headers[] = {
-        "类型", "行", "行", "字节偏移", "字节偏移",
-        "键", "变化列", "变化字段", "变化字段", "完整预览", "完整预览"
+        i18n::trNoop("类型"), i18n::trNoop("行"), i18n::trNoop("行"), i18n::trNoop("字节偏移"), i18n::trNoop("字节偏移"),
+        i18n::trNoop("键"), i18n::trNoop("变化列"), i18n::trNoop("变化字段"), i18n::trNoop("变化字段"), i18n::trNoop("完整预览"), i18n::trNoop("完整预览")
     };
-    return section >= 0 && section < 11 ? text(headers[section]) : QVariant();
+    return section >= 0 && section < 11 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void TableResultModel::sort(int column, Qt::SortOrder order)
@@ -350,7 +350,7 @@ QVariant TableResultModel::value(const tablecompare::TableDifference& difference
     switch (column) {
     case 0:
         if (difference.isMinor) {
-            return ignoreMinor_ ? text("相同") : text("修改（次要）");
+            return ignoreMinor_ ? i18n::tr("相同") : i18n::tr("修改（次要）");
         }
         return tablecompare::differenceKindName(difference.kind);
     case 1:
@@ -358,20 +358,20 @@ QVariant TableResultModel::value(const tablecompare::TableDifference& difference
     case 2:
         return rowText(difference.rowB);
     case 3:
-        return difference.rowA == 0 ? text("-") : QString::number(difference.offsetA);
+        return difference.rowA == 0 ? i18n::tr("-") : QString::number(difference.offsetA);
     case 4:
-        return difference.rowB == 0 ? text("-") : QString::number(difference.offsetB);
+        return difference.rowB == 0 ? i18n::tr("-") : QString::number(difference.offsetB);
     case 5:
         return difference.keyText(arena_.get());
     case 6:
         return difference.kind == tablecompare::Equal
-            ? text("-") : columnsText(difference.changedColumns, headers_);
+            ? i18n::tr("-") : columnsText(difference.changedColumns, headers_);
     case 7:
         return difference.kind == tablecompare::Equal
-            ? text("-") : changedFieldsText(difference, arena_.get(), true, headers_);
+            ? i18n::tr("-") : changedFieldsText(difference, arena_.get(), true, headers_);
     case 8:
         return difference.kind == tablecompare::Equal
-            ? text("-") : changedFieldsText(difference, arena_.get(), false, headers_);
+            ? i18n::tr("-") : changedFieldsText(difference, arena_.get(), false, headers_);
     case 9:
         return difference.previewText(arena_.get(), false);
     case 10:

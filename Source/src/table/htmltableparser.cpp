@@ -7,6 +7,7 @@
 #include "lexbor/dom/interfaces/text.h"
 #include "lexbor/html/interfaces/document.h"
 #include "lexbor/tag/const.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -20,10 +21,6 @@ constexpr int kMaxTableNestingDepth = 64;
 constexpr int kMaxDomDepth = 256;
 constexpr int kMaxSpan = 4096;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QByteArray encodedField(const QString& value)
 {
@@ -311,25 +308,25 @@ bool readHtmlSource(const QString& htmlPath, QByteArray* utf8Out, QString* error
 {
     const QFileInfo inputInfo(htmlPath);
     if (!inputInfo.exists() || !inputInfo.isFile()) {
-        if (error) *error = text("HTML 表格文件不存在：") + htmlPath;
+        if (error) *error = i18n::tr("HTML 表格文件不存在：") + htmlPath;
         return false;
     }
     if (inputInfo.size() > htmltable::kMaximumHtmlBytes) {
-        if (error) *error = text("HTML 表格文件超过 64 MiB 读取上限：") + htmlPath;
+        if (error) *error = i18n::tr("HTML 表格文件超过 64 MiB 读取上限：") + htmlPath;
         return false;
     }
     QFile input(htmlPath);
     if (!input.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开 HTML 表格文件：") + htmlPath;
+        if (error) *error = i18n::tr("无法打开 HTML 表格文件：") + htmlPath;
         return false;
     }
     const QByteArray data = input.read(htmltable::kMaximumHtmlBytes + 1);
     if (data.size() > htmltable::kMaximumHtmlBytes) {
-        if (error) *error = text("HTML 表格文件超过 64 MiB 读取上限：") + htmlPath;
+        if (error) *error = i18n::tr("HTML 表格文件超过 64 MiB 读取上限：") + htmlPath;
         return false;
     }
     if (!input.atEnd()) {
-        if (error) *error = text("读取 HTML 表格文件失败：") + htmlPath;
+        if (error) *error = i18n::tr("读取 HTML 表格文件失败：") + htmlPath;
         return false;
     }
     *utf8Out = decodeHtmlToUtf8(data);
@@ -357,7 +354,7 @@ QStringList tableNames(const QString& htmlPath, QString* error)
     names.reserve(tables.size());
     for (int i = 0; i < tables.size(); ++i) {
         const RawTable& t = tables.at(i);
-        names.append(text("表格 %1 (%2 行 × %3 列)")
+        names.append(i18n::tr("表格 %1 (%2 行 × %3 列)")
                          .arg(i + 1)
                          .arg(t.computedRows)
                          .arg(t.computedCols));
@@ -378,12 +375,12 @@ bool convertToTabSeparated(const QString& htmlPath,
     }
     const QVector<RawTable> tables = parseHtmlTables(htmlUtf8);
     if (tables.isEmpty()) {
-        if (error) *error = text("HTML 文件中没有找到表格：") + htmlPath;
+        if (error) *error = i18n::tr("HTML 文件中没有找到表格：") + htmlPath;
         return false;
     }
     if (options.tableIndex < 0 || options.tableIndex >= tables.size()) {
         if (error) {
-            *error = text("HTML 表格序号超出范围（共 %1 个表格）：")
+            *error = i18n::tr("HTML 表格序号超出范围（共 %1 个表格）：")
                          .arg(tables.size()) + htmlPath;
         }
         return false;
@@ -391,13 +388,13 @@ bool convertToTabSeparated(const QString& htmlPath,
 
     const RawTable& table = tables.at(options.tableIndex);
     if (table.computedRows <= 0 || table.computedCols <= 0) {
-        if (error) *error = text("HTML 表格没有可比较的行或列：") + htmlPath;
+        if (error) *error = i18n::tr("HTML 表格没有可比较的行或列：") + htmlPath;
         return false;
     }
     const quint64 cellCount = static_cast<quint64>(table.computedRows)
         * static_cast<quint64>(table.computedCols);
     if (cellCount > kMaxCells) {
-        if (error) *error = text("HTML 表格超过 1000000 个单元格读取上限：") + htmlPath;
+        if (error) *error = i18n::tr("HTML 表格超过 1000000 个单元格读取上限：") + htmlPath;
         return false;
     }
 
@@ -441,8 +438,8 @@ bool convertToTabSeparated(const QString& htmlPath,
     if (!atomicwriter::writeBytes(outputPath, converted, &writeError)) {
         if (error) {
             *error = writeError.isEmpty()
-                ? text("无法写入 HTML 表格转换临时文件：") + outputPath
-                : text("无法写入 HTML 表格转换临时文件：") + writeError;
+                ? i18n::tr("无法写入 HTML 表格转换临时文件：") + outputPath
+                : i18n::tr("无法写入 HTML 表格转换临时文件：") + writeError;
         }
         return false;
     }

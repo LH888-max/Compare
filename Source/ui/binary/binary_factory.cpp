@@ -1,5 +1,6 @@
 #include "workflowfactory.h"
 #include "binarycomparepage.h"
+#include "i18n.h"
 
 #include <QJsonArray>
 
@@ -31,7 +32,7 @@ bool validateBinaryState(const QJsonObject& state, QString* error)
     if (!readUnsigned64Field(state, QStringLiteral("binaryStartOffsetA"), &value)
         || !readUnsigned64Field(state, QStringLiteral("binaryStartOffsetB"), &value)
         || !readUnsigned64Field(state, QStringLiteral("binaryCompareLength"), &value)) {
-        if (error) *error = QString::fromUtf8("工作区二进制范围参数无效。");
+        if (error) *error = i18n::tr("工作区二进制范围参数无效。");
         return false;
     }
     quint64 lineBytes = 0;
@@ -43,12 +44,12 @@ bool validateBinaryState(const QJsonObject& state, QString* error)
         || blockSizeMb < 1 || blockSizeMb > 1024
         || !readUnsigned64Field(state, QStringLiteral("maxDifferences"), &maxDifferences)
         || maxDifferences == 0) {
-        if (error) *error = QString::fromUtf8("工作区二进制显示参数超出有效范围。");
+        if (error) *error = i18n::tr("工作区二进制显示参数超出有效范围。");
         return false;
     }
     const QJsonValue bookmarkValue = state.value(QStringLiteral("binaryBookmarks"));
     if (!bookmarkValue.isArray()) {
-        if (error) *error = QString::fromUtf8("工作区二进制书签列表无效。");
+        if (error) *error = i18n::tr("工作区二进制书签列表无效。");
         return false;
     }
     for (const QJsonValue& bookmark : bookmarkValue.toArray()) {
@@ -56,7 +57,7 @@ bool validateBinaryState(const QJsonObject& state, QString* error)
         const QString raw = bookmark.isString() ? bookmark.toString() : QString();
         raw.toULongLong(&ok, 10);
         if (!ok || raw.startsWith(QLatin1Char('-'))) {
-            if (error) *error = QString::fromUtf8("工作区二进制书签值无效。");
+            if (error) *error = i18n::tr("工作区二进制书签值无效。");
             return false;
         }
     }
@@ -69,7 +70,7 @@ QVector<WorkflowDescriptor> binaryWorkflowDescriptors()
 {
     WorkflowDescriptor binary;
     binary.id = workflowid::id(workflowid::kBinary);
-    binary.title = QString::fromUtf8("二进制比较");
+    binary.title = i18n::tr("二进制比较");
     binary.primaryFocusObjectName = QStringLiteral("binaryLeftPath");
     binary.leftPathKey = QStringLiteral("binaryLeftPath");
     binary.rightPathKey = QStringLiteral("binaryRightPath");

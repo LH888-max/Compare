@@ -2,12 +2,12 @@
 #include "document_extractor.h"
 #include "externalconverter.h"
 #include "structuredsemantic.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 
 namespace textcompare {
 
-using detail::text;
 
 QString structuredFormatKey(StructuredFormat format)
 {
@@ -43,15 +43,15 @@ StructuredFormat parseStructuredFormat(const QString& key, bool* ok)
 QString structuredFormatLabel(StructuredFormat format)
 {
     switch (format) {
-    case StructuredFormat::None: return text("关闭");
-    case StructuredFormat::Auto: return text("自动 (JSON/YAML/TOML/XML/INI)");
-    case StructuredFormat::Json: return text("JSON 规范化");
-    case StructuredFormat::Yaml: return text("YAML 规范化");
-    case StructuredFormat::Toml: return text("TOML 规范化");
-    case StructuredFormat::Xml:  return text("XML 规范化");
-    case StructuredFormat::Ini:  return text("INI 规范化");
+    case StructuredFormat::None: return i18n::tr("关闭");
+    case StructuredFormat::Auto: return i18n::tr("自动 (JSON/YAML/TOML/XML/INI)");
+    case StructuredFormat::Json: return i18n::tr("JSON 规范化");
+    case StructuredFormat::Yaml: return i18n::tr("YAML 规范化");
+    case StructuredFormat::Toml: return i18n::tr("TOML 规范化");
+    case StructuredFormat::Xml:  return i18n::tr("XML 规范化");
+    case StructuredFormat::Ini:  return i18n::tr("INI 规范化");
     }
-    return text("关闭");
+    return i18n::tr("关闭");
 }
 
 StructuredFormat detectStructuredFormat(const QString& path)
@@ -102,13 +102,13 @@ bool isDocumentTextPath(const QString& path)
 bool extractDocumentText(const QString& path, QString* textOut, QString* error)
 {
     if (!textOut) {
-        if (error) *error = text("文档纯文本输出目标为空。");
+        if (error) *error = i18n::tr("文档纯文本输出目标为空。");
         return false;
     }
     textOut->clear();
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) {
-        if (error) *error = text("文档文件不存在：") + path;
+        if (error) *error = i18n::tr("文档文件不存在：") + path;
         return false;
     }
     if (externalconverter::hasConverterForPath(path)) {
@@ -130,7 +130,7 @@ bool extractDocumentText(const QString& path, QString* textOut, QString* error)
     if (lower.endsWith(QLatin1String(".pdf"))) {
         return docext::extractPdfText(path, textOut, error);
     }
-    if (error) *error = text("不支持的文档提取格式：") + path;
+    if (error) *error = i18n::tr("不支持的文档提取格式：") + path;
     return false;
 }
 

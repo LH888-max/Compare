@@ -1084,6 +1084,44 @@ int main(int argc, char* argv[])
             "2500-row unsorted alignment should pair 2497 equal + 2 modified + 1 leftOnly + 1 rightOnly within bounded budget");
     }
 
+    // v9.0.0 Batch 2: Atomic CSV row insertion & deletion preserving CRLF and snapshot integrity
+    {
+        QTemporaryDir rowOpDir;
+        failures += !require(rowOpDir.isValid(), "v9.0.0 row-op temp dir should be valid");
+        const QString csvPath = rowOpDir.filePath(QStringLiteral("row_ops.csv"));
+        failures += !require(writeFile(csvPath, QByteArray("id,name,val\r\n1,Alice,10\r\n3,Carol,30\r\n")),
+                             "row_ops.csv fixture should be written");
+        atomicwriter::FileSnapshot snap1, snap2, snap3;
+        QString err;
+        failures += !require(atomicwriter::captureSnapshot(csvPath, &snap1, &err),
+                             "capture snapshot before insertCsvRowAtomically");
+        failures += !require(
+            tablecompare::insertCsvRowAtomically(csvPath, ',', 3,
+                                                 {{0, QStringLiteral("2")}, {1, QStringLiteral("Bob,Jr")}, {2, QStringLiteral("20")}},
+                                                 &err, &snap1, &snap2),
+            "insertCsvRowAtomically should insert middle row with quoting and refresh snapshot");
+        QFile f1(csvPath);
+        failures += !require(f1.open(QIODevice::ReadOnly), "read back row_ops.csv after insert");
+        const QByteArray afterInsert = f1.readAll();
+        f1.close();
+        failures += !require(afterInsert == QByteArray("id,name,val\r\n1,Alice,10\r\n2,\"Bob,Jr\",20\r\n3,Carol,30\r\n"),
+                             "insertCsvRowAtomically must preserve CRLF and place row at exact 1-based position");
+
+        // Stale snapshot must be rejected without corrupting file
+        failures += !require(
+            !tablecompare::deleteCsvRowAtomically(csvPath, ',', 3, &err, &snap1, &snap3),
+            "deleteCsvRowAtomically must reject stale snapshot");
+        failures += !require(
+            tablecompare::deleteCsvRowAtomically(csvPath, ',', 3, &err, &snap2, &snap3),
+            "deleteCsvRowAtomically should remove inserted row using refreshed snapshot");
+        QFile f2(csvPath);
+        failures += !require(f2.open(QIODevice::ReadOnly), "read back row_ops.csv after delete");
+        const QByteArray afterDelete = f2.readAll();
+        f2.close();
+        failures += !require(afterDelete == QByteArray("id,name,val\r\n1,Alice,10\r\n3,Carol,30\r\n"),
+                             "deleteCsvRowAtomically must cleanly restore original rows and preserve CRLF");
+    }
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

@@ -1,5 +1,7 @@
 #include "archivepassworddialog.h"
+#include "preferencesbus.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QFileInfo>
@@ -9,12 +11,6 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace {
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-} // namespace
 
 ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
                                              const QString& errorMessage,
@@ -22,8 +18,9 @@ ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("archivePasswordDialog"));
-    setWindowTitle(text("输入压缩包密码"));
-    setModal(true);
+    setWindowTitle(i18n::tr("输入压缩包密码"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("special_viewers"), QStringLiteral("archive"));
+    setWindowModality(Qt::WindowModal);
     setMinimumWidth(420);
 
     auto* root = new QVBoxLayout(this);
@@ -32,7 +29,7 @@ ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
 
     const QFileInfo fi(archivePath);
     const QString displayName = fi.fileName().isEmpty() ? archivePath : fi.fileName();
-    targetLabel_ = new QLabel(text("压缩包“%1”已加密，请输入密码以解密内容：").arg(displayName), this);
+    targetLabel_ = new QLabel(i18n::tr("压缩包“%1”已加密，请输入密码以解密内容：").arg(displayName), this);
     targetLabel_->setObjectName(QStringLiteral("archivePasswordTarget"));
     targetLabel_->setWordWrap(true);
     root->addWidget(targetLabel_);
@@ -47,16 +44,16 @@ ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
     passwordEdit_ = new QLineEdit(this);
     passwordEdit_->setObjectName(QStringLiteral("archivePasswordEdit"));
     passwordEdit_->setEchoMode(QLineEdit::Password);
-    passwordEdit_->setPlaceholderText(text("请输入压缩包密码"));
+    passwordEdit_->setPlaceholderText(i18n::tr("请输入压缩包密码"));
     passwordEdit_->setClearButtonEnabled(true);
     root->addWidget(passwordEdit_);
 
-    revealCheck_ = new ToggleSwitch(text("显示密码"), this);
+    revealCheck_ = new ToggleSwitch(i18n::tr("显示密码"), this);
     revealCheck_->setObjectName(QStringLiteral("archivePasswordReveal"));
     root->addWidget(revealCheck_);
 
     auto* hintLabel = new QLabel(
-        text("密码仅保存在当前标签页内存中，不会写入磁盘、设置项或会话文件。"),
+        i18n::tr("密码仅保存在当前标签页内存中，不会写入磁盘、设置项或会话文件。"),
         this);
     hintLabel->setObjectName(QStringLiteral("archivePasswordHint"));
     hintLabel->setProperty("role", QStringLiteral("mutedHint"));
@@ -67,9 +64,9 @@ ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
     buttonRow->setSpacing(8);
     buttonRow->addStretch(1);
 
-    auto* cancelButton = new QPushButton(text("取消"), this);
+    auto* cancelButton = new QPushButton(i18n::tr("取消"), this);
     cancelButton->setObjectName(QStringLiteral("archivePasswordCancel"));
-    okButton_ = new QPushButton(text("解锁"), this);
+    okButton_ = new QPushButton(i18n::tr("解锁"), this);
     okButton_->setObjectName(QStringLiteral("archivePasswordOk"));
     okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);

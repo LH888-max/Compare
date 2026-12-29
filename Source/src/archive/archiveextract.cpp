@@ -1,5 +1,6 @@
 #include "archiveextract.h"
 #include "archivecomparer_internal.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -8,10 +9,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString normalizeRootPrefix(const QString& dirPath)
 {
@@ -93,11 +90,11 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
 {
     ArchiveExtractResult result;
     if (archivePath.trimmed().isEmpty()) {
-        result.error = text("压缩包路径不能为空。");
+        result.error = i18n::tr("压缩包路径不能为空。");
         return result;
     }
     if (targetRootDir.trimmed().isEmpty()) {
-        result.error = text("目标提取目录不能为空。");
+        result.error = i18n::tr("目标提取目录不能为空。");
         return result;
     }
     if (shouldCancel && shouldCancel()) {
@@ -133,18 +130,18 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
     }
 
     if (matched.isEmpty()) {
-        result.error = text("压缩包中未找到可提取的匹配条目：%1").arg(entryOrPrefix);
+        result.error = i18n::tr("压缩包中未找到可提取的匹配条目：%1").arg(entryOrPrefix);
         return result;
     }
     if (options.maxEntries > 0 && matched.size() > options.maxEntries) {
-        result.error = text("待提取条目数（%1）超过安全上限（%2）。")
+        result.error = i18n::tr("待提取条目数（%1）超过安全上限（%2）。")
                            .arg(matched.size()).arg(options.maxEntries);
         return result;
     }
 
     QDir rootDir(targetRootDir);
     if (!rootDir.exists() && !QDir().mkpath(targetRootDir)) {
-        result.error = text("无法创建提取目标目录：") + targetRootDir;
+        result.error = i18n::tr("无法创建提取目标目录：") + targetRootDir;
         return result;
     }
     const QString canonicalRoot = QFileInfo(targetRootDir).canonicalFilePath();
@@ -152,7 +149,7 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
         canonicalRoot.isEmpty() ? QFileInfo(targetRootDir).absoluteFilePath() : canonicalRoot);
 
     ArchiveProgress progress;
-    progress.phase = text("提取压缩包条目");
+    progress.phase = i18n::tr("提取压缩包条目");
     progress.entriesTotal = static_cast<quint64>(matched.size());
 
     const bool hasPasswordSource = !options.passphrase.isEmpty()
@@ -168,19 +165,19 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
         }
         const QString safeRel = sanitizeRelativeArchivePath(entry.path);
         if (safeRel.isEmpty()) {
-            result.error = text("已拦截不安全的压缩包内部路径（疑似路径穿越或非法字符）：")
+            result.error = i18n::tr("已拦截不安全的压缩包内部路径（疑似路径穿越或非法字符）：")
                 + entry.path;
             return result;
         }
         const QString outPath = QDir::cleanPath(rootPrefix + safeRel);
         if (!isInsideRoot(rootPrefix, outPath)) {
-            result.error = text("已拦截越界提取路径：") + entry.path;
+            result.error = i18n::tr("已拦截越界提取路径：") + entry.path;
             return result;
         }
 
         if (entry.directory) {
             if (!QDir().mkpath(outPath)) {
-                result.error = text("无法创建目标子目录：") + outPath;
+                result.error = i18n::tr("无法创建目标子目录：") + outPath;
                 return result;
             }
             ++result.dirsCreated;
@@ -192,7 +189,7 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
         if (isEntryEncrypted(entry)) {
             if (detail::isUnsupportedEncryptedArchiveFormat(archivePath)) {
                 result.authStatus = ArchiveAuthStatus::UnsupportedEncryptedFormat;
-                result.error = text("该 7z/RAR 归档已加密，请先使用解压软件输入密码解压后再进行比较。");
+                result.error = i18n::tr("该 7z/RAR 归档已加密，请先使用解压软件输入密码解压后再进行比较。");
                 return result;
             }
             if (!isZipArchive) {
@@ -203,30 +200,30 @@ ArchiveExtractResult extractSubtree(const QString& archivePath,
             }
             if (!hasPasswordSource) {
                 result.authStatus = ArchiveAuthStatus::PasswordRequired;
-                result.error = text("压缩包条目已加密，需要输入密码才能提取内容：%1").arg(entry.path);
+                result.error = i18n::tr("压缩包条目已加密，需要输入密码才能提取内容：%1").arg(entry.path);
                 return result;
             }
         }
 
         if (options.maxFileBytes > 0 && entry.uncompressedSize > options.maxFileBytes) {
-            result.error = text("条目 %1 解压大小超过单文件安全上限（%2 字节）。")
+            result.error = i18n::tr("条目 %1 解压大小超过单文件安全上限（%2 字节）。")
                                .arg(entry.path).arg(options.maxFileBytes);
             return result;
         }
         if (options.maxTotalBytes > 0
             && (plannedBytes > options.maxTotalBytes
                 || entry.uncompressedSize > options.maxTotalBytes - plannedBytes)) {
-            result.error = text("累计解压体积超过总体积安全上限（%1 字节）。")
+            result.error = i18n::tr("累计解压体积超过总体积安全上限（%1 字节）。")
                                .arg(options.maxTotalBytes);
             return result;
         }
         if (!options.overwriteExisting && QFileInfo::exists(outPath)) {
-            result.error = text("目标文件已存在且未允许覆盖：") + outPath;
+            result.error = i18n::tr("目标文件已存在且未允许覆盖：") + outPath;
             return result;
         }
         const QString parentDir = QFileInfo(outPath).absolutePath();
         if (!QDir().mkpath(parentDir)) {
-            result.error = text("无法创建目标父目录：") + parentDir;
+            result.error = i18n::tr("无法创建目标父目录：") + parentDir;
             return result;
         }
         plannedBytes += entry.uncompressedSize;

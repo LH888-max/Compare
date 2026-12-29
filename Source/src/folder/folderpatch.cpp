@@ -5,6 +5,7 @@
 #include "formatutils.h"
 #include "htmlreport2.h"
 #include "textpatch.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -15,10 +16,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool isBinarySample(const QString& path)
 {
@@ -98,7 +95,7 @@ FolderPatchSummary buildFolderUnifiedPatch(const QVector<FolderEntry>& entries,
     for (const FolderEntry& entry : entries) {
         if (shouldCancel && shouldCancel()) {
             summary.canceled = true;
-            summary.error = text("导出多文件补丁已取消。");
+            summary.error = i18n::tr("导出多文件补丁已取消。");
             return summary;
         }
         if (isVirtualOrNonFile(entry) || entry.status == ReadError) {
@@ -171,7 +168,7 @@ bool saveFolderUnifiedPatch(const QString& patchPath,
         return false;
     }
     if (summary.patchText.isEmpty()) {
-        if (error) *error = text("所选文件夹结果中没有可生成补丁的文本文件差异。");
+        if (error) *error = i18n::tr("所选文件夹结果中没有可生成补丁的文本文件差异。");
         return false;
     }
     return atomicwriter::writeBytes(patchPath, summary.patchText.toUtf8(), error);
@@ -218,7 +215,7 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
     for (int i = 0; i < entries.size(); ++i) {
         if (shouldCancel && shouldCancel()) {
             summary.canceled = true;
-            summary.error = text("生成级联 HTML 报告已取消。");
+            summary.error = i18n::tr("生成级联 HTML 报告已取消。");
             return summary;
         }
         const FolderEntry& entry = entries.at(i);
@@ -262,44 +259,43 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
     summary.embeddedFileDiffs = embedded.size();
 
     htmlreport2::ReportShell shell;
-    shell.title = text("Compare 文件夹级联比较报告");
-    shell.subtitle = text("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）、子差异展开与一键复制");
+    shell.title = i18n::tr("Compare 文件夹级联比较报告");
+    shell.subtitle = i18n::tr("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）、子差异展开与一键复制");
     shell.hasEqualRows = countEqual > 0;
     shell.meta = {
-        {text("左侧根目录"), leftRoot},
-        {text("右侧根目录"), rightRoot},
-        {text("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
+        {i18n::tr("左侧根目录"), leftRoot},
+        {i18n::tr("右侧根目录"), rightRoot},
+        {i18n::tr("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
     };
     shell.stats = {
-        {text("总条目"), QString::number(entries.size()), QString()},
-        {text("内容不同"), QString::number(countDiff), QStringLiteral("diff")},
-        {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
-        {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
-        {text("相同"), QString::number(countEqual), QStringLiteral("eq")},
-        {text("内嵌文本差异"), QString::number(summary.embeddedFileDiffs), QString()},
-        {text("跳过二进制/大文件"), QString::number(summary.skippedBinaryFiles + summary.skippedLargeFiles), QStringLiteral("err")}
+        {i18n::tr("总条目"), QString::number(entries.size()), QString()},
+        {i18n::tr("内容不同"), QString::number(countDiff), QStringLiteral("diff")},
+        {i18n::tr("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
+        {i18n::tr("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {i18n::tr("相同"), QString::number(countEqual), QStringLiteral("eq")},
+        {i18n::tr("内嵌文本差异"), QString::number(summary.embeddedFileDiffs), QString()},
+        {i18n::tr("跳过二进制/大文件"), QString::number(summary.skippedBinaryFiles + summary.skippedLargeFiles), QStringLiteral("err")}
     };
     shell.filters = {
-        {QStringLiteral("all"), text("全部"), true},
-        {QStringLiteral("changed"), text("仅差异"), false},
-        {QStringLiteral("left"), text("仅左侧"), false},
-        {QStringLiteral("right"), text("仅右侧"), false},
-        {QStringLiteral("eq"), text("相同"), false}
+        {QStringLiteral("all"), i18n::tr("全部"), true},
+        {QStringLiteral("changed"), i18n::tr("仅差异"), false},
+        {QStringLiteral("left"), i18n::tr("仅左侧"), false},
+        {QStringLiteral("right"), i18n::tr("仅右侧"), false},
+        {QStringLiteral("eq"), i18n::tr("相同"), false}
     };
-    shell.extraToolbarHtml = QStringLiteral(
-        "<button type=\"button\" class=\"btn\" onclick=\"toggleDiffs(true)\">展开子差异</button>"
+    shell.extraToolbarHtml = i18n::tr("<button type=\"button\" class=\"btn\" onclick=\"toggleDiffs(true)\">展开子差异</button>"
         "<button type=\"button\" class=\"btn\" onclick=\"toggleDiffs(false)\">折叠子差异</button>");
 
     QString body;
     QTextStream s(&body);
-    s << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr><th>") << htmlEscape(text("状态"))
-      << QStringLiteral("</th><th>") << htmlEscape(text("相对路径"))
-      << QStringLiteral("</th><th class=\"num\">") << htmlEscape(text("左侧大小"))
-      << QStringLiteral("</th><th class=\"num\">") << htmlEscape(text("右侧大小"))
-      << QStringLiteral("</th><th>") << htmlEscape(text("左侧修改时间"))
-      << QStringLiteral("</th><th>") << htmlEscape(text("右侧修改时间"))
-      << QStringLiteral("</th><th>") << htmlEscape(text("说明"))
-      << QStringLiteral("</th><th class=\"copy-col\">") << htmlEscape(text("操作"))
+    s << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr><th>") << htmlEscape(i18n::tr("状态"))
+      << QStringLiteral("</th><th>") << htmlEscape(i18n::tr("相对路径"))
+      << QStringLiteral("</th><th class=\"num\">") << htmlEscape(i18n::tr("左侧大小"))
+      << QStringLiteral("</th><th class=\"num\">") << htmlEscape(i18n::tr("右侧大小"))
+      << QStringLiteral("</th><th>") << htmlEscape(i18n::tr("左侧修改时间"))
+      << QStringLiteral("</th><th>") << htmlEscape(i18n::tr("右侧修改时间"))
+      << QStringLiteral("</th><th>") << htmlEscape(i18n::tr("说明"))
+      << QStringLiteral("</th><th class=\"copy-col\">") << htmlEscape(i18n::tr("操作"))
       << QStringLiteral("</th></tr></thead><tbody id=\"rows\">");
 
     for (int i = 0; i < entries.size(); ++i) {
@@ -320,12 +316,12 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
           << QStringLiteral("</td><td class=\"mono\">") << htmlEscape(modifiedField(entry.leftModifiedMs))
           << QStringLiteral("</td><td class=\"mono\">") << htmlEscape(modifiedField(entry.rightModifiedMs))
           << QStringLiteral("</td><td>") << htmlEscape(entry.detail)
-          << QStringLiteral("</td><td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td></tr>\n");
+          << i18n::tr("</td><td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td></tr>\n");
     }
     s << QStringLiteral("</tbody></table></div>");
 
     if (!embedded.isEmpty()) {
-        s << QStringLiteral("<h2>") << htmlEscape(text("子文件文本差异详情（共 %1 个文件）").arg(embedded.size())) << QStringLiteral("</h2>");
+        s << QStringLiteral("<h2>") << htmlEscape(i18n::tr("子文件文本差异详情（共 %1 个文件）").arg(embedded.size())) << QStringLiteral("</h2>");
         for (const EmbeddedDiff& item : embedded) {
             s << QStringLiteral("<details class=\"filediff\" id=\"") << item.anchorId << QStringLiteral("\" open>")
               << QStringLiteral("<summary class=\"mono\">") << htmlEscape(item.relPath)
@@ -343,7 +339,7 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
             s << QStringLiteral("</pre>");
             if (item.truncated) {
                 s << QStringLiteral("<div class=\"trunc\">")
-                  << htmlEscape(text("差异行数过多，已截断前 %1 行。").arg(maxLines))
+                  << htmlEscape(i18n::tr("差异行数过多，已截断前 %1 行。").arg(maxLines))
                   << QStringLiteral("</div>");
             }
             s << QStringLiteral("</details>\n");
@@ -351,7 +347,7 @@ CascadeHtmlSummary buildFolderCascadeReportHtml(const QString& leftRoot,
     }
 
     shell.bodyHtml = body;
-    shell.footerNote = text("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
+    shell.footerNote = i18n::tr("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
     summary.html = htmlreport2::render(shell);
     summary.ok = true;
     return summary;

@@ -1,6 +1,7 @@
 #include "imagenavigatoroverlay.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -24,7 +25,7 @@ ImageNavigatorOverlay::ImageNavigatorOverlay(QWidget* parent)
     setCursor(Qt::PointingHandCursor);
     setProperty("bfcThemeAware", true);
     setAttribute(Qt::WA_StyledBackground, false);
-    setToolTip(QString::fromUtf8("导航缩略图：点击或拖动快速平移放大视口"));
+    setToolTip(i18n::tr("导航缩略图：点击或拖动快速平移放大视口"));
     hide();
 }
 

@@ -369,6 +369,13 @@ Mode parseMode(const QString& key)
 
 Mode currentMode()
 {
+    const QString forced = qEnvironmentVariable("BFC_FORCE_THEME").trimmed().toLower();
+    if (forced == QLatin1String("light")) {
+        return Mode::Light;
+    }
+    if (forced == QLatin1String("dark")) {
+        return Mode::Dark;
+    }
     ThemeCache& c = themeCache();
     if (!c.modeValid) {
         c.mode = parseMode(settingsstore::readCachedValue(

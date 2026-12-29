@@ -3,6 +3,7 @@
 #include "foldersync.h"
 #include "formatutils.h"
 #include "htmlreport2.h"
+#include "i18n.h"
 
 #include <QIODevice>
 #include <QStringConverter>
@@ -12,15 +13,11 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString csvField(const QString& value)
 {
     QString escaped = value;
-    escaped.replace(QLatin1Char('"'), text("\"\""));
+    escaped.replace(QLatin1Char('"'), i18n::tr("\"\""));
     return QLatin1Char('"') + escaped + QLatin1Char('"');
 }
 
@@ -73,19 +70,19 @@ bool saveFolderReportCsv(const QString& path,
             QTextStream stream(&output);
             stream.setEncoding(QStringConverter::Utf8);
             stream << QChar(0xFEFF);
-            stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
-            stream << csvField(text("左侧根目录")) << ',' << csvField(leftRoot) << '\n';
-            stream << csvField(text("右侧根目录")) << ',' << csvField(rightRoot) << '\n';
-            stream << csvField(text("导出条目数")) << ',' << entries.size() << "\n\n";
-            stream << csvField(text("状态")) << ','
-                   << csvField(text("相对路径")) << ','
-                   << csvField(text("左侧路径")) << ','
-                   << csvField(text("右侧路径")) << ','
-                   << csvField(text("左侧字节数")) << ','
-                   << csvField(text("右侧字节数")) << ','
-                   << csvField(text("左侧修改时间 UTC")) << ','
-                   << csvField(text("右侧修改时间 UTC")) << ','
-                   << csvField(text("说明")) << '\n';
+            stream << csvField(i18n::tr("项目")) << ',' << csvField(i18n::tr("值")) << '\n';
+            stream << csvField(i18n::tr("左侧根目录")) << ',' << csvField(leftRoot) << '\n';
+            stream << csvField(i18n::tr("右侧根目录")) << ',' << csvField(rightRoot) << '\n';
+            stream << csvField(i18n::tr("导出条目数")) << ',' << entries.size() << "\n\n";
+            stream << csvField(i18n::tr("状态")) << ','
+                   << csvField(i18n::tr("相对路径")) << ','
+                   << csvField(i18n::tr("左侧路径")) << ','
+                   << csvField(i18n::tr("右侧路径")) << ','
+                   << csvField(i18n::tr("左侧字节数")) << ','
+                   << csvField(i18n::tr("右侧字节数")) << ','
+                   << csvField(i18n::tr("左侧修改时间 UTC")) << ','
+                   << csvField(i18n::tr("右侧修改时间 UTC")) << ','
+                   << csvField(i18n::tr("说明")) << '\n';
             for (const FolderEntry& entry : entries) {
                 stream << csvField(statusName(entry.status)) << ','
                        << csvField(entry.relativePath) << ','
@@ -99,7 +96,7 @@ bool saveFolderReportCsv(const QString& path,
             }
             stream.flush();
             if (stream.status() != QTextStream::Ok) {
-                if (streamErr) *streamErr = text("写入流失败。");
+                if (streamErr) *streamErr = i18n::tr("写入流失败。");
                 return false;
             }
             return true;
@@ -107,7 +104,7 @@ bool saveFolderReportCsv(const QString& path,
         nullptr,
         &writeErr);
     if (!ok) {
-        if (error) *error = text("无法保存文件夹报告：") + writeErr;
+        if (error) *error = i18n::tr("无法保存文件夹报告：") + writeErr;
         return false;
     }
     return true;
@@ -135,42 +132,42 @@ QString buildFolderReportHtml(const QString& leftRoot,
     }
 
     htmlreport2::ReportShell shell;
-    shell.title = text("Compare 文件夹比较报告");
-    shell.subtitle = text("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）与一键复制");
+    shell.title = i18n::tr("Compare 文件夹比较报告");
+    shell.subtitle = i18n::tr("交互式离线报告 · 支持浅/深色切换、折叠相同行、搜索过滤、差异跳转（F7/F8）与一键复制");
     shell.hasEqualRows = countEqual > 0;
     shell.meta = {
-        {text("左侧根目录"), leftRoot},
-        {text("右侧根目录"), rightRoot},
-        {text("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
+        {i18n::tr("左侧根目录"), leftRoot},
+        {i18n::tr("右侧根目录"), rightRoot},
+        {i18n::tr("生成时间 (UTC)"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}
     };
     shell.stats = {
-        {text("导出总数"), QString::number(entries.size()), QString()},
-        {text("不同"), QString::number(countDiff), QStringLiteral("diff")},
-        {text("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
-        {text("仅右侧"), QString::number(countRight), QStringLiteral("right")},
-        {text("相同"), QString::number(countEqual), QStringLiteral("eq")},
-        {text("读取错误"), QString::number(countErr), QStringLiteral("err")}
+        {i18n::tr("导出总数"), QString::number(entries.size()), QString()},
+        {i18n::tr("不同"), QString::number(countDiff), QStringLiteral("diff")},
+        {i18n::tr("仅左侧"), QString::number(countLeft), QStringLiteral("left")},
+        {i18n::tr("仅右侧"), QString::number(countRight), QStringLiteral("right")},
+        {i18n::tr("相同"), QString::number(countEqual), QStringLiteral("eq")},
+        {i18n::tr("读取错误"), QString::number(countErr), QStringLiteral("err")}
     };
     shell.filters = {
-        {QStringLiteral("all"), text("全部"), true},
-        {QStringLiteral("changed"), text("仅差异"), false},
-        {QStringLiteral("left"), text("仅左侧"), false},
-        {QStringLiteral("right"), text("仅右侧"), false},
-        {QStringLiteral("eq"), text("相同"), false}
+        {QStringLiteral("all"), i18n::tr("全部"), true},
+        {QStringLiteral("changed"), i18n::tr("仅差异"), false},
+        {QStringLiteral("left"), i18n::tr("仅左侧"), false},
+        {QStringLiteral("right"), i18n::tr("仅右侧"), false},
+        {QStringLiteral("eq"), i18n::tr("相同"), false}
     };
 
     QString body;
     QTextStream stream(&body);
     stream << QStringLiteral("<div class=\"table-wrap\"><table><thead><tr>")
-           << QStringLiteral("<th>") << htmlEscape(text("状态")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << htmlEscape(text("相对路径")) << QStringLiteral("</th>")
-           << QStringLiteral("<th class=\"num\">") << htmlEscape(text("左侧大小")) << QStringLiteral("</th>")
-           << QStringLiteral("<th class=\"num\">") << htmlEscape(text("右侧大小")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << htmlEscape(text("左侧修改时间 (UTC)")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << htmlEscape(text("右侧修改时间 (UTC)")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << htmlEscape(text("同步建议")) << QStringLiteral("</th>")
-           << QStringLiteral("<th>") << htmlEscape(text("说明")) << QStringLiteral("</th>")
-           << QStringLiteral("<th class=\"copy-col\">") << htmlEscape(text("操作")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << htmlEscape(i18n::tr("状态")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << htmlEscape(i18n::tr("相对路径")) << QStringLiteral("</th>")
+           << QStringLiteral("<th class=\"num\">") << htmlEscape(i18n::tr("左侧大小")) << QStringLiteral("</th>")
+           << QStringLiteral("<th class=\"num\">") << htmlEscape(i18n::tr("右侧大小")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << htmlEscape(i18n::tr("左侧修改时间 (UTC)")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << htmlEscape(i18n::tr("右侧修改时间 (UTC)")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << htmlEscape(i18n::tr("同步建议")) << QStringLiteral("</th>")
+           << QStringLiteral("<th>") << htmlEscape(i18n::tr("说明")) << QStringLiteral("</th>")
+           << QStringLiteral("<th class=\"copy-col\">") << htmlEscape(i18n::tr("操作")) << QStringLiteral("</th>")
            << QStringLiteral("</tr></thead><tbody id=\"rows\">");
 
     for (const FolderEntry& entry : entries) {
@@ -187,13 +184,13 @@ QString buildFolderReportHtml(const QString& leftRoot,
                << QStringLiteral("<td class=\"mono\">") << htmlEscape(rightMod.isEmpty() ? QStringLiteral("-") : rightMod) << QStringLiteral("</td>")
                << QStringLiteral("<td>") << htmlEscape(syncText) << QStringLiteral("</td>")
                << QStringLiteral("<td>") << htmlEscape(entry.detail) << QStringLiteral("</td>")
-               << QStringLiteral("<td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td>")
+               << i18n::tr("<td class=\"copy-col\"><button type=\"button\" class=\"btn btn-copy\" data-copy-row>复制</button></td>")
                << QStringLiteral("</tr>\n");
     }
 
     stream << QStringLiteral("</tbody></table></div>");
     shell.bodyHtml = body;
-    shell.footerNote = text("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
+    shell.footerNote = i18n::tr("提示：按 F8 / F7 或 Alt+↓ / Alt+↑ 可在差异间快速跳转；本报告为单文件离线 HTML，无需联网。");
     return htmlreport2::render(shell);
 }
 
@@ -205,7 +202,7 @@ bool saveFolderReportHtml(const QString& path,
 {
     QString writeErr;
     if (!atomicwriter::writeBytes(path, buildFolderReportHtml(leftRoot, rightRoot, entries).toUtf8(), &writeErr)) {
-        if (error) *error = text("无法写入文件夹 HTML 报告：") + writeErr;
+        if (error) *error = i18n::tr("无法写入文件夹 HTML 报告：") + writeErr;
         return false;
     }
     return true;

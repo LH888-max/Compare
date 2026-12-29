@@ -1,6 +1,7 @@
 #include "pathhistory.h"
 #include "apptheme.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCompleter>
@@ -93,7 +94,7 @@ void install(QLineEdit* edit, const QString& bucket)
     QAction* dropAction = edit->addAction(
         apptheme::icon(apptheme::IconId::ChevronDown), QLineEdit::TrailingPosition);
     dropAction->setObjectName(QStringLiteral("pathHistoryAction"));
-    dropAction->setToolTip(QString::fromUtf8("最近路径历史"));
+    dropAction->setToolTip(i18n::tr("最近路径历史"));
     dropAction->setVisible(true);
 
     QPointer<QLineEdit> safeEdit(edit);
@@ -133,7 +134,7 @@ void install(QLineEdit* edit, const QString& bucket)
         const QStringList items = loadBucket(key);
         QMenu menu(safeEdit);
         if (items.isEmpty()) {
-            QAction* emptyAct = menu.addAction(QString::fromUtf8("暂无最近路径记录"));
+            QAction* emptyAct = menu.addAction(i18n::tr("暂无最近路径记录"));
             emptyAct->setEnabled(false);
         } else {
             for (const QString& path : items) {
@@ -145,7 +146,7 @@ void install(QLineEdit* edit, const QString& bucket)
                 });
             }
             menu.addSeparator();
-            QAction* clearAct = menu.addAction(QString::fromUtf8("清空此栏历史"));
+            QAction* clearAct = menu.addAction(i18n::tr("清空此栏历史"));
             QObject::connect(clearAct, &QAction::triggered, safeEdit, [key, refreshModel]() {
                 saveBucket(key, {});
                 refreshModel();

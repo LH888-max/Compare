@@ -1,0 +1,112 @@
+<p class="toc"><b>本页目录：</b> <a href="#customizable">39 项可自定义全局快捷键</a> · <a href="#inview">视图内专用快捷操作</a> · <a href="#palette-menu">命令面板与经典菜单栏</a> · <a href="#customize">自定义快捷键与冲突检测</a></p>
+
+<a name="customizable"></a>
+<h2>39 项可自定义全局快捷键</h2>
+<p>以下完整列出 Compare 对比大师全部 39 项支持在设置中自定义的快捷键（按使用场景分组），默认键位兼顾 Beyond Compare 传统习惯与现代编辑器的操作直觉：</p>
+
+<h3>窗口与标签页（8 项）</h3>
+<table>
+<tr><th width="28%">默认快捷键</th><th width="34%">功能名称</th><th>说明</th></tr>
+<tr><td><code>Ctrl+K</code></td><td>打开全局命令面板</td><td>模糊搜索并执行任意功能、切换主题或打开已保存会话。</td></tr>
+<tr><td><code>Ctrl+N</code></td><td>新建独立窗口</td><td>打开一个新的独立主窗口。</td></tr>
+<tr><td><code>Ctrl+T</code></td><td>新建主页标签</td><td>在当前窗口新增主页标签页。</td></tr>
+<tr><td><code>Ctrl+W</code></td><td>关闭当前标签</td><td>关闭当前活动标签页（未修改的临时标签静默关闭）。</td></tr>
+<tr><td><code>Ctrl+Tab</code></td><td>切换到下一个标签</td><td>向后循环切换标签页。</td></tr>
+<tr><td><code>Ctrl+Shift+Tab</code></td><td>切换到上一个标签</td><td>向前循环切换标签页。</td></tr>
+<tr><td><code>Ctrl+L</code></td><td>聚焦路径输入框</td><td>将键盘焦点直接移至当前会话的路径栏，便于粘贴或修改路径。</td></tr>
+<tr><td><code>F1</code></td><td>打开离线使用帮助</td><td>打开独立帮助中心并自动跳转到当前工作流对应章节。</td></tr>
+</table>
+
+<h3>会话、工作区与打印（5 项）</h3>
+<table>
+<tr><th width="28%">默认快捷键</th><th width="34%">功能名称</th><th>说明</th></tr>
+<tr><td><code>Ctrl+S</code></td><td>保存当前文件或会话</td><td>保存活动编辑器的文件修改，或保存当前会话配置（<code>.bfcsession</code>）。</td></tr>
+<tr><td><code>Ctrl+O</code></td><td>载入会话</td><td>打开已保存的单个会话文件（<code>.bfcsession</code>）。</td></tr>
+<tr><td><code>Ctrl+Alt+S</code></td><td>保存完整工作区</td><td>将当前窗口全部标签页与分屏状态保存为 <code>.bfcworkspace</code>。</td></tr>
+<tr><td><code>Ctrl+Alt+O</code></td><td>载入完整工作区</td><td>从 <code>.bfcworkspace</code> 恢复整组标签页与布局。</td></tr>
+<tr><td><code>Ctrl+P</code></td><td>打印预览 / 导出 PDF</td><td>打开打印预览对话框或导出 PDF 差异报告（分屏时作用于当前焦点栏）。</td></tr>
+</table>
+
+<h3>比较、导航与采纳（10 项）</h3>
+<table>
+<tr><th width="28%">默认快捷键</th><th width="34%">功能名称</th><th>说明</th></tr>
+<tr><td><code>F5</code></td><td>开始 / 重新比较</td><td>执行或重新运行当前会话的比较任务。</td></tr>
+<tr><td><code>Ctrl+R</code></td><td>快速刷新比较</td><td>重新扫描并刷新当前比较结果。</td></tr>
+<tr><td><code>Esc</code></td><td>取消当前比较任务</td><td>按统一责任链依次关闭浮层/查找栏、退出手工对齐态或取消运行中的耗时任务。</td></tr>
+<tr><td><code>F8</code></td><td>跳转到下一处差异</td><td>定位到下一处差异块或冲突，焦点保留在主视口。</td></tr>
+<tr><td><code>F7</code></td><td>跳转到上一处差异</td><td>定位到上一处差异块或冲突。</td></tr>
+<tr><td><code>Ctrl+F</code></td><td>查找内容</td><td>打开当前视图的查找栏（文本、表格、二进制、文件夹等均支持）。</td></tr>
+<tr><td><code>Ctrl+H</code></td><td>查找与替换</td><td>打开查找与替换面板（适用于可编辑文本与二进制视图）。</td></tr>
+<tr><td><code>Ctrl+G</code></td><td>跳转到行 / 偏移</td><td>按行号（文本/表格）或十六进制偏移地址（二进制）精准跳转。</td></tr>
+<tr><td><code>Ctrl+Alt+Right</code></td><td>复制到右侧</td><td>将当前选中的差异块、单元格或文件条目从左侧采纳复制到右侧。</td></tr>
+<tr><td><code>Ctrl+Alt+Left</code></td><td>复制到左侧</td><td>将当前选中的差异块、单元格或文件条目从右侧采纳复制到左侧。</td></tr>
+</table>
+
+<h3>文件夹子会话连续导航（5 项）</h3>
+<table>
+<tr><th width="28%">默认快捷键</th><th width="34%">功能名称</th><th>说明</th></tr>
+<tr><td><code>Ctrl+M</code></td><td>打开下一差异文件</td><td>在文件夹子会话中直接切换到下一对差异文件。</td></tr>
+<tr><td><code>Ctrl+Alt+M</code></td><td>打开上一差异文件</td><td>在文件夹子会话中切换回上一对差异文件。</td></tr>
+<tr><td><code>Alt+Up</code></td><td>返回父文件夹</td><td>切回打开当前子会话的父级文件夹比较标签页。</td></tr>
+<tr><td><code>Alt+Shift+R</code></td><td>复制到右侧并打开下一差异文件</td><td>将当前差异文件复制到右侧后，自动打开下一对差异文件。</td></tr>
+<tr><td><code>Alt+Shift+L</code></td><td>复制到左侧并打开下一差异文件</td><td>将当前差异文件复制到左侧后，自动打开下一对差异文件。</td></tr>
+</table>
+
+<h3>新建各类工作流会话（11 项）</h3>
+<table>
+<tr><th width="28%">默认快捷键</th><th width="34%">功能名称</th><th>新建会话类型</th></tr>
+<tr><td><code>Ctrl+Shift+D</code></td><td>新建文件夹比较</td><td><a href="topic://folder_compare">文件夹比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+F</code></td><td>新建三方文件夹合并</td><td><a href="topic://folder_merge">三方文件夹合并</a></td></tr>
+<tr><td><code>Ctrl+Shift+T</code></td><td>新建文本比较</td><td><a href="topic://text_compare">文本比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+C</code></td><td>新建剪贴板比较</td><td>基于剪贴板的快速文本比较</td></tr>
+<tr><td><code>Ctrl+Shift+G</code></td><td>新建三方文本合并</td><td><a href="topic://text_merge">三方文本合并</a></td></tr>
+<tr><td><code>Ctrl+Shift+B</code></td><td>新建表格比较</td><td><a href="topic://table_compare">表格比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+I</code></td><td>新建图像比较</td><td><a href="topic://image_compare">图像比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+Z</code></td><td>新建压缩包比较</td><td><a href="topic://special_viewers">压缩包比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+V</code></td><td>新建程序版本比较</td><td><a href="topic://special_viewers">EXE / DLL 程序版本比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+M</code></td><td>新建媒体标签比较</td><td><a href="topic://special_viewers">音视频媒体标签比较</a></td></tr>
+<tr><td><code>Ctrl+Shift+R</code></td><td>新建注册表比较</td><td><a href="topic://special_viewers">注册表与只读快照比较</a></td></tr>
+</table>
+
+<a name="inview"></a>
+<h2>视图内专用快捷操作</h2>
+<p>除上述全局可自定义快捷键外，各专用对比视图还内置了高频快捷操作（均严格限定在当前焦点视图内生效，避免分屏串栏）：</p>
+<table>
+<tr><th width="32%">快捷键</th><th>适用视图与功能说明</th></tr>
+<tr><td><code>F3</code> / <code>Shift+F3</code></td><td>在查找栏中跳转至下一个 / 上一个匹配项。</td></tr>
+<tr><td><code>Ctrl+滚轮</code> / <code>Ctrl+0</code></td><td>放大或缩小文本字号、表格字号与图像画布缩放倍率；<code>Ctrl+0</code> 一键重置为默认缩放。</td></tr>
+<tr><td><code>Ctrl+Shift+0…9</code> / <code>Ctrl+0…9</code></td><td>在 <a href="topic://text_compare">文本比较</a> 中设置或快速跳转到 0–9 号编号书签。</td></tr>
+<tr><td><code>Ctrl+B</code> / <code>Ctrl+Alt+Up</code> / <code>Ctrl+Alt+Down</code></td><td>在 <a href="topic://binary_compare">二进制比较</a> 中添加/取消当前偏移书签，以及在书签之间上下跳转。</td></tr>
+<tr><td><code>Alt+Left</code> / <code>Alt+Right</code></td><td>在二进制视图中沿偏移跳转历史后退 / 前进；在离线帮助窗口中执行页面历史后退 / 前进。</td></tr>
+</table>
+
+<a name="palette-menu"></a>
+<h2>命令面板与经典菜单栏</h2>
+<ul>
+<li><b>全局命令面板（<code>Ctrl+K</code>）：</b>无论当前停留在哪一页，按 <code>Ctrl+K</code> 即可呼出悬浮搜索框。输入中文名、英文关键词或快捷键片段，即可快速执行任何视图操作、新建工作流、打开设置、切换亮/暗主题或直达已保存会话，键盘上下键与回车即可完成全部操作。</li>
+<li><b>经典菜单栏开关：</b>默认界面采用简洁的现代标题栏与命令工具栏；如果您偏好传统桌面软件的顶部菜单栏与键盘助记符，可前往 <b>设置 → 外观与主题</b>，勾选 <b>显示经典菜单栏</b>。开启后顶部将常驻菜单栏，支持使用 <code>Alt+S</code>（会话 Session）、<code>Alt+F</code>（文件 File）、<code>Alt+E</code>（编辑 Edit）、<code>Alt+V</code>（视图 View）等经典助记键快速展开菜单。</li>
+</ul>
+
+<a name="customize"></a>
+<h2>自定义快捷键与冲突检测</h2>
+<p>前往 <b>设置 → 快捷键</b>（详见 <a href="topic://global_settings">全局设置</a>），即可查看并修改全部 39 项全局快捷键：</p>
+<ol>
+<li>在列表中点击要修改的功能行，直接按下您期望的新组合键即可录制。</li>
+<li><b>实时冲突检测：</b>当新录制的快捷键已被其他命令占用时，界面会即时提示具体冲突项，帮助您避免静默覆盖或误触发。</li>
+<li><b>即时生效与一键重置：</b>确认保存后，所有已打开窗口与工具栏提示文本会立即更新为新键位；随时可点击恢复默认按钮将全部快捷键重置为出厂配置。</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>便携与同步说明：</b>所有自定义快捷键均随个人配置保存在 <code>Compare.ini</code>（便携模式）或配置目录中，可通过 <b>设置 → 配置导入/导出</b> 一键迁移到其他电脑。
+</td></tr></table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://quick_start">快速上手</a></li>
+<li><a href="topic://workspace_tabs">多标签页、分屏与子会话导航</a></li>
+<li><a href="topic://sessions_portable">会话管理、默认模板与便携模式</a></li>
+<li><a href="topic://global_settings">全局设置</a></li>
+<li><a href="topic://cli_scripting">命令行与自动化</a></li>
+</ul>
+</div>

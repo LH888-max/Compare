@@ -1,5 +1,6 @@
 #include "textmergestatecontroller.h"
 #include "textsessioncodec.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -14,14 +15,6 @@
 
 #include <limits>
 
-namespace {
-
-inline QString trUtf8(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 MergeApplyResult TextMergeStateController::applyConflictChoice(QTextDocument* doc,
                                                                bool hasBase,
@@ -76,10 +69,10 @@ MergeApplyResult TextMergeStateController::applyConflictChoice(QTextDocument* do
     result.updatedCursor = edit;
     result.allResolved = activeConflictIndices_.isEmpty();
     if (result.allResolved) {
-        result.statusMessage = trUtf8("所有冲突均已处理（Ctrl+Z 可撤销）；可检查结果并保存。");
+        result.statusMessage = i18n::tr("所有冲突均已处理（Ctrl+Z 可撤销）；可检查结果并保存。");
     } else {
         result.needsReselect = true;
-        result.statusMessage = trUtf8("已采用当前选择，剩余 %1 个冲突（Ctrl+Z 可撤销）。")
+        result.statusMessage = i18n::tr("已采用当前选择，剩余 %1 个冲突（Ctrl+Z 可撤销）。")
                                    .arg(activeConflictIndices_.size());
     }
     return result;
@@ -140,15 +133,15 @@ MergeApplyResult TextMergeStateController::applySectionChoice(QTextDocument* doc
     const QString name = choiceDisplayName(choice);
     if (result.allResolved) {
         result.statusMessage =
-            trUtf8("已采纳%1内容（Ctrl+Z 可撤销）；当前无待解冲突，可检查结果并保存。").arg(name);
+            i18n::tr("已采纳%1内容（Ctrl+Z 可撤销）；当前无待解冲突，可检查结果并保存。").arg(name);
     } else if (wasActiveConflict) {
         result.needsReselect = true;
         result.statusMessage =
-            trUtf8("已采纳%1内容，剩余 %2 个冲突（Ctrl+Z 可撤销）。")
+            i18n::tr("已采纳%1内容，剩余 %2 个冲突（Ctrl+Z 可撤销）。")
                 .arg(name).arg(activeConflictIndices_.size());
     } else {
         result.statusMessage =
-            trUtf8("已切换此区块为%1内容（Ctrl+Z 可撤销），仍有 %2 个冲突待处理。")
+            i18n::tr("已切换此区块为%1内容（Ctrl+Z 可撤销），仍有 %2 个冲突待处理。")
                 .arg(name).arg(activeConflictIndices_.size());
     }
     return result;
@@ -161,7 +154,7 @@ MergeApplyResult TextMergeStateController::adoptSnippet(QTextDocument* doc,
 {
     MergeApplyResult result;
     if (!doc || snippet.isEmpty()) return result;
-    const QString sideLabel = rightSide ? trUtf8("右侧") : trUtf8("左侧");
+    const QString sideLabel = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
     if (conflictNavigationValid_ && currentConflict_ >= 0
         && currentConflict_ < activeConflictIndices_.size()
         && !outputCursor.hasSelection()) {
@@ -184,8 +177,8 @@ MergeApplyResult TextMergeStateController::adoptSnippet(QTextDocument* doc,
             result.updatedCursor = edit;
             result.allResolved = activeConflictIndices_.isEmpty();
             result.statusMessage = result.allResolved
-                ? trUtf8("已采用%1选区解决全部冲突（Ctrl+Z 可撤销）；可检查结果并保存。").arg(sideLabel)
-                : trUtf8("已采用%1选区，剩余 %2 个冲突（Ctrl+Z 可撤销）。")
+                ? i18n::tr("已采用%1选区解决全部冲突（Ctrl+Z 可撤销）；可检查结果并保存。").arg(sideLabel)
+                : i18n::tr("已采用%1选区，剩余 %2 个冲突（Ctrl+Z 可撤销）。")
                       .arg(sideLabel).arg(activeConflictIndices_.size());
             return result;
         }
@@ -196,7 +189,7 @@ MergeApplyResult TextMergeStateController::adoptSnippet(QTextDocument* doc,
     outCursor.endEditBlock();
     result.applied = true;
     result.updatedCursor = outCursor;
-    result.statusMessage = trUtf8("已将%1选区插入合并结果光标处。").arg(sideLabel);
+    result.statusMessage = i18n::tr("已将%1选区插入合并结果光标处。").arg(sideLabel);
     return result;
 }
 
@@ -212,18 +205,18 @@ bool TextMergeStateController::addAnchor(bool twoWay,
     if (baseLine == 0 || sideLine == 0
         || (firstMaxLines > 0 && baseLine > firstMaxLines)
         || (secondMaxLines > 0 && sideLine > secondMaxLines)) {
-        if (errorOut) *errorOut = trUtf8("手工对齐行号超出当前预览范围。");
+        if (errorOut) *errorOut = i18n::tr("手工对齐行号超出当前预览范围。");
         return false;
     }
     for (const textmerge::MergeAnchor& existing : anchors_) {
         if (!twoWay && existing.rightSide != rightSide) continue;
         if (existing.baseLine == baseLine || existing.sideLine == sideLine) {
-            if (errorOut) *errorOut = trUtf8("该行已存在手工对齐锚点，请先撤销或清空后重设。");
+            if (errorOut) *errorOut = i18n::tr("该行已存在手工对齐锚点，请先撤销或清空后重设。");
             return false;
         }
         if ((existing.baseLine < baseLine && existing.sideLine > sideLine)
             || (existing.baseLine > baseLine && existing.sideLine < sideLine)) {
-            if (errorOut) *errorOut = trUtf8("新的手工对齐锚点与已有锚点交叉冲突，已拒绝。");
+            if (errorOut) *errorOut = i18n::tr("新的手工对齐锚点与已有锚点交叉冲突，已拒绝。");
             return false;
         }
     }
@@ -235,11 +228,11 @@ bool TextMergeStateController::addAnchor(bool twoWay,
     anchors_.append(anchor);
     if (statusOut) {
         if (twoWay) {
-            *statusOut = trUtf8("已锚定左侧第 %1 行 ↔ 右侧第 %2 行（当前共 %3 处手工对齐），点击“开始合并”重算。")
+            *statusOut = i18n::tr("已锚定左侧第 %1 行 ↔ 右侧第 %2 行（当前共 %3 处手工对齐），点击“开始合并”重算。")
                              .arg(baseLine).arg(sideLine).arg(anchors_.size());
         } else {
-            const QString sideLabel = rightSide ? trUtf8("右侧") : trUtf8("左侧");
-            *statusOut = trUtf8("已锚定%1第 %2 行 ↔ 基准第 %3 行（当前共 %4 处手工对齐），点击“开始合并”重算。")
+            const QString sideLabel = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
+            *statusOut = i18n::tr("已锚定%1第 %2 行 ↔ 基准第 %3 行（当前共 %4 处手工对齐），点击“开始合并”重算。")
                              .arg(sideLabel).arg(sideLine).arg(baseLine).arg(anchors_.size());
         }
     }
@@ -251,7 +244,7 @@ bool TextMergeStateController::undoAnchor(QString* statusOut)
     if (anchorUndo_.isEmpty()) return false;
     anchors_ = anchorUndo_.takeLast();
     if (statusOut) {
-        *statusOut = trUtf8("已撤销上一步手工对齐，剩余 %1 处锚点。").arg(anchors_.size());
+        *statusOut = i18n::tr("已撤销上一步手工对齐，剩余 %1 处锚点。").arg(anchors_.size());
     }
     return true;
 }
@@ -328,16 +321,16 @@ QString TextMergeStateController::buildSummaryText() const
     const int remaining = activeConflictIndices_.size();
     const int resolved = qMax(0, totalConflicts - remaining);
     const QString smartPart = mergeSummary_.autoMergedCount > 0
-        ? trUtf8(" · 智能合并 %1").arg(mergeSummary_.autoMergedCount)
+        ? i18n::tr(" · 智能合并 %1").arg(mergeSummary_.autoMergedCount)
         : QString();
 
     if (totalConflicts > 0) {
-        return trUtf8("自动合并 %1（左 %2 · 右 %3%4%5） · 冲突 %6 / %7（待解 %8）")
+        return i18n::tr("自动合并 %1（左 %2 · 右 %3%4%5） · 冲突 %6 / %7（待解 %8）")
             .arg(autoTotal)
             .arg(mergeSummary_.autoLeftCount)
             .arg(mergeSummary_.autoRightCount)
             .arg(mergeSummary_.autoBothSameCount > 0
-                     ? trUtf8(" · 同改 %1").arg(mergeSummary_.autoBothSameCount)
+                     ? i18n::tr(" · 同改 %1").arg(mergeSummary_.autoBothSameCount)
                      : QString())
             .arg(smartPart)
             .arg(resolved)
@@ -345,16 +338,16 @@ QString TextMergeStateController::buildSummaryText() const
             .arg(remaining);
     }
     if (autoTotal > 0) {
-        return trUtf8("已自动合并 %1 处（左 %2 · 右 %3%4%5） · 零冲突")
+        return i18n::tr("已自动合并 %1 处（左 %2 · 右 %3%4%5） · 零冲突")
             .arg(autoTotal)
             .arg(mergeSummary_.autoLeftCount)
             .arg(mergeSummary_.autoRightCount)
             .arg(mergeSummary_.autoBothSameCount > 0
-                     ? trUtf8(" · 同改 %1").arg(mergeSummary_.autoBothSameCount)
+                     ? i18n::tr(" · 同改 %1").arg(mergeSummary_.autoBothSameCount)
                      : QString())
             .arg(smartPart);
     }
-    return trUtf8("内容一致 · 零冲突");
+    return i18n::tr("内容一致 · 零冲突");
 }
 
 void TextMergeStateController::setSourceConflictHighlight(const textmerge::TextMergeConflict& conflict)
@@ -374,7 +367,7 @@ QString TextMergeStateController::decodeSourcePreviewFile(const QString& filePat
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         if (ok) *ok = false;
-        return trUtf8("无法读取预览");
+        return i18n::tr("无法读取预览");
     }
     QByteArray bytes = file.read(kMaxSourcePreviewBytes + 1);
     const bool truncated = bytes.size() > kMaxSourcePreviewBytes;
@@ -390,7 +383,7 @@ QString TextMergeStateController::decodeSourcePreviewFile(const QString& filePat
     bool longLineTrunc = false;
     content = textsessioncodec::truncateLongLinesForPreview(content, &longLineTrunc);
     if (truncated) {
-        content += trUtf8("\n\n—— 文件超过 64 MiB，仅预览前 64 MiB ——");
+        content += i18n::tr("\n\n—— 文件超过 64 MiB，仅预览前 64 MiB ——");
     }
     if (ok) *ok = true;
     return content;
@@ -452,7 +445,7 @@ textmerge::TextMergeResult TextMergeStateController::runMergeWorker(
                 : static_cast<int>(qMin<quint64>(1000, progress.inputBytesRead * 1000 / progress.totalInputBytes));
             if (report) {
                 report(pct, 1000,
-                       trUtf8("已读取 %1 / %2 字节，已发现 %3 个冲突。")
+                       i18n::tr("已读取 %1 / %2 字节，已发现 %3 个冲突。")
                            .arg(QString::number(progress.inputBytesRead))
                            .arg(QString::number(progress.totalInputBytes))
                            .arg(QString::number(progress.conflictsFound)));
@@ -467,9 +460,9 @@ QString TextMergeStateController::confirmUnsavedMerge(QWidget* parent,
 {
     QMessageBox prompt(QMessageBox::Question, title, message,
                        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, parent);
-    prompt.button(QMessageBox::Save)->setText(trUtf8("保存"));
-    prompt.button(QMessageBox::Discard)->setText(trUtf8("放弃修改"));
-    prompt.button(QMessageBox::Cancel)->setText(trUtf8("取消"));
+    prompt.button(QMessageBox::Save)->setText(i18n::tr("保存"));
+    prompt.button(QMessageBox::Discard)->setText(i18n::tr("放弃修改"));
+    prompt.button(QMessageBox::Cancel)->setText(i18n::tr("取消"));
     prompt.setDefaultButton(QMessageBox::Cancel);
     const int choice = prompt.exec();
     if (choiceOut) *choiceOut = choice;

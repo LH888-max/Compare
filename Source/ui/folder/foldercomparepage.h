@@ -123,6 +123,10 @@ public:
                                                       bool keepStructure);
     void refreshSelectedSubset();
     bool refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels);
+    Q_INVOKABLE bool alignEntryWith(const QString& leftRelPath, const QString& rightRelPath);
+    Q_INVOKABLE bool compareSelectedContents(bool rulesBased,
+                                             const QStringList& fileRelsOverride = {},
+                                             const QStringList& dirRelsOverride = {});
     bool exportCascadeHtmlReportTo(const QString& path, QString* error = nullptr) const;
     bool exportFolderPatchTo(const QString& path, QString* error = nullptr) const;
     void promptExportCascadeHtml();
@@ -144,6 +148,9 @@ private:
     void startCompareInternal(bool bypassScanCache);
     void reapplyFiltersFromCache();
     void editAdvancedFilters();
+    void promptAlignWith(int entryIndex, int viewSide);
+    void promptCompareSelectedContents();
+    void collectSelectedRelativePaths(QStringList* fileRels, QStringList* dirRels) const;
     void browseSide(bool rightSide);
     void setRunning(bool running);
     void updateCopyButtons();

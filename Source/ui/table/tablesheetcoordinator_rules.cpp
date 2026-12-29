@@ -9,6 +9,7 @@
 #include "tableresultmodel.h"
 #include "textcodec.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -26,7 +27,6 @@
 
 #include <algorithm>
 
-using tableui::text;
 
 namespace {
 
@@ -265,7 +265,7 @@ bool TableSheetCoordinator::parseKeyColumns(const QSpinBox* keyColumnSpin,
         const int colOne = v.toInt(&ok);
         const int colZero = colOne - 1;
         if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero) || colZero == primaryZero) {
-            *error = text("附加关键列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            *error = i18n::tr("附加关键列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
             return false;
         }
         columns->append(colZero);
@@ -289,11 +289,11 @@ bool TableSheetCoordinator::parseIgnoredColumns(const QLineEdit* ignoredColumnsE
         const int colOne = v.toInt(&ok);
         const int colZero = colOne - 1;
         if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero)) {
-            if (error) *error = text("忽略列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            if (error) *error = i18n::tr("忽略列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
             return false;
         }
         if (keyColumns.contains(colZero)) {
-            if (error) *error = text("关键列不能同时设为忽略列。");
+            if (error) *error = i18n::tr("关键列不能同时设为忽略列。");
             return false;
         }
         columns->insert(colZero);
@@ -317,11 +317,11 @@ bool TableSheetCoordinator::parseUnimportantColumns(const QLineEdit* unimportant
         const int colOne = v.toInt(&ok);
         const int colZero = colOne - 1;
         if (!ok || colOne < 1 || colOne > 4096 || columns->contains(colZero)) {
-            if (error) *error = text("不重要列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
+            if (error) *error = i18n::tr("不重要列必须是 1 到 4096 之间且不重复的列编号（从 1 开始），以逗号分隔。");
             return false;
         }
         if (keyColumns.contains(colZero)) {
-            if (error) *error = text("关键列不能同时设为不重要列。");
+            if (error) *error = i18n::tr("关键列不能同时设为不重要列。");
             return false;
         }
         columns->insert(colZero);
@@ -362,17 +362,17 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     }
     options.keyColumn = c.keyColumnSpin->value() > 0 ? (c.keyColumnSpin->value() - 1) : -1;
     if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &options.keyColumns, errorOut)) {
-        if (titleOut) *titleOut = text("表格规则无效");
+        if (titleOut) *titleOut = i18n::tr("表格规则无效");
         return false;
     }
     QVector<int> allKeys = options.keyColumns;
     if (options.keyColumn >= 0) allKeys.prepend(options.keyColumn);
     if (!parseIgnoredColumns(c.ignoredColumnsEdit, allKeys, &options.ignoredColumns, errorOut)) {
-        if (titleOut) *titleOut = text("表格规则无效");
+        if (titleOut) *titleOut = i18n::tr("表格规则无效");
         return false;
     }
     if (!parseUnimportantColumns(c.unimportantColumnsEdit, allKeys, &options.unimportantColumns, errorOut)) {
-        if (titleOut) *titleOut = text("表格规则无效");
+        if (titleOut) *titleOut = i18n::tr("表格规则无效");
         return false;
     }
     options.unimportantColumns.subtract(options.ignoredColumns);
@@ -407,7 +407,7 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
         QString fwErr;
         options.fixedColumnWidths = tablecompare::parseFixedWidthsSpec(c.fixedWidthsEdit->text(), &fwErr);
         if (!fwErr.isEmpty()) {
-            if (titleOut) *titleOut = text("固定列宽无效");
+            if (titleOut) *titleOut = i18n::tr("固定列宽无效");
             if (errorOut) *errorOut = fwErr;
             return false;
         }
@@ -469,8 +469,8 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     }
     if (leftXlsx) {
         if (!c.leftSheetCombo->isEnabled() || !c.leftSheetCombo->currentData().isValid()) {
-            if (titleOut) *titleOut = text("XLSX 工作表无效");
-            if (errorOut) *errorOut = text("无法读取左侧 XLSX 工作表，请检查文件是否有效。");
+            if (titleOut) *titleOut = i18n::tr("XLSX 工作表无效");
+            if (errorOut) *errorOut = i18n::tr("无法读取左侧 XLSX 工作表，请检查文件是否有效。");
             return false;
         }
         options.leftSheetName = c.leftSheetCombo->currentData().toString();
@@ -479,8 +479,8 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     }
     if (rightXlsx) {
         if (!c.rightSheetCombo->isEnabled() || !c.rightSheetCombo->currentData().isValid()) {
-            if (titleOut) *titleOut = text("XLSX 工作表无效");
-            if (errorOut) *errorOut = text("无法读取右侧 XLSX 工作表，请检查文件是否有效。");
+            if (titleOut) *titleOut = i18n::tr("XLSX 工作表无效");
+            if (errorOut) *errorOut = i18n::tr("无法读取右侧 XLSX 工作表，请检查文件是否有效。");
             return false;
         }
         options.rightSheetName = c.rightSheetCombo->currentData().toString();
@@ -549,7 +549,7 @@ bool TableSheetCoordinator::setDataColumnIgnored(const OptionsControls& c, int c
     if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &keys, errorOut)) return false;
     if (c.keyColumnSpin->value() > 0) keys.prepend(c.keyColumnSpin->value() - 1);
     if (ignored && keys.contains(columnIndex)) {
-        if (errorOut) *errorOut = text("关键列不能同时设为忽略列。");
+        if (errorOut) *errorOut = i18n::tr("关键列不能同时设为忽略列。");
         return false;
     }
     QSet<int> cols;
@@ -576,7 +576,7 @@ bool TableSheetCoordinator::setDataColumnUnimportant(const OptionsControls& c, i
     if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &keys, errorOut)) return false;
     if (c.keyColumnSpin->value() > 0) keys.prepend(c.keyColumnSpin->value() - 1);
     if (unimportant && keys.contains(columnIndex)) {
-        if (errorOut) *errorOut = text("关键列不能同时设为不重要列。");
+        if (errorOut) *errorOut = i18n::tr("关键列不能同时设为不重要列。");
         return false;
     }
     QSet<int> cols;
@@ -620,7 +620,7 @@ bool TableSheetCoordinator::setAdditionalKeyColumn(const OptionsControls& c, int
     QVector<int> extra;
     if (!parseKeyColumns(c.keyColumnSpin, c.additionalKeyColumnsEdit, &extra, errorOut)) return false;
     if (enabled && c.keyColumnSpin->value() == columnIndex + 1) {
-        if (errorOut) *errorOut = text("该列已是主关键列。");
+        if (errorOut) *errorOut = i18n::tr("该列已是主关键列。");
         return false;
     }
     if (enabled) {

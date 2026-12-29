@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "textwraplayout.h"
+#include "i18n.h"
 
 #include <QContextMenuEvent>
 #include <QEvent>
@@ -28,7 +29,7 @@ LineArea::LineArea(TextPreviewEdit* editor, const QString& objectName)
     : QWidget(editor), editor_(editor)
 {
     setObjectName(objectName);
-    setAccessibleName(QString::fromUtf8("文本行号"));
+    setAccessibleName(i18n::tr("文本行号"));
     setProperty("lineNumbersVisible", true);
 }
 
@@ -635,7 +636,7 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
                 foldFont.setPointSizeF(qMax(8.0, basePt - 1.0));
             }
             painter.setFont(foldFont);
-            const QString label = QString::fromUtf8("↕ 展开 %1 行相同代码").arg(foldedLines);
+            const QString label = i18n::tr("↕ 展开 %1 行相同代码").arg(foldedLines);
             const int textWidth = painter.fontMetrics().horizontalAdvance(label);
             const int pillW = (std::min)(rowRect.width() - 16, textWidth + 22);
             const int pillH = (std::max)(14, rowRect.height() - 2);

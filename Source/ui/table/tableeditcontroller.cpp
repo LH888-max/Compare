@@ -12,6 +12,7 @@
 #include "tableresultmodel.h"
 #include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -34,7 +35,6 @@
 
 using tableui::columnLabel;
 using tableui::rowText;
-using tableui::text;
 
 TableEditAndExportController::TableEditAndExportController(QObject* parent) : QObject(parent) {}
 
@@ -72,7 +72,7 @@ bool TableEditAndExportController::readFullCellForSide(const WriteContext& ctx,
     const QString targetPath = rightSide ? ctx.rightPath : ctx.leftPath;
     const int physCol = physicalColumnForSide(ctx, logicalCol, rightSide);
     if (targetRow == 0 || targetPath.isEmpty() || physCol < 0) {
-        if (error) *error = text("当前行或映射列在该侧不存在对应物理单元格。");
+        if (error) *error = i18n::tr("当前行或映射列在该侧不存在对应物理单元格。");
         return false;
     }
     if (xlsxcompare::isSpreadsheetPath(targetPath)) {
@@ -98,7 +98,8 @@ void TableEditAndExportController::startCopyGridCellTask(
     const std::function<void(bool ok, const QString& err, bool dstRight,
                              const atomicwriter::FileSnapshot& snap,
                              quint64 dstRow, int dstPhysCol)>& onDone,
-    QString* immediateErrorOut)
+    QString* immediateErrorOut,
+    quint64 dstInsertRow1Based)
 {
     const bool srcRight = !leftToRight, dstRight = leftToRight;
     const quint64 srcRow = srcRight ? diff.rowB : diff.rowA;
@@ -108,19 +109,21 @@ void TableEditAndExportController::startCopyGridCellTask(
     const QString srcPath = srcRight ? ctx.rightPath : ctx.leftPath;
     const QString dstPath = dstRight ? ctx.rightPath : ctx.leftPath;
     const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (srcRow == 0 || dstRow == 0 || srcPhysCol < 0 || dstPhysCol < 0
-        || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
-        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(ctx, dstRight)) {
+    const bool bothMissing = (srcRow == 0 && dstRow == 0);
+    const bool needSrcRead = (srcRow > 0);
+    if (bothMissing || (needSrcRead && srcPhysCol < 0) || dstPhysCol < 0
+        || (needSrcRead && srcPath.isEmpty()) || dstPath.isEmpty() || fixedReadOnly
+        || (needSrcRead && jsonlcompare::isJsonlPath(srcPath)) || !isSideEditable(ctx, dstRight)) {
         if (immediateErrorOut) {
             *immediateErrorOut = fixedReadOnly
-                ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (!isSideEditable(ctx, dstRight)
                        ? (xlscompare::isXlsPath(dstPath)
-                              ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                              : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
-                       : (jsonlcompare::isJsonlPath(srcPath)
-                              ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
-                              : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。")));
+                              ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                              : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
+                       : (needSrcRead && jsonlcompare::isJsonlPath(srcPath)
+                              ? i18n::tr("暂不支持直接从 JSONL 源单元格跨侧写回。")
+                              : i18n::tr("当前单元格无法跨侧复制（目标侧不存在对应列）。")));
         }
         return;
     }
@@ -137,26 +140,38 @@ void TableEditAndExportController::startCopyGridCellTask(
     readOpts.formulaMode = ctx.options.formulaMode == 1 ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
     const atomicwriter::FileSnapshot expectedSnap = dstRight ? ctx.rightSnap : ctx.leftSnap;
     auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
+    const quint64 effectiveDstRow = dstRow > 0 ? dstRow : (dstInsertRow1Based > 0 ? dstInsertRow1Based : (ctx.options.hasHeader ? 2 : 1));
 
     taskHost->start(
-        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, srcPhysCol, dstPhysCol,
+        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, effectiveDstRow, srcPhysCol, dstPhysCol,
          srcOriginRow, srcOriginCol, dstOriginRow, dstOriginCol, srcDelim, dstDelim,
          readOpts, expectedSnap, updatedSnap](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome out;
             QString val, err;
-            const bool readOk = xlsxcompare::isSpreadsheetPath(srcPath)
-                ? xlsxcompare::readCellFromXlsx(srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1, srcOriginCol + srcPhysCol, &val, &err, readOpts)
-                : tablecompare::readCsvCell(srcPath, srcDelim, srcRow, srcPhysCol, &val, &err);
-            if (!readOk) { out.ok = false; out.error = err; return out; }
+            if (srcRow > 0) {
+                const bool readOk = xlsxcompare::isSpreadsheetPath(srcPath)
+                    ? xlsxcompare::readCellFromXlsx(srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1, srcOriginCol + srcPhysCol, &val, &err, readOpts)
+                    : tablecompare::readCsvCell(srcPath, srcDelim, srcRow, srcPhysCol, &val, &err);
+                if (!readOk) { out.ok = false; out.error = err; return out; }
+            }
             const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            out.ok = xlsxcompare::isXlsxPath(dstPath)
-                ? xlsxcompare::writeCellToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, dstOriginCol + dstPhysCol, val, snapPtr, updatedSnap.get(), &err)
-                : tablecompare::updateCsvCellAtomically(dstPath, dstDelim, dstRow, dstPhysCol, val, &err, snapPtr, updatedSnap.get());
+            const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
+            if (dstRow == 0) {
+                out.ok = dstXlsx
+                    ? xlsxcompare::insertRowToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(effectiveDstRow) - 1,
+                                                   {{dstOriginCol + dstPhysCol, val}}, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::insertCsvRowAtomically(dstPath, dstDelim, effectiveDstRow,
+                                                           {{dstPhysCol, val}}, &err, snapPtr, updatedSnap.get());
+            } else {
+                out.ok = dstXlsx
+                    ? xlsxcompare::writeCellToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, dstOriginCol + dstPhysCol, val, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::updateCsvCellAtomically(dstPath, dstDelim, dstRow, dstPhysCol, val, &err, snapPtr, updatedSnap.get());
+            }
             out.error = err;
             return out;
         },
-        [onDone, dstRight, dstRow, dstPhysCol, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, dstRow, dstPhysCol);
+        [onDone, dstRight, effectiveDstRow, dstPhysCol, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
+            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, effectiveDstRow, dstPhysCol);
         });
 }
 
@@ -169,7 +184,8 @@ void TableEditAndExportController::startCopyGridRowTask(
     const std::function<void(bool ok, const QString& err, bool dstRight,
                              const atomicwriter::FileSnapshot& snap,
                              quint64 dstRow)>& onDone,
-    QString* immediateErrorOut)
+    QString* immediateErrorOut,
+    quint64 dstInsertRow1Based)
 {
     const bool srcRight = !leftToRight, dstRight = leftToRight;
     const quint64 srcRow = srcRight ? diff.rowB : diff.rowA;
@@ -177,18 +193,22 @@ void TableEditAndExportController::startCopyGridRowTask(
     const QString srcPath = srcRight ? ctx.rightPath : ctx.leftPath;
     const QString dstPath = dstRight ? ctx.rightPath : ctx.leftPath;
     const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
+    if (srcRow == 0 && dstRow > 0) {
+        startDeleteGridRowTask(taskHost, ctx, dstRight, dstRow, onDone, immediateErrorOut);
+        return;
+    }
+    if (srcRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
         || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(ctx, dstRight)) {
         if (immediateErrorOut) {
             *immediateErrorOut = fixedReadOnly
-                ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (!isSideEditable(ctx, dstRight)
                        ? (xlscompare::isXlsPath(dstPath)
-                              ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                              : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
+                              ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                              : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
                        : (jsonlcompare::isJsonlPath(srcPath)
-                              ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
-                              : text("当前行无法跨侧整行复制（目标侧不存在对应行）。")));
+                              ? i18n::tr("暂不支持直接从 JSONL 源单元格跨侧写回。")
+                              : i18n::tr("当前行无法跨侧整行复制。")));
         }
         return;
     }
@@ -212,9 +232,10 @@ void TableEditAndExportController::startCopyGridRowTask(
     readOpts.formulaMode = ctx.options.formulaMode == 1 ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
     const atomicwriter::FileSnapshot expectedSnap = dstRight ? ctx.rightSnap : ctx.leftSnap;
     auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
+    const quint64 effectiveDstRow = dstRow > 0 ? dstRow : (dstInsertRow1Based > 0 ? dstInsertRow1Based : (ctx.options.hasHeader ? 2 : 1));
 
     taskHost->start(
-        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, colPairs,
+        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, effectiveDstRow, colPairs,
          srcOriginRow, dstOriginRow, dstOriginCol, srcDelim, dstDelim,
          readOpts, expectedSnap, updatedSnap](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome out;
@@ -232,14 +253,68 @@ void TableEditAndExportController::startCopyGridRowTask(
                 updates.append({dstXlsx ? (dstOriginCol + pair.second) : pair.second, val});
             }
             const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            out.ok = dstXlsx
-                ? xlsxcompare::writeCellsToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
-                : tablecompare::updateCsvCellsAtomically(dstPath, dstDelim, dstRow, updates, &err, snapPtr, updatedSnap.get());
+            if (dstRow == 0) {
+                out.ok = dstXlsx
+                    ? xlsxcompare::insertRowToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(effectiveDstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::insertCsvRowAtomically(dstPath, dstDelim, effectiveDstRow, updates, &err, snapPtr, updatedSnap.get());
+            } else {
+                out.ok = dstXlsx
+                    ? xlsxcompare::writeCellsToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::updateCsvCellsAtomically(dstPath, dstDelim, dstRow, updates, &err, snapPtr, updatedSnap.get());
+            }
             out.error = err;
             return out;
         },
-        [onDone, dstRight, dstRow, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, dstRow);
+        [onDone, dstRight, effectiveDstRow, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
+            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, effectiveDstRow);
+        });
+}
+
+void TableEditAndExportController::startDeleteGridRowTask(
+    comparetask::AsyncTaskHost* taskHost,
+    const WriteContext& ctx,
+    bool rightSide,
+    quint64 targetRow1Based,
+    const std::function<void(bool ok, const QString& err, bool dstRight,
+                             const atomicwriter::FileSnapshot& snap,
+                             quint64 deletedRow)>& onDone,
+    QString* immediateErrorOut)
+{
+    const QString dstPath = rightSide ? ctx.rightPath : ctx.leftPath;
+    const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
+    if (targetRow1Based == 0 || dstPath.isEmpty() || fixedReadOnly || !isSideEditable(ctx, rightSide)) {
+        if (immediateErrorOut) {
+            *immediateErrorOut = fixedReadOnly
+                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+                : (!isSideEditable(ctx, rightSide)
+                       ? (xlscompare::isXlsPath(dstPath)
+                              ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                              : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
+                       : i18n::tr("当前行无法删除。"));
+        }
+        return;
+    }
+    const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
+    const QString dstSheet = effectiveSheetForSide(ctx, rightSide);
+    const int dstOriginRow = rightSide ? ctx.rightOriginRow : ctx.leftOriginRow;
+    const char dstDelim = rightSide ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
+    const atomicwriter::FileSnapshot expectedSnap = rightSide ? ctx.rightSnap : ctx.leftSnap;
+    auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
+
+    taskHost->start(
+        [dstPath, dstXlsx, dstSheet, dstOriginRow, targetRow1Based, dstDelim, expectedSnap, updatedSnap](
+            const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            QString err;
+            const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
+            out.ok = dstXlsx
+                ? xlsxcompare::deleteRowFromXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(targetRow1Based) - 1, snapPtr, updatedSnap.get(), &err)
+                : tablecompare::deleteCsvRowAtomically(dstPath, dstDelim, targetRow1Based, &err, snapPtr, updatedSnap.get());
+            out.error = err;
+            return out;
+        },
+        [onDone, rightSide, targetRow1Based, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
+            if (onDone) onDone(out.ok, out.error, rightSide, *updatedSnap, targetRow1Based);
         });
 }
 
@@ -258,10 +333,10 @@ void TableEditAndExportController::startWriteSideCellsTask(
     if (targetPath.isEmpty() || fixedReadOnly || !isSideEditable(ctx, rightSide)) {
         if (immediateErrorOut) {
             *immediateErrorOut = fixedReadOnly
-                ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (xlscompare::isXlsPath(targetPath)
-                       ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                       : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"));
+                       ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                       : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"));
         }
         return;
     }
@@ -275,7 +350,7 @@ void TableEditAndExportController::startWriteSideCellsTask(
         if (phys >= 0) physUpdates.append({isXlsx ? (originCol + phys) : phys, entry.second});
     }
     if (physUpdates.isEmpty()) {
-        if (immediateErrorOut) *immediateErrorOut = text("当前行或映射列在该侧不存在对应物理记录。");
+        if (immediateErrorOut) *immediateErrorOut = i18n::tr("当前行或映射列在该侧不存在对应物理记录。");
         return;
     }
     const QString sheetName = effectiveSheetForSide(ctx, rightSide);
@@ -311,7 +386,7 @@ bool TableEditAndExportController::pasteTableText(bool rightSide,
     if (rawText.trimmed().isEmpty()) return false;
     if (!clipboardTempDir_) clipboardTempDir_ = std::make_unique<QTemporaryDir>();
     if (!clipboardTempDir_->isValid()) {
-        if (statusOut) *statusOut = text("无法创建临时目录存放剪贴板表格数据。");
+        if (statusOut) *statusOut = i18n::tr("无法创建临时目录存放剪贴板表格数据。");
         return false;
     }
     const bool hasTab = rawText.contains(QLatin1Char('\t'));
@@ -321,7 +396,7 @@ bool TableEditAndExportController::pasteTableText(bool rightSide,
     const QString filePath = clipboardTempDir_->filePath(fileName);
     QString writeErr;
     if (!atomicwriter::writeBytes(filePath, rawText.toUtf8(), &writeErr)) {
-        if (statusOut) *statusOut = text("写入剪贴板表格失败：") + writeErr;
+        if (statusOut) *statusOut = i18n::tr("写入剪贴板表格失败：") + writeErr;
         return false;
     }
     const int delimVal = hasTab ? static_cast<int>('\t') : static_cast<int>(tablecompare::detectDelimiter(filePath, ','));
@@ -333,7 +408,7 @@ bool TableEditAndExportController::pasteTableText(bool rightSide,
         if (autoDetectWidthsBtn) autoDetectWidthsBtn->setVisible(false);
     }
     if (filePathOut) *filePathOut = filePath;
-    if (statusOut) *statusOut = rightSide ? text("已从剪贴板载入右侧表格。") : text("已从剪贴板载入左侧表格。");
+    if (statusOut) *statusOut = rightSide ? i18n::tr("已从剪贴板载入右侧表格。") : i18n::tr("已从剪贴板载入左侧表格。");
     return true;
 }
 
@@ -355,17 +430,17 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
     detailTree->clear();
     if (activeRows <= 0) return;
     if (!diff) {
-        detailTitleLabel->setText(text("单元格详情：未选中行"));
+        detailTitleLabel->setText(i18n::tr("单元格详情：未选中行"));
         return;
     }
     const QString kindTitle = diff->isMinor
-        ? text("修改（次要）")
+        ? i18n::tr("修改（次要）")
         : tablecompare::differenceKindName(diff->kind);
     const QString keyStr = diff->keyText(arena);
-    detailTitleLabel->setText(text("单元格详情 · %1 · 左侧行 %2 / 右侧行 %3 · 键 %4")
+    detailTitleLabel->setText(i18n::tr("单元格详情 · %1 · 左侧行 %2 / 右侧行 %3 · 键 %4")
                                   .arg(kindTitle)
                                   .arg(rowText(diff->rowA)).arg(rowText(diff->rowB))
-                                  .arg(keyStr.isEmpty() ? text("-") : keyStr));
+                                  .arg(keyStr.isEmpty() ? i18n::tr("-") : keyStr));
     const QStringList& headers = model->headers();
     const bool dark = apptheme::isAppDarkPalette();
     const QColor diffTint = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
@@ -376,33 +451,33 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
         auto* item = new QTreeWidgetItem(detailTree);
         const QString prevA = diff->previewText(arena, false);
         const QString prevB = diff->previewText(arena, true);
-        item->setText(0, text("整行"));
-        item->setText(1, prevA.isEmpty() ? text("<无>") : prevA);
-        item->setText(2, prevB.isEmpty() ? text("<无>") : prevB);
+        item->setText(0, i18n::tr("整行"));
+        item->setText(1, prevA.isEmpty() ? i18n::tr("<无>") : prevA);
+        item->setText(2, prevB.isEmpty() ? i18n::tr("<无>") : prevB);
         item->setText(3, kindTitle);
         item->setData(0, Qt::UserRole, -1);
     } else {
         for (int col : cols) {
             const bool hasA = diff->rowA > 0 && col < diff->fieldCountA;
             const bool hasB = diff->rowB > 0 && col < diff->fieldCountB;
-            const QString valA = !hasA ? text("<缺失>")
+            const QString valA = !hasA ? i18n::tr("<缺失>")
                 : (col < diff->cellCount(false) && arena ? diff->fieldPreviewText(arena, col, false) : QString(QChar(0x2026)));
-            const QString valB = !hasB ? text("<缺失>")
+            const QString valB = !hasB ? i18n::tr("<缺失>")
                 : (col < diff->cellCount(true) && arena ? diff->fieldPreviewText(arena, col, true) : QString(QChar(0x2026)));
             const bool colUnimportant = unimportantColumns.contains(col);
             QString note;
-            if (!hasA && hasB) note = text("仅右侧存在");
-            else if (hasA && !hasB) note = text("仅左侧存在");
-            else if (valA == valB) note = text("相同");
+            if (!hasA && hasB) note = i18n::tr("仅右侧存在");
+            else if (hasA && !hasB) note = i18n::tr("仅左侧存在");
+            else if (valA == valB) note = i18n::tr("相同");
             else {
                 bool okA = false, okB = false;
                 const double numA = valA.trimmed().toDouble(&okA);
                 const double numB = valB.trimmed().toDouble(&okB);
                 note = (okA && okB)
-                    ? text("数值差 %1%2").arg(numB - numA >= 0.0 ? QStringLiteral("+") : QString()).arg(QString::number(numB - numA, 'g', 10))
-                    : text("内容不同");
+                    ? i18n::tr("数值差 %1%2").arg(numB - numA >= 0.0 ? QStringLiteral("+") : QString()).arg(QString::number(numB - numA, 'g', 10))
+                    : i18n::tr("内容不同");
             }
-            if (colUnimportant) note += text("（不重要列）");
+            if (colUnimportant) note += i18n::tr("（不重要列）");
             auto* item = new QTreeWidgetItem(detailTree);
             item->setText(0, columnLabel(col, headers));
             item->setText(1, valA);
@@ -441,7 +516,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
         if (column >= 0) {
             menu.addAction(gridView->headerFor(column, rightPane))->setEnabled(false);
             const int primary = opts.keyColumnSpin->value() - 1;
-            QAction* primaryAct = menu.addAction(text("设为主关键列"));
+            QAction* primaryAct = menu.addAction(i18n::tr("设为主关键列"));
             primaryAct->setObjectName(QStringLiteral("tableHeaderPrimaryKeyAction"));
             primaryAct->setCheckable(true);
             primaryAct->setChecked(primary == column);
@@ -455,7 +530,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             QVector<int> extra;
             QString err;
             const bool extraOk = sheets->parseKeyColumns(opts.keyColumnSpin, opts.additionalKeyColumnsEdit, &extra, &err);
-            QAction* extraAct = menu.addAction(text("加入附加关键列"));
+            QAction* extraAct = menu.addAction(i18n::tr("加入附加关键列"));
             extraAct->setObjectName(QStringLiteral("tableHeaderAdditionalKeyAction"));
             extraAct->setCheckable(true);
             extraAct->setEnabled(extraOk);
@@ -465,7 +540,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             });
             QSet<int> ignored;
             const bool ignoredOk = sheets->parseIgnoredColumns(opts.ignoredColumnsEdit, {}, &ignored, &err);
-            QAction* ignoreAct = menu.addAction(text("忽略本列"));
+            QAction* ignoreAct = menu.addAction(i18n::tr("忽略本列"));
             ignoreAct->setObjectName(QStringLiteral("tableHeaderIgnoreColAction"));
             ignoreAct->setCheckable(true);
             ignoreAct->setEnabled(ignoredOk);
@@ -475,7 +550,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             });
             QSet<int> unimportant;
             const bool unimportantOk = sheets->parseUnimportantColumns(opts.unimportantColumnsEdit, {}, &unimportant, &err);
-            QAction* unimportantAct = menu.addAction(text("设为不重要列"));
+            QAction* unimportantAct = menu.addAction(i18n::tr("设为不重要列"));
             unimportantAct->setObjectName(QStringLiteral("tableHeaderUnimportantColAction"));
             unimportantAct->setCheckable(true);
             unimportantAct->setEnabled(unimportantOk);
@@ -483,13 +558,13 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             QObject::connect(unimportantAct, &QAction::triggered, parent, [column, cb](bool checked) {
                 if (cb.setUnimportant && cb.setUnimportant(column, checked) && cb.scheduleCompare) cb.scheduleCompare();
             });
-            QMenu* typeMenu = menu.addMenu(text("列数据类型"));
+            QMenu* typeMenu = menu.addMenu(i18n::tr("列数据类型"));
             auto* group = new QActionGroup(typeMenu);
             group->setExclusive(true);
             int tolKind = TableSheetCoordinator::AutoKind;
             const QString currentTol = TableSheetCoordinator::ruleToleranceText(opts.columnRulesEdit->text(), column, &tolKind);
             const int currentKind = TableSheetCoordinator::ruleKind(opts.columnRulesEdit->text(), column);
-            const QStringList titles{text("自动识别"), text("文本"), text("数值"), text("日期时间")};
+            const QStringList titles{i18n::tr("自动识别"), i18n::tr("文本"), i18n::tr("数值"), i18n::tr("日期时间")};
             for (int kind = TableSheetCoordinator::AutoKind; kind <= TableSheetCoordinator::DateKind; ++kind) {
                 QAction* act = typeMenu->addAction(titles.at(kind));
                 act->setCheckable(true);
@@ -501,8 +576,8 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                 });
             }
             const QString numTolTitle = (tolKind == TableSheetCoordinator::NumberKind && !currentTol.isEmpty())
-                ? text("设置本列数值容差 (当前 ±%1)...").arg(currentTol)
-                : text("设置本列数值容差...");
+                ? i18n::tr("设置本列数值容差 (当前 ±%1)...").arg(currentTol)
+                : i18n::tr("设置本列数值容差...");
             QAction* numTolAct = menu.addAction(numTolTitle);
             numTolAct->setObjectName(QStringLiteral("tableHeaderNumTolAction"));
             QObject::connect(numTolAct, &QAction::triggered, parent, [parent, column, opts, currentTol, tolKind, cb]() {
@@ -512,8 +587,8 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                     : (opts.numericToleranceSpin ? opts.numericToleranceSpin->value() : 0.0);
                 bool ok = false;
                 const double val = QInputDialog::getDouble(
-                    parent, text("设置单列数值容差"),
-                    text("第 %1 列数值允许误差范围（≥ 0）：").arg(column + 1),
+                    parent, i18n::tr("设置单列数值容差"),
+                    i18n::tr("第 %1 列数值允许误差范围（≥ 0）：").arg(column + 1),
                     okParse ? initVal : (opts.numericToleranceSpin ? opts.numericToleranceSpin->value() : 0.0),
                     0.0, 1e12, 6, &ok);
                 if (ok && cb.setNumericTolerance && cb.setNumericTolerance(column, val) && cb.scheduleCompare) {
@@ -521,8 +596,8 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                 }
             });
             const QString dateTolTitle = (tolKind == TableSheetCoordinator::DateKind && !currentTol.isEmpty())
-                ? text("设置本列时间容差 (当前 ±%1 秒)...").arg(currentTol)
-                : text("设置本列时间容差（秒）...");
+                ? i18n::tr("设置本列时间容差 (当前 ±%1 秒)...").arg(currentTol)
+                : i18n::tr("设置本列时间容差（秒）...");
             QAction* dateTolAct = menu.addAction(dateTolTitle);
             dateTolAct->setObjectName(QStringLiteral("tableHeaderDateTolAction"));
             QObject::connect(dateTolAct, &QAction::triggered, parent, [parent, column, opts, currentTol, tolKind, cb]() {
@@ -532,15 +607,15 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                     : (opts.dateTimeToleranceSpin ? opts.dateTimeToleranceSpin->value() : 0);
                 bool ok = false;
                 const int val = QInputDialog::getInt(
-                    parent, text("设置单列时间容差"),
-                    text("第 %1 列日期时间允许偏差（秒，≥ 0）：").arg(column + 1),
+                    parent, i18n::tr("设置单列时间容差"),
+                    i18n::tr("第 %1 列日期时间允许偏差（秒，≥ 0）：").arg(column + 1),
                     okParse ? initVal : (opts.dateTimeToleranceSpin ? opts.dateTimeToleranceSpin->value() : 0),
                     0, 8640000, 1, &ok);
                 if (ok && cb.setDateTimeTolerance && cb.setDateTimeTolerance(column, val) && cb.scheduleCompare) {
                     cb.scheduleCompare();
                 }
             });
-            QAction* resetColAct = menu.addAction(text("恢复本列默认规则"));
+            QAction* resetColAct = menu.addAction(i18n::tr("恢复本列默认规则"));
             resetColAct->setObjectName(QStringLiteral("tableHeaderResetColRuleAction"));
             QObject::connect(resetColAct, &QAction::triggered, parent, [column, cb]() {
                 if (cb.resetColumnRules && cb.resetColumnRules(column) && cb.scheduleCompare) {
@@ -549,7 +624,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             });
             menu.addSeparator();
         }
-        menu.addAction(text("双栏网格显示列"))->setEnabled(false);
+        menu.addAction(i18n::tr("双栏网格显示列"))->setEnabled(false);
         for (int col = 0; col < gridView->dataColumnCount(); ++col) {
             QAction* act = menu.addAction(gridView->headerFor(col, rightPane));
             act->setCheckable(true);
@@ -559,7 +634,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             });
         }
         menu.addSeparator();
-        QAction* sortAct = menu.addAction(text("按关键列排序后对比"));
+        QAction* sortAct = menu.addAction(i18n::tr("按关键列排序后对比"));
         sortAct->setCheckable(true);
         sortAct->setChecked(opts.sortCheck->isChecked());
         QObject::connect(sortAct, &QAction::triggered, parent, [opts, cb](bool checked) {
@@ -568,14 +643,14 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                 if (cb.scheduleCompare) cb.scheduleCompare();
             }
         });
-        QAction* resetAct = menu.addAction(text("恢复默认列宽与显示"));
+        QAction* resetAct = menu.addAction(i18n::tr("恢复默认列宽与显示"));
         QObject::connect(resetAct, &QAction::triggered, parent, [cb]() { if (cb.resetLayout) cb.resetLayout(); });
         menu.exec(globalPos);
         return;
     }
     QTableView* view = rightPane ? pairedResults->rightView() : pairedResults->leftView();
     const QList<int> columns = rightPane ? QList<int>{2, 4, 6, 8, 10} : QList<int>{0, 1, 3, 5, 6, 7, 9};
-    menu.addAction(text(rightPane ? "右侧面板显示列" : "左侧面板显示列"))->setEnabled(false);
+    menu.addAction(i18n::tr(rightPane ? i18n::trNoop("右侧面板显示列") : i18n::trNoop("左侧面板显示列")))->setEnabled(false);
     menu.addSeparator();
     for (int col : columns) {
         QAction* act = menu.addAction(model->headerData(col, Qt::Horizontal).toString());
@@ -584,7 +659,7 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
         QObject::connect(act, &QAction::toggled, parent, [view, col](bool visible) { view->setColumnHidden(col, !visible); });
     }
     menu.addSeparator();
-    QAction* resetAct = menu.addAction(text("恢复默认列顺序与显示"));
+    QAction* resetAct = menu.addAction(i18n::tr("恢复默认列顺序与显示"));
     QObject::connect(resetAct, &QAction::triggered, parent, [cb]() { if (cb.resetLayout) cb.resetLayout(); });
     menu.exec(globalPos);
 }
@@ -602,31 +677,31 @@ void TableEditAndExportController::showDetailContextMenu(QWidget* parent,
     if (!item) return;
     const int colIndex = item->data(0, Qt::UserRole).toInt();
     QMenu menu(parent);
-    QAction* copyL = menu.addAction(text("复制左侧值"));
-    QAction* copyR = menu.addAction(text("复制右侧值"));
-    QAction* copyRow = menu.addAction(text("复制该列对比"));
+    QAction* copyL = menu.addAction(i18n::tr("复制左侧值"));
+    QAction* copyR = menu.addAction(i18n::tr("复制右侧值"));
+    QAction* copyRow = menu.addAction(i18n::tr("复制该列对比"));
     QAction *editL = nullptr, *editR = nullptr, *syncLtoR = nullptr, *syncRtoL = nullptr;
     QAction *unimpCol = nullptr, *ignoreCol = nullptr;
     const bool isUnimp = colIndex >= 0 && unimportantColumns.contains(colIndex);
     if (colIndex >= 0) {
         menu.addSeparator();
-        editL = menu.addAction(text("编辑左侧单元格...")); editL->setEnabled(!busy && leftEditable);
-        editR = menu.addAction(text("编辑右侧单元格...")); editR->setEnabled(!busy && rightEditable);
-        syncLtoR = menu.addAction(text("用左侧值覆写右侧单元格")); syncLtoR->setEnabled(!busy && rightEditable);
-        syncRtoL = menu.addAction(text("用右侧值覆写左侧单元格")); syncRtoL->setEnabled(!busy && leftEditable);
+        editL = menu.addAction(i18n::tr("编辑左侧单元格...")); editL->setEnabled(!busy && leftEditable);
+        editR = menu.addAction(i18n::tr("编辑右侧单元格...")); editR->setEnabled(!busy && rightEditable);
+        syncLtoR = menu.addAction(i18n::tr("用左侧值覆写右侧单元格")); syncLtoR->setEnabled(!busy && rightEditable);
+        syncRtoL = menu.addAction(i18n::tr("用右侧值覆写左侧单元格")); syncRtoL->setEnabled(!busy && leftEditable);
         menu.addSeparator();
         unimpCol = menu.addAction(isUnimp
-            ? text("取消不重要列 (%1) 并重比").arg(item->text(0))
-            : text("设为不重要列 (%1) 并重比").arg(item->text(0)));
+            ? i18n::tr("取消不重要列 (%1) 并重比").arg(item->text(0))
+            : i18n::tr("设为不重要列 (%1) 并重比").arg(item->text(0)));
         unimpCol->setEnabled(!busy);
-        ignoreCol = menu.addAction(text("忽略此列 (%1) 并重比").arg(item->text(0)));
+        ignoreCol = menu.addAction(i18n::tr("忽略此列 (%1) 并重比").arg(item->text(0)));
         ignoreCol->setEnabled(!busy);
     }
     QAction* picked = menu.exec(detailTree->viewport()->mapToGlobal(pos));
     if (!picked) return;
     if (picked == copyL) QApplication::clipboard()->setText(item->text(1));
     else if (picked == copyR) QApplication::clipboard()->setText(item->text(2));
-    else if (picked == copyRow) QApplication::clipboard()->setText(text("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
+    else if (picked == copyRow) QApplication::clipboard()->setText(i18n::tr("%1\t%2\t%3\t%4").arg(item->text(0), item->text(1), item->text(2), item->text(3)));
     else if (picked == editL && cb.editCell) cb.editCell(item, false);
     else if (picked == editR && cb.editCell) cb.editCell(item, true);
     else if (picked == syncLtoR && cb.copyCell) cb.copyCell(item, true);
@@ -640,8 +715,8 @@ void TableEditAndExportController::exportReport(QWidget* parent, const WriteCont
     if (!ctx.result.ok) return;
     QString selectedFilter;
     const QString path = QFileDialog::getSaveFileName(
-        parent, text("导出表格比较报告"), QString(),
-        text("CSV 文件 (*.csv);;HTML 差异报告 (*.html *.htm)"), &selectedFilter);
+        parent, i18n::tr("导出表格比较报告"), QString(),
+        i18n::tr("CSV 文件 (*.csv);;HTML 差异报告 (*.html *.htm)"), &selectedFilter);
     if (path.isEmpty()) return;
     const bool html = path.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
         || path.endsWith(QStringLiteral(".htm"), Qt::CaseInsensitive)
@@ -650,14 +725,14 @@ void TableEditAndExportController::exportReport(QWidget* parent, const WriteCont
     const bool saved = html
         ? tablecompare::saveTableReportHtml(path, ctx.leftPath, ctx.rightPath, ctx.options, ctx.result, &error)
         : tablecompare::saveTableReportCsv(path, ctx.leftPath, ctx.rightPath, ctx.options, ctx.result, &error);
-    if (!saved) { QMessageBox::warning(parent, text("导出失败"), error); return; }
-    if (statusOut) *statusOut = text("表格比较报告已保存：") + path;
+    if (!saved) { QMessageBox::warning(parent, i18n::tr("导出失败"), error); return; }
+    if (statusOut) *statusOut = i18n::tr("表格比较报告已保存：") + path;
 }
 
 void TableEditAndExportController::printPreview(QWidget* parent, const WriteContext& ctx)
 {
     printbus::PrintJob job;
-    job.title = text("表格比较报告");
+    job.title = i18n::tr("表格比较报告");
     job.html = tablecompare::buildTableReportHtml(ctx.leftPath, ctx.rightPath, ctx.options, ctx.result);
     job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
     printbus::preview(parent, job);
@@ -666,7 +741,7 @@ void TableEditAndExportController::printPreview(QWidget* parent, const WriteCont
 bool TableEditAndExportController::promptExportPdf(QWidget* parent, const WriteContext& ctx, QString* savedPathOut)
 {
     printbus::PrintJob job;
-    job.title = text("表格比较报告");
+    job.title = i18n::tr("表格比较报告");
     job.html = tablecompare::buildTableReportHtml(ctx.leftPath, ctx.rightPath, ctx.options, ctx.result);
     job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
     return printbus::promptExportPdf(parent, job, savedPathOut);
@@ -675,7 +750,7 @@ bool TableEditAndExportController::promptExportPdf(QWidget* parent, const WriteC
 bool TableEditAndExportController::exportPdfReport(const WriteContext& ctx, const QString& path, QString* error)
 {
     printbus::PrintJob job;
-    job.title = text("表格比较报告");
+    job.title = i18n::tr("表格比较报告");
     job.html = tablecompare::buildTableReportHtml(ctx.leftPath, ctx.rightPath, ctx.options, ctx.result);
     job.suggestedPdfName = QStringLiteral("Compare_Table_Report.pdf");
     return printbus::exportPdf(job, path, error);

@@ -3,6 +3,7 @@
 
 #include "apptheme.h"
 #include "sqlite_table_adapter.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -15,7 +16,6 @@
 
 using tableui::columnsText;
 using tableui::rowText;
-using tableui::text;
 
 static bool isAsciiDigit(QChar c)
 {
@@ -159,7 +159,7 @@ QString TableGridDataset::headerFor(int logicalCol, bool rightSide) const
         if (!hb.isEmpty()) {
             base = hb;
             if (!ha.isEmpty() && ha != base) {
-                base += text(" ← %1").arg(ha);
+                base += i18n::tr(" ← %1").arg(ha);
             }
         } else if (!ha.isEmpty()) {
             base = ha;
@@ -168,9 +168,9 @@ QString TableGridDataset::headerFor(int logicalCol, bool rightSide) const
         }
     }
     if (ignoredColumns.contains(logicalCol)) {
-        base += text(" [忽略]");
+        base += i18n::tr(" [忽略]");
     } else if (unimportantColumns.contains(logicalCol)) {
-        base += text(" [次要]");
+        base += i18n::tr(" [次要]");
     }
     return base;
 }
@@ -436,9 +436,9 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     if (role == Qt::ToolTipRole) {
         if (col == 0) {
             const QString kindName = diff->isMinor
-                ? text("修改（次要）")
+                ? i18n::tr("修改（次要）")
                 : tablecompare::differenceKindName(diff->kind);
-            return text("%1 · 左侧行 %2 / 右侧行 %3")
+            return i18n::tr("%1 · 左侧行 %2 / 右侧行 %3")
                 .arg(kindName,
                      rowText(diff->rowA),
                      rowText(diff->rowB));
@@ -446,11 +446,11 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
         const QString val = dataset_->cellValue(*diff, dataCol, rightSide_);
         const QString colTitle = dataset_->headerFor(dataCol, rightSide_);
         if (isMissingSide) {
-            return text("%1（该侧无对应记录）").arg(colTitle);
+            return i18n::tr("%1（该侧无对应记录）").arg(colTitle);
         }
         return val.isEmpty()
-            ? text("%1（空）").arg(colTitle)
-            : text("%1：%2").arg(colTitle, val);
+            ? i18n::tr("%1（空）").arg(colTitle)
+            : i18n::tr("%1：%2").arg(colTitle, val);
     }
     return QVariant();
 }
@@ -480,7 +480,7 @@ QVariant TableGridModel::headerData(int section, Qt::Orientation orientation, in
         return QVariant();
     }
     if (role == Qt::DisplayRole) {
-        if (section == 0) return text("行");
+        if (section == 0) return i18n::tr("行");
         return dataset_->headerFor(section - 1, rightSide_);
     }
     if (role == Qt::ToolTipRole && section >= 1) {

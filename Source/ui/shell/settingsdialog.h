@@ -27,6 +27,9 @@ class SettingsDialog : public QDialog {
 public:
     explicit SettingsDialog(QWidget* parent = 0);
 
+signals:
+    void languageRestartRequested();
+
 public slots:
     void accept() override;
 
@@ -53,7 +56,9 @@ private:
     QStackedWidget* pageStack_;
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
+    QComboBox* languageCombo_ = nullptr;
     QCheckBox* smoothScrollCheck_ = nullptr;
+    QCheckBox* classicMenuCheck_ = nullptr;
     QCheckBox* singleInstanceCheck_ = nullptr;
     QComboBox* startupCombo_;
     QComboBox* monoFamilyCombo_;

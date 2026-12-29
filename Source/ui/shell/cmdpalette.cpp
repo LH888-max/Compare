@@ -1,4 +1,5 @@
 #include "cmdpalette.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QEasingCurve>
@@ -23,10 +24,6 @@ constexpr int kCategoryRole = Qt::UserRole + 11;
 constexpr int kShortcutRole = Qt::UserRole + 12;
 constexpr int kIconNameRole = Qt::UserRole + 13;
 
-QString zh(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool isSubsequence(const QString& needle, const QString& haystack)
 {
@@ -204,7 +201,7 @@ CmdPalette::CmdPalette(QWidget* parent)
     iconLbl->setPixmap(apptheme::renderIcon(
         QStringLiteral("search"), QSize(18, 18), tk.textSecondary, devicePixelRatioF()));
     searchEdit_->setObjectName(QStringLiteral("cmdPaletteSearch"));
-    searchEdit_->setPlaceholderText(zh("搜索命令、工作流或最近会话…"));
+    searchEdit_->setPlaceholderText(i18n::tr("搜索命令、工作流或最近会话…"));
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->installEventFilter(this);
 
@@ -239,7 +236,7 @@ CmdPalette::CmdPalette(QWidget* parent)
 
     auto* hintRow = new QHBoxLayout;
     hintRow->setContentsMargins(16, 6, 16, 0);
-    auto* hint = new QLabel(zh("↑↓ 选择   ·   Enter 执行   ·   支持拼音首字母（wb / wjj / sz）"), card);
+    auto* hint = new QLabel(i18n::tr("↑↓ 选择   ·   Enter 执行   ·   支持拼音首字母（wb / wjj / sz）"), card);
     hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
     hintRow->addWidget(hint);

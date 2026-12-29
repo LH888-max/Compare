@@ -1,0 +1,87 @@
+<p class="toc">
+<b>本页目录：</b>
+<a href="#settings_appearance">外观与主题</a> ·
+<a href="#settings_font">对比字体与视口</a> ·
+<a href="#settings_startup">启动页与路由</a> ·
+<a href="#settings_formats">格式与归档规则</a> ·
+<a href="#settings_shortcuts">快捷键</a> ·
+<a href="#settings_integration">工具集成</a>
+</p>
+
+<p>通过标题栏齿轮按钮、经典菜单栏 <b>工具 → 设置</b> 或全局命令面板（<code>Ctrl+K</code>）均可打开<b>设置</b>对话框。全部全局偏好按 6 大功能板块归类，修改即时持久化，便携版会自动保存至程序目录。</p>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>标签页直达帮助：</b>在设置对话框内切换到任意标签页后按下 <code>F1</code>，离线帮助中心会自动定位到本页对应标签页的说明章节。
+</td></tr></table>
+
+<a name="settings_appearance"></a>
+<h2>1. 外观与主题</h2>
+<p>集中管理界面的明暗模式、强调色、显示语言、动效与差异配色方案：</p>
+<ul>
+<li><b>主题模式：</b>支持<b>跟随 Windows 系统</b>、<b>浅色（Light）</b>与<b>深色（Dark）</b>三种模式，切换后全窗口即时重绘无需重启。</li>
+<li><b>强调色：</b>可选默认<b>品牌蓝（Brand Blue）</b>或<b>跟随 Windows 11 系统强调色</b>，自动同步高亮选区与焦点边框色彩。</li>
+<li><b>界面语言：</b>提供<b>跟随系统（自动）</b>、<b>简体中文</b>与<b>English</b> 三项选择。更改语言后支持<b>一键无损自动重启</b>，系统会自动保存当前所有已打开的标签页与会话上下文，并在 <code>&lt;0.3 秒</code> 内恢复现场。</li>
+<li><b>平滑滚动与差异跳转动画：</b>开启后，在使用 <code>F7</code> / <code>F8</code> 跳转差异或滚动长文件时呈现柔和过渡动画；偏爱极速瞬时响应的用户可随时关闭。</li>
+<li><b>显示经典菜单栏：</b>开启后在窗口顶部显示传统的<b>会话 / 文件 / 编辑 / 视图</b>菜单栏，并支持 <code>Alt+S</code>、<code>Alt+F</code>、<code>Alt+E</code>、<code>Alt+V</code> 键盘助记符快速访问全部命令（详见 <a href="topic://shortcuts_menu">快捷键与经典菜单栏</a>）。</li>
+<li><b>差异调色板（Diff Color Palette）：</b>支持自定义 <b>7 类差异语义色</b>（相同项、差异项、仅左侧/左侧较新、仅右侧/右侧较新、冲突项、次要差异、移动代码块）。浅色模式与深色模式各自独立保存两套自定义配色，互不覆盖；提供一键<b>恢复默认</b>按钮还原出厂配色。调整后会同步反映在全部对比视图与 <a href="topic://status_legend">状态图标与色彩图例</a> 中。</li>
+</ul>
+
+<a name="settings_font"></a>
+<h2>2. 对比字体与视口</h2>
+<p>统一控制文本比较、三方文本合并、表格单元格与二进制十六进制矩阵的等宽显示效果：</p>
+<ul>
+<li><b>等宽字体族：</b>默认采用<b>自动（优先 Cascadia Mono）</b>以获得清晰的代码与数字区分度，也可从下拉列表自由选用系统已安装的任意等宽字体（如 Consolas、JetBrains Mono、Sarasa Mono 等）。</li>
+<li><b>字号滑块（<code>8–24 pt</code>）：</b>拖动滑块或直接微调字号大小，适配高分屏阅读偏好。</li>
+<li><b>实时代码与十六进制预览：</b>下方内置实时预览区，同步呈现代码缩进、差异背景与十六进制字节对齐效果，确认舒适后再点击确定保存。</li>
+</ul>
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>临时缩放提示：</b>日常查看时也可在任意文本或二进制视图中直接按 <code>Ctrl+滚轮</code> 临时缩放字体，按 <code>Ctrl+0</code> 恢复此处的全局设定字号。
+</td></tr></table>
+
+<a name="settings_startup"></a>
+<h2>3. 启动页与路由</h2>
+<p>控制程序启动时的初始工作界面、多实例窗口行为以及各类工作流的默认会话规则模板：</p>
+<ul>
+<li><b>默认启动页：</b>可指定冷启动时直接进入<b>主页（Home）</b>、<b>二进制比较</b>、<b>文本比较</b>或<b>文件夹比较</b>。</li>
+<li><b>单实例标签页复用：</b>开启后，从 Windows 资源管理器右键菜单或桌面快捷方式再次发起比较时，会自动在现有主窗口中新建标签页，避免同时弹出过多独立窗口；关闭后则每次启动独立窗口（随时也可通过 <code>Ctrl+N</code> 手动新建独立窗口）。</li>
+<li><b>工作流默认会话模板管理表：</b>列出所有已在 <a href="topic://session_rules#apply_scope">会话规则</a> 中勾选“同时设为以后默认”的自定义工作流模板。您可以直观查看哪些工作流已偏离出厂默认配置，并支持<b>重置单个工作流</b>或<b>全部清空</b>以恢复开箱默认体验。</li>
+</ul>
+
+<a name="settings_formats"></a>
+<h2>4. 格式与归档规则</h2>
+<p>定义文件扩展名与对应对比引擎之间的映射规则表，是图形界面与命令行共享的<b>单一真源路由表</b>：</p>
+<ul>
+<li><b>启停与自定义扩展名掩码：</b>每条格式规则均可独立勾选启用或禁用，并支持自由增删通配符扩展名掩码（多个掩码以空格或分号分隔，如 <code>*.csv; *.tsv; *.txt</code>）。</li>
+<li><b>优先级与目标视图：</b>清晰展示每条规则的匹配优先级及目标对比视图（文本、表格、图像、归档、程序文件、媒体标签、注册表或二进制），支持按项目特有后缀名快速定向到最合适的对比器。</li>
+<li><b>GUI 与 CLI 双端统一生效：</b>此处的改动同时驱动<b>窗口拖放 / 资源管理器右键自动分流</b>以及命令行自动化接口 <code>--auto-compare</code>（详见 <a href="topic://cli_scripting">命令行自动化与脚本</a>），无需维护两套配置。</li>
+</ul>
+
+<a name="settings_shortcuts"></a>
+<h2>5. 快捷键</h2>
+<p>提供全部 <b>39 项</b>全局与工作流核心快捷键的交互式自定义编辑器：</p>
+<ul>
+<li><b>交互式键位录制：</b>选中任意功能项后直接按下目标组合键即可完成绑定，无需手工拼写键名字符串。</li>
+<li><b>自动冲突检测：</b>当新按键与现有快捷键发生冲突时立即高亮提醒，避免误覆盖高频导航键（如 <code>F7</code> / <code>F8</code> 或 <code>Ctrl+S</code>）。</li>
+<li><b>一键恢复默认：</b>支持随时将全部快捷键恢复为出厂推荐方案。完整默认键位速查见 <a href="topic://shortcuts_menu">快捷键与经典菜单栏</a>。</li>
+</ul>
+
+<a name="settings_integration"></a>
+<h2>6. 工具集成</h2>
+<p>将 Compare 对比大师无缝接入操作系统与日常开发工具链，支持一键配置与跨设备迁移：</p>
+<ul>
+<li><b>运行与存储模式卡片：</b>直观显示当前处于<b>标准安装模式</b>还是<b>便携模式</b>（程序目录存在 <code>portable.flag</code> 标记文件），并提供一键<b>打开配置目录</b>按钮方便备份或排查（详见 <a href="topic://sessions_portable">会话管理与便携模式</a>）。</li>
+<li><b>Git 一键集成：</b>自动写入或更新全局 Git 配置中的 <code>difftool</code> 与 <code>mergetool</code> 指向当前程序路径，同时提供<b>移除集成</b>与<b>刷新状态</b>按钮。</li>
+<li><b>Windows 资源管理器右键菜单：</b>支持按系统版本按需注册<b>经典右键菜单</b>或 <b>Windows 11 一级右键菜单（Sparse MSIX 打包注册）</b>，也可随时一键<b>卸载右键菜单</b>，不留注册表垃圾。</li>
+<li><b>可复制开发工具配置片段：</b>内置面向 <b>Git</b>、<b>TortoiseGit</b>、<b>SVN</b> 与 <b>VS Code</b> 的现成命令行集成片段，带一键复制按钮（进阶整合步骤见 <a href="topic://tool_integration">外部工具集成指南</a>）。</li>
+<li><b>配置包导出 / 导入（<code>.json</code>）：</b>将主题配色、字体、格式路由、快捷键与自定义会话默认规则整体打包导出为单个 <code>.json</code> 文件，或在另一台电脑上一键导入恢复。</li>
+</ul>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://session_rules">会话规则详解</a> — 了解各工作流规则弹窗与默认模板沉淀机制</li>
+<li><a href="topic://status_legend">状态图标与色彩图例</a> — 预览当前主题与自定义差异调色板的实时效果</li>
+<li><a href="topic://sessions_portable">会话管理与便携模式</a> — 了解便携标记文件与会话持久化</li>
+<li><a href="topic://tool_integration">外部工具集成指南</a> — Git / TortoiseGit / SVN / VS Code 与右键菜单详尽说明</li>
+</ul>
+</div>

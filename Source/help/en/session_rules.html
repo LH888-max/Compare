@@ -1,0 +1,200 @@
+<p class="toc">
+<b>Contents:</b>
+<a href="#apply_scope">Apply Scope &amp; Shared Footer</a> &middot;
+<a href="#rules_folder">Folder Compare Rules</a> &middot;
+<a href="#rules_folder_merge">3-Way Folder Merge Rules</a> &middot;
+<a href="#rules_text">Text Compare Rules</a> &middot;
+<a href="#rules_text_merge">3-Way Text Merge Rules</a> &middot;
+<a href="#rules_table">Table Compare Rules</a> &middot;
+<a href="#rules_binary">Binary Compare Rules</a> &middot;
+<a href="#rules_image">Image Compare Rules</a> &middot;
+<a href="#rules_archive">Archive Compare Rules</a> &middot;
+<a href="#rules_registry">Registry Compare Rules</a>
+</p>
+
+<p>Every comparison and merge workflow in Compare includes a dedicated <b>Session Rules</b> dialog to tailor filters, comparison criteria, tolerances, and alignment behavior. Low-level engine parameters are auto-tuned out of the box, so you only need to open <b>Rules</b> from the toolbar when a project requires specific ignore rules or matching precision.</p>
+
+<a name="apply_scope"></a>
+<h2>Apply Scope &amp; Shared Footer</h2>
+<p>All 9 Session Rules dialogs share a consistent footer so one-off adjustments never accidentally alter your everyday defaults:</p>
+<table>
+<tr><th width="26%">Control</th><th>Description</th></tr>
+<tr><td><b>Reset to Default</b></td><td>Restores every option across all tabs of the current dialog back to factory defaults (changes are not committed until you click OK).</td></tr>
+<tr><td><b>Apply Scope</b> Dropdown</td><td>Chooses how broadly the changes take effect:<ul><li><b>Current View Only</b> (default): Applies only to the active comparison tab and does not affect future sessions.</li><li><b>Also Update Default</b>: Applies to the active tab and saves the configuration as the default template for all future sessions of this workflow. Saved workflow defaults can be inspected or cleared anytime under <a href="topic://global_settings#settings_startup">Global Settings &rarr; Startup &amp; Routing</a>.</li></ul></td></tr>
+<tr><td><b>Cancel</b></td><td>Discards all unsaved edits and restores the exact snapshot captured when the dialog opened.</td></tr>
+<tr><td><b>OK</b></td><td>Applies the settings using the selected scope and automatically refreshes or re-runs the comparison.</td></tr>
+</table>
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Context-Sensitive Help:</b> Press <code>F1</code> inside any Session Rules dialog to jump directly to its corresponding section on this page.
+</td></tr></table>
+
+<a name="rules_folder"></a>
+<h2>1. Folder Compare Rules</h2>
+<p>Configures which files <a href="topic://folder_compare">Folder Compare</a> scans, how pairs are evaluated, and how text rules or archives are handled. Organized into 3 tabs:</p>
+<h3>Tab 1: Name Filters</h3>
+<ul>
+<li><b>Include Masks / Exclude Masks:</b> Wildcard patterns (such as <code>*.cpp; *.h</code>) and folder filters to control which entries participate in the comparison. See <a href="topic://cookbook_filters">Filter Masks &amp; Advanced Filtering Cookbook</a> for practical recipes.</li>
+<li><b>Include Hidden Files:</b> Controls whether files and directories marked with the hidden attribute (such as <code>.git</code>) are scanned.</li>
+<li><b>Show Empty Folders:</b> Determines whether empty directory nodes remain visible in the tree.</li>
+<li><b>Ignore Folder Structure (Flat View):</b> Flattens all nested subfolders into a single level paired by file name, ideal for comparing reorganized directory trees.</li>
+<li><b>Advanced Filters&hellip;:</b> Opens a multi-criteria filter dialog for file size bounds, modified date ranges, and Read-Only / Hidden / System / Archive attributes.</li>
+</ul>
+<h3>Tab 2: Comparison Criteria</h3>
+<ul>
+<li><b>Exact Binary Content:</b> Compares files byte-by-byte to guarantee accuracy when size and timestamp checks are not enough.</li>
+<li><b>Modified Time &amp; Tolerance (seconds):</b> Compares modification timestamps with a configurable tolerance (default <code>2</code> seconds for FAT32/USB compatibility) plus <b>Ignore Daylight Saving Time (1-hour difference)</b> to prevent false mismatches across DST transitions.</li>
+<li><b>File Attributes:</b> Compares Windows attributes (Read-Only, Hidden, System, Archive).</li>
+<li><b>Symbolic Links:</b> Recognizes and compares symbolic links safely without blindly following recursive directory loops.</li>
+<li><b>PE File Versions:</b> Reads and compares embedded File Version and Product Version metadata for Windows executables (<code>.exe</code>, <code>.dll</code>).</li>
+</ul>
+<h3>Tab 3: Text Rules &amp; Archives</h3>
+<ul>
+<li><b>Compare by Text Rules:</b> Compares recognized text files line-by-line with checkboxes to <b>Ignore Whitespace</b>, <b>Ignore Case</b>, <b>Ignore EOL Differences</b>, and <b>Ignore Comments</b>.</li>
+<li><b>Structured Preprocessing:</b> Normalizes JSON, YAML, XML, TOML, and INI files semantically before comparison so key ordering or indentation does not create noise.</li>
+<li><b>Visual Unimportant Regex Panel:</b> Add, toggle, or remove regular expression patterns whose matches are downgraded to minor differences (for example, auto-generated timestamps or build headers).</li>
+<li><b>Expand Archives:</b> Allows ZIP, TAR, 7z, and RAR archives to expand inline as virtual folders for drill-down comparison.</li>
+<li><b>Alignment Overrides&hellip;:</b> Maps differently named files across the left and right trees so renamed modules still pair accurately.</li>
+</ul>
+
+<a name="rules_folder_merge"></a>
+<h2>2. 3-Way Folder Merge Rules</h2>
+<p>Controls the file scope scanned during <a href="topic://folder_merge">3-Way Folder Merge</a> across Left, Base, and Right directories. Contains 1 tab:</p>
+<h3>Tab 1: Filter Rules</h3>
+<ul>
+<li><b>Include Masks:</b> Limits 3-way folder merge analysis to files matching the specified wildcard patterns (leave blank to include all files).</li>
+<li><b>Exclude Masks:</b> Skips generated build outputs, caches, or temporary files (such as <code>*.obj; *.tmp; node_modules/</code>).</li>
+<li><b>Include Hidden Files:</b> Includes hidden files and directories so hidden configuration changes are not missed during a merge.</li>
+</ul>
+
+<a name="rules_text"></a>
+<h2>3. Text Compare Rules</h2>
+<p>Fine-tunes whitespace handling, alignment algorithms, semantic importance, and equivalence replacements for <a href="topic://text_compare">Text Compare</a>. Organized into 3 tabs:</p>
+<h3>Tab 1: General &amp; Whitespace</h3>
+<ul>
+<li><b>Ignore All Whitespace:</b> Ignores every space and tab change at the start, middle, or end of lines.</li>
+<li><b>Ignore Case:</b> Treats uppercase and lowercase letter differences as unimportant.</li>
+<li><b>Compare EOL:</b> Explicitly highlights line-ending differences between <code>CRLF</code>, <code>LF</code>, and <code>CR</code>.</li>
+<li><b>Granular Whitespace Options:</b> When Ignore All Whitespace is unchecked, independently toggle <b>Ignore Leading Whitespace</b> (indentation), <b>Ignore Inner Whitespace</b>, and <b>Ignore Trailing Whitespace</b>.</li>
+</ul>
+<h3>Tab 2: Alignment &amp; Structure</h3>
+<ul>
+<li><b>Alignment Mode:</b> Choose from 4 alignment strategies:<ul>
+<li><b>Standard:</b> Balanced speed and readability for general source code and text.</li>
+<li><b>Patience:</b> Anchors on unique lines first, producing cleaner blocks around large function insertions or deletions.</li>
+<li><b>Unsorted:</b> Matches lines regardless of line order, ideal for key-value lists, dependency manifests, or property sets.</li>
+<li><b>Skew:</b> Widens the alignment window to reduce cascading mismatches when sections are shifted.</li>
+</ul></li>
+<li><b>Closeness Alignment:</b> Pairs similar lines within diff blocks for cleaner inline character diffs.</li>
+<li><b>Never Align Mismatches:</b> Disables fuzzy intra-block pairing so only strict anchor lines align.</li>
+<li><b>Detect Moved Blocks:</b> Identifies relocated functions or paragraphs and highlights them as moved blocks instead of separate deletes and inserts.</li>
+<li><b>Structured Format &amp; Export Normalized:</b> Choose <b>Auto</b> or explicitly pick <code>JSON</code>, <code>YAML</code>, <code>TOML</code>, <code>XML</code>, or <code>INI</code> for semantic comparison, with an <b>Export Normalized</b> action to save canonicalized output.</li>
+</ul>
+<h3>Tab 3: Importance &amp; Replacements</h3>
+<ul>
+<li><b>Syntax Importance Checkboxes:</b> Uses the built-in lexer to ignore <b>Comments</b>, <b>Strings</b>, <b>Numbers</b>, <b>Identifiers</b>, or <b>Preprocessor</b> directives with a single click.</li>
+<li><b>Orphans Important:</b> Controls whether lines present on only one side are always flagged as important differences.</li>
+<li><b>Visual Unimportant Regex List:</b> Manage regular expressions in a clean list UI to mark matching text spans as minor differences.</li>
+<li><b>Visual Find &rarr; Replace List:</b> Define equivalence replacements (for example, mapping an old namespace to a new one) to suppress expected refactor noise.</li>
+<li><b>Rule Presets:</b> Apply curated rule presets for common code and document workflows in one click.</li>
+</ul>
+
+<a name="rules_text_merge"></a>
+<h2>4. 3-Way Text Merge Rules</h2>
+<p>Controls what differences are ignored during automatic merging and conflict detection in <a href="topic://text_merge">3-Way Text Merge</a>. Contains 2 tabs:</p>
+<h3>Tab 1: Merge Rules</h3>
+<ul>
+<li><b>Ignore Whitespace:</b> Automatically resolves regions where both sides differ only in spacing or indentation.</li>
+<li><b>Ignore Case:</b> Prevents pure letter-casing changes from triggering merge conflicts.</li>
+<li><b>Ignore Comments:</b> Keeps comment edits from blocking automatic 3-way merges.</li>
+</ul>
+<h3>Tab 2: Importance &amp; Replacements</h3>
+<ul>
+<li><b>Visual Unimportant Regex &amp; Equivalence Replacements Panel:</b> Uses the same visual list controls as Text Compare to manage unimportant regular expressions and Find &rarr; Replace equivalences so 3-way merges focus only on real semantic conflicts.</li>
+</ul>
+
+<a name="rules_table"></a>
+<h2>5. Table Compare Rules</h2>
+<p>Configures column parsing, key alignment, numeric/date tolerances, and spreadsheet handling for <a href="topic://table_compare">Table Compare</a>. Organized into 3 tabs:</p>
+<h3>Tab 1: Structure &amp; Columns</h3>
+<ul>
+<li><b>Delimiter Mode:</b> Supports <b>Auto</b>, <b>Comma</b> (CSV), <b>Tab</b> (TSV), <b>Semicolon</b>, <b>Pipe</b> (<code>|</code>), and <b>Fixed-width</b> parsing; in Fixed-width mode you can specify column widths manually or click <b>Auto-detect</b> to infer boundaries from sample rows.</li>
+<li><b>First Row as Header:</b> Treats row 1 as column names rather than data.</li>
+<li><b>Align Columns by Header Name:</b> Pairs columns by header title even when columns are reordered, added, or removed.</li>
+<li><b>Visual Column Rules Panel:</b> Centrally configure <b>Key columns</b>, <b>Ignored columns</b>, <b>Unimportant columns</b>, cross-table <b>Column mapping</b>, and <b>Per-column data type &amp; tolerance</b>. See <a href="topic://cookbook_tables">Table Key Alignment &amp; Tolerance Cookbook</a> for step-by-step examples.</li>
+</ul>
+<h3>Tab 2: Comparison &amp; Tolerance</h3>
+<ul>
+<li><b>Ignore Whitespace:</b> Ignores leading, trailing, or redundant whitespace inside cells.</li>
+<li><b>Ignore Case:</b> Performs case-insensitive comparisons for text cells.</li>
+<li><b>Numeric Tolerance:</b> Sets a global floating-point tolerance (such as <code>0.001</code>) to absorb minor rounding differences across exports.</li>
+<li><b>DateTime Tolerance (seconds):</b> Sets an allowable timestamp delta in seconds for date/time cells.</li>
+</ul>
+<h3>Tab 3: Sorting &amp; Workbooks</h3>
+<ul>
+<li><b>Excel Merged-Cell Mode:</b> Controls whether merged ranges keep the value only in the top-left anchor cell or propagate across the merged span.</li>
+<li><b>Formula Mode:</b> Compare either the evaluated <b>formula value</b> or the raw <b>formula text</b>.</li>
+<li><b>Align Unsorted:</b> Searches for matching rows even when the input tables are not sorted in the same order.</li>
+<li><b>Auto-Sort by Key Columns:</b> Automatically sorts both tables by the selected key columns prior to comparison for accurate row alignment.</li>
+</ul>
+
+<a name="rules_binary"></a>
+<h2>6. Binary Compare Rules</h2>
+<p>Configures hex layout and byte-range slicing for <a href="topic://binary_compare">Binary / Hex Compare</a>. Contains 1 tab:</p>
+<h3>Tab 1: Display &amp; Range</h3>
+<ul>
+<li><b>Bytes per Line:</b> Switch between <code>8</code>, <code>16</code>, or <code>32</code> bytes per row to match data structure alignment and viewport width.</li>
+<li><b>Show ASCII Preview:</b> Toggles the side-by-side readable ASCII column next to the hex matrix.</li>
+<li><b>Left Start Offset / Right Start Offset:</b> Sets independent starting offsets for each file so you can skip headers of different lengths and align payloads directly.</li>
+<li><b>Compare Length:</b> Limits comparison to a specific byte count; set to <code>0</code> to compare through the end of the file.</li>
+<li><b>Color Legend:</b> Displays a live inline preview of equal, different, and active selection swatches for the current theme.</li>
+</ul>
+
+<a name="rules_image"></a>
+<h2>7. Image Compare Rules</h2>
+<p>Controls pixel tolerances, color channels, pixel nudging, and per-side transforms in <a href="topic://image_compare">Image Compare</a>. Organized into 3 tabs:</p>
+<h3>Tab 1: Tolerance &amp; Channels</h3>
+<ul>
+<li><b>Channel Tolerance:</b> Allows small per-channel intensity differences to absorb subtle compression noise.</li>
+<li><b>Perceptual Delta-E Toggle:</b> Evaluates pixel differences using perceptual Delta-E color distance rather than raw RGB deltas.</li>
+<li><b>Compare Alpha:</b> Includes or ignores the alpha transparency channel when comparing PNG, WebP, or TGA assets.</li>
+<li><b>Diff Mode:</b> Selects the active visual comparison mode (such as Diff Map, Curtain Wipe, Onion Skin, or XOR).</li>
+<li><b>Compare Channel:</b> Compare full <code>RGB</code> or isolate a single channel (<code>R</code>, <code>G</code>, <code>B</code>, or <code>A</code>).</li>
+<li><b>Ignore Specific Color:</b> Enable and pick a target background color with the color picker plus a dedicated ignore tolerance so masked backgrounds are excluded from differences.</li>
+</ul>
+<h3>Tab 2: Alignment Offset</h3>
+<ul>
+<li><b>Right Pixel X / Y Offset:</b> Shifts the right image horizontally or vertically relative to the left image to compensate for cropped screenshots.</li>
+<li><b>Nudge Controls:</b> Quick step buttons (<code>-10</code>, <code>-1</code>, <code>+1</code>, <code>+10</code>) and a <b>Reset</b> button to dial in exact sub-frame alignment.</li>
+</ul>
+<h3>Tab 3: Per-Side Rotation &amp; Flip</h3>
+<ul>
+<li><b>Independent Left &amp; Right Rotation:</b> Rotate either image independently by <code>0&deg;</code>, <code>90&deg;</code>, <code>180&deg;</code>, or <code>270&deg;</code> to align mismatched EXIF orientations or scans.</li>
+<li><b>Flip Horizontal / Vertical &amp; Reset Transforms:</b> Mirror either side independently and clear all geometric transforms in one click.</li>
+</ul>
+
+<a name="rules_archive"></a>
+<h2>8. Archive Compare Rules</h2>
+<p>Controls entry evaluation in <a href="topic://special_viewers">Archive Compare</a> (ZIP, TAR, GZ, 7z, RAR). Contains 1 tab:</p>
+<h3>Tab 1: Archive Rules</h3>
+<ul>
+<li><b>Compare Entry Timestamps:</b> When enabled, compares member modification timestamps in addition to entry paths, sizes, and content digests; turn off when comparing identical builds archived at different times.</li>
+</ul>
+
+<a name="rules_registry"></a>
+<h2>9. Registry Compare Rules</h2>
+<p>Controls value matching in <a href="topic://special_viewers">Registry Compare</a> (<code>.reg</code> exports and read-only local Windows registry snapshots). Contains 1 tab:</p>
+<h3>Tab 1: Comparison Options</h3>
+<ul>
+<li><b>Ignore Value Case:</b> Ignores letter-casing differences in registry string values (such as drive letters or environment variable names).</li>
+<li><b>Ignore Leading/Trailing Whitespace:</b> Ignores extra spaces or tabs at the start or end of registry value strings.</li>
+</ul>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://global_settings">Global Settings</a> &mdash; Manage saved workflow defaults, format routing, and appearance</li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a> &mdash; See what every visual highlight and status swatch means</li>
+<li><a href="topic://cookbook_filters">Filter Masks &amp; Advanced Filtering Cookbook</a> &mdash; Practical mask and regex filtering patterns</li>
+<li><a href="topic://cookbook_tables">Table Key Alignment &amp; Tolerance Cookbook</a> &mdash; Deep dive into key columns and per-column rules</li>
+</ul>
+</div>

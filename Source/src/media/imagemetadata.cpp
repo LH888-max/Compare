@@ -1,4 +1,5 @@
 #include "imagemetadata.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -9,10 +10,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 quint16 readU16(const uchar* p, bool bigEndian)
 {
@@ -31,14 +28,14 @@ quint32 readU32(const uchar* p, bool bigEndian)
 QString orientationLabel(quint16 v)
 {
     switch (v) {
-    case 1: return text("正常 (1)");
-    case 2: return text("水平翻转 (2)");
-    case 3: return text("旋转 180° (3)");
-    case 4: return text("垂直翻转 (4)");
-    case 5: return text("转置 (5)");
-    case 6: return text("顺时针 90° (6)");
-    case 7: return text("横向转置 (7)");
-    case 8: return text("逆时针 90° (8)");
+    case 1: return i18n::tr("正常 (1)");
+    case 2: return i18n::tr("水平翻转 (2)");
+    case 3: return i18n::tr("旋转 180° (3)");
+    case 4: return i18n::tr("垂直翻转 (4)");
+    case 5: return i18n::tr("转置 (5)");
+    case 6: return i18n::tr("顺时针 90° (6)");
+    case 7: return i18n::tr("横向转置 (7)");
+    case 8: return i18n::tr("逆时针 90° (8)");
     default: return QString();
     }
 }
@@ -57,7 +54,7 @@ QString formatName(QImage::Format fmt)
     case QImage::Format_Mono: return QStringLiteral("Mono");
     case QImage::Format_RGBX64: return QStringLiteral("RGBX64");
     case QImage::Format_RGBA64: return QStringLiteral("RGBA64");
-    default: return fmt == QImage::Format_Invalid ? QString() : text("格式 #%1").arg(int(fmt));
+    default: return fmt == QImage::Format_Invalid ? QString() : i18n::tr("格式 #%1").arg(int(fmt));
     }
 }
 
@@ -393,11 +390,11 @@ ImageMetadata readImageMetadata(const QString& path, const QImage& decodedHint)
         parseColorSpaceFromBuffer(header, &meta);
     }
     if (meta.exifOrientation.isEmpty() && imgTransform != QImageIOHandler::TransformationNone) {
-        if (imgTransform == QImageIOHandler::TransformationRotate90) meta.exifOrientation = text("顺时针 90° (6)");
-        else if (imgTransform == QImageIOHandler::TransformationRotate180) meta.exifOrientation = text("旋转 180° (3)");
-        else if (imgTransform == QImageIOHandler::TransformationRotate270) meta.exifOrientation = text("逆时针 90° (8)");
-        else if (imgTransform == QImageIOHandler::TransformationMirror) meta.exifOrientation = text("水平翻转 (2)");
-        else if (imgTransform == QImageIOHandler::TransformationFlip) meta.exifOrientation = text("垂直翻转 (4)");
+        if (imgTransform == QImageIOHandler::TransformationRotate90) meta.exifOrientation = i18n::tr("顺时针 90° (6)");
+        else if (imgTransform == QImageIOHandler::TransformationRotate180) meta.exifOrientation = i18n::tr("旋转 180° (3)");
+        else if (imgTransform == QImageIOHandler::TransformationRotate270) meta.exifOrientation = i18n::tr("逆时针 90° (8)");
+        else if (imgTransform == QImageIOHandler::TransformationMirror) meta.exifOrientation = i18n::tr("水平翻转 (2)");
+        else if (imgTransform == QImageIOHandler::TransformationFlip) meta.exifOrientation = i18n::tr("垂直翻转 (4)");
     }
     return meta;
 }

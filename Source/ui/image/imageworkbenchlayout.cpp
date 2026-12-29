@@ -2,6 +2,7 @@
 #include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QComboBox>
 #include <QFrame>
@@ -19,10 +20,6 @@
 
 namespace imagecomparepage_detail {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QWidget* imagePane(const QString& title,
                    QLabel* label,
@@ -66,7 +63,7 @@ void updateLegendText(QLabel* legend)
     if (!legend) return;
     const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
     legend->setText(
-        text("<span style='white-space:nowrap;'><span style='color:%1;'>●</span>&nbsp;超容差</span> "
+        i18n::tr("<span style='white-space:nowrap;'><span style='color:%1;'>●</span>&nbsp;超容差</span> "
              "<span style='white-space:nowrap;'><span style='color:%2;'>●</span>&nbsp;容差内</span> "
              "<span style='white-space:nowrap;'><span style='color:%3;'>●</span>&nbsp;一致</span>")
             .arg(tk.danger.name(), tk.accent.name(), tk.textMuted.name()));
@@ -80,7 +77,7 @@ QComboBox* makeRotationCombo(const QString& objectName, QWidget* parent)
     combo->addItem(QStringLiteral("90°"), 90);
     combo->addItem(QStringLiteral("180°"), 180);
     combo->addItem(QStringLiteral("270°"), 270);
-    combo->setToolTip(text("该侧参与真实像素比对的顺时针旋转角度"));
+    combo->setToolTip(i18n::tr("该侧参与真实像素比对的顺时针旋转角度"));
     return combo;
 }
 
@@ -100,10 +97,10 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.sizeMismatchBanner->setProperty("role", QStringLiteral("dangerBanner"));
     out.sizeMismatchBanner->setVisible(false);
 
-    QWidget* leftPane = imagePane(text("左侧 A"), leftImageLabel, leftScroll, owner);
-    QWidget* rightPane = imagePane(text("右侧 B"), rightImageLabel, rightScroll, owner);
+    QWidget* leftPane = imagePane(i18n::tr("左侧 A"), leftImageLabel, leftScroll, owner);
+    QWidget* rightPane = imagePane(i18n::tr("右侧 B"), rightImageLabel, rightScroll, owner);
     QWidget* diffPane = imagePane(
-        text("差异图（红：显著差异 · 蓝：容差内差异）"),
+        i18n::tr("差异图（红：显著差异 · 蓝：容差内差异）"),
         diffImageLabel, diffScroll, owner, out.sizeMismatchBanner);
 
     QFrame* leftControls = new QFrame(owner);
@@ -117,12 +114,12 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     ctrlLayout->setSpacing(6);
     auto* ctrlHeaderRow = new QHBoxLayout;
     ctrlHeaderRow->setContentsMargins(0, 0, 0, 0);
-    auto* ctrlTitle = new QLabel(text("实时控制"), leftControls);
+    auto* ctrlTitle = new QLabel(i18n::tr("实时控制"), leftControls);
     ctrlTitle->setProperty("paneHeader", true);
     auto* collapseLeftBtn = new QToolButton(leftControls);
     collapseLeftBtn->setObjectName(QStringLiteral("imageCollapseLeftSidebar"));
     collapseLeftBtn->setText(QString::fromUtf8("\xE2\x80\xB9"));
-    collapseLeftBtn->setToolTip(text("折叠实时控制侧栏"));
+    collapseLeftBtn->setToolTip(i18n::tr("折叠实时控制侧栏"));
     collapseLeftBtn->setAutoRaise(true);
     collapseLeftBtn->setProperty("statusBarControl", true);
     ctrlHeaderRow->addWidget(ctrlTitle);
@@ -131,7 +128,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     ctrlLayout->addLayout(ctrlHeaderRow);
 
     auto* tolHeader = new QHBoxLayout;
-    tolHeader->addWidget(new QLabel(text("容差"), leftControls));
+    tolHeader->addWidget(new QLabel(i18n::tr("容差"), leftControls));
     out.toleranceValueLabel = new QLabel(QStringLiteral("0 / 255"), leftControls);
     tolHeader->addStretch(1);
     tolHeader->addWidget(out.toleranceValueLabel);
@@ -142,14 +139,14 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.toleranceSlider->setValue(0);
     ctrlLayout->addWidget(out.toleranceSlider);
 
-    out.perceptualQuickToggle = new ToggleSwitch(text("感知容差"), leftControls);
+    out.perceptualQuickToggle = new ToggleSwitch(i18n::tr("感知容差"), leftControls);
     out.perceptualQuickToggle->setObjectName(QStringLiteral("imageQuickPerceptualToggle"));
-    out.perceptualQuickToggle->setToolTip(text("启用感知色差与 1px 抗锯齿边缘降噪，减少肉眼不可察觉的压缩与亚像素噪点误报"));
+    out.perceptualQuickToggle->setToolTip(i18n::tr("启用感知色差与 1px 抗锯齿边缘降噪，减少肉眼不可察觉的压缩与亚像素噪点误报"));
     ctrlLayout->addWidget(out.perceptualQuickToggle);
 
     auto* zoomHeader = new QHBoxLayout;
-    zoomHeader->addWidget(new QLabel(text("缩放"), leftControls));
-    out.zoomValueLabel = new QLabel(text("适应"), leftControls);
+    zoomHeader->addWidget(new QLabel(i18n::tr("缩放"), leftControls));
+    out.zoomValueLabel = new QLabel(i18n::tr("适应"), leftControls);
     zoomHeader->addStretch(1);
     zoomHeader->addWidget(out.zoomValueLabel);
     ctrlLayout->addLayout(zoomHeader);
@@ -159,7 +156,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.zoomSlider->setValue(100);
     ctrlLayout->addWidget(out.zoomSlider);
 
-    out.fitButton = new QPushButton(text("适应窗口"), leftControls);
+    out.fitButton = new QPushButton(i18n::tr("适应窗口"), leftControls);
     out.fitButton->setObjectName(QStringLiteral("imageQuickFitButton"));
     out.fitButton->setIcon(apptheme::icon(apptheme::IconId::FitView));
     out.fitButton->setIconSize(QSize(14, 14));
@@ -188,19 +185,19 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     inspLayout->setSpacing(6);
     auto* inspHeaderRow = new QHBoxLayout;
     inspHeaderRow->setContentsMargins(0, 0, 0, 0);
-    auto* inspTitle = new QLabel(text("差异摘要与区域"), rightInspector);
+    auto* inspTitle = new QLabel(i18n::tr("差异摘要与区域"), rightInspector);
     inspTitle->setProperty("paneHeader", true);
     auto* collapseRightBtn = new QToolButton(rightInspector);
     collapseRightBtn->setObjectName(QStringLiteral("imageCollapseRightSidebar"));
     collapseRightBtn->setText(QString::fromUtf8("\xE2\x80\xBA"));
-    collapseRightBtn->setToolTip(text("折叠差异区域侧栏"));
+    collapseRightBtn->setToolTip(i18n::tr("折叠差异区域侧栏"));
     collapseRightBtn->setAutoRaise(true);
     collapseRightBtn->setProperty("statusBarControl", true);
     inspHeaderRow->addWidget(inspTitle);
     inspHeaderRow->addStretch(1);
     inspHeaderRow->addWidget(collapseRightBtn);
     inspLayout->addLayout(inspHeaderRow);
-    out.summaryLabel = new QLabel(text("等待比较..."), rightInspector);
+    out.summaryLabel = new QLabel(i18n::tr("等待比较..."), rightInspector);
     out.summaryLabel->setObjectName(QStringLiteral("imageQuickMetaSummary"));
     out.summaryLabel->setWordWrap(true);
     out.summaryLabel->setProperty("role", QStringLiteral("mutedHint"));
@@ -226,18 +223,18 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     workbench->setStretchFactor(2, 0);
     workbench->setSizes(QList<int>() << 182 << 640 << 224);
 
-    auto* leftSidebarToggle = new QPushButton(text("控制栏"), owner);
+    auto* leftSidebarToggle = new QPushButton(i18n::tr("控制栏"), owner);
     leftSidebarToggle->setObjectName(QStringLiteral("imageLeftSidebarToggle"));
     leftSidebarToggle->setCheckable(true);
     leftSidebarToggle->setChecked(true);
     leftSidebarToggle->setProperty("compactAction", true);
-    leftSidebarToggle->setToolTip(text("显示或折叠左侧实时控制面板"));
-    auto* rightSidebarToggle = new QPushButton(text("区域栏"), owner);
+    leftSidebarToggle->setToolTip(i18n::tr("显示或折叠左侧实时控制面板"));
+    auto* rightSidebarToggle = new QPushButton(i18n::tr("区域栏"), owner);
     rightSidebarToggle->setObjectName(QStringLiteral("imageRightSidebarToggle"));
     rightSidebarToggle->setCheckable(true);
     rightSidebarToggle->setChecked(true);
     rightSidebarToggle->setProperty("compactAction", true);
-    rightSidebarToggle->setToolTip(text("显示或折叠右侧差异摘要与区域面板"));
+    rightSidebarToggle->setToolTip(i18n::tr("显示或折叠右侧差异摘要与区域面板"));
     previewControls->addButton(leftSidebarToggle, ResponsiveCommandBar::WideOnly);
     previewControls->addButton(rightSidebarToggle, ResponsiveCommandBar::WideOnly);
 
@@ -272,11 +269,11 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     splitter->setStretchFactor(1, 1);
     out.splitter = splitter;
 
-    auto* layoutToggle = new QPushButton(text("三栏并排"), owner);
+    auto* layoutToggle = new QPushButton(i18n::tr("三栏并排"), owner);
     layoutToggle->setObjectName(QStringLiteral("imageLayoutToggle"));
     layoutToggle->setCheckable(true);
     layoutToggle->setProperty("compactAction", true);
-    layoutToggle->setToolTip(text("在上下三窗格（适合横图）与并排三栏（适合竖图）之间切换"));
+    layoutToggle->setToolTip(i18n::tr("在上下三窗格（适合横图）与并排三栏（适合竖图）之间切换"));
     previewControls->addButton(layoutToggle, ResponsiveCommandBar::WideOnly);
     QObject::connect(layoutToggle, &QPushButton::toggled, owner,
                      [owner, splitter, topPair, workbench,

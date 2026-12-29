@@ -1,0 +1,62 @@
+<p class="toc"><b>本页目录：</b> <a href="#about">软件信息</a> · <a href="#privacy">纯本地运行与隐私承诺</a> · <a href="#licenses">软件与 Qt 开源许可</a> · <a href="#third_party">第三方开源组件声明</a></p>
+
+<a name="about"></a>
+<h2>软件信息</h2>
+<p>Compare 对比大师是一款专注本地文件与文件夹<b>对比、合并与同步</b>的高性能桌面工具，覆盖目录、文本、表格、二进制、图像、压缩包、可执行程序、媒体标签与只读注册表快照等全场景工作流。</p>
+
+<table>
+<tr><th width="28%">项目</th><th>详情</th></tr>
+<tr><td>软件名称</td><td><b>Compare 对比大师</b></td></tr>
+<tr><td>当前版本</td><td><code>{{VERSION}}</code></td></tr>
+<tr><td>作者</td><td>{{AUTHOR}}</td></tr>
+<tr><td>运行平台</td><td>Windows 10 / 11（64 位）</td></tr>
+<tr><td>构建时间</td><td>{{BUILD_TIME}}（北京时间）</td></tr>
+<tr><td>开源许可证</td><td>GNU General Public License v3.0（GPLv3）</td></tr>
+<tr><td>项目主页</td><td><a href="{{REPO_URL}}">{{REPO_URL}}</a></td></tr>
+</table>
+
+<a name="privacy"></a>
+<h2>纯本地运行与隐私承诺</h2>
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>隐私说明：</b>Compare 对比大师全部文件读取、差异计算、三方合并、同步与报告导出操作均在您的本机离线完成，<b>不会联网上传</b>您的文件、目录路径、剪贴板内容、密码或使用遥测数据。点击上方项目主页链接将交由系统默认浏览器打开，应用程序本身不发起任何后台网络请求。
+</td></tr></table>
+
+<a name="licenses"></a>
+<h2>软件与 Qt 开源许可</h2>
+<h3>主程序许可（GPLv3）</h3>
+<p>Compare 对比大师依据 <b>GNU General Public License v3.0（GPLv3）</b> 开源分发，完整许可证原文随程序附带于安装目录根目录的 <code>LICENSE</code> 文件。您可以在遵守 GPLv3 条款的前提下自由使用、研究、修改与再分发本软件；本软件按“现状”提供，不附带任何明示或默示担保。</p>
+
+<h3>Qt 6 界面框架许可（LGPLv3）</h3>
+<p>本软件桌面界面基于开源 <b>Qt 6</b> 框架构建，以动态链接方式加载未修改的 Qt 6 动态库（Core、Core5Compat、GUI、Widgets、Network、PrintSupport、SVG 以及 Windows 平台与图像插件），相关动态库遵循 <b>GNU Lesser General Public License v3.0（LGPLv3）</b>，完整许可原文随运行包附带于 <code>licenses/Qt-LGPLv3.txt</code>。</p>
+
+<a name="third_party"></a>
+<h2>第三方开源组件声明</h2>
+<p>以下开源库与矢量素材以纯源码静态编入或合规随包分发方式集成至本软件，全部许可原文均随程序附带于安装目录的 <code>licenses/</code> 目录与 <code>THIRD_PARTY_NOTICES.md</code>：</p>
+
+<table>
+<tr><th width="26%">组件名称</th><th width="26%">开源许可证</th><th>主要用途</th></tr>
+<tr><td><b>QHexEdit2</b></td><td>LGPL-2.1+</td><td>二进制分块编辑、流式写入与块级撤销引擎</td></tr>
+<tr><td><b>QXlsx</b></td><td>MIT</td><td><code>.xlsx</code> 多工作表流式读取与保格式原位写回</td></tr>
+<tr><td><b>xxHash</b> (v0.8.3)</td><td>BSD-2-Clause</td><td>高速内容摘要与行级高频哈希加速</td></tr>
+<tr><td><b>xdiff</b> (libgit2 v1.9.0)</td><td>LGPL-2.1</td><td>Histogram / Myers / Patience 工业级文本差异对齐引擎</td></tr>
+<tr><td><b>SQLite</b> (3.55.0)</td><td>Public Domain</td><td>SQLite 数据库多表只读直开与表数据对比</td></tr>
+<tr><td><b>toml++</b> (v3.5.2)</td><td>MIT</td><td>TOML v1.0.0 结构化语义解析</td></tr>
+<tr><td><b>RapidYAML</b> (v0.16.0)</td><td>MIT</td><td>YAML 1.2 锚点、别名与多文档语义解析</td></tr>
+<tr><td><b>yyjson</b> (v0.13.0)</td><td>MIT</td><td>高性能 JSON / JSONL 语义解析与 64 位数值保真</td></tr>
+<tr><td><b>Lexbor</b> (v3.0.0)</td><td>Apache-2.0</td><td>WHATWG HTML5 标准 DOM 解析与表格提取</td></tr>
+<tr><td><b>TagLib</b> (v2.3.2) + <b>utfcpp</b></td><td>LGPL-2.1 / MPL-1.1 / BSL-1.0</td><td>音视频元数据标签与内嵌专辑封面解析</td></tr>
+<tr><td><b>libarchive</b> (v3.8.12) + <b>bzip2</b> + <b>xz</b></td><td>BSD-2-Clause / bzip2 / 0BSD</td><td>ZIP / TAR / 7z / RAR 跨格式归档流式解析与安全写入</td></tr>
+<tr><td><b>Zstandard (zstd)</b></td><td>BSD-3-Clause</td><td>高速 Zstandard 压缩归档流式解压支持</td></tr>
+<tr><td><b>LZ4</b></td><td>BSD-2-Clause</td><td>极速 LZ4 压缩流式解压支持</td></tr>
+<tr><td><b>libxls</b> (v1.6.4)</td><td>BSD-2-Clause</td><td>旧版 Excel <code>.xls</code>（BIFF5/BIFF8）多工作表只读解析</td></tr>
+<tr><td><b>Material Design Icons</b></td><td>Apache-2.0</td><td>应用图标基础矢量符号素材</td></tr>
+</table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://quick_start">快速上手</a></li>
+<li><a href="topic://faq_troubleshooting#faq_diagnostic">导出本地诊断报告</a></li>
+<li><a href="topic://sessions_portable">会话管理与便携模式</a></li>
+</ul>
+</div>

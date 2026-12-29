@@ -65,8 +65,11 @@ public:
                                bool canChooseConflict,
                                bool hasBase,
                                const std::function<void(MergeConflictChoice)>& onChoice,
+                               const std::function<void()>& onPrevDiff,
+                               const std::function<void()>& onNextDiff,
                                const std::function<void()>& onPrevConflict,
                                const std::function<void()>& onNextConflict);
+    void scrollSourcesToSection(const textmerge::TextMergeSection& sec);
     void updateAnchorMarks(const TextMergeStateController& state, QWidget* propertyHost);
 
     void highlightSourceConflict(TextMergeStateController& state,

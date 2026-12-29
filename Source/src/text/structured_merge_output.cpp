@@ -1,4 +1,5 @@
 #include "structured_merge_internal.h"
+#include "i18n.h"
 
 #include <algorithm>
 
@@ -172,7 +173,7 @@ void applyLeafChoice(MergeNode* node, MergeChoice choice)
             node->mergedAttrVal = node->leftAttrVal;
             break;
         }
-        node->mergedSummary = node->isDeletedInOutput ? merge_detail::zh("（已删除）") : node->mergedAttrVal;
+        node->mergedSummary = node->isDeletedInOutput ? i18n::tr("（已删除）") : node->mergedAttrVal;
         node->status = MergeNodeStatus::Resolved;
         return;
     }
@@ -244,7 +245,7 @@ void applyLeafChoice(MergeNode* node, MergeChoice choice)
         break;
     }
     node->mergedSummary = node->isDeletedInOutput
-        ? merge_detail::zh("（已删除）")
+        ? i18n::tr("（已删除）")
         : formatNodeSummary(node->mergedNode);
     node->status = MergeNodeStatus::Resolved;
 }
@@ -360,12 +361,12 @@ bool setMergeNodeChoice(StructuredMergeResult* result,
                         QString* error)
 {
     if (!result || !result->ok) {
-        if (error) *error = merge_detail::zh("结构化合并结果未就绪。");
+        if (error) *error = i18n::tr("结构化合并结果未就绪。");
         return false;
     }
     MergeNode* target = findMergeNodeMut(&result->root, nodePath);
     if (!target) {
-        if (error) *error = merge_detail::zh("未找到指定路径的合并节点：") + nodePath;
+        if (error) *error = i18n::tr("未找到指定路径的合并节点：") + nodePath;
         return false;
     }
     applyChoiceRecursive(target, choice, false);
@@ -417,12 +418,12 @@ const MergeNode* findMergeNodeByPath(const MergeNode& root, const QString& path)
 QString mergeNodeStatusLabel(MergeNodeStatus status)
 {
     switch (status) {
-    case MergeNodeStatus::Unchanged:    return merge_detail::zh("相同");
-    case MergeNodeStatus::AutoLeft:     return merge_detail::zh("自动采左");
-    case MergeNodeStatus::AutoRight:    return merge_detail::zh("自动采右");
-    case MergeNodeStatus::AutoBothSame: return merge_detail::zh("两侧一致");
-    case MergeNodeStatus::Conflict:     return merge_detail::zh("冲突");
-    case MergeNodeStatus::Resolved:     return merge_detail::zh("已解决");
+    case MergeNodeStatus::Unchanged:    return i18n::tr("相同");
+    case MergeNodeStatus::AutoLeft:     return i18n::tr("自动采左");
+    case MergeNodeStatus::AutoRight:    return i18n::tr("自动采右");
+    case MergeNodeStatus::AutoBothSame: return i18n::tr("两侧一致");
+    case MergeNodeStatus::Conflict:     return i18n::tr("冲突");
+    case MergeNodeStatus::Resolved:     return i18n::tr("已解决");
     }
     return QString();
 }
@@ -430,12 +431,12 @@ QString mergeNodeStatusLabel(MergeNodeStatus status)
 QString mergeChoiceLabel(MergeChoice choice)
 {
     switch (choice) {
-    case MergeChoice::Auto:           return merge_detail::zh("自动");
-    case MergeChoice::Base:           return merge_detail::zh("基准");
-    case MergeChoice::Left:           return merge_detail::zh("左侧");
-    case MergeChoice::Right:          return merge_detail::zh("右侧");
-    case MergeChoice::BothLeftFirst:  return merge_detail::zh("左+右");
-    case MergeChoice::BothRightFirst: return merge_detail::zh("右+左");
+    case MergeChoice::Auto:           return i18n::tr("自动");
+    case MergeChoice::Base:           return i18n::tr("基准");
+    case MergeChoice::Left:           return i18n::tr("左侧");
+    case MergeChoice::Right:          return i18n::tr("右侧");
+    case MergeChoice::BothLeftFirst:  return i18n::tr("左+右");
+    case MergeChoice::BothRightFirst: return i18n::tr("右+左");
     }
     return QString();
 }

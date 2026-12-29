@@ -1,6 +1,7 @@
 #include "atomicdocumentwriter.h"
 #include "document_extractor.h"
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QFileInfo>
@@ -19,7 +20,6 @@ constexpr qint64 kMaxRtfFileBytes = 32ll * 1024ll * 1024ll;
 constexpr int kMaxExtractedChars = 32 * 1024 * 1024;
 constexpr int kMaxRtfNestingDepth = 256;
 
-QString text(const char* value) { return QString::fromUtf8(value); }
 
 struct RtfGroupState {
     int uc = 1;
@@ -66,22 +66,22 @@ int hexNibble(unsigned char c)
 bool extractRtfText(const QString& path, QString* textOut, QString* error)
 {
     if (!textOut) {
-        if (error) *error = text("RTF 提取输出目标为空。");
+        if (error) *error = i18n::tr("RTF 提取输出目标为空。");
         return false;
     }
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile()) {
-        if (error) *error = text("无法打开 RTF 文档：") + path;
+        if (error) *error = i18n::tr("无法打开 RTF 文档：") + path;
         return false;
     }
     if (fi.size() <= 0 || fi.size() > kMaxRtfFileBytes) {
-        if (error) *error = text("RTF 文档为空或超过 32 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("RTF 文档为空或超过 32 MiB 读取上限：") + path;
         return false;
     }
 
     QByteArray raw;
     if (!atomicwriter::readBoundedFile(path, kMaxRtfFileBytes, &raw, error)) {
-        if (error && error->isEmpty()) *error = text("无法读取 RTF 文档：") + path;
+        if (error && error->isEmpty()) *error = i18n::tr("无法读取 RTF 文档：") + path;
         return false;
     }
 
@@ -94,7 +94,7 @@ bool extractRtfText(const QString& path, QString* textOut, QString* error)
     }
     while (i < n && std::isspace(static_cast<unsigned char>(raw.at(i)))) ++i;
     if (i + 5 > n || raw.mid(i, 5) != "{\\rtf") {
-        if (error) *error = text("不是有效的 RTF 文档头：") + path;
+        if (error) *error = i18n::tr("不是有效的 RTF 文档头：") + path;
         return false;
     }
 
@@ -152,7 +152,7 @@ bool extractRtfText(const QString& path, QString* textOut, QString* error)
             flushPendingBytes();
             unicodeSkipRemaining = 0;
             if (stack.size() >= kMaxRtfNestingDepth) {
-                if (error) *error = text("RTF 文档分组嵌套深度超过安全上限（可能为畸形文件）。");
+                if (error) *error = i18n::tr("RTF 文档分组嵌套深度超过安全上限（可能为畸形文件）。");
                 return false;
             }
             RtfGroupState next;
@@ -173,7 +173,7 @@ bool extractRtfText(const QString& path, QString* textOut, QString* error)
             flushPendingBytes();
             unicodeSkipRemaining = 0;
             if (stack.isEmpty()) {
-                if (error) *error = text("RTF 文档分组括号不匹配（多余的右花括号）。");
+                if (error) *error = i18n::tr("RTF 文档分组括号不匹配（多余的右花括号）。");
                 return false;
             }
             stack.removeLast();
@@ -413,11 +413,11 @@ bool extractRtfText(const QString& path, QString* textOut, QString* error)
 
     flushPendingBytes();
     if (!sawRootClose && !stack.isEmpty() && out.trimmed().isEmpty()) {
-        if (error) *error = text("RTF 文档结构不完整（缺少结束花括号）。");
+        if (error) *error = i18n::tr("RTF 文档结构不完整（缺少结束花括号）。");
         return false;
     }
     if (out.trimmed().isEmpty()) {
-        if (error) *error = text("RTF 文档未能提取到可比较的文本内容。");
+        if (error) *error = i18n::tr("RTF 文档未能提取到可比较的文本内容。");
         return false;
     }
     *textOut = out;

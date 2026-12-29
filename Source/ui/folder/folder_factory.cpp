@@ -1,6 +1,7 @@
 #include "workflowfactory.h"
 #include "foldercomparepage.h"
 #include "foldermergepage.h"
+#include "i18n.h"
 
 #include <cmath>
 
@@ -21,7 +22,7 @@ bool checkOptionalNonNegInt64(const QJsonObject& state,
     const double d = val.toDouble(-1.0);
     if (!val.isDouble() || !std::isfinite(d) || std::floor(d) != d
         || d < 0.0 || d > maxValue) {
-        if (error) *error = QString::fromUtf8(errorUtf8);
+        if (error) *error = i18n::tr(errorUtf8);
         return false;
     }
     if (expectedKeys) expectedKeys->insert(k);
@@ -50,36 +51,36 @@ bool validateFolderState(const QString& workflowId, const QJsonObject& state, QS
                                "folderExpandArchives", "folderSyncBackup",
                                "folderCompareAttributes", "folderCompareSymlinks",
                                "folderCompareFileVersions", "folderIgnoreStructure"}) {
-        if (!checkOptionalBool(state, optKey, "工作区文件夹隐藏/空目录选项参数无效。",
+        if (!checkOptionalBool(state, optKey, i18n::trNoop("工作区文件夹隐藏/空目录选项参数无效。"),
                                &expectedKeys, error)) {
             return false;
         }
     }
     if (!checkOptionalString(state, "folderQuickFilter", 1024,
-                             "工作区文件夹快速过滤参数无效。", &expectedKeys, error)
+                             i18n::trNoop("工作区文件夹快速过滤参数无效。"), &expectedKeys, error)
         || !checkOptionalBool(state, "folderRulesStructured",
-                              "工作区文件夹结构化规则参数无效。", &expectedKeys, error)
+                              i18n::trNoop("工作区文件夹结构化规则参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "folderRulesIgnoreRegex", 4096,
-                                "工作区文件夹不重要文本正则参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区文件夹不重要文本正则参数无效。"), &expectedKeys, error)
         || !checkOptionalInt(state, "folderSyncOperation", 0, 16,
-                             "工作区文件夹同步模式参数无效。", &expectedKeys, error)
+                             i18n::trNoop("工作区文件夹同步模式参数无效。"), &expectedKeys, error)
         || !checkOptionalNonNegInt64(state, "folderMinFileSizeBytes", 9007199254740991.0,
-                                     "工作区文件夹最小文件大小过滤参数无效。", &expectedKeys, error)
+                                     i18n::trNoop("工作区文件夹最小文件大小过滤参数无效。"), &expectedKeys, error)
         || !checkOptionalNonNegInt64(state, "folderMaxFileSizeBytes", 9007199254740991.0,
-                                     "工作区文件夹最大文件大小过滤参数无效。", &expectedKeys, error)
+                                     i18n::trNoop("工作区文件夹最大文件大小过滤参数无效。"), &expectedKeys, error)
         || !checkOptionalNonNegInt64(state, "folderMinModifiedMs", 253402300799999.0,
-                                     "工作区文件夹起始修改时间过滤参数无效。", &expectedKeys, error)
+                                     i18n::trNoop("工作区文件夹起始修改时间过滤参数无效。"), &expectedKeys, error)
         || !checkOptionalNonNegInt64(state, "folderMaxModifiedMs", 253402300799999.0,
-                                     "工作区文件夹截止修改时间过滤参数无效。", &expectedKeys, error)
+                                     i18n::trNoop("工作区文件夹截止修改时间过滤参数无效。"), &expectedKeys, error)
         || !checkOptionalInt(state, "folderAttrIncludeMask", 0, 65535,
-                             "工作区文件夹包含属性过滤参数无效。", &expectedKeys, error)
+                             i18n::trNoop("工作区文件夹包含属性过滤参数无效。"), &expectedKeys, error)
         || !checkOptionalInt(state, "folderAttrExcludeMask", 0, 65535,
-                             "工作区文件夹排除属性过滤参数无效。", &expectedKeys, error)) {
+                             i18n::trNoop("工作区文件夹排除属性过滤参数无效。"), &expectedKeys, error)) {
         return false;
     }
     if (const QJsonValue ao = state.value(QStringLiteral("folderAlignmentOverrides")); !ao.isUndefined()) {
         if (!ao.isArray() || ao.toArray().size() > 256) {
-            if (error) *error = QString::fromUtf8("工作区文件夹对齐覆盖规则参数无效。");
+            if (error) *error = i18n::tr("工作区文件夹对齐覆盖规则参数无效。");
             return false;
         }
         expectedKeys.insert(QStringLiteral("folderAlignmentOverrides"));
@@ -100,11 +101,11 @@ bool validateFolderMergeState(const QJsonObject& state, QString* error)
         return false;
     }
     if (!checkOptionalString(state, "folderMergeIncludePatterns", 4096,
-                             "工作区三方合并包含规则参数无效。", &expectedKeys, error)
+                             i18n::trNoop("工作区三方合并包含规则参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "folderMergeExcludePatterns", 4096,
-                                "工作区三方合并排除规则参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区三方合并排除规则参数无效。"), &expectedKeys, error)
         || !checkOptionalBool(state, "folderMergeIncludeHidden",
-                              "工作区三方合并隐藏文件参数无效。", &expectedKeys, error)) {
+                              i18n::trNoop("工作区三方合并隐藏文件参数无效。"), &expectedKeys, error)) {
         return false;
     }
     return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kFolderMerge), error);
@@ -149,7 +150,7 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
 {
     WorkflowDescriptor folder;
     folder.id = workflowid::id(workflowid::kFolder);
-    folder.title = QString::fromUtf8("文件夹比较");
+    folder.title = i18n::tr("文件夹比较");
     folder.primaryFocusObjectName = QStringLiteral("folderLeftPath");
     folder.leftPathKey = QStringLiteral("folderLeftPath");
     folder.rightPathKey = QStringLiteral("folderRightPath");
@@ -164,7 +165,7 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
 
     WorkflowDescriptor sync = folder;
     sync.id = workflowid::id(workflowid::kFolderSync);
-    sync.title = QString::fromUtf8("文件夹同步");
+    sync.title = i18n::tr("文件夹同步");
     sync.createPage = [](const QString&, const QString&,
                          QWidget* parent, const workflowux::AppMenus& menus,
                          const HostBridge& bridge) -> QWidget* {
@@ -176,7 +177,7 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors()
 
     WorkflowDescriptor merge;
     merge.id = workflowid::id(workflowid::kFolderMerge);
-    merge.title = QString::fromUtf8("三方文件夹合并");
+    merge.title = i18n::tr("三方文件夹合并");
     merge.primaryFocusObjectName = QStringLiteral("folderMergeLeftPath");
     merge.leftPathKey = QStringLiteral("folderMergeLeftPath");
     merge.rightPathKey = QStringLiteral("folderMergeRightPath");

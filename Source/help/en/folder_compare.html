@@ -1,0 +1,68 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">Overview &amp; Navigation</a> · <a href="#criteria">Comparison Criteria</a> · <a href="#align_with">Align With &amp; Selective Compare</a> · <a href="#file_ops">Safe File Operations &amp; Filters</a> · <a href="#batch_rename">Batch Rename</a></p>
+
+<a name="overview"></a>
+<h2>Overview &amp; Navigation</h2>
+<p><b>Folder Compare</b> recursively compares the directory hierarchy, metadata, and file contents of two local folders. Out of the box, it scans large directory trees quickly and highlights newer, different, identical, and orphan entries using clear colors and icons (see <a href="topic://status_legend">Status Icons &amp; Color Legend</a>).</p>
+<ul>
+<li><b>Display filters:</b> Toggle between <b>All</b>, <b>Differences</b>, and <b>Same</b> directly from the toolbar to focus on relevant changes.</li>
+<li><b>Flat View (Ignore Folder Structure):</b> Temporarily hide subfolder nesting and list all files side by side in a flat list, making it easy to match relocated files with identical names.</li>
+<li><b>Quick Filter &amp; Advanced Filter:</b> Type wildcard masks (such as <code>*.cpp;*.h;-*.obj</code>) in the toolbar filter box for instant filtering, or open the <b>Advanced Filter</b> to combine size thresholds, modified date ranges, and file attribute criteria.</li>
+<li><b>Set as Base Folder &amp; Incremental Refresh:</b> Right-click any subfolder and choose <b>Set as Base Folder</b> to drill into it as the active root. Press <code>Shift+F5</code> for an <b>Incremental Refresh</b> that updates only changed branches without re-scanning the entire tree, or press <code>F5</code> for a full refresh.</li>
+<li><b>Split Preview Pane:</b> Enable the bottom preview pane to inspect selected files immediately without opening a separate tab for every item.</li>
+<li><b>Double-click to drill down:</b> Double-clicking a file automatically launches the appropriate Text, Table, Binary, Image, Archive, or Specialized Viewer session.</li>
+</ul>
+
+<a name="criteria"></a>
+<h2>Comparison Criteria &amp; Content Checks</h2>
+<p>Folder Compare defaults to fast metadata checks designed for reliability across filesystems, and lets you enable deeper content or metadata rules in <b>Session Rules</b> whenever needed:</p>
+<table cellpadding="6" cellspacing="0" width="100%">
+<tr><th>Criterion</th><th>Default</th><th>When to Use &amp; Behavior</th></tr>
+<tr><td><b>File Size &amp; Modified Time</b></td><td>Enabled</td><td>Fast tree scanning with a default <b>2-second timestamp tolerance</b> and <b>automatic 1-hour DST ignore</b>, preventing false positives across FAT/exFAT drives, USB media, and timezone shifts.</td></tr>
+<tr><td><b>Binary Content</b></td><td>Optional</td><td>Streaming byte-by-byte comparison independent of timestamps—ideal for verifying backups, builds, and installers.</td></tr>
+<tr><td><b>Text Rules-Based Content</b></td><td>Optional</td><td>Evaluates text files using the visual Importance Rules panel so whitespace, line-ending, case, comment, or unimportant-text differences can be ignored at the folder level.</td></tr>
+<tr><td><b>PE File Versions</b></td><td>Optional</td><td>Reads Windows <code>.exe</code> / <code>.dll</code> version resources to verify build and product version changes.</td></tr>
+<tr><td><b>Windows Attributes &amp; Symlinks</b></td><td>Optional</td><td>Compares Read-Only, Hidden, System, and Archive attributes and lets you control how symbolic links are evaluated.</td></tr>
+<tr><td><b>Archive Expansion</b></td><td>Optional</td><td>Treats ZIP, TAR, 7z, and RAR archives as expandable virtual folders to inspect their contents inline (see <a href="topic://special_viewers#archive">Archive Comparison</a>).</td></tr>
+</table>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Tip:</b> To make your current folder comparison rules apply automatically to future sessions, enable <b>Also set as default</b> at the bottom of the Rules dialog. See <a href="topic://session_rules">Session Rules &amp; Defaults</a>.
+</td></tr></table>
+
+<a name="align_with"></a>
+<h2>Manual Alignment &amp; Selective Content Compare</h2>
+<p>When files or subfolders have been renamed, or when you only want to verify the contents of a few rows without scanning an entire tree, use these context-menu actions:</p>
+<ul>
+<li><b>Align With...:</b> Right-click an orphan file or subfolder on either side and choose <b>Align With...</b> to pair it manually with a differently named item on the opposite side. Custom pairings are persisted in the <b>Alignment Override</b> dialog so you can review, edit, or remove them at any time and keep them across refreshes.</li>
+<li><b>Compare Selected Contents...:</b> When running a fast size/timestamp scan, select specific rows and choose <b>Compare Selected Contents...</b> from the context menu to run a binary or rules-based content comparison on just those items—updating their status immediately without re-scanning the rest of the folder tree.</li>
+</ul>
+
+<a name="file_ops"></a>
+<h2>Safe File Operations &amp; Quick Exclude</h2>
+<p>You can organize, copy, or clean up files directly inside Folder Compare while preserving strict data safety:</p>
+<ul>
+<li><b>Copy &amp; Move:</b> Copy selected files or folders across sides, or choose <b>Copy / Move to External Folder</b> to export differences into a separate folder while optionally preserving relative paths.</li>
+<li><b>Inline Rename (<code>F2</code>):</b> Select any file or subfolder and press <code>F2</code> to rename it in place and immediately re-align the comparison.</li>
+<li><b>Quick Exclude:</b> Right-click build output, caches, or temporary directories and select <b>Quick Exclude</b> to add their name or extension directly to the active session filter.</li>
+<li><b>Touch Timestamps:</b> Standardize modified timestamps on selected items (to the current time, a custom timestamp, or the opposite side) to clear spurious timestamp mismatches.</li>
+<li><b>Recycle Bin by default:</b> Deletions move items to the Windows Recycle Bin by default to prevent accidental permanent loss, and canceling with <code>Esc</code> leaves no partial or corrupted files behind.</li>
+</ul>
+
+<a name="batch_rename"></a>
+<h2>Batch Rename</h2>
+<p>To rename multiple selected files at once—adding prefixes/suffixes, replacing substrings or regular expressions, changing letter case, or applying sequential numbering—open <b>Batch Rename</b> from the context menu:</p>
+<ol>
+<li>Configure your find/replace pattern, regex rule, case transform, or numbering sequence.</li>
+<li>Review the live <b>Original Name → New Name</b> preview table, which automatically flags duplicate target names and invalid filename characters.</li>
+<li>Apply the changes only after confirming the preview looks right.</li>
+</ol>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://folder_sync">Folder Sync</a> — Synchronize directories using Update, Mirror, or Two-Way modes</li>
+<li><a href="topic://folder_merge">3-Way Folder Merge</a> — Merge two divergent directory trees against a common base</li>
+<li><a href="topic://cookbook_filters">Filters &amp; Alignment Cookbook</a> — Practical wildcard masks and exclusion recipes</li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a> — Reference for every folder and file status indicator</li>
+</ul>
+</div>

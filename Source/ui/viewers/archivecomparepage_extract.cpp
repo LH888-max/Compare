@@ -46,33 +46,26 @@
 
 #include <algorithm>
 
-#include "archivecomparepage_model.h"
+#include "archiveresultmodel.h"
 #include "archivepassworddialog.h"
 #include "archivewriteactions.h"
+#include "i18n.h"
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 namespace {
 
 QString sizeText(bool available, quint64 size)
 {
-    return available ? formatutils::formatBytes(size, formatutils::ByteUnitStyle::Short, -1) : text("-");
+    return available ? formatutils::formatBytes(size, formatutils::ByteUnitStyle::Short, -1) : i18n::tr("-");
 }
 
 QString timeText(bool available, const archivecompare::ArchiveEntry& entry)
 {
-    if (!available) return text("-");
+    if (!available) return i18n::tr("-");
     const qint64 ms = entry.modifiedMs >= 0
         ? entry.modifiedMs
         : archivecompare::dosTimestampToMs(entry.dosTimestamp);
-    if (ms < 0) return text("-");
+    if (ms < 0) return i18n::tr("-");
     return QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::systemTimeZone())
         .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
@@ -80,8 +73,8 @@ QString timeText(bool available, const archivecompare::ArchiveEntry& entry)
 QString crcText(bool available, quint32 crc32)
 {
     return available
-        ? text("0x") + QString::number(crc32, 16).rightJustified(8, QLatin1Char('0')).toUpper()
-        : text("-");
+        ? i18n::tr("0x") + QString::number(crc32, 16).rightJustified(8, QLatin1Char('0')).toUpper()
+        : i18n::tr("-");
 }
 
 printbus::PrintJob buildArchivePrintJob(
@@ -105,17 +98,17 @@ printbus::PrintJob buildArchivePrintJob(
                 : QString()});
     }
     QVector<QPair<QString, QString>> meta = {
-        {text("左侧归档"), leftPath},
-        {text("右侧归档"), rightPath}
+        {i18n::tr("左侧归档"), leftPath},
+        {i18n::tr("右侧归档"), rightPath}
     };
     if (includeCount) {
-        meta.append({text("条目数"), QString::number(differences.size())});
+        meta.append({i18n::tr("条目数"), QString::number(differences.size())});
     }
     printbus::PrintJob job;
-    job.title = text("归档比较报告");
+    job.title = i18n::tr("归档比较报告");
     job.html = printbus::buildTableHtml(
         job.title, meta,
-        {text("状态"), text("条目路径"), text("左侧大小"), text("右侧大小"), text("说明")},
+        {i18n::tr("状态"), i18n::tr("条目路径"), i18n::tr("左侧大小"), i18n::tr("右侧大小"), i18n::tr("说明")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_Archive_Report.pdf");
     return job;
@@ -134,16 +127,16 @@ void ArchiveComparePage::setupExtractContextMenus()
         bool hasRight = false;
         if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) return;
         if (!isDir) {
-            QAction* openAct = menu.addAction(text("打开比较 / 查看内容 (Enter)"));
+            QAction* openAct = menu.addAction(i18n::tr("打开比较 / 查看内容 (Enter)"));
             connect(openAct, &QAction::triggered, this, [this, row]() { openSelectedEntry(row, 0); });
             menu.addSeparator();
         }
         QAction* leftAct = menu.addAction(
-            isDir ? text("提取左侧目录子树到...") : text("提取左侧条目到..."));
+            isDir ? i18n::tr("提取左侧目录子树到...") : i18n::tr("提取左侧条目到..."));
         leftAct->setEnabled(hasLeft);
         connect(leftAct, &QAction::triggered, this, [this]() { promptExtractSelected(false); });
         QAction* rightAct = menu.addAction(
-            isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
+            isDir ? i18n::tr("提取右侧目录子树到...") : i18n::tr("提取右侧条目到..."));
         rightAct->setEnabled(hasRight);
         connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
         archivewriteactions::populateContextMenu(
@@ -163,11 +156,11 @@ void ArchiveComparePage::setupExtractContextMenus()
         if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) return;
         QMenu menu(this);
         QAction* leftAct = menu.addAction(
-            isDir ? text("提取左侧目录子树到...") : text("提取左侧条目到..."));
+            isDir ? i18n::tr("提取左侧目录子树到...") : i18n::tr("提取左侧条目到..."));
         leftAct->setEnabled(hasLeft);
         connect(leftAct, &QAction::triggered, this, [this]() { promptExtractSelected(false); });
         QAction* rightAct = menu.addAction(
-            isDir ? text("提取右侧目录子树到...") : text("提取右侧条目到..."));
+            isDir ? i18n::tr("提取右侧目录子树到...") : i18n::tr("提取右侧条目到..."));
         rightAct->setEnabled(hasRight);
         connect(rightAct, &QAction::triggered, this, [this]() { promptExtractSelected(true); });
         archivewriteactions::populateContextMenu(
@@ -237,23 +230,23 @@ void ArchiveComparePage::promptExtractSelected(bool rightSide)
     bool hasLeft = false;
     bool hasRight = false;
     if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) {
-        statusLabel_->setText(text("请先在列表或树形视图中选中要提取的条目或目录。"));
+        statusLabel_->setText(i18n::tr("请先在列表或树形视图中选中要提取的条目或目录。"));
         return;
     }
     if ((rightSide && !hasRight) || (!rightSide && !hasLeft)) {
-        statusLabel_->setText(rightSide ? text("选中条目仅存在于左侧归档。")
-                                        : text("选中条目仅存在于右侧归档。"));
+        statusLabel_->setText(rightSide ? i18n::tr("选中条目仅存在于左侧归档。")
+                                        : i18n::tr("选中条目仅存在于右侧归档。"));
         return;
     }
     const QString outDir = QFileDialog::getExistingDirectory(
-        this, rightSide ? text("选择右侧提取目标目录") : text("选择左侧提取目标目录"));
+        this, rightSide ? i18n::tr("选择右侧提取目标目录") : i18n::tr("选择左侧提取目标目录"));
     if (outDir.isEmpty()) return;
     const QString archivePath = (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
     const bool needsPwd = rightSide ? rightNeedsPassword_ : leftNeedsPassword_;
     if (needsPwd && sessionPasswordFor(archivePath).isEmpty()) {
         QString entered;
         if (!ArchivePasswordDialog::promptPassword(this, archivePath, QString(), &entered)) {
-            statusLabel_->setText(text("已取消密码输入。"));
+            statusLabel_->setText(i18n::tr("已取消密码输入。"));
             return;
         }
         storeSessionPassword(archivePath, entered);
@@ -273,7 +266,7 @@ bool ArchiveComparePage::extractPathTo(bool rightSide,
     const QString passphrase = sessionPasswordFor(archivePath);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在提取归档条目..."));
+    statusLabel_->setText(i18n::tr("正在提取归档条目..."));
     auto resultBox = std::make_shared<archivecompare::ArchiveExtractResult>();
     taskHost_->start(
         [archivePath, entryPath, isDirectory, targetDir, passphrase, resultBox](
@@ -289,12 +282,12 @@ bool ArchiveComparePage::extractPathTo(bool rightSide,
                         ? 1000
                         : static_cast<int>(qMin<quint64>(1000, p.entriesProcessed * 1000 / p.entriesTotal));
                     report(pct, 1000,
-                           text("正在提取：%1 / %2 个条目").arg(p.entriesProcessed).arg(p.entriesTotal));
+                           i18n::tr("正在提取：%1 / %2 个条目").arg(p.entriesProcessed).arg(p.entriesTotal));
                 });
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->ok;
             out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("归档提取失败。") : resultBox->error;
+            out.error = resultBox->error.isEmpty() ? i18n::tr("归档提取失败。") : resultBox->error;
             return out;
         },
         [this, archivePath, rightSide, resultBox, targetDir](const comparetask::AsyncTaskOutcome& out) {
@@ -309,15 +302,15 @@ bool ArchiveComparePage::extractPathTo(bool rightSide,
                 else leftNeedsPassword_ = true;
             }
             if (out.canceled || resultBox->canceled) {
-                statusLabel_->setText(text("归档提取已取消。"));
+                statusLabel_->setText(i18n::tr("归档提取已取消。"));
             } else if (!out.ok || !resultBox->ok) {
-                statusLabel_->setText(text("归档提取失败：") + out.error);
+                statusLabel_->setText(i18n::tr("归档提取失败：") + out.error);
             } else {
                 progressBar_->setValue(1000);
-                QString msg = text("提取完成：已提取 %1 个文件到 %2")
+                QString msg = i18n::tr("提取完成：已提取 %1 个文件到 %2")
                     .arg(resultBox->filesExtracted).arg(targetDir);
                 if (resultBox->encryptedSkipped > 0) {
-                    msg += text("（跳过 %1 个已加密条目）").arg(resultBox->encryptedSkipped);
+                    msg += i18n::tr("（跳过 %1 个已加密条目）").arg(resultBox->encryptedSkipped);
                 }
                 statusLabel_->setText(msg);
             }
@@ -336,7 +329,7 @@ bool ArchiveComparePage::extractPathTo(bool rightSide,
 bool ArchiveComparePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的归档比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的归档比较结果。");
         return false;
     }
     return printbus::exportPdf(
@@ -346,7 +339,7 @@ bool ArchiveComparePage::exportPdfReport(const QString& path, QString* error) co
 void ArchiveComparePage::printPreview()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先完成归档比较。"));
+        QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("请先完成归档比较。"));
         return;
     }
     printbus::preview(
@@ -356,7 +349,7 @@ void ArchiveComparePage::printPreview()
 void ArchiveComparePage::promptExportPdf()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先完成归档比较。"));
+        QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("请先完成归档比较。"));
         return;
     }
     printbus::promptExportPdf(

@@ -1,6 +1,7 @@
 #include "titlebar.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QEnterEvent>
@@ -17,10 +18,6 @@
 
 namespace {
 
-QString zh(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 class CaptionButton final : public QToolButton {
 public:
@@ -52,7 +49,7 @@ public:
     {
         if (maximized_ != maximized) {
             maximized_ = maximized;
-            setToolTip(maximized ? zh("向下还原") : zh("最大化"));
+            setToolTip(maximized ? i18n::tr("向下还原") : i18n::tr("最大化"));
             setAccessibleName(setTitleText());
             update();
         }
@@ -150,12 +147,12 @@ private:
     QString setTitleText() const
     {
         if (kind_ == Minimize) {
-            return zh("最小化");
+            return i18n::tr("最小化");
         }
         if (kind_ == Maximize) {
-            return maximized_ ? zh("向下还原") : zh("最大化");
+            return maximized_ ? i18n::tr("向下还原") : i18n::tr("最大化");
         }
-        return zh("关闭");
+        return i18n::tr("关闭");
     }
 
     Kind kind_;
@@ -199,19 +196,19 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     menuButton_->setFixedSize(28, 28);
     menuButton_->setIconSize(QSize(16, 16));
     menuButton_->setPopupMode(QToolButton::InstantPopup);
-    menuButton_->setToolTip(zh("主菜单"));
-    menuButton_->setAccessibleName(zh("主菜单"));
+    menuButton_->setToolTip(i18n::tr("主菜单"));
+    menuButton_->setAccessibleName(i18n::tr("主菜单"));
 
     homeButton_->setObjectName(QStringLiteral("homeTabButton"));
-    homeButton_->setText(zh("主页"));
+    homeButton_->setText(i18n::tr("主页"));
     homeButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     homeButton_->setIconSize(QSize(14, 14));
     homeButton_->setCheckable(true);
     homeButton_->setChecked(true);
     homeButton_->setFixedHeight(30);
-    homeButton_->setToolTip(zh("返回现代主页"));
-    homeButton_->setAccessibleName(zh("主页"));
-    homeButton_->setAccessibleDescription(zh("切换到 Compare 现代主页与最近会话列表"));
+    homeButton_->setToolTip(i18n::tr("返回现代主页"));
+    homeButton_->setAccessibleName(i18n::tr("主页"));
+    homeButton_->setAccessibleDescription(i18n::tr("切换到 Compare 现代主页与最近会话列表"));
 
     if (tabs_) {
         tabs_->setParent(this);
@@ -225,32 +222,32 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     addButton_->setFixedSize(28, 28);
     addButton_->setIconSize(QSize(14, 14));
     addButton_->setPopupMode(QToolButton::InstantPopup);
-    addButton_->setToolTip(zh("新建比较会话"));
-    addButton_->setAccessibleName(zh("新建会话"));
+    addButton_->setToolTip(i18n::tr("新建比较会话"));
+    addButton_->setAccessibleName(i18n::tr("新建会话"));
 
     searchButton_->setObjectName(QStringLiteral("titleSearchButton"));
     searchButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     searchButton_->setIconSize(QSize(13, 13));
     searchButton_->setFixedHeight(26);
-    searchButton_->setToolTip(zh("命令面板与快速跳转 (Ctrl+K)"));
-    searchButton_->setAccessibleName(zh("命令面板"));
+    searchButton_->setToolTip(i18n::tr("命令面板与快速跳转 (Ctrl+K)"));
+    searchButton_->setAccessibleName(i18n::tr("命令面板"));
     searchButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
 
     themeButton_->setObjectName(QStringLiteral("titleThemeButton"));
     themeButton_->setFixedSize(28, 28);
     themeButton_->setIconSize(QSize(15, 15));
-    themeButton_->setToolTip(zh("切换浅色 / 深色主题"));
-    themeButton_->setAccessibleName(zh("切换主题"));
+    themeButton_->setToolTip(i18n::tr("切换浅色 / 深色主题"));
+    themeButton_->setAccessibleName(i18n::tr("切换主题"));
 
     minButton_->setObjectName(QStringLiteral("titleMinButton"));
-    minButton_->setToolTip(zh("最小化"));
-    minButton_->setAccessibleName(zh("最小化"));
+    minButton_->setToolTip(i18n::tr("最小化"));
+    minButton_->setAccessibleName(i18n::tr("最小化"));
     maxButton_->setObjectName(QStringLiteral("titleMaxButton"));
-    maxButton_->setToolTip(zh("最大化"));
-    maxButton_->setAccessibleName(zh("最大化"));
+    maxButton_->setToolTip(i18n::tr("最大化"));
+    maxButton_->setAccessibleName(i18n::tr("最大化"));
     closeButton_->setObjectName(QStringLiteral("titleCloseButton"));
-    closeButton_->setToolTip(zh("关闭"));
-    closeButton_->setAccessibleName(zh("关闭"));
+    closeButton_->setToolTip(i18n::tr("关闭"));
+    closeButton_->setAccessibleName(i18n::tr("关闭"));
 
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(12, 0, 0, 0);
@@ -354,7 +351,7 @@ void TitleBar::resizeEvent(QResizeEvent* event)
 
 void TitleBar::syncSearchLabel()
 {
-    searchButton_->setText(width() >= 920 ? zh("搜索  Ctrl+K") : QStringLiteral("Ctrl+K"));
+    searchButton_->setText(width() >= 920 ? i18n::tr("搜索  Ctrl+K") : QStringLiteral("Ctrl+K"));
     if (tabs_ && width() > 0) {
         const int reserved = 12 + 18 + 4 + 28 + 4 + homeButton_->sizeHint().width()
             + addButton_->width() + 12 + searchButton_->sizeHint().width() + 2

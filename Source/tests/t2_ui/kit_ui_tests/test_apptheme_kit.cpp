@@ -35,6 +35,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QTextDocument>
+#include <QTranslator>
 #include <QSpinBox>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -882,13 +883,53 @@ private slots:
         QCOMPARE(i18n::tr("测试文案"), QString::fromUtf8("测试文案"));
         QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("zh_CN"));
         QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("en-US")), QStringLiteral("en_US"));
+        QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("auto")), QStringLiteral("auto"));
+        const QString autoEff = i18n::resolveEffectiveLanguage(QStringLiteral("auto"));
+        QVERIFY(autoEff == QStringLiteral("zh_CN") || autoEff == QStringLiteral("en_US"));
         QCOMPARE(settingsstore::normalizeSessionFolderPath(QString::fromLatin1(i18n::kDefaultSessionFolderToken)), QString());
         QCOMPARE(settingsstore::normalizeSessionFolderPath(QStringLiteral("default")), QString());
         settingsstore::writeLanguage(QStringLiteral("zh_CN"));
         QCOMPARE(settingsstore::readLanguage(), QStringLiteral("zh_CN"));
+
+        // Embedded compare_en_US.qm runtime loading & bilingual typography test
+        {
+            i18n::ensureResourcesInitialized();
+            QTranslator enTr;
+            QVERIFY2(enTr.load(QStringLiteral(":/i18n/compare_en_US.qm")),
+                     "Embedded :/i18n/compare_en_US.qm must load cleanly");
+            qApp->installTranslator(&enTr);
+            i18n::setActiveLanguage(QStringLiteral("en_US"));
+            auto restoreZh = qScopeGuard([&enTr]() {
+                qApp->removeTranslator(&enTr);
+                i18n::setActiveLanguage(QStringLiteral("zh_CN"));
+                workflowux::configureApplicationFont(*qApp);
+            });
+            QVERIFY(i18n::isEnglish());
+            workflowux::configureApplicationFont(*qApp);
+            const QString enSettings = i18n::tr("设置");
+            QVERIFY2(!enSettings.isEmpty() && enSettings != QStringLiteral("设置"),
+                     qPrintable(QStringLiteral("Expected English translation for 设置, got: ") + enSettings));
+        }
+        QVERIFY(!i18n::isEnglish());
         QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore + 1);
         apptheme::setMode(apptheme::Mode::Light);
         apptheme::applyThemeToApplication(*qApp, false);
+
+        // Verify BFC_FORCE_THEME environment override takes precedence for harness/CLI captures
+        const QByteArray prevForceTheme = qgetenv("BFC_FORCE_THEME");
+        auto restoreForceTheme = qScopeGuard([&prevForceTheme]() {
+            if (prevForceTheme.isEmpty()) {
+                qunsetenv("BFC_FORCE_THEME");
+            } else {
+                qputenv("BFC_FORCE_THEME", prevForceTheme);
+            }
+        });
+        qputenv("BFC_FORCE_THEME", "dark");
+        QCOMPARE(apptheme::currentMode(), apptheme::Mode::Dark);
+        qputenv("BFC_FORCE_THEME", "light");
+        QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
+        qunsetenv("BFC_FORCE_THEME");
+        QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
     }
 };
 

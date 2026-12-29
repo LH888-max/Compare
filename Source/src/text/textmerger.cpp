@@ -4,6 +4,7 @@
 #include "linediff.h"
 #include "textcodec.h"
 #include "textlexer.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -74,7 +75,10 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         || options.maxLines == 0 || options.maxLines > 5000000
         || options.leftLabel.contains('\n') || options.baseLabel.contains('\n')
         || options.rightLabel.contains('\n')) {
-        result.error = text("文本合并参数超出有效范围。");
+        result.error = i18n::tr("文本合并参数超出有效范围。");
+        return result;
+    }
+    if (!validateMergeRules(options, &result.error)) {
         return result;
     }
 
@@ -86,15 +90,15 @@ TextMergeResult mergeTextFiles(const QString& basePath,
     for (int i = 0; i < paths.size(); ++i) {
         QFileInfo info(paths.at(i));
         if (!info.exists() || !info.isFile() || info.size() < 0) {
-            result.error = twoWay ? text("左侧或右侧文本文件不存在。")
-                                  : text("基准、左侧或右侧文本文件不存在。");
+            result.error = twoWay ? i18n::tr("左侧或右侧文本文件不存在。")
+                                  : i18n::tr("基准、左侧或右侧文本文件不存在。");
             return result;
         }
         result.progress.totalInputBytes += static_cast<quint64>(info.size());
         snapshots.append(FileSnapshot{info.size(), info.lastModified()});
     }
     if (result.progress.totalInputBytes > options.maxInputBytes) {
-        result.error = text("输入文件总大小超过文本合并内存上限。");
+        result.error = i18n::tr("输入文件总大小超过文本合并内存上限。");
         return result;
     }
 
@@ -117,7 +121,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         if (!atomicwriter::readBoundedFile(paths.at(i), static_cast<qint64>(options.maxInputBytes),
                                            &raw, &readErr)
             || raw.size() != snapshots.at(i).size) {
-            result.error = text("读取文本文件失败：") + paths.at(i);
+            result.error = i18n::tr("读取文本文件失败：") + paths.at(i);
             return result;
         }
         QByteArray content = raw;
@@ -186,7 +190,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         const QVector<QByteArray> rightLines = splitLines(contents.at(1));
         if (static_cast<quint64>(leftLines.size()) > options.maxLines
             || static_cast<quint64>(rightLines.size()) > options.maxLines) {
-            result.error = text("文本行数超过合并上限。");
+            result.error = i18n::tr("文本行数超过合并上限。");
             return result;
         }
         QVector<QPair<int, int> > twoWayAnchors;
@@ -281,7 +285,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         }
         for (int i = 0; i < paths.size(); ++i) {
             if (!sameSnapshot(paths.at(i), snapshots.at(i))) {
-                result.error = text("合并期间输入文件发生变化，请重新执行。");
+                result.error = i18n::tr("合并期间输入文件发生变化，请重新执行。");
                 return result;
             }
         }
@@ -298,7 +302,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
     if (static_cast<quint64>(baseLines.size()) > options.maxLines
         || static_cast<quint64>(leftLines.size()) > options.maxLines
         || static_cast<quint64>(rightLines.size()) > options.maxLines) {
-        result.error = text("文本行数超过合并上限。");
+        result.error = i18n::tr("文本行数超过合并上限。");
         return result;
     }
 
@@ -557,7 +561,7 @@ TextMergeResult mergeTextFiles(const QString& basePath,
 
     for (int i = 0; i < paths.size(); ++i) {
         if (!sameSnapshot(paths.at(i), snapshots.at(i))) {
-            result.error = text("合并期间输入文件发生变化，请重新执行。");
+            result.error = i18n::tr("合并期间输入文件发生变化，请重新执行。");
             return result;
         }
     }

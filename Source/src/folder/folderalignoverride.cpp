@@ -1,4 +1,5 @@
 #include "folderalignoverride.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QJsonObject>
@@ -132,7 +133,7 @@ bool AlignmentOverrideMatcher::compile(const QVector<AlignmentOverrideRule>& rul
         compiled.regex = QRegularExpression(rxText, QRegularExpression::CaseInsensitiveOption);
         if (!compiled.regex.isValid()) {
             if (error) {
-                *error = QString::fromUtf8("对齐覆盖规则 #%1 正则无效（%2）：%3")
+                *error = i18n::tr("对齐覆盖规则 #%1 正则无效（%2）：%3")
                              .arg(i + 1)
                              .arg(left, compiled.regex.errorString());
             }

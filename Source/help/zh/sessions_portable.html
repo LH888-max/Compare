@@ -1,0 +1,53 @@
+<p class="toc"><b>本页目录：</b> <a href="#session-workspace">单会话与完整工作区</a> · <a href="#home-rail">主页会话栏与无损恢复</a> · <a href="#default-templates">工作流会话默认模板</a> · <a href="#portable">零注册表绿色便携模式</a></p>
+
+<a name="session-workspace"></a>
+<h2>单会话与完整工作区</h2>
+<p>如果您需要反复比对固定的发布目录、配置清单或跨项目文件组，不必每次重新选择路径与过滤条件，可以将配置保存为单会话文件或完整工作区文件：</p>
+<table>
+<tr><th width="24%">保存粒度</th><th width="22%">文件扩展名</th><th width="24%">保存 / 载入快捷键</th><th>包含内容与适用场景</th></tr>
+<tr><td><b>单个会话</b></td><td><code>.bfcsession</code></td><td><code>Ctrl+S</code> / <code>Ctrl+O</code></td><td>保存单个对比标签的左右（及基准）路径、工作流类型、过滤器、比较规则与视图偏好。适合固定目录同步、日常发版核对等独立任务。</td></tr>
+<tr><td><b>完整工作区</b></td><td><code>.bfcworkspace</code></td><td><code>Ctrl+Alt+S</code> / <code>Ctrl+Alt+O</code></td><td>一次性保存当前窗口中所有已打开标签页、分屏布局及各自的路径与规则配置。适合同时维护多个关联仓库或模块审查现场的团队与开发者。</td></tr>
+</table>
+<p>提示：当您在文本、表格或二进制会话中存在未保存的文件内容修改时，<code>Ctrl+S</code> 会优先安全写回当前编辑的文件；若要将当前标签参数另存为会话文件，也可通过会话菜单或命令面板（<code>Ctrl+K</code>）执行保存会话。</p>
+
+<a name="home-rail"></a>
+<h2>主页会话栏与无损恢复</h2>
+<p>主页左侧的 <b>会话栏</b> 集中管理您的高频任务与历史记录，方便像书签一样即点即用：</p>
+<ul>
+<li><b>分组、置顶与锁定：</b>可以将已保存会话按项目或用途归类整理到自定义文件夹中；支持右键重命名、<b>置顶（Pin）</b>常用会话以便随时直达，以及<b>锁定（Lock）</b>关键基准会话防止在日常操作中意外覆盖其原始路径或规则。</li>
+<li><b>最近会话自动留存：</b>程序会自动记录上次关闭时的活动会话，方便下次启动后快速续接，无需刻意手动保存每一个临时比对。</li>
+<li><b>异常崩溃与语言切换无损恢复：</b>当遇到意外断电/崩溃重启，或您在设置中切换界面语言（简体中文 / English）触发重载时，系统会自动保护并无损恢复您之前打开的会话标签与上下文，最大限度避免现场丢失。</li>
+</ul>
+
+<a name="default-templates"></a>
+<h2>工作流会话默认模板</h2>
+<p>在 Compare 对比大师中，单次会话的规则调整不会盲目污染全局，而是由您决定何时将其沉淀为默认模板：</p>
+<ol>
+<li><b>在规则弹窗中就地沉淀：</b>打开任意工作流的会话规则弹窗（<code>SessionRulesDialog</code>）修改选项后，只需勾选弹窗底部的 <b>同时设为以后默认</b> 再点击确定，新规则就会立即生效于当前会话，并自动写入该工作流的默认模板，后续所有同类新建会话都会自动继承。</li>
+<li><b>通过会话菜单一键沉淀：</b>如果您在工具栏或列头右键中做了一系列调整（例如表格关键列设置、过滤视图等），可以直接在会话菜单中点击 <b>将当前规则设为默认</b>，把当前会话状态保存为默认模板。</li>
+<li><b>集中检视与重置模板：</b>前往 <b>设置 → 启动页与路由 → 工作流会话默认模板</b>，可以一目了然地查看各个工作流（文件夹、文本、表格、二进制、图像、归档、程序、媒体、注册表等）是否应用了自定义默认模板，并支持按单个工作流或全部一键恢复出厂推荐默认。</li>
+</ol>
+
+<a name="portable"></a>
+<h2>零注册表绿色便携模式</h2>
+<p>Compare 对比大师原生支持真正的<b>零写注册表便携模式（Portable Mode）</b>，非常适合装入 U 盘、离线内网环境、受限办公电脑或随项目工具链一起分发：</p>
+<ul>
+<li><b>如何启用：</b>在 <code>Compare.exe</code> 所在的同一程序目录下，放置一个名为 <code>portable.flag</code> 的空白文件（或直接放置 <code>Compare.ini</code>）。官方发布的绿色压缩包 <code>Portable_x64.zip</code> 已内置该标记，解压即可直接使用。</li>
+<li><b>完全隔离存储：</b>启用便携模式后，所有软件偏好、界面语言、自定义快捷键、窗口布局、会话默认模板与已保存会话均统一保存在程序目录的 <code>Compare.ini</code> 中，<b>全程零写入 Windows <code>HKCU</code> 注册表</b>，也不在系统用户目录下散落配置残留。</li>
+<li><b>查看状态与定位配置目录：</b>打开 <b>设置 → 工具集成 → 运行与存储模式</b>，即可实时确认当前处于“便携模式”还是“标准安装模式”，查看实际生效的配置文件路径，并点击按钮直接打开配置所在文件夹进行备份或迁移。</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>便携目录权限提醒：</b>如果将绿色便携版放在 <code>C:\Program Files\</code> 等需要管理员权限才能写入的受保护目录中，<code>Compare.ini</code> 可能无法正常保存修改。建议将便携版解压至普通用户可写目录（如 <code>D:\Tools\Compare\</code> 或移动存储设备）。
+</td></tr></table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://quick_start">快速上手</a></li>
+<li><a href="topic://workspace_tabs">多标签页、分屏与子会话导航</a></li>
+<li><a href="topic://session_rules">会话规则与格式选项</a></li>
+<li><a href="topic://global_settings">全局设置</a></li>
+<li><a href="topic://tool_integration">外部工具集成</a></li>
+</ul>
+</div>

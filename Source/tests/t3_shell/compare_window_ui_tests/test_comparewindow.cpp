@@ -2465,10 +2465,44 @@ void WindowTests::splitViewAndUiSurfaceAudit()
     QVERIFY(!window.isSplitViewActive());
     QCOMPARE(tabs->count(), 2);
 
-    // Re-split and verify showWorkbench() clears split safely
-    QVERIFY(window.toggleSplitSession());
+    // Re-split and verify Bug 6a: printActivePage targets focused secondary pane in split view
+    window.launchWorkflow(QStringLiteral("table"));
+    QCoreApplication::processEvents();
+    QVERIFY(window.toggleSplitSession(0)); // primary=table, secondary=text
     QCoreApplication::processEvents();
     QVERIFY(window.isSplitViewActive());
+    // Promote text so primary=text and secondary=table (whose printPreview updates its statusLabel without modal dialogs)
+    promoteBtn->click();
+    QCoreApplication::processEvents();
+    QWidget* secHost = window.findChild<QWidget*>(QStringLiteral("splitSecondaryHost"));
+    QVERIFY(secHost != nullptr);
+    QLineEdit* secTableInput = nullptr;
+    for (QLineEdit* ed : secHost->findChildren<QLineEdit*>()) {
+        if (ed->isVisible() && ed->isEnabled()) {
+            secTableInput = ed;
+            break;
+        }
+    }
+    QVERIFY(secTableInput != nullptr);
+    QLabel* secStatus = nullptr;
+    for (QLabel* lbl : secHost->findChildren<QLabel*>()) {
+        if (lbl->property("statusRole").toBool()) {
+            secStatus = lbl;
+            break;
+        }
+    }
+    QVERIFY(secStatus != nullptr);
+    window.activateWindow();
+    QApplication::setActiveWindow(&window);
+    secTableInput->setFocus(Qt::OtherFocusReason);
+    QCoreApplication::processEvents();
+    QVERIFY(QApplication::focusWidget() == secTableInput);
+    QVERIFY(QMetaObject::invokeMethod(&window, "printActivePage", Qt::DirectConnection, Q_ARG(bool, false)));
+    QCoreApplication::processEvents();
+    QVERIFY2(secStatus->text().contains(QString::fromUtf8("请先完成表格比较再进行打印预览")),
+             qPrintable(secStatus->text()));
+
+    // Verify showWorkbench() clears split safely
     window.showWorkbench();
     QCoreApplication::processEvents();
     QVERIFY(!window.isSplitViewActive());

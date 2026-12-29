@@ -1,5 +1,6 @@
 #include "binarypatch.h"
 #include "binarypatch_internal.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -17,10 +18,6 @@ using binpatch_detail::kSha256PrecheckLimit;
 using binpatch_detail::kMaxPatchChunks;
 using binpatch_detail::kMaxPatchOps;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 } // namespace
 
@@ -175,7 +172,7 @@ struct StreamWindow {
         if (want <= 0) return true;
         const QByteArray chunk = file.read(want);
         if (chunk.size() != want) {
-            if (error) *error = text("读取二进制文件内容时发生截断或 I/O 错误。");
+            if (error) *error = i18n::tr("读取二进制文件内容时发生截断或 I/O 错误。");
             return false;
         }
         buf.append(chunk);
@@ -252,11 +249,11 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
     StreamWindow winA;
     StreamWindow winB;
     if (!winA.open(leftPath)) {
-        res.error = text("无法打开左侧二进制文件：") + winA.file.errorString();
+        res.error = i18n::tr("无法打开左侧二进制文件：") + winA.file.errorString();
         return res;
     }
     if (!winB.open(rightPath)) {
-        res.error = text("无法打开右侧二进制文件：") + winB.file.errorString();
+        res.error = i18n::tr("无法打开右侧二进制文件：") + winB.file.errorString();
         return res;
     }
 
@@ -271,7 +268,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
     while (!winA.atEnd() || !winB.atEnd()) {
         if (shouldCancel && shouldCancel()) {
             res.canceled = true;
-            res.error = text("生成二进制补丁已取消。");
+            res.error = i18n::tr("生成二进制补丁已取消。");
             return res;
         }
         if (!winA.ensure(kResyncWindowBytes, &ioErr) || !winB.ensure(kResyncWindowBytes, &ioErr)) {
@@ -287,7 +284,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
             if (!appendDiffChunkAndOp(&res.patch.chunks, &res.patch.ops,
                                       winA.logicalOffset(), winB.logicalOffset(),
                                       QByteArray(), tailB, &payloadTotal, maxPayload)) {
-                res.error = text("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
+                res.error = i18n::tr("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
                                 .arg(maxPayload / (1024ull * 1024ull));
                 return res;
             }
@@ -300,7 +297,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
             if (!appendDiffChunkAndOp(&res.patch.chunks, &res.patch.ops,
                                       winA.logicalOffset(), winB.logicalOffset(),
                                       tailA, QByteArray(), &payloadTotal, maxPayload)) {
-                res.error = text("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
+                res.error = i18n::tr("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
                                 .arg(maxPayload / (1024ull * 1024ull));
                 return res;
             }
@@ -320,7 +317,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
         if (matchLen > 0) {
             if (!appendCopyOp(&res.patch.ops, winA.logicalOffset(), winB.logicalOffset(),
                               static_cast<quint64>(matchLen))) {
-                res.error = text("二进制补丁操作数量超出上限。");
+                res.error = i18n::tr("二进制补丁操作数量超出上限。");
                 return res;
             }
             winA.advance(matchLen);
@@ -351,7 +348,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
                                           QByteArray(pA, static_cast<int>(runLen)),
                                           QByteArray(pB, static_cast<int>(runLen)),
                                           &payloadTotal, maxPayload)) {
-                    res.error = text("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
+                    res.error = i18n::tr("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
                                     .arg(maxPayload / (1024ull * 1024ull));
                     return res;
                 }
@@ -370,7 +367,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
                                       QByteArray(pA, skipA),
                                       QByteArray(pB, skipB),
                                       &payloadTotal, maxPayload)) {
-                res.error = text("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
+                res.error = i18n::tr("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
                                 .arg(maxPayload / (1024ull * 1024ull));
                 return res;
             }
@@ -386,7 +383,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
                                   QByteArray(pA, static_cast<int>(step)),
                                   QByteArray(pB, static_cast<int>(step)),
                                   &payloadTotal, maxPayload)) {
-            res.error = text("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
+            res.error = i18n::tr("二进制差异体积超出补丁上限（%1 MiB）或差异段过多。")
                             .arg(maxPayload / (1024ull * 1024ull));
             return res;
         }
@@ -400,7 +397,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
     res.patch.sourceSha256 = binpatch_detail::computeFileSha256(leftPath, shouldCancel, &shaCanceled, &shaErr);
     if (shaCanceled) {
         res.canceled = true;
-        res.error = text("生成二进制补丁已取消。");
+        res.error = i18n::tr("生成二进制补丁已取消。");
         return res;
     }
     if (!shaErr.isEmpty()) {
@@ -410,7 +407,7 @@ BuildPatchResult buildBinaryPatch(const QString& leftPath,
     res.patch.targetSha256 = binpatch_detail::computeFileSha256(rightPath, shouldCancel, &shaCanceled, &shaErr);
     if (shaCanceled) {
         res.canceled = true;
-        res.error = text("生成二进制补丁已取消。");
+        res.error = i18n::tr("生成二进制补丁已取消。");
         return res;
     }
     if (!shaErr.isEmpty()) {

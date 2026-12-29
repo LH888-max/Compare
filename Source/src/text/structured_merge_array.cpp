@@ -1,4 +1,5 @@
 #include "structured_merge_internal.h"
+#include "i18n.h"
 
 #include <QHash>
 #include <QSet>
@@ -178,7 +179,7 @@ MergeNode makeArraySliceNode(const QVector<Node>& baseItems,
     mn.baseSummary = formatItemsSummary(baseItems);
     mn.leftSummary = formatItemsSummary(leftItems);
     mn.rightSummary = formatItemsSummary(rightItems);
-    mn.displayType = zh("数组区间");
+    mn.displayType = i18n::tr("数组区间");
 
     const bool lrEq = itemSliceEqual(leftItems, rightItems, opts);
     const bool blEq = hasBaseDoc && itemSliceEqual(baseItems, leftItems, opts);
@@ -215,11 +216,11 @@ MergeNode makeArraySliceNode(const QVector<Node>& baseItems,
     mn.mergedSummary = mn.leftSummary;
     mn.ownChange = true;
     if (baseItems.isEmpty()) {
-        mn.conflictReason = zh("左右双方在相同数组位置各自新增了不同元素");
+        mn.conflictReason = i18n::tr("左右双方在相同数组位置各自新增了不同元素");
     } else if (leftItems.isEmpty() || rightItems.isEmpty()) {
-        mn.conflictReason = zh("一侧删除了数组元素，另一侧修改了同一区间");
+        mn.conflictReason = i18n::tr("一侧删除了数组元素，另一侧修改了同一区间");
     } else {
-        mn.conflictReason = zh("左右双方均修改了同一数组区间");
+        mn.conflictReason = i18n::tr("左右双方均修改了同一数组区间");
     }
     return mn;
 }
@@ -239,7 +240,7 @@ MergeNode mergeKeyedArray(const Node* base,
     out.path = path;
     out.isContainer = true;
     out.containerKind = Node::Array;
-    out.displayType = isMultiDocRoot ? zh("YAML 文档流") : zh("对象数组");
+    out.displayType = isMultiDocRoot ? i18n::tr("YAML 文档流") : i18n::tr("对象数组");
     out.hasBase = (base != nullptr);
     out.hasLeft = (left != nullptr);
     out.hasRight = (right != nullptr);
@@ -273,7 +274,7 @@ MergeNode mergeKeyedArray(const Node* base,
         const Node* lNode = lMap.value(itemKey, nullptr);
         const Node* rNode = rMap.value(itemKey, nullptr);
         const QString childKey = isMultiDocRoot
-            ? zh("文档 %1 · %2").arg(i + 1).arg(itemKey)
+            ? i18n::tr("文档 %1 · %2").arg(i + 1).arg(itemKey)
             : QStringLiteral("[%1=%2]").arg(keyField, itemKey);
         const QString childPath = isMultiDocRoot
             ? QStringLiteral("$[doc:%1]").arg(itemKey)
@@ -303,7 +304,7 @@ QString extractObjectMatchKey(const Node& node, const QString& fieldName, bool m
 
 QString formatItemsSummary(const QVector<Node>& items)
 {
-    if (items.isEmpty()) return zh("（已删除 / 空）");
+    if (items.isEmpty()) return i18n::tr("（已删除 / 空）");
     if (items.size() == 1) return formatNodeSummary(items.first());
     QStringList parts;
     const int limit = qMin(items.size(), 3);
@@ -311,7 +312,7 @@ QString formatItemsSummary(const QVector<Node>& items)
         parts.append(formatNodeSummary(items.at(i)));
     }
     QString s = parts.join(QStringLiteral(", "));
-    if (items.size() > limit) s += zh(" 等 %1 项").arg(items.size());
+    if (items.size() > limit) s += i18n::tr(" 等 %1 项").arg(items.size());
     return s;
 }
 
@@ -336,7 +337,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
     out.path = path;
     out.isContainer = true;
     out.containerKind = Node::Array;
-    out.displayType = isMultiDocRoot ? zh("YAML 文档流") : zh("数组");
+    out.displayType = isMultiDocRoot ? i18n::tr("YAML 文档流") : i18n::tr("数组");
     out.hasBase = (base != nullptr);
     out.hasLeft = (left != nullptr);
     out.hasRight = (right != nullptr);
@@ -356,7 +357,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
         for (int i = 0; i < maxN; ++i) {
             const Node* lItem = (i < lArr.size()) ? &lArr.at(i) : nullptr;
             const Node* rItem = (i < rArr.size()) ? &rArr.at(i) : nullptr;
-            const QString ck = isMultiDocRoot ? zh("文档 %1").arg(i + 1) : QStringLiteral("[%1]").arg(i);
+            const QString ck = isMultiDocRoot ? i18n::tr("文档 %1").arg(i + 1) : QStringLiteral("[%1]").arg(i);
             const QString cp = formatJsonPathIndex(path, i);
             out.children.append(mergeNodeThreeWay(nullptr, lItem, rItem, ck, cp, opts, false, false));
         }
@@ -403,7 +404,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
 
         // If 1:1:1 object/element replacement, recurse into field-level 3-way merge!
         if (lenB == 1 && lenL == 1 && lenR == 1) {
-            const QString ck = isMultiDocRoot ? zh("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
+            const QString ck = isMultiDocRoot ? i18n::tr("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
             const QString cp = formatJsonPathIndex(path, outSeq);
             out.children.append(mergeNodeThreeWay(&bArr.at(curB), &lArr.at(curL), &rArr.at(curR),
                                                   ck, cp, opts, true, false));
@@ -421,7 +422,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
         if (blEq && !brEq && lenB == 0) {
             // Pure right insertion
             for (int i = 0; i < rs.size(); ++i) {
-                const QString ck = isMultiDocRoot ? zh("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
+                const QString ck = isMultiDocRoot ? i18n::tr("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
                 const QString cp = formatJsonPathIndex(path, outSeq);
                 out.children.append(mergeNodeThreeWay(nullptr, nullptr, &rs.at(i), ck, cp, opts, true, false));
                 ++outSeq;
@@ -431,7 +432,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
         if (brEq && !blEq && lenB == 0) {
             // Pure left insertion
             for (int i = 0; i < ls.size(); ++i) {
-                const QString ck = isMultiDocRoot ? zh("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
+                const QString ck = isMultiDocRoot ? i18n::tr("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
                 const QString cp = formatJsonPathIndex(path, outSeq);
                 out.children.append(mergeNodeThreeWay(nullptr, &ls.at(i), nullptr, ck, cp, opts, true, false));
                 ++outSeq;
@@ -440,7 +441,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
         }
         if (lrEq && lenB == 0) {
             for (int i = 0; i < ls.size(); ++i) {
-                const QString ck = isMultiDocRoot ? zh("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
+                const QString ck = isMultiDocRoot ? i18n::tr("文档 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
                 const QString cp = formatJsonPathIndex(path, outSeq);
                 out.children.append(mergeNodeThreeWay(nullptr, &ls.at(i), &rs.at(i), ck, cp, opts, true, false));
                 ++outSeq;
@@ -448,7 +449,7 @@ MergeNode mergeArrayThreeWay(const Node* base,
             return;
         }
 
-        const QString ck = isMultiDocRoot ? zh("文档区间 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
+        const QString ck = isMultiDocRoot ? i18n::tr("文档区间 %1").arg(outSeq + 1) : QStringLiteral("[%1]").arg(outSeq);
         const QString cp = formatJsonPathIndex(path, outSeq);
         out.children.append(makeArraySliceNode(bs, ls, rs, ck, cp, opts, true));
         ++outSeq;

@@ -6,6 +6,7 @@
 #include "folderresultmodel.h"
 #include "formatutils.h"
 #include "textcomparer.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -31,21 +32,17 @@ constexpr int kPreviewMaxLines = 200;
 constexpr int kBinaryHexPreviewBytes = 1024;
 constexpr int kPreviewDebounceMs = 120;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString formatBinaryHexPreview(const QString& path, qint64 totalSize)
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        return text("无法读取二进制文件预览。");
+        return i18n::tr("无法读取二进制文件预览。");
     }
     const QByteArray sample = f.read(kBinaryHexPreviewBytes);
     QString out;
     out.reserve(sample.size() * 5 + 128);
-    out.append(text("二进制文件（大小 %1，展示前 %2 字节）\n\n")
+    out.append(i18n::tr("二进制文件（大小 %1，展示前 %2 字节）\n\n")
                    .arg(formatutils::formatBytes(totalSize, formatutils::ByteUnitStyle::Short))
                    .arg(sample.size()));
     for (int offset = 0; offset < sample.size(); offset += 16) {
@@ -68,7 +65,7 @@ QString formatBinaryHexPreview(const QString& path, qint64 totalSize)
         out.append(QStringLiteral("|\n"));
     }
     if (totalSize > sample.size()) {
-        out.append(text("\n…（已截断，请点击“完整打开”进入二进制比较视图）"));
+        out.append(i18n::tr("\n…（已截断，请点击“完整打开”进入二进制比较视图）"));
     }
     return out;
 }
@@ -97,10 +94,10 @@ PreviewPayload buildEntryPreview(const foldercompare::FolderEntry& entry,
     out.canOpenFull = !entry.isDirectory && (!entry.leftPath.isEmpty() || !entry.rightPath.isEmpty());
 
     if (leftVirt || rightVirt) {
-        out.badge = text("虚拟条目");
-        out.summary = text("压缩包内部或目录快照条目，请双击或点击“完整打开”查看完整差异。");
-        out.leftText = entry.leftPath.isEmpty() ? text("左侧不存在") : entry.leftPath;
-        out.rightText = entry.rightPath.isEmpty() ? text("右侧不存在") : entry.rightPath;
+        out.badge = i18n::tr("虚拟条目");
+        out.summary = i18n::tr("压缩包内部或目录快照条目，请双击或点击“完整打开”查看完整差异。");
+        out.leftText = entry.leftPath.isEmpty() ? i18n::tr("左侧不存在") : entry.leftPath;
+        out.rightText = entry.rightPath.isEmpty() ? i18n::tr("右侧不存在") : entry.rightPath;
         return out;
     }
 
@@ -127,14 +124,14 @@ PreviewPayload buildEntryPreview(const foldercompare::FolderEntry& entry,
                                const QString& path,
                                qint64 size,
                                const contentpipeline::ExtractedContent& ext) -> QString {
-        if (!exists) return text("（此侧不存在该文件）");
-        if (!ext.ok) return text("预览加载失败：") + ext.error;
+        if (!exists) return i18n::tr("（此侧不存在该文件）");
+        if (!ext.ok) return i18n::tr("预览加载失败：") + ext.error;
         if (ext.kind == contentpipeline::ContentKind::Binary) {
             return formatBinaryHexPreview(path, size);
         }
         QString txt = ext.text;
         if (ext.truncated) {
-            txt.append(text("\n…（快速预览仅显示前 %1 行 / 128 KiB，点击“完整打开”查看全部）")
+            txt.append(i18n::tr("\n…（快速预览仅显示前 %1 行 / 128 KiB，点击“完整打开”查看全部）")
                            .arg(kPreviewMaxLines));
         }
         return txt;
@@ -143,7 +140,7 @@ PreviewPayload buildEntryPreview(const foldercompare::FolderEntry& entry,
     out.leftText = formatSide(hasLeft, entry.leftPath, entry.leftSize, leftExt);
     out.rightText = formatSide(hasRight, entry.rightPath, entry.rightSize, rightExt);
     out.badge = !leftExt.formatBadge.isEmpty() ? leftExt.formatBadge : rightExt.formatBadge;
-    if (out.badge.isEmpty()) out.badge = text("预览");
+    if (out.badge.isEmpty()) out.badge = i18n::tr("预览");
 
     const bool bothText = hasLeft && hasRight && leftExt.ok && rightExt.ok
         && leftExt.kind != contentpipeline::ContentKind::Binary
@@ -166,11 +163,11 @@ PreviewPayload buildEntryPreview(const foldercompare::FolderEntry& entry,
                 if (d.lineB > 0) out.rightDiffLines.insert(static_cast<int>(d.lineB) - 1);
             }
             if (diffRes.equal) {
-                out.summary = text("预览范围内内容一致");
+                out.summary = i18n::tr("预览范围内内容一致");
             } else {
-                out.summary = text("预览范围内发现 %1 处差异%2")
+                out.summary = i18n::tr("预览范围内发现 %1 处差异%2")
                     .arg(diffRes.progress.differencesFound)
-                    .arg(diffRes.maxDifferencesReached ? text("+") : QString());
+                    .arg(diffRes.maxDifferencesReached ? i18n::tr("+") : QString());
             }
         }
     }
@@ -188,10 +185,10 @@ PreviewPayload buildEntryPreview(const foldercompare::FolderEntry& entry,
 
 FolderQuickPreviewPane::FolderQuickPreviewPane(QWidget* parent)
     : QWidget(parent),
-      titleLabel_(new QLabel(text("快速预览"), this)),
+      titleLabel_(new QLabel(i18n::tr("快速预览"), this)),
       badgeLabel_(new QLabel(this)),
-      summaryLabel_(new QLabel(text("选择文件条目以查看内容预览"), this)),
-      openFullButton_(new QPushButton(text("完整打开"), this)),
+      summaryLabel_(new QLabel(i18n::tr("选择文件条目以查看内容预览"), this)),
+      openFullButton_(new QPushButton(i18n::tr("完整打开"), this)),
       closeButton_(new QToolButton(this)),
       viewSplitter_(new QSplitter(Qt::Horizontal, this)),
       leftEdit_(new QPlainTextEdit(this)),
@@ -214,7 +211,7 @@ FolderQuickPreviewPane::FolderQuickPreviewPane(QWidget* parent)
     closeButton_->setObjectName(QStringLiteral("folderQuickPreviewClose"));
     closeButton_->setAutoRaise(true);
     closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
-    closeButton_->setToolTip(text("收起快速预览栏"));
+    closeButton_->setToolTip(i18n::tr("收起快速预览栏"));
 
     auto* headerLayout = new QHBoxLayout;
     headerLayout->setContentsMargins(8, 4, 8, 4);
@@ -231,7 +228,7 @@ FolderQuickPreviewPane::FolderQuickPreviewPane(QWidget* parent)
         edit->setReadOnly(true);
         edit->setLineWrapMode(QPlainTextEdit::NoWrap);
         edit->setFont(apptheme::monoFont(9));
-        edit->setPlaceholderText(text("未选中文件"));
+        edit->setPlaceholderText(i18n::tr("未选中文件"));
     }
 
     viewSplitter_->setChildrenCollapsible(false);
@@ -325,9 +322,9 @@ void FolderQuickPreviewPane::previewDirectory(const QString& dirRel,
 
     const int changed = summary.diffCount + summary.leftOnlyCount + summary.rightOnlyCount
         + summary.leftNewerCount + summary.rightNewerCount + summary.readErrorCount;
-    titleLabel_->setText(dirRel.isEmpty() ? text("目录汇总") : dirRel);
-    badgeLabel_->setText(text("[目录]"));
-    summaryLabel_->setText(text("左 %1 项 / 右 %2 项 · 差异 %3 项")
+    titleLabel_->setText(dirRel.isEmpty() ? i18n::tr("目录汇总") : dirRel);
+    badgeLabel_->setText(i18n::tr("[目录]"));
+    summaryLabel_->setText(i18n::tr("左 %1 项 / 右 %2 项 · 差异 %3 项")
                                .arg(summary.leftFileCount)
                                .arg(summary.rightFileCount)
                                .arg(changed));
@@ -336,12 +333,12 @@ void FolderQuickPreviewPane::previewDirectory(const QString& dirRel,
     lastRightDiffLines_.clear();
     leftEdit_->setExtraSelections({});
     rightEdit_->setExtraSelections({});
-    leftEdit_->setPlainText(text("左侧目录：%1\n文件数：%2\n总大小：%3")
+    leftEdit_->setPlainText(i18n::tr("左侧目录：%1\n文件数：%2\n总大小：%3")
                                 .arg(dirRel)
                                 .arg(summary.leftFileCount)
                                 .arg(formatutils::formatBytes(summary.leftFileCount > 0 ? summary.leftTotalBytes : 0,
                                                               formatutils::ByteUnitStyle::Short)));
-    rightEdit_->setPlainText(text("右侧目录：%1\n文件数：%2\n总大小：%3")
+    rightEdit_->setPlainText(i18n::tr("右侧目录：%1\n文件数：%2\n总大小：%3")
                                  .arg(dirRel)
                                  .arg(summary.rightFileCount)
                                  .arg(formatutils::formatBytes(summary.rightFileCount > 0 ? summary.rightTotalBytes : 0,
@@ -354,9 +351,9 @@ void FolderQuickPreviewPane::clearPreview(const QString& hint)
     debounceTimer_->stop();
     pending_.valid = false;
     if (taskHost_ && taskHost_->isRunning()) taskHost_->requestCancel();
-    titleLabel_->setText(text("快速预览"));
+    titleLabel_->setText(i18n::tr("快速预览"));
     badgeLabel_->clear();
-    summaryLabel_->setText(hint.isEmpty() ? text("选择文件条目以查看内容预览") : hint);
+    summaryLabel_->setText(hint.isEmpty() ? i18n::tr("选择文件条目以查看内容预览") : hint);
     openFullButton_->setEnabled(false);
     lastLeftDiffLines_.clear();
     lastRightDiffLines_.clear();
@@ -389,8 +386,8 @@ void FolderQuickPreviewPane::runPendingPreview()
     const foldercompare::FolderEntry entry = pending_.entry;
     const foldercompare::FolderCompareOptions opts = pending_.options;
     titleLabel_->setText(entry.relativePath);
-    badgeLabel_->setText(text("[加载中…]"));
-    summaryLabel_->setText(text("正在后台提取预览内容…"));
+    badgeLabel_->setText(i18n::tr("[加载中…]"));
+    summaryLabel_->setText(i18n::tr("正在后台提取预览内容…"));
     openFullButton_->setEnabled(false);
 
     auto payloadBox = std::make_shared<PreviewPayload>();

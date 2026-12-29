@@ -2,6 +2,7 @@
 #include "document_extractor.h"
 #include "document_extractor_pdf_layout.h"
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QFileInfo>
@@ -24,7 +25,6 @@ constexpr int kMaxExtractedChars = 32 * 1024 * 1024;
 constexpr int kMaxPageFragments = 200000;
 constexpr int kMaxTotalFragments = 500000;
 
-QString text(const char* value) { return QString::fromUtf8(value); }
 
 QByteArray inflatePdfStreamImpl(const QByteArray& compressed, bool rawDeflate)
 {
@@ -469,20 +469,20 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
 {
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile()) {
-        if (error) *error = text("无法打开 PDF 文件：") + path;
+        if (error) *error = i18n::tr("无法打开 PDF 文件：") + path;
         return false;
     }
     if (fi.size() > kMaxDocFileBytes) {
-        if (error) *error = text("PDF 文件超过 32 MiB 纯文本提取安全上限。");
+        if (error) *error = i18n::tr("PDF 文件超过 32 MiB 纯文本提取安全上限。");
         return false;
     }
     QByteArray bytes;
     if (!atomicwriter::readBoundedFile(path, kMaxDocFileBytes, &bytes, error)) {
-        if (error && error->isEmpty()) *error = text("无法打开 PDF 文件：") + path;
+        if (error && error->isEmpty()) *error = i18n::tr("无法打开 PDF 文件：") + path;
         return false;
     }
     if (!bytes.startsWith("%PDF-")) {
-        if (error) *error = text("不是有效的 PDF 文件头：") + path;
+        if (error) *error = i18n::tr("不是有效的 PDF 文件头：") + path;
         return false;
     }
 
@@ -490,7 +490,7 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
     static const QRegularExpression encryptRe(QStringLiteral("/Encrypt\\s+(\\d+\\s+\\d+\\s+R|<<)"));
     if (encryptRe.match(QString::fromLatin1(bytes.right(qMin(bytes.size(), 16384)))).hasMatch()
         || encryptRe.match(QString::fromLatin1(bytes.left(qMin(bytes.size(), 16384)))).hasMatch()) {
-        if (error) *error = text("PDF 文档已加密，暂不支持提取文本对比。");
+        if (error) *error = i18n::tr("PDF 文档已加密，暂不支持提取文本对比。");
         return false;
     }
 
@@ -830,7 +830,7 @@ bool extractPdfText(const QString& path, QString* textOut, QString* error)
                                   fallbackCMap, &remainingFragmentBudget, &out);
     }
     if (out.trimmed().isEmpty()) {
-        if (error) *error = text("PDF 文档未能提取到可比较的文本（可能为纯扫描图像或受保护文档）。");
+        if (error) *error = i18n::tr("PDF 文档未能提取到可比较的文本（可能为纯扫描图像或受保护文档）。");
         return false;
     }
     *textOut = out;

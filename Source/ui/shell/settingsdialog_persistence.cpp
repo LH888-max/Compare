@@ -2,6 +2,7 @@
 
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
+#include "i18n.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "settingsstore.h"
@@ -27,14 +28,6 @@
 #include <QTableWidgetItem>
 #include <QTextDocument>
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 const QVector<apptheme::DiffColorRole>& SettingsDialog::orderedDiffRoles()
 {
@@ -56,7 +49,7 @@ void SettingsDialog::ensureFontFamiliesLoaded()
     const QString currentFam = monoFamilyCombo_->currentData().toString();
     const QSignalBlocker blocker(monoFamilyCombo_);
     monoFamilyCombo_->clear();
-    monoFamilyCombo_->addItem(text("自动推荐（Cascadia Mono 优先）"), QString());
+    monoFamilyCombo_->addItem(i18n::tr("自动推荐（Cascadia Mono 优先）"), QString());
     const QStringList allFamilies = QFontDatabase::families();
     const QStringList preferred = {
         QStringLiteral("Cascadia Mono"),
@@ -117,8 +110,14 @@ void SettingsDialog::saveAppearanceSettings()
     if (accentCombo_) {
         apptheme::setAccentMode(apptheme::parseAccentMode(accentCombo_->currentData().toString()));
     }
+    if (languageCombo_) {
+        settingsstore::writeLanguage(languageCombo_->currentData().toString());
+    }
     if (smoothScrollCheck_) {
         apptheme::setSmoothScrolling(smoothScrollCheck_->isChecked());
+    }
+    if (classicMenuCheck_) {
+        apptheme::setClassicMenu(classicMenuCheck_->isChecked());
     }
     if (startupCombo_) {
         apptheme::setStartupPage(startupCombo_->currentData().toString());
@@ -176,12 +175,12 @@ void SettingsDialog::refreshSessionDefaultsTable()
         anyCustom = anyCustom || custom;
         defaultsTable_->setItem(row, 0, new QTableWidgetItem(sessiondefaults::workflowDisplayName(wfId)));
         defaultsTable_->setItem(row, 1, new QTableWidgetItem(
-            custom ? text("已自定义（%1 项规则）").arg(sessiondefaults::customizedFieldCount(wfId))
-                   : text("出厂默认")));
+            custom ? i18n::tr("已自定义（%1 项规则）").arg(sessiondefaults::customizedFieldCount(wfId))
+                   : i18n::tr("出厂默认")));
         auto* btnWrap = new QWidget(defaultsTable_);
         auto* btnLay = new QHBoxLayout(btnWrap);
         btnLay->setContentsMargins(6, 4, 6, 4);
-        auto* btn = new QPushButton(text("恢复默认"), btnWrap);
+        auto* btn = new QPushButton(i18n::tr("恢复默认"), btnWrap);
         btn->setObjectName(QStringLiteral("clearDefault_") + wfId);
         btn->setProperty("compactAction", true);
         btn->setEnabled(custom);
@@ -227,7 +226,7 @@ void SettingsDialog::checkShortcutConflicts()
     if (conflicts.isEmpty()) {
         shortcutConflictLabel_->setVisible(false);
     } else {
-        shortcutConflictLabel_->setText(text("检测到快捷键冲突：%1（请调整后再保存）").arg(conflicts.join(QStringLiteral("、"))));
+        shortcutConflictLabel_->setText(i18n::tr("检测到快捷键冲突：%1（请调整后再保存）").arg(conflicts.join(QStringLiteral("、"))));
         shortcutConflictLabel_->setVisible(true);
     }
 }
@@ -243,7 +242,7 @@ void SettingsDialog::openPalettePicker(int index)
     const bool dark = previewPaletteDark();
     QVector<QColor>& bucket = dark ? pendingDiffColorsDark_ : pendingDiffColorsLight_;
     if (index < 0 || index >= bucket.size()) return;
-    const QColor picked = QColorDialog::getColor(bucket.at(index), this, text("选择差异高亮色"));
+    const QColor picked = QColorDialog::getColor(bucket.at(index), this, i18n::tr("选择差异高亮色"));
     if (picked.isValid()) {
         bucket[index] = picked;
         if (dark) paletteDirtyDark_ = true;
@@ -310,7 +309,9 @@ void SettingsDialog::reloadFromPreferences()
 {
     if (themeCombo_) { const int idx = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode())); themeCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (accentCombo_) { const int idx = accentCombo_->findData(apptheme::accentModeKey(apptheme::currentAccentMode())); accentCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
+    if (languageCombo_) { const int idx = languageCombo_->findData(settingsstore::readLanguage()); languageCombo_->setCurrentIndex(idx >= 0 ? idx : 1); }
     if (smoothScrollCheck_) smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
+    if (classicMenuCheck_) classicMenuCheck_->setChecked(apptheme::classicMenu());
     if (startupCombo_) { const int idx = startupCombo_->findData(apptheme::startupPage()); startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (singleInstanceCheck_) singleInstanceCheck_->setChecked(apptheme::singleInstance());
     if (monoFamilyCombo_) {
@@ -354,19 +355,22 @@ void SettingsDialog::accept()
 {
     checkShortcutConflicts();
     if (shortcutConflictLabel_ && shortcutConflictLabel_->isVisible()) {
-        QMessageBox::warning(this, text("快捷键冲突"), shortcutConflictLabel_->text());
+        QMessageBox::warning(this, i18n::tr("快捷键冲突"), shortcutConflictLabel_->text());
         return;
     }
     const apptheme::Mode prevMode = apptheme::currentMode();
     const apptheme::AccentMode prevAccent = apptheme::currentAccentMode();
     const QString prevFontFam = apptheme::monoFontFamily();
     const int prevFontSize = apptheme::monoFontSize();
+    const QString prevEffectiveLang = i18n::activeLanguage();
     {
         const settingsstore::BatchWriteScope batch;
         saveAppearanceSettings();
         saveFormatSettings();
         savePaletteAndShortcuts();
     }
+    const bool languageChanged = languageCombo_
+        && (i18n::resolveEffectiveLanguage(languageCombo_->currentData().toString()) != prevEffectiveLang);
     auto& bus = PreferencesBus::instance();
     bus.notifyFormatsChanged();
     if (apptheme::currentMode() != prevMode || apptheme::currentAccentMode() != prevAccent) {
@@ -380,4 +384,7 @@ void SettingsDialog::accept()
     }
     bus.notifyShortcutsChanged();
     QDialog::accept();
+    if (languageChanged) {
+        emit languageRestartRequested();
+    }
 }

@@ -1,5 +1,7 @@
 #include "externalconverterdialog.h"
 #include "asynctaskhost.h"
+#include "preferencesbus.h"
+#include "i18n.h"
 
 #include <QFileDialog>
 #include <memory>
@@ -13,15 +15,13 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
-namespace {
-inline QString trUtf8(const char* s) { return QString::fromUtf8(s); }
-}
-
 ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("externalConverterDialog"));
-    setWindowTitle(trUtf8("外部文件转换器"));
+    setWindowTitle(i18n::tr("外部文件转换器"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("text_compare"), QStringLiteral("converters"));
+    setWindowModality(Qt::WindowModal);
     resize(820, 460);
     taskHost_ = new comparetask::AsyncTaskHost(this);
 
@@ -30,7 +30,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     root->setSpacing(10);
 
     auto* hint = new QLabel(
-        trUtf8("按文件掩码调用外部命令行程序，将任意格式预处理为纯文本后再比较（只读）。\n"
+        i18n::tr("按文件掩码调用外部命令行程序，将任意格式预处理为纯文本后再比较（只读）。\n"
                "直接调用程序时可使用 %s（源文件）与可选 %t（临时输出文件）；"
                "若调用 PowerShell 等脚本解释器，请使用环境变量 $env:COMPARE_INPUT_FILE 与 $env:COMPARE_OUTPUT_FILE 避免文件名注入。"),
         this);
@@ -40,12 +40,12 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
 
     auto* toolRow = new QHBoxLayout;
     toolRow->setSpacing(6);
-    auto* addBtn = new QPushButton(trUtf8("新增转换器"), this);
+    auto* addBtn = new QPushButton(i18n::tr("新增转换器"), this);
     addBtn->setObjectName(QStringLiteral("extConvAddButton"));
-    auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
-    testBtn_ = new QPushButton(trUtf8("测试所选规则..."), this);
+    auto* delBtn = new QPushButton(i18n::tr("删除所选"), this);
+    testBtn_ = new QPushButton(i18n::tr("测试所选规则..."), this);
     auto* testBtn = testBtn_;
-    auto* presetBtn = new QPushButton(trUtf8("示例模板"), this);
+    auto* presetBtn = new QPushButton(i18n::tr("示例模板"), this);
     presetBtn->setProperty("menuButton", true);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : externalconverter::samplePresets()) {
@@ -66,7 +66,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     table_ = new QTableWidget(0, 5, this);
     table_->setObjectName(QStringLiteral("extConvTable"));
     table_->setHorizontalHeaderLabels(
-        {trUtf8("启用"), trUtf8("名称"), trUtf8("文件掩码"), trUtf8("转换命令行"), trUtf8("超时(秒)")});
+        {i18n::tr("启用"), i18n::tr("名称"), i18n::tr("文件掩码"), i18n::tr("转换命令行"), i18n::tr("超时(秒)")});
     table_->verticalHeader()->setVisible(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -78,14 +78,14 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     table_->setColumnWidth(2, 130);
     root->addWidget(table_, 1);
 
-    statusLabel_ = new QLabel(trUtf8("提示：修改保存后，重新比较匹配的文件即可生效。"), this);
+    statusLabel_ = new QLabel(i18n::tr("提示：修改保存后，重新比较匹配的文件即可生效。"), this);
     statusLabel_->setWordWrap(true);
     root->addWidget(statusLabel_);
 
     auto* btnRow = new QHBoxLayout;
     btnRow->addStretch();
-    auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
-    auto* okBtn = new QPushButton(trUtf8("保存"), this);
+    auto* cancelBtn = new QPushButton(i18n::tr("取消"), this);
+    auto* okBtn = new QPushButton(i18n::tr("保存"), this);
     okBtn->setObjectName(QStringLiteral("extConvSaveButton"));
     okBtn->setProperty("primaryAction", true);
     okBtn->setDefault(true);
@@ -125,7 +125,7 @@ void ExternalConverterDialog::addRuleRow()
 {
     externalconverter::Rule r;
     r.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    r.name = trUtf8("自定义转换器");
+    r.name = i18n::tr("自定义转换器");
     r.masks = {QStringLiteral("*.custom")};
     r.command = QStringLiteral("powershell -NoProfile -Command \"Get-Content -LiteralPath $env:COMPARE_INPUT_FILE\"");
     r.timeoutMs = 15000;
@@ -182,12 +182,12 @@ QVector<externalconverter::Rule> ExternalConverterDialog::rules() const
 void ExternalConverterDialog::testSelectedRule()
 {
     if (taskHost_ && taskHost_->isRunning()) {
-        statusLabel_->setText(trUtf8("正在执行转换测试，请稍候..."));
+        statusLabel_->setText(i18n::tr("正在执行转换测试，请稍候..."));
         return;
     }
     const int row = table_->currentRow();
     if (row < 0) {
-        statusLabel_->setText(trUtf8("请先选中一条要测试的外部转换器规则。"));
+        statusLabel_->setText(i18n::tr("请先选中一条要测试的外部转换器规则。"));
         return;
     }
     externalconverter::Rule rule;
@@ -200,15 +200,15 @@ void ExternalConverterDialog::testSelectedRule()
         rule.timeoutMs = ok ? qBound(1, sec, 120) * 1000 : 15000;
     }
     if (rule.command.isEmpty()) {
-        statusLabel_->setText(trUtf8("当前规则命令行为空，无法测试。"));
+        statusLabel_->setText(i18n::tr("当前规则命令行为空，无法测试。"));
         return;
     }
-    const QString filePath = QFileDialog::getOpenFileName(this, trUtf8("选择测试源文件"));
+    const QString filePath = QFileDialog::getOpenFileName(this, i18n::tr("选择测试源文件"));
     if (filePath.isEmpty()) return;
 
     auto outputPtr = std::make_shared<QString>();
     if (testBtn_) testBtn_->setEnabled(false);
-    statusLabel_->setText(trUtf8("正在后台运行外部转换器测试..."));
+    statusLabel_->setText(i18n::tr("正在后台运行外部转换器测试..."));
     taskHost_->start(
         [rule, filePath, outputPtr](const std::atomic_bool& cancel,
                                     const comparetask::AsyncTaskHost::ProgressReporter&) {
@@ -224,19 +224,19 @@ void ExternalConverterDialog::testSelectedRule()
         [this, outputPtr](const comparetask::AsyncTaskOutcome& res) {
             if (testBtn_) testBtn_->setEnabled(true);
             if (res.canceled) {
-                statusLabel_->setText(trUtf8("转换测试已取消。"));
+                statusLabel_->setText(i18n::tr("转换测试已取消。"));
                 return;
             }
             if (!res.ok) {
                 statusLabel_->setText(res.error);
-                QMessageBox::warning(this, trUtf8("转换测试失败"), res.error);
+                QMessageBox::warning(this, i18n::tr("转换测试失败"), res.error);
                 return;
             }
             const QString preview = outputPtr->left(400);
-            statusLabel_->setText(trUtf8("测试成功：输出 %1 个字符。").arg(outputPtr->size()));
+            statusLabel_->setText(i18n::tr("测试成功：输出 %1 个字符。").arg(outputPtr->size()));
             QMessageBox::information(this,
-                                     trUtf8("转换测试成功"),
-                                     trUtf8("共输出 %1 个字符，前段预览：\n\n%2")
+                                     i18n::tr("转换测试成功"),
+                                     i18n::tr("共输出 %1 个字符，前段预览：\n\n%2")
                                          .arg(outputPtr->size())
                                          .arg(preview));
         });

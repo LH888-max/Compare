@@ -1,4 +1,5 @@
 #include "executablecomparer_internal.h"
+#include "i18n.h"
 
 #include <QCryptographicHash>
 #include <QMap>
@@ -109,12 +110,12 @@ void parseExportTable(QFile& file,
     if (dllNameRva != 0 && rvaToFileOffset(sections, fileSize, dllNameRva, &dllNameOff)) {
         const QString expDll = readAsciiAt(file, fileSize, dllNameOff, 256);
         if (!expDll.isEmpty()) {
-            insertField(metadata, FieldGroup::ExportsMeta, text("导出模块名"), expDll);
+            insertField(metadata, FieldGroup::ExportsMeta, i18n::tr("导出模块名"), expDll);
         }
     }
-    insertField(metadata, FieldGroup::ExportsMeta, text("导出序号基址"), QString::number(ordinalBase));
-    insertField(metadata, FieldGroup::ExportsMeta, text("导出数量"), QString::number(qMax(numFunctions, numNames)));
-    insertField(metadata, FieldGroup::ExportsMeta, text("按名导出数"), QString::number(numNames));
+    insertField(metadata, FieldGroup::ExportsMeta, i18n::tr("导出序号基址"), QString::number(ordinalBase));
+    insertField(metadata, FieldGroup::ExportsMeta, i18n::tr("导出数量"), QString::number(qMax(numFunctions, numNames)));
+    insertField(metadata, FieldGroup::ExportsMeta, i18n::tr("按名导出数"), QString::number(numNames));
 
     const quint32 cappedNames = qMin(numNames, kMaxExportSymbols);
     const quint32 cappedFuncs = qMin(numFunctions, kMaxExportSymbols);
@@ -215,7 +216,7 @@ void parseExportTable(QFile& file,
     });
 
     if (forwarderCount > 0) {
-        insertField(metadata, FieldGroup::ExportsMeta, text("转发导出数"), QString::number(forwarderCount));
+        insertField(metadata, FieldGroup::ExportsMeta, i18n::tr("转发导出数"), QString::number(forwarderCount));
     }
     if (!allEntriesForDigest.isEmpty()) {
         allEntriesForDigest.sort(Qt::CaseInsensitive);
@@ -224,7 +225,7 @@ void parseExportTable(QFile& file,
             digest.addData(e.toUtf8());
             digest.addData(QByteArrayView("\n", 1));
         }
-        insertField(metadata, FieldGroup::ExportsMeta, text("导出符号摘要 SHA-256"),
+        insertField(metadata, FieldGroup::ExportsMeta, i18n::tr("导出符号摘要 SHA-256"),
                     QString::fromLatin1(digest.result().toHex().toUpper()));
     }
 }
@@ -316,9 +317,9 @@ void parseImportTable(QFile& file,
     });
 
     if (!importedDlls.isEmpty()) {
-        insertField(metadata, FieldGroup::ImportsMeta, text("导入 DLL 数量"), QString::number(importedDlls.size()));
-        insertField(metadata, FieldGroup::ImportsMeta, text("导入函数总数"), QString::number(totalFuncs));
-        insertField(metadata, FieldGroup::ImportsMeta, text("导入 DLL 列表"), importedDlls.join(QStringLiteral(", ")));
+        insertField(metadata, FieldGroup::ImportsMeta, i18n::tr("导入 DLL 数量"), QString::number(importedDlls.size()));
+        insertField(metadata, FieldGroup::ImportsMeta, i18n::tr("导入函数总数"), QString::number(totalFuncs));
+        insertField(metadata, FieldGroup::ImportsMeta, i18n::tr("导入 DLL 列表"), importedDlls.join(QStringLiteral(", ")));
     }
 }
 
@@ -346,7 +347,7 @@ void diffExportTables(const ExecutableMetadata& left,
         const QString rv = r ? formatExportDetail(*r) : QString();
         const bool same = l && r && l->ordinal == r->ordinal && l->forwarder == r->forwarder;
         if (!same) {
-            out->append({text("导出符号"), key, lv, rv});
+            out->append({i18n::tr("导出符号"), key, lv, rv});
         }
     }
 }
@@ -387,8 +388,8 @@ void diffImportTables(const ExecutableMetadata& left,
             const bool inR = setR.contains(fn);
             if (inL != inR) {
                 out->append({dll, fn,
-                             inL ? text("已导入") : QString(),
-                             inR ? text("已导入") : QString()});
+                             inL ? i18n::tr("已导入") : QString(),
+                             inR ? i18n::tr("已导入") : QString()});
             }
         }
     }

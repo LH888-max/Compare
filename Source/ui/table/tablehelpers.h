@@ -26,6 +26,7 @@ class QToolButton;
 class QTreeWidget;
 class SessionRulesDialog;
 class QWidget;
+class TableColumnRulesPanel;
 class TableGridView;
 class TableResultModel;
 
@@ -83,6 +84,7 @@ struct TableControls {
     QAction* exportPdfAction = nullptr;
     QAction* advancedAction = nullptr;
     QWidget* advancedWidget = nullptr;
+    TableColumnRulesPanel* columnRulesPanel = nullptr;
     QWidget* sessionAdvancedRow = nullptr;
     SessionRulesDialog* rulesDialog = nullptr;
     QLineEdit* searchEdit = nullptr;

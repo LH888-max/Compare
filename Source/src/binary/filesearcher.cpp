@@ -1,6 +1,7 @@
 #include "filesearcher.h"
 
 #include "maskedpattern.h"
+#include "i18n.h"
 
 #include <QFile>
 
@@ -48,38 +49,38 @@ SearchResult searchFileMasked(const QString& path,
 {
     SearchResult result;
     if (path.isEmpty()) {
-        result.error = QString::fromUtf8("搜索文件路径为空。");
+        result.error = i18n::tr("搜索文件路径为空。");
         return result;
     }
     if (pattern.isEmpty()) {
-        result.error = QString::fromUtf8("搜索内容为空。");
+        result.error = i18n::tr("搜索内容为空。");
         return result;
     }
     if (!mask.isEmpty() && mask.size() != pattern.size()) {
-        result.error = QString::fromUtf8("通配掩码长度与搜索内容不一致。");
+        result.error = i18n::tr("通配掩码长度与搜索内容不一致。");
         return result;
     }
 
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        result.error = QString::fromUtf8("无法打开待搜索文件。");
+        result.error = i18n::tr("无法打开待搜索文件。");
         return result;
     }
 
     const qint64 signedSize = file.size();
     if (signedSize < 0) {
-        result.error = QString::fromUtf8("无法读取待搜索文件大小。");
+        result.error = i18n::tr("无法读取待搜索文件大小。");
         return result;
     }
     const quint64 fileSize = static_cast<quint64>(signedSize);
     const quint64 rangeEnd = endOffset == 0 ? fileSize : qMin(endOffset, fileSize);
     if (startOffset > rangeEnd) {
-        result.error = QString::fromUtf8("搜索起始偏移超出搜索范围。");
+        result.error = i18n::tr("搜索起始偏移超出搜索范围。");
         return result;
     }
     if (startOffset > static_cast<quint64>((std::numeric_limits<qint64>::max)())
         || !file.seek(static_cast<qint64>(startOffset))) {
-        result.error = QString::fromUtf8("无法定位到搜索起始偏移。");
+        result.error = i18n::tr("无法定位到搜索起始偏移。");
         return result;
     }
 
@@ -91,7 +92,7 @@ SearchResult searchFileMasked(const QString& path,
     while (position < rangeEnd) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
-            result.error = QString::fromUtf8("搜索已取消。");
+            result.error = i18n::tr("搜索已取消。");
             return result;
         }
 
@@ -99,7 +100,7 @@ SearchResult searchFileMasked(const QString& path,
         const qint64 want = static_cast<qint64>(qMin(remaining, static_cast<quint64>(readBlockSize)));
         const QByteArray chunk = file.read(want);
         if (chunk.size() != want) {
-            result.error = QString::fromUtf8("读取搜索文件时发生错误。");
+            result.error = i18n::tr("读取搜索文件时发生错误。");
             return result;
         }
 
@@ -160,33 +161,33 @@ SearchResult searchFileBackwardMasked(const QString& path,
 {
     SearchResult result;
     if (path.isEmpty()) {
-        result.error = QString::fromUtf8("搜索文件路径为空。");
+        result.error = i18n::tr("搜索文件路径为空。");
         return result;
     }
     if (pattern.isEmpty()) {
-        result.error = QString::fromUtf8("搜索内容为空。");
+        result.error = i18n::tr("搜索内容为空。");
         return result;
     }
     if (!mask.isEmpty() && mask.size() != pattern.size()) {
-        result.error = QString::fromUtf8("通配掩码长度与搜索内容不一致。");
+        result.error = i18n::tr("通配掩码长度与搜索内容不一致。");
         return result;
     }
 
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        result.error = QString::fromUtf8("无法打开待搜索文件。");
+        result.error = i18n::tr("无法打开待搜索文件。");
         return result;
     }
 
     const qint64 signedSize = file.size();
     if (signedSize < 0) {
-        result.error = QString::fromUtf8("无法读取待搜索文件大小。");
+        result.error = i18n::tr("无法读取待搜索文件大小。");
         return result;
     }
     const quint64 fileSize = static_cast<quint64>(signedSize);
     const quint64 rangeEnd = endOffset == 0 ? fileSize : qMin(endOffset, fileSize);
     if (startOffset > rangeEnd) {
-        result.error = QString::fromUtf8("搜索起始偏移超出搜索范围。");
+        result.error = i18n::tr("搜索起始偏移超出搜索范围。");
         return result;
     }
 
@@ -198,7 +199,7 @@ SearchResult searchFileBackwardMasked(const QString& path,
     while (position > startOffset) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
-            result.error = QString::fromUtf8("搜索已取消。");
+            result.error = i18n::tr("搜索已取消。");
             return result;
         }
 
@@ -207,13 +208,13 @@ SearchResult searchFileBackwardMasked(const QString& path,
         const quint64 chunkStart = position - readBytes;
         if (chunkStart > static_cast<quint64>((std::numeric_limits<qint64>::max)())
             || !file.seek(static_cast<qint64>(chunkStart))) {
-            result.error = QString::fromUtf8("无法定位搜索文件偏移。");
+            result.error = i18n::tr("无法定位搜索文件偏移。");
             return result;
         }
 
         const QByteArray chunk = file.read(static_cast<qint64>(readBytes));
         if (chunk.size() != static_cast<qint64>(readBytes)) {
-            result.error = QString::fromUtf8("读取搜索文件时发生错误。");
+            result.error = i18n::tr("读取搜索文件时发生错误。");
             return result;
         }
 

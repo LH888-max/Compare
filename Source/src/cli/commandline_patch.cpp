@@ -7,6 +7,7 @@
 #include "folderreport.h"
 #include "htmlreport2.h"
 #include "textpatch.h"
+#include "i18n.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -31,7 +32,7 @@ bool checkPatchPathSafe(const QString& outPath, const QStringList& inputs, QStri
         if (in.isEmpty()) continue;
         const QString inAbs = QDir::cleanPath(QFileInfo(in).absoluteFilePath());
         if (outAbs.compare(inAbs, Qt::CaseInsensitive) == 0) {
-            if (error) *error = commandline::detail::text("补丁输出路径不能与输入文件相同。");
+            if (error) *error = i18n::tr("补丁输出路径不能与输入文件相同。");
             return false;
         }
     }
@@ -45,11 +46,11 @@ void registerOptions(QCommandLineParser* parser)
     if (!parser) return;
     parser->addOption(QCommandLineOption(
         QStringLiteral("patch"),
-        commandline::detail::text("导出差异补丁文件路径（文本/文件夹导出 .patch，二进制导出 .bfcpatch）。"),
+        i18n::tr("导出差异补丁文件路径（文本/文件夹导出 .patch，二进制导出 .bfcpatch）。"),
         QStringLiteral("path")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("include-file-diffs"),
-        commandline::detail::text("导出文件夹 HTML 报告时内嵌可折叠的子文件文本差异详情。")));
+        i18n::tr("导出文件夹 HTML 报告时内嵌可折叠的子文件文本差异详情。")));
 }
 
 bool hasPatchOption(const QCommandLineParser& parser)

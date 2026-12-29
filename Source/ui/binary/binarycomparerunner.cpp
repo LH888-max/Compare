@@ -5,6 +5,7 @@
 #include "filereplacer.h"
 #include "filesearcher.h"
 #include "formatutils.h"
+#include "i18n.h"
 
 #include <QIODevice>
 #include <QMetaObject>
@@ -15,10 +16,6 @@
 #include <atomic>
 
 namespace {
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
 constexpr int kMaxNavHistoryEntries = 128;
 } // namespace
 
@@ -164,7 +161,7 @@ void BinaryCompareRunner::startCompareTask(CompareLaunchParams&& params)
             out.ok = payload->result.ok;
             out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
             out.error = QString::fromUtf8(payload->result.error.c_str());
-            if (out.error.isEmpty()) out.error = text("比较过程中发生未知错误");
+            if (out.error.isEmpty()) out.error = i18n::tr("比较过程中发生未知错误");
             return out;
         },
         [self, payload, isDynamic, usesEdits](const comparetask::AsyncTaskOutcome& out) {
@@ -244,10 +241,10 @@ void BinaryCompareRunner::startSearchTask(const SearchLaunchParams& params)
                 const int pct = totalBytes == 0 ? 0
                     : static_cast<int>(qMin<quint64>(1000, bytesScanned * 1000 / totalBytes));
                 report(pct, 1000,
-                       (backwards ? text("正在反向搜索") : text("正在搜索"))
-                           + (targetLeft ? text("左侧 A，已扫描 ") : text("右侧 B，已扫描 "))
+                       (backwards ? i18n::tr("正在反向搜索") : i18n::tr("正在搜索"))
+                           + (targetLeft ? i18n::tr("左侧 A，已扫描 ") : i18n::tr("右侧 B，已扫描 "))
                            + formatutils::formatBytes(bytesScanned, formatutils::ByteUnitStyle::Short)
-                           + text(" / ")
+                           + i18n::tr(" / ")
                            + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short));
             };
             *resultBox = backwards
@@ -312,12 +309,12 @@ void BinaryCompareRunner::startReplaceAllTask(const QByteArray& replacement, con
                     const int pct = totalBytes == 0 ? 0
                         : static_cast<int>(qMin<quint64>(1000, bytesProcessed * 1000 / totalBytes));
                     report(pct, 1000,
-                           text("正在全部替换 ") + sideName + text("：")
+                           i18n::tr("正在全部替换 ") + sideName + i18n::tr("：")
                                + formatutils::formatBytes(bytesProcessed, formatutils::ByteUnitStyle::Short)
-                               + text(" / ")
+                               + i18n::tr(" / ")
                                + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short)
-                               + text("，已替换 ")
-                               + QString::number(replacements) + text(" 处"));
+                               + i18n::tr("，已替换 ")
+                               + QString::number(replacements) + i18n::tr(" 处"));
                 });
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->ok;
@@ -366,15 +363,15 @@ bool BinaryCompareRunner::startSaveEditsTask(
                             const int pct = total <= 0 ? 0
                                 : static_cast<int>(qMin<qint64>(1000, done * 1000 / total));
                             report(pct, 1000,
-                                   text("正在保存%1字节修改：").arg(sideName)
+                                   i18n::tr("正在保存%1字节修改：").arg(sideName)
                                        + formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, done)),
                                                                   formatutils::ByteUnitStyle::Short)
-                                       + text(" / ")
+                                       + i18n::tr(" / ")
                                        + formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, total)),
                                                                   formatutils::ByteUnitStyle::Short));
                         });
                     if (!ok && err && !canceled.load(std::memory_order_acquire)) {
-                        *err = text("源文件读取不完整或已被外部修改。");
+                        *err = i18n::tr("源文件读取不完整或已被外部修改。");
                     }
                     return ok;
                 },

@@ -4,6 +4,7 @@
 #pragma warning(push, 0)
 #endif
 #include "ryml.hpp"
+#include "i18n.h"
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -22,10 +23,6 @@ namespace semantic {
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 constexpr size_t kMaxRymlAllocBytes = 64ull * 1024ull * 1024ull;
 constexpr int kMaxRymlNodesBudget = 200000;
@@ -133,11 +130,11 @@ Node makeYamlScalarNode(const QString& raw, bool quoted)
 bool convertRymlNode(ryml::ConstNodeRef src, Node* out, int depth, int* budget, QString* err)
 {
     if (depth > kMaxSemanticDepth) {
-        if (err) *err = zh("YAML 嵌套层级过深，已回退为原始文本");
+        if (err) *err = i18n::tr("YAML 嵌套层级过深，已回退为原始文本");
         return false;
     }
     if (*budget <= 0) {
-        if (err) *err = zh("YAML 节点数超过上限，已回退为原始文本");
+        if (err) *err = i18n::tr("YAML 节点数超过上限，已回退为原始文本");
         return false;
     }
     --(*budget);
@@ -303,11 +300,11 @@ QString yamlQuoteIfNeeded(const QString& s, bool isKey = false)
 bool emitYamlNode(const Node& node, int indent, bool isSeqTop, int depth, QString* out, QString* err)
 {
     if (depth > kMaxSemanticDepth) {
-        if (err) *err = zh("YAML 嵌套层级过深，已回退为原始文本");
+        if (err) *err = i18n::tr("YAML 嵌套层级过深，已回退为原始文本");
         return false;
     }
     if (out->size() > kMaxSemanticOutputChars) {
-        if (err) *err = zh("YAML 展开体积超过上限，已回退为原始文本");
+        if (err) *err = i18n::tr("YAML 展开体积超过上限，已回退为原始文本");
         return false;
     }
     const QString pad(indent, QLatin1Char(' '));
@@ -420,12 +417,12 @@ QString buildYamlSliceLabel(const QString& rawText, int index)
         if (!kindVal.isEmpty() && !nameVal.isEmpty()) break;
     }
     if (!kindVal.isEmpty() && !nameVal.isEmpty()) {
-        return zh("文档 %1 · %2/%3").arg(index + 1).arg(kindVal, nameVal);
+        return i18n::tr("文档 %1 · %2/%3").arg(index + 1).arg(kindVal, nameVal);
     }
     if (!kindVal.isEmpty()) {
-        return zh("文档 %1 · %2").arg(index + 1).arg(kindVal);
+        return i18n::tr("文档 %1 · %2").arg(index + 1).arg(kindVal);
     }
-    return zh("文档 %1").arg(index + 1);
+    return i18n::tr("文档 %1").arg(index + 1);
 }
 
 } // namespace
@@ -452,11 +449,11 @@ bool validateRymlTreeBeforeResolve(const ryml::Tree& tree, bool* hasRefsOut, QSt
     while (!stack.isEmpty()) {
         const Frame cur = stack.takeLast();
         if (cur.depth > kMaxSemanticDepth) {
-            if (err) *err = zh("YAML 嵌套层级过深，已回退为原始文本");
+            if (err) *err = i18n::tr("YAML 嵌套层级过深，已回退为原始文本");
             return false;
         }
         if (++visited > kMaxRymlNodesBudget) {
-            if (err) *err = zh("YAML 节点数超过上限，已回退为原始文本");
+            if (err) *err = i18n::tr("YAML 节点数超过上限，已回退为原始文本");
             return false;
         }
         if (tree.has_val_anchor(cur.id)) {
@@ -501,7 +498,7 @@ bool validateRymlTreeBeforeResolve(const ryml::Tree& tree, bool* hasRefsOut, QSt
         const auto it = anchorTargets.constFind(targetName);
         if (it == anchorTargets.cend()) continue;
         if (isAncestorOrSelf(it.value(), refNode)) {
-            if (err) *err = zh("YAML 存在循环别名引用，已回退为原始文本");
+            if (err) *err = i18n::tr("YAML 存在循环别名引用，已回退为原始文本");
             return false;
         }
         ryml::id_type anc = tree.parent(refNode);
@@ -533,7 +530,7 @@ bool validateRymlTreeBeforeResolve(const ryml::Tree& tree, bool* hasRefsOut, QSt
             const int st = color.value(top.first, 0);
             if (st == 2) continue;
             if (st == 1) {
-                if (err) *err = zh("YAML 存在循环别名引用，已回退为原始文本");
+                if (err) *err = i18n::tr("YAML 存在循环别名引用，已回退为原始文本");
                 return false;
             }
             color[top.first] = 1;
@@ -543,7 +540,7 @@ bool validateRymlTreeBeforeResolve(const ryml::Tree& tree, bool* hasRefsOut, QSt
                 for (const QString& nxt : depIt.value()) {
                     const int nst = color.value(nxt, 0);
                     if (nst == 1) {
-                        if (err) *err = zh("YAML 存在循环别名引用，已回退为原始文本");
+                        if (err) *err = i18n::tr("YAML 存在循环别名引用，已回退为原始文本");
                         return false;
                     }
                     if (nst == 0) dfs.append({nxt, false});
@@ -566,7 +563,7 @@ bool parseYamlDocument(const QString& input, Document* docOut)
     docOut->ok = false;
     docOut->error.clear();
     if (input.size() > kMaxSemanticInputChars) {
-        docOut->error = zh("文件超过 16 MiB，已回退为原始文本比较");
+        docOut->error = i18n::tr("文件超过 16 MiB，已回退为原始文本比较");
         return false;
     }
 
@@ -595,14 +592,14 @@ bool parseYamlDocument(const QString& input, Document* docOut)
         }
 
         if (tree.size() > static_cast<size_t>(kMaxRymlNodesBudget)) {
-            docOut->error = zh("YAML 节点数超过上限，已回退为原始文本");
+            docOut->error = i18n::tr("YAML 节点数超过上限，已回退为原始文本");
             return false;
         }
 
         bool hasRefs = false;
         QString preErr;
         if (!validateRymlTreeBeforeResolve(tree, &hasRefs, &preErr)) {
-            docOut->error = !preErr.isEmpty() ? preErr : zh("YAML 解析失败，已回退为原始文本");
+            docOut->error = !preErr.isEmpty() ? preErr : i18n::tr("YAML 解析失败，已回退为原始文本");
             return false;
         }
 
@@ -622,7 +619,7 @@ bool parseYamlDocument(const QString& input, Document* docOut)
                 for (const ryml::ConstNodeRef docChild : rootRef.children()) {
                     Node docNode;
                     if (!convertRymlNode(docChild, &docNode, 1, &budget, &convErr)) {
-                        docOut->error = !convErr.isEmpty() ? convErr : zh("YAML 解析失败，已回退为原始文本");
+                        docOut->error = !convErr.isEmpty() ? convErr : i18n::tr("YAML 解析失败，已回退为原始文本");
                         return false;
                     }
                     streamRoot.children.append(std::move(docNode));
@@ -646,18 +643,18 @@ bool parseYamlDocument(const QString& input, Document* docOut)
         int budget = kMaxRymlNodesBudget;
         QString convErr;
         if (!convertRymlNode(rootRef, &root, 0, &budget, &convErr)) {
-            docOut->error = !convErr.isEmpty() ? convErr : zh("YAML 解析失败，已回退为原始文本");
+            docOut->error = !convErr.isEmpty() ? convErr : i18n::tr("YAML 解析失败，已回退为原始文本");
             return false;
         }
         docOut->root = std::move(root);
         docOut->ok = true;
         return true;
     } catch (const RymlParseException& ex) {
-        docOut->error = zh("YAML 解析失败（%1），已回退为原始文本")
+        docOut->error = i18n::tr("YAML 解析失败（%1），已回退为原始文本")
                             .arg(QString::fromUtf8(ex.what()));
         return false;
     } catch (const std::exception& ex) {
-        docOut->error = zh("YAML 解析失败（%1），已回退为原始文本")
+        docOut->error = i18n::tr("YAML 解析失败（%1），已回退为原始文本")
                             .arg(QString::fromUtf8(ex.what()));
         return false;
     }
@@ -865,8 +862,8 @@ QString yamlDocMatchKey(const Node& docNode)
 QString yamlDocNodeDisplayKey(const Node& docNode, int index)
 {
     const QString mk = yamlDocMatchKey(docNode);
-    if (!mk.isEmpty()) return zh("文档 %1 · %2").arg(index + 1).arg(mk);
-    return zh("文档 %1").arg(index + 1);
+    if (!mk.isEmpty()) return i18n::tr("文档 %1 · %2").arg(index + 1).arg(mk);
+    return i18n::tr("文档 %1").arg(index + 1);
 }
 
 } // namespace semantic

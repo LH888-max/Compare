@@ -6,10 +6,6 @@
 namespace semantic {
 namespace merge_detail {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QString normMergeKey(const QString& key, bool ci);
 QString nodeFingerprint(const Node& node, bool ignoreXmlComments, bool ci);

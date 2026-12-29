@@ -675,18 +675,23 @@ void WindowTests::exhaustiveClickableUiAudit()
             settingsDlg.close();
         }
 
-        // 3.2 HelpDialog (ALL 5 tabs)
+        // 3.2 HelpDialog (key topics across 4 volumes)
         {
             HelpDialog helpDlg(HelpDialog::QuickStartPage, &window);
             helpDlg.show();
             QCoreApplication::processEvents();
-            if (auto* helpTabs = helpDlg.findChild<QTabWidget*>()) {
-                for (int hi = 0; hi < helpTabs->count(); ++hi) {
-                    helpTabs->setCurrentIndex(hi);
-                    QCoreApplication::processEvents();
-                    auditAndShot(QStringLiteral("%1_dlg_help_tab%2").arg(theme).arg(hi),
-                                 &helpDlg, &helpDlg);
-                }
+            const QStringList sampleTopics = {
+                QStringLiteral("quick_start"),
+                QStringLiteral("folder_compare"),
+                QStringLiteral("status_legend"),
+                QStringLiteral("cli_scripting"),
+                QStringLiteral("about_licenses")
+            };
+            for (int hi = 0; hi < sampleTopics.size(); ++hi) {
+                helpDlg.navigateToTopic(sampleTopics.at(hi), QString(), false);
+                QCoreApplication::processEvents();
+                auditAndShot(QStringLiteral("%1_dlg_help_tab%2").arg(theme).arg(hi),
+                             &helpDlg, &helpDlg);
             }
             helpDlg.close();
         }

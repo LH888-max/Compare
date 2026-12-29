@@ -1,4 +1,5 @@
 #include "mediacover.h"
+#include "mediacomparer_internal.h"
 
 #ifdef _MSC_VER
 #pragma warning(push, 0)
@@ -227,7 +228,7 @@ CoverArtInfo extractCoverArt(const QString& path, quint64 maxBytes)
     probeFile.close();
     if (head.size() < 4) return info;
 
-    const std::wstring wpath = path.toStdWString();
+    const std::wstring wpath = mediacompare::detail::toWin32LongPath(path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (!stream.isOpen()) return info;
 

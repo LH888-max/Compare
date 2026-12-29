@@ -38,6 +38,7 @@ class TitleBar;
 class ToastWidget;
 class WindowDropRouter;
 class WindowMenuActionBinder;
+class WindowSessionController;
 
 class CompareWindow : public QMainWindow {
     Q_OBJECT
@@ -114,6 +115,7 @@ private slots:
     void saveWorkspaceAs();
     void loadWorkspace();
     void showSettings();
+    void promptLosslessLanguageRestart();
     void showCmdPalette();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
     void openFolderAsText(const QString& leftPath, const QString& rightPath);
@@ -178,6 +180,7 @@ private:
     WindowMenuActionBinder* menuBinder_ = nullptr;
     std::unique_ptr<FolderChildNavigator> childNav_;
     std::unique_ptr<WindowDropRouter> dropRouter_;
+    std::unique_ptr<WindowSessionController> sessionCtrl_;
     SessionRecoveryController* recovery_ = nullptr;
 
     bool tabTearDragging_ = false;
@@ -191,6 +194,7 @@ private:
     bool synchronizingSessionTabs_ = false;
     bool restoringSessionState_ = false;
     bool closePending_ = false;
+    bool losslessRestarting_ = false;
     bool nativeStyleApplied_ = false;
     bool postFirstFrameDone_ = false;
     bool mergeToolOutputSaved_ = false;

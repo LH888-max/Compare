@@ -191,6 +191,21 @@ bool updateCsvCellsAtomically(const QString& filePath,
                               const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
                               atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
 
+bool insertCsvRowAtomically(const QString& filePath,
+                            char delimiter,
+                            quint64 insertAtOneBasedRow,
+                            const QVector<QPair<int, QString>>& colValuesZeroBased,
+                            QString* error = nullptr,
+                            const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                            atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
+
+bool deleteCsvRowAtomically(const QString& filePath,
+                            char delimiter,
+                            quint64 oneBasedRow,
+                            QString* error = nullptr,
+                            const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                            atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
+
 } // namespace tablecompare
 
 Q_DECLARE_METATYPE(QVector<tablecompare::TableDifference>)

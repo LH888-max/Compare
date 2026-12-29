@@ -1,0 +1,53 @@
+<p class="toc"><b>On this page:</b> <a href="#archive">Archive Compare &amp; Sync</a> · <a href="#executable">Executable (PE) Compare</a> · <a href="#media">Audio Media Compare</a> · <a href="#registry">Registry Compare</a></p>
+
+<a name="archive"></a>
+<h2>Archive Tree Compare &amp; Safe Write Operations</h2>
+<p><b>Archive Compare</b> inspects compressed archives as navigable directory trees without manual extraction, and supports <b>cross-format comparison</b> (for example comparing a <code>.zip</code> on the Left directly against a <code>.tar.zst</code> or <code>.7z</code> on the Right):</p>
+<ul>
+<li><b>Broad format coverage:</b> Supports <b>ZIP / ZIP64</b>, <b>TAR</b>, <b>TAR.GZ</b>, <b>TAR.BZ2</b>, <b>TAR.XZ</b>, <b>TAR.ZST</b>, <b>.ZST</b>, <b>.LZ4</b>, <b>Zstd-ZIP</b>, <b>7z</b>, and <b>RAR</b>.</li>
+<li><b>Double-click drill-down:</b> Double-click any child entry inside an archive to inspect its contents directly in the matching Text, Table, Binary, or Image Compare tab.</li>
+<li><b>Encrypted ZIP session unlock:</b> Enter the password once per session to unlock and inspect encrypted ZIP archives without persisting plaintext passwords to disk.</li>
+<li><b>Safe write, sync, add &amp; delete:</b> Supports adding, syncing, and deleting entries in <b>unencrypted ZIP</b> and <b>TAR / TAR.GZ</b> archives, with strict <b>path-traversal protection</b> that blocks malicious <code>../</code> entry paths during extraction and updates.</li>
+</ul>
+
+<a name="executable"></a>
+<h2>Executable Compare (Windows PE: EXE / DLL)</h2>
+<p>Open Windows <code>.exe</code> and <code>.dll</code> binaries in <b>Executable Compare</b> to inspect build metadata and binary interfaces side by side:</p>
+<ul>
+<li><b>PE headers:</b> Architecture (x86 / x64 / ARM64), subsystem, linker version, sections, and build flags.</li>
+<li><b>Version resources:</b> File version, product version, company name, copyright, and internal resource strings.</li>
+<li><b>Imports &amp; Exports:</b> Spot added or removed DLL dependencies and exported function symbol changes immediately to catch ABI or dependency drift.</li>
+<li><b>Offline Authenticode certificate inspection:</b> Parses embedded Authenticode signatures, signer subjects, and certificate validity windows <b>completely offline with zero network calls</b>.</li>
+</ul>
+
+<a name="media"></a>
+<h2>Audio Media Tags, Stream Specs &amp; Album Art</h2>
+<p><b>Audio Media Compare</b> verifies music libraries, masters, and media assets by comparing tags, technical stream metrics, and cover art side by side:</p>
+<ul>
+<li><b>Supported audio formats:</b> <b>MP3 (with accurate VBR Xing / VBRI duration parsing)</b>, <b>FLAC</b>, <b>WAV</b>, <b>MP4 / M4A</b>, <b>OGG</b>, <b>Opus</b>, <b>WMA</b>, <b>AIFF</b>, <b>APE</b>, and <b>WavPack</b>.</li>
+<li><b>Tags &amp; technical specs:</b> Compares title, artist, album, track, and extended metadata tags alongside sample rate, bit depth, channels, bitrate, and duration.</li>
+<li><b>Embedded album art comparison:</b> Extracts and displays embedded cover artwork side by side with dimensions so artwork upgrades or mismatches are immediately visible.</li>
+</ul>
+
+<a name="registry"></a>
+<h2>Registry Files &amp; Read-Only Live Hive Snapshots</h2>
+<p><b>Registry Compare</b> audits Windows configuration changes across exported scripts and live system hives safely:</p>
+<ul>
+<li><b><code>.reg</code> file parsing:</b> Accurately parses standard Windows <code>.reg</code> exports, including escaped characters and <b>multiline <code>REG_SZ</code></b> values.</li>
+<li><b>Read-only Windows live registry snapshots:</b> Captures read-only snapshots of local Windows registry hives to compare directly against saved <code>.reg</code> baselines or earlier snapshots.</li>
+<li><b>Export <code>.reg</code> diff patch:</b> Exports detected additions, modifications, and deletions as a clean <code>.reg</code> diff patch for review and controlled deployment.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Strict Read-Only Guarantee:</b> Live Windows registry comparisons are strictly read-only—Compare <b>never modifies the live Windows registry</b>. To apply changes, export a <code>.reg</code> diff patch, review it, and import it deliberately.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://folder_compare">Folder Compare</a> — Enable archive expansion and PE version comparison across folders</li>
+<li><a href="topic://binary_compare">Binary Compare</a> — Inspect raw hexadecimal bytes in executables or archives</li>
+<li><a href="topic://image_compare">Image Compare</a> — Detailed pixel comparison and EXIF / ICC inspection</li>
+<li><a href="topic://faq_troubleshooting">FAQ &amp; Troubleshooting</a> — Help for protected paths and encrypted archives</li>
+</ul>
+</div>

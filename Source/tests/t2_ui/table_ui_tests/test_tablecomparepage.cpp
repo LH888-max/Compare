@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTableView>
 #include <QTableWidget>
@@ -1127,6 +1128,132 @@ int main(int argc, char* argv[])
                                  && smartAlign && !smartAlign->isChecked()
                                  && smartKey && smartKey->value() == 0,
                              "Switching files in TableComparePage must reset prior auto-inferred alignColumns and keyColumn");
+
+        // v9.0.0 Batch 2: Visual TableColumnRulesPanel (checkboxes, type/tolerance, mapping) + orphan row insert/delete
+        const QString visL = directory.filePath(QStringLiteral("v9_vis_l.csv"));
+        const QString visR = directory.filePath(QStringLiteral("v9_vis_r.csv"));
+        failures += !require(
+            writeFile(visL, QByteArray("id,price,note,debug\n1,10.00,a,x1\n2,20.00,b,x2\n3,30.00,c,x3\n"))
+                && writeFile(visR, QByteArray("id,amount,note,debug\n1,10.02,a,y1\n3,30.00,c_minor,y3\n4,40.00,d,y4\n")),
+            "v9.0.0 visual rules & orphan merge fixtures should be written");
+        TableComparePage v9Page(visL, visR);
+        v9Page.runCompare();
+        waitIdle(v9Page);
+
+        auto* colTable = v9Page.findChild<QTableView*>(QStringLiteral("tableColumnRulesTable"));
+        auto* mapTable = v9Page.findChild<QTableView*>(QStringLiteral("tableColumnMappingTable"));
+        auto* addMapBtn = v9Page.findChild<QPushButton*>(QStringLiteral("tableAddColumnMappingButton"));
+        auto* v9Align = v9Page.findChild<QCheckBox*>(QStringLiteral("tableAlignColumns"));
+        auto* v9Key = v9Page.findChild<QSpinBox*>(QStringLiteral("tableKeyColumn"));
+        auto* v9Ign = v9Page.findChild<QLineEdit*>(QStringLiteral("tableIgnoredColumns"));
+        auto* v9Unimp = v9Page.findChild<QLineEdit*>(QStringLiteral("tableUnimportantColumns"));
+        auto* v9Rules = v9Page.findChild<QLineEdit*>(QStringLiteral("tableColumnRules"));
+        auto* v9Map = v9Page.findChild<QLineEdit*>(QStringLiteral("tableColumnMapping"));
+        auto* colModel = colTable ? qobject_cast<QStandardItemModel*>(colTable->model()) : nullptr;
+        auto* mapModel = mapTable ? qobject_cast<QStandardItemModel*>(mapTable->model()) : nullptr;
+        failures += !require(colModel && colModel->rowCount() >= 4 && mapModel && addMapBtn,
+                             "TableColumnRulesPanel should populate detected columns and header mapping table");
+        if (colModel && mapModel && v9Align && v9Key && v9Ign && v9Unimp && v9Rules && v9Map) {
+            v9Align->setChecked(true);
+            // Col 1 (id) -> Key; Col 2 (price) -> Number tol 0.05; Col 3 (note) -> Unimportant; Col 4 (debug) -> Ignored
+            colModel->item(0, 1)->setCheckState(Qt::Checked);
+            colModel->item(1, 4)->setData(TableSheetCoordinator::NumberKind, Qt::UserRole);
+            colModel->item(1, 4)->setText(QStringLiteral("数字"));
+            colModel->item(1, 5)->setText(QStringLiteral("0.05"));
+            colModel->item(2, 2)->setCheckState(Qt::Checked);
+            colModel->item(3, 3)->setCheckState(Qt::Checked);
+            // Mutual exclusion check: toggling Col 3 to Ignored then back to Unimportant
+            colModel->item(2, 3)->setCheckState(Qt::Checked);
+            failures += !require(colModel->item(2, 2)->checkState() == Qt::Unchecked,
+                                 "TableColumnRulesPanel should enforce mutual exclusion between Ignored and Unimportant");
+            colModel->item(2, 2)->setCheckState(Qt::Checked);
+            // Visual header mapping price -> amount
+            addMapBtn->click();
+            mapModel->item(0, 0)->setText(QStringLiteral("price"));
+            mapModel->item(0, 1)->setText(QStringLiteral("amount"));
+            failures += !require(v9Key->value() == 1
+                                     && v9Unimp->text() == QStringLiteral("3")
+                                     && v9Ign->text() == QStringLiteral("4")
+                                     && v9Rules->text().contains(QStringLiteral("2:number:0.05"))
+                                     && v9Map->text() == QStringLiteral("price=amount"),
+                                 "TableColumnRulesPanel edits must sync bidirectionally into backing controls");
+
+            v9Page.runCompare();
+            waitIdle(v9Page);
+            auto* v9GridL = v9Page.findChild<QTableView*>(QStringLiteral("tableGridLeft"));
+            auto* v9GridR = v9Page.findChild<QTableView*>(QStringLiteral("tableGridRight"));
+            auto* copyRowLtoR = v9Page.findChild<QToolButton*>(QStringLiteral("tableGridCopyRowLtoR"));
+            failures += !require(v9GridL && v9GridR && copyRowLtoR && v9GridL->model()->rowCount() == 4,
+                                 "Visual column rules should align price=amount and produce 4 rows");
+            // Row index 1 is LeftOnly (id=2); row index 3 is RightOnly (id=4)
+            int leftOnlyRow = -1, rightOnlyRow = -1;
+            for (int r = 0; r < v9GridL->model()->rowCount(); ++r) {
+                const QString lv = v9GridL->model()->index(r, 1).data(Qt::DisplayRole).toString();
+                const QString rv = v9GridR->model()->index(r, 1).data(Qt::DisplayRole).toString();
+                if (lv == QStringLiteral("2") && rv.isEmpty()) leftOnlyRow = r;
+                if (lv.isEmpty() && rv == QStringLiteral("4")) rightOnlyRow = r;
+            }
+            failures += !require(leftOnlyRow >= 0 && rightOnlyRow >= 0,
+                                 "Should locate LeftOnly (id=2) and RightOnly (id=4) orphan rows");
+            if (leftOnlyRow >= 0) {
+                v9GridL->setCurrentIndex(v9GridL->model()->index(leftOnlyRow, 1));
+                QApplication::processEvents();
+                failures += !require(copyRowLtoR->isEnabled() && copyRowLtoR->text().contains(QStringLiteral("插入")),
+                                     "Orphan LeftOnly row must enable Copy/Insert Row L->R action button");
+                v9Page.copyGridRow(leftOnlyRow, true);
+                waitIdle(v9Page);
+                QFile rf(visR);
+                failures += !require(rf.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("2,20.00,b,x2")),
+                                     "copyGridRow on LeftOnly row must insert missing row into right CSV");
+            }
+            // Re-locate RightOnly (id=4) and delete it via copyGridRow(row, true) (or deleteGridRow)
+            rightOnlyRow = -1;
+            for (int r = 0; r < v9GridR->model()->rowCount(); ++r) {
+                const QString lv = v9GridL->model()->index(r, 1).data(Qt::DisplayRole).toString();
+                const QString rv = v9GridR->model()->index(r, 1).data(Qt::DisplayRole).toString();
+                if (lv.isEmpty() && rv == QStringLiteral("4")) rightOnlyRow = r;
+            }
+            failures += !require(rightOnlyRow >= 0, "Should still locate RightOnly (id=4) after inserting id=2");
+            if (rightOnlyRow >= 0) {
+                v9Page.deleteGridRow(rightOnlyRow, true);
+                waitIdle(v9Page);
+                QFile rf(visR);
+                failures += !require(rf.open(QIODevice::ReadOnly)
+                                         && !QString::fromUtf8(rf.readAll()).contains(QStringLiteral("4,40.00")),
+                                     "deleteGridRow on RightOnly row must delete extra row from right CSV");
+            }
+        }
+
+        // XLSX orphan row insert & delete round-trip
+        const QString xOrphan = directory.filePath(QStringLiteral("v9_orphan.xlsx"));
+        {
+            QXlsx::Document xdoc;
+            xdoc.write(1, 1, QStringLiteral("id"));
+            xdoc.write(1, 2, QStringLiteral("val"));
+            xdoc.write(2, 1, QStringLiteral("1"));
+            xdoc.write(2, 2, QStringLiteral("A"));
+            xdoc.write(3, 1, QStringLiteral("3"));
+            xdoc.write(3, 2, QStringLiteral("C"));
+            failures += !require(xdoc.saveAs(xOrphan), "save v9_orphan.xlsx fixture");
+        }
+        QString xErr;
+        failures += !require(
+            xlsxcompare::insertRowToXlsx(xOrphan, QString(), 3,
+                                         {{1, QStringLiteral("2")}, {2, QStringLiteral("B")}},
+                                         nullptr, nullptr, &xErr),
+            "insertRowToXlsx should insert middle row into XLSX sheet");
+        QString xCell2, xCell3;
+        failures += !require(
+            xlsxcompare::readCellFromXlsx(xOrphan, QString(), 3, 2, &xCell2, &xErr) && xCell2 == QStringLiteral("B")
+                && xlsxcompare::readCellFromXlsx(xOrphan, QString(), 4, 2, &xCell3, &xErr) && xCell3 == QStringLiteral("C"),
+            "insertRowToXlsx should shift existing rows down cleanly");
+        failures += !require(
+            xlsxcompare::deleteRowFromXlsx(xOrphan, QString(), 3, nullptr, nullptr, &xErr),
+            "deleteRowFromXlsx should remove target row from XLSX sheet");
+        failures += !require(
+            xlsxcompare::readCellFromXlsx(xOrphan, QString(), 3, 2, &xCell3, &xErr) && xCell3 == QStringLiteral("C"),
+            "deleteRowFromXlsx should shift trailing rows back up cleanly");
     }
 
     dialog.hide();

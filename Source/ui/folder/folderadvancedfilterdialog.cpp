@@ -1,5 +1,7 @@
 #include "folderadvancedfilterdialog.h"
+#include "preferencesbus.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,10 +19,6 @@
 
 namespace {
 
-inline QString trUtf8(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QFrame* makeDivider(QWidget* parent)
 {
@@ -53,7 +51,7 @@ QComboBox* makeAttrCombo(const QString& objectName, QWidget* parent)
     auto* combo = new QComboBox(parent);
     combo->setObjectName(objectName);
     combo->setMinimumWidth(148);
-    combo->addItems({trUtf8("不限"), trUtf8("必须包含"), trUtf8("必须排除")});
+    combo->addItems({i18n::tr("不限"), i18n::tr("必须包含"), i18n::tr("必须排除")});
     return combo;
 }
 
@@ -101,14 +99,16 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("folderAdvancedFilterDialog"));
-    setWindowTitle(trUtf8("高级文件夹过滤"));
+    setWindowTitle(i18n::tr("高级文件夹过滤"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("cookbook_filters"), QStringLiteral("advanced_filter"));
+    setWindowModality(Qt::WindowModal);
     resize(500, 470);
 
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(18, 16, 18, 16);
     lay->setSpacing(10);
 
-    auto* intro = new QLabel(trUtf8("按文件大小范围、修改日期与 NTFS 属性精确筛选对比条目："), this);
+    auto* intro = new QLabel(i18n::tr("按文件大小范围、修改日期与 NTFS 属性精确筛选对比条目："), this);
     intro->setProperty("role", QStringLiteral("strongTitle"));
     lay->addWidget(intro);
 
@@ -147,18 +147,18 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
         *outUnit = unit;
         return row;
     };
-    sizeLay->addLayout(buildSizeRow(trUtf8("最小文件大小"),
+    sizeLay->addLayout(buildSizeRow(i18n::tr("最小文件大小"),
                                     QStringLiteral("folderFilterMinSizeCheck"),
                                     QStringLiteral("folderFilterMinSizeSpin"),
                                     QStringLiteral("folderFilterMinSizeUnit"),
                                     &minSizeCheck_, &minSizeSpin_, &minSizeUnit_));
     sizeLay->addWidget(makeDivider(sizeBox));
-    sizeLay->addLayout(buildSizeRow(trUtf8("最大文件大小"),
+    sizeLay->addLayout(buildSizeRow(i18n::tr("最大文件大小"),
                                     QStringLiteral("folderFilterMaxSizeCheck"),
                                     QStringLiteral("folderFilterMaxSizeSpin"),
                                     QStringLiteral("folderFilterMaxSizeUnit"),
                                     &maxSizeCheck_, &maxSizeSpin_, &maxSizeUnit_));
-    lay->addWidget(makeGroupHeader(trUtf8("文件大小范围"), this));
+    lay->addWidget(makeGroupHeader(i18n::tr("文件大小范围"), this));
     lay->addWidget(sizeBox);
 
     // 2. Modified date range group
@@ -185,16 +185,16 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
         *outEdit = edit;
         return row;
     };
-    dateLay->addLayout(buildDateRow(trUtf8("修改时间不早于"),
+    dateLay->addLayout(buildDateRow(i18n::tr("修改时间不早于"),
                                     QStringLiteral("folderFilterMinDateCheck"),
                                     QStringLiteral("folderFilterMinDateEdit"),
                                     &minDateCheck_, &minDateEdit_));
     dateLay->addWidget(makeDivider(dateBox));
-    dateLay->addLayout(buildDateRow(trUtf8("修改时间不晚于"),
+    dateLay->addLayout(buildDateRow(i18n::tr("修改时间不晚于"),
                                     QStringLiteral("folderFilterMaxDateCheck"),
                                     QStringLiteral("folderFilterMaxDateEdit"),
                                     &maxDateCheck_, &maxDateEdit_));
-    lay->addWidget(makeGroupHeader(trUtf8("修改日期范围"), this));
+    lay->addWidget(makeGroupHeader(i18n::tr("修改日期范围"), this));
     lay->addWidget(dateBox);
 
     // 3. NTFS attributes group
@@ -211,23 +211,23 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
     attrHiddenCombo_ = makeAttrCombo(QStringLiteral("folderFilterAttrH"), attrBox);
     attrSystemCombo_ = makeAttrCombo(QStringLiteral("folderFilterAttrS"), attrBox);
     attrArchiveCombo_ = makeAttrCombo(QStringLiteral("folderFilterAttrA"), attrBox);
-    addAttrRow(trUtf8("只读属性 (R)"), attrReadOnlyCombo_, true);
-    addAttrRow(trUtf8("隐藏属性 (H)"), attrHiddenCombo_, true);
-    addAttrRow(trUtf8("系统属性 (S)"), attrSystemCombo_, true);
-    addAttrRow(trUtf8("存档属性 (A)"), attrArchiveCombo_, false);
-    lay->addWidget(makeGroupHeader(trUtf8("NTFS 文件属性"), this));
+    addAttrRow(i18n::tr("只读属性 (R)"), attrReadOnlyCombo_, true);
+    addAttrRow(i18n::tr("隐藏属性 (H)"), attrHiddenCombo_, true);
+    addAttrRow(i18n::tr("系统属性 (S)"), attrSystemCombo_, true);
+    addAttrRow(i18n::tr("存档属性 (A)"), attrArchiveCombo_, false);
+    lay->addWidget(makeGroupHeader(i18n::tr("NTFS 文件属性"), this));
     lay->addWidget(attrBox);
 
     lay->addStretch(1);
 
     auto* btnRow = new QHBoxLayout;
-    auto* resetBtn = new QPushButton(trUtf8("重置全部"), this);
+    auto* resetBtn = new QPushButton(i18n::tr("重置全部"), this);
     resetBtn->setObjectName(QStringLiteral("folderFilterResetButton"));
     connect(resetBtn, &QPushButton::clicked, this, &FolderAdvancedFilterDialog::resetAll);
     btnRow->addWidget(resetBtn);
     btnRow->addStretch();
-    auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
-    auto* okBtn = new QPushButton(trUtf8("应用过滤"), this);
+    auto* cancelBtn = new QPushButton(i18n::tr("取消"), this);
+    auto* okBtn = new QPushButton(i18n::tr("应用过滤"), this);
     okBtn->setObjectName(QStringLiteral("folderFilterOkButton"));
     okBtn->setProperty("primaryAction", true);
     okBtn->setDefault(true);
@@ -350,14 +350,14 @@ void FolderAdvancedFilterDialog::tryAccept()
     const FolderAdvancedFilterConfig cfg = config();
     if (cfg.minFileSizeBytes >= 0 && cfg.maxFileSizeBytes >= 0
         && cfg.minFileSizeBytes > cfg.maxFileSizeBytes) {
-        QMessageBox::warning(this, trUtf8("文件大小范围无效"),
-                             trUtf8("最小文件大小不能大于最大文件大小。"));
+        QMessageBox::warning(this, i18n::tr("文件大小范围无效"),
+                             i18n::tr("最小文件大小不能大于最大文件大小。"));
         return;
     }
     if (cfg.minModifiedMs >= 0 && cfg.maxModifiedMs >= 0
         && cfg.minModifiedMs > cfg.maxModifiedMs) {
-        QMessageBox::warning(this, trUtf8("修改日期范围无效"),
-                             trUtf8("起始修改时间不能晚于结束修改时间。"));
+        QMessageBox::warning(this, i18n::tr("修改日期范围无效"),
+                             i18n::tr("起始修改时间不能晚于结束修改时间。"));
         return;
     }
     accept();

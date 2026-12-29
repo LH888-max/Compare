@@ -12,6 +12,7 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractTableModel>
 #include <QAction>
@@ -41,14 +42,6 @@
 
 #include <algorithm>
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 MediaComparePage::MediaComparePage(const QString& leftPath,
                                        const QString& rightPath,
@@ -58,21 +51,21 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),
-      leftButton_(new QPushButton(text("浏览..."), this)),
-      rightButton_(new QPushButton(text("浏览..."), this)),
-      startButton_(new QPushButton(text("重新比较"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      exportButton_(new QPushButton(text("导出 CSV"), this)),
-      differencesOnlyCheck_(new QCheckBox(text("仅显示不同标签"), this)),
+      leftButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      startButton_(new QPushButton(i18n::tr("重新比较"), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      exportButton_(new QPushButton(i18n::tr("导出 CSV"), this)),
+      differencesOnlyCheck_(new QCheckBox(i18n::tr("仅显示不同标签"), this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
       coverButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
-      startAction_(new QAction(text("重新比较"), this)),
-      cancelAction_(new QAction(text("取消"), this)),
-      leftBrowseAction_(new QAction(text("选择左侧媒体文件..."), this)),
-      rightBrowseAction_(new QAction(text("选择右侧媒体文件..."), this)),
-      exportAction_(new QAction(text("导出 CSV..."), this)),
-      differencesAction_(new QAction(text("仅显示差异"), this)),
+      startAction_(new QAction(i18n::tr("重新比较"), this)),
+      cancelAction_(new QAction(i18n::tr("取消"), this)),
+      leftBrowseAction_(new QAction(i18n::tr("选择左侧媒体文件..."), this)),
+      rightBrowseAction_(new QAction(i18n::tr("选择右侧媒体文件..."), this)),
+      exportAction_(new QAction(i18n::tr("导出 CSV..."), this)),
+      differencesAction_(new QAction(i18n::tr("仅显示差异"), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
       coverPanel_(new MediaCoverPanel(this)),
@@ -83,7 +76,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus、MP4/M4A/MOV 或 MKV 文件。"), this, false);
+        i18n::tr("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus、MP4/M4A/MOV 或 MKV 文件。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &MediaComparePage::startCompare);
@@ -94,7 +87,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     differencesAction_->setCheckable(true);
     connect(differencesAction_, &QAction::toggled, differencesOnlyCheck_, &QCheckBox::setChecked);
     qRegisterMetaType<mediacompare::MediaCompareResult>("mediacompare::MediaCompareResult");
-    setWindowTitle(text("媒体标签比较"));
+    setWindowTitle(i18n::tr("媒体标签比较"));
     resize(1100, 680);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -102,7 +95,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     leftEdit_->setObjectName(QStringLiteral("mediaLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("mediaRightPath"));
     quickFilterEdit_->setObjectName(QStringLiteral("mediaQuickFilter"));
-    quickFilterEdit_->setPlaceholderText(text("筛选标签或值..."));
+    quickFilterEdit_->setPlaceholderText(i18n::tr("筛选标签或值..."));
     quickFilterEdit_->setClearButtonEnabled(true);
     quickFilterEdit_->setMaximumWidth(200);
     leftButton_->setObjectName(QStringLiteral("mediaLeftBrowse"));
@@ -112,10 +105,10 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     exportButton_->setObjectName(QStringLiteral("mediaExportButton"));
     differencesOnlyCheck_->setObjectName(QStringLiteral("mediaDifferencesOnly"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
-        {allButton_, {QStringLiteral("mediaAll"), text("全部")}},
-        {differencesButton_, {QStringLiteral("mediaDiffs"), text("差异")}},
-        {coverButton_, {QStringLiteral("mediaCoverToggleButton"), text("封面")}},
-        {swapButton_, {QStringLiteral("mediaSwap"), text("交换")}}
+        {allButton_, {QStringLiteral("mediaAll"), i18n::tr("全部")}},
+        {differencesButton_, {QStringLiteral("mediaDiffs"), i18n::tr("差异")}},
+        {coverButton_, {QStringLiteral("mediaCoverToggleButton"), i18n::tr("封面")}},
+        {swapButton_, {QStringLiteral("mediaSwap"), i18n::tr("交换")}}
     };
     for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
     allButton_->setCheckable(true); allButton_->setChecked(true); differencesButton_->setCheckable(true);
@@ -126,7 +119,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     progressBar_->setObjectName(QStringLiteral("mediaProgress"));
     statusLabel_->setObjectName(QStringLiteral("mediaStatus"));
     pairedResults_->setObjectName(QStringLiteral("mediaPairedResults"));
-    pairedResults_->setSideTitles(text("左侧媒体 A"), text("右侧媒体 B"));
+    pairedResults_->setSideTitles(i18n::tr("左侧媒体 A"), i18n::tr("右侧媒体 B"));
     table_ = pairedResults_->leftView();
     table_->setObjectName(QStringLiteral("mediaResults"));
     pairedResults_->rightView()->setObjectName(QStringLiteral("mediaRightResults"));
@@ -141,16 +134,16 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("A"), this);
-    QLabel* rightPathLabel = new QLabel(text("B"), this);
-    leftPathLabel->setToolTip(text("左侧媒体 A"));
-    rightPathLabel->setToolTip(text("右侧媒体 B"));
+    QLabel* leftPathLabel = new QLabel(i18n::tr("A"), this);
+    QLabel* rightPathLabel = new QLabel(i18n::tr("B"), this);
+    leftPathLabel->setToolTip(i18n::tr("左侧媒体 A"));
+    rightPathLabel->setToolTip(i18n::tr("右侧媒体 B"));
     leftPathLabel->setObjectName(QStringLiteral("mediaLeftPathSideBadge"));
     rightPathLabel->setObjectName(QStringLiteral("mediaRightPathSideBadge"));
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
-                                   text("左侧媒体文件路径"));
+                                   i18n::tr("左侧媒体文件路径"));
     workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
-                                   text("右侧媒体文件路径"));
+                                   i18n::tr("右侧媒体文件路径"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftButton_, 0, 2);
@@ -182,12 +175,12 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     filterSeg->setButtons({allButton_, differencesButton_});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(coverButton_, ResponsiveCommandBar::WideOnly, text("封面"));
+    controls->addButton(coverButton_, ResponsiveCommandBar::WideOnly, i18n::tr("封面"));
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
-    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
@@ -206,7 +199,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
-        view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(text("不同")) + 24));
+        view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(i18n::tr("不同")) + 24));
     }
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -231,7 +224,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     layout->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        text("媒体标签比较"), shellCommands, menus);
+        i18n::tr("媒体标签比较"), shellCommands, menus);
     layout->addWidget(shell, 1);
 
     workflowux::setShellAction(allButton_, workflowux::ShellAll);
@@ -280,7 +273,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     });
     connect(coverButton_, &QToolButton::toggled, coverPanel_, &QWidget::setVisible);
     connect(swapButton_, &QToolButton::clicked, this, &MediaComparePage::swapSides);
-    workflowux::configureExport(exportButton_, text("全部已读取的媒体标签和流字段"));
+    workflowux::configureExport(exportButton_, i18n::tr("全部已读取的媒体标签和流字段"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -330,7 +323,7 @@ void MediaComparePage::setInputPath(bool rightSide, const QString& path)
 bool MediaComparePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("媒体比较正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("媒体比较正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -354,7 +347,7 @@ void MediaComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isFile();
         })) {
-        setDropStatus(text("请拖入一个或两个本地媒体文件。"));
+        setDropStatus(i18n::tr("请拖入一个或两个本地媒体文件。"));
         return;
     }
     if (paths.size() == 2) {
@@ -378,7 +371,7 @@ QJsonObject MediaComparePage::sessionState() const
 bool MediaComparePage::restoreState(const QJsonObject& state, QString* error)
 {
     if (busy()) {
-        if (error) *error = text("媒体任务仍在运行，请等待结束后再恢复会话。");
+        if (error) *error = i18n::tr("媒体任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
     restoring_ = true;
@@ -390,7 +383,7 @@ bool MediaComparePage::restoreState(const QJsonObject& state, QString* error)
 void MediaComparePage::browseLeft()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择左侧媒体文件"), leftEdit_->text(), rightEdit_->text(),
+        this, i18n::tr("选择左侧媒体文件"), leftEdit_->text(), rightEdit_->text(),
         QStringLiteral("media"), formatregistry::fileDialogFilter(QStringLiteral("media")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
@@ -408,7 +401,7 @@ void MediaComparePage::swapSides()
 void MediaComparePage::browseRight()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择右侧媒体文件"), rightEdit_->text(), leftEdit_->text(),
+        this, i18n::tr("选择右侧媒体文件"), rightEdit_->text(), leftEdit_->text(),
         QStringLiteral("media"), formatregistry::fileDialogFilter(QStringLiteral("media")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
@@ -429,8 +422,8 @@ void MediaComparePage::startCompare()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少文件"),
-                             text("请选择左右两个媒体文件。"));
+        QMessageBox::warning(this, i18n::tr("缺少文件"),
+                             i18n::tr("请选择左右两个媒体文件。"));
         return;
     }
     const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
@@ -444,8 +437,8 @@ void MediaComparePage::startCompare()
         model_->refresh(0, differencesOnlyCheck_->isChecked());
     }
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在读取媒体元数据..."));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
+    statusLabel_->setText(i18n::tr("正在读取媒体元数据..."));
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), false);
     struct MediaJobPayload {
         mediacompare::MediaCompareResult result;
         mediacompare::CoverArtInfo leftCover;
@@ -494,7 +487,7 @@ void MediaComparePage::startCompare()
             comparetask::AsyncTaskOutcome out;
             out.ok = payload->result.ok;
             out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
-            out.error = payload->result.error.isEmpty() ? text("无法完成媒体比较。") : payload->result.error;
+            out.error = payload->result.error.isEmpty() ? i18n::tr("无法完成媒体比较。") : payload->result.error;
             return out;
         },
         [this, payload](const comparetask::AsyncTaskOutcome& out) {
@@ -522,7 +515,7 @@ void MediaComparePage::cancelCompare()
         taskHost_->requestCancel();
         cancelButton_->setEnabled(false);
         cancelAction_->setEnabled(false);
-        statusLabel_->setText(text("正在取消媒体标签比较..."));
+        statusLabel_->setText(i18n::tr("正在取消媒体标签比较..."));
     }
 }
 
@@ -532,16 +525,16 @@ void MediaComparePage::exportReport()
         return;
     }
     const QString path = QFileDialog::getSaveFileName(
-        this, text("导出媒体标签报告"), QString(), text("CSV 文件 (*.csv)"));
+        this, i18n::tr("导出媒体标签报告"), QString(), i18n::tr("CSV 文件 (*.csv)"));
     if (path.isEmpty()) {
         return;
     }
     QString error;
     if (!mediacompare::saveMediaReportCsv(path, result_, &error)) {
-        QMessageBox::warning(this, text("导出失败"), error);
+        QMessageBox::warning(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(text("媒体标签报告已保存：") + path);
+    statusLabel_->setText(i18n::tr("媒体标签报告已保存：") + path);
 }
 
 void MediaComparePage::updateProgress(int filesProcessed,
@@ -550,7 +543,7 @@ void MediaComparePage::updateProgress(int filesProcessed,
 {
     progressBar_->setRange(0, filesTotal);
     progressBar_->setValue(filesProcessed);
-    statusLabel_->setText(text("已读取 %1 / %2 个文件，元数据 %3 字节")
+    statusLabel_->setText(i18n::tr("已读取 %1 / %2 个文件，元数据 %3 字节")
                               .arg(filesProcessed).arg(filesTotal).arg(metadataBytesRead));
 }
 
@@ -561,20 +554,20 @@ void MediaComparePage::comparisonCompleted(const mediacompare::MediaCompareResul
     pairedResults_->selectFirstDifference();
     progressBar_->setValue(progressBar_->maximum());
     statusLabel_->setText(result.equal
-                              ? text("媒体标签比较完成：相同。")
-                              : text("媒体标签比较完成：发现 %1 项差异。")
+                              ? i18n::tr("媒体标签比较完成：相同。")
+                              : i18n::tr("媒体标签比较完成：发现 %1 项差异。")
                                     .arg(result.differences.size()));
 }
 
 void MediaComparePage::comparisonCanceled()
 {
-    statusLabel_->setText(text("媒体标签比较已取消。"));
+    statusLabel_->setText(i18n::tr("媒体标签比较已取消。"));
 }
 
 void MediaComparePage::comparisonFailed(const QString& error)
 {
-    statusLabel_->setText(text("媒体标签比较失败：") + error);
-    workflowux::setRetryState(startButton_, text("重新比较"), true);
+    statusLabel_->setText(i18n::tr("媒体标签比较失败：") + error);
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true);
 }
 
 void MediaComparePage::populateTable()
@@ -583,8 +576,8 @@ void MediaComparePage::populateTable()
     const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyText(
         filtered && model_->rowCount() == 0
-            ? text("当前筛选没有匹配结果")
-            : text("没有可显示的比较结果"));
+            ? i18n::tr("当前筛选没有匹配结果")
+            : i18n::tr("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
 }
 
@@ -611,19 +604,19 @@ void MediaComparePage::setRunning(bool running)
 bool MediaComparePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的媒体标签比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的媒体标签比较结果。");
         return false;
     }
     QVector<QStringList> rows;
     for (const auto& f : result_.differences) {
-        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+        rows.append(QStringList{i18n::tr("不同"), f.field, f.leftValue, f.rightValue});
     }
     printbus::PrintJob job;
-    job.title = text("媒体标签比较报告");
+    job.title = i18n::tr("媒体标签比较报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+        {{i18n::tr("左侧文件"), leftEdit_->text()}, {i18n::tr("右侧文件"), rightEdit_->text()}},
+        {i18n::tr("状态"), i18n::tr("标签"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_Media_Report.pdf");
     return printbus::exportPdf(job, path, error);
@@ -632,19 +625,19 @@ bool MediaComparePage::exportPdfReport(const QString& path, QString* error) cons
 void MediaComparePage::printPreview()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先完成媒体标签比较。"));
+        QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("请先完成媒体标签比较。"));
         return;
     }
     QVector<QStringList> rows;
     for (const auto& f : result_.differences) {
-        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+        rows.append(QStringList{i18n::tr("不同"), f.field, f.leftValue, f.rightValue});
     }
     printbus::PrintJob job;
-    job.title = text("媒体标签比较报告");
+    job.title = i18n::tr("媒体标签比较报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+        {{i18n::tr("左侧文件"), leftEdit_->text()}, {i18n::tr("右侧文件"), rightEdit_->text()}},
+        {i18n::tr("状态"), i18n::tr("标签"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         rows);
     printbus::preview(this, job);
 }
@@ -652,19 +645,19 @@ void MediaComparePage::printPreview()
 void MediaComparePage::promptExportPdf()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先完成媒体标签比较。"));
+        QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("请先完成媒体标签比较。"));
         return;
     }
     QVector<QStringList> rows;
     for (const auto& f : result_.differences) {
-        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+        rows.append(QStringList{i18n::tr("不同"), f.field, f.leftValue, f.rightValue});
     }
     printbus::PrintJob job;
-    job.title = text("媒体标签比较报告");
+    job.title = i18n::tr("媒体标签比较报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+        {{i18n::tr("左侧文件"), leftEdit_->text()}, {i18n::tr("右侧文件"), rightEdit_->text()}},
+        {i18n::tr("状态"), i18n::tr("标签"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_Media_Report.pdf");
     printbus::promptExportPdf(this, job);

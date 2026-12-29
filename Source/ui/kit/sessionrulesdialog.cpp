@@ -1,7 +1,9 @@
 #include "sessionrulesdialog.h"
 #include "apptheme.h"
 #include "iworkflowpage.h"
+#include "preferencesbus.h"
 #include "sessiondefaults.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -17,16 +19,17 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     : QDialog(parent),
       tabBar_(new QTabBar(this)),
       stack_(new QStackedWidget(this)),
-      resetButton_(new QPushButton(QString::fromUtf8("恢复默认"), this)),
+      resetButton_(new QPushButton(i18n::tr("恢复默认"), this)),
       applyScopeCombo_(new QComboBox(this)),
-      cancelButton_(new QPushButton(QString::fromUtf8("取消"), this)),
-      okButton_(new QPushButton(QString::fromUtf8("确定"), this))
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      okButton_(new QPushButton(i18n::tr("确定"), this))
 {
     setObjectName(QStringLiteral("sessionRulesDialog"));
     setWindowTitle(title);
@@ -60,26 +63,51 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     auto* footer = new QHBoxLayout;
     footer->setContentsMargins(0, 2, 0, 0);
     footer->setSpacing(8);
+    helpButton_ = new QToolButton(this);
+    helpButton_->setObjectName(QStringLiteral("sessionRulesHelpButton"));
+    helpButton_->setIcon(apptheme::icon(apptheme::IconId::Help));
+    helpButton_->setIconSize(QSize(15, 15));
+    helpButton_->setFixedSize(28, 28);
+    helpButton_->setAutoRaise(true);
+    helpButton_->setToolTip(i18n::tr("查看此规则的帮助说明 (F1)"));
+    helpButton_->setAccessibleName(i18n::tr("规则帮助"));
     resetButton_->setObjectName(QStringLiteral("sessionRulesResetButton"));
     applyScopeCombo_->setObjectName(QStringLiteral("sessionRulesApplyScope"));
-    applyScopeCombo_->addItem(QString::fromUtf8("仅用于当前视图"),
+    applyScopeCombo_->addItem(i18n::tr("仅用于当前视图"),
                               static_cast<int>(ApplyScope::CurrentViewOnly));
-    applyScopeCombo_->addItem(QString::fromUtf8("同时设为以后默认"),
+    applyScopeCombo_->addItem(i18n::tr("同时设为以后默认"),
                               static_cast<int>(ApplyScope::AlsoUpdateDefault));
     applyScopeCombo_->setToolTip(
-        QString::fromUtf8("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
+        i18n::tr("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
     cancelButton_->setObjectName(QStringLiteral("sessionRulesCancelButton"));
     okButton_->setObjectName(QStringLiteral("sessionRulesOkButton"));
     okButton_->setProperty("dialogPrimaryAction", true);
     okButton_->setDefault(true);
     resetButton_->setVisible(false);
     applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
+    footer->addWidget(helpButton_);
     footer->addWidget(resetButton_);
     footer->addWidget(applyScopeCombo_);
     footer->addStretch(1);
     footer->addWidget(cancelButton_);
     footer->addWidget(okButton_);
     root->addLayout(footer);
+
+    auto resolveRulesHelpTarget = [this]() -> QPair<QString, QString> {
+        QString anchor;
+        if (const IWorkflowPage* wf = resolveWorkflowPage()) {
+            const QString wfId = wf->workflowId().trimmed().toLower();
+            if (!wfId.isEmpty()) {
+                anchor = QStringLiteral("rules_") + wfId;
+            }
+        }
+        return qMakePair(QStringLiteral("session_rules"), anchor);
+    };
+    connect(helpButton_, &QToolButton::clicked, this, [resolveRulesHelpTarget]() {
+        const auto dest = resolveRulesHelpTarget();
+        PreferencesBus::instance().requestHelp(dest.first, dest.second);
+    });
+    PreferencesBus::bindHelpShortcut(this, resolveRulesHelpTarget);
 
     connect(tabBar_, &QTabBar::currentChanged, stack_, &QStackedWidget::setCurrentIndex);
     connect(resetButton_, &QPushButton::clicked, this, [this]() {

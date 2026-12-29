@@ -3,6 +3,7 @@
 
 #include "archive.h"
 #include "archive_entry.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -104,7 +105,7 @@ la_ssize_t writeDeviceCallback(struct archive* /*a*/, void* clientData, const vo
     if (!ctx || !ctx->out) return -1;
     const qint64 written = ctx->out->write(static_cast<const char*>(buffer), static_cast<qint64>(length));
     if (written != static_cast<qint64>(length)) {
-        ctx->error = QStringLiteral("写入 TAR 归档数据失败。");
+        ctx->error = i18n::tr("写入 TAR 归档数据失败。");
         return -1;
     }
     return static_cast<la_ssize_t>(written);
@@ -119,7 +120,7 @@ bool writeNewRegularEntry(struct archive* aw,
     ScopedArchiveEntry ae;
     ae.e = archive_entry_new();
     if (!ae.e) {
-        if (error) *error = QStringLiteral("无法分配 TAR 条目对象。");
+        if (error) *error = i18n::tr("无法分配 TAR 条目对象。");
         return false;
     }
     const std::wstring wpath = entryPath.toStdWString();
@@ -132,7 +133,7 @@ bool writeNewRegularEntry(struct archive* aw,
     }
     if (archive_write_header(aw, ae.e) != ARCHIVE_OK) {
         const char* raw = archive_error_string(aw);
-        if (error) *error = QStringLiteral("写入 TAR 条目头失败：") + (raw ? QString::fromUtf8(raw) : entryPath);
+        if (error) *error = i18n::tr("写入 TAR 条目头失败：") + (raw ? QString::fromUtf8(raw) : entryPath);
         return false;
     }
     if (!payload.isEmpty()) {
@@ -140,7 +141,7 @@ bool writeNewRegularEntry(struct archive* aw,
             aw, payload.constData(), static_cast<size_t>(payload.size()));
         if (written != static_cast<la_ssize_t>(payload.size())) {
             const char* raw = archive_error_string(aw);
-            if (error) *error = QStringLiteral("写入 TAR 条目数据失败：") + (raw ? QString::fromUtf8(raw) : entryPath);
+            if (error) *error = i18n::tr("写入 TAR 条目数据失败：") + (raw ? QString::fromUtf8(raw) : entryPath);
             return false;
         }
     }
@@ -189,17 +190,17 @@ bool modifyTarArchive(const QString& archivePath,
         if (op.kind == WriteOperation::PutFile) {
             QFile f(op.localSourcePath);
             if (!f.open(QIODevice::ReadOnly)) {
-                if (error) *error = QStringLiteral("无法读取要添加的本地文件：") + op.localSourcePath;
+                if (error) *error = i18n::tr("无法读取要添加的本地文件：") + op.localSourcePath;
                 return false;
             }
             const quint64 fileSz = static_cast<quint64>(qMax<qint64>(0, f.size()));
             if (fileSz > kMaxTarBytes || fileSz > kMaxTarBytes - totalPreparedPutBytes) {
-                if (error) *error = QStringLiteral("待写入 TAR 归档总体积超过 256 MiB 上限。");
+                if (error) *error = i18n::tr("待写入 TAR 归档总体积超过 256 MiB 上限。");
                 return false;
             }
             put.payload = f.read(static_cast<qint64>(kMaxTarBytes - totalPreparedPutBytes) + 1);
             if (static_cast<quint64>(put.payload.size()) > kMaxTarBytes - totalPreparedPutBytes) {
-                if (error) *error = QStringLiteral("待写入 TAR 归档总体积超过 256 MiB 上限。");
+                if (error) *error = i18n::tr("待写入 TAR 归档总体积超过 256 MiB 上限。");
                 return false;
             }
             const QDateTime dt = op.modifiedUtc.isValid()
@@ -209,7 +210,7 @@ bool modifyTarArchive(const QString& archivePath,
         } else {
             if (static_cast<quint64>(op.payload.size()) > kMaxTarBytes
                 || static_cast<quint64>(op.payload.size()) > kMaxTarBytes - totalPreparedPutBytes) {
-                if (error) *error = QStringLiteral("待写入 TAR 归档总体积超过 256 MiB 上限。");
+                if (error) *error = i18n::tr("待写入 TAR 归档总体积超过 256 MiB 上限。");
                 return false;
             }
             put.payload = op.payload;
@@ -233,11 +234,11 @@ bool modifyTarArchive(const QString& archivePath,
     atomicwriter::FileSnapshot snap;
     if (exists) {
         if (!atomicwriter::captureSnapshot(archivePath, &snap)) {
-            if (error) *error = QStringLiteral("无法读取目标归档文件快照：") + archivePath;
+            if (error) *error = i18n::tr("无法读取目标归档文件快照：") + archivePath;
             return false;
         }
         if (static_cast<quint64>(QFileInfo(archivePath).size()) > kMaxTarBytes) {
-            if (error) *error = QStringLiteral("目标 TAR 归档超过 256 MiB 写入上限。");
+            if (error) *error = i18n::tr("目标 TAR 归档超过 256 MiB 写入上限。");
             return false;
         }
     }
@@ -247,23 +248,23 @@ bool modifyTarArchive(const QString& archivePath,
         ScopedArchiveWrite aw;
         aw.a = archive_write_new();
         if (!aw.a) {
-            if (writeErr) *writeErr = QStringLiteral("无法初始化 TAR 写入引擎。");
+            if (writeErr) *writeErr = i18n::tr("无法初始化 TAR 写入引擎。");
             return false;
         }
         if (gzip) {
             if (archive_write_add_filter_gzip(aw.a) != ARCHIVE_OK) {
-                if (writeErr) *writeErr = QStringLiteral("无法初始化 GZIP 压缩过滤器。");
+                if (writeErr) *writeErr = i18n::tr("无法初始化 GZIP 压缩过滤器。");
                 return false;
             }
         }
         if (archive_write_set_format_pax_restricted(aw.a) != ARCHIVE_OK) {
-            if (writeErr) *writeErr = QStringLiteral("无法配置 PAX TAR 输出格式。");
+            if (writeErr) *writeErr = i18n::tr("无法配置 PAX TAR 输出格式。");
             return false;
         }
         WriteStreamContext ctx;
         ctx.out = &out;
         if (archive_write_open(aw.a, &ctx, nullptr, &writeDeviceCallback, nullptr) != ARCHIVE_OK) {
-            if (writeErr) *writeErr = QStringLiteral("无法打开 TAR 输出流。");
+            if (writeErr) *writeErr = i18n::tr("无法打开 TAR 输出流。");
             return false;
         }
 
@@ -272,7 +273,7 @@ bool modifyTarArchive(const QString& archivePath,
             ScopedArchiveRead ar;
             ar.a = archive_read_new();
             if (!ar.a) {
-                if (writeErr) *writeErr = QStringLiteral("无法初始化 TAR 读取引擎。");
+                if (writeErr) *writeErr = i18n::tr("无法初始化 TAR 读取引擎。");
                 return false;
             }
             archive_read_support_filter_all(ar.a);
@@ -282,7 +283,7 @@ bool modifyTarArchive(const QString& archivePath,
             if (archive_read_open_filename_w(ar.a, wsrc.c_str(), static_cast<size_t>(kIoChunk)) != ARCHIVE_OK) {
                 const char* raw = archive_error_string(ar.a);
                 if (writeErr) {
-                    *writeErr = QStringLiteral("无法读取目标 TAR 归档：")
+                    *writeErr = i18n::tr("无法读取目标 TAR 归档：")
                         + (raw ? QString::fromUtf8(raw) : archivePath);
                 }
                 return false;
@@ -297,7 +298,7 @@ bool modifyTarArchive(const QString& archivePath,
                 if (rc != ARCHIVE_OK && rc != ARCHIVE_WARN) {
                     const char* raw = archive_error_string(ar.a);
                     if (writeErr) {
-                        *writeErr = QStringLiteral("目标 TAR 归档已损坏或无法解析：")
+                        *writeErr = i18n::tr("目标 TAR 归档已损坏或无法解析：")
                             + (raw ? QString::fromUtf8(raw) : archivePath);
                     }
                     return false;
@@ -311,7 +312,7 @@ bool modifyTarArchive(const QString& archivePath,
                         norm = QStringLiteral(".");
                     } else {
                         if (writeErr) {
-                            *writeErr = QStringLiteral("TAR 归档包含不安全路径条目，已中止修改以防数据损坏：")
+                            *writeErr = i18n::tr("TAR 归档包含不安全路径条目，已中止修改以防数据损坏：")
                                 + rawName;
                         }
                         return false;
@@ -337,7 +338,7 @@ bool modifyTarArchive(const QString& archivePath,
                     if (writeErr) {
                         *writeErr = !ctx.error.isEmpty()
                             ? ctx.error
-                            : (QStringLiteral("复制 TAR 条目头失败：") + (raw ? QString::fromUtf8(raw) : rawName));
+                            : (i18n::tr("复制 TAR 条目头失败：") + (raw ? QString::fromUtf8(raw) : rawName));
                     }
                     return false;
                 }
@@ -347,13 +348,13 @@ bool modifyTarArchive(const QString& archivePath,
                         const la_ssize_t n = archive_read_data(
                             ar.a, ioBuf.data(), static_cast<size_t>(ioBuf.size()));
                         if (n < 0) {
-                            if (writeErr) *writeErr = QStringLiteral("读取 TAR 条目数据失败：") + rawName;
+                            if (writeErr) *writeErr = i18n::tr("读取 TAR 条目数据失败：") + rawName;
                             return false;
                         }
                         if (n == 0) break;
                         const quint64 chunk = static_cast<quint64>(n);
                         if (totalWrittenPayload > kMaxTarBytes || chunk > kMaxTarBytes - totalWrittenPayload) {
-                            if (writeErr) *writeErr = QStringLiteral("输出 TAR 归档体积超过 256 MiB 上限。");
+                            if (writeErr) *writeErr = i18n::tr("输出 TAR 归档体积超过 256 MiB 上限。");
                             return false;
                         }
                         totalWrittenPayload += chunk;
@@ -361,7 +362,7 @@ bool modifyTarArchive(const QString& archivePath,
                             if (writeErr) {
                                 *writeErr = !ctx.error.isEmpty()
                                     ? ctx.error
-                                    : QStringLiteral("写出 TAR 条目数据失败：") + rawName;
+                                    : i18n::tr("写出 TAR 条目数据失败：") + rawName;
                             }
                             return false;
                         }
@@ -373,7 +374,7 @@ bool modifyTarArchive(const QString& archivePath,
         for (const PreparedPut& put : puts) {
             const quint64 sz = static_cast<quint64>(put.payload.size());
             if (totalWrittenPayload > kMaxTarBytes || sz > kMaxTarBytes - totalWrittenPayload) {
-                if (writeErr) *writeErr = QStringLiteral("输出 TAR 归档体积超过 256 MiB 上限。");
+                if (writeErr) *writeErr = i18n::tr("输出 TAR 归档体积超过 256 MiB 上限。");
                 return false;
             }
             totalWrittenPayload += sz;
@@ -387,7 +388,7 @@ bool modifyTarArchive(const QString& archivePath,
             if (writeErr) {
                 *writeErr = !ctx.error.isEmpty()
                     ? ctx.error
-                    : (QStringLiteral("完成 TAR 归档写入失败：") + (raw ? QString::fromUtf8(raw) : archivePath));
+                    : (i18n::tr("完成 TAR 归档写入失败：") + (raw ? QString::fromUtf8(raw) : archivePath));
             }
             return false;
         }

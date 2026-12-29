@@ -1,5 +1,6 @@
 #include "tablecomparer_internal.h"
 #include "tablefixedwidth.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -41,9 +42,9 @@ QString fieldsPreview(const QVector<QByteArray>& fields)
     for (int i = 0; i < fields.size(); ++i) {
         values.append(fieldText(fields.at(i)));
     }
-    QString value = values.join(text(" | "));
-    value.replace(QLatin1Char('\n'), text("\\n"));
-    value.replace(QLatin1Char('\r'), text("\\r"));
+    QString value = values.join(i18n::tr(" | "));
+    value.replace(QLatin1Char('\n'), i18n::tr("\\n"));
+    value.replace(QLatin1Char('\r'), i18n::tr("\\r"));
     if (value.size() > 240) {
         value = value.left(240) + QChar(0x2026);
     }
@@ -74,7 +75,7 @@ bool DelimitedRecordReader::open()
 {
     eof_ = false;
     if (!file_.open(QIODevice::ReadOnly)) {
-        error_ = text("无法打开表格文件：") + file_.fileName();
+        error_ = i18n::tr("无法打开表格文件：") + file_.fileName();
         failed_ = true;
         return false;
     }
@@ -106,7 +107,7 @@ bool DelimitedRecordReader::open()
         const int bom = textcodec::bomLength(probe, encoding_);
         if (bom > 0) {
             if (!file_.seek(bom)) {
-                error_ = text("无法读取表格文件的编码签名：") + file_.fileName();
+                error_ = i18n::tr("无法读取表格文件的编码签名：") + file_.fileName();
                 failed_ = true;
                 return false;
             }
@@ -151,7 +152,7 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
                 sawAny = true;
                 if (bytesConsumed_ - startOffset + static_cast<quint64>(runLen)
                     > static_cast<quint64>(maxRecordBytes_)) {
-                    error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+                    error_ = i18n::tr("单条表格记录超过配置上限：") + file_.fileName();
                     failed_ = true;
                     return false;
                 }
@@ -228,7 +229,7 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
                     sawAny = true;
                     if (bytesConsumed_ - startOffset + static_cast<quint64>(runLen)
                         > static_cast<quint64>(maxRecordBytes_)) {
-                        error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+                        error_ = i18n::tr("单条表格记录超过配置上限：") + file_.fileName();
                         failed_ = true;
                         return false;
                     }
@@ -256,7 +257,7 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
                 sawAny = true;
                 if (bytesConsumed_ - startOffset + static_cast<quint64>(runLen)
                     > static_cast<quint64>(maxRecordBytes_)) {
-                    error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+                    error_ = i18n::tr("单条表格记录超过配置上限：") + file_.fileName();
                     failed_ = true;
                     return false;
                 }
@@ -277,7 +278,7 @@ bool DelimitedRecordReader::read(QVector<QByteArray>* fields, quint64* rowNumber
         ++bytesConsumed_;
         sawAny = true;
         if (bytesConsumed_ - startOffset > static_cast<quint64>(maxRecordBytes_)) {
-            error_ = text("单条表格记录超过配置上限：") + file_.fileName();
+            error_ = i18n::tr("单条表格记录超过配置上限：") + file_.fileName();
             failed_ = true;
             return false;
         }
@@ -418,7 +419,7 @@ bool DelimitedRecordReader::refill()
         if (n < 0) {
             buffer_.clear();
             bufferPosition_ = 0;
-            error_ = text("读取表格文件失败：") + file_.fileName();
+            error_ = i18n::tr("读取表格文件失败：") + file_.fileName();
             failed_ = true;
             return false;
         }
@@ -431,7 +432,7 @@ bool DelimitedRecordReader::refill()
     if (file_.atEnd()) {
         eof_ = true;
     } else {
-        error_ = text("读取表格文件失败：") + file_.fileName();
+        error_ = i18n::tr("读取表格文件失败：") + file_.fileName();
         failed_ = true;
     }
     return false;
@@ -516,7 +517,7 @@ bool readRecord(DelimitedRecordReader* reader,
         for (int i = 0; i < keyColumns.size(); ++i) {
             const int column = keyColumns.at(i);
             if (column >= record->fields.size()) {
-                *error = text("关键列超出第 %1 行的列数。").arg(record->rowNumber);
+                *error = i18n::tr("关键列超出第 %1 行的列数。").arg(record->rowNumber);
                 return false;
             }
             const QByteArray& field = record->fields.at(column);
@@ -698,14 +699,14 @@ bool buildColumnOrder(const QVector<QByteArray>& left,
     QSet<QByteArray> leftNames;
     for (int i = 0; i < right.size(); ++i) {
         if (rightIndexes.contains(right.at(i))) {
-            *error = text("按表头对齐时右侧表头包含重复列名。");
+            *error = i18n::tr("按表头对齐时右侧表头包含重复列名。");
             return false;
         }
         rightIndexes.insert(right.at(i), i);
     }
     for (int i = 0; i < left.size(); ++i) {
         if (leftNames.contains(left.at(i))) {
-            *error = text("按表头对齐时左侧表头包含重复列名。");
+            *error = i18n::tr("按表头对齐时左侧表头包含重复列名。");
             return false;
         }
         leftNames.insert(left.at(i));

@@ -12,6 +12,7 @@
 #include "textpatch.h"
 #include "workflowid.h"
 #include "workflowrouter.h"
+#include "i18n.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -32,7 +33,6 @@
 namespace commandline {
 
 using detail::invocationError;
-using detail::text;
 
 bool isCliRequest(int argc, char* argv[])
 {
@@ -54,7 +54,13 @@ bool isCliRequest(int argc, char* argv[])
             || std::strcmp(argv[i], "--auto-compare") == 0
             || std::strcmp(argv[i], "--cli-batch-stdin") == 0
             || std::strcmp(argv[i], "--cli-help") == 0
-            || std::strcmp(argv[i], "--cli-version") == 0) {
+            || std::strcmp(argv[i], "--help") == 0
+            || std::strcmp(argv[i], "-h") == 0
+            || std::strcmp(argv[i], "-?") == 0
+            || std::strcmp(argv[i], "/?") == 0
+            || std::strcmp(argv[i], "--cli-version") == 0
+            || std::strcmp(argv[i], "--version") == 0
+            || std::strcmp(argv[i], "-v") == 0) {
             return true;
         }
     }
@@ -81,7 +87,7 @@ int runBatchStdinWorker(const QString& programName, QTextStream* output)
             resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
             resp.insert(QStringLiteral("stdout"), QString());
             resp.insert(QStringLiteral("stderr"),
-                        QStringLiteral("批处理请求行超过 1 MiB 安全上限。"));
+                        i18n::tr("批处理请求行超过 1 MiB 安全上限。"));
         } else {
             QJsonParseError parseErr;
             const QJsonDocument reqDoc = QJsonDocument::fromJson(
@@ -90,7 +96,7 @@ int runBatchStdinWorker(const QString& programName, QTextStream* output)
             bool shapeValid = false;
             QString shapeErr;
             if (parseErr.error != QJsonParseError::NoError) {
-                shapeErr = QStringLiteral("无效的批处理 JSON 参数行：%1").arg(parseErr.errorString());
+                shapeErr = i18n::tr("无效的批处理 JSON 参数行：%1").arg(parseErr.errorString());
             } else if (reqDoc.isArray()) {
                 arr = reqDoc.array();
                 shapeValid = true;
@@ -103,10 +109,10 @@ int runBatchStdinWorker(const QString& programName, QTextStream* output)
                     arr = reqObj.value(QStringLiteral("args")).toArray();
                     shapeValid = true;
                 } else {
-                    shapeErr = QStringLiteral("批处理 JSON 对象缺少有效的 args 字符串数组。");
+                    shapeErr = i18n::tr("批处理 JSON 对象缺少有效的 args 字符串数组。");
                 }
             } else {
-                shapeErr = QStringLiteral("批处理请求行必须为 JSON 字符串数组或 {\"id\", \"args\": [...]} 对象。");
+                shapeErr = i18n::tr("批处理请求行必须为 JSON 字符串数组或 {\"id\", \"args\": [...]} 对象。");
             }
 
             if (!shapeValid) {
@@ -116,7 +122,7 @@ int runBatchStdinWorker(const QString& programName, QTextStream* output)
             } else if (arr.isEmpty()) {
                 resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
                 resp.insert(QStringLiteral("stdout"), QString());
-                resp.insert(QStringLiteral("stderr"), QStringLiteral("批处理参数数组不能为空。"));
+                resp.insert(QStringLiteral("stderr"), i18n::tr("批处理参数数组不能为空。"));
             } else {
                 QStringList subArgs;
                 subArgs.reserve(arr.size() + 1);
@@ -137,11 +143,11 @@ int runBatchStdinWorker(const QString& programName, QTextStream* output)
                 if (nonStringArg) {
                     resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
                     resp.insert(QStringLiteral("stdout"), QString());
-                    resp.insert(QStringLiteral("stderr"), QStringLiteral("批处理参数数组的每一项都必须为字符串。"));
+                    resp.insert(QStringLiteral("stderr"), i18n::tr("批处理参数数组的每一项都必须为字符串。"));
                 } else if (nestedBatch) {
                     resp.insert(QStringLiteral("exitCode"), static_cast<int>(ErrorExit));
                     resp.insert(QStringLiteral("stdout"), QString());
-                    resp.insert(QStringLiteral("stderr"), QStringLiteral("禁止在批处理内嵌套 --cli-batch-stdin"));
+                    resp.insert(QStringLiteral("stderr"), i18n::tr("禁止在批处理内嵌套 --cli-batch-stdin"));
                 } else {
                     QString outBuf;
                     QString errBuf;
@@ -191,216 +197,218 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     }
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(text("Compare 对比大师命令行模式"));
-    parser.addPositionalArgument(text("路径"),
-                                 text("比较模式：左侧、右侧；文本合并：基准、左侧、右侧。"),
-                                 text("[路径...]"));
+    parser.setApplicationDescription(i18n::tr("Compare 对比大师命令行模式"));
+    parser.addPositionalArgument(i18n::tr("路径"),
+                                 i18n::tr("比较模式：左侧、右侧；文本合并：基准、左侧、右侧。"),
+                                 i18n::tr("[路径...]"));
     const QCommandLineOption binaryOption(QStringLiteral("binary-compare"),
-                                          text("执行二进制比较。"));
+                                          i18n::tr("执行二进制比较。"));
     const QCommandLineOption textOption(QStringLiteral("text-compare"),
-                                        text("执行文本比较。"));
+                                        i18n::tr("执行文本比较。"));
     const QCommandLineOption textMergeOption(QStringLiteral("text-merge"),
-                                              text("执行三方文本合并。"));
+                                              i18n::tr("执行三方文本合并。"));
     const QCommandLineOption tableOption(QStringLiteral("table-compare"),
-                                          text("执行 CSV/TSV、JSONL、HTML 表格、XLSX/XLSM/XLS/ODS 工作簿或 SQLite 数据库比较。"));
+                                          i18n::tr("执行 CSV/TSV、JSONL、HTML 表格、XLSX/XLSM/XLS/ODS 工作簿或 SQLite 数据库比较。"));
     const QCommandLineOption executableOption(QStringLiteral("executable-compare"),
-                                              text("比较 Windows EXE/DLL 版本信息。"));
+                                              i18n::tr("比较 Windows EXE/DLL 版本信息。"));
     const QCommandLineOption mediaOption(QStringLiteral("media-compare"),
-                                         text("比较音视频媒体标签（MP3/FLAC/WAV/Ogg/Opus/MP4/M4A/WMA/AIFF/APE 等）。"));
+                                         i18n::tr("比较音视频媒体标签（MP3/FLAC/WAV/Ogg/Opus/MP4/M4A/WMA/AIFF/APE 等）。"));
     const QCommandLineOption registryOption(QStringLiteral("registry-compare"),
-                                             text("比较两个 .reg 注册表导出文件。"));
+                                             i18n::tr("比较两个 .reg 注册表导出文件。"));
     const QCommandLineOption folderOption(QStringLiteral("folder-compare"),
-                                          text("递归比较两个文件夹。"));
+                                          i18n::tr("递归比较两个文件夹。"));
     const QCommandLineOption imageOption(QStringLiteral("image-compare"),
-                                         text("逐像素比较两个图像。"));
+                                         i18n::tr("逐像素比较两个图像。"));
     const QCommandLineOption archiveOption(QStringLiteral("archive-compare"),
-                                           text("比较两个压缩包目录（ZIP/TAR/GZ/BZ2/XZ/7z/RAR）。"));
+                                           i18n::tr("比较两个压缩包目录（ZIP/TAR/GZ/BZ2/XZ/7z/RAR）。"));
     const QCommandLineOption autoOption(QStringLiteral("auto-compare"),
-                                        text("按路径与文件格式自动选择比较模式。"));
+                                        i18n::tr("按路径与文件格式自动选择比较模式。"));
     const QCommandLineOption batchStdinOption(
         QStringLiteral("cli-batch-stdin"),
-        text("启动常驻 JSONL 高速批处理管道（逐行读取 JSON 参数数组或 {\"id\",\"args\":[...]} 并输出单行 JSON 结果，EOF 退出）。"));
-    const QCommandLineOption helpOption(QStringLiteral("cli-help"),
-                                        text("显示命令行帮助。"));
-    const QCommandLineOption versionOption(QStringLiteral("cli-version"),
-                                           text("显示软件版本。"));
+        i18n::tr("启动常驻 JSONL 高速批处理管道（逐行读取 JSON 参数数组或 {\"id\",\"args\":[...]} 并输出单行 JSON 结果，EOF 退出）。"));
+    const QCommandLineOption helpOption(
+        QStringList{QStringLiteral("h"), QStringLiteral("help"), QStringLiteral("cli-help")},
+        i18n::tr("显示命令行帮助（同时支持 /?）。"));
+    const QCommandLineOption versionOption(
+        QStringList{QStringLiteral("v"), QStringLiteral("version"), QStringLiteral("cli-version")},
+        i18n::tr("显示软件版本。"));
     const QCommandLineOption startAOption(QStringLiteral("start-a"),
-                                          text("A 的起始偏移，支持十进制或 0x。"), text("偏移"), QStringLiteral("0"));
+                                          i18n::tr("A 的起始偏移，支持十进制或 0x。"), i18n::tr("偏移"), QStringLiteral("0"));
     const QCommandLineOption startBOption(QStringLiteral("start-b"),
-                                          text("B 的起始偏移，支持十进制或 0x。"), text("偏移"), QStringLiteral("0"));
+                                          i18n::tr("B 的起始偏移，支持十进制或 0x。"), i18n::tr("偏移"), QStringLiteral("0"));
     const QCommandLineOption lengthOption(QStringLiteral("length"),
-                                          text("比较长度；0 表示到较短剩余范围末尾。"), text("字节"), QStringLiteral("0"));
+                                          i18n::tr("比较长度；0 表示到较短剩余范围末尾。"), i18n::tr("字节"), QStringLiteral("0"));
     const QCommandLineOption bufferOption(QStringLiteral("buffer-mib"),
-                                          text("每侧读取缓冲区 MiB，范围 1..512。"), text("MiB"), QStringLiteral("64"));
+                                          i18n::tr("每侧读取缓冲区 MiB，范围 1..512。"), i18n::tr("MiB"), QStringLiteral("64"));
     const QCommandLineOption maxOption(QStringLiteral("max-differences"),
-                                       text("最多保留的差异段数，范围 1..1000000。"), text("数量"), QStringLiteral("2000"));
+                                       i18n::tr("最多保留的差异段数，范围 1..1000000。"), i18n::tr("数量"), QStringLiteral("2000"));
     const QCommandLineOption allOption(QStringLiteral("all-differences"),
-                                       text("保留全部差异段并完整扫描。"));
+                                       i18n::tr("保留全部差异段并完整扫描。"));
     const QCommandLineOption continueOption(QStringLiteral("continue-after-limit"),
-                                            text("达到保留上限后继续扫描剩余范围。"));
+                                            i18n::tr("达到保留上限后继续扫描剩余范围。"));
     const QCommandLineOption reportOption(QStringLiteral("report"),
-                                          text("写入 UTF-8 BOM CSV 或 HTML 报告。"), text("路径"));
+                                          i18n::tr("写入 UTF-8 BOM CSV 或 HTML 报告。"), i18n::tr("路径"));
     const QCommandLineOption progressOption(QStringLiteral("progress"),
-                                            text("向标准错误输出比较进度。"));
+                                            i18n::tr("向标准错误输出比较进度。"));
     const QCommandLineOption ignoreWhitespaceOption(QStringLiteral("ignore-whitespace"),
-                                                     text("文本比较时忽略空白差异。"));
+                                                     i18n::tr("文本比较时忽略空白差异。"));
     const QCommandLineOption ignoreLeadWsOption(QStringLiteral("ignore-lead-ws"),
-                                                text("文本比较时忽略行首空白。"));
+                                                i18n::tr("文本比较时忽略行首空白。"));
     const QCommandLineOption ignoreInnerWsOption(QStringLiteral("ignore-inner-ws"),
-                                                 text("文本比较时忽略行中空白变化。"));
+                                                 i18n::tr("文本比较时忽略行中空白变化。"));
     const QCommandLineOption ignoreTrailWsOption(QStringLiteral("ignore-trail-ws"),
-                                                 text("文本比较时忽略行尾空白。"));
+                                                 i18n::tr("文本比较时忽略行尾空白。"));
     const QCommandLineOption ignoreCaseOption(QStringLiteral("ignore-case"),
-                                               text("文本比较时忽略大小写。"));
+                                               i18n::tr("文本比较时忽略大小写。"));
     const QCommandLineOption compareEolOption(QStringLiteral("compare-eol"),
-                                              text("文本比较时区分行尾换行符（CRLF/LF/CR）。"));
+                                              i18n::tr("文本比较时区分行尾换行符（CRLF/LF/CR）。"));
     const QCommandLineOption ignoreCommentsOption(QStringLiteral("ignore-comments"),
-                                                  text("文本比较时忽略常见语言注释。"));
+                                                  i18n::tr("文本比较时忽略常见语言注释。"));
     const QCommandLineOption ignoreRegexOption(QStringLiteral("ignore-regex"),
-                                               text("文本比较时按正则表达式标记不重要内容（可重复）。"),
-                                               text("正则"));
+                                               i18n::tr("文本比较时按正则表达式标记不重要内容（可重复）。"),
+                                               i18n::tr("正则"));
     const QCommandLineOption showMinorOption(QStringLiteral("show-minor"),
-                                             text("在文本比较结果中保留并标记不重要差异。"));
+                                             i18n::tr("在文本比较结果中保留并标记不重要差异。"));
     const QCommandLineOption alignOption(QStringLiteral("align"),
-                                         text("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）、unaligned（不对齐）或 unsorted（忽略行序对齐）。"),
-                                         text("模式"), QStringLiteral("standard"));
+                                         i18n::tr("文本对齐模式：standard（标准对齐）、myers（最小改动对齐）、patience（结构块对齐）、unaligned（不对齐）或 unsorted（忽略行序对齐）。"),
+                                         i18n::tr("模式"), QStringLiteral("standard"));
     const QCommandLineOption structuredOption(QStringLiteral("structured"),
-                                              text("文本比较结构化预处理或 --text-merge 树级三方结构化语义合并：none、auto、json、yaml、toml、xml 或 ini。"),
-                                              text("格式"), QStringLiteral("none"));
+                                              i18n::tr("文本比较结构化预处理或 --text-merge 树级三方结构化语义合并：none、auto、json、yaml、toml、xml 或 ini。"),
+                                              i18n::tr("格式"), QStringLiteral("none"));
     const QCommandLineOption skewOption(QStringLiteral("skew-tolerance"),
-                                        text("文本对齐歪斜容差行数，范围 1..100000。"),
-                                        text("行数"), QStringLiteral("2000"));
+                                        i18n::tr("文本对齐歪斜容差行数，范围 1..100000。"),
+                                        i18n::tr("行数"), QStringLiteral("2000"));
     const QCommandLineOption neverAlignOption(QStringLiteral("never-align-diffs"),
-                                              text("文本比较时绝不将不同行对齐为修改行。"));
+                                              i18n::tr("文本比较时绝不将不同行对齐为修改行。"));
     const QCommandLineOption noClosenessOption(QStringLiteral("no-closeness"),
-                                               text("文本标准对齐时关闭差异块内接近匹配。"));
+                                               i18n::tr("文本标准对齐时关闭差异块内接近匹配。"));
     const QCommandLineOption lookaheadOption(QStringLiteral("lookahead-lines"),
-                                              text("文本重同步前瞻记录数，范围 1..1024。"),
-                                              text("数量"), QStringLiteral("32"));
+                                              i18n::tr("文本重同步前瞻记录数，范围 1..1024。"),
+                                              i18n::tr("数量"), QStringLiteral("32"));
     const QCommandLineOption segmentOption(QStringLiteral("segment-kib"),
-                                            text("单个文本片段上限 KiB，范围 1..65536。"),
-                                            text("KiB"), QStringLiteral("256"));
+                                            i18n::tr("单个文本片段上限 KiB，范围 1..65536。"),
+                                            i18n::tr("KiB"), QStringLiteral("256"));
     const QCommandLineOption mergeOutputOption(QStringLiteral("merge-output"),
-                                                text("写入三方文本合并结果。"), text("路径"));
+                                                i18n::tr("写入三方文本合并结果。"), i18n::tr("路径"));
     const QCommandLineOption mergeInputOption(QStringLiteral("merge-input-mib"),
-                                               text("三个合并输入的总内存上限 MiB，范围 1..512。"),
-                                               text("MiB"), QStringLiteral("64"));
+                                               i18n::tr("三个合并输入的总内存上限 MiB，范围 1..512。"),
+                                               i18n::tr("MiB"), QStringLiteral("64"));
     const QCommandLineOption mergeOutputLimitOption(QStringLiteral("merge-output-mib"),
-                                                     text("合并结果内存上限 MiB，范围 1..1024。"),
-                                                     text("MiB"), QStringLiteral("256"));
+                                                     i18n::tr("合并结果内存上限 MiB，范围 1..1024。"),
+                                                     i18n::tr("MiB"), QStringLiteral("256"));
     const QCommandLineOption mergeLinesOption(QStringLiteral("merge-max-lines"),
-                                               text("每个合并输入的最大行数，范围 1..5000000。"),
-                                               text("数量"), QStringLiteral("1000000"));
+                                               i18n::tr("每个合并输入的最大行数，范围 1..5000000。"),
+                                               i18n::tr("数量"), QStringLiteral("1000000"));
     const QCommandLineOption delimiterOption(QStringLiteral("delimiter"),
-                                              text("表格分隔符：comma、tab、semicolon 或 pipe。"),
-                                              text("名称"), QStringLiteral("comma"));
+                                              i18n::tr("表格分隔符：comma、tab、semicolon 或 pipe。"),
+                                              i18n::tr("名称"), QStringLiteral("comma"));
     const QCommandLineOption noHeaderOption(QStringLiteral("no-header"),
-                                             text("表格首行不是表头。"));
+                                             i18n::tr("表格首行不是表头。"));
     const QCommandLineOption keyColumnOption(QStringLiteral("key-column"),
-                                              text("表格关键列编号，可重复。"), text("列"));
+                                              i18n::tr("表格关键列编号，可重复。"), i18n::tr("列"));
     const QCommandLineOption ignoredColumnOption(QStringLiteral("ignore-column"),
-                                                  text("表格忽略列编号，可重复。"), text("列"));
+                                                  i18n::tr("表格忽略列编号，可重复。"), i18n::tr("列"));
     const QCommandLineOption unimportantColumnOption(QStringLiteral("unimportant-column"),
-                                                     text("表格不重要列编号，可重复（仅该列差异记为次要差异）。"), text("列"));
+                                                     i18n::tr("表格不重要列编号，可重复（仅该列差异记为次要差异）。"), i18n::tr("列"));
     const QCommandLineOption alignUnsortedRowsOption(QStringLiteral("align-unsorted-rows"),
-                                                     text("表格无主键列时启用无序相似行对齐。"));
+                                                     i18n::tr("表格无主键列时启用无序相似行对齐。"));
     const QCommandLineOption alignHeaderOption(QStringLiteral("align-columns-by-header"),
-                                                text("按唯一表头名称对齐左右列。"));
+                                                i18n::tr("按唯一表头名称对齐左右列。"));
     const QCommandLineOption numericToleranceOption(QStringLiteral("numeric-tolerance"),
-                                                     text("表格数字绝对容差。"), text("数值"), QStringLiteral("0"));
+                                                     i18n::tr("表格数字绝对容差。"), i18n::tr("数值"), QStringLiteral("0"));
     const QCommandLineOption dateTimeToleranceOption(QStringLiteral("datetime-tolerance-seconds"),
-                                                      text("表格日期时间容差秒。"), text("秒"), QStringLiteral("0"));
+                                                      i18n::tr("表格日期时间容差秒。"), i18n::tr("秒"), QStringLiteral("0"));
     const QCommandLineOption sortByKeyOption(QStringLiteral("sort-by-key"),
-                                              text("按复合关键列排序后再比较。"));
+                                              i18n::tr("按复合关键列排序后再比较。"));
     const QCommandLineOption sortMemoryOption(QStringLiteral("sort-memory-mib"),
-                                               text("外部排序内存 MiB，范围 1..512。"), text("MiB"), QStringLiteral("64"));
+                                               i18n::tr("外部排序内存 MiB，范围 1..512。"), i18n::tr("MiB"), QStringLiteral("64"));
     const QCommandLineOption sortTempOption(QStringLiteral("sort-temp"),
-                                             text("外部排序临时目录。"), text("路径"));
+                                             i18n::tr("外部排序临时目录。"), i18n::tr("路径"));
     const QCommandLineOption xlsxSheetOption(QStringLiteral("xlsx-sheet"),
-                                              text("工作簿工作表名称（或左侧工作表名称）；留空时优先同名或首表。"),
-                                             text("名称"));
+                                              i18n::tr("工作簿工作表名称（或左侧工作表名称）；留空时优先同名或首表。"),
+                                             i18n::tr("名称"));
     const QCommandLineOption xlsxRightSheetOption(QStringLiteral("xlsx-right-sheet"),
-                                                   text("右侧工作簿工作表名称，支持与左侧异名工作表比对。"),
-                                                  text("名称"));
+                                                   i18n::tr("右侧工作簿工作表名称，支持与左侧异名工作表比对。"),
+                                                  i18n::tr("名称"));
     const QCommandLineOption xlsxMergeModeOption(QStringLiteral("xlsx-merge-mode"),
-                                                 text("合并单元格模式：top-left（仅左上角，默认）或 expand（展开填充）。"),
-                                                 text("模式"), QStringLiteral("top-left"));
+                                                 i18n::tr("合并单元格模式：top-left（仅左上角，默认）或 expand（展开填充）。"),
+                                                 i18n::tr("模式"), QStringLiteral("top-left"));
     const QCommandLineOption xlsxFormulaModeOption(QStringLiteral("xlsx-formula-mode"),
-                                                    text("工作簿公式比较模式：value（缓存值，默认）或 formula（公式文本）。"),
-                                                   text("模式"), QStringLiteral("value"));
+                                                    i18n::tr("工作簿公式比较模式：value（缓存值，默认）或 formula（公式文本）。"),
+                                                   i18n::tr("模式"), QStringLiteral("value"));
     const QCommandLineOption htmlTableOption(QStringLiteral("html-table"),
-                                             text("HTML 表格序号（从 0 开始，默认 0）。"),
-                                             text("序号"), QStringLiteral("0"));
+                                             i18n::tr("HTML 表格序号（从 0 开始，默认 0）。"),
+                                             i18n::tr("序号"), QStringLiteral("0"));
     const QCommandLineOption tableLookaheadOption(QStringLiteral("table-lookahead"),
-                                                   text("表格关键列重同步窗口，范围 1..1024。"),
-                                                   text("数量"), QStringLiteral("16"));
+                                                   i18n::tr("表格关键列重同步窗口，范围 1..1024。"),
+                                                   i18n::tr("数量"), QStringLiteral("16"));
     const QCommandLineOption recordSizeOption(QStringLiteral("record-mib"),
-                                               text("单条表格记录上限 MiB，范围 1..64。"),
-                                               text("MiB"), QStringLiteral("1"));
+                                               i18n::tr("单条表格记录上限 MiB，范围 1..64。"),
+                                               i18n::tr("MiB"), QStringLiteral("1"));
     const QCommandLineOption sizeOnlyOption(QStringLiteral("size-only"),
-                                            text("文件夹模式仅按大小比较共同文件。"));
+                                            i18n::tr("文件夹模式仅按大小比较共同文件。"));
     const QCommandLineOption compareRulesOption(
         QStringLiteral("compare-rules"),
-        text("文件夹模式按统一内容管线执行规则比对（支持文档抽取、结构化归一化、源码词法与外部转换器）。"));
+        i18n::tr("文件夹模式按统一内容管线执行规则比对（支持文档抽取、结构化归一化、源码词法与外部转换器）。"));
     const QCommandLineOption noRulesStructuredOption(
         QStringLiteral("no-rules-structured"),
-        text("文件夹规则比对时关闭 JSON/YAML/TOML/XML/INI 结构化归一化。"));
+        i18n::tr("文件夹规则比对时关闭 JSON/YAML/TOML/XML/INI 结构化归一化。"));
     const QCommandLineOption folderBlockOption(QStringLiteral("folder-block-mib"),
-                                               text("文件夹内容比较块 MiB，范围 1..512。"),
-                                               text("MiB"), QStringLiteral("8"));
+                                               i18n::tr("文件夹内容比较块 MiB，范围 1..512。"),
+                                               i18n::tr("MiB"), QStringLiteral("8"));
     const QCommandLineOption compareModifiedTimeOption(
         QStringLiteral("compare-modified-time"),
-        text("文件夹比较时同时比较修改时间。"));
+        i18n::tr("文件夹比较时同时比较修改时间。"));
     const QCommandLineOption modifiedTimeToleranceOption(
         QStringLiteral("modified-time-tolerance-seconds"),
-        text("文件夹修改时间容差秒，范围 0..315360000；仅在启用修改时间比较时生效。"),
-        text("秒"), QStringLiteral("0"));
+        i18n::tr("文件夹修改时间容差秒，范围 0..315360000；仅在启用修改时间比较时生效。"),
+        i18n::tr("秒"), QStringLiteral("0"));
     const QCommandLineOption includeOption(QStringLiteral("include"),
-                                           text("文件夹包含通配模式，可重复。"), text("模式"));
+                                           i18n::tr("文件夹包含通配模式，可重复。"), i18n::tr("模式"));
     const QCommandLineOption excludeOption(QStringLiteral("exclude"),
-                                           text("文件夹排除通配模式，可重复。"), text("模式"));
+                                           i18n::tr("文件夹排除通配模式，可重复。"), i18n::tr("模式"));
     const QCommandLineOption compareVersionsOption(QStringLiteral("compare-versions"),
-                                                   text("文件夹比较时比较 PE（EXE/DLL）文件版本号。"));
+                                                   i18n::tr("文件夹比较时比较 PE（EXE/DLL）文件版本号。"));
     const QCommandLineOption compareAttributesOption(QStringLiteral("compare-attributes"),
-                                                     text("文件夹比较时比较 NTFS 文件属性（R/H/S/A）。"));
+                                                     i18n::tr("文件夹比较时比较 NTFS 文件属性（R/H/S/A）。"));
     const QCommandLineOption compareSymlinksOption(QStringLiteral("compare-symlinks"),
-                                                   text("文件夹比较时按链接目标路径比较符号链接/目录联接。"));
+                                                   i18n::tr("文件夹比较时按链接目标路径比较符号链接/目录联接。"));
     const QCommandLineOption minSizeOption(QStringLiteral("min-size"),
-                                           text("文件夹过滤最小文件字节数。"), text("字节"));
+                                           i18n::tr("文件夹过滤最小文件字节数。"), i18n::tr("字节"));
     const QCommandLineOption maxSizeOption(QStringLiteral("max-size"),
-                                           text("文件夹过滤最大文件字节数。"), text("字节"));
+                                           i18n::tr("文件夹过滤最大文件字节数。"), i18n::tr("字节"));
     const QCommandLineOption minModifiedOption(QStringLiteral("min-modified"),
-                                               text("文件夹过滤最早修改时间（ISO 8601 或 Unix 毫秒时间戳）。"), text("时间"));
+                                               i18n::tr("文件夹过滤最早修改时间（ISO 8601 或 Unix 毫秒时间戳）。"), i18n::tr("时间"));
     const QCommandLineOption maxModifiedOption(QStringLiteral("max-modified"),
-                                               text("文件夹过滤最晚修改时间（ISO 8601 或 Unix 毫秒时间戳）。"), text("时间"));
+                                               i18n::tr("文件夹过滤最晚修改时间（ISO 8601 或 Unix 毫秒时间戳）。"), i18n::tr("时间"));
     const QCommandLineOption includeAttributesOption(QStringLiteral("include-attributes"),
-                                                     text("文件夹过滤必须包含的 NTFS 属性（R/H/S/A 组合）。"), text("属性"));
+                                                     i18n::tr("文件夹过滤必须包含的 NTFS 属性（R/H/S/A 组合）。"), i18n::tr("属性"));
     const QCommandLineOption excludeAttributesOption(QStringLiteral("exclude-attributes"),
-                                                     text("文件夹过滤必须排除的 NTFS 属性（R/H/S/A 组合）。"), text("属性"));
+                                                     i18n::tr("文件夹过滤必须排除的 NTFS 属性（R/H/S/A 组合）。"), i18n::tr("属性"));
     const QCommandLineOption imageToleranceOption(QStringLiteral("image-tolerance"),
-                                                  text("图像通道容差，范围 0..255。"),
-                                                  text("数值"), QStringLiteral("0"));
+                                                  i18n::tr("图像通道容差，范围 0..255。"),
+                                                  i18n::tr("数值"), QStringLiteral("0"));
     const QCommandLineOption ignoreAlphaOption(QStringLiteral("ignore-alpha"),
-                                               text("图像比较时忽略 Alpha 通道。"));
+                                               i18n::tr("图像比较时忽略 Alpha 通道。"));
     const QCommandLineOption imageChannelOption(QStringLiteral("image-channel"),
-                                                text("图像差异计算通道：rgba（默认）、r、g、b 或 a。"),
-                                                text("通道"), QStringLiteral("rgba"));
+                                                i18n::tr("图像差异计算通道：rgba（默认）、r、g、b 或 a。"),
+                                                i18n::tr("通道"), QStringLiteral("rgba"));
     const QCommandLineOption imagePerceptualOption(QStringLiteral("image-perceptual"),
-                                                   text("图像比较启用感知色差容差与抗锯齿降噪。"));
+                                                   i18n::tr("图像比较启用感知色差容差与抗锯齿降噪。"));
     const QCommandLineOption differenceImageOption(QStringLiteral("difference-image"),
-                                                   text("保存 PNG 差异图。"), text("路径"));
+                                                   i18n::tr("保存 PNG 差异图。"), i18n::tr("路径"));
     const QCommandLineOption archiveTimestampOption(
         QStringLiteral("compare-archive-timestamps"),
-        text("压缩包条目比较时包含 DOS 时间戳。"));
+        i18n::tr("压缩包条目比较时包含 DOS 时间戳。"));
     const QCommandLineOption archivePasswordOption(
         QStringLiteral("archive-password"),
-        text("加密 ZIP 归档通用口令（同时用于左右两侧，绝不回显输出）。"), text("口令"));
+        i18n::tr("加密 ZIP 归档通用口令（同时用于左右两侧，绝不回显输出）。"), i18n::tr("口令"));
     const QCommandLineOption archiveLeftPasswordOption(
         QStringLiteral("archive-left-password"),
-        text("左侧加密 ZIP 归档口令（优先于 --archive-password）。"), text("口令"));
+        i18n::tr("左侧加密 ZIP 归档口令（优先于 --archive-password）。"), i18n::tr("口令"));
     const QCommandLineOption archiveRightPasswordOption(
         QStringLiteral("archive-right-password"),
-        text("右侧加密 ZIP 归档口令（优先于 --archive-password）。"), text("口令"));
+        i18n::tr("右侧加密 ZIP 归档口令（优先于 --archive-password）。"), i18n::tr("口令"));
     parser.addOption(binaryOption);
     parser.addOption(textOption);
     parser.addOption(textMergeOption);
@@ -491,19 +499,40 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     parser.addOption(archiveLeftPasswordOption);
     parser.addOption(archiveRightPasswordOption);
     cliautomation::registerOptions(&parser);
-    if (!parser.parse(arguments)) {
+    QStringList normalizedArgs;
+    normalizedArgs.reserve(arguments.size());
+    bool afterDoubleDash = false;
+    for (int i = 0; i < arguments.size(); ++i) {
+        const QString& arg = arguments.at(i);
+        if (i == 0 || afterDoubleDash) {
+            normalizedArgs.append(arg);
+            continue;
+        }
+        if (arg == QLatin1String("--")) {
+            afterDoubleDash = true;
+            normalizedArgs.append(arg);
+        } else if (arg == QLatin1String("/?") || arg == QLatin1String("-?")) {
+            normalizedArgs.append(QStringLiteral("--help"));
+        } else {
+            normalizedArgs.append(arg);
+        }
+    }
+    if (!parser.parse(normalizedArgs)) {
         return invocationError(parser.errorText(), output, errorOutput);
     }
     if (parser.isSet(helpOption)) {
         *output << parser.helpText();
-        *output << text(
+        *output << i18n::tr("\n图形界面与终端协同开关（配合 Compare.com）：\n"
+            "  Compare <左路径> <右路径>                 直接打开图形对比界面并立即释放终端。\n"
+            "  Compare --wait <左路径> <右路径>          打开独立窗口并阻塞等待窗口关闭后返回退出码。\n"
+            "  Compare --merge <左> <右> <基准> <输出>   打开三方合并窗口并阻塞等待（适合 git mergetool）。\n"
             "\n批处理高速管道协议（--cli-batch-stdin）：\n"
             "  输入（stdin，UTF-8 JSONL，单行 <= 1 MiB，空行忽略）：\n"
             "    1) 数组格式：[\"--text-compare\", \"left.txt\", \"right.txt\"]\n"
             "    2) 对象格式：{\"id\": \"job-1\", \"args\": [\"--auto-compare\", \"a\", \"b\"]}\n"
             "  输出（stdout，逐行紧凑 JSON）：\n"
             "    {\"exitCode\": 0|1|2, \"stdout\": \"...\", \"stderr\": \"...\"[, \"id\": ...]}\n"
-            "  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。\n");
+            "  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误，3=用户取消；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。\n");
         output->flush();
         return EqualExit;
     }
@@ -533,7 +562,7 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
         + static_cast<int>(folderMode) + static_cast<int>(folderSyncMode)
         + static_cast<int>(folderMergeMode) + static_cast<int>(imageMode)
         + static_cast<int>(archiveMode) + static_cast<int>(autoMode) != 1) {
-        return invocationError(text("必须且只能选择一种比较模式。"),
+        return invocationError(i18n::tr("必须且只能选择一种比较模式。"),
                                output, errorOutput);
     }
     const QStringList positional = parser.positionalArguments();
@@ -541,10 +570,10 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     if ((needsThree && positional.size() != 3)
         || (!needsThree && positional.size() != 2)) {
         return invocationError(folderMergeMode
-                                   ? text("文件夹三方合并需要左侧、右侧和基准三个目录路径。")
+                                   ? i18n::tr("文件夹三方合并需要左侧、右侧和基准三个目录路径。")
                                    : (textMergeMode
-                                          ? text("文本合并命令需要基准、左侧和右侧三个文件路径。")
-                                          : text("比较命令需要左右两个文件路径。")),
+                                          ? i18n::tr("文本合并命令需要基准、左侧和右侧三个文件路径。")
+                                          : i18n::tr("比较命令需要左右两个文件路径。")),
                                output, errorOutput);
     }
     if (autoMode) {

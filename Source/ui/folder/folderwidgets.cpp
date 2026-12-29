@@ -5,7 +5,9 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
+#include "textimportancerulespanel.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -34,10 +36,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QColor spineSymbolColor(int kind, bool dark)
 {
@@ -67,8 +65,8 @@ FolderStatusSpine::FolderStatusSpine(PairedResultView* paired, QWidget* parent)
     setFixedWidth(36);
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
-    setAccessibleName(text("对比状态与同步方向脊柱列"));
-    setToolTip(text("状态与同步方向（= 相同，≠ 不同，→ 左到右，← 右到左，× 错误或删除）"));
+    setAccessibleName(i18n::tr("对比状态与同步方向脊柱列"));
+    setToolTip(i18n::tr("状态与同步方向（= 相同，≠ 不同，→ 左到右，← 右到左，× 错误或删除）"));
 
     if (paired_ && paired_->leftView()) {
         QTableView* left = paired_->leftView();
@@ -311,9 +309,9 @@ FolderBreadcrumbBar::FolderBreadcrumbBar(QWidget* parent)
     setMinimumHeight(26);
 
     upButton_->setObjectName(QStringLiteral("folderBreadcrumbUp"));
-    upButton_->setText(text("↑ 上级"));
+    upButton_->setText(i18n::tr("↑ 上级"));
     upButton_->setAutoRaise(true);
-    upButton_->setToolTip(text("返回上一级基准文件夹 (Alt+Up)"));
+    upButton_->setToolTip(i18n::tr("返回上一级基准文件夹 (Alt+Up)"));
     upButton_->setEnabled(false);
 
     auto* outer = new QHBoxLayout(this);
@@ -373,7 +371,7 @@ void FolderBreadcrumbBar::setPathTrail(const QString& rootLabel,
             btn->setEnabled(false);
         } else {
             btn->setCursor(Qt::PointingHandCursor);
-            btn->setToolTip(text("切换到此级基准文件夹"));
+            btn->setToolTip(i18n::tr("切换到此级基准文件夹"));
             connect(btn, &QToolButton::clicked, this, [this, i]() {
                 emit levelSelected(i);
             });
@@ -397,8 +395,8 @@ void setCmdIcon(QAbstractButton* button, apptheme::IconId iconId)
 
 void configureControlDefaults(const LayoutControls& c)
 {
-    c.leftEdit->setPlaceholderText(text("左侧文件夹 A"));
-    c.rightEdit->setPlaceholderText(text("右侧文件夹 B"));
+    c.leftEdit->setPlaceholderText(i18n::tr("左侧文件夹 A"));
+    c.rightEdit->setPlaceholderText(i18n::tr("右侧文件夹 B"));
     c.leftEdit->setObjectName(QStringLiteral("folderLeftPath"));
     c.rightEdit->setObjectName(QStringLiteral("folderRightPath"));
     c.leftButton->setObjectName(QStringLiteral("folderLeftBrowse"));
@@ -437,16 +435,16 @@ void configureControlDefaults(const LayoutControls& c)
     c.logView->setReadOnly(true);
     c.logView->setMaximumBlockCount(1000);
     c.logView->setMaximumHeight(82);
-    c.logView->setPlaceholderText(text("比较与文件操作日志"));
+    c.logView->setPlaceholderText(i18n::tr("比较与文件操作日志"));
     c.logView->hide();
     c.statusLabel->setObjectName(QStringLiteral("folderStatus"));
     c.statusLabel->setProperty("statusRole", true);
     c.advancedButton->setObjectName(QStringLiteral("folderAdvancedToggle"));
     c.advancedButton->setCheckable(true);
-    workflowux::setDisclosureButton(c.advancedButton, false, text("高级选项"));
+    workflowux::setDisclosureButton(c.advancedButton, false, i18n::tr("高级选项"));
     c.advancedWidget->setObjectName(QStringLiteral("folderAdvancedOptions"));
     c.pairedResults->setObjectName(QStringLiteral("folderPairedResults"));
-    c.pairedResults->setSideTitles(text("左侧文件夹 A"), text("右侧文件夹 B"));
+    c.pairedResults->setSideTitles(i18n::tr("左侧文件夹 A"), i18n::tr("右侧文件夹 B"));
     c.pairedResults->leftView()->setObjectName(QStringLiteral("folderResults"));
     c.pairedResults->rightView()->setObjectName(QStringLiteral("folderRightResults"));
     c.pairedResults->leftView()->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -462,7 +460,7 @@ void configureControlDefaults(const LayoutControls& c)
     c.rulesIgnoreCommentsCheck->setObjectName(QStringLiteral("folderRulesIgnoreComments"));
     c.rulesStructuredCheck->setObjectName(QStringLiteral("folderRulesStructured"));
     c.rulesIgnoreRegexEdit->setObjectName(QStringLiteral("folderRulesIgnoreRegex"));
-    c.rulesIgnoreRegexEdit->setPlaceholderText(text("不重要文本正则（分号分隔）"));
+    c.rulesIgnoreRegexEdit->setPlaceholderText(i18n::tr("不重要文本正则（分号分隔）"));
     c.rulesIgnoreWsCheck->setChecked(true);
     c.rulesIgnoreCaseCheck->setChecked(false);
     c.rulesIgnoreEolCheck->setChecked(true);
@@ -485,7 +483,7 @@ void configureControlDefaults(const LayoutControls& c)
     c.touchButton->setObjectName(QStringLiteral("folderTouchButton"));
     c.touchButton->setVisible(false);
     c.modifiedTimeToleranceSpin->setRange(0, 315360000);
-    c.modifiedTimeToleranceSpin->setSuffix(text(" 秒"));
+    c.modifiedTimeToleranceSpin->setSuffix(i18n::tr(" 秒"));
     c.modifiedTimeToleranceSpin->setValue(2);
     c.modifiedTimeCheck->setChecked(true);
     c.ignoreDstCheck->setChecked(true);
@@ -495,15 +493,15 @@ void configureControlDefaults(const LayoutControls& c)
     c.contentCompareButton->setObjectName(QStringLiteral("folderContentCompareButton"));
     c.contentCompareButton->setCheckable(true);
     c.contentCompareButton->setChecked(false);
-    c.contentCompareButton->setToolTip(text("开启后逐字节精确比对文件内容（默认按大小+修改时间 2 秒容差快速比较）"));
+    c.contentCompareButton->setToolTip(i18n::tr("开启后逐字节精确比对文件内容（默认按大小+修改时间 2 秒容差快速比较）"));
     if (c.previewToggleButton) {
         c.previewToggleButton->setObjectName(QStringLiteral("folderPreviewToggleButton"));
         c.previewToggleButton->setCheckable(true);
         c.previewToggleButton->setChecked(false);
-        c.previewToggleButton->setToolTip(text("展开或收起底部内联快速预览栏（默认折叠，记忆上次习惯）"));
+        c.previewToggleButton->setToolTip(i18n::tr("展开或收起底部内联快速预览栏（默认折叠，记忆上次习惯）"));
     }
-    c.filterCombo->addItems({text("全部"), text("仅差异和单侧"), text("仅相同"), text("仅左侧"),
-                             text("仅右侧"), text("仅读取错误"), text("左侧较新"), text("右侧较新")});
+    c.filterCombo->addItems({i18n::tr("全部"), i18n::tr("仅差异和单侧"), i18n::tr("仅相同"), i18n::tr("仅左侧"),
+                             i18n::tr("仅右侧"), i18n::tr("仅读取错误"), i18n::tr("左侧较新"), i18n::tr("右侧较新")});
     c.filterCombo->setVisible(false);
     for (QPushButton* button : {c.allButton, c.differencesButton, c.sameButton}) {
         button->setCheckable(true);
@@ -530,16 +528,16 @@ QWidget* buildPathBar(const LayoutControls& c)
     auto* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    auto* leftPathLabel = new QLabel(text("A"), c.owner);
-    auto* rightPathLabel = new QLabel(text("B"), c.owner);
+    auto* leftPathLabel = new QLabel(i18n::tr("A"), c.owner);
+    auto* rightPathLabel = new QLabel(i18n::tr("B"), c.owner);
     leftPathLabel->setObjectName(QStringLiteral("folderLeftPathSideBadge"));
     rightPathLabel->setObjectName(QStringLiteral("folderRightPathSideBadge"));
     for (QLabel* label : {leftPathLabel, rightPathLabel}) {
         label->setAlignment(Qt::AlignCenter);
         label->setFixedWidth(24);
     }
-    workflowux::configurePathField(leftPathLabel, c.leftEdit, c.leftButton, text("左侧文件夹路径"));
-    workflowux::configurePathField(rightPathLabel, c.rightEdit, c.rightButton, text("右侧文件夹路径"));
+    workflowux::configurePathField(leftPathLabel, c.leftEdit, c.leftButton, i18n::tr("左侧文件夹路径"));
+    workflowux::configurePathField(rightPathLabel, c.rightEdit, c.rightButton, i18n::tr("右侧文件夹路径"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(c.leftEdit, 0, 1);
     paths->addWidget(c.leftButton, 0, 2);
@@ -559,12 +557,12 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
 
-    c.alignOverridesButton = new QPushButton(text("对齐覆盖规则..."), c.owner);
+    c.alignOverridesButton = new QPushButton(i18n::tr("对齐覆盖规则..."), c.owner);
     c.alignOverridesButton->setObjectName(QStringLiteral("folderAlignOverridesButton"));
-    c.alignOverridesButton->setToolTip(text("配置正则或通配符文件名映射，将不同名称的左右文件强制对齐比较"));
-    c.advancedFiltersButton = new QPushButton(text("高级过滤..."), c.owner);
+    c.alignOverridesButton->setToolTip(i18n::tr("配置正则或通配符文件名映射，将不同名称的左右文件强制对齐比较"));
+    c.advancedFiltersButton = new QPushButton(i18n::tr("高级过滤..."), c.owner);
     c.advancedFiltersButton->setObjectName(QStringLiteral("folderAdvancedFiltersButton"));
-    c.advancedFiltersButton->setToolTip(text("按文件大小范围、修改日期范围与文件属性筛选条目"));
+    c.advancedFiltersButton->setToolTip(i18n::tr("按文件大小范围、修改日期范围与文件属性筛选条目"));
 
     const auto makeRow = [](const QList<QWidget*>& ws) {
         auto* w = new QWidget;
@@ -578,7 +576,7 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
         return w;
     };
 
-    auto* dlg = new SessionRulesDialog(text("文件夹比较规则"), c.owner);
+    auto* dlg = new SessionRulesDialog(i18n::tr("文件夹比较规则"), c.owner);
     dlg->setObjectName(QStringLiteral("folderRulesDialog"));
 
     // Tab 1: Name Filters & Advanced Filter (hosts advancedWidget so findChild works)
@@ -588,29 +586,29 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     auto* incRow = new QWidget;
     auto* incLay = new QHBoxLayout(incRow);
     incLay->setContentsMargins(0, 0, 0, 0);
-    incLay->addWidget(new QLabel(text("包含规则")));
+    incLay->addWidget(new QLabel(i18n::tr("包含规则")));
     incLay->addWidget(c.includeEdit, 1);
     auto* excRow = new QWidget;
     auto* excLay = new QHBoxLayout(excRow);
     excLay->setContentsMargins(0, 0, 0, 0);
-    excLay->addWidget(new QLabel(text("排除规则")));
+    excLay->addWidget(new QLabel(i18n::tr("排除规则")));
     excLay->addWidget(c.excludeEdit, 1);
-    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("名称与目录过滤"), {
+    t1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("名称与目录过滤"), {
         incRow,
         excRow,
         makeRow({c.hiddenCheck, c.emptyDirsCheck}),
         makeRow({c.ignoreFolderStructureCheck, c.advancedFiltersButton})
     }, c.advancedWidget));
-    dlg->addTab(text("名称过滤"), c.advancedWidget);
+    dlg->addTab(i18n::tr("名称过滤"), c.advancedWidget);
 
     // Tab 2: Comparison Criteria
     auto* t2 = new QWidget(dlg);
     auto* t2Lay = new QVBoxLayout(t2);
     t2Lay->setContentsMargins(0, 0, 0, 0);
     t2Lay->setSpacing(10);
-    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("时间与内容校验"), {
+    t2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("时间与内容校验"), {
         makeRow({c.exactCheck}),
-        makeRow({c.modifiedTimeCheck, new QLabel(text("容差")), c.modifiedTimeToleranceSpin, c.ignoreDstCheck})
+        makeRow({c.modifiedTimeCheck, new QLabel(i18n::tr("容差")), c.modifiedTimeToleranceSpin, c.ignoreDstCheck})
     }, t2));
     QList<QWidget*> proRow1;
     if (c.compareAttributesCheck) proRow1.append(c.compareAttributesCheck);
@@ -618,30 +616,29 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     QList<QWidget*> proCards;
     if (!proRow1.isEmpty()) proCards.append(makeRow(proRow1));
     if (c.compareFileVersionsCheck) proCards.append(makeRow({c.compareFileVersionsCheck}));
-    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("扩展属性与版本"), proCards, t2));
-    dlg->addTab(text("比较维度"), t2);
+    t2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("扩展属性与版本"), proCards, t2));
+    dlg->addTab(i18n::tr("比较维度"), t2);
 
     // Tab 3: Text Rules, Archives & Alignment Overrides
     auto* t3 = new QWidget(dlg);
     auto* t3Lay = new QVBoxLayout(t3);
     t3Lay->setContentsMargins(0, 0, 0, 0);
     t3Lay->setSpacing(10);
-    auto* rxRow = new QWidget;
-    auto* rxLay = new QHBoxLayout(rxRow);
-    rxLay->setContentsMargins(0, 0, 0, 0);
-    rxLay->addWidget(new QLabel(text("忽略内容")));
-    rxLay->addWidget(c.rulesIgnoreRegexEdit, 1);
-    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("按文本规则比较内容"), {
+    t3Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("按文本规则比较内容"), {
         makeRow({c.rulesCompareCheck}),
         makeRow({c.rulesIgnoreWsCheck, c.rulesIgnoreCaseCheck, c.rulesIgnoreEolCheck}),
-        makeRow({c.rulesIgnoreCommentsCheck, c.rulesStructuredCheck}),
-        rxRow
+        makeRow({c.rulesIgnoreCommentsCheck, c.rulesStructuredCheck})
     }, t3));
-    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("归档展开与对齐覆盖"), {
+    TextImportanceRulesPanel::BackingControls folderRulesBacking;
+    folderRulesBacking.ignoreRegexBacking = c.rulesIgnoreRegexEdit;
+    auto* folderImportancePanel = new TextImportanceRulesPanel(folderRulesBacking, dlg);
+    folderImportancePanel->setObjectName(QStringLiteral("folderImportanceRulesPanel"));
+    t3Lay->addWidget(folderImportancePanel);
+    t3Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("归档展开与对齐覆盖"), {
         makeRow({c.expandArchivesCheck}),
         makeRow({c.alignOverridesButton})
     }, t3));
-    dlg->addTab(text("文本规则与归档"), t3);
+    dlg->addTab(i18n::tr("文本规则与归档"), t3);
 
     c.rulesDialog = dlg;
     return sessionAdvancedRow;
@@ -681,7 +678,7 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     filterSeg->setButtons({c.allButton, c.differencesButton, c.sameButton});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(c.advancedButton, ResponsiveCommandBar::Essential, text("规则"));
+    controls->addButton(c.advancedButton, ResponsiveCommandBar::Essential, i18n::tr("规则"));
     if (c.previewToggleButton) {
         controls->addButton(c.previewToggleButton, ResponsiveCommandBar::Secondary);
     }
@@ -692,8 +689,8 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.copyToRightButton, ResponsiveCommandBar::Secondary);
     controls->addButton(c.syncButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(c.startButton, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(c.cancelButton, ResponsiveCommandBar::Essential, text("取消"));
+    controls->addButton(c.startButton, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(c.cancelButton, ResponsiveCommandBar::Essential, i18n::tr("取消"));
     // Low-frequency folder commands are organized cleanly in the "更多" overflow menu (BC5 core bar).
     controls->addButton(c.structureButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c.contentCompareButton, ResponsiveCommandBar::OverflowOnly);
@@ -717,7 +714,14 @@ void configurePairedTableViews(PairedResultView* pairedResults)
     const int sizeColW = qMax(96, monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
     const int timeColW = qMax(164, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 22);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
-        const int statusColW = qMax(78, view->fontMetrics().horizontalAdvance(text("右侧较新")) + 22);
+        const QFontMetrics fm = view->fontMetrics();
+        const int maxStatusTextW = std::max({
+            fm.horizontalAdvance(i18n::tr("右侧较新")),
+            fm.horizontalAdvance(i18n::tr("左侧较新")),
+            fm.horizontalAdvance(i18n::tr("仅右侧"))
+        });
+        // Account for leading decoration icon (16px) + icon gap + horizontal item padding.
+        const int statusColW = qMax(88, maxStatusTextW + 44);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);

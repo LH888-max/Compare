@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 8.0.1.0 LANGUAGES C CXX RC)
+project(Compare VERSION 9.0.0.0 LANGUAGES C CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -141,6 +141,17 @@ set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
 find_package(Qt6 6.8...<7.0 REQUIRED COMPONENTS
     Core Core5Compat Gui PrintSupport Svg Test Widgets ZlibPrivate)
+find_package(Qt6 6.8...<7.0 QUIET COMPONENTS LinguistTools)
+if(TARGET Qt6::lrelease)
+    set(BFC_LRELEASE_EXECUTABLE "$<TARGET_FILE:Qt6::lrelease>")
+else()
+    get_filename_component(_bfc_qt_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
+    find_program(BFC_LRELEASE_EXECUTABLE NAMES lrelease lrelease-qt6
+        HINTS "${_bfc_qt_prefix}/bin")
+    if(NOT BFC_LRELEASE_EXECUTABLE)
+        message(FATAL_ERROR "Qt lrelease tool not found; required to compile Source/translations/compare_en_US.ts")
+    endif()
+endif()
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
@@ -330,7 +341,7 @@ target_compile_definitions(bfc_taglib
 target_compile_options(bfc_taglib PRIVATE /W0 /utf-8 /bigobj)
 target_link_libraries(bfc_taglib PRIVATE Qt6::Core Qt6::ZlibPrivate)
 
-# Embedded bzip2 + xz(liblzma) + libarchive (100% static source build, zero external tar.exe)
+# Embedded bzip2 + lz4 + zstd + xz(liblzma) + libarchive (100% static source build, zero external tar.exe)
 add_library(bfc_bzip2 STATIC
     src/third_party/libarchive/deps/bzip2/blocksort.c
     src/third_party/libarchive/deps/bzip2/bzlib.c
@@ -346,6 +357,35 @@ set_target_properties(bfc_bzip2 PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_include_directories(bfc_bzip2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/bzip2")
 target_compile_definitions(bfc_bzip2 PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_compile_options(bfc_bzip2 PRIVATE /W0 /utf-8)
+
+add_library(bfc_lz4 STATIC
+    src/third_party/libarchive/deps/lz4/lz4.c
+    src/third_party/libarchive/deps/lz4/lz4.h
+    src/third_party/libarchive/deps/lz4/lz4hc.c
+    src/third_party/libarchive/deps/lz4/lz4hc.h
+)
+set_target_properties(bfc_lz4 PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_lz4 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/lz4")
+target_compile_definitions(bfc_lz4 PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(bfc_lz4 PRIVATE /W0 /utf-8)
+
+file(GLOB BFC_ZSTD_SOURCES CONFIGURE_DEPENDS
+    src/third_party/libarchive/deps/zstd/common/*.c
+    src/third_party/libarchive/deps/zstd/compress/*.c
+    src/third_party/libarchive/deps/zstd/decompress/*.c
+)
+add_library(bfc_zstd STATIC ${BFC_ZSTD_SOURCES})
+set_target_properties(bfc_zstd PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_zstd
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zstd"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zstd/common"
+)
+target_compile_definitions(bfc_zstd PRIVATE
+    _CRT_SECURE_NO_WARNINGS
+    ZSTD_DISABLE_ASM
+    XXH_NAMESPACE=ZSTD_
+)
+target_compile_options(bfc_zstd PRIVATE /W0 /utf-8)
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(XZ_NLS OFF CACHE BOOL "" FORCE)
@@ -367,6 +407,8 @@ target_compile_options(liblzma PRIVATE /W0 /utf-8)
 set(BFC_EMBEDDED_LIBARCHIVE ON CACHE BOOL "" FORCE)
 set(BFC_LIBARCHIVE_ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zlib_qt_compat" CACHE PATH "" FORCE)
 set(BFC_LIBARCHIVE_BZIP2_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/bzip2" CACHE PATH "" FORCE)
+set(BFC_LIBARCHIVE_LZ4_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/lz4" CACHE PATH "" FORCE)
+set(BFC_LIBARCHIVE_ZSTD_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zstd" CACHE PATH "" FORCE)
 set(BFC_LIBARCHIVE_LZMA_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/xz/src/liblzma/api" CACHE PATH "" FORCE)
 set(ENABLE_TEST OFF CACHE BOOL "" FORCE)
 set(ENABLE_TAR OFF CACHE BOOL "" FORCE)
@@ -379,8 +421,8 @@ set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
 set(ENABLE_ICONV OFF CACHE BOOL "" FORCE)
 set(ENABLE_LIBXML2 OFF CACHE BOOL "" FORCE)
 set(ENABLE_EXPAT OFF CACHE BOOL "" FORCE)
-set(ENABLE_ZSTD OFF CACHE BOOL "" FORCE)
-set(ENABLE_LZ4 OFF CACHE BOOL "" FORCE)
+set(ENABLE_ZSTD ON CACHE BOOL "" FORCE)
+set(ENABLE_LZ4 ON CACHE BOOL "" FORCE)
 set(ENABLE_LZO OFF CACHE BOOL "" FORCE)
 set(ENABLE_LIBB2 OFF CACHE BOOL "" FORCE)
 set(ENABLE_PCREPOSIX OFF CACHE BOOL "" FORCE)
@@ -394,6 +436,8 @@ add_subdirectory(src/third_party/libarchive EXCLUDE_FROM_ALL)
 
 add_library(bfc_domain STATIC
     src/core/appidentity.h
+    src/core/apppaths.cpp
+    src/core/apppaths.h
     src/core/appversion.h
     src/core/formatutils.cpp
     src/core/formatutils.h
@@ -426,6 +470,27 @@ target_link_libraries(bfc_domain
     PUBLIC Qt6::Core
     PRIVATE Qt6::Core5Compat
 )
+
+# Compile and embed English translation catalog (:/i18n/compare_en_US.qm) via dedicated resource library
+set(BFC_EN_TS "${CMAKE_CURRENT_SOURCE_DIR}/translations/compare_en_US.ts")
+set(BFC_EN_QM_DIR "${CMAKE_CURRENT_BINARY_DIR}/translations")
+set(BFC_EN_QM "${BFC_EN_QM_DIR}/compare_en_US.qm")
+add_custom_command(
+    OUTPUT "${BFC_EN_QM}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${BFC_EN_QM_DIR}"
+    COMMAND "${BFC_LRELEASE_EXECUTABLE}" -silent "${BFC_EN_TS}" -qm "${BFC_EN_QM}"
+    DEPENDS "${BFC_EN_TS}"
+    COMMENT "Compiling compare_en_US.ts -> compare_en_US.qm"
+    VERBATIM
+)
+add_library(bfc_translations STATIC)
+target_link_libraries(bfc_translations PRIVATE Qt6::Core)
+qt_add_resources(bfc_translations "compare_translations"
+    PREFIX "/i18n"
+    BASE "${BFC_EN_QM_DIR}"
+    FILES "${BFC_EN_QM}"
+)
+target_link_libraries(bfc_domain PUBLIC bfc_translations)
 
 # --- Layer 1.5: bfc_io (atomic document writing & file snapshot base) ---
 
@@ -785,6 +850,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/externalchangebanner.h
     ui/kit/sessionrulesdialog.cpp
     ui/kit/sessionrulesdialog.h
+    ui/kit/textimportancerulespanel.cpp
+    ui/kit/textimportancerulespanel.h
     ui/kit/smoothscroll.cpp
     ui/kit/smoothscroll.h
     ui/kit/titlebar.cpp
@@ -911,8 +978,6 @@ add_library(bfc_ui_text STATIC
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
     ui/text/textrulepresetsdialog.h
-    ui/text/textrulesvisualwidgets.cpp
-    ui/text/textrulesvisualwidgets.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
     ui/text/textvirtualcoordinator.cpp
@@ -978,6 +1043,8 @@ add_library(bfc_ui_table STATIC
     ui/table/table_factory.cpp
     ui/table/tablecelldelegate.cpp
     ui/table/tablecelldelegate.h
+    ui/table/tablecolumnrulespanel.cpp
+    ui/table/tablecolumnrulespanel.h
     ui/table/tablecomparepage.cpp
     ui/table/tablecomparepage.h
     ui/table/tablecomparepage_run.cpp
@@ -1040,8 +1107,10 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparepage_run.cpp
     ui/viewers/archivecomparepage_tree.cpp
     ui/viewers/archivecomparepage.h
-    ui/viewers/archivecomparepage_model.cpp
-    ui/viewers/archivecomparepage_model.h
+    ui/viewers/archiveresultmodel.cpp
+    ui/viewers/archiveresultmodel.h
+    ui/viewers/archivetreemodel.cpp
+    ui/viewers/archivetreemodel.h
     ui/viewers/archivepassworddialog.cpp
     ui/viewers/archivepassworddialog.h
     ui/viewers/archivesessionstate.cpp
@@ -1101,6 +1170,8 @@ add_library(bfc_shell STATIC
     ui/shell/windowdroprouter.h
     ui/shell/windowmenuactionbinder.cpp
     ui/shell/windowmenuactionbinder.h
+    ui/shell/windowsessioncontroller.cpp
+    ui/shell/windowsessioncontroller.h
     ui/shell/helpcontent.cpp
     ui/shell/helpcontent.h
     ui/shell/helpdialog.cpp
@@ -1114,9 +1185,62 @@ add_library(bfc_shell STATIC
 target_include_directories(bfc_shell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell")
 target_compile_options(bfc_shell PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_shell PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+add_library(bfc_help_resources STATIC)
+target_link_libraries(bfc_help_resources PRIVATE Qt6::Core)
+qt_add_resources(bfc_help_resources "compare_help"
+    PREFIX "/help"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/help"
+    FILES
+        help/zh/quick_start.html
+        help/zh/workspace_tabs.html
+        help/zh/sessions_portable.html
+        help/zh/shortcuts_menu.html
+        help/zh/folder_compare.html
+        help/zh/folder_sync.html
+        help/zh/folder_merge.html
+        help/zh/text_compare.html
+        help/zh/text_merge.html
+        help/zh/table_compare.html
+        help/zh/binary_compare.html
+        help/zh/image_compare.html
+        help/zh/special_viewers.html
+        help/zh/session_rules.html
+        help/zh/global_settings.html
+        help/zh/status_legend.html
+        help/zh/cookbook_filters.html
+        help/zh/cookbook_tables.html
+        help/zh/tool_integration.html
+        help/zh/cli_scripting.html
+        help/zh/faq_troubleshooting.html
+        help/zh/about_licenses.html
+        help/en/quick_start.html
+        help/en/workspace_tabs.html
+        help/en/sessions_portable.html
+        help/en/shortcuts_menu.html
+        help/en/folder_compare.html
+        help/en/folder_sync.html
+        help/en/folder_merge.html
+        help/en/text_compare.html
+        help/en/text_merge.html
+        help/en/table_compare.html
+        help/en/binary_compare.html
+        help/en/image_compare.html
+        help/en/special_viewers.html
+        help/en/session_rules.html
+        help/en/global_settings.html
+        help/en/status_legend.html
+        help/en/cookbook_filters.html
+        help/en/cookbook_tables.html
+        help/en/tool_integration.html
+        help/en/cli_scripting.html
+        help/en/faq_troubleshooting.html
+        help/en/about_licenses.html
+)
+
 target_link_libraries(bfc_shell
     PUBLIC bfc_ui_kit
     PRIVATE
+        bfc_help_resources
         bfc_ui_binary
         bfc_ui_text
         bfc_ui_folder
@@ -1135,11 +1259,31 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
     @ONLY
 )
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/Compare.manifest.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/Compare.manifest"
+    @ONLY
+)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/compare_com_version.rc.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/compare_com_version.rc"
+    @ONLY
+)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/compare_com.manifest.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/compare_com.manifest"
+    @ONLY
+)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/shell_ext_version.rc.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/shell_ext_version.rc"
+    @ONLY
+)
 
 qt_add_executable(Compare WIN32
     compare_app/main.cpp
     compare_app/compare_resources.qrc
-    compare_app/Compare.manifest
+    "${CMAKE_CURRENT_BINARY_DIR}/Compare.manifest"
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
 )
 target_link_libraries(Compare PRIVATE
@@ -1155,6 +1299,24 @@ include(InstallRequiredSystemLibraries)
 install(TARGETS Compare RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(WIN32)
+    add_executable(CompareCli
+        compare_app/compare_com_main.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/compare_com.manifest"
+        "${CMAKE_CURRENT_BINARY_DIR}/compare_com_version.rc"
+    )
+    target_include_directories(CompareCli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
+    target_compile_definitions(CompareCli PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(CompareCli PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+    set_target_properties(CompareCli PROPERTIES
+        OUTPUT_NAME "Compare"
+        SUFFIX ".com"
+        PDB_NAME "CompareCli"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    install(TARGETS CompareCli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+if(WIN32)
     add_library(CompareShellExt SHARED
         shell_ext/shell_ext_guids.h
         shell_ext/shell_ext_logic.h
@@ -1163,6 +1325,7 @@ if(WIN32)
         shell_ext/explorer_command.cpp
         shell_ext/dllmain.cpp
         shell_ext/CompareShellExt.def
+        "${CMAKE_CURRENT_BINARY_DIR}/shell_ext_version.rc"
     )
     target_compile_definitions(CompareShellExt PRIVATE
         UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
@@ -1262,6 +1425,14 @@ install(FILES src/third_party/libarchive/deps/bzip2/LICENSE
 install(FILES src/third_party/libarchive/deps/xz/COPYING.0BSD
     DESTINATION licenses
     RENAME xz-0BSD.txt
+)
+install(FILES src/third_party/libarchive/deps/zstd/LICENSE
+    DESTINATION licenses
+    RENAME zstd-BSD-3-Clause.txt
+)
+install(FILES src/third_party/libarchive/deps/lz4/LICENSE
+    DESTINATION licenses
+    RENAME lz4-BSD-2-Clause.txt
 )
 install(FILES licenses/libxls-BSD-2-Clause.txt
     DESTINATION licenses
@@ -1534,6 +1705,7 @@ target_link_libraries(test_sqlite_table_adapter PRIVATE bfc_sqlite)
 
 # T1 Application / CLI tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/commandline_tests test_commandline commandline bfc_application)
+add_dependencies(test_commandline Compare CompareCli)
 add_bfc_test(tests/t1_core/cli_process_tests test_cli_process cli_process bfc_application)
 add_bfc_test(tests/t1_core/script_engine_tests test_scriptengine scriptengine bfc_application)
 add_dependencies(test_scriptengine Compare)
@@ -1587,7 +1759,7 @@ set_tests_properties(test_imagecomparepage PROPERTIES COST 60)
 set_tests_properties(test_foldermergepage PROPERTIES COST 55)
 set_tests_properties(test_textmergepage PROPERTIES COST 55)
 add_bfc_test(tests/t2_ui/perf_ux_tests test_ux_contracts ux_contracts bfc_shell)
-set_tests_properties(test_ux_contracts PROPERTIES COST 70)
+set_tests_properties(test_ux_contracts PROPERTIES RUN_SERIAL TRUE COST 70)
 target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_ux_contracts PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)

@@ -1,4 +1,6 @@
 #include "folderalignoverridedialog.h"
+#include "preferencesbus.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -10,17 +12,15 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-namespace {
-inline QString trUtf8(const char* s) { return QString::fromUtf8(s); }
-}
-
 FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     const QVector<foldercompare::AlignmentOverrideRule>& rules,
     QWidget* parent)
     : QDialog(parent)
 {
     setObjectName(QStringLiteral("folderAlignOverrideDialog"));
-    setWindowTitle(trUtf8("文件夹对齐覆盖规则"));
+    setWindowTitle(i18n::tr("文件夹对齐覆盖规则"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("folder_compare"), QStringLiteral("align_with"));
+    setWindowModality(Qt::WindowModal);
     resize(740, 460);
 
     auto* root = new QVBoxLayout(this);
@@ -28,7 +28,7 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     root->setSpacing(10);
 
     auto* hint = new QLabel(
-        trUtf8("按从上到下顺序将未精确匹配的左侧文件映射到右侧文件名或路径。"
+        i18n::tr("按从上到下顺序将未精确匹配的左侧文件映射到右侧文件名或路径。"
                "规则不含“/”时仅匹配文件名；正则支持 $1/$2 捕获组，通配符支持 */?。"),
         this);
     hint->setProperty("role", QStringLiteral("mutedHint"));
@@ -37,19 +37,19 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
 
     auto* toolRow = new QHBoxLayout;
     toolRow->setSpacing(6);
-    auto* addBtn = new QPushButton(trUtf8("新增规则"), this);
+    auto* addBtn = new QPushButton(i18n::tr("新增规则"), this);
     addBtn->setObjectName(QStringLiteral("alignAddRuleButton"));
-    auto* delBtn = new QPushButton(trUtf8("删除所选"), this);
-    auto* upBtn = new QPushButton(trUtf8("上移"), this);
-    auto* downBtn = new QPushButton(trUtf8("下移"), this);
-    auto* presetBtn = new QPushButton(trUtf8("常用预设"), this);
+    auto* delBtn = new QPushButton(i18n::tr("删除所选"), this);
+    auto* upBtn = new QPushButton(i18n::tr("上移"), this);
+    auto* downBtn = new QPushButton(i18n::tr("下移"), this);
+    auto* presetBtn = new QPushButton(i18n::tr("常用预设"), this);
     presetBtn->setProperty("menuButton", true);
     auto* presetMenu = new QMenu(presetBtn);
     for (const auto& preset : foldercompare::builtinAlignmentPresets()) {
         const QString title = QStringLiteral("%1  →  %2  (%3)")
                                   .arg(preset.leftPattern,
                                        preset.rightTemplate,
-                                       preset.useRegex ? trUtf8("正则") : trUtf8("通配符"));
+                                       preset.useRegex ? i18n::tr("正则") : i18n::tr("通配符"));
         connect(presetMenu->addAction(title), &QAction::triggered, this, [this, preset]() {
             appendRow(preset);
             updateTestPreview();
@@ -67,7 +67,7 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
     table_ = new QTableWidget(0, 4, this);
     table_->setObjectName(QStringLiteral("alignRulesTable"));
     table_->setHorizontalHeaderLabels(
-        {trUtf8("启用"), trUtf8("左侧匹配模式"), trUtf8("右侧映射目标"), trUtf8("正则")});
+        {i18n::tr("启用"), i18n::tr("左侧匹配模式"), i18n::tr("右侧映射目标"), i18n::tr("正则")});
     table_->verticalHeader()->setVisible(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -78,11 +78,11 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
 
     auto* testRow = new QHBoxLayout;
     testRow->setSpacing(6);
-    testRow->addWidget(new QLabel(trUtf8("实时测试左侧路径："), this));
+    testRow->addWidget(new QLabel(i18n::tr("实时测试左侧路径："), this));
     testInputEdit_ = new QLineEdit(this);
     testInputEdit_->setObjectName(QStringLiteral("alignTestInput"));
-    testInputEdit_->setPlaceholderText(trUtf8("例如：sub/report_v1.json 或 notes_old.txt"));
-    testResultLabel_ = new QLabel(trUtf8("映射结果：—"), this);
+    testInputEdit_->setPlaceholderText(i18n::tr("例如：sub/report_v1.json 或 notes_old.txt"));
+    testResultLabel_ = new QLabel(i18n::tr("映射结果：—"), this);
     testResultLabel_->setObjectName(QStringLiteral("alignTestResult"));
     testRow->addWidget(testInputEdit_, 1);
     testRow->addWidget(testResultLabel_, 1);
@@ -95,8 +95,8 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
 
     auto* btnRow = new QHBoxLayout;
     btnRow->addStretch();
-    auto* cancelBtn = new QPushButton(trUtf8("取消"), this);
-    okButton_ = new QPushButton(trUtf8("确定并应用"), this);
+    auto* cancelBtn = new QPushButton(i18n::tr("取消"), this);
+    okButton_ = new QPushButton(i18n::tr("确定并应用"), this);
     okButton_->setObjectName(QStringLiteral("alignOkButton"));
     okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);
@@ -218,22 +218,22 @@ void FolderAlignOverrideDialog::updateTestPreview()
     if (!matcher.compile(collectRules(), &err)) {
         statusLabel_->setText(err);
         okButton_->setEnabled(false);
-        testResultLabel_->setText(trUtf8("映射结果：规则存在错误"));
+        testResultLabel_->setText(i18n::tr("映射结果：规则存在错误"));
         return;
     }
     okButton_->setEnabled(true);
     statusLabel_->setText(
-        trUtf8("已启用 %1 条有效对齐覆盖规则。").arg(matcher.ruleCount()));
+        i18n::tr("已启用 %1 条有效对齐覆盖规则。").arg(matcher.ruleCount()));
     const QString sample = testInputEdit_->text().trimmed();
     if (sample.isEmpty()) {
-        testResultLabel_->setText(trUtf8("映射结果：—"));
+        testResultLabel_->setText(i18n::tr("映射结果：—"));
         return;
     }
     const QString mapped = matcher.mapLeftPath(sample);
     testResultLabel_->setText(
         mapped.isEmpty()
-            ? trUtf8("映射结果：未命中规则")
-            : trUtf8("映射结果：%1").arg(mapped));
+            ? i18n::tr("映射结果：未命中规则")
+            : i18n::tr("映射结果：%1").arg(mapped));
 }
 
 void FolderAlignOverrideDialog::validateAndAccept()

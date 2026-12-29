@@ -148,6 +148,9 @@ public:
     Q_INVOKABLE bool exportPdfReport(const QString& path, QString* error = nullptr) const;
     Q_INVOKABLE void runFind(bool backwards);
     Q_INVOKABLE void runReplace(bool replaceAll);
+    Q_INVOKABLE void previousDifference();
+    Q_INVOKABLE void nextDifference();
+    int currentDifferenceIndex() const { return currentDiffIndex_; }
     bool setStructuredTreeMode(bool enabled);
     bool isStructuredTreeMode() const;
     StructuredMergePanel* structuredMergePanel() const { return structuredMergePanel_; }
@@ -191,6 +194,8 @@ private:
     void rebuildConflictTable();
     void updateConflictControls();
     void selectConflict(int index);
+    QVector<int> differenceSectionIndices() const;
+    void selectDifference(int diffOrderIndex);
     void applyConflictChoice(MergeConflictChoice choice);
     bool applySectionChoice(int sectionIndex, MergeConflictChoice choice);
     void handleOutputGutterClick(int blockNumber, int column);
@@ -220,6 +225,8 @@ private:
     QCheckBox* ignoreWhitespaceCheck_ = nullptr;
     QCheckBox* ignoreCaseCheck_ = nullptr;
     QCheckBox* ignoreCommentsCheck_ = nullptr;
+    QLineEdit* ignoreRegexEdit_ = nullptr;
+    QLineEdit* replacementRulesEdit_ = nullptr;
     QToolButton* rulesButton_ = nullptr;
     QToolButton* structuredTreeButton_ = nullptr;
     QToolButton* minimapButton_ = nullptr;
@@ -245,6 +252,9 @@ private:
     QLabel* mergeSummaryLabel_ = nullptr;
     QCheckBox* syncScrollCheck_ = nullptr;
     TextFindBar* findBar_ = nullptr;
+    QPushButton* previousDiffButton_ = nullptr;
+    QPushButton* nextDiffButton_ = nullptr;
+    QLabel* diffPositionLabel_ = nullptr;
     QWidget* conflictActionsWidget_ = nullptr;
     QPushButton* previousConflictButton_ = nullptr;
     QPushButton* nextConflictButton_ = nullptr;
@@ -275,6 +285,7 @@ private:
     comparetask::AsyncTaskHost* previewHosts_[3] = {nullptr, nullptr, nullptr};
     quint64 previewGen_[3] = {0, 0, 0};
     QString pendingPreviewPaths_[3];
+    int currentDiffIndex_ = -1;
     bool restoring_ = false;
     bool autoMergeScheduled_ = false;
     bool pathFieldsPlaced_ = false;

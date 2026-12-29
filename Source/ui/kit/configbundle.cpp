@@ -6,6 +6,7 @@
 #include "externalconverter.h"
 #include "formatregistry.h"
 #include "sessiondefaults.h"
+#include "i18n.h"
 
 #include <QColor>
 #include <QDateTime>
@@ -23,10 +24,6 @@ namespace {
 constexpr const char* kSchemaId = "compare.config.bundle";
 constexpr int kSchemaVersion = 1;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct PaletteRoleName {
     apptheme::DiffColorRole role;
@@ -135,7 +132,7 @@ bool saveBundleFile(const QString& path, QString* error)
 {
     if (path.trimmed().isEmpty()) {
         if (error) {
-            *error = text("请指定有效的配置包保存路径。");
+            *error = i18n::tr("请指定有效的配置包保存路径。");
         }
         return false;
     }
@@ -149,14 +146,14 @@ bool applyBundleJson(const QJsonObject& root,
 {
     if (root.value(QStringLiteral("schema")).toString() != QLatin1String(kSchemaId)) {
         if (error) {
-            *error = text("所选文件不是有效的 Compare 便携配置包（.bfcconfig）。");
+            *error = i18n::tr("所选文件不是有效的 Compare 便携配置包（.bfcconfig）。");
         }
         return false;
     }
     const int ver = root.value(QStringLiteral("schemaVersion")).toInt(-1);
     if (ver <= 0 || ver > kSchemaVersion) {
         if (error) {
-            *error = text("配置包版本（%1）不受当前版本支持，请升级 Compare 后重试。").arg(ver);
+            *error = i18n::tr("配置包版本（%1）不受当前版本支持，请升级 Compare 后重试。").arg(ver);
         }
         return false;
     }
@@ -285,8 +282,8 @@ bool loadBundleFile(const QString& path,
         || !atomicwriter::readBoundedFile(path, kMaxBundleBytes, &raw, &readErr)) {
         if (error) {
             *error = readErr.isEmpty()
-                ? (text("无法打开配置包文件：") + path)
-                : (text("无法打开配置包文件：") + readErr);
+                ? (i18n::tr("无法打开配置包文件：") + path)
+                : (i18n::tr("无法打开配置包文件：") + readErr);
         }
         return false;
     }
@@ -294,7 +291,7 @@ bool loadBundleFile(const QString& path,
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
         if (error) {
-            *error = text("配置包 JSON 格式无效：") + parseErr.errorString();
+            *error = i18n::tr("配置包 JSON 格式无效：") + parseErr.errorString();
         }
         return false;
     }

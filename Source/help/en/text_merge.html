@@ -1,0 +1,51 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">4-Pane Workspace</a> · <a href="#navigation">Difference vs. Conflict Navigation</a> · <a href="#importance">Importance &amp; Equivalence Rules</a> · <a href="#structured_merge">Structured Tree 3-Way Merge</a></p>
+
+<a name="overview"></a>
+<h2>4-Pane 3-Way Merge Workspace</h2>
+<p><b>3-Way Text Merge</b> combines three aligned source panes on top with a live editable output pane below, making it straightforward to review history and assemble the exact merged result:</p>
+<ul>
+<li><b>Top 3 panes (Left / Base / Right):</b> Display Left, common ancestor Base, and Right side by side with synchronized alignment so you can immediately tell which side introduced each change.</li>
+<li><b>Bottom editable Output pane:</b> Shows the live merged result with full text editing and <code>Ctrl+Z</code> undo/redo support.</li>
+<li><b>Color-coded source strips &amp; gutter badges:</b> Colored strips along the Output margin identify where each block came from. Click the gutter badges on any section to take <b>Left</b>, <b>Right</b>, <b>Base</b>, or <b>Both</b>.</li>
+<li><b>Clean auto-merge:</b> Non-conflicting single-sided edits are merged into the Output automatically so you can focus on genuine clashes.</li>
+</ul>
+
+<a name="navigation"></a>
+<h2>Separate Difference &amp; Conflict Navigation</h2>
+<p>Text Merge separates reviewing auto-merged changes from resolving clashes via two dedicated navigation pairs:</p>
+<ul>
+<li><b>Previous / Next Difference:</b> Steps through every changed block—including cleanly auto-merged sections—for a thorough final review.</li>
+<li><b>Previous / Next Conflict:</b> Jumps exclusively between unresolved two-sided conflicts so you can clear clashes quickly.</li>
+<li><b>Section-level partial accept:</b> When a single conflict region contains multiple independent edits, accept individual parts from Left and Right selectively instead of choosing all-or-nothing, then fine-tune directly in the Output pane.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Folder Merge Sync:</b> When opened by double-clicking a conflicting file in <a href="topic://folder_merge">3-Way Folder Merge</a>, resolving conflicts and saving with <code>Ctrl+S</code> automatically updates that file's status back in the folder merge table.
+</td></tr></table>
+
+<a name="importance"></a>
+<h2>Importance &amp; Equivalence Replacement Rules</h2>
+<p>Merge rules include quick toggles for <b>Ignore Whitespace</b>, <b>Ignore Case</b>, and <b>Ignore Comments</b> to cut down on formatting clashes, plus the full visual <b>Unimportant Text &amp; Equivalence Replacements</b> tab:</p>
+<ul>
+<li>Add regex patterns to ignore unimportant text (such as generated headers or timestamps) during merge classification.</li>
+<li>Define <b>Find → Replace</b> equivalence pairs so predictable renames or environment tokens do not trigger false conflicts.</li>
+</ul>
+
+<a name="structured_merge"></a>
+<h2>Structured Tree 3-Way Merge</h2>
+<p>Line-based merges of structured configuration files often report false conflicts when keys are reordered or punctuation changes. Switch to the <b>Structured Tree</b> view to perform semantic tree-level 3-way merging:</p>
+<ul>
+<li><b>Supported formats:</b> <b>JSON</b>, <b>YAML (including multi-document streams)</b>, <b>XML</b>, <b>TOML</b>, and <b>INI</b>.</li>
+<li><b>Semantic key/node merging:</b> Independently added, edited, or deleted keys on Left and Right merge cleanly by structural path—even when keys moved to different line numbers.</li>
+<li><b>Node-level conflict resolution:</b> Only true clashes on the same semantic node are marked as conflicts; pick Left, Right, Base, or edit the node value directly to produce clean, syntactically valid output.</li>
+</ul>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://folder_merge">3-Way Folder Merge</a> — Directory-level 3-way merging with live status updates</li>
+<li><a href="topic://text_compare">Text Compare</a> — Two-way source, document, and large-file diffing</li>
+<li><a href="topic://tool_integration">External Tool &amp; Git Integration</a> — Hook Compare into Git <code>mergetool</code></li>
+<li><a href="topic://shortcuts_menu">Shortcuts &amp; Command Palette</a> — Navigation and accept-hunk keyboard reference</li>
+</ul>
+</div>

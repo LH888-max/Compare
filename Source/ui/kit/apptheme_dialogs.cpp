@@ -1,5 +1,6 @@
 #include "apptheme.h"
 #include "apptheme_internal.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -45,7 +46,7 @@ void markPrimaryButton(QPushButton* btn)
 
 void localizeStandardButtonText(QAbstractButton* btn)
 {
-    if (!btn) return;
+    if (!btn || i18n::isEnglish()) return;
     QString clean = btn->text();
     clean.remove(QLatin1Char('&'));
     clean = clean.trimmed();
@@ -101,7 +102,7 @@ void enforceSubmenuGap(QMenu* menu)
 
 void localizeStandardMenuActions(QMenu* menu)
 {
-    if (!menu) return;
+    if (!menu || i18n::isEnglish()) return;
     static const QPair<QLatin1String, const char*> kMap[] = {
         {QLatin1String("Undo"), "撤销"},
         {QLatin1String("Redo"), "重做"},

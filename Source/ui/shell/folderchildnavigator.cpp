@@ -3,6 +3,7 @@
 #include "iworkflowpage.h"
 #include "workflowrouter.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QDir>
@@ -15,10 +16,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* contractOf(QWidget* page)
 {
@@ -62,7 +59,7 @@ QString FolderChildNavigator::childTitle(const QString& leftPath,
     if (!leftName.isEmpty()) return leftName;
     if (!rightName.isEmpty()) return rightName;
     const QString relName = QFileInfo(QDir::fromNativeSeparators(relPath.trimmed())).fileName();
-    return relName.isEmpty() ? text("文件比较") : relName;
+    return relName.isEmpty() ? i18n::tr("文件比较") : relName;
 }
 
 FolderChildNavigator::ActionState FolderChildNavigator::computeActionState() const
@@ -107,7 +104,7 @@ bool FolderChildNavigator::confirmLeaveEdits(QWidget* parent,
     box.setDefaultButton(QMessageBox::No);
     if (auto* btn = box.button(QMessageBox::Save)) btn->setText(saveText);
     if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(discardText);
-    if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
+    if (auto* btn = box.button(QMessageBox::No)) btn->setText(i18n::tr("取消"));
     const int chosen = box.exec();
     if (chosen == QMessageBox::No) {
         return false;
@@ -200,26 +197,26 @@ void FolderChildNavigator::stepChildFile(int dir, QWidget* parent, QStackedWidge
         return;
     }
     if (folderLife->isBusy()) {
-        if (callbacks_.showStatus) callbacks_.showStatus(text("父文件夹正在运行任务，请等待完成后再切换差异文件。"), 6000);
+        if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("父文件夹正在运行任务，请等待完成后再切换差异文件。"), 6000);
         return;
     }
     if (TabSessionStore::taskRunning(store_->at(idx))) {
-        if (callbacks_.showStatus) callbacks_.showStatus(text("请先结束当前子会话中的比较任务再切换文件。"), 6000);
+        if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("请先结束当前子会话中的比较任务再切换文件。"), 6000);
         return;
     }
     const WorkflowChildItem next = folder->stepDiffChild(curRel, dir);
     if (!next.valid()) {
         if (callbacks_.showStatus) {
-            callbacks_.showStatus(dir > 0 ? text("已到达父文件夹最后一个差异文件。")
-                                          : text("已到达父文件夹第一个差异文件。"), 5000);
+            callbacks_.showStatus(dir > 0 ? i18n::tr("已到达父文件夹最后一个差异文件。")
+                                          : i18n::tr("已到达父文件夹第一个差异文件。"), 5000);
         }
         return;
     }
     if (!confirmLeaveEdits(parent, store_->at(idx),
-                           text("切换差异文件"),
-                           text("当前文件包含未保存的文本或字节修改。是否先保存再切换？"),
-                           text("保存并切换"),
-                           text("放弃并切换"))) {
+                           i18n::tr("切换差异文件"),
+                           i18n::tr("当前文件包含未保存的文本或字节修改。是否先保存再切换？"),
+                           i18n::tr("保存并切换"),
+                           i18n::tr("放弃并切换"))) {
         return;
     }
     const int existing = store_->childIndex(parentId, next.relPath);
@@ -229,7 +226,7 @@ void FolderChildNavigator::stepChildFile(int dir, QWidget* parent, QStackedWidge
         int pos = 0, total = 0;
         folder->childDiffPosition(next.relPath, &pos, &total);
         if (callbacks_.showStatus) {
-            callbacks_.showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(store_->at(existing).title), 5000);
+            callbacks_.showStatus(i18n::tr("子会话 %1/%2：%3").arg(pos).arg(total).arg(store_->at(existing).title), 5000);
         }
         return;
     }
@@ -238,7 +235,7 @@ void FolderChildNavigator::stepChildFile(int dir, QWidget* parent, QStackedWidge
         int pos = 0, total = 0;
         folder->childDiffPosition(next.relPath, &pos, &total);
         if (callbacks_.showStatus) {
-            callbacks_.showStatus(text("子会话 %1/%2：%3").arg(pos).arg(total).arg(store_->at(idx).title), 5000);
+            callbacks_.showStatus(i18n::tr("子会话 %1/%2：%3").arg(pos).arg(total).arg(store_->at(idx).title), 5000);
         }
     }
 }
@@ -280,25 +277,25 @@ void FolderChildNavigator::copyChildAndNext(bool toRight, QWidget* parent, QStac
         return;
     }
     if (folderLife->isBusy()) {
-        if (callbacks_.showStatus) callbacks_.showStatus(text("父文件夹正在运行任务，请等待完成后再复制文件。"), 6000);
+        if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("父文件夹正在运行任务，请等待完成后再复制文件。"), 6000);
         return;
     }
     if (TabSessionStore::taskRunning(store_->at(idx))) {
-        if (callbacks_.showStatus) callbacks_.showStatus(text("请先结束当前子会话中的比较任务再复制文件。"), 6000);
+        if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("请先结束当前子会话中的比较任务再复制文件。"), 6000);
         return;
     }
     if (!confirmLeaveEdits(parent, store_->at(idx),
-                           text("复制文件并切换"),
-                           text("当前文件包含未保存的文本或字节修改。是否先保存再复制？"),
-                           text("保存并复制"),
-                           text("放弃并复制"))) {
+                           i18n::tr("复制文件并切换"),
+                           i18n::tr("当前文件包含未保存的文本或字节修改。是否先保存再复制？"),
+                           i18n::tr("保存并复制"),
+                           i18n::tr("放弃并复制"))) {
         return;
     }
     const WorkflowChildItem next = folder->stepDiffChild(curRel, 1);
     QString error;
     if (!folder->copyChildByRel(curRel, toRight, &error)) {
         if (callbacks_.showStatus) callbacks_.showStatus(error, 8000);
-        QMessageBox::warning(parent, text("复制文件失败"), error);
+        QMessageBox::warning(parent, i18n::tr("复制文件失败"), error);
         return;
     }
     if (next.valid()) {
@@ -307,8 +304,8 @@ void FolderChildNavigator::copyChildAndNext(bool toRight, QWidget* parent, QStac
             if (callbacks_.activateSession) callbacks_.activateSession(existing);
             folder->selectChildByRel(next.relPath);
             if (callbacks_.showStatus) {
-                callbacks_.showStatus((toRight ? text("已复制到右侧，已切换到下一差异文件：")
-                                               : text("已复制到左侧，已切换到下一差异文件："))
+                callbacks_.showStatus((toRight ? i18n::tr("已复制到右侧，已切换到下一差异文件：")
+                                               : i18n::tr("已复制到左侧，已切换到下一差异文件："))
                                           + store_->at(existing).title, 5000);
             }
             return;
@@ -318,8 +315,8 @@ void FolderChildNavigator::copyChildAndNext(bool toRight, QWidget* parent, QStac
             int pos = 0, total = 0;
             folder->childDiffPosition(next.relPath, &pos, &total);
             if (callbacks_.showStatus) {
-                callbacks_.showStatus((toRight ? text("已复制到右侧；子会话 %1/%2：%3")
-                                               : text("已复制到左侧；子会话 %1/%2：%3"))
+                callbacks_.showStatus((toRight ? i18n::tr("已复制到右侧；子会话 %1/%2：%3")
+                                               : i18n::tr("已复制到左侧；子会话 %1/%2：%3"))
                                           .arg(pos).arg(total).arg(store_->at(idx).title), 5000);
             }
         }
@@ -331,8 +328,8 @@ void FolderChildNavigator::copyChildAndNext(bool toRight, QWidget* parent, QStac
         folder->selectChildByRel(updated.relPath);
     }
     if (callbacks_.showStatus) {
-        callbacks_.showStatus(toRight ? text("已复制到右侧；已到达父文件夹最后一个差异文件。")
-                                      : text("已复制到左侧；已到达父文件夹最后一个差异文件。"), 6000);
+        callbacks_.showStatus(toRight ? i18n::tr("已复制到右侧；已到达父文件夹最后一个差异文件。")
+                                      : i18n::tr("已复制到左侧；已到达父文件夹最后一个差异文件。"), 6000);
     }
 }
 

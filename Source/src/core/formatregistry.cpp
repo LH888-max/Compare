@@ -1,6 +1,7 @@
 #include "formatregistry.h"
 #include "settingsstore.h"
 #include "workflowid.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -61,39 +62,41 @@ namespace formatregistry {
 QVector<Rule> defaultRules()
 {
     return {
-        {workflowid::id(workflowid::kBinary), QStringLiteral("文件格式"), QStringLiteral("二进制 / 十六进制"),
-         {QStringLiteral("*")}, QStringLiteral("二进制 / 十六进制"), 10, true, true,
-         QStringLiteral("支持超大文件逐字节比较、偏移定位、查找替换与字节编辑。")},
-        {workflowid::id(workflowid::kText), QStringLiteral("文件格式"), QStringLiteral("文本（UTF-8 / UTF-16 / GB18030）"),
-         {QStringLiteral("*")}, QStringLiteral("文本比较"), 20, true, true,
-         QStringLiteral("自动识别 UTF-8 / UTF-16 / GB18030 编码并原样保存，支持语法高亮与双栏编辑。")},
-        {workflowid::id(workflowid::kTable), QStringLiteral("文件格式"), QStringLiteral("CSV / TSV / JSONL / HTML / XLSX / XLSM / XLS / ODS / SQLite 表格"),
+        {workflowid::id(workflowid::kBinary), i18n::tr("文件格式"), i18n::tr("二进制 / 十六进制"),
+         {QStringLiteral("*")}, i18n::tr("二进制 / 十六进制"), 10, true, true,
+         i18n::tr("支持超大文件逐字节比较、偏移定位、查找替换与字节编辑。")},
+        {workflowid::id(workflowid::kText), i18n::tr("文件格式"), i18n::tr("文本（UTF-8 / UTF-16 / GB18030）"),
+         {QStringLiteral("*")}, i18n::tr("文本比较"), 20, true, true,
+         i18n::tr("自动识别 UTF-8 / UTF-16 / GB18030 编码并原样保存，支持语法高亮与双栏编辑。")},
+        {workflowid::id(workflowid::kTable), i18n::tr("文件格式"), i18n::tr("CSV / TSV / JSONL / HTML / XLSX / XLSM / XLS / ODS / SQLite 表格"),
          {QStringLiteral("*.csv"), QStringLiteral("*.tsv"), QStringLiteral("*.tab"),
           QStringLiteral("*.txt"), QStringLiteral("*.jsonl"), QStringLiteral("*.ndjson"),
           QStringLiteral("*.html"), QStringLiteral("*.htm"),
           QStringLiteral("*.xlsx"), QStringLiteral("*.xlsm"), QStringLiteral("*.xls"), QStringLiteral("*.ods"),
           QStringLiteral("*.sqlite"), QStringLiteral("*.sqlite3"), QStringLiteral("*.db")},
-         QStringLiteral("表格比较"), 30, true, true,
-         QStringLiteral("支持 CSV/TSV、JSONL/NDJSON、HTML 表格、XLSX/XLSM/XLS/ODS 工作簿、SQLite 多表只读直比与跨格式关键列比较。")},
-        {QStringLiteral("picture"), QStringLiteral("文件格式"), QStringLiteral("常见图像格式"),
+         i18n::tr("表格比较"), 30, true, true,
+         i18n::tr("支持 CSV/TSV、JSONL/NDJSON、HTML 表格、XLSX/XLSM/XLS/ODS 工作簿、SQLite 多表只读直比与跨格式关键列比较。")},
+        {QStringLiteral("picture"), i18n::tr("文件格式"), i18n::tr("常见图像格式"),
          {QStringLiteral("*.png"), QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"),
           QStringLiteral("*.bmp"), QStringLiteral("*.gif"), QStringLiteral("*.tif"),
           QStringLiteral("*.tiff"), QStringLiteral("*.webp"), QStringLiteral("*.svg")},
-         QStringLiteral("图像比较"), 40, true, true,
-         QStringLiteral("逐像素比较，支持通道容差、Alpha 通道、EXIF 方向校正与差异图导出。")},
-        {workflowid::id(workflowid::kArchive), QStringLiteral("归档类型"), QStringLiteral("ZIP / TAR / GZ / BZ2 / XZ / 7z / RAR 压缩包"),
+         i18n::tr("图像比较"), 40, true, true,
+         i18n::tr("逐像素比较，支持通道容差、Alpha 通道、EXIF 方向校正与差异图导出。")},
+        {workflowid::id(workflowid::kArchive), i18n::tr("归档类型"), i18n::tr("ZIP / TAR / GZ / BZ2 / XZ / ZST / LZ4 / 7z / RAR 压缩包"),
          {QStringLiteral("*.zip"), QStringLiteral("*.tar"), QStringLiteral("*.tar.gz"),
           QStringLiteral("*.tgz"), QStringLiteral("*.gz"), QStringLiteral("*.tar.bz2"),
           QStringLiteral("*.tbz2"), QStringLiteral("*.tar.xz"), QStringLiteral("*.txz"),
+          QStringLiteral("*.tar.zst"), QStringLiteral("*.tzst"), QStringLiteral("*.zst"),
+          QStringLiteral("*.tar.lz4"), QStringLiteral("*.lz4"),
           QStringLiteral("*.7z"), QStringLiteral("*.rar")},
-         QStringLiteral("压缩包比较"), 50, true, true,
-         QStringLiteral("支持 ZIP/ZIP64、TAR、TAR.GZ/TGZ、GZ、TAR.BZ2/TBZ2、TAR.XZ/TXZ、7z、RAR 只读比较与条目下钻查看（不支持跨卷）。")},
-        {workflowid::id(workflowid::kExecutable), QStringLiteral("文件格式"), QStringLiteral("Windows 程序 / 动态库（EXE / DLL）"),
+         i18n::tr("压缩包比较"), 50, true, true,
+         i18n::tr("支持 ZIP/ZIP64（含 Zstd-ZIP）、TAR、TAR.GZ/TGZ、GZ、TAR.BZ2/TBZ2、TAR.XZ/TXZ、TAR.ZST/TZST/ZST、TAR.LZ4/LZ4、7z、RAR 只读比较与条目下钻查看（不支持跨卷）。")},
+        {workflowid::id(workflowid::kExecutable), i18n::tr("文件格式"), i18n::tr("Windows 程序 / 动态库（EXE / DLL）"),
          {QStringLiteral("*.exe"), QStringLiteral("*.dll"), QStringLiteral("*.sys"),
           QStringLiteral("*.ocx"), QStringLiteral("*.cpl")},
-         QStringLiteral("版本信息比较"), 60, true, true,
-         QStringLiteral("比较文件版本、产品信息、签名与 PE 头元数据。")},
-        {workflowid::id(workflowid::kMedia), QStringLiteral("文件格式"), QStringLiteral("音视频媒体标签"),
+         i18n::tr("版本信息比较"), 60, true, true,
+         i18n::tr("比较文件版本、产品信息、签名与 PE 头元数据。")},
+        {workflowid::id(workflowid::kMedia), i18n::tr("文件格式"), i18n::tr("音视频媒体标签"),
          {QStringLiteral("*.mp3"), QStringLiteral("*.flac"), QStringLiteral("*.wav"),
           QStringLiteral("*.wave"), QStringLiteral("*.ogg"), QStringLiteral("*.oga"),
           QStringLiteral("*.opus"), QStringLiteral("*.spx"), QStringLiteral("*.mp4"),
@@ -102,11 +105,11 @@ QVector<Rule> defaultRules()
           QStringLiteral("*.asf"), QStringLiteral("*.aif"), QStringLiteral("*.aiff"),
           QStringLiteral("*.aifc"), QStringLiteral("*.ape"), QStringLiteral("*.wv"),
           QStringLiteral("*.mpc")},
-         QStringLiteral("媒体标签比较"), 70, true, true,
-         QStringLiteral("比较音视频元数据标签、轨道流信息与封面哈希。")},
-        {workflowid::id(workflowid::kRegistry), QStringLiteral("文件格式"), QStringLiteral("注册表导出（.reg）"),
-         {QStringLiteral("*.reg")}, QStringLiteral("注册表比较"), 80, true, true,
-         QStringLiteral("仅读取本地 .reg 导出文件进行键值比较，不读写系统注册表。")}
+         i18n::tr("媒体标签比较"), 70, true, true,
+         i18n::tr("比较音视频元数据标签、轨道流信息与封面哈希。")},
+        {workflowid::id(workflowid::kRegistry), i18n::tr("文件格式"), i18n::tr("注册表导出（.reg）"),
+         {QStringLiteral("*.reg")}, i18n::tr("注册表比较"), 80, true, true,
+         i18n::tr("仅读取本地 .reg 导出文件进行键值比较，不读写系统注册表。")}
     };
 }
 
@@ -134,6 +137,12 @@ std::uint64_t& cachedRulesGeneration()
 {
     static std::uint64_t gen = 0;
     return gen;
+}
+
+bool& cachedRulesEnglish()
+{
+    static bool english = false;
+    return english;
 }
 
 void invalidateRuleCache()
@@ -170,10 +179,12 @@ void invalidateCache()
 QVector<Rule> rules()
 {
     const std::uint64_t currentGen = settingsstore::cacheGeneration();
+    const bool english = i18n::isEnglish();
     std::lock_guard<std::mutex> lock(ruleCacheMutex());
-    if (!cachedRulesValid() || cachedRulesGeneration() != currentGen) {
+    if (!cachedRulesValid() || cachedRulesGeneration() != currentGen || cachedRulesEnglish() != english) {
         cachedRulesStore() = loadRulesUncached();
         cachedRulesGeneration() = currentGen;
+        cachedRulesEnglish() = english;
         cachedRulesValid() = true;
     }
     return cachedRulesStore();
@@ -254,10 +265,10 @@ QString fileDialogFilter(const QString& id)
     for (const Rule& rule : rules()) {
         if (rule.id == id) {
             return rule.name + QStringLiteral(" (") + rule.masks.join(QLatin1Char(' '))
-                + QStringLiteral(");;所有文件 (*)");
+                + i18n::tr(");;所有文件 (*)");
         }
     }
-    return QStringLiteral("所有文件 (*)");
+    return i18n::tr("所有文件 (*)");
 }
 
 namespace {

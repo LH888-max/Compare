@@ -2,6 +2,7 @@
 #include "apptheme_internal.h"
 #include "settingsstore.h"
 #include "workflowid.h"
+#include "i18n.h"
 
 #include <QHash>
 #include <QPalette>
@@ -107,19 +108,45 @@ void resetDiffColors()
 QVector<ShortcutEntry> shortcutDefinitions()
 {
     return {
-        {QStringLiteral("cmdPalette"), QString::fromUtf8("打开全局命令面板"), QStringLiteral("Ctrl+K")},
-        {QStringLiteral("newWindow"), QString::fromUtf8("新建独立窗口"), QStringLiteral("Ctrl+N")},
-        {QStringLiteral("recompare"), QString::fromUtf8("开始 / 重新比较"), QStringLiteral("F5")},
-        {QStringLiteral("cancelTask"), QString::fromUtf8("取消当前比较任务"), QStringLiteral("Esc")},
-        {QStringLiteral("nextDiff"), QString::fromUtf8("跳转到下一处差异"), QStringLiteral("F8")},
-        {QStringLiteral("prevDiff"), QString::fromUtf8("跳转到上一处差异"), QStringLiteral("F7")},
-        {QStringLiteral("find"), QString::fromUtf8("查找内容"), QStringLiteral("Ctrl+F")},
-        {QStringLiteral("replace"), QString::fromUtf8("查找与替换"), QStringLiteral("Ctrl+H")},
-        {QStringLiteral("goToLine"), QString::fromUtf8("跳转到行 / 偏移"), QStringLiteral("Ctrl+G")},
-        {QStringLiteral("printPreview"), QString::fromUtf8("打印预览 / 导出 PDF"), QStringLiteral("Ctrl+P")},
-        {QStringLiteral("folderCompare"), QString::fromUtf8("新建文件夹比较"), QStringLiteral("Ctrl+Shift+D")},
-        {QStringLiteral("textCompare"), QString::fromUtf8("新建文本比较"), QStringLiteral("Ctrl+Shift+T")},
-        {QStringLiteral("clipboardCompare"), QString::fromUtf8("新建剪贴板比较"), QStringLiteral("Ctrl+Shift+C")}
+        {QStringLiteral("cmdPalette"), i18n::tr("打开全局命令面板"), QStringLiteral("Ctrl+K")},
+        {QStringLiteral("newWindow"), i18n::tr("新建独立窗口"), QStringLiteral("Ctrl+N")},
+        {QStringLiteral("newTab"), i18n::tr("新建主页标签"), QStringLiteral("Ctrl+T")},
+        {QStringLiteral("closeTab"), i18n::tr("关闭当前标签"), QStringLiteral("Ctrl+W")},
+        {QStringLiteral("nextTab"), i18n::tr("切换到下一个标签"), QStringLiteral("Ctrl+Tab")},
+        {QStringLiteral("prevTab"), i18n::tr("切换到上一个标签"), QStringLiteral("Ctrl+Shift+Tab")},
+        {QStringLiteral("focusInput"), i18n::tr("聚焦路径输入框"), QStringLiteral("Ctrl+L")},
+        {QStringLiteral("saveActive"), i18n::tr("保存当前文件或会话"), QStringLiteral("Ctrl+S")},
+        {QStringLiteral("loadSession"), i18n::tr("载入会话"), QStringLiteral("Ctrl+O")},
+        {QStringLiteral("saveWorkspace"), i18n::tr("保存完整工作区"), QStringLiteral("Ctrl+Alt+S")},
+        {QStringLiteral("loadWorkspace"), i18n::tr("载入完整工作区"), QStringLiteral("Ctrl+Alt+O")},
+        {QStringLiteral("showHelp"), i18n::tr("打开离线使用帮助"), QStringLiteral("F1")},
+        {QStringLiteral("recompare"), i18n::tr("开始 / 重新比较"), QStringLiteral("F5")},
+        {QStringLiteral("recompareAlt"), i18n::tr("快速刷新比较"), QStringLiteral("Ctrl+R")},
+        {QStringLiteral("cancelTask"), i18n::tr("取消当前比较任务"), QStringLiteral("Esc")},
+        {QStringLiteral("nextDiff"), i18n::tr("跳转到下一处差异"), QStringLiteral("F8")},
+        {QStringLiteral("prevDiff"), i18n::tr("跳转到上一处差异"), QStringLiteral("F7")},
+        {QStringLiteral("find"), i18n::tr("查找内容"), QStringLiteral("Ctrl+F")},
+        {QStringLiteral("replace"), i18n::tr("查找与替换"), QStringLiteral("Ctrl+H")},
+        {QStringLiteral("goToLine"), i18n::tr("跳转到行 / 偏移"), QStringLiteral("Ctrl+G")},
+        {QStringLiteral("printPreview"), i18n::tr("打印预览 / 导出 PDF"), QStringLiteral("Ctrl+P")},
+        {QStringLiteral("copyRight"), i18n::tr("复制到右侧"), QStringLiteral("Ctrl+Alt+Right")},
+        {QStringLiteral("copyLeft"), i18n::tr("复制到左侧"), QStringLiteral("Ctrl+Alt+Left")},
+        {QStringLiteral("nextDiffFile"), i18n::tr("打开下一差异文件"), QStringLiteral("Ctrl+M")},
+        {QStringLiteral("prevDiffFile"), i18n::tr("打开上一差异文件"), QStringLiteral("Ctrl+Alt+M")},
+        {QStringLiteral("parentFolder"), i18n::tr("返回父文件夹"), QStringLiteral("Alt+Up")},
+        {QStringLiteral("copyRightNext"), i18n::tr("复制到右侧并打开下一差异文件"), QStringLiteral("Alt+Shift+R")},
+        {QStringLiteral("copyLeftNext"), i18n::tr("复制到左侧并打开下一差异文件"), QStringLiteral("Alt+Shift+L")},
+        {QStringLiteral("folderCompare"), i18n::tr("新建文件夹比较"), QStringLiteral("Ctrl+Shift+D")},
+        {QStringLiteral("folderMerge"), i18n::tr("新建三方文件夹合并"), QStringLiteral("Ctrl+Shift+F")},
+        {QStringLiteral("textCompare"), i18n::tr("新建文本比较"), QStringLiteral("Ctrl+Shift+T")},
+        {QStringLiteral("clipboardCompare"), i18n::tr("新建剪贴板比较"), QStringLiteral("Ctrl+Shift+C")},
+        {QStringLiteral("textMerge"), i18n::tr("新建三方文本合并"), QStringLiteral("Ctrl+Shift+G")},
+        {QStringLiteral("tableCompare"), i18n::tr("新建表格比较"), QStringLiteral("Ctrl+Shift+B")},
+        {QStringLiteral("imageCompare"), i18n::tr("新建图像比较"), QStringLiteral("Ctrl+Shift+I")},
+        {QStringLiteral("archiveCompare"), i18n::tr("新建压缩包比较"), QStringLiteral("Ctrl+Shift+Z")},
+        {QStringLiteral("executableCompare"), i18n::tr("新建程序版本比较"), QStringLiteral("Ctrl+Shift+V")},
+        {QStringLiteral("mediaCompare"), i18n::tr("新建媒体标签比较"), QStringLiteral("Ctrl+Shift+M")},
+        {QStringLiteral("registryCompare"), i18n::tr("新建注册表比较"), QStringLiteral("Ctrl+Shift+R")}
     };
 }
 

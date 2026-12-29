@@ -3,6 +3,7 @@
 #include "textfindbar.h"
 #include "textpatch.h"
 #include "textpreviewedit.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -26,14 +27,6 @@
 #include <algorithm>
 #include <climits>
 
-namespace {
-
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 TextEditController::TextEditController(TextPreviewEdit* leftPreview,
                                        TextPreviewEdit* rightPreview,
@@ -124,21 +117,21 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
     if (!li.exists() || !ri.exists() || li.size() < 0 || ri.size() < 0
         || static_cast<quint64>(li.size()) + static_cast<quint64>(ri.size())
             > textsessioncodec::kMaximumPreviewBytes) {
-        const QString err = text("主窗格编辑要求两个文本文件存在且总计不超过 64 MiB。");
+        const QString err = i18n::tr("主窗格编辑要求两个文本文件存在且总计不超过 64 MiB。");
         if (statusOut) *statusOut = err;
-        QMessageBox::warning(owner, text("无法进入主窗格编辑"), err);
+        QMessageBox::warning(owner, i18n::tr("无法进入主窗格编辑"), err);
         return false;
     }
     if (textcompare::isDocumentTextPath(leftPath) || textcompare::isDocumentTextPath(rightPath)) {
-        const QString err = text("办公文档 / PDF 当前仅支持只读提取对比，不支持直接文本写回。");
+        const QString err = i18n::tr("办公文档 / PDF 当前仅支持只读提取对比，不支持直接文本写回。");
         if (statusOut) *statusOut = err;
-        QMessageBox::information(owner, text("只读文档"), err);
+        QMessageBox::information(owner, i18n::tr("只读文档"), err);
         return false;
     }
     if (previewReadOnlyFallback_) {
-        const QString err = text("当前为只读预览模式（包含超长行截断），为避免损坏原文件暂不支持主窗格直接编辑。");
+        const QString err = i18n::tr("当前为只读预览模式（包含超长行截断），为避免损坏原文件暂不支持主窗格直接编辑。");
         if (statusOut) *statusOut = err;
-        QMessageBox::information(owner, text("只读预览"), err);
+        QMessageBox::information(owner, i18n::tr("只读预览"), err);
         return false;
     }
     textedit::TextDocumentSnapshot left, right;
@@ -160,7 +153,7 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
     if (!loadEditableSide(leftPath, leftEncodingOverride_, &left)
         || !loadEditableSide(rightPath, rightEncodingOverride_, &right)) {
         if (statusOut) *statusOut = err;
-        QMessageBox::critical(owner, text("无法进入主窗格编辑"), err);
+        QMessageBox::critical(owner, i18n::tr("无法进入主窗格编辑"), err);
         return false;
     }
     bool leftTrunc = false, rightTrunc = false;
@@ -168,9 +161,9 @@ bool TextEditController::loadInlineDocuments(QWidget* owner,
     (void)textsessioncodec::truncateLongLinesForPreview(right.text, &rightTrunc);
     if (leftTrunc || rightTrunc) {
         previewReadOnlyFallback_ = true;
-        const QString msg = text("当前文本包含超长单行，已强制保持只读预览模式以避免卡顿或损坏原文件。");
+        const QString msg = i18n::tr("当前文本包含超长单行，已强制保持只读预览模式以避免卡顿或损坏原文件。");
         if (statusOut) *statusOut = msg;
-        QMessageBox::information(owner, text("只读预览"), msg);
+        QMessageBox::information(owner, i18n::tr("只读预览"), msg);
         return false;
     }
     inlineLeftSnapshot_ = left;
@@ -191,10 +184,10 @@ void TextEditController::enterInlineBuffers(QWidget* propertyHost,
     leftPreview_->setProperty("textInlineEditing", true);
     rightPreview_->setProperty("textInlineEditing", true);
     if (editButton) {
-        editButton->setText(text("主窗格编辑中"));
-        editButton->setToolTip(text("主窗格正在直接编辑；F5 重新比较当前未保存内容。"));
+        editButton->setText(i18n::tr("主窗格编辑中"));
+        editButton->setToolTip(i18n::tr("主窗格正在直接编辑；F5 重新比较当前未保存内容。"));
     }
-    if (startButton) startButton->setToolTip(text("重新比较当前未保存内容 (F5)"));
+    if (startButton) startButton->setToolTip(i18n::tr("重新比较当前未保存内容 (F5)"));
 }
 
 void TextEditController::leaveInlineBuffers(QWidget* propertyHost,
@@ -218,10 +211,10 @@ void TextEditController::leaveInlineBuffers(QWidget* propertyHost,
     leftPreview_->setProperty("textInlineEditing", false);
     rightPreview_->setProperty("textInlineEditing", false);
     if (editButton) {
-        editButton->setText(text("编辑"));
-        editButton->setToolTip(text("在主窗格中直接编辑文本"));
+        editButton->setText(i18n::tr("编辑"));
+        editButton->setToolTip(i18n::tr("在主窗格中直接编辑文本"));
     }
-    if (startButton) startButton->setToolTip(text("重新比较 (F5)"));
+    if (startButton) startButton->setToolTip(i18n::tr("重新比较 (F5)"));
 }
 
 bool TextEditController::saveInlineTo(bool rightSide, const QString& path, QString* statusOut)
@@ -229,15 +222,15 @@ bool TextEditController::saveInlineTo(bool rightSide, const QString& path, QStri
     if (!inlineEditing_ || path.trimmed().isEmpty()) return false;
     textedit::TextDocumentSnapshot* snap = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
     TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
-    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    const QString sideName = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
     QString err;
     if (!textedit::saveTextDocumentAs(path, snap, alignController_->realText(rightSide), &err)) {
-        if (statusOut) *statusOut = sideName + text("保存失败：") + err;
+        if (statusOut) *statusOut = sideName + i18n::tr("保存失败：") + err;
         return false;
     }
     editor->document()->setModified(false);
     alignController_->markSideSaved(rightSide);
-    if (statusOut) *statusOut = sideName + text("文本已保存：") + path;
+    if (statusOut) *statusOut = sideName + i18n::tr("文本已保存：") + path;
     return true;
 }
 
@@ -248,33 +241,33 @@ bool TextEditController::saveInlineSide(QWidget* owner,
 {
     textedit::TextDocumentSnapshot* snap = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
     TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
-    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    const QString sideName = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
     if (!inlineEditing_ || !snap || !editor) return false;
     if (snap->path.isEmpty()) {
         const QString targetPath = QFileDialog::getSaveFileName(
-            owner, text("另存") + sideName + text("文本"), QString(),
-            text("文本文件 (*.txt *.md *.cpp *.h *.py *.json *.xml *.log);;所有文件 (*.*)"));
+            owner, i18n::tr("另存") + sideName + i18n::tr("文本"), QString(),
+            i18n::tr("文本文件 (*.txt *.md *.cpp *.h *.py *.json *.xml *.log);;所有文件 (*.*)"));
         if (targetPath.isEmpty()) return false;
         if (!saveInlineTo(rightSide, targetPath, statusOut)) {
-            QMessageBox::critical(owner, text("保存失败"), statusOut ? *statusOut : QString());
+            QMessageBox::critical(owner, i18n::tr("保存失败"), statusOut ? *statusOut : QString());
             return false;
         }
         if (targetPathOut) *targetPathOut = targetPath;
         return true;
     }
     if (!editor->document()->isModified()) {
-        if (statusOut) *statusOut = sideName + text("没有未保存修改。");
+        if (statusOut) *statusOut = sideName + i18n::tr("没有未保存修改。");
         return true;
     }
     QString err;
     if (!textedit::saveTextDocument(snap, alignController_->realText(rightSide), &err)) {
-        if (statusOut) *statusOut = sideName + text("保存失败：") + err;
-        QMessageBox::critical(owner, text("保存失败"), err);
+        if (statusOut) *statusOut = sideName + i18n::tr("保存失败：") + err;
+        QMessageBox::critical(owner, i18n::tr("保存失败"), err);
         return false;
     }
     editor->document()->setModified(false);
     alignController_->markSideSaved(rightSide);
-    if (statusOut) *statusOut = sideName + text("文本已保存。");
+    if (statusOut) *statusOut = sideName + i18n::tr("文本已保存。");
     return true;
 }
 
@@ -284,18 +277,18 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
                                                     QString* statusOut)
 {
     textedit::TextDocumentSnapshot* snap = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
-    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    const QString sideName = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
     QDialog dlg(owner);
-    dlg.setWindowTitle(text("保存%1文本（编码与换行格式）").arg(sideName));
+    dlg.setWindowTitle(i18n::tr("保存%1文本（编码与换行格式）").arg(sideName));
     auto* lay = new QVBoxLayout(&dlg);
     auto* form = new QFormLayout;
     auto* pathEdit = new QLineEdit(snap->path, &dlg);
-    auto* browseBtn = new QPushButton(text("浏览..."), &dlg);
+    auto* browseBtn = new QPushButton(i18n::tr("浏览..."), &dlg);
     auto* pathRow = new QHBoxLayout;
     pathRow->addWidget(pathEdit, 1);
     pathRow->addWidget(browseBtn);
     QObject::connect(browseBtn, &QPushButton::clicked, &dlg, [&dlg, pathEdit, sideName]() {
-        const QString p = QFileDialog::getSaveFileName(&dlg, text("选择%1保存路径").arg(sideName), pathEdit->text());
+        const QString p = QFileDialog::getSaveFileName(&dlg, i18n::tr("选择%1保存路径").arg(sideName), pathEdit->text());
         if (!p.isEmpty()) pathEdit->setText(p);
     });
     auto* encCombo = new QComboBox(&dlg);
@@ -304,23 +297,23 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
         if (key.isEmpty()) continue;
         textcodec::Encoding enc = textcodec::Encoding::Utf8;
         if (textcodec::parseEncodingName(key, &enc)) {
-            encCombo->addItem(QString::fromUtf8(choice.label), static_cast<int>(enc));
+            encCombo->addItem(i18n::tr(choice.label), static_cast<int>(enc));
         }
     }
     const int curEncIdx = encCombo->findData(static_cast<int>(snap->encoding));
     if (curEncIdx >= 0) encCombo->setCurrentIndex(curEncIdx);
     auto* eolCombo = new QComboBox(&dlg);
-    eolCombo->addItem(text("CRLF (Windows \\r\\n)"), QByteArray("\r\n"));
-    eolCombo->addItem(text("LF (Unix \\n)"), QByteArray("\n"));
+    eolCombo->addItem(i18n::tr("CRLF (Windows \\r\\n)"), QByteArray("\r\n"));
+    eolCombo->addItem(i18n::tr("LF (Unix \\n)"), QByteArray("\n"));
     eolCombo->setCurrentIndex(snap->lineEnding == "\n" ? 1 : 0);
-    form->addRow(text("目标文件"), pathRow);
-    form->addRow(text("字符编码"), encCombo);
-    form->addRow(text("换行格式"), eolCombo);
+    form->addRow(i18n::tr("目标文件"), pathRow);
+    form->addRow(i18n::tr("字符编码"), encCombo);
+    form->addRow(i18n::tr("换行格式"), eolCombo);
     lay->addLayout(form);
     auto* btnRow = new QHBoxLayout;
     btnRow->addStretch();
-    auto* okBtn = new QPushButton(text("保存"), &dlg);
-    auto* cancelBtn = new QPushButton(text("取消"), &dlg);
+    auto* okBtn = new QPushButton(i18n::tr("保存"), &dlg);
+    auto* cancelBtn = new QPushButton(i18n::tr("取消"), &dlg);
     okBtn->setDefault(true);
     QObject::connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
     QObject::connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
@@ -348,7 +341,7 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
         snap->hasBom = prevBom;
         snap->utf8Bom = prevUtf8Bom;
         snap->lineEnding = prevEol;
-        QMessageBox::critical(owner, text("保存失败"), statusOut ? *statusOut : QString());
+        QMessageBox::critical(owner, i18n::tr("保存失败"), statusOut ? *statusOut : QString());
         return false;
     }
     if (targetPathOut) *targetPathOut = targetPath;
@@ -409,8 +402,8 @@ bool TextEditController::copyCurrentInlineSegment(const textcompare::TextDiffere
     targetEdit->setTextCursor(cur);
     if (statusOut) {
         *statusOut = leftToRight
-            ? text("已将当前行内差异片段采纳到右侧（可 Ctrl+Z 撤销）。")
-            : text("已将当前行内差异片段采纳到左侧（可 Ctrl+Z 撤销）。");
+            ? i18n::tr("已将当前行内差异片段采纳到右侧（可 Ctrl+Z 撤销）。")
+            : i18n::tr("已将当前行内差异片段采纳到左侧（可 Ctrl+Z 撤销）。");
     }
     return true;
 }
@@ -431,8 +424,8 @@ bool TextEditController::editDetailLineDialog(QWidget* owner,
     const QString curText = blk.text();
     bool ok = false;
     const QString updated = QInputDialog::getText(
-        owner, rightSide ? text("就地编辑右侧第 %1 行").arg(lineNo) : text("就地编辑左侧第 %1 行").arg(lineNo),
-        text("完整行内容（确认后直接更新主窗格，支持 Ctrl+Z 撤销）："),
+        owner, rightSide ? i18n::tr("就地编辑右侧第 %1 行").arg(lineNo) : i18n::tr("就地编辑左侧第 %1 行").arg(lineNo),
+        i18n::tr("完整行内容（确认后直接更新主窗格，支持 Ctrl+Z 撤销）："),
         QLineEdit::Normal, curText, &ok);
     if (!ok || updated == curText) return false;
     QTextCursor cur(target->document());
@@ -443,8 +436,8 @@ bool TextEditController::editDetailLineDialog(QWidget* owner,
     cur.endEditBlock();
     target->setTextCursor(cur);
     if (statusOut) {
-        *statusOut = rightSide ? text("已更新右侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo)
-                               : text("已更新左侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo);
+        *statusOut = rightSide ? i18n::tr("已更新右侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo)
+                               : i18n::tr("已更新左侧第 %1 行内容（可 Ctrl+Z 撤销）。").arg(lineNo);
     }
     return true;
 }
@@ -461,13 +454,13 @@ void TextEditController::goToLinePrompt(QWidget* owner, bool previewLoaded, QStr
                                              : qBound(1, target->textCursor().blockNumber() + 1, maxLines), maxLines);
     bool ok = false;
     const int chosen = QInputDialog::getInt(
-        owner, text("跳转到行"), text("请输入目标文件行号（1 – %1）：").arg(maxLines),
+        owner, i18n::tr("跳转到行"), i18n::tr("请输入目标文件行号（1 – %1）：").arg(maxLines),
         curLine, 1, maxLines, 1, &ok);
     if (!ok) return;
     int targetBlock = target->blockForSourceLine(static_cast<quint64>(chosen));
     if (targetBlock < 0) {
         if (!previewLoaded) {
-            if (statusOut) *statusOut = text("第 %1 行位于当前大文件预览窗口之外，请在左侧概览条点击跳转。").arg(chosen);
+            if (statusOut) *statusOut = i18n::tr("第 %1 行位于当前大文件预览窗口之外，请在左侧概览条点击跳转。").arg(chosen);
             return;
         }
         targetBlock = qBound(0, chosen - 1, qMax(0, target->document()->blockCount() - 1));
@@ -526,23 +519,23 @@ quint64 TextEditController::currentBookmarkLine(bool previewLoaded) const
 bool TextEditController::toggleBookmark(int number, bool previewLoaded, QString* statusOut)
 {
     if (number < 0 || number > 9) {
-        if (statusOut) *statusOut = text("文本书签编号必须在 0 到 9 之间。");
+        if (statusOut) *statusOut = i18n::tr("文本书签编号必须在 0 到 9 之间。");
         return false;
     }
     const quint64 line = currentBookmarkLine(previewLoaded);
     if (line == 0) {
-        if (statusOut) *statusOut = text("当前没有可添加文本书签的比较行。");
+        if (statusOut) *statusOut = i18n::tr("当前没有可添加文本书签的比较行。");
         return false;
     }
     if (textBookmarks_.value(number, 0) == line) {
         textBookmarks_.remove(number);
-        if (statusOut) *statusOut = text("已删除文本书签 %1（第 %2 行）。").arg(number).arg(line);
+        if (statusOut) *statusOut = i18n::tr("已删除文本书签 %1（第 %2 行）。").arg(number).arg(line);
     } else {
         for (auto it = textBookmarks_.cbegin(); it != textBookmarks_.cend(); ++it) {
             if (it.value() == line) { textBookmarks_.remove(it.key()); break; }
         }
         textBookmarks_.insert(number, line);
-        if (statusOut) *statusOut = text("已添加文本书签 %1：第 %2 行。").arg(number).arg(line);
+        if (statusOut) *statusOut = i18n::tr("已添加文本书签 %1：第 %2 行。").arg(number).arg(line);
     }
     markBookmarks();
     return true;
@@ -597,17 +590,17 @@ bool TextEditController::beginManualAlignment(bool previewLoaded, QString* statu
     TextPreviewEdit* source = focusedPreview();
     const auto range = selectedRange(source, previewLoaded);
     if (range.first == 0) {
-        if (statusOut) *statusOut = text("请选择当前侧连续的实际源文件行，不能包含对齐占位行。");
+        if (statusOut) *statusOut = i18n::tr("请选择当前侧连续的实际源文件行，不能包含对齐占位行。");
         return false;
     }
     pendingManualAlignmentRange_ = range;
     pendingAlignLeft_ = (source == leftPreview_);
     manualAlignmentPending_ = true;
     if (statusOut) {
-        *statusOut = text("已选择%1第 %2–%3 行；请单击%4目标行完成手工对齐。")
-                         .arg(pendingAlignLeft_ ? text("左侧") : text("右侧"))
+        *statusOut = i18n::tr("已选择%1第 %2–%3 行；请单击%4目标行完成手工对齐。")
+                         .arg(pendingAlignLeft_ ? i18n::tr("左侧") : i18n::tr("右侧"))
                          .arg(range.first).arg(range.second)
-                         .arg(pendingAlignLeft_ ? text("右侧") : text("左侧"));
+                         .arg(pendingAlignLeft_ ? i18n::tr("右侧") : i18n::tr("左侧"));
     }
     return true;
 }
@@ -620,17 +613,17 @@ bool TextEditController::completeManualAlignment(bool targetIsLeft,
     if (outApplied) *outApplied = false;
     if (!manualAlignmentPending_) return false;
     if (targetIsLeft == pendingAlignLeft_) {
-        if (statusOut) *statusOut = text("手工对齐目标必须位于另一侧；请单击另一侧实际源文件行。");
+        if (statusOut) *statusOut = i18n::tr("手工对齐目标必须位于另一侧；请单击另一侧实际源文件行。");
         return true;
     }
     if (targetLine == 0) {
-        if (statusOut) *statusOut = text("对齐占位行不能作为手工对齐目标，请选择实际源文件行。");
+        if (statusOut) *statusOut = i18n::tr("对齐占位行不能作为手工对齐目标，请选择实际源文件行。");
         return true;
     }
     const quint64 count = pendingManualAlignmentRange_.second - pendingManualAlignmentRange_.first + 1;
     const quint64 maxTarget = (targetIsLeft ? leftPreview_ : rightPreview_)->maximumSourceLine();
     if (targetLine > maxTarget) {
-        if (statusOut) *statusOut = text("手工对齐目标行已超出当前文本范围。");
+        if (statusOut) *statusOut = i18n::tr("手工对齐目标行已超出当前文本范围。");
         return true;
     }
     TextManualAlignment a;
@@ -647,7 +640,7 @@ bool TextEditController::completeManualAlignment(bool targetIsLeft,
         a.lastLineA = (std::min)(maxTarget, targetLine + count - 1);
     }
     if (textsessioncodec::manualAlignmentConflicts(manualAlignments_, a)) {
-        if (statusOut) *statusOut = text("新的手工对齐与现有规则交叉或重叠；请先撤销或清除冲突规则。");
+        if (statusOut) *statusOut = i18n::tr("新的手工对齐与现有规则交叉或重叠；请先撤销或清除冲突规则。");
         return true;
     }
     manualAlignmentUndo_.append(manualAlignments_);
@@ -656,7 +649,7 @@ bool TextEditController::completeManualAlignment(bool targetIsLeft,
     manualAlignmentPending_ = false;
     if (outApplied) *outApplied = true;
     if (statusOut) {
-        *statusOut = text("已手工对齐：左侧第 %1–%2 行 ↔ 右侧第 %3–%4 行；文件内容未修改。")
+        *statusOut = i18n::tr("已手工对齐：左侧第 %1–%2 行 ↔ 右侧第 %3–%4 行；文件内容未修改。")
                          .arg(a.firstLineA).arg(a.lastLineA).arg(a.firstLineB).arg(a.lastLineB);
     }
     return true;
@@ -667,7 +660,7 @@ bool TextEditController::isolateSelectedLines(bool previewLoaded, QString* statu
     TextPreviewEdit* preview = focusedPreview();
     const auto range = selectedRange(preview, previewLoaded);
     if (range.first == 0) {
-        if (statusOut) *statusOut = text("请选择当前侧连续的实际源文件行，不能包含对齐占位行。");
+        if (statusOut) *statusOut = i18n::tr("请选择当前侧连续的实际源文件行，不能包含对齐占位行。");
         return false;
     }
     TextManualAlignment a;
@@ -681,7 +674,7 @@ bool TextEditController::isolateSelectedLines(bool previewLoaded, QString* statu
         a.lastLineB = range.second;
     }
     if (textsessioncodec::manualAlignmentConflicts(manualAlignments_, a)) {
-        if (statusOut) *statusOut = text("选中行与现有手工对齐规则重叠；请先撤销或清除冲突规则。");
+        if (statusOut) *statusOut = i18n::tr("选中行与现有手工对齐规则重叠；请先撤销或清除冲突规则。");
         return false;
     }
     manualAlignmentUndo_.append(manualAlignments_);
@@ -689,8 +682,8 @@ bool TextEditController::isolateSelectedLines(bool previewLoaded, QString* statu
     manualAlignments_.append(a);
     manualAlignmentPending_ = false;
     if (statusOut) {
-        *statusOut = text("已隔离%1第 %2–%3 行；文件内容未修改。")
-                         .arg(preview == leftPreview_ ? text("左侧") : text("右侧"))
+        *statusOut = i18n::tr("已隔离%1第 %2–%3 行；文件内容未修改。")
+                         .arg(preview == leftPreview_ ? i18n::tr("左侧") : i18n::tr("右侧"))
                          .arg(range.first).arg(range.second);
     }
     return true;
@@ -702,7 +695,7 @@ bool TextEditController::undoManualAlignment(QString* statusOut)
     manualAlignmentRedo_.append(manualAlignments_);
     manualAlignments_ = manualAlignmentUndo_.takeLast();
     manualAlignmentPending_ = false;
-    if (statusOut) *statusOut = text("已撤销上一次手工对齐显示调整。");
+    if (statusOut) *statusOut = i18n::tr("已撤销上一次手工对齐显示调整。");
     return true;
 }
 
@@ -712,7 +705,7 @@ bool TextEditController::redoManualAlignment(QString* statusOut)
     manualAlignmentUndo_.append(manualAlignments_);
     manualAlignments_ = manualAlignmentRedo_.takeLast();
     manualAlignmentPending_ = false;
-    if (statusOut) *statusOut = text("已重做手工对齐显示调整。");
+    if (statusOut) *statusOut = i18n::tr("已重做手工对齐显示调整。");
     return true;
 }
 
@@ -726,7 +719,7 @@ bool TextEditController::clearManualAlignments(QString* statusOut)
     manualAlignmentRedo_.clear();
     manualAlignments_.clear();
     manualAlignmentPending_ = false;
-    if (statusOut) *statusOut = text("已清空全部手工对齐；文件内容未修改。");
+    if (statusOut) *statusOut = i18n::tr("已清空全部手工对齐；文件内容未修改。");
     return true;
 }
 

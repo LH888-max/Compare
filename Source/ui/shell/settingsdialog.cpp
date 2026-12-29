@@ -4,6 +4,7 @@
 #include "apptheme.h"
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
+#include "i18n.h"
 #include "workflowid.h"
 #include "preferencesbus.h"
 #include "segmentedgroup.h"
@@ -40,14 +41,11 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTextDocument>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QFrame* makeDivider(QWidget* parent)
 {
@@ -136,13 +134,13 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 {
     setObjectName(QStringLiteral("settingsDialog"));
     setProperty("bfcThemeAware", true);
-    setWindowTitle(text("设置"));
+    setWindowTitle(i18n::tr("设置"));
     resize(1040, 620);
     setMinimumSize(760, 480);
     setAttribute(Qt::WA_DeleteOnClose);
 
     navList_->setObjectName(QStringLiteral("settingsNav"));
-    navList_->setFixedWidth(192);
+    navList_->setFixedWidth(216);
     navList_->setFrameShape(QFrame::NoFrame);
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
@@ -164,17 +162,17 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     appearanceLayout->setSpacing(16);
 
     QVBoxLayout* themeCardLayout = nullptr;
-    QWidget* themeCard = makeCard(text("外观与主题"), appearancePage, &themeCardLayout);
+    QWidget* themeCard = makeCard(i18n::tr("外观与主题"), appearancePage, &themeCardLayout);
     themeCard->setObjectName(QStringLiteral("settingsThemeCard"));
 
     // Keep QComboBox#settingsThemeMode synced bidirectionally behind the Apple segmented control
     themeCombo_->setObjectName(QStringLiteral("settingsThemeMode"));
-    themeCombo_->addItem(text("跟随 Windows 系统（自动）"), QStringLiteral("system"));
-    themeCombo_->addItem(text("现代浅色"), QStringLiteral("light"));
-    themeCombo_->addItem(text("现代深色"), QStringLiteral("dark"));
+    themeCombo_->addItem(i18n::tr("跟随 Windows 系统（自动）"), QStringLiteral("system"));
+    themeCombo_->addItem(i18n::tr("现代浅色"), QStringLiteral("light"));
+    themeCombo_->addItem(i18n::tr("现代深色"), QStringLiteral("dark"));
     const int modeIndex = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode()));
     themeCombo_->setCurrentIndex(modeIndex >= 0 ? modeIndex : 0);
-    themeCombo_->setAccessibleName(text("界面主题模式"));
+    themeCombo_->setAccessibleName(i18n::tr("界面主题模式"));
     themeCombo_->setVisible(false);
 
     auto* themeSeg = new SegmentedGroup(themeCard);
@@ -182,9 +180,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     auto* themeBtnGroup = new QButtonGroup(themeSeg);
     themeBtnGroup->setExclusive(true);
     const QVector<QPair<QString, QString>> modeSpecs = {
-        {QStringLiteral("system"), text("跟随系统")},
-        {QStringLiteral("light"), text("浅色")},
-        {QStringLiteral("dark"), text("深色")}
+        {QStringLiteral("system"), i18n::tr("跟随系统")},
+        {QStringLiteral("light"), i18n::tr("浅色")},
+        {QStringLiteral("dark"), i18n::tr("深色")}
     };
     QList<QAbstractButton*> modeBtns;
     for (int i = 0; i < modeSpecs.size(); ++i) {
@@ -211,27 +209,27 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [syncThemeSeg](int) { syncThemeSeg(); });
     themeCardLayout->addWidget(makeSettingRow(
-        text("主题模式"), text("选择浅色、深色或自动跟随 Windows 系统"), themeSeg, themeCard));
+        i18n::tr("主题模式"), i18n::tr("选择浅色、深色或自动跟随 Windows 系统"), themeSeg, themeCard));
     themeCardLayout->addWidget(makeDivider(themeCard));
 
     // Keep QComboBox#settingsAccentMode synced bidirectionally behind the Apple segmented control
     accentCombo_->setObjectName(QStringLiteral("settingsAccentMode"));
-    accentCombo_->addItem(text("品牌湛蓝（默认）"), QStringLiteral("brand"));
-    accentCombo_->addItem(text("跟随 Windows 系统强调色"), QStringLiteral("system"));
+    accentCombo_->addItem(i18n::tr("品牌湛蓝（默认）"), QStringLiteral("brand"));
+    accentCombo_->addItem(i18n::tr("跟随 Windows 系统强调色"), QStringLiteral("system"));
     const int accentIndex = accentCombo_->findData(
         apptheme::accentModeKey(apptheme::currentAccentMode()));
     accentCombo_->setCurrentIndex(accentIndex >= 0 ? accentIndex : 0);
-    accentCombo_->setAccessibleName(text("强调色模式"));
+    accentCombo_->setAccessibleName(i18n::tr("强调色模式"));
     accentCombo_->setVisible(false);
 
     auto* accentSeg = new SegmentedGroup(themeCard);
     accentSeg->setObjectName(QStringLiteral("settingsAccentSegment"));
     auto* accentBtnGroup = new QButtonGroup(accentSeg);
     accentBtnGroup->setExclusive(true);
-    auto* brandAccentBtn = new QPushButton(text("Apple 蓝"), accentSeg);
+    auto* brandAccentBtn = new QPushButton(i18n::tr("Apple 蓝"), accentSeg);
     brandAccentBtn->setCheckable(true);
     brandAccentBtn->setAutoDefault(false);
-    auto* sysAccentBtn = new QPushButton(text("跟随系统"), accentSeg);
+    auto* sysAccentBtn = new QPushButton(i18n::tr("跟随系统"), accentSeg);
     sysAccentBtn->setCheckable(true);
     sysAccentBtn->setAutoDefault(false);
     accentBtnGroup->addButton(brandAccentBtn, 0);
@@ -252,34 +250,59 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(accentCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [syncAccentSeg](int) { syncAccentSeg(); });
     themeCardLayout->addWidget(makeSettingRow(
-        text("强调色"), text("使用品牌蓝或跟随 Windows 11 系统强调色"), accentSeg, themeCard));
+        i18n::tr("强调色"), i18n::tr("使用品牌蓝或跟随 Windows 11 系统强调色"), accentSeg, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    languageCombo_ = new QComboBox(themeCard);
+    languageCombo_->setObjectName(QStringLiteral("settingsLanguageMode"));
+    languageCombo_->addItem(i18n::tr("跟随系统（自动）"), QString::fromLatin1(i18n::kAutoLanguage));
+    languageCombo_->addItem(QStringLiteral("简体中文"), QString::fromLatin1(i18n::kChineseLanguage));
+    languageCombo_->addItem(QStringLiteral("English"), QString::fromLatin1(i18n::kEnglishLanguage));
+    const int langIdx = languageCombo_->findData(settingsstore::readLanguage());
+    languageCombo_->setCurrentIndex(langIdx >= 0 ? langIdx : 1);
+    languageCombo_->setAccessibleName(i18n::tr("界面语言"));
+    languageCombo_->setMinimumWidth(180);
+    themeCardLayout->addWidget(makeSettingRow(
+        i18n::tr("界面语言"),
+        i18n::tr("切换后支持一键无损重启并自动恢复当前工作区"),
+        languageCombo_, themeCard));
     themeCardLayout->addWidget(makeDivider(themeCard));
 
     smoothScrollCheck_ = new ToggleSwitch(themeCard);
     smoothScrollCheck_->setObjectName(QStringLiteral("settingsSmoothScroll"));
     smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
-    smoothScrollCheck_->setToolTip(text("开启后滚轮滚动与差异跳转使用平滑缓动动画；关闭后立即定位。"));
+    smoothScrollCheck_->setToolTip(i18n::tr("开启后滚轮滚动与差异跳转使用平滑缓动动画；关闭后立即定位。"));
     themeCardLayout->addWidget(makeSettingRow(
-        text("平滑滚动与差异跳转动画"),
-        text("启用 60/120Hz 惯性滚动与 F7/F8 缓动定位"),
+        i18n::tr("平滑滚动与差异跳转动画"),
+        i18n::tr("启用 60/120Hz 惯性滚动与 F7/F8 缓动定位"),
         smoothScrollCheck_, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    classicMenuCheck_ = new ToggleSwitch(themeCard);
+    classicMenuCheck_->setObjectName(QStringLiteral("settingsClassicMenu"));
+    classicMenuCheck_->setChecked(apptheme::classicMenu());
+    classicMenuCheck_->setToolTip(i18n::tr("开启后在标签栏下方展开传统顶部菜单栏，支持 Alt+S / Alt+F / Alt+E / Alt+V 快捷键访问。"));
+    themeCardLayout->addWidget(makeSettingRow(
+        i18n::tr("显示经典菜单栏"),
+        i18n::tr("在标签栏下方展开传统菜单栏（支持 Alt+S / Alt+F / Alt+E / Alt+V）"),
+        classicMenuCheck_, themeCard));
     appearanceLayout->addWidget(themeCard);
 
     // Diff Color Palette Card (theme-isolated Light & Dark slots)
     QVBoxLayout* paletteCardLayout = nullptr;
-    QWidget* paletteCard = makeCard(text("差异调色盘（按浅/深主题独立保存）"), appearancePage, &paletteCardLayout);
+    QWidget* paletteCard = makeCard(i18n::tr("差异调色盘（按浅/深主题独立保存）"), appearancePage, &paletteCardLayout);
     paletteCard->setObjectName(QStringLiteral("settingsDiffPaletteCard"));
     QGridLayout* paletteGrid = new QGridLayout();
     paletteGrid->setHorizontalSpacing(12);
     paletteGrid->setVerticalSpacing(8);
     const QVector<QPair<apptheme::DiffColorRole, QString>> paletteRoles = {
-        {apptheme::DiffColorRole::Equal, text("相同项")},
-        {apptheme::DiffColorRole::Different, text("差异项")},
-        {apptheme::DiffColorRole::LeftOnly, text("仅左侧 / 左侧较新")},
-        {apptheme::DiffColorRole::RightOnly, text("仅右侧 / 右侧较新")},
-        {apptheme::DiffColorRole::Conflict, text("冲突项")},
-        {apptheme::DiffColorRole::MinorDiff, text("次要差异")},
-        {apptheme::DiffColorRole::Moved, text("移动代码块")}
+        {apptheme::DiffColorRole::Equal, i18n::tr("相同项")},
+        {apptheme::DiffColorRole::Different, i18n::tr("差异项")},
+        {apptheme::DiffColorRole::LeftOnly, i18n::tr("仅左侧 / 左侧较新")},
+        {apptheme::DiffColorRole::RightOnly, i18n::tr("仅右侧 / 右侧较新")},
+        {apptheme::DiffColorRole::Conflict, i18n::tr("冲突项")},
+        {apptheme::DiffColorRole::MinorDiff, i18n::tr("次要差异")},
+        {apptheme::DiffColorRole::Moved, i18n::tr("移动代码块")}
     };
     for (int i = 0; i < paletteRoles.size(); ++i) {
         pendingDiffColorsLight_.append(apptheme::diffColor(paletteRoles.at(i).first, false));
@@ -294,12 +317,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         preview->setFixedSize(28, 22);
         preview->setCornerRadius(5.0);
         preview->setCursor(Qt::PointingHandCursor);
-        preview->setToolTip(text("点击选择差异高亮色"));
+        preview->setToolTip(i18n::tr("点击选择差异高亮色"));
         preview->installEventFilter(this);
         QPushButton* sw = new QPushButton(swatchCell);
         sw->setObjectName(QStringLiteral("settingsDiffColor_%1").arg(i));
         sw->setProperty("hexSwatch", true);
-        sw->setToolTip(text("点击选择差异高亮色"));
+        sw->setToolTip(i18n::tr("点击选择差异高亮色"));
         connect(sw, &QPushButton::clicked, this, [this, i]() { openPalettePicker(i); });
         swatchRow->addWidget(preview);
         swatchRow->addWidget(sw);
@@ -314,7 +337,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int) { refreshPaletteSwatches(); });
     paletteCardLayout->addLayout(paletteGrid);
-    QPushButton* resetPaletteBtn = new QPushButton(text("恢复默认调色盘"), paletteCard);
+    QPushButton* resetPaletteBtn = new QPushButton(i18n::tr("恢复默认调色盘"), paletteCard);
     resetPaletteBtn->setObjectName(QStringLiteral("settingsResetPaletteButton"));
     connect(resetPaletteBtn, &QPushButton::clicked, this, [this, paletteRoles]() {
         const bool dark = previewPaletteDark();
@@ -333,7 +356,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     appearanceLayout->addWidget(paletteCard);
 
     appearanceLayout->addStretch(1);
-    addNav(text("外观与主题"), apptheme::IconId::Sun, appearancePage);
+    addNav(i18n::tr("外观与主题"), apptheme::IconId::Sun, appearancePage);
 
     // 2. 对比字体与视口
     QWidget* fontPage = new QWidget(this);
@@ -343,12 +366,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     fontLayout->setSpacing(12);
 
     QVBoxLayout* fontCardLayout = nullptr;
-    QWidget* fontCard = makeCard(text("等宽对比字体与字号"), fontPage, &fontCardLayout);
+    QWidget* fontCard = makeCard(i18n::tr("等宽对比字体与字号"), fontPage, &fontCardLayout);
     QFormLayout* fontForm = new QFormLayout();
     fontForm->setSpacing(10);
 
     monoFamilyCombo_->setObjectName(QStringLiteral("settingsMonoFamily"));
-    monoFamilyCombo_->addItem(text("自动推荐（Cascadia Mono 优先）"), QString());
+    monoFamilyCombo_->addItem(i18n::tr("自动推荐（Cascadia Mono 优先）"), QString());
     const QString savedFam = apptheme::monoFontFamily();
     if (!savedFam.isEmpty()) {
         monoFamilyCombo_->addItem(savedFam, savedFam);
@@ -356,8 +379,8 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     } else {
         monoFamilyCombo_->setCurrentIndex(0);
     }
-    monoFamilyCombo_->setAccessibleName(text("等宽字体族"));
-    fontForm->addRow(text("等宽字体："), monoFamilyCombo_);
+    monoFamilyCombo_->setAccessibleName(i18n::tr("等宽字体族"));
+    fontForm->addRow(i18n::tr("等宽字体："), monoFamilyCombo_);
 
     QHBoxLayout* sizeRow = new QHBoxLayout();
     monoSizeSlider_->setObjectName(QStringLiteral("settingsMonoSize"));
@@ -369,17 +392,16 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     monoSizeLabel_->setMinimumWidth(44);
     sizeRow->addWidget(monoSizeSlider_, 1);
     sizeRow->addWidget(monoSizeLabel_);
-    fontForm->addRow(text("字体大小："), sizeRow);
+    fontForm->addRow(i18n::tr("字体大小："), sizeRow);
     fontCardLayout->addLayout(fontForm);
     fontLayout->addWidget(fontCard);
 
     QVBoxLayout* previewCardLayout = nullptr;
-    QWidget* previewCard = makeCard(text("实时代码与十六进制预览"), fontPage, &previewCardLayout);
+    QWidget* previewCard = makeCard(i18n::tr("实时代码与十六进制预览"), fontPage, &previewCardLayout);
     fontPreview_->setObjectName(QStringLiteral("settingsFontPreview"));
     fontPreview_->setReadOnly(true);
     fontPreview_->setMaximumHeight(130);
-    fontPreview_->setPlainText(text(
-        "00000000  4D 5A 90 00 03 00 00 00  04 00 00 00 FF FF 00 00  |MZ..............|\n"
+    fontPreview_->setPlainText(i18n::tr("00000000  4D 5A 90 00 03 00 00 00  04 00 00 00 FF FF 00 00  |MZ..............|\n"
         "// 文本与三方合并视口示例\n"
         "bool compareBlock(quint64 offset, int length) { return length > 0; }"));
     previewCardLayout->addWidget(fontPreview_);
@@ -391,7 +413,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(monoSizeSlider_, &QSlider::valueChanged,
             this, &SettingsDialog::updateFontPreview);
     updateFontPreview();
-    addNav(text("对比字体与视口"), apptheme::IconId::TextCompare, fontPage);
+    addNav(i18n::tr("对比字体与视口"), apptheme::IconId::TextCompare, fontPage);
 
     // 3. 启动页与路由
     QWidget* startupPage = new QWidget(this);
@@ -401,31 +423,31 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupLayout->setSpacing(12);
 
     QVBoxLayout* startupCardLayout = nullptr;
-    QWidget* startupCard = makeCard(text("启动页与智能路由"), startupPage, &startupCardLayout);
+    QWidget* startupCard = makeCard(i18n::tr("启动页与智能路由"), startupPage, &startupCardLayout);
     QFormLayout* startupForm = new QFormLayout();
     startupForm->setSpacing(10);
     startupCombo_->setObjectName(QStringLiteral("settingsStartupPage"));
-    startupCombo_->addItem(text("现代主页（默认）"), workflowid::id(workflowid::kHome));
-    startupCombo_->addItem(text("二进制比较"), workflowid::id(workflowid::kBinary));
-    startupCombo_->addItem(text("文本比较"), workflowid::id(workflowid::kText));
-    startupCombo_->addItem(text("文件夹比较"), workflowid::id(workflowid::kFolder));
+    startupCombo_->addItem(i18n::tr("现代主页（默认）"), workflowid::id(workflowid::kHome));
+    startupCombo_->addItem(i18n::tr("二进制比较"), workflowid::id(workflowid::kBinary));
+    startupCombo_->addItem(i18n::tr("文本比较"), workflowid::id(workflowid::kText));
+    startupCombo_->addItem(i18n::tr("文件夹比较"), workflowid::id(workflowid::kFolder));
     const int startupIndex = startupCombo_->findData(apptheme::startupPage());
     startupCombo_->setCurrentIndex(startupIndex >= 0 ? startupIndex : 0);
-    startupCombo_->setAccessibleName(text("默认启动页"));
-    startupCombo_->setToolTip(text("无命令行参数直接打开 Compare 时进入的默认页面。"));
-    startupForm->addRow(text("默认启动页："), startupCombo_);
+    startupCombo_->setAccessibleName(i18n::tr("默认启动页"));
+    startupCombo_->setToolTip(i18n::tr("无命令行参数直接打开 Compare 时进入的默认页面。"));
+    startupForm->addRow(i18n::tr("默认启动页："), startupCombo_);
     startupCardLayout->addLayout(startupForm);
     startupCardLayout->addWidget(makeDivider(startupCard));
     singleInstanceCheck_ = new ToggleSwitch(startupCard);
     singleInstanceCheck_->setObjectName(QStringLiteral("settingsSingleInstance"));
     singleInstanceCheck_->setChecked(apptheme::singleInstance());
-    singleInstanceCheck_->setToolTip(text("开启后，从资源管理器右键或外部命令发起对比时，默认在已有窗口新建标签页。"));
+    singleInstanceCheck_->setToolTip(i18n::tr("开启后，从资源管理器右键或外部命令发起对比时，默认在已有窗口新建标签页。"));
     startupCardLayout->addWidget(makeSettingRow(
-        text("单实例标签复用"),
-        text("从资源管理器右键或外部命令再次打开时，优先在现有主窗口新建标签"),
+        i18n::tr("单实例标签复用"),
+        i18n::tr("从资源管理器右键或外部命令再次打开时，优先在现有主窗口新建标签"),
         singleInstanceCheck_, startupCard));
     QLabel* routeHint = new QLabel(
-        text("从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。"),
+        i18n::tr("从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。"),
         startupCard);
     routeHint->setProperty("role", QStringLiteral("mutedHint"));
     routeHint->setWordWrap(true);
@@ -433,14 +455,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     startupLayout->addWidget(startupCard);
 
     QVBoxLayout* defaultsCardLayout = nullptr;
-    QWidget* defaultsCard = makeCard(text("工作流会话默认模板"), startupPage, &defaultsCardLayout);
+    QWidget* defaultsCard = makeCard(i18n::tr("工作流会话默认模板"), startupPage, &defaultsCardLayout);
     defaultsCard->setObjectName(QStringLiteral("settingsSessionDefaultsCard"));
     QHBoxLayout* defaultsTop = new QHBoxLayout();
     QLabel* defaultsHint = new QLabel(
-        text("在任意比较页菜单中执行「将当前规则设为新建默认值」后，后续新建同类会话将自动套用这些规则。"),
+        i18n::tr("在任意比较页菜单中执行「将当前规则设为新建默认值」后，后续新建同类会话将自动套用这些规则。"),
         defaultsCard);
     defaultsHint->setWordWrap(true);
-    clearAllDefaultsBtn_ = new QPushButton(text("清空全部默认模板"), defaultsCard);
+    clearAllDefaultsBtn_ = new QPushButton(i18n::tr("清空全部默认模板"), defaultsCard);
     clearAllDefaultsBtn_->setObjectName(QStringLiteral("settingsClearAllDefaults"));
     clearAllDefaultsBtn_->setIcon(apptheme::icon(apptheme::IconId::Reset));
     connect(clearAllDefaultsBtn_, &QPushButton::clicked, this, [this]() {
@@ -456,7 +478,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     defaultsTable_->setFrameShape(QFrame::NoFrame);
     defaultsTable_->setMinimumHeight(200);
     defaultsTable_->setColumnCount(3);
-    defaultsTable_->setHorizontalHeaderLabels({text("工作流类型"), text("默认模板状态"), text("操作")});
+    defaultsTable_->setHorizontalHeaderLabels({i18n::tr("工作流类型"), i18n::tr("默认模板状态"), i18n::tr("操作")});
     defaultsTable_->setSelectionMode(QAbstractItemView::NoSelection);
     defaultsTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     defaultsTable_->setAlternatingRowColors(true);
@@ -464,12 +486,11 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     defaultsTable_->verticalHeader()->setDefaultSectionSize(36);
     defaultsTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     defaultsTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    defaultsTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
-    defaultsTable_->setColumnWidth(2, 108);
+    defaultsTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     defaultsCardLayout->addWidget(defaultsTable_, 1);
     refreshSessionDefaultsTable();
     startupLayout->addWidget(defaultsCard, 1);
-    addNav(text("启动页与路由"), apptheme::IconId::Home, startupPage);
+    addNav(i18n::tr("启动页与路由"), apptheme::IconId::Home, startupPage);
 
     // 4. 格式与归档规则
     QWidget* formatPage = new QWidget(this);
@@ -480,14 +501,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     QHBoxLayout* formatCommands = new QHBoxLayout();
     QLabel* formatSummary = new QLabel(
-        text("管理文件格式启用状态与自定义扩展名掩码（空格或分号分隔，同时驱动界面与命令行智能路由）。"),
+        i18n::tr("管理文件格式启用状态与自定义扩展名掩码（空格或分号分隔，同时驱动界面与命令行智能路由）。"),
         formatPage);
     formatSummary->setObjectName(QStringLiteral("settingsFormatSummary"));
     formatSummary->setWordWrap(true);
-    QPushButton* resetFormatsButton = new QPushButton(text("恢复默认"), formatPage);
+    QPushButton* resetFormatsButton = new QPushButton(i18n::tr("恢复默认"), formatPage);
     resetFormatsButton->setObjectName(QStringLiteral("settingsFormatReset"));
     resetFormatsButton->setIcon(apptheme::icon(apptheme::IconId::Reset));
-    resetFormatsButton->setToolTip(text("将格式启用状态和自定义扩展名掩码恢复为内置默认值，保存后生效。"));
+    resetFormatsButton->setToolTip(i18n::tr("将格式启用状态和自定义扩展名掩码恢复为内置默认值，保存后生效。"));
     formatCommands->addWidget(formatSummary, 1);
     formatCommands->addWidget(resetFormatsButton);
     formatLayout->addLayout(formatCommands);
@@ -498,8 +519,8 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatTable->setMinimumHeight(220);
     formatTable->setColumnCount(7);
     formatTable->setHorizontalHeaderLabels({
-        text("启用"), text("分类"), text("格式"), text("后缀匹配"),
-        text("目标视图"), text("优先级"), text("实际能力")
+        i18n::tr("启用"), i18n::tr("分类"), i18n::tr("格式"), i18n::tr("后缀匹配"),
+        i18n::tr("目标视图"), i18n::tr("优先级"), i18n::tr("实际能力")
     });
     formatTable->setRowCount(0);
     formatTable->setSelectionMode(QAbstractItemView::NoSelection);
@@ -540,17 +561,17 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         maskEdit->setCursorPosition(0);
         if (rule.id == QLatin1String("binary")) {
             maskEdit->setReadOnly(true);
-            maskEdit->setToolTip(text("未匹配其他格式时，默认以二进制比较打开全部文件 (*)。"));
+            maskEdit->setToolTip(i18n::tr("未匹配其他格式时，默认以二进制比较打开全部文件 (*)。"));
         } else {
-            maskEdit->setPlaceholderText(text("例如：*.csv *.tsv *.custom"));
-            maskEdit->setToolTip(text("以空格或分号分隔通配符掩码；留空将恢复内置默认值。"));
+            maskEdit->setPlaceholderText(i18n::tr("例如：*.csv *.tsv *.custom"));
+            maskEdit->setToolTip(i18n::tr("以空格或分号分隔通配符掩码；留空将恢复内置默认值。"));
         }
         maskLay->addWidget(maskEdit);
         formatTable->setCellWidget(row, 3, maskWrap);
         formatMaskEdits_.append(maskEdit);
         auto* viewItem = new QTableWidgetItem(rule.targetView);
-        viewItem->setToolTip(rule.targetView + text("；手动指定：")
-            + (rule.manuallySelectable ? text("是") : text("否")));
+        viewItem->setToolTip(rule.targetView + i18n::tr("；手动指定：")
+            + (rule.manuallySelectable ? i18n::tr("是") : i18n::tr("否")));
         formatTable->setItem(row, 4, viewItem);
         formatTable->setItem(row, 5, new QTableWidgetItem(QString::number(rule.priority)));
         auto* capItem = new QTableWidgetItem(rule.capability);
@@ -565,7 +586,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         enabled->setObjectName(QStringLiteral("formatEnabled_") + rule.id);
         enabled->setChecked(rule.enabled);
         enabled->setAccessibleDescription(
-            text("启用或禁用") + rule.name + text("的新建会话入口。"));
+            i18n::tr("启用或禁用") + rule.name + i18n::tr("的新建会话入口。"));
         checkLayout->addWidget(enabled);
         formatTable->setCellWidget(row, 0, checkCell);
         formatChecks_.append(enabled);
@@ -574,7 +595,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatLayout->addWidget(formatTable, 1);
     connect(resetFormatsButton, &QPushButton::clicked,
             this, &SettingsDialog::resetFormatChecks);
-    addNav(text("格式与归档规则"), apptheme::IconId::ArchiveCompare, formatPage);
+    addNav(i18n::tr("格式与归档规则"), apptheme::IconId::ArchiveCompare, formatPage);
 
     // 5. 快捷键编辑器（冲突检测 + 重置）
     QWidget* shortcutsPage = new QWidget(this);
@@ -584,9 +605,10 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     scLayout->setSpacing(10);
 
     QHBoxLayout* scHeader = new QHBoxLayout;
-    QLabel* scTitle = new QLabel(text("快捷键编辑器（点击单元格录入新按键，自动检测冲突）"), shortcutsPage);
+    QLabel* scTitle = new QLabel(i18n::tr("快捷键编辑器（点击单元格录入新按键，自动检测冲突）"), shortcutsPage);
     scTitle->setProperty("role", QStringLiteral("mutedHint"));
-    QPushButton* resetScBtn = new QPushButton(text("恢复默认快捷键"), shortcutsPage);
+    scTitle->setWordWrap(true);
+    QPushButton* resetScBtn = new QPushButton(i18n::tr("恢复默认快捷键"), shortcutsPage);
     resetScBtn->setObjectName(QStringLiteral("settingsResetShortcutsButton"));
     scHeader->addWidget(scTitle, 1);
     scHeader->addWidget(resetScBtn);
@@ -602,7 +624,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     shortcutTable_->setObjectName(QStringLiteral("settingsShortcutTable"));
     shortcutTable_->setMinimumHeight(220);
     shortcutTable_->setColumnCount(3);
-    shortcutTable_->setHorizontalHeaderLabels({text("功能"), text("当前快捷键"), text("默认值")});
+    shortcutTable_->setHorizontalHeaderLabels({i18n::tr("功能"), i18n::tr("当前快捷键"), i18n::tr("默认值")});
     shortcutTable_->verticalHeader()->setVisible(false);
     shortcutTable_->verticalHeader()->setDefaultSectionSize(36);
     shortcutTable_->setAlternatingRowColors(true);
@@ -639,7 +661,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         checkShortcutConflicts();
     });
     checkShortcutConflicts();
-    addNav(text("快捷键"), apptheme::IconId::Keyboard, shortcutsPage);
+    addNav(i18n::tr("快捷键"), apptheme::IconId::Keyboard, shortcutsPage);
 
     // 6. 工具集成与配置包
     integrationPage_ = new SettingsIntegrationPage(this);
@@ -647,7 +669,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         reloadFromPreferences();
         PreferencesBus::instance().notifyAllChanged();
     });
-    addNav(text("工具集成与配置"), apptheme::IconId::Settings, integrationPage_);
+    addNav(i18n::tr("工具集成与配置"), apptheme::IconId::Settings, integrationPage_);
 
     connect(navList_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row == 1) {
@@ -661,7 +683,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
     buttons->setObjectName(QStringLiteral("settingsButtons"));
     QPushButton* saveButton = buttons->button(QDialogButtonBox::Save);
-    saveButton->setText(text("保存"));
+    saveButton->setText(i18n::tr("保存"));
     saveButton->setProperty("primaryAction", true);
     if (QStyle* st = saveButton->style()) {
         st->unpolish(saveButton);
@@ -669,7 +691,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     }
     saveButton->update();
     saveButton->setDefault(true);
-    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
 
     QHBoxLayout* body = new QHBoxLayout();
     body->setContentsMargins(0, 0, 0, 0);
@@ -688,6 +710,36 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     auto* buttonsWrap = new QWidget(this);
     auto* buttonsRow = new QHBoxLayout(buttonsWrap);
     buttonsRow->setContentsMargins(16, 10, 16, 12);
+    auto* settingsHelpBtn = new QToolButton(buttonsWrap);
+    settingsHelpBtn->setObjectName(QStringLiteral("settingsHelpButton"));
+    settingsHelpBtn->setIcon(apptheme::icon(apptheme::IconId::Help));
+    settingsHelpBtn->setIconSize(QSize(15, 15));
+    settingsHelpBtn->setFixedSize(28, 28);
+    settingsHelpBtn->setAutoRaise(true);
+    settingsHelpBtn->setToolTip(i18n::tr("查看当前设置页的帮助说明 (F1)"));
+    settingsHelpBtn->setAccessibleName(i18n::tr("设置帮助"));
+    auto resolveSettingsHelpTarget = [this]() -> QPair<QString, QString> {
+        static const char* kAnchors[] = {
+            "settings_appearance",
+            "settings_font",
+            "settings_startup",
+            "settings_formats",
+            "settings_shortcuts",
+            "settings_integration"
+        };
+        const int row = navList_ ? navList_->currentRow() : 0;
+        const QString anchor = (row >= 0 && row < 6)
+            ? QString::fromLatin1(kAnchors[row])
+            : QStringLiteral("settings_appearance");
+        return qMakePair(QStringLiteral("global_settings"), anchor);
+    };
+    connect(settingsHelpBtn, &QToolButton::clicked, this, [resolveSettingsHelpTarget]() {
+        const auto dest = resolveSettingsHelpTarget();
+        PreferencesBus::instance().requestHelp(dest.first, dest.second);
+    });
+    PreferencesBus::bindHelpShortcut(this, resolveSettingsHelpTarget);
+    buttonsRow->addWidget(settingsHelpBtn);
+    buttonsRow->addStretch(1);
     buttonsRow->addWidget(buttons);
 
     QVBoxLayout* layout = new QVBoxLayout(this);

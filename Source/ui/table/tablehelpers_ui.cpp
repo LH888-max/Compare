@@ -1,5 +1,6 @@
 #include "tablehelpers.h"
 #include "apptheme.h"
+#include "tablecolumnrulespanel.h"
 #include "tablegridview.h"
 #include "tableresultmodel.h"
 
@@ -14,6 +15,7 @@
 #include "toggleswitch.h"
 #include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -57,30 +59,30 @@ void buildTableUi(QWidget* page,
 {
     c->leftEdit = new QLineEdit(leftPath, page);
     c->rightEdit = new QLineEdit(rightPath, page);
-    c->leftButton = new QPushButton(text("浏览..."), page);
-    c->rightButton = new QPushButton(text("浏览..."), page);
+    c->leftButton = new QPushButton(i18n::tr("浏览..."), page);
+    c->rightButton = new QPushButton(i18n::tr("浏览..."), page);
     c->xlsxSheetCombo = new QComboBox(page);
     c->rightSheetCombo = new QComboBox(page);
     c->mergeModeCombo = new QComboBox(page);
     c->formulaModeCombo = new QComboBox(page);
     c->delimiterCombo = new QComboBox(page);
-    c->headerCheck = new ToggleSwitch(text("首行为表头"), page);
-    c->alignColumnsCheck = new ToggleSwitch(text("按表头名称对齐列"), page);
+    c->headerCheck = new ToggleSwitch(i18n::tr("首行为表头"), page);
+    c->alignColumnsCheck = new ToggleSwitch(i18n::tr("按表头名称对齐列"), page);
     c->keyColumnSpin = new QSpinBox(page);
     c->additionalKeyColumnsEdit = new QLineEdit(page);
-    c->whitespaceCheck = new ToggleSwitch(text("忽略空白差异"), page);
-    c->caseCheck = new ToggleSwitch(text("忽略大小写"), page);
+    c->whitespaceCheck = new ToggleSwitch(i18n::tr("忽略空白差异"), page);
+    c->caseCheck = new ToggleSwitch(i18n::tr("忽略大小写"), page);
     c->ignoredColumnsEdit = new QLineEdit(page);
     c->unimportantColumnsEdit = new QLineEdit(page);
     c->columnMappingEdit = new QLineEdit(page);
     c->columnRulesEdit = new QLineEdit(page);
     c->numericToleranceSpin = new QDoubleSpinBox(page);
     c->dateTimeToleranceSpin = new QSpinBox(page);
-    c->sortCheck = new ToggleSwitch(text("按关键列自动排序对齐"), page);
-    c->alignUnsortedCheck = new ToggleSwitch(text("无主键智能行对齐"), page);
-    c->startButton = new QPushButton(text("重新比较"), page);
-    c->cancelButton = new QPushButton(text("取消"), page);
-    c->exportButton = new QPushButton(text("导出报告"), page);
+    c->sortCheck = new ToggleSwitch(i18n::tr("按关键列自动排序对齐"), page);
+    c->alignUnsortedCheck = new ToggleSwitch(i18n::tr("无主键智能行对齐"), page);
+    c->startButton = new QPushButton(i18n::tr("重新比较"), page);
+    c->cancelButton = new QPushButton(i18n::tr("取消"), page);
+    c->exportButton = new QPushButton(i18n::tr("导出报告"), page);
     c->allButton = new QToolButton(page);
     c->differencesButton = new QToolButton(page);
     c->sameButton = new QToolButton(page);
@@ -88,21 +90,21 @@ void buildTableUi(QWidget* page,
     c->advancedButton = new QToolButton(page);
     c->formatButton = new QToolButton(page);
     c->swapButton = new QToolButton(page);
-    c->startAction = new QAction(text("重新比较"), page);
-    c->cancelAction = new QAction(text("取消"), page);
-    c->leftBrowseAction = new QAction(text("选择左侧表格..."), page);
-    c->rightBrowseAction = new QAction(text("选择右侧表格..."), page);
-    c->exportAction = new QAction(text("导出报告 (CSV / HTML)..."), page);
-    c->printPreviewAction = new QAction(text("打印预览..."), page);
-    c->exportPdfAction = new QAction(text("导出 PDF..."), page);
-    c->advancedAction = new QAction(text("高级规则"), page);
+    c->startAction = new QAction(i18n::tr("重新比较"), page);
+    c->cancelAction = new QAction(i18n::tr("取消"), page);
+    c->leftBrowseAction = new QAction(i18n::tr("选择左侧表格..."), page);
+    c->rightBrowseAction = new QAction(i18n::tr("选择右侧表格..."), page);
+    c->exportAction = new QAction(i18n::tr("导出报告 (CSV / HTML)..."), page);
+    c->printPreviewAction = new QAction(i18n::tr("打印预览..."), page);
+    c->exportPdfAction = new QAction(i18n::tr("导出 PDF..."), page);
+    c->advancedAction = new QAction(i18n::tr("高级规则"), page);
     c->advancedWidget = new QWidget(page);
     c->pairedResults = new PairedResultView(page);
 
-    auto* statusBar = new workflowux::ShellStatus(text("请选择左右两个表格文件。"), page, false);
+    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个表格文件。"), page, false);
     c->progressBar = statusBar->progressBar();
     c->statusLabel = statusBar->messageLabel();
-    c->sourceInfoLabel = statusBar->addMetric(text("来源"), QString());
+    c->sourceInfoLabel = statusBar->addMetric(i18n::tr("来源"), QString());
     c->sourceInfoLabel->setObjectName(QStringLiteral("tableSourceInfo"));
     c->sourceInfoLabel->setMinimumWidth(0);
     c->sourceInfoLabel->setMaximumWidth(680);
@@ -119,20 +121,20 @@ void buildTableUi(QWidget* page,
     c->leftButton->setObjectName(QStringLiteral("tableLeftBrowse"));
     c->rightButton->setObjectName(QStringLiteral("tableRightBrowse"));
     c->xlsxSheetCombo->setObjectName(QStringLiteral("tableXlsxSheet"));
-    c->xlsxSheetCombo->setToolTip(text("左侧 XLSX 工作表或 HTML 表格选择；支持与右侧异名表比对。"));
+    c->xlsxSheetCombo->setToolTip(i18n::tr("左侧 XLSX 工作表或 HTML 表格选择；支持与右侧异名表比对。"));
     c->xlsxSheetCombo->setMinimumContentsLength(10);
     c->rightSheetCombo->setObjectName(QStringLiteral("tableRightSheet"));
-    c->rightSheetCombo->setToolTip(text("右侧 XLSX 工作表或 HTML 表格选择；支持与左侧异名表比对。"));
+    c->rightSheetCombo->setToolTip(i18n::tr("右侧 XLSX 工作表或 HTML 表格选择；支持与左侧异名表比对。"));
     c->rightSheetCombo->setMinimumContentsLength(10);
     c->mergeModeCombo->setObjectName(QStringLiteral("tableMergeMode"));
-    c->mergeModeCombo->addItem(text("合并单元格：展开填充"), 0);
-    c->mergeModeCombo->addItem(text("合并单元格：仅左上角"), 1);
+    c->mergeModeCombo->addItem(i18n::tr("合并单元格：展开填充"), 0);
+    c->mergeModeCombo->addItem(i18n::tr("合并单元格：仅左上角"), 1);
     c->mergeModeCombo->setCurrentIndex(1);
-    c->mergeModeCombo->setToolTip(text("XLSX 与 HTML 合并单元格的读取方式。"));
+    c->mergeModeCombo->setToolTip(i18n::tr("XLSX 与 HTML 合并单元格的读取方式。"));
     c->formulaModeCombo->setObjectName(QStringLiteral("tableFormulaMode"));
-    c->formulaModeCombo->addItem(text("公式：按缓存计算值"), 0);
-    c->formulaModeCombo->addItem(text("公式：按公式文本"), 1);
-    c->formulaModeCombo->setToolTip(text("XLSX 公式单元格的比较方式；无缓存值时自动回退公式文本。"));
+    c->formulaModeCombo->addItem(i18n::tr("公式：按缓存计算值"), 0);
+    c->formulaModeCombo->addItem(i18n::tr("公式：按公式文本"), 1);
+    c->formulaModeCombo->setToolTip(i18n::tr("XLSX 公式单元格的比较方式；无缓存值时自动回退公式文本。"));
     c->delimiterCombo->setObjectName(QStringLiteral("tableDelimiter"));
     c->headerCheck->setObjectName(QStringLiteral("tableHasHeader"));
     c->alignColumnsCheck->setObjectName(QStringLiteral("tableAlignColumns"));
@@ -150,7 +152,7 @@ void buildTableUi(QWidget* page,
     c->dateTimeToleranceSpin->setObjectName(QStringLiteral("tableDateTimeTolerance"));
     c->sortCheck->setObjectName(QStringLiteral("tableExternalSort"));
     c->alignUnsortedCheck->setObjectName(QStringLiteral("tableAlignUnsortedRows"));
-    c->alignUnsortedCheck->setToolTip(text("未设置关键列时，按行内容相似度自动对齐插删和乱序行，避免后续整片错位。"));
+    c->alignUnsortedCheck->setToolTip(i18n::tr("未设置关键列时，按行内容相似度自动对齐插删和乱序行，避免后续整片错位。"));
     c->startButton->setObjectName(QStringLiteral("tableStartButton"));
     c->cancelButton->setObjectName(QStringLiteral("tableCancelButton"));
     c->exportButton->setObjectName(QStringLiteral("tableExportButton"));
@@ -158,10 +160,10 @@ void buildTableUi(QWidget* page,
     c->statusLabel->setObjectName(QStringLiteral("tableStatus"));
     c->advancedButton->setObjectName(QStringLiteral("tableAdvancedToggle"));
     c->advancedButton->setCheckable(true);
-    workflowux::setDisclosureButton(c->advancedButton, false, text("比较规则"));
+    workflowux::setDisclosureButton(c->advancedButton, false, i18n::tr("比较规则"));
     c->advancedWidget->setObjectName(QStringLiteral("tableAdvancedOptions"));
     c->pairedResults->setObjectName(QStringLiteral("tablePairedResults"));
-    c->pairedResults->setSideTitles(text("左侧表格 A"), text("右侧表格 B"));
+    c->pairedResults->setSideTitles(i18n::tr("左侧表格 A"), i18n::tr("右侧表格 B"));
     c->table = c->pairedResults->leftView();
     c->table->setObjectName(QStringLiteral("tableResults"));
     c->pairedResults->rightView()->setObjectName(QStringLiteral("tableRightResults"));
@@ -172,43 +174,43 @@ void buildTableUi(QWidget* page,
     c->pairedResults->setModel(model);
     c->pairedResults->setVisibleColumns({0, 1, 3, 5, 6, 7, 9}, {2, 4, 6, 8, 10});
 
-    c->delimiterCombo->addItem(text("逗号 (, )"), static_cast<int>(','));
-    c->delimiterCombo->addItem(text("制表符 (Tab)"), static_cast<int>('\t'));
-    c->delimiterCombo->addItem(text("分号 (; )"), static_cast<int>(';'));
-    c->delimiterCombo->addItem(text("竖线 (|)"), static_cast<int>('|'));
-    c->delimiterCombo->addItem(text("固定宽度"), 0);
+    c->delimiterCombo->addItem(i18n::tr("逗号 (, )"), static_cast<int>(','));
+    c->delimiterCombo->addItem(i18n::tr("制表符 (Tab)"), static_cast<int>('\t'));
+    c->delimiterCombo->addItem(i18n::tr("分号 (; )"), static_cast<int>(';'));
+    c->delimiterCombo->addItem(i18n::tr("竖线 (|)"), static_cast<int>('|'));
+    c->delimiterCombo->addItem(i18n::tr("固定宽度"), 0);
     c->fixedWidthsEdit = new QLineEdit(page);
     c->fixedWidthsEdit->setObjectName(QStringLiteral("tableFixedWidthsEdit"));
-    c->fixedWidthsEdit->setPlaceholderText(text("列宽如 10,16,12（留空自动探测）"));
-    c->fixedWidthsEdit->setToolTip(text("以逗号或空格分隔每列字符宽度；留空时自动按空白列探测。"));
+    c->fixedWidthsEdit->setPlaceholderText(i18n::tr("列宽如 10,16,12（留空自动探测）"));
+    c->fixedWidthsEdit->setToolTip(i18n::tr("以逗号或空格分隔每列字符宽度；留空时自动按空白列探测。"));
     c->fixedWidthsEdit->setMaximumWidth(200);
     c->fixedWidthsEdit->setVisible(false);
-    c->autoDetectWidthsBtn = new QPushButton(text("自动探测列宽"), page);
+    c->autoDetectWidthsBtn = new QPushButton(i18n::tr("自动探测列宽"), page);
     c->autoDetectWidthsBtn->setObjectName(QStringLiteral("tableAutoDetectWidthsBtn"));
     c->autoDetectWidthsBtn->setVisible(false);
-    c->pasteLeftAction = new QAction(text("从剪贴板粘贴为左侧表格"), page);
+    c->pasteLeftAction = new QAction(i18n::tr("从剪贴板粘贴为左侧表格"), page);
     c->pasteLeftAction->setObjectName(QStringLiteral("tablePasteLeftAction"));
     c->pasteLeftAction->setIcon(apptheme::icon(apptheme::IconId::Clipboard));
-    c->pasteRightAction = new QAction(text("从剪贴板粘贴为右侧表格"), page);
+    c->pasteRightAction = new QAction(i18n::tr("从剪贴板粘贴为右侧表格"), page);
     c->pasteRightAction->setObjectName(QStringLiteral("tablePasteRightAction"));
     c->pasteRightAction->setIcon(apptheme::icon(apptheme::IconId::Clipboard));
     c->headerCheck->setChecked(true);
     c->keyColumnSpin->setRange(0, 4096);
-    c->keyColumnSpin->setSpecialValueText(text("按行顺序"));
+    c->keyColumnSpin->setSpecialValueText(i18n::tr("按行顺序"));
     c->keyColumnSpin->setValue(0);
-    c->keyColumnSpin->setToolTip(text("从 1 开始的关键列编号；按行顺序表示不按关键列重同步。"));
-    c->additionalKeyColumnsEdit->setPlaceholderText(text("例如 2,3"));
+    c->keyColumnSpin->setToolTip(i18n::tr("从 1 开始的关键列编号；按行顺序表示不按关键列重同步。"));
+    c->additionalKeyColumnsEdit->setPlaceholderText(i18n::tr("例如 2,3"));
     c->additionalKeyColumnsEdit->setMaximumWidth(100);
-    c->ignoredColumnsEdit->setPlaceholderText(text("例如 3,5,8"));
+    c->ignoredColumnsEdit->setPlaceholderText(i18n::tr("例如 3,5,8"));
     c->ignoredColumnsEdit->setMaximumWidth(120);
-    c->unimportantColumnsEdit->setPlaceholderText(text("例如 4,6"));
-    c->unimportantColumnsEdit->setToolTip(text("不重要列（从 1 开始，逗号分隔）：保留在网格展示与对比，仅这些列有差异的行标记为次要差异"));
+    c->unimportantColumnsEdit->setPlaceholderText(i18n::tr("例如 4,6"));
+    c->unimportantColumnsEdit->setToolTip(i18n::tr("不重要列（从 1 开始，逗号分隔）：保留在网格展示与对比，仅这些列有差异的行标记为次要差异"));
     c->unimportantColumnsEdit->setMaximumWidth(120);
-    c->columnMappingEdit->setPlaceholderText(text("跨名列映射，如 price=amount; uid=id"));
-    c->columnMappingEdit->setToolTip(text("按表头对齐时将左侧列名映射到右侧不同列名（分号分隔）"));
+    c->columnMappingEdit->setPlaceholderText(i18n::tr("跨名列映射，如 price=amount; uid=id"));
+    c->columnMappingEdit->setToolTip(i18n::tr("按表头对齐时将左侧列名映射到右侧不同列名（分号分隔）"));
     c->columnMappingEdit->setMaximumWidth(200);
-    c->columnRulesEdit->setPlaceholderText(text("单列规则，如 2:number:0.01; 3:text"));
-    c->columnRulesEdit->setToolTip(text("为指定列（1起始）设置独立类型与容差：列号:text|number|datetime[:容差]"));
+    c->columnRulesEdit->setPlaceholderText(i18n::tr("单列规则，如 2:number:0.01; 3:text"));
+    c->columnRulesEdit->setToolTip(i18n::tr("为指定列（1起始）设置独立类型与容差：列号:text|number|datetime[:容差]"));
     c->columnRulesEdit->setMaximumWidth(200);
     c->numericToleranceSpin->setRange(0.0, 1.0e12);
     c->numericToleranceSpin->setDecimals(6);
@@ -221,16 +223,16 @@ void buildTableUi(QWidget* page,
     auto* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    auto* leftBadge = new QLabel(text("A"), page);
-    auto* rightBadge = new QLabel(text("B"), page);
+    auto* leftBadge = new QLabel(i18n::tr("A"), page);
+    auto* rightBadge = new QLabel(i18n::tr("B"), page);
     leftBadge->setObjectName(QStringLiteral("tableLeftPathSideBadge"));
     rightBadge->setObjectName(QStringLiteral("tableRightPathSideBadge"));
     leftBadge->setAlignment(Qt::AlignCenter);
     rightBadge->setAlignment(Qt::AlignCenter);
-    leftBadge->setToolTip(text("左侧表格 A"));
-    rightBadge->setToolTip(text("右侧表格 B"));
-    workflowux::configurePathField(leftBadge, c->leftEdit, c->leftButton, text("左侧表格路径"));
-    workflowux::configurePathField(rightBadge, c->rightEdit, c->rightButton, text("右侧表格路径"));
+    leftBadge->setToolTip(i18n::tr("左侧表格 A"));
+    rightBadge->setToolTip(i18n::tr("右侧表格 B"));
+    workflowux::configurePathField(leftBadge, c->leftEdit, c->leftButton, i18n::tr("左侧表格路径"));
+    workflowux::configurePathField(rightBadge, c->rightEdit, c->rightButton, i18n::tr("右侧表格路径"));
     paths->addWidget(leftBadge, 0, 0);
     paths->addWidget(c->leftEdit, 0, 1);
     paths->addWidget(c->leftButton, 0, 2);
@@ -253,9 +255,9 @@ void buildTableUi(QWidget* page,
     auto* sheetLayout = new QHBoxLayout(c->sheetBar);
     sheetLayout->setContentsMargins(6, 2, 6, 2);
     sheetLayout->setSpacing(6);
-    c->xlsxSheetLabel = new QLabel(text("左侧工作表"), c->sheetBar);
+    c->xlsxSheetLabel = new QLabel(i18n::tr("左侧工作表"), c->sheetBar);
     c->xlsxSheetLabel->setObjectName(QStringLiteral("tableXlsxSheetLabel"));
-    c->rightSheetLabel = new QLabel(text("右侧工作表"), c->sheetBar);
+    c->rightSheetLabel = new QLabel(i18n::tr("右侧工作表"), c->sheetBar);
     c->rightSheetLabel->setObjectName(QStringLiteral("tableRightSheetLabel"));
     sheetLayout->addWidget(c->xlsxSheetLabel);
     sheetLayout->addWidget(c->xlsxSheetCombo, 1);
@@ -269,12 +271,12 @@ void buildTableUi(QWidget* page,
     controls->setProperty("responsiveCompactWidth", 1120);
     controls->setProperty("responsiveWideWidth", 1380);
     for (const auto& cmd : QList<QPair<QToolButton*, QPair<QString, QString>>>{
-             {c->allButton, {QStringLiteral("tableAllButton"), text("全部")}},
-             {c->differencesButton, {QStringLiteral("tableDifferencesButton"), text("仅差异")}},
-             {c->sameButton, {QStringLiteral("tableSameButton"), text("相同")}},
-             {c->ignoreMinorButton, {QStringLiteral("tableIgnoreMinorButton"), text("忽略次要")}},
-             {c->formatButton, {QStringLiteral("tableFormatButton"), text("格式")}},
-             {c->swapButton, {QStringLiteral("tableSwapButton"), text("左右互换")}}}) {
+             {c->allButton, {QStringLiteral("tableAllButton"), i18n::tr("全部")}},
+             {c->differencesButton, {QStringLiteral("tableDifferencesButton"), i18n::tr("仅差异")}},
+             {c->sameButton, {QStringLiteral("tableSameButton"), i18n::tr("相同")}},
+             {c->ignoreMinorButton, {QStringLiteral("tableIgnoreMinorButton"), i18n::tr("忽略次要")}},
+             {c->formatButton, {QStringLiteral("tableFormatButton"), i18n::tr("格式")}},
+             {c->swapButton, {QStringLiteral("tableSwapButton"), i18n::tr("左右互换")}}}) {
         cmd.first->setObjectName(cmd.second.first);
         cmd.first->setText(cmd.second.second);
         cmd.first->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -284,10 +286,10 @@ void buildTableUi(QWidget* page,
         pill->setProperty("filterPill", true);
     }
     c->allButton->setChecked(true);
-    c->allButton->setToolTip(text("显示保留的全部行（差异行与相同行）"));
-    c->differencesButton->setToolTip(text("仅显示存在差异的行"));
-    c->sameButton->setToolTip(text("仅显示内容相同的行"));
-    c->ignoreMinorButton->setToolTip(text("忽略不重要差异：开启后仅不重要列有差异的行不计入差异过滤，且不隐藏列内容"));
+    c->allButton->setToolTip(i18n::tr("显示保留的全部行（差异行与相同行）"));
+    c->differencesButton->setToolTip(i18n::tr("仅显示存在差异的行"));
+    c->sameButton->setToolTip(i18n::tr("仅显示内容相同的行"));
+    c->ignoreMinorButton->setToolTip(i18n::tr("忽略不重要差异：开启后仅不重要列有差异的行不计入差异过滤，且不隐藏列内容"));
     c->allButton->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
     c->differencesButton->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
     c->sameButton->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
@@ -314,12 +316,12 @@ void buildTableUi(QWidget* page,
     controls->addWidget(filterSeg);
     controls->addButton(c->ignoreMinorButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(c->advancedButton, ResponsiveCommandBar::Essential, text("规则"));
+    controls->addButton(c->advancedButton, ResponsiveCommandBar::Essential, i18n::tr("规则"));
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c->pairedResults->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(c->startButton, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(c->cancelButton, ResponsiveCommandBar::Essential, text("取消"));
+    controls->addButton(c->startButton, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(c->cancelButton, ResponsiveCommandBar::Essential, i18n::tr("取消"));
     // Low-frequency table commands live in the "更多" overflow menu and menus/header context menu.
     controls->addButton(c->formatButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c->swapButton, ResponsiveCommandBar::OverflowOnly);
@@ -339,56 +341,46 @@ void buildTableUi(QWidget* page,
         l->addStretch(1);
         return w;
     };
-    c->rulesDialog = new SessionRulesDialog(text("表格比较规则"), page);
+    c->rulesDialog = new SessionRulesDialog(i18n::tr("表格比较规则"), page);
     c->rulesDialog->setObjectName(QStringLiteral("tableRulesDialog"));
 
     auto* t1Lay = new QVBoxLayout(c->advancedWidget);
     t1Lay->setContentsMargins(0, 0, 0, 0);
     t1Lay->setSpacing(10);
-    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("分隔符与表头"), {
-        makeRow({new QLabel(text("分隔符")), c->delimiterCombo, c->fixedWidthsEdit, c->autoDetectWidthsBtn}),
+    t1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("分隔符与表头"), {
+        makeRow({new QLabel(i18n::tr("分隔符")), c->delimiterCombo, c->fixedWidthsEdit, c->autoDetectWidthsBtn}),
         makeRow({c->headerCheck, c->alignColumnsCheck})
     }, c->advancedWidget));
-    auto* mapRuleGridHost = new QWidget(c->advancedWidget);
-    auto* mapRuleGrid = new QGridLayout(mapRuleGridHost);
-    mapRuleGrid->setContentsMargins(0, 0, 0, 0);
-    mapRuleGrid->setHorizontalSpacing(8);
-    mapRuleGrid->setVerticalSpacing(6);
-    mapRuleGrid->addWidget(new QLabel(text("忽略列")), 0, 0);
-    mapRuleGrid->addWidget(c->ignoredColumnsEdit, 0, 1);
-    mapRuleGrid->addWidget(new QLabel(text("不重要列")), 0, 2);
-    mapRuleGrid->addWidget(c->unimportantColumnsEdit, 0, 3);
-    mapRuleGrid->addWidget(new QLabel(text("列映射")), 1, 0);
-    mapRuleGrid->addWidget(c->columnMappingEdit, 1, 1);
-    mapRuleGrid->addWidget(new QLabel(text("列规则")), 1, 2);
-    mapRuleGrid->addWidget(c->columnRulesEdit, 1, 3);
-    mapRuleGrid->setColumnStretch(1, 1);
-    mapRuleGrid->setColumnStretch(3, 1);
-    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("关键列与列筛选"), {
-        makeRow({new QLabel(text("关键列")), c->keyColumnSpin, new QLabel(text("附加关键列")), c->additionalKeyColumnsEdit}),
-        mapRuleGridHost
-    }, c->advancedWidget));
-    c->rulesDialog->addTab(text("结构与列"), c->advancedWidget);
+    TableColumnRulesPanel::BackingControls colBacking;
+    colBacking.keyColumnSpin = c->keyColumnSpin;
+    colBacking.additionalKeyColumnsEdit = c->additionalKeyColumnsEdit;
+    colBacking.ignoredColumnsEdit = c->ignoredColumnsEdit;
+    colBacking.unimportantColumnsEdit = c->unimportantColumnsEdit;
+    colBacking.columnMappingEdit = c->columnMappingEdit;
+    colBacking.columnRulesEdit = c->columnRulesEdit;
+    c->columnRulesPanel = new TableColumnRulesPanel(colBacking, c->rulesDialog);
+    t1Lay->addWidget(c->columnRulesPanel, 1);
+    c->rulesDialog->addTab(i18n::tr("结构与列"), c->advancedWidget);
 
     auto* t2 = new QWidget(c->rulesDialog);
     auto* t2Lay = new QVBoxLayout(t2);
     t2Lay->setContentsMargins(0, 0, 0, 0);
     t2Lay->setSpacing(10);
-    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("比对与容差"), {
+    t2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("比对与容差"), {
         makeRow({c->whitespaceCheck, c->caseCheck}),
-        makeRow({new QLabel(text("数字容差")), c->numericToleranceSpin, new QLabel(text("日期时间容差（秒）")), c->dateTimeToleranceSpin})
+        makeRow({new QLabel(i18n::tr("数字容差")), c->numericToleranceSpin, new QLabel(i18n::tr("日期时间容差（秒）")), c->dateTimeToleranceSpin})
     }, t2));
-    c->rulesDialog->addTab(text("比较与容差"), t2);
+    c->rulesDialog->addTab(i18n::tr("比较与容差"), t2);
 
     auto* t3 = new QWidget(c->rulesDialog);
     auto* t3Lay = new QVBoxLayout(t3);
     t3Lay->setContentsMargins(0, 0, 0, 0);
     t3Lay->setSpacing(10);
-    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("工作簿与行排序"), {
+    t3Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("工作簿与行排序"), {
         makeRow({c->mergeModeCombo, c->formulaModeCombo}),
         makeRow({c->alignUnsortedCheck, c->sortCheck})
     }, t3));
-    c->rulesDialog->addTab(text("排序与工作簿"), t3);
+    c->rulesDialog->addTab(i18n::tr("排序与工作簿"), t3);
 
     c->sessionAdvancedRow = new QWidget(page);
     c->sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -413,38 +405,38 @@ void buildTableUi(QWidget* page,
 
     c->searchEdit = new QLineEdit(page);
     c->searchEdit->setObjectName(QStringLiteral("tableSearchEdit"));
-    c->searchEdit->setPlaceholderText(text("过滤键或字段值..."));
+    c->searchEdit->setPlaceholderText(i18n::tr("过滤键或字段值..."));
     c->searchEdit->setClearButtonEnabled(true);
     c->searchEdit->setMinimumWidth(72);
     c->searchEdit->setMaximumWidth(150);
-    c->filterCountLabel = new QLabel(text("0 / 0"), page);
+    c->filterCountLabel = new QLabel(i18n::tr("0 / 0"), page);
     c->filterCountLabel->setObjectName(QStringLiteral("tableFilterCount"));
 
     c->gridViewButton = new QToolButton(page);
     c->gridViewButton->setObjectName(QStringLiteral("tableGridViewButton"));
-    c->gridViewButton->setText(text("网格"));
+    c->gridViewButton->setText(i18n::tr("网格"));
     c->gridViewButton->setCheckable(true);
     c->gridViewButton->setChecked(true);
     c->gridViewButton->setProperty("filterPill", true);
-    c->gridViewButton->setToolTip(text("左右同步电子表格网格，支持双击单元格直接编辑与复制合并"));
+    c->gridViewButton->setToolTip(i18n::tr("左右同步电子表格网格，支持双击单元格直接编辑与复制合并"));
     c->summaryViewButton = new QToolButton(page);
     c->summaryViewButton->setObjectName(QStringLiteral("tableSummaryViewButton"));
-    c->summaryViewButton->setText(text("摘要"));
+    c->summaryViewButton->setText(i18n::tr("摘要"));
     c->summaryViewButton->setCheckable(true);
     c->summaryViewButton->setProperty("filterPill", true);
-    c->summaryViewButton->setToolTip(text("切换到经典 11 列差异摘要视图"));
+    c->summaryViewButton->setToolTip(i18n::tr("切换到经典 11 列差异摘要视图"));
     c->columnsButton = new QToolButton(page);
     c->columnsButton->setObjectName(QStringLiteral("tableColumnsButton"));
-    c->columnsButton->setText(text("列显示"));
+    c->columnsButton->setText(i18n::tr("列显示"));
     c->columnsButton->setProperty("compactAction", true);
-    c->columnsButton->setToolTip(text("切换显示/隐藏列或恢复默认列顺序（也可右键点击表头）"));
+    c->columnsButton->setToolTip(i18n::tr("切换显示/隐藏列或恢复默认列顺序（也可右键点击表头）"));
     c->detailButton = new QToolButton(page);
     c->detailButton->setObjectName(QStringLiteral("tableDetailButton"));
-    c->detailButton->setText(text("详情"));
+    c->detailButton->setText(i18n::tr("详情"));
     c->detailButton->setCheckable(true);
     c->detailButton->setChecked(false);
     c->detailButton->setProperty("compactAction", true);
-    c->detailButton->setToolTip(text("显示或隐藏底部逐列单元格差异对比面板"));
+    c->detailButton->setToolTip(i18n::tr("显示或隐藏底部逐列单元格差异对比面板"));
     auto* viewSeg = new SegmentedGroup(page);
     viewSeg->setObjectName(QStringLiteral("tableViewSegment"));
     viewSeg->setButtons({c->gridViewButton, c->summaryViewButton});
@@ -467,13 +459,13 @@ void buildTableUi(QWidget* page,
     auto* detailLayout = new QVBoxLayout(c->detailPane);
     detailLayout->setContentsMargins(8, 4, 8, 6);
     detailLayout->setSpacing(4);
-    c->detailTitleLabel = new QLabel(text("单元格详情：选择一行查看逐列差异"), c->detailPane);
+    c->detailTitleLabel = new QLabel(i18n::tr("单元格详情：选择一行查看逐列差异"), c->detailPane);
     c->detailTitleLabel->setObjectName(QStringLiteral("tableCellDetailTitle"));
     c->detailTitleLabel->setProperty("paneHeader", true);
     c->detailTree = new QTreeWidget(c->detailPane);
     c->detailTree->setObjectName(QStringLiteral("tableCellDetailTree"));
     c->detailTree->setColumnCount(4);
-    c->detailTree->setHeaderLabels({text("列"), text("左侧 A 值"), text("右侧 B 值"), text("差异说明")});
+    c->detailTree->setHeaderLabels({i18n::tr("列"), i18n::tr("左侧 A 值"), i18n::tr("右侧 B 值"), i18n::tr("差异说明")});
     c->detailTree->setRootIsDecorated(false);
     c->detailTree->setAlternatingRowColors(true);
     c->detailTree->setUniformRowHeights(true);
@@ -519,7 +511,7 @@ void buildTableUi(QWidget* page,
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     workflowux::installSessionShell(static_cast<QVBoxLayout*>(shell->layout()), shell,
-                                    text("CSV / TSV / HTML / XLSX 表格比较"), cmds, menus);
+                                    i18n::tr("CSV / TSV / HTML / XLSX 表格比较"), cmds, menus);
     root->addWidget(shell, 1);
 }
 
@@ -544,6 +536,7 @@ void applyTableRunningState(TableControls* c, bool running, bool canPrint)
     if (c->unimportantColumnsEdit) c->unimportantColumnsEdit->setEnabled(!running);
     c->columnMappingEdit->setEnabled(!running);
     c->columnRulesEdit->setEnabled(!running);
+    if (c->columnRulesPanel) c->columnRulesPanel->setControlsEnabled(!running);
     c->numericToleranceSpin->setEnabled(!running);
     c->dateTimeToleranceSpin->setEnabled(!running);
     const bool hasKey = c->keyColumnSpin->value() > 0 || !c->additionalKeyColumnsEdit->text().trimmed().isEmpty();

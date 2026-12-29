@@ -4,6 +4,7 @@
 
 #include "archive.h"
 #include "archive_entry.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -93,7 +94,7 @@ quint64 le64(const QByteArray& data, int offset)
 
 QString unsupported7zRarEncryptedText()
 {
-    return text("该 7z/RAR 归档已加密，请先使用解压软件输入密码解压后再进行比较。");
+    return i18n::tr("该 7z/RAR 归档已加密，请先使用解压软件输入密码解压后再进行比较。");
 }
 
 bool is7zOrRarFormat(struct archive* a, const QString& path)
@@ -134,7 +135,7 @@ void classifyArchiveFailure(struct archive* a,
     if (lower.contains(QLatin1String("passphrase required"))
         || (entryEncrypted && !passCtx.hadPassphraseAttempt && passCtx.callbackReturnedEmpty)) {
         if (authStatusOut) *authStatusOut = ArchiveAuthStatus::PasswordRequired;
-        if (error) *error = text("压缩包条目已加密，需要输入密码才能解密内容。");
+        if (error) *error = i18n::tr("压缩包条目已加密，需要输入密码才能解密内容。");
         return;
     }
 
@@ -150,22 +151,22 @@ void classifyArchiveFailure(struct archive* a,
                 || lower.contains(QLatin1String("wrong size"))));
     if (wrongPassSignal) {
         if (authStatusOut) *authStatusOut = ArchiveAuthStatus::WrongPassword;
-        if (error) *error = text("压缩包密码错误，无法解密归档内容。");
+        if (error) *error = i18n::tr("压缩包密码错误，无法解密归档内容。");
         return;
     }
 
     if (lower.contains(QLatin1String("bad crc"))) {
-        if (error) *error = text("提取压缩包条目失败（CRC32 校验不匹配，数据已损坏）。");
+        if (error) *error = i18n::tr("提取压缩包条目失败（CRC32 校验不匹配，数据已损坏）。");
         return;
     }
 
     if (lower.contains(QLatin1String("larger than the declared entry size"))) {
-        if (error) *error = text("归档条目实际解压大小超过声明安全上限（疑似畸形或解压炸弹）。");
+        if (error) *error = i18n::tr("归档条目实际解压大小超过声明安全上限（疑似畸形或解压炸弹）。");
         return;
     }
 
     if (error) {
-        *error = text("无法读取归档（可能已损坏、已加密或暂不支持该压缩方式）：")
+        *error = i18n::tr("无法读取归档（可能已损坏、已加密或暂不支持该压缩方式）：")
             + (detail.isEmpty() ? fallbackPath : detail);
     }
 }
@@ -207,21 +208,35 @@ quint16 parseZipCompressionMethod(struct archive* a)
     return 0;
 }
 
-bool isLikelySingleGzip(const QString& path)
+bool isLikelySingleCompressedStream(const QString& path)
 {
     const QString lower = QFileInfo(path).fileName().toLower();
-    if (lower.endsWith(QLatin1String(".tar.gz")) || lower.endsWith(QLatin1String(".tgz"))) {
+    if (lower.endsWith(QLatin1String(".tar.gz")) || lower.endsWith(QLatin1String(".tgz"))
+        || lower.endsWith(QLatin1String(".tar.zst")) || lower.endsWith(QLatin1String(".tzst"))
+        || lower.endsWith(QLatin1String(".tar.lz4"))) {
         return false;
     }
-    if (lower.endsWith(QLatin1String(".gz"))) {
+    if (lower.endsWith(QLatin1String(".gz"))
+        || lower.endsWith(QLatin1String(".zst"))
+        || lower.endsWith(QLatin1String(".lz4"))) {
         return true;
     }
     QFile f(path);
     if (f.open(QIODevice::ReadOnly)) {
-        const QByteArray magic = f.read(2);
-        return magic.size() == 2
+        const QByteArray magic = f.read(4);
+        if (magic.size() >= 2
             && static_cast<unsigned char>(magic.at(0)) == 0x1fu
-            && static_cast<unsigned char>(magic.at(1)) == 0x8bu;
+            && static_cast<unsigned char>(magic.at(1)) == 0x8bu) {
+            return true;
+        }
+        if (magic.size() == 4) {
+            const unsigned char b0 = static_cast<unsigned char>(magic.at(0));
+            const unsigned char b1 = static_cast<unsigned char>(magic.at(1));
+            const unsigned char b2 = static_cast<unsigned char>(magic.at(2));
+            const unsigned char b3 = static_cast<unsigned char>(magic.at(3));
+            if (b0 == 0x28u && b1 == 0xb5u && b2 == 0x2fu && b3 == 0xfdu) return true; // Zstd frame
+            if (b0 == 0x04u && b1 == 0x22u && b2 == 0x4du && b3 == 0x18u) return true; // LZ4 frame
+        }
     }
     return false;
 }
@@ -271,11 +286,11 @@ bool checkZipEocdPreflight(const QString& path, QString* error)
         dirSize = le64(z64, 40);
     }
     if (entryCount > kMaxEntries) {
-        if (error) *error = text("ZIP 中央目录条目数量超过 1000000 项读取上限。");
+        if (error) *error = i18n::tr("ZIP 中央目录条目数量超过 1000000 项读取上限。");
         return false;
     }
     if (dirSize > kMaxDirectoryBytes) {
-        if (error) *error = text("ZIP 中央目录超过 256 MiB 读取上限。");
+        if (error) *error = i18n::tr("ZIP 中央目录超过 256 MiB 读取上限。");
         return false;
     }
     return true;
@@ -291,7 +306,7 @@ bool openLibArchiveRead(const QString& path,
 {
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile() || fi.size() == 0) {
-        if (error) *error = text("无法读取归档（文件不存在或为空）：") + path;
+        if (error) *error = i18n::tr("无法读取归档（文件不存在或为空）：") + path;
         return false;
     }
     if (!checkZipEocdPreflight(path, error)) {
@@ -299,12 +314,12 @@ bool openLibArchiveRead(const QString& path,
     }
     scoped->a = archive_read_new();
     if (!scoped->a) {
-        if (error) *error = text("无法初始化归档读取引擎。");
+        if (error) *error = i18n::tr("无法初始化归档读取引擎。");
         return false;
     }
     archive_read_support_filter_all(scoped->a);
-    const bool singleGzip = isLikelySingleGzip(path);
-    if (singleGzip) {
+    const bool singleStream = isLikelySingleCompressedStream(path);
+    if (singleStream) {
         archive_read_support_format_tar(scoped->a);
         archive_read_support_format_raw(scoped->a);
         archive_read_set_options(scoped->a, "tar:hdrcharset=UTF-8");
@@ -431,6 +446,10 @@ QString readGzipOriginalName(const QString& path)
     QString base = QFileInfo(path).fileName();
     if (base.endsWith(QLatin1String(".gz"), Qt::CaseInsensitive) && base.size() > 3) {
         base.chop(3);
+    } else if (base.endsWith(QLatin1String(".zst"), Qt::CaseInsensitive) && base.size() > 4) {
+        base.chop(4);
+    } else if (base.endsWith(QLatin1String(".lz4"), Qt::CaseInsensitive) && base.size() > 4) {
+        base.chop(4);
     }
     return base.isEmpty() ? QStringLiteral("content") : base;
 }
@@ -484,7 +503,7 @@ bool readLibArchiveEntries(const QString& path,
             return false;
         }
         if (static_cast<quint64>(entries->size()) >= kMaxEntries) {
-            if (error) *error = text("归档条目数量超过安全上限（1000000）。");
+            if (error) *error = i18n::tr("归档条目数量超过安全上限（1000000）。");
             return false;
         }
 
@@ -549,7 +568,7 @@ bool readLibArchiveEntries(const QString& path,
                 if (totalScannedBytes > kMaxScanDecompressedBytes
                     || chunk > kMaxScanDecompressedBytes - totalScannedBytes) {
                     if (error) {
-                        *error = text("归档累计解压体积超过 4 GiB 扫描安全上限（疑似解压炸弹），已中止读取。");
+                        *error = i18n::tr("归档累计解压体积超过 4 GiB 扫描安全上限（疑似解压炸弹），已中止读取。");
                     }
                     return false;
                 }
@@ -585,7 +604,7 @@ bool readLibArchiveEntries(const QString& path,
             if (error) *error = unsupported7zRarEncryptedText();
         } else {
             if (authStatusOut) *authStatusOut = ArchiveAuthStatus::PasswordRequired;
-            if (error) *error = text("归档目录已加密，需要输入密码才能展开：") + path;
+            if (error) *error = i18n::tr("归档目录已加密，需要输入密码才能展开：") + path;
         }
         return false;
     }
@@ -667,25 +686,25 @@ bool extractLibArchiveBatch(const QString& path,
                 return false;
             }
             if (!isZip) {
-                if (error) *error = text("压缩包条目已加密（受密码保护），不支持直接提取内容：") + normPath;
+                if (error) *error = i18n::tr("压缩包条目已加密（受密码保护），不支持直接提取内容：") + normPath;
                 return false;
             }
             if (!hasPasswordSource) {
                 if (authStatusOut) *authStatusOut = ArchiveAuthStatus::PasswordRequired;
-                if (error) *error = text("压缩包条目已加密，需要输入密码才能提取内容：") + normPath;
+                if (error) *error = i18n::tr("压缩包条目已加密，需要输入密码才能提取内容：") + normPath;
                 return false;
             }
         }
 
         if (maxFileBytes > 0 && archive_entry_size_is_set(entry) && archive_entry_size(entry) > 0
             && static_cast<quint64>(archive_entry_size(entry)) > maxFileBytes) {
-            if (error) *error = text("压缩包条目超过单文件安全上限（%1 字节），无法展开。").arg(maxFileBytes);
+            if (error) *error = i18n::tr("压缩包条目超过单文件安全上限（%1 字节），无法展开。").arg(maxFileBytes);
             return false;
         }
 
         const QString outPath = targetPathToOutPath.value(normPath);
         if (!QDir().mkpath(QFileInfo(outPath).absolutePath())) {
-            if (error) *error = text("无法创建提取目标目录：") + QFileInfo(outPath).absolutePath();
+            if (error) *error = i18n::tr("无法创建提取目标目录：") + QFileInfo(outPath).absolutePath();
             return false;
         }
 
@@ -710,15 +729,15 @@ bool extractLibArchiveBatch(const QString& path,
                     if (n == 0) break;
                     const quint64 chunk = static_cast<quint64>(n);
                     if (maxFileBytes > 0 && (fileWritten >= maxFileBytes || chunk > maxFileBytes - fileWritten)) {
-                        if (streamErr) *streamErr = text("压缩包条目超过单文件安全上限，无法展开。");
+                        if (streamErr) *streamErr = i18n::tr("压缩包条目超过单文件安全上限，无法展开。");
                         return false;
                     }
                     if (maxTotalBytes > 0 && (totalWritten >= maxTotalBytes || chunk > maxTotalBytes - totalWritten)) {
-                        if (streamErr) *streamErr = text("累计解压体积超过总体积安全上限。");
+                        if (streamErr) *streamErr = i18n::tr("累计解压体积超过总体积安全上限。");
                         return false;
                     }
                     if (out.write(ioBuf.constData(), n) != n) {
-                        if (streamErr) *streamErr = text("写入提取文件失败。");
+                        if (streamErr) *streamErr = i18n::tr("写入提取文件失败。");
                         return false;
                     }
                     fileWritten += chunk;
@@ -734,7 +753,7 @@ bool extractLibArchiveBatch(const QString& path,
                 *authStatusOut = streamAuth;
             }
             if (error && !(canceled && *canceled)) {
-                *error = writeErr.isEmpty() ? text("提取归档条目失败：") + normPath : writeErr;
+                *error = writeErr.isEmpty() ? i18n::tr("提取归档条目失败：") + normPath : writeErr;
             }
             return false;
         }
@@ -747,7 +766,7 @@ bool extractLibArchiveBatch(const QString& path,
     }
 
     if (!remaining.isEmpty()) {
-        if (error) *error = text("压缩包中未找到条目：") + *remaining.constBegin();
+        if (error) *error = i18n::tr("压缩包中未找到条目：") + *remaining.constBegin();
         return false;
     }
     if (authStatusOut && decryptedAny) {
@@ -793,7 +812,7 @@ bool readLibArchiveBoundedEntries(const QString& path,
 {
     if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     if (!resultsOut) {
-        if (error) *error = text("读取输出参数无效。");
+        if (error) *error = i18n::tr("读取输出参数无效。");
         return false;
     }
     resultsOut->clear();
@@ -844,7 +863,7 @@ bool readLibArchiveBoundedEntries(const QString& path,
         if (maxTotalBytes > 0 && totalBytesRead >= maxTotalBytes) {
             resultsOut->clear();
             if (error) {
-                *error = text("归档解压总体积超过安全上限（%1 字节），已中止读取。").arg(maxTotalBytes);
+                *error = i18n::tr("归档解压总体积超过安全上限（%1 字节），已中止读取。").arg(maxTotalBytes);
             }
             return false;
         }
@@ -878,7 +897,7 @@ bool readLibArchiveBoundedEntries(const QString& path,
                 && (totalBytesRead > maxTotalBytes || chunk > maxTotalBytes - totalBytesRead)) {
                 resultsOut->clear();
                 if (error) {
-                    *error = text("归档解压总体积超过安全上限（%1 字节），已中止读取。").arg(maxTotalBytes);
+                    *error = i18n::tr("归档解压总体积超过安全上限（%1 字节），已中止读取。").arg(maxTotalBytes);
                 }
                 return false;
             }

@@ -1,5 +1,6 @@
 #include "dropoverlay.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -96,12 +97,12 @@ void DropOverlay::paintEvent(QPaintEvent*)
         const QRect baseBox(margin + colW + gap, margin, colW, h);
         const QRect rightBox(margin + (colW + gap) * 2, margin, colW, h);
         const QString sub = urlCount_ >= 3
-            ? QString::fromUtf8("松开即可自动载入三方合并（左 / 基准 / 右）")
-            : (urlCount_ == 2 ? QString::fromUtf8("松开即可自动载入左右两侧")
-                              : QString::fromUtf8("松开以载入到此槽位"));
-        drawZone(leftBox, QString::fromUtf8("左侧 A"), sub, activeSide_ == 0 || activeSide_ == 1);
-        drawZone(baseBox, QString::fromUtf8("基准 Base"), sub, activeSide_ == 0 || activeSide_ == 3);
-        drawZone(rightBox, QString::fromUtf8("右侧 B"), sub, activeSide_ == 0 || activeSide_ == 2);
+            ? i18n::tr("松开即可自动载入三方合并（左 / 基准 / 右）")
+            : (urlCount_ == 2 ? i18n::tr("松开即可自动载入左右两侧")
+                              : i18n::tr("松开以载入到此槽位"));
+        drawZone(leftBox, i18n::tr("左侧 A"), sub, activeSide_ == 0 || activeSide_ == 1);
+        drawZone(baseBox, i18n::tr("基准 Base"), sub, activeSide_ == 0 || activeSide_ == 3);
+        drawZone(rightBox, i18n::tr("右侧 B"), sub, activeSide_ == 0 || activeSide_ == 2);
         return;
     }
 
@@ -112,8 +113,8 @@ void DropOverlay::paintEvent(QPaintEvent*)
     const bool leftActive = (activeSide_ == 0 || activeSide_ == 1);
     const bool rightActive = (activeSide_ == 0 || activeSide_ == 2);
     const QString sub = urlCount_ >= 2
-        ? QString::fromUtf8("松开即可自动载入左右两侧并开始比较")
-        : QString::fromUtf8("松开以载入到此侧");
-    drawZone(leftBox, QString::fromUtf8("左侧 A"), sub, leftActive);
-    drawZone(rightBox, QString::fromUtf8("右侧 B"), sub, rightActive);
+        ? i18n::tr("松开即可自动载入左右两侧并开始比较")
+        : i18n::tr("松开以载入到此侧");
+    drawZone(leftBox, i18n::tr("左侧 A"), sub, leftActive);
+    drawZone(rightBox, i18n::tr("右侧 B"), sub, rightActive);
 }

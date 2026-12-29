@@ -1,5 +1,6 @@
 #include "virtualtextpane.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -15,10 +16,6 @@
 
 namespace {
 
-inline QString trText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool isWordChar(QChar ch)
 {
@@ -30,7 +27,7 @@ bool isWordChar(QChar ch)
 VirtualTextPane::VirtualTextPane(bool rightSide, QWidget* parent)
     : QAbstractScrollArea(parent),
       rightSide_(rightSide),
-      placeholderText_(trText("正在构建超大文本分页索引..."))
+      placeholderText_(i18n::tr("正在构建超大文本分页索引..."))
 {
     setObjectName(rightSide ? QStringLiteral("textVirtualRightPane")
                             : QStringLiteral("textVirtualLeftPane"));
@@ -358,9 +355,9 @@ QString VirtualTextPane::copySelectionToClipboard()
         cb->setText(copied);
     }
     if (truncated) {
-        emit copyFeedback(trText("选区超过 8 MiB，已安全截断复制前 8 MiB 内容到剪贴板。"));
+        emit copyFeedback(i18n::tr("选区超过 8 MiB，已安全截断复制前 8 MiB 内容到剪贴板。"));
     } else {
-        emit copyFeedback(trText("已复制 %1 个字符到剪贴板。").arg(copied.size()));
+        emit copyFeedback(i18n::tr("已复制 %1 个字符到剪贴板。").arg(copied.size()));
     }
     return copied;
 }
@@ -532,47 +529,47 @@ void VirtualTextPane::contextMenuEvent(QContextMenuEvent* event)
 {
     if (!event) return;
     QMenu menu(this);
-    QAction* copyAct = menu.addAction(trText("复制选区 (Ctrl+C)"));
+    QAction* copyAct = menu.addAction(i18n::tr("复制选区 (Ctrl+C)"));
     copyAct->setEnabled(hasSelection());
     connect(copyAct, &QAction::triggered, this, [this]() { copySelectionToClipboard(); });
 
-    QAction* selectAllAct = menu.addAction(trText("全选 (Ctrl+A)"));
+    QAction* selectAllAct = menu.addAction(i18n::tr("全选 (Ctrl+A)"));
     selectAllAct->setEnabled(displayTotalLines() > 0);
     connect(selectAllAct, &QAction::triggered, this, &VirtualTextPane::selectAllBounded);
 
     menu.addSeparator();
     const bool hasDiffs = differences_ && !differences_->isEmpty();
-    QAction* adoptToRightAct = menu.addAction(trText("采纳当前差异块到右侧"));
+    QAction* adoptToRightAct = menu.addAction(i18n::tr("采纳当前差异块到右侧"));
     adoptToRightAct->setEnabled(hasDiffs && currentDiffRow_ >= 0);
     connect(adoptToRightAct, &QAction::triggered, this, [this]() { emit adoptCurrentDiffRequested(true); });
 
-    QAction* adoptToLeftAct = menu.addAction(trText("采纳当前差异块到左侧"));
+    QAction* adoptToLeftAct = menu.addAction(i18n::tr("采纳当前差异块到左侧"));
     adoptToLeftAct->setEnabled(hasDiffs && currentDiffRow_ >= 0);
     connect(adoptToLeftAct, &QAction::triggered, this, [this]() { emit adoptCurrentDiffRequested(false); });
 
-    QAction* undoAct = menu.addAction(trText("撤销本侧采纳 (Ctrl+Z)"));
+    QAction* undoAct = menu.addAction(i18n::tr("撤销本侧采纳 (Ctrl+Z)"));
     undoAct->setEnabled(patch_ && patch_->canUndo());
     connect(undoAct, &QAction::triggered, this, &VirtualTextPane::undoRequested);
 
-    QAction* redoAct = menu.addAction(trText("重做本侧采纳 (Ctrl+Y)"));
+    QAction* redoAct = menu.addAction(i18n::tr("重做本侧采纳 (Ctrl+Y)"));
     redoAct->setEnabled(patch_ && patch_->canRedo());
     connect(redoAct, &QAction::triggered, this, &VirtualTextPane::redoRequested);
 
-    QAction* saveAct = menu.addAction(trText("流式原子保存本侧 (Ctrl+S)"));
+    QAction* saveAct = menu.addAction(i18n::tr("流式原子保存本侧 (Ctrl+S)"));
     saveAct->setEnabled(patch_ && patch_->isDirty());
     connect(saveAct, &QAction::triggered, this, &VirtualTextPane::saveRequested);
 
     menu.addSeparator();
-    QAction* findAct = menu.addAction(trText("流式查找 (Ctrl+F)..."));
+    QAction* findAct = menu.addAction(i18n::tr("流式查找 (Ctrl+F)..."));
     connect(findAct, &QAction::triggered, this, &VirtualTextPane::findRequested);
 
-    QAction* gotoAct = menu.addAction(trText("转到行 (Ctrl+G)..."));
+    QAction* gotoAct = menu.addAction(i18n::tr("转到行 (Ctrl+G)..."));
     connect(gotoAct, &QAction::triggered, this, &VirtualTextPane::goToLineRequested);
 
     if (source_ && source_->isOpen() && displayTotalLines() > 0) {
         menu.addSeparator();
         const quint64 off = displayByteOffsetForLine(cursorLine_);
-        QAction* binAct = menu.addAction(trText("在二进制比较中打开此偏移 (0x%1)").arg(off, 0, 16).toUpper());
+        QAction* binAct = menu.addAction(i18n::tr("在二进制比较中打开此偏移 (0x%1)").arg(off, 0, 16).toUpper());
         connect(binAct, &QAction::triggered, this, [this, off]() {
             emit openBinaryOffsetRequested(off);
         });

@@ -3,6 +3,7 @@
 #include "executablecomparepage.h"
 #include "mediacomparepage.h"
 #include "registrycomparepage.h"
+#include "i18n.h"
 
 namespace workflowfactory {
 
@@ -24,7 +25,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
 {
     WorkflowDescriptor archive;
     archive.id = workflowid::id(workflowid::kArchive);
-    archive.title = QString::fromUtf8("压缩包比较");
+    archive.title = i18n::tr("压缩包比较");
     archive.primaryFocusObjectName = QStringLiteral("archiveLeftPath");
     archive.leftPathKey = QStringLiteral("archiveLeftPath");
     archive.rightPathKey = QStringLiteral("archiveRightPath");
@@ -52,7 +53,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
 
     WorkflowDescriptor executable;
     executable.id = workflowid::id(workflowid::kExecutable);
-    executable.title = QString::fromUtf8("EXE / DLL 信息比较");
+    executable.title = i18n::tr("EXE / DLL 信息比较");
     executable.primaryFocusObjectName = QStringLiteral("executableLeftPath");
     executable.leftPathKey = QStringLiteral("executableLeftPath");
     executable.rightPathKey = QStringLiteral("executableRightPath");
@@ -72,7 +73,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
 
     WorkflowDescriptor media;
     media.id = workflowid::id(workflowid::kMedia);
-    media.title = QString::fromUtf8("媒体标签比较");
+    media.title = i18n::tr("媒体标签比较");
     media.primaryFocusObjectName = QStringLiteral("mediaLeftPath");
     media.leftPathKey = QStringLiteral("mediaLeftPath");
     media.rightPathKey = QStringLiteral("mediaRightPath");
@@ -92,7 +93,7 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
 
     WorkflowDescriptor registry;
     registry.id = workflowid::id(workflowid::kRegistry);
-    registry.title = QString::fromUtf8("注册表比较");
+    registry.title = i18n::tr("注册表比较");
     registry.primaryFocusObjectName = QStringLiteral("registryLeftPath");
     registry.leftPathKey = QStringLiteral("registryLeftPath");
     registry.rightPathKey = QStringLiteral("registryRightPath");
@@ -113,9 +114,9 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             return false;
         }
         if (!checkOptionalBool(state, "registryIgnoreCase",
-                               "注册表规则参数无效。", &expectedKeys, error)
+                               i18n::trNoop("注册表规则参数无效。"), &expectedKeys, error)
             || !checkOptionalBool(state, "registryIgnoreWhitespace",
-                                  "注册表规则参数无效。", &expectedKeys, error)) {
+                                  i18n::trNoop("注册表规则参数无效。"), &expectedKeys, error)) {
             return false;
         }
         return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kRegistry), error);

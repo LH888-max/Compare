@@ -5,6 +5,7 @@
 #include "responsivecommandbar.h"
 #include "smoothscroll.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractItemModel>
 #include <QAbstractItemView>
@@ -34,10 +35,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 class ResultItemDelegate : public QStyledItemDelegate {
 public:
@@ -271,14 +268,14 @@ class EmptyTable : public QTableView {
 public:
     explicit EmptyTable(QWidget* parent)
         : QTableView(parent),
-          emptyStateText_(text("尚未开始比较")),
+          emptyStateText_(i18n::tr("尚未开始比较")),
           overlay_(new EmptyStateOverlay(viewport()))
     {
         setProperty("emptyStateText", emptyStateText_);
         setAccessibleDescription(emptyStateText_);
         overlay_->setIcon(apptheme::IconId::FolderCompare);
         overlay_->setTitle(emptyStateText_);
-        overlay_->setDescription(text("选择或拖入左右路径即可自动开始比较"));
+        overlay_->setDescription(i18n::tr("选择或拖入左右路径即可自动开始比较"));
         overlay_->attachTo(viewport());
         syncOverlay();
     }
@@ -361,11 +358,11 @@ PairedResultView::PairedResultView(QWidget* parent)
     : QWidget(parent),
       navRow_(new QWidget(this)),
       titleRow_(new QWidget(this)),
-      leftTitle_(new QLabel(text("左侧 A"), this)),
-      rightTitle_(new QLabel(text("右侧 B"), this)),
-      navigationLabel_(new QLabel(text("尚未开始比较"), this)),
-      previousButton_(new QPushButton(text("上一处"), this)),
-      nextButton_(new QPushButton(text("下一处"), this)),
+      leftTitle_(new QLabel(i18n::tr("左侧 A"), this)),
+      rightTitle_(new QLabel(i18n::tr("右侧 B"), this)),
+      navigationLabel_(new QLabel(i18n::tr("尚未开始比较"), this)),
+      previousButton_(new QPushButton(i18n::tr("上一处"), this)),
+      nextButton_(new QPushButton(i18n::tr("下一处"), this)),
       leftView_(new EmptyTable(this)),
       rightView_(new EmptyTable(this)),
       overview_(new RowDifferenceOverview(leftView_, this)),
@@ -404,13 +401,13 @@ PairedResultView::PairedResultView(QWidget* parent)
     connect(nextSc, &QShortcut::activated, this, [this]() {
         if (nextButton_ && nextButton_->isEnabled()) nextButton_->click();
     });
-    previousButton_->setToolTip(text("上一处差异 (F7)"));
-    nextButton_->setToolTip(text("下一处差异 (F8)"));
-    previousButton_->setAccessibleName(text("上一处差异"));
-    nextButton_->setAccessibleName(text("下一处差异"));
-    navigationLabel_->setAccessibleName(text("差异位置"));
-    leftView_->setAccessibleName(text("左侧比较结果"));
-    rightView_->setAccessibleName(text("右侧比较结果"));
+    previousButton_->setToolTip(i18n::tr("上一处差异 (F7)"));
+    nextButton_->setToolTip(i18n::tr("下一处差异 (F8)"));
+    previousButton_->setAccessibleName(i18n::tr("上一处差异"));
+    nextButton_->setAccessibleName(i18n::tr("下一处差异"));
+    navigationLabel_->setAccessibleName(i18n::tr("差异位置"));
+    leftView_->setAccessibleName(i18n::tr("左侧比较结果"));
+    rightView_->setAccessibleName(i18n::tr("右侧比较结果"));
     previousButton_->setAutoDefault(false);
     nextButton_->setAutoDefault(false);
     leftTitle_->setProperty("paneHeader", true);
@@ -530,23 +527,23 @@ PairedResultView::PairedResultView(QWidget* parent)
                 const int missingSide = idx.data(PairedResultView::MissingSideRole).toInt();
                 const QString cellText = (idx.column() == 1 && missingSide != 0 && missingSide == viewSide)
                     ? QString() : idx.data(Qt::DisplayRole).toString();
-                QAction* copyCell = menu.addAction(text("复制单元格"));
+                QAction* copyCell = menu.addAction(i18n::tr("复制单元格"));
                 copyCell->setEnabled(!cellText.isEmpty());
                 connect(copyCell, &QAction::triggered, this, [cellText]() {
                     if (QClipboard* cb = QApplication::clipboard()) {
                         cb->setText(cellText);
                     }
                 });
-                QAction* copyRow = menu.addAction(text("复制整行 (Ctrl+C)"));
+                QAction* copyRow = menu.addAction(i18n::tr("复制整行 (Ctrl+C)"));
                 connect(copyRow, &QAction::triggered, this, [view, copyRowText]() {
                     copyRowText(view);
                 });
                 menu.addSeparator();
             }
-            QAction* prevAct = menu.addAction(text("上一处差异 (F7)"));
+            QAction* prevAct = menu.addAction(i18n::tr("上一处差异 (F7)"));
             prevAct->setEnabled(previousButton_->isEnabled());
             connect(prevAct, &QAction::triggered, this, &PairedResultView::selectPreviousDifference);
-            QAction* nextAct = menu.addAction(text("下一处差异 (F8)"));
+            QAction* nextAct = menu.addAction(i18n::tr("下一处差异 (F8)"));
             nextAct->setEnabled(nextButton_->isEnabled());
             connect(nextAct, &QAction::triggered, this, &PairedResultView::selectNextDifference);
             menu.exec(view->viewport()->mapToGlobal(pos));
@@ -587,8 +584,8 @@ void PairedResultView::setSideTitles(const QString& leftTitle,
 {
     leftTitle_->setText(leftTitle);
     rightTitle_->setText(rightTitle);
-    leftView_->setAccessibleName(leftTitle + text("结果"));
-    rightView_->setAccessibleName(rightTitle + text("结果"));
+    leftView_->setAccessibleName(leftTitle + i18n::tr("结果"));
+    rightView_->setAccessibleName(rightTitle + i18n::tr("结果"));
 }
 
 void PairedResultView::setVisibleColumns(const QList<int>& leftColumns,
@@ -708,8 +705,8 @@ void PairedResultView::attachNav(ResponsiveCommandBar* bar)
     }
     navRow_->hide();
     titleRow_->hide();
-    bar->addButton(previousButton_, ResponsiveCommandBar::Essential, text("上一处"));
-    bar->addButton(nextButton_, ResponsiveCommandBar::Essential, text("下一处"));
+    bar->addButton(previousButton_, ResponsiveCommandBar::Essential, i18n::tr("上一处"));
+    bar->addButton(nextButton_, ResponsiveCommandBar::Essential, i18n::tr("下一处"));
     bar->addAuxiliaryWidget(navigationLabel_, ResponsiveCommandBar::Secondary);
     workflowux::setShellAction(previousButton_, workflowux::ShellPreviousDifference);
     workflowux::setShellAction(nextButton_, workflowux::ShellNextDifference);
@@ -788,8 +785,8 @@ void PairedResultView::updateNavigationLabel()
     nextButton_->setEnabled(!rows.isEmpty());
     if (rows.isEmpty()) {
         navigationLabel_->setText(resultAvailable_
-                                      ? text("没有差异")
-                                      : text("尚未开始比较"));
+                                      ? i18n::tr("没有差异")
+                                      : i18n::tr("尚未开始比较"));
         return;
     }
     const int current = leftView_->currentIndex().row();
@@ -798,9 +795,9 @@ void PairedResultView::updateNavigationLabel()
         ? static_cast<int>(it - rows.cbegin())
         : -1;
     const QString totalSuffix = (totalDifferenceCount_ > rows.size())
-        ? text("（共 %1）").arg(totalDifferenceCount_)
+        ? i18n::tr("（共 %1）").arg(totalDifferenceCount_)
         : QString();
     navigationLabel_->setText(position >= 0
-        ? text("差异 %1 / %2%3").arg(position + 1).arg(rows.size()).arg(totalSuffix)
-        : text("共 %1 处差异%2").arg(rows.size()).arg(totalSuffix));
+        ? i18n::tr("差异 %1 / %2%3").arg(position + 1).arg(rows.size()).arg(totalSuffix)
+        : i18n::tr("共 %1 处差异%2").arg(rows.size()).arg(totalSuffix));
 }

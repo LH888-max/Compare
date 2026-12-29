@@ -1,5 +1,6 @@
 #include "textcomparer_internal.h"
 #include "linediff.h"
+#include "i18n.h"
 
 #include <QHash>
 
@@ -136,7 +137,7 @@ bool compileIgnorePatterns(const QStringList& patterns,
         QRegularExpression rx(pattern);
         if (!rx.isValid()) {
             if (error) {
-                *error = text("不重要文本正则表达式无效（%1）：%2")
+                *error = i18n::tr("不重要文本正则表达式无效（%1）：%2")
                              .arg(pattern, rx.errorString());
             }
             return false;
@@ -161,14 +162,14 @@ bool compileReplacementRules(const QStringList& rules,
             sepLen = 1;
         }
         if (sep <= 0) {
-            if (error) *error = text("等价替换规则格式无效（应为“原模式 => 目标文本”）：") + trimmed;
+            if (error) *error = i18n::tr("等价替换规则格式无效（应为“原模式 => 目标文本”）：") + trimmed;
             return false;
         }
         const QString pat = trimmed.left(sep).trimmed();
         const QString rep = trimmed.mid(sep + sepLen).trimmed();
         QRegularExpression rx(pat);
         if (!rx.isValid()) {
-            if (error) *error = text("等价替换规则正则无效：") + pat + text("（") + rx.errorString() + text("）");
+            if (error) *error = i18n::tr("等价替换规则正则无效：") + pat + i18n::tr("（") + rx.errorString() + i18n::tr("）");
             return false;
         }
         compiled->append({rx, rep});
@@ -269,7 +270,7 @@ SegmentReader::SegmentReader(const QByteArray& data,
 bool SegmentReader::open()
 {
     if (!device_->open(QIODevice::ReadOnly)) {
-        error_ = text("无法打开文本内容：%1。请检查读取权限或关闭独占文件的程序。").arg(name_);
+        error_ = i18n::tr("无法打开文本内容：%1。请检查读取权限或关闭独占文件的程序。").arg(name_);
         failed_ = true;
         return false;
     }
@@ -312,7 +313,7 @@ bool SegmentReader::refillBuffer()
     readBufPos_ = 0;
     if (!readBuf_.isEmpty()) return true;
     if (!device_->atEnd()) {
-        error_ = text("读取文本内容失败：") + name_;
+        error_ = i18n::tr("读取文本内容失败：") + name_;
         failed_ = true;
     }
     return false;
@@ -346,7 +347,7 @@ bool SegmentReader::read(TextSegment* segment)
             }
         }
         if (rawWide.isEmpty() && !device_->atEnd()) {
-            error_ = text("读取文本内容失败：") + name_;
+            error_ = i18n::tr("读取文本内容失败：") + name_;
             failed_ = true;
             return false;
         }

@@ -15,10 +15,6 @@
 
 namespace foldercommon {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 inline QStringList splitPatterns(const QString& value)
 {

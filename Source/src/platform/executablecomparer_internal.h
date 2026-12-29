@@ -2,6 +2,7 @@
 #define BFC_EXECUTABLECOMPARER_INTERNAL_H
 
 #include "executablecomparer.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -19,10 +20,6 @@ struct PeSectionRange {
     quint32 rawSize = 0;
 };
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 inline quint16 little16(const QByteArray& data, int offset)
 {
@@ -44,12 +41,12 @@ inline quint64 little64(const QByteArray& data, int offset)
 
 inline QString hexValue(quint32 value, int width)
 {
-    return text("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
+    return i18n::tr("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
 }
 
 inline QString hexValue64(quint64 value, int width)
 {
-    return text("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
+    return i18n::tr("0x") + QString::number(value, 16).toUpper().rightJustified(width, QLatin1Char('0'));
 }
 
 void insertField(ExecutableMetadata* metadata,

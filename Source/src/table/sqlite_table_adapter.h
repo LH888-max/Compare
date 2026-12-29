@@ -2,6 +2,7 @@
 #define BFC_SQLITE_TABLE_ADAPTER_H
 
 #include "tablecomparer.h"
+#include "i18n.h"
 
 #include <QString>
 #include <QStringList>
@@ -20,10 +21,9 @@ inline const QString& nullDisplayToken()
     return kToken;
 }
 
-inline const QString& schemaTabName()
+inline QString schemaTabName()
 {
-    static const QString kName = QStringLiteral("结构差异");
-    return kName;
+    return i18n::tr("结构差异");
 }
 
 struct SchemaObject {

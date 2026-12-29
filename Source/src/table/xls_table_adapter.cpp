@@ -4,6 +4,7 @@
 #include "xlsx_number_format.h"
 
 #include "xls.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 #include <QHash>
@@ -21,10 +22,6 @@ namespace {
 using WorkbookPtr = std::unique_ptr<xls::xlsWorkBook, decltype(&xls::xls_close_WB)>;
 using WorksheetPtr = std::unique_ptr<xls::xlsWorkSheet, decltype(&xls::xls_close_WS)>;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 quint64 cellKey(int row0, int col0)
 {
@@ -70,21 +67,21 @@ bool openWorkbook(const QString& path, OpenedWorkbook* out, QString* error)
 {
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) {
-        if (error) *error = text("XLS 文件不存在：") + path;
+        if (error) *error = i18n::tr("XLS 文件不存在：") + path;
         return false;
     }
     if (info.size() <= 0) {
-        if (error) *error = text("无法读取 XLS 工作簿（文件为空）：") + path;
+        if (error) *error = i18n::tr("无法读取 XLS 工作簿（文件为空）：") + path;
         return false;
     }
     if (static_cast<quint64>(info.size()) > kMaxFileBytes) {
-        if (error) *error = text("XLS 文件超过 64 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("XLS 文件超过 64 MiB 读取上限：") + path;
         return false;
     }
 
     QString readErr;
     if (!atomicwriter::readBoundedFile(path, static_cast<qint64>(kMaxFileBytes), &out->rawBytes, &readErr)) {
-        if (error) *error = readErr.isEmpty() ? (text("无法读取 XLS 文件：") + path) : readErr;
+        if (error) *error = readErr.isEmpty() ? (i18n::tr("无法读取 XLS 文件：") + path) : readErr;
         return false;
     }
 
@@ -97,9 +94,9 @@ bool openWorkbook(const QString& path, OpenedWorkbook* out, QString* error)
     if (!rawWb) {
         if (error) {
             if (errCode == xls::LIBXLS_ERROR_UNSUPPORTED_ENCRYPTION) {
-                *error = text("XLS 工作簿已加密或受密码保护，暂不支持直接读取：") + path;
+                *error = i18n::tr("XLS 工作簿已加密或受密码保护，暂不支持直接读取：") + path;
             } else {
-                *error = text("无法读取 XLS 工作簿（文件损坏或非有效 BIFF/OLE2 格式）：") + path;
+                *error = i18n::tr("无法读取 XLS 工作簿（文件损坏或非有效 BIFF/OLE2 格式）：") + path;
             }
         }
         return false;
@@ -219,7 +216,7 @@ WorksheetPtr parseTargetWorksheet(xls::xlsWorkBook* wb,
 {
     const QVector<SheetEntry> sheets = collectWorksheets(wb);
     if (sheets.isEmpty()) {
-        if (error) *error = text("XLS 工作簿没有可用的工作表。");
+        if (error) *error = i18n::tr("XLS 工作簿没有可用的工作表。");
         return WorksheetPtr(nullptr, &xls::xls_close_WS);
     }
     int targetIndex = -1;
@@ -238,14 +235,14 @@ WorksheetPtr parseTargetWorksheet(xls::xlsWorkBook* wb,
         }
     }
     if (targetIndex < 0) {
-        if (error) *error = text("XLS 工作簿不包含工作表：") + trimmed;
+        if (error) *error = i18n::tr("XLS 工作簿不包含工作表：") + trimmed;
         return WorksheetPtr(nullptr, &xls::xls_close_WS);
     }
     if (resolvedName) *resolvedName = targetName;
 
     WorksheetPtr ws(xls::xls_getWorkSheet(wb, targetIndex), &xls::xls_close_WS);
     if (!ws) {
-        if (error) *error = text("无法打开 XLS 工作表：") + targetName;
+        if (error) *error = i18n::tr("无法打开 XLS 工作表：") + targetName;
         return WorksheetPtr(nullptr, &xls::xls_close_WS);
     }
 
@@ -255,15 +252,15 @@ WorksheetPtr parseTargetWorksheet(xls::xlsWorkBook* wb,
     if (rc != xls::LIBXLS_OK) {
         if (error) {
             if (rc == xls::LIBXLS_ERROR_MALLOC && gridCells > kMaxCells) {
-                *error = text("XLS 工作表超过 %1 个单元格读取上限：").arg(kMaxCells) + targetName;
+                *error = i18n::tr("XLS 工作表超过 %1 个单元格读取上限：").arg(kMaxCells) + targetName;
             } else {
-                *error = text("无法解析 XLS 工作表：") + targetName;
+                *error = i18n::tr("无法解析 XLS 工作表：") + targetName;
             }
         }
         return WorksheetPtr(nullptr, &xls::xls_close_WS);
     }
     if (gridCells > kMaxCells) {
-        if (error) *error = text("XLS 工作表超过 %1 个单元格读取上限：").arg(kMaxCells) + targetName;
+        if (error) *error = i18n::tr("XLS 工作表超过 %1 个单元格读取上限：").arg(kMaxCells) + targetName;
         return WorksheetPtr(nullptr, &xls::xls_close_WS);
     }
     return ws;
@@ -301,7 +298,7 @@ bool analyzeSheet(const xls::xlsWorkBook* wb,
 
     for (xls::DWORD r = 0; r <= ws->rows.lastrow; ++r) {
         if ((r & 1023u) == 0 && shouldCancel && shouldCancel()) {
-            if (error) *error = text("XLS 工作表读取已取消：") + sheetName;
+            if (error) *error = i18n::tr("XLS 工作表读取已取消：") + sheetName;
             return false;
         }
         xls::xlsRow* row = xls::xls_row(ws, static_cast<xls::WORD>(r));
@@ -318,7 +315,7 @@ bool analyzeSheet(const xls::xlsWorkBook* wb,
                     for (int mc = static_cast<int>(c); mc <= cEnd; ++mc) {
                         if (mr == static_cast<int>(r) && mc == static_cast<int>(c)) continue;
                         if (++fillBudget > kMaxCells) {
-                            if (error) *error = text("XLS 合并单元格展开超过 %1 个单元格上限：").arg(kMaxCells) + sheetName;
+                            if (error) *error = i18n::tr("XLS 合并单元格展开超过 %1 个单元格上限：").arg(kMaxCells) + sheetName;
                             return false;
                         }
                         out->mergedFills.insert(cellKey(mr, mc), val);
@@ -388,7 +385,7 @@ QStringList sheetNames(const QString& path, QString* error)
         names.append(entry.name);
     }
     if (names.isEmpty() && error && error->isEmpty()) {
-        *error = text("XLS 工作簿没有可用的工作表：") + path;
+        *error = i18n::tr("XLS 工作簿没有可用的工作表：") + path;
     }
     return names;
 }
@@ -401,7 +398,7 @@ bool convertSheetToTsv(const QString& path,
                        const xlsxcompare::ReadOptions& options)
 {
     if (shouldCancel && shouldCancel()) {
-        if (error) *error = text("XLS 工作表读取已取消：") + sheetName;
+        if (error) *error = i18n::tr("XLS 工作表读取已取消：") + sheetName;
         return false;
     }
     OpenedWorkbook book;
@@ -427,7 +424,7 @@ bool convertSheetToTsv(const QString& path,
     const quint64 spanCells = (static_cast<quint64>(grid.lastRow0 - grid.firstRow0) + 1ull)
         * (static_cast<quint64>(grid.lastCol0 - grid.firstCol0) + 1ull);
     if (spanCells > kMaxCells) {
-        if (error) *error = text("XLS 工作表超过 %1 个单元格读取上限：").arg(kMaxCells) + resolvedName;
+        if (error) *error = i18n::tr("XLS 工作表超过 %1 个单元格读取上限：").arg(kMaxCells) + resolvedName;
         return false;
     }
 
@@ -439,7 +436,7 @@ bool convertSheetToTsv(const QString& path,
             stream.setEncoding(QStringConverter::Utf8);
             for (int r = grid.firstRow0; r <= grid.lastRow0; ++r) {
                 if (((r - grid.firstRow0) & 1023) == 0 && shouldCancel && shouldCancel()) {
-                    if (writerError) *writerError = text("XLS 工作表读取已取消：") + resolvedName;
+                    if (writerError) *writerError = i18n::tr("XLS 工作表读取已取消：") + resolvedName;
                     return false;
                 }
                 for (int c = grid.firstCol0; c <= grid.lastCol0; ++c) {
@@ -449,7 +446,7 @@ bool convertSheetToTsv(const QString& path,
                 }
                 stream << QLatin1Char('\n');
                 if (stream.status() != QTextStream::Ok) {
-                    if (writerError) *writerError = text("写入 XLS 工作表内容失败：") + resolvedName;
+                    if (writerError) *writerError = i18n::tr("写入 XLS 工作表内容失败：") + resolvedName;
                     return false;
                 }
             }
@@ -496,7 +493,7 @@ bool readCell(const QString& path,
               const xlsxcompare::ReadOptions& options)
 {
     if (!valueOut || row1Based < 1 || col1Based < 1) {
-        if (error) *error = text("XLS 单元格读取参数无效。");
+        if (error) *error = i18n::tr("XLS 单元格读取参数无效。");
         return false;
     }
     OpenedWorkbook book;
@@ -525,7 +522,7 @@ bool readRow(const QString& path,
              const xlsxcompare::ReadOptions& options)
 {
     if (!rowOut || row1Based < 1) {
-        if (error) *error = text("XLS 行读取参数无效。");
+        if (error) *error = i18n::tr("XLS 行读取参数无效。");
         return false;
     }
     OpenedWorkbook book;

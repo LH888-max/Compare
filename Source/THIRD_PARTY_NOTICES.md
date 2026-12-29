@@ -113,14 +113,14 @@
 
 许可证原文：源码包内为 `src/third_party/taglib/LICENSE`、`COPYING.LGPL`、`COPYING.MPL` 及 `3rdparty/utfcpp/LICENSE`；运行包内为 `licenses/TagLib-LICENSE.txt`、`licenses/TagLib-LGPL-2.1.txt`、`licenses/TagLib-MPL-1.1.txt`、`licenses/utfcpp-BSL-1.0.txt`。
 
-## libarchive (`v3.8.12`) + bzip2 (`1.0.8`) + xz / liblzma (`v5.8.5`)
+## libarchive (`v3.8.12`) + bzip2 (`1.0.8`) + xz / liblzma (`v5.8.5`) + Zstandard (`v1.5.7`) + LZ4 (`v1.10.0`)
 
-- 来源：[libarchive/libarchive](https://github.com/libarchive/libarchive) · [bzip2](https://sourceware.org/bzip2/) · [tukaani-project/xz](https://github.com/tukaani-project/xz)
-- 许可证：libarchive 采用 BSD-2-Clause License；bzip2 采用 bzip2 License（BSD 风格）；xz / liblzma 采用 0BSD / Public Domain
-- 链接方式：纯源码静态编入（`archive_static`、`bfc_bzip2`、`liblzma`，零外部 `tar.exe` 依赖）
-- 用途：ZIP / ZIP64（含 Windows CNG ZipCrypto 与 WinZip AES-128/256 加密包只读解密）/ TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / 7z / RAR / GZ 跨格式单轨流式归档对比、安全提取与 TAR/TAR.GZ 写入
+- 来源：[libarchive/libarchive](https://github.com/libarchive/libarchive) · [bzip2](https://sourceware.org/bzip2/) · [tukaani-project/xz](https://github.com/tukaani-project/xz) · [facebook/zstd](https://github.com/facebook/zstd) · [lz4/lz4](https://github.com/lz4/lz4)
+- 许可证：libarchive 采用 BSD-2-Clause License；bzip2 采用 bzip2 License（BSD 风格）；xz / liblzma 采用 0BSD / Public Domain；Zstandard (zstd) 采用 BSD-3-Clause License；LZ4 采用 BSD-2-Clause License
+- 链接方式：纯源码静态编入（`archive_static`、`bfc_bzip2`、`liblzma`、`bfc_zstd`、`bfc_lz4`，零外部 `tar.exe` 依赖）
+- 用途：ZIP / ZIP64（含 Zstd-ZIP 与 Windows CNG ZipCrypto / WinZip AES-128/256 加密包只读解密）/ TAR / TAR.GZ / TAR.BZ2 / TAR.XZ / TAR.ZST / ZST / LZ4 / 7z / RAR / GZ 跨格式单轨流式归档对比、安全提取与 TAR/TAR.GZ 写入
 
-许可证原文：源码包内为 `src/third_party/libarchive/LICENSE`、`deps/bzip2/LICENSE`、`deps/xz/COPYING.0BSD`；运行包内为 `licenses/libarchive-BSD-2-Clause.txt`、`licenses/bzip2-LICENSE.txt`、`licenses/xz-0BSD.txt`。
+许可证原文：源码包内为 `src/third_party/libarchive/LICENSE`、`deps/bzip2/LICENSE`、`deps/xz/COPYING.0BSD`、`deps/zstd/LICENSE`、`deps/lz4/LICENSE`；运行包内为 `licenses/libarchive-BSD-2-Clause.txt`、`licenses/bzip2-LICENSE.txt`、`licenses/xz-0BSD.txt`、`licenses/zstd-BSD-3-Clause.txt`、`licenses/lz4-BSD-2-Clause.txt`。
 
 ## libxls (`v1.6.4`)
 

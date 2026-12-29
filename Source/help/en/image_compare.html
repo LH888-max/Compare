@@ -1,0 +1,53 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">Overview &amp; &gt;64 MP Support</a> · <a href="#modes">Visual Comparison Modes</a> · <a href="#tolerance_align">Tolerance, Channels &amp; Alignment</a> · <a href="#transforms">Transforms &amp; EXIF / ICC Metadata</a></p>
+
+<a name="overview"></a>
+<h2>Image Compare Overview &amp; Ultra-High-Resolution Support</h2>
+<p><b>Image Compare</b> inspects raster artwork, UI screenshots, render outputs, and photographs pixel by pixel with interactive visual comparison overlays and metadata diffing.</p>
+<ul>
+<li><b>Synchronized zoom &amp; pan:</b> Use <code>Ctrl+Wheel</code> to zoom both sides and diff overlays in lockstep, and click-drag to pan synchronously down to individual pixels.</li>
+<li><b>&gt;64 MP sliding-strip exact stats:</b> Images exceeding <b>64 megapixels</b> automatically compute exact pixel difference statistics using low-memory sliding-strip passes while rendering a responsive downsampled preview—and apply <b>WIC EXIF orientation</b> automatically so rotated camera photos display upright.</li>
+</ul>
+
+<a name="modes"></a>
+<h2>Visual Comparison Modes</h2>
+<p>Switch between six specialized visual modes directly from the toolbar:</p>
+<table cellpadding="6" cellspacing="0" width="100%">
+<tr><th>Mode</th><th>Visualization &amp; Best Use</th></tr>
+<tr><td><b>Side-by-Side</b></td><td>Displays Left and Right images next to each other with synchronized zoom and pan for clean visual inspection.</td></tr>
+<tr><td><b>Diff Intensity Map</b></td><td>Highlights differing pixels with high-contrast intensity mapping so subtle shading, compression, or antialiasing shifts stand out immediately.</td></tr>
+<tr><td><b>Curtain Slider</b></td><td>Drag a movable divider across a single composite canvas to wipe smoothly between Left and Right—ideal for UI redesigns and retouching reviews.</td></tr>
+<tr><td><b>Onion-Skin Blend</b></td><td>Overlays both images with adjustable opacity to spot sub-pixel layout shifts, misaligned icons, or typography drift.</td></tr>
+<tr><td><b>Pixel XOR</b></td><td>Applies bitwise XOR per channel: identical pixels render pure black while even a 1-bit change lights up clearly.</td></tr>
+<tr><td><b>Auto-Blink</b></td><td>Alternates automatically between Left and Right at a steady cadence so the human eye catches localized additions, removals, or shifts immediately.</td></tr>
+</table>
+
+<a name="tolerance_align"></a>
+<h2>Tolerance, Channel Filtering, Eyedropper &amp; Pixel Alignment</h2>
+<p>Filter expected compression noise or align slightly shifted crops without altering source images:</p>
+<ul>
+<li><b>Channel &amp; Perceptual Delta-E tolerance:</b> Set numeric per-channel tolerance or enable <b>Perceptual Delta-E</b> tolerance to ignore imperceptible JPEG compression or color quantization differences.</li>
+<li><b>Alpha toggle &amp; channel selector:</b> Include or ignore the Alpha transparency channel, and isolate <b>RGB</b>, individual color channels, or <b>Alpha</b> in the channel selector.</li>
+<li><b>Right-click eyedropper background ignore:</b> Right-click any background color on the canvas with the eyedropper to exclude that color from difference calculations.</li>
+<li><b>Manual X/Y offset nudging &amp; auto alignment:</b> Nudge pixel alignment manually with <code>-10</code>, <code>-1</code>, <code>+1</code>, <code>+10</code>, and <code>Reset</code> controls along X and Y, or click <b>Auto Align</b> to detect the optimal overlap offset automatically.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Non-destructive viewing:</b> All alignment offsets, rotations, and flips apply purely to the live comparison view and never modify the image files on disk.
+</td></tr></table>
+
+<a name="transforms"></a>
+<h2>Single-Side Transforms &amp; EXIF / ICC Metadata Diff</h2>
+<ul>
+<li><b>Independent single-side rotation &amp; flip:</b> Rotate either Left or Right independently by <b>90° / 180° / 270°</b> or apply <b>Horizontal / Vertical Flip</b> to compare differently oriented or mirrored exports.</li>
+<li><b>Side-by-side EXIF &amp; ICC metadata diff:</b> Inspect resolution, bit depth, camera <b>EXIF</b> fields, and embedded <b>ICC color profiles</b> side by side to diagnose color-space mismatches immediately.</li>
+</ul>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://folder_compare">Folder Compare</a> — Scan asset directories for modified image files</li>
+<li><a href="topic://special_viewers#media">Audio Media Compare</a> — Inspect embedded album art alongside audio metadata</li>
+<li><a href="topic://shortcuts_menu">Shortcuts &amp; Command Palette</a> — Zoom and view-mode shortcuts</li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a> — Color reference across all comparison workflows</li>
+</ul>
+</div>

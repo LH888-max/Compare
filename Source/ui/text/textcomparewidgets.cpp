@@ -8,6 +8,7 @@
 #include "textsessioncodec.h"
 #include "textvisualhighlighter.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -69,10 +70,10 @@ TextTitle::TextTitle(QWidget* parent)
     maximizeButton_->setText(QString::fromUtf8("□"));
     closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
     closeButton_->setIconSize(QSize(12, 12));
-    closeButton_->setAccessibleName(QString::fromUtf8("关闭"));
-    minimizeButton_->setToolTip(QString::fromUtf8("最小化"));
-    maximizeButton_->setToolTip(QString::fromUtf8("最大化/还原"));
-    closeButton_->setToolTip(QString::fromUtf8("关闭"));
+    closeButton_->setAccessibleName(i18n::tr("关闭"));
+    minimizeButton_->setToolTip(i18n::tr("最小化"));
+    maximizeButton_->setToolTip(i18n::tr("最大化/还原"));
+    closeButton_->setToolTip(i18n::tr("关闭"));
     QHBoxLayout* layout = new QHBoxLayout(this);
     layout->setContentsMargins(4, 0, 0, 0);
     layout->setSpacing(0);
@@ -165,8 +166,8 @@ TextDiffGutter::TextDiffGutter(TextPreviewEdit* left, TextPreviewEdit* right, QW
       hoveredSection_(-1)
 {
     setObjectName(QStringLiteral("textCenterGutter"));
-    setAccessibleName(QString::fromUtf8("左右文本差异对应沟槽"));
-    setToolTip(QString::fromUtf8("拖动空白区可调整左右栏宽度（双击恢复均分）；点击差异连接桥可直接选中对应差异块"));
+    setAccessibleName(i18n::tr("左右文本差异对应沟槽"));
+    setToolTip(i18n::tr("拖动空白区可调整左右栏宽度（双击恢复均分）；点击差异连接桥可直接选中对应差异块"));
     setMinimumWidth(18);
     setCursor(Qt::SplitHCursor);
     setMouseTracking(true);
@@ -514,7 +515,7 @@ QVariant TextResultModel::data(const QModelIndex& index, int role) const
     switch (index.column()) {
     case 0:
         return difference.minor
-            ? textcompare::differenceKindName(difference.kind) + QString::fromUtf8("（次要）")
+            ? textcompare::differenceKindName(difference.kind) + i18n::tr("（次要）")
             : textcompare::differenceKindName(difference.kind);
     case 1:
         return textsessioncodec::lineText(difference.lineA);
@@ -539,9 +540,9 @@ QVariant TextResultModel::headerData(int section, Qt::Orientation orientation, i
         return QVariant();
     }
     static const char* headers[] = {
-        "类型", "A 行", "B 行", "A 偏移", "B 偏移", "左侧预览", "右侧预览"
+        i18n::trNoop("类型"), i18n::trNoop("A 行"), i18n::trNoop("B 行"), i18n::trNoop("A 偏移"), i18n::trNoop("B 偏移"), i18n::trNoop("左侧预览"), i18n::trNoop("右侧预览")
     };
-    return section >= 0 && section < 7 ? QString::fromUtf8(headers[section]) : QVariant();
+    return section >= 0 && section < 7 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void TextResultModel::setRows(const QVector<textcompare::TextDifference>& rows)
@@ -566,7 +567,7 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
         const QString clipped = selectedText.size() > 28
             ? selectedText.left(28) + QString(QChar(0x2026))
             : selectedText;
-        QAction* markAct = new QAction(QString::fromUtf8("将选中内容标为不重要差异 (“%1”)").arg(clipped), menu);
+        QAction* markAct = new QAction(i18n::tr("将选中内容标为不重要差异 (“%1”)").arg(clipped), menu);
         markAct->setObjectName(QStringLiteral("textMarkSelectionUnimportantAction"));
         QObject::connect(markAct, &QAction::triggered, owner, [onMarkUnimportant]() { onMarkUnimportant(); });
         if (!menu->actions().isEmpty()) {
@@ -580,20 +581,20 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
         const auto& md = differences.at(hitIdx);
         if (((!isRight && md.kind == textcompare::LeftOnly) || (isRight && md.kind == textcompare::RightOnly)) && md.moved && md.movedPairLine > 0) {
             const quint64 pl = md.movedPairLine;
-            QAction* jumpAct = new QAction(QString::fromUtf8("跳转到移动配对行（%1 第 %2 行）").arg(isRight ? QString::fromUtf8("左侧") : QString::fromUtf8("右侧")).arg(pl), menu);
+            QAction* jumpAct = new QAction(i18n::tr("跳转到移动配对行（%1 第 %2 行）").arg(isRight ? i18n::tr("左侧") : i18n::tr("右侧")).arg(pl), menu);
             QObject::connect(jumpAct, &QAction::triggered, owner, [onJumpMovedPair, pl, isRight]() { onJumpMovedPair(pl, !isRight); });
             if (!menu->actions().isEmpty()) menu->insertAction(menu->actions().first(), jumpAct); else menu->addAction(jumpAct);
         }
     }
     if (canCopySection && hitIdx >= 0) {
-        QAction* act = new QAction(isRight ? QString::fromUtf8("复制到左侧（当前差异段）") : QString::fromUtf8("复制到右侧（当前差异段）"), menu);
+        QAction* act = new QAction(isRight ? i18n::tr("复制到左侧（当前差异段）") : i18n::tr("复制到右侧（当前差异段）"), menu);
         QObject::connect(act, &QAction::triggered, owner, [onCopySection, hitIdx]() { onCopySection(hitIdx); });
         if (!menu->actions().isEmpty()) { menu->insertAction(menu->actions().first(), act); menu->insertSeparator(menu->actions().at(1)); } else menu->addAction(act);
     }
     menu->addSeparator();
-    QAction* findAct = menu->addAction(QString::fromUtf8("查找"), owner, [onShowFind]() { onShowFind(false); }); findAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+F")));
-    QAction* replaceAct = menu->addAction(QString::fromUtf8("查找并替换"), owner, [onShowFind]() { onShowFind(true); }); replaceAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
-    QAction* gotoAct = menu->addAction(QString::fromUtf8("跳转到行"), owner, onGoToLine); gotoAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
+    QAction* findAct = menu->addAction(i18n::tr("查找"), owner, [onShowFind]() { onShowFind(false); }); findAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+F")));
+    QAction* replaceAct = menu->addAction(i18n::tr("查找并替换"), owner, [onShowFind]() { onShowFind(true); }); replaceAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
+    QAction* gotoAct = menu->addAction(i18n::tr("跳转到行"), owner, onGoToLine); gotoAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
     menu->addSeparator(); menu->addAction(alignWithAct); menu->addAction(isolateLinesAct);
 }
 

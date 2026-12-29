@@ -12,6 +12,7 @@
 #include "textrulepresets.h"
 #include "toastwidget.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QDir>
@@ -75,8 +76,8 @@ void FolderSessionCodec::setAlignmentOverrides(
         }
         ui_.alignOverridesButton->setText(
             enabledCount > 0
-                ? text("对齐覆盖规则 (%1)...").arg(enabledCount)
-                : text("对齐覆盖规则..."));
+                ? i18n::tr("对齐覆盖规则 (%1)...").arg(enabledCount)
+                : i18n::tr("对齐覆盖规则..."));
     }
 }
 
@@ -96,8 +97,8 @@ void FolderSessionCodec::setAdvancedFilter(const FolderAdvancedFilterConfig& con
         const int active = advancedFilter_.activeRuleCount();
         ui_.advancedFiltersButton->setText(
             active > 0
-                ? text("高级过滤 (%1)...").arg(active)
-                : text("高级过滤..."));
+                ? i18n::tr("高级过滤 (%1)...").arg(active)
+                : i18n::tr("高级过滤..."));
     }
 }
 
@@ -156,7 +157,7 @@ bool FolderSessionCodec::restoreState(const QJsonObject& state,
                                       QString* error)
 {
     if (isBusy) {
-        if (error) *error = text("文件夹任务仍在运行，请等待结束后再恢复会话。");
+        if (error) *error = i18n::tr("文件夹任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
     const FolderSessionState s = FolderSessionState::fromJson(state, syncFocusedMode);
@@ -229,7 +230,7 @@ foldercompare::FolderCompareOptions FolderSessionCodec::buildCurrentCompareOptio
     options.includePatterns = ui_.includeEdit ? splitPatterns(ui_.includeEdit->text()) : QStringList{};
     options.excludePatterns = ui_.excludeEdit ? splitPatterns(ui_.excludeEdit->text()) : QStringList{};
     if (options.includePatterns.isEmpty()) {
-        options.includePatterns << text("*");
+        options.includePatterns << i18n::tr("*");
     }
     return options;
 }
@@ -242,15 +243,15 @@ void FolderSessionCodec::saveSnapshot(bool rightSide,
     QLineEdit* edit = rightSide ? ui_.rightEdit : ui_.leftEdit;
     const QString root = edit ? edit->text().trimmed() : QString();
     if (root.isEmpty() || !QFileInfo(root).isDir()) {
-        QMessageBox::warning(ui_.hostWidget, text("无法生成快照"),
-                             text("请先在%1选择一个有效的本地文件夹。").arg(rightSide ? text("右侧") : text("左侧")));
+        QMessageBox::warning(ui_.hostWidget, i18n::tr("无法生成快照"),
+                             i18n::tr("请先在%1选择一个有效的本地文件夹。").arg(rightSide ? i18n::tr("右侧") : i18n::tr("左侧")));
         return;
     }
     const QString defaultDir = workflowux::smartDialogDir(root, QString(), QStringLiteral("folder_snapshot"));
     const QString defaultFile = QDir(defaultDir).filePath(QDir(root).dirName() + QStringLiteral(".bfcsnap"));
     const QString outPath = QFileDialog::getSaveFileName(
-        ui_.hostWidget, text("保存目录快照"), defaultFile,
-        text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
+        ui_.hostWidget, i18n::tr("保存目录快照"), defaultFile,
+        i18n::tr("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
     if (outPath.isEmpty()) return;
     workflowux::rememberDialogDir(QStringLiteral("folder_snapshot"), outPath);
     foldercompare::FolderCompareOptions opts;
@@ -258,10 +259,10 @@ void FolderSessionCodec::saveSnapshot(bool rightSide,
     opts.compareEmptyDirs = ui_.emptyDirsCheck && ui_.emptyDirsCheck->isChecked();
     opts.includePatterns = ui_.includeEdit ? splitPatterns(ui_.includeEdit->text()) : QStringList{};
     opts.excludePatterns = ui_.excludeEdit ? splitPatterns(ui_.excludeEdit->text()) : QStringList{};
-    if (opts.includePatterns.isEmpty()) opts.includePatterns << text("*");
+    if (opts.includePatterns.isEmpty()) opts.includePatterns << i18n::tr("*");
 
     if (ui_.progressBar) ui_.progressBar->setRange(0, 0);
-    if (ui_.statusLabel) ui_.statusLabel->setText(text("正在后台生成目录快照（含 CRC32）..."));
+    if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("正在后台生成目录快照（含 CRC32）..."));
     if (setRunning) setRunning(true);
     QPointer<FolderSessionCodec> self(this);
     snapshotTaskHost_->start(
@@ -282,17 +283,17 @@ void FolderSessionCodec::saveSnapshot(bool rightSide,
             }
             if (setRunning) setRunning(false);
             if (outcome.canceled) {
-                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(text("生成目录快照已取消。"));
+                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(i18n::tr("生成目录快照已取消。"));
                 return;
             }
             if (!outcome.ok) {
-                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(text("保存目录快照失败：") + outcome.error);
-                QMessageBox::warning(self->ui_.hostWidget, text("保存快照失败"), outcome.error);
+                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(i18n::tr("保存目录快照失败：") + outcome.error);
+                QMessageBox::warning(self->ui_.hostWidget, i18n::tr("保存快照失败"), outcome.error);
                 return;
             }
-            if (self->ui_.statusLabel) self->ui_.statusLabel->setText(text("已保存目录快照（含 CRC32）：") + outPath);
+            if (self->ui_.statusLabel) self->ui_.statusLabel->setText(i18n::tr("已保存目录快照（含 CRC32）：") + outPath);
             if (self->ui_.hostWidget) {
-                ToastWidget::showToast(self->ui_.hostWidget, text("目录快照已保存：") + QFileInfo(outPath).fileName());
+                ToastWidget::showToast(self->ui_.hostWidget, i18n::tr("目录快照已保存：") + QFileInfo(outPath).fileName());
             }
         });
 }
@@ -311,8 +312,8 @@ void FolderSessionCodec::loadSnapshot(
         ? (ui_.leftEdit ? ui_.leftEdit->text() : QString())
         : (ui_.rightEdit ? ui_.rightEdit->text() : QString());
     const QString snapPath = workflowux::browseOpenFile(
-        ui_.hostWidget, text("选择目录快照 (.bfcsnap)"), curPath, peerPath,
-        QStringLiteral("folder_snapshot"), text("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
+        ui_.hostWidget, i18n::tr("选择目录快照 (.bfcsnap)"), curPath, peerPath,
+        QStringLiteral("folder_snapshot"), i18n::tr("目录快照 (*.bfcsnap);;所有文件 (*.*)"));
     if (snapPath.isEmpty()) return;
     if (setInputPath) setInputPath(rightSide, snapPath);
     if (ui_.leftEdit && ui_.rightEdit
@@ -343,9 +344,9 @@ void FolderSessionCodec::exportReport(const QVector<foldercompare::FolderEntry>&
 {
     if (entries.isEmpty()) return;
     const QString path = QFileDialog::getSaveFileName(ui_.hostWidget,
-                                                       text("导出文件夹比较报告"),
-                                                       text("folder-comparison.html"),
-                                                       text("HTML 报告 (*.html);;CSV 文件 (*.csv)"));
+                                                       i18n::tr("导出文件夹比较报告"),
+                                                       i18n::tr("folder-comparison.html"),
+                                                       i18n::tr("HTML 报告 (*.html);;CSV 文件 (*.csv)"));
     if (path.isEmpty()) return;
     const QVector<foldercompare::FolderEntry> filtered = filteredEntries(entries, model);
     QString error;
@@ -356,13 +357,13 @@ void FolderSessionCodec::exportReport(const QVector<foldercompare::FolderEntry>&
         ? foldercompare::saveFolderReportHtml(path, leftRoot, rightRoot, filtered, &error)
         : foldercompare::saveFolderReportCsv(path, leftRoot, rightRoot, filtered, &error);
     if (!ok) {
-        QMessageBox::warning(ui_.hostWidget, text("导出失败"), error);
+        QMessageBox::warning(ui_.hostWidget, i18n::tr("导出失败"), error);
         return;
     }
     if (ui_.statusLabel) {
-        ui_.statusLabel->setText(text("已导出 ")
+        ui_.statusLabel->setText(i18n::tr("已导出 ")
                                  + QString::number(filtered.size())
-                                 + text(" 个文件夹比较结果：")
+                                 + i18n::tr(" 个文件夹比较结果：")
                                  + path);
     }
 }
@@ -375,12 +376,12 @@ bool FolderSessionCodec::exportPdfReport(const QVector<foldercompare::FolderEntr
                                          QString* error) const
 {
     if (entries.isEmpty()) {
-        if (error) *error = text("当前没有可导出的文件夹比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的文件夹比较结果。");
         return false;
     }
     const QVector<foldercompare::FolderEntry> filtered = filteredEntries(entries, model);
     printbus::PrintJob job;
-    job.title = text("文件夹比较报告");
+    job.title = i18n::tr("文件夹比较报告");
     job.html = foldercompare::buildFolderReportHtml(leftRoot, rightRoot, filtered);
     job.suggestedPdfName = QStringLiteral("Compare_Folder_Report.pdf");
     return printbus::exportPdf(job, path, error);
@@ -392,12 +393,12 @@ void FolderSessionCodec::printPreview(const QVector<foldercompare::FolderEntry>&
                                       const QString& rightRoot) const
 {
     if (entries.isEmpty()) {
-        if (ui_.statusLabel) ui_.statusLabel->setText(text("请先完成文件夹比较再进行打印预览。"));
+        if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("请先完成文件夹比较再进行打印预览。"));
         return;
     }
     const QVector<foldercompare::FolderEntry> filtered = filteredEntries(entries, model);
     printbus::PrintJob job;
-    job.title = text("文件夹比较报告");
+    job.title = i18n::tr("文件夹比较报告");
     job.html = foldercompare::buildFolderReportHtml(leftRoot, rightRoot, filtered);
     job.suggestedPdfName = QStringLiteral("Compare_Folder_Report.pdf");
     printbus::preview(ui_.hostWidget, job);
@@ -409,17 +410,17 @@ void FolderSessionCodec::promptExportPdf(const QVector<foldercompare::FolderEntr
                                          const QString& rightRoot) const
 {
     if (entries.isEmpty()) {
-        if (ui_.statusLabel) ui_.statusLabel->setText(text("请先完成文件夹比较再导出 PDF。"));
+        if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("请先完成文件夹比较再导出 PDF。"));
         return;
     }
     const QVector<foldercompare::FolderEntry> filtered = filteredEntries(entries, model);
     printbus::PrintJob job;
-    job.title = text("文件夹比较报告");
+    job.title = i18n::tr("文件夹比较报告");
     job.html = foldercompare::buildFolderReportHtml(leftRoot, rightRoot, filtered);
     job.suggestedPdfName = QStringLiteral("Compare_Folder_Report.pdf");
     QString savedPath;
     if (printbus::promptExportPdf(ui_.hostWidget, job, &savedPath) && ui_.statusLabel) {
-        ui_.statusLabel->setText(text("文件夹比较 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+        ui_.statusLabel->setText(i18n::tr("文件夹比较 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
     }
 }
 
@@ -432,7 +433,7 @@ bool FolderSessionCodec::exportCascadeHtmlReportTo(
     QString* error) const
 {
     if (entries.isEmpty()) {
-        if (error) *error = text("当前没有可导出的文件夹比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的文件夹比较结果。");
         return false;
     }
     return foldercompare::saveFolderCascadeReportHtml(
@@ -449,7 +450,7 @@ bool FolderSessionCodec::exportFolderPatchTo(
     QString* error) const
 {
     if (entries.isEmpty()) {
-        if (error) *error = text("当前没有可导出补丁的文件夹比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出补丁的文件夹比较结果。");
         return false;
     }
     return foldercompare::saveFolderUnifiedPatch(
@@ -466,15 +467,15 @@ void FolderSessionCodec::promptExportCascadeHtml(
 {
     if (isBusy || entries.isEmpty()) return;
     const QString path = QFileDialog::getSaveFileName(
-        ui_.hostWidget, text("导出文件夹级联 HTML 报告"),
-        text("folder-cascade-report.html"), text("HTML 报告 (*.html)"));
+        ui_.hostWidget, i18n::tr("导出文件夹级联 HTML 报告"),
+        i18n::tr("folder-cascade-report.html"), i18n::tr("HTML 报告 (*.html)"));
     if (path.isEmpty()) return;
 
     const QVector<foldercompare::FolderEntry> filtered = filteredEntries(entries, model);
     auto summaryBox = std::make_shared<foldercompare::CascadeHtmlSummary>();
     auto errBox = std::make_shared<QString>();
     if (ui_.progressBar) ui_.progressBar->setRange(0, 0);
-    if (ui_.statusLabel) ui_.statusLabel->setText(text("正在生成级联 HTML 报告（含子文件文本差异）..."));
+    if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("正在生成级联 HTML 报告（含子文件文本差异）..."));
     QPointer<FolderSessionCodec> self(this);
     snapshotTaskHost_->start(
         [path, leftRoot, rightRoot, filtered, summaryBox, errBox](
@@ -488,7 +489,7 @@ void FolderSessionCodec::promptExportCascadeHtml(
             comparetask::AsyncTaskOutcome out;
             out.ok = ok;
             out.canceled = summaryBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = errBox->isEmpty() ? text("无法生成级联 HTML 报告。") : *errBox;
+            out.error = errBox->isEmpty() ? i18n::tr("无法生成级联 HTML 报告。") : *errBox;
             return out;
         },
         [self, path, summaryBox, setRunning](const comparetask::AsyncTaskOutcome& out) {
@@ -499,13 +500,13 @@ void FolderSessionCodec::promptExportCascadeHtml(
             }
             if (setRunning) setRunning(false);
             if (out.canceled) {
-                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(text("生成级联 HTML 报告已取消。"));
+                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(i18n::tr("生成级联 HTML 报告已取消。"));
             } else if (!out.ok) {
-                QMessageBox::warning(self->ui_.hostWidget, text("导出失败"), out.error);
+                QMessageBox::warning(self->ui_.hostWidget, i18n::tr("导出失败"), out.error);
                 if (self->ui_.statusLabel) self->ui_.statusLabel->setText(out.error);
             } else if (self->ui_.statusLabel) {
                 self->ui_.statusLabel->setText(
-                    text("已导出级联 HTML 报告（内嵌 %1 个文本文件差异）：%2")
+                    i18n::tr("已导出级联 HTML 报告（内嵌 %1 个文本文件差异）：%2")
                         .arg(summaryBox->embeddedFileDiffs)
                         .arg(QDir::toNativeSeparators(path)));
             }
@@ -523,15 +524,15 @@ void FolderSessionCodec::promptExportFolderPatch(
 {
     if (isBusy || entries.isEmpty()) return;
     const QString path = QFileDialog::getSaveFileName(
-        ui_.hostWidget, text("导出多文件差异补丁 (.patch)"),
-        text("folder-changes.patch"), text("补丁文件 (*.patch *.diff)"));
+        ui_.hostWidget, i18n::tr("导出多文件差异补丁 (.patch)"),
+        i18n::tr("folder-changes.patch"), i18n::tr("补丁文件 (*.patch *.diff)"));
     if (path.isEmpty()) return;
 
     const QVector<foldercompare::FolderEntry> filtered = filteredEntries(entries, model);
     auto summaryBox = std::make_shared<foldercompare::FolderPatchSummary>();
     auto errBox = std::make_shared<QString>();
     if (ui_.progressBar) ui_.progressBar->setRange(0, 0);
-    if (ui_.statusLabel) ui_.statusLabel->setText(text("正在生成文件夹多文件差异补丁..."));
+    if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("正在生成文件夹多文件差异补丁..."));
     QPointer<FolderSessionCodec> self(this);
     snapshotTaskHost_->start(
         [path, filtered, summaryBox, errBox](
@@ -544,7 +545,7 @@ void FolderSessionCodec::promptExportFolderPatch(
             comparetask::AsyncTaskOutcome out;
             out.ok = ok;
             out.canceled = summaryBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = errBox->isEmpty() ? text("无法生成多文件差异补丁。") : *errBox;
+            out.error = errBox->isEmpty() ? i18n::tr("无法生成多文件差异补丁。") : *errBox;
             return out;
         },
         [self, path, summaryBox, setRunning](const comparetask::AsyncTaskOutcome& out) {
@@ -555,13 +556,13 @@ void FolderSessionCodec::promptExportFolderPatch(
             }
             if (setRunning) setRunning(false);
             if (out.canceled) {
-                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(text("导出多文件补丁已取消。"));
+                if (self->ui_.statusLabel) self->ui_.statusLabel->setText(i18n::tr("导出多文件补丁已取消。"));
             } else if (!out.ok) {
-                QMessageBox::warning(self->ui_.hostWidget, text("导出补丁失败"), out.error);
+                QMessageBox::warning(self->ui_.hostWidget, i18n::tr("导出补丁失败"), out.error);
                 if (self->ui_.statusLabel) self->ui_.statusLabel->setText(out.error);
             } else if (self->ui_.statusLabel) {
                 self->ui_.statusLabel->setText(
-                    text("已导出多文件补丁（包含 %1 个文本文件，跳过 %2 个二进制/大文件）：%3")
+                    i18n::tr("已导出多文件补丁（包含 %1 个文本文件，跳过 %2 个二进制/大文件）：%3")
                         .arg(summaryBox->patchedFiles)
                         .arg(summaryBox->skippedBinaryFiles + summaryBox->skippedLargeFiles)
                         .arg(QDir::toNativeSeparators(path)));

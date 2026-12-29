@@ -1,6 +1,7 @@
 #include "tablefixedwidth.h"
 
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QRegularExpression>
@@ -10,10 +11,6 @@ namespace tablecompare {
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool isWhitespaceRune(QChar ch)
 {
@@ -36,14 +33,14 @@ QVector<int> parseFixedWidthsSpec(const QString& spec, QString* error)
         const int w = part.toInt(&ok);
         if (!ok || w <= 0 || w > 4096) {
             if (error) {
-                *error = text("固定列宽参数无效（需为 1–4096 的正整数，以逗号分隔）：") + part;
+                *error = i18n::tr("固定列宽参数无效（需为 1–4096 的正整数，以逗号分隔）：") + part;
             }
             return {};
         }
         widths.append(w);
         if (widths.size() > 512) {
             if (error) {
-                *error = text("固定列宽最多支持 512 列。");
+                *error = i18n::tr("固定列宽最多支持 512 列。");
             }
             return {};
         }

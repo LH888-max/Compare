@@ -1,0 +1,48 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">Overview</a> · <a href="#rules">Automatic Merge Rules &amp; ReadError Safety</a> · <a href="#conflict_resolve">Resolving Conflicts</a></p>
+
+<a name="overview"></a>
+<h2>3-Way Folder Merge Overview</h2>
+<p><b>3-Way Folder Merge</b> combines two independent sets of directory changes made from a shared ancestor version into a single output directory. Each session uses four folder paths:</p>
+<ul>
+<li><b>Left:</b> The first modified directory (for example, your current working tree).</li>
+<li><b>Base:</b> The common ancestor directory before the two sides diverged.</li>
+<li><b>Right:</b> The second modified directory (for example, a collaborator's or release branch).</li>
+<li><b>Output:</b> The target directory where merged results are written, keeping your original Base untouched.</li>
+</ul>
+
+<a name="rules"></a>
+<h2>Automatic Merge Rules &amp; ReadError Safety</h2>
+<p>Comparing Left and Right against the common <b>Base</b> lets Folder Merge distinguish clean single-sided changes from true two-sided conflicts automatically:</p>
+<table cellpadding="6" cellspacing="0" width="100%">
+<tr><th>Left vs. Base</th><th>Right vs. Base</th><th>Merge Outcome</th></tr>
+<tr><td>Added / Modified / Deleted</td><td>Unchanged</td><td><b>Auto-take Left</b> — Clean single-sided change applied to Output</td></tr>
+<tr><td>Unchanged</td><td>Added / Modified / Deleted</td><td><b>Auto-take Right</b> — Clean single-sided change applied to Output</td></tr>
+<tr><td>Identical change to Right</td><td>Identical change to Left</td><td><b>Converged</b> — Both sides made the same edit; no conflict</td></tr>
+<tr><td>Modified or Deleted</td><td>Differently Modified or Kept</td><td><b>Conflict</b> — Flagged for manual review or 3-way text merge</td></tr>
+<tr><td>Access denied or unreadable folder</td><td>Any</td><td><b><code>ReadError</code></b> — Flagged as an error; never treated as deleted</td></tr>
+</table>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Strict <code>ReadError</code> Protection:</b> If a subfolder cannot be enumerated due to access-denied permissions, locked handles, or I/O errors, Compare flags it as <code>ReadError</code> and refuses to assume the directory was deleted—preventing silent data loss during merges.
+</td></tr></table>
+
+<a name="conflict_resolve"></a>
+<h2>Resolving Conflicts &amp; Live Status Sync</h2>
+<p>When conflicts remain after the automatic analysis, resolve them directly from the folder merge table:</p>
+<ol>
+<li>Filter the table to show only <b>Conflicts</b> so you can work through clashes systematically.</li>
+<li>For binary assets or whole-file decisions, right-click the entry and choose <b>Take Left</b>, <b>Take Right</b>, or <b>Keep Base</b>.</li>
+<li>For conflicting text or source files, simply <b>double-click the conflict row</b> to launch <a href="topic://text_merge">3-Way Text Merge</a> preloaded with the Left, Base, Right, and Output paths.</li>
+<li>After resolving the text conflicts and pressing <code>Ctrl+S</code> to save, Folder Merge <b>automatically updates that row's merge status</b> in the table without requiring a full rescan.</li>
+<li>Once all conflicts are resolved, click <b>Execute Merge</b> to write the finalized tree safely to the Output directory.</li>
+</ol>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://text_merge">3-Way Text Merge</a> — Resolve line-level and structured file conflicts</li>
+<li><a href="topic://folder_compare">Folder Compare</a> — Two-way directory comparison and manual file operations</li>
+<li><a href="topic://folder_sync">Folder Sync</a> — Automated directory mirroring and two-way synchronization</li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a> — Understand conflict, auto-merged, and error indicators</li>
+</ul>
+</div>

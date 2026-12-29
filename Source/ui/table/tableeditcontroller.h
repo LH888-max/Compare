@@ -62,7 +62,8 @@ public:
                                const std::function<void(bool ok, const QString& err, bool dstRight,
                                                         const atomicwriter::FileSnapshot& snap,
                                                         quint64 dstRow, int dstPhysCol)>& onDone,
-                               QString* immediateErrorOut);
+                               QString* immediateErrorOut,
+                               quint64 dstInsertRow1Based = 0);
 
     void startCopyGridRowTask(comparetask::AsyncTaskHost* taskHost,
                               const WriteContext& ctx,
@@ -72,7 +73,17 @@ public:
                               const std::function<void(bool ok, const QString& err, bool dstRight,
                                                        const atomicwriter::FileSnapshot& snap,
                                                        quint64 dstRow)>& onDone,
-                              QString* immediateErrorOut);
+                              QString* immediateErrorOut,
+                              quint64 dstInsertRow1Based = 0);
+
+    void startDeleteGridRowTask(comparetask::AsyncTaskHost* taskHost,
+                                const WriteContext& ctx,
+                                bool rightSide,
+                                quint64 targetRow1Based,
+                                const std::function<void(bool ok, const QString& err, bool dstRight,
+                                                         const atomicwriter::FileSnapshot& snap,
+                                                         quint64 deletedRow)>& onDone,
+                                QString* immediateErrorOut);
 
     void startWriteSideCellsTask(comparetask::AsyncTaskHost* taskHost,
                                  const WriteContext& ctx,

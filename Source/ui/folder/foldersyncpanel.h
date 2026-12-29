@@ -13,6 +13,7 @@
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QTreeView;
 class FolderSyncDecisionModel;
@@ -59,6 +60,8 @@ private slots:
 
 private:
     void applyConflictOverride(foldersync::SyncAction action);
+    void setVisibleRowsChecked(bool checked);
+    void applyFilterControls();
     void applyBuiltPreview(const foldersync::OperationPlan& plan,
                            const folderoperation::Plan& preparedPlan,
                            bool preparedOk,
@@ -69,6 +72,11 @@ private:
     QPushButton* acceptButton_ = nullptr;
     QPushButton* cancelPreviewButton_ = nullptr;
     QPushButton* syncNowButton_ = nullptr;
+    QWidget* filterBar_ = nullptr;
+    QComboBox* filterCombo_ = nullptr;
+    QLineEdit* searchEdit_ = nullptr;
+    QPushButton* checkAllBtn_ = nullptr;
+    QPushButton* uncheckAllBtn_ = nullptr;
     QTreeView* decisionTree_ = nullptr;
     FolderSyncDecisionModel* decisionModel_ = nullptr;
     QWidget* conflictBar_ = nullptr;

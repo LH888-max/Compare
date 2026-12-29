@@ -1,5 +1,7 @@
 #include "textmerger_resolve.h"
+#include "textmerger_internal.h"
 #include "linediff.h"
+#include "i18n.h"
 
 #include <QHash>
 
@@ -14,10 +16,6 @@ constexpr int kMaxIntraLineBytes = 4096;
 constexpr int kMaxIntraLineTokens = 1024;
 constexpr int kMaxMultiLineIntraBatch = 16;
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QByteArray stripEol(const QByteArray& line)
 {
@@ -57,22 +55,12 @@ QByteArray normalizeLineForCompare(const QByteArray& raw,
                                    textlexer::Language language,
                                    textlexer::LexState* lexState = nullptr)
 {
-    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments
+        && options.ignorePatterns.isEmpty() && options.replacementRules.isEmpty()) {
         return raw;
     }
-    QByteArray body = stripEol(raw);
-    if (options.ignoreComments) {
-        textlexer::LexState localState = textlexer::LexState::Normal;
-        textlexer::LexState* st = lexState ? lexState : &localState;
-        body = textlexer::stripComments(language, QString::fromUtf8(body), st).toUtf8();
-    }
-    if (options.ignoreWhitespace) {
-        body = QString::fromUtf8(body).simplified().toUtf8();
-    }
-    if (options.ignoreCase) {
-        body = QString::fromUtf8(body).toCaseFolded().toUtf8();
-    }
-    return body;
+    textlexer::LexState localState = textlexer::LexState::Normal;
+    return normalizeMergeLine(raw, options, language, lexState ? lexState : &localState);
 }
 
 bool linesEquivalent(const QByteArray& a,
@@ -81,7 +69,8 @@ bool linesEquivalent(const QByteArray& a,
                      textlexer::Language language)
 {
     if (a == b) return true;
-    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments
+        && options.ignorePatterns.isEmpty() && options.replacementRules.isEmpty()) {
         return false;
     }
     return normalizeLineForCompare(a, options, language)
@@ -391,14 +380,14 @@ void resolveLeafSlice(const QVector<QByteArray>& baseLines, int b0, int bCount,
             out->append(makeSubHunk(SectionSource::AutoMerged,
                                     baseLines, b0, bCount, leftLines, l0, lCount, rightLines, r0, rCount,
                                     joinSlice(rightLines, r0, rCount),
-                                    text("保留实质改动（右侧）")));
+                                    i18n::tr("保留实质改动（右侧）")));
             return;
         }
         if (rWs == bWs && lWs != bWs) {
             out->append(makeSubHunk(SectionSource::AutoMerged,
                                     baseLines, b0, bCount, leftLines, l0, lCount, rightLines, r0, rCount,
                                     joinSlice(leftLines, l0, lCount),
-                                    text("保留实质改动（左侧）")));
+                                    i18n::tr("保留实质改动（左侧）")));
             return;
         }
     }
@@ -430,7 +419,7 @@ void resolveLeafSlice(const QVector<QByteArray>& baseLines, int b0, int bCount,
             if (tryIntraLineMerge(bl, ll, rl, lineEnding, &mergedLine)) {
                 out->append(makeSubHunk(SectionSource::AutoMerged,
                                         baseLines, b0 + k, 1, leftLines, l0 + k, 1, rightLines, r0 + k, 1,
-                                        mergedLine, text("行内非重叠词级自动合并")));
+                                        mergedLine, i18n::tr("行内非重叠词级自动合并")));
             } else {
                 out->append(makeSubHunk(SectionSource::Conflict,
                                         baseLines, b0 + k, 1, leftLines, l0 + k, 1, rightLines, r0 + k, 1,

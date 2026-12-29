@@ -14,6 +14,7 @@ class QLabel;
 class QPushButton;
 class QStackedWidget;
 class QTabBar;
+class QToolButton;
 class QWidget;
 
 // Apple-style tabbed session rules dialog replacing multi-row inline drawers.
@@ -72,6 +73,7 @@ private:
 
     QTabBar* tabBar_ = nullptr;
     QStackedWidget* stack_ = nullptr;
+    QToolButton* helpButton_ = nullptr;
     QPushButton* resetButton_ = nullptr;
     QComboBox* applyScopeCombo_ = nullptr;
     QPushButton* cancelButton_ = nullptr;

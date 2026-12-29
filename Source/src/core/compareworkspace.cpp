@@ -1,6 +1,7 @@
 #include "compareworkspace.h"
 #include "workflowid.h"
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -21,10 +22,6 @@ const int kStateStringMax = 32768;
 const int kStateItemsMax = 4096;
 const double kMaxStateNumericAbs = 9007199254740991.0; // IEEE-754 max safe integer (supports epoch ms & >1 TiB sizes)
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool readInteger(const QJsonObject& object,
                  const QString& key,
@@ -36,7 +33,7 @@ bool readInteger(const QJsonObject& object,
     const QJsonValue jsonValue = object.value(key);
     if (!jsonValue.isDouble()) {
         if (error) {
-            *error = text("工作区窗口字段无效：") + key;
+            *error = i18n::tr("工作区窗口字段无效：") + key;
         }
         return false;
     }
@@ -44,7 +41,7 @@ bool readInteger(const QJsonObject& object,
     if (!std::isfinite(number) || std::floor(number) != number
         || number < minimum || number > maximum) {
         if (error) {
-            *error = text("工作区窗口字段超出有效范围：") + key;
+            *error = i18n::tr("工作区窗口字段超出有效范围：") + key;
         }
         return false;
     }
@@ -108,14 +105,14 @@ bool validState(const QJsonObject& state, QString* error)
 {
     if (state.size() > kMaximumStateFields) {
         if (error) {
-            *error = text("工作区页面状态字段过多。");
+            *error = i18n::tr("工作区页面状态字段过多。");
         }
         return false;
     }
     for (auto it = state.constBegin(); it != state.constEnd(); ++it) {
         if (it.key().isEmpty() || it.key().size() > 64 || !validStateValue(it.value())) {
             if (error) {
-                *error = text("工作区页面状态字段无效：") + it.key();
+                *error = i18n::tr("工作区页面状态字段无效：") + it.key();
             }
             return false;
         }
@@ -176,19 +173,19 @@ bool validateWorkspaceEntry(const WorkspaceEntry& entry, QString* error)
 {
     if (!validSessionId(entry.sessionId)) {
         if (error) {
-            *error = text("工作区会话标识无效：") + entry.sessionId;
+            *error = i18n::tr("工作区会话标识无效：") + entry.sessionId;
         }
         return false;
     }
     if (!supportsWorkspace(entry.workflowId)) {
         if (error) {
-            *error = text("工作区包含不支持的工作流：") + entry.workflowId;
+            *error = i18n::tr("工作区包含不支持的工作流：") + entry.workflowId;
         }
         return false;
     }
     if (entry.title.trimmed().isEmpty() || entry.title.size() > 128) {
         if (error) {
-            *error = text("工作区页面标题无效：") + entry.workflowId;
+            *error = i18n::tr("工作区页面标题无效：") + entry.workflowId;
         }
         return false;
     }
@@ -202,13 +199,13 @@ bool validateCompareWorkspace(const CompareWorkspace& workspace, QString* error)
         || workspace.windowWidth < 760 || workspace.windowWidth > 16384
         || workspace.windowHeight < 520 || workspace.windowHeight > 16384) {
         if (error) {
-            *error = text("工作区窗口位置或尺寸超出有效范围。");
+            *error = i18n::tr("工作区窗口位置或尺寸超出有效范围。");
         }
         return false;
     }
     if (workspace.entries.size() > kMaximumWorkspaceSessions) {
         if (error) {
-            *error = text("工作区会话数量超过 64 个安全上限。");
+            *error = i18n::tr("工作区会话数量超过 64 个安全上限。");
         }
         return false;
     }
@@ -220,7 +217,7 @@ bool validateCompareWorkspace(const CompareWorkspace& workspace, QString* error)
         }
         if (sessionIds.contains(entry.sessionId)) {
             if (error) {
-                *error = text("工作区包含重复会话标识：") + entry.sessionId;
+                *error = i18n::tr("工作区包含重复会话标识：") + entry.sessionId;
             }
             return false;
         }
@@ -230,7 +227,7 @@ bool validateCompareWorkspace(const CompareWorkspace& workspace, QString* error)
     if (workspace.activeSessionId != QLatin1String("workbench")
         && !sessionIds.contains(workspace.activeSessionId)) {
         if (error) {
-            *error = text("工作区活动会话不存在：") + workspace.activeSessionId;
+            *error = i18n::tr("工作区活动会话不存在：") + workspace.activeSessionId;
         }
         return false;
     }
@@ -243,7 +240,7 @@ bool serializeCompareWorkspace(const CompareWorkspace& workspace,
 {
     if (!jsonOut) {
         if (error) {
-            *error = text("工作区输出缓冲区无效。");
+            *error = i18n::tr("工作区输出缓冲区无效。");
         }
         return false;
     }
@@ -286,13 +283,13 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
 {
     if (!workspace) {
         if (error) {
-            *error = text("工作区输出参数无效。");
+            *error = i18n::tr("工作区输出参数无效。");
         }
         return false;
     }
     if (raw.isEmpty() || raw.size() > kMaximumWorkspaceBytes) {
         if (error) {
-            *error = text("工作区内容为空或超过 2 MiB 安全上限。");
+            *error = i18n::tr("工作区内容为空或超过 2 MiB 安全上限。");
         }
         return false;
     }
@@ -301,7 +298,7 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
     const QJsonDocument document = QJsonDocument::fromJson(raw, &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
         if (error) {
-            *error = text("工作区文件不是有效 JSON：") + parseError.errorString();
+            *error = i18n::tr("工作区文件不是有效 JSON：") + parseError.errorString();
         }
         return false;
     }
@@ -312,7 +309,7 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
             != QString::fromLatin1(kWorkspaceFormat)
         || version != kWorkspaceVersion) {
         if (error) {
-            *error = text("不支持的工作区格式或版本。");
+            *error = i18n::tr("不支持的工作区格式或版本。");
         }
         return false;
     }
@@ -320,7 +317,7 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
         || !root.value(QStringLiteral("activeSessionId")).isString()
         || !root.value(QStringLiteral("workflows")).isArray()) {
         if (error) {
-            *error = text("工作区根字段缺失或类型无效。");
+            *error = i18n::tr("工作区根字段缺失或类型无效。");
         }
         return false;
     }
@@ -336,7 +333,7 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
         || !readInteger(window, QStringLiteral("height"), 520, 16384,
                         &loaded.windowHeight, error)
         || !window.value(QStringLiteral("maximized")).isBool()) {
-        if (error) *error = text("工作区窗口字段无效或超出有效范围。");
+        if (error) *error = i18n::tr("工作区窗口字段无效或超出有效范围。");
         return false;
     }
     loaded.maximized = window.value(QStringLiteral("maximized")).toBool();
@@ -346,7 +343,7 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
     for (const QJsonValue& value : entries) {
         if (!value.isObject()) {
             if (error) {
-                *error = text("工作区页面条目不是对象。");
+                *error = i18n::tr("工作区页面条目不是对象。");
             }
             return false;
         }
@@ -357,7 +354,7 @@ bool deserializeCompareWorkspace(const QByteArray& raw,
             || !jsonEntry.value(QStringLiteral("state")).isObject()
             || !jsonEntry.value(QStringLiteral("locked")).isBool()) {
             if (error) {
-                *error = text("工作区页面条目字段缺失或类型无效。");
+                *error = i18n::tr("工作区页面条目字段缺失或类型无效。");
             }
             return false;
         }
@@ -394,7 +391,7 @@ bool loadCompareWorkspace(const QString& path,
 {
     if (!workspace) {
         if (error) {
-            *error = text("工作区输出参数无效。");
+            *error = i18n::tr("工作区输出参数无效。");
         }
         return false;
     }
@@ -403,7 +400,7 @@ bool loadCompareWorkspace(const QString& path,
     if (!info.exists() || !info.isFile() || info.size() < 0
         || info.size() > kMaximumWorkspaceBytes) {
         if (error) {
-            *error = text("工作区文件不存在或超过 2 MiB 安全上限。");
+            *error = i18n::tr("工作区文件不存在或超过 2 MiB 安全上限。");
         }
         return false;
     }
@@ -412,7 +409,7 @@ bool loadCompareWorkspace(const QString& path,
     QString readErr;
     if (!atomicwriter::readBoundedFile(path, kMaximumWorkspaceBytes, &raw, &readErr)) {
         if (error) {
-            *error = text("无法读取工作区文件：") + readErr;
+            *error = i18n::tr("无法读取工作区文件：") + readErr;
         }
         return false;
     }

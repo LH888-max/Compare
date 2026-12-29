@@ -22,6 +22,7 @@
 #include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -59,17 +60,12 @@
 #include <algorithm>
 #include <climits>
 
-namespace {
-inline QString text(const char* value) { return QString::fromUtf8(value); }
-}
-
-
 void TextComparePage::requestCancel()
 {
     if (virtualView_) virtualView_->cancelStreamingFind();
     if (alignController_) alignController_->cancelAsyncRecompare();
     taskRunner_->requestCancel();
-    if (isComparisonRunning()) { acts_.cancel->setEnabled(false); statusLabel_->setText(text("正在取消文本比较...")); }
+    if (isComparisonRunning()) { acts_.cancel->setEnabled(false); statusLabel_->setText(i18n::tr("正在取消文本比较...")); }
 }
 
 textcompare::TextCompareOptions TextComparePage::currentOptions() const
@@ -99,7 +95,7 @@ textcompare::TextCompareOptions TextComparePage::currentOptions() const
 }
 
 void TextComparePage::applyPreferences() { workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->scheduleThemeRehighlight(); if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_); if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); } if (overview_) overview_->update(); if (gutter_) gutter_->update(); }
-bool TextComparePage::rejectBusyDrop() { if (!isComparisonRunning()) return false; setDropStatus(text("文本比较正在运行，暂不能替换输入；请等待当前比较结束。")); return true; }
+bool TextComparePage::rejectBusyDrop() { if (!isComparisonRunning()) return false; setDropStatus(i18n::tr("文本比较正在运行，暂不能替换输入；请等待当前比较结束。")); return true; }
 bool TextComparePage::handleDropPaths(const QStringList& paths, QWidget* target, const QPointF& position, std::optional<bool> forcedSide)
 {
     if (rejectBusyDrop() || paths.isEmpty()) return true;
@@ -127,11 +123,11 @@ void TextComparePage::startCompare()
             || !pathText(rightEdit_).trimmed().isEmpty();
         if (!edit_->hasInlineChanges() && hasBoundPaths) leaveInline();
         else { runInlineRecompare(false, false, true); return; }
-    } else if (hasUnsavedChanges() && !confirmDiscardInlineEdits(text("重新比较"))) {
+    } else if (hasUnsavedChanges() && !confirmDiscardInlineEdits(i18n::tr("重新比较"))) {
         return;
     }
     const QString lp = pathText(leftEdit_).trimmed(), rp = pathText(rightEdit_).trimmed();
-    if (lp.isEmpty() || rp.isEmpty()) { statusLabel_->setText(text("请选择左右两个文本文件后再开始比较。")); return; }
+    if (lp.isEmpty() || rp.isEmpty()) { statusLabel_->setText(i18n::tr("请选择左右两个文本文件后再开始比较。")); return; }
     edit_->maybeClearAlignForCompare(); syncAlign(); rememberCurrentPaths();
     const auto opts = currentOptions();
     advancedButton_->setChecked(false);
@@ -156,15 +152,15 @@ void TextComparePage::startCompare()
     if (!sameFiles) {
         showDifferencePreview(-1);
     }
-    progressBar_->setValue(0); statusIconLabel_->hide(); statusLabel_->setText(text("正在流式比较文本..."));
-    differencePositionLabel_->setText(text("正在比较"));
-    comparisonStateLabel_->setText(text("扫描中")); editModeLabel_->setText(text("只读")); loadTimeLabel_->setText(text("用时 0.0 秒"));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
+    progressBar_->setValue(0); statusIconLabel_->hide(); statusLabel_->setText(i18n::tr("正在流式比较文本..."));
+    differencePositionLabel_->setText(i18n::tr("正在比较"));
+    comparisonStateLabel_->setText(i18n::tr("扫描中")); editModeLabel_->setText(i18n::tr("只读")); loadTimeLabel_->setText(i18n::tr("用时 0.0 秒"));
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), false);
     setRunning(true);
     taskRunner_->startCompare(lp, rp, opts, edit_->encodingOverride(false), edit_->encodingOverride(true));
 }
 
-void TextComparePage::comparisonFailed(const QString& err) { visual_->updateTaskStopped(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, false, err, taskRunner_->elapsedSeconds()); differencePositionLabel_->setText(text("比较失败")); workflowux::setRetryState(startButton_, text("重新比较"), true); }
+void TextComparePage::comparisonFailed(const QString& err) { visual_->updateTaskStopped(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, false, err, taskRunner_->elapsedSeconds()); differencePositionLabel_->setText(i18n::tr("比较失败")); workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true); }
 void TextComparePage::handleTaskState(const QString& tid, const QString& sid, quint64 g, comparetask::TaskState st) { taskRunner_->handleTaskState(tid, sid, g, st); }
 void TextComparePage::handleTaskProgress(const QString& tid, const QString& sid, quint64 g, const textcompare::TextProgress& p) { taskRunner_->handleTaskProgress(tid, sid, g, p); }
 void TextComparePage::handleTaskResult(const texttask::TextTaskResult& result) { taskRunner_->handleTaskResult(result); }
@@ -217,7 +213,7 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
         textsessioncodec::differenceSectionCount(differences_, differenceBlockA_, differenceBlockB_),
         diffFound, diffs, taskRunner_->elapsedSeconds(), autoLive, notice);
     if (useVirtualLarge) {
-        editModeLabel_->setText(text("虚拟补丁编辑"));
+        editModeLabel_->setText(i18n::tr("虚拟补丁编辑"));
     }
 }
 
@@ -341,13 +337,13 @@ void TextComparePage::showDifferencePreview(int row, bool moveCursor)
             leftPreview_->setExtraSelections(edit_->inlineEditing() ? alignController_->placeholderSelections(false, dark) : QList<QTextEdit::ExtraSelection>());
             rightPreview_->setExtraSelections(edit_->inlineEditing() ? alignController_->placeholderSelections(true, dark) : QList<QTextEdit::ExtraSelection>());
         }
-        differencePositionLabel_->setText(!comparisonAvailable_ ? (isComparisonRunning() ? text("正在比较") : text("尚未比较")) : (differences_.isEmpty() ? text("没有差异") : text("请选择差异")));
+        differencePositionLabel_->setText(!comparisonAvailable_ ? (isComparisonRunning() ? i18n::tr("正在比较") : i18n::tr("尚未比较")) : (differences_.isEmpty() ? i18n::tr("没有差异") : i18n::tr("请选择差异")));
         differenceDetailLabel_->hide(); setLineDetails(-1); overview_->setSelectedIndex(-1); gutter_->setCurrentRow(-1); updateCopyActions(); return;
     }
     if (currentDifference_ != row) visual_->setCurrentInlineIndex(0);
     currentDifference_ = row;
     const auto& d = differences_.at(row);
-    differencePositionLabel_->setText(text("差异 %1 / %2 · A 行 %3 · B 行 %4").arg(row + 1).arg(differences_.size()).arg(textsessioncodec::lineText(d.lineA), textsessioncodec::lineText(d.lineB)));
+    differencePositionLabel_->setText(i18n::tr("差异 %1 / %2 · A 行 %3 · B 行 %4").arg(row + 1).arg(differences_.size()).arg(textsessioncodec::lineText(d.lineA), textsessioncodec::lineText(d.lineB)));
     overview_->setSelectedIndex(row); gutter_->setCurrentRow(row); setLineDetails(row);
     if (virtualActive) {
         virtualView_->showDifference(row);
@@ -454,7 +450,7 @@ bool TextComparePage::addUnimportantLiteralRule(const QString& literal, bool tri
     const QString clipped = literal.size() > 28
         ? literal.left(28) + QString(QChar(0x2026))
         : literal;
-    const QString msg = text("已将“%1”标为不重要差异（可在规则中随时移除）").arg(clipped);
+    const QString msg = i18n::tr("已将“%1”标为不重要差异（可在规则中随时移除）").arg(clipped);
     statusLabel_->setText(msg);
     ToastWidget::showToast(this, msg);
     if (triggerRecompare) recompareIfReady();
@@ -479,7 +475,7 @@ void TextComparePage::populateEditorContextMenu(TextPreviewEdit* editor, QMenu* 
     const bool validSel = !sel.isEmpty() && !sel.contains(QChar(0x2029)) && sel.size() <= 200;
     textcomparewidgets::populateEditorContextMenu(this, menu, isR, blk, canCopy, isR ? differenceBlockB_ : differenceBlockA_, differences_, acts_.alignWith, acts_.isolateLines,
         [this, isR](int i) { showDifferencePreview(i, false); applyCurrentSectionCopy(!isR); },
-        [this](quint64 pl, bool tr) { if (previewFilter_ != 0) applyPreviewFilter(0); TextPreviewEdit* d = tr ? rightPreview_ : leftPreview_; if (const int tb = d ? d->blockForSourceLine(pl) : -1; tb >= 0) { d->setTextCursor(QTextCursor(d->document()->findBlockByNumber(tb))); d->centerCursor(); statusLabel_->setText(text("已跳转到移动配对行：第 %1 行。").arg(pl)); } },
+        [this](quint64 pl, bool tr) { if (previewFilter_ != 0) applyPreviewFilter(0); TextPreviewEdit* d = tr ? rightPreview_ : leftPreview_; if (const int tb = d ? d->blockForSourceLine(pl) : -1; tb >= 0) { d->setTextCursor(QTextCursor(d->document()->findBlockByNumber(tb))); d->centerCursor(); statusLabel_->setText(i18n::tr("已跳转到移动配对行：第 %1 行。").arg(pl)); } },
         [this](bool rep) { edit_->showFindBar(rep); },
         [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
         validSel ? sel : QString(),

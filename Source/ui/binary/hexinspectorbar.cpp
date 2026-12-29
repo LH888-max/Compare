@@ -1,6 +1,7 @@
 #include "hexinspectorbar.h"
 #include "apptheme.h"
 #include "hexviewwidget.h"
+#include "i18n.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -8,12 +9,6 @@
 #include <QToolButton>
 #include <cstring>
 
-namespace {
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
-} // namespace
 
 HexInspectorBar::HexInspectorBar(QWidget* parent)
     : QFrame(parent)
@@ -25,14 +20,14 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     layout->setContentsMargins(10, 4, 10, 4);
     layout->setSpacing(8);
 
-    auto* title = new QLabel(text("数据解析"), this);
+    auto* title = new QLabel(i18n::tr("数据解析"), this);
     title->setProperty("paneHeader", true);
 
     endianButton_ = new QToolButton(this);
     endianButton_->setObjectName(QStringLiteral("hexInspectorEndianButton"));
     endianButton_->setProperty("compactAction", true);
     endianButton_->setText(QStringLiteral("LE"));
-    endianButton_->setToolTip(text("切换小端 (LE) / 大端 (BE) 字节序"));
+    endianButton_->setToolTip(i18n::tr("切换小端 (LE) / 大端 (BE) 字节序"));
     endianButton_->setAutoRaise(true);
     connect(endianButton_, &QToolButton::clicked, this, [this]() {
         bigEndian_ = !bigEndian_;
@@ -43,7 +38,7 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     });
 
     valuesLabel_ = new QLabel(
-        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"), this);
+        i18n::tr("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"), this);
     valuesLabel_->setObjectName(QStringLiteral("hexInspectorValues"));
     valuesLabel_->setFont(apptheme::monoFont(8));
     valuesLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -59,7 +54,7 @@ void HexInspectorBar::reset()
 {
     lastSource_.clear();
     valuesLabel_->setText(
-        text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"));
+        i18n::tr("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"));
 }
 
 void HexInspectorBar::applyPreferences()
@@ -73,14 +68,14 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
     lastRightSide_ = isRightSide;
     if (!source || !source->hasSelection()) {
         valuesLabel_->setText(
-            text("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"));
+            i18n::tr("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"));
         return;
     }
     const quint64 pos = source->selectionStart();
     const quint64 selLen = source->selectionLength();
     const QByteArray raw = source->readBytesAt(pos, 16);
     if (raw.isEmpty()) {
-        valuesLabel_->setText(text("当前位置无可读字节"));
+        valuesLabel_->setText(i18n::tr("当前位置无可读字节"));
         return;
     }
 
@@ -111,7 +106,7 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
     parts << QStringLiteral("%1 0x%2%3")
                  .arg(isRightSide ? QStringLiteral("B") : QStringLiteral("A"),
                       source->offsetText(pos),
-                      selLen > 1 ? text(" [%1B]").arg(selLen) : QString());
+                      selLen > 1 ? i18n::tr(" [%1B]").arg(selLen) : QString());
     parts << QStringLiteral("i8:%1 u8:%2").arg(i8).arg(u8);
     if (raw.size() >= 2) {
         const quint16 u16 = readU16(p);
@@ -142,13 +137,13 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
         const QString hex = QStringLiteral("U+%1")
             .arg(static_cast<quint32>(cp), cp > 0xFFFF ? 5 : 4, 16, QLatin1Char('0')).toUpper();
         if (cp < 0x20 || cp == 0x7F) {
-            return QStringLiteral("<控制>(%1)").arg(hex);
+            return i18n::tr("<控制>(%1)").arg(hex);
         }
         return QStringLiteral("'%1'(%2)").arg(QString::fromUcs4(&cp, 1), hex);
     };
 
     // Strict RFC 3629 UTF-8 decode at current byte
-    QString utf8Text = text("无效");
+    QString utf8Text = i18n::tr("无效");
     {
         char32_t cp = 0;
         bool valid = false;
@@ -182,7 +177,7 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
 
     // UTF-16LE / UTF-16BE decode respecting endian toggle
     if (raw.size() >= 2) {
-        QString utf16Text = text("无效");
+        QString utf16Text = i18n::tr("无效");
         const quint16 u0 = readU16(p);
         if (u0 < 0xD800 || u0 > 0xDFFF) {
             utf16Text = formatCodePoint(static_cast<char32_t>(u0));

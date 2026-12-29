@@ -3,6 +3,7 @@
 #include "folderpaireval.h"
 #include "folderpathfilter.h"
 #include "folderscancache.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -123,13 +124,13 @@ FolderCompareResult::FolderCompareResult()
 QString statusName(EntryStatus status)
 {
     switch (status) {
-    case Equal: return QStringLiteral("相同");
-    case Different: return QStringLiteral("不同");
-    case LeftOnly: return QStringLiteral("仅左侧");
-    case RightOnly: return QStringLiteral("仅右侧");
-    case ReadError: return QStringLiteral("读取错误");
-    case LeftNewer: return QStringLiteral("左侧较新");
-    case RightNewer: return QStringLiteral("右侧较新");
+    case Equal: return i18n::tr("相同");
+    case Different: return i18n::tr("不同");
+    case LeftOnly: return i18n::tr("仅左侧");
+    case RightOnly: return i18n::tr("仅右侧");
+    case ReadError: return i18n::tr("读取错误");
+    case LeftNewer: return i18n::tr("左侧较新");
+    case RightNewer: return i18n::tr("右侧较新");
     }
     return QString();
 }
@@ -147,11 +148,11 @@ QString formatAttributes(quint32 attributes)
 QString linkKindName(LinkKind kind)
 {
     switch (kind) {
-    case LinkKind::None: return QStringLiteral("普通文件");
-    case LinkKind::FileSymlink: return QStringLiteral("文件符号链接");
-    case LinkKind::DirectorySymlink: return QStringLiteral("目录符号链接");
-    case LinkKind::DirectoryJunction: return QStringLiteral("目录联接");
-    case LinkKind::HardLink: return QStringLiteral("硬链接");
+    case LinkKind::None: return i18n::tr("普通文件");
+    case LinkKind::FileSymlink: return i18n::tr("文件符号链接");
+    case LinkKind::DirectorySymlink: return i18n::tr("目录符号链接");
+    case LinkKind::DirectoryJunction: return i18n::tr("目录联接");
+    case LinkKind::HardLink: return i18n::tr("硬链接");
     }
     return QString();
 }
@@ -175,17 +176,17 @@ bool matchesMetadataFilter(const FolderCompareOptions& options,
 bool touchFile(const QString& path, qint64 modifiedMs, QString* error)
 {
     if (path.isEmpty() || !QFileInfo::exists(path)) {
-        if (error) *error = QStringLiteral("文件不存在：%1").arg(path);
+        if (error) *error = i18n::tr("文件不存在：%1").arg(path);
         return false;
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) {
-        if (error) *error = QStringLiteral("无法打开文件修改时间：%1（%2）").arg(path, file.errorString());
+        if (error) *error = i18n::tr("无法打开文件修改时间：%1（%2）").arg(path, file.errorString());
         return false;
     }
     const QDateTime dt = QDateTime::fromMSecsSinceEpoch(modifiedMs, QTimeZone::UTC);
     if (!file.setFileTime(dt, QFileDevice::FileModificationTime)) {
-        if (error) *error = QStringLiteral("设置修改时间失败：%1（%2）").arg(path, file.errorString());
+        if (error) *error = i18n::tr("设置修改时间失败：%1（%2）").arg(path, file.errorString());
         return false;
     }
     file.close();
@@ -195,7 +196,7 @@ bool touchFile(const QString& path, qint64 modifiedMs, QString* error)
 bool setFileReadOnly(const QString& path, bool readOnly, QString* error)
 {
     if (path.isEmpty() || !QFileInfo::exists(path)) {
-        if (error) *error = QStringLiteral("文件不存在：%1").arg(path);
+        if (error) *error = i18n::tr("文件不存在：%1").arg(path);
         return false;
     }
     QFile file(path);
@@ -209,7 +210,7 @@ bool setFileReadOnly(const QString& path, bool readOnly, QString* error)
         perms |= (QFileDevice::WriteOwner | QFileDevice::WriteUser);
     }
     if (!file.setPermissions(perms)) {
-        if (error) *error = QStringLiteral("设置只读属性失败：%1（%2）").arg(path, file.errorString());
+        if (error) *error = i18n::tr("设置只读属性失败：%1（%2）").arg(path, file.errorString());
         return false;
     }
     return true;
@@ -229,26 +230,26 @@ FolderCompareResult compareFolders(const QString& leftRoot,
     const bool rightIsSnap = isSnapshotPath(rightRoot);
     if ((!leftIsSnap && (!leftInfo.exists() || !leftInfo.isDir()))
         || (!rightIsSnap && (!rightInfo.exists() || !rightInfo.isDir()))) {
-        result.error = QStringLiteral("左侧或右侧文件夹（或 .bfcsnap 快照）不存在。");
+        result.error = i18n::tr("左侧或右侧文件夹（或 .bfcsnap 快照）不存在。");
         return result;
     }
     if (options.blockSize <= 0) {
-        result.error = QStringLiteral("文件夹比较块大小必须大于 0。");
+        result.error = i18n::tr("文件夹比较块大小必须大于 0。");
         return result;
     }
     if (options.modifiedTimeToleranceSeconds < 0
         || options.modifiedTimeToleranceSeconds > 315360000ll) {
-        result.error = QStringLiteral("修改时间容差必须在 0 到 315360000 秒之间。");
+        result.error = i18n::tr("修改时间容差必须在 0 到 315360000 秒之间。");
         return result;
     }
     if (options.minFileSizeBytes >= 0 && options.maxFileSizeBytes >= 0
         && options.minFileSizeBytes > options.maxFileSizeBytes) {
-        result.error = QStringLiteral("文件大小过滤范围无效：最小值不能大于最大值。");
+        result.error = i18n::tr("文件大小过滤范围无效：最小值不能大于最大值。");
         return result;
     }
     if (options.minModifiedMs >= 0 && options.maxModifiedMs >= 0
         && options.minModifiedMs > options.maxModifiedMs) {
-        result.error = QStringLiteral("修改日期过滤范围无效：起始时间不能晚于结束时间。");
+        result.error = i18n::tr("修改日期过滤范围无效：起始时间不能晚于结束时间。");
         return result;
     }
     if (shouldCancel && shouldCancel()) {
@@ -518,7 +519,7 @@ FolderCompareResult compareFolders(const QString& leftRoot,
         if (entry.status == ReadError) {
             ++result.readErrorCount;
             if (result.firstReadError.isEmpty()) {
-                result.firstReadError = QStringLiteral("读取文件失败：%1（%2）")
+                result.firstReadError = i18n::tr("读取文件失败：%1（%2）")
                     .arg(entry.relativePath, entry.detail);
             }
         }

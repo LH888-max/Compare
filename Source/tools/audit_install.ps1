@@ -43,6 +43,10 @@ $executable = Join-Path $resolvedRuntime 'Compare.exe'
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
     throw "找不到 Compare.exe：$executable"
 }
+$compareCom = Join-Path $resolvedRuntime 'Compare.com'
+if (-not (Test-Path -LiteralPath $compareCom -PathType Leaf)) {
+    throw "找不到 Compare.com：$compareCom"
+}
 $shellExtDll = Join-Path $resolvedRuntime 'CompareShellExt.dll'
 if (-not (Test-Path -LiteralPath $shellExtDll -PathType Leaf)) {
     throw "找不到 CompareShellExt.dll：$shellExtDll"
@@ -100,13 +104,17 @@ function Assert-NoLocalPathLeak([string]$BinaryPath) {
     $escapedRepoLeaf = [regex]::Escape($repoLeafName)
     $escapedRepoWin = [regex]::Escape($repoRoot.Replace('/', '\'))
     $escapedRepoPosix = [regex]::Escape($repoRoot.Replace('\', '/'))
-    $patterns = @(
-        @{ Name = "repo-name($repoLeafName)"; Regex = "(?i)(?:^|[^A-Za-z0-9_])$escapedRepoLeaf(?:$|[^A-Za-z0-9_])" },
-        @{ Name = 'repo-root-win'; Regex = "(?i)$escapedRepoWin" },
-        @{ Name = 'repo-root-posix'; Regex = "(?i)$escapedRepoPosix" },
-        @{ Name = 'local-source-path'; Regex = '(?i)[A-Z]:[\\/]+(?:software|users|src|work|dev|repo|projects)[\\/][A-Za-z0-9_-][A-Za-z0-9_.\-\\/]{1,80}' },
-        @{ Name = 'absolute-pdb-path'; Regex = '(?i)[A-Z]:[\\/][^\x00\r\n"<>|]{1,200}\.pdb' }
-    )
+    $patterns = [System.Collections.Generic.List[hashtable]]::new()
+    # Skip bare product name 'Compare' when checked out under a directory named 'Compare' (e.g. GitHub Actions D:\a\Compare\Compare),
+    # while still catching full checkout roots and runner paths explicitly below.
+    if ($repoLeafName -ine 'Compare') {
+        $patterns.Add(@{ Name = "repo-name($repoLeafName)"; Regex = "(?i)(?:^|[^A-Za-z0-9_])$escapedRepoLeaf(?:$|[^A-Za-z0-9_])" })
+    }
+    $patterns.Add(@{ Name = 'repo-root-win'; Regex = "(?i)$escapedRepoWin" })
+    $patterns.Add(@{ Name = 'repo-root-posix'; Regex = "(?i)$escapedRepoPosix" })
+    $patterns.Add(@{ Name = 'github-runner-checkout'; Regex = '(?i)[A-Z]:[\\/]+a[\\/]+Compare[\\/]+Compare' })
+    $patterns.Add(@{ Name = 'local-source-path'; Regex = '(?i)[A-Z]:[\\/]+(?:software|users|src|work|dev|repo|projects)[\\/][A-Za-z0-9_-][A-Za-z0-9_.\-\\/]{1,80}' })
+    $patterns.Add(@{ Name = 'absolute-pdb-path'; Regex = '(?i)[A-Z]:[\\/][^\x00\r\n"<>|]{1,200}\.pdb' })
 
     foreach ($encPair in @(
         @{ Enc = 'ASCII'; Text = $asciiText },
@@ -151,7 +159,7 @@ foreach ($dependency in $appLocalDependencies) {
     }
 }
 
-# 2. CompareShellExt.dll direct DLL dependencies (must remain pure Win32/COM, zero Qt)
+# 2. CompareShellExt.dll & Compare.com direct DLL dependencies (must remain pure Win32, zero Qt)
 $shellExtDeps = Get-PeDirectDependencies -BinaryPath $shellExtDll
 foreach ($dep in $shellExtDeps) {
     if ($dep -match '(?i)^Qt\d') {
@@ -162,6 +170,24 @@ foreach ($dep in $shellExtDeps) {
         if (-not (Test-Path -LiteralPath $depPath -PathType Leaf)) {
             throw "运行包缺少 CompareShellExt.dll 的 app-local 直接依赖：$dep"
         }
+    }
+}
+$compareComDeps = Get-PeDirectDependencies -BinaryPath $compareCom
+foreach ($dep in $compareComDeps) {
+    if ($dep -match '(?i)^Qt\d') {
+        throw "Compare.com 违规依赖 Qt 运行库：$dep"
+    }
+    if (($dep -notin $systemDependencies) -and ($dep -notlike 'api-ms-win-crt-*.dll')) {
+        $depPath = Join-Path $resolvedRuntime $dep
+        if (-not (Test-Path -LiteralPath $depPath -PathType Leaf)) {
+            throw "运行包缺少 Compare.com 的 app-local 直接依赖：$dep"
+        }
+    }
+}
+foreach ($verTarget in @($executable, $compareCom, $shellExtDll)) {
+    $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($verTarget)
+    if ([string]::IsNullOrWhiteSpace($vi.FileVersion)) {
+        throw "缺少 PE VERSIONINFO FileVersion：$(Split-Path $verTarget -Leaf)"
     }
 }
 
@@ -216,8 +242,10 @@ foreach ($spec in $logoSpecs) {
 
 # 5. Binary hardening (GUARD_CF + CETCOMPAT) and zero local path leak
 Assert-PeHardening -BinaryPath $executable
+Assert-PeHardening -BinaryPath $compareCom
 Assert-PeHardening -BinaryPath $shellExtDll
 Assert-NoLocalPathLeak -BinaryPath $executable
+Assert-NoLocalPathLeak -BinaryPath $compareCom
 Assert-NoLocalPathLeak -BinaryPath $shellExtDll
 
 # 6. Forbidden bloated runtime artifacts

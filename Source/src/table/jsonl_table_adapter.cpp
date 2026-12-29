@@ -3,6 +3,7 @@
 #include "tablecomparer.h"
 
 #include "yyjson.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -17,10 +18,6 @@ namespace {
 constexpr qint64 kMaxLineBytes = 16ll * 1024ll * 1024ll;
 constexpr int kChunkBytes = 256 * 1024;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 class BufferedLineReader {
 public:
@@ -168,7 +165,7 @@ bool parseJsonLine(const QByteArray& rawLine,
                                    &err);
     if (!docOut->doc || !yyjson_doc_get_root(docOut->doc)) {
         if (error) {
-            *error = text("无法解析 JSONL 第 %1 行（%2）：%3")
+            *error = i18n::tr("无法解析 JSONL 第 %1 行（%2）：%3")
                 .arg(lineNumber)
                 .arg(QFileInfo(path).fileName(),
                      QString::fromUtf8(err.msg ? err.msg : "syntax error"));
@@ -195,13 +192,13 @@ bool convertToTsv(const QString& jsonlPath,
 {
     const QFileInfo info(jsonlPath);
     if (!info.isFile()) {
-        if (error) *error = text("JSONL 文件不存在：") + jsonlPath;
+        if (error) *error = i18n::tr("JSONL 文件不存在：") + jsonlPath;
         return false;
     }
 
     QFile in(jsonlPath);
     if (!in.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开 JSONL 文件：") + jsonlPath;
+        if (error) *error = i18n::tr("无法打开 JSONL 文件：") + jsonlPath;
         return false;
     }
 
@@ -255,7 +252,7 @@ bool convertToTsv(const QString& jsonlPath,
     }
     if (tooLong) {
         if (error) {
-            *error = text("JSONL 第 %1 行超过 16 MiB 单行上限。").arg(lineNumber + 1);
+            *error = i18n::tr("JSONL 第 %1 行超过 16 MiB 单行上限。").arg(lineNumber + 1);
         }
         return false;
     }
@@ -266,7 +263,7 @@ bool convertToTsv(const QString& jsonlPath,
 
     // Pass 2: stream records into aligned UTF-8 TSV with chunked output buffering.
     if (!in.seek(0)) {
-        if (error) *error = text("无法重新读取 JSONL 文件：") + jsonlPath;
+        if (error) *error = i18n::tr("无法重新读取 JSONL 文件：") + jsonlPath;
         return false;
     }
     reader.reset();
@@ -283,7 +280,7 @@ bool convertToTsv(const QString& jsonlPath,
                 const bool wrote = out.write(chunk) == chunk.size();
                 chunk.clear();
                 if (!wrote && writerErr) {
-                    *writerErr = text("写入 JSONL 临时表格记录失败。");
+                    *writerErr = i18n::tr("写入 JSONL 临时表格记录失败。");
                 }
                 return wrote;
             };
@@ -348,7 +345,7 @@ bool convertToTsv(const QString& jsonlPath,
             }
             if (passTooLong) {
                 if (writerErr) {
-                    *writerErr = text("JSONL 第 %1 行超过 16 MiB 单行上限。").arg(passLine + 1);
+                    *writerErr = i18n::tr("JSONL 第 %1 行超过 16 MiB 单行上限。").arg(passLine + 1);
                 }
                 return false;
             }
@@ -358,7 +355,7 @@ bool convertToTsv(const QString& jsonlPath,
         &writeErr);
 
     if (!ok && error && error->isEmpty() && !(shouldCancel && shouldCancel())) {
-        *error = writeErr.isEmpty() ? text("转换 JSONL 表格失败。") : writeErr;
+        *error = writeErr.isEmpty() ? i18n::tr("转换 JSONL 表格失败。") : writeErr;
     }
     return ok;
 }

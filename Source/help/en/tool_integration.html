@@ -1,0 +1,122 @@
+<p class="toc"><b>On this page:</b> <a href="#explorer_menu">Windows Explorer Context Menu</a> · <a href="#git">Git Diff &amp; Merge Integration</a> · <a href="#tortoisegit">TortoiseGit Integration</a> · <a href="#svn">Subversion (SVN) Integration</a> · <a href="#vscode">Visual Studio Code Integration</a></p>
+
+<p>Compare integrates cleanly with Windows File Explorer, Git, TortoiseGit, Subversion (SVN), and Visual Studio Code. Most integrations can be enabled or removed in one click from <b>Settings → Tool Integration</b> without editing the Windows registry manually.</p>
+
+<a name="explorer_menu"></a>
+<h2>Windows Explorer Context Menu</h2>
+<p>Open <b>Settings → Tool Integration</b> to enable either context menu mode in one click:</p>
+<ul>
+<li><b>Classic Context Menu (All Windows 10 / 11):</b> Registers under the current user hive (<code>HKCU</code>) with <b>zero administrator privileges required</b>. Appears directly on the primary menu in Windows 10 and under <b>Show more options</b> (<code>Shift+F10</code>) in Windows 11.</li>
+<li><b>Windows 11 Top-Level Context Menu (Sparse MSIX + <code>CompareShellExt.dll</code>):</b> Elevates Compare actions directly onto the primary Windows 11 modern context menu. <code>CompareShellExt.dll</code> is a pure Win32/COM extension with zero Qt dependencies for instant loading. Enabling it requires Windows Developer Mode (see <a href="topic://faq_troubleshooting#faq_win11_menu">Windows 11 Context Menu FAQ</a>).</li>
+</ul>
+
+<p>The shell extension provides the following actions and keeps <b>live language synchronization</b> with the main application (switching language in Compare updates menu labels immediately without restarting Explorer):</p>
+<table>
+<tr><th width="30%">Context Menu Action</th><th>Selection &amp; Behavior</th></tr>
+<tr><td><b>Select Left File/Folder</b></td><td>Remembers a single selected file or folder as the left-side target while you browse to another location.</td></tr>
+<tr><td><b>Compare to Left</b></td><td>Compares the newly right-clicked file or folder directly against the remembered left target.</td></tr>
+<tr><td><b>Compare Selected</b></td><td>Launches a 2-way comparison immediately when 2 files or 2 folders are selected together.</td></tr>
+<tr><td><b>3-Way Merge</b></td><td>Launches 3-Way Text Merge or 3-Way Folder Merge immediately when 3 files or 3 folders are selected.</td></tr>
+</table>
+
+<a name="git"></a>
+<h2>Git Diff &amp; Merge Integration</h2>
+<p>Click the one-click Git configuration buttons in <b>Settings → Tool Integration</b> to configure <code>git config --global</code> automatically (with safe path escaping for directories containing spaces). You can also click <b>Remove Integration</b> at any time to clean up all entries.</p>
+
+<p>To configure Git manually, add the following block to your <code>~/.gitconfig</code> (adjusting the executable path for your installation):</p>
+<pre><code>[diff]
+    tool = compare
+[difftool]
+    prompt = false
+[difftool "compare"]
+    cmd = "C:/Program Files/Compare/Compare.exe" --new-window "$LOCAL" "$REMOTE"
+
+[merge]
+    tool = compare
+[mergetool]
+    prompt = false
+[mergetool "compare"]
+    cmd = "C:/Program Files/Compare/Compare.exe" --merge "$LOCAL" "$REMOTE" "$BASE" "$MERGED"
+    trustExitCode = true</code></pre>
+
+<ul>
+<li><b>Why <code>difftool</code> uses <code>--new-window</code>:</b> <code>git difftool</code> deletes temporary comparison files the instant the launched process exits. Passing <code>--new-window</code> ensures Compare runs in a dedicated waiting process instead of forwarding arguments via IPC to an existing window and exiting early.</li>
+<li><b><code>trustExitCode = true</code>:</b> Saving a resolved 3-way merge and closing the window exits with code <code>0</code> so Git marks the conflict resolved; cancelling or leaving unresolved conflicts returns a non-zero exit code to protect your working tree.</li>
+<li><b>Everyday Commands:</b> Run <code>git difftool</code> for file diffs, <code>git difftool -d</code> for directory diffs, and <code>git mergetool</code> for interactive conflict resolution.</li>
+</ul>
+
+<h3>Optional: Structured Semantic Merge Driver (JSON / YAML / TOML / XML / INI)</h3>
+<p>For structured configuration files, you can wire Compare's headless tree-level merge engine into a custom Git merge driver:</p>
+<pre><code>"C:/Program Files/Compare/Compare.exe" --text-merge --structured auto "$BASE" "$LOCAL" "$REMOTE" --merge-output "$MERGED"</code></pre>
+
+<a name="tortoisegit"></a>
+<h2>TortoiseGit Integration</h2>
+<p>Configure Compare in TortoiseGit under <b>Settings</b> for both external diffing and external 3-way merging:</p>
+
+<h3>1. External Diff Viewer</h3>
+<p>Go to <b>TortoiseGit → Settings → Diff Viewer → External</b> and enter:</p>
+<pre><code>"C:\Program Files\Compare\Compare.exe" --new-window "%base" "%mine"</code></pre>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Always Keep <code>--new-window</code>:</b> Without <code>--new-window</code>, if a Compare window is already open, the newly spawned process forwards the paths over IPC to the existing instance and exits immediately. TortoiseGit sees the process exit and deletes its temporary <code>%base</code> snapshot before the existing window finishes loading it. Passing <code>--new-window</code> prevents IPC early exit and keeps temporary files alive until you close the diff window.
+</td></tr></table>
+
+<h3>2. External Merge Tool</h3>
+<p>Go to <b>TortoiseGit → Settings → Merge Tool → External</b> and enter:</p>
+<pre><code>"C:\Program Files\Compare\Compare.exe" --merge "%mine" "%theirs" "%base" "%merged"</code></pre>
+<p>The placeholders map in order to Compare's <b>Left (Mine)</b>, <b>Right (Theirs)</b>, <b>Base</b>, and <b>Merged Output</b> paths.</p>
+
+<a name="svn"></a>
+<h2>Subversion (SVN) Integration</h2>
+<p>Use Compare ad hoc from the SVN CLI or set it permanently in your Subversion configuration file:</p>
+
+<h3>1. One-Off Command</h3>
+<pre><code>svn diff --diff-cmd "C:\Tools\Compare\Compare.exe"</code></pre>
+
+<h3>2. Persistent <code>%APPDATA%\Subversion\config</code> Setup</h3>
+<p>Edit <code>%APPDATA%\Subversion\config</code> and add Compare under the <code>[helpers]</code> section:</p>
+<pre><code>[helpers]
+diff-cmd = C:\Tools\Compare\Compare.exe
+merge-tool-cmd = C:\Tools\Compare\Compare.exe</code></pre>
+
+<h3>3. Workaround When the Install Path Contains Spaces</h3>
+<p>Command-line SVN on Windows cannot directly parse paths containing spaces (such as <code>C:\Program Files\Compare\Compare.exe</code>) in <code>diff-cmd</code> or <code>merge-tool-cmd</code>. Create a small wrapper script at a space-free path, such as <code>C:\Tools\compare-svn.cmd</code>:</p>
+<pre><code>@echo off
+"C:\Program Files\Compare\Compare.exe" --new-window %*</code></pre>
+<p>Then point <code>[helpers]</code> in <code>%APPDATA%\Subversion\config</code> to that wrapper script:</p>
+<pre><code>[helpers]
+diff-cmd = C:\Tools\compare-svn.cmd
+merge-tool-cmd = C:\Tools\compare-svn.cmd</code></pre>
+
+<a name="vscode"></a>
+<h2>Visual Studio Code Integration</h2>
+<h3>Option 1: Integrated Terminal with Git &amp; CLI</h3>
+<p>After enabling Git integration and adding Compare to your user <code>PATH</code> during installation, invoke Compare directly from the VS Code integrated terminal:</p>
+<pre><code>git difftool
+git mergetool
+Compare fileA.cpp fileB.cpp</code></pre>
+
+<h3>Option 2: Workspace Task in <code>.vscode/tasks.json</code></h3>
+<p>Add a custom task in <code>.vscode/tasks.json</code> to launch Compare on the active editor file from the VS Code Command Palette (<code>Ctrl+Shift+P</code> → <b>Tasks: Run Task</b>):</p>
+<pre><code>{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Compare: Open Current File in Compare",
+      "type": "process",
+      "command": "C:/Program Files/Compare/Compare.exe",
+      "args": ["${file}"],
+      "problemMatcher": []
+    }
+  ]
+}</code></pre>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://global_settings">Global Settings &amp; Appearance</a></li>
+<li><a href="topic://cli_scripting">CLI Automation &amp; Scripting</a></li>
+<li><a href="topic://faq_troubleshooting#faq_win11_menu">Windows 11 Context Menu FAQ</a></li>
+<li><a href="topic://text_merge">3-Way Text Merge</a></li>
+</ul>
+</div>

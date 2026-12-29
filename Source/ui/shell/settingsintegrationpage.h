@@ -18,6 +18,7 @@ public:
     explicit SettingsIntegrationPage(QWidget* parent = nullptr);
 
     void refreshGitStatus();
+    void refreshPortableStatus();
 
 signals:
     void bundleImported();
@@ -40,6 +41,9 @@ private:
     QString currentExePath() const;
     QString resolveExplorerScriptPath() const;
 
+    QLabel* portableStatusLabel_ = nullptr;
+    QLabel* portableDetailLabel_ = nullptr;
+    QPushButton* openPortableDirBtn_ = nullptr;
     QLabel* gitStatusLabel_ = nullptr;
     QLabel* gitDetailLabel_ = nullptr;
     QPushButton* gitDiffBtn_ = nullptr;

@@ -1,4 +1,5 @@
 #include "imagestream_win.h"
+#include "i18n.h"
 
 #ifdef Q_OS_WIN
 #include <QDir>
@@ -88,6 +89,53 @@ std::wstring toWin32ReadPath(const QString& path)
     return native.toStdWString();
 }
 
+WICBitmapTransformOptions queryWicExifTransform(IWICBitmapFrameDecode* frame)
+{
+    if (!frame) return WICBitmapTransformRotate0;
+    IWICMetadataQueryReader* rawReader = nullptr;
+    if (FAILED(frame->GetMetadataQueryReader(&rawReader)) || !rawReader) {
+        return WICBitmapTransformRotate0;
+    }
+    ComUniquePtr<IWICMetadataQueryReader> metaReader(rawReader);
+    static const wchar_t* const kQueries[] = {
+        L"/app1/ifd/{ushort=274}",
+        L"/ifd/{ushort=274}",
+        L"/xmp/tiff:Orientation",
+        L"System.Photo.Orientation"
+    };
+    USHORT orient = 1;
+    bool found = false;
+    for (const wchar_t* query : kQueries) {
+        PROPVARIANT var;
+        ::PropVariantInit(&var);
+        const HRESULT hr = metaReader->GetMetadataByName(query, &var);
+        if (SUCCEEDED(hr)) {
+            if (var.vt == VT_UI2) {
+                orient = var.uiVal;
+                found = true;
+            } else if (var.vt == VT_UI4 && var.ulVal <= 8) {
+                orient = static_cast<USHORT>(var.ulVal);
+                found = true;
+            } else if (var.vt == VT_I4 && var.lVal >= 1 && var.lVal <= 8) {
+                orient = static_cast<USHORT>(var.lVal);
+                found = true;
+            }
+        }
+        ::PropVariantClear(&var);
+        if (found) break;
+    }
+    switch (orient) {
+    case 2: return WICBitmapTransformFlipHorizontal;
+    case 3: return WICBitmapTransformRotate180;
+    case 4: return WICBitmapTransformFlipVertical;
+    case 5: return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 | WICBitmapTransformFlipHorizontal);
+    case 6: return WICBitmapTransformRotate90;
+    case 7: return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 | WICBitmapTransformFlipHorizontal);
+    case 8: return WICBitmapTransformRotate270;
+    default: return WICBitmapTransformRotate0;
+    }
+}
+
 } // namespace
 
 struct ImageStripReader::Impl {
@@ -98,6 +146,7 @@ struct ImageStripReader::Impl {
     ComUniquePtr<IWICBitmapDecoder> decoder;
     ComUniquePtr<IWICBitmapFrameDecode> frame;
     ComUniquePtr<IWICFormatConverter> converter;
+    ComUniquePtr<IWICBitmapFlipRotator> rotator;
     IWICBitmapSource* source = nullptr;
     int width = 0;
     int height = 0;
@@ -110,7 +159,7 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
 {
     close();
     if (pageIndex < 0) {
-        if (errorOut) *errorOut = QString::fromUtf8("无效的图像页索引。");
+        if (errorOut) *errorOut = i18n::tr("无效的图像页索引。");
         return false;
     }
 
@@ -126,7 +175,7 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
         FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
         nullptr);
     if (rawHandle == INVALID_HANDLE_VALUE) {
-        if (errorOut) *errorOut = QString::fromUtf8("无法以只读共享方式打开图像文件。");
+        if (errorOut) *errorOut = i18n::tr("无法以只读共享方式打开图像文件。");
         return false;
     }
     state->fileHandle.reset(rawHandle);
@@ -138,7 +187,7 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
         CLSCTX_INPROC_SERVER,
         IID_PPV_ARGS(&rawFactory));
     if (FAILED(hr) || !rawFactory) {
-        if (errorOut) *errorOut = QString::fromUtf8("无法初始化系统图像流式解码器。");
+        if (errorOut) *errorOut = i18n::tr("无法初始化系统图像流式解码器。");
         return false;
     }
     state->factory.reset(rawFactory);
@@ -150,7 +199,7 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
         WICDecodeMetadataCacheOnDemand,
         &rawDecoder);
     if (FAILED(hr) || !rawDecoder) {
-        if (errorOut) *errorOut = QString::fromUtf8("系统流式解码器不支持该图像格式。");
+        if (errorOut) *errorOut = i18n::tr("系统流式解码器不支持该图像格式。");
         return false;
     }
     state->decoder.reset(rawDecoder);
@@ -158,14 +207,14 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
     UINT frameCount = 0;
     hr = state->decoder->GetFrameCount(&frameCount);
     if (FAILED(hr) || static_cast<UINT>(pageIndex) >= frameCount) {
-        if (errorOut) *errorOut = QString::fromUtf8("图像页索引超出范围。");
+        if (errorOut) *errorOut = i18n::tr("图像页索引超出范围。");
         return false;
     }
 
     IWICBitmapFrameDecode* rawFrame = nullptr;
     hr = state->decoder->GetFrame(static_cast<UINT>(pageIndex), &rawFrame);
     if (FAILED(hr) || !rawFrame) {
-        if (errorOut) *errorOut = QString::fromUtf8("无法读取图像帧。");
+        if (errorOut) *errorOut = i18n::tr("无法读取图像帧。");
         return false;
     }
     state->frame.reset(rawFrame);
@@ -176,7 +225,7 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
     if (FAILED(hr) || w == 0 || h == 0
         || w > static_cast<UINT>((std::numeric_limits<int>::max)())
         || h > static_cast<UINT>((std::numeric_limits<int>::max)())) {
-        if (errorOut) *errorOut = QString::fromUtf8("图像尺寸无效或超出范围。");
+        if (errorOut) *errorOut = i18n::tr("图像尺寸无效或超出范围。");
         return false;
     }
     state->width = static_cast<int>(w);
@@ -185,7 +234,7 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
     WICPixelFormatGUID srcFormat{};
     hr = state->frame->GetPixelFormat(&srcFormat);
     if (FAILED(hr)) {
-        if (errorOut) *errorOut = QString::fromUtf8("无法查询图像像素格式。");
+        if (errorOut) *errorOut = i18n::tr("无法查询图像像素格式。");
         return false;
     }
 
@@ -195,14 +244,14 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
         IWICFormatConverter* rawConv = nullptr;
         hr = state->factory->CreateFormatConverter(&rawConv);
         if (FAILED(hr) || !rawConv) {
-            if (errorOut) *errorOut = QString::fromUtf8("无法创建像素格式转换器。");
+            if (errorOut) *errorOut = i18n::tr("无法创建像素格式转换器。");
             return false;
         }
         state->converter.reset(rawConv);
         BOOL canConvert = FALSE;
         hr = state->converter->CanConvert(srcFormat, GUID_WICPixelFormat32bppBGRA, &canConvert);
         if (FAILED(hr) || !canConvert) {
-            if (errorOut) *errorOut = QString::fromUtf8("不支持将该图像像素格式转换为 32 位 BGRA。");
+            if (errorOut) *errorOut = i18n::tr("不支持将该图像像素格式转换为 32 位 BGRA。");
             return false;
         }
         hr = state->converter->Initialize(
@@ -213,10 +262,38 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
             0.0,
             WICBitmapPaletteTypeCustom);
         if (FAILED(hr)) {
-            if (errorOut) *errorOut = QString::fromUtf8("无法初始化像素格式转换器。");
+            if (errorOut) *errorOut = i18n::tr("无法初始化像素格式转换器。");
             return false;
         }
         state->source = state->converter.get();
+    }
+
+    const WICBitmapTransformOptions exifTransform = queryWicExifTransform(state->frame.get());
+    if (exifTransform != WICBitmapTransformRotate0) {
+        IWICBitmapFlipRotator* rawRot = nullptr;
+        hr = state->factory->CreateBitmapFlipRotator(&rawRot);
+        if (FAILED(hr) || !rawRot) {
+            if (errorOut) *errorOut = i18n::tr("无法创建图像 EXIF 方向旋转器。");
+            return false;
+        }
+        state->rotator.reset(rawRot);
+        hr = state->rotator->Initialize(state->source, exifTransform);
+        if (FAILED(hr)) {
+            if (errorOut) *errorOut = i18n::tr("无法应用图像 EXIF 方向校正。");
+            return false;
+        }
+        UINT rotW = 0;
+        UINT rotH = 0;
+        hr = state->rotator->GetSize(&rotW, &rotH);
+        if (FAILED(hr) || rotW == 0 || rotH == 0
+            || rotW > static_cast<UINT>((std::numeric_limits<int>::max)())
+            || rotH > static_cast<UINT>((std::numeric_limits<int>::max)())) {
+            if (errorOut) *errorOut = i18n::tr("EXIF 方向校正后的图像尺寸无效。");
+            return false;
+        }
+        state->width = static_cast<int>(rotW);
+        state->height = static_cast<int>(rotH);
+        state->source = state->rotator.get();
     }
 
     impl_ = std::move(state);
@@ -252,13 +329,13 @@ bool ImageStripReader::readStrip(int y, int stripHeight, QImage* outStrip, QStri
         || outStrip->height() != clampedH) {
         *outStrip = QImage(impl_->width, clampedH, QImage::Format_ARGB32);
         if (outStrip->isNull()) {
-            if (errorOut) *errorOut = QString::fromUtf8("无法为流式条带分配图像缓冲区。");
+            if (errorOut) *errorOut = i18n::tr("无法为流式条带分配图像缓冲区。");
             return false;
         }
     }
     const qsizetype bytes = outStrip->sizeInBytes();
     if (bytes <= 0 || static_cast<quint64>(bytes) > static_cast<quint64>((std::numeric_limits<UINT>::max)())) {
-        if (errorOut) *errorOut = QString::fromUtf8("图像条带缓冲区大小越界。");
+        if (errorOut) *errorOut = i18n::tr("图像条带缓冲区大小越界。");
         return false;
     }
     WICRect rc;
@@ -272,7 +349,7 @@ bool ImageStripReader::readStrip(int y, int stripHeight, QImage* outStrip, QStri
         static_cast<UINT>(bytes),
         outStrip->bits());
     if (FAILED(hr)) {
-        if (errorOut) *errorOut = QString::fromUtf8("流式解码图像条带失败。");
+        if (errorOut) *errorOut = i18n::tr("流式解码图像条带失败。");
         return false;
     }
     return true;

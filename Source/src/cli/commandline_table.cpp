@@ -9,6 +9,7 @@
 #include "textcodec.h"
 #include "textreport.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QTemporaryDir>
@@ -27,7 +28,7 @@ int runTableCommand(const QCommandLineParser& parser,
 {
     if (parser.isSet(QStringLiteral("all-differences")) || parser.isSet(QStringLiteral("continue-after-limit"))) {
         return invocationError(
-            text("表格模式不接受 --all-differences 或 --continue-after-limit。"),
+            i18n::tr("表格模式不接受 --all-differences 或 --continue-after-limit。"),
             output, errorOutput);
     }
     tablecompare::TableCompareOptions tableOptions;
@@ -43,7 +44,7 @@ int runTableCommand(const QCommandLineParser& parser,
         } else if (delimiter == QStringLiteral("pipe")) {
             tableOptions.delimiter = '|';
         } else {
-            return invocationError(text("--delimiter 必须是 comma、tab、semicolon 或 pipe。"),
+            return invocationError(i18n::tr("--delimiter 必须是 comma、tab、semicolon 或 pipe。"),
                                    output, errorOutput);
         }
     }
@@ -55,17 +56,17 @@ int runTableCommand(const QCommandLineParser& parser,
     quint64 tableValue = 0;
     const QStringList keyValues = parser.values(QStringLiteral("key-column"));
     for (int i = 0; i < keyValues.size(); ++i) {
-        if (!parseUnsigned(keyValues.at(i), text("--key-column"),
+        if (!parseUnsigned(keyValues.at(i), i18n::tr("--key-column"),
                            &tableValue, &tableParseError)
             || tableValue > 4095) {
             return invocationError(tableParseError.isEmpty()
-                                       ? text("--key-column 超出有效列范围（最多支持 4096 列）。")
+                                       ? i18n::tr("--key-column 超出有效列范围（最多支持 4096 列）。")
                                        : tableParseError,
                                    output, errorOutput);
         }
         const int column = static_cast<int>(tableValue);
         if (column == tableOptions.keyColumn || tableOptions.keyColumns.contains(column)) {
-            return invocationError(text("--key-column 不能重复。"), output, errorOutput);
+            return invocationError(i18n::tr("--key-column 不能重复。"), output, errorOutput);
         }
         if (tableOptions.keyColumn < 0) {
             tableOptions.keyColumn = column;
@@ -75,33 +76,33 @@ int runTableCommand(const QCommandLineParser& parser,
     }
     const QStringList ignoredValues = parser.values(QStringLiteral("ignore-column"));
     for (int i = 0; i < ignoredValues.size(); ++i) {
-        if (!parseUnsigned(ignoredValues.at(i), text("--ignore-column"),
+        if (!parseUnsigned(ignoredValues.at(i), i18n::tr("--ignore-column"),
                            &tableValue, &tableParseError)
             || tableValue > 4095) {
             return invocationError(tableParseError.isEmpty()
-                                       ? text("--ignore-column 超出有效列范围（最多支持 4096 列）。")
+                                       ? i18n::tr("--ignore-column 超出有效列范围（最多支持 4096 列）。")
                                        : tableParseError,
                                    output, errorOutput);
         }
         const int column = static_cast<int>(tableValue);
         if (tableOptions.ignoredColumns.contains(column)) {
-            return invocationError(text("--ignore-column 不能重复。"), output, errorOutput);
+            return invocationError(i18n::tr("--ignore-column 不能重复。"), output, errorOutput);
         }
         tableOptions.ignoredColumns.insert(column);
     }
     const QStringList unimportantValues = parser.values(QStringLiteral("unimportant-column"));
     for (int i = 0; i < unimportantValues.size(); ++i) {
-        if (!parseUnsigned(unimportantValues.at(i), text("--unimportant-column"),
+        if (!parseUnsigned(unimportantValues.at(i), i18n::tr("--unimportant-column"),
                            &tableValue, &tableParseError)
             || tableValue > 4095) {
             return invocationError(tableParseError.isEmpty()
-                                       ? text("--unimportant-column 超出有效列范围（最多支持 4096 列）。")
+                                       ? i18n::tr("--unimportant-column 超出有效列范围（最多支持 4096 列）。")
                                        : tableParseError,
                                    output, errorOutput);
         }
         const int column = static_cast<int>(tableValue);
         if (tableOptions.unimportantColumns.contains(column)) {
-            return invocationError(text("--unimportant-column 不能重复。"), output, errorOutput);
+            return invocationError(i18n::tr("--unimportant-column 不能重复。"), output, errorOutput);
         }
         tableOptions.unimportantColumns.insert(column);
     }
@@ -111,33 +112,33 @@ int runTableCommand(const QCommandLineParser& parser,
     if (!doubleOk || !qIsFinite(tableOptions.numericTolerance)
         || tableOptions.numericTolerance < 0.0
         || tableOptions.numericTolerance > 1.0e100) {
-        return invocationError(text("--numeric-tolerance 必须是 0 到 1e100 的数值。"),
+        return invocationError(i18n::tr("--numeric-tolerance 必须是 0 到 1e100 的数值。"),
                                output, errorOutput);
     }
     if (!parseUnsigned(parser.value(QStringLiteral("datetime-tolerance-seconds")),
-                       text("--datetime-tolerance-seconds"),
+                       i18n::tr("--datetime-tolerance-seconds"),
                        &tableValue, &tableParseError)
         || tableValue > 315360000ull) {
         return invocationError(tableParseError.isEmpty()
-                                   ? text("--datetime-tolerance-seconds 超出有效范围。")
+                                   ? i18n::tr("--datetime-tolerance-seconds 超出有效范围。")
                                    : tableParseError,
                                output, errorOutput);
     }
     tableOptions.dateTimeToleranceSeconds = static_cast<qint64>(tableValue);
-    if (!parseUnsigned(parser.value(QStringLiteral("table-lookahead")), text("--table-lookahead"),
+    if (!parseUnsigned(parser.value(QStringLiteral("table-lookahead")), i18n::tr("--table-lookahead"),
                        &tableValue, &tableParseError)
         || tableValue < 1 || tableValue > 1024) {
         return invocationError(tableParseError.isEmpty()
-                                   ? text("--table-lookahead 必须在 1 到 1024 之间。")
+                                   ? i18n::tr("--table-lookahead 必须在 1 到 1024 之间。")
                                    : tableParseError,
                                output, errorOutput);
     }
     tableOptions.lookaheadRecords = static_cast<int>(tableValue);
-    if (!parseUnsigned(parser.value(QStringLiteral("record-mib")), text("--record-mib"),
+    if (!parseUnsigned(parser.value(QStringLiteral("record-mib")), i18n::tr("--record-mib"),
                        &tableValue, &tableParseError)
         || tableValue < 1 || tableValue > 64) {
         return invocationError(tableParseError.isEmpty()
-                                   ? text("--record-mib 必须在 1 到 64 之间。")
+                                   ? i18n::tr("--record-mib 必须在 1 到 64 之间。")
                                    : tableParseError,
                                output, errorOutput);
     }
@@ -146,21 +147,21 @@ int runTableCommand(const QCommandLineParser& parser,
     // stays at 2000 for text and binary callers.
     const QString tableLimit = parser.isSet(QStringLiteral("max-differences"))
         ? parser.value(QStringLiteral("max-differences")) : QStringLiteral("100000");
-    if (!parseUnsigned(tableLimit, text("--max-differences"),
+    if (!parseUnsigned(tableLimit, i18n::tr("--max-differences"),
                        &tableValue, &tableParseError)
         || tableValue < 1 || tableValue > 1000000) {
         return invocationError(tableParseError.isEmpty()
-                                   ? text("--max-differences 必须在 1 到 1000000 之间。")
+                                   ? i18n::tr("--max-differences 必须在 1 到 1000000 之间。")
                                    : tableParseError,
                                output, errorOutput);
     }
     tableOptions.maxDifferences = tableValue;
     tableOptions.sortByKeyColumns = parser.isSet(QStringLiteral("sort-by-key"));
-    if (!parseUnsigned(parser.value(QStringLiteral("sort-memory-mib")), text("--sort-memory-mib"),
+    if (!parseUnsigned(parser.value(QStringLiteral("sort-memory-mib")), i18n::tr("--sort-memory-mib"),
                        &tableValue, &tableParseError)
         || tableValue < 1 || tableValue > 512) {
         return invocationError(tableParseError.isEmpty()
-                                   ? text("--sort-memory-mib 必须在 1 到 512 之间。")
+                                   ? i18n::tr("--sort-memory-mib 必须在 1 到 512 之间。")
                                    : tableParseError,
                                output, errorOutput);
     }
@@ -175,7 +176,7 @@ int runTableCommand(const QCommandLineParser& parser,
     const bool rightJsonl = jsonlcompare::isJsonlPath(positional.at(1));
     if ((parser.isSet(QStringLiteral("xlsx-sheet")) || parser.isSet(QStringLiteral("xlsx-right-sheet")))
         && !leftXlsx && !rightXlsx) {
-        return invocationError(text("--xlsx-sheet / --xlsx-right-sheet 仅适用于工作簿比较。"),
+        return invocationError(i18n::tr("--xlsx-sheet / --xlsx-right-sheet 仅适用于工作簿比较。"),
                                output, errorOutput);
     }
     const QString mergeModeRaw = parser.value(QStringLiteral("xlsx-merge-mode")).trimmed().toLower();
@@ -184,7 +185,7 @@ int runTableCommand(const QCommandLineParser& parser,
     } else if (mergeModeRaw == QLatin1String("top-left")) {
         tableOptions.mergeMode = 1;
     } else {
-        return invocationError(text("--xlsx-merge-mode 仅支持 expand 或 top-left。"),
+        return invocationError(i18n::tr("--xlsx-merge-mode 仅支持 expand 或 top-left。"),
                                output, errorOutput);
     }
     const QString formulaModeRaw = parser.value(QStringLiteral("xlsx-formula-mode")).trimmed().toLower();
@@ -193,16 +194,16 @@ int runTableCommand(const QCommandLineParser& parser,
     } else if (formulaModeRaw == QLatin1String("formula")) {
         tableOptions.formulaMode = 1;
     } else {
-        return invocationError(text("--xlsx-formula-mode 仅支持 value 或 formula。"),
+        return invocationError(i18n::tr("--xlsx-formula-mode 仅支持 value 或 formula。"),
                                output, errorOutput);
     }
     if (parser.isSet(QStringLiteral("html-table"))) {
         quint64 htmlIdx = 0;
-        if (!parseUnsigned(parser.value(QStringLiteral("html-table")), text("--html-table"),
+        if (!parseUnsigned(parser.value(QStringLiteral("html-table")), i18n::tr("--html-table"),
                            &htmlIdx, &tableParseError)
             || htmlIdx > 10000) {
             return invocationError(tableParseError.isEmpty()
-                                       ? text("--html-table 必须是非负整数。")
+                                       ? i18n::tr("--html-table 必须是非负整数。")
                                        : tableParseError,
                                    output, errorOutput);
         }
@@ -221,7 +222,7 @@ int runTableCommand(const QCommandLineParser& parser,
     QTemporaryDir tableTempDir;
     consolecancel::ScopedCancelGuard cancelGuard;
     if ((leftXlsx || rightXlsx || leftHtml || rightHtml || leftJsonl || rightJsonl) && !tableTempDir.isValid()) {
-        return invocationError(text("无法创建表格转换临时目录。"), output, errorOutput);
+        return invocationError(i18n::tr("无法创建表格转换临时目录。"), output, errorOutput);
     }
 
     xlsxcompare::ReadOptions xlsxOpts;
@@ -318,7 +319,7 @@ int runTableCommand(const QCommandLineParser& parser,
         []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
         [showTableProgress, errorOutput](const tablecompare::TableProgress& progress) {
             if (showTableProgress) {
-                *errorOutput << text("progress readA=%1 sizeA=%2 readB=%3 sizeB=%4 differences=%5 phase=%6\n")
+                *errorOutput << i18n::tr("progress readA=%1 sizeA=%2 readB=%3 sizeB=%4 differences=%5 phase=%6\n")
                                     .arg(progress.bytesReadA).arg(progress.sizeA)
                                     .arg(progress.bytesReadB).arg(progress.sizeB)
                                     .arg(progress.differencesFound)

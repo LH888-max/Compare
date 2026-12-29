@@ -214,6 +214,13 @@ switch ($Phase) {
         if (-not (Test-Path -LiteralPath (Join-Path $runtimeDir 'LICENSE') -PathType Leaf)) {
             Copy-Item -LiteralPath $rootLicense -Destination (Join-Path $runtimeDir 'LICENSE')
         }
+        $portableFlagPath = Join-Path $runtimeDir 'portable.flag'
+        $portableFlagText = @(
+            '# Compare Portable Mode Marker'
+            '# Keep this file next to Compare.exe for zero-registry portable mode (Compare.ini + data/).'
+            '# Delete this file to store settings in the current user Windows Registry instead.'
+        ) -join "`r`n"
+        [System.IO.File]::WriteAllText($portableFlagPath, $portableFlagText + "`r`n", [System.Text.UTF8Encoding]::new($false))
         Copy-Item -LiteralPath $versionFile -Destination (Join-Path $stagingDir 'VERSION.txt')
         foreach ($doc in $requiredDocs) {
             $docPath = Join-Path $docsDir $doc

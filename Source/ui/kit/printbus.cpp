@@ -1,6 +1,7 @@
 #include "printbus.h"
 #include "apptheme.h"
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -21,10 +22,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString sanitizeHtmlForPrint(const QString& raw)
 {
@@ -54,8 +51,11 @@ void paintImageToDevice(const printbus::PrintJob& job,
     const qreal margin = safeDpi * 0.25;
     QRectF content = page.adjusted(margin, margin, -margin, -margin);
 
+    const QString uiFontFamily = i18n::isEnglish()
+        ? QStringLiteral("Segoe UI")
+        : QStringLiteral("Microsoft YaHei UI");
     const apptheme::Tokens tk = apptheme::tokens(false);
-    QFont titleFont(QStringLiteral("Microsoft YaHei UI"));
+    QFont titleFont(uiFontFamily);
     titleFont.setPointSize(14);
     titleFont.setBold(true);
     painter.setFont(titleFont);
@@ -63,9 +63,9 @@ void paintImageToDevice(const printbus::PrintJob& job,
     const qreal titleH = painter.fontMetrics().height() * 1.4;
     painter.drawText(QRectF(content.left(), content.top(), content.width(), titleH),
                      Qt::AlignLeft | Qt::AlignVCenter,
-                     job.title.isEmpty() ? text("Compare 图像比较报告") : job.title);
+                     job.title.isEmpty() ? i18n::tr("Compare 图像比较报告") : job.title);
 
-    QFont bodyFont(QStringLiteral("Microsoft YaHei UI"));
+    QFont bodyFont(uiFontFamily);
     bodyFont.setPointSize(9);
     painter.setFont(bodyFont);
     painter.setPen(tk.textSecondary);
@@ -84,9 +84,9 @@ void paintImageToDevice(const printbus::PrintJob& job,
         QString label;
         QImage image;
     } panels[3] = {
-        {text("左侧图像 A"), job.leftImage},
-        {text("右侧图像 B"), job.rightImage},
-        {text("差异图"), job.diffImage}
+        {i18n::tr("左侧图像 A"), job.leftImage},
+        {i18n::tr("右侧图像 B"), job.rightImage},
+        {i18n::tr("差异图"), job.diffImage}
     };
 
     for (int i = 0; i < 3; ++i) {
@@ -105,7 +105,7 @@ void paintImageToDevice(const printbus::PrintJob& job,
                              qMax(10.0, box.height() - captionH - 14));
         if (panels[i].image.isNull()) {
             painter.setPen(tk.textSecondary);
-            painter.drawText(imgArea, Qt::AlignCenter, text("无图像"));
+            painter.drawText(imgArea, Qt::AlignCenter, i18n::tr("无图像"));
         } else {
             const QSizeF scaled = QSizeF(panels[i].image.size())
                 .scaled(imgArea.size(), Qt::KeepAspectRatio);
@@ -144,7 +144,7 @@ void paintJob(const PrintJob& job, QPrinter* printer)
         return;
     }
     QTextDocument doc;
-    doc.setDefaultFont(QFont(QStringLiteral("Microsoft YaHei UI"), 9));
+    doc.setDefaultFont(QFont(i18n::isEnglish() ? QStringLiteral("Segoe UI") : QStringLiteral("Microsoft YaHei UI"), 9));
     doc.setHtml(sanitizeHtmlForPrint(job.html));
     doc.setPageSize(printer->pageRect(QPrinter::Point).size());
     doc.print(printer);
@@ -154,18 +154,18 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
 {
     const QString trimmed = pdfPath.trimmed();
     if (trimmed.isEmpty()) {
-        if (error) *error = text("PDF 输出路径不能为空。");
+        if (error) *error = i18n::tr("PDF 输出路径不能为空。");
         return false;
     }
     const bool hasContent = !job.html.trimmed().isEmpty()
         || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
     if (!hasContent) {
-        if (error) *error = text("当前没有可打印或导出的比较结果。");
+        if (error) *error = i18n::tr("当前没有可打印或导出的比较结果。");
         return false;
     }
     const QFileInfo fi(trimmed);
     if (!fi.dir().exists()) {
-        if (error) *error = text("PDF 输出目录不存在：") + QDir::toNativeSeparators(fi.dir().path());
+        if (error) *error = i18n::tr("PDF 输出目录不存在：") + QDir::toNativeSeparators(fi.dir().path());
         return false;
     }
 
@@ -184,7 +184,9 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
             paintImageToDevice(job, &writer, pagePx, static_cast<qreal>(writer.resolution()));
         } else {
             QTextDocument doc;
-            doc.setDefaultFont(QFont(QStringLiteral("Microsoft YaHei UI"), 9));
+            doc.setDefaultFont(QFont(
+                i18n::isEnglish() ? QStringLiteral("Segoe UI") : QStringLiteral("Microsoft YaHei UI"),
+                9));
             doc.setHtml(sanitizeHtmlForPrint(job.html));
             doc.setPageSize(writer.pageLayout().paintRectPoints().size());
             doc.print(&writer);
@@ -194,14 +196,14 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
     QFile check(tempPath);
     if (!check.exists() || check.size() < 16 || !check.open(QIODevice::ReadOnly)) {
         QFile::remove(tempPath);
-        if (error) *error = text("无法写入 PDF 文件，请检查目录权限或文件是否被占用。");
+        if (error) *error = i18n::tr("无法写入 PDF 文件，请检查目录权限或文件是否被占用。");
         return false;
     }
     const QByteArray head = check.read(5);
     check.close();
     if (head != "%PDF-") {
         QFile::remove(tempPath);
-        if (error) *error = text("生成的 PDF 文件头异常，导出未成功。");
+        if (error) *error = i18n::tr("生成的 PDF 文件头异常，导出未成功。");
         return false;
     }
     const bool committed = atomicwriter::writeStream(
@@ -209,14 +211,14 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
         [&tempPath](QIODevice& target, QString* writerErr) {
             QFile tempIn(tempPath);
             if (!tempIn.open(QIODevice::ReadOnly)) {
-                if (writerErr) *writerErr = text("无法读取临时 PDF 文件。");
+                if (writerErr) *writerErr = i18n::tr("无法读取临时 PDF 文件。");
                 return false;
             }
             while (!tempIn.atEnd()) {
                 const QByteArray chunk = tempIn.read(256 * 1024);
                 if (chunk.isEmpty() || target.write(chunk) != chunk.size()) {
                     tempIn.close();
-                    if (writerErr) *writerErr = text("写入目标 PDF 文件失败。");
+                    if (writerErr) *writerErr = i18n::tr("写入目标 PDF 文件失败。");
                     return false;
                 }
             }
@@ -234,13 +236,13 @@ void preview(QWidget* parent, const PrintJob& job)
     const bool hasContent = !job.html.trimmed().isEmpty()
         || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
     if (!hasContent) {
-        QMessageBox::information(parent, text("打印预览"), text("当前没有可打印的比较结果，请先完成比较。"));
+        QMessageBox::information(parent, i18n::tr("打印预览"), i18n::tr("当前没有可打印的比较结果，请先完成比较。"));
         return;
     }
     QPrinter printer(QPrinter::HighResolution);
     configurePrinter(&printer, job.landscape);
     QPrintPreviewDialog dialog(&printer, parent);
-    dialog.setWindowTitle(text("打印预览 - ") + (job.title.isEmpty() ? text("Compare") : job.title));
+    dialog.setWindowTitle(i18n::tr("打印预览 - ") + (job.title.isEmpty() ? i18n::tr("Compare") : job.title));
     dialog.resize(1024, 720);
     QObject::connect(&dialog, &QPrintPreviewDialog::paintRequested,
                      [job](QPrinter* target) { paintJob(job, target); });
@@ -252,13 +254,13 @@ bool promptExportPdf(QWidget* parent, const PrintJob& job, QString* savedPath)
     const bool hasContent = !job.html.trimmed().isEmpty()
         || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
     if (!hasContent) {
-        QMessageBox::information(parent, text("导出 PDF"), text("当前没有可导出的比较结果，请先完成比较。"));
+        QMessageBox::information(parent, i18n::tr("导出 PDF"), i18n::tr("当前没有可导出的比较结果，请先完成比较。"));
         return false;
     }
     const QString suggested = job.suggestedPdfName.isEmpty()
         ? QStringLiteral("Compare_Report.pdf") : job.suggestedPdfName;
     QString path = QFileDialog::getSaveFileName(
-        parent, text("导出 PDF 报告"), suggested, text("PDF 文档 (*.pdf)"));
+        parent, i18n::tr("导出 PDF 报告"), suggested, i18n::tr("PDF 文档 (*.pdf)"));
     if (path.isEmpty()) {
         return false;
     }
@@ -267,7 +269,7 @@ bool promptExportPdf(QWidget* parent, const PrintJob& job, QString* savedPath)
     }
     QString error;
     if (!exportPdf(job, path, &error)) {
-        QMessageBox::warning(parent, text("导出 PDF 失败"), error);
+        QMessageBox::warning(parent, i18n::tr("导出 PDF 失败"), error);
         return false;
     }
     if (savedPath) *savedPath = path;
@@ -293,9 +295,12 @@ QString buildTableHtml(const QString& title,
     };
     const apptheme::Tokens tk = apptheme::tokens(false);
     const QColor borderRgb = apptheme::blendOver(tk.borderStrong, tk.surface);
+    const QString cssFont = i18n::isEnglish()
+        ? QStringLiteral("'Segoe UI Variable Text','Segoe UI',sans-serif")
+        : QStringLiteral("'Microsoft YaHei UI','Segoe UI',sans-serif");
     QString html;
     html += QStringLiteral("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
-                           "body{font-family:'Microsoft YaHei UI',sans-serif;font-size:10pt;color:%1;margin:16px;}"
+                           "body{font-family:%6;font-size:10pt;color:%1;margin:16px;}"
                            "h1{font-size:14pt;margin:0 0 8px 0;color:%1;}"
                            "table{border-collapse:collapse;width:100%;margin-top:10px;}"
                            "th,td{border:1px solid %2;padding:4px 7px;text-align:left;vertical-align:top;}"
@@ -307,7 +312,8 @@ QString buildTableHtml(const QString& title,
                      apptheme::toCssRgba(borderRgb),
                      apptheme::toCssRgba(tk.sunken),
                      apptheme::toCssRgba(tk.canvas),
-                     apptheme::toCssRgba(tk.textSecondary))
+                     apptheme::toCssRgba(tk.textSecondary),
+                     cssFont)
         + esc(title) + QStringLiteral("</h1><div class=\"meta\">");
     for (const auto& kv : summary) {
         html += QStringLiteral("<div><b>") + esc(kv.first) + QStringLiteral("：</b>")

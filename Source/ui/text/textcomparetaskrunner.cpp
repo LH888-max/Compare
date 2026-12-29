@@ -1,6 +1,7 @@
 #include "textcomparetaskrunner.h"
 #include "diffoverviewwidget.h"
 #include "textpreviewedit.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 #include <QMetaObject>
@@ -359,7 +360,7 @@ void TextCompareTaskRunner::handleTaskResult(const texttask::TextTaskResult& tas
     } else if (!result.ok) {
         const QString error = result.error.isEmpty()
             ? taskResult.taskSummary.error : result.error;
-        emit comparisonFailed(error.isEmpty() ? QStringLiteral("任务失败") : error);
+        emit comparisonFailed(error.isEmpty() ? i18n::tr("任务失败") : error);
     } else {
         updateTaskState(comparetask::TaskState::Completed);
         emit comparisonCompleted(result.equal,
@@ -502,6 +503,6 @@ QString TextCompareTaskRunner::applyLargeWindowSlices(
     const quint64 lL = leftSlice.lineNumbers.isEmpty() ? 0 : leftSlice.lineNumbers.last();
     const quint64 rF = rightSlice.lineNumbers.isEmpty() ? 0 : rightSlice.lineNumbers.first();
     const quint64 rL = rightSlice.lineNumbers.isEmpty() ? 0 : rightSlice.lineNumbers.last();
-    return QString::fromUtf8("大文件分窗只读预览：左第 %1–%2 行 · 右第 %3–%4 行（可在左侧概览条点击跳转）")
+    return i18n::tr("大文件分窗只读预览：左第 %1–%2 行 · 右第 %3–%4 行（可在左侧概览条点击跳转）")
         .arg(lF).arg(lL).arg(rF).arg(rL);
 }

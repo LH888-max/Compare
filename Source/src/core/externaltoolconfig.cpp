@@ -1,4 +1,5 @@
 #include "externaltoolconfig.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -9,10 +10,6 @@ namespace externaltoolconfig {
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct GitRunResult {
     bool started = false;
@@ -53,7 +50,7 @@ GitRunResult runGit(const QString& gitExecutable,
     if (!proc.waitForFinished(timeoutMs)) {
         proc.kill();
         proc.waitForFinished(1000);
-        res.stdErr = text("执行 Git 命令超时。");
+        res.stdErr = i18n::tr("执行 Git 命令超时。");
         return res;
     }
     res.exitCode = proc.exitCode();
@@ -84,14 +81,14 @@ bool writeGitConfigValue(const QString& gitExecutable,
                                   {QStringLiteral("config"), key, value});
     if (!r.started) {
         if (error) {
-            *error = text("未检测到 Git 可执行程序，请确认已安装 Git 并加入系统 PATH。");
+            *error = i18n::tr("未检测到 Git 可执行程序，请确认已安装 Git 并加入系统 PATH。");
         }
         return false;
     }
     if (r.exitCode != 0) {
         if (error) {
-            *error = text("写入 Git 配置项 %1 失败：%2")
-                         .arg(key, r.stdErr.isEmpty() ? text("未知错误") : r.stdErr);
+            *error = i18n::tr("写入 Git 配置项 %1 失败：%2")
+                         .arg(key, r.stdErr.isEmpty() ? i18n::tr("未知错误") : r.stdErr);
         }
         return false;
     }
@@ -106,6 +103,16 @@ bool unsetGitConfigValue(const QString& gitExecutable,
                                   {QStringLiteral("config"), QStringLiteral("--unset-all"), key});
     // Exit code 5 means key does not exist, which is fine during cleanup.
     return r.started && (r.exitCode == 0 || r.exitCode == 5);
+}
+
+bool removeGitConfigSection(const QString& gitExecutable,
+                            const QString& gitConfigFile,
+                            const QString& section)
+{
+    const GitRunResult r = runGit(gitExecutable, gitConfigFile,
+                                  {QStringLiteral("config"), QStringLiteral("--remove-section"), section});
+    // Exit code 128 means the section does not exist, which is expected during cleanup.
+    return r.started && (r.exitCode == 0 || r.exitCode == 128);
 }
 
 QString escapePosixDoubleQuoted(const QString& raw)
@@ -204,7 +211,7 @@ bool configureGitDiffTool(const QString& compareExePath,
 {
     if (compareExePath.trimmed().isEmpty()) {
         if (error) {
-            *error = text("无法确定 Compare 主程序路径。");
+            *error = i18n::tr("无法确定 Compare 主程序路径。");
         }
         return false;
     }
@@ -234,7 +241,7 @@ bool configureGitMergeTool(const QString& compareExePath,
 {
     if (compareExePath.trimmed().isEmpty()) {
         if (error) {
-            *error = text("无法确定 Compare 主程序路径。");
+            *error = i18n::tr("无法确定 Compare 主程序路径。");
         }
         return false;
     }
@@ -268,20 +275,28 @@ bool removeGitIntegration(QString* error,
     const GitIntegrationStatus st = inspectGitIntegration(gitExecutable, gitConfigFile);
     if (!st.gitAvailable) {
         if (error) {
-            *error = text("未检测到 Git 可执行程序。");
+            *error = i18n::tr("未检测到 Git 可执行程序。");
         }
         return false;
     }
+    bool ok = true;
     if (st.currentDiffTool.compare(QLatin1String("compare"), Qt::CaseInsensitive) == 0) {
-        unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("diff.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("diff.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("difftool.prompt"));
     }
     if (st.currentMergeTool.compare(QLatin1String("compare"), Qt::CaseInsensitive) == 0) {
-        unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("merge.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("merge.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.prompt"));
     }
-    unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("difftool.compare.cmd"));
-    unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.cmd"));
-    unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.trustExitCode"));
-    return true;
+    ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("difftool.compare.cmd"));
+    ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.cmd"));
+    ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.trustExitCode"));
+    ok &= removeGitConfigSection(gitExecutable, gitConfigFile, QStringLiteral("difftool.compare"));
+    ok &= removeGitConfigSection(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare"));
+    if (!ok && error) {
+        *error = i18n::tr("清理部分 Git 配置项失败，请检查 .gitconfig 权限。");
+    }
+    return ok;
 }
 
 QString gitConfigSnippet(const QString& compareExePath)
@@ -289,8 +304,7 @@ QString gitConfigSnippet(const QString& compareExePath)
     const QString shellExe = escapePosixDoubleQuoted(normalizeCompareExePath(compareExePath));
     const QString diffCmdCfg = escapeGitConfigValue(buildGitDiffCommand(compareExePath));
     const QString mergeCmdCfg = escapeGitConfigValue(buildGitMergeCommand(compareExePath));
-    return QStringLiteral(
-               "[diff]\n"
+    return i18n::tr("[diff]\n"
                "    tool = compare\n"
                "[difftool]\n"
                "    prompt = false\n"
@@ -313,8 +327,7 @@ QString gitConfigSnippet(const QString& compareExePath)
 QString vsCodeSettingsSnippet(const QString& compareExePath)
 {
     const QString exe = escapeJsonString(normalizeCompareExePath(compareExePath));
-    return QStringLiteral(
-               "// 方式 1：在 VS Code 集成终端中配合 Git difftool/mergetool 使用\n"
+    return i18n::tr("// 方式 1：在 VS Code 集成终端中配合 Git difftool/mergetool 使用\n"
                "//   git difftool\n"
                "//   git mergetool\n"
                "//\n"
@@ -331,27 +344,34 @@ QString vsCodeSettingsSnippet(const QString& compareExePath)
 QString svnConfigSnippet(const QString& compareExePath)
 {
     const QString nativeExe = QDir::toNativeSeparators(normalizeCompareExePath(compareExePath));
-    return QStringLiteral(
-               "# Subversion (SVN) 命令行对比与合并配置\n"
+    QString snippet = i18n::tr("# Subversion (SVN) 命令行对比与合并配置\n"
                "# 1. 临时执行文件对比：\n"
                "svn diff --diff-cmd \"%1\"\n"
                "\n"
-               "# 2. 在 %%APPDATA%%\\Subversion\\config 的 [helpers] 段写入：\n"
+               "# 2. 在 %APPDATA%\\Subversion\\config 的 [helpers] 段写入：\n"
                "[helpers]\n"
                "diff-cmd = %1\n"
                "merge-tool-cmd = %1\n")
         .arg(nativeExe);
+    if (nativeExe.contains(QLatin1Char(' '))) {
+        snippet += i18n::tr("\n# 注意：当前路径包含空格，Windows 版 SVN 的 diff-cmd / merge-tool-cmd 无法直接解析含空格路径。\n"
+            "# 建议改为无空格目录，或创建一个无空格路径的包装脚本（如 C:\\Tools\\compare-svn.cmd）：\n"
+            "#   @echo off\n"
+            "#   \"%1\" --new-window %*\n"
+            "# 然后在 [helpers] 中将 diff-cmd / merge-tool-cmd 指向该 .cmd 脚本。\n")
+            .arg(nativeExe);
+    }
+    return snippet;
 }
 
 QString tortoiseGitSnippet(const QString& compareExePath)
 {
     const QString nativeExe = QDir::toNativeSeparators(normalizeCompareExePath(compareExePath));
-    return QStringLiteral(
-               "# TortoiseGit -> 设置 -> 差异查看器 (Diff Viewer) -> 外部：\n"
-               "\"%1\" \"%%base\" \"%%mine\"\n"
+    return i18n::tr("# TortoiseGit -> 设置 -> 差异查看器 (Diff Viewer) -> 外部：\n"
+               "\"%1\" --new-window \"%base\" \"%mine\"\n"
                "\n"
                "# TortoiseGit -> 设置 -> 合并工具 (Merge Tool) -> 外部：\n"
-               "\"%1\" --merge \"%%mine\" \"%%theirs\" \"%%base\" \"%%merged\"\n")
+               "\"%1\" --merge \"%mine\" \"%theirs\" \"%base\" \"%merged\"\n")
         .arg(nativeExe);
 }
 

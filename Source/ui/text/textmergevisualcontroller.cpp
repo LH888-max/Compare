@@ -8,6 +8,7 @@
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
 #include "textsyntax.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -27,10 +28,6 @@
 
 namespace {
 
-inline QString trUtf8(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 int sectionStartLine1(const textmerge::TextMergeSection& sec, int pane)
 {
@@ -415,18 +412,18 @@ void TextMergeVisualController::showOutputGutterMenu(
 {
     QMenu menu(parent);
     if (!resolutionNote.isEmpty()) {
-        QAction* noteAct = menu.addAction(trUtf8("智能消解：%1").arg(resolutionNote));
+        QAction* noteAct = menu.addAction(i18n::tr("智能消解：%1").arg(resolutionNote));
         noteAct->setEnabled(false);
         menu.addSeparator();
     }
-    menu.addAction(trUtf8("采用左侧"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseLeft); });
+    menu.addAction(i18n::tr("采用左侧"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseLeft); });
     if (hasBasePath()) {
-        menu.addAction(trUtf8("采用基准"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBase); });
+        menu.addAction(i18n::tr("采用基准"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBase); });
     }
-    menu.addAction(trUtf8("采用右侧"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseRight); });
+    menu.addAction(i18n::tr("采用右侧"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseRight); });
     menu.addSeparator();
-    menu.addAction(trUtf8("采用两侧（先左后右）"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBoth); });
-    menu.addAction(trUtf8("采用两侧（先右后左）"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBothRightFirst); });
+    menu.addAction(i18n::tr("采用两侧（先左后右）"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBoth); });
+    menu.addAction(i18n::tr("采用两侧（先右后左）"), parent, [onChoice, sectionIndex]() { onChoice(sectionIndex, MergeConflictChoice::UseBothRightFirst); });
     menu.exec(globalPos);
 }
 
@@ -436,6 +433,8 @@ void TextMergeVisualController::showOutputContextMenu(
     bool canChooseConflict,
     bool hasBase,
     const std::function<void(MergeConflictChoice)>& onChoice,
+    const std::function<void()>& onPrevDiff,
+    const std::function<void()>& onNextDiff,
     const std::function<void()>& onPrevConflict,
     const std::function<void()>& onNextConflict)
 {
@@ -444,25 +443,44 @@ void TextMergeVisualController::showOutputContextMenu(
     if (!menu) return;
     menu->addSeparator();
     if (canChooseConflict) {
-        menu->addAction(trUtf8("采用左侧 (Alt+L)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseLeft); });
+        menu->addAction(i18n::tr("采用左侧 (Alt+L)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseLeft); });
         if (hasBase) {
-            menu->addAction(trUtf8("采用基准 (Alt+B)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBase); });
+            menu->addAction(i18n::tr("采用基准 (Alt+B)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBase); });
         }
-        menu->addAction(trUtf8("采用右侧 (Alt+R)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseRight); });
-        menu->addAction(trUtf8("采用两侧：先左后右 (Alt+Shift+B)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBoth); });
-        menu->addAction(trUtf8("采用两侧：先右后左 (Alt+Shift+R)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBothRightFirst); });
+        menu->addAction(i18n::tr("采用右侧 (Alt+R)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseRight); });
+        menu->addAction(i18n::tr("采用两侧：先左后右 (Alt+Shift+B)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBoth); });
+        menu->addAction(i18n::tr("采用两侧：先右后左 (Alt+Shift+V)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBothRightFirst); });
         menu->addSeparator();
     }
-    menu->addAction(trUtf8("查找 (Ctrl+F)"), parent, [this]() { openFindBar(false); });
-    menu->addAction(trUtf8("替换 (Ctrl+H)"), parent, [this]() { openFindBar(true); });
+    menu->addAction(i18n::tr("查找 (Ctrl+F)"), parent, [this]() { openFindBar(false); });
+    menu->addAction(i18n::tr("替换 (Ctrl+H)"), parent, [this]() { openFindBar(true); });
     menu->addSeparator();
-    menu->addAction(trUtf8("上一冲突 (F7)"), parent, [onPrevConflict]() { onPrevConflict(); });
-    menu->addAction(trUtf8("下一冲突 (F8)"), parent, [onNextConflict]() { onNextConflict(); });
+    menu->addAction(i18n::tr("上一处差异 (F7)"), parent, [onPrevDiff]() { if (onPrevDiff) onPrevDiff(); });
+    menu->addAction(i18n::tr("下一处差异 (F8)"), parent, [onNextDiff]() { if (onNextDiff) onNextDiff(); });
+    menu->addAction(i18n::tr("上一冲突 (Shift+F7)"), parent, [onPrevConflict]() { if (onPrevConflict) onPrevConflict(); });
+    menu->addAction(i18n::tr("下一冲突 (Shift+F8)"), parent, [onNextConflict]() { if (onNextConflict) onNextConflict(); });
     QPointer<QMenu> menuGuard(menu);
     menu->exec(panes_.outputEdit->mapToGlobal(localPos));
     if (menuGuard) {
         menuGuard->deleteLater();
     }
+}
+
+void TextMergeVisualController::scrollSourcesToSection(const textmerge::TextMergeSection& sec)
+{
+    const auto scrollPane = [](MergeCodeEdit* edit, quint64 line1Based) {
+        if (!edit || line1Based == 0) return;
+        const int blkNum = qBound(0, static_cast<int>(line1Based) - 1, qMax(0, edit->document()->blockCount() - 1));
+        QTextCursor c(edit->document()->findBlockByNumber(blkNum));
+        edit->setTextCursor(c);
+        edit->centerCursor();
+    };
+    const bool prevSync = syncingSourceScroll_;
+    syncingSourceScroll_ = true;
+    if (hasBasePath()) scrollPane(panes_.basePreview, sec.baseStartLine);
+    scrollPane(panes_.leftPreview, sec.leftStartLine);
+    scrollPane(panes_.rightPreview, sec.rightStartLine);
+    syncingSourceScroll_ = prevSync;
 }
 
 void TextMergeVisualController::rebuildConflictTable(QTableView* table,

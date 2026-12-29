@@ -1,4 +1,5 @@
 #include "texttask.h"
+#include "i18n.h"
 
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -8,21 +9,21 @@ namespace texttask {
 bool validateRequest(const TextTaskRequest& request, QString* error)
 {
     if (request.taskId.trimmed().isEmpty()) {
-        if (error) *error = QStringLiteral("文本任务标识不能为空。");
+        if (error) *error = i18n::tr("文本任务标识不能为空。");
         return false;
     }
     if (request.sessionId.trimmed().isEmpty()) {
-        if (error) *error = QStringLiteral("文本会话标识不能为空。");
+        if (error) *error = i18n::tr("文本会话标识不能为空。");
         return false;
     }
     if (request.generation == 0) {
-        if (error) *error = QStringLiteral("文本任务代数无效。");
+        if (error) *error = i18n::tr("文本任务代数无效。");
         return false;
     }
     const QFileInfo left(request.leftPath);
     const QFileInfo right(request.rightPath);
     if (!left.exists() || !right.exists() || !left.isFile() || !right.isFile()) {
-        if (error) *error = QStringLiteral("左右输入必须是存在的普通文本文件。");
+        if (error) *error = i18n::tr("左右输入必须是存在的普通文本文件。");
         return false;
     }
     return true;
@@ -74,7 +75,7 @@ TextTaskResult executeTask(const TextTaskRequest& request,
         request.options,
         [&canceled]() { return canceled.load(std::memory_order_acquire); },
         [&](const textcompare::TextProgress& progress) {
-            taskSummary.progress.phase = QStringLiteral("比较文本");
+            taskSummary.progress.phase = i18n::tr("比较文本");
             taskSummary.progress.current = qMax(progress.bytesReadA, progress.bytesReadB);
             taskSummary.progress.total = qMax(progress.sizeA, progress.sizeB);
             taskSummary.progress.elapsedMs = timer.elapsed();
@@ -94,7 +95,7 @@ TextTaskResult executeTask(const TextTaskRequest& request,
         result.error.clear();
     } else if (result.ok) {
         taskSummary.state = comparetask::TaskState::Completed;
-        taskSummary.progress.phase = QStringLiteral("完成");
+        taskSummary.progress.phase = i18n::tr("完成");
     } else {
         taskSummary.state = comparetask::TaskState::Failed;
         taskSummary.error = result.error;

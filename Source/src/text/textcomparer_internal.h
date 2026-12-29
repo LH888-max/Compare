@@ -19,10 +19,6 @@
 namespace textcompare {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct TextSegment {
     quint64 lineNumber = 0;

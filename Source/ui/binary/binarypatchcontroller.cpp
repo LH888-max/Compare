@@ -9,6 +9,7 @@
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "printbus.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QDir>
@@ -25,12 +26,6 @@
 #include <algorithm>
 #include <limits>
 
-namespace {
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
-} // namespace
 
 bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar,
                                                          HexViewWidget* leftHex,
@@ -56,10 +51,10 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
             }
         } else {
             pattern = input.toUtf8();
-            if (pattern.isEmpty()) { searchBar->setStatusMessage(text("搜索文本不能为空"), true); return false; }
+            if (pattern.isEmpty()) { searchBar->setStatusMessage(i18n::tr("搜索文本不能为空"), true); return false; }
         }
         if (pattern.size() > 1024 * 1024) {
-            searchBar->setStatusMessage(text("单次搜索内容不能超过 1 MB"), true);
+            searchBar->setStatusMessage(i18n::tr("单次搜索内容不能超过 1 MB"), true);
             return false;
         }
         const QString targetPath = targetLeft ? runner->lastLeftPath() : runner->lastRightPath();
@@ -68,7 +63,7 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
         const quint64 fileSize = (targetView && targetView->hasEdits())
             ? targetView->logicalFileSize() : (diskSize >= 0 ? static_cast<quint64>(diskSize) : 0);
         if (((!targetView || !targetView->hasEdits()) && diskSize < 0) || fileSize < baseOff) {
-            searchBar->setStatusMessage(text("文件不存在或起始偏移超出范围"), true);
+            searchBar->setStatusMessage(i18n::tr("文件不存在或起始偏移超出范围"), true);
             return false;
         }
         const quint64 avail = fileSize - baseOff;
@@ -93,11 +88,11 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
             && !runner->searchSnapPath().isEmpty() && QFileInfo::exists(runner->searchSnapPath());
         if (!reuse) {
             auto fresh = std::make_shared<QTemporaryDir>();
-            if (!fresh->isValid()) { searchBar->setStatusMessage(text("无法创建临时目录以搜索未保存修改"), true); return false; }
+            if (!fresh->isValid()) { searchBar->setStatusMessage(i18n::tr("无法创建临时目录以搜索未保存修改"), true); return false; }
             const QString snapPath = fresh->filePath(QStringLiteral("search_edited.bin"));
             QString err;
             if (!targetView->writeSnapshot(snapPath, &err)) {
-                searchBar->setStatusMessage(err.isEmpty() ? text("准备未保存搜索内容失败") : err, true);
+                searchBar->setStatusMessage(err.isEmpty() ? i18n::tr("准备未保存搜索内容失败") : err, true);
                 return false;
             }
             runner->setSearchSnapshot(fresh, snapPath, runner->searchTargetLeft());
@@ -114,8 +109,8 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
         const quint64 lastOff = runner->lastSearchOffset();
         if (backwards) {
             if (lastOff <= baseOffset) {
-                searchBar->setStatusMessage(text("已到范围开头"));
-                if (statusOut) *statusOut = text("已到搜索范围开头，没有更早的匹配。");
+                searchBar->setStatusMessage(i18n::tr("已到范围开头"));
+                if (statusOut) *statusOut = i18n::tr("已到搜索范围开头，没有更早的匹配。");
                 if (reachedBoundaryOut) *reachedBoundaryOut = true;
                 return false;
             }
@@ -125,8 +120,8 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
             endOffset = qMin(endOffset, cand);
         } else {
             if (lastOff == (std::numeric_limits<quint64>::max)() || lastOff + 1 >= endOffset) {
-                searchBar->setStatusMessage(text("已到范围末尾"));
-                if (statusOut) *statusOut = text("已到搜索范围末尾，没有更晚的匹配。");
+                searchBar->setStatusMessage(i18n::tr("已到范围末尾"));
+                if (statusOut) *statusOut = i18n::tr("已到搜索范围末尾，没有更晚的匹配。");
                 if (reachedBoundaryOut) *reachedBoundaryOut = true;
                 return false;
             }
@@ -160,13 +155,13 @@ bool BinaryPatchAndExportController::replaceCurrentMatch(HexSearchBar* searchBar
     if (searchBar->isHexFormat()) {
         if (!HexSearchBar::parseHexPattern(raw, &replacement, &error)) { searchBar->setStatusMessage(error, true); return false; }
         if (replacement.size() != runner->searchPattern().size()) {
-            searchBar->setStatusMessage(text("十六进制替换当前仅支持等长字节"), true);
+            searchBar->setStatusMessage(i18n::tr("十六进制替换当前仅支持等长字节"), true);
             return false;
         }
     } else {
         replacement = raw.toUtf8();
         if (replacement.isEmpty()) {
-            searchBar->setStatusMessage(text("替换文本不能为空（如需删除请使用全部替换）"), true);
+            searchBar->setStatusMessage(i18n::tr("替换文本不能为空（如需删除请使用全部替换）"), true);
             return false;
         }
     }
@@ -175,13 +170,13 @@ bool BinaryPatchAndExportController::replaceCurrentMatch(HexSearchBar* searchBar
         ? view->replaceBytes(logicalOffset, replacement)
         : view->replaceRange(logicalOffset, static_cast<quint64>(runner->searchPattern().size()), replacement);
     if (!ok) {
-        searchBar->setStatusMessage(text("匹配范围已失效，请重新搜索"), true);
+        searchBar->setStatusMessage(i18n::tr("匹配范围已失效，请重新搜索"), true);
         runner->setHasSearchResult(false);
         return true;
     }
     view->setSearchRange(0, 0);
     runner->setHasSearchResult(false);
-    searchBar->setStatusMessage(text("已替换当前匹配"));
+    searchBar->setStatusMessage(i18n::tr("已替换当前匹配"));
     return true;
 }
 
@@ -213,7 +208,7 @@ bool BinaryPatchAndExportController::copyRangeBetweenSides(QWidget* parent,
     HexViewWidget* src = leftToRight ? leftHex : rightHex;
     HexViewWidget* dst = leftToRight ? rightHex : leftHex;
     if (!src->hasLoadedFile() || !dst->hasLoadedFile()) {
-        if (statusOut) *statusOut = text("请先载入左右两个文件后再执行复制合并。");
+        if (statusOut) *statusOut = i18n::tr("请先载入左右两个文件后再执行复制合并。");
         return false;
     }
     const auto& diffs = runner->differences();
@@ -228,7 +223,7 @@ bool BinaryPatchAndExportController::copyRangeBetweenSides(QWidget* parent,
         const quint64 dstAvail = dst->availableLogicalBytes();
         if (dstOff > dstAvail) dstOff = dstAvail;
         dstRem = (std::min)(srcLen, dstAvail - dstOff);
-        scope = text("选区 (%1 字节)").arg(srcLen);
+        scope = i18n::tr("选区 (%1 字节)").arg(srcLen);
     } else if (selectedDiff >= 0 && selectedDiff < diffs.size()) {
         const auto& d = diffs.at(selectedDiff);
         if (d.offsetA < opts.startOffsetA || d.offsetB < opts.startOffsetB) return false;
@@ -236,29 +231,29 @@ bool BinaryPatchAndExportController::copyRangeBetweenSides(QWidget* parent,
         srcLen = leftToRight ? d.lengthA : d.lengthB;
         dstOff = leftToRight ? (d.offsetB - opts.startOffsetB) : (d.offsetA - opts.startOffsetA);
         dstRem = leftToRight ? d.lengthB : d.lengthA;
-        scope = text("差异块 #%1").arg(selectedDiff + 1);
+        scope = i18n::tr("差异块 #%1").arg(selectedDiff + 1);
     } else {
-        if (statusOut) *statusOut = text("请先选中要复制的字节选区，或定位到一处差异块。");
+        if (statusOut) *statusOut = i18n::tr("请先选中要复制的字节选区，或定位到一处差异块。");
         return false;
     }
     constexpr quint64 kMaxInlineCopy = 16ull * 1024ull * 1024ull;
     if (srcLen > kMaxInlineCopy || dstRem > kMaxInlineCopy) {
-        QMessageBox::warning(parent, text("块体积过大"), text("单次内存复制合并上限为 16 MB，请缩小选区后重试。"));
+        QMessageBox::warning(parent, i18n::tr("块体积过大"), i18n::tr("单次内存复制合并上限为 16 MB，请缩小选区后重试。"));
         return false;
     }
     const QByteArray payload = srcLen > 0 ? src->readBytesAt(srcOff, static_cast<int>(srcLen)) : QByteArray();
     if (static_cast<quint64>(payload.size()) != srcLen) {
-        if (statusOut) *statusOut = text("无法读取源侧字节内容。");
+        if (statusOut) *statusOut = i18n::tr("无法读取源侧字节内容。");
         return false;
     }
     if (diffsOnlyChecked && clearDiffsOnly) clearDiffsOnly();
     if (!dst->replaceRange(dstOff, dstRem, payload)) {
-        if (statusOut) *statusOut = text("无法写入目标侧内存修改。");
+        if (statusOut) *statusOut = i18n::tr("无法写入目标侧内存修改。");
         return false;
     }
     if (statusOut) {
-        *statusOut = (leftToRight ? text("已将左侧%1复制到右侧（按 Ctrl+Z 可撤销，Ctrl+S 保存）")
-                                  : text("已将右侧%1复制到左侧（按 Ctrl+Z 可撤销，Ctrl+S 保存）")).arg(scope);
+        *statusOut = (leftToRight ? i18n::tr("已将左侧%1复制到右侧（按 Ctrl+Z 可撤销，Ctrl+S 保存）")
+                                  : i18n::tr("已将右侧%1复制到左侧（按 Ctrl+Z 可撤销，Ctrl+S 保存）")).arg(scope);
     }
     return true;
 }
@@ -271,7 +266,7 @@ bool BinaryPatchAndExportController::promptJumpToOffset(QWidget* parent,
                                                         quint64* offsetOut)
 {
     if (runner->lastLeftPath().isEmpty() || runner->lastRightPath().isEmpty()) {
-        QMessageBox::information(parent, text("尚无比对结果"), text("请先完成一次比对，再跳转查看偏移位置。"));
+        QMessageBox::information(parent, i18n::tr("尚无比对结果"), i18n::tr("请先完成一次比对，再跳转查看偏移位置。"));
         return false;
     }
     quint64 initial = 0;
@@ -282,7 +277,7 @@ bool BinaryPatchAndExportController::promptJumpToOffset(QWidget* parent,
     }
     bool accepted = false;
     QString raw = QInputDialog::getText(
-        parent, text("跳转到偏移"), text("相对于比对起点的偏移（十进制或 0x 十六进制）："),
+        parent, i18n::tr("跳转到偏移"), i18n::tr("相对于比对起点的偏移（十进制或 0x 十六进制）："),
         QLineEdit::Normal, BinaryCompareRunner::formatHexOffset(initial), &accepted).trimmed();
     if (!accepted) return false;
     int base = 10;
@@ -290,11 +285,11 @@ bool BinaryPatchAndExportController::promptJumpToOffset(QWidget* parent,
     bool ok = false;
     const quint64 logicalOffset = raw.toULongLong(&ok, base);
     if (!ok) {
-        QMessageBox::warning(parent, text("偏移无效"), text("请输入非负的十进制数，或以 0x 开头的十六进制数。"));
+        QMessageBox::warning(parent, i18n::tr("偏移无效"), i18n::tr("请输入非负的十进制数，或以 0x 开头的十六进制数。"));
         return false;
     }
     if (logicalOffset >= leftHex->availableLogicalBytes() && logicalOffset >= rightHex->availableLogicalBytes()) {
-        QMessageBox::warning(parent, text("偏移超出范围"), text("该偏移已经超出左右文件的可查看范围。"));
+        QMessageBox::warning(parent, i18n::tr("偏移超出范围"), i18n::tr("该偏移已经超出左右文件的可查看范围。"));
         return false;
     }
     if (offsetOut) *offsetOut = logicalOffset;
@@ -348,9 +343,9 @@ bool BinaryPatchAndExportController::handleDropFiles(QWidget* parent,
         if (!dec.accepted) { if (statusOut) *statusOut = dec.error; return false; }
         HexViewWidget* sideHex = rightSide ? rightHex : leftHex;
         if (sideHex && sideHex->hasEdits()
-            && QMessageBox::question(parent, text("放弃未保存字节修改"),
-                                     text("当前%1文件包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？")
-                                         .arg(rightSide ? text("右侧") : text("左侧")),
+            && QMessageBox::question(parent, i18n::tr("放弃未保存字节修改"),
+                                     i18n::tr("当前%1文件包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？")
+                                         .arg(rightSide ? i18n::tr("右侧") : i18n::tr("左侧")),
                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
             return false;
         }
@@ -359,12 +354,12 @@ bool BinaryPatchAndExportController::handleDropFiles(QWidget* parent,
         return true;
     }
     const QFileInfo first(paths.at(0)), second(paths.at(1));
-    if (first.isDir() != second.isDir()) { if (statusOut) *statusOut = text("拖放的两个项目必须同为文件或同为文件夹。"); return false; }
-    if (first.isDir() || second.isDir()) { if (statusOut) *statusOut = text("二进制比较仅支持拖放本地文件。"); return false; }
+    if (first.isDir() != second.isDir()) { if (statusOut) *statusOut = i18n::tr("拖放的两个项目必须同为文件或同为文件夹。"); return false; }
+    if (first.isDir() || second.isDir()) { if (statusOut) *statusOut = i18n::tr("二进制比较仅支持拖放本地文件。"); return false; }
     const bool anyEdits = (leftHex && leftHex->hasEdits()) || (rightHex && rightHex->hasEdits());
     if (anyEdits
-        && QMessageBox::question(parent, text("放弃未保存字节修改"),
-                                 text("当前二进制视图包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？"),
+        && QMessageBox::question(parent, i18n::tr("放弃未保存字节修改"),
+                                 i18n::tr("当前二进制视图包含未保存的字节修改，替换为新文件将丢失这些修改。是否继续？"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return false;
     }
@@ -379,22 +374,22 @@ bool BinaryPatchAndExportController::validateManualCompare(QWidget* parent,
                                                            const QString& pathB)
 {
     if (hasUnsavedEdits
-        && QMessageBox::question(parent, text("放弃未保存修改"),
-                                 text("重新比对会放弃尚未保存的字节修改，是否继续？"),
+        && QMessageBox::question(parent, i18n::tr("放弃未保存修改"),
+                                 i18n::tr("重新比对会放弃尚未保存的字节修改，是否继续？"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return false;
     }
     if (pathA.isEmpty() || pathB.isEmpty()) {
-        QMessageBox::warning(parent, text("缺少文件"), text("请先选择左侧文件 A 和右侧文件 B。"));
+        QMessageBox::warning(parent, i18n::tr("缺少文件"), i18n::tr("请先选择左侧文件 A 和右侧文件 B。"));
         return false;
     }
     const QFileInfo infoA(pathA), infoB(pathB);
     if (!infoA.exists() || !infoA.isFile()) {
-        QMessageBox::warning(parent, text("文件 A 无效"), text("左侧文件 A 不存在或不是普通文件。"));
+        QMessageBox::warning(parent, i18n::tr("文件 A 无效"), i18n::tr("左侧文件 A 不存在或不是普通文件。"));
         return false;
     }
     if (!infoB.exists() || !infoB.isFile()) {
-        QMessageBox::warning(parent, text("文件 B 无效"), text("右侧文件 B 不存在或不是普通文件。"));
+        QMessageBox::warning(parent, i18n::tr("文件 B 无效"), i18n::tr("右侧文件 B 不存在或不是普通文件。"));
         return false;
     }
     return true;
@@ -412,25 +407,25 @@ bool BinaryPatchAndExportController::prepareDynamicRecompare(const QString& path
 {
     if (pathA != runner->lastLeftPath() || pathB != runner->lastRightPath()
         || !QFileInfo(pathA).isFile() || !QFileInfo(pathB).isFile()) {
-        if (statusOut) *statusOut = text("无法动态重比：原始文件路径已改变或文件不可用。请先保存可保留的修改，再按 F5 重新比较。");
+        if (statusOut) *statusOut = i18n::tr("无法动态重比：原始文件路径已改变或文件不可用。请先保存可保留的修改，再按 F5 重新比较。");
         return false;
     }
     const quint64 leftSize = leftHex->logicalFileSize();
     const quint64 rightSize = rightHex->logicalFileSize();
     if (leftSize > maxBytes || rightSize > maxBytes - leftSize) {
-        if (statusOut) *statusOut = text("左右未保存内容合计超过 4 MiB，无法动态重比。请先保存修改，再按 F5 重新比较。");
+        if (statusOut) *statusOut = i18n::tr("左右未保存内容合计超过 4 MiB，无法动态重比。请先保存修改，再按 F5 重新比较。");
         return false;
     }
     auto tempDir = std::make_unique<QTemporaryDir>();
     if (!tempDir->isValid()) {
-        if (statusOut) *statusOut = text("无法创建对比临时目录：") + tempDir->errorString();
+        if (statusOut) *statusOut = i18n::tr("无法创建对比临时目录：") + tempDir->errorString();
         return false;
     }
     const QString snapA = tempDir->filePath(QStringLiteral("left.bin"));
     const QString snapB = tempDir->filePath(QStringLiteral("right.bin"));
     QString err;
     if (!leftHex->writeSnapshot(snapA, &err) || !rightHex->writeSnapshot(snapB, &err)) {
-        if (statusOut) *statusOut = text("无法准备对比临时文件：") + err;
+        if (statusOut) *statusOut = i18n::tr("无法准备对比临时文件：") + err;
         return false;
     }
     paramsOut->pathA = snapA;
@@ -455,34 +450,34 @@ QString BinaryPatchAndExportController::formatCompareFinishedMessage(bool equal,
                                                                      bool usesEdits)
 {
     QString msg;
-    if (equal) msg = text("比对完成：两个文件在指定范围内完全相同。");
+    if (equal) msg = i18n::tr("比对完成：两个文件在指定范围内完全相同。");
     else if (maxDiffReached && stopAfterMax)
-        msg = text("比对提前停止：至少发现并保留前 %1 处差异，后续范围尚未扫描。可关闭“达到保留上限后提前停止”后重新完整扫描。").arg(diffCount);
+        msg = i18n::tr("比对提前停止：至少发现并保留前 %1 处差异，后续范围尚未扫描。可关闭“达到保留上限后提前停止”后重新完整扫描。").arg(diffCount);
     else if (maxDiffReached)
-        msg = text("比对完成：已扫描全部范围；至少发现 %1 处差异，当前保留前 %2 处。可在高级参数中调整保留上限或导出当前结果。").arg(diffCount).arg(diffCount);
-    else if (sizeDifferent) msg = text("比对完成：内容或长度不同，已列出差异段。");
-    else msg = text("比对完成：内容不同，已列出差异段。");
-    if (isDynamic) msg = (usesEdits ? text("动态重比完成（当前未保存内容）：") : text("动态重比完成：")) + msg;
+        msg = i18n::tr("比对完成：已扫描全部范围；至少发现 %1 处差异，当前保留前 %2 处。可在高级参数中调整保留上限或导出当前结果。").arg(diffCount).arg(diffCount);
+    else if (sizeDifferent) msg = i18n::tr("比对完成：内容或长度不同，已列出差异段。");
+    else msg = i18n::tr("比对完成：内容不同，已列出差异段。");
+    if (isDynamic) msg = (usesEdits ? i18n::tr("动态重比完成（当前未保存内容）：") : i18n::tr("动态重比完成：")) + msg;
     return msg;
 }
 
 int BinaryPatchAndExportController::promptUnsavedDecision(QWidget* parent)
 {
-    QMessageBox box(QMessageBox::Question, text("保存字节修改"),
-                    text("当前二进制会话包含未保存的字节修改，是否先保存？"),
+    QMessageBox box(QMessageBox::Question, i18n::tr("保存字节修改"),
+                    i18n::tr("当前二进制会话包含未保存的字节修改，是否先保存？"),
                     QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, parent);
     box.setDefaultButton(QMessageBox::Cancel);
-    if (auto* b = box.button(QMessageBox::Save)) b->setText(text("保存"));
-    if (auto* b = box.button(QMessageBox::Discard)) b->setText(text("放弃"));
-    if (auto* b = box.button(QMessageBox::Cancel)) b->setText(text("取消"));
+    if (auto* b = box.button(QMessageBox::Save)) b->setText(i18n::tr("保存"));
+    if (auto* b = box.button(QMessageBox::Discard)) b->setText(i18n::tr("放弃"));
+    if (auto* b = box.button(QMessageBox::Cancel)) b->setText(i18n::tr("取消"));
     return box.exec();
 }
 
 bool BinaryPatchAndExportController::confirmDiscardEditsForReplace(QWidget* parent, const QString& sideName)
 {
     return QMessageBox::question(
-               parent, text("放弃未保存字节修改"),
-               text("当前%1文件包含未保存的字节修改，更换文件将丢失这些修改。是否继续？").arg(sideName),
+               parent, i18n::tr("放弃未保存字节修改"),
+               i18n::tr("当前%1文件包含未保存的字节修改，更换文件将丢失这些修改。是否继续？").arg(sideName),
                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
 }
 
@@ -536,26 +531,26 @@ void BinaryPatchAndExportController::formatSearchOutcome(HexSearchBar* searchBar
                                                          QString* statusOut)
 {
     if (canceled) {
-        searchBar->setStatusMessage(text("已取消"));
-        if (statusOut) *statusOut = text("搜索已取消，已扫描 ") + formatutils::formatBytes(scanned, formatutils::ByteUnitStyle::Short);
+        searchBar->setStatusMessage(i18n::tr("已取消"));
+        if (statusOut) *statusOut = i18n::tr("搜索已取消，已扫描 ") + formatutils::formatBytes(scanned, formatutils::ByteUnitStyle::Short);
     } else if (!ok) {
-        searchBar->setStatusMessage(text("搜索失败"), true);
-        if (statusOut) *statusOut = text("搜索失败：") + error;
+        searchBar->setStatusMessage(i18n::tr("搜索失败"), true);
+        if (statusOut) *statusOut = i18n::tr("搜索失败：") + error;
     } else if (found) {
         const quint64 logicalOffset = offset - runner->searchBaseOffset();
-        const QString hitMsg = (runner->searchTargetLeft() ? text("A ") : text("B "))
+        const QString hitMsg = (runner->searchTargetLeft() ? i18n::tr("A ") : i18n::tr("B "))
             + BinaryCompareRunner::formatHexOffset(offset);
-        searchBar->setStatusMessage(text("命中 ") + hitMsg);
+        searchBar->setStatusMessage(i18n::tr("命中 ") + hitMsg);
         if (statusOut) {
-            *statusOut = text("搜索命中：") + hitMsg
-                + text("，逻辑偏移 ") + BinaryCompareRunner::formatHexOffset(logicalOffset);
+            *statusOut = i18n::tr("搜索命中：") + hitMsg
+                + i18n::tr("，逻辑偏移 ") + BinaryCompareRunner::formatHexOffset(logicalOffset);
         }
     } else {
-        searchBar->setStatusMessage(repeat ? text("无更多匹配") : text("未找到"), !repeat);
+        searchBar->setStatusMessage(repeat ? i18n::tr("无更多匹配") : i18n::tr("未找到"), !repeat);
         if (statusOut) {
             *statusOut = repeat
-                ? (backwards ? text("已到搜索范围开头，没有更早的匹配。") : text("已到搜索范围末尾，没有更晚的匹配。"))
-                : text("搜索完成：指定范围内没有找到匹配内容。");
+                ? (backwards ? i18n::tr("已到搜索范围开头，没有更早的匹配。") : i18n::tr("已到搜索范围末尾，没有更晚的匹配。"))
+                : i18n::tr("搜索完成：指定范围内没有找到匹配内容。");
         }
     }
 }
@@ -568,13 +563,13 @@ void BinaryPatchAndExportController::formatReplaceOutcome(bool ok, bool canceled
 {
     if (shouldRecompareOut) *shouldRecompareOut = false;
     if (canceled) {
-        if (statusOut) *statusOut = text("全部替换已取消，原文件未修改；已处理 ") + formatutils::formatBytes(processed, formatutils::ByteUnitStyle::Short);
+        if (statusOut) *statusOut = i18n::tr("全部替换已取消，原文件未修改；已处理 ") + formatutils::formatBytes(processed, formatutils::ByteUnitStyle::Short);
     } else if (!ok) {
-        if (statusOut) *statusOut = text("全部替换失败，原文件未修改：") + error;
+        if (statusOut) *statusOut = i18n::tr("全部替换失败，原文件未修改：") + error;
     } else if (replacements == 0) {
-        if (statusOut) *statusOut = sideName + text("没有找到可替换的匹配，原文件未修改。");
+        if (statusOut) *statusOut = sideName + i18n::tr("没有找到可替换的匹配，原文件未修改。");
     } else {
-        if (statusOut) *statusOut = sideName + text("已替换 ") + QString::number(replacements) + text(" 处，正在重新比对。");
+        if (statusOut) *statusOut = sideName + i18n::tr("已替换 ") + QString::number(replacements) + i18n::tr(" 处，正在重新比对。");
         if (shouldRecompareOut) *shouldRecompareOut = true;
     }
 }

@@ -11,14 +11,11 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include "winhandle.h"
+#include "i18n.h"
 #endif
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString canonicalHiveName(const QString& token)
 {
@@ -48,6 +45,8 @@ QString escapeRegString(const QString& raw)
     for (QChar ch : raw) {
         if (ch == QLatin1Char('\\')) out += QStringLiteral("\\\\");
         else if (ch == QLatin1Char('"')) out += QStringLiteral("\\\"");
+        else if (ch == QLatin1Char('\r')) out += QStringLiteral("\\r");
+        else if (ch == QLatin1Char('\n')) out += QStringLiteral("\\n");
         else if (ch == QLatin1Char('\0')) break;
         else out += ch;
     }
@@ -107,6 +106,20 @@ QString formatValueLine(const EnumValueItem& val)
         QString s = QString::fromUtf16(
             reinterpret_cast<const char16_t*>(val.rawData.constData()), chars);
         while (!s.isEmpty() && s.endsWith(QChar(0))) s.chop(1);
+        if (s.contains(QLatin1Char('\r')) || s.contains(QLatin1Char('\n'))) {
+            QByteArray utf16Bytes;
+            utf16Bytes.reserve((s.size() + 1) * 2);
+            for (QChar ch : s) {
+                const ushort code = ch.unicode();
+                utf16Bytes.append(static_cast<char>(code & 0xFF));
+                utf16Bytes.append(static_cast<char>((code >> 8) & 0xFF));
+            }
+            utf16Bytes.append('\0');
+            utf16Bytes.append('\0');
+            return lhs + QStringLiteral("=hex(1):")
+                + formatHexBytes(reinterpret_cast<const unsigned char*>(utf16Bytes.constData()),
+                                 utf16Bytes.size());
+        }
         return lhs + QStringLiteral("=\"") + escapeRegString(s) + QLatin1Char('"');
     }
     if (val.type == REG_DWORD && val.rawData.size() >= 4) {
@@ -152,7 +165,7 @@ bool parseLiveRegistryPath(const QString& input,
     while (raw.startsWith(QLatin1Char('\\'))) raw.remove(0, 1);
     while (raw.endsWith(QLatin1Char('\\'))) raw.chop(1);
     if (raw.isEmpty()) {
-        if (error) *error = text("注册表键路径不能为空。");
+        if (error) *error = i18n::tr("注册表键路径不能为空。");
         return false;
     }
     const int sep = raw.indexOf(QLatin1Char('\\'));
@@ -160,7 +173,7 @@ bool parseLiveRegistryPath(const QString& input,
     const QString sub = (sep < 0) ? QString() : raw.mid(sep + 1);
     const QString canon = canonicalHiveName(hiveToken);
     if (canon.isEmpty()) {
-        if (error) *error = text("不支持的注册表根键：%1（支持 HKCU / HKLM / HKCR / HKU / HKCC）。").arg(hiveToken);
+        if (error) *error = i18n::tr("不支持的注册表根键：%1（支持 HKCU / HKLM / HKCR / HKU / HKCC）。").arg(hiveToken);
         return false;
     }
     if (canonicalRoot) *canonicalRoot = canon;
@@ -187,7 +200,7 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
 #ifdef Q_OS_WIN
     HKEY rootHive = rootHandleForName(rootName);
     if (!rootHive) {
-        result.error = text("无法定位注册表根句柄：") + rootName;
+        result.error = i18n::tr("无法定位注册表根句柄：") + rootName;
         return result;
     }
 
@@ -198,8 +211,8 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
         rootHive, rootSubKey.isEmpty() ? nullptr : wideRootSub.c_str(), KEY_READ, &probeKey);
     if (openStatus != ERROR_SUCCESS) {
         result.error = openStatus == ERROR_ACCESS_DENIED
-            ? text("没有读取该注册表键的权限：") + result.canonicalKeyPath
-            : text("无法打开本机注册表键（不存在或无法访问）：") + result.canonicalKeyPath;
+            ? i18n::tr("没有读取该注册表键的权限：") + result.canonicalKeyPath
+            : i18n::tr("无法打开本机注册表键（不存在或无法访问）：") + result.canonicalKeyPath;
         return result;
     }
     probeKey.reset();
@@ -327,7 +340,7 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
 
     QString writeErr;
     if (!atomicwriter::writeBytes(outputRegPath, encodeUtf16LeWithBom(regContent), &writeErr)) {
-        result.error = text("无法写入本机注册表只读快照文件：") + writeErr;
+        result.error = i18n::tr("无法写入本机注册表只读快照文件：") + writeErr;
         return result;
     }
     result.ok = true;
@@ -337,7 +350,7 @@ LiveSnapshotResult exportLiveKeyToRegFile(const QString& liveKeyPath,
     Q_UNUSED(options);
     Q_UNUSED(shouldCancel);
     Q_UNUSED(onProgress);
-    result.error = text("读取本机注册表只读快照当前仅支持 Windows 平台。");
+    result.error = i18n::tr("读取本机注册表只读快照当前仅支持 Windows 平台。");
     return result;
 #endif
 }

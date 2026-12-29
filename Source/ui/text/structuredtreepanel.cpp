@@ -3,6 +3,7 @@
 #include "smoothscroll.h"
 
 #include "semanticdiffmodel.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -26,10 +27,6 @@ namespace {
 
 constexpr int kMaxUndoBatches = 100;
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QString formatShortName(textcompare::StructuredFormat format)
 {
@@ -39,7 +36,7 @@ QString formatShortName(textcompare::StructuredFormat format)
     case textcompare::StructuredFormat::Toml: return QStringLiteral("TOML");
     case textcompare::StructuredFormat::Xml:  return QStringLiteral("XML");
     case textcompare::StructuredFormat::Ini:  return QStringLiteral("INI");
-    default: return zh("结构化");
+    default: return i18n::tr("结构化");
     }
 }
 
@@ -62,14 +59,14 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     tb->setContentsMargins(6, 4, 6, 4);
     tb->setSpacing(4);
 
-    formatBadge_ = new QLabel(zh("结构化"), toolbar);
+    formatBadge_ = new QLabel(i18n::tr("结构化"), toolbar);
     formatBadge_->setObjectName(QStringLiteral("structuredTreeFormatBadge"));
     formatBadge_->setProperty("statusPill", true);
     tb->addWidget(formatBadge_);
 
     yamlDocCombo_ = new QComboBox(toolbar);
     yamlDocCombo_->setObjectName(QStringLiteral("structuredYamlDocCombo"));
-    yamlDocCombo_->setToolTip(zh("切换多文档 YAML 中的当前文档槽位"));
+    yamlDocCombo_->setToolTip(i18n::tr("切换多文档 YAML 中的当前文档槽位"));
     yamlDocCombo_->setMinimumWidth(140);
     yamlDocCombo_->setMaximumWidth(260);
     yamlDocCombo_->hide();
@@ -80,8 +77,8 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
 
     yamlAllDocsBtn_ = new QToolButton(toolbar);
     yamlAllDocsBtn_->setObjectName(QStringLiteral("structuredYamlAllDocsBtn"));
-    yamlAllDocsBtn_->setText(zh("全部文档"));
-    yamlAllDocsBtn_->setToolTip(zh("在整棵树中总览并合并全部 --- 多文档 YAML"));
+    yamlAllDocsBtn_->setText(i18n::tr("全部文档"));
+    yamlAllDocsBtn_->setToolTip(i18n::tr("在整棵树中总览并合并全部 --- 多文档 YAML"));
     yamlAllDocsBtn_->setCheckable(true);
     yamlAllDocsBtn_->setAutoRaise(true);
     yamlAllDocsBtn_->hide();
@@ -94,12 +91,12 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     });
     tb->addWidget(yamlAllDocsBtn_);
 
-    summaryLabel_ = new QLabel(zh("未加载"), toolbar);
+    summaryLabel_ = new QLabel(i18n::tr("未加载"), toolbar);
     summaryLabel_->setObjectName(QStringLiteral("structuredTreeSummary"));
     tb->addWidget(summaryLabel_);
 
     tb->addSpacing(4);
-    const char* filterNames[5] = {"全部", "差异", "仅左", "仅右", "相同"};
+    const char* filterNames[5] = {i18n::trNoop("全部"), i18n::trNoop("差异"), i18n::trNoop("仅左"), i18n::trNoop("仅右"), i18n::trNoop("相同")};
     const char* filterObjNames[5] = {
         "structuredFilterAll", "structuredFilterDiff",
         "structuredFilterLeft", "structuredFilterRight", "structuredFilterEqual"
@@ -107,7 +104,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     for (int i = 0; i < 5; ++i) {
         auto* btn = new QToolButton(toolbar);
         btn->setObjectName(QString::fromLatin1(filterObjNames[i]));
-        btn->setText(zh(filterNames[i]));
+        btn->setText(i18n::tr(filterNames[i]));
         btn->setCheckable(true);
         btn->setAutoRaise(true);
         btn->setChecked(i == 0);
@@ -121,7 +118,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     tb->addSpacing(4);
     searchEdit_ = new QLineEdit(toolbar);
     searchEdit_->setObjectName(QStringLiteral("structuredTreeSearch"));
-    searchEdit_->setPlaceholderText(zh("筛选路径 / 键 / 值..."));
+    searchEdit_->setPlaceholderText(i18n::tr("筛选路径 / 键 / 值..."));
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->setMinimumWidth(160);
     searchEdit_->setMaximumWidth(280);
@@ -132,83 +129,83 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
 
     prevDiffBtn_ = new QToolButton(toolbar);
     prevDiffBtn_->setObjectName(QStringLiteral("structuredPrevDiffBtn"));
-    prevDiffBtn_->setText(zh("上一处"));
+    prevDiffBtn_->setText(i18n::tr("上一处"));
     prevDiffBtn_->setAutoRaise(true);
-    prevDiffBtn_->setToolTip(zh("跳转到上一处语义差异 (F7)"));
+    prevDiffBtn_->setToolTip(i18n::tr("跳转到上一处语义差异 (F7)"));
     connect(prevDiffBtn_, &QToolButton::clicked, this, [this]() { stepDiff(-1); });
     tb->addWidget(prevDiffBtn_);
 
     nextDiffBtn_ = new QToolButton(toolbar);
     nextDiffBtn_->setObjectName(QStringLiteral("structuredNextDiffBtn"));
-    nextDiffBtn_->setText(zh("下一处"));
+    nextDiffBtn_->setText(i18n::tr("下一处"));
     nextDiffBtn_->setAutoRaise(true);
-    nextDiffBtn_->setToolTip(zh("跳转到下一处语义差异 (F8)"));
+    nextDiffBtn_->setToolTip(i18n::tr("跳转到下一处语义差异 (F8)"));
     connect(nextDiffBtn_, &QToolButton::clicked, this, [this]() { stepDiff(1); });
     tb->addWidget(nextDiffBtn_);
 
     expandDiffBtn_ = new QToolButton(toolbar);
     expandDiffBtn_->setObjectName(QStringLiteral("structuredExpandDiffBtn"));
-    expandDiffBtn_->setText(zh("展开差异"));
+    expandDiffBtn_->setText(i18n::tr("展开差异"));
     expandDiffBtn_->setAutoRaise(true);
     connect(expandDiffBtn_, &QToolButton::clicked, this, &StructuredTreePanel::expandDiffs);
     tb->addWidget(expandDiffBtn_);
 
     collapseAllBtn_ = new QToolButton(toolbar);
     collapseAllBtn_->setObjectName(QStringLiteral("structuredCollapseAllBtn"));
-    collapseAllBtn_->setText(zh("折叠"));
+    collapseAllBtn_->setText(i18n::tr("折叠"));
     collapseAllBtn_->setAutoRaise(true);
     connect(collapseAllBtn_, &QToolButton::clicked, this, &StructuredTreePanel::collapseAll);
     tb->addWidget(collapseAllBtn_);
 
     mergeL2RBtn_ = new QToolButton(toolbar);
     mergeL2RBtn_->setObjectName(QStringLiteral("structuredMergeL2RBtn"));
-    mergeL2RBtn_->setText(zh("A→B"));
+    mergeL2RBtn_->setText(i18n::tr("A→B"));
     mergeL2RBtn_->setAutoRaise(true);
-    mergeL2RBtn_->setToolTip(zh("将选中节点或子树（支持多选）从左侧合并到右侧"));
+    mergeL2RBtn_->setToolTip(i18n::tr("将选中节点或子树（支持多选）从左侧合并到右侧"));
     connect(mergeL2RBtn_, &QToolButton::clicked, this, [this]() { mergeSelected(true); });
     tb->addWidget(mergeL2RBtn_);
 
     mergeR2LBtn_ = new QToolButton(toolbar);
     mergeR2LBtn_->setObjectName(QStringLiteral("structuredMergeR2LBtn"));
-    mergeR2LBtn_->setText(zh("B→A"));
+    mergeR2LBtn_->setText(i18n::tr("B→A"));
     mergeR2LBtn_->setAutoRaise(true);
-    mergeR2LBtn_->setToolTip(zh("将选中节点或子树（支持多选）从右侧合并到左侧"));
+    mergeR2LBtn_->setToolTip(i18n::tr("将选中节点或子树（支持多选）从右侧合并到左侧"));
     connect(mergeR2LBtn_, &QToolButton::clicked, this, [this]() { mergeSelected(false); });
     tb->addWidget(mergeR2LBtn_);
 
     undoBtn_ = new QToolButton(toolbar);
     undoBtn_->setObjectName(QStringLiteral("structuredUndoBtn"));
-    undoBtn_->setText(zh("撤销"));
+    undoBtn_->setText(i18n::tr("撤销"));
     undoBtn_->setAutoRaise(true);
     connect(undoBtn_, &QToolButton::clicked, this, &StructuredTreePanel::undo);
     tb->addWidget(undoBtn_);
 
     redoBtn_ = new QToolButton(toolbar);
     redoBtn_->setObjectName(QStringLiteral("structuredRedoBtn"));
-    redoBtn_->setText(zh("重做"));
+    redoBtn_->setText(i18n::tr("重做"));
     redoBtn_->setAutoRaise(true);
     connect(redoBtn_, &QToolButton::clicked, this, &StructuredTreePanel::redo);
     tb->addWidget(redoBtn_);
 
     saveLeftBtn_ = new QToolButton(toolbar);
     saveLeftBtn_->setObjectName(QStringLiteral("structuredSaveLeftBtn"));
-    saveLeftBtn_->setText(zh("保存左"));
+    saveLeftBtn_->setText(i18n::tr("保存左"));
     saveLeftBtn_->setAutoRaise(true);
     connect(saveLeftBtn_, &QToolButton::clicked, this, [this]() { emit saveRequested(false); });
     tb->addWidget(saveLeftBtn_);
 
     saveRightBtn_ = new QToolButton(toolbar);
     saveRightBtn_->setObjectName(QStringLiteral("structuredSaveRightBtn"));
-    saveRightBtn_->setText(zh("保存右"));
+    saveRightBtn_->setText(i18n::tr("保存右"));
     saveRightBtn_->setAutoRaise(true);
     connect(saveRightBtn_, &QToolButton::clicked, this, [this]() { emit saveRequested(true); });
     tb->addWidget(saveRightBtn_);
 
     backToTextBtn_ = new QToolButton(toolbar);
     backToTextBtn_->setObjectName(QStringLiteral("structuredBackToTextBtn"));
-    backToTextBtn_->setText(zh("纯文本"));
+    backToTextBtn_->setText(i18n::tr("纯文本"));
     backToTextBtn_->setAutoRaise(true);
-    backToTextBtn_->setToolTip(zh("切换回纯文本并排对比视图"));
+    backToTextBtn_->setToolTip(i18n::tr("切换回纯文本并排对比视图"));
     connect(backToTextBtn_, &QToolButton::clicked, this, &StructuredTreePanel::switchToTextRequested);
     tb->addWidget(backToTextBtn_);
 
@@ -256,16 +253,16 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     auto* pb = new QHBoxLayout(pathBar);
     pb->setContentsMargins(8, 3, 8, 3);
     pb->setSpacing(6);
-    auto* pathLbl = new QLabel(zh("路径："), pathBar);
+    auto* pathLbl = new QLabel(i18n::tr("路径："), pathBar);
     pathEdit_ = new QLineEdit(pathBar);
     pathEdit_->setObjectName(QStringLiteral("structuredSelectedPath"));
     pathEdit_->setReadOnly(true);
-    pathEdit_->setPlaceholderText(zh("选中任意节点以查看 JSONPath / XPath（支持 Ctrl/Shift 多选合并）"));
-    copyPathBtn_ = new QPushButton(zh("复制路径"), pathBar);
+    pathEdit_->setPlaceholderText(i18n::tr("选中任意节点以查看 JSONPath / XPath（支持 Ctrl/Shift 多选合并）"));
+    copyPathBtn_ = new QPushButton(i18n::tr("复制路径"), pathBar);
     copyPathBtn_->setObjectName(QStringLiteral("structuredCopyPathBtn"));
     copyPathBtn_->setProperty("compactAction", true);
     connect(copyPathBtn_, &QPushButton::clicked, this, [this]() {
-        copyTextToClipboard(pathEdit_->text(), zh("路径"));
+        copyTextToClipboard(pathEdit_->text(), i18n::tr("路径"));
     });
     pb->addWidget(pathLbl);
     pb->addWidget(pathEdit_, 1);
@@ -322,12 +319,12 @@ void StructuredTreePanel::updateYamlDocCombo()
         } else if (i < rightYamlSlices_.size() && !rightYamlSlices_.at(i).label.isEmpty()) {
             label = rightYamlSlices_.at(i).label;
         } else {
-            label = zh("文档 %1").arg(i + 1);
+            label = i18n::tr("文档 %1").arg(i + 1);
         }
         const bool hasL = (i < leftYamlSlices_.size());
         const bool hasR = (i < rightYamlSlices_.size());
-        if (hasL && !hasR) label += zh(" (仅左)");
-        else if (!hasL && hasR) label += zh(" (仅右)");
+        if (hasL && !hasR) label += i18n::tr(" (仅左)");
+        else if (!hasL && hasR) label += i18n::tr(" (仅右)");
         yamlDocCombo_->addItem(label);
     }
     yamlDocCombo_->setCurrentIndex(qBound(0, activeYamlDocIdx_ < 0 ? 0 : activeYamlDocIdx_, qMax(0, count - 1)));
@@ -422,12 +419,12 @@ bool StructuredTreePanel::loadActiveYamlSlot()
     if (!okL || !okR) {
         QString msg;
         const QString slotLabel = (activeYamlDocIdx_ < 0)
-            ? zh("多文档 YAML")
-            : zh("文档 %1").arg(activeYamlDocIdx_ + 1);
-        if (!okL) msg = zh("左侧%1解析失败：%2").arg(slotLabel, leftDoc_.error);
+            ? i18n::tr("多文档 YAML")
+            : i18n::tr("文档 %1").arg(activeYamlDocIdx_ + 1);
+        if (!okL) msg = i18n::tr("左侧%1解析失败：%2").arg(slotLabel, leftDoc_.error);
         if (!okR) {
-            if (!msg.isEmpty()) msg.append(zh("；"));
-            msg.append(zh("右侧%1解析失败：%2").arg(slotLabel, rightDoc_.error));
+            if (!msg.isEmpty()) msg.append(i18n::tr("；"));
+            msg.append(i18n::tr("右侧%1解析失败：%2").arg(slotLabel, rightDoc_.error));
         }
         errorBanner_->setText(msg);
         errorBanner_->show();
@@ -462,8 +459,8 @@ bool StructuredTreePanel::selectYamlDoc(int index)
     }
     const bool ok = loadActiveYamlSlot();
     emit statusMessage(index < 0
-        ? zh("已切换到多文档 YAML 全部文档总览树（共 %1 份）").arg(count)
-        : zh("已切换到 YAML %1 / %2").arg(index + 1).arg(count));
+        ? i18n::tr("已切换到多文档 YAML 全部文档总览树（共 %1 份）").arg(count)
+        : i18n::tr("已切换到 YAML %1 / %2").arg(index + 1).arg(count));
     return ok;
 }
 
@@ -496,9 +493,9 @@ bool StructuredTreePanel::loadTexts(const QString& leftText,
 
     if (eff == textcompare::StructuredFormat::None) {
         updateYamlDocCombo();
-        errorBanner_->setText(zh("当前文件不是支持的 JSON / YAML / TOML / XML / INI 结构化格式，请在高级规则中手动指定格式或切回纯文本视图。"));
+        errorBanner_->setText(i18n::tr("当前文件不是支持的 JSON / YAML / TOML / XML / INI 结构化格式，请在高级规则中手动指定格式或切回纯文本视图。"));
         errorBanner_->show();
-        formatBadge_->setText(zh("不支持"));
+        formatBadge_->setText(i18n::tr("不支持"));
         model_->setSource(nullptr, filterMode_, searchEdit_->text());
         updateSummaryAndButtons();
         emit dirtyChanged(false, false);
@@ -531,10 +528,10 @@ bool StructuredTreePanel::loadTexts(const QString& leftText,
 
     if (!okL || !okR) {
         QString msg;
-        if (!okL) msg = zh("左侧解析失败：") + leftDoc_.error;
+        if (!okL) msg = i18n::tr("左侧解析失败：") + leftDoc_.error;
         if (!okR) {
-            if (!msg.isEmpty()) msg.append(zh("；"));
-            msg.append(zh("右侧解析失败：") + rightDoc_.error);
+            if (!msg.isEmpty()) msg.append(i18n::tr("；"));
+            msg.append(i18n::tr("右侧解析失败：") + rightDoc_.error);
         }
         errorBanner_->setText(msg);
         errorBanner_->show();
@@ -613,7 +610,7 @@ bool StructuredTreePanel::buildSideOutput(bool rightSide,
 {
     const semantic::Document& doc = rightSide ? rightDoc_ : leftDoc_;
     if (!doc.ok) {
-        if (error) *error = zh("当前文档未完成结构化解析。");
+        if (error) *error = i18n::tr("当前文档未完成结构化解析。");
         return false;
     }
     const QString& origText = rightSide ? origRightText_ : origLeftText_;

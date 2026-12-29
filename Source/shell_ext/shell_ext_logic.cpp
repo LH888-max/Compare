@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <fstream>
 
 namespace shell_ext {
 
@@ -118,8 +119,86 @@ std::wstring truncateMiddle(const std::wstring& text, std::size_t maxChars)
     return text.substr(0, head) + L"..." + text.substr(text.size() - tail);
 }
 
+std::wstring readPortableUiLanguage()
+{
+    HMODULE selfModule = nullptr;
+    if (!GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&readPortableUiLanguage),
+            &selfModule)
+        || !selfModule) {
+        return std::wstring();
+    }
+    const std::wstring exePath = resolveCompareExecutablePath(selfModule);
+    const std::size_t slash = exePath.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) {
+        return std::wstring();
+    }
+    const std::wstring dir = exePath.substr(0, slash + 1);
+    const std::wstring flagPath = dir + L"portable.flag";
+    const std::wstring iniPath = dir + L"Compare.ini";
+    if (GetFileAttributesW(flagPath.c_str()) == INVALID_FILE_ATTRIBUTES
+        && GetFileAttributesW(iniPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return std::wstring();
+    }
+    wchar_t buf[64] = {};
+    const DWORD len = GetPrivateProfileStringW(
+        L"app", L"language", L"", buf, static_cast<DWORD>(std::size(buf)), iniPath.c_str());
+    if (len > 0 && len < std::size(buf)) {
+        return std::wstring(buf, len);
+    }
+    return std::wstring();
+}
+
+std::wstring normalizeShellLanguage(const std::wstring& raw)
+{
+    std::wstring s = raw;
+    while (!s.empty() && std::iswspace(static_cast<wint_t>(s.front()))) {
+        s.erase(s.begin());
+    }
+    while (!s.empty() && std::iswspace(static_cast<wint_t>(s.back()))) {
+        s.pop_back();
+    }
+    if (s.empty()) {
+        return std::wstring(kDefaultUiLanguage);
+    }
+    for (wchar_t& ch : s) {
+        if (ch == L'-') {
+            ch = L'_';
+        }
+    }
+    if (_wcsicmp(s.c_str(), L"auto") == 0 || _wcsicmp(s.c_str(), L"system") == 0) {
+        return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE
+            ? std::wstring(L"zh_CN")
+            : std::wstring(L"en_US");
+    }
+    if (s.size() >= 2
+        && (s[0] == L'e' || s[0] == L'E')
+        && (s[1] == L'n' || s[1] == L'N')) {
+        return std::wstring(L"en_US");
+    }
+    if (s.size() >= 2
+        && (s[0] == L'z' || s[0] == L'Z')
+        && (s[1] == L'h' || s[1] == L'H')) {
+        return std::wstring(L"zh_CN");
+    }
+    return std::wstring(kDefaultUiLanguage);
+}
+
 std::wstring readUiLanguage(const std::wstring& subKeyOverride)
 {
+    if (subKeyOverride.empty()) {
+        wchar_t envBuf[64] = {};
+        const DWORD envLen = GetEnvironmentVariableW(
+            L"BFC_FORCE_LANGUAGE", envBuf, static_cast<DWORD>(std::size(envBuf)));
+        if (envLen > 0 && envLen < std::size(envBuf)) {
+            return normalizeShellLanguage(std::wstring(envBuf, envLen));
+        }
+        const std::wstring portableLang = readPortableUiLanguage();
+        if (!portableLang.empty()) {
+            return normalizeShellLanguage(portableLang);
+        }
+    }
     const std::wstring subKey = subKeyOverride.empty()
         ? std::wstring(kDefaultAppStateSubKey)
         : subKeyOverride;
@@ -147,16 +226,15 @@ std::wstring readUiLanguage(const std::wstring& subKeyOverride)
                 raw.pop_back();
             }
             if (!raw.empty()) {
-                return raw;
+                return normalizeShellLanguage(raw);
             }
         }
     }
     return std::wstring(kDefaultUiLanguage);
 }
 
-const ShellStrings& shellStrings(const std::wstring&)
+const ShellStrings& shellStrings(const std::wstring& language)
 {
-    // Centralized string table for CompareShellExt.dll (i18n-ready foundation; zh_CN only in v8.0.1).
     static constexpr ShellStrings kZhCn = {
         L"Compare 对比大师",
         L"与“",
@@ -172,6 +250,27 @@ const ShellStrings& shellStrings(const std::wstring&)
         L"三方合并所选的 3 个文件（左/右/基准）",
         L"仅比较前 2 项"
     };
+    static constexpr ShellStrings kEnUs = {
+        L"Compare",
+        L"Compare to \"",
+        L"\"",
+        L"Select Current Folder as Left",
+        L"Select Left Side",
+        L"Clear Selected Left",
+        L"Compare Selected Folders",
+        L"Compare Selected Files",
+        L"Select \"",
+        L"\" as Left",
+        L"3-Way Merge Selected Folders (Left/Right/Base)",
+        L"3-Way Merge Selected Files (Left/Right/Base)",
+        L"Compare First 2 Items"
+    };
+    const std::wstring norm = language.empty()
+        ? std::wstring(kDefaultUiLanguage)
+        : normalizeShellLanguage(language);
+    if (norm == L"en_US") {
+        return kEnUs;
+    }
     return kZhCn;
 }
 

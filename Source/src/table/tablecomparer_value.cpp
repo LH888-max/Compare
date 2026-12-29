@@ -1,4 +1,5 @@
 #include "tablecomparer_internal.h"
+#include "i18n.h"
 
 #include <QDate>
 #include <QDateTime>
@@ -21,8 +22,8 @@ const QStringList& currencyTokens()
         QStringLiteral("¥"), QStringLiteral("￥"), QStringLiteral("₹"),
         QStringLiteral("₩"), QStringLiteral("₽"), QStringLiteral("₫"),
         QStringLiteral("฿"), QStringLiteral("₴"), QStringLiteral("¢"),
-        QStringLiteral("元"), QStringLiteral("圆"), QStringLiteral("圓"),
-        QStringLiteral("人民币"), QStringLiteral("RMB"), QStringLiteral("CNY"),
+        i18n::tr("元"), i18n::tr("圆"), i18n::tr("圓"),
+        i18n::tr("人民币"), QStringLiteral("RMB"), QStringLiteral("CNY"),
         QStringLiteral("USD"), QStringLiteral("EUR"), QStringLiteral("GBP"),
         QStringLiteral("JPY"), QStringLiteral("HKD"), QStringLiteral("AUD"),
         QStringLiteral("CAD"), QStringLiteral("CHF"), QStringLiteral("SGD"),

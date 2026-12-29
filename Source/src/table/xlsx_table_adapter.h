@@ -107,6 +107,21 @@ bool writeCellsToXlsx(const QString& xlsxPath,
                       atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
                       QString* error = nullptr);
 
+bool insertRowToXlsx(const QString& xlsxPath,
+                     const QString& sheetName,
+                     int insertAtRow1Based,
+                     const QVector<QPair<int, QString>>& colValues1Based,
+                     const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                     atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
+                     QString* error = nullptr);
+
+bool deleteRowFromXlsx(const QString& xlsxPath,
+                       const QString& sheetName,
+                       int row1Based,
+                       const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                       atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
+                       QString* error = nullptr);
+
 } // namespace xlsxcompare
 
 #endif // XLSX_TABLE_ADAPTER_H

@@ -19,6 +19,7 @@
 #include "windowmenuactionbinder.h"
 #include "workflowfactory.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -46,10 +47,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* workflowContract(QWidget* page)
 {
@@ -113,8 +110,8 @@ void CompareWindow::addSession(const QString& sessionId,
     closeButton->setIconSize(QSize(12, 12));
     closeButton->setAutoRaise(true);
     closeButton->setFocusPolicy(Qt::NoFocus);
-    closeButton->setToolTip(text("关闭会话"));
-    closeButton->setAccessibleName(text("关闭会话"));
+    closeButton->setToolTip(i18n::tr("关闭会话"));
+    closeButton->setAccessibleName(i18n::tr("关闭会话"));
     connect(closeButton, &QToolButton::clicked, this, [this, sessionId]() {
         if (!sessionTabs_) return;
         for (int i = 0; i < sessionTabs_->count(); ++i) {
@@ -186,8 +183,8 @@ void CompareWindow::updateSessionTab(int index)
         if (!desc->leftPathKey.isEmpty()) leftPathTip = session.state.value(desc->leftPathKey).toString().trimmed();
         if (!desc->rightPathKey.isEmpty()) rightPathTip = session.state.value(desc->rightPathKey).toString().trimmed();
     }
-    const QString label = (running ? text("[比较中] ") : QString())
-        + (session.locked ? text("[锁定] ") : QString())
+    const QString label = (running ? i18n::tr("[比较中] ") : QString())
+        + (session.locked ? i18n::tr("[锁定] ") : QString())
         + displayTitle + (dirty ? QString::fromUtf8(" \xE2\x97\x8F") : QString());
     sessionTabs_->setTabText(index, label);
     if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) {
@@ -196,19 +193,19 @@ void CompareWindow::updateSessionTab(int index)
         sessionTabs_->setTabIcon(index, apptheme::icon(apptheme::workflowIcon(session.workflowId)));
     }
     QString tooltip = displayTitle
-        + (running ? text("（比较中）") : QString())
-        + (session.locked ? text("（已锁定）") : QString());
+        + (running ? i18n::tr("（比较中）") : QString())
+        + (session.locked ? i18n::tr("（已锁定）") : QString());
     if (!leftPathTip.isEmpty() || !rightPathTip.isEmpty()) {
         tooltip += QStringLiteral("\n");
-        if (!leftPathTip.isEmpty()) tooltip += text("左：") + QDir::toNativeSeparators(leftPathTip);
+        if (!leftPathTip.isEmpty()) tooltip += i18n::tr("左：") + QDir::toNativeSeparators(leftPathTip);
         if (!leftPathTip.isEmpty() && !rightPathTip.isEmpty()) tooltip += QStringLiteral("\n");
-        if (!rightPathTip.isEmpty()) tooltip += text("右：") + QDir::toNativeSeparators(rightPathTip);
+        if (!rightPathTip.isEmpty()) tooltip += i18n::tr("右：") + QDir::toNativeSeparators(rightPathTip);
     }
     if (!session.parentId.isEmpty()) {
         const int parentIdx = store_->sessionIndex(session.parentId);
-        const QString parentTitle = parentIdx >= 0 ? store_->at(parentIdx).title : text("文件夹比较");
-        tooltip += text(" — 来自 ") + parentTitle;
-        if (!session.relPath.isEmpty()) tooltip += text(" / ") + session.relPath;
+        const QString parentTitle = parentIdx >= 0 ? store_->at(parentIdx).title : i18n::tr("文件夹比较");
+        tooltip += i18n::tr(" — 来自 ") + parentTitle;
+        if (!session.relPath.isEmpty()) tooltip += i18n::tr(" / ") + session.relPath;
     }
     sessionTabs_->setTabToolTip(index, tooltip);
     if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
@@ -277,24 +274,24 @@ void CompareWindow::closeSession(int index)
     if (TabSessionStore::taskRunning(session)) {
         session.contract->requestCancel();
         if (session.workflowId == QLatin1String("text")) {
-            showStatus(text("正在取消文本比较，取消完成后可再次关闭会话。"), 10000);
+            showStatus(i18n::tr("正在取消文本比较，取消完成后可再次关闭会话。"), 10000);
         }
         return;
     }
     if (TabSessionStore::pageHasUnsavedEdits(session)) {
-        QMessageBox box(QMessageBox::Question, text("关闭未保存会话"),
-                        text("该会话包含未保存的文本或字节修改。是否先保存再关闭？"),
+        QMessageBox box(QMessageBox::Question, i18n::tr("关闭未保存会话"),
+                        i18n::tr("该会话包含未保存的文本或字节修改。是否先保存再关闭？"),
                         QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, this);
         box.setDefaultButton(QMessageBox::No);
-        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(text("保存并关闭"));
-        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(text("放弃并关闭"));
-        if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
+        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(i18n::tr("保存并关闭"));
+        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(i18n::tr("放弃并关闭"));
+        if (auto* btn = box.button(QMessageBox::No)) btn->setText(i18n::tr("取消"));
         const int chosen = box.exec();
         if (chosen == QMessageBox::No) return;
         if (chosen == QMessageBox::Save && session.contract && !session.contract->saveUnsavedChanges()) return;
     } else if (TabSessionStore::hasBlockingParamDirty(session)
-               && QMessageBox::question(this, text("关闭未保存会话"),
-                                        text("该已保存会话包含未保存的参数修改。关闭并放弃这些修改吗？"),
+               && QMessageBox::question(this, i18n::tr("关闭未保存会话"),
+                                        i18n::tr("该已保存会话包含未保存的参数修改。关闭并放弃这些修改吗？"),
                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
@@ -332,7 +329,7 @@ void CompareWindow::closeSession(int index)
         syncMenus();
     }
     if (isVisible()) {
-        showToast(text("已关闭「%1」").arg(closedTitle), text("撤销"),
+        showToast(i18n::tr("已关闭「%1」").arg(closedTitle), i18n::tr("撤销"),
                   [this, closedWfId, closedState, closedTitle, closedSavedPath, closedLocked]() {
             if (store_->count() >= TabSessionStore::kMaximumOpenSessions) return;
             QWidget* page = createWorkflowPage(closedWfId);
@@ -409,7 +406,7 @@ void CompareWindow::finishClose()
 void CompareWindow::showWorkbench()
 {
     if (!workflowStack_ || !workbenchPage_) return;
-    const QString homeTitle = text("主页 - Compare 对比大师");
+    const QString homeTitle = i18n::tr("主页 - Compare 对比大师");
     const bool alreadyOnWorkbench = (workflowStack_->currentWidget() == workbenchPage_)
         && store_->activeSessionIndex() < 0
         && (!splitView_ || !splitView_->isSplitActive())

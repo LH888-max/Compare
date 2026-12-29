@@ -51,16 +51,13 @@
 
 #include <algorithm>
 
-#include "archivecomparepage_model.h"
+#include "archiveresultmodel.h"
 #include "archivepassworddialog.h"
 #include "archivewriteactions.h"
+#include "i18n.h"
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString passwordCacheKey(const QString& archivePath)
 {
@@ -79,15 +76,15 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),
-      leftButton_(new QPushButton(text("浏览..."), this)),
-      rightButton_(new QPushButton(text("浏览..."), this)),
-      timestampsCheck_(new ToggleSwitch(text("同时比较压缩包时间戳"), this)),
-      startButton_(new QPushButton(text("重新比较"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      exportButton_(new QPushButton(text("导出 JSON"), this)),
-      extractLeftButton_(new QPushButton(text("提取左侧"), this)),
-      extractRightButton_(new QPushButton(text("提取右侧"), this)),
-      unlockButton_(new QPushButton(text("输入密码"), this)),
+      leftButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      timestampsCheck_(new ToggleSwitch(i18n::tr("同时比较压缩包时间戳"), this)),
+      startButton_(new QPushButton(i18n::tr("重新比较"), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      exportButton_(new QPushButton(i18n::tr("导出 JSON"), this)),
+      extractLeftButton_(new QPushButton(i18n::tr("提取左侧"), this)),
+      extractRightButton_(new QPushButton(i18n::tr("提取右侧"), this)),
+      unlockButton_(new QPushButton(i18n::tr("输入密码"), this)),
       filterCombo_(new QComboBox(this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
@@ -96,12 +93,12 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       sameButton_(new QToolButton(this)),
       treeViewButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
-      startAction_(new QAction(text("重新比较"), this)),
-      cancelAction_(new QAction(text("取消"), this)),
-      leftBrowseAction_(new QAction(text("选择左侧压缩包..."), this)),
-      rightBrowseAction_(new QAction(text("选择右侧压缩包..."), this)),
-      exportAction_(new QAction(text("导出 JSON..."), this)),
-      advancedAction_(new QAction(text("高级规则"), this)),
+      startAction_(new QAction(i18n::tr("重新比较"), this)),
+      cancelAction_(new QAction(i18n::tr("取消"), this)),
+      leftBrowseAction_(new QAction(i18n::tr("选择左侧压缩包..."), this)),
+      rightBrowseAction_(new QAction(i18n::tr("选择右侧压缩包..."), this)),
+      exportAction_(new QAction(i18n::tr("导出 JSON..."), this)),
+      advancedAction_(new QAction(i18n::tr("高级规则"), this)),
       pairedResults_(new PairedResultView(this)),
       treeView_(new QTreeView(this)),
       table_(0),
@@ -111,7 +108,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个压缩包文件（支持 ZIP / TAR / GZ / 7z / RAR）。"), this, false);
+        i18n::tr("请选择左右两个压缩包文件（支持 ZIP / TAR / GZ / 7z / RAR）。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &ArchiveComparePage::startCompare);
@@ -122,7 +119,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<QVector<archivecompare::ArchiveDifference> >(
         "QVector<archivecompare::ArchiveDifference>");
-    setWindowTitle(text("压缩包比较（ZIP / ZIP64 / TAR / GZ / 7z / RAR）"));
+    setWindowTitle(i18n::tr("压缩包比较（ZIP / ZIP64 / TAR / GZ / 7z / RAR）"));
     resize(1180, 720);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -130,7 +127,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     leftEdit_->setObjectName(QStringLiteral("archiveLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("archiveRightPath"));
     quickFilterEdit_->setObjectName(QStringLiteral("archiveQuickFilter"));
-    quickFilterEdit_->setPlaceholderText(text("筛选条目路径..."));
+    quickFilterEdit_->setPlaceholderText(i18n::tr("筛选条目路径..."));
     quickFilterEdit_->setClearButtonEnabled(true);
     quickFilterEdit_->setMinimumWidth(64);
     quickFilterEdit_->setMaximumWidth(132);
@@ -143,22 +140,22 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     exportButton_->setObjectName(QStringLiteral("archiveExportButton"));
     extractLeftButton_->setObjectName(QStringLiteral("archiveExtractLeftButton"));
     extractRightButton_->setObjectName(QStringLiteral("archiveExtractRightButton"));
-    extractLeftButton_->setToolTip(text("将左侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
-    extractRightButton_->setToolTip(text("将右侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
+    extractLeftButton_->setToolTip(i18n::tr("将左侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
+    extractRightButton_->setToolTip(i18n::tr("将右侧归档中选中的单个条目或目录子树安全提取到本地目录。"));
     unlockButton_->setObjectName(QStringLiteral("archiveUnlockButton"));
-    unlockButton_->setToolTip(text("为加密 ZIP 压缩包输入解密密码（仅存当前标签页内存，不落盘）。"));
+    unlockButton_->setToolTip(i18n::tr("为加密 ZIP 压缩包输入解密密码（仅存当前标签页内存，不落盘）。"));
     filterCombo_->setObjectName(QStringLiteral("archiveFilter"));
     progressBar_->setObjectName(QStringLiteral("archiveProgress"));
     statusLabel_->setObjectName(QStringLiteral("archiveStatus"));
     advancedButton_->setObjectName(QStringLiteral("archiveAdvancedToggle"));
     advancedButton_->setCheckable(true);
-    workflowux::setDisclosureButton(advancedButton_, false, text("规则"));
+    workflowux::setDisclosureButton(advancedButton_, false, i18n::tr("规则"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
-        {allButton_, {QStringLiteral("archiveAll"), text("全部")}},
-        {differencesButton_, {QStringLiteral("archiveDiffs"), text("差异")}},
-        {sameButton_, {QStringLiteral("archiveSame"), text("相同")}},
-        {treeViewButton_, {QStringLiteral("archiveTreeViewButton"), text("树形")}},
-        {swapButton_, {QStringLiteral("archiveSwap"), text("交换")}}
+        {allButton_, {QStringLiteral("archiveAll"), i18n::tr("全部")}},
+        {differencesButton_, {QStringLiteral("archiveDiffs"), i18n::tr("差异")}},
+        {sameButton_, {QStringLiteral("archiveSame"), i18n::tr("相同")}},
+        {treeViewButton_, {QStringLiteral("archiveTreeViewButton"), i18n::tr("树形")}},
+        {swapButton_, {QStringLiteral("archiveSwap"), i18n::tr("交换")}}
     };
     for (const auto& taskButton : taskButtons) { taskButton.first->setObjectName(taskButton.second.first); taskButton.first->setText(taskButton.second.second); }
     allButton_->setCheckable(true); differencesButton_->setCheckable(true); sameButton_->setCheckable(true); allButton_->setChecked(true);
@@ -166,12 +163,12 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     treeViewButton_->setChecked(true);
     expandAllButton_ = new QToolButton(this);
     expandAllButton_->setObjectName(QStringLiteral("archiveExpandAll"));
-    expandAllButton_->setText(text("展开"));
-    expandAllButton_->setToolTip(text("展开压缩包内全部目录节点"));
+    expandAllButton_->setText(i18n::tr("展开"));
+    expandAllButton_->setToolTip(i18n::tr("展开压缩包内全部目录节点"));
     collapseAllButton_ = new QToolButton(this);
     collapseAllButton_->setObjectName(QStringLiteral("archiveCollapseAll"));
-    collapseAllButton_->setText(text("折叠"));
-    collapseAllButton_->setToolTip(text("折叠压缩包内全部目录节点"));
+    collapseAllButton_->setText(i18n::tr("折叠"));
+    collapseAllButton_->setToolTip(i18n::tr("折叠压缩包内全部目录节点"));
     for (QToolButton* pill : {allButton_, differencesButton_, sameButton_, treeViewButton_}) {
         pill->setProperty("filterPill", true);
     }
@@ -184,12 +181,12 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     smoothscroll::install(treeView_);
     const QFontMetrics archFm(treeView_->font());
     const QFontMetrics archMonoFm(apptheme::monoFont(9));
-    const int archPathW = qBound(260, archFm.horizontalAdvance(text("compare_source_v650/Source/README.md")) + 24, 380);
-    const int archStatusW = qMax(76, archFm.horizontalAdvance(text("含差异")) + 20);
+    const int archPathW = qBound(260, archFm.horizontalAdvance(i18n::tr("compare_source_v650/Source/README.md")) + 24, 380);
+    const int archStatusW = qMax(76, archFm.horizontalAdvance(i18n::tr("含差异")) + 20);
     const int archSizeW = qMax(98, archMonoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
     const int archCompW = qMax(136, archMonoFm.horizontalAdvance(QStringLiteral("99.9 MB / 99.9 MB")) + 28);
     const int archTimeW = qMax(168, archMonoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 16);
-    const int archMethodW = qMax(92, archFm.horizontalAdvance(text("Deflate / Store")) + 14);
+    const int archMethodW = qMax(92, archFm.horizontalAdvance(i18n::tr("Deflate / Store")) + 14);
     treeView_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     treeView_->header()->setMinimumSectionSize(72);
     treeView_->header()->setStretchLastSection(false);
@@ -206,7 +203,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     treeView_->setVisible(true);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
     pairedResults_->setVisible(false);
-    pairedResults_->setSideTitles(text("左侧归档 A"), text("右侧归档 B"));
+    pairedResults_->setSideTitles(i18n::tr("左侧归档 A"), i18n::tr("右侧归档 B"));
     table_ = pairedResults_->leftView();
     table_->setObjectName(QStringLiteral("archiveResults"));
     pairedResults_->rightView()->setObjectName(QStringLiteral("archiveRightResults"));
@@ -219,25 +216,25 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     pairedResults_->setVisibleColumns({0, 1, 2, 4, 6, 8, 10},
                                       {1, 3, 5, 7, 9, 11});
 
-    filterCombo_->addItem(text("全部"));
-    filterCombo_->addItem(text("仅差异和单侧"));
-    filterCombo_->addItem(text("仅相同"));
-    filterCombo_->addItem(text("仅左侧"));
-    filterCombo_->addItem(text("仅右侧"));
+    filterCombo_->addItem(i18n::tr("全部"));
+    filterCombo_->addItem(i18n::tr("仅差异和单侧"));
+    filterCombo_->addItem(i18n::tr("仅相同"));
+    filterCombo_->addItem(i18n::tr("仅左侧"));
+    filterCombo_->addItem(i18n::tr("仅右侧"));
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
 
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("A"), this);
-    QLabel* rightPathLabel = new QLabel(text("B"), this);
-    leftPathLabel->setToolTip(text("左侧归档 A"));
-    rightPathLabel->setToolTip(text("右侧归档 B"));
+    QLabel* leftPathLabel = new QLabel(i18n::tr("A"), this);
+    QLabel* rightPathLabel = new QLabel(i18n::tr("B"), this);
+    leftPathLabel->setToolTip(i18n::tr("左侧归档 A"));
+    rightPathLabel->setToolTip(i18n::tr("右侧归档 B"));
     leftPathLabel->setObjectName(QStringLiteral("archiveLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("archiveRightPathLabel"));
-    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_, text("左侧归档路径"));
-    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_, text("右侧归档路径"));
+    workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_, i18n::tr("左侧归档路径"));
+    workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_, i18n::tr("右侧归档路径"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftButton_, 0, 2);
@@ -272,14 +269,14 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
-    controls->addButton(treeViewButton_, ResponsiveCommandBar::WideOnly, text("树形"));
+    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
+    controls->addButton(treeViewButton_, ResponsiveCommandBar::WideOnly, i18n::tr("树形"));
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
-    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     controls->addButton(extractLeftButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(extractRightButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(unlockButton_, ResponsiveCommandBar::OverflowOnly);
@@ -292,15 +289,15 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
 
-    rulesDialog_ = new SessionRulesDialog(text("压缩包比较规则"), this);
+    rulesDialog_ = new SessionRulesDialog(i18n::tr("压缩包比较规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("archiveRulesDialog"));
     auto* archRulesTab = new QWidget(rulesDialog_);
     auto* archRulesLay = new QVBoxLayout(archRulesTab);
     archRulesLay->setContentsMargins(0, 0, 0, 0);
-    archRulesLay->addWidget(SessionRulesDialog::createGroupCard(text("条目比对选项"), {timestampsCheck_}, archRulesTab));
-    rulesDialog_->addTab(text("压缩包规则"), archRulesTab);
+    archRulesLay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("条目比对选项"), {timestampsCheck_}, archRulesTab));
+    rulesDialog_->addTab(i18n::tr("压缩包规则"), archRulesTab);
     const int archCrcW = qMax(96, archMonoFm.horizontalAdvance(QStringLiteral("0xFFFFFFFF")) + 18);
-    const int archSingleMethodW = qMax(78, archFm.horizontalAdvance(text("Deflate")) + 18);
+    const int archSingleMethodW = qMax(78, archFm.horizontalAdvance(i18n::tr("Deflate")) + 18);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
@@ -328,7 +325,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     QHBoxLayout* treeBarLayout = new QHBoxLayout(treeBar);
     treeBarLayout->setContentsMargins(6, 2, 6, 2);
     treeBarLayout->setSpacing(6);
-    QLabel* treeBarHint = new QLabel(text("目录树视图"), treeBar);
+    QLabel* treeBarHint = new QLabel(i18n::tr("目录树视图"), treeBar);
     treeBarHint->setProperty("paneHeader", true);
     treeBarLayout->addWidget(treeBarHint);
     expandAllButton_->setProperty("filterPill", true);
@@ -359,7 +356,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     layout->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        text("压缩包比较 (ZIP/TAR/GZ/7z/RAR)"), shellCommands, menus);
+        i18n::tr("压缩包比较 (ZIP/TAR/GZ/7z/RAR)"), shellCommands, menus);
     layout->addWidget(shell, 1);
 
     workflowux::setShellAction(allButton_, workflowux::ShellAll);
@@ -461,13 +458,13 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     });
     treeEmptyOverlay_ = new EmptyStateOverlay(treeView_->viewport());
     treeEmptyOverlay_->setIcon(apptheme::IconId::ArchiveCompare);
-    treeEmptyOverlay_->setTitle(text("开始压缩包比较"));
-    treeEmptyOverlay_->setDescription(text("拖入两个 ZIP / TAR / GZ / 7z / RAR 压缩包，按树形目录或平铺清单对比条目与 CRC"));
-    treeEmptyOverlay_->setAction(text("选择左侧压缩包"), [this]() { browseLeft(); });
+    treeEmptyOverlay_->setTitle(i18n::tr("开始压缩包比较"));
+    treeEmptyOverlay_->setDescription(i18n::tr("拖入两个 ZIP / TAR / GZ / 7z / RAR 压缩包，按树形目录或平铺清单对比条目与 CRC"));
+    treeEmptyOverlay_->setAction(i18n::tr("选择左侧压缩包"), [this]() { browseLeft(); });
     treeEmptyOverlay_->attachTo(treeView_->viewport());
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), treeView_});
-    workflowux::configureExport(exportButton_, text("本次成功比较的全部压缩包条目，不受显示筛选影响"));
+    workflowux::configureExport(exportButton_, i18n::tr("本次成功比较的全部压缩包条目，不受显示筛选影响"));
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 allButton_, differencesButton_, sameButton_,
                                 swapButton_, advancedButton_, startButton_, cancelButton_,
@@ -551,11 +548,11 @@ bool ArchiveComparePage::extractSideEntryInteractive(const QString& archivePath,
              || auth == archivecompare::ArchiveAuthStatus::WrongPassword)
             && attempt < 3) {
             const QString errHint = (auth == archivecompare::ArchiveAuthStatus::WrongPassword)
-                ? text("密码错误，请重新输入压缩包密码。")
+                ? i18n::tr("密码错误，请重新输入压缩包密码。")
                 : QString();
             QString entered;
             if (!ArchivePasswordDialog::promptPassword(this, archivePath, errHint, &entered)) {
-                if (error) *error = text("已取消密码输入。");
+                if (error) *error = i18n::tr("已取消密码输入。");
                 return false;
             }
             storeSessionPassword(archivePath, entered);
@@ -565,7 +562,7 @@ bool ArchiveComparePage::extractSideEntryInteractive(const QString& archivePath,
         if (error) *error = localErr;
         return false;
     }
-    if (error) *error = text("压缩包密码尝试次数过多。");
+    if (error) *error = i18n::tr("压缩包密码尝试次数过多。");
     return false;
 }
 
@@ -622,7 +619,7 @@ void ArchiveComparePage::openSelectedEntry(int row, int)
         extractDir_ = std::make_unique<QTemporaryDir>();
     }
     if (!extractDir_->isValid()) {
-        statusLabel_->setText(text("无法创建压缩包条目临时预览目录。"));
+        statusLabel_->setText(i18n::tr("无法创建压缩包条目临时预览目录。"));
         return;
     }
     const quint64 kMaxExtractBytes = 64ull * 1024ull * 1024ull;
@@ -636,7 +633,7 @@ void ArchiveComparePage::openSelectedEntry(int row, int)
             QStringLiteral("left_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
         if (!extractSideEntryInteractive(leftEdit_->text().trimmed(), diff.left.path,
                                          leftOut, kMaxExtractBytes, &error)) {
-            statusLabel_->setText(text("提取左侧压缩包条目失败：") + error);
+            statusLabel_->setText(i18n::tr("提取左侧压缩包条目失败：") + error);
             return;
         }
     }
@@ -646,11 +643,11 @@ void ArchiveComparePage::openSelectedEntry(int row, int)
             QStringLiteral("right_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
         if (!extractSideEntryInteractive(rightEdit_->text().trimmed(), diff.right.path,
                                          rightOut, kMaxExtractBytes, &error)) {
-            statusLabel_->setText(text("提取右侧压缩包条目失败：") + error);
+            statusLabel_->setText(i18n::tr("提取右侧压缩包条目失败：") + error);
             return;
         }
     }
-    statusLabel_->setText(text("已提取压缩包条目内容并在新标签页打开。"));
+    statusLabel_->setText(i18n::tr("已提取压缩包条目内容并在新标签页打开。"));
     emit openFilesRequested(leftOut, rightOut);
 }
 
@@ -682,7 +679,7 @@ void ArchiveComparePage::setInputPath(bool rightSide, const QString& path)
 bool ArchiveComparePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("归档比较正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("归档比较正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -706,7 +703,7 @@ void ArchiveComparePage::dropFiles(const QStringList& paths, std::optional<bool>
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isFile();
         })) {
-        setDropStatus(text("请拖入一个或两个本地压缩包文件（ZIP / TAR / 7z / RAR）。"));
+        setDropStatus(i18n::tr("请拖入一个或两个本地压缩包文件（ZIP / TAR / 7z / RAR）。"));
         return;
     }
     if (paths.size() == 2) {
@@ -732,7 +729,7 @@ QJsonObject ArchiveComparePage::sessionState() const
 bool ArchiveComparePage::restoreState(const QJsonObject& state, QString* error)
 {
     if (busy()) {
-        if (error) *error = text("归档任务仍在运行，请等待结束后再恢复会话。");
+        if (error) *error = i18n::tr("归档任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
     const ArchiveSessionState s = ArchiveSessionState::fromJson(state);
@@ -747,7 +744,7 @@ bool ArchiveComparePage::restoreState(const QJsonObject& state, QString* error)
 void ArchiveComparePage::browseLeft()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择左侧压缩包"), leftEdit_->text(), rightEdit_->text(),
+        this, i18n::tr("选择左侧压缩包"), leftEdit_->text(), rightEdit_->text(),
         QStringLiteral("archive"), formatregistry::fileDialogFilter(QStringLiteral("archive")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
@@ -765,7 +762,7 @@ void ArchiveComparePage::swapSides()
 void ArchiveComparePage::browseRight()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择右侧压缩包"), rightEdit_->text(), leftEdit_->text(),
+        this, i18n::tr("选择右侧压缩包"), rightEdit_->text(), leftEdit_->text(),
         QStringLiteral("archive"), formatregistry::fileDialogFilter(QStringLiteral("archive")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);

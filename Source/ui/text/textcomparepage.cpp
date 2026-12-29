@@ -21,6 +21,7 @@
 #include "sessionrulesdialog.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -57,10 +58,6 @@
 #include <algorithm>
 #include <climits>
 
-namespace {
-inline QString text(const char* value) { return QString::fromUtf8(value); }
-}
-
 TextComparePage::TextComparePage(const QString& leftPath,
                                      const QString& rightPath,
                                      QWidget* parent,
@@ -69,20 +66,20 @@ TextComparePage::TextComparePage(const QString& leftPath,
       taskRunner_(new TextCompareTaskRunner(this)),
       leftEdit_(new QComboBox(this)), rightEdit_(new QComboBox(this)),
       structuredFormatCombo_(new QComboBox(this)), alignModeCombo_(new QComboBox(this)),
-      leftButton_(new QPushButton(text("浏览..."), this)), rightButton_(new QPushButton(text("浏览..."), this)),
-      cancelButton_(new QPushButton(text("取消"), this)), exportButton_(new QPushButton(text("导出报告"), this)),
-      editButton_(new QPushButton(text("主窗格编辑"), this)), differenceListButton_(new QPushButton(text("显示差异列表"), this)),
-      ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略空白差异"), this)), ignoreLeadWsCheck_(new ToggleSwitch(text("行首空白"), this)),
-      ignoreInnerWsCheck_(new ToggleSwitch(text("行中空白"), this)), ignoreTrailWsCheck_(new ToggleSwitch(text("行尾空白"), this)),
-      ignoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)), compareEolCheck_(new ToggleSwitch(text("比较换行"), this)),
-      ignoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
-      ignoreStringsCheck_(new ToggleSwitch(text("忽略字符串"), this)),
-      ignoreNumbersCheck_(new ToggleSwitch(text("忽略数字"), this)),
-      ignoreIdentifiersCheck_(new ToggleSwitch(text("忽略标识符"), this)),
-      ignorePreprocessorCheck_(new ToggleSwitch(text("忽略预处理指令"), this)),
-      orphansImportantCheck_(new ToggleSwitch(text("新增或删除的独有行视为重要差异"), this)),
-      detectMovedCheck_(new ToggleSwitch(text("检测移动块"), this)), closenessCheck_(new ToggleSwitch(text("接近匹配"), this)),
-      neverAlignCheck_(new ToggleSwitch(text("绝不对齐差异行"), this)),
+      leftButton_(new QPushButton(i18n::tr("浏览..."), this)), rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)), exportButton_(new QPushButton(i18n::tr("导出报告"), this)),
+      editButton_(new QPushButton(i18n::tr("主窗格编辑"), this)), differenceListButton_(new QPushButton(i18n::tr("显示差异列表"), this)),
+      ignoreWhitespaceCheck_(new ToggleSwitch(i18n::tr("忽略空白差异"), this)), ignoreLeadWsCheck_(new ToggleSwitch(i18n::tr("行首空白"), this)),
+      ignoreInnerWsCheck_(new ToggleSwitch(i18n::tr("行中空白"), this)), ignoreTrailWsCheck_(new ToggleSwitch(i18n::tr("行尾空白"), this)),
+      ignoreCaseCheck_(new ToggleSwitch(i18n::tr("忽略大小写"), this)), compareEolCheck_(new ToggleSwitch(i18n::tr("比较换行"), this)),
+      ignoreCommentsCheck_(new ToggleSwitch(i18n::tr("忽略注释"), this)),
+      ignoreStringsCheck_(new ToggleSwitch(i18n::tr("忽略字符串"), this)),
+      ignoreNumbersCheck_(new ToggleSwitch(i18n::tr("忽略数字"), this)),
+      ignoreIdentifiersCheck_(new ToggleSwitch(i18n::tr("忽略标识符"), this)),
+      ignorePreprocessorCheck_(new ToggleSwitch(i18n::tr("忽略预处理指令"), this)),
+      orphansImportantCheck_(new ToggleSwitch(i18n::tr("新增或删除的独有行视为重要差异"), this)),
+      detectMovedCheck_(new ToggleSwitch(i18n::tr("检测移动块"), this)), closenessCheck_(new ToggleSwitch(i18n::tr("接近匹配"), this)),
+      neverAlignCheck_(new ToggleSwitch(i18n::tr("绝不对齐差异行"), this)),
       ignoreRegexEdit_(new QLineEdit(this)), replacementRulesEdit_(new QLineEdit(this)),
       titleBar_(new TextTitle(this)), advancedWidget_(new QWidget(this)),
       advancedButton_(new QToolButton(this)), structuredTreeToggle_(new QToolButton(this)),
@@ -92,9 +89,9 @@ TextComparePage::TextComparePage(const QString& leftPath,
       allFilterButton_(new QToolButton(this)), differencesFilterButton_(new QToolButton(this)),
       sameFilterButton_(new QToolButton(this)), contextFilterButton_(new QToolButton(this)),
       minorDifferencesButton_(new QToolButton(this)), copyButton_(new QToolButton(this)), swapButton_(new QToolButton(this)),
-      statusIconLabel_(new QLabel(this)), comparisonStateLabel_(new QLabel(text("未比较"), this)),
-      editModeLabel_(new QLabel(text("只读"), this)), encodingLabel_(new QLabel(QStringLiteral("UTF-8"), this)),
-      loadTimeLabel_(new QLabel(text("用时 -"), this)), differencePositionLabel_(new QLabel(text("尚未比较"), this)),
+      statusIconLabel_(new QLabel(this)), comparisonStateLabel_(new QLabel(i18n::tr("未比较"), this)),
+      editModeLabel_(new QLabel(i18n::tr("只读"), this)), encodingLabel_(new QLabel(QStringLiteral("UTF-8"), this)),
+      loadTimeLabel_(new QLabel(i18n::tr("用时 -"), this)), differencePositionLabel_(new QLabel(i18n::tr("尚未比较"), this)),
       differenceDetailLabel_(new QLabel(this)), leftMetadataLabel_(new QLabel(this)), rightMetadataLabel_(new QLabel(this)),
       leftLineDetailLabel_(new QLabel(this)), rightLineDetailLabel_(new QLabel(this)),
       leftPreview_(new TextPreviewEdit(QStringLiteral("textLeftLineNumbers"), QStringLiteral("textCopySectionLeftToRight"), Qt::RightArrow, this)),
@@ -110,14 +107,14 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
     wrapSyncTimer_->setSingleShot(true);
     connect(wrapSyncTimer_, &QTimer::timeout, this, [this]() { visual_->syncSoftWrapHeights(); });
-    auto* sessionStatusBar = new workflowux::ShellStatus(text("请选择左右两个文本文件。"), this);
+    auto* sessionStatusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个文本文件。"), this);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     const bool embeddedMode = !appMenus.session.isEmpty();
 
     if (!embeddedMode) textcomparewidgets::installStandalonePalette(this);
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
-    setWindowTitle(text("文本比较 - Compare"));
+    setWindowTitle(i18n::tr("文本比较 - Compare"));
     if (!embeddedMode) {
         setWindowFlag(Qt::FramelessWindowHint, true);
         textsessioncodec::applyDwmCaption(this);
@@ -281,13 +278,13 @@ TextComparePage::TextComparePage(const QString& leftPath,
     });
     connect(virtualView_, &TextVirtualCoordinator::saveFailed, this, [this](bool, const QString& err) {
         setInlineDirty();
-        if (!err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err);
+        if (!err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err);
     });
     emptyOverlay_ = new EmptyStateOverlay(mainContent);
     emptyOverlay_->setIcon(apptheme::IconId::TextCompare);
-    emptyOverlay_->setTitle(text("开始文本比较"));
-    emptyOverlay_->setDescription(text("拖入两个文本或代码文件，或直接按 Ctrl+V 粘贴剪贴板文本即时对比"));
-    emptyOverlay_->setAction(text("选择左侧文件"), [this]() { browseLeft(); });
+    emptyOverlay_->setTitle(i18n::tr("开始文本比较"));
+    emptyOverlay_->setDescription(i18n::tr("拖入两个文本或代码文件，或直接按 Ctrl+V 粘贴剪贴板文本即时对比"));
+    emptyOverlay_->setAction(i18n::tr("选择左侧文件"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(mainContent);
     auto* blankPasteSc = new QShortcut(QKeySequence::Paste, this);
     blankPasteSc->setContext(Qt::WidgetWithChildrenShortcut);
@@ -377,7 +374,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(acts_.toolbar, &QAction::toggled, this, [controls, setTopHeight](bool vis) { controls->setVisible(vis); setTopHeight(); });
     metadataPanel->setVisible(acts_.fileInfo->isChecked()); setTopHeight();
 
-    QTabBar* sessionTabs = workflowux::createTitle(this, text("文本比较"));
+    QTabBar* sessionTabs = workflowux::createTitle(this, i18n::tr("文本比较"));
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
     if (!embeddedMode) layout->addWidget(titleBar_);
     auto* shell = new workflowux::CompareShell(topArea, sessionContent, sessionStatusBar, this, detailArea);
@@ -419,11 +416,11 @@ TextComparePage::TextComparePage(const QString& leftPath,
     TextCompareMenuBar::MenuActionCallbacks mcb;
     mcb.saveFormat = [this](bool r) { saveInlineWithFormat(r); };
     mcb.exportNormalized = [this]() { promptExportNormalized(); };
-    mcb.mergeOutput = [this]() { if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) emit openTextMergeRequested(inputPath(false), inputPath(true)); else QMessageBox::information(this, text("两方合并输出"), text("请先选择左侧和右侧文本文件。")); };
+    mcb.mergeOutput = [this]() { if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) emit openTextMergeRequested(inputPath(false), inputPath(true)); else QMessageBox::information(this, i18n::tr("两方合并输出"), i18n::tr("请先选择左侧和右侧文本文件。")); };
     mcb.printPreview = [this]() { printPreview(); };
     mcb.exportPdf = [this]() { promptExportPdf(); };
-    mcb.exportPatch = [this]() { if (isComparisonRunning()) return; QString l, r, err; if (!edit_->currentTextPairForPatch(inputPath(false), inputPath(true), &l, &r, &err)) { QMessageBox::warning(this, text("导出补丁失败"), err); return; } textsessioncodec::openExportPatchDialog(this, inputPath(false), inputPath(true), l, r); };
-    mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, text("应用差异补丁"), text("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, inputPath(false), inputPath(true), &ap)) { statusLabel_->setText(text("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
+    mcb.exportPatch = [this]() { if (isComparisonRunning()) return; QString l, r, err; if (!edit_->currentTextPairForPatch(inputPath(false), inputPath(true), &l, &r, &err)) { QMessageBox::warning(this, i18n::tr("导出补丁失败"), err); return; } textsessioncodec::openExportPatchDialog(this, inputPath(false), inputPath(true), l, r); };
+    mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, i18n::tr("应用差异补丁"), i18n::tr("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, inputPath(false), inputPath(true), &ap)) { statusLabel_->setText(i18n::tr("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
     mcb.undoEdit = [this]() {
         if (virtualView_ && virtualView_->isActive()) {
             const bool pref = virtualView_->isLastFocusedRight();
@@ -482,7 +479,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
         visual_->updateTaskProgress(progressBar_, statusLabel_, loadTimeLabel_, p.bytesReadA + p.bytesReadB, p.sizeA + p.sizeB, p.differencesFound, taskRunner_->elapsedSeconds());
     });
     connect(taskRunner_, &TextCompareTaskRunner::comparisonCompleted, this, &TextComparePage::handleComparisonCompleted);
-    connect(taskRunner_, &TextCompareTaskRunner::comparisonCanceled, this, [this]() { visual_->updateTaskStopped(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, true, {}, taskRunner_->elapsedSeconds()); differencePositionLabel_->setText(text("已取消")); });
+    connect(taskRunner_, &TextCompareTaskRunner::comparisonCanceled, this, [this]() { visual_->updateTaskStopped(statusIconLabel_, statusLabel_, comparisonStateLabel_, loadTimeLabel_, true, {}, taskRunner_->elapsedSeconds()); differencePositionLabel_->setText(i18n::tr("已取消")); });
     connect(taskRunner_, &TextCompareTaskRunner::comparisonFailed, this, &TextComparePage::comparisonFailed);
     connect(taskRunner_, &TextCompareTaskRunner::taskFinished, this, [this]() { setRunning(false); });
     connect(taskRunner_, &TextCompareTaskRunner::largeWindowLoaded, this, &TextComparePage::handleLargeWindowLoaded);
@@ -515,12 +512,12 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(acts_.copyToRight, &QAction::triggered, this, [this]() { applyCurrentSectionCopy(true); });
     connect(acts_.copyToLeft, &QAction::triggered, this, [this]() { applyCurrentSectionCopy(false); });
     connect(acts_.alignWith, &QAction::triggered, this, [this]() {
-        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || isComparisonRunning()) { statusLabel_->setText(text("当前尚未完成比较，无法进行手工对齐。")); return; }
+        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || isComparisonRunning()) { statusLabel_->setText(i18n::tr("当前尚未完成比较，无法进行手工对齐。")); return; }
         if (previewFilter_ != 0) applyPreviewFilter(0);
         QString st; edit_->beginManualAlignment(previewDocumentsLoaded_, &st); statusLabel_->setText(st); syncAlign();
     });
     connect(acts_.isolateLines, &QAction::triggered, this, [this]() {
-        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || isComparisonRunning()) { statusLabel_->setText(text("当前尚未完成比较，无法隔离选中行。")); return; }
+        if (!comparisonAvailable_ || !previewDocumentsLoaded_ || isComparisonRunning()) { statusLabel_->setText(i18n::tr("当前尚未完成比较，无法隔离选中行。")); return; }
         if (previewFilter_ != 0) applyPreviewFilter(0);
         QString st; const bool ok = edit_->isolateSelectedLines(previewDocumentsLoaded_, &st); statusLabel_->setText(st); if (ok) buildAlignPreview();
     });
@@ -557,7 +554,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     });
     connect(acts_.swap, &QAction::triggered, this, [this]() {
         if (isComparisonRunning()) return;
-        if (!edit_->inlineEditing() && hasUnsavedChanges() && !confirmDiscardInlineEdits(text("交换左右文件"))) return;
+        if (!edit_->inlineEditing() && hasUnsavedChanges() && !confirmDiscardInlineEdits(i18n::tr("交换左右文件"))) return;
         edit_->swapSides();
         const QString lp = pathText(leftEdit_); setPathText(leftEdit_, pathText(rightEdit_)); setPathText(rightEdit_, lp); rememberCurrentPaths();
         if (edit_->inlineEditing()) {
@@ -566,7 +563,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
             edit_->setApplyingInlineDocument(false); refreshEncodingLabels(); runInlineRecompare(true, false, true);
         } else { refreshEncodingLabels(); if (comparisonAvailable_) startCompare(); }
     });
-    connect(differenceListButton_, &QPushButton::toggled, this, [this](bool vis) { table_->setVisible(vis); differenceListButton_->setText(vis ? text("隐藏差异列表") : text("显示差异列表")); });
+    connect(differenceListButton_, &QPushButton::toggled, this, [this](bool vis) { table_->setVisible(vis); differenceListButton_->setText(vis ? i18n::tr("隐藏差异列表") : i18n::tr("显示差异列表")); });
     connect(advancedButton_, &QToolButton::toggled, this, [this](bool vis) {
         if (!rulesDialog_) return;
         if (vis) rulesDialog_->openRules();
@@ -614,7 +611,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     });
     connect(findBar_, &TextFindBar::replaceRequested, this, [this](bool all) {
         if (virtualView_ && virtualView_->isActive()) {
-            findBar_->setStatusText(text("超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。"));
+            findBar_->setStatusText(i18n::tr("超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。"));
             return;
         }
         bool needOpen = false; int n = edit_->runReplace(all, &needOpen);
@@ -624,7 +621,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(findBar_, &TextFindBar::criteriaChanged, this, [this]() {
         if (virtualView_ && virtualView_->isActive()) {
             if (findBar_->needle().isEmpty()) findBar_->clearStatus();
-            else findBar_->setStatusText(text("按回车执行流式查找"));
+            else findBar_->setStatusText(i18n::tr("按回车执行流式查找"));
         } else {
             edit_->updateFindMatchSummary();
         }
@@ -667,14 +664,14 @@ TextComparePage::TextComparePage(const QString& leftPath,
             if (!st.isEmpty()) statusLabel_->setText(st);
         });
 
-    workflowux::configureExport(exportButton_, text("当前文本差异及完整比较结果"));
+    workflowux::configureExport(exportButton_, i18n::tr("当前文本差异及完整比较结果"));
     workflowux::installStandardShortcuts(
         this, startButton_, cancelButton_, previousDifferenceButton_, nextDifferenceButton_,
         [this]() {
             if (edit_->manualAlignmentPending()) {
                 edit_->cancelPendingManualAlignment();
                 syncAlign();
-                statusLabel_->setText(text("已取消手动对齐。"));
+                statusLabel_->setText(i18n::tr("已取消手动对齐。"));
                 return true;
             }
             if (findBar_->isVisible()) {
@@ -689,7 +686,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
         });
     workflowux::installLinkedFontZoom(this, {leftPreview_, rightPreview_, vw.detailAlignView});
     textcomparewidgets::installShellActionTags(tbBtns, acts_.recompare, acts_.swap, acts_.prevDiff, acts_.nextDiff, acts_.filter);
-    leftLineDetailLabel_->setText(text("» -")); rightLineDetailLabel_->setText(text("» -"));
+    leftLineDetailLabel_->setText(i18n::tr("» -")); rightLineDetailLabel_->setText(i18n::tr("» -"));
     setRunning(false);
     workflowux::embedShell(this);
 }

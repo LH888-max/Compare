@@ -1,0 +1,43 @@
+name: Feature Request / 功能建议
+description: Suggest an enhancement or workflow improvement for local file/folder comparison
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Scope Reminder**: Compare is intentionally focused on **local Windows x64** comparison, merge, and sync (no remote FTP/SFTP/WebDAV/cloud/VFS). Suggestions for local workflows, performance, rules, CLI, and UX are very welcome!
+  - type: dropdown
+    id: area
+    attributes:
+      label: Workflow / Area / 所属领域
+      options:
+        - Folder Compare / Sync / Merge
+        - Text Compare / 3-Way Merge
+        - Table / Spreadsheet Compare
+        - Binary / Hex Compare
+        - Image Compare
+        - Archive / PE / Media / Registry Viewer
+        - CLI / Scripting / External Tool Integration
+        - UI / UX / Shortcuts / Help / Localization
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case / 使用场景与痛点
+      description: What workflow problem are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Behavior / 期望行为
+      description: Describe how you would like this feature to work.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or Reference (Optional) / 参考方案（可选）
+      description: Mention any workarounds or reference behavior from other tools (e.g., Beyond Compare 5).

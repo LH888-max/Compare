@@ -1,5 +1,6 @@
 #include "texteditfile.h"
 #include "textcomparer.h"
+#include "i18n.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -10,10 +11,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QByteArray readBoundedText(const QString& path, quint64 maxBytes, QString* error)
 {
@@ -24,7 +21,7 @@ QByteArray readBoundedText(const QString& path, quint64 maxBytes, QString* error
     if (!atomicwriter::readBoundedFile(path, clampedMax, &data, &readErr)) {
         if (error) {
             *error = readErr.isEmpty()
-                ? text("无法读取文本文件。请检查读取权限或关闭占用文件的程序。")
+                ? i18n::tr("无法读取文本文件。请检查读取权限或关闭占用文件的程序。")
                 : readErr;
         }
         return QByteArray();
@@ -65,16 +62,16 @@ bool loadTextDocument(const QString& path,
                       const QString& encodingOverride)
 {
     if (!snapshot || maxBytes == 0) {
-        if (error) *error = text("文本编辑参数无效。");
+        if (error) *error = i18n::tr("文本编辑参数无效。");
         return false;
     }
     QFileInfo info(path);
     if (!info.exists() || !info.isFile() || info.size() < 0) {
-        if (error) *error = text("所选文本文件不存在。");
+        if (error) *error = i18n::tr("所选文本文件不存在。");
         return false;
     }
     if (static_cast<quint64>(info.size()) > maxBytes) {
-        if (error) *error = text("文本文件超过编辑内存上限。");
+        if (error) *error = i18n::tr("文本文件超过编辑内存上限。");
         return false;
     }
     if (textcompare::isDocumentTextPath(path)) {
@@ -103,7 +100,7 @@ bool loadTextDocument(const QString& path,
         return false;
     }
     if (data.size() != info.size()) {
-        if (error) *error = text("读取期间文本文件发生变化，请重新加载。");
+        if (error) *error = i18n::tr("读取期间文本文件发生变化，请重新加载。");
         return false;
     }
     QString decoded;
@@ -137,7 +134,7 @@ bool documentMatchesSnapshot(const TextDocumentSnapshot& snapshot,
     atomicwriter::FileSnapshot check = snapshot;
     check.valid = true;
     if (check.path.isEmpty()) {
-        if (error) *error = text("文本文件已被删除或替换，请重新加载。");
+        if (error) *error = i18n::tr("文本文件已被删除或替换，请重新加载。");
         return false;
     }
     return atomicwriter::verifySnapshotUnchanged(check, error);
@@ -148,11 +145,11 @@ bool saveTextDocument(TextDocumentSnapshot* snapshot,
                       QString* error)
 {
     if (!snapshot || snapshot->path.isEmpty()) {
-        if (error) *error = text("没有可保存的文本文件。");
+        if (error) *error = i18n::tr("没有可保存的文本文件。");
         return false;
     }
     if (textcompare::isDocumentTextPath(snapshot->path)) {
-        if (error) *error = text("办公文档/PDF 提取内容仅支持只读浏览或另存为文本文件，不支持覆盖原文档。");
+        if (error) *error = i18n::tr("办公文档/PDF 提取内容仅支持只读浏览或另存为文本文件，不支持覆盖原文档。");
         return false;
     }
     if (!documentMatchesSnapshot(*snapshot, error)) return false;
@@ -165,7 +162,7 @@ bool saveTextDocumentAs(const QString& path,
                         QString* error)
 {
     if (!snapshot || path.trimmed().isEmpty()) {
-        if (error) *error = text("没有可保存的目标文本路径。");
+        if (error) *error = i18n::tr("没有可保存的目标文本路径。");
         return false;
     }
     if (snapshot->lineEnding.isEmpty()) {
@@ -180,7 +177,7 @@ bool saveTextDocumentAs(const QString& path,
     QChar badChar;
     if (!textcodec::canEncodeLosslessly(value, effEnc, &badChar)) {
         if (error) {
-            *error = text("当前文件编码（%1）无法无损表示字符「%2」（U+%3），为防止丢字已阻止写入；请先切换或另存为 UTF-8 编码。")
+            *error = i18n::tr("当前文件编码（%1）无法无损表示字符「%2」（U+%3），为防止丢字已阻止写入；请先切换或另存为 UTF-8 编码。")
                          .arg(textcodec::encodingName(effEnc))
                          .arg(badChar)
                          .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));

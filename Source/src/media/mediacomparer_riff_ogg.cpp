@@ -10,6 +10,7 @@
 #include "vorbisfile.h"
 #include "wavfile.h"
 #include "xiphcomment.h"
+#include "i18n.h"
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -89,25 +90,25 @@ QString decodeLegacyText(const QByteArray& bytes)
 
 QString id3v1GenreName(int genre)
 {
-    if (genre < 0 || genre == 255) return text("未指定");
+    if (genre < 0 || genre == 255) return i18n::tr("未指定");
     static const char* const kGenres[] = {
-        "蓝调 (Blues)", "经典摇滚 (Classic Rock)", "乡村 (Country)", "舞曲 (Dance)", "迪斯科 (Disco)", "放克 (Funk)", "垃圾摇滚 (Grunge)", "嘻哈 (Hip-Hop)",
-        "爵士 (Jazz)", "金属 (Metal)", "新世纪 (New Age)", "老歌 (Oldies)", "其他 (Other)", "流行 (Pop)", "节奏布鲁斯 (R&B)", "说唱 (Rap)",
-        "雷鬼 (Reggae)", "摇滚 (Rock)", "泰克诺 (Techno)", "工业 (Industrial)", "另类 (Alternative)", "斯卡 (Ska)", "死亡金属 (Death Metal)", "恶搞 (Pranks)",
-        "原声带 (Soundtrack)", "欧陆舞曲 (Euro-Techno)", "氛围 (Ambient)", "神游舞曲 (Trip-Hop)", "人声 (Vocal)", "爵士放克 (Jazz+Funk)", "融合 (Fusion)", "迷幻舞曲 (Trance)",
-        "古典 (Classical)", "器乐 (Instrumental)", "迷幻酸 (Acid)", "浩室 (House)", "游戏 (Game)", "音效 (Sound Clip)", "福音 (Gospel)", "噪音 (Noise)",
-        "另类摇滚 (AlternRock)", "贝斯 (Bass)", "灵魂乐 (Soul)", "朋克 (Punk)", "太空 (Space)", "冥想 (Meditative)", "器乐流行 (Instrumental Pop)", "器乐摇滚 (Instrumental Rock)",
-        "民族 (Ethnic)", "哥特 (Gothic)", "暗潮 (Darkwave)", "工业科技 (Techno-Industrial)", "电子 (Electronic)", "流行民谣 (Pop-Folk)", "欧陆舞曲 (Eurodance)", "梦幻 (Dream)",
-        "南方摇滚 (Southern Rock)", "喜剧 (Comedy)", "邪典 (Cult)", "匪帮说唱 (Gangsta)", "榜单金曲 (Top 40)", "基督说唱 (Christian Rap)", "流行放克 (Pop/Funk)", "丛林 (Jungle)",
-        "印第安音乐 (Native American)", "歌舞厅 (Cabaret)", "新浪潮 (New Wave)", "迷幻 (Psychedelic)", "锐舞 (Rave)", "演出音乐 (Showtunes)", "预告片 (Trailer)", "低保真 (Lo-Fi)",
-        "部落 (Tribal)", "酸朋克 (Acid Punk)", "酸爵士 (Acid Jazz)", "波尔卡 (Polka)", "复古 (Retro)", "音乐剧 (Musical)", "摇滚乐 (Rock & Roll)", "硬摇滚 (Hard Rock)",
-        "民谣 (Folk)", "民谣摇滚 (Folk-Rock)", "民族民谣 (National Folk)", "摇摆 (Swing)"
+        i18n::trNoop("蓝调 (Blues)"), i18n::trNoop("经典摇滚 (Classic Rock)"), i18n::trNoop("乡村 (Country)"), i18n::trNoop("舞曲 (Dance)"), i18n::trNoop("迪斯科 (Disco)"), i18n::trNoop("放克 (Funk)"), i18n::trNoop("垃圾摇滚 (Grunge)"), i18n::trNoop("嘻哈 (Hip-Hop)"),
+        i18n::trNoop("爵士 (Jazz)"), i18n::trNoop("金属 (Metal)"), i18n::trNoop("新世纪 (New Age)"), i18n::trNoop("老歌 (Oldies)"), i18n::trNoop("其他 (Other)"), i18n::trNoop("流行 (Pop)"), i18n::trNoop("节奏布鲁斯 (R&B)"), i18n::trNoop("说唱 (Rap)"),
+        i18n::trNoop("雷鬼 (Reggae)"), i18n::trNoop("摇滚 (Rock)"), i18n::trNoop("泰克诺 (Techno)"), i18n::trNoop("工业 (Industrial)"), i18n::trNoop("另类 (Alternative)"), i18n::trNoop("斯卡 (Ska)"), i18n::trNoop("死亡金属 (Death Metal)"), i18n::trNoop("恶搞 (Pranks)"),
+        i18n::trNoop("原声带 (Soundtrack)"), i18n::trNoop("欧陆舞曲 (Euro-Techno)"), i18n::trNoop("氛围 (Ambient)"), i18n::trNoop("神游舞曲 (Trip-Hop)"), i18n::trNoop("人声 (Vocal)"), i18n::trNoop("爵士放克 (Jazz+Funk)"), i18n::trNoop("融合 (Fusion)"), i18n::trNoop("迷幻舞曲 (Trance)"),
+        i18n::trNoop("古典 (Classical)"), i18n::trNoop("器乐 (Instrumental)"), i18n::trNoop("迷幻酸 (Acid)"), i18n::trNoop("浩室 (House)"), i18n::trNoop("游戏 (Game)"), i18n::trNoop("音效 (Sound Clip)"), i18n::trNoop("福音 (Gospel)"), i18n::trNoop("噪音 (Noise)"),
+        i18n::trNoop("另类摇滚 (AlternRock)"), i18n::trNoop("贝斯 (Bass)"), i18n::trNoop("灵魂乐 (Soul)"), i18n::trNoop("朋克 (Punk)"), i18n::trNoop("太空 (Space)"), i18n::trNoop("冥想 (Meditative)"), i18n::trNoop("器乐流行 (Instrumental Pop)"), i18n::trNoop("器乐摇滚 (Instrumental Rock)"),
+        i18n::trNoop("民族 (Ethnic)"), i18n::trNoop("哥特 (Gothic)"), i18n::trNoop("暗潮 (Darkwave)"), i18n::trNoop("工业科技 (Techno-Industrial)"), i18n::trNoop("电子 (Electronic)"), i18n::trNoop("流行民谣 (Pop-Folk)"), i18n::trNoop("欧陆舞曲 (Eurodance)"), i18n::trNoop("梦幻 (Dream)"),
+        i18n::trNoop("南方摇滚 (Southern Rock)"), i18n::trNoop("喜剧 (Comedy)"), i18n::trNoop("邪典 (Cult)"), i18n::trNoop("匪帮说唱 (Gangsta)"), i18n::trNoop("榜单金曲 (Top 40)"), i18n::trNoop("基督说唱 (Christian Rap)"), i18n::trNoop("流行放克 (Pop/Funk)"), i18n::trNoop("丛林 (Jungle)"),
+        i18n::trNoop("印第安音乐 (Native American)"), i18n::trNoop("歌舞厅 (Cabaret)"), i18n::trNoop("新浪潮 (New Wave)"), i18n::trNoop("迷幻 (Psychedelic)"), i18n::trNoop("锐舞 (Rave)"), i18n::trNoop("演出音乐 (Showtunes)"), i18n::trNoop("预告片 (Trailer)"), i18n::trNoop("低保真 (Lo-Fi)"),
+        i18n::trNoop("部落 (Tribal)"), i18n::trNoop("酸朋克 (Acid Punk)"), i18n::trNoop("酸爵士 (Acid Jazz)"), i18n::trNoop("波尔卡 (Polka)"), i18n::trNoop("复古 (Retro)"), i18n::trNoop("音乐剧 (Musical)"), i18n::trNoop("摇滚乐 (Rock & Roll)"), i18n::trNoop("硬摇滚 (Hard Rock)"),
+        i18n::trNoop("民谣 (Folk)"), i18n::trNoop("民谣摇滚 (Folk-Rock)"), i18n::trNoop("民族民谣 (National Folk)"), i18n::trNoop("摇摆 (Swing)")
     };
     constexpr int kCount = static_cast<int>(sizeof(kGenres) / sizeof(kGenres[0]));
     if (genre < kCount) {
-        return text(kGenres[genre]);
+        return i18n::tr(kGenres[genre]);
     }
-    return text("流派 #%1").arg(genre);
+    return i18n::tr("流派 #%1").arg(genre);
 }
 
 QString formatDurationMs(quint64 durationMs)
@@ -170,7 +171,7 @@ QString computeSampledStreamChecksum(QFile* file,
 
 QString hashDescription(const QByteArray& payload)
 {
-    return text("SHA-256 %1 (%2 字节)")
+    return i18n::tr("SHA-256 %1 (%2 字节)")
         .arg(QString::fromLatin1(QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex()))
         .arg(payload.size());
 }
@@ -189,7 +190,7 @@ void finalizeValues(const QMap<QString, QStringList>& values,
          it != values.constEnd(); ++it) {
         QStringList list = it.value();
         list.sort(Qt::CaseSensitive);
-        fields->insert(it.key(), list.join(text(" | ")));
+        fields->insert(it.key(), list.join(i18n::tr(" | ")));
     }
 }
 
@@ -198,7 +199,7 @@ bool addMetadataBytes(qint64 bytes,
                       QString* error)
 {
     if (bytes < 0 || metadata->metadataBytesRead > kMaximumMetadataBytes - bytes) {
-        *error = text("媒体元数据超过 64 MiB 安全上限。");
+        *error = i18n::tr("媒体元数据超过 64 MiB 安全上限。");
         return false;
     }
     metadata->metadataBytesRead += bytes;
@@ -212,13 +213,13 @@ bool parseVorbisComment(const QByteArray& block,
 {
     int position = 0;
     if (block.size() < 8) {
-        *error = text("Vorbis Comment 块被截断。");
+        *error = i18n::tr("Vorbis Comment 块被截断。");
         return false;
     }
     const quint32 vendorSize = readLittleEndian32(block.constData());
     position += 4;
     if (vendorSize > static_cast<quint32>(block.size() - position - 4)) {
-        *error = text("Vorbis Comment 厂商字段无效。");
+        *error = i18n::tr("Vorbis Comment 厂商字段无效。");
         return false;
     }
     appendValue(values, prefix + QStringLiteral("Vendor"),
@@ -227,18 +228,18 @@ bool parseVorbisComment(const QByteArray& block,
     const quint32 count = readLittleEndian32(block.constData() + position);
     position += 4;
     if (count > 1000000u) {
-        *error = text("Vorbis Comment 条目数超出上限。");
+        *error = i18n::tr("Vorbis Comment 条目数超出上限。");
         return false;
     }
     for (quint32 i = 0; i < count; ++i) {
         if (position + 4 > block.size()) {
-            *error = text("Vorbis Comment 条目被截断。");
+            *error = i18n::tr("Vorbis Comment 条目被截断。");
             return false;
         }
         const quint32 length = readLittleEndian32(block.constData() + position);
         position += 4;
         if (length > static_cast<quint32>(block.size() - position)) {
-            *error = text("Vorbis Comment 条目长度无效。");
+            *error = i18n::tr("Vorbis Comment 条目长度无效。");
             return false;
         }
         const QString comment = QString::fromUtf8(block.constData() + position, length);
@@ -260,13 +261,13 @@ bool parseWave(QFile* file,
                QString* error)
 {
     if (header.size() < 12 || header.mid(8, 4) != QByteArray("WAVE", 4)) {
-        *error = text("WAV/RF64 文件头无效。");
+        *error = i18n::tr("WAV/RF64 文件头无效。");
         return false;
     }
     const bool rf64 = header.left(4) == QByteArray("RF64", 4);
     if (!rf64) {
         ensureLegacyRiffInfoHandler();
-        const std::wstring wpath = metadata->path.toStdWString();
+        const std::wstring wpath = toWin32LongPath(metadata->path);
         TagLib::FileStream stream(wpath.c_str(), true);
         if (stream.isOpen()) {
             TagLib::RIFF::WAV::File wav(&stream, true);
@@ -300,7 +301,7 @@ bool parseWave(QFile* file,
                 return true;
             }
         }
-        *error = text("WAV 文件头无效或被截断。");
+        *error = i18n::tr("WAV 文件头无效或被截断。");
         return false;
     }
 
@@ -315,12 +316,12 @@ bool parseWave(QFile* file,
     while (position + 8 <= metadata->fileSize) {
         if (shouldCancel && shouldCancel()) return false;
         if (!file->seek(position)) {
-            *error = text("无法定位 WAV 元数据块。");
+            *error = i18n::tr("无法定位 WAV 元数据块。");
             return false;
         }
         const QByteArray chunkHeader = file->read(8);
         if (chunkHeader.size() != 8 || !addMetadataBytes(8, metadata, error)) {
-            if (chunkHeader.size() != 8) *error = text("WAV 块头被截断。");
+            if (chunkHeader.size() != 8) *error = i18n::tr("WAV 块头被截断。");
             return false;
         }
         const QByteArray id = chunkHeader.left(4);
@@ -328,14 +329,14 @@ bool parseWave(QFile* file,
         quint64 chunkSize = size32;
         if (id == QByteArray("data", 4) && size32 == 0xffffffffu) {
             if (!rf64SizeFound) {
-                *error = text("RF64 data 块缺少有效的 ds64 大小。");
+                *error = i18n::tr("RF64 data 块缺少有效的 ds64 大小。");
                 return false;
             }
             chunkSize = rf64DataSize;
         }
         const quint64 dataPosition = static_cast<quint64>(position) + 8u;
         if (chunkSize > static_cast<quint64>(metadata->fileSize) - dataPosition) {
-            *error = text("WAV 块大小超出文件边界：") + QString::fromLatin1(id);
+            *error = i18n::tr("WAV 块大小超出文件边界：") + QString::fromLatin1(id);
             return false;
         }
         if (id != QByteArray("data", 4)) {
@@ -345,7 +346,7 @@ bool parseWave(QFile* file,
             }
             const QByteArray chunk = file->read(static_cast<qint64>(chunkSize));
             if (chunk.size() != static_cast<qint64>(chunkSize)) {
-                *error = text("WAV 元数据块被截断：") + QString::fromLatin1(id);
+                *error = i18n::tr("WAV 元数据块被截断：") + QString::fromLatin1(id);
                 return false;
             }
             if (id == QByteArray("fmt ", 4) && chunk.size() >= 16) {
@@ -411,7 +412,7 @@ bool parseOgg(QFile* file,
         finalizeValues(values, &metadata->fields);
         metadata->metadataBytesRead = qMin(metaBytes, metadata->fileSize);
     };
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     {
         TagLib::FileStream stream(wpath.c_str(), true);
         if (stream.isOpen()) {
@@ -445,7 +446,7 @@ bool parseOgg(QFile* file,
 
     // Minimal header-only Ogg page fallback for synthetic/truncated single-page streams
     if (!file->seek(0)) {
-        *error = text("无法定位 Ogg 文件头。");
+        *error = i18n::tr("无法定位 Ogg 文件头。");
         return false;
     }
     metadata->metadataBytesRead = 0;
@@ -456,13 +457,13 @@ bool parseOgg(QFile* file,
         if (shouldCancel && shouldCancel()) return false;
         const QByteArray pageHeader = file->read(27);
         if (pageHeader.size() != 27 || pageHeader.left(4) != QByteArray("OggS", 4)) {
-            *error = text("Ogg 页头无效或被截断。");
+            *error = i18n::tr("Ogg 页头无效或被截断。");
             return false;
         }
         const int segmentCount = static_cast<unsigned char>(pageHeader.at(26));
         const QByteArray laces = file->read(segmentCount);
         if (laces.size() != segmentCount) {
-            *error = text("Ogg 分段表被截断。");
+            *error = i18n::tr("Ogg 分段表被截断。");
             return false;
         }
         int payloadSize = 0;
@@ -470,7 +471,7 @@ bool parseOgg(QFile* file,
         if (!addMetadataBytes(27 + segmentCount + payloadSize, metadata, error)) return false;
         const QByteArray payload = file->read(payloadSize);
         if (payload.size() != payloadSize) {
-            *error = text("Ogg 页数据被截断。");
+            *error = i18n::tr("Ogg 页数据被截断。");
             return false;
         }
         int payloadPos = 0;
@@ -491,7 +492,7 @@ bool parseOgg(QFile* file,
                         metadata->fields.insert(QStringLiteral("Opus/Channels"), QString::number(static_cast<unsigned char>(packet.at(9))));
                         metadata->fields.insert(QStringLiteral("Opus/InputSampleRate"), QString::number(readLittleEndian32(packet.constData() + 12)));
                     } else {
-                        *error = text("不支持的 Ogg 编码；当前支持 Vorbis 和 Opus。");
+                        *error = i18n::tr("不支持的 Ogg 编码；当前支持 Vorbis 和 Opus。");
                         return false;
                     }
                 } else if (metadata->format == QStringLiteral("Ogg Vorbis") && packet.startsWith(QByteArray("\3vorbis", 7))) {
@@ -508,7 +509,7 @@ bool parseOgg(QFile* file,
             }
         }
     }
-    *error = text("Ogg 文件中缺少 Vorbis Comment 或 OpusTags 包。");
+    *error = i18n::tr("Ogg 文件中缺少 Vorbis Comment 或 OpusTags 包。");
     return false;
 }
 

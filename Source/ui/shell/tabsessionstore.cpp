@@ -7,6 +7,7 @@
 #include "scriptengine.h"
 #include "settingsstore.h"
 #include "workflowfactory.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QDir>
@@ -21,10 +22,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString compactPathName(const QString& path)
 {
@@ -121,7 +118,7 @@ QString TabSessionStore::nextSessionTitle(const QString& workflowId) const
         return base;
     }
     for (int number = 2; ; ++number) {
-        const QString candidate = base + text(" (") + QString::number(number) + text(")");
+        const QString candidate = base + i18n::tr(" (") + QString::number(number) + i18n::tr(")");
         if (!existingTitles.contains(candidate)) {
             return candidate;
         }
@@ -143,12 +140,12 @@ bool TabSessionStore::applyWorkflowState(const QString& workflowId,
                                          QString* error)
 {
     if (!page) {
-        if (error) *error = text("无法创建工作区页面：") + workflowId;
+        if (error) *error = i18n::tr("无法创建工作区页面：") + workflowId;
         return false;
     }
     auto* wf = contractOf(page);
     if (!wf) {
-        if (error) *error = text("不支持恢复工作流：") + workflowId;
+        if (error) *error = i18n::tr("不支持恢复工作流：") + workflowId;
         return false;
     }
     return wf->restoreWorkflowSessionState(state, error);
@@ -164,8 +161,18 @@ bool TabSessionStore::pageHasUnsavedEdits(const OpenSession& session)
     return session.contract && session.contract->hasUnsavedChanges();
 }
 
+bool TabSessionStore::isReadOnlyWorkflow(const QString& workflowId)
+{
+    return workflowId == QLatin1String(workflowid::kImage)
+        || workflowId == QLatin1String(workflowid::kExecutable)
+        || workflowId == QLatin1String(workflowid::kMedia)
+        || workflowId == QLatin1String(workflowid::kRegistry);
+}
+
 bool TabSessionStore::hasBlockingParamDirty(const OpenSession& session)
 {
+    // Unmodified temporary read-only viewer tabs (no saved session file) close silently without extra prompts.
+    if (session.savedPath.isEmpty() && isReadOnlyWorkflow(session.workflowId)) return false;
     return session.trackParamDirty && session.dirty;
 }
 
@@ -320,7 +327,7 @@ bool TabSessionStore::currentAutoSession(QStackedWidget* stack,
             return false;
         }
         *workflowId = s.workflowId;
-        *title = text("上次") + workflowTitle(s.workflowId);
+        *title = i18n::tr("上次") + workflowTitle(s.workflowId);
         *state = st;
         return true;
     };
@@ -391,7 +398,7 @@ void TabSessionStore::prefetchSavedSessionMetaAsync()
                     const QStringList visible = workflowfactory::visibleSessionPaths(ws.workflowId, ws.state);
                     meta.valid = true;
                     meta.title = ws.title;
-                    meta.subtitle = compactPathName(visible.value(0)) + text("  ↔  ")
+                    meta.subtitle = compactPathName(visible.value(0)) + i18n::tr("  ↔  ")
                         + compactPathName(visible.value(1));
                     meta.leftPath = QDir::toNativeSeparators(visible.value(0));
                     meta.rightPath = QDir::toNativeSeparators(visible.value(1));
@@ -402,8 +409,8 @@ void TabSessionStore::prefetchSavedSessionMetaAsync()
                         ? info.fileName() : info.completeBaseName();
                     meta.valid = false;
                     meta.title = fallbackTitle.isEmpty() ? path : fallbackTitle;
-                    meta.subtitle = text("会话文件不可用或格式不受支持");
-                    meta.type = text("会话");
+                    meta.subtitle = i18n::tr("会话文件不可用或格式不受支持");
+                    meta.type = i18n::tr("会话");
                     meta.locked = false;
                 }
                 box->entries.insert(path, meta);
@@ -444,7 +451,7 @@ QVariantMap TabSessionStore::workflowSessionEntry(
     QVariantMap entry;
     entry.insert(QStringLiteral("title"), session.title);
     entry.insert(QStringLiteral("subtitle"),
-                 compactPathName(paths.value(0)) + text("  ↔  ")
+                 compactPathName(paths.value(0)) + i18n::tr("  ↔  ")
                      + compactPathName(paths.value(1)));
     entry.insert(QStringLiteral("leftPath"), QDir::toNativeSeparators(paths.value(0)));
     entry.insert(QStringLiteral("rightPath"), QDir::toNativeSeparators(paths.value(1)));
@@ -485,8 +492,8 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
                 const QString fallbackTitle = nameOnly.completeBaseName().isEmpty()
                     ? nameOnly.fileName() : nameOnly.completeBaseName();
                 entry.insert(QStringLiteral("title"), fallbackTitle.isEmpty() ? path : fallbackTitle);
-                entry.insert(QStringLiteral("subtitle"), text("正在后台读取会话信息…"));
-                entry.insert(QStringLiteral("type"), text("会话"));
+                entry.insert(QStringLiteral("subtitle"), i18n::tr("正在后台读取会话信息…"));
+                entry.insert(QStringLiteral("type"), i18n::tr("会话"));
                 entry.insert(QStringLiteral("available"), true);
                 entry.insert(QStringLiteral("locked"), false);
                 entry.insert(QStringLiteral("pendingMeta"), true);
@@ -526,8 +533,8 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
                     ? info.fileName() : info.completeBaseName();
                 meta.valid = false;
                 meta.title = fallbackTitle.isEmpty() ? path : fallbackTitle;
-                meta.subtitle = text("会话文件不可用或格式不受支持");
-                meta.type = text("会话");
+                meta.subtitle = i18n::tr("会话文件不可用或格式不受支持");
+                meta.type = i18n::tr("会话");
                 meta.locked = false;
             }
             cacheIt = sessionMetaCache_.insert(path, meta);
@@ -561,7 +568,7 @@ QVariantList TabSessionStore::savedEntries() const
         bincompare::WorkflowSession autoSession;
         autoSession.workflowId = record.workflowId;
         autoSession.title = record.title.isEmpty()
-            ? text("上次") + workflowTitle(record.workflowId)
+            ? i18n::tr("上次") + workflowTitle(record.workflowId)
             : record.title;
         autoSession.state = record.state;
         entries.append(workflowSessionEntry(autoSession, QString(), true, 0));
@@ -573,22 +580,22 @@ bool TabSessionStore::renameSavedSession(int index, const QString& title, QStrin
 {
     const QStringList paths = rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) {
-        if (error) *error = text("保存会话索引无效。");
+        if (error) *error = i18n::tr("保存会话索引无效。");
         return false;
     }
     const QString trimmedTitle = title.trimmed();
     if (trimmedTitle.isEmpty() || trimmedTitle.size() > 128) {
-        if (error) *error = text("会话名称不能为空且不能超过 128 个字符。");
+        if (error) *error = i18n::tr("会话名称不能为空且不能超过 128 个字符。");
         return false;
     }
     bincompare::WorkflowSession session;
     QString loadError;
     if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
-        if (error) *error = text("会话文件不可用或已损坏，无法重命名。");
+        if (error) *error = i18n::tr("会话文件不可用或已损坏，无法重命名。");
         return false;
     }
     if (session.locked) {
-        if (error) *error = text("会话已锁定，不能重命名；请先解锁。");
+        if (error) *error = i18n::tr("会话已锁定，不能重命名；请先解锁。");
         return false;
     }
     session.title = trimmedTitle;
@@ -609,14 +616,14 @@ bool TabSessionStore::removeSavedSession(int index, QString* error)
 {
     const QStringList paths = rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) {
-        if (error) *error = text("保存会话索引无效。");
+        if (error) *error = i18n::tr("保存会话索引无效。");
         return false;
     }
     bincompare::WorkflowSession session;
     QString loadError;
     if (bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)
         && session.locked) {
-        if (error) *error = text("会话已锁定，不能删除保存记录；请先解锁。");
+        if (error) *error = i18n::tr("会话已锁定，不能删除保存记录；请先解锁。");
         return false;
     }
     forgetSession(paths.at(index));
@@ -627,13 +634,13 @@ bool TabSessionStore::lockSaved(int index, bool locked, QString* error)
 {
     const QStringList paths = rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) {
-        if (error) *error = text("保存会话索引无效。");
+        if (error) *error = i18n::tr("保存会话索引无效。");
         return false;
     }
     bincompare::WorkflowSession session;
     QString loadError;
     if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
-        if (error) *error = text("会话文件不可用或已损坏，无法锁定。");
+        if (error) *error = i18n::tr("会话文件不可用或已损坏，无法锁定。");
         return false;
     }
     session.locked = locked;
@@ -721,21 +728,21 @@ bool TabSessionStore::saveCurrentSessionFile(const QString& path,
 {
     const int index = activeSessionIndex();
     if (index < 0) {
-        if (error) *error = text("当前没有可保存的会话。");
+        if (error) *error = i18n::tr("当前没有可保存的会话。");
         return false;
     }
     if (hasRunningTask()) {
-        if (error) *error = text("当前任务正在运行，不能保存稳定会话。");
+        if (error) *error = i18n::tr("当前任务正在运行，不能保存稳定会话。");
         return false;
     }
     if (path.trimmed().isEmpty()) {
-        if (error) *error = text("会话保存路径不能为空。");
+        if (error) *error = i18n::tr("会话保存路径不能为空。");
         return false;
     }
     captureState(index);
     OpenSession& openSession = sessions_[index];
     if (openSession.locked && !saveAsCopy) {
-        if (error) *error = text("会话已锁定，不能覆盖保存；请先解锁或使用会话另存为。");
+        if (error) *error = i18n::tr("会话已锁定，不能覆盖保存；请先解锁或使用会话另存为。");
         return false;
     }
     bincompare::WorkspaceEntry entry;
@@ -772,11 +779,11 @@ bool TabSessionStore::loadSessionEntry(const QString& path,
 {
     if (!outEntry) return false;
     if (hasRunningTask()) {
-        if (error) *error = text("当前任务正在运行，不能载入会话。");
+        if (error) *error = i18n::tr("当前任务正在运行，不能载入会话。");
         return false;
     }
     if (sessions_.size() >= kMaximumOpenSessions) {
-        if (error) *error = text("当前工作区最多只能打开 64 个会话。");
+        if (error) *error = i18n::tr("当前工作区最多只能打开 64 个会话。");
         return false;
     }
     bincompare::WorkflowSession saved;
@@ -800,7 +807,7 @@ bool TabSessionStore::exportCurrentSessionScript(const QString& path, QString* e
 {
     const int index = activeSessionIndex();
     if (index < 0 || index >= sessions_.size()) {
-        if (error) *error = text("当前没有可导出的活动比较会话。");
+        if (error) *error = i18n::tr("当前没有可导出的活动比较会话。");
         return false;
     }
     captureState(index);
@@ -816,7 +823,7 @@ bool TabSessionStore::saveWorkspaceFile(const QString& path,
                                         QString* error)
 {
     if (hasRunningTask()) {
-        if (error) *error = text("当前任务正在运行，不能保存稳定工作区。");
+        if (error) *error = i18n::tr("当前任务正在运行，不能保存稳定工作区。");
         return false;
     }
     const bincompare::CompareWorkspace workspace = buildWorkspace(windowGeometry, maximized);
@@ -829,7 +836,8 @@ bool TabSessionStore::saveWorkspaceFile(const QString& path,
     for (int index = 0; index < sessions_.size(); ++index) {
         sessions_[index].baselineState = sessions_.at(index).state;
         sessions_[index].dirty = false;
-        sessions_[index].trackParamDirty = true;
+        sessions_[index].trackParamDirty = !sessions_.at(index).savedPath.isEmpty()
+            || !isReadOnlyWorkflow(sessions_.at(index).workflowId);
         emit sessionTabChanged(index);
     }
     return true;
@@ -841,7 +849,7 @@ bool TabSessionStore::loadWorkspaceData(const QString& path,
 {
     if (!outWorkspace) return false;
     if (hasRunningTask()) {
-        if (error) *error = text("当前任务正在运行，不能载入工作区。");
+        if (error) *error = i18n::tr("当前任务正在运行，不能载入工作区。");
         return false;
     }
     bincompare::CompareWorkspace workspace;

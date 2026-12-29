@@ -88,6 +88,7 @@ public:
     Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
     Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);
     Q_INVOKABLE void copyGridRow(int visualRow, bool leftToRight);
+    Q_INVOKABLE void deleteGridRow(int visualRow, bool rightSide);
     Q_INVOKABLE bool pasteTableText(bool rightSide, const QString& rawText, bool autoStart = true);
     Q_INVOKABLE bool pasteTableFromClipboard(bool rightSide, bool autoStart = true);
     bool canPrint() const;

@@ -14,6 +14,7 @@
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -34,15 +35,6 @@
 
 #include <limits>
 
-namespace {
-
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
-
-
-} // namespace
 
 namespace binarywidgets {
 
@@ -50,15 +42,15 @@ void updateParameterSummary(const Controls& c, bool autoLineBytes, int effective
 {
     if (!c.parameterSummary) return;
     const QString range = c.compareLengthEdit->text().trimmed() == QLatin1String("0")
-        ? text("全文件")
-        : text("长度 %1 字节").arg(c.compareLengthEdit->text().trimmed());
+        ? i18n::tr("全文件")
+        : i18n::tr("长度 %1 字节").arg(c.compareLengthEdit->text().trimmed());
     const QString lineLabel = autoLineBytes
-        ? text("%1 字节/行（自动）").arg(effectiveLineBytes)
-        : text("%1 字节/行").arg(c.lineBytesEdit->text().trimmed());
+        ? i18n::tr("%1 字节/行（自动）").arg(effectiveLineBytes)
+        : i18n::tr("%1 字节/行").arg(c.lineBytesEdit->text().trimmed());
     const QString asciiLabel = (c.showAsciiCheck && c.showAsciiCheck->isChecked())
-        ? text("显示 ASCII")
-        : text("仅十六进制");
-    const QString summary = text("%1 · %2 · %3").arg(range, lineLabel, asciiLabel);
+        ? i18n::tr("显示 ASCII")
+        : i18n::tr("仅十六进制");
+    const QString summary = i18n::tr("%1 · %2 · %3").arg(range, lineLabel, asciiLabel);
     c.parameterSummary->setText(summary);
     c.parameterSummary->setToolTip(summary);
 }
@@ -69,19 +61,19 @@ void updateBinaryInfo(const Controls& c, int effectiveLineBytes)
         const QString trimmed = path.trimmed();
         if (trimmed.isEmpty()) return emptyText;
         const QFileInfo info(trimmed);
-        if (!info.exists() || !info.isFile()) return emptyText + text(" · 文件不存在");
+        if (!info.exists() || !info.isFile()) return emptyText + i18n::tr(" · 文件不存在");
         return info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-            + text("   ") + formatutils::formatBytes(static_cast<quint64>(info.size()), formatutils::ByteUnitStyle::Short)
-            + text("（") + QLocale().toString(info.size()) + text(" B）")
-            + text("   二进制   ") + QString::number(effectiveLineBytes) + text(" 字节/行");
+            + i18n::tr("   ") + formatutils::formatBytes(static_cast<quint64>(info.size()), formatutils::ByteUnitStyle::Short)
+            + i18n::tr("（") + QLocale().toString(info.size()) + i18n::tr(" B）")
+            + i18n::tr("   二进制   ") + QString::number(effectiveLineBytes) + i18n::tr(" 字节/行");
     };
     const auto describeTooltip = [](const QString& path, const QString& summary) {
         const QFileInfo info(path.trimmed());
         if (!info.exists() || !info.isFile()) return summary;
-        return summary + text("（精确 %1 字节）").arg(QLocale().toString(info.size()));
+        return summary + i18n::tr("（精确 %1 字节）").arg(QLocale().toString(info.size()));
     };
-    const QString leftDesc = describeFile(c.leftFileEdit->text(), text("A：选择文件后显示时间、大小和行宽"));
-    const QString rightDesc = describeFile(c.rightFileEdit->text(), text("B：选择文件后显示时间、大小和行宽"));
+    const QString leftDesc = describeFile(c.leftFileEdit->text(), i18n::tr("A：选择文件后显示时间、大小和行宽"));
+    const QString rightDesc = describeFile(c.rightFileEdit->text(), i18n::tr("B：选择文件后显示时间、大小和行宽"));
     c.leftPaneInfoLabel->setText(leftDesc);
     c.rightPaneInfoLabel->setText(rightDesc);
     c.leftPaneInfoLabel->setToolTip(describeTooltip(c.leftFileEdit->text(), leftDesc));
@@ -105,17 +97,17 @@ void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
     c->diffOverview->update();
 
     if (c->legendEqualLabel) {
-        c->legendEqualLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(tk.textSecondary.name()) + text("相同"));
+        c->legendEqualLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(tk.textSecondary.name()) + i18n::tr("相同"));
     }
     if (c->legendDiffLabel) {
-        c->legendDiffLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(diffMarker.name()) + text("差异"));
+        c->legendDiffLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(diffMarker.name()) + i18n::tr("差异"));
     }
     if (c->legendCurrentLabel) {
-        c->legendCurrentLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(currentMarker.name()) + text("当前差异"));
+        c->legendCurrentLabel->setText(QStringLiteral("<span style='color:%1;'>■</span> ").arg(currentMarker.name()) + i18n::tr("当前差异"));
     }
     if (c->legendBookmarkLabel) {
         const QColor bmColor = apptheme::bookmarkColor(apptheme::isDark());
-        c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:%1;'>◆</span> ").arg(bmColor.name()) + text("书签"));
+        c->legendBookmarkLabel->setText(QStringLiteral("<span style='color:%1;'>◆</span> ").arg(bmColor.name()) + i18n::tr("书签"));
     }
     const QFont f = hexFontSizeOverride >= 8 ? apptheme::monoFont(hexFontSizeOverride) : apptheme::monoFont();
     c->leftHexEdit->setFont(f);
@@ -149,7 +141,7 @@ bool parseU64(const QLineEdit* edit, const QString& name, quint64* value, QStrin
     bool ok = false;
     *value = edit->text().trimmed().toULongLong(&ok, 10);
     if (!ok) {
-        if (error) *error = name + text("必须是非负整数。");
+        if (error) *error = name + i18n::tr("必须是非负整数。");
         return false;
     }
     return true;
@@ -158,15 +150,15 @@ bool parseU64(const QLineEdit* edit, const QString& name, quint64* value, QStrin
 bool buildCompareOptions(const Controls& c, bincompare::CompareOptions* options, QString* error)
 {
     quint64 value = 0;
-    if (!parseU64(c.leftStartEdit, text("A 起始位置"), &value, error)) return false;
+    if (!parseU64(c.leftStartEdit, i18n::tr("A 起始位置"), &value, error)) return false;
     options->startOffsetA = value;
-    if (!parseU64(c.rightStartEdit, text("B 起始位置"), &value, error)) return false;
+    if (!parseU64(c.rightStartEdit, i18n::tr("B 起始位置"), &value, error)) return false;
     options->startOffsetB = value;
-    if (!parseU64(c.compareLengthEdit, text("比对长度"), &value, error)) return false;
+    if (!parseU64(c.compareLengthEdit, i18n::tr("比对长度"), &value, error)) return false;
     options->compareLength = value;
-    if (!parseU64(c.lineBytesEdit, text("每行字节数"), &value, error)) return false;
+    if (!parseU64(c.lineBytesEdit, i18n::tr("每行字节数"), &value, error)) return false;
     if (value == 0 || value > 256) {
-        if (error) *error = text("每行字节数必须在 1 到 256 之间。");
+        if (error) *error = i18n::tr("每行字节数必须在 1 到 256 之间。");
         return false;
     }
     // Engine I/O block size and difference buffer cap are auto-managed by backend (BC5 zero-config).
@@ -195,29 +187,29 @@ void updateProgressLabels(const Controls& c,
                                             bytesCompared * 1000 / totalBytes);
         c.progressBar->setValue(static_cast<int>(value));
         c.comparedLabel->setText(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short)
-                                 + text(" / ") + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short));
-        c.comparedLabel->setToolTip(text("已比对 %1 / %2 字节")
+                                 + i18n::tr(" / ") + formatutils::formatBytes(totalBytes, formatutils::ByteUnitStyle::Short));
+        c.comparedLabel->setToolTip(i18n::tr("已比对 %1 / %2 字节")
                                         .arg(QLocale().toString(bytesCompared),
                                              QLocale().toString(totalBytes)));
     } else {
         c.progressBar->setValue(0);
         c.comparedLabel->setText(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short));
-        c.comparedLabel->setToolTip(text("已比对 %1 字节").arg(QLocale().toString(bytesCompared)));
+        c.comparedLabel->setToolTip(i18n::tr("已比对 %1 字节").arg(QLocale().toString(bytesCompared)));
     }
     if (status == binaryreport::CompletedEqual || status == binaryreport::CompletedDifferent) {
         c.progressBar->setValue(c.progressBar->maximum());
     }
     const double seconds = qMax(0.001, static_cast<double>(elapsedMs) / 1000.0);
     const double mbPerSecond = (bytesCompared / 1024.0 / 1024.0) / seconds;
-    c.speedLabel->setText(QString::number(mbPerSecond, 'f', 2) + text(" MB/s"));
+    c.speedLabel->setText(QString::number(mbPerSecond, 'f', 2) + i18n::tr(" MB/s"));
     c.diffCountLabel->setText(lastMaxDiffReached && !lastOptions.stopAfterMaxDifferences
                                   ? (QString::number(differencesFound) + QLatin1Char('+'))
                                   : QString::number(differencesFound));
     c.diffCountLabel->setToolTip(
         lastMaxDiffReached && !lastOptions.stopAfterMaxDifferences
-            ? text("已保留前 %1 处详细差异；左侧概览条已展示全文件 0%–100% 差异分布").arg(differencesFound)
-            : text("共 %1 处差异段").arg(differencesFound));
-    c.elapsedLabel->setText(QString::number(seconds, 'f', 1) + text(" s"));
+            ? i18n::tr("已保留前 %1 处详细差异；左侧概览条已展示全文件 0%–100% 差异分布").arg(differencesFound)
+            : i18n::tr("共 %1 处差异段").arg(differencesFound));
+    c.elapsedLabel->setText(QString::number(seconds, 'f', 1) + i18n::tr(" s"));
     QString lengthDiffText;
     if (lastOptions.compareLength == 0 && status == binaryreport::Running) {
         const quint64 remainA = lastOptions.startOffsetA <= lastSizeA ? lastSizeA - lastOptions.startOffsetA : 0;
@@ -225,26 +217,26 @@ void updateProgressLabels(const Controls& c,
         const quint64 shorter = qMin(remainA, remainB);
         const quint64 longer = qMax(remainA, remainB);
         if (longer > shorter) {
-            lengthDiffText = text("，长度差异 ") + formatutils::formatBytes(longer - shorter, formatutils::ByteUnitStyle::Short)
-                + text(" 将在完成时标记");
+            lengthDiffText = i18n::tr("，长度差异 ") + formatutils::formatBytes(longer - shorter, formatutils::ByteUnitStyle::Short)
+                + i18n::tr(" 将在完成时标记");
         }
     }
     const int percent = c.progressBar->maximum() > 0 ? c.progressBar->value() * 100 / c.progressBar->maximum() : 0;
     QString fmt;
     switch (status) {
-    case binaryreport::Running: fmt = text("比较中 %p%"); break;
+    case binaryreport::Running: fmt = i18n::tr("比较中 %p%"); break;
     case binaryreport::CompletedEqual:
-    case binaryreport::CompletedDifferent: fmt = text("已完成 %p%"); break;
-    case binaryreport::StoppedAtLimit: fmt = text("已提前停止 %p%"); break;
-    case binaryreport::Canceled: fmt = text("已取消 %p%"); break;
-    case binaryreport::Failed: fmt = text("比较失败 %p%"); break;
+    case binaryreport::CompletedDifferent: fmt = i18n::tr("已完成 %p%"); break;
+    case binaryreport::StoppedAtLimit: fmt = i18n::tr("已提前停止 %p%"); break;
+    case binaryreport::Canceled: fmt = i18n::tr("已取消 %p%"); break;
+    case binaryreport::Failed: fmt = i18n::tr("比较失败 %p%"); break;
     }
     c.progressBar->setFormat(fmt);
     c.progressBar->setToolTip(totalBytes > 0
-        ? text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5%6")
+        ? i18n::tr("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5%6")
               .arg(percent).arg(c.comparedLabel->text(), c.speedLabel->text(),
                                 c.diffCountLabel->text(), c.elapsedLabel->text(), lengthDiffText)
-        : text("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5")
+        : i18n::tr("进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5")
               .arg(percent).arg(formatutils::formatBytes(bytesCompared, formatutils::ByteUnitStyle::Short), c.speedLabel->text(),
                                 c.diffCountLabel->text(), c.elapsedLabel->text()));
 }

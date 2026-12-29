@@ -1,4 +1,5 @@
 #include "folderrename.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -8,10 +9,6 @@
 namespace folderrename {
 namespace {
 
-QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
 
 bool isReservedDeviceName(const QString& baseName)
 {
@@ -52,28 +49,28 @@ QString applyCase(const QString& value, CaseMode mode)
 bool isValidName(const QString& name, QString* error)
 {
     if (name.isEmpty()) {
-        if (error) *error = text("新文件名不能为空。");
+        if (error) *error = i18n::tr("新文件名不能为空。");
         return false;
     }
     if (name == QLatin1String(".") || name == QLatin1String("..")) {
-        if (error) *error = text("新文件名不能为 . 或 ..。");
+        if (error) *error = i18n::tr("新文件名不能为 . 或 ..。");
         return false;
     }
     if (name.endsWith(QLatin1Char(' ')) || name.endsWith(QLatin1Char('.'))) {
-        if (error) *error = text("文件名末尾不能包含空格或英文句点。");
+        if (error) *error = i18n::tr("文件名末尾不能包含空格或英文句点。");
         return false;
     }
     static const QString forbidden = QStringLiteral("/\\:*?\"<>|");
     for (QChar ch : name) {
         if (ch.unicode() < 32 || forbidden.contains(ch)) {
-            if (error) *error = text("文件名包含 Windows 保留字符或控制字符。");
+            if (error) *error = i18n::tr("文件名包含 Windows 保留字符或控制字符。");
             return false;
         }
     }
     const int firstDot = name.indexOf(QLatin1Char('.'));
     const QString firstStem = (firstDot >= 0 ? name.left(firstDot) : name).trimmed();
     if (isReservedDeviceName(firstStem)) {
-        if (error) *error = text("文件名不能使用 Windows 保留设备名。");
+        if (error) *error = i18n::tr("文件名不能使用 Windows 保留设备名。");
         return false;
     }
     return true;
@@ -99,7 +96,7 @@ QString applyRule(const QString& oldName,
             if (!rule.caseSensitive) opts |= QRegularExpression::CaseInsensitiveOption;
             const QRegularExpression rx(rule.find, opts);
             if (!rx.isValid()) {
-                if (error) *error = text("正则表达式无效：") + rx.errorString();
+                if (error) *error = i18n::tr("正则表达式无效：") + rx.errorString();
                 return oldName;
             }
             target.replace(rx, rule.replace);
@@ -167,9 +164,9 @@ bool buildPlan(const QVector<foldercompare::FolderEntry>& entries,
                 const QString targetKey = QDir::cleanPath(item.destinationPath).toLower();
                 const QString sourceKey = QDir::cleanPath(item.sourcePath).toLower();
                 if (seenTargets.contains(targetKey)) {
-                    item.error = text("与其他待重命名项产生重名冲突。");
+                    item.error = i18n::tr("与其他待重命名项产生重名冲突。");
                 } else if (targetKey != sourceKey && QFileInfo::exists(item.destinationPath)) {
-                    item.error = text("目标文件已存在，不会覆盖。");
+                    item.error = i18n::tr("目标文件已存在，不会覆盖。");
                 } else {
                     seenTargets.insert(targetKey);
                 }
@@ -180,21 +177,21 @@ bool buildPlan(const QVector<foldercompare::FolderEntry>& entries,
                 item.changed ? item.destinationPath : item.sourcePath).toLower();
             if (!item.changed) {
                 if (seenTargets.contains(effectiveKey)) {
-                    item.error = text("与本批重命名目标产生重名冲突。");
+                    item.error = i18n::tr("与本批重命名目标产生重名冲突。");
                 } else {
                     seenTargets.insert(effectiveKey);
                 }
             }
         }
         if (!item.error.isEmpty() && firstError.isEmpty()) {
-            firstError = item.relativePath + text("：") + item.error;
+            firstError = item.relativePath + i18n::tr("：") + item.error;
         }
         built.append(item);
     }
 
     if (items) *items = built;
     if (built.isEmpty()) {
-        if (error) *error = text("所选结果在指定侧没有可重命名的普通文件。");
+        if (error) *error = i18n::tr("所选结果在指定侧没有可重命名的普通文件。");
         return false;
     }
     if (!firstError.isEmpty()) {
@@ -216,7 +213,7 @@ bool buildPlan(const QVector<foldercompare::FolderEntry>& entries,
         }
     }
     if (changedCount == 0) {
-        if (error) *error = text("当前规则未产生任何文件名变化。");
+        if (error) *error = i18n::tr("当前规则未产生任何文件名变化。");
         return false;
     }
     return true;

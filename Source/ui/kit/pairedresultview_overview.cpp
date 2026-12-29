@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "pairedresultview.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractItemModel>
 #include <QMouseEvent>
@@ -22,8 +23,8 @@ RowDifferenceOverview::RowDifferenceOverview(QTableView* view, QWidget* parent)
     setProperty("bfcThemeAware", true);
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
-    setAccessibleName(QString::fromUtf8("差异概览"));
-    setToolTip(QString::fromUtf8("差异概览：点击色块跳转到对应差异"));
+    setAccessibleName(i18n::tr("差异概览"));
+    setToolTip(i18n::tr("差异概览：点击色块跳转到对应差异"));
     connect(view_->verticalScrollBar(), &QScrollBar::valueChanged,
             this, QOverload<>::of(&QWidget::update));
     connect(view_->verticalScrollBar(), &QScrollBar::rangeChanged,
@@ -151,7 +152,7 @@ void RowDifferenceOverview::mouseMoveEvent(QMouseEvent* event)
         const QString c0 = model_->index(bestRow, 0).data().toString().trimmed();
         const QString c1 = model_->columnCount() > 1
             ? model_->index(bestRow, 1).data().toString().trimmed() : QString();
-        QString preview = QString::fromUtf8("第 %1 行").arg(bestRow + 1);
+        QString preview = i18n::tr("第 %1 行").arg(bestRow + 1);
         if (!c0.isEmpty()) preview += QString::fromUtf8(" · ") + c0.left(48);
         if (!c1.isEmpty()) preview += QString::fromUtf8(" — ") + c1.left(64);
         workflowux::showPlainToolTip(event->globalPosition().toPoint(), preview, this);

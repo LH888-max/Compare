@@ -4,6 +4,7 @@
 #pragma warning(push, 0)
 #endif
 #include "toml.hpp"
+#include "i18n.h"
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -22,10 +23,6 @@ namespace semantic {
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QString formatTomlDouble(double d)
 {
@@ -51,7 +48,7 @@ QString formatTomlTemporal(const T& temporal)
 bool convertTomlNode(const toml::node& src, Node* out, int depth, QString* err)
 {
     if (depth > kMaxSemanticDepth) {
-        if (err) *err = zh("TOML 嵌套层级过深，已回退为原始文本");
+        if (err) *err = i18n::tr("TOML 嵌套层级过深，已回退为原始文本");
         return false;
     }
     if (const auto* tbl = src.as_table()) {
@@ -126,7 +123,7 @@ QString tomlKeySegment(const QString& key)
 bool tomlInlineValue(const Node& node, int depth, QString* outVal, QString* err)
 {
     if (depth > kMaxSemanticDepth) {
-        if (err) *err = zh("TOML 嵌套层级过深，已回退为原始文本");
+        if (err) *err = i18n::tr("TOML 嵌套层级过深，已回退为原始文本");
         return false;
     }
     switch (node.kind) {
@@ -183,11 +180,11 @@ bool emitTomlTable(const QString& tablePath,
                    bool headerAlreadyEmitted = false)
 {
     if (depth > kMaxSemanticDepth) {
-        if (err) *err = zh("TOML 嵌套层级过深，已回退为原始文本");
+        if (err) *err = i18n::tr("TOML 嵌套层级过深，已回退为原始文本");
         return false;
     }
     if (out->size() > kMaxSemanticOutputChars) {
-        if (err) *err = zh("TOML 展开体积超过上限，已回退为原始文本");
+        if (err) *err = i18n::tr("TOML 展开体积超过上限，已回退为原始文本");
         return false;
     }
     QVector<QPair<QString, Node>> scalars, tables, arrayTables;
@@ -238,7 +235,7 @@ bool parseTomlDocument(const QString& input, Document* docOut)
     docOut->ok = false;
     docOut->error.clear();
     if (input.size() > kMaxSemanticInputChars) {
-        docOut->error = zh("文件超过 16 MiB，已回退为原始文本比较");
+        docOut->error = i18n::tr("文件超过 16 MiB，已回退为原始文本比较");
         return false;
     }
 
@@ -249,7 +246,7 @@ bool parseTomlDocument(const QString& input, Document* docOut)
         const toml::parse_error& pe = parsed.error();
         const std::string_view desc = pe.description();
         const auto line = pe.source().begin.line;
-        docOut->error = zh("TOML 解析失败（第 %1 行：%2），已回退为原始文本")
+        docOut->error = i18n::tr("TOML 解析失败（第 %1 行：%2），已回退为原始文本")
                             .arg(static_cast<qint64>(line))
                             .arg(QString::fromUtf8(desc.data(), static_cast<qsizetype>(desc.size())));
         return false;
@@ -258,7 +255,7 @@ bool parseTomlDocument(const QString& input, Document* docOut)
     Node root;
     QString convErr;
     if (!convertTomlNode(parsed.table(), &root, 0, &convErr)) {
-        docOut->error = !convErr.isEmpty() ? convErr : zh("TOML 解析失败，已回退为原始文本");
+        docOut->error = !convErr.isEmpty() ? convErr : i18n::tr("TOML 解析失败，已回退为原始文本");
         return false;
     }
     docOut->root = std::move(root);

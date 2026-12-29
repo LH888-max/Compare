@@ -45,6 +45,7 @@ public:
     int currentRow() const;
     int currentDataColumn() const;
     const tablecompare::TableDifference* differenceAtRow(int visualRow) const;
+    quint64 computeInsertRowForSide(int visualRow, bool rightSide, bool hasHeader) const;
     QString headerFor(int logicalCol, bool rightSide) const;
     bool isColumnHidden(int dataCol) const;
     void setColumnHidden(int dataCol, bool hidden);
@@ -78,6 +79,7 @@ signals:
     void fullCellEditRequested(bool rightSide, int visualRow, int dataCol);
     void copyCellRequested(int visualRow, int dataCol, bool leftToRight);
     void copyRowRequested(int visualRow, bool leftToRight);
+    void deleteRowRequested(int visualRow, bool rightSide);
     void ignoreColumnRequested(int dataCol);
     void toggleUnimportantColumnRequested(int dataCol, bool unimportant);
     void currentRowChanged(int visualRow);

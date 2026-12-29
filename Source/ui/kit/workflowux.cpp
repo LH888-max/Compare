@@ -1,5 +1,6 @@
 #include "workflowux.h"
 #include "apptheme.h"
+#include "i18n.h"
 #include "pathhistory.h"
 
 #include <QAbstractButton>
@@ -37,10 +38,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 void installShortcut(QWidget* owner, const QString& shortcutId, int fallbackKey, QAbstractButton* button)
 {
@@ -162,10 +159,10 @@ void configureBrowseButton(QAbstractButton* browse, const QString& accessibleNam
     if (browse->maximumWidth() > 26 || browse->maximumHeight() > 24) {
         browse->setFixedSize(26, 24);
     }
-    const QString labelText = text("浏览") + accessibleName;
+    const QString labelText = i18n::tr("浏览") + accessibleName;
     browse->setToolTip(labelText);
     browse->setAccessibleName(labelText);
-    browse->setAccessibleDescription(text("使用文件选择器选择") + accessibleName + text("。"));
+    browse->setAccessibleDescription(i18n::tr("使用文件选择器选择") + accessibleName + i18n::tr("。"));
 }
 
 class ElidedStatusLabel final : public QLabel {
@@ -326,23 +323,23 @@ QList<ShellAction> shellSlots()
         return value;
     };
     return {
-        slot(ShellHome, QStringLiteral("home"), text("主页"), QString(),
+        slot(ShellHome, QStringLiteral("home"), i18n::tr("主页"), QString(),
              QStringLiteral("CompareShell"), false),
-        slot(ShellSessions, QStringLiteral("sessions"), text("会话"), QString(),
+        slot(ShellSessions, QStringLiteral("sessions"), i18n::tr("会话"), QString(),
              QStringLiteral("CompareShell"), false),
-        slot(ShellAll, QStringLiteral("all"), text("全部"), QString(),
+        slot(ShellAll, QStringLiteral("all"), i18n::tr("全部"), QString(),
              QStringLiteral("CompareShell"), false),
-        slot(ShellDifferences, QStringLiteral("differences"), text("差异"), QString(),
+        slot(ShellDifferences, QStringLiteral("differences"), i18n::tr("差异"), QString(),
              QStringLiteral("CompareShell"), false),
-        slot(ShellSame, QStringLiteral("same"), text("相同"), QString(),
+        slot(ShellSame, QStringLiteral("same"), i18n::tr("相同"), QString(),
              QStringLiteral("CompareShell"), false),
-        slot(ShellPreviousDifference, QStringLiteral("previousDifference"), text("上一处"),
+        slot(ShellPreviousDifference, QStringLiteral("previousDifference"), i18n::tr("上一处"),
              QStringLiteral("F7"), QStringLiteral("CompareShell"), false),
-        slot(ShellNextDifference, QStringLiteral("nextDifference"), text("下一处"),
+        slot(ShellNextDifference, QStringLiteral("nextDifference"), i18n::tr("下一处"),
              QStringLiteral("F8"), QStringLiteral("CompareShell"), false),
-        slot(ShellSwap, QStringLiteral("swap"), text("交换"), QString(),
+        slot(ShellSwap, QStringLiteral("swap"), i18n::tr("交换"), QString(),
              QStringLiteral("CompareShell"), false),
-        slot(ShellReload, QStringLiteral("reload"), text("重新比较"), QString("F5"),
+        slot(ShellReload, QStringLiteral("reload"), i18n::tr("重新比较"), QString("F5"),
              QStringLiteral("CompareShell"), false)
     };
 }
@@ -389,12 +386,19 @@ void setShellAction(QAbstractButton* button,
 void configureApplicationFont(QApplication& app)
 {
 #ifdef Q_OS_WIN
-    const QStringList preferredPrimary = {
-        QStringLiteral("Segoe UI Variable Text"),
-        QStringLiteral("Segoe UI"),
-        QStringLiteral("Microsoft YaHei UI"),
-        QStringLiteral("Microsoft YaHei")
-    };
+    const bool english = i18n::isEnglish();
+    const QStringList preferredPrimary = english
+        ? QStringList{
+            QStringLiteral("Segoe UI Variable Text"),
+            QStringLiteral("Segoe UI Variable"),
+            QStringLiteral("Segoe UI")
+        }
+        : QStringList{
+            QStringLiteral("Segoe UI Variable Text"),
+            QStringLiteral("Segoe UI"),
+            QStringLiteral("Microsoft YaHei UI"),
+            QStringLiteral("Microsoft YaHei")
+        };
     QString primaryFamily;
     for (const QString& family : preferredPrimary) {
         if (QFontDatabase::hasFamily(family)) {
@@ -405,9 +409,14 @@ void configureApplicationFont(QApplication& app)
     if (!primaryFamily.isEmpty()) {
         QFont font = app.font();
         QStringList families{primaryFamily};
-        for (const QString& fb : {QStringLiteral("Microsoft YaHei UI"),
-                                  QStringLiteral("Microsoft YaHei"),
-                                  QStringLiteral("Segoe UI")}) {
+        const QStringList fallbacks = english
+            ? QStringList{QStringLiteral("Segoe UI"),
+                          QStringLiteral("Microsoft YaHei UI"),
+                          QStringLiteral("Microsoft YaHei")}
+            : QStringList{QStringLiteral("Microsoft YaHei UI"),
+                          QStringLiteral("Microsoft YaHei"),
+                          QStringLiteral("Segoe UI")};
+        for (const QString& fb : fallbacks) {
             if (!families.contains(fb) && QFontDatabase::hasFamily(fb)) {
                 families.append(fb);
             }
@@ -574,7 +583,7 @@ void configurePathField(QLabel* label,
     label->setProperty("sessionPathLabel", true);
     edit->setProperty("sessionPathEdit", true);
     edit->setAccessibleName(accessibleName);
-    edit->setAccessibleDescription(text("输入路径，或使用旁边的浏览按钮选择。"));
+    edit->setAccessibleDescription(i18n::tr("输入路径，或使用旁边的浏览按钮选择。"));
     installPathInputNormalizer(edit);
     pathhistory::install(edit);
     configureBrowseButton(browse, accessibleName);
@@ -589,7 +598,7 @@ void configurePathField(QLabel* label,
     label->setProperty("sessionPathLabel", true);
     combo->setProperty("sessionPathEdit", true);
     combo->setAccessibleName(accessibleName);
-    combo->setAccessibleDescription(text("输入路径，或使用路径历史和旁边的浏览按钮。"));
+    combo->setAccessibleDescription(i18n::tr("输入路径，或使用路径历史和旁边的浏览按钮。"));
     if (combo->lineEdit()) {
         combo->lineEdit()->setAccessibleName(accessibleName);
         combo->lineEdit()->setAccessibleDescription(combo->accessibleDescription());
@@ -600,7 +609,7 @@ void configurePathField(QLabel* label,
 
 void configureExport(QAbstractButton* button, const QString& scope)
 {
-    const QString description = text("导出范围：") + scope;
+    const QString description = i18n::tr("导出范围：") + scope;
     button->setToolTip(description);
     button->setAccessibleDescription(description);
     if (QWidget* owner = button->window()) {

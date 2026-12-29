@@ -1,4 +1,5 @@
 #include "mediacomparer_internal.h"
+#include "i18n.h"
 
 #include <QCryptographicHash>
 #include <QtMath>
@@ -41,16 +42,16 @@ bool readMp4Atom(QFile* file,
                  QString* error)
 {
     if (position < 0 || parentEnd < position || parentEnd - position < 8) {
-        *error = text("MP4 atom 头被截断。");
+        *error = i18n::tr("MP4 atom 头被截断。");
         return false;
     }
     if (!file->seek(position)) {
-        *error = text("无法定位 MP4 atom。");
+        *error = i18n::tr("无法定位 MP4 atom。");
         return false;
     }
     const QByteArray header = file->read(8);
     if (header.size() != 8) {
-        *error = text("MP4 atom 头读取不完整。");
+        *error = i18n::tr("MP4 atom 头读取不完整。");
         return false;
     }
     if (!addMetadataBytes(8, metadata, error)) {
@@ -60,12 +61,12 @@ bool readMp4Atom(QFile* file,
     qint64 headerSize = 8;
     if (atomSize == 1) {
         if (parentEnd - position < 16) {
-            *error = text("MP4 64 位扩展 atom 头被截断。");
+            *error = i18n::tr("MP4 64 位扩展 atom 头被截断。");
             return false;
         }
         const QByteArray extended = file->read(8);
         if (extended.size() != 8 || !addMetadataBytes(8, metadata, error)) {
-            if (error->isEmpty()) *error = text("MP4 64 位扩展 atom 头读取不完整。");
+            if (error->isEmpty()) *error = i18n::tr("MP4 64 位扩展 atom 头读取不完整。");
             return false;
         }
         atomSize = readBigEndian64(extended.constData());
@@ -75,7 +76,7 @@ bool readMp4Atom(QFile* file,
     }
     if (atomSize < static_cast<quint64>(headerSize)
         || atomSize > static_cast<quint64>(parentEnd - position)) {
-        *error = text("MP4 atom 大小超出父容器边界：")
+        *error = i18n::tr("MP4 atom 大小超出父容器边界：")
             + QString::fromLatin1(header.mid(4, 4).toHex());
         return false;
     }
@@ -88,14 +89,14 @@ bool readMp4Atom(QFile* file,
 QString translateBrand(const QByteArray& raw)
 {
     const QString s = QString::fromLatin1(raw).trimmed();
-    if (s == QLatin1String("isom")) return text("ISO 基础媒体 (isom)");
-    if (s == QLatin1String("iso2")) return text("ISO 基础媒体 v2 (iso2)");
-    if (s == QLatin1String("mp41")) return text("MP4 v1 (mp41)");
-    if (s == QLatin1String("mp42")) return text("MP4 v2 (mp42)");
-    if (s == QLatin1String("M4A")) return text("Apple M4A (M4A)");
-    if (s == QLatin1String("M4V")) return text("Apple M4V (M4V)");
-    if (s == QLatin1String("qt")) return text("QuickTime MOV (qt)");
-    if (s == QLatin1String("avc1")) return text("H.264 / AVC (avc1)");
+    if (s == QLatin1String("isom")) return i18n::tr("ISO 基础媒体 (isom)");
+    if (s == QLatin1String("iso2")) return i18n::tr("ISO 基础媒体 v2 (iso2)");
+    if (s == QLatin1String("mp41")) return i18n::tr("MP4 v1 (mp41)");
+    if (s == QLatin1String("mp42")) return i18n::tr("MP4 v2 (mp42)");
+    if (s == QLatin1String("M4A")) return i18n::tr("Apple M4A (M4A)");
+    if (s == QLatin1String("M4V")) return i18n::tr("Apple M4V (M4V)");
+    if (s == QLatin1String("qt")) return i18n::tr("QuickTime MOV (qt)");
+    if (s == QLatin1String("avc1")) return i18n::tr("H.264 / AVC (avc1)");
     return s;
 }
 
@@ -103,19 +104,19 @@ QString translateFourcc(const QString& fourcc)
 {
     const QString c = fourcc.trimmed();
     const QString l = c.toLower();
-    if (l == QLatin1String("avc1") || l == QLatin1String("avc3")) return text("H.264 / AVC (%1)").arg(c);
-    if (l == QLatin1String("hvc1") || l == QLatin1String("hev1")) return text("H.265 / HEVC (%1)").arg(c);
-    if (l == QLatin1String("mp4v")) return text("MPEG-4 视频 (%1)").arg(c);
-    if (l == QLatin1String("vp09")) return text("VP9 (%1)").arg(c);
-    if (l == QLatin1String("av01")) return text("AV1 (%1)").arg(c);
-    if (l == QLatin1String("mp4a")) return text("AAC (%1)").arg(c);
-    if (l == QLatin1String("opus")) return text("Opus (%1)").arg(c);
-    if (l == QLatin1String("alac")) return text("Apple 无损 ALAC (%1)").arg(c);
-    if (l == QLatin1String("flac")) return text("FLAC 无损 (%1)").arg(c);
-    if (l == QLatin1String("ac-3")) return text("Dolby AC-3 (%1)").arg(c);
-    if (l == QLatin1String("ec-3")) return text("Dolby E-AC-3 (%1)").arg(c);
+    if (l == QLatin1String("avc1") || l == QLatin1String("avc3")) return i18n::tr("H.264 / AVC (%1)").arg(c);
+    if (l == QLatin1String("hvc1") || l == QLatin1String("hev1")) return i18n::tr("H.265 / HEVC (%1)").arg(c);
+    if (l == QLatin1String("mp4v")) return i18n::tr("MPEG-4 视频 (%1)").arg(c);
+    if (l == QLatin1String("vp09")) return i18n::tr("VP9 (%1)").arg(c);
+    if (l == QLatin1String("av01")) return i18n::tr("AV1 (%1)").arg(c);
+    if (l == QLatin1String("mp4a")) return i18n::tr("AAC (%1)").arg(c);
+    if (l == QLatin1String("opus")) return i18n::tr("Opus (%1)").arg(c);
+    if (l == QLatin1String("alac")) return i18n::tr("Apple 无损 ALAC (%1)").arg(c);
+    if (l == QLatin1String("flac")) return i18n::tr("FLAC 无损 (%1)").arg(c);
+    if (l == QLatin1String("ac-3")) return i18n::tr("Dolby AC-3 (%1)").arg(c);
+    if (l == QLatin1String("ec-3")) return i18n::tr("Dolby E-AC-3 (%1)").arg(c);
     if (l == QLatin1String("lpcm") || l == QLatin1String("sowt") || l == QLatin1String("twos")) {
-        return text("PCM 未压缩音频 (%1)").arg(c);
+        return i18n::tr("PCM 未压缩音频 (%1)").arg(c);
     }
     return c;
 }
@@ -131,18 +132,18 @@ QString readTagName(const QByteArray& type)
     if (type == QByteArray("gnre", 4)) return QStringLiteral("MP4/Genre");
     if (type == QByteArray::fromHex("a9636d74")) return QStringLiteral("MP4/Comment");
     if (type == QByteArray::fromHex("a9777274")) return QStringLiteral("MP4/Composer");
-    if (type == QByteArray::fromHex("a9746f6f")) return text("MP4/编码工具");
-    if (type == QByteArray::fromHex("a96c7972")) return text("MP4/歌词");
-    if (type == QByteArray::fromHex("a9677270")) return text("MP4/分组");
-    if (type == QByteArray("desc", 4)) return text("MP4/描述");
-    if (type == QByteArray("cprt", 4)) return text("MP4/版权");
+    if (type == QByteArray::fromHex("a9746f6f")) return i18n::tr("MP4/编码工具");
+    if (type == QByteArray::fromHex("a96c7972")) return i18n::tr("MP4/歌词");
+    if (type == QByteArray::fromHex("a9677270")) return i18n::tr("MP4/分组");
+    if (type == QByteArray("desc", 4)) return i18n::tr("MP4/描述");
+    if (type == QByteArray("cprt", 4)) return i18n::tr("MP4/版权");
     if (type == QByteArray("trkn", 4)) return QStringLiteral("MP4/Track");
     if (type == QByteArray("disk", 4)) return QStringLiteral("MP4/Disc");
     if (type == QByteArray("covr", 4)) return QStringLiteral("MP4/Cover");
     if (type == QByteArray("cpil", 4)) return QStringLiteral("MP4/Compilation");
     if (type == QByteArray("tmpo", 4)) return QStringLiteral("MP4/BPM");
-    if (type == QByteArray("----", 4)) return text("MP4/扩展标签");
-    return text("MP4/自定义标签(%1)").arg(QString::fromLatin1(type.toHex()));
+    if (type == QByteArray("----", 4)) return i18n::tr("MP4/扩展标签");
+    return i18n::tr("MP4/自定义标签(%1)").arg(QString::fromLatin1(type.toHex()));
 }
 
 QString mp4Value(const QByteArray& tag, quint32 dataType, const QByteArray& data)
@@ -198,14 +199,14 @@ bool parseMp4Tag(const QByteArray& tagType,
         }
         if (size < static_cast<quint64>(headerSize)
             || size > static_cast<quint64>(payload.size() - position)) {
-            *error = text("MP4 标签子 atom 大小无效。");
+            *error = i18n::tr("MP4 标签子 atom 大小无效。");
             return false;
         }
         const QByteArray child = payload.mid(position + headerSize,
                                              static_cast<int>(size) - headerSize);
         if (childType == QByteArray("data", 4)) {
             if (child.size() < 8) {
-                *error = text("MP4 data atom 被截断。");
+                *error = i18n::tr("MP4 data atom 被截断。");
                 return false;
             }
             dataValues.append(qMakePair(readBigEndian32(child.constData()), child.mid(8)));
@@ -245,16 +246,16 @@ bool parseMp4Ilst(QFile* file,
         }
         const qint64 length = tag.endPosition - tag.payloadPosition;
         if (length > kMaximumMetadataBytes || !addMetadataBytes(length, metadata, error)) {
-            if (error->isEmpty()) *error = text("MP4 标签大小超过 64 MiB 安全上限。");
+            if (error->isEmpty()) *error = i18n::tr("MP4 标签大小超过 64 MiB 安全上限。");
             return false;
         }
         if (!file->seek(tag.payloadPosition)) {
-            *error = text("无法定位 MP4 标签数据。");
+            *error = i18n::tr("无法定位 MP4 标签数据。");
             return false;
         }
         const QByteArray payload = file->read(length);
         if (payload.size() != length) {
-            *error = text("MP4 标签数据被截断。");
+            *error = i18n::tr("MP4 标签数据被截断。");
             return false;
         }
         if (!parseMp4Tag(tag.type, payload, values, error)) {
@@ -283,7 +284,7 @@ void parseMvhdPayload(const QByteArray& buf, MediaMetadata* metadata)
         const quint64 rem = duration % timescale;
         if (sec <= (~0ull / 1000ull) - 1ull) {
             const quint64 ms = sec * 1000ull + (rem * 1000ull) / timescale;
-            metadata->fields.insert(text("MP4/总时长"), formatDurationMs(ms));
+            metadata->fields.insert(i18n::tr("MP4/总时长"), formatDurationMs(ms));
         }
     }
 }
@@ -385,7 +386,7 @@ bool readBoundedAtomPayload(QFile* file,
         return true;
     }
     if (!addMetadataBytes(len, metadata, error) || !file->seek(atom.payloadPosition)) {
-        if (error->isEmpty()) *error = text("无法定位 MP4 子 atom。");
+        if (error->isEmpty()) *error = i18n::tr("无法定位 MP4 子 atom。");
         return false;
     }
     *out = file->read(len);
@@ -462,14 +463,14 @@ bool parseMp4Container(QFile* file,
                        int depth = 0)
 {
     if (depth > 32) {
-        *error = text("MP4 容器嵌套层级超过安全上限。");
+        *error = i18n::tr("MP4 容器嵌套层级超过安全上限。");
         return false;
     }
     qint64 position = start;
     if (fullBox) {
         if (end - position < 4 || !file->seek(position)
             || file->read(4).size() != 4 || !addMetadataBytes(4, metadata, error)) {
-            if (error->isEmpty()) *error = text("MP4 meta atom 被截断。");
+            if (error->isEmpty()) *error = i18n::tr("MP4 meta atom 被截断。");
             return false;
         }
         position += 4;
@@ -537,16 +538,16 @@ bool parseMp4(QFile* file,
         if (atom.type == QByteArray("ftyp", 4)) {
             const qint64 length = atom.endPosition - atom.payloadPosition;
             if (length < 8 || length > kMaximumMetadataBytes || !addMetadataBytes(length, metadata, error)) {
-                if (error->isEmpty()) *error = text("MP4 ftyp atom 无效或超过 64 MiB 安全上限。");
+                if (error->isEmpty()) *error = i18n::tr("MP4 ftyp atom 无效或超过 64 MiB 安全上限。");
                 return false;
             }
             if (!file->seek(atom.payloadPosition)) {
-                *error = text("无法定位 MP4 ftyp atom。");
+                *error = i18n::tr("无法定位 MP4 ftyp atom。");
                 return false;
             }
             const QByteArray payload = file->read(length);
             if (payload.size() != length) {
-                *error = text("MP4 ftyp atom 被截断。");
+                *error = i18n::tr("MP4 ftyp atom 被截断。");
                 return false;
             }
             const QByteArray major = payload.left(4);
@@ -583,7 +584,7 @@ bool parseMp4(QFile* file,
         position = atom.endPosition;
     }
     if (!foundMoov || (!foundFtyp && !file->fileName().endsWith(QLatin1String(".mov"), Qt::CaseInsensitive))) {
-        *error = text("MP4/M4A 文件缺少 ftyp 或 moov atom。");
+        *error = i18n::tr("MP4/M4A 文件缺少 ftyp 或 moov atom。");
         return false;
     }
     if (!foundFtyp && foundMoov) {
@@ -600,62 +601,62 @@ bool parseMp4(QFile* file,
         if (trk.handlerType == QLatin1String("vide")) {
             ++videoIdx;
             const QString pfx = videoIdx == 1
-                ? text("MP4/视频/")
-                : text("MP4/视频#%1/").arg(videoIdx);
+                ? i18n::tr("MP4/视频/")
+                : i18n::tr("MP4/视频#%1/").arg(videoIdx);
             if (!trk.codecFourcc.isEmpty()) {
-                metadata->fields.insert(pfx + text("编码"), translateFourcc(trk.codecFourcc));
+                metadata->fields.insert(pfx + i18n::tr("编码"), translateFourcc(trk.codecFourcc));
             }
             const int w = trk.codedWidth > 0 ? trk.codedWidth : trk.displayWidth;
             const int h = trk.codedHeight > 0 ? trk.codedHeight : trk.displayHeight;
             if (w > 0 && h > 0) {
-                metadata->fields.insert(pfx + text("分辨率"), QStringLiteral("%1×%2").arg(w).arg(h));
+                metadata->fields.insert(pfx + i18n::tr("分辨率"), QStringLiteral("%1×%2").arg(w).arg(h));
             }
-            metadata->fields.insert(pfx + text("旋转角度"), QStringLiteral("%1°").arg(trk.rotationDeg));
+            metadata->fields.insert(pfx + i18n::tr("旋转角度"), QStringLiteral("%1°").arg(trk.rotationDeg));
             if (durSec > 0.0) {
-                metadata->fields.insert(pfx + text("时长"),
+                metadata->fields.insert(pfx + i18n::tr("时长"),
                                         formatDurationMs(static_cast<quint64>(durSec * 1000.0)));
                 if (trk.sampleCount > 0) {
-                    metadata->fields.insert(pfx + text("帧率"),
+                    metadata->fields.insert(pfx + i18n::tr("帧率"),
                                             QStringLiteral("%1 fps").arg(trk.sampleCount / durSec, 0, 'f', 2));
                 }
                 if (trk.totalBytes > 0) {
                     const double kbps = (static_cast<double>(trk.totalBytes) * 8.0) / (durSec * 1000.0);
-                    metadata->fields.insert(pfx + text("码率"),
+                    metadata->fields.insert(pfx + i18n::tr("码率"),
                                             QStringLiteral("%1 kbps").arg(qRound(kbps)));
                 }
             }
         } else if (trk.handlerType == QLatin1String("soun")) {
             ++audioIdx;
             const QString pfx = audioIdx == 1
-                ? text("MP4/音频/")
-                : text("MP4/音频#%1/").arg(audioIdx);
+                ? i18n::tr("MP4/音频/")
+                : i18n::tr("MP4/音频#%1/").arg(audioIdx);
             if (!trk.codecFourcc.isEmpty()) {
-                metadata->fields.insert(pfx + text("编码"), translateFourcc(trk.codecFourcc));
+                metadata->fields.insert(pfx + i18n::tr("编码"), translateFourcc(trk.codecFourcc));
             }
             if (trk.audioSampleRate > 0) {
-                metadata->fields.insert(pfx + text("采样率"),
+                metadata->fields.insert(pfx + i18n::tr("采样率"),
                                         QStringLiteral("%1 Hz").arg(trk.audioSampleRate));
             }
             if (trk.audioChannels > 0) {
-                metadata->fields.insert(pfx + text("声道"), QString::number(trk.audioChannels));
+                metadata->fields.insert(pfx + i18n::tr("声道"), QString::number(trk.audioChannels));
             }
             if (durSec > 0.0) {
-                metadata->fields.insert(pfx + text("时长"),
+                metadata->fields.insert(pfx + i18n::tr("时长"),
                                         formatDurationMs(static_cast<quint64>(durSec * 1000.0)));
                 if (trk.totalBytes > 0) {
                     const double kbps = (static_cast<double>(trk.totalBytes) * 8.0) / (durSec * 1000.0);
-                    metadata->fields.insert(pfx + text("码率"),
+                    metadata->fields.insert(pfx + i18n::tr("码率"),
                                             QStringLiteral("%1 kbps").arg(qRound(kbps)));
                 }
             }
         }
     }
     if (mdatTotalBytes > 0) {
-        metadata->fields.insert(text("MP4/媒体流大小"), QString::number(mdatTotalBytes));
+        metadata->fields.insert(i18n::tr("MP4/媒体流大小"), QString::number(mdatTotalBytes));
         if (firstMdatStart >= 0 && firstMdatLen > 0) {
             const QString sum = computeSampledStreamChecksum(file, firstMdatStart, firstMdatLen, metadata);
             if (!sum.isEmpty()) {
-                metadata->fields.insert(text("MP4/媒体流校验"), sum);
+                metadata->fields.insert(i18n::tr("MP4/媒体流校验"), sum);
             }
         }
     }

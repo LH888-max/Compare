@@ -13,10 +13,6 @@
 namespace textmerge {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct FileSnapshot {
     qint64 size = 0;
@@ -93,6 +89,11 @@ bool equivalent(const QByteArray& left,
                 const QByteArray& right,
                 const TextMergeOptions& options,
                 textlexer::Language language);
+bool validateMergeRules(const TextMergeOptions& options, QString* error);
+QByteArray normalizeMergeLine(const QByteArray& data,
+                              const TextMergeOptions& options,
+                              textlexer::Language language,
+                              textlexer::LexState* commentState = nullptr);
 bool appendConflictSection(QByteArray* output,
                            const QByteArray& marker,
                            const QByteArray& content,

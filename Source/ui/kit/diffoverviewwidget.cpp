@@ -1,6 +1,7 @@
 #include "diffoverviewwidget.h"
 #include "apptheme.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QMouseEvent>
@@ -32,8 +33,8 @@ DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     setMouseTracking(true);
     setCursor(Qt::OpenHandCursor);
-    setAccessibleName(QString::fromUtf8("二进制差异概览"));
-    setToolTip(QString::fromUtf8("差异概览：点击差异可跳转，拖动灰色视口可连续浏览文件"));
+    setAccessibleName(i18n::tr("二进制差异概览"));
+    setToolTip(i18n::tr("差异概览：点击差异可跳转，拖动灰色视口可连续浏览文件"));
 }
 
 void DiffOverviewWidget::setDifferences(const QVector<bincompare::DifferenceRange>& differences,
@@ -294,10 +295,10 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
             const bincompare::DifferenceRange& d = differences_.at(hovered);
             const bool lineBased = property("textOverviewLineBased").toBool();
             const QString tip = lineBased
-                ? QString::fromUtf8("差异 %1 / %2 · 第 %3 行（%4 行）")
+                ? i18n::tr("差异 %1 / %2 · 第 %3 行（%4 行）")
                       .arg(hovered + 1).arg(differences_.size())
                       .arg(d.offsetA + 1).arg(qMax<quint64>(1, d.length))
-                : QString::fromUtf8("差异 %1 / %2 · 偏移 0x%3 · %4 字节")
+                : i18n::tr("差异 %1 / %2 · 偏移 0x%3 · %4 字节")
                       .arg(hovered + 1).arg(differences_.size())
                       .arg(QString::number(d.offsetA, 16).toUpper())
                       .arg(d.length);
@@ -313,7 +314,7 @@ void DiffOverviewWidget::mouseMoveEvent(QMouseEvent* event)
                     / static_cast<quint64>(overviewBins_.size());
                 const int pct = binIdx * 100 / overviewBins_.size();
                 workflowux::showPlainToolTip(event->globalPosition().toPoint(),
-                                             QString::fromUtf8("全文件差异概览 · 约 %1%（偏移 0x%2）· 点击跳转")
+                                             i18n::tr("全文件差异概览 · 约 %1%（偏移 0x%2）· 点击跳转")
                                                  .arg(pct)
                                                  .arg(QString::number(approxOff, 16).toUpper()),
                                              this);

@@ -2,6 +2,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "tablecomparer.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -15,10 +16,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString tsvField(const QString& value)
 {
@@ -224,6 +221,12 @@ bool parseValue(const QString& source,
             *data = hexData;
             return true;
         }
+        if (code == 0x1u) {
+            *type = QStringLiteral("REG_SZ");
+            QString decoded;
+            *data = decodeUtf16LeHexString(hexData, &decoded, false) ? decoded : hexData;
+            return true;
+        }
         if (code == 0x2u) {
             *type = QStringLiteral("REG_EXPAND_SZ");
             QString decoded;
@@ -248,7 +251,7 @@ bool parseValue(const QString& source,
                 .arg(val);
             return true;
         }
-        *type = text("REG_HEX_%1").arg(code, 0, 16);
+        *type = i18n::tr("REG_HEX_%1").arg(code, 0, 16);
         *data = hexData;
         return true;
     }
@@ -269,7 +272,7 @@ bool writeRecord(QFile* output,
         + tsvField(origKeyPath) + QLatin1Char('\t') + tsvField(origValueName) + QLatin1Char('\t')
         + tsvField(rawHex) + QLatin1Char('\n')).toUtf8();
     if (output->write(record) != record.size()) {
-        *error = text("写入注册表临时文件失败：") + output->errorString();
+        *error = i18n::tr("写入注册表临时文件失败：") + output->errorString();
         return false;
     }
     return true;
@@ -287,12 +290,12 @@ bool canonicalizeRegistry(const QString& sourcePath,
 {
     QFile source(sourcePath);
     if (!source.open(QIODevice::ReadOnly)) {
-        *error = text("无法打开注册表导出文件：") + source.errorString();
+        *error = i18n::tr("无法打开注册表导出文件：") + source.errorString();
         return false;
     }
     QFile output(outputPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        *error = text("无法创建注册表临时文件：") + output.errorString();
+        *error = i18n::tr("无法创建注册表临时文件：") + output.errorString();
         return false;
     }
     const QByteArray prefix = source.peek(16);
@@ -327,7 +330,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
         const QString initialTrimmed = line.trimmed();
         if (initialTrimmed.isEmpty() || initialTrimmed.startsWith(QLatin1Char(';'))) {
             if (line.toUtf8().size() > maxLogicalLineBytes) {
-                *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             updateProgress(static_cast<quint64>(source.pos()), *entries);
@@ -337,19 +340,19 @@ bool canonicalizeRegistry(const QString& sourcePath,
         while (logical.endsWith(QLatin1Char('\\'))) {
             logical.chop(1);
             if (stream.atEnd()) {
-                *error = text("注册表续行在文件末尾被截断（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表续行在文件末尾被截断（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             const QString cont = stream.readLine(maxLogicalLineBytes + 1).trimmed();
             ++lineNumber;
             logical.append(cont);
             if (logical.size() > maxLogicalLineBytes || logical.toUtf8().size() > maxLogicalLineBytes) {
-                *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
                 return false;
             }
         }
         if (logical.size() > maxLogicalLineBytes || logical.toUtf8().size() > maxLogicalLineBytes) {
-            *error = text("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
+            *error = i18n::tr("注册表逻辑行超过安全上限（第 %1 行）。").arg(lineNumber);
             return false;
         }
         const QString trimmed = logical;
@@ -360,7 +363,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
         if (!headerSeen) {
             if (trimmed != QStringLiteral("Windows Registry Editor Version 5.00")
                 && trimmed.compare(QStringLiteral("REGEDIT4"), Qt::CaseInsensitive) != 0) {
-                *error = text("注册表导出文件头无效。");
+                *error = i18n::tr("注册表导出文件头无效。");
                 return false;
             }
             headerSeen = true;
@@ -372,7 +375,7 @@ bool canonicalizeRegistry(const QString& sourcePath,
             bool deleted = key.startsWith(QLatin1Char('-'));
             if (deleted) key.remove(0, 1);
             if (key.isEmpty()) {
-                *error = text("注册表键名为空（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表键名为空（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             currentKeyOrig = expandHiveOriginal(key);
@@ -385,25 +388,25 @@ bool canonicalizeRegistry(const QString& sourcePath,
             ++*entries;
         } else {
             if (currentKey.isEmpty()) {
-                *error = text("注册表值位于任何键之前（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表值位于任何键之前（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             const int separator = valueSeparator(trimmed);
             if (separator <= 0) {
-                *error = text("注册表值语法无效（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表值语法无效（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             const QString nameSource = trimmed.left(separator).trimmed();
             QString name;
             if (nameSource != QStringLiteral("@") && !decodeQuoted(nameSource, &name)) {
-                *error = text("注册表值名称无效（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表值名称无效（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             QString type;
             QString data;
             QString rawHex;
             if (!parseValue(trimmed.mid(separator + 1), &type, &data, &rawHex)) {
-                *error = text("注册表值数据无效（第 %1 行）。").arg(lineNumber);
+                *error = i18n::tr("注册表值数据无效（第 %1 行）。").arg(lineNumber);
                 return false;
             }
             const QString identity = name.isEmpty() ? QStringLiteral("D:") + currentKey
@@ -422,11 +425,11 @@ bool canonicalizeRegistry(const QString& sourcePath,
         }
     }
     if (!headerSeen) {
-        *error = text("注册表导出文件为空或缺少文件头。");
+        *error = i18n::tr("注册表导出文件为空或缺少文件头。");
         return false;
     }
     if (!output.flush() || output.error() != QFile::NoError) {
-        *error = text("刷新注册表临时文件失败：") + output.errorString();
+        *error = i18n::tr("刷新注册表临时文件失败：") + output.errorString();
         return false;
     }
     updateProgress(static_cast<quint64>(source.size()), *entries);
@@ -498,14 +501,14 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     const QFileInfo infoA(pathA);
     const QFileInfo infoB(pathB);
     if (!infoA.exists() || !infoA.isFile() || !infoB.exists() || !infoB.isFile()) {
-        result.error = text("注册表比较输入必须是两个现有 .reg 文件。");
+        result.error = i18n::tr("注册表比较输入必须是两个现有 .reg 文件。");
         return result;
     }
     if (options.sortMemoryBytes < 1024ll * 1024ll
         || options.sortMemoryBytes > 512ll * 1024ll * 1024ll
         || options.maxLogicalLineBytes <= 0 || options.maxLogicalLineBytes > 64ll * 1024ll * 1024ll
         || options.maxDifferences == 0) {
-        result.error = text("注册表比较参数超出安全范围。");
+        result.error = i18n::tr("注册表比较参数超出安全范围。");
         return result;
     }
     result.progress.sizeA = static_cast<quint64>(infoA.size());
@@ -515,9 +518,9 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     const QString temporaryRoot = options.sortTemporaryDirectory.trimmed().isEmpty()
         ? QDir::tempPath() : options.sortTemporaryDirectory.trimmed();
     QTemporaryDir temporaryDirectory(
-        QDir(temporaryRoot).filePath(text("Compare_registry_XXXXXX")));
+        QDir(temporaryRoot).filePath(i18n::tr("Compare_registry_XXXXXX")));
     if (!temporaryDirectory.isValid()) {
-        result.error = text("无法创建注册表比较临时目录：") + temporaryRoot;
+        result.error = i18n::tr("无法创建注册表比较临时目录：") + temporaryRoot;
         return result;
     }
     const auto emitProgress = [&]() { if (onProgress) onProgress(result.progress); };
@@ -616,7 +619,7 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
     const QFileInfo currentB(pathB);
     if (currentA.size() != infoA.size() || currentB.size() != infoB.size()
         || currentA.lastModified() != modifiedA || currentB.lastModified() != modifiedB) {
-        result.error = text("注册表导出文件在比较期间发生变化。");
+        result.error = i18n::tr("注册表导出文件在比较期间发生变化。");
         return result;
     }
     result.progress.phase = Comparing;
@@ -630,10 +633,10 @@ RegistryCompareResult compareRegistryExports(const QString& pathA,
 
 QString differenceKindName(DifferenceKind kind)
 {
-    if (kind == LeftOnly) return text("仅左侧");
-    if (kind == RightOnly) return text("仅右侧");
-    if (kind == Equal) return text("相同");
-    return text("不同");
+    if (kind == LeftOnly) return i18n::tr("仅左侧");
+    if (kind == RightOnly) return i18n::tr("仅右侧");
+    if (kind == Equal) return i18n::tr("相同");
+    return i18n::tr("不同");
 }
 
 namespace {
@@ -774,7 +777,7 @@ bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
                          QString* error)
 {
     if (outputPath.isEmpty()) {
-        if (error) *error = text("输出路径为空。");
+        if (error) *error = i18n::tr("输出路径为空。");
         return false;
     }
     QMap<QString, QStringList> keyLines;
@@ -793,7 +796,7 @@ bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
             && targetValue.size() >= tablecompare::kMaxGridCellChars
             && targetValue.endsWith(QChar(0x2026))) {
             if (error) {
-                *error = text("注册表值超过单值导出上限（65536 字符），已取消补丁导出以防数据截断：%1")
+                *error = i18n::tr("注册表值超过单值导出上限（65536 字符），已取消补丁导出以防数据截断：%1")
                              .arg(diff.identity);
             }
             return false;
@@ -851,7 +854,7 @@ bool exportRegistryPatch(const QVector<RegistryDifference>& differences,
     payload.append(encoder.encode(content));
     QString writeErr;
     if (!atomicwriter::writeBytes(outputPath, payload, &writeErr)) {
-        if (error) *error = text("写入注册表补丁文件失败：") + writeErr;
+        if (error) *error = i18n::tr("写入注册表补丁文件失败：") + writeErr;
         return false;
     }
     return true;

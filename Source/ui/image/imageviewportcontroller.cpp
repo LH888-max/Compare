@@ -5,6 +5,7 @@
 #include "imageflickercontroller.h"
 #include "imagenavigatoroverlay.h"
 #include "imageworkbenchlayout.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -31,12 +32,6 @@
 
 #include <cmath>
 
-namespace {
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-} // namespace
 
 ImageViewportController::ImageViewportController(QObject* parent) : QObject(parent) {}
 
@@ -83,7 +78,7 @@ void ImageViewportController::resetPixelInfo()
     if (w_.leftSwatch) w_.leftSwatch->clearColor();
     if (w_.rightSwatch) w_.rightSwatch->clearColor();
     if (w_.pixelInfoLabel) {
-        w_.pixelInfoLabel->setText(text("移动鼠标至图像查看坐标与 RGBA 差值（右键可将当前像素设为忽略色）"));
+        w_.pixelInfoLabel->setText(i18n::tr("移动鼠标至图像查看坐标与 RGBA 差值（右键可将当前像素设为忽略色）"));
         w_.pixelInfoLabel->setToolTip(w_.pixelInfoLabel->text());
     }
 }
@@ -131,9 +126,9 @@ void ImageViewportController::inspectPixel(int x, int y)
     lastInspectedPos_ = QPoint(x, y);
     if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", lastInspectedPos_);
     auto fmt = [](bool has, QRgb rgb) -> QString {
-        if (!has) return text("<无>");
+        if (!has) return i18n::tr("<无>");
         const QColor c = QColor::fromRgba(rgb);
-        return text("%1 (%2,%3,%4,%5)").arg(c.name(QColor::HexRgb).toUpper()).arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
+        return i18n::tr("%1 (%2,%3,%4,%5)").arg(c.name(QColor::HexRgb).toUpper()).arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
     };
     auto swatch = [](ColorSwatchWidget* sw, bool has, QRgb rgb) {
         if (!sw) return;
@@ -142,10 +137,10 @@ void ImageViewportController::inspectPixel(int x, int y)
     };
     swatch(w_.leftSwatch, s.hasA, s.colorA);
     swatch(w_.rightSwatch, s.hasB, s.colorB);
-    const QString info = text("(%1, %2)  A %3  |  B %4  |  Δ(%5,%6,%7,%8) 最大 %9 · %10")
+    const QString info = i18n::tr("(%1, %2)  A %3  |  B %4  |  Δ(%5,%6,%7,%8) 最大 %9 · %10")
         .arg(x).arg(y).arg(fmt(s.hasA, s.colorA), fmt(s.hasB, s.colorB))
         .arg(s.diffR).arg(s.diffG).arg(s.diffB).arg(s.diffA).arg(s.maxDiff)
-        .arg(s.ignored ? text("已忽略") : (s.different ? text("差异") : text("相同")));
+        .arg(s.ignored ? i18n::tr("已忽略") : (s.different ? i18n::tr("差异") : i18n::tr("相同")));
     if (w_.pixelInfoLabel) { w_.pixelInfoLabel->setText(info); w_.pixelInfoLabel->setToolTip(info); }
 }
 
@@ -182,10 +177,10 @@ void ImageViewportController::showPixelContextMenu(const QPoint& globalPos, int 
     QMenu menu(w_.owner);
     const bool busy = busyProvider_ && busyProvider_();
     QAction *ignoreLeft = nullptr, *ignoreRight = nullptr;
-    if (s.hasA) { ignoreLeft = menu.addAction(text("将左侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorA).name(QColor::HexRgb).toUpper())); ignoreLeft->setEnabled(!busy); }
-    if (s.hasB) { ignoreRight = menu.addAction(text("将右侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorB).name(QColor::HexRgb).toUpper())); ignoreRight->setEnabled(!busy); }
+    if (s.hasA) { ignoreLeft = menu.addAction(i18n::tr("将左侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorA).name(QColor::HexRgb).toUpper())); ignoreLeft->setEnabled(!busy); }
+    if (s.hasB) { ignoreRight = menu.addAction(i18n::tr("将右侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorB).name(QColor::HexRgb).toUpper())); ignoreRight->setEnabled(!busy); }
     menu.addSeparator();
-    QAction* copyInfo = menu.addAction(text("复制当前像素详情"));
+    QAction* copyInfo = menu.addAction(i18n::tr("复制当前像素详情"));
     QAction* picked = menu.exec(globalPos);
     if (!picked) return;
     if (picked == ignoreLeft && ignoreColorHandler_) ignoreColorHandler_(QColor::fromRgba(s.colorA));
@@ -326,8 +321,8 @@ void ImageViewportController::refreshPreviews()
 void ImageViewportController::updateFlickerControls()
 {
     if (!w_.flickerController) return;
-    if (w_.flickerPlayPauseButton) w_.flickerPlayPauseButton->setText(w_.flickerController->isPlaying() ? text("暂停") : text("继续"));
-    if (w_.flickerStateLabel) w_.flickerStateLabel->setText(w_.flickerController->showingRight() ? text("当前显示：B") : text("当前显示：A"));
+    if (w_.flickerPlayPauseButton) w_.flickerPlayPauseButton->setText(w_.flickerController->isPlaying() ? i18n::tr("暂停") : i18n::tr("继续"));
+    if (w_.flickerStateLabel) w_.flickerStateLabel->setText(w_.flickerController->showingRight() ? i18n::tr("当前显示：B") : i18n::tr("当前显示：A"));
 }
 
 void ImageViewportController::setViewMode(int mode)
@@ -351,10 +346,10 @@ void ImageViewportController::setViewMode(int mode)
         w_.blendSlider->setRange(0, 100);
         if (viewMode_ == 1) {
             w_.blendSlider->setValue(qBound(0, w_.blendSlider->value(), 100));
-            w_.blendSliderLabel->setText(text("卷帘位置：%1%").arg(w_.blendSlider->value()));
+            w_.blendSliderLabel->setText(i18n::tr("卷帘位置：%1%").arg(w_.blendSlider->value()));
         } else {
             w_.blendSlider->setValue(50);
-            w_.blendSliderLabel->setText(text("洋葱皮透明度：50%"));
+            w_.blendSliderLabel->setText(i18n::tr("洋葱皮透明度：50%"));
         }
         w_.blendCanvas->setRatio(w_.blendSlider->value());
     } else if (w_.flickerController) {
@@ -423,7 +418,7 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
     if (image.isNull()) {
         if (paneSlot >= 0 && paneSlot < 3) paneCaches_[paneSlot] = CachedPaneBase{};
         label->setPixmap(QPixmap());
-        label->setText(text("无法显示预览"));
+        label->setText(i18n::tr("无法显示预览"));
         return;
     }
     const QSize trueFull = (fullPaneSize.isValid() && !fullPaneSize.isEmpty()) ? fullPaneSize : image.size();
@@ -559,13 +554,13 @@ void ImageViewportController::updateRegionState()
     }
     if (w_.regionStateLabel) {
         if (currentRegionIndex_ < 0 || currentRegionIndex_ >= differenceRegions_.size()) {
-            w_.regionStateLabel->setText(text("差异区域 0 / 0"));
+            w_.regionStateLabel->setText(i18n::tr("差异区域 0 / 0"));
             w_.regionStateLabel->setToolTip(w_.regionStateLabel->text());
         } else {
             const QRect r = differenceRegions_.at(currentRegionIndex_);
-            const QString cb = (blockWidth_ > 1 || blockHeight_ > 1) ? text("；块 %1×%2").arg(blockWidth_).arg(blockHeight_) : QString();
-            w_.regionStateLabel->setText(text("区域 %1 / %2；(%3,%4) %5×%6%7").arg(currentRegionIndex_ + 1).arg(differenceRegions_.size()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(cb));
-            w_.regionStateLabel->setToolTip(text("差异区域 %1 / %2；原图坐标 (%3,%4) %5×%6；按 %7×%8 像素块归并").arg(currentRegionIndex_ + 1).arg(differenceRegions_.size()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(blockWidth_).arg(blockHeight_));
+            const QString cb = (blockWidth_ > 1 || blockHeight_ > 1) ? i18n::tr("；块 %1×%2").arg(blockWidth_).arg(blockHeight_) : QString();
+            w_.regionStateLabel->setText(i18n::tr("区域 %1 / %2；(%3,%4) %5×%6%7").arg(currentRegionIndex_ + 1).arg(differenceRegions_.size()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(cb));
+            w_.regionStateLabel->setToolTip(i18n::tr("差异区域 %1 / %2；原图坐标 (%3,%4) %5×%6；按 %7×%8 像素块归并").arg(currentRegionIndex_ + 1).arg(differenceRegions_.size()).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(blockWidth_).arg(blockHeight_));
         }
     }
     if (w_.regionList) {
@@ -590,10 +585,10 @@ void ImageViewportController::updatePreviewState()
         const QSignalBlocker block(w_.zoomQuickSlider);
         w_.zoomQuickSlider->setValue(qBound(w_.zoomQuickSlider->minimum(), zoomPercent_, w_.zoomQuickSlider->maximum()));
     }
-    if (w_.zoomQuickValue) w_.zoomQuickValue->setText(fitToWindow_ ? text("适应") : text("%1%").arg(zoomPercent_));
+    if (w_.zoomQuickValue) w_.zoomQuickValue->setText(fitToWindow_ ? i18n::tr("适应") : i18n::tr("%1%").arg(zoomPercent_));
     if (w_.previewStateLabel) {
-        w_.previewStateLabel->setText(text("%1；%2°%3%4").arg(fitToWindow_ ? text("适应") : text("%1%").arg(zoomPercent_)).arg(rotationDegrees_).arg(flipHorizontal_ ? text("；横翻") : QString(), flipVertical_ ? text("；纵翻") : QString()));
-        w_.previewStateLabel->setToolTip(text("%1；旋转 %2°%3%4").arg(fitToWindow_ ? text("适应窗口") : text("缩放 %1%").arg(zoomPercent_)).arg(rotationDegrees_).arg(flipHorizontal_ ? text("；水平翻转") : QString(), flipVertical_ ? text("；垂直翻转") : QString()));
+        w_.previewStateLabel->setText(i18n::tr("%1；%2°%3%4").arg(fitToWindow_ ? i18n::tr("适应") : i18n::tr("%1%").arg(zoomPercent_)).arg(rotationDegrees_).arg(flipHorizontal_ ? i18n::tr("；横翻") : QString(), flipVertical_ ? i18n::tr("；纵翻") : QString()));
+        w_.previewStateLabel->setToolTip(i18n::tr("%1；旋转 %2°%3%4").arg(fitToWindow_ ? i18n::tr("适应窗口") : i18n::tr("缩放 %1%").arg(zoomPercent_)).arg(rotationDegrees_).arg(flipHorizontal_ ? i18n::tr("；水平翻转") : QString(), flipVertical_ ? i18n::tr("；垂直翻转") : QString()));
     }
 }
 

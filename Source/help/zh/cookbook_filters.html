@@ -1,0 +1,183 @@
+<p class="toc"><b>本页目录：</b> <a href="#folder_wildcards">文件夹通配符过滤配方</a> · <a href="#advanced_filter">高级过滤器组合配方</a> · <a href="#log_regex">日志与代码正则降噪</a> · <a href="#replacements">等价替换（查找 → 替换）</a> · <a href="#text_presets">规则预设复用</a></p>
+
+<p>在真实项目中，编译产物、日志时间戳、环境域名差异和构建编号往往会淹没真正的业务逻辑变更。本指南汇总了可直接复制使用的过滤器、正则表达式、等价替换与规则预设配方，帮助您在 <a href="topic://folder_compare">文件夹比较</a> 与 <a href="topic://text_compare">文本比较</a> 中快速屏蔽噪音、聚焦有效差异。</p>
+
+<a name="folder_wildcards"></a>
+<h2>文件夹通配符过滤配方</h2>
+<p>打开文件夹比较页面工具栏或 <a href="topic://session_rules">会话规则</a> 中的<b>名称过滤器</b>，支持以分号 <code>;</code> 分隔多条通配符规则。路径以斜杠 <code>/</code> 结尾表示仅匹配目录，前置减号 <code>-</code>（在脚本或合并表达式中）或在排除栏中填写表示排除。</p>
+
+<table>
+<tr><th width="22%">场景</th><th width="34%">包含（Include）</th><th width="44%">排除（Exclude）</th></tr>
+<tr>
+<td><b>C / C++ 与 CMake 工程</b></td>
+<td><code>*.cpp;*.c;*.cc;*.h;*.hpp;*.cmake;CMakeLists.txt</code></td>
+<td><code>build/;_build/;out/;Debug/;Release/;.git/;*.obj;*.pdb;*.ilk;*.idb;*.exp;*.lib;*.tmp</code></td>
+</tr>
+<tr>
+<td><b>前端 / Node.js 工程</b></td>
+<td><code>*.ts;*.tsx;*.js;*.jsx;*.vue;*.css;*.scss;*.html;*.json</code></td>
+<td><code>node_modules/;dist/;build/;.next/;.vite/;coverage/;.git/;*.map;*.log;*.tmp</code></td>
+</tr>
+<tr>
+<td><b>Python 项目</b></td>
+<td><code>*.py;*.pyi;*.toml;*.yaml;*.yml;*.ini;requirements*.txt</code></td>
+<td><code>__pycache__/;.venv/;venv/;.pytest_cache/;.mypy_cache/;dist/;build/;.git/;*.pyc;*.pyo</code></td>
+</tr>
+<tr>
+<td><b>.NET / C# 项目</b></td>
+<td><code>*.cs;*.csproj;*.sln;*.xaml;*.json;*.config</code></td>
+<td><code>bin/;obj/;.vs/;packages/;.git/;*.user;*.suo;*.pdb;*.tmp</code></td>
+</tr>
+<tr>
+<td><b>发布包与文档核对</b></td>
+<td><code>*</code></td>
+<td><code>.git/;node_modules/;dist/;build/;*.obj;*.pdb;*.tmp;Thumbs.db;.DS_Store;~$*</code></td>
+</tr>
+</table>
+
+<p>通用精简排除模板（可直接粘贴到“排除”输入框）：</p>
+<pre><code>node_modules/;dist/;build/;.git/;*.obj;*.pdb;*.tmp</code></pre>
+
+<p>仅比对 C/C++ 核心源码的包含模板：</p>
+<pre><code>*.cpp;*.h;*.cmake</code></pre>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>快捷技巧：</b>在文件夹比较结果列表中，对任意不需要的文件或子目录点击右键，选择<b>排除此文件</b>、<b>排除同类扩展名</b>或<b>排除此文件夹</b>，软件会自动将对应模式追加到当前会话的排除列表中，无需手敲路径。
+</td></tr></table>
+
+<a name="advanced_filter"></a>
+<h2>高级过滤器组合配方</h2>
+<p>当名称通配符不足以筛出目标文件时，点击文件夹工具栏中的<b>高级过滤器</b>按钮，可按<b>文件大小区间</b>、<b>修改日期时间窗</b>与<b>Windows 文件属性</b>进行组合筛选：</p>
+
+<table>
+<tr><th width="24%">排查场景</th><th width="28%">大小条件</th><th width="26%">修改时间窗</th><th width="22%">文件属性</th></tr>
+<tr>
+<td><b>定位近期异常膨胀的日志或转储文件</b></td>
+<td>最小大小：<code>50 MiB</code>（不设上限）</td>
+<td>最近 <code>7</code> 天内修改</td>
+<td>忽略系统与隐藏文件（排除 <code>S</code> / <code>H</code>）</td>
+</tr>
+<tr>
+<td><b>排查构建产物中的空文件或截断文件</b></td>
+<td>最小大小：<code>0 B</code>，最大大小：<code>0 B</code></td>
+<td>不限</td>
+<td>仅普通文件</td>
+</tr>
+<tr>
+<td><b>核对某次发布窗口内的热修文件</b></td>
+<td>最小大小：<code>1 B</code>，最大大小：<code>20 MiB</code></td>
+<td>起始：<code>2026-06-01 00:00</code><br>截止：<code>2026-06-03 23:59</code></td>
+<td>排除只读备份与系统文件（排除 <code>S</code>）</td>
+</tr>
+<tr>
+<td><b>检查受只读/归档属性影响的同步目标</b></td>
+<td>不限</td>
+<td>不限</td>
+<td>包含 <code>R</code>（只读）或 <code>A</code>（归档）</td>
+</tr>
+</table>
+
+<p>在无界面自动化中，同样的条件也可以通过命令行参数直接传递（参见 <a href="topic://cli_scripting#cli_modes">命令行模式</a>）：<code>--min-size</code>、<code>--max-size</code>、<code>--min-modified</code>、<code>--max-modified</code>、<code>--include-attributes</code> 与 <code>--exclude-attributes</code>。</p>
+
+<a name="log_regex"></a>
+<h2>日志与代码正则降噪</h2>
+<p>在文本比较窗口中打开<b>规则 → 重要度与替换</b>，将动态变化但无业务意义的片段添加为<b>不重要文本规则</b>（勾选“正则表达式”）。命中不重要规则的差异将降级为次要差异；开启工具栏<b>忽略不重要差异</b>按钮后，行级与目录汇总会自动将其视作相同。</p>
+
+<table>
+<tr><th width="24%">忽略目标</th><th width="50%">可直接复制的正则表达式</th><th width="26%">典型匹配示例</th></tr>
+<tr>
+<td><b>ISO-8601 时间戳</b></td>
+<td><code>^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?</code></td>
+<td><code>2026-05-18T09:42:11.304Z</code><br><code>2026-05-18 09:42:11</code></td>
+</tr>
+<tr>
+<td><b>标准 UUID / GUID</b></td>
+<td><code>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}</code></td>
+<td><code>550e8400-e29b-41d4-a716-446655440000</code></td>
+</tr>
+<tr>
+<td><b>十六进制内存地址</b></td>
+<td><code>0x[0-9a-fA-F]+</code></td>
+<td><code>0x00007FF7A4B21C80</code></td>
+</tr>
+<tr>
+<td><b>构建号 / 会话 ID / 请求 ID</b></td>
+<td><code>\b(?:build|session|req|trace)[_-]?id[=:]\s*[A-Za-z0-9._-]+</code></td>
+<td><code>trace_id=9f81c2a0</code><br><code>build-id: 20260518.4</code></td>
+</tr>
+<tr>
+<td><b>C / C++ 单行注释</b></td>
+<td><code>//.*$</code></td>
+<td><code>// generated at 12:00</code></td>
+</tr>
+<tr>
+<td><b>耗时毫秒与进程号</b></td>
+<td><code>\b(?:pid=\d+|elapsed=\d+(?:\.\d+)?\s*ms)\b</code></td>
+<td><code>pid=14820</code>、<code>elapsed=12.4 ms</code></td>
+</tr>
+</table>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>内置语法开关优先：</b>对于常见源码中的注释、字符串字面量、数字常量与预处理指令，您可以直接在<b>规则 → 重要度与替换</b>中勾选对应的内置开关，无需手写正则；仅对自定义日志格式、追踪编号与构建元数据补充正则表达式。
+</td></tr></table>
+
+<a name="replacements"></a>
+<h2>等价替换（查找 → 替换）</h2>
+<p>当两侧文件因环境域名、操作系统路径风格或重构后的命名空间不同而满屏飘红时，使用<b>不重要规则</b>可能会过度放宽校验（只要满足模式就算相同），而<b>查找 → 替换为</b>等价替换规则能保证<b>严格一一映射</b>：仅当左侧的特定文本恰好对应右侧的目标文本时才视为等价，其他拼写错误依然会被精确标红。</p>
+
+<table>
+<tr><th width="24%">应用场景</th><th width="33%">查找（左侧）</th><th width="33%">替换为（右侧）</th><th width="10%">正则</th></tr>
+<tr>
+<td><b>预发环境 vs 生产环境域名</b></td>
+<td><code>staging.example.com</code></td>
+<td><code>prod.example.com</code></td>
+<td>否</td>
+</tr>
+<tr>
+<td><b>Windows 路径 vs POSIX 路径前缀</b></td>
+<td><code>C:\workspace\app\</code></td>
+<td><code>/opt/app/</code></td>
+<td>否</td>
+</tr>
+<tr>
+<td><b>旧命名空间向新前缀迁移</b></td>
+<td><code>LegacyCore::</code></td>
+<td><code>CompareCore::</code></td>
+<td>否</td>
+</tr>
+<tr>
+<td><b>API 版本路径升级核对</b></td>
+<td><code>/api/v1/([a-z0-9_-]+)</code></td>
+<td><code>/api/v2/\1</code></td>
+<td>是</td>
+</tr>
+<tr>
+<td><b>环境变量前缀切换</b></td>
+<td><code>DEV_DB_</code></td>
+<td><code>PROD_DB_</code></td>
+<td>否</td>
+</tr>
+</table>
+
+<p>等价替换仅在比对引擎内部用于计算差异与匹配对齐，<b>绝不会修改磁盘上的原始文件</b>，也不会改变就地编辑时的真实文件内容。</p>
+
+<a name="text_presets"></a>
+<h2>规则预设复用</h2>
+<p>调试好一套适合日志排查、跨环境配置对比或代码审计的重要度与替换规则后，可以将其沉淀为<b>规则预设</b>，避免每次新开标签页重复填写：</p>
+<ol>
+<li>在文本比较页面打开<b>规则 → 重要度与替换</b>，配置好语法忽略开关、不重要文本正则表达式和等价替换项。</li>
+<li>在窗口顶部的<b>规则预设</b>下拉区点击<b>保存当前为预设…</b>，输入易识别的名称（如“后端服务日志降噪”或“预发-生产配置核对”）。</li>
+<li>以后打开任意同类文件时，只需在<b>规则预设</b>中选择该预设即可一键应用整套规则。</li>
+<li>如果希望所有新建的文本比较会话都默认沿用当前配置，请勾选规则窗口底部的<b>同时设为以后默认</b>；若只需应用于当前目录或特定项目，建议将该会话保存到 <a href="topic://sessions_portable">会话管理器</a> 中。</li>
+</ol>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://folder_compare">文件夹比较</a></li>
+<li><a href="topic://text_compare">文本比较</a></li>
+<li><a href="topic://session_rules">会话规则与默认设置</a></li>
+<li><a href="topic://cookbook_tables">表格与结构化数据对比配方</a></li>
+<li><a href="topic://cli_scripting">命令行自动化与脚本引擎</a></li>
+</ul>
+</div>

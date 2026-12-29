@@ -51,16 +51,13 @@
 
 #include <algorithm>
 
-#include "archivecomparepage_model.h"
+#include "archiveresultmodel.h"
 #include "archivepassworddialog.h"
 #include "archivewriteactions.h"
+#include "i18n.h"
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString passwordCacheKey(const QString& archivePath)
 {
@@ -74,7 +71,7 @@ QString passwordCacheKey(const QString& archivePath)
 void ArchiveComparePage::exportReport()
 {
     const QString path = QFileDialog::getSaveFileName(
-        this, text("导出压缩包比较报告"), QString(), text("JSON 报告 (*.json)"));
+        this, i18n::tr("导出压缩包比较报告"), QString(), i18n::tr("JSON 报告 (*.json)"));
     if (path.isEmpty()) {
         return;
     }
@@ -87,10 +84,10 @@ void ArchiveComparePage::exportReport()
     QString error;
     if (!archivecompare::saveArchiveReportJson(path, leftEdit_->text().trimmed(),
                                                rightEdit_->text().trimmed(), result, &error)) {
-        QMessageBox::critical(this, text("导出失败"), error);
+        QMessageBox::critical(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(text("压缩包比较报告已保存：") + path);
+    statusLabel_->setText(i18n::tr("压缩包比较报告已保存：") + path);
 }
 
 void ArchiveComparePage::runCompare()
@@ -106,7 +103,7 @@ void ArchiveComparePage::startCompare()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        statusLabel_->setText(text("请选择左右两个压缩包文件后再开始比较。"));
+        statusLabel_->setText(i18n::tr("请选择左右两个压缩包文件后再开始比较。"));
         return;
     }
     archivecompare::ArchiveCompareOptions options;
@@ -127,8 +124,8 @@ void ArchiveComparePage::startCompare()
         rebuildTreeView();
     }
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在读取压缩包目录..."));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
+    statusLabel_->setText(i18n::tr("正在读取压缩包目录..."));
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), false);
     auto resultBox = std::make_shared<archivecompare::ArchiveCompareResult>();
     taskHost_->start(
         [leftPath, rightPath, options, resultBox](
@@ -142,7 +139,7 @@ void ArchiveComparePage::startCompare()
                         ? 1000
                         : static_cast<int>(qMin<quint64>(1000, progress.entriesProcessed * 1000 / progress.entriesTotal));
                     report(pct, 1000,
-                           text("%1：%2 / %3 个条目")
+                           i18n::tr("%1：%2 / %3 个条目")
                                .arg(progress.phase)
                                .arg(progress.entriesProcessed)
                                .arg(progress.entriesTotal));
@@ -150,7 +147,7 @@ void ArchiveComparePage::startCompare()
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->ok;
             out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成归档比较。") : resultBox->error;
+            out.error = resultBox->error.isEmpty() ? i18n::tr("无法完成归档比较。") : resultBox->error;
             return out;
         },
         [this, leftPath, rightPath, resultBox](const comparetask::AsyncTaskOutcome& out) {
@@ -183,7 +180,7 @@ void ArchiveComparePage::cancelCompare()
     taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
-    statusLabel_->setText(text("正在取消压缩包比较..."));
+    statusLabel_->setText(i18n::tr("正在取消压缩包比较..."));
 }
 
 void ArchiveComparePage::updateProgress(const QString& phase,
@@ -193,7 +190,7 @@ void ArchiveComparePage::updateProgress(const QString& phase,
     progressBar_->setValue(entriesTotal == 0
                                ? 1000
                                : static_cast<int>(entriesProcessed * 1000 / entriesTotal));
-    statusLabel_->setText(text("%1：%2 / %3 个条目")
+    statusLabel_->setText(i18n::tr("%1：%2 / %3 个条目")
                               .arg(phase)
                               .arg(entriesProcessed)
                               .arg(entriesTotal));
@@ -220,21 +217,21 @@ void ArchiveComparePage::comparisonCompleted(
     const QString leftFmt = archivecompare::archiveFormatName(leftEdit_->text().trimmed());
     const QString rightFmt = archivecompare::archiveFormatName(rightEdit_->text().trimmed());
     const QString crcBasis = (leftFmt == rightFmt && !leftFmt.isEmpty())
-        ? text("%1 CRC32").arg(leftFmt)
+        ? i18n::tr("%1 CRC32").arg(leftFmt)
         : (!leftFmt.isEmpty() && !rightFmt.isEmpty())
-            ? text("%1 / %2 CRC32").arg(leftFmt, rightFmt)
-            : text("CRC32");
-    QString summary = text("压缩包比较完成：相同 %1，差异或单侧 %2。内容依据未压缩大小与 %3 判断。")
+            ? i18n::tr("%1 / %2 CRC32").arg(leftFmt, rightFmt)
+            : i18n::tr("CRC32");
+    QString summary = i18n::tr("压缩包比较完成：相同 %1，差异或单侧 %2。内容依据未压缩大小与 %3 判断。")
         .arg(equalCount)
         .arg(differences_.size() - equalCount)
         .arg(crcBasis);
     if (encryptedCount > 0) {
         if (leftNeedsPassword_ || rightNeedsPassword_) {
-            summary += text("（含 %1 个已加密条目，点击“输入密码”或双击/提取条目输入密码解密）").arg(encryptedCount);
+            summary += i18n::tr("（含 %1 个已加密条目，点击“输入密码”或双击/提取条目输入密码解密）").arg(encryptedCount);
         } else if (lastAuthStatus_ == archivecompare::ArchiveAuthStatus::Unlocked) {
-            summary += text("（已解密验证 %1 个加密条目）").arg(encryptedCount);
+            summary += i18n::tr("（已解密验证 %1 个加密条目）").arg(encryptedCount);
         } else {
-            summary += text("（含 %1 个已加密条目，仅显示目录与元数据）").arg(encryptedCount);
+            summary += i18n::tr("（含 %1 个已加密条目，仅显示目录与元数据）").arg(encryptedCount);
         }
     }
     statusLabel_->setText(summary);
@@ -243,21 +240,21 @@ void ArchiveComparePage::comparisonCompleted(
 void ArchiveComparePage::comparisonCanceled()
 {
     comparisonComplete_ = false;
-    statusLabel_->setText(text("压缩包比较已取消。"));
+    statusLabel_->setText(i18n::tr("压缩包比较已取消。"));
 }
 
 void ArchiveComparePage::comparisonFailed(const QString& error)
 {
     comparisonComplete_ = false;
-    statusLabel_->setText(text("压缩包比较失败：") + error);
-    workflowux::setRetryState(startButton_, text("重新比较"), true);
+    statusLabel_->setText(i18n::tr("压缩包比较失败：") + error);
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true);
 }
 
 void ArchiveComparePage::applyFilter(int)
 {
     populateTable();
     if (!differences_.isEmpty()) {
-        statusLabel_->setText(text("当前显示 %1 / %2 个压缩包条目。")
+        statusLabel_->setText(i18n::tr("当前显示 %1 / %2 个压缩包条目。")
                                   .arg(model_->rowCount())
                                   .arg(differences_.size()));
     }
@@ -296,8 +293,8 @@ void ArchiveComparePage::populateTable()
     const bool filtered = filterCombo_->currentIndex() != 0 || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyText(
         !differences_.isEmpty() && filtered && model_->rowCount() == 0
-            ? text("当前筛选没有匹配结果")
-            : text("没有可显示的比较结果"));
+            ? i18n::tr("当前筛选没有匹配结果")
+            : i18n::tr("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
     if (treeView_->isVisible()) {
         rebuildTreeView();

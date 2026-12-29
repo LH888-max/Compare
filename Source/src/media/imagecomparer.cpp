@@ -3,6 +3,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "imagecolordiff.h"
+#include "i18n.h"
 
 #include <QIODevice>
 #include <QImageReader>
@@ -10,7 +11,6 @@
 
 namespace imagecompare {
 
-using detail::text;
 using detail::compareSinglePage;
 
 ImageCompareOptions::ImageCompareOptions()
@@ -125,17 +125,17 @@ ImageCompareResult compareImages(const QString& pathA,
 {
     ImageCompareResult result;
     if (options.channelTolerance < 0 || options.channelTolerance > 255) {
-        result.error = text("图像通道容差必须在 0 到 255 之间。");
+        result.error = i18n::tr("图像通道容差必须在 0 到 255 之间。");
         return result;
     }
     if (options.ignoreTolerance < 0 || options.ignoreTolerance > 255) {
-        result.error = text("忽略色通道容差必须在 0 到 255 之间。");
+        result.error = i18n::tr("忽略色通道容差必须在 0 到 255 之间。");
         return result;
     }
     const int leftRot = ((options.leftRotationDeg % 360) + 360) % 360;
     const int rightRot = ((options.rightRotationDeg % 360) + 360) % 360;
     if ((leftRot % 90) != 0 || (rightRot % 90) != 0) {
-        result.error = text("单侧旋转角度必须为 0°、90°、180° 或 270°。");
+        result.error = i18n::tr("单侧旋转角度必须为 0°、90°、180° 或 270°。");
         return result;
     }
 
@@ -150,11 +150,11 @@ ImageCompareResult compareImages(const QString& pathA,
     const QSize probeSizeA = probeA.size();
     const QSize probeSizeB = probeB.size();
     if (!probeSizeA.isValid()) {
-        result.error = text("无法读取左侧图像尺寸：") + probeA.errorString();
+        result.error = i18n::tr("无法读取左侧图像尺寸：") + probeA.errorString();
         return result;
     }
     if (!probeSizeB.isValid()) {
-        result.error = text("无法读取右侧图像尺寸：") + probeB.errorString();
+        result.error = i18n::tr("无法读取右侧图像尺寸：") + probeB.errorString();
         return result;
     }
     const int maxPages = qMin(256, qMax(pageCountA, pageCountB));
@@ -200,7 +200,7 @@ ImageCompareResult compareImages(const QString& pathA,
                 if (p > 0) seqReaderA.jumpToImage(p);
                 frameA = seqReaderA.read();
                 if (frameA.isNull()) {
-                    result.error = text("无法读取左侧图像第 %1 页：").arg(p + 1) + seqReaderA.errorString();
+                    result.error = i18n::tr("无法读取左侧图像第 %1 页：").arg(p + 1) + seqReaderA.errorString();
                     return result;
                 }
             }
@@ -208,7 +208,7 @@ ImageCompareResult compareImages(const QString& pathA,
                 if (p > 0) seqReaderB.jumpToImage(p);
                 frameB = seqReaderB.read();
                 if (frameB.isNull()) {
-                    result.error = text("无法读取右侧图像第 %1 页：").arg(p + 1) + seqReaderB.errorString();
+                    result.error = i18n::tr("无法读取右侧图像第 %1 页：").arg(p + 1) + seqReaderB.errorString();
                     return result;
                 }
             }
@@ -319,7 +319,7 @@ bool saveDifferenceImage(const QString& path,
 {
     if (path.trimmed().isEmpty() || image.isNull()) {
         if (error) {
-            *error = text("差异图或保存路径无效。");
+            *error = i18n::tr("差异图或保存路径无效。");
         }
         return false;
     }
@@ -329,7 +329,7 @@ bool saveDifferenceImage(const QString& path,
         [&image](QIODevice& output, QString* streamErr) {
             if (!image.save(&output, "PNG")) {
                 if (streamErr) {
-                    *streamErr = text("PNG 图像编码失败。");
+                    *streamErr = i18n::tr("PNG 图像编码失败。");
                 }
                 return false;
             }
@@ -339,7 +339,7 @@ bool saveDifferenceImage(const QString& path,
         &writeErr);
     if (!ok) {
         if (error) {
-            *error = text("无法保存 PNG 差异图：") + writeErr;
+            *error = i18n::tr("无法保存 PNG 差异图：") + writeErr;
         }
         return false;
     }

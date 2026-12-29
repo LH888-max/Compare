@@ -12,6 +12,7 @@
 #include "third_party/qxlsx/header/xlsxdocument.h"
 #include "third_party/qxlsx/header/xlsxworkbook.h"
 #include "third_party/qxlsx/header/xlsxworksheet.h"
+#include "i18n.h"
 
 #include <QBuffer>
 #include <QDate>
@@ -29,14 +30,10 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString packageError(const QString& path)
 {
-    return text("无法读取 XLSX 工作簿：") + path;
+    return i18n::tr("无法读取 XLSX 工作簿：") + path;
 }
 
 QString variantText(const QVariant& value)
@@ -171,13 +168,13 @@ std::unique_ptr<QXlsx::Document> loadDocument(const QString& path, QString* erro
     const QFileInfo info(path);
     if (!info.isFile()) {
         if (error) {
-            *error = text("XLSX 文件不存在：") + path;
+            *error = i18n::tr("XLSX 文件不存在：") + path;
         }
         return nullptr;
     }
     if (static_cast<quint64>(info.size()) > xlsxcompare::kMaxPackageBytes) {
         if (error) {
-            *error = text("XLSX 文件超过 128 MiB 读取上限：") + path;
+            *error = i18n::tr("XLSX 文件超过 128 MiB 读取上限：") + path;
         }
         return nullptr;
     }
@@ -242,7 +239,7 @@ QString chooseSingleSheet(const QString& xlsxPath,
     const QStringList sheets = sheetNames(xlsxPath, error);
     if (sheets.isEmpty()) {
         if (error && error->isEmpty()) {
-            *error = text("XLSX 工作簿没有可用的工作表：") + xlsxPath;
+            *error = i18n::tr("XLSX 工作簿没有可用的工作表：") + xlsxPath;
         }
         return QString();
     }
@@ -250,7 +247,7 @@ QString chooseSingleSheet(const QString& xlsxPath,
     if (!trimmed.isEmpty()) {
         if (!sheets.contains(trimmed)) {
             if (error) {
-                *error = text("XLSX 工作簿不包含指定工作表：") + trimmed;
+                *error = i18n::tr("XLSX 工作簿不包含指定工作表：") + trimmed;
             }
             return QString();
         }
@@ -276,7 +273,7 @@ QString chooseSheet(const QString& leftPath,
         const QString selected = requestedSheet.trimmed();
         if (!leftSheets.contains(selected) || !rightSheets.contains(selected)) {
             if (error) {
-                *error = text("左右 XLSX 工作簿都必须包含工作表：") + selected;
+                *error = i18n::tr("左右 XLSX 工作簿都必须包含工作表：") + selected;
             }
             return QString();
         }
@@ -288,7 +285,7 @@ QString chooseSheet(const QString& leftPath,
         }
     }
     if (error) {
-        *error = text("左右 XLSX 工作簿没有同名工作表。");
+        *error = i18n::tr("左右 XLSX 工作簿没有同名工作表。");
     }
     return QString();
 }
@@ -304,14 +301,14 @@ bool chooseSheetPair(const QString& leftPath,
     const QStringList leftSheets = sheetNames(leftPath, error);
     if (leftSheets.isEmpty()) {
         if (error && error->isEmpty()) {
-            *error = text("左侧 XLSX 工作簿没有可用的工作表：") + leftPath;
+            *error = i18n::tr("左侧 XLSX 工作簿没有可用的工作表：") + leftPath;
         }
         return false;
     }
     const QStringList rightSheets = sheetNames(rightPath, error);
     if (rightSheets.isEmpty()) {
         if (error && error->isEmpty()) {
-            *error = text("右侧 XLSX 工作簿没有可用的工作表：") + rightPath;
+            *error = i18n::tr("右侧 XLSX 工作簿没有可用的工作表：") + rightPath;
         }
         return false;
     }
@@ -320,13 +317,13 @@ bool chooseSheetPair(const QString& leftPath,
     QString chosenRight = requestedRight.trimmed();
     if (!chosenLeft.isEmpty() && !leftSheets.contains(chosenLeft)) {
         if (error) {
-            *error = text("左侧 XLSX 工作簿不包含工作表：") + chosenLeft;
+            *error = i18n::tr("左侧 XLSX 工作簿不包含工作表：") + chosenLeft;
         }
         return false;
     }
     if (!chosenRight.isEmpty() && !rightSheets.contains(chosenRight)) {
         if (error) {
-            *error = text("右侧 XLSX 工作簿不包含工作表：") + chosenRight;
+            *error = i18n::tr("右侧 XLSX 工作簿不包含工作表：") + chosenRight;
         }
         return false;
     }
@@ -409,7 +406,7 @@ bool readCellFromXlsx(const QString& xlsxPath,
                       const ReadOptions& options)
 {
     if (!valueOut || row1Based < 1 || col1Based < 1) {
-        if (error) *error = text("XLSX 单元格读取参数无效。");
+        if (error) *error = i18n::tr("XLSX 单元格读取参数无效。");
         return false;
     }
     if (sqlitecompare::isSqlitePath(xlsxPath)) {
@@ -432,12 +429,12 @@ bool readCellFromXlsx(const QString& xlsxPath,
         ? (document->sheetNames().isEmpty() ? QString() : document->sheetNames().first())
         : sheetName.trimmed();
     if (targetSheet.isEmpty() || !document->selectSheet(targetSheet)) {
-        if (error) *error = text("XLSX 工作表不存在：") + targetSheet;
+        if (error) *error = i18n::tr("XLSX 工作表不存在：") + targetSheet;
         return false;
     }
     QXlsx::Worksheet* worksheet = document->currentWorksheet();
     if (!worksheet) {
-        if (error) *error = text("无法打开 XLSX 工作表：") + targetSheet;
+        if (error) *error = i18n::tr("无法打开 XLSX 工作表：") + targetSheet;
         return false;
     }
     const bool macEpoch = document->workbook()->isDate1904();
@@ -470,7 +467,7 @@ bool readRowFromXlsx(const QString& xlsxPath,
                      const ReadOptions& options)
 {
     if (!rowOut || row1Based < 1) {
-        if (error) *error = text("XLSX 行读取参数无效。");
+        if (error) *error = i18n::tr("XLSX 行读取参数无效。");
         return false;
     }
     if (sqlitecompare::isSqlitePath(xlsxPath)) {
@@ -493,12 +490,12 @@ bool readRowFromXlsx(const QString& xlsxPath,
         ? (document->sheetNames().isEmpty() ? QString() : document->sheetNames().first())
         : sheetName.trimmed();
     if (targetSheet.isEmpty() || !document->selectSheet(targetSheet)) {
-        if (error) *error = text("XLSX 工作表不存在：") + targetSheet;
+        if (error) *error = i18n::tr("XLSX 工作表不存在：") + targetSheet;
         return false;
     }
     QXlsx::Worksheet* worksheet = document->currentWorksheet();
     if (!worksheet) {
-        if (error) *error = text("无法打开 XLSX 工作表：") + targetSheet;
+        if (error) *error = i18n::tr("无法打开 XLSX 工作表：") + targetSheet;
         return false;
     }
     const QXlsx::CellRange range = worksheet->dimension();
@@ -540,20 +537,20 @@ bool writeCellsToXlsx(const QString& xlsxPath,
                       QString* error)
 {
     if (xlsxPath.trimmed().isEmpty() || row1Based < 1 || colValues1Based.isEmpty()) {
-        if (error) *error = text("XLSX 单元格写回参数无效。");
+        if (error) *error = i18n::tr("XLSX 单元格写回参数无效。");
         return false;
     }
     if (!isXlsxPath(xlsxPath)) {
         if (error) {
             *error = xlscompare::isXlsPath(xlsxPath)
-                ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                : text("当前表格为只读格式，仅 .xlsx 工作簿支持直接编辑单元格。");
+                ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                : i18n::tr("当前表格为只读格式，仅 .xlsx 工作簿支持直接编辑单元格。");
         }
         return false;
     }
     for (const auto& entry : colValues1Based) {
         if (entry.first < 1) {
-            if (error) *error = text("XLSX 列索引必须从 1 开始。");
+            if (error) *error = i18n::tr("XLSX 列索引必须从 1 开始。");
             return false;
         }
     }
@@ -577,12 +574,12 @@ bool writeCellsToXlsx(const QString& xlsxPath,
         ? (document->sheetNames().isEmpty() ? QString() : document->sheetNames().first())
         : sheetName.trimmed();
     if (targetSheet.isEmpty() || !document->selectSheet(targetSheet)) {
-        if (error) *error = text("XLSX 工作表不存在：") + targetSheet;
+        if (error) *error = i18n::tr("XLSX 工作表不存在：") + targetSheet;
         return false;
     }
     QXlsx::Worksheet* worksheet = document->currentWorksheet();
     if (!worksheet) {
-        if (error) *error = text("无法打开 XLSX 工作表：") + targetSheet;
+        if (error) *error = i18n::tr("无法打开 XLSX 工作表：") + targetSheet;
         return false;
     }
 
@@ -604,7 +601,7 @@ bool writeCellsToXlsx(const QString& xlsxPath,
         static const QStringList currencies = {
             QStringLiteral("¥"), QStringLiteral("￥"), QStringLiteral("$"), QStringLiteral("€"),
             QStringLiteral("£"), QStringLiteral("₹"), QStringLiteral("₩"), QStringLiteral("₽"),
-            QStringLiteral("元"), QStringLiteral("人民币"), QStringLiteral("CNY"),
+            i18n::tr("元"), i18n::tr("人民币"), QStringLiteral("CNY"),
             QStringLiteral("USD"), QStringLiteral("EUR"), QStringLiteral("GBP"),
             QStringLiteral("JPY"), QStringLiteral("HKD")
         };
@@ -670,7 +667,7 @@ bool writeCellsToXlsx(const QString& xlsxPath,
                 QStringLiteral("yyyy/MM/dd HH:mm"), QStringLiteral("yyyy/M/d H:mm:ss"),
                 QStringLiteral("yyyy/M/d H:mm"), QStringLiteral("yyyy-MM-dd"),
                 QStringLiteral("yyyy/MM/dd"), QStringLiteral("yyyy/M/d"),
-                QStringLiteral("yyyy年M月d日")
+                i18n::tr("yyyy年M月d日")
             };
             for (const QString& layout : layouts) {
                 moment = QDateTime::fromString(value, layout);
@@ -678,7 +675,7 @@ bool writeCellsToXlsx(const QString& xlsxPath,
             }
         }
         if (!moment.isValid() && !value.contains(QLatin1Char('-')) && !value.contains(QLatin1Char('/'))
-            && !value.contains(QStringLiteral("年"))) {
+            && !value.contains(i18n::tr("年"))) {
             QTime clock = QTime::fromString(value, Qt::ISODateWithMs);
             if (!clock.isValid()) clock = QTime::fromString(value, QStringLiteral("HH:mm:ss.zzz"));
             if (!clock.isValid()) clock = QTime::fromString(value, QStringLiteral("HH:mm:ss"));
@@ -720,7 +717,7 @@ bool writeCellsToXlsx(const QString& xlsxPath,
             if (existing && existing->isDateTime()) {
                 if (!dateSerial(val, &num)) {
                     if (error) {
-                        *error = text("无法识别日期或时间（工作表 %1，第 %2 行第 %3 列），请使用如 2026-12-19 或 2026-12-19 14:30:00 的格式。")
+                        *error = i18n::tr("无法识别日期或时间（工作表 %1，第 %2 行第 %3 列），请使用如 2026-12-19 或 2026-12-19 14:30:00 的格式。")
                             .arg(targetSheet).arg(row1Based).arg(col);
                     }
                     return false;
@@ -736,7 +733,7 @@ bool writeCellsToXlsx(const QString& xlsxPath,
         }
         if (!wrote) {
             if (error) {
-                *error = text("无法写入 XLSX 单元格（工作表 %1，第 %2 行第 %3 列）。")
+                *error = i18n::tr("无法写入 XLSX 单元格（工作表 %1，第 %2 行第 %3 列）。")
                     .arg(targetSheet).arg(row1Based).arg(col);
             }
             return false;
@@ -745,7 +742,7 @@ bool writeCellsToXlsx(const QString& xlsxPath,
 
     QBuffer buffer;
     if (!buffer.open(QIODevice::WriteOnly) || !document->saveAs(&buffer)) {
-        if (error) *error = text("无法序列化修改后的 XLSX 工作簿：") + xlsxPath;
+        if (error) *error = i18n::tr("无法序列化修改后的 XLSX 工作簿：") + xlsxPath;
         return false;
     }
     buffer.close();
@@ -763,12 +760,143 @@ bool writeCellToXlsx(const QString& xlsxPath,
                      QString* error)
 {
     if (col1Based < 1) {
-        if (error) *error = text("XLSX 单元格写回参数无效。");
+        if (error) *error = i18n::tr("XLSX 单元格写回参数无效。");
         return false;
     }
     return writeCellsToXlsx(
         xlsxPath, sheetName, row1Based, {{col1Based, value}},
         expectedSnapshot, updatedSnapshot, error);
+}
+
+namespace {
+
+bool copyXlsxCellToRow(QXlsx::Worksheet* dst, int newRow, int col, const std::shared_ptr<QXlsx::Cell>& src)
+{
+    if (!dst || !src || newRow < 1 || col < 1) return false;
+    const QXlsx::Format fmt = src->format();
+    if (src->hasFormula()) return dst->writeFormula(newRow, col, src->formula(), fmt);
+    if (!src->value().isValid() || src->value().isNull()) return dst->writeBlank(newRow, col, fmt);
+    if (src->cellType() == QXlsx::Cell::BooleanType) return dst->writeBool(newRow, col, src->value().toBool(), fmt);
+    if (src->cellType() == QXlsx::Cell::NumberType) return dst->writeNumeric(newRow, col, src->value().toDouble(), fmt);
+    return dst->writeString(newRow, col, src->value().toString(), fmt);
+}
+
+bool rebuildXlsxSheetForRowOp(const QString& xlsxPath,
+                              const QString& sheetName,
+                              bool isInsert,
+                              int targetRow1Based,
+                              const QVector<QPair<int, QString>>& newRowValues,
+                              const atomicwriter::FileSnapshot* expectedSnapshot,
+                              atomicwriter::FileSnapshot* updatedSnapshot,
+                              QString* error)
+{
+    if (xlsxPath.trimmed().isEmpty() || targetRow1Based < 1 || (isInsert && newRowValues.isEmpty())) {
+        if (error) *error = i18n::tr("XLSX 行编辑参数无效。");
+        return false;
+    }
+    if (!isXlsxPath(xlsxPath)) {
+        if (error) *error = i18n::tr("当前表格为只读格式，仅 .xlsx 工作簿支持直接插入或删除行。");
+        return false;
+    }
+    atomicwriter::FileSnapshot snapshot;
+    if (expectedSnapshot && expectedSnapshot->valid) {
+        if (!atomicwriter::verifySnapshotUnchanged(*expectedSnapshot, error)) return false;
+        snapshot = *expectedSnapshot;
+    } else if (!atomicwriter::captureSnapshot(xlsxPath, &snapshot, error, kMaxPackageBytes)) {
+        return false;
+    }
+    const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
+    if (!document) return false;
+    const QStringList names = document->sheetNames();
+    const QString targetSheet = sheetName.trimmed().isEmpty()
+        ? (names.isEmpty() ? QString() : names.first()) : sheetName.trimmed();
+    const int sheetIdx = names.indexOf(targetSheet);
+    if (sheetIdx < 0 || !document->selectSheet(targetSheet) || !document->currentWorksheet()) {
+        if (error) *error = i18n::tr("XLSX 工作表不存在：") + targetSheet;
+        return false;
+    }
+    QXlsx::Worksheet* oldWs = document->currentWorksheet();
+    int maxRow = 0, maxCol = 0;
+    const QVector<QXlsx::CellLocation> cells = oldWs->getFullCells(&maxRow, &maxCol);
+    if (!isInsert && (maxRow <= 0 || targetRow1Based > maxRow)) {
+        if (error) *error = i18n::tr("目标行号超出 XLSX 工作表总行数。");
+        return false;
+    }
+    const QList<QXlsx::CellRange> merges = oldWs->mergedCells();
+    QVector<double> colWidths;
+    colWidths.reserve(maxCol);
+    for (int c = 1; c <= maxCol; ++c) colWidths.append(oldWs->columnWidth(c));
+
+    QString tmpName = QStringLiteral("__bfc_row_op_tmp");
+    for (int suffix = 0; names.contains(tmpName); ++suffix) tmpName = QStringLiteral("__bfc_row_op_tmp_%1").arg(suffix);
+    if (!document->insertSheet(sheetIdx, tmpName) || !document->selectSheet(tmpName)) {
+        if (error) *error = i18n::tr("无法重建 XLSX 工作表以执行行操作。");
+        return false;
+    }
+    QXlsx::Worksheet* newWs = document->currentWorksheet();
+    for (int c = 1; c <= colWidths.size(); ++c) {
+        if (colWidths.at(c - 1) > 0.0) newWs->setColumnWidth(c, c, colWidths.at(c - 1));
+    }
+    for (const QXlsx::CellLocation& loc : cells) {
+        if (!loc.cell) continue;
+        if (!isInsert && loc.row == targetRow1Based) continue;
+        const int dstRow = isInsert ? (loc.row >= targetRow1Based ? loc.row + 1 : loc.row)
+                                    : (loc.row > targetRow1Based ? loc.row - 1 : loc.row);
+        copyXlsxCellToRow(newWs, dstRow, loc.col, loc.cell);
+    }
+    if (isInsert) {
+        for (const auto& entry : newRowValues) {
+            if (entry.first < 1) continue;
+            const QString& val = entry.second;
+            if (val.startsWith(QLatin1Char('='))) newWs->writeFormula(targetRow1Based, entry.first, QXlsx::CellFormula(val.mid(1)));
+            else if (val.isEmpty()) newWs->writeBlank(targetRow1Based, entry.first);
+            else newWs->writeString(targetRow1Based, entry.first, val);
+        }
+    }
+    for (const QXlsx::CellRange& mr : merges) {
+        if (!mr.isValid()) continue;
+        int r1 = mr.firstRow(), r2 = mr.lastRow();
+        if (isInsert) {
+            if (r1 >= targetRow1Based) ++r1;
+            if (r2 >= targetRow1Based) ++r2;
+        } else {
+            if (r1 == targetRow1Based && r2 == targetRow1Based) continue;
+            if (r1 > targetRow1Based) --r1;
+            if (r2 >= targetRow1Based) --r2;
+            if (r2 < r1) continue;
+        }
+        newWs->mergeCells(QXlsx::CellRange(r1, mr.firstColumn(), r2, mr.lastColumn()));
+    }
+    if (!document->deleteSheet(targetSheet) || !document->renameSheet(tmpName, targetSheet)) {
+        if (error) *error = i18n::tr("无法替换目标 XLSX 工作表。");
+        return false;
+    }
+    QBuffer buffer;
+    if (!buffer.open(QIODevice::WriteOnly) || !document->saveAs(&buffer)) {
+        if (error) *error = i18n::tr("无法序列化修改后的 XLSX 工作簿：") + xlsxPath;
+        return false;
+    }
+    buffer.close();
+    return atomicwriter::writeBytes(xlsxPath, buffer.data(), &snapshot, updatedSnapshot, error);
+}
+
+} // namespace
+
+bool insertRowToXlsx(const QString& xlsxPath, const QString& sheetName, int insertAtRow1Based,
+                     const QVector<QPair<int, QString>>& colValues1Based,
+                     const atomicwriter::FileSnapshot* expectedSnapshot,
+                     atomicwriter::FileSnapshot* updatedSnapshot, QString* error)
+{
+    return rebuildXlsxSheetForRowOp(xlsxPath, sheetName, true, insertAtRow1Based,
+                                    colValues1Based, expectedSnapshot, updatedSnapshot, error);
+}
+
+bool deleteRowFromXlsx(const QString& xlsxPath, const QString& sheetName, int row1Based,
+                       const atomicwriter::FileSnapshot* expectedSnapshot,
+                       atomicwriter::FileSnapshot* updatedSnapshot, QString* error)
+{
+    return rebuildXlsxSheetForRowOp(xlsxPath, sheetName, false, row1Based,
+                                    {}, expectedSnapshot, updatedSnapshot, error);
 }
 
 } // namespace xlsxcompare

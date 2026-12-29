@@ -1,6 +1,7 @@
 #include "structuredsemantic.h"
 
 #include "yyjson.h"
+#include "i18n.h"
 
 #include <QHash>
 #include <QXmlStreamReader>
@@ -12,15 +13,11 @@ namespace semantic {
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 bool convertYyjsonVal(yyjson_val* val, Node* out, int depth, QString* errorOut)
 {
     if (depth > kMaxSemanticDepth) {
-        if (errorOut) *errorOut = zh("JSON 嵌套层级过深，已回退为原始文本");
+        if (errorOut) *errorOut = i18n::tr("JSON 嵌套层级过深，已回退为原始文本");
         return false;
     }
     if (!val) return false;
@@ -116,11 +113,11 @@ void dedupObjectEntries(Node* node)
 bool formatJsonNode(const Node& node, int indent, int depth, QString* out, QString* errorOut)
 {
     if (depth > kMaxSemanticDepth) {
-        if (errorOut) *errorOut = zh("JSON 嵌套层级过深，已回退为原始文本");
+        if (errorOut) *errorOut = i18n::tr("JSON 嵌套层级过深，已回退为原始文本");
         return false;
     }
     if (out->size() > kMaxSemanticOutputChars) {
-        if (errorOut) *errorOut = zh("JSON 展开体积超过上限，已回退为原始文本");
+        if (errorOut) *errorOut = i18n::tr("JSON 展开体积超过上限，已回退为原始文本");
         return false;
     }
     switch (node.kind) {
@@ -195,7 +192,7 @@ bool formatJsonNode(const Node& node, int indent, int depth, QString* out, QStri
 bool writeXmlNode(const Node& node, QXmlStreamWriter* writer, int depth, QString* errorOut)
 {
     if (depth > kMaxSemanticDepth) {
-        if (errorOut) *errorOut = zh("XML 嵌套层级过深，已回退为原始文本");
+        if (errorOut) *errorOut = i18n::tr("XML 嵌套层级过深，已回退为原始文本");
         return false;
     }
     switch (node.kind) {
@@ -277,12 +274,12 @@ bool parseJsonDocument(const QString& input, Document* docOut)
     docOut->ok = false;
     docOut->error.clear();
     if (input.size() > kMaxSemanticInputChars) {
-        docOut->error = zh("文件超过 16 MiB，已回退为原始文本比较");
+        docOut->error = i18n::tr("文件超过 16 MiB，已回退为原始文本比较");
         return false;
     }
     const QByteArray utf8 = input.toUtf8();
     if (utf8.isEmpty()) {
-        docOut->error = zh("JSON 解析失败（内容为空），已回退为原始文本");
+        docOut->error = i18n::tr("JSON 解析失败（内容为空），已回退为原始文本");
         return false;
     }
 
@@ -297,7 +294,7 @@ bool parseJsonDocument(const QString& input, Document* docOut)
                                         nullptr,
                                         &err);
     if (!jdoc) {
-        docOut->error = zh("JSON 解析失败（偏移 %1：%2），已回退为原始文本")
+        docOut->error = i18n::tr("JSON 解析失败（偏移 %1：%2），已回退为原始文本")
                             .arg(static_cast<qint64>(err.pos))
                             .arg(QString::fromUtf8(err.msg ? err.msg : "syntax error"));
         return false;
@@ -312,7 +309,7 @@ bool parseJsonDocument(const QString& input, Document* docOut)
     if (!convOk || (root.kind != Node::Object && root.kind != Node::Array)) {
         docOut->error = !convErr.isEmpty()
             ? convErr
-            : zh("JSON 根节点必须是对象或数组，已回退为原始文本");
+            : i18n::tr("JSON 根节点必须是对象或数组，已回退为原始文本");
         return false;
     }
     dedupObjectEntries(&root);
@@ -340,7 +337,7 @@ bool parseXmlDocument(const QString& input, Document* docOut)
     docOut->xmlVersion.clear();
     docOut->xmlStandalone = false;
     if (input.size() > kMaxSemanticInputChars) {
-        docOut->error = zh("文件超过 16 MiB，已回退为原始文本比较");
+        docOut->error = i18n::tr("文件超过 16 MiB，已回退为原始文本比较");
         return false;
     }
 
@@ -377,7 +374,7 @@ bool parseXmlDocument(const QString& input, Document* docOut)
         case QXmlStreamReader::StartElement: {
             ++depth;
             if (depth > kMaxSemanticDepth) {
-                docOut->error = zh("XML 嵌套层级过深，已回退为原始文本");
+                docOut->error = i18n::tr("XML 嵌套层级过深，已回退为原始文本");
                 return false;
             }
             Node elem;
@@ -492,7 +489,7 @@ bool parseXmlDocument(const QString& input, Document* docOut)
         }
     }
     if (reader.hasError()) {
-        docOut->error = zh("XML 解析失败（第 %1 行第 %2 列），已回退为原始文本")
+        docOut->error = i18n::tr("XML 解析失败（第 %1 行第 %2 列），已回退为原始文本")
                             .arg(reader.lineNumber())
                             .arg(reader.columnNumber());
         return false;
@@ -517,7 +514,7 @@ bool serializeXmlDocument(const Document& doc, QString* out, QString* error)
         for (const Node& child : doc.root.children) {
             if (!writeXmlNode(child, &writer, 0, error)) return false;
             if (out->size() > kMaxSemanticOutputChars) {
-                if (error) *error = zh("XML 展开体积超过上限，已回退为原始文本");
+                if (error) *error = i18n::tr("XML 展开体积超过上限，已回退为原始文本");
                 return false;
             }
         }
@@ -528,7 +525,7 @@ bool serializeXmlDocument(const Document& doc, QString* out, QString* error)
         writer.writeEndDocument();
     }
     if (writer.hasError()) {
-        if (error) *error = zh("XML 序列化失败，已取消写入。");
+        if (error) *error = i18n::tr("XML 序列化失败，已取消写入。");
         return false;
     }
     if (!out->endsWith(QLatin1Char('\n'))) out->append(QLatin1Char('\n'));
@@ -541,7 +538,7 @@ bool parseIniDocument(const QString& input, Document* docOut)
     docOut->ok = false;
     docOut->error.clear();
     if (input.size() > kMaxSemanticInputChars) {
-        docOut->error = zh("文件超过 16 MiB，已回退为原始文本比较");
+        docOut->error = i18n::tr("文件超过 16 MiB，已回退为原始文本比较");
         return false;
     }
     Node root;
@@ -597,7 +594,7 @@ bool parseIniDocument(const QString& input, Document* docOut)
         if (trimmed.startsWith(QLatin1Char('['))) {
             const int closeBracket = trimmed.indexOf(QLatin1Char(']'));
             if (closeBracket < 0) {
-                docOut->error = zh("INI 第 %1 行节标题缺少右方括号 ]，已回退为原始文本").arg(lineIdx + 1);
+                docOut->error = i18n::tr("INI 第 %1 行节标题缺少右方括号 ]，已回退为原始文本").arg(lineIdx + 1);
                 return false;
             }
             const QString trailing = stripIniInlineComment(trimmed.mid(closeBracket + 1));

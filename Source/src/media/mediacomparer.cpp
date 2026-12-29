@@ -18,6 +18,7 @@
 #include "vorbisfile.h"
 #include "wavfile.h"
 #include "xiphcomment.h"
+#include "i18n.h"
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -31,6 +32,7 @@
 #include <QVector>
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 
 namespace mediacompare {
@@ -48,7 +50,7 @@ void extractId3v2Frames(TagLib::ID3v2::Tag* tag,
     if (!tag) return;
     if (const auto* hdr = tag->header()) {
         metadata->fields.insert(QStringLiteral("ID3v2/Version"),
-                                text("2.%1.%2").arg(hdr->majorVersion()).arg(hdr->revisionNumber()));
+                                i18n::tr("2.%1.%2").arg(hdr->majorVersion()).arg(hdr->revisionNumber()));
         metadata->metadataBytesRead += qMin<qint64>(
             static_cast<qint64>(hdr->completeTagSize()), kMaximumMetadataBytes);
     }
@@ -117,10 +119,10 @@ void parseMp3AudioStream(QFile* file,
 {
     if (audioEnd <= audioStart) return;
     const qint64 audioLen = audioEnd - audioStart;
-    metadata->fields.insert(text("MP3/音频流大小"), QString::number(audioLen));
+    metadata->fields.insert(i18n::tr("MP3/音频流大小"), QString::number(audioLen));
     const QString sum = computeSampledStreamChecksum(file, audioStart, audioLen, metadata);
     if (!sum.isEmpty()) {
-        metadata->fields.insert(text("MP3/音频流校验"), sum);
+        metadata->fields.insert(i18n::tr("MP3/音频流校验"), sum);
     }
 
     if (!file->seek(audioStart)) return;
@@ -162,15 +164,62 @@ void parseMp3AudioStream(QFile* file,
             : (verBits == 2 ? QStringLiteral("MPEG-2") : QStringLiteral("MPEG-2.5"));
         const QString layerStr = layerBits == 1 ? QStringLiteral("Layer III")
             : (layerBits == 2 ? QStringLiteral("Layer II") : QStringLiteral("Layer I"));
-        const QString chStr = chMode == 3 ? text("单声道 (1)") : text("立体声 (2)");
-        metadata->fields.insert(text("MP3/编码"), verStr + QLatin1Char(' ') + layerStr);
-        metadata->fields.insert(text("MP3/采样率"), QStringLiteral("%1 Hz").arg(sr));
-        metadata->fields.insert(text("MP3/声道"), chStr);
-        metadata->fields.insert(text("MP3/码率"), QStringLiteral("%1 kbps").arg(bitrateKbps));
-        const quint64 durMs = static_cast<quint64>(
-            (static_cast<double>(audioLen) * 8.0) / static_cast<double>(bitrateKbps));
-        if (durMs > 0) {
-            metadata->fields.insert(text("MP3/时长"), formatDurationMs(durMs));
+        const QString chStr = chMode == 3 ? i18n::tr("单声道 (1)") : i18n::tr("立体声 (2)");
+        metadata->fields.insert(i18n::tr("MP3/编码"), verStr + QLatin1Char(' ') + layerStr);
+        metadata->fields.insert(i18n::tr("MP3/采样率"), QStringLiteral("%1 Hz").arg(sr));
+        metadata->fields.insert(i18n::tr("MP3/声道"), chStr);
+
+        const int samplesPerFrame = (layerBits == 3) ? 384 : ((layerBits == 2 || verBits == 3) ? 1152 : 576);
+        const int xingOff = (verBits == 3) ? (chMode == 3 ? 21 : 36) : (chMode == 3 ? 13 : 21);
+        quint32 vbrFrames = 0;
+        quint32 vbrBytes = 0;
+        bool isVbrHeader = false;
+        if (i + xingOff + 8 <= probe.size()) {
+            const char* tagPtr = probe.constData() + i + xingOff;
+            const bool isXing = (std::memcmp(tagPtr, "Xing", 4) == 0);
+            const bool isInfo = (std::memcmp(tagPtr, "Info", 4) == 0);
+            if (isXing || isInfo) {
+                const quint32 flags = readBigEndian32(tagPtr + 4);
+                int cursor = i + xingOff + 8;
+                if ((flags & 0x0001u) && cursor + 4 <= probe.size()) {
+                    vbrFrames = readBigEndian32(probe.constData() + cursor);
+                    cursor += 4;
+                }
+                if ((flags & 0x0002u) && cursor + 4 <= probe.size()) {
+                    vbrBytes = readBigEndian32(probe.constData() + cursor);
+                }
+                isVbrHeader = isXing;
+            }
+        }
+        if (vbrFrames == 0 && i + 36 + 18 <= probe.size()
+            && std::memcmp(probe.constData() + i + 36, "VBRI", 4) == 0) {
+            vbrBytes = readBigEndian32(probe.constData() + i + 36 + 10);
+            vbrFrames = readBigEndian32(probe.constData() + i + 36 + 14);
+            isVbrHeader = true;
+        }
+
+        if (vbrFrames > 0) {
+            const quint64 durMs = static_cast<quint64>(
+                (static_cast<double>(vbrFrames) * static_cast<double>(samplesPerFrame) * 1000.0)
+                / static_cast<double>(sr));
+            const quint64 effectiveBytes = vbrBytes > 0 ? static_cast<quint64>(vbrBytes)
+                                                        : static_cast<quint64>(audioLen);
+            const int avgKbps = durMs > 0
+                ? qMax(1, qRound((static_cast<double>(effectiveBytes) * 8.0) / static_cast<double>(durMs)))
+                : bitrateKbps;
+            metadata->fields.insert(i18n::tr("MP3/码率"),
+                                    isVbrHeader ? QStringLiteral("%1 kbps (VBR)").arg(avgKbps)
+                                                : QStringLiteral("%1 kbps").arg(avgKbps));
+            if (durMs > 0) {
+                metadata->fields.insert(i18n::tr("MP3/时长"), formatDurationMs(durMs));
+            }
+        } else {
+            metadata->fields.insert(i18n::tr("MP3/码率"), QStringLiteral("%1 kbps").arg(bitrateKbps));
+            const quint64 durMs = static_cast<quint64>(
+                (static_cast<double>(audioLen) * 8.0) / static_cast<double>(bitrateKbps));
+            if (durMs > 0) {
+                metadata->fields.insert(i18n::tr("MP3/时长"), formatDurationMs(durMs));
+            }
         }
         break;
     }
@@ -209,31 +258,31 @@ bool parseMp3(QFile* file,
 
     if (header.left(3) == QByteArray("ID3", 3)) {
         if (header.size() < 10) {
-            *error = text("ID3v2 标签头被截断。");
+            *error = i18n::tr("ID3v2 标签头被截断。");
             return false;
         }
         const int majorVersion = static_cast<unsigned char>(header.at(3));
         if (majorVersion < 2 || majorVersion > 4) {
-            *error = text("不支持的 ID3v2 版本：%1。").arg(majorVersion);
+            *error = i18n::tr("不支持的 ID3v2 版本：%1。").arg(majorVersion);
             return false;
         }
         quint32 tagSize = 0;
         if (!readSynchsafe32(header.constData() + 6, &tagSize)) {
-            *error = text("ID3v2 标签大小无效。");
+            *error = i18n::tr("ID3v2 标签大小无效。");
             return false;
         }
         if (tagSize > static_cast<quint32>(kMaximumMetadataBytes - 10)) {
-            *error = text("ID3v2 元数据超过 64 MiB 安全上限。");
+            *error = i18n::tr("ID3v2 元数据超过 64 MiB 安全上限。");
             return false;
         }
         if (static_cast<qint64>(10ll + tagSize) > metadata->fileSize) {
-            *error = text("ID3v2 标签被截断。");
+            *error = i18n::tr("ID3v2 标签被截断。");
             return false;
         }
         audioStart = 10ll + static_cast<qint64>(tagSize);
     }
 
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (stream.isOpen()) {
         TagLib::MPEG::File mp3(&stream, false);
@@ -256,15 +305,15 @@ bool parseMp3(QFile* file,
 
 bool parseFlacTagLib(mediacompare::MediaMetadata* metadata, QString* error)
 {
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (!stream.isOpen()) {
-        *error = text("无法打开 FLAC 文件。");
+        *error = i18n::tr("无法打开 FLAC 文件。");
         return false;
     }
     TagLib::FLAC::File flac(&stream, true);
     if (!flac.isValid()) {
-        *error = text("FLAC 文件头无效或被截断。");
+        *error = i18n::tr("FLAC 文件头无效或被截断。");
         return false;
     }
 
@@ -337,7 +386,7 @@ bool parseGenericTagLib(mediacompare::MediaMetadata* metadata, QString* error)
         return false;
     }
 
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (!stream.isOpen()) return false;
 
@@ -410,13 +459,13 @@ bool readMetadata(const QString& path,
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        *error = text("无法打开媒体文件：") + file.errorString();
+        *error = i18n::tr("无法打开媒体文件：") + file.errorString();
         return false;
     }
     metadata->path = path;
     metadata->fileSize = file.size();
     if (metadata->fileSize < 0) {
-        *error = text("无法读取媒体文件大小。");
+        *error = i18n::tr("无法读取媒体文件大小。");
         return false;
     }
     if (shouldCancel && shouldCancel()) {
@@ -453,7 +502,7 @@ bool readMetadata(const QString& path,
     if (parseGenericTagLib(metadata, error)) {
         return true;
     }
-    *error = text("不支持的媒体格式；当前支持 MP3、FLAC、WAV/RF64、Ogg Vorbis/Opus、MP4/M4A/MOV、MKV、WMA/ASF、AIFF、APE 与 WavPack。");
+    *error = i18n::tr("不支持的媒体格式；当前支持 MP3、FLAC、WAV/RF64、Ogg Vorbis/Opus、MP4/M4A/MOV、MKV、WMA/ASF、AIFF、APE 与 WavPack。");
     return false;
 }
 

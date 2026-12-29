@@ -223,6 +223,67 @@ int main(int argc, char* argv[])
     }
 #endif
 
+    // 7. Regression: refreshFolderSubset must preserve aligned overrides (rightRelativePath)
+    //    and Flatten-mode (ignoreFolderStructure) pairs when running Compare Selected Contents.
+    {
+        const QString alLeft = dir.filePath(QStringLiteral("align_left"));
+        const QString alRight = dir.filePath(QStringLiteral("align_right"));
+        QDir().mkpath(alLeft + QStringLiteral("/subA"));
+        QDir().mkpath(alRight + QStringLiteral("/subB"));
+        failures += !require(writeFile(alLeft + QStringLiteral("/alpha.txt"), "same-bytes-123")
+                             && writeFile(alRight + QStringLiteral("/beta.txt"), "same-bytes-123")
+                             && writeFile(alLeft + QStringLiteral("/subA/leaf.txt"), "flat-left")
+                             && writeFile(alRight + QStringLiteral("/subB/leaf.txt"), "flat-right"),
+                             "align & flatten fixtures should be created");
+
+        // 7a. Aligned override row
+        foldercompare::FolderCompareOptions alOpts;
+        alOpts.compareContent = false;
+        alOpts.compareModifiedTimes = false;
+        alOpts.alignmentOverrides = {
+            foldercompare::AlignmentOverrideRule{QStringLiteral("alpha.txt"), QStringLiteral("beta.txt"), false}
+        };
+        const auto alRes = foldercompare::compareFolders(alLeft, alRight, alOpts);
+        const auto* alEntry = findEntry(alRes.entries, QStringLiteral("alpha.txt"));
+        failures += !require(alRes.ok && alEntry != nullptr && alEntry->rightRelativePath == QStringLiteral("beta.txt"),
+                             "initial aligned compare should pair alpha.txt with beta.txt");
+
+        foldercompare::FolderCompareOptions contentOpts = alOpts;
+        contentOpts.compareContent = true;
+        foldercompare::IncrementalRefreshRequest alReq;
+        alReq.relativeFilePaths = {QStringLiteral("alpha.txt")};
+        const auto alInc = foldercompare::refreshFolderSubset(alLeft, alRight, alRes.entries, alReq, contentOpts);
+        const auto* alUpdated = findEntry(alInc.mergedEntries, QStringLiteral("alpha.txt"));
+        failures += !require(alInc.ok && alUpdated != nullptr
+                                 && alUpdated->rightRelativePath == QStringLiteral("beta.txt")
+                                 && alUpdated->status == foldercompare::Equal,
+                             "refreshFolderSubset must preserve aligned row rightRelativePath and evaluate content");
+
+        // 7b. Flatten mode (ignoreFolderStructure)
+        foldercompare::FolderCompareOptions flatOpts;
+        flatOpts.ignoreFolderStructure = true;
+        flatOpts.compareContent = false;
+        flatOpts.compareModifiedTimes = false;
+        const auto flatRes = foldercompare::compareFolders(alLeft, alRight, flatOpts);
+        const auto* flatEntry = findEntry(flatRes.entries, QStringLiteral("subA/leaf.txt"));
+        failures += !require(flatRes.ok && flatEntry != nullptr
+                                 && flatEntry->rightRelativePath == QStringLiteral("subB/leaf.txt")
+                                 && !flatEntry->leftPath.isEmpty() && !flatEntry->rightPath.isEmpty(),
+                             "initial flattened compare should pair subA/leaf.txt with subB/leaf.txt");
+
+        foldercompare::FolderCompareOptions flatContentOpts = flatOpts;
+        flatContentOpts.compareContent = true;
+        foldercompare::IncrementalRefreshRequest flatReq;
+        flatReq.relativeFilePaths = {QStringLiteral("subA/leaf.txt")};
+        const auto flatInc = foldercompare::refreshFolderSubset(
+            alLeft, alRight, flatRes.entries, flatReq, flatContentOpts);
+        const auto* flatUpdated = findEntry(flatInc.mergedEntries, QStringLiteral("subA/leaf.txt"));
+        failures += !require(flatInc.ok && flatUpdated != nullptr
+                                 && flatUpdated->rightRelativePath == QStringLiteral("subB/leaf.txt")
+                                 && flatUpdated->status == foldercompare::Different,
+                             "refreshFolderSubset must preserve Flatten-mode pair and detect content difference");
+    }
+
     if (failures == 0) {
         std::cout << "All folder incremental refresh, cascade report, and patch tests passed" << std::endl;
     }
