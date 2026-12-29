@@ -84,7 +84,7 @@ QWidget* CompareWindow::focusedOrPrimaryWorkflowPage() const
 
 void CompareWindow::printActivePage(bool exportPdf)
 {
-    QWidget* current = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+    QWidget* current = focusedOrPrimaryWorkflowPage();
     if (!current || current == workbenchPage_) return;
     if (auto* wf = workflowContract(current); wf && wf->supportsPrint()) {
         exportPdf ? wf->promptWorkflowExportPdf() : wf->printWorkflowPreview();

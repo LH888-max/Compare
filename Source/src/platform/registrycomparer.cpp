@@ -224,6 +224,12 @@ bool parseValue(const QString& source,
             *data = hexData;
             return true;
         }
+        if (code == 0x1u) {
+            *type = QStringLiteral("REG_SZ");
+            QString decoded;
+            *data = decodeUtf16LeHexString(hexData, &decoded, false) ? decoded : hexData;
+            return true;
+        }
         if (code == 0x2u) {
             *type = QStringLiteral("REG_EXPAND_SZ");
             QString decoded;

@@ -266,7 +266,7 @@ bool parseWave(QFile* file,
     const bool rf64 = header.left(4) == QByteArray("RF64", 4);
     if (!rf64) {
         ensureLegacyRiffInfoHandler();
-        const std::wstring wpath = metadata->path.toStdWString();
+        const std::wstring wpath = toWin32LongPath(metadata->path);
         TagLib::FileStream stream(wpath.c_str(), true);
         if (stream.isOpen()) {
             TagLib::RIFF::WAV::File wav(&stream, true);
@@ -411,7 +411,7 @@ bool parseOgg(QFile* file,
         finalizeValues(values, &metadata->fields);
         metadata->metadataBytesRead = qMin(metaBytes, metadata->fileSize);
     };
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     {
         TagLib::FileStream stream(wpath.c_str(), true);
         if (stream.isOpen()) {

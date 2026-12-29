@@ -18,6 +18,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QShortcut>
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
@@ -1185,6 +1186,25 @@ int main(int argc, char* argv[])
             const QByteArray gmBytes = gmCheck.open(QIODevice::ReadOnly) ? gmCheck.readAll() : QByteArray();
             failures += !require(gmBytes == QByteArray("a-left\nb\nc-right\n"),
                                  "saved git mergetool output must contain cleanly merged content");
+
+            // 11. v9.0.0 Bug 6b regression: no Alt+Shift+R conflict, Alt+Shift+V bound, no dead "save" custom shortcut ID
+            bool hasConflictAltShiftR = false;
+            bool hasAltShiftV = false;
+            const auto shortcuts = gmDlg.findChildren<QShortcut*>();
+            for (const QShortcut* sc : shortcuts) {
+                if (sc->key() == QKeySequence(QStringLiteral("Alt+Shift+R"))) hasConflictAltShiftR = true;
+                if (sc->key() == QKeySequence(QStringLiteral("Alt+Shift+V"))) hasAltShiftV = true;
+            }
+            bool hasDeadSaveId = false;
+            bool hasCtrlS = false;
+            for (const QAction* act : gmDlg.actions()) {
+                if (act->property("bfcCustomShortcutId").toString() == QLatin1String("save")) hasDeadSaveId = true;
+                if (act->shortcut() == QKeySequence::Save) hasCtrlS = true;
+            }
+            auto* bothRightBtn = gmDlg.findChild<QPushButton*>(QStringLiteral("useBothRightFirstConflictButton"));
+            failures += !require(!hasConflictAltShiftR && hasAltShiftV && !hasDeadSaveId && hasCtrlS
+                                     && bothRightBtn && bothRightBtn->toolTip().contains(QStringLiteral("Alt+Shift+V")),
+                                 "TextMergePage must use Alt+Shift+V (no Alt+Shift+R conflict) and keep Ctrl+S without dead 'save' ID");
             gmDlg.hide();
         }
     }

@@ -782,6 +782,52 @@ int main(int argc, char* argv[])
                                  && gbkWavRes.left.fields.value(QStringLiteral("WAV/INFO/INAM"))
                                         == QString::fromUtf8("测试歌曲"),
                              "TagLib WAV LIST/INFO custom StringHandler must decode GBK Chinese cleanly");
+
+        // 5. v9.0.0 Bug 9 regression: VBR MP3 Xing & VBRI header parsing + \\?\ long-path TagLib access
+        const auto buildVbrMp3 = [](const char* vbrTag, quint32 frameCount, quint32 byteCount) -> QByteArray {
+            // MPEG-1 Layer III, 32 kbps (brIdx=1), 44100 Hz (srIdx=0), Stereo (chMode=0) -> frameLen = 104 bytes
+            QByteArray frame1(104, '\0');
+            frame1[0] = static_cast<char>(0xFF);
+            frame1[1] = static_cast<char>(0xFB); // MPEG-1, Layer III, no CRC
+            frame1[2] = static_cast<char>(0x10); // 32 kbps, 44100 Hz, no pad
+            frame1[3] = static_cast<char>(0x00); // Stereo
+            auto writeBe32 = [&](int off, quint32 v) {
+                frame1[off] = static_cast<char>((v >> 24) & 0xFF);
+                frame1[off + 1] = static_cast<char>((v >> 16) & 0xFF);
+                frame1[off + 2] = static_cast<char>((v >> 8) & 0xFF);
+                frame1[off + 3] = static_cast<char>(v & 0xFF);
+            };
+            if (std::strcmp(vbrTag, "Xing") == 0) {
+                frame1.replace(36, 4, "Xing");
+                writeBe32(40, 0x00000003u); // FRAMES | BYTES
+                writeBe32(44, frameCount);
+                writeBe32(48, byteCount);
+            } else {
+                frame1.replace(36, 4, "VBRI");
+                writeBe32(36 + 10, byteCount);
+                writeBe32(36 + 14, frameCount);
+            }
+            // Append a second valid sync header so frameLen validation passes
+            QByteArray frame2(104, '\0');
+            frame2[0] = static_cast<char>(0xFF);
+            frame2[1] = static_cast<char>(0xFB);
+            frame2[2] = static_cast<char>(0x10);
+            frame2[3] = static_cast<char>(0x00);
+            return frame1 + frame2;
+        };
+        const QString xingPath = directory.filePath(QStringLiteral("vbr_xing.mp3"));
+        const QString vbriPath = directory.filePath(QStringLiteral("vbr_vbri.mp3"));
+        // 1000 frames * 1152 / 44100 = 26.122s -> 00:26; 653060 bytes * 8 / 26122ms = 200 kbps (VBR)
+        failures += !require(writeFile(xingPath, buildVbrMp3("Xing", 1000u, 653060u))
+                                 && writeFile(vbriPath, buildVbrMp3("VBRI", 1000u, 653060u)),
+                             "VBR Xing/VBRI MP3 fixtures should be written");
+        const auto vbrRes = mediacompare::compareMediaTags(xingPath, vbriPath);
+        failures += !require(vbrRes.ok
+                                 && vbrRes.left.fields.value(QString::fromUtf8("MP3/码率")) == QStringLiteral("200 kbps (VBR)")
+                                 && vbrRes.left.fields.value(QString::fromUtf8("MP3/时长")) == QStringLiteral("00:26.122")
+                                 && vbrRes.right.fields.value(QString::fromUtf8("MP3/码率")) == QStringLiteral("200 kbps (VBR)")
+                                 && vbrRes.right.fields.value(QString::fromUtf8("MP3/时长")) == QStringLiteral("00:26.122"),
+                             "VBR MP3 Xing and VBRI headers must compute accurate average VBR bitrate and duration");
     }
 
     if (failures == 0) {

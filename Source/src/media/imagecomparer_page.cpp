@@ -384,8 +384,11 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     };
     QImage fullA;
     QImage fullB;
-    if ((decodeOnceA || decodeOnceB) && QImageReader::allocationLimit() > 0 && QImageReader::allocationLimit() < 512) {
-        QImageReader::setAllocationLimit(512);
+    if (QImageReader::allocationLimit() > 0) {
+        const int desiredLimitMiB = (!decodeOnceA || !decodeOnceB) ? 1024 : 512;
+        if (QImageReader::allocationLimit() < desiredLimitMiB) {
+            QImageReader::setAllocationLimit(desiredLimitMiB);
+        }
     }
     if (decodeOnceA && hasPageA && result.widthA > 0 && result.heightA > 0) {
         if (shouldCancel && shouldCancel()) {
@@ -448,7 +451,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     QImage streamPreviewA;
     QImage streamPreviewB;
     if (!decodeOnceA) {
-        if (hasPageA && transA == QImageIOHandler::TransformationNone
+        if (hasPageA
             && stripReaderA.open(pathA, pageIndex)
             && stripReaderA.width() == result.widthA
             && stripReaderA.height() == result.heightA) {
@@ -459,7 +462,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         }
     }
     if (!decodeOnceB) {
-        if (hasPageB && transB == QImageIOHandler::TransformationNone
+        if (hasPageB
             && stripReaderB.open(pathB, pageIndex)
             && stripReaderB.width() == result.widthB
             && stripReaderB.height() == result.heightB) {

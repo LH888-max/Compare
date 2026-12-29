@@ -357,6 +357,62 @@ int main(int argc, char* argv[])
         failures += !require(foldersync::recommendedAction(linkEntry) == foldersync::NoAction
                              && foldersync::recommendedAction(symEntry) == foldersync::NoAction,
                              "sync must never recommend copying or overwriting symlink/junction entries");
+
+        // v9.0.0 Bug 8 regression: persisted prev.crc32 must detect same-size/same-mtime edits in bidirectional sync
+        const QString crcLeft = directory.filePath(QStringLiteral("crc_left"));
+        const QString crcRight = directory.filePath(QStringLiteral("crc_right"));
+        QDir().mkpath(crcLeft);
+        QDir().mkpath(crcRight);
+        const QString bothPathL = crcLeft + QStringLiteral("/both_same_size.txt");
+        const QString bothPathR = crcRight + QStringLiteral("/both_same_size.txt");
+        const QString delModPathL = crcLeft + QStringLiteral("/del_vs_same_size_mod.txt");
+        const QString delModPathR = crcRight + QStringLiteral("/del_vs_same_size_mod.txt");
+        const QString oneSidePathL = crcLeft + QStringLiteral("/one_side_same_size.txt");
+        const QString oneSidePathR = crcRight + QStringLiteral("/one_side_same_size.txt");
+        failures += !require(writeFile(bothPathL, "AAAA") && writeFile(bothPathR, "AAAA")
+                             && writeFile(delModPathL, "BBBB") && writeFile(delModPathR, "BBBB")
+                             && writeFile(oneSidePathL, "1111") && writeFile(oneSidePathR, "1111"),
+                             "CRC conflict fixtures should be created");
+        const auto crcInitCmp = foldercompare::compareFolders(crcLeft, crcRight);
+        const foldersync::SyncState crcState = foldersync::captureSyncState(
+            crcInitCmp.entries, crcLeft, crcRight, true);
+        const auto setMtime = [](const QString& p, qint64 ms) {
+            QFile f(p);
+            if (f.open(QIODevice::ReadWrite)) {
+                f.setFileTime(QDateTime::fromMSecsSinceEpoch(ms), QFileDevice::FileModificationTime);
+            }
+        };
+        const qint64 origBothMs = crcState.entries.value(QStringLiteral("both_same_size.txt")).leftModifiedMs;
+        const qint64 origDelMs = crcState.entries.value(QStringLiteral("del_vs_same_size_mod.txt")).rightModifiedMs;
+        const qint64 origOneMs = crcState.entries.value(QStringLiteral("one_side_same_size.txt")).leftModifiedMs;
+
+        // Modify with SAME size and restore ORIGINAL mtime so only prev.crc32 can detect the change
+        writeFile(bothPathL, "XXXX"); setMtime(bothPathL, origBothMs);
+        writeFile(bothPathR, "YYYY"); setMtime(bothPathR, origBothMs);
+        QFile::remove(delModPathL);
+        writeFile(delModPathR, "ZZZZ"); setMtime(delModPathR, origDelMs);
+        writeFile(oneSidePathL, "2222"); setMtime(oneSidePathL, origOneMs);
+
+        foldercompare::FolderCompareOptions crcCmpOpts;
+        crcCmpOpts.compareContent = true;
+        const auto crcNextCmp = foldercompare::compareFolders(crcLeft, crcRight, crcCmpOpts);
+        const foldersync::OperationPlan crcPlan = foldersync::buildOperationPlan(
+            crcNextCmp.entries, crcLeft, crcRight, foldersync::UpdateBoth,
+            2000, {}, true, false, &crcState, false);
+        bool bothCrcConflict = false;
+        bool delModCrcConflict = false;
+        bool oneSideCrcCopy = false;
+        for (const auto& item : crcPlan.items) {
+            if (item.relativePath == QStringLiteral("both_same_size.txt")) {
+                bothCrcConflict = (item.effectiveAction == foldersync::Conflict);
+            } else if (item.relativePath == QStringLiteral("del_vs_same_size_mod.txt")) {
+                delModCrcConflict = (item.effectiveAction == foldersync::Conflict);
+            } else if (item.relativePath == QStringLiteral("one_side_same_size.txt")) {
+                oneSideCrcCopy = (item.effectiveAction == foldersync::CopyLeftToRight);
+            }
+        }
+        failures += !require(bothCrcConflict && delModCrcConflict && oneSideCrcCopy,
+                             "bidirectional sync must use persisted prev.crc32 to flag same-size/same-mtime conflicts and single-side edits");
     }
 
     if (failures == 0) {

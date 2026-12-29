@@ -450,7 +450,7 @@ void TextMergeVisualController::showOutputContextMenu(
         }
         menu->addAction(trUtf8("采用右侧 (Alt+R)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseRight); });
         menu->addAction(trUtf8("采用两侧：先左后右 (Alt+Shift+B)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBoth); });
-        menu->addAction(trUtf8("采用两侧：先右后左 (Alt+Shift+R)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBothRightFirst); });
+        menu->addAction(trUtf8("采用两侧：先右后左 (Alt+Shift+V)"), parent, [onChoice]() { onChoice(MergeConflictChoice::UseBothRightFirst); });
         menu->addSeparator();
     }
     menu->addAction(trUtf8("查找 (Ctrl+F)"), parent, [this]() { openFindBar(false); });

@@ -31,6 +31,7 @@
 #include <QVector>
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 
 namespace mediacompare {
@@ -166,11 +167,58 @@ void parseMp3AudioStream(QFile* file,
         metadata->fields.insert(text("MP3/编码"), verStr + QLatin1Char(' ') + layerStr);
         metadata->fields.insert(text("MP3/采样率"), QStringLiteral("%1 Hz").arg(sr));
         metadata->fields.insert(text("MP3/声道"), chStr);
-        metadata->fields.insert(text("MP3/码率"), QStringLiteral("%1 kbps").arg(bitrateKbps));
-        const quint64 durMs = static_cast<quint64>(
-            (static_cast<double>(audioLen) * 8.0) / static_cast<double>(bitrateKbps));
-        if (durMs > 0) {
-            metadata->fields.insert(text("MP3/时长"), formatDurationMs(durMs));
+
+        const int samplesPerFrame = (layerBits == 3) ? 384 : ((layerBits == 2 || verBits == 3) ? 1152 : 576);
+        const int xingOff = (verBits == 3) ? (chMode == 3 ? 21 : 36) : (chMode == 3 ? 13 : 21);
+        quint32 vbrFrames = 0;
+        quint32 vbrBytes = 0;
+        bool isVbrHeader = false;
+        if (i + xingOff + 8 <= probe.size()) {
+            const char* tagPtr = probe.constData() + i + xingOff;
+            const bool isXing = (std::memcmp(tagPtr, "Xing", 4) == 0);
+            const bool isInfo = (std::memcmp(tagPtr, "Info", 4) == 0);
+            if (isXing || isInfo) {
+                const quint32 flags = readBigEndian32(tagPtr + 4);
+                int cursor = i + xingOff + 8;
+                if ((flags & 0x0001u) && cursor + 4 <= probe.size()) {
+                    vbrFrames = readBigEndian32(probe.constData() + cursor);
+                    cursor += 4;
+                }
+                if ((flags & 0x0002u) && cursor + 4 <= probe.size()) {
+                    vbrBytes = readBigEndian32(probe.constData() + cursor);
+                }
+                isVbrHeader = isXing;
+            }
+        }
+        if (vbrFrames == 0 && i + 36 + 18 <= probe.size()
+            && std::memcmp(probe.constData() + i + 36, "VBRI", 4) == 0) {
+            vbrBytes = readBigEndian32(probe.constData() + i + 36 + 10);
+            vbrFrames = readBigEndian32(probe.constData() + i + 36 + 14);
+            isVbrHeader = true;
+        }
+
+        if (vbrFrames > 0) {
+            const quint64 durMs = static_cast<quint64>(
+                (static_cast<double>(vbrFrames) * static_cast<double>(samplesPerFrame) * 1000.0)
+                / static_cast<double>(sr));
+            const quint64 effectiveBytes = vbrBytes > 0 ? static_cast<quint64>(vbrBytes)
+                                                        : static_cast<quint64>(audioLen);
+            const int avgKbps = durMs > 0
+                ? qMax(1, qRound((static_cast<double>(effectiveBytes) * 8.0) / static_cast<double>(durMs)))
+                : bitrateKbps;
+            metadata->fields.insert(text("MP3/码率"),
+                                    isVbrHeader ? QStringLiteral("%1 kbps (VBR)").arg(avgKbps)
+                                                : QStringLiteral("%1 kbps").arg(avgKbps));
+            if (durMs > 0) {
+                metadata->fields.insert(text("MP3/时长"), formatDurationMs(durMs));
+            }
+        } else {
+            metadata->fields.insert(text("MP3/码率"), QStringLiteral("%1 kbps").arg(bitrateKbps));
+            const quint64 durMs = static_cast<quint64>(
+                (static_cast<double>(audioLen) * 8.0) / static_cast<double>(bitrateKbps));
+            if (durMs > 0) {
+                metadata->fields.insert(text("MP3/时长"), formatDurationMs(durMs));
+            }
         }
         break;
     }
@@ -233,7 +281,7 @@ bool parseMp3(QFile* file,
         audioStart = 10ll + static_cast<qint64>(tagSize);
     }
 
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (stream.isOpen()) {
         TagLib::MPEG::File mp3(&stream, false);
@@ -256,7 +304,7 @@ bool parseMp3(QFile* file,
 
 bool parseFlacTagLib(mediacompare::MediaMetadata* metadata, QString* error)
 {
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (!stream.isOpen()) {
         *error = text("无法打开 FLAC 文件。");
@@ -337,7 +385,7 @@ bool parseGenericTagLib(mediacompare::MediaMetadata* metadata, QString* error)
         return false;
     }
 
-    const std::wstring wpath = metadata->path.toStdWString();
+    const std::wstring wpath = toWin32LongPath(metadata->path);
     TagLib::FileStream stream(wpath.c_str(), true);
     if (!stream.isOpen()) return false;
 

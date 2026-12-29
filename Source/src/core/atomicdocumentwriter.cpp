@@ -174,11 +174,16 @@ bool captureSnapshot(const QString& path,
 
     textcodec::Encoding encoding = textcodec::Encoding::Utf8;
     bool hasBom = false;
+    bool isWin1252Fallback = false;
     const bool isPrefix = static_cast<quint64>(sample.size()) < static_cast<quint64>(info.size());
-    textcodec::detectEncoding(sample, &encoding, &hasBom, isPrefix);
+    if (!textcodec::detectFileEncoding(path, &encoding, &hasBom, &isWin1252Fallback)) {
+        if (!isWin1252Fallback) {
+            textcodec::detectEncoding(sample, &encoding, &hasBom, isPrefix);
+        }
+    }
 
     QString decodedSample;
-    if (!textcodec::decodeBytes(sample, &decodedSample)) {
+    if (!textcodec::decodeBytesWithEncoding(sample, encoding, &decodedSample)) {
         decodedSample = textcodec::decodePreview(sample, isPrefix);
     }
     QByteArray lineEnding = textcodec::detectLineEnding(decodedSample);
@@ -359,12 +364,6 @@ bool writeTextDocument(const QString& path,
                        FileSnapshot* updatedSnapshot,
                        QString* error)
 {
-    if (expectedSnapshot && expectedSnapshot->valid) {
-        if (!verifySnapshotUnchanged(*expectedSnapshot, error)) {
-            return false;
-        }
-    }
-
     textcodec::Encoding encoding = textcodec::Encoding::Utf8;
     bool hasBom = false;
     QByteArray lineEnding = QByteArrayLiteral("\n");
@@ -387,21 +386,15 @@ bool writeTextDocument(const QString& path,
     }
 
     const QByteArray encoded = textcodec::encodeText(text, encoding, hasBom, lineEnding);
-    if (!writeBytes(path, encoded, error)) {
+    FileSnapshot refreshed;
+    if (!writeBytes(path, encoded, expectedSnapshot, updatedSnapshot ? &refreshed : nullptr, error)) {
         return false;
     }
 
     if (updatedSnapshot) {
-        const QFileInfo info(path);
-        FileSnapshot refreshed;
-        refreshed.path = info.absoluteFilePath();
-        refreshed.sha256 = QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
-        refreshed.size = encoded.size();
-        refreshed.modified = info.lastModified();
         refreshed.encoding = encoding;
         refreshed.hasBom = hasBom;
         refreshed.lineEnding = lineEnding;
-        refreshed.valid = true;
         *updatedSnapshot = refreshed;
     }
     return true;

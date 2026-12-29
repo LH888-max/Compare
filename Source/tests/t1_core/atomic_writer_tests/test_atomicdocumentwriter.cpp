@@ -208,6 +208,54 @@ int main(int argc, char* argv[])
                 "readBoundedFile exceeding cap by 1 byte must fail with error");
     }
 
+    // 6. v9.0.0 Bug 10 regression: >64 KiB pure ASCII prefix followed by GB18030 multibyte must NOT misdetect as UTF-8,
+    // and writeTextDocument must enforce snapshot tamper guard through writeBytes
+    {
+        const QString deepGbPath = temp.filePath(QStringLiteral("deep_ascii_then_gb18030.txt"));
+        QString deepText;
+        deepText.reserve(72 * 1024);
+        for (int i = 0; i < 1100; ++i) {
+            deepText += QStringLiteral("ascii_header_line_0123456789_0123456789_0123456789_0123456789\r\n");
+        }
+        deepText += QString::fromUtf8("超过64KB后的GB18030中文内容\r\n");
+        const QByteArray deepRaw = textcodec::encodeText(
+            deepText, textcodec::Encoding::Gb18030, false, QByteArray("\r\n"));
+        require(deepRaw.size() > 65536, "deep GB18030 fixture must exceed 64 KiB");
+        require(writeRawBytes(deepGbPath, deepRaw), "write deep GB18030 fixture");
+
+        atomicwriter::FileSnapshot deepSnap;
+        QString err;
+        require(atomicwriter::captureSnapshot(deepGbPath, &deepSnap, &err)
+                    && deepSnap.valid
+                    && deepSnap.encoding == textcodec::Encoding::Gb18030
+                    && !deepSnap.hasBom
+                    && deepSnap.lineEnding == QByteArray("\r\n"),
+                "captureSnapshot must scan past 64 KiB ASCII prefix and detect GB18030 + CRLF");
+
+        // External tamper must block writeTextDocument cleanly
+        const QByteArray tampered("EXTERNAL_TAMPER\r\n");
+        require(writeRawBytes(deepGbPath, tampered), "simulate external tamper");
+        err.clear();
+        require(!atomicwriter::writeTextDocument(deepGbPath, QString::fromUtf8("试图覆盖\n"), &deepSnap, nullptr, &err)
+                    && !err.isEmpty()
+                    && readAllBytes(deepGbPath) == tampered,
+                "writeTextDocument must reject stale snapshot and preserve externally modified file");
+
+        // Restore original, recapture, and verify writeTextDocument preserves GB18030 + updates snapshot
+        require(writeRawBytes(deepGbPath, deepRaw), "restore deep GB18030 fixture");
+        require(atomicwriter::captureSnapshot(deepGbPath, &deepSnap, &err), "recapture deep GB18030 snapshot");
+        atomicwriter::FileSnapshot updatedDeep;
+        require(atomicwriter::writeTextDocument(
+                    deepGbPath, QString::fromUtf8("更新后的中文内容\n第二行\n"), &deepSnap, &updatedDeep, &err)
+                    && updatedDeep.valid
+                    && updatedDeep.encoding == textcodec::Encoding::Gb18030
+                    && updatedDeep.lineEnding == QByteArray("\r\n"),
+                "writeTextDocument must preserve detected GB18030+CRLF and refresh snapshot metadata");
+        const QByteArray savedDeep = readAllBytes(deepGbPath);
+        require(!textcodec::isValidUtf8(savedDeep) && savedDeep.contains("\r\n"),
+                "saved deep GB18030 file must remain GB18030 with CRLF");
+    }
+
     if (g_failures > 0) {
         std::cerr << "test_atomicdocumentwriter finished with " << g_failures << " failure(s)." << std::endl;
         return 1;

@@ -88,6 +88,53 @@ std::wstring toWin32ReadPath(const QString& path)
     return native.toStdWString();
 }
 
+WICBitmapTransformOptions queryWicExifTransform(IWICBitmapFrameDecode* frame)
+{
+    if (!frame) return WICBitmapTransformRotate0;
+    IWICMetadataQueryReader* rawReader = nullptr;
+    if (FAILED(frame->GetMetadataQueryReader(&rawReader)) || !rawReader) {
+        return WICBitmapTransformRotate0;
+    }
+    ComUniquePtr<IWICMetadataQueryReader> metaReader(rawReader);
+    static const wchar_t* const kQueries[] = {
+        L"/app1/ifd/{ushort=274}",
+        L"/ifd/{ushort=274}",
+        L"/xmp/tiff:Orientation",
+        L"System.Photo.Orientation"
+    };
+    USHORT orient = 1;
+    bool found = false;
+    for (const wchar_t* query : kQueries) {
+        PROPVARIANT var;
+        ::PropVariantInit(&var);
+        const HRESULT hr = metaReader->GetMetadataByName(query, &var);
+        if (SUCCEEDED(hr)) {
+            if (var.vt == VT_UI2) {
+                orient = var.uiVal;
+                found = true;
+            } else if (var.vt == VT_UI4 && var.ulVal <= 8) {
+                orient = static_cast<USHORT>(var.ulVal);
+                found = true;
+            } else if (var.vt == VT_I4 && var.lVal >= 1 && var.lVal <= 8) {
+                orient = static_cast<USHORT>(var.lVal);
+                found = true;
+            }
+        }
+        ::PropVariantClear(&var);
+        if (found) break;
+    }
+    switch (orient) {
+    case 2: return WICBitmapTransformFlipHorizontal;
+    case 3: return WICBitmapTransformRotate180;
+    case 4: return WICBitmapTransformFlipVertical;
+    case 5: return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate270 | WICBitmapTransformFlipHorizontal);
+    case 6: return WICBitmapTransformRotate90;
+    case 7: return static_cast<WICBitmapTransformOptions>(WICBitmapTransformRotate90 | WICBitmapTransformFlipHorizontal);
+    case 8: return WICBitmapTransformRotate270;
+    default: return WICBitmapTransformRotate0;
+    }
+}
+
 } // namespace
 
 struct ImageStripReader::Impl {
@@ -98,6 +145,7 @@ struct ImageStripReader::Impl {
     ComUniquePtr<IWICBitmapDecoder> decoder;
     ComUniquePtr<IWICBitmapFrameDecode> frame;
     ComUniquePtr<IWICFormatConverter> converter;
+    ComUniquePtr<IWICBitmapFlipRotator> rotator;
     IWICBitmapSource* source = nullptr;
     int width = 0;
     int height = 0;
@@ -217,6 +265,34 @@ bool ImageStripReader::open(const QString& path, int pageIndex, QString* errorOu
             return false;
         }
         state->source = state->converter.get();
+    }
+
+    const WICBitmapTransformOptions exifTransform = queryWicExifTransform(state->frame.get());
+    if (exifTransform != WICBitmapTransformRotate0) {
+        IWICBitmapFlipRotator* rawRot = nullptr;
+        hr = state->factory->CreateBitmapFlipRotator(&rawRot);
+        if (FAILED(hr) || !rawRot) {
+            if (errorOut) *errorOut = QString::fromUtf8("无法创建图像 EXIF 方向旋转器。");
+            return false;
+        }
+        state->rotator.reset(rawRot);
+        hr = state->rotator->Initialize(state->source, exifTransform);
+        if (FAILED(hr)) {
+            if (errorOut) *errorOut = QString::fromUtf8("无法应用图像 EXIF 方向校正。");
+            return false;
+        }
+        UINT rotW = 0;
+        UINT rotH = 0;
+        hr = state->rotator->GetSize(&rotW, &rotH);
+        if (FAILED(hr) || rotW == 0 || rotH == 0
+            || rotW > static_cast<UINT>((std::numeric_limits<int>::max)())
+            || rotH > static_cast<UINT>((std::numeric_limits<int>::max)())) {
+            if (errorOut) *errorOut = QString::fromUtf8("EXIF 方向校正后的图像尺寸无效。");
+            return false;
+        }
+        state->width = static_cast<int>(rotW);
+        state->height = static_cast<int>(rotH);
+        state->source = state->rotator.get();
     }
 
     impl_ = std::move(state);

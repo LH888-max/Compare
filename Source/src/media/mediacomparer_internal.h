@@ -4,10 +4,12 @@
 #include "mediacomparer.h"
 
 #include <QByteArray>
+#include <QDir>
 #include <QFile>
 #include <QMap>
 #include <QString>
 #include <QStringList>
+#include <string>
 
 namespace TagLib {
 class String;
@@ -71,6 +73,21 @@ inline quint64 readLittleEndian64(const char* data)
         value = (value << 8) | static_cast<unsigned char>(data[i]);
     }
     return value;
+}
+
+inline std::wstring toWin32LongPath(const QString& path)
+{
+    QString native = QDir::toNativeSeparators(path);
+#ifdef Q_OS_WIN
+    if (native.size() >= 248 && !native.startsWith(QLatin1String("\\\\?\\"))) {
+        if (native.startsWith(QLatin1String("\\\\"))) {
+            native = QStringLiteral("\\\\?\\UNC\\") + native.mid(2);
+        } else {
+            native = QStringLiteral("\\\\?\\") + native;
+        }
+    }
+#endif
+    return native.toStdWString();
 }
 
 QString decodeUtf16(const QByteArray& bytes, bool bigEndian);

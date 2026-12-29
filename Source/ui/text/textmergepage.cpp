@@ -99,7 +99,6 @@ TextMergePage::TextMergePage(const QString& basePath,
     if (menus.session.isEmpty()) {
         saveAction_->setShortcut(QKeySequence::Save);
         saveAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-        workflowux::bindCustomShortcut(saveAction_, QStringLiteral("save"), QKeySequence::Save);
         addAction(saveAction_);
     }
     qRegisterMetaType<QVector<textmerge::TextMergeConflict>>("QVector<textmerge::TextMergeConflict>");
@@ -194,7 +193,7 @@ TextMergePage::TextMergePage(const QString& basePath,
         {useBaseButton_, "Alt+B"},
         {useRightButton_, "Alt+R"},
         {useBothButton_, "Alt+Shift+B"},
-        {useBothRightFirstButton_, "Alt+Shift+R"},
+        {useBothRightFirstButton_, "Alt+Shift+V"},
     };
     for (const auto& entry : kScopedChoiceShortcuts) {
         auto* sc = new QShortcut(QKeySequence(QString::fromLatin1(entry.seq)), this);
@@ -204,7 +203,7 @@ TextMergePage::TextMergePage(const QString& basePath,
         });
     }
     useBothButton_->setToolTip(text("采用两侧：先左侧后右侧 (Alt+Shift+B)"));
-    useBothRightFirstButton_->setToolTip(text("采用两侧：先右侧后左侧 (Alt+Shift+R)"));
+    useBothRightFirstButton_->setToolTip(text("采用两侧：先右侧后左侧 (Alt+Shift+V)"));
 
     conflictActionsWidget_->setProperty("flatActionBar", true);
     auto* conflictActionsLayout = new QHBoxLayout(conflictActionsWidget_);

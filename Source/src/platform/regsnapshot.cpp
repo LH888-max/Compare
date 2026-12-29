@@ -48,6 +48,8 @@ QString escapeRegString(const QString& raw)
     for (QChar ch : raw) {
         if (ch == QLatin1Char('\\')) out += QStringLiteral("\\\\");
         else if (ch == QLatin1Char('"')) out += QStringLiteral("\\\"");
+        else if (ch == QLatin1Char('\r')) out += QStringLiteral("\\r");
+        else if (ch == QLatin1Char('\n')) out += QStringLiteral("\\n");
         else if (ch == QLatin1Char('\0')) break;
         else out += ch;
     }
@@ -107,6 +109,20 @@ QString formatValueLine(const EnumValueItem& val)
         QString s = QString::fromUtf16(
             reinterpret_cast<const char16_t*>(val.rawData.constData()), chars);
         while (!s.isEmpty() && s.endsWith(QChar(0))) s.chop(1);
+        if (s.contains(QLatin1Char('\r')) || s.contains(QLatin1Char('\n'))) {
+            QByteArray utf16Bytes;
+            utf16Bytes.reserve((s.size() + 1) * 2);
+            for (QChar ch : s) {
+                const ushort code = ch.unicode();
+                utf16Bytes.append(static_cast<char>(code & 0xFF));
+                utf16Bytes.append(static_cast<char>((code >> 8) & 0xFF));
+            }
+            utf16Bytes.append('\0');
+            utf16Bytes.append('\0');
+            return lhs + QStringLiteral("=hex(1):")
+                + formatHexBytes(reinterpret_cast<const unsigned char*>(utf16Bytes.constData()),
+                                 utf16Bytes.size());
+        }
         return lhs + QStringLiteral("=\"") + escapeRegString(s) + QLatin1Char('"');
     }
     if (val.type == REG_DWORD && val.rawData.size() >= 4) {

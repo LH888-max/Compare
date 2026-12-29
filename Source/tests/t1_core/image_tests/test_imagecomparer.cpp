@@ -1,4 +1,5 @@
 #include "imagecomparer.h"
+#include "imagestream_win.h"
 #include "imagealign.h"
 #include "imagemetadata.h"
 
@@ -6,6 +7,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QImage>
+#include <QImageReader>
 #include <QTemporaryDir>
 #include <QVector>
 
@@ -702,6 +704,74 @@ int main(int argc, char* argv[])
                                  && percDot.differenceBounds == QRect(8, 8, 1, 1),
                              "perceptual mode must denoise 1px gray AA edge fringes without hiding colored edits on the edge");
     }
+
+    // v9.0.0 Bug 7b regression: WIC ImageStripReader EXIF Orientation support (matches QImageReader autoTransform pixel-for-pixel)
+#ifdef Q_OS_WIN
+    {
+        // Build a minimal uncompressed 4x2 RGB baseline TIFF with explicit Orientation tag (274)
+        const auto writeOrientedTiff = [](const QString& path, quint16 orientation) -> bool {
+            // 4x2 pixels with distinct colors so every rotation/flip produces unique pixel layout
+            const uchar pixels[4 * 2 * 3] = {
+                255, 0, 0,    0, 255, 0,    0, 0, 255,    255, 255, 0,
+                255, 0, 255,  0, 255, 255,  128, 64, 32,  10, 20, 30
+            };
+            QByteArray tiff;
+            auto u16 = [&](quint16 v) { tiff.append(char(v & 0xFF)); tiff.append(char((v >> 8) & 0xFF)); };
+            auto u32 = [&](quint32 v) { u16(quint16(v & 0xFFFF)); u16(quint16(v >> 16)); };
+            tiff.append("II", 2);
+            u16(42);
+            u32(8); // IFD at offset 8
+            const quint16 numEntries = 10;
+            const quint32 bpsOffset = 8 + 2 + numEntries * 12 + 4; // 134
+            const quint32 stripOffset = bpsOffset + 6;             // 140
+            u16(numEntries);
+            auto tag = [&](quint16 id, quint16 type, quint32 count, quint32 val) {
+                u16(id); u16(type); u32(count); u32(val);
+            };
+            tag(256, 4, 1, 4);              // ImageWidth = 4
+            tag(257, 4, 1, 2);              // ImageLength = 2
+            tag(258, 3, 3, bpsOffset);      // BitsPerSample = 8,8,8
+            tag(259, 3, 1, 1);              // Compression = None
+            tag(262, 3, 1, 2);              // Photometric = RGB
+            tag(273, 4, 1, stripOffset);    // StripOffsets
+            tag(274, 3, 1, orientation);    // Orientation
+            tag(277, 3, 1, 3);              // SamplesPerPixel = 3
+            tag(278, 4, 1, 2);              // RowsPerStrip = 2
+            tag(279, 4, 1, sizeof(pixels)); // StripByteCounts
+            u32(0); // next IFD
+            u16(8); u16(8); u16(8);
+            tiff.append(reinterpret_cast<const char*>(pixels), sizeof(pixels));
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(tiff) == tiff.size();
+        };
+        for (const quint16 orient : {quint16(2), quint16(3), quint16(4), quint16(5), quint16(6), quint16(7), quint16(8)}) {
+            const QString tiffPath = directory.filePath(QStringLiteral("orient_%1.tif").arg(orient));
+            failures += !require(writeOrientedTiff(tiffPath, orient), "write oriented TIFF fixture");
+            QImageReader qtReader(tiffPath);
+            qtReader.setAutoTransform(true);
+            const QImage qtImg = qtReader.read().convertToFormat(QImage::Format_ARGB32);
+            imagecompare::ImageStripReader wicReader;
+            QString wicErr;
+            QImage wicStrip;
+            const bool opened = wicReader.open(tiffPath, 0, &wicErr);
+            const bool readOk = opened && wicReader.readStrip(0, wicReader.height(), &wicStrip, &wicErr);
+            bool pixelsMatch = readOk && !qtImg.isNull()
+                && wicStrip.width() == qtImg.width() && wicStrip.height() == qtImg.height();
+            if (pixelsMatch) {
+                for (int y = 0; y < qtImg.height() && pixelsMatch; ++y) {
+                    for (int x = 0; x < qtImg.width(); ++x) {
+                        if (wicStrip.pixel(x, y) != qtImg.pixel(x, y)) {
+                            pixelsMatch = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            failures += !require(pixelsMatch,
+                                 "WIC ImageStripReader must match QImageReader autoTransform for all EXIF orientations 2..8");
+        }
+    }
+#endif
 
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;

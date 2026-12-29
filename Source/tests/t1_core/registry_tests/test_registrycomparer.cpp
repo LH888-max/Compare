@@ -348,6 +348,32 @@ int main(int argc, char* argv[])
                              "exported .reg patch must losslessly round-trip REG_EXPAND_SZ, REG_MULTI_SZ, and REG_QWORD");
     }
 
+    // v9.0.0 Bug 7a regression: REG_SZ containing newlines exported as hex(1): must parse cleanly without line fracture
+    {
+        // "Line1\r\nLine2" in UTF-16LE hex + NUL
+        const QString hex1Left = directory.filePath(QStringLiteral("hex1_left.reg"));
+        const QString hex1Right = directory.filePath(QStringLiteral("hex1_right.reg"));
+        const QString h1L = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\MyApp\\Multiline]\r\n")
+            + QStringLiteral("\"Note\"=hex(1):4c,00,69,00,6e,00,65,00,31,00,0d,00,0a,00,4c,00,69,00,6e,00,65,00,32,00,00,00\r\n");
+        const QString h1R = header
+            + QStringLiteral("[HKEY_CURRENT_USER\\Software\\MyApp\\Multiline]\r\n")
+            + QStringLiteral("\"Note\"=hex(1):4c,00,69,00,6e,00,65,00,31,00,0d,00,0a,00,4c,00,69,00,6e,00,65,00,33,00,00,00\r\n");
+        failures += !require(writeUtf16(hex1Left, h1L) && writeUtf16(hex1Right, h1R),
+                             "hex(1) multiline REG_SZ fixtures should be written");
+        const auto h1Res = registrycompare::compareRegistryExports(hex1Left, hex1Right, options);
+        bool sawNoteDiff = false;
+        for (const auto& d : h1Res.differences) {
+            if (d.valueName == QStringLiteral("Note")) {
+                sawNoteDiff = (d.typeA == QStringLiteral("REG_SZ")
+                               && d.valueA == QStringLiteral("Line1\nLine2")
+                               && d.valueB == QStringLiteral("Line1\nLine3"));
+            }
+        }
+        failures += !require(h1Res.ok && sawNoteDiff,
+                             "registry comparer must decode hex(1) multiline REG_SZ cleanly");
+    }
+
     if (failures == 0) {
         std::cout << "All registry comparer tests passed" << std::endl;
     }
