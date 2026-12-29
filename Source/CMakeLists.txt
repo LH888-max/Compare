@@ -1040,8 +1040,10 @@ add_library(bfc_ui_viewers STATIC
     ui/viewers/archivecomparepage_run.cpp
     ui/viewers/archivecomparepage_tree.cpp
     ui/viewers/archivecomparepage.h
-    ui/viewers/archivecomparepage_model.cpp
-    ui/viewers/archivecomparepage_model.h
+    ui/viewers/archiveresultmodel.cpp
+    ui/viewers/archiveresultmodel.h
+    ui/viewers/archivetreemodel.cpp
+    ui/viewers/archivetreemodel.h
     ui/viewers/archivepassworddialog.cpp
     ui/viewers/archivepassworddialog.h
     ui/viewers/archivesessionstate.cpp
@@ -1101,6 +1103,8 @@ add_library(bfc_shell STATIC
     ui/shell/windowdroprouter.h
     ui/shell/windowmenuactionbinder.cpp
     ui/shell/windowmenuactionbinder.h
+    ui/shell/windowsessioncontroller.cpp
+    ui/shell/windowsessioncontroller.h
     ui/shell/helpcontent.cpp
     ui/shell/helpcontent.h
     ui/shell/helpdialog.cpp

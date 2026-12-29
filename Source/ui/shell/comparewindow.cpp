@@ -18,6 +18,7 @@
 #include "toastwidget.h"
 #include "windowdroprouter.h"
 #include "windowmenuactionbinder.h"
+#include "windowsessioncontroller.h"
 #include "workflowfactory.h"
 #include "workflowux.h"
 
@@ -361,6 +362,47 @@ void CompareWindow::initSubObjects()
         mergeToolOutputSaved_ = true;
     };
     dropRouter_ = std::make_unique<WindowDropRouter>(std::move(dropCb));
+
+    WindowSessionController::Callbacks sessCb;
+    sessCb.workflowStack = [this]() { return workflowStack_; };
+    sessCb.splitView = [this]() { return splitView_; };
+    sessCb.menuBinder = [this]() { return menuBinder_; };
+    sessCb.childNav = [this]() { return childNav_.get(); };
+    sessCb.workbenchPage = [this]() { return workbenchPage_; };
+    sessCb.isOnWorkflowPage = [this]() { return isOnWorkflowPage(); };
+    sessCb.openSession = [this](const QString& wfId) { openSession(wfId); };
+    sessCb.createWorkflowPage = [this](const QString& wfId) { return createWorkflowPage(wfId); };
+    sessCb.embedWorkflowPage = [this](const QString& wfId, QWidget* p) { embedWorkflowPage(wfId, p); };
+    sessCb.addSession = [this](const QString& sid, const QString& wfId, const QString& title,
+                               QWidget* page, const QJsonObject& st, bool act, bool locked, const QString& sp) {
+        addSession(sid, wfId, title, page, st, act, locked, sp);
+    };
+    sessCb.activateSession = [this](int idx) { return activateSession(idx); };
+    sessCb.closeSession = [this](int idx) { closeSession(idx); };
+    sessCb.clearOpenSessions = [this]() { clearOpenSessions(); };
+    sessCb.updateSessionTab = [this](int idx) { updateSessionTab(idx); };
+    sessCb.showWorkbench = [this]() { showWorkbench(); };
+    sessCb.showSettings = [this]() { showSettings(); };
+    sessCb.showStatus = [this](const QString& m, int ms) { showStatus(m, ms); };
+    sessCb.startWorkflowCompare = [this](QWidget* p) { return startWorkflowCompare(p); };
+    sessCb.focusedOrPrimaryWorkflowPage = [this]() { return focusedOrPrimaryWorkflowPage(); };
+    sessCb.destroyDetachedPage = [](QWidget* p) { destroyDetachedPage(p); };
+    sessCb.spawnDetachedWindow = [this](const QString& wfId, const QString& title, const QJsonObject& st,
+                                        bool locked, const QString& savedPath, const QPoint& targetPos) {
+        auto* win = new CompareWindow();
+        win->setAttribute(Qt::WA_DeleteOnClose);
+        win->move(targetPos);
+        win->show();
+        QString error;
+        if (QWidget* newPage = win->createWorkflowPage(wfId)) {
+            TabSessionStore::applyWorkflowState(wfId, newPage, st, &error);
+            win->addSession(QUuid::createUuid().toString(QUuid::WithoutBraces),
+                            wfId, title, newPage, st, true, locked, savedPath);
+        }
+        win->raise();
+        win->activateWindow();
+    };
+    sessionCtrl_ = std::make_unique<WindowSessionController>(this, store_, std::move(sessCb));
 }
 
 void CompareWindow::initWorkspaceShell()

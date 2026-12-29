@@ -46,7 +46,7 @@
 
 #include <algorithm>
 
-#include "archivecomparepage_model.h"
+#include "archiveresultmodel.h"
 #include "archivepassworddialog.h"
 #include "archivewriteactions.h"
 

@@ -1,5 +1,5 @@
-#ifndef BFC_ARCHIVECOMPAREPAGE_MODEL_H
-#define BFC_ARCHIVECOMPAREPAGE_MODEL_H
+#ifndef BFC_ARCHIVERESULTMODEL_H
+#define BFC_ARCHIVERESULTMODEL_H
 
 #include "archivecomparer.h"
 
@@ -50,4 +50,4 @@ private:
     Qt::SortOrder sortOrder_;
 };
 
-#endif // BFC_ARCHIVECOMPAREPAGE_MODEL_H
+#endif // BFC_ARCHIVERESULTMODEL_H

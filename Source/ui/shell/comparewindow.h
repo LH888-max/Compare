@@ -38,6 +38,7 @@ class TitleBar;
 class ToastWidget;
 class WindowDropRouter;
 class WindowMenuActionBinder;
+class WindowSessionController;
 
 class CompareWindow : public QMainWindow {
     Q_OBJECT
@@ -178,6 +179,7 @@ private:
     WindowMenuActionBinder* menuBinder_ = nullptr;
     std::unique_ptr<FolderChildNavigator> childNav_;
     std::unique_ptr<WindowDropRouter> dropRouter_;
+    std::unique_ptr<WindowSessionController> sessionCtrl_;
     SessionRecoveryController* recovery_ = nullptr;
 
     bool tabTearDragging_ = false;

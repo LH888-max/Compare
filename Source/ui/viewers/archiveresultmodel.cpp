@@ -1,4 +1,4 @@
-#include "archivecomparepage_model.h"
+#include "archiveresultmodel.h"
 
 #include "apptheme.h"
 #include "formatutils.h"
