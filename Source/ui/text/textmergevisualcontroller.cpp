@@ -436,6 +436,8 @@ void TextMergeVisualController::showOutputContextMenu(
     bool canChooseConflict,
     bool hasBase,
     const std::function<void(MergeConflictChoice)>& onChoice,
+    const std::function<void()>& onPrevDiff,
+    const std::function<void()>& onNextDiff,
     const std::function<void()>& onPrevConflict,
     const std::function<void()>& onNextConflict)
 {
@@ -456,13 +458,32 @@ void TextMergeVisualController::showOutputContextMenu(
     menu->addAction(trUtf8("查找 (Ctrl+F)"), parent, [this]() { openFindBar(false); });
     menu->addAction(trUtf8("替换 (Ctrl+H)"), parent, [this]() { openFindBar(true); });
     menu->addSeparator();
-    menu->addAction(trUtf8("上一冲突 (F7)"), parent, [onPrevConflict]() { onPrevConflict(); });
-    menu->addAction(trUtf8("下一冲突 (F8)"), parent, [onNextConflict]() { onNextConflict(); });
+    menu->addAction(trUtf8("上一处差异 (F7)"), parent, [onPrevDiff]() { if (onPrevDiff) onPrevDiff(); });
+    menu->addAction(trUtf8("下一处差异 (F8)"), parent, [onNextDiff]() { if (onNextDiff) onNextDiff(); });
+    menu->addAction(trUtf8("上一冲突 (Shift+F7)"), parent, [onPrevConflict]() { if (onPrevConflict) onPrevConflict(); });
+    menu->addAction(trUtf8("下一冲突 (Shift+F8)"), parent, [onNextConflict]() { if (onNextConflict) onNextConflict(); });
     QPointer<QMenu> menuGuard(menu);
     menu->exec(panes_.outputEdit->mapToGlobal(localPos));
     if (menuGuard) {
         menuGuard->deleteLater();
     }
+}
+
+void TextMergeVisualController::scrollSourcesToSection(const textmerge::TextMergeSection& sec)
+{
+    const auto scrollPane = [](MergeCodeEdit* edit, quint64 line1Based) {
+        if (!edit || line1Based == 0) return;
+        const int blkNum = qBound(0, static_cast<int>(line1Based) - 1, qMax(0, edit->document()->blockCount() - 1));
+        QTextCursor c(edit->document()->findBlockByNumber(blkNum));
+        edit->setTextCursor(c);
+        edit->centerCursor();
+    };
+    const bool prevSync = syncingSourceScroll_;
+    syncingSourceScroll_ = true;
+    if (hasBasePath()) scrollPane(panes_.basePreview, sec.baseStartLine);
+    scrollPane(panes_.leftPreview, sec.leftStartLine);
+    scrollPane(panes_.rightPreview, sec.rightStartLine);
+    syncingSourceScroll_ = prevSync;
 }
 
 void TextMergeVisualController::rebuildConflictTable(QTableView* table,

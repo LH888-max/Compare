@@ -22,6 +22,7 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStandardItemModel>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -1205,7 +1206,108 @@ int main(int argc, char* argv[])
             failures += !require(!hasConflictAltShiftR && hasAltShiftV && !hasDeadSaveId && hasCtrlS
                                      && bothRightBtn && bothRightBtn->toolTip().contains(QStringLiteral("Alt+Shift+V")),
                                  "TextMergePage must use Alt+Shift+V (no Alt+Shift+R conflict) and keep Ctrl+S without dead 'save' ID");
+
+            // 12. v9.0.0 Batch 2: Prev/Next Difference navigation (even with 0 conflicts) + importance/replacement rules panel
+            auto* prevDiffBtn = gmDlg.findChild<QPushButton*>(QStringLiteral("previousMergeDiffButton"));
+            auto* nextDiffBtn = gmDlg.findChild<QPushButton*>(QStringLiteral("nextMergeDiffButton"));
+            auto* diffPosLbl = gmDlg.findChild<QLabel*>(QStringLiteral("mergeDiffPositionLabel"));
+            auto* conflictBar = gmDlg.findChild<QWidget*>(QStringLiteral("mergeConflictActions"));
+            failures += !require(prevDiffBtn && nextDiffBtn && diffPosLbl && conflictBar
+                                     && prevDiffBtn->isEnabled() && nextDiffBtn->isEnabled()
+                                     && !conflictBar->isVisible()
+                                     && diffPosLbl->text().contains(QStringLiteral("2")),
+                                 "Clean 3-way merge with 2 auto-merged sections must enable Prev/Next Diff buttons even while conflict bar is hidden");
+            if (prevDiffBtn && nextDiffBtn && diffPosLbl) {
+                nextDiffBtn->click();
+                app.processEvents();
+                failures += !require(gmDlg.currentDifferenceIndex() == 0
+                                         && diffPosLbl->text() == QStringLiteral("差异 1 / 2"),
+                                     "First nextDifference() click should select difference 1 / 2");
+                nextDiffBtn->click();
+                app.processEvents();
+                failures += !require(gmDlg.currentDifferenceIndex() == 1
+                                         && diffPosLbl->text() == QStringLiteral("差异 2 / 2"),
+                                     "Second nextDifference() click should select difference 2 / 2");
+                prevDiffBtn->click();
+                app.processEvents();
+                failures += !require(gmDlg.currentDifferenceIndex() == 0
+                                         && diffPosLbl->text() == QStringLiteral("差异 1 / 2"),
+                                     "previousDifference() click should step back to difference 1 / 2");
+            }
             gmDlg.hide();
+
+            // Importance & replacement rules panel in TextMergePage eliminates false conflict and persists in sessionState
+            const QString rB = directory.filePath(QStringLiteral("v9-rules-b.txt"));
+            const QString rL = directory.filePath(QStringLiteral("v9-rules-l.txt"));
+            const QString rR = directory.filePath(QStringLiteral("v9-rules-r.txt"));
+            failures += !require(
+                writeFile(rB, "hdr\nTS=10 data\nver=v1\n")
+                && writeFile(rL, "hdr\nTS=20 data\nver=v2\n")
+                && writeFile(rR, "hdr\nTS=30 data\nver=v3\n"),
+                "v9.0.0 rules merge UI fixtures should be written");
+            TextMergePage rDlg(rB, rL, rR);
+            rDlg.resize(960, 640);
+            rDlg.show();
+            app.processEvents();
+            timer.restart();
+            while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+            auto* rOut = rDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
+            failures += !require(rOut && rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")),
+                                 "Initial merge without rules should report conflict markers");
+
+            auto* impPanel = rDlg.findChild<QWidget*>(QStringLiteral("mergeImportanceRulesPanel"));
+            auto* ignTbl = impPanel ? impPanel->findChild<QTableView*>(QStringLiteral("textUnimportantRulesTable")) : nullptr;
+            auto* addIgn = impPanel ? impPanel->findChild<QPushButton*>(QStringLiteral("textAddUnimportantRuleButton")) : nullptr;
+            auto* repTbl = impPanel ? impPanel->findChild<QTableView*>(QStringLiteral("textReplacementsTable")) : nullptr;
+            auto* addRep = impPanel ? impPanel->findChild<QPushButton*>(QStringLiteral("textAddReplacementButton")) : nullptr;
+            auto* ignModel = ignTbl ? qobject_cast<QStandardItemModel*>(ignTbl->model()) : nullptr;
+            auto* repModel = repTbl ? qobject_cast<QStandardItemModel*>(repTbl->model()) : nullptr;
+            failures += !require(impPanel && ignModel && addIgn && repModel && addRep,
+                                 "TextMergePage must expose TextImportanceRulesPanel with unimportant and replacement tables");
+            if (ignModel && addIgn && repModel && addRep) {
+                addIgn->click();
+                failures += !require(ignModel->rowCount() == 1 && ignModel->item(0, 1) != nullptr,
+                                     "addIgn should append a row in TextMergePage importance table");
+                if (ignModel->rowCount() == 1 && ignModel->item(0, 1)) {
+                    ignModel->item(0, 1)->setText(QStringLiteral("TS=\\d+"));
+                }
+                timer.restart();
+                while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                addRep->click();
+                failures += !require(repModel->rowCount() == 1 && repModel->item(0, 1) != nullptr && repModel->item(0, 2) != nullptr,
+                                     "addRep should append a row in TextMergePage replacement table");
+                if (repModel->rowCount() == 1 && repModel->item(0, 1) && repModel->item(0, 2)) {
+                    repModel->item(0, 1)->setText(QStringLiteral("v2"));
+                    timer.restart();
+                    while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                    repModel->item(0, 2)->setText(QStringLiteral("v3"));
+                }
+                app.processEvents();
+                timer.restart();
+                while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                if (rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))) {
+                    rDlg.startMerge();
+                    timer.restart();
+                    while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                }
+                failures += !require(!rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")),
+                                     "Visual unimportant + replacement rules must resolve false conflict cleanly in TextMergePage");
+                const QJsonObject rSess = rDlg.sessionState();
+                failures += !require(
+                    rSess.value(QStringLiteral("mergeIgnoreRegex")).toString() == QStringLiteral("TS=\\d+")
+                        && rSess.value(QStringLiteral("mergeReplacementRules")).toString() == QStringLiteral("v2=>v3"),
+                    "TextMergePage sessionState must persist mergeIgnoreRegex and mergeReplacementRules");
+                TextMergePage rRestored{QString(), QString(), QString()};
+                QString rErr;
+                failures += !require(rRestored.restoreState(rSess, &rErr),
+                                     "TextMergePage restoreState must restore importance/replacement rules");
+                auto* restIgn = rRestored.findChild<QLineEdit*>(QStringLiteral("mergeIgnoreRegex"));
+                auto* restRep = rRestored.findChild<QLineEdit*>(QStringLiteral("mergeReplacementRules"));
+                failures += !require(restIgn && restIgn->text() == QStringLiteral("TS=\\d+")
+                                         && restRep && restRep->text() == QStringLiteral("v2=>v3"),
+                                     "Restored TextMergePage must retain mergeIgnoreRegex and mergeReplacementRules");
+            }
+            rDlg.hide();
         }
     }
 

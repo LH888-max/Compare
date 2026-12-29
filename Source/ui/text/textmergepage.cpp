@@ -13,6 +13,7 @@
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
+#include "textimportancerulespanel.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 
@@ -67,6 +68,7 @@ TextMergePage::TextMergePage(const QString& basePath,
       baseEdit_(new QLineEdit(basePath, this)), leftEdit_(new QLineEdit(leftPath, this)), rightEdit_(new QLineEdit(rightPath, this)),
       baseButton_(new QPushButton(text("浏览"), this)), leftButton_(new QPushButton(text("浏览"), this)), rightButton_(new QPushButton(text("浏览"), this)),
       ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略空白差异"), this)), ignoreCaseCheck_(new ToggleSwitch(text("忽略大小写"), this)), ignoreCommentsCheck_(new ToggleSwitch(text("忽略注释"), this)),
+      ignoreRegexEdit_(new QLineEdit(this)), replacementRulesEdit_(new QLineEdit(this)),
       rulesButton_(new QToolButton(this)), structuredTreeButton_(new QToolButton(this)), minimapButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
       mergeButton_(new QPushButton(text("开始合并"), this)), cancelButton_(new QPushButton(text("取消"), this)), saveButton_(new QPushButton(text("保存结果"), this)),
       mergeAction_(new QAction(text("开始合并"), this)), cancelAction_(new QAction(text("取消"), this)),
@@ -76,6 +78,8 @@ TextMergePage::TextMergePage(const QString& basePath,
       findAction_(new QAction(text("查找..."), this)), replaceAction_(new QAction(text("替换..."), this)),
       structuredTreeAction_(new QAction(text("结构化树合并视图"), this)),
       mergeSummaryLabel_(new QLabel(this)), syncScrollCheck_(new ToggleSwitch(text("同步滚动"), this)),
+      previousDiffButton_(new QPushButton(text("上一差异"), this)), nextDiffButton_(new QPushButton(text("下一差异"), this)),
+      diffPositionLabel_(new QLabel(text("差异 0 / 0"), this)),
       conflictActionsWidget_(new QWidget(this)), previousConflictButton_(new QPushButton(text("上一冲突"), this)), nextConflictButton_(new QPushButton(text("下一冲突"), this)),
       conflictPositionLabel_(new QLabel(text("冲突 0 / 0"), this)), useBaseButton_(new QPushButton(text("基准"), this)), useLeftButton_(new QPushButton(text("左侧"), this)),
       useRightButton_(new QPushButton(text("右侧"), this)), useBothButton_(new QPushButton(text("左+右"), this)), useBothRightFirstButton_(new QPushButton(text("右+左"), this)),
@@ -113,6 +117,9 @@ TextMergePage::TextMergePage(const QString& basePath,
         {rulesButton_, "mergeRulesToggle"}, {rulesWidget_, "mergeRulesWidget"},
         {ignoreWhitespaceCheck_, "mergeIgnoreWhitespace"}, {ignoreCaseCheck_, "mergeIgnoreCase"},
         {ignoreCommentsCheck_, "mergeIgnoreComments"},
+        {ignoreRegexEdit_, "mergeIgnoreRegex"}, {replacementRulesEdit_, "mergeReplacementRules"},
+        {previousDiffButton_, "previousMergeDiffButton"}, {nextDiffButton_, "nextMergeDiffButton"},
+        {diffPositionLabel_, "mergeDiffPositionLabel"},
         {pinLeftAction_, "mergePinLeftAction"}, {pinRightAction_, "mergePinRightAction"},
         {undoAlignAction_, "mergeUndoAlignAction"}, {clearAlignAction_, "mergeClearAlignAction"},
         {mergeButton_, "mergeButton"}, {cancelButton_, "mergeCancelButton"}, {saveButton_, "mergeSaveButton"},
@@ -147,11 +154,18 @@ TextMergePage::TextMergePage(const QString& basePath,
     mergeSummaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     syncScrollCheck_->setChecked(true);
     syncScrollCheck_->setToolTip(text("滚动任意源窗格时，按对齐段落同步滚动其余源窗格"));
-    for (QPushButton* btn : {previousConflictButton_, nextConflictButton_, useBaseButton_, useLeftButton_,
-                             useRightButton_, useBothButton_, useBothRightFirstButton_,
+    for (QPushButton* btn : {previousDiffButton_, nextDiffButton_, previousConflictButton_, nextConflictButton_,
+                             useBaseButton_, useLeftButton_, useRightButton_, useBothButton_, useBothRightFirstButton_,
                              adoptLeftSelectionButton_, adoptRightSelectionButton_}) {
         btn->setProperty("compactAction", true);
     }
+    previousDiffButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    nextDiffButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    previousDiffButton_->setToolTip(text("跳转到上一处差异（含自动合并与冲突，F7）"));
+    nextDiffButton_->setToolTip(text("跳转到下一处差异（含自动合并与冲突，F8）"));
+    previousConflictButton_->setToolTip(text("跳转到上一处待解冲突 (Shift+F7)"));
+    nextConflictButton_->setToolTip(text("跳转到下一处待解冲突 (Shift+F8)"));
+    diffPositionLabel_->setProperty("role", QStringLiteral("mutedHint"));
     useLeftButton_->setToolTip(text("采用左侧内容 (Alt+L)"));
     useBaseButton_->setToolTip(text("采用基准内容 (Alt+B)"));
     useRightButton_->setToolTip(text("采用右侧内容 (Alt+R)"));
@@ -241,6 +255,12 @@ TextMergePage::TextMergePage(const QString& basePath,
     rulesDialog_ = new SessionRulesDialog(text("文本合并规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("textMergeRulesDialog"));
     rulesDialog_->addTab(text("合并规则"), rulesWidget_);
+    TextImportanceRulesPanel::BackingControls mergeImpBacking;
+    mergeImpBacking.ignoreRegexBacking = ignoreRegexEdit_;
+    mergeImpBacking.replacementBacking = replacementRulesEdit_;
+    auto* mergeImpPanel = new TextImportanceRulesPanel(mergeImpBacking, rulesDialog_);
+    mergeImpPanel->setObjectName(QStringLiteral("mergeImportanceRulesPanel"));
+    rulesDialog_->addTab(text("重要度与替换"), mergeImpPanel);
     auto* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->hide();
@@ -248,6 +268,10 @@ TextMergePage::TextMergePage(const QString& basePath,
     auto* options = new ResponsiveCommandBar(QStringLiteral("mergeCommandBar"), this);
     options->addButton(mergeButton_, ResponsiveCommandBar::Essential, text("合并"));
     options->addButton(cancelButton_, ResponsiveCommandBar::Essential, text("取消"));
+    options->addSeparator(ResponsiveCommandBar::Secondary);
+    options->addButton(previousDiffButton_, ResponsiveCommandBar::Essential, text("上一差异"));
+    options->addButton(nextDiffButton_, ResponsiveCommandBar::Essential, text("下一差异"));
+    options->addAuxiliaryWidget(diffPositionLabel_, ResponsiveCommandBar::WideOnly);
     options->addSeparator(ResponsiveCommandBar::Secondary);
     options->addButton(rulesButton_, ResponsiveCommandBar::Secondary, text("规则"));
     structuredTreeButton_->setObjectName(QStringLiteral("mergeStructuredTreeToggle"));
@@ -406,6 +430,8 @@ TextMergePage::TextMergePage(const QString& basePath,
                           {QString(), nullptr, pinLeftAction_}, {QString(), nullptr, pinRightAction_},
                           {QString(), nullptr, undoAlignAction_}, {QString(), nullptr, clearAlignAction_}};
     shellCommands.search = {{QString(), nullptr, findAction_}, {QString(), nullptr, replaceAction_},
+                            {QString(), nullptr, buttonAction(text("上一处差异"), previousDiffButton_)},
+                            {QString(), nullptr, buttonAction(text("下一处差异"), nextDiffButton_)},
                             {QString(), nullptr, buttonAction(text("上一冲突"), previousConflictButton_)},
                             {QString(), nullptr, buttonAction(text("下一冲突"), nextConflictButton_)}};
     shellCommands.tools = {{QString(), nullptr, buttonAction(text("合并规则"), rulesButton_)},
@@ -434,7 +460,8 @@ TextMergePage::TextMergePage(const QString& basePath,
     }
     const auto remergeOnRuleChange = [this]() {
         notifyInputsChanged();
-        if (!restoring_ && !busy() && saveAction_->isEnabled()
+        if (!restoring_ && !busy() && (!rulesDialog_ || !rulesDialog_->isVisible())
+            && saveAction_->isEnabled()
             && !state_->hasUnsavedChanges(outputEdit_->document())
             && !leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) {
             startMerge();
@@ -443,6 +470,11 @@ TextMergePage::TextMergePage(const QString& basePath,
     connect(ignoreWhitespaceCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
     connect(ignoreCaseCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
     connect(ignoreCommentsCheck_, &QCheckBox::toggled, this, remergeOnRuleChange);
+    connect(ignoreRegexEdit_, &QLineEdit::textChanged, this, remergeOnRuleChange);
+    connect(replacementRulesEdit_, &QLineEdit::textChanged, this, remergeOnRuleChange);
+    if (rulesDialog_) {
+        connect(rulesDialog_, &QDialog::accepted, this, remergeOnRuleChange);
+    }
     syncAnchorActions();
     connect(baseButton_, &QPushButton::clicked, this, &TextMergePage::browseBase);
     connect(leftButton_, &QPushButton::clicked, this, &TextMergePage::browseLeft);
@@ -486,6 +518,8 @@ TextMergePage::TextMergePage(const QString& basePath,
         visual_->showOutputContextMenu(
             this, pos, useLeftButton_->isEnabled(), useBaseButton_->isEnabled(),
             [this](MergeConflictChoice c) { applyConflictChoice(c); },
+            [this]() { previousDifference(); },
+            [this]() { nextDifference(); },
             [this]() { previousConflict(); },
             [this]() { nextConflict(); });
     });
@@ -506,8 +540,20 @@ TextMergePage::TextMergePage(const QString& basePath,
             visual_->syncSourceHScrollFrom(src);
         });
     }
+    connect(previousDiffButton_, &QPushButton::clicked, this, &TextMergePage::previousDifference);
+    connect(nextDiffButton_, &QPushButton::clicked, this, &TextMergePage::nextDifference);
     connect(previousConflictButton_, &QPushButton::clicked, this, &TextMergePage::previousConflict);
     connect(nextConflictButton_, &QPushButton::clicked, this, &TextMergePage::nextConflict);
+    auto* prevConflictSc = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F7), this);
+    prevConflictSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(prevConflictSc, &QShortcut::activated, this, [this]() {
+        if (previousConflictButton_->isEnabled()) previousConflictButton_->click();
+    });
+    auto* nextConflictSc = new QShortcut(QKeySequence(Qt::SHIFT | Qt::Key_F8), this);
+    nextConflictSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(nextConflictSc, &QShortcut::activated, this, [this]() {
+        if (nextConflictButton_->isEnabled()) nextConflictButton_->click();
+    });
     const struct { QPushButton* btn; void (TextMergePage::*slot)(); } kChoiceBtns[] = {
         {useBaseButton_, &TextMergePage::useBaseConflict},
         {useLeftButton_, &TextMergePage::useLeftConflict},
@@ -542,7 +588,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     });
     workflowux::configureExport(saveButton_, text("将当前可编辑合并结果保存到目标文件"));
     workflowux::installStandardShortcuts(
-        this, mergeButton_, cancelButton_, previousConflictButton_, nextConflictButton_,
+        this, mergeButton_, cancelButton_, previousDiffButton_, nextDiffButton_,
         [this]() {
             if (findBar_ && findBar_->isVisible()) {
                 findBar_->closeBar();

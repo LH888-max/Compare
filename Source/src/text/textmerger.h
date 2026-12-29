@@ -35,6 +35,8 @@ struct TextMergeOptions {
     bool ignoreWhitespace;
     bool ignoreCase;
     bool ignoreComments;
+    QStringList ignorePatterns;
+    QStringList replacementRules;
     bool refineConflictHunks;
     bool enableIntraLineMerge;
     bool preferSubstantiveOverWhitespace;

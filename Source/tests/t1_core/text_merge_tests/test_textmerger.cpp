@@ -535,6 +535,27 @@ int main(int argc, char* argv[])
             const auto igWsRes = textmerge::mergeTextFiles(smB, smL, smR, igWsOpts);
             failures += !require(igWsRes.ok && !igWsRes.clean && igWsRes.conflicts.size() == 1,
                                  "P1 #8: ignoreWhitespace must use simplified() and never collapse 'int x' into 'intx'");
+
+            // (f) v9.0.0 Batch 2: Unimportant text patterns & equivalent replacement rules in 3-way merge
+            failures += !require(
+                writeFile(smB, "header\nTS=100 payload\nver=v1\nfooter\n")
+                && writeFile(smL, "header\nTS=200 payload\nver=v2\nfooter\n")
+                && writeFile(smR, "header\nTS=300 payload\nver=v3\nfooter\n"),
+                "v9.0.0 ignorePatterns & replacementRules merge fixtures should be written");
+            const auto withoutRules = textmerge::mergeTextFiles(smB, smL, smR);
+            failures += !require(withoutRules.ok && !withoutRules.clean && withoutRules.conflicts.size() >= 1,
+                                 "without importance/replacement rules, differing TS & ver lines should conflict");
+            textmerge::TextMergeOptions rulesOpts;
+            rulesOpts.ignorePatterns = {QStringLiteral("TS=\\d+")};
+            rulesOpts.replacementRules = {QStringLiteral("v2=>v3")};
+            const auto withRules = textmerge::mergeTextFiles(smB, smL, smR, rulesOpts);
+            failures += !require(withRules.ok && withRules.clean && withRules.conflicts.isEmpty(),
+                                 "ignorePatterns + replacementRules should resolve unimportant/equivalent changes cleanly with 0 conflicts");
+            textmerge::TextMergeOptions badRxOpts;
+            badRxOpts.ignorePatterns = {QStringLiteral("[unclosed")};
+            const auto badRxRes = textmerge::mergeTextFiles(smB, smL, smR, badRxOpts);
+            failures += !require(!badRxRes.ok && !badRxRes.error.isEmpty(),
+                                 "invalid regex in TextMergeOptions::ignorePatterns must return clear error");
         }
     }
 

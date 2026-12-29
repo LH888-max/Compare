@@ -1,4 +1,5 @@
 #include "textmerger_resolve.h"
+#include "textmerger_internal.h"
 #include "linediff.h"
 
 #include <QHash>
@@ -57,22 +58,12 @@ QByteArray normalizeLineForCompare(const QByteArray& raw,
                                    textlexer::Language language,
                                    textlexer::LexState* lexState = nullptr)
 {
-    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments
+        && options.ignorePatterns.isEmpty() && options.replacementRules.isEmpty()) {
         return raw;
     }
-    QByteArray body = stripEol(raw);
-    if (options.ignoreComments) {
-        textlexer::LexState localState = textlexer::LexState::Normal;
-        textlexer::LexState* st = lexState ? lexState : &localState;
-        body = textlexer::stripComments(language, QString::fromUtf8(body), st).toUtf8();
-    }
-    if (options.ignoreWhitespace) {
-        body = QString::fromUtf8(body).simplified().toUtf8();
-    }
-    if (options.ignoreCase) {
-        body = QString::fromUtf8(body).toCaseFolded().toUtf8();
-    }
-    return body;
+    textlexer::LexState localState = textlexer::LexState::Normal;
+    return normalizeMergeLine(raw, options, language, lexState ? lexState : &localState);
 }
 
 bool linesEquivalent(const QByteArray& a,
@@ -81,7 +72,8 @@ bool linesEquivalent(const QByteArray& a,
                      textlexer::Language language)
 {
     if (a == b) return true;
-    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments
+        && options.ignorePatterns.isEmpty() && options.replacementRules.isEmpty()) {
         return false;
     }
     return normalizeLineForCompare(a, options, language)

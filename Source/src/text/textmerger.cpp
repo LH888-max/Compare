@@ -77,6 +77,9 @@ TextMergeResult mergeTextFiles(const QString& basePath,
         result.error = text("文本合并参数超出有效范围。");
         return result;
     }
+    if (!validateMergeRules(options, &result.error)) {
+        return result;
+    }
 
     const bool twoWay = basePath.trimmed().isEmpty();
     const QStringList paths = twoWay ? (QStringList() << leftPath << rightPath)

@@ -1,7 +1,9 @@
 #include "textmerger_internal.h"
 #include "linediff.h"
+#include "textcomparer_internal.h"
 
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <limits>
@@ -20,18 +22,46 @@ QByteArray stripLineEnding(const QByteArray& data)
     return data.left(length);
 }
 
-QByteArray normalize(const QByteArray& data,
-                     const TextMergeOptions& options,
-                     textlexer::Language language,
-                     textlexer::LexState* commentState)
+struct CompiledMergeRules {
+    QVector<QRegularExpression> ignoreRegexes;
+    QVector<textcompare::detail::CompiledReplacement> replacements;
+};
+
+bool buildCompiledMergeRules(const TextMergeOptions& options,
+                             CompiledMergeRules* out,
+                             QString* error)
+{
+    if (!options.ignorePatterns.isEmpty()
+        && !textcompare::detail::compileIgnorePatterns(options.ignorePatterns, &out->ignoreRegexes, error)) {
+        return false;
+    }
+    if (!options.replacementRules.isEmpty()
+        && !textcompare::detail::compileReplacementRules(options.replacementRules, &out->replacements, error)) {
+        return false;
+    }
+    return true;
+}
+
+QByteArray normalizeWithRules(const QByteArray& data,
+                              const TextMergeOptions& options,
+                              const CompiledMergeRules& rules,
+                              textlexer::Language language,
+                              textlexer::LexState* commentState)
 {
     const QByteArray withoutEnding = stripLineEnding(data);
-    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments) {
+    if (!options.ignoreWhitespace && !options.ignoreCase && !options.ignoreComments
+        && rules.ignoreRegexes.isEmpty() && rules.replacements.isEmpty()) {
         return withoutEnding;
     }
     QString value = QString::fromUtf8(withoutEnding);
     if (options.ignoreComments) {
         value = textlexer::stripComments(language, value, commentState);
+    }
+    for (const auto& rep : rules.replacements) {
+        value.replace(rep.pattern, rep.replacement);
+    }
+    for (const QRegularExpression& rx : rules.ignoreRegexes) {
+        value.remove(rx);
     }
     if (options.ignoreWhitespace) {
         value = value.simplified();
@@ -48,9 +78,11 @@ QVector<QByteArray> normalizedLines(const QVector<QByteArray>& lines,
 {
     QVector<QByteArray> values;
     values.reserve(lines.size());
+    CompiledMergeRules rules;
+    buildCompiledMergeRules(options, &rules, nullptr);
     textlexer::LexState commentState = textlexer::LexState::Normal;
     for (int i = 0; i < lines.size(); ++i) {
-        values.append(normalize(lines.at(i), options, language, &commentState));
+        values.append(normalizeWithRules(lines.at(i), options, rules, language, &commentState));
     }
     return values;
 }
@@ -322,6 +354,22 @@ QByteArray changeOutput(const QVector<QByteArray>& base,
     return output;
 }
 
+bool validateMergeRules(const TextMergeOptions& options, QString* error)
+{
+    CompiledMergeRules rules;
+    return buildCompiledMergeRules(options, &rules, error);
+}
+
+QByteArray normalizeMergeLine(const QByteArray& data,
+                              const TextMergeOptions& options,
+                              textlexer::Language language,
+                              textlexer::LexState* commentState)
+{
+    CompiledMergeRules rules;
+    buildCompiledMergeRules(options, &rules, nullptr);
+    return normalizeWithRules(data, options, rules, language, commentState);
+}
+
 bool equivalent(const QByteArray& left,
                 const QByteArray& right,
                 const TextMergeOptions& options,
@@ -330,11 +378,13 @@ bool equivalent(const QByteArray& left,
     const QVector<QByteArray> leftLines = splitLines(left);
     const QVector<QByteArray> rightLines = splitLines(right);
     if (leftLines.size() != rightLines.size()) return false;
+    CompiledMergeRules rules;
+    buildCompiledMergeRules(options, &rules, nullptr);
     textlexer::LexState stateA = textlexer::LexState::Normal;
     textlexer::LexState stateB = textlexer::LexState::Normal;
     for (int i = 0; i < leftLines.size(); ++i) {
-        if (normalize(leftLines.at(i), options, language, &stateA)
-            != normalize(rightLines.at(i), options, language, &stateB)) {
+        if (normalizeWithRules(leftLines.at(i), options, rules, language, &stateA)
+            != normalizeWithRules(rightLines.at(i), options, rules, language, &stateB)) {
             return false;
         }
     }

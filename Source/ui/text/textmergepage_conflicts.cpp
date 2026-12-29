@@ -1,6 +1,7 @@
 #include "textmergepage.h"
 #include "structuredmergepanel.h"
 #include "textcomparer.h"
+#include "textrulepresets.h"
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
@@ -72,6 +73,8 @@ void TextMergePage::startMerge()
     options.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked();
     options.ignoreCase = ignoreCaseCheck_->isChecked();
     options.ignoreComments = ignoreCommentsCheck_->isChecked();
+    if (ignoreRegexEdit_) options.ignorePatterns = textcompare::splitIgnorePatternString(ignoreRegexEdit_->text());
+    if (replacementRulesEdit_) options.replacementRules = textcompare::splitIgnorePatternString(replacementRulesEdit_->text());
     options.anchors = state_->anchors();
     if (hasUnsavedChanges()) {
         int choice = QMessageBox::Cancel;
@@ -146,6 +149,7 @@ void TextMergePage::mergeCompleted(bool clean,
     notifyDirty();
     visual_->rebuildSourceDiffTags(*state_);
     visual_->rebuildOutputSectionMetas(*state_);
+    currentDiffIndex_ = -1;
     rebuildConflictTable();
     updateConflictControls();
     if (!state_->activeConflictIndices().isEmpty()) selectConflict(0);
@@ -236,6 +240,89 @@ void TextMergePage::nextConflict()
     const int n = state_->activeConflictIndices().size();
     if (!state_->conflictNavigationValid() || n == 0) return;
     selectConflict((state_->currentConflict() + 1) % n);
+}
+
+QVector<int> TextMergePage::differenceSectionIndices() const
+{
+    QVector<int> indices;
+    const auto& tracked = state_->trackedSections();
+    indices.reserve(tracked.size());
+    for (int i = 0; i < tracked.size(); ++i) {
+        if (tracked.at(i).data.source != textmerge::SectionSource::Common) {
+            indices.append(i);
+        }
+    }
+    return indices;
+}
+
+void TextMergePage::previousDifference()
+{
+    if (isStructuredTreeMode() && structuredMergePanel_) {
+        structuredMergePanel_->stepConflict(-1);
+        return;
+    }
+    const QVector<int> diffs = differenceSectionIndices();
+    if (diffs.isEmpty()) return;
+    const int n = diffs.size();
+    const int nextIdx = (currentDiffIndex_ < 0 || currentDiffIndex_ >= n)
+        ? (n - 1)
+        : ((currentDiffIndex_ + n - 1) % n);
+    selectDifference(nextIdx);
+}
+
+void TextMergePage::nextDifference()
+{
+    if (isStructuredTreeMode() && structuredMergePanel_) {
+        structuredMergePanel_->stepConflict(1);
+        return;
+    }
+    const QVector<int> diffs = differenceSectionIndices();
+    if (diffs.isEmpty()) return;
+    const int n = diffs.size();
+    const int nextIdx = (currentDiffIndex_ < 0 || currentDiffIndex_ >= n)
+        ? 0
+        : ((currentDiffIndex_ + 1) % n);
+    selectDifference(nextIdx);
+}
+
+void TextMergePage::selectDifference(int diffOrderIndex)
+{
+    const QVector<int> diffs = differenceSectionIndices();
+    if (diffOrderIndex < 0 || diffOrderIndex >= diffs.size()) return;
+    currentDiffIndex_ = diffOrderIndex;
+    const MergeTrackedSection& ts = state_->trackedSections().at(diffs.at(diffOrderIndex));
+    if (ts.data.conflictIndex >= 0) {
+        const auto& active = state_->activeConflictIndices();
+        const int activePos = active.indexOf(ts.data.conflictIndex);
+        if (activePos >= 0) {
+            selectConflict(activePos);
+            return;
+        }
+    }
+    const int maxPos = qMax(0, outputEdit_->document()->characterCount() - 1);
+    const int startPos = qBound(0, ts.startPos, maxPos);
+    const int endPos = qBound(startPos, ts.endPos, maxPos);
+    QTextCursor cursor(outputEdit_->document());
+    cursor.setPosition(startPos);
+    outputEdit_->setTextCursor(cursor);
+    outputEdit_->centerCursor();
+    outputEdit_->setActiveCharRange(startPos, endPos);
+    visual_->scrollSourcesToSection(ts.data);
+    if (mergeOverview_) mergeOverview_->setSelectedIndex(diffOrderIndex);
+    updateConflictControls();
+    QString kindLabel = text("差异");
+    switch (ts.data.source) {
+    case textmerge::SectionSource::Left: kindLabel = text("左侧自动采纳"); break;
+    case textmerge::SectionSource::Right: kindLabel = text("右侧自动采纳"); break;
+    case textmerge::SectionSource::BothSame: kindLabel = text("两侧一致修改"); break;
+    case textmerge::SectionSource::AutoMerged: kindLabel = text("自动行内合并"); break;
+    case textmerge::SectionSource::Conflict: kindLabel = text("已解决冲突区"); break;
+    default: break;
+    }
+    const int lineNum = outputEdit_->document()->findBlock(startPos).blockNumber() + 1;
+    statusLabel_->setText(text("差异 %1 / %2：%3（输出第 %4 行）")
+                              .arg(diffOrderIndex + 1).arg(diffs.size()).arg(kindLabel).arg(lineNum));
+    outputEdit_->setFocus();
 }
 
 bool TextMergePage::isStructuredTreeMode() const
@@ -359,6 +446,17 @@ void TextMergePage::updateConflictControls()
     const int count = state_->activeConflictIndices().size();
     const bool enabled = state_->conflictNavigationValid() && count > 0;
     const bool hasBase = !baseEdit_->text().trimmed().isEmpty();
+    const int diffCount = differenceSectionIndices().size();
+    if (currentDiffIndex_ >= diffCount) currentDiffIndex_ = diffCount > 0 ? (diffCount - 1) : -1;
+    if (previousDiffButton_) previousDiffButton_->setEnabled(!busy() && diffCount > 0);
+    if (nextDiffButton_) nextDiffButton_->setEnabled(!busy() && diffCount > 0);
+    if (diffPositionLabel_) {
+        diffPositionLabel_->setText(diffCount == 0
+            ? text("差异 0 / 0")
+            : (currentDiffIndex_ >= 0
+                   ? text("差异 %1 / %2").arg(currentDiffIndex_ + 1).arg(diffCount)
+                   : text("差异 %1 处").arg(diffCount)));
+    }
     previousConflictButton_->setEnabled(enabled && count > 1);
     nextConflictButton_->setEnabled(enabled && count > 1);
     useBaseButton_->setEnabled(enabled && hasBase);
@@ -383,7 +481,15 @@ void TextMergePage::selectConflict(int index)
     const auto& active = state_->activeConflictIndices();
     if (!state_->conflictNavigationValid() || index < 0 || index >= active.size()) return;
     state_->setCurrentConflict(index);
-    const MergeTrackedConflict& tc = state_->trackedConflicts().at(active.at(index));
+    const int activeConfIdx = active.at(index);
+    const QVector<int> diffs = differenceSectionIndices();
+    for (int d = 0; d < diffs.size(); ++d) {
+        if (state_->trackedSections().at(diffs.at(d)).data.conflictIndex == activeConfIdx) {
+            currentDiffIndex_ = d;
+            break;
+        }
+    }
+    const MergeTrackedConflict& tc = state_->trackedConflicts().at(activeConfIdx);
     const int maxPos = qMax(0, outputEdit_->document()->characterCount() - 1);
     const int startPos = qBound(0, tc.startPos, maxPos);
     const int endPos = qBound(startPos, tc.endPos, maxPos);
@@ -467,9 +573,12 @@ void TextMergePage::setRunning(bool running)
 {
     for (QWidget* w : QWidgetList{baseEdit_, leftEdit_, rightEdit_, baseButton_, leftButton_, rightButton_,
                                   ignoreWhitespaceCheck_, ignoreCaseCheck_, ignoreCommentsCheck_,
+                                  ignoreRegexEdit_, replacementRulesEdit_,
                                   rulesButton_, mergeButton_, conflictActionsWidget_, conflictTable_}) {
-        w->setEnabled(!running);
+        if (w) w->setEnabled(!running);
     }
+    if (previousDiffButton_) previousDiffButton_->setEnabled(!running && !differenceSectionIndices().isEmpty());
+    if (nextDiffButton_) nextDiffButton_->setEnabled(!running && !differenceSectionIndices().isEmpty());
     syncAnchorActions();
     cancelButton_->setEnabled(running);
     mergeAction_->setEnabled(!running);

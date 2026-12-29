@@ -183,6 +183,12 @@ QJsonObject TextMergePage::sessionState() const
     if (minimapButton_) {
         obj.insert(QStringLiteral("mergeShowMinimap"), minimapButton_->isChecked());
     }
+    if (ignoreRegexEdit_) {
+        obj.insert(QStringLiteral("mergeIgnoreRegex"), ignoreRegexEdit_->text());
+    }
+    if (replacementRulesEdit_) {
+        obj.insert(QStringLiteral("mergeReplacementRules"), replacementRulesEdit_->text());
+    }
     return obj;
 }
 
@@ -203,6 +209,12 @@ bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
     ignoreCommentsCheck_->setChecked(state.value(QStringLiteral("mergeIgnoreComments")).toBool(false));
     if (minimapButton_ && state.contains(QStringLiteral("mergeShowMinimap"))) {
         minimapButton_->setChecked(state.value(QStringLiteral("mergeShowMinimap")).toBool(false));
+    }
+    if (ignoreRegexEdit_) {
+        ignoreRegexEdit_->setText(state.value(QStringLiteral("mergeIgnoreRegex")).toString());
+    }
+    if (replacementRulesEdit_) {
+        replacementRulesEdit_->setText(state.value(QStringLiteral("mergeReplacementRules")).toString());
     }
     loadSourcePreview(base, basePreview_); loadSourcePreview(left, leftPreview_); loadSourcePreview(right, rightPreview_);
     visual_->updateAnchorMarks(*state_, this); syncAnchorActions(); restoring_ = false;
