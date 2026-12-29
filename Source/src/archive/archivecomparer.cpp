@@ -122,11 +122,16 @@ QString archiveFormatName(const QString& path)
     if (lower.endsWith(QLatin1String(".tar.xz")) || lower.endsWith(QLatin1String(".txz"))) {
         return QStringLiteral("TAR.XZ");
     }
-    if (lower.endsWith(QLatin1String(".tar.zst"))) {
+    if (lower.endsWith(QLatin1String(".tar.zst")) || lower.endsWith(QLatin1String(".tzst"))) {
         return QStringLiteral("TAR.ZST");
+    }
+    if (lower.endsWith(QLatin1String(".tar.lz4"))) {
+        return QStringLiteral("TAR.LZ4");
     }
     if (lower.endsWith(QLatin1String(".tar"))) return QStringLiteral("TAR");
     if (lower.endsWith(QLatin1String(".gz"))) return QStringLiteral("GZ");
+    if (lower.endsWith(QLatin1String(".zst"))) return QStringLiteral("ZST");
+    if (lower.endsWith(QLatin1String(".lz4"))) return QStringLiteral("LZ4");
     if (lower.endsWith(QLatin1String(".7z"))) return QStringLiteral("7z");
     if (lower.endsWith(QLatin1String(".rar"))) return QStringLiteral("RAR");
     if (isZipArchivePathOrMagic(path)) return QStringLiteral("ZIP");
@@ -163,7 +168,12 @@ bool isSupportedArchivePath(const QString& path)
         || lower.endsWith(QLatin1String(".tar.bz2"))
         || lower.endsWith(QLatin1String(".txz"))
         || lower.endsWith(QLatin1String(".tar.xz"))
+        || lower.endsWith(QLatin1String(".tzst"))
+        || lower.endsWith(QLatin1String(".tar.zst"))
+        || lower.endsWith(QLatin1String(".tar.lz4"))
         || lower.endsWith(QLatin1String(".gz"))
+        || lower.endsWith(QLatin1String(".zst"))
+        || lower.endsWith(QLatin1String(".lz4"))
         || lower.endsWith(QLatin1String(".7z"))
         || lower.endsWith(QLatin1String(".rar"));
 }

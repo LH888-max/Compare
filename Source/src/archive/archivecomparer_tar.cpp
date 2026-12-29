@@ -207,21 +207,35 @@ quint16 parseZipCompressionMethod(struct archive* a)
     return 0;
 }
 
-bool isLikelySingleGzip(const QString& path)
+bool isLikelySingleCompressedStream(const QString& path)
 {
     const QString lower = QFileInfo(path).fileName().toLower();
-    if (lower.endsWith(QLatin1String(".tar.gz")) || lower.endsWith(QLatin1String(".tgz"))) {
+    if (lower.endsWith(QLatin1String(".tar.gz")) || lower.endsWith(QLatin1String(".tgz"))
+        || lower.endsWith(QLatin1String(".tar.zst")) || lower.endsWith(QLatin1String(".tzst"))
+        || lower.endsWith(QLatin1String(".tar.lz4"))) {
         return false;
     }
-    if (lower.endsWith(QLatin1String(".gz"))) {
+    if (lower.endsWith(QLatin1String(".gz"))
+        || lower.endsWith(QLatin1String(".zst"))
+        || lower.endsWith(QLatin1String(".lz4"))) {
         return true;
     }
     QFile f(path);
     if (f.open(QIODevice::ReadOnly)) {
-        const QByteArray magic = f.read(2);
-        return magic.size() == 2
+        const QByteArray magic = f.read(4);
+        if (magic.size() >= 2
             && static_cast<unsigned char>(magic.at(0)) == 0x1fu
-            && static_cast<unsigned char>(magic.at(1)) == 0x8bu;
+            && static_cast<unsigned char>(magic.at(1)) == 0x8bu) {
+            return true;
+        }
+        if (magic.size() == 4) {
+            const unsigned char b0 = static_cast<unsigned char>(magic.at(0));
+            const unsigned char b1 = static_cast<unsigned char>(magic.at(1));
+            const unsigned char b2 = static_cast<unsigned char>(magic.at(2));
+            const unsigned char b3 = static_cast<unsigned char>(magic.at(3));
+            if (b0 == 0x28u && b1 == 0xb5u && b2 == 0x2fu && b3 == 0xfdu) return true; // Zstd frame
+            if (b0 == 0x04u && b1 == 0x22u && b2 == 0x4du && b3 == 0x18u) return true; // LZ4 frame
+        }
     }
     return false;
 }
@@ -303,8 +317,8 @@ bool openLibArchiveRead(const QString& path,
         return false;
     }
     archive_read_support_filter_all(scoped->a);
-    const bool singleGzip = isLikelySingleGzip(path);
-    if (singleGzip) {
+    const bool singleStream = isLikelySingleCompressedStream(path);
+    if (singleStream) {
         archive_read_support_format_tar(scoped->a);
         archive_read_support_format_raw(scoped->a);
         archive_read_set_options(scoped->a, "tar:hdrcharset=UTF-8");
@@ -431,6 +445,10 @@ QString readGzipOriginalName(const QString& path)
     QString base = QFileInfo(path).fileName();
     if (base.endsWith(QLatin1String(".gz"), Qt::CaseInsensitive) && base.size() > 3) {
         base.chop(3);
+    } else if (base.endsWith(QLatin1String(".zst"), Qt::CaseInsensitive) && base.size() > 4) {
+        base.chop(4);
+    } else if (base.endsWith(QLatin1String(".lz4"), Qt::CaseInsensitive) && base.size() > 4) {
+        base.chop(4);
     }
     return base.isEmpty() ? QStringLiteral("content") : base;
 }

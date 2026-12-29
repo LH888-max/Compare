@@ -1046,6 +1046,190 @@ int main(int argc, char* argv[])
         }
     }
 
+    // v9.0.0 Batch 1: Static libarchive ZSTD & LZ4 support (.tar.zst, .zst, .tar.lz4, .lz4, Zstd-ZIP method 93)
+    {
+        failures += !require(archivecompare::isSupportedArchivePath(QStringLiteral("pkg.tar.zst"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("pkg.tzst"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("log.txt.zst"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("pkg.tar.lz4"))
+                                 && archivecompare::isSupportedArchivePath(QStringLiteral("log.txt.lz4"))
+                                 && archivecompare::archiveFormatName(QStringLiteral("pkg.tar.zst")) == QStringLiteral("TAR.ZST")
+                                 && archivecompare::archiveFormatName(QStringLiteral("log.txt.zst")) == QStringLiteral("ZST")
+                                 && archivecompare::archiveFormatName(QStringLiteral("pkg.tar.lz4")) == QStringLiteral("TAR.LZ4")
+                                 && archivecompare::archiveFormatName(QStringLiteral("log.txt.lz4")) == QStringLiteral("LZ4"),
+                             "ZSTD/LZ4 archive path recognition and format naming must be enabled");
+
+        const auto writeTarFiltered = [](const QString& outPath,
+                                         bool useZstd,
+                                         const QVector<QPair<QString, QByteArray>>& items) -> bool {
+            struct archive* a = archive_write_new();
+            if (!a) return false;
+            const int filterRc = useZstd ? archive_write_add_filter_zstd(a) : archive_write_add_filter_lz4(a);
+            if (filterRc != ARCHIVE_OK
+                || archive_write_set_format_pax_restricted(a) != ARCHIVE_OK
+                || archive_write_open_filename_w(a, QDir::toNativeSeparators(outPath).toStdWString().c_str()) != ARCHIVE_OK) {
+                archive_write_free(a);
+                return false;
+            }
+            for (const auto& item : items) {
+                struct archive_entry* e = archive_entry_new();
+                archive_entry_set_pathname_utf8(e, item.first.toUtf8().constData());
+                archive_entry_set_size(e, item.second.size());
+                archive_entry_set_filetype(e, AE_IFREG);
+                archive_entry_set_perm(e, 0644);
+                const bool ok = (archive_write_header(a, e) == ARCHIVE_OK
+                                 && archive_write_data(a, item.second.constData(), static_cast<size_t>(item.second.size()))
+                                        == static_cast<la_ssize_t>(item.second.size()));
+                archive_entry_free(e);
+                if (!ok) {
+                    archive_write_free(a);
+                    return false;
+                }
+            }
+            const bool closed = (archive_write_close(a) == ARCHIVE_OK);
+            archive_write_free(a);
+            return closed;
+        };
+
+        const auto writeRawFiltered = [](const QString& outPath,
+                                         bool useZstd,
+                                         const QByteArray& payload) -> bool {
+            struct archive* a = archive_write_new();
+            if (!a) return false;
+            const int filterRc = useZstd ? archive_write_add_filter_zstd(a) : archive_write_add_filter_lz4(a);
+            if (filterRc != ARCHIVE_OK
+                || archive_write_set_format_raw(a) != ARCHIVE_OK
+                || archive_write_open_filename_w(a, QDir::toNativeSeparators(outPath).toStdWString().c_str()) != ARCHIVE_OK) {
+                archive_write_free(a);
+                return false;
+            }
+            struct archive_entry* e = archive_entry_new();
+            archive_entry_set_pathname(e, "data");
+            archive_entry_set_size(e, payload.size());
+            archive_entry_set_filetype(e, AE_IFREG);
+            const bool ok = (archive_write_header(a, e) == ARCHIVE_OK
+                             && archive_write_data(a, payload.constData(), static_cast<size_t>(payload.size()))
+                                    == static_cast<la_ssize_t>(payload.size()));
+            archive_entry_free(e);
+            const bool closed = ok && (archive_write_close(a) == ARCHIVE_OK);
+            archive_write_free(a);
+            return closed;
+        };
+
+        const auto writeZstdZip = [](const QString& outPath,
+                                     const QVector<QPair<QString, QByteArray>>& items) -> bool {
+            struct archive* a = archive_write_new();
+            if (!a) return false;
+            if (archive_write_set_format_zip(a) != ARCHIVE_OK
+                || archive_write_set_options(a, "zip:compression=zstd") != ARCHIVE_OK
+                || archive_write_open_filename_w(a, QDir::toNativeSeparators(outPath).toStdWString().c_str()) != ARCHIVE_OK) {
+                archive_write_free(a);
+                return false;
+            }
+            for (const auto& item : items) {
+                struct archive_entry* e = archive_entry_new();
+                archive_entry_set_pathname_utf8(e, item.first.toUtf8().constData());
+                archive_entry_set_size(e, item.second.size());
+                archive_entry_set_filetype(e, AE_IFREG);
+                archive_entry_set_perm(e, 0644);
+                const bool ok = (archive_write_header(a, e) == ARCHIVE_OK
+                                 && archive_write_data(a, item.second.constData(), static_cast<size_t>(item.second.size()))
+                                        == static_cast<la_ssize_t>(item.second.size()));
+                archive_entry_free(e);
+                if (!ok) {
+                    archive_write_free(a);
+                    return false;
+                }
+            }
+            const bool closed = (archive_write_close(a) == ARCHIVE_OK);
+            archive_write_free(a);
+            return closed;
+        };
+
+        // 1) .tar.zst compare & extract
+        const QString zstTarA = directory.filePath(QStringLiteral("left.tar.zst"));
+        const QString zstTarB = directory.filePath(QStringLiteral("right.tar.zst"));
+        failures += !require(
+            writeTarFiltered(zstTarA, true, {{QStringLiteral("same.txt"), "hello-zstd"}, {QStringLiteral("diff.txt"), "v1"}})
+                && writeTarFiltered(zstTarB, true, {{QStringLiteral("same.txt"), "hello-zstd"}, {QStringLiteral("diff.txt"), "v2"}}),
+            "write .tar.zst fixtures via static libarchive+zstd");
+        const auto zstTarCmp = archivecompare::compareArchives(zstTarA, zstTarB);
+        const QString zstTarOut = directory.filePath(QStringLiteral("out_tar_zst.txt"));
+        QString zstErr;
+        QFile zstOutF(zstTarOut);
+        failures += !require(zstTarCmp.ok && zstTarCmp.differences.size() == 2
+                                 && statusCount(zstTarCmp.differences, archivecompare::Equal) == 1
+                                 && statusCount(zstTarCmp.differences, archivecompare::Different) == 1
+                                 && archivecompare::extractEntry(zstTarA, QStringLiteral("same.txt"), zstTarOut, 1024 * 1024, &zstErr)
+                                 && zstOutF.open(QIODevice::ReadOnly) && zstOutF.readAll() == "hello-zstd",
+                             ".tar.zst comparison and extraction must work natively");
+
+        // 2) single-file .zst compare & extract
+        const QString rawZstA = directory.filePath(QStringLiteral("report.log.zst"));
+        const QString rawZstB = directory.filePath(QStringLiteral("report.log.zst.b.zst"));
+        const QString rawZstA2 = directory.filePath(QStringLiteral("sub_b/report.log.zst"));
+        QDir().mkpath(directory.filePath(QStringLiteral("sub_b")));
+        failures += !require(writeRawFiltered(rawZstA, true, "single-zstd-payload-A")
+                                 && writeRawFiltered(rawZstA2, true, "single-zstd-payload-B"),
+                             "write single-file .zst fixtures");
+        Q_UNUSED(rawZstB);
+        const auto rawZstCmp = archivecompare::compareArchives(rawZstA, rawZstA2);
+        const QString rawZstOut = directory.filePath(QStringLiteral("out_raw_zst.txt"));
+        QFile rawZstF(rawZstOut);
+        failures += !require(rawZstCmp.ok && rawZstCmp.differences.size() == 1
+                                 && rawZstCmp.differences.first().status == archivecompare::Different
+                                 && rawZstCmp.differences.first().left.path == QStringLiteral("report.log")
+                                 && archivecompare::extractEntry(rawZstA, QStringLiteral("report.log"), rawZstOut, 1024 * 1024, &zstErr)
+                                 && rawZstF.open(QIODevice::ReadOnly) && rawZstF.readAll() == "single-zstd-payload-A",
+                             "single-file .zst comparison and extraction must strip .zst suffix and decode payload");
+
+        // 3) .tar.lz4 & single-file .lz4 compare & extract
+        const QString lz4TarA = directory.filePath(QStringLiteral("left.tar.lz4"));
+        const QString lz4TarB = directory.filePath(QStringLiteral("right.tar.lz4"));
+        failures += !require(
+            writeTarFiltered(lz4TarA, false, {{QStringLiteral("same.txt"), "hello-lz4"}, {QStringLiteral("diff.txt"), "L"}})
+                && writeTarFiltered(lz4TarB, false, {{QStringLiteral("same.txt"), "hello-lz4"}, {QStringLiteral("diff.txt"), "R"}}),
+            "write .tar.lz4 fixtures via static libarchive+lz4");
+        const auto lz4TarCmp = archivecompare::compareArchives(lz4TarA, lz4TarB);
+        const QString lz4TarOut = directory.filePath(QStringLiteral("out_tar_lz4.txt"));
+        QFile lz4OutF(lz4TarOut);
+        failures += !require(lz4TarCmp.ok && lz4TarCmp.differences.size() == 2
+                                 && statusCount(lz4TarCmp.differences, archivecompare::Equal) == 1
+                                 && statusCount(lz4TarCmp.differences, archivecompare::Different) == 1
+                                 && archivecompare::extractEntry(lz4TarA, QStringLiteral("same.txt"), lz4TarOut, 1024 * 1024, &zstErr)
+                                 && lz4OutF.open(QIODevice::ReadOnly) && lz4OutF.readAll() == "hello-lz4",
+                             ".tar.lz4 comparison and extraction must work natively");
+
+        const QString rawLz4A = directory.filePath(QStringLiteral("metrics.csv.lz4"));
+        const QString rawLz4B = directory.filePath(QStringLiteral("sub_b/metrics.csv.lz4"));
+        failures += !require(writeRawFiltered(rawLz4A, false, "k,v\na,1\n")
+                                 && writeRawFiltered(rawLz4B, false, "k,v\na,1\n"),
+                             "write single-file .lz4 fixtures");
+        const auto rawLz4Cmp = archivecompare::compareArchives(rawLz4A, rawLz4B);
+        failures += !require(rawLz4Cmp.ok && archivecompare::archiveResultEqual(rawLz4Cmp)
+                                 && rawLz4Cmp.differences.size() == 1
+                                 && rawLz4Cmp.differences.first().left.path == QStringLiteral("metrics.csv"),
+                             "identical single-file .lz4 streams must compare as Equal");
+
+        // 4) Zstd-compressed ZIP (method 93) compare & extract
+        const QString zstdZipA = directory.filePath(QStringLiteral("zstd_a.zip"));
+        const QString zstdZipB = directory.filePath(QStringLiteral("zstd_b.zip"));
+        const QByteArray zipPayload(4096, 'Z');
+        failures += !require(
+            writeZstdZip(zstdZipA, {{QStringLiteral("big.txt"), zipPayload}})
+                && writeZstdZip(zstdZipB, {{QStringLiteral("big.txt"), zipPayload + "!"}}),
+            "write Zstd-compressed ZIP (method 93) fixtures");
+        const auto zstdZipCmp = archivecompare::compareArchives(zstdZipA, zstdZipB);
+        const QString zstdZipOut = directory.filePath(QStringLiteral("out_zstd_zip.txt"));
+        QFile zstdZipF(zstdZipOut);
+        failures += !require(zstdZipCmp.ok && zstdZipCmp.differences.size() == 1
+                                 && zstdZipCmp.differences.first().status == archivecompare::Different
+                                 && zstdZipCmp.differences.first().left.compressionMethod == 93
+                                 && archivecompare::extractEntry(zstdZipA, QStringLiteral("big.txt"), zstdZipOut, 1024 * 1024, &zstErr)
+                                 && zstdZipF.open(QIODevice::ReadOnly) && zstdZipF.readAll() == zipPayload,
+                             "Zstd-compressed ZIP (method 93) must compare, report method 93, and extract accurately");
+    }
+
     if (failures == 0) {
         std::cout << "All archive comparer tests passed" << std::endl;
     }

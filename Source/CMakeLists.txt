@@ -330,7 +330,7 @@ target_compile_definitions(bfc_taglib
 target_compile_options(bfc_taglib PRIVATE /W0 /utf-8 /bigobj)
 target_link_libraries(bfc_taglib PRIVATE Qt6::Core Qt6::ZlibPrivate)
 
-# Embedded bzip2 + xz(liblzma) + libarchive (100% static source build, zero external tar.exe)
+# Embedded bzip2 + lz4 + zstd + xz(liblzma) + libarchive (100% static source build, zero external tar.exe)
 add_library(bfc_bzip2 STATIC
     src/third_party/libarchive/deps/bzip2/blocksort.c
     src/third_party/libarchive/deps/bzip2/bzlib.c
@@ -346,6 +346,35 @@ set_target_properties(bfc_bzip2 PROPERTIES AUTOMOC OFF AUTORCC OFF)
 target_include_directories(bfc_bzip2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/bzip2")
 target_compile_definitions(bfc_bzip2 PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_compile_options(bfc_bzip2 PRIVATE /W0 /utf-8)
+
+add_library(bfc_lz4 STATIC
+    src/third_party/libarchive/deps/lz4/lz4.c
+    src/third_party/libarchive/deps/lz4/lz4.h
+    src/third_party/libarchive/deps/lz4/lz4hc.c
+    src/third_party/libarchive/deps/lz4/lz4hc.h
+)
+set_target_properties(bfc_lz4 PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_lz4 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/lz4")
+target_compile_definitions(bfc_lz4 PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(bfc_lz4 PRIVATE /W0 /utf-8)
+
+file(GLOB BFC_ZSTD_SOURCES CONFIGURE_DEPENDS
+    src/third_party/libarchive/deps/zstd/common/*.c
+    src/third_party/libarchive/deps/zstd/compress/*.c
+    src/third_party/libarchive/deps/zstd/decompress/*.c
+)
+add_library(bfc_zstd STATIC ${BFC_ZSTD_SOURCES})
+set_target_properties(bfc_zstd PROPERTIES AUTOMOC OFF AUTORCC OFF)
+target_include_directories(bfc_zstd
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zstd"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zstd/common"
+)
+target_compile_definitions(bfc_zstd PRIVATE
+    _CRT_SECURE_NO_WARNINGS
+    ZSTD_DISABLE_ASM
+    XXH_NAMESPACE=ZSTD_
+)
+target_compile_options(bfc_zstd PRIVATE /W0 /utf-8)
 
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(XZ_NLS OFF CACHE BOOL "" FORCE)
@@ -367,6 +396,8 @@ target_compile_options(liblzma PRIVATE /W0 /utf-8)
 set(BFC_EMBEDDED_LIBARCHIVE ON CACHE BOOL "" FORCE)
 set(BFC_LIBARCHIVE_ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zlib_qt_compat" CACHE PATH "" FORCE)
 set(BFC_LIBARCHIVE_BZIP2_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/bzip2" CACHE PATH "" FORCE)
+set(BFC_LIBARCHIVE_LZ4_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/lz4" CACHE PATH "" FORCE)
+set(BFC_LIBARCHIVE_ZSTD_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/zstd" CACHE PATH "" FORCE)
 set(BFC_LIBARCHIVE_LZMA_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/third_party/libarchive/deps/xz/src/liblzma/api" CACHE PATH "" FORCE)
 set(ENABLE_TEST OFF CACHE BOOL "" FORCE)
 set(ENABLE_TAR OFF CACHE BOOL "" FORCE)
@@ -379,8 +410,8 @@ set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
 set(ENABLE_ICONV OFF CACHE BOOL "" FORCE)
 set(ENABLE_LIBXML2 OFF CACHE BOOL "" FORCE)
 set(ENABLE_EXPAT OFF CACHE BOOL "" FORCE)
-set(ENABLE_ZSTD OFF CACHE BOOL "" FORCE)
-set(ENABLE_LZ4 OFF CACHE BOOL "" FORCE)
+set(ENABLE_ZSTD ON CACHE BOOL "" FORCE)
+set(ENABLE_LZ4 ON CACHE BOOL "" FORCE)
 set(ENABLE_LZO OFF CACHE BOOL "" FORCE)
 set(ENABLE_LIBB2 OFF CACHE BOOL "" FORCE)
 set(ENABLE_PCREPOSIX OFF CACHE BOOL "" FORCE)

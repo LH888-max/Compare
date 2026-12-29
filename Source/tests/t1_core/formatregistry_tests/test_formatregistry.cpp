@@ -50,6 +50,11 @@ void FormatRegistryTests::defaults()
                                 << QStringLiteral("*.tbz2")
                                 << QStringLiteral("*.tar.xz")
                                 << QStringLiteral("*.txz")
+                                << QStringLiteral("*.tar.zst")
+                                << QStringLiteral("*.tzst")
+                                << QStringLiteral("*.zst")
+                                << QStringLiteral("*.tar.lz4")
+                                << QStringLiteral("*.lz4")
                                 << QStringLiteral("*.7z")
                                 << QStringLiteral("*.rar"));
     QVERIFY(archive.capability.contains(QStringLiteral("只读")));
