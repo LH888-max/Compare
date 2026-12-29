@@ -98,7 +98,8 @@ void TableEditAndExportController::startCopyGridCellTask(
     const std::function<void(bool ok, const QString& err, bool dstRight,
                              const atomicwriter::FileSnapshot& snap,
                              quint64 dstRow, int dstPhysCol)>& onDone,
-    QString* immediateErrorOut)
+    QString* immediateErrorOut,
+    quint64 dstInsertRow1Based)
 {
     const bool srcRight = !leftToRight, dstRight = leftToRight;
     const quint64 srcRow = srcRight ? diff.rowB : diff.rowA;
@@ -108,9 +109,11 @@ void TableEditAndExportController::startCopyGridCellTask(
     const QString srcPath = srcRight ? ctx.rightPath : ctx.leftPath;
     const QString dstPath = dstRight ? ctx.rightPath : ctx.leftPath;
     const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (srcRow == 0 || dstRow == 0 || srcPhysCol < 0 || dstPhysCol < 0
-        || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
-        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(ctx, dstRight)) {
+    const bool bothMissing = (srcRow == 0 && dstRow == 0);
+    const bool needSrcRead = (srcRow > 0);
+    if (bothMissing || (needSrcRead && srcPhysCol < 0) || dstPhysCol < 0
+        || (needSrcRead && srcPath.isEmpty()) || dstPath.isEmpty() || fixedReadOnly
+        || (needSrcRead && jsonlcompare::isJsonlPath(srcPath)) || !isSideEditable(ctx, dstRight)) {
         if (immediateErrorOut) {
             *immediateErrorOut = fixedReadOnly
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
@@ -118,9 +121,9 @@ void TableEditAndExportController::startCopyGridCellTask(
                        ? (xlscompare::isXlsPath(dstPath)
                               ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
                               : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
-                       : (jsonlcompare::isJsonlPath(srcPath)
+                       : (needSrcRead && jsonlcompare::isJsonlPath(srcPath)
                               ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
-                              : text("当前单元格无法跨侧复制（目标侧不存在对应行/列）。")));
+                              : text("当前单元格无法跨侧复制（目标侧不存在对应列）。")));
         }
         return;
     }
@@ -137,26 +140,38 @@ void TableEditAndExportController::startCopyGridCellTask(
     readOpts.formulaMode = ctx.options.formulaMode == 1 ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
     const atomicwriter::FileSnapshot expectedSnap = dstRight ? ctx.rightSnap : ctx.leftSnap;
     auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
+    const quint64 effectiveDstRow = dstRow > 0 ? dstRow : (dstInsertRow1Based > 0 ? dstInsertRow1Based : (ctx.options.hasHeader ? 2 : 1));
 
     taskHost->start(
-        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, srcPhysCol, dstPhysCol,
+        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, effectiveDstRow, srcPhysCol, dstPhysCol,
          srcOriginRow, srcOriginCol, dstOriginRow, dstOriginCol, srcDelim, dstDelim,
          readOpts, expectedSnap, updatedSnap](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome out;
             QString val, err;
-            const bool readOk = xlsxcompare::isSpreadsheetPath(srcPath)
-                ? xlsxcompare::readCellFromXlsx(srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1, srcOriginCol + srcPhysCol, &val, &err, readOpts)
-                : tablecompare::readCsvCell(srcPath, srcDelim, srcRow, srcPhysCol, &val, &err);
-            if (!readOk) { out.ok = false; out.error = err; return out; }
+            if (srcRow > 0) {
+                const bool readOk = xlsxcompare::isSpreadsheetPath(srcPath)
+                    ? xlsxcompare::readCellFromXlsx(srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1, srcOriginCol + srcPhysCol, &val, &err, readOpts)
+                    : tablecompare::readCsvCell(srcPath, srcDelim, srcRow, srcPhysCol, &val, &err);
+                if (!readOk) { out.ok = false; out.error = err; return out; }
+            }
             const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            out.ok = xlsxcompare::isXlsxPath(dstPath)
-                ? xlsxcompare::writeCellToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, dstOriginCol + dstPhysCol, val, snapPtr, updatedSnap.get(), &err)
-                : tablecompare::updateCsvCellAtomically(dstPath, dstDelim, dstRow, dstPhysCol, val, &err, snapPtr, updatedSnap.get());
+            const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
+            if (dstRow == 0) {
+                out.ok = dstXlsx
+                    ? xlsxcompare::insertRowToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(effectiveDstRow) - 1,
+                                                   {{dstOriginCol + dstPhysCol, val}}, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::insertCsvRowAtomically(dstPath, dstDelim, effectiveDstRow,
+                                                           {{dstPhysCol, val}}, &err, snapPtr, updatedSnap.get());
+            } else {
+                out.ok = dstXlsx
+                    ? xlsxcompare::writeCellToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, dstOriginCol + dstPhysCol, val, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::updateCsvCellAtomically(dstPath, dstDelim, dstRow, dstPhysCol, val, &err, snapPtr, updatedSnap.get());
+            }
             out.error = err;
             return out;
         },
-        [onDone, dstRight, dstRow, dstPhysCol, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, dstRow, dstPhysCol);
+        [onDone, dstRight, effectiveDstRow, dstPhysCol, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
+            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, effectiveDstRow, dstPhysCol);
         });
 }
 
@@ -169,7 +184,8 @@ void TableEditAndExportController::startCopyGridRowTask(
     const std::function<void(bool ok, const QString& err, bool dstRight,
                              const atomicwriter::FileSnapshot& snap,
                              quint64 dstRow)>& onDone,
-    QString* immediateErrorOut)
+    QString* immediateErrorOut,
+    quint64 dstInsertRow1Based)
 {
     const bool srcRight = !leftToRight, dstRight = leftToRight;
     const quint64 srcRow = srcRight ? diff.rowB : diff.rowA;
@@ -177,7 +193,11 @@ void TableEditAndExportController::startCopyGridRowTask(
     const QString srcPath = srcRight ? ctx.rightPath : ctx.leftPath;
     const QString dstPath = dstRight ? ctx.rightPath : ctx.leftPath;
     const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (srcRow == 0 || dstRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
+    if (srcRow == 0 && dstRow > 0) {
+        startDeleteGridRowTask(taskHost, ctx, dstRight, dstRow, onDone, immediateErrorOut);
+        return;
+    }
+    if (srcRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
         || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(ctx, dstRight)) {
         if (immediateErrorOut) {
             *immediateErrorOut = fixedReadOnly
@@ -188,7 +208,7 @@ void TableEditAndExportController::startCopyGridRowTask(
                               : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
                        : (jsonlcompare::isJsonlPath(srcPath)
                               ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
-                              : text("当前行无法跨侧整行复制（目标侧不存在对应行）。")));
+                              : text("当前行无法跨侧整行复制。")));
         }
         return;
     }
@@ -212,9 +232,10 @@ void TableEditAndExportController::startCopyGridRowTask(
     readOpts.formulaMode = ctx.options.formulaMode == 1 ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
     const atomicwriter::FileSnapshot expectedSnap = dstRight ? ctx.rightSnap : ctx.leftSnap;
     auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
+    const quint64 effectiveDstRow = dstRow > 0 ? dstRow : (dstInsertRow1Based > 0 ? dstInsertRow1Based : (ctx.options.hasHeader ? 2 : 1));
 
     taskHost->start(
-        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, colPairs,
+        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, effectiveDstRow, colPairs,
          srcOriginRow, dstOriginRow, dstOriginCol, srcDelim, dstDelim,
          readOpts, expectedSnap, updatedSnap](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
             comparetask::AsyncTaskOutcome out;
@@ -232,14 +253,68 @@ void TableEditAndExportController::startCopyGridRowTask(
                 updates.append({dstXlsx ? (dstOriginCol + pair.second) : pair.second, val});
             }
             const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            out.ok = dstXlsx
-                ? xlsxcompare::writeCellsToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
-                : tablecompare::updateCsvCellsAtomically(dstPath, dstDelim, dstRow, updates, &err, snapPtr, updatedSnap.get());
+            if (dstRow == 0) {
+                out.ok = dstXlsx
+                    ? xlsxcompare::insertRowToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(effectiveDstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::insertCsvRowAtomically(dstPath, dstDelim, effectiveDstRow, updates, &err, snapPtr, updatedSnap.get());
+            } else {
+                out.ok = dstXlsx
+                    ? xlsxcompare::writeCellsToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
+                    : tablecompare::updateCsvCellsAtomically(dstPath, dstDelim, dstRow, updates, &err, snapPtr, updatedSnap.get());
+            }
             out.error = err;
             return out;
         },
-        [onDone, dstRight, dstRow, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, dstRow);
+        [onDone, dstRight, effectiveDstRow, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
+            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, effectiveDstRow);
+        });
+}
+
+void TableEditAndExportController::startDeleteGridRowTask(
+    comparetask::AsyncTaskHost* taskHost,
+    const WriteContext& ctx,
+    bool rightSide,
+    quint64 targetRow1Based,
+    const std::function<void(bool ok, const QString& err, bool dstRight,
+                             const atomicwriter::FileSnapshot& snap,
+                             quint64 deletedRow)>& onDone,
+    QString* immediateErrorOut)
+{
+    const QString dstPath = rightSide ? ctx.rightPath : ctx.leftPath;
+    const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
+    if (targetRow1Based == 0 || dstPath.isEmpty() || fixedReadOnly || !isSideEditable(ctx, rightSide)) {
+        if (immediateErrorOut) {
+            *immediateErrorOut = fixedReadOnly
+                ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
+                : (!isSideEditable(ctx, rightSide)
+                       ? (xlscompare::isXlsPath(dstPath)
+                              ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                              : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
+                       : text("当前行无法删除。"));
+        }
+        return;
+    }
+    const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
+    const QString dstSheet = effectiveSheetForSide(ctx, rightSide);
+    const int dstOriginRow = rightSide ? ctx.rightOriginRow : ctx.leftOriginRow;
+    const char dstDelim = rightSide ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
+    const atomicwriter::FileSnapshot expectedSnap = rightSide ? ctx.rightSnap : ctx.leftSnap;
+    auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
+
+    taskHost->start(
+        [dstPath, dstXlsx, dstSheet, dstOriginRow, targetRow1Based, dstDelim, expectedSnap, updatedSnap](
+            const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            QString err;
+            const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
+            out.ok = dstXlsx
+                ? xlsxcompare::deleteRowFromXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(targetRow1Based) - 1, snapPtr, updatedSnap.get(), &err)
+                : tablecompare::deleteCsvRowAtomically(dstPath, dstDelim, targetRow1Based, &err, snapPtr, updatedSnap.get());
+            out.error = err;
+            return out;
+        },
+        [onDone, rightSide, targetRow1Based, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
+            if (onDone) onDone(out.ok, out.error, rightSide, *updatedSnap, targetRow1Based);
         });
 }
 

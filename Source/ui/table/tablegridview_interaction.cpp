@@ -328,24 +328,65 @@ void TableGridView::syncSelectionFrom(bool fromRight)
     emit currentRowChanged(idx.row());
 }
 
+quint64 TableGridView::computeInsertRowForSide(int visualRow, bool rightSide, bool hasHeader) const
+{
+    if (!dataset_ || dataset_->rows.isEmpty()) return hasHeader ? 2 : 1;
+    const int n = dataset_->rows.size();
+    const int start = qBound(0, visualRow, n - 1);
+    for (int r = start - 1; r >= 0; --r) {
+        if (const auto* d = dataset_->rowAt(r)) {
+            const quint64 sideRow = rightSide ? d->rowB : d->rowA;
+            if (sideRow > 0) return sideRow + 1;
+        }
+    }
+    for (int r = start + 1; r < n; ++r) {
+        if (const auto* d = dataset_->rowAt(r)) {
+            const quint64 sideRow = rightSide ? d->rowB : d->rowA;
+            if (sideRow > 0) return sideRow;
+        }
+    }
+    return hasHeader ? 2 : 1;
+}
+
 void TableGridView::updateActionButtons()
 {
     const int row = currentRow();
     const int col = currentDataColumn();
     const tablecompare::TableDifference* diff = dataset_->rowAt(row);
-    const bool hasBothRows = diff && diff->rowA > 0 && diff->rowB > 0;
-    const bool canLtoR = !dataset_->busy && hasBothRows && dataset_->rightEditable
-        && col >= 0 && dataset_->physicalColumn(col, true) >= 0;
-    const bool canRtoL = !dataset_->busy && hasBothRows && dataset_->leftEditable
-        && col >= 0 && dataset_->physicalColumn(col, false) >= 0;
-    const bool canRowLtoR = !dataset_->busy && hasBothRows && dataset_->rightEditable
+    const bool hasRowA = diff && diff->rowA > 0;
+    const bool hasRowB = diff && diff->rowB > 0;
+    const bool hasAnyRow = hasRowA || hasRowB;
+    const bool canLtoR = !dataset_->busy && hasAnyRow && dataset_->rightEditable
+        && col >= 0 && dataset_->physicalColumn(col, true) >= 0
+        && (!hasRowA || dataset_->physicalColumn(col, false) >= 0);
+    const bool canRtoL = !dataset_->busy && hasAnyRow && dataset_->leftEditable
+        && col >= 0 && dataset_->physicalColumn(col, false) >= 0
+        && (!hasRowB || dataset_->physicalColumn(col, true) >= 0);
+    const bool canRowLtoR = !dataset_->busy && hasAnyRow && dataset_->rightEditable
         && dataset_->dataColumnCount > 0;
-    const bool canRowRtoL = !dataset_->busy && hasBothRows && dataset_->leftEditable
+    const bool canRowRtoL = !dataset_->busy && hasAnyRow && dataset_->leftEditable
         && dataset_->dataColumnCount > 0;
     copyCellLtoRButton_->setEnabled(canLtoR);
     copyCellRtoLButton_->setEnabled(canRtoL);
     copyRowLtoRButton_->setEnabled(canRowLtoR);
     copyRowRtoLButton_->setEnabled(canRowRtoL);
+
+    if (hasRowA && !hasRowB) {
+        copyRowLtoRButton_->setText(text("插入整行 →"));
+        copyRowLtoRButton_->setToolTip(text("右侧缺失此行：将左侧整行插入右侧表格"));
+        copyRowRtoLButton_->setText(text("删除左侧行"));
+        copyRowRtoLButton_->setToolTip(text("右侧无此行：从左侧删除该多余行"));
+    } else if (!hasRowA && hasRowB) {
+        copyRowLtoRButton_->setText(text("删除右侧行"));
+        copyRowLtoRButton_->setToolTip(text("左侧无此行：从右侧删除该多余行"));
+        copyRowRtoLButton_->setText(text("← 插入整行"));
+        copyRowRtoLButton_->setToolTip(text("左侧缺失此行：将右侧整行插入左侧表格"));
+    } else {
+        copyRowLtoRButton_->setText(text("复制整行 →"));
+        copyRowLtoRButton_->setToolTip(text("将左侧当前行所有映射列写回右侧对应行"));
+        copyRowRtoLButton_->setText(text("← 复制整行"));
+        copyRowRtoLButton_->setToolTip(text("将右侧当前行所有映射列写回左侧对应行"));
+    }
     updateOffscreenDiffColumns();
 }
 
@@ -424,29 +465,69 @@ void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
         });
         menu.addSeparator();
 
-        const bool hasBoth = diff->rowA > 0 && diff->rowB > 0;
-        QAction* cellLtoR = menu.addAction(text("用左侧值覆写右侧单元格"));
-        cellLtoR->setEnabled(!dataset_->busy && hasBoth && dataset_->rightEditable
-                             && dataset_->physicalColumn(dataCol, true) >= 0);
-        connect(cellLtoR, &QAction::triggered, this, [this, row, dataCol]() {
-            emit copyCellRequested(row, dataCol, true);
-        });
-        QAction* cellRtoL = menu.addAction(text("用右侧值覆写左侧单元格"));
-        cellRtoL->setEnabled(!dataset_->busy && hasBoth && dataset_->leftEditable
-                             && dataset_->physicalColumn(dataCol, false) >= 0);
-        connect(cellRtoL, &QAction::triggered, this, [this, row, dataCol]() {
-            emit copyCellRequested(row, dataCol, false);
-        });
-        QAction* rowLtoR = menu.addAction(text("用左侧整行覆写右侧整行"));
-        rowLtoR->setEnabled(!dataset_->busy && hasBoth && dataset_->rightEditable);
-        connect(rowLtoR, &QAction::triggered, this, [this, row]() {
-            emit copyRowRequested(row, true);
-        });
-        QAction* rowRtoL = menu.addAction(text("用右侧整行覆写左侧整行"));
-        rowRtoL->setEnabled(!dataset_->busy && hasBoth && dataset_->leftEditable);
-        connect(rowRtoL, &QAction::triggered, this, [this, row]() {
-            emit copyRowRequested(row, false);
-        });
+        const bool hasRowA = diff->rowA > 0;
+        const bool hasRowB = diff->rowB > 0;
+        const bool hasBoth = hasRowA && hasRowB;
+        if (hasBoth) {
+            QAction* cellLtoR = menu.addAction(text("用左侧值覆写右侧单元格"));
+            cellLtoR->setEnabled(!dataset_->busy && dataset_->rightEditable
+                                 && dataset_->physicalColumn(dataCol, true) >= 0);
+            connect(cellLtoR, &QAction::triggered, this, [this, row, dataCol]() {
+                emit copyCellRequested(row, dataCol, true);
+            });
+            QAction* cellRtoL = menu.addAction(text("用右侧值覆写左侧单元格"));
+            cellRtoL->setEnabled(!dataset_->busy && dataset_->leftEditable
+                                 && dataset_->physicalColumn(dataCol, false) >= 0);
+            connect(cellRtoL, &QAction::triggered, this, [this, row, dataCol]() {
+                emit copyCellRequested(row, dataCol, false);
+            });
+            QAction* rowLtoR = menu.addAction(text("用左侧整行覆写右侧整行"));
+            rowLtoR->setEnabled(!dataset_->busy && dataset_->rightEditable);
+            connect(rowLtoR, &QAction::triggered, this, [this, row]() {
+                emit copyRowRequested(row, true);
+            });
+            QAction* rowRtoL = menu.addAction(text("用右侧整行覆写左侧整行"));
+            rowRtoL->setEnabled(!dataset_->busy && dataset_->leftEditable);
+            connect(rowRtoL, &QAction::triggered, this, [this, row]() {
+                emit copyRowRequested(row, false);
+            });
+        } else if (hasRowA) {
+            QAction* insertRowR = menu.addAction(text("将左侧整行插入右侧"));
+            insertRowR->setEnabled(!dataset_->busy && dataset_->rightEditable);
+            connect(insertRowR, &QAction::triggered, this, [this, row]() {
+                emit copyRowRequested(row, true);
+            });
+            QAction* insertCellR = menu.addAction(text("将左侧单元格插入右侧新行"));
+            insertCellR->setEnabled(!dataset_->busy && dataset_->rightEditable
+                                    && dataset_->physicalColumn(dataCol, false) >= 0
+                                    && dataset_->physicalColumn(dataCol, true) >= 0);
+            connect(insertCellR, &QAction::triggered, this, [this, row, dataCol]() {
+                emit copyCellRequested(row, dataCol, true);
+            });
+            QAction* deleteRowL = menu.addAction(text("删除左侧多余行"));
+            deleteRowL->setEnabled(!dataset_->busy && dataset_->leftEditable);
+            connect(deleteRowL, &QAction::triggered, this, [this, row]() {
+                emit deleteRowRequested(row, false);
+            });
+        } else if (hasRowB) {
+            QAction* insertRowL = menu.addAction(text("将右侧整行插入左侧"));
+            insertRowL->setEnabled(!dataset_->busy && dataset_->leftEditable);
+            connect(insertRowL, &QAction::triggered, this, [this, row]() {
+                emit copyRowRequested(row, false);
+            });
+            QAction* insertCellL = menu.addAction(text("将右侧单元格插入左侧新行"));
+            insertCellL->setEnabled(!dataset_->busy && dataset_->leftEditable
+                                    && dataset_->physicalColumn(dataCol, true) >= 0
+                                    && dataset_->physicalColumn(dataCol, false) >= 0);
+            connect(insertCellL, &QAction::triggered, this, [this, row, dataCol]() {
+                emit copyCellRequested(row, dataCol, false);
+            });
+            QAction* deleteRowR = menu.addAction(text("删除右侧多余行"));
+            deleteRowR->setEnabled(!dataset_->busy && dataset_->rightEditable);
+            connect(deleteRowR, &QAction::triggered, this, [this, row]() {
+                emit deleteRowRequested(row, true);
+            });
+        }
         menu.addSeparator();
     }
 

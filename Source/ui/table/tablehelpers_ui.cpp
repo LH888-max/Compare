@@ -1,5 +1,6 @@
 #include "tablehelpers.h"
 #include "apptheme.h"
+#include "tablecolumnrulespanel.h"
 #include "tablegridview.h"
 #include "tableresultmodel.h"
 
@@ -349,25 +350,15 @@ void buildTableUi(QWidget* page,
         makeRow({new QLabel(text("分隔符")), c->delimiterCombo, c->fixedWidthsEdit, c->autoDetectWidthsBtn}),
         makeRow({c->headerCheck, c->alignColumnsCheck})
     }, c->advancedWidget));
-    auto* mapRuleGridHost = new QWidget(c->advancedWidget);
-    auto* mapRuleGrid = new QGridLayout(mapRuleGridHost);
-    mapRuleGrid->setContentsMargins(0, 0, 0, 0);
-    mapRuleGrid->setHorizontalSpacing(8);
-    mapRuleGrid->setVerticalSpacing(6);
-    mapRuleGrid->addWidget(new QLabel(text("忽略列")), 0, 0);
-    mapRuleGrid->addWidget(c->ignoredColumnsEdit, 0, 1);
-    mapRuleGrid->addWidget(new QLabel(text("不重要列")), 0, 2);
-    mapRuleGrid->addWidget(c->unimportantColumnsEdit, 0, 3);
-    mapRuleGrid->addWidget(new QLabel(text("列映射")), 1, 0);
-    mapRuleGrid->addWidget(c->columnMappingEdit, 1, 1);
-    mapRuleGrid->addWidget(new QLabel(text("列规则")), 1, 2);
-    mapRuleGrid->addWidget(c->columnRulesEdit, 1, 3);
-    mapRuleGrid->setColumnStretch(1, 1);
-    mapRuleGrid->setColumnStretch(3, 1);
-    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("关键列与列筛选"), {
-        makeRow({new QLabel(text("关键列")), c->keyColumnSpin, new QLabel(text("附加关键列")), c->additionalKeyColumnsEdit}),
-        mapRuleGridHost
-    }, c->advancedWidget));
+    TableColumnRulesPanel::BackingControls colBacking;
+    colBacking.keyColumnSpin = c->keyColumnSpin;
+    colBacking.additionalKeyColumnsEdit = c->additionalKeyColumnsEdit;
+    colBacking.ignoredColumnsEdit = c->ignoredColumnsEdit;
+    colBacking.unimportantColumnsEdit = c->unimportantColumnsEdit;
+    colBacking.columnMappingEdit = c->columnMappingEdit;
+    colBacking.columnRulesEdit = c->columnRulesEdit;
+    c->columnRulesPanel = new TableColumnRulesPanel(colBacking, c->rulesDialog);
+    t1Lay->addWidget(c->columnRulesPanel, 1);
     c->rulesDialog->addTab(text("结构与列"), c->advancedWidget);
 
     auto* t2 = new QWidget(c->rulesDialog);
@@ -544,6 +535,7 @@ void applyTableRunningState(TableControls* c, bool running, bool canPrint)
     if (c->unimportantColumnsEdit) c->unimportantColumnsEdit->setEnabled(!running);
     c->columnMappingEdit->setEnabled(!running);
     c->columnRulesEdit->setEnabled(!running);
+    if (c->columnRulesPanel) c->columnRulesPanel->setControlsEnabled(!running);
     c->numericToleranceSpin->setEnabled(!running);
     c->dateTimeToleranceSpin->setEnabled(!running);
     const bool hasKey = c->keyColumnSpin->value() > 0 || !c->additionalKeyColumnsEdit->text().trimmed().isEmpty();

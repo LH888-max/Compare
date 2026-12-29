@@ -6,6 +6,7 @@
 #include "pairedresultview.h"
 #include "sqlite_table_adapter.h"
 #include "tableadapter.h"
+#include "tablecolumnrulespanel.h"
 #include "tablegridview.h"
 #include "tableresultmodel.h"
 #include "xlsx_table_adapter.h"
@@ -199,6 +200,7 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
         ui_.pairedResults->rightView()->setSortingEnabled(true);
     }
     const auto ctx = writeContext();
+    if (ui_.columnRulesPanel) ui_.columnRulesPanel->setHeaders(lastResult_.headerA, lastResult_.headerB);
     ui_.gridView->setResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.headerB,
                              lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                              lastOptions_.unimportantColumns,

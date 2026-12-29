@@ -771,4 +771,135 @@ bool writeCellToXlsx(const QString& xlsxPath,
         expectedSnapshot, updatedSnapshot, error);
 }
 
+namespace {
+
+bool copyXlsxCellToRow(QXlsx::Worksheet* dst, int newRow, int col, const std::shared_ptr<QXlsx::Cell>& src)
+{
+    if (!dst || !src || newRow < 1 || col < 1) return false;
+    const QXlsx::Format fmt = src->format();
+    if (src->hasFormula()) return dst->writeFormula(newRow, col, src->formula(), fmt);
+    if (!src->value().isValid() || src->value().isNull()) return dst->writeBlank(newRow, col, fmt);
+    if (src->cellType() == QXlsx::Cell::BooleanType) return dst->writeBool(newRow, col, src->value().toBool(), fmt);
+    if (src->cellType() == QXlsx::Cell::NumberType) return dst->writeNumeric(newRow, col, src->value().toDouble(), fmt);
+    return dst->writeString(newRow, col, src->value().toString(), fmt);
+}
+
+bool rebuildXlsxSheetForRowOp(const QString& xlsxPath,
+                              const QString& sheetName,
+                              bool isInsert,
+                              int targetRow1Based,
+                              const QVector<QPair<int, QString>>& newRowValues,
+                              const atomicwriter::FileSnapshot* expectedSnapshot,
+                              atomicwriter::FileSnapshot* updatedSnapshot,
+                              QString* error)
+{
+    if (xlsxPath.trimmed().isEmpty() || targetRow1Based < 1 || (isInsert && newRowValues.isEmpty())) {
+        if (error) *error = text("XLSX 行编辑参数无效。");
+        return false;
+    }
+    if (!isXlsxPath(xlsxPath)) {
+        if (error) *error = text("当前表格为只读格式，仅 .xlsx 工作簿支持直接插入或删除行。");
+        return false;
+    }
+    atomicwriter::FileSnapshot snapshot;
+    if (expectedSnapshot && expectedSnapshot->valid) {
+        if (!atomicwriter::verifySnapshotUnchanged(*expectedSnapshot, error)) return false;
+        snapshot = *expectedSnapshot;
+    } else if (!atomicwriter::captureSnapshot(xlsxPath, &snapshot, error, kMaxPackageBytes)) {
+        return false;
+    }
+    const std::unique_ptr<QXlsx::Document> document = loadDocument(xlsxPath, error);
+    if (!document) return false;
+    const QStringList names = document->sheetNames();
+    const QString targetSheet = sheetName.trimmed().isEmpty()
+        ? (names.isEmpty() ? QString() : names.first()) : sheetName.trimmed();
+    const int sheetIdx = names.indexOf(targetSheet);
+    if (sheetIdx < 0 || !document->selectSheet(targetSheet) || !document->currentWorksheet()) {
+        if (error) *error = text("XLSX 工作表不存在：") + targetSheet;
+        return false;
+    }
+    QXlsx::Worksheet* oldWs = document->currentWorksheet();
+    int maxRow = 0, maxCol = 0;
+    const QVector<QXlsx::CellLocation> cells = oldWs->getFullCells(&maxRow, &maxCol);
+    if (!isInsert && (maxRow <= 0 || targetRow1Based > maxRow)) {
+        if (error) *error = text("目标行号超出 XLSX 工作表总行数。");
+        return false;
+    }
+    const QList<QXlsx::CellRange> merges = oldWs->mergedCells();
+    QVector<double> colWidths;
+    colWidths.reserve(maxCol);
+    for (int c = 1; c <= maxCol; ++c) colWidths.append(oldWs->columnWidth(c));
+
+    QString tmpName = QStringLiteral("__bfc_row_op_tmp");
+    for (int suffix = 0; names.contains(tmpName); ++suffix) tmpName = QStringLiteral("__bfc_row_op_tmp_%1").arg(suffix);
+    if (!document->insertSheet(sheetIdx, tmpName) || !document->selectSheet(tmpName)) {
+        if (error) *error = text("无法重建 XLSX 工作表以执行行操作。");
+        return false;
+    }
+    QXlsx::Worksheet* newWs = document->currentWorksheet();
+    for (int c = 1; c <= colWidths.size(); ++c) {
+        if (colWidths.at(c - 1) > 0.0) newWs->setColumnWidth(c, c, colWidths.at(c - 1));
+    }
+    for (const QXlsx::CellLocation& loc : cells) {
+        if (!loc.cell) continue;
+        if (!isInsert && loc.row == targetRow1Based) continue;
+        const int dstRow = isInsert ? (loc.row >= targetRow1Based ? loc.row + 1 : loc.row)
+                                    : (loc.row > targetRow1Based ? loc.row - 1 : loc.row);
+        copyXlsxCellToRow(newWs, dstRow, loc.col, loc.cell);
+    }
+    if (isInsert) {
+        for (const auto& entry : newRowValues) {
+            if (entry.first < 1) continue;
+            const QString& val = entry.second;
+            if (val.startsWith(QLatin1Char('='))) newWs->writeFormula(targetRow1Based, entry.first, QXlsx::CellFormula(val.mid(1)));
+            else if (val.isEmpty()) newWs->writeBlank(targetRow1Based, entry.first);
+            else newWs->writeString(targetRow1Based, entry.first, val);
+        }
+    }
+    for (const QXlsx::CellRange& mr : merges) {
+        if (!mr.isValid()) continue;
+        int r1 = mr.firstRow(), r2 = mr.lastRow();
+        if (isInsert) {
+            if (r1 >= targetRow1Based) ++r1;
+            if (r2 >= targetRow1Based) ++r2;
+        } else {
+            if (r1 == targetRow1Based && r2 == targetRow1Based) continue;
+            if (r1 > targetRow1Based) --r1;
+            if (r2 >= targetRow1Based) --r2;
+            if (r2 < r1) continue;
+        }
+        newWs->mergeCells(QXlsx::CellRange(r1, mr.firstColumn(), r2, mr.lastColumn()));
+    }
+    if (!document->deleteSheet(targetSheet) || !document->renameSheet(tmpName, targetSheet)) {
+        if (error) *error = text("无法替换目标 XLSX 工作表。");
+        return false;
+    }
+    QBuffer buffer;
+    if (!buffer.open(QIODevice::WriteOnly) || !document->saveAs(&buffer)) {
+        if (error) *error = text("无法序列化修改后的 XLSX 工作簿：") + xlsxPath;
+        return false;
+    }
+    buffer.close();
+    return atomicwriter::writeBytes(xlsxPath, buffer.data(), &snapshot, updatedSnapshot, error);
+}
+
+} // namespace
+
+bool insertRowToXlsx(const QString& xlsxPath, const QString& sheetName, int insertAtRow1Based,
+                     const QVector<QPair<int, QString>>& colValues1Based,
+                     const atomicwriter::FileSnapshot* expectedSnapshot,
+                     atomicwriter::FileSnapshot* updatedSnapshot, QString* error)
+{
+    return rebuildXlsxSheetForRowOp(xlsxPath, sheetName, true, insertAtRow1Based,
+                                    colValues1Based, expectedSnapshot, updatedSnapshot, error);
+}
+
+bool deleteRowFromXlsx(const QString& xlsxPath, const QString& sheetName, int row1Based,
+                       const atomicwriter::FileSnapshot* expectedSnapshot,
+                       atomicwriter::FileSnapshot* updatedSnapshot, QString* error)
+{
+    return rebuildXlsxSheetForRowOp(xlsxPath, sheetName, false, row1Based,
+                                    {}, expectedSnapshot, updatedSnapshot, error);
+}
+
 } // namespace xlsxcompare

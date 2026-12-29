@@ -117,6 +117,32 @@ bool parseCsvFileWithEncoding(const QString& filePath,
     return true;
 }
 
+QString serializeCsvRows(const QVector<QStringList>& rows, char delimiter)
+{
+    const QChar delimChar = QLatin1Char(delimiter == '\0' ? ',' : delimiter);
+    auto escapeCsvField = [delimChar](const QString& s) -> QString {
+        if (s.contains(delimChar) || s.contains(QLatin1Char('"'))
+            || s.contains(QLatin1Char('\n')) || s.contains(QLatin1Char('\r'))) {
+            QString quoted = s;
+            quoted.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+            return QLatin1Char('"') + quoted + QLatin1Char('"');
+        }
+        return s;
+    };
+
+    QString serialized;
+    for (int r = 0; r < rows.size(); ++r) {
+        QStringList encoded;
+        encoded.reserve(rows.at(r).size());
+        for (const QString& cell : rows.at(r)) {
+            encoded.append(escapeCsvField(cell));
+        }
+        serialized.append(encoded.join(delimChar));
+        serialized.append(QLatin1Char('\n'));
+    }
+    return serialized;
+}
+
 } // namespace
 
 namespace tablecompare {
@@ -202,28 +228,76 @@ bool updateCsvCellsAtomically(const QString& filePath,
         targetRow[entry.first] = entry.second;
     }
 
-    const QChar delimChar = QLatin1Char(delimiter == '\0' ? ',' : delimiter);
-    auto escapeCsvField = [delimChar](const QString& s) -> QString {
-        if (s.contains(delimChar) || s.contains(QLatin1Char('"'))
-            || s.contains(QLatin1Char('\n')) || s.contains(QLatin1Char('\r'))) {
-            QString quoted = s;
-            quoted.replace(QLatin1Char('"'), QStringLiteral("\"\""));
-            return QLatin1Char('"') + quoted + QLatin1Char('"');
-        }
-        return s;
-    };
+    const QString serialized = serializeCsvRows(rows, delimiter);
+    return atomicwriter::writeTextDocument(filePath, serialized, &snapshot, updatedSnapshot, error);
+}
 
-    QString serialized;
-    for (int r = 0; r < rows.size(); ++r) {
-        QStringList encoded;
-        encoded.reserve(rows.at(r).size());
-        for (const QString& cell : rows.at(r)) {
-            encoded.append(escapeCsvField(cell));
-        }
-        serialized.append(encoded.join(delimChar));
-        serialized.append(QLatin1Char('\n'));
+bool insertCsvRowAtomically(const QString& filePath,
+                            char delimiter,
+                            quint64 insertAtOneBasedRow,
+                            const QVector<QPair<int, QString>>& colValuesZeroBased,
+                            QString* error,
+                            const atomicwriter::FileSnapshot* expectedSnapshot,
+                            atomicwriter::FileSnapshot* updatedSnapshot)
+{
+    if (filePath.isEmpty() || colValuesZeroBased.isEmpty()) {
+        if (error) *error = text("插入行参数无效。");
+        return false;
     }
+    int maxCol = -1;
+    for (const auto& entry : colValuesZeroBased) {
+        if (entry.first < 0) {
+            if (error) *error = text("单元格列索引无效。");
+            return false;
+        }
+        if (entry.first > maxCol) maxCol = entry.first;
+    }
+    atomicwriter::FileSnapshot snapshot;
+    QVector<QStringList> rows;
+    if (!parseCsvFileWithEncoding(filePath, delimiter, expectedSnapshot, &snapshot, &rows, error)) {
+        return false;
+    }
+    int colCount = maxCol + 1;
+    if (!rows.isEmpty() && rows.first().size() > colCount) {
+        colCount = rows.first().size();
+    }
+    QStringList newRow(colCount);
+    for (const auto& entry : colValuesZeroBased) {
+        newRow[entry.first] = entry.second;
+    }
+    int insertIdx = rows.size();
+    if (insertAtOneBasedRow >= 1 && insertAtOneBasedRow <= static_cast<quint64>(rows.size()) + 1) {
+        insertIdx = static_cast<int>(insertAtOneBasedRow - 1);
+    }
+    rows.insert(insertIdx, newRow);
 
+    const QString serialized = serializeCsvRows(rows, delimiter);
+    return atomicwriter::writeTextDocument(filePath, serialized, &snapshot, updatedSnapshot, error);
+}
+
+bool deleteCsvRowAtomically(const QString& filePath,
+                            char delimiter,
+                            quint64 oneBasedRow,
+                            QString* error,
+                            const atomicwriter::FileSnapshot* expectedSnapshot,
+                            atomicwriter::FileSnapshot* updatedSnapshot)
+{
+    if (filePath.isEmpty() || oneBasedRow == 0) {
+        if (error) *error = text("删除行参数无效。");
+        return false;
+    }
+    atomicwriter::FileSnapshot snapshot;
+    QVector<QStringList> rows;
+    if (!parseCsvFileWithEncoding(filePath, delimiter, expectedSnapshot, &snapshot, &rows, error)) {
+        return false;
+    }
+    if (oneBasedRow > static_cast<quint64>(rows.size())) {
+        if (error) *error = text("目标行号超出表格总行数。");
+        return false;
+    }
+    rows.removeAt(static_cast<int>(oneBasedRow - 1));
+
+    const QString serialized = serializeCsvRows(rows, delimiter);
     return atomicwriter::writeTextDocument(filePath, serialized, &snapshot, updatedSnapshot, error);
 }
 

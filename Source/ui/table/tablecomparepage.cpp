@@ -283,6 +283,7 @@ void TableComparePage::wireSignals()
     connect(ui_.gridView, &TableGridView::fullCellEditRequested, this, &TableComparePage::handleGridFullEdit);
     connect(ui_.gridView, &TableGridView::copyCellRequested, this, &TableComparePage::copyGridCell);
     connect(ui_.gridView, &TableGridView::copyRowRequested, this, &TableComparePage::copyGridRow);
+    connect(ui_.gridView, &TableGridView::deleteRowRequested, this, &TableComparePage::deleteGridRow);
     connect(ui_.gridView, &TableGridView::ignoreColumnRequested, this, [this](int col) { ignoreDataColumn(col, true); });
     connect(ui_.gridView, &TableGridView::toggleUnimportantColumnRequested, this, [this](int col, bool u) { setDataColumnUnimportant(col, u, true); });
     connect(ui_.gridView, &TableGridView::headerMenuRequested, this, &TableComparePage::showColumnsMenu);
@@ -729,23 +730,27 @@ void TableComparePage::copyGridCell(int visualRow, int dataCol, bool leftToRight
     if (busy() || !ui_.gridView || dataCol < 0) return;
     const auto* diff = ui_.gridView->differenceAtRow(visualRow);
     if (!diff) return;
+    const quint64 insertRow = ui_.gridView->computeInsertRowForSide(visualRow, leftToRight, lastOptions_.hasHeader);
+    const bool inserting = (leftToRight ? diff->rowB : diff->rowA) == 0;
     QString immErr;
     const QPointer<TableComparePage> self(this);
     ui_.gridView->clearWriteError();
     ui_.progressBar->setRange(0, 0);
     editor_->startCopyGridCellTask(
         taskHost_, writeContext(), *diff, dataCol, leftToRight,
-        [self](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 dstRow, int dstPhys) {
+        [self, inserting](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 dstRow, int dstPhys) {
             if (!self) return;
             self->setRunning(false);
             self->ui_.progressBar->setRange(0, 1000);
             if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(text("写回表格失败：") + err); return; }
             if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
-            self->ui_.statusLabel->setText(text("已复制单元格到第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1));
+            self->ui_.statusLabel->setText(inserting
+                ? text("已插入新行第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1)
+                : text("已复制单元格到第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1));
             self->startCompare();
-        }, &immErr);
+        }, &immErr, insertRow);
     if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
-    if (taskHost_->isRunning()) { ui_.statusLabel->setText(text("正在后台复制单元格...")); setRunning(true); }
+    if (taskHost_->isRunning()) { ui_.statusLabel->setText(inserting ? text("正在后台插入单元格行...") : text("正在后台复制单元格...")); setRunning(true); }
 }
 
 void TableComparePage::copyGridRow(int visualRow, bool leftToRight)
@@ -753,23 +758,62 @@ void TableComparePage::copyGridRow(int visualRow, bool leftToRight)
     if (busy() || !ui_.gridView) return;
     const auto* diff = ui_.gridView->differenceAtRow(visualRow);
     if (!diff) return;
+    const quint64 srcRow = leftToRight ? diff->rowA : diff->rowB;
+    const quint64 dstRow = leftToRight ? diff->rowB : diff->rowA;
+    const bool inserting = (srcRow > 0 && dstRow == 0);
+    const bool deleting = (srcRow == 0 && dstRow > 0);
+    const quint64 insertRow = ui_.gridView->computeInsertRowForSide(visualRow, leftToRight, lastOptions_.hasHeader);
     QString immErr;
     const QPointer<TableComparePage> self(this);
     ui_.gridView->clearWriteError();
     ui_.progressBar->setRange(0, 0);
     editor_->startCopyGridRowTask(
         taskHost_, writeContext(), *diff, ui_.gridView->dataColumnCount(), leftToRight,
-        [self](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 dstRow) {
+        [self, inserting, deleting](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 dstRowOut) {
             if (!self) return;
             self->setRunning(false);
             self->ui_.progressBar->setRange(0, 1000);
             if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(text("写回整行失败：") + err); return; }
             if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
-            self->ui_.statusLabel->setText(text("已整行写回第 %1 行，正在重新比较...").arg(dstRow));
+            self->ui_.statusLabel->setText(inserting
+                ? text("已插入缺失行到第 %1 行，正在重新比较...").arg(dstRowOut)
+                : (deleting
+                       ? text("已删除多余第 %1 行，正在重新比较...").arg(dstRowOut)
+                       : text("已整行写回第 %1 行，正在重新比较...").arg(dstRowOut)));
+            self->startCompare();
+        }, &immErr, insertRow);
+    if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
+    if (taskHost_->isRunning()) {
+        ui_.statusLabel->setText(inserting ? text("正在后台插入缺失行...")
+                                           : (deleting ? text("正在后台删除多余行...") : text("正在后台整行写回...")));
+        setRunning(true);
+    }
+}
+
+void TableComparePage::deleteGridRow(int visualRow, bool rightSide)
+{
+    if (busy() || !ui_.gridView) return;
+    const auto* diff = ui_.gridView->differenceAtRow(visualRow);
+    if (!diff) return;
+    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
+    if (targetRow == 0) return;
+    QString immErr;
+    const QPointer<TableComparePage> self(this);
+    ui_.gridView->clearWriteError();
+    ui_.progressBar->setRange(0, 0);
+    editor_->startDeleteGridRowTask(
+        taskHost_, writeContext(), rightSide, targetRow,
+        [self](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 deletedRow) {
+            if (!self) return;
+            self->setRunning(false);
+            self->ui_.progressBar->setRange(0, 1000);
+            if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(text("删除行失败：") + err); return; }
+            if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
+            self->ui_.statusLabel->setText(text("已删除第 %1 行，正在重新比较...").arg(deletedRow));
             self->startCompare();
         }, &immErr);
     if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
-    if (taskHost_->isRunning()) { ui_.statusLabel->setText(text("正在后台整行写回...")); setRunning(true); }
+    if (taskHost_->isRunning()) { ui_.statusLabel->setText(text("正在后台删除第 %1 行...").arg(targetRow)); setRunning(true); }
 }
 
 void TableComparePage::writeSideCells(bool rightSide, quint64 targetRow1Based,

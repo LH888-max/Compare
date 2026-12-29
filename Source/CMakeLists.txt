@@ -1009,6 +1009,8 @@ add_library(bfc_ui_table STATIC
     ui/table/table_factory.cpp
     ui/table/tablecelldelegate.cpp
     ui/table/tablecelldelegate.h
+    ui/table/tablecolumnrulespanel.cpp
+    ui/table/tablecolumnrulespanel.h
     ui/table/tablecomparepage.cpp
     ui/table/tablecomparepage.h
     ui/table/tablecomparepage_run.cpp
