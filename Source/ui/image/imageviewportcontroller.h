@@ -16,6 +16,7 @@
 class ColorSwatchWidget;
 class ImageBlendCanvas;
 class ImageFlickerController;
+class ImageLoupeOverlay;
 class ImageNavigatorOverlay;
 class QComboBox;
 class QEvent;
@@ -61,6 +62,7 @@ public:
         QLabel* zoomQuickValue = nullptr;
         QListWidget* regionList = nullptr;
         ImageNavigatorOverlay* navigator = nullptr;
+        ImageLoupeOverlay* loupe = nullptr;
     };
 
     explicit ImageViewportController(QObject* parent = nullptr);
@@ -95,6 +97,13 @@ public:
 
     void resetPixelInfo();
     void inspectPixel(int x, int y);
+    void setMeasureMode(bool enabled);
+    bool isMeasureMode() const { return measureMode_; }
+    void setLoupeEnabled(bool enabled);
+    bool isLoupeEnabled() const { return loupeEnabled_; }
+    QString measureRegion(const QRect& region);
+    void clearMeasuredRegion();
+    const QRect& measuredRegion() const { return measuredRegion_; }
     void refreshPreviews();
     void refreshBlendCanvas();
     void centerCurrentRegion();
@@ -128,6 +137,7 @@ private:
                           const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
                           bool applyChannelFilter = true, int paneSlot = -1);
     void refreshRegionOverlaysOnly();
+    void updateLoupeAt(int fullX, int fullY, const QPoint& cursorInStack);
     void showPixelContextMenu(const QPoint& globalPos, int x, int y);
 
     struct CachedPaneBase {
@@ -179,6 +189,11 @@ private:
     bool flipHorizontal_ = false;
     bool flipVertical_ = false;
     bool panDragging_ = false;
+    bool measureMode_ = false;
+    bool loupeEnabled_ = false;
+    bool measureDragging_ = false;
+    QPoint measureStartPos_;
+    QRect measuredRegion_;
     QPoint panLastPos_;
     QPoint lastInspectedPos_ = QPoint(-1, -1);
     QScrollArea* panSourceScroll_ = nullptr;

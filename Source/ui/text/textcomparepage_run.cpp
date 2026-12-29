@@ -11,6 +11,7 @@
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvirtualcoordinator.h"
+#include "virtualtextpane.h"
 #include "textvisualhighlighter.h"
 #include "textwraplayout.h"
 
@@ -215,6 +216,40 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
     if (useVirtualLarge) {
         editModeLabel_->setText(i18n::tr("虚拟补丁编辑"));
     }
+    applyPendingLineJump();
+}
+
+void TextComparePage::applyPendingLineJump()
+{
+    if (pendingJumpLine1Based_ == 0) return;
+    const quint64 targetLine = pendingJumpLine1Based_;
+    const bool rightSide = pendingJumpRightSide_;
+    pendingJumpLine1Based_ = 0;
+
+    if (virtualView_ && virtualView_->isActive()) {
+        if (auto* pane = rightSide ? virtualView_->rightPane() : virtualView_->leftPane()) {
+            pane->scrollToLine(targetLine > 0 ? targetLine - 1 : 0, true);
+            pane->setFocus();
+        }
+        return;
+    }
+    TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
+    if (!editor || editor->document()->isEmpty()) {
+        editor = rightSide ? leftPreview_ : rightPreview_;
+    }
+    if (!editor || editor->document()->isEmpty()) return;
+    int blockNum = editor->blockForSourceLine(targetLine);
+    if (blockNum < 0) {
+        blockNum = qBound(0, static_cast<int>(targetLine > 0 ? targetLine - 1 : 0),
+                          editor->document()->blockCount() - 1);
+    }
+    const QTextBlock blk = editor->document()->findBlockByNumber(blockNum);
+    if (!blk.isValid()) return;
+    QTextCursor cur(blk);
+    editor->setTextCursor(cur);
+    editor->centerCursor();
+    editor->setFocus();
+    syncCursorStatus(editor);
 }
 
 void TextComparePage::handleLargeWindowLoaded(const textwindow::TextWindowSlice& leftSlice,

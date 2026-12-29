@@ -53,6 +53,7 @@ bool CompareWindow::openRoutedFiles(const QString& l, const QString& r, const QS
 }
 void CompareWindow::openFolderFiles(const QString& l, const QString& r) { if (sessionCtrl_) sessionCtrl_->openFolderFiles(qobject_cast<QWidget*>(sender()), l, r); }
 void CompareWindow::openFolderAsText(const QString& l, const QString& r) { if (sessionCtrl_) sessionCtrl_->openFolderAsText(qobject_cast<QWidget*>(sender()), l, r); }
+void CompareWindow::openFolderAsTextAtLine(const QString& l, const QString& r, bool rightSide, quint64 line1Based) { if (sessionCtrl_) sessionCtrl_->openFolderAsTextAtLine(qobject_cast<QWidget*>(sender()), l, r, rightSide, line1Based); }
 void CompareWindow::openArchiveFiles(const QString& l, const QString& r) { if (sessionCtrl_) sessionCtrl_->openArchiveFiles(l, r); }
 void CompareWindow::openTextOffsets(const QString& l, const QString& r, quint64 a, quint64 b) { if (sessionCtrl_) sessionCtrl_->openTextOffsets(l, r, a, b); }
 

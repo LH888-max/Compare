@@ -142,6 +142,7 @@ void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
     refreshEncodingLabels(); comparisonAvailable_ = false; previewDocumentsLoaded_ = true; visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
     statusLabel_->setText(i18n::tr("单侧内容预览：%1（另一侧为空）").arg(QFileInfo(path).fileName())); setRunning(false);
+    applyPendingLineJump();
 }
 bool TextComparePage::canCompareSelection() const
 {

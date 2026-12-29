@@ -119,6 +119,7 @@ private slots:
     void showCmdPalette();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
     void openFolderAsText(const QString& leftPath, const QString& rightPath);
+    void openFolderAsTextAtLine(const QString& leftPath, const QString& rightPath, bool rightSide, quint64 line1Based);
     void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,

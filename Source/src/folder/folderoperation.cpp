@@ -630,7 +630,8 @@ Progress::Progress()
 Result::Result()
     : ok(false),
       canceled(false),
-      failedIndex(-1)
+      failedIndex(-1),
+      skippedCount(0)
 {
 }
 
@@ -666,7 +667,7 @@ int pendingOperationCount(const Plan& plan)
 {
     int count = 0;
     for (const Operation& operation : plan.operations) {
-        if (operation.state != Completed) ++count;
+        if (operation.state != Completed && operation.state != Skipped) ++count;
     }
     return count;
 }
@@ -704,7 +705,8 @@ Result executePlan(Plan* plan,
                    ContinueCallback waitUntilReady,
                    CancelCallback shouldCancel,
                    ProgressCallback onProgress,
-                   DeleteCallback deleteFile)
+                   DeleteCallback deleteFile,
+                   ErrorCallback onError)
 {
     Result result;
     if (!plan || plan->operations.isEmpty()) {
@@ -726,8 +728,9 @@ Result executePlan(Plan* plan,
     }
     result.progress.operationsTotal = static_cast<quint64>(plan->operations.size());
     for (const Operation& operation : plan->operations) {
-        if (operation.state == Completed) {
+        if (operation.state == Completed || operation.state == Skipped) {
             ++result.progress.operationsCompleted;
+            if (operation.state == Skipped) ++result.skippedCount;
             if (operation.type == CopyFile || operation.type == MoveFile) {
                 result.progress.bytesCompleted += static_cast<quint64>(
                     qMax<qint64>(0, operation.expectedSize));
@@ -742,6 +745,7 @@ Result executePlan(Plan* plan,
     QElapsedTimer saveTimer;
     saveTimer.start();
     int unsavedCompletedOps = 0;
+    bool skipAllErrors = false;
     const auto flushJournalIfDirty = [&]() {
         if (!path.isEmpty() && unsavedCompletedOps > 0) {
             QString saveError;
@@ -753,30 +757,136 @@ Result executePlan(Plan* plan,
 
     for (int i = 0; i < plan->operations.size(); ++i) {
         Operation& operation = plan->operations[i];
-        if (operation.state == Completed) {
+        if (operation.state == Completed || operation.state == Skipped) {
             continue;
         }
-        if ((shouldCancel && shouldCancel())
-            || (waitUntilReady && !waitUntilReady())) {
-            flushJournalIfDirty();
-            result.canceled = true;
-            result.progress.currentPath = operation.relativePath;
-            return result;
-        }
-        if (operation.type == MoveFile
-            && !operation.stagedSourcePath.isEmpty()
-            && !QFileInfo::exists(operation.sourcePath)
-            && QFileInfo::exists(operation.stagedSourcePath)) {
-            if (QFile::rename(operation.stagedSourcePath, operation.sourcePath)) {
-                operation.stagedSourcePath.clear();
-                ++unsavedCompletedOps;
+        bool itemFinished = false;
+        while (!itemFinished) {
+            if ((shouldCancel && shouldCancel())
+                || (waitUntilReady && !waitUntilReady())) {
+                flushJournalIfDirty();
+                result.canceled = true;
+                result.progress.currentPath = operation.relativePath;
+                return result;
             }
-        }
-        if (operationAlreadyCommitted(operation)) {
+            if (operation.type == MoveFile
+                && !operation.stagedSourcePath.isEmpty()
+                && !QFileInfo::exists(operation.sourcePath)
+                && QFileInfo::exists(operation.stagedSourcePath)) {
+                if (QFile::rename(operation.stagedSourcePath, operation.sourcePath)) {
+                    operation.stagedSourcePath.clear();
+                    ++unsavedCompletedOps;
+                }
+            }
+            if (operationAlreadyCommitted(operation)) {
+                operation.state = Completed;
+                operation.error.clear();
+                operation.stagedSourcePath.clear();
+                ++result.progress.operationsCompleted;
+                ++unsavedCompletedOps;
+                if (!path.isEmpty()
+                    && (unsavedCompletedOps >= kJournalSaveIntervalOps
+                        || saveTimer.elapsed() >= kJournalSaveIntervalMs)) {
+                    if (!savePlan(path, *plan, &result.error)) {
+                        result.failedIndex = i;
+                        return result;
+                    }
+                    unsavedCompletedOps = 0;
+                    saveTimer.restart();
+                }
+                itemFinished = true;
+                continue;
+            }
+
+            QString operationError;
+            bool canceled = false;
+            bool opOk = validateOperation(operation, left, right, &operationError)
+                && checkTarget(operation, &operationError);
+            if (opOk) {
+                operation.state = Pending;
+                operation.error.clear();
+                result.progress.currentPath = operation.relativePath;
+                result.progress.currentAction = operationName(operation.type);
+                if (onProgress) onProgress(result.progress);
+                opOk = executeOne(&operation,
+                                  plan,
+                                  path,
+                                  blockSize,
+                                  shouldCancel,
+                                  &result.progress,
+                                  onProgress,
+                                  deleteFile,
+                                  &operationError,
+                                  &canceled);
+            }
+
+            if (canceled) {
+                if (!path.isEmpty()) {
+                    QString saveError;
+                    savePlan(path, *plan, &saveError);
+                }
+                result.canceled = true;
+                return result;
+            }
+
+            if (!opOk) {
+                ErrorResolution resolution = ErrorResolution::Abort;
+                if (skipAllErrors) {
+                    resolution = ErrorResolution::Skip;
+                } else if (onError) {
+                    resolution = onError(operation, i, operationError);
+                }
+                if (resolution == ErrorResolution::Retry) {
+                    operation.state = Pending;
+                    operation.error.clear();
+                    continue;
+                }
+                if (resolution == ErrorResolution::SkipAll) {
+                    skipAllErrors = true;
+                    resolution = ErrorResolution::Skip;
+                }
+                if (resolution == ErrorResolution::Skip) {
+                    operation.state = Skipped;
+                    operation.error = operationError;
+                    ++result.skippedCount;
+                    ++result.progress.operationsCompleted;
+                    if (operation.type == CopyFile || operation.type == MoveFile) {
+                        result.progress.bytesCompleted += static_cast<quint64>(
+                            qMax<qint64>(0, operation.expectedSize));
+                    }
+                    if (onProgress) onProgress(result.progress);
+                    ++unsavedCompletedOps;
+                    if (!path.isEmpty()
+                        && (unsavedCompletedOps >= kJournalSaveIntervalOps
+                            || saveTimer.elapsed() >= kJournalSaveIntervalMs)) {
+                        if (!savePlan(path, *plan, &result.error)) {
+                            result.failedIndex = i;
+                            return result;
+                        }
+                        unsavedCompletedOps = 0;
+                        saveTimer.restart();
+                    }
+                    itemFinished = true;
+                    continue;
+                }
+
+                operation.state = Failed;
+                operation.error = operationError;
+                result.failedIndex = i;
+                result.error = operationError;
+                if (!path.isEmpty()) {
+                    QString saveError;
+                    if (!savePlan(path, *plan, &saveError)) {
+                        result.error += i18n::tr("；同时无法更新恢复记录：") + saveError;
+                    }
+                }
+                return result;
+            }
+
             operation.state = Completed;
             operation.error.clear();
-            operation.stagedSourcePath.clear();
             ++result.progress.operationsCompleted;
+            if (onProgress) onProgress(result.progress);
             ++unsavedCompletedOps;
             if (!path.isEmpty()
                 && (unsavedCompletedOps >= kJournalSaveIntervalOps
@@ -788,74 +898,7 @@ Result executePlan(Plan* plan,
                 unsavedCompletedOps = 0;
                 saveTimer.restart();
             }
-            continue;
-        }
-        if (!validateOperation(operation, left, right, &result.error)
-            || !checkTarget(operation, &result.error)) {
-            operation.state = Failed;
-            operation.error = result.error;
-            result.failedIndex = i;
-            if (!path.isEmpty()) {
-                QString saveError;
-                if (!savePlan(path, *plan, &saveError)) {
-                    result.error += i18n::tr("；同时无法更新恢复记录：") + saveError;
-                }
-            }
-            return result;
-        }
-
-        operation.state = Pending;
-        operation.error.clear();
-        result.progress.currentPath = operation.relativePath;
-        result.progress.currentAction = operationName(operation.type);
-        if (onProgress) onProgress(result.progress);
-        bool canceled = false;
-        QString operationError;
-        if (!executeOne(&operation,
-                        plan,
-                        path,
-                        blockSize,
-                        shouldCancel,
-                        &result.progress,
-                        onProgress,
-                        deleteFile,
-                        &operationError,
-                        &canceled)) {
-            if (canceled) {
-                if (!path.isEmpty()) {
-                    QString saveError;
-                    savePlan(path, *plan, &saveError);
-                }
-                result.canceled = true;
-                return result;
-            }
-            operation.state = Failed;
-            operation.error = operationError;
-            result.failedIndex = i;
-            result.error = operationError;
-            if (!path.isEmpty()) {
-                QString saveError;
-                if (!savePlan(path, *plan, &saveError)) {
-                    result.error += i18n::tr("；同时无法更新恢复记录：") + saveError;
-                }
-            }
-            return result;
-        }
-
-        operation.state = Completed;
-        operation.error.clear();
-        ++result.progress.operationsCompleted;
-        if (onProgress) onProgress(result.progress);
-        ++unsavedCompletedOps;
-        if (!path.isEmpty()
-            && (unsavedCompletedOps >= kJournalSaveIntervalOps
-                || saveTimer.elapsed() >= kJournalSaveIntervalMs)) {
-            if (!savePlan(path, *plan, &result.error)) {
-                result.failedIndex = i;
-                return result;
-            }
-            unsavedCompletedOps = 0;
-            saveTimer.restart();
+            itemFinished = true;
         }
     }
 

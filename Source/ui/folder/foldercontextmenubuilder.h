@@ -86,6 +86,7 @@ struct FolderShellMenuRefs {
     QAction* exportFolderPatchAction = nullptr;
     QAction* ignoreStructureAction = nullptr;
     QAction* expandDiffDirsAction = nullptr;
+    QAction* findInFilesAction = nullptr;
     QAction* filterActions[3] = {};
 };
 
@@ -107,6 +108,7 @@ struct FolderShellCallbacks {
     std::function<void()> selectAllNewer;
     std::function<void()> selectAllOrphans;
     std::function<void()> editAdvancedFilters;
+    std::function<void()> toggleFindInFiles;
     std::function<void(int)> applyFilter;
 };
 

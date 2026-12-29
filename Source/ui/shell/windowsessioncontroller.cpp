@@ -5,6 +5,7 @@
 #include "helpdialog.h"
 #include "iworkflowpage.h"
 #include "sessiondefaults.h"
+#include "sessionscriptexportdialog.h"
 #include "settingsstore.h"
 #include "splitsessionview.h"
 #include "tabsessionstore.h"
@@ -451,13 +452,13 @@ void WindowSessionController::exportSessionScript()
 {
     const int idx = store_->activeSessionIndex();
     if (idx < 0) { cb_.showStatus(i18n::tr("当前没有可导出的活动比较会话。"), 5000); return; }
-    QString path = QFileDialog::getSaveFileName(
-        owner_, i18n::tr("导出自动化脚本 (@script.txt)"), store_->at(idx).title + QStringLiteral("_script.txt"),
-        i18n::tr("Compare 自动化脚本 (*.txt)"));
-    if (path.isEmpty()) return;
-    if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".txt");
-    QString error;
-    if (!exportCurrentSessionScript(path, &error)) QMessageBox::warning(owner_, i18n::tr("导出脚本失败"), error);
+    const auto& sess = store_->at(idx);
+    const QJsonObject state = TabSessionStore::workflowState(sess.workflowId, sess.page);
+    SessionScriptExportDialog dlg(sess.workflowId, sess.title, state, owner_);
+    dlg.exec();
+    if (!dlg.savedScriptPath().isEmpty()) {
+        cb_.showStatus(i18n::tr("已导出自动化脚本：") + dlg.savedScriptPath(), 8000);
+    }
 }
 
 void WindowSessionController::saveActiveOrSession()
@@ -646,6 +647,15 @@ void WindowSessionController::openFolderAsText(QWidget* senderPage,
                                                const QString& leftPath,
                                                const QString& rightPath)
 {
+    openFolderAsTextAtLine(senderPage, leftPath, rightPath, false, 0);
+}
+
+void WindowSessionController::openFolderAsTextAtLine(QWidget* senderPage,
+                                                     const QString& leftPath,
+                                                     const QString& rightPath,
+                                                     bool rightSide,
+                                                     quint64 line1Based)
+{
     QStackedWidget* stack = cb_.workflowStack ? cb_.workflowStack() : nullptr;
     FolderChildNavigator* childNav = cb_.childNav ? cb_.childNav() : nullptr;
     QWidget* fw = senderPage;
@@ -659,7 +669,9 @@ void WindowSessionController::openFolderAsText(QWidget* senderPage,
     cb_.openSession(QStringLiteral("text"));
     auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr);
     if (!wf) return;
-    if (leftPath.isEmpty() != rightPath.isEmpty()) {
+    if (line1Based > 0) {
+        wf->openWorkflowPairAtLine(leftPath, rightPath, rightSide, line1Based);
+    } else if (leftPath.isEmpty() != rightPath.isEmpty()) {
         wf->previewWorkflowSingleSide(leftPath.isEmpty(), leftPath.isEmpty() ? rightPath : leftPath);
     } else {
         wf->openWorkflowPair(leftPath, rightPath, true);

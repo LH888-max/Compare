@@ -752,6 +752,17 @@ bool TextComparePage::supportsPrint() const { return true; }
 void TextComparePage::printWorkflowPreview() { printPreview(); }
 void TextComparePage::promptWorkflowExportPdf() { promptExportPdf(); }
 bool TextComparePage::openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart) { Q_UNUSED(autoStart); openPair(leftPath, rightPath); return true; }
+bool TextComparePage::openWorkflowPairAtLine(const QString& leftPath, const QString& rightPath, bool rightSide, quint64 line1Based)
+{
+    pendingJumpRightSide_ = rightSide;
+    pendingJumpLine1Based_ = line1Based;
+    if (leftPath.isEmpty() != rightPath.isEmpty()) {
+        previewSingleSide(leftPath.isEmpty(), leftPath.isEmpty() ? rightPath : leftPath);
+        return true;
+    }
+    openPair(leftPath, rightPath);
+    return true;
+}
 bool TextComparePage::previewWorkflowSingleSide(bool rightSide, const QString& path) { previewSingleSide(rightSide, path); return true; }
 bool TextComparePage::enterWorkflowClipboardMode() { enterClipboardMode(); return true; }
 bool TextComparePage::canPrint() const { return !isComparisonRunning() && comparisonAvailable_; }

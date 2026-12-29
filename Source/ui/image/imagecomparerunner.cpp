@@ -54,11 +54,16 @@ QImage ImageCompareRunner::loadBoundedPreviewImage(const QString& path,
         scaled.scale(4096, 4096, Qt::KeepAspectRatio);
         reader.setScaledSize(scaled);
     }
-    if (pageCount > 1 && pageIndex > 0 && pageIndex < pageCount && reader.jumpToImage(pageIndex)) {
+    const QByteArray fmt = reader.format().toLower();
+    const bool seqAdvance = (fmt == "gif" || fmt == "webp");
+    if (pageCount > 1 && pageIndex > 0 && pageIndex < pageCount && !seqAdvance && reader.jumpToImage(pageIndex)) {
         QImage img = reader.read();
         if (!img.isNull() && colorSpaceFallback) {
             const QColorSpace cs = img.colorSpace();
             if (cs.isValid()) *colorSpaceFallback = cs.description();
+        }
+        if (!img.isNull() && img.format() != QImage::Format_ARGB32_Premultiplied) {
+            img = img.convertToFormat(QImage::Format_ARGB32_Premultiplied);
         }
         return img;
     }

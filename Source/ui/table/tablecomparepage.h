@@ -86,6 +86,11 @@ public:
     Q_INVOKABLE bool resetColumnRules(int columnIndex, bool triggerRecompare = true);
     Q_INVOKABLE bool selectWorkbookSheet(int index);
     Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
+    Q_INVOKABLE bool undoLastCellEdit();
+    Q_INVOKABLE bool redoLastCellEdit();
+    Q_INVOKABLE int undoDepth() const { return undoStack_.size(); }
+    Q_INVOKABLE void setFreezeKeyColumns(bool enabled);
+    Q_INVOKABLE bool isFreezeKeyColumnsEnabled() const;
     Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);
     Q_INVOKABLE void copyGridRow(int visualRow, bool leftToRight);
     Q_INVOKABLE void deleteGridRow(int visualRow, bool rightSide);
@@ -133,7 +138,8 @@ private:
     void handleGridFullEdit(bool rightSide, int visualRow, int dataCol);
     void writeSideCells(bool rightSide, quint64 targetRow1Based,
                         const QVector<QPair<int, QString>>& logicalColValues,
-                        const QString& actionDesc);
+                        const QString& actionDesc,
+                        const std::function<void()>& onCommitted = {});
     void notifyInputsChanged();
     void updateSourceInfo();
     TableEditAndExportController::WriteContext writeContext() const;
@@ -145,8 +151,18 @@ private:
     TableEditAndExportController* editor_ = nullptr;
     QTimer* searchDebounceTimer_ = nullptr;
 
+    struct CellUndoEntry {
+        bool rightSide = false;
+        quint64 targetRow1Based = 0;
+        int logicalCol = -1;
+        QString oldValue;
+        QString newValue;
+    };
+
     tablecompare::TableCompareOptions lastOptions_;
     tablecompare::TableCompareResult lastResult_;
+    QVector<CellUndoEntry> undoStack_;
+    QVector<CellUndoEntry> redoStack_;
     QString lastLeftPath_;
     QString lastRightPath_;
     atomicwriter::FileSnapshot lastLeftSnapshot_;

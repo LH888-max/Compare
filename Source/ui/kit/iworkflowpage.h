@@ -77,6 +77,10 @@ public:
     virtual bool openWorkflowPair(const QString& leftPath,
                                   const QString& rightPath,
                                   bool autoStart = true);
+    virtual bool openWorkflowPairAtLine(const QString& leftPath,
+                                        const QString& rightPath,
+                                        bool rightSide,
+                                        quint64 line1Based);
     virtual bool previewWorkflowSingleSide(bool rightSide, const QString& path);
 };
 

@@ -613,12 +613,23 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {QString(), nullptr, expandDiffViewAct},
                           {i18n::tr("折叠全部"), c.collapseButton}, {i18n::tr("刷新"), c.refreshButton},
                           {QString(), nullptr, refreshSelectedAction}};
+    auto* findInFilesAct = new QAction(i18n::tr("在差异文件中搜索内容..."), actionOwner);
+    findInFilesAct->setObjectName(QStringLiteral("folderFindInFilesMenuAction"));
+    findInFilesAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F")));
+    findInFilesAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    findInFilesAct->setEnabled(false);
+    connect(findInFilesAct, &QAction::triggered, actionOwner, [cb]() {
+        if (cb.toggleFindInFiles) cb.toggleFindInFiles();
+    });
+    outRefs->findInFilesAction = findInFilesAct;
+
     auto* advFilterMenuAct = new QAction(i18n::tr("高级过滤（大小 / 日期 / 属性）..."), actionOwner);
     advFilterMenuAct->setObjectName(QStringLiteral("folderAdvancedFilterMenuAction"));
     connect(advFilterMenuAct, &QAction::triggered, actionOwner, [cb]() {
         if (cb.editAdvancedFilters) cb.editAdvancedFilters();
     });
-    shellCommands.tools = {{i18n::tr("高级规则"), c.advancedButton}, {i18n::tr("名称过滤"), c.filtersButton},
+    shellCommands.tools = {{QString(), nullptr, findInFilesAct},
+                           {i18n::tr("高级规则"), c.advancedButton}, {i18n::tr("名称过滤"), c.filtersButton},
                            {QString(), nullptr, advFilterMenuAct},
                            {i18n::tr("文件夹同步"), c.syncButton}, {i18n::tr("暂停/继续操作"), c.pauseOperationsButton},
                            {i18n::tr("重试失败项"), c.retryOperationsButton}, {i18n::tr("恢复未完成任务"), c.resumeOperationsButton},

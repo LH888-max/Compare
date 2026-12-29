@@ -95,6 +95,8 @@ public:
     bool isSyncFocusedMode() const { return syncFocusedMode_; }
     void setInlinePreviewVisible(bool visible, bool persist = false);
     bool isInlinePreviewVisible() const;
+    void setFindInFilesVisible(bool visible);
+    bool isFindInFilesVisible() const;
     QVector<foldercompare::AlignmentOverrideRule> alignmentOverrides() const;
     void setAlignmentOverrides(const QVector<foldercompare::AlignmentOverrideRule>& rules);
     FolderAdvancedFilterConfig advancedFilterConfig() const;
@@ -138,6 +140,8 @@ signals:
     void resultsReset();
     void openFilesRequested(const QString& leftPath, const QString& rightPath);
     void openAsTextRequested(const QString& leftPath, const QString& rightPath);
+    void openAsTextAtLineRequested(const QString& leftPath, const QString& rightPath,
+                                   bool rightSide, quint64 line1Based);
 
 private slots:
     void startCompare();

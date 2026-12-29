@@ -25,7 +25,15 @@ enum OperationType {
 enum OperationState {
     Pending,
     Completed,
-    Failed
+    Failed,
+    Skipped
+};
+
+enum class ErrorResolution {
+    Abort,
+    Retry,
+    Skip,
+    SkipAll
 };
 
 struct Operation {
@@ -74,6 +82,7 @@ struct Result {
     bool ok;
     bool canceled;
     int failedIndex;
+    int skippedCount;
     QString error;
     Progress progress;
 };
@@ -82,6 +91,7 @@ typedef std::function<bool()> ContinueCallback;
 typedef std::function<bool()> CancelCallback;
 typedef std::function<void(const Progress&)> ProgressCallback;
 typedef std::function<bool(const QString&)> DeleteCallback;
+typedef std::function<ErrorResolution(const Operation&, int index, const QString& error)> ErrorCallback;
 
 QString operationName(OperationType type);
 QString journalPath(const QString& leftRoot, const QString& rightRoot);
@@ -98,7 +108,8 @@ Result executePlan(Plan* plan,
                    ContinueCallback waitUntilReady = ContinueCallback(),
                    CancelCallback shouldCancel = CancelCallback(),
                    ProgressCallback onProgress = ProgressCallback(),
-                   DeleteCallback deleteFile = DeleteCallback());
+                   DeleteCallback deleteFile = DeleteCallback(),
+                   ErrorCallback onError = ErrorCallback());
 
 } // namespace folderoperation
 

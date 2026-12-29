@@ -91,6 +91,7 @@ public:
     void retryOperations();
     void discardOperationRecovery();
     void updateRecoveryButtons();
+    void setErrorResolver(folderoperation::ErrorCallback resolver);
 
     bool copyRel(const QString& relPath, bool toRight, QString* error = nullptr);
     QString resolveVirtualPath(const QString& rawPath,
@@ -105,21 +106,27 @@ public:
 
 private:
     struct OperationPauseGate;
+    struct OperationErrorGate;
 
     void operationPauseChanged(bool paused);
+    void promptOperationError(const std::shared_ptr<OperationErrorGate>& gate,
+                              const folderoperation::Operation& op,
+                              const QString& error);
     void updateOperationProgress(quint64 operationsTotal,
                                  quint64 operationsCompleted,
                                  quint64 bytesTotal,
                                  quint64 bytesCompleted,
                                  const QString& currentPath,
                                  const QString& currentAction);
-    void operationsCompleted();
+    void operationsCompleted(int skippedCount);
     void operationsCanceled();
     void operationsFailed(const QString& error);
 
     FolderActionContext ctx_;
     comparetask::AsyncTaskHost* operationTaskHost_ = nullptr;
     std::shared_ptr<OperationPauseGate> operationPause_;
+    std::shared_ptr<OperationErrorGate> operationErrorGate_;
+    folderoperation::ErrorCallback errorResolver_;
     std::unique_ptr<QTemporaryDir> virtualExtractDir_;
     QString pendingPostRefreshStatus_;
     QString pendingSyncLeftRoot_;

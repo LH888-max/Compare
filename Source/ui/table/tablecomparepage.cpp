@@ -24,7 +24,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
@@ -293,6 +292,12 @@ void TableComparePage::wireSignals()
         if (col == 1) editDetailCell(item, false);
         else if (col == 2) editDetailCell(item, true);
     });
+    auto* undoSc = new QShortcut(QKeySequence::Undo, this);
+    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(undoSc, &QShortcut::activated, this, [this]() { undoLastCellEdit(); });
+    auto* redoSc = new QShortcut(QKeySequence::Redo, this);
+    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(redoSc, &QShortcut::activated, this, [this]() { redoLastCellEdit(); });
 }
 
 TableEditAndExportController::WriteContext TableComparePage::writeContext() const
@@ -671,21 +676,21 @@ void TableComparePage::showDetailContextMenu(const QPoint& pos)
 
 void TableComparePage::editDetailCell(QTreeWidgetItem* item, bool rightSide)
 {
-    if (!item || busy()) return;
+    if (!item || busy() || !ui_.gridView) return;
     const int col = item->data(0, Qt::UserRole).toInt();
     const auto* diff = activeDifferenceAtCurrentRow();
     if (col < 0 || !diff) return;
     QString oldVal, err;
     if (!editor_->readFullCellForSide(writeContext(), *diff, col, rightSide, &oldVal, &err)) {
-        QMessageBox::warning(this, i18n::tr("无法编辑单元格"), err);
+        ui_.gridView->showWriteError(err);
+        ui_.statusLabel->setText(err);
         return;
     }
-    bool ok = false;
-    const QString newVal = QInputDialog::getText(this, rightSide ? i18n::tr("编辑右侧单元格") : i18n::tr("编辑左侧单元格"),
-                                                 i18n::tr("列：%1").arg(item->text(0)), QLineEdit::Normal, oldVal, &ok);
-    if (!ok || newVal == oldVal) return;
-    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
-    writeSideCells(rightSide, targetRow, {{col, newVal}}, i18n::tr("已写回第 %1 行第 %2 列").arg(targetRow).arg(col + 1));
+    if (!gridMode_) setViewMode(true);
+    const int gRow = findGridRowForDifference(diff->rowA, diff->rowB);
+    if (gRow >= 0) {
+        ui_.gridView->beginInCellEdit(rightSide, gRow, col, oldVal);
+    }
 }
 
 void TableComparePage::copyDetailCell(QTreeWidgetItem* item, bool leftToRight)
@@ -704,7 +709,56 @@ void TableComparePage::editGridCell(bool rightSide, int visualRow, int dataCol, 
     const auto* diff = ui_.gridView->differenceAtRow(visualRow);
     if (!diff) return;
     const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
-    writeSideCells(rightSide, targetRow, {{dataCol, newValue}}, i18n::tr("已写回第 %1 行第 %2 列").arg(targetRow).arg(dataCol + 1));
+    QString oldVal;
+    const bool hasOld = editor_->readFullCellForSide(writeContext(), *diff, dataCol, rightSide, &oldVal, nullptr);
+    if (hasOld && oldVal == newValue) return;
+    const CellUndoEntry entry{rightSide, targetRow, dataCol, oldVal, newValue};
+    writeSideCells(rightSide, targetRow, {{dataCol, newValue}},
+                   i18n::tr("已写回第 %1 行第 %2 列").arg(targetRow).arg(dataCol + 1),
+                   [this, hasOld, entry]() {
+                       if (!hasOld) return;
+                       if (undoStack_.size() >= 100) undoStack_.removeFirst();
+                       undoStack_.append(entry);
+                       redoStack_.clear();
+                   });
+}
+
+bool TableComparePage::undoLastCellEdit()
+{
+    if (busy() || undoStack_.isEmpty()) return false;
+    const CellUndoEntry entry = undoStack_.last();
+    writeSideCells(entry.rightSide, entry.targetRow1Based, {{entry.logicalCol, entry.oldValue}},
+                   i18n::tr("已撤销第 %1 行第 %2 列修改").arg(entry.targetRow1Based).arg(entry.logicalCol + 1),
+                   [this, entry]() {
+                       if (!undoStack_.isEmpty()) undoStack_.removeLast();
+                       if (redoStack_.size() >= 100) redoStack_.removeFirst();
+                       redoStack_.append(entry);
+                   });
+    return true;
+}
+
+bool TableComparePage::redoLastCellEdit()
+{
+    if (busy() || redoStack_.isEmpty()) return false;
+    const CellUndoEntry entry = redoStack_.last();
+    writeSideCells(entry.rightSide, entry.targetRow1Based, {{entry.logicalCol, entry.newValue}},
+                   i18n::tr("已重做第 %1 行第 %2 列修改").arg(entry.targetRow1Based).arg(entry.logicalCol + 1),
+                   [this, entry]() {
+                       if (!redoStack_.isEmpty()) redoStack_.removeLast();
+                       if (undoStack_.size() >= 100) undoStack_.removeFirst();
+                       undoStack_.append(entry);
+                   });
+    return true;
+}
+
+void TableComparePage::setFreezeKeyColumns(bool enabled)
+{
+    if (ui_.gridView) ui_.gridView->setFreezeKeyColumns(enabled);
+}
+
+bool TableComparePage::isFreezeKeyColumnsEnabled() const
+{
+    return ui_.gridView && ui_.gridView->isFreezeKeyColumnsEnabled();
 }
 
 void TableComparePage::handleGridFullEdit(bool rightSide, int visualRow, int dataCol)
@@ -718,11 +772,7 @@ void TableComparePage::handleGridFullEdit(bool rightSide, int visualRow, int dat
         ui_.statusLabel->setText(err);
         return;
     }
-    bool ok = false;
-    const QString newVal = QInputDialog::getText(this, rightSide ? i18n::tr("编辑右侧完整单元格") : i18n::tr("编辑左侧完整单元格"),
-                                                 i18n::tr("列：%1").arg(ui_.gridView->headerFor(dataCol, rightSide)), QLineEdit::Normal, oldVal, &ok);
-    if (!ok || newVal == oldVal) return;
-    editGridCell(rightSide, visualRow, dataCol, newVal);
+    ui_.gridView->beginInCellEdit(rightSide, visualRow, dataCol, oldVal);
 }
 
 void TableComparePage::copyGridCell(int visualRow, int dataCol, bool leftToRight)
@@ -817,7 +867,8 @@ void TableComparePage::deleteGridRow(int visualRow, bool rightSide)
 }
 
 void TableComparePage::writeSideCells(bool rightSide, quint64 targetRow1Based,
-                                        const QVector<QPair<int, QString>>& logicalColValues, const QString& actionDesc)
+                                        const QVector<QPair<int, QString>>& logicalColValues, const QString& actionDesc,
+                                        const std::function<void()>& onCommitted)
 {
     if (busy() || targetRow1Based == 0 || logicalColValues.isEmpty()) return;
     QString immErr;
@@ -826,12 +877,13 @@ void TableComparePage::writeSideCells(bool rightSide, quint64 targetRow1Based,
     ui_.progressBar->setRange(0, 0);
     editor_->startWriteSideCellsTask(
         taskHost_, writeContext(), rightSide, targetRow1Based, logicalColValues,
-        [self, actionDesc](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap) {
+        [self, actionDesc, onCommitted](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap) {
             if (!self) return;
             self->setRunning(false);
             self->ui_.progressBar->setRange(0, 1000);
             if (!ok) { if (self->ui_.gridView) self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("写回表格失败：") + err); return; }
             if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
+            if (onCommitted) onCommitted();
             self->ui_.statusLabel->setText(actionDesc + i18n::tr("，正在重新比较..."));
             self->startCompare();
         }, &immErr);

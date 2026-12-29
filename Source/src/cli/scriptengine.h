@@ -39,7 +39,22 @@ ScriptResult executeScriptText(const QString& scriptText, const ScriptOptions& o
 
 int runScriptCli(const QStringList& arguments, QTextStream* output, QTextStream* errorOutput);
 
+struct ScriptExportOptions {
+    bool parameterizePaths = false;
+    bool includeReport = true;
+    bool includeSyncCommand = false;
+    bool dryRunCommand = false;
+    QString reportLayout;     // "html" or "json" (empty = workflow default)
+    QString reportOutputPath; // empty = default timestamped output filename
+};
+
 QString generateSessionScript(const QString& workflowId, const QJsonObject& state);
+QString generateSessionScript(const QString& workflowId,
+                              const QJsonObject& state,
+                              const ScriptExportOptions& options);
+QString buildSessionCliCommand(const QString& scriptPath,
+                               const QJsonObject& state,
+                               const ScriptExportOptions& options = ScriptExportOptions());
 
 } // namespace scriptengine
 

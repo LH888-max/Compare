@@ -76,6 +76,19 @@ bool IWorkflowPage::openWorkflowPair(const QString& leftPath,
     return false;
 }
 
+bool IWorkflowPage::openWorkflowPairAtLine(const QString& leftPath,
+                                           const QString& rightPath,
+                                           bool rightSide,
+                                           quint64 line1Based)
+{
+    Q_UNUSED(line1Based);
+    if (leftPath.isEmpty() != rightPath.isEmpty()) {
+        return previewWorkflowSingleSide(leftPath.isEmpty(), leftPath.isEmpty() ? rightPath : leftPath);
+    }
+    Q_UNUSED(rightSide);
+    return openWorkflowPair(leftPath, rightPath, true);
+}
+
 bool IWorkflowPage::previewWorkflowSingleSide(bool rightSide, const QString& path)
 {
     Q_UNUSED(rightSide);

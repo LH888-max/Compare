@@ -79,6 +79,12 @@ TableGridView::TableGridView(QWidget* parent)
     nextDiffColButton_->setObjectName(QStringLiteral("tableGridNextDiffCol"));
     nextDiffColButton_->setToolTip(i18n::tr("横向滚动到当前行右侧视口外的差异列"));
     nextDiffColButton_->setVisible(false);
+    freezeKeyColsButton_ = new QToolButton(this);
+    freezeKeyColsButton_->setObjectName(QStringLiteral("tableGridFreezeKeyColsBtn"));
+    freezeKeyColsButton_->setText(i18n::tr("冻结关键列"));
+    freezeKeyColsButton_->setToolTip(i18n::tr("横向滚动超宽表时固定行号与关键列（未指定关键列时固定首列）"));
+    freezeKeyColsButton_->setCheckable(true);
+    freezeKeyColsButton_->setProperty("compactAction", true);
     for (QToolButton* btn : {copyCellLtoRButton_, copyCellRtoLButton_,
                              copyRowLtoRButton_, copyRowRtoLButton_,
                              prevDiffColButton_, nextDiffColButton_}) {
@@ -91,6 +97,7 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->addWidget(copyCellRtoLButton_);
     actionLayout->addWidget(copyRowLtoRButton_);
     actionLayout->addWidget(copyRowRtoLButton_);
+    actionLayout->addWidget(freezeKeyColsButton_);
     actionLayout->addWidget(prevDiffColButton_);
     actionLayout->addWidget(nextDiffColButton_);
     actionLayout->addStretch(1);
@@ -112,6 +119,12 @@ TableGridView::TableGridView(QWidget* parent)
 
     configurePane(leftView_, leftModel_, false);
     configurePane(rightView_, rightModel_, true);
+    leftFrozenView_ = new QTableView(leftView_);
+    rightFrozenView_ = new QTableView(rightView_);
+    leftFrozenView_->setObjectName(QStringLiteral("tableGridFrozenLeft"));
+    rightFrozenView_->setObjectName(QStringLiteral("tableGridFrozenRight"));
+    configureFrozenPane(leftView_, leftFrozenView_, leftModel_, false);
+    configureFrozenPane(rightView_, rightFrozenView_, rightModel_, true);
     overviewBar_ = new TableOverviewBar(this);
 
     splitter_->setObjectName(QStringLiteral("tableGridSplitter"));
@@ -150,6 +163,8 @@ TableGridView::TableGridView(QWidget* parent)
         if (syncingScroll_) return;
         syncingScroll_ = true;
         rightView_->verticalScrollBar()->setValue(val);
+        if (leftFrozenView_) leftFrozenView_->verticalScrollBar()->setValue(val);
+        if (rightFrozenView_) rightFrozenView_->verticalScrollBar()->setValue(val);
         syncingScroll_ = false;
         syncOverviewViewport();
     });
@@ -158,6 +173,8 @@ TableGridView::TableGridView(QWidget* parent)
         if (syncingScroll_) return;
         syncingScroll_ = true;
         leftView_->verticalScrollBar()->setValue(val);
+        if (leftFrozenView_) leftFrozenView_->verticalScrollBar()->setValue(val);
+        if (rightFrozenView_) rightFrozenView_->verticalScrollBar()->setValue(val);
         syncingScroll_ = false;
         syncOverviewViewport();
     });
@@ -184,14 +201,20 @@ TableGridView::TableGridView(QWidget* parent)
         if (syncingResize_) return;
         syncingResize_ = true;
         rightView_->setColumnWidth(logicalIndex, newSize);
+        if (leftFrozenView_) leftFrozenView_->setColumnWidth(logicalIndex, newSize);
+        if (rightFrozenView_) rightFrozenView_->setColumnWidth(logicalIndex, newSize);
         syncingResize_ = false;
+        updateFrozenGeometry();
     });
     connect(rightView_->horizontalHeader(), &QHeaderView::sectionResized,
             this, [this](int logicalIndex, int, int newSize) {
         if (syncingResize_) return;
         syncingResize_ = true;
         leftView_->setColumnWidth(logicalIndex, newSize);
+        if (leftFrozenView_) leftFrozenView_->setColumnWidth(logicalIndex, newSize);
+        if (rightFrozenView_) rightFrozenView_->setColumnWidth(logicalIndex, newSize);
         syncingResize_ = false;
+        updateFrozenGeometry();
     });
 
     connect(leftView_->selectionModel(), &QItemSelectionModel::currentChanged,
@@ -227,6 +250,7 @@ TableGridView::TableGridView(QWidget* parent)
     connect(nextDiffColButton_, &QToolButton::clicked, this, [this]() {
         jumpToDiffColumn(1);
     });
+    connect(freezeKeyColsButton_, &QToolButton::toggled, this, &TableGridView::setFreezeKeyColumns);
 }
 
 void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool rightSide)
@@ -286,13 +310,18 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
 
 bool TableGridView::eventFilter(QObject* watched, QEvent* event)
 {
-    if ((watched == leftView_ || watched == rightView_) && event && event->type() == QEvent::KeyPress) {
+    if ((watched == leftView_ || watched == rightView_
+         || watched == leftFrozenView_ || watched == rightFrozenView_)
+        && event && event->type() == QEvent::KeyPress) {
         auto* ke = static_cast<QKeyEvent*>(event);
         if (ke->matches(QKeySequence::Copy)) {
             copySelectionToClipboard(qobject_cast<QTableView*>(watched));
             ke->accept();
             return true;
         }
+    }
+    if ((watched == leftView_ || watched == rightView_) && event && event->type() == QEvent::Resize) {
+        updateFrozenGeometry();
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -311,6 +340,7 @@ void TableGridView::resizeEvent(QResizeEvent* event)
         splitter_->setSizes({leftW, rightW});
         syncingSplitter_ = false;
     }
+    updateFrozenGeometry();
     updateOffscreenDiffColumns();
 }
 
@@ -354,6 +384,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
 
     applyDefaultColumnWidths();
     applySampledRowHeights();
+    refreshFrozenColumns();
     syncOverview();
     updateActionButtons();
     if (emptyOverlay_) emptyOverlay_->setVisible(false);
@@ -375,6 +406,7 @@ void TableGridView::clearResults()
     dataset_->rows.clear();
     leftModel_->endReset();
     rightModel_->endReset();
+    refreshFrozenColumns();
     syncOverview();
     updateActionButtons();
     if (emptyOverlay_) emptyOverlay_->setVisible(true);
@@ -446,6 +478,8 @@ void TableGridView::setBusy(bool busy)
         : (QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     leftView_->setEditTriggers(triggers);
     rightView_->setEditTriggers(triggers);
+    if (leftFrozenView_) leftFrozenView_->setEditTriggers(triggers);
+    if (rightFrozenView_) rightFrozenView_->setEditTriggers(triggers);
     updateActionButtons();
 }
 
@@ -501,13 +535,16 @@ void TableGridView::setColumnHidden(int dataCol, bool hidden)
 {
     leftView_->setColumnHidden(dataCol + 1, hidden);
     rightView_->setColumnHidden(dataCol + 1, hidden);
+    refreshFrozenColumns();
 }
 
 void TableGridView::resetColumnLayout()
 {
     for (int c = 0; c < dataset_->dataColumnCount; ++c) {
-        setColumnHidden(c, false);
+        leftView_->setColumnHidden(c + 1, false);
+        rightView_->setColumnHidden(c + 1, false);
     }
     applyDefaultColumnWidths();
+    refreshFrozenColumns();
 }
 

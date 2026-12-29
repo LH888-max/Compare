@@ -64,6 +64,8 @@ public:
     void bindDocumentSavedSignal(QObject* receiver,
                                  const std::function<void()>& onSaved) override;
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
+    bool openWorkflowPairAtLine(const QString& leftPath, const QString& rightPath,
+                                bool rightSide, quint64 line1Based) override;
     bool previewWorkflowSingleSide(bool rightSide, const QString& path) override;
     bool enterWorkflowClipboardMode() override;
     bool canCompareSelection() const override;
@@ -182,6 +184,7 @@ private:
     void rememberCurrentPaths();
     void handleComparisonCompleted(bool equal, bool maxDiffReached, quint64 diffFound, const QVector<textcompare::TextDifference>& diffs, const QString& notice);
     void handleLargeWindowLoaded(const textwindow::TextWindowSlice& leftSlice, const textwindow::TextWindowSlice& rightSlice, int highlightRow);
+    void applyPendingLineJump();
 
     TextCompareTaskRunner* taskRunner_ = nullptr;
     std::unique_ptr<TextEditController> edit_;
@@ -248,6 +251,8 @@ private:
     QVector<textcompare::TextDifference> differences_;
     QVector<int> differenceBlockA_, differenceBlockB_;
     int currentDifference_ = -1, previewFilter_ = 0;
+    quint64 pendingJumpLine1Based_ = 0;
+    bool pendingJumpRightSide_ = false;
 };
 
 #endif // TEXTCOMPAREPAGE_H

@@ -5,6 +5,7 @@
 #include "asynctaskhost.h"
 #include "folderactionexecutor.h"
 #include "folderfilterbar.h"
+#include "folderfindinfilespanel.h"
 #include "folderincremental.h"
 #include "folderquickpreviewpane.h"
 #include "folderresultmodel.h"
@@ -132,6 +133,10 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->structureButton = new QPushButton(i18n::tr("结构"), this);
     ui_->contentCompareButton = new QPushButton(i18n::tr("内容比对"), this);
     ui_->previewToggleButton = new QPushButton(i18n::tr("快速预览"), this);
+    ui_->findInFilesButton = new QPushButton(i18n::tr("搜索内容"), this);
+    ui_->findInFilesButton->setObjectName(QStringLiteral("folderFindInFilesButton"));
+    ui_->findInFilesButton->setCheckable(true);
+    ui_->findInFilesButton->setToolTip(i18n::tr("在当前差异/孤立/全部文件中后台搜索文本内容 (Ctrl+Shift+F)"));
     ui_->filtersButton = new QPushButton(i18n::tr("过滤"), this);
     ui_->expandButton = new QPushButton(i18n::tr("展开"), this);
     ui_->collapseButton = new QPushButton(i18n::tr("折叠"), this);
@@ -158,7 +163,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         ui_->rulesIgnoreRegexEdit, ui_->expandArchivesCheck, ui_->compareAttributesCheck,
         ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, nullptr, nullptr, ui_->startButton, ui_->cancelButton,
         ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
-        ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton, ui_->refreshButton,
+        ui_->previewToggleButton, ui_->findInFilesButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton, ui_->refreshButton,
         ui_->exportButton, ui_->snapshotButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton, ui_->pairedResults,
         ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
         ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
@@ -254,13 +259,16 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     foldercomparewidgets::configurePairedTableViews(ui_->pairedResults);
 
     ui_->previewPane = new FolderQuickPreviewPane(this);
+    ui_->findInFilesPanel = new FolderFindInFilesPanel(this);
     ui_->mainSplitter = new QSplitter(Qt::Vertical, this);
     ui_->mainSplitter->setObjectName(QStringLiteral("folderMainSplitter"));
     ui_->mainSplitter->setChildrenCollapsible(false);
     ui_->mainSplitter->addWidget(ui_->pairedResults);
     ui_->mainSplitter->addWidget(ui_->previewPane);
+    ui_->mainSplitter->addWidget(ui_->findInFilesPanel);
     ui_->mainSplitter->setStretchFactor(0, 3);
     ui_->mainSplitter->setStretchFactor(1, 1);
+    ui_->mainSplitter->setStretchFactor(2, 1);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathContent, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -310,6 +318,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     scb.selectAllNewer = [this]() { selectAllNewer(); };
     scb.selectAllOrphans = [this]() { selectAllOrphans(); };
     scb.editAdvancedFilters = [this]() { editAdvancedFilters(); };
+    scb.toggleFindInFiles = [this]() { setFindInFilesVisible(!isFindInFilesVisible()); };
     scb.applyFilter = [this](int i) { tree_->applyFilter(i); };
     menuBuilder_->installShellMenus(shell, this, menus, sc, scb, &menuRefs_);
     if (ui_->snapshotButton) {
@@ -614,6 +623,31 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     connect(ui_->previewPane, &FolderQuickPreviewPane::openFullRequested, this, [this]() {
         const QModelIndex cur = ui_->table ? ui_->table->currentIndex() : QModelIndex();
         if (cur.isValid()) openSelectedFile(cur.row(), 1);
+    });
+    connect(ui_->findInFilesButton, &QPushButton::clicked, this, [this](bool checked) {
+        setFindInFilesVisible(checked);
+    });
+    connect(ui_->findInFilesPanel, &FolderFindInFilesPanel::closeRequested, this, [this]() {
+        setFindInFilesVisible(false);
+    });
+    connect(ui_->findInFilesPanel, &FolderFindInFilesPanel::entrySelected, this, [this](const QString& relPath) {
+        selectRel(relPath);
+    });
+    connect(ui_->findInFilesPanel, &FolderFindInFilesPanel::matchActivated, this,
+            [this](const QString&, const QString& leftPath, const QString& rightPath,
+                   bool rightSide, quint64 line1Based) {
+                bool ls = false, rs = false;
+                QString err;
+                const QString rl = actions_->resolveVirtualPath(leftPath, &ls, &err);
+                if (!err.isEmpty()) { ui_->statusLabel->setText(err); return; }
+                const QString rr = actions_->resolveVirtualPath(rightPath, &rs, &err);
+                if (!err.isEmpty()) { ui_->statusLabel->setText(err); return; }
+                emit openAsTextAtLineRequested(rl, rr, rightSide, line1Based);
+            });
+    auto* findInFilesSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F")), this);
+    findInFilesSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(findInFilesSc, &QShortcut::activated, this, [this]() {
+        setFindInFilesVisible(true);
     });
     connect(ui_->ignoreDstCheck, &QCheckBox::toggled, this, [this](bool checked) {
         ui_->model->setIgnoreDstHour(checked);

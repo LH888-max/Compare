@@ -22,6 +22,7 @@ struct HostBridge {
     std::function<void()> onAutoSessionRequested;
     std::function<void(QWidget*, const QString&, const QString&)> onOpenFilesRequested;
     std::function<void(QWidget*, const QString&, const QString&)> onOpenAsTextRequested;
+    std::function<void(QWidget*, const QString&, const QString&, bool, quint64)> onOpenAsTextAtLineRequested;
     std::function<void(QWidget*)> onFolderResultsReset;
     std::function<void(const QString&, const QString&, quint64, quint64)> onOpenOffsetsRequested;
     std::function<void(const QString&, const QString&)> onOpenTwoWayMergeRequested;

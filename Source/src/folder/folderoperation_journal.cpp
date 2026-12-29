@@ -47,6 +47,7 @@ QString stateKey(folderoperation::OperationState state)
     case folderoperation::Pending: return QStringLiteral("pending");
     case folderoperation::Completed: return QStringLiteral("completed");
     case folderoperation::Failed: return QStringLiteral("failed");
+    case folderoperation::Skipped: return QStringLiteral("skipped");
     }
     return QString();
 }
@@ -56,6 +57,7 @@ bool parseState(const QString& value, folderoperation::OperationState* state)
     if (value == QStringLiteral("pending")) *state = folderoperation::Pending;
     else if (value == QStringLiteral("completed")) *state = folderoperation::Completed;
     else if (value == QStringLiteral("failed")) *state = folderoperation::Failed;
+    else if (value == QStringLiteral("skipped")) *state = folderoperation::Skipped;
     else return false;
     return true;
 }

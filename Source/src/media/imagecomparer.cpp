@@ -188,6 +188,11 @@ ImageCompareResult compareImages(const QString& pathA,
     ImageCompareResult requestedResult;
     bool haveRequested = false;
 
+    const QByteArray fmtA = seqReaderA.format().toLower();
+    const QByteArray fmtB = seqReaderB.format().toLower();
+    const bool seqAdvanceA = (fmtA == "gif" || fmtA == "webp");
+    const bool seqAdvanceB = (fmtB == "gif" || fmtB == "webp");
+
     for (int p = 0; p < maxPages; ++p) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
@@ -197,7 +202,7 @@ ImageCompareResult compareImages(const QString& pathA,
         QImage frameB;
         if (useSeqStream) {
             if (p < pageCountA) {
-                if (p > 0) seqReaderA.jumpToImage(p);
+                if (p > 0 && !seqAdvanceA) seqReaderA.jumpToImage(p);
                 frameA = seqReaderA.read();
                 if (frameA.isNull()) {
                     result.error = i18n::tr("无法读取左侧图像第 %1 页：").arg(p + 1) + seqReaderA.errorString();
@@ -205,7 +210,7 @@ ImageCompareResult compareImages(const QString& pathA,
                 }
             }
             if (p < pageCountB) {
-                if (p > 0) seqReaderB.jumpToImage(p);
+                if (p > 0 && !seqAdvanceB) seqReaderB.jumpToImage(p);
                 frameB = seqReaderB.read();
                 if (frameB.isNull()) {
                     result.error = i18n::tr("无法读取右侧图像第 %1 页：").arg(p + 1) + seqReaderB.errorString();

@@ -135,6 +135,14 @@ QWidget* makeFolderComparePage(bool syncFocused,
                     cb(page, l, r);
                 });
         }
+        if (bridge.onOpenAsTextAtLineRequested) {
+            QObject::connect(
+                page, &FolderComparePage::openAsTextAtLineRequested, bridge.receiver,
+                [page, cb = bridge.onOpenAsTextAtLineRequested](
+                    const QString& l, const QString& r, bool rightSide, quint64 line1Based) {
+                    cb(page, l, r, rightSide, line1Based);
+                });
+        }
         if (bridge.onFolderResultsReset) {
             QObject::connect(
                 page, &FolderComparePage::resultsReset, bridge.receiver,

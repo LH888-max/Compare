@@ -5,6 +5,7 @@
 #include "asynctaskhost.h"
 #include "folderactionexecutor.h"
 #include "folderfilterbar.h"
+#include "folderfindinfilespanel.h"
 #include "folderincremental.h"
 #include "folderquickpreviewpane.h"
 #include "folderresultmodel.h"
@@ -160,6 +161,27 @@ void FolderComparePage::setInlinePreviewVisible(bool visible, bool persist)
 bool FolderComparePage::isInlinePreviewVisible() const
 {
     return ui_ && ui_->previewPane && ui_->previewPane->isExpanded();
+}
+
+void FolderComparePage::setFindInFilesVisible(bool visible)
+{
+    if (!ui_ || !ui_->findInFilesPanel) return;
+    ui_->findInFilesPanel->setVisible(visible);
+    if (ui_->findInFilesButton && ui_->findInFilesButton->isChecked() != visible) {
+        QSignalBlocker b(ui_->findInFilesButton);
+        ui_->findInFilesButton->setChecked(visible);
+    }
+    if (visible) {
+        ui_->findInFilesPanel->setEntries(tree_->entries());
+        ui_->findInFilesPanel->focusQueryInput();
+    } else {
+        ui_->findInFilesPanel->stopSearch();
+    }
+}
+
+bool FolderComparePage::isFindInFilesVisible() const
+{
+    return ui_ && ui_->findInFilesPanel && ui_->findInFilesPanel->isVisible();
 }
 
 void FolderComparePage::updateQuickPreviewForSelection(bool immediate)
@@ -439,6 +461,7 @@ void FolderComparePage::comparisonCompleted(const QVector<foldercompare::FolderE
     ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
                                   + i18n::tr("比较完成：相同 %1，不同或单侧 %2。").arg(equalCount).arg(differenceCount));
     if (ui_->syncPanel->isVisible()) updateSyncPreview();
+    if (ui_->findInFilesPanel) ui_->findInFilesPanel->setEntries(cur);
     actions_->handlePostCompareSyncState(cur, leftRoot_, rightRoot_);
     updateQuickPreviewForSelection();
     emit resultsReset();

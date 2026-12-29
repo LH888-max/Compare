@@ -484,6 +484,101 @@ int main(int argc, char* argv[])
                          "journalPath should be case-insensitive on Windows");
 #endif
 
+    // v9.1.0 Batch 2: Fault-tolerant batch queue (Retry / Skip / SkipAll / Abort)
+    {
+        const QString ftLeft = directory.filePath(QStringLiteral("ft_left"));
+        const QString ftRight = directory.filePath(QStringLiteral("ft_right"));
+        QDir().mkpath(ftLeft);
+        QDir().mkpath(ftRight);
+        const QString f1 = ftLeft + QStringLiteral("/f1.txt");
+        const QString f2 = ftLeft + QStringLiteral("/f2.txt");
+        const QString f3 = ftLeft + QStringLiteral("/f3.txt");
+        const QString d1 = ftRight + QStringLiteral("/f1.txt");
+        const QString d2 = ftRight + QStringLiteral("/f2.txt");
+        const QString d3 = ftRight + QStringLiteral("/f3.txt");
+        failures += !require(writeFile(f1, QByteArray("ONE"))
+                                 && writeFile(f2, QByteArray("TWO"))
+                                 && writeFile(f3, QByteArray("THREE")),
+                             "fault-tolerant queue fixtures should be written");
+
+        // 1. Skip single failing item (missing source after prepare) while still committing f1 & f3
+        folderoperation::Plan skipPlan = planFor(ftLeft, ftRight);
+        skipPlan.operations.append(operation(folderoperation::CopyFile, f1, d1, QStringLiteral("f1.txt")));
+        skipPlan.operations.append(operation(folderoperation::CopyFile, f2, d2, QStringLiteral("f2.txt")));
+        skipPlan.operations.append(operation(folderoperation::CopyFile, f3, d3, QStringLiteral("f3.txt")));
+        QString prepErr;
+        failures += !require(folderoperation::preparePlan(&skipPlan, &prepErr),
+                             "fault-tolerant skip plan should prepare");
+        // Simulate f2 becoming unreadable/missing right before execution
+        failures += !require(QFile::remove(f2), "simulate missing f2 before execution");
+        int errorPrompts = 0;
+        const folderoperation::Result skipRes = folderoperation::executePlan(
+            &skipPlan, directory.filePath(QStringLiteral("ft-skip.json")), 4,
+            {}, {}, {}, {},
+            [&errorPrompts](const folderoperation::Operation& op, int, const QString&) {
+                ++errorPrompts;
+                return op.relativePath == QStringLiteral("f2.txt")
+                    ? folderoperation::ErrorResolution::Skip
+                    : folderoperation::ErrorResolution::Abort;
+            });
+        failures += !require(skipRes.ok && skipRes.skippedCount == 1 && errorPrompts == 1
+                                 && readFile(d1) == QByteArray("ONE")
+                                 && !QFileInfo::exists(d2)
+                                 && readFile(d3) == QByteArray("THREE"),
+                             "ErrorResolution::Skip must skip f2 and still commit f1 and f3");
+
+        // 2. Retry fixes a transient failure on second attempt
+        const QString rSrc = ftLeft + QStringLiteral("/retry.txt");
+        const QString rDst = ftRight + QStringLiteral("/retry.txt");
+        failures += !require(writeFile(rSrc, QByteArray("RETRY_OK")), "write retry fixture");
+        folderoperation::Plan retryPlan = planFor(ftLeft, ftRight);
+        retryPlan.operations.append(operation(folderoperation::CopyFile, rSrc, rDst, QStringLiteral("retry.txt")));
+        failures += !require(folderoperation::preparePlan(&retryPlan, &prepErr), "prepare retry plan");
+        const QString tmpHold = ftLeft + QStringLiteral("/retry.hold");
+        failures += !require(QFile::rename(rSrc, tmpHold), "simulate transient lock/missing");
+        int retryCalls = 0;
+        const folderoperation::Result retryRes = folderoperation::executePlan(
+            &retryPlan, directory.filePath(QStringLiteral("ft-retry.json")), 4,
+            {}, {}, {}, {},
+            [&](const folderoperation::Operation&, int, const QString&) {
+                ++retryCalls;
+                if (retryCalls == 1) {
+                    QFile::rename(tmpHold, rSrc);
+                    return folderoperation::ErrorResolution::Retry;
+                }
+                return folderoperation::ErrorResolution::Abort;
+            });
+        failures += !require(retryRes.ok && retryCalls == 1 && retryRes.skippedCount == 0
+                                 && readFile(rDst) == QByteArray("RETRY_OK"),
+                             "ErrorResolution::Retry must re-run and commit once error clears");
+
+        // 3. SkipAll skips multiple failing files with only 1 prompt while committing healthy file
+        const QString b1 = ftLeft + QStringLiteral("/bad1.txt");
+        const QString b2 = ftLeft + QStringLiteral("/bad2.txt");
+        const QString g1 = ftLeft + QStringLiteral("/good1.txt");
+        failures += !require(writeFile(b1, QByteArray("B1")) && writeFile(b2, QByteArray("B2"))
+                                 && writeFile(g1, QByteArray("G1")),
+                             "write skip-all fixtures");
+        folderoperation::Plan skipAllPlan = planFor(ftLeft, ftRight);
+        skipAllPlan.operations.append(operation(folderoperation::CopyFile, b1, ftRight + QStringLiteral("/bad1.txt"), QStringLiteral("bad1.txt")));
+        skipAllPlan.operations.append(operation(folderoperation::CopyFile, b2, ftRight + QStringLiteral("/bad2.txt"), QStringLiteral("bad2.txt")));
+        skipAllPlan.operations.append(operation(folderoperation::CopyFile, g1, ftRight + QStringLiteral("/good1.txt"), QStringLiteral("good1.txt")));
+        failures += !require(folderoperation::preparePlan(&skipAllPlan, &prepErr), "prepare skip-all plan");
+        QFile::remove(b1);
+        QFile::remove(b2);
+        int skipAllPrompts = 0;
+        const folderoperation::Result skipAllRes = folderoperation::executePlan(
+            &skipAllPlan, directory.filePath(QStringLiteral("ft-skipall.json")), 4,
+            {}, {}, {}, {},
+            [&skipAllPrompts](const folderoperation::Operation&, int, const QString&) {
+                ++skipAllPrompts;
+                return folderoperation::ErrorResolution::SkipAll;
+            });
+        failures += !require(skipAllRes.ok && skipAllRes.skippedCount == 2 && skipAllPrompts == 1
+                                 && readFile(ftRight + QStringLiteral("/good1.txt")) == QByteArray("G1"),
+                             "ErrorResolution::SkipAll must prompt once, skip both failures, and commit good1.txt");
+    }
+
     if (failures == 0) {
         std::cout << "All folder operation tests passed" << std::endl;
     }

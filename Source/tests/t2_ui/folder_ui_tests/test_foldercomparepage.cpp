@@ -1735,6 +1735,48 @@ int main(int argc, char* argv[])
         failures += !require(!aligned.leftPath.isEmpty() && !aligned.rightPath.isEmpty()
                                  && aligned.rightPath.endsWith(QStringLiteral("orphan_right.txt")),
                              "alignEntryWith must pair orphan_left.txt with orphan_right.txt on the same entry");
+        // 5. v9.1.0 Batch 2: Folder Find in Files (async streaming search + 1-click jump to matched line)
+        {
+            v9Folder.setFindInFilesVisible(true);
+            QApplication::processEvents();
+            auto* queryEdit = v9Folder.findChild<QLineEdit*>(QStringLiteral("folderFindInFilesQueryEdit"));
+            auto* scopeCombo = v9Folder.findChild<QComboBox*>(QStringLiteral("folderFindInFilesScopeCombo"));
+            auto* startBtn = v9Folder.findChild<QPushButton*>(QStringLiteral("folderFindInFilesStartBtn"));
+            auto* resTree = v9Folder.findChild<QTreeView*>(QStringLiteral("folderFindInFilesTree"));
+            failures += !require(v9Folder.isFindInFilesVisible() && queryEdit && scopeCombo && startBtn && resTree,
+                                 "FolderFindInFilesPanel controls must be discoverable and visible when toggled");
+            if (queryEdit && scopeCombo && startBtn && resTree) {
+                // Scope = AllFiles (index 3) and search for "BBBB" (only in right side of same_meta_a.txt)
+                scopeCombo->setCurrentIndex(3);
+                queryEdit->setText(QStringLiteral("BBBB"));
+                startBtn->click();
+                failures += !require(QTest::qWaitFor([&]() {
+                    return resTree->model() && resTree->model()->rowCount() >= 1;
+                }, 5000), "Find in Files async search should populate virtualized result tree");
+
+                QString jumpedL, jumpedR;
+                bool jumpedRight = false;
+                quint64 jumpedLine = 0;
+                QObject::connect(&v9Folder, &FolderComparePage::openAsTextAtLineRequested, &v9Folder,
+                                 [&](const QString& l, const QString& r, bool rightSide, quint64 line1) {
+                                     jumpedL = l;
+                                     jumpedR = r;
+                                     jumpedRight = rightSide;
+                                     jumpedLine = line1;
+                                 });
+                const QModelIndex fileIdx = resTree->model()->index(0, 0);
+                const QModelIndex matchIdx = resTree->model()->index(0, 0, fileIdx);
+                failures += !require(matchIdx.isValid(), "Find in Files result tree must contain child match row");
+                if (matchIdx.isValid()) {
+                    QMetaObject::invokeMethod(resTree, "activated", Q_ARG(QModelIndex, matchIdx));
+                    QApplication::processEvents();
+                    failures += !require(jumpedLine == 1 && jumpedRight
+                                             && jumpedR.endsWith(QStringLiteral("same_meta_a.txt")),
+                                         "Activating a Find-in-Files match must emit openAsTextAtLineRequested with exact side and line");
+                }
+            }
+            v9Folder.setFindInFilesVisible(false);
+        }
     }
 
     if (failures == 0) {

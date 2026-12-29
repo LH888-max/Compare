@@ -50,6 +50,12 @@ public:
     bool isColumnHidden(int dataCol) const;
     void setColumnHidden(int dataCol, bool hidden);
     void resetColumnLayout();
+    void setKeyColumns(const QSet<int>& keyDataCols);
+    void setFreezeKeyColumns(bool enabled);
+    bool isFreezeKeyColumnsEnabled() const { return freezeKeyColumns_; }
+    int frozenColumnCount() const;
+    bool beginInCellEdit(bool rightSide, int visualRow, int dataCol,
+                         const QString& fullInitialText = QString());
 
     QList<int> differenceRows() const;
     QList<int> offscreenDiffColumns(bool rightOfViewport) const;
@@ -64,6 +70,8 @@ public:
 
     QTableView* leftView() const { return leftView_; }
     QTableView* rightView() const { return rightView_; }
+    QTableView* leftFrozenView() const { return leftFrozenView_; }
+    QTableView* rightFrozenView() const { return rightFrozenView_; }
     TableGridModel* leftModel() const { return leftModel_; }
     TableGridModel* rightModel() const { return rightModel_; }
 
@@ -87,6 +95,11 @@ signals:
 
 private:
     void configurePane(QTableView* view, TableGridModel* model, bool rightSide);
+    void configureFrozenPane(QTableView* mainView, QTableView* frozenView,
+                             TableGridModel* model, bool rightSide);
+    void refreshFrozenColumns();
+    void updateFrozenGeometry();
+    QList<int> effectiveFrozenModelColumns() const;
     void syncSelectionFrom(bool fromRight);
     void updateActionButtons();
     void showCellContextMenu(bool rightSide, const QPoint& pos);
@@ -107,6 +120,7 @@ private:
     QToolButton* copyRowRtoLButton_;
     QToolButton* prevDiffColButton_ = nullptr;
     QToolButton* nextDiffColButton_ = nullptr;
+    QToolButton* freezeKeyColsButton_ = nullptr;
     QLabel* editHintLabel_;
     QFrame* errorBanner_;
     QLabel* errorBannerLabel_;
@@ -115,6 +129,10 @@ private:
     QSplitter* splitter_;
     QTableView* leftView_;
     QTableView* rightView_;
+    QTableView* leftFrozenView_ = nullptr;
+    QTableView* rightFrozenView_ = nullptr;
+    QSet<int> keyDataColumns_;
+    bool freezeKeyColumns_ = false;
     bool syncingScroll_ = false;
     bool syncingSelection_ = false;
     bool syncingResize_ = false;

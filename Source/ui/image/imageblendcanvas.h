@@ -17,6 +17,31 @@ QImage compositeOnCheckerboard(const QImage& image, bool dark);
 
 } // namespace imageui
 
+class ImageLoupeOverlay : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit ImageLoupeOverlay(QWidget* parent = nullptr);
+
+    void updateLoupe(const QImage& left,
+                     const QImage& right,
+                     const QPoint& pixelA,
+                     const QPoint& pixelB,
+                     const QString& caption,
+                     const QPoint& cursorInParent);
+    void hideLoupe();
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    QImage left_;
+    QImage right_;
+    QPoint pixelA_ = QPoint(-1, -1);
+    QPoint pixelB_ = QPoint(-1, -1);
+    QString caption_;
+};
+
 class ImageBlendCanvas : public QWidget {
     Q_OBJECT
 
@@ -45,6 +70,11 @@ public:
     void setLeaveHandler(const std::function<void()>& handler);
     void setContextMenuHandler(const std::function<void(const QPoint&, const QPoint&, const QSize&)>& handler);
     void setViewportChangedHandler(const std::function<void()>& handler);
+    void setMeasureMode(bool enabled);
+    bool isMeasureMode() const { return measureMode_; }
+    void setSelectionRect(const QRect& pixelRect);
+    void clearSelectionRect();
+    void setSelectionChangedHandler(const std::function<void(const QRect&)>& handler);
     QRectF normalizedViewport() const;
     void centerOnNormalized(double normX, double normY);
 
@@ -74,11 +104,16 @@ private:
     std::function<void(const QPoint&, const QPoint&, const QSize&)> contextMenuRequested_;
     std::function<void(int)> zoomStep_;
     std::function<void()> viewportChanged_;
+    std::function<void(const QRect&)> selectionChanged_;
     int mode_ = SplitMode;
     int ratio_ = 50;
     bool flickerShowRight_ = false;
     bool dragging_ = false;
     bool panning_ = false;
+    bool measureMode_ = false;
+    bool selecting_ = false;
+    QPoint selectStartPixel_;
+    QRect selectionPixelRect_;
     bool fitToWindow_ = true;
     int zoomPercent_ = 100;
     QPoint panStart_;

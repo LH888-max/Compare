@@ -82,6 +82,12 @@ void BinaryPatchAndExportController::wireHexViewSync(QWidget* page,
                                                      const std::function<void()>& onEditStateChanged,
                                                      const std::function<void()>& onBookmarkEnabledSync)
 {
+    if (inspectorBar) {
+        inspectorBar->bindViews(leftHex, rightHex);
+        inspectorBar->setOffsetMapper([runner](bool fromRight, quint64 off) {
+            return fromRight ? runner->mapBtoA(off) : runner->mapAtoB(off);
+        });
+    }
     QObject::connect(leftHex, &HexViewWidget::fontZoomRequested, page, [onFontZoom](int d) { if (onFontZoom) onFontZoom(d); });
     QObject::connect(rightHex, &HexViewWidget::fontZoomRequested, page, [onFontZoom](int d) { if (onFontZoom) onFontZoom(d); });
     QObject::connect(leftHex, &HexViewWidget::contentsEdited, page, [onEdited, inspectorBar, leftHex]() {

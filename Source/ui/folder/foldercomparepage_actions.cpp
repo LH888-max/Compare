@@ -96,7 +96,7 @@ void FolderComparePage::setRunning(bool running)
         ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, ui_->alignOverridesButton,
         ui_->advancedFiltersButton, ui_->startButton, ui_->cancelButton,
         ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
-        ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton,
+        ui_->previewToggleButton, ui_->findInFilesButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton,
         ui_->refreshButton, ui_->exportButton, ui_->snapshotButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton,
         ui_->pairedResults, ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
         ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
@@ -108,6 +108,7 @@ void FolderComparePage::setRunning(bool running)
     if (menuRefs_.expandDiffDirsAction) menuRefs_.expandDiffDirsAction->setEnabled(!running && hasEntries);
     if (menuRefs_.exportCascadeHtmlAction) menuRefs_.exportCascadeHtmlAction->setEnabled(!running && hasEntries);
     if (menuRefs_.exportFolderPatchAction) menuRefs_.exportFolderPatchAction->setEnabled(!running && hasEntries);
+    if (menuRefs_.findInFilesAction) menuRefs_.findInFilesAction->setEnabled(!running && hasEntries);
     menuRefs_.recompareAction->setEnabled(!running);
     menuRefs_.cancelAction->setEnabled(running);
     for (QAction* action : menuRefs_.filterActions) {

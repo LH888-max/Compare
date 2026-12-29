@@ -28268,5 +28268,101 @@ Local Data Dir: %2</translation>
         <source>；纵翻</source>
         <translation>; Flip V</translation>
     </message>
+    <message>
+        <source>冻结关键列</source>
+        <translation>Freeze Key Columns</translation>
+    </message>
+    <message>
+        <source>搜索内容</source>
+        <translation>Find in Files</translation>
+    </message>
+    <message>
+        <source>框选测量</source>
+        <translation>Measure Region</translation>
+    </message>
+    <message>
+        <source>放大镜</source>
+        <translation>Loupe</translation>
+    </message>
+    <message>
+        <source>数据解析 (左右对照)</source>
+        <translation>Data Inspector (A/B)</translation>
+    </message>
+    <message>
+        <source>点击任意字节同屏并排查看左右 Int8/16/32/64、Float/Double、UTF-8/16、时间与位标志</source>
+        <translation>Click any byte to inspect side-by-side Int8/16/32/64, Float/Double, UTF-8/16, timestamps, and bit flags</translation>
+    </message>
+    <message>
+        <source>移动鼠标至图像查看坐标与 RGBA/ΔE 差值（开启框选测量或按住 Shift 拖拽测量选区）</source>
+        <translation>Hover over image to inspect coordinates and RGBA/DeltaE (enable Measure or Shift+drag to measure a region)</translation>
+    </message>
+    <message>
+        <source>上一帧</source>
+        <translation>Prev Frame</translation>
+    </message>
+    <message>
+        <source>下一帧</source>
+        <translation>Next Frame</translation>
+    </message>
+    <message>
+        <source>下一差异帧</source>
+        <translation>Next Diff Frame</translation>
+    </message>
+    <message>
+        <source>多帧 / 多页</source>
+        <translation>Frames / Pages</translation>
+    </message>
+    <message>
+        <source>/ 1 帧</source>
+        <translation>/ 1</translation>
+    </message>
+    <message>
+        <source>/ %1 帧</source>
+        <translation>/ %1</translation>
+    </message>
+    <message>
+        <source>在差异文件中搜索内容...</source>
+        <translation>Find in Diff Files...</translation>
+    </message>
+    <message>
+        <source>在文件中搜索内容</source>
+        <translation>Find in Files</translation>
+    </message>
+    <message>
+        <source>仅差异文件</source>
+        <translation>Differences Only</translation>
+    </message>
+    <message>
+        <source>仅孤立文件</source>
+        <translation>Orphans Only</translation>
+    </message>
+    <message>
+        <source>差异与孤立</source>
+        <translation>Diffs &amp; Orphans</translation>
+    </message>
+    <message>
+        <source>全部文件</source>
+        <translation>All Files</translation>
+    </message>
+    <message>
+        <source>正则</source>
+        <translation>Regex</translation>
+    </message>
+    <message>
+        <source>区分大小写</source>
+        <translation>Case</translation>
+    </message>
+    <message>
+        <source>停止</source>
+        <translation>Stop</translation>
+    </message>
+    <message>
+        <source>输入关键词后按回车，在当前文件夹比较结果中后台流式搜索。</source>
+        <translation>Enter a keyword and press Enter to stream-search folder comparison results in the background.</translation>
+    </message>
+    <message>
+        <source>输入要搜索的文本或正则表达式，回车开始搜索...</source>
+        <translation>Enter text or regex and press Enter to search...</translation>
+    </message>
 </context>
 </TS>

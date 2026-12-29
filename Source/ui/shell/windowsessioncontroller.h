@@ -85,6 +85,11 @@ public:
                          const QString& relPath = QString());
     void openFolderFiles(QWidget* senderPage, const QString& leftPath, const QString& rightPath);
     void openFolderAsText(QWidget* senderPage, const QString& leftPath, const QString& rightPath);
+    void openFolderAsTextAtLine(QWidget* senderPage,
+                                const QString& leftPath,
+                                const QString& rightPath,
+                                bool rightSide,
+                                quint64 line1Based);
     void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,

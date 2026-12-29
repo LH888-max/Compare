@@ -429,8 +429,52 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* leftSwatch = new ColorSwatchWidget(pixelBar); leftSwatch->setObjectName(QStringLiteral("imageLeftPixelSwatch")); leftSwatch->setFixedSize(16, 16); leftSwatch->setCornerRadius(4.0);
     auto* rightSwatch = new ColorSwatchWidget(pixelBar); rightSwatch->setObjectName(QStringLiteral("imageRightPixelSwatch")); rightSwatch->setFixedSize(16, 16); rightSwatch->setCornerRadius(4.0);
     auto* pixelInfo = new QLabel(pixelBar); pixelInfo->setObjectName(QStringLiteral("imagePixelInfo")); pixelInfo->setFont(apptheme::monoFont(8)); pixelInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    measureToggleButton_ = new QPushButton(i18n::tr("框选测量"), pixelBar);
+    measureToggleButton_->setObjectName(QStringLiteral("imageMeasureToggleBtn"));
+    measureToggleButton_->setCheckable(true);
+    measureToggleButton_->setProperty("compactAction", true);
+    measureToggleButton_->setToolTip(i18n::tr("在画布上拖拽框选区域，实时测量坐标、尺寸、ΔRGB 与 CIE Lab ΔE（也可随时按住 Shift 拖拽）"));
+    loupeToggleButton_ = new QPushButton(i18n::tr("放大镜"), pixelBar);
+    loupeToggleButton_->setObjectName(QStringLiteral("imageLoupeToggleBtn"));
+    loupeToggleButton_->setCheckable(true);
+    loupeToggleButton_->setProperty("compactAction", true);
+    loupeToggleButton_->setToolTip(i18n::tr("悬停时显示 8× A/B 像素对照放大镜"));
     pixelLayout->addWidget(new QLabel(i18n::tr("A"), pixelBar)); pixelLayout->addWidget(leftSwatch);
-    pixelLayout->addWidget(new QLabel(i18n::tr("B"), pixelBar)); pixelLayout->addWidget(rightSwatch); pixelLayout->addWidget(pixelInfo, 1);
+    pixelLayout->addWidget(new QLabel(i18n::tr("B"), pixelBar)); pixelLayout->addWidget(rightSwatch);
+    pixelLayout->addWidget(pixelInfo, 1);
+    pixelLayout->addWidget(measureToggleButton_);
+    pixelLayout->addWidget(loupeToggleButton_);
+
+    frameBar_ = new QWidget(this);
+    frameBar_->setObjectName(QStringLiteral("imageFrameBar"));
+    auto* frameLayout = new QHBoxLayout(frameBar_);
+    frameLayout->setContentsMargins(10, 2, 10, 2);
+    frameLayout->setSpacing(6);
+    prevFrameButton_ = new QPushButton(i18n::tr("上一帧"), frameBar_);
+    prevFrameButton_->setObjectName(QStringLiteral("imagePrevFrameButton"));
+    prevFrameButton_->setProperty("compactAction", true);
+    frameSpin_ = new QSpinBox(frameBar_);
+    frameSpin_->setObjectName(QStringLiteral("imageFrameSpin"));
+    frameSpin_->setRange(1, 1);
+    frameTotalLabel_ = new QLabel(i18n::tr("/ 1 帧"), frameBar_);
+    frameTotalLabel_->setObjectName(QStringLiteral("imageFrameTotalLabel"));
+    nextFrameButton_ = new QPushButton(i18n::tr("下一帧"), frameBar_);
+    nextFrameButton_->setObjectName(QStringLiteral("imageNextFrameButton"));
+    nextFrameButton_->setProperty("compactAction", true);
+    nextDiffFrameButton_ = new QPushButton(i18n::tr("下一差异帧"), frameBar_);
+    nextDiffFrameButton_->setObjectName(QStringLiteral("imageNextDiffFrameButton"));
+    nextDiffFrameButton_->setProperty("compactAction", true);
+    frameDiffSummaryLabel_ = new QLabel(frameBar_);
+    frameDiffSummaryLabel_->setObjectName(QStringLiteral("imageFrameDiffSummaryLabel"));
+    frameDiffSummaryLabel_->setProperty("secondaryText", true);
+    frameLayout->addWidget(new QLabel(i18n::tr("多帧 / 多页"), frameBar_));
+    frameLayout->addWidget(prevFrameButton_);
+    frameLayout->addWidget(frameSpin_);
+    frameLayout->addWidget(frameTotalLabel_);
+    frameLayout->addWidget(nextFrameButton_);
+    frameLayout->addWidget(nextDiffFrameButton_);
+    frameLayout->addWidget(frameDiffSummaryLabel_, 1);
+    frameBar_->setVisible(false);
 
     auto* sessionContent = new QWidget(this); sessionContent->setObjectName(QStringLiteral("sessionContent"));
     auto* contentLayout = new QVBoxLayout(sessionContent); contentLayout->setContentsMargins(0, 0, 0, 0); contentLayout->setSpacing(2);
@@ -440,15 +484,17 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     downsampledBanner_->setWordWrap(true);
     downsampledBanner_->setVisible(false);
     contentLayout->addWidget(downsampledBanner_);
+    contentLayout->addWidget(frameBar_);
     contentLayout->addWidget(viewportStack, 1); contentLayout->addWidget(imageMetadataRow);
     contentLayout->addWidget(metadataPanel_); contentLayout->addWidget(previewControls); contentLayout->addWidget(pixelBar);
     emptyOverlay_ = new EmptyStateOverlay(viewportStack);
     emptyOverlay_->setIcon(apptheme::IconId::ImageCompare);
     emptyOverlay_->setTitle(i18n::tr("开始图像比较"));
-    emptyOverlay_->setDescription(i18n::tr("拖入两张 PNG / JPG / WebP / BMP / TIFF / SVG 图像，支持差异热图、卷帘、洋葱皮与闪烁比对"));
+    emptyOverlay_->setDescription(i18n::tr("拖入两张 PNG / JPG / WebP / GIF / BMP / TIFF / SVG 图像，支持差异热图、逐帧对比、框选测量与放大镜"));
     emptyOverlay_->setAction(i18n::tr("选择左侧图像"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(viewportStack);
     navigatorOverlay_ = new ImageNavigatorOverlay(viewportStack);
+    loupeOverlay_ = new ImageLoupeOverlay(viewportStack);
 
     ImageViewportController::Widgets vw{
         this, leftImageLabel_, rightImageLabel_, differenceImageLabel_,
@@ -456,7 +502,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         viewportStack, blendCanvas, blendSliderBar, blendSlider, blendSliderLabel,
         flickerBar, flickerPlayPause, flickerState, flickerController_,
         leftSwatch, rightSwatch, pixelInfo, regionStateLabel, previewStateLabel,
-        zoomQuickSlider_, zoomQuickValue_, regionList_, navigatorOverlay_
+        zoomQuickSlider_, zoomQuickValue_, regionList_, navigatorOverlay_, loupeOverlay_
     };
     viewport_->setWidgets(vw);
     viewport_->setOptionsProvider([this]() { return currentOptions(); });
@@ -618,6 +664,14 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     connect(zoomInButton_, &QPushButton::clicked, viewport_, &ImageViewportController::zoomIn);
     connect(zoomOutButton_, &QPushButton::clicked, viewport_, &ImageViewportController::zoomOut);
     connect(fitButton_, &QPushButton::clicked, viewport_, &ImageViewportController::fitPreviews);
+    connect(measureToggleButton_, &QPushButton::toggled, this, &ImageComparePage::setMeasureMode);
+    connect(loupeToggleButton_, &QPushButton::toggled, this, &ImageComparePage::setLoupeEnabled);
+    connect(prevFrameButton_, &QPushButton::clicked, this, [this]() { selectFrame(comparedPageIndex_ - 1); });
+    connect(nextFrameButton_, &QPushButton::clicked, this, [this]() { selectFrame(comparedPageIndex_ + 1); });
+    connect(nextDiffFrameButton_, &QPushButton::clicked, this, &ImageComparePage::nextDifferingFrame);
+    connect(frameSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int oneBased) {
+        if (!restoring_ && oneBased - 1 != comparedPageIndex_) selectFrame(oneBased - 1);
+    });
     connect(rotateLeftButton_, &QPushButton::clicked, viewport_, &ImageViewportController::rotateLeft);
     connect(rotateRightButton_, &QPushButton::clicked, viewport_, &ImageViewportController::rotateRight);
     connect(flipHorizontalButton_, &QPushButton::clicked, viewport_, &ImageViewportController::flipHorizontalToggle);
@@ -849,6 +903,7 @@ imagecompare::ImageCompareOptions ImageComparePage::currentOptions() const
     opts.leftFlipV = leftFlipVCheck_ && leftFlipVCheck_->isChecked();
     opts.rightFlipH = rightFlipHCheck_ && rightFlipHCheck_->isChecked();
     opts.rightFlipV = rightFlipVCheck_ && rightFlipVCheck_->isChecked();
+    opts.pageIndex = requestedPageIndex_;
     return opts;
 }
 

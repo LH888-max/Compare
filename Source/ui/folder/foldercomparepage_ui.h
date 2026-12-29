@@ -3,6 +3,7 @@
 
 class FolderBreadcrumbBar;
 class FolderFilterBar;
+class FolderFindInFilesPanel;
 class FolderQuickPreviewPane;
 class FolderResultModel;
 class FolderStatusSpine;
@@ -75,6 +76,7 @@ struct FolderComparePageUi {
     QPushButton* sameButton = nullptr;
     QPushButton* contentCompareButton = nullptr;
     QPushButton* previewToggleButton = nullptr;
+    QPushButton* findInFilesButton = nullptr;
     QPushButton* structureButton = nullptr;
     QPushButton* filtersButton = nullptr;
     QPushButton* expandButton = nullptr;
@@ -91,6 +93,7 @@ struct FolderComparePageUi {
     FolderStatusSpine* statusSpine = nullptr;
     QSplitter* mainSplitter = nullptr;
     FolderQuickPreviewPane* previewPane = nullptr;
+    FolderFindInFilesPanel* findInFilesPanel = nullptr;
     PairedResultView* pairedResults = nullptr;
     QTableView* table = nullptr;
     FolderResultModel* model = nullptr;

@@ -3,6 +3,8 @@
 #include "apptheme.h"
 
 #include <QApplication>
+#include <QKeyEvent>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPalette>
 #include <QStyle>
@@ -10,6 +12,95 @@
 TableCellDelegate::TableCellDelegate(QObject* parent)
     : QStyledItemDelegate(parent)
 {
+}
+
+void TableCellDelegate::setPendingInitialText(int row, int col, const QString& fullText)
+{
+    hasPendingText_ = true;
+    pendingRow_ = row;
+    pendingCol_ = col;
+    pendingText_ = fullText;
+}
+
+QWidget* TableCellDelegate::createEditor(QWidget* parent,
+                                         const QStyleOptionViewItem& option,
+                                         const QModelIndex& index) const
+{
+    Q_UNUSED(index);
+    auto* editor = new QLineEdit(parent);
+    editor->setObjectName(QStringLiteral("tableInCellEditor"));
+    editor->setFont(option.font);
+    editor->setFrame(true);
+    editor->setContentsMargins(0, 0, 0, 0);
+    return editor;
+}
+
+void TableCellDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const
+{
+    auto* lineEdit = qobject_cast<QLineEdit*>(editor);
+    if (!lineEdit) {
+        QStyledItemDelegate::setEditorData(editor, index);
+        return;
+    }
+    QString text = index.data(Qt::EditRole).toString();
+    if (hasPendingText_ && index.row() == pendingRow_ && index.column() == pendingCol_) {
+        text = pendingText_;
+        hasPendingText_ = false;
+        pendingText_.clear();
+    }
+    lineEdit->setText(text);
+    lineEdit->selectAll();
+}
+
+void TableCellDelegate::setModelData(QWidget* editor,
+                                     QAbstractItemModel* model,
+                                     const QModelIndex& index) const
+{
+    auto* lineEdit = qobject_cast<QLineEdit*>(editor);
+    if (!lineEdit || !model) {
+        QStyledItemDelegate::setModelData(editor, model, index);
+        return;
+    }
+    model->setData(index, lineEdit->text(), Qt::EditRole);
+}
+
+void TableCellDelegate::updateEditorGeometry(QWidget* editor,
+                                             const QStyleOptionViewItem& option,
+                                             const QModelIndex& index) const
+{
+    Q_UNUSED(index);
+    if (editor) {
+        editor->setGeometry(option.rect);
+    }
+}
+
+bool TableCellDelegate::eventFilter(QObject* object, QEvent* event)
+{
+    auto* editor = qobject_cast<QWidget*>(object);
+    if (editor && event && event->type() == QEvent::KeyPress) {
+        auto* ke = static_cast<QKeyEvent*>(event);
+        const int key = ke->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            emit commitData(editor);
+            emit closeEditor(editor, QAbstractItemDelegate::SubmitModelCache);
+            return true;
+        }
+        if (key == Qt::Key_Tab) {
+            emit commitData(editor);
+            emit closeEditor(editor, QAbstractItemDelegate::EditNextItem);
+            return true;
+        }
+        if (key == Qt::Key_Backtab) {
+            emit commitData(editor);
+            emit closeEditor(editor, QAbstractItemDelegate::EditPreviousItem);
+            return true;
+        }
+        if (key == Qt::Key_Escape) {
+            emit closeEditor(editor, QAbstractItemDelegate::RevertModelCache);
+            return true;
+        }
+    }
+    return QStyledItemDelegate::eventFilter(object, event);
 }
 
 void TableCellDelegate::paint(QPainter* painter,

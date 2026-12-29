@@ -528,6 +528,22 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     QVERIFY2(inspectorValues->text().contains(QStringLiteral("i8:"))
                  && inspectorValues->text().contains(QStringLiteral("UTF-8:")),
              qPrintable(inspectorValues->text()));
+    // v9.1.0 Batch 2: side-by-side left/right HexInspectorBar with red diff highlight & Bits/UTC
+    auto* inspBar = page.findChild<QFrame*>(QStringLiteral("hexDataInspector"));
+    auto* leftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    auto* rightRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorRightRow"));
+    QVERIFY(inspBar != nullptr && leftRow != nullptr && rightRow != nullptr);
+    QVERIFY(rightRow->isVisible());
+    QVERIFY(leftRow->text().contains(QStringLiteral("Bits:")));
+    QVERIFY(rightRow->text().contains(QStringLiteral("Bits:")));
+    // Bytes at offset 0x10..0x1F are equal in pathA & pathB -> 0 differing fields; byte at 0 differs -> >0 differing fields & red span
+    page.leftHexView()->selectLogicalOffset(0x10);
+    QCoreApplication::processEvents();
+    QCOMPARE(inspBar->property("inspectorDiffFieldCount").toInt(), 0);
+    page.leftHexView()->selectLogicalOffset(0);
+    QCoreApplication::processEvents();
+    QVERIFY(inspBar->property("inspectorDiffFieldCount").toInt() > 0);
+    QVERIFY(leftRow->text().contains(QStringLiteral("font-weight:600;")));
     // Completed progress bar auto-hides while retaining value() == maximum()
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 1500);
 }

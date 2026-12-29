@@ -604,6 +604,9 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     };
     bridge.onOpenFilesRequested = [this](QWidget*, const QString& l, const QString& r) { openFolderFiles(l, r); };
     bridge.onOpenAsTextRequested = [this](QWidget*, const QString& l, const QString& r) { openFolderAsText(l, r); };
+    bridge.onOpenAsTextAtLineRequested = [this](QWidget*, const QString& l, const QString& r, bool rightSide, quint64 line1Based) {
+        openFolderAsTextAtLine(l, r, rightSide, line1Based);
+    };
     bridge.onFolderResultsReset = [this](QWidget* senderPage) {
         const QString sid = store_->findSessionIdByPage(senderPage);
         if (!sid.isEmpty() && childNav_) childNav_->detachChildren(sid, senderPage);

@@ -384,6 +384,40 @@ int main(int argc, char* argv[])
             require(dryRes.exitCode == commandline::EqualExit && dryRes.error.isEmpty(),
                     "generated session script must execute cleanly in dry-run mode");
         }
+
+        // v9.1.0 Batch 2: Session @script.txt wizard options (foldersync, parameterized paths, Compare.com CLI)
+        {
+            const QString syncDirA = temp.filePath(QStringLiteral("wiz_sync_a"));
+            const QString syncDirB = temp.filePath(QStringLiteral("wiz_sync_b"));
+            QDir().mkpath(syncDirA);
+            QDir().mkpath(syncDirB);
+            QJsonObject syncSt;
+            syncSt.insert(QStringLiteral("folderLeftPath"), syncDirA);
+            syncSt.insert(QStringLiteral("folderRightPath"), syncDirB);
+            syncSt.insert(QStringLiteral("folderSyncOperation"), 1); // update-left-to-right
+            scriptengine::ScriptExportOptions expOpts;
+            expOpts.includeReport = true;
+            expOpts.includeSyncCommand = true;
+            expOpts.parameterizePaths = true;
+            expOpts.dryRunCommand = true;
+            expOpts.reportLayout = QStringLiteral("json");
+            const QString syncScript = scriptengine::generateSessionScript(QStringLiteral("foldersync"), syncSt, expOpts);
+            require(syncScript.contains(QStringLiteral("load %1 %2"))
+                        && syncScript.contains(QStringLiteral("sync update-ltr"))
+                        && syncScript.contains(QStringLiteral("folder-report")),
+                    "generateSessionScript(foldersync) with wizard options should emit parameterized load, report, and sync");
+            const QString cli = scriptengine::buildSessionCliCommand(QStringLiteral("my_sync.txt"), syncSt, expOpts);
+            require(cli.contains(QStringLiteral("Compare.com"))
+                        && cli.contains(QStringLiteral("@"))
+                        && cli.contains(QStringLiteral("--dry-run")),
+                    "buildSessionCliCommand must format Compare.com @script with --dry-run and positional args");
+            scriptengine::ScriptOptions dryOpts;
+            dryOpts.dryRun = true;
+            dryOpts.positionalArgs << syncDirA << syncDirB;
+            const scriptengine::ScriptResult dryRes = scriptengine::executeScriptText(syncScript, dryOpts);
+            require(dryRes.exitCode == commandline::EqualExit && dryRes.error.isEmpty(),
+                    "parameterized foldersync script must execute cleanly in dry-run mode");
+        }
     }
 
     // 5. ExternalToolConfig (isolated temp gitconfig, never touches user's ~/.gitconfig)

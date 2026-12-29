@@ -201,6 +201,12 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
     }
     const auto ctx = writeContext();
     if (ui_.columnRulesPanel) ui_.columnRulesPanel->setHeaders(lastResult_.headerA, lastResult_.headerB);
+    QSet<int> keyCols;
+    if (lastOptions_.keyColumn >= 0) keyCols.insert(lastOptions_.keyColumn);
+    for (int extra : std::as_const(lastOptions_.keyColumns)) {
+        if (extra >= 0) keyCols.insert(extra);
+    }
+    ui_.gridView->setKeyColumns(keyCols);
     ui_.gridView->setResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.headerB,
                              lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                              lastOptions_.unimportantColumns,

@@ -77,6 +77,7 @@ void buildControls(QWidget* page, Controls* c)
     c->rightHexEdit = new HexViewWidget(page);
     c->searchBar = new HexSearchBar(page);
     c->inspectorBar = new HexInspectorBar(page);
+    c->inspectorBar->bindViews(c->leftHexEdit, c->rightHexEdit);
 
     c->leftFileEdit->setPlaceholderText(i18n::tr("选择左侧文件 A"));
     c->rightFileEdit->setPlaceholderText(i18n::tr("选择右侧文件 B"));

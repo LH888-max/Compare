@@ -656,6 +656,7 @@ void applyToolbarIcons(const LayoutControls& c)
     setCmdIcon(c.structureButton, apptheme::IconId::Structure);
     setCmdIcon(c.contentCompareButton, apptheme::IconId::TextCompare);
     setCmdIcon(c.previewToggleButton, apptheme::IconId::File);
+    if (c.findInFilesButton) setCmdIcon(c.findInFilesButton, apptheme::IconId::Search);
     setCmdIcon(c.filtersButton, apptheme::IconId::Rules);
     setCmdIcon(c.expandButton, apptheme::IconId::ExpandAll);
     setCmdIcon(c.collapseButton, apptheme::IconId::CollapseAll);
@@ -681,6 +682,9 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.advancedButton, ResponsiveCommandBar::Essential, i18n::tr("规则"));
     if (c.previewToggleButton) {
         controls->addButton(c.previewToggleButton, ResponsiveCommandBar::Secondary);
+    }
+    if (c.findInFilesButton) {
+        controls->addButton(c.findInFilesButton, ResponsiveCommandBar::Secondary);
     }
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c.pairedResults->attachNav(controls);
@@ -763,6 +767,7 @@ void applyRunningControls(const LayoutControls& c, bool running, bool hasEntries
         if (button) button->setEnabled(!running && (button == c.filtersButton || button == c.structureButton || hasEntries));
     }
     if (c.exportButton) c.exportButton->setEnabled(!running && hasEntries);
+    if (c.findInFilesButton) c.findInFilesButton->setEnabled(!running && hasEntries);
     if (c.snapshotButton) c.snapshotButton->setEnabled(!running);
     if (c.pauseOperationsButton) c.pauseOperationsButton->setEnabled(running && opRunning);
     if (c.retryOperationsButton) c.retryOperationsButton->setEnabled(false);

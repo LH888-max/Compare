@@ -1019,6 +1019,8 @@ add_library(bfc_ui_folder STATIC
     ui/folder/foldercontextmenubuilder.h
     ui/folder/folderfilterbar.cpp
     ui/folder/folderfilterbar.h
+    ui/folder/folderfindinfilespanel.cpp
+    ui/folder/folderfindinfilespanel.h
     ui/folder/folderquickpreviewpane.cpp
     ui/folder/folderquickpreviewpane.h
     ui/folder/folderresultmodel.cpp
@@ -1169,6 +1171,8 @@ add_library(bfc_shell STATIC
     ui/shell/startupprofiler.h
     ui/shell/sessionrecoverycontroller.cpp
     ui/shell/sessionrecoverycontroller.h
+    ui/shell/sessionscriptexportdialog.cpp
+    ui/shell/sessionscriptexportdialog.h
     ui/shell/tabsessionstore.cpp
     ui/shell/tabsessionstore.h
     ui/shell/windowdroprouter.cpp

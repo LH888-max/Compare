@@ -1254,6 +1254,67 @@ int main(int argc, char* argv[])
         failures += !require(
             xlsxcompare::readCellFromXlsx(xOrphan, QString(), 3, 2, &xCell3, &xErr) && xCell3 == QStringLiteral("C"),
             "deleteRowFromXlsx should shift trailing rows back up cleanly");
+        // v9.1.0 Batch 2: True in-cell editing (Enter/Esc) + Ctrl+Z undo/redo + Key column freeze
+        {
+            const QString editL = directory.filePath(QStringLiteral("v91_incell_l.csv"));
+            const QString editR = directory.filePath(QStringLiteral("v91_incell_r.csv"));
+            failures += !require(writeFile(editL, QByteArray("id,name,c3,c4,c5,c6\n1,Alpha,x,y,z,w\n2,Beta,a,b,c,d\n"))
+                                     && writeFile(editR, QByteArray("id,name,c3,c4,c5,c6\n1,Alpha,x,y,z,w\n2,BetaOld,a,b,c,d\n")),
+                                 "write v9.1.0 in-cell edit & freeze fixtures");
+            v9Page.resize(900, 560);
+            v9Page.show();
+            v9Page.openWorkflowPair(editL, editR, true);
+            waitIdle(v9Page);
+
+            // Key column freeze toggle
+            auto* freezeBtn = v9Page.findChild<QToolButton*>(QStringLiteral("tableGridFreezeKeyColsBtn"));
+            auto* frozenL = v9Page.findChild<QTableView*>(QStringLiteral("tableGridFrozenLeft"));
+            auto* frozenR = v9Page.findChild<QTableView*>(QStringLiteral("tableGridFrozenRight"));
+            failures += !require(freezeBtn && frozenL && frozenR && !frozenL->isVisible(),
+                                 "Freeze key columns button and overlays must exist and start hidden");
+            if (freezeBtn && frozenL && frozenR) {
+                v9Page.setPrimaryKeyColumn(0, true);
+                waitIdle(v9Page);
+                v9Page.setFreezeKeyColumns(true);
+                QApplication::processEvents();
+                failures += !require(v9Page.isFreezeKeyColumnsEnabled() && frozenL->isVisible() && frozenR->isVisible()
+                                         && frozenL->width() > 60
+                                         && !frozenL->isColumnHidden(0) && !frozenL->isColumnHidden(1)
+                                         && frozenL->isColumnHidden(2),
+                                     "Freezing key columns must show row# and key column in frozen overlays and hide non-key columns");
+                v9Page.setFreezeKeyColumns(false);
+                QApplication::processEvents();
+                failures += !require(!v9Page.isFreezeKeyColumnsEnabled() && !frozenL->isVisible(),
+                                     "Disabling key column freeze must hide frozen overlays cleanly");
+            }
+
+            // Direct in-cell edit + Ctrl+Z undo & Ctrl+Y redo on disk
+            v9Page.editGridCell(true, 0, 1, QStringLiteral("BetaNew"));
+            waitIdle(v9Page);
+            {
+                QFile rf(editR);
+                failures += !require(rf.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("BetaNew"))
+                                         && v9Page.undoDepth() >= 1,
+                                     "editGridCell must write BetaNew and push undo entry");
+            }
+            failures += !require(v9Page.undoLastCellEdit(), "undoLastCellEdit should start undo write");
+            waitIdle(v9Page);
+            {
+                QFile rf(editR);
+                failures += !require(rf.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("BetaOld")),
+                                     "Ctrl+Z undo must restore previous cell value on disk");
+            }
+            failures += !require(v9Page.redoLastCellEdit(), "redoLastCellEdit should start redo write");
+            waitIdle(v9Page);
+            {
+                QFile rf(editR);
+                failures += !require(rf.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("BetaNew")),
+                                     "Ctrl+Y redo must re-apply edited cell value on disk");
+            }
+        }
     }
 
     dialog.hide();
