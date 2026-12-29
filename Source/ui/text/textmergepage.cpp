@@ -408,6 +408,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     replaceAction_->setObjectName(QStringLiteral("mergeReplaceAction"));
     replaceAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
     replaceAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(replaceAction_, QStringLiteral("replace"), QKeySequence(QStringLiteral("Ctrl+H")));
     addAction(replaceAction_);
     connect(findAction_, &QAction::triggered, this, [this]() { visual_->openFindBar(false); });
     connect(replaceAction_, &QAction::triggered, this, [this]() { visual_->openFindBar(true); });

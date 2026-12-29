@@ -1536,8 +1536,52 @@ void WindowTests::u2ShellSkeletonRegression()
     SettingsDialog settingsDialog;
     auto* startupCombo = settingsDialog.findChild<QComboBox*>(QStringLiteral("settingsStartupPage"));
     QVERIFY(startupCombo != 0);
-    QCOMPARE(settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu")), nullptr);
+    auto* classicMenuCheck = settingsDialog.findChild<QCheckBox*>(QStringLiteral("settingsClassicMenu"));
+    QVERIFY(classicMenuCheck != nullptr && !classicMenuCheck->isChecked());
     QCOMPARE(startupCombo->count(), 4);
+
+    // v9.0.0 Batch 2: toggling classic menu bar shows sessionMenuBar live with Alt+S/F/E/V mnemonics
+    apptheme::setClassicMenu(true);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+    QVERIFY(classicMenus->isVisible() && classicMenus->height() > 0);
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    QVERIFY(classicMenus->isVisible());
+    bool hasAltS = false, hasAltF = false, hasAltE = false, hasAltV = false;
+    for (QAction* act : classicMenus->actions()) {
+        if (!act) continue;
+        if (act->text().contains(QStringLiteral("&S"))) hasAltS = true;
+        if (act->text().contains(QStringLiteral("&F"))) hasAltF = true;
+        if (act->text().contains(QStringLiteral("&E"))) hasAltE = true;
+        if (act->text().contains(QStringLiteral("&V"))) hasAltV = true;
+    }
+    QVERIFY(hasAltS && hasAltF && hasAltE && hasAltV);
+    apptheme::setClassicMenu(false);
+    PreferencesBus::instance().notifyAllChanged();
+    QCoreApplication::processEvents();
+    QVERIFY(!classicMenus->isVisible());
+
+    // v9.0.0 Batch 2: unmodified temporary read-only tabs close silently without confirmation dialog
+    QTemporaryDir silentDir;
+    QVERIFY(silentDir.isValid());
+    const QString wsFile = silentDir.filePath(QStringLiteral("temp_ro.compare-workspace"));
+    window.launchWorkflow(QStringLiteral("image"));
+    QCoreApplication::processEvents();
+    QString wsErr;
+    QVERIFY2(window.saveWorkspaceFile(wsFile, &wsErr), qPrintable(wsErr));
+    QVERIFY2(window.loadWorkspaceFile(wsFile, &wsErr), qPrintable(wsErr));
+    QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    QVERIFY(tabs && tabs->count() >= 2);
+    // Modify an input field on temporary tab (no file edits) and close it -> must close silently!
+    if (auto* imgLeft = window.findChild<QLineEdit*>(QStringLiteral("imageLeftPath"))) {
+        imgLeft->setText(silentDir.filePath(QStringLiteral("fake.png")));
+        QCoreApplication::processEvents();
+    }
+    const int beforeCloseCount = tabs->count();
+    emit tabs->tabCloseRequested(tabs->currentIndex());
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->count(), beforeCloseCount - 1);
 
     const QStringList zombies = {
         QStringLiteral("binarySameAction"),
@@ -2018,30 +2062,38 @@ void WindowTests::preferencesBusAndShortcuts()
     QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, true), expectedDarkDiff);
     QCOMPARE(apptheme::diffColor(apptheme::DiffColorRole::Different, false), expectedLightDiff);
 
-    // 2. Multi-window PreferencesBus broadcast + live mono font + all 13/13 custom shortcuts.
+    // 2. Multi-window PreferencesBus broadcast + live mono font + all 39/39 custom shortcuts.
     CompareWindow win1;
     CompareWindow win2;
     win2.launchWorkflow(QStringLiteral("text"));
 
     const QVector<apptheme::ShortcutEntry> defs = apptheme::shortcutDefinitions();
-    QCOMPARE(defs.size(), 13);
-    const QStringList customSeqs = {
-        QStringLiteral("Ctrl+Alt+K"),
-        QStringLiteral("Ctrl+Alt+N"),
-        QStringLiteral("Ctrl+F5"),
-        QStringLiteral("Ctrl+Shift+Esc"),
-        QStringLiteral("Ctrl+F8"),
-        QStringLiteral("Ctrl+F7"),
-        QStringLiteral("Ctrl+Alt+F"),
-        QStringLiteral("Ctrl+Alt+H"),
-        QStringLiteral("Ctrl+Alt+G"),
-        QStringLiteral("Ctrl+Alt+P"),
-        QStringLiteral("Ctrl+Alt+D"),
-        QStringLiteral("Ctrl+Alt+T"),
-        QStringLiteral("Ctrl+Alt+C")
+    QVERIFY(defs.size() >= 35);
+    QSet<QString> defaultSeqs;
+    for (const auto& d : defs) {
+        QVERIFY2(!defaultSeqs.contains(d.defaultSequence),
+                 qPrintable(QStringLiteral("Duplicate default shortcut: ") + d.defaultSequence));
+        defaultSeqs.insert(d.defaultSequence);
+    }
+    const QStringList keyPool = {
+        QStringLiteral("Ctrl+Alt+A"), QStringLiteral("Ctrl+Alt+B"), QStringLiteral("Ctrl+Alt+C"),
+        QStringLiteral("Ctrl+Alt+D"), QStringLiteral("Ctrl+Alt+E"), QStringLiteral("Ctrl+Alt+F"),
+        QStringLiteral("Ctrl+Alt+G"), QStringLiteral("Ctrl+Alt+H"), QStringLiteral("Ctrl+Alt+I"),
+        QStringLiteral("Ctrl+Alt+J"), QStringLiteral("Ctrl+Alt+K"), QStringLiteral("Ctrl+Alt+L"),
+        QStringLiteral("Ctrl+Alt+M"), QStringLiteral("Ctrl+Alt+N"), QStringLiteral("Ctrl+Alt+O"),
+        QStringLiteral("Ctrl+Alt+P"), QStringLiteral("Ctrl+Alt+Q"), QStringLiteral("Ctrl+Alt+R"),
+        QStringLiteral("Ctrl+Alt+S"), QStringLiteral("Ctrl+Alt+T"), QStringLiteral("Ctrl+Alt+U"),
+        QStringLiteral("Ctrl+Alt+V"), QStringLiteral("Ctrl+Alt+W"), QStringLiteral("Ctrl+Alt+X"),
+        QStringLiteral("Ctrl+Alt+Y"), QStringLiteral("Ctrl+Alt+Z"),
+        QStringLiteral("Ctrl+Alt+0"), QStringLiteral("Ctrl+Alt+1"), QStringLiteral("Ctrl+Alt+2"),
+        QStringLiteral("Ctrl+Alt+3"), QStringLiteral("Ctrl+Alt+4"), QStringLiteral("Ctrl+Alt+5"),
+        QStringLiteral("Ctrl+Alt+6"), QStringLiteral("Ctrl+Alt+7"), QStringLiteral("Ctrl+Alt+8"),
+        QStringLiteral("Ctrl+Alt+9"), QStringLiteral("Ctrl+F5"), QStringLiteral("Ctrl+F7"),
+        QStringLiteral("Ctrl+F8"), QStringLiteral("Ctrl+F9"), QStringLiteral("Ctrl+F10")
     };
+    QVERIFY(keyPool.size() >= defs.size());
     for (int i = 0; i < defs.size(); ++i) {
-        apptheme::setCustomShortcut(defs.at(i).id, customSeqs.at(i));
+        apptheme::setCustomShortcut(defs.at(i).id, keyPool.at(i));
     }
     apptheme::setMonoFontSize(14);
     PreferencesBus::instance().notifyAllChanged();

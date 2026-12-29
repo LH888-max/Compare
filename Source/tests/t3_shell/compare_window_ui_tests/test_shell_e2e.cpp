@@ -364,24 +364,26 @@ void ShellE2ETests::all13ShortcutsRealDispatchAndMultiWindowBroadcast()
     textPage->recompare();
     QTRY_VERIFY_WITH_TIMEOUT(!textPage->isComparisonRunning(), 5000);
 
-    // Customize all 13 shortcuts + theme + mono font and broadcast via PreferencesBus.
+    // Customize all core shortcuts + theme + mono font and broadcast via PreferencesBus.
     const QVector<apptheme::ShortcutEntry> defs = apptheme::shortcutDefinitions();
-    QCOMPARE(defs.size(), 13);
+    QVERIFY(defs.size() >= 35);
     const QStringList customSeqs = {
-        QStringLiteral("Ctrl+Alt+K"),
-        QStringLiteral("Ctrl+Alt+N"),
-        QStringLiteral("Ctrl+F5"),
-        QStringLiteral("Ctrl+Shift+Esc"),
-        QStringLiteral("Ctrl+F8"),
-        QStringLiteral("Ctrl+F7"),
-        QStringLiteral("Ctrl+Alt+F"),
-        QStringLiteral("Ctrl+Alt+H"),
-        QStringLiteral("Ctrl+Alt+G"),
-        QStringLiteral("Ctrl+Alt+P"),
-        QStringLiteral("Ctrl+Alt+D"),
-        QStringLiteral("Ctrl+Alt+T"),
-        QStringLiteral("Ctrl+Alt+C")
+        QStringLiteral("Ctrl+Alt+A"), QStringLiteral("Ctrl+Alt+B"), QStringLiteral("Ctrl+Alt+C"),
+        QStringLiteral("Ctrl+Alt+D"), QStringLiteral("Ctrl+Alt+E"), QStringLiteral("Ctrl+Alt+F"),
+        QStringLiteral("Ctrl+Alt+G"), QStringLiteral("Ctrl+Alt+H"), QStringLiteral("Ctrl+Alt+I"),
+        QStringLiteral("Ctrl+Alt+J"), QStringLiteral("Ctrl+Alt+K"), QStringLiteral("Ctrl+Alt+L"),
+        QStringLiteral("Ctrl+Alt+M"), QStringLiteral("Ctrl+Alt+N"), QStringLiteral("Ctrl+Alt+O"),
+        QStringLiteral("Ctrl+Alt+P"), QStringLiteral("Ctrl+Alt+Q"), QStringLiteral("Ctrl+Alt+R"),
+        QStringLiteral("Ctrl+Alt+S"), QStringLiteral("Ctrl+Alt+T"), QStringLiteral("Ctrl+Alt+U"),
+        QStringLiteral("Ctrl+Alt+V"), QStringLiteral("Ctrl+Alt+W"), QStringLiteral("Ctrl+Alt+X"),
+        QStringLiteral("Ctrl+Alt+Y"), QStringLiteral("Ctrl+Alt+Z"),
+        QStringLiteral("Ctrl+Alt+0"), QStringLiteral("Ctrl+Alt+1"), QStringLiteral("Ctrl+Alt+2"),
+        QStringLiteral("Ctrl+Alt+3"), QStringLiteral("Ctrl+Alt+4"), QStringLiteral("Ctrl+Alt+5"),
+        QStringLiteral("Ctrl+Alt+6"), QStringLiteral("Ctrl+Alt+7"), QStringLiteral("Ctrl+Alt+8"),
+        QStringLiteral("Ctrl+Alt+9"), QStringLiteral("Ctrl+F5"), QStringLiteral("Ctrl+F7"),
+        QStringLiteral("Ctrl+F8"), QStringLiteral("Ctrl+F9"), QStringLiteral("Ctrl+F10")
     };
+    QVERIFY(customSeqs.size() >= defs.size());
     for (int i = 0; i < defs.size(); ++i) {
         apptheme::setCustomShortcut(defs.at(i).id, customSeqs.at(i));
     }
@@ -434,7 +436,7 @@ void ShellE2ETests::all13ShortcutsRealDispatchAndMultiWindowBroadcast()
             }
         }
     }
-    QCOMPARE(verifiedIds.size(), 13);
+    QCOMPARE(verifiedIds.size(), defs.size());
 
     // Real dispatch verification of shell & text workflow shortcuts:
     auto* stack1 = win1.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
@@ -537,7 +539,7 @@ void ShellE2ETests::all13ShortcutsRealDispatchAndMultiWindowBroadcast()
         }
     }
     QVERIFY(printSc != nullptr);
-    QCOMPARE(printSc->key(), QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+    QCOMPARE(printSc->key(), QKeySequence(apptheme::customShortcut(QStringLiteral("printPreview"))));
 
     // Clean defaults restore
     apptheme::resetCustomShortcuts();

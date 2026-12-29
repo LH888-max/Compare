@@ -225,6 +225,10 @@ bool validateTextMergeState(const QJsonObject& state, QString* error)
                              "工作区三方合并注释规则参数无效。", &expectedKeys, error)
         && checkOptionalBool(state, "mergeShowMinimap",
                              "工作区三方合并代码缩略图参数无效。", &expectedKeys, error)
+        && checkOptionalString(state, "mergeIgnoreRegex", 4096,
+                               "工作区三方合并不重要文本规则无效。", &expectedKeys, error)
+        && checkOptionalString(state, "mergeReplacementRules", 4096,
+                               "工作区三方合并等价替换规则无效。", &expectedKeys, error)
         && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kTextMerge), error);
 }
 

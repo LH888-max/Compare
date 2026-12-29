@@ -263,6 +263,16 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         text("平滑滚动与差异跳转动画"),
         text("启用 60/120Hz 惯性滚动与 F7/F8 缓动定位"),
         smoothScrollCheck_, themeCard));
+    themeCardLayout->addWidget(makeDivider(themeCard));
+
+    classicMenuCheck_ = new ToggleSwitch(themeCard);
+    classicMenuCheck_->setObjectName(QStringLiteral("settingsClassicMenu"));
+    classicMenuCheck_->setChecked(apptheme::classicMenu());
+    classicMenuCheck_->setToolTip(text("开启后在标签栏下方展开传统顶部菜单栏，支持 Alt+S / Alt+F / Alt+E / Alt+V 快捷键访问。"));
+    themeCardLayout->addWidget(makeSettingRow(
+        text("显示经典菜单栏"),
+        text("在标签栏下方展开传统菜单栏（支持 Alt+S / Alt+F / Alt+E / Alt+V）"),
+        classicMenuCheck_, themeCard));
     appearanceLayout->addWidget(themeCard);
 
     // Diff Color Palette Card (theme-isolated Light & Dark slots)

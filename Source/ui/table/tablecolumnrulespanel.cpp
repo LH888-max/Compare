@@ -62,7 +62,8 @@ QSet<int> parseOneBasedIntList(const QString& raw)
     QString s = raw.trimmed();
     s.replace(QLatin1Char(';'), QLatin1Char(','));
     s.replace(QLatin1Char(' '), QLatin1Char(','));
-    for (const QString& part : s.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+    const QStringList parts = s.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString& part : parts) {
         bool ok = false;
         const int v = part.toInt(&ok);
         if (ok && v >= 1 && v <= 4096) out.insert(v - 1);
@@ -328,7 +329,8 @@ int TableColumnRulesPanel::desiredColumnCount() const
         }
     }
     if (backing_.columnRulesEdit) {
-        for (const QString& token : backing_.columnRulesEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+        const QStringList tokens = backing_.columnRulesEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
+        for (const QString& token : tokens) {
             bool ok = false;
             const int colOne = token.section(QLatin1Char(':'), 0, 0).trimmed().toInt(&ok);
             if (ok && colOne >= 1 && colOne <= 4096) count = qMax(count, colOne);
@@ -530,7 +532,8 @@ void TableColumnRulesPanel::loadMappingsFromBacking()
     if (!backing_.columnMappingEdit || !mappingModel_) return;
     syncingMaps_ = true;
     mappingModel_->removeRows(0, mappingModel_->rowCount());
-    for (const QString& raw : backing_.columnMappingEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+    const QStringList entries = backing_.columnMappingEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
+    for (const QString& raw : entries) {
         const int eq = raw.indexOf(QLatin1Char('='));
         if (eq > 0) {
             const QString left = raw.left(eq).trimmed();

@@ -507,6 +507,7 @@ void CompareWindow::applyStyle()
     struct Guard { bool& f; ~Guard() { f = false; } } guard{applyingStyle_};
 
     const bool dark = apptheme::isDark();
+    if (menuBinder_) menuBinder_->applyClassicMenuVisibility();
     const quint64 ver = apptheme::styleVersion();
     const bool appReady = qApp && qApp->property("bfcAppliedQssDark").isValid()
         && qApp->property("bfcAppliedQssDark").toBool() == dark

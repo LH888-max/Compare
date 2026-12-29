@@ -638,13 +638,13 @@ int main(int argc, char* argv[])
 #endif
 
     const QStringList expectedMenuTitles = {
-        QString::fromUtf8("会话"),
-        QString::fromUtf8("文件"),
-        QString::fromUtf8("编辑"),
-        QString::fromUtf8("搜索"),
-        QString::fromUtf8("视图"),
-        QString::fromUtf8("工具"),
-        QString::fromUtf8("帮助")
+        QString::fromUtf8("会话(&S)"),
+        QString::fromUtf8("文件(&F)"),
+        QString::fromUtf8("编辑(&E)"),
+        QString::fromUtf8("搜索(&R)"),
+        QString::fromUtf8("视图(&V)"),
+        QString::fromUtf8("工具(&T)"),
+        QString::fromUtf8("帮助(&H)")
     };
     QStringList actualMenuTitles;
     for (QAction* menuAction : menuBar->actions()) {
@@ -656,7 +656,7 @@ int main(int argc, char* argv[])
     }
     QMenu* editMenu = 0;
     for (QAction* menuAction : menuBar->actions()) {
-        if (menuAction->text() == QString::fromUtf8("编辑")) {
+        if (menuAction->text() == QString::fromUtf8("编辑(&E)")) {
             editMenu = menuAction->menu();
             break;
         }

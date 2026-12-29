@@ -120,6 +120,9 @@ void SettingsDialog::saveAppearanceSettings()
     if (smoothScrollCheck_) {
         apptheme::setSmoothScrolling(smoothScrollCheck_->isChecked());
     }
+    if (classicMenuCheck_) {
+        apptheme::setClassicMenu(classicMenuCheck_->isChecked());
+    }
     if (startupCombo_) {
         apptheme::setStartupPage(startupCombo_->currentData().toString());
     }
@@ -311,6 +314,7 @@ void SettingsDialog::reloadFromPreferences()
     if (themeCombo_) { const int idx = themeCombo_->findData(apptheme::modeKey(apptheme::currentMode())); themeCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (accentCombo_) { const int idx = accentCombo_->findData(apptheme::accentModeKey(apptheme::currentAccentMode())); accentCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (smoothScrollCheck_) smoothScrollCheck_->setChecked(apptheme::smoothScrolling());
+    if (classicMenuCheck_) classicMenuCheck_->setChecked(apptheme::classicMenu());
     if (startupCombo_) { const int idx = startupCombo_->findData(apptheme::startupPage()); startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (singleInstanceCheck_) singleInstanceCheck_->setChecked(apptheme::singleInstance());
     if (monoFamilyCombo_) {

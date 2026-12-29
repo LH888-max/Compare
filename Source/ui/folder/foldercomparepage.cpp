@@ -550,9 +550,11 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     });
     auto* copyRightSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Right")), this);
     copyRightSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(copyRightSc, QStringLiteral("copyRight"), QKeySequence(QStringLiteral("Ctrl+Alt+Right")));
     connect(copyRightSc, &QShortcut::activated, this, [this]() { actions_->startCopy(true); });
     auto* copyLeftSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+Left")), this);
     copyLeftSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(copyLeftSc, QStringLiteral("copyLeft"), QKeySequence(QStringLiteral("Ctrl+Alt+Left")));
     connect(copyLeftSc, &QShortcut::activated, this, [this]() { actions_->startCopy(false); });
     auto* renameF2Sc = new QShortcut(QKeySequence(Qt::Key_F2), ui_->pairedResults);
     renameF2Sc->setContext(Qt::WidgetWithChildrenShortcut);
@@ -570,6 +572,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     });
     auto* upBaseSc = new QShortcut(QKeySequence(QStringLiteral("Alt+Up")), this);
     upBaseSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(upBaseSc, QStringLiteral("parentFolder"), QKeySequence(QStringLiteral("Alt+Up")));
     connect(upBaseSc, &QShortcut::activated, this, &FolderComparePage::navigateParentBase);
 
     tree_->installCrossSideDragDrop(

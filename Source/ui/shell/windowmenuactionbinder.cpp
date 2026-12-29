@@ -128,7 +128,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     connect(cmdPaletteAction, &QAction::triggered, owner_, [this]() {
         if (callbacks_.showCmdPalette) callbacks_.showCmdPalette();
     });
-    helpAction->setShortcut(QKeySequence::HelpContents);
+    workflowux::bindCustomShortcut(helpAction, QStringLiteral("showHelp"), QKeySequence::HelpContents);
 
     auto makeShortcut = [this](const QKeySequence& seq, const QString& id, const std::function<void()>& fn) {
         auto* sc = new QShortcut(seq, owner_);
@@ -136,20 +136,20 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
         sc->setContext(Qt::WindowShortcut);
         connect(sc, &QShortcut::activated, owner_, fn);
     };
-    makeShortcut(QKeySequence::Save, {}, [this]() { if (callbacks_.saveActiveOrSession) callbacks_.saveActiveOrSession(); });
-    makeShortcut(QKeySequence(QStringLiteral("Ctrl+T")), {}, [this]() { if (callbacks_.newTab) callbacks_.newTab(); });
+    makeShortcut(QKeySequence::Save, QStringLiteral("saveActive"), [this]() { if (callbacks_.saveActiveOrSession) callbacks_.saveActiveOrSession(); });
+    makeShortcut(QKeySequence(QStringLiteral("Ctrl+T")), QStringLiteral("newTab"), [this]() { if (callbacks_.newTab) callbacks_.newTab(); });
     makeShortcut(QKeySequence::Print, QStringLiteral("printPreview"), [this]() { if (callbacks_.printActivePage) callbacks_.printActivePage(false); });
-    makeShortcut(QKeySequence(QStringLiteral("Ctrl+W")), {}, [this]() { if (callbacks_.closeActiveTab) callbacks_.closeActiveTab(); });
-    makeShortcut(QKeySequence(QStringLiteral("Ctrl+Tab")), {}, [this]() { if (callbacks_.cycleTab) callbacks_.cycleTab(1); });
-    makeShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Tab")), {}, [this]() { if (callbacks_.cycleTab) callbacks_.cycleTab(-1); });
-    makeShortcut(QKeySequence(QStringLiteral("Ctrl+R")), {}, [this]() { if (callbacks_.recompareActive) callbacks_.recompareActive(); });
-    makeShortcut(QKeySequence(QStringLiteral("Ctrl+L")), {}, [this]() { if (callbacks_.focusPrimaryInput) callbacks_.focusPrimaryInput(); });
+    makeShortcut(QKeySequence(QStringLiteral("Ctrl+W")), QStringLiteral("closeTab"), [this]() { if (callbacks_.closeActiveTab) callbacks_.closeActiveTab(); });
+    makeShortcut(QKeySequence(QStringLiteral("Ctrl+Tab")), QStringLiteral("nextTab"), [this]() { if (callbacks_.cycleTab) callbacks_.cycleTab(1); });
+    makeShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+Tab")), QStringLiteral("prevTab"), [this]() { if (callbacks_.cycleTab) callbacks_.cycleTab(-1); });
+    makeShortcut(QKeySequence(QStringLiteral("Ctrl+R")), QStringLiteral("recompareAlt"), [this]() { if (callbacks_.recompareActive) callbacks_.recompareActive(); });
+    makeShortcut(QKeySequence(QStringLiteral("Ctrl+L")), QStringLiteral("focusInput"), [this]() { if (callbacks_.focusPrimaryInput) callbacks_.focusPrimaryInput(); });
     makeShortcut(QKeySequence(QStringLiteral("Ctrl+N")), QStringLiteral("newWindow"), [this]() { if (callbacks_.openNewWindow) callbacks_.openNewWindow(); });
     makeShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")), {}, [this]() { if (callbacks_.showCmdPalette) callbacks_.showCmdPalette(); });
 
-    loadSessionAction_->setShortcut(QKeySequence(text("Ctrl+O")));
-    saveWorkspaceAction_->setShortcut(QKeySequence(text("Ctrl+Alt+S")));
-    loadWorkspaceAction_->setShortcut(QKeySequence(text("Ctrl+Alt+O")));
+    workflowux::bindCustomShortcut(loadSessionAction_, QStringLiteral("loadSession"), QKeySequence(text("Ctrl+O")));
+    workflowux::bindCustomShortcut(saveWorkspaceAction_, QStringLiteral("saveWorkspace"), QKeySequence(text("Ctrl+Alt+S")));
+    workflowux::bindCustomShortcut(loadWorkspaceAction_, QStringLiteral("loadWorkspace"), QKeySequence(text("Ctrl+Alt+O")));
     describeAction(saveWorkspaceAction_, QStringLiteral("saveWorkspaceAction"), text("保存当前全部会话和窗口状态为完整工作区。"));
     describeAction(loadWorkspaceAction_, QStringLiteral("loadWorkspaceAction"), text("载入完整工作区并恢复其中的会话。"));
     describeAction(saveSessionAction_, QStringLiteral("saveSessionAction"), text("保存当前会话，便于以后继续载入。"));
@@ -176,11 +176,11 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     describeAction(parentDirAction_, QStringLiteral("parentFolderAction"), text("返回当前子会话所属的父文件夹比较并定位到当前文件。"));
     describeAction(copyRightNextAction_, QStringLiteral("copyToRightNextAction"), text("安全复制当前文件到右侧，并自动打开父文件夹的下一差异文件。"));
     describeAction(copyLeftNextAction_, QStringLiteral("copyToLeftNextAction"), text("安全复制当前文件到左侧，并自动打开父文件夹的下一差异文件。"));
-    nextFileAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+M")));
-    prevFileAction_->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+M")));
-    parentDirAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Up")));
-    copyRightNextAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+R")));
-    copyLeftNextAction_->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+L")));
+    workflowux::bindCustomShortcut(nextFileAction_, QStringLiteral("nextDiffFile"), QKeySequence(QStringLiteral("Ctrl+M")));
+    workflowux::bindCustomShortcut(prevFileAction_, QStringLiteral("prevDiffFile"), QKeySequence(QStringLiteral("Ctrl+Alt+M")));
+    workflowux::bindCustomShortcut(parentDirAction_, QStringLiteral("parentFolder"), QKeySequence(QStringLiteral("Alt+Up")));
+    workflowux::bindCustomShortcut(copyRightNextAction_, QStringLiteral("copyRightNext"), QKeySequence(QStringLiteral("Alt+Shift+R")));
+    workflowux::bindCustomShortcut(copyLeftNextAction_, QStringLiteral("copyLeftNext"), QKeySequence(QStringLiteral("Alt+Shift+L")));
     for (QAction* act : {nextFileAction_, prevFileAction_, parentDirAction_, copyRightNextAction_, copyLeftNextAction_}) {
         act->setShortcutContext(Qt::WindowShortcut);
         act->setEnabled(false);
@@ -193,14 +193,14 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     workflowux::bindCustomShortcut(folderCompareAction_, QStringLiteral("folderCompare"), QKeySequence(text("Ctrl+Shift+D")));
     workflowux::bindCustomShortcut(textCompareAction_, QStringLiteral("textCompare"), QKeySequence(text("Ctrl+Shift+T")));
     workflowux::bindCustomShortcut(clipboardCompareAction_, QStringLiteral("clipboardCompare"), QKeySequence(text("Ctrl+Shift+C")));
-    textMergeAction_->setShortcut(QKeySequence(text("Ctrl+Shift+G")));
-    folderMergeAction_->setShortcut(QKeySequence(text("Ctrl+Shift+F")));
-    imageCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+I")));
-    archiveCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+Z")));
-    tableCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+B")));
-    executableCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+V")));
-    mediaCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+M")));
-    registryCompareAction_->setShortcut(QKeySequence(text("Ctrl+Shift+R")));
+    workflowux::bindCustomShortcut(textMergeAction_, QStringLiteral("textMerge"), QKeySequence(text("Ctrl+Shift+G")));
+    workflowux::bindCustomShortcut(folderMergeAction_, QStringLiteral("folderMerge"), QKeySequence(text("Ctrl+Shift+F")));
+    workflowux::bindCustomShortcut(imageCompareAction_, QStringLiteral("imageCompare"), QKeySequence(text("Ctrl+Shift+I")));
+    workflowux::bindCustomShortcut(archiveCompareAction_, QStringLiteral("archiveCompare"), QKeySequence(text("Ctrl+Shift+Z")));
+    workflowux::bindCustomShortcut(tableCompareAction_, QStringLiteral("tableCompare"), QKeySequence(text("Ctrl+Shift+B")));
+    workflowux::bindCustomShortcut(executableCompareAction_, QStringLiteral("executableCompare"), QKeySequence(text("Ctrl+Shift+V")));
+    workflowux::bindCustomShortcut(mediaCompareAction_, QStringLiteral("mediaCompare"), QKeySequence(text("Ctrl+Shift+M")));
+    workflowux::bindCustomShortcut(registryCompareAction_, QStringLiteral("registryCompare"), QKeySequence(text("Ctrl+Shift+R")));
 
     owner_->menuBar()->setObjectName(QStringLiteral("unusedNativeMenuBar"));
     owner_->menuBar()->hide();
@@ -210,7 +210,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     classicMenuBar_->hide();
     classicMenuBar_->setMaximumHeight(0);
 
-    QMenu* sessionMenu = new QMenu(text("会话"), owner_);
+    QMenu* sessionMenu = new QMenu(text("会话(&S)"), owner_);
     sessionMenu->setObjectName(QStringLiteral("sessionMenu"));
     newSessionMenu_ = sessionMenu->addMenu(text("新建会话"));
     connect(newSessionMenu_, &QMenu::aboutToShow, owner_, [this]() { ensureMenuIconsLoaded(); });
@@ -265,16 +265,16 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     sessionMenu->addAction(saveWorkspaceAction_);
     sessionMenu->addAction(loadWorkspaceAction_);
 
-    QMenu* fileMenu = new QMenu(text("文件"), owner_);
+    QMenu* fileMenu = new QMenu(text("文件(&F)"), owner_);
     fileMenu->addAction(loadSessionAction_);
     fileMenu->addAction(saveSessionAction_);
     fileMenu->addAction(saveSessionAsAction_);
     fileMenu->addSeparator();
     fileMenu->addAction(loadWorkspaceAction_);
     fileMenu->addAction(saveWorkspaceAction_);
-    QMenu* toolsMenu = new QMenu(text("工具"), owner_);
+    QMenu* toolsMenu = new QMenu(text("工具(&T)"), owner_);
     toolsMenu->addAction(settingsAction);
-    QMenu* helpMenu = new QMenu(text("帮助"), owner_);
+    QMenu* helpMenu = new QMenu(text("帮助(&H)"), owner_);
     helpMenu->addAction(helpAction);
     helpMenu->addSeparator();
     helpMenu->addAction(aboutAction);
@@ -460,11 +460,18 @@ void WindowMenuActionBinder::syncMenus(QWidget* currentPage, QWidget* workbenchP
         }
     }
     onWorkbench_ = (!currentPage || currentPage == workbenchPage);
-    classicMenuBar_->hide();
-    classicMenuBar_->setMaximumHeight(0);
+    applyClassicMenuVisibility();
     if (titleBar) titleBar->setHomeActive(onWorkbench_);
     if (callbacks_.syncChildActions) callbacks_.syncChildActions();
     if (callbacks_.updateSessionDefaultActions) callbacks_.updateSessionDefaultActions();
+}
+
+void WindowMenuActionBinder::applyClassicMenuVisibility()
+{
+    if (!classicMenuBar_) return;
+    const bool showClassic = apptheme::classicMenu();
+    classicMenuBar_->setMaximumHeight(showClassic ? QWIDGETSIZE_MAX : 0);
+    classicMenuBar_->setVisible(showClassic);
 }
 
 void WindowMenuActionBinder::updateFormatActions()
@@ -561,6 +568,7 @@ void WindowMenuActionBinder::setViewActions(const QString& /*workflowId*/, QWidg
 
 void WindowMenuActionBinder::applyPreferences()
 {
+    applyClassicMenuVisibility();
     if (classicMenuBar_) classicMenuBar_->update();
     if (owner_) workflowux::refreshCustomShortcuts(owner_);
 }

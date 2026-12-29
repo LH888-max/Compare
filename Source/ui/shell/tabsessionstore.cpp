@@ -164,8 +164,18 @@ bool TabSessionStore::pageHasUnsavedEdits(const OpenSession& session)
     return session.contract && session.contract->hasUnsavedChanges();
 }
 
+bool TabSessionStore::isReadOnlyWorkflow(const QString& workflowId)
+{
+    return workflowId == QLatin1String(workflowid::kImage)
+        || workflowId == QLatin1String(workflowid::kExecutable)
+        || workflowId == QLatin1String(workflowid::kMedia)
+        || workflowId == QLatin1String(workflowid::kRegistry);
+}
+
 bool TabSessionStore::hasBlockingParamDirty(const OpenSession& session)
 {
+    // Unmodified temporary read-only viewer tabs (no saved session file) close silently without extra prompts.
+    if (session.savedPath.isEmpty() && isReadOnlyWorkflow(session.workflowId)) return false;
     return session.trackParamDirty && session.dirty;
 }
 
@@ -829,7 +839,8 @@ bool TabSessionStore::saveWorkspaceFile(const QString& path,
     for (int index = 0; index < sessions_.size(); ++index) {
         sessions_[index].baselineState = sessions_.at(index).state;
         sessions_[index].dirty = false;
-        sessions_[index].trackParamDirty = true;
+        sessions_[index].trackParamDirty = !sessions_.at(index).savedPath.isEmpty()
+            || !isReadOnlyWorkflow(sessions_.at(index).workflowId);
         emit sessionTabChanged(index);
     }
     return true;

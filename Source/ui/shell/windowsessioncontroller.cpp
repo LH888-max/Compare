@@ -142,7 +142,9 @@ bool WindowSessionController::applyWorkspace(const bincompare::CompareWorkspace&
     cb_.clearOpenSessions();
     for (const auto& s : staged) {
         cb_.addSession(s.sessionId, s.workflowId, s.title, s.page, s.state, false, s.locked, QString());
-        if (!store_->isEmpty()) (*store_)[store_->count() - 1].trackParamDirty = true;
+        if (!store_->isEmpty() && !TabSessionStore::isReadOnlyWorkflow(s.workflowId)) {
+            (*store_)[store_->count() - 1].trackParamDirty = true;
+        }
     }
     if (owner_->isMaximized()) owner_->showNormal();
     owner_->resize(workspace.windowWidth, workspace.windowHeight);

@@ -68,6 +68,7 @@ public:
     void bindTitleBarMenus(TitleBar* titleBar);
     void clearClassicMenuBar();
     void syncMenus(QWidget* currentPage, QWidget* workbenchPage, TitleBar* titleBar);
+    void applyClassicMenuVisibility();
     void updateFormatActions();
     void updateSessionDefaultActions(bool onWorkflow, const QString& workflowId, bool running);
     void updateChildActions(bool hasParent, bool canCopyRight, bool canCopyLeft);

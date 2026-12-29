@@ -54,6 +54,7 @@ private:
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
     QCheckBox* smoothScrollCheck_ = nullptr;
+    QCheckBox* classicMenuCheck_ = nullptr;
     QCheckBox* singleInstanceCheck_ = nullptr;
     QComboBox* startupCombo_;
     QComboBox* monoFamilyCombo_;

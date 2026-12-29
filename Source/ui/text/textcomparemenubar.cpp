@@ -41,7 +41,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
         a_.alignWith, a_.isolateLines, a_.undoManualAlign,
         a_.redoManualAlign, a_.clearManualAligns);
 
-    QMenu* sessionMenu = addMenu(text("会话"));
+    QMenu* sessionMenu = addMenu(text("会话(&S)"));
     if (!appMenus.session.isEmpty()) {
         sessionMenu->addActions(appMenus.session);
         sessionMenu->addSeparator();
@@ -60,7 +60,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
         b.sessions->setPopupMode(QToolButton::InstantPopup);
     }
 
-    fileMenu_ = addMenu(text("文件"));
+    fileMenu_ = addMenu(text("文件(&F)"));
     textcomparewidgets::addButtonAction(fileMenu_, text("选择左侧文件..."), b.leftBrowse);
     textcomparewidgets::addButtonAction(fileMenu_, text("选择右侧文件..."), b.rightBrowse);
     textcomparewidgets::addButtonAction(fileMenu_, text("保存左侧文本"), b.leftSave);
@@ -88,7 +88,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.applyPatch = fileMenu_->addAction(text("应用差异补丁 (.patch)..."));
     a_.applyPatch->setObjectName(QStringLiteral("textApplyPatchAction"));
 
-    editMenu_ = addMenu(text("编辑"));
+    editMenu_ = addMenu(text("编辑(&E)"));
     QMenu* editMenu = editMenu_;
     textcomparewidgets::addButtonAction(editMenu, text("主窗格编辑"), b.editBtn);
     a_.undoEdit = editMenu->addAction(text("撤销编辑 (Ctrl+Z)"));
@@ -128,7 +128,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.rulePresets = editMenu->addAction(text("不重要文本规则预设..."));
     a_.rulePresets->setObjectName(QStringLiteral("textRulePresetsAction"));
 
-    QMenu* searchMenu = addMenu(text("搜索"));
+    QMenu* searchMenu = addMenu(text("搜索(&R)"));
     searchMenu->addAction(a_.nextDiff);
     searchMenu->addAction(a_.prevDiff);
     a_.prevInlineDiff = searchMenu->addAction(text("上一行内字符差异"));
@@ -171,7 +171,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.prevBookmark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.prevBookmark->setEnabled(false);
 
-    QMenu* viewMenu = addMenu(text("视图"));
+    QMenu* viewMenu = addMenu(text("视图(&V)"));
     for (int i = 0; i < 4; ++i) {
         QToolButton* btn = b.filterBtns[i];
         QAction* act = viewMenu->addAction(btn->text());
@@ -234,12 +234,12 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.toolbar->setCheckable(true);
     a_.toolbar->setChecked(true);
 
-    QMenu* toolsMenu = addMenu(text("工具"));
+    QMenu* toolsMenu = addMenu(text("工具(&T)"));
     textcomparewidgets::addButtonAction(toolsMenu, text("高级规则"), b.advancedBtn);
     a_.externalConverter = toolsMenu->addAction(text("外部文件转换器..."));
     a_.externalConverter->setObjectName(QStringLiteral("textExternalConverterAction"));
     if (appMenus.settings) toolsMenu->addAction(appMenus.settings);
-    QMenu* helpMenu = addMenu(text("帮助"));
+    QMenu* helpMenu = addMenu(text("帮助(&H)"));
     helpMenu->addActions(appMenus.help);
 }
 

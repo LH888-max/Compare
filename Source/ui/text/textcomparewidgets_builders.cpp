@@ -595,6 +595,11 @@ void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,
 {
     copyToR->setObjectName(QStringLiteral("textCopySectionToRightAction")); copyToR->setText(text("复制当前段到右侧"));
     copyToL->setObjectName(QStringLiteral("textCopySectionToLeftAction")); copyToL->setText(text("复制当前段到左侧"));
+    copyToR->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    copyToL->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(copyToR, QStringLiteral("copyRight"), QKeySequence(QStringLiteral("Ctrl+Alt+Right")));
+    workflowux::bindCustomShortcut(copyToL, QStringLiteral("copyLeft"), QKeySequence(QStringLiteral("Ctrl+Alt+Left")));
+    if (owner) { owner->addAction(copyToR); owner->addAction(copyToL); }
     prevDiff->setObjectName(QStringLiteral("textPreviousDifferenceAction")); prevDiff->setText(text("上一处差异"));
     nextDiff->setObjectName(QStringLiteral("textNextDifferenceAction")); nextDiff->setText(text("下一处差异"));
     prevDiff->setEnabled(false); nextDiff->setEnabled(false);

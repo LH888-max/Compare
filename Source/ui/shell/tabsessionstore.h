@@ -81,6 +81,7 @@ public:
                                    QString* error);
     static bool taskRunning(const OpenSession& session);
     static bool pageHasUnsavedEdits(const OpenSession& session);
+    static bool isReadOnlyWorkflow(const QString& workflowId);
     static bool hasBlockingParamDirty(const OpenSession& session);
     bool hasRunningTask() const;
     void cancelAllTasks() const;
