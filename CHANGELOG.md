@@ -4,6 +4,31 @@
 
 ---
 
+## v9.0.0（2026-12-29 · 构建号 `20261229_114745` · Tag `v9.0.0`）
+
+> 主题：**开源完全体大版本（Batch 1–6 全量交付 + 双路独立对抗复审双 GO · 0 P0 / 0 P1 · 架构解套与 10 项静默缺陷清零 + 静态 `ZSTD`/`LZ4` · BC5 最后 4 块高频日用短板封顶 · `Compare.com` 控制台转发器与真零写注册表便携模式 · 全链路中英双语 i18n · 4 卷 22 主题 BC5 级双语离线 `F1` 帮助中心 · 150% DPI 开源门面、自动发包与 Winget/Scoop 清单 · 75/75 离屏 + 72/72 实窗 CTest + `5,356/5,356` 零漏译 + `2,197` 畸形 + `67` 工作流 + `21` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.43 MiB` / 便携目录 `46.48 MiB`）**
+
+- **架构解套、10 项静默缺陷清零与 `ZSTD`/`LZ4` 支持（Batch 1）**：
+  - 抽离 `WindowSessionController`、`ArchiveResultModel` 与 `ArchiveTreeModel`，彻底解套 `CompareWindow` 与 `ArchiveComparePage` 单类行数预算；
+  - 一次性根治 10 项核心与外围静默缺陷并配回归单测：① `foldermerge` 拒访目录记录 `ReadError` 不再静默跳过；② `@script.txt` `sync` 完整透传 `criteria`、`folder-merge` 保留 `filter` 并拒绝未知 `option`；③ `Compare.iss` 静默升级防旧版卸载弹窗挂死；④ TortoiseGit 补 `--new-window`、修清理与 SVN 含空格路径提示；⑤ `PagedTextPatch` 采纳复用单只读句柄消除 `CreateFileW` 风暴；⑥ 分屏打印取聚焦页、消除 `TextMergePage` `Alt+Shift+R` 冲突与 `"save"` 死 ID；⑦ `RegSnapshot` 转义多行 `REG_SZ`、图像补 WIC EXIF 方向与 `>64 MP` `allocationLimit`；⑧ 双向同步接入 `prev.crc32` 冲突检测；⑨ VBR MP3 启用 Xing/VBRI 解析与 `\\?\` 长路径；⑩ `AtomicDocumentWriter` 深化编码嗅探并贯通快照防篡改校验；
+  - 静态 `libarchive` 启用原生 `ZSTD` / `LZ4` 支持（`.tar.zst` / `.zst` / `.tar.lz4` / `.lz4` / Zstd-ZIP）。
+- **Beyond Compare 5 最后 4 块高频日用短板封顶（Batch 2）**：
+  - 表格比较升级可视化列规则面板（勾选键列/忽略/不重要、列映射、单列类型与容差），解除孤立行拦截支持跨侧插入缺失行与删除多余行；
+  - 文件夹比较新增右键「与…对齐（Align With）」与「仅对选中项按内容比较（Compare Contents…）」、规则复用可视化 `TextImportanceRulesPanel`、同步升级为可筛选并逐项勾选取消的完整动作预览视图；
+  - 三方文本合并新增独立「上一处/下一处差异」导航（与「冲突」区分）并补齐不重要文本与等价替换规则；
+  - 壳层新增可选经典菜单栏开关（支持 `Alt+F/E/S/V`）、核心快捷键扩充至 39 项、无修改临时只读标签静默关闭。
+- **Windows 专业终端与零注册表便携生态（Batch 3）**：
+  - 新增纯 Win32 轻量控制台转发器 **`Compare.com`**（自动优先 `.COM > .EXE`，CLI 同步 stdout/stderr、`Ctrl+C` 与 `0/1/2/3` 退出码，GUI 启动即释放终端，`--merge`/`--wait` 阻塞等待）；CLI 支持 `-h` / `--help` / `/?` / `-v` / `--version`；
+  - `Compare.iss` 新增可选「添加到用户环境变量 `PATH`」与 Windows `App Paths\Compare.exe`（`Win+R` 直启）；补齐 `CompareShellExt.dll` `VERSIONINFO`、`Compare.manifest` CMake 版本同步与 `<activeCodePage>UTF-8</activeCodePage>`；便携包内置 `portable.flag` 实现真零写注册表便携模式并在设置页展示状态。
+- **全链路中英双语 i18n（Batch 4）**：
+  - 统一收口全仓 GUI、核心报错、CLI、`Compare.com`、`CompareShellExt.dll`、HTML 报告与双语安装向导至 `i18n::tr()`，建立 `Source/translations/compare_en_US.ts` → `lrelease` 内嵌 `.qm` 与 `sync_i18n.py --check` 零漏译守卫；
+  - `QTranslator`（`compare_<lang>.qm` + `qtbase_<lang>.qm`）前置到 `CompareWindow` 构造前加载；设置页落地一键无损重启切换语言（保存工作区 `<0.3s` 恢复，零中英混杂），英文态自动切 `Segoe UI Variable`，右键扩展每次弹出实时读取语言；扩展中/英 × 100%/150% DPI 实窗矩阵验收。
+- **BC5 级双语离线 `F1` 帮助中心与开源发布门面（Batch 5–6 & Audit）**：
+  - 交付进程级真单实例非模态双语离线 `F1` 帮助中心（后退/前进/主页/打印、可拖拽 4 卷 · 22 实操主题 `QTreeView` 目录树、全文搜索高亮、面包屑、章节内目录、相关主题跳转、弹窗级 `F1` 上下文直达、浅/深主题自适应与「关于」页 GitHub 纯外链，100% 离线零联网）；
+  - 交付 150% DPI 真实样本图集、中英双语 `README.md` / `README.zh-CN.md`、`SECURITY.md`、双语 `CONTRIBUTING.md`、GitHub Issue/PR 模板、`.github/workflows/release.yml` 自动发包流水线与 Winget / Scoop 清单模板；双路独立对抗审查清零全部 P0/P1/P2（`ea0a37e`），双路复审 **GO（0 P0 / 0 P1）**。
+
+---
+
 ## v8.0.1（2026-12-28 · 构建号 `20261228_224800` · Tag `v8.0.1`）
 
 > 主题：**全局质量清零、全工作流对标 Beyond Compare 5（BC5）与丝滑体验封顶版（Batch 1–4 全量交付 + 独立对抗审查复审 GO 0 P0 / 0 P1 · 安全防线/GPLv3 `LICENSE`/MSVC `GUARD_CF+CETCOMPAT` 零路径泄露 · 全局 `QComboBox`/`SegmentedGroup`/窄列宽与主题切换卡顿根治 · 9 个 `SessionRulesDialog` 去引擎黑话与 BC5 可视化规则表 + 离线 `F1` 帮助中心 + 19/19 热路径永久机审 · 75/75 离屏 + 72/72 实窗 CTest + 2,197 畸形 + 68 工作流 + 21 GB 级大样本 + 52/52 DPI 实窗全绿 · 安装包 `16.01 MiB` / 运行目录 `45.44 MiB`）**

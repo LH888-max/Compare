@@ -25,6 +25,6 @@ ReleaseDate: 2026-12-29
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/LH888-max/Compare/releases/download/v9.0.0/Compare_v9.0.0_Setup_x64.exe
-    InstallerSha256: REPLACE_WITH_UPPERCASE_SHA256_FROM_RELEASE_SHA256SUMS
+    InstallerSha256: D2FB24B14F3D51A923BEBA7B9017BFF1A51C460782EDA5123CF5CF4CF28F5A51
 ManifestType: installer
 ManifestVersion: 1.6.0
