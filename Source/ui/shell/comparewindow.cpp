@@ -101,7 +101,7 @@ CompareWindow::CompareWindow(QWidget* parent)
         ? qApp->windowIcon()
         : QIcon(QStringLiteral(":/app/app_icon.ico"));
     setWindowIcon(appIcon);
-    setWindowTitle(i18n::tr("Compare 对比大师"));
+    setWindowTitle(i18n::tr("主页"));
     setAcceptDrops(true);
     resize(1360, 860);
     setMinimumSize(760, 520);

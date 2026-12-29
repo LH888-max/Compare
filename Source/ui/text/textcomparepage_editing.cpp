@@ -643,7 +643,7 @@ void TextComparePage::setEncodingOverride(int mask, const QString& key)
 }
 QString TextComparePage::pathText(const QComboBox* combo) const { return combo ? combo->currentText() : QString(); }
 void TextComparePage::setPathText(QComboBox* combo, const QString& path) { textsessioncodec::setPathText(combo, path); if (combo == leftEdit_) updateWindowTitle(); }
-void TextComparePage::updateWindowTitle() { QString fn = QFileInfo(pathText(leftEdit_).trimmed()).fileName(); setWindowTitle((fn.isEmpty() ? i18n::tr("未命名") : fn) + i18n::tr(" - 文本比较 - Compare")); titleBar_->setTitle(windowTitle()); }
+void TextComparePage::updateWindowTitle() { QString fn = QFileInfo(pathText(leftEdit_).trimmed()).fileName(); setWindowTitle((fn.isEmpty() ? i18n::tr("未命名") : fn) + i18n::tr(" - 文本比较")); titleBar_->setTitle(windowTitle()); }
 void TextComparePage::rememberCurrentPaths() { textsessioncodec::rememberPath(leftEdit_, pathText(leftEdit_), QStringLiteral("text/leftPathHistory")); textsessioncodec::rememberPath(rightEdit_, pathText(rightEdit_), QStringLiteral("text/rightPathHistory")); updateWindowTitle(); }
 
 texttask::TextSessionState TextComparePage::sessionState() const

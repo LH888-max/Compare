@@ -115,7 +115,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
     if (!embeddedMode) textcomparewidgets::installStandalonePalette(this);
     setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
-    setWindowTitle(i18n::tr("文本比较 - Compare"));
+    setWindowTitle(i18n::tr("文本比较"));
     if (!embeddedMode) {
         setWindowFlag(Qt::FramelessWindowHint, true);
         textsessioncodec::applyDwmCaption(this);

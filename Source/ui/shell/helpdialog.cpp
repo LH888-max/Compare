@@ -173,7 +173,7 @@ void HelpDialog::initUi(const QString& initialTopicId)
 
     setObjectName(QStringLiteral("helpDialog"));
     setProperty("bfcThemeAware", true);
-    setWindowTitle(i18n::tr("帮助中心 - Compare 对比大师"));
+    setWindowTitle(i18n::tr("帮助中心"));
     setModal(false);
     setWindowModality(Qt::NonModal);
     resize(980, 660);

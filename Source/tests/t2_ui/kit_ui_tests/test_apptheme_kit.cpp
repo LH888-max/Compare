@@ -1,3 +1,4 @@
+#include "applecolordialog.h"
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
 #include "cachedoverviewlane.h"
@@ -25,12 +26,15 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QGuiApplication>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
@@ -930,6 +934,65 @@ private slots:
         QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
         qunsetenv("BFC_FORCE_THEME");
         QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
+    }
+
+    void testV91Batch3AppleSurfaceAndDialogs()
+    {
+        for (const bool dark : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(dark);
+            QVERIFY(qss.contains(QStringLiteral("QTextEdit[frameShape=\"0\"]")));
+            QVERIFY(qss.contains(QStringLiteral("QWidget QToolButton[autoRaise=\"true\"]")));
+            QVERIFY(qss.contains(QStringLiteral("QToolBar QToolButton")));
+            QVERIFY(qss.contains(QStringLiteral("QTreeView#helpNav::branch:selected:!active")));
+            QVERIFY(qss.contains(QStringLiteral("QTreeView::branch:selected:!active")));
+            QVERIFY(qss.contains(QStringLiteral("QListWidget#settingsNav::item:selected:!active")));
+            QVERIFY(qss.contains(QStringLiteral("QLabel#paneInfoLabel { color:")));
+            QVERIFY(qss.contains(QStringLiteral("border: 0; border-bottom: 1px solid")));
+        }
+
+        // QComboBox receives AppleComboItemDelegate via AppleProxyStyle::polish
+        QComboBox cb;
+        cb.addItems({QStringLiteral("A"), QStringLiteral("B")});
+        cb.show();
+        QCoreApplication::processEvents();
+        QVERIFY(cb.view() && cb.view()->property("bfcAppleComboDelegate").toBool());
+
+        // AppleColorDialog interactive RGB / Hex / Alpha sync & visual audit
+        AppleColorDialog colorDlg(QColor(0x12, 0x34, 0x56, 0xCC), true);
+        colorDlg.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(colorDlg.selectedColor(), QColor(0x12, 0x34, 0x56, 0xCC));
+        auto* hexEdit = colorDlg.findChild<QLineEdit*>(QStringLiteral("appleColorHexEdit"));
+        auto* rSpin = colorDlg.findChild<QSpinBox*>(QStringLiteral("appleColorRSpin"));
+        QVERIFY(hexEdit && rSpin);
+        rSpin->setValue(0xFE);
+        QCOMPARE(colorDlg.selectedColor().red(), 0xFE);
+        hexEdit->setText(QStringLiteral("#80112233"));
+        QMetaObject::invokeMethod(hexEdit, "editingFinished");
+        QCOMPARE(colorDlg.selectedColor(), QColor(0x11, 0x22, 0x33, 0x80));
+        QVERIFY(!colorDlg.grab().isNull());
+
+        // QMessageBox Apple Alert badge + icon() & defaultButton preservation
+        QMessageBox msg(QMessageBox::Warning, QStringLiteral("提醒"), QStringLiteral("确定继续执行操作？"));
+        msg.setInformativeText(QStringLiteral("此操作可在日志中查看详情。"));
+        msg.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
+        msg.setDefaultButton(QMessageBox::Cancel);
+        msg.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(msg.icon(), QMessageBox::Warning);
+        QVERIFY(!msg.iconPixmap().isNull());
+        QCOMPARE(msg.standardButton(msg.defaultButton()), QMessageBox::Cancel);
+        QVERIFY(msg.button(QMessageBox::Cancel)->property("primaryAction").toBool());
+
+        // QInputDialog Apple sheet styling
+        QInputDialog inDlg;
+        inDlg.setWindowTitle(QStringLiteral("重命名"));
+        inDlg.setLabelText(QStringLiteral("请输入新名称："));
+        inDlg.show();
+        QCoreApplication::processEvents();
+        QVERIFY(inDlg.minimumWidth() >= 360);
+        auto* box = inDlg.findChild<QDialogButtonBox*>();
+        QVERIFY(box && box->button(QDialogButtonBox::Ok)->property("primaryAction").toBool());
     }
 };
 

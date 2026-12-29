@@ -28364,5 +28364,110 @@ Local Data Dir: %2</translation>
         <source>输入要搜索的文本或正则表达式，回车开始搜索...</source>
         <translation>Enter text or regex and press Enter to search...</translation>
     </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="176"/>
+        <source>帮助中心</source>
+        <translation>Help Center</translation>
+    </message>
+    <message>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="646"/>
+        <source> - 文本比较</source>
+        <translation> - Text Compare</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/printbus.cpp" line="249"/>
+        <source>打印预览 — </source>
+        <translation>Print Preview — </translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/applecolordialog.cpp" line="360"/>
+        <source>选择颜色</source>
+        <translation>Select Color</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/applecolordialog.cpp" line="472"/>
+        <source>常用色板</source>
+        <translation>Swatches</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/applecolordialog.cpp" line="438"/>
+        <source>十六进制颜色值</source>
+        <translation>Hex Color Value</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/applecolordialog.cpp" line="266"/>
+        <source>左侧为原色（点击恢复），右侧为当前选中色</source>
+        <translation>Left: original color (click to reset), Right: current selection</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="115"/>
+        <source>上一页 (PageUp)</source>
+        <translation>Previous Page (PageUp)</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="121"/>
+        <source>当前页码</source>
+        <translation>Current Page</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="127"/>
+        <source>下一页 (PageDown)</source>
+        <translation>Next Page (PageDown)</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="129"/>
+        <source>缩小 (Ctrl+-)</source>
+        <translation>Zoom Out (Ctrl+-)</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="133"/>
+        <source>缩放比例</source>
+        <translation>Zoom Level</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="134"/>
+        <source>适合整页</source>
+        <translation>Fit Page</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="135"/>
+        <source>适合宽度</source>
+        <translation>Fit Width</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="139"/>
+        <source>放大 (Ctrl++)</source>
+        <translation>Zoom In (Ctrl++)</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="145"/>
+        <source>单页</source>
+        <translation>Single Page</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="146"/>
+        <source>双页</source>
+        <translation>Facing Pages</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="147"/>
+        <source>概览</source>
+        <translation>Overview</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="158"/>
+        <source>纵向</source>
+        <translation>Portrait</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="159"/>
+        <source>横向</source>
+        <translation>Landscape</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="164"/>
+        <source>页面设置</source>
+        <translation>Page Setup</translation>
+    </message>
 </context>
 </TS>

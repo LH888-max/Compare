@@ -8,7 +8,7 @@
 #include "settingsstore.h"
 
 #include <QCheckBox>
-#include <QColorDialog>
+#include "applecolordialog.h"
 #include <QComboBox>
 #include <QEvent>
 #include <QFontDatabase>
@@ -242,7 +242,7 @@ void SettingsDialog::openPalettePicker(int index)
     const bool dark = previewPaletteDark();
     QVector<QColor>& bucket = dark ? pendingDiffColorsDark_ : pendingDiffColorsLight_;
     if (index < 0 || index >= bucket.size()) return;
-    const QColor picked = QColorDialog::getColor(bucket.at(index), this, i18n::tr("选择差异高亮色"));
+    const QColor picked = AppleColorDialog::getColor(bucket.at(index), this, i18n::tr("选择差异高亮色"), false);
     if (picked.isValid()) {
         bucket[index] = picked;
         if (dark) paletteDirtyDark_ = true;

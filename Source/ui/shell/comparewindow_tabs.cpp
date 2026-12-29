@@ -406,7 +406,7 @@ void CompareWindow::finishClose()
 void CompareWindow::showWorkbench()
 {
     if (!workflowStack_ || !workbenchPage_) return;
-    const QString homeTitle = i18n::tr("主页 - Compare 对比大师");
+    const QString homeTitle = i18n::tr("主页");
     const bool alreadyOnWorkbench = (workflowStack_->currentWidget() == workbenchPage_)
         && store_->activeSessionIndex() < 0
         && (!splitView_ || !splitView_->isSplitActive())

@@ -990,7 +990,7 @@ int main(int argc, char* argv[])
     }
     failures += !require(dialog.windowTitle().startsWith(QStringLiteral("left.pas - "))
                           && dialog.windowTitle().contains(QString::fromUtf8("文本比较"))
-                          && dialog.windowTitle().contains(QStringLiteral("Compare"))
+                          && !dialog.windowTitle().contains(QStringLiteral("Compare"))
                           && !dialog.windowTitle().contains(QStringLiteral("Beyond Compare")),
                           "text dialog title should identify the left file and Compare view without copying Beyond Compare branding");
     failures += !require(!dialog.windowIcon().isNull(),

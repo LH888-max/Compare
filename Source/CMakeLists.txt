@@ -811,6 +811,10 @@ add_library(bfc_ui_kit STATIC
     ui/kit/apptheme_icons.cpp
     ui/kit/apptheme_internal.h
     ui/kit/apptheme_palette.cpp
+    ui/kit/applecolordialog.cpp
+    ui/kit/applecolordialog.h
+    ui/kit/appleprintpreviewdialog.cpp
+    ui/kit/appleprintpreviewdialog.h
     ui/kit/appleproxystyle.cpp
     ui/kit/appleproxystyle.h
     ui/kit/apptheme_qss.cpp
@@ -1793,7 +1797,7 @@ target_include_directories(test_v801_ux_security PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
 add_bfc_test(tests/t2_ui/printbus_ui_tests test_printbus printbus bfc_ui_kit)
 # Intentional test-only link: verifies PrintBus PDF export against real Binary/Image widgets
-target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image)
+target_link_libraries(test_printbus PRIVATE bfc_ui_binary bfc_ui_image Qt6::PrintSupport)
 target_include_directories(test_printbus PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/image")

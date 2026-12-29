@@ -22,7 +22,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QClipboard>
-#include <QColorDialog>
+#include "applecolordialog.h"
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
@@ -930,7 +930,7 @@ void ImageComparePage::updateIgnoreColorBtn()
     ignoreColorBtn_->setText(ignoreColor_.name(QColor::HexRgb).toUpper());
 }
 void ImageComparePage::setIgnoreColor(const QColor& c, bool en) { if (!c.isValid()) return; ignoreColor_ = c; ignoreColorCheck_->setChecked(en); updateIgnoreColorBtn(); notifyInputsChanged(); if (viewport_->lastInspectedPos().x() >= 0) viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y()); }
-void ImageComparePage::pickIgnoreColor() { if (busy()) return; const QColor c = QColorDialog::getColor(ignoreColor_, this, i18n::tr("选择忽略颜色"), QColorDialog::ShowAlphaChannel); if (c.isValid()) setIgnoreColor(c, true); }
+void ImageComparePage::pickIgnoreColor() { if (busy()) return; const QColor c = AppleColorDialog::getColor(ignoreColor_, this, i18n::tr("选择忽略颜色"), true); if (c.isValid()) setIgnoreColor(c, true); }
 void ImageComparePage::setSideTransform(bool r, int deg, bool fh, bool fv, bool re) { if (busy()) return; QComboBox* rc = r ? rightRotationCombo_ : leftRotationCombo_; QCheckBox* fhb = r ? rightFlipHCheck_ : leftFlipHCheck_; QCheckBox* fvb = r ? rightFlipVCheck_ : leftFlipVCheck_; { const QSignalBlocker b1(rc), b2(fhb), b3(fvb); setComboRotationDegrees(rc, deg); fhb->setChecked(fh); fvb->setChecked(fv); } notifyInputsChanged(); if (re && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare(); }
 void ImageComparePage::setFlickerIntervalMs(int ms) { const int cl = qBound(150, ms, 2000); if (auto* s = findChild<QSpinBox*>(QStringLiteral("imageFlickerInterval"))) { const QSignalBlocker b(s); s->setValue(cl); } flickerController_->setIntervalMs(cl); notifyInputsChanged(); }
 void ImageComparePage::setMetadataPanelVisible(bool v) { if (metadataPanel_) metadataPanel_->setVisible(v); if (metadataToggleButton_ && metadataToggleButton_->isChecked() != v) { const QSignalBlocker b(metadataToggleButton_); metadataToggleButton_->setChecked(v); } }

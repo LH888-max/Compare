@@ -1,4 +1,5 @@
 #include "printbus.h"
+#include "appleprintpreviewdialog.h"
 #include "apptheme.h"
 #include "atomicdocumentwriter.h"
 #include "i18n.h"
@@ -15,7 +16,6 @@
 #include <QPagedPaintDevice>
 #include <QPainter>
 #include <QPdfWriter>
-#include <QPrintPreviewDialog>
 #include <QPrinter>
 #include <QRegularExpression>
 #include <QTextDocument>
@@ -241,10 +241,15 @@ void preview(QWidget* parent, const PrintJob& job)
     }
     QPrinter printer(QPrinter::HighResolution);
     configurePrinter(&printer, job.landscape);
-    QPrintPreviewDialog dialog(&printer, parent);
-    dialog.setWindowTitle(i18n::tr("打印预览 - ") + (job.title.isEmpty() ? i18n::tr("Compare") : job.title));
-    dialog.resize(1024, 720);
-    QObject::connect(&dialog, &QPrintPreviewDialog::paintRequested,
+    ApplePrintPreviewDialog dialog(&printer, parent);
+    const QString cleanTitle = job.title.trimmed();
+    dialog.setWindowTitle(cleanTitle.isEmpty()
+                              ? i18n::tr("打印预览")
+                              : (i18n::tr("打印预览 — ") + cleanTitle));
+    dialog.setExportPdfHandler([&dialog, job]() {
+        promptExportPdf(&dialog, job);
+    });
+    QObject::connect(&dialog, &ApplePrintPreviewDialog::paintRequested,
                      [job](QPrinter* target) { paintJob(job, target); });
     dialog.exec();
 }

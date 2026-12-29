@@ -1,3 +1,4 @@
+#include "appleprintpreviewdialog.h"
 #include "binaryreport.h"
 #include "bfc_ui_test_support.h"
 #include "binaryreportdialog.h"
@@ -8,10 +9,14 @@
 #include "textreport.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QFile>
 #include <QImage>
+#include <QPrintPreviewWidget>
+#include <QPrinter>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QToolButton>
 
 #include <iostream>
 
@@ -190,6 +195,40 @@ int main(int argc, char* argv[])
         failures += !require(!printbus::exportPdf(job, badPath, &missingDirErr)
                                  && missingDirErr.contains(QString::fromUtf8("目录不存在")),
                              "missing output directory should return Chinese error");
+    }
+
+    // 6. ApplePrintPreviewDialog UI contract, toolbar controls & paintRequested
+    {
+        QPrinter printer(QPrinter::ScreenResolution);
+        printbus::configurePrinter(&printer, true);
+        ApplePrintPreviewDialog dlg(&printer);
+        int paintCalls = 0;
+        QObject::connect(&dlg, &ApplePrintPreviewDialog::paintRequested, [&paintCalls](QPrinter* p) {
+            ++paintCalls;
+            printbus::PrintJob j;
+            j.title = QString::fromUtf8("测试打印");
+            j.html = QStringLiteral("<html><body><h1>Hello</h1></body></html>");
+            printbus::paintJob(j, p);
+        });
+        auto* exportBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewExportPdfBtn"));
+        auto* printBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewPrintBtn"));
+        auto* zoomCombo = dlg.findChild<QComboBox*>(QStringLiteral("printPreviewZoomCombo"));
+        auto* portraitBtn = dlg.findChild<QToolButton*>(QStringLiteral("printPreviewPortraitBtn"));
+        failures += !require(dlg.previewWidget() != nullptr && printBtn != nullptr
+                                 && printBtn->property("primaryAction").toBool()
+                                 && zoomCombo != nullptr && zoomCombo->count() >= 6
+                                 && portraitBtn != nullptr && exportBtn != nullptr && !exportBtn->isVisible(),
+                             "ApplePrintPreviewDialog should expose Apple toolbar controls");
+        bool pdfTriggered = false;
+        dlg.setExportPdfHandler([&pdfTriggered]() { pdfTriggered = true; });
+        dlg.show();
+        QCoreApplication::processEvents();
+        failures += !require(exportBtn->isVisible() && paintCalls >= 1,
+                             "ApplePrintPreviewDialog should show Export PDF button and render preview");
+        exportBtn->click();
+        failures += !require(pdfTriggered, "Export PDF handler should fire on click");
+        failures += !require(!dlg.windowTitle().contains(QStringLiteral("Compare")),
+                             "ApplePrintPreviewDialog title must not duplicate Compare suffix");
     }
 
     if (failures == 0) {

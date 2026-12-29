@@ -39,14 +39,14 @@
 - [x] **图像比较专业增强**：局部像素框选测量（坐标 / 尺寸 / ΔRGB / ΔE / 放大镜）与多帧 GIF / WebP / 多页 TIFF 逐帧对比。
 
 ### Batch 3 · 全仓 100% Apple 化底座扫平（同类全清，一次覆盖新老控件）
-- [ ] **全仓 `QTreeView` / `QListWidget` 选中与悬停态统一**：根治 `apptheme_qss.cpp` 中 `QTreeView::branch` 选中直角蓝块与悬停错位（覆盖帮助目录 `#helpNav`、归档树、结构化差异/合并树、同步树、图像元数据树、Find-in-Files 结果树、规则预设/区域列表及 `:selected:!active` 失焦态）。
-- [ ] **全仓“硬边框与盒套盒”清扫**：修正全局 `QWidget QToolButton` 误伤无边框工具栏与 `autoRaise` 按钮的问题；修正全局 `QTextEdit/QPlainTextEdit/QTextBrowser` 强行给 `QFrame::NoFrame` 视口套外边框的问题；清查 `paneInfoLabel` 等多余双线盒框。
-- [ ] **控件质感对齐 `QMenu`**：通过 `AppleProxyStyle` 将 `QComboBox` 下拉项升级为圆角选中胶囊 + 左侧线性 `✓` 标记；替换 Fusion 实心黑三角表头排序箭头；优化 `QSpinBox` 微调按钮与轻盈悬浮感滚动条。
-- [ ] **全仓 4 大“穿帮”Qt 原生系统弹窗升级**：
+- [x] **全仓 `QTreeView` / `QListWidget` 选中与悬停态统一**：根治 `apptheme_qss.cpp` 中 `QTreeView::branch` 选中直角蓝块与悬停错位（覆盖帮助目录 `#helpNav`、归档树、结构化差异/合并树、同步树、图像元数据树、Find-in-Files 结果树、规则预设/区域列表及 `:selected:!active` 失焦态）。
+- [x] **全仓“硬边框与盒套盒”清扫**：修正全局 `QWidget QToolButton` 误伤无边框工具栏与 `autoRaise` 按钮的问题；修正全局 `QTextEdit/QPlainTextEdit/QTextBrowser` 强行给 `QFrame::NoFrame` 视口套外边框的问题；清查 `paneInfoLabel` 等多余双线盒框。
+- [x] **控件质感对齐 `QMenu`**：通过 `AppleProxyStyle` 将 `QComboBox` 下拉项升级为圆角选中胶囊 + 左侧线性 `✓` 标记；替换 Fusion 实心黑三角表头排序箭头；优化 `QSpinBox` 微调按钮与轻盈悬浮感滚动条。
+- [x] **全仓 4 大“穿帮”Qt 原生系统弹窗升级**：
   - 全新 **`ApplePrintPreviewDialog`** 替换 `printbus.cpp` 中的 `QPrintPreviewDialog`（保留 `QPrintPreviewWidget`，重写 SF Symbols 无边框工具栏 + `SegmentedGroup` + 蓝色主按钮）；
   - 新建现代 **Apple 选色弹窗**替换 2 处复古 `QColorDialog`（图像忽略色 + 设置页差异高亮色）；
   - 在 `apptheme_dialogs.cpp` 单一钩子统一升级全仓 **`QMessageBox`**（macOS Alert 圆形 SF 语义徽章 + 标题/正文层级 + macOS 按钮序）与 **`QInputDialog`**（Apple 轻量输入窗），零业务侵入、零破坏测试契约。
-- [ ] **全仓窗口标题重复后缀清零**：清理 `helpdialog.cpp`、`printbus.cpp`、`textcomparepage*.cpp` 等处与 Qt `applicationDisplayName` 重复拼接的 `- Compare`。
+- [x] **全仓窗口标题重复后缀清零**：清理 `helpdialog.cpp`、`printbus.cpp`、`textcomparepage*.cpp` 等处与 Qt `applicationDisplayName` 重复拼接的 `- Compare`。
 
 ### Batch 4 · 帮助中心精修 + 外围触点（报告 / 安装器）+ 工程清尾
 - [ ] **帮助中心（`HelpDialog`）全面精修**：去重复面包屑、顶栏改 Apple 无边框工具栏（后退/前进成组）、左侧目录默认宽扩至 `300px` + 截断自动 Tooltip + 未选中图标降噪中性灰、正文支持 `Ctrl+F` 页内高亮跳转与 `Ctrl+滚轮` 缩放、HTML 卡片排版柔化。
