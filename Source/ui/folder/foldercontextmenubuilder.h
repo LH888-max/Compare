@@ -40,6 +40,8 @@ struct FolderContextMenuCallbacks {
     std::function<void(int)> openSelectedFile;
     std::function<void(const QString&, const QString&)> openAsText;
     std::function<QString(const QString&, bool*, QString*)> resolveVirtualPath;
+    std::function<void(int, int)> alignWith;
+    std::function<void()> compareSelectedContents;
 };
 
 struct FolderShellControls {

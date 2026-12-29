@@ -816,6 +816,8 @@ add_library(bfc_ui_kit STATIC
     ui/kit/externalchangebanner.h
     ui/kit/sessionrulesdialog.cpp
     ui/kit/sessionrulesdialog.h
+    ui/kit/textimportancerulespanel.cpp
+    ui/kit/textimportancerulespanel.h
     ui/kit/smoothscroll.cpp
     ui/kit/smoothscroll.h
     ui/kit/titlebar.cpp
@@ -942,8 +944,6 @@ add_library(bfc_ui_text STATIC
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
     ui/text/textrulepresetsdialog.h
-    ui/text/textrulesvisualwidgets.cpp
-    ui/text/textrulesvisualwidgets.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
     ui/text/textvirtualcoordinator.cpp

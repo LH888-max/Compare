@@ -5,6 +5,7 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
+#include "textimportancerulespanel.h"
 #include "workflowux.h"
 
 #include <QAbstractItemModel>
@@ -626,17 +627,16 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     auto* t3Lay = new QVBoxLayout(t3);
     t3Lay->setContentsMargins(0, 0, 0, 0);
     t3Lay->setSpacing(10);
-    auto* rxRow = new QWidget;
-    auto* rxLay = new QHBoxLayout(rxRow);
-    rxLay->setContentsMargins(0, 0, 0, 0);
-    rxLay->addWidget(new QLabel(text("忽略内容")));
-    rxLay->addWidget(c.rulesIgnoreRegexEdit, 1);
     t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("按文本规则比较内容"), {
         makeRow({c.rulesCompareCheck}),
         makeRow({c.rulesIgnoreWsCheck, c.rulesIgnoreCaseCheck, c.rulesIgnoreEolCheck}),
-        makeRow({c.rulesIgnoreCommentsCheck, c.rulesStructuredCheck}),
-        rxRow
+        makeRow({c.rulesIgnoreCommentsCheck, c.rulesStructuredCheck})
     }, t3));
+    TextImportanceRulesPanel::BackingControls folderRulesBacking;
+    folderRulesBacking.ignoreRegexBacking = c.rulesIgnoreRegexEdit;
+    auto* folderImportancePanel = new TextImportanceRulesPanel(folderRulesBacking, dlg);
+    folderImportancePanel->setObjectName(QStringLiteral("folderImportanceRulesPanel"));
+    t3Lay->addWidget(folderImportancePanel);
     t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("归档展开与对齐覆盖"), {
         makeRow({c.expandArchivesCheck}),
         makeRow({c.alignOverridesButton})

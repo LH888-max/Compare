@@ -8,7 +8,7 @@
 #include "textcodec.h"
 #include "textlexer.h"
 #include "textpreviewedit.h"
-#include "textrulesvisualwidgets.h"
+#include "textimportancerulespanel.h"
 #include "textsessioncodec.h"
 #include "textvisualhighlighter.h"
 #include "workflowux.h"

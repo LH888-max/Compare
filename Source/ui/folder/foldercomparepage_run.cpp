@@ -659,31 +659,104 @@ void FolderComparePage::openSelectedFile(int row, int)
     emit openFilesRequested(resolvedLeft, resolvedRight);
 }
 
-void FolderComparePage::refreshSelectedSubset()
+void FolderComparePage::collectSelectedRelativePaths(QStringList* fileRels, QStringList* dirRels) const
 {
-    if (busy() || !ui_->table || !ui_->table->selectionModel()) return;
-    QStringList fileRels, dirRels;
+    if (!fileRels || !dirRels || !ui_->table || !ui_->table->selectionModel()) return;
     const auto& entries = tree_->entries();
     const QModelIndexList rows = ui_->table->selectionModel()->selectedRows();
     for (const QModelIndex& idx : rows) {
         const int entryIndex = idx.data(Qt::UserRole).toInt();
         if (entryIndex >= 0 && entryIndex < entries.size()) {
             const foldercompare::FolderEntry& entry = entries.at(entryIndex);
-            if (entry.isDirectory) dirRels.append(entry.relativePath);
+            if (entry.isDirectory) dirRels->append(entry.relativePath);
             else {
-                fileRels.append(entry.relativePath);
-                if (!entry.rightRelativePath.isEmpty()) fileRels.append(entry.rightRelativePath);
+                fileRels->append(entry.relativePath);
+                if (!entry.rightRelativePath.isEmpty()) fileRels->append(entry.rightRelativePath);
             }
             continue;
         }
         const QString dirRel = idx.data(Qt::UserRole + 2).toString();
-        if (!dirRel.isEmpty()) dirRels.append(dirRel);
+        if (!dirRel.isEmpty()) dirRels->append(dirRel);
     }
+}
+
+void FolderComparePage::refreshSelectedSubset()
+{
+    if (busy() || !ui_->table || !ui_->table->selectionModel()) return;
+    QStringList fileRels, dirRels;
+    collectSelectedRelativePaths(&fileRels, &dirRels);
     if (fileRels.isEmpty() && dirRels.isEmpty()) {
         ui_->statusLabel->setText(text("请先在结果列表中选择要局部刷新的文件或子目录。"));
         return;
     }
     refreshRelativePaths(fileRels, dirRels);
+}
+
+bool FolderComparePage::compareSelectedContents(bool rulesBased,
+                                                const QStringList& fileRelsOverride,
+                                                const QStringList& dirRelsOverride)
+{
+    if (busy() || leftRoot_.isEmpty() || rightRoot_.isEmpty()) return false;
+    QStringList fileRels = fileRelsOverride;
+    QStringList dirRels = dirRelsOverride;
+    if (fileRels.isEmpty() && dirRels.isEmpty()) {
+        collectSelectedRelativePaths(&fileRels, &dirRels);
+    }
+    if (fileRels.isEmpty() && dirRels.isEmpty()) {
+        ui_->statusLabel->setText(text("请先选择要按内容比较的文件或目录。"));
+        return false;
+    }
+    foldercompare::IncrementalRefreshRequest req;
+    req.relativeFilePaths = fileRels;
+    req.relativeDirPrefixes = dirRels;
+    foldercompare::FolderCompareOptions options = session_->buildCurrentCompareOptions(true);
+    options.compareContent = !rulesBased;
+    options.compareRules = rulesBased;
+    const QString left = leftRoot_, right = rightRoot_;
+    const QVector<foldercompare::FolderEntry> existing = tree_->entries();
+    ui_->progressBar->setRange(0, 0);
+    ui_->statusLabel->setText(rulesBased ? text("正在对选中项按文本规则比较内容...")
+                                         : text("正在对选中项按二进制逐字节比较内容..."));
+    auto resultBox = std::make_shared<foldercompare::IncrementalRefreshResult>();
+    QPointer<FolderComparePage> self(this);
+    compareTaskHost_->start(
+        [left, right, existing, req, options, resultBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            *resultBox = foldercompare::refreshFolderSubset(
+                left, right, existing, req, options,
+                [&canceled]() { return canceled.load(std::memory_order_acquire); });
+            comparetask::AsyncTaskOutcome out;
+            out.ok = resultBox->ok;
+            out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
+            out.error = resultBox->error.isEmpty() ? text("局部内容比较失败。") : resultBox->error;
+            return out;
+        },
+        [self, resultBox, rulesBased](const comparetask::AsyncTaskOutcome& out) {
+            if (!self) return;
+            self->ui_->progressBar->setRange(0, 1000);
+            self->ui_->progressBar->setValue(1000);
+            if (out.canceled || resultBox->canceled) {
+                self->ui_->statusLabel->setText(text("选中项内容比较已取消。"));
+            } else if (!out.ok || !resultBox->ok) {
+                self->ui_->statusLabel->setText(out.error);
+            } else {
+                self->ui_->model->replaceEntries(resultBox->mergedEntries);
+                self->tree_->refreshTable();
+                if (self->ui_->syncPanel->isVisible()) self->updateSyncPreview();
+                self->ui_->statusLabel->setText(
+                    (rulesBased ? text("已对选中 %1 项完成文本规则内容比较。")
+                                : text("已对选中 %1 项完成二进制内容比较。"))
+                        .arg(resultBox->refreshedItems));
+                self->ui_->logView->appendPlainText(
+                    QDateTime::currentDateTime().toString(text("HH:mm:ss ")) + self->ui_->statusLabel->text());
+                self->updateQuickPreviewForSelection();
+            }
+            self->setRunning(false);
+            self->actions_->updateRecoveryButtons();
+        });
+    setRunning(true);
+    return true;
 }
 
 bool FolderComparePage::refreshRelativePaths(const QStringList& fileRels, const QStringList& dirRels)

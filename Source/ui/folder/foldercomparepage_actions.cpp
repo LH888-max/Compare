@@ -27,6 +27,8 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -36,6 +38,7 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMetaObject>
@@ -43,6 +46,8 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QRegularExpression>
 #include <QShortcut>
 #include <QSpinBox>
 #include <QSplitter>
@@ -140,8 +145,154 @@ void FolderComparePage::populateContextMenu(QMenu& menu, int row, int viewSide)
     cb.resolveVirtualPath = [this](const QString& p, bool* snap, QString* err) {
         return actions_->resolveVirtualPath(p, snap, err);
     };
+    cb.alignWith = [this](int entryIdx, int side) { promptAlignWith(entryIdx, side); };
+    cb.compareSelectedContents = [this]() { promptCompareSelectedContents(); };
     menuBuilder_->populateContextMenu(menu, row, viewSide, tree_, ui_->pairedResults,
                                       ui_->statusLabel, leftRoot_, rightRoot_, cb);
+}
+
+bool FolderComparePage::alignEntryWith(const QString& leftRelPath, const QString& rightRelPath)
+{
+    if (busy()) return false;
+    const QString normLeft = QDir::cleanPath(QDir::fromNativeSeparators(leftRelPath.trimmed()));
+    const QString normRight = QDir::cleanPath(QDir::fromNativeSeparators(rightRelPath.trimmed()));
+    if (normLeft.isEmpty() || normRight.isEmpty() || normLeft == normRight) return false;
+
+    const QString escapedLeft = QRegularExpression::escape(normLeft);
+    QString escapedRight = normRight;
+    escapedRight.replace(QLatin1Char('\\'), QStringLiteral("\\\\"));
+    escapedRight.replace(QLatin1Char('$'), QStringLiteral("$$"));
+
+    QVector<foldercompare::AlignmentOverrideRule> rules = session_->alignmentOverrides();
+    bool replaced = false;
+    for (auto& r : rules) {
+        if (r.useRegex && r.leftPattern.compare(escapedLeft, Qt::CaseInsensitive) == 0) {
+            r.rightTemplate = escapedRight;
+            r.enabled = true;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced) {
+        foldercompare::AlignmentOverrideRule rule;
+        rule.leftPattern = escapedLeft;
+        rule.rightTemplate = escapedRight;
+        rule.useRegex = true;
+        rule.enabled = true;
+        rules.prepend(rule);
+    }
+    session_->setAlignmentOverrides(rules);
+    emit inputsChanged();
+    ui_->statusLabel->setText(text("已添加对齐规则：%1 ↔ %2，正在重新比较...").arg(normLeft, normRight));
+    if (!leftRoot_.isEmpty() && !rightRoot_.isEmpty()) startCompare();
+    return true;
+}
+
+void FolderComparePage::promptAlignWith(int entryIndex, int viewSide)
+{
+    if (busy() || !tree_ || entryIndex < 0 || entryIndex >= tree_->entries().size()) return;
+    const auto& entries = tree_->entries();
+    const auto& src = entries.at(entryIndex);
+    const bool pickRightTarget = !src.leftPath.isEmpty() && (src.rightPath.isEmpty() || viewSide != 2);
+    const QString srcRel = pickRightTarget
+        ? src.relativePath
+        : (!src.rightRelativePath.isEmpty() ? src.rightRelativePath : src.relativePath);
+    if (srcRel.isEmpty()) return;
+
+    struct Candidate { QString rel; bool orphan; };
+    QVector<Candidate> candidates;
+    for (const auto& e : entries) {
+        if (e.isDirectory) continue;
+        if (pickRightTarget) {
+            if (e.rightPath.isEmpty()) continue;
+            const QString rRel = !e.rightRelativePath.isEmpty() ? e.rightRelativePath : e.relativePath;
+            if (rRel == srcRel) continue;
+            candidates.append({rRel, e.leftPath.isEmpty()});
+        } else {
+            if (e.leftPath.isEmpty()) continue;
+            if (e.relativePath == srcRel) continue;
+            candidates.append({e.relativePath, e.rightPath.isEmpty()});
+        }
+    }
+    if (candidates.isEmpty()) {
+        ui_->statusLabel->setText(text("对侧没有可供对齐的文件。"));
+        return;
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+        return a.orphan && !b.orphan;
+    });
+
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("folderAlignWithDialog"));
+    dlg.setWindowTitle(text("与对侧文件对齐 (Align With)"));
+    dlg.resize(520, 420);
+    auto* lay = new QVBoxLayout(&dlg);
+    auto* hint = new QLabel(
+        (pickRightTarget ? text("为左侧文件「%1」选择要对齐的右侧文件：")
+                         : text("为右侧文件「%1」选择要对齐的左侧文件：")).arg(srcRel), &dlg);
+    hint->setWordWrap(true);
+    lay->addWidget(hint);
+    auto* filterEdit = new QLineEdit(&dlg);
+    filterEdit->setPlaceholderText(text("输入文件名或路径关键字筛选..."));
+    filterEdit->setClearButtonEnabled(true);
+    lay->addWidget(filterEdit);
+    auto* list = new QListWidget(&dlg);
+    for (const auto& c : candidates) {
+        auto* item = new QListWidgetItem(c.orphan ? (text("[孤立] ") + c.rel) : c.rel, list);
+        item->setData(Qt::UserRole, c.rel);
+    }
+    list->setCurrentRow(0);
+    lay->addWidget(list, 1);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    buttons->button(QDialogButtonBox::Ok)->setText(text("确定对齐"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+    lay->addWidget(buttons);
+    connect(filterEdit, &QLineEdit::textChanged, list, [list](const QString& kw) {
+        const QString needle = kw.trimmed();
+        for (int i = 0; i < list->count(); ++i) {
+            auto* it = list->item(i);
+            it->setHidden(!needle.isEmpty() && !it->text().contains(needle, Qt::CaseInsensitive));
+        }
+    });
+    connect(list, &QListWidget::itemDoubleClicked, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted) return;
+    QListWidgetItem* cur = list->currentItem();
+    if (!cur || cur->isHidden()) return;
+    const QString targetRel = cur->data(Qt::UserRole).toString();
+    if (pickRightTarget) alignEntryWith(srcRel, targetRel);
+    else alignEntryWith(targetRel, srcRel);
+}
+
+void FolderComparePage::promptCompareSelectedContents()
+{
+    if (busy()) return;
+    QStringList fileRels, dirRels;
+    collectSelectedRelativePaths(&fileRels, &dirRels);
+    if (fileRels.isEmpty() && dirRels.isEmpty()) {
+        ui_->statusLabel->setText(text("请先选择要按内容比较的文件或目录。"));
+        return;
+    }
+    QDialog dlg(this);
+    dlg.setObjectName(QStringLiteral("folderCompareContentsDialog"));
+    dlg.setWindowTitle(text("仅对选中项按内容比较"));
+    auto* lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(
+        text("仅对当前选中的 %1 项执行内容比较（不改变全局比较规则）：").arg(fileRels.size() + dirRels.size()), &dlg));
+    auto* binRadio = new QRadioButton(text("按二进制逐字节精确比较"), &dlg);
+    auto* rulesRadio = new QRadioButton(text("按当前文本规则比较（忽略空白/注释/不重要文本）"), &dlg);
+    binRadio->setChecked(true);
+    lay->addWidget(binRadio);
+    lay->addWidget(rulesRadio);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    buttons->button(QDialogButtonBox::Ok)->setText(text("开始比较"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+    lay->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (dlg.exec() != QDialog::Accepted) return;
+    compareSelectedContents(rulesRadio->isChecked(), fileRels, dirRels);
 }
 
 bool FolderComparePage::busy() const

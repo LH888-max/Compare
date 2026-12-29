@@ -30,12 +30,14 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QScrollBar>
+#include <QStandardItemModel>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeView>
 #include <QStringList>
 
 #include <iostream>
@@ -1580,6 +1582,159 @@ int main(int argc, char* argv[])
                                  "closing inline preview must collapse, clear text, and persist collapsed state");
         }
         settingsstore::writeCachedValue(QLatin1String(settingsstore::kFolderInlinePreview), false);
+    }
+
+    // v9.0.0 Batch 2: Align With, Compare Contents on selection, visual TextImportanceRulesPanel, and full-action FolderSyncPanel
+    {
+        QTemporaryDir v9Dir;
+        const QString lDir = v9Dir.filePath(QStringLiteral("L"));
+        const QString rDir = v9Dir.filePath(QStringLiteral("R"));
+        QDir().mkpath(lDir);
+        QDir().mkpath(rDir);
+        const QDateTime fixedDt = QDateTime::fromSecsSinceEpoch(1780315200);
+        auto writeWithTime = [&](const QString& p, const QByteArray& data) {
+            if (!writeFile(p, data)) return false;
+            QFile f(p);
+            if (!f.open(QIODevice::ReadWrite)) return false;
+            const bool ok = f.setFileTime(fixedDt, QFileDevice::FileModificationTime);
+            f.close();
+            return ok;
+        };
+        failures += !require(
+            writeWithTime(lDir + QStringLiteral("/same_meta_a.txt"), "AAAA")
+                && writeWithTime(rDir + QStringLiteral("/same_meta_a.txt"), "BBBB")
+                && writeWithTime(lDir + QStringLiteral("/same_meta_b.txt"), "CCCC")
+                && writeWithTime(rDir + QStringLiteral("/same_meta_b.txt"), "DDDD")
+                && writeWithTime(lDir + QStringLiteral("/orphan_left.txt"), "hello align")
+                && writeWithTime(rDir + QStringLiteral("/orphan_right.txt"), "hello align")
+                && writeWithTime(rDir + QStringLiteral("/extra_right_delete.txt"), "delete me only"),
+            "v9.0.0 Batch 2 folder fixtures should be written with identical timestamps");
+
+        FolderComparePage v9Folder;
+        v9Folder.resize(1100, 680);
+        v9Folder.show();
+        v9Folder.setInputPath(false, lDir);
+        v9Folder.setInputPath(true, rDir);
+        QMetaObject::invokeMethod(&v9Folder, "startCompare", Qt::DirectConnection);
+        failures += !require(QTest::qWaitFor([&]() { return !v9Folder.busy(); }, 5000),
+                             "v9 folder initial fast compare should finish");
+
+        // 1. Visual TextImportanceRulesPanel in FolderComparePage rules dialog
+        auto* rulesCmpChk = v9Folder.findChild<QCheckBox*>(QStringLiteral("folderCompareRules"));
+        auto* folderImpPanel = v9Folder.findChild<QWidget*>(QStringLiteral("folderImportanceRulesPanel"));
+        auto* unimpTable = folderImpPanel ? folderImpPanel->findChild<QTableView*>(QStringLiteral("textUnimportantRulesTable")) : nullptr;
+        auto* addRuleBtn = folderImpPanel ? folderImpPanel->findChild<QPushButton*>(QStringLiteral("textAddUnimportantRuleButton")) : nullptr;
+        auto* backingRegex = v9Folder.findChild<QLineEdit*>(QStringLiteral("folderRulesIgnoreRegex"));
+        auto* unimpModel = unimpTable ? qobject_cast<QStandardItemModel*>(unimpTable->model()) : nullptr;
+        failures += !require(rulesCmpChk && folderImpPanel && unimpModel && addRuleBtn && backingRegex,
+                             "FolderComparePage must host TextImportanceRulesPanel synced to folderRulesIgnoreRegex");
+        if (rulesCmpChk && unimpModel && addRuleBtn && backingRegex) {
+            rulesCmpChk->setChecked(true);
+            failures += !require(QTest::qWaitFor([&]() { return !v9Folder.busy(); }, 5000),
+                                 "recompare after enabling folderCompareRules should finish");
+            failures += !require(addRuleBtn->isEnabled(),
+                                 "Checking folderCompareRules must enable TextImportanceRulesPanel controls");
+            addRuleBtn->click();
+            failures += !require(unimpModel->rowCount() == 1 && unimpModel->item(0, 1) != nullptr,
+                                 "Clicking add rule button should append an editable row");
+            if (unimpModel->rowCount() == 1 && unimpModel->item(0, 1)) {
+                unimpModel->item(0, 1)->setText(QStringLiteral("^#timestamp=.*"));
+                failures += !require(backingRegex->text() == QStringLiteral("^#timestamp=.*"),
+                                     "Visual TextImportanceRulesPanel row edit must sync to backing folderRulesIgnoreRegex");
+            }
+            rulesCmpChk->setChecked(false);
+            failures += !require(QTest::qWaitFor([&]() { return !v9Folder.busy(); }, 5000),
+                                 "recompare after disabling folderCompareRules should finish");
+        }
+
+        // 2. Context menu exposes Align With & Compare Contents; Compare Contents only inspects selected item
+        auto* v9Paired = v9Folder.findChild<PairedResultView*>(QStringLiteral("folderPairedResults"));
+        auto* v9Exact = v9Folder.findChild<QCheckBox*>(QStringLiteral("folderExactContent"));
+        failures += !require(v9Paired && v9Exact && !v9Exact->isChecked(),
+                             "fast compare should keep global exactCheck unchecked");
+        const auto itemABefore = v9Folder.findByRel(QStringLiteral("same_meta_a.txt"));
+        const auto itemBBefore = v9Folder.findByRel(QStringLiteral("same_meta_b.txt"));
+        failures += !require(itemABefore.status == foldercompare::Equal && itemBBefore.status == foldercompare::Equal,
+                             "same-size same-mtime files should initially report Equal in fast mode");
+        int rowA = -1;
+        for (int r = 0; r < v9Paired->leftView()->model()->rowCount(); ++r) {
+            if (v9Paired->leftView()->model()->index(r, 1).data(Qt::DisplayRole).toString().contains(QStringLiteral("same_meta_a.txt"))) {
+                rowA = r;
+                break;
+            }
+        }
+        failures += !require(rowA >= 0, "should locate same_meta_a.txt row");
+        if (rowA >= 0) {
+            QMenu ctx;
+            v9Folder.populateContextMenu(ctx, rowA, 1);
+            bool hasAlign = false, hasCmpContents = false;
+            for (QAction* act : ctx.actions()) {
+                if (act->objectName() == QStringLiteral("folderAlignWithAction")) hasAlign = true;
+                if (act->objectName() == QStringLiteral("folderCompareContentsAction")) hasCmpContents = true;
+            }
+            failures += !require(hasAlign && hasCmpContents,
+                                 "FolderContextMenuBuilder must expose Align With and Compare Contents actions");
+            failures += !require(v9Folder.compareSelectedContents(false, {QStringLiteral("same_meta_a.txt")}, {})
+                                     && QTest::qWaitFor([&]() { return !v9Folder.busy(); }, 5000),
+                                 "compareSelectedContents should complete asynchronously");
+            const auto itemAAfter = v9Folder.findByRel(QStringLiteral("same_meta_a.txt"));
+            const auto itemBAfter = v9Folder.findByRel(QStringLiteral("same_meta_b.txt"));
+            failures += !require(itemAAfter.status == foldercompare::Different
+                                     && itemBAfter.status == foldercompare::Equal
+                                     && !v9Exact->isChecked(),
+                                 "compareSelectedContents must flip only selected file to Different without toggling global exactCheck");
+        }
+
+        // 3. Full-action FolderSyncPanel with filter & per-item check/uncheck (before aligning orphans so Copy + Delete exist)
+        auto* syncBtn = v9Folder.findChild<QPushButton*>(QStringLiteral("folderSyncButton"));
+        auto* syncOp = v9Folder.findChild<QComboBox*>(QStringLiteral("folderSyncOperation"));
+        auto* syncSummary = v9Folder.findChild<QLabel*>(QStringLiteral("folderSyncSummary"));
+        auto* syncTree = v9Folder.findChild<QTreeView*>(QStringLiteral("folderSyncDecisions"));
+        auto* syncFilterCombo = v9Folder.findChild<QComboBox*>(QStringLiteral("folderSyncFilterCombo"));
+        auto* syncSearch = v9Folder.findChild<QLineEdit*>(QStringLiteral("folderSyncSearchEdit"));
+        failures += !require(syncBtn && syncOp && syncSummary && syncTree && syncFilterCombo && syncSearch,
+                             "FolderSyncPanel must expose full-action tree and filter controls");
+        if (syncBtn && syncOp && syncSummary && syncTree && syncFilterCombo && syncSearch) {
+            syncBtn->click();
+            QApplication::processEvents();
+            syncOp->setCurrentIndex(static_cast<int>(foldersync::MirrorLeftToRight));
+            QApplication::processEvents();
+            // Mirror A->B has Copy (same_meta_a + orphan_left) + Delete (orphan_right) = 3 actionable items
+            failures += !require(syncTree->isVisible() && syncTree->model()->rowCount() >= 2,
+                                 "FolderSyncPanel should list all copy/delete actions even with zero conflicts");
+            // Filter to Only Delete (index 2)
+            syncFilterCombo->setCurrentIndex(2);
+            QApplication::processEvents();
+            failures += !require(syncTree->model()->rowCount() == 1
+                                     && syncTree->model()->index(0, 0).data(Qt::DisplayRole).toString() == QStringLiteral("extra_right_delete.txt")
+                                     && syncTree->model()->index(0, 0).data(Qt::CheckStateRole).toInt() == Qt::Checked,
+                                 "FolderSyncPanel delete filter should isolate extra_right_delete.txt checked by default");
+            // Uncheck extra_right_delete.txt delete action -> delete count drops to 0!
+            failures += !require(syncTree->model()->setData(syncTree->model()->index(0, 0), Qt::Unchecked, Qt::CheckStateRole),
+                                 "unchecking a sync action item should succeed");
+            failures += !require(QTest::qWaitFor([&]() {
+                return syncSummary->text().contains(QStringLiteral("删除 B 0"));
+            }, 3000), "unchecking delete item must remove it from planned sync operations");
+            // Re-check -> delete count returns to 1!
+            syncFilterCombo->setCurrentIndex(0);
+            syncSearch->setText(QStringLiteral("extra_right_delete"));
+            QApplication::processEvents();
+            failures += !require(syncTree->model()->rowCount() == 1
+                                     && syncTree->model()->setData(syncTree->model()->index(0, 0), Qt::Checked, Qt::CheckStateRole),
+                                 "search filter should locate unchecked item and allow re-checking");
+            failures += !require(QTest::qWaitFor([&]() {
+                return syncSummary->text().contains(QStringLiteral("删除 B 1"));
+            }, 3000), "re-checking item must restore it into planned sync operations");
+        }
+
+        // 4. Align With aligns orphan_left.txt <-> orphan_right.txt onto one paired row
+        failures += !require(v9Folder.alignEntryWith(QStringLiteral("orphan_left.txt"), QStringLiteral("orphan_right.txt"))
+                                 && QTest::qWaitFor([&]() { return !v9Folder.busy(); }, 5000),
+                             "alignEntryWith should add alignment override and recompare");
+        const auto aligned = v9Folder.findByRel(QStringLiteral("orphan_left.txt"));
+        failures += !require(!aligned.leftPath.isEmpty() && !aligned.rightPath.isEmpty()
+                                 && aligned.rightPath.endsWith(QStringLiteral("orphan_right.txt")),
+                             "alignEntryWith must pair orphan_left.txt with orphan_right.txt on the same entry");
     }
 
     if (failures == 0) {

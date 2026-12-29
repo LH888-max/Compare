@@ -132,6 +132,13 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         connect(refreshDirAct, &QAction::triggered, this, [cb, dirRel]() {
             if (cb.refreshRelativePaths) cb.refreshRelativePaths({}, {dirRel});
         });
+        QAction* compareDirContentsAct = menu.addAction(text("仅对选中项按内容比较..."));
+        compareDirContentsAct->setObjectName(QStringLiteral("folderCompareContentsAction"));
+        compareDirContentsAct->setEnabled(!isBusy && !anySnap && !isArchiveDir && (leftCount > 0 && rightCount > 0));
+        connect(compareDirContentsAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+            ensureRowSelected(row);
+            if (cb.compareSelectedContents) cb.compareSelectedContents();
+        });
         menu.addSeparator();
         QAction* toRightAct = menu.addAction(text("复制目录到右侧"));
         toRightAct->setEnabled(!isBusy && !anySnap && leftCount > 0);
@@ -259,6 +266,21 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         QStringList rels{entry.relativePath};
         if (!entry.rightRelativePath.isEmpty()) rels.append(entry.rightRelativePath);
         cb.refreshRelativePaths(rels, {});
+    });
+    QAction* compareContentsAct = menu.addAction(text("仅对选中项按内容比较..."));
+    compareContentsAct->setObjectName(QStringLiteral("folderCompareContentsAction"));
+    compareContentsAct->setEnabled(!isBusy && !anySnap && !isInsideArchive
+                                   && !entry.leftPath.isEmpty() && !entry.rightPath.isEmpty());
+    connect(compareContentsAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
+        ensureRowSelected(row);
+        if (cb.compareSelectedContents) cb.compareSelectedContents();
+    });
+    QAction* alignWithAct = menu.addAction(text("与对侧文件对齐 (Align With)..."));
+    alignWithAct->setObjectName(QStringLiteral("folderAlignWithAction"));
+    alignWithAct->setEnabled(!isBusy && !anySnap && !isInsideArchive
+                             && (!entry.leftPath.isEmpty() || !entry.rightPath.isEmpty()));
+    connect(alignWithAct, &QAction::triggered, this, [cb, entryIndex, viewSide]() {
+        if (cb.alignWith) cb.alignWith(entryIndex, viewSide);
     });
     menu.addSeparator();
     QAction* toRightAct = menu.addAction(text("复制到右侧 (Ctrl+Alt+Right)"));

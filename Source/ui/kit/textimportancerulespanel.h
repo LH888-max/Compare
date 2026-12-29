@@ -1,5 +1,5 @@
-#ifndef BFC_TEXTRULESVISUALWIDGETS_H
-#define BFC_TEXTRULESVISUALWIDGETS_H
+#ifndef BFC_TEXTIMPORTANCERULESPANEL_H
+#define BFC_TEXTIMPORTANCERULESPANEL_H
 
 #include <QWidget>
 
@@ -9,11 +9,11 @@ class QPushButton;
 class QStandardItemModel;
 class QTableView;
 
-// BC5-style visual importance & replacement rules editor for TextComparePage.
-// Presents grammar importance switches, an editable unimportant-text rules table,
-// and an editable "Find -> Replace" table while staying bidirectionally synced
-// with the backing hidden QLineEdit controls so SessionRulesDialog snapshot/cancel
-// and session persistence remain a single source of truth.
+// Shared BC5-style visual importance & replacement rules editor.
+// Used by TextComparePage (grammar + unimportant text + replacements),
+// FolderComparePage (unimportant text rules), and TextMergePage (unimportant text + replacements).
+// Stays bidirectionally synced with hidden backing QLineEdit controls so SessionRulesDialog
+// snapshot/cancel and session persistence remain a single source of truth.
 class TextImportanceRulesPanel : public QWidget {
     Q_OBJECT
 
@@ -65,4 +65,4 @@ private:
     bool syncingReplace_ = false;
 };
 
-#endif // BFC_TEXTRULESVISUALWIDGETS_H
+#endif // BFC_TEXTIMPORTANCERULESPANEL_H
