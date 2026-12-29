@@ -1,0 +1,56 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">Overview</a> · <a href="#formats">Supported Formats &amp; Excel Options</a> · <a href="#column_rules">Visual Column Rules &amp; Alignment</a> · <a href="#editing">Editing, Orphan-Row Merge &amp; Safe Save</a></p>
+
+<a name="overview"></a>
+<h2>Table Compare Overview</h2>
+<p><b>Table Compare</b> inspects spreadsheets, delimited data exports, and database tables side by side. Delimiters, quoting, character encodings, and header rows are detected automatically so cell-level edits, missing rows, and numeric discrepancies stand out immediately.</p>
+<ul>
+<li><b>Cross-format comparison:</b> Compare any supported table format directly against another—for example, an Excel <code>.xlsx</code> sheet on the Left against a <code>.csv</code>, <code>.jsonl</code>, or SQLite database table on the Right without manual conversion.</li>
+<li><b>Key-column auto-sort vs. row-order comparison:</b> Enable <b>Auto-sort by Key Columns</b> to align rows by primary key (such as Order ID or SKU) even when rows were inserted, deleted, or shuffled; disable sorting when you want strict row-by-row positional comparison.</li>
+</ul>
+
+<a name="formats"></a>
+<h2>Supported Formats &amp; Excel Options</h2>
+<table cellpadding="6" cellspacing="0" width="100%">
+<tr><th>Format Family</th><th>Extensions / Details</th><th>Save Mode</th></tr>
+<tr><td><b>Delimited &amp; Fixed Text</b></td><td><b>CSV</b>, <b>TSV</b>, custom delimiters, and <b>Fixed-Width</b> files</td><td>Editable — <b>preserves original encoding</b> on save</td></tr>
+<tr><td><b>Modern Excel</b></td><td><code>.xlsx</code> / <code>.xlsm</code> (switch between worksheets freely)</td><td>Editable — <b>preserves multi-sheet workbook &amp; styles</b></td></tr>
+<tr><td><b>JSON Lines</b></td><td><b>JSONL</b> (object fields expanded into columns)</td><td>Compare &amp; export</td></tr>
+<tr><td><b>SQLite Databases</b></td><td><code>.db</code> / <code>.sqlite</code> / <code>.sqlite3</code> (multi-table selector)</td><td><b>Read-only safe mode</b></td></tr>
+<tr><td><b>HTML &amp; Legacy Spreadsheets</b></td><td><b>HTML tables</b>, legacy Excel <code>.xls</code>, OpenDocument <code>.ods</code></td><td><b>Read-only safe mode</b></td></tr>
+</table>
+<ul>
+<li><b>Excel merged-cell mode:</b> Control how merged Excel cells are expanded or compared so spanned headers and grouped rows do not misalign columns.</li>
+<li><b>Excel formula mode:</b> Switch between comparing evaluated <b>Formula Values</b> (for financial reconciliation) and raw <b>Formula Text</b> (for auditing workbook logic).</li>
+</ul>
+
+<a name="column_rules"></a>
+<h2>Visual Column Rules &amp; Header Right-Click</h2>
+<p>Configure per-column comparison rules either in bulk or directly on the grid:</p>
+<ul>
+<li><b>Visual Column Rules panel (Rules → Structure &amp; Columns):</b> Check one or more <b>Key Columns</b> (composite keys supported), mark columns as <b>Ignored</b> or <b>Unimportant</b>, define custom <b>Left → Right column mappings</b> when headers differ or columns moved, and set per-column data types (<b>Auto / Text / Numeric / DateTime</b>) along with numeric or timestamp tolerances.</li>
+<li><b>Instant column-header right-click:</b> Right-click any column header directly in the table view for one-click assignment as a Key, Unimportant, or Ignored column, or to tweak that column's type and tolerance immediately.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Practical Tip:</b> When reconciling exports, mark the ID column as a Key Column, mark export timestamps as Unimportant, and add a small numeric tolerance (such as <code>0.005</code>) to currency columns to surface only true discrepancies. See <a href="topic://cookbook_tables">Table &amp; Data Comparison Cookbook</a> for recipes.
+</td></tr></table>
+
+<a name="editing"></a>
+<h2>In-Place Editing, Orphan-Row Merge &amp; Safe Write-Back</h2>
+<p>Once differences are reviewed, update and reconcile data right inside Table Compare:</p>
+<ul>
+<li><b>In-place cell editing:</b> Double-click any writable cell to edit directly with live diff recalculation and <code>Ctrl+Z</code> undo.</li>
+<li><b>Copy cells &amp; rows across sides:</b> Adopt selected cells or entire matched rows from Left to Right or Right to Left in one click.</li>
+<li><b>Orphan-row merge:</b> For rows that exist on only one side, <b>insert the missing row into the opposite side</b> or <b>delete the extra row</b> to reconcile datasets completely.</li>
+<li><b>Safe write-back guarantees:</b> Saving CSV/TSV preserves the original file encoding and line endings; saving <code>.xlsx</code> preserves sibling worksheets and cell styling. Legacy <code>.xls</code>, SQLite, HTML, and <code>.ods</code> open in read-only safe mode to protect complex container integrity.</li>
+</ul>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://cookbook_tables">Table &amp; Data Comparison Cookbook</a> — Recipes for composite keys, column mapping, and tolerances</li>
+<li><a href="topic://session_rules">Session Rules &amp; Defaults</a> — Save recurring table rule presets</li>
+<li><a href="topic://folder_compare">Folder Compare</a> — Compare folders containing multiple CSV or Excel reports</li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a> — Understand important, unimportant, and orphan row highlights</li>
+</ul>
+</div>

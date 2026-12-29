@@ -1185,9 +1185,62 @@ add_library(bfc_shell STATIC
 target_include_directories(bfc_shell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/ui/shell")
 target_compile_options(bfc_shell PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_shell PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+add_library(bfc_help_resources STATIC)
+target_link_libraries(bfc_help_resources PRIVATE Qt6::Core)
+qt_add_resources(bfc_help_resources "compare_help"
+    PREFIX "/help"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/help"
+    FILES
+        help/zh/quick_start.html
+        help/zh/workspace_tabs.html
+        help/zh/sessions_portable.html
+        help/zh/shortcuts_menu.html
+        help/zh/folder_compare.html
+        help/zh/folder_sync.html
+        help/zh/folder_merge.html
+        help/zh/text_compare.html
+        help/zh/text_merge.html
+        help/zh/table_compare.html
+        help/zh/binary_compare.html
+        help/zh/image_compare.html
+        help/zh/special_viewers.html
+        help/zh/session_rules.html
+        help/zh/global_settings.html
+        help/zh/status_legend.html
+        help/zh/cookbook_filters.html
+        help/zh/cookbook_tables.html
+        help/zh/tool_integration.html
+        help/zh/cli_scripting.html
+        help/zh/faq_troubleshooting.html
+        help/zh/about_licenses.html
+        help/en/quick_start.html
+        help/en/workspace_tabs.html
+        help/en/sessions_portable.html
+        help/en/shortcuts_menu.html
+        help/en/folder_compare.html
+        help/en/folder_sync.html
+        help/en/folder_merge.html
+        help/en/text_compare.html
+        help/en/text_merge.html
+        help/en/table_compare.html
+        help/en/binary_compare.html
+        help/en/image_compare.html
+        help/en/special_viewers.html
+        help/en/session_rules.html
+        help/en/global_settings.html
+        help/en/status_legend.html
+        help/en/cookbook_filters.html
+        help/en/cookbook_tables.html
+        help/en/tool_integration.html
+        help/en/cli_scripting.html
+        help/en/faq_troubleshooting.html
+        help/en/about_licenses.html
+)
+
 target_link_libraries(bfc_shell
     PUBLIC bfc_ui_kit
     PRIVATE
+        bfc_help_resources
         bfc_ui_binary
         bfc_ui_text
         bfc_ui_folder

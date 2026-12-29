@@ -9,25 +9,44 @@
 
 namespace helpcontent {
 
-struct Chapter {
+struct Volume {
+    QString id;
+    QString title;
+    apptheme::IconId icon = apptheme::IconId::Help;
+};
+
+struct Topic {
     int index = 0;
     QString id;
-    QString objectName;
+    QString volumeId;
     QString title;
     QString subtitle;
     QStringList keywords;
     apptheme::IconId icon = apptheme::IconId::Help;
-    QString bodyHtml;
 };
 
-struct WorkflowTarget {
-    int chapterIndex = 0;
+struct HelpTarget {
+    QString topicId;
     QString anchor;
 };
 
-QVector<Chapter> chapters();
-QString renderChapterHtml(const Chapter& chapter, bool dark);
-WorkflowTarget targetForWorkflow(const QString& workflowId);
+QVector<Volume> volumes();
+QVector<Topic> topics();
+const Topic* findTopic(const QVector<Topic>& list, const QString& topicId);
+QString volumeTitleForId(const QVector<Volume>& volumeList, const QString& volumeId);
+
+QString loadTopicBodyHtml(const QString& topicId);
+QString plainTextForSearch(const Topic& topic);
+QString renderTopicHtml(const Topic& topic,
+                        const QString& volumeTitle,
+                        bool dark,
+                        bool forPrint = false);
+
+HelpTarget targetForWorkflow(const QString& workflowId);
+HelpTarget targetForRulesWorkflow(const QString& workflowId);
+HelpTarget targetForSettingsTab(int tabIndex);
+
+QString repositoryUrl();
 QString formattedBuildTime();
 QString softwareInformationText();
 

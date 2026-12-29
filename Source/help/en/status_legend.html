@@ -1,0 +1,88 @@
+<p class="toc">
+<b>Contents:</b>
+<a href="#legend_folder">Folder Compare &amp; Sync</a> &middot;
+<a href="#legend_text">Text Compare</a> &middot;
+<a href="#legend_merge">3-Way Text &amp; Folder Merge</a> &middot;
+<a href="#legend_table">Table Compare</a> &middot;
+<a href="#legend_binary">Binary / Hex Compare</a>
+</p>
+
+<p>Compare uses a consistent semantic color system across every workflow: green signals equality, warm amber and cool blue distinguish Left-side and Right-side items, red marks substantive differences, magenta highlights 3-way conflicts, muted neutral gray de-emphasizes minor differences, and violet identifies moved blocks.</p>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Live Theme Swatches:</b> Every color swatch below dynamically reflects your active <b>Light or Dark theme</b> as well as any custom colors configured in <a href="topic://global_settings#settings_appearance">Settings &rarr; Appearance &amp; Theme &rarr; Diff Color Palette</a>.
+</td></tr></table>
+
+<a name="legend_folder"></a>
+<h2>1. Folder Compare &amp; Sync</h2>
+<p>Used in <a href="topic://folder_compare">Folder Compare</a> and <a href="topic://folder_sync">Folder Sync</a> directory trees and status counters:</p>
+<table>
+<tr><th width="14%">Live Swatch</th><th width="28%">Status</th><th>Meaning &amp; Typical Context</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Equal</b></td><td>Present on both sides and matches under all active criteria (size, timestamp tolerance, content, or version).</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Different</b></td><td>Present on both sides, but content, size, PE version, or attributes differ without a newer-side distinction.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Left Only / Left Newer</b></td><td>Exists only in the Left folder, or exists on both sides with a newer Left timestamp; typical copy source for Update Right sync.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Right Only / Right Newer</b></td><td>Exists only in the Right folder, or exists on both sides with a newer Right timestamp; orphan Right items may be flagged for removal in Mirror Sync.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_CONFLICT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Conflict</b></td><td>Both sides changed in ways that cannot be resolved automatically (such as a file colliding with a same-named folder); requires a manual decision.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Unimportant / Minor</b></td><td>Differs only in ignored aspects (such as comments, whitespace, letter casing, or unimportant regex patterns).</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DANGER}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Read Error / Destructive Delete</b></td><td>Indicates access denied, unreadable paths, or I/O errors during scan, or highlights files scheduled for deletion in a sync preview.</td></tr>
+</table>
+
+<a name="legend_text"></a>
+<h2>2. Text Compare</h2>
+<p>Used in <a href="topic://text_compare">Text Compare</a> editor backgrounds, diff bridge connectors, and overview minimaps:</p>
+<table>
+<tr><th width="14%">Live Swatch</th><th width="28%">Status</th><th>Meaning &amp; Typical Context</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Equal</b></td><td>Matching context lines that are identical on both sides.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Important Diff</b></td><td>Paired lines with substantive text changes; inline highlights further pinpoint exact modified character spans.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Unimportant / Minor Diff</b></td><td>Lines differing only in ignored whitespace, case, syntax elements, or unimportant regex matches; can be hidden or skipped during diff navigation.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Left Only / Deleted</b></td><td>Lines present only on the Left side and missing on the Right (aligned with hatched virtual gaps on the Right).</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Right Only / Added</b></td><td>Lines present only on the Right side and missing on the Left (aligned with hatched virtual gaps on the Left).</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MOVED}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Moved Block</b></td><td>Relocated functions or paragraphs detected when <b>Detect Moved Blocks</b> is enabled, distinguishing code moves from deletions and rewrites.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_ACCENT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Current Active Diff</b></td><td>The currently focused diff hunk selected via <code>F7</code> / <code>F8</code> or click, ready for 1-click copy or inline editing.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_BOOKMARK}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Bookmark</b></td><td>Numbered line bookmarks set with <code>Ctrl+Shift+0&hellip;9</code> in the gutter for rapid jumping across large files.</td></tr>
+</table>
+
+<a name="legend_merge"></a>
+<h2>3. 3-Way Text &amp; Folder Merge</h2>
+<p>Used in the <a href="topic://text_merge">3-Way Text Merge</a> output gutter bars and <a href="topic://folder_merge">3-Way Folder Merge</a> decision rows:</p>
+<table>
+<tr><th width="14%">Live Swatch</th><th width="28%">Status</th><th>Meaning &amp; Typical Context</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Auto-Merged from Left</b></td><td>Only the Left side changed relative to Base (Right stayed unchanged), so the Left change was merged automatically.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Auto-Merged from Right</b></td><td>Only the Right side changed relative to Base (Left stayed unchanged), so the Right change was merged automatically.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Unchanged / Base</b></td><td>Both sides match the common Base or made identical equivalent edits.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_CONFLICT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Conflict</b></td><td>Both Left and Right modified the same region differently relative to Base; pick Left, Right, Both, or edit the output directly to resolve.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_ACCENT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Resolved / Edited</b></td><td>A conflict or merge hunk that has been explicitly resolved via gutter actions or manual editing in the output pane.</td></tr>
+</table>
+
+<a name="legend_table"></a>
+<h2>4. Table Compare</h2>
+<p>Used in <a href="topic://table_compare">Table Compare</a> grids (CSV, TSV, JSONL, Excel, SQLite, HTML) and row status columns:</p>
+<table>
+<tr><th width="14%">Live Swatch</th><th width="28%">Status</th><th>Meaning &amp; Typical Context</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Equal Row</b></td><td>Paired row where every important column matches within configured numeric and datetime tolerances.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Modified Cell / Row</b></td><td>Aligned row containing at least one important cell whose value differs beyond tolerance; changed cells are highlighted directly.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Left-Only Orphan Row</b></td><td>Data row present only in the Left table with no matching key or paired row on the Right.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Right-Only Orphan Row</b></td><td>Data row present only in the Right table with no matching key or paired row on the Left.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Unimportant Column Diff</b></td><td>Differences occur solely in columns marked as Unimportant (such as export timestamps or sequence IDs) and do not count as important diffs.</td></tr>
+</table>
+
+<a name="legend_binary"></a>
+<h2>5. Binary / Hex Compare</h2>
+<p>Used in <a href="topic://binary_compare">Binary / Hex Compare</a> byte matrices, ASCII preview columns, and the diff overview bar:</p>
+<table>
+<tr><th width="14%">Live Swatch</th><th width="28%">Status</th><th>Meaning &amp; Typical Context</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Equal Byte</b></td><td>Bytes at the corresponding Left and Right offsets have identical values.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Different Byte</b></td><td>Bytes at the corresponding offsets differ; highlighted simultaneously in both the hex matrix and ASCII preview.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_ACCENT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Current Diff Range</b></td><td>Active difference span selected via <code>F7</code> / <code>F8</code> or drag selection, ready to copy across or export as a patch.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_BOOKMARK}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Offset Bookmark</b></td><td>Saved byte offset marked with <code>Ctrl+B</code>; cycle between bookmarks with <code>Ctrl+Alt+Up/Down</code>.</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>Virtual Gap / Missing Range</b></td><td>Placeholder region past the end of a shorter file or created by manual virtual alignment gaps, paired with diagonal hatching so it is never confused with real <code>0x00</code> bytes.</td></tr>
+</table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://global_settings#settings_appearance">Appearance &amp; Theme (Diff Color Palette)</a> &mdash; Customize all 7 diff color roles independently for Light and Dark modes</li>
+<li><a href="topic://session_rules">Session Rules Reference</a> &mdash; Configure unimportant differences and moved-block detection</li>
+<li><a href="topic://shortcuts_menu">Shortcuts &amp; Classic Menu Bar</a> &mdash; Navigate diffs and bookmarks quickly with <code>F7</code> / <code>F8</code></li>
+</ul>
+</div>

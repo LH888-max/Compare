@@ -1,5 +1,6 @@
 #include "externalconverterdialog.h"
 #include "asynctaskhost.h"
+#include "preferencesbus.h"
 #include "i18n.h"
 
 #include <QFileDialog>
@@ -19,6 +20,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
 {
     setObjectName(QStringLiteral("externalConverterDialog"));
     setWindowTitle(i18n::tr("外部文件转换器"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("text_compare"), QStringLiteral("converters"));
     resize(820, 460);
     taskHost_ = new comparetask::AsyncTaskHost(this);
 

@@ -1,0 +1,183 @@
+<p class="toc"><b>On this page:</b> <a href="#folder_wildcards">Folder Wildcard Recipes</a> · <a href="#advanced_filter">Advanced Filter Recipes</a> · <a href="#log_regex">Log &amp; Code Noise Regex</a> · <a href="#replacements">Equivalence Replacements (Find → Replace)</a> · <a href="#text_presets">Reusable Rule Presets</a></p>
+
+<p>In real-world repositories and deployments, build outputs, log timestamps, environment hostnames, and build identifiers frequently obscure meaningful changes. This cookbook provides copy-and-paste filter patterns, regular expressions, equivalence replacements, and rule preset workflows for <a href="topic://folder_compare">Folder Compare</a> and <a href="topic://text_compare">Text Compare</a>.</p>
+
+<a name="folder_wildcards"></a>
+<h2>Folder Wildcard Recipes</h2>
+<p>Open the <b>Name Filter</b> in the Folder Compare toolbar or <a href="topic://session_rules">Session Rules</a>. Separate multiple wildcard patterns with semicolons (<code>;</code>). A trailing slash (<code>/</code>) restricts a pattern to directories; in combined expressions or scripts, a leading minus sign (<code>-</code>) excludes matching entries.</p>
+
+<table>
+<tr><th width="22%">Scenario</th><th width="34%">Include Patterns</th><th width="44%">Exclude Patterns</th></tr>
+<tr>
+<td><b>C / C++ &amp; CMake Projects</b></td>
+<td><code>*.cpp;*.c;*.cc;*.h;*.hpp;*.cmake;CMakeLists.txt</code></td>
+<td><code>build/;_build/;out/;Debug/;Release/;.git/;*.obj;*.pdb;*.ilk;*.idb;*.exp;*.lib;*.tmp</code></td>
+</tr>
+<tr>
+<td><b>Web / Node.js Projects</b></td>
+<td><code>*.ts;*.tsx;*.js;*.jsx;*.vue;*.css;*.scss;*.html;*.json</code></td>
+<td><code>node_modules/;dist/;build/;.next/;.vite/;coverage/;.git/;*.map;*.log;*.tmp</code></td>
+</tr>
+<tr>
+<td><b>Python Projects</b></td>
+<td><code>*.py;*.pyi;*.toml;*.yaml;*.yml;*.ini;requirements*.txt</code></td>
+<td><code>__pycache__/;.venv/;venv/;.pytest_cache/;.mypy_cache/;dist/;build/;.git/;*.pyc;*.pyo</code></td>
+</tr>
+<tr>
+<td><b>.NET / C# Projects</b></td>
+<td><code>*.cs;*.csproj;*.sln;*.xaml;*.json;*.config</code></td>
+<td><code>bin/;obj/;.vs/;packages/;.git/;*.user;*.suo;*.pdb;*.tmp</code></td>
+</tr>
+<tr>
+<td><b>Release Packages &amp; Docs</b></td>
+<td><code>*</code></td>
+<td><code>.git/;node_modules/;dist/;build/;*.obj;*.pdb;*.tmp;Thumbs.db;.DS_Store;~$*</code></td>
+</tr>
+</table>
+
+<p>Quick general-purpose exclude pattern (paste directly into the <b>Exclude</b> field):</p>
+<pre><code>node_modules/;dist/;build/;.git/;*.obj;*.pdb;*.tmp</code></pre>
+
+<p>Quick C/C++ source-only include pattern:</p>
+<pre><code>*.cpp;*.h;*.cmake</code></pre>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Quick Tip:</b> Right-click any unwanted file or folder in the Folder Compare tree and choose <b>Exclude This File</b>, <b>Exclude Extension</b>, or <b>Exclude This Folder</b>. Compare automatically appends the pattern to your active session exclusion list.
+</td></tr></table>
+
+<a name="advanced_filter"></a>
+<h2>Advanced Filter Recipes</h2>
+<p>When filename wildcards are not selective enough, open the <b>Advanced Filter</b> dialog from the Folder Compare toolbar to combine <b>file size bounds</b>, <b>modified date windows</b>, and <b>Windows file attributes</b>:</p>
+
+<table>
+<tr><th width="24%">Troubleshooting Goal</th><th width="26%">Size Range</th><th width="26%">Modified Date Window</th><th width="24%">File Attributes</th></tr>
+<tr>
+<td><b>Spot bloated recent logs or crash dumps</b></td>
+<td>Min size: <code>50 MiB</code> (no upper bound)</td>
+<td>Modified within the last <code>7</code> days</td>
+<td>Exclude System and Hidden files (<code>S</code>, <code>H</code>)</td>
+</tr>
+<tr>
+<td><b>Detect zero-byte or truncated build outputs</b></td>
+<td>Min size: <code>0 B</code>, Max size: <code>0 B</code></td>
+<td>Any date</td>
+<td>Normal files only</td>
+</tr>
+<tr>
+<td><b>Audit hotfix files within a release window</b></td>
+<td>Min size: <code>1 B</code>, Max size: <code>20 MiB</code></td>
+<td>From <code>2026-06-01 00:00</code><br>to <code>2026-06-03 23:59</code></td>
+<td>Exclude System files (<code>S</code>)</td>
+</tr>
+<tr>
+<td><b>Inspect sync targets affected by Read-Only / Archive flags</b></td>
+<td>Any size</td>
+<td>Any date</td>
+<td>Include Read-Only (<code>R</code>) or Archive (<code>A</code>)</td>
+</tr>
+</table>
+
+<p>In headless automation, the same criteria are available directly via CLI flags (see <a href="topic://cli_scripting#cli_modes">Headless CLI Modes</a>): <code>--min-size</code>, <code>--max-size</code>, <code>--min-modified</code>, <code>--max-modified</code>, <code>--include-attributes</code>, and <code>--exclude-attributes</code>.</p>
+
+<a name="log_regex"></a>
+<h2>Log &amp; Code Noise Regex</h2>
+<p>In Text Compare, open <b>Rules → Importance &amp; Replacements</b> and add dynamic non-semantic patterns as <b>Unimportant Text Rules</b> (with <b>Regular Expression</b> checked). Matching spans are downgraded to unimportant differences; toggling <b>Ignore Unimportant Differences</b> on the toolbar treats those lines as equal.</p>
+
+<table>
+<tr><th width="24%">Noise Target</th><th width="50%">Copyable Regular Expression</th><th width="26%">Example Match</th></tr>
+<tr>
+<td><b>ISO-8601 Timestamps</b></td>
+<td><code>^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?</code></td>
+<td><code>2026-05-18T09:42:11.304Z</code><br><code>2026-05-18 09:42:11</code></td>
+</tr>
+<tr>
+<td><b>Standard UUIDs / GUIDs</b></td>
+<td><code>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}</code></td>
+<td><code>550e8400-e29b-41d4-a716-446655440000</code></td>
+</tr>
+<tr>
+<td><b>Hex Memory Addresses</b></td>
+<td><code>0x[0-9a-fA-F]+</code></td>
+<td><code>0x00007FF7A4B21C80</code></td>
+</tr>
+<tr>
+<td><b>Build / Session / Trace IDs</b></td>
+<td><code>\b(?:build|session|req|trace)[_-]?id[=:]\s*[A-Za-z0-9._-]+</code></td>
+<td><code>trace_id=9f81c2a0</code><br><code>build-id: 20260518.4</code></td>
+</tr>
+<tr>
+<td><b>C / C++ Line Comments</b></td>
+<td><code>//.*$</code></td>
+<td><code>// generated at 12:00</code></td>
+</tr>
+<tr>
+<td><b>PID &amp; Elapsed Milliseconds</b></td>
+<td><code>\b(?:pid=\d+|elapsed=\d+(?:\.\d+)?\s*ms)\b</code></td>
+<td><code>pid=14820</code>, <code>elapsed=12.4 ms</code></td>
+</tr>
+</table>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Use Built-in Grammar Toggles First:</b> For standard source code comments, string literals, numeric constants, and preprocessor directives, simply enable the built-in checkboxes under <b>Rules → Importance &amp; Replacements</b> instead of writing custom regular expressions.
+</td></tr></table>
+
+<a name="replacements"></a>
+<h2>Equivalence Replacements (Find → Replace)</h2>
+<p>When two files differ systematically across environments, path conventions, or refactored prefixes, marking patterns as unimportant can be too permissive. <b>Find → Replace</b> equivalence rules enforce a <b>strict one-to-one mapping</b>: a difference is considered equivalent only when the exact left-side token maps to the expected right-side token, while typos or unintended changes are still flagged.</p>
+
+<table>
+<tr><th width="24%">Use Case</th><th width="33%">Find (Left Side)</th><th width="33%">Replace With (Right Side)</th><th width="10%">Regex</th></tr>
+<tr>
+<td><b>Staging vs Production Hostnames</b></td>
+<td><code>staging.example.com</code></td>
+<td><code>prod.example.com</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><b>Windows vs POSIX Path Prefixes</b></td>
+<td><code>C:\workspace\app\</code></td>
+<td><code>/opt/app/</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><b>Namespace / Prefix Migration</b></td>
+<td><code>LegacyCore::</code></td>
+<td><code>CompareCore::</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td><b>API Version Path Upgrade Audit</b></td>
+<td><code>/api/v1/([a-z0-9_-]+)</code></td>
+<td><code>/api/v2/\1</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><b>Environment Variable Prefix Shift</b></td>
+<td><code>DEV_DB_</code></td>
+<td><code>PROD_DB_</code></td>
+<td>No</td>
+</tr>
+</table>
+
+<p>Equivalence replacements apply solely inside the comparison engine during alignment and diff scoring; they <b>never modify source files on disk</b> and never alter actual text when editing in place.</p>
+
+<a name="text_presets"></a>
+<h2>Reusable Rule Presets</h2>
+<p>Once you have tuned a set of importance toggles, regular expressions, and equivalence replacements for logs, configs, or migrations, save them as a <b>Rule Preset</b> to reuse across sessions:</p>
+<ol>
+<li>Open <b>Rules → Importance &amp; Replacements</b> in Text Compare and configure all desired syntax toggles, unimportant regex rules, and replacement pairs.</li>
+<li>In the <b>Rule Presets</b> selector at the top of the dialog, click <b>Save Current as Preset...</b> and give it a clear name (for example, <i>Backend Log Noise Filter</i> or <i>Staging-to-Prod Config Check</i>).</li>
+<li>In future tabs, select that preset from the <b>Rule Presets</b> dropdown to apply the entire rule pack in one click.</li>
+<li>To make the current configuration your global default for all new text sessions, check <b>Also set as default for future sessions</b> at the bottom of the dialog; for project-specific setups, save the session in the <a href="topic://sessions_portable">Session Manager</a>.</li>
+</ol>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://folder_compare">Folder Compare</a></li>
+<li><a href="topic://text_compare">Text Compare</a></li>
+<li><a href="topic://session_rules">Session Rules &amp; Defaults</a></li>
+<li><a href="topic://cookbook_tables">Table &amp; Structured Data Cookbook</a></li>
+<li><a href="topic://cli_scripting">CLI Automation &amp; Scripting</a></li>
+</ul>
+</div>

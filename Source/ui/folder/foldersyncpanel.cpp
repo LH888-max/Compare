@@ -1,6 +1,7 @@
 #include "foldersyncpanel.h"
 #include "asynctaskhost.h"
 #include "formatutils.h"
+#include "preferencesbus.h"
 #include "smoothscroll.h"
 #include "toggleswitch.h"
 #include "i18n.h"
@@ -317,6 +318,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
       previewTaskHost_(new comparetask::AsyncTaskHost(this))
 {
     setObjectName(QStringLiteral("folderSyncPreview"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("folder_sync"));
     operationCombo_->setObjectName(QStringLiteral("folderSyncOperation"));
     summaryLabel_->setObjectName(QStringLiteral("folderSyncSummary"));
     summaryLabel_->setProperty("role", QStringLiteral("mutedHint"));

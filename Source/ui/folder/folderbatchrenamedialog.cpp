@@ -2,6 +2,7 @@
 #include "apptheme.h"
 #include "folderrename.h"
 #include "folderresultmodel.h"
+#include "preferencesbus.h"
 #include "toggleswitch.h"
 #include "i18n.h"
 
@@ -35,6 +36,7 @@ BatchRenameDialog::BatchRenameDialog(const QVector<foldercompare::FolderEntry>& 
 {
     setObjectName(QStringLiteral("batchRenameDialog"));
     setWindowTitle(onRight ? i18n::tr("批量重命名右侧文件") : i18n::tr("批量重命名左侧文件"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("folder_compare"), QStringLiteral("batch_rename"));
     resize(720, 480);
 
     auto* root = new QVBoxLayout(this);

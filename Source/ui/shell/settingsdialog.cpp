@@ -41,6 +41,7 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTextDocument>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
@@ -709,6 +710,36 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     auto* buttonsWrap = new QWidget(this);
     auto* buttonsRow = new QHBoxLayout(buttonsWrap);
     buttonsRow->setContentsMargins(16, 10, 16, 12);
+    auto* settingsHelpBtn = new QToolButton(buttonsWrap);
+    settingsHelpBtn->setObjectName(QStringLiteral("settingsHelpButton"));
+    settingsHelpBtn->setIcon(apptheme::icon(apptheme::IconId::Help));
+    settingsHelpBtn->setIconSize(QSize(15, 15));
+    settingsHelpBtn->setFixedSize(28, 28);
+    settingsHelpBtn->setAutoRaise(true);
+    settingsHelpBtn->setToolTip(i18n::tr("查看当前设置页的帮助说明 (F1)"));
+    settingsHelpBtn->setAccessibleName(i18n::tr("设置帮助"));
+    auto resolveSettingsHelpTarget = [this]() -> QPair<QString, QString> {
+        static const char* kAnchors[] = {
+            "settings_appearance",
+            "settings_font",
+            "settings_startup",
+            "settings_formats",
+            "settings_shortcuts",
+            "settings_integration"
+        };
+        const int row = navList_ ? navList_->currentRow() : 0;
+        const QString anchor = (row >= 0 && row < 6)
+            ? QString::fromLatin1(kAnchors[row])
+            : QStringLiteral("settings_appearance");
+        return qMakePair(QStringLiteral("global_settings"), anchor);
+    };
+    connect(settingsHelpBtn, &QToolButton::clicked, this, [resolveSettingsHelpTarget]() {
+        const auto dest = resolveSettingsHelpTarget();
+        PreferencesBus::instance().requestHelp(dest.first, dest.second);
+    });
+    PreferencesBus::bindHelpShortcut(this, resolveSettingsHelpTarget);
+    buttonsRow->addWidget(settingsHelpBtn);
+    buttonsRow->addStretch(1);
     buttonsRow->addWidget(buttons);
 
     QVBoxLayout* layout = new QVBoxLayout(this);

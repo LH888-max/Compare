@@ -10,12 +10,15 @@
 class QEvent;
 class QLabel;
 class QLineEdit;
-class QListView;
 class QModelIndex;
+class QResizeEvent;
 class QSortFilterProxyModel;
+class QSplitter;
 class QStandardItemModel;
-class QTabWidget;
 class QTextBrowser;
+class QToolButton;
+class QTreeView;
+class QUrl;
 
 class HelpDialog : public QDialog {
     Q_OBJECT
@@ -34,37 +37,84 @@ public:
         LimitsPage = ShortcutsAndCliPage
     };
 
-    explicit HelpDialog(Page page, QWidget* parent = nullptr);
+    explicit HelpDialog(Page page = QuickStartPage, QWidget* parent = nullptr);
+    explicit HelpDialog(const QString& topicId, QWidget* parent = nullptr);
 
+    static HelpDialog* openTopic(const QString& topicId,
+                                 const QString& anchor = QString(),
+                                 QWidget* owner = nullptr);
     static HelpDialog* openPage(Page page, QWidget* owner = nullptr, const QString& anchor = QString());
     static HelpDialog* openForWorkflow(const QString& workflowId, QWidget* owner = nullptr);
+    static HelpDialog* activeInstance();
+    static void installGlobalHelpRouter();
+    static QString topicIdForPage(Page page);
     static QString softwareInformationText();
 
-    void navigateTo(int chapterIndex, const QString& anchor = QString());
+    void navigateToTopic(const QString& topicId,
+                         const QString& anchor = QString(),
+                         bool recordHistory = true);
+    void navigateTo(int topicIndex, const QString& anchor = QString());
+
+    QString currentTopicId() const;
+    int currentTopicIndex() const;
     int currentChapterIndex() const;
+    int topicCount() const;
+    int volumeCount() const;
+    bool canGoBack() const;
+    bool canGoForward() const;
+
+public slots:
+    void goBack();
+    void goForward();
+    void goHome();
+    void printCurrentTopic();
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void copySoftwareInformation();
     void saveDiagnosticReport();
     void onSearchTextChanged(const QString& query);
     void onNavCurrentChanged(const QModelIndex& current);
+    void onAnchorClicked(const QUrl& url);
 
 private:
+    struct HistoryEntry {
+        QString topicId;
+        QString anchor;
+    };
+
+    void initUi(const QString& initialTopicId);
+    void buildNavigationTree();
+    void renderCurrentTopic(const QString& anchor, bool preserveScroll);
     void refreshContent(bool force = false);
     void applySearchHighlight(const QString& query);
-    void syncNavSelection(int chapterIndex);
+    void syncNavSelection(const QString& topicId);
+    void updateLocationElision();
+    void updateHistoryButtons();
+    void pushHistory(const QString& topicId, const QString& anchor);
 
-    QVector<helpcontent::Chapter> chapters_;
+    QVector<helpcontent::Volume> volumes_;
+    QVector<helpcontent::Topic> topics_;
+    QToolButton* backButton_ = nullptr;
+    QToolButton* forwardButton_ = nullptr;
+    QToolButton* homeButton_ = nullptr;
+    QToolButton* printButton_ = nullptr;
+    QLabel* locationLabel_ = nullptr;
+    QString fullLocationText_;
+    QSplitter* splitter_ = nullptr;
     QLineEdit* searchEdit_ = nullptr;
     QLabel* searchHintLabel_ = nullptr;
-    QListView* navView_ = nullptr;
+    QTreeView* navView_ = nullptr;
     QStandardItemModel* navModel_ = nullptr;
     QSortFilterProxyModel* navProxy_ = nullptr;
-    QTabWidget* tabs_ = nullptr;
-    QVector<QTextBrowser*> browsers_;
+    QTextBrowser* browser_ = nullptr;
+    QString currentTopicId_;
+    QString currentAnchor_;
+    QVector<HistoryEntry> history_;
+    int historyIndex_ = -1;
     bool lastRenderedDark_ = false;
     bool syncingSelection_ = false;
 };

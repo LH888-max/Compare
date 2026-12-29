@@ -26,12 +26,10 @@ PLACEHOLDER_RE = re.compile(r"%([1-9][0-9]?)")
 # Files / exact literals intentionally exempt from i18n::tr() wrapping:
 # - appversion.h: compile-time author macro
 # - compare_com_main.cpp: pure Win32 zero-Qt console stub (handles its own bilingual fallback)
-# - helpcontent.cpp: replaced by standalone bilingual HTML in Batch 5
 # - apptheme_dialogs.cpp: Qt built-in standard button/menu Chinese fallback (guarded by !i18n::isEnglish())
 ALLOWLIST_FILES = {
     "src/core/appversion.h",
     "compare_app/compare_com_main.cpp",
-    "ui/shell/helpcontent.cpp",
     "ui/kit/apptheme_dialogs.cpp",
 }
 

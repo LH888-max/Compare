@@ -1,0 +1,72 @@
+<p class="toc"><b>On this page:</b> <a href="#faq_encoding">Garbled Text &amp; Encoding Preservation</a> · <a href="#faq_large_files">Very Large Text, Images &amp; 100 GB Binaries</a> · <a href="#faq_encrypted_archive">Encrypted Archives &amp; Write Limits</a> · <a href="#faq_win11_menu">Windows 11 Top-Level Context Menu</a> · <a href="#faq_portable">Portable Mode &amp; Settings Migration</a> · <a href="#faq_diagnostic">Local Diagnostic Report</a></p>
+
+<p>This page answers common troubleshooting questions around character encodings, multi-gigabyte files, archive security, Windows 11 shell integration, portable deployments, and offline diagnostics.</p>
+
+<a name="faq_encoding"></a>
+<h2>Garbled Text &amp; Encoding Preservation (GB18030 vs. UTF-8 Without BOM)</h2>
+<p><b>Symptom:</b> Legacy logs, CSV exports, or source files show garbled non-ASCII characters, or a GB18030 file compared against a BOM-less UTF-8 file shows false line differences.</p>
+<ul>
+<li><b>How Auto-Detection Works:</b> Compare checks for BOM headers first (UTF-8, UTF-16 LE/BE, UTF-32). When no BOM is present, it validates strict UTF-8 byte sequences; if invalid UTF-8 bytes appear, statistical detection falls back to GB18030, Shift-JIS, Big5, EUC-KR, or the local Windows code page. Very short or ambiguous files may occasionally require a manual override.</li>
+<li><b>Switching Encoding Manually:</b> Click the <b>encoding indicator in the bottom status bar</b> (or open <b>Rules → Encoding &amp; Line Endings</b>) to set the left and right encodings independently (for example, <code>GB18030</code> on the left and <code>UTF-8</code> on the right). Both panes immediately re-decode into Unicode and align accurately without false encoding diffs.</li>
+<li><b>Lossless Save Guarantee:</b> Every file save flows through <code>AtomicDocumentWriter</code>, which writes to a sibling temporary file, verifies completion, and atomically replaces the target while <b>strictly preserving the target file's original encoding, BOM presence, and line endings (CRLF / LF / CR)</b>. Adopting lines from a UTF-8 file into a GB18030 file never silently converts the target encoding.</li>
+</ul>
+
+<a name="faq_large_files"></a>
+<h2>Very Large Text, Images &amp; 100 GB Binaries</h2>
+<p><b>Symptom:</b> Why do certain full-file UI features behave differently on huge server logs, ultra-high-resolution imagery, or multi-gigabyte disk images?</p>
+<ul>
+<li><b>Text Files Larger Than 64 MiB:</b> To keep memory bounded and scrolling responsive, Compare automatically activates its low-memory paged engine (<code>PagedTextPatch</code>). Smooth virtualized scrolling, diff hunk navigation, streaming search, and chunked diff adoption all remain active (saves apply streaming patches directly against the full source file and never write back from a truncated preview). Whole-file AST passes such as global code folding are intentionally bounded to the visible window to prevent UI stalls.</li>
+<li><b>Images Larger Than 64 MP:</b> Ultra-high-resolution images automatically switch to tiled sliding-window pixel comparison and adaptive downsampled previews so memory stays safe while exact pixel diff counts, color-delta metrics, and exported difference maps remain 100% accurate.</li>
+<li><b>100 GB+ Binary Files:</b> <a href="topic://binary_compare">Binary Compare</a> reads streams in fixed chunks with constant low memory usage regardless of file size and supports instant <code>Esc</code> cancellation at any point.</li>
+</ul>
+
+<a name="faq_encrypted_archive"></a>
+<h2>Encrypted Archives &amp; Write Limits</h2>
+<p><b>Symptom:</b> Why does an encrypted ZIP prompt for a password, and why are 7z/RAR archives read-only?</p>
+<ul>
+<li><b>Session-Scoped Encrypted ZIP Passwords:</b> When opening ZipCrypto or WinZip AES-128/256 encrypted ZIP archives, Compare prompts for the password. Passwords live <b>strictly in memory for the active session and are never written to disk, config files, or logs</b>; closing the tab discards them immediately. For CLI automation, pass <code>--archive-password</code> (or per-side password flags).</li>
+<li><b>Writable vs. Read-Only Formats:</b> Unencrypted <b>ZIP</b> and <b>TAR / TAR.GZ</b> archives support copying entries across archives, deleting items, and adding local files. <b>7z</b>, <b>RAR</b>, and encrypted archives remain strictly read-only for safe inspection and extraction.</li>
+<li><b>Modern Compression Support:</b> Statically compiled <b>Zstandard (zstd)</b>, <b>LZ4</b>, bzip2, and xz/liblzma decoders are built in with zero external CLI tool dependencies.</li>
+<li><b>Path-Traversal Security Block:</b> Archive parsing and extraction automatically reject entries containing <code>../</code>, absolute drive paths, or escaping symlinks (Zip Slip protection) so malformed archives can never overwrite files outside the target directory.</li>
+</ul>
+
+<a name="faq_win11_menu"></a>
+<h2>Windows 11 Top-Level Context Menu Not Visible</h2>
+<p><b>Symptom:</b> On Windows 11, Compare only appears inside <b>Show more options</b> rather than on the first-level right-click menu.</p>
+<ul>
+<li><b>Cause:</b> Registering the Windows 11 Sparse MSIX package for top-level modern context menus requires Windows <b>Developer Mode</b> to be enabled.</li>
+<li><b>Enable Top-Level Menu:</b> Open Windows <b>Settings → System → For developers</b>, toggle <b>Developer Mode</b> on, then open Compare's <b>Settings → Tool Integration</b> and click <b>Enable Windows 11 Top-Level Context Menu</b>.</li>
+<li><b>Zero-Admin Fallback on Any Windows 10 / 11 Machine:</b> If enterprise policy restricts Developer Mode, enable the <b>Classic Context Menu</b> in <b>Settings → Tool Integration</b>. It writes only to your current-user registry (no administrator rights required) and works reliably on every Windows 10 and Windows 11 system via <code>Shift+F10</code> or <b>Show more options</b>.</li>
+</ul>
+
+<a name="faq_portable"></a>
+<h2>Portable Mode &amp; Settings Migration</h2>
+<p><b>Symptom:</b> How can I run Compare from a USB drive or synced folder without writing to the Windows registry or <code>%APPDATA%</code>?</p>
+<ul>
+<li><b>Enable Portable Mode:</b> Create an empty file named <code>portable.flag</code> right next to <code>Compare.exe</code> and restart the application. You can verify the active mode in <a href="topic://sessions_portable">Sessions &amp; Portable Mode</a>.</li>
+<li><b>Zero HKCU Registry Writes:</b> In Portable Mode, all preferences, saved sessions, rule presets, and recent lists stay inside the local portable configuration directory next to the executable with <b>zero <code>HKCU</code> registry writes</b>. If launched from read-only media, Compare notifies you clearly and continues safely in read-only mode.</li>
+<li><b>Migrating Settings Between Machines:</b> Use the <b>Config Bundle Export / Import</b> tool in Settings (or search for it in the Command Palette) to package your preferences, saved sessions, and rule presets into a single portable archive and restore them on another computer.</li>
+</ul>
+
+<a name="faq_diagnostic"></a>
+<h2>Local Diagnostic Report</h2>
+<p>If you encounter a rendering glitch, format-specific error, or unexpected crash and want to file a GitHub Bug Report:</p>
+<ol>
+<li>Click <b>Save Diagnostic Report...</b> at the bottom of the Help Center window.</li>
+<li>Choose a save location to write a local UTF-8 BOM <code>.txt</code> report containing your Compare version, OS and DPI scaling details, hardware summary, install/portable status, and the local crash dump folder path.</li>
+<li>The report is generated <b>100% locally with zero automatic network upload</b> and excludes your file contents. Review it in any text editor before attaching it manually to a GitHub issue.</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Bug Report Tip:</b> Attaching the local diagnostic report along with a minimal sanitized sample file dramatically speeds up root-cause analysis and fixes.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://sessions_portable">Sessions &amp; Portable Mode</a></li>
+<li><a href="topic://tool_integration">External Tool &amp; Explorer Integration</a></li>
+<li><a href="topic://special_viewers">Archives, Executables, Media &amp; Registry</a></li>
+<li><a href="topic://about_licenses">About &amp; Open-Source Licenses</a></li>
+</ul>
+</div>

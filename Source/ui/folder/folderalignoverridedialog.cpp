@@ -1,4 +1,5 @@
 #include "folderalignoverridedialog.h"
+#include "preferencesbus.h"
 #include "i18n.h"
 
 #include <QCheckBox>
@@ -18,6 +19,7 @@ FolderAlignOverrideDialog::FolderAlignOverrideDialog(
 {
     setObjectName(QStringLiteral("folderAlignOverrideDialog"));
     setWindowTitle(i18n::tr("文件夹对齐覆盖规则"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("folder_compare"), QStringLiteral("align_with"));
     resize(740, 460);
 
     auto* root = new QVBoxLayout(this);

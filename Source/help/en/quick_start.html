@@ -1,0 +1,55 @@
+<p class="toc"><b>On This Page:</b> <a href="#types">Supported Compare Types</a> &middot; <a href="#routing">Smart Routing &amp; Entry Points</a> &middot; <a href="#workflow">Core Workflow</a> &middot; <a href="#zero-config">Zero-Config Auto-Tuning</a></p>
+
+<a name="types"></a>
+<h2>Supported Compare Types</h2>
+<p>Compare is a pure local comparison, merge, and synchronization tool for files, folders, and specialized formats. Every comparison runs locally on your machine with zero cloud uploads. The five core workflow families cover everyday and specialized engineering needs:</p>
+<ul>
+<li><b><a href="topic://folder_compare">Folder Compare</a> / <a href="topic://folder_sync">Sync</a> / <a href="topic://folder_merge">3-Way Merge</a>:</b> Recursively compare directory trees by size, timestamp, attributes, or content; filter by size, date, or attributes; flatten directory hierarchies; preview batch renames; delete safely to the Windows Recycle Bin; run mirror or update synchronization (defaulting to safer Update Right); and resolve 3-way folder merges.</li>
+<li><b><a href="topic://text_compare">Text Compare &amp; 3-Way Merge</a> (including <a href="topic://text_merge">3-Way Text Merge</a>):</b> Automatic detection for UTF-8, UTF-16, UTF-32, GB18030, Shift-JIS, Big5, and EUC-KR encodings plus line endings, with syntax highlighting, intra-line character diffs, code folding, in-place editing, one-click diff adoption, and 3-way conflict merging. Also supports read-only comparison of <code>.docx</code>, <code>.pptx</code>, <code>.odt</code>, <code>.rtf</code>, and PDF documents, as well as structured tree views for JSON, YAML, TOML, XML, and INI files.</li>
+<li><b><a href="topic://binary_compare">Binary / Hex Compare</a>:</b> Streaming byte-by-byte comparison engineered for multi-gigabyte images and firmware files with bounded constant memory, visual overview jumping, masked wildcard hex find-and-replace, offset bookmarks, hex editing, and patch export.</li>
+<li><b><a href="topic://table_compare">Table Compare</a>:</b> Direct cross-format comparison across CSV, TSV, JSONL, SQLite database tables, HTML tables, and Excel workbooks (<code>.xlsx</code>, <code>.xlsm</code>, <code>.xls</code>, <code>.ods</code>), featuring automatic delimiter and header detection, key-column row alignment, column-header context menus for per-column rules, numeric and date/time tolerances, and in-place editing with format-preserving save.</li>
+<li><b><a href="topic://image_compare">Image</a> &amp; <a href="topic://special_viewers">Specialized Formats</a>:</b>
+  <ul>
+  <li><b>Image Compare:</b> Side-by-side originals, difference heatmaps, curtain slider, onion-skin blend, pixel XOR, and automatic blink modes, with independent single-side rotation/flip, channel filtering, perceptual tolerance, and EXIF/ICC metadata comparison.</li>
+  <li><b>Archive Compare:</b> Drill-down tree comparison across ZIP, TAR, GZ, ZSTD (<code>.zst</code> / <code>.tar.zst</code>), LZ4, 7z, and RAR archives, with safe write/sync for unencrypted ZIP and TAR archives and in-session password decryption for encrypted ZIP files.</li>
+  <li><b>Executable, Media &amp; Registry Viewers:</b> Compare EXE/DLL version info, PE headers, import/export tables, and offline digital signatures; inspect Audio Media Tags (MP3, FLAC, WAV, MP4, OGG, Opus) and embedded cover art side by side; compare <code>.reg</code> export files or live read-only Windows Registry snapshots (the live registry is never modified).</li>
+  </ul>
+</li>
+</ul>
+
+<a name="routing"></a>
+<h2>Smart Routing &amp; Entry Points</h2>
+<p>You do not need to pick a viewer manually before comparing. Compare provides frictionless entry points that route inputs automatically to the right session type:</p>
+<ul>
+<li><b>Home Drop Zone Smart Routing:</b> Drag and drop any two files or folders onto the Home drop zone. Compare inspects extensions and file headers according to <b>Settings &rarr; Format &amp; Archive Rules</b> (see <a href="topic://global_settings">Global Settings</a>) and opens the matching Folder, Text, Table, Image, Binary, Archive, Executable, Media, or Registry session automatically.</li>
+<li><b>Windows Explorer &amp; CLI Launch:</b> Passing two paths from the Windows Explorer context menu (including Windows 11 top-level menu integration; see <a href="topic://tool_integration">Tool Integration</a>) or from the command line (see <a href="topic://cli_scripting">CLI &amp; Scripting</a>) uses the same <b>Settings &rarr; Format &amp; Archive Rules</b> routing engine.</li>
+<li><b>Home Cards &amp; Quick Creation Shortcuts:</b> Click any workflow card on the Home tab or press a dedicated shortcut such as <code>Ctrl+Shift+D</code> (Folder), <code>Ctrl+Shift+T</code> (Text), or <code>Ctrl+Shift+B</code> (Table) to start an empty session immediately.</li>
+<li><b>Clipboard Compare:</b> Click the <b>Clipboard Compare</b> button on the Home tab (or press <code>Ctrl+Shift+C</code>) to paste and compare two snippets of code, JSON, or logs directly without creating temporary files.</li>
+</ul>
+
+<a name="workflow"></a>
+<h2>Core Workflow</h2>
+<ol>
+<li><b>Select Targets:</b> Pick a workflow card on Home, drop two files or folders onto the window, or click <b>Clipboard Compare</b>. Path inputs automatically strip surrounding quotes pasted from Windows Explorer; press <code>Ctrl+L</code> anytime to focus the path bar.</li>
+<li><b>Run or Cancel Comparison:</b> Press <code>F5</code> to start or re-run the comparison (<code>Ctrl+R</code> also triggers a quick refresh). While scanning large directory trees or huge binaries, press <code>Esc</code> at any time to cancel cleanly without blocking the UI.</li>
+<li><b>Navigate Differences:</b> Press <code>F7</code> / <code>F8</code> to jump to the previous or next difference or conflict without hunting along scrollbars. See <a href="topic://status_legend">Status Icons &amp; Color Legend</a> to decode every color badge and icon state.</li>
+<li><b>Adopt, Save &amp; Export Reports:</b> Use the gutter buttons or <code>Ctrl+Alt+Right</code> / <code>Ctrl+Alt+Left</code> to copy differences across panes, press <code>Ctrl+S</code> to save edits (preserving original encoding and line endings), and press <code>Ctrl+P</code> for Print Preview or PDF export.</li>
+<li><b>Command Palette &amp; Context-Sensitive Help:</b> Press <code>Ctrl+K</code> from any view to open the <b>Command Palette</b> for instant fuzzy access to actions, themes, and saved sessions. Press <code>F1</code> to open the standalone offline Help Center jumped directly to the chapter for your active workflow, so you can read and work side by side.</li>
+</ol>
+
+<a name="zero-config"></a>
+<h2>Zero-Config Auto-Tuning</h2>
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Out-of-the-Box Auto-Adaptation:</b> Comparison rules, I/O buffers, and large-file pagination strategies adapt automatically to your hardware and input size&mdash;large text files transparently switch to low-memory paged mode, multi-gigabyte binaries stream with constant memory, and huge images tile accurately while keeping previews responsive. There are no low-level engine knobs to tune by hand. Whenever you customize rules for a session (such as whitespace handling, key columns, or timestamp tolerances), check <b>Also update default</b> at the bottom of the rules dialog to save your preference as the new default for future sessions of that workflow.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://workspace_tabs">Tabs, Split View &amp; Child Navigation</a></li>
+<li><a href="topic://sessions_portable">Sessions, Default Templates &amp; Portable Mode</a></li>
+<li><a href="topic://shortcuts_menu">Shortcuts, Command Palette &amp; Classic Menu Bar</a></li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a></li>
+<li><a href="topic://session_rules">Session Rules &amp; Format Options</a></li>
+</ul>
+</div>

@@ -1,0 +1,53 @@
+<p class="toc"><b>On This Page:</b> <a href="#session-workspace">Single Sessions &amp; Full Workspaces</a> &middot; <a href="#home-rail">Home Session Rail &amp; Recovery</a> &middot; <a href="#default-templates">Session Default Templates</a> &middot; <a href="#portable">Zero-Registry Portable Mode</a></p>
+
+<a name="session-workspace"></a>
+<h2>Single Sessions &amp; Full Workspaces</h2>
+<p>If you regularly compare the same release directories, configuration sets, or multi-repo layouts, save them once and reopen them in a single click or keystroke:</p>
+<table>
+<tr><th width="22%">Scope</th><th width="20%">Extension</th><th width="24%">Save / Load Shortcuts</th><th>What Is Saved</th></tr>
+<tr><td><b>Single Session</b></td><td><code>.bfcsession</code></td><td><code>Ctrl+S</code> / <code>Ctrl+O</code></td><td>Left, right (and optional base) paths, workflow type, file filters, comparison rules, and view options for one tab. Ideal for recurring folder syncs or release audits.</td></tr>
+<tr><td><b>Full Workspace</b></td><td><code>.bfcworkspace</code></td><td><code>Ctrl+Alt+S</code> / <code>Ctrl+Alt+O</code></td><td>All open tabs in the window, split-view arrangement, and each tab's paths and rules. Ideal for multi-module review setups you want to restore as a unit.</td></tr>
+</table>
+<p>Note: When an active Text, Table, or Binary tab has unsaved file edits, <code>Ctrl+S</code> saves the edited document first. You can still save the tab's session parameters anytime via the Session menu or Command Palette (<code>Ctrl+K</code>).</p>
+
+<a name="home-rail"></a>
+<h2>Home Session Rail &amp; Recovery</h2>
+<p>The <b>Session Rail</b> on the left side of the Home tab keeps your frequently used comparisons organized and immediately accessible:</p>
+<ul>
+<li><b>Organize, Pin, Lock &amp; Rename:</b> Group saved sessions into custom folders by project or task, rename entries inline, <b>Pin</b> daily sessions to the top for instant access, and <b>Lock</b> critical baseline sessions so accidental path or rule edits cannot overwrite their saved definition.</li>
+<li><b>Auto-Saved Last Session:</b> Compare automatically tracks your most recent active session on exit so you can resume right where you left off without manually saving every ad-hoc comparison.</li>
+<li><b>Lossless Crash &amp; Language-Restart Recovery:</b> If the application recovers from an unexpected termination, or reloads after you switch the UI language (English / Simplified Chinese), Compare preserves and restores your open tabs and session context seamlessly.</li>
+</ul>
+
+<a name="default-templates"></a>
+<h2>Session Default Templates</h2>
+<p>Per-session rule tweaks stay isolated to the active tab unless you explicitly promote them as your workflow default:</p>
+<ol>
+<li><b>Promote from any Session Rules Dialog:</b> In the footer of any <code>SessionRulesDialog</code>, check <b>Also update default</b> before clicking OK. Your adjustments apply immediately to the current session and become the default template for all newly opened sessions of that workflow type.</li>
+<li><b>Promote from the Session Menu:</b> After tuning toolbar filters, key columns, or view rules interactively, choose <b>Set Current Rules as Default</b> in the session menu to capture the current configuration as the workflow default.</li>
+<li><b>Inspect &amp; Reset Templates Centrally:</b> Open <b>Settings &rarr; Startup &amp; Routing &rarr; Session Default Templates</b> to inspect which workflows (Folder, Text, Table, Binary, Image, Archive, Executable, Media, Registry, etc.) currently carry customized defaults and reset individual workflows&mdash;or all workflows&mdash;back to factory defaults.</li>
+</ol>
+
+<a name="portable"></a>
+<h2>Zero-Registry Portable Mode</h2>
+<p>Compare ships with true <b>Zero-Registry Portable Mode</b> for USB drives, air-gapped workstations, locked-down corporate machines, and self-contained toolkits:</p>
+<ul>
+<li><b>How to Enable:</b> Place an empty file named <code>portable.flag</code> (or a <code>Compare.ini</code> file) in the same directory as <code>Compare.exe</code>. The official <code>Portable_x64.zip</code> distribution already includes this flag out of the box&mdash;simply extract and run.</li>
+<li><b>Self-Contained Storage with Zero Registry Writes:</b> In Portable Mode, all preferences, UI language choice, custom shortcuts, window geometry, session default templates, and saved sessions are stored inside <code>Compare.ini</code> in the program folder with <b>zero writes to Windows <code>HKCU</code> registry keys</b> and no leftover files in user profile directories.</li>
+<li><b>Inspect Mode &amp; Open Config Folder:</b> Visit <b>Settings &rarr; Tool Integration &rarr; Runtime &amp; Storage Mode</b> to verify whether Compare is running in Portable Mode or Standard Installed Mode, view the exact active configuration path, and open the configuration folder directly for backup or migration.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Directory Write Permissions:</b> Avoid placing a portable installation inside write-protected locations such as <code>C:\Program Files\</code>, where standard users cannot write to <code>Compare.ini</code>. Extract <code>Portable_x64.zip</code> to a user-writable folder (for example <code>D:\Tools\Compare\</code>) or removable media instead.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://quick_start">Quick Start</a></li>
+<li><a href="topic://workspace_tabs">Tabs, Split View &amp; Child Navigation</a></li>
+<li><a href="topic://session_rules">Session Rules &amp; Format Options</a></li>
+<li><a href="topic://global_settings">Global Settings</a></li>
+<li><a href="topic://tool_integration">Tool Integration</a></li>
+</ul>
+</div>

@@ -1,0 +1,124 @@
+<p class="toc"><b>本页目录：</b> <a href="#compare_com">Compare.com 控制台转发器与 PATH</a> · <a href="#cli_modes">无界面命令行模式</a> · <a href="#exit_codes">标准退出码约定</a> · <a href="#batch_stdin">高速批处理管道协议（--cli-batch-stdin）</a> · <a href="#script_engine">脚本引擎（@script.txt）</a></p>
+
+<p>Compare 对比大师提供完整的无界面命令行（CLI）、高速 JSONL 批处理管道与批处理脚本引擎，可直接集成至 CI/CD 流水线、Windows 任务计划程序、构建校验脚本与自动化测试中。</p>
+
+<a name="compare_com"></a>
+<h2>Compare.com 控制台转发器与 PATH</h2>
+<p>在 Windows 上，直接运行 GUI 可执行文件（<code>Compare.exe</code>）会被系统立即与终端脱钩，导致 PowerShell / CMD 无法捕获标准输出或等待真实退出码。为此，安装目录中同时提供了一个极轻量的纯 Win32 控制台转发器 <code>Compare.com</code>。</p>
+<ul>
+<li><b>自动优先命中：</b>Windows 默认的 <code>PATHEXT</code> 环境变量中 <code>.COM</code> 优先级高于 <code>.EXE</code>。因此只要您在 PowerShell、CMD 或 Git Bash 中输入不带后缀的 <code>Compare</code>，系统会自动调用 <code>Compare.com</code>。</li>
+<li><b>无界面 CLI 同步输出：</b>执行 <code>Compare --help</code>、<code>Compare --version</code> 或任意无界面对比/脚本模式时，<code>Compare.com</code> 会同步透传 UTF-8 标准输出（stdout）与错误输出（stderr），完整支持 <code>Ctrl+C</code> 优雅中断，并向调用方返回真实退出码。</li>
+<li><b>图形界面智能放行与阻塞：</b>执行 <code>Compare left.txt right.txt</code> 启动图形界面时，终端会被立即释放，不阻塞后续命令；而执行 <code>Compare --wait left.txt right.txt</code> 或 <code>Compare --merge left right base out</code> 时，终端会自动阻塞直到用户关闭对应窗口，再将真实退出码传回外部工具（如 Git / TortoiseGit）。</li>
+<li><b>快捷唤醒配置：</b>安装向导提供可选的<b>“将安装目录加入当前用户 PATH”</b>，并会自动注册 Windows <code>App Paths</code>——按下 <code>Win+R</code> 输入 <code>Compare</code> 即可随处启动。</li>
+</ul>
+
+<a name="cli_modes"></a>
+<h2>无界面命令行模式</h2>
+<p>在终端运行 <code>Compare --help</code>（或 <code>-h</code> / <code>/?</code>）可查看全部选项，运行 <code>Compare --version</code>（或 <code>-v</code>）可查看版本号与构建时间戳。下表列出所有无界面对比、合并与报告模式：</p>
+
+<table>
+<tr><th width="28%">命令行模式开关</th><th width="72%">功能说明与常用参数</th></tr>
+<tr><td><code>--auto-compare &lt;左&gt; &lt;右&gt;</code></td><td>自动识别输入类型（文件夹、文本、表格、二进制、图像、归档、程序、媒体、注册表）并执行无界面比对。</td></tr>
+<tr><td><code>--folder-compare &lt;左&gt; &lt;右&gt;</code></td><td>目录比对。支持 <code>--size-only</code>、<code>--compare-modified-time</code>、<code>--modified-time-tolerance-seconds</code>、<code>--compare-rules</code>、<code>--compare-versions</code>、<code>--compare-attributes</code>、<code>--compare-symlinks</code>、<code>--include</code> / <code>--exclude</code> 及大小/日期/属性过滤器。</td></tr>
+<tr><td><code>--folder-sync &lt;左&gt; &lt;右&gt;</code></td><td>无界面文件夹同步。支持 <code>--sync-mode</code>（如 <code>update-right</code>、<code>mirror-right</code>、<code>update-both</code>）、<code>--detect-renames</code>、<code>--skip-conflicts</code>、<code>--sync-state</code> 与 <code>--dry-run</code> 预演。</td></tr>
+<tr><td><code>--folder-merge &lt;左&gt; &lt;右&gt; &lt;基准&gt;</code></td><td>无界面三方文件夹合并。支持 <code>--merge-output &lt;目录&gt;</code>、<code>--conflict-policy</code> 与 <code>--dry-run</code>。</td></tr>
+<tr><td><code>--text-compare &lt;左&gt; &lt;右&gt;</code></td><td>文本比对。支持编码/换行、忽略大小写/空白/注释及 <code>--structured auto|json|yaml|toml|xml|ini</code> 语义比对。</td></tr>
+<tr><td><code>--text-merge &lt;基准&gt; &lt;左&gt; &lt;右&gt;</code></td><td>无界面三方文本合并。配合 <code>--merge-output &lt;输出文件&gt;</code> 写出结果；支持 <code>--structured auto|json|yaml|toml|xml|ini</code> 树级结构化自动合并。</td></tr>
+<tr><td><code>--table-compare &lt;左&gt; &lt;右&gt;</code></td><td>跨格式表格比对（CSV/TSV/JSONL/Excel/SQLite/HTML），支持工作表选择、合并单元格模式与公式模式选项。</td></tr>
+<tr><td><code>--binary-compare &lt;左&gt; &lt;右&gt;</code></td><td>流式逐字节二进制比对，恒定低内存支持百 GB 级超大文件。</td></tr>
+<tr><td><code>--image-compare &lt;左&gt; &lt;右&gt;</code></td><td>像素级图像比对，支持 <code>--image-tolerance</code>、<code>--image-channel</code>、<code>--image-perceptual</code>、<code>--ignore-alpha</code> 及 <code>--difference-image &lt;路径&gt;</code> 输出差异图。</td></tr>
+<tr><td><code>--archive-compare &lt;左&gt; &lt;右&gt;</code></td><td>压缩包跨格式比对，支持 <code>--archive-password</code> / <code>--archive-left-password</code> / <code>--archive-right-password</code> 加密包口令与 <code>--archive-timestamp</code>。</td></tr>
+<tr><td><code>--executable-compare &lt;左&gt; &lt;右&gt;</code></td><td>PE 可执行文件（EXE/DLL）头部、版本资源、导入/导出表与离线证书比对。</td></tr>
+<tr><td><code>--media-compare &lt;左&gt; &lt;右&gt;</code></td><td>音视频文件元数据标签与内嵌封面比对。</td></tr>
+<tr><td><code>--registry-compare &lt;左&gt; &lt;右&gt;</code></td><td><code>.reg</code> 文件与只读注册表快照差异比对。</td></tr>
+<tr><td><code>--report &lt;路径&gt;</code></td><td>配合上述模式输出结构化报告（按扩展名自动识别 <code>.html</code>、<code>.json</code>、<code>.csv</code>、<code>.txt</code> 等格式）。</td></tr>
+<tr><td><code>-h</code> / <code>--help</code> / <code>/?</code></td><td>打印完整命令行帮助并退出（返回码 <code>0</code>）。</td></tr>
+<tr><td><code>-v</code> / <code>--version</code></td><td>输出软件版本与构建号并退出（返回码 <code>0</code>）。</td></tr>
+</table>
+
+<p>常用命令行示例：</p>
+<pre><code>Compare --text-compare --structured auto staging.json prod.json --report diff.html
+Compare --text-merge --structured auto base.yaml local.yaml remote.yaml --merge-output merged.yaml
+Compare --folder-compare --include "*.cpp;*.h" --exclude "build/;*.obj" D:\v1 D:\v2 --report folder_diff.json</code></pre>
+
+<a name="exit_codes"></a>
+<h2>标准退出码约定</h2>
+<p>所有无界面模式、脚本引擎与批处理响应均严格遵守统一的退出码语义，便于在 CI/CD 与 PowerShell 中编写条件分支：</p>
+<table>
+<tr><th width="16%">退出码</th><th width="26%">语义</th><th>说明</th></tr>
+<tr><td><code>0</code></td><td><b>相同 / 成功</b></td><td>比对完全一致、无冲突合并成功、同步顺利完成，或帮助/版本查询正常结束。</td></tr>
+<tr><td><code>1</code></td><td><b>存在差异或冲突</b></td><td>发现文件/目录差异，或在三方合并中存在未解决冲突（属于正常检测结果，并非程序异常）。</td></tr>
+<tr><td><code>2</code></td><td><b>参数或运行错误</b></td><td>命令行参数非法、文件不存在、无权读写或目标文件损坏导致无法完成任务。</td></tr>
+<tr><td><code>3</code></td><td><b>用户取消</b></td><td>用户在终端按下 <code>Ctrl+C</code> 或在交互窗口主动取消任务。</td></tr>
+</table>
+
+<a name="batch_stdin"></a>
+<h2>高速批处理管道协议（--cli-batch-stdin）</h2>
+<p>当需要在脚本或 CI 中连续比对成百上千组文件时，逐次冷启动进程会带来显著的进程创建开销。启动单个常驻的 <code>Compare --cli-batch-stdin</code> 进程，通过标准输入（UTF-8 NDJSON，每行一条 JSON，单行 ≤ 1 MiB，空行自动忽略）连续投递任务即可实现零重启高速批处理：</p>
+
+<h3>输入格式（stdin，支持数组或对象两种格式）</h3>
+<pre><code>["--text-compare", "a.txt", "b.txt"]
+{"id": "job-1", "args": ["--auto-compare", "dirA", "dirB"]}
+{"id": "job-2", "args": ["--binary-compare", "fw_v1.bin", "fw_v2.bin"]}</code></pre>
+
+<h3>输出格式（stdout，逐行输出紧凑 JSON）</h3>
+<pre><code>{"exitCode":1,"stdout":"...","stderr":""}
+{"exitCode":0,"stdout":"...","stderr":"","id":"job-1"}
+{"exitCode":0,"stdout":"...","stderr":"","id":"job-2"}</code></pre>
+
+<ul>
+<li>每条结果的 <code>exitCode</code> 与上述标准退出码完全一致（<code>0</code>/<code>1</code>/<code>2</code>/<code>3</code>）。</li>
+<li>禁止在批处理内部嵌套调用 <code>--cli-batch-stdin</code>；当调用方关闭 stdin 流后，常驻进程会安全收尾并返回 <code>0</code>。</li>
+</ul>
+
+<a name="script_engine"></a>
+<h2>脚本引擎（@script.txt）</h2>
+<p>对于需要串联“设置规则 → 加载目录 → 同步 → 生成多份报告”的定时运维任务，可编写纯文本脚本并通过 <code>Compare @nightly_sync.txt</code> 或 <code>Compare --script nightly_sync.txt</code> 执行。</p>
+<ul>
+<li><b>变量注入：</b>支持 <code>--var name=value</code> 传入命名变量，脚本中可用 <code>%name%</code> 或 <code>${name}</code> 引用；同时支持位置参数 <code>%1</code>…<code>%9</code> 与内置日期占位符。</li>
+<li><b>安全预演：</b>附带 <code>--dry-run</code> 参数运行脚本时，所有同步、合并与报告写入指令只记录演练日志，绝不改动磁盘文件。</li>
+<li><b>支持的全部核心指令：</b><code>option</code>、<code>criteria</code>、<code>filter</code>、<code>load</code>、<code>sync</code>、<code>folder-merge</code>、<code>folder-report</code>、<code>text-report</code>、<code>table-report</code>、<code>hex-report</code>、<code>picture-report</code>、<code>compare</code>、<code>set</code>、<code>log</code>、<code>if-diff</code>、<code>if-equal</code>。</li>
+</ul>
+
+<h3>完整可复制示例：<code>nightly_sync.txt</code></h3>
+<pre><code># 夜间源码目录同步与差异报告脚本
+log "D:\Logs\nightly_sync.log"
+option stop-on-error yes
+
+# 按内容、程序版本与属性比对，时间容差 2 秒
+criteria binary versions attributes tolerance:2
+
+# 仅包含 C/C++ 源码，排除构建目录与中间产物
+filter "*.cpp;*.h;-build/;-*.obj"
+
+# 加载左右目录（路径由 --var 注入）
+load "%LEFT%" "%RIGHT%"
+
+# 将左侧新增与较新文件更新至右侧，自动检测重命名并输出同步报告
+sync update-right detect-renames report:"sync.html"
+
+# 额外导出仅含差异项的目录对比报告
+folder-report layout:html only-diffs output-to:"diff.html"
+
+# 可按需追加专项报告或独立比对指令：
+# folder-merge "%LEFT%" "%RIGHT%" "%BASE%" output:"D:\Merged" conflict:keep-both report:"merge.html"
+# text-report layout:html output-to:"config_diff.html" "D:\v1\app.json" "D:\v2\app.json"
+# table-report layout:html output-to:"table_diff.html" "D:\v1\data.csv" "D:\v2\data.csv"
+# hex-report layout:html output-to:"bin_diff.html" "D:\v1\app.bin" "D:\v2\app.bin"
+# picture-report layout:html output-to:"img_diff.html" "D:\v1\ui.png" "D:\v2\ui.png"
+# compare text "D:\v1\README.md" "D:\v2\README.md"</code></pre>
+
+<p>在 PowerShell 中先预演再正式执行：</p>
+<pre><code>Compare @nightly_sync.txt --var LEFT="D:\Repo\Release" --var RIGHT="E:\Mirror\Release" --dry-run
+Compare @nightly_sync.txt --var LEFT="D:\Repo\Release" --var RIGHT="E:\Mirror\Release"</code></pre>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://tool_integration">外部工具与右键集成</a></li>
+<li><a href="topic://cookbook_filters">过滤器、正则与规则预设配方</a></li>
+<li><a href="topic://folder_sync">文件夹同步</a></li>
+<li><a href="topic://folder_merge">三方文件夹合并</a></li>
+<li><a href="topic://shortcuts_menu">快捷键与命令面板</a></li>
+</ul>
+</div>

@@ -1,6 +1,11 @@
 #include "preferencesbus.h"
 #include "apptheme.h"
 
+#include <QDialog>
+#include <QKeySequence>
+#include <QShortcut>
+#include <QWidget>
+
 PreferencesBus& PreferencesBus::instance()
 {
     static PreferencesBus bus;
@@ -55,4 +60,32 @@ void PreferencesBus::notifyAllChanged()
     emit fontChanged(apptheme::monoFont());
     emit shortcutsChanged();
     emit preferencesChanged();
+}
+
+void PreferencesBus::requestHelp(const QString& topicId, const QString& anchor)
+{
+    emit helpRequested(topicId, anchor);
+}
+
+void PreferencesBus::bindHelpShortcut(QWidget* target,
+                                      const QString& topicId,
+                                      const QString& anchor)
+{
+    bindHelpShortcut(target, [topicId, anchor]() {
+        return qMakePair(topicId, anchor);
+    });
+}
+
+void PreferencesBus::bindHelpShortcut(QWidget* target,
+                                      std::function<QPair<QString, QString>()> resolver)
+{
+    if (!target || !resolver) {
+        return;
+    }
+    auto* shortcut = new QShortcut(QKeySequence(QKeySequence::HelpContents), target);
+    shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    QObject::connect(shortcut, &QShortcut::activated, target, [resolver = std::move(resolver)]() {
+        const QPair<QString, QString> dest = resolver();
+        PreferencesBus::instance().requestHelp(dest.first, dest.second);
+    });
 }

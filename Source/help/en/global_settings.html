@@ -1,0 +1,87 @@
+<p class="toc">
+<b>Contents:</b>
+<a href="#settings_appearance">Appearance &amp; Theme</a> &middot;
+<a href="#settings_font">Compare Font &amp; Viewport</a> &middot;
+<a href="#settings_startup">Startup &amp; Routing</a> &middot;
+<a href="#settings_formats">Format &amp; Archive Rules</a> &middot;
+<a href="#settings_shortcuts">Shortcuts</a> &middot;
+<a href="#settings_integration">Tool Integration</a>
+</p>
+
+<p>Open <b>Settings</b> from the title bar gear button, the classic menu bar (<b>Tools &rarr; Settings</b>), or the Command Palette (<code>Ctrl+K</code>). Global preferences are organized into 6 tabs and persist automatically (stored alongside the executable in Portable Mode).</p>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Tab-Aware Help:</b> Press <code>F1</code> on any tab inside the Settings dialog to open this offline Help Center directly at the matching section below.
+</td></tr></table>
+
+<a name="settings_appearance"></a>
+<h2>1. Appearance &amp; Theme</h2>
+<p>Controls the application theme, accent color, display language, motion feedback, menu bar layout, and custom diff palette:</p>
+<ul>
+<li><b>Theme Mode:</b> Choose <b>Follow Windows System</b>, <b>Light</b>, or <b>Dark</b>. Switching themes repaints every open view immediately without restarting.</li>
+<li><b>Accent Color:</b> Choose <b>Brand Blue</b> or <b>Follow Windows 11 System Accent</b> for selections, focus rings, and active highlights.</li>
+<li><b>UI Language:</b> Choose <b>Follow System (Auto)</b>, <b>Simplified Chinese</b>, or <b>English</b>. Changing the language offers a <b>1-click lossless auto-restart</b> that preserves all open tabs and session context and restores the workspace in <code>&lt;0.3s</code>.</li>
+<li><b>Smooth Scrolling &amp; Diff Jump Animation:</b> Enables smooth visual transitions when scrolling or jumping between differences with <code>F7</code> / <code>F8</code>; disable if you prefer instant jumps.</li>
+<li><b>Show Classic Menu Bar:</b> Displays the traditional <b>Session / File / Edit / View</b> menu bar with <code>Alt+S</code>, <code>Alt+F</code>, <code>Alt+E</code>, and <code>Alt+V</code> keyboard mnemonics (see <a href="topic://shortcuts_menu">Shortcuts &amp; Classic Menu Bar</a>).</li>
+<li><b>Diff Color Palette:</b> Customize all <b>7 semantic diff color roles</b> (Equal, Different, Left Only / Left Newer, Right Only / Right Newer, Conflict, Unimportant / Minor Diff, and Moved Block). Light Mode and Dark Mode save independent color sets so customizing one never degrades contrast in the other, with a <b>Reset to Default</b> button. Changes immediately reflect in every comparison view and on the <a href="topic://status_legend">Status Icons &amp; Color Legend</a> page.</li>
+</ul>
+
+<a name="settings_font"></a>
+<h2>2. Compare Font &amp; Viewport</h2>
+<p>Sets the monospace typography used across Text Compare, 3-Way Text Merge, Table cells, and Binary Hex matrices:</p>
+<ul>
+<li><b>Monospace Font Family:</b> Defaults to <b>Auto (Cascadia Mono preferred)</b> for crisp glyph legibility, or pick any monospace font installed on your system.</li>
+<li><b>Font Size Slider (<code>8&ndash;24 pt</code>):</b> Adjusts the base editor font size for comfortable reading at any display DPI.</li>
+<li><b>Live Code &amp; Hex Preview:</b> Displays an interactive preview of syntax-aligned code and hex bytes as you adjust font family and size before applying.</li>
+</ul>
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Quick Zoom Tip:</b> You can temporarily zoom any text or binary view using <code>Ctrl+Wheel</code> and press <code>Ctrl+0</code> to return to the global font size configured here.
+</td></tr></table>
+
+<a name="settings_startup"></a>
+<h2>3. Startup &amp; Routing</h2>
+<p>Configures what opens at launch, how external launch requests are routed, and which workflows have customized default templates:</p>
+<ul>
+<li><b>Default Startup Page:</b> Choose whether Compare opens on <b>Home</b>, <b>Binary Compare</b>, <b>Text Compare</b>, or <b>Folder Compare</b>.</li>
+<li><b>Single-Instance Tab Reuse:</b> When enabled, comparisons triggered from Windows Explorer or shortcuts open as a new tab inside the existing main window instead of spawning separate windows (you can still open a separate window anytime with <code>Ctrl+N</code>).</li>
+<li><b>Workflow Session Default Templates Table:</b> Lists every workflow where you chose <b>Also Update Default</b> in <a href="topic://session_rules#apply_scope">Session Rules</a>. Inspect active overrides at a glance, <b>Reset</b> an individual workflow, or click <b>Clear All</b> to restore all factory defaults.</li>
+</ul>
+
+<a name="settings_formats"></a>
+<h2>4. Format &amp; Archive Rules</h2>
+<p>Maintains the single-source routing table that maps file extensions to comparison engines across both GUI and CLI workflows:</p>
+<ul>
+<li><b>Enable / Disable &amp; Custom Wildcard Masks:</b> Toggle any format rule on or off and edit space- or semicolon-separated wildcard extension masks (such as <code>*.csv; *.tsv; *.txt</code>).</li>
+<li><b>Priority &amp; Target View:</b> View rule matching priority and the target workflow (Text, Table, Image, Archive, Executable, Media, Registry, or Binary) so custom project extensions route to the right engine automatically.</li>
+<li><b>Unified GUI + CLI Routing:</b> Every change here powers both <b>drag-and-drop / Windows Explorer context-menu routing</b> and CLI <code>--auto-compare</code> (see <a href="topic://cli_scripting">CLI Automation &amp; Scripting</a>).</li>
+</ul>
+
+<a name="settings_shortcuts"></a>
+<h2>5. Shortcuts</h2>
+<p>Interactive key-sequence editor covering all <b>39</b> global and workflow keyboard shortcuts:</p>
+<ul>
+<li><b>Interactive Capture:</b> Click any command and press your desired key combination directly&mdash;no manual key-name syntax required.</li>
+<li><b>Automatic Conflict Detection:</b> Immediately detects and alerts you if a chosen shortcut collides with another action.</li>
+<li><b>Reset to Default:</b> Restores all 39 shortcuts to their default bindings in one click. See <a href="topic://shortcuts_menu">Shortcuts &amp; Classic Menu Bar</a> for the complete reference table.</li>
+</ul>
+
+<a name="settings_integration"></a>
+<h2>6. Tool Integration</h2>
+<p>Connects Compare to Windows Explorer, Git, and external developer tools, and manages portable configuration backup:</p>
+<ul>
+<li><b>Runtime &amp; Storage Mode Card:</b> Shows whether Compare is running in <b>Standard</b> mode or <b>Portable Mode</b> (activated by placing a <code>portable.flag</code> file next to the executable) and includes a 1-click <b>Open Config Folder</b> button (see <a href="topic://sessions_portable">Sessions &amp; Portable Mode</a>).</li>
+<li><b>Git One-Click Integration:</b> Registers Compare as your Git <code>difftool</code> and <code>mergetool</code> in one click, with dedicated <b>Remove</b> and <b>Refresh</b> buttons.</li>
+<li><b>Windows Explorer Context Menu:</b> Install either the <b>Classic Context Menu</b> or the <b>Windows 11 Top-Level Sparse MSIX Menu</b>, or cleanly <b>Remove</b> the menu integration at any time.</li>
+<li><b>Copyable Developer Tool Snippets:</b> Ready-to-copy integration commands and configuration snippets for <b>Git</b>, <b>TortoiseGit</b>, <b>SVN</b>, and <b>VS Code</b> (detailed setup guides in <a href="topic://tool_integration">External Tool Integration</a>).</li>
+<li><b>Config Bundle Export / Import (<code>.json</code>):</b> Export your theme palette, font settings, format rules, shortcuts, and workflow defaults to a single <code>.json</code> file and import it on another machine in seconds.</li>
+</ul>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://session_rules">Session Rules Reference</a> &mdash; Per-workflow rule dialogs and default template saving</li>
+<li><a href="topic://status_legend">Status Icons &amp; Color Legend</a> &mdash; Live preview of your active theme and diff color palette</li>
+<li><a href="topic://sessions_portable">Sessions &amp; Portable Mode</a> &mdash; Managing saved sessions and <code>portable.flag</code></li>
+<li><a href="topic://tool_integration">External Tool Integration</a> &mdash; Step-by-step Git, TortoiseGit, SVN, and VS Code setup</li>
+</ul>
+</div>

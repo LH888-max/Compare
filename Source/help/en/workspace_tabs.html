@@ -1,0 +1,60 @@
+<p class="toc"><b>On This Page:</b> <a href="#tabs">Multi-Tab Bar &amp; Window Tear-Off</a> &middot; <a href="#close-guard">Silent Close &amp; Unsaved Protection</a> &middot; <a href="#split">Side-by-Side Split View</a> &middot; <a href="#child-nav">Folder Sub-Session Navigation</a></p>
+
+<a name="tabs"></a>
+<h2>Multi-Tab Bar &amp; Window Tear-Off</h2>
+<p>Compare provides a browser-style multi-tab workspace so you can keep Folder, Text, Table, Binary, and Image comparisons open together in one window, or detach any tab into its own top-level window for multi-monitor reviews.</p>
+<table>
+<tr><th width="34%">Action / Shortcut</th><th>Behavior</th></tr>
+<tr><td><code>Ctrl+T</code></td><td>Open a new Home tab to launch another comparison or pick a saved session.</td></tr>
+<tr><td><code>Ctrl+W</code> or <b>Middle-Click Tab</b></td><td>Close the active tab (or the tab under the mouse pointer).</td></tr>
+<tr><td><code>Ctrl+Tab</code> / <code>Ctrl+Shift+Tab</code></td><td>Cycle forward or backward through open tabs in the current window.</td></tr>
+<tr><td><b>Drag Tab Vertically Outside Tab Bar</b></td><td>Tear off any comparison tab into a brand-new independent window without losing comparison state, filters, or scroll position.</td></tr>
+<tr><td><code>Ctrl+N</code></td><td>Open a new independent window for parallel tasks across monitors.</td></tr>
+</table>
+<p>When working with deep directory paths, tab titles and path breadcrumbs apply middle ellipsis so the drive letter and final file name always remain visible; hover any tab to inspect the full left and right paths.</p>
+
+<a name="close-guard"></a>
+<h2>Silent Close &amp; Unsaved Protection</h2>
+<p>Tab and window closing balances zero-friction review speed with strict protection against accidental data loss:</p>
+<ul>
+<li><b>Unmodified temporary / read-only tabs close silently:</b> Read-only viewers and unmodified temporary comparison tabs close immediately via <code>Ctrl+W</code>, middle-click, or window close without interrupting you with redundant confirmation dialogs.</li>
+<li><b>Modified unsaved tabs always prompt:</b> If a Text, Table, Binary, or 3-Way Merge pane contains unsaved edits, Compare blocks closing with a clear confirmation dialog offering Save or Discard, defaulting focus to Cancel so accidental keystrokes cannot discard your work.</li>
+</ul>
+
+<a name="split"></a>
+<h2>Side-by-Side Split View</h2>
+<p>When you want to inspect two active comparison sessions simultaneously inside a single window&mdash;for example, keeping a Folder Compare tree visible on the left while examining a Text Compare or Table Compare on the right&mdash;enable <b>Split View</b>:</p>
+<ul>
+<li><b>Opening Split View:</b> With at least two session tabs open, right-click a tab and choose <b>View in Right Split</b> (or toggle Split View from the Command Palette <code>Ctrl+K</code> or View menu) to dock that session into the right pane alongside the main left pane.</li>
+<li><b>Split Header Controls:</b> The right split header provides one-click buttons to promote the right session into the left main view or close the split layout (closing the split keeps the session tab open in the tab bar).</li>
+<li><b>Isolated Per-Pane Focus &amp; Shortcuts:</b> Scrolling, Find (<code>Ctrl+F</code>), Diff Navigation (<code>F7</code> / <code>F8</code>), and the <code>Esc</code> cancellation chain are strictly scoped to the currently focused split pane and never leak into the other pane.</li>
+<li><b>Focused Pane Printing:</b> Pressing <code>Ctrl+P</code> while Split View is active prints or exports PDF for whichever split pane currently has keyboard focus. Click either pane to switch the print target.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Responsive Narrow-Pane Toolbars:</b> When Split View or a smaller window narrows a comparison pane, secondary toolbar actions fold gracefully into an overflow menu so primary comparison and navigation buttons remain legible and unobstructed.
+</td></tr></table>
+
+<a name="child-nav"></a>
+<h2>Folder Sub-Session Navigation</h2>
+<p>Double-clicking any file pair inside <a href="topic://folder_compare">Folder Compare</a> opens that pair in a dedicated child tab (Text, Table, Binary, Image, or specialized viewer) linked back to the parent directory comparison. Using child-session navigation shortcuts, you can step through every differing file in the folder entirely from the keyboard:</p>
+<table>
+<tr><th width="26%">Shortcut</th><th width="32%">Command</th><th>Workflow Purpose</th></tr>
+<tr><td><code>Ctrl+M</code></td><td>Next Diff File</td><td>Load the next differing file pair from the parent Folder Compare directly in the current child tab.</td></tr>
+<tr><td><code>Ctrl+Alt+M</code></td><td>Previous Diff File</td><td>Step back to the previous differing file pair to double-check a change.</td></tr>
+<tr><td><code>Alt+Up</code></td><td>Parent Folder</td><td>Jump immediately back to the parent Folder Compare tab with the corresponding item highlighted.</td></tr>
+<tr><td><code>Alt+Shift+R</code></td><td>Copy to Right &amp; Next Diff File</td><td>Accept the left file, copy it to the right folder, and advance immediately to the next differing file.</td></tr>
+<tr><td><code>Alt+Shift+L</code></td><td>Copy to Left &amp; Next Diff File</td><td>Accept the right file, copy it to the left folder, and advance immediately to the next differing file.</td></tr>
+</table>
+<p>When double-clicking a conflicted text file inside <a href="topic://folder_merge">3-Way Folder Merge</a>, Compare opens a linked <a href="topic://text_merge">3-Way Text Merge</a> child tab; pressing <code>Ctrl+S</code> after resolving conflicts updates the parent folder merge status automatically.</p>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://quick_start">Quick Start</a></li>
+<li><a href="topic://sessions_portable">Sessions, Default Templates &amp; Portable Mode</a></li>
+<li><a href="topic://shortcuts_menu">Shortcuts, Command Palette &amp; Classic Menu Bar</a></li>
+<li><a href="topic://folder_compare">Folder Compare</a></li>
+<li><a href="topic://folder_merge">3-Way Folder Merge</a></li>
+</ul>
+</div>

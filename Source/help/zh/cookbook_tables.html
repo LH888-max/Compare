@@ -1,0 +1,103 @@
+<p class="toc"><b>本页目录：</b> <a href="#table_keys">复合关键列、忽略列与列名映射</a> · <a href="#table_tolerances">数值与日期时间容差</a> · <a href="#structured_formats">结构化配置与跨格式表格对比</a></p>
+
+<p>业务报表、数据库导出与结构化配置文件常常面临“行顺序被打乱”“存在自增时间戳或追踪列”“浮点四舍五入尾差”“字段重命名”等挑战。本指南提供可直接套用的 <a href="topic://table_compare">表格比较</a> 与结构化文本对比实战配方。</p>
+
+<a name="table_keys"></a>
+<h2>复合关键列、忽略列与列名映射</h2>
+<p>按行号逐行对比在发生插行、删行或 SQL 查询未指定 <code>ORDER BY</code> 时会产生大量错位差异。通过<b>规则 → 结构与列</b>（或在列头上点击右键），可精确控制行对齐与列参与方式：</p>
+
+<h3>配方 1：使用多列复合主键对齐业务明细</h3>
+<ul>
+<li><b>电商/ERP 订单明细表：</b>在<b>规则 → 结构与列</b>中同时将 <code>order_id</code>（订单号）与 <code>line_no</code>（行号）勾选为<b>关键列</b>，并开启<b>按关键列自动排序对齐</b>。即使左右两份导出顺序完全不同，软件也会先按 <code>(order_id, line_no)</code> 联合排序，再精确配对每一笔明细并标记缺失或新增行。</li>
+<li><b>每日统计 / 账单表：</b>将 <code>user_id</code>（用户 ID）与 <code>biz_date</code>（业务日期）共同设为<b>关键列</b>，轻松排查同一用户在不同日期的指标波动。</li>
+<li><b>快捷操作：</b>无需每次打开规则弹窗——直接在表格表头右键点击目标列，即可一键切换<b>设为关键列</b>、<b>设为不重要列</b>或<b>忽略此列</b>。</li>
+</ul>
+
+<h3>配方 2：忽略自动生成的噪音列</h3>
+<p>数据库导出或 ETL 跑批结果通常带有每次执行都会变化的审计列。在<b>规则 → 结构与列</b>中将以下列设为<b>不重要</b>（保留展示但不触发重要差异红标）或直接取消比对参与：</p>
+<ul>
+<li><code>updated_at</code> / <code>synced_at</code>（同步时间戳）</li>
+<li><code>trace_id</code> / <code>request_id</code> / <code>batch_uuid</code>（单次任务追踪号）</li>
+<li><code>row_version</code> / <code>etag</code>（乐观锁版本号）</li>
+</ul>
+
+<h3>配方 3：映射改名列（无需先改表头）</h3>
+<p>当新版本系统将旧列 <code>old_price</code> 重命名为 <code>unit_price</code>，或者将 <code>cust_no</code> 改为 <code>customer_id</code> 时，无需手工修改源文件：</p>
+<ol>
+<li>打开<b>规则 → 结构与列</b>。</li>
+<li>在<b>列映射</b>列表中找到左侧列 <code>old_price</code>，将其右侧对应列指定为 <code>unit_price</code>。</li>
+<li>点击确定后，两列将直接按同一列对齐比对，原有单元格内容差异一目了然，而未映射的新增列会清晰显示为单侧独有列。</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>无损写回提示：</b>当您将表格中的差异单元格或整行采纳到对侧并保存时，CSV/TSV 会严格保留原编码与分隔符，<code>.xlsx</code> 会通过原位写回保留原有多工作表与单元格样式；旧版 <code>.xls</code>、SQLite、HTML 与 ODS 为只读安全对比模式。
+</td></tr></table>
+
+<a name="table_tolerances"></a>
+<h2>数值与日期时间容差</h2>
+<p>不同计算引擎（如 Excel 浮点、Python <code>float64</code>、SQL <code>DECIMAL</code>）或不同时区环境导出的报表，常存在极微小精度尾差或固定秒数偏移。您可以在<b>规则 → 容差与格式</b>设置全局默认容差，并在<b>规则 → 结构与列</b>（或右键列头）为指定列配置<b>单列覆盖容差</b>。</p>
+
+<table>
+<tr><th width="24%">典型场景</th><th width="20%">容差类型</th><th width="22%">推荐容差值</th><th width="34%">配置方式与说明</th></tr>
+<tr>
+<td><b>财务金额 / 汇率换算尾差</b></td>
+<td>数值容差</td>
+<td><code>0.001</code>（或 <code>0.01</code>）</td>
+<td>对 <code>amount</code>、<code>unit_price</code>、<code>tax</code> 设单列数值容差 <code>0.001</code>，过滤掉 <code>12.3400001</code> 与 <code>12.34</code> 之间的浮点噪声，同时不放宽 <code>quantity</code> 等整型数量列。</td>
+</tr>
+<tr>
+<td><b>传感器 / 科学计算浮点导出</b></td>
+<td>数值容差</td>
+<td><code>0.0001</code> 或 <code>1e-5</code></td>
+<td>全局开启数值容差，避免 64 位浮点末尾有效数字抖动导致整表标红。</td>
+</tr>
+<tr>
+<td><b>跨系统日志 / 数据库写入延迟</b></td>
+<td>日期时间容差</td>
+<td><code>2</code> 秒</td>
+<td>匹配文件系统与分布式写入的常见时钟抖动（相差 ≤ 2 秒视为等价）。</td>
+</tr>
+<tr>
+<td><b>夏令时（DST）或时区偏移核对</b></td>
+<td>日期时间容差</td>
+<td><code>3600</code> 秒（1 小时）</td>
+<td>针对跨夏令时切换或相差 1 小时时区导出的 <code>created_time</code> 列，单独设置 <code>3600</code> 秒日期时间容差。</td>
+</tr>
+</table>
+
+<p>当单列覆盖容差与全局容差同时存在时，<b>单列覆盖优先于全局设置</b>。您可以让全表保持严格精确匹配（全局容差为 <code>0</code>），仅对某几列放宽容差，兼顾严谨性与效率。</p>
+
+<a name="structured_formats"></a>
+<h2>结构化配置与跨格式表格对比</h2>
+
+<h3>JSON / YAML / TOML / XML / INI 语义对比</h3>
+<p>在 <a href="topic://text_compare">文本比较</a> 中打开 <code>.json</code>、<code>.yaml</code>/<code>.yml</code>、<code>.toml</code>、<code>.xml</code> 或 <code>.ini</code> 文件时，可切换到<b>结构化语义视图</b>（或在规则中开启结构化规范化比对）：</p>
+<ul>
+<li><b>键顺序无关：</b>自动按键路径规范化解析，对象属性重新排序不会触发虚假差异，精准定位真正被修改、新增或删除的键值。</li>
+<li><b>注释与缩进安全：</b>不会因为空格缩进变化、换行风格或注释微调掩盖配置项变更；在 <a href="topic://text_merge">三方文本合并</a> 中更支持树级结构化自动合并，并可通过命令行 <code>--text-merge --structured auto</code> 接入 Git 合并流程。</li>
+<li><b>导出规范化文件：</b>可将比对后的结构化视图或规范化结果直接导出，方便用于配置基线归档与代码审查。</li>
+</ul>
+
+<h3>SQLite 数据库表与 CSV / Excel 跨格式直接对比</h3>
+<p>Compare 对比大师内置静态编译的 SQLite 引擎，无需安装外部数据库驱动，也无需先手动把数据库表导出为 CSV：</p>
+<ol>
+<li>新建一个 <a href="topic://table_compare">表格比较</a> 标签页。</li>
+<li>左侧直接拖入 <code>.db</code> / <code>.sqlite</code> / <code>.sqlite3</code> 数据库文件，在顶部工作表/数据表选择器中选中目标数据表。</li>
+<li>右侧直接拖入对照用的 <code>.csv</code>、<code>.tsv</code>、<code>.xlsx</code>、<code>.xls</code>、<code>.jsonl</code> 或包含 HTML 表格的网页文件。</li>
+<li>设置好<b>关键列</b>（如主键 <code>id</code>）与所需的数值/日期容差，按 <code>F5</code> 即可直接跨格式验证线上数据库快照与导出的 Excel/CSV 报表是否完全一致。</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>数据库只读安全保障：</b>打开 SQLite 文件时始终采用只读方式读取，绝不会向业务数据库写入临时事务、修改 WAL 日志或锁定线上写入进程。
+</td></tr></table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://table_compare">表格比较</a></li>
+<li><a href="topic://text_compare">文本比较</a></li>
+<li><a href="topic://text_merge">三方文本合并</a></li>
+<li><a href="topic://cookbook_filters">过滤器、正则与规则预设配方</a></li>
+<li><a href="topic://cli_scripting">命令行自动化与脚本引擎</a></li>
+</ul>
+</div>

@@ -140,6 +140,7 @@ CompareWindow::CompareWindow(QWidget* parent)
         if (menuBinder_) menuBinder_->applyPreferences();
         applyPreferencesToVisiblePages();
     });
+    HelpDialog::installGlobalHelpRouter();
     if (QGuiApplication::styleHints()) {
         connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
                 this, [this](Qt::ColorScheme) {

@@ -1,0 +1,55 @@
+<p class="toc"><b>本页目录：</b> <a href="#types">支持的对比类型</a> · <a href="#routing">智能路由与打开方式</a> · <a href="#workflow">核心操作流程</a> · <a href="#zero-config">开箱即用与自动适配</a></p>
+
+<a name="types"></a>
+<h2>支持的对比类型</h2>
+<p>Compare 对比大师专注纯本地文件、目录与专业格式的差异比对、合并与同步，所有运算均在本地完成，不上传任何文件路径或内容。覆盖以下五大类高频场景：</p>
+<ul>
+<li><b><a href="topic://folder_compare">文件夹比较</a> / <a href="topic://folder_sync">同步</a> / <a href="topic://folder_merge">三方合并</a>：</b>递归对比目录树结构、文件大小、修改时间与内容，支持按大小/日期/属性过滤、平铺视图、批量重命名、优先移入回收站的安全删除、多种同步方向（默认安全更新右侧）与三方文件夹合并。</li>
+<li><b><a href="topic://text_compare">文本比较与三方合并</a>（含 <a href="topic://text_merge">三方文本合并</a>）：</b>自动检测 UTF-8 / UTF-16 / UTF-32 / GB18030 / Shift-JIS / Big5 / EUC-KR 等常见编码与换行符，提供语法高亮、行内字符级差异、代码折叠、就地编辑、一键采纳差异块与三方冲突合并；支持只读对比 <code>.docx</code>、<code>.pptx</code>、<code>.odt</code>、<code>.rtf</code>、PDF 文档以及 JSON / YAML / TOML / XML / INI 结构化树视图。</li>
+<li><b><a href="topic://binary_compare">二进制 / 十六进制比较</a>：</b>面向镜像、固件与百 GB 级大文件的流式逐字节对比，内存占用有界恒定，支持差异概览跳转、掩码通配符十六进制查找替换、偏移书签、字节编辑与补丁导出。</li>
+<li><b><a href="topic://table_compare">表格比较</a>：</b>原生支持 <code>CSV、TSV</code>、JSONL、SQLite 数据库表、HTML 表格以及 Excel（<code>.xlsx</code> / <code>.xlsm</code> / <code>.xls</code> / <code>.ods</code>）跨格式直接对比，支持自动识别分隔符与表头、关键列对齐、列头右键直配规则、数值/日期容差以及就地编辑写回。</li>
+<li><b><a href="topic://image_compare">图像</a>与<a href="topic://special_viewers">专项格式</a>：</b>
+  <ul>
+  <li><b>图像比较：</b>并排原图、差异强度图、卷帘滑块、洋葱皮叠透、像素异或与自动闪烁模式，支持单侧旋转/翻转、通道筛选与 EXIF / ICC 元数据对比。</li>
+  <li><b>压缩包比较：</b>支持 <code>ZIP / TAR / GZ / 7z / RAR</code> 以及 <code>ZSTD (.zst / .tar.zst)</code> 与 <code>LZ4</code> 归档树形下钻对比，并支持未加密 ZIP / TAR 安全写入同步与加密 ZIP 会话内密码解密。</li>
+  <li><b>程序与媒体、注册表专项：</b>支持 <code>EXE/DLL</code> 版本信息、导入/导出表与离线签名对比；支持 MP3 / FLAC / WAV / MP4 / OGG / Opus 等 <code>音频媒体标签</code> 与内嵌封面对比；支持 <code>.reg 注册表导出</code> 文件与 Windows 本机注册表只读快照对比（绝不直接写入本机注册表）。</li>
+  </ul>
+</li>
+</ul>
+
+<a name="routing"></a>
+<h2>智能路由与打开方式</h2>
+<p>无需每次手动挑选视图类型，Compare 对比大师提供多种零摩擦入口，并会根据输入对象自动分流到最匹配的比较工作流：</p>
+<ul>
+<li><b>主页拖放智能路由：</b>将任意两个文件或文件夹直接拖放到主页的拖放区域，程序会依据 <b>设置 → 格式与归档规则</b>（详见 <a href="topic://global_settings">全局设置</a>）自动识别扩展名与文件头，路由至文本、表格、图像、二进制、压缩包、程序、媒体、注册表或文件夹比较。</li>
+<li><b>资源管理器与命令行传入：</b>通过 Windows 资源管理器右键菜单（含 Windows 11 一级右键菜单，详见 <a href="topic://tool_integration">外部工具集成</a>）或命令行（详见 <a href="topic://cli_scripting">命令行与自动化</a>）传入两个路径时，同样遵循 <b>设置 → 格式与归档规则</b> 自动匹配对应会话。</li>
+<li><b>主页工作流卡片与快捷新建：</b>在主页直接点击任意对比卡片，或使用 <code>Ctrl+Shift+D</code>（文件夹）、<code>Ctrl+Shift+T</code>（文本）、<code>Ctrl+Shift+B</code>（表格）等快捷键立即新建指定类型的会话标签。</li>
+<li><b>剪贴板比较：</b>在主页点击 <b>剪贴板比较</b> 按钮（或按 <code>Ctrl+Shift+C</code>），无需先保存临时文件，即可直接粘贴两段文本、代码或日志并立即比对差异。</li>
+</ul>
+
+<a name="workflow"></a>
+<h2>核心操作流程</h2>
+<ol>
+<li><b>打开对比目标：</b>在主页选择卡片、拖入两个文件/文件夹，或点击 <b>剪贴板比较</b> 进入会话；在路径栏中可直接粘贴带引号的 Windows 路径，按 <code>Ctrl+L</code> 可快速聚焦路径输入框。</li>
+<li><b>执行与取消比较：</b>按 <code>F5</code> 开始或重新比较（也可按 <code>Ctrl+R</code> 快速刷新）。处理海量目录或超大文件时，随时按 <code>Esc</code> 可安全取消当前任务，无需等待或强行关闭窗口。</li>
+<li><b>高效审阅差异：</b>按 <code>F7</code> / <code>F8</code> 在上一处 / 下一处差异或冲突之间快速跳转，无需反复手点滚动条；若对红/蓝/灰等颜色标记有疑问，可查阅 <a href="topic://status_legend">状态图标与颜色图例</a>。</li>
+<li><b>采纳、保存与导出报告：</b>使用工具栏或 <code>Ctrl+Alt+Right</code> / <code>Ctrl+Alt+Left</code> 将差异块复制到对侧，按 <code>Ctrl+S</code> 保存修改（严格保留原编码与换行符）；按 <code>Ctrl+P</code> 可随时打开打印预览或导出高清 PDF 差异报告。</li>
+<li><b>全局命令面板与上下文帮助：</b>在任意页面按 <code>Ctrl+K</code> 呼出 <b>全局命令面板</b>，通过模糊搜索直达功能、主题切换或历史会话；按 <code>F1</code> 则会打开独立离线帮助窗口，并自动定位到当前工作流对应的使用章节，可与主窗口并排边查边用。</li>
+</ol>
+
+<a name="zero-config"></a>
+<h2>开箱即用与自动适配</h2>
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>零配置自动调优说明：</b>所有对比工作流的默认规则、内存缓冲区与大文件分页策略都会根据当前硬件条件与输入文件规模自动适配——例如文本超过阈值自动切入低内存分页视图、超大二进制文件恒定内存流式比对、超高分辨率图像自动分条精确统计并流畅预览，无需手动干预底层参数。如果您针对个人习惯微调了某个会话的对比规则（如忽略空白、关键列或时间戳容差），只需在规则弹窗底部勾选 <b>同时设为以后默认</b>，即可将该配置沉淀为该工作流后续新建会话的默认规则。
+</td></tr></table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://workspace_tabs">多标签页、分屏与子会话导航</a></li>
+<li><a href="topic://sessions_portable">会话管理、默认模板与便携模式</a></li>
+<li><a href="topic://shortcuts_menu">快捷键参考、命令面板与经典菜单</a></li>
+<li><a href="topic://status_legend">状态图标与颜色图例</a></li>
+<li><a href="topic://session_rules">会话规则与格式选项</a></li>
+</ul>
+</div>

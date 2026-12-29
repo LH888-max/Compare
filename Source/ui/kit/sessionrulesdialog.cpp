@@ -1,6 +1,7 @@
 #include "sessionrulesdialog.h"
 #include "apptheme.h"
 #include "iworkflowpage.h"
+#include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "i18n.h"
 
@@ -18,6 +19,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
@@ -61,6 +63,14 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     auto* footer = new QHBoxLayout;
     footer->setContentsMargins(0, 2, 0, 0);
     footer->setSpacing(8);
+    helpButton_ = new QToolButton(this);
+    helpButton_->setObjectName(QStringLiteral("sessionRulesHelpButton"));
+    helpButton_->setIcon(apptheme::icon(apptheme::IconId::Help));
+    helpButton_->setIconSize(QSize(15, 15));
+    helpButton_->setFixedSize(28, 28);
+    helpButton_->setAutoRaise(true);
+    helpButton_->setToolTip(i18n::tr("查看此规则的帮助说明 (F1)"));
+    helpButton_->setAccessibleName(i18n::tr("规则帮助"));
     resetButton_->setObjectName(QStringLiteral("sessionRulesResetButton"));
     applyScopeCombo_->setObjectName(QStringLiteral("sessionRulesApplyScope"));
     applyScopeCombo_->addItem(i18n::tr("仅用于当前视图"),
@@ -75,12 +85,29 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     okButton_->setDefault(true);
     resetButton_->setVisible(false);
     applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
+    footer->addWidget(helpButton_);
     footer->addWidget(resetButton_);
     footer->addWidget(applyScopeCombo_);
     footer->addStretch(1);
     footer->addWidget(cancelButton_);
     footer->addWidget(okButton_);
     root->addLayout(footer);
+
+    auto resolveRulesHelpTarget = [this]() -> QPair<QString, QString> {
+        QString anchor;
+        if (const IWorkflowPage* wf = resolveWorkflowPage()) {
+            const QString wfId = wf->workflowId().trimmed().toLower();
+            if (!wfId.isEmpty()) {
+                anchor = QStringLiteral("rules_") + wfId;
+            }
+        }
+        return qMakePair(QStringLiteral("session_rules"), anchor);
+    };
+    connect(helpButton_, &QToolButton::clicked, this, [resolveRulesHelpTarget]() {
+        const auto dest = resolveRulesHelpTarget();
+        PreferencesBus::instance().requestHelp(dest.first, dest.second);
+    });
+    PreferencesBus::bindHelpShortcut(this, resolveRulesHelpTarget);
 
     connect(tabBar_, &QTabBar::currentChanged, stack_, &QStackedWidget::setCurrentIndex);
     connect(resetButton_, &QPushButton::clicked, this, [this]() {

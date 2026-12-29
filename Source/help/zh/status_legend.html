@@ -1,0 +1,88 @@
+<p class="toc">
+<b>本页目录：</b>
+<a href="#legend_folder">文件夹比较与同步</a> ·
+<a href="#legend_text">文本比较</a> ·
+<a href="#legend_merge">三方文本与文件夹合并</a> ·
+<a href="#legend_table">表格比较</a> ·
+<a href="#legend_binary">二进制 / 十六进制比较</a>
+</p>
+
+<p>Compare 对比大师在所有工作流中采用统一的语义色彩体系：绿色表示一致，暖橙与天蓝分别标识左侧与右侧独有或较新，红色系提示内容差异，洋红/紫红警示三方冲突，中性灰弱化次要差异，紫罗兰标识移动代码块。</p>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>实时主题色块说明：</b>下方所有表格中的色块均与程序当前运行的<b>浅色 / 深色主题</b>保持实时联动；如果您在 <a href="topic://global_settings#settings_appearance">设置 → 外观与主题 → 差异调色板</a> 中自定义了任意差异颜色，本页图例也会同步更新为您的最新配色。
+</td></tr></table>
+
+<a name="legend_folder"></a>
+<h2>1. 文件夹比较与同步</h2>
+<p>适用于 <a href="topic://folder_compare">文件夹比较</a> 与 <a href="topic://folder_sync">文件夹同步</a> 的目录树列表与状态栏统计：</p>
+<table>
+<tr><th width="14%">实时色块</th><th width="26%">状态名称</th><th>语义说明与常见场景</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>相同项（Equal）</b></td><td>两侧均存在，且按当前比对维度（大小、时间容差、内容或版本）判定完全一致。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>差异项（Different）</b></td><td>两侧均存在，但内容、大小、版本或属性不一致（且时间相同或未以新旧优先区隔）。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>仅左侧 / 左侧较新</b></td><td>文件或目录仅存在于左侧，或两侧均存在但左侧修改时间更新；同步更新右侧时通常作为复制源。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>仅右侧 / 右侧较新</b></td><td>文件或目录仅存在于右侧，或两侧均存在但右侧修改时间更新；镜像同步时右侧孤立项可能被标记为待清理。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_CONFLICT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>冲突项（Conflict）</b></td><td>同步或合并规则无法自动裁决的双向冲突项（例如两侧均有更新或文件与同名目录碰撞），需人工决定方向。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>不重要 / 次要差异</b></td><td>仅在已忽略维度上存在差异（如文本注释、空白、大小写或命中不重要正则），视觉弱化不干扰核心审阅。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DANGER}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>读取错误 / 破坏性删除</b></td><td>扫描时遇到权限拒绝、损坏路径或 I/O 异常，或在同步预览中标示即将执行的删除操作，提醒谨慎确认。</td></tr>
+</table>
+
+<a name="legend_text"></a>
+<h2>2. 文本比较</h2>
+<p>适用于 <a href="topic://text_compare">文本比较</a> 的双栏编辑器背景、差异桥接带与迷你概览缩略图：</p>
+<table>
+<tr><th width="14%">实时色块</th><th width="26%">状态名称</th><th>语义说明与常见场景</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>相同行（Equal）</b></td><td>左右两侧完全匹配的上下文行。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>重要差异（Important Diff）</b></td><td>两侧对应行均存在但文本内容发生实质变更，行内还会进一步高亮具体修改的字符片段。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>不重要 / 次要差异</b></td><td>仅因空白、大小写、注释或自定义不重要正则规则产生的差异，可在工具栏一键隐藏或忽略跳转。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>仅左侧 / 已删除行</b></td><td>仅在左侧文件出现、右侧缺失的行（右侧对应位置以斜纹空隙占位对齐）。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>仅右侧 / 新增行</b></td><td>仅在右侧文件出现、左侧缺失的行（左侧对应位置以斜纹空隙占位对齐）。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MOVED}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>移动代码块（Moved Block）</b></td><td>启用“检测移动代码块”后识别出的跨位置整段搬移代码，帮助区分“重排位置”与“真正删除/重写”。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_ACCENT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>当前选中差异</b></td><td>使用 <code>F7</code> / <code>F8</code> 或点击定位后当前聚焦的活动差异块，便于一键采纳或就地编辑。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_BOOKMARK}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>编号书签（Bookmark）</b></td><td>通过 <code>Ctrl+Shift+0…9</code> 在行号槽打上的标记点，用于大文件中快速回跳关键位置。</td></tr>
+</table>
+
+<a name="legend_merge"></a>
+<h2>3. 三方文本与文件夹合并</h2>
+<p>适用于 <a href="topic://text_merge">三方文本合并</a> 输出窗格的来源色条以及 <a href="topic://folder_merge">三方文件夹合并</a> 决策列表：</p>
+<table>
+<tr><th width="14%">实时色块</th><th width="26%">状态名称</th><th>语义说明与常见场景</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>自动采纳自左侧</b></td><td>仅左侧相对基准发生修改（右侧保持基准原样），引擎已安全自动采纳左侧变更。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>自动采纳自右侧</b></td><td>仅右侧相对基准发生修改（左侧保持基准原样），引擎已安全自动采纳右侧变更。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>未变更 / 保持基准</b></td><td>左右两侧与共同基准完全一致，或两侧做出了完全等价的相同修改。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_CONFLICT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>双侧冲突（Conflict）</b></td><td>左侧与右侧相对基准均修改了同一区域且结果互不一致，必须由您选择采纳左侧、右侧、两者合并或手工编辑解决。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_ACCENT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>已解决 / 人工编辑</b></td><td>已通过沟槽按钮、快捷采纳或直接在输出窗格手动修改确认后的最终裁决区块。</td></tr>
+</table>
+
+<a name="legend_table"></a>
+<h2>4. 表格比较</h2>
+<p>适用于 <a href="topic://table_compare">表格比较</a>（CSV / TSV / JSONL / Excel / SQLite / HTML）的数据网格与行状态列：</p>
+<table>
+<tr><th width="14%">实时色块</th><th width="26%">状态名称</th><th>语义说明与常见场景</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>相同行（Equal Row）</b></td><td>行配对成功且所有重要列在当前容差范围内完全一致。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>修改的单元格 / 行</b></td><td>主键或行位已对齐，但至少有一个重要单元格的值超出设定容差；差异单元格会突出着色。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_LEFT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>仅左侧孤立行</b></td><td>仅存在于左侧表格、在右侧找不到匹配主键或对应行位的数据行。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_RIGHT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>仅右侧孤立行</b></td><td>仅存在于右侧表格、在左侧找不到匹配主键或对应行位的数据行。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>不重要列差异</b></td><td>差异仅出现在标记为“不重要列”的列中（如导出时间戳、流水号），不计入重要差异统计。</td></tr>
+</table>
+
+<a name="legend_binary"></a>
+<h2>5. 二进制 / 十六进制比较</h2>
+<p>适用于 <a href="topic://binary_compare">二进制 / 十六进制比较</a> 的 Hex 字节矩阵、ASCII 预览列与右侧差异概览条：</p>
+<table>
+<tr><th width="14%">实时色块</th><th width="26%">状态名称</th><th>语义说明与常见场景</th></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_EQUAL}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>相同字节（Equal Byte）</b></td><td>左右对应偏移位置处的字节数值完全一致。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_DIFF}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>差异字节（Different Byte）</b></td><td>左右对应偏移处的字节值不同，十六进制区与 ASCII 预览区同步标红提示。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_ACCENT}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>当前差异区间</b></td><td>当前通过 <code>F7</code> / <code>F8</code> 或鼠标选中的活跃差异字节范围，支持一键采纳到对侧或导出补丁。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_BOOKMARK}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>偏移书签（Offset Bookmark）</b></td><td>通过 <code>Ctrl+B</code> 标记的关键十六进制偏移，可使用 <code>Ctrl+Alt+Up/Down</code> 快捷穿梭。</td></tr>
+<tr><td><span class="swatch" style="background-color:{{SWATCH_MINOR}};">&nbsp;&nbsp;&nbsp;&nbsp;</span></td><td><b>虚拟空隙 / 缺失区间</b></td><td>因文件长度不同（超出较短文件末尾）或手动插入虚拟对齐空隙形成的无字节占位区，视图中辅以斜纹底纹清晰区隔真实 <code>0x00</code> 字节。</td></tr>
+</table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://global_settings#settings_appearance">外观与主题（自定义差异调色板）</a> — 独立调整浅色与深色模式下的 7 类差异配色</li>
+<li><a href="topic://session_rules">会话规则详解</a> — 控制哪些变化降级为次要差异或启用移动代码块检测</li>
+<li><a href="topic://shortcuts_menu">快捷键与经典菜单栏</a> — 使用 <code>F7</code> / <code>F8</code> 与书签快捷键高效穿梭差异</li>
+</ul>
+</div>

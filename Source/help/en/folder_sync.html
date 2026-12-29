@@ -1,0 +1,51 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">Overview</a> · <a href="#modes">Sync Directions &amp; Two-Way Tracking</a> · <a href="#preview">Action Preview &amp; Selection</a> · <a href="#conflict_backup">Conflict Detection, Backup &amp; Dry-Run</a></p>
+
+<a name="overview"></a>
+<h2>Folder Sync Overview</h2>
+<p><b>Folder Sync</b> keeps two local directories synchronized for project backups, deployment folders, and removable drives. Every sync session follows a strict <b>Scan → Review Preview → Safe Execution</b> workflow so you always know exactly which files will be copied, updated, or removed before disk writes begin.</p>
+
+<a name="modes"></a>
+<h2>Sync Directions &amp; Two-Way Tracking</h2>
+<p>To prevent accidental data loss, Folder Sync defaults to the safer <b>Update Right</b> direction. You can switch between five synchronization modes from the toolbar:</p>
+<table cellpadding="6" cellspacing="0" width="100%">
+<tr><th>Sync Mode</th><th>Behavior</th></tr>
+<tr><td><b>Update Right (Default)</b></td><td>Copies new and newer files from Left to Right. <b>Never deletes</b> extra orphan files on the Right—ideal for safe incremental backups and updates.</td></tr>
+<tr><td><b>Update Left</b></td><td>Copies new and newer files from Right to Left without deleting orphan files on the Left.</td></tr>
+<tr><td><b>Mirror Right</b></td><td>Makes the Right folder match the Left exactly: copies new/updated files to the Right and <b>deletes orphan files on the Right</b>.</td></tr>
+<tr><td><b>Mirror Left</b></td><td>Makes the Left folder match the Right exactly: copies new/updated files to the Left and deletes orphan files on the Left.</td></tr>
+<tr><td><b>Update Both (Two-Way)</b></td><td>Propagates new and newer changes in both directions. Persists the previous sync state and uses <b>CRC32 content verification</b> to detect genuine two-sided conflicts accurately instead of relying solely on timestamps.</td></tr>
+</table>
+<ul>
+<li><b>Rename Detection:</b> When enabled, Folder Sync detects files that were renamed or moved inside the tree, avoiding unnecessary delete-and-recopy cycles on large files.</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Safety Reminder:</b> Before running <b>Mirror Right</b> or <b>Mirror Left</b>, always filter the Action Preview list to inspect scheduled deletions. Deletions move files to the Windows Recycle Bin by default.
+</td></tr></table>
+
+<a name="preview"></a>
+<h2>Action Preview &amp; Individual Selection</h2>
+<p>After scanning, Folder Sync populates the full <b>Action Preview</b> panel instead of modifying files immediately:</p>
+<ul>
+<li><b>Filterable action list &amp; totals:</b> View exact counts and total sizes for pending <b>Copy</b>, <b>Update</b>, <b>Delete</b>, and <b>Conflict</b> items, and filter the list by action category to inspect high-risk items first.</li>
+<li><b>Per-item check/uncheck:</b> Every planned action has a checkbox so you can include or exclude individual files or subfolders before starting synchronization.</li>
+<li><b>Instant cancellation:</b> Press <code>Esc</code> at any time during execution to stop safely; atomic temporary-file writes prevent half-written or corrupted targets.</li>
+</ul>
+
+<a name="conflict_backup"></a>
+<h2>Conflict Detection, Backup &amp; Dry-Run</h2>
+<ul>
+<li><b>Two-way conflict resolution:</b> In <b>Update Both</b> mode, any file modified on both sides since the last recorded sync state (verified via persisted state and CRC32) is flagged as a <b>Conflict</b> and left untouched until you inspect it and explicitly choose which side to keep or merge.</li>
+<li><b>Automatic backup before overwrite:</b> Enable optional automatic backups in sync rules to preserve replaced or deleted files in a backup directory before changes are applied.</li>
+<li><b>Dry-Run preview:</b> Run a <b>Dry-Run</b> to simulate the full sync plan and inspect the exact action summary with zero disk writes—especially useful before large mirrors or automated runs.</li>
+</ul>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://folder_compare">Folder Compare</a> — Interactive tree comparison and manual file management</li>
+<li><a href="topic://folder_merge">3-Way Folder Merge</a> — Resolve two divergent folder edits against a common base</li>
+<li><a href="topic://cli_scripting">CLI &amp; Scripting</a> — Automate unattended folder sync jobs</li>
+<li><a href="topic://cookbook_filters">Filters &amp; Alignment Cookbook</a> — Exclude build artifacts and temporary files</li>
+</ul>
+</div>

@@ -1,0 +1,103 @@
+<p class="toc"><b>On this page:</b> <a href="#table_keys">Composite Keys, Ignored Columns &amp; Column Mapping</a> · <a href="#table_tolerances">Numeric &amp; DateTime Tolerances</a> · <a href="#structured_formats">Structured Configs &amp; Cross-Format Tables</a></p>
+
+<p>Business exports, database dumps, and structured configuration files often suffer from shuffled rows, auto-generated audit columns, floating-point rounding drift, or renamed columns. This cookbook covers practical recipes for <a href="topic://table_compare">Table Compare</a> and semantic structured comparison.</p>
+
+<a name="table_keys"></a>
+<h2>Composite Keys, Ignored Columns &amp; Column Mapping</h2>
+<p>Line-by-line row comparison quickly loses alignment whenever rows are inserted, deleted, or exported without an explicit <code>ORDER BY</code>. Open <b>Rules → Structure &amp; Columns</b> (or right-click any column header directly) to control key alignment and column matching:</p>
+
+<h3>Recipe 1: Align Line Items with Multi-Column Composite Keys</h3>
+<ul>
+<li><b>Order &amp; Invoice Details:</b> In <b>Rules → Structure &amp; Columns</b>, mark both <code>order_id</code> and <code>line_no</code> as <b>Key Columns</b> and enable <b>Sort and align by key columns</b>. Even if the left and right exports are sorted differently, Compare sorts both sides by <code>(order_id, line_no)</code> to pair matching items and isolate missing or added rows cleanly.</li>
+<li><b>Daily Account / Usage Rollups:</b> Mark <code>user_id</code> and <code>biz_date</code> together as a composite key to audit per-user daily metric changes without false row shifts.</li>
+<li><b>Column Header Context Menu:</b> Right-click any column header in the table grid to toggle <b>Key Column</b>, <b>Unimportant Column</b>, or <b>Ignore Column</b> without opening the full rules dialog.</li>
+</ul>
+
+<h3>Recipe 2: Ignore Auto-Generated Audit &amp; Trace Columns</h3>
+<p>ETL runs and database exports frequently regenerate metadata columns on every run. Mark these columns as <b>Unimportant</b> (still visible, but excluded from important difference flags) or disable comparison for them in <b>Rules → Structure &amp; Columns</b>:</p>
+<ul>
+<li><code>updated_at</code> / <code>synced_at</code> (refresh timestamps)</li>
+<li><code>trace_id</code> / <code>request_id</code> / <code>batch_uuid</code> (per-run correlation IDs)</li>
+<li><code>row_version</code> / <code>etag</code> (optimistic concurrency tokens)</li>
+</ul>
+
+<h3>Recipe 3: Map Renamed Columns Without Editing Source Files</h3>
+<p>When a schema migration renames <code>old_price</code> to <code>unit_price</code> (or <code>cust_no</code> to <code>customer_id</code>), map the columns directly instead of modifying source exports:</p>
+<ol>
+<li>Open <b>Rules → Structure &amp; Columns</b>.</li>
+<li>In the <b>Column Mapping</b> section, locate <code>old_price</code> on the left and assign <code>unit_price</code> as its right-side counterpart.</li>
+<li>Apply the rules: values from both columns align side-by-side immediately, while truly unmapped new columns remain clearly flagged as one-sided.</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Lossless Write-Back Note:</b> When you adopt cells or full rows and save, CSV/TSV preserves the original file encoding and delimiter, and <code>.xlsx</code> writes back in place while preserving other worksheets and cell formatting. Legacy <code>.xls</code>, SQLite, HTML, and ODS remain strictly read-only for safety.
+</td></tr></table>
+
+<a name="table_tolerances"></a>
+<h2>Numeric &amp; DateTime Tolerances</h2>
+<p>Reports exported from different engines (Excel floating point, Python <code>float64</code>, SQL <code>DECIMAL</code>) or across timezones often exhibit negligible rounding drift or fixed timestamp offsets. Configure global defaults in <b>Rules → Tolerances &amp; Formatting</b>, or set <b>per-column overrides</b> in <b>Rules → Structure &amp; Columns</b> (or via column header right-click).</p>
+
+<table>
+<tr><th width="24%">Scenario</th><th width="20%">Tolerance Type</th><th width="22%">Recommended Value</th><th width="34%">Configuration &amp; Effect</th></tr>
+<tr>
+<td><b>Financial Amounts &amp; FX Rounding</b></td>
+<td>Numeric Tolerance</td>
+<td><code>0.001</code> (or <code>0.01</code>)</td>
+<td>Set a per-column numeric tolerance of <code>0.001</code> on <code>amount</code>, <code>unit_price</code>, and <code>tax</code> so <code>12.3400001</code> matches <code>12.34</code> while integer columns like <code>quantity</code> remain exact.</td>
+</tr>
+<tr>
+<td><b>Sensor &amp; Scientific Float Exports</b></td>
+<td>Numeric Tolerance</td>
+<td><code>0.0001</code> or <code>1e-5</code></td>
+<td>Enable a global numeric tolerance to suppress last-bit IEEE-754 floating-point jitter across measurement columns.</td>
+</tr>
+<tr>
+<td><b>Cross-System Write Clock Skew</b></td>
+<td>DateTime Tolerance</td>
+<td><code>2</code> seconds</td>
+<td>Absorbs minor FAT/NTFS or distributed database write timestamp jitter (differences &lt;= 2 s compare equal).</td>
+</tr>
+<tr>
+<td><b>Timezone / DST Offset Verification</b></td>
+<td>DateTime Tolerance</td>
+<td><code>3600</code> seconds (1 hour)</td>
+<td>Set a per-column DateTime tolerance of <code>3600</code> seconds on <code>created_time</code> when verifying exports across a 1-hour Daylight Saving Time or timezone boundary.</td>
+</tr>
+</table>
+
+<p>When both global and per-column tolerances are configured, <b>per-column overrides always take precedence</b>. You can keep the global tolerance at <code>0</code> (strict exact match) and relax only specific numeric or timestamp columns.</p>
+
+<a name="structured_formats"></a>
+<h2>Structured Configs &amp; Cross-Format Tables</h2>
+
+<h3>Semantic Comparison for JSON / YAML / TOML / XML / INI</h3>
+<p>When comparing <code>.json</code>, <code>.yaml</code>/<code>.yml</code>, <code>.toml</code>, <code>.xml</code>, or <code>.ini</code> files in <a href="topic://text_compare">Text Compare</a>, switch to the <b>Structured Semantic View</b> (or enable structured normalization in session rules):</p>
+<ul>
+<li><b>Key-Order Independent:</b> Objects and tables are parsed semantically by key path, so reordered keys never trigger false diffs and real value additions, edits, or deletions stand out immediately.</li>
+<li><b>Comment &amp; Formatting Safe:</b> Indentation shifts, line wraps, and comments do not obscure semantic configuration changes. In <a href="topic://text_merge">3-Way Text Merge</a>, tree-level structured merging is also supported interactively and via CLI (<code>--text-merge --structured auto</code>).</li>
+<li><b>Export Normalized Files:</b> Export the canonical normalized representation directly for clean configuration baselines and code reviews.</li>
+</ul>
+
+<h3>Comparing SQLite Database Tables Directly Against CSV / Excel</h3>
+<p>Compare ships with a statically compiled SQLite engine, allowing direct cross-format verification without external ODBC drivers or manual CSV dumps:</p>
+<ol>
+<li>Open a new <a href="topic://table_compare">Table Compare</a> tab.</li>
+<li>Drop a <code>.db</code>, <code>.sqlite</code>, or <code>.sqlite3</code> database file onto the left pane and select the target table from the sheet/table selector.</li>
+<li>Drop the reference <code>.csv</code>, <code>.tsv</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.jsonl</code>, or HTML table file onto the right pane.</li>
+<li>Assign your <b>Key Column(s)</b> (such as primary key <code>id</code>) and any needed numeric/date tolerances, then press <code>F5</code> to compare database records directly against spreadsheet exports.</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Read-Only Database Safety:</b> SQLite files are always opened strictly read-only. Compare never creates write transactions, modifies WAL journals, or locks live database writers.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://table_compare">Table Compare</a></li>
+<li><a href="topic://text_compare">Text Compare</a></li>
+<li><a href="topic://text_merge">3-Way Text Merge</a></li>
+<li><a href="topic://cookbook_filters">Filters, Regex &amp; Rule Presets Cookbook</a></li>
+<li><a href="topic://cli_scripting">CLI Automation &amp; Scripting</a></li>
+</ul>
+</div>

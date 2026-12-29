@@ -1,5 +1,6 @@
 #include "textrulepresetsdialog.h"
 #include "apptheme.h"
+#include "preferencesbus.h"
 #include "toggleswitch.h"
 #include "i18n.h"
 
@@ -29,6 +30,7 @@ TextRulePresetsDialog::TextRulePresetsDialog(const QString& currentPatterns,
 {
     setObjectName(QStringLiteral("textRulePresetsDialog"));
     setWindowTitle(i18n::tr("语法元素与不重要文本规则"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("cookbook_filters"), QStringLiteral("text_presets"));
     resize(820, 560);
 
     const QStringList existing = textcompare::splitIgnorePatternString(currentPatterns);

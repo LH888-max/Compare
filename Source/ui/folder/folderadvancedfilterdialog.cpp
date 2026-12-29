@@ -1,4 +1,5 @@
 #include "folderadvancedfilterdialog.h"
+#include "preferencesbus.h"
 #include "toggleswitch.h"
 #include "i18n.h"
 
@@ -99,6 +100,7 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
 {
     setObjectName(QStringLiteral("folderAdvancedFilterDialog"));
     setWindowTitle(i18n::tr("高级文件夹过滤"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("cookbook_filters"), QStringLiteral("advanced_filter"));
     resize(500, 470);
 
     auto* lay = new QVBoxLayout(this);

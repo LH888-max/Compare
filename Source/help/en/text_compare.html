@@ -1,0 +1,78 @@
+<p class="toc"><b>On this page:</b> <a href="#overview">Encoding &amp; Diff Engine</a> · <a href="#editing">Live Editing &amp; Bookmarks</a> · <a href="#importance">Importance &amp; Replacement Rules</a> · <a href="#large_files">Large File Streaming (&gt;64 MiB)</a> · <a href="#documents">Documents &amp; Structured Views</a> · <a href="#patch">Unified Patch</a> · <a href="#converters">External Converters</a></p>
+
+<a name="overview"></a>
+<h2>Encoding Detection, Safe Save &amp; Diff Engine</h2>
+<p><b>Text Compare</b> compares source code, configuration files, logs, and plain text side by side with accurate line-level and inline character-level difference highlighting.</p>
+<ul>
+<li><b>Automatic encoding detection:</b> Detects <b>UTF-8</b>, <b>UTF-8 BOM</b>, <b>UTF-16</b>, <b>UTF-32</b>, <b>GB18030</b>, <b>Shift-JIS</b>, <b>Big5</b>, and <b>EUC-KR</b> automatically, while allowing manual encoding reload from the toolbar when needed.</li>
+<li><b>Encoding &amp; EOL preservation:</b> Saving writes atomically with an external-tamper snapshot check, strictly preserving the original character encoding, BOM, and line endings (CRLF / LF / CR) without silent corruption.</li>
+<li><b>Diff algorithms &amp; code intelligence:</b> Supports <b>Histogram</b>, <b>Myers</b>, and <b>Patience</b> diff algorithms with inline diff highlights, multi-language syntax highlighting, code folding, and <b>moved-block detection</b> so relocated code blocks are clearly recognized rather than shown as unrelated deletes and inserts.</li>
+<li><b>Quick navigation:</b> Press <code>F7</code> / <code>F8</code> to jump to the previous or next difference, or click the overview bar to jump directly to distant changes.</li>
+</ul>
+
+<a name="editing"></a>
+<h2>Live Editing, Manual Alignment &amp; Numbered Bookmarks</h2>
+<p>Both panes are live editors that refresh diff connectors and inline highlights immediately as you type:</p>
+<ul>
+<li><b>One-click hunk copy &amp; full undo:</b> Click the gutter arrows beside any difference block to copy hunks left or right. Every edit and copy operation supports full multi-step <code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo and redo.</li>
+<li><b>Manual line alignment:</b> When heavily edited sections drift out of alignment, right-click and choose <b>Align Manually</b> to anchor a specific left line to a specific right line and realign surrounding context.</li>
+<li><b>Numbered bookmarks (0–9):</b> Press <code>Ctrl+Shift+0</code> through <code>Ctrl+Shift+9</code> to set or toggle numbered bookmarks, and press <code>Ctrl+0</code> through <code>Ctrl+9</code> to jump back instantly while reviewing long files.</li>
+</ul>
+
+<a name="importance"></a>
+<h2>Visual Importance &amp; Replacement Rules</h2>
+<p>Open <b>Session Rules → Importance &amp; Replacements</b> to filter noisy changes visually without editing cryptic config syntax:</p>
+<ul>
+<li><b>Grammar element toggles:</b> Independently choose whether <b>Comments</b>, <b>Strings</b>, <b>Numbers</b>, <b>Identifiers</b>, <b>Preprocessor</b> directives, and <b>Orphans Important</b> lines count as important differences. Unchecked elements downgrade to unimportant differences that can be hidden with one click.</li>
+<li><b>Regex unimportant text:</b> Add or edit regular expressions in the list to mark volatile tokens (such as timestamps, build hashes, or generated IDs) as unimportant.</li>
+<li><b>Find → Replace equivalence rules:</b> Define literal or regex replacement pairs (for example mapping <code>old_</code> on the left to <code>new_</code> on the right) so expected refactors or environment substitutions are treated as equivalent rather than noisy diffs.</li>
+<li><b>Rule Presets:</b> Save and switch named <b>Text Rule Presets</b> tailored to specific languages or review workflows.</li>
+</ul>
+
+<a name="large_files"></a>
+<h2>Large File Streaming Pagination (&gt;64 MiB)</h2>
+<p>Files larger than <b>64 MiB</b> (such as massive server logs or SQL dumps) automatically switch to a low-memory <b>streaming paged mode</b> with zero manual tuning required:</p>
+<ul>
+<li>Loads and renders only visible pages to keep memory usage bounded and scrolling smooth.</li>
+<li>Provides streaming search and difference navigation across the entire file.</li>
+<li>Supports safe chunked write-back—never saving from a truncated preview—so large files remain byte-accurate on disk.</li>
+</ul>
+
+<a name="documents"></a>
+<h2>Read-Only Documents &amp; Normalized Structured Views</h2>
+<p>Beyond plain text, Text Compare natively inspects common office documents and structured data formats:</p>
+<ul>
+<li><b>Office document text extraction:</b> Open <code>.docx</code>, <code>.pptx</code>, <code>.odt</code>, <code>.rtf</code>, and <b>PDF</b> files directly for read-only text comparison without risking formatting loss in the original document.</li>
+<li><b>Normalized structured views:</b> Switch <b>JSON</b>, <b>YAML</b>, <b>TOML</b>, <b>XML</b>, and <b>INI</b> files into a normalized structured view that canonicalizes key ordering and formatting so only genuine data changes stand out.</li>
+</ul>
+
+<a name="patch"></a>
+<h2>Unified Patch Export &amp; Preview</h2>
+<p>Use the <b>Text Patch</b> action to preview and export a standard <b>Unified Diff (<code>.patch</code> / <code>.diff</code>)</b> from the active comparison:</p>
+<ul>
+<li>Preview the generated patch live and adjust context lines before exporting.</li>
+<li>Copy directly to the clipboard for code reviews or save as a patch file compatible with Git and standard patch utilities.</li>
+</ul>
+
+<a name="converters"></a>
+<h2>External Converters</h2>
+<p>To compare proprietary or custom file formats by converting them to text first, configure <b>External Converters</b>:</p>
+<ol>
+<li>Open <b>Tools → External Converters</b> (or Session Rules) and add a rule with target wildcard masks (for example <code>*.custom</code>).</li>
+<li>Specify the external executable, command-line argument placeholders (source path and output text path), and execution timeout.</li>
+<li>Whenever a matching file is opened, Compare invokes the converter automatically in the background and displays the resulting text diff.</li>
+</ol>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>Note:</b> Converted document output opens in read-only mode so temporary extracted text can never accidentally overwrite your original source file.
+</td></tr></table>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://text_merge">3-Way Text Merge</a> — Merge two divergent versions against a shared base</li>
+<li><a href="topic://session_rules">Session Rules &amp; Defaults</a> — Persist custom importance and replacement rules</li>
+<li><a href="topic://shortcuts_menu">Shortcuts &amp; Command Palette</a> — Full editor, diff navigation, and bookmark shortcuts</li>
+<li><a href="topic://tool_integration">External Tool &amp; Git Integration</a> — Configure Compare as your Git diff and merge tool</li>
+</ul>
+</div>

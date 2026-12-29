@@ -1,5 +1,6 @@
 #include "textpatchdialog.h"
 #include "apptheme.h"
+#include "preferencesbus.h"
 #include "smoothscroll.h"
 #include "texteditfile.h"
 #include "toggleswitch.h"
@@ -59,6 +60,7 @@ TextPatchDialog::TextPatchDialog(Mode mode,
     setObjectName(mode_ == Mode::ExportPatch
                       ? QStringLiteral("textExportPatchDialog")
                       : QStringLiteral("textApplyPatchDialog"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("text_compare"), QStringLiteral("patch"));
     resize(820, 560);
     if (mode_ == Mode::ExportPatch) {
         setWindowTitle(i18n::tr("导出差异补丁 (.patch)"));

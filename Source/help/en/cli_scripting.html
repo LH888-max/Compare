@@ -1,0 +1,124 @@
+<p class="toc"><b>On this page:</b> <a href="#compare_com">Compare.com Console Forwarder &amp; PATH</a> · <a href="#cli_modes">Headless CLI Modes</a> · <a href="#exit_codes">Standard Exit Codes</a> · <a href="#batch_stdin">High-Speed Batch Pipeline (--cli-batch-stdin)</a> · <a href="#script_engine">Script Engine (@script.txt)</a></p>
+
+<p>Compare provides a full headless command-line interface, a high-throughput NDJSON batch stdin pipeline, and a declarative script engine suitable for CI/CD pipelines, Windows Task Scheduler jobs, build verification, and automated test suites.</p>
+
+<a name="compare_com"></a>
+<h2>Compare.com Console Forwarder &amp; PATH</h2>
+<p>On Windows, invoking a GUI executable (<code>Compare.exe</code>) directly detaches immediately from PowerShell or CMD, preventing reliable stdout/stderr capture and synchronous exit codes. To solve this cleanly, Compare ships a lightweight pure-Win32 console forwarder named <code>Compare.com</code> alongside <code>Compare.exe</code>.</p>
+<ul>
+<li><b>Automatic <code>PATHEXT</code> Resolution:</b> Because Windows evaluates <code>.COM</code> ahead of <code>.EXE</code> in <code>PATHEXT</code>, typing bare <code>Compare</code> in PowerShell, CMD, or Git Bash automatically runs <code>Compare.com</code>.</li>
+<li><b>Synchronous Headless Output:</b> Running <code>Compare --help</code>, <code>Compare --version</code>, or any headless CLI mode streams UTF-8 stdout/stderr synchronously to your terminal, supports <code>Ctrl+C</code> cancellation, and returns the exact process exit code.</li>
+<li><b>Smart GUI Release vs. Blocking Wait:</b> Launching the GUI via <code>Compare left.txt right.txt</code> returns control to your terminal immediately. Passing <code>--wait</code> or <code>--merge</code> blocks the terminal until the launched Compare window closes and then returns the true exit code to the caller (ideal for Git and TortoiseGit).</li>
+<li><b>Quick Launch &amp; PATH:</b> The installer offers an optional <b>Add to user PATH</b> task and automatically registers Windows <code>App Paths</code>, so pressing <code>Win+R</code> and typing <code>Compare</code> launches the application from anywhere.</li>
+</ul>
+
+<a name="cli_modes"></a>
+<h2>Headless CLI Modes</h2>
+<p>Run <code>Compare --help</code> (or <code>-h</code> / <code>/?</code>) to inspect every switch, or <code>Compare --version</code> (<code>-v</code>) to print the version and build timestamp. All headless comparison, merge, and report modes are summarized below:</p>
+
+<table>
+<tr><th width="30%">CLI Mode Switch</th><th width="70%">Description &amp; Common Options</th></tr>
+<tr><td><code>--auto-compare &lt;left&gt; &lt;right&gt;</code></td><td>Automatically detects input type (folder, text, table, binary, image, archive, executable, media, or registry) and runs the matching headless comparison.</td></tr>
+<tr><td><code>--folder-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares directory trees. Supports <code>--size-only</code>, <code>--compare-modified-time</code>, <code>--modified-time-tolerance-seconds</code>, <code>--compare-rules</code>, <code>--compare-versions</code>, <code>--compare-attributes</code>, <code>--compare-symlinks</code>, <code>--include</code> / <code>--exclude</code>, and size/date/attribute filters.</td></tr>
+<tr><td><code>--folder-sync &lt;left&gt; &lt;right&gt;</code></td><td>Runs headless folder synchronization. Supports <code>--sync-mode</code> (<code>update-right</code>, <code>mirror-right</code>, <code>update-both</code>), <code>--detect-renames</code>, <code>--skip-conflicts</code>, <code>--sync-state</code>, and <code>--dry-run</code>.</td></tr>
+<tr><td><code>--folder-merge &lt;left&gt; &lt;right&gt; &lt;base&gt;</code></td><td>Runs headless 3-way folder merge with <code>--merge-output &lt;dir&gt;</code>, <code>--conflict-policy</code>, and <code>--dry-run</code>.</td></tr>
+<tr><td><code>--text-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares text files with encoding/EOL awareness, ignore switches, and optional <code>--structured auto|json|yaml|toml|xml|ini</code> semantic diffing.</td></tr>
+<tr><td><code>--text-merge &lt;base&gt; &lt;left&gt; &lt;right&gt;</code></td><td>Runs headless 3-way text merge writing output to <code>--merge-output &lt;file&gt;</code>; supports <code>--structured auto|json|yaml|toml|xml|ini</code> tree-level semantic merging.</td></tr>
+<tr><td><code>--table-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares tables across CSV, TSV, JSONL, Excel, SQLite, and HTML with sheet, merged-cell, and formula mode controls.</td></tr>
+<tr><td><code>--binary-compare &lt;left&gt; &lt;right&gt;</code></td><td>Streaming byte-for-byte binary comparison with constant low memory usage up to 100 GB+ files.</td></tr>
+<tr><td><code>--image-compare &lt;left&gt; &lt;right&gt;</code></td><td>Pixel-accurate image comparison with <code>--image-tolerance</code>, <code>--image-channel</code>, <code>--image-perceptual</code>, <code>--ignore-alpha</code>, and <code>--difference-image &lt;path&gt;</code>.</td></tr>
+<tr><td><code>--archive-compare &lt;left&gt; &lt;right&gt;</code></td><td>Cross-format archive comparison with <code>--archive-password</code> / <code>--archive-left-password</code> / <code>--archive-right-password</code> and <code>--archive-timestamp</code>.</td></tr>
+<tr><td><code>--executable-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares PE executable (EXE/DLL) headers, version resources, import/export tables, and offline signature certificates.</td></tr>
+<tr><td><code>--media-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares audio/media metadata tags and embedded album artwork.</td></tr>
+<tr><td><code>--registry-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares <code>.reg</code> export files and read-only Windows registry snapshots.</td></tr>
+<tr><td><code>--report &lt;path&gt;</code></td><td>Exports a structured report (format inferred from extension: <code>.html</code>, <code>.json</code>, <code>.csv</code>, <code>.txt</code>, etc.).</td></tr>
+<tr><td><code>-h</code> / <code>--help</code> / <code>/?</code></td><td>Prints complete CLI usage and exits with code <code>0</code>.</td></tr>
+<tr><td><code>-v</code> / <code>--version</code></td><td>Prints the software version and build timestamp and exits with code <code>0</code>.</td></tr>
+</table>
+
+<p>Common CLI examples:</p>
+<pre><code>Compare --text-compare --structured auto staging.json prod.json --report diff.html
+Compare --text-merge --structured auto base.yaml local.yaml remote.yaml --merge-output merged.yaml
+Compare --folder-compare --include "*.cpp;*.h" --exclude "build/;*.obj" D:\v1 D:\v2 --report folder_diff.json</code></pre>
+
+<a name="exit_codes"></a>
+<h2>Standard Exit Codes</h2>
+<p>All headless CLI modes, scripts, and batch responses share one consistent exit code contract for reliable CI/CD branching:</p>
+<table>
+<tr><th width="16%">Exit Code</th><th width="28%">Meaning</th><th>Details</th></tr>
+<tr><td><code>0</code></td><td><b>Equal / Success</b></td><td>Inputs are identical, merge succeeded with zero conflicts, sync completed cleanly, or help/version succeeded.</td></tr>
+<tr><td><code>1</code></td><td><b>Differences or Conflicts</b></td><td>Differences were detected, or a 3-way merge encountered unresolved conflicts (expected comparison result, not a crash).</td></tr>
+<tr><td><code>2</code></td><td><b>Argument / Runtime Error</b></td><td>Invalid CLI switch, missing file, permission failure, or unreadable/corrupt input prevented execution.</td></tr>
+<tr><td><code>3</code></td><td><b>Cancelled by User</b></td><td>Operation was cancelled via <code>Ctrl+C</code> in the terminal or cancelled interactively.</td></tr>
+</table>
+
+<a name="batch_stdin"></a>
+<h2>High-Speed Batch Pipeline (--cli-batch-stdin)</h2>
+<p>When automating hundreds or thousands of comparisons, spawning a fresh process per pair adds avoidable startup overhead. Launch a single persistent worker with <code>Compare --cli-batch-stdin</code> and feed UTF-8 NDJSON lines (one JSON request per line, &lt;= 1 MiB per line; blank lines ignored) over stdin:</p>
+
+<h3>Input Protocol (stdin: Array or Object Format)</h3>
+<pre><code>["--text-compare", "a.txt", "b.txt"]
+{"id": "job-1", "args": ["--auto-compare", "dirA", "dirB"]}
+{"id": "job-2", "args": ["--binary-compare", "fw_v1.bin", "fw_v2.bin"]}</code></pre>
+
+<h3>Output Protocol (stdout: Compact JSON per Line)</h3>
+<pre><code>{"exitCode":1,"stdout":"...","stderr":""}
+{"exitCode":0,"stdout":"...","stderr":"","id":"job-1"}
+{"exitCode":0,"stdout":"...","stderr":"","id":"job-2"}</code></pre>
+
+<ul>
+<li>Each response's <code>exitCode</code> follows the standard exit code table (<code>0</code>, <code>1</code>, <code>2</code>, or <code>3</code>).</li>
+<li>Nesting <code>--cli-batch-stdin</code> inside a batch request is rejected with an error response. Closing stdin cleanly terminates the worker with exit code <code>0</code>.</li>
+</ul>
+
+<a name="script_engine"></a>
+<h2>Script Engine (@script.txt)</h2>
+<p>For scheduled multi-step workflows (set criteria → filter → load → sync → generate reports), write a plain-text script and execute it with <code>Compare @nightly_sync.txt</code> or <code>Compare --script nightly_sync.txt</code>.</p>
+<ul>
+<li><b>Variables &amp; Positional Arguments:</b> Pass named values with <code>--var name=value</code> and reference them as <code>%name%</code> or <code>${name}</code> inside the script. Positional arguments <code>%1</code>..<code>%9</code> and date placeholders are also supported.</li>
+<li><b>Safe Dry-Run Preview:</b> Add <code>--dry-run</code> to log every planned sync, merge, and report action without writing or deleting a single file.</li>
+<li><b>Supported Commands:</b> <code>option</code>, <code>criteria</code>, <code>filter</code>, <code>load</code>, <code>sync</code>, <code>folder-merge</code>, <code>folder-report</code>, <code>text-report</code>, <code>table-report</code>, <code>hex-report</code>, <code>picture-report</code>, <code>compare</code>, <code>set</code>, <code>log</code>, <code>if-diff</code>, and <code>if-equal</code>.</li>
+</ul>
+
+<h3>Complete Copyable Example: <code>nightly_sync.txt</code></h3>
+<pre><code># Nightly source directory sync and diff reporting script
+log "D:\Logs\nightly_sync.log"
+option stop-on-error yes
+
+# Compare by binary content, PE file versions, attributes, and 2-second timestamp tolerance
+criteria binary versions attributes tolerance:2
+
+# Include C/C++ sources while excluding build outputs and object files
+filter "*.cpp;*.h;-build/;-*.obj"
+
+# Load left and right folders injected via --var
+load "%LEFT%" "%RIGHT%"
+
+# Update right folder with newer/added files, detect renames, and emit sync report
+sync update-right detect-renames report:"sync.html"
+
+# Export an HTML folder report containing differences only
+folder-report layout:html only-diffs output-to:"diff.html"
+
+# Additional workflow commands available in scripts:
+# folder-merge "%LEFT%" "%RIGHT%" "%BASE%" output:"D:\Merged" conflict:keep-both report:"merge.html"
+# text-report layout:html output-to:"config_diff.html" "D:\v1\app.json" "D:\v2\app.json"
+# table-report layout:html output-to:"table_diff.html" "D:\v1\data.csv" "D:\v2\data.csv"
+# hex-report layout:html output-to:"bin_diff.html" "D:\v1\app.bin" "D:\v2\app.bin"
+# picture-report layout:html output-to:"img_diff.html" "D:\v1\ui.png" "D:\v2\ui.png"
+# compare text "D:\v1\README.md" "D:\v2\README.md"</code></pre>
+
+<p>Preview first with <code>--dry-run</code>, then run live in PowerShell:</p>
+<pre><code>Compare @nightly_sync.txt --var LEFT="D:\Repo\Release" --var RIGHT="E:\Mirror\Release" --dry-run
+Compare @nightly_sync.txt --var LEFT="D:\Repo\Release" --var RIGHT="E:\Mirror\Release"</code></pre>
+
+<div class="see-also">
+<h3>See Also</h3>
+<ul>
+<li><a href="topic://tool_integration">External Tool &amp; Explorer Integration</a></li>
+<li><a href="topic://cookbook_filters">Filters, Regex &amp; Rule Presets Cookbook</a></li>
+<li><a href="topic://folder_sync">Folder Sync</a></li>
+<li><a href="topic://folder_merge">3-Way Folder Merge</a></li>
+<li><a href="topic://shortcuts_menu">Shortcuts &amp; Command Palette</a></li>
+</ul>
+</div>

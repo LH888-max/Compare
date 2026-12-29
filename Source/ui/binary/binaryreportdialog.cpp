@@ -1,5 +1,6 @@
 #include "binaryreportdialog.h"
 #include "formatutils.h"
+#include "preferencesbus.h"
 #include "printbus.h"
 #include "smoothscroll.h"
 #include "i18n.h"
@@ -123,6 +124,7 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
 {
     setObjectName(QStringLiteral("binaryReportDialog"));
     setWindowTitle(i18n::tr("差异报告"));
+    PreferencesBus::bindHelpShortcut(this, QStringLiteral("binary_compare"), QStringLiteral("binary_report"));
     resize(1100, 720);
     setMinimumSize(820, 520);
     setAttribute(Qt::WA_DeleteOnClose);

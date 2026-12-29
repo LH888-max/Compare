@@ -1,0 +1,53 @@
+<p class="toc"><b>本页目录：</b> <a href="#archive">压缩包比较与写入同步</a> · <a href="#executable">程序文件比较（EXE / DLL）</a> · <a href="#media">音频媒体与封面比较</a> · <a href="#registry">注册表与只读快照比较</a></p>
+
+<a name="archive"></a>
+<h2>压缩包比较与下钻分析</h2>
+<p><b>压缩包比较</b>可将归档文件直接按目录树展开对比，无需先手动解压到临时目录，且支持<b>跨格式直接比较</b>（例如将左侧的 <code>.zip</code> 与右侧的 <code>.tar.zst</code> 或 <code>.7z</code> 直接并排比对）：</p>
+<ul>
+<li><b>广泛支持的归档格式：</b>原生支持 <b>ZIP / ZIP64</b>、<b>TAR</b>、<b>TAR.GZ</b>、<b>TAR.BZ2</b>、<b>TAR.XZ</b>、<b>TAR.ZST</b>、<b>.ZST</b>、<b>.LZ4</b>、<b>Zstd-ZIP</b>、<b>7z</b> 与 <b>RAR</b>。</li>
+<li><b>双击条目下钻内容比较：</b>在归档树中双击任意子文件，软件会自动按类型安全解出内容并直接打开对应的文本、表格、二进制或图像比较标签页。</li>
+<li><b>加密 ZIP 会话解锁：</b>打开带密码的加密 ZIP 归档时，可在当前会话内输入密码解锁浏览与内容比对（密码仅在会话期内有效，不做明文落盘保存）。</li>
+<li><b>受控写入、同步与路径穿越防护：</b>对<b>未加密的 ZIP 与 TAR / TAR.GZ</b> 归档支持向归档内新增、同步替换与删除条目；全部解包与写入操作均内置严格的<b>路径穿越（Path Traversal）防护</b>，彻底拦截恶意 <code>../</code> 越权路径。</li>
+</ul>
+
+<a name="executable"></a>
+<h2>程序文件比较（Windows PE：EXE / DLL）</h2>
+<p>双击或打开 Windows <code>.exe</code> / <code>.dll</code> 文件即可使用<b>程序文件比较</b>视图，以清晰的结构化表格并排审查二进制构建产出的内部元信息：</p>
+<ul>
+<li><b>PE 头部信息：</b>架构（x86 / x64 / ARM64）、子系统、链接器版本、区段表与编译特征标志。</li>
+<li><b>版本资源（Version Resources）：</b>文件版本号、产品版本号、公司名称、版权声明与内部文件名等全部资源字段。</li>
+<li><b>导入表与导出表（Imports / Exports）：</b>直观列出新增或移除的 DLL 依赖及导出函数符号变化，帮助快速排查发布包依赖漂移与接口破坏性变更。</li>
+<li><b>离线 Authenticode 数字签名检查：</b>纯本地解析 Authenticode 证书链、签名者主题与证书有效期信息，<b>全程零网络请求</b>，在完全离线或内网环境下同样瞬间完成核验。</li>
+</ul>
+
+<a name="media"></a>
+<h2>音频媒体标签、流规格与专辑封面比较</h2>
+<p><b>音频媒体比较</b>面向无损音乐整理、播客母带核对与音频资产归档，一次性对比标签元数据、编码规格与内嵌封面：</p>
+<ul>
+<li><b>广泛音频格式支持：</b>支持 <b>MP3（精准解析 VBR Xing / VBRI 可变码率时长）</b>、<b>FLAC</b>、<b>WAV</b>、<b>MP4 / M4A</b>、<b>OGG</b>、<b>Opus</b>、<b>WMA</b>、<b>AIFF</b>、<b>APE</b> 与 <b>WavPack</b>。</li>
+<li><b>标签与技术流参数：</b>并排对比标题、艺术家、专辑、音轨号、年份等全部元数据标签，以及采样率、位深、声道数、比特率与时长等技术流规格。</li>
+<li><b>内嵌专辑封面并排对比：</b>自动提取并并排展示两侧音频文件内嵌的专辑封面图片及尺寸信息，直观核对封面画质与替换情况。</li>
+</ul>
+
+<a name="registry"></a>
+<h2>注册表文件与本机只读快照比较</h2>
+<p><b>注册表比较</b>专为系统配置审计、软件安装前后变化追踪与部署脚本校验设计，兼顾文件解析精度与系统零风险安全：</p>
+<ul>
+<li><b><code>.reg</code> 导出文件解析：</b>完整支持 Windows 标准 <code>.reg</code> 导出文件，准确处理包含转义字符与<b>多行 <code>REG_SZ</code> 字符串</b>在内的各类注册表键值类型。</li>
+<li><b>本机注册表只读快照：</b>支持直接抓取 Windows 本机实时注册表配置单元（Hive）的快照，与历史 <code>.reg</code> 文件或另一快照进行树形对比。</li>
+<li><b>导出差异 <code>.reg</code> 补丁：</b>可将对比出的新增、修改与删除项一键导出为标准 <code>.reg</code> 差异补丁文件，便于审阅后按需部署。</li>
+</ul>
+
+<table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
+<b>严格只读安全承诺：</b>本机注册表对比始终运行在<b>绝对只读</b>模式下，Compare <b>绝不会直接修改您的 Windows 实时系统注册表</b>；如需应用变更，请先导出 <code>.reg</code> 差异补丁并经人工核验后自行导入。
+</td></tr></table>
+
+<div class="see-also">
+<h3>相关主题</h3>
+<ul>
+<li><a href="topic://folder_compare">文件夹比较</a> — 在目录树中开启压缩包展开与 PE 版本比较</li>
+<li><a href="topic://binary_compare">二进制比较</a> — 对归档或可执行文件进行底层十六进制字节检查</li>
+<li><a href="topic://image_compare">图像比较</a> — 深入检查图像差异与 EXIF / ICC 元数据</li>
+<li><a href="topic://faq_troubleshooting">常见问题与故障排查</a> — 了解受保护系统路径与加密归档常见问题</li>
+</ul>
+</div>
