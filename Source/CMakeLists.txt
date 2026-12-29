@@ -1426,6 +1426,14 @@ install(FILES src/third_party/libarchive/deps/xz/COPYING.0BSD
     DESTINATION licenses
     RENAME xz-0BSD.txt
 )
+install(FILES src/third_party/libarchive/deps/zstd/LICENSE
+    DESTINATION licenses
+    RENAME zstd-BSD-3-Clause.txt
+)
+install(FILES src/third_party/libarchive/deps/lz4/LICENSE
+    DESTINATION licenses
+    RENAME lz4-BSD-2-Clause.txt
+)
 install(FILES licenses/libxls-BSD-2-Clause.txt
     DESTINATION licenses
 )

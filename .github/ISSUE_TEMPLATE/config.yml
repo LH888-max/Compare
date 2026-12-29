@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report (Private)
+    url: https://github.com/LH888-max/Compare/security/advisories/new
+    about: Please report security issues privately instead of opening a public issue.
+  - name: Built-in Offline Help Center & Docs
+    url: https://github.com/LH888-max/Compare/blob/main/README.md
+    about: Check the README, built-in F1 Help Center (4 volumes / 22 topics), and Troubleshooting FAQ first.

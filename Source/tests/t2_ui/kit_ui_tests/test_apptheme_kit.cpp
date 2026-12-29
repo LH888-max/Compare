@@ -914,6 +914,22 @@ private slots:
         QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore + 1);
         apptheme::setMode(apptheme::Mode::Light);
         apptheme::applyThemeToApplication(*qApp, false);
+
+        // Verify BFC_FORCE_THEME environment override takes precedence for harness/CLI captures
+        const QByteArray prevForceTheme = qgetenv("BFC_FORCE_THEME");
+        auto restoreForceTheme = qScopeGuard([&prevForceTheme]() {
+            if (prevForceTheme.isEmpty()) {
+                qunsetenv("BFC_FORCE_THEME");
+            } else {
+                qputenv("BFC_FORCE_THEME", prevForceTheme);
+            }
+        });
+        qputenv("BFC_FORCE_THEME", "dark");
+        QCOMPARE(apptheme::currentMode(), apptheme::Mode::Dark);
+        qputenv("BFC_FORCE_THEME", "light");
+        QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
+        qunsetenv("BFC_FORCE_THEME");
+        QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
     }
 };
 

@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+
+PackageIdentifier: LiHao.Compare
+PackageVersion: 9.0.0
+PackageLocale: en-US
+Publisher: Li Hao
+PublisherUrl: https://github.com/LH888-max/Compare
+PublisherSupportUrl: https://github.com/LH888-max/Compare/issues
+Author: Li Hao
+PackageName: Compare
+PackageUrl: https://github.com/LH888-max/Compare
+License: GPL-3.0-only
+LicenseUrl: https://github.com/LH888-max/Compare/blob/main/LICENSE
+ShortDescription: Native Windows local file, folder, text, table, binary, image, archive, PE, media, and registry comparison, 3-way merge, and sync tool.
+Description: >-
+  Compare is an open-source, pure Qt Widgets local comparison, 3-way merge, and folder synchronization
+  tool for Windows 10/11 x64. It supports >100 GB streaming binary/hex editing, 500k-row spreadsheet table
+  diff, >64 MiB paged text comparison, tree-level 3-way structured merge (JSON/YAML/XML/TOML/INI),
+  multi-threaded folder compare & sync, perceptual image diff, encrypted ZIP/ZSTD/LZ4/7z/RAR archives,
+  PE/media/read-only registry inspection, Compare.com console CLI, bilingual English/Chinese UI, and an
+  offline F1 Help Center with zero telemetry.
+Moniker: compare
+Tags:
+  - diff
+  - merge
+  - compare
+  - hex-editor
+  - folder-sync
+  - beyond-compare
+  - open-source
+ReleaseNotesUrl: https://github.com/LH888-max/Compare/releases/tag/v9.0.0
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

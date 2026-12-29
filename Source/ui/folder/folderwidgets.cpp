@@ -714,7 +714,14 @@ void configurePairedTableViews(PairedResultView* pairedResults)
     const int sizeColW = qMax(96, monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
     const int timeColW = qMax(164, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 22);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
-        const int statusColW = qMax(78, view->fontMetrics().horizontalAdvance(i18n::tr("右侧较新")) + 22);
+        const QFontMetrics fm = view->fontMetrics();
+        const int maxStatusTextW = std::max({
+            fm.horizontalAdvance(i18n::tr("右侧较新")),
+            fm.horizontalAdvance(i18n::tr("左侧较新")),
+            fm.horizontalAdvance(i18n::tr("仅右侧"))
+        });
+        // Account for leading decoration icon (16px) + icon gap + horizontal item padding.
+        const int statusColW = qMax(88, maxStatusTextW + 44);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);

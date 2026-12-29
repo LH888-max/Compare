@@ -37,12 +37,12 @@ if (Test-Path -LiteralPath $agentsPath -PathType Leaf) {
         throw "AGENTS.md 体积超限：$agentsBytes bytes > 10240 bytes (10 KiB)。请压缩或下沉详规至 Source/docs/，防止规则注入截断！"
     }
 }
-$allowedRootDocs = @('AGENTS.md', 'BUILD_FAILURE_LOG.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'ITERATION_PLAN.md', 'LICENSE', 'README.md')
+$allowedRootDocs = @('AGENTS.md', 'BUILD_FAILURE_LOG.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'ITERATION_PLAN.md', 'LICENSE', 'README.md', 'README.zh-CN.md', 'SECURITY.md')
 $rootExtraDocs = @(Get-ChildItem -LiteralPath $repoRoot -File |
     Where-Object { ($_.Extension -in @('.md', '.txt')) -and ($_.Name -notin $allowedRootDocs) } |
     Select-Object -ExpandProperty Name)
 if ($rootExtraDocs.Count -gt 0) {
-    throw "仓库根目录仅允许 7 份核心文档，发现多余文档：$($rootExtraDocs -join ', ')"
+    throw "仓库根目录仅允许 9 份核心文档，发现多余文档：$($rootExtraDocs -join ', ')"
 }
 
 # 2. Collect changed files from git if -Files not passed

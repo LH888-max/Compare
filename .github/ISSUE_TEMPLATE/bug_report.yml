@@ -1,0 +1,75 @@
+name: Bug Report / 缺陷报告
+description: Report a bug, crash, or unexpected comparison/merge behavior in Compare
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! For faster diagnosis, you can copy a **local Diagnostic Report** directly from **Settings → General / About** or **Help (`F1`)** (no sensitive file contents are uploaded).
+  - type: input
+    id: version
+    attributes:
+      label: Compare Version / 版本号
+      description: Run `Compare --version` or check Help → About.
+      placeholder: "e.g., v9.0.0 (20261229_...)"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: Distribution / 安装方式
+      options:
+        - Windows Installer (Setup_x64.exe)
+        - Portable ZIP (portable.flag)
+        - Winget / Scoop
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows Version & Display Scaling / 系统版本与缩放
+      placeholder: "e.g., Windows 11 24H2 x64, 150% DPI, Dark theme, en_US / zh_CN"
+    validations:
+      required: true
+  - type: dropdown
+    id: workflow
+    attributes:
+      label: Affected Workflow / 所属工作流
+      options:
+        - Folder Compare / Sync / 3-Way Folder Merge
+        - Text Compare
+        - 3-Way Text Merge
+        - Table / Spreadsheet Compare
+        - Binary / Hex Compare
+        - Image Compare
+        - Archive / PE / Media / Registry Viewer
+        - CLI (Compare.com) / Scripting (@script.txt) / Git Integration
+        - Explorer Context Menu / Installer / Portable Mode
+        - Help Center / UI / Bilingual (i18n)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / 复现步骤
+      placeholder: |
+        1. Open ...
+        2. Click / run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior / 预期与实际结果
+      placeholder: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Local Diagnostic Report or Logs (Optional) / 诊断报告或日志（可选）
+      description: Paste sanitized diagnostic info or screenshots here. Please redact any private file paths or data.
+      render: text

@@ -1,0 +1,196 @@
+name: Release Windows x64
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build, audit, and upload workflow artifacts without publishing a GitHub Release'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-2022
+    env:
+      QT_VERSION: 6.8.3
+      EXPECTED_LEGACY_GUARDS_SHA256: 567955FF7BE100270350B9E65916567C0599486E87E2DF09788501B54B9D4517
+      EXPECTED_GATE_SCRIPT_SHA256: 84C0D6B674CCB608664DE3C039102FE1FC11A8FE49420BD04BD086EC37036B4D
+      EXPECTED_GUARD_SELFTEST_COUNT: '23'
+      EXPECTED_GUARD_SELFTEST_SHA256: 8C05D6691700E2198FCB93DB5191EED7C07CCB446D93E3A72A7E225D7BB98F92
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Version Sync, Tag Match, and Protected Gate Integrity
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pwsh -NoProfile -File Source/tools/bump_version.ps1 -CheckOnly
+
+          $vText = Get-Content -LiteralPath 'Source/VERSION.txt' -Raw -Encoding utf8
+          if ($vText -notmatch '(?m)^Software-Version:\s*(v\d+\.\d+\.\d+)\r?$') {
+            throw 'Invalid Software-Version in Source/VERSION.txt'
+          }
+          $ver = $Matches[1]
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tagName = $env:GITHUB_REF.Substring('refs/tags/'.Length)
+            if ($tagName -cne $ver) {
+              throw "Tag '$tagName' does not match Source/VERSION.txt '$ver'"
+            }
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          function Get-NormSha256([string]$p) {
+            $norm = (Get-Content -LiteralPath $p -Raw -Encoding utf8).Replace("`r`n", "`n")
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($norm)
+            return ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($bytes))).Replace('-', '').ToUpperInvariant()
+          }
+          $gSha = Get-NormSha256 'Source/cmake/legacy_guards.cmake'
+          $sSha = Get-NormSha256 'Source/tools/gate.ps1'
+          if ($gSha -cne $env:EXPECTED_LEGACY_GUARDS_SHA256) {
+            throw "legacy_guards.cmake SHA-256 mismatch! expected=$env:EXPECTED_LEGACY_GUARDS_SHA256 actual=$gSha"
+          }
+          if ($sSha -cne $env:EXPECTED_GATE_SCRIPT_SHA256) {
+            throw "gate.ps1 SHA-256 mismatch! expected=$env:EXPECTED_GATE_SCRIPT_SHA256 actual=$sSha"
+          }
+          $fixtures = @(Get-ChildItem -LiteralPath 'Source/cmake/guard_selftest' -Filter '*.txt' -File | Sort-Object Name)
+          if ($fixtures.Count -ne [int]$env:EXPECTED_GUARD_SELFTEST_COUNT) {
+            throw "guard_selftest count mismatch!"
+          }
+          $manifest = (@($fixtures | ForEach-Object { "$($_.Name):$(Get-NormSha256 $_.FullName)" })) -join "`n"
+          $stSha = ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($manifest)))).Replace('-', '').ToUpperInvariant()
+          if ($stSha -cne $env:EXPECTED_GUARD_SELFTEST_SHA256) {
+            throw "guard_selftest SHA-256 mismatch!"
+          }
+          Write-Host "Release metadata OK: version=$ver"
+
+      - name: Verify Refactor Ledger, Performance Hotpaths, and Bilingual i18n
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode All
+          python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json
+          python Source/tools/sync_i18n.py --check
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qt5compat qtimageformats
+          cache: true
+          install-deps: 'false'
+
+      - name: Setup MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+
+      - name: Ensure Ninja and Inno Setup 6
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command ninja.exe -ErrorAction SilentlyContinue)) {
+            choco install ninja -y --no-progress
+          }
+          $isccCandidates = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          )
+          $foundIscc = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $foundIscc) {
+            choco install innosetup -y --no-progress
+          } else {
+            Write-Host "Using preinstalled Inno Setup 6: $foundIscc"
+          }
+
+      - name: Run Full Gate (Guards + Inventory + Build + Offscreen CTest)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
+          pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -BuildDir _build/ci-release -QtPrefix "$qtRoot" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
+
+      - name: Clean Release Build, Install, and Security Audit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
+          $env:CMAKE_PREFIX_PATH = $qtRoot
+          pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Configure
+          pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build
+          pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Install
+          pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release -QtRoot "$qtRoot"
+          pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Cli -RuntimeDir _install\v3-msvc2022-release
+
+      - name: Package Installer, Portable ZIP (with portable.flag), and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ steps.meta.outputs.version }}'
+          $installDir = (Resolve-Path '_install\v3-msvc2022-release').Path
+          $distDir = Join-Path $PWD '_dist_assets'
+          $portableStage = Join-Path $PWD '_portable_stage\Compare'
+          Remove-Item -LiteralPath $distDir, (Join-Path $PWD '_portable_stage') -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $distDir, $portableStage -Force | Out-Null
+
+          # 1. Build single-file Windows installer
+          pwsh -NoProfile -File Source/tools/build_installer.ps1 -RuntimeDir $installDir -OutputDir $distDir
+
+          # 2. Build Portable x64 ZIP with embedded LICENSE and zero-registry portable.flag
+          Copy-Item -Path (Join-Path $installDir '*') -Destination $portableStage -Recurse -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $portableStage 'LICENSE') -PathType Leaf)) {
+            Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $portableStage 'LICENSE') -Force
+          }
+          $portableFlagText = @(
+            '# Compare Portable Mode Marker'
+            '# Keep this file next to Compare.exe for zero-registry portable mode (Compare.ini + data/).'
+            '# Delete this file to store settings in the current user Windows Registry instead.'
+          ) -join "`r`n"
+          [System.IO.File]::WriteAllText((Join-Path $portableStage 'portable.flag'), $portableFlagText + "`r`n", [System.Text.UTF8Encoding]::new($false))
+
+          $portableZip = Join-Path $distDir "Compare_${ver}_Portable_x64.zip"
+          Compress-Archive -Path (Join-Path $portableStage '*') -DestinationPath $portableZip -CompressionLevel Optimal -Force
+
+          # 3. Generate standard SHA256SUMS.txt covering both installer and portable ZIP
+          $installerExe = Join-Path $distDir "Compare_${ver}_Setup_x64.exe"
+          $sumLines = foreach ($asset in @($installerExe, $portableZip)) {
+            $hash = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $asset -Leaf)"
+          }
+          $sumPath = Join-Path $distDir 'SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText($sumPath, ($sumLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath $sumPath
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Compare-${{ steps.meta.outputs.version }}-win64
+          path: |
+            _dist_assets/Compare_*_Setup_x64.exe
+            _dist_assets/Compare_*_Portable_x64.zip
+            _dist_assets/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.dry_run == false)
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Compare ${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          body_path: Source/release/${{ steps.meta.outputs.version }}/README.md
+          files: |
+            _dist_assets/Compare_*_Setup_x64.exe
+            _dist_assets/Compare_*_Portable_x64.zip
+            _dist_assets/SHA256SUMS.txt

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+
+PackageIdentifier: LiHao.Compare
+PackageVersion: 9.0.0
+PackageLocale: zh-CN
+Publisher: 李昊
+PublisherUrl: https://github.com/LH888-max/Compare
+PublisherSupportUrl: https://github.com/LH888-max/Compare/issues
+Author: 李昊
+PackageName: Compare 对比大师
+PackageUrl: https://github.com/LH888-max/Compare
+License: GPL-3.0-only
+LicenseUrl: https://github.com/LH888-max/Compare/blob/main/LICENSE
+ShortDescription: 纯本地 Windows 文件、文件夹、文本、表格、二进制、图像、归档、PE、媒体与注册表对比、三方合并与同步工具。
+Description: >-
+  Compare 对比大师是一款开源、轻量、100% 纯本地离线运行的 Windows 10/11 x64 对比、三方合并与同步工具。
+  内置百 GB 流式十六进制对比编辑、50 万行电子表格网格对比、超 64 MiB 分页虚拟文本对比、JSON/YAML/XML/TOML/INI
+  树级三方语义合并、多线程文件夹对比同步、像素与感知图像对比、加密 ZIP/ZSTD/LZ4/7z/RAR 归档对比、PE/媒体/只读注册表查看、
+  Compare.com 终端转发器、全链路中英双语界面以及离线 F1 帮助中心。
+Tags:
+  - 文件对比
+  - 三方合并
+  - 目录同步
+  - 十六进制
+  - 开源
+ReleaseNotesUrl: https://github.com/LH888-max/Compare/releases/tag/v9.0.0
+ManifestType: locale
+ManifestVersion: 1.6.0
