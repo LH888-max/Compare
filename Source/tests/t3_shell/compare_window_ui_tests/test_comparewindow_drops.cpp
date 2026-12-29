@@ -1749,7 +1749,8 @@ void WindowTests::readonlyLifecycle()
     QTRY_VERIFY_WITH_TIMEOUT(!regPage->busy() && regStatus->text().contains(QStringLiteral("注册表比较完成")), 5000);
     QVERIFY(sendDrop(regLeft, {dir.path()}));
     QVERIFY2(regStatus->text().contains(QStringLiteral("注册表导出文件")), qPrintable(regStatus->text()));
-    regPage->findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->setValue(32);
+    QVERIFY(regPage->findChild<QSpinBox*>(QStringLiteral("registrySortMemory")) == nullptr);
+    regPage->findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"))->setChecked(true);
 
     // 3. Archive, Executable, Media: single-side drop + directory reject + options.
     window.launchWorkflow(QStringLiteral("archive"));
@@ -1815,7 +1816,7 @@ void WindowTests::readonlyLifecycle()
     QVERIFY(rMedia->findChild<QCheckBox*>(QStringLiteral("mediaDifferencesOnly"))->isChecked());
     QCOMPARE(rReg->inputPath(false), regA);
     QCOMPARE(rReg->inputPath(true), regB);
-    QCOMPARE(rReg->findChild<QSpinBox*>(QStringLiteral("registrySortMemory"))->value(), 32);
+    QVERIFY(rReg->findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"))->isChecked());
 }
 
 void WindowTests::mergeShell_data()

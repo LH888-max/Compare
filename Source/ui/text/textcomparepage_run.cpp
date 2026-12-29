@@ -78,16 +78,19 @@ textcompare::TextCompareOptions TextComparePage::currentOptions() const
     o.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked(); o.ignoreLeadWs = ignoreLeadWsCheck_->isChecked();
     o.ignoreInnerWs = ignoreInnerWsCheck_->isChecked(); o.ignoreTrailWs = ignoreTrailWsCheck_->isChecked();
     o.ignoreCase = ignoreCaseCheck_->isChecked(); o.compareEol = compareEolCheck_->isChecked();
-    o.ignoreComments = ignoreCommentsCheck_->isChecked(); o.ignoreStrings = ignoreStrings_; o.ignoreNumbers = ignoreNumbers_;
-    o.ignoreIdentifiers = ignoreIdentifiers_; o.ignorePreprocessor = ignorePreprocessor_;
+    o.ignoreComments = ignoreCommentsCheck_->isChecked();
+    o.ignoreStrings = ignoreStringsCheck_->isChecked();
+    o.ignoreNumbers = ignoreNumbersCheck_->isChecked();
+    o.ignoreIdentifiers = ignoreIdentifiersCheck_->isChecked();
+    o.ignorePreprocessor = ignorePreprocessorCheck_->isChecked();
     o.orphansImportant = orphansImportantCheck_->isChecked(); o.hideMinor = minorDifferencesButton_->isChecked();
     for (const QString& p : ignoreRegexEdit_->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.ignorePatterns.append(p.trimmed());
     for (const QString& p : replacementRulesEdit_->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.replacementRules.append(p.trimmed());
     o.detectMovedBlocks = detectMovedCheck_->isChecked();
     o.structuredFormat = static_cast<textcompare::StructuredFormat>(structuredFormatCombo_->currentData().toInt());
     o.alignMode = static_cast<textcompare::AlignMode>(alignModeCombo_->currentData().toInt());
-    o.skewTolerance = skewSpin_->value(); o.useCloseness = closenessCheck_->isChecked(); o.neverAlignDiffs = neverAlignCheck_->isChecked();
-    o.maxDifferences = static_cast<quint64>(maxDifferencesSpin_->value()); o.stopAfterMaxDifferences = stopAtMaxCheck_->isChecked();
+    o.skewTolerance = comparedOptions_.skewTolerance; o.useCloseness = closenessCheck_->isChecked(); o.neverAlignDiffs = neverAlignCheck_->isChecked();
+    o.maxDifferences = comparedOptions_.maxDifferences; o.stopAfterMaxDifferences = comparedOptions_.stopAfterMaxDifferences;
     o.lookaheadLines = comparedOptions_.lookaheadLines; o.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
     const QString lp = inputPath(false).trimmed(), rp = inputPath(true).trimmed();
     o.languageHintPath = textlexer::detectLanguage(lp) != textlexer::Language::Plain ? lp : rp;
@@ -95,7 +98,7 @@ textcompare::TextCompareOptions TextComparePage::currentOptions() const
     return o;
 }
 
-void TextComparePage::applyPreferences() { workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->rehighlightAll(); if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_); if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); } if (overview_) overview_->update(); if (gutter_) gutter_->update(); }
+void TextComparePage::applyPreferences() { workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->scheduleThemeRehighlight(); if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_); if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); } if (overview_) overview_->update(); if (gutter_) gutter_->update(); }
 bool TextComparePage::rejectBusyDrop() { if (!isComparisonRunning()) return false; setDropStatus(text("文本比较正在运行，暂不能替换输入；请等待当前比较结束。")); return true; }
 bool TextComparePage::handleDropPaths(const QStringList& paths, QWidget* target, const QPointF& position, std::optional<bool> forcedSide)
 {
@@ -236,7 +239,7 @@ void TextComparePage::setRunning(bool running)
     const bool allowNav = !running && !edit_->inlineRecomparePending() && !differences_.isEmpty();
     textcomparewidgets::applyRunningWidgetStates(
         running,
-        {ignoreWhitespaceCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_, ignoreCaseCheck_, compareEolCheck_, ignoreCommentsCheck_, orphansImportantCheck_, detectMovedCheck_, closenessCheck_, neverAlignCheck_, stopAtMaxCheck_, ignoreRegexEdit_, replacementRulesEdit_, structuredFormatCombo_, alignModeCombo_, skewSpin_, maxDifferencesSpin_},
+        {ignoreWhitespaceCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_, ignoreCaseCheck_, compareEolCheck_, ignoreCommentsCheck_, ignoreStringsCheck_, ignoreNumbersCheck_, ignoreIdentifiersCheck_, ignorePreprocessorCheck_, orphansImportantCheck_, detectMovedCheck_, closenessCheck_, neverAlignCheck_, ignoreRegexEdit_, replacementRulesEdit_, structuredFormatCombo_, alignModeCombo_},
         {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
         leftEdit_, rightEdit_, leftButton_, rightButton_,
         canPrint(), comparisonAvailable_, !differences_.isEmpty(), allowNav, previewDocumentsLoaded_,

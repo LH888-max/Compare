@@ -214,11 +214,13 @@ void WindowTests::helpContent()
     helpAction->trigger();
     HelpDialog* help = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
     QTRY_VERIFY(help != 0);
+    QVERIFY(!help->isModal());
+    QCOMPARE(help->windowModality(), Qt::NonModal);
     QVERIFY(help->width() <= 860);
     QVERIFY(help->height() <= 600);
     QTabWidget* tabs = help->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
     QVERIFY(tabs != 0);
-    QCOMPARE(tabs->count(), 3);
+    QCOMPARE(tabs->count(), 8);
     QCOMPARE(tabs->currentIndex(), 0);
     const QString helpCapturePath = qEnvironmentVariable("COMPARE_HELP_CAPTURE");
     if (!helpCapturePath.isEmpty()) {
@@ -241,6 +243,46 @@ void WindowTests::helpContent()
     QVERIFY(featureText.contains(QString::fromUtf8(".reg 注册表导出")));
     QVERIFY(featureText.contains(QString::fromUtf8("F5")));
     QVERIFY(featureText.contains(QString::fromUtf8("Ctrl+K")));
+    QVERIFY(!featureText.contains(QString::fromUtf8("差异上限设为 1")));
+
+    // Real-time search filter across 8 chapters + restore
+    QLineEdit* helpSearch = help->findChild<QLineEdit*>(QStringLiteral("helpSearchEdit"));
+    QListView* helpNav = help->findChild<QListView*>(QStringLiteral("helpNav"));
+    QVERIFY(helpSearch != nullptr);
+    QVERIFY(helpNav != nullptr);
+    QCOMPARE(helpNav->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+    QCOMPARE(helpNav->model()->rowCount(), 8);
+    helpSearch->setText(QStringLiteral("SQLite"));
+    QCoreApplication::processEvents();
+    QVERIFY(helpNav->model()->rowCount() >= 1);
+    QVERIFY(helpNav->model()->rowCount() < 8);
+    helpSearch->clear();
+    QCoreApplication::processEvents();
+    QCOMPARE(helpNav->model()->rowCount(), 8);
+
+    // Single-instance reuse & context-sensitive F1 workflow jump
+    window.launchWorkflow(QStringLiteral("table"));
+    QCoreApplication::processEvents();
+    helpAction->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(window.findChildren<HelpDialog*>(QStringLiteral("helpDialog")).size(), 1);
+    QCOMPARE(window.findChild<HelpDialog*>(QStringLiteral("helpDialog")), help);
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::TablePage));
+
+    window.launchWorkflow(QStringLiteral("binary"));
+    QCoreApplication::processEvents();
+    helpAction->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::BinaryAndImagePage));
+
+    window.launchWorkflow(QStringLiteral("text"));
+    QCoreApplication::processEvents();
+    helpAction->trigger();
+    QCoreApplication::processEvents();
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::TextPage));
+
+    help->navigateTo(HelpDialog::QuickStartPage);
+    QCoreApplication::processEvents();
     const QString lightHtml = quickStart->toHtml().toLower();
     QVERIFY(!lightHtml.contains(QStringLiteral("#1e222a")));
     QVERIFY(!lightHtml.contains(QStringLiteral("#153a5b")));
@@ -253,15 +295,13 @@ void WindowTests::helpContent()
     QVERIFY(darkHtml.contains(apptheme::tokens(true).canvas.name(QColor::HexRgb).toLower()));
     window.setThemeMode(QStringLiteral("light"));
     QCoreApplication::processEvents();
-    help->close();
-    QCoreApplication::sendPostedEvents(help, QEvent::DeferredDelete);
 
+    // Single-instance reuse when switching to About & Open Source Licenses
     aboutAction->trigger();
+    QCoreApplication::processEvents();
     HelpDialog* about = window.findChild<HelpDialog*>(QStringLiteral("helpDialog"));
-    QTRY_VERIFY(about != 0);
-    tabs = about->findChild<QTabWidget*>(QStringLiteral("helpTabs"));
-    QVERIFY(tabs != 0);
-    QCOMPARE(tabs->currentIndex(), 2);
+    QCOMPARE(about, help);
+    QCOMPARE(tabs->currentIndex(), int(HelpDialog::SoftwareInformationPage));
     QTextBrowser* information = about->findChild<QTextBrowser*>(QStringLiteral("softwareInformation"));
     QVERIFY(information != 0);
     const QString informationText = information->toPlainText();
@@ -274,6 +314,13 @@ void WindowTests::helpContent()
     QVERIFY(informationText.contains(QString::fromUtf8("构建时间")));
     QVERIFY(informationText.contains(QString::fromUtf8("对比、合并与同步")));
     QVERIFY(informationText.contains(QString::fromUtf8("不会联网上传")));
+    QVERIFY(informationText.contains(QStringLiteral("GPLv3")));
+    QVERIFY(informationText.contains(QStringLiteral("LGPLv3")));
+    for (const char* lib : {"QHexEdit2", "QXlsx", "xxHash", "xdiff", "SQLite",
+                            "toml++", "RapidYAML", "yyjson", "Lexbor", "TagLib",
+                            "libarchive", "libxls"}) {
+        QVERIFY2(informationText.contains(QLatin1String(lib)), lib);
+    }
     QVERIFY(!informationText.contains(QString::fromUtf8("构建号")));
     QVERIFY(!informationText.contains(QString::fromUtf8("技术栈")));
     QVERIFY(!informationText.contains(QString::fromUtf8("Qt 运行库")));
@@ -302,7 +349,8 @@ void WindowTests::helpContent()
     QVERIFY(diagnosticText.contains(QString::fromUtf8("Compare 诊断报告")));
     QVERIFY(diagnosticText.contains(QString::fromUtf8("逻辑处理器")));
     QVERIFY(diagnosticText.contains(QString::fromUtf8("不会自动上传")));
-    QVERIFY(diagnosticText.contains(QString::fromUtf8("文件大小（请注明 GB 或 GiB）")));
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("崩溃转储目录")));
+    QVERIFY(!diagnosticText.contains(QString::fromUtf8("冷缓存/热缓存")));
     QTemporaryDir diagnosticDirectory;
     QVERIFY(diagnosticDirectory.isValid());
     const QString diagnosticPath = diagnosticDirectory.filePath(
@@ -1900,10 +1948,9 @@ void WindowTests::schemaAndContractRestore()
     auto* leftEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryLeftPath"));
     auto* rightEdit = window.findChild<QLineEdit*>(QStringLiteral("binaryRightPath"));
     auto* showAll = window.findChild<QCheckBox*>(QStringLiteral("showAllDifferences"));
-    QVERIFY(leftEdit != 0 && rightEdit != 0 && showAll != 0);
+    QVERIFY(leftEdit != 0 && rightEdit != 0 && showAll == nullptr);
     QCOMPARE(leftEdit->text(), binA);
     QCOMPARE(rightEdit->text(), binB);
-    QVERIFY(showAll->isChecked());
 
     // 3. Pure WorkflowSession binary .bfcsession restores directly.
     bincompare::WorkflowSession wfSession;
@@ -1931,9 +1978,8 @@ void WindowTests::schemaAndContractRestore()
     QCOMPARE(sessRightEdit->text(), binA);
     auto* lineBytesEdit = sessPage->findChild<QLineEdit*>(QStringLiteral("binaryLineBytes"));
     auto* stopCheck = sessPage->findChild<QCheckBox*>(QStringLiteral("stopAtMaxDifferences"));
-    QVERIFY(lineBytesEdit != 0 && stopCheck != 0);
+    QVERIFY(lineBytesEdit != 0 && stopCheck == nullptr);
     QCOMPARE(lineBytesEdit->text(), QStringLiteral("32"));
-    QVERIFY(stopCheck->isChecked());
 
     // 4. All 2-sided workflows support direct IWorkflowPage::openWorkflowPair without findChild.
     const QStringList pairWorkflows = {
@@ -2093,6 +2139,9 @@ void WindowTests::configBundleAndScriptExport()
     QVERIFY(foundMyCsv);
     QCOMPARE(externalconverter::rules().size(), 1);
     QCOMPARE(externalconverter::rules().at(0).name, QStringLiteral("Test Converter"));
+    QCOMPARE(externalconverter::rules().at(0).enabled, false);
+    QCOMPARE(summary.appliedConverters, 1);
+    QCOMPARE(summary.disabledConverters, 1);
     QVERIFY(sessiondefaults::hasDefaultState(QStringLiteral("text")));
     QCOMPARE(sessiondefaults::loadDefaultState(QStringLiteral("text")).value(QStringLiteral("ignoreCase")).toBool(), true);
 

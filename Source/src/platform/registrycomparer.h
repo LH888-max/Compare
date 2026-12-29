@@ -47,6 +47,8 @@ struct RegistryCompareOptions {
     QString sortTemporaryDirectory;
     qint64 maxLogicalLineBytes;
     quint64 maxDifferences;
+    bool ignoreValueCase = false;
+    bool ignoreValueWhitespace = false;
 };
 
 struct RegistryProgress {

@@ -45,6 +45,7 @@ ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* p
       hasExplicitStretch_(false)
 {
     setObjectName(objectName);
+    setProperty("sessionSection", QStringLiteral("commandBar"));
     layout_->setContentsMargins(0, 0, 0, 0);
     layout_->setSpacing(3);
     overflowButton_->setObjectName(objectName + QStringLiteral("Overflow"));
@@ -75,10 +76,14 @@ void ResponsiveCommandBar::addButton(QAbstractButton* button, Priority priority,
     item->button = button;
     item->priority = priority;
     item->fullText = button->text();
-    item->overflowText = button->toolTip().isEmpty() ? button->text() : button->toolTip();
+    item->overflowText = !button->text().isEmpty() ? button->text() : button->toolTip();
     item->compactText = compactText;
     item->requestedMinWidth = button->minimumWidth();
-    item->overflowAction = new QAction(item->overflowText, overflowMenu_);
+    item->overflowAction = new QAction(button->icon(), item->overflowText, overflowMenu_);
+    if (!button->toolTip().isEmpty()) {
+        item->overflowAction->setToolTip(button->toolTip());
+        item->overflowAction->setStatusTip(button->toolTip());
+    }
     item->overflowAction->setCheckable(button->isCheckable());
     overflowMenu_->addAction(item->overflowAction);
     connect(item->overflowAction, &QAction::triggered, button, [button]() {
@@ -238,9 +243,10 @@ void ResponsiveCommandBar::updateMode()
 
     bool hasOverflow = false;
     for (Item* item : items_) {
-        const bool visible = item->priority == Essential
-            || (item->priority == Secondary && mode != QStringLiteral("overflow"))
-            || (item->priority == WideOnly && mode == QStringLiteral("wide"));
+        const bool visible = item->priority != OverflowOnly
+            && (item->priority == Essential
+                || (item->priority == Secondary && mode != QStringLiteral("overflow"))
+                || (item->priority == WideOnly && mode == QStringLiteral("wide")));
         item->button->setVisible(visible);
         const QString workflowText =
             item->button->property("workflowCommandText").toString();
@@ -256,9 +262,10 @@ void ResponsiveCommandBar::updateMode()
         hasOverflow = hasOverflow || !visible;
     }
     for (AuxiliaryItem* item : auxiliaryItems_) {
-        const bool visible = item->priority == Essential
-            || (item->priority == Secondary && mode != QStringLiteral("overflow"))
-            || (item->priority == WideOnly && mode == QStringLiteral("wide"));
+        const bool visible = item->priority != OverflowOnly
+            && (item->priority == Essential
+                || (item->priority == Secondary && mode != QStringLiteral("overflow"))
+                || (item->priority == WideOnly && mode == QStringLiteral("wide")));
         item->widget->setVisible(visible);
     }
 

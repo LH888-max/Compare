@@ -51,19 +51,14 @@ void updateParameterSummary(const Controls& c, bool autoLineBytes, int effective
     if (!c.parameterSummary) return;
     const QString range = c.compareLengthEdit->text().trimmed() == QLatin1String("0")
         ? text("全文件")
-        : text("长度 ") + c.compareLengthEdit->text().trimmed();
-    const QString limit = c.showAllDiffCheck->isChecked()
-        ? text("保留全部差异")
-        : (c.stopAtMaxCheck->isChecked()
-               ? text("快速扫描，保留前 ") + c.maxDiffEdit->text().trimmed()
-               : text("自动显示差异"));
+        : text("长度 %1 字节").arg(c.compareLengthEdit->text().trimmed());
     const QString lineLabel = autoLineBytes
         ? text("%1 字节/行（自动）").arg(effectiveLineBytes)
-        : c.lineBytesEdit->text().trimmed() + text(" 字节/行");
-    const QString summary = range
-        + text(" · ") + lineLabel
-        + text(" · ") + c.blockSizeEdit->text().trimmed()
-        + text(" MB · ") + limit;
+        : text("%1 字节/行").arg(c.lineBytesEdit->text().trimmed());
+    const QString asciiLabel = (c.showAsciiCheck && c.showAsciiCheck->isChecked())
+        ? text("显示 ASCII")
+        : text("仅十六进制");
+    const QString summary = text("%1 · %2 · %3").arg(range, lineLabel, asciiLabel);
     c.parameterSummary->setText(summary);
     c.parameterSummary->setToolTip(summary);
 }
@@ -174,29 +169,11 @@ bool buildCompareOptions(const Controls& c, bincompare::CompareOptions* options,
         if (error) *error = text("每行字节数必须在 1 到 256 之间。");
         return false;
     }
-    if (!parseU64(c.blockSizeEdit, text("读取块大小 MB"), &value, error)) return false;
-    if (value == 0 || value > 1024) {
-        if (error) *error = text("读取块大小必须在 1 到 1024 MB 之间。");
-        return false;
-    }
-    options->bufferSize = static_cast<std::size_t>(value * 1024ull * 1024ull);
+    // Engine I/O block size and difference buffer cap are auto-managed by backend (BC5 zero-config).
+    options->bufferSize = static_cast<std::size_t>(64ull * 1024ull * 1024ull);
     options->progressIntervalBytes = static_cast<std::uint64_t>(options->bufferSize);
-    if (c.showAllDiffCheck->isChecked()) {
-        options->maxDifferences = 0;
-        options->stopAfterMaxDifferences = false;
-    } else {
-        if (!parseU64(c.maxDiffEdit, text("最大差异段"), &value, error)) return false;
-        if (value == 0) {
-            if (error) *error = text("最大差异段必须大于 0，或勾选“显示全部差异段”。");
-            return false;
-        }
-        if (value > static_cast<quint64>((std::numeric_limits<std::size_t>::max)())) {
-            if (error) *error = text("最大差异段过大。");
-            return false;
-        }
-        options->maxDifferences = static_cast<std::size_t>(value);
-        options->stopAfterMaxDifferences = c.stopAtMaxCheck->isChecked();
-    }
+    options->maxDifferences = 2000u;
+    options->stopAfterMaxDifferences = false;
     options->sampleBytes = 64;
     options->buildFullOverview = true;
     return true;
@@ -283,12 +260,9 @@ void applyRunningState(Controls* c,
                        static_cast<QWidget*>(c->leftFileButton), static_cast<QWidget*>(c->rightFileButton),
                        static_cast<QWidget*>(c->leftStartEdit), static_cast<QWidget*>(c->rightStartEdit),
                        static_cast<QWidget*>(c->compareLengthEdit), static_cast<QWidget*>(c->lineBytesEdit),
-                       static_cast<QWidget*>(c->blockSizeEdit), static_cast<QWidget*>(c->showAllDiffCheck),
                        static_cast<QWidget*>(c->showAsciiCheck)}) {
         w->setEnabled(!running);
     }
-    c->maxDiffEdit->setEnabled(!running && !c->showAllDiffCheck->isChecked());
-    c->stopAtMaxCheck->setEnabled(!running && !c->showAllDiffCheck->isChecked());
     c->differencesOnlyAction->setEnabled(!running && !runner->differences().isEmpty());
     c->saveLeftEditsAction->setEnabled(!running && c->leftHexEdit->hasEdits());
     c->saveRightEditsAction->setEnabled(!running && c->rightHexEdit->hasEdits());
@@ -344,10 +318,10 @@ QJsonObject buildSessionState(const Controls& c, const BinaryCompareRunner* runn
     s.startOffsetB = c.rightStartEdit->text();
     s.compareLength = c.compareLengthEdit->text();
     s.lineBytes = c.lineBytesEdit->text();
-    s.blockSizeMb = c.blockSizeEdit->text();
-    s.maxDifferences = c.maxDiffEdit->text();
-    s.showAllDifferences = c.showAllDiffCheck->isChecked();
-    s.stopAtMaxDifferences = c.stopAtMaxCheck->isChecked();
+    s.blockSizeMb = QStringLiteral("64");
+    s.maxDifferences = QStringLiteral("2000");
+    s.showAllDifferences = false;
+    s.stopAtMaxDifferences = false;
     s.bookmarks = runner->bookmarks();
     return s.toJson();
 }
@@ -369,10 +343,6 @@ void restoreSessionState(Controls* c,
         const int parsed = s.lineBytes.trimmed().toInt(&ok);
         if (autoLineBytes) *autoLineBytes = (!ok || parsed == 16);
     }
-    if (s.hasBlockSizeMb) c->blockSizeEdit->setText(s.blockSizeMb);
-    if (s.hasMaxDifferences) c->maxDiffEdit->setText(s.maxDifferences);
-    if (s.hasShowAllDifferences) c->showAllDiffCheck->setChecked(s.showAllDifferences);
-    if (s.hasStopAtMaxDifferences) c->stopAtMaxCheck->setChecked(s.stopAtMaxDifferences);
     runner->setBookmarks(s.bookmarks);
     runner->setRestoreBookmarks(!s.bookmarks.isEmpty());
 }

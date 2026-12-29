@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Compare VERSION 8.0.0.0 LANGUAGES C CXX RC)
+project(Compare VERSION 8.0.1.0 LANGUAGES C CXX RC)
 
 # CMake's AUTO decoding can misread UTF-8 Chinese /showIncludes output
 # on a Windows host with a legacy console code page. Match the observed
@@ -108,6 +108,28 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "V3.0 supports only 64-bit builds.")
 endif()
 
+cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH BFC_REPO_ROOT)
+cmake_path(NATIVE_PATH BFC_REPO_ROOT BFC_REPO_ROOT_NATIVE)
+cmake_path(NATIVE_PATH CMAKE_BINARY_DIR BFC_BINARY_DIR_NATIVE)
+
+# Reproducible, hardened MSVC binaries with zero local source-path leakage (AGENTS.md §3)
+add_compile_options(
+    $<$<COMPILE_LANGUAGE:C,CXX>:/Brepro>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/experimental:deterministic>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/pathmap:${BFC_BINARY_DIR_NATIVE}=build>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/pathmap:${BFC_REPO_ROOT_NATIVE}=Compare>
+    $<$<COMPILE_LANGUAGE:C,CXX>:/wd5048>
+)
+if(NOT BFC_ENABLE_ASAN)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/guard:cf>)
+    add_link_options("LINKER:/GUARD:CF")
+endif()
+add_link_options(
+    "LINKER:/CETCOMPAT"
+    "LINKER:/Brepro"
+    "LINKER:/PDBALTPATH:%_PDB%"
+)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -143,7 +165,7 @@ target_compile_definitions(bfc_qxlsx PRIVATE
 if(MSVC)
     target_compile_options(bfc_qxlsx PRIVATE "SHELL:/permissive")
 endif()
-target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate)
+target_link_libraries(bfc_qxlsx PUBLIC Qt6::Core Qt6::Gui Qt6::GuiPrivate PRIVATE Qt6::ZlibPrivate)
 
 add_library(bfc_qhexedit2 STATIC
     src/third_party/qhexedit2/chunks.cpp
@@ -375,6 +397,8 @@ add_library(bfc_domain STATIC
     src/core/appversion.h
     src/core/formatutils.cpp
     src/core/formatutils.h
+    src/core/i18n.cpp
+    src/core/i18n.h
     src/core/maskedpattern.cpp
     src/core/maskedpattern.h
     src/core/winhandle.h
@@ -887,6 +911,8 @@ add_library(bfc_ui_text STATIC
     ui/text/textpatchdialog.h
     ui/text/textrulepresetsdialog.cpp
     ui/text/textrulepresetsdialog.h
+    ui/text/textrulesvisualwidgets.cpp
+    ui/text/textrulesvisualwidgets.h
     ui/text/textsyntax.cpp
     ui/text/textsyntax.h
     ui/text/textvirtualcoordinator.cpp
@@ -1067,12 +1093,16 @@ add_library(bfc_shell STATIC
     ui/shell/splitsessionview.h
     ui/shell/startupprofiler.cpp
     ui/shell/startupprofiler.h
+    ui/shell/sessionrecoverycontroller.cpp
+    ui/shell/sessionrecoverycontroller.h
     ui/shell/tabsessionstore.cpp
     ui/shell/tabsessionstore.h
     ui/shell/windowdroprouter.cpp
     ui/shell/windowdroprouter.h
     ui/shell/windowmenuactionbinder.cpp
     ui/shell/windowmenuactionbinder.h
+    ui/shell/helpcontent.cpp
+    ui/shell/helpcontent.h
     ui/shell/helpdialog.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
@@ -1148,8 +1178,18 @@ if(WIN32)
     )
     install(TARGETS CompareShellExt RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     install(FILES shell_ext/AppxManifest.xml DESTINATION shell_ext)
+    install(FILES
+        shell_ext/assets/StoreLogo.png
+        shell_ext/assets/Square150x150Logo.png
+        shell_ext/assets/Square44x44Logo.png
+        DESTINATION shell_ext/assets
+    )
+endif()
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
+    message(FATAL_ERROR "Missing root GPLv3 LICENSE file at ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
 endif()
 install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE"
     THIRD_PARTY_NOTICES.md
     VERSION.txt
     DESTINATION .
@@ -1524,7 +1564,10 @@ target_sources(test_textcomparepage PRIVATE
     compare_app/compare_resources.qrc)
 add_bfc_test(tests/t2_ui/kit_ui_tests test_apptheme_kit apptheme_kit bfc_ui_kit)
 add_bfc_test(tests/t2_ui/perf_ux_tests test_perf_budgets perf_budgets bfc_shell)
-target_sources(test_perf_budgets PRIVATE compare_app/compare_resources.qrc)
+target_sources(test_perf_budgets PRIVATE
+    tests/t2_ui/perf_ux_tests/test_perf_budgets_theme.h
+    tests/t2_ui/perf_ux_tests/test_perf_budgets_theme.cpp
+    compare_app/compare_resources.qrc)
 target_link_libraries(test_perf_budgets PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
 add_dependencies(test_perf_budgets Compare)
@@ -1549,6 +1592,18 @@ target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_ux_contracts PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
 target_include_directories(test_ux_contracts PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/table"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/image"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/viewers")
+add_bfc_test(tests/t2_ui/perf_ux_tests test_v801_ux_security v801_ux_security bfc_shell)
+set_tests_properties(test_v801_ux_security PROPERTIES COST 65)
+target_sources(test_v801_ux_security PRIVATE compare_app/compare_resources.qrc)
+target_link_libraries(test_v801_ux_security PRIVATE
+    bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)
+target_include_directories(test_v801_ux_security PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/binary"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/text"
     "${CMAKE_CURRENT_SOURCE_DIR}/ui/folder"

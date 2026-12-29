@@ -568,17 +568,19 @@ bool TextComparePage::restoreSessionState(const texttask::TextSessionState& stat
     ignoreInnerWsCheck_->setChecked(state.options.ignoreInnerWs); ignoreTrailWsCheck_->setChecked(state.options.ignoreTrailWs);
     ignoreCaseCheck_->setChecked(state.options.ignoreCase); compareEolCheck_->setChecked(state.options.compareEol);
     ignoreCommentsCheck_->setChecked(state.options.ignoreComments);
-    ignoreStrings_ = state.options.ignoreStrings; ignoreNumbers_ = state.options.ignoreNumbers;
-    ignoreIdentifiers_ = state.options.ignoreIdentifiers; ignorePreprocessor_ = state.options.ignorePreprocessor;
+    ignoreStringsCheck_->setChecked(state.options.ignoreStrings);
+    ignoreNumbersCheck_->setChecked(state.options.ignoreNumbers);
+    ignoreIdentifiersCheck_->setChecked(state.options.ignoreIdentifiers);
+    ignorePreprocessorCheck_->setChecked(state.options.ignorePreprocessor);
     orphansImportantCheck_->setChecked(state.options.orphansImportant); minorDifferencesButton_->setChecked(state.options.hideMinor);
     ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
     replacementRulesEdit_->setText(state.options.replacementRules.join(QStringLiteral("; ")));
     detectMovedCheck_->setChecked(state.options.detectMovedBlocks);
     if (const int idx = structuredFormatCombo_->findData(static_cast<int>(state.options.structuredFormat)); idx >= 0) structuredFormatCombo_->setCurrentIndex(idx);
     if (const int idx = alignModeCombo_->findData(static_cast<int>(state.options.alignMode)); idx >= 0) alignModeCombo_->setCurrentIndex(idx);
-    skewSpin_->setValue(qBound(1, state.options.skewTolerance, 100000)); closenessCheck_->setChecked(state.options.useCloseness);
-    neverAlignCheck_->setChecked(state.options.neverAlignDiffs); maxDifferencesSpin_->setValue(static_cast<int>(state.options.maxDifferences));
-    stopAtMaxCheck_->setChecked(state.options.stopAfterMaxDifferences); comparedOptions_ = state.options;
+    closenessCheck_->setChecked(state.options.useCloseness);
+    neverAlignCheck_->setChecked(state.options.neverAlignDiffs);
+    comparedOptions_ = state.options;
     edit_->setEncodingOverride(false, state.options.leftEncodingOverride); edit_->setEncodingOverride(true, state.options.rightEncodingOverride);
     refreshEncodingLabels(); setTextBookmarks(state.bookmarks);
     leftInputOrigin_ = state.leftInputOrigin; rightInputOrigin_ = state.rightInputOrigin; sessionOrigin_ = state.sessionOrigin;
@@ -602,5 +604,5 @@ void TextComparePage::bindDocumentSavedSignal(QObject* receiver, const std::func
     connect(this, &TextComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
 }
 void TextComparePage::closeEvent(QCloseEvent* event) { if (!hasUnsavedChanges()) { requestCancel(); QWidget::closeEvent(event); return; } if (QMessageBox::question(this, text("放弃未保存修改"), text("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore(); }
-void TextComparePage::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (edit_ && visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { const bool p = edit_->applyingInlineDocument(); edit_->setApplyingInlineDocument(true); visual_->rehighlightAll(); edit_->setApplyingInlineDocument(p); } }
+void TextComparePage::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { visual_->scheduleThemeRehighlight(); } }
 void TextComparePage::showEvent(QShowEvent* event) { QWidget::showEvent(event); if (isWindow()) { titleBar_->updateMaximizeButton(); textsessioncodec::applyDwmCaption(this); } }

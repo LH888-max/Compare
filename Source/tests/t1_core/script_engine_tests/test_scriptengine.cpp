@@ -391,9 +391,9 @@ int main(int argc, char* argv[])
         const QString fakeExe = QStringLiteral("D:/Tools/Compare/Compare.exe");
         const QString gitSnip = externaltoolconfig::gitConfigSnippet(fakeExe);
         require(!gitSnip.contains(QStringLiteral("--text-compare"))
-                    && gitSnip.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
-                    && gitSnip.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
-                "git snippet should launch GUI diff and --merge with $MERGED");
+                    && gitSnip.contains(QStringLiteral("--new-window \\\"$LOCAL\\\" \\\"$REMOTE\\\""))
+                    && gitSnip.contains(QStringLiteral("--merge \\\"$LOCAL\\\" \\\"$REMOTE\\\" \\\"$BASE\\\" \\\"$MERGED\\\"")),
+                "git snippet should escape quotes for raw .gitconfig and include --new-window and --merge");
         require(externaltoolconfig::vsCodeSettingsSnippet(fakeExe).contains(fakeExe),
                 "vscode snippet should contain exe path");
         require(externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("diff-cmd")),
@@ -417,9 +417,9 @@ int main(int argc, char* argv[])
             require(afterSt.compareConfiguredAsDiff && afterSt.compareConfiguredAsMerge,
                     "inspectGitIntegration should report both diff and merge configured");
             require(!afterSt.currentDiffCmd.contains(QStringLiteral("--text-compare"))
-                        && afterSt.currentDiffCmd.contains(QStringLiteral("\"$LOCAL\" \"$REMOTE\""))
+                        && afterSt.currentDiffCmd.contains(QStringLiteral("--new-window \"$LOCAL\" \"$REMOTE\""))
                         && afterSt.currentMergeCmd.contains(QStringLiteral("--merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"")),
-                    "configured git commands should launch GUI diff and --merge");
+                    "configured git commands should launch GUI diff with --new-window and --merge");
             require(externaltoolconfig::removeGitIntegration(
                         &cfgErr, QStringLiteral("git"), isolatedGitCfg),
                     "removeGitIntegration should succeed");
@@ -427,6 +427,28 @@ int main(int argc, char* argv[])
                 externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
             require(!cleanedSt.compareConfiguredAsDiff && !cleanedSt.compareConfiguredAsMerge,
                     "removeGitIntegration should clear Compare diff and merge config");
+
+            // v8.0.1 security: POSIX shell metacharacters ($, `, ") in exe path must be escaped
+            const QString metaExe = QStringLiteral("D:/My$Tools/`id`/Compare.exe");
+            require(externaltoolconfig::configureGitDiffTool(
+                        metaExe, true, &cfgErr, QStringLiteral("git"), isolatedGitCfg)
+                        && externaltoolconfig::configureGitMergeTool(
+                            metaExe, true, &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "configureGit tools should succeed for paths containing POSIX metacharacters");
+            const externaltoolconfig::GitIntegrationStatus metaSt =
+                externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
+            require(metaSt.currentDiffCmd.contains(QStringLiteral("\\$Tools"))
+                        && metaSt.currentDiffCmd.contains(QStringLiteral("\\`id\\`"))
+                        && metaSt.currentMergeCmd.contains(QStringLiteral("\\$Tools"))
+                        && metaSt.currentMergeCmd.contains(QStringLiteral("\\`id\\`")),
+                    "git difftool/mergetool cmd must escape $ and backtick inside POSIX double quotes");
+            const QString metaSnip = externaltoolconfig::gitConfigSnippet(metaExe);
+            require(metaSnip.contains(QStringLiteral("\\\\$Tools"))
+                        && metaSnip.contains(QStringLiteral("\\\\`id\\\\`")),
+                    "gitConfigSnippet must escape POSIX metacharacters for raw gitconfig text");
+            require(externaltoolconfig::removeGitIntegration(
+                        &cfgErr, QStringLiteral("git"), isolatedGitCfg),
+                    "cleanup metacharacter git config should succeed");
         }
     }
 

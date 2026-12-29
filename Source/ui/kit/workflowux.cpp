@@ -538,25 +538,19 @@ void refreshPagePreferences(QWidget* page)
     if (!page) return;
     refreshCustomShortcuts(page);
     const QFont mono = apptheme::monoFont();
-    const QList<QPlainTextEdit*> editors = page->findChildren<QPlainTextEdit*>();
-    for (QPlainTextEdit* ed : editors) {
-        if (!ed) continue;
-        ed->setFont(mono);
-        ed->document()->setDefaultFont(mono);
-        if (ed->viewport()) ed->viewport()->update();
-    }
-    const QList<QAbstractItemView*> views = page->findChildren<QAbstractItemView*>();
-    for (QAbstractItemView* iv : views) {
-        if (!iv) continue;
-        if (iv->viewport()) iv->viewport()->update();
-    }
-    const QList<QWidget*> overviews = page->findChildren<QWidget*>(QStringLiteral("pairedDifferenceOverview"));
-    for (QWidget* ov : overviews) {
-        if (ov) ov->update();
-    }
     const QList<QWidget*> allWidgets = page->findChildren<QWidget*>();
     for (QWidget* w : allWidgets) {
-        if (w && w->property("bfcThemeAware").toBool()) {
+        if (!w) continue;
+        if (auto* ed = qobject_cast<QPlainTextEdit*>(w)) {
+            if (ed->font() != mono) {
+                ed->setFont(mono);
+                ed->document()->setDefaultFont(mono);
+            }
+            if (ed->viewport()) ed->viewport()->update();
+        } else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) {
+            if (iv->viewport()) iv->viewport()->update();
+        } else if (w->property("bfcThemeAware").toBool()
+                   || w->objectName() == QLatin1String("pairedDifferenceOverview")) {
             w->update();
         }
     }

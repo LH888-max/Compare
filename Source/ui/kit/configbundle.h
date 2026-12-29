@@ -12,6 +12,7 @@ struct ImportSummary {
     int appliedShortcuts = 0;
     int appliedFormats = 0;
     int appliedConverters = 0;
+    int disabledConverters = 0;
     int appliedSessionDefaults = 0;
 };
 

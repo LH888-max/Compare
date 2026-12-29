@@ -20,6 +20,7 @@
 #include <QStylePainter>
 #include <QTabBar>
 #include <QTimer>
+#include <QToolTip>
 #include <QUrl>
 
 namespace workflowux {
@@ -153,6 +154,31 @@ void revealInExplorer(const QString& path)
 #else
     QDesktopServices::openUrl(QUrl::fromLocalFile(info.isDir() ? info.absoluteFilePath() : info.absolutePath()));
 #endif
+}
+
+QString escapePlainToolTip(const QString& rawText)
+{
+    if (rawText.isEmpty()) {
+        return QString();
+    }
+    if (!Qt::mightBeRichText(rawText) && !rawText.contains(QLatin1Char('<'))) {
+        return rawText;
+    }
+    return QStringLiteral("<span style=\"white-space:pre-wrap;\">")
+        + rawText.toHtmlEscaped()
+        + QStringLiteral("</span>");
+}
+
+void showPlainToolTip(const QPoint& globalPos,
+                      const QString& rawText,
+                      QWidget* widget,
+                      const QRect& rect)
+{
+    if (rawText.isEmpty()) {
+        QToolTip::hideText();
+        return;
+    }
+    QToolTip::showText(globalPos, escapePlainToolTip(rawText), widget, rect);
 }
 
 void appendShortcutTooltip(QAbstractButton* button, const QKeySequence& seq)

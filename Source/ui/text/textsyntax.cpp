@@ -5,6 +5,7 @@
 #include <QTextBlock>
 #include <QTextBlockUserData>
 #include <QTextCharFormat>
+#include <QTextCursor>
 #include <QTimer>
 
 namespace {
@@ -235,6 +236,7 @@ void TextSyntaxHighlighter::highlightBlock(const QString& value)
         };
         static CachedSyntaxFormats kFmts[2];
         const bool dark = apptheme::isDarkPalette(preview_);
+        lastHighlightedDark_ = dark ? 1 : 0;
         CachedSyntaxFormats& cf = kFmts[dark ? 1 : 0];
         if (!cf.valid) {
             cf.kw = makeFmt(keywordColor(dark), true);
@@ -331,5 +333,113 @@ void TextSyntaxHighlighter::propagatePending()
         const int r = pendingResumeBlock_;
         pendingResumeBlock_ = -1;
         schedulePropagation(r);
+    }
+}
+
+void TextSyntaxHighlighter::scheduleThemeRehighlight()
+{
+    if (!enabled_ || lang_ == SyntaxLang::Plain || !document() || document()->isEmpty()) {
+        return;
+    }
+    const int wantDark = apptheme::isDarkPalette(preview_) ? 1 : 0;
+    if (lastHighlightedDark_ == wantDark && themeChunkCursor_ < 0) {
+        return;
+    }
+    if (themeRehighlightPending_) {
+        return;
+    }
+    themeRehighlightPending_ = true;
+    QTimer::singleShot(0, this, [this]() { runThemeRehighlight(); });
+}
+
+void TextSyntaxHighlighter::runThemeRehighlight()
+{
+    themeRehighlightPending_ = false;
+    if (!enabled_ || lang_ == SyntaxLang::Plain || !document() || document()->isEmpty()) {
+        return;
+    }
+    const int wantDark = apptheme::isDarkPalette(preview_) ? 1 : 0;
+    if (lastHighlightedDark_ == wantDark && themeChunkCursor_ < 0) {
+        return;
+    }
+    const int totalBlocks = document()->blockCount();
+    constexpr int kSyncFullThreshold = 1200;
+    if (totalBlocks <= kSyncFullThreshold) {
+        themeChunkCursor_ = -1;
+        themeVisibleStart_ = -1;
+        themeVisibleEnd_ = -1;
+        rehighlight();
+        lastHighlightedDark_ = wantDark;
+        return;
+    }
+    int visStart = 0;
+    int visEnd = qMin(totalBlocks - 1, 160);
+    if (preview_ && preview_->viewport()) {
+        const QTextBlock topBlk = preview_->cursorForPosition(QPoint(0, 0)).block();
+        const QTextBlock botBlk = preview_->cursorForPosition(
+            QPoint(0, qMax(1, preview_->viewport()->height() - 1))).block();
+        if (topBlk.isValid()) {
+            visStart = qMax(0, topBlk.blockNumber() - 40);
+        }
+        if (botBlk.isValid()) {
+            visEnd = qMin(totalBlocks - 1, qMax(visStart + 80, botBlk.blockNumber() + 60));
+        }
+    }
+    propagating_ = true;
+    QTextBlock blk = document()->findBlockByNumber(visStart);
+    while (blk.isValid() && blk.blockNumber() <= visEnd) {
+        rehighlightBlock(blk);
+        blk = blk.next();
+    }
+    propagating_ = false;
+    lastHighlightedDark_ = wantDark;
+    themeVisibleStart_ = visStart;
+    themeVisibleEnd_ = visEnd;
+    themeChunkCursor_ = 0;
+    if (!themeChunkScheduled_) {
+        themeChunkScheduled_ = true;
+        QTimer::singleShot(0, this, [this]() { processThemeChunk(); });
+    }
+}
+
+void TextSyntaxHighlighter::processThemeChunk()
+{
+    themeChunkScheduled_ = false;
+    if (!enabled_ || lang_ == SyntaxLang::Plain || !document() || themeChunkCursor_ < 0) {
+        themeChunkCursor_ = -1;
+        return;
+    }
+    const int totalBlocks = document()->blockCount();
+    if (themeChunkCursor_ >= totalBlocks) {
+        themeChunkCursor_ = -1;
+        return;
+    }
+    if (themeChunkCursor_ >= themeVisibleStart_ && themeChunkCursor_ <= themeVisibleEnd_) {
+        themeChunkCursor_ = themeVisibleEnd_ + 1;
+        if (themeChunkCursor_ >= totalBlocks) {
+            themeChunkCursor_ = -1;
+            return;
+        }
+    }
+    propagating_ = true;
+    int processed = 0;
+    QTextBlock blk = document()->findBlockByNumber(themeChunkCursor_);
+    while (blk.isValid() && processed < kPropagationChunk) {
+        const int num = blk.blockNumber();
+        if (num >= themeVisibleStart_ && num <= themeVisibleEnd_) {
+            blk = document()->findBlockByNumber(themeVisibleEnd_ + 1);
+            continue;
+        }
+        rehighlightBlock(blk);
+        ++processed;
+        blk = blk.next();
+    }
+    propagating_ = false;
+    if (blk.isValid()) {
+        themeChunkCursor_ = blk.blockNumber();
+        themeChunkScheduled_ = true;
+        QTimer::singleShot(0, this, [this]() { processThemeChunk(); });
+    } else {
+        themeChunkCursor_ = -1;
     }
 }

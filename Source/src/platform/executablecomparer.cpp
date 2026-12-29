@@ -20,9 +20,11 @@
 #include <winver.h>
 #endif
 
+using executablecompare::FieldGroup;
 using executablecompare::detail::PeSectionRange;
 using executablecompare::detail::hexValue;
 using executablecompare::detail::hexValue64;
+using executablecompare::detail::insertField;
 using executablecompare::detail::little16;
 using executablecompare::detail::little32;
 using executablecompare::detail::little64;
@@ -126,11 +128,11 @@ bool readPeMetadata(const QString& path,
     }
     const quint16 subsystem = little16(optionalHeader, 68);
 
-    metadata->fields.insert(text("文件大小（字节）"), QString::number(fileSize));
-    metadata->fields.insert(text("PE 架构"), machineName(machine));
-    metadata->fields.insert(text("节数量"), QString::number(sectionCount));
-    metadata->fields.insert(
-        text("PE 链接时间（UTC）"),
+    insertField(metadata, FieldGroup::Basic, text("文件大小（字节）"), QString::number(fileSize));
+    insertField(metadata, FieldGroup::PeHeader, text("PE 架构"), machineName(machine));
+    insertField(metadata, FieldGroup::PeHeader, text("节数量"), QString::number(sectionCount));
+    insertField(
+        metadata, FieldGroup::PeHeader, text("PE 链接时间（UTC）"),
         QDateTime::fromSecsSinceEpoch(timestamp, QTimeZone::UTC).toString(Qt::ISODate));
     const auto decodePeChars = [](quint16 ch) -> QString {
         QStringList flags;
@@ -153,32 +155,32 @@ bool readPeMetadata(const QString& path,
         if (dc & 0x8000) flags << text("终端服务感知");
         return flags.isEmpty() ? hexValue(dc, 4) : (hexValue(dc, 4) + text(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
     };
-    metadata->fields.insert(text("PE 特征"), decodePeChars(characteristics));
-    metadata->fields.insert(text("PE 格式"),
-                            magic == 0x020b ? text("PE32+ (64位, 0x020B)")
-                                            : text("PE32 (32位, 0x010B)"));
-    metadata->fields.insert(text("PE 子系统"), subsystemName(subsystem));
+    insertField(metadata, FieldGroup::PeHeader, text("PE 特征"), decodePeChars(characteristics));
+    insertField(metadata, FieldGroup::PeHeader, text("PE 格式"),
+                magic == 0x020b ? text("PE32+ (64位, 0x020B)")
+                                : text("PE32 (32位, 0x010B)"));
+    insertField(metadata, FieldGroup::PeHeader, text("PE 子系统"), subsystemName(subsystem));
     if (optionalSize >= 72) {
-        metadata->fields.insert(text("PE DLL 特征"), decodeDllChars(little16(optionalHeader, 70)));
+        insertField(metadata, FieldGroup::PeHeader, text("PE DLL 特征"), decodeDllChars(little16(optionalHeader, 70)));
     }
     if (optionalSize >= 68) {
-        metadata->fields.insert(text("入口点"), hexValue(little32(optionalHeader, 16), 8));
-        metadata->fields.insert(text("镜像大小（字节）"),
-                                QString::number(little32(optionalHeader, 56)));
-        metadata->fields.insert(text("头部大小（字节）"),
-                                QString::number(little32(optionalHeader, 60)));
-        metadata->fields.insert(text("校验和"), hexValue(little32(optionalHeader, 64), 8));
+        insertField(metadata, FieldGroup::PeHeader, text("入口点"), hexValue(little32(optionalHeader, 16), 8));
+        insertField(metadata, FieldGroup::PeHeader, text("镜像大小（字节）"),
+                    QString::number(little32(optionalHeader, 56)));
+        insertField(metadata, FieldGroup::PeHeader, text("头部大小（字节）"),
+                    QString::number(little32(optionalHeader, 60)));
+        insertField(metadata, FieldGroup::PeHeader, text("校验和"), hexValue(little32(optionalHeader, 64), 8));
     }
     if (optionalSize >= 40) {
-        metadata->fields.insert(text("节对齐"),
-                                QString::number(little32(optionalHeader, 32)));
-        metadata->fields.insert(text("文件对齐"),
-                                QString::number(little32(optionalHeader, 36)));
+        insertField(metadata, FieldGroup::PeHeader, text("节对齐"),
+                    QString::number(little32(optionalHeader, 32)));
+        insertField(metadata, FieldGroup::PeHeader, text("文件对齐"),
+                    QString::number(little32(optionalHeader, 36)));
     }
     if (magic == 0x020b && optionalSize >= 32) {
-        metadata->fields.insert(text("镜像基址"), hexValue64(little64(optionalHeader, 24), 16));
+        insertField(metadata, FieldGroup::PeHeader, text("镜像基址"), hexValue64(little64(optionalHeader, 24), 16));
     } else if (magic == 0x010b && optionalSize >= 32) {
-        metadata->fields.insert(text("镜像基址"), hexValue(little32(optionalHeader, 28), 8));
+        insertField(metadata, FieldGroup::PeHeader, text("镜像基址"), hexValue(little32(optionalHeader, 28), 8));
     }
     quint32 exportRva = 0;
     quint32 exportSize = 0;
@@ -196,8 +198,8 @@ bool readPeMetadata(const QString& path,
             *error = text("PE 数据目录数量超出可选头范围：") + path;
             return false;
         }
-        metadata->fields.insert(text("数据目录数量"),
-                                QString::number(dataDirectoryCount));
+        insertField(metadata, FieldGroup::PeHeader, text("数据目录数量"),
+                    QString::number(dataDirectoryCount));
         for (quint32 index = 0; index < dataDirectoryCount; ++index) {
             const int entryOffset = dataDirectoryCountOffset + 4 + static_cast<int>(index * 8);
             const quint32 dirRva = little32(optionalHeader, entryOffset);
@@ -214,12 +216,12 @@ bool readPeMetadata(const QString& path,
             }
             if (dirRva != 0 || dirSize != 0) {
                 const QString dirLabel = dataDirectoryName(index);
-                metadata->fields.insert(
-                    text("数据目录 [%1] RVA").arg(dirLabel),
-                    hexValue(dirRva, 8));
-                metadata->fields.insert(
-                    text("数据目录 [%1] 大小").arg(dirLabel),
-                    QString::number(dirSize));
+                insertField(metadata, FieldGroup::PeHeader,
+                            text("数据目录 [%1] RVA").arg(dirLabel),
+                            hexValue(dirRva, 8));
+                insertField(metadata, FieldGroup::PeHeader,
+                            text("数据目录 [%1] 大小").arg(dirLabel),
+                            QString::number(dirSize));
             }
         }
     }
@@ -266,13 +268,13 @@ bool readPeMetadata(const QString& path,
         secRange.rawOffset = little32(section, 20);
         sections.append(secRange);
         const QString sectionPrefix = text("节 [%1] ").arg(uniqueSecName);
-        metadata->fields.insert(sectionPrefix + text("虚拟大小"),
-                                QString::number(secRange.virtualSize));
-        metadata->fields.insert(sectionPrefix + text("RVA"), hexValue(secRange.virtualAddress, 8));
-        metadata->fields.insert(sectionPrefix + text("原始大小"),
-                                QString::number(secRange.rawSize));
-        metadata->fields.insert(sectionPrefix + text("原始偏移"),
-                                hexValue(secRange.rawOffset, 8));
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("虚拟大小"),
+                    QString::number(secRange.virtualSize));
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("RVA"), hexValue(secRange.virtualAddress, 8));
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("原始大小"),
+                    QString::number(secRange.rawSize));
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("原始偏移"),
+                    hexValue(secRange.rawOffset, 8));
         const quint32 secChars = little32(section, 36);
         QStringList secFlags;
         if (secChars & 0x00000020u) secFlags << text("代码");
@@ -286,7 +288,7 @@ bool readPeMetadata(const QString& path,
         const QString secCharText = secFlags.isEmpty()
             ? hexValue(secChars, 8)
             : (hexValue(secChars, 8) + text(" (") + secFlags.join(QLatin1Char('|')) + QLatin1Char(')'));
-        metadata->fields.insert(sectionPrefix + text("特征"), secCharText);
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("特征"), secCharText);
     }
 
     const quint64 uFileSize = static_cast<quint64>(fileSize);
@@ -298,32 +300,32 @@ bool readPeMetadata(const QString& path,
     // Security Directory (Data Directory 4 — VirtualAddress is a raw file offset)
     if (securityOffset != 0 && securitySize >= 8
         && static_cast<quint64>(securityOffset) + static_cast<quint64>(securitySize) <= uFileSize) {
-        metadata->fields.insert(text("数字签名"),
-                                text("已签名（Authenticode PKCS#7，%1 字节）").arg(securitySize));
+        insertField(metadata, FieldGroup::Signature, text("数字签名"),
+                    text("已签名（Authenticode PKCS#7，%1 字节）").arg(securitySize));
         const executablecompare::AuthenticodeInfo sig =
             executablecompare::inspectAuthenticodeSignature(path);
         if (sig.parsed) {
             if (!sig.subjectName.isEmpty())
-                metadata->fields.insert(text("签名者主题"), sig.subjectName);
+                insertField(metadata, FieldGroup::Signature, text("签名者主题"), sig.subjectName);
             if (!sig.subjectFullDn.isEmpty())
-                metadata->fields.insert(text("签名者完整主题"), sig.subjectFullDn);
+                insertField(metadata, FieldGroup::Signature, text("签名者完整主题"), sig.subjectFullDn);
             if (!sig.issuerName.isEmpty())
-                metadata->fields.insert(text("颁发者"), sig.issuerName);
+                insertField(metadata, FieldGroup::Signature, text("颁发者"), sig.issuerName);
             if (!sig.serialNumberHex.isEmpty())
-                metadata->fields.insert(text("证书序列号"), sig.serialNumberHex);
+                insertField(metadata, FieldGroup::Signature, text("证书序列号"), sig.serialNumberHex);
             if (!sig.thumbprintSha1.isEmpty())
-                metadata->fields.insert(text("证书指纹 SHA-1"), sig.thumbprintSha1);
+                insertField(metadata, FieldGroup::Signature, text("证书指纹 SHA-1"), sig.thumbprintSha1);
             if (!sig.notBeforeUtc.isEmpty())
-                metadata->fields.insert(text("有效期起（UTC）"), sig.notBeforeUtc);
+                insertField(metadata, FieldGroup::Signature, text("有效期起（UTC）"), sig.notBeforeUtc);
             if (!sig.notAfterUtc.isEmpty())
-                metadata->fields.insert(text("有效期止（UTC）"), sig.notAfterUtc);
+                insertField(metadata, FieldGroup::Signature, text("有效期止（UTC）"), sig.notAfterUtc);
             if (!sig.digestAlgorithm.isEmpty())
-                metadata->fields.insert(text("摘要算法"), sig.digestAlgorithm);
+                insertField(metadata, FieldGroup::Signature, text("摘要算法"), sig.digestAlgorithm);
         } else if (!sig.diagnostic.isEmpty()) {
-            metadata->fields.insert(text("证书解析"), sig.diagnostic);
+            insertField(metadata, FieldGroup::Signature, text("证书解析"), sig.diagnostic);
         }
     } else {
-        metadata->fields.insert(text("数字签名"), text("未签名"));
+        insertField(metadata, FieldGroup::Signature, text("数字签名"), text("未签名"));
     }
     return true;
 }
@@ -380,7 +382,7 @@ bool readVersionResource(const QString& path,
     DWORD ignored = 0;
     const DWORD size = GetFileVersionInfoSizeW(widePath.c_str(), &ignored);
     if (size == 0) {
-        metadata->fields.insert(text("版本资源"), text("无"));
+        insertField(metadata, FieldGroup::Basic, text("版本资源"), text("无"));
         return true;
     }
     const DWORD maximumVersionBytes = 64u * 1024u * 1024u;
@@ -394,22 +396,22 @@ bool readVersionResource(const QString& path,
         return false;
     }
 
-    metadata->fields.insert(text("版本资源"), text("有"));
+    insertField(metadata, FieldGroup::Basic, text("版本资源"), text("有"));
     LPVOID fixedValue = 0;
     UINT fixedLength = 0;
     if (VerQueryValueW(buffer.data(), L"\\", &fixedValue, &fixedLength)
         && fixedValue && fixedLength >= sizeof(VS_FIXEDFILEINFO)) {
         const VS_FIXEDFILEINFO* fixed = static_cast<const VS_FIXEDFILEINFO*>(fixedValue);
         if (fixed->dwSignature == 0xFEEF04BD) {
-            metadata->fields.insert(
-                text("文件版本（固定）"),
+            insertField(
+                metadata, FieldGroup::Basic, text("文件版本（固定）"),
                 versionNumber(fixed->dwFileVersionMS, fixed->dwFileVersionLS));
-            metadata->fields.insert(
-                text("产品版本（固定）"),
+            insertField(
+                metadata, FieldGroup::Basic, text("产品版本（固定）"),
                 versionNumber(fixed->dwProductVersionMS, fixed->dwProductVersionLS));
-            metadata->fields.insert(text("版本标志"), hexValue(fixed->dwFileFlags, 8));
-            metadata->fields.insert(text("目标操作系统"), hexValue(fixed->dwFileOS, 8));
-            metadata->fields.insert(text("文件类型"), hexValue(fixed->dwFileType, 8));
+            insertField(metadata, FieldGroup::Basic, text("版本标志"), hexValue(fixed->dwFileFlags, 8));
+            insertField(metadata, FieldGroup::Basic, text("目标操作系统"), hexValue(fixed->dwFileOS, 8));
+            insertField(metadata, FieldGroup::Basic, text("文件类型"), hexValue(fixed->dwFileType, 8));
         }
     }
 
@@ -438,7 +440,7 @@ bool readVersionResource(const QString& path,
                                     .arg(translations.at(i).codePage, 4, 16, QLatin1Char('0'))
                                     .toUpper());
     }
-    metadata->fields.insert(text("版本资源语言-代码页"), translationNames.join(text(", ")));
+    insertField(metadata, FieldGroup::Basic, text("版本资源语言-代码页"), translationNames.join(text(", ")));
 
     const QMap<QString, QString> stringFields = {
         {QStringLiteral("Comments"), text("备注")},
@@ -457,7 +459,7 @@ bool readVersionResource(const QString& path,
          it != stringFields.constEnd(); ++it) {
         const QString value = versionString(buffer, translations, it.key());
         if (!value.isEmpty()) {
-            metadata->fields.insert(it.value(), value);
+            insertField(metadata, FieldGroup::Basic, it.value(), value);
         }
     }
     return true;

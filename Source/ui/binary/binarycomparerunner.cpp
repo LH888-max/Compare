@@ -346,11 +346,12 @@ bool BinaryCompareRunner::startSaveEditsTask(
                              const std::function<bool()>&,
                              const std::function<void(qint64, qint64)>&)>& writer,
     const QString& sideName,
-    const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished)
+    const std::function<void(bool ok, bool canceled, const QString& error)>& onFinished,
+    const atomicwriter::FileSnapshot& expectedSnapshot)
 {
     const QPointer<BinaryCompareRunner> self(this);
     return replaceTaskHost_->start(
-        [targetPath, writer, sideName](
+        [targetPath, writer, sideName, expectedSnapshot](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter& report) {
             comparetask::AsyncTaskOutcome out;
@@ -377,7 +378,7 @@ bool BinaryCompareRunner::startSaveEditsTask(
                     }
                     return ok;
                 },
-                nullptr,
+                expectedSnapshot.valid ? &expectedSnapshot : nullptr,
                 &writeErr);
             out.canceled = canceled.load(std::memory_order_acquire);
             out.ok = written && !out.canceled;

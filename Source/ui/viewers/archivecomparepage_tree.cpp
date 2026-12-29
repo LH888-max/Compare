@@ -11,6 +11,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QHash>
+#include <QLabel>
 #include <QLineEdit>
 #include <QTreeView>
 #include <QVector>
@@ -345,6 +346,21 @@ void ArchiveComparePage::selectTreeDiffIndex(int diffIdx)
     if (idx.isValid()) {
         treeView_->setCurrentIndex(idx);
         treeView_->scrollTo(idx, QAbstractItemView::PositionAtCenter);
+    }
+}
+
+void ArchiveComparePage::expandTreeSafely()
+{
+    if (!treeModel_ || !treeView_) return;
+    constexpr int kMaxAutoExpandNodes = 2000;
+    if (treeModel_->totalNodeCount() <= kMaxAutoExpandNodes) {
+        treeView_->expandAll();
+    } else {
+        treeView_->expandToDepth(2);
+        if (statusLabel_) {
+            statusLabel_->setText(
+                text("归档节点较多（共 %1 项），为保持界面流畅已展开前 3 层。").arg(treeModel_->totalNodeCount()));
+        }
     }
 }
 

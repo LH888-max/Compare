@@ -130,7 +130,7 @@ bool validateTextState(const QJsonObject& state, QString* error)
         || !checkOptionalBool(state, "textDetectMovedBlocks",
                               "工作区文本移动块检测参数无效。", &expectedKeys, error)
         || !checkOptionalInt(state, "textSkewTolerance", 1, 100000,
-                             "工作区文本歪斜容差超出有效范围。", &expectedKeys, error)
+                             "工作区文本对齐范围参数超出有效范围。", &expectedKeys, error)
         || !checkOptionalBool(state, "textUseCloseness",
                               "工作区文本接近匹配参数无效。", &expectedKeys, error)
         || !checkOptionalBool(state, "textNeverAlignDiffs",

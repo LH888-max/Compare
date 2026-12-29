@@ -7,6 +7,7 @@ namespace crashdump {
 
 QString dumpDirectory();
 QString lastInstalledDumpDirectory();
+QString latestCrashDumpPath(qint64 newerThanMs = 0);
 
 // Installs a zero-allocation Windows unhandled exception filter that writes a
 // MiniDump (.dmp) into customDir (or dumpDirectory() when empty).

@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 #include <QVector>
 #include <QXmlStreamReader>
@@ -49,33 +50,31 @@ bool readZipEntriesBounded(const QString& zipPath,
     resultsOut->clear();
     if (entryPaths.isEmpty()) return true;
 
-    quint64 remainingBudget = kMaxTotalZipBytes;
-    constexpr int kBatchSize = 16;
-    for (int offset = 0; offset < entryPaths.size(); offset += kBatchSize) {
-        if (remainingBudget == 0) {
-            if (error) *error = text("文档压缩包解压总体积超过 64 MiB 安全上限：") + zipPath;
-            return false;
+    QStringList uniquePaths;
+    uniquePaths.reserve(entryPaths.size());
+    QSet<QString> seen;
+    seen.reserve(entryPaths.size());
+    for (const QString& path : entryPaths) {
+        if (!seen.contains(path)) {
+            seen.insert(path);
+            uniquePaths.append(path);
         }
-        const QStringList batch = entryPaths.mid(offset, kBatchSize);
-        const quint64 entryCap = (std::min)(static_cast<quint64>(kMaxDocFileBytes), remainingBudget);
-        QHash<QString, archivecompare::BoundedZipReadItem> batchResults;
-        QString zipErr;
-        if (!archivecompare::readBoundedZipEntries(zipPath, batch, entryCap, &batchResults, &zipErr)) {
-            if (error) *error = zipErr;
-            return false;
+    }
+
+    QString zipErr;
+    if (!archivecompare::readBoundedZipEntries(
+            zipPath,
+            uniquePaths,
+            static_cast<quint64>(kMaxDocFileBytes),
+            resultsOut,
+            &zipErr,
+            kMaxTotalZipBytes)) {
+        if (error) {
+            *error = zipErr.isEmpty()
+                ? (text("文档压缩包解压总体积超过 64 MiB 安全上限：") + zipPath)
+                : zipErr;
         }
-        for (const QString& key : batch) {
-            const archivecompare::BoundedZipReadItem item = batchResults.value(key);
-            if (!item.oversized && !item.data.isEmpty()) {
-                const quint64 sz = static_cast<quint64>(item.data.size());
-                if (sz > remainingBudget) {
-                    if (error) *error = text("文档压缩包解压总体积超过 64 MiB 安全上限：") + zipPath;
-                    return false;
-                }
-                remainingBudget -= sz;
-            }
-            resultsOut->insert(key, item);
-        }
+        return false;
     }
     return true;
 }
@@ -806,7 +805,8 @@ bool extractOdtText(const QString& path, QString* textOut, QString* error)
             {QStringLiteral("content.xml")},
             static_cast<quint64>(kMaxDocFileBytes),
             &entries,
-            &zipErr)) {
+            &zipErr,
+            static_cast<quint64>(kMaxDocFileBytes))) {
         if (error) *error = text("无法打开 ODT 文档（不是有效的 ZIP/ODF 包）：") + path;
         return false;
     }

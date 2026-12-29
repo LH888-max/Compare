@@ -30,6 +30,12 @@ struct CompareWorkspace {
 bool supportsWorkspace(const QString& workflowId);
 bool validateWorkspaceEntry(const WorkspaceEntry& entry, QString* error);
 bool validateCompareWorkspace(const CompareWorkspace& workspace, QString* error);
+bool serializeCompareWorkspace(const CompareWorkspace& workspace,
+                               QByteArray* jsonOut,
+                               QString* error);
+bool deserializeCompareWorkspace(const QByteArray& raw,
+                                 CompareWorkspace* workspace,
+                                 QString* error);
 bool saveCompareWorkspace(const QString& path,
                           const CompareWorkspace& workspace,
                           QString* error);

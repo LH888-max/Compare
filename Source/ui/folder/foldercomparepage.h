@@ -175,6 +175,7 @@ private:
     QString leftRoot_;
     QString rightRoot_;
     bool syncFocusedMode_ = false;
+    bool syncButtonSnapshotTooltip_ = false;
 };
 
 #endif // FOLDERCOMPAREPAGE_H

@@ -18,6 +18,7 @@ class DropOverlay;
 class ExternalChangeBanner;
 class FolderChildNavigator;
 class IWorkflowPage;
+class SessionRecoveryController;
 class QCloseEvent;
 class QDragEnterEvent;
 class QDragLeaveEvent;
@@ -81,6 +82,7 @@ public:
     CompareWindow* openNewWindow();
     bool saveActiveSessionAsDefault();
     bool resetActiveSessionDefault();
+    bool tryRestoreRecoveryWorkspace(QString* error = nullptr);
     bool toggleSplitSession(int index = -1);
     bool isSplitViewActive() const;
     bool detachSessionToNewWindow(int index, const QPoint& globalPos = QPoint());
@@ -176,6 +178,7 @@ private:
     WindowMenuActionBinder* menuBinder_ = nullptr;
     std::unique_ptr<FolderChildNavigator> childNav_;
     std::unique_ptr<WindowDropRouter> dropRouter_;
+    SessionRecoveryController* recovery_ = nullptr;
 
     bool tabTearDragging_ = false;
     int tabTearIndex_ = -1;
@@ -191,6 +194,9 @@ private:
     bool nativeStyleApplied_ = false;
     bool postFirstFrameDone_ = false;
     bool mergeToolOutputSaved_ = false;
+    bool applyingStyle_ = false;
+    int lastAppliedDark_ = -1;
+    quint64 lastAppliedStyleVersion_ = 0;
     DropOverlay* dropOverlay_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;

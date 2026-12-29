@@ -127,6 +127,8 @@ int AppleProxyStyle::styleHint(StyleHint hint,
         return 1;
     case SH_Menu_MouseTracking:
         return 1;
+    case SH_ComboBox_Popup:
+        return 0;
     case SH_DialogButtonLayout:
         return QDialogButtonBox::MacLayout;
     default:

@@ -292,7 +292,7 @@ bool FolderStatusSpine::event(QEvent* event)
             const QString tip = paired_->leftView()->model()->index(row, 0)
                 .data(Qt::ToolTipRole).toString();
             if (!tip.isEmpty()) {
-                QToolTip::showText(helpEvent->globalPos(), tip, this);
+                workflowux::showPlainToolTip(helpEvent->globalPos(), tip, this);
                 return true;
             }
         }
@@ -564,7 +564,7 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     c.alignOverridesButton->setToolTip(text("配置正则或通配符文件名映射，将不同名称的左右文件强制对齐比较"));
     c.advancedFiltersButton = new QPushButton(text("高级过滤..."), c.owner);
     c.advancedFiltersButton->setObjectName(QStringLiteral("folderAdvancedFiltersButton"));
-    c.advancedFiltersButton->setToolTip(text("按文件大小范围、修改日期范围与 NTFS 属性筛选条目"));
+    c.advancedFiltersButton->setToolTip(text("按文件大小范围、修改日期范围与文件属性筛选条目"));
 
     const auto makeRow = [](const QList<QWidget*>& ws) {
         auto* w = new QWidget;
@@ -629,7 +629,7 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     auto* rxRow = new QWidget;
     auto* rxLay = new QHBoxLayout(rxRow);
     rxLay->setContentsMargins(0, 0, 0, 0);
-    rxLay->addWidget(new QLabel(text("忽略正则")));
+    rxLay->addWidget(new QLabel(text("忽略内容")));
     rxLay->addWidget(c.rulesIgnoreRegexEdit, 1);
     t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("按文本规则比较内容"), {
         makeRow({c.rulesCompareCheck}),
@@ -681,27 +681,28 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     filterSeg->setButtons({c.allButton, c.differencesButton, c.sameButton});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(c.advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
-    controls->addButton(c.structureButton, ResponsiveCommandBar::Secondary);
-    controls->addButton(c.contentCompareButton, ResponsiveCommandBar::Secondary);
+    controls->addButton(c.advancedButton, ResponsiveCommandBar::Essential, text("规则"));
     if (c.previewToggleButton) {
         controls->addButton(c.previewToggleButton, ResponsiveCommandBar::Secondary);
     }
-    controls->addButton(c.filtersButton, ResponsiveCommandBar::Secondary);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c.pairedResults->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
+    controls->addButton(c.copyToLeftButton, ResponsiveCommandBar::Secondary);
+    controls->addButton(c.copyToRightButton, ResponsiveCommandBar::Secondary);
+    controls->addButton(c.syncButton, ResponsiveCommandBar::Secondary);
+    controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c.startButton, ResponsiveCommandBar::Essential, text("重新比较"));
     controls->addButton(c.cancelButton, ResponsiveCommandBar::Essential, text("取消"));
-    controls->addSeparator(ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.expandButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.collapseButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.refreshButton, ResponsiveCommandBar::WideOnly);
-    if (c.snapshotButton) controls->addButton(c.snapshotButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.exportButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.copyToLeftButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.copyToRightButton, ResponsiveCommandBar::WideOnly);
-    controls->addButton(c.syncButton, ResponsiveCommandBar::WideOnly);
+    // Low-frequency folder commands are organized cleanly in the "更多" overflow menu (BC5 core bar).
+    controls->addButton(c.structureButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c.contentCompareButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c.filtersButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c.expandButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c.collapseButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c.refreshButton, ResponsiveCommandBar::OverflowOnly);
+    if (c.snapshotButton) controls->addButton(c.snapshotButton, ResponsiveCommandBar::OverflowOnly);
+    controls->addButton(c.exportButton, ResponsiveCommandBar::OverflowOnly);
     if (c.filterBar) {
         controls->addSeparator(ResponsiveCommandBar::Secondary);
         controls->addAuxiliaryWidget(c.filterBar, ResponsiveCommandBar::Secondary);
@@ -713,10 +714,10 @@ void configurePairedTableViews(PairedResultView* pairedResults)
 {
     pairedResults->setProperty("sessionSection", QStringLiteral("content"));
     const QFontMetrics monoFm(apptheme::monoFont(9));
-    const int sizeColW = qMax(64, monoFm.horizontalAdvance(QStringLiteral("999.9 MB")) + 6);
-    const int timeColW = qMax(116, monoFm.horizontalAdvance(QStringLiteral("26-12-31 23:59")) + 10);
+    const int sizeColW = qMax(96, monoFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
+    const int timeColW = qMax(164, monoFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 22);
     for (QTableView* view : {pairedResults->leftView(), pairedResults->rightView()}) {
-        const int statusColW = qMax(68, view->fontMetrics().horizontalAdvance(text("右侧较新")) + 16);
+        const int statusColW = qMax(78, view->fontMetrics().horizontalAdvance(text("右侧较新")) + 22);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);

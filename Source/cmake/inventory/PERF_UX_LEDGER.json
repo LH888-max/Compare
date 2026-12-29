@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
   "guard": "Perf_UX_Hotpaths_v7_10",
-  "generated_at": "2026-12-25T23:46:39",
+  "generated_at": "2026-12-28T22:07:04",
   "total_violations": 0,
   "items": [
     {
@@ -101,6 +101,41 @@
       "status": "converted",
       "old": "unbounded treeView_->expandAll() stalling large trees",
       "new": "bounded auto-expand (<=2000 nodes) with expandDiffs fallback"
+    },
+    {
+      "id": "perf_ux_smooth_scroll_per_item_mismatch",
+      "file": "ui/kit/pairedresultview.cpp",
+      "status": "converted",
+      "old": "ScrollPerItem or missing smoothscroll::linkPair() on smooth-scrolled item views",
+      "new": "ScrollPerPixel + fixed/uniform row height + smoothscroll::linkPair()"
+    },
+    {
+      "id": "perf_ux_ui_forbidden_engine_knob",
+      "file": "ui/table/tablehelpers_ui.cpp",
+      "status": "converted",
+      "old": "low-level engine knobs (block MB, sort memory, lookahead, max diffs) exposed in UI",
+      "new": "100% auto-adapted in backend; UI keeps BC5 business rules only"
+    },
+    {
+      "id": "perf_ux_theme_switch_reentrant_or_uncached",
+      "file": "ui/kit/apptheme.cpp",
+      "status": "converted",
+      "old": "reentrant colorSchemeChanged, uncached QSS churn, or sync full-doc rehighlight on theme switch",
+      "new": "colorSchemeSyncGuard + same-lightness zero-QSS short-circuit + deferred theme rehighlight"
+    },
+    {
+      "id": "perf_ux_unescaped_rich_tooltip",
+      "file": "ui/kit/workflowux_helpers.cpp",
+      "status": "converted",
+      "old": "QToolTip::showText() passed unescaped untrusted filenames/content",
+      "new": "centralized workflowux::showPlainToolTip() with HTML escaping"
+    },
+    {
+      "id": "perf_ux_unbounded_view_resize_to_contents",
+      "file": "ui/folder/foldersyncpanel.cpp",
+      "status": "converted",
+      "old": "QHeaderView::ResizeToContents / resizeColumnsToContents() in unbounded data views",
+      "new": "Interactive/Fixed column widths sized from font metrics"
     }
   ],
   "rules": {
@@ -171,6 +206,31 @@
     },
     "UNBOUNDED_TREE_EXPAND_ALL": {
       "batch": "Batch-3",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "SMOOTH_SCROLL_PER_ITEM_MISMATCH": {
+      "batch": "v8.0.1-Batch-4",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "UI_FORBIDDEN_ENGINE_KNOB": {
+      "batch": "v8.0.1-Batch-4",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "THEME_SWITCH_REENTRANT_OR_UNCACHED": {
+      "batch": "v8.0.1-Batch-4",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "UNESCAPED_RICH_TOOLTIP": {
+      "batch": "v8.0.1-Batch-4",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": {
+      "batch": "v8.0.1-Batch-4",
       "baseline_count": 0,
       "target_count": 0
     }

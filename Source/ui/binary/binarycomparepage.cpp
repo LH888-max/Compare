@@ -122,23 +122,16 @@ void BinaryComparePage::wireControls()
         if (!restoringState_) emit inputsChanged();
     };
     for (QLineEdit* edit : {ui_.leftFileEdit, ui_.rightFileEdit, ui_.leftStartEdit, ui_.rightStartEdit,
-                            ui_.compareLengthEdit, ui_.lineBytesEdit, ui_.blockSizeEdit, ui_.maxDiffEdit}) {
+                            ui_.compareLengthEdit, ui_.lineBytesEdit}) {
         connect(edit, &QLineEdit::textChanged, this, notifyInputChange);
         connect(edit, &QLineEdit::editingFinished, this, [this]() {
             if (!restoringState_) emit autoSessionRequested();
         });
     }
-    for (QLineEdit* edit : {ui_.compareLengthEdit, ui_.lineBytesEdit, ui_.blockSizeEdit, ui_.maxDiffEdit}) {
+    for (QLineEdit* edit : {ui_.compareLengthEdit, ui_.lineBytesEdit}) {
         connect(edit, &QLineEdit::textChanged, this, updateSummary);
     }
-    for (QCheckBox* box : {ui_.showAllDiffCheck, ui_.stopAtMaxCheck}) {
-        connect(box, &QCheckBox::toggled, this, notifyInputChange);
-        connect(box, &QCheckBox::toggled, this, updateSummary);
-        connect(box, &QCheckBox::toggled, this, [this]() {
-            if (!restoringState_) emit autoSessionRequested();
-        });
-    }
-    connect(ui_.showAsciiCheck, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(ui_.showAsciiCheck, &QCheckBox::toggled, this, [this, updateSummary](bool checked) {
         if (ui_.showAsciiAction && ui_.showAsciiAction->isChecked() != checked) {
             const QSignalBlocker b(ui_.showAsciiAction);
             ui_.showAsciiAction->setChecked(checked);
@@ -146,6 +139,7 @@ void BinaryComparePage::wireControls()
         ui_.leftHexEdit->setShowAsciiColumn(checked);
         ui_.rightHexEdit->setShowAsciiColumn(checked);
         if (!restoringState_) settingsstore::writeBinaryShowAsciiColumn(checked);
+        updateSummary();
     });
     connect(ui_.leftFileEdit, &QLineEdit::returnPressed, this, [this]() {
         const QFileInfo info(ui_.leftFileEdit->text().trimmed());
@@ -157,10 +151,6 @@ void BinaryComparePage::wireControls()
     });
     connect(ui_.startButton, &QPushButton::clicked, ui_.startAction, &QAction::trigger);
     connect(ui_.cancelButton, &QPushButton::clicked, ui_.cancelAction, &QAction::trigger);
-    connect(ui_.showAllDiffCheck, &QCheckBox::toggled, this, [this](bool checked) {
-        ui_.maxDiffEdit->setEnabled(!checked && !busy());
-        ui_.stopAtMaxCheck->setEnabled(!checked && !busy());
-    });
     recompareTimer_->setSingleShot(true);
     recompareTimer_->setInterval(kBinaryRecompareMs);
     connect(recompareTimer_, &QTimer::timeout, this, &BinaryComparePage::startRecompare);

@@ -205,13 +205,13 @@ try {
                 Add-AppxPackage -Register $fullManifestPath -ExternalLocation $externalLocation -ErrorAction Stop
             }
             catch {
-                throw "Sparse MSIX（Windows 11 顶层右键菜单）注册失败：$($_.Exception.Message)。请确认已在系统设置中开启【开发者模式】，或改用默认 ClassicCom 模式。"
+                throw "Windows 11 顶层右键菜单注册失败：$($_.Exception.Message)。请确认已在系统设置中开启【开发者模式】，或改用传统右键菜单模式。"
             }
-            Write-Output '资源管理器集成安装完成（已启用原生 COM + Windows 11 顶层 Sparse MSIX 菜单）。'
+            Write-Output '资源管理器右键菜单配置完成（已启用 Windows 11 顶层右键菜单）。'
             return
         }
 
-        Write-Output '资源管理器集成安装完成（原生 IExplorerCommand COM 扩展）。'
+        Write-Output '资源管理器右键菜单配置完成（已启用传统右键菜单）。'
         return
     }
 
@@ -228,6 +228,17 @@ try {
             $classesRoot.DeleteSubKeyTree($clsidRelKey, $false)
         }
 
+        # Clean up persisted Explorer "Select Left" path so no stale state remains
+        try {
+            $expKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\LiHao\Compare\explorer', $true)
+            if ($null -ne $expKey) {
+                try { $expKey.DeleteValue('selectedLeftPath', $false) } finally { $expKey.Dispose() }
+            }
+        }
+        catch {
+            # Ignore if key does not exist
+        }
+
         if ($Mode -eq 'SparseMsix') {
             $existingPkg = Get-AppxPackage -Name $script:CompareSparsePackageName -ErrorAction SilentlyContinue
             if ($null -ne $existingPkg) {
@@ -235,7 +246,58 @@ try {
             }
         }
 
-        Write-Output '资源管理器集成卸载完成；未删除其他软件的菜单项。'
+        # Check HKLM scope when uninstalling default Software\Classes (machine-wide installer)
+        $hklmLeftover = $false
+        $hklmCleaned = $false
+        if ($normalizedClassesSubKey -ieq 'Software\Classes') {
+            $hklmProbe = $null
+            try {
+                $hklmProbe = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("Software\Classes\$clsidRelKey", $false)
+                if ($null -eq $hklmProbe) {
+                    $hklmProbe = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('Software\Classes\*\shell\Compare.ModernMenu', $false)
+                }
+                if ($null -ne $hklmProbe) {
+                    $hklmLeftover = $true
+                }
+            }
+            finally {
+                if ($null -ne $hklmProbe) { $hklmProbe.Dispose() }
+            }
+            if ($hklmLeftover) {
+                $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+                    [Security.Principal.WindowsBuiltInRole]::Administrator)
+                if ($isAdmin) {
+                    $hklmClasses = $null
+                    try {
+                        $hklmClasses = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('Software\Classes', $true)
+                        if ($null -ne $hklmClasses) {
+                            foreach ($handlerKeyPath in $modernHandlerKeys) {
+                                $hklmClasses.DeleteSubKeyTree($handlerKeyPath, $false)
+                            }
+                            foreach ($legacyKey in $legacyVerbKeys) {
+                                $hklmClasses.DeleteSubKeyTree($legacyKey, $false)
+                            }
+                            $hklmClasses.DeleteSubKeyTree($clsidRelKey, $false)
+                            $hklmCleaned = $true
+                            $hklmLeftover = $false
+                        }
+                    }
+                    finally {
+                        if ($null -ne $hklmClasses) { $hklmClasses.Dispose() }
+                    }
+                }
+            }
+        }
+
+        if ($hklmLeftover) {
+            Write-Output '已卸载当前用户（HKCU）右键菜单，但检测到系统级（所有用户 / HKLM）右键菜单仍存在；请以管理员身份运行 Compare 再卸载，或通过系统“应用和功能”卸载程序。'
+        }
+        elseif ($hklmCleaned) {
+            Write-Output '资源管理器集成卸载完成（已同步清理当前用户与系统级右键菜单）；未删除其他软件的菜单项。'
+        }
+        else {
+            Write-Output '资源管理器集成卸载完成；未删除其他软件的菜单项。'
+        }
         return
     }
 

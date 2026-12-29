@@ -1,3 +1,4 @@
+#include "archivecomparer.h"
 #include "archivewriter.h"
 #include "document_extractor.h"
 #include "textcomparer.h"
@@ -536,6 +537,35 @@ int main(int argc, char* argv[])
         require(textcompare::docext::extractPdfText(inlineImgPdf, &extracted, &err)
                     && extracted.contains(QStringLiteral("Recovered After Inline Image")),
                 "PDF text after BI/ID/EI inline image with unbalanced '(' must be extracted");
+    }
+
+    // 7. v8.0.1 security: bounded cumulative total bytes cap across multi-entry ZIP (zero 8x batch amplification)
+    {
+        const QString multiZip = temp.filePath(QStringLiteral("multi_budget.zip"));
+        const QByteArray payload(128 * 1024, 'A');
+        QVector<archivewriter::WriteOperation> ops;
+        QStringList names;
+        for (int i = 0; i < 6; ++i) {
+            const QString name = QStringLiteral("part_%1.xml").arg(i);
+            names.append(name);
+            archivewriter::WriteOperation op;
+            op.kind = archivewriter::WriteOperation::PutBytes;
+            op.entryPath = name;
+            op.payload = payload;
+            ops.append(op);
+        }
+        QString wErr;
+        require(archivewriter::modifyArchive(multiZip, ops, &wErr),
+                "write multi-entry zip fixture for total budget check");
+
+        QHash<QString, archivecompare::BoundedZipReadItem> readItems;
+        QString rErr;
+        // 6 * 128 KiB = 768 KiB total; cap at 256 KiB per entry and 300 KiB total MUST abort immediately
+        require(!archivecompare::readBoundedZipEntries(
+                    multiZip, names, 256ull * 1024ull, &readItems, &rErr, 300ull * 1024ull)
+                    && readItems.isEmpty()
+                    && rErr.contains(QStringLiteral("安全上限")),
+                "readBoundedZipEntries must enforce cumulative maxTotalBytes in streaming loop");
     }
 
     if (g_failures > 0) {

@@ -1,4 +1,6 @@
+#include "appidentity.h"
 #include "apptheme.h"
+#include "test_perf_budgets_theme.h"
 #include "asynctaskhost.h"
 #include "bfc_ui_test_support.h"
 #include "cachedoverviewlane.h"
@@ -751,7 +753,7 @@ private slots:
 
         QProcess proc;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert(QStringLiteral("BFC_PORTABLE_CONFIG_FILE"), emptyIni);
+        env.insert(QString::fromLatin1(appidentity::kPortableConfigEnvVar), emptyIni);
         const QString platform = QGuiApplication::platformName();
         if (!platform.isEmpty()) {
             env.insert(QStringLiteral("QT_QPA_PLATFORM"), platform);
@@ -1009,6 +1011,11 @@ private slots:
         QCOMPARE(detEnc, textcodec::Encoding::Utf16Le);
         QVERIFY(detBom);
         QCOMPARE(decodedU16, QString::fromUtf8("第一行\r\n第二行已采纳\r\n第三行\r\n"));
+    }
+
+    void multiTabThemeSwitchBudget()
+    {
+        perfbudgetstheme::verifyMultiTabThemeSwitchBudget();
     }
 };
 

@@ -546,8 +546,8 @@ bool writeCellsToXlsx(const QString& xlsxPath,
     if (!isXlsxPath(xlsxPath)) {
         if (error) {
             *error = xlscompare::isXlsPath(xlsxPath)
-                ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
-                : text("当前表格为只读格式，仅 XLSX 工作簿支持单元格编辑。");
+                ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                : text("当前表格为只读格式，仅 .xlsx 工作簿支持直接编辑单元格。");
         }
         return false;
     }

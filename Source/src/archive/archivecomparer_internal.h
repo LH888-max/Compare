@@ -75,6 +75,7 @@ bool readLibArchiveBoundedEntries(const QString& path,
                                   quint64 maxEntryBytes,
                                   QHash<QString, BoundedZipReadItem>* resultsOut,
                                   QString* error,
+                                  quint64 maxTotalBytes = 0,
                                   const QString& passphrase = QString(),
                                   PassphraseCallback passphraseCallback = PassphraseCallback(),
                                   ArchiveAuthStatus* authStatusOut = nullptr);

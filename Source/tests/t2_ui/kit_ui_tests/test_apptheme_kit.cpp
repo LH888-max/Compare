@@ -7,6 +7,7 @@
 #include "emptystateoverlay.h"
 #include "externalchangebanner.h"
 #include "formatregistry.h"
+#include "i18n.h"
 #include "iworkflowpage.h"
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
@@ -33,6 +34,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QTextDocument>
 #include <QSpinBox>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -763,6 +765,130 @@ private slots:
 
         sessiondefaults::clearDefaultState(wfId);
         if (!prevDefault.isEmpty()) sessiondefaults::saveDefaultState(wfId, prevDefault);
+    }
+
+    void testPlainToolTipEscaping()
+    {
+        QCOMPARE(workflowux::escapePlainToolTip(QString()), QString());
+        const QString plainSample = QStringLiteral("D:\\Docs\\a & b\\report.csv");
+        QCOMPARE(workflowux::escapePlainToolTip(plainSample), plainSample);
+        QVERIFY(!Qt::mightBeRichText(workflowux::escapePlainToolTip(plainSample)));
+
+        const QStringList samples = {
+            QStringLiteral("<b>bold</b> & <img src=\"\\\\attacker\\share\\x.png\">"),
+            QStringLiteral("a & b < c > d \"quoted\""),
+            QStringLiteral("line1\n  line2\n<script>alert(1)</script>")
+        };
+        for (const QString& raw : samples) {
+            const QString escaped = workflowux::escapePlainToolTip(raw);
+            QVERIFY2(Qt::mightBeRichText(escaped), qPrintable(escaped));
+            QVERIFY(!escaped.contains(QStringLiteral("<img")));
+            QVERIFY(!escaped.contains(QStringLiteral("<script")));
+            QVERIFY(!escaped.contains(QStringLiteral("<b>")));
+
+            QTextDocument doc;
+            doc.setHtml(escaped);
+            QCOMPARE(doc.toPlainText(), raw);
+        }
+    }
+
+    void testV801ComboPopupSegmentedFocusAndThemeZeroReapply()
+    {
+        // 1. QComboBox popup must not truncate items or show spurious scrollbars/scrollers
+        QWidget host;
+        auto* lay = new QVBoxLayout(&host);
+        auto* combo = new QComboBox(&host);
+        combo->addItems({QStringLiteral("仅用于当前视图"),
+                         QStringLiteral("同时更新为新建此类会话的默认值"),
+                         QStringLiteral("快速比对（大小与修改时间）"),
+                         QStringLiteral("内容规则比对")});
+        lay->addWidget(combo);
+        host.resize(360, 120);
+        host.show();
+        QCoreApplication::processEvents();
+
+        QCOMPARE(qApp->style()->styleHint(QStyle::SH_ComboBox_Popup, nullptr, combo), 0);
+        combo->showPopup();
+        QCoreApplication::processEvents();
+        QAbstractItemView* popupView = combo->view();
+        QVERIFY(popupView != nullptr);
+        QVERIFY(popupView->isVisible());
+        QVERIFY2(!popupView->verticalScrollBar()->isVisible(),
+                 "QComboBox popup with 4 items must not show vertical scrollbar or scroller");
+        const QModelIndex lastIdx = combo->model()->index(combo->count() - 1, 0);
+        const QRect lastRect = popupView->visualRect(lastIdx);
+        QVERIFY2(lastRect.isValid() && lastRect.bottom() <= popupView->viewport()->rect().bottom(),
+                 qPrintable(QStringLiteral("Last combo item truncated: itemBottom=%1 viewportBottom=%2")
+                                .arg(lastRect.bottom()).arg(popupView->viewport()->rect().bottom())));
+        combo->hidePopup();
+
+        // 2. SegmentedGroup buttons must use TabFocus so mouse clicks do not leave dual focus rings
+        auto* seg = new SegmentedGroup(&host);
+        auto* b1 = new QToolButton(seg);
+        b1->setText(QStringLiteral("全部"));
+        b1->setCheckable(true);
+        b1->setChecked(true);
+        auto* b2 = new QToolButton(seg);
+        b2->setText(QStringLiteral("差异"));
+        b2->setCheckable(true);
+        seg->setButtons({b1, b2});
+        lay->addWidget(seg);
+        QCOMPARE(b1->focusPolicy(), Qt::TabFocus);
+        QCOMPARE(b2->focusPolicy(), Qt::TabFocus);
+
+        // 3. PairedResultView must use ScrollPerPixel + Fixed row height
+        PairedResultView paired(&host);
+        QCOMPARE(paired.leftView()->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+        QCOMPARE(paired.rightView()->verticalScrollMode(), QAbstractItemView::ScrollPerPixel);
+        QCOMPARE(paired.leftView()->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
+
+        // 4. Same-lightness theme mode change must NOT invalidate styleVersion or re-apply QSS
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyThemeToApplication(*qApp, false);
+        const quint64 verBefore = apptheme::styleVersion();
+        const int countBefore = qApp->property("bfcStyleSheetApplyCount").toInt();
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyThemeToApplication(*qApp, false);
+        QCOMPARE(apptheme::styleVersion(), verBefore);
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore);
+        // Cross-lightness change must apply QSS exactly once
+        apptheme::setMode(apptheme::Mode::Dark);
+        apptheme::applyThemeToApplication(*qApp, true);
+
+        // 5. v8.0.1 Batch 3: ResponsiveCommandBar::OverflowOnly & i18n guardrails
+        ResponsiveCommandBar bar(QStringLiteral("v801TestBar"), &host);
+        auto* coreBtn = new QPushButton(QStringLiteral("核心"), &bar);
+        auto* extraBtn = new QPushButton(QStringLiteral("低频动作"), &bar);
+        bool extraClicked = false;
+        QObject::connect(extraBtn, &QPushButton::clicked, &host, [&extraClicked]() { extraClicked = true; });
+        bar.addButton(coreBtn, ResponsiveCommandBar::Essential);
+        bar.addButton(extraBtn, ResponsiveCommandBar::OverflowOnly);
+        bar.resize(1400, 32);
+        bar.show();
+        QCoreApplication::processEvents();
+        QVERIFY(coreBtn->isVisible());
+        QVERIFY(!extraBtn->isVisible());
+        auto* moreBtn = bar.findChild<QToolButton*>(QStringLiteral("v801TestBarOverflow"));
+        QVERIFY(moreBtn != nullptr && moreBtn->isVisible() && moreBtn->menu() != nullptr);
+        QMetaObject::invokeMethod(moreBtn->menu(), "aboutToShow", Qt::DirectConnection);
+        QAction* extraAct = nullptr;
+        for (QAction* act : moreBtn->menu()->actions()) {
+            if (act->isVisible() && act->text() == QStringLiteral("低频动作")) extraAct = act;
+        }
+        QVERIFY(extraAct != nullptr);
+        extraAct->trigger();
+        QVERIFY(extraClicked);
+
+        QCOMPARE(i18n::tr("测试文案"), QString::fromUtf8("测试文案"));
+        QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("zh_CN"));
+        QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("en-US")), QStringLiteral("en_US"));
+        QCOMPARE(settingsstore::normalizeSessionFolderPath(QString::fromLatin1(i18n::kDefaultSessionFolderToken)), QString());
+        QCOMPARE(settingsstore::normalizeSessionFolderPath(QStringLiteral("default")), QString());
+        settingsstore::writeLanguage(QStringLiteral("zh_CN"));
+        QCOMPARE(settingsstore::readLanguage(), QStringLiteral("zh_CN"));
+        QCOMPARE(qApp->property("bfcStyleSheetApplyCount").toInt(), countBefore + 1);
+        apptheme::setMode(apptheme::Mode::Light);
+        apptheme::applyThemeToApplication(*qApp, false);
     }
 };
 

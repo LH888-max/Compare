@@ -1,11 +1,11 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "8.0.0"
+  #define MyAppVersion "8.0.1"
 #endif
 #ifndef MyAppVersionLabel
-  #define MyAppVersionLabel "v8.0.0"
+  #define MyAppVersionLabel "v8.0.1"
 #endif
 #ifndef MyAppBuild
-  #define MyAppBuild "20261228_074000"
+  #define MyAppBuild "20261228_224800"
 #endif
 #ifndef MyRuntimeDir
   #error "MyRuntimeDir must be defined"
@@ -17,7 +17,7 @@
   #error "MyOutputDir must be defined"
 #endif
 #ifndef MyOutputBaseFilename
-  #define MyOutputBaseFilename "Compare_v8.0.0_Setup_x64"
+  #define MyOutputBaseFilename "Compare_v8.0.1_Setup_x64"
 #endif
 
 [Setup]
@@ -58,27 +58,26 @@ VersionInfoCopyright=Copyright (C) 李昊
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
-SetupAppTitle=安装 - Compare {#MyAppVersionLabel}
-SetupWindowTitle=安装 - Compare {#MyAppVersionLabel}
-UninstallAppTitle=卸载 - Compare
-UninstallAppFullTitle=卸载 Compare {#MyAppVersionLabel}
-WelcomeLabel1=欢迎使用 Compare {#MyAppVersionLabel} 安装向导
-WelcomeLabel2=本向导将在您的计算机上安装 [name/ver]（Windows x64 本地文件、文件夹、文本与二进制比较工具）。%n%n支持现代浅色/深色双主题、剪贴板直接比较、多算法文本对齐、不重要差异过滤与上百 GB 级流式二进制比较。建议在继续前关闭正在运行的 Compare。
-SelectDirDesc=您想将 Compare 安装在何处？
-FinishedHeadingLabel=Compare {#MyAppVersionLabel} 安装完成
+SetupAppTitle=安装 - Compare 对比大师 {#MyAppVersionLabel}
+SetupWindowTitle=安装 - Compare 对比大师 {#MyAppVersionLabel}
+UninstallAppTitle=卸载 - Compare 对比大师
+UninstallAppFullTitle=卸载 Compare 对比大师 {#MyAppVersionLabel}
+WelcomeLabel1=欢迎使用 Compare 对比大师 {#MyAppVersionLabel} 安装向导
+SelectDirDesc=您想将 Compare 对比大师安装在何处？
+FinishedHeadingLabel=Compare 对比大师 {#MyAppVersionLabel} 安装完成
 
 [CustomMessages]
 AdditionalIconsGroup=快捷方式：
 CreateDesktopIcon=创建桌面快捷方式(&D)
-IntegrationGroup=系统集成（首装默认勾选，可按需取消）：
-AddExplorerMenu=集成到 Windows 资源管理器右键菜单（动态对比 / 2 项直比 / 3 项三方合并）
-AssociateSession=关联 .bfcsession 会话文件与 .bfcworkspace 工作区文件（双击直接打开）
-LaunchProgram=安装完成后立即启动 Compare
+IntegrationGroup=系统集成：
+AddExplorerMenu=添加到资源管理器右键菜单
+AssociateSession=关联 Compare 对比大师会话和工作区文件
+LaunchProgram=安装完成后立即启动 Compare 对比大师
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"; Flags: checkedonce
-Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"; Flags: checkedonce
-Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
+Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"
+Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\qml"
@@ -88,7 +87,9 @@ Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\Compare.exe"
 
 [Files]
-Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyRuntimeDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyRuntimeDir}\CompareShellExt.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Excludes: "CompareShellExt.dll,LICENSE"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Compare"; Filename: "{app}\Compare.exe"
@@ -96,6 +97,9 @@ Name: "{group}\卸载 Compare"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Compare"; Filename: "{app}\Compare.exe"; Tasks: desktopicon
 
 [Registry]
+; 写入与主程序/右键扩展共享的界面语言配置键（不覆盖用户已有选择）
+Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "zh_CN"; Flags: createvalueifdoesntexist
+
 ; 清理旧版静态右键菜单，避免升级后重复显示
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
@@ -186,6 +190,11 @@ begin
   begin
     if Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
       Result := (ResultCode = 0);
+  end
+  else if (ExistingDir = '') or (not FileExists(AddBackslash(ExistingDir) + 'Compare.exe')) then
+  begin
+    // 旧安装目录已手动删除仅剩孤立卸载注册表项，不阻断全新安装
+    Result := True;
   end;
 end;
 
@@ -306,15 +315,50 @@ begin
   Result := S;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if CurStep = ssInstall then
+  Result := '';
+  if DetectedExisting then
   begin
-    if DetectedExisting then
+    if not WizardSilent then
+      WizardForm.StatusLabel.Caption := '正在卸载旧版本 Compare ' + ExistingVer + '，请稍候...';
+    if not UninstallAllExisting then
     begin
-      if not WizardSilent then
-        WizardForm.StatusLabel.Caption := '正在卸载旧版本 Compare ' + ExistingVer + '，请稍候...';
-      UninstallAllExisting;
+      Result := '未能完成旧版本 Compare ' + ExistingVer + ' 的卸载。为避免新旧版本双副本共存，本次安装已安全中止。请以管理员身份重试，或先手动卸载旧版本后再安装。';
     end;
+  end;
+end;
+
+procedure CleanupExplorerIntegrationOnUninstall;
+var
+  ResultCode: Integer;
+begin
+  // 卸载当前用户 Windows 11 顶层右键包（如有）
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+       '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-AppxPackage -Name ''LiHao.Compare.ShellExtension'' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  // 同步清理当前用户（HKCU）右键菜单注册表，避免管理员模式卸载后残留用户态菜单
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.ModernMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.ModernMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\Compare.ModernMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.SelectLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareToLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareSelected');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.SelectLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareToLeft');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareSelected');
+
+  // 清理右键“选择左侧”暂存路径，避免残留孤立注册表值
+  RegDeleteValue(HKCU, 'Software\LiHao\Compare\explorer', 'selectedLeftPath');
+  RegDeleteValue(HKCU, 'Software\LiHao\Compare', 'explorer\selectedLeftPath');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    CleanupExplorerIntegrationOnUninstall;
   end;
 end;

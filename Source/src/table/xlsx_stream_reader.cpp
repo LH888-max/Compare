@@ -26,6 +26,10 @@ namespace {
 
 QString text(const char* value) { return QString::fromUtf8(value); }
 QString packageError(const QString& path) { return text("无法读取 XLSX 工作簿：") + path; }
+QString packageOverflowError(const QString& path)
+{
+    return text("XLSX 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path;
+}
 
 bool validatePackageFile(const QString& path, QString* error)
 {
@@ -72,11 +76,15 @@ bool loadWorkbookMeta(const QXlsx::ZipReader& zip,
                       WorkbookMeta* out,
                       QString* error)
 {
-    if (!zip.exists()) {
-        if (error) *error = packageError(xlsxPath);
+    if (!zip.exists() || !zip.isSafe()) {
+        if (error) *error = zip.overflowed() ? packageOverflowError(xlsxPath) : packageError(xlsxPath);
         return false;
     }
     const QByteArray wbXml = readZipEntry(zip, QStringLiteral("xl/workbook.xml"));
+    if (!zip.isSafe() || zip.overflowed()) {
+        if (error) *error = packageOverflowError(xlsxPath);
+        return false;
+    }
     if (wbXml.isEmpty()) {
         if (error) *error = packageError(xlsxPath);
         return false;
@@ -84,6 +92,10 @@ bool loadWorkbookMeta(const QXlsx::ZipReader& zip,
     QHash<QString, QString> relTargets;
     QHash<QString, QString> relTypes;
     const QByteArray relsXml = readZipEntry(zip, QStringLiteral("xl/_rels/workbook.xml.rels"));
+    if (!zip.isSafe() || zip.overflowed()) {
+        if (error) *error = packageOverflowError(xlsxPath);
+        return false;
+    }
     if (!relsXml.isEmpty()) {
         QXmlStreamReader relRd(relsXml);
         while (!relRd.atEnd()) {
@@ -506,6 +518,11 @@ bool openSheetXml(const QString& xlsxPath,
         return false;
     }
     *sheetXmlOut = readZipEntry(*zip, xmlPath);
+    if (!zip->isSafe() || zip->overflowed()) {
+        sheetXmlOut->clear();
+        if (error) *error = packageOverflowError(xlsxPath);
+        return false;
+    }
     if (sheetXmlOut->isEmpty()) {
         if (error) *error = text("无法打开 XLSX 工作表：") + sheetName;
         return false;
@@ -585,7 +602,15 @@ bool convertSheetStreaming(const QString& xlsxPath,
     }
 
     const QVector<StyleFormat> styleFormats = loadStyleFormats(zip);
+    if (!zip.isSafe() || zip.overflowed()) {
+        if (error) *error = packageOverflowError(xlsxPath);
+        return false;
+    }
     const QStringList sharedStrings = loadSharedStrings(zip);
+    if (!zip.isSafe() || zip.overflowed()) {
+        if (error) *error = packageOverflowError(xlsxPath);
+        return false;
+    }
 
     QHash<quint64, QVector<MergedRange>> anchorMerged;
     if (options.mergeMode == xlsxcompare::MergeMode::ExpandFill) {

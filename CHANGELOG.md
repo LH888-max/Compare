@@ -4,6 +4,26 @@
 
 ---
 
+## v8.0.1（2026-12-28 · 构建号 `20261228_224800` · Tag `v8.0.1`）
+
+> 主题：**全局质量清零、全工作流对标 Beyond Compare 5（BC5）与丝滑体验封顶版（Batch 1–4 全量交付 + 独立对抗审查复审 GO 0 P0 / 0 P1 · 安全防线/GPLv3 `LICENSE`/MSVC `GUARD_CF+CETCOMPAT` 零路径泄露 · 全局 `QComboBox`/`SegmentedGroup`/窄列宽与主题切换卡顿根治 · 9 个 `SessionRulesDialog` 去引擎黑话与 BC5 可视化规则表 + 离线 `F1` 帮助中心 + 19/19 热路径永久机审 · 75/75 离屏 + 72/72 实窗 CTest + 2,197 畸形 + 68 工作流 + 21 GB 级大样本 + 52/52 DPI 实窗全绿 · 安装包 `16.01 MiB` / 运行目录 `45.44 MiB`）**
+
+- **安全防线、开源合规、二进制加固与测试纯净隔离（Batch 1）**：
+  - 根治外部转换器 OS 命令注入（`externalconverter.cpp` / `externalconverterdialog.cpp`：全面切至环境变量 `COMPARE_INPUT_FILE` / `COMPARE_OUTPUT_FILE` 传参并主动拦截危险 `%s` / `%COMPARE_INPUT_FILE%` 模板）；`.bfcconfig` 导入的外部转换器默认强制禁用并弹窗警示审核；补齐全局 `QToolTip` HTML 转义、XLSX/ODS/DOCX 64 KiB 真流式解压上限防伪造头 ZIP 炸弹，以及 Git 配置 POSIX 元字符与 `.gitconfig` 引号安全转义；
+  - 随包分发根目录 GPLv3 `LICENSE`，MSVC 启用 `/guard:cf`、`/CETCOMPAT`、`/Brepro`、`/PDBALTPATH:%_PDB%`、`/ffile-prefix-map`（`audit_install.ps1` 成品总安检实测 `GUARD_CF+CETCOMPAT`、`pathLeak=0`、`appxPng=OK`）；全仓测试隔离统一收口 `COMPARE_CONFIG_FILE`，`lint_diff.ps1` 修正顺序并新增本地 Markdown 死链校验。
+- **全局丝滑手感、通用控件 Bug 根治与 Windows 外围生命周期闭环（Batch 2）**：
+  - 根治 `apptheme_qss.cpp` 导致的全局 `QComboBox` 弹出菜单截断与误现滚动箭头，消除全部 `SegmentedGroup` 鼠标点击双焦点框，放宽文件夹/三方合并/注册表窄列宽杜绝省略；
+  - 全仓大视图统一 `QHeaderView::Fixed` / `uniformRowHeights(true)` + `ScrollPerPixel` + `smoothscroll::linkPair()`，清零 `ResizeToContents`、无上限 `expandAll()` 与 `paintEvent` 耦合；根治主题切换重入卡顿（同明暗 `setStyleSheet == 0` 耗时 `0 ms`，跨明暗仅 1 遍更新并消除同步多遍 `rehighlight()` 风暴）；
+  - 补齐 Win11 `AppxManifest.xml` PNG Logo、`Compare.iss` 卸载失败中止与 `restartreplace`、`git difftool --new-window`、忙碌标签不丢 IPC/拖入、唤醒保留最大化态、PowerShell 5.1 UTF-8 防乱码、只读便携目录提示与崩溃恢复引导。
+- **BC5 工具栏与会话规则 100% 对标、全软件人话通扫与 i18n 地基（Batch 3）**：
+  - 精简高频工具栏为 BC5 秩序，全部 9 个 `SessionRulesDialog` 彻底移除底层引擎参数（后台自动最优适配），文本重要度与替换升级为 BC5 同款可视化表格并同步运行态禁用与取消还原；
+  - 全软件界面、报错、安装器、右键脚本与弹窗 100% 说人话清零内部黑话；拆除 3 处中文文案判逻辑/持久化地雷并建立 `i18n` 薄翻译转发与共享语言键地基（默认 `zh_CN`）。
+- **仿 BC5 离线 `F1` 帮助中心、永久守卫与对抗审查（Batch 4 & Audit）**：
+  - 升级 `HelpDialog` 为仿 BC5 非模态单实例独立离线帮助中心（8 章节目录、实时搜索高亮、按当前工作流上下文直达、浅/深主题自适应与完整 GPLv3/Qt LGPLv3/12 静态库许可声明）；
+  - `audit_perf_hotpaths.py` 新增 5 条永久机审规则（**19/19 规则 0 违规**），新增 `test_v801_ux_security` 覆盖动态弹出层/列宽/安全对抗/双进程 IPC/真 `git config` 往返；前置独立对抗审查抓出并清零 1 P0（`Compare.iss` `[Code]` 注释）与 4 P1 及 3 P2，复审 **GO（0 P0 / 0 P1）**。
+
+---
+
 ## v8.0.0（2026-12-28 · 构建号 `20261228_074000` · Tag `v8.0.0`）
 
 > 主题：**架构瘦身、BC5 高频微操封顶、代差双引擎（树级三方结构化语义合并 + 百万行表格 UTF-8 Arena & `>64 MiB` 大文本流式采纳写盘）与魔鬼边界终极稳健版（Batch 1–4 全量交付 + 双路独立对抗审查复审 GO 0 P0 / 0 P1 · 全仓 569 `.cpp` `OVER_900_CPP = 0` · 50 万行 CSV 内存降约 86% 至 `97.34 MiB` / `0.065 ms/帧` · `>64 MiB` 补丁层流式原子写盘 · 实窗 52 轮大标签 GDI `23→23` / 句柄 `833→834` / 存活堆 `13.27→13.67 MiB` 零泄漏 · 74/74 离屏 + 71/71 实窗 CTest + 44/44 T1 ASan + 2,197 畸形 + 68 工作流 + 21 GB 级大样本 + 52/52 DPI 实窗全绿 · 安装包 `15.92 MiB`）**

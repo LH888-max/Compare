@@ -9,6 +9,7 @@
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
+#include "smoothscroll.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 
@@ -285,19 +286,27 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     table_->verticalHeader()->setVisible(false);
     table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     table_->verticalHeader()->setDefaultSectionSize(26);
+    table_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(table_);
     table_->setAlternatingRowColors(true);
     QHeaderView* hh = table_->horizontalHeader();
     hh->setStretchLastSection(false);
     hh->setMinimumSectionSize(64);
     hh->setSectionResizeMode(QHeaderView::Interactive);
-    table_->setColumnWidth(1, 128);
-    table_->setColumnWidth(2, 82);
-    table_->setColumnWidth(3, 68);
-    table_->setColumnWidth(4, 68);
-    table_->setColumnWidth(5, 68);
-    table_->setColumnWidth(6, 138);
-    table_->setColumnWidth(7, 138);
-    table_->setColumnWidth(8, 138);
+    const QFontMetrics mergeFm(table_->font());
+    const int mergeStatusW = qMax(136, mergeFm.horizontalAdvance(text("两侧修改冲突")) + 24);
+    const int mergeChoiceW = qMax(96, mergeFm.horizontalAdvance(text("采用合并结果")) + 22);
+    const int mergeSizeW = qMax(92, mergeFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
+    const int mergeTimeW = qMax(164, mergeFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 22);
+    table_->setColumnWidth(1, mergeStatusW);
+    table_->setColumnWidth(2, mergeChoiceW);
+    table_->setColumnWidth(3, mergeSizeW);
+    table_->setColumnWidth(4, mergeSizeW);
+    table_->setColumnWidth(5, mergeSizeW);
+    table_->setColumnWidth(6, mergeTimeW);
+    table_->setColumnWidth(7, mergeTimeW);
+    table_->setColumnWidth(8, mergeTimeW);
     hh->setSectionResizeMode(0, QHeaderView::Stretch);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);

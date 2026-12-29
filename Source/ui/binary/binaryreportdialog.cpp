@@ -1,6 +1,7 @@
 #include "binaryreportdialog.h"
 #include "formatutils.h"
 #include "printbus.h"
+#include "smoothscroll.h"
 
 #include <QAbstractTableModel>
 #include <QComboBox>
@@ -223,7 +224,11 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setAlternatingRowColors(true);
     table_->verticalHeader()->setVisible(false);
+    table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     table_->verticalHeader()->setDefaultSectionSize(26);
+    table_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    table_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(table_);
     table_->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     const int colWidths[6] = {54, 72, 166, 166, 94, 80};
     for (int col = 0; col < 6; ++col) {

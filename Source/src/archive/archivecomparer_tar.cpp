@@ -786,6 +786,7 @@ bool readLibArchiveBoundedEntries(const QString& path,
                                   quint64 maxEntryBytes,
                                   QHash<QString, BoundedZipReadItem>* resultsOut,
                                   QString* error,
+                                  quint64 maxTotalBytes,
                                   const QString& passphrase,
                                   PassphraseCallback passphraseCallback,
                                   ArchiveAuthStatus* authStatusOut)
@@ -811,6 +812,7 @@ bool readLibArchiveBoundedEntries(const QString& path,
 
     QByteArray ioBuf(static_cast<int>(kStreamChunk), Qt::Uninitialized);
     struct archive_entry* entry = nullptr;
+    quint64 totalBytesRead = 0;
     int remaining = normToKey.size();
     while (remaining > 0) {
         const int rc = archive_read_next_header(scoped.a, &entry);
@@ -839,10 +841,22 @@ bool readLibArchiveBoundedEntries(const QString& path,
             archive_read_data_skip(scoped.a);
             continue;
         }
+        if (maxTotalBytes > 0 && totalBytesRead >= maxTotalBytes) {
+            resultsOut->clear();
+            if (error) {
+                *error = text("归档解压总体积超过安全上限（%1 字节），已中止读取。").arg(maxTotalBytes);
+            }
+            return false;
+        }
         QByteArray data;
-        if (archive_entry_size_is_set(entry) && archive_entry_size(entry) > 0
-            && static_cast<quint64>(archive_entry_size(entry)) <= 64ull * 1024ull * 1024ull) {
-            data.reserve(static_cast<int>(archive_entry_size(entry)));
+        if (archive_entry_size_is_set(entry) && archive_entry_size(entry) > 0) {
+            quint64 reserveHint = static_cast<quint64>(archive_entry_size(entry));
+            if (maxEntryBytes > 0 && reserveHint > maxEntryBytes) reserveHint = maxEntryBytes;
+            if (maxTotalBytes > 0 && reserveHint > maxTotalBytes - totalBytesRead) {
+                reserveHint = maxTotalBytes - totalBytesRead;
+            }
+            if (reserveHint > 64ull * 1024ull * 1024ull) reserveHint = 64ull * 1024ull * 1024ull;
+            data.reserve(static_cast<int>(reserveHint));
         }
         bool okRead = true;
         while (true) {
@@ -852,13 +866,23 @@ bool readLibArchiveBoundedEntries(const QString& path,
                 break;
             }
             if (n == 0) break;
-            const quint64 nextSize = static_cast<quint64>(data.size()) + static_cast<quint64>(n);
+            const quint64 chunk = static_cast<quint64>(n);
+            const quint64 nextSize = static_cast<quint64>(data.size()) + chunk;
             if (maxEntryBytes > 0 && nextSize > maxEntryBytes) {
                 item.oversized = true;
                 data.clear();
                 okRead = false;
                 break;
             }
+            if (maxTotalBytes > 0
+                && (totalBytesRead > maxTotalBytes || chunk > maxTotalBytes - totalBytesRead)) {
+                resultsOut->clear();
+                if (error) {
+                    *error = text("归档解压总体积超过安全上限（%1 字节），已中止读取。").arg(maxTotalBytes);
+                }
+                return false;
+            }
+            totalBytesRead += chunk;
             data.append(ioBuf.constData(), static_cast<int>(n));
         }
         if (okRead) {

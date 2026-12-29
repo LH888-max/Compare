@@ -18,6 +18,7 @@ public:
 
     void setHighlightingEnabled(bool enabled);
     bool isHighlightingEnabled() const { return enabled_; }
+    void scheduleThemeRehighlight();
 
     void setFilePath(const QString& path);
     void setContentHint(const QString& content);
@@ -41,6 +42,8 @@ protected:
 private:
     void schedulePropagation(int startBlock);
     void propagatePending();
+    void runThemeRehighlight();
+    void processThemeChunk();
 
     QPlainTextEdit* preview_;
     bool enabled_;
@@ -51,6 +54,12 @@ private:
     bool propagationScheduled_ = false;
     int pendingStartBlock_ = -1;
     int pendingResumeBlock_ = -1;
+    int lastHighlightedDark_ = -1;
+    bool themeRehighlightPending_ = false;
+    bool themeChunkScheduled_ = false;
+    int themeChunkCursor_ = -1;
+    int themeVisibleStart_ = -1;
+    int themeVisibleEnd_ = -1;
 };
 
 #endif // TEXTSYNTAX_H

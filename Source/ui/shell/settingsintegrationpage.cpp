@@ -67,7 +67,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 1: Git One-Click Integration
     QVBoxLayout* gitLayout = nullptr;
-    QWidget* gitCard = makeCard(text("Git 一键集成（difftool / mergetool）"), this, &gitLayout);
+    QWidget* gitCard = makeCard(text("Git 一键集成（差异对比 / 冲突合并）"), this, &gitLayout);
     gitCard->setObjectName(QStringLiteral("settingsGitCard"));
 
     gitStatusLabel_ = new QLabel(gitCard);
@@ -81,14 +81,16 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitDetailLabel_->setVisible(false);
     gitLayout->addWidget(gitDetailLabel_);
 
-    gitDiffBtn_ = new QPushButton(text("设为 Git difftool"), gitCard);
+    gitDiffBtn_ = new QPushButton(text("设为 Git 差异工具"), gitCard);
     gitDiffBtn_->setObjectName(QStringLiteral("settingsGitDiffBtn"));
-    gitMergeBtn_ = new QPushButton(text("设为 Git mergetool"), gitCard);
+    gitDiffBtn_->setToolTip(text("配置 git difftool 使用 Compare 对比大师"));
+    gitMergeBtn_ = new QPushButton(text("设为 Git 合并工具"), gitCard);
     gitMergeBtn_->setObjectName(QStringLiteral("settingsGitMergeBtn"));
+    gitMergeBtn_->setToolTip(text("配置 git mergetool 使用 Compare 对比大师"));
     gitBothBtn_ = new QPushButton(text("一键全部配置"), gitCard);
     gitBothBtn_->setObjectName(QStringLiteral("settingsGitBothBtn"));
     gitBothBtn_->setProperty("primaryAction", true);
-    gitRemoveBtn_ = new QPushButton(text("移除 Compare 配置"), gitCard);
+    gitRemoveBtn_ = new QPushButton(text("移除 Compare 对比大师配置"), gitCard);
     gitRemoveBtn_->setObjectName(QStringLiteral("settingsGitRemoveBtn"));
     gitRemoveBtn_->setProperty("dangerAction", true);
     QPushButton* refreshBtn = new QPushButton(text("刷新检测"), gitCard);
@@ -117,8 +119,8 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     explorerCard->setObjectName(QStringLiteral("settingsExplorerCard"));
 
     auto* explorerHint = new QLabel(
-        text("注册现代 IExplorerCommand 右键扩展（支持“选择左侧/对比左侧/两项直比/三项三方合并”）。"
-             "Windows 11 可选 Sparse MSIX 模式直接显示在顶层右键菜单（需开启系统开发者模式）。"),
+        text("注册 Windows 资源管理器右键菜单（支持「选择左侧」「与左侧比较」「比较所选两项」「三方合并」）。"
+             "Windows 11 可选「直接显示在顶层右键菜单」模式（需在系统设置中开启开发者模式）。"),
         explorerCard);
     explorerHint->setWordWrap(true);
     explorerLayout->addWidget(explorerHint);
@@ -126,7 +128,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     auto* explorerBtns = new QHBoxLayout();
     explorerClassicBtn_ = new QPushButton(text("注册传统右键菜单"), explorerCard);
     explorerClassicBtn_->setObjectName(QStringLiteral("settingsExplorerClassicBtn"));
-    explorerWin11Btn_ = new QPushButton(text("注册 Win11 顶层菜单 (Sparse MSIX)"), explorerCard);
+    explorerWin11Btn_ = new QPushButton(text("注册 Win11 顶层右键菜单"), explorerCard);
     explorerWin11Btn_->setObjectName(QStringLiteral("settingsExplorerWin11Btn"));
     explorerRemoveBtn_ = new QPushButton(text("卸载右键菜单"), explorerCard);
     explorerRemoveBtn_->setObjectName(QStringLiteral("settingsExplorerRemoveBtn"));
@@ -314,12 +316,15 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 env.insert(QStringLiteral("BFC_EXT_EXE"), exePath);
                 proc.setProcessEnvironment(env);
                 const QString runner = QStringLiteral(
+                    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+                    "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
                     "$code = (Get-Content -LiteralPath $env:BFC_EXT_SCRIPT -Raw -Encoding UTF8) "
                     "-replace '(?m)^\\s*#Requires\\s+-Version\\s+7\\.0\\s*$', ''; "
                     "$p = @{ Action = $env:BFC_EXT_ACTION; Mode = $env:BFC_EXT_MODE }; "
                     "if ($env:BFC_EXT_ACTION -ne 'Uninstall') { $p.ExecutablePath = $env:BFC_EXT_EXE }; "
                     "& ([scriptblock]::Create($code)) @p");
                 proc.setArguments({QStringLiteral("-NoProfile"),
+                                   QStringLiteral("-InputFormat"), QStringLiteral("None"),
                                    QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
                                    QStringLiteral("-Command"), runner});
             }
@@ -330,6 +335,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 res.ok = false;
                 return res;
             }
+            proc.closeWriteChannel();
             bool finished = false;
             for (int tick = 0; tick < 150; ++tick) {
                 if (canceled.load(std::memory_order_acquire)) {
@@ -350,8 +356,16 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 res.ok = false;
                 return res;
             }
-            const QString stdOut = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-            const QString stdErr = QString::fromUtf8(proc.readAllStandardError()).trimmed();
+            const auto decodeProcessText = [](const QByteArray& raw) -> QString {
+                if (raw.isEmpty()) return QString();
+                const QString utf8 = QString::fromUtf8(raw);
+                if (!utf8.contains(QChar(0xFFFD))) {
+                    return utf8.trimmed();
+                }
+                return QString::fromLocal8Bit(raw).trimmed();
+            };
+            const QString stdOut = decodeProcessText(proc.readAllStandardOutput());
+            const QString stdErr = decodeProcessText(proc.readAllStandardError());
             res.ok = (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0);
             *outMsg = res.ok
                 ? (!stdOut.isEmpty() ? stdOut : text("资源管理器右键菜单配置已完成。"))
@@ -578,13 +592,27 @@ void SettingsIntegrationPage::importConfigBundle()
         QMessageBox::warning(this, text("导入配置包失败"), err);
         return;
     }
-    bundleStatusLabel_->setText(
+    QString statusText =
         text("导入成功：调色盘 %1 项、快捷键 %2 项、格式规则 %3 项、外部转换器 %4 项、会话模板 %5 项。")
             .arg(summary.appliedPaletteColors)
             .arg(summary.appliedShortcuts)
             .arg(summary.appliedFormats)
             .arg(summary.appliedConverters)
-            .arg(summary.appliedSessionDefaults));
+            .arg(summary.appliedSessionDefaults);
+    if (summary.appliedConverters > 0) {
+        statusText += text("（导入的外部转换器已默认全部禁用，请逐条审核后启用）");
+    }
+    bundleStatusLabel_->setText(statusText);
     bundleStatusLabel_->setVisible(true);
     emit bundleImported();
+    if (summary.appliedConverters > 0) {
+        QMessageBox::warning(
+            this,
+            text("安全提示：已隔离导入的外部转换器"),
+            text("此配置包包含 %1 条外部文件转换器规则。\n\n"
+                 "外部转换器会在比较对应文件时执行本机命令行程序。为防止陌生配置包带来安全风险，"
+                 "所有导入的规则已默认设为“禁用”。\n\n"
+                 "请前往「格式与规则 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。")
+                .arg(summary.appliedConverters));
+    }
 }

@@ -1,6 +1,7 @@
 #include "foldersyncpanel.h"
 #include "asynctaskhost.h"
 #include "formatutils.h"
+#include "smoothscroll.h"
 #include "toggleswitch.h"
 
 #include <QAbstractTableModel>
@@ -241,10 +242,16 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
                                    | QAbstractItemView::EditKeyPressed);
     decisionTree_->setRootIsDecorated(false);
     decisionTree_->setUniformRowHeights(true);
+    decisionTree_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    decisionTree_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(decisionTree_);
     decisionTree_->setMaximumHeight(130);
+    const QFontMetrics syncFm(decisionTree_->font());
     decisionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    decisionTree_->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-    decisionTree_->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    decisionTree_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+    decisionTree_->header()->setSectionResizeMode(2, QHeaderView::Interactive);
+    decisionTree_->setColumnWidth(1, qMax(148, syncFm.horizontalAdvance(text("两边内容不同（冲突）")) + 24));
+    decisionTree_->setColumnWidth(2, qMax(156, syncFm.horizontalAdvance(text("采用左侧 (A → B)")) + 32));
     decisionTree_->setVisible(false);
 
     QHBoxLayout* conflictBarLayout = new QHBoxLayout(conflictBar_);

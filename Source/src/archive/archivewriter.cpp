@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QIODevice>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTime>
 
@@ -230,6 +231,15 @@ bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* 
         if (error) *error = QStringLiteral("压缩包条目路径包含非法字符或驱动器盘符。");
         return false;
     }
+    for (const QChar ch : p) {
+        const ushort u = ch.unicode();
+        if (u < 0x20u || ch == QLatin1Char('*') || ch == QLatin1Char('?')
+            || ch == QLatin1Char('"') || ch == QLatin1Char('<')
+            || ch == QLatin1Char('>') || ch == QLatin1Char('|')) {
+            if (error) *error = QStringLiteral("压缩包条目路径包含控制字符或 Windows 非法路径字符。");
+            return false;
+        }
+    }
     const QStringList parts = p.split(QLatin1Char('/'), Qt::SkipEmptyParts);
     if (parts.isEmpty()) {
         if (error) *error = QStringLiteral("压缩包条目路径无效。");
@@ -240,6 +250,10 @@ bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* 
             if (error) *error = QStringLiteral("出于安全限制，拒绝包含“..”或“.”的压缩包路径。");
             return false;
         }
+        if (seg.endsWith(QLatin1Char(' ')) || seg.endsWith(QLatin1Char('.'))) {
+            if (error) *error = QStringLiteral("压缩包目录或文件名段不能以空格或点号结尾：") + seg;
+            return false;
+        }
     }
     QString clean = parts.join(QLatin1Char('/'));
     if (p.endsWith(QLatin1Char('/'))) {
@@ -247,6 +261,39 @@ bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* 
     }
     if (normalizedOut) {
         *normalizedOut = clean;
+    }
+    return true;
+}
+
+bool validateDirectoryConflicts(const QVector<QString>& normalizedPaths, QString* error)
+{
+    QSet<QString> filePaths;
+    QSet<QString> dirPrefixes;
+    filePaths.reserve(normalizedPaths.size());
+    dirPrefixes.reserve(normalizedPaths.size());
+    for (const QString& path : normalizedPaths) {
+        const bool isDir = path.endsWith(QLatin1Char('/'));
+        const QString trimmed = isDir ? path.left(path.size() - 1) : path;
+        if (trimmed.isEmpty()) continue;
+        const QString lower = trimmed.toLower();
+        if (isDir) {
+            dirPrefixes.insert(lower);
+        } else {
+            filePaths.insert(lower);
+        }
+        qsizetype slash = lower.indexOf(QLatin1Char('/'));
+        while (slash > 0) {
+            dirPrefixes.insert(lower.left(slash));
+            slash = lower.indexOf(QLatin1Char('/'), slash + 1);
+        }
+    }
+    for (const QString& fp : std::as_const(filePaths)) {
+        if (dirPrefixes.contains(fp)) {
+            if (error) {
+                *error = QStringLiteral("压缩包中间目录与同名文件存在路径冲突：") + fp;
+            }
+            return false;
+        }
     }
     return true;
 }
@@ -329,6 +376,30 @@ bool modifyArchive(const QString& zipPath,
     QVector<RawCentralEntry> existingEntries;
     if (zipExists && !readZipCentralDirectory(zipPath, &existingEntries, error)) {
         return false;
+    }
+
+    // Validate final archive tree has no file-vs-intermediate-directory path conflicts
+    {
+        QVector<QString> finalPaths;
+        finalPaths.reserve(existingEntries.size() + puts.size());
+        for (const RawCentralEntry& existing : existingEntries) {
+            const QString lowerPath = existing.decodedPath.toLower();
+            if (putIndexByLower.contains(lowerPath)) continue;
+            bool deleted = false;
+            for (const PreparedDelete& del : deletes) {
+                if (matchesDeleteRule(existing.decodedPath, del.normalizedPath, del.dirPrefix)) {
+                    deleted = true;
+                    break;
+                }
+            }
+            if (!deleted) finalPaths.append(existing.decodedPath);
+        }
+        for (const PreparedPut& put : puts) {
+            finalPaths.append(put.normalizedPath);
+        }
+        if (!validateDirectoryConflicts(finalPaths, error)) {
+            return false;
+        }
     }
 
     QFile sourceFile(zipPath);

@@ -437,6 +437,37 @@ int main(int argc, char* argv[])
                 "failed ZIP64 write must leave original bytes untouched");
     }
 
+    // 7. v8.0.1 Batch 2: archive path segment validation & intermediate directory conflict rejection
+    {
+        QString norm;
+        QString err;
+        require(!archivewriter::validateEntryPath(QStringLiteral("dir /file.txt"), &norm, &err),
+                "intermediate directory segment ending with space must be rejected");
+        require(!archivewriter::validateEntryPath(QStringLiteral("dir./file.txt"), &norm, &err),
+                "intermediate directory segment ending with dot must be rejected");
+        require(!archivewriter::validateEntryPath(QStringLiteral("dir/bad*name.txt"), &norm, &err),
+                "wildcard character in archive entry path must be rejected");
+        require(!archivewriter::validateEntryPath(QStringLiteral("dir/ctrl\x07.txt"), &norm, &err),
+                "control character in archive entry path must be rejected");
+
+        const QString conflictZip = temp.filePath(QStringLiteral("conflict_tree.zip"));
+        archivewriter::WriteOperation putFile;
+        putFile.kind = archivewriter::WriteOperation::PutBytes;
+        putFile.entryPath = QStringLiteral("pkg");
+        putFile.payload = QByteArray("plain-file");
+        require(archivewriter::modifyArchive(conflictZip, {putFile}, &err),
+                "initial archive with plain file 'pkg' should succeed");
+
+        archivewriter::WriteOperation putNested;
+        putNested.kind = archivewriter::WriteOperation::PutBytes;
+        putNested.entryPath = QStringLiteral("pkg/nested.txt");
+        putNested.payload = QByteArray("conflict");
+        QString conflictErr;
+        require(!archivewriter::modifyArchive(conflictZip, {putNested}, &conflictErr)
+                    && !conflictErr.isEmpty(),
+                "writing 'pkg/nested.txt' when plain file 'pkg' exists must be rejected");
+    }
+
     if (g_failures == 0) {
         std::cout << "All archive writer tests passed." << std::endl;
     }

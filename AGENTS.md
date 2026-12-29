@@ -12,7 +12,7 @@
 2. **与 CI 同口径代码规模红线（`lint_diff.ps1` 提交前强拦）**：实现 `.cpp ≤ 1,050` 行（`900–950` 行提前按高内聚职责拆分，严禁无意义假拆；`legacy_guards` `1,200` 仅作兜底）、`.h ≤ 300` 行（只放稳定声明，禁非模板函数体塞 `.h` 与裸 `extern`，全登记 `SOURCES`）、单类 `≤ 2,500` 行、`0` 处裸 `delete`。
 3. **全真实样本（禁自造）与真 DPI 实窗**：回归、大文件压测与 100%/150% DPI 实窗巡检一律使用 `_real_samples/` 公开真实样本库（官方畸形集 + 全工作流 GB 级样本），经 `test_real_samples.ps1` 与 `test_dpi_real_samples.ps1` 验证；禁跳过大文件、放宽合法退出码、`QSKIP` 或丢弃 `QTest::qWaitFor` 返回值；计数 `> 0` 禁称“清零/全部”。
 4. **写盘四重不变量**：写盘/合并/同步/归档须守住①原编码/换行零篡改；②失败/取消原文件 SHA-256 零损坏零残留；③可撤销回滚；④畸形/超限输入零崩溃并给出清晰自然的用户向提示；**禁从截断预览回读写盘**。
-5. **BC5 零配置体验铁律**（详表见 `PERFORMANCE_AND_UX_CONTRACT.md §5`）：交互与默认配置以 Beyond Compare 5 为基线并只许超越；出厂默认即最优，底层算法参数（线程/块大小/缓冲/缓存上限）自动适配禁甩给用户，会话级调整须支持无缝沉淀为默认。
+5. **BC5 零配置体验与人话铁律**（详表见 `PERFORMANCE_AND_UX_CONTRACT.md §5`）：全部工作流交互、工具栏、规则与默认配置全面对标 Beyond Compare 5 且**只许超越绝不降级**；底层引擎参数全自动适配禁甩给用户，全软件界面与报错 100% 说人话，会话级调整支持沉淀为默认。
 6. **L2 前置独立对抗审查铁律**：每次进入 L2 里程碑发布前，**必须**先做独立对抗审查核验全部迭代目标真实闭环且 `0 P0 / 0 P1`；未达标必续修补测并通过 `check_refactor_ledger.ps1 -Mode All` + Full 门禁，方可进 L2。
 7. **工程经济性与防返工铁律**：
    - **小步合入，门槛发版**：基建、文档与零散改进可随时小步提交 `main`；高固定成本的 L2 正式发版须满足其一才触发——有明确可见的能力/体验跃迁、存在高风险底层换血需独立隔离止血、或紧急严重缺陷热修，严禁为低价值碎片改动空转 L2；
@@ -40,7 +40,7 @@
 
 - **C++20 / Qt 6 安全底线**：`/W4 /we4062 /we4267 /we4834`、`enum class`、RAII、`[[nodiscard]]`、`QT_DISABLE_DEPRECATED_BEFORE`、T1 ASan 与 `bfctest::auditWidgetTree()`（WCAG `≥ 4.5:1`）。禁 `QObject` 混用智能指针、裸 `new`/`delete`、无上限 `file.readAll()`、`[&]` 异步捕获栈变量、旧式 `SIGNAL()`/`SLOT()`、回调自毁/嵌套 `exec()`、UI 线程同步 I/O、全局 QSS 锁字号；非 `const` 容器遍历用 `std::as_const`，64 位用 `qint64`/`quint64`；Win32 句柄/注册表/线程 100% RAII + `std::jthread`；子进程参数数组 + 超时；归档防路径穿越；HTML 转义不可信输入。
 - **量化先行与务实演进边界**：性能/冷启动改动先实测定位瓶颈，再改并下沉 `test_perf_budgets` 锁死；不为未经验证的假想场景过度设计（跨平台、国际化、迁移层均按真实阶段需求推进），仅常守两条零成本演进边界——逻辑分支用 `enum class`（禁用户文案判等），平台专属 API 收口入 `src/platform/` 与 `ui/kit/*_win.cpp`。
-- **技术选型与零硬编码**：本体守住 `C++20 + C（静态开源库）+ Qt 6` 轻量路线；外围能力优先许可安全库（MIT/BSD/Apache-2.0/Zlib/MPL/Public Domain/LGPL，禁 GPL/AGPL）**纯源码静态编入 `src/third_party/`**（0 预编译二进制、留 `LICENSE`、薄适配器、禁留双套路径）。源码与脚本零盘符/IDE/Qt 补丁号/宿主机外部工具硬编码；UI 说人话禁学术术语；不改系统缩放、未经同意不覆正式安装目录；`.iss`/`.isl` 强制 UTF-8 BOM。
+- **技术选型、合规与零硬编码**：本体守住 `C++20 + C（静态开源库）+ Qt 6` 轻量路线；外围能力优先许可安全库（MIT/BSD/Apache-2.0/Zlib/MPL/Public Domain/LGPL，禁 GPL/AGPL）**纯源码静态编入 `src/third_party/`**（0 预编译二进制、留 `LICENSE`、薄适配器、禁留双套路径）。成品必随包分发根目录 `LICENSE`、启用 `/guard:cf`/`/CETCOMPAT`/`/Brepro`/`/ffile-prefix-map` 零本机路径泄露并经 `audit_install.ps1` 总安检；源码与脚本零盘符/IDE/Qt 补丁号/宿主机工具硬编码；不改系统缩放、未经同意不覆正式安装目录；`.iss`/`.isl` 强制 UTF-8 BOM。
 
 ---
 

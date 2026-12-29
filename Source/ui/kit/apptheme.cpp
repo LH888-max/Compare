@@ -409,12 +409,28 @@ void syncColorScheme(Mode mode)
 #endif
 }
 
+bool isSyncingColorScheme()
+{
+    return colorSchemeSyncGuard();
+}
+
+quint64 styleVersion()
+{
+    return themeCache().styleVersion;
+}
+
 void setMode(Mode mode)
 {
-    settingsstore::writeCachedValue(QString::fromLatin1(kThemeModeKey), modeKey(mode), true);
-    clearThemeCache();
-    QPixmapCache::clear();
+    const bool wasDark = isDark();
+    settingsstore::writeCachedValue(QString::fromLatin1(kThemeModeKey), modeKey(mode), false);
+    ThemeCache& c = themeCache();
+    c.mode = mode;
+    c.modeValid = true;
     syncColorScheme(mode);
+    const bool nowDark = isDark(mode);
+    if (nowDark != wasDark) {
+        QPixmapCache::clear();
+    }
 }
 
 bool isDark(Mode mode)
@@ -752,9 +768,10 @@ QFont monoFont(int pointSize)
 {
     ThemeCache& c = themeCache();
     if (!c.monoMetaValid) {
-        const QSettings settings = settingsstore::open();
-        c.monoFamily = settings.value(QString::fromLatin1(kMonoFontKey)).toString().trimmed();
-        c.monoSize = settings.value(QString::fromLatin1(kMonoSizeKey), -1).toInt();
+        c.monoFamily = settingsstore::readCachedValue(
+            QString::fromLatin1(kMonoFontKey)).toString().trimmed();
+        c.monoSize = settingsstore::readCachedValue(
+            QString::fromLatin1(kMonoSizeKey), -1).toInt();
 
         const QFont systemFixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
         QString chosenFamily = systemFixed.family();
@@ -810,10 +827,16 @@ void invalidateSystemDarkCache()
 {
     ThemeCache& c = themeCache();
     c.sysDarkValid = false;
-    c.sysAccentValid = false;
-    c.tokensValid[0] = false;
-    c.tokensValid[1] = false;
-    ++c.styleVersion;
+    if (currentAccentMode() == AccentMode::System) {
+        const QColor freshAccent = rawSystemAccentColor();
+        if (!c.sysAccentValid || freshAccent != c.sysAccent) {
+            c.sysAccent = freshAccent;
+            c.sysAccentValid = true;
+            c.tokensValid[0] = false;
+            c.tokensValid[1] = false;
+            ++c.styleVersion;
+        }
+    }
 }
 
 void applyThemeToApplication(QApplication& app, bool dark)
@@ -833,6 +856,8 @@ void applyThemeToApplication(QApplication& app, bool dark)
     }
     app.setPalette(buildPalette(dark));
     app.setStyleSheet(buildStyleSheet(dark));
+    const int applyCount = app.property("bfcStyleSheetApplyCount").toInt();
+    app.setProperty("bfcStyleSheetApplyCount", applyCount + 1);
     app.setProperty("bfcAppliedQssDark", dark);
     app.setProperty("bfcAppliedQssVersion", static_cast<qulonglong>(ver));
 }

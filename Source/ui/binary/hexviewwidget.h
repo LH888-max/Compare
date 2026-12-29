@@ -1,11 +1,13 @@
 #ifndef HEXVIEWWIDGET_H
 #define HEXVIEWWIDGET_H
 
+#include "atomicdocumentwriter.h"
 #include "filecomparer.h"
 #include "hexviewpainter.h"
 
 #include <QAbstractScrollArea>
 #include <QByteArray>
+#include <QDateTime>
 #include <QPair>
 #include <QPointer>
 #include <QString>
@@ -83,7 +85,11 @@ public:
         const std::function<bool()>&,
         const std::function<void(qint64, qint64)>&)>;
     bool saveEdits(QString* error = 0);
-    bool prepareAsyncSave(QString* targetPathOut, AsyncSaveWriter* writerOut, QString* error = nullptr) const;
+    bool prepareAsyncSave(QString* targetPathOut,
+                          AsyncSaveWriter* writerOut,
+                          QString* error = nullptr,
+                          atomicwriter::FileSnapshot* expectedSnapshotOut = nullptr) const;
+    atomicwriter::FileSnapshot currentExpectedSnapshot() const;
     void completeAsyncSave();
     bool writeSnapshot(const QString& path, QString* error = 0) const;
     int editedByteCount() const;
@@ -208,6 +214,7 @@ private:
     bool editingEnabled_;
     qint64 loadedFileSize_ = -1;
     qint64 loadedFileMtimeMs_ = -1;
+    QDateTime loadedFileModified_;
     int wheelDeltaRemainder_ = 0;
     HexPainterCachePtr painterCache_;
 };

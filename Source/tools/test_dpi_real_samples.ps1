@@ -358,7 +358,7 @@ foreach ($scale in $ScaleFactors) {
                 $psi.Environment['PATH'] = $runPath
                 $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
                 $psi.Environment['BFC_FORCE_THEME'] = $theme
-                $psi.Environment['BFC_PORTABLE_CONFIG'] = (Join-Path $OutDir "cfg_$tag.ini")
+                $psi.Environment['COMPARE_CONFIG_FILE'] = (Join-Path $OutDir "cfg_$tag.ini")
                 $psi.Environment['BFC_DPI_HARNESS_READY_FILE'] = $readyFile
 
                 $proc = [System.Diagnostics.Process]::Start($psi)
@@ -443,7 +443,7 @@ foreach ($scale in $ScaleFactors) {
                         $psi.Environment['PATH'] = $runPath
                         $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
                         $psi.Environment['BFC_FORCE_THEME'] = $theme
-                        $psi.Environment['BFC_PORTABLE_CONFIG'] = $cfgPath
+                        $psi.Environment['COMPARE_CONFIG_FILE'] = $cfgPath
                         $psi.Environment['BFC_DPI_HARNESS_READY_FILE'] = $readyFile
                         $grpState.Proc = [System.Diagnostics.Process]::Start($psi)
 

@@ -1,5 +1,6 @@
 #include "textpatchdialog.h"
 #include "apptheme.h"
+#include "smoothscroll.h"
 #include "texteditfile.h"
 #include "toggleswitch.h"
 
@@ -218,7 +219,11 @@ void TextPatchDialog::setupApplyUi()
     hunkTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     hunkTable_->setAlternatingRowColors(true);
     hunkTable_->verticalHeader()->setVisible(false);
+    hunkTable_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     hunkTable_->verticalHeader()->setDefaultSectionSize(26);
+    hunkTable_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    hunkTable_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+    smoothscroll::install(hunkTable_);
     splitter->addWidget(hunkTable_);
     splitter->setStretchFactor(0, 3);
     splitter->setStretchFactor(1, 2);
@@ -384,7 +389,6 @@ void TextPatchDialog::updateHunkTable(const textpatch::PatchApplyResult& result)
             rep.appliedLine > 0 ? QString::number(rep.appliedLine) : QStringLiteral("-")));
         hunkTable_->setItem(i, 3, new QTableWidgetItem(rep.detail));
     }
-    hunkTable_->resizeColumnsToContents();
     hunkTable_->horizontalHeader()->setStretchLastSection(true);
 }
 

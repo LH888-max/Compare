@@ -8,6 +8,7 @@
 #include "textcodec.h"
 #include "textlexer.h"
 #include "textpreviewedit.h"
+#include "textrulesvisualwidgets.h"
 #include "textsessioncodec.h"
 #include "textvisualhighlighter.h"
 #include "workflowux.h"
@@ -113,14 +114,14 @@ void configureOptionControls(const OptionControls& o)
     o.compareEol->setObjectName(QStringLiteral("textCompareEol"));
     o.ignoreComments->setObjectName(QStringLiteral("textIgnoreComments"));
     o.ignoreComments->setChecked(true);
+    if (o.ignoreStrings) o.ignoreStrings->setObjectName(QStringLiteral("textIgnoreStrings"));
+    if (o.ignoreNumbers) o.ignoreNumbers->setObjectName(QStringLiteral("textIgnoreNumbers"));
+    if (o.ignoreIdentifiers) o.ignoreIdentifiers->setObjectName(QStringLiteral("textIgnoreIdentifiers"));
+    if (o.ignorePreprocessor) o.ignorePreprocessor->setObjectName(QStringLiteral("textIgnorePreprocessor"));
     o.orphansImportant->setObjectName(QStringLiteral("textOrphansImportant"));
     o.orphansImportant->setChecked(true);
     o.ignoreRegex->setObjectName(QStringLiteral("textIgnoreRegex"));
-    o.ignoreRegex->setPlaceholderText(text("不重要文本正则（多条用 ; 分隔，如 \\d{4}-\\d{2}-\\d{2}）"));
-    o.ignoreRegex->setMinimumWidth(200);
     o.replacementRules->setObjectName(QStringLiteral("textReplacementRules"));
-    o.replacementRules->setPlaceholderText(text("等价替换规则（如 foo=>bar; ^v1_=>v2_）"));
-    o.replacementRules->setMinimumWidth(180);
     o.detectMoved->setObjectName(QStringLiteral("textDetectMovedBlocks"));
     o.detectMoved->setChecked(true);
     o.structuredFormat->setObjectName(QStringLiteral("textStructuredFormatCombo"));
@@ -136,17 +137,9 @@ void configureOptionControls(const OptionControls& o)
                          textcompare::AlignMode::Unsorted}) {
         o.alignMode->addItem(textcompare::alignModeLabel(m), static_cast<int>(m));
     }
-    o.skew->setObjectName(QStringLiteral("textSkewTolerance"));
-    o.skew->setRange(1, 100000);
-    o.skew->setValue(2000);
-    o.skew->setSuffix(text(" 行"));
     o.closeness->setObjectName(QStringLiteral("textUseCloseness"));
     o.closeness->setChecked(true);
     o.neverAlign->setObjectName(QStringLiteral("textNeverAlignDiffs"));
-    o.maxDifferences->setObjectName(QStringLiteral("textMaxDifferences"));
-    o.maxDifferences->setRange(1, 1000000);
-    o.maxDifferences->setValue(10000);
-    o.stopAtMax->setObjectName(QStringLiteral("textStopAtMaxDifferences"));
 }
 
 void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
@@ -340,7 +333,7 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
     row->setObjectName(QStringLiteral("sessionAdvancedRow"));
     row->hide();
 
-    auto* expNorm = new QPushButton(text("导出规范化文件"), owner);
+    auto* expNorm = new QPushButton(text("导出整理后文件"), owner);
     expNorm->setObjectName(QStringLiteral("textExportNormalizedButton"));
     expNorm->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     expNorm->setEnabled(false);
@@ -372,9 +365,6 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
         makeRow({o.ignoreWhitespace, o.ignoreCase, o.compareEol}),
         makeRow({o.ignoreLeadWs, o.ignoreInnerWs, o.ignoreTrailWs})
     }, advancedWidget));
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("上限与性能"), {
-        makeRow({new QLabel(text("最多保留差异")), o.maxDifferences, o.stopAtMax})
-    }, advancedWidget));
     dlg->addTab(text("常规与空白"), advancedWidget);
 
     // Tab 2: Alignment & Structured Preprocessing
@@ -383,36 +373,26 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
     tab2Lay->setContentsMargins(0, 0, 0, 0);
     tab2Lay->setSpacing(10);
     tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("行对齐与移动检测"), {
-        makeRow({new QLabel(text("对齐算法")), o.alignMode, new QLabel(text("歪斜容差")), o.skew}),
+        makeRow({new QLabel(text("对齐方式")), o.alignMode}),
         makeRow({o.closeness, o.neverAlign, o.detectMoved})
     }, tab2));
-    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("结构化预处理"), {
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("结构化格式整理"), {
         makeRow({new QLabel(text("格式")), o.structuredFormat, expNorm})
     }, tab2));
     dlg->addTab(text("对齐与结构"), tab2);
 
-    // Tab 3: Importance & Regex/Replacements
-    auto* tab3 = new QWidget(dlg);
-    auto* tab3Lay = new QVBoxLayout(tab3);
-    tab3Lay->setContentsMargins(0, 0, 0, 0);
-    tab3Lay->setSpacing(10);
-    tab3Lay->addWidget(SessionRulesDialog::createGroupCard(text("语法重要度"), {
-        makeRow({o.ignoreComments, o.orphansImportant})
-    }, tab3));
-    auto* rxRow = new QWidget;
-    auto* rxLay = new QHBoxLayout(rxRow);
-    rxLay->setContentsMargins(0, 0, 0, 0);
-    rxLay->setSpacing(8);
-    rxLay->addWidget(new QLabel(text("忽略正则")));
-    rxLay->addWidget(o.ignoreRegex, 1);
-    rxLay->addWidget(presets);
-    auto* repRow = new QWidget;
-    auto* repLay = new QHBoxLayout(repRow);
-    repLay->setContentsMargins(0, 0, 0, 0);
-    repLay->setSpacing(8);
-    repLay->addWidget(new QLabel(text("文本替换")));
-    repLay->addWidget(o.replacementRules, 1);
-    tab3Lay->addWidget(SessionRulesDialog::createGroupCard(text("规则与替换"), {rxRow, repRow}, tab3));
+    // Tab 3: BC5 Visual Importance & Replacements
+    TextImportanceRulesPanel::BackingControls backing;
+    backing.ignoreComments = o.ignoreComments;
+    backing.ignoreStrings = o.ignoreStrings;
+    backing.ignoreNumbers = o.ignoreNumbers;
+    backing.ignoreIdentifiers = o.ignoreIdentifiers;
+    backing.ignorePreprocessor = o.ignorePreprocessor;
+    backing.orphansImportant = o.orphansImportant;
+    backing.ignoreRegexBacking = o.ignoreRegex;
+    backing.replacementBacking = o.replacementRules;
+    backing.presetsButton = presets;
+    auto* tab3 = new TextImportanceRulesPanel(backing, dlg);
     dlg->addTab(text("重要度与替换"), tab3);
 
     if (exportNormalizedOut) *exportNormalizedOut = expNorm;
@@ -701,15 +681,14 @@ void applyRunningWidgetStates(bool running, const OptionControls& o, const Toolb
                        static_cast<QWidget*>(o.ignoreWhitespace), static_cast<QWidget*>(o.ignoreLeadWs),
                        static_cast<QWidget*>(o.ignoreInnerWs), static_cast<QWidget*>(o.ignoreTrailWs),
                        static_cast<QWidget*>(o.ignoreCase), static_cast<QWidget*>(o.compareEol),
-                       static_cast<QWidget*>(o.ignoreComments), static_cast<QWidget*>(o.orphansImportant),
+                       static_cast<QWidget*>(o.ignoreComments), static_cast<QWidget*>(o.ignoreStrings),
+                       static_cast<QWidget*>(o.ignoreNumbers), static_cast<QWidget*>(o.ignoreIdentifiers),
+                       static_cast<QWidget*>(o.ignorePreprocessor), static_cast<QWidget*>(o.orphansImportant),
                        static_cast<QWidget*>(o.ignoreRegex), static_cast<QWidget*>(o.replacementRules),
                        static_cast<QWidget*>(o.structuredFormat),
                        static_cast<QWidget*>(b.minorFilter), static_cast<QWidget*>(o.alignMode),
-                       static_cast<QWidget*>(o.neverAlign), static_cast<QWidget*>(o.maxDifferences),
-                       static_cast<QWidget*>(o.stopAtMax), static_cast<QWidget*>(b.advanced),
-                       static_cast<QWidget*>(b.edit)}) w->setEnabled(!running);
-    o.skew->setEnabled(!running && mode != textcompare::AlignMode::Unaligned
-                       && mode != textcompare::AlignMode::Unsorted);
+                       static_cast<QWidget*>(o.neverAlign), static_cast<QWidget*>(b.advanced),
+                       static_cast<QWidget*>(b.edit)}) if (w) w->setEnabled(!running);
     o.closeness->setEnabled(!running && mode == textcompare::AlignMode::Standard);
     o.detectMoved->setEnabled(!running && mode != textcompare::AlignMode::Unsorted);
     swapAct->setEnabled(!running); recompareAct->setEnabled(!running); cancelAct->setEnabled(running);

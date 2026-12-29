@@ -31,7 +31,7 @@ $runtimeManifest = Join-Path $stagingDir 'RUNTIME_MANIFEST.txt'
 $sourceManifest = Join-Path $stagingDir 'SOURCE_MANIFEST.txt'
 $installerName = "Compare_${versionLabel}_Setup_x64.exe"
 $requiredDocs = @('README.md', 'TASK_CHECKLIST.md', 'BUILD_INFO.txt')
-$requiredItems = @('Compare', 'Source', $installerName, 'INSTALLER_SHA256.txt', 'RUNTIME_MANIFEST.txt', 'SOURCE_MANIFEST.txt', 'VERSION.txt') + $requiredDocs
+$requiredItems = @('Compare', 'Source', 'LICENSE', $installerName, 'INSTALLER_SHA256.txt', 'RUNTIME_MANIFEST.txt', 'SOURCE_MANIFEST.txt', 'VERSION.txt') + $requiredDocs
 
 $hashThreads = [Math]::Max(4, [Math]::Min(16, [Environment]::ProcessorCount))
 
@@ -206,6 +206,14 @@ switch ($Phase) {
         New-Item -ItemType Directory -Path $stagingDir | Out-Null
         Copy-TreeFast -SourcePath $installDir -DestinationPath $runtimeDir
         Copy-TreeFast -SourcePath $sourceDir -DestinationPath $stagedSourceDir
+        $rootLicense = Join-Path $workDir 'LICENSE'
+        if (-not (Test-Path -LiteralPath $rootLicense -PathType Leaf)) {
+            throw "仓库根目录缺少 GPLv3 LICENSE 文件：$rootLicense"
+        }
+        Copy-Item -LiteralPath $rootLicense -Destination (Join-Path $stagingDir 'LICENSE')
+        if (-not (Test-Path -LiteralPath (Join-Path $runtimeDir 'LICENSE') -PathType Leaf)) {
+            Copy-Item -LiteralPath $rootLicense -Destination (Join-Path $runtimeDir 'LICENSE')
+        }
         Copy-Item -LiteralPath $versionFile -Destination (Join-Path $stagingDir 'VERSION.txt')
         foreach ($doc in $requiredDocs) {
             $docPath = Join-Path $docsDir $doc
@@ -262,9 +270,13 @@ switch ($Phase) {
         if ($actualInstallerHash -cne $Matches[1]) {
             throw "安装包 SHA-256 与校验文件不符：$formalInstaller"
         }
+        if (-not (Test-Path -LiteralPath (Join-Path $formalCompare 'LICENSE') -PathType Leaf)) {
+            throw "运行树缺少 GPLv3 LICENSE 文件：$formalCompare"
+        }
         $runtimeStats = Test-TreeManifest -TreePath $formalCompare -ManifestPath (Join-Path $formalDir 'RUNTIME_MANIFEST.txt')
         $sourceStats = Test-TreeManifest -TreePath $formalSource -ManifestPath (Join-Path $formalDir 'SOURCE_MANIFEST.txt')
-        $totalFiles = $runtimeStats.Count + $sourceStats.Count + 8
+        $topLevelFiles = @($requiredItems | Where-Object { $_ -notin @('Compare', 'Source') }).Count
+        $totalFiles = $runtimeStats.Count + $sourceStats.Count + $topLevelFiles
         Write-Output "RESULT=FORMAL_AUDIT_READY; installer=$installerName; installerBytes=$($installerFile.Length); installerSha256=$actualInstallerHash; runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); totalFiles=$totalFiles; zipFiles=0; formal=$formalDir"
     }
 }

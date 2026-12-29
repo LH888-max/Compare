@@ -108,15 +108,55 @@ bool unsetGitConfigValue(const QString& gitExecutable,
     return r.started && (r.exitCode == 0 || r.exitCode == 5);
 }
 
+QString escapePosixDoubleQuoted(const QString& raw)
+{
+    QString out;
+    out.reserve(raw.size() + 8);
+    for (const QChar ch : raw) {
+        if (ch == QLatin1Char('\\') || ch == QLatin1Char('"')
+            || ch == QLatin1Char('$') || ch == QLatin1Char('`')) {
+            out.append(QLatin1Char('\\'));
+        }
+        out.append(ch);
+    }
+    return out;
+}
+
+QString escapeGitConfigValue(const QString& raw)
+{
+    QString out;
+    out.reserve(raw.size() + 8);
+    for (const QChar ch : raw) {
+        if (ch == QLatin1Char('\\') || ch == QLatin1Char('"')) {
+            out.append(QLatin1Char('\\'));
+        }
+        out.append(ch);
+    }
+    return out;
+}
+
+QString escapeJsonString(const QString& raw)
+{
+    QString out;
+    out.reserve(raw.size() + 8);
+    for (const QChar ch : raw) {
+        if (ch == QLatin1Char('\\') || ch == QLatin1Char('"')) {
+            out.append(QLatin1Char('\\'));
+        }
+        out.append(ch);
+    }
+    return out;
+}
+
 QString buildGitDiffCommand(const QString& compareExePath)
 {
-    const QString exe = normalizeCompareExePath(compareExePath);
-    return QStringLiteral("\"%1\" \"$LOCAL\" \"$REMOTE\"").arg(exe);
+    const QString exe = escapePosixDoubleQuoted(normalizeCompareExePath(compareExePath));
+    return QStringLiteral("\"%1\" --new-window \"$LOCAL\" \"$REMOTE\"").arg(exe);
 }
 
 QString buildGitMergeCommand(const QString& compareExePath)
 {
-    const QString exe = normalizeCompareExePath(compareExePath);
+    const QString exe = escapePosixDoubleQuoted(normalizeCompareExePath(compareExePath));
     return QStringLiteral("\"%1\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"").arg(exe);
 }
 
@@ -246,31 +286,33 @@ bool removeGitIntegration(QString* error,
 
 QString gitConfigSnippet(const QString& compareExePath)
 {
-    const QString exe = normalizeCompareExePath(compareExePath);
+    const QString shellExe = escapePosixDoubleQuoted(normalizeCompareExePath(compareExePath));
+    const QString diffCmdCfg = escapeGitConfigValue(buildGitDiffCommand(compareExePath));
+    const QString mergeCmdCfg = escapeGitConfigValue(buildGitMergeCommand(compareExePath));
     return QStringLiteral(
                "[diff]\n"
                "    tool = compare\n"
                "[difftool]\n"
                "    prompt = false\n"
                "[difftool \"compare\"]\n"
-               "    cmd = \"%1\" \"$LOCAL\" \"$REMOTE\"\n"
+               "    cmd = %1\n"
                "\n"
                "[merge]\n"
                "    tool = compare\n"
                "[mergetool]\n"
                "    prompt = false\n"
                "[mergetool \"compare\"]\n"
-               "    cmd = \"%1\" --merge \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\"\n"
+               "    cmd = %2\n"
                "    trustExitCode = true\n"
                "\n"
                "# 可选：JSON/YAML/XML/TOML 树级三方结构化语义自动合并（CLI / Git merge driver）\n"
-               "# \"%1\" --text-merge --structured auto \"$BASE\" \"$LOCAL\" \"$REMOTE\" --merge-output \"$MERGED\"\n")
-        .arg(exe);
+               "# \"%3\" --text-merge --structured auto \"$BASE\" \"$LOCAL\" \"$REMOTE\" --merge-output \"$MERGED\"\n")
+        .arg(diffCmdCfg, mergeCmdCfg, shellExe);
 }
 
 QString vsCodeSettingsSnippet(const QString& compareExePath)
 {
-    const QString exe = normalizeCompareExePath(compareExePath);
+    const QString exe = escapeJsonString(normalizeCompareExePath(compareExePath));
     return QStringLiteral(
                "// 方式 1：在 VS Code 集成终端中配合 Git difftool/mergetool 使用\n"
                "//   git difftool\n"

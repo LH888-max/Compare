@@ -70,7 +70,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.saveRightFormat = fileMenu_->addAction(text("另存右侧（转换编码/换行）..."));
     a_.saveRightFormat->setObjectName(QStringLiteral("textSaveRightFormatAction"));
     textcomparewidgets::addButtonAction(fileMenu_, text("导出报告..."), b.exportBtn);
-    a_.exportNormalized = fileMenu_->addAction(text("导出规范化文件..."));
+    a_.exportNormalized = fileMenu_->addAction(text("导出整理后文件..."));
     a_.exportNormalized->setObjectName(QStringLiteral("textExportNormalizedAction"));
     a_.exportNormalized->setEnabled(false);
     a_.mergeOutput = fileMenu_->addAction(text("两方合并输出到新文件..."));

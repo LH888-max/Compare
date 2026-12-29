@@ -74,7 +74,7 @@ TableCompareResult compareTables(const QString& pathA,
     const bool tolerantKeys = !keyColumns.isEmpty()
         && keyToleranceActive(keyColumns, options);
     if (options.sortByKeyColumns && keyColumns.isEmpty()) {
-        result.error = text("按关键列外部排序需要至少一个关键列。");
+        result.error = text("开启按关键列排序对齐时，请至少指定一个关键列。");
         return result;
     }
     if (options.sortByKeyColumns

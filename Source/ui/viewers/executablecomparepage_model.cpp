@@ -19,28 +19,22 @@ QString text(const char* value)
     return QString::fromUtf8(value);
 }
 
-QString classifyFieldGroup(const QString& field)
+QString groupKeyFor(executablecompare::FieldGroup group)
 {
-    if (field.startsWith(text("节 ["))) return QStringLiteral("sections");
-    if (field.startsWith(text("数据目录"))
-        || field.startsWith(text("PE "))
-        || field == text("节数量")
-        || field == text("入口点")
-        || field == text("镜像大小（字节）")
-        || field == text("头部大小（字节）")
-        || field == text("校验和")
-        || field == text("节对齐")
-        || field == text("文件对齐")
-        || field == text("镜像基址")) {
+    switch (group) {
+    case executablecompare::FieldGroup::Basic:
+        return QStringLiteral("basic");
+    case executablecompare::FieldGroup::PeHeader:
         return QStringLiteral("pe_header");
-    }
-    if (field == text("数字签名") || field.startsWith(text("签名者"))
-        || field == text("颁发者") || field.startsWith(text("证书"))
-        || field.startsWith(text("有效期")) || field == text("摘要算法")) {
+    case executablecompare::FieldGroup::Sections:
+        return QStringLiteral("sections");
+    case executablecompare::FieldGroup::Signature:
         return QStringLiteral("signature");
+    case executablecompare::FieldGroup::ExportsMeta:
+        return QStringLiteral("exports_meta");
+    case executablecompare::FieldGroup::ImportsMeta:
+        return QStringLiteral("imports_meta");
     }
-    if (field.startsWith(text("导出"))) return QStringLiteral("exports_meta");
-    if (field.startsWith(text("导入"))) return QStringLiteral("imports_meta");
     return QStringLiteral("basic");
 }
 
@@ -297,7 +291,10 @@ void ExecutableResultModel::buildBuckets()
         item.rightValue = result_->right.fields.value(f);
         item.equal = item.hasLeft && item.hasRight && item.leftValue == item.rightValue;
         if (!matchesItem(item)) continue;
-        const QString gKey = classifyFieldGroup(f);
+        const executablecompare::FieldGroup fieldGroup = result_->left.fieldGroups.contains(f)
+            ? result_->left.fieldGroups.value(f)
+            : result_->right.fieldGroups.value(f, executablecompare::FieldGroup::Basic);
+        const QString gKey = groupKeyFor(fieldGroup);
         item.groupKey = gKey;
         GroupBucket& b = map[gKey];
         b.items.append(item);

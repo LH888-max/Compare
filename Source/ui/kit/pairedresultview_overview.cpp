@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "pairedresultview.h"
+#include "workflowux.h"
 
 #include <QAbstractItemModel>
 #include <QMouseEvent>
@@ -153,7 +154,7 @@ void RowDifferenceOverview::mouseMoveEvent(QMouseEvent* event)
         QString preview = QString::fromUtf8("第 %1 行").arg(bestRow + 1);
         if (!c0.isEmpty()) preview += QString::fromUtf8(" · ") + c0.left(48);
         if (!c1.isEmpty()) preview += QString::fromUtf8(" — ") + c1.left(64);
-        QToolTip::showText(event->globalPosition().toPoint(), preview, this);
+        workflowux::showPlainToolTip(event->globalPosition().toPoint(), preview, this);
     }
 }
 

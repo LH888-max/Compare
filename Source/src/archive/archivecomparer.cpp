@@ -410,7 +410,8 @@ bool readBoundedZipEntries(const QString& zipPath,
                            const QStringList& entryPaths,
                            quint64 maxEntryBytes,
                            QHash<QString, BoundedZipReadItem>* resultsOut,
-                           QString* error)
+                           QString* error,
+                           quint64 maxTotalBytes)
 {
     if (!resultsOut) {
         if (error) *error = text("读取输出参数无效。");
@@ -420,7 +421,8 @@ bool readBoundedZipEntries(const QString& zipPath,
                                         entryPaths,
                                         maxEntryBytes,
                                         resultsOut,
-                                        error);
+                                        error,
+                                        maxTotalBytes);
 }
 
 } // namespace archivecompare

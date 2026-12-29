@@ -12,7 +12,7 @@
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、热路径静态审计、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
 | `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 全工作流 GB 级峰值内存压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
-| `run_corpus_stress.ps1` | 外部百 GB 级大规模压测引擎：自动发现 `dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，按体积分桶（14 路 `--cli-batch-stdin` 常驻池定期轮换 + 大文件低并发 `PeakWS` 监控），JSONL 流式日志、`-Resume` 断点续跑、`-RetryFailed`、`-Category` 与 `-Asan` | `pwsh -NoProfile -File Source/tools/run_corpus_stress.ps1 -DryRun`（全量直接跑，新盘 `-CorpusRoot <dir> -InitOnly`） |
+| `run_corpus_stress.ps1` | 百 GB 级大规模压测引擎（默认 `_real_samples/13_stress_corpus/`，亦支持任意外部盘 `-CorpusRoot`）：自动发现 `dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，按体积分桶（14 路 `--cli-batch-stdin` 常驻池定期轮换 + 大文件低并发 `PeakWS` 监控），JSONL 流式日志、`-Resume` 断点续跑、`-RetryFailed`、`-Category` 与 `-Asan` | `pwsh -NoProfile -File Source/tools/run_corpus_stress.ps1 -DryRun`（全量直接跑，新盘 `-CorpusRoot <dir> -InitOnly`） |
 | `fetch_real_samples.ps1` | 拉取 12 套公开官方畸形测试集、全工作流 GB 级真实大样本与 90–105 GB 双盘极限单文件至 `_real_samples/`（依赖 `download_sample_helper.py`，零自造数据、支持原地偏移断点续传） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile All`（极限百 GB：`-Profile Extreme100GB -ExtremeDir C:\CompareLargeSamples`） |
 | `test_dpi_real_samples.ps1` | 基于 `_real_samples/` 真实样本（含脏样本）在 `PerMonitorV2` 下执行 100%/150% DPI × 浅/深色全工作流实窗校验与截屏留证 | `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick`（或 `-Full`） |
 | `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
@@ -102,6 +102,7 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 - `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（Ubuntu 24.04.2/24.04.4 + Debian 12.9/13.8，约 `20 GiB`）、Linux/LLVM 大源码归档；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 `90 GiB` OSM Planet PBF 与 `24.2 GiB`（解压 `~100 GiB`）完整维基 XML
 - `07_image/`：常规各格式图片 + **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
 - `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本 + **`160+ MiB` 相邻版本 `Electron` PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表**
+- `13_stress_corpus/`：用户自扩百 GB 级高强度压测区（`dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，与 `00..12` 隔离以免拖慢 20 秒发版门禁，由 `run_corpus_stress.ps1` 专属扫描与断点续跑）
 
 ---
 

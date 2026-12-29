@@ -243,8 +243,14 @@ bool applyBundleJson(const QJsonObject& root,
     }
 
     if (root.value(QStringLiteral("externalConverters")).isArray()) {
-        const QVector<externalconverter::Rule> convs =
+        QVector<externalconverter::Rule> convs =
             externalconverter::rulesFromJson(root.value(QStringLiteral("externalConverters")).toArray());
+        for (externalconverter::Rule& rule : convs) {
+            if (rule.enabled) {
+                ++local.disabledConverters;
+            }
+            rule.enabled = false;
+        }
         externalconverter::setRules(convs);
         local.appliedConverters = convs.size();
     }

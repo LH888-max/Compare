@@ -130,7 +130,6 @@ void TableComparePage::wireSignals()
     });
     connect(ui_.mergeModeCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &TableComparePage::notifyInputsChanged);
     connect(ui_.formulaModeCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &TableComparePage::notifyInputsChanged);
-    connect(ui_.sortTemporaryButton, &QPushButton::clicked, this, &TableComparePage::browseTempDir);
     connect(ui_.startButton, &QPushButton::clicked, this, &TableComparePage::startCompare);
     connect(ui_.cancelButton, &QPushButton::clicked, this, &TableComparePage::cancelCompare);
     connect(ui_.exportButton, &QPushButton::clicked, this, &TableComparePage::exportReport);
@@ -158,7 +157,7 @@ void TableComparePage::wireSignals()
         notifyInputsChanged();
     });
     connect(ui_.sortCheck, &QCheckBox::toggled, this, [this]() { updateSortControls(); notifyInputsChanged(); });
-    for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit, ui_.ignoredColumnsEdit, ui_.unimportantColumnsEdit, ui_.columnMappingEdit, ui_.columnRulesEdit, ui_.sortTemporaryEdit}) {
+    for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit, ui_.ignoredColumnsEdit, ui_.unimportantColumnsEdit, ui_.columnMappingEdit, ui_.columnRulesEdit}) {
         if (edit) connect(edit, &QLineEdit::textChanged, this, &TableComparePage::notifyInputsChanged);
     }
     for (QLineEdit* edit : {ui_.leftEdit, ui_.rightEdit}) {
@@ -174,7 +173,6 @@ void TableComparePage::wireSignals()
     for (QCheckBox* check : {ui_.whitespaceCheck, ui_.caseCheck, ui_.alignUnsortedCheck}) {
         if (check) connect(check, &QCheckBox::toggled, this, [recompareIfLoaded](bool) { recompareIfLoaded(); });
     }
-    connect(ui_.stopAtMaxCheck, &QCheckBox::toggled, this, &TableComparePage::notifyInputsChanged);
     connect(ui_.delimiterCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, recompareIfLoaded](int) {
         if (!restoring_) sheets_->setUserTouchedDelimiter(true);
         const bool fixedMode = (ui_.delimiterCombo->currentData().toInt() == 0);
@@ -186,9 +184,7 @@ void TableComparePage::wireSignals()
     connect(ui_.fixedWidthsEdit, &QLineEdit::editingFinished, this, [recompareIfLoaded]() { recompareIfLoaded(); });
     connect(ui_.pasteLeftAction, &QAction::triggered, this, [this]() { pasteTableFromClipboard(false, true); });
     connect(ui_.pasteRightAction, &QAction::triggered, this, [this]() { pasteTableFromClipboard(true, true); });
-    for (QSpinBox* spin : {ui_.dateTimeToleranceSpin, ui_.sortMemorySpin, ui_.lookaheadSpin, ui_.recordSizeSpin, ui_.maxDifferencesSpin}) {
-        connect(spin, qOverload<int>(&QSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
-    }
+    connect(ui_.dateTimeToleranceSpin, qOverload<int>(&QSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
     connect(ui_.numericToleranceSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
     connect(ui_.advancedButton, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(ui_.advancedButton, checked);
@@ -425,13 +421,6 @@ void TableComparePage::browseRight()
     if (!path.isEmpty()) { ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
-void TableComparePage::browseTempDir()
-{
-    const QString path = workflowux::browseExistingDirectory(
-        this, text("选择表格排序临时目录"), ui_.sortTemporaryEdit->text(), ui_.leftEdit->text(), QStringLiteral("table_temp"));
-    if (!path.isEmpty()) ui_.sortTemporaryEdit->setText(path);
-}
-
 QJsonObject TableComparePage::sessionState() const
 {
     return TableEditAndExportController::buildSessionState(ui_.toOptionsControls(), gridMode_, ignoreMinorDifferences_);
@@ -461,12 +450,8 @@ void TableComparePage::updateSortControls()
 {
     const bool hasKey = ui_.keyColumnSpin->value() > 0 || !ui_.additionalKeyColumnsEdit->text().trimmed().isEmpty();
     if (!hasKey && ui_.sortCheck->isChecked()) ui_.sortCheck->setChecked(false);
-    const bool en = !busy() && hasKey && ui_.sortCheck->isChecked();
     ui_.sortCheck->setEnabled(!busy() && hasKey);
     if (ui_.alignUnsortedCheck) ui_.alignUnsortedCheck->setEnabled(!busy() && !hasKey);
-    ui_.sortMemorySpin->setEnabled(en);
-    ui_.sortTemporaryEdit->setEnabled(en);
-    ui_.sortTemporaryButton->setEnabled(en);
 }
 
 void TableComparePage::applyFilter(int filter)

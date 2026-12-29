@@ -530,13 +530,14 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     }
     options.sortByKeyColumns = c.sortCheck->isChecked();
     options.alignUnsortedRows = allKeys.isEmpty() && c.alignUnsortedCheck && c.alignUnsortedCheck->isChecked();
-    options.sortMemoryBytes = static_cast<qint64>(c.sortMemorySpin->value()) * 1024ll * 1024ll;
-    options.sortTemporaryDirectory = c.sortTemporaryEdit->text().trimmed();
-    options.lookaheadRecords = c.lookaheadSpin->value();
-    options.maxRecordBytes = static_cast<qint64>(c.recordSizeSpin->value()) * 1024ll * 1024ll;
-    options.maxDifferences = static_cast<quint64>(c.maxDifferencesSpin->value());
+    // Engine sort memory, temp directory, lookahead, record cap, and difference retention are auto-managed.
+    options.sortMemoryBytes = 64ll * 1024ll * 1024ll;
+    options.sortTemporaryDirectory.clear();
+    options.lookaheadRecords = 16;
+    options.maxRecordBytes = 1ll * 1024ll * 1024ll;
+    options.maxDifferences = 100000;
     options.maxEqualRows = options.maxDifferences;
-    options.stopAfterMaxDifferences = c.stopAtMaxCheck->isChecked();
+    options.stopAfterMaxDifferences = false;
     *optionsOut = options;
     return true;
 }

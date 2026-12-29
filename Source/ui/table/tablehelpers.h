@@ -60,13 +60,6 @@ struct TableControls {
     QSpinBox* dateTimeToleranceSpin = nullptr;
     QCheckBox* sortCheck = nullptr;
     QCheckBox* alignUnsortedCheck = nullptr;
-    QSpinBox* sortMemorySpin = nullptr;
-    QLineEdit* sortTemporaryEdit = nullptr;
-    QPushButton* sortTemporaryButton = nullptr;
-    QSpinBox* lookaheadSpin = nullptr;
-    QSpinBox* recordSizeSpin = nullptr;
-    QSpinBox* maxDifferencesSpin = nullptr;
-    QCheckBox* stopAtMaxCheck = nullptr;
     QPushButton* startButton = nullptr;
     QPushButton* cancelButton = nullptr;
     QPushButton* exportButton = nullptr;

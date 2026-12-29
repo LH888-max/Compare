@@ -182,6 +182,11 @@ QString browseExistingDirectory(QWidget* parent,
                                 const QString& workflowKey);
 void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs = 150);
 void revealInExplorer(const QString& path);
+QString escapePlainToolTip(const QString& rawText);
+void showPlainToolTip(const QPoint& globalPos,
+                      const QString& rawText,
+                      QWidget* widget = nullptr,
+                      const QRect& rect = QRect());
 void appendShortcutTooltip(QAbstractButton* button, const QKeySequence& seq);
 void persistSplitter(QSplitter* splitter, const QString& settingsKey);
 void persistHeaderWidths(QHeaderView* header, const QString& settingsKey);

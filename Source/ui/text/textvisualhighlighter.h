@@ -69,6 +69,7 @@ public:
     textlexer::Language syntaxLanguage(bool rightSide) const;
     void setHighlightingEnabled(bool enabled);
     void rehighlightAll();
+    void scheduleThemeRehighlight();
 
     void invalidateInlineDiffCache();
     void invalidateInlineDiffRange(int startRow, int oldEnd, int newEnd);

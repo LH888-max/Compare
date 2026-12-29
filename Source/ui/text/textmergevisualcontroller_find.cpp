@@ -341,10 +341,10 @@ void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
 
 void TextMergeVisualController::refreshOnPaletteChange()
 {
-    if (baseSyntax_) baseSyntax_->rehighlight();
-    if (leftSyntax_) leftSyntax_->rehighlight();
-    if (rightSyntax_) rightSyntax_->rehighlight();
-    if (outputSyntax_) outputSyntax_->rehighlight();
+    if (baseSyntax_) baseSyntax_->scheduleThemeRehighlight();
+    if (leftSyntax_) leftSyntax_->scheduleThemeRehighlight();
+    if (rightSyntax_) rightSyntax_->scheduleThemeRehighlight();
+    if (outputSyntax_) outputSyntax_->scheduleThemeRehighlight();
     for (MergeCodeEdit* ed : {panes_.basePreview, panes_.leftPreview, panes_.rightPreview, panes_.outputEdit}) {
         if (ed) {
             ed->refreshViewportHighlights();

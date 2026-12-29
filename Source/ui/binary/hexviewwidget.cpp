@@ -139,7 +139,8 @@ void HexViewWidget::setFiles(const QString& path,
     chunks_->setIODevice(*sourceDevice_);
     const QFileInfo srcInfo(path_);
     loadedFileSize_ = srcInfo.exists() ? srcInfo.size() : -1;
-    loadedFileMtimeMs_ = srcInfo.exists() ? srcInfo.lastModified().toMSecsSinceEpoch() : -1;
+    loadedFileModified_ = srcInfo.exists() ? srcInfo.lastModified() : QDateTime();
+    loadedFileMtimeMs_ = loadedFileModified_.isValid() ? loadedFileModified_.toMSecsSinceEpoch() : -1;
 
     otherDevice_->close();
     HexViewPainter::invalidateReadCache(painterCache_.get());
@@ -185,6 +186,7 @@ void HexViewWidget::clearView()
     HexViewPainter::invalidateReadCache(painterCache_.get());
     loadedFileSize_ = -1;
     loadedFileMtimeMs_ = -1;
+    loadedFileModified_ = QDateTime();
     totalLogicalBytes_ = 0;
     totalVisualBytes_ = 0;
     otherAvailableBytes_ = 0;

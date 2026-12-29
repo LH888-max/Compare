@@ -170,6 +170,19 @@ void HexViewWidget::setFileAccessSuspended(bool suspended)
     }
 }
 
+atomicwriter::FileSnapshot HexViewWidget::currentExpectedSnapshot() const
+{
+    atomicwriter::FileSnapshot snap;
+    if (path_.isEmpty() || loadedFileSize_ < 0 || !loadedFileModified_.isValid()) {
+        return snap;
+    }
+    snap.path = QFileInfo(path_).absoluteFilePath();
+    snap.size = loadedFileSize_;
+    snap.modified = loadedFileModified_;
+    snap.valid = true;
+    return snap;
+}
+
 bool HexViewWidget::saveEdits(QString* error)
 {
     if (!hasEdits()) return true;
@@ -181,6 +194,7 @@ bool HexViewWidget::saveEdits(QString* error)
         if (error) *error = QString::fromUtf8("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
         return false;
     }
+    const atomicwriter::FileSnapshot expectedSnap = currentExpectedSnapshot();
     lastSaveInPlace_ = false;
     const bool written = atomicwriter::writeStream(
             path_,
@@ -196,7 +210,7 @@ bool HexViewWidget::saveEdits(QString* error)
                 }
                 return true;
             },
-            nullptr,
+            expectedSnap.valid ? &expectedSnap : nullptr,
             error);
     chunks_->setReadSuspended(false);
     if (!written) {
@@ -207,7 +221,8 @@ bool HexViewWidget::saveEdits(QString* error)
     chunks_->setIODevice(*sourceDevice_);
     const QFileInfo savedInfo(path_);
     loadedFileSize_ = savedInfo.exists() ? savedInfo.size() : -1;
-    loadedFileMtimeMs_ = savedInfo.exists() ? savedInfo.lastModified().toMSecsSinceEpoch() : -1;
+    loadedFileModified_ = savedInfo.exists() ? savedInfo.lastModified() : QDateTime();
+    loadedFileMtimeMs_ = loadedFileModified_.isValid() ? loadedFileModified_.toMSecsSinceEpoch() : -1;
     clearEditState();
     refreshLogicalSize();
     return true;
@@ -215,7 +230,8 @@ bool HexViewWidget::saveEdits(QString* error)
 
 bool HexViewWidget::prepareAsyncSave(QString* targetPathOut,
                                      AsyncSaveWriter* writerOut,
-                                     QString* error) const
+                                     QString* error,
+                                     atomicwriter::FileSnapshot* expectedSnapshotOut) const
 {
     if (!hasEdits()) return false;
     const QFileInfo currentInfo(path_);
@@ -230,6 +246,7 @@ bool HexViewWidget::prepareAsyncSave(QString* targetPathOut,
     const qint64 logicalSize = chunks_->size();
     const QList<Chunk> dirtyChunks = chunks_->cloneDirtyChunks();
     if (targetPathOut) *targetPathOut = sourcePath;
+    if (expectedSnapshotOut) *expectedSnapshotOut = currentExpectedSnapshot();
     if (writerOut) {
         *writerOut = [sourcePath, logicalSize, dirtyChunks](
                          QIODevice& output,
@@ -250,7 +267,8 @@ void HexViewWidget::completeAsyncSave()
     chunks_->setIODevice(*sourceDevice_);
     const QFileInfo savedInfo(path_);
     loadedFileSize_ = savedInfo.exists() ? savedInfo.size() : -1;
-    loadedFileMtimeMs_ = savedInfo.exists() ? savedInfo.lastModified().toMSecsSinceEpoch() : -1;
+    loadedFileModified_ = savedInfo.exists() ? savedInfo.lastModified() : QDateTime();
+    loadedFileMtimeMs_ = loadedFileModified_.isValid() ? loadedFileModified_.toMSecsSinceEpoch() : -1;
     clearEditState();
     refreshLogicalSize();
 }

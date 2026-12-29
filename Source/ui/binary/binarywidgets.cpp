@@ -68,11 +68,7 @@ void buildControls(QWidget* page, Controls* c)
     c->rightStartEdit = makeParamEdit(page, QStringLiteral("0"));
     c->compareLengthEdit = makeParamEdit(page, QStringLiteral("0"));
     c->lineBytesEdit = makeParamEdit(page, QStringLiteral("16"));
-    c->blockSizeEdit = makeParamEdit(page, QStringLiteral("64"));
-    c->maxDiffEdit = makeParamEdit(page, QStringLiteral("2000"));
-    c->showAllDiffCheck = new ToggleSwitch(text("显示全部差异段"), page);
-    c->stopAtMaxCheck = new ToggleSwitch(text("达到差异上限后停止扫描"), page);
-    c->showAsciiCheck = new ToggleSwitch(text("ASCII 列"), page);
+    c->showAsciiCheck = new ToggleSwitch(text("显示右侧 ASCII 字符列"), page);
     c->leftFileButton = new QPushButton(text("浏览..."), page);
     c->rightFileButton = new QPushButton(text("浏览..."), page);
     c->startButton = new QPushButton(text("重新比较"), page);
@@ -87,17 +83,11 @@ void buildControls(QWidget* page, Controls* c)
 
     c->leftFileEdit->setPlaceholderText(text("选择左侧文件 A"));
     c->rightFileEdit->setPlaceholderText(text("选择右侧文件 B"));
-    c->stopAtMaxCheck->setChecked(false);
-    c->showAllDiffCheck->setChecked(false);
     c->showAsciiCheck->setChecked(true);
     c->leftStartEdit->setObjectName(QStringLiteral("binaryStartOffsetA"));
     c->rightStartEdit->setObjectName(QStringLiteral("binaryStartOffsetB"));
     c->compareLengthEdit->setObjectName(QStringLiteral("binaryCompareLength"));
     c->lineBytesEdit->setObjectName(QStringLiteral("binaryLineBytes"));
-    c->blockSizeEdit->setObjectName(QStringLiteral("binaryBlockSizeMb"));
-    c->maxDiffEdit->setObjectName(QStringLiteral("maxDifferences"));
-    c->showAllDiffCheck->setObjectName(QStringLiteral("showAllDifferences"));
-    c->stopAtMaxCheck->setObjectName(QStringLiteral("stopAtMaxDifferences"));
     c->showAsciiCheck->setObjectName(QStringLiteral("binaryShowAscii"));
 
     c->startButton->setObjectName(QStringLiteral("primaryButton"));
@@ -153,7 +143,7 @@ void buildMenus(QWidget* page,
     describeAction(c->reloadAction, QStringLiteral("binaryRecompareAction"), text("重新比较当前左右文件；也可按 F5。"));
     describeAction(c->allAction, QStringLiteral("binaryAllAction"), text("显示全部已保留的二进制比较内容。"));
     describeAction(c->differencesOnlyAction, QStringLiteral("differencesOnlyAction"), text("只显示当前保留的差异区域。"));
-    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), text("规则仅包括比较范围、读取块和差异保留策略；不提供内容转换或完整文件格式表达式。"));
+    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), text("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
     describeAction(c->formatAction, QStringLiteral("binaryFormatAction"), text("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
     describeAction(c->swapAction, QStringLiteral("binarySwapAction"), text("互换左右文件及起始偏移。"));
     describeAction(c->copyLeftToRightAction, QStringLiteral("binaryCopyLeftToRightAction"), text("将左侧选区或当前差异块复制到右侧（支持 Ctrl+Z 撤销）。"));
@@ -296,7 +286,7 @@ void buildMenus(QWidget* page,
         if (c->rulesDialog) c->rulesDialog->openRules();
         c->leftStartEdit->setFocus();
         c->leftStartEdit->selectAll();
-        c->statusLabel->setText(text("二进制规则仅包括起始偏移、比较长度、读取块和差异保留策略；当前不提供内容转换或完整文件格式表达式。"));
+        c->statusLabel->setText(text("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
     });
     QObject::connect(c->formatAction, &QAction::triggered, page, [c]() {
         if (c->rulesDialog) c->rulesDialog->setCurrentTab(0);
@@ -495,7 +485,7 @@ void buildLayout(QWidget* page, Controls* c)
     c->parameterToggle->setCheckable(true);
     workflowux::setDisclosureButton(c->parameterToggle, false, text("参数与规则"));
 
-    c->parameterSummary = new QLabel(text("全文件 · 16 字节/行 · 64 MB · 自动显示差异"), page);
+    c->parameterSummary = new QLabel(text("全文件 · 16 字节/行 · 显示 ASCII"), page);
     c->parameterSummary->setObjectName(QStringLiteral("parameterSummary"));
     c->parameterSummary->setMinimumWidth(0);
     c->parameterSummary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -537,23 +527,14 @@ void buildLayout(QWidget* page, Controls* c)
         l->addStretch(1);
         return w;
     };
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("偏移范围与长度"), {
-        makeRow({new QLabel(text("A 起始")), c->leftStartEdit, new QLabel(text("B 起始")), c->rightStartEdit, new QLabel(text("长度")), c->compareLengthEdit})
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("显示设置"), {
+        makeRow({new QLabel(text("每行字节数")), c->lineBytesEdit, c->showAsciiCheck})
     }, parameterFrame));
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("分块与行宽"), {
-        makeRow({new QLabel(text("行宽")), c->lineBytesEdit, new QLabel(text("块 MB")), c->blockSizeEdit})
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("比较范围（可选，0 表示全文件）"), {
+        makeRow({new QLabel(text("左侧起始偏移")), c->leftStartEdit, new QLabel(text("右侧起始偏移")), c->rightStartEdit, new QLabel(text("比较长度")), c->compareLengthEdit})
     }, parameterFrame));
 
-    auto* tab2 = new QWidget(page);
-    auto* tab2Lay = new QVBoxLayout(tab2);
-    tab2Lay->setContentsMargins(0, 0, 0, 0);
-    tab2Lay->setSpacing(10);
-    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("差异上限与视图"), {
-        makeRow({new QLabel(text("差异上限")), c->maxDiffEdit, c->showAllDiffCheck, c->stopAtMaxCheck}),
-        makeRow({c->showAsciiCheck})
-    }, tab2));
-
-    auto* legendFrame = new QFrame(tab2);
+    auto* legendFrame = new QFrame(parameterFrame);
     legendFrame->setObjectName(QStringLiteral("legendFrame"));
     legendFrame->setMaximumHeight(22);
     auto* legendLayout = new QHBoxLayout(legendFrame);
@@ -571,12 +552,11 @@ void buildLayout(QWidget* page, Controls* c)
     c->viewModeLabel = new QLabel(text("显示：全部内容"), legendFrame);
     c->viewModeLabel->setObjectName(QStringLiteral("viewModeLabel"));
     legendLayout->addWidget(c->viewModeLabel);
-    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("图例说明"), {legendFrame}, tab2));
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("颜色图例"), {legendFrame}, parameterFrame));
 
-    c->rulesDialog = new SessionRulesDialog(text("二进制比较参数与规则"), page);
+    c->rulesDialog = new SessionRulesDialog(text("二进制比较规则"), page);
     c->rulesDialog->setObjectName(QStringLiteral("binaryRulesDialog"));
-    c->rulesDialog->addTab(text("范围与分块"), parameterFrame);
-    c->rulesDialog->addTab(text("显示与上限"), tab2);
+    c->rulesDialog->addTab(text("显示与范围"), parameterFrame);
 
     auto* sessionAdvancedRow = new QWidget(page);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));

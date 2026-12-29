@@ -147,17 +147,18 @@ struct OptionControls {
     QCheckBox* ignoreCase = nullptr;
     QCheckBox* compareEol = nullptr;
     QCheckBox* ignoreComments = nullptr;
+    QCheckBox* ignoreStrings = nullptr;
+    QCheckBox* ignoreNumbers = nullptr;
+    QCheckBox* ignoreIdentifiers = nullptr;
+    QCheckBox* ignorePreprocessor = nullptr;
     QCheckBox* orphansImportant = nullptr;
     QCheckBox* detectMoved = nullptr;
     QCheckBox* closeness = nullptr;
     QCheckBox* neverAlign = nullptr;
-    QCheckBox* stopAtMax = nullptr;
     QLineEdit* ignoreRegex = nullptr;
     QLineEdit* replacementRules = nullptr;
     QComboBox* structuredFormat = nullptr;
     QComboBox* alignMode = nullptr;
-    QSpinBox* skew = nullptr;
-    QSpinBox* maxDifferences = nullptr;
 };
 
 struct ToolbarButtons {

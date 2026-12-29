@@ -133,12 +133,6 @@ void runTextEditingAndPatchTests(QApplication& app,
     limitedDialog.resize(920, 680);
     limitedDialog.show();
     app.processEvents();
-    QToolButton* limitedAdvanced = limitedDialog.findChild<QToolButton*>(
-        QStringLiteral("textAdvancedToggle"));
-    QSpinBox* limitedMaximum = limitedDialog.findChild<QSpinBox*>(
-        QStringLiteral("textMaxDifferences"));
-    QCheckBox* limitedStop = limitedDialog.findChild<QCheckBox*>(
-        QStringLiteral("textStopAtMaxDifferences"));
     QToolButton* limitedStart = limitedDialog.findChild<QToolButton*>(
         QStringLiteral("textStartButton"));
     QTableView* limitedTable = limitedDialog.findChild<QTableView*>(
@@ -147,9 +141,12 @@ void runTextEditingAndPatchTests(QApplication& app,
         QStringLiteral("textCopySectionLeftToRight"));
     QToolButton* limitedCopy = limitedDialog.findChild<QToolButton*>(
         QStringLiteral("textToolbarCopy"));
-    if (limitedAdvanced) limitedAdvanced->click();
-    if (limitedMaximum) limitedMaximum->setValue(1);
-    if (limitedStop) limitedStop->setChecked(true);
+    texttask::TextSessionState limitedState = limitedDialog.sessionState();
+    limitedState.options.maxDifferences = 1;
+    limitedState.options.stopAfterMaxDifferences = true;
+    QString limitedRestoreErr;
+    failures += !require(limitedDialog.restoreSessionState(limitedState, &limitedRestoreErr),
+                         "restoring partial-retention session state should succeed");
     if (limitedStart) limitedStart->click();
     QEventLoop limitedLoop;
     QTimer limitedTimeout;
@@ -487,25 +484,22 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && hybridState->text().contains(QString::fromUtf8("差异")),
                              "hybrid file-plus-clipboard comparison should load the disk file alongside the clipboard text");
 
-        // F1a-2: Alignment options UI + session state round-trip
+        // F1a-2: Alignment options UI + session state round-trip (without removed skewSpin engine knob)
         auto* alignCombo = clipDialog.findChild<QComboBox*>(QStringLiteral("textAlignMode"));
-        auto* skewSpin = clipDialog.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance"));
         auto* closeCheck = clipDialog.findChild<QCheckBox*>(QStringLiteral("textUseCloseness"));
         auto* neverCheck = clipDialog.findChild<QCheckBox*>(QStringLiteral("textNeverAlignDiffs"));
         failures += !require(alignCombo && alignCombo->count() == 5
-                             && skewSpin && skewSpin->value() == 2000
+                             && clipDialog.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance")) == nullptr
                              && closeCheck && closeCheck->isChecked()
                              && neverCheck && !neverCheck->isChecked(),
                              "alignment rule controls should be present with expected defaults");
         if (alignCombo) alignCombo->setCurrentIndex(2); // Patience
-        if (skewSpin) skewSpin->setValue(500);
         if (neverCheck) neverCheck->setChecked(true);
         app.processEvents();
         const texttask::TextSessionState alignState = clipDialog.sessionState();
         failures += !require(alignState.options.alignMode == textcompare::AlignMode::Patience
-                             && alignState.options.skewTolerance == 500
                              && alignState.options.neverAlignDiffs,
-                             "sessionState should capture alignment mode, skewTolerance, and neverAlignDiffs");
+                             "sessionState should capture alignment mode and neverAlignDiffs");
 
         TextComparePage restoredAlign(emptyPath, emptyPath);
         QString restoreErr;
@@ -513,7 +507,6 @@ void runTextEditingAndPatchTests(QApplication& app,
         const texttask::TextSessionState restoredState = restoredAlign.sessionState();
         failures += !require(restoredOk
                              && restoredState.options.alignMode == textcompare::AlignMode::Patience
-                             && restoredState.options.skewTolerance == 500
                              && restoredState.options.neverAlignDiffs,
                              "restoreSessionState should round-trip alignment rule controls");
 
@@ -572,6 +565,29 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && minorRoundTrip.options.ignorePatterns.first()
                                  == QStringLiteral("\\d{4}-\\d{2}-\\d{2}"),
                              "sessionState should round-trip F1a-3 comment, regex, and hideMinor rules");
+
+        // v8.0.1 Batch 3: BC5 visual TextImportanceRulesPanel (unimportant rules table + Find->Replace table)
+        auto* addRepBtn = minorDialog.findChild<QPushButton*>(QStringLiteral("textAddReplacementButton"));
+        auto* repTable = minorDialog.findChild<QTableView*>(QStringLiteral("textReplacementsTable"));
+        auto* repBacking = minorDialog.findChild<QLineEdit*>(QStringLiteral("textReplacementRules"));
+        auto* unimpTable = minorDialog.findChild<QTableView*>(QStringLiteral("textUnimportantRulesTable"));
+        failures += !require(addRepBtn && repTable && repBacking && unimpTable
+                             && unimpTable->model() && unimpTable->model()->rowCount() == 1
+                             && unimpTable->model()->index(0, 1).data().toString()
+                                 == QStringLiteral("\\d{4}-\\d{2}-\\d{2}"),
+                             "BC5 visual unimportant rules table should sync from backing regex");
+        if (addRepBtn && repTable && repTable->model() && repBacking) {
+            addRepBtn->click();
+            app.processEvents();
+            QAbstractItemModel* repModel = repTable->model();
+            repModel->setData(repModel->index(0, 1), QStringLiteral("v1_api"));
+            repModel->setData(repModel->index(0, 2), QStringLiteral("v2_api"));
+            app.processEvents();
+            failures += !require(repBacking->text() == QStringLiteral("v1_api=>v2_api")
+                                 && minorDialog.sessionState().options.replacementRules
+                                     == QStringList{QStringLiteral("v1_api=>v2_api")},
+                                 "BC5 visual Find->Replace table should sync cleanly to replacementRules");
+        }
     }
 
     // V5.5-U3a + v6.1.0-4: Multi-language syntax detection (including YAML, Shell, PowerShell, CMake, Plain)

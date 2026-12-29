@@ -1,4 +1,5 @@
 #include "homesessionrail.h"
+#include "i18n.h"
 
 #include "apptheme.h"
 #include "smoothscroll.h"
@@ -438,9 +439,11 @@ void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
         rowWidth += (rowWidth > 0 ? 4 : 0) + pillW;
     };
 
-    addPill(QString::fromUtf8("全部"), QString());
+    addPill(i18n::tr("全部"), QString());
     for (const QString& folder : savedFolders) {
-        addPill(folder, folder);
+        const QString label = (folder == QLatin1String(i18n::kDefaultSessionFolderToken))
+            ? i18n::tr("默认") : folder;
+        addPill(label, folder);
     }
     currentRow->addStretch(1);
 }

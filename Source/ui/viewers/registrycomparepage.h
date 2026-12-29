@@ -12,10 +12,10 @@
 
 class QLabel;
 class QAction;
+class QCheckBox;
 class QLineEdit;
 class QProgressBar;
 class QPushButton;
-class QSpinBox;
 class QTableView;
 namespace comparetask {
 class AsyncTaskHost;
@@ -106,7 +106,6 @@ private slots:
     void browseLeft();
     void browseRight();
     void promptLiveKey(bool rightSide);
-    void browseTemporaryDirectory();
     void startCompare();
     void swapSides();
     void exportReport();
@@ -127,13 +126,12 @@ private:
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
     QLineEdit* quickFilterEdit_;
-    QLineEdit* temporaryEdit_;
-    QSpinBox* memorySpin_;
+    QCheckBox* ignoreCaseCheck_;
+    QCheckBox* ignoreWhitespaceCheck_;
     QPushButton* leftButton_;
     QPushButton* rightButton_;
     QPushButton* leftLiveButton_;
     QPushButton* rightLiveButton_;
-    QPushButton* temporaryButton_;
     QPushButton* startButton_;
     QPushButton* cancelButton_;
     QPushButton* exportButton_;

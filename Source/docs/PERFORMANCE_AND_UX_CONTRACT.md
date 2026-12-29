@@ -1,8 +1,8 @@
-# Compare 对比大师 — 性能架构、资源边界与交互体验契约（V1 · 单一真源）
+# Compare 对比大师 — 性能架构、资源边界与交互体验契约（V2 · 单一真源）
 
-> **定位**：与 [DESIGN_SYSTEM.md](../ui/DESIGN_SYSTEM.md)（视觉规范）及 [CODE_MAP.md](CODE_MAP.md)（源码索引）平级的按需架构手册，为 **`v7.10.0` 及全部后续迭代**确立永久性能、低开销与高频交互红线。
+> **定位**：与 [DESIGN_SYSTEM.md](../ui/DESIGN_SYSTEM.md)（视觉规范）及 [CODE_MAP.md](CODE_MAP.md)（源码索引）平级的按需架构手册，为 **`v7.10.0` 及全部后续迭代**确立永久性能、低开销、BC5 零配置边界与高频交互红线。
 >
-> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互 · E 原生融入）· §3 14 条机审反模式 · §4 自动化验收预算表 · §5 BC5 零配置默认与 `v7.11.0+` 演进契约。
+> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互 · E 原生融入）· §3 19 条机审反模式 · §4 自动化验收预算表 · §5 BC5 自动/用户边界、全仓人话与离线帮助契约。
 >
 > **自动化机审入口**：
 > - 静态热路径与交互反模式扫描（`<0.5s`，极简摘要输出）：`python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json`
@@ -95,11 +95,16 @@
 | `WORKFLOW_WINDOW_SCOPE_SHORTCUT` | 工作流内 `F7`/`F8`/`Alt+Shift+R`/`Alt+Up` 漏设 `WidgetWithChildrenShortcut` | 全部显式绑定 `Qt::WidgetWithChildrenShortcut` |
 | `SMOOTH_SCROLL_NO_SLIDER_CANCEL` | `SmoothScrollAnimator` 未监听 `QScrollBar::sliderPressed` | 监听 `sliderPressed` 与外部跳转立即停止动画 |
 | `PAIRED_VIEW_UNFIXED_ROW_HEIGHT` | `PairedResultView` 未锁 `verticalHeader()->setSectionResizeMode(QHeaderView::Fixed)` | 显式锁定固定行高保证 `O(1)` 滚动 |
-| `UNBOUNDED_TREE_EXPAND_ALL` | 结构化树 `applyFilterAndSearch()`/`rebuildDiff()` 无节点上限直接调用 `expandAll()` | 设节点上限（如 `≤ 2,000`）或仅展开差异祖先路径 |
+| `UNBOUNDED_TREE_EXPAND_ALL` | 结构化树/归档树无节点上限直接调用 `expandAll()` | 设节点上限（如 `≤ 2,000`）或仅展开差异祖先路径 |
+| `SMOOTH_SCROLL_PER_ITEM_MISMATCH` | 挂载 `smoothscroll` 的 `QTableView`/`QTreeView`/`QListView` 使用 `ScrollPerItem`、漏设固定/统一行高或双栏漏配 `smoothscroll::linkPair()` | 统一 `ScrollPerPixel` + `QHeaderView::Fixed`/`setUniformRowHeights(true)` + 双栏 `linkPair()` |
+| `UI_FORBIDDEN_ENGINE_KNOB` | 会话规则弹窗或全局设置暴露底层引擎参数（块 MB、排序内存、前瞻行数、单记录字节上限、外部排序临时缓存、差异条数上限） | 彻底从 UI 下线，全部由后台按硬件与文件规模自动最优适配 |
+| `THEME_SWITCH_REENTRANT_OR_UNCACHED` | 切主题时无条件清缓存击穿 QSS、双重 `syncColorScheme` 触发 `colorSchemeChanged` 重入、或同步全篇 `rehighlight()` | 加内部防重入守卫、同明暗零重刷（`setStyleSheet == 0`）、切明暗抑制中间重绘并延迟可见区高亮刷新 |
+| `UNESCAPED_RICH_TOOLTIP` | `QToolTip::showText()` 直接传入未转义的不可信文件名/单元格内容 | 统一 HTML 转义或按纯文本包装，防 Qt 自动识别 RichText 触发注入 |
+| `UNBOUNDED_VIEW_RESIZE_TO_CONTENTS` | 大数据列表/树视图（`>100` 行）使用 `QHeaderView::ResizeToContents` 或 `resizeColumnsToContents()` | 改为固定/按字体度量保底的交互列宽（`Interactive`/`Fixed`） |
 
 ---
 
-## 4. 自动化性能与交互验收预算表（`test_perf_budgets` + `test_ux_contracts`）
+## 4. 自动化性能与交互验收预算表（`test_perf_budgets` + `test_ux_contracts` + `audit_install.ps1`）
 
 | 测试类别 | 场景 / 断言项 | 硬预算红线 |
 | --- | --- | --- |
@@ -107,8 +112,10 @@
 | **帧耗时（文本）** | `50,000` 行高差异滚动单帧 + `1–8 MB` 加载 `setPlainText` 次数 + 百万字节合并打字 | `< 3.0 ms/帧`；`setPlainText == 1`；`< 5 ms` |
 | **帧耗时（图像）** | `4K` 图像 `800%` 缩放平移单帧 + F7/F8 切换差异框 | `< 4.0 ms/帧`；`< 5 ms` |
 | **帧耗时（表格/目录/概览）** | `50k` 行表格滚动/选行、`50k` 行文件夹选行、`20k` 差异概览条单帧 | 表格 `< 3 ms` / 选行 `< 1 ms`；目录 `< 2 ms`；概览 `< 0.5 ms` |
+| **主题切换预算** | 主页及多标签满载下切换「系统 / 浅色 / 深色」：同明暗切换与跨明暗切换的 `setStyleSheet` 次数与总耗时 | 同明暗 `setStyleSheet == 0` 且 `< 15 ms`；主页跨明暗 `setStyleSheet == 1` 且 `< 120 ms`；4 标签满载跨明暗 `setStyleSheet == 1` 且无二次重入/重排风暴 |
 | **低内存与低系统开销** | `CompareWindow::styleSheet().isEmpty()`；1,000 次读配置 `QSettings` 打开次数；16 MB 二进制复制命令对象数；200 次文本编辑撤销字节；隐藏表格汇总模型行数；关闭大文件标签后缓存/句柄回落；离屏缓存 DPR 切换重建 | 空串；`open == 0`；`cmds == 1`；`≤ 64 MiB`；未提前分配；无残留句柄/大缓存；DPR 匹配 |
-| **高频交互与安全契约** | `Text`/`TextMerge` 按 `Esc` 关查找栏且焦点回主视口；全 12 页粘贴 `"C:\..."` 引号路径；全页 F5 重比不闪空态且保留位置/过滤态；`SmoothScroll` 遇 `sliderPressed` 立即停止；分屏快捷键零串栏；未保存脏态拦截与破坏性弹窗默认焦点「取消」；`<150ms` 任务不闪加载遮罩 | 100% 通过，0 `AmbiguousShortcut` |
+| **高频交互、弹出层与列宽契约** | `Text`/`TextMerge` 按 `Esc` 关查找栏且焦点回主视口；全 12 页粘贴引号路径；全页 F5 重比不闪空态且保位置/过滤态；`SmoothScroll` 遇 `sliderPressed` 即停；分屏快捷键零串栏；脏态守护与破坏性弹窗默认焦点「取消」；`<150ms` 不闪遮罩；**动态 `showPopup()` 全部规则弹窗 `QComboBox` 零截断零滚动箭头**；**`SegmentedGroup` 点击无双焦点框**；**文件夹 `大小`/`修改时间` 列宽零省略** | 100% 通过，0 `AmbiguousShortcut`，0 弹出层截断，0 列宽省略 |
+| **测试隔离与成品总安检** | 全部自动化与 DPI 实窗测试强制使用 `COMPARE_CONFIG_FILE`（禁废弃 `BFC_PORTABLE_CONFIG*`）；`audit_install.ps1` 自动验 `LICENSE`、`CompareShellExt.dll`、`AppxManifest` PNG、`GUARD_CF` 与零本机源码路径泄露；安全对抗（命令注入/ZIP 炸弹/Tooltip XSS）与外围入口（Git/VS Code/SVN/双进程 IPC）自动化闭环 | 0 宿主机注册表污染，0 漏包许可，0 路径泄露，100% 闭环通过 |
 
 ---
 
@@ -134,5 +141,15 @@
 | **系统入口** | 单实例标签复用默认开；Inno Setup 安装向导首装提供默认勾选的「集成到 Windows 资源管理器右键菜单」任务 |
 
 ### 5.3 超大文本分页虚拟视图（突破 `64 MiB`）与冷启动可观测性契约
-- **双轨零风险分流**：`≤ 64 MiB` 保留现有成熟实时编辑、增量 Diff、三方合并与原子写盘链路；`> 64 MiB` 自动无缝切入自研 **`QGlyphRun` 分页虚拟双栏只读文本画布**（基于 64 位偏移分页索引 + 固定行高 + 有界页缓存，恒定低内存、`< 2.0 ms/帧` 120Hz 滚动，支持行号、差异/行内高亮、地图条跳转、流式查找、选区复制、关标签瞬间释放句柄，并顶部温和中文提示）。
+- **双轨零风险分流**：`≤ 64 MiB` 保留现有成熟实时编辑、增量 Diff、三方合并与原子写盘链路；`> 64 MiB` 自动无缝切入自研 **`QGlyphRun` 分页虚拟双栏文本画布**（基于 64 位偏移分页索引 + 固定行高 + 有界页缓存 + `PagedTextPatch` 逐块采纳与后台流式原子写盘，恒定低内存、`< 2.0 ms/帧` 120Hz 滚动）。
 - **冷启动探针与预算**：提供极轻量 `--profile-startup` 探针记录启动至首帧可交互各阶段毫秒拆解；非首屏探测一律延后至首帧后空闲队列，并在 `test_perf_budgets` 建立冷启动首帧硬预算防退化。
+
+### 5.4 BC5「后台自动 vs 用户可配」硬边界、全软件人话与离线帮助契约
+- **100% 后台自动适配（严禁进入任何 UI）**：I/O 读取块大小、缓冲区、排序内存上限、外部排序临时目录、差异保留条数上限/提前停止、前瞻行数/偏移容忍度、单条记录字节上限、扫描线程数、缓存上限、超大文件/超大图分页切换阈值。
+- **仅保留 BC5 同款业务配置项（全部出厂即最优 + 支持“仅当前视图 / 同时设为以后默认”）**：
+  - *全局选项*：外观/主题/字体/差异配色、启动与标签/单实例、文件格式掩码与编码、快捷键、右键与 Git 集成；
+  - *文件夹 / 同步*：比较标准（大小+时间 2s+忽略夏令时 / 内容 / 版本 / 属性）、过滤与处理方式、同步方向（默认更新右侧）与回收站优先；
+  - *文本 / 三方合并*：可视化语法重要度勾选 + 忽略空白/大小写/行尾 + 可视化不重要文本列表 + 对齐方式 + 可视化「查找 → 替换」表（禁单行手写 `;` 正则与 `foo=>bar` 微语法）；
+  - *表格 / 二进制 / 图像 / 专有视图*：表格分隔符/表头/列配置/行对齐；二进制每行字节数/预览编码/极简可选范围；图像容差/通道/忽略色；归档/PE/媒体/注册表仅留业务比对开关。
+- **全软件 100% 人话与仿 BC5 离线 `F1` 帮助中心**：全仓所有用户可见文本（含安装器、右键扩展、菜单、全部 12 页、设置、规则弹窗、Toast 与 `Source/src/` 错误提示）彻底禁开发者黑话与晦涩缩写；`F1` 打开单实例非模态独立离线帮助窗口（可与主窗口并排操作、左目录+搜索、右自适应浅/深 HTML、按当前工作流上下文直达章节，并内嵌完整 GPLv3 与第三方开源声明）。
+- **多语言零返工架构边界（i18n-Ready）**：严禁拿中文展示文案做逻辑判等或作为持久化键存盘（逻辑用 `enum class`，存储用稳定英文/空键）；用户可见文案收口单一 `QCoreApplication::translate` 薄转发入口并用 `.arg()` 整句占位（杜绝 `+` 碎片拼接），安装器/主程序/右键扩展共用单一语言配置键，确保未来扩展多语言时仅需补 `.ts/.qm` 即可一次性切换。

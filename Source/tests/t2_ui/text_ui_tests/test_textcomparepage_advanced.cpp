@@ -790,7 +790,6 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             app.processEvents();
 
             auto* alignCombo = uDlg.findChild<QComboBox*>(QStringLiteral("textAlignMode"));
-            auto* skewSpin = uDlg.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance"));
             auto* closeCheck = uDlg.findChild<QCheckBox*>(QStringLiteral("textUseCloseness"));
             auto* movedCheck = uDlg.findChild<QCheckBox*>(QStringLiteral("textDetectMovedBlocks"));
             auto* uTable = uDlg.findChild<QTableView*>(QStringLiteral("textResults"));
@@ -798,10 +797,11 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
             auto* uRightEd = uDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
             auto* uState = uDlg.findChild<QLabel*>(QStringLiteral("textComparisonState"));
             auto* uNext = uDlg.findChild<QAction*>(QStringLiteral("textNextDifferenceAction"));
-            failures += !require(alignCombo && skewSpin && closeCheck && movedCheck
+            failures += !require(alignCombo && uDlg.findChild<QSpinBox*>(QStringLiteral("textSkewTolerance")) == nullptr
+                                     && closeCheck && movedCheck
                                      && uTable && uLeftEd && uRightEd && uState && uNext,
-                                 "Unsorted UI test controls must exist");
-            if (alignCombo && skewSpin && closeCheck && movedCheck
+                                 "Unsorted UI test controls must exist without removed skewSpin");
+            if (alignCombo && closeCheck && movedCheck
                 && uTable && uLeftEd && uRightEd && uState && uNext) {
                 const int unsortedIdx = alignCombo->findData(static_cast<int>(textcompare::AlignMode::Unsorted));
                 failures += !require(unsortedIdx >= 0, "textAlignMode combo must include AlignMode::Unsorted");
@@ -812,8 +812,7 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                                          "switching to Unsorted mode should complete recompare");
                     app.processEvents();
                     // 3 unmatched lines: LeftOnly("alpha" #2), LeftOnly("only_left"), RightOnly("only_right")
-                    failures += !require(!skewSpin->isEnabled()
-                                             && !closeCheck->isEnabled()
+                    failures += !require(!closeCheck->isEnabled()
                                              && !movedCheck->isEnabled()
                                              && uTable->model()->rowCount() == 3
                                              && !uLeftEd->isReadOnly()

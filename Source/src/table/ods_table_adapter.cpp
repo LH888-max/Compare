@@ -52,6 +52,8 @@ bool readContent(const QString& path, QByteArray* content, QString* error)
         return false;
     }
     QXlsx::ZipReader zip(path);
+    zip.setMaxPartBytes(kMaxContentBytes);
+    zip.setMaxTotalBytes(kMaxContentBytes);
     QString entry;
     for (const QString& name : zip.filePaths()) {
         if (name.compare(QStringLiteral("content.xml"), Qt::CaseInsensitive) == 0) {
@@ -60,10 +62,19 @@ bool readContent(const QString& path, QByteArray* content, QString* error)
         }
     }
     if (!zip.exists() || !zip.isSafe() || entry.isEmpty()) {
-        if (error) *error = text("无法读取 ODS 工作簿：") + path;
+        if (error) {
+            *error = zip.overflowed()
+                ? (text("ODS 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path)
+                : (text("无法读取 ODS 工作簿：") + path);
+        }
         return false;
     }
-    *content = zip.fileData(entry);
+    *content = zip.fileData(entry, kMaxContentBytes);
+    if (!zip.isSafe() || zip.overflowed()) {
+        content->clear();
+        if (error) *error = text("ODS 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path;
+        return false;
+    }
     if (content->isEmpty() || static_cast<quint64>(content->size()) > kMaxContentBytes) {
         if (error) *error = text("无法读取 ODS 工作簿：") + path;
         return false;

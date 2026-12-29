@@ -153,6 +153,7 @@ TableGridView::TableGridView(QWidget* parent)
         syncingScroll_ = false;
         syncOverviewViewport();
     });
+    smoothscroll::linkPair(leftView_->verticalScrollBar(), rightView_->verticalScrollBar());
     connect(rightView_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int val) {
         if (syncingScroll_) return;
         syncingScroll_ = true;
@@ -239,12 +240,13 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->setWordWrap(false);
     view->setTextElideMode(Qt::ElideRight);
     view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-    view->setVerticalScrollMode(QAbstractItemView::ScrollPerItem);
+    view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     if (!rightSide) {
         view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     }
     smoothscroll::install(view);
     view->verticalHeader()->setVisible(false);
+    view->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     const int baseRowH = qMax(28, view->fontMetrics().height() + 10);
     view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);

@@ -205,7 +205,7 @@ void CompareWindow::promptHomeSessionFolder(int index)
 int CompareWindow::openHomeSessionFolder(const QString& folderPath)
 {
     const QString normTarget = settingsstore::normalizeSessionFolderPath(folderPath);
-    const bool matchDefault = folderPath.trimmed() == text("默认") || normTarget.isEmpty();
+    const bool matchDefault = normTarget.isEmpty();
     const QStringList paths = store_->rememberedSessionPaths();
     int opened = 0;
     for (const QString& p : paths) {
@@ -239,12 +239,15 @@ void CompareWindow::launchWorkflow(const QString& workflowId)
                 clip->enterWorkflowClipboardMode();
             }
         }
-    } else if (workflowId == QLatin1String("help") || workflowId == QLatin1String("about")) {
-        auto* dialog = new HelpDialog(workflowId == QLatin1String("help")
-                                          ? HelpDialog::QuickStartPage
-                                          : HelpDialog::SoftwareInformationPage, this);
-        dialog->show();
-        apptheme::applyWindowFrame(dialog, apptheme::isDark());
+    } else if (workflowId == QLatin1String("help")) {
+        QString activeWorkflow;
+        if (isOnWorkflowPage() && store_) {
+            const int idx = store_->activeSessionIndex();
+            if (idx >= 0 && idx < store_->count()) activeWorkflow = store_->at(idx).workflowId;
+        }
+        HelpDialog::openForWorkflow(activeWorkflow, this);
+    } else if (workflowId == QLatin1String("about")) {
+        HelpDialog::openPage(HelpDialog::SoftwareInformationPage, this);
     } else if (workflowId == QLatin1String("settings")) {
         showSettings();
     } else {

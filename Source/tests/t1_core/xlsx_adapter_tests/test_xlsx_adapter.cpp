@@ -11,6 +11,7 @@
 #include "third_party/qxlsx/header/xlsxdocument.h"
 #include "third_party/qxlsx/header/xlsxworkbook.h"
 #include "third_party/qxlsx/header/xlsxworksheet.h"
+#include "third_party/qxlsx/header/xlsxzipreader_p.h"
 
 #include "sqlite3.h"
 
@@ -1466,6 +1467,90 @@ int main(int argc, char* argv[])
             xlscompare::readCell(xlsLeft, QStringLiteral("清单"), 65537, 1, &oobCell, &oobErr)
                 && oobCell.isEmpty(),
             "XLS readCell at row 65537 must return empty without 16-bit WORD wrap to row 1");
+    }
+
+    // v8.0.1 security: forged ZIP header bomb (declares uncompressedSize=64 while real deflate is 4 MiB)
+    {
+        auto appendLe16 = [](QByteArray& dst, quint16 v) {
+            dst.append(static_cast<char>(v & 0xFFu));
+            dst.append(static_cast<char>((v >> 8) & 0xFFu));
+        };
+        auto appendLe32 = [](QByteArray& dst, quint32 v) {
+            dst.append(static_cast<char>(v & 0xFFu));
+            dst.append(static_cast<char>((v >> 8) & 0xFFu));
+            dst.append(static_cast<char>((v >> 16) & 0xFFu));
+            dst.append(static_cast<char>((v >> 24) & 0xFFu));
+        };
+
+        const QByteArray bombPlain(4 * 1024 * 1024, '0');
+        const QByteArray qz = qCompress(bombPlain, 9);
+        // Strip 4-byte Qt size prefix + 2-byte zlib header + 4-byte adler32 trailer -> raw RFC1951 deflate
+        failures += !require(qz.size() > 10, "qCompress should produce valid zlib payload");
+        const QByteArray rawDeflate = qz.mid(6, qz.size() - 10);
+        const QByteArray entryName = "content.xml";
+
+        QByteArray forgedZip;
+        // Local file header with FORGED uncompressedSize = 64
+        appendLe32(forgedZip, 0x04034b50u);
+        appendLe16(forgedZip, 20);
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 8); // deflate
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 0);
+        appendLe32(forgedZip, 0); // crc
+        appendLe32(forgedZip, static_cast<quint32>(rawDeflate.size()));
+        appendLe32(forgedZip, 64u); // FORGED tiny uncompressed size!
+        appendLe16(forgedZip, static_cast<quint16>(entryName.size()));
+        appendLe16(forgedZip, 0);
+        forgedZip.append(entryName);
+        forgedZip.append(rawDeflate);
+
+        const quint32 cdOffset = static_cast<quint32>(forgedZip.size());
+        // Central directory header with FORGED uncompressedSize = 64
+        appendLe32(forgedZip, 0x02014b50u);
+        appendLe16(forgedZip, 20);
+        appendLe16(forgedZip, 20);
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 8); // deflate
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 0);
+        appendLe32(forgedZip, 0);
+        appendLe32(forgedZip, static_cast<quint32>(rawDeflate.size()));
+        appendLe32(forgedZip, 64u); // FORGED tiny uncompressed size!
+        appendLe16(forgedZip, static_cast<quint16>(entryName.size()));
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 0);
+        appendLe32(forgedZip, 0);
+        appendLe32(forgedZip, 0); // local header offset
+        forgedZip.append(entryName);
+
+        const quint32 cdSize = static_cast<quint32>(forgedZip.size()) - cdOffset;
+        // EOCD
+        appendLe32(forgedZip, 0x06054b50u);
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 0);
+        appendLe16(forgedZip, 1);
+        appendLe16(forgedZip, 1);
+        appendLe32(forgedZip, cdSize);
+        appendLe32(forgedZip, cdOffset);
+        appendLe16(forgedZip, 0);
+
+        const QString forgedPath = directory.filePath(QStringLiteral("forged_header_bomb.ods"));
+        QFile bf(forgedPath);
+        failures += !require(bf.open(QIODevice::WriteOnly) && bf.write(forgedZip) == forgedZip.size(),
+                             "write forged-header ZIP bomb fixture");
+        bf.close();
+
+        QXlsx::ZipReader reader(forgedPath);
+        failures += !require(reader.exists() && reader.isSafe(),
+                             "forged header initially passes preflight because header lies (size=64)");
+        reader.setMaxPartBytes(512ull * 1024ull);
+        reader.setMaxTotalBytes(512ull * 1024ull);
+        const QByteArray extracted = reader.fileData(QStringLiteral("content.xml"), 512ull * 1024ull);
+        failures += !require(extracted.isEmpty() && !reader.isSafe() && reader.overflowed(),
+                             "streaming ZipReader MUST intercept forged-header 4 MiB deflate bomb at 512 KiB cap");
     }
 
     return failures == 0 ? 0 : 1;

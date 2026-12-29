@@ -22,6 +22,7 @@ inline constexpr const char* kThemeMode = "appearance/themeMode";
 inline constexpr const char* kAccentMode = "appearance/accentMode";
 inline constexpr const char* kClassicMenu = "appearance/classicMenu";
 inline constexpr const char* kStartupPage = "appearance/startupPage";
+inline constexpr const char* kLanguage = "app/language";
 inline constexpr const char* kSingleInstance = "app/singleInstance";
 inline constexpr const char* kFolderInlinePreview = "folder/inlinePreviewVisible";
 inline constexpr const char* kMonoFontFamily = "appearance/monoFontFamily";
@@ -32,6 +33,7 @@ inline constexpr const char* kShortcutsGroup = "shortcuts";
 void setPortableConfigPath(const QString& iniPath);
 QString portableConfigPath();
 bool isPortableMode();
+bool isPortableConfigReadOnly(QString* reasonOut = nullptr);
 
 QSettings open();
 
@@ -55,6 +57,9 @@ std::uint64_t directOpenCount();
 
 bool readSingleInstance();
 void writeSingleInstance(bool enabled);
+
+QString readLanguage();
+void writeLanguage(const QString& language);
 
 class KeyValueStore {
 public:
@@ -118,7 +123,12 @@ bool readAutoSessionRecord(AutoSessionRecord* record);
 void writeAutoSessionRecord(const AutoSessionRecord& record);
 
 bool readAutoBinarySessionState(QJsonObject* state);
-void writeAutoBinarySessionState(const QJsonObject& state);
+
+bool readCleanExitFlag();
+void writeCleanExitFlag(bool clean);
+QByteArray readRecoveryWorkspaceJson();
+void writeRecoveryWorkspaceJson(const QByteArray& json);
+void clearRecoveryWorkspace();
 
 bool readFormatEnabled(const QString& id, bool defaultValue);
 void writeFormatEnabled(const QString& id, bool enabled);

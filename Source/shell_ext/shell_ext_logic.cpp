@@ -118,6 +118,63 @@ std::wstring truncateMiddle(const std::wstring& text, std::size_t maxChars)
     return text.substr(0, head) + L"..." + text.substr(text.size() - tail);
 }
 
+std::wstring readUiLanguage(const std::wstring& subKeyOverride)
+{
+    const std::wstring subKey = subKeyOverride.empty()
+        ? std::wstring(kDefaultAppStateSubKey)
+        : subKeyOverride;
+    winraii::ScopedRegKey key;
+    if (winraii::ScopedRegKey::open(HKEY_CURRENT_USER, subKey.c_str(), KEY_QUERY_VALUE, &key)
+        != ERROR_SUCCESS) {
+        return std::wstring(kDefaultUiLanguage);
+    }
+    DWORD type = 0;
+    DWORD byteSize = 0;
+    if (RegQueryValueExW(key.get(), kLanguageValueName, nullptr, &type, nullptr, &byteSize)
+            == ERROR_SUCCESS
+        && (type == REG_SZ || type == REG_EXPAND_SZ)
+        && byteSize >= sizeof(wchar_t)
+        && byteSize <= 256) {
+        std::wstring raw(byteSize / sizeof(wchar_t), L'\0');
+        if (RegQueryValueExW(key.get(),
+                             kLanguageValueName,
+                             nullptr,
+                             &type,
+                             reinterpret_cast<LPBYTE>(raw.data()),
+                             &byteSize)
+            == ERROR_SUCCESS) {
+            while (!raw.empty() && raw.back() == L'\0') {
+                raw.pop_back();
+            }
+            if (!raw.empty()) {
+                return raw;
+            }
+        }
+    }
+    return std::wstring(kDefaultUiLanguage);
+}
+
+const ShellStrings& shellStrings(const std::wstring&)
+{
+    // Centralized string table for CompareShellExt.dll (i18n-ready foundation; zh_CN only in v8.0.1).
+    static constexpr ShellStrings kZhCn = {
+        L"Compare 对比大师",
+        L"与“",
+        L"”比较",
+        L"选择当前文件夹为左侧",
+        L"选择为左侧",
+        L"清除已选左侧",
+        L"比较所选的 2 个文件夹",
+        L"比较所选的 2 个文件",
+        L"选择“",
+        L"”为左侧",
+        L"三方合并所选的 3 个文件夹（左/右/基准）",
+        L"三方合并所选的 3 个文件（左/右/基准）",
+        L"仅比较前 2 项"
+    };
+    return kZhCn;
+}
+
 std::wstring activeStateSubKey()
 {
     wchar_t envBuf[512] = {};
@@ -226,6 +283,8 @@ std::vector<MenuEntry> buildMenuPlan(const SelectionSnapshot& selection,
     const PathKind leftKind = probePathKind(normLeft);
     const bool hasValidLeft = (leftKind != PathKind::Missing);
 
+    const ShellStrings& s = shellStrings(readUiLanguage());
+
     if (normalizedPaths.size() == 1) {
         const std::wstring& current = normalizedPaths[0];
         if (hasValidLeft && leftKind == commonKind && !pathsEqualIgnoreCase(normLeft, current)) {
@@ -233,7 +292,7 @@ std::vector<MenuEntry> buildMenuPlan(const SelectionSnapshot& selection,
             MenuEntry compareLeft;
             compareLeft.action = ActionKind::CompareToLeft;
             compareLeft.canonicalGuid = kGuidCmdCompareToLeft;
-            compareLeft.title = L"与“" + shortName + L"”比较";
+            compareLeft.title = std::wstring(s.compareToLeftPrefix) + shortName + s.compareToLeftSuffix;
             compareLeft.launchArgs = {normLeft, current};
             entries.push_back(std::move(compareLeft));
         }
@@ -241,7 +300,7 @@ std::vector<MenuEntry> buildMenuPlan(const SelectionSnapshot& selection,
         MenuEntry selectLeft;
         selectLeft.action = ActionKind::SelectLeft;
         selectLeft.canonicalGuid = kGuidCmdSelectLeft;
-        selectLeft.title = selection.isBackground ? L"选择当前文件夹为左侧" : L"选择为左侧";
+        selectLeft.title = selection.isBackground ? s.selectBackgroundAsLeft : s.selectAsLeft;
         selectLeft.selectPath = current;
         entries.push_back(std::move(selectLeft));
 
@@ -249,7 +308,7 @@ std::vector<MenuEntry> buildMenuPlan(const SelectionSnapshot& selection,
             MenuEntry clearEntry;
             clearEntry.action = ActionKind::ClearLeft;
             clearEntry.canonicalGuid = kGuidCmdClearLeft;
-            clearEntry.title = L"清除已选左侧";
+            clearEntry.title = s.clearLeft;
             entries.push_back(std::move(clearEntry));
         }
         return entries;
@@ -260,16 +319,17 @@ std::vector<MenuEntry> buildMenuPlan(const SelectionSnapshot& selection,
         compareTwo.action = ActionKind::CompareSelectedTwo;
         compareTwo.canonicalGuid = kGuidCmdCompareSelected;
         compareTwo.title = (commonKind == PathKind::Directory)
-                               ? L"比较所选的 2 个文件夹"
-                               : L"比较所选的 2 个文件";
+                               ? s.compareTwoFolders
+                               : s.compareTwoFiles;
         compareTwo.launchArgs = {normalizedPaths[0], normalizedPaths[1]};
         entries.push_back(std::move(compareTwo));
 
         MenuEntry selectFirst;
         selectFirst.action = ActionKind::SelectLeft;
         selectFirst.canonicalGuid = kGuidCmdSelectLeft;
-        selectFirst.title = L"选择“" + truncateMiddle(extractDisplayName(normalizedPaths[0]), 28)
-                            + L"”为左侧";
+        selectFirst.title = std::wstring(s.selectNamedPrefix)
+                            + truncateMiddle(extractDisplayName(normalizedPaths[0]), 28)
+                            + s.selectNamedSuffix;
         selectFirst.selectPath = normalizedPaths[0];
         entries.push_back(std::move(selectFirst));
         return entries;
@@ -280,15 +340,15 @@ std::vector<MenuEntry> buildMenuPlan(const SelectionSnapshot& selection,
     mergeThree.action = ActionKind::MergeSelectedThree;
     mergeThree.canonicalGuid = kGuidCmdMergeThree;
     mergeThree.title = (commonKind == PathKind::Directory)
-                           ? L"三方合并所选的 3 个文件夹（左/右/基准）"
-                           : L"三方合并所选的 3 个文件（左/右/基准）";
+                           ? s.mergeThreeFolders
+                           : s.mergeThreeFiles;
     mergeThree.launchArgs = {normalizedPaths[0], normalizedPaths[1], normalizedPaths[2]};
     entries.push_back(std::move(mergeThree));
 
     MenuEntry compareFirstTwo;
     compareFirstTwo.action = ActionKind::CompareSelectedTwo;
     compareFirstTwo.canonicalGuid = kGuidCmdCompareSelected;
-    compareFirstTwo.title = L"仅比较前 2 项";
+    compareFirstTwo.title = s.compareFirstTwo;
     compareFirstTwo.launchArgs = {normalizedPaths[0], normalizedPaths[1]};
     entries.push_back(std::move(compareFirstTwo));
 

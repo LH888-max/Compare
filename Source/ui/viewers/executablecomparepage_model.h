@@ -30,7 +30,7 @@ struct GroupBucket {
     int diffCount = 0;
 };
 
-QString classifyFieldGroup(const QString& field);
+QString groupKeyFor(executablecompare::FieldGroup group);
 QString formatExportDesc(const executablecompare::ExportSymbol& sym);
 
 } // namespace executablecomparepage_detail

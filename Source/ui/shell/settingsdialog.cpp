@@ -540,7 +540,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         maskEdit->setCursorPosition(0);
         if (rule.id == QLatin1String("binary")) {
             maskEdit->setReadOnly(true);
-            maskEdit->setToolTip(text("二进制比较作为兜底视图固定匹配全部文件 (*)。"));
+            maskEdit->setToolTip(text("未匹配其他格式时，默认以二进制比较打开全部文件 (*)。"));
         } else {
             maskEdit->setPlaceholderText(text("例如：*.csv *.tsv *.custom"));
             maskEdit->setToolTip(text("以空格或分号分隔通配符掩码；留空将恢复内置默认值。"));

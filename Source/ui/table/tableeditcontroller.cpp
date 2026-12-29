@@ -116,7 +116,7 @@ void TableEditAndExportController::startCopyGridCellTask(
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (!isSideEditable(ctx, dstRight)
                        ? (xlscompare::isXlsPath(dstPath)
-                              ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                              ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
                               : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
                        : (jsonlcompare::isJsonlPath(srcPath)
                               ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
@@ -184,7 +184,7 @@ void TableEditAndExportController::startCopyGridRowTask(
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (!isSideEditable(ctx, dstRight)
                        ? (xlscompare::isXlsPath(dstPath)
-                              ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                              ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
                               : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
                        : (jsonlcompare::isJsonlPath(srcPath)
                               ? text("暂不支持直接从 JSONL 源单元格跨侧写回。")
@@ -260,7 +260,7 @@ void TableEditAndExportController::startWriteSideCellsTask(
             *immediateErrorOut = fixedReadOnly
                 ? text("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
                 : (xlscompare::isXlsPath(targetPath)
-                       ? text("XLS（BIFF8）工作簿为只读格式，不支持原位写回；请另存为 XLSX 或 CSV 后再编辑。")
+                       ? text("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
                        : text("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"));
         }
         return;
@@ -707,12 +707,6 @@ QJsonObject TableEditAndExportController::buildSessionState(const TableSheetCoor
     s.dateTimeTolerance = c.dateTimeToleranceSpin->value();
     s.externalSort = c.sortCheck->isChecked();
     s.alignUnsortedRows = c.alignUnsortedCheck ? c.alignUnsortedCheck->isChecked() : false;
-    s.sortMemoryMb = c.sortMemorySpin->value();
-    s.sortTemporaryDirectory = c.sortTemporaryEdit->text();
-    s.lookahead = c.lookaheadSpin->value();
-    s.recordSizeMb = c.recordSizeSpin->value();
-    s.maxDifferences = c.maxDifferencesSpin->value();
-    s.stopAtMaxDifferences = c.stopAtMaxCheck->isChecked();
     s.gridMode = gridMode;
     if (c.leftSheetCombo->isEnabled()) {
         s.hasLeftSheet = true;
@@ -760,12 +754,6 @@ void TableEditAndExportController::restoreSessionState(const TableSheetCoordinat
     c.dateTimeToleranceSpin->setValue(s.dateTimeTolerance);
     c.sortCheck->setChecked(s.externalSort);
     if (c.alignUnsortedCheck) c.alignUnsortedCheck->setChecked(s.alignUnsortedRows);
-    c.sortMemorySpin->setValue(s.sortMemoryMb);
-    c.sortTemporaryEdit->setText(s.sortTemporaryDirectory);
-    c.lookaheadSpin->setValue(s.lookahead);
-    c.recordSizeSpin->setValue(s.recordSizeMb);
-    c.maxDifferencesSpin->setValue(s.maxDifferences);
-    c.stopAtMaxCheck->setChecked(s.stopAtMaxDifferences);
     c.mergeModeCombo->setCurrentIndex(s.mergeMode);
     c.formulaModeCombo->setCurrentIndex(s.formulaMode);
     if (gridModeOut) *gridModeOut = s.gridMode;

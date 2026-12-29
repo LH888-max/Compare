@@ -300,8 +300,9 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
     if (allowAsync && view->logicalFileSize() > kAsyncSaveThresholdBytes) {
         QString targetPath;
         HexViewWidget::AsyncSaveWriter writer;
+        atomicwriter::FileSnapshot expectedSnap;
         QString error;
-        if (!view->prepareAsyncSave(&targetPath, &writer, &error)) {
+        if (!view->prepareAsyncSave(&targetPath, &writer, &error, &expectedSnap)) {
             QMessageBox::critical(this, text("保存失败"), error);
             return;
         }
@@ -333,7 +334,8 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
                 emit self->documentSaved();
                 if (!self->hasUnsavedEdits()) self->startCompare();
                 else self->ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
-            });
+            },
+            expectedSnap);
         if (!started) {
             if (ui_.leftHexEdit) ui_.leftHexEdit->setFileAccessSuspended(false);
             if (ui_.rightHexEdit) ui_.rightHexEdit->setFileAccessSuspended(false);

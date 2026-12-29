@@ -90,10 +90,10 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
       zoomInButton_(new QPushButton(text("放大"), this)),
       zoomOutButton_(new QPushButton(text("缩小"), this)),
       fitButton_(new QPushButton(text("适应"), this)),
-      rotateLeftButton_(new QPushButton(text("左转"), this)),
-      rotateRightButton_(new QPushButton(text("右转"), this)),
-      flipHorizontalButton_(new QPushButton(text("横翻"), this)),
-      flipVerticalButton_(new QPushButton(text("纵翻"), this)),
+      rotateLeftButton_(new QPushButton(text("向左旋转 90°"), this)),
+      rotateRightButton_(new QPushButton(text("向右旋转 90°"), this)),
+      flipHorizontalButton_(new QPushButton(text("水平翻转"), this)),
+      flipVerticalButton_(new QPushButton(text("垂直翻转"), this)),
       previousRegionButton_(new QPushButton(text("上一处"), this)),
       nextRegionButton_(new QPushButton(text("下一处"), this)),
       saveDifferenceButton_(new QPushButton(text("保存差异图..."), this)),
@@ -301,7 +301,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     ignoreTolSpin_->setRange(0, 255); ignoreTolSpin_->setSuffix(text(" / 255"));
     updateIgnoreColorBtn();
     diffModeCombo_ = new QComboBox(this); diffModeCombo_->setObjectName(QStringLiteral("imageDiffModeCombo"));
-    diffModeCombo_->addItems({text("差异高亮"), text("强度热图 (Mismatch)"), text("像素异或 (XOR)")});
+    diffModeCombo_->addItems({text("差异高亮"), text("差异强度热图"), text("像素异或对比")});
     channelCombo_ = new QComboBox(this); channelCombo_->setObjectName(QStringLiteral("imageChannelCombo"));
     channelCombo_->addItems({text("RGBA 全通道"), text("仅 R 通道"), text("仅 G 通道"), text("仅 B 通道"), text("仅 Alpha 通道")});
     perceptualToggle_ = new ToggleSwitch(text("感知容差"), this);
@@ -378,11 +378,10 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     previewControls->addButton(zoomOutButton_, ResponsiveCommandBar::Essential, text("缩小"));
     previewControls->addButton(zoomInButton_, ResponsiveCommandBar::Essential, text("放大"));
     previewControls->addButton(fitButton_, ResponsiveCommandBar::Essential, text("适应"));
-    previewControls->addSeparator(ResponsiveCommandBar::WideOnly);
-    previewControls->addButton(rotateLeftButton_, ResponsiveCommandBar::WideOnly);
-    previewControls->addButton(rotateRightButton_, ResponsiveCommandBar::WideOnly);
-    previewControls->addButton(flipHorizontalButton_, ResponsiveCommandBar::WideOnly);
-    previewControls->addButton(flipVerticalButton_, ResponsiveCommandBar::WideOnly);
+    previewControls->addButton(rotateLeftButton_, ResponsiveCommandBar::OverflowOnly);
+    previewControls->addButton(rotateRightButton_, ResponsiveCommandBar::OverflowOnly);
+    previewControls->addButton(flipHorizontalButton_, ResponsiveCommandBar::OverflowOnly);
+    previewControls->addButton(flipVerticalButton_, ResponsiveCommandBar::OverflowOnly);
     previewControls->addSeparator(ResponsiveCommandBar::Secondary);
     previewControls->addButton(saveDifferenceButton_, ResponsiveCommandBar::Secondary, text("保存差异图"));
     previewControls->addWidget(regionStateLabel, 1); previewControls->addWidget(previewStateLabel, 1);

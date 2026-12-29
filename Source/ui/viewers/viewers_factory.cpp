@@ -108,7 +108,17 @@ QVector<WorkflowDescriptor> viewerWorkflowDescriptors()
             {"registryTemporaryPath", StateFieldType::String},
             {"registrySortMemory", StateFieldType::Int, 1, 512}
         };
-        return validateSimpleSchema(workflowid::id(workflowid::kRegistry), kFields, state, error);
+        QSet<QString> expectedKeys;
+        if (!validateFields(state, kFields, &expectedKeys, error)) {
+            return false;
+        }
+        if (!checkOptionalBool(state, "registryIgnoreCase",
+                               "注册表规则参数无效。", &expectedKeys, error)
+            || !checkOptionalBool(state, "registryIgnoreWhitespace",
+                                  "注册表规则参数无效。", &expectedKeys, error)) {
+            return false;
+        }
+        return validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kRegistry), error);
     };
 
     return {archive, executable, media, registry};

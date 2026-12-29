@@ -31,7 +31,8 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
 
     auto* hint = new QLabel(
         trUtf8("按文件掩码调用外部命令行程序，将任意格式预处理为纯文本后再比较（只读）。\n"
-               "占位符：%s = 源文件路径；%t = 可选临时输出文件路径（省略 %t 时直接读取标准输出）。"),
+               "直接调用程序时可使用 %s（源文件）与可选 %t（临时输出文件）；"
+               "若调用 PowerShell 等脚本解释器，请使用环境变量 $env:COMPARE_INPUT_FILE 与 $env:COMPARE_OUTPUT_FILE 避免文件名注入。"),
         this);
     hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
@@ -126,7 +127,7 @@ void ExternalConverterDialog::addRuleRow()
     r.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     r.name = trUtf8("自定义转换器");
     r.masks = {QStringLiteral("*.custom")};
-    r.command = QStringLiteral("cmd /c type \"%s\"");
+    r.command = QStringLiteral("powershell -NoProfile -Command \"Get-Content -LiteralPath $env:COMPARE_INPUT_FILE\"");
     r.timeoutMs = 15000;
     r.enabled = true;
     appendRow(r);
