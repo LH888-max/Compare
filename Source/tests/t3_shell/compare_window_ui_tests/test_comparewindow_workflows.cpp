@@ -285,11 +285,16 @@ void WindowTests::helpContent()
     QCOMPARE(HelpDialog::activeInstance(), help);
     QCOMPARE(help->currentTopicId(), QStringLiteral("table_compare"));
 
-    // Back / Forward / Home history navigation
+    // Back / Forward / Home history navigation + Batch 4 Apple toolbar / in-page find / zoom
+    QVERIFY(help->findChild<QLabel*>(QStringLiteral("helpLocationLabel")) == nullptr);
+    auto* historyGroup = help->findChild<QFrame*>(QStringLiteral("helpHistoryGroup"));
     auto* backBtn = help->findChild<QToolButton*>(QStringLiteral("helpBackButton"));
     auto* fwdBtn = help->findChild<QToolButton*>(QStringLiteral("helpForwardButton"));
     auto* homeBtn = help->findChild<QToolButton*>(QStringLiteral("helpHomeButton"));
-    QVERIFY(backBtn != nullptr && fwdBtn != nullptr && homeBtn != nullptr);
+    auto* zoomBtn = help->findChild<QToolButton*>(QStringLiteral("helpZoomResetButton"));
+    QVERIFY(historyGroup != nullptr && historyGroup->property("navButtonGroup").toBool());
+    QVERIFY(backBtn != nullptr && fwdBtn != nullptr && homeBtn != nullptr && zoomBtn != nullptr);
+    QVERIFY(historyGroup->isAncestorOf(backBtn) && historyGroup->isAncestorOf(fwdBtn));
     QVERIFY(help->canGoBack());
     backBtn->click();
     QCoreApplication::processEvents();
@@ -297,6 +302,34 @@ void WindowTests::helpContent()
     fwdBtn->click();
     QCoreApplication::processEvents();
     QCOMPARE(help->currentTopicId(), QStringLiteral("table_compare"));
+
+    // Batch 4: In-page Ctrl+F find bar & highlight stepping + Ctrl+Wheel / zoom API
+    help->openFindBar();
+    QCoreApplication::processEvents();
+    auto* findBar = help->findChild<QWidget*>(QStringLiteral("helpFindBar"));
+    auto* findEdit = help->findChild<QLineEdit*>(QStringLiteral("helpFindEdit"));
+    auto* findCount = help->findChild<QLabel*>(QStringLiteral("helpFindCountLabel"));
+    QVERIFY(findBar && findBar->isVisible() && findEdit && findCount);
+    findEdit->setText(QStringLiteral("CSV"));
+    QCoreApplication::processEvents();
+    QVERIFY(!browser->extraSelections().isEmpty());
+    QVERIFY(findCount->text().contains(QLatin1Char('/')));
+    help->findNext();
+    help->findPrevious();
+    help->closeFindBar();
+    QCoreApplication::processEvents();
+    QVERIFY(!findBar->isVisible());
+
+    QCOMPARE(help->contentZoomPercent(), 100);
+    QVERIFY(!zoomBtn->isVisible());
+    help->zoomInContent();
+    QCoreApplication::processEvents();
+    QCOMPARE(help->contentZoomPercent(), 110);
+    QVERIFY(zoomBtn->isVisible());
+    help->resetZoom();
+    QCoreApplication::processEvents();
+    QCOMPARE(help->contentZoomPercent(), 100);
+    QVERIFY(!zoomBtn->isVisible());
 
     // Second CompareWindow requesting help reuses the SAME single process-level HelpDialog
     {

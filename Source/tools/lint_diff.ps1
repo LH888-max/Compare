@@ -141,6 +141,35 @@ if ($prodCppHeaders.Count -gt 0) {
     }
 }
 
+# 6c. Local host source-path leakage guard on changed text files (aligned with audit_install.ps1 local-source-path)
+$pathLeakCandidates = @($Files | Where-Object {
+    ($_ -match '\.(cpp|h|hpp|c|cmake|ps1|psm1|py|md|txt|json|yaml|yml|xml|iss|isl|html|qss|ts|in)$') -and
+    ($_ -notmatch '(^|/)third_party/') -and
+    ($_ -notmatch '^Final_Releases/') -and
+    ($_ -notmatch '^_real_samples/')
+})
+if ($pathLeakCandidates.Count -gt 0) {
+    $localPathRegex = [regex]'(?i)[A-Z]:[\\/]+(?:software|users|src|work|dev|repo|projects)[\\/][A-Za-z0-9_-][A-Za-z0-9_.\-\\/]{1,80}'
+    $pathLeaks = [System.Collections.Generic.List[string]]::new()
+    foreach ($lf in $pathLeakCandidates) {
+        if ($lf -in @('Source/tools/audit_install.ps1', 'Source/tools/lint_diff.ps1')) { continue }
+        $fullLf = Join-Path $repoRoot $lf
+        if (-not (Test-Path -LiteralPath $fullLf -PathType Leaf)) { continue }
+        $lines = [System.IO.File]::ReadAllLines($fullLf)
+        $lineNo = 0
+        foreach ($ln in $lines) {
+            $lineNo++
+            $m = $localPathRegex.Match($ln)
+            if ($m.Success) {
+                $pathLeaks.Add("${lf}:${lineNo} 检测到硬编码本机路径泄露 (local-source-path) -> '$($m.Value)'")
+            }
+        }
+    }
+    if ($pathLeaks.Count -gt 0) {
+        throw ("本机路径泄露门禁失败：`n  - " + ($pathLeaks -join "`n  - "))
+    }
+}
+
 if ($FormatCheck -and $cppFiles.Count -gt 0) {
     $cfPath = Resolve-BfcLlvmTool -ToolName 'clang-format.exe'
     if (-not $cfPath) { throw '未找到 clang-format.exe' }

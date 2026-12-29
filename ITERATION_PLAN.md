@@ -49,11 +49,11 @@
 - [x] **全仓窗口标题重复后缀清零**：清理 `helpdialog.cpp`、`printbus.cpp`、`textcomparepage*.cpp` 等处与 Qt `applicationDisplayName` 重复拼接的 `- Compare`。
 
 ### Batch 4 · 帮助中心精修 + 外围触点（报告 / 安装器）+ 工程清尾
-- [ ] **帮助中心（`HelpDialog`）全面精修**：去重复面包屑、顶栏改 Apple 无边框工具栏（后退/前进成组）、左侧目录默认宽扩至 `300px` + 截断自动 Tooltip + 未选中图标降噪中性灰、正文支持 `Ctrl+F` 页内高亮跳转与 `Ctrl+滚轮` 缩放、HTML 卡片排版柔化。
-- [ ] **暗色高密度差异观感微调**：复核大段连续红/绿差异与选中态叠加对比度（WCAG `≥ 4.5:1`）。
-- [ ] **PDF 打印与 HTML 报告收口**：`printbus.cpp` 图像 PDF 报告升级柔和圆角卡片，对齐 `htmlreport2.cpp`。
-- [ ] **Inno Setup 安装器 Apple 极简精装**：为 `Source/installer/Compare.iss` 定制 100%/150%/200% 高 DPI + 浅/深色自适应侧图与顶栏图（彻底替换默认蓝盒子图），精简冗余确认页为 3 步直达安装（0 外部 DLL、保留 UTF-8 BOM）。
-- [ ] **工程小尾巴清零**：将 `local-source-path` 路径泄露正则下沉至 `lint_diff.ps1`；校准 Scoop/Winget 清单 SHA-256 同步机制。
+- [x] **帮助中心（`HelpDialog`）全面精修**：去重复面包屑、顶栏改 Apple 无边框工具栏（后退/前进成组）、左侧目录默认宽扩至 `300px` + 截断自动 Tooltip + 未选中图标降噪中性灰、正文支持 `Ctrl+F` 页内高亮跳转与 `Ctrl+滚轮` 缩放、HTML 卡片排版柔化。
+- [x] **暗色高密度差异观感微调**：复核大段连续红/绿差异与选中态叠加对比度（WCAG `≥ 4.5:1`）。
+- [x] **PDF 打印与 HTML 报告收口**：`printbus.cpp` 图像 PDF 报告升级柔和圆角卡片，对齐 `htmlreport2.cpp`。
+- [x] **Inno Setup 安装器 Apple 极简精装**：为 `Source/installer/Compare.iss` 定制 100%/150%/200% 高 DPI + 浅/深色自适应侧图与顶栏图（彻底替换默认蓝盒子图），精简冗余确认页为 3 步直达安装（0 外部 DLL、保留 UTF-8 BOM）。
+- [x] **工程小尾巴清零**：将 `local-source-path` 路径泄露正则下沉至 `lint_diff.ps1`；校准 Scoop/Winget 清单 SHA-256 同步机制。
 
 ### Batch 5 · 唯一 1 次横切收口（双语 + 帮助 + 永久防复发测试）
 - [ ] 全量增量文案一次性通过 `python Source/tools/sync_i18n.py --check`（0 漏译、0 占位符错配）。

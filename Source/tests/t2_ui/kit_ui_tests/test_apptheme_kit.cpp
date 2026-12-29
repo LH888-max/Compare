@@ -993,6 +993,33 @@ private slots:
         QVERIFY(inDlg.minimumWidth() >= 360);
         auto* box = inDlg.findChild<QDialogButtonBox*>();
         QVERIFY(box && box->button(QDialogButtonBox::Ok)->property("primaryAction").toBool());
+
+        // Batch 4: Dark-mode diff palette & inline/selection overlay WCAG >= 4.5:1 contrast lock
+        const apptheme::Tokens darkTk = apptheme::tokens(true);
+        const QColor selBg = apptheme::blendOver(
+            QColor(darkTk.accent.red(), darkTk.accent.green(), darkTk.accent.blue(), 87), darkTk.surface);
+        const apptheme::DiffColorRole roles[] = {
+            apptheme::DiffColorRole::Equal, apptheme::DiffColorRole::Different,
+            apptheme::DiffColorRole::LeftOnly, apptheme::DiffColorRole::RightOnly,
+            apptheme::DiffColorRole::Conflict, apptheme::DiffColorRole::MinorDiff,
+            apptheme::DiffColorRole::Moved
+        };
+        for (const apptheme::DiffColorRole role : roles) {
+            const QColor bg = apptheme::defaultDiffColor(role, true);
+            QVERIFY2(contrastRatio(darkTk.textPrimary, bg) >= 4.5, "Dark diff fill contrast < 4.5:1");
+            const QColor selOver = apptheme::blendOver(
+                QColor(darkTk.accent.red(), darkTk.accent.green(), darkTk.accent.blue(), 87), bg);
+            QVERIFY2(contrastRatio(darkTk.textPrimary, selOver) >= 4.5, "Dark diff + selection contrast < 4.5:1");
+        }
+        const QColor darkMinorInline = apptheme::blendOver(
+            QColor(darkTk.accent.red(), darkTk.accent.green(), darkTk.accent.blue(), 40),
+            apptheme::defaultDiffColor(apptheme::DiffColorRole::MinorDiff, true));
+        const QColor darkDiffInline = apptheme::blendOver(
+            QColor(darkTk.danger.red(), darkTk.danger.green(), darkTk.danger.blue(), 46),
+            apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, true));
+        QVERIFY2(contrastRatio(darkTk.accentText, darkMinorInline) >= 4.5, "Dark minor inline text < 4.5:1");
+        QVERIFY2(contrastRatio(darkTk.dangerText, darkDiffInline) >= 4.5, "Dark diff inline text < 4.5:1");
+        QVERIFY2(contrastRatio(darkTk.textPrimary, selBg) >= 4.5, "Dark selection contrast < 4.5:1");
     }
 };
 

@@ -28469,5 +28469,45 @@ Local Data Dir: %2</translation>
         <source>页面设置</source>
         <translation>Page Setup</translation>
     </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="216"/>
+        <source>重置正文缩放 (Ctrl+0 · 支持 Ctrl+滚轮缩放)</source>
+        <translation>Reset Content Zoom (Ctrl+0 · Ctrl+Wheel supported)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="217"/>
+        <source>重置正文缩放</source>
+        <translation>Reset Content Zoom</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="221"/>
+        <source>页内查找</source>
+        <translation>Find in Page</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="221"/>
+        <source>在当前帮助页内查找文字 (Ctrl+F)</source>
+        <translation>Find text in the current help topic (Ctrl+F)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="289"/>
+        <source>在当前主题中查找...</source>
+        <translation>Find in current topic...</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="302"/>
+        <source>上一处匹配 (Shift+Enter)</source>
+        <translation>Previous Match (Shift+Enter)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="305"/>
+        <source>下一处匹配 (Enter)</source>
+        <translation>Next Match (Enter)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/helpdialog.cpp" line="308"/>
+        <source>关闭页内查找 (Esc)</source>
+        <translation>Close In-Page Find (Esc)</translation>
+    </message>
 </context>
 </TS>

@@ -60,15 +60,15 @@ void clearPaletteAndShortcutCaches()
 QColor defaultDiffColor(DiffColorRole role, bool dark)
 {
     switch (role) {
-    case DiffColorRole::Equal:     return dark ? QColor(34, 52, 40) : QColor(238, 248, 241);
-    case DiffColorRole::Different: return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
-    case DiffColorRole::LeftOnly:  return dark ? QColor(66, 53, 34) : QColor(255, 246, 232);
-    case DiffColorRole::RightOnly: return dark ? QColor(33, 54, 76) : QColor(236, 245, 255);
-    case DiffColorRole::Conflict:  return dark ? QColor(78, 40, 62) : QColor(255, 232, 244);
-    case DiffColorRole::MinorDiff: return dark ? QColor(52, 52, 56) : QColor(244, 244, 248);
-    case DiffColorRole::Moved:     return dark ? QColor(56, 44, 78) : QColor(242, 236, 255);
+    case DiffColorRole::Equal:     return dark ? QColor(30, 48, 37) : QColor(238, 248, 241);
+    case DiffColorRole::Different: return dark ? QColor(66, 37, 42) : QColor(255, 239, 241);
+    case DiffColorRole::LeftOnly:  return dark ? QColor(60, 48, 31) : QColor(255, 246, 232);
+    case DiffColorRole::RightOnly: return dark ? QColor(31, 50, 70) : QColor(236, 245, 255);
+    case DiffColorRole::Conflict:  return dark ? QColor(72, 38, 58) : QColor(255, 232, 244);
+    case DiffColorRole::MinorDiff: return dark ? QColor(48, 50, 58) : QColor(244, 244, 248);
+    case DiffColorRole::Moved:     return dark ? QColor(52, 42, 72) : QColor(242, 236, 255);
     }
-    return dark ? QColor(72, 40, 44) : QColor(255, 239, 241);
+    return dark ? QColor(66, 37, 42) : QColor(255, 239, 241);
 }
 
 QColor diffColor(DiffColorRole role, bool dark)

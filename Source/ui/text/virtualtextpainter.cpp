@@ -77,19 +77,21 @@ QColor diffGutterBarColor(const LineDiffTag& tag, bool dark)
 
 QColor inlineHighlightBg(bool minor, bool dark)
 {
+    const apptheme::Tokens tk = apptheme::tokens(dark);
     if (!dark) {
-        const apptheme::Tokens tk = apptheme::tokens(false);
         const QColor tint = minor ? tk.accent : tk.danger;
         return apptheme::blendOver(QColor(tint.red(), tint.green(), tint.blue(), minor ? 44 : 50), tk.surface);
     }
-    return apptheme::diffColor(
-        minor ? apptheme::DiffColorRole::MinorDiff : apptheme::DiffColorRole::Different, dark);
+    const QColor base = apptheme::diffColor(
+        minor ? apptheme::DiffColorRole::MinorDiff : apptheme::DiffColorRole::Different, true);
+    const QColor tint = minor ? tk.accent : tk.danger;
+    return apptheme::blendOver(QColor(tint.red(), tint.green(), tint.blue(), minor ? 40 : 46), base);
 }
 
 QColor inlineHighlightFg(bool minor, bool dark)
 {
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    return minor ? (dark ? tk.accentHover : tk.accentFill) : tk.dangerText;
+    return minor ? (dark ? tk.accentText : tk.accentFill) : tk.dangerText;
 }
 
 const textcompare::InlineDifference* resolveInlineDiff(PainterCache* cache,

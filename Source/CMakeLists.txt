@@ -1188,6 +1188,7 @@ add_library(bfc_shell STATIC
     ui/shell/helpcontent.cpp
     ui/shell/helpcontent.h
     ui/shell/helpdialog.cpp
+    ui/shell/helpdialog_find.cpp
     ui/shell/helpdialog.h
     ui/shell/settingsdialog.cpp
     ui/shell/settingsdialog.h

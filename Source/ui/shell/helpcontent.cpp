@@ -293,19 +293,26 @@ QString plainTextForSearch(const Topic& topic)
 QString renderTopicHtml(const Topic& topic,
                         const QString& volumeTitle,
                         bool dark,
-                        bool forPrint)
+                        bool forPrint,
+                        qreal baseFontPt)
 {
     const bool renderDark = forPrint ? false : dark;
     const apptheme::Tokens tk = apptheme::tokens(renderDark);
+    const qreal clampedPt = forPrint ? 10.0 : qBound(7.0, baseFontPt, 18.0);
+    const auto ptStr = [](qreal pt) { return QString::number(pt, 'f', 1) + QStringLiteral("pt"); };
+
     const QString canvas = hexRgb(tk.canvas);
     const QString surface = hexRgb(tk.surface);
-    const QString sunken = hexRgb(tk.sunken);
-    const QString border = hexRgb(tk.borderOpaque);
+    const QString altRow = hexRgb(tk.altRow);
+    const QString sunken = hexRgb(apptheme::blendOver(
+        withAlpha(tk.sunken, renderDark ? 200 : 180), renderDark ? tk.surface : tk.canvas));
+    const QString border = hexRgb(apptheme::blendOver(
+        withAlpha(tk.border, renderDark ? 210 : 175), renderDark ? tk.canvas : tk.surface));
     const QString textPrimary = hexRgb(tk.textPrimary);
     const QString textSecondary = hexRgb(tk.textSecondary);
     const QString accent = hexRgb(tk.accent);
-    const QString noteBg = hexRgb(apptheme::blendOver(withAlpha(tk.accent, renderDark ? 34 : 18), tk.surface));
-    const QString noteBorder = hexRgb(apptheme::blendOver(withAlpha(tk.accent, renderDark ? 76 : 48), tk.surface));
+    const QString noteBg = hexRgb(apptheme::blendOver(withAlpha(tk.accent, renderDark ? 26 : 14), tk.surface));
+    const QString noteAccent = hexRgb(apptheme::blendOver(withAlpha(tk.accent, renderDark ? 165 : 140), tk.surface));
     const QString fontStack = i18n::isEnglish()
         ? QStringLiteral("'Segoe UI Variable Text','Segoe UI','Microsoft YaHei UI',sans-serif")
         : QStringLiteral("'Microsoft YaHei UI','Segoe UI Variable Text','Segoe UI',sans-serif");
@@ -313,29 +320,38 @@ QString renderTopicHtml(const Topic& topic,
     const QString body = substituteTokens(loadTopicBodyHtml(topic.id), renderDark);
 
     const QString css = QStringLiteral(
-        "body{background:%1;color:%2;font-family:%10;font-size:10pt;line-height:1.65;margin:0;}"
+        "body{background:%1;color:%2;font-family:%10;font-size:%11;line-height:1.72;margin:0;}"
         "a{color:%3;text-decoration:none;}"
-        "p.breadcrumb{color:%5;font-size:8.5pt;margin:0 0 4px 0;}"
-        "h1{color:%2;font-size:17pt;font-weight:600;margin:0 0 6px 0;}"
-        "p.lead{color:%5;font-size:9.8pt;margin:0 0 14px 0;}"
-        "p.toc{background:%9;border:1px solid %4;padding:8px 12px;margin:0 0 14px 0;font-size:9.2pt;}"
-        "h2{color:%2;font-size:12pt;font-weight:600;margin:20px 0 8px 0;padding-bottom:5px;border-bottom:1px solid %4;}"
-        "h3{color:%5;font-size:10.5pt;font-weight:600;margin:14px 0 6px 0;}"
-        "p{margin:6px 0;}"
-        "ol,ul{margin-top:6px;margin-bottom:10px;padding-left:20px;}"
+        "p.breadcrumb{color:%5;font-size:%12;margin:0 0 6px 0;}"
+        "h1{color:%2;font-size:%13;font-weight:600;margin:0 0 8px 0;}"
+        "p.lead{color:%5;font-size:%14;margin:0 0 16px 0;line-height:1.65;}"
+        "p.toc{background:%9;border:1px solid %4;padding:10px 14px;margin:0 0 16px 0;font-size:%15;}"
+        "h2{color:%2;font-size:%16;font-weight:600;margin:22px 0 9px 0;padding-bottom:6px;border-bottom:1px solid %4;}"
+        "h3{color:%5;font-size:%17;font-weight:600;margin:16px 0 6px 0;}"
+        "p{margin:7px 0;}"
+        "ol,ul{margin-top:6px;margin-bottom:12px;padding-left:22px;}"
         "li{margin:4px 0;}"
-        "code{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;font-size:9pt;background:%6;color:%2;border:1px solid %4;padding:1px 5px;}"
-        "pre{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;font-size:8.8pt;background:%6;color:%2;border:1px solid %4;padding:10px 12px;margin:8px 0;white-space:pre-wrap;}"
+        "code{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;font-size:%18;background:%6;color:%2;border:1px solid %4;padding:1px 5px;}"
+        "pre{font-family:'Cascadia Mono','JetBrains Mono',Consolas,monospace;font-size:%18;background:%6;color:%2;border:1px solid %4;padding:11px 14px;margin:10px 0;white-space:pre-wrap;}"
         "pre code{background:transparent;border:none;padding:0;}"
-        "table{border-collapse:collapse;width:100%;margin:8px 0 12px 0;background:%9;color:%2;}"
-        "th{text-align:left;font-size:9pt;font-weight:600;color:%5;padding:7px 8px;border-bottom:1px solid %4;}"
-        "td{color:%2;padding:7px 8px;vertical-align:top;border-bottom:1px solid %4;}"
-        ".note-box{background:%7;border:1px solid %8;margin:12px 0;}"
-        ".note-cell{color:%2;background:%7;border:none;}"
+        "table{border-collapse:collapse;width:100%;margin:10px 0 14px 0;background:%9;color:%2;border:1px solid %4;}"
+        "th{text-align:left;font-size:%15;font-weight:600;color:%5;background:%19;padding:8px 10px;border-bottom:1px solid %4;}"
+        "td{color:%2;padding:8px 10px;vertical-align:top;border-bottom:1px solid %4;}"
+        ".note-box{background:%7;border:0;border-left:3px solid %8;margin:14px 0;}"
+        ".note-cell{color:%2;background:%7;border:none;padding:10px 14px;}"
         ".swatch{border:1px solid %4;font-family:monospace;}"
-        ".see-also{margin-top:18px;padding-top:10px;border-top:1px solid %4;}")
+        ".see-also{margin-top:20px;padding-top:12px;border-top:1px solid %4;}")
         .arg(canvas, textPrimary, accent, border, textSecondary,
-             sunken, noteBg, noteBorder, surface, fontStack);
+             sunken, noteBg, noteAccent, surface, fontStack)
+        .arg(ptStr(clampedPt),
+             ptStr(clampedPt * 0.85),
+             ptStr(clampedPt * 1.72),
+             ptStr(clampedPt * 0.98),
+             ptStr(clampedPt * 0.92),
+             ptStr(clampedPt * 1.22),
+             ptStr(clampedPt * 1.05),
+             ptStr(clampedPt * 0.88),
+             altRow);
 
     const QString breadcrumb = volumeTitle.isEmpty()
         ? topic.title

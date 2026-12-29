@@ -40,7 +40,8 @@ QString plainTextForSearch(const Topic& topic);
 QString renderTopicHtml(const Topic& topic,
                         const QString& volumeTitle,
                         bool dark,
-                        bool forPrint = false);
+                        bool forPrint = false,
+                        qreal baseFontPt = 10.0);
 
 HelpTarget targetForWorkflow(const QString& workflowId);
 HelpTarget targetForRulesWorkflow(const QString& workflowId);

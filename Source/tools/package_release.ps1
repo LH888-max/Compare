@@ -234,6 +234,13 @@ switch ($Phase) {
         if ($LASTEXITCODE -ne 0) {
             throw "生成单文件安装包失败，退出码 $LASTEXITCODE"
         }
+        $manifestSyncScript = Join-Path $PSScriptRoot 'sync_package_manifests.ps1'
+        if (Test-Path -LiteralPath $manifestSyncScript -PathType Leaf) {
+            & $manifestSyncScript -ReleaseDir $stagingDir
+            if ($LASTEXITCODE -ne 0) {
+                throw "同步 Winget/Scoop 清单 SHA-256 失败，退出码 $LASTEXITCODE"
+            }
+        }
         $installerItem = Get-Item -LiteralPath (Join-Path $stagingDir $installerName)
         $runtimeStats = Write-TreeManifest -TreePath $runtimeDir -ManifestPath $runtimeManifest
         $sourceStats = Write-TreeManifest -TreePath $stagedSourceDir -ManifestPath $sourceManifest
