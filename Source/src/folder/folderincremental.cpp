@@ -1,4 +1,5 @@
 #include "folderincremental.h"
+#include "folderpaireval.h"
 #include "folderwinfs.h"
 #include "i18n.h"
 
@@ -405,9 +406,11 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
     QVector<FolderEntry> kept;
     kept.reserve(existingEntries.size());
     QSet<QString> oldTargetKeys;
+    QHash<QString, FolderEntry> oldTargetedByKey;
     for (const FolderEntry& entry : existingEntries) {
         const QString norm = normalizeRelPath(entry.relativePath);
-        bool targeted = fileTargetKeys.contains(norm.toLower());
+        const QString lowerKey = norm.toLower();
+        bool targeted = fileTargetKeys.contains(lowerKey);
         if (!targeted) {
             for (const QString& d : minimalDirs) {
                 if (isUnderDirPrefix(norm, d)) {
@@ -417,7 +420,8 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
             }
         }
         if (targeted) {
-            oldTargetKeys.insert(norm.toLower());
+            oldTargetKeys.insert(lowerKey);
+            oldTargetedByKey.insert(lowerKey, entry);
         } else {
             kept.append(entry);
         }
@@ -466,10 +470,80 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
     }
 
     if (!canceled) {
+        const auto toRootPrefix = [](const QString& root) {
+            QString clean = QDir::cleanPath(root);
+            if (!clean.isEmpty() && !clean.endsWith(QLatin1Char('/'))) {
+                clean.append(QLatin1Char('/'));
+            }
+            return clean;
+        };
+        const QString leftRootPrefix = toRootPrefix(leftRoot);
+        const QString rightRootPrefix = toRootPrefix(rightRoot);
+        std::atomic<quint64> bytesCompared{0};
         for (const QString& fileRel : fileTargets) {
             if (shouldCancel && shouldCancel()) {
                 canceled = true;
                 break;
+            }
+            const auto oldIt = oldTargetedByKey.constFind(fileRel.toLower());
+            const bool preserveCustomPair = (oldIt != oldTargetedByKey.constEnd())
+                && !oldIt->isDirectory
+                && (options.ignoreFolderStructure || !oldIt->rightRelativePath.isEmpty());
+            if (preserveCustomPair) {
+                const FolderEntry& prev = *oldIt;
+                const foldercompare::winfs::FileStatResult lStat =
+                    prev.leftPath.isEmpty() ? foldercompare::winfs::FileStatResult{}
+                                            : foldercompare::winfs::statSinglePath(prev.leftPath);
+                const foldercompare::winfs::FileStatResult rStat =
+                    prev.rightPath.isEmpty() ? foldercompare::winfs::FileStatResult{}
+                                             : foldercompare::winfs::statSinglePath(prev.rightPath);
+                const bool hasLeft = lStat.exists && !lStat.isDirectory;
+                const bool hasRight = rStat.exists && !rStat.isDirectory;
+                if (!hasLeft && !hasRight) {
+                    continue;
+                }
+                FolderEntry updated = prev;
+                updated.detail.clear();
+                quint8 pairFlags = 0;
+                if (hasLeft) {
+                    pairFlags |= detail::PairHasLeft;
+                    updated.leftSize = lStat.size;
+                    updated.leftModifiedMs = lStat.modifiedMs;
+                    updated.leftAttributes = lStat.attributes;
+                } else {
+                    updated.leftPath.clear();
+                    updated.leftSize = -1;
+                    updated.leftModifiedMs = 0;
+                }
+                if (hasRight) {
+                    pairFlags |= detail::PairHasRight;
+                    updated.rightSize = rStat.size;
+                    updated.rightModifiedMs = rStat.modifiedMs;
+                    updated.rightAttributes = rStat.attributes;
+                } else {
+                    updated.rightPath.clear();
+                    updated.rightSize = -1;
+                    updated.rightModifiedMs = 0;
+                }
+                if (!prev.rightRelativePath.isEmpty()) {
+                    pairFlags |= detail::PairAlignedOverride;
+                }
+                const QString savedRel = updated.relativePath;
+                const QString savedRightRel = updated.rightRelativePath;
+                if (hasLeft) {
+                    updated.relativePath = normalizeRelPath(QDir(leftRoot).relativeFilePath(prev.leftPath));
+                }
+                if (hasRight) {
+                    updated.rightRelativePath = normalizeRelPath(QDir(rightRoot).relativeFilePath(prev.rightPath));
+                }
+                detail::evaluateEntryInPlace(
+                    updated, pairFlags, nullptr, leftRootPrefix, rightRootPrefix,
+                    options, &bytesCompared, shouldCancel, {}, &canceled);
+                if (canceled) break;
+                updated.relativePath = savedRel;
+                updated.rightRelativePath = savedRightRel;
+                refreshed.append(std::move(updated));
+                continue;
             }
             bool existsAny = false;
             FolderEntry updated;

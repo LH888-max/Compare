@@ -41,13 +41,20 @@ jobs:
             throw 'Invalid Software-Version in Source/VERSION.txt'
           }
           $ver = $Matches[1]
+          $releaseNotesRel = "Source/release/$ver/README.md"
           if ($env:GITHUB_REF -like 'refs/tags/v*') {
             $tagName = $env:GITHUB_REF.Substring('refs/tags/'.Length)
             if ($tagName -cne $ver) {
               throw "Tag '$tagName' does not match Source/VERSION.txt '$ver'"
             }
+            if (-not (Test-Path -LiteralPath $releaseNotesRel -PathType Leaf)) {
+              throw "Missing release notes file required for tag release: $releaseNotesRel"
+            }
           }
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if (Test-Path -LiteralPath $releaseNotesRel -PathType Leaf) {
+            "release_notes_path=$releaseNotesRel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
 
           function Get-NormSha256([string]$p) {
             $norm = (Get-Content -LiteralPath $p -Raw -Encoding utf8).Replace("`r`n", "`n")
@@ -115,24 +122,53 @@ jobs:
             Write-Host "Using preinstalled Inno Setup 6: $foundIscc"
           }
 
+      - name: Cache sccache local store
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\sccache-cache
+          key: sccache-release-win2022-qt${{ env.QT_VERSION }}-${{ hashFiles('Source/CMakeLists.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            sccache-release-win2022-qt${{ env.QT_VERSION }}-${{ hashFiles('Source/CMakeLists.txt') }}-
+            sccache-release-win2022-qt${{ env.QT_VERSION }}-
+
+      - name: Setup sccache (local disk cache backed by actions/cache@v4)
+        uses: mozilla-actions/sccache-action@v0.0.7
+
       - name: Run Full Gate (Guards + Inventory + Build + Offscreen CTest)
         shell: pwsh
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}\sccache-cache
         run: |
           $ErrorActionPreference = 'Stop'
+          Remove-Item Env:SCCACHE_GHA_ENABLED -ErrorAction SilentlyContinue
           $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
           pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -BuildDir _build/ci-release -QtPrefix "$qtRoot" -OffscreenTests -ExpectedGuardsSha256 "$env:EXPECTED_LEGACY_GUARDS_SHA256" -ExpectedGateSha256 "$env:EXPECTED_GATE_SCRIPT_SHA256"
 
       - name: Clean Release Build, Install, and Security Audit
         shell: pwsh
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}\sccache-cache
         run: |
           $ErrorActionPreference = 'Stop'
+          Remove-Item Env:SCCACHE_GHA_ENABLED -ErrorAction SilentlyContinue
           $qtRoot = if ($env:QT_ROOT_DIR) { $env:QT_ROOT_DIR } else { $env:Qt6_DIR }
           $env:CMAKE_PREFIX_PATH = $qtRoot
           pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Configure
           pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build
           pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Install
           pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release -QtRoot "$qtRoot"
-          pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Cli -RuntimeDir _install\v3-msvc2022-release
+          pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Cli -RuntimeDir _install\v3-msvc2022-release -ScaleFactor 1 -Platform offscreen
+
+      - name: Show sccache stats & stop daemon before cache save
+        if: always()
+        shell: pwsh
+        env:
+          SCCACHE_DIR: ${{ runner.temp }}\sccache-cache
+        run: |
+          if (Get-Command sccache -ErrorAction SilentlyContinue) {
+            sccache --show-stats
+            sccache --stop-server
+          }
 
       - name: Package Installer, Portable ZIP (with portable.flag), and SHA256SUMS.txt
         shell: pwsh
@@ -189,7 +225,7 @@ jobs:
         with:
           name: Compare ${{ steps.meta.outputs.version }}
           generate_release_notes: true
-          body_path: Source/release/${{ steps.meta.outputs.version }}/README.md
+          body_path: ${{ steps.meta.outputs.release_notes_path }}
           files: |
             _dist_assets/Compare_*_Setup_x64.exe
             _dist_assets/Compare_*_Portable_x64.zip

@@ -106,7 +106,9 @@ bool saveCliHtmlReport(const QString& path,
     const bool ok = atomicwriter::writeStream(path, [&](QIODevice& output, QString* streamErr) {
         QTextStream s(&output);
         s.setEncoding(QStringConverter::Utf8);
-        s << "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>"
+        s << "<!DOCTYPE html><html lang=\""
+          << (i18n::isEnglish() ? "en" : "zh-CN")
+          << "\"><head><meta charset=\"utf-8\"><title>"
           << cliHtmlEscape(title)
           << "</title><style>"
           << htmlreport2::mediaThemeCssVariables()
@@ -117,8 +119,9 @@ bool saveCliHtmlReport(const QString& path,
              "th{background:var(--alt);font-weight:600;}tr:nth-child(even) td{background:var(--alt);}"
              ".meta{color:var(--sub);margin-bottom:8px;}</style></head><body><h1>"
           << cliHtmlEscape(title) << "</h1><div class=\"meta\">";
+        const char* colon = i18n::isEnglish() ? ": " : "：";
         for (const auto& kv : summary) {
-            s << "<div><b>" << cliHtmlEscape(kv.first) << "：</b>" << cliHtmlEscape(kv.second) << "</div>";
+            s << "<div><b>" << cliHtmlEscape(kv.first) << colon << "</b>" << cliHtmlEscape(kv.second) << "</div>";
         }
         s << "</div><table><thead><tr>";
         for (const QString& h : headers) s << "<th>" << cliHtmlEscape(h) << "</th>";

@@ -157,14 +157,14 @@ compare left.py right.py
 compare dir_v1 dir_v2
 
 # 纯命令行静默比对并导出报告（退出码：0=相同，1=有差异，2=错误，3=已取消）
-compare --text-compare a.cpp b.cpp --report-html diff.html
-compare --folder-compare dir_a dir_b --compare-rules --report-json result.json
+compare --text-compare a.cpp b.cpp --report diff.html
+compare --folder-compare dir_a dir_b --compare-rules --report result.json
 
 # 执行批处理脚本
 compare @sync_script.txt
 
 # 三方合并（阻塞等待保存关闭并透传退出码）
-compare --merge --wait left.py right.py base.py --merge-output merged.py
+compare --merge --wait left.py right.py base.py merged.py
 ```
 
 在 **设置 → 工具集成** 中可一键配置 Git `difftool`/`mergetool`、TortoiseGit、SVN、VS Code 及 Windows 11 一级右键菜单。

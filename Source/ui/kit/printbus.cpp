@@ -184,7 +184,9 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
             paintImageToDevice(job, &writer, pagePx, static_cast<qreal>(writer.resolution()));
         } else {
             QTextDocument doc;
-            doc.setDefaultFont(QFont(QStringLiteral("Microsoft YaHei UI"), 9));
+            doc.setDefaultFont(QFont(
+                i18n::isEnglish() ? QStringLiteral("Segoe UI") : QStringLiteral("Microsoft YaHei UI"),
+                9));
             doc.setHtml(sanitizeHtmlForPrint(job.html));
             doc.setPageSize(writer.pageLayout().paintRectPoints().size());
             doc.print(&writer);

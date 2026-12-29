@@ -21,6 +21,7 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
     setObjectName(QStringLiteral("externalConverterDialog"));
     setWindowTitle(i18n::tr("外部文件转换器"));
     PreferencesBus::bindHelpShortcut(this, QStringLiteral("text_compare"), QStringLiteral("converters"));
+    setWindowModality(Qt::WindowModal);
     resize(820, 460);
     taskHost_ = new comparetask::AsyncTaskHost(this);
 

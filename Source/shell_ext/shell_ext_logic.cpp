@@ -188,6 +188,12 @@ std::wstring normalizeShellLanguage(const std::wstring& raw)
 std::wstring readUiLanguage(const std::wstring& subKeyOverride)
 {
     if (subKeyOverride.empty()) {
+        wchar_t envBuf[64] = {};
+        const DWORD envLen = GetEnvironmentVariableW(
+            L"BFC_FORCE_LANGUAGE", envBuf, static_cast<DWORD>(std::size(envBuf)));
+        if (envLen > 0 && envLen < std::size(envBuf)) {
+            return normalizeShellLanguage(std::wstring(envBuf, envLen));
+        }
         const std::wstring portableLang = readPortableUiLanguage();
         if (!portableLang.empty()) {
             return normalizeShellLanguage(portableLang);

@@ -809,7 +809,7 @@ Left CRC: %2 | Right CRC: %3</translation>
     <message>
         <location filename="../ui/image/imageviewportcontroller.cpp" line="590"/>
         <source>%1；%2°%3%4</source>
-        <translation>%1；%2°%3%4</translation>
+        <translation>%1; %2°%3%4</translation>
     </message>
     <message>
         <location filename="../ui/image/imageviewportcontroller.cpp" line="591"/>
@@ -28195,7 +28195,7 @@ Local Data Dir: %2</translation>
         <location filename="../ui/text/structuredtreepanel.cpp" line="426"/>
         <location filename="../ui/text/structuredtreepanel.cpp" line="533"/>
         <source>；</source>
-        <translation>；</translation>
+        <translation>; </translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage_run.cpp" line="154"/>

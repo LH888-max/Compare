@@ -37,6 +37,7 @@ BatchRenameDialog::BatchRenameDialog(const QVector<foldercompare::FolderEntry>& 
     setObjectName(QStringLiteral("batchRenameDialog"));
     setWindowTitle(onRight ? i18n::tr("批量重命名右侧文件") : i18n::tr("批量重命名左侧文件"));
     PreferencesBus::bindHelpShortcut(this, QStringLiteral("folder_compare"), QStringLiteral("batch_rename"));
+    setWindowModality(Qt::WindowModal);
     resize(720, 480);
 
     auto* root = new QVBoxLayout(this);

@@ -2139,7 +2139,10 @@ int main(int argc, char* argv[])
         const QDir binDir(QCoreApplication::applicationDirPath());
         const QString compareCom = binDir.filePath(QStringLiteral("Compare.com"));
         const QString compareExe = binDir.filePath(QStringLiteral("Compare.exe"));
-        if (QFileInfo::exists(compareCom) && QFileInfo::exists(compareExe)) {
+        const bool hasComAndExe = QFileInfo::exists(compareCom) && QFileInfo::exists(compareExe);
+        failures += !require(hasComAndExe,
+                             "Compare.com and Compare.exe must both be built alongside test_commandline");
+        if (hasComAndExe) {
             auto runCom = [&](const QStringList& args, const QByteArray& stdinData,
                               QString* outStr, QString* errStr) -> int {
                 QProcess proc;

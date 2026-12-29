@@ -104,13 +104,17 @@ function Assert-NoLocalPathLeak([string]$BinaryPath) {
     $escapedRepoLeaf = [regex]::Escape($repoLeafName)
     $escapedRepoWin = [regex]::Escape($repoRoot.Replace('/', '\'))
     $escapedRepoPosix = [regex]::Escape($repoRoot.Replace('\', '/'))
-    $patterns = @(
-        @{ Name = "repo-name($repoLeafName)"; Regex = "(?i)(?:^|[^A-Za-z0-9_])$escapedRepoLeaf(?:$|[^A-Za-z0-9_])" },
-        @{ Name = 'repo-root-win'; Regex = "(?i)$escapedRepoWin" },
-        @{ Name = 'repo-root-posix'; Regex = "(?i)$escapedRepoPosix" },
-        @{ Name = 'local-source-path'; Regex = '(?i)[A-Z]:[\\/]+(?:software|users|src|work|dev|repo|projects)[\\/][A-Za-z0-9_-][A-Za-z0-9_.\-\\/]{1,80}' },
-        @{ Name = 'absolute-pdb-path'; Regex = '(?i)[A-Z]:[\\/][^\x00\r\n"<>|]{1,200}\.pdb' }
-    )
+    $patterns = [System.Collections.Generic.List[hashtable]]::new()
+    # Skip bare product name 'Compare' when checked out under a directory named 'Compare' (e.g. GitHub Actions D:\a\Compare\Compare),
+    # while still catching full checkout roots and runner paths explicitly below.
+    if ($repoLeafName -ine 'Compare') {
+        $patterns.Add(@{ Name = "repo-name($repoLeafName)"; Regex = "(?i)(?:^|[^A-Za-z0-9_])$escapedRepoLeaf(?:$|[^A-Za-z0-9_])" })
+    }
+    $patterns.Add(@{ Name = 'repo-root-win'; Regex = "(?i)$escapedRepoWin" })
+    $patterns.Add(@{ Name = 'repo-root-posix'; Regex = "(?i)$escapedRepoPosix" })
+    $patterns.Add(@{ Name = 'github-runner-checkout'; Regex = '(?i)[A-Z]:[\\/]+a[\\/]+Compare[\\/]+Compare' })
+    $patterns.Add(@{ Name = 'local-source-path'; Regex = '(?i)[A-Z]:[\\/]+(?:software|users|src|work|dev|repo|projects)[\\/][A-Za-z0-9_-][A-Za-z0-9_.\-\\/]{1,80}' })
+    $patterns.Add(@{ Name = 'absolute-pdb-path'; Regex = '(?i)[A-Z]:[\\/][^\x00\r\n"<>|]{1,200}\.pdb' })
 
     foreach ($encPair in @(
         @{ Enc = 'ASCII'; Text = $asciiText },

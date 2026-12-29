@@ -103,6 +103,7 @@ int wmain(int argc, wchar_t* argv[])
     const std::wstring regSubKey =
         std::wstring(L"Software\\LiHao\\Compare\\ShellExtUnitTests\\") + guidBuf;
     SetEnvironmentVariableW(shell_ext::kStateSubKeyOverrideEnv, regSubKey.c_str());
+    SetEnvironmentVariableW(L"BFC_FORCE_LANGUAGE", L"zh_CN");
 
     const auto tempRoot =
         std::filesystem::temp_directory_path() / (std::wstring(L"CompareShellExtTest_") + guidBuf);

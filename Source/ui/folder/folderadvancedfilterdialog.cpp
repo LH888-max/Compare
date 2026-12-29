@@ -101,6 +101,7 @@ FolderAdvancedFilterDialog::FolderAdvancedFilterDialog(const FolderAdvancedFilte
     setObjectName(QStringLiteral("folderAdvancedFilterDialog"));
     setWindowTitle(i18n::tr("高级文件夹过滤"));
     PreferencesBus::bindHelpShortcut(this, QStringLiteral("cookbook_filters"), QStringLiteral("advanced_filter"));
+    setWindowModality(Qt::WindowModal);
     resize(500, 470);
 
     auto* lay = new QVBoxLayout(this);

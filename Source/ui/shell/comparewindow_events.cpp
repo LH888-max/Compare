@@ -216,8 +216,51 @@ void CompareWindow::updateTabSpinners()
     }
 }
 
+namespace {
+
+bool confirmDirtySessionsBeforeClose(QWidget* parent, TabSessionStore* store)
+{
+    if (!store) return true;
+    int dirtyCount = 0;
+    bool hasUnsavedEdits = false;
+    store->dirtySummary(&dirtyCount, &hasUnsavedEdits, nullptr);
+    if (hasUnsavedEdits) {
+        QMessageBox box(QMessageBox::Question, i18n::tr("关闭未保存会话"),
+                        i18n::tr("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？").arg(qMax(1, dirtyCount)),
+                        QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, parent);
+        box.setDefaultButton(QMessageBox::No);
+        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(i18n::tr("保存并关闭"));
+        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(i18n::tr("放弃并关闭"));
+        if (auto* btn = box.button(QMessageBox::No)) btn->setText(i18n::tr("取消"));
+        const int chosen = box.exec();
+        if (chosen == QMessageBox::No) return false;
+        if (chosen == QMessageBox::Save) {
+            bool allSaved = true;
+            for (const auto& s : store->sessions()) {
+                if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->saveUnsavedChanges()) allSaved = false;
+            }
+            if (!allSaved) return false;
+        }
+    } else if (dirtyCount > 0
+               && QMessageBox::question(parent, i18n::tr("关闭未保存会话"),
+                                        i18n::tr("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？").arg(dirtyCount),
+                                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
 void CompareWindow::closeEvent(QCloseEvent* event)
 {
+    if (losslessRestarting_) {
+        // promptLosslessLanguageRestart() already confirmed dirty sessions, persisted
+        // geometry/auto-session, and wrote the single prepareLosslessRestart() snapshot.
+        closePending_ = false;
+        QMainWindow::closeEvent(event);
+        return;
+    }
     if (store_->hasRunningTask()) {
         if (!closePending_) {
             const auto choice = QMessageBox::question(
@@ -233,30 +276,7 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     }
     closePending_ = false;
     store_->captureState(store_->activeSessionIndex());
-    int dirtyCount = 0;
-    bool hasUnsavedEdits = false;
-    store_->dirtySummary(&dirtyCount, &hasUnsavedEdits, nullptr);
-    if (hasUnsavedEdits) {
-        QMessageBox box(QMessageBox::Question, i18n::tr("关闭未保存会话"),
-                        i18n::tr("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？").arg(qMax(1, dirtyCount)),
-                        QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, this);
-        box.setDefaultButton(QMessageBox::No);
-        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(i18n::tr("保存并关闭"));
-        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(i18n::tr("放弃并关闭"));
-        if (auto* btn = box.button(QMessageBox::No)) btn->setText(i18n::tr("取消"));
-        const int chosen = box.exec();
-        if (chosen == QMessageBox::No) { event->ignore(); return; }
-        if (chosen == QMessageBox::Save) {
-            bool allSaved = true;
-            for (const auto& s : store_->sessions()) {
-                if (s.contract && s.contract->hasUnsavedChanges() && !s.contract->saveUnsavedChanges()) allSaved = false;
-            }
-            if (!allSaved) { event->ignore(); return; }
-        }
-    } else if (dirtyCount > 0
-               && QMessageBox::question(this, i18n::tr("关闭未保存会话"),
-                                        i18n::tr("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？").arg(dirtyCount),
-                                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+    if (!confirmDirtySessionsBeforeClose(this, store_)) {
         event->ignore();
         return;
     }
@@ -264,11 +284,7 @@ void CompareWindow::closeEvent(QCloseEvent* event)
         settingsstore::writeMainWindowGeometry(saveGeometry());
     }
     if (recovery_) {
-        if (losslessRestarting_) {
-            recovery_->prepareLosslessRestart();
-        } else {
-            recovery_->markCleanExit();
-        }
+        recovery_->markCleanExit();
     }
     store_->saveAutoSession(workflowStack_);
     QMainWindow::closeEvent(event);
@@ -444,6 +460,11 @@ void CompareWindow::promptLosslessLanguageRestart()
         showStatus(i18n::tr("界面语言已保存，将在下次启动时生效。"), 8000);
         return;
     }
+    if (store_->hasRunningTask()) {
+        QMessageBox::information(this, i18n::tr("比较仍在进行"),
+                                 i18n::tr("界面语言已保存，下次重启后生效。"));
+        return;
+    }
     const QMessageBox::StandardButton choice = QMessageBox::question(
         this,
         i18n::tr("切换界面语言"),
@@ -455,17 +476,35 @@ void CompareWindow::promptLosslessLanguageRestart()
         return;
     }
     store_->captureState(store_->activeSessionIndex());
-    losslessRestarting_ = true;
+    // Confirm/save dirty sessions BEFORE writing auto-restore state or launching the replacement process.
+    if (!confirmDirtySessionsBeforeClose(this, store_)) {
+        showStatus(i18n::tr("界面语言已保存，下次重启后生效。"), 8000);
+        return;
+    }
+    settingsstore::writeMainWindowGeometry(saveGeometry());
+    store_->saveAutoSession(workflowStack_);
     if (recovery_) {
         recovery_->prepareLosslessRestart();
     }
     const QString exePath = QCoreApplication::applicationFilePath();
     if (!QProcess::startDetached(exePath, QStringList{QStringLiteral("--new-window")})) {
-        losslessRestarting_ = false;
         settingsstore::writeAutoRestoreOnce(false);
         QMessageBox::warning(this, i18n::tr("切换界面语言"),
                              i18n::tr("未能自动重启程序，请手动关闭并重新启动 Compare。"));
         return;
+    }
+    losslessRestarting_ = true;
+    for (QWidget* top : QApplication::topLevelWidgets()) {
+        if (auto* otherWin = qobject_cast<CompareWindow*>(top); otherWin && otherWin != this) {
+            if (otherWin->store_ && !otherWin->store_->hasRunningTask()) {
+                int otherDirty = 0;
+                otherWin->store_->dirtySummary(&otherDirty, nullptr, nullptr);
+                if (otherDirty == 0) {
+                    otherWin->losslessRestarting_ = true;
+                    otherWin->close();
+                }
+            }
+        }
     }
     close();
 }

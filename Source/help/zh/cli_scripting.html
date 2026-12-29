@@ -20,14 +20,14 @@
 <tr><th width="28%">命令行模式开关</th><th width="72%">功能说明与常用参数</th></tr>
 <tr><td><code>--auto-compare &lt;左&gt; &lt;右&gt;</code></td><td>自动识别输入类型（文件夹、文本、表格、二进制、图像、归档、程序、媒体、注册表）并执行无界面比对。</td></tr>
 <tr><td><code>--folder-compare &lt;左&gt; &lt;右&gt;</code></td><td>目录比对。支持 <code>--size-only</code>、<code>--compare-modified-time</code>、<code>--modified-time-tolerance-seconds</code>、<code>--compare-rules</code>、<code>--compare-versions</code>、<code>--compare-attributes</code>、<code>--compare-symlinks</code>、<code>--include</code> / <code>--exclude</code> 及大小/日期/属性过滤器。</td></tr>
-<tr><td><code>--folder-sync &lt;左&gt; &lt;右&gt;</code></td><td>无界面文件夹同步。支持 <code>--sync-mode</code>（如 <code>update-right</code>、<code>mirror-right</code>、<code>update-both</code>）、<code>--detect-renames</code>、<code>--skip-conflicts</code>、<code>--sync-state</code> 与 <code>--dry-run</code> 预演。</td></tr>
+<tr><td><code>--folder-sync &lt;左&gt; &lt;右&gt;</code></td><td>无界面文件夹同步。支持 <code>--sync-mode</code>（如 <code>update-ltr</code>、<code>update-rtl</code>、<code>mirror-ltr</code>、<code>mirror-rtl</code>、<code>update-both</code>）、<code>--detect-renames</code>、<code>--skip-conflicts</code>、<code>--sync-state</code> 与 <code>--dry-run</code> 预演。</td></tr>
 <tr><td><code>--folder-merge &lt;左&gt; &lt;右&gt; &lt;基准&gt;</code></td><td>无界面三方文件夹合并。支持 <code>--merge-output &lt;目录&gt;</code>、<code>--conflict-policy</code> 与 <code>--dry-run</code>。</td></tr>
 <tr><td><code>--text-compare &lt;左&gt; &lt;右&gt;</code></td><td>文本比对。支持编码/换行、忽略大小写/空白/注释及 <code>--structured auto|json|yaml|toml|xml|ini</code> 语义比对。</td></tr>
 <tr><td><code>--text-merge &lt;基准&gt; &lt;左&gt; &lt;右&gt;</code></td><td>无界面三方文本合并。配合 <code>--merge-output &lt;输出文件&gt;</code> 写出结果；支持 <code>--structured auto|json|yaml|toml|xml|ini</code> 树级结构化自动合并。</td></tr>
 <tr><td><code>--table-compare &lt;左&gt; &lt;右&gt;</code></td><td>跨格式表格比对（CSV/TSV/JSONL/Excel/SQLite/HTML），支持工作表选择、合并单元格模式与公式模式选项。</td></tr>
 <tr><td><code>--binary-compare &lt;左&gt; &lt;右&gt;</code></td><td>流式逐字节二进制比对，恒定低内存支持百 GB 级超大文件。</td></tr>
 <tr><td><code>--image-compare &lt;左&gt; &lt;右&gt;</code></td><td>像素级图像比对，支持 <code>--image-tolerance</code>、<code>--image-channel</code>、<code>--image-perceptual</code>、<code>--ignore-alpha</code> 及 <code>--difference-image &lt;路径&gt;</code> 输出差异图。</td></tr>
-<tr><td><code>--archive-compare &lt;左&gt; &lt;右&gt;</code></td><td>压缩包跨格式比对，支持 <code>--archive-password</code> / <code>--archive-left-password</code> / <code>--archive-right-password</code> 加密包口令与 <code>--archive-timestamp</code>。</td></tr>
+<tr><td><code>--archive-compare &lt;左&gt; &lt;右&gt;</code></td><td>压缩包跨格式比对，支持 <code>--archive-password</code> / <code>--archive-left-password</code> / <code>--archive-right-password</code> 加密包口令与 <code>--compare-archive-timestamps</code>。</td></tr>
 <tr><td><code>--executable-compare &lt;左&gt; &lt;右&gt;</code></td><td>PE 可执行文件（EXE/DLL）头部、版本资源、导入/导出表与离线证书比对。</td></tr>
 <tr><td><code>--media-compare &lt;左&gt; &lt;右&gt;</code></td><td>音视频文件元数据标签与内嵌封面比对。</td></tr>
 <tr><td><code>--registry-compare &lt;左&gt; &lt;右&gt;</code></td><td><code>.reg</code> 文件与只读注册表快照差异比对。</td></tr>
@@ -95,13 +95,13 @@ filter "*.cpp;*.h;-build/;-*.obj"
 load "%LEFT%" "%RIGHT%"
 
 # 将左侧新增与较新文件更新至右侧，自动检测重命名并输出同步报告
-sync update-right detect-renames report:"sync.html"
+sync update-ltr detect-renames report:"sync.html"
 
 # 额外导出仅含差异项的目录对比报告
 folder-report layout:html only-diffs output-to:"diff.html"
 
-# 可按需追加专项报告或独立比对指令：
-# folder-merge "%LEFT%" "%RIGHT%" "%BASE%" output:"D:\Merged" conflict:keep-both report:"merge.html"
+# 可按需追加专项报告或独立比对指令（conflict 支持 fail|left|right|base|skip）：
+# folder-merge "%LEFT%" "%RIGHT%" "%BASE%" output:"D:\Merged" conflict:fail report:"merge.html"
 # text-report layout:html output-to:"config_diff.html" "D:\v1\app.json" "D:\v2\app.json"
 # table-report layout:html output-to:"table_diff.html" "D:\v1\data.csv" "D:\v2\data.csv"
 # hex-report layout:html output-to:"bin_diff.html" "D:\v1\app.bin" "D:\v2\app.bin"

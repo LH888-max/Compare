@@ -20,14 +20,14 @@
 <tr><th width="30%">CLI Mode Switch</th><th width="70%">Description &amp; Common Options</th></tr>
 <tr><td><code>--auto-compare &lt;left&gt; &lt;right&gt;</code></td><td>Automatically detects input type (folder, text, table, binary, image, archive, executable, media, or registry) and runs the matching headless comparison.</td></tr>
 <tr><td><code>--folder-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares directory trees. Supports <code>--size-only</code>, <code>--compare-modified-time</code>, <code>--modified-time-tolerance-seconds</code>, <code>--compare-rules</code>, <code>--compare-versions</code>, <code>--compare-attributes</code>, <code>--compare-symlinks</code>, <code>--include</code> / <code>--exclude</code>, and size/date/attribute filters.</td></tr>
-<tr><td><code>--folder-sync &lt;left&gt; &lt;right&gt;</code></td><td>Runs headless folder synchronization. Supports <code>--sync-mode</code> (<code>update-right</code>, <code>mirror-right</code>, <code>update-both</code>), <code>--detect-renames</code>, <code>--skip-conflicts</code>, <code>--sync-state</code>, and <code>--dry-run</code>.</td></tr>
+<tr><td><code>--folder-sync &lt;left&gt; &lt;right&gt;</code></td><td>Runs headless folder synchronization. Supports <code>--sync-mode</code> (<code>update-ltr</code>, <code>update-rtl</code>, <code>mirror-ltr</code>, <code>mirror-rtl</code>, <code>update-both</code>), <code>--detect-renames</code>, <code>--skip-conflicts</code>, <code>--sync-state</code>, and <code>--dry-run</code>.</td></tr>
 <tr><td><code>--folder-merge &lt;left&gt; &lt;right&gt; &lt;base&gt;</code></td><td>Runs headless 3-way folder merge with <code>--merge-output &lt;dir&gt;</code>, <code>--conflict-policy</code>, and <code>--dry-run</code>.</td></tr>
 <tr><td><code>--text-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares text files with encoding/EOL awareness, ignore switches, and optional <code>--structured auto|json|yaml|toml|xml|ini</code> semantic diffing.</td></tr>
 <tr><td><code>--text-merge &lt;base&gt; &lt;left&gt; &lt;right&gt;</code></td><td>Runs headless 3-way text merge writing output to <code>--merge-output &lt;file&gt;</code>; supports <code>--structured auto|json|yaml|toml|xml|ini</code> tree-level semantic merging.</td></tr>
 <tr><td><code>--table-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares tables across CSV, TSV, JSONL, Excel, SQLite, and HTML with sheet, merged-cell, and formula mode controls.</td></tr>
 <tr><td><code>--binary-compare &lt;left&gt; &lt;right&gt;</code></td><td>Streaming byte-for-byte binary comparison with constant low memory usage up to 100 GB+ files.</td></tr>
 <tr><td><code>--image-compare &lt;left&gt; &lt;right&gt;</code></td><td>Pixel-accurate image comparison with <code>--image-tolerance</code>, <code>--image-channel</code>, <code>--image-perceptual</code>, <code>--ignore-alpha</code>, and <code>--difference-image &lt;path&gt;</code>.</td></tr>
-<tr><td><code>--archive-compare &lt;left&gt; &lt;right&gt;</code></td><td>Cross-format archive comparison with <code>--archive-password</code> / <code>--archive-left-password</code> / <code>--archive-right-password</code> and <code>--archive-timestamp</code>.</td></tr>
+<tr><td><code>--archive-compare &lt;left&gt; &lt;right&gt;</code></td><td>Cross-format archive comparison with <code>--archive-password</code> / <code>--archive-left-password</code> / <code>--archive-right-password</code> and <code>--compare-archive-timestamps</code>.</td></tr>
 <tr><td><code>--executable-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares PE executable (EXE/DLL) headers, version resources, import/export tables, and offline signature certificates.</td></tr>
 <tr><td><code>--media-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares audio/media metadata tags and embedded album artwork.</td></tr>
 <tr><td><code>--registry-compare &lt;left&gt; &lt;right&gt;</code></td><td>Compares <code>.reg</code> export files and read-only Windows registry snapshots.</td></tr>
@@ -95,13 +95,13 @@ filter "*.cpp;*.h;-build/;-*.obj"
 load "%LEFT%" "%RIGHT%"
 
 # Update right folder with newer/added files, detect renames, and emit sync report
-sync update-right detect-renames report:"sync.html"
+sync update-ltr detect-renames report:"sync.html"
 
 # Export an HTML folder report containing differences only
 folder-report layout:html only-diffs output-to:"diff.html"
 
-# Additional workflow commands available in scripts:
-# folder-merge "%LEFT%" "%RIGHT%" "%BASE%" output:"D:\Merged" conflict:keep-both report:"merge.html"
+# Additional workflow commands available in scripts (conflict policy: fail|left|right|base|skip):
+# folder-merge "%LEFT%" "%RIGHT%" "%BASE%" output:"D:\Merged" conflict:fail report:"merge.html"
 # text-report layout:html output-to:"config_diff.html" "D:\v1\app.json" "D:\v2\app.json"
 # table-report layout:html output-to:"table_diff.html" "D:\v1\data.csv" "D:\v2\data.csv"
 # hex-report layout:html output-to:"bin_diff.html" "D:\v1\app.bin" "D:\v2\app.bin"

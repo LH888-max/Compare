@@ -1705,6 +1705,7 @@ target_link_libraries(test_sqlite_table_adapter PRIVATE bfc_sqlite)
 
 # T1 Application / CLI tests (verified zero Widgets/QML linkage)
 add_bfc_test(tests/t1_core/commandline_tests test_commandline commandline bfc_application)
+add_dependencies(test_commandline Compare CompareCli)
 add_bfc_test(tests/t1_core/cli_process_tests test_cli_process cli_process bfc_application)
 add_bfc_test(tests/t1_core/script_engine_tests test_scriptengine scriptengine bfc_application)
 add_dependencies(test_scriptengine Compare)

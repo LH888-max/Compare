@@ -158,14 +158,14 @@ compare left.py right.py
 compare dir_v1 dir_v2
 
 # Headless CLI diff (exit codes: 0 = identical, 1 = differences, 2 = error, 3 = canceled)
-compare --text-compare a.cpp b.cpp --report-html diff.html
-compare --folder-compare dir_a dir_b --compare-rules --report-json result.json
+compare --text-compare a.cpp b.cpp --report diff.html
+compare --folder-compare dir_a dir_b --compare-rules --report result.json
 
 # Batch automation script
 compare @sync_script.txt
 
 # 3-way merge (blocks until saved & closed)
-compare --merge --wait left.py right.py base.py --merge-output merged.py
+compare --merge --wait left.py right.py base.py merged.py
 ```
 
 ### Git `difftool` & `mergetool`
@@ -179,7 +179,7 @@ Configure in one click from **Settings → Tool Integration**, or add to `~/.git
 [merge]
     tool = compare
 [mergetool "compare"]
-    cmd = "\"Compare.com\" --merge --wait \"$LOCAL\" \"$REMOTE\" \"$BASE\" --merge-output \"$MERGED\""
+    cmd = "\"Compare.com\" --merge --wait \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\""
     trustExitCode = true
 ```
 

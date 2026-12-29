@@ -47,6 +47,7 @@ FolderTouchDialog::FolderTouchDialog(int selectedCount, QWidget* parent)
     setObjectName(QStringLiteral("folderTouchDialog"));
     setWindowTitle(i18n::tr("修改时间戳与属性"));
     PreferencesBus::bindHelpShortcut(this, QStringLiteral("folder_compare"), QStringLiteral("file_ops"));
+    setWindowModality(Qt::WindowModal);
     resize(460, 380);
 
     auto* lay = new QVBoxLayout(this);

@@ -411,6 +411,11 @@ HelpDialog* HelpDialog::openTopic(const QString& topicId, const QString& anchor,
         globalHelpInstance() = dialog;
         if (!anchor.isEmpty()) {
             dialog->navigateToTopic(topicId, anchor, false);
+            if (!dialog->history_.isEmpty()
+                && dialog->historyIndex_ >= 0
+                && dialog->historyIndex_ < dialog->history_.size()) {
+                dialog->history_[dialog->historyIndex_].anchor = anchor;
+            }
         }
     } else {
         if (dialog->searchEdit_ && !dialog->searchEdit_->text().isEmpty()) {

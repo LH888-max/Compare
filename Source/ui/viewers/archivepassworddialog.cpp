@@ -20,7 +20,7 @@ ArchivePasswordDialog::ArchivePasswordDialog(const QString& archivePath,
     setObjectName(QStringLiteral("archivePasswordDialog"));
     setWindowTitle(i18n::tr("输入压缩包密码"));
     PreferencesBus::bindHelpShortcut(this, QStringLiteral("special_viewers"), QStringLiteral("archive"));
-    setModal(true);
+    setWindowModality(Qt::WindowModal);
     setMinimumWidth(420);
 
     auto* root = new QVBoxLayout(this);

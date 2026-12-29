@@ -93,6 +93,30 @@ bool isEnglishUiPreferred()
             return r == 1;
         }
     }
+    // Check sibling portable Compare.ini when portable.flag / Compare.ini exists next to Compare.com.
+    wchar_t modBuf[MAX_PATH] = {};
+    const DWORD modLen = GetModuleFileNameW(nullptr, modBuf, static_cast<DWORD>(std::size(modBuf)));
+    if (modLen > 0 && modLen < std::size(modBuf)) {
+        std::wstring dir(modBuf, modLen);
+        const size_t sep = dir.find_last_of(L"\\/");
+        if (sep != std::wstring::npos) {
+            dir.resize(sep + 1);
+            const std::wstring flagPath = dir + L"portable.flag";
+            const std::wstring iniPath = dir + L"Compare.ini";
+            if (GetFileAttributesW(flagPath.c_str()) != INVALID_FILE_ATTRIBUTES
+                || GetFileAttributesW(iniPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                wchar_t iniBuf[64] = {};
+                const DWORD iniLen = GetPrivateProfileStringW(
+                    L"app", L"language", L"", iniBuf, static_cast<DWORD>(std::size(iniBuf)), iniPath.c_str());
+                if (iniLen > 0 && iniLen < std::size(iniBuf)) {
+                    const int r = parsePref(std::wstring(iniBuf, iniLen));
+                    if (r >= 0) {
+                        return r == 1;
+                    }
+                }
+            }
+        }
+    }
     winraii::ScopedRegKey key;
     if (winraii::ScopedRegKey::open(
             HKEY_CURRENT_USER, L"Software\\LiHao\\Compare\\app", KEY_QUERY_VALUE, &key)
@@ -276,6 +300,7 @@ LaunchMode classifyArgs(int argc, wchar_t* argv[])
     bool isExplorerShell = false;
     bool isCli = false;
     bool isGuiWait = false;
+    bool hasSvnLabel = false;
 
     for (int i = 1; i < argc; ++i) {
         const wchar_t* arg = argv[i];
@@ -286,6 +311,9 @@ LaunchMode classifyArgs(int argc, wchar_t* argv[])
         }
         if (argEquals(arg, L"--merge") || argEquals(arg, L"--wait")) {
             isGuiWait = true;
+        }
+        if (argEquals(arg, L"-L")) {
+            hasSvnLabel = true;
         }
         if (argEquals(arg, L"--binary-compare")
             || argEquals(arg, L"--text-compare")
@@ -318,7 +346,9 @@ LaunchMode classifyArgs(int argc, wchar_t* argv[])
     if (!isExplorerShell && isCli) {
         return LaunchMode::CliSync;
     }
-    if (isGuiWait) {
+    const bool isFiveArgMergeTool = !isExplorerShell && argc == 6 && argv[1][0] != L'-';
+    const bool isSvnDiff = !isExplorerShell && argc >= 7 && hasSvnLabel;
+    if (isGuiWait || isFiveArgMergeTool || isSvnDiff) {
         return LaunchMode::GuiBlocking;
     }
     return LaunchMode::GuiDetached;

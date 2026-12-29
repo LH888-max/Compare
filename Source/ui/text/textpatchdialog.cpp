@@ -61,6 +61,7 @@ TextPatchDialog::TextPatchDialog(Mode mode,
                       ? QStringLiteral("textExportPatchDialog")
                       : QStringLiteral("textApplyPatchDialog"));
     PreferencesBus::bindHelpShortcut(this, QStringLiteral("text_compare"), QStringLiteral("patch"));
+    setWindowModality(Qt::WindowModal);
     resize(820, 560);
     if (mode_ == Mode::ExportPatch) {
         setWindowTitle(i18n::tr("导出差异补丁 (.patch)"));
