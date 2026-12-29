@@ -65,6 +65,8 @@ MergeCodeEdit::MergeCodeEdit(QWidget* parent)
       gutter_(new MergeLineGutter(this))
 {
     gutter_->setObjectName(QStringLiteral("mergeLineNumberArea"));
+    setMouseTracking(true);
+    if (viewport()) viewport()->setMouseTracking(true);
     connect(this, &QPlainTextEdit::blockCountChanged, this, [this](int) {
         updateGutterWidth();
     });
@@ -124,6 +126,211 @@ int MergeCodeEdit::sectionIndexAtBlock(int blockNumber) const
     if (blockNumber < 0 || blockNumber >= outputMetas_.size()) return -1;
     const OutputLineMeta& meta = outputMetas_.at(blockNumber);
     return meta.clickable ? meta.sectionIndex : -1;
+}
+
+int MergeCodeEdit::trackedSectionIndexAtBlock(int blockNumber) const
+{
+    if (blockNumber < 0 || blockNumber >= outputMetas_.size()) return -1;
+    return outputMetas_.at(blockNumber).sectionIndex;
+}
+
+MergeLineTag MergeCodeEdit::outputTagAtBlock(int blockNumber) const
+{
+    if (blockNumber < 0 || blockNumber >= outputMetas_.size()) return MergeLineTag::Normal;
+    return outputMetas_.at(blockNumber).tag;
+}
+
+void MergeCodeEdit::setProvenanceHighlight(int startLine0, int endLine0, int role)
+{
+    const int normalizedEnd = qMax(startLine0, endLine0);
+    if (provenanceStartLine_ == startLine0 && provenanceEndLine_ == normalizedEnd
+        && provenanceRole_ == role) {
+        return;
+    }
+    provenanceStartLine_ = startLine0;
+    provenanceEndLine_ = normalizedEnd;
+    provenanceRole_ = role;
+    setProperty("provenanceStartLine", provenanceStartLine_);
+    setProperty("provenanceEndLine", provenanceEndLine_);
+    setProperty("provenanceRole", provenanceRole_);
+    refreshViewportHighlights();
+    gutter_->update();
+}
+
+void MergeCodeEdit::clearProvenanceHighlight()
+{
+    if (provenanceStartLine_ < 0 && provenanceEndLine_ < 0 && provenanceRole_ < 0) return;
+    provenanceStartLine_ = -1;
+    provenanceEndLine_ = -1;
+    provenanceRole_ = -1;
+    setProperty("provenanceStartLine", -1);
+    setProperty("provenanceEndLine", -1);
+    setProperty("provenanceRole", -1);
+    refreshViewportHighlights();
+    gutter_->update();
+}
+
+int MergeCodeEdit::provenanceStartLine() const { return provenanceStartLine_; }
+int MergeCodeEdit::provenanceEndLine() const { return provenanceEndLine_; }
+int MergeCodeEdit::provenanceRole() const { return provenanceRole_; }
+
+bool MergeCodeEdit::visibleBlockRange(int* firstOut, int* lastOut) const
+{
+    QTextBlock b = firstVisibleBlock();
+    if (!b.isValid()) return false;
+    const int first = b.blockNumber();
+    int last = first;
+    const int vpH = viewport() ? viewport()->height() : height();
+    qreal top = blockBoundingGeometry(b).translated(contentOffset()).top();
+    while (b.isValid() && top <= vpH) {
+        if (b.isVisible()) last = b.blockNumber();
+        top += blockBoundingRect(b).height();
+        b = b.next();
+    }
+    if (firstOut) *firstOut = first;
+    if (lastOut) *lastOut = last;
+    return true;
+}
+
+bool MergeCodeEdit::blockVerticalSpan(int firstBlock, int lastBlock,
+                                      int* topY, int* bottomY,
+                                      bool* hasValidBlock) const
+{
+    if (hasValidBlock) *hasValidBlock = false;
+    if (firstBlock < 0 || lastBlock < firstBlock) return false;
+    const int count = document()->blockCount();
+    if (count <= 0) return false;
+    const int clampedFirst = qBound(0, firstBlock, count - 1);
+    const int clampedLast = qBound(clampedFirst, lastBlock, count - 1);
+    const QTextBlock bFirst = document()->findBlockByNumber(clampedFirst);
+    const QTextBlock bLast = document()->findBlockByNumber(clampedLast);
+    if (!bFirst.isValid() || !bLast.isValid()) return false;
+    if (hasValidBlock) *hasValidBlock = true;
+    const QPointF off = contentOffset();
+    const qreal top = blockBoundingGeometry(bFirst).translated(off).top();
+    const qreal bot = blockBoundingGeometry(bLast).translated(off).bottom();
+    const int vpH = viewport() ? viewport()->height() : height();
+    if (topY) *topY = qRound(top);
+    if (bottomY) *bottomY = qRound(bot);
+    return bot >= 0.0 && top <= static_cast<qreal>(vpH);
+}
+
+QVector<MergeCodeEdit::InlinePillSpec> MergeCodeEdit::inlineConflictPillsForBlock(
+    const QTextBlock& block, int topY, int lineH) const
+{
+    QVector<InlinePillSpec> pills;
+    if (!sourceBarEnabled_ || !block.isValid() || !viewport()) return pills;
+    const int blk = block.blockNumber();
+    if (blk < 0 || blk >= outputMetas_.size()) return pills;
+    const OutputLineMeta& meta = outputMetas_.at(blk);
+    if (!meta.clickable || !meta.sectionFirstLine || meta.tag != MergeLineTag::Conflict) return pills;
+
+    struct PillDef { int code; QString text; };
+    QVector<PillDef> defs;
+    defs.append({1, i18n::tr("左")});
+    if (hasBaseSource_) defs.append({0, i18n::tr("基准")});
+    defs.append({2, i18n::tr("右")});
+    defs.append({3, i18n::tr("左+右")});
+    defs.append({4, i18n::tr("右+左")});
+
+    QFont pillFont = font();
+    pillFont.setPointSizeF(qMax<qreal>(7.5, pillFont.pointSizeF() - 1.5));
+    pillFont.setWeight(QFont::Medium);
+    const QFontMetrics fm(pillFont);
+    const int pillH = qBound(14, lineH - 2, 18);
+    const int pillY = topY + qMax(0, (lineH - pillH) / 2);
+    const int gap = 4;
+    int totalW = 0;
+    QVector<int> widths;
+    widths.reserve(defs.size());
+    for (const auto& d : defs) {
+        const int w = fm.horizontalAdvance(d.text) + 12;
+        widths.append(w);
+        totalW += w;
+    }
+    totalW += gap * qMax(0, defs.size() - 1);
+
+    const int textEndX = qRound(contentOffset().x()) + fontMetrics().horizontalAdvance(block.text()) + 14;
+    const int vpW = viewport()->width();
+    int x = qMax(textEndX, vpW - totalW - 8);
+    if (x + totalW > vpW - 4 && vpW - totalW - 4 >= 8) {
+        x = vpW - totalW - 4;
+    }
+    pills.reserve(defs.size());
+    for (int i = 0; i < defs.size(); ++i) {
+        pills.append(InlinePillSpec{defs.at(i).code, defs.at(i).text, QRect(x, pillY, widths.at(i), pillH)});
+        x += widths.at(i) + gap;
+    }
+    return pills;
+}
+
+bool MergeCodeEdit::hitTestInlineConflictPill(const QPoint& pos, int* blockOut,
+                                              int* choiceOut, QString* tipOut) const
+{
+    if (!sourceBarEnabled_ || !viewport()) return false;
+    QTextBlock b = firstVisibleBlock();
+    const int vpH = viewport()->height();
+    while (b.isValid()) {
+        const QRectF geom = blockBoundingGeometry(b).translated(contentOffset());
+        const int topY = qRound(geom.top());
+        const int lineH = qMax(1, qRound(blockBoundingRect(b).height()));
+        if (topY > vpH) break;
+        if (b.isVisible() && pos.y() >= topY && pos.y() < topY + lineH) {
+            const auto pills = inlineConflictPillsForBlock(b, topY, lineH);
+            for (const auto& pill : pills) {
+                if (pill.rect.contains(pos)) {
+                    if (blockOut) *blockOut = b.blockNumber();
+                    if (choiceOut) *choiceOut = pill.choiceCode;
+                    if (tipOut) {
+                        switch (pill.choiceCode) {
+                        case 0: *tipOut = i18n::tr("就地采纳基准并解决此冲突"); break;
+                        case 1: *tipOut = i18n::tr("就地采纳左侧并解决此冲突"); break;
+                        case 2: *tipOut = i18n::tr("就地采纳右侧并解决此冲突"); break;
+                        case 3: *tipOut = i18n::tr("就地采纳两侧（先左后右）并解决此冲突"); break;
+                        case 4: *tipOut = i18n::tr("就地采纳两侧（先右后左）并解决此冲突"); break;
+                        default: break;
+                        }
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+        b = b.next();
+    }
+    return false;
+}
+
+QRect MergeCodeEdit::inlineConflictPillRect(int blockNumber, int choiceCode) const
+{
+    if (!sourceBarEnabled_ || blockNumber < 0) return QRect();
+    const QTextBlock b = document()->findBlockByNumber(blockNumber);
+    if (!b.isValid() || !b.isVisible()) return QRect();
+    const QRectF geom = blockBoundingGeometry(b).translated(contentOffset());
+    const int topY = qRound(geom.top());
+    const int lineH = qMax(1, qRound(blockBoundingRect(b).height()));
+    const auto pills = inlineConflictPillsForBlock(b, topY, lineH);
+    for (const auto& p : pills) {
+        if (p.choiceCode == choiceCode) return p.rect;
+    }
+    return QRect();
+}
+
+int MergeCodeEdit::visibleInlineConflictPillCount() const
+{
+    if (!sourceBarEnabled_ || !viewport()) return 0;
+    int count = 0;
+    QTextBlock b = firstVisibleBlock();
+    const int vpH = viewport()->height();
+    while (b.isValid()) {
+        const QRectF geom = blockBoundingGeometry(b).translated(contentOffset());
+        const int topY = qRound(geom.top());
+        const int lineH = qMax(1, qRound(blockBoundingRect(b).height()));
+        if (topY > vpH) break;
+        if (b.isVisible()) count += inlineConflictPillsForBlock(b, topY, lineH).size();
+        b = b.next();
+    }
+    return count;
 }
 
 void MergeCodeEdit::setActiveHighlightRange(int startLine0, int endLine0)
@@ -362,6 +569,27 @@ void MergeCodeEdit::refreshViewportHighlights()
         }
     }
 
+    // 2b. Output-to-source provenance reverse highlight (clamped to visible viewport)
+    if (provenanceStartLine_ >= 0) {
+        const QColor provAccent = (provenanceRole_ == 0) ? activeTk.accent
+            : (provenanceRole_ == 1 ? activeTk.success
+               : (provenanceRole_ == 2 ? activeTk.warning : activeTk.danger));
+        const QColor provBg = apptheme::blendOver(
+            QColor(provAccent.red(), provAccent.green(), provAccent.blue(), dark ? 64 : 38),
+            activeTk.surface);
+        const int visStart = qMax(provenanceStartLine_, firstVisLine);
+        const int visEnd = qMin(qMax(provenanceStartLine_, provenanceEndLine_), lastVisLine);
+        for (int ln = visStart; ln <= visEnd; ++ln) {
+            const QTextBlock b = doc->findBlockByNumber(ln);
+            if (!b.isValid()) break;
+            QTextEdit::ExtraSelection sel;
+            sel.cursor = QTextCursor(b);
+            sel.format.setProperty(QTextFormat::FullWidthSelection, true);
+            sel.format.setBackground(provBg);
+            selections.append(sel);
+        }
+    }
+
     // 3. Manual anchor lines
     const QColor anchorBg = apptheme::blendOver(
         QColor(activeTk.success.red(), activeTk.success.green(), activeTk.success.blue(), dark ? 48 : 30),
@@ -431,6 +659,13 @@ void MergeCodeEdit::paintGutter(QPaintEvent* event)
     while (block.isValid() && top <= event->rect().bottom()) {
         if (block.isVisible() && bottom >= event->rect().top()) {
             const int h = qMax(1, bottom - top);
+            if (!sourceBarEnabled_ && provenanceStartLine_ >= 0
+                && blockNumber >= provenanceStartLine_ && blockNumber <= provenanceEndLine_) {
+                const QColor provCol = (provenanceRole_ == 0) ? gutterTk.accent
+                    : (provenanceRole_ == 1 ? gutterTk.success
+                       : (provenanceRole_ == 2 ? gutterTk.warning : gutterTk.danger));
+                painter.fillRect(QRect(0, top, 3, h), provCol);
+            }
             painter.setFont(font());
             painter.setPen(resolvedNumColor);
             painter.drawText(0, top, numW - 6, fontMetrics().height(),
@@ -562,6 +797,112 @@ void MergeCodeEdit::handleGutterLeave()
     gutter_->unsetCursor();
 }
 
+void MergeCodeEdit::paintEvent(QPaintEvent* event)
+{
+    QPlainTextEdit::paintEvent(event);
+    if (!sourceBarEnabled_ || !viewport() || !event) return;
+
+    QPainter painter(viewport());
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const bool dark = apptheme::isDarkPalette(this);
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    QFont pillFont = font();
+    pillFont.setPointSizeF(qMax<qreal>(7.5, pillFont.pointSizeF() - 1.5));
+    pillFont.setWeight(QFont::Medium);
+    painter.setFont(pillFont);
+
+    QTextBlock b = firstVisibleBlock();
+    const int vpBottom = event->rect().bottom();
+    while (b.isValid()) {
+        const QRectF geom = blockBoundingGeometry(b).translated(contentOffset());
+        const int topY = qRound(geom.top());
+        const int lineH = qMax(1, qRound(blockBoundingRect(b).height()));
+        if (topY > vpBottom) break;
+        if (b.isVisible() && topY + lineH >= event->rect().top()) {
+            const auto pills = inlineConflictPillsForBlock(b, topY, lineH);
+            const int blkNum = b.blockNumber();
+            for (const auto& pill : pills) {
+                const bool hovered = (blkNum == hoverPillBlock_ && pill.choiceCode == hoverPillChoice_);
+                const QColor bg = hovered ? tk.accentFill : tk.surface;
+                const QColor border = hovered ? tk.accentFill : tk.borderStrong;
+                const QColor fg = hovered ? QColor(Qt::white) : tk.textPrimary;
+                painter.setPen(QPen(border, 1.0));
+                painter.setBrush(bg);
+                painter.drawRoundedRect(QRectF(pill.rect).adjusted(0.5, 0.5, -0.5, -0.5), 4.0, 4.0);
+                painter.setPen(fg);
+                painter.drawText(pill.rect, Qt::AlignCenter, pill.label);
+            }
+        }
+        b = b.next();
+    }
+}
+
+void MergeCodeEdit::mouseMoveEvent(QMouseEvent* event)
+{
+    if (sourceBarEnabled_ && event) {
+        int blk = -1;
+        int choice = -1;
+        QString tip;
+        if (hitTestInlineConflictPill(event->pos(), &blk, &choice, &tip)) {
+            if (blk != hoverPillBlock_ || choice != hoverPillChoice_) {
+                hoverPillBlock_ = blk;
+                hoverPillChoice_ = choice;
+                if (viewport()) viewport()->update();
+            }
+            if (viewport()) {
+                viewport()->setCursor(Qt::PointingHandCursor);
+                viewport()->setToolTip(tip);
+            }
+            event->accept();
+            return;
+        }
+        if (hoverPillBlock_ >= 0 || hoverPillChoice_ >= 0) {
+            hoverPillBlock_ = -1;
+            hoverPillChoice_ = -1;
+            if (viewport()) {
+                viewport()->setCursor(Qt::IBeamCursor);
+                viewport()->setToolTip(QString());
+                viewport()->update();
+            }
+        }
+    }
+    QPlainTextEdit::mouseMoveEvent(event);
+}
+
+void MergeCodeEdit::mousePressEvent(QMouseEvent* event)
+{
+    if (sourceBarEnabled_ && event && event->button() == Qt::LeftButton) {
+        int blk = -1;
+        int choice = -1;
+        if (hitTestInlineConflictPill(event->pos(), &blk, &choice, nullptr)) {
+            hoverPillBlock_ = -1;
+            hoverPillChoice_ = -1;
+            if (viewport()) {
+                viewport()->setCursor(Qt::IBeamCursor);
+                viewport()->update();
+            }
+            emit conflictInlineActionClicked(blk, choice);
+            event->accept();
+            return;
+        }
+    }
+    QPlainTextEdit::mousePressEvent(event);
+}
+
+void MergeCodeEdit::leaveEvent(QEvent* event)
+{
+    if (hoverPillBlock_ >= 0 || hoverPillChoice_ >= 0) {
+        hoverPillBlock_ = -1;
+        hoverPillChoice_ = -1;
+        if (viewport()) {
+            viewport()->setCursor(Qt::IBeamCursor);
+            viewport()->setToolTip(QString());
+            viewport()->update();
+        }
+    }
+    QPlainTextEdit::leaveEvent(event);
+}
+
 void MergeCodeEdit::resizeEvent(QResizeEvent* event)
 {
     QPlainTextEdit::resizeEvent(event);
@@ -592,169 +933,4 @@ void MergeCodeEdit::updateGutterWidth()
         vp.height() > 0 ? vp.top() : cr.top(),
         w,
         vp.height() > 0 ? vp.height() : cr.height()));
-}
-
-#include <QFrame>
-#include <QGridLayout>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QSizePolicy>
-#include <QSplitter>
-#include <QVBoxLayout>
-
-#include "workflowux.h"
-
-namespace textmergewidgets {
-
-QWidget* createPathField(const QString& badge,
-                         const QString& toolTip,
-                         QLineEdit* edit,
-                         QPushButton* button,
-                         QWidget* parent)
-{
-    auto* container = new QFrame(parent);
-    auto* layout = new QHBoxLayout(container);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
-    auto* label = new QLabel(badge, container);
-    label->setToolTip(toolTip);
-    label->setAccessibleName(toolTip);
-    label->setBuddy(edit);
-    label->setProperty("paneHeader", true);
-    workflowux::configurePathField(label, edit, button, toolTip + i18n::tr("路径"));
-    label->setMinimumWidth(32);
-    label->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-    label->setAlignment(Qt::AlignCenter);
-    edit->setMinimumWidth(0);
-    layout->addWidget(label);
-    layout->addWidget(edit, 1);
-    layout->addWidget(button);
-    return container;
-}
-
-QWidget* createSourcePane(const QString& title,
-                          QPlainTextEdit* editor,
-                          QWidget* parent,
-                          QWidget* headerTrailing,
-                          QWidget* headerExtra,
-                          QWidget* trailingWidget)
-{
-    auto* pane = new QFrame(parent);
-    pane->setProperty("surfacePane", true);
-    auto* layout = new QVBoxLayout(pane);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    if (!title.isEmpty() || headerTrailing || headerExtra) {
-        auto* headerRow = new QWidget(pane);
-        auto* headerLayout = new QHBoxLayout(headerRow);
-        headerLayout->setContentsMargins(8, 4, 8, 4);
-        headerLayout->setSpacing(8);
-        if (!title.isEmpty()) {
-            auto* header = new QLabel(title, headerRow);
-            header->setProperty("paneHeader", true);
-            headerLayout->addWidget(header);
-        }
-        if (headerExtra) {
-            headerExtra->setParent(headerRow);
-            headerLayout->addWidget(headerExtra);
-        }
-        headerLayout->addStretch(1);
-        if (headerTrailing) {
-            headerTrailing->setParent(headerRow);
-            headerLayout->addWidget(headerTrailing, 1);
-        }
-        layout->addWidget(headerRow);
-        auto* divider = new QFrame(pane);
-        divider->setProperty("unifiedDivider", true);
-        layout->addWidget(divider);
-    }
-    if (trailingWidget) {
-        auto* bodyRow = new QWidget(pane);
-        auto* bodyLay = new QHBoxLayout(bodyRow);
-        bodyLay->setContentsMargins(0, 0, 0, 0);
-        bodyLay->setSpacing(0);
-        bodyLay->addWidget(editor, 1);
-        trailingWidget->setParent(bodyRow);
-        bodyLay->addWidget(trailingWidget, 0);
-        layout->addWidget(bodyRow, 1);
-    } else {
-        layout->addWidget(editor, 1);
-    }
-    return pane;
-}
-
-void updatePathGridStretch(QGridLayout* pathLayout, QSplitter* sourceSplitter)
-{
-    if (!pathLayout) return;
-    int s0 = 1, s1 = 1, s2 = 1;
-    if (sourceSplitter && sourceSplitter->sizes().size() == 3) {
-        const QList<int> sizes = sourceSplitter->sizes();
-        if (sizes.at(0) > 0 && sizes.at(1) > 0 && sizes.at(2) > 0) {
-            s0 = sizes.at(0);
-            s1 = sizes.at(1);
-            s2 = sizes.at(2);
-        }
-    }
-    pathLayout->setColumnStretch(0, s0);
-    pathLayout->setColumnStretch(1, s1);
-    pathLayout->setColumnStretch(2, s2);
-}
-
-} // namespace textmergewidgets
-
-MergeConflictTableModel::MergeConflictTableModel(QObject* parent)
-    : QAbstractTableModel(parent)
-{
-}
-
-void MergeConflictTableModel::setRows(QVector<MergeConflictTableRow> rows)
-{
-    beginResetModel();
-    rows_ = std::move(rows);
-    endResetModel();
-}
-
-int MergeConflictTableModel::rowCount(const QModelIndex& parent) const
-{
-    return parent.isValid() ? 0 : static_cast<int>(rows_.size());
-}
-
-int MergeConflictTableModel::columnCount(const QModelIndex& parent) const
-{
-    return parent.isValid() ? 0 : 3;
-}
-
-QVariant MergeConflictTableModel::data(const QModelIndex& index, int role) const
-{
-    if (!index.isValid() || role != Qt::DisplayRole) return {};
-    const int row = index.row();
-    if (row < 0 || row >= rows_.size()) return {};
-    const MergeConflictTableRow& item = rows_.at(row);
-    switch (index.column()) {
-    case 0:
-        return QString::number(item.number);
-    case 1:
-        return QStringLiteral("%1-%2").arg(item.baseStartLine).arg(item.baseEndLine);
-    case 2:
-        return i18n::tr("第 %1-%2 行").arg(item.outputStartLine).arg(item.outputEndLine);
-    default:
-        return {};
-    }
-}
-
-QVariant MergeConflictTableModel::headerData(int section, Qt::Orientation orientation, int role) const
-{
-    if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
-    switch (section) {
-    case 0:
-        return i18n::tr("冲突序号");
-    case 1:
-        return i18n::tr("基准行范围");
-    case 2:
-        return i18n::tr("结果行范围");
-    default:
-        return {};
-    }
 }

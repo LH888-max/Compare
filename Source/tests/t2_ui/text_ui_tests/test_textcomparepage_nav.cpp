@@ -529,14 +529,6 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                          && copySectionLeftToRight->toolTip().contains(QString::fromUtf8("就地采纳"))
                          && leftPreview->document()->blockCount()
                              == rightPreview->document()->blockCount()
-                         && leftLineDetail->geometry().width()
-                             == rightLineDetail->geometry().width()
-                         && leftLineDetail->geometry().width()
-                             >= detailArea->contentsRect().width() - 12
-                         && leftLineDetail->geometry().bottom()
-                             < rightLineDetail->geometry().top()
-                         && isInside(*detailArea, leftLineDetail)
-                         && isInside(*detailArea, rightLineDetail)
                          && !position->isVisible()
                          && !detail->isVisible()
                          && leftLineDetail->text().startsWith(QString::fromUtf8("» "))
@@ -553,6 +545,21 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                          && rightRulerFormat->text() != QString::fromUtf8("默认文本")
                          && leftRuler->height() >= 22 && rightRuler->height() >= 22,
                          "text workspace should expose the measured overview, aligned panes, gutter, line numbers, ruler and Beyond Compare style compact line details");
+    QWidget* detailBar = dialog.findChild<QWidget*>(QStringLiteral("textDetailBar"));
+    QPlainTextEdit* detailLeftEdit = dialog.findChild<QPlainTextEdit*>(QStringLiteral("textDetailLeftEdit"));
+    QPlainTextEdit* detailRightEdit = dialog.findChild<QPlainTextEdit*>(QStringLiteral("textDetailRightEdit"));
+    QToolButton* detailAlignBtn = dialog.findChild<QToolButton*>(QStringLiteral("textDetailAlignModeButton"));
+    QToolButton* detailHexBtn = dialog.findChild<QToolButton*>(QStringLiteral("textDetailHexModeButton"));
+    failures += !require(detailBar && detailLeftEdit && detailRightEdit && detailAlignBtn && detailHexBtn
+                         && detailBar->isVisible() && detailLeftEdit->isVisible() && detailRightEdit->isVisible()
+                         && detailLeftEdit->geometry().width() == detailRightEdit->geometry().width()
+                         && detailLeftEdit->mapTo(detailArea, QPoint(0, 0)).y()
+                             < detailRightEdit->mapTo(detailArea, QPoint(0, 0)).y()
+                         && isInside(*detailArea, detailLeftEdit)
+                         && isInside(*detailArea, detailRightEdit)
+                         && detailLeftEdit->toPlainText().contains(QStringLiteral("inserted"))
+                         && detailRightEdit->toPlainText().contains(QString::fromUtf8("<缺失>")),
+                         "interactive TextDetailBar should replace static labels with two stacked selectable aligned rows");
     const auto centeredIn = [](const QWidget* container, const QWidget* child) {
         const int childCenter = child->mapTo(const_cast<QWidget*>(container), QPoint(0, 0)).x()
             + child->width() / 2;
@@ -632,15 +639,20 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     hexDetailsAction->setChecked(true);
     app.processEvents();
     failures += !require(hexDetailsAction->isChecked()
+                         && detailHexBtn && detailHexBtn->isChecked()
+                         && detailLeftEdit && detailLeftEdit->toPlainText().contains(QStringLiteral("69 6E 73 65 72 74 65 64"))
+                         && detailRightEdit && detailRightEdit->toPlainText().contains(QString::fromUtf8("<缺失>"))
                          && leftLineDetail->text().contains(QStringLiteral("69 6E 73 65 72 74 65 64"))
                          && leftLineDetail->text().contains(QStringLiteral("UTF-8"))
                          && rightLineDetail->text().contains(QString::fromUtf8("<缺失>")),
-                         "hex details should show bounded UTF-8 bytes and preserve missing-side semantics");
+                         "hex details should show synchronized UTF-8 hex bytes in TextDetailBar and preserve missing-side semantics");
     hexDetailsAction->setChecked(false);
     app.processEvents();
-    failures += !require(leftLineDetail->text().contains(QStringLiteral("inserted"))
+    failures += !require(detailAlignBtn && detailAlignBtn->isChecked()
+                         && detailLeftEdit && detailLeftEdit->toPlainText().contains(QStringLiteral("inserted"))
+                         && leftLineDetail->text().contains(QStringLiteral("inserted"))
                          && !leftLineDetail->text().contains(QStringLiteral("UTF-8")),
-                         "disabling hex details should restore the current text line");
+                         "disabling hex details should restore the current character-aligned text line");
     hexDetailsAction->setChecked(true);
     alignmentDetailsAction->setChecked(true);
     app.processEvents();

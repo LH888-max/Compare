@@ -115,3 +115,16 @@ bool IMergeWorkflowPage::markWorkflowRelativePathMerged(const QString& relPath,
     Q_UNUSED(savedPath);
     return false;
 }
+
+bool IClipboardWorkflowPage::canCompareSelection() const { return false; }
+bool IClipboardWorkflowPage::triggerCompareSelection() { return false; }
+
+bool IClipboardWorkflowPage::openWorkflowDraftText(const QString& leftText,
+                                                   const QString& rightText,
+                                                   const QString& titleHint)
+{
+    Q_UNUSED(leftText);
+    Q_UNUSED(rightText);
+    Q_UNUSED(titleHint);
+    return false;
+}

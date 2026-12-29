@@ -68,9 +68,21 @@ public:
     void setInlineDiffRanges(const QHash<int, QVector<textcompare::InlineDifferenceRange>>& ranges);
     void setOutputLineMetas(const QVector<OutputLineMeta>& metas);
     int sectionIndexAtBlock(int blockNumber) const;
+    int trackedSectionIndexAtBlock(int blockNumber) const;
+    MergeLineTag outputTagAtBlock(int blockNumber) const;
     void setActiveHighlightRange(int startLine0, int endLine0);
     void setActiveCharRange(int startPos, int endPos);
     void clearActiveHighlight();
+    void setProvenanceHighlight(int startLine0, int endLine0, int role);
+    void clearProvenanceHighlight();
+    int provenanceStartLine() const;
+    int provenanceEndLine() const;
+    int provenanceRole() const;
+    bool visibleBlockRange(int* firstOut, int* lastOut) const;
+    bool blockVerticalSpan(int firstBlock, int lastBlock, int* topY, int* bottomY,
+                           bool* hasValidBlock = nullptr) const;
+    QRect inlineConflictPillRect(int blockNumber, int choiceCode) const;
+    int visibleInlineConflictPillCount() const;
     void setAnchorLines(const QVector<int>& lines0);
     void setSearchHighlight(int startPos, int endPos);
     void clearSearchHighlight();
@@ -93,12 +105,26 @@ signals:
     // column: 0 = Left, 1 = Base, 2 = Right, -1 = Cycle (clicked line number of clickable section)
     void gutterSourceClicked(int blockNumber, int column);
     void gutterContextMenuRequested(int blockNumber, const QPoint& globalPos);
+    // choiceCode: 0 = Base, 1 = Left, 2 = Right, 3 = Both (L+R), 4 = Both (R+L)
+    void conflictInlineActionClicked(int blockNumber, int choiceCode);
 
 protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
 
 private:
+    struct InlinePillSpec {
+        int choiceCode = 1;
+        QString label;
+        QRect rect;
+    };
+
+    QVector<InlinePillSpec> inlineConflictPillsForBlock(const QTextBlock& block, int topY, int lineH) const;
+    bool hitTestInlineConflictPill(const QPoint& pos, int* blockOut, int* choiceOut, QString* tipOut) const;
     void updateGutterWidth();
     QColor diffTintFor(MergeLineTag tag, bool dark) const;
     QColor barColorFor(int col, bool dark) const;
@@ -113,11 +139,16 @@ private:
     int activeEndLine_ = -1;
     int activeCharStart_ = -1;
     int activeCharEnd_ = -1;
+    int provenanceStartLine_ = -1;
+    int provenanceEndLine_ = -1;
+    int provenanceRole_ = -1;
     QVector<int> anchorLines_;
     int searchStartPos_ = -1;
     int searchEndPos_ = -1;
     int hoverBlock_ = -1;
     int hoverCol_ = -2;
+    int hoverPillBlock_ = -1;
+    int hoverPillChoice_ = -1;
 };
 
 #include <functional>

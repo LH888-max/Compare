@@ -1,6 +1,7 @@
 #include "textvisualhighlighter.h"
 #include "textaligncontroller.h"
 #include "textcomparewidgets.h"
+#include "textdetailbar.h"
 #include "textpreviewedit.h"
 #include "textrulepresets.h"
 #include "textsessioncodec.h"
@@ -377,6 +378,9 @@ void TextVisualHighlighter::setLineDetails(int row,
             w_.detailAlignView->clear();
             w_.detailAlignView->setExtraSelections({});
         }
+        if (w_.detailBar) {
+            w_.detailBar->clearDetails();
+        }
         currentInlineDiff_ = textcompare::InlineDifference();
         currentInlineIndex_ = -1;
         updateInlineNavControls(-1, differences, previewLoaded, inlineEditing, running);
@@ -411,7 +415,7 @@ void TextVisualHighlighter::setLineDetails(int row,
     w_.leftLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(i18n::tr("A 行 %1：%2").arg(textsessioncodec::lineText(diff.lineA), showHex ? leftVal : leftText)));
     w_.rightLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(i18n::tr("B 行 %1：%2").arg(textsessioncodec::lineText(diff.lineB), showHex ? rightVal : rightText)));
 
-    if (w_.detailAlignView) {
+    if (w_.detailBar || w_.detailAlignView) {
         const bool movedWithEdit = diff.moved && diff.movedModified && diff.movedPairLine > 0 && previewLoaded;
         QString detailLeft = leftText;
         QString detailRight = rightText;
@@ -434,45 +438,18 @@ void TextVisualHighlighter::setLineDetails(int row,
             : (diff.movedModified
                ? i18n::tr("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
                : i18n::tr("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
-        const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + i18n::tr("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
-        const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + i18n::tr("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
-        w_.detailAlignView->setPlainText(
-            pA + (displayLineA == 0 ? i18n::tr("<缺失>") : dl) + QLatin1Char('\n')
-            + pB + (displayLineB == 0 ? i18n::tr("<缺失>") : dr));
-        QList<QTextEdit::ExtraSelection> sels;
-        if (displayLineA > 0 && displayLineB > 0) {
-            const auto raw = textcompare::compareInlineText(dl, dr, options);
-            const auto inl = diff.minor ? raw : textcompare::filterInlineByUnimportantRules(dl, dr, raw, options.ignorePatterns);
-            const bool dark = apptheme::isAppDarkPalette();
-            const apptheme::Tokens tk = apptheme::tokens(dark);
-            QTextCharFormat redFmt, blueFmt;
-            redFmt.setBackground(apptheme::blendOver(
-                QColor(tk.danger.red(), tk.danger.green(), tk.danger.blue(), dark ? 82 : 48), tk.surface));
-            redFmt.setForeground(tk.dangerText);
-            blueFmt.setBackground(apptheme::blendOver(
-                QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 80 : 42), tk.surface));
-            blueFmt.setForeground(dark ? tk.accentHover : tk.accentFill);
-            const QTextBlock b0 = w_.detailAlignView->document()->findBlockByNumber(0);
-            const QTextBlock b1 = w_.detailAlignView->document()->findBlockByNumber(1);
-            const auto pushRanges = [&](const QTextBlock& blk, int pLen, const auto& ranges, const QTextCharFormat& fmt) {
-                for (int idx = 0; idx < ranges.size(); ++idx) {
-                    const auto& r = ranges.at(idx);
-                    QTextEdit::ExtraSelection s;
-                    s.format = fmt;
-                    if (idx == currentInlineIndex_) {
-                        s.format.setFontUnderline(true);
-                        s.format.setFontWeight(QFont::Bold);
-                    }
-                    s.cursor = QTextCursor(blk);
-                    s.cursor.setPosition(blk.position() + pLen + r.start);
-                    s.cursor.setPosition(blk.position() + pLen + r.start + r.length, QTextCursor::KeepAnchor);
-                    sels.append(s);
-                }
-            };
-            pushRanges(b0, pA.size(), inl.rangesA, redFmt);
-            pushRanges(b1, pB.size(), inl.rangesB, blueFmt);
+        if (w_.detailBar) {
+            w_.detailBar->setMode(showHex ? TextDetailBar::Mode::Utf8Hex : TextDetailBar::Mode::CharAligned);
+            w_.detailBar->setLinePair(displayLineA, displayLineB, detailLeft, detailRight,
+                                      options, diff.minor, currentInlineIndex_, movedTag.trimmed());
         }
-        w_.detailAlignView->setExtraSelections(sels);
+        if (w_.detailAlignView) {
+            const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + i18n::tr("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
+            const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + i18n::tr("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
+            w_.detailAlignView->setPlainText(
+                pA + (displayLineA == 0 ? i18n::tr("<缺失>") : dl) + QLatin1Char('\n')
+                + pB + (displayLineB == 0 ? i18n::tr("<缺失>") : dr));
+        }
     }
 }
 
@@ -504,8 +481,7 @@ void TextVisualHighlighter::updateInlineNavControls(int currentRow,
         w_.inlineDiffPosLabel->setVisible(hasMultiple);
     }
     if (w_.detailArea) {
-        const bool showHeaderControls = hasMultiple || canInlineCopy || hasLeftLine || hasRightLine;
-        w_.detailArea->setFixedHeight(showHeaderControls ? 124 : 108);
+        w_.detailArea->setFixedHeight(96);
     }
 }
 

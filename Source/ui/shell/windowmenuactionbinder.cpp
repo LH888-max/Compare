@@ -684,6 +684,22 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         items.append({QStringLiteral("recompare"), i18n::tr("重新比较当前会话"), i18n::tr("当前页命令"), QStringLiteral("cx recompare refresh"), QStringLiteral("F5"), apptheme::IconId::Reload,
                       [this]() { viewRecompareAction_->trigger(); }});
     }
+    if (curIdx >= 0 && curIdx < store_->count()) {
+        QWidget* activePage = store_->at(curIdx).page;
+        if (auto* clipPage = dynamic_cast<IClipboardWorkflowPage*>(activePage)) {
+            items.append({QStringLiteral("compare_selection"),
+                          i18n::tr("比较选中片段（轻量草稿对比）"),
+                          i18n::tr("当前页命令"),
+                          QStringLiteral("bj xq pd compare selection snippet draft"),
+                          QString(),
+                          apptheme::IconId::TextCompare,
+                          [this, clipPage]() {
+                if (!clipPage->triggerCompareSelection() && callbacks_.showToast) {
+                    callbacks_.showToast(i18n::tr("请先在编辑器中选中一段文本后再比较选区"));
+                }
+            }});
+        }
+    }
     if (onWorkflow) {
         items.append({QStringLiteral("print_preview"), i18n::tr("打印预览当前比较结果"), i18n::tr("打印与导出"), QStringLiteral("dy print preview report"), QStringLiteral("Ctrl+P"), apptheme::IconId::File,
                       [this]() { if (callbacks_.printActivePage) callbacks_.printActivePage(false); }});

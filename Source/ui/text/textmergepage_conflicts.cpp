@@ -131,6 +131,7 @@ void TextMergePage::mergeCompleted(bool clean,
     outputEdit_->clearActiveHighlight();
     outputEdit_->clearSearchHighlight();
     visual_->clearSourceConflictHighlights(*state_, this);
+    visual_->clearProvenanceHighlights(this);
     const QString langPath = !baseEdit_->text().trimmed().isEmpty()
         ? baseEdit_->text().trimmed()
         : (!leftEdit_->text().trimmed().isEmpty() ? leftEdit_->text().trimmed() : rightEdit_->text().trimmed());
@@ -304,6 +305,7 @@ void TextMergePage::selectDifference(int diffOrderIndex)
     outputEdit_->centerCursor();
     outputEdit_->setActiveCharRange(startPos, endPos);
     visual_->scrollSourcesToSection(ts.data);
+    visual_->refreshDiffGutters(diffs.at(diffOrderIndex));
     if (mergeOverview_) mergeOverview_->setSelectedIndex(diffOrderIndex);
     updateConflictControls();
     QString kindLabel = i18n::tr("差异");
@@ -495,6 +497,14 @@ void TextMergePage::selectConflict(int index)
     outputEdit_->centerCursor();
     outputEdit_->setActiveCharRange(startPos, endPos);
     visual_->highlightSourceConflict(*state_, tc.data, this);
+    int conflictSecIdx = -1;
+    for (int i = 0; i < state_->trackedSections().size(); ++i) {
+        if (state_->trackedSections().at(i).data.conflictIndex == activeConfIdx) {
+            conflictSecIdx = i;
+            break;
+        }
+    }
+    visual_->refreshDiffGutters(conflictSecIdx);
     conflictTable_->selectRow(index);
     updateConflictControls();
     outputEdit_->setFocus();

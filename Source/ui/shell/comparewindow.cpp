@@ -617,6 +617,18 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
             merge->startWorkflowTwoWayMerge(l, r);
         }
     };
+    bridge.onOpenDraftTextRequested = [this](const QString& leftText, const QString& rightText, const QString& titleHint) {
+        openSession(workflowid::id(workflowid::kText));
+        QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (auto* clip = dynamic_cast<IClipboardWorkflowPage*>(page)) {
+            clip->openWorkflowDraftText(leftText, rightText, titleHint);
+        }
+        const int idx = store_->activeSessionIndex();
+        if (idx >= 0 && !titleHint.isEmpty()) {
+            (*store_)[idx].title = titleHint;
+            updateSessionTab(idx);
+        }
+    };
     bridge.onOpenThreeWayMergeRequested =
         [this](QWidget* senderPage, const QString& base, const QString& l,
                const QString& r, const QString& out, const QString& rel) {

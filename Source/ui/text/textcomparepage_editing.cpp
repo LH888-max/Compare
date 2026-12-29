@@ -143,6 +143,126 @@ void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
     refreshEncodingLabels(); comparisonAvailable_ = false; previewDocumentsLoaded_ = true; visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
     statusLabel_->setText(i18n::tr("单侧内容预览：%1（另一侧为空）").arg(QFileInfo(path).fileName())); setRunning(false);
 }
+bool TextComparePage::canCompareSelection() const
+{
+    if (isComparisonRunning()) return false;
+    const bool hasL = leftPreview_ && leftPreview_->textCursor().hasSelection();
+    const bool hasR = rightPreview_ && rightPreview_->textCursor().hasSelection();
+    return hasL || hasR;
+}
+
+bool TextComparePage::triggerCompareSelection()
+{
+    if (!canCompareSelection()) {
+        statusLabel_->setText(i18n::tr("请先在左侧或右侧编辑器中选中一段文本。"));
+        return false;
+    }
+    const auto normalizeSel = [](TextPreviewEdit* ed) {
+        if (!ed) return QString();
+        const QTextCursor c = ed->textCursor();
+        if (!c.hasSelection()) return QString();
+        return c.selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+    };
+    const QString leftSel = normalizeSel(leftPreview_);
+    const QString rightSel = normalizeSel(rightPreview_);
+    if (leftSel.isEmpty() && rightSel.isEmpty()) return false;
+    const QString titleHint = i18n::tr("选区草稿对比");
+    if (receivers(SIGNAL(openDraftCompareRequested(QString,QString,QString))) > 0) {
+        emit openDraftCompareRequested(leftSel, rightSel, titleHint);
+    } else {
+        auto* draft = new TextComparePage(QString(), QString(), nullptr);
+        draft->setAttribute(Qt::WA_DeleteOnClose);
+        draft->openWorkflowDraftText(leftSel, rightSel, titleHint);
+        draft->show();
+        draft->raise();
+        draft->activateWindow();
+    }
+    statusLabel_->setText(i18n::tr("已拉起局部选区轻量草稿对比（无需另存临时文件）。"));
+    return true;
+}
+
+bool TextComparePage::openWorkflowDraftText(const QString& leftText,
+                                            const QString& rightText,
+                                            const QString& titleHint)
+{
+    if (isComparisonRunning()) return false;
+    const quint64 bytesL = static_cast<quint64>(leftText.toUtf8().size());
+    const quint64 bytesR = static_cast<quint64>(rightText.toUtf8().size());
+    if (bytesL + bytesR > textsessioncodec::kMaximumPreviewBytes) {
+        statusLabel_->setText(i18n::tr("选区草稿内容合计超过 64 MiB 内存上限。"));
+        return false;
+    }
+    bool truncL = false;
+    bool truncR = false;
+    const QString safeL = textsessioncodec::truncateLongLinesForPreview(leftText, &truncL);
+    const QString safeR = textsessioncodec::truncateLongLinesForPreview(rightText, &truncR);
+
+    exitVirtualView();
+    edit_->clearManualAlignmentState();
+    syncAlign();
+    inlineRecompareTimer_->stop();
+    alignController_->cancelAsyncRecompare();
+    edit_->setApplyingInlineDocument(true);
+
+    textedit::TextDocumentSnapshot snapL;
+    snapL.text = safeL;
+    snapL.lineEnding = "\n";
+    snapL.size = static_cast<qint64>(bytesL);
+    snapL.encoding = textcodec::Encoding::Utf8;
+
+    textedit::TextDocumentSnapshot snapR;
+    snapR.text = safeR;
+    snapR.lineEnding = "\n";
+    snapR.size = static_cast<qint64>(bytesR);
+    snapR.encoding = textcodec::Encoding::Utf8;
+
+    edit_->leftSnapshot() = snapL;
+    edit_->rightSnapshot() = snapR;
+    comparedLeftPath_.clear();
+    comparedRightPath_.clear();
+    setPathText(leftEdit_, {});
+    setPathText(rightEdit_, {});
+    leftPreview_->setEmptySide(false);
+    rightPreview_->setEmptySide(false);
+    leftPreview_->setPlainText(safeL);
+    rightPreview_->setPlainText(safeR);
+    leftPreview_->document()->setModified(false);
+    rightPreview_->document()->setModified(false);
+    if (!edit_->inlineEditing()) {
+        edit_->enterInlineBuffers(this, editButton_, startButton_);
+    }
+    leftMetadataLabel_->setText(safeL.isEmpty() ? i18n::tr("左侧草稿：等待粘贴或输入")
+                                                : textsessioncodec::bufferMetaText(safeL, false));
+    rightMetadataLabel_->setText(safeR.isEmpty() ? i18n::tr("右侧草稿：等待粘贴或输入")
+                                                 : textsessioncodec::bufferMetaText(safeR, false));
+    alignController_->setActive(true);
+    alignController_->syncLinearFromEditors(true);
+    edit_->setApplyingInlineDocument(false);
+
+    visual_->setSyntaxPaths(QString(), QString());
+    visual_->sniffSyntaxFromBuffers(safeL, safeR);
+    refreshEncodingLabels();
+    setProperty("textClipboardMode", true);
+    setProperty("textDraftCompareMode", true);
+    if (!titleHint.isEmpty()) setWindowTitle(titleHint);
+    previewFilter_ = 0;
+    setInlineDirty();
+    setRunning(false);
+    runInlineRecompare(true, true, false);
+
+    if (safeL.isEmpty() && !safeR.isEmpty()) {
+        leftPreview_->setFocus();
+        statusLabel_->setText(i18n::tr("选区草稿对比：右侧已载入选中片段，可在左侧直接粘贴（Ctrl+V）或输入对比内容。"));
+    } else if (!safeL.isEmpty() && safeR.isEmpty()) {
+        rightPreview_->setFocus();
+        statusLabel_->setText(i18n::tr("选区草稿对比：左侧已载入选中片段，可在右侧直接粘贴（Ctrl+V）或输入对比内容。"));
+    } else {
+        leftPreview_->setFocus();
+        statusLabel_->setText(i18n::tr("选区草稿对比完成（纯内存草稿，无需临时文件）。"));
+    }
+    return true;
+}
+
 void TextComparePage::enterClipboardMode()
 {
     if (isComparisonRunning()) return;

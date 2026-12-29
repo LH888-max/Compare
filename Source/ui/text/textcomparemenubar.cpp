@@ -114,6 +114,9 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.compareClip->setObjectName(QStringLiteral("textCompareClipboardAction"));
     a_.compareClip->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+V")));
     a_.compareClip->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    a_.compareSelection = editMenu->addAction(apptheme::icon(apptheme::IconId::TextCompare), i18n::tr("比较选中片段（草稿对比）"));
+    a_.compareSelection->setObjectName(QStringLiteral("textCompareSelectionMenuAction"));
+    a_.compareSelection->setEnabled(false);
     editMenu->addSeparator();
     editMenu->addAction(a_.alignWith);
     editMenu->addAction(a_.isolateLines);
@@ -318,6 +321,9 @@ void TextCompareMenuBar::bindMenuActions(QWidget* owner, const MenuActionCallbac
         a_.redoEdit->setEnabled(canRedo);
         a_.copySelectionToRight->setEnabled(canCopy);
         a_.copySelectionToLeft->setEnabled(canCopy);
+        if (a_.compareSelection) {
+            a_.compareSelection->setEnabled(cb.canCompareSelection && cb.canCompareSelection());
+        }
     });
     connect(a_.copySelectionToRight, &QAction::triggered, owner, [cb]() { cb.copySelection(true); });
     connect(a_.copySelectionToLeft, &QAction::triggered, owner, [cb]() { cb.copySelection(false); });
@@ -325,6 +331,11 @@ void TextCompareMenuBar::bindMenuActions(QWidget* owner, const MenuActionCallbac
     connect(a_.pasteLeft, &QAction::triggered, owner, [cb]() { cb.pasteClipboard(false); });
     connect(a_.pasteRight, &QAction::triggered, owner, [cb]() { cb.pasteClipboard(true); });
     connect(a_.compareClip, &QAction::triggered, owner, cb.compareClipboard);
+    if (a_.compareSelection) {
+        connect(a_.compareSelection, &QAction::triggered, owner, [cb]() {
+            if (cb.compareSelection) cb.compareSelection();
+        });
+    }
     connect(a_.rulePresets, &QAction::triggered, owner, cb.rulePresets);
     connect(a_.prevInlineDiff, &QAction::triggered, owner, [cb]() { cb.stepInlineDiff(-1); });
     connect(a_.nextInlineDiff, &QAction::triggered, owner, [cb]() { cb.stepInlineDiff(1); });

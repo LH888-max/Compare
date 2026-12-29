@@ -118,11 +118,16 @@ public:
                                        quint64 offsetB) = 0;
 };
 
-// Optional ISP capability: pages supporting direct clipboard comparison entry.
+// Optional ISP capability: pages supporting direct clipboard and selection draft comparison.
 class IClipboardWorkflowPage {
 public:
     virtual ~IClipboardWorkflowPage() = default;
     virtual bool enterWorkflowClipboardMode() = 0;
+    virtual bool canCompareSelection() const;
+    virtual bool triggerCompareSelection();
+    virtual bool openWorkflowDraftText(const QString& leftText,
+                                       const QString& rightText,
+                                       const QString& titleHint = QString());
 };
 
 #endif // IWORKFLOWPAGE_H

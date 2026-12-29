@@ -1017,6 +1017,11 @@ private slots:
     {
         perfbudgetstheme::verifyMultiTabThemeSwitchBudget();
     }
+
+    void bezierRibbonGutterBudget()
+    {
+        perfbudgetstheme::verifyBezierRibbonGutterBudget();
+    }
 };
 
 int main(int argc, char** argv)

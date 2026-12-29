@@ -1,4 +1,5 @@
 #include "textcomparewidgets.h"
+#include "textdiffribbon.h"
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
@@ -339,9 +340,8 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
     painter.setRenderHint(QPainter::Antialiasing, true);
     const qreal xLeft = 1.0;
     const qreal xRight = static_cast<qreal>(width()) - 1.0;
-    const qreal span = xRight - xLeft;
-    const qreal cx1 = xLeft + span * 0.46;
-    const qreal cx2 = xRight - span * 0.46;
+    const QColor movedBase = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
+    const QColor movedTone = dark ? movedBase.lighter(240) : movedBase.darker(190);
 
     const int minVis = (std::min)(ctx.visFirstA, ctx.visFirstB);
     const auto startIt = std::lower_bound(
@@ -355,49 +355,9 @@ void TextDiffGutter::paintEvent(QPaintEvent*)
 
         const bool current = currentRow_ >= section.firstRow && currentRow_ <= section.lastRow;
         const bool hovered = (i == hoveredSection_);
-        const QColor movedBase = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
-        const QColor movedTone = dark ? movedBase.lighter(240) : movedBase.darker(190);
         const QColor base = current ? tk.accent : (section.moved ? movedTone : (section.minor ? tk.accent : tk.danger));
-        const bool aligned = qAbs(topA - topB) <= 2 && qAbs(bottomA - bottomB) <= 2;
-
-        if (aligned && !hovered) {
-            QColor tick = base;
-            tick.setAlpha(current ? (dark ? 150 : 120) : (dark ? 95 : 70));
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(tick);
-            const qreal hA = (std::max)(3, bottomA - topA);
-            const qreal hB = (std::max)(3, bottomB - topB);
-            painter.drawRoundedRect(QRectF(1.0, topA + 1.0, 2.0, qMax<qreal>(2.0, hA - 2.0)), 1.0, 1.0);
-            painter.drawRoundedRect(QRectF(width() - 3.0, topB + 1.0, 2.0, qMax<qreal>(2.0, hB - 2.0)), 1.0, 1.0);
-            continue;
-        }
-
-        QColor fill = base;
-        fill.setAlpha(current ? (dark ? 54 : 28) : (hovered ? (dark ? 44 : 24) : (dark ? 30 : 16)));
-        QColor edge = base;
-        edge.setAlpha(current ? (dark ? 110 : 70) : (hovered ? 80 : 42));
-
-        QPainterPath ribbon;
-        ribbon.moveTo(xLeft, topA);
-        ribbon.cubicTo(cx1, topA, cx2, topB, xRight, topB);
-        ribbon.lineTo(xRight, bottomB);
-        ribbon.cubicTo(cx2, bottomB, cx1, bottomA, xLeft, bottomA);
-        ribbon.closeSubpath();
-
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(fill);
-        painter.drawPath(ribbon);
-
-        QPainterPath topEdge;
-        topEdge.moveTo(xLeft, topA);
-        topEdge.cubicTo(cx1, topA, cx2, topB, xRight, topB);
-        QPainterPath bottomEdge;
-        bottomEdge.moveTo(xLeft, bottomA);
-        bottomEdge.cubicTo(cx1, bottomA, cx2, bottomB, xRight, bottomB);
-        painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(edge, 0.75));
-        painter.drawPath(topEdge);
-        painter.drawPath(bottomEdge);
+        textdiffribbon::paintBezierRibbon(painter, xLeft, xRight, topA, bottomA, topB, bottomB,
+                                          base, current, hovered, dark);
     }
 }
 
@@ -461,11 +421,17 @@ bool TextDiffGutter::sectionSpan(int index, const ViewportCtx& ctx,
 int TextDiffGutter::sectionAtPoint(const QPointF& pos) const
 {
     ViewportCtx ctx;
-    if (!buildViewportCtx(&ctx)) return -1;
+    if (!buildViewportCtx(&ctx) || sections_.isEmpty()) return -1;
     const qreal spanW = (std::max)(1.0, static_cast<qreal>(width()) - 3.0);
     const qreal t = qBound(0.0, (pos.x() - 1.5) / spanW, 1.0);
     const qreal s = t * t * (3.0 - 2.0 * t);
-    for (int i = 0; i < sections_.size(); ++i) {
+    const int minVis = (std::min)(ctx.visFirstA, ctx.visFirstB);
+    const auto startIt = std::lower_bound(
+        sections_.cbegin(), sections_.cend(), minVis,
+        [](const Section& sec, int v) { return (std::max)(sec.lastA, sec.lastB) < v; });
+    for (int i = static_cast<int>(startIt - sections_.cbegin()); i < sections_.size(); ++i) {
+        const Section& sec = sections_.at(i);
+        if (sec.firstA > ctx.visLastA && sec.firstB > ctx.visLastB) break;
         int topA = 0, bottomA = 0, topB = 0, bottomB = 0;
         if (!sectionSpan(i, ctx, &topA, &bottomA, &topB, &bottomB)) continue;
         const qreal topAtX = static_cast<qreal>(topA) + s * static_cast<qreal>(topB - topA);
@@ -558,11 +524,24 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
                                const QVector<textcompare::TextDifference>& differences, QAction* alignWithAct, QAction* isolateLinesAct,
                                const std::function<void(int)>& onCopySection, const std::function<void(quint64, bool)>& onJumpMovedPair,
                                const std::function<void(bool)>& onShowFind, const std::function<void()>& onGoToLine,
-                               const QString& selectedText, const std::function<void()>& onMarkUnimportant)
+                               const QString& selectedText, const std::function<void()>& onMarkUnimportant,
+                               const std::function<void()>& onCompareSelection)
 {
     if (!menu) return;
     int hitIdx = -1;
     for (int i = 0; i < diffBlocks.size(); ++i) { if (diffBlocks.at(i) == blk) { hitIdx = i; break; } }
+    if (onCompareSelection) {
+        QAction* cmpSelAct = new QAction(apptheme::icon(apptheme::IconId::TextCompare),
+                                         i18n::tr("比较选中片段（草稿对比）"), menu);
+        cmpSelAct->setObjectName(QStringLiteral("textCompareSelectionAction"));
+        QObject::connect(cmpSelAct, &QAction::triggered, owner, [onCompareSelection]() { onCompareSelection(); });
+        if (!menu->actions().isEmpty()) {
+            menu->insertAction(menu->actions().first(), cmpSelAct);
+            menu->insertSeparator(menu->actions().at(1));
+        } else {
+            menu->addAction(cmpSelAct);
+        }
+    }
     if (!selectedText.isEmpty() && onMarkUnimportant) {
         const QString clipped = selectedText.size() > 28
             ? selectedText.left(28) + QString(QChar(0x2026))

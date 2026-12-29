@@ -66,6 +66,11 @@ public:
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
     bool previewWorkflowSingleSide(bool rightSide, const QString& path) override;
     bool enterWorkflowClipboardMode() override;
+    bool canCompareSelection() const override;
+    bool triggerCompareSelection() override;
+    bool openWorkflowDraftText(const QString& leftText,
+                               const QString& rightText,
+                               const QString& titleHint = QString()) override;
     bool saveDirty();
     void openPair(const QString& leftPath, const QString& rightPath);
     void previewSingleSide(bool rightSide, const QString& path);
@@ -105,6 +110,7 @@ public:
 signals:
     void openOffsetsRequested(const QString& leftPath, const QString& rightPath, quint64 offsetA, quint64 offsetB);
     void openTextMergeRequested(const QString& leftPath, const QString& rightPath);
+    void openDraftCompareRequested(const QString& leftText, const QString& rightText, const QString& titleHint);
     void sessionStateChanged();
     void inlineDirtyChanged(bool dirty);
     void documentSaved();

@@ -4,6 +4,7 @@
 #include "diffoverviewwidget.h"
 #include "printbus.h"
 #include "textcomparer.h"
+#include "textdiffribbon.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
@@ -235,6 +236,8 @@ void TextMergeVisualController::rebuildSourceDiffTags(const TextMergeStateContro
     panes_.basePreview->setInlineDiffRanges(
         hasBase ? baseInline : QHash<int, QVector<textcompare::InlineDifferenceRange>>());
     panes_.rightPreview->setInlineDiffRanges(rightInline);
+    if (panes_.leftBaseGutter) panes_.leftBaseGutter->setSections(sections, hasBase);
+    if (panes_.baseRightGutter) panes_.baseRightGutter->setSections(sections, hasBase);
 }
 
 void TextMergeVisualController::rebuildOutputSectionMetas(const TextMergeStateController& state)
@@ -591,11 +594,181 @@ void TextMergeVisualController::clearSourceConflictHighlights(TextMergeStateCont
     updateAnchorMarks(state, propertyHost);
 }
 
+void TextMergeVisualController::clearProvenanceHighlights(QWidget* propertyHost)
+{
+    for (MergeCodeEdit* ed : {panes_.leftPreview, panes_.basePreview, panes_.rightPreview}) {
+        if (ed) ed->clearProvenanceHighlight();
+    }
+    for (QLabel* badge : {panes_.leftProvenanceBadge, panes_.baseProvenanceBadge, panes_.rightProvenanceBadge}) {
+        if (badge) badge->hide();
+    }
+    if (propertyHost) propertyHost->setProperty("mergeActiveProvenance", QString());
+}
+
+void TextMergeVisualController::refreshDiffGutters(int activeSectionIndex)
+{
+    if (panes_.leftBaseGutter) {
+        if (activeSectionIndex >= -1) panes_.leftBaseGutter->setCurrentSection(activeSectionIndex);
+        panes_.leftBaseGutter->refreshLayout();
+    }
+    if (panes_.baseRightGutter) {
+        if (activeSectionIndex >= -1) panes_.baseRightGutter->setCurrentSection(activeSectionIndex);
+        panes_.baseRightGutter->refreshLayout();
+    }
+}
+
+void TextMergeVisualController::highlightProvenanceForOutputBlock(
+    const TextMergeStateController& state,
+    int outputBlock,
+    QWidget* propertyHost,
+    QLabel* statusLabel)
+{
+    if (!panes_.outputEdit || outputBlock < 0) {
+        clearProvenanceHighlights(propertyHost);
+        return;
+    }
+    const auto& tracked = state.trackedSections();
+    if (tracked.isEmpty()) {
+        clearProvenanceHighlights(propertyHost);
+        return;
+    }
+    int secIdx = panes_.outputEdit->trackedSectionIndexAtBlock(outputBlock);
+    if (secIdx < 0 || secIdx >= tracked.size()) {
+        QTextDocument* doc = panes_.outputEdit->document();
+        const QTextBlock blk = doc->findBlockByNumber(outputBlock);
+        if (!blk.isValid()) {
+            clearProvenanceHighlights(propertyHost);
+            return;
+        }
+        const int pos = blk.position();
+        const auto it = std::upper_bound(
+            tracked.cbegin(), tracked.cend(), pos,
+            [](int targetPos, const MergeTrackedSection& ts) { return targetPos < ts.startPos; });
+        if (it != tracked.cbegin()) {
+            const int cand = static_cast<int>((it - tracked.cbegin()) - 1);
+            if (cand >= 0 && cand < tracked.size() && pos <= tracked.at(cand).endPos) {
+                secIdx = cand;
+            }
+        }
+    }
+    if (secIdx < 0 || secIdx >= tracked.size()) {
+        clearProvenanceHighlights(propertyHost);
+        return;
+    }
+
+    const MergeTrackedSection& ts = tracked.at(secIdx);
+    const QTextBlock secStartBlk = panes_.outputEdit->document()->findBlock(
+        qBound(0, ts.startPos, qMax(0, panes_.outputEdit->document()->characterCount() - 1)));
+    const int relLine = qMax(0, outputBlock - secStartBlk.blockNumber());
+    const MergeLineTag tag = panes_.outputEdit->outputTagAtBlock(outputBlock);
+    const bool hasBase = hasBasePath();
+
+    bool showLeft = false;
+    bool showBase = false;
+    bool showRight = false;
+    QString provKey;
+    QString provLabel;
+    switch (tag) {
+    case MergeLineTag::LeftDiff:
+        showLeft = true;
+        provKey = QStringLiteral("left");
+        provLabel = i18n::tr("左侧");
+        break;
+    case MergeLineTag::BaseDiff:
+        showBase = hasBase;
+        provKey = hasBase ? QStringLiteral("base") : QString();
+        provLabel = hasBase ? i18n::tr("基准") : QString();
+        break;
+    case MergeLineTag::RightDiff:
+        showRight = true;
+        provKey = QStringLiteral("right");
+        provLabel = i18n::tr("右侧");
+        break;
+    case MergeLineTag::BothDiff:
+    case MergeLineTag::AutoMerged:
+        showLeft = true;
+        showRight = true;
+        provKey = QStringLiteral("left+right");
+        provLabel = i18n::tr("左侧 + 右侧");
+        break;
+    case MergeLineTag::Conflict:
+        showLeft = true;
+        showBase = hasBase;
+        showRight = true;
+        provKey = hasBase ? QStringLiteral("conflict") : QStringLiteral("left+right");
+        provLabel = hasBase ? i18n::tr("冲突（左 / 基准 / 右）") : i18n::tr("冲突（左 / 右）");
+        break;
+    case MergeLineTag::Normal:
+        showLeft = ts.data.leftLineCount > 0;
+        showBase = hasBase && ts.data.baseLineCount > 0;
+        showRight = ts.data.rightLineCount > 0;
+        provKey = hasBase ? QStringLiteral("all") : QStringLiteral("left+right");
+        provLabel = hasBase ? i18n::tr("三方一致（左 / 基准 / 右）") : i18n::tr("两侧一致（左 / 右）");
+        break;
+    case MergeLineTag::Manual:
+        showLeft = ts.data.leftLineCount > 0;
+        showBase = hasBase && ts.data.baseLineCount > 0;
+        showRight = ts.data.rightLineCount > 0;
+        provKey = QStringLiteral("manual");
+        provLabel = i18n::tr("手工编辑");
+        break;
+    }
+
+    const auto applyPane = [&](MergeCodeEdit* ed, QLabel* badge, bool active,
+                               quint64 start1, quint64 count, int role, bool fullSpan) {
+        if (!ed) return;
+        if (!active || start1 == 0 || ed->document()->blockCount() <= 0) {
+            ed->clearProvenanceHighlight();
+            if (badge) badge->hide();
+            return;
+        }
+        const int maxBlk = qMax(0, ed->document()->blockCount() - 1);
+        const int spanStart0 = qBound(0, static_cast<int>(start1 - 1), maxBlk);
+        const int spanEnd0 = count > 0
+            ? qBound(spanStart0, spanStart0 + static_cast<int>(count) - 1, maxBlk)
+            : spanStart0;
+        int hlStart = spanStart0;
+        int hlEnd = spanEnd0;
+        if (!fullSpan && count > 0) {
+            const int targetLine = qBound(spanStart0, spanStart0 + relLine, spanEnd0);
+            hlStart = targetLine;
+            hlEnd = targetLine;
+        }
+        ed->setProvenanceHighlight(hlStart, hlEnd, role);
+        if (badge) badge->show();
+        int visFirst = 0, visLast = -1;
+        if (!ed->visibleBlockRange(&visFirst, &visLast) || hlStart < visFirst || hlStart > visLast) {
+            const bool prevSync = syncingSourceScroll_;
+            syncingSourceScroll_ = true;
+            ed->setTextCursor(QTextCursor(ed->document()->findBlockByNumber(hlStart)));
+            ed->centerCursor();
+            syncingSourceScroll_ = prevSync;
+        }
+    };
+
+    const bool fullSpan = (tag == MergeLineTag::Conflict || tag == MergeLineTag::BothDiff
+                           || tag == MergeLineTag::AutoMerged || tag == MergeLineTag::Manual);
+    applyPane(panes_.leftPreview, panes_.leftProvenanceBadge, showLeft,
+              ts.data.leftStartLine, ts.data.leftLineCount, 0, fullSpan);
+    applyPane(panes_.basePreview, panes_.baseProvenanceBadge, showBase,
+              ts.data.baseStartLine, ts.data.baseLineCount, 1, fullSpan);
+    applyPane(panes_.rightPreview, panes_.rightProvenanceBadge, showRight,
+              ts.data.rightStartLine, ts.data.rightLineCount, 2, fullSpan);
+
+    if (propertyHost) propertyHost->setProperty("mergeActiveProvenance", provKey);
+    refreshDiffGutters(secIdx);
+    if (statusLabel && !provLabel.isEmpty()) {
+        statusLabel->setText(i18n::tr("输出第 %1 行 · 来源：%2").arg(outputBlock + 1).arg(provLabel));
+    }
+}
+
 void TextMergeVisualController::syncSourceScrollFrom(const TextMergeStateController& state,
                                                      MergeCodeEdit* source)
 {
     if (syncingSourceScroll_ || !source
         || (panes_.syncScrollCheck && !panes_.syncScrollCheck->isChecked())) {
+        if (panes_.leftBaseGutter) panes_.leftBaseGutter->refreshLayout();
+        if (panes_.baseRightGutter) panes_.baseRightGutter->refreshLayout();
         return;
     }
     syncingSourceScroll_ = true;
@@ -615,6 +788,8 @@ void TextMergeVisualController::syncSourceScrollFrom(const TextMergeStateControl
     syncTarget(panes_.leftPreview, 1);
     syncTarget(panes_.rightPreview, 2);
     syncingSourceScroll_ = false;
+    if (panes_.leftBaseGutter) panes_.leftBaseGutter->refreshLayout();
+    if (panes_.baseRightGutter) panes_.baseRightGutter->refreshLayout();
 }
 
 void TextMergeVisualController::syncSourceHScrollFrom(MergeCodeEdit* source)

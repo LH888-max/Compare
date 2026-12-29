@@ -1,10 +1,12 @@
 #include "textmergepage.h"
 #include "structuredmergepanel.h"
+#include "textdiffribbon.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 #include "bfc_ui_test_support.h"
 
 #include <QAbstractButton>
+#include <QtTest/QtTest>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -26,6 +28,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QThread>
 #include <QTimer>
@@ -1308,6 +1311,97 @@ int main(int argc, char* argv[])
                                      "Restored TextMergePage must retain mergeIgnoreRegex and mergeReplacementRules");
             }
             rDlg.hide();
+        }
+
+        // v9.1.0 Batch 1: 3-way merge Bezier ribbon gutters, in-place conflict quick-adopt pills,
+        // and output-line provenance reverse-highlighting
+        {
+            const QString b91 = directory.filePath(QStringLiteral("v91_base.txt"));
+            const QString l91 = directory.filePath(QStringLiteral("v91_left.txt"));
+            const QString r91 = directory.filePath(QStringLiteral("v91_right.txt"));
+            writeFile(b91, "common_top\nleft_orig\ncommon_mid\nconflict_orig\ncommon_gap\nright_orig\ncommon_end\n");
+            writeFile(l91, "common_top\nleft_changed\ncommon_mid\nconflict_left\ncommon_gap\nright_orig\ncommon_end\n");
+            writeFile(r91, "common_top\nleft_orig\ncommon_mid\nconflict_right\ncommon_gap\nright_changed\ncommon_end\n");
+
+            TextMergePage m91(b91, l91, r91);
+            m91.resize(1200, 760);
+            m91.show();
+            app.processEvents();
+            QElapsedTimer w91;
+            w91.start();
+            while (w91.elapsed() < 5000 && m91.busy()) { app.processEvents(); QThread::msleep(5); }
+            app.processEvents();
+
+            auto* lbGutter = m91.findChild<MergeDiffGutter*>(QStringLiteral("mergeLeftBaseGutter"));
+            auto* brGutter = m91.findChild<MergeDiffGutter*>(QStringLiteral("mergeBaseRightGutter"));
+            auto* outEd = m91.findChild<MergeCodeEdit*>(QStringLiteral("mergeOutputEdit"));
+            auto* lEd = m91.findChild<MergeCodeEdit*>(QStringLiteral("mergeLeftPreview"));
+            auto* bEd = m91.findChild<MergeCodeEdit*>(QStringLiteral("mergeBasePreview"));
+            auto* rEd = m91.findChild<MergeCodeEdit*>(QStringLiteral("mergeRightPreview"));
+            auto* lBadge = m91.findChild<QLabel*>(QStringLiteral("mergeLeftProvenanceBadge"));
+            auto* rBadge = m91.findChild<QLabel*>(QStringLiteral("mergeRightProvenanceBadge"));
+            failures += !require(lbGutter && brGutter && outEd && lEd && bEd && rEd && lBadge && rBadge
+                                     && lbGutter->width() >= 16 && brGutter->width() >= 16
+                                     && lbGutter->sectionCount() >= 2 && brGutter->sectionCount() >= 2,
+                                 "3-way merge must embed 18px Bezier ribbon gutters between Left-Base and Base-Right");
+
+            // 1. Output-line click reverse-highlights source provenance (Left-only line vs Right-only line)
+            if (outEd && lEd && bEd && rEd && lBadge && rBadge) {
+                int leftChangedBlk = -1;
+                int rightChangedBlk = -1;
+                int conflictHeaderBlk = -1;
+                for (int blk = 0; blk < outEd->document()->blockCount(); ++blk) {
+                    const QString t = outEd->document()->findBlockByNumber(blk).text();
+                    if (t == QStringLiteral("left_changed")) leftChangedBlk = blk;
+                    else if (t == QStringLiteral("right_changed")) rightChangedBlk = blk;
+                    else if (t.startsWith(QStringLiteral("<<<<<<<"))) conflictHeaderBlk = blk;
+                }
+                failures += !require(leftChangedBlk >= 0 && rightChangedBlk >= 0 && conflictHeaderBlk >= 0,
+                                     "v9.1.0 merge output should contain left_changed, right_changed, and conflict header");
+                if (leftChangedBlk >= 0) {
+                    outEd->setTextCursor(QTextCursor(outEd->document()->findBlockByNumber(leftChangedBlk)));
+                    app.processEvents();
+                    failures += !require(m91.property("mergeActiveProvenance").toString() == QStringLiteral("left")
+                                             && lEd->provenanceStartLine() == 1
+                                             && rEd->provenanceStartLine() == -1
+                                             && lBadge->isVisible() && !rBadge->isVisible(),
+                                         "Clicking a Left-only output line must reverse-highlight Left source pane and badge");
+                }
+                if (rightChangedBlk >= 0) {
+                    outEd->setTextCursor(QTextCursor(outEd->document()->findBlockByNumber(rightChangedBlk)));
+                    app.processEvents();
+                    failures += !require(m91.property("mergeActiveProvenance").toString() == QStringLiteral("right")
+                                             && rEd->provenanceStartLine() == 5
+                                             && lEd->provenanceStartLine() == -1
+                                             && rBadge->isVisible() && !lBadge->isVisible(),
+                                         "Clicking a Right-only output line must reverse-highlight Right source pane and badge");
+                }
+
+                // 2. In-place conflict quick-adopt pill click (L+R) resolves conflict & supports Ctrl+Z undo
+                if (conflictHeaderBlk >= 0) {
+                    outEd->setTextCursor(QTextCursor(outEd->document()->findBlockByNumber(conflictHeaderBlk)));
+                    outEd->centerCursor();
+                    app.processEvents();
+                    const QRect pillLR = outEd->inlineConflictPillRect(conflictHeaderBlk, 3);
+                    const QRect pillRL = outEd->inlineConflictPillRect(conflictHeaderBlk, 4);
+                    failures += !require(outEd->visibleInlineConflictPillCount() >= 4
+                                             && !pillLR.isEmpty() && !pillRL.isEmpty(),
+                                         "Active conflict header must expose in-place quick-adopt pills (L/B/R/L+R/R+L)");
+                    if (!pillLR.isEmpty()) {
+                        QTest::mouseClick(outEd->viewport(), Qt::LeftButton, Qt::NoModifier, pillLR.center());
+                        app.processEvents();
+                        const QString resolvedText = outEd->toPlainText();
+                        failures += !require(!resolvedText.contains(QStringLiteral("<<<<<<<"))
+                                                 && resolvedText.contains(QStringLiteral("conflict_left\nconflict_right")),
+                                             "Clicking in-place L+R pill must resolve conflict directly to Left+Right");
+                        outEd->undo();
+                        app.processEvents();
+                        failures += !require(outEd->toPlainText().contains(QStringLiteral("<<<<<<<")),
+                                             "Undo after in-place conflict pill must restore the conflict block");
+                    }
+                }
+            }
+            m91.hide();
         }
     }
 

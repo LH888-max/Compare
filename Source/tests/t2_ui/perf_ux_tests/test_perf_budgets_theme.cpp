@@ -2,11 +2,18 @@
 
 #include "apptheme.h"
 #include "comparewindow.h"
+#include "textcomparewidgets.h"
+#include "textdiffribbon.h"
+#include "textmergewidgets.h"
+#include "textpreviewedit.h"
 
 #include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QImage>
+#include <QPainter>
 #include <QScopeGuard>
+#include <QScrollBar>
 #include <QString>
 #include <QtTest/QtTest>
 
@@ -83,6 +90,129 @@ void verifyMultiTabThemeSwitchBudget()
               << "): " << lightMs << " ms, setStyleSheetDelta=" << (afterLight - beforeLight) << std::endl;
     QCOMPARE(afterLight, beforeLight + 1);
     QVERIFY2(lightMs < 1500, qPrintable(QStringLiteral("Multi-tab dark->light %1 ms >= 1500 ms").arg(lightMs)));
+}
+
+void verifyBezierRibbonGutterBudget()
+{
+    // 1. Dual-pane TextDiffGutter with 20,000 lines / 10,000 diff sections (18px wide x 620px tall)
+    {
+        QWidget host;
+        host.resize(800, 620);
+        TextPreviewEdit left(QStringLiteral("l"), QStringLiteral("cl"), Qt::RightArrow, &host);
+        TextPreviewEdit right(QStringLiteral("r"), QStringLiteral("cr"), Qt::LeftArrow, &host);
+        TextDiffGutter gutter(&left, &right, &host);
+        left.setGeometry(0, 0, 390, 620);
+        gutter.setGeometry(390, 0, 18, 620);
+        right.setGeometry(408, 0, 390, 620);
+
+        constexpr int kLines = 20000;
+        QString doc;
+        doc.reserve(kLines * 12);
+        for (int i = 0; i < kLines; ++i) {
+            doc.append(QStringLiteral("line_%1\n").arg(i));
+        }
+        left.setPlainText(doc);
+        right.setPlainText(doc);
+
+        QVector<textcompare::TextDifference> diffs;
+        QVector<int> blocksA, blocksB;
+        diffs.reserve(kLines / 2);
+        blocksA.reserve(kLines / 2);
+        blocksB.reserve(kLines / 2);
+        for (int i = 0; i < kLines; i += 2) {
+            textcompare::TextDifference d;
+            d.kind = textcompare::Modified;
+            d.lineA = static_cast<quint64>(i + 1);
+            d.lineB = static_cast<quint64>(i + 1);
+            d.minor = (i % 6 == 0);
+            diffs.append(d);
+            blocksA.append(i);
+            blocksB.append(i);
+        }
+        gutter.setRows(diffs, blocksA, blocksB);
+        gutter.setCurrentRow(0);
+        host.show();
+        QCoreApplication::processEvents();
+
+        QImage target(18, 620, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter p(&target);
+            gutter.render(&p); // Warm paint
+        }
+        QElapsedTimer timer;
+        timer.start();
+        constexpr int kFrames = 30;
+        for (int f = 0; f < kFrames; ++f) {
+            const int v = (f * 600) % qMax(1, left.verticalScrollBar()->maximum());
+            left.verticalScrollBar()->setValue(v);
+            right.verticalScrollBar()->setValue(v);
+            QPainter p(&target);
+            gutter.render(&p);
+        }
+        const double avgMs = static_cast<double>(timer.nsecsElapsed()) / 1e6 / static_cast<double>(kFrames);
+        std::cout << "[PERF] TextDiffGutter 18px Bezier ribbon (10k sections) avg paint: "
+                  << avgMs << " ms/frame" << std::endl;
+        QVERIFY2(avgMs < 2.0, qPrintable(QStringLiteral("TextDiffGutter Bezier ribbon exceeded 2.0 ms/frame: %1 ms").arg(avgMs)));
+    }
+
+    // 2. Three-way MergeDiffGutter with 12,000 lines / 6,000 merge sections (18px wide x 620px tall)
+    {
+        QWidget host;
+        host.resize(800, 620);
+        MergeCodeEdit left(&host);
+        MergeCodeEdit base(&host);
+        MergeDiffGutter gutter(&left, &base, false, &host);
+        left.setGeometry(0, 0, 390, 620);
+        gutter.setGeometry(390, 0, 18, 620);
+        base.setGeometry(408, 0, 390, 620);
+
+        constexpr int kLines = 12000;
+        QString doc;
+        doc.reserve(kLines * 12);
+        for (int i = 0; i < kLines; ++i) {
+            doc.append(QStringLiteral("row_%1\n").arg(i));
+        }
+        left.setPlainText(doc);
+        base.setPlainText(doc);
+
+        QVector<textmerge::TextMergeSection> sections;
+        sections.reserve(kLines / 2);
+        for (int i = 0; i < kLines; i += 2) {
+            textmerge::TextMergeSection s;
+            s.source = (i % 4 == 0) ? textmerge::SectionSource::Conflict : textmerge::SectionSource::Left;
+            s.leftStartLine = static_cast<quint64>(i + 1);
+            s.leftLineCount = 1;
+            s.baseStartLine = static_cast<quint64>(i + 1);
+            s.baseLineCount = 1;
+            s.rightStartLine = static_cast<quint64>(i + 1);
+            s.rightLineCount = 1;
+            sections.append(s);
+        }
+        gutter.setSections(sections, true);
+        gutter.setCurrentSection(0);
+        host.show();
+        QCoreApplication::processEvents();
+
+        QImage target(18, 620, QImage::Format_ARGB32_Premultiplied);
+        {
+            QPainter p(&target);
+            gutter.render(&p); // Warm paint
+        }
+        QElapsedTimer timer;
+        timer.start();
+        constexpr int kFrames = 30;
+        for (int f = 0; f < kFrames; ++f) {
+            const int v = (f * 350) % qMax(1, left.verticalScrollBar()->maximum());
+            left.verticalScrollBar()->setValue(v);
+            base.verticalScrollBar()->setValue(v);
+            QPainter p(&target);
+            gutter.render(&p);
+        }
+        const double avgMs = static_cast<double>(timer.nsecsElapsed()) / 1e6 / static_cast<double>(kFrames);
+        std::cout << "[PERF] MergeDiffGutter 18px Bezier ribbon (6k sections) avg paint: "
+                  << avgMs << " ms/frame" << std::endl;
+        QVERIFY2(avgMs < 2.0, qPrintable(QStringLiteral("MergeDiffGutter Bezier ribbon exceeded 2.0 ms/frame: %1 ms").arg(avgMs)));
+    }
 }
 
 } // namespace perfbudgetstheme

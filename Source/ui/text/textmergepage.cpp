@@ -3,6 +3,7 @@
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
+#include "textdiffribbon.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
@@ -296,13 +297,54 @@ TextMergePage::TextMergePage(const QString& basePath,
     sourceSplitter_ = new QSplitter(Qt::Horizontal, this);
     sourceSplitter_->setObjectName(QStringLiteral("mergeSourceSplitter"));
     sourceSplitter_->setChildrenCollapsible(false);
-    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(i18n::tr("左侧修改 (L)"), leftPreview_, sourceSplitter_));
-    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(i18n::tr("基准文件 (B)"), basePreview_, sourceSplitter_));
-    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(i18n::tr("右侧修改 (R)"), rightPreview_, sourceSplitter_));
+    sourceSplitter_->setHandleWidth(18);
+    const auto makeProvBadge = [this](const QString& objName) {
+        auto* badge = new QLabel(i18n::tr("来源"), this);
+        badge->setObjectName(objName);
+        badge->setProperty("statusPill", true);
+        badge->hide();
+        return badge;
+    };
+    QLabel* leftProvBadge = makeProvBadge(QStringLiteral("mergeLeftProvenanceBadge"));
+    QLabel* baseProvBadge = makeProvBadge(QStringLiteral("mergeBaseProvenanceBadge"));
+    QLabel* rightProvBadge = makeProvBadge(QStringLiteral("mergeRightProvenanceBadge"));
+    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(
+        i18n::tr("左侧修改 (L)"), leftPreview_, sourceSplitter_, nullptr, leftProvBadge));
+    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(
+        i18n::tr("基准文件 (B)"), basePreview_, sourceSplitter_, nullptr, baseProvBadge));
+    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(
+        i18n::tr("右侧修改 (R)"), rightPreview_, sourceSplitter_, nullptr, rightProvBadge));
     sourceSplitter_->setStretchFactor(0, 1);
     sourceSplitter_->setStretchFactor(1, 1);
     sourceSplitter_->setStretchFactor(2, 1);
-    connect(sourceSplitter_, &QSplitter::splitterMoved, this, [this](int, int) { updatePathLayout(); });
+    MergeDiffGutter* leftBaseGutter = nullptr;
+    MergeDiffGutter* baseRightGutter = nullptr;
+    if (QSplitterHandle* h1 = sourceSplitter_->handle(1)) {
+        auto* hl = new QVBoxLayout(h1);
+        hl->setContentsMargins(0, 0, 0, 0);
+        leftBaseGutter = new MergeDiffGutter(leftPreview_, basePreview_, false, h1);
+        hl->addWidget(leftBaseGutter);
+    }
+    if (QSplitterHandle* h2 = sourceSplitter_->handle(2)) {
+        auto* hl = new QVBoxLayout(h2);
+        hl->setContentsMargins(0, 0, 0, 0);
+        baseRightGutter = new MergeDiffGutter(basePreview_, rightPreview_, true, h2);
+        hl->addWidget(baseRightGutter);
+    }
+    const auto jumpByRibbonSection = [this](int sectionIndex) {
+        const QVector<int> diffs = differenceSectionIndices();
+        const int diffIdx = diffs.indexOf(sectionIndex);
+        if (diffIdx >= 0) selectDifference(diffIdx);
+    };
+    for (MergeDiffGutter* g : {leftBaseGutter, baseRightGutter}) {
+        if (!g) continue;
+        g->setSelectHandler(jumpByRibbonSection);
+        g->setResetSplitHandler([this]() { updatePathLayout(); });
+    }
+    connect(sourceSplitter_, &QSplitter::splitterMoved, this, [this](int, int) {
+        updatePathLayout();
+        if (visual_) visual_->refreshDiffGutters(-2);
+    });
 
     contentSplitter_->setObjectName(QStringLiteral("mergeContentSplitter"));
     contentSplitter_->addWidget(sourceSplitter_);
@@ -370,7 +412,8 @@ TextMergePage::TextMergePage(const QString& basePath,
     TextMergeVisualPanes visualPanes{
         baseEdit_, leftEdit_, rightEdit_, basePreview_, leftPreview_, rightPreview_,
         outputEdit_, ignoreWhitespaceCheck_, ignoreCaseCheck_, syncScrollCheck_,
-        mergeOverview_, outputMinimap_, mergeSummaryLabel_, findBar_};
+        mergeOverview_, outputMinimap_, mergeSummaryLabel_, findBar_,
+        leftBaseGutter, baseRightGutter, leftProvBadge, baseProvBadge, rightProvBadge};
     visual_ = std::make_unique<TextMergeVisualController>(visualPanes);
     visual_->initSyntaxHighlighters();
     visual_->configureConflictTable(conflictTable_, conflictModel_);
@@ -529,6 +572,26 @@ TextMergePage::TextMergePage(const QString& basePath,
     });
     connect(outputEdit_, &MergeCodeEdit::gutterSourceClicked, this, &TextMergePage::handleOutputGutterClick);
     connect(outputEdit_, &MergeCodeEdit::gutterContextMenuRequested, this, &TextMergePage::showOutputGutterMenu);
+    connect(outputEdit_, &MergeCodeEdit::conflictInlineActionClicked, this, [this](int blockNumber, int choiceCode) {
+        if (busy() || blockNumber < 0) return;
+        const int secIdx = outputEdit_->sectionIndexAtBlock(blockNumber);
+        if (secIdx < 0 || secIdx >= state_->trackedSections().size()) return;
+        MergeConflictChoice choice = MergeConflictChoice::UseLeft;
+        switch (choiceCode) {
+        case 0: choice = MergeConflictChoice::UseBase; break;
+        case 1: choice = MergeConflictChoice::UseLeft; break;
+        case 2: choice = MergeConflictChoice::UseRight; break;
+        case 3: choice = MergeConflictChoice::UseBoth; break;
+        case 4: choice = MergeConflictChoice::UseBothRightFirst; break;
+        default: return;
+        }
+        applySectionChoice(secIdx, choice);
+    });
+    connect(outputEdit_, &QPlainTextEdit::cursorPositionChanged, this, [this]() {
+        if (!state_ || state_->updatingOutput() || busy() || !visual_) return;
+        const int blk = outputEdit_->textCursor().blockNumber();
+        visual_->highlightProvenanceForOutputBlock(*state_, blk, this, statusLabel_);
+    });
     for (MergeCodeEdit* src : {basePreview_, leftPreview_, rightPreview_}) {
         connect(src->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, src](int) {
             visual_->syncSourceScrollFrom(*state_, src);

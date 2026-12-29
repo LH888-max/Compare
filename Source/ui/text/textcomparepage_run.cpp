@@ -472,13 +472,15 @@ void TextComparePage::populateEditorContextMenu(TextPreviewEdit* editor, QMenu* 
     const bool isR = (editor == rightPreview_);
     const bool canCopy = comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !edit_->inlineRecomparePending();
     const QString sel = editor->textCursor().selectedText();
-    const bool validSel = !sel.isEmpty() && !sel.contains(QChar(0x2029)) && sel.size() <= 200;
+    const bool hasAnySelection = !sel.isEmpty();
+    const bool validSel = hasAnySelection && !sel.contains(QChar(0x2029)) && sel.size() <= 200;
     textcomparewidgets::populateEditorContextMenu(this, menu, isR, blk, canCopy, isR ? differenceBlockB_ : differenceBlockA_, differences_, acts_.alignWith, acts_.isolateLines,
         [this, isR](int i) { showDifferencePreview(i, false); applyCurrentSectionCopy(!isR); },
         [this](quint64 pl, bool tr) { if (previewFilter_ != 0) applyPreviewFilter(0); TextPreviewEdit* d = tr ? rightPreview_ : leftPreview_; if (const int tb = d ? d->blockForSourceLine(pl) : -1; tb >= 0) { d->setTextCursor(QTextCursor(d->document()->findBlockByNumber(tb))); d->centerCursor(); statusLabel_->setText(i18n::tr("已跳转到移动配对行：第 %1 行。").arg(pl)); } },
         [this](bool rep) { edit_->showFindBar(rep); },
         [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
         validSel ? sel : QString(),
-        validSel ? std::function<void()>([this, sel]() { addUnimportantLiteralRule(sel, true); }) : std::function<void()>{});
+        validSel ? std::function<void()>([this, sel]() { addUnimportantLiteralRule(sel, true); }) : std::function<void()>{},
+        hasAnySelection ? std::function<void()>([this]() { triggerCompareSelection(); }) : std::function<void()>{});
 }
 

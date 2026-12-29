@@ -6,6 +6,7 @@
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "textcodec.h"
+#include "textdetailbar.h"
 #include "textlexer.h"
 #include "textpreviewedit.h"
 #include "textimportancerulespanel.h"
@@ -465,12 +466,13 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
     auto* area = new QFrame(owner);
     area->setObjectName(QStringLiteral("textDetailArea"));
     area->setFrameShape(QFrame::NoFrame);
-    area->setFixedHeight(108);
+    area->setFixedHeight(96);
     auto* dLay = new QVBoxLayout(area);
     dLay->setContentsMargins(0, 2, 0, 2);
-    dLay->setSpacing(1);
+    dLay->setSpacing(2);
     auto* dhLay = new QHBoxLayout;
-    dhLay->setSpacing(8);
+    dhLay->setContentsMargins(6, 0, 6, 0);
+    dhLay->setSpacing(6);
     dhLay->addWidget(diffPos);
     dhLay->addWidget(diffDetail, 1);
     const auto mkDtb = [area](const QString& name, const QString& label, apptheme::IconId iconId = apptheme::IconId::File, bool withIcon = false) {
@@ -498,27 +500,29 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
                        static_cast<QWidget*>(vw->editDetailRightButton)}) {
         dhLay->addWidget(w);
     }
-    const QFont fixedFont = apptheme::monoFont();
-    for (QLabel* l : {leftDetail, rightDetail}) {
-        l->setFont(fixedFont);
-        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        l->setMinimumHeight(22);
-        l->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
-        l->setProperty("textLineDetail", true);
+
+    vw->detailBar = new TextDetailBar(area);
+    if (vw->detailBar->movedBadge()) {
+        dhLay->insertWidget(0, vw->detailBar->movedBadge());
     }
-    dLay->addLayout(dhLay);
-    dLay->addWidget(leftDetail);
-    dLay->addWidget(rightDetail);
+    auto* modeSeg = new SegmentedGroup(area);
+    modeSeg->setObjectName(QStringLiteral("textDetailModeSegment"));
+    modeSeg->setButtons({vw->detailBar->alignModeButton(), vw->detailBar->hexModeButton()});
+    dhLay->addWidget(modeSeg);
+
+    // Keep legacy QLabel / QPlainTextEdit mirrors hidden for backward-compatible programmatic queries
+    for (QLabel* l : {leftDetail, rightDetail}) {
+        l->setParent(area);
+        l->hide();
+    }
     vw->detailAlignView = new QPlainTextEdit(area);
     vw->detailAlignView->setObjectName(QStringLiteral("textDetailAlignView"));
     vw->detailAlignView->setReadOnly(true);
     vw->detailAlignView->setLineWrapMode(QPlainTextEdit::NoWrap);
-    vw->detailAlignView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    vw->detailAlignView->setFont(apptheme::monoFont(9));
-    vw->detailAlignView->setFixedHeight(56);
-    vw->detailAlignView->setFrameShape(QFrame::NoFrame);
-    dLay->addWidget(vw->detailAlignView);
+    vw->detailAlignView->hide();
+
+    dLay->addLayout(dhLay);
+    dLay->addWidget(vw->detailBar, 1);
     vw->detailArea = area;
     return area;
 }

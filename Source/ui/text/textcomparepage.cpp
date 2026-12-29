@@ -4,6 +4,7 @@
 #include "textaligncontroller.h"
 #include "textcomparetaskrunner.h"
 #include "textcomparewidgets.h"
+#include "textdetailbar.h"
 #include "texteditcontroller.h"
 #include "textfindbar.h"
 #include "textlexer.h"
@@ -325,6 +326,14 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(vw.copyInlineRightToLeftButton, &QToolButton::clicked, this, [this]() { copyCurrentInlineSegment(false); });
     connect(vw.editDetailLeftButton, &QToolButton::clicked, this, [this]() { editCurrentDetailLine(false); });
     connect(vw.editDetailRightButton, &QToolButton::clicked, this, [this]() { editCurrentDetailLine(true); });
+    if (vw.detailBar) {
+        connect(vw.detailBar, &TextDetailBar::modeChanged, this, [this](TextDetailBar::Mode mode) {
+            const bool hex = (mode == TextDetailBar::Mode::Utf8Hex);
+            if (acts_.hexDetails && acts_.hexDetails->isChecked() != hex) {
+                acts_.hexDetails->setChecked(hex);
+            }
+        });
+    }
     vw.prevInlineDiffAction = acts_.prevInlineDiff; vw.nextInlineDiffAction = acts_.nextInlineDiff;
     vw.hexDetailsAction = acts_.hexDetails; vw.alignmentDetailsAction = acts_.alignDetails; vw.wordWrapAction = acts_.wordWrap;
     visual_ = std::make_unique<TextVisualHighlighter>(vw);
@@ -457,6 +466,8 @@ TextComparePage::TextComparePage(const QString& leftPath,
     mcb.findReplace = [this]() { edit_->showFindBar(true); };
     mcb.pasteClipboard = [this](bool r) { pasteClipboard(r); };
     mcb.compareClipboard = [this]() { compareClipboard(); };
+    mcb.compareSelection = [this]() { triggerCompareSelection(); };
+    mcb.canCompareSelection = [this]() { return canCompareSelection(); };
     mcb.rulePresets = openPresets;
     mcb.stepInlineDiff = [this](int d) { stepInlineDifference(d); };
     mcb.toggleBookmark = [this](int n) { QString st; if (edit_->toggleBookmark(n, previewDocumentsLoaded_, &st)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } statusLabel_->setText(st); };

@@ -944,6 +944,10 @@ add_library(bfc_ui_text STATIC
     ui/text/textcomparewidgets.cpp
     ui/text/textcomparewidgets.h
     ui/text/textcomparewidgets_builders.cpp
+    ui/text/textdetailbar.cpp
+    ui/text/textdetailbar.h
+    ui/text/textdiffribbon.cpp
+    ui/text/textdiffribbon.h
     ui/text/texteditcontroller.cpp
     ui/text/texteditcontroller.h
     ui/text/texteditcontroller_find.cpp
@@ -972,6 +976,7 @@ add_library(bfc_ui_text STATIC
     ui/text/textmergevisualcontroller_find.cpp
     ui/text/textmergewidgets.cpp
     ui/text/textmergewidgets.h
+    ui/text/textmergewidgets_builders.cpp
     ui/text/textminimapwidget.cpp
     ui/text/textminimapwidget.h
     ui/text/textpatchdialog.cpp

@@ -19,6 +19,7 @@ class QPlainTextEdit;
 class QProgressBar;
 class QToolButton;
 class TextAlignController;
+class TextDetailBar;
 class TextDiffGutter;
 class TextPreviewEdit;
 class TextSyntaxHighlighter;
@@ -39,6 +40,7 @@ struct TextVisualWidgets {
     QLabel* leftRulerFormatLabel = nullptr;
     QLabel* rightRulerFormatLabel = nullptr;
     QPlainTextEdit* detailAlignView = nullptr;
+    TextDetailBar* detailBar = nullptr;
     QFrame* detailArea = nullptr;
     QToolButton* prevInlineDiffButton = nullptr;
     QToolButton* nextInlineDiffButton = nullptr;

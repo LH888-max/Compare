@@ -266,7 +266,8 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
                                const std::function<void(bool)>& onShowFind,
                                const std::function<void()>& onGoToLine,
                                const QString& selectedText = QString(),
-                               const std::function<void()>& onMarkUnimportant = {});
+                               const std::function<void()>& onMarkUnimportant = {},
+                               const std::function<void()>& onCompareSelection = {});
 
 } // namespace textcomparewidgets
 
