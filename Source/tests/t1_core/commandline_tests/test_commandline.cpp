@@ -1,3 +1,4 @@
+#include "appversion.h"
 #include "archivewriter.h"
 #include "commandline.h"
 #include "filecomparer.h"
@@ -10,10 +11,12 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -2084,6 +2087,122 @@ int main(int argc, char* argv[])
                 && helpOut.contains(QStringLiteral("JSONL"))
                 && helpOut.contains(QStringLiteral("exitCode")),
             "--cli-help must document --cli-batch-stdin JSONL request/response contract");
+    }
+
+    // Batch 3 (v9.0.0): Standard -h/--help/?/-v/--version flags & Compare.com console forwarder
+    {
+        auto checkCliFlag = [](const char* flag, bool expected) {
+            char arg0[] = "Compare";
+            char buf[64]{};
+            std::strncpy(buf, flag, sizeof(buf) - 1);
+            char* argv[] = {arg0, buf};
+            return commandline::isCliRequest(2, argv) == expected;
+        };
+        failures += !require(checkCliFlag("-h", true)
+                             && checkCliFlag("--help", true)
+                             && checkCliFlag("/?", true)
+                             && checkCliFlag("-?", true)
+                             && checkCliFlag("-v", true)
+                             && checkCliFlag("--version", true)
+                             && checkCliFlag("--cli-help", true)
+                             && checkCliFlag("--cli-version", true)
+                             && checkCliFlag("--wait", false)
+                             && checkCliFlag("--merge", false)
+                             && checkCliFlag("left.txt", false),
+                             "isCliRequest must recognize standard -h/--help/?/-v/--version and keep GUI flags non-CLI");
+
+        const QString expectedVer = QStringLiteral("%1 %2")
+            .arg(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION),
+                 QString::fromLatin1(BINARY_FILE_COMPARER_BUILD));
+        for (const QString& flag : {QStringLiteral("-v"), QStringLiteral("--version"), QStringLiteral("--cli-version")}) {
+            QString vOut;
+            QString vErr;
+            const int vCode = runCommand(QStringList{QStringLiteral("Compare.exe"), flag}, &vOut, &vErr);
+            failures += !require(vCode == commandline::EqualExit
+                                 && vOut.trimmed() == expectedVer
+                                 && vErr.isEmpty(),
+                                 "-v/--version/--cli-version must print exact version+build and exit 0");
+        }
+        for (const QString& flag : {QStringLiteral("-h"), QStringLiteral("--help"), QStringLiteral("/?"), QStringLiteral("-?")}) {
+            QString hOut;
+            QString hErr;
+            const int hCode = runCommand(QStringList{QStringLiteral("Compare.exe"), flag}, &hOut, &hErr);
+            failures += !require(hCode == commandline::EqualExit
+                                 && hOut.contains(QStringLiteral("--text-compare"))
+                                 && hOut.contains(QStringLiteral("--wait"))
+                                 && hErr.isEmpty(),
+                                 "-h/--help/? must print help text including --wait and exit 0");
+        }
+
+#ifdef Q_OS_WIN
+        // End-to-end Compare.com -> Compare.exe forwarding (exit codes 0/1/2, stdout/stderr, stdin JSONL pipe)
+        const QDir binDir(QCoreApplication::applicationDirPath());
+        const QString compareCom = binDir.filePath(QStringLiteral("Compare.com"));
+        const QString compareExe = binDir.filePath(QStringLiteral("Compare.exe"));
+        if (QFileInfo::exists(compareCom) && QFileInfo::exists(compareExe)) {
+            auto runCom = [&](const QStringList& args, const QByteArray& stdinData,
+                              QString* outStr, QString* errStr) -> int {
+                QProcess proc;
+                proc.setProgram(compareCom);
+                proc.setArguments(args);
+                proc.start();
+                if (!proc.waitForStarted(5000)) {
+                    return -1;
+                }
+                if (!stdinData.isEmpty()) {
+                    proc.write(stdinData);
+                }
+                proc.closeWriteChannel();
+                if (!proc.waitForFinished(15000)) {
+                    proc.kill();
+                    proc.waitForFinished(2000);
+                    return -2;
+                }
+                if (outStr) *outStr = QString::fromUtf8(proc.readAllStandardOutput());
+                if (errStr) *errStr = QString::fromUtf8(proc.readAllStandardError());
+                return proc.exitCode();
+            };
+
+            QString comOut;
+            QString comErr;
+            int code = runCom({QStringLiteral("--version")}, {}, &comOut, &comErr);
+            failures += !require(code == 0 && comOut.trimmed() == expectedVer && comErr.isEmpty(),
+                                 "Compare.com --version must forward stdout cleanly and return exit code 0");
+
+            code = runCom({QStringLiteral("-h")}, {}, &comOut, &comErr);
+            failures += !require(code == 0 && comOut.contains(QStringLiteral("--text-compare")) && comErr.isEmpty(),
+                                 "Compare.com -h must forward help output and return exit code 0");
+
+            const QString eqA = directory.filePath(QStringLiteral("com_eq_a.txt"));
+            const QString eqB = directory.filePath(QStringLiteral("com_eq_b.txt"));
+            const QString diffB = directory.filePath(QStringLiteral("com_diff_b.txt"));
+            failures += !require(writeFile(eqA, "hello world\n")
+                                 && writeFile(eqB, "hello world\n")
+                                 && writeFile(diffB, "hello compare\n"),
+                                 "Compare.com text fixtures should be written");
+
+            code = runCom({QStringLiteral("--text-compare"), eqA, eqB}, {}, &comOut, &comErr);
+            failures += !require(code == commandline::EqualExit && !comOut.isEmpty(),
+                                 "Compare.com --text-compare equal files must return exit code 0");
+
+            code = runCom({QStringLiteral("--text-compare"), eqA, diffB}, {}, &comOut, &comErr);
+            failures += !require(code == commandline::DifferentExit && !comOut.isEmpty(),
+                                 "Compare.com --text-compare different files must return exit code 1");
+
+            code = runCom({QStringLiteral("--text-compare"), eqA}, {}, &comOut, &comErr);
+            failures += !require(code == commandline::ErrorExit && !comErr.isEmpty(),
+                                 "Compare.com invalid CLI invocation must forward stderr and return exit code 2");
+
+            // Stdin JSONL forwarding through Compare.com --cli-batch-stdin
+            const QJsonArray reqArgs{QStringLiteral("--text-compare"), eqA, diffB};
+            const QByteArray batchReq = QJsonDocument(reqArgs).toJson(QJsonDocument::Compact) + "\n";
+            code = runCom({QStringLiteral("--cli-batch-stdin")}, batchReq, &comOut, &comErr);
+            const QJsonObject batchResp = parseJson(comOut);
+            failures += !require(code == commandline::EqualExit
+                                 && batchResp.value(QStringLiteral("exitCode")).toInt(-1) == commandline::DifferentExit,
+                                 "Compare.com --cli-batch-stdin must forward piped stdin/stdout cleanly");
+        }
+#endif
     }
 
     if (failures == 0) {

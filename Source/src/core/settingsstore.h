@@ -32,6 +32,7 @@ inline constexpr const char* kShortcutsGroup = "shortcuts";
 
 void setPortableConfigPath(const QString& iniPath);
 QString portableConfigPath();
+QString portableDataDir();
 bool isPortableMode();
 bool isPortableConfigReadOnly(QString* reasonOut = nullptr);
 

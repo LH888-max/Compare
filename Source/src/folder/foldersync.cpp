@@ -1,4 +1,5 @@
 #include "foldersync.h"
+#include "apppaths.h"
 #include "atomicdocumentwriter.h"
 
 #include <QCryptographicHash>
@@ -241,7 +242,7 @@ QString syncStatePath(const QString& leftRoot, const QString& rightRoot)
     const QByteArray key = (cleanRootKey(leftRoot) + QChar::Null + cleanRootKey(rightRoot)).toUtf8();
     const QString name = QString::fromLatin1(
         QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex().left(20));
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+    return QDir(apppaths::appLocalDataDir())
         .filePath(QStringLiteral("sync-states/") + name + QStringLiteral(".json"));
 }
 

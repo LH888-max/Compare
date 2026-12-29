@@ -1,5 +1,6 @@
 #include "folderoperation.h"
 
+#include "apppaths.h"
 #include "atomicdocumentwriter.h"
 #include "foldercopy.h"
 
@@ -661,7 +662,7 @@ QString journalPath(const QString& leftRoot, const QString& rightRoot)
     const QByteArray key = (leftKey + QChar::Null + rightKey).toUtf8();
     const QString name = QString::fromLatin1(
         QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex().left(20));
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+    return QDir(apppaths::appLocalDataDir())
         .filePath(QStringLiteral("operation-journals/") + name + QStringLiteral(".json"));
 }
 

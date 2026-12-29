@@ -4,14 +4,17 @@
 #include "asynctaskhost.h"
 #include "configbundle.h"
 #include "externaltoolconfig.h"
+#include "settingsstore.h"
 
 #include <QApplication>
+#include <QDesktopServices>
 #include <QDir>
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QShowEvent>
 #include <QStandardPaths>
+#include <QUrl>
 #include <memory>
 #include <QClipboard>
 #include <QComboBox>
@@ -64,6 +67,30 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     QVBoxLayout* root = new QVBoxLayout(this);
     root->setContentsMargins(16, 12, 16, 12);
     root->setSpacing(12);
+
+    // Card 0: Portable Mode & Storage Status
+    QVBoxLayout* portableLayout = nullptr;
+    QWidget* portableCard = makeCard(text("运行与存储模式（绿色便携模式）"), this, &portableLayout);
+    portableCard->setObjectName(QStringLiteral("settingsPortableCard"));
+
+    QHBoxLayout* portableHeaderRow = new QHBoxLayout();
+    portableHeaderRow->setSpacing(8);
+    portableStatusLabel_ = new QLabel(portableCard);
+    portableStatusLabel_->setObjectName(QStringLiteral("settingsPortableModeStatusLabel"));
+    portableStatusLabel_->setWordWrap(true);
+    openPortableDirBtn_ = new QPushButton(text("打开配置目录"), portableCard);
+    openPortableDirBtn_->setObjectName(QStringLiteral("settingsOpenPortableDirBtn"));
+    openPortableDirBtn_->setIcon(apptheme::icon(apptheme::IconId::Open));
+    portableHeaderRow->addWidget(portableStatusLabel_, 1);
+    portableHeaderRow->addWidget(openPortableDirBtn_, 0, Qt::AlignVCenter);
+    portableLayout->addLayout(portableHeaderRow);
+
+    portableDetailLabel_ = new QLabel(portableCard);
+    portableDetailLabel_->setObjectName(QStringLiteral("settingsPortableModeDetailLabel"));
+    portableDetailLabel_->setProperty("role", QStringLiteral("mutedHint"));
+    portableDetailLabel_->setWordWrap(true);
+    portableLayout->addWidget(portableDetailLabel_);
+    root->addWidget(portableCard);
 
     // Card 1: Git One-Click Integration
     QVBoxLayout* gitLayout = nullptr;
@@ -211,6 +238,14 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     root->addStretch(1);
 
+    connect(openPortableDirBtn_, &QPushButton::clicked, this, [this]() {
+        const QString iniPath = settingsstore::portableConfigPath();
+        if (iniPath.isEmpty()) return;
+        const QString dirPath = QFileInfo(iniPath).absolutePath();
+        if (!dirPath.isEmpty()) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(dirPath));
+        }
+    });
     connect(gitDiffBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::configureGitDiff);
     connect(gitMergeBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::configureGitMerge);
     connect(gitBothBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::configureGitBoth);
@@ -238,12 +273,44 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false);
     gitRemoveBtn_->setEnabled(false);
+    refreshPortableStatus();
     updateSnippetPreview();
+}
+
+void SettingsIntegrationPage::refreshPortableStatus()
+{
+    if (!portableStatusLabel_ || !portableDetailLabel_ || !openPortableDirBtn_) {
+        return;
+    }
+    if (settingsstore::isPortableMode()) {
+        QString roReason;
+        const bool readOnly = settingsstore::isPortableConfigReadOnly(&roReason);
+        const QString iniPath = QDir::toNativeSeparators(settingsstore::portableConfigPath());
+        const QString dataDir = QDir::toNativeSeparators(settingsstore::portableDataDir());
+        portableStatusLabel_->setText(
+            readOnly
+                ? text("当前运行模式：绿色便携模式（配置目录只读，修改暂无法落盘）")
+                : text("当前运行模式：绿色便携模式（零写 Windows 注册表）"));
+        QString detail = text("配置文件：%1\n本地数据目录：%2").arg(iniPath, dataDir);
+        if (readOnly && !roReason.isEmpty()) {
+            detail += QStringLiteral("\n") + roReason;
+        }
+        portableDetailLabel_->setText(detail);
+        openPortableDirBtn_->setVisible(true);
+        openPortableDirBtn_->setEnabled(!iniPath.isEmpty());
+    } else {
+        portableStatusLabel_->setText(
+            text("当前运行模式：标准安装模式（配置存储于当前用户 Windows 注册表）"));
+        portableDetailLabel_->setText(
+            text("提示：在程序目录放置空白文件 portable.flag 或 Compare.ini，即可启用真零写注册表的绿色便携模式。"));
+        openPortableDirBtn_->setVisible(false);
+    }
 }
 
 void SettingsIntegrationPage::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
+    refreshPortableStatus();
     if (!gitInspectedOnce_) {
         gitInspectedOnce_ = true;
         refreshGitStatus();

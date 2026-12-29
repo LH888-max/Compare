@@ -1,3 +1,7 @@
+#include "apppaths.h"
+#include "crashdump.h"
+#include "folderoperation.h"
+#include "foldersync.h"
 #include "formatregistry.h"
 #include "formatutils.h"
 #include "settingsstore.h"
@@ -269,13 +273,31 @@ void FormatRegistryTests::portableIniAndFormatUtils()
     QCOMPARE(formatutils::formatBytes(static_cast<quint64>(2048), formatutils::ByteUnitStyle::Short, 1),
              QStringLiteral("2.0 KB"));
 
-    // Verify portable INI mode isolates all settingsstore/formatregistry persistence
+    // Verify portable.flag auto-detection beside executable directory
+    QTemporaryDir flagProbeDir;
+    QVERIFY(flagProbeDir.isValid());
+    QVERIFY(apppaths::detectPortableIniForDir(flagProbeDir.path()).isEmpty());
+    {
+        QFile flagFile(flagProbeDir.filePath(QStringLiteral("portable.flag")));
+        QVERIFY(flagFile.open(QIODevice::WriteOnly));
+        flagFile.write("# portable\n");
+    }
+    QCOMPARE(apppaths::detectPortableIniForDir(flagProbeDir.path()),
+             QDir::cleanPath(flagProbeDir.filePath(QStringLiteral("Compare.ini"))));
+
+    // Verify portable INI mode isolates all settingsstore/formatregistry & local data dirs
     QTemporaryDir portableDir;
     QVERIFY(portableDir.isValid());
     const QString iniPath = portableDir.filePath(QStringLiteral("Compare.ini"));
     settingsstore::setPortableConfigPath(iniPath);
     QVERIFY(settingsstore::isPortableMode());
     QCOMPARE(settingsstore::portableConfigPath(), QDir::cleanPath(iniPath));
+    const QString expectedDataDir = QDir::cleanPath(portableDir.filePath(QStringLiteral("data")));
+    QCOMPARE(settingsstore::portableDataDir(), expectedDataDir);
+    QCOMPARE(apppaths::appLocalDataDir(), expectedDataDir);
+    QVERIFY(foldersync::syncStatePath(QStringLiteral("C:/a"), QStringLiteral("C:/b")).startsWith(expectedDataDir));
+    QVERIFY(folderoperation::journalPath(QStringLiteral("C:/a"), QStringLiteral("C:/b")).startsWith(expectedDataDir));
+    QVERIFY(crashdump::dumpDirectory().startsWith(expectedDataDir));
 
     formatregistry::setEnabled(QStringLiteral("media"), false);
     QVERIFY(!formatregistry::isEnabled(QStringLiteral("media")));
@@ -283,6 +305,8 @@ void FormatRegistryTests::portableIniAndFormatUtils()
 
     settingsstore::setPortableConfigPath(QString());
     QVERIFY(!settingsstore::isPortableMode());
+    QVERIFY(settingsstore::portableDataDir().isEmpty());
+    QVERIFY(!apppaths::appLocalDataDir().startsWith(expectedDataDir));
     QVERIFY(formatregistry::isEnabled(QStringLiteral("media")));
 
     // v7.9.0: zero-disk-I/O single-source filename workflow classification for folder list icons

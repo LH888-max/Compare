@@ -1,5 +1,6 @@
 #include "crashdump.h"
 
+#include "apppaths.h"
 #include "winhandle.h"
 
 #include <QDateTime>
@@ -157,7 +158,7 @@ LONG WINAPI unhandledExceptionHandler(EXCEPTION_POINTERS* exceptionInfo) noexcep
 
 QString dumpDirectory()
 {
-    QString base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QString base = apppaths::appLocalDataDir();
     if (base.isEmpty()) {
         base = QDir::tempPath();
     }

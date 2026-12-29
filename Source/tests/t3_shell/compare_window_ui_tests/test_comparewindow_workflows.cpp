@@ -2206,12 +2206,38 @@ void WindowTests::configBundleAndScriptExport()
     futureVer.insert(QStringLiteral("schemaVersion"), 99);
     QVERIFY(!configbundle::applyBundleJson(futureVer, nullptr, &err));
 
-    // 2. SettingsDialog integration page renders and updates snippets
+    // 2. SettingsDialog integration page renders, updates snippets, and reflects portable mode status
     {
+        struct PortableResetGuard {
+            QString prev;
+            ~PortableResetGuard() { settingsstore::setPortableConfigPath(prev); }
+        } guard{settingsstore::portableConfigPath()};
+
+        settingsstore::setPortableConfigPath(QString());
         SettingsDialog dlg;
         auto* combo = dlg.findChild<QComboBox*>(QStringLiteral("settingsSnippetCombo"));
         auto* preview = dlg.findChild<QPlainTextEdit*>(QStringLiteral("settingsSnippetPreview"));
+        auto* portableStatus = dlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeStatusLabel"));
+        auto* portableDetail = dlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeDetailLabel"));
+        auto* openPortableBtn = dlg.findChild<QPushButton*>(QStringLiteral("settingsOpenPortableDirBtn"));
         QVERIFY(combo != nullptr && preview != nullptr);
+        QVERIFY(portableStatus != nullptr && portableDetail != nullptr && openPortableBtn != nullptr);
+        QVERIFY(portableStatus->text().contains(QStringLiteral("标准安装模式")));
+        QVERIFY(openPortableBtn->isHidden());
+
+        const QString portableIni = temp.filePath(QStringLiteral("portable_ui_test/Compare.ini"));
+        QVERIFY(QDir().mkpath(QFileInfo(portableIni).absolutePath()));
+        settingsstore::setPortableConfigPath(portableIni);
+        SettingsDialog portableDlg;
+        auto* pStatus = portableDlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeStatusLabel"));
+        auto* pDetail = portableDlg.findChild<QLabel*>(QStringLiteral("settingsPortableModeDetailLabel"));
+        auto* pOpenBtn = portableDlg.findChild<QPushButton*>(QStringLiteral("settingsOpenPortableDirBtn"));
+        QVERIFY(pStatus != nullptr && pDetail != nullptr && pOpenBtn != nullptr);
+        QVERIFY(pStatus->text().contains(QStringLiteral("绿色便携模式")));
+        QVERIFY(pDetail->text().contains(QStringLiteral("Compare.ini")));
+        QVERIFY(!pOpenBtn->isHidden());
+        QVERIFY(pOpenBtn->isEnabled());
+
         combo->setCurrentIndex(combo->findData(QStringLiteral("tortoisegit")));
         QVERIFY(preview->toPlainText().contains(QStringLiteral("%merged")));
         combo->setCurrentIndex(combo->findData(QStringLiteral("vscode")));

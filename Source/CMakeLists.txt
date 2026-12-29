@@ -425,6 +425,8 @@ add_subdirectory(src/third_party/libarchive EXCLUDE_FROM_ALL)
 
 add_library(bfc_domain STATIC
     src/core/appidentity.h
+    src/core/apppaths.cpp
+    src/core/apppaths.h
     src/core/appversion.h
     src/core/formatutils.cpp
     src/core/formatutils.h
@@ -1172,11 +1174,31 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
     @ONLY
 )
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/Compare.manifest.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/Compare.manifest"
+    @ONLY
+)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/compare_com_version.rc.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/compare_com_version.rc"
+    @ONLY
+)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/compare_app/compare_com.manifest.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/compare_com.manifest"
+    @ONLY
+)
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/shell_ext_version.rc.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/shell_ext_version.rc"
+    @ONLY
+)
 
 qt_add_executable(Compare WIN32
     compare_app/main.cpp
     compare_app/compare_resources.qrc
-    compare_app/Compare.manifest
+    "${CMAKE_CURRENT_BINARY_DIR}/Compare.manifest"
     "${CMAKE_CURRENT_BINARY_DIR}/app_version.rc"
 )
 target_link_libraries(Compare PRIVATE
@@ -1192,6 +1214,24 @@ include(InstallRequiredSystemLibraries)
 install(TARGETS Compare RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(WIN32)
+    add_executable(CompareCli
+        compare_app/compare_com_main.cpp
+        "${CMAKE_CURRENT_BINARY_DIR}/compare_com.manifest"
+        "${CMAKE_CURRENT_BINARY_DIR}/compare_com_version.rc"
+    )
+    target_include_directories(CompareCli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
+    target_compile_definitions(CompareCli PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_options(CompareCli PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+    set_target_properties(CompareCli PROPERTIES
+        OUTPUT_NAME "Compare"
+        SUFFIX ".com"
+        PDB_NAME "CompareCli"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    install(TARGETS CompareCli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+if(WIN32)
     add_library(CompareShellExt SHARED
         shell_ext/shell_ext_guids.h
         shell_ext/shell_ext_logic.h
@@ -1200,6 +1240,7 @@ if(WIN32)
         shell_ext/explorer_command.cpp
         shell_ext/dllmain.cpp
         shell_ext/CompareShellExt.def
+        "${CMAKE_CURRENT_BINARY_DIR}/shell_ext_version.rc"
     )
     target_compile_definitions(CompareShellExt PRIVATE
         UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN
@@ -1624,7 +1665,7 @@ set_tests_properties(test_imagecomparepage PROPERTIES COST 60)
 set_tests_properties(test_foldermergepage PROPERTIES COST 55)
 set_tests_properties(test_textmergepage PROPERTIES COST 55)
 add_bfc_test(tests/t2_ui/perf_ux_tests test_ux_contracts ux_contracts bfc_shell)
-set_tests_properties(test_ux_contracts PROPERTIES COST 70)
+set_tests_properties(test_ux_contracts PROPERTIES RUN_SERIAL TRUE COST 70)
 target_sources(test_ux_contracts PRIVATE compare_app/compare_resources.qrc)
 target_link_libraries(test_ux_contracts PRIVATE
     bfc_ui_binary bfc_ui_text bfc_ui_folder bfc_ui_table bfc_ui_image bfc_ui_viewers)

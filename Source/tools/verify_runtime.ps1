@@ -256,6 +256,10 @@ switch ($Mode) {
         if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
             throw "找不到 Compare.exe：$executable"
         }
+        $compareCom = Join-Path $resolvedRuntime 'Compare.com'
+        if (-not (Test-Path -LiteralPath $compareCom -PathType Leaf)) {
+            throw "找不到 Compare.com：$compareCom"
+        }
         $info = New-ProcessStartInfo -Executable $executable -WorkingDirectory $resolvedRuntime -Arguments @('--cli-version') -Redirect
         $result = Invoke-RedirectedProcess -StartInfo $info -TimeoutMilliseconds 30000
         $expected = "$ExpectedVersion $ExpectedBuild"
@@ -265,7 +269,15 @@ switch ($Mode) {
         if (-not [string]::IsNullOrEmpty($result.Stderr)) {
             throw "CLI stderr 必须为空：$($result.Stderr)"
         }
-        Write-Output "RESULT=CLI_READY; scale=$ScaleFactor; version=$expected; runtime=$resolvedRuntime; stderr=empty"
+        $comInfo = New-ProcessStartInfo -Executable $compareCom -WorkingDirectory $resolvedRuntime -Arguments @('--version') -Redirect
+        $comResult = Invoke-RedirectedProcess -StartInfo $comInfo -TimeoutMilliseconds 30000
+        if ($comResult.Stdout.Trim() -ne $expected) {
+            throw "Compare.com --version 不匹配，期望 '$expected'，实际 '$($comResult.Stdout.Trim())'。"
+        }
+        if (-not [string]::IsNullOrEmpty($comResult.Stderr)) {
+            throw "Compare.com stderr 必须为空：$($comResult.Stderr)"
+        }
+        Write-Output "RESULT=CLI_READY; scale=$ScaleFactor; version=$expected; runtime=$resolvedRuntime; compareCom=OK; stderr=empty"
     }
     'Gui' {
         if ([string]::IsNullOrWhiteSpace($RuntimeDir)) {
@@ -276,9 +288,13 @@ switch ($Mode) {
         if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
             throw "找不到 Compare.exe：$executable"
         }
+        $tempPortableRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("bfc_verify_gui_" + [System.Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tempPortableRoot -Force | Out-Null
         $info = New-ProcessStartInfo -Executable $executable -WorkingDirectory $resolvedRuntime
+        $info.Environment['COMPARE_CONFIG_FILE'] = (Join-Path $tempPortableRoot 'Compare.ini')
         $process = [System.Diagnostics.Process]::new()
         $process.StartInfo = $info
+        try {
         if (-not $process.Start()) {
             throw "无法启动 Compare：$executable"
         }
@@ -356,6 +372,9 @@ public static class CompareRuntimeWindowHelper {
             throw "Compare 关闭后的退出码为 $($process.ExitCode)。"
         }
         Write-Output "RESULT=GUI_READY; scale=$ScaleFactor; hwnd=$windowHandle; title=$windowTitle; runtime=$resolvedRuntime"
+        } finally {
+            Remove-Item -LiteralPath $tempPortableRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
     'WidgetTest' {
         if ([string]::IsNullOrWhiteSpace($TestExecutable)) {

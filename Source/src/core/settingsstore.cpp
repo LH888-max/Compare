@@ -1,4 +1,5 @@
 #include "settingsstore.h"
+#include "apppaths.h"
 #include "externalconverter.h"
 #include "i18n.h"
 #include "workflowid.h"
@@ -21,68 +22,6 @@
 namespace settingsstore {
 
 namespace {
-
-std::mutex& portableMutex()
-{
-    static std::mutex m;
-    return m;
-}
-
-QString& portablePathOverride()
-{
-    static QString path;
-    return path;
-}
-
-struct AutoPortableCache {
-    bool probed = false;
-    QString appDir;
-    QString detectedIni;
-};
-
-AutoPortableCache& autoPortableCache()
-{
-    static AutoPortableCache cache;
-    return cache;
-}
-
-QString resolvePortableConfigPathLocked()
-{
-    const QString& explicitPath = portablePathOverride();
-    if (!explicitPath.isEmpty()) {
-        return explicitPath;
-    }
-
-    const QString envFile = qEnvironmentVariable(appidentity::kPortableConfigEnvVar).trimmed();
-    if (!envFile.isEmpty()) {
-        return QDir::cleanPath(QFileInfo(envFile).absoluteFilePath());
-    }
-
-    if (QCoreApplication::instance()) {
-        const QString appDir = QCoreApplication::applicationDirPath();
-        if (!appDir.isEmpty()) {
-            const QString envPortable = qEnvironmentVariable(appidentity::kPortableModeEnvVar).trimmed();
-            const QString iniPath = QDir(appDir).filePath(QString::fromLatin1(appidentity::kPortableIniFileName));
-            if (envPortable == QLatin1String("1")
-                || envPortable.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0) {
-                return QDir::cleanPath(QFileInfo(iniPath).absoluteFilePath());
-            }
-            AutoPortableCache& cache = autoPortableCache();
-            if (!cache.probed || cache.appDir != appDir) {
-                cache.probed = true;
-                cache.appDir = appDir;
-                const QString flagPath = QDir(appDir).filePath(QString::fromLatin1(appidentity::kPortableFlagFileName));
-                if (QFileInfo::exists(iniPath) || QFileInfo::exists(flagPath)) {
-                    cache.detectedIni = QDir::cleanPath(QFileInfo(iniPath).absoluteFilePath());
-                } else {
-                    cache.detectedIni.clear();
-                }
-            }
-            return cache.detectedIni;
-        }
-    }
-    return QString();
-}
 
 QString normalizeSessionPathForKey(const QString& sessionPath)
 {
@@ -306,27 +245,24 @@ void flushPendingLocked(const QString& iniPath)
 void setPortableConfigPath(const QString& iniPath)
 {
     flushPendingSync();
-    {
-        const std::lock_guard<std::mutex> guard(portableMutex());
-        const QString trimmed = iniPath.trimmed();
-        portablePathOverride() = trimmed.isEmpty()
-            ? QString()
-            : QDir::cleanPath(QFileInfo(trimmed).absoluteFilePath());
-        autoPortableCache().probed = false;
-        portableWriteFailedFlag().store(false, std::memory_order_release);
-    }
+    apppaths::setPortableConfigOverride(iniPath);
+    portableWriteFailedFlag().store(false, std::memory_order_release);
     invalidateCache();
 }
 
 QString portableConfigPath()
 {
-    const std::lock_guard<std::mutex> guard(portableMutex());
-    return resolvePortableConfigPathLocked();
+    return apppaths::portableConfigPath();
+}
+
+QString portableDataDir()
+{
+    return apppaths::isPortableMode() ? apppaths::appLocalDataDir() : QString();
 }
 
 bool isPortableMode()
 {
-    return !portableConfigPath().isEmpty();
+    return apppaths::isPortableMode();
 }
 
 bool isPortableConfigReadOnly(QString* reasonOut)

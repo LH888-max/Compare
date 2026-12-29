@@ -70,6 +70,16 @@ bool hasNewWindowOption(int argc, char* argv[])
     return false;
 }
 
+bool hasWaitOption(int argc, char* argv[])
+{
+    for (int index = 1; index < argc; ++index) {
+        if (std::strcmp(argv[index], "--wait") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool hasProfileStartupOption(int argc, char* argv[])
 {
     for (int index = 1; index < argc; ++index) {
@@ -99,6 +109,7 @@ QStringList filterInternalFlags(const QStringList& args)
     out.reserve(args.size());
     for (const QString& a : args) {
         if (a != QLatin1String("--new-window")
+            && a != QLatin1String("--wait")
             && a != QLatin1String("--profile-startup")
             && a != QLatin1String("--profile-startup-exit")
             && a != QLatin1String("--profile-startup=exit")) {
@@ -173,6 +184,7 @@ int main(int argc, char* argv[])
     const bool isSvnDiffLaunch = startupArgs.size() >= 6 && startupArgs.contains(QStringLiteral("-L"));
     const bool allowSingleInstance = apptheme::singleInstance()
         && !hasNewWindowOption(argc, argv)
+        && !hasWaitOption(argc, argv)
         && !profileStartup
         && !harnessMode
         && !isMergeToolLaunch

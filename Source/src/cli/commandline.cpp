@@ -54,7 +54,13 @@ bool isCliRequest(int argc, char* argv[])
             || std::strcmp(argv[i], "--auto-compare") == 0
             || std::strcmp(argv[i], "--cli-batch-stdin") == 0
             || std::strcmp(argv[i], "--cli-help") == 0
-            || std::strcmp(argv[i], "--cli-version") == 0) {
+            || std::strcmp(argv[i], "--help") == 0
+            || std::strcmp(argv[i], "-h") == 0
+            || std::strcmp(argv[i], "-?") == 0
+            || std::strcmp(argv[i], "/?") == 0
+            || std::strcmp(argv[i], "--cli-version") == 0
+            || std::strcmp(argv[i], "--version") == 0
+            || std::strcmp(argv[i], "-v") == 0) {
             return true;
         }
     }
@@ -220,10 +226,12 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     const QCommandLineOption batchStdinOption(
         QStringLiteral("cli-batch-stdin"),
         text("启动常驻 JSONL 高速批处理管道（逐行读取 JSON 参数数组或 {\"id\",\"args\":[...]} 并输出单行 JSON 结果，EOF 退出）。"));
-    const QCommandLineOption helpOption(QStringLiteral("cli-help"),
-                                        text("显示命令行帮助。"));
-    const QCommandLineOption versionOption(QStringLiteral("cli-version"),
-                                           text("显示软件版本。"));
+    const QCommandLineOption helpOption(
+        QStringList{QStringLiteral("h"), QStringLiteral("help"), QStringLiteral("cli-help")},
+        text("显示命令行帮助（同时支持 /?）。"));
+    const QCommandLineOption versionOption(
+        QStringList{QStringLiteral("v"), QStringLiteral("version"), QStringLiteral("cli-version")},
+        text("显示软件版本。"));
     const QCommandLineOption startAOption(QStringLiteral("start-a"),
                                           text("A 的起始偏移，支持十进制或 0x。"), text("偏移"), QStringLiteral("0"));
     const QCommandLineOption startBOption(QStringLiteral("start-b"),
@@ -491,19 +499,41 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
     parser.addOption(archiveLeftPasswordOption);
     parser.addOption(archiveRightPasswordOption);
     cliautomation::registerOptions(&parser);
-    if (!parser.parse(arguments)) {
+    QStringList normalizedArgs;
+    normalizedArgs.reserve(arguments.size());
+    bool afterDoubleDash = false;
+    for (int i = 0; i < arguments.size(); ++i) {
+        const QString& arg = arguments.at(i);
+        if (i == 0 || afterDoubleDash) {
+            normalizedArgs.append(arg);
+            continue;
+        }
+        if (arg == QLatin1String("--")) {
+            afterDoubleDash = true;
+            normalizedArgs.append(arg);
+        } else if (arg == QLatin1String("/?") || arg == QLatin1String("-?")) {
+            normalizedArgs.append(QStringLiteral("--help"));
+        } else {
+            normalizedArgs.append(arg);
+        }
+    }
+    if (!parser.parse(normalizedArgs)) {
         return invocationError(parser.errorText(), output, errorOutput);
     }
     if (parser.isSet(helpOption)) {
         *output << parser.helpText();
         *output << text(
+            "\n图形界面与终端协同开关（配合 Compare.com）：\n"
+            "  Compare <左路径> <右路径>                 直接打开图形对比界面并立即释放终端。\n"
+            "  Compare --wait <左路径> <右路径>          打开独立窗口并阻塞等待窗口关闭后返回退出码。\n"
+            "  Compare --merge <左> <右> <基准> <输出>   打开三方合并窗口并阻塞等待（适合 git mergetool）。\n"
             "\n批处理高速管道协议（--cli-batch-stdin）：\n"
             "  输入（stdin，UTF-8 JSONL，单行 <= 1 MiB，空行忽略）：\n"
             "    1) 数组格式：[\"--text-compare\", \"left.txt\", \"right.txt\"]\n"
             "    2) 对象格式：{\"id\": \"job-1\", \"args\": [\"--auto-compare\", \"a\", \"b\"]}\n"
             "  输出（stdout，逐行紧凑 JSON）：\n"
             "    {\"exitCode\": 0|1|2, \"stdout\": \"...\", \"stderr\": \"...\"[, \"id\": ...]}\n"
-            "  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。\n");
+            "  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误，3=用户取消；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。\n");
         output->flush();
         return EqualExit;
     }

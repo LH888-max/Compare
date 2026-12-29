@@ -44,6 +44,7 @@ LZMANumBlockThreads=8
 WizardStyle=modern dynamic
 DisableProgramGroupPage=yes
 ChangesAssociations=yes
+ChangesEnvironment=yes
 AppMutex=CompareAppMutex_7E8E6F2B
 CloseApplications=yes
 RestartApplications=yes
@@ -72,12 +73,14 @@ CreateDesktopIcon=创建桌面快捷方式(&D)
 IntegrationGroup=系统集成：
 AddExplorerMenu=添加到资源管理器右键菜单
 AssociateSession=关联 Compare 对比大师会话和工作区文件
+AddToPath=添加到用户环境变量 PATH（支持在终端直接运行 Compare 命令）
 LaunchProgram=安装完成后立即启动 Compare 对比大师
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
 Name: "explorermenu"; Description: "{cm:AddExplorerMenu}"; GroupDescription: "{cm:IntegrationGroup}"
 Name: "associate"; Description: "{cm:AssociateSession}"; GroupDescription: "{cm:IntegrationGroup}"
+Name: "addtopath"; Description: "{cm:AddToPath}"; GroupDescription: "{cm:IntegrationGroup}"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\qml"
@@ -85,11 +88,12 @@ Type: filesandordirs; Name: "{app}\plugins"
 Type: filesandordirs; Name: "{app}\translations"
 Type: files; Name: "{app}\*.dll"
 Type: files; Name: "{app}\Compare.exe"
+Type: files; Name: "{app}\Compare.com"
 
 [Files]
 Source: "{#MyRuntimeDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyRuntimeDir}\CompareShellExt.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Excludes: "CompareShellExt.dll,LICENSE"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyRuntimeDir}\*"; DestDir: "{app}"; Excludes: "CompareShellExt.dll,LICENSE,portable.flag"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Compare"; Filename: "{app}\Compare.exe"
@@ -121,6 +125,10 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.ModernMenu"; ValueT
 
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; Flags: uninsdeletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
+
+; Windows App Paths（支持 Win+R 直接输入 Compare 启动）
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\Compare.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\Compare.exe"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\Compare.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 
 ; .bfcsession 会话文件关联
 Root: HKA; Subkey: "Software\Classes\.bfcsession"; ValueType: string; ValueName: ""; ValueData: "Compare.SessionFile"; Flags: uninsdeletevalue; Tasks: associate
@@ -356,10 +364,112 @@ begin
   RegDeleteValue(HKCU, 'Software\LiHao\Compare', 'explorer\selectedLeftPath');
 end;
 
+function NormalizePathEntry(const Value: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(Value));
+end;
+
+procedure AddDirToUserPath(const DirPath: String);
+var
+  OrigPath, Rest, Entry, NormTarget, CleanPath: String;
+  SemiPos: Integer;
+  Found: Boolean;
+begin
+  NormTarget := NormalizePathEntry(DirPath);
+  if NormTarget = '' then
+    Exit;
+  OrigPath := '';
+  RegQueryStringValue(HKCU, 'Environment', 'Path', OrigPath);
+  Rest := OrigPath;
+  CleanPath := '';
+  Found := False;
+  while Rest <> '' do
+  begin
+    SemiPos := Pos(';', Rest);
+    if SemiPos > 0 then
+    begin
+      Entry := Copy(Rest, 1, SemiPos - 1);
+      Delete(Rest, 1, SemiPos);
+    end
+    else
+    begin
+      Entry := Rest;
+      Rest := '';
+    end;
+    Entry := Trim(Entry);
+    if Entry = '' then
+      Continue;
+    if CompareText(NormalizePathEntry(Entry), NormTarget) = 0 then
+      Found := True;
+    if CleanPath <> '' then
+      CleanPath := CleanPath + ';';
+    CleanPath := CleanPath + Entry;
+  end;
+  if not Found then
+  begin
+    if CleanPath <> '' then
+      CleanPath := CleanPath + ';';
+    CleanPath := CleanPath + NormTarget;
+    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', CleanPath);
+  end;
+end;
+
+procedure RemoveDirFromUserPath(const DirPath: String);
+var
+  OrigPath, Rest, Entry, NormTarget, NewPath: String;
+  SemiPos: Integer;
+  Removed: Boolean;
+begin
+  NormTarget := NormalizePathEntry(DirPath);
+  if NormTarget = '' then
+    Exit;
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', OrigPath) then
+    Exit;
+  Rest := OrigPath;
+  NewPath := '';
+  Removed := False;
+  while Rest <> '' do
+  begin
+    SemiPos := Pos(';', Rest);
+    if SemiPos > 0 then
+    begin
+      Entry := Copy(Rest, 1, SemiPos - 1);
+      Delete(Rest, 1, SemiPos);
+    end
+    else
+    begin
+      Entry := Rest;
+      Rest := '';
+    end;
+    Entry := Trim(Entry);
+    if Entry = '' then
+      Continue;
+    if CompareText(NormalizePathEntry(Entry), NormTarget) = 0 then
+    begin
+      Removed := True;
+      Continue;
+    end;
+    if NewPath <> '' then
+      NewPath := NewPath + ';';
+    NewPath := NewPath + Entry;
+  end;
+  if Removed then
+    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', NewPath);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('addtopath') then
+  begin
+    AddDirToUserPath(ExpandConstant('{app}'));
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     CleanupExplorerIntegrationOnUninstall;
+    RemoveDirFromUserPath(ExpandConstant('{app}'));
   end;
 end;
