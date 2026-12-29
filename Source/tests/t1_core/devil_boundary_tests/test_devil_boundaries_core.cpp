@@ -865,6 +865,36 @@ void DevilBoundariesCoreTests::writebackFourInvariantsUnderMidFlightCancel()
     QVERIFY2(semantic::applyChoiceToAllConflicts(&yRes, semantic::MergeChoice::Right, &yErr), qPrintable(yErr));
     QVERIFY2(yRes.mergedText.contains(QStringLiteral("---")), qPrintable(yRes.mergedText));
     QVERIFY2(yRes.mergedText.contains(QStringLiteral("replicas: 3")), qPrintable(yRes.mergedText));
+
+    // 7. v9.0.0 Bug 5 regression: PagedTextPatch batch adoption reuses single read handle across thousands of lines
+    {
+        const QString bigPath = temp.filePath(QStringLiteral("adopt_batch_2500.txt"));
+        QByteArray bigContent;
+        bigContent.reserve(2500 * 32);
+        for (int i = 0; i < 2500; ++i) {
+            bigContent.append("row_");
+            bigContent.append(QByteArray::number(i));
+            bigContent.append("_payload_abcdef\n");
+        }
+        QVERIFY(writeFileBytes(bigPath, bigContent));
+        auto bigIdx = std::make_shared<textwindow::PagedTextIndex>();
+        QVERIFY(bigIdx->buildIndex(bigPath, QStringLiteral("utf-8")));
+        atomicwriter::FileSnapshot bigSnap;
+        QVERIFY(atomicwriter::captureSnapshot(bigPath, &bigSnap));
+        textwindow::PagedTextPatch bigPatch;
+        bigPatch.reset(bigIdx, bigSnap);
+        QVERIFY(bigPatch.replaceLineRange(1000, 3, {QStringLiteral("PATCHED_A"), QStringLiteral("PATCHED_B")}));
+        QVector<QString> adopted;
+        QString adoptErr;
+        QVERIFY2(bigPatch.readExactLinesForAdoption(100, 2000, &adopted, &adoptErr), qPrintable(adoptErr));
+        QCOMPARE(adopted.size(), 2000);
+        QCOMPARE(adopted.at(0), QStringLiteral("row_100_payload_abcdef"));
+        QCOMPARE(adopted.at(899), QStringLiteral("row_999_payload_abcdef"));
+        QCOMPARE(adopted.at(900), QStringLiteral("PATCHED_A"));
+        QCOMPARE(adopted.at(901), QStringLiteral("PATCHED_B"));
+        QCOMPARE(adopted.at(902), QStringLiteral("row_1003_payload_abcdef"));
+        QCOMPARE(adopted.at(1999), QStringLiteral("row_2100_payload_abcdef"));
+    }
 }
 
 QTEST_MAIN(DevilBoundariesCoreTests)

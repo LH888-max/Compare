@@ -108,6 +108,16 @@ bool unsetGitConfigValue(const QString& gitExecutable,
     return r.started && (r.exitCode == 0 || r.exitCode == 5);
 }
 
+bool removeGitConfigSection(const QString& gitExecutable,
+                            const QString& gitConfigFile,
+                            const QString& section)
+{
+    const GitRunResult r = runGit(gitExecutable, gitConfigFile,
+                                  {QStringLiteral("config"), QStringLiteral("--remove-section"), section});
+    // Exit code 128 means the section does not exist, which is expected during cleanup.
+    return r.started && (r.exitCode == 0 || r.exitCode == 128);
+}
+
 QString escapePosixDoubleQuoted(const QString& raw)
 {
     QString out;
@@ -272,16 +282,24 @@ bool removeGitIntegration(QString* error,
         }
         return false;
     }
+    bool ok = true;
     if (st.currentDiffTool.compare(QLatin1String("compare"), Qt::CaseInsensitive) == 0) {
-        unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("diff.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("diff.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("difftool.prompt"));
     }
     if (st.currentMergeTool.compare(QLatin1String("compare"), Qt::CaseInsensitive) == 0) {
-        unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("merge.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("merge.tool"));
+        ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.prompt"));
     }
-    unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("difftool.compare.cmd"));
-    unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.cmd"));
-    unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.trustExitCode"));
-    return true;
+    ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("difftool.compare.cmd"));
+    ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.cmd"));
+    ok &= unsetGitConfigValue(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare.trustExitCode"));
+    ok &= removeGitConfigSection(gitExecutable, gitConfigFile, QStringLiteral("difftool.compare"));
+    ok &= removeGitConfigSection(gitExecutable, gitConfigFile, QStringLiteral("mergetool.compare"));
+    if (!ok && error) {
+        *error = text("清理部分 Git 配置项失败，请检查 .gitconfig 权限。");
+    }
+    return ok;
 }
 
 QString gitConfigSnippet(const QString& compareExePath)
@@ -331,16 +349,26 @@ QString vsCodeSettingsSnippet(const QString& compareExePath)
 QString svnConfigSnippet(const QString& compareExePath)
 {
     const QString nativeExe = QDir::toNativeSeparators(normalizeCompareExePath(compareExePath));
-    return QStringLiteral(
+    QString snippet = QStringLiteral(
                "# Subversion (SVN) 命令行对比与合并配置\n"
                "# 1. 临时执行文件对比：\n"
                "svn diff --diff-cmd \"%1\"\n"
                "\n"
-               "# 2. 在 %%APPDATA%%\\Subversion\\config 的 [helpers] 段写入：\n"
+               "# 2. 在 %APPDATA%\\Subversion\\config 的 [helpers] 段写入：\n"
                "[helpers]\n"
                "diff-cmd = %1\n"
                "merge-tool-cmd = %1\n")
         .arg(nativeExe);
+    if (nativeExe.contains(QLatin1Char(' '))) {
+        snippet += text(
+            "\n# 注意：当前路径包含空格，Windows 版 SVN 的 diff-cmd / merge-tool-cmd 无法直接解析含空格路径。\n"
+            "# 建议改为无空格目录，或创建一个无空格路径的包装脚本（如 C:\\Tools\\compare-svn.cmd）：\n"
+            "#   @echo off\n"
+            "#   \"%1\" --new-window %*\n"
+            "# 然后在 [helpers] 中将 diff-cmd / merge-tool-cmd 指向该 .cmd 脚本。\n")
+            .arg(nativeExe);
+    }
+    return snippet;
 }
 
 QString tortoiseGitSnippet(const QString& compareExePath)
@@ -348,10 +376,10 @@ QString tortoiseGitSnippet(const QString& compareExePath)
     const QString nativeExe = QDir::toNativeSeparators(normalizeCompareExePath(compareExePath));
     return QStringLiteral(
                "# TortoiseGit -> 设置 -> 差异查看器 (Diff Viewer) -> 外部：\n"
-               "\"%1\" \"%%base\" \"%%mine\"\n"
+               "\"%1\" --new-window \"%base\" \"%mine\"\n"
                "\n"
                "# TortoiseGit -> 设置 -> 合并工具 (Merge Tool) -> 外部：\n"
-               "\"%1\" --merge \"%%mine\" \"%%theirs\" \"%%base\" \"%%merged\"\n")
+               "\"%1\" --merge \"%mine\" \"%theirs\" \"%base\" \"%merged\"\n")
         .arg(nativeExe);
 }
 

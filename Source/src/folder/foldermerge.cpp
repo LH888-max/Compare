@@ -33,6 +33,7 @@ bool addFiles(const QString& root,
               const foldermerge::MergeOptions& options,
               const foldercompare::FolderCompareOptions& filterOpts,
               QMap<QString, FileState>* files,
+              QVector<QPair<QString, QString>>* unreadableDirs,
               foldermerge::MergeResult* result,
               const foldermerge::CancelCallback& shouldCancel)
 {
@@ -58,6 +59,14 @@ bool addFiles(const QString& root,
         }
         const PendingDir currentDir = pendingDirs.takeLast();
         if (!foldercompare::winfs::enumerateDirectory(currentDir.absPath, &rawChildren)) {
+            if (currentDir.relPrefix.isEmpty()) {
+                result->error = QString::fromUtf8("三方合并输入文件夹无法读取（权限不足或被占用）：")
+                    + currentDir.absPath;
+                return false;
+            }
+            if (unreadableDirs) {
+                unreadableDirs->append({currentDir.relPrefix, currentDir.absPath});
+            }
             continue;
         }
         for (const foldercompare::winfs::RawDirEntry& raw : std::as_const(rawChildren)) {
@@ -323,11 +332,24 @@ MergeResult analyzeFolders(const QString& leftRoot,
     QMap<QString, FileState> leftFiles;
     QMap<QString, FileState> baseFiles;
     QMap<QString, FileState> rightFiles;
-    if (!addFiles(leftRoot, options, filterOpts, &leftFiles, &result, shouldCancel)
-        || !addFiles(baseRoot, options, filterOpts, &baseFiles, &result, shouldCancel)
-        || !addFiles(rightRoot, options, filterOpts, &rightFiles, &result, shouldCancel)) {
+    QVector<QPair<QString, QString>> leftUnreadable;
+    QVector<QPair<QString, QString>> baseUnreadable;
+    QVector<QPair<QString, QString>> rightUnreadable;
+    if (!addFiles(leftRoot, options, filterOpts, &leftFiles, &leftUnreadable, &result, shouldCancel)
+        || !addFiles(baseRoot, options, filterOpts, &baseFiles, &baseUnreadable, &result, shouldCancel)
+        || !addFiles(rightRoot, options, filterOpts, &rightFiles, &rightUnreadable, &result, shouldCancel)) {
         return result;
     }
+    const auto isUnderUnreadable = [](const QString& foldedKey,
+                                      const QVector<QPair<QString, QString>>& dirs) -> bool {
+        for (const auto& d : dirs) {
+            const QString prefix = d.first.toCaseFolded();
+            if (foldedKey == prefix || foldedKey.startsWith(prefix + QLatin1Char('/'))) {
+                return true;
+            }
+        }
+        return false;
+    };
     QMap<QString, QString> names;
     for (auto it = leftFiles.constBegin(); it != leftFiles.constEnd(); ++it) names[it.key()] = it.value().path;
     for (auto it = baseFiles.constBegin(); it != baseFiles.constEnd(); ++it) names[it.key()] = it.value().path;
@@ -357,6 +379,16 @@ MergeResult analyzeFolders(const QString& leftRoot,
         entry.leftModifiedMs = left.modifiedMs;
         entry.baseModifiedMs = base.modifiedMs;
         entry.rightModifiedMs = right.modifiedMs;
+
+        if (isUnderUnreadable(key, leftUnreadable)
+            || isUnderUnreadable(key, baseUnreadable)
+            || isUnderUnreadable(key, rightUnreadable)) {
+            entry.status = ReadError;
+            entry.choice = Unresolved;
+            entry.detail = QString::fromUtf8("所属目录无权读取或被占用，已阻止误判为删除");
+            result.entries.append(entry);
+            continue;
+        }
 
         if (!left.present && !base.present && right.present) {
             entry.status = RightOnly;
@@ -422,6 +454,30 @@ MergeResult analyzeFolders(const QString& leftRoot,
         }
         entry.choice = recommendedChoice(entry.status);
         result.entries.append(entry);
+    }
+    if (!leftUnreadable.isEmpty() || !baseUnreadable.isEmpty() || !rightUnreadable.isEmpty()) {
+        QMap<QString, MergeEntry> unreadableEntries;
+        const auto recordDir = [&](const QVector<QPair<QString, QString>>& dirs, int side) {
+            for (const auto& d : dirs) {
+                const QString k = d.first.toCaseFolded();
+                MergeEntry& e = unreadableEntries[k];
+                if (e.relativePath.isEmpty()) {
+                    e.relativePath = d.first;
+                    e.status = ReadError;
+                    e.choice = Unresolved;
+                    e.detail = QString::fromUtf8("目录无法读取（权限不足或被占用）");
+                }
+                if (side == 0) e.leftPath = d.second;
+                else if (side == 1) e.basePath = d.second;
+                else e.rightPath = d.second;
+            }
+        };
+        recordDir(leftUnreadable, 0);
+        recordDir(baseUnreadable, 1);
+        recordDir(rightUnreadable, 2);
+        for (auto it = unreadableEntries.constBegin(); it != unreadableEntries.constEnd(); ++it) {
+            result.entries.append(it.value());
+        }
     }
     result.ok = true;
     return result;

@@ -149,13 +149,34 @@ int executeSingleCommand(const QStringList& tokens,
     }
 
     if (cmd == QLatin1String("option")) {
-        if (tokens.size() >= 3 && tokens.at(1).compare(QLatin1String("stop-on-error"), Qt::CaseInsensitive) == 0) {
+        if (tokens.size() < 2) {
+            result->error = text("脚本第 %1 行 option 指令缺少选项名。").arg(lineNo);
+            return commandline::ErrorExit;
+        }
+        const QString optKey = tokens.at(1).toLower();
+        if (optKey == QLatin1String("stop-on-error")) {
+            if (tokens.size() < 3) {
+                result->error = text("脚本第 %1 行 option stop-on-error 缺少参数值（yes/no）。").arg(lineNo);
+                return commandline::ErrorExit;
+            }
             const QString v = tokens.at(2).toLower();
+            if (v != QLatin1String("yes") && v != QLatin1String("no")
+                && v != QLatin1String("true") && v != QLatin1String("false")
+                && v != QLatin1String("1") && v != QLatin1String("0")) {
+                result->error = text("脚本第 %1 行 option stop-on-error 参数无效：%2（支持 yes/no）。")
+                                    .arg(lineNo).arg(tokens.at(2));
+                return commandline::ErrorExit;
+            }
             state->stopOnError = (v != QLatin1String("no") && v != QLatin1String("false") && v != QLatin1String("0"));
             appendLog(state, QStringLiteral("[line %1] stop-on-error=%2").arg(lineNo).arg(state->stopOnError ? QStringLiteral("yes") : QStringLiteral("no")));
             return commandline::EqualExit;
         }
-        return commandline::EqualExit;
+        if (optKey == QLatin1String("confirm:yes-to-all") || optKey == QLatin1String("confirm:no-to-all")) {
+            appendLog(state, QStringLiteral("[line %1] option %2").arg(lineNo).arg(tokens.at(1)));
+            return commandline::EqualExit;
+        }
+        result->error = text("脚本第 %1 行不支持的 option 选项：%2。").arg(lineNo).arg(tokens.at(1));
+        return commandline::ErrorExit;
     }
 
     if (cmd == QLatin1String("criteria")) {
@@ -181,10 +202,13 @@ int executeSingleCommand(const QStringList& tokens,
                 state->textOpts.alignMode = textcompare::AlignMode::Unsorted;
             } else if (tok == QLatin1String("ignore-case")) {
                 state->textOpts.ignoreCase = true;
+                state->folderOpts.rulesIgnoreCase = true;
             } else if (tok == QLatin1String("ignore-whitespace")) {
                 state->textOpts.ignoreWhitespace = true;
+                state->folderOpts.rulesIgnoreWhitespace = true;
             } else if (tok == QLatin1String("ignore-comments")) {
                 state->textOpts.ignoreComments = true;
+                state->folderOpts.rulesIgnoreComments = true;
             } else if (tok == QLatin1String("ignore-strings")) {
                 state->textOpts.ignoreStrings = true;
             } else if (tok == QLatin1String("ignore-numbers")) {
@@ -286,6 +310,39 @@ int executeSingleCommand(const QStringList& tokens,
         if (!reportPath.isEmpty() && !state->dryRun) {
             args << QStringLiteral("--report") << reportPath;
         }
+        if (!state->folderOpts.compareContent) {
+            args << QStringLiteral("--size-only");
+        }
+        if (state->folderOpts.compareModifiedTimes) {
+            args << QStringLiteral("--compare-modified-time");
+        } else {
+            args << QStringLiteral("--no-compare-modified-time");
+        }
+        if (state->folderOpts.modifiedTimeToleranceSeconds > 0) {
+            args << QStringLiteral("--modified-time-tolerance-seconds")
+                 << QString::number(state->folderOpts.modifiedTimeToleranceSeconds);
+        }
+        if (state->folderOpts.compareRules) {
+            args << QStringLiteral("--compare-rules");
+            if (state->folderOpts.rulesIgnoreCase || state->textOpts.ignoreCase) {
+                args << QStringLiteral("--ignore-case");
+            }
+            if (state->folderOpts.rulesIgnoreWhitespace || state->textOpts.ignoreWhitespace) {
+                args << QStringLiteral("--ignore-whitespace");
+            }
+            if (state->folderOpts.rulesIgnoreComments || state->textOpts.ignoreComments) {
+                args << QStringLiteral("--ignore-comments");
+            }
+        }
+        if (state->folderOpts.compareFileVersions) {
+            args << QStringLiteral("--compare-versions");
+        }
+        if (state->folderOpts.compareAttributes) {
+            args << QStringLiteral("--compare-attributes");
+        }
+        if (state->folderOpts.compareSymlinks) {
+            args << QStringLiteral("--compare-symlinks");
+        }
         for (const QString& inc : state->folderOpts.includePatterns) {
             args << QStringLiteral("--include") << inc;
         }
@@ -329,6 +386,12 @@ int executeSingleCommand(const QStringList& tokens,
         const QString reportPath = extractKeyValue(tokens, QStringLiteral("report:"));
         if (!reportPath.isEmpty() && !state->dryRun) {
             args << QStringLiteral("--report") << reportPath;
+        }
+        for (const QString& inc : state->folderOpts.includePatterns) {
+            args << QStringLiteral("--include") << inc;
+        }
+        for (const QString& exc : state->folderOpts.excludePatterns) {
+            args << QStringLiteral("--exclude") << exc;
         }
         args << tokens.at(1) << tokens.at(2) << tokens.at(3);
 

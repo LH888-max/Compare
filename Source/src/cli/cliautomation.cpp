@@ -3,6 +3,7 @@
 #include "appversion.h"
 #include "atomicdocumentwriter.h"
 #include "commandline_internal.h"
+#include "executablecomparer.h"
 #include "foldercopy.h"
 #include "folderoperation.h"
 
@@ -303,6 +304,9 @@ void registerOptions(QCommandLineParser* parser)
         QStringLiteral("skip-conflicts"),
         text("文件夹同步遇到双侧冲突时跳过冲突项并继续同步其余项。")));
     parser->addOption(QCommandLineOption(
+        QStringLiteral("no-compare-modified-time"),
+        text("文件夹同步时不把修改时间差异视为内容差异（仅按内容或大小判定）。")));
+    parser->addOption(QCommandLineOption(
         QStringLiteral("conflict-policy"),
         text("文件夹三方合并冲突策略：fail（默认中止）、left、right、base、skip。"),
         text("策略"),
@@ -580,8 +584,31 @@ int runFolderSyncCommand(const QCommandLineParser& parser,
     }
 
     foldercompare::FolderCompareOptions cmpOptions;
-    cmpOptions.compareModifiedTimes = true;
-    cmpOptions.compareContent = !parser.isSet(QStringLiteral("size-only"));
+    cmpOptions.compareRules = parser.isSet(QStringLiteral("compare-rules"));
+    cmpOptions.compareContent = !parser.isSet(QStringLiteral("size-only")) || cmpOptions.compareRules;
+    if (parser.isSet(QStringLiteral("no-compare-modified-time"))) {
+        cmpOptions.compareModifiedTimes = false;
+    } else if (parser.isSet(QStringLiteral("compare-modified-time"))) {
+        cmpOptions.compareModifiedTimes = true;
+    } else {
+        cmpOptions.compareModifiedTimes = true;
+    }
+    if (cmpOptions.compareRules) {
+        if (parser.isSet(QStringLiteral("ignore-whitespace"))) cmpOptions.rulesIgnoreWhitespace = true;
+        if (parser.isSet(QStringLiteral("ignore-case"))) cmpOptions.rulesIgnoreCase = true;
+        if (parser.isSet(QStringLiteral("compare-eol"))) cmpOptions.rulesIgnoreEol = false;
+        if (parser.isSet(QStringLiteral("ignore-comments"))) cmpOptions.rulesIgnoreComments = true;
+        cmpOptions.rulesStructuredNormalize = !parser.isSet(QStringLiteral("no-rules-structured"));
+        if (parser.isSet(QStringLiteral("ignore-regex"))) {
+            cmpOptions.rulesIgnorePatterns = parser.values(QStringLiteral("ignore-regex"));
+        }
+    }
+    cmpOptions.compareFileVersions = parser.isSet(QStringLiteral("compare-versions"));
+    if (cmpOptions.compareFileVersions) {
+        cmpOptions.versionExtractor = executablecompare::readPeFileVersionFast;
+    }
+    cmpOptions.compareAttributes = parser.isSet(QStringLiteral("compare-attributes"));
+    cmpOptions.compareSymlinks = parser.isSet(QStringLiteral("compare-symlinks"));
     if (parser.isSet(QStringLiteral("include"))) {
         cmpOptions.includePatterns = parser.values(QStringLiteral("include"));
     }

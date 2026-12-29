@@ -205,5 +205,63 @@ int main()
         if (!require(delPlan.canExecute && delPlan.deletes.size() == 2 && delPlan.plannedCount == 2,
                      "buildPlan must queue stale zombie files in non-empty output for deletion")) return 1;
     }
+
+    // v9.0.0 Bug 1 regression: unreadable/access-denied subdirectory must record ReadError, never LeftDeleted
+#ifdef Q_OS_WIN
+    {
+        const QString ul = temp.filePath(QStringLiteral("unreadable_left"));
+        const QString ub = temp.filePath(QStringLiteral("unreadable_base"));
+        const QString ur = temp.filePath(QStringLiteral("unreadable_right"));
+        const QString uout = temp.filePath(QStringLiteral("unreadable_out"));
+        const QString lockedSub = ul + QStringLiteral("/locked_sub");
+        const QString lockedOnly = ul + QStringLiteral("/locked_only");
+        if (!require(QDir().mkpath(lockedSub) && QDir().mkpath(lockedOnly)
+                     && writeFile(lockedSub + QStringLiteral("/keep.txt"), "precious")
+                     && writeFile(ub + QStringLiteral("/locked_sub/keep.txt"), "precious")
+                     && writeFile(ur + QStringLiteral("/locked_sub/keep.txt"), "precious")
+                     && writeFile(uout + QStringLiteral("/locked_sub/keep.txt"), "precious"),
+                     "write unreadable-dir regression fixtures")) return 1;
+
+        struct AclRestoreGuard {
+            QStringList paths;
+            ~AclRestoreGuard()
+            {
+                for (const QString& p : paths) {
+                    QProcess::execute(QStringLiteral("icacls"),
+                                      {QDir::toNativeSeparators(p), QStringLiteral("/remove:d"), QStringLiteral("*S-1-1-0")});
+                }
+            }
+        } aclGuard{{lockedSub, lockedOnly}};
+
+        const int deny1 = QProcess::execute(
+            QStringLiteral("icacls"),
+            {QDir::toNativeSeparators(lockedSub), QStringLiteral("/deny"), QStringLiteral("*S-1-1-0:(OI)(CI)(R)")});
+        const int deny2 = QProcess::execute(
+            QStringLiteral("icacls"),
+            {QDir::toNativeSeparators(lockedOnly), QStringLiteral("/deny"), QStringLiteral("*S-1-1-0:(OI)(CI)(R)")});
+        if (!require(deny1 == 0 && deny2 == 0, "icacls deny read on test subdirectories must succeed")) return 1;
+
+        const foldermerge::MergeResult res = foldermerge::analyzeFolders(ul, ub, ur);
+        if (!require(res.ok, "analyzeFolders with unreadable subdirectory must complete with ReadError entries")) return 1;
+        bool keepIsReadError = false;
+        bool keepMisclassifiedDeleted = false;
+        bool lockedOnlyReported = false;
+        for (const auto& e : res.entries) {
+            if (e.relativePath == QStringLiteral("locked_sub/keep.txt")) {
+                keepIsReadError = (e.status == foldermerge::ReadError && e.choice == foldermerge::Unresolved);
+                keepMisclassifiedDeleted = (e.status == foldermerge::LeftDeleted || e.status == foldermerge::DeletedByBoth);
+            }
+            if (e.relativePath == QStringLiteral("locked_only")) {
+                lockedOnlyReported = (e.status == foldermerge::ReadError && e.choice == foldermerge::Unresolved);
+            }
+        }
+        if (!require(keepIsReadError && !keepMisclassifiedDeleted && lockedOnlyReported,
+                     "unreadable subdirectory and files beneath it must be ReadError/Unresolved, never LeftDeleted")) return 1;
+        QString planErr;
+        const foldermerge::MergePlan plan = foldermerge::buildPlan(res.entries, uout, &planErr);
+        if (!require(!plan.canExecute && plan.unresolvedCount >= 2 && plan.deletes.isEmpty(),
+                     "buildPlan must block execution and never queue deletes under an unreadable directory")) return 1;
+    }
+#endif
     return 0;
 }

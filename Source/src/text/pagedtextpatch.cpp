@@ -281,6 +281,7 @@ quint64 PagedTextPatch::mapOriginalLineToVirtual(quint64 origLine0, bool* replac
 }
 
 bool PagedTextPatch::readExactOriginalLine(quint64 origLine0,
+                                           QFile* reusableFile,
                                            QString* lineOut,
                                            qint64* budgetRem,
                                            QString* errorOut) const
@@ -302,16 +303,18 @@ bool PagedTextPatch::readExactOriginalLine(quint64 origLine0,
         if (errorOut) *errorOut = trText("单次采纳差异块超过 16 MiB 安全上限，请缩小范围或使用外部工具合并。");
         return false;
     }
-    QFile file;
-    if (!bfcplatform::openSharedReadOnlyFile(&file, base_->filePath())) {
+    QFile fallbackFile;
+    QFile* filePtr = reusableFile ? reusableFile : &fallbackFile;
+    if (!filePtr->isOpen() && !bfcplatform::openSharedReadOnlyFile(filePtr, base_->filePath())) {
         if (errorOut) *errorOut = trText("无法读取原文件用于精确采纳。");
         return false;
     }
-    if (!file.seek(static_cast<qint64>(startOff))) {
+    if (filePtr->pos() != static_cast<qint64>(startOff)
+        && !filePtr->seek(static_cast<qint64>(startOff))) {
         if (errorOut) *errorOut = trText("无法定位原文件采纳偏移。");
         return false;
     }
-    const QByteArray raw = (byteLen > 0) ? file.read(static_cast<qint64>(byteLen)) : QByteArray();
+    const QByteArray raw = (byteLen > 0) ? filePtr->read(static_cast<qint64>(byteLen)) : QByteArray();
     if (static_cast<quint64>(raw.size()) != byteLen) {
         if (errorOut) *errorOut = trText("读取原文件采纳内容不完整。");
         return false;
@@ -347,6 +350,7 @@ bool PagedTextPatch::readExactLinesForAdoption(quint64 virtualStartLine0,
     }
     linesOut->reserve(static_cast<qsizetype>((std::min)(count, quint64(65536))));
     qint64 budget = kMaxAdoptionBlockBytes;
+    QFile sharedReadFile;
     for (quint64 i = 0; i < count; ++i) {
         const quint64 vLine = virtualStartLine0 + i;
         quint64 local = 0;
@@ -367,7 +371,7 @@ bool PagedTextPatch::readExactLinesForAdoption(quint64 virtualStartLine0,
             linesOut->append(s);
         } else {
             QString exact;
-            if (!readExactOriginalLine(p.origStartLine0 + local, &exact, &budget, errorOut)) {
+            if (!readExactOriginalLine(p.origStartLine0 + local, &sharedReadFile, &exact, &budget, errorOut)) {
                 return false;
             }
             linesOut->append(std::move(exact));

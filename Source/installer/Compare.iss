@@ -215,8 +215,9 @@ begin
     end
     else
     begin
-      MsgBox('检测到系统级（所有用户）旧版本安装，当前非管理员模式无法卸载。请右键以管理员身份运行安装程序后再试。',
-             mbError, MB_OK);
+      if not WizardSilent then
+        MsgBox('检测到系统级（所有用户）旧版本安装，当前非管理员模式无法卸载。请右键以管理员身份运行安装程序后再试。',
+               mbError, MB_OK);
       Result := False;
     end;
   end;

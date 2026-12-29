@@ -398,8 +398,15 @@ int main(int argc, char* argv[])
                 "vscode snippet should contain exe path");
         require(externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("diff-cmd")),
                 "svn snippet should contain diff-cmd");
-        require(externaltoolconfig::tortoiseGitSnippet(fakeExe).contains(QStringLiteral("%merged")),
-                "tortoisegit snippet should contain %merged");
+        require(!externaltoolconfig::svnConfigSnippet(fakeExe).contains(QStringLiteral("包含空格")),
+                "svn snippet for space-free path should not emit space warning");
+        const QString spacedSvn = externaltoolconfig::svnConfigSnippet(QStringLiteral("C:/Program Files/Compare/Compare.exe"));
+        require(spacedSvn.contains(QStringLiteral("包含空格")) && spacedSvn.contains(QStringLiteral(".cmd")),
+                "svn snippet for path with spaces should warn and provide .cmd wrapper guidance");
+        const QString tgitSnip = externaltoolconfig::tortoiseGitSnippet(fakeExe);
+        require(tgitSnip.contains(QStringLiteral("--new-window \"%base\" \"%mine\""))
+                    && tgitSnip.contains(QStringLiteral("%merged")),
+                "tortoisegit snippet must pass --new-window for diff and include %merged");
 
         const QString isolatedGitCfg = temp.filePath(QStringLiteral("isolated.gitconfig"));
         const externaltoolconfig::GitIntegrationStatus initSt =
@@ -427,6 +434,11 @@ int main(int argc, char* argv[])
                 externaltoolconfig::inspectGitIntegration(QStringLiteral("git"), isolatedGitCfg);
             require(!cleanedSt.compareConfiguredAsDiff && !cleanedSt.compareConfiguredAsMerge,
                     "removeGitIntegration should clear Compare diff and merge config");
+            const QString cleanedCfgRaw = QString::fromUtf8(readAllBytes(isolatedGitCfg));
+            require(!cleanedCfgRaw.contains(QStringLiteral("difftool \"compare\""))
+                        && !cleanedCfgRaw.contains(QStringLiteral("mergetool \"compare\""))
+                        && !cleanedCfgRaw.contains(QStringLiteral("prompt = false")),
+                    "removeGitIntegration must clean up prompt keys and compare sections completely");
 
             // v8.0.1 security: POSIX shell metacharacters ($, `, ") in exe path must be escaped
             const QString metaExe = QStringLiteral("D:/My$Tools/`id`/Compare.exe");
@@ -449,6 +461,118 @@ int main(int argc, char* argv[])
             require(externaltoolconfig::removeGitIntegration(
                         &cfgErr, QStringLiteral("git"), isolatedGitCfg),
                     "cleanup metacharacter git config should succeed");
+        }
+    }
+
+    // 6. v9.0.0 Bug 2 regressions: unknown option error, sync full criteria forwarding, folder-merge filter forwarding
+    {
+        // 6a. Unknown option must fail cleanly instead of being silently swallowed
+        {
+            const scriptengine::ScriptResult badOpt =
+                scriptengine::executeScriptText(QStringLiteral("option unknown-setting yes\n"), scriptengine::ScriptOptions{});
+            require(badOpt.exitCode == commandline::ErrorExit && !badOpt.error.isEmpty(),
+                    "unknown script option must return ErrorExit with error message");
+            const scriptengine::ScriptResult badStop =
+                scriptengine::executeScriptText(QStringLiteral("option stop-on-error maybe\n"), scriptengine::ScriptOptions{});
+            require(badStop.exitCode == commandline::ErrorExit && !badStop.error.isEmpty(),
+                    "invalid stop-on-error value must return ErrorExit");
+        }
+
+        // 6b. sync criteria forwarding: binary (ignore mtime-only diff), rules-based ignore-case, tolerance
+        {
+            const QString sLeft = temp.filePath(QStringLiteral("crit_sync_left"));
+            const QString sRight = temp.filePath(QStringLiteral("crit_sync_right"));
+            require(writeTextFile(sLeft + QStringLiteral("/same_body.txt"), "exact-same-content")
+                        && writeTextFile(sRight + QStringLiteral("/same_body.txt"), "exact-same-content"),
+                    "create mtime-diff identical-content files");
+            QFile lf(sLeft + QStringLiteral("/same_body.txt"));
+            QFile rf(sRight + QStringLiteral("/same_body.txt"));
+            require(lf.open(QIODevice::ReadWrite) && rf.open(QIODevice::ReadWrite), "open for mtime set");
+            const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
+            lf.setFileTime(nowUtc, QFileDevice::FileModificationTime);
+            rf.setFileTime(nowUtc.addSecs(-7200), QFileDevice::FileModificationTime);
+            lf.close();
+            rf.close();
+
+            const QString binScript = QStringLiteral(
+                "criteria binary\n"
+                "load \"%1\" \"%2\"\n"
+                "sync update-ltr dry-run\n").arg(sLeft, sRight);
+            const scriptengine::ScriptResult binRes = scriptengine::executeScriptText(binScript, scriptengine::ScriptOptions{});
+            require(binRes.exitCode == commandline::EqualExit && binRes.error.isEmpty(),
+                    "criteria binary + sync must ignore mtime-only diff on identical content");
+
+            const QString tolScript = QStringLiteral(
+                "criteria timestamp tolerance:10800\n"
+                "load \"%1\" \"%2\"\n"
+                "sync update-ltr dry-run\n").arg(sLeft, sRight);
+            const scriptengine::ScriptResult tolRes = scriptengine::executeScriptText(tolScript, scriptengine::ScriptOptions{});
+            require(tolRes.exitCode == commandline::EqualExit && tolRes.error.isEmpty(),
+                    "criteria timestamp tolerance:<sec> must be forwarded to sync");
+
+            const QString rLeft = temp.filePath(QStringLiteral("rules_sync_left"));
+            const QString rRight = temp.filePath(QStringLiteral("rules_sync_right"));
+            require(writeTextFile(rLeft + QStringLiteral("/case.txt"), "Hello World\n")
+                        && writeTextFile(rRight + QStringLiteral("/case.txt"), "HELLO WORLD\n"),
+                    "create case-only diff files");
+            const QString rulesScript = QStringLiteral(
+                "criteria binary rules-based ignore-case\n"
+                "load \"%1\" \"%2\"\n"
+                "sync update-ltr dry-run\n").arg(rLeft, rRight);
+            const scriptengine::ScriptResult rulesRes = scriptengine::executeScriptText(rulesScript, scriptengine::ScriptOptions{});
+            require(rulesRes.exitCode == commandline::EqualExit && rulesRes.error.isEmpty(),
+                    "criteria rules-based ignore-case must be forwarded to sync");
+        }
+
+        // 6c. folder-merge must preserve filter patterns
+        {
+            const QString fmBase = temp.filePath(QStringLiteral("fm_filter_base"));
+            const QString fmLeft = temp.filePath(QStringLiteral("fm_filter_left"));
+            const QString fmRight = temp.filePath(QStringLiteral("fm_filter_right"));
+            const QString fmOut = temp.filePath(QStringLiteral("fm_filter_out"));
+            require(writeTextFile(fmBase + QStringLiteral("/keep.txt"), "base")
+                        && writeTextFile(fmLeft + QStringLiteral("/keep.txt"), "left-new")
+                        && writeTextFile(fmRight + QStringLiteral("/keep.txt"), "base")
+                        && writeTextFile(fmBase + QStringLiteral("/skip.bak"), "b")
+                        && writeTextFile(fmLeft + QStringLiteral("/skip.bak"), "l")
+                        && writeTextFile(fmRight + QStringLiteral("/skip.bak"), "r"),
+                    "create folder-merge filter fixtures");
+            const QString fmScript = QStringLiteral(
+                "filter \"*.txt;-*.bak\"\n"
+                "folder-merge \"%1\" \"%2\" \"%3\" output:\"%4\"\n").arg(fmLeft, fmRight, fmBase, fmOut);
+            const scriptengine::ScriptResult fmRes = scriptengine::executeScriptText(fmScript, scriptengine::ScriptOptions{});
+            require(fmRes.exitCode == commandline::EqualExit && fmRes.error.isEmpty(),
+                    "folder-merge with filter excluding conflicting .bak must succeed");
+            require(readAllBytes(fmOut + QStringLiteral("/keep.txt")) == "left-new"
+                        && !QFileInfo::exists(fmOut + QStringLiteral("/skip.bak")),
+                    "folder-merge must preserve filter and exclude .bak files");
+        }
+    }
+
+    // 7. v9.0.0 Bug 3 regression: Compare.iss UninstallAllExisting() must guard MsgBox with WizardSilent
+    {
+        QDir probeDir(QDir::currentPath());
+        QString issPath;
+        for (int depth = 0; depth < 6; ++depth) {
+            const QString cand = probeDir.filePath(QStringLiteral("Source/installer/Compare.iss"));
+            if (QFileInfo::exists(cand)) {
+                issPath = cand;
+                break;
+            }
+            if (!probeDir.cdUp()) break;
+        }
+        require(!issPath.isEmpty(), "Compare.iss should be discoverable from test working directory");
+        if (!issPath.isEmpty()) {
+            const QString issText = QString::fromUtf8(readAllBytes(issPath));
+            const int fnStart = issText.indexOf(QStringLiteral("function UninstallAllExisting"));
+            const int fnEnd = issText.indexOf(QStringLiteral("procedure InitializeWizard"), fnStart);
+            require(fnStart >= 0 && fnEnd > fnStart, "Compare.iss must contain UninstallAllExisting()");
+            if (fnStart >= 0 && fnEnd > fnStart) {
+                const QString body = issText.mid(fnStart, fnEnd - fnStart);
+                require(body.contains(QStringLiteral("if not WizardSilent then"))
+                            && body.indexOf(QStringLiteral("if not WizardSilent then")) < body.indexOf(QStringLiteral("MsgBox(")),
+                        "UninstallAllExisting() must guard HKLM MsgBox with 'if not WizardSilent then'");
+            }
         }
     }
 

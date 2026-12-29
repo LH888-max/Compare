@@ -11,6 +11,8 @@
 
 #include <memory>
 
+class QFile;
+
 namespace textwindow {
 
 class PagedTextPatch {
@@ -78,7 +80,11 @@ private:
     void rebuildPrefixIndex();
     int pieceIndexForVirtualLine(quint64 virtualLine0, quint64* localOffsetOut) const;
     void coalescePieces();
-    bool readExactOriginalLine(quint64 origLine0, QString* lineOut, qint64* budgetRem, QString* errorOut) const;
+    bool readExactOriginalLine(quint64 origLine0,
+                               QFile* reusableFile,
+                               QString* lineOut,
+                               qint64* budgetRem,
+                               QString* errorOut) const;
 
     std::shared_ptr<PagedTextIndex> base_;
     atomicwriter::FileSnapshot snapshot_;
