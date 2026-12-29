@@ -1,4 +1,5 @@
 #include "imagealign.h"
+#include "i18n.h"
 
 #include <QImageReader>
 #include <QVector>
@@ -10,10 +11,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct RgbPlane {
     int width = 0;
@@ -188,7 +185,7 @@ AutoAlignResult autoAlignOffset(const QImage& left,
     AutoAlignResult out;
     if (left.isNull() || right.isNull() || left.width() <= 0 || left.height() <= 0
         || right.width() <= 0 || right.height() <= 0) {
-        out.error = text("无法对齐空图像。");
+        out.error = i18n::tr("无法对齐空图像。");
         return out;
     }
     const int clampedMaxShift = qBound(0, maxShift, 1024);
@@ -362,7 +359,7 @@ AutoAlignResult autoAlignFiles(const QString& pathA,
     const QImage imgA = loadForAlign(pathA, options.leftRotationDeg,
                                      options.leftFlipH, options.leftFlipV, &scaleA, &err);
     if (imgA.isNull()) {
-        out.error = text("无法读取左侧图像：") + err;
+        out.error = i18n::tr("无法读取左侧图像：") + err;
         return out;
     }
     if (shouldCancel && shouldCancel()) {
@@ -372,7 +369,7 @@ AutoAlignResult autoAlignFiles(const QString& pathA,
     const QImage imgB = loadForAlign(pathB, options.rightRotationDeg,
                                      options.rightFlipH, options.rightFlipV, &scaleB, &err);
     if (imgB.isNull()) {
-        out.error = text("无法读取右侧图像：") + err;
+        out.error = i18n::tr("无法读取右侧图像：") + err;
         return out;
     }
 

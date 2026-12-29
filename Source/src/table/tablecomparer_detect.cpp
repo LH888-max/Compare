@@ -1,5 +1,6 @@
 #include "tablecomparer.h"
 #include "tablecomparer_internal.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -8,7 +9,6 @@
 
 namespace tablecompare {
 
-using detail::text;
 
 
 TableDifference::TableDifference()
@@ -168,15 +168,15 @@ QString differenceKindName(DifferenceKind kind)
 {
     switch (kind) {
     case Modified:
-        return text("修改");
+        return i18n::tr("修改");
     case LeftOnly:
-        return text("仅左侧");
+        return i18n::tr("仅左侧");
     case RightOnly:
-        return text("仅右侧");
+        return i18n::tr("仅右侧");
     case HeaderDifferent:
-        return text("表头不同");
+        return i18n::tr("表头不同");
     case Equal:
-        return text("相同");
+        return i18n::tr("相同");
     }
     return QString();
 }

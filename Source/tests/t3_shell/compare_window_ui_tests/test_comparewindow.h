@@ -16,6 +16,7 @@
 #include "diagnosticreport.h"
 #include "helpdialog.h"
 #include "hexviewwidget.h"
+#include "i18n.h"
 #include "formatregistry.h"
 #include "settingsdialog.h"
 #include "titlebar.h"
@@ -84,6 +85,7 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QTranslator>
 #include <QTextBrowser>
 #include <QTextBlock>
 #include <QPushButton>
@@ -281,6 +283,7 @@ private slots:
     void sessionTreeGroupingAndPinning();
     void splitViewAndUiSurfaceAudit();
     void exhaustiveClickableUiAudit();
+    void englishUiZeroCjkAndSurfaceAudit();
     void visualShowcase();
 
 private:

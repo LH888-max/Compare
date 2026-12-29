@@ -188,10 +188,10 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     searchEdit_ = new QLineEdit(this);
     searchEdit_->setObjectName(QStringLiteral("homeSessionSearch"));
     searchEdit_->setProperty("homeSearchField", true);
-    searchEdit_->setPlaceholderText(QString::fromUtf8("搜索会话或路径..."));
+    searchEdit_->setPlaceholderText(i18n::tr("搜索会话或路径..."));
     searchEdit_->setMinimumHeight(30);
     searchEdit_->setClearButtonEnabled(false);
-    searchEdit_->setAccessibleName(QString::fromUtf8("搜索会话"));
+    searchEdit_->setAccessibleName(i18n::tr("搜索会话"));
     searchIconAction_ = searchEdit_->addAction(QIcon(), QLineEdit::LeadingPosition);
     searchEdit_->installEventFilter(this);
     connect(searchEdit_, &QLineEdit::textEdited, this, &HomeSessionRail::searchTextEdited);
@@ -211,11 +211,11 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     scrollLayout->setContentsMargins(0, 2, 0, 4);
     scrollLayout->setSpacing(6);
 
-    auto* autoHeading = new QLabel(QString::fromUtf8("自动保存"), scrollContent);
+    auto* autoHeading = new QLabel(i18n::tr("自动保存"), scrollContent);
     autoHeading->setProperty("homeRailSection", true);
     scrollLayout->addWidget(autoHeading);
 
-    autoEmptyLabel_ = new QLabel(QString::fromUtf8("尚无自动保存会话"), scrollContent);
+    autoEmptyLabel_ = new QLabel(i18n::tr("尚无自动保存会话"), scrollContent);
     autoEmptyLabel_->setObjectName(QStringLiteral("homeAutoSavedSessionsEmpty"));
     autoEmptyLabel_->setProperty("mutedHint", true);
     autoEmptyLabel_->setContentsMargins(8, 0, 0, 0);
@@ -236,11 +236,11 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     auto* savedHeaderRow = new QHBoxLayout();
     savedHeaderRow->setContentsMargins(8, 2, 4, 0);
     savedHeaderRow->setSpacing(4);
-    auto* savedHeading = new QLabel(QString::fromUtf8("保存的会话"), scrollContent);
+    auto* savedHeading = new QLabel(i18n::tr("保存的会话"), scrollContent);
     savedHeading->setProperty("homeRailSection", true);
     savedHeaderRow->addWidget(savedHeading, 1);
 
-    pinBtn_ = new QPushButton(QString::fromUtf8("置顶"), scrollContent);
+    pinBtn_ = new QPushButton(i18n::tr("置顶"), scrollContent);
     pinBtn_->setObjectName(QStringLiteral("homeSessionPinButton"));
     pinBtn_->setProperty("homeRailPill", true);
     pinBtn_->setVisible(false);
@@ -251,7 +251,7 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     });
     savedHeaderRow->addWidget(pinBtn_);
 
-    folderBtn_ = new QPushButton(QString::fromUtf8("分组"), scrollContent);
+    folderBtn_ = new QPushButton(i18n::tr("分组"), scrollContent);
     folderBtn_->setObjectName(QStringLiteral("homeSessionFolderButton"));
     folderBtn_->setProperty("homeRailPill", true);
     folderBtn_->setVisible(false);
@@ -271,7 +271,7 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     filterLayout->setSpacing(4);
     scrollLayout->addWidget(folderFilterBar_);
 
-    savedEmptyLabel_ = new QLabel(QString::fromUtf8("尚无保存的会话"), scrollContent);
+    savedEmptyLabel_ = new QLabel(i18n::tr("尚无保存的会话"), scrollContent);
     savedEmptyLabel_->setObjectName(QStringLiteral("homeSavedSessionsEmpty"));
     savedEmptyLabel_->setProperty("mutedHint", true);
     savedEmptyLabel_->setContentsMargins(8, 0, 0, 0);
@@ -306,12 +306,12 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
         btn->setAccessibleName(label);
         btn->setIconSize(QSize(13, 13));
         connect(btn, &QPushButton::clicked, this, [this, id]() { emit utilityActivated(id); });
-        footerRow->addWidget(btn, 1);
+        footerRow->addWidget(btn);
         return btn;
     };
-    settingsBtn_ = makeFooterBtn(QStringLiteral("settings"), QString::fromUtf8("设置"));
-    helpBtn_ = makeFooterBtn(QStringLiteral("help"), QString::fromUtf8("帮助"));
-    aboutBtn_ = makeFooterBtn(QStringLiteral("about"), QString::fromUtf8("关于"));
+    settingsBtn_ = makeFooterBtn(QStringLiteral("settings"), i18n::tr("设置"));
+    helpBtn_ = makeFooterBtn(QStringLiteral("help"), i18n::tr("帮助"));
+    aboutBtn_ = makeFooterBtn(QStringLiteral("about"), i18n::tr("关于"));
     root->addLayout(footerRow);
 
     applyTheme();
@@ -368,14 +368,14 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
     folderBtn_->setVisible(savedSelected);
     if (savedSelected) {
         pinBtn_->setText(selectedEntry.value(QStringLiteral("pinned")).toBool()
-                             ? QString::fromUtf8("取消置顶")
-                             : QString::fromUtf8("置顶"));
+                             ? i18n::tr("取消置顶")
+                             : i18n::tr("置顶"));
     }
 
     autoEmptyLabel_->setVisible(filteredAutoSessions.isEmpty());
     autoEmptyLabel_->setText(totalAutoCount > 0
-                                 ? QString::fromUtf8("没有匹配的自动保存会话")
-                                 : QString::fromUtf8("尚无自动保存会话"));
+                                 ? i18n::tr("没有匹配的自动保存会话")
+                                 : i18n::tr("尚无自动保存会话"));
     autoListWidget_->setVisible(!filteredAutoSessions.isEmpty());
     rebuildAutoList(filteredAutoSessions, selectedGroup, selectedIndex);
 
@@ -383,8 +383,8 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
 
     savedEmptyLabel_->setVisible(filteredSavedSessions.isEmpty());
     savedEmptyLabel_->setText(totalSavedCount > 0
-                                  ? QString::fromUtf8("没有匹配的保存会话")
-                                  : QString::fromUtf8("尚无保存的会话"));
+                                  ? i18n::tr("没有匹配的保存会话")
+                                  : i18n::tr("尚无保存的会话"));
     savedListWidget_->setVisible(!filteredSavedSessions.isEmpty());
     rebuildSavedTree(treeRows, filteredSavedSessions, selectedGroup, selectedEntry, hasSelection);
 }
@@ -481,11 +481,11 @@ void HomeSessionRail::rebuildAutoList(const QVariantList& items,
         const QString title = entry.value(QStringLiteral("title")).toString();
         QString sub = entry.value(QStringLiteral("type")).toString();
         if (sub.isEmpty()) sub = entry.value(QStringLiteral("subtitle")).toString();
-        if (sub.isEmpty()) sub = QString::fromUtf8("最近会话");
+        if (sub.isEmpty()) sub = i18n::tr("最近会话");
 
         auto* rowBtn = new SessionRowButton(title, sub, isSel, autoListWidget_);
         rowBtn->setObjectName(QStringLiteral("homeAutoSavedSession_") + QString::number(i));
-        rowBtn->setAccessibleName(QString::fromUtf8("选择自动保存会话 ") + title);
+        rowBtn->setAccessibleName(i18n::tr("选择自动保存会话 ") + title);
         rowBtn->setToolTip(entry.value(QStringLiteral("subtitle")).toString());
         const int sourceIndex = entry.value(QStringLiteral("sourceIndex")).toInt();
         rowBtn->onSelect = [this, i]() { emit sessionSelected(QStringLiteral("auto"), i); };
@@ -568,10 +568,10 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             });
             hbox->addWidget(toggleBtn, 1);
 
-            auto* openBtn = new QPushButton(QString::fromUtf8("打开"), folderHost);
+            auto* openBtn = new QPushButton(i18n::tr("打开"), folderHost);
             openBtn->setObjectName(QStringLiteral("homeSessionFolderOpen_") + row.path);
             openBtn->setProperty("homeRailPill", true);
-            openBtn->setToolTip(QString::fromUtf8("批量打开此分组（含子分组）下的全部会话"));
+            openBtn->setToolTip(i18n::tr("批量打开此分组（含子分组）下的全部会话"));
             connect(openBtn, &QPushButton::clicked, this, [this, folderPath]() {
                 emit folderBatchOpenRequested(folderPath);
             });
@@ -589,9 +589,9 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             const bool locked = entry.value(QStringLiteral("locked")).toBool();
             const QString rawTitle = entry.value(QStringLiteral("title")).toString();
             const QString displayTitle = (pinned ? QString::fromUtf8("★ ") : QString())
-                + (locked ? QString::fromUtf8("[锁定] ") : QString()) + rawTitle;
+                + (locked ? i18n::tr("[锁定] ") : QString()) + rawTitle;
             QString sub = entry.value(QStringLiteral("type")).toString();
-            if (sub.isEmpty()) sub = QString::fromUtf8("保存的会话");
+            if (sub.isEmpty()) sub = i18n::tr("保存的会话");
 
             int filteredIdx = 0;
             for (int k = 0; k < filteredSavedSessions.size(); ++k) {
@@ -610,7 +610,7 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             auto* btn = new SessionRowButton(displayTitle, sub, isSel, holder);
             btn->setObjectName(QStringLiteral("homeSavedSession_") + QString::number(row.flatIndex));
             btn->setProperty("homeSavedSourceIndex", sourceIndex);
-            btn->setAccessibleName(QString::fromUtf8("选择保存的会话 ") + rawTitle);
+            btn->setAccessibleName(i18n::tr("选择保存的会话 ") + rawTitle);
             const QString folder = entry.value(QStringLiteral("folder")).toString();
             const QString path = entry.value(QStringLiteral("path")).toString();
             btn->setToolTip(!folder.isEmpty() ? (folder + QString::fromUtf8(" · ") + path) : path);

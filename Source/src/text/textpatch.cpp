@@ -4,6 +4,7 @@
 #include "textalignmap.h"
 #include "textcomparer.h"
 #include "texteditfile.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QFileInfo>
@@ -20,10 +21,6 @@ constexpr int kMaxPatchFiles = 2048;
 constexpr int kMaxHunksPerFile = 10000;
 const QLatin1String kNoNewlineMarker("\\ No newline at end of file");
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct SplitDocument {
     QStringList lines;
@@ -392,7 +389,7 @@ bool buildUnifiedPatchFromFiles(const QString& leftPath,
                                 QString* error)
 {
     if (!patchOut) {
-        if (error) *error = text("输出参数为空。");
+        if (error) *error = i18n::tr("输出参数为空。");
         return false;
     }
     patchOut->clear();
@@ -402,13 +399,13 @@ bool buildUnifiedPatchFromFiles(const QString& leftPath,
     QString loadErr;
     if (!leftPath.isEmpty()) {
         if (!textedit::loadTextDocument(leftPath, kMaxPatchBytes, &leftSnap, &loadErr)) {
-            if (error) *error = text("无法读取左侧文件：") + loadErr;
+            if (error) *error = i18n::tr("无法读取左侧文件：") + loadErr;
             return false;
         }
     }
     if (!rightPath.isEmpty()) {
         if (!textedit::loadTextDocument(rightPath, kMaxPatchBytes, &rightSnap, &loadErr)) {
-            if (error) *error = text("无法读取右侧文件：") + loadErr;
+            if (error) *error = i18n::tr("无法读取右侧文件：") + loadErr;
             return false;
         }
     }
@@ -434,7 +431,7 @@ bool saveUnifiedPatch(const QString& patchPath,
                       QString* error)
 {
     if (patchPath.trimmed().isEmpty()) {
-        if (error) *error = text("请指定补丁文件保存路径。");
+        if (error) *error = i18n::tr("请指定补丁文件保存路径。");
         return false;
     }
     return atomicwriter::writeBytes(patchPath, patchText.toUtf8(), error);
@@ -444,17 +441,17 @@ ParsedPatch parseUnifiedPatch(const QString& patchText)
 {
     ParsedPatch parsed;
     if (patchText.trimmed().isEmpty()) {
-        parsed.error = text("补丁内容为空。");
+        parsed.error = i18n::tr("补丁内容为空。");
         return parsed;
     }
     if (static_cast<quint64>(patchText.size()) * 2ull > kMaxPatchBytes) {
-        parsed.error = text("补丁文件体积超出处理上限（32 MiB）。");
+        parsed.error = i18n::tr("补丁文件体积超出处理上限（32 MiB）。");
         return parsed;
     }
 
     const SplitDocument doc = splitDocumentLines(patchText);
     if (doc.lines.size() > kMaxPatchLines) {
-        parsed.error = text("补丁文件行数超出处理上限（200,000 行）。");
+        parsed.error = i18n::tr("补丁文件行数超出处理上限（200,000 行）。");
         return parsed;
     }
 
@@ -480,7 +477,7 @@ ParsedPatch parseUnifiedPatch(const QString& patchText)
             && doc.lines.at(i + 1).startsWith(QLatin1String("+++ "))) {
             flushFile();
             if (parsed.files.size() >= kMaxPatchFiles) {
-                parsed.error = text("补丁包含的文件数超出处理上限。");
+                parsed.error = i18n::tr("补丁包含的文件数超出处理上限。");
                 return parsed;
             }
             currentFile.oldPath = stripDiffHeaderPath(line.mid(4));
@@ -498,7 +495,7 @@ ParsedPatch parseUnifiedPatch(const QString& patchText)
                 currentFile.newPath = QStringLiteral("right.txt");
             }
             if (currentFile.hunks.size() >= kMaxHunksPerFile) {
-                parsed.error = text("单个文件的补丁区段数超出处理上限。");
+                parsed.error = i18n::tr("单个文件的补丁区段数超出处理上限。");
                 return parsed;
             }
             PatchHunk hunk;
@@ -558,7 +555,7 @@ ParsedPatch parseUnifiedPatch(const QString& patchText)
     flushFile();
 
     if (parsed.files.isEmpty()) {
-        parsed.error = text("未检测到有效的统一差异补丁区段（@@ -行,数 +行,数 @@）。");
+        parsed.error = i18n::tr("未检测到有效的统一差异补丁区段（@@ -行,数 +行,数 @@）。");
         return parsed;
     }
     parsed.ok = true;
@@ -572,7 +569,7 @@ PatchApplyResult applyPatchToText(const QString& sourceText,
 {
     PatchApplyResult result;
     if (entry.hunks.isEmpty()) {
-        result.error = text("补丁条目不包含任何变更区段。");
+        result.error = i18n::tr("补丁条目不包含任何变更区段。");
         return result;
     }
 
@@ -621,7 +618,7 @@ PatchApplyResult applyPatchToText(const QString& sourceText,
         if (matchedIdx < 0) {
             rep.status = HunkApplyStatus::Conflict;
             rep.appliedLine = 0;
-            rep.detail = text("区段 #%1 上下文不匹配，预期位于第 %2 行。")
+            rep.detail = i18n::tr("区段 #%1 上下文不匹配，预期位于第 %2 行。")
                              .arg(rep.hunkIndex)
                              .arg(rep.expectedLine);
             result.reports.append(rep);
@@ -653,12 +650,12 @@ PatchApplyResult applyPatchToText(const QString& sourceText,
         rep.lineOffset = usedOffset;
         if (usedOffset == 0) {
             rep.status = HunkApplyStatus::ExactMatch;
-            rep.detail = text("区段 #%1 精确命中第 %2 行。")
+            rep.detail = i18n::tr("区段 #%1 精确命中第 %2 行。")
                              .arg(rep.hunkIndex)
                              .arg(rep.appliedLine);
         } else {
             rep.status = HunkApplyStatus::FuzzyOffset;
-            rep.detail = text("区段 #%1 偏移 %2 行后命中第 %3 行。")
+            rep.detail = i18n::tr("区段 #%1 偏移 %2 行后命中第 %3 行。")
                              .arg(rep.hunkIndex)
                              .arg(usedOffset > 0 ? QStringLiteral("+%1").arg(usedOffset)
                                                  : QString::number(usedOffset))
@@ -672,7 +669,7 @@ PatchApplyResult applyPatchToText(const QString& sourceText,
     result.patchedText = joinDocumentLines(working, srcDoc.eol, trailingNewline);
     result.ok = !result.hasConflicts;
     if (result.hasConflicts) {
-        result.error = text("共有 %1 个补丁区段存在冲突，未写入目标文件。")
+        result.error = i18n::tr("共有 %1 个补丁区段存在冲突，未写入目标文件。")
                            .arg(result.conflictHunks);
     }
     return result;
@@ -686,14 +683,14 @@ PatchApplyResult applyPatchToFile(const QString& targetPath,
 {
     PatchApplyResult result;
     if (targetPath.trimmed().isEmpty()) {
-        result.error = text("请指定要应用补丁的目标文件。");
+        result.error = i18n::tr("请指定要应用补丁的目标文件。");
         return result;
     }
 
     textedit::TextDocumentSnapshot snap;
     QString ioError;
     if (!textedit::loadTextDocument(targetPath, kMaxPatchBytes, &snap, &ioError)) {
-        result.error = text("无法读取目标文件：") + ioError;
+        result.error = i18n::tr("无法读取目标文件：") + ioError;
         return result;
     }
 
@@ -704,7 +701,7 @@ PatchApplyResult applyPatchToFile(const QString& targetPath,
 
     if (!textedit::saveTextDocument(&snap, result.patchedText, &ioError)) {
         result.ok = false;
-        result.error = text("保存补丁结果失败：") + ioError;
+        result.error = i18n::tr("保存补丁结果失败：") + ioError;
         return result;
     }
     return result;

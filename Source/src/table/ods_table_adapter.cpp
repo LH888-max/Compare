@@ -2,6 +2,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "third_party/qxlsx/header/xlsxzipreader_p.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 #include <QHash>
@@ -20,7 +21,6 @@ constexpr quint64 kMaxContentBytes = 256ull * 1024ull * 1024ull;
 constexpr int kMaxRows = 1048576;
 constexpr int kMaxColumns = 16384;
 
-QString text(const char* value) { return QString::fromUtf8(value); }
 
 QString tableAttr(const QXmlStreamAttributes& attrs, const char* local)
 {
@@ -44,11 +44,11 @@ bool readContent(const QString& path, QByteArray* content, QString* error)
 {
     const QFileInfo info(path);
     if (!info.isFile()) {
-        if (error) *error = text("ODS 文件不存在：") + path;
+        if (error) *error = i18n::tr("ODS 文件不存在：") + path;
         return false;
     }
     if (static_cast<quint64>(info.size()) > xlsxcompare::kMaxPackageBytes) {
-        if (error) *error = text("ODS 文件超过读取上限：") + path;
+        if (error) *error = i18n::tr("ODS 文件超过读取上限：") + path;
         return false;
     }
     QXlsx::ZipReader zip(path);
@@ -64,19 +64,19 @@ bool readContent(const QString& path, QByteArray* content, QString* error)
     if (!zip.exists() || !zip.isSafe() || entry.isEmpty()) {
         if (error) {
             *error = zip.overflowed()
-                ? (text("ODS 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path)
-                : (text("无法读取 ODS 工作簿：") + path);
+                ? (i18n::tr("ODS 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path)
+                : (i18n::tr("无法读取 ODS 工作簿：") + path);
         }
         return false;
     }
     *content = zip.fileData(entry, kMaxContentBytes);
     if (!zip.isSafe() || zip.overflowed()) {
         content->clear();
-        if (error) *error = text("ODS 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path;
+        if (error) *error = i18n::tr("ODS 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path;
         return false;
     }
     if (content->isEmpty() || static_cast<quint64>(content->size()) > kMaxContentBytes) {
-        if (error) *error = text("无法读取 ODS 工作簿：") + path;
+        if (error) *error = i18n::tr("无法读取 ODS 工作簿：") + path;
         return false;
     }
     return true;
@@ -85,7 +85,7 @@ bool readContent(const QString& path, QByteArray* content, QString* error)
 bool validSheetName(const QString& path, const QXmlStreamReader& reader, QString* error)
 {
     if (reader.hasError()) {
-        if (error) *error = text("无法读取 ODS 工作簿：") + path;
+        if (error) *error = i18n::tr("无法读取 ODS 工作簿：") + path;
         return false;
     }
     return true;
@@ -206,7 +206,7 @@ bool walkSheet(const QByteArray& content, const QString& sheetName,
 
     while (!rd.atEnd()) {
         if (shouldCancel && shouldCancel()) {
-            return fail(text("ODS 工作表读取已取消：") + sheetName);
+            return fail(i18n::tr("ODS 工作表读取已取消：") + sheetName);
         }
         const auto token = rd.readNext();
         if (token == QXmlStreamReader::StartElement) {
@@ -234,7 +234,7 @@ bool walkSheet(const QByteArray& content, const QString& sheetName,
                 if (rowRepeat < 1) rowRepeat = 1;
                 currentRow = nextRow;
                 if (static_cast<qint64>(nextRow) + rowRepeat - 1 > kMaxRows) {
-                    return fail(text("ODS 工作表超出可读取的行数上限：") + sheetName);
+                    return fail(i18n::tr("ODS 工作表超出可读取的行数上限：") + sheetName);
                 }
             } else if (inRow && (rd.name() == QLatin1String("table-cell")
                                  || rd.name() == QLatin1String("covered-table-cell"))) {
@@ -247,7 +247,7 @@ bool walkSheet(const QByteArray& content, const QString& sheetName,
                 colSpan = qMax(1, tableAttr(cellAttrs, "number-columns-spanned").toInt());
                 rowSpan = qMax(1, tableAttr(cellAttrs, "number-rows-spanned").toInt());
                 if (static_cast<qint64>(colIndex) + cellRepeat + colSpan > kMaxColumns + 1) {
-                    return fail(text("ODS 工作表超出可读取的列数上限：") + sheetName);
+                    return fail(i18n::tr("ODS 工作表超出可读取的列数上限：") + sheetName);
                 }
             } else if (inCell) {
                 if (rd.name() == QLatin1String("annotation")) {
@@ -314,7 +314,7 @@ bool walkSheet(const QByteArray& content, const QString& sheetName,
                     for (int i = 0; i < cellRepeat; ++i) {
                         rowCells.insert(colIndex + 1 + i, value);
                         if (rowCells.size() > static_cast<int>(xlsxcompare::kMaxCells)) {
-                            return fail(text("ODS 工作表超过单元格读取上限：") + sheetName);
+                            return fail(i18n::tr("ODS 工作表超过单元格读取上限：") + sheetName);
                         }
                     }
                 }
@@ -324,7 +324,7 @@ bool walkSheet(const QByteArray& content, const QString& sheetName,
                 if (!rowCells.isEmpty()) {
                     for (int repeat = 0; repeat < rowRepeat; ++repeat) {
                         if (!onRow(currentRow + repeat, rowCells)) {
-                            return fail(text("写入 ODS 工作表内容失败：") + sheetName);
+                            return fail(i18n::tr("写入 ODS 工作表内容失败：") + sheetName);
                         }
                     }
                 }
@@ -333,10 +333,10 @@ bool walkSheet(const QByteArray& content, const QString& sheetName,
         }
     }
     if (rd.hasError()) {
-        return fail(text("无法解析 ODS 工作表：") + sheetName);
+        return fail(i18n::tr("无法解析 ODS 工作表：") + sheetName);
     }
     if (!foundSheet) {
-        return fail(text("ODS 工作簿不包含工作表：") + sheetName);
+        return fail(i18n::tr("ODS 工作簿不包含工作表：") + sheetName);
     }
     return true;
 }
@@ -375,7 +375,7 @@ QStringList sheetNames(const QString& path, QString* error)
     }
     if (!validSheetName(path, rd, error)) return QStringList();
     if (names.isEmpty() && error && error->isEmpty()) {
-        *error = text("ODS 工作簿没有可用的工作表：") + path;
+        *error = i18n::tr("ODS 工作簿没有可用的工作表：") + path;
     }
     return names;
 }
@@ -407,7 +407,7 @@ bool sheetBoundsFromContent(const QByteArray& content, const QString& sheetName,
             return true;
         }, error, shouldCancel);
     if (exceeded || count > xlsxcompare::kMaxCells) {
-        if (error) *error = text("ODS 工作表超过单元格读取上限：") + sheetName;
+        if (error) *error = i18n::tr("ODS 工作表超过单元格读取上限：") + sheetName;
         return false;
     }
     if (!ok) return false;
@@ -452,7 +452,7 @@ bool convertSheetToTsv(const QString& path, const QString& sheetName, const QStr
     const quint64 grid = (static_cast<quint64>(lastRow - firstRow) + 1)
         * (static_cast<quint64>(lastCol - firstCol) + 1);
     if (grid > xlsxcompare::kMaxCells) {
-        if (error) *error = text("ODS 工作表超过 %1 个单元格读取上限：").arg(xlsxcompare::kMaxCells)
+        if (error) *error = i18n::tr("ODS 工作表超过 %1 个单元格读取上限：").arg(xlsxcompare::kMaxCells)
                               + sheetName;
         return false;
     }
@@ -471,7 +471,7 @@ bool convertSheetToTsv(const QString& path, const QString& sheetName, const QStr
                 }
                 stream << QLatin1Char('\n');
                 if (stream.status() != QTextStream::Ok) {
-                    if (writerError) *writerError = text("写入 ODS 工作表内容失败：") + sheetName;
+                    if (writerError) *writerError = i18n::tr("写入 ODS 工作表内容失败：") + sheetName;
                     rowWriteFailed = true;
                     return false;
                 }
@@ -529,7 +529,7 @@ bool readCell(const QString& path, const QString& sheetName, int row, int col,
               QString* value, QString* error, const xlsxcompare::ReadOptions& options)
 {
     if (!value || row < 1 || col < 1) {
-        if (error) *error = text("ODS 单元格读取参数无效。");
+        if (error) *error = i18n::tr("ODS 单元格读取参数无效。");
         return false;
     }
     QByteArray content;
@@ -553,7 +553,7 @@ bool readRow(const QString& path, const QString& sheetName, int row, int maxCols
              QStringList* values, QString* error, const xlsxcompare::ReadOptions& options)
 {
     if (!values || row < 1) {
-        if (error) *error = text("ODS 行读取参数无效。");
+        if (error) *error = i18n::tr("ODS 行读取参数无效。");
         return false;
     }
     QByteArray content;

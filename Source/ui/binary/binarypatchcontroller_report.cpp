@@ -9,6 +9,7 @@
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "printbus.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QDir>
@@ -25,12 +26,6 @@
 #include <algorithm>
 #include <limits>
 
-namespace {
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
-} // namespace
 
 void BinaryPatchAndExportController::applyBinaryRefresh(HexViewWidget* leftHex,
                                                         HexViewWidget* rightHex,
@@ -66,10 +61,10 @@ void BinaryPatchAndExportController::applyBinaryRefresh(HexViewWidget* leftHex,
     diffOverview->setViewport(0, (std::max)(leftHex->visibleByteCount(), rightHex->visibleByteCount()));
     if (shouldStartCompareOut) *shouldStartCompareOut = (validA && validB && autoCompare);
     if (statusOut) {
-        *statusOut = (validA && validB) ? text("左右文件已载入，等待比较。")
-            : (validA ? text("已载入左侧文件，等待右侧文件。")
-                      : (validB ? text("已载入右侧文件，等待左侧文件。")
-                                : text("请选择左右两个二进制文件")));
+        *statusOut = (validA && validB) ? i18n::tr("左右文件已载入，等待比较。")
+            : (validA ? i18n::tr("已载入左侧文件，等待右侧文件。")
+                      : (validB ? i18n::tr("已载入右侧文件，等待左侧文件。")
+                                : i18n::tr("请选择左右两个二进制文件")));
     }
 }
 
@@ -189,11 +184,11 @@ QString BinaryPatchAndExportController::applyShowBytes(DiffOverviewWidget* diffO
     *synchronizingScroll = false;
     diffOverview->setViewport(leftHex->firstOffset(), leftHex->visibleByteCount());
     const quint64 lineNumber = (logicalA / static_cast<quint64>(lineBytes)) + 1;
-    return text("差异：第 ") + QString::number(lineNumber)
-        + text(" 行 · A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
-        + text(" · B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
-        + text(" · ") + formatutils::formatBytes(range.lengthA, formatutils::ByteUnitStyle::Short)
-        + text(" / ") + formatutils::formatBytes(range.lengthB, formatutils::ByteUnitStyle::Short);
+    return i18n::tr("差异：第 ") + QString::number(lineNumber)
+        + i18n::tr(" 行 · A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
+        + i18n::tr(" · B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
+        + i18n::tr(" · ") + formatutils::formatBytes(range.lengthA, formatutils::ByteUnitStyle::Short)
+        + i18n::tr(" / ") + formatutils::formatBytes(range.lengthB, formatutils::ByteUnitStyle::Short);
 }
 
 void BinaryPatchAndExportController::applyShowOffset(DiffOverviewWidget* diffOverview,
@@ -263,7 +258,7 @@ bool BinaryPatchAndExportController::toggleBookmarkAtActiveSelection(HexViewWidg
     if (!hasTarget) return false;
     const bool added = runner->toggleBookmark(target);
     if (statusOut) {
-        *statusOut = (added ? text("已添加书签：逻辑偏移 ") : text("已删除书签：逻辑偏移 "))
+        *statusOut = (added ? i18n::tr("已添加书签：逻辑偏移 ") : i18n::tr("已删除书签：逻辑偏移 "))
             + BinaryCompareRunner::formatHexOffset(target);
     }
     return true;
@@ -288,7 +283,7 @@ bool BinaryPatchAndExportController::jumpToBookmark(bool next,
     }
     leftHex->selectLogicalOffset(target);
     runner->setCurrentLogicalOffset(target);
-    if (statusOut) *statusOut = text("书签：逻辑偏移 ") + BinaryCompareRunner::formatHexOffset(target);
+    if (statusOut) *statusOut = i18n::tr("书签：逻辑偏移 ") + BinaryCompareRunner::formatHexOffset(target);
     return true;
 }
 
@@ -298,7 +293,7 @@ bool BinaryPatchAndExportController::exportBinaryPatchTo(const QString& leftPath
                                                          QString* error)
 {
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        if (error) *error = text("请先选择左右两个二进制文件。");
+        if (error) *error = i18n::tr("请先选择左右两个二进制文件。");
         return false;
     }
     const binpatch::BuildPatchResult built = binpatch::buildBinaryPatch(leftPath, rightPath);
@@ -336,27 +331,27 @@ bool BinaryPatchAndExportController::confirmApplyBinaryPatch(QWidget* parent,
                                                              bool* targetRightOut)
 {
     const QString patchPath = QFileDialog::getOpenFileName(
-        parent, text("选择二进制补丁文件"), QString(),
-        text("Compare 二进制补丁 (*.bfcpatch);;所有文件 (*.*)"));
+        parent, i18n::tr("选择二进制补丁文件"), QString(),
+        i18n::tr("Compare 二进制补丁 (*.bfcpatch);;所有文件 (*.*)"));
     if (patchPath.isEmpty()) return false;
 
     binpatch::BinaryPatch patch;
     QString err;
     if (!binpatch::loadBinaryPatch(patchPath, &patch, &err)) {
-        QMessageBox::warning(parent, text("读取补丁失败"), err);
+        QMessageBox::warning(parent, i18n::tr("读取补丁失败"), err);
         return false;
     }
     const QString targetPath = !leftPath.isEmpty() ? leftPath : rightPath;
     const binpatch::ApplyPatchResult dry = binpatch::applyBinaryPatchToFile(
         targetPath, patch, false, true);
     if (!dry.ok) {
-        QMessageBox::warning(parent, text("补丁预检未通过"), dry.error);
+        QMessageBox::warning(parent, i18n::tr("补丁预检未通过"), dry.error);
         return false;
     }
     const QMessageBox::StandardButton ans = QMessageBox::question(
         parent,
-        text("确认应用二进制补丁"),
-        text("校验通过：将把 %1 个差异字节段安全写入：\n%2\n\n是否继续？")
+        i18n::tr("确认应用二进制补丁"),
+        i18n::tr("校验通过：将把 %1 个差异字节段安全写入：\n%2\n\n是否继续？")
             .arg(dry.appliedChunks)
             .arg(QDir::toNativeSeparators(targetPath)),
         QMessageBox::Yes | QMessageBox::No,
@@ -387,9 +382,9 @@ bool BinaryPatchAndExportController::promptExportReport(QWidget* parent,
 {
     QString selectedFilter;
     QString path = QFileDialog::getSaveFileName(
-        parent, text("导出差异报告"),
+        parent, i18n::tr("导出差异报告"),
         QStringLiteral("Compare_Difference_Report.html"),
-        text("HTML 报告 (*.html);;JSON 报告 (*.json);;CSV 报告 (*.csv)"),
+        i18n::tr("HTML 报告 (*.html);;JSON 报告 (*.json);;CSV 报告 (*.csv)"),
         &selectedFilter);
     if (path.isEmpty()) return false;
 
@@ -410,7 +405,7 @@ bool BinaryPatchAndExportController::promptExportReport(QWidget* parent,
         saved = binaryreport::saveHtml(path, data, &error);
     }
     if (!saved) {
-        QMessageBox::warning(parent, text("导出失败"), error);
+        QMessageBox::warning(parent, i18n::tr("导出失败"), error);
         return false;
     }
     if (savedPathOut) *savedPathOut = path;
@@ -421,7 +416,7 @@ void BinaryPatchAndExportController::printPreview(QWidget* parent,
                                                   const binaryreport::Data& data)
 {
     printbus::PrintJob job;
-    job.title = text("二进制差异报告");
+    job.title = i18n::tr("二进制差异报告");
     job.html = binaryreport::buildHtml(data);
     job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
     printbus::preview(parent, job);
@@ -432,7 +427,7 @@ bool BinaryPatchAndExportController::promptExportPdf(QWidget* parent,
                                                      QString* savedPathOut)
 {
     printbus::PrintJob job;
-    job.title = text("二进制差异报告");
+    job.title = i18n::tr("二进制差异报告");
     job.html = binaryreport::buildHtml(data);
     job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
     return printbus::promptExportPdf(parent, job, savedPathOut);
@@ -443,7 +438,7 @@ bool BinaryPatchAndExportController::exportPdfReport(const binaryreport::Data& d
                                                      QString* error)
 {
     printbus::PrintJob job;
-    job.title = text("二进制差异报告");
+    job.title = i18n::tr("二进制差异报告");
     job.html = binaryreport::buildHtml(data);
     job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
     return printbus::exportPdf(job, path, error);

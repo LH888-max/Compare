@@ -1,6 +1,7 @@
 #include "archivecomparer.h"
 #include "atomicdocumentwriter.h"
 #include "document_extractor.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QFileInfo>
@@ -22,7 +23,6 @@ constexpr quint64 kMaxTotalZipBytes = 64ull * 1024ull * 1024ull;
 constexpr int kMaxExtractedChars = 32 * 1024 * 1024;
 constexpr int kMaxZipParts = 2000;
 
-QString text(const char* value) { return QString::fromUtf8(value); }
 
 struct NumberedEntry {
     int number = 0;
@@ -71,7 +71,7 @@ bool readZipEntriesBounded(const QString& zipPath,
             kMaxTotalZipBytes)) {
         if (error) {
             *error = zipErr.isEmpty()
-                ? (text("文档压缩包解压总体积超过 64 MiB 安全上限：") + zipPath)
+                ? (i18n::tr("文档压缩包解压总体积超过 64 MiB 安全上限：") + zipPath)
                 : zipErr;
         }
         return false;
@@ -85,7 +85,7 @@ bool extractWordXml(const QByteArray& xmlBytes,
                     QString* error)
 {
     if (xmlBytes.size() > kMaxDocFileBytes) {
-        if (error) *error = text("DOCX 正文 XML 超过 32 MiB 安全上限。");
+        if (error) *error = i18n::tr("DOCX 正文 XML 超过 32 MiB 安全上限。");
         return false;
     }
     QXmlStreamReader xml(xmlBytes);
@@ -189,7 +189,7 @@ bool extractWordXml(const QByteArray& xmlBytes,
         }
     }
     if (xml.hasError()) {
-        if (error) *error = text("解析 DOCX 正文 XML 失败：") + xml.errorString();
+        if (error) *error = i18n::tr("解析 DOCX 正文 XML 失败：") + xml.errorString();
         return false;
     }
     return true;
@@ -201,7 +201,7 @@ bool extractDrawingMlXml(const QByteArray& xmlBytes,
                          QString* error)
 {
     if (xmlBytes.size() > kMaxDocFileBytes) {
-        if (error) *error = text("PPTX 幻灯片 XML 超过 32 MiB 安全上限。");
+        if (error) *error = i18n::tr("PPTX 幻灯片 XML 超过 32 MiB 安全上限。");
         return false;
     }
     QXmlStreamReader xml(xmlBytes);
@@ -300,7 +300,7 @@ bool extractDrawingMlXml(const QByteArray& xmlBytes,
         }
     }
     if (xml.hasError()) {
-        if (error) *error = text("解析 PPTX 幻灯片 XML 失败：") + xml.errorString();
+        if (error) *error = i18n::tr("解析 PPTX 幻灯片 XML 失败：") + xml.errorString();
         return false;
     }
     return true;
@@ -351,7 +351,7 @@ QString resolveNotesSlideFromRels(const QByteArray& relsXmlBytes)
 bool extractOdtContentXml(const QByteArray& xmlBytes, QString* out, QString* error)
 {
     if (xmlBytes.size() > kMaxDocFileBytes) {
-        if (error) *error = text("ODT 正文 content.xml 超过 32 MiB 安全上限。");
+        if (error) *error = i18n::tr("ODT 正文 content.xml 超过 32 MiB 安全上限。");
         return false;
     }
     QXmlStreamReader xml(xmlBytes);
@@ -461,7 +461,7 @@ bool extractOdtContentXml(const QByteArray& xmlBytes, QString* out, QString* err
         }
     }
     if (xml.hasError()) {
-        if (error) *error = text("解析 ODT 正文 XML 失败：") + xml.errorString();
+        if (error) *error = i18n::tr("解析 ODT 正文 XML 失败：") + xml.errorString();
         return false;
     }
     return true;
@@ -487,18 +487,18 @@ void appendLabeledSection(QString* out, const QString& label, const QString& bod
 bool extractDocxText(const QString& path, QString* textOut, QString* error)
 {
     if (!textOut) {
-        if (error) *error = text("DOCX 提取输出目标为空。");
+        if (error) *error = i18n::tr("DOCX 提取输出目标为空。");
         return false;
     }
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile() || fi.size() <= 0 || fi.size() > kMaxDocFileBytes) {
-        if (error) *error = text("DOCX 文档不存在或超过 32 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("DOCX 文档不存在或超过 32 MiB 读取上限：") + path;
         return false;
     }
     QVector<archivecompare::ArchiveEntry> zipList;
     QString listErr;
     if (!archivecompare::listArchiveEntryMetadata(path, &zipList, &listErr)) {
-        if (error) *error = text("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path;
+        if (error) *error = i18n::tr("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path;
         return false;
     }
 
@@ -535,7 +535,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
         }
     }
     if (docXmlPath.isEmpty()) {
-        if (error) *error = text("DOCX 文档缺少 word/document.xml 正文内容：") + path;
+        if (error) *error = i18n::tr("DOCX 文档缺少 word/document.xml 正文内容：") + path;
         return false;
     }
 
@@ -558,7 +558,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
     if (!readZipEntriesBounded(path, wanted, &entries, &zipErr)) {
         if (error) {
             *error = zipErr.isEmpty()
-                ? (text("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path)
+                ? (i18n::tr("无法打开 DOCX 文档（不是有效的 ZIP/OOXML 包）：") + path)
                 : zipErr;
         }
         return false;
@@ -566,11 +566,11 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
 
     const archivecompare::BoundedZipReadItem docItem = entries.value(docXmlPath);
     if (docItem.oversized) {
-        if (error) *error = text("DOCX 正文解压体积超过 32 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("DOCX 正文解压体积超过 32 MiB 读取上限：") + path;
         return false;
     }
     if (docItem.data.isEmpty()) {
-        if (error) *error = text("DOCX 文档缺少 word/document.xml 正文内容：") + path;
+        if (error) *error = i18n::tr("DOCX 文档缺少 word/document.xml 正文内容：") + path;
         return false;
     }
 
@@ -593,7 +593,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
     QString out;
     out.reserve(bodyOut.size() + headerText.size() + 256);
     if (!headerText.trimmed().isEmpty()) {
-        appendLabeledSection(&out, text("[页眉]"), headerText);
+        appendLabeledSection(&out, i18n::tr("[页眉]"), headerText);
     }
     out.append(bodyOut);
 
@@ -609,7 +609,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
         }
     }
     if (!footerText.trimmed().isEmpty()) {
-        appendLabeledSection(&out, text("[页脚]"), footerText);
+        appendLabeledSection(&out, i18n::tr("[页脚]"), footerText);
     }
 
     if (!footnotesPath.isEmpty()) {
@@ -617,7 +617,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
         if (!item.oversized && !item.data.isEmpty()) {
             QString part;
             if (extractWordXml(item.data, false, &part, nullptr) && !part.trimmed().isEmpty()) {
-                appendLabeledSection(&out, text("[脚注]"), part);
+                appendLabeledSection(&out, i18n::tr("[脚注]"), part);
             }
         }
     }
@@ -626,7 +626,7 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
         if (!item.oversized && !item.data.isEmpty()) {
             QString part;
             if (extractWordXml(item.data, false, &part, nullptr) && !part.trimmed().isEmpty()) {
-                appendLabeledSection(&out, text("[尾注]"), part);
+                appendLabeledSection(&out, i18n::tr("[尾注]"), part);
             }
         }
     }
@@ -635,13 +635,13 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
         if (!item.oversized && !item.data.isEmpty()) {
             QString part;
             if (extractWordXml(item.data, true, &part, nullptr) && !part.trimmed().isEmpty()) {
-                appendLabeledSection(&out, text("[批注]"), part);
+                appendLabeledSection(&out, i18n::tr("[批注]"), part);
             }
         }
     }
 
     if (out.trimmed().isEmpty()) {
-        if (error) *error = text("DOCX 文档未能提取到可比较的文本内容。");
+        if (error) *error = i18n::tr("DOCX 文档未能提取到可比较的文本内容。");
         return false;
     }
     *textOut = out;
@@ -651,18 +651,18 @@ bool extractDocxText(const QString& path, QString* textOut, QString* error)
 bool extractPptxText(const QString& path, QString* textOut, QString* error)
 {
     if (!textOut) {
-        if (error) *error = text("PPTX 提取输出目标为空。");
+        if (error) *error = i18n::tr("PPTX 提取输出目标为空。");
         return false;
     }
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile() || fi.size() <= 0 || fi.size() > kMaxDocFileBytes) {
-        if (error) *error = text("PPTX 演示文稿不存在或超过 32 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("PPTX 演示文稿不存在或超过 32 MiB 读取上限：") + path;
         return false;
     }
     QVector<archivecompare::ArchiveEntry> zipList;
     QString listErr;
     if (!archivecompare::listArchiveEntryMetadata(path, &zipList, &listErr)) {
-        if (error) *error = text("无法打开 PPTX 演示文稿（不是有效的 ZIP/OOXML 包）：") + path;
+        if (error) *error = i18n::tr("无法打开 PPTX 演示文稿（不是有效的 ZIP/OOXML 包）：") + path;
         return false;
     }
 
@@ -684,7 +684,7 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
         if (entry.directory || !isSafeZipEntryPath(entry.path)) continue;
         if (const auto sm = slideRe.match(entry.path); sm.hasMatch()) {
             if (slides.size() >= kMaxZipParts) {
-                if (error) *error = text("PPTX 幻灯片数量超过 2000 页安全上限：") + path;
+                if (error) *error = i18n::tr("PPTX 幻灯片数量超过 2000 页安全上限：") + path;
                 return false;
             }
             slides.append({sm.captured(1).toInt(), entry.path});
@@ -696,7 +696,7 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
         }
     }
     if (slides.isEmpty()) {
-        if (error) *error = text("PPTX 演示文稿缺少幻灯片内容（ppt/slides/slide*.xml）：") + path;
+        if (error) *error = i18n::tr("PPTX 演示文稿缺少幻灯片内容（ppt/slides/slide*.xml）：") + path;
         return false;
     }
 
@@ -720,7 +720,7 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
     if (!readZipEntriesBounded(path, wanted, &entries, &zipErr)) {
         if (error) {
             *error = zipErr.isEmpty()
-                ? (text("无法读取 PPTX 演示文稿内部条目：") + path)
+                ? (i18n::tr("无法读取 PPTX 演示文稿内部条目：") + path)
                 : zipErr;
         }
         return false;
@@ -732,11 +732,11 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
         if (out.size() >= kMaxExtractedChars) break;
         const auto slideItem = entries.value(slide.path);
         if (slideItem.oversized) {
-            if (error) *error = text("PPTX 幻灯片解压体积超过 32 MiB 读取上限：") + path;
+            if (error) *error = i18n::tr("PPTX 幻灯片解压体积超过 32 MiB 读取上限：") + path;
             return false;
         }
         if (slideItem.data.isEmpty()) {
-            if (error) *error = text("PPTX 幻灯片条目内容损坏或为空：") + slide.path;
+            if (error) *error = i18n::tr("PPTX 幻灯片条目内容损坏或为空：") + slide.path;
             return false;
         }
         QString slideBody;
@@ -767,20 +767,20 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
         if (slideBody.trimmed().isEmpty() && notesBody.trimmed().isEmpty()) continue;
         hasAnyContent = true;
         if (!out.isEmpty() && !out.endsWith(QLatin1Char('\n'))) out.append(QLatin1Char('\n'));
-        out.append(text("=== 幻灯片 %1 ===\n").arg(slide.number));
+        out.append(i18n::tr("=== 幻灯片 %1 ===\n").arg(slide.number));
         if (!slideBody.trimmed().isEmpty()) {
             out.append(slideBody);
             if (!out.endsWith(QLatin1Char('\n'))) out.append(QLatin1Char('\n'));
         }
         if (!notesBody.trimmed().isEmpty()) {
-            out.append(text("[备注]\n"));
+            out.append(i18n::tr("[备注]\n"));
             out.append(notesBody);
             if (!out.endsWith(QLatin1Char('\n'))) out.append(QLatin1Char('\n'));
         }
     }
 
     if (!hasAnyContent || out.trimmed().isEmpty()) {
-        if (error) *error = text("PPTX 演示文稿未能提取到可比较的文本内容。");
+        if (error) *error = i18n::tr("PPTX 演示文稿未能提取到可比较的文本内容。");
         return false;
     }
     *textOut = out;
@@ -790,12 +790,12 @@ bool extractPptxText(const QString& path, QString* textOut, QString* error)
 bool extractOdtText(const QString& path, QString* textOut, QString* error)
 {
     if (!textOut) {
-        if (error) *error = text("ODT 提取输出目标为空。");
+        if (error) *error = i18n::tr("ODT 提取输出目标为空。");
         return false;
     }
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile() || fi.size() <= 0 || fi.size() > kMaxDocFileBytes) {
-        if (error) *error = text("ODT 文档不存在或超过 32 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("ODT 文档不存在或超过 32 MiB 读取上限：") + path;
         return false;
     }
     QHash<QString, archivecompare::BoundedZipReadItem> entries;
@@ -807,16 +807,16 @@ bool extractOdtText(const QString& path, QString* textOut, QString* error)
             &entries,
             &zipErr,
             static_cast<quint64>(kMaxDocFileBytes))) {
-        if (error) *error = text("无法打开 ODT 文档（不是有效的 ZIP/ODF 包）：") + path;
+        if (error) *error = i18n::tr("无法打开 ODT 文档（不是有效的 ZIP/ODF 包）：") + path;
         return false;
     }
     const archivecompare::BoundedZipReadItem contentItem = entries.value(QStringLiteral("content.xml"));
     if (contentItem.oversized) {
-        if (error) *error = text("ODT 正文解压体积超过 32 MiB 读取上限：") + path;
+        if (error) *error = i18n::tr("ODT 正文解压体积超过 32 MiB 读取上限：") + path;
         return false;
     }
     if (contentItem.data.isEmpty()) {
-        if (error) *error = text("ODT 文档缺少 content.xml 正文内容：") + path;
+        if (error) *error = i18n::tr("ODT 文档缺少 content.xml 正文内容：") + path;
         return false;
     }
 
@@ -824,7 +824,7 @@ bool extractOdtText(const QString& path, QString* textOut, QString* error)
     out.reserve(contentItem.data.size() / 3);
     if (!extractOdtContentXml(contentItem.data, &out, error)) return false;
     if (out.trimmed().isEmpty()) {
-        if (error) *error = text("ODT 文档未能提取到可比较的文本内容。");
+        if (error) *error = i18n::tr("ODT 文档未能提取到可比较的文本内容。");
         return false;
     }
     *textOut = out;

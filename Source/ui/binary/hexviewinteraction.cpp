@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "hexviewwidget.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -262,7 +263,7 @@ void HexViewInteraction::showContextMenu(HexViewWidget* v, QContextMenuEvent* ev
         * static_cast<quint64>(v->bytesPerLine_);
 
     QMenu menu(v);
-    QAction* copyOff = menu.addAction(QString::fromUtf8("复制当前偏移 (0x%1)").arg(v->offsetText(absOff)));
+    QAction* copyOff = menu.addAction(i18n::tr("复制当前偏移 (0x%1)").arg(v->offsetText(absOff)));
     QObject::connect(copyOff, &QAction::triggered, v, [v, absOff]() {
         if (QClipboard* cb = QApplication::clipboard()) {
             cb->setText(QStringLiteral("0x") + v->offsetText(absOff));
@@ -270,8 +271,8 @@ void HexViewInteraction::showContextMenu(HexViewWidget* v, QContextMenuEvent* ev
     });
     if (v->hasSelection_) {
         QAction* copyByte = menu.addAction(v->selectionLength() > 1
-            ? QString::fromUtf8("复制选中字节 (%1 字节 Hex)").arg(v->selectionLength())
-            : QString::fromUtf8("复制选中字节 (Hex)"));
+            ? i18n::tr("复制选中字节 (%1 字节 Hex)").arg(v->selectionLength())
+            : i18n::tr("复制选中字节 (Hex)"));
         QObject::connect(copyByte, &QAction::triggered, v, [v]() {
             const quint64 start = v->selectionStart();
             const quint64 len = (std::min)(v->selectionLength(), quint64(65536));
@@ -289,7 +290,7 @@ void HexViewInteraction::showContextMenu(HexViewWidget* v, QContextMenuEvent* ev
             }
         });
     }
-    QAction* copyLine = menu.addAction(QString::fromUtf8("复制当前行 (Hex + ASCII)"));
+    QAction* copyLine = menu.addAction(i18n::tr("复制当前行 (Hex + ASCII)"));
     QObject::connect(copyLine, &QAction::triggered, v, [v, lineStart]() {
         const QByteArray rowBytes = v->readWindow(v->path_, v->startOffset_ + lineStart, v->bytesPerLine_, true);
         QStringList hexes;
@@ -308,26 +309,26 @@ void HexViewInteraction::showContextMenu(HexViewWidget* v, QContextMenuEvent* ev
     });
     if (v->editingEnabled_) {
         menu.addSeparator();
-        QAction* undoAct = menu.addAction(QString::fromUtf8("撤销 (Ctrl+Z)"));
+        QAction* undoAct = menu.addAction(i18n::tr("撤销 (Ctrl+Z)"));
         undoAct->setEnabled(v->canUndoEdit());
         QObject::connect(undoAct, &QAction::triggered, v, [v]() { v->undoEdit(); });
-        QAction* redoAct = menu.addAction(QString::fromUtf8("重做 (Ctrl+Y)"));
+        QAction* redoAct = menu.addAction(i18n::tr("重做 (Ctrl+Y)"));
         redoAct->setEnabled(v->canRedoEdit());
         QObject::connect(redoAct, &QAction::triggered, v, [v]() { v->redoEdit(); });
     }
     if (v->editingEnabled_ && v->hasSelection_) {
         menu.addSeparator();
         if (v->peerView_) {
-            QAction* copyOtherAct = menu.addAction(QString::fromUtf8("复制选中内容到对侧"));
+            QAction* copyOtherAct = menu.addAction(i18n::tr("复制选中内容到对侧"));
             QObject::connect(copyOtherAct, &QAction::triggered, v, &HexViewWidget::copyToOtherRequested);
         }
-        QAction* insAct = menu.addAction(QString::fromUtf8("插入 00 字节 (Insert)"));
+        QAction* insAct = menu.addAction(i18n::tr("插入 00 字节 (Insert)"));
         QObject::connect(insAct, &QAction::triggered, v, [v]() {
             v->insertBytes(v->selectedLogicalOffset_, QByteArray(1, char(0)));
         });
         QAction* delAct = menu.addAction(v->selectionLength() > 1
-            ? QString::fromUtf8("删除选中字节 (%1 字节) (Delete)").arg(v->selectionLength())
-            : QString::fromUtf8("删除当前字节 (Delete)"));
+            ? i18n::tr("删除选中字节 (%1 字节) (Delete)").arg(v->selectionLength())
+            : i18n::tr("删除当前字节 (Delete)"));
         QObject::connect(delAct, &QAction::triggered, v, [v]() {
             v->removeBytes(v->selectionStart(), v->selectionLength());
         });

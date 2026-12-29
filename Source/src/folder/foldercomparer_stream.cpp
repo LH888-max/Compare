@@ -3,6 +3,7 @@
 #include "folderpathfilter.h"
 #include "folderscancache.h"
 #include "folderwinfs.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -146,7 +147,7 @@ bool prepareSideFileOrLink(const winfs::RawDirEntry& raw,
             outItem->linkTarget = std::move(linkMeta.target);
             outItem->linkBroken = true;
             outItem->readError = true;
-            outItem->readErrorDetail = QStringLiteral("悬空符号链接，目标不存在");
+            outItem->readErrorDetail = i18n::tr("悬空符号链接，目标不存在");
             outItem->isDirectory = false;
             return true;
         }
@@ -449,7 +450,7 @@ bool compareFoldersStreaming(const QString& leftRoot,
                 ci.isDirectory = true;
                 ci.isHidden = cur.leftInheritedHidden;
                 ci.readError = true;
-                ci.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                ci.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                 leftCache->append(std::move(ci));
             }
             if (rightDirErr && rightCache) {
@@ -459,7 +460,7 @@ bool compareFoldersStreaming(const QString& leftRoot,
                 ci.isDirectory = true;
                 ci.isHidden = cur.rightInheritedHidden;
                 ci.readError = true;
-                ci.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                ci.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                 rightCache->append(std::move(ci));
             }
             if (leftDirErr || rightDirErr) {
@@ -472,13 +473,13 @@ bool compareFoldersStreaming(const QString& leftRoot,
                     flags |= PairHasLeft | PairHasRare;
                     e.leftAttributes = cur.leftAttributes;
                     rare.leftReadError = true;
-                    rare.leftReadErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                    rare.leftReadErrorDetail = i18n::tr("目录不可读或无访问权限");
                 }
                 if (rightDirErr) {
                     flags |= PairHasRight | PairHasRare;
                     e.rightAttributes = cur.rightAttributes;
                     rare.rightReadError = true;
-                    rare.rightReadErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                    rare.rightReadErrorDetail = i18n::tr("目录不可读或无访问权限");
                 }
                 (void)emitEntry(std::move(e), flags, &rare);
             }
@@ -515,7 +516,7 @@ bool compareFoldersStreaming(const QString& leftRoot,
                                 ci.isDirectory = true;
                                 ci.isHidden = entryHidden;
                                 ci.readError = true;
-                                ci.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                                ci.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                                 cacheOut->append(std::move(ci));
                             }
                             const QString key = childMatchKey(raw.name);
@@ -529,12 +530,12 @@ bool compareFoldersStreaming(const QString& leftRoot,
                                 uf |= PairHasLeft;
                                 ue.leftAttributes = raw.attributes;
                                 ur.leftReadError = true;
-                                ur.leftReadErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                                ur.leftReadErrorDetail = i18n::tr("目录不可读或无访问权限");
                             } else {
                                 uf |= PairHasRight;
                                 ue.rightAttributes = raw.attributes;
                                 ur.rightReadError = true;
-                                ur.rightReadErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                                ur.rightReadErrorDetail = i18n::tr("目录不可读或无访问权限");
                             }
                             continue;
                         }
@@ -745,7 +746,7 @@ bool compareFoldersStreaming(const QString& leftRoot,
         if (entry.status == ReadError) {
             ++result->readErrorCount;
             if (result->firstReadError.isEmpty()) {
-                result->firstReadError = QStringLiteral("读取文件失败：%1（%2）")
+                result->firstReadError = i18n::tr("读取文件失败：%1（%2）")
                     .arg(entry.relativePath, entry.detail);
             }
         }

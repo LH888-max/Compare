@@ -1,6 +1,7 @@
 #include "externalchangebanner.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -33,8 +34,8 @@ ExternalChangeBanner::ExternalChangeBanner(QWidget* parent)
     : QFrame(parent),
       iconLabel_(new QLabel(this)),
       messageLabel_(new QLabel(this)),
-      reloadButton_(new QPushButton(QString::fromUtf8("重新加载"), this)),
-      dismissButton_(new QPushButton(QString::fromUtf8("忽略"), this))
+      reloadButton_(new QPushButton(i18n::tr("重新加载"), this)),
+      dismissButton_(new QPushButton(i18n::tr("忽略"), this))
 {
     setObjectName(QStringLiteral("externalChangeBanner"));
     setProperty("externalChangeBanner", true);
@@ -154,12 +155,12 @@ bool ExternalChangeBanner::checkSession(const QString& sessionId,
     }
 
     QString msg = changedNames.size() == 1
-        ? QString::fromUtf8("文件已在外部被修改：%1").arg(changedNames.first())
-        : QString::fromUtf8("%1 个文件已在外部被修改：%2")
+        ? i18n::tr("文件已在外部被修改：%1").arg(changedNames.first())
+        : i18n::tr("%1 个文件已在外部被修改：%2")
               .arg(changedNames.size())
               .arg(changedNames.join(QString::fromUtf8("、")));
     if (hasUnsavedEdits) {
-        msg += QString::fromUtf8("（当前存在未保存修改，重新加载前会先确认）");
+        msg += i18n::tr("（当前存在未保存修改，重新加载前会先确认）");
     }
     iconLabel_->setPixmap(apptheme::icon(apptheme::IconId::Reload).pixmap(14, 14));
     messageLabel_->setText(msg);

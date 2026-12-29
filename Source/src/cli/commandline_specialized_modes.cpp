@@ -6,6 +6,7 @@
 #include "executablereport.h"
 #include "mediareport.h"
 #include "registryreport.h"
+#include "i18n.h"
 
 namespace commandline {
 namespace detail {
@@ -27,7 +28,7 @@ int runExecutableCommand(const QCommandLineParser& parser,
                 [showExecutableProgress, errorOutput](
                     const executablecompare::ExecutableProgress& progress) {
                     if (showExecutableProgress) {
-                        *errorOutput << text("progress files=%1 total=%2\n")
+                        *errorOutput << i18n::tr("progress files=%1 total=%2\n")
                                             .arg(progress.filesProcessed)
                                             .arg(progress.filesTotal);
                         errorOutput->flush();
@@ -42,12 +43,12 @@ int runExecutableCommand(const QCommandLineParser& parser,
             if (isHtmlReportPath(reportPath)) {
                 QVector<QStringList> rows;
                 for (const auto& f : executableResult.differences) {
-                    rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+                    rows.append(QStringList{i18n::tr("不同"), f.field, f.leftValue, f.rightValue});
                 }
                 saved = saveCliHtmlReport(
-                    reportPath, text("PE / 版本比较报告"),
-                    {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
-                    {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+                    reportPath, i18n::tr("PE / 版本比较报告"),
+                    {{i18n::tr("左侧文件"), positional.at(0)}, {i18n::tr("右侧文件"), positional.at(1)}},
+                    {i18n::tr("状态"), i18n::tr("字段"), i18n::tr("左侧值"), i18n::tr("右侧值")},
                     rows, &reportError);
             } else {
                 saved = executablecompare::saveExecutableReportCsv(
@@ -82,7 +83,7 @@ int runMediaCommand(const QCommandLineParser& parser,
             []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
             [showMediaProgress, errorOutput](const mediacompare::MediaProgress& progress) {
                 if (showMediaProgress) {
-                    *errorOutput << text("progress files=%1 total=%2 metadataBytes=%3\n")
+                    *errorOutput << i18n::tr("progress files=%1 total=%2 metadataBytes=%3\n")
                                         .arg(progress.filesProcessed)
                                         .arg(progress.filesTotal)
                                         .arg(progress.metadataBytesRead);
@@ -98,12 +99,12 @@ int runMediaCommand(const QCommandLineParser& parser,
             if (isHtmlReportPath(reportPath)) {
                 QVector<QStringList> rows;
                 for (const auto& f : mediaResult.differences) {
-                    rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+                    rows.append(QStringList{i18n::tr("不同"), f.field, f.leftValue, f.rightValue});
                 }
                 saved = saveCliHtmlReport(
-                    reportPath, text("媒体标签比较报告"),
-                    {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
-                    {text("状态"), text("标签"), text("左侧值"), text("右侧值")},
+                    reportPath, i18n::tr("媒体标签比较报告"),
+                    {{i18n::tr("左侧文件"), positional.at(0)}, {i18n::tr("右侧文件"), positional.at(1)}},
+                    {i18n::tr("状态"), i18n::tr("标签"), i18n::tr("左侧值"), i18n::tr("右侧值")},
                     rows, &reportError);
             } else {
                 saved = mediacompare::saveMediaReportCsv(
@@ -132,21 +133,21 @@ int runRegistryCommand(const QCommandLineParser& parser,
     registrycompare::RegistryCompareOptions registryOptions;
     QString parseError;
     quint64 value = 0;
-    if (!parseUnsigned(parser.value(QStringLiteral("sort-memory-mib")), text("--sort-memory-mib"),
+    if (!parseUnsigned(parser.value(QStringLiteral("sort-memory-mib")), i18n::tr("--sort-memory-mib"),
                        &value, &parseError)
         || value < 1 || value > 512) {
         return invocationError(parseError.isEmpty()
-                                   ? text("--sort-memory-mib 必须在 1 到 512 之间。")
+                                   ? i18n::tr("--sort-memory-mib 必须在 1 到 512 之间。")
                                    : parseError,
                                output, errorOutput);
     }
     registryOptions.sortMemoryBytes = static_cast<qint64>(value * 1024ull * 1024ull);
     registryOptions.sortTemporaryDirectory = parser.value(QStringLiteral("sort-temp"));
-    if (!parseUnsigned(parser.value(QStringLiteral("max-differences")), text("--max-differences"),
+    if (!parseUnsigned(parser.value(QStringLiteral("max-differences")), i18n::tr("--max-differences"),
                        &value, &parseError)
         || value < 1 || value > 1000000) {
         return invocationError(parseError.isEmpty()
-                                   ? text("--max-differences 必须在 1 到 1000000 之间。")
+                                   ? i18n::tr("--max-differences 必须在 1 到 1000000 之间。")
                                    : parseError,
                                output, errorOutput);
     }
@@ -162,7 +163,7 @@ int runRegistryCommand(const QCommandLineParser& parser,
                 [showRegistryProgress, errorOutput](
                     const registrycompare::RegistryProgress& progress) {
                     if (showRegistryProgress) {
-                        *errorOutput << text("progress phase=%1 bytesA=%2 bytesB=%3 entries=%4 differences=%5\n")
+                        *errorOutput << i18n::tr("progress phase=%1 bytesA=%2 bytesB=%3 entries=%4 differences=%5\n")
                                              .arg(static_cast<int>(progress.phase))
                                              .arg(progress.bytesReadA)
                                              .arg(progress.bytesReadB)
@@ -180,21 +181,21 @@ int runRegistryCommand(const QCommandLineParser& parser,
             if (isHtmlReportPath(reportPath)) {
                 QVector<QStringList> rows;
                 for (const auto& d : registryResult.differences) {
-                    const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
-                        : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
+                    const QString kind = d.kind == registrycompare::LeftOnly ? i18n::tr("仅左侧")
+                        : (d.kind == registrycompare::RightOnly ? i18n::tr("仅右侧") : i18n::tr("已修改"));
                     const QString keyCol = !d.keyPath.isEmpty() ? d.keyPath : d.identity;
                     const QString valNameCol = d.identity.startsWith(QStringLiteral("K:"))
-                        ? text("（键）")
-                        : (d.identity.startsWith(QStringLiteral("D:")) ? text("（默认值）") : d.valueName);
+                        ? i18n::tr("（键）")
+                        : (d.identity.startsWith(QStringLiteral("D:")) ? i18n::tr("（默认值）") : d.valueName);
                     const QString typeCol = (!d.typeA.isEmpty() && !d.typeB.isEmpty() && d.typeA != d.typeB)
                         ? (d.typeA + QStringLiteral(" → ") + d.typeB)
                         : (!d.typeA.isEmpty() ? d.typeA : d.typeB);
                     rows.append(QStringList{kind, keyCol, valNameCol, typeCol, d.valueA, d.valueB});
                 }
                 saved = saveCliHtmlReport(
-                    reportPath, text("注册表导出比较报告"),
-                    {{text("左侧文件"), positional.at(0)}, {text("右侧文件"), positional.at(1)}},
-                    {text("状态"), text("键路径"), text("值名"), text("类型"), text("左侧值"), text("右侧值")},
+                    reportPath, i18n::tr("注册表导出比较报告"),
+                    {{i18n::tr("左侧文件"), positional.at(0)}, {i18n::tr("右侧文件"), positional.at(1)}},
+                    {i18n::tr("状态"), i18n::tr("键路径"), i18n::tr("值名"), i18n::tr("类型"), i18n::tr("左侧值"), i18n::tr("右侧值")},
                     rows, &reportError);
             } else {
                 saved = registrycompare::saveRegistryReportCsv(
@@ -218,17 +219,17 @@ int runImageCommand(const QCommandLineParser& parser,
 {
     if (parser.isSet(QStringLiteral("report"))) {
         return invocationError(
-            text("图像模式使用 --difference-image 输出 PNG，不接受 --report。"),
+            i18n::tr("图像模式使用 --difference-image 输出 PNG，不接受 --report。"),
             output, errorOutput);
     }
     imagecompare::ImageCompareOptions imageOptions;
     QString imageParseError;
     quint64 imageValue = 0;
-    if (!parseUnsigned(parser.value(QStringLiteral("image-tolerance")), text("--image-tolerance"),
+    if (!parseUnsigned(parser.value(QStringLiteral("image-tolerance")), i18n::tr("--image-tolerance"),
                        &imageValue, &imageParseError)
         || imageValue > 255) {
         return invocationError(imageParseError.isEmpty()
-                                   ? text("--image-tolerance 必须在 0 到 255 之间。")
+                                   ? i18n::tr("--image-tolerance 必须在 0 到 255 之间。")
                                    : imageParseError,
                                output, errorOutput);
     }
@@ -249,7 +250,7 @@ int runImageCommand(const QCommandLineParser& parser,
     } else if (channelRaw == QLatin1String("a") || channelRaw == QLatin1String("alpha")) {
         imageOptions.channelMask = imagecompare::ChannelMask::Alpha;
     } else {
-        return invocationError(text("--image-channel 仅支持 rgba、r、g、b 或 a。"),
+        return invocationError(i18n::tr("--image-channel 仅支持 rgba、r、g、b 或 a。"),
                                output, errorOutput);
     }
 
@@ -262,7 +263,7 @@ int runImageCommand(const QCommandLineParser& parser,
             []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
             [showImageProgress, errorOutput](const imagecompare::ImageProgress& progress) {
                 if (showImageProgress) {
-                    *errorOutput << text("progress rows=%1 total=%2\n")
+                    *errorOutput << i18n::tr("progress rows=%1 total=%2\n")
                                         .arg(progress.rowsProcessed)
                                         .arg(progress.rowsTotal);
                     errorOutput->flush();
@@ -293,13 +294,13 @@ int runArchiveCommand(const QCommandLineParser& parser,
                       QTextStream* errorOutput)
 {
     if (parser.isSet(QStringLiteral("report"))) {
-        return invocationError(text("压缩包模式通过 JSON 输出条目，不接受 --report。"), output, errorOutput);
+        return invocationError(i18n::tr("压缩包模式通过 JSON 输出条目，不接受 --report。"), output, errorOutput);
     }
     int maxEntries = parser.isSet(QStringLiteral("all-differences")) ? 0 : 2000;
     if (maxEntries > 0 && parser.isSet(QStringLiteral("max-differences"))) {
         quint64 val = 0; QString err;
-        if (!parseUnsigned(parser.value(QStringLiteral("max-differences")), text("--max-differences"), &val, &err) || val < 1 || val > 1000000) {
-            return invocationError(err.isEmpty() ? text("--max-differences 必须在 1 到 1000000 之间。") : err, output, errorOutput);
+        if (!parseUnsigned(parser.value(QStringLiteral("max-differences")), i18n::tr("--max-differences"), &val, &err) || val < 1 || val > 1000000) {
+            return invocationError(err.isEmpty() ? i18n::tr("--max-differences 必须在 1 到 1000000 之间。") : err, output, errorOutput);
         }
         maxEntries = static_cast<int>(val);
     }
@@ -322,7 +323,7 @@ int runArchiveCommand(const QCommandLineParser& parser,
             []() { return consolecancel::ScopedCancelGuard::isCanceled(); },
             [showArchiveProgress, errorOutput](const archivecompare::ArchiveProgress& progress) {
                 if (showArchiveProgress) {
-                    *errorOutput << text("progress phase=%1 entries=%2 total=%3\n")
+                    *errorOutput << i18n::tr("progress phase=%1 entries=%2 total=%3\n")
                                         .arg(progress.phase).arg(progress.entriesProcessed).arg(progress.entriesTotal);
                     errorOutput->flush();
                 }

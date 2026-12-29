@@ -1,5 +1,6 @@
 #include "folderincremental.h"
 #include "folderwinfs.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -10,10 +11,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString normalizeRelPath(QString path)
 {
@@ -116,7 +113,7 @@ void enumerateSingleSideSubtree(const QString& sideRoot,
                         ex.leftLinkBroken = linkMeta.broken;
                     }
                     entry.status = foldercompare::LeftOnly;
-                    entry.detail = text("仅左侧存在");
+                    entry.detail = i18n::tr("仅左侧存在");
                 } else {
                     entry.rightPath = absPath;
                     entry.rightSize = linkSize;
@@ -129,7 +126,7 @@ void enumerateSingleSideSubtree(const QString& sideRoot,
                         ex.rightLinkBroken = linkMeta.broken;
                     }
                     entry.status = foldercompare::RightOnly;
-                    entry.detail = text("仅右侧存在");
+                    entry.detail = i18n::tr("仅右侧存在");
                 }
                 out->append(std::move(entry));
                 continue;
@@ -159,7 +156,7 @@ void enumerateSingleSideSubtree(const QString& sideRoot,
                 entry.leftAttributes = raw.attributes;
                 if (!peVer.isEmpty()) entry.ensureExtra().leftVersion = peVer;
                 entry.status = foldercompare::LeftOnly;
-                entry.detail = text("仅左侧存在");
+                entry.detail = i18n::tr("仅左侧存在");
             } else {
                 entry.rightPath = absPath;
                 entry.rightSize = raw.size;
@@ -167,7 +164,7 @@ void enumerateSingleSideSubtree(const QString& sideRoot,
                 entry.rightAttributes = raw.attributes;
                 if (!peVer.isEmpty()) entry.ensureExtra().rightVersion = peVer;
                 entry.status = foldercompare::RightOnly;
-                entry.detail = text("仅右侧存在");
+                entry.detail = i18n::tr("仅右侧存在");
             }
             out->append(std::move(entry));
         }
@@ -237,7 +234,7 @@ bool compareSingleFilePair(const QString& leftRoot,
                 ex.leftVersion = peVer;
             }
             e.status = foldercompare::LeftOnly;
-            e.detail = text("仅左侧存在");
+            e.detail = i18n::tr("仅左侧存在");
         } else {
             e.rightPath = abs;
             e.rightSize = effSize;
@@ -251,7 +248,7 @@ bool compareSingleFilePair(const QString& leftRoot,
                 ex.rightVersion = peVer;
             }
             e.status = foldercompare::RightOnly;
-            e.detail = text("仅右侧存在");
+            e.detail = i18n::tr("仅右侧存在");
         }
         *outEntry = e;
         return true;
@@ -311,7 +308,7 @@ bool compareSingleFilePair(const QString& leftRoot,
         errEntry.leftAttributes = lStat.attributes;
         errEntry.rightAttributes = rStat.attributes;
         errEntry.status = foldercompare::ReadError;
-        errEntry.detail = subRes.error.isEmpty() ? text("局部刷新读取失败") : subRes.error;
+        errEntry.detail = subRes.error.isEmpty() ? i18n::tr("局部刷新读取失败") : subRes.error;
         *outEntry = errEntry;
         return true;
     }
@@ -341,15 +338,15 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
 {
     IncrementalRefreshResult result;
     if (leftRoot.trimmed().isEmpty() || rightRoot.trimmed().isEmpty()) {
-        result.error = text("请先完成文件夹比较，再执行局部刷新。");
+        result.error = i18n::tr("请先完成文件夹比较，再执行局部刷新。");
         return result;
     }
     if (isSnapshotPath(leftRoot) || isSnapshotPath(rightRoot)) {
-        result.error = text("目录快照模式暂不支持局部刷新，请使用重新比较。");
+        result.error = i18n::tr("目录快照模式暂不支持局部刷新，请使用重新比较。");
         return result;
     }
     if (!QFileInfo(leftRoot).isDir() || !QFileInfo(rightRoot).isDir()) {
-        result.error = text("左右根目录不存在或不是本地文件夹。");
+        result.error = i18n::tr("左右根目录不存在或不是本地文件夹。");
         return result;
     }
 
@@ -395,7 +392,7 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
     }
 
     if (minimalDirs.isEmpty() && fileTargets.isEmpty()) {
-        result.error = text("当前选中项没有可局部刷新的本地普通文件或子目录。");
+        result.error = i18n::tr("当前选中项没有可局部刷新的本地普通文件或子目录。");
         return result;
     }
 
@@ -447,7 +444,7 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
                 break;
             }
             if (!sub.ok) {
-                result.error = text("子目录局部刷新失败（%1）：%2").arg(dirPrefix, sub.error);
+                result.error = i18n::tr("子目录局部刷新失败（%1）：%2").arg(dirPrefix, sub.error);
                 return result;
             }
             for (FolderEntry e : sub.entries) {
@@ -489,7 +486,7 @@ IncrementalRefreshResult refreshFolderSubset(const QString& leftRoot,
 
     if (canceled) {
         result.canceled = true;
-        result.error = text("局部刷新已取消。");
+        result.error = i18n::tr("局部刷新已取消。");
         return result;
     }
 

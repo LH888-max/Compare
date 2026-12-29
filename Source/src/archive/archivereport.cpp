@@ -2,16 +2,13 @@
 
 #include "appversion.h"
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QJsonObject archiveEntryJson(const archivecompare::ArchiveEntry& entry)
 {
@@ -141,7 +138,7 @@ bool saveArchiveReportJson(const QString& path,
 {
     if (!result.ok || result.canceled) {
         if (error) {
-            *error = text("没有可导出的压缩包比较结果。");
+            *error = i18n::tr("没有可导出的压缩包比较结果。");
         }
         return false;
     }

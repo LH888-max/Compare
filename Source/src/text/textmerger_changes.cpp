@@ -1,6 +1,7 @@
 #include "textmerger_internal.h"
 #include "linediff.h"
 #include "textcomparer_internal.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -211,7 +212,7 @@ bool appendBytes(QByteArray* output,
         > maxOutputBytes
         || static_cast<quint64>(output->size()) + static_cast<quint64>(value.size())
             > static_cast<quint64>((std::numeric_limits<int>::max)())) {
-        *error = text("合并结果超过配置的内存上限。");
+        *error = i18n::tr("合并结果超过配置的内存上限。");
         return false;
     }
     output->append(value);
@@ -250,7 +251,7 @@ bool prepareAnchors(const QVector<MergeAnchor>& allAnchors,
         if (anchor.baseLine == 0 || anchor.baseLine > static_cast<quint64>(baseCount)
             || anchor.sideLine == 0 || anchor.sideLine > static_cast<quint64>(sideCount)) {
             if (error) {
-                *error = text("合并手工对齐锚点行号超出文件范围，请检查后重试。");
+                *error = i18n::tr("合并手工对齐锚点行号超出文件范围，请检查后重试。");
             }
             return false;
         }
@@ -265,7 +266,7 @@ bool prepareAnchors(const QVector<MergeAnchor>& allAnchors,
         if (outAnchors->at(i).first <= outAnchors->at(i - 1).first
             || outAnchors->at(i).second <= outAnchors->at(i - 1).second) {
             if (error) {
-                *error = text("合并手工对齐锚点存在重复或交叉冲突，请检查后重试。");
+                *error = i18n::tr("合并手工对齐锚点存在重复或交叉冲突，请检查后重试。");
             }
             return false;
         }

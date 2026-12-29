@@ -3,6 +3,7 @@
 #include "atomicdocumentwriter.h"
 
 #include "third_party/qxlsx/header/xlsxzipreader_p.h"
+#include "i18n.h"
 
 #include <QDate>
 #include <QFileInfo>
@@ -24,19 +25,18 @@
 namespace xlsxstream {
 namespace {
 
-QString text(const char* value) { return QString::fromUtf8(value); }
-QString packageError(const QString& path) { return text("无法读取 XLSX 工作簿：") + path; }
+QString packageError(const QString& path) { return i18n::tr("无法读取 XLSX 工作簿：") + path; }
 QString packageOverflowError(const QString& path)
 {
-    return text("XLSX 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path;
+    return i18n::tr("XLSX 工作簿解压体积超过安全上限（疑似畸形或解压炸弹）：") + path;
 }
 
 bool validatePackageFile(const QString& path, QString* error)
 {
     const QFileInfo info(path);
-    if (!info.isFile()) { if (error) *error = text("XLSX 文件不存在：") + path; return false; }
+    if (!info.isFile()) { if (error) *error = i18n::tr("XLSX 文件不存在：") + path; return false; }
     if (static_cast<quint64>(info.size()) > xlsxcompare::kMaxPackageBytes) {
-        if (error) *error = text("XLSX 文件超过读取上限：") + path;
+        if (error) *error = i18n::tr("XLSX 文件超过读取上限：") + path;
         return false;
     }
     return true;
@@ -189,12 +189,12 @@ DateKind classifyFormat(int numFmtId, const QString& rawCode)
         return DateKind::Elapsed;
     }
     const bool hasDateToken = code.contains(QLatin1Char('y')) || code.contains(QLatin1Char('d'))
-        || code.contains(QStringLiteral("年")) || code.contains(QStringLiteral("月"))
-        || code.contains(QStringLiteral("日"));
+        || code.contains(i18n::tr("年")) || code.contains(i18n::tr("月"))
+        || code.contains(i18n::tr("日"));
     const bool hasTimeToken = code.contains(QLatin1Char('h')) || code.contains(QLatin1Char('s'))
         || code.contains(QStringLiteral("am/pm")) || code.contains(QStringLiteral("a/p"))
-        || code.contains(QStringLiteral("时")) || code.contains(QStringLiteral("分"))
-        || code.contains(QStringLiteral("秒"));
+        || code.contains(i18n::tr("时")) || code.contains(i18n::tr("分"))
+        || code.contains(i18n::tr("秒"));
     if (!hasDateToken && !hasTimeToken) {
         return DateKind::NotDate;
     }
@@ -413,7 +413,7 @@ bool scanSheetXml(const QByteArray& sheetXml,
                 inSheetData = true;
             } else if (inSheetData && name == QLatin1String("row")) {
                 if ((++rowChecks & 4095) == 0 && shouldCancel && shouldCancel()) {
-                    if (error) *error = text("XLSX 工作表读取已取消：") + sheetName;
+                    if (error) *error = i18n::tr("XLSX 工作表读取已取消：") + sheetName;
                     return false;
                 }
                 const auto rAttr = rd.attributes().value(QLatin1String("r"));
@@ -514,7 +514,7 @@ bool openSheetXml(const QString& xlsxPath,
     if (!loadWorkbookMeta(*zip, xlsxPath, meta, error)) return false;
     const QString xmlPath = resolveSheetXmlPath(*meta, sheetName);
     if (xmlPath.isEmpty()) {
-        if (error) *error = text("XLSX 工作表不存在：") + sheetName;
+        if (error) *error = i18n::tr("XLSX 工作表不存在：") + sheetName;
         return false;
     }
     *sheetXmlOut = readZipEntry(*zip, xmlPath);
@@ -524,7 +524,7 @@ bool openSheetXml(const QString& xlsxPath,
         return false;
     }
     if (sheetXmlOut->isEmpty()) {
-        if (error) *error = text("无法打开 XLSX 工作表：") + sheetName;
+        if (error) *error = i18n::tr("无法打开 XLSX 工作表：") + sheetName;
         return false;
     }
     return true;
@@ -569,7 +569,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
                            const xlsxcompare::ReadOptions& options)
 {
     if (shouldCancel && shouldCancel()) {
-        if (error) *error = text("XLSX 工作表读取已取消：") + sheetName;
+        if (error) *error = i18n::tr("XLSX 工作表读取已取消：") + sheetName;
         return false;
     }
     QXlsx::ZipReader zip(xlsxPath);
@@ -580,7 +580,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
     SheetScanSummary scan;
     if (!scanSheetXml(sheetXml, sheetName, shouldCancel, &scan, error)) {
         if (error && error->isEmpty()) {
-            *error = text("解析 XLSX 工作表失败：") + sheetName;
+            *error = i18n::tr("解析 XLSX 工作表失败：") + sheetName;
         }
         return false;
     }
@@ -595,7 +595,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
         : 0ull;
     if (cellCount > xlsxcompare::kMaxCells) {
         if (error) {
-            *error = text("XLSX 工作表超过 %1 个单元格读取上限：")
+            *error = i18n::tr("XLSX 工作表超过 %1 个单元格读取上限：")
                          .arg(xlsxcompare::kMaxCells) + sheetName;
         }
         return false;
@@ -635,7 +635,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
 
             auto emitRow = [&](int rowIdx, const QHash<int, QString>& rowCells) -> bool {
                 if (shouldCancel && shouldCancel()) {
-                    if (writerError) *writerError = text("XLSX 工作表读取已取消：") + sheetName;
+                    if (writerError) *writerError = i18n::tr("XLSX 工作表读取已取消：") + sheetName;
                     return false;
                 }
                 for (int col = firstCol; col <= lastCol; ++col) {
@@ -777,7 +777,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
                                         for (int c = c1; c <= c2; ++c) {
                                             if (r == mr.firstRow && c == mr.firstCol) continue;
                                             if (++expandedCells > xlsxcompare::kMaxCells) {
-                                                if (writerError) *writerError = text("XLSX 合并单元格展开超过上限：") + sheetName;
+                                                if (writerError) *writerError = i18n::tr("XLSX 合并单元格展开超过上限：") + sheetName;
                                                 return false;
                                             }
                                             mergedFill.insert(cellKey(r, c), finalVal);
@@ -806,7 +806,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
             }
             stream.flush();
             if (stream.status() != QTextStream::Ok) {
-                if (writerError) *writerError = text("无法提交 XLSX 转换临时文件：") + tsvPath;
+                if (writerError) *writerError = i18n::tr("无法提交 XLSX 转换临时文件：") + tsvPath;
                 return false;
             }
             return true;
@@ -816,7 +816,7 @@ bool convertSheetStreaming(const QString& xlsxPath,
 
     if (!ok) {
         if (error) {
-            *error = writeError.isEmpty() ? text("无法写入 XLSX 转换临时文件：") + tsvPath : writeError;
+            *error = writeError.isEmpty() ? i18n::tr("无法写入 XLSX 转换临时文件：") + tsvPath : writeError;
         }
         return false;
     }

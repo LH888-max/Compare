@@ -4,6 +4,7 @@
 #include "diagnosticreport.h"
 #include "preferencesbus.h"
 #include "smoothscroll.h"
+#include "i18n.h"
 
 #include <QAbstractItemView>
 #include <QClipboard>
@@ -36,10 +37,6 @@ namespace {
 constexpr int kChapterIndexRole = Qt::UserRole + 1;
 constexpr int kSearchCorpusRole = Qt::UserRole + 2;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QPointer<HelpDialog>& globalHelpInstance()
 {
@@ -97,7 +94,7 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
 {
     setObjectName(QStringLiteral("helpDialog"));
     setProperty("bfcThemeAware", true);
-    setWindowTitle(text("帮助中心 - Compare 对比大师"));
+    setWindowTitle(i18n::tr("帮助中心 - Compare 对比大师"));
     setModal(false);
     setWindowModality(Qt::NonModal);
     resize(860, 580);
@@ -110,7 +107,7 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
 
     searchEdit_ = new QLineEdit(sidebar);
     searchEdit_->setObjectName(QStringLiteral("helpSearchEdit"));
-    searchEdit_->setPlaceholderText(text("搜索目录或帮助正文..."));
+    searchEdit_->setPlaceholderText(i18n::tr("搜索目录或帮助正文..."));
     searchEdit_->setClearButtonEnabled(true);
 
     searchHintLabel_ = new QLabel(sidebar);
@@ -178,11 +175,11 @@ HelpDialog::HelpDialog(Page page, QWidget* parent)
     bottomDivider->setFrameShape(QFrame::HLine);
     bottomDivider->setFrameShadow(QFrame::Plain);
 
-    auto* copyButton = new QPushButton(text("复制软件信息"), this);
+    auto* copyButton = new QPushButton(i18n::tr("复制软件信息"), this);
     copyButton->setObjectName(QStringLiteral("copySoftwareInformationButton"));
-    auto* diagnosticButton = new QPushButton(text("保存诊断报告..."), this);
+    auto* diagnosticButton = new QPushButton(i18n::tr("保存诊断报告..."), this);
     diagnosticButton->setObjectName(QStringLiteral("saveDiagnosticReportButton"));
-    auto* closeButton = new QPushButton(text("关闭"), this);
+    auto* closeButton = new QPushButton(i18n::tr("关闭"), this);
     closeButton->setProperty("primaryAction", true);
     closeButton->setDefault(true);
 
@@ -317,13 +314,13 @@ void HelpDialog::onSearchTextChanged(const QString& query)
     }
 
     if (matchCount == 0) {
-        searchHintLabel_->setText(text("未找到包含“%1”的帮助章节").arg(trimmed));
+        searchHintLabel_->setText(i18n::tr("未找到包含“%1”的帮助章节").arg(trimmed));
         searchHintLabel_->show();
         applySearchHighlight(QString());
         return;
     }
 
-    searchHintLabel_->setText(text("找到 %1 个匹配章节").arg(matchCount));
+    searchHintLabel_->setText(i18n::tr("找到 %1 个匹配章节").arg(matchCount));
     searchHintLabel_->show();
 
     bool currentVisible = false;
@@ -424,17 +421,17 @@ void HelpDialog::copySoftwareInformation()
 
 void HelpDialog::saveDiagnosticReport()
 {
-    const QString suggested = text("Compare_Diagnostic_%1.txt")
+    const QString suggested = i18n::tr("Compare_Diagnostic_%1.txt")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
     const QString path = QFileDialog::getSaveFileName(
-        this, text("保存诊断报告"), suggested, text("文本文件 (*.txt)"));
+        this, i18n::tr("保存诊断报告"), suggested, i18n::tr("文本文件 (*.txt)"));
     if (path.isEmpty()) {
         return;
     }
     QString error;
     if (!diagnostics::saveReport(path, &error)) {
-        QMessageBox::warning(this, text("保存失败"), error);
+        QMessageBox::warning(this, i18n::tr("保存失败"), error);
         return;
     }
-    QMessageBox::information(this, text("保存完成"), text("诊断报告已保存。"));
+    QMessageBox::information(this, i18n::tr("保存完成"), i18n::tr("诊断报告已保存。"));
 }

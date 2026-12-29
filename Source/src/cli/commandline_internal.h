@@ -27,10 +27,6 @@
 namespace commandline {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool checkOutput(const QFileInfo& destination, const QStringList& inputs, QString* error);
 bool parseUnsigned(const QString& value,

@@ -13,6 +13,7 @@
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -35,10 +36,6 @@
 
 namespace {
 
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
 
 QLineEdit* makeParamEdit(QWidget* parent, const QString& initial)
 {
@@ -68,11 +65,11 @@ void buildControls(QWidget* page, Controls* c)
     c->rightStartEdit = makeParamEdit(page, QStringLiteral("0"));
     c->compareLengthEdit = makeParamEdit(page, QStringLiteral("0"));
     c->lineBytesEdit = makeParamEdit(page, QStringLiteral("16"));
-    c->showAsciiCheck = new ToggleSwitch(text("显示右侧 ASCII 字符列"), page);
-    c->leftFileButton = new QPushButton(text("浏览..."), page);
-    c->rightFileButton = new QPushButton(text("浏览..."), page);
-    c->startButton = new QPushButton(text("重新比较"), page);
-    c->cancelButton = new QPushButton(text("取消"), page);
+    c->showAsciiCheck = new ToggleSwitch(i18n::tr("显示右侧 ASCII 字符列"), page);
+    c->leftFileButton = new QPushButton(i18n::tr("浏览..."), page);
+    c->rightFileButton = new QPushButton(i18n::tr("浏览..."), page);
+    c->startButton = new QPushButton(i18n::tr("重新比较"), page);
+    c->cancelButton = new QPushButton(i18n::tr("取消"), page);
     c->leftPaneInfoLabel = new QLabel(page);
     c->rightPaneInfoLabel = new QLabel(page);
     c->diffOverview = new DiffOverviewWidget(page);
@@ -81,8 +78,8 @@ void buildControls(QWidget* page, Controls* c)
     c->searchBar = new HexSearchBar(page);
     c->inspectorBar = new HexInspectorBar(page);
 
-    c->leftFileEdit->setPlaceholderText(text("选择左侧文件 A"));
-    c->rightFileEdit->setPlaceholderText(text("选择右侧文件 B"));
+    c->leftFileEdit->setPlaceholderText(i18n::tr("选择左侧文件 A"));
+    c->rightFileEdit->setPlaceholderText(i18n::tr("选择右侧文件 B"));
     c->showAsciiCheck->setChecked(true);
     c->leftStartEdit->setObjectName(QStringLiteral("binaryStartOffsetA"));
     c->rightStartEdit->setObjectName(QStringLiteral("binaryStartOffsetB"));
@@ -100,56 +97,56 @@ void buildMenus(QWidget* page,
                 Controls* c,
                 const ActionCallbacks& cb)
 {
-    c->openLeftAction = new QAction(text("打开左侧"), page);
-    c->openRightAction = new QAction(text("打开右侧"), page);
-    c->startAction = new QAction(text("重新比较"), page);
-    c->cancelAction = new QAction(text("取消"), page);
-    c->reloadAction = new QAction(text("重新比较"), page);
-    c->nextAction = new QAction(text("下一处"), page);
-    c->previousAction = new QAction(text("上一处"), page);
-    c->allAction = new QAction(text("全部"), page);
-    c->differencesOnlyAction = new QAction(text("仅显示差异"), page);
-    c->rulesAction = new QAction(text("规则"), page);
-    c->formatAction = new QAction(text("格式"), page);
-    c->swapAction = new QAction(text("左右互换"), page);
-    c->copyLeftToRightAction = new QAction(text("复制到右侧 (L→R)"), page);
-    c->copyRightToLeftAction = new QAction(text("复制到左侧 (R→L)"), page);
-    c->showAsciiAction = new QAction(text("显示 ASCII 列"), page);
-    c->jumpAction = new QAction(text("跳转到偏移"), page);
-    c->viewReportAction = new QAction(text("查看差异报告"), page);
-    c->exportAction = new QAction(text("导出差异报告"), page);
-    c->findAction = new QAction(text("查找字节/文本"), page);
-    c->findNextAction = new QAction(text("查找下一个"), page);
-    c->findPreviousAction = new QAction(text("查找上一个"), page);
-    c->replaceAction = new QAction(text("替换当前匹配"), page);
-    c->replaceAllAction = new QAction(text("全部替换当前搜索"), page);
-    c->toggleBookmarkAction = new QAction(text("切换书签"), page);
-    c->previousBookmarkAction = new QAction(text("上一个书签"), page);
-    c->nextBookmarkAction = new QAction(text("下一个书签"), page);
-    c->clearBookmarksAction = new QAction(text("清空书签"), page);
-    c->saveLeftEditsAction = new QAction(text("保存左侧字节修改"), page);
-    c->saveRightEditsAction = new QAction(text("保存右侧字节修改"), page);
-    c->insertByteAction = new QAction(text("插入 00 字节"), page);
-    c->deleteByteAction = new QAction(text("删除当前字节"), page);
-    c->undoEditAction = new QAction(text("撤销字节修改"), page);
-    c->redoEditAction = new QAction(text("重做字节修改"), page);
+    c->openLeftAction = new QAction(i18n::tr("打开左侧"), page);
+    c->openRightAction = new QAction(i18n::tr("打开右侧"), page);
+    c->startAction = new QAction(i18n::tr("重新比较"), page);
+    c->cancelAction = new QAction(i18n::tr("取消"), page);
+    c->reloadAction = new QAction(i18n::tr("重新比较"), page);
+    c->nextAction = new QAction(i18n::tr("下一处"), page);
+    c->previousAction = new QAction(i18n::tr("上一处"), page);
+    c->allAction = new QAction(i18n::tr("全部"), page);
+    c->differencesOnlyAction = new QAction(i18n::tr("仅显示差异"), page);
+    c->rulesAction = new QAction(i18n::tr("规则"), page);
+    c->formatAction = new QAction(i18n::tr("格式"), page);
+    c->swapAction = new QAction(i18n::tr("左右互换"), page);
+    c->copyLeftToRightAction = new QAction(i18n::tr("复制到右侧 (L→R)"), page);
+    c->copyRightToLeftAction = new QAction(i18n::tr("复制到左侧 (R→L)"), page);
+    c->showAsciiAction = new QAction(i18n::tr("显示 ASCII 列"), page);
+    c->jumpAction = new QAction(i18n::tr("跳转到偏移"), page);
+    c->viewReportAction = new QAction(i18n::tr("查看差异报告"), page);
+    c->exportAction = new QAction(i18n::tr("导出差异报告"), page);
+    c->findAction = new QAction(i18n::tr("查找字节/文本"), page);
+    c->findNextAction = new QAction(i18n::tr("查找下一个"), page);
+    c->findPreviousAction = new QAction(i18n::tr("查找上一个"), page);
+    c->replaceAction = new QAction(i18n::tr("替换当前匹配"), page);
+    c->replaceAllAction = new QAction(i18n::tr("全部替换当前搜索"), page);
+    c->toggleBookmarkAction = new QAction(i18n::tr("切换书签"), page);
+    c->previousBookmarkAction = new QAction(i18n::tr("上一个书签"), page);
+    c->nextBookmarkAction = new QAction(i18n::tr("下一个书签"), page);
+    c->clearBookmarksAction = new QAction(i18n::tr("清空书签"), page);
+    c->saveLeftEditsAction = new QAction(i18n::tr("保存左侧字节修改"), page);
+    c->saveRightEditsAction = new QAction(i18n::tr("保存右侧字节修改"), page);
+    c->insertByteAction = new QAction(i18n::tr("插入 00 字节"), page);
+    c->deleteByteAction = new QAction(i18n::tr("删除当前字节"), page);
+    c->undoEditAction = new QAction(i18n::tr("撤销字节修改"), page);
+    c->redoEditAction = new QAction(i18n::tr("重做字节修改"), page);
 
-    describeAction(c->openLeftAction, QStringLiteral("binaryOpenLeftAction"), text("打开或替换左侧文件。"));
-    describeAction(c->openRightAction, QStringLiteral("binaryOpenRightAction"), text("打开或替换右侧文件。"));
-    describeAction(c->startAction, QStringLiteral("binaryStartAction"), text("按当前路径和规则重新比较；选择两个文件后会自动比较，也可按 F5。"));
-    describeAction(c->cancelAction, QStringLiteral("binaryCancelAction"), text("取消正在运行的后台比较；空闲时不会关闭窗口。"));
-    describeAction(c->previousAction, QStringLiteral("binaryPreviousDifferenceAction"), text("定位到上一处已保留差异；也可按 F7。"));
-    describeAction(c->nextAction, QStringLiteral("binaryNextDifferenceAction"), text("定位到下一处已保留差异；也可按 F8。"));
-    describeAction(c->reloadAction, QStringLiteral("binaryRecompareAction"), text("重新比较当前左右文件；也可按 F5。"));
-    describeAction(c->allAction, QStringLiteral("binaryAllAction"), text("显示全部已保留的二进制比较内容。"));
-    describeAction(c->differencesOnlyAction, QStringLiteral("differencesOnlyAction"), text("只显示当前保留的差异区域。"));
-    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), text("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
-    describeAction(c->formatAction, QStringLiteral("binaryFormatAction"), text("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
-    describeAction(c->swapAction, QStringLiteral("binarySwapAction"), text("互换左右文件及起始偏移。"));
-    describeAction(c->copyLeftToRightAction, QStringLiteral("binaryCopyLeftToRightAction"), text("将左侧选区或当前差异块复制到右侧（支持 Ctrl+Z 撤销）。"));
-    describeAction(c->copyRightToLeftAction, QStringLiteral("binaryCopyRightToLeftAction"), text("将右侧选区或当前差异块复制到左侧（支持 Ctrl+Z 撤销）。"));
-    describeAction(c->viewReportAction, QStringLiteral("viewReportAction"), text("查看当前二进制比较报告。"));
-    describeAction(c->exportAction, QStringLiteral("binaryExportAction"), text("导出范围：当前已保留的二进制差异及完整性状态"));
+    describeAction(c->openLeftAction, QStringLiteral("binaryOpenLeftAction"), i18n::tr("打开或替换左侧文件。"));
+    describeAction(c->openRightAction, QStringLiteral("binaryOpenRightAction"), i18n::tr("打开或替换右侧文件。"));
+    describeAction(c->startAction, QStringLiteral("binaryStartAction"), i18n::tr("按当前路径和规则重新比较；选择两个文件后会自动比较，也可按 F5。"));
+    describeAction(c->cancelAction, QStringLiteral("binaryCancelAction"), i18n::tr("取消正在运行的后台比较；空闲时不会关闭窗口。"));
+    describeAction(c->previousAction, QStringLiteral("binaryPreviousDifferenceAction"), i18n::tr("定位到上一处已保留差异；也可按 F7。"));
+    describeAction(c->nextAction, QStringLiteral("binaryNextDifferenceAction"), i18n::tr("定位到下一处已保留差异；也可按 F8。"));
+    describeAction(c->reloadAction, QStringLiteral("binaryRecompareAction"), i18n::tr("重新比较当前左右文件；也可按 F5。"));
+    describeAction(c->allAction, QStringLiteral("binaryAllAction"), i18n::tr("显示全部已保留的二进制比较内容。"));
+    describeAction(c->differencesOnlyAction, QStringLiteral("differencesOnlyAction"), i18n::tr("只显示当前保留的差异区域。"));
+    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), i18n::tr("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
+    describeAction(c->formatAction, QStringLiteral("binaryFormatAction"), i18n::tr("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
+    describeAction(c->swapAction, QStringLiteral("binarySwapAction"), i18n::tr("互换左右文件及起始偏移。"));
+    describeAction(c->copyLeftToRightAction, QStringLiteral("binaryCopyLeftToRightAction"), i18n::tr("将左侧选区或当前差异块复制到右侧（支持 Ctrl+Z 撤销）。"));
+    describeAction(c->copyRightToLeftAction, QStringLiteral("binaryCopyRightToLeftAction"), i18n::tr("将右侧选区或当前差异块复制到左侧（支持 Ctrl+Z 撤销）。"));
+    describeAction(c->viewReportAction, QStringLiteral("viewReportAction"), i18n::tr("查看当前二进制比较报告。"));
+    describeAction(c->exportAction, QStringLiteral("binaryExportAction"), i18n::tr("导出范围：当前已保留的二进制差异及完整性状态"));
     c->replaceAction->setObjectName(QStringLiteral("replaceAction"));
     c->replaceAllAction->setObjectName(QStringLiteral("replaceAllAction"));
     c->saveLeftEditsAction->setObjectName(QStringLiteral("saveLeftEditsAction"));
@@ -271,7 +268,7 @@ void buildMenus(QWidget* page,
         c->leftHexEdit->setDifferencesOnly(checked);
         c->rightHexEdit->setDifferencesOnly(checked);
         if (c->viewModeLabel) {
-            c->viewModeLabel->setText(checked ? text("显示：仅差异") : text("显示：全部内容"));
+            c->viewModeLabel->setText(checked ? i18n::tr("显示：仅差异") : i18n::tr("显示：全部内容"));
         }
         c->diffOverview->setViewport(c->leftHexEdit->firstOffset(), c->leftHexEdit->visibleByteCount());
     });
@@ -286,7 +283,7 @@ void buildMenus(QWidget* page,
         if (c->rulesDialog) c->rulesDialog->openRules();
         c->leftStartEdit->setFocus();
         c->leftStartEdit->selectAll();
-        c->statusLabel->setText(text("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
+        c->statusLabel->setText(i18n::tr("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
     });
     QObject::connect(c->formatAction, &QAction::triggered, page, [c]() {
         if (c->rulesDialog) c->rulesDialog->setCurrentTab(0);
@@ -294,7 +291,7 @@ void buildMenus(QWidget* page,
         if (c->rulesDialog) c->rulesDialog->openRules();
         c->lineBytesEdit->setFocus();
         c->lineBytesEdit->selectAll();
-        c->statusLabel->setText(text("二进制格式仅控制每行显示 1–256 字节；改变行宽不会修改文件内容、比较范围或差异语义。"));
+        c->statusLabel->setText(i18n::tr("二进制格式仅控制每行显示 1–256 字节；改变行宽不会修改文件内容、比较范围或差异语义。"));
     });
     QObject::connect(c->nextAction, &QAction::triggered, page, [c, cb]() {
         const int idx = c->diffOverview->selectedIndex() + 1;
@@ -307,14 +304,14 @@ void buildMenus(QWidget* page,
 
     c->menuBar = new QMenuBar(page);
     c->menuBar->setObjectName(QStringLiteral("sessionMenuBar"));
-    QMenu* sessionMenu = c->menuBar->addMenu(text("会话"));
+    QMenu* sessionMenu = c->menuBar->addMenu(i18n::tr("会话"));
     for (QAction* act : menus.session) {
         if (act) sessionMenu->addAction(act);
     }
     if (!menus.session.isEmpty()) sessionMenu->addSeparator();
     sessionMenu->addAction(c->startAction);
 
-    QMenu* fileMenu = c->menuBar->addMenu(text("文件"));
+    QMenu* fileMenu = c->menuBar->addMenu(i18n::tr("文件"));
     fileMenu->addAction(c->openLeftAction);
     fileMenu->addAction(c->openRightAction);
     fileMenu->addSeparator();
@@ -324,18 +321,18 @@ void buildMenus(QWidget* page,
     fileMenu->addSeparator();
     fileMenu->addAction(c->reloadAction);
     fileMenu->addSeparator();
-    c->exportPatchAction = fileMenu->addAction(text("导出二进制补丁 (.bfcpatch)..."));
+    c->exportPatchAction = fileMenu->addAction(i18n::tr("导出二进制补丁 (.bfcpatch)..."));
     c->exportPatchAction->setObjectName(QStringLiteral("binaryExportPatchAction"));
-    c->exportPatchAction->setToolTip(text("将当前左右二进制文件差异导出为带校验的二进制补丁"));
+    c->exportPatchAction->setToolTip(i18n::tr("将当前左右二进制文件差异导出为带校验的二进制补丁"));
     c->exportPatchAction->setEnabled(false);
     QObject::connect(c->exportPatchAction, &QAction::triggered, page, [cb]() { cb.exportPatch(); });
-    c->applyPatchAction = fileMenu->addAction(text("应用二进制补丁 (.bfcpatch)..."));
+    c->applyPatchAction = fileMenu->addAction(i18n::tr("应用二进制补丁 (.bfcpatch)..."));
     c->applyPatchAction->setObjectName(QStringLiteral("binaryApplyPatchAction"));
-    c->applyPatchAction->setToolTip(text("校验并安全应用二进制补丁到左侧或右侧文件"));
+    c->applyPatchAction->setToolTip(i18n::tr("校验并安全应用二进制补丁到左侧或右侧文件"));
     c->applyPatchAction->setEnabled(false);
     QObject::connect(c->applyPatchAction, &QAction::triggered, page, [cb]() { cb.applyPatch(); });
 
-    QMenu* editMenu = c->menuBar->addMenu(text("编辑"));
+    QMenu* editMenu = c->menuBar->addMenu(i18n::tr("编辑"));
     editMenu->addAction(c->undoEditAction);
     editMenu->addAction(c->redoEditAction);
     editMenu->addSeparator();
@@ -345,7 +342,7 @@ void buildMenus(QWidget* page,
     editMenu->addAction(c->insertByteAction);
     editMenu->addAction(c->deleteByteAction);
 
-    QMenu* searchMenu = c->menuBar->addMenu(text("搜索"));
+    QMenu* searchMenu = c->menuBar->addMenu(i18n::tr("搜索"));
     searchMenu->addAction(c->nextAction);
     searchMenu->addAction(c->previousAction);
     searchMenu->addSeparator();
@@ -362,32 +359,32 @@ void buildMenus(QWidget* page,
     searchMenu->addAction(c->nextBookmarkAction);
     searchMenu->addAction(c->clearBookmarksAction);
     searchMenu->addSeparator();
-    c->navBackAction = searchMenu->addAction(text("后退到上一个偏移"));
+    c->navBackAction = searchMenu->addAction(i18n::tr("后退到上一个偏移"));
     c->navBackAction->setObjectName(QStringLiteral("binaryNavBackAction"));
     c->navBackAction->setShortcut(QKeySequence(QStringLiteral("Alt+Left")));
     c->navBackAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     c->navBackAction->setEnabled(false);
     QObject::connect(c->navBackAction, &QAction::triggered, page, [cb]() { cb.navBack(); });
-    c->navForwardAction = searchMenu->addAction(text("前进到下一个偏移"));
+    c->navForwardAction = searchMenu->addAction(i18n::tr("前进到下一个偏移"));
     c->navForwardAction->setObjectName(QStringLiteral("binaryNavForwardAction"));
     c->navForwardAction->setShortcut(QKeySequence(QStringLiteral("Alt+Right")));
     c->navForwardAction->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     c->navForwardAction->setEnabled(false);
     QObject::connect(c->navForwardAction, &QAction::triggered, page, [cb]() { cb.navForward(); });
 
-    QMenu* viewMenu = c->menuBar->addMenu(text("视图"));
+    QMenu* viewMenu = c->menuBar->addMenu(i18n::tr("视图"));
     viewMenu->addAction(c->differencesOnlyAction);
     viewMenu->addAction(c->showAsciiAction);
     viewMenu->addAction(c->viewReportAction);
 
-    QMenu* toolsMenu = c->menuBar->addMenu(text("工具"));
+    QMenu* toolsMenu = c->menuBar->addMenu(i18n::tr("工具"));
     toolsMenu->addAction(c->swapAction);
     if (menus.settings) {
         toolsMenu->addSeparator();
         toolsMenu->addAction(menus.settings);
     }
     if (!menus.help.isEmpty()) {
-        QMenu* helpMenu = c->menuBar->addMenu(text("帮助"));
+        QMenu* helpMenu = c->menuBar->addMenu(i18n::tr("帮助"));
         for (QAction* act : menus.help) {
             if (act) helpMenu->addAction(act);
         }
@@ -398,20 +395,20 @@ void buildMenus(QWidget* page,
 
 void buildLayout(QWidget* page, Controls* c)
 {
-    auto* binaryStatus = new workflowux::ShellStatus(text("请选择左右两个二进制文件"), page);
+    auto* binaryStatus = new workflowux::ShellStatus(i18n::tr("请选择左右两个二进制文件"), page);
     c->progressBar = binaryStatus->progressBar();
     c->statusLabel = binaryStatus->messageLabel();
-    c->comparedLabel = binaryStatus->addMetric(text("已比对"), text("-"));
-    c->speedLabel = binaryStatus->addMetric(text("速度"), text("-"));
-    c->diffCountLabel = binaryStatus->addMetric(text("差异"), text("0"));
-    c->elapsedLabel = binaryStatus->addMetric(text("耗时"), text("0 s"));
+    c->comparedLabel = binaryStatus->addMetric(i18n::tr("已比对"), i18n::tr("-"));
+    c->speedLabel = binaryStatus->addMetric(i18n::tr("速度"), i18n::tr("-"));
+    c->diffCountLabel = binaryStatus->addMetric(i18n::tr("差异"), i18n::tr("0"));
+    c->elapsedLabel = binaryStatus->addMetric(i18n::tr("耗时"), i18n::tr("0 s"));
     c->progressBar->setRange(0, 1000);
     c->progressBar->setValue(0);
     c->progressBar->setTextVisible(true);
     c->progressBar->setMinimumHeight(22);
     c->progressBar->setMinimumWidth(120);
     c->progressBar->setMaximumWidth(180);
-    c->progressBar->setFormat(text("进度 0% · 等待比较"));
+    c->progressBar->setFormat(i18n::tr("进度 0% · 等待比较"));
     c->progressBar->setObjectName(QStringLiteral("binaryProgressBar"));
     c->comparedLabel->setObjectName(QStringLiteral("binaryComparedLabel"));
     c->speedLabel->setObjectName(QStringLiteral("binarySpeedLabel"));
@@ -440,7 +437,7 @@ void buildLayout(QWidget* page, Controls* c)
     c->leftFileEdit->setObjectName(QStringLiteral("binaryLeftPath"));
     c->leftFileButton->setObjectName(QStringLiteral("binaryLeftBrowse"));
     c->leftFileEdit->setMinimumHeight(24);
-    workflowux::configurePathField(leftBadge, c->leftFileEdit, c->leftFileButton, text("左侧二进制文件路径"));
+    workflowux::configurePathField(leftBadge, c->leftFileEdit, c->leftFileButton, i18n::tr("左侧二进制文件路径"));
     leftPathLayout->addWidget(leftBadge);
     leftPathLayout->addWidget(c->leftFileEdit, 1);
     leftPathLayout->addWidget(c->leftFileButton);
@@ -456,7 +453,7 @@ void buildLayout(QWidget* page, Controls* c)
     c->rightFileEdit->setObjectName(QStringLiteral("binaryRightPath"));
     c->rightFileButton->setObjectName(QStringLiteral("binaryRightBrowse"));
     c->rightFileEdit->setMinimumHeight(24);
-    workflowux::configurePathField(rightBadge, c->rightFileEdit, c->rightFileButton, text("右侧二进制文件路径"));
+    workflowux::configurePathField(rightBadge, c->rightFileEdit, c->rightFileButton, i18n::tr("右侧二进制文件路径"));
     rightPathLayout->addWidget(rightBadge);
     rightPathLayout->addWidget(c->rightFileEdit, 1);
     rightPathLayout->addWidget(c->rightFileButton);
@@ -483,9 +480,9 @@ void buildLayout(QWidget* page, Controls* c)
     c->parameterToggle = new QToolButton(page);
     c->parameterToggle->setObjectName(QStringLiteral("parameterToggle"));
     c->parameterToggle->setCheckable(true);
-    workflowux::setDisclosureButton(c->parameterToggle, false, text("参数与规则"));
+    workflowux::setDisclosureButton(c->parameterToggle, false, i18n::tr("参数与规则"));
 
-    c->parameterSummary = new QLabel(text("全文件 · 16 字节/行 · 显示 ASCII"), page);
+    c->parameterSummary = new QLabel(i18n::tr("全文件 · 16 字节/行 · 显示 ASCII"), page);
     c->parameterSummary->setObjectName(QStringLiteral("parameterSummary"));
     c->parameterSummary->setMinimumWidth(0);
     c->parameterSummary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -498,15 +495,15 @@ void buildLayout(QWidget* page, Controls* c)
     filterSeg->setButtons({allBtn, diffBtn});
     commandLayout->addWidget(filterSeg);
     commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
-    commandLayout->addButton(c->parameterToggle, ResponsiveCommandBar::Essential, text("规则"));
+    commandLayout->addButton(c->parameterToggle, ResponsiveCommandBar::Essential, i18n::tr("规则"));
     commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryPrevButton"), c->previousAction), ResponsiveCommandBar::Essential, text("上一处"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryNextButton"), c->nextAction), ResponsiveCommandBar::Essential, text("下一处"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyRightButton"), c->copyLeftToRightAction), ResponsiveCommandBar::Secondary, text("复制到右"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyLeftButton"), c->copyRightToLeftAction), ResponsiveCommandBar::Secondary, text("复制到左"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binaryPrevButton"), c->previousAction), ResponsiveCommandBar::Essential, i18n::tr("上一处"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binaryNextButton"), c->nextAction), ResponsiveCommandBar::Essential, i18n::tr("下一处"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyRightButton"), c->copyLeftToRightAction), ResponsiveCommandBar::Secondary, i18n::tr("复制到右"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyLeftButton"), c->copyRightToLeftAction), ResponsiveCommandBar::Secondary, i18n::tr("复制到左"));
     commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
-    commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, text("互换"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction), ResponsiveCommandBar::Essential, text("重新比较"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, i18n::tr("互换"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction), ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
     commandLayout->addAuxiliaryWidget(c->parameterSummary, ResponsiveCommandBar::WideOnly);
     c->startButton->hide();
     c->cancelButton->hide();
@@ -527,11 +524,11 @@ void buildLayout(QWidget* page, Controls* c)
         l->addStretch(1);
         return w;
     };
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("显示设置"), {
-        makeRow({new QLabel(text("每行字节数")), c->lineBytesEdit, c->showAsciiCheck})
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("显示设置"), {
+        makeRow({new QLabel(i18n::tr("每行字节数")), c->lineBytesEdit, c->showAsciiCheck})
     }, parameterFrame));
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("比较范围（可选，0 表示全文件）"), {
-        makeRow({new QLabel(text("左侧起始偏移")), c->leftStartEdit, new QLabel(text("右侧起始偏移")), c->rightStartEdit, new QLabel(text("比较长度")), c->compareLengthEdit})
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("比较范围（可选，0 表示全文件）"), {
+        makeRow({new QLabel(i18n::tr("左侧起始偏移")), c->leftStartEdit, new QLabel(i18n::tr("右侧起始偏移")), c->rightStartEdit, new QLabel(i18n::tr("比较长度")), c->compareLengthEdit})
     }, parameterFrame));
 
     auto* legendFrame = new QFrame(parameterFrame);
@@ -549,14 +546,14 @@ void buildLayout(QWidget* page, Controls* c)
     legendLayout->addWidget(c->legendCurrentLabel);
     legendLayout->addWidget(c->legendBookmarkLabel);
     legendLayout->addStretch(1);
-    c->viewModeLabel = new QLabel(text("显示：全部内容"), legendFrame);
+    c->viewModeLabel = new QLabel(i18n::tr("显示：全部内容"), legendFrame);
     c->viewModeLabel->setObjectName(QStringLiteral("viewModeLabel"));
     legendLayout->addWidget(c->viewModeLabel);
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("颜色图例"), {legendFrame}, parameterFrame));
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("颜色图例"), {legendFrame}, parameterFrame));
 
-    c->rulesDialog = new SessionRulesDialog(text("二进制比较规则"), page);
+    c->rulesDialog = new SessionRulesDialog(i18n::tr("二进制比较规则"), page);
     c->rulesDialog->setObjectName(QStringLiteral("binaryRulesDialog"));
-    c->rulesDialog->addTab(text("显示与范围"), parameterFrame);
+    c->rulesDialog->addTab(i18n::tr("显示与范围"), parameterFrame);
 
     auto* sessionAdvancedRow = new QWidget(page);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -578,8 +575,8 @@ void buildLayout(QWidget* page, Controls* c)
     c->rightHexEdit->setObjectName(QStringLiteral("rightHexView"));
     c->leftHexEdit->setProperty("binaryInputSide", static_cast<int>(bincompare::BinaryInputSide::Left));
     c->rightHexEdit->setProperty("binaryInputSide", static_cast<int>(bincompare::BinaryInputSide::Right));
-    c->leftHexEdit->setAccessibleName(text("左侧二进制十六进制结果"));
-    c->rightHexEdit->setAccessibleName(text("右侧二进制十六进制结果"));
+    c->leftHexEdit->setAccessibleName(i18n::tr("左侧二进制十六进制结果"));
+    c->rightHexEdit->setAccessibleName(i18n::tr("右侧二进制十六进制结果"));
     c->leftHexEdit->setPeerView(c->rightHexEdit);
     c->rightHexEdit->setPeerView(c->leftHexEdit);
     c->diffOverview->setObjectName(QStringLiteral("binaryDifferenceOverview"));
@@ -637,9 +634,9 @@ void buildLayout(QWidget* page, Controls* c)
 
     c->emptyOverlay = new EmptyStateOverlay(mainSplitterHost);
     c->emptyOverlay->setIcon(apptheme::IconId::Binary);
-    c->emptyOverlay->setTitle(text("开始二进制比较"));
-    c->emptyOverlay->setDescription(text("拖入两个任意本地文件（支持 >100 GB 有界流式十六进制对比与字节编辑）"));
-    c->emptyOverlay->setAction(text("选择左侧文件"), [c]() {
+    c->emptyOverlay->setTitle(i18n::tr("开始二进制比较"));
+    c->emptyOverlay->setDescription(i18n::tr("拖入两个任意本地文件（支持 >100 GB 有界流式十六进制对比与字节编辑）"));
+    c->emptyOverlay->setAction(i18n::tr("选择左侧文件"), [c]() {
         if (c->leftFileButton) c->leftFileButton->click();
     });
     c->emptyOverlay->attachTo(mainSplitterHost);

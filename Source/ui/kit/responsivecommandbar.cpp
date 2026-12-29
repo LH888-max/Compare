@@ -1,4 +1,5 @@
 #include "responsivecommandbar.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -11,15 +12,6 @@
 #include <QSpacerItem>
 #include <QToolButton>
 #include <QtAlgorithms>
-
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-}
 
 struct ResponsiveCommandBar::Item {
     QAbstractButton* button;
@@ -49,9 +41,9 @@ ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* p
     layout_->setContentsMargins(0, 0, 0, 0);
     layout_->setSpacing(3);
     overflowButton_->setObjectName(objectName + QStringLiteral("Overflow"));
-    overflowButton_->setText(text("更多"));
-    overflowButton_->setToolTip(text("显示当前宽度下收起的命令"));
-    overflowButton_->setAccessibleName(text("更多命令"));
+    overflowButton_->setText(i18n::tr("更多"));
+    overflowButton_->setToolTip(i18n::tr("显示当前宽度下收起的命令"));
+    overflowButton_->setAccessibleName(i18n::tr("更多命令"));
     overflowButton_->setPopupMode(QToolButton::InstantPopup);
     overflowButton_->setMenu(overflowMenu_);
     overflowButton_->setFocusPolicy(Qt::StrongFocus);

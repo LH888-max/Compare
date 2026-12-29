@@ -3,6 +3,7 @@
 #include "appversion.h"
 #include "atomicdocumentwriter.h"
 #include "crashdump.h"
+#include "i18n.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -15,18 +16,14 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString screenText()
 {
     QScreen* screen = QGuiApplication::primaryScreen();
     if (!screen) {
-        return text("不可用");
+        return i18n::tr("不可用");
     }
-    return text("%1x%2，逻辑 DPI %3")
+    return i18n::tr("%1x%2，逻辑 DPI %3")
         .arg(screen->size().width())
         .arg(screen->size().height())
         .arg(screen->logicalDotsPerInch(), 0, 'f', 1);
@@ -38,7 +35,7 @@ namespace diagnostics {
 
 QString reportText()
 {
-    return text("Compare 诊断报告\n"
+    return i18n::tr("Compare 诊断报告\n"
                 "报告格式版本：1\n"
                 "生成时间：%1\n"
                 "软件版本：%2\n"
@@ -70,7 +67,7 @@ QString reportText()
         .arg(QStringLiteral("%1.%2").arg(BINARY_FILE_COMPARER_VERSION_MINOR).arg(BINARY_FILE_COMPARER_VERSION_PATCH))
         .arg(QString::fromLatin1(BINARY_FILE_COMPARER_BUILD))
         .arg(QString::fromLatin1(BINARY_FILE_COMPARER_COMPILED_AT))
-        .arg(text(BINARY_FILE_COMPARER_AUTHOR))
+        .arg(i18n::tr(BINARY_FILE_COMPARER_AUTHOR))
         .arg(QString::fromLatin1(qVersion()))
         .arg(QSysInfo::prettyProductName())
         .arg(QSysInfo::kernelType())
@@ -88,7 +85,7 @@ bool saveReport(const QString& path, QString* error)
 {
     if (path.trimmed().isEmpty()) {
         if (error) {
-            *error = text("诊断报告路径不能为空。");
+            *error = i18n::tr("诊断报告路径不能为空。");
         }
         return false;
     }

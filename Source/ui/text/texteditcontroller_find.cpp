@@ -3,6 +3,7 @@
 #include "textfindbar.h"
 #include "textpatch.h"
 #include "textpreviewedit.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -28,10 +29,6 @@
 
 namespace {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool buildFindMatcher(const QString& needle,
                       bool caseSensitive,
@@ -149,7 +146,7 @@ void TextEditController::updateFindMatchSummary()
     QRegularExpression re;
     QString err;
     if (!buildFindMatcher(needle, findBar_->caseSensitive(), findBar_->wholeWord(), findBar_->useRegex(), &re, &err)) {
-        findBar_->setStatusText(text("正则无效：") + err);
+        findBar_->setStatusText(i18n::tr("正则无效：") + err);
         return;
     }
     int total = 0;
@@ -168,11 +165,11 @@ void TextEditController::updateFindMatchSummary()
         total = collectPaneMatches(active, isR, re, isR ? diffBlocksRight_ : diffBlocksLeft_, diffOnly).size();
     }
     if (total > 0) {
-        findBar_->setStatusText(diffOnly ? text("差异行共 %1 处匹配").arg(total)
-                                         : text("共 %1 处匹配").arg(total));
+        findBar_->setStatusText(diffOnly ? i18n::tr("差异行共 %1 处匹配").arg(total)
+                                         : i18n::tr("共 %1 处匹配").arg(total));
     } else {
-        findBar_->setStatusText(diffOnly ? text("差异行中未找到匹配项")
-                                         : text("未找到匹配项"));
+        findBar_->setStatusText(diffOnly ? i18n::tr("差异行中未找到匹配项")
+                                         : i18n::tr("未找到匹配项"));
     }
 }
 
@@ -184,7 +181,7 @@ void TextEditController::runFind(bool backwards)
     QRegularExpression re;
     QString err;
     if (!buildFindMatcher(needle, findBar_->caseSensitive(), findBar_->wholeWord(), findBar_->useRegex(), &re, &err)) {
-        findBar_->setStatusText(text("正则无效：") + err);
+        findBar_->setStatusText(i18n::tr("正则无效：") + err);
         return;
     }
     const bool diffOnly = findBar_->diffLinesOnly();
@@ -203,7 +200,7 @@ void TextEditController::runFind(bool backwards)
         hits = collectPaneMatches(active, isR, re, isR ? diffBlocksRight_ : diffBlocksLeft_, diffOnly);
     }
     if (hits.isEmpty()) {
-        findBar_->setStatusText(diffOnly ? text("差异行中未找到匹配项") : text("未找到匹配项"));
+        findBar_->setStatusText(diffOnly ? i18n::tr("差异行中未找到匹配项") : i18n::tr("未找到匹配项"));
         return;
     }
     const bool curIsRight = scope == TextFindBar::Scope::RightOnly ? true : (scope == TextFindBar::Scope::LeftOnly ? false : lastFocusedRight_);
@@ -235,9 +232,9 @@ void TextEditController::runFind(bool backwards)
     target->centerCursor();
     const int blk = target->document()->findBlock(hit.start).blockNumber();
     const quint64 fileLine = target->sourceLineAt(blk);
-    findBar_->setStatusText(text("%1 / %2 · %3第 %4 行")
+    findBar_->setStatusText(i18n::tr("%1 / %2 · %3第 %4 行")
                                 .arg(chosen + 1).arg(hits.size())
-                                .arg(hit.isRight ? text("右 ") : text("左 "))
+                                .arg(hit.isRight ? i18n::tr("右 ") : i18n::tr("左 "))
                                 .arg(fileLine > 0 ? fileLine : static_cast<quint64>(blk + 1)));
 }
 
@@ -246,7 +243,7 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
     if (outNeedsOpenEditor) *outNeedsOpenEditor = false;
     if (!findBar_) return 0;
     const QString needle = findBar_->needle();
-    if (needle.isEmpty()) { findBar_->setStatusText(text("请输入查找内容")); return 0; }
+    if (needle.isEmpty()) { findBar_->setStatusText(i18n::tr("请输入查找内容")); return 0; }
     if (!inlineEditing_) {
         if (outNeedsOpenEditor) *outNeedsOpenEditor = true;
         return 0;
@@ -254,7 +251,7 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
     QRegularExpression re;
     QString err;
     if (!buildFindMatcher(needle, findBar_->caseSensitive(), findBar_->wholeWord(), findBar_->useRegex(), &re, &err)) {
-        findBar_->setStatusText(text("正则无效：") + err);
+        findBar_->setStatusText(i18n::tr("正则无效：") + err);
         return 0;
     }
     const QString replacement = findBar_->replacement();
@@ -304,10 +301,10 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
         }
     }
     if (replaced > 0) {
-        findBar_->setStatusText(diffOnly ? text("已在差异行中替换 %1 处").arg(replaced)
-                                         : text("已替换 %1 处").arg(replaced));
+        findBar_->setStatusText(diffOnly ? i18n::tr("已在差异行中替换 %1 处").arg(replaced)
+                                         : i18n::tr("已替换 %1 处").arg(replaced));
     } else if (replaceAll) {
-        findBar_->setStatusText(diffOnly ? text("差异行中未找到匹配项") : text("未找到匹配项"));
+        findBar_->setStatusText(diffOnly ? i18n::tr("差异行中未找到匹配项") : i18n::tr("未找到匹配项"));
     }
     return replaced;
 }
@@ -328,11 +325,11 @@ bool TextEditController::currentTextPairForPatch(const QString& leftPath,
         textedit::TextDocumentSnapshot lSnap, rSnap;
         QString ioErr;
         if (!leftPath.isEmpty() && !textedit::loadTextDocument(leftPath, 32ull * 1024ull * 1024ull, &lSnap, &ioErr)) {
-            if (error) *error = text("无法读取左侧文件：") + ioErr;
+            if (error) *error = i18n::tr("无法读取左侧文件：") + ioErr;
             return false;
         }
         if (!rightPath.isEmpty() && !textedit::loadTextDocument(rightPath, 32ull * 1024ull * 1024ull, &rSnap, &ioErr)) {
-            if (error) *error = text("无法读取右侧文件：") + ioErr;
+            if (error) *error = i18n::tr("无法读取右侧文件：") + ioErr;
             return false;
         }
         *leftTextOut = lSnap.text;
@@ -358,7 +355,7 @@ bool TextEditController::exportUnifiedPatchTo(const QString& patchPath,
     opts.rightLabel = rightPath.isEmpty() ? QStringLiteral("b/right.txt") : (QStringLiteral("b/") + QFileInfo(rightPath).fileName());
     const QString patch = textpatch::buildUnifiedPatchFromText(leftText, rightText, opts);
     if (patch.isEmpty()) {
-        if (error) *error = text("左右文本完全一致，没有可导出的差异补丁。");
+        if (error) *error = i18n::tr("左右文本完全一致，没有可导出的差异补丁。");
         return false;
     }
     return textpatch::saveUnifiedPatch(patchPath, patch, error);
@@ -377,7 +374,7 @@ bool TextEditController::applyUnifiedPatchFromText(const QString& patchText,
         return false;
     }
     if (targetPath.isEmpty()) {
-        if (error) *error = text("目标侧尚未指定文件路径。");
+        if (error) *error = i18n::tr("目标侧尚未指定文件路径。");
         return false;
     }
     const auto res = textpatch::applyPatchToFile(targetPath, parsed.files.first(), reverse, false);
@@ -386,8 +383,8 @@ bool TextEditController::applyUnifiedPatchFromText(const QString& patchText,
         return false;
     }
     if (statusOut) {
-        *statusOut = text("已应用补丁到%1（%2 个区段）。")
-                         .arg(targetRightSide ? text("右侧文件") : text("左侧文件"))
+        *statusOut = i18n::tr("已应用补丁到%1（%2 个区段）。")
+                         .arg(targetRightSide ? i18n::tr("右侧文件") : i18n::tr("左侧文件"))
                          .arg(res.appliedHunks);
     }
     return true;

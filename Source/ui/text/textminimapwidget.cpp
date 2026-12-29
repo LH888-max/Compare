@@ -1,6 +1,7 @@
 #include "textminimapwidget.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -31,7 +32,7 @@ TextMinimapWidget::TextMinimapWidget(QPlainTextEdit* editor,
     setFixedWidth(kMinimapWidth);
     setCursor(Qt::PointingHandCursor);
     setProperty("bfcThemeAware", true);
-    setToolTip(QString::fromUtf8("代码缩略图：点击或拖动快速定位代码与差异"));
+    setToolTip(i18n::tr("代码缩略图：点击或拖动快速定位代码与差异"));
     setVisible(false);
 
     if (editor_) {

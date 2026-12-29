@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -13,10 +14,6 @@
 
 namespace mediacomparepage_detail {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 } // namespace mediacomparepage_detail
 
@@ -89,8 +86,8 @@ QVariant MediaResultModel::headerData(int section, Qt::Orientation orientation, 
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
         return QVariant();
     }
-    static const char* headers[] = {"标签", "值", "值", "状态"};
-    return section >= 0 && section < 4 ? mediacomparepage_detail::text(headers[section]) : QVariant();
+    static const char* headers[] = {i18n::trNoop("标签"), i18n::trNoop("值"), i18n::trNoop("值"), i18n::trNoop("状态")};
+    return section >= 0 && section < 4 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void MediaResultModel::sort(int column, Qt::SortOrder order)
@@ -163,9 +160,9 @@ QVariant MediaResultModel::displayValue(const QString& field, int column) const
     const bool equal = hasLeft && hasRight && leftValue == rightValue;
     switch (column) {
     case 0: return field;
-    case 1: return !hasLeft ? QString() : leftValue.isEmpty() ? mediacomparepage_detail::text("(空)") : leftValue;
-    case 2: return !hasRight ? QString() : rightValue.isEmpty() ? mediacomparepage_detail::text("(空)") : rightValue;
-    case 3: return equal ? mediacomparepage_detail::text("相同") : mediacomparepage_detail::text("不同");
+    case 1: return !hasLeft ? QString() : leftValue.isEmpty() ? i18n::tr("(空)") : leftValue;
+    case 2: return !hasRight ? QString() : rightValue.isEmpty() ? i18n::tr("(空)") : rightValue;
+    case 3: return equal ? i18n::tr("相同") : i18n::tr("不同");
     default: return QVariant();
     }
 }

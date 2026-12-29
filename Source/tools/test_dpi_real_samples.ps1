@@ -22,6 +22,8 @@ param(
     [string[]]$ScaleFactors = @('1', '1.5'),
     [ValidateSet('light', 'dark')]
     [string[]]$Themes = @('light', 'dark'),
+    [ValidateSet('zh_CN', 'en_US')]
+    [string[]]$Languages = @('zh_CN', 'en_US'),
     [int]$LogicalWidth = 1400,
     [int]$LogicalHeight = 840,
     [int]$WaitMs = 2600,
@@ -337,6 +339,7 @@ $runPath = if ($qtBin) { "$qtBin;$($env:PATH)" } else { $env:PATH }
 $records = [System.Collections.Generic.List[object]]::new()
 $failures = [System.Collections.Generic.List[object]]::new()
 
+foreach ($lang in $Languages) {
 foreach ($scale in $ScaleFactors) {
     $qtFactor = ([double]$scale * 96.0 / $nativeDpi).ToString('R', [cultureinfo]::InvariantCulture)
     $physW = [Math]::Min($workW, [int][Math]::Round($LogicalWidth * ([double]$scale)))
@@ -345,7 +348,7 @@ foreach ($scale in $ScaleFactors) {
     foreach ($theme in $Themes) {
         if ($LegacySingleLaunch) {
             foreach ($c in $casesToRun) {
-                $tag = "{0}_dpi{1}_{2}" -f $c.Name, ($scale.Replace('.', '_')), $theme
+                $tag = "{0}_{1}_dpi{2}_{3}" -f $c.Name, $lang, ($scale.Replace('.', '_')), $theme
                 $pngPath = Join-Path $OutDir "$tag.png"
                 $readyFile = Join-Path $OutDir "ready_$tag.txt"
                 if (Test-Path -LiteralPath $readyFile) { Remove-Item -LiteralPath $readyFile -Force }
@@ -358,6 +361,7 @@ foreach ($scale in $ScaleFactors) {
                 $psi.Environment['PATH'] = $runPath
                 $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
                 $psi.Environment['BFC_FORCE_THEME'] = $theme
+                $psi.Environment['BFC_FORCE_LANGUAGE'] = $lang
                 $psi.Environment['COMPARE_CONFIG_FILE'] = (Join-Path $OutDir "cfg_$tag.ini")
                 $psi.Environment['BFC_DPI_HARNESS_READY_FILE'] = $readyFile
 
@@ -393,7 +397,7 @@ foreach ($scale in $ScaleFactors) {
                     Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
                 }
 
-                $rec = [ordered]@{ case = $c.Name; dpi = $scale; theme = $theme; ok = $ok; width = $measured[2]; height = $measured[3]; png = $pngPath; error = $err }
+                $rec = [ordered]@{ case = $c.Name; lang = $lang; dpi = $scale; theme = $theme; ok = $ok; width = $measured[2]; height = $measured[3]; png = $pngPath; error = $err }
                 $records.Add($rec)
                 if (-not $ok) { $failures.Add($rec); Write-Output "FAIL $tag : $err" }
                 elseif ($VerboseCases) { Write-Output "PASS $tag ($($measured[2])x$($measured[3]))" }
@@ -401,8 +405,8 @@ foreach ($scale in $ScaleFactors) {
             continue
         }
 
-        # Reused 1-window-per-(DPI, Theme) mode with per-case crash/timeout auto-recovery
-        $groupTag = "dpi{0}_{1}" -f ($scale.Replace('.', '_')), $theme
+        # Reused 1-window-per-(Language, DPI, Theme) mode with per-case crash/timeout auto-recovery
+        $groupTag = "{0}_dpi{1}_{2}" -f $lang, ($scale.Replace('.', '_')), $theme
         $cfgPath = Join-Path $OutDir "cfg_$groupTag.ini"
         $readyFile = Join-Path $OutDir "ready_$groupTag.txt"
         $grpState = @{ Proc = $null; Hwnd = [IntPtr]::Zero; Seq = 0 }
@@ -443,6 +447,7 @@ foreach ($scale in $ScaleFactors) {
                         $psi.Environment['PATH'] = $runPath
                         $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
                         $psi.Environment['BFC_FORCE_THEME'] = $theme
+                        $psi.Environment['BFC_FORCE_LANGUAGE'] = $lang
                         $psi.Environment['COMPARE_CONFIG_FILE'] = $cfgPath
                         $psi.Environment['BFC_DPI_HARNESS_READY_FILE'] = $readyFile
                         $grpState.Proc = [System.Diagnostics.Process]::Start($psi)
@@ -498,7 +503,7 @@ foreach ($scale in $ScaleFactors) {
                     Stop-GroupWindow $grpState
                 }
 
-                $rec = [ordered]@{ case = $c.Name; dpi = $scale; theme = $theme; ok = $ok; width = $measured[2]; height = $measured[3]; png = $pngPath; error = $err }
+                $rec = [ordered]@{ case = $c.Name; lang = $lang; dpi = $scale; theme = $theme; ok = $ok; width = $measured[2]; height = $measured[3]; png = $pngPath; error = $err }
                 $records.Add($rec)
                 if (-not $ok) {
                     $failures.Add($rec)
@@ -513,6 +518,7 @@ foreach ($scale in $ScaleFactors) {
             Remove-Item -LiteralPath ($readyFile + '.tmp') -Force -ErrorAction SilentlyContinue
         }
     }
+}
 }
 
 $totalSw.Stop()

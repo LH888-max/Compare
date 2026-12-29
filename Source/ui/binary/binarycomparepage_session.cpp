@@ -6,6 +6,7 @@
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -24,10 +25,6 @@
 
 namespace {
 
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
 
 constexpr int kBinaryRecompareMs = 350;
 constexpr qint64 kBinaryProgressMs = 150;
@@ -84,7 +81,7 @@ void BinaryComparePage::openAtOffsets(const QString& leftPath, const QString& ri
     ui_.leftHexEdit->setFiles(leftPath, rightPath, offsetA, offsetB, 0);
     ui_.rightHexEdit->setFiles(rightPath, leftPath, offsetB, offsetA, 0);
     showOffset(0, false, false, 0, 0, 1);
-    ui_.statusLabel->setText(text("已从文本差异跳转到二进制偏移：A %1，B %2")
+    ui_.statusLabel->setText(i18n::tr("已从文本差异跳转到二进制偏移：A %1，B %2")
                                  .arg(BinaryCompareRunner::formatHexOffset(offsetA),
                                       BinaryCompareRunner::formatHexOffset(offsetB)));
     setRunning(false);
@@ -110,7 +107,7 @@ bool BinaryComparePage::restoreState(const QJsonObject& state, QString* error)
 bool BinaryComparePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("当前任务正在运行，请等待完成或取消后再拖放。"));
+    setDropStatus(i18n::tr("当前任务正在运行，请等待完成或取消后再拖放。"));
     return true;
 }
 
@@ -165,17 +162,17 @@ void BinaryComparePage::dropFiles(const QStringList& paths, std::optional<bool> 
 
 void BinaryComparePage::browseLeftFile()
 {
-    if (ui_.leftHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, text("左侧"))) return;
+    if (ui_.leftHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, i18n::tr("左侧"))) return;
     const QString path = workflowux::browseOpenFile(
-        this, text("选择左侧文件 A"), ui_.leftFileEdit->text(), ui_.rightFileEdit->text(), QStringLiteral("binary"));
+        this, i18n::tr("选择左侧文件 A"), ui_.leftFileEdit->text(), ui_.rightFileEdit->text(), QStringLiteral("binary"));
     if (!path.isEmpty()) { ui_.leftFileEdit->setText(path); refreshBinary(true); }
 }
 
 void BinaryComparePage::browseRightFile()
 {
-    if (ui_.rightHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, text("右侧"))) return;
+    if (ui_.rightHexEdit->hasEdits() && !BinaryPatchAndExportController::confirmDiscardEditsForReplace(this, i18n::tr("右侧"))) return;
     const QString path = workflowux::browseOpenFile(
-        this, text("选择右侧文件 B"), ui_.rightFileEdit->text(), ui_.leftFileEdit->text(), QStringLiteral("binary"));
+        this, i18n::tr("选择右侧文件 B"), ui_.rightFileEdit->text(), ui_.leftFileEdit->text(), QStringLiteral("binary"));
     if (!path.isEmpty()) { ui_.rightFileEdit->setText(path); refreshBinary(true); }
 }
 
@@ -185,7 +182,7 @@ bool BinaryComparePage::navigateHistoryBack()
     if (busy() || !runner_->stepHistoryBack(&target)) return false;
     showOffset(target);
     updateNavHistoryActions(false);
-    setStatusMessage(text("已后退到偏移 %1（历史 %2/%3）。")
+    setStatusMessage(i18n::tr("已后退到偏移 %1（历史 %2/%3）。")
                          .arg(BinaryCompareRunner::formatHexOffset(target))
                          .arg(runner_->navHistoryIndex() + 1).arg(runner_->navHistorySize()));
     return true;
@@ -197,7 +194,7 @@ bool BinaryComparePage::navigateHistoryForward()
     if (busy() || !runner_->stepHistoryForward(&target)) return false;
     showOffset(target);
     updateNavHistoryActions(false);
-    setStatusMessage(text("已前进到偏移 %1（历史 %2/%3）。")
+    setStatusMessage(i18n::tr("已前进到偏移 %1（历史 %2/%3）。")
                          .arg(BinaryCompareRunner::formatHexOffset(target))
                          .arg(runner_->navHistoryIndex() + 1).arg(runner_->navHistorySize()));
     return true;
@@ -205,7 +202,7 @@ bool BinaryComparePage::navigateHistoryForward()
 
 bool BinaryComparePage::busy() const { return runner_->isBusy(); }
 bool BinaryComparePage::hasUnsavedEdits() const { return (ui_.leftHexEdit && ui_.leftHexEdit->hasEdits()) || (ui_.rightHexEdit && ui_.rightHexEdit->hasEdits()); }
-bool BinaryComparePage::saveAllEdits() { if (ui_.leftHexEdit->hasEdits()) saveHexEdits(ui_.leftHexEdit, text("左侧"), false); if (ui_.rightHexEdit->hasEdits()) saveHexEdits(ui_.rightHexEdit, text("右侧"), false); return !hasUnsavedEdits(); }
+bool BinaryComparePage::saveAllEdits() { if (ui_.leftHexEdit->hasEdits()) saveHexEdits(ui_.leftHexEdit, i18n::tr("左侧"), false); if (ui_.rightHexEdit->hasEdits()) saveHexEdits(ui_.rightHexEdit, i18n::tr("右侧"), false); return !hasUnsavedEdits(); }
 void BinaryComparePage::discardEdits() { recompareTimer_->stop(); ui_.leftHexEdit->clearView(); ui_.rightHexEdit->clearView(); emit dirtyChanged(false); }
 bool BinaryComparePage::canRecompare() const { return !busy(); }
 void BinaryComparePage::recompare() { startCompare(); }
@@ -228,7 +225,7 @@ bool BinaryComparePage::resolveUnsavedChanges()
 void BinaryComparePage::showReport()
 {
     if (runner_->lastLeftPath().isEmpty() || runner_->lastRightPath().isEmpty()) {
-        QMessageBox::information(this, text("尚无比对结果"), text("请先完成一次比对，再查看差异报告。"));
+        QMessageBox::information(this, i18n::tr("尚无比对结果"), i18n::tr("请先完成一次比对，再查看差异报告。"));
         return;
     }
     BinaryPatchAndExportController::showReportDialog(this, runner_->currentReportData(),
@@ -238,19 +235,19 @@ void BinaryComparePage::showReport()
 void BinaryComparePage::exportReport()
 {
     if (runner_->lastLeftPath().isEmpty() || runner_->lastRightPath().isEmpty()) {
-        QMessageBox::information(this, text("尚无比对结果"), text("请先完成一次比对，再导出差异报告。"));
+        QMessageBox::information(this, i18n::tr("尚无比对结果"), i18n::tr("请先完成一次比对，再导出差异报告。"));
         return;
     }
     QString savedPath;
     if (BinaryPatchAndExportController::promptExportReport(this, runner_->currentReportData(), &savedPath)) {
-        ui_.statusLabel->setText(text("差异报告已导出：") + savedPath);
+        ui_.statusLabel->setText(i18n::tr("差异报告已导出：") + savedPath);
     }
 }
 
 void BinaryComparePage::printPreview()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("当前二进制会话暂无可打印的比较结果，请先完成比较。"));
+        QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("当前二进制会话暂无可打印的比较结果，请先完成比较。"));
         return;
     }
     BinaryPatchAndExportController::printPreview(this, runner_->currentReportData());
@@ -259,19 +256,19 @@ void BinaryComparePage::printPreview()
 void BinaryComparePage::promptExportPdf()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("当前二进制会话暂无可打印的比较结果，请先完成比较。"));
+        QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("当前二进制会话暂无可打印的比较结果，请先完成比较。"));
         return;
     }
     QString savedPath;
     if (BinaryPatchAndExportController::promptExportPdf(this, runner_->currentReportData(), &savedPath)) {
-        ui_.statusLabel->setText(text("二进制差异 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+        ui_.statusLabel->setText(i18n::tr("二进制差异 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
     }
 }
 
 bool BinaryComparePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前二进制会话暂无可导出的比较结果。");
+        if (error) *error = i18n::tr("当前二进制会话暂无可导出的比较结果。");
         return false;
     }
     return BinaryPatchAndExportController::exportPdfReport(runner_->currentReportData(), path, error);
@@ -284,15 +281,15 @@ bool BinaryComparePage::exportBinaryPatchTo(const QString& patchPath, QString* e
 
 bool BinaryComparePage::applyBinaryPatchFile(const QString& patchPath, bool targetRightSide, bool reverse, QString* error)
 {
-    if (busy()) { if (error) *error = text("当前任务正在运行，请稍后再应用补丁。"); return false; }
-    if (hasUnsavedEdits()) { if (error) *error = text("当前存在未保存的十六进制修改，请先保存或放弃后再应用补丁。"); return false; }
+    if (busy()) { if (error) *error = i18n::tr("当前任务正在运行，请稍后再应用补丁。"); return false; }
+    if (hasUnsavedEdits()) { if (error) *error = i18n::tr("当前存在未保存的十六进制修改，请先保存或放弃后再应用补丁。"); return false; }
     if (ui_.leftHexEdit) ui_.leftHexEdit->releaseFileHandle();
     if (ui_.rightHexEdit) ui_.rightHexEdit->releaseFileHandle();
     int chunks = 0;
     if (!BinaryPatchAndExportController::applyBinaryPatchFile(targetRightSide ? rightPath() : leftPath(),
                                                               patchPath, reverse, &chunks, error)) return false;
-    setStatusMessage(text("已安全应用二进制补丁到%1（%2 个字节段）。")
-                         .arg(targetRightSide ? text("右侧文件") : text("左侧文件")).arg(chunks));
+    setStatusMessage(i18n::tr("已安全应用二进制补丁到%1（%2 个字节段）。")
+                         .arg(targetRightSide ? i18n::tr("右侧文件") : i18n::tr("左侧文件")).arg(chunks));
     if (!leftPath().isEmpty() && !rightPath().isEmpty()) recompare();
     return true;
 }
@@ -301,15 +298,15 @@ void BinaryComparePage::promptExportBinaryPatch()
 {
     if (busy() || leftPath().isEmpty() || rightPath().isEmpty()) return;
     if (hasUnsavedEdits()) {
-        QMessageBox::information(this, text("导出二进制补丁"), text("请先保存当前未保存的十六进制修改后再导出补丁。"));
+        QMessageBox::information(this, i18n::tr("导出二进制补丁"), i18n::tr("请先保存当前未保存的十六进制修改后再导出补丁。"));
         return;
     }
     const QString suggested = QFileInfo(leftPath()).completeBaseName() + QStringLiteral(".bfcpatch");
-    const QString outPath = QFileDialog::getSaveFileName(this, text("导出二进制补丁"), suggested,
-                                                         text("Compare 二进制补丁 (*.bfcpatch);;所有文件 (*.*)"));
+    const QString outPath = QFileDialog::getSaveFileName(this, i18n::tr("导出二进制补丁"), suggested,
+                                                         i18n::tr("Compare 二进制补丁 (*.bfcpatch);;所有文件 (*.*)"));
     if (outPath.isEmpty()) return;
     ui_.progressBar->setRange(0, 0);
-    setStatusMessage(text("正在后台生成二进制补丁..."));
+    setStatusMessage(i18n::tr("正在后台生成二进制补丁..."));
     runner_->startBuildPatchTask(leftPath(), rightPath(), outPath);
     setRunning(true);
 }
@@ -318,7 +315,7 @@ void BinaryComparePage::promptApplyBinaryPatch()
 {
     if (busy()) return;
     if (hasUnsavedEdits()) {
-        QMessageBox::information(this, text("应用二进制补丁"), text("请先保存或放弃当前十六进制修改后再应用补丁。"));
+        QMessageBox::information(this, i18n::tr("应用二进制补丁"), i18n::tr("请先保存或放弃当前十六进制修改后再应用补丁。"));
         return;
     }
     QString patchPath;
@@ -326,6 +323,6 @@ void BinaryComparePage::promptApplyBinaryPatch()
     if (!BinaryPatchAndExportController::confirmApplyBinaryPatch(this, leftPath(), rightPath(), &patchPath, &targetRight)) return;
     QString err;
     if (!applyBinaryPatchFile(patchPath, targetRight, false, &err)) {
-        QMessageBox::warning(this, text("应用二进制补丁失败"), err);
+        QMessageBox::warning(this, i18n::tr("应用二进制补丁失败"), err);
     }
 }

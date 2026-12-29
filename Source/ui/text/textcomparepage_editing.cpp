@@ -18,6 +18,7 @@
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -53,37 +54,33 @@
 #include <algorithm>
 #include <climits>
 
-namespace {
-inline QString text(const char* value) { return QString::fromUtf8(value); }
-}
-
 bool TextComparePage::confirmDiscardInlineEdits(const QString& actionLabel)
 {
     if (!hasUnsavedChanges()) return true;
-    QMessageBox box(QMessageBox::Question, text("存在未保存的编辑"), text("当前有未保存的文本修改，%1将丢失这些修改。是否先保存？").arg(actionLabel), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    QMessageBox box(QMessageBox::Question, i18n::tr("存在未保存的编辑"), i18n::tr("当前有未保存的文本修改，%1将丢失这些修改。是否先保存？").arg(actionLabel), QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
     const int c = box.exec(); if (c == QMessageBox::Cancel) return false; if (c == QMessageBox::Save) return saveDirty(); return true;
 }
 
 void TextComparePage::browseLeft()
 {
-    if (!confirmDiscardInlineEdits(text("更换左侧文件"))) return;
+    if (!confirmDiscardInlineEdits(i18n::tr("更换左侧文件"))) return;
     const QString p = workflowux::browseOpenFile(
-        this, text("选择左侧文本文件"), pathText(leftEdit_), pathText(rightEdit_), QStringLiteral("text"));
+        this, i18n::tr("选择左侧文本文件"), pathText(leftEdit_), pathText(rightEdit_), QStringLiteral("text"));
     if (!p.isEmpty()) { leaveInline(); setPathText(leftEdit_, p); setInputOrigin(false, texttask::TextInputOrigin::DirectPage); textsessioncodec::rememberPath(leftEdit_, p, QStringLiteral("text/leftPathHistory")); refreshEncodingLabels(); if (!pathText(rightEdit_).trimmed().isEmpty()) startCompare(); }
 }
 void TextComparePage::browseRight()
 {
-    if (!confirmDiscardInlineEdits(text("更换右侧文件"))) return;
+    if (!confirmDiscardInlineEdits(i18n::tr("更换右侧文件"))) return;
     const QString p = workflowux::browseOpenFile(
-        this, text("选择右侧文本文件"), pathText(rightEdit_), pathText(leftEdit_), QStringLiteral("text"));
+        this, i18n::tr("选择右侧文本文件"), pathText(rightEdit_), pathText(leftEdit_), QStringLiteral("text"));
     if (!p.isEmpty()) { leaveInline(); setPathText(rightEdit_, p); setInputOrigin(true, texttask::TextInputOrigin::DirectPage); textsessioncodec::rememberPath(rightEdit_, p, QStringLiteral("text/rightPathHistory")); refreshEncodingLabels(); if (!pathText(leftEdit_).trimmed().isEmpty()) startCompare(); }
 }
 void TextComparePage::openEditor()
 {
-    if (edit_->inlineEditing()) { statusLabel_->setText(text("主窗格已处于编辑模式；F5 重新比较当前未保存内容。")); leftPreview_->setFocus(); return; }
+    if (edit_->inlineEditing()) { statusLabel_->setText(i18n::tr("主窗格已处于编辑模式；F5 重新比较当前未保存内容。")); leftPreview_->setFocus(); return; }
     const QString lp = pathText(leftEdit_).trimmed(), rp = pathText(rightEdit_).trimmed();
-    if (lp.isEmpty() || rp.isEmpty()) { QMessageBox::warning(this, text("缺少文件"), text("请选择左右两个文本文件。")); return; }
-    if (isComparisonRunning()) { QMessageBox::warning(this, text("正在比较"), text("请等待当前文本比较结束后再进入主窗格编辑。")); return; }
+    if (lp.isEmpty() || rp.isEmpty()) { QMessageBox::warning(this, i18n::tr("缺少文件"), i18n::tr("请选择左右两个文本文件。")); return; }
+    if (isComparisonRunning()) { QMessageBox::warning(this, i18n::tr("正在比较"), i18n::tr("请等待当前文本比较结束后再进入主窗格编辑。")); return; }
     comparedLeftPath_ = lp; comparedRightPath_ = rp; comparedOptions_ = currentOptions();
     if (loadInlineDocumentsWithUi()) leftPreview_->setFocus();
 }
@@ -134,17 +131,17 @@ void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
     leaveInline();
     setInputPath(rightSide, path); setInputPath(!rightSide, QString());
     textedit::TextDocumentSnapshot loaded;
-    if (!edit_->loadPreviewSide(path, edit_->encodingOverride(rightSide), &loaded)) { statusLabel_->setText(text("无法加载单侧文本预览。")); return; }
+    if (!edit_->loadPreviewSide(path, edit_->encodingOverride(rightSide), &loaded)) { statusLabel_->setText(i18n::tr("无法加载单侧文本预览。")); return; }
     bool trunc = false; const QString disp = textsessioncodec::truncateLongLinesForPreview(loaded.text, &trunc);
     if (trunc) edit_->setPreviewReadOnlyFallback(true);
     edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); edit_->setApplyingInlineDocument(true);
-    if (rightSide) { comparedLeftPath_.clear(); comparedRightPath_ = path; edit_->leftSnapshot() = {}; edit_->rightSnapshot() = loaded; leftPreview_->clear(); rightPreview_->setPlainText(disp); leftPreview_->setEmptySide(true); rightPreview_->setEmptySide(false); leftMetadataLabel_->setText(text("左侧：空")); rightMetadataLabel_->setText(textsessioncodec::fileMetadataText(path, edit_->encodingOverride(true))); }
-    else { comparedLeftPath_ = path; comparedRightPath_.clear(); edit_->leftSnapshot() = loaded; edit_->rightSnapshot() = {}; leftPreview_->setPlainText(disp); rightPreview_->clear(); leftPreview_->setEmptySide(false); rightPreview_->setEmptySide(true); leftMetadataLabel_->setText(textsessioncodec::fileMetadataText(path, edit_->encodingOverride(false))); rightMetadataLabel_->setText(text("右侧：空")); }
+    if (rightSide) { comparedLeftPath_.clear(); comparedRightPath_ = path; edit_->leftSnapshot() = {}; edit_->rightSnapshot() = loaded; leftPreview_->clear(); rightPreview_->setPlainText(disp); leftPreview_->setEmptySide(true); rightPreview_->setEmptySide(false); leftMetadataLabel_->setText(i18n::tr("左侧：空")); rightMetadataLabel_->setText(textsessioncodec::fileMetadataText(path, edit_->encodingOverride(true))); }
+    else { comparedLeftPath_ = path; comparedRightPath_.clear(); edit_->leftSnapshot() = loaded; edit_->rightSnapshot() = {}; leftPreview_->setPlainText(disp); rightPreview_->clear(); leftPreview_->setEmptySide(false); rightPreview_->setEmptySide(true); leftMetadataLabel_->setText(textsessioncodec::fileMetadataText(path, edit_->encodingOverride(false))); rightMetadataLabel_->setText(i18n::tr("右侧：空")); }
     leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false); edit_->setApplyingInlineDocument(false);
     differences_.clear(); differenceBlockA_.clear(); differenceBlockB_.clear(); model_->setRows({}); overview_->clearDifferences();
     gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
     refreshEncodingLabels(); comparisonAvailable_ = false; previewDocumentsLoaded_ = true; visual_->syncLineEndings(edit_->leftSnapshot(), edit_->rightSnapshot());
-    statusLabel_->setText(text("单侧内容预览：%1（另一侧为空）").arg(QFileInfo(path).fileName())); setRunning(false);
+    statusLabel_->setText(i18n::tr("单侧内容预览：%1（另一侧为空）").arg(QFileInfo(path).fileName())); setRunning(false);
 }
 void TextComparePage::enterClipboardMode()
 {
@@ -165,7 +162,7 @@ void TextComparePage::enterClipboardMode()
 bool TextComparePage::pasteClipboard(bool rightSide)
 {
     const QString clip = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
-    if (clip.isEmpty()) { statusLabel_->setText(text("剪贴板中没有可比较的文本内容。")); return false; }
+    if (clip.isEmpty()) { statusLabel_->setText(i18n::tr("剪贴板中没有可比较的文本内容。")); return false; }
     return setBufferText(rightSide, clip, true);
 }
 void TextComparePage::compareClipboard()
@@ -181,7 +178,7 @@ bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool
     const quint64 nb = static_cast<quint64>(content.toUtf8().size());
     const QString op = rightSide ? pathText(leftEdit_).trimmed() : pathText(rightEdit_).trimmed();
     quint64 ob = edit_->inlineEditing() ? static_cast<quint64>(alignController_->realText(!rightSide).toUtf8().size()) : (op.isEmpty() ? 0 : static_cast<quint64>(QFileInfo(op).size()));
-    if (nb + ob > textsessioncodec::kMaximumPreviewBytes) { statusLabel_->setText(text("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限。")); return false; }
+    if (nb + ob > textsessioncodec::kMaximumPreviewBytes) { statusLabel_->setText(i18n::tr("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限。")); return false; }
     textedit::TextDocumentSnapshot otherLoaded; bool loadDisk = !edit_->inlineEditing() && !op.isEmpty();
     if (loadDisk) {
         QString err; if (!textedit::loadTextDocument(op, textsessioncodec::kMaximumPreviewBytes, &otherLoaded, &err)) { statusLabel_->setText(err); return false; }
@@ -244,8 +241,8 @@ bool TextComparePage::saveDirty()
     }
     bool virtualSaved = false;
     if (virtualView_ && virtualView_->isActive()) {
-        if (virtualView_->isSideDirty(false)) { QString st, err; const bool r = virtualView_->saveSide(false, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err); }
-        if (virtualView_->isSideDirty(true)) { QString st, err; const bool r = virtualView_->saveSide(true, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, text("保存失败"), err); }
+        if (virtualView_->isSideDirty(false)) { QString st, err; const bool r = virtualView_->saveSide(false, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); }
+        if (virtualView_->isSideDirty(true)) { QString st, err; const bool r = virtualView_->saveSide(true, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); }
     }
     if (structured_->hasDirtySide(false)) { const bool r = saveStructuredTreeSide(false); ok = r && ok; savedAny = savedAny || r; }
     if (structured_->hasDirtySide(true)) { const bool r = saveStructuredTreeSide(true); ok = r && ok; savedAny = savedAny || r; }
@@ -260,7 +257,7 @@ void TextComparePage::setInlineDirty()
         rightSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && rd);
         setProperty("textInlineUnsaved", dirty);
         if (was != dirty) emit inlineDirtyChanged(dirty);
-        editModeLabel_->setText((ld && rd) ? text("虚拟补丁 · 左右未保存") : (ld ? text("虚拟补丁 · 左未保存") : (rd ? text("虚拟补丁 · 右未保存") : text("虚拟补丁编辑"))));
+        editModeLabel_->setText((ld && rd) ? i18n::tr("虚拟补丁 · 左右未保存") : (ld ? i18n::tr("虚拟补丁 · 左未保存") : (rd ? i18n::tr("虚拟补丁 · 右未保存") : i18n::tr("虚拟补丁编辑"))));
         return;
     }
     if (!edit_->inlineEditing()) {
@@ -280,7 +277,7 @@ void TextComparePage::setInlineDirty()
     setProperty("textInlineUnsaved", dirty); if (was != dirty) emit inlineDirtyChanged(dirty);
     const bool realLeftDirty = !edit_->leftSnapshot().path.isEmpty() && lm;
     const bool realRightDirty = !edit_->rightSnapshot().path.isEmpty() && rm;
-    editModeLabel_->setText((realLeftDirty && realRightDirty) ? text("编辑 · 左右未保存") : (realLeftDirty ? text("编辑 · 左未保存") : (realRightDirty ? text("编辑 · 右未保存") : (edit_->leftSnapshot().path.isEmpty() || edit_->rightSnapshot().path.isEmpty() ? text("编辑 · 草稿/剪贴板") : text("实时编辑")))));
+    editModeLabel_->setText((realLeftDirty && realRightDirty) ? i18n::tr("编辑 · 左右未保存") : (realLeftDirty ? i18n::tr("编辑 · 左未保存") : (realRightDirty ? i18n::tr("编辑 · 右未保存") : (edit_->leftSnapshot().path.isEmpty() || edit_->rightSnapshot().path.isEmpty() ? i18n::tr("编辑 · 草稿/剪贴板") : i18n::tr("实时编辑")))));
 }
 void TextComparePage::invalidateInlineDifferences()
 {
@@ -289,16 +286,16 @@ void TextComparePage::invalidateInlineDifferences()
     overview_->clearDifferences(); gutter_->setRows(differences_, differenceBlockA_, differenceBlockB_); showDifferencePreview(-1);
     if (leftMinimap_) leftMinimap_->clearDifferences();
     if (rightMinimap_) rightMinimap_->clearDifferences();
-    comparisonStateLabel_->setText(text("待重比")); updateCopyActions(); setRunning(false);
+    comparisonStateLabel_->setText(i18n::tr("待重比")); updateCopyActions(); setRunning(false);
 }
 void TextComparePage::scheduleInlineRecompare()
 {
     if (!edit_->inlineEditing() || edit_->applyingInlineDocument() || alignController_->isSuppressingTracking()) return;
     inlineRecompareTimer_->stop(); alignController_->cancelAsyncRecompare(); setInlineDirty();
     if (leftPreview_->document()->characterCount() + rightPreview_->document()->characterCount() > textsessioncodec::kAutoRecompareMax) {
-        invalidateInlineDifferences(); statusLabel_->setText(text("当前编辑内容较大，已暂停自动重比较；按 F5 可手动重比较。")); return;
+        invalidateInlineDifferences(); statusLabel_->setText(i18n::tr("当前编辑内容较大，已暂停自动重比较；按 F5 可手动重比较。")); return;
     }
-    setInlineNavigationPending(true); statusLabel_->setText(text("文本已修改，旧差异导航已失效；正在动态重新比较…")); inlineRecompareTimer_->start();
+    setInlineNavigationPending(true); statusLabel_->setText(i18n::tr("文本已修改，旧差异导航已失效；正在动态重新比较…")); inlineRecompareTimer_->start();
 }
 void TextComparePage::runInlineRecompare(bool forceRebuildDocs, bool resetUndo, bool preserveCursor)
 {
@@ -327,7 +324,7 @@ void TextComparePage::runInlineRecompare(bool forceRebuildDocs, bool resetUndo, 
 }
 void TextComparePage::applyInlineCompareResult(const textcompare::TextCompareResult& result, bool forceRebuildDocs, bool resetUndo, bool preserveCursor, bool keepInlineCache)
 {
-    if (!result.ok) { invalidateInlineDifferences(); statusLabel_->setText(text("动态重比较失败：") + result.error); return; }
+    if (!result.ok) { invalidateInlineDifferences(); statusLabel_->setText(i18n::tr("动态重比较失败：") + result.error); return; }
     edit_->setInlineRecomparePending(false); if (!keepInlineCache) visual_->invalidateInlineDiffCache();
     const bool allowPh = !result.maxDifferencesReached
         && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted
@@ -387,7 +384,7 @@ void TextComparePage::applyHunkInline(int row, bool l2r)
     currentDifference_ = row; const auto sec = currentDifferenceSection();
     if (sec.first >= 0 && sec.second > 0 && alignController_->adoptHunk(sec.first, sec.first + sec.second - 1, differences_, differenceBlockA_, differenceBlockB_, l2r)) {
         setInlineDirty(); runInlineRecompare(false, false, true);
-        statusLabel_->setText(l2r ? text("已就地采纳差异段到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。") : text("已就地采纳差异段到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。"));
+        statusLabel_->setText(l2r ? i18n::tr("已就地采纳差异段到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。") : i18n::tr("已就地采纳差异段到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。"));
     }
 }
 void TextComparePage::copySelectedLinesInline(bool l2r)
@@ -396,7 +393,7 @@ void TextComparePage::copySelectedLinesInline(bool l2r)
     TextPreviewEdit* src = l2r ? leftPreview_ : rightPreview_; const QTextCursor s = src->textCursor(); const int a = s.anchor(), p = s.position();
     if (!edit_->inlineEditing()) { openEditor(); if (!edit_->inlineEditing()) return; QTextCursor r(src->document()); const int mp = (std::max)(0, src->document()->characterCount() - 1); r.setPosition(qBound(0, a, mp)); r.setPosition(qBound(0, p, mp), QTextCursor::KeepAnchor); src->setTextCursor(r); }
     const int n = alignController_->copySelectedLines(l2r);
-    if (n >= 0) { setInlineDirty(); runInlineRecompare(false, false, true); statusLabel_->setText(l2r ? text("已复制所选 %1 行到右侧。").arg(n) : text("已复制所选 %1 行到左侧。").arg(n)); }
+    if (n >= 0) { setInlineDirty(); runInlineRecompare(false, false, true); statusLabel_->setText(l2r ? i18n::tr("已复制所选 %1 行到右侧。").arg(n) : i18n::tr("已复制所选 %1 行到左侧。").arg(n)); }
 }
 void TextComparePage::copyCurrentInlineSegment(bool l2r)
 {
@@ -416,19 +413,19 @@ void TextComparePage::stepInlineDifference(int delta)
     visual_->focusCurrentInlineSegment(currentDifference_, differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, edit_->inlineEditing(), isComparisonRunning(), taskRunner_->largeWindowTargetBlockA(), taskRunner_->largeWindowTargetBlockB());
 }
 void TextComparePage::setTextBookmarks(const QVector<QPair<int, quint64>>& bms) { if (edit_->setTextBookmarks(bms)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } }
-void TextComparePage::stepBookmark(int delta) { const int n = edit_->stepBookmarkNumber(delta, previewDocumentsLoaded_); if (n >= 0 && !isComparisonRunning()) goToBookmark(n); else statusLabel_->setText(text("当前没有已设置的文本书签。")); }
+void TextComparePage::stepBookmark(int delta) { const int n = edit_->stepBookmarkNumber(delta, previewDocumentsLoaded_); if (n >= 0 && !isComparisonRunning()) goToBookmark(n); else statusLabel_->setText(i18n::tr("当前没有已设置的文本书签。")); }
 void TextComparePage::goToBookmark(int number)
 {
-    if (!edit_->bookmarkMap().contains(number)) { statusLabel_->setText(text("文本书签 %1 不存在。").arg(number)); return; }
+    if (!edit_->bookmarkMap().contains(number)) { statusLabel_->setText(i18n::tr("文本书签 %1 不存在。").arg(number)); return; }
     if (previewFilter_ != 0) applyPreviewFilter(0);
     const quint64 line = edit_->bookmarkMap().value(number);
     TextPreviewEdit* pri = edit_->focusedPreview(); TextPreviewEdit* peer = (pri == leftPreview_) ? rightPreview_ : leftPreview_;
     int tb = pri->blockForSourceLine(line); if (tb < 0) tb = peer->blockForSourceLine(line);
-    if (tb < 0) { statusLabel_->setText(text("文本书签 %1 的第 %2 行已超出当前文本范围。").arg(number).arg(line)); return; }
+    if (tb < 0) { statusLabel_->setText(i18n::tr("文本书签 %1 的第 %2 行已超出当前文本范围。").arg(number).arg(line)); return; }
     for (TextPreviewEdit* p : {pri, peer}) { p->setTextCursor(QTextCursor(p->document()->findBlockByNumber(qBound(0, tb, qMax(0, p->document()->blockCount() - 1))))); p->centerCursor(); }
-    statusLabel_->setText(text("文本书签 %1：第 %2 行。").arg(number).arg(line)); syncBookmarks();
+    statusLabel_->setText(i18n::tr("文本书签 %1：第 %2 行。").arg(number).arg(line)); syncBookmarks();
 }
-void TextComparePage::clearTextBookmarks(bool showStatus) { if (edit_->clearBookmarks()) { syncBookmarks(); if (showStatus) statusLabel_->setText(text("已清空全部文本书签。")); emit textBookmarksChanged(); emit sessionStateChanged(); } }
+void TextComparePage::clearTextBookmarks(bool showStatus) { if (edit_->clearBookmarks()) { syncBookmarks(); if (showStatus) statusLabel_->setText(i18n::tr("已清空全部文本书签。")); emit textBookmarksChanged(); emit sessionStateChanged(); } }
 void TextComparePage::syncBookmarks()
 {
     const bool idle = !isComparisonRunning(), canT = idle && edit_->currentBookmarkLine(previewDocumentsLoaded_) != 0;
@@ -474,7 +471,7 @@ bool TextComparePage::reloadStructuredTree()
     QString lr, rr;
     if (edit_->inlineEditing()) { lr = alignController_->realText(false); rr = alignController_->realText(true); }
     else if (!edit_->leftSnapshot().text.isEmpty() && edit_->leftSnapshot().path == lp && edit_->rightSnapshot().path == rp) { lr = edit_->leftSnapshot().text; rr = edit_->rightSnapshot().text; }
-    else if (!lp.isEmpty() && !rp.isEmpty()) { QString err; if (!textedit::loadTextDocument(lp, textsessioncodec::kMaximumPreviewBytes, &edit_->leftSnapshot(), &err, edit_->encodingOverride(false)) || !textedit::loadTextDocument(rp, textsessioncodec::kMaximumPreviewBytes, &edit_->rightSnapshot(), &err, edit_->encodingOverride(true))) { statusLabel_->setText(text("无法加载结构化树视图：") + err); return false; } lr = edit_->leftSnapshot().text; rr = edit_->rightSnapshot().text; }
+    else if (!lp.isEmpty() && !rp.isEmpty()) { QString err; if (!textedit::loadTextDocument(lp, textsessioncodec::kMaximumPreviewBytes, &edit_->leftSnapshot(), &err, edit_->encodingOverride(false)) || !textedit::loadTextDocument(rp, textsessioncodec::kMaximumPreviewBytes, &edit_->rightSnapshot(), &err, edit_->encodingOverride(true))) { statusLabel_->setText(i18n::tr("无法加载结构化树视图：") + err); return false; } lr = edit_->leftSnapshot().text; rr = edit_->rightSnapshot().text; }
     QString st; const bool ok = structured_->reloadTree(this, lr, rr, static_cast<textcompare::StructuredFormat>(structuredFormatCombo_->currentData().toInt()), lp, rp, &st);
     if (ok && !st.isEmpty()) statusLabel_->setText(st); return ok;
 }
@@ -490,14 +487,14 @@ void TextComparePage::promptExportNormalized() { QString st; structured_->prompt
 bool TextComparePage::exportUnifiedPatchTo(const QString& pp, int ctx, QString* e) const { return edit_->exportUnifiedPatchTo(pp, inputPath(false), inputPath(true), ctx, e); }
 bool TextComparePage::applyUnifiedPatchFromText(const QString& pt, bool tr, bool rev, QString* e)
 {
-    if (isComparisonRunning()) { if (e) *e = text("当前正在比较中。"); return false; }
+    if (isComparisonRunning()) { if (e) *e = i18n::tr("当前正在比较中。"); return false; }
     QString st; if (!edit_->applyUnifiedPatchFromText(pt, inputPath(tr), tr, rev, &st, e)) return false;
     statusLabel_->setText(st); if (canRecompare()) recompare(); return true;
 }
-void TextComparePage::exportReport() { if (!comparisonAvailable_) return; QString p; if (textsessioncodec::exportComparisonReport(this, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_, &p)) statusLabel_->setText(text("文本比较报告已导出：") + p); }
-bool TextComparePage::exportPdfReport(const QString& p, QString* e) const { if (!canPrint()) { if (e) *e = text("当前没有可导出的文本比较结果。"); return false; } return textsessioncodec::exportPdfReport(p, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_, e); }
+void TextComparePage::exportReport() { if (!comparisonAvailable_) return; QString p; if (textsessioncodec::exportComparisonReport(this, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_, &p)) statusLabel_->setText(i18n::tr("文本比较报告已导出：") + p); }
+bool TextComparePage::exportPdfReport(const QString& p, QString* e) const { if (!canPrint()) { if (e) *e = i18n::tr("当前没有可导出的文本比较结果。"); return false; } return textsessioncodec::exportPdfReport(p, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_, e); }
 void TextComparePage::printPreview() { if (canPrint()) textsessioncodec::printPreviewReport(this, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_); }
-void TextComparePage::promptExportPdf() { QString p; if (canPrint() && textsessioncodec::promptExportPdfReport(this, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_, &p)) statusLabel_->setText(text("文本比较 PDF 已保存：") + p); }
+void TextComparePage::promptExportPdf() { QString p; if (canPrint() && textsessioncodec::promptExportPdfReport(this, comparedLeftPath_, comparedRightPath_, comparedOptions_, differencesFound_, maxDifferencesReached_, differences_, &p)) statusLabel_->setText(i18n::tr("文本比较 PDF 已保存：") + p); }
 void TextComparePage::openSelectedOffset(int row, int col) { Q_UNUSED(col); if (row < 0 || row >= differences_.size()) return; const auto& d = differences_.at(row); emit openOffsetsRequested(comparedLeftPath_, comparedRightPath_, d.lineA != 0 ? d.offsetA : d.offsetB, d.lineB != 0 ? d.offsetB : d.offsetA); }
 void TextComparePage::refreshEncodingLabels()
 {
@@ -516,7 +513,7 @@ void TextComparePage::refreshEncodingLabels()
 }
 void TextComparePage::setEncodingOverride(int mask, const QString& key)
 {
-    if (isComparisonRunning() || (hasUnsavedChanges() && !confirmDiscardInlineEdits(text("切换文本编码")))) return;
+    if (isComparisonRunning() || (hasUnsavedChanges() && !confirmDiscardInlineEdits(i18n::tr("切换文本编码")))) return;
     if (mask & 1) edit_->setEncodingOverride(false, key); if (mask & 2) edit_->setEncodingOverride(true, key);
     refreshEncodingLabels(); emit sessionStateChanged();
     if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) { if (edit_->inlineEditing()) leaveInline(); startCompare(); }
@@ -525,7 +522,7 @@ void TextComparePage::setEncodingOverride(int mask, const QString& key)
 }
 QString TextComparePage::pathText(const QComboBox* combo) const { return combo ? combo->currentText() : QString(); }
 void TextComparePage::setPathText(QComboBox* combo, const QString& path) { textsessioncodec::setPathText(combo, path); if (combo == leftEdit_) updateWindowTitle(); }
-void TextComparePage::updateWindowTitle() { QString fn = QFileInfo(pathText(leftEdit_).trimmed()).fileName(); setWindowTitle((fn.isEmpty() ? text("未命名") : fn) + text(" - 文本比较 - Compare")); titleBar_->setTitle(windowTitle()); }
+void TextComparePage::updateWindowTitle() { QString fn = QFileInfo(pathText(leftEdit_).trimmed()).fileName(); setWindowTitle((fn.isEmpty() ? i18n::tr("未命名") : fn) + i18n::tr(" - 文本比较 - Compare")); titleBar_->setTitle(windowTitle()); }
 void TextComparePage::rememberCurrentPaths() { textsessioncodec::rememberPath(leftEdit_, pathText(leftEdit_), QStringLiteral("text/leftPathHistory")); textsessioncodec::rememberPath(rightEdit_, pathText(rightEdit_), QStringLiteral("text/rightPathHistory")); updateWindowTitle(); }
 
 texttask::TextSessionState TextComparePage::sessionState() const
@@ -561,8 +558,8 @@ bool TextComparePage::restoreWorkflowSessionState(const QJsonObject& state, QStr
 
 bool TextComparePage::restoreSessionState(const texttask::TextSessionState& state, QString* error)
 {
-    if (state.options.maxDifferences == 0 || state.options.maxDifferences > 1000000) { if (error) *error = text("文本会话的最大差异数超出有效范围。"); return false; }
-    if (state.bookmarks.size() > 10) { if (error) *error = text("文本会话书签数量超出上限。"); return false; }
+    if (state.options.maxDifferences == 0 || state.options.maxDifferences > 1000000) { if (error) *error = i18n::tr("文本会话的最大差异数超出有效范围。"); return false; }
+    if (state.bookmarks.size() > 10) { if (error) *error = i18n::tr("文本会话书签数量超出上限。"); return false; }
     setInputPath(false, state.leftPath); setInputPath(true, state.rightPath);
     ignoreWhitespaceCheck_->setChecked(state.options.ignoreWhitespace); ignoreLeadWsCheck_->setChecked(state.options.ignoreLeadWs);
     ignoreInnerWsCheck_->setChecked(state.options.ignoreInnerWs); ignoreTrailWsCheck_->setChecked(state.options.ignoreTrailWs);
@@ -603,6 +600,6 @@ void TextComparePage::bindDocumentSavedSignal(QObject* receiver, const std::func
     if (!receiver || !onSaved) return;
     connect(this, &TextComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
 }
-void TextComparePage::closeEvent(QCloseEvent* event) { if (!hasUnsavedChanges()) { requestCancel(); QWidget::closeEvent(event); return; } if (QMessageBox::question(this, text("放弃未保存修改"), text("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore(); }
+void TextComparePage::closeEvent(QCloseEvent* event) { if (!hasUnsavedChanges()) { requestCancel(); QWidget::closeEvent(event); return; } if (QMessageBox::question(this, i18n::tr("放弃未保存修改"), i18n::tr("文本主窗格仍有未保存修改，确定关闭吗？"), QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) { requestCancel(); event->accept(); } else event->ignore(); }
 void TextComparePage::changeEvent(QEvent* event) { QWidget::changeEvent(event); if (visual_ && event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) { visual_->scheduleThemeRehighlight(); } }
 void TextComparePage::showEvent(QShowEvent* event) { QWidget::showEvent(event); if (isWindow()) { titleBar_->updateMaximizeButton(); textsessioncodec::applyDwmCaption(this); } }

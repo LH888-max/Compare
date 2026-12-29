@@ -66,6 +66,54 @@ void writeUtf8ChunkToConsole(HANDLE hConsole, std::string_view utf8)
     WriteFile(hConsole, utf8.data(), static_cast<DWORD>(utf8.size()), &written, nullptr);
 }
 
+bool isEnglishUiPreferred()
+{
+    auto parsePref = [](const std::wstring& raw) -> int {
+        if (raw.size() >= 2
+            && (raw[0] == L'e' || raw[0] == L'E')
+            && (raw[1] == L'n' || raw[1] == L'N')) {
+            return 1;
+        }
+        if (raw.size() >= 2
+            && (raw[0] == L'z' || raw[0] == L'Z')
+            && (raw[1] == L'h' || raw[1] == L'H')) {
+            return 0;
+        }
+        if (_wcsicmp(raw.c_str(), L"auto") == 0 || _wcsicmp(raw.c_str(), L"system") == 0) {
+            return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE ? 0 : 1;
+        }
+        return -1;
+    };
+    wchar_t envBuf[64] = {};
+    const DWORD envLen = GetEnvironmentVariableW(
+        L"BFC_FORCE_LANGUAGE", envBuf, static_cast<DWORD>(std::size(envBuf)));
+    if (envLen > 0 && envLen < std::size(envBuf)) {
+        const int r = parsePref(std::wstring(envBuf, envLen));
+        if (r >= 0) {
+            return r == 1;
+        }
+    }
+    winraii::ScopedRegKey key;
+    if (winraii::ScopedRegKey::open(
+            HKEY_CURRENT_USER, L"Software\\LiHao\\Compare\\app", KEY_QUERY_VALUE, &key)
+        == ERROR_SUCCESS) {
+        wchar_t regBuf[64] = {};
+        DWORD type = 0;
+        DWORD byteSize = sizeof(regBuf);
+        if (RegQueryValueExW(key.get(), L"language", nullptr, &type,
+                             reinterpret_cast<LPBYTE>(regBuf), &byteSize) == ERROR_SUCCESS
+            && (type == REG_SZ || type == REG_EXPAND_SZ)
+            && byteSize >= sizeof(wchar_t)) {
+            regBuf[std::size(regBuf) - 1] = L'\0';
+            const int r = parsePref(regBuf);
+            if (r >= 0) {
+                return r == 1;
+            }
+        }
+    }
+    return false;
+}
+
 void writeErrorMessage(std::wstring_view msg)
 {
     HANDLE hErr = GetStdHandle(STD_ERROR_HANDLE);
@@ -356,7 +404,9 @@ int runCliForward(const std::wstring& exePath, std::wstring& cmdLine)
     PROCESS_INFORMATION pi{};
     if (CreateProcessW(exePath.c_str(), cmdLine.data(), nullptr, nullptr, TRUE,
                        CREATE_SUSPENDED, nullptr, nullptr, &si, &pi) == 0) {
-        writeErrorMessage(L"Compare: 无法启动同目录下的 Compare.exe。\n");
+        writeErrorMessage(isEnglishUiPreferred()
+                              ? L"Compare: failed to launch Compare.exe in the same directory.\n"
+                              : L"Compare: 无法启动同目录下的 Compare.exe。\n");
         return static_cast<int>(kErrorExit);
     }
 
@@ -418,7 +468,9 @@ int runGuiForward(const std::wstring& exePath, std::wstring& cmdLine, bool waitF
     const DWORD flags = waitForExit ? 0u : DETACHED_PROCESS;
     if (CreateProcessW(exePath.c_str(), cmdLine.data(), nullptr, nullptr, FALSE,
                        flags, nullptr, nullptr, &si, &pi) == 0) {
-        writeErrorMessage(L"Compare: 无法启动同目录下的 Compare.exe。\n");
+        writeErrorMessage(isEnglishUiPreferred()
+                              ? L"Compare: failed to launch Compare.exe in the same directory.\n"
+                              : L"Compare: 无法启动同目录下的 Compare.exe。\n");
         return static_cast<int>(kErrorExit);
     }
     winraii::ScopedWinHandle hProcess(pi.hProcess);
@@ -440,7 +492,9 @@ int wmain(int argc, wchar_t* argv[])
 {
     const std::wstring exePath = locateSiblingCompareExe();
     if (exePath.empty() || GetFileAttributesW(exePath.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        writeErrorMessage(L"Compare: 未在当前目录找到 Compare.exe。\n");
+        writeErrorMessage(isEnglishUiPreferred()
+                              ? L"Compare: Compare.exe not found in the current directory.\n"
+                              : L"Compare: 未在当前目录找到 Compare.exe。\n");
         return static_cast<int>(kErrorExit);
     }
 

@@ -1,4 +1,5 @@
 #include "mediacomparer_internal.h"
+#include "i18n.h"
 
 #include <QCryptographicHash>
 #include <QtMath>
@@ -92,19 +93,19 @@ QString readEbmlUtf8(const QByteArray& buf, int pos, int len)
 
 QString translateMkvCodec(const QString& codecId)
 {
-    if (codecId == QLatin1String("V_MPEG4/ISO/AVC")) return text("H.264 / AVC (V_MPEG4/ISO/AVC)");
-    if (codecId == QLatin1String("V_MPEGH/ISO/HEVC")) return text("H.265 / HEVC (V_MPEGH/ISO/HEVC)");
-    if (codecId == QLatin1String("V_VP9")) return text("VP9 (V_VP9)");
-    if (codecId == QLatin1String("V_VP8")) return text("VP8 (V_VP8)");
-    if (codecId == QLatin1String("V_AV1")) return text("AV1 (V_AV1)");
-    if (codecId.startsWith(QLatin1String("A_AAC"))) return text("AAC (%1)").arg(codecId);
-    if (codecId == QLatin1String("A_OPUS")) return text("Opus (A_OPUS)");
-    if (codecId == QLatin1String("A_VORBIS")) return text("Vorbis (A_VORBIS)");
-    if (codecId == QLatin1String("A_FLAC")) return text("FLAC 无损 (A_FLAC)");
-    if (codecId == QLatin1String("A_AC3")) return text("Dolby AC-3 (A_AC3)");
-    if (codecId == QLatin1String("A_EAC3")) return text("Dolby E-AC-3 (A_EAC3)");
-    if (codecId == QLatin1String("A_MPEG/L3")) return text("MP3 (A_MPEG/L3)");
-    if (codecId == QLatin1String("A_PCM/INT/LIT")) return text("PCM 音频 (A_PCM/INT/LIT)");
+    if (codecId == QLatin1String("V_MPEG4/ISO/AVC")) return i18n::tr("H.264 / AVC (V_MPEG4/ISO/AVC)");
+    if (codecId == QLatin1String("V_MPEGH/ISO/HEVC")) return i18n::tr("H.265 / HEVC (V_MPEGH/ISO/HEVC)");
+    if (codecId == QLatin1String("V_VP9")) return i18n::tr("VP9 (V_VP9)");
+    if (codecId == QLatin1String("V_VP8")) return i18n::tr("VP8 (V_VP8)");
+    if (codecId == QLatin1String("V_AV1")) return i18n::tr("AV1 (V_AV1)");
+    if (codecId.startsWith(QLatin1String("A_AAC"))) return i18n::tr("AAC (%1)").arg(codecId);
+    if (codecId == QLatin1String("A_OPUS")) return i18n::tr("Opus (A_OPUS)");
+    if (codecId == QLatin1String("A_VORBIS")) return i18n::tr("Vorbis (A_VORBIS)");
+    if (codecId == QLatin1String("A_FLAC")) return i18n::tr("FLAC 无损 (A_FLAC)");
+    if (codecId == QLatin1String("A_AC3")) return i18n::tr("Dolby AC-3 (A_AC3)");
+    if (codecId == QLatin1String("A_EAC3")) return i18n::tr("Dolby E-AC-3 (A_EAC3)");
+    if (codecId == QLatin1String("A_MPEG/L3")) return i18n::tr("MP3 (A_MPEG/L3)");
+    if (codecId == QLatin1String("A_PCM/INT/LIT")) return i18n::tr("PCM 音频 (A_PCM/INT/LIT)");
     return codecId;
 }
 
@@ -124,14 +125,14 @@ void parseMkvInfo(const QByteArray& buf, int start, int end, MediaMetadata* meta
         const int dataLen = static_cast<int>(sz);
         if (id == 0x2AD7B1u) timecodeScale = readEbmlUint(buf, dataPos, dataLen);
         else if (id == 0x4489u) durationRaw = readEbmlFloat(buf, dataPos, dataLen);
-        else if (id == 0x7BA9u) metadata->fields.insert(text("MKV/标题"), readEbmlUtf8(buf, dataPos, dataLen));
-        else if (id == 0x4D80u) metadata->fields.insert(text("MKV/封装工具"), readEbmlUtf8(buf, dataPos, dataLen));
-        else if (id == 0x5741u) metadata->fields.insert(text("MKV/写入程序"), readEbmlUtf8(buf, dataPos, dataLen));
+        else if (id == 0x7BA9u) metadata->fields.insert(i18n::tr("MKV/标题"), readEbmlUtf8(buf, dataPos, dataLen));
+        else if (id == 0x4D80u) metadata->fields.insert(i18n::tr("MKV/封装工具"), readEbmlUtf8(buf, dataPos, dataLen));
+        else if (id == 0x5741u) metadata->fields.insert(i18n::tr("MKV/写入程序"), readEbmlUtf8(buf, dataPos, dataLen));
         pos = dataPos + dataLen;
     }
     if (durationRaw > 0.0 && timecodeScale > 0) {
         const quint64 ms = static_cast<quint64>((durationRaw * static_cast<double>(timecodeScale)) / 1000000.0);
-        if (ms > 0) metadata->fields.insert(text("MKV/总时长"), formatDurationMs(ms));
+        if (ms > 0) metadata->fields.insert(i18n::tr("MKV/总时长"), formatDurationMs(ms));
     }
 }
 
@@ -198,20 +199,20 @@ void parseMkvTracks(const QByteArray& buf, int start, int end, MediaMetadata* me
             }
             if (trackType == 1) {
                 ++videoIdx;
-                const QString pfx = videoIdx == 1 ? text("MKV/视频/") : text("MKV/视频#%1/").arg(videoIdx);
-                if (!codecId.isEmpty()) metadata->fields.insert(pfx + text("编码"), translateMkvCodec(codecId));
-                if (pixW > 0 && pixH > 0) metadata->fields.insert(pfx + text("分辨率"), QStringLiteral("%1×%2").arg(pixW).arg(pixH));
+                const QString pfx = videoIdx == 1 ? i18n::tr("MKV/视频/") : i18n::tr("MKV/视频#%1/").arg(videoIdx);
+                if (!codecId.isEmpty()) metadata->fields.insert(pfx + i18n::tr("编码"), translateMkvCodec(codecId));
+                if (pixW > 0 && pixH > 0) metadata->fields.insert(pfx + i18n::tr("分辨率"), QStringLiteral("%1×%2").arg(pixW).arg(pixH));
                 if (defaultDurationNs > 0) {
                     const double fps = 1000000000.0 / static_cast<double>(defaultDurationNs);
-                    metadata->fields.insert(pfx + text("帧率"), QStringLiteral("%1 fps").arg(fps, 0, 'f', 2));
+                    metadata->fields.insert(pfx + i18n::tr("帧率"), QStringLiteral("%1 fps").arg(fps, 0, 'f', 2));
                 }
             } else if (trackType == 2) {
                 ++audioIdx;
-                const QString pfx = audioIdx == 1 ? text("MKV/音频/") : text("MKV/音频#%1/").arg(audioIdx);
-                if (!codecId.isEmpty()) metadata->fields.insert(pfx + text("编码"), translateMkvCodec(codecId));
-                if (sampleFreq > 0.0) metadata->fields.insert(pfx + text("采样率"), QStringLiteral("%1 Hz").arg(qRound(sampleFreq)));
-                if (channels > 0) metadata->fields.insert(pfx + text("声道"), QString::number(channels));
-                if (bitDepth > 0) metadata->fields.insert(pfx + text("位深"), QStringLiteral("%1 bit").arg(bitDepth));
+                const QString pfx = audioIdx == 1 ? i18n::tr("MKV/音频/") : i18n::tr("MKV/音频#%1/").arg(audioIdx);
+                if (!codecId.isEmpty()) metadata->fields.insert(pfx + i18n::tr("编码"), translateMkvCodec(codecId));
+                if (sampleFreq > 0.0) metadata->fields.insert(pfx + i18n::tr("采样率"), QStringLiteral("%1 Hz").arg(qRound(sampleFreq)));
+                if (channels > 0) metadata->fields.insert(pfx + i18n::tr("声道"), QString::number(channels));
+                if (bitDepth > 0) metadata->fields.insert(pfx + i18n::tr("位深"), QStringLiteral("%1 bit").arg(bitDepth));
             } else if (trackType == 17) {
                 ++subIdx;
             }
@@ -219,7 +220,7 @@ void parseMkvTracks(const QByteArray& buf, int start, int end, MediaMetadata* me
         pos = dataEnd;
     }
     if (subIdx > 0) {
-        metadata->fields.insert(text("MKV/字幕轨数"), QString::number(subIdx));
+        metadata->fields.insert(i18n::tr("MKV/字幕轨数"), QString::number(subIdx));
     }
 }
 
@@ -288,7 +289,7 @@ bool parseMkv(QFile* file,
     metadata->fields.insert(QStringLiteral("Format"), metadata->format);
     metadata->metadataBytesRead = 0;
     if (metadata->fileSize < 12) {
-        *error = text("MKV/Matroska 文件被截断。");
+        *error = i18n::tr("MKV/Matroska 文件被截断。");
         return false;
     }
 
@@ -296,7 +297,7 @@ bool parseMkv(QFile* file,
     qint64 ebmlPayload = 0, ebmlEnd = 0;
     if (!readElementHeaderAt(file, 0, metadata->fileSize, &ebmlId, &ebmlPayload, &ebmlEnd)
         || ebmlId != 0x1A45DFA3u) {
-        *error = text("无效的 MKV/EBML 文件头。");
+        *error = i18n::tr("无效的 MKV/EBML 文件头。");
         return false;
     }
     if (!addMetadataBytes(ebmlEnd, metadata, error)) return false;
@@ -305,7 +306,7 @@ bool parseMkv(QFile* file,
     qint64 segPayload = 0, segEnd = 0;
     if (!readElementHeaderAt(file, ebmlEnd, metadata->fileSize, &segId, &segPayload, &segEnd)
         || segId != 0x18538067u) {
-        *error = text("MKV 文件缺少 Segment 容器。");
+        *error = i18n::tr("MKV 文件缺少 Segment 容器。");
         return false;
     }
 
@@ -339,17 +340,17 @@ bool parseMkv(QFile* file,
         pos = endPos;
     }
     if (!foundInfo && !foundTracks && firstClusterStart < 0) {
-        *error = text("MKV 文件缺少有效的 Info/Tracks 轨道信息。");
+        *error = i18n::tr("MKV 文件缺少有效的 Info/Tracks 轨道信息。");
         return false;
     }
     const qint64 streamStart = firstClusterStart >= 0 ? firstClusterStart : segPayload;
     const qint64 streamSpan = qMax<qint64>(0, segEnd - streamStart);
     if (clusterBytesTotal > 0 || streamSpan > 0) {
-        metadata->fields.insert(text("MKV/媒体流大小"),
+        metadata->fields.insert(i18n::tr("MKV/媒体流大小"),
                                 QString::number(clusterBytesTotal > 0 ? clusterBytesTotal : streamSpan));
         const QString sum = computeSampledStreamChecksum(file, streamStart, streamSpan, metadata);
         if (!sum.isEmpty()) {
-            metadata->fields.insert(text("MKV/媒体流校验"), sum);
+            metadata->fields.insert(i18n::tr("MKV/媒体流校验"), sum);
         }
     }
     finalizeValues(values, &metadata->fields);

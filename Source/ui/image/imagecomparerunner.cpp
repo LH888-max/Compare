@@ -2,6 +2,7 @@
 #include "asynctaskhost.h"
 #include "imagealign.h"
 #include "printbus.h"
+#include "i18n.h"
 
 #include <QColorSpace>
 #include <QImageReader>
@@ -9,12 +10,6 @@
 #include <QWidget>
 #include <memory>
 
-namespace {
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-} // namespace
 
 ImageCompareRunner::ImageCompareRunner(QObject* parent)
     : QObject(parent),
@@ -130,7 +125,7 @@ void ImageCompareRunner::startCompare(
             comparetask::AsyncTaskOutcome out;
             out.ok = payload->result.ok;
             out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
-            out.error = payload->result.error.isEmpty() ? text("无法完成图片比较。") : payload->result.error;
+            out.error = payload->result.error.isEmpty() ? i18n::tr("无法完成图片比较。") : payload->result.error;
             return out;
         },
         [self, payload, onFinished](const comparetask::AsyncTaskOutcome& out) {
@@ -166,7 +161,7 @@ void ImageCompareRunner::startAutoAlign(
             comparetask::AsyncTaskOutcome out;
             out.ok = alignBox->ok;
             out.canceled = alignBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = alignBox->error.isEmpty() ? text("无法完成自动像素对齐。") : alignBox->error;
+            out.error = alignBox->error.isEmpty() ? i18n::tr("无法完成自动像素对齐。") : alignBox->error;
             return out;
         },
         [self, alignBox, onFinished](const comparetask::AsyncTaskOutcome& out) {
@@ -209,7 +204,7 @@ bool ImageCompareRunner::startSingleSidePreview(
                 return out;
             }
             if (box->image.isNull()) {
-                out.error = text("无法解码单侧图像");
+                out.error = i18n::tr("无法解码单侧图像");
                 return out;
             }
             box->meta = imagecompare::readImageMetadata(path, box->image);
@@ -233,12 +228,12 @@ bool ImageCompareRunner::exportPdfReport(const QString& path,
                                          QString* error)
 {
     printbus::PrintJob job;
-    job.title = text("图像像素比较报告");
+    job.title = i18n::tr("图像像素比较报告");
     job.suggestedPdfName = QStringLiteral("Compare_Image_Report.pdf");
     job.leftImage = leftImg;
     job.rightImage = rightImg;
     job.diffImage = diffImg;
-    job.imageSummary = text("左侧：%1\n右侧：%2\n%3").arg(leftPath, rightPath, summary);
+    job.imageSummary = i18n::tr("左侧：%1\n右侧：%2\n%3").arg(leftPath, rightPath, summary);
     return printbus::exportPdf(job, path, error);
 }
 
@@ -251,12 +246,12 @@ void ImageCompareRunner::printPreview(QWidget* parent,
                                       const QImage& diffImg)
 {
     printbus::PrintJob job;
-    job.title = text("图像像素比较报告");
+    job.title = i18n::tr("图像像素比较报告");
     job.suggestedPdfName = QStringLiteral("Compare_Image_Report.pdf");
     job.leftImage = leftImg;
     job.rightImage = rightImg;
     job.diffImage = diffImg;
-    job.imageSummary = text("左侧：%1\n右侧：%2\n%3").arg(leftPath, rightPath, summary);
+    job.imageSummary = i18n::tr("左侧：%1\n右侧：%2\n%3").arg(leftPath, rightPath, summary);
     printbus::preview(parent, job);
 }
 
@@ -270,11 +265,11 @@ bool ImageCompareRunner::promptExportPdf(QWidget* parent,
                                          QString* savedPathOut)
 {
     printbus::PrintJob job;
-    job.title = text("图像像素比较报告");
+    job.title = i18n::tr("图像像素比较报告");
     job.suggestedPdfName = QStringLiteral("Compare_Image_Report.pdf");
     job.leftImage = leftImg;
     job.rightImage = rightImg;
     job.diffImage = diffImg;
-    job.imageSummary = text("左侧：%1\n右侧：%2\n%3").arg(leftPath, rightPath, summary);
+    job.imageSummary = i18n::tr("左侧：%1\n右侧：%2\n%3").arg(leftPath, rightPath, summary);
     return printbus::promptExportPdf(parent, job, savedPathOut);
 }

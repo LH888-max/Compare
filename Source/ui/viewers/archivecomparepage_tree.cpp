@@ -3,13 +3,13 @@
 #include "archiveresultmodel.h"
 #include "archivetreemodel.h"
 #include "emptystateoverlay.h"
+#include "i18n.h"
 
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QTreeView>
 
-using archivecomparepage_detail::text;
 
 void ArchiveComparePage::applyPreferences()
 {
@@ -45,7 +45,7 @@ void ArchiveComparePage::expandTreeSafely()
         treeView_->expandToDepth(2);
         if (statusLabel_) {
             statusLabel_->setText(
-                text("归档节点较多（共 %1 项），为保持界面流畅已展开前 3 层。").arg(treeModel_->totalNodeCount()));
+                i18n::tr("归档节点较多（共 %1 项），为保持界面流畅已展开前 3 层。").arg(treeModel_->totalNodeCount()));
         }
     }
 }

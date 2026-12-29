@@ -1,6 +1,7 @@
 #include "workflowux.h"
 #include "apptheme.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -127,7 +128,7 @@ void installPathInputNormalizer(QLineEdit* edit)
             const QString targetPath = normalizePathInput(safeEdit->text());
             if (!targetPath.isEmpty() && QFileInfo::exists(targetPath)) {
                 menu->addSeparator();
-                QAction* revealAct = menu->addAction(QString::fromUtf8("在资源管理器中显示"));
+                QAction* revealAct = menu->addAction(i18n::tr("在资源管理器中显示"));
                 QObject::connect(revealAct, &QAction::triggered, safeEdit, [targetPath]() {
                     revealInExplorer(targetPath);
                 });
@@ -524,9 +525,9 @@ QTabBar* createTitle(QWidget* parent, const QString& title)
     tabs->setTabsClosable(false);
     if (!title.isEmpty()) {
         tabs->addTab(title);
-        tabs->setTabToolTip(0, QString::fromUtf8("当前会话标签"));
+        tabs->setTabToolTip(0, i18n::tr("当前会话标签"));
     }
-    tabs->setAccessibleName(QString::fromUtf8("当前会话"));
+    tabs->setAccessibleName(i18n::tr("当前会话"));
     return tabs;
 }
 

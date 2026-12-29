@@ -1,5 +1,6 @@
 #include "hexsearchbar.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QComboBox>
 #include <QEvent>
@@ -11,12 +12,6 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace {
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
-} // namespace
 
 HexSearchBar::HexSearchBar(QWidget* parent)
     : QFrame(parent)
@@ -34,23 +29,23 @@ HexSearchBar::HexSearchBar(QWidget* parent)
 
     targetCombo_ = new QComboBox(this);
     targetCombo_->setObjectName(QStringLiteral("hexSearchTarget"));
-    targetCombo_->addItem(text("左侧 A"), true);
-    targetCombo_->addItem(text("右侧 B"), false);
+    targetCombo_->addItem(i18n::tr("左侧 A"), true);
+    targetCombo_->addItem(i18n::tr("右侧 B"), false);
     targetCombo_->setMinimumHeight(24);
     targetCombo_->setMinimumWidth(88);
     targetCombo_->setMaximumWidth(120);
 
     formatCombo_ = new QComboBox(this);
     formatCombo_->setObjectName(QStringLiteral("hexSearchFormat"));
-    formatCombo_->addItem(text("十六进制"), true);
-    formatCombo_->addItem(text("UTF-8 文本"), false);
+    formatCombo_->addItem(i18n::tr("十六进制"), true);
+    formatCombo_->addItem(i18n::tr("UTF-8 文本"), false);
     formatCombo_->setMinimumHeight(24);
     formatCombo_->setMinimumWidth(100);
     formatCombo_->setMaximumWidth(128);
 
     searchEdit_ = new QLineEdit(this);
     searchEdit_->setObjectName(QStringLiteral("hexSearchInput"));
-    searchEdit_->setPlaceholderText(text("查找字节（支持 ?? 通配，如 EB 9? ?? FF）"));
+    searchEdit_->setPlaceholderText(i18n::tr("查找字节（支持 ?? 通配，如 EB 9? ?? FF）"));
     searchEdit_->setMinimumHeight(24);
     searchEdit_->setClearButtonEnabled(true);
     searchEdit_->installEventFilter(this);
@@ -60,8 +55,8 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     prevButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
     prevButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     prevButton_->setIconSize(QSize(12, 12));
-    prevButton_->setText(text("上一个"));
-    prevButton_->setToolTip(text("查找上一个匹配 (Shift+F3)"));
+    prevButton_->setText(i18n::tr("上一个"));
+    prevButton_->setToolTip(i18n::tr("查找上一个匹配 (Shift+F3)"));
     prevButton_->setAutoRaise(true);
 
     nextButton_ = new QToolButton(this);
@@ -69,16 +64,16 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     nextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     nextButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     nextButton_->setIconSize(QSize(12, 12));
-    nextButton_->setText(text("下一个"));
-    nextButton_->setToolTip(text("查找下一个匹配 (F3 / Enter)"));
+    nextButton_->setText(i18n::tr("下一个"));
+    nextButton_->setToolTip(i18n::tr("查找下一个匹配 (F3 / Enter)"));
     nextButton_->setAutoRaise(true);
 
     toggleReplaceButton_ = new QToolButton(this);
     toggleReplaceButton_->setObjectName(QStringLiteral("hexToggleReplaceButton"));
-    toggleReplaceButton_->setText(text("替换"));
+    toggleReplaceButton_->setText(i18n::tr("替换"));
     toggleReplaceButton_->setCheckable(true);
     toggleReplaceButton_->setAutoRaise(true);
-    toggleReplaceButton_->setToolTip(text("展开或折叠替换栏 (Ctrl+H)"));
+    toggleReplaceButton_->setToolTip(i18n::tr("展开或折叠替换栏 (Ctrl+H)"));
 
     statusLabel_ = new QLabel(this);
     statusLabel_->setObjectName(QStringLiteral("hexSearchStatus"));
@@ -89,7 +84,7 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close));
     closeButton_->setIconSize(QSize(12, 12));
     closeButton_->setAutoRaise(true);
-    closeButton_->setToolTip(text("关闭查找栏 (Esc)"));
+    closeButton_->setToolTip(i18n::tr("关闭查找栏 (Esc)"));
 
     findRow->addWidget(targetCombo_);
     findRow->addWidget(formatCombo_);
@@ -107,23 +102,23 @@ HexSearchBar::HexSearchBar(QWidget* parent)
     replaceLayout->setContentsMargins(0, 0, 0, 0);
     replaceLayout->setSpacing(6);
 
-    auto* replaceTitle = new QLabel(text("替换为"), replaceRow_);
+    auto* replaceTitle = new QLabel(i18n::tr("替换为"), replaceRow_);
     replaceEdit_ = new QLineEdit(replaceRow_);
     replaceEdit_->setObjectName(QStringLiteral("hexReplaceInput"));
-    replaceEdit_->setPlaceholderText(text("输入十六进制字节（如 90 90；全部替换留空表示删除）"));
+    replaceEdit_->setPlaceholderText(i18n::tr("输入十六进制字节（如 90 90；全部替换留空表示删除）"));
     replaceEdit_->setMinimumHeight(24);
     replaceEdit_->setClearButtonEnabled(true);
     replaceEdit_->installEventFilter(this);
 
     replaceOneButton_ = new QToolButton(replaceRow_);
     replaceOneButton_->setObjectName(QStringLiteral("hexReplaceOneButton"));
-    replaceOneButton_->setText(text("替换当前"));
+    replaceOneButton_->setText(i18n::tr("替换当前"));
     replaceOneButton_->setAutoRaise(true);
     replaceOneButton_->setEnabled(false);
 
     replaceAllButton_ = new QToolButton(replaceRow_);
     replaceAllButton_->setObjectName(QStringLiteral("hexReplaceAllButton"));
-    replaceAllButton_->setText(text("全部替换"));
+    replaceAllButton_->setText(i18n::tr("全部替换"));
     replaceAllButton_->setAutoRaise(true);
     replaceAllButton_->setEnabled(false);
 
@@ -138,11 +133,11 @@ HexSearchBar::HexSearchBar(QWidget* parent)
             this, [this]() {
         const bool hex = isHexFormat();
         searchEdit_->setPlaceholderText(
-            hex ? text("查找字节（支持 ?? 通配，如 EB 9? ?? FF）")
-                : text("查找 UTF-8 文本内容"));
+            hex ? i18n::tr("查找字节（支持 ?? 通配，如 EB 9? ?? FF）")
+                : i18n::tr("查找 UTF-8 文本内容"));
         replaceEdit_->setPlaceholderText(
-            hex ? text("输入十六进制字节（如 90 90；全部替换留空表示删除）")
-                : text("输入 UTF-8 替换文本（全部替换留空表示删除）"));
+            hex ? i18n::tr("输入十六进制字节（如 90 90；全部替换留空表示删除）")
+                : i18n::tr("输入 UTF-8 替换文本（全部替换留空表示删除）"));
     });
     connect(prevButton_, &QToolButton::clicked, this, [this]() {
         emit findRequested(true);
@@ -291,7 +286,7 @@ bool HexSearchBar::parseHexPattern(const QString& input,
     }
     if (!mask.isEmpty()) {
         if (error) {
-            *error = text("替换内容必须是确定的十六进制字节，不能包含 ? 通配符。");
+            *error = i18n::tr("替换内容必须是确定的十六进制字节，不能包含 ? 通配符。");
         }
         return false;
     }
@@ -321,7 +316,7 @@ bool HexSearchBar::parseHexSearchPattern(const QString& input,
               || (value >= QLatin1Char('a') && value <= QLatin1Char('f'))
               || (value >= QLatin1Char('A') && value <= QLatin1Char('F')))) {
             if (error) {
-                *error = text("搜索内容只能包含 0-9、A-F、? 和分隔符。");
+                *error = i18n::tr("搜索内容只能包含 0-9、A-F、? 和分隔符。");
             }
             return false;
         }
@@ -330,7 +325,7 @@ bool HexSearchBar::parseHexSearchPattern(const QString& input,
 
     if (digits.isEmpty() || digits.size() % 2 != 0) {
         if (error) {
-            *error = text("十六进制内容不能为空，并且每个字节必须包含两位数字。");
+            *error = i18n::tr("十六进制内容不能为空，并且每个字节必须包含两位数字。");
         }
         return false;
     }
@@ -349,7 +344,7 @@ bool HexSearchBar::parseHexSearchPattern(const QString& input,
         const uint lowValue = lowOk ? 0u : QString(low).toUInt(&lowOk, 16);
         if (!highOk || !lowOk) {
             if (error) {
-                *error = text("十六进制搜索内容无法解析。");
+                *error = i18n::tr("十六进制搜索内容无法解析。");
             }
             return false;
         }

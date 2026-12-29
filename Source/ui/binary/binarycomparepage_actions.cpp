@@ -6,6 +6,7 @@
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -24,10 +25,6 @@
 
 namespace {
 
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
 
 constexpr int kBinaryRecompareMs = 350;
 constexpr qint64 kBinaryProgressMs = 150;
@@ -49,7 +46,7 @@ void BinaryComparePage::updateCompareProgress(quint64 totalBytes, quint64 bytesC
                                         runner_->lastSizeA(), runner_->lastSizeB(),
                                         runner_->lastMaxDifferencesReached(), elapsedMs,
                                         totalBytes, bytesCompared, differencesFound);
-    ui_.statusLabel->setText(text("正在比较文件，请勿关闭窗口"));
+    ui_.statusLabel->setText(i18n::tr("正在比较文件，请勿关闭窗口"));
     ui_.statusLabel->setToolTip(ui_.progressBar->toolTip());
 }
 
@@ -65,8 +62,8 @@ void BinaryComparePage::handleCompareFinished(int status, quint64 totalBytes, qu
         binarywidgets::updateProgressLabels(ui_, st, runner_->lastOptions(), runner_->lastSizeA(), runner_->lastSizeB(),
                                             false, runner_->elapsedMs(), totalBytes, bytesCompared,
                                             static_cast<quint64>(runner_->differences().size()));
-        ui_.statusLabel->setText(isDynamic ? text("动态重比已取消；旧差异仍然失效，请继续编辑或保存后按 F5 重新比较。")
-                                           : text("已取消比对，当前列表保留已找到的差异段。"));
+        ui_.statusLabel->setText(isDynamic ? i18n::tr("动态重比已取消；旧差异仍然失效，请继续编辑或保存后按 F5 重新比较。")
+                                           : i18n::tr("已取消比对，当前列表保留已找到的差异段。"));
         setRunning(false);
         return;
     }
@@ -77,8 +74,8 @@ void BinaryComparePage::handleCompareFinished(int status, quint64 totalBytes, qu
         binarywidgets::updateProgressLabels(ui_, st, runner_->lastOptions(), runner_->lastSizeA(), runner_->lastSizeB(),
                                             false, runner_->elapsedMs(), totalBytes, bytesCompared,
                                             static_cast<quint64>(runner_->differences().size()));
-        ui_.statusLabel->setText(isDynamic ? text("动态重比失败，旧差异仍然失效：") + error : text("比对失败：") + error);
-        workflowux::setRetryState(ui_.startButton, text("重新比较"), true);
+        ui_.statusLabel->setText(isDynamic ? i18n::tr("动态重比失败，旧差异仍然失效：") + error : i18n::tr("比对失败：") + error);
+        workflowux::setRetryState(ui_.startButton, i18n::tr("重新比较"), true);
         setRunning(false);
         return;
     }
@@ -216,7 +213,7 @@ void BinaryComparePage::jumpToOffset()
         return;
     }
     showOffset(logicalOffset);
-    ui_.statusLabel->setText(text("已跳转到逻辑偏移 ") + BinaryCompareRunner::formatHexOffset(logicalOffset));
+    ui_.statusLabel->setText(i18n::tr("已跳转到逻辑偏移 ") + BinaryCompareRunner::formatHexOffset(logicalOffset));
 }
 
 void BinaryComparePage::syncBookmarksToViews()
@@ -261,7 +258,7 @@ void BinaryComparePage::clearBookmarks()
 {
     runner_->clearBookmarks();
     syncBookmarksToViews();
-    ui_.statusLabel->setText(text("已清空全部书签。"));
+    ui_.statusLabel->setText(i18n::tr("已清空全部书签。"));
     setRunning(false);
     emit inputsChanged();
     emit autoSessionRequested();
@@ -290,8 +287,8 @@ void BinaryComparePage::copyRangeBetweenSides(bool leftToRight)
     if (!status.isEmpty()) ui_.statusLabel->setText(status);
 }
 
-void BinaryComparePage::saveLeftEdits() { saveHexEdits(ui_.leftHexEdit, text("左侧"), true); }
-void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, text("右侧"), true); }
+void BinaryComparePage::saveLeftEdits() { saveHexEdits(ui_.leftHexEdit, i18n::tr("左侧"), true); }
+void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, i18n::tr("右侧"), true); }
 
 void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName, bool allowAsync)
 {
@@ -303,7 +300,7 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
         atomicwriter::FileSnapshot expectedSnap;
         QString error;
         if (!view->prepareAsyncSave(&targetPath, &writer, &error, &expectedSnap)) {
-            QMessageBox::critical(this, text("保存失败"), error);
+            QMessageBox::critical(this, i18n::tr("保存失败"), error);
             return;
         }
         // Suspend both views' persistent read handles so Windows atomic commit cannot hit ERROR_ACCESS_DENIED.
@@ -312,7 +309,7 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
         setRunning(true);
         ui_.progressBar->setRange(0, 1000);
         ui_.progressBar->setValue(0);
-        ui_.statusLabel->setText(text("正在后台保存%1字节修改...").arg(sideName));
+        ui_.statusLabel->setText(i18n::tr("正在后台保存%1字节修改...").arg(sideName));
         QPointer<BinaryComparePage> self(this);
         QPointer<HexViewWidget> viewPtr(view);
         const bool started = runner_->startSaveEditsTask(
@@ -323,24 +320,24 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
                 if (self->ui_.rightHexEdit) self->ui_.rightHexEdit->setFileAccessSuspended(false);
                 self->setRunning(false);
                 if (canceled) {
-                    self->ui_.statusLabel->setText(text("已取消保存%1字节修改（原文件未改动）。").arg(sideName));
+                    self->ui_.statusLabel->setText(i18n::tr("已取消保存%1字节修改（原文件未改动）。").arg(sideName));
                     return;
                 }
                 if (!ok) {
-                    QMessageBox::critical(self, text("保存失败"), err);
+                    QMessageBox::critical(self, i18n::tr("保存失败"), err);
                     return;
                 }
                 if (viewPtr) viewPtr->completeAsyncSave();
                 emit self->documentSaved();
                 if (!self->hasUnsavedEdits()) self->startCompare();
-                else self->ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
+                else self->ui_.statusLabel->setText(i18n::tr("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
             },
             expectedSnap);
         if (!started) {
             if (ui_.leftHexEdit) ui_.leftHexEdit->setFileAccessSuspended(false);
             if (ui_.rightHexEdit) ui_.rightHexEdit->setFileAccessSuspended(false);
             setRunning(false);
-            ui_.statusLabel->setText(text("当前已有后台写入任务正在执行，请稍后再保存。"));
+            ui_.statusLabel->setText(i18n::tr("当前已有后台写入任务正在执行，请稍后再保存。"));
         }
         return;
     }
@@ -349,10 +346,10 @@ void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideNam
     QString error;
     const bool ok = view->saveEdits(&error);
     if (other) other->setFileAccessSuspended(false);
-    if (!ok) { QMessageBox::critical(this, text("保存失败"), error); return; }
+    if (!ok) { QMessageBox::critical(this, i18n::tr("保存失败"), error); return; }
     emit documentSaved();
     if (!hasUnsavedEdits()) startCompare();
-    else ui_.statusLabel->setText(text("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
+    else ui_.statusLabel->setText(i18n::tr("%1字节修改已保存；另一侧仍有未保存修改。 ").arg(sideName));
 }
 
 void BinaryComparePage::insertSelectedByte()
@@ -412,8 +409,8 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
 {
     if (busy()) return;
     if (runner_->lastLeftPath().isEmpty() || runner_->lastRightPath().isEmpty()) {
-        ui_.searchBar->setStatusMessage(text("请先完成一次比对后再搜索"), true);
-        ui_.statusLabel->setText(text("请先完成一次比对，再搜索指定范围。"));
+        ui_.searchBar->setStatusMessage(i18n::tr("请先完成一次比对后再搜索"), true);
+        ui_.statusLabel->setText(i18n::tr("请先完成一次比对，再搜索指定范围。"));
         return;
     }
     BinaryCompareRunner::SearchLaunchParams sp;
@@ -427,9 +424,9 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
         return;
     }
     ui_.progressBar->setValue(0);
-    ui_.searchBar->setStatusMessage(text("搜索中..."));
-    ui_.statusLabel->setText((backwards ? text("正在反向搜索") : text("正在搜索"))
-                             + (runner_->searchTargetLeft() ? text("左侧 A：") : text("右侧 B："))
+    ui_.searchBar->setStatusMessage(i18n::tr("搜索中..."));
+    ui_.statusLabel->setText((backwards ? i18n::tr("正在反向搜索") : i18n::tr("正在搜索"))
+                             + (runner_->searchTargetLeft() ? i18n::tr("左侧 A：") : i18n::tr("右侧 B："))
                              + runner_->searchDescription());
     runner_->startSearchTask(sp);
     setRunning(true);
@@ -447,12 +444,12 @@ void BinaryComparePage::replaceSearchResult()
 void BinaryComparePage::replaceAllSearch()
 {
     if (!runner_->hasSearchResult() || runner_->searchPattern().isEmpty() || busy()) { openFindBar(true); return; }
-    if (hasUnsavedEdits()) { ui_.searchBar->setStatusMessage(text("请先保存或撤销两侧字节修改"), true); return; }
+    if (hasUnsavedEdits()) { ui_.searchBar->setStatusMessage(i18n::tr("请先保存或撤销两侧字节修改"), true); return; }
     QByteArray replacement;
     if (!BinaryPatchAndExportController::parseReplaceAllBytes(ui_.searchBar, &replacement)) return;
-    const QString sideName = runner_->searchTargetLeft() ? text("左侧 A") : text("右侧 B");
-    if (QMessageBox::question(this, text("确认全部替换"),
-                              text("将在%1的当前比较范围内查找全部非重叠匹配并保存修改；"
+    const QString sideName = runner_->searchTargetLeft() ? i18n::tr("左侧 A") : i18n::tr("右侧 B");
+    if (QMessageBox::question(this, i18n::tr("确认全部替换"),
+                              i18n::tr("将在%1的当前比较范围内查找全部非重叠匹配并保存修改；"
                                    "替换内容可以改变文件长度。此操作不进入编辑撤销栈；取消或失败不会修改原文件。是否继续？").arg(sideName),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
@@ -460,7 +457,7 @@ void BinaryComparePage::replaceAllSearch()
     ui_.leftHexEdit->setFileAccessSuspended(true);
     ui_.rightHexEdit->setFileAccessSuspended(true);
     ui_.progressBar->setValue(0);
-    ui_.statusLabel->setText(text("正在全部替换 ") + sideName + text("..."));
+    ui_.statusLabel->setText(i18n::tr("正在全部替换 ") + sideName + i18n::tr("..."));
     recompareAfterReplace_ = false;
     runner_->startReplaceAllTask(replacement, sideName);
     setRunning(true);

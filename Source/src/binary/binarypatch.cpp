@@ -17,6 +17,7 @@
 #include <unordered_map>
 
 #include "binarypatch_internal.h"
+#include "i18n.h"
 
 namespace {
 
@@ -26,10 +27,6 @@ using binpatch_detail::kSha256PrecheckLimit;
 using binpatch_detail::kMaxPatchChunks;
 using binpatch_detail::kMaxPatchOps;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool parseU64String(const QJsonValue& val, quint64* out)
 {
@@ -96,25 +93,25 @@ bool copyRangeFromFile(QFile& inFile,
                        QString* streamErr)
 {
     if (srcOffset > fileSize || length > fileSize - srcOffset) {
-        if (streamErr) *streamErr = text("二进制补丁复制区间超出源文件范围。");
+        if (streamErr) *streamErr = i18n::tr("二进制补丁复制区间超出源文件范围。");
         return false;
     }
     if (length == 0) return true;
     if (!inFile.seek(static_cast<qint64>(srcOffset))) {
-        if (streamErr) *streamErr = text("定位源文件偏移失败。");
+        if (streamErr) *streamErr = i18n::tr("定位源文件偏移失败。");
         return false;
     }
     quint64 rem = length;
     while (rem > 0) {
         if (shouldCancel && shouldCancel()) {
             if (canceled) *canceled = true;
-            if (streamErr) *streamErr = text("应用二进制补丁已取消。");
+            if (streamErr) *streamErr = i18n::tr("应用二进制补丁已取消。");
             return false;
         }
         const qint64 step = static_cast<qint64>(qMin<quint64>(kStreamBufferBytes, rem));
         const QByteArray buf = inFile.read(step);
         if (buf.size() != step || outDev.write(buf) != step) {
-            if (streamErr) *streamErr = text("写入二进制补丁输出失败。");
+            if (streamErr) *streamErr = i18n::tr("写入二进制补丁输出失败。");
             return false;
         }
         rem -= static_cast<quint64>(step);
@@ -134,7 +131,7 @@ QString computeFileSha256(const QString& path,
 {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开文件计算校验和：") + f.errorString();
+        if (error) *error = i18n::tr("无法打开文件计算校验和：") + f.errorString();
         return QString();
     }
     QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -147,7 +144,7 @@ QString computeFileSha256(const QString& path,
         }
         const qint64 n = f.read(buf.data(), buf.size());
         if (n < 0) {
-            if (error) *error = text("读取文件计算校验和失败：") + f.errorString();
+            if (error) *error = i18n::tr("读取文件计算校验和失败：") + f.errorString();
             return QString();
         }
         if (n > 0) hash.addData(QByteArrayView(buf.constData(), n));
@@ -207,33 +204,33 @@ bool parseBinaryPatch(const QByteArray& raw,
 {
     if (!patchOut) return false;
     if (raw.isEmpty()) {
-        if (error) *error = text("二进制补丁内容为空。");
+        if (error) *error = i18n::tr("二进制补丁内容为空。");
         return false;
     }
     if (static_cast<quint64>(raw.size()) > kMaxSerializedPatchBytes) {
-        if (error) *error = text("二进制补丁文件体积超出上限（32 MiB）。");
+        if (error) *error = i18n::tr("二进制补丁文件体积超出上限（32 MiB）。");
         return false;
     }
     QJsonParseError parseErr;
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
     if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
-        if (error) *error = text("二进制补丁格式无效：") + parseErr.errorString();
+        if (error) *error = i18n::tr("二进制补丁格式无效：") + parseErr.errorString();
         return false;
     }
     const QJsonObject root = doc.object();
     if (root.value(QStringLiteral("magic")).toString() != QLatin1String("CompareBinaryPatch")) {
-        if (error) *error = text("不是有效的 Compare 二进制补丁文件。");
+        if (error) *error = i18n::tr("不是有效的 Compare 二进制补丁文件。");
         return false;
     }
     BinaryPatch parsed;
     parsed.formatVersion = root.value(QStringLiteral("formatVersion")).toInt(0);
     if (parsed.formatVersion != 1 && parsed.formatVersion != 2) {
-        if (error) *error = text("不支持的二进制补丁版本。");
+        if (error) *error = i18n::tr("不支持的二进制补丁版本。");
         return false;
     }
     if (!parseU64String(root.value(QStringLiteral("sourceSize")), &parsed.sourceSize)
         || !parseU64String(root.value(QStringLiteral("targetSize")), &parsed.targetSize)) {
-        if (error) *error = text("二进制补丁长度元数据无效。");
+        if (error) *error = i18n::tr("二进制补丁长度元数据无效。");
         return false;
     }
     parsed.sourceSha256 = root.value(QStringLiteral("sourceSha256")).toString();
@@ -241,18 +238,18 @@ bool parseBinaryPatch(const QByteArray& raw,
 
     const QJsonValue chunksVal = root.value(QStringLiteral("chunks"));
     if (!chunksVal.isArray()) {
-        if (error) *error = text("二进制补丁缺少差异段数组。");
+        if (error) *error = i18n::tr("二进制补丁缺少差异段数组。");
         return false;
     }
     const QJsonArray arr = chunksVal.toArray();
     if (arr.size() > kMaxPatchChunks) {
-        if (error) *error = text("二进制补丁差异段数量超出上限。");
+        if (error) *error = i18n::tr("二进制补丁差异段数量超出上限。");
         return false;
     }
     parsed.chunks.reserve(arr.size());
     for (const QJsonValue& item : arr) {
         if (!item.isObject()) {
-            if (error) *error = text("二进制补丁差异段项格式错误。");
+            if (error) *error = i18n::tr("二进制补丁差异段项格式错误。");
             return false;
         }
         const QJsonObject obj = item.toObject();
@@ -260,12 +257,12 @@ bool parseBinaryPatch(const QByteArray& raw,
         if (!parseU64String(obj.value(QStringLiteral("offset")), &c.offset)
             || !decodeHexStrict(obj.value(QStringLiteral("originalHex")).toString(), &c.originalBytes)
             || !decodeHexStrict(obj.value(QStringLiteral("patchedHex")).toString(), &c.patchedBytes)) {
-            if (error) *error = text("二进制补丁差异段偏移或十六进制字节无效。");
+            if (error) *error = i18n::tr("二进制补丁差异段偏移或十六进制字节无效。");
             return false;
         }
         if (obj.contains(QStringLiteral("targetOffset"))) {
             if (!parseU64String(obj.value(QStringLiteral("targetOffset")), &c.targetOffset)) {
-                if (error) *error = text("二进制补丁目标偏移无效。");
+                if (error) *error = i18n::tr("二进制补丁目标偏移无效。");
                 return false;
             }
         } else {
@@ -279,18 +276,18 @@ bool parseBinaryPatch(const QByteArray& raw,
     if (root.contains(QStringLiteral("ops"))) {
         const QJsonValue opsVal = root.value(QStringLiteral("ops"));
         if (!opsVal.isArray()) {
-            if (error) *error = text("二进制补丁操作序列格式无效。");
+            if (error) *error = i18n::tr("二进制补丁操作序列格式无效。");
             return false;
         }
         const QJsonArray opsArr = opsVal.toArray();
         if (opsArr.size() > kMaxPatchOps) {
-            if (error) *error = text("二进制补丁操作数量超出上限。");
+            if (error) *error = i18n::tr("二进制补丁操作数量超出上限。");
             return false;
         }
         parsed.ops.reserve(opsArr.size());
         for (const QJsonValue& item : opsArr) {
             if (!item.isObject()) {
-                if (error) *error = text("二进制补丁操作项格式错误。");
+                if (error) *error = i18n::tr("二进制补丁操作项格式错误。");
                 return false;
             }
             const QJsonObject obj = item.toObject();
@@ -299,13 +296,13 @@ bool parseBinaryPatch(const QByteArray& raw,
                 || !parseU64String(obj.value(QStringLiteral("sourceOffset")), &op.sourceOffset)
                 || !parseU64String(obj.value(QStringLiteral("targetOffset")), &op.targetOffset)
                 || !parseU64String(obj.value(QStringLiteral("length")), &op.length)) {
-                if (error) *error = text("二进制补丁操作字段无效。");
+                if (error) *error = i18n::tr("二进制补丁操作字段无效。");
                 return false;
             }
             if (op.kind != PatchOpKind::Copy) {
                 if (!decodeHexStrict(obj.value(QStringLiteral("originalHex")).toString(), &op.originalBytes)
                     || !decodeHexStrict(obj.value(QStringLiteral("patchedHex")).toString(), &op.patchedBytes)) {
-                    if (error) *error = text("二进制补丁操作十六进制字节无效。");
+                    if (error) *error = i18n::tr("二进制补丁操作十六进制字节无效。");
                     return false;
                 }
             }
@@ -322,7 +319,7 @@ bool saveBinaryPatch(const QString& patchPath,
                      QString* error)
 {
     if (patchPath.trimmed().isEmpty()) {
-        if (error) *error = text("请指定二进制补丁保存路径。");
+        if (error) *error = i18n::tr("请指定二进制补丁保存路径。");
         return false;
     }
     return atomicwriter::writeBytes(patchPath, serializeBinaryPatch(patch), error);
@@ -334,14 +331,14 @@ bool loadBinaryPatch(const QString& patchPath,
 {
     const QFileInfo fi(patchPath);
     if (fi.exists() && static_cast<quint64>(fi.size()) > kMaxSerializedPatchBytes) {
-        if (error) *error = text("二进制补丁文件体积超出上限（32 MiB）。");
+        if (error) *error = i18n::tr("二进制补丁文件体积超出上限（32 MiB）。");
         return false;
     }
     QByteArray raw;
     QString readErr;
     if (!atomicwriter::readBoundedFile(patchPath, static_cast<qint64>(kMaxSerializedPatchBytes),
                                        &raw, &readErr)) {
-        if (error) *error = text("无法打开二进制补丁文件：") + readErr;
+        if (error) *error = i18n::tr("无法打开二进制补丁文件：") + readErr;
         return false;
     }
     return parseBinaryPatch(raw, patchOut, error);
@@ -355,12 +352,12 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
 {
     ApplyPatchResult res;
     if (targetPath.trimmed().isEmpty()) {
-        res.error = text("请指定要应用补丁的目标二进制文件。");
+        res.error = i18n::tr("请指定要应用补丁的目标二进制文件。");
         return res;
     }
     const QFileInfo fi(targetPath);
     if (!fi.exists() || !fi.isFile()) {
-        res.error = text("目标二进制文件不存在。");
+        res.error = i18n::tr("目标二进制文件不存在。");
         return res;
     }
 
@@ -369,7 +366,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
     const quint64 actualSize = static_cast<quint64>(fi.size());
     if (actualSize != expectedSize) {
         res.conflictChunks = qMax(1, static_cast<int>(patch.chunks.size()));
-        res.error = text("目标文件大小不匹配（当前 %1 字节，预期 %2 字节），已拒绝应用以防损坏文件。")
+        res.error = i18n::tr("目标文件大小不匹配（当前 %1 字节，预期 %2 字节），已拒绝应用以防损坏文件。")
                         .arg(actualSize).arg(expectedSize);
         return res;
     }
@@ -382,7 +379,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
             targetPath, shouldCancel, &shaCanceled, &shaErr);
         if (shaCanceled) {
             res.canceled = true;
-            res.error = text("应用二进制补丁已取消。");
+            res.error = i18n::tr("应用二进制补丁已取消。");
             return res;
         }
         if (!shaErr.isEmpty()) {
@@ -391,14 +388,14 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
         }
         if (actualSha.compare(expectedSha, Qt::CaseInsensitive) != 0) {
             res.conflictChunks = qMax(1, static_cast<int>(patch.chunks.size()));
-            res.error = text("目标文件校验和与补丁预期不符，未写入目标文件。");
+            res.error = i18n::tr("目标文件校验和与补丁预期不符，未写入目标文件。");
             return res;
         }
     }
 
     QFile src(targetPath);
     if (!src.open(QIODevice::ReadOnly)) {
-        res.error = text("无法打开目标二进制文件：") + src.errorString();
+        res.error = i18n::tr("无法打开目标二进制文件：") + src.errorString();
         return res;
     }
 
@@ -422,12 +419,12 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
         for (const PatchOp& op : orderedV2) {
             if (shouldCancel && shouldCancel()) {
                 res.canceled = true;
-                res.error = text("应用二进制补丁已取消。");
+                res.error = i18n::tr("应用二进制补丁已取消。");
                 return res;
             }
             const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
             if (outStart != checkCursor) {
-                res.error = text("二进制补丁操作序列存在空洞或重叠。");
+                res.error = i18n::tr("二进制补丁操作序列存在空洞或重叠。");
                 return res;
             }
             if (op.kind == PatchOpKind::Copy) {
@@ -455,14 +452,14 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
             ++res.appliedChunks;
         }
         if (res.conflictChunks == 0 && checkCursor != outputSize) {
-            res.error = text("二进制补丁输出长度与预期不符。");
+            res.error = i18n::tr("二进制补丁输出长度与预期不符。");
             return res;
         }
     } else {
         for (const PatchChunk& c : patch.chunks) {
             if (shouldCancel && shouldCancel()) {
                 res.canceled = true;
-                res.error = text("应用二进制补丁已取消。");
+                res.error = i18n::tr("应用二进制补丁已取消。");
                 return res;
             }
             const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
@@ -480,7 +477,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
     }
 
     if (res.conflictChunks > 0) {
-        res.error = text("有 %1 个字节段与补丁预期不符，未写入目标文件。")
+        res.error = i18n::tr("有 %1 个字节段与补丁预期不符，未写入目标文件。")
                         .arg(res.conflictChunks);
         return res;
     }
@@ -501,7 +498,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
         [&](QIODevice& outDev, QString* streamErr) {
             QFile inFile(targetPath);
             if (!inFile.open(QIODevice::ReadOnly)) {
-                if (streamErr) *streamErr = text("无法重新打开源文件：") + inFile.errorString();
+                if (streamErr) *streamErr = i18n::tr("无法重新打开源文件：") + inFile.errorString();
                 return false;
             }
 
@@ -510,7 +507,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 for (const PatchOp& op : orderedV2) {
                     const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
                     if (outStart != dstCursor) {
-                        if (streamErr) *streamErr = text("二进制补丁操作序列存在空洞或重叠。");
+                        if (streamErr) *streamErr = i18n::tr("二进制补丁操作序列存在空洞或重叠。");
                         return false;
                     }
                     if (op.kind == PatchOpKind::Copy) {
@@ -524,7 +521,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                         const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
                         if (!writeBytes.isEmpty()) {
                             if (outDev.write(writeBytes) != writeBytes.size()) {
-                                if (streamErr) *streamErr = text("写入补丁替换字节失败。");
+                                if (streamErr) *streamErr = i18n::tr("写入补丁替换字节失败。");
                                 return false;
                             }
                             res.bytesWritten += static_cast<quint64>(writeBytes.size());
@@ -533,7 +530,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                     }
                 }
                 if (dstCursor != outputSize) {
-                    if (streamErr) *streamErr = text("二进制补丁输出长度与预期不符。");
+                    if (streamErr) *streamErr = i18n::tr("二进制补丁输出长度与预期不符。");
                     return false;
                 }
                 return true;
@@ -544,7 +541,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
                 const QByteArray& writeBytes = reverse ? c.originalBytes : c.patchedBytes;
                 if (c.offset < cursor) {
-                    if (streamErr) *streamErr = text("二进制补丁段存在重叠偏移。");
+                    if (streamErr) *streamErr = i18n::tr("二进制补丁段存在重叠偏移。");
                     return false;
                 }
                 if (!copyRangeFromFile(inFile, outDev, cursor, c.offset - cursor, actualSize,
@@ -554,7 +551,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 cursor = c.offset;
                 if (!writeBytes.isEmpty()) {
                     if (outDev.write(writeBytes) != writeBytes.size()) {
-                        if (streamErr) *streamErr = text("写入补丁替换字节失败。");
+                        if (streamErr) *streamErr = i18n::tr("写入补丁替换字节失败。");
                         return false;
                     }
                     res.bytesWritten += static_cast<quint64>(writeBytes.size());
@@ -573,7 +570,7 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
         &writeErr);
 
     if (!wrote) {
-        res.error = writeErr.isEmpty() ? text("应用二进制补丁写入失败。") : writeErr;
+        res.error = writeErr.isEmpty() ? i18n::tr("应用二进制补丁写入失败。") : writeErr;
         return res;
     }
     res.ok = true;

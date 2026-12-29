@@ -1,6 +1,7 @@
 #include "executablecomparer.h"
 #include "executablecomparer_internal.h"
 #include "peauthenticode.h"
+#include "i18n.h"
 
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -28,37 +29,36 @@ using executablecompare::detail::insertField;
 using executablecompare::detail::little16;
 using executablecompare::detail::little32;
 using executablecompare::detail::little64;
-using executablecompare::detail::text;
 
 namespace {
 
 QString dataDirectoryName(quint32 index)
 {
     static const char* kNames[] = {
-        "导出表", "导入表", "资源表", "异常表",
-        "证书表", "重定位表", "调试信息", "架构",
-        "全局指针", "TLS 表", "加载配置", "绑定导入",
-        "IAT", "延迟导入", "CLR 运行时", "保留"
+        i18n::trNoop("导出表"), i18n::trNoop("导入表"), i18n::trNoop("资源表"), i18n::trNoop("异常表"),
+        i18n::trNoop("证书表"), i18n::trNoop("重定位表"), i18n::trNoop("调试信息"), i18n::trNoop("架构"),
+        i18n::trNoop("全局指针"), i18n::trNoop("TLS 表"), i18n::trNoop("加载配置"), i18n::trNoop("绑定导入"),
+        "IAT", i18n::trNoop("延迟导入"), i18n::trNoop("CLR 运行时"), i18n::trNoop("保留")
     };
     if (index < sizeof(kNames) / sizeof(kNames[0])) {
-        return text(kNames[index]);
+        return i18n::tr(kNames[index]);
     }
-    return text("目录 #%1").arg(index + 1);
+    return i18n::tr("目录 #%1").arg(index + 1);
 }
 
 QString machineName(quint16 machine)
 {
     switch (machine) {
     case 0x014c:
-        return text("x86 (0x014C)");
+        return i18n::tr("x86 (0x014C)");
     case 0x8664:
-        return text("x64 (0x8664)");
+        return i18n::tr("x64 (0x8664)");
     case 0x01c0:
-        return text("ARM (0x01C0)");
+        return i18n::tr("ARM (0x01C0)");
     case 0xaa64:
-        return text("ARM64 (0xAA64)");
+        return i18n::tr("ARM64 (0xAA64)");
     default:
-        return text("未知 (") + hexValue(machine, 4) + QLatin1Char(')');
+        return i18n::tr("未知 (") + hexValue(machine, 4) + QLatin1Char(')');
     }
 }
 
@@ -66,17 +66,17 @@ QString subsystemName(quint16 subsystem)
 {
     switch (subsystem) {
     case 1:
-        return text("Native (1)");
+        return i18n::tr("Native (1)");
     case 2:
-        return text("Windows GUI (2)");
+        return i18n::tr("Windows GUI (2)");
     case 3:
-        return text("Windows Console (3)");
+        return i18n::tr("Windows Console (3)");
     case 9:
-        return text("Windows CE GUI (9)");
+        return i18n::tr("Windows CE GUI (9)");
     case 10:
-        return text("EFI Application (10)");
+        return i18n::tr("EFI Application (10)");
     default:
-        return text("未知 (") + QString::number(subsystem) + QLatin1Char(')');
+        return i18n::tr("未知 (") + QString::number(subsystem) + QLatin1Char(')');
     }
 }
 
@@ -86,25 +86,25 @@ bool readPeMetadata(const QString& path,
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        *error = text("无法读取可执行文件：") + file.errorString();
+        *error = i18n::tr("无法读取可执行文件：") + file.errorString();
         return false;
     }
     const qint64 fileSize = file.size();
     const QByteArray dosHeader = file.read(64);
     if (dosHeader.size() != 64 || dosHeader.at(0) != 'M' || dosHeader.at(1) != 'Z') {
-        *error = text("文件不是有效的 Windows PE 可执行文件：") + path;
+        *error = i18n::tr("文件不是有效的 Windows PE 可执行文件：") + path;
         return false;
     }
     const quint32 peOffset = little32(dosHeader, 60);
     if (peOffset > static_cast<quint64>(fileSize)
         || static_cast<quint64>(fileSize) - peOffset < 24
         || !file.seek(peOffset)) {
-        *error = text("PE 头偏移无效：") + path;
+        *error = i18n::tr("PE 头偏移无效：") + path;
         return false;
     }
     const QByteArray peHeader = file.read(24);
     if (peHeader.size() != 24 || peHeader.left(4) != QByteArray("PE\0\0", 4)) {
-        *error = text("文件缺少有效的 PE 签名：") + path;
+        *error = i18n::tr("文件缺少有效的 PE 签名：") + path;
         return false;
     }
     const quint16 machine = little16(peHeader, 4);
@@ -113,74 +113,74 @@ bool readPeMetadata(const QString& path,
     const quint16 optionalSize = little16(peHeader, 20);
     const quint16 characteristics = little16(peHeader, 22);
     if (optionalSize < 70 || optionalSize > 4096) {
-        *error = text("PE 可选头大小无效：") + path;
+        *error = i18n::tr("PE 可选头大小无效：") + path;
         return false;
     }
     const QByteArray optionalHeader = file.read(optionalSize);
     if (optionalHeader.size() != optionalSize) {
-        *error = text("PE 可选头读取不完整：") + path;
+        *error = i18n::tr("PE 可选头读取不完整：") + path;
         return false;
     }
     const quint16 magic = little16(optionalHeader, 0);
     if (magic != 0x010b && magic != 0x020b) {
-        *error = text("不支持的 PE 可选头格式：") + path;
+        *error = i18n::tr("不支持的 PE 可选头格式：") + path;
         return false;
     }
     const quint16 subsystem = little16(optionalHeader, 68);
 
-    insertField(metadata, FieldGroup::Basic, text("文件大小（字节）"), QString::number(fileSize));
-    insertField(metadata, FieldGroup::PeHeader, text("PE 架构"), machineName(machine));
-    insertField(metadata, FieldGroup::PeHeader, text("节数量"), QString::number(sectionCount));
+    insertField(metadata, FieldGroup::Basic, i18n::tr("文件大小（字节）"), QString::number(fileSize));
+    insertField(metadata, FieldGroup::PeHeader, i18n::tr("PE 架构"), machineName(machine));
+    insertField(metadata, FieldGroup::PeHeader, i18n::tr("节数量"), QString::number(sectionCount));
     insertField(
-        metadata, FieldGroup::PeHeader, text("PE 链接时间（UTC）"),
+        metadata, FieldGroup::PeHeader, i18n::tr("PE 链接时间（UTC）"),
         QDateTime::fromSecsSinceEpoch(timestamp, QTimeZone::UTC).toString(Qt::ISODate));
     const auto decodePeChars = [](quint16 ch) -> QString {
         QStringList flags;
-        if (ch & 0x0002) flags << text("可执行");
-        if (ch & 0x0020) flags << text("大地址感知");
-        if (ch & 0x0100) flags << text("32位");
-        if (ch & 0x0200) flags << text("已剥离调试");
-        if (ch & 0x1000) flags << text("系统文件");
-        if (ch & 0x2000) flags << text("DLL");
-        return flags.isEmpty() ? hexValue(ch, 4) : (hexValue(ch, 4) + text(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
+        if (ch & 0x0002) flags << i18n::tr("可执行");
+        if (ch & 0x0020) flags << i18n::tr("大地址感知");
+        if (ch & 0x0100) flags << i18n::tr("32位");
+        if (ch & 0x0200) flags << i18n::tr("已剥离调试");
+        if (ch & 0x1000) flags << i18n::tr("系统文件");
+        if (ch & 0x2000) flags << i18n::tr("DLL");
+        return flags.isEmpty() ? hexValue(ch, 4) : (hexValue(ch, 4) + i18n::tr(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
     };
     const auto decodeDllChars = [](quint16 dc) -> QString {
         QStringList flags;
-        if (dc & 0x0020) flags << text("高熵ASLR");
-        if (dc & 0x0040) flags << text("动态基址");
-        if (dc & 0x0080) flags << text("强制签名");
-        if (dc & 0x0100) flags << text("NX兼容");
-        if (dc & 0x0400) flags << text("无SEH");
-        if (dc & 0x4000) flags << text("CFG保护");
-        if (dc & 0x8000) flags << text("终端服务感知");
-        return flags.isEmpty() ? hexValue(dc, 4) : (hexValue(dc, 4) + text(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
+        if (dc & 0x0020) flags << i18n::tr("高熵ASLR");
+        if (dc & 0x0040) flags << i18n::tr("动态基址");
+        if (dc & 0x0080) flags << i18n::tr("强制签名");
+        if (dc & 0x0100) flags << i18n::tr("NX兼容");
+        if (dc & 0x0400) flags << i18n::tr("无SEH");
+        if (dc & 0x4000) flags << i18n::tr("CFG保护");
+        if (dc & 0x8000) flags << i18n::tr("终端服务感知");
+        return flags.isEmpty() ? hexValue(dc, 4) : (hexValue(dc, 4) + i18n::tr(" (") + flags.join(QLatin1Char('|')) + QLatin1Char(')'));
     };
-    insertField(metadata, FieldGroup::PeHeader, text("PE 特征"), decodePeChars(characteristics));
-    insertField(metadata, FieldGroup::PeHeader, text("PE 格式"),
-                magic == 0x020b ? text("PE32+ (64位, 0x020B)")
-                                : text("PE32 (32位, 0x010B)"));
-    insertField(metadata, FieldGroup::PeHeader, text("PE 子系统"), subsystemName(subsystem));
+    insertField(metadata, FieldGroup::PeHeader, i18n::tr("PE 特征"), decodePeChars(characteristics));
+    insertField(metadata, FieldGroup::PeHeader, i18n::tr("PE 格式"),
+                magic == 0x020b ? i18n::tr("PE32+ (64位, 0x020B)")
+                                : i18n::tr("PE32 (32位, 0x010B)"));
+    insertField(metadata, FieldGroup::PeHeader, i18n::tr("PE 子系统"), subsystemName(subsystem));
     if (optionalSize >= 72) {
-        insertField(metadata, FieldGroup::PeHeader, text("PE DLL 特征"), decodeDllChars(little16(optionalHeader, 70)));
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("PE DLL 特征"), decodeDllChars(little16(optionalHeader, 70)));
     }
     if (optionalSize >= 68) {
-        insertField(metadata, FieldGroup::PeHeader, text("入口点"), hexValue(little32(optionalHeader, 16), 8));
-        insertField(metadata, FieldGroup::PeHeader, text("镜像大小（字节）"),
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("入口点"), hexValue(little32(optionalHeader, 16), 8));
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("镜像大小（字节）"),
                     QString::number(little32(optionalHeader, 56)));
-        insertField(metadata, FieldGroup::PeHeader, text("头部大小（字节）"),
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("头部大小（字节）"),
                     QString::number(little32(optionalHeader, 60)));
-        insertField(metadata, FieldGroup::PeHeader, text("校验和"), hexValue(little32(optionalHeader, 64), 8));
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("校验和"), hexValue(little32(optionalHeader, 64), 8));
     }
     if (optionalSize >= 40) {
-        insertField(metadata, FieldGroup::PeHeader, text("节对齐"),
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("节对齐"),
                     QString::number(little32(optionalHeader, 32)));
-        insertField(metadata, FieldGroup::PeHeader, text("文件对齐"),
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("文件对齐"),
                     QString::number(little32(optionalHeader, 36)));
     }
     if (magic == 0x020b && optionalSize >= 32) {
-        insertField(metadata, FieldGroup::PeHeader, text("镜像基址"), hexValue64(little64(optionalHeader, 24), 16));
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("镜像基址"), hexValue64(little64(optionalHeader, 24), 16));
     } else if (magic == 0x010b && optionalSize >= 32) {
-        insertField(metadata, FieldGroup::PeHeader, text("镜像基址"), hexValue(little32(optionalHeader, 28), 8));
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("镜像基址"), hexValue(little32(optionalHeader, 28), 8));
     }
     quint32 exportRva = 0;
     quint32 exportSize = 0;
@@ -195,10 +195,10 @@ bool readPeMetadata(const QString& path,
         const quint64 directoryBytesAvailable = optionalSize >= directoryBytesOffset
             ? (static_cast<quint64>(optionalSize) - directoryBytesOffset) : 0;
         if (dataDirectoryCount > directoryBytesAvailable / 8) {
-            *error = text("PE 数据目录数量超出可选头范围：") + path;
+            *error = i18n::tr("PE 数据目录数量超出可选头范围：") + path;
             return false;
         }
-        insertField(metadata, FieldGroup::PeHeader, text("数据目录数量"),
+        insertField(metadata, FieldGroup::PeHeader, i18n::tr("数据目录数量"),
                     QString::number(dataDirectoryCount));
         for (quint32 index = 0; index < dataDirectoryCount; ++index) {
             const int entryOffset = dataDirectoryCountOffset + 4 + static_cast<int>(index * 8);
@@ -217,10 +217,10 @@ bool readPeMetadata(const QString& path,
             if (dirRva != 0 || dirSize != 0) {
                 const QString dirLabel = dataDirectoryName(index);
                 insertField(metadata, FieldGroup::PeHeader,
-                            text("数据目录 [%1] RVA").arg(dirLabel),
+                            i18n::tr("数据目录 [%1] RVA").arg(dirLabel),
                             hexValue(dirRva, 8));
                 insertField(metadata, FieldGroup::PeHeader,
-                            text("数据目录 [%1] 大小").arg(dirLabel),
+                            i18n::tr("数据目录 [%1] 大小").arg(dirLabel),
                             QString::number(dirSize));
             }
         }
@@ -234,18 +234,18 @@ bool readPeMetadata(const QString& path,
     const quint64 sectionTableBytes = static_cast<quint64>(sectionCount) * 40u;
     if (sectionTableOffset > static_cast<quint64>(fileSize)
         || sectionTableBytes > static_cast<quint64>(fileSize) - sectionTableOffset) {
-        *error = text("PE 节表范围无效或文件被截断：") + path;
+        *error = i18n::tr("PE 节表范围无效或文件被截断：") + path;
         return false;
     }
     for (quint16 index = 0; index < sectionCount; ++index) {
         const quint64 sectionOffset = sectionTableOffset + static_cast<quint64>(index) * 40u;
         if (!file.seek(static_cast<qint64>(sectionOffset))) {
-            *error = text("无法定位 PE 节表：") + path;
+            *error = i18n::tr("无法定位 PE 节表：") + path;
             return false;
         }
         const QByteArray section = file.read(40);
         if (section.size() != 40) {
-            *error = text("PE 节表读取不完整：") + path;
+            *error = i18n::tr("PE 节表读取不完整：") + path;
             return false;
         }
         QByteArray nameBytes = section.left(8);
@@ -267,28 +267,28 @@ bool readPeMetadata(const QString& path,
         secRange.rawSize = little32(section, 16);
         secRange.rawOffset = little32(section, 20);
         sections.append(secRange);
-        const QString sectionPrefix = text("节 [%1] ").arg(uniqueSecName);
-        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("虚拟大小"),
+        const QString sectionPrefix = i18n::tr("节 [%1] ").arg(uniqueSecName);
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + i18n::tr("虚拟大小"),
                     QString::number(secRange.virtualSize));
-        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("RVA"), hexValue(secRange.virtualAddress, 8));
-        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("原始大小"),
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + i18n::tr("RVA"), hexValue(secRange.virtualAddress, 8));
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + i18n::tr("原始大小"),
                     QString::number(secRange.rawSize));
-        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("原始偏移"),
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + i18n::tr("原始偏移"),
                     hexValue(secRange.rawOffset, 8));
         const quint32 secChars = little32(section, 36);
         QStringList secFlags;
-        if (secChars & 0x00000020u) secFlags << text("代码");
-        if (secChars & 0x00000040u) secFlags << text("已初始化数据");
-        if (secChars & 0x00000080u) secFlags << text("未初始化数据");
-        if (secChars & 0x02000000u) secFlags << text("可丢弃");
-        if (secChars & 0x10000000u) secFlags << text("共享");
-        if (secChars & 0x20000000u) secFlags << text("可执行");
-        if (secChars & 0x40000000u) secFlags << text("可读");
-        if (secChars & 0x80000000u) secFlags << text("可写");
+        if (secChars & 0x00000020u) secFlags << i18n::tr("代码");
+        if (secChars & 0x00000040u) secFlags << i18n::tr("已初始化数据");
+        if (secChars & 0x00000080u) secFlags << i18n::tr("未初始化数据");
+        if (secChars & 0x02000000u) secFlags << i18n::tr("可丢弃");
+        if (secChars & 0x10000000u) secFlags << i18n::tr("共享");
+        if (secChars & 0x20000000u) secFlags << i18n::tr("可执行");
+        if (secChars & 0x40000000u) secFlags << i18n::tr("可读");
+        if (secChars & 0x80000000u) secFlags << i18n::tr("可写");
         const QString secCharText = secFlags.isEmpty()
             ? hexValue(secChars, 8)
-            : (hexValue(secChars, 8) + text(" (") + secFlags.join(QLatin1Char('|')) + QLatin1Char(')'));
-        insertField(metadata, FieldGroup::Sections, sectionPrefix + text("特征"), secCharText);
+            : (hexValue(secChars, 8) + i18n::tr(" (") + secFlags.join(QLatin1Char('|')) + QLatin1Char(')'));
+        insertField(metadata, FieldGroup::Sections, sectionPrefix + i18n::tr("特征"), secCharText);
     }
 
     const quint64 uFileSize = static_cast<quint64>(fileSize);
@@ -300,32 +300,32 @@ bool readPeMetadata(const QString& path,
     // Security Directory (Data Directory 4 — VirtualAddress is a raw file offset)
     if (securityOffset != 0 && securitySize >= 8
         && static_cast<quint64>(securityOffset) + static_cast<quint64>(securitySize) <= uFileSize) {
-        insertField(metadata, FieldGroup::Signature, text("数字签名"),
-                    text("已签名（Authenticode PKCS#7，%1 字节）").arg(securitySize));
+        insertField(metadata, FieldGroup::Signature, i18n::tr("数字签名"),
+                    i18n::tr("已签名（Authenticode PKCS#7，%1 字节）").arg(securitySize));
         const executablecompare::AuthenticodeInfo sig =
             executablecompare::inspectAuthenticodeSignature(path);
         if (sig.parsed) {
             if (!sig.subjectName.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("签名者主题"), sig.subjectName);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("签名者主题"), sig.subjectName);
             if (!sig.subjectFullDn.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("签名者完整主题"), sig.subjectFullDn);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("签名者完整主题"), sig.subjectFullDn);
             if (!sig.issuerName.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("颁发者"), sig.issuerName);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("颁发者"), sig.issuerName);
             if (!sig.serialNumberHex.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("证书序列号"), sig.serialNumberHex);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("证书序列号"), sig.serialNumberHex);
             if (!sig.thumbprintSha1.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("证书指纹 SHA-1"), sig.thumbprintSha1);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("证书指纹 SHA-1"), sig.thumbprintSha1);
             if (!sig.notBeforeUtc.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("有效期起（UTC）"), sig.notBeforeUtc);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("有效期起（UTC）"), sig.notBeforeUtc);
             if (!sig.notAfterUtc.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("有效期止（UTC）"), sig.notAfterUtc);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("有效期止（UTC）"), sig.notAfterUtc);
             if (!sig.digestAlgorithm.isEmpty())
-                insertField(metadata, FieldGroup::Signature, text("摘要算法"), sig.digestAlgorithm);
+                insertField(metadata, FieldGroup::Signature, i18n::tr("摘要算法"), sig.digestAlgorithm);
         } else if (!sig.diagnostic.isEmpty()) {
-            insertField(metadata, FieldGroup::Signature, text("证书解析"), sig.diagnostic);
+            insertField(metadata, FieldGroup::Signature, i18n::tr("证书解析"), sig.diagnostic);
         }
     } else {
-        insertField(metadata, FieldGroup::Signature, text("数字签名"), text("未签名"));
+        insertField(metadata, FieldGroup::Signature, i18n::tr("数字签名"), i18n::tr("未签名"));
     }
     return true;
 }
@@ -339,7 +339,7 @@ struct Translation {
 
 QString versionNumber(DWORD mostSignificant, DWORD leastSignificant)
 {
-    return text("%1.%2.%3.%4")
+    return i18n::tr("%1.%2.%3.%4")
         .arg(HIWORD(mostSignificant))
         .arg(LOWORD(mostSignificant))
         .arg(HIWORD(leastSignificant))
@@ -351,7 +351,7 @@ QString versionString(const QByteArray& buffer,
                       const QString& key)
 {
     for (int i = 0; i < translations.size(); ++i) {
-        const QString query = text("\\StringFileInfo\\%1%2\\%3")
+        const QString query = i18n::tr("\\StringFileInfo\\%1%2\\%3")
             .arg(translations.at(i).language, 4, 16, QLatin1Char('0'))
             .arg(translations.at(i).codePage, 4, 16, QLatin1Char('0'))
             .arg(key);
@@ -382,21 +382,21 @@ bool readVersionResource(const QString& path,
     DWORD ignored = 0;
     const DWORD size = GetFileVersionInfoSizeW(widePath.c_str(), &ignored);
     if (size == 0) {
-        insertField(metadata, FieldGroup::Basic, text("版本资源"), text("无"));
+        insertField(metadata, FieldGroup::Basic, i18n::tr("版本资源"), i18n::tr("无"));
         return true;
     }
     const DWORD maximumVersionBytes = 64u * 1024u * 1024u;
     if (size > maximumVersionBytes) {
-        *error = text("可执行文件版本资源超过 64 MiB 安全上限：") + path;
+        *error = i18n::tr("可执行文件版本资源超过 64 MiB 安全上限：") + path;
         return false;
     }
     QByteArray buffer(static_cast<int>(size), 0);
     if (!GetFileVersionInfoW(widePath.c_str(), 0, size, buffer.data())) {
-        *error = text("无法读取可执行文件版本资源：") + path;
+        *error = i18n::tr("无法读取可执行文件版本资源：") + path;
         return false;
     }
 
-    insertField(metadata, FieldGroup::Basic, text("版本资源"), text("有"));
+    insertField(metadata, FieldGroup::Basic, i18n::tr("版本资源"), i18n::tr("有"));
     LPVOID fixedValue = 0;
     UINT fixedLength = 0;
     if (VerQueryValueW(buffer.data(), L"\\", &fixedValue, &fixedLength)
@@ -404,14 +404,14 @@ bool readVersionResource(const QString& path,
         const VS_FIXEDFILEINFO* fixed = static_cast<const VS_FIXEDFILEINFO*>(fixedValue);
         if (fixed->dwSignature == 0xFEEF04BD) {
             insertField(
-                metadata, FieldGroup::Basic, text("文件版本（固定）"),
+                metadata, FieldGroup::Basic, i18n::tr("文件版本（固定）"),
                 versionNumber(fixed->dwFileVersionMS, fixed->dwFileVersionLS));
             insertField(
-                metadata, FieldGroup::Basic, text("产品版本（固定）"),
+                metadata, FieldGroup::Basic, i18n::tr("产品版本（固定）"),
                 versionNumber(fixed->dwProductVersionMS, fixed->dwProductVersionLS));
-            insertField(metadata, FieldGroup::Basic, text("版本标志"), hexValue(fixed->dwFileFlags, 8));
-            insertField(metadata, FieldGroup::Basic, text("目标操作系统"), hexValue(fixed->dwFileOS, 8));
-            insertField(metadata, FieldGroup::Basic, text("文件类型"), hexValue(fixed->dwFileType, 8));
+            insertField(metadata, FieldGroup::Basic, i18n::tr("版本标志"), hexValue(fixed->dwFileFlags, 8));
+            insertField(metadata, FieldGroup::Basic, i18n::tr("目标操作系统"), hexValue(fixed->dwFileOS, 8));
+            insertField(metadata, FieldGroup::Basic, i18n::tr("文件类型"), hexValue(fixed->dwFileType, 8));
         }
     }
 
@@ -435,25 +435,25 @@ bool readVersionResource(const QString& path,
     }
     QStringList translationNames;
     for (int i = 0; i < translations.size(); ++i) {
-        translationNames.append(text("%1-%2")
+        translationNames.append(i18n::tr("%1-%2")
                                     .arg(translations.at(i).language, 4, 16, QLatin1Char('0'))
                                     .arg(translations.at(i).codePage, 4, 16, QLatin1Char('0'))
                                     .toUpper());
     }
-    insertField(metadata, FieldGroup::Basic, text("版本资源语言-代码页"), translationNames.join(text(", ")));
+    insertField(metadata, FieldGroup::Basic, i18n::tr("版本资源语言-代码页"), translationNames.join(i18n::tr(", ")));
 
     const QMap<QString, QString> stringFields = {
-        {QStringLiteral("Comments"), text("备注")},
-        {QStringLiteral("CompanyName"), text("公司名称")},
-        {QStringLiteral("FileDescription"), text("文件说明")},
-        {QStringLiteral("FileVersion"), text("文件版本（文本）")},
-        {QStringLiteral("InternalName"), text("内部名称")},
-        {QStringLiteral("LegalCopyright"), text("版权")},
-        {QStringLiteral("OriginalFilename"), text("原始文件名")},
-        {QStringLiteral("PrivateBuild"), text("私有构建")},
-        {QStringLiteral("ProductName"), text("产品名称")},
-        {QStringLiteral("ProductVersion"), text("产品版本（文本）")},
-        {QStringLiteral("SpecialBuild"), text("特殊构建")}
+        {QStringLiteral("Comments"), i18n::tr("备注")},
+        {QStringLiteral("CompanyName"), i18n::tr("公司名称")},
+        {QStringLiteral("FileDescription"), i18n::tr("文件说明")},
+        {QStringLiteral("FileVersion"), i18n::tr("文件版本（文本）")},
+        {QStringLiteral("InternalName"), i18n::tr("内部名称")},
+        {QStringLiteral("LegalCopyright"), i18n::tr("版权")},
+        {QStringLiteral("OriginalFilename"), i18n::tr("原始文件名")},
+        {QStringLiteral("PrivateBuild"), i18n::tr("私有构建")},
+        {QStringLiteral("ProductName"), i18n::tr("产品名称")},
+        {QStringLiteral("ProductVersion"), i18n::tr("产品版本（文本）")},
+        {QStringLiteral("SpecialBuild"), i18n::tr("特殊构建")}
     };
     for (QMap<QString, QString>::const_iterator it = stringFields.constBegin();
          it != stringFields.constEnd(); ++it) {
@@ -473,7 +473,7 @@ bool readExecutableMetadata(const QString& path,
 {
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) {
-        *error = text("可执行文件不存在：") + path;
+        *error = i18n::tr("可执行文件不存在：") + path;
         return false;
     }
     metadata->path = info.absoluteFilePath();
@@ -483,7 +483,7 @@ bool readExecutableMetadata(const QString& path,
 #ifdef Q_OS_WIN
     return readVersionResource(path, metadata, error);
 #else
-    *error = text("可执行文件版本资源比较当前仅支持 Windows。\n");
+    *error = i18n::tr("可执行文件版本资源比较当前仅支持 Windows。\n");
     return false;
 #endif
 }

@@ -1,4 +1,8 @@
 #include "htmlreport2.h"
+#include "i18n.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <QTextStream>
 
@@ -64,7 +68,9 @@ QString render(const ReportShell& shell)
     QString html;
     QTextStream s(&html);
 
-    s << QStringLiteral("<!DOCTYPE html><html lang=\"zh-CN\" data-theme=\"light\"><head><meta charset=\"utf-8\">")
+    s << QStringLiteral("<!DOCTYPE html><html lang=\"")
+      << (i18n::isEnglish() ? QStringLiteral("en") : QStringLiteral("zh-CN"))
+      << QStringLiteral("\" data-theme=\"light\"><head><meta charset=\"utf-8\">")
       << QStringLiteral("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
       << QStringLiteral("<title>") << escape(shell.title) << QStringLiteral("</title>");
 
@@ -177,8 +183,8 @@ h2{font-size:15px;margin:20px 0 8px;}
         s << QStringLiteral("<div class=\"subtitle\">") << escape(shell.subtitle) << QStringLiteral("</div>");
     }
     s << QStringLiteral("</div><div class=\"theme-actions\">")
-      << QStringLiteral("<button type=\"button\" class=\"btn\" id=\"copyVisibleBtn\">复制可见结果</button>")
-      << QStringLiteral("<button type=\"button\" class=\"btn\" id=\"themeToggleBtn\">深色模式</button>")
+      << i18n::tr("<button type=\"button\" class=\"btn\" id=\"copyVisibleBtn\">复制可见结果</button>")
+      << i18n::tr("<button type=\"button\" class=\"btn\" id=\"themeToggleBtn\">深色模式</button>")
       << QStringLiteral("</div></div>");
 
     // Metadata grid
@@ -205,7 +211,7 @@ h2{font-size:15px;margin:20px 0 8px;}
     }
 
     // Sticky interactive toolbar
-    s << QStringLiteral("<div class=\"toolbar\" role=\"region\" aria-label=\"报告筛选与导航工具栏\">");
+    s << i18n::tr("<div class=\"toolbar\" role=\"region\" aria-label=\"报告筛选与导航工具栏\">");
     if (!shell.filters.isEmpty()) {
         s << QStringLiteral("<div class=\"filters\">");
         for (const FilterChip& f : shell.filters) {
@@ -217,24 +223,24 @@ h2{font-size:15px;margin:20px 0 8px;}
         s << QStringLiteral("</div>");
     }
     if (shell.hasEqualRows) {
-        s << QStringLiteral("<button type=\"button\" class=\"btn\" id=\"collapseEqBtn\">折叠相同行</button>");
+        s << i18n::tr("<button type=\"button\" class=\"btn\" id=\"collapseEqBtn\">折叠相同行</button>");
     }
     if (!shell.extraToolbarHtml.isEmpty()) {
         s << shell.extraToolbarHtml;
     }
     s << QStringLiteral("<div class=\"search-wrap\">")
-      << QStringLiteral("<input type=\"search\" class=\"search-input\" id=\"searchInput\" placeholder=\"搜索关键字...\" aria-label=\"搜索报告内容\">")
-      << QStringLiteral("<button type=\"button\" class=\"search-clear\" id=\"searchClear\" title=\"清空搜索\">&times;</button>")
+      << i18n::tr("<input type=\"search\" class=\"search-input\" id=\"searchInput\" placeholder=\"搜索关键字...\" aria-label=\"搜索报告内容\">")
+      << i18n::tr("<button type=\"button\" class=\"search-clear\" id=\"searchClear\" title=\"清空搜索\">&times;</button>")
       << QStringLiteral("</div>")
       << QStringLiteral("<span class=\"vis-count\" id=\"visCount\"></span>")
       << QStringLiteral("<div class=\"jump-group\">")
-      << QStringLiteral("<button type=\"button\" class=\"btn\" id=\"prevDiffBtn\" title=\"上一处差异 (F7 / Alt+↑)\">上一处</button>")
+      << i18n::tr("<button type=\"button\" class=\"btn\" id=\"prevDiffBtn\" title=\"上一处差异 (F7 / Alt+↑)\">上一处</button>")
       << QStringLiteral("<span class=\"jump-counter\" id=\"jumpCounter\">0 / 0</span>")
-      << QStringLiteral("<button type=\"button\" class=\"btn\" id=\"nextDiffBtn\" title=\"下一处差异 (F8 / Alt+↓)\">下一处</button>")
+      << i18n::tr("<button type=\"button\" class=\"btn\" id=\"nextDiffBtn\" title=\"下一处差异 (F8 / Alt+↓)\">下一处</button>")
       << QStringLiteral("</div></div>");
 
     // Diff jump mini-map bar
-    s << QStringLiteral("<div class=\"minimap\" id=\"diffMinimap\" aria-label=\"差异位置跳转条\"></div>");
+    s << i18n::tr("<div class=\"minimap\" id=\"diffMinimap\" aria-label=\"差异位置跳转条\"></div>");
 
     // Main report content
     s << shell.bodyHtml;
@@ -244,10 +250,26 @@ h2{font-size:15px;margin:20px 0 8px;}
     }
     s << QStringLiteral("<div class=\"toast\" id=\"toast\" role=\"status\" aria-live=\"polite\"></div>");
 
+    const QJsonObject jsI18n{
+        {QStringLiteral("copyFailed"), i18n::tr("复制失败，请手动选择")},
+        {QStringLiteral("lightMode"), i18n::tr("浅色模式")},
+        {QStringLiteral("darkMode"), i18n::tr("深色模式")},
+        {QStringLiteral("jumpToDiffPrefix"), i18n::tr("跳转到第 ")},
+        {QStringLiteral("jumpToDiffSuffix"), i18n::tr(" 处差异")},
+        {QStringLiteral("showingPrefix"), i18n::tr("显示 ")},
+        {QStringLiteral("showingSuffix"), i18n::tr(" 行")},
+        {QStringLiteral("expandEqual"), i18n::tr("展开相同行")},
+        {QStringLiteral("collapseEqual"), i18n::tr("折叠相同行")},
+        {QStringLiteral("copiedRow"), i18n::tr("已复制当前行")},
+        {QStringLiteral("copiedPrefix"), i18n::tr("已复制 ")},
+        {QStringLiteral("copiedSuffix"), i18n::tr(" 行")}
+    };
+    const QString jsI18nLiteral = QString::fromUtf8(
+        QJsonDocument(jsI18n).toJson(QJsonDocument::Compact));
+
     // Offline zero-dependency JS engine
-    s << QStringLiteral(R"JS(<script>
-(function(){
-  const root = document.documentElement;
+    s << QStringLiteral("<script>\n(function(){\n  const I18N = ") << jsI18nLiteral << QStringLiteral(";\n");
+    s << QStringLiteral(R"JS(  const root = document.documentElement;
   const themeBtn = document.getElementById('themeToggleBtn');
   const collapseBtn = document.getElementById('collapseEqBtn');
   const searchInput = document.getElementById('searchInput');
@@ -294,13 +316,13 @@ h2{font-size:15px;margin:20px 0 8px;}
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); showToast(label); } catch (e) { showToast('复制失败，请手动选择'); }
+    try { document.execCommand('copy'); showToast(label); } catch (e) { showToast(I18N.copyFailed); }
     document.body.removeChild(ta);
   }
 
   function applyTheme(t){
     root.setAttribute('data-theme', t);
-    if (themeBtn) themeBtn.textContent = t === 'dark' ? '浅色模式' : '深色模式';
+    if (themeBtn) themeBtn.textContent = t === 'dark' ? I18N.lightMode : I18N.darkMode;
     try { localStorage.setItem('compare-report-theme', t); } catch (e) {}
   }
 
@@ -346,7 +368,7 @@ h2{font-size:15px;margin:20px 0 8px;}
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'm-' + k;
-      btn.title = '跳转到第 ' + (i + 1) + ' 处差异';
+      btn.title = I18N.jumpToDiffPrefix + (i + 1) + I18N.jumpToDiffSuffix;
       const targetPos = i;
       btn.addEventListener('click', () => jumpToPos(targetPos));
       minimap.appendChild(btn);
@@ -387,7 +409,7 @@ h2{font-size:15px;margin:20px 0 8px;}
         if (k !== 'eq') diffIndices.push(idx);
       }
     });
-    if (visCount) visCount.textContent = '显示 ' + visible + ' / ' + rows.length + ' 行';
+    if (visCount) visCount.textContent = I18N.showingPrefix + visible + ' / ' + rows.length + I18N.showingSuffix;
     if (currentDiffPos >= diffIndices.length) currentDiffPos = -1;
     rebuildMinimap();
     updateJumpCounter();
@@ -406,7 +428,7 @@ h2{font-size:15px;margin:20px 0 8px;}
     collapseBtn.addEventListener('click', () => {
       collapseEqual = !collapseEqual;
       collapseBtn.classList.toggle('active', collapseEqual);
-      collapseBtn.textContent = collapseEqual ? '展开相同行' : '折叠相同行';
+      collapseBtn.textContent = collapseEqual ? I18N.expandEqual : I18N.collapseEqual;
       refresh();
     });
   }
@@ -451,7 +473,7 @@ h2{font-size:15px;margin:20px 0 8px;}
       const cells = Array.from(tr.querySelectorAll('td'))
         .filter(td => !td.classList.contains('copy-col'))
         .map(td => (td.textContent || '').replace(/\s+/g, ' ').trim());
-      copyText(cells.join('\t'), '已复制当前行');
+      copyText(cells.join('\t'), I18N.copiedRow);
     });
   });
 
@@ -462,7 +484,7 @@ h2{font-size:15px;margin:20px 0 8px;}
         .filter(td => !td.classList.contains('copy-col'))
         .map(td => (td.textContent || '').replace(/\r?\n/g, ' ').trim())
         .join('\t'));
-      copyText(lines.join('\n'), '已复制 ' + visibleRows.length + ' 行');
+      copyText(lines.join('\n'), I18N.copiedPrefix + visibleRows.length + I18N.copiedSuffix);
     });
   }
 

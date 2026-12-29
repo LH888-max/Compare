@@ -94,7 +94,7 @@ QString HomePageWidget::workflowIds() const
 }
 QString HomePageWidget::versionText() const
 {
-    return QStringLiteral(BINARY_FILE_COMPARER_VERSION) + QString::fromUtf8(" · 会话主页");
+    return QStringLiteral(BINARY_FILE_COMPARER_VERSION) + i18n::tr(" · 会话主页");
 }
 int HomePageWidget::savedSessionCount() const
 {
@@ -240,7 +240,7 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
     if (!pinned.isEmpty()) {
         HomeSessionTreeRow sec;
         sec.kind = QStringLiteral("section");
-        sec.label = QString::fromUtf8("已置顶");
+        sec.label = i18n::tr("已置顶");
         sec.count = pinned.size();
         sec.path = QStringLiteral("__pinned__");
         savedTreeRows_.append(sec);

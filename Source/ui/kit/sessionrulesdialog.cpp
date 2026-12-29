@@ -2,6 +2,7 @@
 #include "apptheme.h"
 #include "iworkflowpage.h"
 #include "sessiondefaults.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -23,10 +24,10 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     : QDialog(parent),
       tabBar_(new QTabBar(this)),
       stack_(new QStackedWidget(this)),
-      resetButton_(new QPushButton(QString::fromUtf8("恢复默认"), this)),
+      resetButton_(new QPushButton(i18n::tr("恢复默认"), this)),
       applyScopeCombo_(new QComboBox(this)),
-      cancelButton_(new QPushButton(QString::fromUtf8("取消"), this)),
-      okButton_(new QPushButton(QString::fromUtf8("确定"), this))
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      okButton_(new QPushButton(i18n::tr("确定"), this))
 {
     setObjectName(QStringLiteral("sessionRulesDialog"));
     setWindowTitle(title);
@@ -62,12 +63,12 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     footer->setSpacing(8);
     resetButton_->setObjectName(QStringLiteral("sessionRulesResetButton"));
     applyScopeCombo_->setObjectName(QStringLiteral("sessionRulesApplyScope"));
-    applyScopeCombo_->addItem(QString::fromUtf8("仅用于当前视图"),
+    applyScopeCombo_->addItem(i18n::tr("仅用于当前视图"),
                               static_cast<int>(ApplyScope::CurrentViewOnly));
-    applyScopeCombo_->addItem(QString::fromUtf8("同时设为以后默认"),
+    applyScopeCombo_->addItem(i18n::tr("同时设为以后默认"),
                               static_cast<int>(ApplyScope::AlsoUpdateDefault));
     applyScopeCombo_->setToolTip(
-        QString::fromUtf8("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
+        i18n::tr("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
     cancelButton_->setObjectName(QStringLiteral("sessionRulesCancelButton"));
     okButton_->setObjectName(QStringLiteral("sessionRulesOkButton"));
     okButton_->setProperty("dialogPrimaryAction", true);

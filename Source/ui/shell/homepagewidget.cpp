@@ -6,6 +6,7 @@
 #include "homedropzone.h"
 #include "homesessiondetailcard.h"
 #include "smoothscroll.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -39,18 +40,18 @@ struct WorkflowCardInfo {
 };
 
 const WorkflowCardInfo kWorkflows[] = {
-    {"binary", "binary", "二进制比较", "64 位流式 Hex 编辑"},
-    {"folder", "foldercompare", "文件夹比较", "目录对比、过滤与快照"},
-    {"foldersync", "sync", "文件夹同步", "双向/镜像同步预览、冲突裁决与覆盖前备份"},
-    {"text", "text", "文本比较", "行词差异与语法高亮"},
-    {"merge", "merge", "三方文本合并", "基于基准文件解决左右冲突并输出"},
-    {"foldermerge", "foldermerge", "三方文件夹合并", "分析三方目录差异并安全输出"},
-    {"image", "image", "图像比较", "并排热力图、卷帘滑块与洋葱皮"},
-    {"archive", "archive", "压缩包比较", "比对 ZIP/TAR/GZ/7z/RAR 条目下钻，支持 ZIP/TAR 写入同步"},
-    {"table", "table", "表格比较", "CSV / XLSX / XLS / ODS / SQLite 比对"},
-    {"executable", "executable", "EXE / DLL 信息", "比对 PE 架构与版本资源元数据"},
-    {"media", "media", "媒体标签", "比对音视频编码参数与元数据标签"},
-    {"registry", "registry", "注册表比较", "比对 .reg 文件与本机注册表只读快照"}
+    {"binary", "binary", i18n::trNoop("二进制比较"), i18n::trNoop("64 位流式 Hex 编辑")},
+    {"folder", "foldercompare", i18n::trNoop("文件夹比较"), i18n::trNoop("目录对比、过滤与快照")},
+    {"foldersync", "sync", i18n::trNoop("文件夹同步"), i18n::trNoop("双向/镜像同步预览、冲突裁决与覆盖前备份")},
+    {"text", "text", i18n::trNoop("文本比较"), i18n::trNoop("行词差异与语法高亮")},
+    {"merge", "merge", i18n::trNoop("三方文本合并"), i18n::trNoop("基于基准文件解决左右冲突并输出")},
+    {"foldermerge", "foldermerge", i18n::trNoop("三方文件夹合并"), i18n::trNoop("分析三方目录差异并安全输出")},
+    {"image", "image", i18n::trNoop("图像比较"), i18n::trNoop("并排热力图、卷帘滑块与洋葱皮")},
+    {"archive", "archive", i18n::trNoop("压缩包比较"), i18n::trNoop("比对 ZIP/TAR/GZ/7z/RAR 条目下钻，支持 ZIP/TAR 写入同步")},
+    {"table", "table", i18n::trNoop("表格比较"), i18n::trNoop("CSV / XLSX / XLS / ODS / SQLite 比对")},
+    {"executable", "executable", i18n::trNoop("EXE / DLL 信息"), i18n::trNoop("比对 PE 架构与版本资源元数据")},
+    {"media", "media", i18n::trNoop("媒体标签"), i18n::trNoop("比对音视频编码参数与元数据标签")},
+    {"registry", "registry", i18n::trNoop("注册表比较"), i18n::trNoop("比对 .reg 文件与本机注册表只读快照")}
 };
 
 class PrimaryWorkflowCard final : public QAbstractButton {
@@ -59,8 +60,8 @@ public:
         : QAbstractButton(parent),
           workflowId_(QString::fromLatin1(info.id)),
           iconName_(QString::fromLatin1(info.icon)),
-          title_(QString::fromUtf8(info.title)),
-          desc_(QString::fromUtf8(info.description))
+          title_(i18n::tr(info.title)),
+          desc_(i18n::tr(info.description))
     {
         setObjectName(QStringLiteral("homePrimaryAction_") + workflowId_);
         setFixedHeight(114);
@@ -68,7 +69,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(QString::fromUtf8("打开") + title_);
+        setAccessibleName(i18n::tr("打开") + title_);
         setProperty("bfcThemeAware", true);
     }
 
@@ -158,7 +159,7 @@ public:
         : QAbstractButton(parent),
           workflowId_(QString::fromLatin1(info.id)),
           iconName_(QString::fromLatin1(info.icon)),
-          title_(QString::fromUtf8(info.title))
+          title_(i18n::tr(info.title))
     {
         setObjectName(QStringLiteral("workflowCard_") + workflowId_);
         setFixedHeight(42);
@@ -166,8 +167,8 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(QString::fromUtf8("新建") + title_ + QString::fromUtf8("会话"));
-        setToolTip(QString::fromUtf8(info.description));
+        setAccessibleName(i18n::tr("新建") + title_ + i18n::tr("会话"));
+        setToolTip(i18n::tr(info.description));
         setProperty("bfcThemeAware", true);
     }
 
@@ -303,7 +304,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     canvasHBox->addStretch(1);
 
     centeredCol_ = new QWidget(canvasHost);
-    centeredCol_->setMaximumWidth(980);
+    centeredCol_->setMaximumWidth(1040);
     centeredCol_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto* col = new QVBoxLayout(centeredCol_);
     col->setContentsMargins(0, 0, 0, 0);
@@ -331,7 +332,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     auto* titleTop = new QHBoxLayout();
     titleTop->setContentsMargins(0, 0, 0, 0);
     titleTop->setSpacing(8);
-    auto* heroTitle = new QLabel(QString::fromUtf8("开始新的比较"), centeredCol_);
+    auto* heroTitle = new QLabel(i18n::tr("开始新的比较"), centeredCol_);
     heroTitle->setProperty("homeHeroTitle", true);
     titleTop->addWidget(heroTitle);
     auto* verPill = new QLabel(QStringLiteral(BINARY_FILE_COMPARER_VERSION), centeredCol_);
@@ -341,19 +342,21 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     titleCol->addLayout(titleTop);
 
     auto* heroSub = new QLabel(
-        QString::fromUtf8("选择比较类型、拖入文件，或从左侧继续最近会话"), centeredCol_);
+        i18n::tr("选择比较类型、拖入文件，或从左侧继续最近会话"), centeredCol_);
     heroSub->setProperty("mutedHint", true);
+    heroSub->setWordWrap(true);
     titleCol->addWidget(heroSub);
     headerRow->addLayout(titleCol, 1);
 
-    clipboardBtn_ = new QPushButton(QString::fromUtf8("剪贴板比较"), centeredCol_);
+    clipboardBtn_ = new QPushButton(i18n::tr("剪贴板比较"), centeredCol_);
     clipboardBtn_->setObjectName(QStringLiteral("homeClipboardCompareButton"));
     clipboardBtn_->setProperty("homeClipAction", true);
     clipboardBtn_->setMinimumHeight(32);
+    clipboardBtn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     clipboardBtn_->setIconSize(QSize(14, 14));
     clipboardBtn_->setFocusPolicy(Qt::StrongFocus);
-    clipboardBtn_->setAccessibleName(QString::fromUtf8("剪贴板比较"));
-    clipboardBtn_->setToolTip(QString::fromUtf8("新建剪贴板文本比较，粘贴两段文本即时对比 (Ctrl+Shift+C)"));
+    clipboardBtn_->setAccessibleName(i18n::tr("剪贴板比较"));
+    clipboardBtn_->setToolTip(i18n::tr("新建剪贴板文本比较，粘贴两段文本即时对比 (Ctrl+Shift+C)"));
     connect(clipboardBtn_, &QPushButton::clicked, this, [this]() {
         activateWorkflow(QStringLiteral("clipboard"));
     });
@@ -362,6 +365,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     auto* switcherFrame = new QFrame(centeredCol_);
     switcherFrame->setObjectName(QStringLiteral("themeModeSwitcher"));
     switcherFrame->setProperty("homeThemeSwitcher", true);
+    switcherFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     auto* swRow = new QHBoxLayout(switcherFrame);
     swRow->setContentsMargins(3, 3, 3, 3);
     swRow->setSpacing(2);
@@ -373,6 +377,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
         btn->setProperty("homeThemeSegment", true);
         btn->setCheckable(true);
         btn->setMinimumHeight(26);
+        btn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         btn->setIconSize(QSize(12, 12));
         btn->setFocusPolicy(Qt::TabFocus);
         btn->setAccessibleName(tip);
@@ -383,12 +388,12 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
         swRow->addWidget(btn);
         return btn;
     };
-    themeSystemBtn_ = makeThemeBtn(QStringLiteral("system"), QString::fromUtf8("系统"),
-                                   QString::fromUtf8("跟随 Windows 系统浅/深主题"));
-    themeLightBtn_ = makeThemeBtn(QStringLiteral("light"), QString::fromUtf8("浅色"),
-                                  QString::fromUtf8("切换到现代浅色主题"));
-    themeDarkBtn_ = makeThemeBtn(QStringLiteral("dark"), QString::fromUtf8("深色"),
-                                 QString::fromUtf8("切换到现代深色主题"));
+    themeSystemBtn_ = makeThemeBtn(QStringLiteral("system"), i18n::tr("系统"),
+                                   i18n::tr("跟随 Windows 系统浅/深主题"));
+    themeLightBtn_ = makeThemeBtn(QStringLiteral("light"), i18n::tr("浅色"),
+                                  i18n::tr("切换到现代浅色主题"));
+    themeDarkBtn_ = makeThemeBtn(QStringLiteral("dark"), i18n::tr("深色"),
+                                 i18n::tr("切换到现代深色主题"));
     headerRow->addWidget(switcherFrame, 0, Qt::AlignVCenter);
     col->addLayout(headerRow);
 
@@ -406,7 +411,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     auto* primarySection = new QVBoxLayout();
     primarySection->setContentsMargins(0, 0, 0, 0);
     primarySection->setSpacing(10);
-    auto* primaryTitle = new QLabel(QString::fromUtf8("常用比较"), centeredCol_);
+    auto* primaryTitle = new QLabel(i18n::tr("常用比较"), centeredCol_);
     primaryTitle->setProperty("homeSectionTitle", true);
     primarySection->addWidget(primaryTitle);
 
@@ -430,7 +435,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     auto* secSection = new QVBoxLayout();
     secSection->setContentsMargins(0, 0, 0, 0);
     secSection->setSpacing(8);
-    auto* secTitle = new QLabel(QString::fromUtf8("更多比较与合并工具"), centeredCol_);
+    auto* secTitle = new QLabel(i18n::tr("更多比较与合并工具"), centeredCol_);
     secTitle->setProperty("homeSectionTitle", true);
     secSection->addWidget(secTitle);
 

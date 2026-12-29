@@ -12,10 +12,6 @@
 
 namespace tableui {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString rowText(quint64 row);
 QString excelColumnName(int zeroBasedColumn);

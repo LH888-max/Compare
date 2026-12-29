@@ -2,6 +2,7 @@
 #include "atomicdocumentwriter.h"
 
 #include "compareworkspace.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -52,7 +53,7 @@ bool loadWorkflowSession(const QString& path,
 {
     if (!session) {
         if (error) {
-            *error = QString::fromUtf8("工作流会话输出参数无效。");
+            *error = i18n::tr("工作流会话输出参数无效。");
         }
         return false;
     }
@@ -61,7 +62,7 @@ bool loadWorkflowSession(const QString& path,
     if (!info.exists() || !info.isFile() || info.size() < 0
         || info.size() > kWorkflowBytes) {
         if (error) {
-            *error = QString::fromUtf8("工作流会话文件不存在或超过 2 MiB 安全上限。");
+            *error = i18n::tr("工作流会话文件不存在或超过 2 MiB 安全上限。");
         }
         return false;
     }
@@ -70,7 +71,7 @@ bool loadWorkflowSession(const QString& path,
     QString readErr;
     if (!atomicwriter::readBoundedFile(path, kWorkflowBytes, &raw, &readErr)) {
         if (error) {
-            *error = QString::fromUtf8("无法读取工作流会话文件：") + readErr;
+            *error = i18n::tr("无法读取工作流会话文件：") + readErr;
         }
         return false;
     }
@@ -79,7 +80,7 @@ bool loadWorkflowSession(const QString& path,
     const QJsonDocument document = QJsonDocument::fromJson(raw, &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
         if (error) {
-            *error = QString::fromUtf8("工作流会话文件不是有效 JSON：")
+            *error = i18n::tr("工作流会话文件不是有效 JSON：")
                 + parseError.errorString();
         }
         return false;
@@ -91,7 +92,7 @@ bool loadWorkflowSession(const QString& path,
         || root.value(QStringLiteral("version")).toInt(-1)
             != kWorkflowSessionVersion) {
         if (error) {
-            *error = QString::fromUtf8("不支持的工作流会话格式或版本。");
+            *error = i18n::tr("不支持的工作流会话格式或版本。");
         }
         return false;
     }
@@ -101,7 +102,7 @@ bool loadWorkflowSession(const QString& path,
         || !root.value(QStringLiteral("state")).isObject()
         || !root.value(QStringLiteral("locked")).isBool()) {
         if (error) {
-            *error = QString::fromUtf8("工作流会话字段缺失或类型无效。");
+            *error = i18n::tr("工作流会话字段缺失或类型无效。");
         }
         return false;
     }

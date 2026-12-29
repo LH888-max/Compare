@@ -1,15 +1,12 @@
 #include "semanticdiffmodel.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QBrush>
 #include <QColor>
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 bool matchesFilter(const semantic::DiffNode& node, int filterMode)
 {
@@ -164,11 +161,11 @@ QVariant SemanticDiffModel::headerData(int section, Qt::Orientation orientation,
 {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return QVariant();
     switch (section) {
-    case 0: return zh("节点");
-    case 1: return zh("状态");
-    case 2: return zh("左侧值");
-    case 3: return zh("右侧值");
-    case 4: return zh("类型");
+    case 0: return i18n::tr("节点");
+    case 1: return i18n::tr("状态");
+    case 2: return i18n::tr("左侧值");
+    case 3: return i18n::tr("右侧值");
+    case 4: return i18n::tr("类型");
     default: return QVariant();
     }
 }

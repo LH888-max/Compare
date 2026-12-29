@@ -5,6 +5,7 @@
 #include "commandline.h"
 #include "crashdump.h"
 #include "explorerintegration.h"
+#include "i18n.h"
 #include "preferencesbus.h"
 #include "settingsstore.h"
 #include "singleinstanceipc.h"
@@ -119,6 +120,38 @@ QStringList filterInternalFlags(const QStringList& args)
     return out;
 }
 
+void installAppTranslators(QCoreApplication& app,
+                           QTranslator& appTranslator,
+                           QTranslator& qtTranslator,
+                           QTranslator& qtBaseTranslator,
+                           bool installQtSystemTranslators)
+{
+    const QString effectiveLang = i18n::effectiveStartupLanguage(settingsstore::readLanguage());
+    i18n::setActiveLanguage(effectiveLang);
+    if (effectiveLang == QLatin1String(i18n::kEnglishLanguage)) {
+        i18n::ensureResourcesInitialized();
+        if (appTranslator.load(QStringLiteral(":/i18n/compare_en_US.qm"))) {
+            app.installTranslator(&appTranslator);
+        }
+        return;
+    }
+    if (!installQtSystemTranslators) {
+        return;
+    }
+    const QStringList transDirs = {
+        QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
+        QLibraryInfo::path(QLibraryInfo::TranslationsPath)
+    };
+    for (const QString& dir : transDirs) {
+        if (qtTranslator.isEmpty() && qtTranslator.load(QStringLiteral("qt_zh_CN"), dir)) {
+            app.installTranslator(&qtTranslator);
+        }
+        if (qtBaseTranslator.isEmpty() && qtBaseTranslator.load(QStringLiteral("qtbase_zh_CN"), dir)) {
+            app.installTranslator(&qtBaseTranslator);
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -129,6 +162,10 @@ int main(int argc, char* argv[])
         QCoreApplication::setOrganizationName(QString::fromLatin1(appidentity::kOrganization));
         QCoreApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
         QCoreApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+        QTranslator cliAppTranslator;
+        QTranslator cliQtTranslator;
+        QTranslator cliQtBaseTranslator;
+        installAppTranslators(app, cliAppTranslator, cliQtTranslator, cliQtBaseTranslator, false);
         settingsstore::installExternalConverterBackend();
         QTextStream output(stdout, QIODevice::WriteOnly);
         QTextStream errorOutput(stderr, QIODevice::WriteOnly);
@@ -146,6 +183,11 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
     QApplication::setApplicationDisplayName(QString::fromLatin1(appidentity::kDisplayName));
     QApplication::setApplicationVersion(QString::fromLatin1(BINARY_FILE_COMPARER_VERSION));
+
+    QTranslator appTranslator;
+    QTranslator qtTranslator;
+    QTranslator qtBaseTranslator;
+    installAppTranslators(app, appTranslator, qtTranslator, qtBaseTranslator, true);
     settingsstore::installExternalConverterBackend();
 
 #ifdef Q_OS_WIN
@@ -166,7 +208,7 @@ int main(int argc, char* argv[])
         }
         if (explorerResult.outcome == explorerintegration::Outcome::Error) {
             QMessageBox::critical(nullptr,
-                                  QStringLiteral("资源管理器命令错误"),
+                                  i18n::tr("资源管理器命令错误"),
                                   explorerResult.error);
             return 2;
         }
@@ -206,8 +248,6 @@ int main(int argc, char* argv[])
     app.setWindowIcon(QIcon(QStringLiteral(":/app/app_icon.ico")));
     const auto tThemeReady = StartupProfiler::Clock::now();
 
-    QTranslator qtTranslator;
-    QTranslator qtBaseTranslator;
     CompareWindow window;
     const auto tWindowCtor = StartupProfiler::Clock::now();
 
@@ -298,19 +338,7 @@ int main(int argc, char* argv[])
         }
     });
 
-    startupProfiler.attachToWindow(&window, [&app, &window, &qtTranslator, &qtBaseTranslator, harnessMode, scheduleHarnessReady]() {
-        const QStringList transDirs = {
-            QCoreApplication::applicationDirPath() + QStringLiteral("/translations"),
-            QLibraryInfo::path(QLibraryInfo::TranslationsPath)
-        };
-        for (const QString& dir : transDirs) {
-            if (qtTranslator.isEmpty() && qtTranslator.load(QStringLiteral("qt_zh_CN"), dir)) {
-                app.installTranslator(&qtTranslator);
-            }
-            if (qtBaseTranslator.isEmpty() && qtBaseTranslator.load(QStringLiteral("qtbase_zh_CN"), dir)) {
-                app.installTranslator(&qtBaseTranslator);
-            }
-        }
+    startupProfiler.attachToWindow(&window, [&window, harnessMode, scheduleHarnessReady]() {
         window.runPostFirstFrameInit();
         if (harnessMode) {
             scheduleHarnessReady(QStringLiteral("0"));

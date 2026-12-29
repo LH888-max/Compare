@@ -1,6 +1,7 @@
 #include "externalconverter.h"
 #include "atomicdocumentwriter.h"
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -25,10 +26,6 @@ constexpr qint64 kMaxOutputBytes = 16ll * 1024ll * 1024ll;
 constexpr int kMinTimeoutMs = 1000;
 constexpr int kMaxTimeoutMs = 120000;
 
-QString trUtf8(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QString generateRuleId()
 {
@@ -298,18 +295,18 @@ bool runRule(const Rule& rule,
              const std::function<bool()>& shouldCancel)
 {
     if (!textOut) {
-        if (error) *error = trUtf8("外部转换器输出目标为空。");
+        if (error) *error = i18n::tr("外部转换器输出目标为空。");
         return false;
     }
     textOut->clear();
     const QFileInfo fi(filePath);
     if (!fi.exists() || !fi.isFile()) {
-        if (error) *error = trUtf8("待转换文件不存在：%1").arg(filePath);
+        if (error) *error = i18n::tr("待转换文件不存在：%1").arg(filePath);
         return false;
     }
     const QString cmdLine = rule.command.trimmed();
     if (cmdLine.isEmpty()) {
-        if (error) *error = trUtf8("外部转换器命令为空。");
+        if (error) *error = i18n::tr("外部转换器命令为空。");
         return false;
     }
 
@@ -322,7 +319,7 @@ bool runRule(const Rule& rule,
     if (usesTargetFile) {
         tempDir.emplace();
         if (!tempDir->isValid()) {
-            if (error) *error = trUtf8("无法创建临时目录用于外部转换器输出。");
+            if (error) *error = i18n::tr("无法创建临时目录用于外部转换器输出。");
             return false;
         }
         targetPath = tempDir->filePath(QStringLiteral("converted_output.txt"));
@@ -330,7 +327,7 @@ bool runRule(const Rule& rule,
 
     QStringList tokens = splitCommandArguments(cmdLine);
     if (tokens.isEmpty()) {
-        if (error) *error = trUtf8("无法解析外部转换器命令行。");
+        if (error) *error = i18n::tr("无法解析外部转换器命令行。");
         return false;
     }
 
@@ -347,7 +344,7 @@ bool runRule(const Rule& rule,
         }
         if (hasInjectedPlaceholder) {
             if (error) {
-                *error = trUtf8("为防止特殊文件名触发命令注入，调用命令行解释器（%1）时禁止直接拼接 %s 或 %t；"
+                *error = i18n::tr("为防止特殊文件名触发命令注入，调用命令行解释器（%1）时禁止直接拼接 %s 或 %t；"
                                 "请改用环境变量 $env:COMPARE_INPUT_FILE 与 $env:COMPARE_OUTPUT_FILE。")
                              .arg(program);
             }
@@ -357,7 +354,7 @@ bool runRule(const Rule& rule,
             && (cmdLine.contains(QStringLiteral("%COMPARE_INPUT_FILE%"), Qt::CaseInsensitive)
                 || cmdLine.contains(QStringLiteral("%COMPARE_OUTPUT_FILE%"), Qt::CaseInsensitive))) {
             if (error) {
-                *error = trUtf8("cmd 批处理对 %COMPARE_INPUT_FILE% / %COMPARE_OUTPUT_FILE% 的展开存在命令注入风险，"
+                *error = i18n::tr("cmd 批处理对 %COMPARE_INPUT_FILE% / %COMPARE_OUTPUT_FILE% 的展开存在命令注入风险，"
                                 "请改用 PowerShell（$env:COMPARE_INPUT_FILE）或直接调用目标可执行程序。");
             }
             return false;
@@ -407,7 +404,7 @@ bool runRule(const Rule& rule,
     proc.start(QIODevice::ReadOnly);
     if (!proc.waitForStarted(3000)) {
         if (error) {
-            *error = trUtf8("无法启动外部转换器“%1”（程序：%2）：%3")
+            *error = i18n::tr("无法启动外部转换器“%1”（程序：%2）：%3")
                          .arg(rule.name.isEmpty() ? program : rule.name, program, proc.errorString());
         }
         return false;
@@ -424,14 +421,14 @@ bool runRule(const Rule& rule,
         if (shouldCancel && shouldCancel()) {
             proc.kill();
             proc.waitForFinished(1000);
-            if (error) *error = trUtf8("外部转换已取消。");
+            if (error) *error = i18n::tr("外部转换已取消。");
             return false;
         }
         if (timer.elapsed() > timeoutMs) {
             proc.kill();
             proc.waitForFinished(1000);
             if (error) {
-                *error = trUtf8("外部转换器“%1”执行超时（超过 %2 秒）。")
+                *error = i18n::tr("外部转换器“%1”执行超时（超过 %2 秒）。")
                              .arg(rule.name.isEmpty() ? program : rule.name)
                              .arg(timeoutMs / 1000);
             }
@@ -467,7 +464,7 @@ bool runRule(const Rule& rule,
 
     if (overflow) {
         if (error) {
-            *error = trUtf8("外部转换器输出超过 16 MiB 上限，已中止。");
+            *error = i18n::tr("外部转换器输出超过 16 MiB 上限，已中止。");
         }
         return false;
     }
@@ -475,10 +472,10 @@ bool runRule(const Rule& rule,
         const QString errPreview = QString::fromLocal8Bit(stderrBuf).trimmed().left(240);
         if (error) {
             *error = errPreview.isEmpty()
-                ? trUtf8("外部转换器“%1”执行失败（退出码 %2）。")
+                ? i18n::tr("外部转换器“%1”执行失败（退出码 %2）。")
                       .arg(rule.name.isEmpty() ? program : rule.name)
                       .arg(proc.exitCode())
-                : trUtf8("外部转换器“%1”执行失败（退出码 %2）：%3")
+                : i18n::tr("外部转换器“%1”执行失败（退出码 %2）：%3")
                       .arg(rule.name.isEmpty() ? program : rule.name)
                       .arg(proc.exitCode())
                       .arg(errPreview);
@@ -491,13 +488,13 @@ bool runRule(const Rule& rule,
         const QFileInfo outInfo(targetPath);
         if (!outInfo.exists() || !outInfo.isFile()) {
             if (error) {
-                *error = trUtf8("外部转换器未生成目标输出文件。");
+                *error = i18n::tr("外部转换器未生成目标输出文件。");
             }
             return false;
         }
         if (outInfo.size() > kMaxOutputBytes) {
             if (error) {
-                *error = trUtf8("外部转换器生成的输出文件超过 16 MiB 上限。");
+                *error = i18n::tr("外部转换器生成的输出文件超过 16 MiB 上限。");
             }
             return false;
         }
@@ -521,7 +518,7 @@ bool convertToText(const QString& filePath,
 {
     const auto matched = matchRule(filePath);
     if (!matched.has_value()) {
-        if (error) *error = trUtf8("未找到匹配该文件的外部转换器规则：%1").arg(filePath);
+        if (error) *error = i18n::tr("未找到匹配该文件的外部转换器规则：%1").arg(filePath);
         return false;
     }
     return runRule(*matched, filePath, textOut, error, shouldCancel);
@@ -530,11 +527,11 @@ bool convertToText(const QString& filePath,
 QVector<Rule> samplePresets()
 {
     return {
-        {QStringLiteral("preset-jq"), trUtf8("JSON 键排序格式化 (jq)"),
+        {QStringLiteral("preset-jq"), i18n::tr("JSON 键排序格式化 (jq)"),
          {QStringLiteral("*.json")}, QStringLiteral("jq -S . \"%s\""), 15000, true},
-        {QStringLiteral("preset-python-pretty"), trUtf8("Python JSON 规范化"),
+        {QStringLiteral("preset-python-pretty"), i18n::tr("Python JSON 规范化"),
          {QStringLiteral("*.json")}, QStringLiteral("python -m json.tool --sort-keys \"%s\""), 15000, true},
-        {QStringLiteral("preset-powershell-sort"), trUtf8("按行排序输出 (PowerShell)"),
+        {QStringLiteral("preset-powershell-sort"), i18n::tr("按行排序输出 (PowerShell)"),
          {QStringLiteral("*.sorted.txt")},
          QStringLiteral("powershell -NoProfile -Command \"Get-Content -LiteralPath $env:COMPARE_INPUT_FILE | Sort-Object\""),
          15000, true}

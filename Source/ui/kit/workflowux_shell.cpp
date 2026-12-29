@@ -1,6 +1,7 @@
 #include "workflowux.h"
 #include "apptheme.h"
 #include "pathhistory.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -35,14 +36,6 @@
 #include <QWheelEvent>
 #include <QWidget>
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 namespace workflowux {
 
@@ -133,23 +126,23 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
         return menu;
     };
 
-    QMenu* session = addMenu(text("会话(&S)"), QStringLiteral("sessionMenu"), commands.session);
+    QMenu* session = addMenu(i18n::tr("会话(&S)"), QStringLiteral("sessionMenu"), commands.session);
     if (!appMenus.session.isEmpty()) {
         QAction* first = session->actions().value(0);
         session->insertActions(first, appMenus.session);
         if (first) session->insertSeparator(first);
         session->menuAction()->setEnabled(true);
     }
-    addMenu(text("文件(&F)"), QStringLiteral("fileMenu"), commands.file);
-    addMenu(text("编辑(&E)"), QStringLiteral("editMenu"), commands.edit);
-    addMenu(text("搜索(&R)"), QStringLiteral("searchMenu"), commands.search);
-    addMenu(text("视图(&V)"), QStringLiteral("viewMenu"), commands.view);
-    QMenu* tools = addMenu(text("工具(&T)"), QStringLiteral("toolsMenu"), commands.tools);
+    addMenu(i18n::tr("文件(&F)"), QStringLiteral("fileMenu"), commands.file);
+    addMenu(i18n::tr("编辑(&E)"), QStringLiteral("editMenu"), commands.edit);
+    addMenu(i18n::tr("搜索(&R)"), QStringLiteral("searchMenu"), commands.search);
+    addMenu(i18n::tr("视图(&V)"), QStringLiteral("viewMenu"), commands.view);
+    QMenu* tools = addMenu(i18n::tr("工具(&T)"), QStringLiteral("toolsMenu"), commands.tools);
     if (appMenus.settings) {
         tools->addAction(appMenus.settings);
         tools->menuAction()->setEnabled(true);
     }
-    QMenu* help = addMenu(text("帮助(&H)"), QStringLiteral("helpMenu"), {});
+    QMenu* help = addMenu(i18n::tr("帮助(&H)"), QStringLiteral("helpMenu"), {});
     help->addActions(appMenus.help);
     help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;
@@ -271,10 +264,10 @@ void setRetryState(QAbstractButton* button,
                    const QString& normalText,
                    bool retry)
 {
-    const QString buttonText = retry ? text("重试") : normalText;
+    const QString buttonText = retry ? i18n::tr("重试") : normalText;
     button->setProperty("workflowCommandText", buttonText);
     button->setText(buttonText);
-    button->setToolTip(retry ? text("修正输入或规则后按 F5 重试。") : QString());
+    button->setToolTip(retry ? i18n::tr("修正输入或规则后按 F5 重试。") : QString());
     button->setAccessibleDescription(button->toolTip());
 }
 

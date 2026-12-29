@@ -1,5 +1,6 @@
 #include "homesessiondetailcard.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -73,7 +74,7 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     titleRow->setContentsMargins(0, 0, 0, 0);
     titleRow->setSpacing(8);
 
-    titleLabel_ = new QLabel(QString::fromUtf8("选择或新建会话"), this);
+    titleLabel_ = new QLabel(i18n::tr("选择或新建会话"), this);
     titleLabel_->setObjectName(QStringLiteral("homeSelectedSessionTitle"));
     titleLabel_->setProperty("homeCardTitle", true);
     titleRow->addWidget(titleLabel_);
@@ -86,11 +87,12 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     infoCol->addLayout(titleRow);
 
     emptyTypeLabel_ = new QLabel(
-        QString::fromUtf8("从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"),
+        i18n::tr("从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"),
         this);
     emptyTypeLabel_->setObjectName(QStringLiteral("homeSelectedSessionType"));
     emptyTypeLabel_->setProperty("mutedHint", true);
-    emptyTypeLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    emptyTypeLabel_->setWordWrap(true);
+    emptyTypeLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     infoCol->addWidget(emptyTypeLabel_);
 
     pathsContainer_ = new QWidget(this);
@@ -98,11 +100,11 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     pathsCol->setContentsMargins(0, 0, 0, 0);
     pathsCol->setSpacing(2);
 
-    leftPathLabel_ = new ElidedPathLabel(QString::fromUtf8("左：—"), pathsContainer_);
+    leftPathLabel_ = new ElidedPathLabel(i18n::tr("左：—"), pathsContainer_);
     leftPathLabel_->setObjectName(QStringLiteral("homeSelectedLeftPath"));
     leftPathLabel_->setProperty("mutedHint", true);
 
-    rightPathLabel_ = new ElidedPathLabel(QString::fromUtf8("右：—"), pathsContainer_);
+    rightPathLabel_ = new ElidedPathLabel(i18n::tr("右：—"), pathsContainer_);
     rightPathLabel_->setObjectName(QStringLiteral("homeSelectedRightPath"));
     rightPathLabel_->setProperty("mutedHint", true);
 
@@ -117,12 +119,12 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     btnRow->setContentsMargins(0, 0, 0, 0);
     btnRow->setSpacing(8);
 
-    openBtn_ = new QPushButton(QString::fromUtf8("打开"), this);
+    openBtn_ = new QPushButton(i18n::tr("打开"), this);
     openBtn_->setObjectName(QStringLiteral("homeOpenSelectedSession"));
     openBtn_->setProperty("dialogPrimaryAction", true);
     openBtn_->setMinimumSize(84, 32);
     openBtn_->setFocusPolicy(Qt::StrongFocus);
-    openBtn_->setAccessibleName(QString::fromUtf8("打开所选会话"));
+    openBtn_->setAccessibleName(i18n::tr("打开所选会话"));
     openBtn_->setEnabled(false);
     connect(openBtn_, &QPushButton::clicked, this, [this]() {
         if (hasSelection_) {
@@ -131,13 +133,13 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     });
     btnRow->addWidget(openBtn_);
 
-    editBtn_ = new QPushButton(QString::fromUtf8("编辑"), this);
+    editBtn_ = new QPushButton(i18n::tr("编辑"), this);
     editBtn_->setObjectName(QStringLiteral("homeEditSelectedSession"));
     editBtn_->setMinimumSize(74, 32);
     editBtn_->setFocusPolicy(Qt::StrongFocus);
-    editBtn_->setAccessibleName(QString::fromUtf8("编辑所选保存会话"));
+    editBtn_->setAccessibleName(i18n::tr("编辑所选保存会话"));
     editBtn_->setEnabled(false);
-    editBtn_->setToolTip(QString::fromUtf8("请选择可用的保存会话"));
+    editBtn_->setToolTip(i18n::tr("请选择可用的保存会话"));
     connect(editBtn_, &QPushButton::clicked, this, [this]() {
         if (hasSelection_) {
             emit editRequested(selectedGroup_, entry_.value(QStringLiteral("sourceIndex")).toInt());
@@ -157,10 +159,10 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     nameEdit_->setObjectName(QStringLiteral("homeSessionNameEdit"));
     nameEdit_->setMinimumHeight(32);
     nameEdit_->setMaxLength(128);
-    nameEdit_->setAccessibleName(QString::fromUtf8("保存会话名称"));
+    nameEdit_->setAccessibleName(i18n::tr("保存会话名称"));
     savedLayout->addWidget(nameEdit_, 1);
 
-    renameBtn_ = new QPushButton(QString::fromUtf8("重命名"), savedActionsRow_);
+    renameBtn_ = new QPushButton(i18n::tr("重命名"), savedActionsRow_);
     renameBtn_->setObjectName(QStringLiteral("homeRenameSelectedSession"));
     renameBtn_->setMinimumSize(74, 32);
     connect(renameBtn_, &QPushButton::clicked, this, [this]() {
@@ -171,7 +173,7 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     });
     savedLayout->addWidget(renameBtn_);
 
-    lockBtn_ = new QPushButton(QString::fromUtf8("锁定"), savedActionsRow_);
+    lockBtn_ = new QPushButton(i18n::tr("锁定"), savedActionsRow_);
     lockBtn_->setObjectName(QStringLiteral("homeLockSelectedSession"));
     lockBtn_->setMinimumSize(66, 32);
     connect(lockBtn_, &QPushButton::clicked, this, [this]() {
@@ -182,7 +184,7 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     });
     savedLayout->addWidget(lockBtn_);
 
-    deleteBtn_ = new QPushButton(QString::fromUtf8("删除"), savedActionsRow_);
+    deleteBtn_ = new QPushButton(i18n::tr("删除"), savedActionsRow_);
     deleteBtn_->setObjectName(QStringLiteral("homeDeleteSelectedSession"));
     deleteBtn_->setProperty("dangerAction", true);
     deleteBtn_->setMinimumSize(66, 32);
@@ -215,7 +217,7 @@ void HomeSessionDetailCard::setSelection(const QString& group,
 
     const QString title = hasSelection_
         ? entry_.value(QStringLiteral("title")).toString()
-        : QString::fromUtf8("选择或新建会话");
+        : i18n::tr("选择或新建会话");
     const QString type = entry_.value(QStringLiteral("type")).toString();
     const QString leftPath = entry_.value(QStringLiteral("leftPath")).toString();
     const QString rightPath = entry_.value(QStringLiteral("rightPath")).toString();
@@ -227,11 +229,11 @@ void HomeSessionDetailCard::setSelection(const QString& group,
     pathsContainer_->setVisible(hasSelection_);
 
     const QString leftDisplay = !leftPath.isEmpty()
-        ? QString::fromUtf8("左：") + leftPath
-        : QString::fromUtf8("左：—");
+        ? i18n::tr("左：") + leftPath
+        : i18n::tr("左：—");
     const QString rightDisplay = !rightPath.isEmpty()
-        ? QString::fromUtf8("右：") + rightPath
-        : QString::fromUtf8("右：—");
+        ? i18n::tr("右：") + rightPath
+        : i18n::tr("右：—");
     static_cast<ElidedPathLabel*>(leftPathLabel_)->setFullText(leftDisplay);
     static_cast<ElidedPathLabel*>(rightPathLabel_)->setFullText(rightDisplay);
 
@@ -239,15 +241,15 @@ void HomeSessionDetailCard::setSelection(const QString& group,
     editBtn_->setVisible(isSaved || !hasSelection_);
     editBtn_->setEnabled(isSaved && available);
     editBtn_->setToolTip(editBtn_->isEnabled()
-                             ? QString::fromUtf8("载入参数页，修改后按 Ctrl+S 保存")
-                             : QString::fromUtf8("请选择可用的保存会话"));
+                             ? i18n::tr("载入参数页，修改后按 Ctrl+S 保存")
+                             : i18n::tr("请选择可用的保存会话"));
 
     savedActionsRow_->setVisible(isSaved && hasSelection_);
     if (selectionChanged || nameEdit_->text() != title) {
         nameEdit_->setText(hasSelection_ ? title : QString());
     }
     renameBtn_->setEnabled(isSaved && available && !locked);
-    lockBtn_->setText(locked ? QString::fromUtf8("解锁") : QString::fromUtf8("锁定"));
+    lockBtn_->setText(locked ? i18n::tr("解锁") : i18n::tr("锁定"));
     lockBtn_->setEnabled(isSaved && available);
     deleteBtn_->setEnabled(isSaved && hasSelection_ && !locked);
 }

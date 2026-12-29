@@ -7,6 +7,7 @@
 #include "formatutils.h"
 #include "pairedresultview.h"
 #include "workflowid.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -122,30 +123,30 @@ QVariant statusBackground(foldercompare::EntryStatus status, int column, bool da
 QString dirSyncAdvice(const foldercompare::DirectorySummary& sum)
 {
     switch (sum.status) {
-    case foldercompare::Equal: return text("无需操作");
+    case foldercompare::Equal: return i18n::tr("无需操作");
     case foldercompare::LeftOnly:
-    case foldercompare::LeftNewer: return text("复制到右侧");
+    case foldercompare::LeftNewer: return i18n::tr("复制到右侧");
     case foldercompare::RightOnly:
-    case foldercompare::RightNewer: return text("复制到左侧");
-    case foldercompare::ReadError: return text("读取错误");
+    case foldercompare::RightNewer: return i18n::tr("复制到左侧");
+    case foldercompare::ReadError: return i18n::tr("读取错误");
     case foldercompare::Different:
-    default: return text("包含差异");
+    default: return i18n::tr("包含差异");
     }
 }
 
 QString dirCountLabel(const foldercompare::DirectorySummary& sum)
 {
     if (sum.leftFileCount == sum.rightFileCount) {
-        return text("%1 项").arg(sum.leftFileCount);
+        return i18n::tr("%1 项").arg(sum.leftFileCount);
     }
-    return text("左 %1 / 右 %2").arg(sum.leftFileCount).arg(sum.rightFileCount);
+    return i18n::tr("左 %1 / 右 %2").arg(sum.leftFileCount).arg(sum.rightFileCount);
 }
 
 QString dirDetailText(const foldercompare::DirectorySummary& sum)
 {
     const int changed = sum.diffCount + sum.leftOnlyCount + sum.rightOnlyCount
         + sum.leftNewerCount + sum.rightNewerCount + sum.readErrorCount;
-    return text("左 %1 项（%2） / 右 %3 项（%4），差异 %5 项")
+    return i18n::tr("左 %1 项（%2） / 右 %3 项（%4），差异 %5 项")
         .arg(sum.leftFileCount)
         .arg(formatutils::formatBytes(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1, formatutils::ByteUnitStyle::Short))
         .arg(sum.rightFileCount)
@@ -251,13 +252,13 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         }
         if (role == Qt::ToolTipRole) {
             QStringList lines;
-            lines << text("目录：") + row.path
-                  << text("聚合状态：") + foldercompare::statusName(sum.status)
-                  << text("左侧：%1 项，共 %2").arg(sum.leftFileCount)
+            lines << i18n::tr("目录：") + row.path
+                  << i18n::tr("聚合状态：") + foldercompare::statusName(sum.status)
+                  << i18n::tr("左侧：%1 项，共 %2").arg(sum.leftFileCount)
                          .arg(formatutils::formatBytes(sum.leftFileCount > 0 ? sum.leftTotalBytes : -1, formatutils::ByteUnitStyle::Short))
-                  << text("右侧：%1 项，共 %2").arg(sum.rightFileCount)
+                  << i18n::tr("右侧：%1 项，共 %2").arg(sum.rightFileCount)
                          .arg(formatutils::formatBytes(sum.rightFileCount > 0 ? sum.rightTotalBytes : -1, formatutils::ByteUnitStyle::Short))
-                  << text("明细：相同 %1，不同 %2，仅左 %3，仅右 %4，左较新 %5，右较新 %6，错误 %7")
+                  << i18n::tr("明细：相同 %1，不同 %2，仅左 %3，仅右 %4，左较新 %5，右较新 %6，错误 %7")
                          .arg(sum.equalCount).arg(sum.diffCount).arg(sum.leftOnlyCount)
                          .arg(sum.rightOnlyCount).arg(sum.leftNewerCount)
                          .arg(sum.rightNewerCount).arg(sum.readErrorCount);
@@ -287,12 +288,12 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         case 0: return foldercompare::statusName(sum.status);
         case 1: {
             const QString marker = collapsedDirectories_.contains(row.path)
-                ? text("▸ ") : text("▾ ");
+                ? i18n::tr("▸ ") : i18n::tr("▾ ");
             return QString(row.depth * 2, QLatin1Char(' ')) + marker
-                + baseNameOf(row.path) + text(" (") + dirCountLabel(sum) + text(")");
+                + baseNameOf(row.path) + i18n::tr(" (") + dirCountLabel(sum) + i18n::tr(")");
         }
-        case 2: return sum.leftFileCount > 0 ? formatutils::formatBytes(sum.leftTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
-        case 3: return sum.rightFileCount > 0 ? formatutils::formatBytes(sum.rightTotalBytes, formatutils::ByteUnitStyle::Short) : text("-");
+        case 2: return sum.leftFileCount > 0 ? formatutils::formatBytes(sum.leftTotalBytes, formatutils::ByteUnitStyle::Short) : i18n::tr("-");
+        case 3: return sum.rightFileCount > 0 ? formatutils::formatBytes(sum.rightTotalBytes, formatutils::ByteUnitStyle::Short) : i18n::tr("-");
         case 4: return formatutils::formatTimestampCached(sum.leftNewestMs);
         case 5: return formatutils::formatTimestampCached(sum.rightNewestMs);
         case 6: return dirSyncAdvice(sum);
@@ -311,40 +312,40 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
     if (role == Qt::ToolTipRole) {
         const foldersync::SyncAction effectiveAction = effectiveSyncAction(entryIndex, entry);
         QStringList lines;
-        lines << text("状态：") + foldercompare::statusName(entry.status)
-              << text("路径：") + entry.relativePath
-              << text("左侧：") + formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short) + text("，")
+        lines << i18n::tr("状态：") + foldercompare::statusName(entry.status)
+              << i18n::tr("路径：") + entry.relativePath
+              << i18n::tr("左侧：") + formatutils::formatBytes(entry.leftSize, formatutils::ByteUnitStyle::Short) + i18n::tr("，")
                      + formatutils::formatTimestampCached(entry.leftModifiedMs)
-              << text("右侧：") + formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short) + text("，")
+              << i18n::tr("右侧：") + formatutils::formatBytes(entry.rightSize, formatutils::ByteUnitStyle::Short) + i18n::tr("，")
                      + formatutils::formatTimestampCached(entry.rightModifiedMs)
-              << text("同步建议：") + foldersync::actionName(effectiveAction);
+              << i18n::tr("同步建议：") + foldersync::actionName(effectiveAction);
         if (entry.leftAttributes != foldercompare::AttrNone
             || entry.rightAttributes != foldercompare::AttrNone) {
-            lines << text("NTFS 属性：左 %1 / 右 %2")
+            lines << i18n::tr("NTFS 属性：左 %1 / 右 %2")
                          .arg(foldercompare::formatAttributes(entry.leftAttributes),
                               foldercompare::formatAttributes(entry.rightAttributes));
         }
         const QString leftVer = entry.leftVersion();
         const QString rightVer = entry.rightVersion();
         if (!leftVer.isEmpty() || !rightVer.isEmpty()) {
-            lines << text("PE 版本：左 %1 / 右 %2")
-                         .arg(leftVer.isEmpty() ? text("-") : leftVer,
-                              rightVer.isEmpty() ? text("-") : rightVer);
+            lines << i18n::tr("PE 版本：左 %1 / 右 %2")
+                         .arg(leftVer.isEmpty() ? i18n::tr("-") : leftVer,
+                              rightVer.isEmpty() ? i18n::tr("-") : rightVer);
         }
         if (foldercompare::isReparseLinkKind(entry.leftLinkKind)
             || foldercompare::isReparseLinkKind(entry.rightLinkKind)) {
             const QString lt = entry.leftLinkTarget();
             const QString rt = entry.rightLinkTarget();
-            lines << text("链接目标：左 %1 / 右 %2")
-                         .arg(lt.isEmpty() ? text("-") : lt,
-                              rt.isEmpty() ? text("-") : rt);
+            lines << i18n::tr("链接目标：左 %1 / 右 %2")
+                         .arg(lt.isEmpty() ? i18n::tr("-") : lt,
+                              rt.isEmpty() ? i18n::tr("-") : rt);
         }
         if (entry.leftHardLinkCount() > 1 || entry.rightHardLinkCount() > 1) {
-            lines << text("硬链接数：左 %1 / 右 %2")
+            lines << i18n::tr("硬链接数：左 %1 / 右 %2")
                          .arg(entry.leftHardLinkCount()).arg(entry.rightHardLinkCount());
         }
         if (!entry.detail.isEmpty()) {
-            lines << text("说明：") + entry.detail;
+            lines << i18n::tr("说明：") + entry.detail;
         }
         return lines.join(QLatin1Char('\n'));
     }
@@ -398,7 +399,7 @@ QVariant FolderResultModel::data(const QModelIndex& index, int role) const
         const int slash = rel.lastIndexOf(QLatin1Char('/'));
         QString name = slash >= 0 ? rel.mid(slash + 1) : rel;
         if (trailingSlash) name += QLatin1Char('/');
-        return QString(row.depth * 2, QLatin1Char(' ')) + text("  ") + name;
+        return QString(row.depth * 2, QLatin1Char(' ')) + i18n::tr("  ") + name;
     }
     return value(entryIndex, entry, index.column());
 }
@@ -411,10 +412,10 @@ QVariant FolderResultModel::headerData(int section,
         return QVariant();
     }
     static const char* headers[] = {
-        "状态", "相对路径", "大小", "大小", "修改时间",
-        "修改时间", "同步建议", "说明"
+        i18n::trNoop("状态"), i18n::trNoop("相对路径"), i18n::trNoop("大小"), i18n::trNoop("大小"), i18n::trNoop("修改时间"),
+        i18n::trNoop("修改时间"), i18n::trNoop("同步建议"), i18n::trNoop("说明")
     };
-    return section >= 0 && section < 8 ? text(headers[section]) : QVariant();
+    return section >= 0 && section < 8 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void FolderResultModel::sort(int column, Qt::SortOrder order)

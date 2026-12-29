@@ -5,6 +5,7 @@
 #include "configbundle.h"
 #include "externaltoolconfig.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QDesktopServices>
@@ -30,10 +31,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QWidget* makeCard(const QString& title, QWidget* parent, QVBoxLayout** outLayout)
 {
@@ -70,7 +67,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 0: Portable Mode & Storage Status
     QVBoxLayout* portableLayout = nullptr;
-    QWidget* portableCard = makeCard(text("运行与存储模式（绿色便携模式）"), this, &portableLayout);
+    QWidget* portableCard = makeCard(i18n::tr("运行与存储模式（绿色便携模式）"), this, &portableLayout);
     portableCard->setObjectName(QStringLiteral("settingsPortableCard"));
 
     QHBoxLayout* portableHeaderRow = new QHBoxLayout();
@@ -78,7 +75,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     portableStatusLabel_ = new QLabel(portableCard);
     portableStatusLabel_->setObjectName(QStringLiteral("settingsPortableModeStatusLabel"));
     portableStatusLabel_->setWordWrap(true);
-    openPortableDirBtn_ = new QPushButton(text("打开配置目录"), portableCard);
+    openPortableDirBtn_ = new QPushButton(i18n::tr("打开配置目录"), portableCard);
     openPortableDirBtn_->setObjectName(QStringLiteral("settingsOpenPortableDirBtn"));
     openPortableDirBtn_->setIcon(apptheme::icon(apptheme::IconId::Open));
     portableHeaderRow->addWidget(portableStatusLabel_, 1);
@@ -94,7 +91,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 1: Git One-Click Integration
     QVBoxLayout* gitLayout = nullptr;
-    QWidget* gitCard = makeCard(text("Git 一键集成（差异对比 / 冲突合并）"), this, &gitLayout);
+    QWidget* gitCard = makeCard(i18n::tr("Git 一键集成（差异对比 / 冲突合并）"), this, &gitLayout);
     gitCard->setObjectName(QStringLiteral("settingsGitCard"));
 
     gitStatusLabel_ = new QLabel(gitCard);
@@ -108,19 +105,19 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitDetailLabel_->setVisible(false);
     gitLayout->addWidget(gitDetailLabel_);
 
-    gitDiffBtn_ = new QPushButton(text("设为 Git 差异工具"), gitCard);
+    gitDiffBtn_ = new QPushButton(i18n::tr("设为 Git 差异工具"), gitCard);
     gitDiffBtn_->setObjectName(QStringLiteral("settingsGitDiffBtn"));
-    gitDiffBtn_->setToolTip(text("配置 git difftool 使用 Compare 对比大师"));
-    gitMergeBtn_ = new QPushButton(text("设为 Git 合并工具"), gitCard);
+    gitDiffBtn_->setToolTip(i18n::tr("配置 git difftool 使用 Compare 对比大师"));
+    gitMergeBtn_ = new QPushButton(i18n::tr("设为 Git 合并工具"), gitCard);
     gitMergeBtn_->setObjectName(QStringLiteral("settingsGitMergeBtn"));
-    gitMergeBtn_->setToolTip(text("配置 git mergetool 使用 Compare 对比大师"));
-    gitBothBtn_ = new QPushButton(text("一键全部配置"), gitCard);
+    gitMergeBtn_->setToolTip(i18n::tr("配置 git mergetool 使用 Compare 对比大师"));
+    gitBothBtn_ = new QPushButton(i18n::tr("一键全部配置"), gitCard);
     gitBothBtn_->setObjectName(QStringLiteral("settingsGitBothBtn"));
     gitBothBtn_->setProperty("primaryAction", true);
-    gitRemoveBtn_ = new QPushButton(text("移除 Compare 对比大师配置"), gitCard);
+    gitRemoveBtn_ = new QPushButton(i18n::tr("移除 Compare 对比大师配置"), gitCard);
     gitRemoveBtn_->setObjectName(QStringLiteral("settingsGitRemoveBtn"));
     gitRemoveBtn_->setProperty("dangerAction", true);
-    QPushButton* refreshBtn = new QPushButton(text("刷新检测"), gitCard);
+    QPushButton* refreshBtn = new QPushButton(i18n::tr("刷新检测"), gitCard);
     refreshBtn->setObjectName(QStringLiteral("settingsGitRefreshBtn"));
 
     auto* gitBtnsRow1 = new QHBoxLayout();
@@ -142,22 +139,22 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     // Card 1b: Windows Explorer & Win11 Top-Level Sparse MSIX Context Menu
     QVBoxLayout* explorerLayout = nullptr;
     QWidget* explorerCard = makeCard(
-        text("Windows 资源管理器右键菜单（支持 Win11 顶层菜单）"), this, &explorerLayout);
+        i18n::tr("Windows 资源管理器右键菜单（支持 Win11 顶层菜单）"), this, &explorerLayout);
     explorerCard->setObjectName(QStringLiteral("settingsExplorerCard"));
 
     auto* explorerHint = new QLabel(
-        text("注册 Windows 资源管理器右键菜单（支持「选择左侧」「与左侧比较」「比较所选两项」「三方合并」）。"
+        i18n::tr("注册 Windows 资源管理器右键菜单（支持「选择左侧」「与左侧比较」「比较所选两项」「三方合并」）。"
              "Windows 11 可选「直接显示在顶层右键菜单」模式（需在系统设置中开启开发者模式）。"),
         explorerCard);
     explorerHint->setWordWrap(true);
     explorerLayout->addWidget(explorerHint);
 
     auto* explorerBtns = new QHBoxLayout();
-    explorerClassicBtn_ = new QPushButton(text("注册传统右键菜单"), explorerCard);
+    explorerClassicBtn_ = new QPushButton(i18n::tr("注册传统右键菜单"), explorerCard);
     explorerClassicBtn_->setObjectName(QStringLiteral("settingsExplorerClassicBtn"));
-    explorerWin11Btn_ = new QPushButton(text("注册 Win11 顶层右键菜单"), explorerCard);
+    explorerWin11Btn_ = new QPushButton(i18n::tr("注册 Win11 顶层右键菜单"), explorerCard);
     explorerWin11Btn_->setObjectName(QStringLiteral("settingsExplorerWin11Btn"));
-    explorerRemoveBtn_ = new QPushButton(text("卸载右键菜单"), explorerCard);
+    explorerRemoveBtn_ = new QPushButton(i18n::tr("卸载右键菜单"), explorerCard);
     explorerRemoveBtn_->setObjectName(QStringLiteral("settingsExplorerRemoveBtn"));
     explorerRemoveBtn_->setProperty("dangerAction", true);
     explorerBtns->addWidget(explorerClassicBtn_);
@@ -175,20 +172,20 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 2: Developer Tool CLI Snippets
     QVBoxLayout* snippetLayout = nullptr;
-    QWidget* snippetCard = makeCard(text("开发者工具集成模板（一键复制）"), this, &snippetLayout);
+    QWidget* snippetCard = makeCard(i18n::tr("开发者工具集成模板（一键复制）"), this, &snippetLayout);
     snippetCard->setObjectName(QStringLiteral("settingsSnippetCard"));
 
     QHBoxLayout* snippetTop = new QHBoxLayout();
     snippetToolCombo_ = new QComboBox(snippetCard);
     snippetToolCombo_->setObjectName(QStringLiteral("settingsSnippetCombo"));
-    snippetToolCombo_->addItem(text("Git (.gitconfig)"), QStringLiteral("git"));
-    snippetToolCombo_->addItem(text("VS Code (tasks.json)"), QStringLiteral("vscode"));
-    snippetToolCombo_->addItem(text("SVN (Subversion)"), QStringLiteral("svn"));
-    snippetToolCombo_->addItem(text("TortoiseGit 外部工具"), QStringLiteral("tortoisegit"));
-    copySnippetBtn_ = new QPushButton(text("复制配置模板"), snippetCard);
+    snippetToolCombo_->addItem(i18n::tr("Git (.gitconfig)"), QStringLiteral("git"));
+    snippetToolCombo_->addItem(i18n::tr("VS Code (tasks.json)"), QStringLiteral("vscode"));
+    snippetToolCombo_->addItem(i18n::tr("SVN (Subversion)"), QStringLiteral("svn"));
+    snippetToolCombo_->addItem(i18n::tr("TortoiseGit 外部工具"), QStringLiteral("tortoisegit"));
+    copySnippetBtn_ = new QPushButton(i18n::tr("复制配置模板"), snippetCard);
     copySnippetBtn_->setObjectName(QStringLiteral("settingsCopySnippetBtn"));
     copySnippetBtn_->setIcon(apptheme::icon(apptheme::IconId::Clipboard));
-    snippetTop->addWidget(new QLabel(text("目标工具："), snippetCard));
+    snippetTop->addWidget(new QLabel(i18n::tr("目标工具："), snippetCard));
     snippetTop->addWidget(snippetToolCombo_, 1);
     snippetTop->addWidget(copySnippetBtn_);
     snippetLayout->addLayout(snippetTop);
@@ -208,20 +205,20 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     // Card 3: Portable Config Bundle (.bfcconfig)
     QVBoxLayout* bundleLayout = nullptr;
-    QWidget* bundleCard = makeCard(text("便携配置包（.bfcconfig 跨机迁移与备份）"), this, &bundleLayout);
+    QWidget* bundleCard = makeCard(i18n::tr("便携配置包（.bfcconfig 跨机迁移与备份）"), this, &bundleLayout);
     bundleCard->setObjectName(QStringLiteral("settingsBundleCard"));
 
     QLabel* bundleHint = new QLabel(
-        text("导出或导入包含外观主题、浅/深差异调色盘、快捷键、文件格式掩码、外部文件转换器与会话默认模板的完整配置包。"),
+        i18n::tr("导出或导入包含外观主题、浅/深差异调色盘、快捷键、文件格式掩码、外部文件转换器与会话默认模板的完整配置包。"),
         bundleCard);
     bundleHint->setWordWrap(true);
     bundleLayout->addWidget(bundleHint);
 
     QHBoxLayout* bundleBtns = new QHBoxLayout();
-    exportBundleBtn_ = new QPushButton(text("导出配置包 (.bfcconfig)..."), bundleCard);
+    exportBundleBtn_ = new QPushButton(i18n::tr("导出配置包 (.bfcconfig)..."), bundleCard);
     exportBundleBtn_->setObjectName(QStringLiteral("settingsExportBundleBtn"));
     exportBundleBtn_->setIcon(apptheme::icon(apptheme::IconId::Save));
-    importBundleBtn_ = new QPushButton(text("导入配置包 (.bfcconfig)..."), bundleCard);
+    importBundleBtn_ = new QPushButton(i18n::tr("导入配置包 (.bfcconfig)..."), bundleCard);
     importBundleBtn_->setObjectName(QStringLiteral("settingsImportBundleBtn"));
     importBundleBtn_->setIcon(apptheme::icon(apptheme::IconId::Open));
     bundleBtns->addWidget(exportBundleBtn_);
@@ -268,7 +265,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
 
     gitTaskHost_ = new comparetask::AsyncTaskHost(this);
     explorerTaskHost_ = new comparetask::AsyncTaskHost(this);
-    gitStatusLabel_->setText(text("Git 状态：点击进入本页后自动检测..."));
+    gitStatusLabel_->setText(i18n::tr("Git 状态：点击进入本页后自动检测..."));
     gitDiffBtn_->setEnabled(false);
     gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false);
@@ -289,9 +286,9 @@ void SettingsIntegrationPage::refreshPortableStatus()
         const QString dataDir = QDir::toNativeSeparators(settingsstore::portableDataDir());
         portableStatusLabel_->setText(
             readOnly
-                ? text("当前运行模式：绿色便携模式（配置目录只读，修改暂无法落盘）")
-                : text("当前运行模式：绿色便携模式（零写 Windows 注册表）"));
-        QString detail = text("配置文件：%1\n本地数据目录：%2").arg(iniPath, dataDir);
+                ? i18n::tr("当前运行模式：绿色便携模式（配置目录只读，修改暂无法落盘）")
+                : i18n::tr("当前运行模式：绿色便携模式（零写 Windows 注册表）"));
+        QString detail = i18n::tr("配置文件：%1\n本地数据目录：%2").arg(iniPath, dataDir);
         if (readOnly && !roReason.isEmpty()) {
             detail += QStringLiteral("\n") + roReason;
         }
@@ -300,9 +297,9 @@ void SettingsIntegrationPage::refreshPortableStatus()
         openPortableDirBtn_->setEnabled(!iniPath.isEmpty());
     } else {
         portableStatusLabel_->setText(
-            text("当前运行模式：标准安装模式（配置存储于当前用户 Windows 注册表）"));
+            i18n::tr("当前运行模式：标准安装模式（配置存储于当前用户 Windows 注册表）"));
         portableDetailLabel_->setText(
-            text("提示：在程序目录放置空白文件 portable.flag 或 Compare.ini，即可启用真零写注册表的绿色便携模式。"));
+            i18n::tr("提示：在程序目录放置空白文件 portable.flag 或 Compare.ini，即可启用真零写注册表的绿色便携模式。"));
         openPortableDirBtn_->setVisible(false);
     }
 }
@@ -342,7 +339,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
     if (!explorerTaskHost_ || explorerTaskHost_->isRunning()) return;
     const QString scriptPath = resolveExplorerScriptPath();
     if (scriptPath.isEmpty()) {
-        explorerStatusLabel_->setText(text("未找到 tools/manage_explorer_integration.ps1，请从完整安装目录运行。"));
+        explorerStatusLabel_->setText(i18n::tr("未找到 tools/manage_explorer_integration.ps1，请从完整安装目录运行。"));
         explorerStatusLabel_->setVisible(true);
         return;
     }
@@ -350,7 +347,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
     explorerClassicBtn_->setEnabled(false);
     explorerWin11Btn_->setEnabled(false);
     explorerRemoveBtn_->setEnabled(false);
-    explorerStatusLabel_->setText(text("正在执行资源管理器右键菜单配置，请稍候..."));
+    explorerStatusLabel_->setText(i18n::tr("正在执行资源管理器右键菜单配置，请稍候..."));
     explorerStatusLabel_->setVisible(true);
 
     auto outMsg = std::make_shared<QString>();
@@ -398,7 +395,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
             proc.start();
             comparetask::AsyncTaskOutcome res;
             if (!proc.waitForStarted(5000)) {
-                *outMsg = text("未检测到 PowerShell 运行环境，请通过安装程序启用右键菜单。");
+                *outMsg = i18n::tr("未检测到 PowerShell 运行环境，请通过安装程序启用右键菜单。");
                 res.ok = false;
                 return res;
             }
@@ -419,7 +416,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
             if (!finished) {
                 proc.kill();
                 proc.waitForFinished(1000);
-                *outMsg = text("右键菜单配置超时（15 秒）。");
+                *outMsg = i18n::tr("右键菜单配置超时（15 秒）。");
                 res.ok = false;
                 return res;
             }
@@ -435,8 +432,8 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
             const QString stdErr = decodeProcessText(proc.readAllStandardError());
             res.ok = (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0);
             *outMsg = res.ok
-                ? (!stdOut.isEmpty() ? stdOut : text("资源管理器右键菜单配置已完成。"))
-                : (!stdErr.isEmpty() ? stdErr : (!stdOut.isEmpty() ? stdOut : text("右键菜单配置失败。")));
+                ? (!stdOut.isEmpty() ? stdOut : i18n::tr("资源管理器右键菜单配置已完成。"))
+                : (!stdErr.isEmpty() ? stdErr : (!stdOut.isEmpty() ? stdOut : i18n::tr("右键菜单配置失败。")));
             return res;
         },
         [self, outMsg](const comparetask::AsyncTaskOutcome& out) {
@@ -455,7 +452,7 @@ void SettingsIntegrationPage::refreshGitStatus()
     if (!gitTaskHost_ || gitTaskHost_->isRunning()) {
         return;
     }
-    gitStatusLabel_->setText(text("Git 状态：正在检测本机 Git 配置..."));
+    gitStatusLabel_->setText(i18n::tr("Git 状态：正在检测本机 Git 配置..."));
     gitDiffBtn_->setEnabled(false);
     gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false);
@@ -474,8 +471,8 @@ void SettingsIntegrationPage::refreshGitStatus()
             if (!self) return;
             const externaltoolconfig::GitIntegrationStatus& st = *statusPtr;
             if (!st.gitAvailable) {
-                self->gitStatusLabel_->setText(text("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
-                self->gitDetailLabel_->setText(text("下方仍可复制手动配置模板。"));
+                self->gitStatusLabel_->setText(i18n::tr("Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）"));
+                self->gitDetailLabel_->setText(i18n::tr("下方仍可复制手动配置模板。"));
                 self->gitDetailLabel_->setVisible(true);
                 self->gitDiffBtn_->setEnabled(false);
                 self->gitMergeBtn_->setEnabled(false);
@@ -483,15 +480,15 @@ void SettingsIntegrationPage::refreshGitStatus()
                 self->gitRemoveBtn_->setEnabled(false);
                 return;
             }
-            self->gitStatusLabel_->setText(text("Git 状态：已检测到 %1").arg(st.gitVersion));
+            self->gitStatusLabel_->setText(i18n::tr("Git 状态：已检测到 %1").arg(st.gitVersion));
             const QString diffState = st.compareConfiguredAsDiff
-                ? text("已设为 Compare")
-                : (st.currentDiffTool.isEmpty() ? text("未配置") : st.currentDiffTool);
+                ? i18n::tr("已设为 Compare")
+                : (st.currentDiffTool.isEmpty() ? i18n::tr("未配置") : st.currentDiffTool);
             const QString mergeState = st.compareConfiguredAsMerge
-                ? text("已设为 Compare")
-                : (st.currentMergeTool.isEmpty() ? text("未配置") : st.currentMergeTool);
+                ? i18n::tr("已设为 Compare")
+                : (st.currentMergeTool.isEmpty() ? i18n::tr("未配置") : st.currentMergeTool);
             self->gitDetailLabel_->setText(
-                text("当前全局 diff.tool：%1    |    merge.tool：%2").arg(diffState, mergeState));
+                i18n::tr("当前全局 diff.tool：%1    |    merge.tool：%2").arg(diffState, mergeState));
             self->gitDetailLabel_->setVisible(true);
             self->gitDiffBtn_->setEnabled(true);
             self->gitMergeBtn_->setEnabled(true);
@@ -506,7 +503,7 @@ void SettingsIntegrationPage::configureGitDiff()
     if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
     gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
-    gitStatusLabel_->setText(text("正在配置 Git 全局 difftool..."));
+    gitStatusLabel_->setText(i18n::tr("正在配置 Git 全局 difftool..."));
     const QString exe = currentExePath();
     auto errBox = std::make_shared<QString>();
     QPointer<SettingsIntegrationPage> self(this);
@@ -520,9 +517,9 @@ void SettingsIntegrationPage::configureGitDiff()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, text("Git 配置失败"), out.error);
-            else QMessageBox::information(self, text("Git 配置完成"),
-                                          text("已将 Compare 设为 Git 全局 difftool，可直接运行 git difftool。"));
+            if (!out.ok) QMessageBox::warning(self, i18n::tr("Git 配置失败"), out.error);
+            else QMessageBox::information(self, i18n::tr("Git 配置完成"),
+                                          i18n::tr("已将 Compare 设为 Git 全局 difftool，可直接运行 git difftool。"));
         });
 }
 
@@ -531,7 +528,7 @@ void SettingsIntegrationPage::configureGitMerge()
     if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
     gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
-    gitStatusLabel_->setText(text("正在配置 Git 全局 mergetool..."));
+    gitStatusLabel_->setText(i18n::tr("正在配置 Git 全局 mergetool..."));
     const QString exe = currentExePath();
     auto errBox = std::make_shared<QString>();
     QPointer<SettingsIntegrationPage> self(this);
@@ -545,9 +542,9 @@ void SettingsIntegrationPage::configureGitMerge()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, text("Git 配置失败"), out.error);
-            else QMessageBox::information(self, text("Git 配置完成"),
-                                          text("已将 Compare 设为 Git 全局 mergetool，可直接运行 git mergetool。"));
+            if (!out.ok) QMessageBox::warning(self, i18n::tr("Git 配置失败"), out.error);
+            else QMessageBox::information(self, i18n::tr("Git 配置完成"),
+                                          i18n::tr("已将 Compare 设为 Git 全局 mergetool，可直接运行 git mergetool。"));
         });
 }
 
@@ -556,7 +553,7 @@ void SettingsIntegrationPage::configureGitBoth()
     if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
     gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
-    gitStatusLabel_->setText(text("正在配置 Git 全局 difftool 与 mergetool..."));
+    gitStatusLabel_->setText(i18n::tr("正在配置 Git 全局 difftool 与 mergetool..."));
     const QString exe = currentExePath();
     auto errBox = std::make_shared<QString>();
     QPointer<SettingsIntegrationPage> self(this);
@@ -571,9 +568,9 @@ void SettingsIntegrationPage::configureGitBoth()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, text("Git 配置失败"), out.error);
-            else QMessageBox::information(self, text("Git 配置完成"),
-                                          text("已将 Compare 同时设为 Git 全局 difftool 与 mergetool。"));
+            if (!out.ok) QMessageBox::warning(self, i18n::tr("Git 配置失败"), out.error);
+            else QMessageBox::information(self, i18n::tr("Git 配置完成"),
+                                          i18n::tr("已将 Compare 同时设为 Git 全局 difftool 与 mergetool。"));
         });
 }
 
@@ -582,7 +579,7 @@ void SettingsIntegrationPage::removeGitConfig()
     if (!gitTaskHost_ || gitTaskHost_->isRunning()) return;
     gitDiffBtn_->setEnabled(false); gitMergeBtn_->setEnabled(false);
     gitBothBtn_->setEnabled(false); gitRemoveBtn_->setEnabled(false);
-    gitStatusLabel_->setText(text("正在移除 Git 全局配置..."));
+    gitStatusLabel_->setText(i18n::tr("正在移除 Git 全局配置..."));
     auto errBox = std::make_shared<QString>();
     QPointer<SettingsIntegrationPage> self(this);
     gitTaskHost_->start(
@@ -595,9 +592,9 @@ void SettingsIntegrationPage::removeGitConfig()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, text("移除配置失败"), out.error);
-            else QMessageBox::information(self, text("已移除配置"),
-                                          text("已从 Git 全局配置中移除 Compare 相关项。"));
+            if (!out.ok) QMessageBox::warning(self, i18n::tr("移除配置失败"), out.error);
+            else QMessageBox::information(self, i18n::tr("已移除配置"),
+                                          i18n::tr("已从 Git 全局配置中移除 Compare 相关项。"));
         });
 }
 
@@ -621,15 +618,15 @@ void SettingsIntegrationPage::copySnippet()
     if (QClipboard* cb = QApplication::clipboard()) {
         cb->setText(snippetPreview_->toPlainText());
     }
-    snippetStatusLabel_->setText(text("已将当前工具的配置模板复制到剪贴板。"));
+    snippetStatusLabel_->setText(i18n::tr("已将当前工具的配置模板复制到剪贴板。"));
     snippetStatusLabel_->setVisible(true);
 }
 
 void SettingsIntegrationPage::exportConfigBundle()
 {
     QString path = QFileDialog::getSaveFileName(
-        this, text("导出便携配置包"), QStringLiteral("CompareConfig.bfcconfig"),
-        text("Compare 配置包 (*.bfcconfig)"));
+        this, i18n::tr("导出便携配置包"), QStringLiteral("CompareConfig.bfcconfig"),
+        i18n::tr("Compare 配置包 (*.bfcconfig)"));
     if (path.isEmpty()) {
         return;
     }
@@ -638,36 +635,36 @@ void SettingsIntegrationPage::exportConfigBundle()
     }
     QString err;
     if (!configbundle::saveBundleFile(path, &err)) {
-        QMessageBox::warning(this, text("导出配置包失败"), err);
+        QMessageBox::warning(this, i18n::tr("导出配置包失败"), err);
         return;
     }
-    bundleStatusLabel_->setText(text("已导出配置包：") + path);
+    bundleStatusLabel_->setText(i18n::tr("已导出配置包：") + path);
     bundleStatusLabel_->setVisible(true);
 }
 
 void SettingsIntegrationPage::importConfigBundle()
 {
     const QString path = QFileDialog::getOpenFileName(
-        this, text("导入便携配置包"), QString(),
-        text("Compare 配置包 (*.bfcconfig);;JSON 文件 (*.json)"));
+        this, i18n::tr("导入便携配置包"), QString(),
+        i18n::tr("Compare 配置包 (*.bfcconfig);;JSON 文件 (*.json)"));
     if (path.isEmpty()) {
         return;
     }
     configbundle::ImportSummary summary;
     QString err;
     if (!configbundle::loadBundleFile(path, &summary, &err)) {
-        QMessageBox::warning(this, text("导入配置包失败"), err);
+        QMessageBox::warning(this, i18n::tr("导入配置包失败"), err);
         return;
     }
     QString statusText =
-        text("导入成功：调色盘 %1 项、快捷键 %2 项、格式规则 %3 项、外部转换器 %4 项、会话模板 %5 项。")
+        i18n::tr("导入成功：调色盘 %1 项、快捷键 %2 项、格式规则 %3 项、外部转换器 %4 项、会话模板 %5 项。")
             .arg(summary.appliedPaletteColors)
             .arg(summary.appliedShortcuts)
             .arg(summary.appliedFormats)
             .arg(summary.appliedConverters)
             .arg(summary.appliedSessionDefaults);
     if (summary.appliedConverters > 0) {
-        statusText += text("（导入的外部转换器已默认全部禁用，请逐条审核后启用）");
+        statusText += i18n::tr("（导入的外部转换器已默认全部禁用，请逐条审核后启用）");
     }
     bundleStatusLabel_->setText(statusText);
     bundleStatusLabel_->setVisible(true);
@@ -675,8 +672,8 @@ void SettingsIntegrationPage::importConfigBundle()
     if (summary.appliedConverters > 0) {
         QMessageBox::warning(
             this,
-            text("安全提示：已隔离导入的外部转换器"),
-            text("此配置包包含 %1 条外部文件转换器规则。\n\n"
+            i18n::tr("安全提示：已隔离导入的外部转换器"),
+            i18n::tr("此配置包包含 %1 条外部文件转换器规则。\n\n"
                  "外部转换器会在比较对应文件时执行本机命令行程序。为防止陌生配置包带来安全风险，"
                  "所有导入的规则已默认设为“禁用”。\n\n"
                  "请前往「格式与规则 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。")

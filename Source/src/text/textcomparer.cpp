@@ -4,6 +4,7 @@
 #include "textmovedetect.h"
 #include "textcodec.h"
 #include "textlexer.h"
+#include "i18n.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -34,7 +35,6 @@ using detail::histogramMatches;
 using detail::myersMatches;
 using detail::patienceMatches;
 using detail::rawSegmentsDiffer;
-using detail::text;
 
 TextDifference::TextDifference()
     : kind(Modified),
@@ -117,11 +117,11 @@ QString differenceKindName(DifferenceKind kind)
 {
     switch (kind) {
     case Modified:
-        return text("修改");
+        return i18n::tr("修改");
     case LeftOnly:
-        return text("仅左侧");
+        return i18n::tr("仅左侧");
     case RightOnly:
-        return text("仅右侧");
+        return i18n::tr("仅右侧");
     }
     return QString();
 }
@@ -170,17 +170,17 @@ QString alignModeLabel(AlignMode mode)
 {
     switch (mode) {
     case AlignMode::Standard:
-        return text("标准对齐");
+        return i18n::tr("标准对齐");
     case AlignMode::Myers:
-        return text("最小改动对齐");
+        return i18n::tr("最小改动对齐");
     case AlignMode::Patience:
-        return text("结构块对齐");
+        return i18n::tr("结构块对齐");
     case AlignMode::Unaligned:
-        return text("不对齐");
+        return i18n::tr("不对齐");
     case AlignMode::Unsorted:
-        return text("忽略行序");
+        return i18n::tr("忽略行序");
     }
-    return text("标准对齐");
+    return i18n::tr("标准对齐");
 }
 
 bool manualAlignmentConflicts(const QVector<ManualAlignment>& existingList,
@@ -220,7 +220,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         || options.skewTolerance < 1 || options.skewTolerance > 100000
         || options.maxSegmentBytes < 2 || options.maxSegmentBytes > 16ll * 1024ll * 1024ll
         || options.maxDifferences == 0) {
-        result.error = text("文本比较参数超出有效范围。");
+        result.error = i18n::tr("文本比较参数超出有效范围。");
         return result;
     }
 
@@ -342,7 +342,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         }
         updateProgress(true);
         if (!options.manualAlignments.isEmpty()) {
-            result.notice = text("当前为逐行不对齐模式，手动行对齐规则未生效。");
+            result.notice = i18n::tr("当前为逐行不对齐模式，手动行对齐规则未生效。");
         }
         result.equal = result.progress.differencesFound == 0;
         result.ok = true;
@@ -414,7 +414,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                     return result;
                 }
                 if (!options.manualAlignments.isEmpty()) {
-                    result.notice = text("当前为忽略行序模式，手动行对齐规则未生效。");
+                    result.notice = i18n::tr("当前为忽略行序模式，手动行对齐规则未生效。");
                 }
                 updateProgress(true);
                 result.equal = result.progress.differencesFound == 0;
@@ -466,7 +466,7 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
                                   ? x.firstLineA < y.firstLineA : x.firstLineB < y.firstLineB;
                           });
                 if (skippedManual > 0) {
-                    result.notice = text("已忽略 %1 条超出范围或冲突的手动对齐规则。").arg(skippedManual);
+                    result.notice = i18n::tr("已忽略 %1 条超出范围或冲突的手动对齐规则。").arg(skippedManual);
                 }
             }
 
@@ -640,9 +640,9 @@ static TextCompareResult compareTextReaders(SegmentReader& readerA,
         annotateMovedBlocks(&result.differences, options, shouldCancel);
     }
     if (options.alignMode == AlignMode::Unsorted) {
-        result.notice = text("当前文件超过忽略行序内存上限，已切换至大文件顺序比较模式。");
+        result.notice = i18n::tr("当前文件超过忽略行序内存上限，已切换至大文件顺序比较模式。");
     } else if (!options.manualAlignments.isEmpty()) {
-        result.notice = text("当前文件过大，已切换至大文件快速比较模式，手动行对齐规则未生效。");
+        result.notice = i18n::tr("当前文件过大，已切换至大文件快速比较模式，手动行对齐规则未生效。");
     }
 
     updateProgress(true);
@@ -662,7 +662,7 @@ TextCompareResult compareTextFiles(const QString& pathA,
     if (!infoA.exists() || !infoA.isFile() || infoA.size() < 0
         || !infoB.exists() || !infoB.isFile() || infoB.size() < 0) {
         TextCompareResult result;
-        result.error = text("左侧或右侧文本文件不存在。");
+        result.error = i18n::tr("左侧或右侧文本文件不存在。");
         return result;
     }
     if (isDocumentTextPath(pathA) || isDocumentTextPath(pathB)) {
@@ -731,7 +731,7 @@ TextCompareResult compareTextFiles(const QString& pathA,
                 TextCompareOptions rawOpts = options;
                 rawOpts.structuredFormat = StructuredFormat::None;
                 TextCompareResult res = compareTextFiles(pathA, pathB, rawOpts, shouldCancel, onProgress);
-                res.notice = text("文件超过 16 MiB，已回退为原始文本比较");
+                res.notice = i18n::tr("文件超过 16 MiB，已回退为原始文本比较");
                 return res;
             }
         }
@@ -753,9 +753,9 @@ TextCompareResult compareTextFiles(const QString& pathA,
     if (lang == textlexer::Language::Plain) {
         lang = textlexer::detectLanguage(pathB);
     }
-    SegmentReader readerA(pathA, text("左侧文件"), options, ignoreRegexes, replacementRules, lang,
+    SegmentReader readerA(pathA, i18n::tr("左侧文件"), options, ignoreRegexes, replacementRules, lang,
                           options.leftEncodingOverride);
-    SegmentReader readerB(pathB, text("右侧文件"), options, ignoreRegexes, replacementRules, lang,
+    SegmentReader readerB(pathB, i18n::tr("右侧文件"), options, ignoreRegexes, replacementRules, lang,
                           options.rightEncodingOverride);
     return compareTextReaders(readerA, readerB,
                               static_cast<quint64>(infoA.size()),
@@ -792,22 +792,22 @@ TextCompareResult compareTextContents(const QString& textA,
         if (preprocessStructuredText(textA, options.structuredFormat, &fmtA, &warnA)) {
             effectiveA = fmtA;
         } else if (!warnA.isEmpty()) {
-            structuredNotice = text("左侧") + warnA;
+            structuredNotice = i18n::tr("左侧") + warnA;
         }
         QString fmtB;
         QString warnB;
         if (preprocessStructuredText(textB, options.structuredFormat, &fmtB, &warnB)) {
             effectiveB = fmtB;
         } else if (!warnB.isEmpty()) {
-            if (!structuredNotice.isEmpty()) structuredNotice.append(text("；"));
-            structuredNotice.append(text("右侧") + warnB);
+            if (!structuredNotice.isEmpty()) structuredNotice.append(i18n::tr("；"));
+            structuredNotice.append(i18n::tr("右侧") + warnB);
         }
     }
     const QByteArray dataA = effectiveA.toUtf8();
     const QByteArray dataB = effectiveB.toUtf8();
     const textlexer::Language lang = textlexer::detectLanguage(options.languageHintPath);
-    SegmentReader readerA(dataA, text("左侧未保存文本"), options, ignoreRegexes, replacementRules, lang);
-    SegmentReader readerB(dataB, text("右侧未保存文本"), options, ignoreRegexes, replacementRules, lang);
+    SegmentReader readerA(dataA, i18n::tr("左侧未保存文本"), options, ignoreRegexes, replacementRules, lang);
+    SegmentReader readerB(dataB, i18n::tr("右侧未保存文本"), options, ignoreRegexes, replacementRules, lang);
     TextCompareResult res = compareTextReaders(readerA, readerB,
                                                static_cast<quint64>(dataA.size()),
                                                static_cast<quint64>(dataB.size()),

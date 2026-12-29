@@ -1,5 +1,6 @@
 #include "mediacoverpanel.h"
 #include "formatutils.h"
+#include "i18n.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -8,15 +9,11 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString describeCover(const QString& sideTitle, const mediacompare::CoverArtInfo& info)
 {
     if (!info.present) {
-        return sideTitle + text("\n无内嵌封面");
+        return sideTitle + i18n::tr("\n无内嵌封面");
     }
     QStringList parts;
     if (!info.imageFormat.isEmpty()) parts.append(info.imageFormat);
@@ -37,7 +34,7 @@ QLabel* makeThumbLabel(const QString& objectName, QWidget* parent)
     lbl->setAlignment(Qt::AlignCenter);
     lbl->setFrameShape(QFrame::NoFrame);
     lbl->setProperty("unifiedGroup", true);
-    lbl->setText(text("无封面"));
+    lbl->setText(i18n::tr("无封面"));
     return lbl;
 }
 
@@ -97,25 +94,25 @@ void MediaCoverPanel::setCovers(const mediacompare::CoverArtInfo& leftInfo,
             label->setText(QString());
         } else {
             label->setPixmap(QPixmap());
-            label->setText(info.present ? text("封面数据") : text("无封面"));
+            label->setText(info.present ? i18n::tr("封面数据") : i18n::tr("无封面"));
         }
     };
     applyThumb(leftThumbLabel_, leftInfo, leftThumb);
     applyThumb(rightThumbLabel_, rightInfo, rightThumb);
 
-    leftMetaLabel_->setText(describeCover(text("左侧封面"), leftInfo));
-    rightMetaLabel_->setText(describeCover(text("右侧封面"), rightInfo));
+    leftMetaLabel_->setText(describeCover(i18n::tr("左侧封面"), leftInfo));
+    rightMetaLabel_->setText(describeCover(i18n::tr("右侧封面"), rightInfo));
 
     if (!leftInfo.present && !rightInfo.present) {
-        diffBadgeLabel_->setText(text("两侧均无内嵌封面"));
+        diffBadgeLabel_->setText(i18n::tr("两侧均无内嵌封面"));
     } else if (leftInfo.present && !rightInfo.present) {
-        diffBadgeLabel_->setText(text("仅左侧有封面"));
+        diffBadgeLabel_->setText(i18n::tr("仅左侧有封面"));
     } else if (!leftInfo.present && rightInfo.present) {
-        diffBadgeLabel_->setText(text("仅右侧有封面"));
+        diffBadgeLabel_->setText(i18n::tr("仅右侧有封面"));
     } else if (leftInfo.sha256Hex == rightInfo.sha256Hex && !leftInfo.sha256Hex.isEmpty()) {
-        diffBadgeLabel_->setText(text("封面完全相同"));
+        diffBadgeLabel_->setText(i18n::tr("封面完全相同"));
     } else {
-        diffBadgeLabel_->setText(text("封面不同"));
+        diffBadgeLabel_->setText(i18n::tr("封面不同"));
     }
 }
 
@@ -123,10 +120,10 @@ void MediaCoverPanel::clearCovers()
 {
     hasAnyCover_ = false;
     leftThumbLabel_->setPixmap(QPixmap());
-    leftThumbLabel_->setText(text("无封面"));
+    leftThumbLabel_->setText(i18n::tr("无封面"));
     rightThumbLabel_->setPixmap(QPixmap());
-    rightThumbLabel_->setText(text("无封面"));
-    leftMetaLabel_->setText(text("左侧封面\n无内嵌封面"));
-    rightMetaLabel_->setText(text("右侧封面\n无内嵌封面"));
-    diffBadgeLabel_->setText(text("两侧均无内嵌封面"));
+    rightThumbLabel_->setText(i18n::tr("无封面"));
+    leftMetaLabel_->setText(i18n::tr("左侧封面\n无内嵌封面"));
+    rightMetaLabel_->setText(i18n::tr("右侧封面\n无内嵌封面"));
+    diffBadgeLabel_->setText(i18n::tr("两侧均无内嵌封面"));
 }

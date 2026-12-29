@@ -6,6 +6,7 @@
 #include "executablecomparer.h"
 #include "foldercopy.h"
 #include "folderoperation.h"
+#include "i18n.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -20,7 +21,6 @@ namespace cliautomation {
 namespace {
 
 using commandline::detail::invocationError;
-using commandline::detail::text;
 using commandline::detail::writeJson;
 
 QString normalizedUri(const QString& path)
@@ -258,13 +258,13 @@ bool removeMergeDeletes(const QVector<QString>& deletePaths, QString* error)
         if (info.isDir()) {
             if (!QDir(target).removeRecursively()) {
                 if (error) {
-                    *error = text("无法删除输出目录中的旧文件夹：") + target;
+                    *error = i18n::tr("无法删除输出目录中的旧文件夹：") + target;
                 }
                 return false;
             }
         } else if (!QFile::remove(target)) {
             if (error) {
-                *error = text("无法删除输出目录中的旧文件：") + target;
+                *error = i18n::tr("无法删除输出目录中的旧文件：") + target;
             }
             return false;
         }
@@ -281,49 +281,49 @@ void registerOptions(QCommandLineParser* parser)
     }
     parser->addOption(QCommandLineOption(
         QStringLiteral("folder-sync"),
-        text("执行两个文件夹的自动同步（支持持久化双向状态库与重命名识别）。")));
+        i18n::tr("执行两个文件夹的自动同步（支持持久化双向状态库与重命名识别）。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("folder-merge"),
-        text("执行三方文件夹合并（位置参数顺序：左侧 右侧 基准）。")));
+        i18n::tr("执行三方文件夹合并（位置参数顺序：左侧 右侧 基准）。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("sync-mode"),
-        text("文件夹同步模式：update-ltr（默认，安全更新右侧）、update-both、update-rtl、mirror-ltr、mirror-rtl。"),
-        text("模式"),
+        i18n::tr("文件夹同步模式：update-ltr（默认，安全更新右侧）、update-both、update-rtl、mirror-ltr、mirror-rtl。"),
+        i18n::tr("模式"),
         QStringLiteral("update-ltr")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("dry-run"),
-        text("仅预览同步或合并计划，不写入磁盘。")));
+        i18n::tr("仅预览同步或合并计划，不写入磁盘。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("sync-state"),
-        text("指定双向同步状态库文件路径；留空时使用默认状态库路径。"),
-        text("路径")));
+        i18n::tr("指定双向同步状态库文件路径；留空时使用默认状态库路径。"),
+        i18n::tr("路径")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("detect-renames"),
-        text("文件夹同步时启用跨侧重命名与移动识别。")));
+        i18n::tr("文件夹同步时启用跨侧重命名与移动识别。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("skip-conflicts"),
-        text("文件夹同步遇到双侧冲突时跳过冲突项并继续同步其余项。")));
+        i18n::tr("文件夹同步遇到双侧冲突时跳过冲突项并继续同步其余项。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("no-compare-modified-time"),
-        text("文件夹同步时不把修改时间差异视为内容差异（仅按内容或大小判定）。")));
+        i18n::tr("文件夹同步时不把修改时间差异视为内容差异（仅按内容或大小判定）。")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("conflict-policy"),
-        text("文件夹三方合并冲突策略：fail（默认中止）、left、right、base、skip。"),
-        text("策略"),
+        i18n::tr("文件夹三方合并冲突策略：fail（默认中止）、left、right、base、skip。"),
+        i18n::tr("策略"),
         QStringLiteral("fail")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("report-format"),
-        text("报告格式：auto（按扩展名）、json、xml、junit、sarif。"),
-        text("格式"),
+        i18n::tr("报告格式：auto（按扩展名）、json、xml、junit、sarif。"),
+        i18n::tr("格式"),
         QStringLiteral("auto")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("script"),
-        text("执行批处理自动化脚本文件（也可直接使用 @脚本路径 语法）。"),
-        text("脚本")));
+        i18n::tr("执行批处理自动化脚本文件（也可直接使用 @脚本路径 语法）。"),
+        i18n::tr("脚本")));
     parser->addOption(QCommandLineOption(
         QStringLiteral("var"),
-        text("向自动化脚本传入初始变量，格式为 名称=值（可重复）。"),
-        text("变量")));
+        i18n::tr("向自动化脚本传入初始变量，格式为 名称=值（可重复）。"),
+        i18n::tr("变量")));
 }
 
 bool parseReportFormat(const QString& value, MachineReportFormat* out, QString* error)
@@ -353,7 +353,7 @@ bool parseReportFormat(const QString& value, MachineReportFormat* out, QString* 
         return true;
     }
     if (error) {
-        *error = text("不支持的报告格式：") + value + text("（支持 auto、json、xml、junit、sarif）。");
+        *error = i18n::tr("不支持的报告格式：") + value + i18n::tr("（支持 auto、json、xml、junit、sarif）。");
     }
     return false;
 }
@@ -558,8 +558,8 @@ bool parseSyncMode(const QString& value, foldersync::SyncMode* out, QString* err
         return true;
     }
     if (error) {
-        *error = text("不支持的同步模式：") + value
-                 + text("（支持 update-both、update-ltr、update-rtl、mirror-ltr、mirror-rtl）。");
+        *error = i18n::tr("不支持的同步模式：") + value
+                 + i18n::tr("（支持 update-both、update-ltr、update-rtl、mirror-ltr、mirror-rtl）。");
     }
     return false;
 }
@@ -570,7 +570,7 @@ int runFolderSyncCommand(const QCommandLineParser& parser,
                          QTextStream* errorOutput)
 {
     if (positional.size() != 2) {
-        return invocationError(text("文件夹同步需要左右两个目录路径。"), output, errorOutput);
+        return invocationError(i18n::tr("文件夹同步需要左右两个目录路径。"), output, errorOutput);
     }
     foldersync::SyncMode mode = foldersync::UpdateBoth;
     QString parseError;
@@ -619,7 +619,7 @@ int runFolderSyncCommand(const QCommandLineParser& parser,
         bool ok = false;
         const qint64 tolSec = parser.value(QStringLiteral("modified-time-tolerance-seconds")).toLongLong(&ok);
         if (!ok || tolSec < 0) {
-            return invocationError(text("修改时间容差必须是非负整数秒。"), output, errorOutput);
+            return invocationError(i18n::tr("修改时间容差必须是非负整数秒。"), output, errorOutput);
         }
         cmpOptions.modifiedTimeToleranceSeconds = tolSec;
     }
@@ -629,7 +629,7 @@ int runFolderSyncCommand(const QCommandLineParser& parser,
     const foldercompare::FolderCompareResult cmpResult =
         foldercompare::compareFolders(leftRoot, rightRoot, cmpOptions);
     if (!cmpResult.ok) {
-        return invocationError(cmpResult.error.isEmpty() ? text("文件夹比较失败。") : cmpResult.error,
+        return invocationError(cmpResult.error.isEmpty() ? i18n::tr("文件夹比较失败。") : cmpResult.error,
                                output, errorOutput);
     }
 
@@ -666,7 +666,7 @@ int runFolderSyncCommand(const QCommandLineParser& parser,
         const folderoperation::Result execRes =
             folderoperation::executePlan(&opPlan.plan, journal, cmpOptions.blockSize);
         if (!execRes.ok) {
-            return invocationError(execRes.error.isEmpty() ? text("文件夹同步执行失败。") : execRes.error,
+            return invocationError(execRes.error.isEmpty() ? i18n::tr("文件夹同步执行失败。") : execRes.error,
                                    output, errorOutput);
         }
         executed = true;
@@ -726,7 +726,7 @@ int runFolderMergeCommand(const QCommandLineParser& parser,
                           QTextStream* errorOutput)
 {
     if (positional.size() != 3) {
-        return invocationError(text("文件夹三方合并需要左侧、右侧、基准三个目录路径。"),
+        return invocationError(i18n::tr("文件夹三方合并需要左侧、右侧、基准三个目录路径。"),
                                output, errorOutput);
     }
     MachineReportFormat reportFormat = MachineReportFormat::Auto;
@@ -744,8 +744,8 @@ int runFolderMergeCommand(const QCommandLineParser& parser,
     if (policy != QLatin1String("fail") && policy != QLatin1String("left")
         && policy != QLatin1String("right") && policy != QLatin1String("base")
         && policy != QLatin1String("skip")) {
-        return invocationError(text("不支持的冲突策略：") + policy
-                                   + text("（支持 fail、left、right、base、skip）。"),
+        return invocationError(i18n::tr("不支持的冲突策略：") + policy
+                                   + i18n::tr("（支持 fail、left、right、base、skip）。"),
                                output, errorOutput);
     }
 
@@ -760,7 +760,7 @@ int runFolderMergeCommand(const QCommandLineParser& parser,
     foldermerge::MergeResult mergeRes =
         foldermerge::analyzeFolders(leftRoot, baseRoot, rightRoot, opts);
     if (!mergeRes.ok) {
-        return invocationError(mergeRes.error.isEmpty() ? text("文件夹三方合并分析失败。") : mergeRes.error,
+        return invocationError(mergeRes.error.isEmpty() ? i18n::tr("文件夹三方合并分析失败。") : mergeRes.error,
                                output, errorOutput);
     }
 
@@ -797,13 +797,13 @@ int runFolderMergeCommand(const QCommandLineParser& parser,
     bool executed = false;
     if (!dryRun && !outputRoot.isEmpty() && plan.canExecute) {
         if (!QDir().mkpath(outputRoot)) {
-            return invocationError(text("无法创建文件夹合并输出目录：") + outputRoot,
+            return invocationError(i18n::tr("无法创建文件夹合并输出目录：") + outputRoot,
                                    output, errorOutput);
         }
         const foldercopy::CopyResult copyRes =
             foldercopy::copyFilesAtomically(plan.copies, opts.blockSize);
         if (!copyRes.ok) {
-            return invocationError(copyRes.error.isEmpty() ? text("文件夹合并写入失败。") : copyRes.error,
+            return invocationError(copyRes.error.isEmpty() ? i18n::tr("文件夹合并写入失败。") : copyRes.error,
                                    output, errorOutput);
         }
         QString delError;

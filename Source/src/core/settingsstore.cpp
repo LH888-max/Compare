@@ -273,7 +273,7 @@ bool isPortableConfigReadOnly(QString* reasonOut)
     }
     if (portableWriteFailedFlag().load(std::memory_order_acquire)) {
         if (reasonOut) {
-            *reasonOut = QString::fromUtf8("便携配置文件不可写：%1").arg(QDir::toNativeSeparators(iniPath));
+            *reasonOut = i18n::tr("便携配置文件不可写：%1").arg(QDir::toNativeSeparators(iniPath));
         }
         return true;
     }
@@ -282,7 +282,7 @@ bool isPortableConfigReadOnly(QString* reasonOut)
         QFile probe(iniPath);
         if (!probe.open(QIODevice::ReadWrite | QIODevice::ExistingOnly)) {
             if (reasonOut) {
-                *reasonOut = QString::fromUtf8("便携配置文件处于只读状态，设置修改将无法保存：%1")
+                *reasonOut = i18n::tr("便携配置文件处于只读状态，设置修改将无法保存：%1")
                     .arg(QDir::toNativeSeparators(iniPath));
             }
             return true;
@@ -293,7 +293,7 @@ bool isPortableConfigReadOnly(QString* reasonOut)
     const QDir dir = fi.dir();
     if (!dir.exists()) {
         if (reasonOut) {
-            *reasonOut = QString::fromUtf8("便携配置目录不存在：%1")
+            *reasonOut = i18n::tr("便携配置目录不存在：%1")
                 .arg(QDir::toNativeSeparators(dir.absolutePath()));
         }
         return true;
@@ -303,7 +303,7 @@ bool isPortableConfigReadOnly(QString* reasonOut)
     QFile probe(probePath);
     if (!probe.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         if (reasonOut) {
-            *reasonOut = QString::fromUtf8("便携配置目录不可写，设置修改将无法保存：%1")
+            *reasonOut = i18n::tr("便携配置目录不可写，设置修改将无法保存：%1")
                 .arg(QDir::toNativeSeparators(dir.absolutePath()));
         }
         return true;
@@ -600,7 +600,7 @@ QString normalizeSessionFolderPath(const QString& raw)
     if (joined.isEmpty()
         || joined == QLatin1String(i18n::kDefaultSessionFolderToken)
         || joined.compare(QLatin1String("default"), Qt::CaseInsensitive) == 0
-        || joined == QString::fromUtf8("默认")) { // legacy pre-v8.0.1 persisted label migration
+        || joined == i18n::tr("默认")) { // legacy pre-v8.0.1 persisted label migration
         return QString();
     }
     return joined;
@@ -668,7 +668,7 @@ bool readAutoSessionRecord(AutoSessionRecord* record)
     const QString wfId = readCachedValue(QStringLiteral("home/autoSession/workflowId")).toString().trimmed();
     record->workflowId = wfId.isEmpty() ? QString::fromLatin1(workflowid::kBinary) : wfId;
     const QString savedTitle = readCachedValue(QStringLiteral("home/autoSession/title")).toString().trimmed();
-    record->title = savedTitle.isEmpty() ? QString::fromUtf8("上次比较会话") : savedTitle;
+    record->title = savedTitle.isEmpty() ? i18n::tr("上次比较会话") : savedTitle;
     if (record->workflowId == QLatin1String(workflowid::kBinary)
         && (obj.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
             || obj.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty())) {
@@ -711,6 +711,24 @@ bool readCleanExitFlag()
 void writeCleanExitFlag(bool clean)
 {
     writeCachedValue(QStringLiteral("recovery/cleanExit"), clean, true);
+}
+
+bool consumeAutoRestoreOnce()
+{
+    const bool pending = readCachedValue(QStringLiteral("recovery/autoRestoreOnce"), false).toBool();
+    if (pending) {
+        removeCachedKey(QStringLiteral("recovery/autoRestoreOnce"), true);
+    }
+    return pending;
+}
+
+void writeAutoRestoreOnce(bool enabled)
+{
+    if (enabled) {
+        writeCachedValue(QStringLiteral("recovery/autoRestoreOnce"), true, true);
+    } else {
+        removeCachedKey(QStringLiteral("recovery/autoRestoreOnce"), true);
+    }
 }
 
 QByteArray readRecoveryWorkspaceJson()

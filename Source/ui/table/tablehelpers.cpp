@@ -14,6 +14,7 @@
 #include "toggleswitch.h"
 #include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -144,52 +145,52 @@ QString sourceInfo(const QString& leftPath,
     const QString leftName = QFileInfo(leftPath).fileName();
     const QString rightName = QFileInfo(rightPath).fileName();
     auto sizeText = [](qint64 bytes) {
-        if (bytes < 1024) return text("%1 字节").arg(bytes);
+        if (bytes < 1024) return i18n::tr("%1 字节").arg(bytes);
         if (bytes < 1024ll * 1024ll) return QStringLiteral("%1 KB").arg(QString::number(bytes / 1024.0, 'f', 1));
         return QStringLiteral("%1 MB").arg(QString::number(bytes / (1024.0 * 1024.0), 'f', 1));
     };
-    const QString sizes = sizeText(QFileInfo(leftPath).size()) + text(" / ") + sizeText(QFileInfo(rightPath).size());
+    const QString sizes = sizeText(QFileInfo(leftPath).size()) + i18n::tr(" / ") + sizeText(QFileInfo(rightPath).size());
     if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
         const bool leftSqlite = sqlitecompare::isSqlitePath(leftPath);
         const bool rightSqlite = sqlitecompare::isSqlitePath(rightPath);
-        const QString kindLabel = (leftSqlite && rightSqlite) ? text("数据库")
-            : (leftSqlite || rightSqlite) ? text("数据库/工作簿")
-            : text("工作簿");
-        const QString leftSheet = options.leftSheetMissing ? text("缺失")
+        const QString kindLabel = (leftSqlite && rightSqlite) ? i18n::tr("数据库")
+            : (leftSqlite || rightSqlite) ? i18n::tr("数据库/工作簿")
+            : i18n::tr("工作簿");
+        const QString leftSheet = options.leftSheetMissing ? i18n::tr("缺失")
             : !options.leftSheetName.isEmpty() ? options.leftSheetName : options.xlsxSheetName;
-        const QString rightSheet = options.rightSheetMissing ? text("缺失")
+        const QString rightSheet = options.rightSheetMissing ? i18n::tr("缺失")
             : !options.rightSheetName.isEmpty() ? options.rightSheetName : options.xlsxSheetName;
-        const QString lText = leftSheet.isEmpty() ? text("未选择") : leftSheet;
-        const QString rText = rightSheet.isEmpty() ? text("未选择") : rightSheet;
+        const QString lText = leftSheet.isEmpty() ? i18n::tr("未选择") : leftSheet;
+        const QString rText = rightSheet.isEmpty() ? i18n::tr("未选择") : rightSheet;
         if (lText == rText) {
-            return text("%1 %2 / %3（%4） · %5")
+            return i18n::tr("%1 %2 / %3（%4） · %5")
                 .arg(kindLabel, leftName, rightName, lText, sizes);
         }
-        return text("%1 %2（%3） / %4（%5） · %6")
+        return i18n::tr("%1 %2（%3） / %4（%5） · %6")
             .arg(kindLabel, leftName, lText, rightName, rText, sizes);
     }
     if (jsonlcompare::isJsonlPath(leftPath) || jsonlcompare::isJsonlPath(rightPath)) {
-        return text("JSONL 表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
+        return i18n::tr("JSONL 表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
     }
     if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
-        return text("网页表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
+        return i18n::tr("网页表格 %1 / %2 · %3").arg(leftName, rightName, sizes);
     }
     auto encoding = [](const QString& path) {
         textcodec::Encoding enc = textcodec::Encoding::Utf8;
-        return textcodec::detectFileEncoding(path, &enc) ? textcodec::encodingName(enc) : text("未知编码");
+        return textcodec::detectFileEncoding(path, &enc) ? textcodec::encodingName(enc) : i18n::tr("未知编码");
     };
     auto delimiter = [&options](const QString& path, bool right) {
-        if (xlsxcompare::isSpreadsheetPath(path)) return text("工作表");
+        if (xlsxcompare::isSpreadsheetPath(path)) return i18n::tr("工作表");
         char d = right && options.delimiterB != 0 ? options.delimiterB : options.delimiter;
         if (d == '\0') d = ',';
         const QString sep = QString::fromLatin1(&d, 1);
-        if (sep == QLatin1String("\t")) return text("制表符");
-        if (sep == QLatin1String(",")) return text("逗号");
-        if (sep == QLatin1String(";")) return text("分号");
-        if (sep == QLatin1String("|")) return text("竖线");
+        if (sep == QLatin1String("\t")) return i18n::tr("制表符");
+        if (sep == QLatin1String(",")) return i18n::tr("逗号");
+        if (sep == QLatin1String(";")) return i18n::tr("分号");
+        if (sep == QLatin1String("|")) return i18n::tr("竖线");
         return sep;
     };
-    return text("%1（%2，%3） / %4（%5，%6） · %7")
+    return i18n::tr("%1（%2，%3） / %4（%5，%6） · %7")
         .arg(leftName, encoding(leftPath), delimiter(leftPath, false),
              rightName, encoding(rightPath), delimiter(rightPath, true), sizes);
 }
@@ -201,36 +202,36 @@ QString editHintText(const QString& leftPath,
                      bool fixedWidth)
 {
     if (fixedWidth) {
-        return text("当前为固定宽度视图（只读）");
+        return i18n::tr("当前为固定宽度视图（只读）");
     }
     if (leftEditable && rightEditable) {
         const bool leftXlsx = xlsxcompare::isXlsxPath(leftPath);
         const bool rightXlsx = xlsxcompare::isXlsxPath(rightPath);
-        if (leftXlsx && rightXlsx) return text("双击单元格可直接编辑（XLSX）");
-        if (!leftXlsx && !rightXlsx) return text("双击单元格可直接编辑（CSV / TSV）");
-        return text("双击单元格可直接编辑（CSV / TSV / XLSX）");
+        if (leftXlsx && rightXlsx) return i18n::tr("双击单元格可直接编辑（XLSX）");
+        if (!leftXlsx && !rightXlsx) return i18n::tr("双击单元格可直接编辑（CSV / TSV）");
+        return i18n::tr("双击单元格可直接编辑（CSV / TSV / XLSX）");
     }
     if (leftEditable != rightEditable) {
         return leftEditable
-            ? text("双击可编辑左侧单元格（右侧只读）")
-            : text("双击可编辑右侧单元格（左侧只读）");
+            ? i18n::tr("双击可编辑左侧单元格（右侧只读）")
+            : i18n::tr("双击可编辑右侧单元格（左侧只读）");
     }
     if (sqlitecompare::isSqlitePath(leftPath) || sqlitecompare::isSqlitePath(rightPath)) {
-        return text("当前为 SQLite 数据库视图（只读）");
+        return i18n::tr("当前为 SQLite 数据库视图（只读）");
     }
     if (jsonlcompare::isJsonlPath(leftPath) || jsonlcompare::isJsonlPath(rightPath)) {
-        return text("当前为 JSONL 表格视图（只读）");
+        return i18n::tr("当前为 JSONL 表格视图（只读）");
     }
     if (htmltable::isHtmlPath(leftPath) || htmltable::isHtmlPath(rightPath)) {
-        return text("当前为网页表格视图（只读）");
+        return i18n::tr("当前为网页表格视图（只读）");
     }
     if (xlscompare::isXlsPath(leftPath) || xlscompare::isXlsPath(rightPath)) {
-        return text("当前为旧版 Excel（.xls）只读视图（请另存为 .xlsx 或 .csv 后再编辑）");
+        return i18n::tr("当前为旧版 Excel（.xls）只读视图（请另存为 .xlsx 或 .csv 后再编辑）");
     }
     if (xlsxcompare::isSpreadsheetPath(leftPath) || xlsxcompare::isSpreadsheetPath(rightPath)) {
-        return text("当前为只读电子表格格式（仅支持查看）");
+        return i18n::tr("当前为只读电子表格格式（仅支持查看）");
     }
-    return text("当前表格为只读视图");
+    return i18n::tr("当前表格为只读视图");
 }
 
 QIcon sheetTabStatusIcon(bool hasRun, bool failed, bool differs, bool dark)
@@ -364,18 +365,18 @@ void syncNavigationBar(TableGridView* gridView,
     QLabel* label = pairedResults->positionLabel();
     if (!label) return;
     if (!hasDiffs) {
-        label->setText(hasResult ? text("没有差异") : text("尚未开始比较"));
+        label->setText(hasResult ? i18n::tr("没有差异") : i18n::tr("尚未开始比较"));
         return;
     }
     const int cur = gridView->currentRow();
     const int pos = diffs.indexOf(cur);
     const QString shownCount = QString::number(diffs.size());
     const QString suffix = (totalDifferencesFound > static_cast<quint64>(diffs.size()))
-        ? text("（总 %1）").arg(totalDifferencesFound)
+        ? i18n::tr("（总 %1）").arg(totalDifferencesFound)
         : QString();
     label->setText(pos >= 0
-        ? text("差异 %1 / %2%3").arg(pos + 1).arg(shownCount, suffix)
-        : text("共 %1 处差异%2").arg(shownCount, suffix));
+        ? i18n::tr("差异 %1 / %2%3").arg(pos + 1).arg(shownCount, suffix)
+        : i18n::tr("共 %1 处差异%2").arg(shownCount, suffix));
 }
 
 void wireNavigationButtons(QObject* owner,

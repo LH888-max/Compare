@@ -10,6 +10,7 @@
 #include "tablecomparer.h"
 #include "tablereport.h"
 #include "textreport.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -20,7 +21,6 @@ namespace detail {
 
 namespace {
 
-using commandline::detail::text;
 
 QString extractKV(const QStringList& tokens, const QString& prefix)
 {
@@ -92,14 +92,14 @@ int executeTextReport(const QStringList& tokens,
                       ScriptResult* result)
 {
     if (tokens.size() < 4) {
-        result->error = text("脚本第 %1 行 text-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 text-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString left = tokens.at(1);
     const QString right = tokens.at(2);
     const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
     if (outputTo.isEmpty()) {
-        result->error = text("脚本第 %1 行 text-report 缺少 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 text-report 缺少 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString layout = extractKV(tokens, QStringLiteral("layout:"));
@@ -113,7 +113,7 @@ int executeTextReport(const QStringList& tokens,
 
     const textcompare::TextCompareResult cmp = textcompare::compareTextFiles(left, right, textOpts);
     if (!cmp.ok) {
-        result->error = text("脚本第 %1 行 text-report 比较失败：").arg(lineNo) + cmp.error;
+        result->error = i18n::tr("脚本第 %1 行 text-report 比较失败：").arg(lineNo) + cmp.error;
         return commandline::ErrorExit;
     }
     if (!cmp.equal) {
@@ -125,7 +125,7 @@ int executeTextReport(const QStringList& tokens,
     if (isMachineLayout(layout, outputTo)) {
         cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
         if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
-            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            result->error = i18n::tr("脚本第 %1 行 ").arg(lineNo) + saveErr;
             return commandline::ErrorExit;
         }
         cliautomation::StructuredReport rep;
@@ -158,7 +158,7 @@ int executeTextReport(const QStringList& tokens,
             cmp.differences, &saveErr);
     }
     if (!ok) {
-        result->error = text("脚本第 %1 行 text-report 写入失败：").arg(lineNo) + saveErr;
+        result->error = i18n::tr("脚本第 %1 行 text-report 写入失败：").arg(lineNo) + saveErr;
         return commandline::ErrorExit;
     }
     if (logs) {
@@ -175,14 +175,14 @@ int executeTableReport(const QStringList& tokens,
                        ScriptResult* result)
 {
     if (tokens.size() < 4) {
-        result->error = text("脚本第 %1 行 table-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 table-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString left = tokens.at(1);
     const QString right = tokens.at(2);
     const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
     if (outputTo.isEmpty()) {
-        result->error = text("脚本第 %1 行 table-report 缺少 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 table-report 缺少 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString layout = extractKV(tokens, QStringLiteral("layout:"));
@@ -197,7 +197,7 @@ int executeTableReport(const QStringList& tokens,
     tablecompare::TableCompareOptions opts;
     const tablecompare::TableCompareResult cmp = tablecompare::compareTables(left, right, opts);
     if (!cmp.ok) {
-        result->error = text("脚本第 %1 行 table-report 比较失败：").arg(lineNo) + cmp.error;
+        result->error = i18n::tr("脚本第 %1 行 table-report 比较失败：").arg(lineNo) + cmp.error;
         return commandline::ErrorExit;
     }
     if (!cmp.equal) {
@@ -209,7 +209,7 @@ int executeTableReport(const QStringList& tokens,
     if (isMachineLayout(layout, outputTo)) {
         cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
         if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
-            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            result->error = i18n::tr("脚本第 %1 行 ").arg(lineNo) + saveErr;
             return commandline::ErrorExit;
         }
         cliautomation::StructuredReport rep;
@@ -236,7 +236,7 @@ int executeTableReport(const QStringList& tokens,
         ok = tablecompare::saveTableReportCsv(outputTo, left, right, opts, cmp, &saveErr);
     }
     if (!ok) {
-        result->error = text("脚本第 %1 行 table-report 写入失败：").arg(lineNo) + saveErr;
+        result->error = i18n::tr("脚本第 %1 行 table-report 写入失败：").arg(lineNo) + saveErr;
         return commandline::ErrorExit;
     }
     if (logs) {
@@ -253,14 +253,14 @@ int executeHexReport(const QStringList& tokens,
                      ScriptResult* result)
 {
     if (tokens.size() < 4) {
-        result->error = text("脚本第 %1 行 hex-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 hex-report 需要左侧文件、右侧文件与 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString left = tokens.at(1);
     const QString right = tokens.at(2);
     const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
     if (outputTo.isEmpty()) {
-        result->error = text("脚本第 %1 行 hex-report 缺少 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 hex-report 缺少 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString layout = extractKV(tokens, QStringLiteral("layout:"));
@@ -276,7 +276,7 @@ int executeHexReport(const QStringList& tokens,
     const bincompare::CompareResult cmp = bincompare::compareFiles(
         left.toUtf8().constData(), right.toUtf8().constData(), opts);
     if (!cmp.ok) {
-        result->error = text("脚本第 %1 行 hex-report 比较失败：").arg(lineNo) + QString::fromStdString(cmp.error);
+        result->error = i18n::tr("脚本第 %1 行 hex-report 比较失败：").arg(lineNo) + QString::fromStdString(cmp.error);
         return commandline::ErrorExit;
     }
     if (!cmp.equal) {
@@ -291,7 +291,7 @@ int executeHexReport(const QStringList& tokens,
         || outputTo.endsWith(QStringLiteral(".sarif"), Qt::CaseInsensitive)) {
         cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
         if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
-            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            result->error = i18n::tr("脚本第 %1 行 ").arg(lineNo) + saveErr;
             return commandline::ErrorExit;
         }
         cliautomation::StructuredReport rep;
@@ -338,7 +338,7 @@ int executeHexReport(const QStringList& tokens,
         }
     }
     if (!ok) {
-        result->error = text("脚本第 %1 行 hex-report 写入失败：").arg(lineNo) + saveErr;
+        result->error = i18n::tr("脚本第 %1 行 hex-report 写入失败：").arg(lineNo) + saveErr;
         return commandline::ErrorExit;
     }
     if (logs) {
@@ -355,14 +355,14 @@ int executePictureReport(const QStringList& tokens,
                          ScriptResult* result)
 {
     if (tokens.size() < 4) {
-        result->error = text("脚本第 %1 行 picture-report 需要左侧图片、右侧图片与 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 picture-report 需要左侧图片、右侧图片与 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString left = tokens.at(1);
     const QString right = tokens.at(2);
     const QString outputTo = extractKV(tokens, QStringLiteral("output-to:"));
     if (outputTo.isEmpty()) {
-        result->error = text("脚本第 %1 行 picture-report 缺少 output-to:<路径>。").arg(lineNo);
+        result->error = i18n::tr("脚本第 %1 行 picture-report 缺少 output-to:<路径>。").arg(lineNo);
         return commandline::ErrorExit;
     }
     const QString layout = extractKV(tokens, QStringLiteral("layout:"));
@@ -373,7 +373,7 @@ int executePictureReport(const QStringList& tokens,
         bool okTol = false;
         tolerance = tolStr.toInt(&okTol);
         if (!okTol || tolerance < 0 || tolerance > 255) {
-            result->error = text("脚本第 %1 行 picture-report tolerance 必须在 0 到 255 之间。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 picture-report tolerance 必须在 0 到 255 之间。").arg(lineNo);
             return commandline::ErrorExit;
         }
     }
@@ -390,7 +390,7 @@ int executePictureReport(const QStringList& tokens,
     opts.createDifferenceImage = !diffImagePath.isEmpty();
     const imagecompare::ImageCompareResult cmp = imagecompare::compareImages(left, right, opts);
     if (!cmp.ok) {
-        result->error = text("脚本第 %1 行 picture-report 比较失败：").arg(lineNo) + cmp.error;
+        result->error = i18n::tr("脚本第 %1 行 picture-report 比较失败：").arg(lineNo) + cmp.error;
         return commandline::ErrorExit;
     }
     if (!cmp.equal) {
@@ -399,7 +399,7 @@ int executePictureReport(const QStringList& tokens,
 
     QString saveErr;
     if (!diffImagePath.isEmpty() && !imagecompare::saveDifferenceImage(diffImagePath, cmp.differenceImage, &saveErr)) {
-        result->error = text("脚本第 %1 行差异图保存失败：").arg(lineNo) + saveErr;
+        result->error = i18n::tr("脚本第 %1 行差异图保存失败：").arg(lineNo) + saveErr;
         return commandline::ErrorExit;
     }
 
@@ -411,17 +411,17 @@ int executePictureReport(const QStringList& tokens,
                          QString::number(r.width()), QString::number(r.height())});
         }
         ok = commandline::detail::saveCliHtmlReport(
-            outputTo, text("图片比较报告"),
-            {{text("左侧图片"), left},
-             {text("右侧图片"), right},
-             {text("尺寸"), QStringLiteral("%1x%2 vs %3x%4").arg(cmp.widthA).arg(cmp.heightA).arg(cmp.widthB).arg(cmp.heightB)},
-             {text("差异像素"), QStringLiteral("%1 (%2%)").arg(cmp.differingPixels).arg(QString::number(cmp.differingPercent, 'f', 2))}},
-            {QStringLiteral("X"), QStringLiteral("Y"), text("宽度"), text("高度")},
+            outputTo, i18n::tr("图片比较报告"),
+            {{i18n::tr("左侧图片"), left},
+             {i18n::tr("右侧图片"), right},
+             {i18n::tr("尺寸"), QStringLiteral("%1x%2 vs %3x%4").arg(cmp.widthA).arg(cmp.heightA).arg(cmp.widthB).arg(cmp.heightB)},
+             {i18n::tr("差异像素"), QStringLiteral("%1 (%2%)").arg(cmp.differingPixels).arg(QString::number(cmp.differingPercent, 'f', 2))}},
+            {QStringLiteral("X"), QStringLiteral("Y"), i18n::tr("宽度"), i18n::tr("高度")},
             rows, &saveErr);
     } else {
         cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Json;
         if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &saveErr)) {
-            result->error = text("脚本第 %1 行 ").arg(lineNo) + saveErr;
+            result->error = i18n::tr("脚本第 %1 行 ").arg(lineNo) + saveErr;
             return commandline::ErrorExit;
         }
         if (layout.isEmpty()) {
@@ -448,7 +448,7 @@ int executePictureReport(const QStringList& tokens,
         ok = cliautomation::writeStructuredReport(outputTo, fmt, rep, &saveErr);
     }
     if (!ok) {
-        result->error = text("脚本第 %1 行 picture-report 写入失败：").arg(lineNo) + saveErr;
+        result->error = i18n::tr("脚本第 %1 行 picture-report 写入失败：").arg(lineNo) + saveErr;
         return commandline::ErrorExit;
     }
     if (logs) {
@@ -463,8 +463,8 @@ int executePictureReport(const QStringList& tokens,
 QString generateSessionScript(const QString& workflowId, const QJsonObject& state)
 {
     QStringList lines;
-    lines << QStringLiteral("# Compare 自动化脚本 (@script.txt)");
-    lines << QStringLiteral("# 用法: Compare.exe @script.txt [--dry-run] [--var out=report.html]");
+    lines << i18n::tr("# Compare 自动化脚本 (@script.txt)");
+    lines << i18n::tr("# 用法: Compare.exe @script.txt [--dry-run] [--var out=report.html]");
     lines << QStringLiteral("log \"compare_script_%datetime%.log\"");
     lines << QString();
 

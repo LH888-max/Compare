@@ -1,5 +1,6 @@
 #include "textmergestatecontroller.h"
 #include "textsessioncodec.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -16,10 +17,6 @@
 
 namespace {
 
-inline QString trUtf8(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 template <typename IntervalVec>
 void adjustOrderedIntervals(IntervalVec& items, int pos, int removed, int added, int maxPos)
@@ -239,11 +236,11 @@ bool TextMergeStateController::textMatchesNormalized(const QString& curText, con
 QString TextMergeStateController::choiceDisplayName(MergeConflictChoice choice)
 {
     switch (choice) {
-    case MergeConflictChoice::UseLeft: return trUtf8("左侧");
-    case MergeConflictChoice::UseBase: return trUtf8("基准");
-    case MergeConflictChoice::UseRight: return trUtf8("右侧");
-    case MergeConflictChoice::UseBoth: return trUtf8("先左后右");
-    case MergeConflictChoice::UseBothRightFirst: return trUtf8("先右后左");
+    case MergeConflictChoice::UseLeft: return i18n::tr("左侧");
+    case MergeConflictChoice::UseBase: return i18n::tr("基准");
+    case MergeConflictChoice::UseRight: return i18n::tr("右侧");
+    case MergeConflictChoice::UseBoth: return i18n::tr("先左后右");
+    case MergeConflictChoice::UseBothRightFirst: return i18n::tr("先右后左");
     }
     return QString();
 }

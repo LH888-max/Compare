@@ -1,6 +1,7 @@
 #include "imageblendcanvas.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QBrush>
 #include <QContextMenuEvent>
@@ -16,10 +17,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QBrush cachedCheckerBrush(bool dark)
 {
@@ -324,7 +321,7 @@ void ImageBlendCanvas::paintEvent(QPaintEvent*)
 
     if (left_.isNull() && right_.isNull()) {
         painter.setPen(tk.textMuted);
-        painter.drawText(rect(), Qt::AlignCenter, text("比较后可在此使用卷帘滑块、洋葱皮叠加或自动闪烁对比"));
+        painter.drawText(rect(), Qt::AlignCenter, i18n::tr("比较后可在此使用卷帘滑块、洋葱皮叠加或自动闪烁对比"));
         return;
     }
 
@@ -423,11 +420,11 @@ void ImageBlendCanvas::paintEvent(QPaintEvent*)
         if (!flickerShowRight_) {
             if (!left_.isNull()) drawClippedImage(painter, targetRect_, left_, rect());
             drawBadge(QRect(canvasRect_.left() + 8, canvasRect_.top() + 8, 66, 20),
-                      text("A · 闪烁"));
+                      i18n::tr("A · 闪烁"));
         } else {
             if (!right_.isNull()) drawClippedImage(painter, rightRect, right_, rect());
             drawBadge(QRect(canvasRect_.left() + 8, canvasRect_.top() + 8, 66, 20),
-                      text("B · 闪烁"));
+                      i18n::tr("B · 闪烁"));
         }
     } else {
         if (!left_.isNull()) {

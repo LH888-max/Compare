@@ -1,5 +1,6 @@
 #include "folderoperation.h"
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -14,10 +15,6 @@ namespace {
 constexpr qint64 kMaximumJournalBytes = 32ll * 1024ll * 1024ll;
 constexpr int kMaximumJournalOperations = 100000;
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString typeKey(folderoperation::OperationType type)
 {
@@ -70,11 +67,11 @@ namespace folderoperation {
 bool savePlan(const QString& path, const Plan& plan, QString* error)
 {
     if (plan.operations.size() > kMaximumJournalOperations) {
-        if (error) *error = text("文件操作恢复记录条目超过 100000 项安全上限：") + path;
+        if (error) *error = i18n::tr("文件操作恢复记录条目超过 100000 项安全上限：") + path;
         return false;
     }
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        if (error) *error = text("无法创建恢复记录目录：") + QFileInfo(path).absolutePath();
+        if (error) *error = i18n::tr("无法创建恢复记录目录：") + QFileInfo(path).absolutePath();
         return false;
     }
     QJsonObject root;
@@ -116,12 +113,12 @@ bool savePlan(const QString& path, const Plan& plan, QString* error)
 
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Compact);
     if (data.size() > kMaximumJournalBytes) {
-        if (error) *error = text("文件操作恢复记录超过 32 MiB 安全上限：") + path;
+        if (error) *error = i18n::tr("文件操作恢复记录超过 32 MiB 安全上限：") + path;
         return false;
     }
     QString writeErr;
     if (!atomicwriter::writeBytes(path, data, &writeErr)) {
-        if (error) *error = text("无法保存文件操作恢复记录：") + path;
+        if (error) *error = i18n::tr("无法保存文件操作恢复记录：") + path;
         return false;
     }
     return true;
@@ -130,32 +127,32 @@ bool savePlan(const QString& path, const Plan& plan, QString* error)
 bool loadPlan(const QString& path, Plan* plan, QString* error)
 {
     if (!plan) {
-        if (error) *error = text("文件操作恢复目标为空。");
+        if (error) *error = i18n::tr("文件操作恢复目标为空。");
         return false;
     }
     const QFileInfo fileInfo(path);
     if (!fileInfo.exists() || fileInfo.size() < 0
         || fileInfo.size() > kMaximumJournalBytes) {
-        if (error) *error = text("文件操作恢复记录不存在或超过 32 MiB 安全上限：") + path;
+        if (error) *error = i18n::tr("文件操作恢复记录不存在或超过 32 MiB 安全上限：") + path;
         return false;
     }
     QByteArray raw;
     QString readErr;
     if (!atomicwriter::readBoundedFile(path, kMaximumJournalBytes, &raw, &readErr)) {
-        if (error) *error = readErr.isEmpty() ? (text("无法读取文件操作恢复记录：") + path) : readErr;
+        if (error) *error = readErr.isEmpty() ? (i18n::tr("无法读取文件操作恢复记录：") + path) : readErr;
         return false;
     }
     QJsonParseError parseError;
     const QJsonDocument document = QJsonDocument::fromJson(raw, &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        if (error) *error = text("文件操作恢复记录格式无效：") + parseError.errorString();
+        if (error) *error = i18n::tr("文件操作恢复记录格式无效：") + parseError.errorString();
         return false;
     }
     const QJsonObject root = document.object();
     const int version = root.value(QStringLiteral("formatVersion")).toInt();
     if (version != 2
         || !root.value(QStringLiteral("operations")).isArray()) {
-        if (error) *error = text("不支持此文件操作恢复记录版本。");
+        if (error) *error = i18n::tr("不支持此文件操作恢复记录版本。");
         return false;
     }
     Plan loaded;
@@ -167,7 +164,7 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
     loaded.backupStamp = root.value(QStringLiteral("backupStamp")).toString();
     const QJsonArray operations = root.value(QStringLiteral("operations")).toArray();
     if (operations.size() > kMaximumJournalOperations) {
-        if (error) *error = text("文件操作恢复记录条目超过 100000 项安全上限：") + path;
+        if (error) *error = i18n::tr("文件操作恢复记录条目超过 100000 项安全上限：") + path;
         return false;
     }
     for (const QJsonValue& value : operations) {
@@ -176,7 +173,7 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
         if (!parseType(item.value(QStringLiteral("type")).toString(), &operation.type)
             || !parseState(item.value(QStringLiteral("state")).toString(),
                            &operation.state)) {
-            if (error) *error = text("文件操作恢复记录包含未知动作或状态。");
+            if (error) *error = i18n::tr("文件操作恢复记录包含未知动作或状态。");
             return false;
         }
         operation.sourcePath = item.value(QStringLiteral("sourcePath")).toString();
@@ -195,19 +192,19 @@ bool loadPlan(const QString& path, Plan* plan, QString* error)
         operation.targetId = item.value(QStringLiteral("targetId")).toString();
         operation.stagedSourcePath = item.value(QStringLiteral("stagedSourcePath")).toString();
         if (!targetOk || !timeOk || operation.targetSize < -2) {
-            if (error) *error = text("恢复记录中的目标状态无效，请重新预览。");
+            if (error) *error = i18n::tr("恢复记录中的目标状态无效，请重新预览。");
             return false;
         }
         operation.error = item.value(QStringLiteral("error")).toString();
         if (!sizeOk || !modifiedOk || operation.sourcePath.isEmpty()
             || operation.relativePath.isEmpty()) {
-            if (error) *error = text("文件操作恢复记录缺少必要字段。");
+            if (error) *error = i18n::tr("文件操作恢复记录缺少必要字段。");
             return false;
         }
         loaded.operations.append(operation);
     }
     if (loaded.operations.isEmpty()) {
-        if (error) *error = text("文件操作恢复记录没有待处理项。");
+        if (error) *error = i18n::tr("文件操作恢复记录没有待处理项。");
         return false;
     }
     *plan = loaded;
@@ -219,7 +216,7 @@ bool discardPlan(const QString& path, QString* error)
     if (!QFileInfo::exists(path) || QFile::remove(path)) {
         return true;
     }
-    if (error) *error = text("无法删除文件操作恢复记录：") + path;
+    if (error) *error = i18n::tr("无法删除文件操作恢复记录：") + path;
     return false;
 }
 

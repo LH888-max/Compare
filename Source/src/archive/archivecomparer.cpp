@@ -1,5 +1,6 @@
 #include "archivecomparer.h"
 #include "archivecomparer_internal.h"
+#include "i18n.h"
 
 #include <QDate>
 #include <QDateTime>
@@ -14,7 +15,6 @@ using archivecompare::detail::extractLibArchiveEntry;
 using archivecompare::detail::isZipArchivePathOrMagic;
 using archivecompare::detail::readLibArchiveBoundedEntries;
 using archivecompare::detail::readLibArchiveEntries;
-using archivecompare::detail::text;
 
 namespace {
 
@@ -98,13 +98,13 @@ QString statusName(DifferenceStatus status)
 {
     switch (status) {
     case Equal:
-        return text("相同");
+        return i18n::tr("相同");
     case Different:
-        return text("不同");
+        return i18n::tr("不同");
     case LeftOnly:
-        return text("仅左侧");
+        return i18n::tr("仅左侧");
     case RightOnly:
-        return text("仅右侧");
+        return i18n::tr("仅右侧");
     }
     return QString();
 }
@@ -153,7 +153,7 @@ QString compressionMethodName(quint16 method)
     case 95: return QStringLiteral("XZ");
     case 98: return QStringLiteral("PPMd");
     case 99: return QStringLiteral("AES");
-    default: return text("方法 #%1").arg(method);
+    default: return i18n::tr("方法 #%1").arg(method);
     }
 }
 
@@ -216,14 +216,14 @@ bool listArchiveEntries(const QString& archivePath,
 {
     if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     if (!entries) {
-        if (error) *error = text("归档条目输出目标为空。");
+        if (error) *error = i18n::tr("归档条目输出目标为空。");
         return false;
     }
     entries->clear();
     bool localCanceled = false;
     QString localError;
     const bool ok = readLibArchiveEntries(archivePath,
-                                          text("读取归档条目"),
+                                          i18n::tr("读取归档条目"),
                                           entries,
                                           &localError,
                                           shouldCancel,
@@ -249,14 +249,14 @@ bool listArchiveEntryMetadata(const QString& archivePath,
 {
     if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     if (!entries) {
-        if (error) *error = text("归档条目输出目标为空。");
+        if (error) *error = i18n::tr("归档条目输出目标为空。");
         return false;
     }
     entries->clear();
     bool localCanceled = false;
     QString localError;
     const bool ok = readLibArchiveEntries(archivePath,
-                                          text("读取归档结构"),
+                                          i18n::tr("读取归档结构"),
                                           entries,
                                           &localError,
                                           shouldCancel,
@@ -285,7 +285,7 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
     const QFileInfo rightInfo(rightPath);
     if (!leftInfo.exists() || !leftInfo.isFile()
         || !rightInfo.exists() || !rightInfo.isFile()) {
-        result.error = text("左侧或右侧压缩包文件不存在。");
+        result.error = i18n::tr("左侧或右侧压缩包文件不存在。");
         return result;
     }
 
@@ -295,7 +295,7 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
     ArchiveAuthStatus leftAuth = ArchiveAuthStatus::None;
     ArchiveAuthStatus rightAuth = ArchiveAuthStatus::None;
     if (!readLibArchiveEntries(leftPath,
-                               text("读取左侧目录"),
+                               i18n::tr("读取左侧目录"),
                                &left,
                                &result.error,
                                shouldCancel,
@@ -311,7 +311,7 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
         return result;
     }
     if (!readLibArchiveEntries(rightPath,
-                               text("读取右侧目录"),
+                               i18n::tr("读取右侧目录"),
                                &right,
                                &result.error,
                                shouldCancel,
@@ -343,7 +343,7 @@ ArchiveCompareResult compareArchives(const QString& leftPath,
     });
 
     ArchiveProgress progress;
-    progress.phase = text("合并比较");
+    progress.phase = i18n::tr("合并比较");
     progress.entriesTotal = static_cast<quint64>(left.size())
         + static_cast<quint64>(right.size());
     result.differences.reserve(qMax(left.size(), right.size()));
@@ -403,7 +403,7 @@ bool extractEntry(const QString& archivePath,
 {
     if (authStatusOut) *authStatusOut = ArchiveAuthStatus::None;
     if (archivePath.isEmpty() || entryPath.isEmpty() || outputPath.isEmpty()) {
-        if (error) *error = text("压缩包或条目路径为空。");
+        if (error) *error = i18n::tr("压缩包或条目路径为空。");
         return false;
     }
     return extractLibArchiveEntry(archivePath,
@@ -424,7 +424,7 @@ bool readBoundedZipEntries(const QString& zipPath,
                            quint64 maxTotalBytes)
 {
     if (!resultsOut) {
-        if (error) *error = text("读取输出参数无效。");
+        if (error) *error = i18n::tr("读取输出参数无效。");
         return false;
     }
     return readLibArchiveBoundedEntries(zipPath,

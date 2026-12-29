@@ -10,6 +10,7 @@
 #include "printbus.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractTableModel>
 #include <QAction>
@@ -39,10 +40,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QStringList splitMergePatterns(const QString& raw)
 {
@@ -180,7 +177,7 @@ public:
             return {};
         }
         if (role == Qt::ToolTipRole) {
-            return text("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
+            return i18n::tr("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
                 .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
                      formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
                      formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
@@ -206,11 +203,11 @@ public:
     {
         if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
         static const char* kHeaders[9] = {
-            "相对路径", "三方状态", "采用选择",
-            "左侧大小", "基准大小", "右侧大小",
-            "左侧修改时间", "基准修改时间", "右侧修改时间"
+            i18n::trNoop("相对路径"), i18n::trNoop("三方状态"), i18n::trNoop("采用选择"),
+            i18n::trNoop("左侧大小"), i18n::trNoop("基准大小"), i18n::trNoop("右侧大小"),
+            i18n::trNoop("左侧修改时间"), i18n::trNoop("基准修改时间"), i18n::trNoop("右侧修改时间")
         };
-        return (section >= 0 && section < 9) ? text(kHeaders[section]) : QVariant();
+        return (section >= 0 && section < 9) ? i18n::tr(kHeaders[section]) : QVariant();
     }
 
 private:
@@ -232,7 +229,7 @@ int FolderMergePage::entryIndexAtRow(int row) const
 void FolderMergePage::browseLeft()
 {
     const QString chosen = workflowux::browseExistingDirectory(
-        this, text("选择左侧文件夹"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("foldermerge"));
+        this, i18n::tr("选择左侧文件夹"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         leftEdit_->setText(chosen);
         if (!baseEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
@@ -242,7 +239,7 @@ void FolderMergePage::browseLeft()
 void FolderMergePage::browseBase()
 {
     const QString chosen = workflowux::browseExistingDirectory(
-        this, text("选择基准文件夹"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
+        this, i18n::tr("选择基准文件夹"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         baseEdit_->setText(chosen);
         if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) analyze();
@@ -252,7 +249,7 @@ void FolderMergePage::browseBase()
 void FolderMergePage::browseRight()
 {
     const QString chosen = workflowux::browseExistingDirectory(
-        this, text("选择右侧文件夹"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
+        this, i18n::tr("选择右侧文件夹"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge"));
     if (!chosen.isEmpty()) {
         rightEdit_->setText(chosen);
         if (!leftEdit_->text().trimmed().isEmpty() && !baseEdit_->text().trimmed().isEmpty()) analyze();
@@ -262,7 +259,7 @@ void FolderMergePage::browseRight()
 void FolderMergePage::browseOutput()
 {
     const QString chosen = workflowux::browseExistingDirectory(
-        this, text("选择输出文件夹"), outputEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge_out"));
+        this, i18n::tr("选择输出文件夹"), outputEdit_->text(), leftEdit_->text(), QStringLiteral("foldermerge_out"));
     if (!chosen.isEmpty()) outputEdit_->setText(chosen);
 }
 
@@ -273,7 +270,7 @@ void FolderMergePage::analyze()
     const QString base = baseEdit_->text().trimmed();
     const QString right = rightEdit_->text().trimmed();
     if (left.isEmpty() || base.isEmpty() || right.isEmpty()) {
-        QMessageBox::warning(this, text("无法分析"), text("左侧、基准和右侧文件夹都必须填写。"));
+        QMessageBox::warning(this, i18n::tr("无法分析"), i18n::tr("左侧、基准和右侧文件夹都必须填写。"));
         return;
     }
     foldermerge::MergeOptions options;
@@ -285,7 +282,7 @@ void FolderMergePage::analyze()
     options.skipSymlinks = true;
 
     lastSkippedSymlinks_ = 0;
-    summaryLabel_->setText(text("正在后台分析三方文件夹差异..."));
+    summaryLabel_->setText(i18n::tr("正在后台分析三方文件夹差异..."));
     progressBar_->setRange(0, 0);
     auto sharedResult = std::make_shared<foldermerge::MergeResult>();
     setRunning(true);
@@ -302,12 +299,12 @@ void FolderMergePage::analyze()
             progressBar_->setRange(0, 1000);
             setRunning(false);
             if (outcome.canceled) {
-                summaryLabel_->setText(text("三方文件夹分析已取消。"));
+                summaryLabel_->setText(i18n::tr("三方文件夹分析已取消。"));
                 return;
             }
             if (!outcome.ok) {
-                summaryLabel_->setText(text("三方分析失败：") + outcome.error);
-                QMessageBox::warning(this, text("三方分析失败"), outcome.error);
+                summaryLabel_->setText(i18n::tr("三方分析失败：") + outcome.error);
+                QMessageBox::warning(this, i18n::tr("三方分析失败"), outcome.error);
                 return;
             }
             entries_ = sharedResult->entries;
@@ -336,7 +333,7 @@ bool FolderMergePage::markRelativePathMerged(const QString& relativePath,
     if (!updated) return false;
     rebuildTable();
     updateSummary();
-    summaryLabel_->setText(text("已记录手动合并结果：%1").arg(normTarget));
+    summaryLabel_->setText(i18n::tr("已记录手动合并结果：%1").arg(normTarget));
     return true;
 }
 
@@ -358,7 +355,7 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
         selectedRows.insert(table_->currentIndex().row());
     }
     if (selectedRows.isEmpty()) {
-        summaryLabel_->setText(text("请先在结果表中选择一行或多行后再设置裁决。"));
+        summaryLabel_->setText(i18n::tr("请先在结果表中选择一行或多行后再设置裁决。"));
         return;
     }
     QList<int> rows = selectedRows.values();
@@ -368,7 +365,7 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
         const int entryIdx = entryIndexAtRow(row);
         if (entryIdx < 0 || entryIdx >= entries_.size()) continue;
         if (!foldermerge::setChoice(&entries_, entryIdx, choice, &error)) {
-            QMessageBox::warning(this, text("选择失败"), error);
+            QMessageBox::warning(this, i18n::tr("选择失败"), error);
             return;
         }
         if (entries_.at(entryIdx).status == foldermerge::Merged && choice != foldermerge::UseMerged) {
@@ -458,14 +455,14 @@ void FolderMergePage::updateSummary()
     const foldermerge::MergePlan plan = foldermerge::buildPlan(entries_, outputEdit_->text().trimmed(), &error);
     if (!error.isEmpty()) {
         if (!entries_.isEmpty()) {
-            QString summary = text("共 %1 项（相同 %2，变更 %3，未解决冲突 %4） · %5")
+            QString summary = i18n::tr("共 %1 项（相同 %2，变更 %3，未解决冲突 %4） · %5")
                                   .arg(entries_.size())
                                   .arg(equalCount)
                                   .arg(changedCount)
                                   .arg(unresolvedCount)
                                   .arg(error);
             if (lastSkippedSymlinks_ > 0) {
-                summary += text("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
+                summary += i18n::tr("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
             }
             summaryLabel_->setText(summary);
         } else {
@@ -475,7 +472,7 @@ void FolderMergePage::updateSummary()
         executeAction_->setEnabled(false);
         return;
     }
-    QString summary = text("共 %1 项（相同 %2，变更 %3）；待复制 %4 项；已手动合并 %5 项；未解决 %6 项；跳过 %7 项")
+    QString summary = i18n::tr("共 %1 项（相同 %2，变更 %3）；待复制 %4 项；已手动合并 %5 项；未解决 %6 项；跳过 %7 项")
                                .arg(entries_.size())
                                .arg(equalCount)
                                .arg(changedCount)
@@ -484,10 +481,10 @@ void FolderMergePage::updateSummary()
                                .arg(plan.unresolvedCount)
                                .arg(plan.skippedCount);
     if (!plan.deletes.isEmpty()) {
-        summary += text("；待清理旧文件 %1 项").arg(plan.deletes.size());
+        summary += i18n::tr("；待清理旧文件 %1 项").arg(plan.deletes.size());
     }
     if (lastSkippedSymlinks_ > 0) {
-        summary += text("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
+        summary += i18n::tr("（已安全跳过 %1 个符号链接）").arg(lastSkippedSymlinks_);
     }
     summaryLabel_->setText(summary);
     const bool ready = !entries_.isEmpty() && plan.unresolvedCount == 0;
@@ -501,7 +498,7 @@ void FolderMergePage::execute()
     QString error;
     const foldermerge::MergePlan plan = foldermerge::buildPlan(entries_, output, &error);
     if (!error.isEmpty() || plan.unresolvedCount > 0) {
-        QMessageBox::warning(this, text("无法执行合并"), error.isEmpty() ? text("仍有未解决冲突，不能执行合并。") : error);
+        QMessageBox::warning(this, i18n::tr("无法执行合并"), error.isEmpty() ? i18n::tr("仍有未解决冲突，不能执行合并。") : error);
         return;
     }
     const QFileInfo outputInfo(output);
@@ -510,11 +507,11 @@ void FolderMergePage::execute()
     const QString right = QFileInfo(rightEdit_->text().trimmed()).canonicalFilePath();
     const QString outputCanonical = outputInfo.exists() ? outputInfo.canonicalFilePath() : QDir::cleanPath(outputInfo.absoluteFilePath());
     if (outputCanonical.isEmpty() || pathInside(outputCanonical, left) || pathInside(outputCanonical, base) || pathInside(outputCanonical, right)) {
-        QMessageBox::warning(this, text("输出路径不安全"), text("输出文件夹不能位于三个输入文件夹内。"));
+        QMessageBox::warning(this, i18n::tr("输出路径不安全"), i18n::tr("输出文件夹不能位于三个输入文件夹内。"));
         return;
     }
     if (outputInfo.exists() && !outputInfo.isDir()) {
-        QMessageBox::warning(this, text("输出路径无效"), text("输出路径不是文件夹。"));
+        QMessageBox::warning(this, i18n::tr("输出路径无效"), i18n::tr("输出路径不是文件夹。"));
         return;
     }
     if (outputInfo.exists()) {
@@ -523,8 +520,8 @@ void FolderMergePage::execute()
         if (!existing.isEmpty()
             && QMessageBox::question(
                    this,
-                   text("输出文件夹非空"),
-                   text("输出文件夹中已有 %1 个文件或目录，继续执行可能覆盖同名文件。确认写入该文件夹吗？")
+                   i18n::tr("输出文件夹非空"),
+                   i18n::tr("输出文件夹中已有 %1 个文件或目录，继续执行可能覆盖同名文件。确认写入该文件夹吗？")
                        .arg(existing.size()),
                    QMessageBox::Yes | QMessageBox::No,
                    QMessageBox::No) != QMessageBox::Yes) {
@@ -533,23 +530,23 @@ void FolderMergePage::execute()
     }
     if (QMessageBox::question(
             this,
-            text("确认执行合并"),
-            text("将按当前预览向输出文件夹复制 %1 项、删除 %2 项（其余项跳过）。确认继续执行合并吗？")
+            i18n::tr("确认执行合并"),
+            i18n::tr("将按当前预览向输出文件夹复制 %1 项、删除 %2 项（其余项跳过）。确认继续执行合并吗？")
                 .arg(plan.copies.size())
                 .arg(plan.deletes.size()),
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No) != QMessageBox::Yes) return;
     if (busy()) return;
     if (!QDir().mkpath(output)) {
-        QMessageBox::warning(this, text("创建输出失败"), text("无法创建输出文件夹。"));
+        QMessageBox::warning(this, i18n::tr("创建输出失败"), i18n::tr("无法创建输出文件夹。"));
         return;
     }
     if (plan.copies.isEmpty() && plan.deletes.isEmpty()) {
-        summaryLabel_->setText(text("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
-        QMessageBox::information(this, text("合并完成"), text("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
+        summaryLabel_->setText(i18n::tr("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
+        QMessageBox::information(this, i18n::tr("合并完成"), i18n::tr("三方文件夹合并已完成（所有项均已就绪或跳过）。"));
         return;
     }
-    summaryLabel_->setText(text("正在后台执行三方合并..."));
+    summaryLabel_->setText(i18n::tr("正在后台执行三方合并..."));
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     const QVector<foldercopy::CopyOperation> ops = plan.copies;
@@ -589,7 +586,7 @@ void FolderMergePage::execute()
                     continue;
                 }
                 if (fi.exists() && !QFile::moveToTrash(delPath) && !QFile::remove(delPath)) {
-                    return {false, false, text("无法清理输出目录中的已删除文件：") + delPath};
+                    return {false, false, i18n::tr("无法清理输出目录中的已删除文件：") + delPath};
                 }
                 QDir parentDir = QFileInfo(canonDel).absoluteDir();
                 while (pathInside(parentDir.absolutePath(), outRootClean)
@@ -608,24 +605,24 @@ void FolderMergePage::execute()
             setRunning(false);
             updateSummary();
             if (!outcome.ok) {
-                const QString msg = outcome.canceled ? text("合并已取消。") : outcome.error;
+                const QString msg = outcome.canceled ? i18n::tr("合并已取消。") : outcome.error;
                 summaryLabel_->setText(msg);
-                QMessageBox::warning(this, text("合并执行失败"), msg);
+                QMessageBox::warning(this, i18n::tr("合并执行失败"), msg);
                 return;
             }
-            summaryLabel_->setText(text("三方文件夹合并已完成。"));
+            summaryLabel_->setText(i18n::tr("三方文件夹合并已完成。"));
         },
         [this](int copied, int total, const QString& current) {
             const int pct = total > 0 ? static_cast<int>(qint64(copied) * 1000 / total) : 0;
             progressBar_->setValue(qBound(0, pct, 1000));
-            summaryLabel_->setText(text("正在复制 %1 / %2：%3").arg(copied).arg(total).arg(current));
+            summaryLabel_->setText(i18n::tr("正在复制 %1 / %2：%3").arg(copied).arg(total).arg(current));
         });
 }
 
 bool FolderMergePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的文件夹合并分析结果。");
+        if (error) *error = i18n::tr("当前没有可导出的文件夹合并分析结果。");
         return false;
     }
     QVector<QStringList> rows;
@@ -633,12 +630,12 @@ bool FolderMergePage::exportPdfReport(const QString& path, QString* error) const
         rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
     }
     printbus::PrintJob job;
-    job.title = text("三方文件夹合并报告");
+    job.title = i18n::tr("三方文件夹合并报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件夹"), leftEdit_->text()}, {text("基准文件夹"), baseEdit_->text()},
-         {text("右侧文件夹"), rightEdit_->text()}, {text("条目数"), QString::number(entries_.size())}},
-        {text("相对路径"), text("状态"), text("裁决")},
+        {{i18n::tr("左侧文件夹"), leftEdit_->text()}, {i18n::tr("基准文件夹"), baseEdit_->text()},
+         {i18n::tr("右侧文件夹"), rightEdit_->text()}, {i18n::tr("条目数"), QString::number(entries_.size())}},
+        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
     return printbus::exportPdf(job, path, error);
@@ -647,7 +644,7 @@ bool FolderMergePage::exportPdfReport(const QString& path, QString* error) const
 void FolderMergePage::printPreview()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先分析三方文件夹合并。"));
+        QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("请先分析三方文件夹合并。"));
         return;
     }
     QVector<QStringList> rows;
@@ -655,12 +652,12 @@ void FolderMergePage::printPreview()
         rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
     }
     printbus::PrintJob job;
-    job.title = text("三方文件夹合并报告");
+    job.title = i18n::tr("三方文件夹合并报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件夹"), leftEdit_->text()}, {text("基准文件夹"), baseEdit_->text()},
-         {text("右侧文件夹"), rightEdit_->text()}},
-        {text("相对路径"), text("状态"), text("裁决")},
+        {{i18n::tr("左侧文件夹"), leftEdit_->text()}, {i18n::tr("基准文件夹"), baseEdit_->text()},
+         {i18n::tr("右侧文件夹"), rightEdit_->text()}},
+        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
         rows);
     printbus::preview(this, job);
 }
@@ -668,7 +665,7 @@ void FolderMergePage::printPreview()
 void FolderMergePage::promptExportPdf()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先分析三方文件夹合并。"));
+        QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("请先分析三方文件夹合并。"));
         return;
     }
     QVector<QStringList> rows;
@@ -676,12 +673,12 @@ void FolderMergePage::promptExportPdf()
         rows.append(QStringList{e.relativePath, foldermerge::statusName(e.status), foldermerge::choiceName(e.choice)});
     }
     printbus::PrintJob job;
-    job.title = text("三方文件夹合并报告");
+    job.title = i18n::tr("三方文件夹合并报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件夹"), leftEdit_->text()}, {text("基准文件夹"), baseEdit_->text()},
-         {text("右侧文件夹"), rightEdit_->text()}},
-        {text("相对路径"), text("状态"), text("裁决")},
+        {{i18n::tr("左侧文件夹"), leftEdit_->text()}, {i18n::tr("基准文件夹"), baseEdit_->text()},
+         {i18n::tr("右侧文件夹"), rightEdit_->text()}},
+        {i18n::tr("相对路径"), i18n::tr("状态"), i18n::tr("裁决")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_FolderMerge_Report.pdf");
     printbus::promptExportPdf(this, job);

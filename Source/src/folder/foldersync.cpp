@@ -1,6 +1,7 @@
 #include "foldersync.h"
 #include "apppaths.h"
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -222,15 +223,15 @@ QString actionName(SyncAction action)
     case CopyRightToLeft:
         return QString::fromUtf8("B → A");
     case DeleteLeft:
-        return QString::fromUtf8("删除 A");
+        return i18n::tr("删除 A");
     case DeleteRight:
-        return QString::fromUtf8("删除 B");
+        return i18n::tr("删除 B");
     case MoveLeftToRight:
-        return QString::fromUtf8("移动/重命名 B");
+        return i18n::tr("移动/重命名 B");
     case MoveRightToLeft:
-        return QString::fromUtf8("移动/重命名 A");
+        return i18n::tr("移动/重命名 A");
     case Conflict:
-        return QString::fromUtf8("冲突（跳过）");
+        return i18n::tr("冲突（跳过）");
     case NoAction:
         return QString::fromUtf8("-");
     }
@@ -316,7 +317,7 @@ bool saveSyncState(const QString& path, const SyncState& state, QString* error)
     root.insert(QStringLiteral("entries"), arr);
     const QFileInfo fi(path);
     if (!fi.dir().exists() && !QDir().mkpath(fi.absolutePath())) {
-        if (error) *error = QString::fromUtf8("无法创建同步状态目录。");
+        if (error) *error = i18n::tr("无法创建同步状态目录。");
         return false;
     }
     const QByteArray payload = QJsonDocument(root).toJson(QJsonDocument::Compact);

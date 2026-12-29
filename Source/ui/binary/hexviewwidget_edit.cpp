@@ -25,6 +25,7 @@
 
 #include "hexviewinteraction.h"
 #include "hexviewwidget_internal.h"
+#include "i18n.h"
 
 using namespace hexview_detail;
 
@@ -113,7 +114,7 @@ bool HexViewWidget::replaceRange(quint64 logicalOffset,
         undoStack_->removeAt(absolute, static_cast<qint64>(actualRemove));
     } else {
         lengthMutated_ = true;
-        undoStack_->beginMacro(QString::fromUtf8("复制替换字节块"));
+        undoStack_->beginMacro(i18n::tr("复制替换字节块"));
         undoStack_->removeAt(absolute, static_cast<qint64>(actualRemove));
         undoStack_->insert(absolute, replacement);
         undoStack_->endMacro();
@@ -191,7 +192,7 @@ bool HexViewWidget::saveEdits(QString* error)
         || (loadedFileSize_ >= 0 && currentInfo.size() != loadedFileSize_)
         || (loadedFileMtimeMs_ >= 0
             && currentInfo.lastModified().toMSecsSinceEpoch() != loadedFileMtimeMs_)) {
-        if (error) *error = QString::fromUtf8("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
+        if (error) *error = i18n::tr("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
         return false;
     }
     const atomicwriter::FileSnapshot expectedSnap = currentExpectedSnapshot();
@@ -204,7 +205,7 @@ bool HexViewWidget::saveEdits(QString* error)
                 chunks_->setReadSuspended(true);
                 if (!ok) {
                     if (writerErr) {
-                        *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
+                        *writerErr = i18n::tr("源文件读取不完整或已被外部修改。");
                     }
                     return false;
                 }
@@ -239,7 +240,7 @@ bool HexViewWidget::prepareAsyncSave(QString* targetPathOut,
         || (loadedFileSize_ >= 0 && currentInfo.size() != loadedFileSize_)
         || (loadedFileMtimeMs_ >= 0
             && currentInfo.lastModified().toMSecsSinceEpoch() != loadedFileMtimeMs_)) {
-        if (error) *error = QString::fromUtf8("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
+        if (error) *error = i18n::tr("源文件读取不完整或已被外部程序修改，请重新加载后再保存。");
         return false;
     }
     const QString sourcePath = path_;
@@ -276,7 +277,7 @@ void HexViewWidget::completeAsyncSave()
 bool HexViewWidget::writeSnapshot(const QString& path, QString* error) const
 {
     if (path.isEmpty()) {
-        if (error) *error = QString::fromUtf8("对比临时文件路径为空。");
+        if (error) *error = i18n::tr("对比临时文件路径为空。");
         return false;
     }
     return atomicwriter::writeStream(
@@ -284,7 +285,7 @@ bool HexViewWidget::writeSnapshot(const QString& path, QString* error) const
         [this](QIODevice& output, QString* writerErr) {
             if (!chunks_->write(output)) {
                 if (writerErr) {
-                    *writerErr = QString::fromUtf8("源文件读取不完整或已被外部修改。");
+                    *writerErr = i18n::tr("源文件读取不完整或已被外部修改。");
                 }
                 return false;
             }

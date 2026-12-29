@@ -21,6 +21,7 @@
 #include "windowsessioncontroller.h"
 #include "workflowfactory.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -48,10 +49,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* workflowContract(QWidget* page)
 {
@@ -104,7 +101,7 @@ CompareWindow::CompareWindow(QWidget* parent)
         ? qApp->windowIcon()
         : QIcon(QStringLiteral(":/app/app_icon.ico"));
     setWindowIcon(appIcon);
-    setWindowTitle(text("Compare 对比大师"));
+    setWindowTitle(i18n::tr("Compare 对比大师"));
     setAcceptDrops(true);
     resize(1360, 860);
     setMinimumSize(760, 520);
@@ -270,7 +267,7 @@ void CompareWindow::initSubObjects()
         QWidget* targetPage = focusedOrPrimaryWorkflowPage();
         IWorkflowPage* contract = workflowContract(targetPage);
         if (!contract) {
-            showStatus(text("当前比较页暂不支持从公共菜单重新比较。"), 5000);
+            showStatus(i18n::tr("当前比较页暂不支持从公共菜单重新比较。"), 5000);
             return;
         }
         if (!contract->supportsMenuRecompare()) {
@@ -412,8 +409,8 @@ void CompareWindow::initWorkspaceShell()
     sessionTabs_->setTabsClosable(true);
     sessionTabs_->setMovable(true);
     sessionTabs_->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
-    sessionTabs_->setAccessibleName(text("会话标签"));
-    sessionTabs_->setToolTip(text("选择、关闭、拖动重排或向下拖出到独立新窗口"));
+    sessionTabs_->setAccessibleName(i18n::tr("会话标签"));
+    sessionTabs_->setToolTip(i18n::tr("选择、关闭、拖动重排或向下拖出到独立新窗口"));
     sessionTabs_->setContextMenuPolicy(Qt::CustomContextMenu);
     sessionTabs_->installEventFilter(this);
     connect(sessionTabs_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
@@ -434,7 +431,7 @@ void CompareWindow::initWorkspaceShell()
     connect(titleBar_, &TitleBar::closeClicked, this, &QWidget::close);
 
     workflowStack_ = new QStackedWidget(this);
-    workflowStack_->setObjectName(text("workflowStack"));
+    workflowStack_->setObjectName(i18n::tr("workflowStack"));
     connect(workflowStack_, &QStackedWidget::currentChanged, this, [this](int) {
         syncMenus();
         if (externalChangeBanner_) {
@@ -446,7 +443,7 @@ void CompareWindow::initWorkspaceShell()
     });
     auto* navigation = new HomePageWidget(this, workflowStack_);
     workbenchPage_ = navigation;
-    workbenchPage_->setObjectName(text("workbenchPage"));
+    workbenchPage_->setObjectName(i18n::tr("workbenchPage"));
     workflowStack_->addWidget(workbenchPage_);
 
     auto* workspaceShell = new QWidget(this);
@@ -474,7 +471,7 @@ void CompareWindow::initWorkspaceShell()
     connect(splitView_, &SplitSessionView::closeSplitRequested, this, [this]() {
         if (splitView_ && splitView_->isSplitActive()) {
             splitView_->clearSecondary(workflowStack_);
-            showStatus(text("已取消分屏视图。"), 4000);
+            showStatus(i18n::tr("已取消分屏视图。"), 4000);
         }
     });
     connect(splitView_, &SplitSessionView::promoteSecondaryRequested, this, [this](const QString& sid) {
@@ -630,7 +627,7 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
                     [this, sourceMerge, rel](const QString& savedPath) {
                         if (auto* srcMerge = dynamic_cast<IMergeWorkflowPage*>(sourceMerge.data())) {
                             srcMerge->markWorkflowRelativePathMerged(rel, savedPath);
-                            showStatus(text("已将合并结果回传到文件夹合并：%1").arg(rel), 8000);
+                            showStatus(i18n::tr("已将合并结果回传到文件夹合并：%1").arg(rel), 8000);
                         }
                     });
             }
@@ -644,7 +641,7 @@ void CompareWindow::openSession(const QString& workflowId)
 {
     if (!bincompare::supportsWorkspace(workflowId)) return;
     if (store_->count() >= TabSessionStore::kMaximumOpenSessions) {
-        QMessageBox::warning(this, text("无法新建会话"), text("当前工作区最多只能打开 64 个会话。"));
+        QMessageBox::warning(this, i18n::tr("无法新建会话"), i18n::tr("当前工作区最多只能打开 64 个会话。"));
         return;
     }
     QWidget* page = createWorkflowPage(workflowId);

@@ -8,6 +8,7 @@
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
 #include "textsyntax.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -27,10 +28,6 @@
 
 namespace {
 
-inline QString trUtf8(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 
 bool buildMergeFindRegex(const QString& needle,
@@ -108,7 +105,7 @@ void TextMergeVisualController::updateFindSummary()
     QString err;
     if (!buildMergeFindRegex(needle, panes_.findBar->caseSensitive(), panes_.findBar->wholeWord(),
                              panes_.findBar->useRegex(), &re, &err)) {
-        panes_.findBar->setStatusText(trUtf8("正则无效：") + err);
+        panes_.findBar->setStatusText(i18n::tr("正则无效：") + err);
         return;
     }
     const int scope = panes_.findBar->scopeId();
@@ -125,7 +122,7 @@ void TextMergeVisualController::updateFindSummary()
     for (MergeCodeEdit* ed : targets) {
         if (!ed || capped) continue;
         if (ed->document()->characterCount() > 2 * 1024 * 1024) {
-            panes_.findBar->setStatusText(trUtf8("按 Enter 查找"));
+            panes_.findBar->setStatusText(i18n::tr("按 Enter 查找"));
             return;
         }
         auto it = re.globalMatch(ed->toPlainText());
@@ -139,8 +136,8 @@ void TextMergeVisualController::updateFindSummary()
         }
     }
     panes_.findBar->setStatusText(
-        capped ? trUtf8("共 10000+ 处匹配")
-               : (total > 0 ? trUtf8("共 %1 处匹配").arg(total) : trUtf8("未找到匹配项")));
+        capped ? i18n::tr("共 10000+ 处匹配")
+               : (total > 0 ? i18n::tr("共 %1 处匹配").arg(total) : i18n::tr("未找到匹配项")));
 }
 
 void TextMergeVisualController::runFind(bool backwards)
@@ -156,7 +153,7 @@ void TextMergeVisualController::runFind(bool backwards)
     QString err;
     if (!buildMergeFindRegex(needle, panes_.findBar->caseSensitive(), panes_.findBar->wholeWord(),
                              panes_.findBar->useRegex(), &re, &err)) {
-        panes_.findBar->setStatusText(trUtf8("正则无效：") + err);
+        panes_.findBar->setStatusText(i18n::tr("正则无效：") + err);
         return;
     }
 
@@ -164,16 +161,16 @@ void TextMergeVisualController::runFind(bool backwards)
     const int scope = panes_.findBar->scopeId();
     QVector<PaneEntry> panes;
     if (scope == 0) {
-        panes = {{panes_.outputEdit, trUtf8("输出")}, {panes_.leftPreview, trUtf8("左侧")},
-                 {panes_.basePreview, trUtf8("基准")}, {panes_.rightPreview, trUtf8("右侧")}};
+        panes = {{panes_.outputEdit, i18n::tr("输出")}, {panes_.leftPreview, i18n::tr("左侧")},
+                 {panes_.basePreview, i18n::tr("基准")}, {panes_.rightPreview, i18n::tr("右侧")}};
     } else if (scope == 1) {
-        panes = {{panes_.outputEdit, trUtf8("输出")}};
+        panes = {{panes_.outputEdit, i18n::tr("输出")}};
     } else if (scope == 2) {
-        panes = {{panes_.leftPreview, trUtf8("左侧")}};
+        panes = {{panes_.leftPreview, i18n::tr("左侧")}};
     } else if (scope == 3) {
-        panes = {{panes_.basePreview, trUtf8("基准")}};
+        panes = {{panes_.basePreview, i18n::tr("基准")}};
     } else {
-        panes = {{panes_.rightPreview, trUtf8("右侧")}};
+        panes = {{panes_.rightPreview, i18n::tr("右侧")}};
     }
 
     struct MatchHit { int paneIdx; int start; int len; };
@@ -191,7 +188,7 @@ void TextMergeVisualController::runFind(bool backwards)
     }
     if (hits.isEmpty()) {
         clearSearchHighlights();
-        panes_.findBar->setStatusText(trUtf8("未找到匹配项"));
+        panes_.findBar->setStatusText(i18n::tr("未找到匹配项"));
         return;
     }
 
@@ -256,7 +253,7 @@ void TextMergeVisualController::runFind(bool backwards)
     lastFindStart_ = hit.start;
     lastFindEnd_ = hit.start + hit.len;
     const int lineNum = target->document()->findBlock(hit.start).blockNumber() + 1;
-    panes_.findBar->setStatusText(trUtf8("%1 / %2 · %3第 %4 行")
+    panes_.findBar->setStatusText(i18n::tr("%1 / %2 · %3第 %4 行")
                                       .arg(chosen + 1).arg(hits.size())
                                       .arg(panes.at(hit.paneIdx).label).arg(lineNum));
 }
@@ -265,19 +262,19 @@ void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
 {
     if (!panes_.findBar || !panes_.outputEdit || isBusy) return;
     if (panes_.findBar->scopeId() >= 2) {
-        panes_.findBar->setStatusText(trUtf8("源窗格为只读，请切至“合并结果”或“全部窗格”后替换"));
+        panes_.findBar->setStatusText(i18n::tr("源窗格为只读，请切至“合并结果”或“全部窗格”后替换"));
         return;
     }
     const QString needle = panes_.findBar->needle();
     if (needle.isEmpty()) {
-        panes_.findBar->setStatusText(trUtf8("请输入查找内容"));
+        panes_.findBar->setStatusText(i18n::tr("请输入查找内容"));
         return;
     }
     QRegularExpression re;
     QString err;
     if (!buildMergeFindRegex(needle, panes_.findBar->caseSensitive(), panes_.findBar->wholeWord(),
                              panes_.findBar->useRegex(), &re, &err)) {
-        panes_.findBar->setStatusText(trUtf8("正则无效：") + err);
+        panes_.findBar->setStatusText(i18n::tr("正则无效：") + err);
         return;
     }
     const QString replacement = panes_.findBar->replacement();
@@ -292,7 +289,7 @@ void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
             if (m.capturedLength() > 0) matches.append(m);
         }
         if (matches.isEmpty()) {
-            panes_.findBar->setStatusText(trUtf8("合并结果中未找到匹配项"));
+            panes_.findBar->setStatusText(i18n::tr("合并结果中未找到匹配项"));
             return;
         }
         QTextCursor edit(panes_.outputEdit->document());
@@ -306,7 +303,7 @@ void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
         }
         edit.endEditBlock();
         panes_.outputEdit->setTextCursor(edit);
-        panes_.findBar->setStatusText(trUtf8("已在合并结果中替换 %1 处").arg(matches.size()));
+        panes_.findBar->setStatusText(i18n::tr("已在合并结果中替换 %1 处").arg(matches.size()));
         return;
     }
 
@@ -324,7 +321,7 @@ void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
     QRegularExpressionMatch m = findNextNonEmpty(cur.selectionStart());
     if (!m.hasMatch()) m = findNextNonEmpty(0);
     if (!m.hasMatch()) {
-        panes_.findBar->setStatusText(trUtf8("合并结果中未找到匹配项"));
+        panes_.findBar->setStatusText(i18n::tr("合并结果中未找到匹配项"));
         return;
     }
     const QString rep = useRegex ? TextFindBar::expandRegexReplacement(replacement, m) : replacement;
@@ -336,7 +333,7 @@ void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
     edit.endEditBlock();
     panes_.outputEdit->setTextCursor(edit);
     panes_.outputEdit->centerCursor();
-    panes_.findBar->setStatusText(trUtf8("已在合并结果中替换 1 处"));
+    panes_.findBar->setStatusText(i18n::tr("已在合并结果中替换 1 处"));
 }
 
 void TextMergeVisualController::refreshOnPaletteChange()
@@ -363,7 +360,7 @@ bool TextMergeVisualController::exportPdfReport(const TextMergeStateController& 
                                                 QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = trUtf8("当前没有可导出的三方合并结果。");
+        if (error) *error = i18n::tr("当前没有可导出的三方合并结果。");
         return false;
     }
     QVector<QStringList> rows;
@@ -373,14 +370,14 @@ bool TextMergeVisualController::exportPdfReport(const TextMergeStateController& 
         rows.append(QStringList{QString::number(i + 1), lines.at(i)});
     }
     printbus::PrintJob job;
-    job.title = trUtf8("三方文本合并报告");
+    job.title = i18n::tr("三方文本合并报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{trUtf8("基准文件"), panes_.baseEdit->text()},
-         {trUtf8("左侧文件"), panes_.leftEdit->text()},
-         {trUtf8("右侧文件"), panes_.rightEdit->text()},
-         {trUtf8("冲突数"), QString::number(state.conflicts().size())}},
-        {trUtf8("行号"), trUtf8("合并输出内容")},
+        {{i18n::tr("基准文件"), panes_.baseEdit->text()},
+         {i18n::tr("左侧文件"), panes_.leftEdit->text()},
+         {i18n::tr("右侧文件"), panes_.rightEdit->text()},
+         {i18n::tr("冲突数"), QString::number(state.conflicts().size())}},
+        {i18n::tr("行号"), i18n::tr("合并输出内容")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_TextMerge_Report.pdf");
     return printbus::exportPdf(job, path, error);
@@ -389,7 +386,7 @@ bool TextMergeVisualController::exportPdfReport(const TextMergeStateController& 
 void TextMergeVisualController::printPreview(QWidget* parent) const
 {
     if (!canPrint()) {
-        QMessageBox::information(parent, trUtf8("打印预览"), trUtf8("请先执行三方文本合并。"));
+        QMessageBox::information(parent, i18n::tr("打印预览"), i18n::tr("请先执行三方文本合并。"));
         return;
     }
     QVector<QStringList> rows;
@@ -398,13 +395,13 @@ void TextMergeVisualController::printPreview(QWidget* parent) const
         rows.append(QStringList{QString::number(i + 1), lines.at(i)});
     }
     printbus::PrintJob job;
-    job.title = trUtf8("三方文本合并报告");
+    job.title = i18n::tr("三方文本合并报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{trUtf8("基准文件"), panes_.baseEdit->text()},
-         {trUtf8("左侧文件"), panes_.leftEdit->text()},
-         {trUtf8("右侧文件"), panes_.rightEdit->text()}},
-        {trUtf8("行号"), trUtf8("合并输出内容")},
+        {{i18n::tr("基准文件"), panes_.baseEdit->text()},
+         {i18n::tr("左侧文件"), panes_.leftEdit->text()},
+         {i18n::tr("右侧文件"), panes_.rightEdit->text()}},
+        {i18n::tr("行号"), i18n::tr("合并输出内容")},
         rows);
     printbus::preview(parent, job);
 }
@@ -412,7 +409,7 @@ void TextMergeVisualController::printPreview(QWidget* parent) const
 void TextMergeVisualController::promptExportPdf(QWidget* parent) const
 {
     if (!canPrint()) {
-        QMessageBox::information(parent, trUtf8("导出 PDF"), trUtf8("请先执行三方文本合并。"));
+        QMessageBox::information(parent, i18n::tr("导出 PDF"), i18n::tr("请先执行三方文本合并。"));
         return;
     }
     QVector<QStringList> rows;
@@ -421,13 +418,13 @@ void TextMergeVisualController::promptExportPdf(QWidget* parent) const
         rows.append(QStringList{QString::number(i + 1), lines.at(i)});
     }
     printbus::PrintJob job;
-    job.title = trUtf8("三方文本合并报告");
+    job.title = i18n::tr("三方文本合并报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{trUtf8("基准文件"), panes_.baseEdit->text()},
-         {trUtf8("左侧文件"), panes_.leftEdit->text()},
-         {trUtf8("右侧文件"), panes_.rightEdit->text()}},
-        {trUtf8("行号"), trUtf8("合并输出内容")},
+        {{i18n::tr("基准文件"), panes_.baseEdit->text()},
+         {i18n::tr("左侧文件"), panes_.leftEdit->text()},
+         {i18n::tr("右侧文件"), panes_.rightEdit->text()}},
+        {i18n::tr("行号"), i18n::tr("合并输出内容")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_TextMerge_Report.pdf");
     printbus::promptExportPdf(parent, job);

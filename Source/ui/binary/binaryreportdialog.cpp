@@ -2,6 +2,7 @@
 #include "formatutils.h"
 #include "printbus.h"
 #include "smoothscroll.h"
+#include "i18n.h"
 
 #include <QAbstractTableModel>
 #include <QComboBox>
@@ -23,22 +24,18 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString formatOffset(quint64 value)
 {
-    return text("0x") + QString::number(value, 16).toUpper().rightJustified(16, QLatin1Char('0'));
+    return i18n::tr("0x") + QString::number(value, 16).toUpper().rightJustified(16, QLatin1Char('0'));
 }
 
 QString differenceKind(const bincompare::DifferenceRange& difference)
 {
-    if (difference.lengthA == 0 && difference.lengthB > 0) return text("仅右侧/插入");
-    if (difference.lengthB == 0 && difference.lengthA > 0) return text("仅左侧/删除");
-    if (difference.lengthA == difference.lengthB) return text("替换");
-    return text("长度变化");
+    if (difference.lengthA == 0 && difference.lengthB > 0) return i18n::tr("仅右侧/插入");
+    if (difference.lengthB == 0 && difference.lengthA > 0) return i18n::tr("仅左侧/删除");
+    if (difference.lengthA == difference.lengthB) return i18n::tr("替换");
+    return i18n::tr("长度变化");
 }
 
 QString sampleHex(const std::vector<unsigned char>& sample)
@@ -104,8 +101,8 @@ public:
     {
         if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return QVariant();
         static const QStringList headers = {
-            text("序号"), text("类型"), text("左侧偏移"), text("右侧偏移"),
-            text("左侧长度"), text("右侧长度"), text("左侧样本"), text("右侧样本")
+            i18n::tr("序号"), i18n::tr("类型"), i18n::tr("左侧偏移"), i18n::tr("右侧偏移"),
+            i18n::tr("左侧长度"), i18n::tr("右侧长度"), i18n::tr("左侧样本"), i18n::tr("右侧样本")
         };
         return section >= 0 && section < headers.size() ? headers.at(section) : QVariant();
     }
@@ -125,12 +122,12 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
       table_(new QTableView(this))
 {
     setObjectName(QStringLiteral("binaryReportDialog"));
-    setWindowTitle(text("差异报告"));
+    setWindowTitle(i18n::tr("差异报告"));
     resize(1100, 720);
     setMinimumSize(820, 520);
     setAttribute(Qt::WA_DeleteOnClose);
 
-    QLabel* title = new QLabel(text("二进制差异报告"), this);
+    QLabel* title = new QLabel(i18n::tr("二进制差异报告"), this);
     title->setObjectName(QStringLiteral("reportTitle"));
     QLabel* status = new QLabel(binaryreport::statusName(data_.status), this);
     status->setObjectName(QStringLiteral("reportStatus"));
@@ -140,23 +137,23 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     summary->setObjectName(QStringLiteral("reportSummary"));
     summary->setProperty("unifiedGroup", true);
     QGridLayout* summaryLayout = new QGridLayout(summary);
-    summaryLayout->addWidget(new QLabel(text("比较结果"), summary), 0, 0);
+    summaryLayout->addWidget(new QLabel(i18n::tr("比较结果"), summary), 0, 0);
     summaryLayout->addWidget(summaryValue(binaryreport::statusName(data_.status),
                                           QStringLiteral("reportResultValue"), summary), 1, 0);
-    summaryLayout->addWidget(new QLabel(text("已比较"), summary), 0, 1);
+    summaryLayout->addWidget(new QLabel(i18n::tr("已比较"), summary), 0, 1);
     summaryLayout->addWidget(summaryValue(formatutils::formatBytes(data_.bytesCompared),
                                           QStringLiteral("reportComparedValue"), summary), 1, 1);
-    summaryLayout->addWidget(new QLabel(text("耗时"), summary), 0, 2);
-    summaryLayout->addWidget(summaryValue(QString::number(data_.elapsedMs / 1000.0, 'f', 2) + text(" 秒"),
+    summaryLayout->addWidget(new QLabel(i18n::tr("耗时"), summary), 0, 2);
+    summaryLayout->addWidget(summaryValue(QString::number(data_.elapsedMs / 1000.0, 'f', 2) + i18n::tr(" 秒"),
                                           QStringLiteral("reportElapsedValue"), summary), 1, 2);
-    summaryLayout->addWidget(new QLabel(text("平均速度"), summary), 0, 3);
+    summaryLayout->addWidget(new QLabel(i18n::tr("平均速度"), summary), 0, 3);
     const double mibPerSecond = data_.elapsedMs == 0
         ? 0.0
         : static_cast<double>(data_.bytesCompared) * 1000.0
             / static_cast<double>(data_.elapsedMs) / (1024.0 * 1024.0);
-    summaryLayout->addWidget(summaryValue(QString::number(mibPerSecond, 'f', 2) + text(" MiB/s"),
+    summaryLayout->addWidget(summaryValue(QString::number(mibPerSecond, 'f', 2) + i18n::tr(" MiB/s"),
                                           QStringLiteral("reportSpeedValue"), summary), 1, 3);
-    summaryLayout->addWidget(new QLabel(text("差异段"), summary), 0, 4);
+    summaryLayout->addWidget(new QLabel(i18n::tr("差异段"), summary), 0, 4);
     summaryLayout->addWidget(summaryValue(QString::number(data_.differences.size()),
                                           QStringLiteral("reportDifferenceValue"), summary), 1, 4);
 
@@ -164,13 +161,13 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     files->setObjectName(QStringLiteral("reportFiles"));
     files->setProperty("unifiedGroup", true);
     QGridLayout* fileLayout = new QGridLayout(files);
-    fileLayout->addWidget(new QLabel(text("左侧文件"), files), 0, 0);
+    fileLayout->addWidget(new QLabel(i18n::tr("左侧文件"), files), 0, 0);
     QLabel* leftPathLbl = summaryValue(data_.leftPath, QStringLiteral("reportLeftPath"), files);
     leftPathLbl->setWordWrap(true);
     leftPathLbl->setToolTip(data_.leftPath);
     fileLayout->addWidget(leftPathLbl, 0, 1);
     fileLayout->addWidget(new QLabel(formatutils::formatBytes(data_.sizeA), files), 0, 2);
-    fileLayout->addWidget(new QLabel(text("右侧文件"), files), 1, 0);
+    fileLayout->addWidget(new QLabel(i18n::tr("右侧文件"), files), 1, 0);
     QLabel* rightPathLbl = summaryValue(data_.rightPath, QStringLiteral("reportRightPath"), files);
     rightPathLbl->setWordWrap(true);
     rightPathLbl->setToolTip(data_.rightPath);
@@ -186,8 +183,8 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     warning->setVisible(!warningText.isEmpty());
 
     filterCombo_->setObjectName(QStringLiteral("reportFilter"));
-    filterCombo_->addItems({text("全部类型"), text("替换"), text("仅右侧/插入"),
-                            text("仅左侧/删除"), text("长度变化")});
+    filterCombo_->addItems({i18n::tr("全部类型"), i18n::tr("替换"), i18n::tr("仅右侧/插入"),
+                            i18n::tr("仅左侧/删除"), i18n::tr("长度变化")});
     visibleCountLabel_->setObjectName(QStringLiteral("reportVisibleCount"));
 
     quint64 replacements = 0;
@@ -201,13 +198,13 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
         else ++lengthChanges;
     }
     QLabel* typeSummary = new QLabel(
-        text("差异类型：替换 %1  ·  插入 %2  ·  删除 %3  ·  长度变化 %4    双击明细可返回左右内容定位")
+        i18n::tr("差异类型：替换 %1  ·  插入 %2  ·  删除 %3  ·  长度变化 %4    双击明细可返回左右内容定位")
             .arg(replacements).arg(insertions).arg(deletions).arg(lengthChanges), this);
     typeSummary->setObjectName(QStringLiteral("reportTypeSummary"));
     typeSummary->setProperty("role", QStringLiteral("mutedHint"));
 
     QLabel* scope = new QLabel(
-        text("导出范围：当前保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
+        i18n::tr("导出范围：当前保留的二进制差异及完整性状态。支持 HTML、JSON、CSV、PDF 导出与直接打印预览。"),
         this);
     scope->setObjectName(QStringLiteral("reportExportScope"));
     scope->setProperty("role", QStringLiteral("mutedHint"));
@@ -237,11 +234,11 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     table_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
     table_->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
 
-    QPushButton* exportHtmlButton = new QPushButton(text("导出 HTML"), this);
-    QPushButton* exportJsonButton = new QPushButton(text("导出 JSON"), this);
-    QPushButton* exportCsvButton = new QPushButton(text("导出 CSV"), this);
-    QPushButton* printPreviewButton = new QPushButton(text("打印预览..."), this);
-    QPushButton* exportPdfButton = new QPushButton(text("导出 PDF..."), this);
+    QPushButton* exportHtmlButton = new QPushButton(i18n::tr("导出 HTML"), this);
+    QPushButton* exportJsonButton = new QPushButton(i18n::tr("导出 JSON"), this);
+    QPushButton* exportCsvButton = new QPushButton(i18n::tr("导出 CSV"), this);
+    QPushButton* printPreviewButton = new QPushButton(i18n::tr("打印预览..."), this);
+    QPushButton* exportPdfButton = new QPushButton(i18n::tr("导出 PDF..."), this);
     exportHtmlButton->setObjectName(QStringLiteral("exportHtmlButton"));
     exportJsonButton->setObjectName(QStringLiteral("exportJsonButton"));
     exportCsvButton->setObjectName(QStringLiteral("exportCsvButton"));
@@ -250,14 +247,14 @@ BinaryReportDialog::BinaryReportDialog(const binaryreport::Data& data, QWidget* 
     exportHtmlButton->setToolTip(scope->text());
     exportJsonButton->setToolTip(scope->text());
     exportCsvButton->setToolTip(scope->text());
-    printPreviewButton->setToolTip(text("打开打印预览对话框并支持直接打印"));
-    exportPdfButton->setToolTip(text("将当前二进制差异报告直接导出为 PDF 文档"));
+    printPreviewButton->setToolTip(i18n::tr("打开打印预览对话框并支持直接打印"));
+    exportPdfButton->setToolTip(i18n::tr("将当前二进制差异报告直接导出为 PDF 文档"));
     exportHtmlButton->setProperty("primaryAction", true);
     QDialogButtonBox* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    buttons->button(QDialogButtonBox::Close)->setText(text("关闭"));
+    buttons->button(QDialogButtonBox::Close)->setText(i18n::tr("关闭"));
 
     QHBoxLayout* filterLayout = new QHBoxLayout;
-    filterLayout->addWidget(new QLabel(text("筛选"), this));
+    filterLayout->addWidget(new QLabel(i18n::tr("筛选"), this));
     filterLayout->addWidget(filterCombo_);
     filterLayout->addWidget(visibleCountLabel_);
     filterLayout->addStretch();
@@ -313,7 +310,7 @@ void BinaryReportDialog::applyFilter(int index)
 {
     const QString kind = index > 0 ? filterCombo_->itemText(index) : QString();
     proxyModel_->setFilterFixedString(kind);
-    visibleCountLabel_->setText(text("显示 %1 / %2 条")
+    visibleCountLabel_->setText(i18n::tr("显示 %1 / %2 条")
                                 .arg(proxyModel_->rowCount())
                                 .arg(data_.differences.size()));
 }
@@ -327,23 +324,23 @@ void BinaryReportDialog::activateCurrentDifference(const QModelIndex& index)
 
 void BinaryReportDialog::exportHtml()
 {
-    exportReport(QStringLiteral("html"), text("HTML 报告 (*.html)"));
+    exportReport(QStringLiteral("html"), i18n::tr("HTML 报告 (*.html)"));
 }
 
 void BinaryReportDialog::exportJson()
 {
-    exportReport(QStringLiteral("json"), text("JSON 报告 (*.json)"));
+    exportReport(QStringLiteral("json"), i18n::tr("JSON 报告 (*.json)"));
 }
 
 void BinaryReportDialog::exportCsv()
 {
-    exportReport(QStringLiteral("csv"), text("CSV 报告 (*.csv)"));
+    exportReport(QStringLiteral("csv"), i18n::tr("CSV 报告 (*.csv)"));
 }
 
 void BinaryReportDialog::printPreview()
 {
     printbus::PrintJob job;
-    job.title = text("二进制差异报告");
+    job.title = i18n::tr("二进制差异报告");
     job.html = binaryreport::buildHtml(data_);
     job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
     printbus::preview(this, job);
@@ -352,20 +349,20 @@ void BinaryReportDialog::printPreview()
 void BinaryReportDialog::exportPdf()
 {
     printbus::PrintJob job;
-    job.title = text("二进制差异报告");
+    job.title = i18n::tr("二进制差异报告");
     job.html = binaryreport::buildHtml(data_);
     job.suggestedPdfName = QStringLiteral("Compare_Binary_Report.pdf");
     QString savedPath;
     if (printbus::promptExportPdf(this, job, &savedPath)) {
-        QMessageBox::information(this, text("导出完成"),
-                                 text("PDF 差异报告已保存：\n") + QDir::toNativeSeparators(savedPath));
+        QMessageBox::information(this, i18n::tr("导出完成"),
+                                 i18n::tr("PDF 差异报告已保存：\n") + QDir::toNativeSeparators(savedPath));
     }
 }
 
 void BinaryReportDialog::exportReport(const QString& extension, const QString& filter)
 {
     QString path = QFileDialog::getSaveFileName(
-        this, text("导出差异报告"), text("Compare_Difference_Report.") + extension, filter);
+        this, i18n::tr("导出差异报告"), i18n::tr("Compare_Difference_Report.") + extension, filter);
     if (path.isEmpty()) return;
     if (QFileInfo(path).suffix().compare(extension, Qt::CaseInsensitive) != 0) {
         path += QLatin1Char('.') + extension;
@@ -378,9 +375,9 @@ void BinaryReportDialog::exportReport(const QString& extension, const QString& f
             ? binaryreport::saveCsv(path, data_, &error)
             : binaryreport::saveHtml(path, data_, &error);
     if (!saved) {
-        QMessageBox::warning(this, text("导出失败"), error);
+        QMessageBox::warning(this, i18n::tr("导出失败"), error);
         return;
     }
-    QMessageBox::information(this, text("导出完成"),
-                             text("差异报告已保存：\n") + QDir::toNativeSeparators(path));
+    QMessageBox::information(this, i18n::tr("导出完成"),
+                             i18n::tr("差异报告已保存：\n") + QDir::toNativeSeparators(path));
 }

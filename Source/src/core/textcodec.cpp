@@ -1,4 +1,5 @@
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QTextCodec>
@@ -7,10 +8,6 @@ namespace textcodec {
 
 namespace {
 
-QString trText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString decodeUtf16(const QByteArray& bytes, bool bigEndian)
 {
@@ -203,13 +200,13 @@ QByteArray encodeWindows1252(const QString& value)
 const QVector<EncodingMenuChoice>& encodingMenuChoices()
 {
     static const QVector<EncodingMenuChoice> kChoices = {
-        {"自动检测", "", "Auto"},
+        {i18n::trNoop("自动检测"), "", "Auto"},
         {"UTF-8", "utf-8", "Utf8"},
         {"UTF-8 (BOM)", "utf-8-bom", "Utf8Bom"},
         {"GB18030 / GBK", "gb18030", "Gb18030"},
-        {"Shift-JIS (日文)", "shift-jis", "ShiftJis"},
-        {"Big5 (繁体中文)", "big5", "Big5"},
-        {"EUC-KR (韩文)", "euc-kr", "EucKr"},
+        {i18n::trNoop("Shift-JIS (日文)"), "shift-jis", "ShiftJis"},
+        {i18n::trNoop("Big5 (繁体中文)"), "big5", "Big5"},
+        {i18n::trNoop("EUC-KR (韩文)"), "euc-kr", "EucKr"},
         {"Windows-1252", "windows-1252", "Win1252"},
         {"ISO-8859-1 (Latin-1)", "iso-8859-1", "Iso88591"},
         {"UTF-16 LE", "utf-16le", "Utf16Le"},
@@ -612,7 +609,7 @@ bool decodeBytes(const QByteArray& raw,
     bool bom = false;
     if (!detectEncoding(raw, &detected, &bom, false)) {
         if (error) {
-            *error = trText("无法识别文本编码（支持 UTF-8 / UTF-16 / GB18030），或文件包含无效字节。");
+            *error = i18n::tr("无法识别文本编码（支持 UTF-8 / UTF-16 / GB18030），或文件包含无效字节。");
         }
         return false;
     }
@@ -639,7 +636,7 @@ bool decodeBytes(const QByteArray& raw,
     case Encoding::Gb18030:
         if (!isValidGb18030(payload, false, &decoded)) {
             if (error) {
-                *error = trText("无法按 GB18030 解码文本文件，请确认文件编码或检查字节完整性。");
+                *error = i18n::tr("无法按 GB18030 解码文本文件，请确认文件编码或检查字节完整性。");
             }
             return false;
         }
@@ -649,7 +646,7 @@ bool decodeBytes(const QByteArray& raw,
     case Encoding::EucKr:
         if (!isValidByCodec(qtCodecName(detected), payload, false, &decoded)) {
             if (error) {
-                *error = trText("无法按 %1 解码文本文件，请确认文件编码或检查字节完整性。").arg(encodingName(detected));
+                *error = i18n::tr("无法按 %1 解码文本文件，请确认文件编码或检查字节完整性。").arg(encodingName(detected));
             }
             return false;
         }

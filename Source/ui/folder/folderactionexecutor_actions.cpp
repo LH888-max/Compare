@@ -10,6 +10,7 @@
 #include "foldertouchdialog.h"
 #include "foldertreecontroller.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -55,8 +56,8 @@ void FolderActionExecutor::renameSelected(bool onRight)
     }
     if (targets.isEmpty()) {
         QMessageBox::information(ctx_.hostWidget,
-                                 text("没有可重命名文件"),
-                                 text("所选结果在指定侧没有普通文件。"));
+                                 i18n::tr("没有可重命名文件"),
+                                 i18n::tr("所选结果在指定侧没有普通文件。"));
         return;
     }
     if (targets.size() > 1) {
@@ -71,19 +72,19 @@ void FolderActionExecutor::renameSelected(bool onRight)
     const QString currentName = QFileInfo(source).fileName();
     const QString newName = QInputDialog::getText(
         ctx_.hostWidget,
-        onRight ? text("重命名右侧文件") : text("重命名左侧文件"),
-        text("新文件名："),
+        onRight ? i18n::tr("重命名右侧文件") : i18n::tr("重命名左侧文件"),
+        i18n::tr("新文件名："),
         QLineEdit::Normal,
         currentName,
         &accepted).trimmed();
     if (!accepted) return;
     QString nameError;
     if (!folderrename::isValidName(newName, &nameError)) {
-        QMessageBox::warning(ctx_.hostWidget, text("文件名无效"), nameError);
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("文件名无效"), nameError);
         return;
     }
     if (newName == currentName) {
-        QMessageBox::information(ctx_.hostWidget, text("文件名未变化"), text("新文件名与当前文件名相同。"));
+        QMessageBox::information(ctx_.hostWidget, i18n::tr("文件名未变化"), i18n::tr("新文件名与当前文件名相同。"));
         return;
     }
     folderoperation::Plan plan;
@@ -96,7 +97,7 @@ void FolderActionExecutor::renameSelected(bool onRight)
     operation.relativePath = entry.relativePath;
     plan.operations.append(operation);
     startOperationPlan(plan,
-                       text("将“%1”重命名为“%2”。\n目标已存在时会停止，不会覆盖。是否继续？")
+                       i18n::tr("将“%1”重命名为“%2”。\n目标已存在时会停止，不会覆盖。是否继续？")
                            .arg(currentName, newName),
                        true,
                        true);
@@ -117,7 +118,7 @@ bool FolderActionExecutor::beginInlineRename(int row, bool onRight)
     if (entry.isDirectory) return false;
     const QString targetPath = onRight ? entry.rightPath : entry.leftPath;
     if (targetPath.isEmpty() || isVirtualPath(targetPath)) {
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("当前侧没有可原地重命名的本地文件。"));
+        if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("当前侧没有可原地重命名的本地文件。"));
         return false;
     }
     QTableView* view = onRight ? ctx_.pairedResults->rightView() : ctx_.pairedResults->leftView();
@@ -149,8 +150,8 @@ void FolderActionExecutor::commitInlineRename(int entryIndex, bool onRight, cons
 
     QString nameError;
     if (!folderrename::isValidName(trimmed, &nameError)) {
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("重命名失败：") + nameError);
-        QMessageBox::warning(ctx_.hostWidget, text("文件名无效"), nameError);
+        if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("重命名失败：") + nameError);
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("文件名无效"), nameError);
         return;
     }
     const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
@@ -176,8 +177,8 @@ void FolderActionExecutor::touchSelected()
         if (idx >= 0 && idx < entries.size() && !entries.at(idx).isDirectory) ++fileCount;
     }
     if (fileCount == 0) {
-        QMessageBox::information(ctx_.hostWidget, text("修改时间戳与属性"),
-                                 text("请先选择至少一个文件条目（目录本身不支持批量修改时间戳）。"));
+        QMessageBox::information(ctx_.hostWidget, i18n::tr("修改时间戳与属性"),
+                                 i18n::tr("请先选择至少一个文件条目（目录本身不支持批量修改时间戳）。"));
         return;
     }
 
@@ -244,11 +245,11 @@ void FolderActionExecutor::touchSelected()
         }
     }
     if (!errors.isEmpty()) {
-        QMessageBox::warning(ctx_.hostWidget, text("部分时间戳/属性修改失败"),
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("部分时间戳/属性修改失败"),
                              errors.mid(0, 5).join(QLatin1Char('\n')));
     }
     if (updated > 0) {
-        pendingPostRefreshStatus_ = text("已更新 %1 个文件的时间戳/属性").arg(updated);
+        pendingPostRefreshStatus_ = i18n::tr("已更新 %1 个文件的时间戳/属性").arg(updated);
         const bool overridesEmpty = !ctx_.alignmentOverridesEmpty || ctx_.alignmentOverridesEmpty();
         if (!touchedRels.isEmpty() && overridesEmpty && touchedRels.size() <= 200) {
             if (ctx_.requestRefreshPaths) ctx_.requestRefreshPaths(touchedRels, {});
@@ -261,11 +262,11 @@ void FolderActionExecutor::touchSelected()
 bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString* error)
 {
     if (ctx_.isBusy && ctx_.isBusy()) {
-        if (error) *error = text("父文件夹正在运行任务，请稍后再试。");
+        if (error) *error = i18n::tr("父文件夹正在运行任务，请稍后再试。");
         return false;
     }
     if (!ctx_.tree) {
-        if (error) *error = text("未初始化结果模型。");
+        if (error) *error = i18n::tr("未初始化结果模型。");
         return false;
     }
     const auto roots = ctx_.getRoots ? ctx_.getRoots() : QPair<QString, QString>{};
@@ -281,15 +282,15 @@ bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString
         }
     }
     if (entryIndex < 0) {
-        if (error) *error = text("未在当前文件夹结果中找到目标文件。");
+        if (error) *error = i18n::tr("未在当前文件夹结果中找到目标文件。");
         return false;
     }
     foldercompare::FolderEntry& entry = entries[entryIndex];
     const QString source = toRight ? entry.leftPath : entry.rightPath;
     if (source.isEmpty()) {
         if (error) {
-            *error = toRight ? text("左侧不存在该文件，无法复制到右侧。")
-                             : text("右侧不存在该文件，无法复制到左侧。");
+            *error = toRight ? i18n::tr("左侧不存在该文件，无法复制到右侧。")
+                             : i18n::tr("右侧不存在该文件，无法复制到左侧。");
         }
         return false;
     }
@@ -324,7 +325,7 @@ bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString
     }
     const folderoperation::Result res = folderoperation::executePlan(&plan, QString(), 1024 * 1024);
     if (!res.ok) {
-        if (error) *error = res.error.isEmpty() ? text("复制失败。") : res.error;
+        if (error) *error = res.error.isEmpty() ? i18n::tr("复制失败。") : res.error;
         return false;
     }
     if (ctx_.invalidateScanCache) ctx_.invalidateScanCache();
@@ -343,8 +344,8 @@ bool FolderActionExecutor::copyRel(const QString& relPath, bool toRight, QString
     ctx_.tree->model()->refreshModel();
     ctx_.tree->refreshTable();
     if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + (toRight ? text("子会话已复制到右侧：") : text("子会话已复制到左侧："))
+        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + (toRight ? i18n::tr("子会话已复制到右侧：") : i18n::tr("子会话已复制到左侧："))
                                       + entry.relativePath);
     }
     return true;
@@ -376,7 +377,7 @@ QString FolderActionExecutor::resolveVirtualPath(const QString& rawPath,
                     QDir::tempPath() + QStringLiteral("/Compare_folder_arch_XXXXXX"));
             }
             if (!virtualExtractDir_->isValid()) {
-                if (error) *error = text("无法创建归档预览临时目录。");
+                if (error) *error = i18n::tr("无法创建归档预览临时目录。");
                 return QString();
             }
             static quint64 extractCounter = 0;
@@ -435,12 +436,12 @@ void FolderActionExecutor::handlePostCompareSyncState(
     if (foldersync::saveSyncState(statePath, state, &saveError)) {
         if (ctx_.logView) {
             ctx_.logView->appendPlainText(
-                QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                + text("已更新双向同步基线状态（%1 项）。").arg(state.entries.size()));
+                QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                + i18n::tr("已更新双向同步基线状态（%1 项）。").arg(state.entries.size()));
         }
     } else if (ctx_.logView) {
         ctx_.logView->appendPlainText(
-            QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-            + text("保存双向同步基线失败：%1").arg(saveError));
+            QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+            + i18n::tr("保存双向同步基线失败：%1").arg(saveError));
     }
 }

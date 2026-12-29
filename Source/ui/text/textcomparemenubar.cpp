@@ -4,6 +4,7 @@
 
 #include "apptheme.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -13,10 +14,6 @@
 #include <QShortcut>
 #include <QTextOption>
 #include <QToolButton>
-
-namespace {
-inline QString text(const char* value) { return QString::fromUtf8(value); }
-}
 
 TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
                                        bool embeddedMode,
@@ -29,28 +26,28 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.copyToRight = new QAction(parent); a_.copyToLeft = new QAction(parent);
     a_.prevDiff = new QAction(parent); a_.nextDiff = new QAction(parent);
     a_.hexDetails = new QAction(parent); a_.alignDetails = new QAction(parent);
-    a_.clearBookmarks = new QAction(text("清空全部文本书签"), parent);
-    a_.alignWith = new QAction(text("与另一侧对齐..."), parent);
-    a_.isolateLines = new QAction(text("隔离选中行"), parent);
-    a_.undoManualAlign = new QAction(text("撤销手工对齐"), parent);
-    a_.redoManualAlign = new QAction(text("重做手工对齐"), parent);
-    a_.clearManualAligns = new QAction(text("清空全部手工对齐"), parent);
+    a_.clearBookmarks = new QAction(i18n::tr("清空全部文本书签"), parent);
+    a_.alignWith = new QAction(i18n::tr("与另一侧对齐..."), parent);
+    a_.isolateLines = new QAction(i18n::tr("隔离选中行"), parent);
+    a_.undoManualAlign = new QAction(i18n::tr("撤销手工对齐"), parent);
+    a_.redoManualAlign = new QAction(i18n::tr("重做手工对齐"), parent);
+    a_.clearManualAligns = new QAction(i18n::tr("清空全部手工对齐"), parent);
     textcomparewidgets::configureCoreActions(
         parent, a_.copyToRight, a_.copyToLeft, a_.prevDiff, a_.nextDiff,
         a_.hexDetails, a_.alignDetails, a_.clearBookmarks,
         a_.alignWith, a_.isolateLines, a_.undoManualAlign,
         a_.redoManualAlign, a_.clearManualAligns);
 
-    QMenu* sessionMenu = addMenu(text("会话(&S)"));
+    QMenu* sessionMenu = addMenu(i18n::tr("会话(&S)"));
     if (!appMenus.session.isEmpty()) {
         sessionMenu->addActions(appMenus.session);
         sessionMenu->addSeparator();
     }
-    a_.recompare = new QAction(apptheme::icon(apptheme::IconId::Reload), text("重新比较"), this);
+    a_.recompare = new QAction(apptheme::icon(apptheme::IconId::Reload), i18n::tr("重新比较"), this);
     a_.recompare->setObjectName(QStringLiteral("textStartButtonMenuAction"));
-    a_.cancel = new QAction(apptheme::icon(apptheme::IconId::Cancel), text("取消"), this);
+    a_.cancel = new QAction(apptheme::icon(apptheme::IconId::Cancel), i18n::tr("取消"), this);
     a_.cancel->setObjectName(QStringLiteral("textCancelButtonMenuAction"));
-    a_.swap = new QAction(apptheme::icon(apptheme::IconId::Swap), text("交换"), this);
+    a_.swap = new QAction(apptheme::icon(apptheme::IconId::Swap), i18n::tr("交换"), this);
     a_.swap->setObjectName(QStringLiteral("textSwapAction"));
     sessionMenu->addAction(a_.recompare);
     sessionMenu->addAction(a_.cancel);
@@ -60,60 +57,60 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
         b.sessions->setPopupMode(QToolButton::InstantPopup);
     }
 
-    fileMenu_ = addMenu(text("文件(&F)"));
-    textcomparewidgets::addButtonAction(fileMenu_, text("选择左侧文件..."), b.leftBrowse);
-    textcomparewidgets::addButtonAction(fileMenu_, text("选择右侧文件..."), b.rightBrowse);
-    textcomparewidgets::addButtonAction(fileMenu_, text("保存左侧文本"), b.leftSave);
-    textcomparewidgets::addButtonAction(fileMenu_, text("保存右侧文本"), b.rightSave);
-    a_.saveLeftFormat = fileMenu_->addAction(text("另存左侧（转换编码/换行）..."));
+    fileMenu_ = addMenu(i18n::tr("文件(&F)"));
+    textcomparewidgets::addButtonAction(fileMenu_, i18n::tr("选择左侧文件..."), b.leftBrowse);
+    textcomparewidgets::addButtonAction(fileMenu_, i18n::tr("选择右侧文件..."), b.rightBrowse);
+    textcomparewidgets::addButtonAction(fileMenu_, i18n::tr("保存左侧文本"), b.leftSave);
+    textcomparewidgets::addButtonAction(fileMenu_, i18n::tr("保存右侧文本"), b.rightSave);
+    a_.saveLeftFormat = fileMenu_->addAction(i18n::tr("另存左侧（转换编码/换行）..."));
     a_.saveLeftFormat->setObjectName(QStringLiteral("textSaveLeftFormatAction"));
-    a_.saveRightFormat = fileMenu_->addAction(text("另存右侧（转换编码/换行）..."));
+    a_.saveRightFormat = fileMenu_->addAction(i18n::tr("另存右侧（转换编码/换行）..."));
     a_.saveRightFormat->setObjectName(QStringLiteral("textSaveRightFormatAction"));
-    textcomparewidgets::addButtonAction(fileMenu_, text("导出报告..."), b.exportBtn);
-    a_.exportNormalized = fileMenu_->addAction(text("导出整理后文件..."));
+    textcomparewidgets::addButtonAction(fileMenu_, i18n::tr("导出报告..."), b.exportBtn);
+    a_.exportNormalized = fileMenu_->addAction(i18n::tr("导出整理后文件..."));
     a_.exportNormalized->setObjectName(QStringLiteral("textExportNormalizedAction"));
     a_.exportNormalized->setEnabled(false);
-    a_.mergeOutput = fileMenu_->addAction(text("两方合并输出到新文件..."));
+    a_.mergeOutput = fileMenu_->addAction(i18n::tr("两方合并输出到新文件..."));
     a_.mergeOutput->setObjectName(QStringLiteral("textMergeOutputAction"));
     fileMenu_->addSeparator();
-    a_.printPreview = fileMenu_->addAction(text("打印预览..."));
+    a_.printPreview = fileMenu_->addAction(i18n::tr("打印预览..."));
     a_.printPreview->setObjectName(QStringLiteral("textPrintPreviewAction"));
     a_.printPreview->setEnabled(false);
-    a_.exportPdf = fileMenu_->addAction(text("导出 PDF..."));
+    a_.exportPdf = fileMenu_->addAction(i18n::tr("导出 PDF..."));
     a_.exportPdf->setObjectName(QStringLiteral("textExportPdfAction"));
     a_.exportPdf->setEnabled(false);
     fileMenu_->addSeparator();
-    a_.exportPatch = fileMenu_->addAction(text("导出差异补丁 (.patch)..."));
+    a_.exportPatch = fileMenu_->addAction(i18n::tr("导出差异补丁 (.patch)..."));
     a_.exportPatch->setObjectName(QStringLiteral("textExportPatchAction"));
-    a_.applyPatch = fileMenu_->addAction(text("应用差异补丁 (.patch)..."));
+    a_.applyPatch = fileMenu_->addAction(i18n::tr("应用差异补丁 (.patch)..."));
     a_.applyPatch->setObjectName(QStringLiteral("textApplyPatchAction"));
 
-    editMenu_ = addMenu(text("编辑(&E)"));
+    editMenu_ = addMenu(i18n::tr("编辑(&E)"));
     QMenu* editMenu = editMenu_;
-    textcomparewidgets::addButtonAction(editMenu, text("主窗格编辑"), b.editBtn);
-    a_.undoEdit = editMenu->addAction(text("撤销编辑 (Ctrl+Z)"));
+    textcomparewidgets::addButtonAction(editMenu, i18n::tr("主窗格编辑"), b.editBtn);
+    a_.undoEdit = editMenu->addAction(i18n::tr("撤销编辑 (Ctrl+Z)"));
     a_.undoEdit->setObjectName(QStringLiteral("textUndoEditAction"));
-    a_.redoEdit = editMenu->addAction(text("重做编辑 (Ctrl+Y)"));
+    a_.redoEdit = editMenu->addAction(i18n::tr("重做编辑 (Ctrl+Y)"));
     a_.redoEdit->setObjectName(QStringLiteral("textRedoEditAction"));
     editMenu->addSeparator();
     editMenu->addAction(a_.copyToRight);
     editMenu->addAction(a_.copyToLeft);
-    a_.copySelectionToRight = editMenu->addAction(text("复制当前行/选区到右侧"));
+    a_.copySelectionToRight = editMenu->addAction(i18n::tr("复制当前行/选区到右侧"));
     a_.copySelectionToRight->setObjectName(QStringLiteral("textCopySelectionToRightAction"));
-    a_.copySelectionToLeft = editMenu->addAction(text("复制当前行/选区到左侧"));
+    a_.copySelectionToLeft = editMenu->addAction(i18n::tr("复制当前行/选区到左侧"));
     a_.copySelectionToLeft->setObjectName(QStringLiteral("textCopySelectionToLeftAction"));
-    a_.findReplace = editMenu->addAction(text("查找与替换 (Ctrl+H)..."));
+    a_.findReplace = editMenu->addAction(i18n::tr("查找与替换 (Ctrl+H)..."));
     a_.findReplace->setObjectName(QStringLiteral("textFindReplaceAction"));
     editMenu->addSeparator();
-    a_.pasteLeft = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard), text("粘贴剪贴板到左侧"));
+    a_.pasteLeft = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard), i18n::tr("粘贴剪贴板到左侧"));
     a_.pasteLeft->setObjectName(QStringLiteral("textPasteLeftAction"));
     a_.pasteLeft->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+L")));
     a_.pasteLeft->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    a_.pasteRight = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard), text("粘贴剪贴板到右侧"));
+    a_.pasteRight = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard), i18n::tr("粘贴剪贴板到右侧"));
     a_.pasteRight->setObjectName(QStringLiteral("textPasteRightAction"));
     a_.pasteRight->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+R")));
     a_.pasteRight->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    a_.compareClip = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard), text("与剪贴板比较"));
+    a_.compareClip = editMenu->addAction(apptheme::icon(apptheme::IconId::Clipboard), i18n::tr("与剪贴板比较"));
     a_.compareClip->setObjectName(QStringLiteral("textCompareClipboardAction"));
     a_.compareClip->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+V")));
     a_.compareClip->setShortcutContext(Qt::WidgetWithChildrenShortcut);
@@ -125,53 +122,53 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     editMenu->addAction(a_.redoManualAlign);
     editMenu->addAction(a_.clearManualAligns);
     editMenu->addSeparator();
-    a_.rulePresets = editMenu->addAction(text("不重要文本规则预设..."));
+    a_.rulePresets = editMenu->addAction(i18n::tr("不重要文本规则预设..."));
     a_.rulePresets->setObjectName(QStringLiteral("textRulePresetsAction"));
 
-    QMenu* searchMenu = addMenu(text("搜索(&R)"));
+    QMenu* searchMenu = addMenu(i18n::tr("搜索(&R)"));
     searchMenu->addAction(a_.nextDiff);
     searchMenu->addAction(a_.prevDiff);
-    a_.prevInlineDiff = searchMenu->addAction(text("上一行内字符差异"));
+    a_.prevInlineDiff = searchMenu->addAction(i18n::tr("上一行内字符差异"));
     a_.prevInlineDiff->setObjectName(QStringLiteral("textPrevInlineDiffAction"));
     a_.prevInlineDiff->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+Left")));
     a_.prevInlineDiff->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.prevInlineDiff->setEnabled(false);
-    a_.nextInlineDiff = searchMenu->addAction(text("下一行内字符差异"));
+    a_.nextInlineDiff = searchMenu->addAction(i18n::tr("下一行内字符差异"));
     a_.nextInlineDiff->setObjectName(QStringLiteral("textNextInlineDiffAction"));
     a_.nextInlineDiff->setShortcut(QKeySequence(QStringLiteral("Alt+Shift+Right")));
     a_.nextInlineDiff->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.nextInlineDiff->setEnabled(false);
-    a_.prevSection = searchMenu->addAction(text("上一差异区段"));
+    a_.prevSection = searchMenu->addAction(i18n::tr("上一差异区段"));
     a_.prevSection->setObjectName(b.prevDiffBtn->objectName() + QStringLiteral("MenuAction"));
-    a_.nextSection = searchMenu->addAction(text("下一差异区段"));
+    a_.nextSection = searchMenu->addAction(i18n::tr("下一差异区段"));
     a_.nextSection->setObjectName(b.nextDiffBtn->objectName() + QStringLiteral("MenuAction"));
-    QMenu* tBm = searchMenu->addMenu(text("切换编号书签"));
-    QMenu* gBm = searchMenu->addMenu(text("转到编号书签"));
+    QMenu* tBm = searchMenu->addMenu(i18n::tr("切换编号书签"));
+    QMenu* gBm = searchMenu->addMenu(i18n::tr("转到编号书签"));
     for (int n = 0; n <= 9; ++n) {
-        QAction* ta = tBm->addAction(text("书签 %1").arg(n));
+        QAction* ta = tBm->addAction(i18n::tr("书签 %1").arg(n));
         ta->setObjectName(QStringLiteral("textToggleBookmark%1Action").arg(n));
         ta->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+%1").arg(n)));
         ta->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         a_.toggleBookmarks.append(ta);
-        QAction* ga = gBm->addAction(text("书签 %1").arg(n));
+        QAction* ga = gBm->addAction(i18n::tr("书签 %1").arg(n));
         ga->setObjectName(QStringLiteral("textGoToBookmark%1Action").arg(n));
         ga->setShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(n)));
         ga->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         a_.goToBookmarks.append(ga);
     }
     searchMenu->addAction(a_.clearBookmarks);
-    a_.nextBookmark = searchMenu->addAction(text("下一个书签"));
+    a_.nextBookmark = searchMenu->addAction(i18n::tr("下一个书签"));
     a_.nextBookmark->setObjectName(QStringLiteral("textNextBookmarkAction"));
     a_.nextBookmark->setShortcut(QKeySequence(QStringLiteral("F2")));
     a_.nextBookmark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.nextBookmark->setEnabled(false);
-    a_.prevBookmark = searchMenu->addAction(text("上一个书签"));
+    a_.prevBookmark = searchMenu->addAction(i18n::tr("上一个书签"));
     a_.prevBookmark->setObjectName(QStringLiteral("textPrevBookmarkAction"));
     a_.prevBookmark->setShortcut(QKeySequence(QStringLiteral("Shift+F2")));
     a_.prevBookmark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.prevBookmark->setEnabled(false);
 
-    QMenu* viewMenu = addMenu(text("视图(&V)"));
+    QMenu* viewMenu = addMenu(i18n::tr("视图(&V)"));
     for (int i = 0; i < 4; ++i) {
         QToolButton* btn = b.filterBtns[i];
         QAction* act = viewMenu->addAction(btn->text());
@@ -185,61 +182,61 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
         });
         connect(btn, &QToolButton::clicked, act, &QAction::trigger);
     }
-    textcomparewidgets::addButtonAction(viewMenu, text("差异列表"), b.diffListBtn);
-    a_.structuredTreeToggle = viewMenu->addAction(text("树形语义对比视图"));
+    textcomparewidgets::addButtonAction(viewMenu, i18n::tr("差异列表"), b.diffListBtn);
+    a_.structuredTreeToggle = viewMenu->addAction(i18n::tr("树形语义对比视图"));
     a_.structuredTreeToggle->setObjectName(QStringLiteral("textStructuredTreeViewAction"));
     a_.structuredTreeToggle->setCheckable(true);
     viewMenu->addSeparator();
-    a_.visibleWhitespace = viewMenu->addAction(text("可见空白字符"));
+    a_.visibleWhitespace = viewMenu->addAction(i18n::tr("可见空白字符"));
     a_.visibleWhitespace->setObjectName(QStringLiteral("textVisibleWhitespaceAction"));
     a_.visibleWhitespace->setCheckable(true);
-    a_.showLineEndings = viewMenu->addAction(text("显示换行符 (CRLF/LF)"));
+    a_.showLineEndings = viewMenu->addAction(i18n::tr("显示换行符 (CRLF/LF)"));
     a_.showLineEndings->setObjectName(QStringLiteral("textShowLineEndingsAction"));
     a_.showLineEndings->setCheckable(true);
-    a_.lineNumbers = viewMenu->addAction(text("行号"));
+    a_.lineNumbers = viewMenu->addAction(i18n::tr("行号"));
     a_.lineNumbers->setObjectName(QStringLiteral("textLineNumbersAction"));
     a_.lineNumbers->setCheckable(true);
     a_.lineNumbers->setChecked(true);
-    a_.syntaxHighlighting = viewMenu->addAction(text("语法高亮"));
+    a_.syntaxHighlighting = viewMenu->addAction(i18n::tr("语法高亮"));
     a_.syntaxHighlighting->setObjectName(QStringLiteral("textSyntaxHighlightingAction"));
     a_.syntaxHighlighting->setCheckable(true);
     a_.syntaxHighlighting->setChecked(true);
-    a_.wordWrap = viewMenu->addAction(text("自动换行"));
+    a_.wordWrap = viewMenu->addAction(i18n::tr("自动换行"));
     a_.wordWrap->setObjectName(QStringLiteral("textWordWrapAction"));
     a_.wordWrap->setCheckable(true);
-    a_.ruler = viewMenu->addAction(text("标尺"));
+    a_.ruler = viewMenu->addAction(i18n::tr("标尺"));
     a_.ruler->setObjectName(QStringLiteral("textRulerAction"));
     a_.ruler->setCheckable(true);
     a_.ruler->setChecked(true);
-    a_.thumbnail = viewMenu->addAction(text("缩略图"));
+    a_.thumbnail = viewMenu->addAction(i18n::tr("缩略图"));
     a_.thumbnail->setObjectName(QStringLiteral("textThumbnailAction"));
     a_.thumbnail->setCheckable(true);
     a_.thumbnail->setChecked(true);
-    a_.minimap = viewMenu->addAction(text("代码缩略图"));
+    a_.minimap = viewMenu->addAction(i18n::tr("代码缩略图"));
     a_.minimap->setObjectName(QStringLiteral("textMinimapAction"));
     a_.minimap->setCheckable(true);
     a_.minimap->setChecked(false);
-    a_.details = viewMenu->addAction(text("文本详情"));
+    a_.details = viewMenu->addAction(i18n::tr("文本详情"));
     a_.details->setObjectName(QStringLiteral("textDetailsAction"));
     a_.details->setCheckable(true);
     a_.details->setChecked(!embeddedMode);
     viewMenu->addAction(a_.hexDetails);
     viewMenu->addAction(a_.alignDetails);
-    a_.fileInfo = viewMenu->addAction(text("文件信息"));
+    a_.fileInfo = viewMenu->addAction(i18n::tr("文件信息"));
     a_.fileInfo->setObjectName(QStringLiteral("textFileInfoAction"));
     a_.fileInfo->setCheckable(true);
     a_.fileInfo->setChecked(!embeddedMode);
-    a_.toolbar = viewMenu->addAction(text("工具栏"));
+    a_.toolbar = viewMenu->addAction(i18n::tr("工具栏"));
     a_.toolbar->setObjectName(QStringLiteral("textToolbarAction"));
     a_.toolbar->setCheckable(true);
     a_.toolbar->setChecked(true);
 
-    QMenu* toolsMenu = addMenu(text("工具(&T)"));
-    textcomparewidgets::addButtonAction(toolsMenu, text("高级规则"), b.advancedBtn);
-    a_.externalConverter = toolsMenu->addAction(text("外部文件转换器..."));
+    QMenu* toolsMenu = addMenu(i18n::tr("工具(&T)"));
+    textcomparewidgets::addButtonAction(toolsMenu, i18n::tr("高级规则"), b.advancedBtn);
+    a_.externalConverter = toolsMenu->addAction(i18n::tr("外部文件转换器..."));
     a_.externalConverter->setObjectName(QStringLiteral("textExternalConverterAction"));
     if (appMenus.settings) toolsMenu->addAction(appMenus.settings);
-    QMenu* helpMenu = addMenu(text("帮助(&H)"));
+    QMenu* helpMenu = addMenu(i18n::tr("帮助(&H)"));
     helpMenu->addActions(appMenus.help);
 }
 

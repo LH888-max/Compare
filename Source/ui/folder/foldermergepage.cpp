@@ -12,6 +12,7 @@
 #include "smoothscroll.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -42,10 +43,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QLineEdit* pathEdit(QWidget* parent, const QString& value)
 {
@@ -116,37 +113,37 @@ FolderMergePage::FolderMergePage(const QString& basePath,
       baseEdit_(pathEdit(this, basePath)),
       rightEdit_(pathEdit(this, rightPath)),
       outputEdit_(pathEdit(this, QString())),
-      leftBrowse_(new QPushButton(text("浏览..."), this)),
-      baseBrowse_(new QPushButton(text("浏览..."), this)),
-      rightBrowse_(new QPushButton(text("浏览..."), this)),
-      outputBrowse_(new QPushButton(text("浏览..."), this)),
-      analyzeButton_(new QPushButton(text("分析三方差异"), this)),
-      executeButton_(new QPushButton(text("确认并执行合并"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      analyzeAction_(new QAction(text("分析三方差异"), this)),
-      executeAction_(new QAction(text("确认并执行合并"), this)),
-      cancelAction_(new QAction(text("取消任务"), this)),
-      leftChoiceButton_(new QPushButton(text("采用左侧"), this)),
-      baseChoiceButton_(new QPushButton(text("采用基准"), this)),
-      rightChoiceButton_(new QPushButton(text("采用右侧"), this)),
-      skipChoiceButton_(new QPushButton(text("跳过"), this)),
+      leftBrowse_(new QPushButton(i18n::tr("浏览..."), this)),
+      baseBrowse_(new QPushButton(i18n::tr("浏览..."), this)),
+      rightBrowse_(new QPushButton(i18n::tr("浏览..."), this)),
+      outputBrowse_(new QPushButton(i18n::tr("浏览..."), this)),
+      analyzeButton_(new QPushButton(i18n::tr("分析三方差异"), this)),
+      executeButton_(new QPushButton(i18n::tr("确认并执行合并"), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      analyzeAction_(new QAction(i18n::tr("分析三方差异"), this)),
+      executeAction_(new QAction(i18n::tr("确认并执行合并"), this)),
+      cancelAction_(new QAction(i18n::tr("取消任务"), this)),
+      leftChoiceButton_(new QPushButton(i18n::tr("采用左侧"), this)),
+      baseChoiceButton_(new QPushButton(i18n::tr("采用基准"), this)),
+      rightChoiceButton_(new QPushButton(i18n::tr("采用右侧"), this)),
+      skipChoiceButton_(new QPushButton(i18n::tr("跳过"), this)),
       filterCombo_(new QComboBox(this)),
       filterEdit_(new QLineEdit(this)),
       rulesToggleButton_(new QToolButton(this)),
-      includeEdit_(new QLineEdit(text("*"), this)),
+      includeEdit_(new QLineEdit(i18n::tr("*"), this)),
       excludeEdit_(new QLineEdit(this)),
-      hiddenCheck_(new ToggleSwitch(text("包含隐藏文件"), this)),
+      hiddenCheck_(new ToggleSwitch(i18n::tr("包含隐藏文件"), this)),
       summaryLabel_(nullptr),
       progressBar_(nullptr),
       table_(new QTableView(this)),
       taskHost_(new comparetask::AsyncTaskHost(this))
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择三个输入文件夹并分析。"), this, false);
+        i18n::tr("请选择三个输入文件夹并分析。"), this, false);
     summaryLabel_ = sessionStatusBar->messageLabel();
     progressBar_ = sessionStatusBar->progressBar();
     progressBar_->hide();
-    setWindowTitle(text("三方文件夹合并"));
+    setWindowTitle(i18n::tr("三方文件夹合并"));
     leftEdit_->setObjectName(QStringLiteral("folderMergeLeftPath"));
     baseEdit_->setObjectName(QStringLiteral("folderMergeBasePath"));
     rightEdit_->setObjectName(QStringLiteral("folderMergeRightPath"));
@@ -179,18 +176,18 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     rightBrowse->setObjectName(QStringLiteral("folderMergeRightBrowse"));
     outputBrowse->setObjectName(QStringLiteral("folderMergeOutputBrowse"));
 
-    QLabel* leftLabel = new QLabel(text("左侧"), this);
-    QLabel* baseLabel = new QLabel(text("基准"), this);
-    QLabel* rightLabel = new QLabel(text("右侧"), this);
-    QLabel* outputLabel = new QLabel(text("输出"), this);
+    QLabel* leftLabel = new QLabel(i18n::tr("左侧"), this);
+    QLabel* baseLabel = new QLabel(i18n::tr("基准"), this);
+    QLabel* rightLabel = new QLabel(i18n::tr("右侧"), this);
+    QLabel* outputLabel = new QLabel(i18n::tr("输出"), this);
     workflowux::configurePathField(leftLabel, leftEdit_, leftBrowse,
-                                   text("左侧文件夹路径"));
+                                   i18n::tr("左侧文件夹路径"));
     workflowux::configurePathField(baseLabel, baseEdit_, baseBrowse,
-                                   text("基准文件夹路径"));
+                                   i18n::tr("基准文件夹路径"));
     workflowux::configurePathField(rightLabel, rightEdit_, rightBrowse,
-                                   text("右侧文件夹路径"));
+                                   i18n::tr("右侧文件夹路径"));
     workflowux::configurePathField(outputLabel, outputEdit_, outputBrowse,
-                                   text("合并输出文件夹路径"));
+                                   i18n::tr("合并输出文件夹路径"));
 
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
@@ -218,9 +215,9 @@ FolderMergePage::FolderMergePage(const QString& basePath,
 
     ResponsiveCommandBar* commands = new ResponsiveCommandBar(
         QStringLiteral("folderMergeCommandBar"), this);
-    commands->addButton(analyzeButton_, ResponsiveCommandBar::Essential, text("分析"));
-    commands->addButton(executeButton_, ResponsiveCommandBar::Essential, text("执行"));
-    commands->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    commands->addButton(analyzeButton_, ResponsiveCommandBar::Essential, i18n::tr("分析"));
+    commands->addButton(executeButton_, ResponsiveCommandBar::Essential, i18n::tr("执行"));
+    commands->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     commands->addSeparator(ResponsiveCommandBar::Secondary);
     commands->addButton(leftChoiceButton_, ResponsiveCommandBar::Secondary);
     commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary);
@@ -230,13 +227,13 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
     rulesToggleButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
     rulesToggleButton_->setCheckable(true);
-    workflowux::setDisclosureButton(rulesToggleButton_, false, text("过滤规则"));
-    commands->addButton(rulesToggleButton_, ResponsiveCommandBar::Secondary, text("规则"));
+    workflowux::setDisclosureButton(rulesToggleButton_, false, i18n::tr("过滤规则"));
+    commands->addButton(rulesToggleButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
 
     includeEdit_->setObjectName(QStringLiteral("folderMergeIncludePatterns"));
-    includeEdit_->setPlaceholderText(text("包含规则，如 *.cpp;*.h"));
+    includeEdit_->setPlaceholderText(i18n::tr("包含规则，如 *.cpp;*.h"));
     excludeEdit_->setObjectName(QStringLiteral("folderMergeExcludePatterns"));
-    excludeEdit_->setPlaceholderText(text("排除规则，如 .git;node_modules;*.tmp"));
+    excludeEdit_->setPlaceholderText(i18n::tr("排除规则，如 .git;node_modules;*.tmp"));
     hiddenCheck_->setObjectName(QStringLiteral("folderMergeIncludeHidden"));
     hiddenCheck_->setChecked(true);
 
@@ -251,19 +248,19 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     auto* incRow = new QWidget;
     auto* incLay = new QHBoxLayout(incRow);
     incLay->setContentsMargins(0, 0, 0, 0);
-    incLay->addWidget(new QLabel(text("包含规则")));
+    incLay->addWidget(new QLabel(i18n::tr("包含规则")));
     incLay->addWidget(includeEdit_, 1);
     auto* excRow = new QWidget;
     auto* excLay = new QHBoxLayout(excRow);
     excLay->setContentsMargins(0, 0, 0, 0);
-    excLay->addWidget(new QLabel(text("排除规则")));
+    excLay->addWidget(new QLabel(i18n::tr("排除规则")));
     excLay->addWidget(excludeEdit_, 1);
-    rulesTabLay->addWidget(SessionRulesDialog::createGroupCard(text("名称与隐藏过滤"), {
+    rulesTabLay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("名称与隐藏过滤"), {
         incRow, excRow, hiddenCheck_
     }, rulesTab));
-    rulesDialog_ = new SessionRulesDialog(text("三方文件夹合并规则"), this);
+    rulesDialog_ = new SessionRulesDialog(i18n::tr("三方文件夹合并规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("folderMergeRulesDialog"));
-    rulesDialog_->addTab(text("过滤规则"), rulesTab);
+    rulesDialog_->addTab(i18n::tr("过滤规则"), rulesTab);
     connect(rulesToggleButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(rulesToggleButton_, checked);
         if (!rulesDialog_) return;
@@ -279,9 +276,9 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     initTableModel();
     emptyOverlay_ = new EmptyStateOverlay(table_->viewport());
     emptyOverlay_->setIcon(apptheme::IconId::FolderMerge);
-    emptyOverlay_->setTitle(text("开始三方文件夹合并"));
-    emptyOverlay_->setDescription(text("拖入左侧、基准与右侧文件夹，分析目录差异并选择保留策略后安全合并输出"));
-    emptyOverlay_->setAction(text("选择左侧文件夹"), [this]() { browseLeft(); });
+    emptyOverlay_->setTitle(i18n::tr("开始三方文件夹合并"));
+    emptyOverlay_->setDescription(i18n::tr("拖入左侧、基准与右侧文件夹，分析目录差异并选择保留策略后安全合并输出"));
+    emptyOverlay_->setAction(i18n::tr("选择左侧文件夹"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(table_->viewport());
     table_->verticalHeader()->setVisible(false);
     table_->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
@@ -295,8 +292,8 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     hh->setMinimumSectionSize(64);
     hh->setSectionResizeMode(QHeaderView::Interactive);
     const QFontMetrics mergeFm(table_->font());
-    const int mergeStatusW = qMax(136, mergeFm.horizontalAdvance(text("两侧修改冲突")) + 24);
-    const int mergeChoiceW = qMax(96, mergeFm.horizontalAdvance(text("采用合并结果")) + 22);
+    const int mergeStatusW = qMax(136, mergeFm.horizontalAdvance(i18n::tr("两侧修改冲突")) + 24);
+    const int mergeChoiceW = qMax(96, mergeFm.horizontalAdvance(i18n::tr("采用合并结果")) + 22);
     const int mergeSizeW = qMax(92, mergeFm.horizontalAdvance(QStringLiteral("999.99 MB")) + 22);
     const int mergeTimeW = qMax(164, mergeFm.horizontalAdvance(QStringLiteral("2026-12-31 23:59:59")) + 22);
     table_->setColumnWidth(1, mergeStatusW);
@@ -312,7 +309,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setObjectName(QStringLiteral("folderMergeResults"));
-    table_->setToolTip(text("支持多选批量裁决；双击文本冲突行可直达三方文本合并，二进制文件将打开对比视图"));
+    table_->setToolTip(i18n::tr("支持多选批量裁决；双击文本冲突行可直达三方文本合并，二进制文件将打开对比视图"));
     const auto openRowAction = [this](int row) {
         const int entryIdx = entryIndexAtRow(row);
         if (entryIdx < 0 || entryIdx >= entries_.size()) return;
@@ -325,7 +322,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
                 emit openFilesRequested(left, right);
             }
             summaryLabel_->setText(
-                text("该文件为二进制或非文本格式，不支持三方文本合并，已打开对比视图，请返回后选择采用左侧/基准/右侧。"));
+                i18n::tr("该文件为二进制或非文本格式，不支持三方文本合并，已打开对比视图，请返回后选择采用左侧/基准/右侧。"));
             return;
         }
         const QString outRoot = outputEdit_->text().trimmed();
@@ -346,15 +343,15 @@ FolderMergePage::FolderMergePage(const QString& basePath,
         const bool isBin = entryIdx >= 0 && entryIdx < entries_.size()
             && isBinaryMergeEntry(entries_.at(entryIdx));
         QMenu menu(table_);
-        menu.addAction(isBin ? text("在对比视图中打开 (Enter)") : text("在三方文本合并中打开 (Enter)"),
+        menu.addAction(isBin ? i18n::tr("在对比视图中打开 (Enter)") : i18n::tr("在三方文本合并中打开 (Enter)"),
                        this, [openRowAction, idx]() {
             openRowAction(idx.row());
         });
         menu.addSeparator();
-        menu.addAction(text("采用左侧"), this, &FolderMergePage::chooseLeft);
-        menu.addAction(text("采用基准"), this, &FolderMergePage::chooseBase);
-        menu.addAction(text("采用右侧"), this, &FolderMergePage::chooseRight);
-        menu.addAction(text("跳过"), this, &FolderMergePage::chooseSkip);
+        menu.addAction(i18n::tr("采用左侧"), this, &FolderMergePage::chooseLeft);
+        menu.addAction(i18n::tr("采用基准"), this, &FolderMergePage::chooseBase);
+        menu.addAction(i18n::tr("采用右侧"), this, &FolderMergePage::chooseRight);
+        menu.addAction(i18n::tr("跳过"), this, &FolderMergePage::chooseSkip);
         menu.exec(table_->viewport()->mapToGlobal(pos));
     });
     for (Qt::Key key : {Qt::Key_Return, Qt::Key_Enter}) {
@@ -367,12 +364,12 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     }
 
     filterCombo_->setObjectName(QStringLiteral("folderMergeFilterCombo"));
-    filterCombo_->addItem(text("全部条目"), 0);
-    filterCombo_->addItem(text("仅冲突与未解决"), 1);
-    filterCombo_->addItem(text("仅已手动合并"), 2);
-    filterCombo_->addItem(text("仅发生变更"), 3);
+    filterCombo_->addItem(i18n::tr("全部条目"), 0);
+    filterCombo_->addItem(i18n::tr("仅冲突与未解决"), 1);
+    filterCombo_->addItem(i18n::tr("仅已手动合并"), 2);
+    filterCombo_->addItem(i18n::tr("仅发生变更"), 3);
     filterEdit_->setObjectName(QStringLiteral("folderMergeFilterEdit"));
-    filterEdit_->setPlaceholderText(text("按相对路径过滤..."));
+    filterEdit_->setPlaceholderText(i18n::tr("按相对路径过滤..."));
     filterEdit_->setClearButtonEnabled(true);
     filterEdit_->setMaximumWidth(200);
     commands->addAuxiliaryWidget(filterCombo_, ResponsiveCommandBar::Secondary);
@@ -385,8 +382,8 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     sessionContentLayout->setSpacing(0);
     diffOverview_ = new pairedresultview_detail::RowDifferenceOverview(table_, sessionContent);
     diffOverview_->setObjectName(QStringLiteral("folderMergeDiffOverview"));
-    diffOverview_->setAccessibleName(text("三方文件夹合并差异地图"));
-    diffOverview_->setToolTip(text("三方文件夹差异地图：红=冲突/异常，绿=已合并，蓝=单侧变更；点击快速定位"));
+    diffOverview_->setAccessibleName(i18n::tr("三方文件夹合并差异地图"));
+    diffOverview_->setToolTip(i18n::tr("三方文件夹差异地图：红=冲突/异常，绿=已合并，蓝=单侧变更；点击快速定位"));
     diffOverview_->setRole(Qt::UserRole + 1);
     diffOverview_->setModel(table_->model());
     sessionContentLayout->addWidget(table_, 1);
@@ -396,10 +393,10 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     sessionHeader->addExtension(sessionAdvancedRow);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
-    QAction* leftBrowseAction = new QAction(text("选择左侧文件夹..."), this);
-    QAction* baseBrowseAction = new QAction(text("选择基准文件夹..."), this);
-    QAction* rightBrowseAction = new QAction(text("选择右侧文件夹..."), this);
-    QAction* outputBrowseAction = new QAction(text("选择输出文件夹..."), this);
+    QAction* leftBrowseAction = new QAction(i18n::tr("选择左侧文件夹..."), this);
+    QAction* baseBrowseAction = new QAction(i18n::tr("选择基准文件夹..."), this);
+    QAction* rightBrowseAction = new QAction(i18n::tr("选择右侧文件夹..."), this);
+    QAction* outputBrowseAction = new QAction(i18n::tr("选择输出文件夹..."), this);
     QObject::connect(analyzeAction_, &QAction::triggered, analyzeButton_, &QPushButton::click);
     QObject::connect(executeAction_, &QAction::triggered, executeButton_, &QPushButton::click);
     QObject::connect(cancelAction_, &QAction::triggered, cancelButton_, &QPushButton::click);
@@ -407,10 +404,10 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     QObject::connect(baseBrowseAction, &QAction::triggered, baseBrowse, &QPushButton::click);
     QObject::connect(rightBrowseAction, &QAction::triggered, rightBrowse, &QPushButton::click);
     QObject::connect(outputBrowseAction, &QAction::triggered, outputBrowse, &QPushButton::click);
-    leftChoiceAction_ = new QAction(text("采用左侧"), this);
-    baseChoiceAction_ = new QAction(text("采用基准"), this);
-    rightChoiceAction_ = new QAction(text("采用右侧"), this);
-    skipChoiceAction_ = new QAction(text("跳过"), this);
+    leftChoiceAction_ = new QAction(i18n::tr("采用左侧"), this);
+    baseChoiceAction_ = new QAction(i18n::tr("采用基准"), this);
+    rightChoiceAction_ = new QAction(i18n::tr("采用右侧"), this);
+    skipChoiceAction_ = new QAction(i18n::tr("跳过"), this);
     QObject::connect(leftChoiceAction_, &QAction::triggered, leftChoiceButton_, &QPushButton::click);
     QObject::connect(baseChoiceAction_, &QAction::triggered, baseChoiceButton_, &QPushButton::click);
     QObject::connect(rightChoiceAction_, &QAction::triggered, rightChoiceButton_, &QPushButton::click);
@@ -430,7 +427,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     root->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        text("三方文件夹合并"), shellCommands, menus);
+        i18n::tr("三方文件夹合并"), shellCommands, menus);
     root->addWidget(shell, 1);
 
     executeButton_->setEnabled(false);
@@ -462,7 +459,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     };
     for (QLineEdit* edit : {leftEdit_, baseEdit_, rightEdit_}) {
         connect(edit, &QLineEdit::textChanged, this, [invalidateAnalysis]() {
-            invalidateAnalysis(text("输入文件夹路径已变更，请重新分析三方差异。"));
+            invalidateAnalysis(i18n::tr("输入文件夹路径已变更，请重新分析三方差异。"));
         });
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
             if (!leftEdit_->text().trimmed().isEmpty()
@@ -477,14 +474,14 @@ FolderMergePage::FolderMergePage(const QString& basePath,
             if (restoring_ || entries_.isEmpty()) return;
             executeButton_->setEnabled(false);
             executeAction_->setEnabled(false);
-            summaryLabel_->setText(text("过滤规则已变更，请按回车或点击「分析三方差异」生效（当前裁决已保留）。"));
+            summaryLabel_->setText(i18n::tr("过滤规则已变更，请按回车或点击「分析三方差异」生效（当前裁决已保留）。"));
         });
     }
     connect(hiddenCheck_, &QCheckBox::toggled, this, [this](bool) {
         if (restoring_ || entries_.isEmpty()) return;
         executeButton_->setEnabled(false);
         executeAction_->setEnabled(false);
-        summaryLabel_->setText(text("隐藏文件选项已变更，请重新分析三方差异（当前裁决已保留）。"));
+        summaryLabel_->setText(i18n::tr("隐藏文件选项已变更，请重新分析三方差异（当前裁决已保留）。"));
     });
     connect(outputEdit_, &QLineEdit::textChanged, this, [this]() {
         if (!restoring_ && !entries_.isEmpty()) updateSummary();
@@ -542,12 +539,12 @@ FolderMergePage::FolderMergePage(const QString& basePath,
             }
         }
     };
-    auto* prevConflictAct = new QAction(text("上一处冲突"), this);
+    auto* prevConflictAct = new QAction(i18n::tr("上一处冲突"), this);
     workflowux::bindCustomShortcut(prevConflictAct, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
     prevConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     addAction(prevConflictAct);
     connect(prevConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(-1); });
-    auto* nextConflictAct = new QAction(text("下一处冲突"), this);
+    auto* nextConflictAct = new QAction(i18n::tr("下一处冲突"), this);
     workflowux::bindCustomShortcut(nextConflictAct, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
     nextConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     addAction(nextConflictAct);
@@ -653,7 +650,7 @@ void FolderMergePage::cancelTask()
         return;
     }
     taskHost_->requestCancel();
-    summaryLabel_->setText(text("正在取消三方文件夹任务..."));
+    summaryLabel_->setText(i18n::tr("正在取消三方文件夹任务..."));
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
 }
@@ -684,7 +681,7 @@ bool FolderMergePage::rejectBusyDrop()
     if (!busy()) {
         return false;
     }
-    setDropStatus(text("文件夹合并任务正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("文件夹合并任务正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -720,7 +717,7 @@ void FolderMergePage::dropFolders(const QStringList& paths, std::optional<int> s
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isDir();
         })) {
-        setDropStatus(text("请拖入一个至三个本地文件夹。"));
+        setDropStatus(i18n::tr("请拖入一个至三个本地文件夹。"));
         return;
     }
     if (paths.size() == 3) {

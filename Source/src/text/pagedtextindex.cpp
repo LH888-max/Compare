@@ -1,5 +1,6 @@
 #include "pagedtextindex.h"
 #include "sharedreadfile_win.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -13,10 +14,6 @@ namespace {
 
 constexpr qint64 kScanChunkBytes = 512 * 1024;
 
-inline QString trText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString lineEndingString(quint8 kind)
 {
@@ -289,7 +286,7 @@ bool decodePageRange(QFile& file,
             lineClipped = true;
         }
         if (lineClipped) {
-            info.text.append(trText(" …"));
+            info.text.append(i18n::tr(" …"));
             info.truncated = true;
         }
         outLines->append(std::move(info));
@@ -421,11 +418,11 @@ bool PagedTextIndex::reopenFileHandle(QString* errorOut)
     std::lock_guard<std::mutex> lock(ioMutex_);
     if (file_.isOpen()) return true;
     if (filePath_.isEmpty()) {
-        if (errorOut) *errorOut = QString::fromUtf8("分页索引路径为空，无法重新打开。");
+        if (errorOut) *errorOut = i18n::tr("分页索引路径为空，无法重新打开。");
         return false;
     }
     if (!bfcplatform::openSharedReadOnlyFile(&file_, filePath_)) {
-        if (errorOut) *errorOut = QString::fromUtf8("无法重新打开源文件：%1").arg(file_.errorString());
+        if (errorOut) *errorOut = i18n::tr("无法重新打开源文件：%1").arg(file_.errorString());
         return false;
     }
     ++openCount_;
@@ -453,12 +450,12 @@ bool PagedTextIndex::buildIndex(const QString& path,
 
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile() || info.size() < 0) {
-        if (errorOut) *errorOut = trText("找不到要浏览的文本文件。");
+        if (errorOut) *errorOut = i18n::tr("找不到要浏览的文本文件。");
         return false;
     }
 
     if (!bfcplatform::openSharedReadOnlyFile(&file_, path)) {
-        if (errorOut) *errorOut = trText("无法以共享只读方式打开超大文本文件。");
+        if (errorOut) *errorOut = i18n::tr("无法以共享只读方式打开超大文本文件。");
         return false;
     }
     ++openCount_;
@@ -484,7 +481,7 @@ bool PagedTextIndex::buildIndex(const QString& path,
     }
 
     if (!file_.seek(static_cast<qint64>(bomBytes_))) {
-        if (errorOut) *errorOut = trText("无法定位超大文本起始位置。");
+        if (errorOut) *errorOut = i18n::tr("无法定位超大文本起始位置。");
         close();
         return false;
     }
@@ -504,7 +501,7 @@ bool PagedTextIndex::buildIndex(const QString& path,
     while (filePos < fileSize_) {
         if (canceled && canceled->load(std::memory_order_acquire)) {
             close();
-            if (errorOut) *errorOut = trText("已取消超大文本索引构建。");
+            if (errorOut) *errorOut = i18n::tr("已取消超大文本索引构建。");
             return false;
         }
         const qint64 want = static_cast<qint64>((std::min)(
@@ -785,13 +782,13 @@ PagedFindMatch PagedTextIndex::findStreaming(const QString& path,
     QString err;
     const bool useFastLiteral = !options.useRegex && !options.wholeWord;
     if (!useFastLiteral && !buildRegexForFind(options, &re, &err)) {
-        res.error = trText("正则无效：") + err;
+        res.error = i18n::tr("正则无效：") + err;
         return res;
     }
 
     QFile file;
     if (!bfcplatform::openSharedReadOnlyFile(&file, path)) {
-        res.error = trText("无法打开超大文本文件执行流式查找。");
+        res.error = i18n::tr("无法打开超大文本文件执行流式查找。");
         return res;
     }
 

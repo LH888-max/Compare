@@ -12,6 +12,7 @@
 #include "textsessioncodec.h"
 #include "textvisualhighlighter.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -48,7 +49,6 @@
 namespace textcomparewidgets {
 
 namespace {
-inline QString text(const char* value) { return QString::fromUtf8(value); }
 
 class RulerFormatLabel final : public QLabel {
 public:
@@ -99,8 +99,8 @@ void configurePathCombos(QComboBox* leftEdit, QComboBox* rightEdit,
         b->setFlat(true);
         b->setMinimumSize(24, 22);
     }
-    leftBtn->setToolTip(text("选择左侧文件"));
-    rightBtn->setToolTip(text("选择右侧文件"));
+    leftBtn->setToolTip(i18n::tr("选择左侧文件"));
+    rightBtn->setToolTip(i18n::tr("选择右侧文件"));
 }
 
 void configureOptionControls(const OptionControls& o)
@@ -148,16 +148,16 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.advanced->setProperty("sectionToggle", true);
     b.advanced->setCheckable(true);
     b.structuredTree->setObjectName(QStringLiteral("textStructuredTreeToggle"));
-    b.structuredTree->setText(text("树形"));
+    b.structuredTree->setText(i18n::tr("树形"));
     b.structuredTree->setCheckable(true);
     b.structuredTree->setProperty("sectionToggle", true);
     if (b.minimap) {
         b.minimap->setObjectName(QStringLiteral("textMinimapToggle"));
-        b.minimap->setText(text("缩略图"));
+        b.minimap->setText(i18n::tr("缩略图"));
         b.minimap->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
         b.minimap->setCheckable(true);
         b.minimap->setProperty("sectionToggle", true);
-        b.minimap->setToolTip(text("一键显示或隐藏左右双栏代码缩略图"));
+        b.minimap->setToolTip(i18n::tr("一键显示或隐藏左右双栏代码缩略图"));
     }
     b.home->setObjectName(QStringLiteral("textToolbarHome"));
     b.sessions->setObjectName(QStringLiteral("textToolbarSessions"));
@@ -185,22 +185,22 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     }
     b.copy->setObjectName(QStringLiteral("textToolbarCopy"));
     b.swap->setObjectName(QStringLiteral("textToolbarSwap"));
-    b.home->setText(text("主页")); b.home->setIcon(apptheme::icon(apptheme::IconId::Home));
-    b.sessions->setText(text("会话")); b.sessions->setIcon(apptheme::icon(apptheme::IconId::Sessions));
-    b.allFilter->setText(text("全部")); b.allFilter->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
-    b.diffFilter->setText(text("差异")); b.diffFilter->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
-    b.sameFilter->setText(text("相同")); b.sameFilter->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
-    b.contextFilter->setText(text("上下文")); b.contextFilter->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
-    b.minorFilter->setText(text("次要")); b.minorFilter->setIcon(apptheme::icon(apptheme::IconId::FilterMinor));
+    b.home->setText(i18n::tr("主页")); b.home->setIcon(apptheme::icon(apptheme::IconId::Home));
+    b.sessions->setText(i18n::tr("会话")); b.sessions->setIcon(apptheme::icon(apptheme::IconId::Sessions));
+    b.allFilter->setText(i18n::tr("全部")); b.allFilter->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    b.diffFilter->setText(i18n::tr("差异")); b.diffFilter->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    b.sameFilter->setText(i18n::tr("相同")); b.sameFilter->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    b.contextFilter->setText(i18n::tr("上下文")); b.contextFilter->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
+    b.minorFilter->setText(i18n::tr("次要")); b.minorFilter->setIcon(apptheme::icon(apptheme::IconId::FilterMinor));
     b.minorFilter->setCheckable(true);
-    b.minorFilter->setToolTip(text("忽略不重要差异：开启后隐藏空白/大小写/注释/正则等次要差异；关闭后以蓝色高亮展示次要差异"));
-    b.advanced->setText(text("规则")); b.advanced->setIcon(apptheme::icon(apptheme::IconId::Rules));
+    b.minorFilter->setToolTip(i18n::tr("忽略不重要差异：开启后隐藏空白/大小写/注释/正则等次要差异；关闭后以蓝色高亮展示次要差异"));
+    b.advanced->setText(i18n::tr("规则")); b.advanced->setIcon(apptheme::icon(apptheme::IconId::Rules));
     b.structuredTree->setIcon(apptheme::icon(apptheme::IconId::Structure));
-    b.copy->setText(text("复制")); b.copy->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
-    b.prevDiff->setText(text("上一处")); b.prevDiff->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
-    b.nextDiff->setText(text("下一处")); b.nextDiff->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
-    b.swap->setText(text("交换")); b.swap->setIcon(apptheme::icon(apptheme::IconId::Swap));
-    b.start->setText(text("重新比较")); b.start->setIcon(apptheme::icon(apptheme::IconId::Reload));
+    b.copy->setText(i18n::tr("复制")); b.copy->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
+    b.prevDiff->setText(i18n::tr("上一处")); b.prevDiff->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    b.nextDiff->setText(i18n::tr("下一处")); b.nextDiff->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    b.swap->setText(i18n::tr("交换")); b.swap->setIcon(apptheme::icon(apptheme::IconId::Swap));
+    b.start->setText(i18n::tr("重新比较")); b.start->setIcon(apptheme::icon(apptheme::IconId::Reload));
     for (QToolButton* tb : {b.home, b.sessions, b.minorFilter, b.advanced, b.structuredTree,
                             b.minimap, b.copy, b.prevDiff, b.nextDiff, b.swap, b.start}) {
         if (!tb) continue;
@@ -237,8 +237,8 @@ void configureOverviewWidget(DiffOverviewWidget* overview, bool embeddedMode)
         overview->setPalette(ovPal);
     }
     overview->showMarker(true);
-    overview->setAccessibleName(text("文本差异概览"));
-    overview->setToolTip(text("差异概览：点击差异跳转；白色视口框表示当前可见范围，蓝色小三角表示当前行"));
+    overview->setAccessibleName(i18n::tr("文本差异概览"));
+    overview->setToolTip(i18n::tr("差异概览：点击差异跳转；白色视口框表示当前可见范围，蓝色小三角表示当前行"));
 }
 
 void configureResultTable(QTableView* table)
@@ -262,8 +262,8 @@ void configureTextEditors(TextPreviewEdit* left, TextPreviewEdit* right, const Q
 {
     left->setObjectName(QStringLiteral("textLeftPreview"));
     right->setObjectName(QStringLiteral("textRightPreview"));
-    left->setCopyName(text("将当前差异段复制到右侧"));
-    right->setCopyName(text("将当前差异段复制到左侧"));
+    left->setCopyName(i18n::tr("将当前差异段复制到右侧"));
+    right->setCopyName(i18n::tr("将当前差异段复制到左侧"));
     for (TextPreviewEdit* p : {left, right}) {
         p->setReadOnly(true);
         p->setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -271,8 +271,8 @@ void configureTextEditors(TextPreviewEdit* left, TextPreviewEdit* right, const Q
         p->setProperty("flushViewport", true);
         p->setFont(fixedFont);
     }
-    left->setPlaceholderText(text("选择一处差异后显示左侧内容"));
-    right->setPlaceholderText(text("选择一处差异后显示右侧内容"));
+    left->setPlaceholderText(i18n::tr("选择一处差异后显示左侧内容"));
+    right->setPlaceholderText(i18n::tr("选择一处差异后显示右侧内容"));
     left->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 }
 
@@ -282,16 +282,16 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
                       QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode)
 {
     auto* paths = new QGridLayout;
-    auto* leftLabel = new QLabel(text("A"), owner);
+    auto* leftLabel = new QLabel(i18n::tr("A"), owner);
     leftLabel->setObjectName(QStringLiteral("textLeftPathSideBadge"));
-    auto* rightLabel = new QLabel(text("B"), owner);
+    auto* rightLabel = new QLabel(i18n::tr("B"), owner);
     rightLabel->setObjectName(QStringLiteral("textRightPathSideBadge"));
     for (QLabel* l : {leftLabel, rightLabel}) {
         l->setAlignment(Qt::AlignCenter);
         l->setFixedWidth(24);
     }
-    workflowux::configurePathField(leftLabel, leftEdit, leftBtn, text("左侧文本路径"));
-    workflowux::configurePathField(rightLabel, rightEdit, rightBtn, text("右侧文本路径"));
+    workflowux::configurePathField(leftLabel, leftEdit, leftBtn, i18n::tr("左侧文本路径"));
+    workflowux::configurePathField(rightLabel, rightEdit, rightBtn, i18n::tr("右侧文本路径"));
     Q_UNUSED(embeddedMode);
     leftEdit->setProperty("compactPathCombo", true);
     rightEdit->setProperty("compactPathCombo", true);
@@ -302,11 +302,11 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
         b->setAutoRaise(true);
         b->setEnabled(false);
         b->setIcon(apptheme::icon(apptheme::IconId::Save));
-        b->setToolTip(text("进入主窗格编辑后，可保存这一侧的未保存内容。"));
+        b->setToolTip(i18n::tr("进入主窗格编辑后，可保存这一侧的未保存内容。"));
         b->setAccessibleDescription(b->toolTip());
     }
-    leftSave->setAccessibleName(text("保存左侧文本"));
-    rightSave->setAccessibleName(text("保存右侧文本"));
+    leftSave->setAccessibleName(i18n::tr("保存左侧文本"));
+    rightSave->setAccessibleName(i18n::tr("保存右侧文本"));
     paths->addWidget(leftLabel, 0, 0); paths->addWidget(leftEdit, 0, 1); paths->addWidget(leftBtn, 0, 2); paths->addWidget(leftSave, 0, 3);
     paths->addWidget(rightLabel, 0, 4); paths->addWidget(rightEdit, 0, 5); paths->addWidget(rightBtn, 0, 6); paths->addWidget(rightSave, 0, 7);
     QWidget::setTabOrder(leftEdit, leftBtn);
@@ -333,16 +333,16 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
     row->setObjectName(QStringLiteral("sessionAdvancedRow"));
     row->hide();
 
-    auto* expNorm = new QPushButton(text("导出整理后文件"), owner);
+    auto* expNorm = new QPushButton(i18n::tr("导出整理后文件"), owner);
     expNorm->setObjectName(QStringLiteral("textExportNormalizedButton"));
     expNorm->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     expNorm->setEnabled(false);
 
-    auto* presets = new QPushButton(text("预设..."), owner);
+    auto* presets = new QPushButton(i18n::tr("预设..."), owner);
     presets->setObjectName(QStringLiteral("textRulePresetsButton"));
     presets->setProperty("compactAction", true);
 
-    auto* dlg = new SessionRulesDialog(text("文本比较规则"), owner);
+    auto* dlg = new SessionRulesDialog(i18n::tr("文本比较规则"), owner);
     dlg->setObjectName(QStringLiteral("textRulesDialog"));
 
     const auto makeRow = [](const QList<QWidget*>& ws) {
@@ -361,25 +361,25 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
     auto* tab1Lay = new QVBoxLayout(advancedWidget);
     tab1Lay->setContentsMargins(0, 0, 0, 0);
     tab1Lay->setSpacing(10);
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(text("空白与大小写"), {
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("空白与大小写"), {
         makeRow({o.ignoreWhitespace, o.ignoreCase, o.compareEol}),
         makeRow({o.ignoreLeadWs, o.ignoreInnerWs, o.ignoreTrailWs})
     }, advancedWidget));
-    dlg->addTab(text("常规与空白"), advancedWidget);
+    dlg->addTab(i18n::tr("常规与空白"), advancedWidget);
 
     // Tab 2: Alignment & Structured Preprocessing
     auto* tab2 = new QWidget(dlg);
     auto* tab2Lay = new QVBoxLayout(tab2);
     tab2Lay->setContentsMargins(0, 0, 0, 0);
     tab2Lay->setSpacing(10);
-    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("行对齐与移动检测"), {
-        makeRow({new QLabel(text("对齐方式")), o.alignMode}),
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("行对齐与移动检测"), {
+        makeRow({new QLabel(i18n::tr("对齐方式")), o.alignMode}),
         makeRow({o.closeness, o.neverAlign, o.detectMoved})
     }, tab2));
-    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(text("结构化格式整理"), {
-        makeRow({new QLabel(text("格式")), o.structuredFormat, expNorm})
+    tab2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("结构化格式整理"), {
+        makeRow({new QLabel(i18n::tr("格式")), o.structuredFormat, expNorm})
     }, tab2));
-    dlg->addTab(text("对齐与结构"), tab2);
+    dlg->addTab(i18n::tr("对齐与结构"), tab2);
 
     // Tab 3: BC5 Visual Importance & Replacements
     TextImportanceRulesPanel::BackingControls backing;
@@ -393,7 +393,7 @@ QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const Optio
     backing.replacementBacking = o.replacementRules;
     backing.presetsButton = presets;
     auto* tab3 = new TextImportanceRulesPanel(backing, dlg);
-    dlg->addTab(text("重要度与替换"), tab3);
+    dlg->addTab(i18n::tr("重要度与替换"), tab3);
 
     if (exportNormalizedOut) *exportNormalizedOut = expNorm;
     if (rulePresetsOut) *rulePresetsOut = presets;
@@ -408,12 +408,12 @@ QWidget* buildRulerWidget(QWidget* owner, const QString& name, const QString& po
     auto* ruler = new QWidget(owner);
     ruler->setObjectName(name);
     ruler->setMinimumHeight(22);
-    auto* pos = new QLabel(text("-:-"), ruler);
+    auto* pos = new QLabel(i18n::tr("-:-"), ruler);
     pos->setObjectName(posName);
     pos->setFont(fixedFont);
     pos->setMinimumWidth(44);
     pos->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
-    auto* fmt = new RulerFormatLabel(text("默认文本"), ruler);
+    auto* fmt = new RulerFormatLabel(i18n::tr("默认文本"), ruler);
     fmt->setObjectName(fmtName);
     fmt->setProperty("bfcElidedLabel", true);
     fmt->setFont(fixedFont);
@@ -439,7 +439,7 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
     grp->setFrameShape(QFrame::NoFrame);
     grp->setMinimumWidth(120);
     grp->setProperty("textDropRight", rightSide);
-    auto* paneTitle = new QLabel(rightSide ? text("右侧内容 B") : text("左侧内容 A"), grp);
+    auto* paneTitle = new QLabel(rightSide ? i18n::tr("右侧内容 B") : i18n::tr("左侧内容 A"), grp);
     paneTitle->setObjectName(rightSide ? QStringLiteral("textRightPaneTitle") : QStringLiteral("textLeftPaneTitle"));
     paneTitle->hide();
     auto* lay = new QVBoxLayout(grp);
@@ -480,15 +480,15 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
         b->setAutoRaise(true); b->setEnabled(false); b->hide();
         return b;
     };
-    vw->prevInlineDiffButton = mkDtb(QStringLiteral("textPrevInlineDiffButton"), text("上一行内"), apptheme::IconId::PrevDiff, true);
-    vw->inlineDiffPosLabel = new QLabel(text("行内 0 / 0"), area);
+    vw->prevInlineDiffButton = mkDtb(QStringLiteral("textPrevInlineDiffButton"), i18n::tr("上一行内"), apptheme::IconId::PrevDiff, true);
+    vw->inlineDiffPosLabel = new QLabel(i18n::tr("行内 0 / 0"), area);
     vw->inlineDiffPosLabel->setObjectName(QStringLiteral("textInlineDiffPosLabel"));
     vw->inlineDiffPosLabel->hide();
-    vw->nextInlineDiffButton = mkDtb(QStringLiteral("textNextInlineDiffButton"), text("下一行内"), apptheme::IconId::NextDiff, true);
-    vw->copyInlineLeftToRightButton = mkDtb(QStringLiteral("textCopyInlineLeftToRightButton"), text("词 A→B"));
-    vw->copyInlineRightToLeftButton = mkDtb(QStringLiteral("textCopyInlineRightToLeftButton"), text("词 B→A"));
-    vw->editDetailLeftButton = mkDtb(QStringLiteral("textEditDetailLeftButton"), text("改左行"));
-    vw->editDetailRightButton = mkDtb(QStringLiteral("textEditDetailRightButton"), text("改右行"));
+    vw->nextInlineDiffButton = mkDtb(QStringLiteral("textNextInlineDiffButton"), i18n::tr("下一行内"), apptheme::IconId::NextDiff, true);
+    vw->copyInlineLeftToRightButton = mkDtb(QStringLiteral("textCopyInlineLeftToRightButton"), i18n::tr("词 A→B"));
+    vw->copyInlineRightToLeftButton = mkDtb(QStringLiteral("textCopyInlineRightToLeftButton"), i18n::tr("词 B→A"));
+    vw->editDetailLeftButton = mkDtb(QStringLiteral("textEditDetailLeftButton"), i18n::tr("改左行"));
+    vw->editDetailRightButton = mkDtb(QStringLiteral("textEditDetailRightButton"), i18n::tr("改右行"));
     for (QWidget* w : {static_cast<QWidget*>(vw->prevInlineDiffButton),
                        static_cast<QWidget*>(vw->inlineDiffPosLabel),
                        static_cast<QWidget*>(vw->nextInlineDiffButton),
@@ -593,18 +593,18 @@ void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,
                           QAction* isolateLines, QAction* undoAlign,
                           QAction* redoAlign, QAction* clearAligns)
 {
-    copyToR->setObjectName(QStringLiteral("textCopySectionToRightAction")); copyToR->setText(text("复制当前段到右侧"));
-    copyToL->setObjectName(QStringLiteral("textCopySectionToLeftAction")); copyToL->setText(text("复制当前段到左侧"));
+    copyToR->setObjectName(QStringLiteral("textCopySectionToRightAction")); copyToR->setText(i18n::tr("复制当前段到右侧"));
+    copyToL->setObjectName(QStringLiteral("textCopySectionToLeftAction")); copyToL->setText(i18n::tr("复制当前段到左侧"));
     copyToR->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     copyToL->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     workflowux::bindCustomShortcut(copyToR, QStringLiteral("copyRight"), QKeySequence(QStringLiteral("Ctrl+Alt+Right")));
     workflowux::bindCustomShortcut(copyToL, QStringLiteral("copyLeft"), QKeySequence(QStringLiteral("Ctrl+Alt+Left")));
     if (owner) { owner->addAction(copyToR); owner->addAction(copyToL); }
-    prevDiff->setObjectName(QStringLiteral("textPreviousDifferenceAction")); prevDiff->setText(text("上一处差异"));
-    nextDiff->setObjectName(QStringLiteral("textNextDifferenceAction")); nextDiff->setText(text("下一处差异"));
+    prevDiff->setObjectName(QStringLiteral("textPreviousDifferenceAction")); prevDiff->setText(i18n::tr("上一处差异"));
+    nextDiff->setObjectName(QStringLiteral("textNextDifferenceAction")); nextDiff->setText(i18n::tr("下一处差异"));
     prevDiff->setEnabled(false); nextDiff->setEnabled(false);
-    hexDetails->setObjectName(QStringLiteral("textHexDetailsAction")); hexDetails->setText(text("十六进制详情")); hexDetails->setCheckable(true);
-    alignDetails->setObjectName(QStringLiteral("textAlignmentDetailsAction")); alignDetails->setText(text("字符对齐详情")); alignDetails->setCheckable(true);
+    hexDetails->setObjectName(QStringLiteral("textHexDetailsAction")); hexDetails->setText(i18n::tr("十六进制详情")); hexDetails->setCheckable(true);
+    alignDetails->setObjectName(QStringLiteral("textAlignmentDetailsAction")); alignDetails->setText(i18n::tr("字符对齐详情")); alignDetails->setCheckable(true);
     clearBookmarks->setObjectName(QStringLiteral("textClearBookmarksAction")); clearBookmarks->setEnabled(false);
     alignWith->setObjectName(QStringLiteral("textAlignWithAction"));
     isolateLines->setObjectName(QStringLiteral("textIsolateLinesAction"));
@@ -642,7 +642,7 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     }
     auto* infoBtn = new QToolButton(owner);
     infoBtn->setObjectName(QStringLiteral("textFileInfoToggle"));
-    infoBtn->setText(text("信息"));
+    infoBtn->setText(i18n::tr("信息"));
     infoBtn->setIcon(apptheme::icon(apptheme::IconId::Info));
     infoBtn->setIconSize(QSize(14, 14));
     infoBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -746,15 +746,15 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
             return b;
         };
         const QString pfx = rightSide ? QStringLiteral("textRight") : QStringLiteral("textLeft");
-        langBtn = makeChip(pfx + QStringLiteral("LangChip"), text("纯文本"), text("点击切换语法高亮语言"), true);
-        encBtn = makeChip(pfx + QStringLiteral("EncChip"), QStringLiteral("UTF-8"), text("点击切换当前侧解码编码"), true);
-        eolBtn = makeChip(pfx + QStringLiteral("EolChip"), QStringLiteral("LF"), text("点击切换是否比较换行符差异"), false);
+        langBtn = makeChip(pfx + QStringLiteral("LangChip"), i18n::tr("纯文本"), i18n::tr("点击切换语法高亮语言"), true);
+        encBtn = makeChip(pfx + QStringLiteral("EncChip"), QStringLiteral("UTF-8"), i18n::tr("点击切换当前侧解码编码"), true);
+        eolBtn = makeChip(pfx + QStringLiteral("EolChip"), QStringLiteral("LF"), i18n::tr("点击切换是否比较换行符差异"), false);
 
         auto* langMenu = new QMenu(langBtn);
         struct LangItem { const char* label; int code; };
         static const LangItem kLangs[] = {
-            {"自动检测", -1},
-            {"纯文本", static_cast<int>(textlexer::Language::Plain)},
+            {i18n::trNoop("自动检测"), -1},
+            {i18n::trNoop("纯文本"), static_cast<int>(textlexer::Language::Plain)},
             {"C / C++", static_cast<int>(textlexer::Language::Cpp)},
             {"Python", static_cast<int>(textlexer::Language::Python)},
             {"JavaScript / TS", static_cast<int>(textlexer::Language::Js)},
@@ -774,7 +774,7 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
             {"CSS", static_cast<int>(textlexer::Language::Css)}
         };
         for (const LangItem& li : kLangs) {
-            QAction* a = langMenu->addAction(text(li.label));
+            QAction* a = langMenu->addAction(i18n::tr(li.label));
             a->setCheckable(true);
             QObject::connect(a, &QAction::triggered, parent, [onSelectLanguage, rightSide, code = li.code]() {
                 if (onSelectLanguage) onSelectLanguage(rightSide, code);
@@ -790,7 +790,7 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
                         || (current == QLatin1String("cpp") && label.contains(QLatin1String("c++")))
                         || (current.contains(QLatin1String("js")) && label.contains(QLatin1String("javascript")))
                         || (current.contains(QLatin1String("xml")) && label.contains(QLatin1String("xml")))
-                        || (current.contains(QLatin1String("自动")) && label.contains(QLatin1String("自动"))));
+                        || (current.contains(QLatin1String(i18n::trNoop("自动"))) && label.contains(QLatin1String(i18n::trNoop("自动")))));
                 act->setChecked(exact || aliasMatch);
             }
         });
@@ -799,7 +799,7 @@ QWidget* buildMetadataPanel(QWidget* parent, QLabel* leftMeta, QLabel* rightMeta
         auto* encMenu = new QMenu(encBtn);
         const int mask = rightSide ? 2 : 1;
         for (const auto& ei : textcodec::encodingMenuChoices()) {
-            QAction* a = encMenu->addAction(text(ei.label));
+            QAction* a = encMenu->addAction(i18n::tr(ei.label));
             QObject::connect(a, &QAction::triggered, parent, [onSelectEncoding, mask, k = QString::fromLatin1(ei.key)]() {
                 if (onSelectEncoding) onSelectEncoding(mask, k);
             });
@@ -831,7 +831,7 @@ void refreshMetaBarChips(const MetaBarChips& chips,
     const auto updateSide = [](QToolButton* langBtn, QToolButton* encBtn, QToolButton* eolBtn,
                                const QString& path, const QString& langLabel, const QString& encOverride) {
         const bool hasFile = !path.trimmed().isEmpty() && QFileInfo::exists(path);
-        if (langBtn) langBtn->setText(langLabel.isEmpty() ? text("纯文本") : langLabel);
+        if (langBtn) langBtn->setText(langLabel.isEmpty() ? i18n::tr("纯文本") : langLabel);
         if (encBtn) {
             const QString enc = hasFile ? textsessioncodec::encodingTextForPath(path, encOverride)
                                         : (encOverride.isEmpty() ? QStringLiteral("UTF-8") : encOverride.toUpper());

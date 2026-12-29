@@ -9,6 +9,7 @@
 #include "tableresultmodel.h"
 #include "textcodec.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -26,7 +27,6 @@
 
 #include <algorithm>
 
-using tableui::text;
 
 
 
@@ -70,9 +70,9 @@ void TableSheetCoordinator::refreshSheetTabs(QTabBar* sheetTabs,
         const QString label = pair.left.isEmpty() ? pair.right
             : pair.right.isEmpty() ? pair.left
             : pair.left == pair.right ? pair.left
-            : pair.left + text(" ↔ ") + pair.right;
-        QString tip = text("左侧：") + (pair.left.isEmpty() ? text("（缺失）") : pair.left)
-            + QLatin1Char('\n') + text("右侧：") + (pair.right.isEmpty() ? text("（缺失）") : pair.right);
+            : pair.left + i18n::tr(" ↔ ") + pair.right;
+        QString tip = i18n::tr("左侧：") + (pair.left.isEmpty() ? i18n::tr("（缺失）") : pair.left)
+            + QLatin1Char('\n') + i18n::tr("右侧：") + (pair.right.isEmpty() ? i18n::tr("（缺失）") : pair.right);
         bool hasRun = false, differs = false, failed = false;
         for (const SheetRun& run : std::as_const(sheetRuns_)) {
             if (run.leftSheet == pair.left && run.rightSheet == pair.right) {
@@ -80,8 +80,8 @@ void TableSheetCoordinator::refreshSheetTabs(QTabBar* sheetTabs,
                 failed = !run.result.ok;
                 differs = failed || !run.result.equal || run.result.progress.differencesFound > 0;
                 tip += QLatin1Char('\n') + (failed
-                    ? (run.result.error.isEmpty() ? text("无法比较") : run.result.error)
-                    : text("差异 %1 处").arg(run.result.progress.differencesFound));
+                    ? (run.result.error.isEmpty() ? i18n::tr("无法比较") : run.result.error)
+                    : i18n::tr("差异 %1 处").arg(run.result.progress.differencesFound));
                 break;
             }
         }
@@ -93,7 +93,7 @@ void TableSheetCoordinator::refreshSheetTabs(QTabBar* sheetTabs,
         tableui::appendSheetTab(
             sheetTabs, sqlitecompare::schemaTabName(),
             srun.result.ok
-                ? text("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
+                ? i18n::tr("整库 DDL 结构差异（表/视图/索引/触发器）：%1 处").arg(srun.result.progress.differencesFound)
                 : srun.result.error,
             true, !srun.result.ok, differs, dark);
     }
@@ -128,7 +128,7 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
         if (xlsxcompare::isSpreadsheetPath(path)) {
             if (xlsxOut) *xlsxOut = names;
             if (names.isEmpty()) {
-                combo->addItem(text("无法读取工作表"));
+                combo->addItem(i18n::tr("无法读取工作表"));
                 combo->setEnabled(false);
             } else {
                 for (const QString& sheet : names) combo->addItem(sheet, sheet);
@@ -138,7 +138,7 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
             }
         } else if (htmltable::isHtmlPath(path)) {
             if (names.isEmpty()) {
-                combo->addItem(text("未找到 HTML 表格"));
+                combo->addItem(i18n::tr("未找到 HTML 表格"));
                 combo->setEnabled(false);
             } else {
                 for (int i = 0; i < names.size(); ++i) combo->addItem(names.at(i), i);
@@ -147,7 +147,7 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
                 combo->setEnabled(true);
             }
         } else {
-            combo->addItem(text("当前格式无需选表"));
+            combo->addItem(i18n::tr("当前格式无需选表"));
             combo->setEnabled(false);
         }
     };
@@ -225,7 +225,7 @@ void TableSheetCoordinator::refreshSheets(const QString& leftPathRaw,
         for (QComboBox* cb : {leftSheetCombo, rightSheetCombo}) {
             const QSignalBlocker b(cb);
             cb->clear();
-            cb->addItem(text("正在读取工作表..."));
+            cb->addItem(i18n::tr("正在读取工作表..."));
             cb->setEnabled(false);
         }
         struct ProbeResult { QStringList left; QStringList right; };
@@ -317,13 +317,13 @@ bool TableSheetCoordinator::startWorkbookCompare(
                 if (!pair.left.isEmpty()) xlsxcompare::sheetDimensionOrigin(leftPath, pair.left, &run.leftRow, &run.leftCol);
                 if (!pair.right.isEmpty()) xlsxcompare::sheetDimensionOrigin(rightPath, pair.right, &run.rightRow, &run.rightCol);
                 report(done * 1000 / pairs.size(), 1000,
-                       text("正在比较工作表 %1/%2：%3").arg(done + 1).arg(pairs.size()).arg(pair.left.isEmpty() ? pair.right : pair.left));
+                       i18n::tr("正在比较工作表 %1/%2：%3").arg(done + 1).arg(pairs.size()).arg(pair.left.isEmpty() ? pair.right : pair.left));
                 if (pair.left.isEmpty() || pair.right.isEmpty()) {
                     run.result.ok = false;
                     run.result.error = (pair.left.isEmpty() && pair.right.isEmpty())
-                        ? text("左右两侧工作簿都缺少对应的工作表。")
-                        : (pair.left.isEmpty() ? text("左侧工作簿缺少工作表：") + pair.right
-                                               : text("右侧工作簿缺少工作表：") + pair.left);
+                        ? i18n::tr("左右两侧工作簿都缺少对应的工作表。")
+                        : (pair.left.isEmpty() ? i18n::tr("左侧工作簿缺少工作表：") + pair.right
+                                               : i18n::tr("右侧工作簿缺少工作表：") + pair.left);
                     if (payload->error.isEmpty()) payload->error = run.result.error;
                     payload->runs.append(run);
                     ++done;
@@ -337,11 +337,11 @@ bool TableSheetCoordinator::startWorkbookCompare(
                 }
                 if (canceled.load(std::memory_order_acquire)) break;
                 if (run.result.ok) any = true;
-                else if (payload->error.isEmpty()) payload->error = run.result.error.isEmpty() ? text("无法比较工作表。") : run.result.error;
+                else if (payload->error.isEmpty()) payload->error = run.result.error.isEmpty() ? i18n::tr("无法比较工作表。") : run.result.error;
                 payload->runs.append(run);
                 ++done;
                 report(done * 1000 / pairs.size(), 1000,
-                       text("正在比较工作表 %1/%2：%3").arg(done).arg(pairs.size()).arg(pair.left.isEmpty() ? pair.right : pair.left));
+                       i18n::tr("正在比较工作表 %1/%2：%3").arg(done).arg(pairs.size()).arg(pair.left.isEmpty() ? pair.right : pair.left));
             }
             if (!canceled.load(std::memory_order_acquire)
                 && sqlitecompare::isSqlitePath(leftPath) && sqlitecompare::isSqlitePath(rightPath)) {
@@ -361,7 +361,7 @@ bool TableSheetCoordinator::startWorkbookCompare(
             comparetask::AsyncTaskOutcome out;
             out.ok = any && !payload->runs.isEmpty();
             out.canceled = canceled.load(std::memory_order_acquire);
-            out.error = payload->error.isEmpty() ? text("无法比较工作簿。") : payload->error;
+            out.error = payload->error.isEmpty() ? i18n::tr("无法比较工作簿。") : payload->error;
             return out;
         },
         [self, leftCb, rightCb, payload, wanted, onFinished](const comparetask::AsyncTaskOutcome& out) {

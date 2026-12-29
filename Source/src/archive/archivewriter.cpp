@@ -3,6 +3,7 @@
 
 #include "archivecomparer.h"
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QDate>
 #include <QDateTime>
@@ -106,7 +107,7 @@ bool writeLocalHeaderAndData(QIODevice& out,
 
     if (out.write(localHdr) != localHdr.size()
         || (!compressedData.isEmpty() && out.write(compressedData) != compressedData.size())) {
-        if (error) *error = QStringLiteral("写入压缩包条目数据时发生磁盘错误。");
+        if (error) *error = i18n::tr("写入压缩包条目数据时发生磁盘错误。");
         return false;
     }
     return true;
@@ -119,19 +120,19 @@ bool streamPassthroughEntry(QFile& sourceZip,
                             QString* error)
 {
     if (!sourceZip.seek(static_cast<qint64>(srcEntry.localHeaderOffset))) {
-        if (error) *error = QStringLiteral("无法定位原压缩包条目位置：") + srcEntry.decodedPath;
+        if (error) *error = i18n::tr("无法定位原压缩包条目位置：") + srcEntry.decodedPath;
         return false;
     }
     const QByteArray fixedLocal = sourceZip.read(30);
     if (fixedLocal.size() != 30
         || readLe32(reinterpret_cast<const uchar*>(fixedLocal.constData())) != kSigLocalHeader) {
-        if (error) *error = QStringLiteral("原压缩包本地条目头无效：") + srcEntry.decodedPath;
+        if (error) *error = i18n::tr("原压缩包本地条目头无效：") + srcEntry.decodedPath;
         return false;
     }
     const quint16 localNameLen = readLe16(reinterpret_cast<const uchar*>(fixedLocal.constData() + 26));
     const quint16 localExtraLen = readLe16(reinterpret_cast<const uchar*>(fixedLocal.constData() + 28));
     if (!sourceZip.seek(static_cast<qint64>(srcEntry.localHeaderOffset) + 30 + localNameLen + localExtraLen)) {
-        if (error) *error = QStringLiteral("无法跳过原压缩包本地头：") + srcEntry.decodedPath;
+        if (error) *error = i18n::tr("无法跳过原压缩包本地头：") + srcEntry.decodedPath;
         return false;
     }
 
@@ -169,7 +170,7 @@ bool streamPassthroughEntry(QFile& sourceZip,
     localHdr.append(rec.rawNameBytes);
     localHdr.append(extra);
     if (out.write(localHdr) != localHdr.size()) {
-        if (error) *error = QStringLiteral("写入透传条目头失败。");
+        if (error) *error = i18n::tr("写入透传条目头失败。");
         return false;
     }
 
@@ -179,11 +180,11 @@ bool streamPassthroughEntry(QFile& sourceZip,
         const qint64 want = static_cast<qint64>(std::min<quint64>(remaining, static_cast<quint64>(buf.size())));
         const qint64 got = sourceZip.read(buf.data(), want);
         if (got <= 0) {
-            if (error) *error = QStringLiteral("读取原压缩包条目数据中断：") + srcEntry.decodedPath;
+            if (error) *error = i18n::tr("读取原压缩包条目数据中断：") + srcEntry.decodedPath;
             return false;
         }
         if (out.write(buf.constData(), got) != got) {
-            if (error) *error = QStringLiteral("写入透传条目数据失败。");
+            if (error) *error = i18n::tr("写入透传条目数据失败。");
             return false;
         }
         remaining -= static_cast<quint64>(got);
@@ -224,11 +225,11 @@ bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* 
         p.remove(0, 1);
     }
     if (p.isEmpty()) {
-        if (error) *error = QStringLiteral("压缩包条目路径不能为空。");
+        if (error) *error = i18n::tr("压缩包条目路径不能为空。");
         return false;
     }
     if (p.contains(QLatin1Char(':')) || p.contains(QChar(0))) {
-        if (error) *error = QStringLiteral("压缩包条目路径包含非法字符或驱动器盘符。");
+        if (error) *error = i18n::tr("压缩包条目路径包含非法字符或驱动器盘符。");
         return false;
     }
     for (const QChar ch : p) {
@@ -236,22 +237,22 @@ bool validateEntryPath(const QString& rawPath, QString* normalizedOut, QString* 
         if (u < 0x20u || ch == QLatin1Char('*') || ch == QLatin1Char('?')
             || ch == QLatin1Char('"') || ch == QLatin1Char('<')
             || ch == QLatin1Char('>') || ch == QLatin1Char('|')) {
-            if (error) *error = QStringLiteral("压缩包条目路径包含控制字符或 Windows 非法路径字符。");
+            if (error) *error = i18n::tr("压缩包条目路径包含控制字符或 Windows 非法路径字符。");
             return false;
         }
     }
     const QStringList parts = p.split(QLatin1Char('/'), Qt::SkipEmptyParts);
     if (parts.isEmpty()) {
-        if (error) *error = QStringLiteral("压缩包条目路径无效。");
+        if (error) *error = i18n::tr("压缩包条目路径无效。");
         return false;
     }
     for (const QString& seg : parts) {
         if (seg == QLatin1String("..") || seg == QLatin1String(".")) {
-            if (error) *error = QStringLiteral("出于安全限制，拒绝包含“..”或“.”的压缩包路径。");
+            if (error) *error = i18n::tr("出于安全限制，拒绝包含“..”或“.”的压缩包路径。");
             return false;
         }
         if (seg.endsWith(QLatin1Char(' ')) || seg.endsWith(QLatin1Char('.'))) {
-            if (error) *error = QStringLiteral("压缩包目录或文件名段不能以空格或点号结尾：") + seg;
+            if (error) *error = i18n::tr("压缩包目录或文件名段不能以空格或点号结尾：") + seg;
             return false;
         }
     }
@@ -290,7 +291,7 @@ bool validateDirectoryConflicts(const QVector<QString>& normalizedPaths, QString
     for (const QString& fp : std::as_const(filePaths)) {
         if (dirPrefixes.contains(fp)) {
             if (error) {
-                *error = QStringLiteral("压缩包中间目录与同名文件存在路径冲突：") + fp;
+                *error = i18n::tr("压缩包中间目录与同名文件存在路径冲突：") + fp;
             }
             return false;
         }
@@ -303,7 +304,7 @@ bool modifyArchive(const QString& zipPath,
                    QString* error)
 {
     if (zipPath.trimmed().isEmpty()) {
-        if (error) *error = QStringLiteral("目标压缩包路径不能为空。");
+        if (error) *error = i18n::tr("目标压缩包路径不能为空。");
         return false;
     }
     if (detail::isTarArchivePath(zipPath)) {
@@ -341,14 +342,14 @@ bool modifyArchive(const QString& zipPath,
         if (op.kind == WriteOperation::PutFile) {
             QFileInfo srcInfo(op.localSourcePath);
             if (!srcInfo.exists() || !srcInfo.isFile()) {
-                if (error) *error = QStringLiteral("待写入的本地源文件不存在：") + op.localSourcePath;
+                if (error) *error = i18n::tr("待写入的本地源文件不存在：") + op.localSourcePath;
                 return false;
             }
             constexpr qint64 kMaxArchiveWriteEntryBytes = 256ll * 1024ll * 1024ll;
             QString readErr;
             if (!atomicwriter::readBoundedFile(op.localSourcePath, kMaxArchiveWriteEntryBytes,
                                                &put.rawPayload, &readErr)) {
-                if (error) *error = QStringLiteral("无法读取本地源文件：") + readErr;
+                if (error) *error = i18n::tr("无法读取本地源文件：") + readErr;
                 return false;
             }
             put.modifiedUtc = op.modifiedUtc.isValid() ? op.modifiedUtc : srcInfo.lastModified().toUTC();
@@ -404,7 +405,7 @@ bool modifyArchive(const QString& zipPath,
 
     QFile sourceFile(zipPath);
     if (zipExists && !existingEntries.isEmpty() && !sourceFile.open(QIODevice::ReadOnly)) {
-        if (error) *error = QStringLiteral("无法打开原压缩包进行流式复制：") + sourceFile.errorString();
+        if (error) *error = i18n::tr("无法打开原压缩包进行流式复制：") + sourceFile.errorString();
         return false;
     }
 
@@ -526,7 +527,7 @@ bool copyEntryBetweenArchives(const QString& sourceZipPath,
 {
     QTemporaryDir tempDir;
     if (!tempDir.isValid()) {
-        if (error) *error = QStringLiteral("无法创建临时解压目录。");
+        if (error) *error = i18n::tr("无法创建临时解压目录。");
         return false;
     }
     const QString extracted = tempDir.filePath(QStringLiteral("entry.bin"));

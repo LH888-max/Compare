@@ -6,6 +6,7 @@
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
+#include "i18n.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "sessionrecoverycontroller.h"
@@ -43,6 +44,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTabBar>
+#include <QProcess>
 #include <QTimer>
 #include <QUuid>
 
@@ -53,10 +55,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* workflowContract(QWidget* page)
 {
@@ -223,7 +221,7 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     if (store_->hasRunningTask()) {
         if (!closePending_) {
             const auto choice = QMessageBox::question(
-                this, text("比较仍在进行"), text("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
+                this, i18n::tr("比较仍在进行"), i18n::tr("当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？"),
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
             if (choice == QMessageBox::Yes) { event->ignore(); return; }
             closePending_ = true;
@@ -239,13 +237,13 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     bool hasUnsavedEdits = false;
     store_->dirtySummary(&dirtyCount, &hasUnsavedEdits, nullptr);
     if (hasUnsavedEdits) {
-        QMessageBox box(QMessageBox::Question, text("关闭未保存会话"),
-                        text("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？").arg(qMax(1, dirtyCount)),
+        QMessageBox box(QMessageBox::Question, i18n::tr("关闭未保存会话"),
+                        i18n::tr("当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？").arg(qMax(1, dirtyCount)),
                         QMessageBox::Save | QMessageBox::Yes | QMessageBox::No, this);
         box.setDefaultButton(QMessageBox::No);
-        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(text("保存并关闭"));
-        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(text("放弃并关闭"));
-        if (auto* btn = box.button(QMessageBox::No)) btn->setText(text("取消"));
+        if (auto* btn = box.button(QMessageBox::Save)) btn->setText(i18n::tr("保存并关闭"));
+        if (auto* btn = box.button(QMessageBox::Yes)) btn->setText(i18n::tr("放弃并关闭"));
+        if (auto* btn = box.button(QMessageBox::No)) btn->setText(i18n::tr("取消"));
         const int chosen = box.exec();
         if (chosen == QMessageBox::No) { event->ignore(); return; }
         if (chosen == QMessageBox::Save) {
@@ -256,8 +254,8 @@ void CompareWindow::closeEvent(QCloseEvent* event)
             if (!allSaved) { event->ignore(); return; }
         }
     } else if (dirtyCount > 0
-               && QMessageBox::question(this, text("关闭未保存会话"),
-                                        text("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？").arg(dirtyCount),
+               && QMessageBox::question(this, i18n::tr("关闭未保存会话"),
+                                        i18n::tr("当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？").arg(dirtyCount),
                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         event->ignore();
         return;
@@ -265,7 +263,13 @@ void CompareWindow::closeEvent(QCloseEvent* event)
     if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) == 0) {
         settingsstore::writeMainWindowGeometry(saveGeometry());
     }
-    if (recovery_) recovery_->markCleanExit();
+    if (recovery_) {
+        if (losslessRestarting_) {
+            recovery_->prepareLosslessRestart();
+        } else {
+            recovery_->markCleanExit();
+        }
+    }
     store_->saveAutoSession(workflowStack_);
     QMainWindow::closeEvent(event);
 }
@@ -427,9 +431,43 @@ void CompareWindow::clearStatus()
 void CompareWindow::showSettings()
 {
     auto* dialog = new SettingsDialog(this);
-    connect(dialog, &QDialog::accepted, this, [this]() { showStatus(text("设置已保存并应用到所有窗口。"), 8000); });
+    connect(dialog, &QDialog::accepted, this, [this]() { showStatus(i18n::tr("设置已保存并应用到所有窗口。"), 8000); });
+    connect(dialog, &SettingsDialog::languageRestartRequested,
+            this, &CompareWindow::promptLosslessLanguageRestart, Qt::QueuedConnection);
     dialog->show();
     apptheme::applyWindowFrame(dialog, apptheme::isDark());
+}
+
+void CompareWindow::promptLosslessLanguageRestart()
+{
+    if (QCoreApplication::applicationName().compare(QLatin1String("Compare"), Qt::CaseInsensitive) != 0) {
+        showStatus(i18n::tr("界面语言已保存，将在下次启动时生效。"), 8000);
+        return;
+    }
+    const QMessageBox::StandardButton choice = QMessageBox::question(
+        this,
+        i18n::tr("切换界面语言"),
+        i18n::tr("界面语言已保存，需要重启程序以完整生效。\n\n是否立即无损重启？当前打开的标签页与工作区将在重启后自动恢复。"),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::Yes);
+    if (choice != QMessageBox::Yes) {
+        showStatus(i18n::tr("界面语言已保存，下次重启后生效。"), 8000);
+        return;
+    }
+    store_->captureState(store_->activeSessionIndex());
+    losslessRestarting_ = true;
+    if (recovery_) {
+        recovery_->prepareLosslessRestart();
+    }
+    const QString exePath = QCoreApplication::applicationFilePath();
+    if (!QProcess::startDetached(exePath, QStringList{QStringLiteral("--new-window")})) {
+        losslessRestarting_ = false;
+        settingsstore::writeAutoRestoreOnce(false);
+        QMessageBox::warning(this, i18n::tr("切换界面语言"),
+                             i18n::tr("未能自动重启程序，请手动关闭并重新启动 Compare。"));
+        return;
+    }
+    close();
 }
 
 void CompareWindow::showEvent(QShowEvent* event)

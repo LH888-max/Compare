@@ -3,6 +3,7 @@
 #include "formatutils.h"
 #include "smoothscroll.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QAbstractTableModel>
 #include <QCheckBox>
@@ -25,10 +26,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 constexpr qint64 kUiPreviewRenameHashLimit = 32ll * 1024ll * 1024ll;
 
@@ -53,22 +50,22 @@ QString syncActionLabel(foldersync::SyncAction action, bool isConflict, bool ove
 {
     if (isConflict) {
         switch (action) {
-        case foldersync::CopyLeftToRight: return text("采用左侧 (A → B)");
-        case foldersync::CopyRightToLeft: return text("采用右侧 (B → A)");
-        default: return text("跳过");
+        case foldersync::CopyLeftToRight: return i18n::tr("采用左侧 (A → B)");
+        case foldersync::CopyRightToLeft: return i18n::tr("采用右侧 (B → A)");
+        default: return i18n::tr("跳过");
         }
     }
     if (overridden && action == foldersync::NoAction) {
-        return text("已取消（跳过）");
+        return i18n::tr("已取消（跳过）");
     }
     switch (action) {
-    case foldersync::CopyLeftToRight: return text("复制到右侧 (A → B)");
-    case foldersync::CopyRightToLeft: return text("复制到左侧 (B → A)");
-    case foldersync::MoveLeftToRight: return text("重命名/移动 (A → B)");
-    case foldersync::MoveRightToLeft: return text("重命名/移动 (B → A)");
-    case foldersync::DeleteLeft: return text("删除左侧（回收站）");
-    case foldersync::DeleteRight: return text("删除右侧（回收站）");
-    default: return text("跳过");
+    case foldersync::CopyLeftToRight: return i18n::tr("复制到右侧 (A → B)");
+    case foldersync::CopyRightToLeft: return i18n::tr("复制到左侧 (B → A)");
+    case foldersync::MoveLeftToRight: return i18n::tr("重命名/移动 (A → B)");
+    case foldersync::MoveRightToLeft: return i18n::tr("重命名/移动 (B → A)");
+    case foldersync::DeleteLeft: return i18n::tr("删除左侧（回收站）");
+    case foldersync::DeleteRight: return i18n::tr("删除右侧（回收站）");
+    default: return i18n::tr("跳过");
     }
 }
 
@@ -105,9 +102,9 @@ public:
                           const QModelIndex&) const override
     {
         auto* combo = new QComboBox(parent);
-        combo->addItem(text("跳过"), static_cast<int>(foldersync::NoAction));
-        combo->addItem(text("采用左侧 (A → B)"), static_cast<int>(foldersync::CopyLeftToRight));
-        combo->addItem(text("采用右侧 (B → A)"), static_cast<int>(foldersync::CopyRightToLeft));
+        combo->addItem(i18n::tr("跳过"), static_cast<int>(foldersync::NoAction));
+        combo->addItem(i18n::tr("采用左侧 (A → B)"), static_cast<int>(foldersync::CopyLeftToRight));
+        combo->addItem(i18n::tr("采用右侧 (B → A)"), static_cast<int>(foldersync::CopyRightToLeft));
         connect(combo, QOverload<int>::of(&QComboBox::activated), this,
                 [this, combo](int) {
             auto* self = const_cast<SyncActionDelegate*>(this);
@@ -275,9 +272,9 @@ public:
     {
         if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
         switch (section) {
-        case 0: return text("同步项（勾选执行）");
-        case 1: return text("状态");
-        case 2: return text("计划动作 / 冲突裁决");
+        case 0: return i18n::tr("同步项（勾选执行）");
+        case 1: return i18n::tr("状态");
+        case 2: return i18n::tr("计划动作 / 冲突裁决");
         default: return {};
         }
     }
@@ -306,17 +303,17 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     : QWidget(parent),
       operationCombo_(new QComboBox(this)),
       summaryLabel_(new QLabel(this)),
-      acceptButton_(new QPushButton(text("接受预览"), this)),
-      cancelPreviewButton_(new QPushButton(text("取消预览"), this)),
-      syncNowButton_(new QPushButton(text("立即同步"), this)),
+      acceptButton_(new QPushButton(i18n::tr("接受预览"), this)),
+      cancelPreviewButton_(new QPushButton(i18n::tr("取消预览"), this)),
+      syncNowButton_(new QPushButton(i18n::tr("立即同步"), this)),
       filterBar_(new QWidget(this)),
       filterCombo_(new QComboBox(filterBar_)),
       searchEdit_(new QLineEdit(filterBar_)),
-      checkAllBtn_(new QPushButton(text("全选可见"), filterBar_)),
-      uncheckAllBtn_(new QPushButton(text("取消可见"), filterBar_)),
+      checkAllBtn_(new QPushButton(i18n::tr("全选可见"), filterBar_)),
+      uncheckAllBtn_(new QPushButton(i18n::tr("取消可见"), filterBar_)),
       decisionTree_(new QTreeView(this)),
       conflictBar_(new QWidget(this)),
-      backupCheck_(new ToggleSwitch(text("覆盖或删除前自动版本化备份（.compare_backup）"), this)),
+      backupCheck_(new ToggleSwitch(i18n::tr("覆盖或删除前自动版本化备份（.compare_backup）"), this)),
       previewTaskHost_(new comparetask::AsyncTaskHost(this))
 {
     setObjectName(QStringLiteral("folderSyncPreview"));
@@ -334,28 +331,28 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     decisionTree_->setObjectName(QStringLiteral("folderSyncDecisions"));
     backupCheck_->setObjectName(QStringLiteral("folderSyncBackup"));
 
-    operationCombo_->addItem(text("按建议双向更新"));
-    operationCombo_->addItem(text("更新右侧 (A → B，安全默认)"));
-    operationCombo_->addItem(text("仅更新左侧 (B → A)"));
-    operationCombo_->addItem(text("镜像 A → B（删除 B 侧孤立文件）"));
-    operationCombo_->addItem(text("镜像 B → A（删除 A 侧孤立文件）"));
+    operationCombo_->addItem(i18n::tr("按建议双向更新"));
+    operationCombo_->addItem(i18n::tr("更新右侧 (A → B，安全默认)"));
+    operationCombo_->addItem(i18n::tr("仅更新左侧 (B → A)"));
+    operationCombo_->addItem(i18n::tr("镜像 A → B（删除 B 侧孤立文件）"));
+    operationCombo_->addItem(i18n::tr("镜像 B → A（删除 A 侧孤立文件）"));
     operationCombo_->setCurrentIndex(static_cast<int>(foldersync::UpdateLeftToRight));
     summaryLabel_->setWordWrap(true);
     syncNowButton_->setEnabled(false);
 
-    filterCombo_->addItem(text("全部操作"), FilterAll);
-    filterCombo_->addItem(text("仅复制 / 移动"), FilterCopyMove);
-    filterCombo_->addItem(text("仅删除"), FilterDelete);
-    filterCombo_->addItem(text("仅冲突"), FilterConflict);
-    filterCombo_->addItem(text("仅已跳过"), FilterSkipped);
-    searchEdit_->setPlaceholderText(text("按路径筛选同步项..."));
+    filterCombo_->addItem(i18n::tr("全部操作"), FilterAll);
+    filterCombo_->addItem(i18n::tr("仅复制 / 移动"), FilterCopyMove);
+    filterCombo_->addItem(i18n::tr("仅删除"), FilterDelete);
+    filterCombo_->addItem(i18n::tr("仅冲突"), FilterConflict);
+    filterCombo_->addItem(i18n::tr("仅已跳过"), FilterSkipped);
+    searchEdit_->setPlaceholderText(i18n::tr("按路径筛选同步项..."));
     searchEdit_->setClearButtonEnabled(true);
     checkAllBtn_->setProperty("compactAction", true);
     uncheckAllBtn_->setProperty("compactAction", true);
     auto* filterLay = new QHBoxLayout(filterBar_);
     filterLay->setContentsMargins(0, 0, 0, 0);
     filterLay->setSpacing(6);
-    filterLay->addWidget(new QLabel(text("动作预览筛选"), filterBar_));
+    filterLay->addWidget(new QLabel(i18n::tr("动作预览筛选"), filterBar_));
     filterLay->addWidget(filterCombo_);
     filterLay->addWidget(searchEdit_, 1);
     filterLay->addWidget(checkAllBtn_);
@@ -384,8 +381,8 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     decisionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     decisionTree_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
     decisionTree_->header()->setSectionResizeMode(2, QHeaderView::Interactive);
-    decisionTree_->setColumnWidth(1, qMax(136, syncFm.horizontalAdvance(text("两边内容不同（冲突）")) + 24));
-    decisionTree_->setColumnWidth(2, qMax(164, syncFm.horizontalAdvance(text("复制到右侧 (A → B)")) + 32));
+    decisionTree_->setColumnWidth(1, qMax(136, syncFm.horizontalAdvance(i18n::tr("两边内容不同（冲突）")) + 24));
+    decisionTree_->setColumnWidth(2, qMax(164, syncFm.horizontalAdvance(i18n::tr("复制到右侧 (A → B)")) + 32));
     decisionTree_->setVisible(false);
 
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &FolderSyncPanel::applyFilterControls);
@@ -396,10 +393,10 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     QHBoxLayout* conflictBarLayout = new QHBoxLayout(conflictBar_);
     conflictBarLayout->setContentsMargins(0, 0, 0, 0);
     conflictBarLayout->setSpacing(6);
-    QLabel* conflictHint = new QLabel(text("冲突逐项裁决："), conflictBar_);
-    QPushButton* allLeftBtn = new QPushButton(text("冲突全用左侧 (A → B)"), conflictBar_);
-    QPushButton* allRightBtn = new QPushButton(text("冲突全用右侧 (B → A)"), conflictBar_);
-    QPushButton* allSkipBtn = new QPushButton(text("冲突全部跳过"), conflictBar_);
+    QLabel* conflictHint = new QLabel(i18n::tr("冲突逐项裁决："), conflictBar_);
+    QPushButton* allLeftBtn = new QPushButton(i18n::tr("冲突全用左侧 (A → B)"), conflictBar_);
+    QPushButton* allRightBtn = new QPushButton(i18n::tr("冲突全用右侧 (B → A)"), conflictBar_);
+    QPushButton* allSkipBtn = new QPushButton(i18n::tr("冲突全部跳过"), conflictBar_);
     for (QPushButton* b : {allLeftBtn, allRightBtn, allSkipBtn}) {
         b->setProperty("compactAction", true);
     }
@@ -424,7 +421,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     layout->setContentsMargins(12, 10, 12, 10);
     layout->setHorizontalSpacing(8);
     layout->setVerticalSpacing(8);
-    layout->addWidget(new QLabel(text("操作"), this), 0, 0);
+    layout->addWidget(new QLabel(i18n::tr("操作"), this), 0, 0);
     layout->addWidget(operationCombo_, 0, 1);
     layout->addWidget(acceptButton_, 0, 2);
     layout->addWidget(cancelPreviewButton_, 0, 3);
@@ -596,7 +593,7 @@ void FolderSyncPanel::rebuildPreview()
     constexpr int kAsyncSyncPreviewEntryThreshold = 256;
     if (entries_.size() > kAsyncSyncPreviewEntryThreshold && previewTaskHost_) {
         acceptButton_->setEnabled(false);
-        summaryLabel_->setText(text("正在后台生成同步预览…"));
+        summaryLabel_->setText(i18n::tr("正在后台生成同步预览…"));
         if (previewTaskHost_->isRunning()) {
             previewPending_ = true;
             previewTaskHost_->requestCancel();
@@ -721,10 +718,10 @@ void FolderSyncPanel::applyBuiltPreview(const foldersync::OperationPlan& plan,
     }
     acceptButton_->setEnabled(controlsEnabled_ && !previewPlan_.operations.isEmpty());
     const QString moveSegment = plan.movedCount > 0
-        ? text("，移动/重命名 %1 个").arg(plan.movedCount)
+        ? i18n::tr("，移动/重命名 %1 个").arg(plan.movedCount)
         : QString();
     summaryLabel_->setText(
-        text("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个%5；"
+        i18n::tr("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个%5；"
              "当前将执行 %6 个，待裁决冲突 %7 个、跳过 %8 个。"
              "复制会安全写入目标文件；删除仅尝试移入系统回收站。")
             .arg(plan.leftToRightCount)
@@ -742,7 +739,7 @@ void FolderSyncPanel::acceptPreview()
     if (previewPlan_.operations.isEmpty()) return;
     previewAccepted_ = true;
     syncNowButton_->setEnabled(controlsEnabled_);
-    summaryLabel_->setText(summaryLabel_->text() + text(" 预览已接受，可立即同步。"));
+    summaryLabel_->setText(summaryLabel_->text() + i18n::tr(" 预览已接受，可立即同步。"));
     emit previewAccepted(previewPlan_.operations.size());
 }
 
@@ -766,8 +763,8 @@ void FolderSyncPanel::executePreview()
     if (deleteCount > 0) {
         const auto answer = QMessageBox::question(
             this,
-            text("确认同步删除操作"),
-            text("本次同步计划包含 %1 个删除项（约 %2，共 %3 项操作）。\n"
+            i18n::tr("确认同步删除操作"),
+            i18n::tr("本次同步计划包含 %1 个删除项（约 %2，共 %3 项操作）。\n"
                  "被删除的文件将优先移入系统回收站（不会直接永久删除）。是否继续执行同步？")
                 .arg(deleteCount)
                 .arg(formatutils::formatBytes(deleteBytes, formatutils::ByteUnitStyle::Short))

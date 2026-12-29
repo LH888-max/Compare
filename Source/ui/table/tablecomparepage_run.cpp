@@ -10,6 +10,7 @@
 #include "tablegridview.h"
 #include "tableresultmodel.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -28,7 +29,6 @@
 
 #include <memory>
 
-using tableui::text;
 
 void TableComparePage::runCompare() { startCompare(); }
 
@@ -37,7 +37,7 @@ void TableComparePage::startCompare()
     if (busy()) return;
     const QString leftPath = ui_.leftEdit->text().trimmed();
     const QString rightPath = ui_.rightEdit->text().trimmed();
-    if (leftPath.isEmpty() || rightPath.isEmpty()) { QMessageBox::warning(this, text("缺少表格"), text("请选择左右两个表格文件。")); return; }
+    if (leftPath.isEmpty() || rightPath.isEmpty()) { QMessageBox::warning(this, i18n::tr("缺少表格"), i18n::tr("请选择左右两个表格文件。")); return; }
     const bool leftXlsx = xlsxcompare::isSpreadsheetPath(leftPath);
     const bool rightXlsx = xlsxcompare::isSpreadsheetPath(rightPath);
     const bool leftHtml = htmltable::isHtmlPath(leftPath);
@@ -64,7 +64,7 @@ void TableComparePage::startCompare()
         lastRightOriginRow_ = lastRightOriginCol_ = 1;
         model_->replaceResults({}, {}, {});
         ui_.gridView->clearResults();
-        ui_.pairedResults->setEmptyText(text("尚未开始比较"));
+        ui_.pairedResults->setEmptyText(i18n::tr("尚未开始比较"));
         ui_.pairedResults->setResultAvailable(false);
     }
     ui_.gridView->clearWriteError();
@@ -72,11 +72,11 @@ void TableComparePage::startCompare()
     updateCellDetail();
     ui_.progressBar->setRange(0, 1000);
     ui_.progressBar->setValue(0);
-    workflowux::setRetryState(ui_.startButton, text("重新比较"), false);
+    workflowux::setRetryState(ui_.startButton, i18n::tr("重新比较"), false);
 
     if (leftXlsx && rightXlsx && !sheets_->leftSheets().isEmpty() && !sheets_->rightSheets().isEmpty()) {
         refreshSheetTabs();
-        ui_.statusLabel->setText(text("正在读取工作簿并比较全部工作表..."));
+        ui_.statusLabel->setText(i18n::tr("正在读取工作簿并比较全部工作表..."));
         const QPointer<TableComparePage> self(this);
         const bool started = sheets_->startWorkbookCompare(
             taskHost_, leftPath, rightPath, options,
@@ -98,10 +98,10 @@ void TableComparePage::startCompare()
     }
     sheets_->clearRuns();
     refreshSheetTabs();
-    ui_.statusLabel->setText((leftXlsx || rightXlsx) ? text("正在读取 XLSX 工作表并比较...")
-                             : (leftHtml || rightHtml) ? text("正在转换 HTML 表格并比较...")
-                             : options.sortByKeyColumns ? text("正在读取表格并按关键列排序...")
-                             : text("正在读取并比较表格行..."));
+    ui_.statusLabel->setText((leftXlsx || rightXlsx) ? i18n::tr("正在读取 XLSX 工作表并比较...")
+                             : (leftHtml || rightHtml) ? i18n::tr("正在转换 HTML 表格并比较...")
+                             : options.sortByKeyColumns ? i18n::tr("正在读取表格并按关键列排序...")
+                             : i18n::tr("正在读取并比较表格行..."));
 
     struct Payload {
         tablecompare::TableCompareResult result;
@@ -123,7 +123,7 @@ void TableComparePage::startCompare()
             if (!adapter.open(leftPath, rightPath, &payload->result.error)) {
                 out.ok = false;
                 out.canceled = canceled.load(std::memory_order_acquire);
-                out.error = payload->result.error.isEmpty() ? text("无法完成表格比较。") : payload->result.error;
+                out.error = payload->result.error.isEmpty() ? i18n::tr("无法完成表格比较。") : payload->result.error;
                 return out;
             }
             payload->result = adapter.compare([&canceled]() { return canceled.load(std::memory_order_acquire); }, options,
@@ -131,15 +131,15 @@ void TableComparePage::startCompare()
                     if (p.phase == tablecompare::ReadingRecords) {
                         const quint64 total = p.sizeA + p.sizeB, done = p.bytesReadA + p.bytesReadB;
                         report(total == 0 ? 1000 : static_cast<int>(qMin<quint64>(1000, done * 1000 / total)), 1000,
-                               text("正在读取：A %1/%2，B %3/%4；差异 %5。").arg(p.bytesReadA).arg(p.sizeA).arg(p.bytesReadB).arg(p.sizeB).arg(p.differencesFound));
+                               i18n::tr("正在读取：A %1/%2，B %3/%4；差异 %5。").arg(p.bytesReadA).arg(p.sizeA).arg(p.bytesReadB).arg(p.sizeB).arg(p.differencesFound));
                     } else {
-                        report(0, 0, p.phase == tablecompare::SortingRuns ? text("源文件读取完成，正在合并排序结果...")
-                                                                         : text("排序完成，正在比较表格行；差异 %1。").arg(p.differencesFound));
+                        report(0, 0, p.phase == tablecompare::SortingRuns ? i18n::tr("源文件读取完成，正在合并排序结果...")
+                                                                         : i18n::tr("排序完成，正在比较表格行；差异 %1。").arg(p.differencesFound));
                     }
                 });
             out.ok = payload->result.ok;
             out.canceled = payload->result.canceled || canceled.load(std::memory_order_acquire);
-            out.error = payload->result.error.isEmpty() ? text("无法完成表格比较。") : payload->result.error;
+            out.error = payload->result.error.isEmpty() ? i18n::tr("无法完成表格比较。") : payload->result.error;
             return out;
         },
         [self, payload](const comparetask::AsyncTaskOutcome& out) {
@@ -172,7 +172,7 @@ void TableComparePage::cancelCompare()
     taskHost_->requestCancel();
     ui_.cancelButton->setEnabled(false);
     ui_.cancelAction->setEnabled(false);
-    ui_.statusLabel->setText(text("正在取消表格比较..."));
+    ui_.statusLabel->setText(i18n::tr("正在取消表格比较..."));
 }
 
 void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResult& result)
@@ -224,26 +224,26 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
     ui_.progressBar->setRange(0, 1000);
     ui_.progressBar->setValue(1000);
     updateSourceInfo();
-    if (result.equal) ui_.statusLabel->setText(text("表格比较完成：内容相同（共 %1 行相同）。").arg(result.equalRowsFound));
-    else if (result.maxDifferencesReached && lastOptions_.stopAfterMaxDifferences) ui_.statusLabel->setText(text("表格比较提前停止：已保留前 %1 处差异。").arg(result.differences.size()));
-    else if (result.maxDifferencesReached) ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异，已保留前 %2 处。").arg(result.progress.differencesFound).arg(result.differences.size()));
-    else if (result.minorDifferencesFound > 0) ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异（含 %2 处次要差异），%3 行相同。").arg(result.progress.differencesFound).arg(result.minorDifferencesFound).arg(result.equalRowsFound));
-    else ui_.statusLabel->setText(text("表格比较完成：共 %1 处差异，%2 行相同。").arg(result.progress.differencesFound).arg(result.equalRowsFound));
+    if (result.equal) ui_.statusLabel->setText(i18n::tr("表格比较完成：内容相同（共 %1 行相同）。").arg(result.equalRowsFound));
+    else if (result.maxDifferencesReached && lastOptions_.stopAfterMaxDifferences) ui_.statusLabel->setText(i18n::tr("表格比较提前停止：已保留前 %1 处差异。").arg(result.differences.size()));
+    else if (result.maxDifferencesReached) ui_.statusLabel->setText(i18n::tr("表格比较完成：共 %1 处差异，已保留前 %2 处。").arg(result.progress.differencesFound).arg(result.differences.size()));
+    else if (result.minorDifferencesFound > 0) ui_.statusLabel->setText(i18n::tr("表格比较完成：共 %1 处差异（含 %2 处次要差异），%3 行相同。").arg(result.progress.differencesFound).arg(result.minorDifferencesFound).arg(result.equalRowsFound));
+    else ui_.statusLabel->setText(i18n::tr("表格比较完成：共 %1 处差异，%2 行相同。").arg(result.progress.differencesFound).arg(result.equalRowsFound));
 }
 
 void TableComparePage::comparisonCanceled()
 {
     ui_.progressBar->setRange(0, 1000);
     ui_.progressBar->setValue(0);
-    ui_.statusLabel->setText(text("表格比较已取消。"));
+    ui_.statusLabel->setText(i18n::tr("表格比较已取消。"));
 }
 
 void TableComparePage::comparisonFailed(const QString& error)
 {
     ui_.progressBar->setRange(0, 1000);
     ui_.progressBar->setValue(0);
-    ui_.statusLabel->setText(text("表格比较失败：") + error);
-    workflowux::setRetryState(ui_.startButton, text("重新比较"), true);
+    ui_.statusLabel->setText(i18n::tr("表格比较失败：") + error);
+    workflowux::setRetryState(ui_.startButton, i18n::tr("重新比较"), true);
 }
 
 void TableComparePage::setRunning(bool running)
@@ -263,9 +263,9 @@ void TableComparePage::updateResultActions()
 
 bool TableComparePage::canPrint() const { return !busy() && lastResult_.ok; }
 void TableComparePage::exportReport() { QString s; TableEditAndExportController::exportReport(this, writeContext(), &s); if (!s.isEmpty()) ui_.statusLabel->setText(s); }
-void TableComparePage::printPreview() { if (!canPrint()) { ui_.statusLabel->setText(text("请先完成表格比较再进行打印预览。")); return; } TableEditAndExportController::printPreview(this, writeContext()); }
-void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(text("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) ui_.statusLabel->setText(text("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p)); }
-bool TableComparePage::exportPdfReport(const QString& path, QString* error) const { if (!canPrint()) { if (error) *error = text("当前没有可导出的表格比较结果。"); return false; } return TableEditAndExportController::exportPdfReport(writeContext(), path, error); }
+void TableComparePage::printPreview() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再进行打印预览。")); return; } TableEditAndExportController::printPreview(this, writeContext()); }
+void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) ui_.statusLabel->setText(i18n::tr("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p)); }
+bool TableComparePage::exportPdfReport(const QString& path, QString* error) const { if (!canPrint()) { if (error) *error = i18n::tr("当前没有可导出的表格比较结果。"); return false; } return TableEditAndExportController::exportPdfReport(writeContext(), path, error); }
 void TableComparePage::updateSourceInfo() { if (ui_.sourceInfoLabel) { const QString i = tableui::sourceInfo(lastLeftPath_, lastRightPath_, lastOptions_, lastResult_); ui_.sourceInfoLabel->setText(i); ui_.sourceInfoLabel->setToolTip(i); } }
 
 void TableComparePage::refreshSheetTabs()
@@ -310,13 +310,13 @@ bool TableComparePage::showSheetRun(int index)
     if (ui_.gridView) ui_.gridView->setHighlightNullToken(sqlitecompare::isSqlitePath(lastLeftPath_) || sqlitecompare::isSqlitePath(lastRightPath_));
     if (run.result.ok) {
         if (ui_.gridView) ui_.gridView->clearWriteError();
-        ui_.pairedResults->setEmptyText(text("尚未开始比较"));
+        ui_.pairedResults->setEmptyText(i18n::tr("尚未开始比较"));
         comparisonCompleted(run.result);
         ui_.pairedResults->setResultAvailable(true);
         ui_.pairedResults->selectFirstDifference();
         if (gridMode_) ui_.gridView->selectFirstDifference();
     } else {
-        const QString err = run.result.error.isEmpty() ? text("无法比较工作表。") : run.result.error;
+        const QString err = run.result.error.isEmpty() ? i18n::tr("无法比较工作表。") : run.result.error;
         lastResult_ = tablecompare::TableCompareResult();
         model_->replaceResults({}, {}, {});
         if (ui_.gridView) { ui_.gridView->clearResults(); ui_.gridView->clearWriteError(); ui_.gridView->showWriteError(err); }

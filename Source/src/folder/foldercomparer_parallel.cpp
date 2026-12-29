@@ -3,6 +3,7 @@
 #include "folderpathfilter.h"
 #include "folderscancache.h"
 #include "folderwinfs.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -64,7 +65,7 @@ bool filterCachedItemsToBatch(const QVector<CachedScanItem>& cached,
                 item.flags = detail::ScanLinkBroken | detail::ScanReadError;
                 detail::ScannedItemExtra ex;
                 ex.linkTarget = raw.linkTarget;
-                ex.readErrorDetail = QStringLiteral("悬空符号链接，目标不存在");
+                ex.readErrorDetail = i18n::tr("悬空符号链接，目标不存在");
                 appendScannedWithExtra(outBatch, std::move(item), std::move(ex), true);
                 continue;
             }
@@ -288,7 +289,7 @@ bool enumerateSideParallel(const QString& rootPath,
                     ci.isDirectory = true;
                     ci.isHidden = curDir.inheritedHidden;
                     ci.readError = true;
-                    ci.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                    ci.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                     localCache->append(std::move(ci));
                 } else {
                     ScannedItem item;
@@ -296,7 +297,7 @@ bool enumerateSideParallel(const QString& rootPath,
                     item.attributes = curDir.attributes;
                     item.flags = ScanIsDirectory | ScanReadError;
                     ScannedItemExtra ex;
-                    ex.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                    ex.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                     appendScannedWithExtra(&localBatch, std::move(item), std::move(ex), true);
                 }
             } else if (enumOk && rawChildren.isEmpty()) {
@@ -408,7 +409,7 @@ bool enumerateSideParallel(const QString& rootPath,
                             item.flags = ScanLinkBroken | ScanReadError;
                             ScannedItemExtra ex;
                             ex.linkTarget = std::move(linkMeta.target);
-                            ex.readErrorDetail = QStringLiteral("悬空符号链接，目标不存在");
+                            ex.readErrorDetail = i18n::tr("悬空符号链接，目标不存在");
                             appendScannedWithExtra(&localBatch, std::move(item), std::move(ex), true);
                             discoveredCount->fetch_add(1, std::memory_order_relaxed);
                             reportProgressThrottled();
@@ -446,7 +447,7 @@ bool enumerateSideParallel(const QString& rootPath,
                                 ci.isDirectory = true;
                                 ci.isHidden = entryHidden;
                                 ci.readError = true;
-                                ci.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                                ci.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                                 localCache->append(std::move(ci));
                             } else {
                                 ScannedItem item;
@@ -454,7 +455,7 @@ bool enumerateSideParallel(const QString& rootPath,
                                 item.attributes = raw.attributes;
                                 item.flags = ScanIsDirectory | ScanReadError;
                                 ScannedItemExtra ex;
-                                ex.readErrorDetail = QStringLiteral("目录不可读或无访问权限");
+                                ex.readErrorDetail = i18n::tr("目录不可读或无访问权限");
                                 appendScannedWithExtra(&localBatch, std::move(item), std::move(ex), true);
                             }
                             continue;

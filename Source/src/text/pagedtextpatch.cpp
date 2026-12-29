@@ -1,5 +1,6 @@
 #include "pagedtextpatch.h"
 #include "sharedreadfile_win.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -11,10 +12,6 @@ namespace textwindow {
 
 namespace {
 
-inline QString trText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QByteArray endingBytesFromKind(quint8 kind)
 {
@@ -38,7 +35,7 @@ bool streamCopyRange(QFile& src, quint64 startOffset, quint64 endOffset, QIODevi
         return true;
     }
     if (!src.seek(static_cast<qint64>(startOffset))) {
-        if (errorOut) *errorOut = trText("流式保存定位原文件失败。");
+        if (errorOut) *errorOut = i18n::tr("流式保存定位原文件失败。");
         return false;
     }
     QByteArray buf(128 * 1024, Qt::Uninitialized);
@@ -47,11 +44,11 @@ bool streamCopyRange(QFile& src, quint64 startOffset, quint64 endOffset, QIODevi
         const qint64 want = static_cast<qint64>((std::min)(remaining, static_cast<quint64>(buf.size())));
         const qint64 got = src.read(buf.data(), want);
         if (got <= 0) {
-            if (errorOut) *errorOut = trText("流式保存读取原文件中断。");
+            if (errorOut) *errorOut = i18n::tr("流式保存读取原文件中断。");
             return false;
         }
         if (dst.write(buf.constData(), got) != got) {
-            if (errorOut) *errorOut = trText("流式保存写入磁盘失败，请检查磁盘空间。");
+            if (errorOut) *errorOut = i18n::tr("流式保存写入磁盘失败，请检查磁盘空间。");
             return false;
         }
         remaining -= static_cast<quint64>(got);
@@ -287,7 +284,7 @@ bool PagedTextPatch::readExactOriginalLine(quint64 origLine0,
                                            QString* errorOut) const
 {
     if (!base_ || !base_->isOpen() || origLine0 >= base_->totalLines()) {
-        if (errorOut) *errorOut = trText("行号超出原文件范围。");
+        if (errorOut) *errorOut = i18n::tr("行号超出原文件范围。");
         return false;
     }
     const quint64 startOff = base_->byteOffsetForLine(origLine0);
@@ -295,28 +292,28 @@ bool PagedTextPatch::readExactOriginalLine(quint64 origLine0,
         ? base_->byteOffsetForLine(origLine0 + 1)
         : base_->fileSize();
     if (endOff < startOff) {
-        if (errorOut) *errorOut = trText("原文件行偏移索引异常。");
+        if (errorOut) *errorOut = i18n::tr("原文件行偏移索引异常。");
         return false;
     }
     const quint64 byteLen = endOff - startOff;
     if (budgetRem && static_cast<qint64>(byteLen) > *budgetRem) {
-        if (errorOut) *errorOut = trText("单次采纳差异块超过 16 MiB 安全上限，请缩小范围或使用外部工具合并。");
+        if (errorOut) *errorOut = i18n::tr("单次采纳差异块超过 16 MiB 安全上限，请缩小范围或使用外部工具合并。");
         return false;
     }
     QFile fallbackFile;
     QFile* filePtr = reusableFile ? reusableFile : &fallbackFile;
     if (!filePtr->isOpen() && !bfcplatform::openSharedReadOnlyFile(filePtr, base_->filePath())) {
-        if (errorOut) *errorOut = trText("无法读取原文件用于精确采纳。");
+        if (errorOut) *errorOut = i18n::tr("无法读取原文件用于精确采纳。");
         return false;
     }
     if (filePtr->pos() != static_cast<qint64>(startOff)
         && !filePtr->seek(static_cast<qint64>(startOff))) {
-        if (errorOut) *errorOut = trText("无法定位原文件采纳偏移。");
+        if (errorOut) *errorOut = i18n::tr("无法定位原文件采纳偏移。");
         return false;
     }
     const QByteArray raw = (byteLen > 0) ? filePtr->read(static_cast<qint64>(byteLen)) : QByteArray();
     if (static_cast<quint64>(raw.size()) != byteLen) {
-        if (errorOut) *errorOut = trText("读取原文件采纳内容不完整。");
+        if (errorOut) *errorOut = i18n::tr("读取原文件采纳内容不完整。");
         return false;
     }
     if (budgetRem) {
@@ -345,7 +342,7 @@ bool PagedTextPatch::readExactLinesForAdoption(quint64 virtualStartLine0,
     if (count == 0) return true;
     if (!base_ || !base_->isOpen() || virtualStartLine0 > totalLines_
         || count > totalLines_ - virtualStartLine0) {
-        if (errorOut) *errorOut = trText("采纳行范围超出文件边界。");
+        if (errorOut) *errorOut = i18n::tr("采纳行范围超出文件边界。");
         return false;
     }
     linesOut->reserve(static_cast<qsizetype>((std::min)(count, quint64(65536))));
@@ -356,7 +353,7 @@ bool PagedTextPatch::readExactLinesForAdoption(quint64 virtualStartLine0,
         quint64 local = 0;
         const int idx = pieceIndexForVirtualLine(vLine, &local);
         if (idx < 0) {
-            if (errorOut) *errorOut = trText("采纳行映射失败。");
+            if (errorOut) *errorOut = i18n::tr("采纳行映射失败。");
             return false;
         }
         const Piece& p = pieces_.at(idx);
@@ -364,7 +361,7 @@ bool PagedTextPatch::readExactLinesForAdoption(quint64 virtualStartLine0,
             const QString& s = patchBuffers_.at(p.patchIndex).at(static_cast<qsizetype>(local));
             const qint64 estBytes = static_cast<qint64>(s.size()) * 2;
             if (estBytes > budget) {
-                if (errorOut) *errorOut = trText("单次采纳差异块超过 16 MiB 安全上限。");
+                if (errorOut) *errorOut = i18n::tr("单次采纳差异块超过 16 MiB 安全上限。");
                 return false;
             }
             budget -= estBytes;
@@ -543,11 +540,11 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
                                      QString* errorOut) const
 {
     if (!base_ || !base_->isOpen()) {
-        if (errorOut) *errorOut = trText("分页索引未就绪，无法保存。");
+        if (errorOut) *errorOut = i18n::tr("分页索引未就绪，无法保存。");
         return false;
     }
     if (targetPath.trimmed().isEmpty()) {
-        if (errorOut) *errorOut = trText("保存目标路径不能为空。");
+        if (errorOut) *errorOut = i18n::tr("保存目标路径不能为空。");
         return false;
     }
     const QString srcPath = base_->filePath();
@@ -577,7 +574,7 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
             QChar badChar;
             if (!textcodec::canEncodeLosslessly(line, bodyEnc, &badChar)) {
                 if (errorOut) {
-                    *errorOut = trText("当前原文件编码（%1）无法无损保存字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
+                    *errorOut = i18n::tr("当前原文件编码（%1）无法无损保存字符「%2」(U+%3)，已阻止写入以避免数据损坏。")
                                     .arg(textcodec::encodingName(enc))
                                     .arg(badChar)
                                     .arg(QString::number(badChar.unicode(), 16).toUpper().rightJustified(4, QLatin1Char('0')));
@@ -589,7 +586,7 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
 
     QFile srcFile;
     if (!bfcplatform::openSharedReadOnlyFile(&srcFile, srcPath)) {
-        if (errorOut) *errorOut = trText("无法打开源文件用于流式保存：%1").arg(srcFile.errorString());
+        if (errorOut) *errorOut = i18n::tr("无法打开源文件用于流式保存：%1").arg(srcFile.errorString());
         return false;
     }
 
@@ -617,7 +614,7 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
                 // If original EOF line lacked a trailing newline but another piece follows, append EOL.
                 if (!isLastPiece && origEndLine >= baseTotal && !origTrailingNewline_) {
                     if (out.write(encodedEol) != encodedEol.size()) {
-                        if (writerErr) *writerErr = trText("写入换行符失败。");
+                        if (writerErr) *writerErr = i18n::tr("写入换行符失败。");
                         return false;
                     }
                 }
@@ -628,11 +625,11 @@ bool PagedTextPatch::writeAtomically(const QString& targetPath,
                     const bool needEol = !isLastOverall || origTrailingNewline_;
                     const QByteArray encodedLine = textcodec::encodeText(lines.at(li), bodyEnc, false, eolBytes);
                     if (!encodedLine.isEmpty() && out.write(encodedLine) != encodedLine.size()) {
-                        if (writerErr) *writerErr = trText("写入采纳行内容失败。");
+                        if (writerErr) *writerErr = i18n::tr("写入采纳行内容失败。");
                         return false;
                     }
                     if (needEol && !encodedEol.isEmpty() && out.write(encodedEol) != encodedEol.size()) {
-                        if (writerErr) *writerErr = trText("写入采纳行换行符失败。");
+                        if (writerErr) *writerErr = i18n::tr("写入采纳行换行符失败。");
                         return false;
                     }
                 }

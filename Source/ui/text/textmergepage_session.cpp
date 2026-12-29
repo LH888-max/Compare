@@ -15,6 +15,7 @@
 #include "sessionrulesdialog.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -51,11 +52,6 @@
 
 #include <algorithm>
 
-namespace {
-
-inline QString text(const char* value) { return QString::fromUtf8(value); }
-
-} // namespace
 
 bool TextMergePage::busy() const
 {
@@ -121,7 +117,7 @@ void TextMergePage::setInputPath(int slot, const QString& path)
 bool TextMergePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("三方合并正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("三方合并正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -163,7 +159,7 @@ void TextMergePage::dropFiles(const QStringList& paths, std::optional<int> slot)
     if (rejectBusyDrop()) return;
     if (paths.isEmpty() || paths.size() > 3
         || !std::all_of(paths.cbegin(), paths.cend(), [](const QString& p) { return QFileInfo(p).isFile(); })) {
-        setDropStatus(text("请拖入一个至三个本地文本文件。"));
+        setDropStatus(i18n::tr("请拖入一个至三个本地文本文件。"));
         return;
     }
     if (paths.size() == 3) { setInputPath(1, paths.at(0)); setInputPath(0, paths.at(1)); setInputPath(2, paths.at(2)); }
@@ -194,7 +190,7 @@ QJsonObject TextMergePage::sessionState() const
 
 bool TextMergePage::restoreState(const QJsonObject& state, QString* error)
 {
-    if (busy()) { if (error) *error = text("三方合并任务仍在运行，请等待结束后再恢复会话。"); return false; }
+    if (busy()) { if (error) *error = i18n::tr("三方合并任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true; state_->clearAll(); state_->setUpdatingOutput(true);
     outputEdit_->clear(); outputEdit_->document()->setModified(false); outputEdit_->setOutputLineMetas({});
     if (outputMinimap_) outputMinimap_->clearDifferences();
@@ -239,7 +235,7 @@ void TextMergePage::runReplace(bool replaceAll) { if (visual_) visual_->runRepla
 bool TextMergePage::addAnchor(bool rightSide, quint64 baseLine, quint64 sideLine, QString* error)
 {
     if (busy()) {
-        if (error) *error = text("合并任务正在运行，请等待结束后再添加手工对齐。");
+        if (error) *error = i18n::tr("合并任务正在运行，请等待结束后再添加手工对齐。");
         return false;
     }
     const bool twoWay = baseEdit_->text().trimmed().isEmpty();
@@ -288,7 +284,7 @@ void TextMergePage::clearAnchors()
     state_->clearAnchors();
     visual_->updateAnchorMarks(*state_, this);
     syncAnchorActions();
-    statusLabel_->setText(text("已清空全部三方合并手工对齐锚点。"));
+    statusLabel_->setText(i18n::tr("已清空全部三方合并手工对齐锚点。"));
 }
 
 void TextMergePage::syncAnchorActions()
@@ -303,7 +299,7 @@ void TextMergePage::syncAnchorActions()
 void TextMergePage::setOutputPath(const QString& path)
 {
     if (state_->setOutputPath(path)) {
-        statusLabel_->setText(text("已绑定输出路径（Ctrl+S 直接保存）：")
+        statusLabel_->setText(i18n::tr("已绑定输出路径（Ctrl+S 直接保存）：")
                               + QDir::toNativeSeparators(state_->outputPath()));
     }
 }
@@ -319,32 +315,32 @@ bool TextMergePage::saveResult()
     if (isStructuredTreeMode() && structuredMergePanel_ && structuredMergePanel_->isLoaded()
         && structuredMergePanel_->conflictCount() > 0) {
         if (QMessageBox::question(
-                this, text("仍有未解决语义冲突"),
-                text("结构化树合并中仍有 %1 处语义冲突未显式解决（当前按默认采纳输出）。确定仍要保存吗？")
+                this, i18n::tr("仍有未解决语义冲突"),
+                i18n::tr("结构化树合并中仍有 %1 处语义冲突未显式解决（当前按默认采纳输出）。确定仍要保存吗？")
                     .arg(structuredMergePanel_->conflictCount()),
                 QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel)
             != QMessageBox::Save) {
             return false;
         }
     } else if (TextMergeStateController::hasConflictMarker(utf8Check)
-        && QMessageBox::question(this, text("仍有冲突标记"),
-                                 text("合并结果中仍有冲突标记。确定仍要保存吗？"),
+        && QMessageBox::question(this, i18n::tr("仍有冲突标记"),
+                                 i18n::tr("合并结果中仍有冲突标记。确定仍要保存吗？"),
                                  QMessageBox::Save | QMessageBox::Cancel, QMessageBox::Cancel)
                != QMessageBox::Save) {
         return false;
     }
     QString path = state_->outputPath();
-    if (path.isEmpty()) path = QFileDialog::getSaveFileName(this, text("保存合并结果"));
+    if (path.isEmpty()) path = QFileDialog::getSaveFileName(this, i18n::tr("保存合并结果"));
     if (path.isEmpty()) return false;
     QString error;
     if (!state_->commitSavedText(path, textToSave, utf8Check, &error)) {
-        QMessageBox::critical(this, text("保存失败"), error);
+        QMessageBox::critical(this, i18n::tr("保存失败"), error);
         return false;
     }
     outputEdit_->document()->setModified(false);
     boundOutputUnsaved_ = false;
     notifyDirty();
-    statusLabel_->setText(text("已保存合并结果：") + path);
+    statusLabel_->setText(i18n::tr("已保存合并结果：") + path);
     emit mergedFileSaved(path);
     return true;
 }
@@ -377,7 +373,7 @@ void TextMergePage::closeEvent(QCloseEvent* event)
     }
     int choice = QMessageBox::Cancel;
     TextMergeStateController::confirmUnsavedMerge(
-        this, text("合并结果尚未保存"), text("当前合并结果仍有未保存修改。关闭前是否先保存？"), &choice);
+        this, i18n::tr("合并结果尚未保存"), i18n::tr("当前合并结果仍有未保存修改。关闭前是否先保存？"), &choice);
     if (choice == QMessageBox::Cancel || (choice == QMessageBox::Save && !saveResult())) {
         event->ignore();
         return;
@@ -413,7 +409,7 @@ void TextMergePage::changeEvent(QEvent* event)
 void TextMergePage::browseBase()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择基准文本"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
+        this, i18n::tr("选择基准文本"), baseEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     baseEdit_->setText(path); loadSourcePreview(path, basePreview_);
     if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();
@@ -421,7 +417,7 @@ void TextMergePage::browseBase()
 void TextMergePage::browseLeft()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择左侧文本"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("textmerge"));
+        this, i18n::tr("选择左侧文本"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     leftEdit_->setText(path); loadSourcePreview(path, leftPreview_);
     if (!rightEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();
@@ -429,7 +425,7 @@ void TextMergePage::browseLeft()
 void TextMergePage::browseRight()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择右侧文本"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
+        this, i18n::tr("选择右侧文本"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("textmerge"));
     if (path.isEmpty()) return;
     rightEdit_->setText(path); loadSourcePreview(path, rightPreview_);
     if (!leftEdit_->text().trimmed().isEmpty() && !hasUnsavedChanges()) startMerge();

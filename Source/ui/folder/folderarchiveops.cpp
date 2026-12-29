@@ -3,6 +3,7 @@
 #include "archivecomparer.h"
 #include "archivewriter.h"
 #include "folderresultmodel.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -10,7 +11,6 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
-using foldercommon::text;
 
 namespace folderarchiveops {
 
@@ -77,7 +77,7 @@ comparetask::AsyncTaskOutcome executeCopyBatch(
         QDir().mkpath(QFileInfo(op.dstPath).absolutePath());
         if (!archivecompare::extractEntry(
                 op.srcPath, op.srcInner, op.dstPath, 512ull * 1024ull * 1024ull, &err)) {
-            *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + op.relPath : err;
+            *errBox = err.isEmpty() ? i18n::tr("写入压缩包条目失败：") + op.relPath : err;
             out.ok = false; out.error = *errBox; return out;
         }
         ++(*okCount);
@@ -97,14 +97,14 @@ comparetask::AsyncTaskOutcome executeCopyBatch(
             wop.entryPath = op.dstInner;
             if (op.srcIsArchive) {
                 if (!tempDir.isValid()) {
-                    *errBox = text("无法创建临时解压目录。");
+                    *errBox = i18n::tr("无法创建临时解压目录。");
                     out.ok = false; out.error = *errBox; return out;
                 }
                 const QString extracted = tempDir.filePath(QStringLiteral("entry_%1.bin").arg(tempIdx++));
                 QString err;
                 if (!archivecompare::extractEntry(
                         op.srcPath, op.srcInner, extracted, 512ull * 1024ull * 1024ull, &err)) {
-                    *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + op.relPath : err;
+                    *errBox = err.isEmpty() ? i18n::tr("写入压缩包条目失败：") + op.relPath : err;
                     out.ok = false; out.error = *errBox; return out;
                 }
                 wop.localSourcePath = extracted;
@@ -115,7 +115,7 @@ comparetask::AsyncTaskOutcome executeCopyBatch(
         }
         QString err;
         if (!archivewriter::modifyArchive(dstPath, batchOps, &err)) {
-            *errBox = err.isEmpty() ? text("写入压缩包条目失败：") + dstPath : err;
+            *errBox = err.isEmpty() ? i18n::tr("写入压缩包条目失败：") + dstPath : err;
             out.ok = false; out.error = *errBox; return out;
         }
         *okCount += group.size();

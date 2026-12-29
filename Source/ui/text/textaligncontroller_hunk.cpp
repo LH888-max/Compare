@@ -2,6 +2,7 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "textpreviewedit.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -20,10 +21,6 @@
 
 namespace {
 
-QString opsText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 void replaceBlockRange(QTextDocument* doc,
                        int startBlock,
@@ -424,14 +421,14 @@ bool TextAlignController::eventFilter(QObject* watched, QEvent* event)
     if (keyEvent->matches(QKeySequence::Cut)) {
         if (cur.hasSelection() && selectionTouchesProtected(rightSide, cur)) {
             copyRealSelectionToClipboard(rightSide);
-            emit statusHint(opsText("选区包含对齐占位行或折叠区域，无法直接剪切；已复制实际代码内容。"));
+            emit statusHint(i18n::tr("选区包含对齐占位行或折叠区域，无法直接剪切；已复制实际代码内容。"));
             return true;
         }
         return false;
     }
     if (keyEvent->matches(QKeySequence::Paste)) {
         if (selectionTouchesProtected(rightSide, cur)) {
-            emit statusHint(opsText("对齐占位行与折叠摘要不可直接粘贴；请定位到实际代码行。"));
+            emit statusHint(i18n::tr("对齐占位行与折叠摘要不可直接粘贴；请定位到实际代码行。"));
             return true;
         }
         return false;
@@ -439,25 +436,25 @@ bool TextAlignController::eventFilter(QObject* watched, QEvent* event)
 
     if (key == Qt::Key_Backspace) {
         if (selectionTouchesProtected(rightSide, cur)) {
-            emit statusHint(opsText("选区包含对齐占位行，无法跨占位行删除。"));
+            emit statusHint(i18n::tr("选区包含对齐占位行，无法跨占位行删除。"));
             return true;
         }
         if (!cur.hasSelection() && cur.positionInBlock() == 0 && cur.blockNumber() > 0
             && isRowProtected(rightSide, cur.blockNumber() - 1)) {
-            emit statusHint(opsText("上方为对齐占位行或折叠区域，已阻止跨行退格合并。"));
+            emit statusHint(i18n::tr("上方为对齐占位行或折叠区域，已阻止跨行退格合并。"));
             return true;
         }
         return false;
     }
     if (key == Qt::Key_Delete) {
         if (selectionTouchesProtected(rightSide, cur)) {
-            emit statusHint(opsText("选区包含对齐占位行，无法跨占位行删除。"));
+            emit statusHint(i18n::tr("选区包含对齐占位行，无法跨占位行删除。"));
             return true;
         }
         if (!cur.hasSelection() && cur.atBlockEnd()
             && cur.blockNumber() + 1 < editor->document()->blockCount()
             && isRowProtected(rightSide, cur.blockNumber() + 1)) {
-            emit statusHint(opsText("下方为对齐占位行或折叠区域，已阻止跨行删除合并。"));
+            emit statusHint(i18n::tr("下方为对齐占位行或折叠区域，已阻止跨行删除合并。"));
             return true;
         }
         return false;
@@ -469,7 +466,7 @@ bool TextAlignController::eventFilter(QObject* watched, QEvent* event)
         || key == Qt::Key_Tab || key == Qt::Key_Backtab
         || (!isCommand && !keyEvent->text().isEmpty() && keyEvent->text().at(0).isPrint());
     if (isEditKey && selectionTouchesProtected(rightSide, cur)) {
-        emit statusHint(opsText("对齐占位行仅供对齐显示，不可直接输入；请在实际代码行编辑或采纳差异。"));
+        emit statusHint(i18n::tr("对齐占位行仅供对齐显示，不可直接输入；请在实际代码行编辑或采纳差异。"));
         return true;
     }
     return false;

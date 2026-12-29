@@ -1,4 +1,5 @@
 #include "structuredsemantic.h"
+#include "i18n.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -10,10 +11,6 @@ namespace semantic {
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QString normKey(const QString& key, bool ci)
 {
@@ -184,7 +181,7 @@ DiffNode buildSingleSideNode(const Node& node,
             an.path = (path == QLatin1String("/") ? QString() : path) + QStringLiteral("/@") + attr.first;
             an.steps = steps;
             an.steps.append(PathStep{PathStep::XmlAttr, attr.first, {}, {}, {}, {}, -1});
-            an.displayType = zh("属性");
+            an.displayType = i18n::tr("属性");
             if (isLeft) an.leftValue = attr.second;
             else an.rightValue = attr.second;
             out.children.append(std::move(an));
@@ -278,8 +275,8 @@ DiffNode diffPair(const Node& left,
             const QString nb = normKey(b, opts.caseInsensitiveKeys);
             return na != nb ? (na < nb) : (a < b);
         });
-        out.leftValue = zh("%1 个键").arg(lMap.size());
-        out.rightValue = zh("%1 个键").arg(rMap.size());
+        out.leftValue = i18n::tr("%1 个键").arg(lMap.size());
+        out.rightValue = i18n::tr("%1 个键").arg(rMap.size());
         out.children.reserve(allKeys.size());
         for (const QString& k : allKeys) {
             const QString nk = normKey(k, opts.caseInsensitiveKeys);
@@ -306,8 +303,8 @@ DiffNode diffPair(const Node& left,
 
     if (left.kind == Node::Array) {
         const int maxN = qMax(left.children.size(), right.children.size());
-        out.leftValue = zh("%1 项").arg(left.children.size());
-        out.rightValue = zh("%1 项").arg(right.children.size());
+        out.leftValue = i18n::tr("%1 项").arg(left.children.size());
+        out.rightValue = i18n::tr("%1 项").arg(right.children.size());
         out.children.reserve(maxN);
         for (int i = 0; i < maxN; ++i) {
             QVector<PathStep> cs = steps;
@@ -347,7 +344,7 @@ DiffNode diffPair(const Node& left,
             an.path = (path == QLatin1String("/") ? QString() : path) + QStringLiteral("/@") + attr;
             an.steps = steps;
             an.steps.append(PathStep{PathStep::XmlAttr, attr, {}, {}, {}, {}, -1});
-            an.displayType = zh("属性");
+            an.displayType = i18n::tr("属性");
             if (hl && hr) {
                 an.leftValue = lAttrs.value(attr);
                 an.rightValue = rAttrs.value(attr);
@@ -577,7 +574,7 @@ DiffResult diffDocuments(const Document& leftDoc,
         return res;
     }
     if (leftDoc.format != rightDoc.format) {
-        res.error = zh("左右两侧结构化格式不一致，无法执行语义树比较。");
+        res.error = i18n::tr("左右两侧结构化格式不一致，无法执行语义树比较。");
         return res;
     }
     DiffOptions effOpts = options;
@@ -595,7 +592,7 @@ DiffResult diffDocuments(const Document& leftDoc,
     if (multiYaml) {
         Node lWrap = leftDoc.isMultiDocYaml ? leftDoc.root : Node{Node::Array, false, false, {}, {}, {leftDoc.root}, {}, {}, {}};
         Node rWrap = rightDoc.isMultiDocYaml ? rightDoc.root : Node{Node::Array, false, false, {}, {}, {rightDoc.root}, {}, {}, {}};
-        res.root = diffPair(lWrap, rWrap, zh("YAML 文档流"), rootPath, rootSteps, effOpts);
+        res.root = diffPair(lWrap, rWrap, i18n::tr("YAML 文档流"), rootPath, rootSteps, effOpts);
         for (int i = 0; i < res.root.children.size(); ++i) {
             const Node* lblNode = (i < lWrap.children.size())
                 ? &lWrap.children.at(i)
@@ -670,7 +667,7 @@ bool applySubtreeMerge(Document* targetDoc,
                        QString* error)
 {
     if (!targetDoc || !targetDoc->ok || !sourceDoc.ok) {
-        if (error) *error = zh("文档尚未解析成功，无法执行节点合并。");
+        if (error) *error = i18n::tr("文档尚未解析成功，无法执行节点合并。");
         return false;
     }
     if (steps.isEmpty() || (steps.size() == 1 && steps.first().kind == PathStep::Root)) {
@@ -694,7 +691,7 @@ bool applySubtreeMerge(Document* targetDoc,
             break;
         case PathStep::Key: {
             if (parent->kind != Node::Object) {
-                if (error) *error = zh("目标父节点不是对象，无法合入该节点。");
+                if (error) *error = i18n::tr("目标父节点不是对象，无法合入该节点。");
                 return false;
             }
             int idx = findObjectEntryIndex(*parent, st.name, ci);
@@ -710,7 +707,7 @@ bool applySubtreeMerge(Document* targetDoc,
         }
         case PathStep::Index:
             if (parent->kind != Node::Array || st.index < 0 || st.index >= parent->children.size()) {
-                if (error) *error = zh("目标数组索引不存在，请先合并父节点。");
+                if (error) *error = i18n::tr("目标数组索引不存在，请先合并父节点。");
                 return false;
             }
             parent = &parent->children[st.index];
@@ -718,26 +715,26 @@ bool applySubtreeMerge(Document* targetDoc,
         case PathStep::XmlChildIndex:
         case PathStep::XmlChildKey: {
             if (parent->kind != Node::XmlElement) {
-                if (error) *error = zh("目标父节点不是 XML 元素。");
+                if (error) *error = i18n::tr("目标父节点不是 XML 元素。");
                 return false;
             }
             const int idx = findXmlChildIndex(*parent, st);
             if (idx < 0) {
-                if (error) *error = zh("目标 XML 父元素不存在，请先合并父节点。");
+                if (error) *error = i18n::tr("目标 XML 父元素不存在，请先合并父节点。");
                 return false;
             }
             parent = &parent->children[idx];
             break;
         }
         case PathStep::XmlAttr:
-            if (error) *error = zh("无效的路径层级。");
+            if (error) *error = i18n::tr("无效的路径层级。");
             return false;
         }
     }
 
     if (leaf.kind == PathStep::Key) {
         if (parent->kind != Node::Object) {
-            if (error) *error = zh("目标父节点不是对象，无法写入键值。");
+            if (error) *error = i18n::tr("目标父节点不是对象，无法写入键值。");
             return false;
         }
         const int idx = findObjectEntryIndex(*parent, leaf.name, ci);
@@ -753,7 +750,7 @@ bool applySubtreeMerge(Document* targetDoc,
 
     if (leaf.kind == PathStep::Index) {
         if (parent->kind != Node::Array) {
-            if (error) *error = zh("目标父节点不是数组。");
+            if (error) *error = i18n::tr("目标父节点不是数组。");
             return false;
         }
         if (!srcNode) {
@@ -770,7 +767,7 @@ bool applySubtreeMerge(Document* targetDoc,
 
     if (leaf.kind == PathStep::XmlAttr) {
         if (parent->kind != Node::XmlElement) {
-            if (error) *error = zh("目标节点不是 XML 元素，无法合并属性。");
+            if (error) *error = i18n::tr("目标节点不是 XML 元素，无法合并属性。");
             return false;
         }
         int attrIdx = -1;
@@ -790,7 +787,7 @@ bool applySubtreeMerge(Document* targetDoc,
 
     if (leaf.kind == PathStep::XmlChildIndex || leaf.kind == PathStep::XmlChildKey) {
         if (parent->kind != Node::XmlElement) {
-            if (error) *error = zh("目标父节点不是 XML 元素。");
+            if (error) *error = i18n::tr("目标父节点不是 XML 元素。");
             return false;
         }
         const int idx = findXmlChildIndex(*parent, leaf);
@@ -804,7 +801,7 @@ bool applySubtreeMerge(Document* targetDoc,
         return true;
     }
 
-    if (error) *error = zh("不支持的合并路径操作。");
+    if (error) *error = i18n::tr("不支持的合并路径操作。");
     return false;
 }
 

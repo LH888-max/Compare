@@ -18,6 +18,7 @@
 #include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
@@ -77,74 +78,74 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
 {
     ui_->leftEdit = new QLineEdit(this);
     ui_->rightEdit = new QLineEdit(this);
-    ui_->includeEdit = new QLineEdit(text("*"), this);
+    ui_->includeEdit = new QLineEdit(i18n::tr("*"), this);
     ui_->excludeEdit = new QLineEdit(this);
-    ui_->leftButton = new QPushButton(text("浏览..."), this);
-    ui_->rightButton = new QPushButton(text("浏览..."), this);
-    ui_->exactCheck = new ToggleSwitch(text("精确比较文件内容"), this);
-    ui_->hiddenCheck = new ToggleSwitch(text("包含隐藏文件"), this);
-    ui_->emptyDirsCheck = new ToggleSwitch(text("比较空目录"), this);
-    ui_->ignoreFolderStructureCheck = new ToggleSwitch(text("忽略文件夹结构（按文件名扁平对比）"), this);
-    ui_->modifiedTimeCheck = new ToggleSwitch(text("比较修改时间"), this);
-    ui_->ignoreDstCheck = new ToggleSwitch(text("忽略夏令时 1 小时时差"), this);
-    ui_->rulesCompareCheck = new ToggleSwitch(text("按文本规则比较内容"), this);
-    ui_->rulesIgnoreWsCheck = new ToggleSwitch(text("忽略空白"), this);
-    ui_->rulesIgnoreCaseCheck = new ToggleSwitch(text("忽略大小写"), this);
-    ui_->rulesIgnoreEolCheck = new ToggleSwitch(text("忽略行尾"), this);
-    ui_->rulesIgnoreCommentsCheck = new ToggleSwitch(text("忽略注释"), this);
-    ui_->rulesStructuredCheck = new ToggleSwitch(text("按结构化格式对比（忽略 JSON/YAML/XML/TOML/INI 键序与缩进差异）"), this);
+    ui_->leftButton = new QPushButton(i18n::tr("浏览..."), this);
+    ui_->rightButton = new QPushButton(i18n::tr("浏览..."), this);
+    ui_->exactCheck = new ToggleSwitch(i18n::tr("精确比较文件内容"), this);
+    ui_->hiddenCheck = new ToggleSwitch(i18n::tr("包含隐藏文件"), this);
+    ui_->emptyDirsCheck = new ToggleSwitch(i18n::tr("比较空目录"), this);
+    ui_->ignoreFolderStructureCheck = new ToggleSwitch(i18n::tr("忽略文件夹结构（按文件名扁平对比）"), this);
+    ui_->modifiedTimeCheck = new ToggleSwitch(i18n::tr("比较修改时间"), this);
+    ui_->ignoreDstCheck = new ToggleSwitch(i18n::tr("忽略夏令时 1 小时时差"), this);
+    ui_->rulesCompareCheck = new ToggleSwitch(i18n::tr("按文本规则比较内容"), this);
+    ui_->rulesIgnoreWsCheck = new ToggleSwitch(i18n::tr("忽略空白"), this);
+    ui_->rulesIgnoreCaseCheck = new ToggleSwitch(i18n::tr("忽略大小写"), this);
+    ui_->rulesIgnoreEolCheck = new ToggleSwitch(i18n::tr("忽略行尾"), this);
+    ui_->rulesIgnoreCommentsCheck = new ToggleSwitch(i18n::tr("忽略注释"), this);
+    ui_->rulesStructuredCheck = new ToggleSwitch(i18n::tr("按结构化格式对比（忽略 JSON/YAML/XML/TOML/INI 键序与缩进差异）"), this);
     ui_->rulesIgnoreRegexEdit = new QLineEdit(this);
-    ui_->expandArchivesCheck = new ToggleSwitch(text("原地展开归档（.zip / .tar / .7z / .rar）"), this);
-    ui_->compareAttributesCheck = new ToggleSwitch(text("比较 NTFS 属性 (R/H/S/A)"), this);
-    ui_->compareSymlinksCheck = new ToggleSwitch(text("比对符号链接与联接目标"), this);
-    ui_->compareFileVersionsCheck = new ToggleSwitch(text("比较 PE 文件版本 (.exe/.dll)"), this);
+    ui_->expandArchivesCheck = new ToggleSwitch(i18n::tr("原地展开归档（.zip / .tar / .7z / .rar）"), this);
+    ui_->compareAttributesCheck = new ToggleSwitch(i18n::tr("比较 NTFS 属性 (R/H/S/A)"), this);
+    ui_->compareSymlinksCheck = new ToggleSwitch(i18n::tr("比对符号链接与联接目标"), this);
+    ui_->compareFileVersionsCheck = new ToggleSwitch(i18n::tr("比较 PE 文件版本 (.exe/.dll)"), this);
     ui_->modifiedTimeToleranceSpin = new QSpinBox(this);
     ui_->filterBar = new FolderFilterBar(this);
     ui_->quickFilterEdit = ui_->filterBar->lineEdit();
-    ui_->startButton = new QPushButton(text("重新比较"), this);
-    ui_->cancelButton = new QPushButton(text("取消"), this);
+    ui_->startButton = new QPushButton(i18n::tr("重新比较"), this);
+    ui_->cancelButton = new QPushButton(i18n::tr("取消"), this);
     ui_->filterCombo = new QComboBox(this);
-    ui_->exportButton = new QPushButton(text("导出"), this);
+    ui_->exportButton = new QPushButton(i18n::tr("导出"), this);
     ui_->snapshotButton = new QToolButton(this);
     ui_->snapshotButton->setObjectName(QStringLiteral("folderSnapshotButton"));
-    ui_->snapshotButton->setText(text("快照"));
-    ui_->snapshotButton->setToolTip(text("保存或加载目录快照 (.bfcsnap)，支持跨时间与离线目录对比"));
+    ui_->snapshotButton->setText(i18n::tr("快照"));
+    ui_->snapshotButton->setToolTip(i18n::tr("保存或加载目录快照 (.bfcsnap)，支持跨时间与离线目录对比"));
     ui_->snapshotButton->setPopupMode(QToolButton::InstantPopup);
     ui_->snapshotButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    ui_->copyToLeftButton = new QPushButton(text("复制到左侧"), this);
-    ui_->copyToRightButton = new QPushButton(text("复制到右侧"), this);
-    ui_->moveToLeftButton = new QPushButton(text("移动到左侧"), this);
-    ui_->moveToRightButton = new QPushButton(text("移动到右侧"), this);
-    ui_->deleteLeftButton = new QPushButton(text("删除左侧"), this);
-    ui_->deleteRightButton = new QPushButton(text("删除右侧"), this);
-    ui_->renameLeftButton = new QPushButton(text("重命名左侧"), this);
-    ui_->renameRightButton = new QPushButton(text("重命名右侧"), this);
-    ui_->touchButton = new QPushButton(text("修改时间..."), this);
-    ui_->pauseOperationsButton = new QPushButton(text("暂停操作"), this);
-    ui_->retryOperationsButton = new QPushButton(text("重试失败项"), this);
-    ui_->resumeOperationsButton = new QPushButton(text("恢复未完成任务"), this);
-    ui_->discardRecoveryButton = new QPushButton(text("放弃恢复"), this);
-    ui_->syncButton = new QPushButton(text("文件夹同步"), this);
-    ui_->allButton = new QPushButton(text("全部"), this);
-    ui_->differencesButton = new QPushButton(text("差异"), this);
-    ui_->sameButton = new QPushButton(text("相同"), this);
-    ui_->structureButton = new QPushButton(text("结构"), this);
-    ui_->contentCompareButton = new QPushButton(text("内容比对"), this);
-    ui_->previewToggleButton = new QPushButton(text("快速预览"), this);
-    ui_->filtersButton = new QPushButton(text("过滤"), this);
-    ui_->expandButton = new QPushButton(text("展开"), this);
-    ui_->collapseButton = new QPushButton(text("折叠"), this);
-    ui_->refreshButton = new QPushButton(text("刷新"), this);
+    ui_->copyToLeftButton = new QPushButton(i18n::tr("复制到左侧"), this);
+    ui_->copyToRightButton = new QPushButton(i18n::tr("复制到右侧"), this);
+    ui_->moveToLeftButton = new QPushButton(i18n::tr("移动到左侧"), this);
+    ui_->moveToRightButton = new QPushButton(i18n::tr("移动到右侧"), this);
+    ui_->deleteLeftButton = new QPushButton(i18n::tr("删除左侧"), this);
+    ui_->deleteRightButton = new QPushButton(i18n::tr("删除右侧"), this);
+    ui_->renameLeftButton = new QPushButton(i18n::tr("重命名左侧"), this);
+    ui_->renameRightButton = new QPushButton(i18n::tr("重命名右侧"), this);
+    ui_->touchButton = new QPushButton(i18n::tr("修改时间..."), this);
+    ui_->pauseOperationsButton = new QPushButton(i18n::tr("暂停操作"), this);
+    ui_->retryOperationsButton = new QPushButton(i18n::tr("重试失败项"), this);
+    ui_->resumeOperationsButton = new QPushButton(i18n::tr("恢复未完成任务"), this);
+    ui_->discardRecoveryButton = new QPushButton(i18n::tr("放弃恢复"), this);
+    ui_->syncButton = new QPushButton(i18n::tr("文件夹同步"), this);
+    ui_->allButton = new QPushButton(i18n::tr("全部"), this);
+    ui_->differencesButton = new QPushButton(i18n::tr("差异"), this);
+    ui_->sameButton = new QPushButton(i18n::tr("相同"), this);
+    ui_->structureButton = new QPushButton(i18n::tr("结构"), this);
+    ui_->contentCompareButton = new QPushButton(i18n::tr("内容比对"), this);
+    ui_->previewToggleButton = new QPushButton(i18n::tr("快速预览"), this);
+    ui_->filtersButton = new QPushButton(i18n::tr("过滤"), this);
+    ui_->expandButton = new QPushButton(i18n::tr("展开"), this);
+    ui_->collapseButton = new QPushButton(i18n::tr("折叠"), this);
+    ui_->refreshButton = new QPushButton(i18n::tr("刷新"), this);
     ui_->logView = new QPlainTextEdit(this);
     ui_->advancedButton = new QToolButton(this);
     ui_->advancedWidget = new QWidget(this);
     ui_->pairedResults = new PairedResultView(this);
 
-    auto* sessionStatusBar = new workflowux::ShellStatus(text("请选择左右两个文件夹。"), this, false);
+    auto* sessionStatusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个文件夹。"), this, false);
     ui_->progressBar = sessionStatusBar->progressBar();
     ui_->statusLabel = sessionStatusBar->messageLabel();
     qRegisterMetaType<QVector<foldercompare::FolderEntry>>("QVector<foldercompare::FolderEntry>");
-    setWindowTitle(text("递归文件夹比较"));
+    setWindowTitle(i18n::tr("递归文件夹比较"));
     resize(1080, 700);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -177,15 +178,15 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->logToggleButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     ui_->logToggleButton->setIconSize(QSize(11, 11));
     ui_->logToggleButton->setIcon(apptheme::icon(apptheme::IconId::ChevronRight));
-    ui_->logToggleButton->setText(text("日志 (0)"));
-    ui_->logToggleButton->setToolTip(text("展开或收起底部操作日志抽屉"));
+    ui_->logToggleButton->setText(i18n::tr("日志 (0)"));
+    ui_->logToggleButton->setToolTip(i18n::tr("展开或收起底部操作日志抽屉"));
     sessionStatusBar->addIndicator(ui_->logToggleButton);
     const auto updateLogToggle = [this]() {
         const int count = ui_->logView->document()->isEmpty() ? 0 : ui_->logView->document()->blockCount();
         const bool open = ui_->logView->isVisible();
         ui_->logToggleButton->setChecked(open);
         ui_->logToggleButton->setIcon(apptheme::icon(open ? apptheme::IconId::ChevronDown : apptheme::IconId::ChevronRight));
-        ui_->logToggleButton->setText(text("日志 (%1)").arg(count));
+        ui_->logToggleButton->setText(i18n::tr("日志 (%1)").arg(count));
     };
     connect(ui_->logToggleButton, &QToolButton::toggled, this, [this, updateLogToggle](bool checked) {
         ui_->logView->setVisible(checked);
@@ -314,17 +315,17 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     if (ui_->snapshotButton) {
         auto* snapMenu = new QMenu(ui_->snapshotButton);
         snapMenu->setObjectName(QStringLiteral("folderSnapshotMenu"));
-        QAction* saveL = snapMenu->addAction(text("保存左侧目录快照 (.bfcsnap)..."));
+        QAction* saveL = snapMenu->addAction(i18n::tr("保存左侧目录快照 (.bfcsnap)..."));
         saveL->setObjectName(QStringLiteral("folderToolbarSaveLeftSnapshotAction"));
         connect(saveL, &QAction::triggered, this, [scb]() { if (scb.saveSnapshot) scb.saveSnapshot(false); });
-        QAction* saveR = snapMenu->addAction(text("保存右侧目录快照 (.bfcsnap)..."));
+        QAction* saveR = snapMenu->addAction(i18n::tr("保存右侧目录快照 (.bfcsnap)..."));
         saveR->setObjectName(QStringLiteral("folderToolbarSaveRightSnapshotAction"));
         connect(saveR, &QAction::triggered, this, [scb]() { if (scb.saveSnapshot) scb.saveSnapshot(true); });
         snapMenu->addSeparator();
-        QAction* loadL = snapMenu->addAction(text("加载快照到左侧对比 (.bfcsnap)..."));
+        QAction* loadL = snapMenu->addAction(i18n::tr("加载快照到左侧对比 (.bfcsnap)..."));
         loadL->setObjectName(QStringLiteral("folderToolbarLoadLeftSnapshotAction"));
         connect(loadL, &QAction::triggered, this, [scb]() { if (scb.loadSnapshot) scb.loadSnapshot(false); });
-        QAction* loadR = snapMenu->addAction(text("加载快照到右侧对比 (.bfcsnap)..."));
+        QAction* loadR = snapMenu->addAction(i18n::tr("加载快照到右侧对比 (.bfcsnap)..."));
         loadR->setObjectName(QStringLiteral("folderToolbarLoadRightSnapshotAction"));
         connect(loadR, &QAction::triggered, this, [scb]() { if (scb.loadSnapshot) scb.loadSnapshot(true); });
         ui_->snapshotButton->setMenu(snapMenu);
@@ -449,19 +450,19 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         if (ui_->statusSpine) ui_->statusSpine->update();
     });
     connect(ui_->syncPanel, &FolderSyncPanel::previewAccepted, this, [this](int count) {
-        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("已接受同步预览：%1 个文件。").arg(count));
+        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("已接受同步预览：%1 个文件。").arg(count));
     });
     connect(ui_->syncPanel, &FolderSyncPanel::previewCanceled, this, [this]() {
-        ui_->statusLabel->setText(text("同步预览已取消，未修改任何文件。"));
-        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("同步预览已取消。"));
+        ui_->statusLabel->setText(i18n::tr("同步预览已取消，未修改任何文件。"));
+        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("同步预览已取消。"));
     });
     connect(ui_->syncPanel, &FolderSyncPanel::executeRequested, this,
             [this](const folderoperation::Plan& plan, bool persistSyncState) {
         if (busy() || plan.operations.isEmpty()) return;
-        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("开始执行同步预览：%1 个文件。").arg(plan.operations.size()));
+        ui_->logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("开始执行同步预览：%1 个文件。").arg(plan.operations.size()));
         actions_->startOperationPlan(plan, QString(), false, true, persistSyncState);
     });
     connect(ui_->modifiedTimeToleranceSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
@@ -474,7 +475,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         ui_->model->setQuickFilter(pattern);
         ui_->pairedResults->refreshNavigation();
         if (!tree_->entries().isEmpty()) {
-            ui_->statusLabel->setText(text("当前显示 %1 / %2 个结果。")
+            ui_->statusLabel->setText(i18n::tr("当前显示 %1 / %2 个结果。")
                                           .arg(ui_->model->visibleFileCount()).arg(tree_->entries().size()));
         }
     });
@@ -490,7 +491,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     });
     connect(ui_->filterBar, &FolderFilterBar::clearRulesRequested, this, [this]() {
         if (busy()) return;
-        ui_->includeEdit->setText(text("*"));
+        ui_->includeEdit->setText(i18n::tr("*"));
         ui_->excludeEdit->clear();
         session_->setAdvancedFilter(FolderAdvancedFilterConfig{});
         if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
@@ -642,7 +643,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     });
     connect(ui_->pairedResults, &PairedResultView::rowActivated, this, &FolderComparePage::openSelectedFile);
     ui_->pairedResults->setMenuHook([this](QMenu& menu, int row, int viewSide) { populateContextMenu(menu, row, viewSide); });
-    workflowux::configureExport(ui_->exportButton, text("当前筛选后可见的文件夹结果"));
+    workflowux::configureExport(ui_->exportButton, i18n::tr("当前筛选后可见的文件夹结果"));
     workflowux::installStandardShortcuts(this, ui_->startButton, ui_->cancelButton);
     workflowux::installLinkedFontZoom(this, {ui_->pairedResults->leftView(), ui_->pairedResults->rightView(), ui_->statusSpine});
     workflowux::setTabSequence({ui_->leftEdit, ui_->leftButton, ui_->rightEdit, ui_->rightButton, ui_->startButton,

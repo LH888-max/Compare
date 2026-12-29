@@ -1,4 +1,5 @@
 #include "xlsx_number_format.h"
+#include "i18n.h"
 
 #include <QDate>
 #include <QLocale>
@@ -205,12 +206,12 @@ DateKind classifyDateFormat(int numFmtId, const QString& rawCode)
         return DateKind::Elapsed;
     }
     const bool hasDateToken = code.contains(QLatin1Char('y')) || code.contains(QLatin1Char('d'))
-        || code.contains(QStringLiteral("年")) || code.contains(QStringLiteral("月"))
-        || code.contains(QStringLiteral("日"));
+        || code.contains(i18n::tr("年")) || code.contains(i18n::tr("月"))
+        || code.contains(i18n::tr("日"));
     const bool hasTimeToken = code.contains(QLatin1Char('h')) || code.contains(QLatin1Char('s'))
         || code.contains(QStringLiteral("am/pm")) || code.contains(QStringLiteral("a/p"))
-        || code.contains(QStringLiteral("时")) || code.contains(QStringLiteral("分"))
-        || code.contains(QStringLiteral("秒"));
+        || code.contains(i18n::tr("时")) || code.contains(i18n::tr("分"))
+        || code.contains(i18n::tr("秒"));
     if (!hasDateToken && !hasTimeToken) return DateKind::NotDate;
     if (!hasDateToken && hasTimeToken) return DateKind::Clock;
     return DateKind::Calendar;

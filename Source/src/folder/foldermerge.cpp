@@ -1,6 +1,7 @@
 #include "foldermerge.h"
 #include "foldercomparer.h"
 #include "folderwinfs.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -39,7 +40,7 @@ bool addFiles(const QString& root,
 {
     const QFileInfo rootInfo(root);
     if (!rootInfo.exists() || !rootInfo.isDir()) {
-        result->error = QString::fromUtf8("三方合并输入文件夹不存在或不可读：") + root;
+        result->error = i18n::tr("三方合并输入文件夹不存在或不可读：") + root;
         return false;
     }
     const QString cleanRoot = QDir::fromNativeSeparators(QDir::cleanPath(rootInfo.absoluteFilePath()));
@@ -60,7 +61,7 @@ bool addFiles(const QString& root,
         const PendingDir currentDir = pendingDirs.takeLast();
         if (!foldercompare::winfs::enumerateDirectory(currentDir.absPath, &rawChildren)) {
             if (currentDir.relPrefix.isEmpty()) {
-                result->error = QString::fromUtf8("三方合并输入文件夹无法读取（权限不足或被占用）：")
+                result->error = i18n::tr("三方合并输入文件夹无法读取（权限不足或被占用）：")
                     + currentDir.absPath;
                 return false;
             }
@@ -91,7 +92,7 @@ bool addFiles(const QString& root,
                 }
                 if (isLink) {
                     if (!options.skipSymlinks) {
-                        result->error = QString::fromUtf8("三方合并不支持符号链接或目录联接：") + path;
+                        result->error = i18n::tr("三方合并不支持符号链接或目录联接：") + path;
                         return false;
                     }
                     ++result->skippedSymlinks;
@@ -108,7 +109,7 @@ bool addFiles(const QString& root,
                     continue;
                 }
                 if (!options.skipSymlinks) {
-                    result->error = QString::fromUtf8("三方合并不支持符号链接或目录联接：") + path;
+                    result->error = i18n::tr("三方合并不支持符号链接或目录联接：") + path;
                     return false;
                 }
                 ++result->skippedSymlinks;
@@ -325,7 +326,7 @@ MergeResult analyzeFolders(const QString& leftRoot,
 {
     MergeResult result;
     if (options.blockSize <= 0) {
-        result.error = QString::fromUtf8("三方合并块大小必须大于 0。");
+        result.error = i18n::tr("三方合并块大小必须大于 0。");
         return result;
     }
     const foldercompare::FolderCompareOptions filterOpts = toFilterOptions(options);
@@ -385,7 +386,7 @@ MergeResult analyzeFolders(const QString& leftRoot,
             || isUnderUnreadable(key, rightUnreadable)) {
             entry.status = ReadError;
             entry.choice = Unresolved;
-            entry.detail = QString::fromUtf8("所属目录无权读取或被占用，已阻止误判为删除");
+            entry.detail = i18n::tr("所属目录无权读取或被占用，已阻止误判为删除");
             result.entries.append(entry);
             continue;
         }
@@ -465,7 +466,7 @@ MergeResult analyzeFolders(const QString& leftRoot,
                     e.relativePath = d.first;
                     e.status = ReadError;
                     e.choice = Unresolved;
-                    e.detail = QString::fromUtf8("目录无法读取（权限不足或被占用）");
+                    e.detail = i18n::tr("目录无法读取（权限不足或被占用）");
                 }
                 if (side == 0) e.leftPath = d.second;
                 else if (side == 1) e.basePath = d.second;
@@ -486,21 +487,21 @@ MergeResult analyzeFolders(const QString& leftRoot,
 QString statusName(MergeStatus status)
 {
     switch (status) {
-    case Equal: return QString::fromUtf8("三方相同");
-    case LeftChanged: return QString::fromUtf8("仅左侧变更");
-    case RightChanged: return QString::fromUtf8("仅右侧变更");
-    case BothChangedSame: return QString::fromUtf8("左右变更相同");
-    case Conflict: return QString::fromUtf8("左右均变更且冲突");
-    case LeftOnly: return QString::fromUtf8("仅左侧新增");
-    case RightOnly: return QString::fromUtf8("仅右侧新增");
-    case BothAddedSame: return QString::fromUtf8("左右新增相同");
-    case AddedConflict: return QString::fromUtf8("左右新增冲突");
-    case DeletedByBoth: return QString::fromUtf8("左右均删除");
-    case LeftDeleted: return QString::fromUtf8("仅左侧删除");
-    case RightDeleted: return QString::fromUtf8("仅右侧删除");
-    case DeleteConflict: return QString::fromUtf8("删除与修改冲突");
-    case ReadError: return QString::fromUtf8("读取错误");
-    case Merged: return QString::fromUtf8("已手动合并");
+    case Equal: return i18n::tr("三方相同");
+    case LeftChanged: return i18n::tr("仅左侧变更");
+    case RightChanged: return i18n::tr("仅右侧变更");
+    case BothChangedSame: return i18n::tr("左右变更相同");
+    case Conflict: return i18n::tr("左右均变更且冲突");
+    case LeftOnly: return i18n::tr("仅左侧新增");
+    case RightOnly: return i18n::tr("仅右侧新增");
+    case BothAddedSame: return i18n::tr("左右新增相同");
+    case AddedConflict: return i18n::tr("左右新增冲突");
+    case DeletedByBoth: return i18n::tr("左右均删除");
+    case LeftDeleted: return i18n::tr("仅左侧删除");
+    case RightDeleted: return i18n::tr("仅右侧删除");
+    case DeleteConflict: return i18n::tr("删除与修改冲突");
+    case ReadError: return i18n::tr("读取错误");
+    case Merged: return i18n::tr("已手动合并");
     }
     return QString();
 }
@@ -508,12 +509,12 @@ QString statusName(MergeStatus status)
 QString choiceName(MergeChoice choice)
 {
     switch (choice) {
-    case Unresolved: return QString::fromUtf8("未选择");
-    case UseLeft: return QString::fromUtf8("采用左侧");
-    case UseBase: return QString::fromUtf8("采用基准");
-    case UseRight: return QString::fromUtf8("采用右侧");
-    case Skip: return QString::fromUtf8("跳过");
-    case UseMerged: return QString::fromUtf8("已合并结果");
+    case Unresolved: return i18n::tr("未选择");
+    case UseLeft: return i18n::tr("采用左侧");
+    case UseBase: return i18n::tr("采用基准");
+    case UseRight: return i18n::tr("采用右侧");
+    case Skip: return i18n::tr("跳过");
+    case UseMerged: return i18n::tr("已合并结果");
     }
     return QString();
 }
@@ -550,7 +551,7 @@ MergeChoice recommendedChoice(MergeStatus status)
 bool setChoice(QVector<MergeEntry>* entries, int index, MergeChoice choice, QString* error)
 {
     if (!entries || index < 0 || index >= entries->size()) {
-        if (error) *error = QString::fromUtf8("三方合并选择项索引无效。");
+        if (error) *error = i18n::tr("三方合并选择项索引无效。");
         return false;
     }
     (*entries)[index].choice = choice;
@@ -565,7 +566,7 @@ MergePlan buildPlan(const QVector<MergeEntry>& entries,
     plan.totalCount = entries.size();
     plan.outputRoot = QDir::cleanPath(outputRoot);
     if (plan.outputRoot.isEmpty() || QDir::isRelativePath(plan.outputRoot)) {
-        if (error) *error = QString::fromUtf8("三方合并输出文件夹必须是绝对路径。");
+        if (error) *error = i18n::tr("三方合并输出文件夹必须是绝对路径。");
         return plan;
     }
     const QDir output(plan.outputRoot);

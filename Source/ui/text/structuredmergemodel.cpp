@@ -1,15 +1,12 @@
 #include "structuredmergemodel.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QBrush>
 #include <QColor>
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 bool matchesFilter(const semantic::MergeNode& node, int filterMode)
 {
@@ -165,12 +162,12 @@ QVariant StructuredMergeModel::headerData(int section, Qt::Orientation orientati
 {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return QVariant();
     switch (section) {
-    case 0: return zh("节点");
-    case 1: return zh("状态");
-    case 2: return zh("基准 (B)");
-    case 3: return zh("左侧 (L)");
-    case 4: return zh("右侧 (R)");
-    case 5: return zh("合并结果");
+    case 0: return i18n::tr("节点");
+    case 1: return i18n::tr("状态");
+    case 2: return i18n::tr("基准 (B)");
+    case 3: return i18n::tr("左侧 (L)");
+    case 4: return i18n::tr("右侧 (R)");
+    case 5: return i18n::tr("合并结果");
     default: return QVariant();
     }
 }
@@ -186,15 +183,15 @@ QVariant StructuredMergeModel::data(const QModelIndex& idx, int role) const
         switch (idx.column()) {
         case 0:
             if (n.isContainer && n.conflictCount > 0) {
-                return zh("%1  (%2 冲突)").arg(n.key).arg(n.conflictCount);
+                return i18n::tr("%1  (%2 冲突)").arg(n.key).arg(n.conflictCount);
             }
             if (n.isContainer && n.autoMergedCount > 0) {
-                return zh("%1  (%2 变更)").arg(n.key).arg(n.autoMergedCount);
+                return i18n::tr("%1  (%2 变更)").arg(n.key).arg(n.autoMergedCount);
             }
             return n.key;
         case 1:
             return n.status == semantic::MergeNodeStatus::Resolved
-                ? zh("已解·%1").arg(semantic::mergeChoiceLabel(n.choice))
+                ? i18n::tr("已解·%1").arg(semantic::mergeChoiceLabel(n.choice))
                 : semantic::mergeNodeStatusLabel(n.status);
         case 2: return n.baseSummary;
         case 3: return n.leftSummary;

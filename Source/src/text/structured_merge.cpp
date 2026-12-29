@@ -1,4 +1,5 @@
 #include "structured_merge_internal.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -144,7 +145,7 @@ MergeNode mergeXmlAttrThreeWay(const QString& attrName,
     mn.isXmlAttr = true;
     mn.key = QLatin1Char('@') + attrName;
     mn.path = (parentPath == QLatin1String("/") ? QString() : parentPath) + QStringLiteral("/@") + attrName;
-    mn.displayType = zh("属性");
+    mn.displayType = i18n::tr("属性");
     mn.hasBase = hasBaseDoc && (bVal != nullptr);
     mn.hasLeft = (lVal != nullptr);
     mn.hasRight = (rVal != nullptr);
@@ -161,7 +162,7 @@ MergeNode mergeXmlAttrThreeWay(const QString& attrName,
         mn.choice = MergeChoice::Auto;
         mn.isDeletedInOutput = (lVal == nullptr);
         if (lVal) { mn.mergedAttrVal = *lVal; mn.mergedSummary = *lVal; }
-        else { mn.mergedSummary = zh("（已删除）"); }
+        else { mn.mergedSummary = i18n::tr("（已删除）"); }
         mn.ownChange = (mn.status != MergeNodeStatus::Unchanged);
         return mn;
     }
@@ -170,7 +171,7 @@ MergeNode mergeXmlAttrThreeWay(const QString& attrName,
         mn.choice = MergeChoice::Right;
         mn.isDeletedInOutput = (rVal == nullptr);
         if (rVal) { mn.mergedAttrVal = *rVal; mn.mergedSummary = *rVal; }
-        else { mn.mergedSummary = zh("（已删除）"); }
+        else { mn.mergedSummary = i18n::tr("（已删除）"); }
         mn.ownChange = true;
         return mn;
     }
@@ -179,7 +180,7 @@ MergeNode mergeXmlAttrThreeWay(const QString& attrName,
         mn.choice = MergeChoice::Left;
         mn.isDeletedInOutput = (lVal == nullptr);
         if (lVal) { mn.mergedAttrVal = *lVal; mn.mergedSummary = *lVal; }
-        else { mn.mergedSummary = zh("（已删除）"); }
+        else { mn.mergedSummary = i18n::tr("（已删除）"); }
         mn.ownChange = true;
         return mn;
     }
@@ -188,11 +189,11 @@ MergeNode mergeXmlAttrThreeWay(const QString& attrName,
     mn.choice = MergeChoice::Left;
     mn.isDeletedInOutput = (lVal == nullptr);
     if (lVal) { mn.mergedAttrVal = *lVal; mn.mergedSummary = *lVal; }
-    else { mn.mergedSummary = zh("（已删除）"); }
+    else { mn.mergedSummary = i18n::tr("（已删除）"); }
     mn.ownChange = true;
-    if (!lVal || !rVal) mn.conflictReason = zh("一侧删除了该属性，另一侧修改了该属性");
-    else if (!bVal) mn.conflictReason = zh("左右双方新增同名属性但值不同");
-    else mn.conflictReason = zh("左右双方均修改了该属性的值");
+    if (!lVal || !rVal) mn.conflictReason = i18n::tr("一侧删除了该属性，另一侧修改了该属性");
+    else if (!bVal) mn.conflictReason = i18n::tr("左右双方新增同名属性但值不同");
+    else mn.conflictReason = i18n::tr("左右双方均修改了该属性的值");
     return mn;
 }
 
@@ -209,7 +210,7 @@ MergeNode mergeObjectThreeWay(const Node* base,
     out.path = path;
     out.isContainer = true;
     out.containerKind = Node::Object;
-    out.displayType = zh("对象");
+    out.displayType = i18n::tr("对象");
     out.hasBase = (base != nullptr);
     out.hasLeft = (left != nullptr);
     out.hasRight = (right != nullptr);
@@ -265,7 +266,7 @@ MergeNode mergeXmlElementThreeWay(const Node* base,
     out.isContainer = true;
     out.containerKind = Node::XmlElement;
     out.xmlTag = tag;
-    out.displayType = zh("元素");
+    out.displayType = i18n::tr("元素");
     out.hasBase = (base != nullptr);
     out.hasLeft = (left != nullptr);
     out.hasRight = (right != nullptr);
@@ -429,7 +430,7 @@ MergeNode makeSingleSideLeaf(const Node* base,
     if (right) { mn.rightNode = *right; mn.rightSummary = formatNodeSummary(*right); }
 
     const Node* sample = left ? left : (right ? right : base);
-    mn.displayType = sample ? nodeTypeLabel(*sample) : zh("空值");
+    mn.displayType = sample ? nodeTypeLabel(*sample) : i18n::tr("空值");
 
     auto eqPtr = [&](const Node* a, const Node* b) -> bool {
         if (!a && !b) return true;
@@ -446,7 +447,7 @@ MergeNode makeSingleSideLeaf(const Node* base,
         mn.choice = MergeChoice::Auto;
         mn.isDeletedInOutput = (left == nullptr);
         if (left) { mn.mergedNode = *left; mn.mergedSummary = mn.leftSummary; }
-        else { mn.mergedSummary = zh("（已删除）"); }
+        else { mn.mergedSummary = i18n::tr("（已删除）"); }
         mn.ownChange = (mn.status != MergeNodeStatus::Unchanged);
         return mn;
     }
@@ -455,7 +456,7 @@ MergeNode makeSingleSideLeaf(const Node* base,
         mn.choice = MergeChoice::Right;
         mn.isDeletedInOutput = (right == nullptr);
         if (right) { mn.mergedNode = *right; mn.mergedSummary = mn.rightSummary; }
-        else { mn.mergedSummary = zh("（已删除）"); }
+        else { mn.mergedSummary = i18n::tr("（已删除）"); }
         mn.ownChange = true;
         return mn;
     }
@@ -464,7 +465,7 @@ MergeNode makeSingleSideLeaf(const Node* base,
         mn.choice = MergeChoice::Left;
         mn.isDeletedInOutput = (left == nullptr);
         if (left) { mn.mergedNode = *left; mn.mergedSummary = mn.leftSummary; }
-        else { mn.mergedSummary = zh("（已删除）"); }
+        else { mn.mergedSummary = i18n::tr("（已删除）"); }
         mn.ownChange = true;
         return mn;
     }
@@ -492,17 +493,17 @@ MergeNode makeSingleSideLeaf(const Node* base,
     mn.choice = MergeChoice::Left;
     mn.isDeletedInOutput = (left == nullptr);
     if (left) { mn.mergedNode = *left; mn.mergedSummary = mn.leftSummary; }
-    else { mn.mergedSummary = zh("（已删除）"); }
+    else { mn.mergedSummary = i18n::tr("（已删除）"); }
     mn.ownChange = true;
     if (!left || !right) {
-        mn.conflictReason = zh("一侧删除了该节点，另一侧进行了修改");
+        mn.conflictReason = i18n::tr("一侧删除了该节点，另一侧进行了修改");
     } else if (!base && hasBaseDoc) {
-        mn.conflictReason = zh("左右双方新增了同名节点但内容不同");
+        mn.conflictReason = i18n::tr("左右双方新增了同名节点但内容不同");
     } else if (left->kind != right->kind) {
-        mn.conflictReason = zh("左右双方将该节点修改为不同类型（%1 与 %2）")
+        mn.conflictReason = i18n::tr("左右双方将该节点修改为不同类型（%1 与 %2）")
                                 .arg(nodeTypeLabel(*left), nodeTypeLabel(*right));
     } else {
-        mn.conflictReason = zh("左右双方均修改了该节点的值");
+        mn.conflictReason = i18n::tr("左右双方均修改了该节点的值");
     }
     return mn;
 }
@@ -654,7 +655,7 @@ StructuredMergeResult mergeDocumentsThreeWay(const QString& baseText,
 
     if (res.format == textcompare::StructuredFormat::None
         || res.format == textcompare::StructuredFormat::Auto) {
-        res.error = merge_detail::zh("未指定有效的结构化格式（支持 JSON / YAML / TOML / XML / INI）。");
+        res.error = i18n::tr("未指定有效的结构化格式（支持 JSON / YAML / TOML / XML / INI）。");
         return res;
     }
 
@@ -664,15 +665,15 @@ StructuredMergeResult mergeDocumentsThreeWay(const QString& baseText,
     }
 
     if (res.hasBase && !parseDocument(baseText, res.format, &res.baseDoc)) {
-        res.error = merge_detail::zh("基准文档结构化解析失败：") + res.baseDoc.error;
+        res.error = i18n::tr("基准文档结构化解析失败：") + res.baseDoc.error;
         return res;
     }
     if (!parseDocument(leftText, res.format, &res.leftDoc)) {
-        res.error = merge_detail::zh("左侧文档结构化解析失败：") + res.leftDoc.error;
+        res.error = i18n::tr("左侧文档结构化解析失败：") + res.leftDoc.error;
         return res;
     }
     if (!parseDocument(rightText, res.format, &res.rightDoc)) {
-        res.error = merge_detail::zh("右侧文档结构化解析失败：") + res.rightDoc.error;
+        res.error = i18n::tr("右侧文档结构化解析失败：") + res.rightDoc.error;
         return res;
     }
 
@@ -705,7 +706,7 @@ StructuredMergeResult mergeDocumentsThreeWay(const QString& baseText,
 
     const bool isXml = (res.format == textcompare::StructuredFormat::Xml);
     const QString rootPath = isXml ? QStringLiteral("/") : QStringLiteral("$");
-    const QString rootKey = multiYaml ? merge_detail::zh("YAML 文档流") : rootPath;
+    const QString rootKey = multiYaml ? i18n::tr("YAML 文档流") : rootPath;
 
     res.root = merge_detail::mergeNodeThreeWay(
         bPtr, lPtr, rPtr, rootKey, rootPath, effOpts, res.hasBase, multiYaml);
@@ -743,7 +744,7 @@ StructuredMergeResult mergeFilesThreeWay(const QString& basePath,
         }
     }
     if (eff == textcompare::StructuredFormat::None) {
-        res.error = merge_detail::zh("未识别为支持的 JSON / YAML / TOML / XML / INI 结构化文件。");
+        res.error = i18n::tr("未识别为支持的 JSON / YAML / TOML / XML / INI 结构化文件。");
         return res;
     }
 
@@ -757,27 +758,27 @@ StructuredMergeResult mergeFilesThreeWay(const QString& basePath,
         QFile f(path);
         const QFileInfo fi(path);
         if (!fi.exists() || !fi.isFile()) {
-            if (err) *err = merge_detail::zh("文件不存在：") + path;
+            if (err) *err = i18n::tr("文件不存在：") + path;
             return false;
         }
         if (fi.size() > static_cast<qint64>(kMaxSemanticInputChars)) {
-            if (err) *err = merge_detail::zh("文件超过 16 MiB 结构化合并上限：") + path;
+            if (err) *err = i18n::tr("文件超过 16 MiB 结构化合并上限：") + path;
             return false;
         }
         if (!f.open(QIODevice::ReadOnly)) {
-            if (err) *err = merge_detail::zh("无法读取文件：") + path;
+            if (err) *err = i18n::tr("无法读取文件：") + path;
             return false;
         }
         const QByteArray raw = f.read(kMaxSemanticInputChars + 1);
         if (raw.size() > kMaxSemanticInputChars) {
-            if (err) *err = merge_detail::zh("文件超过 16 MiB 结构化合并上限：") + path;
+            if (err) *err = i18n::tr("文件超过 16 MiB 结构化合并上限：") + path;
             return false;
         }
         QString decoded;
         FileMeta meta;
         QString decErr;
         if (!textcodec::decodeBytes(raw, &decoded, &meta.encoding, &meta.hasBom, &decErr)) {
-            if (err) *err = decErr.isEmpty() ? (merge_detail::zh("解码文件失败：") + path) : decErr;
+            if (err) *err = decErr.isEmpty() ? (i18n::tr("解码文件失败：") + path) : decErr;
             return false;
         }
         meta.lineEnding = textcodec::detectLineEnding(decoded);

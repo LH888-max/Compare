@@ -1,6 +1,7 @@
 #include "filecomparer.h"
 #include "filecomparer_internal.h"
 #include "winhandle.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -381,23 +382,23 @@ CompareResult compareFiles(const std::string& pathA,
     CompareResult result;
 
     if (pathA.empty()) {
-        result.error = "左侧文件路径为空。";
+        result.error = i18n::trStd("左侧文件路径为空。");
         return result;
     }
     if (pathB.empty()) {
-        result.error = "右侧文件路径为空。";
+        result.error = i18n::trStd("右侧文件路径为空。");
         return result;
     }
 
     FileHandle fileA(openInputFile(pathA));
     if (!fileA.isOpen()) {
-        result.error = "无法打开左侧文件。";
+        result.error = i18n::trStd("无法打开左侧文件。");
         return result;
     }
 
     FileHandle fileB(openInputFile(pathB));
     if (!fileB.isOpen()) {
-        result.error = "无法打开右侧文件。";
+        result.error = i18n::trStd("无法打开右侧文件。");
         return result;
     }
 
@@ -405,11 +406,11 @@ CompareResult compareFiles(const std::string& pathA,
     result.sizeB = getFileSize(fileB.get());
 
     if (options.startOffsetA > result.sizeA) {
-        result.error = "左侧起始偏移超出文件大小。";
+        result.error = i18n::trStd("左侧起始偏移超出文件大小。");
         return result;
     }
     if (options.startOffsetB > result.sizeB) {
-        result.error = "右侧起始偏移超出文件大小。";
+        result.error = i18n::trStd("右侧起始偏移超出文件大小。");
         return result;
     }
 
@@ -425,7 +426,7 @@ CompareResult compareFiles(const std::string& pathA,
             || addOverflows(options.startOffsetB, options.compareLength, &endB)
             || endA > result.sizeA
             || endB > result.sizeB) {
-            result.error = "比较范围超出文件大小。";
+            result.error = i18n::trStd("比较范围超出文件大小。");
             return result;
         }
         result.totalBytes = options.compareLength;
@@ -534,7 +535,7 @@ CompareResult compareFiles(const std::string& pathA,
     while (positionA < endA && positionB < endB) {
         if (shouldCancel && shouldCancel()) {
             result.canceled = true;
-            result.error = "比较已取消。";
+            result.error = i18n::trStd("比较已取消。");
             publishProgress(true);
             return result;
         }
@@ -554,7 +555,7 @@ CompareResult compareFiles(const std::string& pathA,
                 (std::min)(static_cast<std::uint64_t>(bufferSize), progressInterval));
             if (!readAt(fileA.get(), positionA, endA, static_cast<std::size_t>(scanChunk), &bufferA)
                 || !readAt(fileB.get(), positionB, endB, static_cast<std::size_t>(scanChunk), &bufferB)) {
-                result.error = "读取输入文件时发生错误";
+                result.error = i18n::trStd("读取输入文件时发生错误");
                 return result;
             }
             const std::size_t got = (std::min)(bufferA.size(), bufferB.size());
@@ -585,7 +586,7 @@ CompareResult compareFiles(const std::string& pathA,
             const std::size_t wantA = static_cast<std::size_t>(
                 (std::min)(endA - positionA, chunkLimit));
             if (!readAt(fileA.get(), positionA, endA, wantA, &bufferA)) {
-                result.error = "读取输入文件时发生错误";
+                result.error = i18n::trStd("读取输入文件时发生错误");
                 return result;
             }
             bufPosA = positionA;
@@ -596,7 +597,7 @@ CompareResult compareFiles(const std::string& pathA,
             const std::size_t wantB = static_cast<std::size_t>(
                 (std::min)(endB - positionB, chunkLimit));
             if (!readAt(fileB.get(), positionB, endB, wantB, &bufferB)) {
-                result.error = "读取输入文件时发生错误";
+                result.error = i18n::trStd("读取输入文件时发生错误");
                 return result;
             }
             bufPosB = positionB;
@@ -690,7 +691,7 @@ CompareResult compareFiles(const std::string& pathA,
                 continue;
             }
             if (alignmentReadError) {
-                result.error = "读取对齐窗口时发生错误";
+                result.error = i18n::trStd("读取对齐窗口时发生错误");
                 return result;
             }
             alignmentReady = false;

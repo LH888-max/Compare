@@ -13,6 +13,7 @@
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -52,11 +53,6 @@
 
 #include <algorithm>
 
-namespace {
-
-inline QString text(const char* value) { return QString::fromUtf8(value); }
-
-} // namespace
 
 void TextMergePage::startMerge()
 {
@@ -66,7 +62,7 @@ void TextMergePage::startMerge()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        statusLabel_->setText(text("请至少选择左侧和右侧文本文件（基准留空将按两方合并）。"));
+        statusLabel_->setText(i18n::tr("请至少选择左侧和右侧文本文件（基准留空将按两方合并）。"));
         return;
     }
     textmerge::TextMergeOptions options;
@@ -79,13 +75,13 @@ void TextMergePage::startMerge()
     if (hasUnsavedChanges()) {
         int choice = QMessageBox::Cancel;
         TextMergeStateController::confirmUnsavedMerge(
-            this, text("合并结果尚未保存"), text("重新合并会替换当前编辑结果。是否先保存？"), &choice);
+            this, i18n::tr("合并结果尚未保存"), i18n::tr("重新合并会替换当前编辑结果。是否先保存？"), &choice);
         if (choice != QMessageBox::Discard && (choice != QMessageBox::Save || !saveResult())) return;
     }
-    workflowux::setRetryState(mergeButton_, text("开始合并"), false);
+    workflowux::setRetryState(mergeButton_, i18n::tr("开始合并"), false);
     auto resultBox = std::make_shared<textmerge::TextMergeResult>();
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在读取并合并…"));
+    statusLabel_->setText(i18n::tr("正在读取并合并…"));
     taskHost_->start(
         [basePath, leftPath, rightPath, options, resultBox](
             const std::atomic_bool& canceled,
@@ -95,7 +91,7 @@ void TextMergePage::startMerge()
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->ok;
             out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成三方文本合并。") : resultBox->error;
+            out.error = resultBox->error.isEmpty() ? i18n::tr("无法完成三方文本合并。") : resultBox->error;
             return out;
         },
         [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
@@ -123,7 +119,7 @@ void TextMergePage::cancelMerge()
     taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
-    statusLabel_->setText(text("正在取消三方合并..."));
+    statusLabel_->setText(i18n::tr("正在取消三方合并..."));
 }
 
 void TextMergePage::mergeCompleted(bool clean,
@@ -163,11 +159,11 @@ void TextMergePage::mergeCompleted(bool clean,
         return;
     }
     statusLabel_->setText(clean
-        ? text("自动合并完成，没有冲突；可自由编辑、点击左侧来源条切换采纳并保存结果。")
+        ? i18n::tr("自动合并完成，没有冲突；可自由编辑、点击左侧来源条切换采纳并保存结果。")
         : (structuredCandidate
-            ? text("合并完成，存在 %1 个冲突；支持节点级合并——可点击“结构化树”按语义自动消解键序/数组冲突。")
+            ? i18n::tr("合并完成，存在 %1 个冲突；支持节点级合并——可点击“结构化树”按语义自动消解键序/数组冲突。")
                   .arg(state_->activeConflictIndices().size())
-            : text("合并完成，存在 %1 个冲突；可导航采用基准/左/右/先左后右/先右后左，或点击来源条切换（支持 Ctrl+Z 撤销）。")
+            : i18n::tr("合并完成，存在 %1 个冲突；可导航采用基准/左/右/先左后右/先右后左，或点击来源条切换（支持 Ctrl+Z 撤销）。")
                   .arg(state_->activeConflictIndices().size())));
 }
 
@@ -190,7 +186,7 @@ bool TextMergePage::adoptSelectionFrom(bool rightSide)
         : srcCursor.block().text();
     if (!srcCursor.hasSelection() && !snippet.isEmpty()) snippet.append(QLatin1Char('\n'));
     if (snippet.isEmpty()) {
-        statusLabel_->setText(text("请先在左侧或右侧预览中选中内容或将光标置于目标行。"));
+        statusLabel_->setText(i18n::tr("请先在左侧或右侧预览中选中内容或将光标置于目标行。"));
         return false;
     }
     const MergeApplyResult res = state_->adoptSnippet(outputEdit_->document(), outputEdit_->textCursor(), snippet, rightSide);
@@ -206,13 +202,13 @@ bool TextMergePage::adoptSelectionFrom(bool rightSide)
     return true;
 }
 
-void TextMergePage::mergeCanceled() { statusLabel_->setText(text("合并已取消。")); }
+void TextMergePage::mergeCanceled() { statusLabel_->setText(i18n::tr("合并已取消。")); }
 
 void TextMergePage::mergeFailed(const QString& error)
 {
     statusLabel_->setText(error);
-    workflowux::setRetryState(mergeButton_, text("开始合并"), true);
-    QMessageBox::critical(this, text("合并失败"), error);
+    workflowux::setRetryState(mergeButton_, i18n::tr("开始合并"), true);
+    QMessageBox::critical(this, i18n::tr("合并失败"), error);
 }
 
 void TextMergePage::jumpToConflict(int row, int)
@@ -310,17 +306,17 @@ void TextMergePage::selectDifference(int diffOrderIndex)
     visual_->scrollSourcesToSection(ts.data);
     if (mergeOverview_) mergeOverview_->setSelectedIndex(diffOrderIndex);
     updateConflictControls();
-    QString kindLabel = text("差异");
+    QString kindLabel = i18n::tr("差异");
     switch (ts.data.source) {
-    case textmerge::SectionSource::Left: kindLabel = text("左侧自动采纳"); break;
-    case textmerge::SectionSource::Right: kindLabel = text("右侧自动采纳"); break;
-    case textmerge::SectionSource::BothSame: kindLabel = text("两侧一致修改"); break;
-    case textmerge::SectionSource::AutoMerged: kindLabel = text("自动行内合并"); break;
-    case textmerge::SectionSource::Conflict: kindLabel = text("已解决冲突区"); break;
+    case textmerge::SectionSource::Left: kindLabel = i18n::tr("左侧自动采纳"); break;
+    case textmerge::SectionSource::Right: kindLabel = i18n::tr("右侧自动采纳"); break;
+    case textmerge::SectionSource::BothSame: kindLabel = i18n::tr("两侧一致修改"); break;
+    case textmerge::SectionSource::AutoMerged: kindLabel = i18n::tr("自动行内合并"); break;
+    case textmerge::SectionSource::Conflict: kindLabel = i18n::tr("已解决冲突区"); break;
     default: break;
     }
     const int lineNum = outputEdit_->document()->findBlock(startPos).blockNumber() + 1;
-    statusLabel_->setText(text("差异 %1 / %2：%3（输出第 %4 行）")
+    statusLabel_->setText(i18n::tr("差异 %1 / %2：%3（输出第 %4 行）")
                               .arg(diffOrderIndex + 1).arg(diffs.size()).arg(kindLabel).arg(lineNum));
     outputEdit_->setFocus();
 }
@@ -372,15 +368,15 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
         syncToggles(false);
-        statusLabel_->setText(text("请先选择左侧和右侧结构化配置文件后再进入结构化树合并视图。"));
+        statusLabel_->setText(i18n::tr("请先选择左侧和右侧结构化配置文件后再进入结构化树合并视图。"));
         return false;
     }
 
     if (outputEdit_ && outputEdit_->document()->isModified() && !isStructuredTreeMode()) {
         const auto ans = QMessageBox::question(
             this,
-            text("切换至结构化树合并"),
-            text("当前纯文本合并输出有未保存的手工修改。进入结构化树合并将按源文件重新生成语义树并覆盖纯文本输出，是否继续？"),
+            i18n::tr("切换至结构化树合并"),
+            i18n::tr("当前纯文本合并输出有未保存的手工修改。进入结构化树合并将按源文件重新生成语义树并覆盖纯文本输出，是否继续？"),
             QMessageBox::Yes | QMessageBox::Cancel,
             QMessageBox::Cancel);
         if (ans != QMessageBox::Yes) {
@@ -404,9 +400,9 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
         rebuildConflictTable();
         const int autoCnt = res.autoLeftCount + res.autoRightCount + res.autoBothSameCount;
         statusLabel_->setText(res.conflictCount == 0
-            ? text("树级三方结构化语义合并完成：自动合并 %1 处，0 处冲突；可直接保存。")
+            ? i18n::tr("树级三方结构化语义合并完成：自动合并 %1 处，0 处冲突；可直接保存。")
                   .arg(autoCnt)
-            : text("树级三方结构化语义合并：自动合并 %1 处，剩余 %2 处真实语义冲突（可逐节点采纳并保存）。")
+            : i18n::tr("树级三方结构化语义合并：自动合并 %1 处，剩余 %2 处真实语义冲突（可逐节点采纳并保存）。")
                   .arg(autoCnt).arg(res.conflictCount));
     }
     updateStructuredTreeAvailability();
@@ -452,10 +448,10 @@ void TextMergePage::updateConflictControls()
     if (nextDiffButton_) nextDiffButton_->setEnabled(!busy() && diffCount > 0);
     if (diffPositionLabel_) {
         diffPositionLabel_->setText(diffCount == 0
-            ? text("差异 0 / 0")
+            ? i18n::tr("差异 0 / 0")
             : (currentDiffIndex_ >= 0
-                   ? text("差异 %1 / %2").arg(currentDiffIndex_ + 1).arg(diffCount)
-                   : text("差异 %1 处").arg(diffCount)));
+                   ? i18n::tr("差异 %1 / %2").arg(currentDiffIndex_ + 1).arg(diffCount)
+                   : i18n::tr("差异 %1 处").arg(diffCount)));
     }
     previousConflictButton_->setEnabled(enabled && count > 1);
     nextConflictButton_->setEnabled(enabled && count > 1);
@@ -468,10 +464,10 @@ void TextMergePage::updateConflictControls()
     adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->document()->isEmpty());
     conflictActionsWidget_->setVisible(count > 0);
     conflictPositionLabel_->setText(count == 0
-        ? text("冲突 0 / 0")
-        : text("冲突 %1 / %2").arg(qBound(1, state_->currentConflict() + 1, count)).arg(count));
+        ? i18n::tr("冲突 0 / 0")
+        : i18n::tr("冲突 %1 / %2").arg(qBound(1, state_->currentConflict() + 1, count)).arg(count));
     conflictPositionLabel_->setToolTip(
-        text("待解冲突 %1 / 共 %2").arg(count).arg(qMax(count, state_->conflicts().size())));
+        i18n::tr("待解冲突 %1 / 共 %2").arg(count).arg(qMax(count, state_->conflicts().size())));
     visual_->updateMergeSummaryLabel(*state_);
     visual_->updateMergeOverview(*state_);
 }
@@ -619,7 +615,7 @@ void TextMergePage::loadSourcePreview(const QString& path, MergeCodeEdit* previe
             previewHosts_[slot]->requestCancel();
         }
         visual_->setSourceSyntaxPath(slot, QString(), 0);
-        preview->setPlainText(text("无法读取预览"));
+        preview->setPlainText(i18n::tr("无法读取预览"));
         return;
     }
     constexpr qint64 kAsyncPreviewThresholdBytes = 64ll * 1024ll;
@@ -632,7 +628,7 @@ void TextMergePage::loadSourcePreview(const QString& path, MergeCodeEdit* previe
         preview->setPlainText(TextMergeStateController::decodeSourcePreviewFile(path, &ok));
         return;
     }
-    preview->setPlainText(text("正在后台加载预览…"));
+    preview->setPlainText(i18n::tr("正在后台加载预览…"));
     if (previewHosts_[slot]->isRunning()) {
         pendingPreviewPaths_[slot] = path;
         previewHosts_[slot]->requestCancel();

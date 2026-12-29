@@ -3,16 +3,13 @@
 #include "iworkflowpage.h"
 #include "splitsessionview.h"
 #include "windowsessioncontroller.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QStackedWidget>
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* workflowContract(QWidget* page)
 {
@@ -90,5 +87,5 @@ void CompareWindow::printActivePage(bool exportPdf)
         exportPdf ? wf->promptWorkflowExportPdf() : wf->printWorkflowPreview();
         return;
     }
-    showStatus(text("当前视图暂不支持直接打印或导出 PDF，可使用页面内的报告导出功能。"), 6000);
+    showStatus(i18n::tr("当前视图暂不支持直接打印或导出 PDF，可使用页面内的报告导出功能。"), 6000);
 }

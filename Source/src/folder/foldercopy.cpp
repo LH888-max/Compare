@@ -2,6 +2,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "folderwinfs.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -11,10 +12,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool samePath(const QString& sourcePath, const QString& destinationPath)
 {
@@ -55,11 +52,11 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
 {
     CopyResult result;
     if (operations.isEmpty()) {
-        result.error = text("没有可复制的文件。");
+        result.error = i18n::tr("没有可复制的文件。");
         return result;
     }
     if (blockSize <= 0) {
-        result.error = text("复制块大小必须大于 0。");
+        result.error = i18n::tr("复制块大小必须大于 0。");
         return result;
     }
 
@@ -70,12 +67,12 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
         const CopyOperation& operation = operations.at(i);
         const QFileInfo sourceInfo(operation.sourcePath);
         if (!sourceInfo.exists() || !sourceInfo.isFile() || sourceInfo.size() < 0) {
-            result.error = text("复制源文件不存在或无法读取：") + operation.sourcePath;
+            result.error = i18n::tr("复制源文件不存在或无法读取：") + operation.sourcePath;
             return result;
         }
         if (operation.destinationPath.trimmed().isEmpty()
             || samePath(operation.sourcePath, operation.destinationPath)) {
-            result.error = text("复制目标无效或与源文件相同：") + operation.destinationPath;
+            result.error = i18n::tr("复制目标无效或与源文件相同：") + operation.destinationPath;
             return result;
         }
         sourceSizes.append(sourceInfo.size());
@@ -94,13 +91,13 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
             : operation.relativePath;
         const QFileInfo destinationInfo(operation.destinationPath);
         if (!QDir().mkpath(destinationInfo.absolutePath())) {
-            result.error = text("无法创建目标目录：") + destinationInfo.absolutePath();
+            result.error = i18n::tr("无法创建目标目录：") + destinationInfo.absolutePath();
             return result;
         }
 
         QFile source(operation.sourcePath);
         if (!source.open(QIODevice::ReadOnly)) {
-            result.error = text("无法打开复制源文件：") + operation.sourcePath;
+            result.error = i18n::tr("无法打开复制源文件：") + operation.sourcePath;
             return result;
         }
         const auto streamCopyTo = [&](QIODevice& destination, QString* copyErr) -> bool {
@@ -113,7 +110,7 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
                 const qint64 want = qMin(remaining, blockSize);
                 const QByteArray data = source.read(want);
                 if (data.size() != want || destination.write(data) != data.size()) {
-                    if (copyErr) *copyErr = text("复制期间读取或写入失败：") + operation.relativePath;
+                    if (copyErr) *copyErr = i18n::tr("复制期间读取或写入失败：") + operation.relativePath;
                     return false;
                 }
                 remaining -= want;
@@ -121,7 +118,7 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
                 if (onProgress) onProgress(result.progress);
             }
             if (QFileInfo(operation.sourcePath).size() != sourceSizes.at(i)) {
-                if (copyErr) *copyErr = text("复制期间源文件大小发生变化：") + operation.sourcePath;
+                if (copyErr) *copyErr = i18n::tr("复制期间源文件大小发生变化：") + operation.sourcePath;
                 return false;
             }
             if (beforeCommit && !beforeCommit(copyErr)) return false;
@@ -131,14 +128,14 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
         if (operation.createOnly) {
             QTemporaryFile addition(destinationInfo.dir().filePath(QStringLiteral(".compare-XXXXXX")));
             if (!addition.open()) {
-                result.error = text("无法打开复制目标文件：") + operation.destinationPath;
+                result.error = i18n::tr("无法打开复制目标文件：") + operation.destinationPath;
                 return result;
             }
             if (!streamCopyTo(addition, &result.error)) {
                 return result;
             }
             if (!addition.flush() || !addition.rename(operation.destinationPath)) {
-                result.error = text("无法新建目标文件，请重新预览：") + operation.destinationPath;
+                result.error = i18n::tr("无法新建目标文件，请重新预览：") + operation.destinationPath;
                 return result;
             }
             addition.setAutoRemove(false);
@@ -147,7 +144,7 @@ CopyResult copyFilesAtomically(const QVector<CopyOperation>& operations,
             if (!atomicwriter::writeStream(operation.destinationPath, streamCopyTo, nullptr, &writeErr)) {
                 if (!result.canceled) {
                     result.error = writeErr.isEmpty()
-                        ? (text("无法替换目标文件：") + operation.destinationPath)
+                        ? (i18n::tr("无法替换目标文件：") + operation.destinationPath)
                         : writeErr;
                 }
                 return result;

@@ -11,6 +11,7 @@
 #include "windowmenuactionbinder.h"
 #include "workflowfactory.h"
 #include "workflowid.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QDir>
@@ -24,10 +25,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* workflowContract(QWidget* page)
 {
@@ -52,7 +49,7 @@ bool WindowSessionController::openStartup()
     if (page == QLatin1String("binary")) {
         cb_.openSession(QStringLiteral("binary"));
         if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
-            wf->setDropStatus(text("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可点击左上角“主页”。"));
+            wf->setDropStatus(i18n::tr("已打开新的二进制比较页，请选择左右文件后按 F5 开始比较；需要会话主页可点击左上角“主页”。"));
         }
         const int idx = store_->activeSessionIndex();
         return idx >= 0 && store_->at(idx).workflowId == QLatin1String("binary");
@@ -71,14 +68,14 @@ bool WindowSessionController::saveCurrentSessionFile(const QString& path,
                                                      QString* error)
 {
     if (!store_->saveCurrentSessionFile(path, saveAsCopy, error)) return false;
-    cb_.showStatus(text("会话已保存：") + path, 10000);
+    cb_.showStatus(i18n::tr("会话已保存：") + path, 10000);
     return true;
 }
 
 bool WindowSessionController::exportCurrentSessionScript(const QString& path, QString* error)
 {
     if (!store_->exportCurrentSessionScript(path, error)) return false;
-    cb_.showStatus(text("自动化脚本已导出：") + path, 10000);
+    cb_.showStatus(i18n::tr("自动化脚本已导出：") + path, 10000);
     return true;
 }
 
@@ -88,7 +85,7 @@ bool WindowSessionController::loadSessionFile(const QString& path, QString* erro
     if (!store_->loadSessionEntry(path, &entry, error)) return false;
     QWidget* page = cb_.createWorkflowPage(entry.workflowId);
     if (!page) {
-        if (error) *error = text("无法创建会话页面：") + entry.workflowId;
+        if (error) *error = i18n::tr("无法创建会话页面：") + entry.workflowId;
         return false;
     }
     if (!TabSessionStore::applyWorkflowState(entry.workflowId, page, entry.state, error)) {
@@ -99,7 +96,7 @@ bool WindowSessionController::loadSessionFile(const QString& path, QString* erro
     cb_.addSession(entry.sessionId, entry.workflowId, entry.title, page, entry.state,
                    true, entry.locked, QDir::toNativeSeparators(path));
     store_->rememberSession(path);
-    cb_.showStatus(text("已载入保存的会话：") + path, 10000);
+    cb_.showStatus(i18n::tr("已载入保存的会话：") + path, 10000);
     return true;
 }
 
@@ -117,7 +114,7 @@ bool WindowSessionController::applyWorkspace(const bincompare::CompareWorkspace&
     for (const auto& entry : workspace.entries) {
         QWidget* page = cb_.createWorkflowPage(entry.workflowId);
         if (!page) {
-            if (error) *error = text("无法创建工作区页面：") + entry.workflowId;
+            if (error) *error = i18n::tr("无法创建工作区页面：") + entry.workflowId;
             for (const auto& s : staged) cb_.destroyDetachedPage(s.page);
             return false;
         }
@@ -153,7 +150,7 @@ bool WindowSessionController::applyWorkspace(const bincompare::CompareWorkspace&
     if (workspace.activeSessionId == QLatin1String("workbench")) {
         cb_.showWorkbench();
     } else if (!cb_.activateSession(store_->sessionIndex(workspace.activeSessionId))) {
-        if (error) *error = text("无法激活工作区会话：") + workspace.activeSessionId;
+        if (error) *error = i18n::tr("无法激活工作区会话：") + workspace.activeSessionId;
         return false;
     }
     return true;
@@ -169,9 +166,9 @@ bool WindowSessionController::loadWorkspaceFile(const QString& path, QString* er
     store_->dirtySummary(&dirtyCount, nullptr, &hasBinaryEdits);
     if ((dirtyCount > 0 || hasBinaryEdits)
         && QMessageBox::question(
-               owner_, text("载入工作区"),
-               text("载入会关闭当前 %1 个未保存会话（参数或文本修改）%2。继续并放弃这些修改吗？")
-                   .arg(dirtyCount).arg(hasBinaryEdits ? text("，以及未保存的字节修改") : QString()),
+               owner_, i18n::tr("载入工作区"),
+               i18n::tr("载入会关闭当前 %1 个未保存会话（参数或文本修改）%2。继续并放弃这些修改吗？")
+                   .arg(dirtyCount).arg(hasBinaryEdits ? i18n::tr("，以及未保存的字节修改") : QString()),
                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         if (error) error->clear();
         return false;
@@ -183,20 +180,20 @@ void WindowSessionController::renameHomeSession(int index, const QString& title)
 {
     QString error;
     if (!store_->renameSavedSession(index, title, &error)) {
-        QMessageBox::warning(owner_, text("重命名会话失败"), error);
+        QMessageBox::warning(owner_, i18n::tr("重命名会话失败"), error);
     }
 }
 
 void WindowSessionController::removeHomeSession(int index)
 {
-    if (QMessageBox::question(owner_, text("删除保存记录"),
-                              text("只从 Compare 的保存会话列表中移除此记录；不会删除会话文件或左右输入文件。继续吗？"),
+    if (QMessageBox::question(owner_, i18n::tr("删除保存记录"),
+                              i18n::tr("只从 Compare 的保存会话列表中移除此记录；不会删除会话文件或左右输入文件。继续吗？"),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
     QString error;
     if (!store_->removeSavedSession(index, &error)) {
-        QMessageBox::warning(owner_, text("删除会话失败"), error);
+        QMessageBox::warning(owner_, i18n::tr("删除会话失败"), error);
     }
 }
 
@@ -204,7 +201,7 @@ void WindowSessionController::lockHome(int index, bool locked)
 {
     QString error;
     if (!store_->lockSaved(index, locked, &error)) {
-        QMessageBox::warning(owner_, text("修改锁定状态失败"), error);
+        QMessageBox::warning(owner_, i18n::tr("修改锁定状态失败"), error);
     }
 }
 
@@ -215,8 +212,8 @@ void WindowSessionController::promptHomeSessionFolder(int index)
     const QString current = settingsstore::readSavedSessionFolder(paths.at(index));
     bool ok = false;
     const QString folder = QInputDialog::getText(
-        owner_, text("设置会话分组"),
-        text("请输入分组路径（支持多级，用 / 分隔，例如：项目/后端/API；留空归入“默认”）："),
+        owner_, i18n::tr("设置会话分组"),
+        i18n::tr("请输入分组路径（支持多级，用 / 分隔，例如：项目/后端/API；留空归入“默认”）："),
         QLineEdit::Normal, current, &ok).trimmed();
     if (!ok) return;
     store_->setHomeSessionFolder(index, folder);
@@ -244,7 +241,7 @@ int WindowSessionController::openHomeSessionFolder(const QString& folderPath)
                 cb_.startWorkflowCompare(s.page);
             }
         }
-        cb_.showStatus(text("已批量打开分组中的 %1 个会话。").arg(opened), 4500);
+        cb_.showStatus(i18n::tr("已批量打开分组中的 %1 个会话。").arg(opened), 4500);
     }
     return opened;
 }
@@ -283,7 +280,7 @@ void WindowSessionController::openHomeSession(const QString& group, int index)
         if (index < 0 || index >= paths.size()) return;
         QString error;
         if (!loadSessionFile(paths.at(index), &error)) {
-            QMessageBox::warning(owner_, text("载入失败"), error);
+            QMessageBox::warning(owner_, i18n::tr("载入失败"), error);
             return;
         }
         const int idx = store_->activeSessionIndex();
@@ -320,8 +317,8 @@ void WindowSessionController::openHomeSession(const QString& group, int index)
         const bool canAuto = !vis.value(0).trimmed().isEmpty() && !vis.value(1).trimmed().isEmpty()
             && QFileInfo::exists(vis.value(0).trimmed()) && QFileInfo::exists(vis.value(1).trimmed());
         store_->at(idx).contract->setDropStatus(canAuto
-            ? text("已恢复上次比较会话，正在开始比较。")
-            : text("已从主页恢复上次比较会话，请确认路径后按 F5 开始比较。"));
+            ? i18n::tr("已恢复上次比较会话，正在开始比较。")
+            : i18n::tr("已从主页恢复上次比较会话，请确认路径后按 F5 开始比较。"));
         store_->saveAutoSession(stack);
         if (canAuto) cb_.startWorkflowCompare(store_->at(idx).page);
     }
@@ -333,7 +330,7 @@ void WindowSessionController::editHomeSession(const QString& group, int index)
     const QStringList paths = store_->rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) return;
     QString error;
-    if (!loadSessionFile(paths.at(index), &error)) QMessageBox::warning(owner_, text("载入失败"), error);
+    if (!loadSessionFile(paths.at(index), &error)) QMessageBox::warning(owner_, i18n::tr("载入失败"), error);
 }
 
 bool WindowSessionController::toggleSplitSession(int index)
@@ -343,11 +340,11 @@ bool WindowSessionController::toggleSplitSession(int index)
     if (!splitView || !stack || !store_) return false;
     if (index < 0 && splitView->isSplitActive()) {
         splitView->clearSecondary(stack);
-        cb_.showStatus(text("已取消分屏视图。"), 4000);
+        cb_.showStatus(i18n::tr("已取消分屏视图。"), 4000);
         return false;
     }
     if (store_->count() < 2) {
-        cb_.showStatus(text("请至少打开两个会话标签后再使用分屏视图。"), 5000);
+        cb_.showStatus(i18n::tr("请至少打开两个会话标签后再使用分屏视图。"), 5000);
         return false;
     }
     int activeIdx = store_->activeSessionIndex();
@@ -363,13 +360,13 @@ bool WindowSessionController::toggleSplitSession(int index)
     if (!target.page) return false;
     if (splitView->isSplitActive() && splitView->secondarySessionId() == target.sessionId) {
         splitView->clearSecondary(stack);
-        cb_.showStatus(text("已取消分屏视图。"), 4000);
+        cb_.showStatus(i18n::tr("已取消分屏视图。"), 4000);
         return false;
     }
     cb_.embedWorkflowPage(target.workflowId, target.page);
     const QString disp = sessionDisplayTitle(targetIdx);
     splitView->setSecondarySession(target.sessionId, disp, target.page);
-    cb_.showStatus(text("已在右侧分屏打开「%1」。").arg(disp), 5000);
+    cb_.showStatus(i18n::tr("已在右侧分屏打开「%1」。").arg(disp), 5000);
     return true;
 }
 
@@ -385,7 +382,7 @@ QString WindowSessionController::sessionDisplayTitle(int index) const
             ? session.state.value(desc->rightPathKey).toString().trimmed() : QString();
         const QString base = TabSessionStore::workflowTitle(session.workflowId);
         const bool isDefaultTitle = session.savedPath.isEmpty()
-            && (session.title == base || session.title.startsWith(base + text(" (")));
+            && (session.title == base || session.title.startsWith(base + i18n::tr(" (")));
         if (isDefaultTitle && (!lp.isEmpty() || !rp.isEmpty())) {
             const auto shortName = [](const QString& raw) -> QString {
                 if (raw.isEmpty()) return {};
@@ -396,7 +393,7 @@ QString WindowSessionController::sessionDisplayTitle(int index) const
             const QString ln = shortName(lp);
             const QString rn = shortName(rp);
             if (!ln.isEmpty() && !rn.isEmpty()) {
-                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0) ? ln : (ln + text(" ↔ ") + rn);
+                displayTitle = (ln.compare(rn, Qt::CaseInsensitive) == 0) ? ln : (ln + i18n::tr(" ↔ ") + rn);
             } else {
                 displayTitle = !ln.isEmpty() ? ln : rn;
             }
@@ -414,7 +411,7 @@ bool WindowSessionController::detachSessionToNewWindow(int index, const QPoint& 
         splitView->clearSecondary(stack);
     }
     if (TabSessionStore::taskRunning(store_->at(index))) {
-        cb_.showStatus(text("当前标签任务仍在运行，请等待结束后再移出到新窗口。"), 6000);
+        cb_.showStatus(i18n::tr("当前标签任务仍在运行，请等待结束后再移出到新窗口。"), 6000);
         return false;
     }
     store_->captureState(index);
@@ -429,38 +426,38 @@ bool WindowSessionController::detachSessionToNewWindow(int index, const QPoint& 
 void WindowSessionController::saveSession()
 {
     const int idx = store_->activeSessionIndex();
-    if (idx < 0) { cb_.showStatus(text("当前没有可保存的会话。"), 5000); return; }
+    if (idx < 0) { cb_.showStatus(i18n::tr("当前没有可保存的会话。"), 5000); return; }
     if (store_->at(idx).savedPath.isEmpty()) { saveSessionAs(); return; }
     QString error;
     if (!saveCurrentSessionFile(store_->at(idx).savedPath, false, &error)) {
-        QMessageBox::warning(owner_, text("保存会话失败"), error);
+        QMessageBox::warning(owner_, i18n::tr("保存会话失败"), error);
     }
 }
 
 void WindowSessionController::saveSessionAs()
 {
     const int idx = store_->activeSessionIndex();
-    if (idx < 0) { cb_.showStatus(text("当前没有可保存的会话。"), 5000); return; }
+    if (idx < 0) { cb_.showStatus(i18n::tr("当前没有可保存的会话。"), 5000); return; }
     QString path = QFileDialog::getSaveFileName(
-        owner_, text("会话另存为"), store_->at(idx).title + text(".bfcsession"),
-        text("Compare 会话 (*.bfcsession)"));
+        owner_, i18n::tr("会话另存为"), store_->at(idx).title + i18n::tr(".bfcsession"),
+        i18n::tr("Compare 会话 (*.bfcsession)"));
     if (path.isEmpty()) return;
-    if (QFileInfo(path).suffix().isEmpty()) path += text(".bfcsession");
+    if (QFileInfo(path).suffix().isEmpty()) path += i18n::tr(".bfcsession");
     QString error;
-    if (!saveCurrentSessionFile(path, true, &error)) QMessageBox::warning(owner_, text("会话另存失败"), error);
+    if (!saveCurrentSessionFile(path, true, &error)) QMessageBox::warning(owner_, i18n::tr("会话另存失败"), error);
 }
 
 void WindowSessionController::exportSessionScript()
 {
     const int idx = store_->activeSessionIndex();
-    if (idx < 0) { cb_.showStatus(text("当前没有可导出的活动比较会话。"), 5000); return; }
+    if (idx < 0) { cb_.showStatus(i18n::tr("当前没有可导出的活动比较会话。"), 5000); return; }
     QString path = QFileDialog::getSaveFileName(
-        owner_, text("导出自动化脚本 (@script.txt)"), store_->at(idx).title + QStringLiteral("_script.txt"),
-        text("Compare 自动化脚本 (*.txt)"));
+        owner_, i18n::tr("导出自动化脚本 (@script.txt)"), store_->at(idx).title + QStringLiteral("_script.txt"),
+        i18n::tr("Compare 自动化脚本 (*.txt)"));
     if (path.isEmpty()) return;
     if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".txt");
     QString error;
-    if (!exportCurrentSessionScript(path, &error)) QMessageBox::warning(owner_, text("导出脚本失败"), error);
+    if (!exportCurrentSessionScript(path, &error)) QMessageBox::warning(owner_, i18n::tr("导出脚本失败"), error);
 }
 
 void WindowSessionController::saveActiveOrSession()
@@ -472,16 +469,16 @@ void WindowSessionController::saveActiveOrSession()
     }
     const int idx = store_->activeSessionIndex();
     if (idx >= 0 && !store_->at(idx).savedPath.isEmpty()) { saveSession(); return; }
-    cb_.showStatus(text("当前没有未保存的文件修改；如需保存会话配置，请使用菜单「会话 → 保存会话」。"), 5000);
+    cb_.showStatus(i18n::tr("当前没有未保存的文件修改；如需保存会话配置，请使用菜单「会话 → 保存会话」。"), 5000);
 }
 
 void WindowSessionController::loadSession()
 {
     const QString path = QFileDialog::getOpenFileName(
-        owner_, text("载入会话"), QString(), text("Compare 会话 (*.bfcsession);;所有文件 (*.*)"));
+        owner_, i18n::tr("载入会话"), QString(), i18n::tr("Compare 会话 (*.bfcsession);;所有文件 (*.*)"));
     if (path.isEmpty()) return;
     QString error;
-    if (!loadSessionFile(path, &error)) QMessageBox::warning(owner_, text("载入会话失败"), error);
+    if (!loadSessionFile(path, &error)) QMessageBox::warning(owner_, i18n::tr("载入会话失败"), error);
 }
 
 void WindowSessionController::lockSession(bool locked)
@@ -490,66 +487,66 @@ void WindowSessionController::lockSession(bool locked)
     const int idx = store_->activeSessionIndex();
     if (idx < 0 || store_->at(idx).savedPath.isEmpty()) {
         if (menuBinder && menuBinder->lockSessionAction()) menuBinder->lockSessionAction()->setChecked(false);
-        cb_.showStatus(text("请先保存当前会话，再切换锁定状态。"), 5000);
+        cb_.showStatus(i18n::tr("请先保存当前会话，再切换锁定状态。"), 5000);
         return;
     }
     const int savedIndex = store_->rememberedSessionPaths().indexOf(store_->at(idx).savedPath);
     QString error;
     if (savedIndex < 0 || !store_->lockSaved(savedIndex, locked, &error)) {
         if (menuBinder && menuBinder->lockSessionAction()) menuBinder->lockSessionAction()->setChecked(store_->at(idx).locked);
-        QMessageBox::warning(owner_, text("修改锁定状态失败"), error);
+        QMessageBox::warning(owner_, i18n::tr("修改锁定状态失败"), error);
         return;
     }
     (*store_)[idx].locked = locked;
     cb_.updateSessionTab(idx);
-    cb_.showStatus(locked ? text("会话已锁定。") : text("会话已解锁。"), 10000);
+    cb_.showStatus(locked ? i18n::tr("会话已锁定。") : i18n::tr("会话已解锁。"), 10000);
 }
 
 void WindowSessionController::saveWorkspaceAs()
 {
     const QString path = QFileDialog::getSaveFileName(
-        owner_, text("保存完整工作区"), text("compare-workspace.bfcworkspace"),
-        text("Compare 工作区 (*.bfcworkspace)"));
+        owner_, i18n::tr("保存完整工作区"), i18n::tr("compare-workspace.bfcworkspace"),
+        i18n::tr("Compare 工作区 (*.bfcworkspace)"));
     if (path.isEmpty()) return;
     QString error;
-    if (!saveWorkspaceFile(path, &error)) { QMessageBox::warning(owner_, text("保存工作区失败"), error); return; }
-    cb_.showStatus(text("完整工作区已保存：") + path, 10000);
+    if (!saveWorkspaceFile(path, &error)) { QMessageBox::warning(owner_, i18n::tr("保存工作区失败"), error); return; }
+    cb_.showStatus(i18n::tr("完整工作区已保存：") + path, 10000);
 }
 
 void WindowSessionController::loadWorkspace()
 {
     const QString path = QFileDialog::getOpenFileName(
-        owner_, text("载入完整工作区"), QString(), text("Compare 工作区 (*.bfcworkspace);;所有文件 (*.*)"));
+        owner_, i18n::tr("载入完整工作区"), QString(), i18n::tr("Compare 工作区 (*.bfcworkspace);;所有文件 (*.*)"));
     if (path.isEmpty()) return;
     QString error;
     if (!loadWorkspaceFile(path, &error)) {
-        if (!error.isEmpty()) QMessageBox::warning(owner_, text("载入工作区失败"), error);
+        if (!error.isEmpty()) QMessageBox::warning(owner_, i18n::tr("载入工作区失败"), error);
         return;
     }
-    cb_.showStatus(text("完整工作区已恢复：") + path, 10000);
+    cb_.showStatus(i18n::tr("完整工作区已恢复：") + path, 10000);
 }
 
 bool WindowSessionController::saveActiveSessionAsDefault()
 {
     const int idx = store_->activeSessionIndex();
     if (idx < 0 || !cb_.isOnWorkflowPage()) {
-        cb_.showStatus(text("请先打开一个比较会话页面，再将其规则设为新建默认值。"), 6000);
+        cb_.showStatus(i18n::tr("请先打开一个比较会话页面，再将其规则设为新建默认值。"), 6000);
         return false;
     }
     const auto& session = store_->at(idx);
     if (TabSessionStore::taskRunning(session)) {
-        cb_.showStatus(text("当前比较任务正在运行，请稍后再保存默认模板。"), 6000);
+        cb_.showStatus(i18n::tr("当前比较任务正在运行，请稍后再保存默认模板。"), 6000);
         return false;
     }
     if (!sessiondefaults::saveDefaultState(session.workflowId,
                                            TabSessionStore::workflowState(session.workflowId, session.page))) {
-        cb_.showStatus(text("当前工作流暂不支持保存自定义默认模板。"), 6000);
+        cb_.showStatus(i18n::tr("当前工作流暂不支持保存自定义默认模板。"), 6000);
         return false;
     }
     if (WindowMenuActionBinder* menuBinder = cb_.menuBinder ? cb_.menuBinder() : nullptr) {
         menuBinder->updateSessionDefaultActions(true, session.workflowId, false);
     }
-    cb_.showStatus(text("已将当前「%1」规则保存为新建默认模板（%2 项规则）。")
+    cb_.showStatus(i18n::tr("已将当前「%1」规则保存为新建默认模板（%2 项规则）。")
                        .arg(sessiondefaults::workflowDisplayName(session.workflowId))
                        .arg(sessiondefaults::customizedFieldCount(session.workflowId)), 8000);
     return true;
@@ -565,7 +562,7 @@ bool WindowSessionController::resetActiveSessionDefault()
     if (WindowMenuActionBinder* menuBinder = cb_.menuBinder ? cb_.menuBinder() : nullptr) {
         menuBinder->updateSessionDefaultActions(true, wfId, TabSessionStore::taskRunning(store_->at(idx)));
     }
-    cb_.showStatus(text("已恢复「%1」的新建默认规则为出厂设置。").arg(sessiondefaults::workflowDisplayName(wfId)), 8000);
+    cb_.showStatus(i18n::tr("已恢复「%1」的新建默认规则为出厂设置。").arg(sessiondefaults::workflowDisplayName(wfId)), 8000);
     return true;
 }
 
@@ -594,9 +591,9 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
             wf->previewWorkflowSingleSide(isRight, targetPath);
             finishChild();
             if (targetWf == QLatin1String(workflowid::kBinary)) {
-                wf->setDropStatus(text("已从") + sourceName + text("打开单侧二进制预览。"));
+                wf->setDropStatus(i18n::tr("已从") + sourceName + i18n::tr("打开单侧二进制预览。"));
             } else {
-                cb_.showStatus(text("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? text("打开单侧文本内容预览。") : text("打开单侧图像预览。")), 6000);
+                cb_.showStatus(i18n::tr("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? i18n::tr("打开单侧文本内容预览。") : i18n::tr("打开单侧图像预览。")), 6000);
             }
             return true;
         }
@@ -607,7 +604,7 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
         if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
             if (wf->openWorkflowPair(leftPath, rightPath, true)) {
                 finishChild();
-                cb_.showStatus(text("已从") + sourceName + text("按类型自动打开两个文件并开始比较。"), 6000);
+                cb_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("按类型自动打开两个文件并开始比较。"), 6000);
                 return true;
             }
         }
@@ -615,7 +612,7 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
     cb_.openSession(QStringLiteral("binary"));
     if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
         finishChild();
-        wf->setDropStatus(text("已从") + sourceName + text("载入两个文件，正在自动比较。"));
+        wf->setDropStatus(i18n::tr("已从") + sourceName + i18n::tr("载入两个文件，正在自动比较。"));
         wf->openWorkflowPair(leftPath, rightPath, true);
         return true;
     }
@@ -638,11 +635,11 @@ void WindowSessionController::openFolderFiles(QWidget* senderPage,
     if (!parentId.isEmpty() && !relPath.isEmpty()) {
         if (const int existing = store_->childIndex(parentId, relPath); existing >= 0) {
             cb_.activateSession(existing);
-            cb_.showStatus(text("已切换到已打开的子会话：%1").arg(store_->at(existing).title), 5000);
+            cb_.showStatus(i18n::tr("已切换到已打开的子会话：%1").arg(store_->at(existing).title), 5000);
             return;
         }
     }
-    openRoutedFiles(leftPath, rightPath, text("文件夹比较"), parentId, relPath);
+    openRoutedFiles(leftPath, rightPath, i18n::tr("文件夹比较"), parentId, relPath);
 }
 
 void WindowSessionController::openFolderAsText(QWidget* senderPage,
@@ -674,7 +671,7 @@ void WindowSessionController::openFolderAsText(QWidget* senderPage,
 
 void WindowSessionController::openArchiveFiles(const QString& leftPath, const QString& rightPath)
 {
-    openRoutedFiles(leftPath, rightPath, text("压缩包比较"));
+    openRoutedFiles(leftPath, rightPath, i18n::tr("压缩包比较"));
 }
 
 void WindowSessionController::openTextOffsets(const QString& leftPath,

@@ -1,4 +1,5 @@
 #include "textrulepresets.h"
+#include "i18n.h"
 
 #include <QRegularExpression>
 #include <QSet>
@@ -7,10 +8,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QVector<textcompare::InlineDifferenceRange> mergeRanges(
     QVector<textcompare::InlineDifferenceRange> ranges)
@@ -90,81 +87,81 @@ QVector<UnimportantRulePreset> builtinUnimportantPresets()
     return {
         {
             QStringLiteral("iso_datetime"),
-            text("时间与日志"),
-            text("ISO 日期时间"),
-            text("忽略如 2026-12-13T14:30:05.123+08:00 或 2026-12-13 14:30:05 的时间戳差异"),
+            i18n::tr("时间与日志"),
+            i18n::tr("ISO 日期时间"),
+            i18n::tr("忽略如 2026-12-13T14:30:05.123+08:00 或 2026-12-13 14:30:05 的时间戳差异"),
             QStringLiteral("\\b\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?\\b"),
-            QStringLiteral("[2026-12-13 14:30:05.120] INFO 启动完成")
+            i18n::tr("[2026-12-13 14:30:05.120] INFO 启动完成")
         },
         {
             QStringLiteral("log_timestamp"),
-            text("时间与日志"),
-            text("时分秒时间戳"),
-            text("忽略 14:30:05、14:30:05.456 等短时间戳"),
+            i18n::tr("时间与日志"),
+            i18n::tr("时分秒时间戳"),
+            i18n::tr("忽略 14:30:05、14:30:05.456 等短时间戳"),
             QStringLiteral("\\b\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d{3,6})?\\b"),
-            QStringLiteral("14:30:05.456 任务耗时 12ms")
+            i18n::tr("14:30:05.456 任务耗时 12ms")
         },
         {
             QStringLiteral("line_number_prefix"),
-            text("时间与日志"),
-            text("行首行号前缀"),
-            text("忽略日志或导出文本每行开头的行号（如 0012: 或 42| ）"),
+            i18n::tr("时间与日志"),
+            i18n::tr("行首行号前缀"),
+            i18n::tr("忽略日志或导出文本每行开头的行号（如 0012: 或 42| ）"),
             QStringLiteral("^\\s*\\d+[:|]\\s*"),
             QStringLiteral("  0128: status = OK")
         },
         {
             QStringLiteral("uuid_guid"),
-            text("标识与地址"),
-            text("UUID / GUID"),
-            text("忽略标准 36 位 UUID/GUID 字符串差异"),
+            i18n::tr("标识与地址"),
+            i18n::tr("UUID / GUID"),
+            i18n::tr("忽略标准 36 位 UUID/GUID 字符串差异"),
             QStringLiteral("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"),
             QStringLiteral("requestId=550e8400-e29b-41d4-a716-446655440000")
         },
         {
             QStringLiteral("ipv4_addr"),
-            text("标识与地址"),
-            text("IPv4 地址与端口"),
-            text("忽略 IPv4 地址及可选端口号（如 192.168.1.10:8080）"),
+            i18n::tr("标识与地址"),
+            i18n::tr("IPv4 地址与端口"),
+            i18n::tr("忽略 IPv4 地址及可选端口号（如 192.168.1.10:8080）"),
             QStringLiteral("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{1,5})?\\b"),
             QStringLiteral("connected to 10.0.2.15:5432")
         },
         {
             QStringLiteral("hex_addr"),
-            text("标识与地址"),
-            text("十六进制指针/内存地址"),
-            text("忽略 0x00007FF6A1B2C3D4 等十六进制地址或句柄"),
+            i18n::tr("标识与地址"),
+            i18n::tr("十六进制指针/内存地址"),
+            i18n::tr("忽略 0x00007FF6A1B2C3D4 等十六进制地址或句柄"),
             QStringLiteral("\\b0[xX][0-9a-fA-F]{4,16}\\b"),
             QStringLiteral("ptr=0x00007FF6A1B2C3D4 size=256")
         },
         {
             QStringLiteral("semver"),
-            text("版本与构建"),
-            text("语义化版本号"),
-            text("忽略 v6.2.0、1.2.3-rc.1 等版本号差异"),
+            i18n::tr("版本与构建"),
+            i18n::tr("语义化版本号"),
+            i18n::tr("忽略 v6.2.0、1.2.3-rc.1 等版本号差异"),
             QStringLiteral("\\bv?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?\\b"),
             QStringLiteral("version = v6.3.0-beta.1")
         },
         {
             QStringLiteral("build_number"),
-            text("版本与构建"),
-            text("构建号 / 流水号"),
-            text("忽略 build=1042、rev:88、#20261213 等构建标识"),
+            i18n::tr("版本与构建"),
+            i18n::tr("构建号 / 流水号"),
+            i18n::tr("忽略 build=1042、rev:88、#20261213 等构建标识"),
             QStringLiteral("\\b(?:build|rev|r|#)\\s*[:=]?\\s*\\d+\\b"),
             QStringLiteral("artifact build=20261213 passed")
         },
         {
             QStringLiteral("email"),
-            text("环境与路径"),
-            text("电子邮箱地址"),
-            text("忽略注释或配置中的邮箱地址差异"),
+            i18n::tr("环境与路径"),
+            i18n::tr("电子邮箱地址"),
+            i18n::tr("忽略注释或配置中的邮箱地址差异"),
             QStringLiteral("\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b"),
             QStringLiteral("maintainer = dev@example.com")
         },
         {
             QStringLiteral("win_path"),
-            text("环境与路径"),
-            text("Windows 盘符路径"),
-            text("忽略不同机器上的盘符绝对路径（如 C:\\Users\\...）"),
+            i18n::tr("环境与路径"),
+            i18n::tr("Windows 盘符路径"),
+            i18n::tr("忽略不同机器上的盘符绝对路径（如 C:\\Users\\...）"),
             QStringLiteral("[A-Za-z]:\\\\(?:[^\\\\/:*?\"<>|\\s]+\\\\)*[^\\\\/:*?\"<>|\\s]*"),
             QStringLiteral("root=D:\\DemoApp\\build")
         }
@@ -217,7 +214,7 @@ QVector<InlineDifferenceRange> findUnimportantSpans(const QString& input,
         QRegularExpression rx(pat);
         if (!rx.isValid()) {
             if (error) {
-                *error = text("不重要文本正则表达式无效（%1）：%2")
+                *error = i18n::tr("不重要文本正则表达式无效（%1）：%2")
                              .arg(pat, rx.errorString());
             }
             continue;

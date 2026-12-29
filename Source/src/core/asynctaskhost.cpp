@@ -1,4 +1,5 @@
 #include "asynctaskhost.h"
+#include "i18n.h"
 
 #include <QCoreApplication>
 #include <QMetaObject>
@@ -40,7 +41,7 @@ protected:
         } catch (...) {
             outcome_.ok = false;
             outcome_.canceled = cancelFlag_->load(std::memory_order_acquire);
-            outcome_.error = QString::fromUtf8("后台任务执行时发生未知异常。");
+            outcome_.error = i18n::tr("后台任务执行时发生未知异常。");
         }
         if (cancelFlag_->load(std::memory_order_acquire) && !outcome_.ok) {
             outcome_.canceled = true;

@@ -1,5 +1,6 @@
 #include "toastwidget.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QEasingCurve>
 #include <QEvent>
@@ -36,7 +37,7 @@ ToastWidget::ToastWidget(QWidget* parent)
     closeButton_->setIconSize(QSize(12, 12));
     closeButton_->setAutoRaise(true);
     closeButton_->setFixedSize(22, 22);
-    closeButton_->setToolTip(QString::fromUtf8("关闭提示"));
+    closeButton_->setToolTip(i18n::tr("关闭提示"));
 
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(12, 7, 8, 7);

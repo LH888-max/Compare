@@ -1,4 +1,5 @@
 #include "workflowfactory.h"
+#include "i18n.h"
 
 #include <QHash>
 #include <QJsonValue>
@@ -9,10 +10,6 @@ namespace workflowfactory {
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QHash<QString, WorkflowDescriptor>& registry()
 {
@@ -34,11 +31,11 @@ bool validateFields(const QJsonObject& state,
             expectedKeys->insert(key);
         }
         if (field.type == StateFieldType::String && !value.isString()) {
-            if (error) *error = text("工作区文本参数无效：") + key;
+            if (error) *error = i18n::tr("工作区文本参数无效：") + key;
             return false;
         }
         if (field.type == StateFieldType::Bool && !value.isBool()) {
-            if (error) *error = text("工作区开关参数无效：") + key;
+            if (error) *error = i18n::tr("工作区开关参数无效：") + key;
             return false;
         }
         if (field.type == StateFieldType::Int || field.type == StateFieldType::Double) {
@@ -47,7 +44,7 @@ bool validateFields(const QJsonObject& state,
                 || value.toDouble() > field.maximum
                 || (field.type == StateFieldType::Int
                     && std::floor(value.toDouble()) != value.toDouble())) {
-                if (error) *error = text("工作区数值参数超出有效范围：") + key;
+                if (error) *error = i18n::tr("工作区数值参数超出有效范围：") + key;
                 return false;
             }
         }
@@ -64,7 +61,7 @@ bool validateExactKeys(const QJsonObject& state,
     const QSet<QString> actualKeys(stateKeys.cbegin(), stateKeys.cend());
     if (actualKeys != expectedKeys) {
         if (error) {
-            *error = text("工作区页面参数缺失或包含未知字段：") + workflowId;
+            *error = i18n::tr("工作区页面参数缺失或包含未知字段：") + workflowId;
         }
         return false;
     }
@@ -103,7 +100,7 @@ bool checkOptionalBool(const QJsonObject& state,
         return true;
     }
     if (!val.isBool()) {
-        if (error) *error = text(errorUtf8);
+        if (error) *error = i18n::tr(errorUtf8);
         return false;
     }
     if (expectedKeys) {
@@ -127,7 +124,7 @@ bool checkOptionalInt(const QJsonObject& state,
     }
     const int v = val.toInt(minValue - 1);
     if (!val.isDouble() || val.toDouble() != v || v < minValue || v > maxValue) {
-        if (error) *error = text(errorUtf8);
+        if (error) *error = i18n::tr(errorUtf8);
         return false;
     }
     if (expectedKeys) {
@@ -149,7 +146,7 @@ bool checkOptionalString(const QJsonObject& state,
         return true;
     }
     if (!val.isString() || (maxLength > 0 && val.toString().size() > maxLength)) {
-        if (error) *error = text(errorUtf8);
+        if (error) *error = i18n::tr(errorUtf8);
         return false;
     }
     if (expectedKeys) {
@@ -178,7 +175,10 @@ const WorkflowDescriptor* findWorkflow(const QString& workflowId)
 QString workflowTitle(const QString& workflowId)
 {
     const WorkflowDescriptor* descriptor = findWorkflow(workflowId);
-    return descriptor ? descriptor->title : QString();
+    if (!descriptor || descriptor->title.isEmpty()) {
+        return QString();
+    }
+    return i18n::tr(descriptor->title.toUtf8().constData());
 }
 
 QString primaryFocusObjectName(const QString& workflowId)
@@ -216,7 +216,7 @@ bool validateWorkflowState(const QString& workflowId,
     const WorkflowDescriptor* descriptor = findWorkflow(workflowId);
     if (!descriptor || !descriptor->validateState) {
         if (error) {
-            *error = text("不支持的工作流类型：") + workflowId;
+            *error = i18n::tr("不支持的工作流类型：") + workflowId;
         }
         return false;
     }

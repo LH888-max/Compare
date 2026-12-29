@@ -10,6 +10,7 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAbstractTableModel>
 #include <QAction>
@@ -39,23 +40,19 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QVector<QStringList> buildExecutablePdfRows(const executablecompare::ExecutableCompareResult& result)
 {
     QVector<QStringList> rows;
     rows.reserve(result.differences.size() + result.exportDifferences.size() + result.importDifferences.size());
     for (const auto& f : result.differences) {
-        rows.append(QStringList{text("不同"), f.field, f.leftValue, f.rightValue});
+        rows.append(QStringList{i18n::tr("不同"), f.field, f.leftValue, f.rightValue});
     }
     for (const auto& s : result.exportDifferences) {
-        rows.append(QStringList{text("导出差异"), s.symbol, s.leftValue, s.rightValue});
+        rows.append(QStringList{i18n::tr("导出差异"), s.symbol, s.leftValue, s.rightValue});
     }
     for (const auto& s : result.importDifferences) {
-        rows.append(QStringList{text("导入差异"), s.group + QStringLiteral(" :: ") + s.symbol, s.leftValue, s.rightValue});
+        rows.append(QStringList{i18n::tr("导入差异"), s.group + QStringLiteral(" :: ") + s.symbol, s.leftValue, s.rightValue});
     }
     return rows;
 }
@@ -70,20 +67,20 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),
-      leftButton_(new QPushButton(text("浏览..."), this)),
-      rightButton_(new QPushButton(text("浏览..."), this)),
-      startButton_(new QPushButton(text("重新比较"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      exportButton_(new QPushButton(text("导出 CSV"), this)),
-      differencesOnlyCheck_(new QCheckBox(text("仅显示不同属性"), this)),
+      leftButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      startButton_(new QPushButton(i18n::tr("重新比较"), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      exportButton_(new QPushButton(i18n::tr("导出 CSV"), this)),
+      differencesOnlyCheck_(new QCheckBox(i18n::tr("仅显示不同属性"), this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
-      startAction_(new QAction(text("重新比较"), this)),
-      cancelAction_(new QAction(text("取消"), this)),
-      leftBrowseAction_(new QAction(text("选择左侧文件..."), this)),
-      rightBrowseAction_(new QAction(text("选择右侧文件..."), this)),
-      exportAction_(new QAction(text("导出 CSV..."), this)),
-      differencesAction_(new QAction(text("仅显示差异"), this)),
+      startAction_(new QAction(i18n::tr("重新比较"), this)),
+      cancelAction_(new QAction(i18n::tr("取消"), this)),
+      leftBrowseAction_(new QAction(i18n::tr("选择左侧文件..."), this)),
+      rightBrowseAction_(new QAction(i18n::tr("选择右侧文件..."), this)),
+      exportAction_(new QAction(i18n::tr("导出 CSV..."), this)),
+      differencesAction_(new QAction(i18n::tr("仅显示差异"), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
       pairedResults_(new PairedResultView(this)),
@@ -93,7 +90,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个 Windows EXE、DLL 或其他 PE 文件。"), this, false);
+        i18n::tr("请选择左右两个 Windows EXE、DLL 或其他 PE 文件。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &ExecutableComparePage::startCompare);
@@ -105,7 +102,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     connect(differencesAction_, &QAction::toggled, differencesOnlyCheck_, &QCheckBox::setChecked);
     qRegisterMetaType<executablecompare::ExecutableCompareResult>(
         "executablecompare::ExecutableCompareResult");
-    setWindowTitle(text("Windows 可执行文件版本信息比较"));
+    setWindowTitle(i18n::tr("Windows 可执行文件版本信息比较"));
     resize(1100, 680);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -113,7 +110,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     leftEdit_->setObjectName(QStringLiteral("executableLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("executableRightPath"));
     quickFilterEdit_->setObjectName(QStringLiteral("executableQuickFilter"));
-    quickFilterEdit_->setPlaceholderText(text("筛选属性或值..."));
+    quickFilterEdit_->setPlaceholderText(i18n::tr("筛选属性或值..."));
     quickFilterEdit_->setClearButtonEnabled(true);
     quickFilterEdit_->setMaximumWidth(200);
     leftButton_->setObjectName(QStringLiteral("executableLeftBrowse"));
@@ -123,9 +120,9 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     exportButton_->setObjectName(QStringLiteral("executableExportButton"));
     differencesOnlyCheck_->setObjectName(QStringLiteral("executableDifferencesOnly"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
-        {allButton_, {QStringLiteral("executableAll"), text("全部")}},
-        {differencesButton_, {QStringLiteral("executableDiffs"), text("差异")}},
-        {swapButton_, {QStringLiteral("executableSwap"), text("交换")}}
+        {allButton_, {QStringLiteral("executableAll"), i18n::tr("全部")}},
+        {differencesButton_, {QStringLiteral("executableDiffs"), i18n::tr("差异")}},
+        {swapButton_, {QStringLiteral("executableSwap"), i18n::tr("交换")}}
     };
     for (const auto& taskButton : taskButtons) {
         taskButton.first->setObjectName(taskButton.second.first);
@@ -139,7 +136,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     progressBar_->setObjectName(QStringLiteral("executableProgress"));
     statusLabel_->setObjectName(QStringLiteral("executableStatus"));
     pairedResults_->setObjectName(QStringLiteral("executablePairedResults"));
-    pairedResults_->setSideTitles(text("左侧 PE 文件 A"), text("右侧 PE 文件 B"));
+    pairedResults_->setSideTitles(i18n::tr("左侧 PE 文件 A"), i18n::tr("右侧 PE 文件 B"));
     table_ = pairedResults_->leftView();
     table_->setObjectName(QStringLiteral("executableResults"));
     pairedResults_->rightView()->setObjectName(QStringLiteral("executableRightResults"));
@@ -157,16 +154,16 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     QGridLayout* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("A"), this);
-    QLabel* rightPathLabel = new QLabel(text("B"), this);
-    leftPathLabel->setToolTip(text("左侧可执行文件 A"));
-    rightPathLabel->setToolTip(text("右侧可执行文件 B"));
+    QLabel* leftPathLabel = new QLabel(i18n::tr("A"), this);
+    QLabel* rightPathLabel = new QLabel(i18n::tr("B"), this);
+    leftPathLabel->setToolTip(i18n::tr("左侧可执行文件 A"));
+    rightPathLabel->setToolTip(i18n::tr("右侧可执行文件 B"));
     leftPathLabel->setObjectName(QStringLiteral("executableLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("executableRightPathLabel"));
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
-                                   text("左侧可执行文件路径"));
+                                   i18n::tr("左侧可执行文件路径"));
     workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
-                                   text("右侧可执行文件路径"));
+                                   i18n::tr("右侧可执行文件路径"));
     paths->addWidget(leftPathLabel, 0, 0);
     paths->addWidget(leftEdit_, 0, 1);
     paths->addWidget(leftButton_, 0, 2);
@@ -199,9 +196,9 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
-    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
@@ -219,7 +216,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
-        view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(text("含差异")) + 24));
+        view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(i18n::tr("含差异")) + 24));
         connect(view, &QTableView::clicked, this, [this](const QModelIndex& idx) {
             if (idx.isValid() && model_->isGroupHeaderRow(idx.row())) {
                 model_->toggleGroupAtRow(idx.row());
@@ -251,7 +248,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     layout->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        text("Windows 可执行文件版本信息比较"), shellCommands, menus);
+        i18n::tr("Windows 可执行文件版本信息比较"), shellCommands, menus);
     layout->addWidget(shell, 1);
 
     workflowux::setShellAction(allButton_, workflowux::ShellAll);
@@ -303,7 +300,7 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
         }
     });
     connect(swapButton_, &QToolButton::clicked, this, &ExecutableComparePage::swapSides);
-    workflowux::configureExport(exportButton_, text("全部已读取的版本和 PE 字段"));
+    workflowux::configureExport(exportButton_, i18n::tr("全部已读取的版本和 PE 字段"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -353,7 +350,7 @@ void ExecutableComparePage::setInputPath(bool rightSide, const QString& path)
 bool ExecutableComparePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("可执行文件比较正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("可执行文件比较正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -377,7 +374,7 @@ void ExecutableComparePage::dropFiles(const QStringList& paths, std::optional<bo
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isFile();
         })) {
-        setDropStatus(text("请拖入一个或两个本地 PE 文件。"));
+        setDropStatus(i18n::tr("请拖入一个或两个本地 PE 文件。"));
         return;
     }
     if (paths.size() == 2) {
@@ -401,7 +398,7 @@ QJsonObject ExecutableComparePage::sessionState() const
 bool ExecutableComparePage::restoreState(const QJsonObject& state, QString* error)
 {
     if (busy()) {
-        if (error) *error = text("可执行文件任务仍在运行，请等待结束后再恢复会话。");
+        if (error) *error = i18n::tr("可执行文件任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
     restoring_ = true;
@@ -413,7 +410,7 @@ bool ExecutableComparePage::restoreState(const QJsonObject& state, QString* erro
 void ExecutableComparePage::browseLeft()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择左侧 PE 文件"), leftEdit_->text(), rightEdit_->text(),
+        this, i18n::tr("选择左侧 PE 文件"), leftEdit_->text(), rightEdit_->text(),
         QStringLiteral("executable"), formatregistry::fileDialogFilter(QStringLiteral("executable")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
@@ -431,7 +428,7 @@ void ExecutableComparePage::swapSides()
 void ExecutableComparePage::browseRight()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择右侧 PE 文件"), rightEdit_->text(), leftEdit_->text(),
+        this, i18n::tr("选择右侧 PE 文件"), rightEdit_->text(), leftEdit_->text(),
         QStringLiteral("executable"), formatregistry::fileDialogFilter(QStringLiteral("executable")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
@@ -452,7 +449,7 @@ void ExecutableComparePage::startCompare()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        QMessageBox::warning(this, text("缺少文件"), text("请选择左右两个 PE 文件。"));
+        QMessageBox::warning(this, i18n::tr("缺少文件"), i18n::tr("请选择左右两个 PE 文件。"));
         return;
     }
     const bool sameFiles = (leftPath == property("bfcLastLeftPath").toString()
@@ -465,8 +462,8 @@ void ExecutableComparePage::startCompare()
         model_->refresh(0, differencesOnlyCheck_->isChecked());
     }
     progressBar_->setValue(0);
-    statusLabel_->setText(text("正在读取 PE 头和版本资源..."));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
+    statusLabel_->setText(i18n::tr("正在读取 PE 头和版本资源..."));
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), false);
     auto resultBox = std::make_shared<executablecompare::ExecutableCompareResult>();
     taskHost_->start(
         [leftPath, rightPath, resultBox](
@@ -481,7 +478,7 @@ void ExecutableComparePage::startCompare()
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->ok;
             out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成可执行文件比较。") : resultBox->error;
+            out.error = resultBox->error.isEmpty() ? i18n::tr("无法完成可执行文件比较。") : resultBox->error;
             return out;
         },
         [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
@@ -504,7 +501,7 @@ void ExecutableComparePage::cancelCompare()
     taskHost_->requestCancel();
     cancelButton_->setEnabled(false);
     cancelAction_->setEnabled(false);
-    statusLabel_->setText(text("正在取消版本信息比较..."));
+    statusLabel_->setText(i18n::tr("正在取消版本信息比较..."));
 }
 
 void ExecutableComparePage::exportReport()
@@ -513,23 +510,23 @@ void ExecutableComparePage::exportReport()
         return;
     }
     const QString path = QFileDialog::getSaveFileName(
-        this, text("导出可执行文件版本报告"), QString(), text("CSV 文件 (*.csv)"));
+        this, i18n::tr("导出可执行文件版本报告"), QString(), i18n::tr("CSV 文件 (*.csv)"));
     if (path.isEmpty()) {
         return;
     }
     QString error;
     if (!executablecompare::saveExecutableReportCsv(path, result_, &error)) {
-        QMessageBox::warning(this, text("导出失败"), error);
+        QMessageBox::warning(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(text("可执行文件版本报告已保存：") + path);
+    statusLabel_->setText(i18n::tr("可执行文件版本报告已保存：") + path);
 }
 
 void ExecutableComparePage::updateProgress(int filesProcessed, int filesTotal)
 {
     progressBar_->setRange(0, filesTotal);
     progressBar_->setValue(filesProcessed);
-    statusLabel_->setText(text("正在读取 PE 版本信息：%1 / %2 个文件")
+    statusLabel_->setText(i18n::tr("正在读取 PE 版本信息：%1 / %2 个文件")
                               .arg(filesProcessed).arg(filesTotal));
 }
 
@@ -543,11 +540,11 @@ void ExecutableComparePage::comparisonCompleted(
     const int totalDiffs = model_->totalDifferenceCount();
     const int visibleDiffs = model_->visibleDifferenceCount();
     const QString collapsedNote = visibleDiffs < totalDiffs
-        ? text("，当前展开 %1 项").arg(visibleDiffs)
+        ? i18n::tr("，当前展开 %1 项").arg(visibleDiffs)
         : QString();
     statusLabel_->setText(result.equal
-                              ? text("版本信息比较完成：所有已读取属性相同。")
-                              : text("版本信息比较完成：发现 %1 项差异（属性 %2、导出 %3、导入 %4%5）。")
+                              ? i18n::tr("版本信息比较完成：所有已读取属性相同。")
+                              : i18n::tr("版本信息比较完成：发现 %1 项差异（属性 %2、导出 %3、导入 %4%5）。")
                                     .arg(totalDiffs)
                                     .arg(result.differences.size())
                                     .arg(result.exportDifferences.size())
@@ -557,13 +554,13 @@ void ExecutableComparePage::comparisonCompleted(
 
 void ExecutableComparePage::comparisonCanceled()
 {
-    statusLabel_->setText(text("版本信息比较已取消。"));
+    statusLabel_->setText(i18n::tr("版本信息比较已取消。"));
 }
 
 void ExecutableComparePage::comparisonFailed(const QString& error)
 {
-    statusLabel_->setText(text("版本信息比较失败：") + error);
-    workflowux::setRetryState(startButton_, text("重新比较"), true);
+    statusLabel_->setText(i18n::tr("版本信息比较失败：") + error);
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true);
 }
 
 void ExecutableComparePage::populateTable()
@@ -573,8 +570,8 @@ void ExecutableComparePage::populateTable()
     const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyText(
         filtered && model_->rowCount() == 0
-            ? text("当前筛选没有匹配结果")
-            : text("没有可显示的比较结果"));
+            ? i18n::tr("当前筛选没有匹配结果")
+            : i18n::tr("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
 }
 
@@ -601,15 +598,15 @@ void ExecutableComparePage::setRunning(bool running)
 bool ExecutableComparePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的 PE 版本比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的 PE 版本比较结果。");
         return false;
     }
     printbus::PrintJob job;
-    job.title = text("PE / 版本比较报告");
+    job.title = i18n::tr("PE / 版本比较报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+        {{i18n::tr("左侧文件"), leftEdit_->text()}, {i18n::tr("右侧文件"), rightEdit_->text()}},
+        {i18n::tr("状态"), i18n::tr("字段"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         buildExecutablePdfRows(result_));
     job.suggestedPdfName = QStringLiteral("Compare_PE_Report.pdf");
     return printbus::exportPdf(job, path, error);
@@ -618,15 +615,15 @@ bool ExecutableComparePage::exportPdfReport(const QString& path, QString* error)
 void ExecutableComparePage::printPreview()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先完成 PE 版本比较。"));
+        QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("请先完成 PE 版本比较。"));
         return;
     }
     printbus::PrintJob job;
-    job.title = text("PE / 版本比较报告");
+    job.title = i18n::tr("PE / 版本比较报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+        {{i18n::tr("左侧文件"), leftEdit_->text()}, {i18n::tr("右侧文件"), rightEdit_->text()}},
+        {i18n::tr("状态"), i18n::tr("字段"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         buildExecutablePdfRows(result_));
     printbus::preview(this, job);
 }
@@ -634,15 +631,15 @@ void ExecutableComparePage::printPreview()
 void ExecutableComparePage::promptExportPdf()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先完成 PE 版本比较。"));
+        QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("请先完成 PE 版本比较。"));
         return;
     }
     printbus::PrintJob job;
-    job.title = text("PE / 版本比较报告");
+    job.title = i18n::tr("PE / 版本比较报告");
     job.html = printbus::buildTableHtml(
         job.title,
-        {{text("左侧文件"), leftEdit_->text()}, {text("右侧文件"), rightEdit_->text()}},
-        {text("状态"), text("字段"), text("左侧值"), text("右侧值")},
+        {{i18n::tr("左侧文件"), leftEdit_->text()}, {i18n::tr("右侧文件"), rightEdit_->text()}},
+        {i18n::tr("状态"), i18n::tr("字段"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         buildExecutablePdfRows(result_));
     job.suggestedPdfName = QStringLiteral("Compare_PE_Report.pdf");
     printbus::promptExportPdf(this, job);

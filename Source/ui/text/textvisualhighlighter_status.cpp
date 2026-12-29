@@ -10,6 +10,7 @@
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -35,10 +36,6 @@ namespace {
 constexpr int kMaxInlineCacheEntries = 2048;
 constexpr int kMaxVisibleInlineRows = 256;
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 } // namespace
 
@@ -58,7 +55,7 @@ void TextVisualHighlighter::setRulerCursor(bool rightSide, quint64 line, int col
 {
     QLabel* lbl = rightSide ? w_.rightRulerLabel : w_.leftRulerLabel;
     if (!lbl) return;
-    lbl->setText(line == 0 ? text("-:-") : text("%1:%2").arg(line).arg(col));
+    lbl->setText(line == 0 ? i18n::tr("-:-") : i18n::tr("%1:%2").arg(line).arg(col));
 }
 
 void TextVisualHighlighter::setRulersVisible(bool visible)
@@ -171,27 +168,27 @@ void TextVisualHighlighter::updateComparisonStatus(QLabel* iconLabel,
                                                    bool autoLive,
                                                    const QString& notice)
 {
-    timeLabel->setText(text("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
-    editModeLabel->setText(autoLive ? text("实时编辑") : text("只读"));
+    timeLabel->setText(i18n::tr("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
+    editModeLabel->setText(autoLive ? i18n::tr("实时编辑") : i18n::tr("只读"));
     QString tip;
     if (equal) {
         iconLabel->hide();
-        statusLabel->setText(text("0 个差异段"));
-        stateLabel->setText(text("相同"));
-        tip = text("比较结论：左右文本内容相同。");
+        statusLabel->setText(i18n::tr("0 个差异段"));
+        stateLabel->setText(i18n::tr("相同"));
+        tip = i18n::tr("比较结论：左右文本内容相同。");
     } else if (maxDiffReached && stopAtMax) {
         iconLabel->setText(QString::fromUtf8("≠"));
         iconLabel->show();
-        statusLabel->setText(text("%1+ 个差异段").arg(sectionCount));
-        stateLabel->setText(text("扫描提前停止"));
-        tip = text("比较结论：左右文本存在差异。扫描提前停止，至少发现并保留前 %1 处；后续内容尚未扫描。")
+        statusLabel->setText(i18n::tr("%1+ 个差异段").arg(sectionCount));
+        stateLabel->setText(i18n::tr("扫描提前停止"));
+        tip = i18n::tr("比较结论：左右文本存在差异。扫描提前停止，至少发现并保留前 %1 处；后续内容尚未扫描。")
                   .arg(differences.size());
     } else if (maxDiffReached) {
         iconLabel->setText(QString::fromUtf8("≠"));
         iconLabel->show();
-        statusLabel->setText(text("%1+ 个差异段").arg(sectionCount));
-        stateLabel->setText(text("差异 · 显示前 %1").arg(differences.size()));
-        tip = text("比较结论：左右文本存在差异。已完整扫描，共发现 %1 处；当前保留前 %2 处，可在高级规则中调整上限或导出当前结果。")
+        statusLabel->setText(i18n::tr("%1+ 个差异段").arg(sectionCount));
+        stateLabel->setText(i18n::tr("差异 · 显示前 %1").arg(differences.size()));
+        tip = i18n::tr("比较结论：左右文本存在差异。已完整扫描，共发现 %1 处；当前保留前 %2 处，可在高级规则中调整上限或导出当前结果。")
                   .arg(differencesFound).arg(differences.size());
     } else {
         iconLabel->setText(QString::fromUtf8("≠"));
@@ -199,19 +196,19 @@ void TextVisualHighlighter::updateComparisonStatus(QLabel* iconLabel,
         int minorCount = 0;
         for (const auto& d : differences) if (d.minor) ++minorCount;
         const int importantCount = static_cast<int>(differences.size()) - minorCount;
-        statusLabel->setText(text("%1 个差异段").arg(sectionCount));
+        statusLabel->setText(i18n::tr("%1 个差异段").arg(sectionCount));
         if (minorCount > 0) {
-            stateLabel->setText(importantCount == 0 ? text("仅次要差异") : text("差异"));
-            tip = text("比较结论：共发现 %1 处差异（重要 %2 处，不重要 %3 处）；点击工具栏“次要”可一键忽略或显示不重要差异。")
+            stateLabel->setText(importantCount == 0 ? i18n::tr("仅次要差异") : i18n::tr("差异"));
+            tip = i18n::tr("比较结论：共发现 %1 处差异（重要 %2 处，不重要 %3 处）；点击工具栏“次要”可一键忽略或显示不重要差异。")
                       .arg(differencesFound).arg(importantCount).arg(minorCount);
         } else {
-            stateLabel->setText(text("差异"));
-            tip = text("比较结论：左右文本存在差异，共发现 %1 处；F7/F8 可定位上一差异区段或下一差异区段。")
+            stateLabel->setText(i18n::tr("差异"));
+            tip = i18n::tr("比较结论：左右文本存在差异，共发现 %1 处；F7/F8 可定位上一差异区段或下一差异区段。")
                       .arg(differencesFound);
         }
     }
     if (!notice.isEmpty()) {
-        stateLabel->setText(stateLabel->text() + text(" · ") + notice);
+        stateLabel->setText(stateLabel->text() + i18n::tr(" · ") + notice);
         tip = tip.isEmpty() ? notice : (tip + QLatin1Char('\n') + notice);
     }
     for (QLabel* lbl : {iconLabel, statusLabel, stateLabel, editModeLabel, timeLabel}) {
@@ -228,12 +225,12 @@ void TextVisualHighlighter::updateInlineStatus(QLabel* iconLabel,
                                                quint64 diffFound,
                                                const QVector<textcompare::TextDifference>& differences)
 {
-    timeLabel->setText(text("动态"));
+    timeLabel->setText(i18n::tr("动态"));
     QString tip;
     if (equal) {
         iconLabel->hide();
-        statusLabel->setText(text("动态重比较完成：两侧当前编辑内容相同。"));
-        stateLabel->setText(text("相同"));
+        statusLabel->setText(i18n::tr("动态重比较完成：两侧当前编辑内容相同。"));
+        stateLabel->setText(i18n::tr("相同"));
         tip = statusLabel->text();
     } else {
         iconLabel->setText(QString::fromUtf8("≠"));
@@ -242,11 +239,11 @@ void TextVisualHighlighter::updateInlineStatus(QLabel* iconLabel,
         for (const auto& d : differences) if (d.minor) ++minorCount;
         const int importantCount = static_cast<int>(differences.size()) - minorCount;
         if (minorCount > 0 && importantCount == 0) {
-            stateLabel->setText(text("仅次要差异"));
-            statusLabel->setText(text("动态重比较完成：当前编辑内容仅有 %1 处次要差异。").arg(diffFound));
+            stateLabel->setText(i18n::tr("仅次要差异"));
+            statusLabel->setText(i18n::tr("动态重比较完成：当前编辑内容仅有 %1 处次要差异。").arg(diffFound));
         } else {
-            stateLabel->setText(text("差异"));
-            statusLabel->setText(text("动态重比较完成：当前编辑内容有 %1 处差异。").arg(diffFound));
+            stateLabel->setText(i18n::tr("差异"));
+            statusLabel->setText(i18n::tr("动态重比较完成：当前编辑内容有 %1 处差异。").arg(diffFound));
         }
         tip = statusLabel->text();
     }
@@ -265,11 +262,11 @@ void TextVisualHighlighter::updateCopyActionTooltips(QToolButton* copyBtn,
                                                      bool inlineEditing)
 {
     QString reason;
-    if (sectionLen <= 0) reason = text("选择一处差异后复制当前连续差异段");
-    else if (maxDiffReached) reason = text("当前结果只保留了部分差异，不能安全复制差异段");
-    else if (!previewLoaded) reason = text("当前文本未建立完整预览，不能安全复制差异段");
-    else if (inlineEditing) reason = text("当前连续差异段包含 %1 行；单击即可就地采纳（Ctrl+Z 撤销）").arg(sectionLen);
-    else reason = text("当前连续差异段包含 %1 行；单击即可在主窗格采纳").arg(sectionLen);
+    if (sectionLen <= 0) reason = i18n::tr("选择一处差异后复制当前连续差异段");
+    else if (maxDiffReached) reason = i18n::tr("当前结果只保留了部分差异，不能安全复制差异段");
+    else if (!previewLoaded) reason = i18n::tr("当前文本未建立完整预览，不能安全复制差异段");
+    else if (inlineEditing) reason = i18n::tr("当前连续差异段包含 %1 行；单击即可就地采纳（Ctrl+Z 撤销）").arg(sectionLen);
+    else reason = i18n::tr("当前连续差异段包含 %1 行；单击即可在主窗格采纳").arg(sectionLen);
     copyBtn->setToolTip(reason);
     toRight->setToolTip(reason);
     toLeft->setToolTip(reason);
@@ -284,8 +281,8 @@ void TextVisualHighlighter::updateTaskProgress(QProgressBar* bar,
                                                double elapsedSec)
 {
     bar->setValue(total == 0 ? 1000 : static_cast<int>((done * 1000ull) / total));
-    statusLabel->setText(text("已读取 %1 / %2 字节，发现 %3 处差异").arg(done).arg(total).arg(diffsFound));
-    timeLabel->setText(text("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
+    statusLabel->setText(i18n::tr("已读取 %1 / %2 字节，发现 %3 处差异").arg(done).arg(total).arg(diffsFound));
+    timeLabel->setText(i18n::tr("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
 }
 
 void TextVisualHighlighter::updateTaskStopped(QLabel* iconLabel,
@@ -297,9 +294,9 @@ void TextVisualHighlighter::updateTaskStopped(QLabel* iconLabel,
                                               double elapsedSec)
 {
     iconLabel->hide();
-    statusLabel->setText(canceled ? text("文本比较已取消。") : (text("文本比较失败：") + error));
-    stateLabel->setText(canceled ? text("已取消") : text("失败"));
-    timeLabel->setText(text("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
+    statusLabel->setText(canceled ? i18n::tr("文本比较已取消。") : (i18n::tr("文本比较失败：") + error));
+    stateLabel->setText(canceled ? i18n::tr("已取消") : i18n::tr("失败"));
+    timeLabel->setText(i18n::tr("用时 %1 秒").arg(elapsedSec, 0, 'f', 1));
 }
 
 void TextVisualHighlighter::bindPreviewScrollAndFold(

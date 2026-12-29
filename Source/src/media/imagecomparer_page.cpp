@@ -1,6 +1,7 @@
 #include "imagecomparer_internal.h"
 #include "imagecolordiff.h"
 #include "imagestream_win.h"
+#include "i18n.h"
 
 #include <QImageReader>
 
@@ -240,7 +241,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         } else {
             QImageReader sizeReaderA(pathA);
             if (!prepareReaderForPage(&sizeReaderA, pageIndex, nullptr)) {
-                result.error = text("无法定位左侧图像第 %1 页：").arg(pageIndex + 1) + sizeReaderA.errorString();
+                result.error = i18n::tr("无法定位左侧图像第 %1 页：").arg(pageIndex + 1) + sizeReaderA.errorString();
                 return result;
             }
             sizeA = sizeReaderA.size();
@@ -252,7 +253,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                 sizeA.transpose();
             }
             if (!sizeA.isValid()) {
-                result.error = text("无法读取左侧图像尺寸：") + sizeReaderA.errorString();
+                result.error = i18n::tr("无法读取左侧图像尺寸：") + sizeReaderA.errorString();
                 return result;
             }
         }
@@ -264,7 +265,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         } else {
             QImageReader sizeReaderB(pathB);
             if (!prepareReaderForPage(&sizeReaderB, pageIndex, nullptr)) {
-                result.error = text("无法定位右侧图像第 %1 页：").arg(pageIndex + 1) + sizeReaderB.errorString();
+                result.error = i18n::tr("无法定位右侧图像第 %1 页：").arg(pageIndex + 1) + sizeReaderB.errorString();
                 return result;
             }
             sizeB = sizeReaderB.size();
@@ -276,7 +277,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                 sizeB.transpose();
             }
             if (!sizeB.isValid()) {
-                result.error = text("无法读取右侧图像尺寸：") + sizeReaderB.errorString();
+                result.error = i18n::tr("无法读取右侧图像尺寸：") + sizeReaderB.errorString();
                 return result;
             }
         }
@@ -332,7 +333,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     if (createFullDifferenceImage) {
         result.differenceImage = QImage(width, height, QImage::Format_ARGB32);
         if (result.differenceImage.isNull() && width > 0 && height > 0) {
-            result.error = text("无法分配图像差异图所需内存。");
+            result.error = i18n::tr("无法分配图像差异图所需内存。");
             return result;
         }
         result.differenceImage.fill(qRgba(0, 0, 0, 255));
@@ -356,7 +357,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     const bool rightNeedsTranspose = (rightRot == 90 || rightRot == 270);
     if ((!decodeOnceA && leftNeedsTranspose) || (!decodeOnceB && rightNeedsTranspose)) {
         const double mp = static_cast<double>(!decodeOnceA && leftNeedsTranspose ? pixelsA : pixelsB) / 1000000.0;
-        result.error = text("超清图像（%1 MP > 64 MP）处于分条流式低内存模式：支持水平/垂直翻转与 180° 旋转精确比对，暂不支持单侧 90°/270° 转置比对（可先使用上方视图工具栏旋转预览，或恢复 0°/180° 后继续）。")
+        result.error = i18n::tr("超清图像（%1 MP > 64 MP）处于分条流式低内存模式：支持水平/垂直翻转与 180° 旋转精确比对，暂不支持单侧 90°/270° 转置比对（可先使用上方视图工具栏旋转预览，或恢复 0°/180° 后继续）。")
                            .arg(mp, 0, 'f', 1);
         return result;
     }
@@ -403,7 +404,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
             prepareReaderForPage(&fullReaderA, pageIndex, nullptr);
             const QImage decodedA = fullReaderA.read();
             if (decodedA.isNull()) {
-                result.error = text("无法读取左侧图像：") + fullReaderA.errorString();
+                result.error = i18n::tr("无法读取左侧图像：") + fullReaderA.errorString();
                 return result;
             }
             fullA = decodedA.format() == QImage::Format_ARGB32
@@ -426,7 +427,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
             prepareReaderForPage(&fullReaderB, pageIndex, nullptr);
             const QImage decodedB = fullReaderB.read();
             if (decodedB.isNull()) {
-                result.error = text("无法读取右侧图像：") + fullReaderB.errorString();
+                result.error = i18n::tr("无法读取右侧图像：") + fullReaderB.errorString();
                 return result;
             }
             fullB = decodedB.format() == QImage::Format_ARGB32
@@ -511,7 +512,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                     readerA.setClipRect(QRect(0, physAY0, result.widthA, stripAH));
                     stripA = readerA.read().convertToFormat(QImage::Format_ARGB32);
                     if (stripA.isNull()) {
-                        result.error = text("无法分块读取左侧图像：")
+                        result.error = i18n::tr("无法分块读取左侧图像：")
                             + (!errA.isEmpty() ? errA : readerA.errorString());
                         return result;
                     }
@@ -544,7 +545,7 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                     readerB.setClipRect(QRect(0, physBY0, result.widthB, stripBH));
                     stripB = readerB.read().convertToFormat(QImage::Format_ARGB32);
                     if (stripB.isNull()) {
-                        result.error = text("无法分块读取右侧图像：")
+                        result.error = i18n::tr("无法分块读取右侧图像：")
                             + (!errB.isEmpty() ? errB : readerB.errorString());
                         return result;
                     }

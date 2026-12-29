@@ -5,6 +5,7 @@
 #include "folderwidgets.h"
 #include "pairedresultview.h"
 #include "toastwidget.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -414,7 +415,7 @@ int FolderTreeController::selectNewer(bool rightSide, qint64 tolMs, bool ignoreD
     }
     if (ui_.statusLabel) {
         ui_.statusLabel->setText(
-            text("已选中 %1 个%2较新文件。").arg(matched).arg(rightSide ? text("右侧") : text("左侧")));
+            i18n::tr("已选中 %1 个%2较新文件。").arg(matched).arg(rightSide ? i18n::tr("右侧") : i18n::tr("左侧")));
     }
     emit copyButtonsUpdateRequested();
     return matched;
@@ -440,7 +441,7 @@ int FolderTreeController::selectOrphans(bool rightSide)
     }
     if (ui_.statusLabel) {
         ui_.statusLabel->setText(
-            text("已选中 %1 个%2孤立项。").arg(matched).arg(rightSide ? text("右侧") : text("左侧")));
+            i18n::tr("已选中 %1 个%2孤立项。").arg(matched).arg(rightSide ? i18n::tr("右侧") : i18n::tr("左侧")));
     }
     emit copyButtonsUpdateRequested();
     return matched;
@@ -463,7 +464,7 @@ int FolderTreeController::selectDifferences()
         }
     }
     if (ui_.statusLabel) {
-        ui_.statusLabel->setText(text("已选中 %1 个差异项。").arg(matched));
+        ui_.statusLabel->setText(i18n::tr("已选中 %1 个差异项。").arg(matched));
     }
     emit copyButtonsUpdateRequested();
     return matched;
@@ -494,7 +495,7 @@ int FolderTreeController::selectAllNewer(qint64 tolMs, bool ignoreDst)
         }
     }
     if (ui_.statusLabel) {
-        ui_.statusLabel->setText(text("已选中 %1 个较新文件。").arg(matched));
+        ui_.statusLabel->setText(i18n::tr("已选中 %1 个较新文件。").arg(matched));
     }
     emit copyButtonsUpdateRequested();
     return matched;
@@ -517,7 +518,7 @@ int FolderTreeController::selectAllOrphans()
         }
     }
     if (ui_.statusLabel) {
-        ui_.statusLabel->setText(text("已选中 %1 个孤立项。").arg(matched));
+        ui_.statusLabel->setText(i18n::tr("已选中 %1 个孤立项。").arg(matched));
     }
     emit copyButtonsUpdateRequested();
     return matched;
@@ -532,11 +533,11 @@ void FolderTreeController::applyFilter(int)
         }
     }
     if (!entries_.isEmpty() && ui_.statusLabel) {
-        ui_.statusLabel->setText(text("当前显示 ")
+        ui_.statusLabel->setText(i18n::tr("当前显示 ")
                                  + QString::number(model_->visibleFileCount())
-                                 + text(" / ")
+                                 + i18n::tr(" / ")
                                  + QString::number(entries_.size())
-                                 + text(" 个结果。"));
+                                 + i18n::tr(" 个结果。"));
     }
 }
 
@@ -547,8 +548,8 @@ void FolderTreeController::refreshTable()
     if (ui_.pairedResults) {
         ui_.pairedResults->setEmptyText(
             !entries_.isEmpty() && filterIdx != 0 && model_->rowCount() == 0
-                ? text("当前筛选没有匹配结果")
-                : text("没有可显示的比较结果"));
+                ? i18n::tr("当前筛选没有匹配结果")
+                : i18n::tr("没有可显示的比较结果"));
         ui_.pairedResults->refreshNavigation();
     }
     if (ui_.statusSpine) ui_.statusSpine->update();
@@ -599,12 +600,12 @@ bool FolderTreeController::applyQuickExclude(
     if (ui_.syncPanel && ui_.syncPanel->isVisible() && updateSyncPreviewCb) {
         updateSyncPreviewCb();
     }
-    const QString msg = text("已排除“%1”，隐藏 %2 项（剩余 %3 项）。")
+    const QString msg = i18n::tr("已排除“%1”，隐藏 %2 项（剩余 %3 项）。")
         .arg(cleaned).arg(hiddenCount).arg(entries_.size());
     if (ui_.statusLabel) ui_.statusLabel->setText(msg);
     if (ui_.pairedResults) ToastWidget::showToast(ui_.pairedResults, msg);
     if (ui_.logView) {
-        ui_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss ")) + msg);
+        ui_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss ")) + msg);
     }
     return true;
 }
@@ -635,7 +636,7 @@ void FolderTreeController::updateBreadcrumbBar(const QString& leftRoot, const QS
         const QString name = QDir(path).dirName();
         return name.isEmpty() ? QDir::toNativeSeparators(path) : name;
     };
-    const QString rootLabel = dirLabel(baseAnchorLeft_) + text(" ↔ ") + dirLabel(baseAnchorRight_);
+    const QString rootLabel = dirLabel(baseAnchorLeft_) + i18n::tr(" ↔ ") + dirLabel(baseAnchorRight_);
     bool canGoUp = !baseSubSegments_.isEmpty();
     if (!canGoUp && !foldercompare::isSnapshotPath(cleanL) && !foldercompare::isSnapshotPath(cleanR)) {
         QDir lDir(cleanL);
@@ -657,14 +658,14 @@ std::optional<QPair<QString, QString>> FolderTreeController::resolveSubfolderBas
     while (cleanRel.endsWith(QLatin1Char('/'))) cleanRel.chop(1);
     if (cleanRel.isEmpty() || leftRoot.isEmpty() || rightRoot.isEmpty()) return std::nullopt;
     if (foldercompare::isSnapshotPath(leftRoot) || foldercompare::isSnapshotPath(rightRoot)) {
-        if (ui_.statusLabel) ui_.statusLabel->setText(text("目录快照暂不支持将子目录设为基准文件夹。"));
+        if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("目录快照暂不支持将子目录设为基准文件夹。"));
         return std::nullopt;
     }
 
     const QString newLeft = QDir::cleanPath(QDir(leftRoot).filePath(cleanRel));
     const QString newRight = QDir::cleanPath(QDir(rightRoot).filePath(cleanRel));
     if (!QFileInfo(newLeft).isDir() || !QFileInfo(newRight).isDir()) {
-        if (ui_.statusLabel) ui_.statusLabel->setText(text("该子目录仅存在于单侧，无法设为双侧基准文件夹。"));
+        if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("该子目录仅存在于单侧，无法设为双侧基准文件夹。"));
         return std::nullopt;
     }
 
@@ -695,7 +696,7 @@ std::optional<QPair<QString, QString>> FolderTreeController::resolveBaseLevel(in
         ? baseAnchorRight_
         : QDir::cleanPath(QDir(baseAnchorRight_).filePath(subRel));
     if (!QFileInfo(targetLeft).isDir() || !QFileInfo(targetRight).isDir()) {
-        if (ui_.statusLabel) ui_.statusLabel->setText(text("目标基准文件夹已不存在。"));
+        if (ui_.statusLabel) ui_.statusLabel->setText(i18n::tr("目标基准文件夹已不存在。"));
         return std::nullopt;
     }
     baseSubSegments_ = nextSegments;

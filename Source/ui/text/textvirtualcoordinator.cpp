@@ -4,6 +4,7 @@
 #include "formatutils.h"
 #include "textfindbar.h"
 #include "virtualtextpane.h"
+#include "i18n.h"
 
 #include <QFileInfo>
 #include <QInputDialog>
@@ -17,10 +18,6 @@
 
 namespace {
 
-inline QString trText(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct BuiltIndexPair {
     std::shared_ptr<textwindow::PagedTextIndex> left;
@@ -219,11 +216,11 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
     const qint64 leftSz = (std::max)(qint64(0), QFileInfo(leftPath).size());
     const qint64 rightSz = (std::max)(qint64(0), QFileInfo(rightPath).size());
     banner_->setText(
-        trText("超大文本分页虚拟编辑视图（合计 %1，超过 64 MiB 内存编辑阈值）：正在构建 64 位分页索引，随后即可低内存滚屏、逐块采纳与流式原子写盘。")
+        i18n::tr("超大文本分页虚拟编辑视图（合计 %1，超过 64 MiB 内存编辑阈值）：正在构建 64 位分页索引，随后即可低内存滚屏、逐块采纳与流式原子写盘。")
             .arg(formatutils::formatBytes(static_cast<quint64>(leftSz + rightSz))));
 
-    leftPane_->setPlaceholderText(trText("正在构建左侧超大文本 64 位分页索引..."));
-    rightPane_->setPlaceholderText(trText("正在构建右侧超大文本 64 位分页索引..."));
+    leftPane_->setPlaceholderText(i18n::tr("正在构建左侧超大文本 64 位分页索引..."));
+    rightPane_->setPlaceholderText(i18n::tr("正在构建右侧超大文本 64 位分页索引..."));
     leftPane_->setDifferences(differences_, options_);
     rightPane_->setDifferences(differences_, options_);
     emit indexReadyChanged(false);
@@ -279,7 +276,7 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
             }
             if (!outcome.ok || !box->left || !box->right) {
                 const QString msg = !box->error.isEmpty()
-                    ? box->error : trText("无法构建超大文本分页索引。");
+                    ? box->error : i18n::tr("无法构建超大文本分页索引。");
                 self->leftPane_->setPlaceholderText(msg);
                 self->rightPane_->setPlaceholderText(msg);
                 self->banner_->setText(msg);
@@ -311,7 +308,7 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
             }
         });
     if (!started) {
-        const QString msg = trText("超大文本索引任务忙，请稍后重试。");
+        const QString msg = i18n::tr("超大文本索引任务忙，请稍后重试。");
         leftPane_->setPlaceholderText(msg);
         rightPane_->setPlaceholderText(msg);
         banner_->setText(msg);
@@ -431,7 +428,7 @@ bool TextVirtualCoordinator::adoptDifferenceSection(int diffRow, bool leftToRigh
 {
     if (!active_ || !indexReady_ || isSaving() || !differences_ || !leftPatch_ || !rightPatch_
         || diffRow < 0 || diffRow >= differences_->size()) {
-        if (statusOut) *statusOut = trText("超大文本分页索引尚未就绪或未选中有效差异块。");
+        if (statusOut) *statusOut = i18n::tr("超大文本分页索引尚未就绪或未选中有效差异块。");
         return false;
     }
 
@@ -485,19 +482,19 @@ bool TextVirtualCoordinator::adoptDifferenceSection(int diffRow, bool leftToRigh
     const bool pureInsertAlreadyApplied = (dstCount == 0 && srcCount > 0
         && dstVirtStart < dstPatch->totalLines() && dstPatch->isLinePatched(dstVirtStart));
     if ((dstAlreadyReplaced && dstCount > 0) || pureInsertAlreadyApplied) {
-        if (statusOut) *statusOut = trText("该差异块已采纳过；如需调整请先撤销（Ctrl+Z）或保存后重比。");
+        if (statusOut) *statusOut = i18n::tr("该差异块已采纳过；如需调整请先撤销（Ctrl+Z）或保存后重比。");
         return false;
     }
 
     QVector<QString> adoptedLines;
     QString err;
     if (srcCount > 0 && !srcPatch->readExactLinesForAdoption(srcVirtStart, srcCount, &adoptedLines, &err)) {
-        if (statusOut) *statusOut = trText("超大文本采纳失败：") + err;
+        if (statusOut) *statusOut = i18n::tr("超大文本采纳失败：") + err;
         return false;
     }
 
     if (!dstPatch->replaceLineRange(dstVirtStart, dstCount, adoptedLines)) {
-        if (statusOut) *statusOut = trText("未能应用差异块补丁。");
+        if (statusOut) *statusOut = i18n::tr("未能应用差异块补丁。");
         return false;
     }
     dstPane->notifyPatchChanged();
@@ -506,8 +503,8 @@ bool TextVirtualCoordinator::adoptDifferenceSection(int diffRow, bool leftToRigh
     emit dirtyChanged(hasUnsavedChanges());
     if (statusOut) {
         *statusOut = leftToRight
-            ? trText("已轻量采纳差异块到右侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1)
-            : trText("已轻量采纳差异块到左侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1);
+            ? i18n::tr("已轻量采纳差异块到右侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1)
+            : i18n::tr("已轻量采纳差异块到左侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1);
     }
     return true;
 }
@@ -521,7 +518,7 @@ bool TextVirtualCoordinator::undoSide(bool rightSide, QString* statusOut)
     updateBannerSummary();
     emit dirtyChanged(hasUnsavedChanges());
     if (statusOut) {
-        *statusOut = rightSide ? trText("已撤销右侧虚拟补丁。") : trText("已撤销左侧虚拟补丁。");
+        *statusOut = rightSide ? i18n::tr("已撤销右侧虚拟补丁。") : i18n::tr("已撤销左侧虚拟补丁。");
     }
     return true;
 }
@@ -535,7 +532,7 @@ bool TextVirtualCoordinator::redoSide(bool rightSide, QString* statusOut)
     updateBannerSummary();
     emit dirtyChanged(hasUnsavedChanges());
     if (statusOut) {
-        *statusOut = rightSide ? trText("已重做右侧虚拟补丁。") : trText("已重做左侧虚拟补丁。");
+        *statusOut = rightSide ? i18n::tr("已重做右侧虚拟补丁。") : i18n::tr("已重做左侧虚拟补丁。");
     }
     return true;
 }
@@ -547,11 +544,11 @@ bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QStrin
     const QString path = rightSide ? rightPath_ : leftPath_;
     const QString encOverride = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
     if (!active_ || !indexReady_ || isSaving() || !patch || !patch->isOpen() || path.isEmpty()) {
-        if (errorOut) *errorOut = trText("超大文本分页索引未就绪或正在保存，请稍候。");
+        if (errorOut) *errorOut = i18n::tr("超大文本分页索引未就绪或正在保存，请稍候。");
         return false;
     }
     if (!patch->isDirty()) {
-        if (statusOut) *statusOut = trText("当前侧没有未保存的补丁修改。");
+        if (statusOut) *statusOut = i18n::tr("当前侧没有未保存的补丁修改。");
         return true;
     }
     cancelStreamingFind();
@@ -559,7 +556,7 @@ bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QStrin
     QString err;
     if (!patch->writeAtomically(path, &freshSnap, &err)) {
         if (errorOut) *errorOut = err;
-        if (statusOut) *statusOut = trText("流式原子保存失败：") + err;
+        if (statusOut) *statusOut = i18n::tr("流式原子保存失败：") + err;
         return false;
     }
     auto freshIdx = std::make_shared<textwindow::PagedTextIndex>();
@@ -577,8 +574,8 @@ bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QStrin
     emit sideSaved(rightSide);
     if (statusOut) {
         *statusOut = rightSide
-            ? trText("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
-            : trText("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。");
+            ? i18n::tr("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
+            : i18n::tr("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。");
     }
     return true;
 }
@@ -589,12 +586,12 @@ void TextVirtualCoordinator::saveSideAsync(bool rightSide)
     const QString path = rightSide ? rightPath_ : leftPath_;
     const QString encOverride = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
     if (!active_ || !indexReady_ || isSaving() || !patch || !patch->isOpen() || path.isEmpty()) {
-        emit statusMessage(trText("超大文本分页索引未就绪或正在保存，请稍候。")); return;
+        emit statusMessage(i18n::tr("超大文本分页索引未就绪或正在保存，请稍候。")); return;
     }
-    if (!patch->isDirty()) { emit statusMessage(trText("当前侧没有未保存的补丁修改。")); return; }
+    if (!patch->isDirty()) { emit statusMessage(i18n::tr("当前侧没有未保存的补丁修改。")); return; }
     cancelStreamingFind();
     const quint64 gen = ++saveGen_;
-    emit statusMessage(rightSide ? trText("正在后台流式原子保存右侧超大文本...") : trText("正在后台流式原子保存左侧超大文本..."));
+    emit statusMessage(rightSide ? i18n::tr("正在后台流式原子保存右侧超大文本...") : i18n::tr("正在后台流式原子保存左侧超大文本..."));
     struct SaveOut { atomicwriter::FileSnapshot snap; std::shared_ptr<textwindow::PagedTextIndex> freshIdx; QString err; bool writeOk = false; };
     auto box = std::make_shared<SaveOut>();
     QPointer<TextVirtualCoordinator> self(this);
@@ -611,14 +608,14 @@ void TextVirtualCoordinator::saveSideAsync(bool rightSide)
         [self, gen, rightSide, patch, box](const comparetask::AsyncTaskOutcome&) {
             if (!self || gen != self->saveGen_ || !self->active_) return;
             VirtualTextPane* pane = rightSide ? self->rightPane_ : self->leftPane_;
-            if (!box->writeOk) { emit self->statusMessage(trText("流式原子保存失败：") + box->err); emit self->saveFailed(rightSide, box->err); return; }
+            if (!box->writeOk) { emit self->statusMessage(i18n::tr("流式原子保存失败：") + box->err); emit self->saveFailed(rightSide, box->err); return; }
             if (box->freshIdx) { patch->reset(box->freshIdx, box->snap); pane->setSource(box->freshIdx); pane->setPatchLayer(patch); }
             else { patch->clear(); pane->clearSource(); }
             self->updateBannerSummary();
             emit self->dirtyChanged(self->hasUnsavedChanges());
             emit self->sideSaved(rightSide);
-            emit self->statusMessage(rightSide ? trText("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
-                                               : trText("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。"));
+            emit self->statusMessage(rightSide ? i18n::tr("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
+                                               : i18n::tr("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。"));
         });
 }
 
@@ -651,7 +648,7 @@ void TextVirtualCoordinator::runStreamingFind(TextFindBar* findBar, bool backwar
         return;
     }
     if (!indexReady_) {
-        findBar->setStatusText(trText("分页索引构建中，请稍候..."));
+        findBar->setStatusText(i18n::tr("分页索引构建中，请稍候..."));
         return;
     }
 
@@ -703,7 +700,7 @@ void TextVirtualCoordinator::runStreamingFind(TextFindBar* findBar, bool backwar
         sides.append(makeSide(lastFocusedRight_, true));
     }
 
-    findBar->setStatusText(trText("正在流式查找..."));
+    findBar->setStatusText(i18n::tr("正在流式查找..."));
     const quint64 gen = ++findGen_;
     auto outBox = std::make_shared<StreamingFindOutcome>();
     QPointer<TextVirtualCoordinator> self(this);
@@ -753,7 +750,7 @@ void TextVirtualCoordinator::runStreamingFind(TextFindBar* findBar, bool backwar
             if (!m.found) {
                 self->leftPane_->clearSearchHighlight();
                 self->rightPane_->clearSearchHighlight();
-                if (barPtr) barPtr->setStatusText(trText("未找到匹配项"));
+                if (barPtr) barPtr->setStatusText(i18n::tr("未找到匹配项"));
                 return;
             }
             VirtualTextPane* hitPane = outBox->rightSide ? self->rightPane_ : self->leftPane_;
@@ -763,21 +760,21 @@ void TextVirtualCoordinator::runStreamingFind(TextFindBar* findBar, bool backwar
             hitPane->setSearchHighlight(m.lineIndex0, m.column, m.length);
             self->emitViewportMetrics();
             if (barPtr) {
-                const QString sideLabel = outBox->rightSide ? trText("右 ") : trText("左 ");
-                const QString wrapSuffix = m.wrapped ? trText("（已绕回）") : QString();
+                const QString sideLabel = outBox->rightSide ? i18n::tr("右 ") : i18n::tr("左 ");
+                const QString wrapSuffix = m.wrapped ? i18n::tr("（已绕回）") : QString();
                 barPtr->setStatusText(
-                    trText("已定位 · %1第 %2 行%3").arg(sideLabel).arg(m.lineIndex0 + 1).arg(wrapSuffix));
+                    i18n::tr("已定位 · %1第 %2 行%3").arg(sideLabel).arg(m.lineIndex0 + 1).arg(wrapSuffix));
             }
         });
     if (!findStarted) {
-        findBar->setStatusText(trText("流式查找任务忙，请稍后重试。"));
+        findBar->setStatusText(i18n::tr("流式查找任务忙，请稍后重试。"));
     }
 }
 
 void TextVirtualCoordinator::goToLinePrompt(QWidget* parent, QString* statusOut)
 {
     if (!active_ || !indexReady_) {
-        if (statusOut) *statusOut = trText("分页索引尚未就绪，请稍候再试。");
+        if (statusOut) *statusOut = i18n::tr("分页索引尚未就绪，请稍候再试。");
         return;
     }
     VirtualTextPane* activePane = lastFocusedRight_ ? rightPane_ : leftPane_;
@@ -787,8 +784,8 @@ void TextVirtualCoordinator::goToLinePrompt(QWidget* parent, QString* statusOut)
     bool ok = false;
     const QString input = QInputDialog::getText(
         parent,
-        trText("转到行（超大文本）"),
-        trText("行号（1 – %1）：").arg(totalLines),
+        i18n::tr("转到行（超大文本）"),
+        i18n::tr("行号（1 – %1）：").arg(totalLines),
         QLineEdit::Normal,
         QString::number(activePane->cursorLine() + 1),
         &ok);
@@ -796,13 +793,13 @@ void TextVirtualCoordinator::goToLinePrompt(QWidget* parent, QString* statusOut)
     bool parsed = false;
     const quint64 target1 = input.trimmed().toULongLong(&parsed);
     if (!parsed || target1 == 0 || target1 > totalLines) {
-        if (statusOut) *statusOut = trText("行号超出范围（有效范围：1 – %1）。").arg(totalLines);
+        if (statusOut) *statusOut = i18n::tr("行号超出范围（有效范围：1 – %1）。").arg(totalLines);
         return;
     }
     activePane->scrollToLine(target1 - 1, true);
     if (statusOut) {
-        *statusOut = trText("已跳转到%1第 %2 行。")
-                         .arg(lastFocusedRight_ ? trText("右侧") : trText("左侧"))
+        *statusOut = i18n::tr("已跳转到%1第 %2 行。")
+                         .arg(lastFocusedRight_ ? i18n::tr("右侧") : i18n::tr("左侧"))
                          .arg(target1);
     }
 }
@@ -880,11 +877,11 @@ void TextVirtualCoordinator::updateBannerSummary()
     const bool lDirty = isSideDirty(false);
     const bool rDirty = isSideDirty(true);
     QString dirtyTag;
-    if (lDirty && rDirty) dirtyTag = trText(" · 左右有未保存采纳补丁");
-    else if (lDirty) dirtyTag = trText(" · 左侧有未保存采纳补丁");
-    else if (rDirty) dirtyTag = trText(" · 右侧有未保存采纳补丁");
+    if (lDirty && rDirty) dirtyTag = i18n::tr(" · 左右有未保存采纳补丁");
+    else if (lDirty) dirtyTag = i18n::tr(" · 左侧有未保存采纳补丁");
+    else if (rDirty) dirtyTag = i18n::tr(" · 右侧有未保存采纳补丁");
     banner_->setText(
-        trText("超大文本分页虚拟编辑视图（合计 %1 · 左 %2 行 / 右 %3 行%4）：恒定低内存滚屏，支持逐块左↔右采纳、Ctrl+Z 撤销、Ctrl+S 流式原子保存与 Ctrl+F 流式查找。")
+        i18n::tr("超大文本分页虚拟编辑视图（合计 %1 · 左 %2 行 / 右 %3 行%4）：恒定低内存滚屏，支持逐块左↔右采纳、Ctrl+Z 撤销、Ctrl+S 流式原子保存与 Ctrl+F 流式查找。")
             .arg(formatutils::formatBytes(totalBytes))
             .arg(lLines)
             .arg(rLines)

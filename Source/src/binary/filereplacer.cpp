@@ -2,6 +2,7 @@
 
 #include "atomicdocumentwriter.h"
 #include "maskedpattern.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -66,41 +67,41 @@ ReplaceResult replaceMasked(const QString& path,
 {
     ReplaceResult result;
     if (path.isEmpty()) {
-        result.error = QString::fromUtf8("替换文件路径为空。");
+        result.error = i18n::tr("替换文件路径为空。");
         return result;
     }
     if (pattern.isEmpty()) {
-        result.error = QString::fromUtf8("查找内容为空。");
+        result.error = i18n::tr("查找内容为空。");
         return result;
     }
     if (!mask.isEmpty() && mask.size() != pattern.size()) {
-        result.error = QString::fromUtf8("通配掩码长度与查找内容不一致。");
+        result.error = i18n::tr("通配掩码长度与查找内容不一致。");
         return result;
     }
     if (pattern.size() > kMaximumPatternSize) {
-        result.error = QString::fromUtf8("查找内容超过 1 MiB 上限。");
+        result.error = i18n::tr("查找内容超过 1 MiB 上限。");
         return result;
     }
     if (replacement.size() > kMaximumPatternSize) {
-        result.error = QString::fromUtf8("替换数据超过 1 MiB 上限。");
+        result.error = i18n::tr("替换数据超过 1 MiB 上限。");
         return result;
     }
 
     QFile input(path);
     if (!input.open(QIODevice::ReadOnly)) {
-        result.error = QString::fromUtf8("无法打开待替换文件。");
+        result.error = i18n::tr("无法打开待替换文件。");
         return result;
     }
     const qint64 signedSize = input.size();
     if (signedSize < 0) {
-        result.error = QString::fromUtf8("无法读取待替换文件大小。");
+        result.error = i18n::tr("无法读取待替换文件大小。");
         return result;
     }
     result.fileSize = static_cast<quint64>(signedSize);
     const quint64 rangeEnd = endOffset == 0 ? result.fileSize
                                             : qMin(endOffset, result.fileSize);
     if (startOffset > rangeEnd) {
-        result.error = QString::fromUtf8("替换起始偏移超出替换范围。");
+        result.error = i18n::tr("替换起始偏移超出替换范围。");
         return result;
     }
 
@@ -116,7 +117,7 @@ ReplaceResult replaceMasked(const QString& path,
             const auto canceled = [&]() {
                 if (shouldCancel && shouldCancel()) {
                     result.canceled = true;
-                    result.error = QString::fromUtf8("替换已取消。");
+                    result.error = i18n::tr("替换已取消。");
                     if (writerError) *writerError = result.error;
                     return true;
                 }
@@ -135,7 +136,7 @@ ReplaceResult replaceMasked(const QString& path,
                         qMin(remaining, static_cast<quint64>(ioBlockSize)));
                     const QByteArray data = input.read(want);
                     if (data.size() != want || !writeAll(&output, data)) {
-                        result.error = QString::fromUtf8("复制待替换文件内容时发生错误。");
+                        result.error = i18n::tr("复制待替换文件内容时发生错误。");
                         if (writerError) *writerError = result.error;
                         return false;
                     }
@@ -157,7 +158,7 @@ ReplaceResult replaceMasked(const QString& path,
                     qMin(remaining, static_cast<quint64>(ioBlockSize)));
                 const QByteArray chunk = input.read(want);
                 if (chunk.size() != want) {
-                    result.error = QString::fromUtf8("读取替换范围数据时发生错误。");
+                    result.error = i18n::tr("读取替换范围数据时发生错误。");
                     if (writerError) *writerError = result.error;
                     return false;
                 }
@@ -175,7 +176,7 @@ ReplaceResult replaceMasked(const QString& path,
                     if (match < 0 || match >= startLimit) break;
                     if (!writeAll(&output, pending.mid(cursor, match - cursor))
                             || !writeAll(&output, replacement)) {
-                        result.error = QString::fromUtf8("写入替换数据时发生错误。");
+                        result.error = i18n::tr("写入替换数据时发生错误。");
                         if (writerError) *writerError = result.error;
                         return false;
                     }
@@ -185,7 +186,7 @@ ReplaceResult replaceMasked(const QString& path,
 
                 const int consume = finalChunk ? pending.size() : (std::max)(startLimit, cursor);
                 if (!writeAll(&output, pending.mid(cursor, consume - cursor))) {
-                    result.error = QString::fromUtf8("写入替换数据时发生错误。");
+                    result.error = i18n::tr("写入替换数据时发生错误。");
                     if (writerError) *writerError = result.error;
                     return false;
                 }
@@ -204,7 +205,7 @@ ReplaceResult replaceMasked(const QString& path,
             input.close();
             const QFileInfo currentInfo(path);
             if (currentInfo.size() != signedSize || currentInfo.lastModified() != initialModified) {
-                result.error = QString::fromUtf8("文件在替换过程中已被外部修改。");
+                result.error = i18n::tr("文件在替换过程中已被外部修改。");
                 if (writerError) *writerError = result.error;
                 return false;
             }
@@ -221,7 +222,7 @@ ReplaceResult replaceMasked(const QString& path,
     if (!committed) {
         if (result.error.isEmpty()) {
             result.error = writeErr.isEmpty()
-                ? QString::fromUtf8("保存替换结果失败。")
+                ? i18n::tr("保存替换结果失败。")
                 : writeErr;
         }
         return result;

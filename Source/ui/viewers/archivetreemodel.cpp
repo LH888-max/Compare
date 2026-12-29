@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "archiveresultmodel.h"
 #include "formatutils.h"
+#include "i18n.h"
 
 #include <QBrush>
 #include <QColor>
@@ -10,7 +11,6 @@
 
 using archivecomparepage_detail::crcText;
 using archivecomparepage_detail::sizeText;
-using archivecomparepage_detail::text;
 using archivecomparepage_detail::timeText;
 
 ArchiveTreeModel::ArchiveTreeModel(QObject* parent)
@@ -116,7 +116,7 @@ void ArchiveTreeModel::rebuild(const QVector<archivecompare::ArchiveDifference>&
         const bool encrypted = (diff.hasLeft && archivecompare::isEntryEncrypted(diff.left))
             || (diff.hasRight && archivecompare::isEntryEncrypted(diff.right));
         Node leaf;
-        leaf.name = encrypted ? (leafName + text(" [已加密]")) : leafName;
+        leaf.name = encrypted ? (leafName + i18n::tr(" [已加密]")) : leafName;
         leaf.fullPath = entry.path;
         leaf.isDir = false;
         leaf.diffIndex = i;
@@ -136,11 +136,11 @@ void ArchiveTreeModel::rebuild(const QVector<archivecompare::ArchiveDifference>&
         leaf.leftTime = timeText(diff.hasLeft, diff.left);
         leaf.rightTime = timeText(diff.hasRight, diff.right);
         const QString leftM = diff.hasLeft
-            ? archivecompare::compressionMethodName(diff.left.compressionMethod) : text("-");
+            ? archivecompare::compressionMethodName(diff.left.compressionMethod) : i18n::tr("-");
         const QString rightM = diff.hasRight
-            ? archivecompare::compressionMethodName(diff.right.compressionMethod) : text("-");
+            ? archivecompare::compressionMethodName(diff.right.compressionMethod) : i18n::tr("-");
         leaf.methodText = (leftM == rightM) ? leftM : (leftM + QStringLiteral(" / ") + rightM);
-        leaf.pathToolTip = text("%1\n左侧 CRC: %2 | 右侧 CRC: %3")
+        leaf.pathToolTip = i18n::tr("%1\n左侧 CRC: %2 | 右侧 CRC: %3")
             .arg(entry.path,
                  crcText(diff.hasLeft, diff.left.crc32),
                  crcText(diff.hasRight, diff.right.crc32));
@@ -157,12 +157,12 @@ void ArchiveTreeModel::rebuild(const QVector<archivecompare::ArchiveDifference>&
             node.rightSizeText = formatutils::formatBytes(node.rightBytes, formatutils::ByteUnitStyle::Short, -1);
         }
         if (node.hasDiff) {
-            node.statusLabel = text("含差异");
+            node.statusLabel = i18n::tr("含差异");
         } else if (!node.explicitStatus || node.statusLabel.isEmpty()) {
-            node.statusLabel = text("相同");
+            node.statusLabel = i18n::tr("相同");
         }
         if (node.itemCount > 0) {
-            node.pathToolTip = text("%1（共 %2 项，左侧 %3 / 右侧 %4）")
+            node.pathToolTip = i18n::tr("%1（共 %2 项，左侧 %3 / 右侧 %4）")
                 .arg(it.key()).arg(node.itemCount)
                 .arg(formatutils::formatBytes(node.leftBytes, formatutils::ByteUnitStyle::Short, -1),
                      formatutils::formatBytes(node.rightBytes, formatutils::ByteUnitStyle::Short, -1));
@@ -251,10 +251,10 @@ QVariant ArchiveTreeModel::data(const QModelIndex& index, int role) const
     if (role == Qt::ToolTipRole) {
         if (index.column() == 0 && !node.pathToolTip.isEmpty()) return node.pathToolTip;
         if (!node.isDir && index.column() == 2 && node.hasLeft) {
-            return text("%1 字节").arg(node.leftBytes);
+            return i18n::tr("%1 字节").arg(node.leftBytes);
         }
         if (!node.isDir && index.column() == 3 && node.hasRight) {
-            return text("%1 字节").arg(node.rightBytes);
+            return i18n::tr("%1 字节").arg(node.rightBytes);
         }
         return {};
     }
@@ -276,8 +276,8 @@ QVariant ArchiveTreeModel::headerData(int section, Qt::Orientation orientation, 
 {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
     static const char* kHeaders[8] = {
-        "路径 / 目录", "状态", "左侧大小", "右侧大小",
-        "压缩后", "左侧修改时间", "右侧修改时间", "方法"
+        i18n::trNoop("路径 / 目录"), i18n::trNoop("状态"), i18n::trNoop("左侧大小"), i18n::trNoop("右侧大小"),
+        i18n::trNoop("压缩后"), i18n::trNoop("左侧修改时间"), i18n::trNoop("右侧修改时间"), i18n::trNoop("方法")
     };
-    return (section >= 0 && section < 8) ? text(kHeaders[section]) : QVariant();
+    return (section >= 0 && section < 8) ? i18n::tr(kHeaders[section]) : QVariant();
 }

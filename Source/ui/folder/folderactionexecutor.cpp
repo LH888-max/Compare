@@ -11,6 +11,7 @@
 #include "foldertreecontroller.h"
 #include "formatutils.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -109,7 +110,7 @@ void FolderActionExecutor::startCopy(bool toRight)
     const QString rightRoot = roots.second;
     if (foldercompare::isSnapshotPath(leftRoot) || foldercompare::isSnapshotPath(rightRoot)) {
         if (ctx_.statusLabel) {
-            ctx_.statusLabel->setText(text("目录快照（.bfcsnap）仅记录元数据与校验和，不支持跨侧复制文件。"));
+            ctx_.statusLabel->setText(i18n::tr("目录快照（.bfcsnap）仅记录元数据与校验和，不支持跨侧复制文件。"));
         }
         return;
     }
@@ -174,8 +175,8 @@ void FolderActionExecutor::startCopy(bool toRight)
     if (!archiveOps.isEmpty() && !plan.operations.isEmpty()) {
         QMessageBox::warning(
             ctx_.hostWidget,
-            text("不支持混合选择"),
-            text("当前同时选中了普通文件（%1 项）和压缩包内部条目（%2 项）。请分开选择后再执行复制，以免遗漏条目。")
+            i18n::tr("不支持混合选择"),
+            i18n::tr("当前同时选中了普通文件（%1 项）和压缩包内部条目（%2 项）。请分开选择后再执行复制，以免遗漏条目。")
                 .arg(plan.operations.size())
                 .arg(archiveOps.size()));
         return;
@@ -183,14 +184,14 @@ void FolderActionExecutor::startCopy(bool toRight)
     if (!archiveOps.isEmpty() && plan.operations.isEmpty()) {
         const auto answer = QMessageBox::question(
             ctx_.hostWidget,
-            text("确认归档条目复制"),
-            text("将跨侧写入 %1 个压缩包内部条目到%2（目标压缩包将原子更新）。是否继续？")
+            i18n::tr("确认归档条目复制"),
+            i18n::tr("将跨侧写入 %1 个压缩包内部条目到%2（目标压缩包将原子更新）。是否继续？")
                 .arg(archiveOps.size())
-                .arg(toRight ? text("右侧") : text("左侧")),
+                .arg(toRight ? i18n::tr("右侧") : i18n::tr("左侧")),
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No);
         if (answer != QMessageBox::Yes || (ctx_.isBusy && ctx_.isBusy())) return;
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("正在后台更新压缩包条目..."));
+        if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("正在后台更新压缩包条目..."));
         if (ctx_.progressBar) ctx_.progressBar->setRange(0, 0);
         auto errBox = std::make_shared<QString>();
         auto okCount = std::make_shared<int>(0);
@@ -207,24 +208,24 @@ void FolderActionExecutor::startCopy(bool toRight)
                 if (out.canceled) {
                     if (*okCount > 0) {
                         if (self->ctx_.statusLabel)
-                            self->ctx_.statusLabel->setText(text("已取消压缩包条目写入（取消前已提交 %1 个条目），正在刷新...").arg(*okCount));
+                            self->ctx_.statusLabel->setText(i18n::tr("已取消压缩包条目写入（取消前已提交 %1 个条目），正在刷新...").arg(*okCount));
                         if (self->ctx_.requestCompare) self->ctx_.requestCompare();
                     } else if (self->ctx_.statusLabel) {
-                        self->ctx_.statusLabel->setText(text("已取消压缩包条目写入。"));
+                        self->ctx_.statusLabel->setText(i18n::tr("已取消压缩包条目写入。"));
                     }
                     return;
                 }
                 if (!out.ok) {
                     const QString msg = (*okCount > 0)
-                        ? out.error + text("\n\n此前已成功提交 %1 个条目，已刷新视图。").arg(*okCount)
+                        ? out.error + i18n::tr("\n\n此前已成功提交 %1 个条目，已刷新视图。").arg(*okCount)
                         : out.error;
-                    QMessageBox::warning(self->ctx_.hostWidget, text("压缩包写入失败"), msg);
-                    if (self->ctx_.statusLabel) self->ctx_.statusLabel->setText(text("压缩包写入失败：") + out.error);
+                    QMessageBox::warning(self->ctx_.hostWidget, i18n::tr("压缩包写入失败"), msg);
+                    if (self->ctx_.statusLabel) self->ctx_.statusLabel->setText(i18n::tr("压缩包写入失败：") + out.error);
                     if (*okCount > 0 && self->ctx_.requestCompare) self->ctx_.requestCompare();
                     return;
                 }
                 if (self->ctx_.statusLabel)
-                    self->ctx_.statusLabel->setText(text("已完成 %1 个压缩包条目写入，正在刷新...").arg(*okCount));
+                    self->ctx_.statusLabel->setText(i18n::tr("已完成 %1 个压缩包条目写入，正在刷新...").arg(*okCount));
                 if (self->ctx_.requestCompare) self->ctx_.requestCompare();
             });
         if (ctx_.setRunning) ctx_.setRunning(true);
@@ -232,17 +233,17 @@ void FolderActionExecutor::startCopy(bool toRight)
     }
     if (plan.operations.isEmpty()) {
         QMessageBox::information(ctx_.hostWidget,
-                                 text("没有可复制文件"),
-                                 text("所选结果在该方向没有可用的源文件。"));
+                                 i18n::tr("没有可复制文件"),
+                                 i18n::tr("所选结果在该方向没有可用的源文件。"));
         return;
     }
 
     startOperationPlan(
         plan,
-        text("将安全复制 ")
+        i18n::tr("将安全复制 ")
             + QString::number(plan.operations.size())
-            + (toRight ? text(" 个文件到右侧。") : text(" 个文件到左侧。"))
-            + text("\n已存在的目标文件会被替换。是否继续？"),
+            + (toRight ? i18n::tr(" 个文件到右侧。") : i18n::tr(" 个文件到左侧。"))
+            + i18n::tr("\n已存在的目标文件会被替换。是否继续？"),
         true,
         true);
 }
@@ -271,17 +272,17 @@ void FolderActionExecutor::startTransferToExternalFolder(bool moveAction, bool r
 {
     if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) return;
     const QString title = moveAction
-        ? text("移动到外部文件夹（选择目标目录）")
-        : text("复制到外部文件夹（选择目标目录）");
+        ? i18n::tr("移动到外部文件夹（选择目标目录）")
+        : i18n::tr("复制到外部文件夹（选择目标目录）");
     const QString destFolder = QFileDialog::getExistingDirectory(ctx_.hostWidget, title);
     if (destFolder.trimmed().isEmpty()) return;
 
     QMessageBox box(ctx_.hostWidget);
-    box.setWindowTitle(moveAction ? text("移动到外部文件夹") : text("复制到外部文件夹"));
-    box.setText(text("目标文件夹：%1\n请选择导出目录结构方式：").arg(QDir::toNativeSeparators(destFolder)));
-    QPushButton* keepBtn = box.addButton(text("保留原目录结构"), QMessageBox::AcceptRole);
-    box.addButton(text("平铺到同一目录"), QMessageBox::ActionRole);
-    QPushButton* cancelBtn = box.addButton(text("取消"), QMessageBox::RejectRole);
+    box.setWindowTitle(moveAction ? i18n::tr("移动到外部文件夹") : i18n::tr("复制到外部文件夹"));
+    box.setText(i18n::tr("目标文件夹：%1\n请选择导出目录结构方式：").arg(QDir::toNativeSeparators(destFolder)));
+    QPushButton* keepBtn = box.addButton(i18n::tr("保留原目录结构"), QMessageBox::AcceptRole);
+    box.addButton(i18n::tr("平铺到同一目录"), QMessageBox::ActionRole);
+    QPushButton* cancelBtn = box.addButton(i18n::tr("取消"), QMessageBox::RejectRole);
     box.setDefaultButton(keepBtn);
     box.exec();
     if (box.clickedButton() == cancelBtn || !box.clickedButton()) return;
@@ -291,7 +292,7 @@ void FolderActionExecutor::startTransferToExternalFolder(bool moveAction, bool r
     if (!transferSelectedToExternalFolder(destFolder, moveAction, rightSide, keepStructure, true, &err)
         && !err.isEmpty()) {
         QMessageBox::warning(ctx_.hostWidget,
-                             moveAction ? text("无法移动到外部文件夹") : text("无法复制到外部文件夹"),
+                             moveAction ? i18n::tr("无法移动到外部文件夹") : i18n::tr("无法复制到外部文件夹"),
                              err);
     }
 }
@@ -304,21 +305,21 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
                                                             QString* error)
 {
     if ((ctx_.isBusy && ctx_.isBusy()) || !ctx_.tree) {
-        if (error) *error = text("当前文件夹任务正在运行，请等待结束后重试。");
+        if (error) *error = i18n::tr("当前文件夹任务正在运行，请等待结束后重试。");
         return false;
     }
     const QString cleanDest = QDir::cleanPath(destFolder.trimmed());
     if (cleanDest.isEmpty()) {
-        if (error) *error = text("目标文件夹路径为空。");
+        if (error) *error = i18n::tr("目标文件夹路径为空。");
         return false;
     }
     const QFileInfo destInfo(cleanDest);
     if (destInfo.exists() && !destInfo.isDir()) {
-        if (error) *error = text("目标路径已存在且不是文件夹：%1").arg(cleanDest);
+        if (error) *error = i18n::tr("目标路径已存在且不是文件夹：%1").arg(cleanDest);
         return false;
     }
     if (!destInfo.exists() && !QDir().mkpath(cleanDest)) {
-        if (error) *error = text("无法创建目标文件夹：%1").arg(cleanDest);
+        if (error) *error = i18n::tr("无法创建目标文件夹：%1").arg(cleanDest);
         return false;
     }
 
@@ -360,7 +361,7 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
         const QString dstKey = dstPath.toCaseFolded();
         if (seenDestinations.contains(dstKey)) {
             if (error) {
-                *error = text("平铺导出检测到重名文件冲突（%1），请改选“保留原目录结构”以避免相互覆盖。")
+                *error = i18n::tr("平铺导出检测到重名文件冲突（%1），请改选“保留原目录结构”以避免相互覆盖。")
                              .arg(QFileInfo(dstPath).fileName());
             }
             return false;
@@ -388,15 +389,15 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
     if (plan.operations.isEmpty()) {
         if (error) {
             *error = skippedVirtual > 0
-                ? text("选中项仅包含快照或压缩包内虚拟路径，暂不支持直接导出到外部文件夹。")
-                : text("当前选中项中没有可导出的本地文件。");
+                ? i18n::tr("选中项仅包含快照或压缩包内虚拟路径，暂不支持直接导出到外部文件夹。")
+                : i18n::tr("当前选中项中没有可导出的本地文件。");
         }
         return false;
     }
 
     if (QFileInfo::exists(folderoperation::journalPath(plan.leftRoot, plan.rightRoot))) {
         if (error) {
-            *error = text("当前目标文件夹存在未完成的文件操作恢复记录，请先恢复或放弃后再试。");
+            *error = i18n::tr("当前目标文件夹存在未完成的文件操作恢复记录，请先恢复或放弃后再试。");
         }
         return false;
     }
@@ -407,9 +408,9 @@ bool FolderActionExecutor::transferSelectedToExternalFolder(const QString& destF
         return false;
     }
 
-    const QString actionWord = moveAction ? text("移动") : text("复制");
-    const QString modeWord = keepStructure ? text("（保留目录结构）") : text("（平铺到目标目录）");
-    const QString confirmText = text("将安全%1 %2 个文件到外部文件夹%3：\n%4\n已存在的目标文件会被替换。是否继续？")
+    const QString actionWord = moveAction ? i18n::tr("移动") : i18n::tr("复制");
+    const QString modeWord = keepStructure ? i18n::tr("（保留目录结构）") : i18n::tr("（平铺到目标目录）");
+    const QString confirmText = i18n::tr("将安全%1 %2 个文件到外部文件夹%3：\n%4\n已存在的目标文件会被替换。是否继续？")
         .arg(actionWord)
         .arg(plan.operations.size())
         .arg(modeWord, QDir::toNativeSeparators(cleanDest));
@@ -433,7 +434,7 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
         : foldercompare::isSnapshotPath(roots.second);
     if (targetSnap || (type == folderoperation::MoveFile && peerSnap)) {
         if (ctx_.statusLabel) {
-            ctx_.statusLabel->setText(text("目录快照（.bfcsnap）为只读基线，不支持移动或删除快照内条目。"));
+            ctx_.statusLabel->setText(i18n::tr("目录快照（.bfcsnap）为只读基线，不支持移动或删除快照内条目。"));
         }
         return;
     }
@@ -481,14 +482,14 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
     if (!archiveDeletes.isEmpty() && plan.operations.isEmpty()) {
         const auto answer = QMessageBox::question(
             ctx_.hostWidget,
-            text("确认删除压缩包条目"),
-            text("确定从%1压缩包中永久删除选中的 %2 个内部条目吗？")
-                .arg(onRight ? text("右侧") : text("左侧"))
+            i18n::tr("确认删除压缩包条目"),
+            i18n::tr("确定从%1压缩包中永久删除选中的 %2 个内部条目吗？")
+                .arg(onRight ? i18n::tr("右侧") : i18n::tr("左侧"))
                 .arg(archiveDeletes.size()),
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No);
         if (answer != QMessageBox::Yes || (ctx_.isBusy && ctx_.isBusy())) return;
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("正在后台删除压缩包条目..."));
+        if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("正在后台删除压缩包条目..."));
         if (ctx_.progressBar) ctx_.progressBar->setRange(0, 0);
         auto okCount = std::make_shared<int>(0);
         QPointer<FolderActionExecutor> self(this);
@@ -504,24 +505,24 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
                 if (out.canceled) {
                     if (*okCount > 0) {
                         if (self->ctx_.statusLabel)
-                            self->ctx_.statusLabel->setText(text("已取消删除压缩包条目（取消前已删除 %1 个条目），正在刷新...").arg(*okCount));
+                            self->ctx_.statusLabel->setText(i18n::tr("已取消删除压缩包条目（取消前已删除 %1 个条目），正在刷新...").arg(*okCount));
                         if (self->ctx_.requestCompare) self->ctx_.requestCompare();
                     } else if (self->ctx_.statusLabel) {
-                        self->ctx_.statusLabel->setText(text("已取消删除压缩包条目。"));
+                        self->ctx_.statusLabel->setText(i18n::tr("已取消删除压缩包条目。"));
                     }
                     return;
                 }
                 if (!out.ok) {
                     const QString msg = (*okCount > 0)
-                        ? out.error + text("\n\n此前已成功删除 %1 个条目，已刷新视图。").arg(*okCount)
+                        ? out.error + i18n::tr("\n\n此前已成功删除 %1 个条目，已刷新视图。").arg(*okCount)
                         : out.error;
-                    QMessageBox::warning(self->ctx_.hostWidget, text("删除压缩包条目失败"), msg);
-                    if (self->ctx_.statusLabel) self->ctx_.statusLabel->setText(text("删除压缩包条目失败：") + out.error);
+                    QMessageBox::warning(self->ctx_.hostWidget, i18n::tr("删除压缩包条目失败"), msg);
+                    if (self->ctx_.statusLabel) self->ctx_.statusLabel->setText(i18n::tr("删除压缩包条目失败：") + out.error);
                     if (*okCount > 0 && self->ctx_.requestCompare) self->ctx_.requestCompare();
                     return;
                 }
                 if (self->ctx_.statusLabel)
-                    self->ctx_.statusLabel->setText(text("已删除 %1 个压缩包条目，正在刷新...").arg(*okCount));
+                    self->ctx_.statusLabel->setText(i18n::tr("已删除 %1 个压缩包条目，正在刷新...").arg(*okCount));
                 if (self->ctx_.requestCompare) self->ctx_.requestCompare();
             });
         if (ctx_.setRunning) ctx_.setRunning(true);
@@ -529,25 +530,25 @@ void FolderActionExecutor::startSelectedOperations(folderoperation::OperationTyp
     }
     if (plan.operations.isEmpty()) {
         QMessageBox::information(ctx_.hostWidget,
-                                 text("没有可操作文件"),
-                                 text("所选结果在指定侧没有普通文件。"));
+                                 i18n::tr("没有可操作文件"),
+                                 i18n::tr("所选结果在指定侧没有普通文件。"));
         return;
     }
     QStringList preview;
     const int previewCount = qMin(8, plan.operations.size());
     for (int i = 0; i < previewCount; ++i) {
-        preview.append(text("• ") + plan.operations.at(i).relativePath);
+        preview.append(i18n::tr("• ") + plan.operations.at(i).relativePath);
     }
     if (plan.operations.size() > previewCount) {
-        preview.append(text("• 其余 %1 个文件").arg(plan.operations.size() - previewCount));
+        preview.append(i18n::tr("• 其余 %1 个文件").arg(plan.operations.size() - previewCount));
     }
-    const QString side = onRight ? text("右侧 B") : text("左侧 A");
+    const QString side = onRight ? i18n::tr("右侧 B") : i18n::tr("左侧 A");
     const QString boundary = type == folderoperation::DeleteFile
-        ? text("删除只尝试移入系统回收站；失败时停止，不会永久删除。")
-        : text("目标侧同名文件会先安全复制替换，确认完成后才删除源文件。");
+        ? i18n::tr("删除只尝试移入系统回收站；失败时停止，不会永久删除。")
+        : i18n::tr("目标侧同名文件会先安全复制替换，确认完成后才删除源文件。");
     startOperationPlan(
         plan,
-        text("将对 %1 的 %2 个文件执行“%3”：\n%4\n\n%5\n是否继续？")
+        i18n::tr("将对 %1 的 %2 个文件执行“%3”：\n%4\n\n%5\n是否继续？")
             .arg(side)
             .arg(plan.operations.size())
             .arg(folderoperation::operationName(type))
@@ -567,27 +568,27 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
     const QString path = folderoperation::journalPath(plan.leftRoot, plan.rightRoot);
     if (prepareNewPlan && QFileInfo::exists(path)) {
         QMessageBox::warning(ctx_.hostWidget,
-                             text("存在未完成任务"),
-                             text("当前文件夹仍有未完成的文件操作。请先恢复、重试或放弃该任务。"));
+                             i18n::tr("存在未完成任务"),
+                             i18n::tr("当前文件夹仍有未完成的文件操作。请先恢复、重试或放弃该任务。"));
         updateRecoveryButtons();
         return;
     }
     QString error;
     if (prepareNewPlan && !folderoperation::preparePlan(&plan, &error)) {
-        QMessageBox::warning(ctx_.hostWidget, text("文件操作计划无效"), error);
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("文件操作计划无效"), error);
         return;
     }
     if (askConfirmation) {
         const QMessageBox::StandardButton answer = QMessageBox::question(
             ctx_.hostWidget,
-            text("确认文件操作"),
+            i18n::tr("确认文件操作"),
             confirmationText,
             QMessageBox::Yes | QMessageBox::No,
             QMessageBox::No);
         if (answer != QMessageBox::Yes || (ctx_.isBusy && ctx_.isBusy())) return;
     }
     if (!folderoperation::savePlan(path, plan, &error)) {
-        QMessageBox::warning(ctx_.hostWidget, text("无法保存恢复记录"), error);
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("无法保存恢复记录"), error);
         return;
     }
 
@@ -597,16 +598,16 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
     pendingSyncLeftRoot_.clear();
     pendingSyncRightRoot_.clear();
     operationPaused_ = false;
-    if (ctx_.pauseButton) ctx_.pauseButton->setText(text("暂停操作"));
+    if (ctx_.pauseButton) ctx_.pauseButton->setText(i18n::tr("暂停操作"));
     if (ctx_.progressBar) {
         ctx_.progressBar->setRange(0, 1000);
         ctx_.progressBar->setValue(0);
     }
-    if (ctx_.statusLabel) ctx_.statusLabel->setText(text("正在准备文件操作..."));
+    if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("正在准备文件操作..."));
     if (ctx_.logView) {
         ctx_.logView->appendPlainText(
-            QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-            + text("开始文件操作计划：%1 个待处理项，恢复记录 %2。")
+            QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+            + i18n::tr("开始文件操作计划：%1 个待处理项，恢复记录 %2。")
                   .arg(folderoperation::pendingOperationCount(plan))
                   .arg(path));
         int loggedItems = 0;
@@ -614,7 +615,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
         for (const folderoperation::Operation& operation : std::as_const(plan.operations)) {
             if (operation.state != folderoperation::Completed) {
                 if (loggedItems < 50) {
-                    ctx_.logView->appendPlainText(text("  %1：%2")
+                    ctx_.logView->appendPlainText(i18n::tr("  %1：%2")
                                                       .arg(folderoperation::operationName(operation.type),
                                                            operation.relativePath));
                     ++loggedItems;
@@ -624,7 +625,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
             }
         }
         if (suppressedItems > 0) {
-            ctx_.logView->appendPlainText(text("  ... 其余 %1 项已省略显示").arg(suppressedItems));
+            ctx_.logView->appendPlainText(i18n::tr("  ... 其余 %1 项已省略显示").arg(suppressedItems));
         }
     }
     if (ctx_.invalidateScanCache) ctx_.invalidateScanCache();
@@ -706,7 +707,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
             if (!self) return;
             self->operationPause_.reset();
             self->operationPaused_ = false;
-            if (self->ctx_.pauseButton) self->ctx_.pauseButton->setText(text("暂停操作"));
+            if (self->ctx_.pauseButton) self->ctx_.pauseButton->setText(i18n::tr("暂停操作"));
             if (out.canceled || resultBox->canceled) {
                 self->operationsCanceled();
             } else if (!out.ok || !resultBox->ok) {
@@ -735,11 +736,11 @@ void FolderActionExecutor::togglePause()
     if (operationPaused_) {
         operationPause_->resume();
         if (ctx_.pauseButton) ctx_.pauseButton->setEnabled(false);
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("正在继续文件操作..."));
+        if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("正在继续文件操作..."));
     } else {
         operationPause_->requestPause();
         if (ctx_.pauseButton) ctx_.pauseButton->setEnabled(false);
-        if (ctx_.statusLabel) ctx_.statusLabel->setText(text("将在当前文件提交后暂停..."));
+        if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("将在当前文件提交后暂停..."));
     }
 }
 
@@ -747,15 +748,15 @@ void FolderActionExecutor::operationPauseChanged(bool paused)
 {
     operationPaused_ = paused;
     if (ctx_.pauseButton) {
-        ctx_.pauseButton->setText(paused ? text("继续操作") : text("暂停操作"));
+        ctx_.pauseButton->setText(paused ? i18n::tr("继续操作") : i18n::tr("暂停操作"));
         ctx_.pauseButton->setEnabled(operationTaskHost_ && operationTaskHost_->isRunning());
     }
     if (ctx_.statusLabel) {
-        ctx_.statusLabel->setText(paused ? text("文件操作已在文件边界暂停。") : text("文件操作已继续。"));
+        ctx_.statusLabel->setText(paused ? i18n::tr("文件操作已在文件边界暂停。") : i18n::tr("文件操作已继续。"));
     }
     if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + (paused ? text("文件操作已暂停。") : text("文件操作已继续。")));
+        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + (paused ? i18n::tr("文件操作已暂停。") : i18n::tr("文件操作已继续。")));
     }
 }
 
@@ -771,7 +772,7 @@ void FolderActionExecutor::updateOperationProgress(quint64 operationsTotal,
         : qMin<quint64>(1000, bytesCompleted * 1000 / bytesTotal);
     if (ctx_.progressBar) ctx_.progressBar->setValue(static_cast<int>(value));
     if (ctx_.statusLabel) {
-        ctx_.statusLabel->setText(text("正在%1：%2；已完成 %3 / %4 项，%5 / %6")
+        ctx_.statusLabel->setText(i18n::tr("正在%1：%2；已完成 %3 / %4 项，%5 / %6")
                                       .arg(currentAction,
                                            currentPath,
                                            QString::number(operationsCompleted),
@@ -784,34 +785,34 @@ void FolderActionExecutor::updateOperationProgress(quint64 operationsTotal,
 void FolderActionExecutor::operationsCompleted()
 {
     refreshAfterOperation_ = true;
-    if (ctx_.statusLabel) ctx_.statusLabel->setText(text("文件操作完成，正在刷新比较结果..."));
+    if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("文件操作完成，正在刷新比较结果..."));
     if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("文件操作计划全部完成，恢复记录已清除。"));
+        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("文件操作计划全部完成，恢复记录已清除。"));
     }
 }
 
 void FolderActionExecutor::operationsCanceled()
 {
     refreshAfterOperation_ = true;
-    const QString msg = text("文件操作已取消；已提交项保留，未完成项可恢复。");
+    const QString msg = i18n::tr("文件操作已取消；已提交项保留，未完成项可恢复。");
     pendingPostRefreshStatus_ = msg;
     if (ctx_.statusLabel) ctx_.statusLabel->setText(msg);
     if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("文件操作已取消，恢复记录已保留。"));
+        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("文件操作已取消，恢复记录已保留。"));
     }
 }
 
 void FolderActionExecutor::operationsFailed(const QString& error)
 {
     refreshAfterOperation_ = true;
-    const QString msg = text("文件操作失败：") + error + text("；失败项可重试。");
+    const QString msg = i18n::tr("文件操作失败：") + error + i18n::tr("；失败项可重试。");
     pendingPostRefreshStatus_ = msg;
     if (ctx_.statusLabel) ctx_.statusLabel->setText(msg);
     if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("文件操作失败：") + error);
+        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("文件操作失败：") + error);
     }
 }
 
@@ -823,7 +824,7 @@ void FolderActionExecutor::resumeOperations()
     QString error;
     const QString path = folderoperation::journalPath(roots.first, roots.second);
     if (!folderoperation::loadPlan(path, &plan, &error)) {
-        QMessageBox::warning(ctx_.hostWidget, text("无法恢复文件操作"), error);
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("无法恢复文件操作"), error);
         updateRecoveryButtons();
         return;
     }
@@ -841,20 +842,20 @@ void FolderActionExecutor::discardOperationRecovery()
     if ((ctx_.isBusy && ctx_.isBusy()) || roots.first.isEmpty() || roots.second.isEmpty()) return;
     const QMessageBox::StandardButton answer = QMessageBox::question(
         ctx_.hostWidget,
-        text("放弃恢复"),
-        text("只会删除未完成任务的恢复记录，不会回滚或删除已提交文件。是否继续？"),
+        i18n::tr("放弃恢复"),
+        i18n::tr("只会删除未完成任务的恢复记录，不会回滚或删除已提交文件。是否继续？"),
         QMessageBox::Yes | QMessageBox::No,
         QMessageBox::No);
     if (answer != QMessageBox::Yes) return;
     QString error;
     if (!folderoperation::discardPlan(folderoperation::journalPath(roots.first, roots.second), &error)) {
-        QMessageBox::warning(ctx_.hostWidget, text("无法放弃恢复"), error);
+        QMessageBox::warning(ctx_.hostWidget, i18n::tr("无法放弃恢复"), error);
         return;
     }
-    if (ctx_.statusLabel) ctx_.statusLabel->setText(text("已放弃未完成任务的恢复记录；已提交文件保持不变。"));
+    if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("已放弃未完成任务的恢复记录；已提交文件保持不变。"));
     if (ctx_.logView) {
-        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(text("HH:mm:ss "))
-                                      + text("已放弃文件操作恢复记录。"));
+        ctx_.logView->appendPlainText(QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
+                                      + i18n::tr("已放弃文件操作恢复记录。"));
     }
     updateRecoveryButtons();
 }

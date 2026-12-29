@@ -18,6 +18,7 @@
 #include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "toggleswitch.h"
+#include "i18n.h"
 
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
@@ -74,7 +75,7 @@ FolderComparePage::FileItem toFileItem(const FolderTreeFileItem& item)
 void FolderComparePage::browseSide(bool rightSide)
 {
     const QString path = workflowux::browseExistingDirectory(
-        this, rightSide ? text("选择右侧文件夹 B") : text("选择左侧文件夹 A"),
+        this, rightSide ? i18n::tr("选择右侧文件夹 B") : i18n::tr("选择左侧文件夹 A"),
         inputPath(rightSide), inputPath(!rightSide),
         syncFocusedMode_ ? QStringLiteral("foldersync") : QStringLiteral("folder"));
     if (!path.isEmpty() && !busy()) {
@@ -183,7 +184,7 @@ bool FolderComparePage::alignEntryWith(const QString& leftRelPath, const QString
     }
     session_->setAlignmentOverrides(rules);
     emit inputsChanged();
-    ui_->statusLabel->setText(text("已添加对齐规则：%1 ↔ %2，正在重新比较...").arg(normLeft, normRight));
+    ui_->statusLabel->setText(i18n::tr("已添加对齐规则：%1 ↔ %2，正在重新比较...").arg(normLeft, normRight));
     if (!leftRoot_.isEmpty() && !rightRoot_.isEmpty()) startCompare();
     return true;
 }
@@ -215,7 +216,7 @@ void FolderComparePage::promptAlignWith(int entryIndex, int viewSide)
         }
     }
     if (candidates.isEmpty()) {
-        ui_->statusLabel->setText(text("对侧没有可供对齐的文件。"));
+        ui_->statusLabel->setText(i18n::tr("对侧没有可供对齐的文件。"));
         return;
     }
     std::stable_sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
@@ -224,28 +225,28 @@ void FolderComparePage::promptAlignWith(int entryIndex, int viewSide)
 
     QDialog dlg(this);
     dlg.setObjectName(QStringLiteral("folderAlignWithDialog"));
-    dlg.setWindowTitle(text("与对侧文件对齐 (Align With)"));
+    dlg.setWindowTitle(i18n::tr("与对侧文件对齐 (Align With)"));
     dlg.resize(520, 420);
     auto* lay = new QVBoxLayout(&dlg);
     auto* hint = new QLabel(
-        (pickRightTarget ? text("为左侧文件「%1」选择要对齐的右侧文件：")
-                         : text("为右侧文件「%1」选择要对齐的左侧文件：")).arg(srcRel), &dlg);
+        (pickRightTarget ? i18n::tr("为左侧文件「%1」选择要对齐的右侧文件：")
+                         : i18n::tr("为右侧文件「%1」选择要对齐的左侧文件：")).arg(srcRel), &dlg);
     hint->setWordWrap(true);
     lay->addWidget(hint);
     auto* filterEdit = new QLineEdit(&dlg);
-    filterEdit->setPlaceholderText(text("输入文件名或路径关键字筛选..."));
+    filterEdit->setPlaceholderText(i18n::tr("输入文件名或路径关键字筛选..."));
     filterEdit->setClearButtonEnabled(true);
     lay->addWidget(filterEdit);
     auto* list = new QListWidget(&dlg);
     for (const auto& c : candidates) {
-        auto* item = new QListWidgetItem(c.orphan ? (text("[孤立] ") + c.rel) : c.rel, list);
+        auto* item = new QListWidgetItem(c.orphan ? (i18n::tr("[孤立] ") + c.rel) : c.rel, list);
         item->setData(Qt::UserRole, c.rel);
     }
     list->setCurrentRow(0);
     lay->addWidget(list, 1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    buttons->button(QDialogButtonBox::Ok)->setText(text("确定对齐"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+    buttons->button(QDialogButtonBox::Ok)->setText(i18n::tr("确定对齐"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
     lay->addWidget(buttons);
     connect(filterEdit, &QLineEdit::textChanged, list, [list](const QString& kw) {
         const QString needle = kw.trimmed();
@@ -271,23 +272,23 @@ void FolderComparePage::promptCompareSelectedContents()
     QStringList fileRels, dirRels;
     collectSelectedRelativePaths(&fileRels, &dirRels);
     if (fileRels.isEmpty() && dirRels.isEmpty()) {
-        ui_->statusLabel->setText(text("请先选择要按内容比较的文件或目录。"));
+        ui_->statusLabel->setText(i18n::tr("请先选择要按内容比较的文件或目录。"));
         return;
     }
     QDialog dlg(this);
     dlg.setObjectName(QStringLiteral("folderCompareContentsDialog"));
-    dlg.setWindowTitle(text("仅对选中项按内容比较"));
+    dlg.setWindowTitle(i18n::tr("仅对选中项按内容比较"));
     auto* lay = new QVBoxLayout(&dlg);
     lay->addWidget(new QLabel(
-        text("仅对当前选中的 %1 项执行内容比较（不改变全局比较规则）：").arg(fileRels.size() + dirRels.size()), &dlg));
-    auto* binRadio = new QRadioButton(text("按二进制逐字节精确比较"), &dlg);
-    auto* rulesRadio = new QRadioButton(text("按当前文本规则比较（忽略空白/注释/不重要文本）"), &dlg);
+        i18n::tr("仅对当前选中的 %1 项执行内容比较（不改变全局比较规则）：").arg(fileRels.size() + dirRels.size()), &dlg));
+    auto* binRadio = new QRadioButton(i18n::tr("按二进制逐字节精确比较"), &dlg);
+    auto* rulesRadio = new QRadioButton(i18n::tr("按当前文本规则比较（忽略空白/注释/不重要文本）"), &dlg);
     binRadio->setChecked(true);
     lay->addWidget(binRadio);
     lay->addWidget(rulesRadio);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    buttons->button(QDialogButtonBox::Ok)->setText(text("开始比较"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+    buttons->button(QDialogButtonBox::Ok)->setText(i18n::tr("开始比较"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
     lay->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
@@ -329,7 +330,7 @@ void FolderComparePage::setDropStatus(const QString& message) { ui_->statusLabel
 bool FolderComparePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("文件夹任务正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("文件夹任务正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -345,7 +346,7 @@ void FolderComparePage::dropFolders(const QStringList& paths, std::optional<bool
     if (rejectBusyDrop()) return;
     if (paths.isEmpty() || paths.size() > 2
         || !std::all_of(paths.cbegin(), paths.cend(), [](const QString& p) { return QFileInfo(p).isDir(); })) {
-        setDropStatus(text("请拖入一个或两个本地文件夹。"));
+        setDropStatus(i18n::tr("请拖入一个或两个本地文件夹。"));
         return;
     }
     if (paths.size() == 2) {
@@ -367,7 +368,7 @@ bool FolderComparePage::canPrint() const { return !busy() && !tree_->entries().i
 bool FolderComparePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的文件夹比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的文件夹比较结果。");
         return false;
     }
     return session_->exportPdfReport(tree_->entries(), ui_->model, leftRoot_, rightRoot_, path, error);
@@ -375,13 +376,13 @@ bool FolderComparePage::exportPdfReport(const QString& path, QString* error) con
 
 void FolderComparePage::printPreview()
 {
-    if (!canPrint()) { ui_->statusLabel->setText(text("请先完成文件夹比较再进行打印预览。")); return; }
+    if (!canPrint()) { ui_->statusLabel->setText(i18n::tr("请先完成文件夹比较再进行打印预览。")); return; }
     session_->printPreview(tree_->entries(), ui_->model, leftRoot_, rightRoot_);
 }
 
 void FolderComparePage::promptExportPdf()
 {
-    if (!canPrint()) { ui_->statusLabel->setText(text("请先完成文件夹比较再导出 PDF。")); return; }
+    if (!canPrint()) { ui_->statusLabel->setText(i18n::tr("请先完成文件夹比较再导出 PDF。")); return; }
     session_->promptExportPdf(tree_->entries(), ui_->model, leftRoot_, rightRoot_);
 }
 

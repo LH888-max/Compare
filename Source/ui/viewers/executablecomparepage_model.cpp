@@ -2,6 +2,7 @@
 
 #include "apptheme.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -14,10 +15,6 @@
 
 namespace executablecomparepage_detail {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString groupKeyFor(executablecompare::FieldGroup group)
 {
@@ -135,8 +132,8 @@ QVariant ExecutableResultModel::data(const QModelIndex& index, int role) const
             if (index.column() == 0) return row.field;
             if (index.column() == 1) return row.leftValue;
             if (index.column() == 2) return row.rightValue;
-            if (index.column() == 3) return row.equal ? executablecomparepage_detail::text("相同")
-                                                      : executablecomparepage_detail::text("含差异");
+            if (index.column() == 3) return row.equal ? i18n::tr("相同")
+                                                      : i18n::tr("含差异");
         }
         return QVariant();
     }
@@ -178,8 +175,8 @@ QVariant ExecutableResultModel::headerData(int section, Qt::Orientation orientat
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
         return QVariant();
     }
-    static const char* headers[] = {"属性", "值", "值", "状态"};
-    return section >= 0 && section < 4 ? executablecomparepage_detail::text(headers[section]) : QVariant();
+    static const char* headers[] = {i18n::trNoop("属性"), i18n::trNoop("值"), i18n::trNoop("值"), i18n::trNoop("状态")};
+    return section >= 0 && section < 4 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void ExecutableResultModel::sort(int column, Qt::SortOrder order)
@@ -232,11 +229,11 @@ QVariant ExecutableResultModel::displayValue(const executablecomparepage_detail:
     switch (column) {
     case 0: return row.field;
     case 1: return !row.hasLeft ? QString()
-        : row.leftValue.isEmpty() ? executablecomparepage_detail::text("(空)") : row.leftValue;
+        : row.leftValue.isEmpty() ? i18n::tr("(空)") : row.leftValue;
     case 2: return !row.hasRight ? QString()
-        : row.rightValue.isEmpty() ? executablecomparepage_detail::text("(空)") : row.rightValue;
-    case 3: return row.equal ? executablecomparepage_detail::text("相同")
-                             : executablecomparepage_detail::text("不同");
+        : row.rightValue.isEmpty() ? i18n::tr("(空)") : row.rightValue;
+    case 3: return row.equal ? i18n::tr("相同")
+                             : i18n::tr("不同");
     default: return QVariant();
     }
 }
@@ -259,12 +256,12 @@ void ExecutableResultModel::buildBuckets()
     using namespace executablecomparepage_detail;
     QMap<QString, GroupBucket> map;
     const QList<QPair<QString, QString>> fixedOrder = {
-        {QStringLiteral("basic"), text("基本信息与版本资源")},
-        {QStringLiteral("pe_header"), text("PE 头与数据目录")},
-        {QStringLiteral("sections"), text("节表（按名称对齐）")},
-        {QStringLiteral("signature"), text("数字签名")},
-        {QStringLiteral("exports_meta"), text("导出表概览")},
-        {QStringLiteral("imports_meta"), text("导入表概览")}
+        {QStringLiteral("basic"), i18n::tr("基本信息与版本资源")},
+        {QStringLiteral("pe_header"), i18n::tr("PE 头与数据目录")},
+        {QStringLiteral("sections"), i18n::tr("节表（按名称对齐）")},
+        {QStringLiteral("signature"), i18n::tr("数字签名")},
+        {QStringLiteral("exports_meta"), i18n::tr("导出表概览")},
+        {QStringLiteral("imports_meta"), i18n::tr("导入表概览")}
     };
     for (const auto& pair : fixedOrder) {
         GroupBucket b;
@@ -317,7 +314,7 @@ void ExecutableResultModel::buildBuckets()
         sorted.sort(Qt::CaseInsensitive);
         GroupBucket expBucket;
         expBucket.key = QStringLiteral("exports_list");
-        expBucket.title = text("导出符号");
+        expBucket.title = i18n::tr("导出符号");
         for (const QString& name : std::as_const(sorted)) {
             const auto* l = mapL.value(name, nullptr);
             const auto* r = mapR.value(name, nullptr);
@@ -366,15 +363,15 @@ void ExecutableResultModel::buildBuckets()
             fnList.sort(Qt::CaseInsensitive);
             GroupBucket impBucket;
             impBucket.key = QStringLiteral("import_") + dk;
-            impBucket.title = text("导入函数 · %1").arg(dll);
+            impBucket.title = i18n::tr("导入函数 · %1").arg(dll);
             for (const QString& fn : std::as_const(fnList)) {
                 RowItem item;
                 item.groupKey = impBucket.key;
                 item.field = QStringLiteral("  ") + fn;
                 item.hasLeft = sL.contains(fn);
                 item.hasRight = sR.contains(fn);
-                item.leftValue = item.hasLeft ? text("已导入") : QString();
-                item.rightValue = item.hasRight ? text("已导入") : QString();
+                item.leftValue = item.hasLeft ? i18n::tr("已导入") : QString();
+                item.rightValue = item.hasRight ? i18n::tr("已导入") : QString();
                 item.equal = (item.hasLeft == item.hasRight);
                 if (!matchesItem(item)) continue;
                 impBucket.items.append(item);
@@ -431,10 +428,10 @@ void ExecutableResultModel::rebuildVisibleRows()
         RowItem header;
         header.isGroupHeader = true;
         header.groupKey = b.key;
-        header.field = QStringLiteral("%1（共 %2 项%3）")
+        header.field = i18n::tr("%1（共 %2 项%3）")
             .arg(b.title)
             .arg(b.items.size())
-            .arg(b.diffCount > 0 ? text("，差异 %1 项").arg(b.diffCount) : QString());
+            .arg(b.diffCount > 0 ? i18n::tr("，差异 %1 项").arg(b.diffCount) : QString());
         header.equal = (b.diffCount == 0);
         rows_.append(header);
         if (!collapsed) {

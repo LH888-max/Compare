@@ -17,10 +17,6 @@
 namespace tablecompare {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct TableRecord {
     quint64 rowNumber = 0;

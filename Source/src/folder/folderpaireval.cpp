@@ -21,6 +21,7 @@
 #endif
 #include <windows.h>
 #include "winhandle.h"
+#include "i18n.h"
 #endif
 
 namespace foldercompare {
@@ -80,9 +81,9 @@ EntryStatus compareContents(const QString& leftPath,
                             const std::function<void()>& reportProgress,
                             bool* canceled)
 {
-    static const QString kCannotOpen = QStringLiteral("无法打开一个或两个文件");
-    static const QString kReadChanged = QStringLiteral("读取失败或比较期间文件发生变化");
-    static const QString kContentDiff = QStringLiteral("文件内容不同");
+    const QString kCannotOpen = i18n::tr("无法打开一个或两个文件");
+    const QString kReadChanged = i18n::tr("读取失败或比较期间文件发生变化");
+    const QString kContentDiff = i18n::tr("文件内容不同");
 
 #ifdef Q_OS_WIN
     const std::wstring wLeft = toWinComparePath(leftPath);
@@ -218,7 +219,7 @@ EntryStatus compareContentsByRules(const QString& leftPath,
     const contentpipeline::ContentKind rightKind = contentpipeline::classifyPath(rightPath, true);
     if (!contentpipeline::canCompareAsRulesText(leftKind, rightKind)) {
         if (leftSize != rightSize) {
-            *detail = QStringLiteral("文件大小不同");
+            *detail = i18n::tr("文件大小不同");
             return Different;
         }
         return compareContents(leftPath, rightPath, leftSize, options.blockSize,
@@ -273,7 +274,7 @@ EntryStatus compareContentsByRules(const QString& leftPath,
                 QFile probeL(leftPath);
                 QFile probeR(rightPath);
                 if (probeL.open(QIODevice::ReadOnly) && probeR.open(QIODevice::ReadOnly)) {
-                    *detail = QStringLiteral("文档无可提取文本，已回退字节比对（文件大小不同）");
+                    *detail = i18n::tr("文档无可提取文本，已回退字节比对（文件大小不同）");
                     return Different;
                 }
             }
@@ -288,8 +289,8 @@ EntryStatus compareContentsByRules(const QString& leftPath,
                 return ReadError;
             }
             *detail = (binStatus == Equal)
-                ? QStringLiteral("文档无可提取文本，已回退字节比对（完全相同）")
-                : QStringLiteral("文档无可提取文本，已回退字节比对（文件内容不同）");
+                ? i18n::tr("文档无可提取文本，已回退字节比对（完全相同）")
+                : i18n::tr("文档无可提取文本，已回退字节比对（文件内容不同）");
             return binStatus;
         }
         textOpts.structuredFormat = textcompare::StructuredFormat::None;
@@ -312,7 +313,7 @@ EntryStatus compareContentsByRules(const QString& leftPath,
         return ReadError;
     }
     if (!res.ok) {
-        *detail = res.error.isEmpty() ? QStringLiteral("文本规则比较失败") : res.error;
+        *detail = res.error.isEmpty() ? i18n::tr("文本规则比较失败") : res.error;
         return ReadError;
     }
     if (leftSize > 0) {
@@ -321,13 +322,13 @@ EntryStatus compareContentsByRules(const QString& leftPath,
     }
     if (!res.equal) {
         *detail = pipelineTag.isEmpty()
-            ? QStringLiteral("文件内容不同（规则比对）")
-            : QStringLiteral("文件内容不同（%1 规则比对）").arg(pipelineTag);
+            ? i18n::tr("文件内容不同（规则比对）")
+            : i18n::tr("文件内容不同（%1 规则比对）").arg(pipelineTag);
         return Different;
     }
     *detail = pipelineTag.isEmpty()
-        ? QStringLiteral("按文本规则相同")
-        : QStringLiteral("按 %1 规则相同").arg(pipelineTag);
+        ? i18n::tr("按文本规则相同")
+        : i18n::tr("按 %1 规则相同").arg(pipelineTag);
     return Equal;
 }
 
@@ -389,14 +390,14 @@ void evaluateEntryInPlace(FolderEntry& entry,
                           const std::function<void()>& reportProgress,
                           bool* canceledOut)
 {
-    static const QString kEmptyDir = QStringLiteral("空目录");
-    static const QString kSizeDifferent = QStringLiteral("文件大小不同");
-    static const QString kSizeAndTimeSame = QStringLiteral("大小和修改时间相同");
-    static const QString kSizeSame = QStringLiteral("文件大小相同");
-    static const QString kCannotReadSize = QStringLiteral("无法读取文件大小");
-    static const QString kArchiveSizeSame = QStringLiteral("归档条目大小相同");
-    static const QString kContentDiffSameSec = QStringLiteral("文件内容不同（同秒/容差内）");
-    static const QString kRulesDiffSameSec = QStringLiteral("文件内容不同（规则比对，同秒/容差内）");
+    const QString kEmptyDir = i18n::tr("空目录");
+    const QString kSizeDifferent = i18n::tr("文件大小不同");
+    const QString kSizeAndTimeSame = i18n::tr("大小和修改时间相同");
+    const QString kSizeSame = i18n::tr("文件大小相同");
+    const QString kCannotReadSize = i18n::tr("无法读取文件大小");
+    const QString kArchiveSizeSame = i18n::tr("归档条目大小相同");
+    const QString kContentDiffSameSec = i18n::tr("文件内容不同（同秒/容差内）");
+    const QString kRulesDiffSameSec = i18n::tr("文件内容不同（规则比对，同秒/容差内）");
 
     const bool hasLeft = (pairFlags & PairHasLeft) != 0;
     const bool hasRight = (pairFlags & PairHasRight) != 0;
@@ -417,7 +418,7 @@ void evaluateEntryInPlace(FolderEntry& entry,
         entry.status = ReadError;
         if (rare->leftReadError && rare->rightReadError
             && rare->leftReadErrorDetail != rare->rightReadErrorDetail) {
-            entry.detail = QStringLiteral("左：%1；右：%2")
+            entry.detail = i18n::tr("左：%1；右：%2")
                 .arg(rare->leftReadErrorDetail, rare->rightReadErrorDetail);
         } else {
             entry.detail = rare->leftReadError ? rare->leftReadErrorDetail : rare->rightReadErrorDetail;
@@ -432,16 +433,16 @@ void evaluateEntryInPlace(FolderEntry& entry,
         if (!hasRight) {
             entry.status = LeftOnly;
             entry.detail = QStringLiteral("%1%2 -> %3")
-                .arg(entry.leftLinkBroken() ? QStringLiteral("悬空") : QString(),
+                .arg(entry.leftLinkBroken() ? i18n::tr("悬空") : QString(),
                      linkKindName(entry.leftLinkKind), lt);
         } else if (!hasLeft) {
             entry.status = RightOnly;
             entry.detail = QStringLiteral("%1%2 -> %3")
-                .arg(entry.rightLinkBroken() ? QStringLiteral("悬空") : QString(),
+                .arg(entry.rightLinkBroken() ? i18n::tr("悬空") : QString(),
                      linkKindName(entry.rightLinkKind), rt);
         } else if (entry.leftLinkKind != entry.rightLinkKind) {
             entry.status = Different;
-            entry.detail = QStringLiteral("链接类型不同（左：%1 / 右：%2）")
+            entry.detail = i18n::tr("链接类型不同（左：%1 / 右：%2）")
                 .arg(linkKindName(entry.leftLinkKind), linkKindName(entry.rightLinkKind));
         } else {
             const QString normL = normalizeLinkTarget(lt);
@@ -453,13 +454,13 @@ void evaluateEntryInPlace(FolderEntry& entry,
 #endif
             if (sameTarget) {
                 entry.status = Equal;
-                entry.detail = QStringLiteral("%1目标相同（-> %2%3）")
+                entry.detail = i18n::tr("%1目标相同（-> %2%3）")
                     .arg(linkKindName(entry.leftLinkKind), lt,
                          (entry.leftLinkBroken() || entry.rightLinkBroken())
-                             ? QStringLiteral("，目标不存在") : QString());
+                             ? i18n::tr("，目标不存在") : QString());
             } else {
                 entry.status = Different;
-                entry.detail = QStringLiteral("%1目标不同（左 -> %2 / 右 -> %3）")
+                entry.detail = i18n::tr("%1目标不同（左 -> %2 / 右 -> %3）")
                     .arg(linkKindName(entry.leftLinkKind), lt, rt);
             }
         }
@@ -467,7 +468,7 @@ void evaluateEntryInPlace(FolderEntry& entry,
             && entry.leftAttributes != entry.rightAttributes) {
             if (entry.status == Equal) entry.status = Different;
             appendDetail(&entry.detail,
-                         QStringLiteral("属性不同（左 %1 / 右 %2）")
+                         i18n::tr("属性不同（左 %1 / 右 %2）")
                              .arg(formatAttributes(entry.leftAttributes),
                                   formatAttributes(entry.rightAttributes)));
         }
@@ -487,7 +488,7 @@ void evaluateEntryInPlace(FolderEntry& entry,
                 && entry.leftAttributes != entry.rightAttributes) {
                 entry.status = Different;
                 appendDetail(&entry.detail,
-                             QStringLiteral("属性不同（左 %1 / 右 %2）")
+                             i18n::tr("属性不同（左 %1 / 右 %2）")
                                  .arg(formatAttributes(entry.leftAttributes),
                                       formatAttributes(entry.rightAttributes)));
             }
@@ -525,7 +526,7 @@ void evaluateEntryInPlace(FolderEntry& entry,
 
     if (sameHardLinkInode) {
         entry.status = Equal;
-        entry.detail = QStringLiteral("硬链接相同节点（链接数 %1）").arg(entry.leftHardLinkCount());
+        entry.detail = i18n::tr("硬链接相同节点（链接数 %1）").arg(entry.leftHardLinkCount());
     } else if (entry.leftSize < 0 || entry.rightSize < 0) {
         entry.status = ReadError;
         entry.detail = kCannotReadSize;
@@ -574,7 +575,7 @@ void evaluateEntryInPlace(FolderEntry& entry,
             if (lHaveCrc && rHaveCrc) {
                 if (lCrc == rCrc) {
                     entry.status = Equal;
-                    entry.detail = QStringLiteral("CRC32 校验一致（%1）")
+                    entry.detail = i18n::tr("CRC32 校验一致（%1）")
                         .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
                 } else {
                     if (options.compareModifiedTimes) {
@@ -584,7 +585,7 @@ void evaluateEntryInPlace(FolderEntry& entry,
                     } else {
                         entry.status = Different;
                     }
-                    entry.detail = QStringLiteral("CRC32 校验不同（左 %1 / 右 %2）")
+                    entry.detail = i18n::tr("CRC32 校验不同（左 %1 / 右 %2）")
                         .arg(QString::number(lCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')),
                              QString::number(rCrc, 16).toUpper().rightJustified(8, QLatin1Char('0')));
                 }
@@ -629,8 +630,8 @@ void evaluateEntryInPlace(FolderEntry& entry,
             ex.leftVersion = leftVer;
             ex.rightVersion = rightVer;
             if (leftVer.compare(rightVer, Qt::CaseInsensitive) != 0) {
-                const QString lv = leftVer.isEmpty() ? QStringLiteral("无") : leftVer;
-                const QString rv = rightVer.isEmpty() ? QStringLiteral("无") : rightVer;
+                const QString lv = leftVer.isEmpty() ? i18n::tr("无") : leftVer;
+                const QString rv = rightVer.isEmpty() ? i18n::tr("无") : rightVer;
                 if (entry.status == Equal) {
                     const auto vl = parseFourPartVersion(leftVer);
                     const auto vr = parseFourPartVersion(rightVer);
@@ -639,12 +640,12 @@ void evaluateEntryInPlace(FolderEntry& entry,
                     } else {
                         entry.status = Different;
                     }
-                    entry.detail = QStringLiteral("文件版本不同（左 %1 / 右 %2）").arg(lv, rv);
+                    entry.detail = i18n::tr("文件版本不同（左 %1 / 右 %2）").arg(lv, rv);
                 } else {
-                    appendDetail(&entry.detail, QStringLiteral("版本 左 %1 / 右 %2").arg(lv, rv));
+                    appendDetail(&entry.detail, i18n::tr("版本 左 %1 / 右 %2").arg(lv, rv));
                 }
             } else if (entry.status == Equal) {
-                appendDetail(&entry.detail, QStringLiteral("版本 %1").arg(leftVer));
+                appendDetail(&entry.detail, i18n::tr("版本 %1").arg(leftVer));
             }
         }
     }
@@ -658,14 +659,14 @@ void evaluateEntryInPlace(FolderEntry& entry,
             entry.status = classifyNewerStatus(entry.leftModifiedMs, entry.rightModifiedMs,
                                                toleranceMs, options.ignoreDstHour);
             entry.detail = needContent
-                ? QStringLiteral("内容相同，修改时间不同（相差 %1 秒）").arg(absDelta / 1000.0, 0, 'f', 3)
-                : QStringLiteral("修改时间不同（相差 %1 秒）").arg(absDelta / 1000.0, 0, 'f', 3);
+                ? i18n::tr("内容相同，修改时间不同（相差 %1 秒）").arg(absDelta / 1000.0, 0, 'f', 3)
+                : i18n::tr("修改时间不同（相差 %1 秒）").arg(absDelta / 1000.0, 0, 'f', 3);
         }
     }
 
     if (options.compareAttributes && !leftVirtual && !rightVirtual
         && entry.status != ReadError && entry.leftAttributes != entry.rightAttributes) {
-        const QString attrNote = QStringLiteral("属性不同（左 %1 / 右 %2）")
+        const QString attrNote = i18n::tr("属性不同（左 %1 / 右 %2）")
             .arg(formatAttributes(entry.leftAttributes), formatAttributes(entry.rightAttributes));
         if (entry.status == Equal) {
             entry.status = Different;
@@ -678,13 +679,13 @@ void evaluateEntryInPlace(FolderEntry& entry,
     if (options.compareSymlinks && !sameHardLinkInode
         && (entry.leftHardLinkCount() > 1 || entry.rightHardLinkCount() > 1)) {
         appendDetail(&entry.detail,
-                     QStringLiteral("硬链接（左 %1 / 右 %2）")
+                     i18n::tr("硬链接（左 %1 / 右 %2）")
                          .arg(entry.leftHardLinkCount())
                          .arg(entry.rightHardLinkCount()));
     }
 
     if (alignedOverride && !entry.rightRelativePath.isEmpty()) {
-        const QString rightTag = QStringLiteral("对齐覆盖（右：%1）")
+        const QString rightTag = i18n::tr("对齐覆盖（右：%1）")
                                      .arg(QFileInfo(entry.rightRelativePath).fileName());
         appendDetail(&entry.detail, rightTag);
     }

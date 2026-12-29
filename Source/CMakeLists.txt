@@ -141,6 +141,17 @@ set(CMAKE_INSTALL_BINDIR ".")
 set(QT_DEPLOY_BIN_DIR ".")
 find_package(Qt6 6.8...<7.0 REQUIRED COMPONENTS
     Core Core5Compat Gui PrintSupport Svg Test Widgets ZlibPrivate)
+find_package(Qt6 6.8...<7.0 QUIET COMPONENTS LinguistTools)
+if(TARGET Qt6::lrelease)
+    set(BFC_LRELEASE_EXECUTABLE "$<TARGET_FILE:Qt6::lrelease>")
+else()
+    get_filename_component(_bfc_qt_prefix "${Qt6_DIR}/../../.." ABSOLUTE)
+    find_program(BFC_LRELEASE_EXECUTABLE NAMES lrelease lrelease-qt6
+        HINTS "${_bfc_qt_prefix}/bin")
+    if(NOT BFC_LRELEASE_EXECUTABLE)
+        message(FATAL_ERROR "Qt lrelease tool not found; required to compile Source/translations/compare_en_US.ts")
+    endif()
+endif()
 qt_standard_project_setup()
 message(STATUS "V3 toolchain: MSVC=${MSVC_VERSION}; compiler=${CMAKE_CXX_COMPILER}; pointer=${CMAKE_SIZEOF_VOID_P} bytes")
 message(STATUS "V3 framework: Qt=${Qt6_VERSION}; generator=${CMAKE_GENERATOR}; C++=${CMAKE_CXX_STANDARD}")
@@ -459,6 +470,27 @@ target_link_libraries(bfc_domain
     PUBLIC Qt6::Core
     PRIVATE Qt6::Core5Compat
 )
+
+# Compile and embed English translation catalog (:/i18n/compare_en_US.qm) via dedicated resource library
+set(BFC_EN_TS "${CMAKE_CURRENT_SOURCE_DIR}/translations/compare_en_US.ts")
+set(BFC_EN_QM_DIR "${CMAKE_CURRENT_BINARY_DIR}/translations")
+set(BFC_EN_QM "${BFC_EN_QM_DIR}/compare_en_US.qm")
+add_custom_command(
+    OUTPUT "${BFC_EN_QM}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${BFC_EN_QM_DIR}"
+    COMMAND "${BFC_LRELEASE_EXECUTABLE}" -silent "${BFC_EN_TS}" -qm "${BFC_EN_QM}"
+    DEPENDS "${BFC_EN_TS}"
+    COMMENT "Compiling compare_en_US.ts -> compare_en_US.qm"
+    VERBATIM
+)
+add_library(bfc_translations STATIC)
+target_link_libraries(bfc_translations PRIVATE Qt6::Core)
+qt_add_resources(bfc_translations "compare_translations"
+    PREFIX "/i18n"
+    BASE "${BFC_EN_QM_DIR}"
+    FILES "${BFC_EN_QM}"
+)
+target_link_libraries(bfc_domain PUBLIC bfc_translations)
 
 # --- Layer 1.5: bfc_io (atomic document writing & file snapshot base) ---
 

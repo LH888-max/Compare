@@ -1,4 +1,5 @@
 #include "structuredsemantic.h"
+#include "i18n.h"
 
 #include <algorithm>
 
@@ -6,10 +7,6 @@ namespace semantic {
 
 namespace {
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 bool stepsIsStrictAncestor(const QVector<PathStep>& anc, const QVector<PathStep>& desc)
 {
@@ -122,7 +119,7 @@ bool applyCapturedNode(Document* doc,
                        QString* error)
 {
     if (!doc || !doc->ok) {
-        if (error) *error = zh("文档尚未解析成功，无法应用回滚快照。");
+        if (error) *error = i18n::tr("文档尚未解析成功，无法应用回滚快照。");
         return false;
     }
     if (steps.isEmpty() || (steps.size() == 1 && steps.first().kind == PathStep::Root)) {

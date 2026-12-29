@@ -3,6 +3,7 @@
 #include "tablecomparer.h"
 
 #include "sqlite3.h"
+#include "i18n.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -19,31 +20,27 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool hasSqliteMagic(const QString& path, QString* error)
 {
     const QFileInfo info(path);
     if (!info.isFile()) {
-        if (error) *error = text("SQLite 数据库文件不存在：") + path;
+        if (error) *error = i18n::tr("SQLite 数据库文件不存在：") + path;
         return false;
     }
     if (info.size() == 0) {
-        if (error) *error = text("SQLite 数据库文件为空：") + path;
+        if (error) *error = i18n::tr("SQLite 数据库文件为空：") + path;
         return false;
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = text("无法打开 SQLite 数据库文件：") + path;
+        if (error) *error = i18n::tr("无法打开 SQLite 数据库文件：") + path;
         return false;
     }
     const QByteArray header = file.read(16);
     static const QByteArray kMagic("SQLite format 3\0", 16);
     if (header != kMagic) {
-        if (error) *error = text("不是有效的 SQLite 3 数据库文件：") + info.fileName();
+        if (error) *error = i18n::tr("不是有效的 SQLite 3 数据库文件：") + info.fileName();
         return false;
     }
     return true;
@@ -93,12 +90,12 @@ QString readColumnString(sqlite3_stmt* stmt, int col)
         const void* ptr = sqlite3_column_blob(stmt, col);
         const int bytes = sqlite3_column_bytes(stmt, col);
         if (!ptr || bytes <= 0) {
-            return text("[二进制 0 字节]");
+            return i18n::tr("[二进制 0 字节]");
         }
         const QByteArray digest = QCryptographicHash::hash(
             QByteArrayView(static_cast<const char*>(ptr), bytes),
             QCryptographicHash::Sha1).toHex().left(8);
-        return text("[二进制 %1 字节 #%2]").arg(bytes).arg(QString::fromLatin1(digest));
+        return i18n::tr("[二进制 %1 字节 #%2]").arg(bytes).arg(QString::fromLatin1(digest));
     }
     case SQLITE_TEXT:
     default: {
@@ -137,8 +134,8 @@ bool openRawReadOnly(const QString& dbPath, sqlite3** outDb, QString* error)
     if (rc != SQLITE_OK || !*outDb) {
         if (error) {
             const QString msg = *outDb ? QString::fromUtf8(sqlite3_errmsg(*outDb)) : QString();
-            *error = text("无法以只读方式打开 SQLite 数据库：%1%2")
-                .arg(QFileInfo(dbPath).fileName(), msg.isEmpty() ? QString() : text("（%1）").arg(msg));
+            *error = i18n::tr("无法以只读方式打开 SQLite 数据库：%1%2")
+                .arg(QFileInfo(dbPath).fileName(), msg.isEmpty() ? QString() : i18n::tr("（%1）").arg(msg));
         }
         if (*outDb) {
             sqlite3_close(*outDb);
@@ -310,10 +307,10 @@ QString normalizeSqlForCompare(const QString& raw)
 
 QString schemaTypeLabel(const QString& type)
 {
-    if (type == QLatin1String("table")) return text("表");
-    if (type == QLatin1String("index")) return text("索引");
-    if (type == QLatin1String("view")) return text("视图");
-    if (type == QLatin1String("trigger")) return text("触发器");
+    if (type == QLatin1String("table")) return i18n::tr("表");
+    if (type == QLatin1String("index")) return i18n::tr("索引");
+    if (type == QLatin1String("view")) return i18n::tr("视图");
+    if (type == QLatin1String("trigger")) return i18n::tr("触发器");
     return type;
 }
 
@@ -338,7 +335,7 @@ bool prepareQuery(sqlite3* db, const QString& sql, ScopedStmt* out, QString* err
     const int rc = sqlite3_prepare_v2(db, utf8Sql.constData(), utf8Sql.size(), &out->stmt, nullptr);
     if (rc != SQLITE_OK || !out->stmt) {
         if (error) {
-            *error = text("无法读取 SQLite 数据表：%1").arg(QString::fromUtf8(sqlite3_errmsg(db)));
+            *error = i18n::tr("无法读取 SQLite 数据表：%1").arg(QString::fromUtf8(sqlite3_errmsg(db)));
         }
         return false;
     }
@@ -407,7 +404,7 @@ QStringList tableNames(const QString& dbPath, QString* error)
     }
     if (stepRc != SQLITE_DONE) {
         if (error) {
-            *error = text("读取 SQLite 表清单失败：%1").arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
+            *error = i18n::tr("读取 SQLite 表清单失败：%1").arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
         }
         return {};
     }
@@ -443,7 +440,7 @@ QVector<SchemaObject> readSchema(const QString& dbPath, QString* error)
     }
     if (stepRc != SQLITE_DONE) {
         if (error) {
-            *error = text("读取 SQLite 结构定义失败：%1").arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
+            *error = i18n::tr("读取 SQLite 结构定义失败：%1").arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
         }
         return {};
     }
@@ -576,7 +573,7 @@ tablecompare::TableCompareResult buildSchemaDiffResult(const QString& leftDbPath
         return oa.name.compare(ob.name, Qt::CaseInsensitive) < 0;
     });
 
-    result.headerA = {text("类型"), text("对象名"), text("所属表"), text("DDL 定义")};
+    result.headerA = {i18n::tr("类型"), i18n::tr("对象名"), i18n::tr("所属表"), i18n::tr("DDL 定义")};
     result.headerB = result.headerA;
     result.rightColumnOrder = {0, 1, 2, 3};
 
@@ -638,7 +635,7 @@ bool tableBounds(const QString& dbPath,
                  QString* error)
 {
     if (tableName.isEmpty()) {
-        if (error) *error = text("未指定 SQLite 数据表名称。");
+        if (error) *error = i18n::tr("未指定 SQLite 数据表名称。");
         return false;
     }
 
@@ -665,7 +662,7 @@ bool tableBounds(const QString& dbPath,
         }
         const int rc = sqlite3_step(countStmt.stmt);
         if (rc != SQLITE_ROW) {
-            if (error) *error = text("读取 SQLite 数据表行数失败：") + tableName;
+            if (error) *error = i18n::tr("读取 SQLite 数据表行数失败：") + tableName;
             return false;
         }
         dataRows = static_cast<qint64>(sqlite3_column_int64(countStmt.stmt, 0));
@@ -689,7 +686,7 @@ bool convertTableToTsv(const QString& dbPath,
                        CancelCallback shouldCancel)
 {
     if (tableName.isEmpty()) {
-        if (error) *error = text("未指定 SQLite 数据表名称。");
+        if (error) *error = i18n::tr("未指定 SQLite 数据表名称。");
         return false;
     }
 
@@ -718,7 +715,7 @@ bool convertTableToTsv(const QString& dbPath,
             }
             header.append('\n');
             if (out.write(header) != header.size()) {
-                if (writerErr) *writerErr = text("写入 SQLite 临时表格表头失败。");
+                if (writerErr) *writerErr = i18n::tr("写入 SQLite 临时表格表头失败。");
                 return false;
             }
 
@@ -733,7 +730,7 @@ bool convertTableToTsv(const QString& dbPath,
                 if (rc == SQLITE_DONE) break;
                 if (rc != SQLITE_ROW) {
                     if (writerErr) {
-                        *writerErr = text("读取 SQLite 数据行失败：%1")
+                        *writerErr = i18n::tr("读取 SQLite 数据行失败：%1")
                             .arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
                     }
                     return false;
@@ -745,7 +742,7 @@ bool convertTableToTsv(const QString& dbPath,
                 }
                 line.append('\n');
                 if (out.write(line) != line.size()) {
-                    if (writerErr) *writerErr = text("写入 SQLite 临时表格记录失败。");
+                    if (writerErr) *writerErr = i18n::tr("写入 SQLite 临时表格记录失败。");
                     return false;
                 }
                 ++rowCount;
@@ -756,7 +753,7 @@ bool convertTableToTsv(const QString& dbPath,
         &writeErr);
 
     if (!ok && error && error->isEmpty()) {
-        *error = writeErr.isEmpty() ? text("导出 SQLite 数据表失败。") : writeErr;
+        *error = writeErr.isEmpty() ? i18n::tr("导出 SQLite 数据表失败。") : writeErr;
     }
     return ok;
 }
@@ -771,7 +768,7 @@ bool readRow(const QString& dbPath,
     if (!values) return false;
     values->clear();
     if (row < 1 || tableName.isEmpty()) {
-        if (error) *error = text("SQLite 行号或表名无效。");
+        if (error) *error = i18n::tr("SQLite 行号或表名无效。");
         return false;
     }
 
@@ -846,7 +843,7 @@ bool readRow(const QString& dbPath,
     const int rc = sqlite3_step(stmt.stmt);
     if (rc != SQLITE_ROW) {
         if (rc != SQLITE_DONE && error) {
-            *error = text("读取 SQLite 数据行失败：%1").arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
+            *error = i18n::tr("读取 SQLite 数据行失败：%1").arg(QString::fromUtf8(sqlite3_errmsg(db.db)));
         }
         return false;
     }

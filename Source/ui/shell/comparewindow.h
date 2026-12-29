@@ -115,6 +115,7 @@ private slots:
     void saveWorkspaceAs();
     void loadWorkspace();
     void showSettings();
+    void promptLosslessLanguageRestart();
     void showCmdPalette();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
     void openFolderAsText(const QString& leftPath, const QString& rightPath);
@@ -193,6 +194,7 @@ private:
     bool synchronizingSessionTabs_ = false;
     bool restoringSessionState_ = false;
     bool closePending_ = false;
+    bool losslessRestarting_ = false;
     bool nativeStyleApplied_ = false;
     bool postFirstFrameDone_ = false;
     bool mergeToolOutputSaved_ = false;

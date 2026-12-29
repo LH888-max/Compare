@@ -1,5 +1,6 @@
 #include "folderfilterbar.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -11,10 +12,6 @@ namespace {
 
 constexpr int kMaxFilterHistory = 12;
 
-QString cn(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString historyKey()
 {
@@ -44,7 +41,7 @@ FolderFilterBar::FolderFilterBar(QWidget* parent)
 
     if (QLineEdit* edit = combo_->lineEdit()) {
         edit->setObjectName(QStringLiteral("folderQuickFilter"));
-        edit->setPlaceholderText(cn("实时过滤文件名或通配符（如 *.cpp）..."));
+        edit->setPlaceholderText(i18n::tr("实时过滤文件名或通配符（如 *.cpp）..."));
         edit->setClearButtonEnabled(true);
         connect(edit, &QLineEdit::textChanged, this, &FolderFilterBar::filterTextChanged);
         connect(edit, &QLineEdit::editingFinished, this, [this]() {
@@ -56,45 +53,45 @@ FolderFilterBar::FolderFilterBar(QWidget* parent)
     }
 
     presetButton_->setObjectName(QStringLiteral("folderFilterPresetButton"));
-    presetButton_->setText(cn("过滤预设"));
-    presetButton_->setToolTip(cn("快速套用常用目录/文件忽略或包含预设"));
+    presetButton_->setText(i18n::tr("过滤预设"));
+    presetButton_->setToolTip(i18n::tr("快速套用常用目录/文件忽略或包含预设"));
     presetButton_->setPopupMode(QToolButton::InstantPopup);
     presetButton_->setAutoRaise(true);
 
     auto* menu = new QMenu(presetButton_);
     menu->setObjectName(QStringLiteral("folderFilterPresetMenu"));
     QAction* devIgnoreAct = menu->addAction(
-        cn("忽略构建与版本目录 (.git;node_modules;build;dist;__pycache__;target)"));
+        i18n::tr("忽略构建与版本目录 (.git;node_modules;build;dist;__pycache__;target)"));
     connect(devIgnoreAct, &QAction::triggered, this, [this]() {
         emit excludePresetRequested(
             QStringLiteral(".git;node_modules;build;dist;__pycache__;target;out;.vs;.idea"));
     });
     QAction* tempIgnoreAct = menu->addAction(
-        cn("忽略临时与中间产物 (*.tmp;*.bak;*.obj;*.pdb;*.pyc;*.log)"));
+        i18n::tr("忽略临时与中间产物 (*.tmp;*.bak;*.obj;*.pdb;*.pyc;*.log)"));
     connect(tempIgnoreAct, &QAction::triggered, this, [this]() {
         emit excludePresetRequested(
             QStringLiteral("*.tmp;*.bak;*.obj;*.pdb;*.pyc;*.log;*.swp"));
     });
     QAction* codeOnlyAct = menu->addAction(
-        cn("仅比较源码与配置 (*.h;*.hpp;*.c;*.cpp;*.py;*.ts;*.js;*.json;*.qml)"));
+        i18n::tr("仅比较源码与配置 (*.h;*.hpp;*.c;*.cpp;*.py;*.ts;*.js;*.json;*.qml)"));
     connect(codeOnlyAct, &QAction::triggered, this, [this]() {
         emit includePresetRequested(
             QStringLiteral("*.h;*.hpp;*.c;*.cpp;*.cc;*.py;*.ts;*.tsx;*.js;*.jsx;*.json;*.qml;*.cmake;CMakeLists.txt"));
     });
     menu->addSeparator();
-    QAction* advFilterAct = menu->addAction(cn("高级过滤（大小 / 日期 / 属性）..."));
+    QAction* advFilterAct = menu->addAction(i18n::tr("高级过滤（大小 / 日期 / 属性）..."));
     advFilterAct->setObjectName(QStringLiteral("folderOpenAdvancedFilterAction"));
     connect(advFilterAct, &QAction::triggered, this, &FolderFilterBar::advancedFilterRequested);
-    QMenu* quickSelectMenu = menu->addMenu(cn("按条件快捷选中"));
+    QMenu* quickSelectMenu = menu->addMenu(i18n::tr("按条件快捷选中"));
     quickSelectMenu->setObjectName(QStringLiteral("folderQuickSelectMenu"));
-    QAction* selDiffAct = quickSelectMenu->addAction(cn("选中全部差异项"));
+    QAction* selDiffAct = quickSelectMenu->addAction(i18n::tr("选中全部差异项"));
     connect(selDiffAct, &QAction::triggered, this, &FolderFilterBar::selectDifferencesRequested);
-    QAction* selNewerAct = quickSelectMenu->addAction(cn("选中全部较新项"));
+    QAction* selNewerAct = quickSelectMenu->addAction(i18n::tr("选中全部较新项"));
     connect(selNewerAct, &QAction::triggered, this, &FolderFilterBar::selectAllNewerRequested);
-    QAction* selOrphanAct = quickSelectMenu->addAction(cn("选中全部孤立项"));
+    QAction* selOrphanAct = quickSelectMenu->addAction(i18n::tr("选中全部孤立项"));
     connect(selOrphanAct, &QAction::triggered, this, &FolderFilterBar::selectAllOrphansRequested);
     menu->addSeparator();
-    QAction* clearAct = menu->addAction(cn("清空包含/排除规则与快速过滤"));
+    QAction* clearAct = menu->addAction(i18n::tr("清空包含/排除规则与快速过滤"));
     connect(clearAct, &QAction::triggered, this, [this]() {
         setText(QString());
         emit clearRulesRequested();

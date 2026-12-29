@@ -28,6 +28,7 @@ public:
 
     void scheduleSnapshot();
     void flushSnapshot();
+    void prepareLosslessRestart();
     void checkStartupAlertsAndRecovery();
     bool tryRestoreRecoveryWorkspace(QString* error = nullptr);
     void markCleanExit();

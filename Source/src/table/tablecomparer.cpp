@@ -1,5 +1,6 @@
 #include "tablecomparer.h"
 #include "tablecomparer_internal.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -37,7 +38,6 @@ using detail::isMinorDifference;
 using detail::keyToleranceActive;
 using detail::keysEquivalent;
 using detail::normalizedField;
-using detail::text;
 
 TableCompareResult compareTables(const QString& pathA,
                                  const QString& pathB,
@@ -49,7 +49,7 @@ TableCompareResult compareTables(const QString& pathA,
     const QFileInfo infoA(pathA);
     const QFileInfo infoB(pathB);
     if (!infoA.exists() || !infoA.isFile() || !infoB.exists() || !infoB.isFile()) {
-        result.error = text("左侧或右侧表格文件不存在。");
+        result.error = i18n::tr("左侧或右侧表格文件不存在。");
         return result;
     }
     const char rightDelimiter = options.delimiterB != 0 ? options.delimiterB : options.delimiter;
@@ -67,27 +67,27 @@ TableCompareResult compareTables(const QString& pathA,
         || options.lookaheadRecords < 1 || options.lookaheadRecords > 1024
         || options.maxRecordBytes < 2 || options.maxRecordBytes > 64ll * 1024ll * 1024ll
         || options.maxDifferences == 0) {
-        result.error = text("表格比较参数超出有效范围。");
+        result.error = i18n::tr("表格比较参数超出有效范围。");
         return result;
     }
     const QVector<int> keyColumns = effectiveKeyColumns(options);
     const bool tolerantKeys = !keyColumns.isEmpty()
         && keyToleranceActive(keyColumns, options);
     if (options.sortByKeyColumns && keyColumns.isEmpty()) {
-        result.error = text("开启按关键列排序对齐时，请至少指定一个关键列。");
+        result.error = i18n::tr("开启按关键列排序对齐时，请至少指定一个关键列。");
         return result;
     }
     if (options.sortByKeyColumns
         && !options.sortTemporaryDirectory.trimmed().isEmpty()
         && !QFileInfo(options.sortTemporaryDirectory.trimmed()).isDir()) {
-        result.error = text("表格排序临时目录不存在或不是目录。");
+        result.error = i18n::tr("表格排序临时目录不存在或不是目录。");
         return result;
     }
     QSet<int> uniqueKeyColumns;
     for (int i = 0; i < keyColumns.size(); ++i) {
         const int column = keyColumns.at(i);
         if (column < 0 || column > 4095 || uniqueKeyColumns.contains(column)) {
-            result.error = text("关键列必须是有效且不重复的列编号（范围 1 到 4096）。");
+            result.error = i18n::tr("关键列必须是有效且不重复的列编号（范围 1 到 4096）。");
             return result;
         }
         uniqueKeyColumns.insert(column);
@@ -96,7 +96,7 @@ TableCompareResult compareTables(const QString& pathA,
          it != options.ignoredColumns.constEnd(); ++it) {
         const int column = *it;
         if (column < 0 || column > 4095 || uniqueKeyColumns.contains(column)) {
-            result.error = text("忽略列参数无效，且关键列不能被忽略。");
+            result.error = i18n::tr("忽略列参数无效，且关键列不能被忽略。");
             return result;
         }
     }
@@ -104,7 +104,7 @@ TableCompareResult compareTables(const QString& pathA,
          it != options.unimportantColumns.constEnd(); ++it) {
         const int column = *it;
         if (column < 0 || column > 4095 || uniqueKeyColumns.contains(column)) {
-            result.error = text("不重要列参数无效，且关键列不能设为不重要列。");
+            result.error = i18n::tr("不重要列参数无效，且关键列不能设为不重要列。");
             return result;
         }
     }
@@ -247,7 +247,7 @@ TableCompareResult compareTables(const QString& pathA,
             return result;
         }
         if (!hasA || !hasB) {
-            result.error = text("启用表头时两个表格都必须至少包含一条记录。");
+            result.error = i18n::tr("启用表头时两个表格都必须至少包含一条记录。");
             updateProgress();
             return result;
         }
@@ -278,7 +278,7 @@ TableCompareResult compareTables(const QString& pathA,
                 ? (kc < rightColumnOrder.size() && rightColumnOrder.at(kc) >= 0)
                 : (kc < normalizedB.size());
             if (kc >= normalizedA.size() || !rightKeyValid) {
-                result.error = text("关键列超出表头列数。");
+                result.error = i18n::tr("关键列超出表头列数。");
                 updateProgress();
                 return result;
             }
@@ -320,12 +320,12 @@ TableCompareResult compareTables(const QString& pathA,
             headerA.rowNumber = 1;
             headerA.offset = 0;
             headerA.fields = normalizedA;
-            headerA.key = text("表头");
+            headerA.key = i18n::tr("表头");
             TableRecord headerB;
             headerB.rowNumber = 1;
             headerB.offset = 0;
             headerB.fields = comparableB;
-            headerB.key = text("表头");
+            headerB.key = i18n::tr("表头");
             appendDifference(HeaderDifferent, &headerA, &headerB);
         }
     }
@@ -335,9 +335,9 @@ TableCompareResult compareTables(const QString& pathA,
             ? QDir::tempPath()
             : options.sortTemporaryDirectory.trimmed();
         QTemporaryDir temporaryDirectory(
-            QDir(temporaryRoot).filePath(text("Compare_table_sort_XXXXXX")));
+            QDir(temporaryRoot).filePath(i18n::tr("Compare_table_sort_XXXXXX")));
         if (!temporaryDirectory.isValid()) {
-            result.error = text("无法创建表格排序临时目录：") + temporaryRoot;
+            result.error = i18n::tr("无法创建表格排序临时目录：") + temporaryRoot;
             updateProgress();
             return result;
         }
@@ -351,7 +351,7 @@ TableCompareResult compareTables(const QString& pathA,
                              QVector<int>(),
                              keyColumns,
                              temporaryDirectory.path(),
-                             text("left"),
+                             i18n::tr("left"),
                              shouldCancel,
                              reportProgress,
                              &leftRuns,
@@ -362,7 +362,7 @@ TableCompareResult compareTables(const QString& pathA,
                                 rightColumnOrder,
                                 keyColumns,
                                 temporaryDirectory.path(),
-                                text("right"),
+                                i18n::tr("right"),
                                 shouldCancel,
                                 reportProgress,
                                 &rightRuns,
@@ -376,14 +376,14 @@ TableCompareResult compareTables(const QString& pathA,
         updateProgress();
         if (!collapseSortedRuns(&leftRuns,
                                    temporaryDirectory.path(),
-                                   text("left"),
+                                   i18n::tr("left"),
                                    shouldCancel,
                                    reportProgress,
                                    &result.error,
                                    &sortCanceled)
             || !collapseSortedRuns(&rightRuns,
                                    temporaryDirectory.path(),
-                                   text("right"),
+                                   i18n::tr("right"),
                                    shouldCancel,
                                    reportProgress,
                                    &result.error,
@@ -523,7 +523,7 @@ TableCompareResult compareTables(const QString& pathA,
             rightRun.reset();
             updateProgress();
             if (!inputsUnchanged()) {
-                result.error = text("比较期间表格文件发生变化，请重新比较。");
+                result.error = i18n::tr("比较期间表格文件发生变化，请重新比较。");
                 return result;
             }
             result.equal = result.progress.differencesFound == 0;
@@ -596,7 +596,7 @@ TableCompareResult compareTables(const QString& pathA,
         rightRun.reset();
         updateProgress();
         if (!inputsUnchanged()) {
-            result.error = text("比较期间表格文件发生变化，请重新比较。");
+            result.error = i18n::tr("比较期间表格文件发生变化，请重新比较。");
             return result;
         }
         result.equal = result.progress.differencesFound == 0;
@@ -626,7 +626,7 @@ TableCompareResult compareTables(const QString& pathA,
         }
         updateProgress();
         if (!inputsUnchanged()) {
-            result.error = text("比较期间表格文件发生变化，请重新比较。");
+            result.error = i18n::tr("比较期间表格文件发生变化，请重新比较。");
             return result;
         }
         result.equal = result.progress.differencesFound == 0;
@@ -723,7 +723,7 @@ TableCompareResult compareTables(const QString& pathA,
 
     updateProgress();
     if (!inputsUnchanged()) {
-        result.error = text("比较期间表格文件发生变化，请重新比较。");
+        result.error = i18n::tr("比较期间表格文件发生变化，请重新比较。");
         return result;
     }
     result.equal = result.progress.differencesFound == 0;

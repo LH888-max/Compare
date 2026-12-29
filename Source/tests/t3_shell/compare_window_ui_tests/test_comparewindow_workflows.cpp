@@ -2278,3 +2278,114 @@ void WindowTests::configBundleAndScriptExport()
     sessiondefaults::clearAllDefaults();
     PreferencesBus::instance().notifyAllChanged();
 }
+
+void WindowTests::englishUiZeroCjkAndSurfaceAudit()
+{
+    QTemporaryDir isoDir;
+    QVERIFY(isoDir.isValid());
+    const QString prevPortable = settingsstore::portableConfigPath();
+    settingsstore::setPortableConfigPath(isoDir.filePath(QStringLiteral("en_audit.ini")));
+
+    i18n::ensureResourcesInitialized();
+    QTranslator enTranslator;
+    QVERIFY2(enTranslator.load(QStringLiteral(":/i18n/compare_en_US.qm")),
+             "Embedded :/i18n/compare_en_US.qm failed to load");
+    qApp->installTranslator(&enTranslator);
+    i18n::setActiveLanguage(QStringLiteral("en_US"));
+    apptheme::applyApplicationStyle(*qApp);
+
+    auto restoreZh = qScopeGuard([&enTranslator, prevPortable]() {
+        qApp->removeTranslator(&enTranslator);
+        i18n::setActiveLanguage(QStringLiteral("zh_CN"));
+        settingsstore::setPortableConfigPath(prevPortable);
+        settingsstore::writeLanguage(QStringLiteral("zh_CN"));
+        apptheme::applyApplicationStyle(*qApp);
+    });
+
+    const QRegularExpression cjkRe(QStringLiteral("[\\x{4E00}-\\x{9FFF}]"));
+    auto collectCjkLeaks = [&cjkRe](QWidget* root) -> QStringList {
+        QStringList leaks;
+        if (!root) return leaks;
+        auto checkText = [&](const QString& where, const QString& val) {
+            const QString t = val.trimmed();
+            if (t.isEmpty() || t == QStringLiteral("简体中文")) return;
+            if (cjkRe.match(t).hasMatch()) {
+                leaks.append(where + QStringLiteral(": ") + t.left(60));
+            }
+        };
+        checkText(QStringLiteral("windowTitle"), root->windowTitle());
+        for (QLabel* lbl : root->findChildren<QLabel*>()) {
+            if (lbl->isVisible()) checkText(QStringLiteral("QLabel#") + lbl->objectName(), lbl->text());
+        }
+        for (QAbstractButton* btn : root->findChildren<QAbstractButton*>()) {
+            if (btn->isVisible()) checkText(QStringLiteral("Button#") + btn->objectName(), btn->text());
+        }
+        for (QTabBar* tb : root->findChildren<QTabBar*>()) {
+            if (!tb->isVisible()) continue;
+            for (int i = 0; i < tb->count(); ++i) {
+                checkText(QStringLiteral("Tab#") + tb->objectName(), tb->tabText(i));
+            }
+        }
+        for (QComboBox* cb : root->findChildren<QComboBox*>()) {
+            if (!cb->isVisible()) continue;
+            for (int i = 0; i < cb->count(); ++i) {
+                checkText(QStringLiteral("Combo#") + cb->objectName(), cb->itemText(i));
+            }
+        }
+        for (QListWidget* lw : root->findChildren<QListWidget*>()) {
+            if (!lw->isVisible()) continue;
+            for (int i = 0; i < lw->count(); ++i) {
+                if (QListWidgetItem* it = lw->item(i)) {
+                    checkText(QStringLiteral("List#") + lw->objectName(), it->text());
+                }
+            }
+        }
+        return leaks;
+    };
+
+    // 1. CompareWindow Home + core workflows in en_US
+    CompareWindow win;
+    win.resize(1360, 840);
+    win.show();
+    QCoreApplication::processEvents();
+    const QStringList homeLeaks = collectCjkLeaks(&win);
+    QVERIFY2(homeLeaks.isEmpty(), qPrintable(QStringLiteral("CJK leaks in en_US Home:\n") + homeLeaks.join(QLatin1Char('\n'))));
+    const auto homeAudit = bfctest::auditWidgetTree(&win);
+    QVERIFY2(homeAudit.ok(), qPrintable(homeAudit.summary()));
+
+    for (const QString& wf : {QStringLiteral("text"), QStringLiteral("folder"), QStringLiteral("table"), QStringLiteral("binary")}) {
+        win.launchWorkflow(wf);
+        QCoreApplication::processEvents();
+        const QStringList wfLeaks = collectCjkLeaks(&win);
+        QVERIFY2(wfLeaks.isEmpty(), qPrintable(QStringLiteral("CJK leaks in en_US ") + wf + QStringLiteral(":\n") + wfLeaks.join(QLatin1Char('\n'))));
+    }
+
+    // 2. SettingsDialog (ALL tabs) + language selector check in en_US
+    SettingsDialog dlg(&win);
+    dlg.resize(1040, 620);
+    dlg.show();
+    QCoreApplication::processEvents();
+    auto* langCombo = dlg.findChild<QComboBox*>(QStringLiteral("settingsLanguageMode"));
+    QVERIFY(langCombo != nullptr);
+    QCOMPARE(langCombo->count(), 3);
+    QCOMPARE(langCombo->itemData(0).toString(), QStringLiteral("auto"));
+    QCOMPARE(langCombo->itemData(1).toString(), QStringLiteral("zh_CN"));
+    QCOMPARE(langCombo->itemData(2).toString(), QStringLiteral("en_US"));
+    QCOMPARE(langCombo->itemText(1), QStringLiteral("简体中文"));
+    QCOMPARE(langCombo->itemText(2), QStringLiteral("English"));
+
+    auto* navList = dlg.findChild<QListWidget*>(QStringLiteral("settingsNav"));
+    QVERIFY(navList != nullptr && navList->count() >= 6);
+    for (int i = 0; i < navList->count(); ++i) {
+        navList->setCurrentRow(i);
+        QCoreApplication::processEvents();
+        const QStringList tabLeaks = collectCjkLeaks(&dlg);
+        QVERIFY2(tabLeaks.isEmpty(),
+                 qPrintable(QStringLiteral("CJK leaks in en_US Settings tab %1:\n").arg(i)
+                            + tabLeaks.join(QLatin1Char('\n'))));
+        const auto tabAudit = bfctest::auditWidgetTree(&dlg);
+        QVERIFY2(tabAudit.ok(),
+                 qPrintable(QStringLiteral("en_US Settings tab %1 audit:\n").arg(i)
+                            + tabAudit.summary()));
+    }
+}

@@ -36,6 +36,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include "toggleswitch.h"
+#include "i18n.h"
 #include <QCheckBox>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -45,14 +46,6 @@
 
 #include <algorithm>
 
-namespace {
-
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
-
-} // namespace
 
 RegistryComparePage::RegistryComparePage(const QString& leftPath,
                                              const QString& rightPath,
@@ -62,16 +55,16 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
       quickFilterEdit_(new QLineEdit(this)),
-      ignoreCaseCheck_(new ToggleSwitch(text("忽略注册表值大小写"), this)),
-      ignoreWhitespaceCheck_(new ToggleSwitch(text("忽略注册表值空白差异"), this)),
-      leftButton_(new QPushButton(text("浏览..."), this)),
-      rightButton_(new QPushButton(text("浏览..."), this)),
-      leftLiveButton_(new QPushButton(text("本机键"), this)),
-      rightLiveButton_(new QPushButton(text("本机键"), this)),
-      startButton_(new QPushButton(text("重新比较"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      exportButton_(new QPushButton(text("导出 CSV"), this)),
-      exportPatchButton_(new QPushButton(text("导出 .reg 补丁"), this)),
+      ignoreCaseCheck_(new ToggleSwitch(i18n::tr("忽略注册表值大小写"), this)),
+      ignoreWhitespaceCheck_(new ToggleSwitch(i18n::tr("忽略注册表值空白差异"), this)),
+      leftButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      leftLiveButton_(new QPushButton(i18n::tr("本机键"), this)),
+      rightLiveButton_(new QPushButton(i18n::tr("本机键"), this)),
+      startButton_(new QPushButton(i18n::tr("重新比较"), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      exportButton_(new QPushButton(i18n::tr("导出 CSV"), this)),
+      exportPatchButton_(new QPushButton(i18n::tr("导出 .reg 补丁"), this)),
       progressBar_(nullptr),
       statusLabel_(nullptr),
       advancedButton_(new QToolButton(this)),
@@ -79,13 +72,13 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       differencesButton_(new QToolButton(this)),
       sameButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
-      startAction_(new QAction(text("重新比较"), this)),
-      cancelAction_(new QAction(text("取消"), this)),
-      leftBrowseAction_(new QAction(text("选择左侧注册表导出..."), this)),
-      rightBrowseAction_(new QAction(text("选择右侧注册表导出..."), this)),
-      exportAction_(new QAction(text("导出 CSV..."), this)),
-      exportPatchAction_(new QAction(text("导出 .reg 补丁..."), this)),
-      advancedAction_(new QAction(text("高级规则"), this)),
+      startAction_(new QAction(i18n::tr("重新比较"), this)),
+      cancelAction_(new QAction(i18n::tr("取消"), this)),
+      leftBrowseAction_(new QAction(i18n::tr("选择左侧注册表导出..."), this)),
+      rightBrowseAction_(new QAction(i18n::tr("选择右侧注册表导出..."), this)),
+      exportAction_(new QAction(i18n::tr("导出 CSV..."), this)),
+      exportPatchAction_(new QAction(i18n::tr("导出 .reg 补丁..."), this)),
+      advancedAction_(new QAction(i18n::tr("高级规则"), this)),
       advancedWidget_(new QWidget(this)),
       pairedResults_(new PairedResultView(this)),
       table_(0),
@@ -94,7 +87,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        text("请选择左右两个 .reg 注册表导出文件。"), this, false);
+        i18n::tr("请选择左右两个 .reg 注册表导出文件。"), this, false);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &RegistryComparePage::startCompare);
@@ -106,14 +99,14 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<registrycompare::RegistryCompareResult>(
         "registrycompare::RegistryCompareResult");
-    setWindowTitle(text("注册表导出比较"));
+    setWindowTitle(i18n::tr("注册表导出比较"));
     resize(1150, 700);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
     leftEdit_->setObjectName(QStringLiteral("registryLeftPath"));
     rightEdit_->setObjectName(QStringLiteral("registryRightPath"));
     quickFilterEdit_->setObjectName(QStringLiteral("registryQuickFilter"));
-    quickFilterEdit_->setPlaceholderText(text("筛选键路径或值..."));
+    quickFilterEdit_->setPlaceholderText(i18n::tr("筛选键路径或值..."));
     quickFilterEdit_->setClearButtonEnabled(true);
     quickFilterEdit_->setMinimumWidth(64);
     quickFilterEdit_->setMaximumWidth(132);
@@ -124,7 +117,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     rightLiveButton_->setObjectName(QStringLiteral("registryRightLiveButton"));
     leftLiveButton_->setProperty("compactAction", true);
     rightLiveButton_->setProperty("compactAction", true);
-    const QString liveTip = text("以只读方式抓取 Windows 本机注册表子树快照（绝不写入系统注册表）。");
+    const QString liveTip = i18n::tr("以只读方式抓取 Windows 本机注册表子树快照（绝不写入系统注册表）。");
     leftLiveButton_->setToolTip(liveTip);
     rightLiveButton_->setToolTip(liveTip);
     ignoreCaseCheck_->setObjectName(QStringLiteral("registryIgnoreCase"));
@@ -137,12 +130,12 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     statusLabel_->setObjectName(QStringLiteral("registryStatus"));
     advancedButton_->setObjectName(QStringLiteral("registryAdvancedToggle"));
     advancedButton_->setCheckable(true);
-    workflowux::setDisclosureButton(advancedButton_, false, text("规则"));
+    workflowux::setDisclosureButton(advancedButton_, false, i18n::tr("规则"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
-        {allButton_, {QStringLiteral("registryAll"), text("全部")}},
-        {differencesButton_, {QStringLiteral("registryDifferences"), text("差异")}},
-        {sameButton_, {QStringLiteral("registrySame"), text("相同")}},
-        {swapButton_, {QStringLiteral("registrySwap"), text("交换")}}
+        {allButton_, {QStringLiteral("registryAll"), i18n::tr("全部")}},
+        {differencesButton_, {QStringLiteral("registryDifferences"), i18n::tr("差异")}},
+        {sameButton_, {QStringLiteral("registrySame"), i18n::tr("相同")}},
+        {swapButton_, {QStringLiteral("registrySwap"), i18n::tr("交换")}}
     };
     for (const auto& taskButton : taskButtons) {
         taskButton.first->setObjectName(taskButton.second.first);
@@ -158,7 +151,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     }
     advancedWidget_->setObjectName(QStringLiteral("registryAdvancedOptions"));
     pairedResults_->setObjectName(QStringLiteral("registryPairedResults"));
-    pairedResults_->setSideTitles(text("左侧注册表 A"), text("右侧注册表 B"));
+    pairedResults_->setSideTitles(i18n::tr("左侧注册表 A"), i18n::tr("右侧注册表 B"));
     table_ = pairedResults_->leftView();
     table_->setObjectName(QStringLiteral("registryResults"));
     pairedResults_->rightView()->setObjectName(QStringLiteral("registryRightResults"));
@@ -180,14 +173,14 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     QGridLayout* inputs = new QGridLayout;
     inputs->setContentsMargins(0, 0, 0, 0);
     inputs->setHorizontalSpacing(6);
-    QLabel* leftPathLabel = new QLabel(text("A"), this);
-    QLabel* rightPathLabel = new QLabel(text("B"), this);
+    QLabel* leftPathLabel = new QLabel(i18n::tr("A"), this);
+    QLabel* rightPathLabel = new QLabel(i18n::tr("B"), this);
     leftPathLabel->setObjectName(QStringLiteral("registryLeftPathLabel"));
     rightPathLabel->setObjectName(QStringLiteral("registryRightPathLabel"));
     workflowux::configurePathField(leftPathLabel, leftEdit_, leftButton_,
-                                   text("左侧注册表导出路径"));
+                                   i18n::tr("左侧注册表导出路径"));
     workflowux::configurePathField(rightPathLabel, rightEdit_, rightButton_,
-                                   text("右侧注册表导出路径"));
+                                   i18n::tr("右侧注册表导出路径"));
     inputs->addWidget(leftPathLabel, 0, 0);
     inputs->addWidget(leftEdit_, 0, 1);
     inputs->addWidget(leftButton_, 0, 2);
@@ -204,10 +197,10 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     auto* advLay = new QVBoxLayout(advancedWidget_);
     advLay->setContentsMargins(0, 0, 0, 0);
     advLay->addWidget(SessionRulesDialog::createGroupCard(
-        text("值内容比对选项"), {ignoreCaseCheck_, ignoreWhitespaceCheck_}, advancedWidget_));
-    rulesDialog_ = new SessionRulesDialog(text("注册表比较规则"), this);
+        i18n::tr("值内容比对选项"), {ignoreCaseCheck_, ignoreWhitespaceCheck_}, advancedWidget_));
+    rulesDialog_ = new SessionRulesDialog(i18n::tr("注册表比较规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("registryRulesDialog"));
-    rulesDialog_->addTab(text("比对选项"), advancedWidget_);
+    rulesDialog_->addTab(i18n::tr("比对选项"), advancedWidget_);
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
@@ -232,22 +225,22 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     filterSeg->setButtons({allButton_, differencesButton_, sameButton_});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, text("规则"));
+    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, text("交换"));
-    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     controls->addButton(exportButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(exportPatchButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
         const QFontMetrics regFm(view->font());
-        const int regStatusW = qMax(80, regFm.horizontalAdvance(text("仅右侧")) + 24);
+        const int regStatusW = qMax(80, regFm.horizontalAdvance(i18n::tr("仅右侧")) + 24);
         const int regTypeW = qMax(136, regFm.horizontalAdvance(QStringLiteral("REG_EXPAND_SZ")) + 24);
-        const int regDetailW = qMax(132, regFm.horizontalAdvance(text("类型和数据已修改")) + 26);
+        const int regDetailW = qMax(132, regFm.horizontalAdvance(i18n::tr("类型和数据已修改")) + 26);
         view->verticalHeader()->setDefaultSectionSize(26);
         view->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
         view->setColumnWidth(0, regStatusW);
@@ -291,7 +284,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     layout->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        text("注册表导出比较"), shellCommands, menus);
+        i18n::tr("注册表导出比较"), shellCommands, menus);
     layout->addWidget(shell, 1);
     workflowux::setShellAction(differencesButton_, workflowux::ShellDifferences);
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
@@ -345,7 +338,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     connect(rulesDialog_, &QDialog::finished, this, [this](int) {
         if (advancedButton_ && advancedButton_->isChecked()) advancedButton_->setChecked(false);
     });
-    workflowux::configureExport(exportButton_, text("当前保留的注册表差异"));
+    workflowux::configureExport(exportButton_, i18n::tr("当前保留的注册表差异"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
@@ -395,7 +388,7 @@ void RegistryComparePage::setInputPath(bool rightSide, const QString& path)
 bool RegistryComparePage::rejectBusyDrop()
 {
     if (!busy()) return false;
-    setDropStatus(text("注册表比较正在运行，请等待任务结束后再替换输入。"));
+    setDropStatus(i18n::tr("注册表比较正在运行，请等待任务结束后再替换输入。"));
     return true;
 }
 
@@ -419,7 +412,7 @@ void RegistryComparePage::dropFiles(const QStringList& paths, std::optional<bool
         !std::all_of(paths.cbegin(), paths.cend(), [](const QString& path) {
             return QFileInfo(path).isFile();
         })) {
-        setDropStatus(text("请拖入一个或两个本地注册表导出文件。"));
+        setDropStatus(i18n::tr("请拖入一个或两个本地注册表导出文件。"));
         return;
     }
     if (paths.size() == 2) {
@@ -448,7 +441,7 @@ QJsonObject RegistryComparePage::sessionState() const
 bool RegistryComparePage::restoreState(const QJsonObject& state, QString* error)
 {
     if (busy()) {
-        if (error) *error = text("注册表任务仍在运行，请等待结束后再恢复会话。");
+        if (error) *error = i18n::tr("注册表任务仍在运行，请等待结束后再恢复会话。");
         return false;
     }
     restoring_ = true;
@@ -463,7 +456,7 @@ bool RegistryComparePage::restoreState(const QJsonObject& state, QString* error)
 void RegistryComparePage::browseLeft()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择左侧注册表导出"), leftEdit_->text(), rightEdit_->text(),
+        this, i18n::tr("选择左侧注册表导出"), leftEdit_->text(), rightEdit_->text(),
         QStringLiteral("registry"), formatregistry::fileDialogFilter(QStringLiteral("registry")));
     if (!path.isEmpty()) {
         leftEdit_->setText(path);
@@ -474,7 +467,7 @@ void RegistryComparePage::browseLeft()
 void RegistryComparePage::browseRight()
 {
     const QString path = workflowux::browseOpenFile(
-        this, text("选择右侧注册表导出"), rightEdit_->text(), leftEdit_->text(),
+        this, i18n::tr("选择右侧注册表导出"), rightEdit_->text(), leftEdit_->text(),
         QStringLiteral("registry"), formatregistry::fileDialogFilter(QStringLiteral("registry")));
     if (!path.isEmpty()) {
         rightEdit_->setText(path);
@@ -499,7 +492,7 @@ void RegistryComparePage::cancelCompare()
         taskHost_->requestCancel();
         cancelButton_->setEnabled(false);
         cancelAction_->setEnabled(false);
-        statusLabel_->setText(text("正在取消注册表比较..."));
+        statusLabel_->setText(i18n::tr("正在取消注册表比较..."));
     }
 }
 
@@ -512,20 +505,20 @@ void RegistryComparePage::swapSides()
     if (result_.ok) {
         startCompare();
     } else {
-        statusLabel_->setText(text("已交换左右 .reg 文件。"));
+        statusLabel_->setText(i18n::tr("已交换左右 .reg 文件。"));
     }
 }
 
 void RegistryComparePage::exportReport()
 {
     const QString path = QFileDialog::getSaveFileName(
-        this, text("导出注册表比较报告"), QString(), text("CSV 文件 (*.csv)"));
+        this, i18n::tr("导出注册表比较报告"), QString(), i18n::tr("CSV 文件 (*.csv)"));
     if (path.isEmpty()) return;
     QString error;
     if (!registrycompare::saveRegistryReportCsv(path, result_, &error)) {
-        QMessageBox::warning(this, text("导出失败"), error);
+        QMessageBox::warning(this, i18n::tr("导出失败"), error);
     } else {
-        statusLabel_->setText(text("注册表报告已保存：") + path);
+        statusLabel_->setText(i18n::tr("注册表报告已保存：") + path);
     }
 }
 
@@ -537,10 +530,10 @@ void RegistryComparePage::updateProgress(int phase, quint64 bytesReadA,
     const quint64 total = sizeA + sizeB;
     const quint64 read = bytesReadA + bytesReadB;
     progressBar_->setValue(total == 0 ? 0 : static_cast<int>((read * 1000) / total));
-    const QString phaseName = phase == registrycompare::ReadingLeft ? text("读取左侧")
-        : phase == registrycompare::ReadingRight ? text("读取右侧")
-        : phase == registrycompare::Sorting ? text("正在排序") : text("比较");
-    statusLabel_->setText(text("%1：条目 %2，差异 %3").arg(phaseName).arg(entries).arg(differences));
+    const QString phaseName = phase == registrycompare::ReadingLeft ? i18n::tr("读取左侧")
+        : phase == registrycompare::ReadingRight ? i18n::tr("读取右侧")
+        : phase == registrycompare::Sorting ? i18n::tr("正在排序") : i18n::tr("比较");
+    statusLabel_->setText(i18n::tr("%1：条目 %2，差异 %3").arg(phaseName).arg(entries).arg(differences));
 }
 
 void RegistryComparePage::comparisonCompleted(
@@ -549,8 +542,8 @@ void RegistryComparePage::comparisonCompleted(
     result_ = result;
     populateTable();
     progressBar_->setValue(1000);
-    statusLabel_->setText(result.equal ? text("注册表比较完成：相同。")
-                                       : text("注册表比较完成：发现 %1 项差异。")
+    statusLabel_->setText(result.equal ? i18n::tr("注册表比较完成：相同。")
+                                       : i18n::tr("注册表比较完成：发现 %1 项差异。")
                                              .arg(result.progress.differencesFound));
     exportButton_->setEnabled(true);
     exportPatchButton_->setEnabled(!result.differences.isEmpty());
@@ -559,44 +552,44 @@ void RegistryComparePage::comparisonCompleted(
 
 void RegistryComparePage::comparisonCanceled()
 {
-    statusLabel_->setText(text("注册表比较已取消。"));
+    statusLabel_->setText(i18n::tr("注册表比较已取消。"));
 }
 
 void RegistryComparePage::comparisonFailed(const QString& error)
 {
-    statusLabel_->setText(text("注册表比较失败：") + error);
-    workflowux::setRetryState(startButton_, text("重新比较"), true);
+    statusLabel_->setText(i18n::tr("注册表比较失败：") + error);
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true);
 }
 
 void RegistryComparePage::exportPatch()
 {
     if (!result_.ok || result_.differences.isEmpty()) {
-        statusLabel_->setText(text("当前没有可导出为 .reg 补丁的差异项。"));
+        statusLabel_->setText(i18n::tr("当前没有可导出为 .reg 补丁的差异项。"));
         return;
     }
     const QStringList directions = {
-        text("应用右侧到左侧（将左侧更新为右侧状态）"),
-        text("应用左侧到右侧（将右侧更新为左侧状态）")
+        i18n::tr("应用右侧到左侧（将左侧更新为右侧状态）"),
+        i18n::tr("应用左侧到右侧（将右侧更新为左侧状态）")
     };
     bool ok = false;
     const QString choice = QInputDialog::getItem(
-        this, text("导出 .reg 补丁"), text("请选择补丁应用方向："), directions, 0, false, &ok);
+        this, i18n::tr("导出 .reg 补丁"), i18n::tr("请选择补丁应用方向："), directions, 0, false, &ok);
     if (!ok || choice.isEmpty()) {
         return;
     }
     const bool applyRightToLeft = (choice == directions.first());
     const QString path = QFileDialog::getSaveFileName(
-        this, text("保存 .reg 补丁"), QStringLiteral("registry_patch.reg"),
-        text("注册表文件 (*.reg)"));
+        this, i18n::tr("保存 .reg 补丁"), QStringLiteral("registry_patch.reg"),
+        i18n::tr("注册表文件 (*.reg)"));
     if (path.isEmpty()) {
         return;
     }
     QString error;
     if (!registrycompare::exportRegistryPatch(result_.differences, applyRightToLeft, path, &error)) {
-        QMessageBox::warning(this, text("导出失败"), error);
+        QMessageBox::warning(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(text("已导出 .reg 补丁到 ") + path);
+    statusLabel_->setText(i18n::tr("已导出 .reg 补丁到 ") + path);
 }
 
 void RegistryComparePage::populateTable()
@@ -604,8 +597,8 @@ void RegistryComparePage::populateTable()
     model_->refresh(&result_, filterMode_, quickFilterEdit_->text());
     pairedResults_->setEmptyText(
         !result_.differences.isEmpty() && model_->rowCount() == 0
-            ? text("当前筛选没有匹配的注册表差异")
-            : text("没有可显示的比较结果"));
+            ? i18n::tr("当前筛选没有匹配的注册表差异")
+            : i18n::tr("没有可显示的比较结果"));
     pairedResults_->refreshNavigation();
     if (model_->rowCount() > 0) {
         pairedResults_->selectFirstDifference();
@@ -649,29 +642,29 @@ printbus::PrintJob buildRegistryPrintJob(
     QVector<QStringList> rows;
     rows.reserve(differences.size());
     for (const auto& d : differences) {
-        const QString kind = d.kind == registrycompare::LeftOnly ? text("仅左侧")
-            : (d.kind == registrycompare::RightOnly ? text("仅右侧") : text("已修改"));
+        const QString kind = d.kind == registrycompare::LeftOnly ? i18n::tr("仅左侧")
+            : (d.kind == registrycompare::RightOnly ? i18n::tr("仅右侧") : i18n::tr("已修改"));
         const QString keyCol = !d.keyPath.isEmpty() ? d.keyPath : d.identity;
         const QString valNameCol = d.identity.startsWith(QStringLiteral("K:"))
-            ? text("（键）")
-            : (d.identity.startsWith(QStringLiteral("D:")) ? text("（默认值）") : d.valueName);
+            ? i18n::tr("（键）")
+            : (d.identity.startsWith(QStringLiteral("D:")) ? i18n::tr("（默认值）") : d.valueName);
         const QString typeCol = (!d.typeA.isEmpty() && !d.typeB.isEmpty() && d.typeA != d.typeB)
             ? (d.typeA + QStringLiteral(" → ") + d.typeB)
             : (!d.typeA.isEmpty() ? d.typeA : d.typeB);
         rows.append(QStringList{kind, keyCol, valNameCol, typeCol, d.valueA, d.valueB});
     }
     QVector<QPair<QString, QString>> meta = {
-        {text("左侧来源"), leftPath},
-        {text("右侧来源"), rightPath}
+        {i18n::tr("左侧来源"), leftPath},
+        {i18n::tr("右侧来源"), rightPath}
     };
     if (includeCount) {
-        meta.append({text("差异数"), QString::number(differences.size())});
+        meta.append({i18n::tr("差异数"), QString::number(differences.size())});
     }
     printbus::PrintJob job;
-    job.title = text("注册表导出比较报告");
+    job.title = i18n::tr("注册表导出比较报告");
     job.html = printbus::buildTableHtml(
         job.title, meta,
-        {text("状态"), text("键路径"), text("值名"), text("类型"), text("左侧值"), text("右侧值")},
+        {i18n::tr("状态"), i18n::tr("键路径"), i18n::tr("值名"), i18n::tr("类型"), i18n::tr("左侧值"), i18n::tr("右侧值")},
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_Registry_Report.pdf");
     return job;
@@ -684,15 +677,15 @@ void RegistryComparePage::promptLiveKey(bool rightSide)
     if (busy()) return;
     QDialog picker(this);
     picker.setObjectName(QStringLiteral("registryLiveKeyPickerDialog"));
-    picker.setWindowTitle(rightSide ? text("选择右侧本机注册表键（只读快照）")
-                                    : text("选择左侧本机注册表键（只读快照）"));
+    picker.setWindowTitle(rightSide ? i18n::tr("选择右侧本机注册表键（只读快照）")
+                                    : i18n::tr("选择左侧本机注册表键（只读快照）"));
     picker.resize(520, 170);
 
     auto* layout = new QVBoxLayout(&picker);
     layout->setContentsMargins(16, 14, 16, 14);
     layout->setSpacing(10);
     auto* hint = new QLabel(
-        text("输入或选择要读取的本机 Windows 注册表键路径（例如 HKCU\\Software\\...）。\n"
+        i18n::tr("输入或选择要读取的本机 Windows 注册表键路径（例如 HKCU\\Software\\...）。\n"
              "提示：本功能严格只读抓取快照用于差异对比与 .reg 补丁导出，绝不修改系统注册表。"),
         &picker);
     hint->setProperty("role", QStringLiteral("mutedHint"));
@@ -712,9 +705,9 @@ void RegistryComparePage::promptLiveKey(bool rightSide)
     }
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &picker);
-    buttons->button(QDialogButtonBox::Ok)->setText(text("确定（只读）"));
+    buttons->button(QDialogButtonBox::Ok)->setText(i18n::tr("确定（只读）"));
     buttons->button(QDialogButtonBox::Ok)->setProperty("primaryAction", true);
-    buttons->button(QDialogButtonBox::Cancel)->setText(text("取消"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
     connect(buttons, &QDialogButtonBox::accepted, &picker, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &picker, &QDialog::reject);
 
@@ -728,7 +721,7 @@ void RegistryComparePage::promptLiveKey(bool rightSide)
     QString subKey;
     QString err;
     if (!regsnapshot::parseLiveRegistryPath(chosen, &canonicalRoot, &subKey, &err)) {
-        QMessageBox::warning(this, text("注册表路径无效"), err);
+        QMessageBox::warning(this, i18n::tr("注册表路径无效"), err);
         return;
     }
     const QString normalized = subKey.isEmpty()
@@ -738,7 +731,7 @@ void RegistryComparePage::promptLiveKey(bool rightSide)
     if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) {
         startCompare();
     } else {
-        statusLabel_->setText(text("已指定本机只读注册表路径：%1").arg(normalized));
+        statusLabel_->setText(i18n::tr("已指定本机只读注册表路径：%1").arg(normalized));
     }
 }
 
@@ -748,7 +741,7 @@ void RegistryComparePage::startCompare()
     const QString leftPath = leftEdit_->text().trimmed();
     const QString rightPath = rightEdit_->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) {
-        statusLabel_->setText(text("请先选择左右两个 .reg 文件或本机只读注册表键路径。"));
+        statusLabel_->setText(i18n::tr("请先选择左右两个 .reg 文件或本机只读注册表键路径。"));
         return;
     }
     registrycompare::RegistryCompareOptions options;
@@ -765,9 +758,9 @@ void RegistryComparePage::startCompare()
     progressBar_->setValue(0);
     statusLabel_->setText(
         (regsnapshot::isLiveRegistryPath(leftPath) || regsnapshot::isLiveRegistryPath(rightPath))
-            ? text("正在只读抓取本机注册表快照并比较...")
-            : text("正在读取并排序注册表条目..."));
-    workflowux::setRetryState(startButton_, text("重新比较"), false);
+            ? i18n::tr("正在只读抓取本机注册表快照并比较...")
+            : i18n::tr("正在读取并排序注册表条目..."));
+    workflowux::setRetryState(startButton_, i18n::tr("重新比较"), false);
     auto resultBox = std::make_shared<registrycompare::RegistryCompareResult>();
     taskHost_->start(
         [leftPath, rightPath, options, resultBox](
@@ -784,7 +777,7 @@ void RegistryComparePage::startCompare()
                     return true;
                 }
                 if (!liveSnapDir.isValid()) {
-                    *errOut = text("无法创建注册表只读快照临时目录。");
+                    *errOut = i18n::tr("无法创建注册表只读快照临时目录。");
                     return false;
                 }
                 const QString snapFile = liveSnapDir.filePath(fileName);
@@ -793,7 +786,7 @@ void RegistryComparePage::startCompare()
                     raw, snapFile, snapOpts, cancelFn,
                     [&report, &sideLabel](const regsnapshot::LiveSnapshotProgress& p) {
                         report(100, 1000,
-                               text("正在只读读取%1注册表：已读 %2 键 / %3 值")
+                               i18n::tr("正在只读读取%1注册表：已读 %2 键 / %3 值")
                                    .arg(sideLabel).arg(p.keysRead).arg(p.valuesRead));
                     });
                 if (snap.canceled) {
@@ -809,12 +802,12 @@ void RegistryComparePage::startCompare()
             };
 
             QString snapErr;
-            if (!resolveLive(leftPath, QStringLiteral("left_live.reg"), text("左侧"), &resolvedLeft, &snapErr)
-                || !resolveLive(rightPath, QStringLiteral("right_live.reg"), text("右侧"), &resolvedRight, &snapErr)) {
+            if (!resolveLive(leftPath, QStringLiteral("left_live.reg"), i18n::tr("左侧"), &resolvedLeft, &snapErr)
+                || !resolveLive(rightPath, QStringLiteral("right_live.reg"), i18n::tr("右侧"), &resolvedRight, &snapErr)) {
                 comparetask::AsyncTaskOutcome out;
                 out.ok = false;
                 out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-                out.error = snapErr.isEmpty() ? text("无法读取本机注册表只读快照。") : snapErr;
+                out.error = snapErr.isEmpty() ? i18n::tr("无法读取本机注册表只读快照。") : snapErr;
                 return out;
             }
 
@@ -825,11 +818,11 @@ void RegistryComparePage::startCompare()
                     const quint64 read = progress.bytesReadA + progress.bytesReadB;
                     const int pct = total == 0 ? 0
                         : static_cast<int>(qMin<quint64>(1000, (read * 1000) / total));
-                    const QString phaseName = progress.phase == registrycompare::ReadingLeft ? text("读取左侧")
-                        : progress.phase == registrycompare::ReadingRight ? text("读取右侧")
-                        : progress.phase == registrycompare::Sorting ? text("正在排序") : text("比较");
+                    const QString phaseName = progress.phase == registrycompare::ReadingLeft ? i18n::tr("读取左侧")
+                        : progress.phase == registrycompare::ReadingRight ? i18n::tr("读取右侧")
+                        : progress.phase == registrycompare::Sorting ? i18n::tr("正在排序") : i18n::tr("比较");
                     report(pct, 1000,
-                           text("%1：条目 %2，差异 %3")
+                           i18n::tr("%1：条目 %2，差异 %3")
                                .arg(phaseName)
                                .arg(progress.entriesA + progress.entriesB)
                                .arg(progress.differencesFound));
@@ -837,7 +830,7 @@ void RegistryComparePage::startCompare()
             comparetask::AsyncTaskOutcome out;
             out.ok = resultBox->ok;
             out.canceled = resultBox->canceled || canceled.load(std::memory_order_acquire);
-            out.error = resultBox->error.isEmpty() ? text("无法完成注册表比较。") : resultBox->error;
+            out.error = resultBox->error.isEmpty() ? i18n::tr("无法完成注册表比较。") : resultBox->error;
             return out;
         },
         [this, resultBox](const comparetask::AsyncTaskOutcome& out) {
@@ -857,7 +850,7 @@ void RegistryComparePage::startCompare()
 bool RegistryComparePage::exportPdfReport(const QString& path, QString* error) const
 {
     if (!canPrint()) {
-        if (error) *error = text("当前没有可导出的注册表比较结果。");
+        if (error) *error = i18n::tr("当前没有可导出的注册表比较结果。");
         return false;
     }
     return printbus::exportPdf(
@@ -868,7 +861,7 @@ bool RegistryComparePage::exportPdfReport(const QString& path, QString* error) c
 void RegistryComparePage::printPreview()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("打印预览"), text("请先完成注册表比较。"));
+        QMessageBox::information(this, i18n::tr("打印预览"), i18n::tr("请先完成注册表比较。"));
         return;
     }
     printbus::preview(
@@ -878,7 +871,7 @@ void RegistryComparePage::printPreview()
 void RegistryComparePage::promptExportPdf()
 {
     if (!canPrint()) {
-        QMessageBox::information(this, text("导出 PDF"), text("请先完成注册表比较。"));
+        QMessageBox::information(this, i18n::tr("导出 PDF"), i18n::tr("请先完成注册表比较。"));
         return;
     }
     printbus::promptExportPdf(

@@ -4,6 +4,7 @@
 #include "atomicdocumentwriter.h"
 #include "structuredsemantic.h"
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QDir>
@@ -18,10 +19,6 @@
 
 namespace {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 void syncCheckState(QToolButton* btn, QAction* act, bool checked)
 {
@@ -129,9 +126,9 @@ void TextStructuredBridge::updateUi(QLabel* badgeLabel,
             case textcompare::StructuredFormat::Ini:  fmtName = QStringLiteral("INI"); break;
             default: fmtName = textcompare::structuredFormatLabel(activeFormat_); break;
             }
-            badgeLabel->setText(text("结构化：%1").arg(fmtName));
+            badgeLabel->setText(i18n::tr("结构化：%1").arg(fmtName));
             badgeLabel->setToolTip(
-                text("当前已按 %1 整理键序与缩进后对比，可通过“导出整理后文件”保存结果或切换“树形”视图").arg(fmtName));
+                i18n::tr("当前已按 %1 整理键序与缩进后对比，可通过“导出整理后文件”保存结果或切换“树形”视图").arg(fmtName));
             badgeLabel->show();
         } else {
             badgeLabel->hide();
@@ -155,7 +152,7 @@ bool TextStructuredBridge::reloadTree(QWidget* owner,
     if (!panel_) return false;
     const bool ok = panel_->loadTexts(leftRaw, rightRaw, reqFmt, leftPath, rightPath);
     if (ok && statusOut) {
-        *statusOut = text("已进入原生树形语义对比视图（%1 处语义差异）。")
+        *statusOut = i18n::tr("已进入原生树形语义对比视图（%1 处语义差异）。")
                          .arg(panel_->totalLeafDiffs());
     }
     return ok;
@@ -169,13 +166,13 @@ bool TextStructuredBridge::saveTreeSide(QWidget* owner,
                                         QString* statusOut)
 {
     if (!panel_ || !panel_->isLoaded() || !snapshot) return false;
-    const QString sideName = rightSide ? text("右侧") : text("左侧");
+    const QString sideName = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
     QString serialized;
     QString err;
     bool usedFallback = false;
     if (!panel_->patchedText(rightSide, &serialized, &usedFallback, &err)) {
-        if (statusOut) *statusOut = sideName + text("保存准备失败：") + err;
-        QMessageBox::critical(owner, text("保存失败"), err);
+        if (statusOut) *statusOut = sideName + i18n::tr("保存准备失败：") + err;
+        QMessageBox::critical(owner, i18n::tr("保存失败"), err);
         return false;
     }
 
@@ -184,28 +181,28 @@ bool TextStructuredBridge::saveTreeSide(QWidget* owner,
     if (!isMultiDocYaml) {
         semantic::Document verifyDoc;
         if (!semantic::parseDocument(serialized, panel_->activeFormat(), &verifyDoc)) {
-            const QString msg = text("合并后的 %1 内容语法校验未通过，已取消写盘：%2")
+            const QString msg = i18n::tr("合并后的 %1 内容语法校验未通过，已取消写盘：%2")
                                     .arg(sideName, verifyDoc.error);
             if (statusOut) *statusOut = msg;
-            QMessageBox::critical(owner, text("保存失败"), msg);
+            QMessageBox::critical(owner, i18n::tr("保存失败"), msg);
             return false;
         }
     } else {
         QVector<semantic::YamlDocSlice> verifySlices;
         if (!semantic::splitYamlDocuments(serialized, &verifySlices) || verifySlices.isEmpty()) {
-            const QString msg = text("合并后的 %1 多文档 YAML 校验未通过，已取消写盘。").arg(sideName);
+            const QString msg = i18n::tr("合并后的 %1 多文档 YAML 校验未通过，已取消写盘。").arg(sideName);
             if (statusOut) *statusOut = msg;
-            QMessageBox::critical(owner, text("保存失败"), msg);
+            QMessageBox::critical(owner, i18n::tr("保存失败"), msg);
             return false;
         }
         for (const semantic::YamlDocSlice& slice : verifySlices) {
             if (slice.rawText.trimmed().isEmpty()) continue;
             semantic::Document verifyDoc;
             if (!semantic::parseDocument(slice.rawText, textcompare::StructuredFormat::Yaml, &verifyDoc)) {
-                const QString msg = text("合并后的 %1 多文档 YAML（第 %2 份）语法校验未通过，已取消写盘：%3")
+                const QString msg = i18n::tr("合并后的 %1 多文档 YAML（第 %2 份）语法校验未通过，已取消写盘：%3")
                                         .arg(sideName).arg(slice.index + 1).arg(verifyDoc.error);
                 if (statusOut) *statusOut = msg;
-                QMessageBox::critical(owner, text("保存失败"), msg);
+                QMessageBox::critical(owner, i18n::tr("保存失败"), msg);
                 return false;
             }
         }
@@ -213,20 +210,20 @@ bool TextStructuredBridge::saveTreeSide(QWidget* owner,
 
     if (snapshot->path.isEmpty()) {
         const QString targetPath = QFileDialog::getSaveFileName(
-            owner, text("保存") + sideName + text("结构化文件"),
+            owner, i18n::tr("保存") + sideName + i18n::tr("结构化文件"),
             inputPathInOut ? *inputPathInOut : QString(),
-            text("结构化文件 (*.json *.jsonc *.yaml *.yml *.toml *.xml *.ini);;所有文件 (*.*)"));
+            i18n::tr("结构化文件 (*.json *.jsonc *.yaml *.yml *.toml *.xml *.ini);;所有文件 (*.*)"));
         if (targetPath.isEmpty()) return false;
         if (!textedit::saveTextDocumentAs(targetPath, snapshot, serialized, &err)) {
-            if (statusOut) *statusOut = sideName + text("保存失败：") + err;
-            QMessageBox::critical(owner, text("保存失败"), err);
+            if (statusOut) *statusOut = sideName + i18n::tr("保存失败：") + err;
+            QMessageBox::critical(owner, i18n::tr("保存失败"), err);
             return false;
         }
         if (inputPathInOut) *inputPathInOut = targetPath;
         if (comparedPathInOut) *comparedPathInOut = targetPath;
     } else if (!textedit::saveTextDocument(snapshot, serialized, &err)) {
-        if (statusOut) *statusOut = sideName + text("保存失败：") + err;
-        QMessageBox::critical(owner, text("保存失败"), err);
+        if (statusOut) *statusOut = sideName + i18n::tr("保存失败：") + err;
+        QMessageBox::critical(owner, i18n::tr("保存失败"), err);
         return false;
     }
 
@@ -235,8 +232,8 @@ bool TextStructuredBridge::saveTreeSide(QWidget* owner,
     panel_->markSideSaved(rightSide);
     if (statusOut) {
         *statusOut = usedFallback
-            ? sideName + text("结构化文件已保留原编码安全保存（部分结构变更已自动整理格式）。")
-            : sideName + text("结构化文件已保留原编码、注释与格式安全保存。");
+            ? sideName + i18n::tr("结构化文件已保留原编码安全保存（部分结构变更已自动整理格式）。")
+            : sideName + i18n::tr("结构化文件已保留原编码、注释与格式安全保存。");
     }
     return true;
 }
@@ -246,7 +243,7 @@ bool TextStructuredBridge::exportNormalizedFiles(const QString& leftOutPath,
                                                  QString* error) const
 {
     if (activeFormat_ == textcompare::StructuredFormat::None || !hasNormalizedTexts()) {
-        if (error) *error = text("当前未启用结构化格式整理，没有可导出的结果。");
+        if (error) *error = i18n::tr("当前未启用结构化格式整理，没有可导出的结果。");
         return false;
     }
     if (!leftOutPath.trimmed().isEmpty() && !normalizedLeft_.isEmpty()) {
@@ -269,12 +266,12 @@ void TextStructuredBridge::promptExportNormalized(QWidget* owner,
                                                   QString* statusOut) const
 {
     if (activeFormat_ == textcompare::StructuredFormat::None || !hasNormalizedTexts()) {
-        QMessageBox::information(owner, text("导出整理后文件"),
-                                 text("当前未处于 JSON / YAML / TOML / XML / INI 结构化对比状态。"));
+        QMessageBox::information(owner, i18n::tr("导出整理后文件"),
+                                 i18n::tr("当前未处于 JSON / YAML / TOML / XML / INI 结构化对比状态。"));
         return;
     }
     const QString dir = QFileDialog::getExistingDirectory(
-        owner, text("选择导出目录"), QFileInfo(comparedLeftPath).absolutePath());
+        owner, i18n::tr("选择导出目录"), QFileInfo(comparedLeftPath).absolutePath());
     if (dir.isEmpty()) return;
     const QFileInfo li(comparedLeftPath);
     const QString ext = li.suffix().isEmpty() ? QStringLiteral("txt") : li.suffix();
@@ -284,10 +281,10 @@ void TextStructuredBridge::promptExportNormalized(QWidget* owner,
     const QString rightOut = QDir(dir).filePath(rightBase + QStringLiteral(".normalized.") + ext);
     QString err;
     if (!exportNormalizedFiles(leftOut, rightOut, &err)) {
-        QMessageBox::critical(owner, text("导出整理后文件失败"), err);
+        QMessageBox::critical(owner, i18n::tr("导出整理后文件失败"), err);
         return;
     }
-    if (statusOut) *statusOut = text("已导出整理后文件到：%1").arg(QDir::toNativeSeparators(dir));
+    if (statusOut) *statusOut = i18n::tr("已导出整理后文件到：%1").arg(QDir::toNativeSeparators(dir));
 }
 
 bool TextStructuredBridge::beginExitTreeMode(QWidget* owner,
@@ -298,8 +295,8 @@ bool TextStructuredBridge::beginExitTreeMode(QWidget* owner,
 {
     if (!hasDirtySide()) return true;
     const auto choice = QMessageBox::question(
-        owner, text("未保存的语义合并"),
-        text("树形语义视图中存在未保存的节点合并修改，切回纯文本视图前是否保存？"),
+        owner, i18n::tr("未保存的语义合并"),
+        i18n::tr("树形语义视图中存在未保存的节点合并修改，切回纯文本视图前是否保存？"),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
         QMessageBox::Save);
     if (choice == QMessageBox::Cancel) {

@@ -1,6 +1,7 @@
 #include "textmerger_resolve.h"
 #include "textmerger_internal.h"
 #include "linediff.h"
+#include "i18n.h"
 
 #include <QHash>
 
@@ -15,10 +16,6 @@ constexpr int kMaxIntraLineBytes = 4096;
 constexpr int kMaxIntraLineTokens = 1024;
 constexpr int kMaxMultiLineIntraBatch = 16;
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QByteArray stripEol(const QByteArray& line)
 {
@@ -383,14 +380,14 @@ void resolveLeafSlice(const QVector<QByteArray>& baseLines, int b0, int bCount,
             out->append(makeSubHunk(SectionSource::AutoMerged,
                                     baseLines, b0, bCount, leftLines, l0, lCount, rightLines, r0, rCount,
                                     joinSlice(rightLines, r0, rCount),
-                                    text("保留实质改动（右侧）")));
+                                    i18n::tr("保留实质改动（右侧）")));
             return;
         }
         if (rWs == bWs && lWs != bWs) {
             out->append(makeSubHunk(SectionSource::AutoMerged,
                                     baseLines, b0, bCount, leftLines, l0, lCount, rightLines, r0, rCount,
                                     joinSlice(leftLines, l0, lCount),
-                                    text("保留实质改动（左侧）")));
+                                    i18n::tr("保留实质改动（左侧）")));
             return;
         }
     }
@@ -422,7 +419,7 @@ void resolveLeafSlice(const QVector<QByteArray>& baseLines, int b0, int bCount,
             if (tryIntraLineMerge(bl, ll, rl, lineEnding, &mergedLine)) {
                 out->append(makeSubHunk(SectionSource::AutoMerged,
                                         baseLines, b0 + k, 1, leftLines, l0 + k, 1, rightLines, r0 + k, 1,
-                                        mergedLine, text("行内非重叠词级自动合并")));
+                                        mergedLine, i18n::tr("行内非重叠词级自动合并")));
             } else {
                 out->append(makeSubHunk(SectionSource::Conflict,
                                         baseLines, b0 + k, 1, leftLines, l0 + k, 1, rightLines, r0 + k, 1,

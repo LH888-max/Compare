@@ -12,6 +12,7 @@
 #endif
 #include <windows.h>
 #include "winhandle.h"
+#include "i18n.h"
 #endif
 
 namespace {
@@ -69,7 +70,7 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
         return Result();
     }
     if (!store) {
-        return errorResult(QStringLiteral("资源管理器命令无法访问当前用户设置。"));
+        return errorResult(i18n::tr("资源管理器命令无法访问当前用户设置。"));
     }
 
     // Direct 2-item compare: --shell-compare-selected <path1> [<path2>]
@@ -78,10 +79,10 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
             const QString p1 = normalizedExistingPath(arguments.at(1));
             const QString p2 = normalizedExistingPath(arguments.at(2));
             if (p1.isEmpty() || p2.isEmpty()) {
-                return errorResult(QStringLiteral("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
+                return errorResult(i18n::tr("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
             }
             if (QFileInfo(p1).isDir() != QFileInfo(p2).isDir()) {
-                return errorResult(QStringLiteral("项目类型不一致：请选择两个文件，或两个文件夹。"));
+                return errorResult(i18n::tr("项目类型不一致：请选择两个文件，或两个文件夹。"));
             }
             Result result;
             result.outcome = Outcome::ReadyToCompare;
@@ -89,11 +90,11 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
             return result;
         }
         if (arguments.size() != 2) {
-            return errorResult(QStringLiteral("资源管理器直接比较命令需要一个或两个本地文件或文件夹路径。"));
+            return errorResult(i18n::tr("资源管理器直接比较命令需要一个或两个本地文件或文件夹路径。"));
         }
         const QString currentPath = normalizedExistingPath(arguments.at(1));
         if (currentPath.isEmpty()) {
-            return errorResult(QStringLiteral("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
+            return errorResult(i18n::tr("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
         }
 #ifdef Q_OS_WIN
         ScopedPairMutex pairLock;
@@ -112,7 +113,7 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
             store->removeKey(kPendingPairMsKey);
             (void)store->sync();
             if (QFileInfo(pendingPath).isDir() != QFileInfo(currentPath).isDir()) {
-                return errorResult(QStringLiteral("项目类型不一致：请选择两个文件，或两个文件夹。"));
+                return errorResult(i18n::tr("项目类型不一致：请选择两个文件，或两个文件夹。"));
             }
             Result result;
             result.outcome = Outcome::ReadyToCompare;
@@ -122,7 +123,7 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
         store->writeString(kPendingPairPathKey, currentPath);
         store->writeInt64(kPendingPairMsKey, nowMs);
         if (!store->sync()) {
-            return errorResult(QStringLiteral("无法保存所选项目：当前用户设置写入失败。"));
+            return errorResult(i18n::tr("无法保存所选项目：当前用户设置写入失败。"));
         }
         Result result;
         result.outcome = Outcome::SelectedLeft;
@@ -132,18 +133,18 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
     if (arguments.size() != 2
         || (arguments.constFirst() != kSelectLeftOption
             && arguments.constFirst() != kCompareToOption)) {
-        return errorResult(QStringLiteral("资源管理器命令需要且只需要一个本地文件或文件夹路径。"));
+        return errorResult(i18n::tr("资源管理器命令需要且只需要一个本地文件或文件夹路径。"));
     }
 
     const QString currentPath = normalizedExistingPath(arguments.at(1));
     if (currentPath.isEmpty()) {
-        return errorResult(QStringLiteral("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
+        return errorResult(i18n::tr("资源管理器命令失败：所选本地路径不存在或类型不受支持。"));
     }
 
     if (arguments.constFirst() == kSelectLeftOption) {
         store->writeString(kLeftPathKey, currentPath);
         if (!store->sync()) {
-            return errorResult(QStringLiteral("无法保存左侧项目：当前用户设置写入失败。"));
+            return errorResult(i18n::tr("无法保存左侧项目：当前用户设置写入失败。"));
         }
         Result result;
         result.outcome = Outcome::SelectedLeft;
@@ -152,17 +153,17 @@ Result handleStartupArguments(const QStringList& arguments, settingsstore::KeyVa
 
     const QString savedValue = store->readString(kLeftPathKey);
     if (savedValue.isEmpty()) {
-        return errorResult(QStringLiteral("尚未选择左侧项目。请先右键一个文件或文件夹并选择“Compare：选择为左侧”。"));
+        return errorResult(i18n::tr("尚未选择左侧项目。请先右键一个文件或文件夹并选择“Compare：选择为左侧”。"));
     }
     const QString leftPath = normalizedExistingPath(savedValue);
     if (leftPath.isEmpty()) {
-        return errorResult(QStringLiteral("已选择的左侧项目已不存在。请重新选择左侧文件或文件夹。"));
+        return errorResult(i18n::tr("已选择的左侧项目已不存在。请重新选择左侧文件或文件夹。"));
     }
 
     const QFileInfo leftInfo(leftPath);
     const QFileInfo currentInfo(currentPath);
     if (leftInfo.isDir() != currentInfo.isDir()) {
-        return errorResult(QStringLiteral("项目类型不一致：请选择两个文件，或两个文件夹。"));
+        return errorResult(i18n::tr("项目类型不一致：请选择两个文件，或两个文件夹。"));
     }
 
     Result result;

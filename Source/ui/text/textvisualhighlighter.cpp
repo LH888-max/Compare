@@ -10,6 +10,7 @@
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -35,10 +36,6 @@ namespace {
 constexpr int kMaxInlineCacheEntries = 2048;
 constexpr int kMaxVisibleInlineRows = 256;
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QColor softModifiedLineBg(const QColor& baseDiffColor, bool dark)
 {
@@ -372,10 +369,10 @@ void TextVisualHighlighter::setLineDetails(int row,
                                            bool running)
 {
     if (row < 0 || row >= differences.size()) {
-        w_.leftLineDetailLabel->setText(text("» -"));
-        w_.rightLineDetailLabel->setText(text("» -"));
-        w_.leftRulerLabel->setText(text("-:-"));
-        w_.rightRulerLabel->setText(text("-:-"));
+        w_.leftLineDetailLabel->setText(i18n::tr("» -"));
+        w_.rightLineDetailLabel->setText(i18n::tr("» -"));
+        w_.leftRulerLabel->setText(i18n::tr("-:-"));
+        w_.rightRulerLabel->setText(i18n::tr("-:-"));
         if (w_.detailAlignView) {
             w_.detailAlignView->clear();
             w_.detailAlignView->setExtraSelections({});
@@ -402,17 +399,17 @@ void TextVisualHighlighter::setLineDetails(int row,
         leftVal = al.textA;
         rightVal = al.textB;
     } else {
-        leftVal = diff.lineA == 0 ? text("<缺失>") : (showHex ? textsessioncodec::hexDetail(leftText) : textsessioncodec::boundedLineDetail(leftText));
-        rightVal = diff.lineB == 0 ? text("<缺失>") : (showHex ? textsessioncodec::hexDetail(rightText) : textsessioncodec::boundedLineDetail(rightText));
+        leftVal = diff.lineA == 0 ? i18n::tr("<缺失>") : (showHex ? textsessioncodec::hexDetail(leftText) : textsessioncodec::boundedLineDetail(leftText));
+        rightVal = diff.lineB == 0 ? i18n::tr("<缺失>") : (showHex ? textsessioncodec::hexDetail(rightText) : textsessioncodec::boundedLineDetail(rightText));
     }
-    const QString prefix = showHex ? text("» UTF-8 ") : (showAlignment ? text("» 对齐 ") : text("» "));
+    const QString prefix = showHex ? i18n::tr("» UTF-8 ") : (showAlignment ? i18n::tr("» 对齐 ") : i18n::tr("» "));
     w_.leftLineDetailLabel->setText(prefix + leftVal);
     w_.rightLineDetailLabel->setText(prefix + rightVal);
-    w_.leftRulerLabel->setText(diff.lineA == 0 ? text("-:-") : text("%1:1").arg(diff.lineA));
-    w_.rightRulerLabel->setText(diff.lineB == 0 ? text("-:-") : text("%1:1").arg(diff.lineB));
-    const QString tip = showAlignment ? text("字符对齐详情；· 表示该侧缺少字符；编辑请使用编辑菜单中的主窗格编辑") : QString();
-    w_.leftLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(text("A 行 %1：%2").arg(textsessioncodec::lineText(diff.lineA), showHex ? leftVal : leftText)));
-    w_.rightLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(text("B 行 %1：%2").arg(textsessioncodec::lineText(diff.lineB), showHex ? rightVal : rightText)));
+    w_.leftRulerLabel->setText(diff.lineA == 0 ? i18n::tr("-:-") : i18n::tr("%1:1").arg(diff.lineA));
+    w_.rightRulerLabel->setText(diff.lineB == 0 ? i18n::tr("-:-") : i18n::tr("%1:1").arg(diff.lineB));
+    const QString tip = showAlignment ? i18n::tr("字符对齐详情；· 表示该侧缺少字符；编辑请使用编辑菜单中的主窗格编辑") : QString();
+    w_.leftLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(i18n::tr("A 行 %1：%2").arg(textsessioncodec::lineText(diff.lineA), showHex ? leftVal : leftText)));
+    w_.rightLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(i18n::tr("B 行 %1：%2").arg(textsessioncodec::lineText(diff.lineB), showHex ? rightVal : rightText)));
 
     if (w_.detailAlignView) {
         const bool movedWithEdit = diff.moved && diff.movedModified && diff.movedPairLine > 0 && previewLoaded;
@@ -435,13 +432,13 @@ void TextVisualHighlighter::setLineDetails(int row,
         const QString dr = textsessioncodec::clipDetailLine(detailRight);
         const QString movedTag = !diff.moved ? QString()
             : (diff.movedModified
-               ? text("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
-               : text("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
-        const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + text("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
-        const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + text("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
+               ? i18n::tr("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
+               : i18n::tr("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
+        const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + i18n::tr("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
+        const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + i18n::tr("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
         w_.detailAlignView->setPlainText(
-            pA + (displayLineA == 0 ? text("<缺失>") : dl) + QLatin1Char('\n')
-            + pB + (displayLineB == 0 ? text("<缺失>") : dr));
+            pA + (displayLineA == 0 ? i18n::tr("<缺失>") : dl) + QLatin1Char('\n')
+            + pB + (displayLineB == 0 ? i18n::tr("<缺失>") : dr));
         QList<QTextEdit::ExtraSelection> sels;
         if (displayLineA > 0 && displayLineB > 0) {
             const auto raw = textcompare::compareInlineText(dl, dr, options);
@@ -503,7 +500,7 @@ void TextVisualHighlighter::updateInlineNavControls(int currentRow,
     if (w_.nextInlineDiffAction) w_.nextInlineDiffAction->setEnabled(hasMultiple);
     if (w_.inlineDiffPosLabel) {
         w_.inlineDiffPosLabel->setText(total > 0 && currentInlineIndex_ >= 0
-            ? text("行内 %1 / %2").arg(currentInlineIndex_ + 1).arg(total) : text("行内 0 / 0"));
+            ? i18n::tr("行内 %1 / %2").arg(currentInlineIndex_ + 1).arg(total) : i18n::tr("行内 0 / 0"));
         w_.inlineDiffPosLabel->setVisible(hasMultiple);
     }
     if (w_.detailArea) {
@@ -672,9 +669,9 @@ void TextVisualHighlighter::applyDifferenceHighlights(
                 if (!inl.rangesB.isEmpty()) inlineStartB = inl.rangesB.at(actIdx >= 0 ? qMin(actIdx, inl.rangesB.size() - 1) : 0).start;
                 const auto fA = inl.rangesA.isEmpty() ? textcompare::InlineDifferenceRange() : inl.rangesA.first();
                 const auto fB = inl.rangesB.isEmpty() ? textcompare::InlineDifferenceRange() : inl.rangesB.first();
-                const QString colA = fA.length == 0 ? text("-") : QStringLiteral("%1-%2").arg(fA.start + 1).arg(fA.start + fA.length);
-                const QString colB = fB.length == 0 ? text("-") : QStringLiteral("%1-%2").arg(fB.start + 1).arg(fB.start + fB.length);
-                const QString detail = text("当前行内差异：%1 段 · A 列 %2 · B 列 %3").arg(qMax(inl.rangesA.size(), inl.rangesB.size())).arg(colA, colB);
+                const QString colA = fA.length == 0 ? i18n::tr("-") : QStringLiteral("%1-%2").arg(fA.start + 1).arg(fA.start + fA.length);
+                const QString colB = fB.length == 0 ? i18n::tr("-") : QStringLiteral("%1-%2").arg(fB.start + 1).arg(fB.start + fB.length);
+                const QString detail = i18n::tr("当前行内差异：%1 段 · A 列 %2 · B 列 %3").arg(qMax(inl.rangesA.size(), inl.rangesB.size())).arg(colA, colB);
                 w_.differenceDetailLabel->setText(detail);
                 w_.differenceDetailLabel->setToolTip(detail);
             }
@@ -709,7 +706,7 @@ void TextVisualHighlighter::applyDifferenceHighlights(
         currentInlineIndex_ = -1;
         updateInlineNavControls(row, differences, previewLoaded, inlineEditing, running);
         w_.differenceDetailLabel->setText(differences.at(row).kind == textcompare::LeftOnly
-            ? text("当前差异详情：整行仅左侧存在") : text("当前差异详情：整行仅右侧存在"));
+            ? i18n::tr("当前差异详情：整行仅左侧存在") : i18n::tr("当前差异详情：整行仅右侧存在"));
         w_.differenceDetailLabel->setToolTip(w_.differenceDetailLabel->text());
     }
     if (row >= 0 && row < differences.size()) w_.differenceDetailLabel->hide();
@@ -763,7 +760,7 @@ void TextVisualHighlighter::focusCurrentInlineSegment(
             w_.leftPreview->setTextCursor(c);
             w_.leftPreview->ensureCursorVisible();
         }
-        w_.leftRulerLabel->setText(text("%1:%2").arg(differences.at(currentRow).lineA).arg(rA.start + 1));
+        w_.leftRulerLabel->setText(i18n::tr("%1:%2").arg(differences.at(currentRow).lineA).arg(rA.start + 1));
     }
     if (idxB >= 0) {
         const auto& rB = currentInlineDiff_.rangesB.at(idxB);
@@ -775,7 +772,7 @@ void TextVisualHighlighter::focusCurrentInlineSegment(
             w_.rightPreview->setTextCursor(c);
             w_.rightPreview->ensureCursorVisible();
         }
-        w_.rightRulerLabel->setText(text("%1:%2").arg(differences.at(currentRow).lineB).arg(rB.start + 1));
+        w_.rightRulerLabel->setText(i18n::tr("%1:%2").arg(differences.at(currentRow).lineB).arg(rB.start + 1));
     }
     if (w_.detailAlignView && w_.detailAlignView->document()->blockCount() >= 2) {
         const int targetCol = idxA >= 0 ? currentInlineDiff_.rangesA.at(idxA).start
@@ -812,13 +809,13 @@ void TextVisualHighlighter::updateCopyMarkers(
             }
             const int len = last - row + 1;
             const QString reason = maxDiffReached
-                ? text("当前结果只保留了部分差异，不能安全复制差异段")
+                ? i18n::tr("当前结果只保留了部分差异，不能安全复制差异段")
                 : (inlineEditing
-                       ? text("此连续差异段包含 %1 行；单击即可就地采纳").arg(len)
-                       : text("此连续差异段包含 %1 行；单击即可在主窗格采纳").arg(len));
+                       ? i18n::tr("此连续差异段包含 %1 行；单击即可就地采纳").arg(len)
+                       : i18n::tr("此连续差异段包含 %1 行；单击即可在主窗格采纳").arg(len));
             const bool enabled = !maxDiffReached && !running && !inlinePending;
-            leftMarkers.append({blockA.value(row, -1), row, enabled, text("将此差异段复制到右侧。") + reason});
-            rightMarkers.append({blockB.value(row, -1), row, enabled, text("将此差异段复制到左侧。") + reason});
+            leftMarkers.append({blockA.value(row, -1), row, enabled, i18n::tr("将此差异段复制到右侧。") + reason});
+            rightMarkers.append({blockB.value(row, -1), row, enabled, i18n::tr("将此差异段复制到左侧。") + reason});
             row = last + 1;
         }
     }

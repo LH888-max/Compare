@@ -5,6 +5,7 @@
 #include "iworkflowpage.h"
 #include "workflowrouter.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QDragEnterEvent>
@@ -22,10 +23,6 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 IWorkflowPage* contractOf(QWidget* page)
 {
@@ -254,7 +251,7 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
         if (drag->mimeData()->hasUrls()) {
             drag->acceptProposedAction();
             showOverlayAt(drag->position(), drag->mimeData()->urls().size());
-            if (callbacks_.showStatus) callbacks_.showStatus(text("可以在当前页面释放本地文件或文件夹。"), 0);
+            if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("可以在当前页面释放本地文件或文件夹。"), 0);
             return true;
         }
     } else if (event->type() == QEvent::DragMove) {
@@ -262,7 +259,7 @@ bool WindowDropRouter::handleWidgetDragDropFilter(QWidget* target,
         if (drag->mimeData()->hasUrls()) {
             drag->acceptProposedAction();
             showOverlayAt(drag->position(), drag->mimeData()->urls().size());
-            if (callbacks_.showStatus) callbacks_.showStatus(text("松开以载入比较输入。"), 0);
+            if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("松开以载入比较输入。"), 0);
             return true;
         }
     } else if (event->type() == QEvent::Drop) {
@@ -293,24 +290,24 @@ bool WindowDropRouter::openStartupArguments(const QStringList& arguments) const
         const QString path = QDir::toNativeSeparators(arguments.constFirst());
         if (path.endsWith(QStringLiteral(".bfcworkspace"), Qt::CaseInsensitive)) {
             if (callbacks_.hasRunningTask && callbacks_.hasRunningTask()) {
-                if (callbacks_.showStatus) callbacks_.showStatus(text("当前任务正在运行，暂无法替换整个工作区。"), 0);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("当前任务正在运行，暂无法替换整个工作区。"), 0);
                 return false;
             }
             QString error;
             if (!callbacks_.loadWorkspaceFile || !callbacks_.loadWorkspaceFile(path, &error)) {
-                if (callbacks_.showStatus) callbacks_.showStatus(text("无法从启动参数载入工作区：") + error, 0);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("无法从启动参数载入工作区：") + error, 0);
                 return false;
             }
-            if (callbacks_.showStatus) callbacks_.showStatus(text("已从启动参数恢复完整工作区：") + path, 10000);
+            if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从启动参数恢复完整工作区：") + path, 10000);
             return true;
         }
         if (path.endsWith(QStringLiteral(".bfcsession"), Qt::CaseInsensitive)) {
             QString error;
             if (!callbacks_.loadSessionFile || !callbacks_.loadSessionFile(path, &error)) {
-                if (callbacks_.showStatus) callbacks_.showStatus(text("无法从启动参数载入会话：") + error, 0);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("无法从启动参数载入会话：") + error, 0);
                 return false;
             }
-            if (callbacks_.showStatus) callbacks_.showStatus(text("已从启动参数载入会话：") + path, 10000);
+            if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从启动参数载入会话：") + path, 10000);
             return true;
         }
         const QFileInfo singleInfo(path);
@@ -319,41 +316,41 @@ bool WindowDropRouter::openStartupArguments(const QStringList& arguments) const
             if (callbacks_.showStatus) {
                 callbacks_.showStatus(
                     singleInfo.isDir()
-                        ? text("已载入左侧文件夹：%1，请拖入或选择右侧文件夹开始对比。").arg(path)
-                        : text("已载入左侧文件：%1，可粘贴剪贴板或拖入右侧文件开始对比。").arg(path),
+                        ? i18n::tr("已载入左侧文件夹：%1，请拖入或选择右侧文件夹开始对比。").arg(path)
+                        : i18n::tr("已载入左侧文件：%1，可粘贴剪贴板或拖入右侧文件开始对比。").arg(path),
                     8000);
             }
             return true;
         }
         if (callbacks_.showStatus) {
-            callbacks_.showStatus(text("启动参数指向的路径不存在，请传入有效的本地文件、文件夹、会话或工作区文件。"), 0);
+            callbacks_.showStatus(i18n::tr("启动参数指向的路径不存在，请传入有效的本地文件、文件夹、会话或工作区文件。"), 0);
         }
         return false;
     }
     if ((arguments.size() == 4 || arguments.size() == 5)
         && arguments.at(0) == QLatin1String("--merge")) {
-        return openLocalPaths(arguments.mid(1), text("启动参数"));
+        return openLocalPaths(arguments.mid(1), i18n::tr("启动参数"));
     }
     QStringList svnPair;
     if (tryExtractSvnDiffPaths(arguments, &svnPair)) {
-        return openLocalPaths(svnPair, text("SVN 对比"));
+        return openLocalPaths(svnPair, i18n::tr("SVN 对比"));
     }
     QStringList svnMerge;
     if (tryExtractSvnMergePaths(arguments, &svnMerge)) {
-        return openLocalPaths(svnMerge, text("SVN 合并"));
+        return openLocalPaths(svnMerge, i18n::tr("SVN 合并"));
     }
     if (arguments.size() != 2 && arguments.size() != 3) {
         if (callbacks_.showStatus) {
-            callbacks_.showStatus(text("启动参数只支持本地文件/文件夹、.bfcsession 会话、.bfcworkspace 工作区或 Git/SVN 外部工具参数。"), 0);
+            callbacks_.showStatus(i18n::tr("启动参数只支持本地文件/文件夹、.bfcsession 会话、.bfcworkspace 工作区或 Git/SVN 外部工具参数。"), 0);
         }
         return false;
     }
-    return openLocalPaths(arguments, text("启动参数"));
+    return openLocalPaths(arguments, i18n::tr("启动参数"));
 }
 
 bool WindowDropRouter::openExplorerComparison(const QStringList& paths) const
 {
-    return openLocalPaths(paths, text("资源管理器"));
+    return openLocalPaths(paths, i18n::tr("资源管理器"));
 }
 
 bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& sourceName) const
@@ -368,7 +365,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
         const QFileInfo baseInfo(basePath);
         const bool baseOptionalMissing = (paths.size() == 4) && !baseInfo.exists() && leftInfo.isFile() && rightInfo.isFile();
         if ((!baseInfo.exists() && !baseOptionalMissing) || !leftInfo.exists() || !rightInfo.exists()) {
-            if (callbacks_.showStatus) callbacks_.showStatus(sourceName + text("路径不存在，请重新选择三个本地项目。"), 0);
+            if (callbacks_.showStatus) callbacks_.showStatus(sourceName + i18n::tr("路径不存在，请重新选择三个本地项目。"), 0);
             return false;
         }
         if (baseInfo.isDir() && leftInfo.isDir() && rightInfo.isDir()) {
@@ -378,7 +375,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
                 merge->startWorkflowThreeWayMerge(
                     basePath, leftPath, rightPath, outputPath,
                     callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
-                if (callbacks_.showStatus) callbacks_.showStatus(text("已从") + sourceName + text("打开三方文件夹合并并开始分析。"), 6000);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("打开三方文件夹合并并开始分析。"), 6000);
                 return true;
             }
             return false;
@@ -390,17 +387,17 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
                 merge->startWorkflowThreeWayMerge(
                     baseOptionalMissing ? QString() : basePath, leftPath, rightPath, outputPath,
                     callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
-                if (callbacks_.showStatus) callbacks_.showStatus(text("已从") + sourceName + text("打开三方文本合并并开始合并。"), 6000);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("打开三方文本合并并开始合并。"), 6000);
                 return true;
             }
             return false;
         }
-        if (callbacks_.showStatus) callbacks_.showStatus(sourceName + text("项目类型不一致：请使用三个文件，或三个文件夹。"), 0);
+        if (callbacks_.showStatus) callbacks_.showStatus(sourceName + i18n::tr("项目类型不一致：请使用三个文件，或三个文件夹。"), 0);
         return false;
     }
 
     if (paths.size() != 2) {
-        if (callbacks_.showStatus) callbacks_.showStatus(sourceName + text("需要两个或三个本地文件，或两个或三个本地文件夹。"), 0);
+        if (callbacks_.showStatus) callbacks_.showStatus(sourceName + i18n::tr("需要两个或三个本地文件，或两个或三个本地文件夹。"), 0);
         return false;
     }
 
@@ -409,7 +406,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
     const QFileInfo leftInfo(leftPath);
     const QFileInfo rightInfo(rightPath);
     if (!leftInfo.exists() || !rightInfo.exists()) {
-        if (callbacks_.showStatus) callbacks_.showStatus(sourceName + text("路径不存在，请重新选择两个本地项目。"), 0);
+        if (callbacks_.showStatus) callbacks_.showStatus(sourceName + i18n::tr("路径不存在，请重新选择两个本地项目。"), 0);
         return false;
     }
 
@@ -437,7 +434,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
         return callbacks_.openRoutedFiles && callbacks_.openRoutedFiles(leftPath, rightPath, sourceName);
     }
 
-    if (callbacks_.showStatus) callbacks_.showStatus(sourceName + text("项目类型不一致：请使用两个文件，或两个文件夹。"), 0);
+    if (callbacks_.showStatus) callbacks_.showStatus(sourceName + i18n::tr("项目类型不一致：请使用两个文件，或两个文件夹。"), 0);
     return false;
 }
 
@@ -446,7 +443,7 @@ void WindowDropRouter::openDroppedPath(const QString& path, bool rightSide) cons
     const QString normalized = QDir::toNativeSeparators(path);
     const QFileInfo info(normalized);
     if (!info.exists() || (!info.isFile() && !info.isDir())) {
-        if (callbacks_.showStatus) callbacks_.showStatus(text("拖放路径不存在或不是普通文件/文件夹：") + normalized, 0);
+        if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("拖放路径不存在或不是普通文件/文件夹：") + normalized, 0);
         return;
     }
     QWidget* page = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
@@ -467,7 +464,7 @@ void WindowDropRouter::openDroppedPath(const QString& path, bool rightSide) cons
         page = callbacks_.currentPage ? callbacks_.currentPage() : nullptr;
         auto* folderPage = contractOf(page);
         if (!folderPage || !dynamic_cast<IFolderChildHost*>(page)) {
-            if (callbacks_.showStatus) callbacks_.showStatus(text("当前页面无法接收文件夹拖放。"), 0);
+            if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("当前页面无法接收文件夹拖放。"), 0);
             return;
         }
         folderPage->handleDropPaths({normalized}, nullptr, QPointF(-1, -1), rightSide);
@@ -507,14 +504,14 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
         else if (callbacks_.showStatus) callbacks_.showStatus(message, 0);
     };
     if (urls.isEmpty()) {
-        showDropStatus(text("拖放内容中没有本地文件或文件夹。"));
+        showDropStatus(i18n::tr("拖放内容中没有本地文件或文件夹。"));
         return;
     }
     const int maxDropCount = wf ? wf->maxDropCount() : 3;
     if (urls.size() > maxDropCount) {
         showDropStatus(maxDropCount == 3
-                           ? text("三方合并一次最多拖放三个本地文件或文件夹。")
-                           : text("一次拖放最多只能比较两个本地文件或文件夹。"));
+                           ? i18n::tr("三方合并一次最多拖放三个本地文件或文件夹。")
+                           : i18n::tr("一次拖放最多只能比较两个本地文件或文件夹。"));
         return;
     }
 
@@ -524,14 +521,14 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
         QUrl url = value.toUrl();
         if (!url.isValid()) url = QUrl(value.toString());
         if (!url.isLocalFile()) {
-            showDropStatus(text("拖放只支持本地文件或文件夹。"));
+            showDropStatus(i18n::tr("拖放只支持本地文件或文件夹。"));
             return;
         }
         const QString path = QDir::toNativeSeparators(url.toLocalFile());
         const QFileInfo info(path);
         if (!info.exists() || (!info.isFile() && !info.isDir())) {
-            showDropStatus(isTextPage ? text("拖放项目不存在或不是普通文件/文件夹。")
-                                      : text("拖放路径不存在或不是普通文件/文件夹：") + path);
+            showDropStatus(isTextPage ? i18n::tr("拖放项目不存在或不是普通文件/文件夹。")
+                                      : i18n::tr("拖放路径不存在或不是普通文件/文件夹：") + path);
             return;
         }
         paths.append(path);
@@ -550,18 +547,18 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
             const bool dirCompatible = (paths.size() == 3)
                 ? (activeId == QLatin1String(workflowid::kFolderMerge)) : isFolderWorkflow;
             if (!dirCompatible) {
-                openLocalPaths(paths, text("跨类拖放"));
+                openLocalPaths(paths, i18n::tr("跨类拖放"));
                 return;
             }
         } else if (allFiles) {
             if (paths.size() == 3) {
                 if (activeId != QLatin1String(workflowid::kTextMerge)
                     && !std::any_of(paths.cbegin(), paths.cend(), isDocExt)) {
-                    openLocalPaths(paths, text("跨类拖放"));
+                    openLocalPaths(paths, i18n::tr("跨类拖放"));
                     return;
                 }
             } else if (isFolderWorkflow) {
-                openLocalPaths(paths, text("跨类拖放"));
+                openLocalPaths(paths, i18n::tr("跨类拖放"));
                 return;
             } else if (activeId != QLatin1String("binary")) {
                 const QString routed = workflowrouter::routeFiles(paths.at(0), paths.at(1));
@@ -572,7 +569,7 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
                     || (activeId == QLatin1String("merge")
                         && routed == QLatin1String("text") && !anyDoc);
                 if (!compatible) {
-                    openLocalPaths(paths, text("跨类拖放"));
+                    openLocalPaths(paths, i18n::tr("跨类拖放"));
                     return;
                 }
             }
@@ -629,17 +626,17 @@ void WindowDropRouter::handleDrop(const QVariantList& urls,
         const QFileInfo second(paths.at(1));
         const QFileInfo third(paths.at(2));
         if (first.isDir() != second.isDir() || first.isDir() != third.isDir()) {
-            showDropStatus(text("拖放的三个项目必须同为文件或同为文件夹。"));
+            showDropStatus(i18n::tr("拖放的三个项目必须同为文件或同为文件夹。"));
             return;
         }
-        openLocalPaths(paths, text("主页拖放"));
+        openLocalPaths(paths, i18n::tr("主页拖放"));
         return;
     }
     const QFileInfo first(paths.at(0));
     const QFileInfo second(paths.at(1));
     if (first.isDir() != second.isDir()) {
-        showDropStatus(text("拖放的两个项目必须同为文件或同为文件夹。"));
+        showDropStatus(i18n::tr("拖放的两个项目必须同为文件或同为文件夹。"));
         return;
     }
-    openLocalPaths(paths, text("比较页拖放"));
+    openLocalPaths(paths, i18n::tr("比较页拖放"));
 }

@@ -3,6 +3,7 @@
 #include "jsonl_table_adapter.h"
 #include "sqlite_table_adapter.h"
 #include "xlsx_table_adapter.h"
+#include "i18n.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -15,7 +16,7 @@ bool TableFileComparer::open(const QString &left, const QString &right, QString 
 {
     const QFileInfo a(left), b(right);
     if (!a.exists() || !b.exists() || !a.isFile() || !b.isFile()) {
-        if (error) *error = QStringLiteral("左右输入必须是存在的普通表格文件");
+        if (error) *error = i18n::tr("左右输入必须是存在的普通表格文件");
         return false;
     }
     left_ = left;
@@ -53,7 +54,7 @@ tablecompare::TableCompareResult TableFileComparer::compare(
 
     QTemporaryDir tempDir;
     if ((leftXlsx || rightXlsx || leftHtml || rightHtml || leftJsonl || rightJsonl) && !tempDir.isValid()) {
-        result.error = QStringLiteral("无法创建表格转换临时目录。");
+        result.error = i18n::tr("无法创建表格转换临时目录。");
         return result;
     }
 
@@ -95,7 +96,7 @@ tablecompare::TableCompareResult TableFileComparer::compare(
         leftPath = tempDir.filePath(QStringLiteral("left.tsv"));
         QFile blank(leftPath);
         if (!blank.open(QIODevice::WriteOnly)) {
-            result.error = QStringLiteral("无法创建空白工作表。");
+            result.error = i18n::tr("无法创建空白工作表。");
             return result;
         }
         leftDelim = '\t';
@@ -138,7 +139,7 @@ tablecompare::TableCompareResult TableFileComparer::compare(
         rightPath = tempDir.filePath(QStringLiteral("right.tsv"));
         QFile blank(rightPath);
         if (!blank.open(QIODevice::WriteOnly)) {
-            result.error = QStringLiteral("无法创建空白工作表。");
+            result.error = i18n::tr("无法创建空白工作表。");
             return result;
         }
         rightDelim = '\t';

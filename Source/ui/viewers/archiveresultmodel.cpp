@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "formatutils.h"
 #include "pairedresultview.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QBrush>
@@ -15,14 +16,10 @@
 
 namespace archivecomparepage_detail {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString sizeText(bool available, quint64 size)
 {
-    return available ? formatutils::formatBytes(size, formatutils::ByteUnitStyle::Short, -1) : text("-");
+    return available ? formatutils::formatBytes(size, formatutils::ByteUnitStyle::Short, -1) : i18n::tr("-");
 }
 
 qint64 effectiveModifiedMs(const archivecompare::ArchiveEntry& entry)
@@ -34,23 +31,23 @@ qint64 effectiveModifiedMs(const archivecompare::ArchiveEntry& entry)
 
 QString timeText(bool available, const archivecompare::ArchiveEntry& entry)
 {
-    if (!available) return text("-");
+    if (!available) return i18n::tr("-");
     const qint64 ms = effectiveModifiedMs(entry);
-    if (ms < 0) return text("-");
+    if (ms < 0) return i18n::tr("-");
     return QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::systemTimeZone())
         .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
 }
 
 QString methodText(bool available, quint16 method)
 {
-    return available ? archivecompare::compressionMethodName(method) : text("-");
+    return available ? archivecompare::compressionMethodName(method) : i18n::tr("-");
 }
 
 QString crcText(bool available, quint32 crc32)
 {
     return available
-        ? text("0x") + QString::number(crc32, 16).rightJustified(8, QLatin1Char('0')).toUpper()
-        : text("-");
+        ? i18n::tr("0x") + QString::number(crc32, 16).rightJustified(8, QLatin1Char('0')).toUpper()
+        : i18n::tr("-");
 }
 
 } // namespace archivecomparepage_detail
@@ -93,16 +90,16 @@ QVariant ArchiveResultModel::data(const QModelIndex& index, int role) const
     }
     if (role == Qt::ToolTipRole) {
         if (index.column() == 2 && difference.hasLeft) {
-            return archivecomparepage_detail::text("%1 字节").arg(difference.left.uncompressedSize);
+            return i18n::tr("%1 字节").arg(difference.left.uncompressedSize);
         }
         if (index.column() == 3 && difference.hasRight) {
-            return archivecomparepage_detail::text("%1 字节").arg(difference.right.uncompressedSize);
+            return i18n::tr("%1 字节").arg(difference.right.uncompressedSize);
         }
         if (index.column() == 4 && difference.hasLeft) {
-            return archivecomparepage_detail::text("压缩后 %1 字节").arg(difference.left.compressedSize);
+            return i18n::tr("压缩后 %1 字节").arg(difference.left.compressedSize);
         }
         if (index.column() == 5 && difference.hasRight) {
-            return archivecomparepage_detail::text("压缩后 %1 字节").arg(difference.right.compressedSize);
+            return i18n::tr("压缩后 %1 字节").arg(difference.right.compressedSize);
         }
         return QVariant();
     }
@@ -157,11 +154,11 @@ QVariant ArchiveResultModel::headerData(int section, Qt::Orientation orientation
         return QVariant();
     }
     static const char* headers[] = {
-        "状态", "内部路径", "大小", "大小",
-        "压缩后", "压缩后", "修改时间", "修改时间",
-        "CRC32", "CRC32", "方法", "方法"
+        i18n::trNoop("状态"), i18n::trNoop("内部路径"), i18n::trNoop("大小"), i18n::trNoop("大小"),
+        i18n::trNoop("压缩后"), i18n::trNoop("压缩后"), i18n::trNoop("修改时间"), i18n::trNoop("修改时间"),
+        "CRC32", "CRC32", i18n::trNoop("方法"), i18n::trNoop("方法")
     };
-    return section >= 0 && section < 12 ? archivecomparepage_detail::text(headers[section]) : QVariant();
+    return section >= 0 && section < 12 ? i18n::tr(headers[section]) : QVariant();
 }
 
 void ArchiveResultModel::sort(int column, Qt::SortOrder order)
@@ -223,7 +220,7 @@ QVariant ArchiveResultModel::value(const archivecompare::ArchiveDifference& diff
     case 1: {
         const bool encrypted = (difference.hasLeft && archivecompare::isEntryEncrypted(difference.left))
             || (difference.hasRight && archivecompare::isEntryEncrypted(difference.right));
-        return encrypted ? (display.path + archivecomparepage_detail::text(" [已加密]")) : display.path;
+        return encrypted ? (display.path + i18n::tr(" [已加密]")) : display.path;
     }
     case 2:
         return archivecomparepage_detail::sizeText(difference.hasLeft, difference.left.uncompressedSize);

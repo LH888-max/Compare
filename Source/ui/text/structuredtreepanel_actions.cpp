@@ -2,6 +2,7 @@
 #include "apptheme.h"
 
 #include "semanticdiffmodel.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -25,10 +26,6 @@ namespace {
 
 constexpr int kMaxUndoBatches = 100;
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 QString formatShortName(textcompare::StructuredFormat format)
 {
@@ -38,7 +35,7 @@ QString formatShortName(textcompare::StructuredFormat format)
     case textcompare::StructuredFormat::Toml: return QStringLiteral("TOML");
     case textcompare::StructuredFormat::Xml:  return QStringLiteral("XML");
     case textcompare::StructuredFormat::Ini:  return QStringLiteral("INI");
-    default: return zh("结构化");
+    default: return i18n::tr("结构化");
     }
 }
 
@@ -106,7 +103,7 @@ void StructuredTreePanel::setFilterMode(FilterMode mode)
 void StructuredTreePanel::stepDiff(int delta)
 {
     if (diffPaths_.isEmpty()) {
-        emit statusMessage(zh("当前没有语义差异可跳转。"));
+        emit statusMessage(i18n::tr("当前没有语义差异可跳转。"));
         return;
     }
     if (currentDiffIdx_ < 0) {
@@ -128,7 +125,7 @@ void StructuredTreePanel::stepDiff(int delta)
         }
         treeView_->setCurrentIndex(idx);
         treeView_->scrollTo(idx, QAbstractItemView::PositionAtCenter);
-        emit statusMessage(zh("差异 %1 / %2：%3")
+        emit statusMessage(i18n::tr("差异 %1 / %2：%3")
                                .arg(currentDiffIdx_ + 1)
                                .arg(diffPaths_.size())
                                .arg(selectedPath()));
@@ -177,7 +174,7 @@ bool StructuredTreePanel::mergeSelected(bool leftToRight)
         }
     }
     if (selectedSteps.isEmpty()) {
-        emit statusMessage(zh("请先在语义树中选中要合并的节点。"));
+        emit statusMessage(i18n::tr("请先在语义树中选中要合并的节点。"));
         return false;
     }
 
@@ -210,7 +207,7 @@ bool StructuredTreePanel::mergeSelected(bool leftToRight)
                 const bool replaceInPlace = (rop.kind == PatchOp::Replace);
                 semantic::applyCapturedNode(&target, rop.steps, rop.beforeSnap, replaceInPlace);
             }
-            emit statusMessage(zh("节点合并失败：") + lastErr);
+            emit statusMessage(i18n::tr("节点合并失败：") + lastErr);
             return false;
         }
         if (op.kind != PatchOp::Delete) {
@@ -233,13 +230,13 @@ bool StructuredTreePanel::mergeSelected(bool leftToRight)
     rebuildDiff(true);
     emit dirtyChanged(leftDirty_, rightDirty_);
     const QString label = applied > 1
-        ? zh("%1 个节点").arg(applied)
+        ? i18n::tr("%1 个节点").arg(applied)
         : firstPath;
-    emit statusMessage(zh("已将 %1 从%2合并到%3（可点击“撤销”还原，点击“%4”写入磁盘）。")
+    emit statusMessage(i18n::tr("已将 %1 从%2合并到%3（可点击“撤销”还原，点击“%4”写入磁盘）。")
                            .arg(label)
-                           .arg(leftToRight ? zh("左侧") : zh("右侧"))
-                           .arg(leftToRight ? zh("右侧") : zh("左侧"))
-                           .arg(leftToRight ? zh("保存右") : zh("保存左")));
+                           .arg(leftToRight ? i18n::tr("左侧") : i18n::tr("右侧"))
+                           .arg(leftToRight ? i18n::tr("右侧") : i18n::tr("左侧"))
+                           .arg(leftToRight ? i18n::tr("保存右") : i18n::tr("保存左")));
     return true;
 }
 
@@ -259,7 +256,7 @@ void StructuredTreePanel::undo()
     if (redoStack_.size() > kMaxUndoBatches) redoStack_.removeFirst();
     rebuildDiff(true);
     emit dirtyChanged(leftDirty_, rightDirty_);
-    emit statusMessage(zh("已撤销上一步语义合并操作。"));
+    emit statusMessage(i18n::tr("已撤销上一步语义合并操作。"));
 }
 
 void StructuredTreePanel::redo()
@@ -279,7 +276,7 @@ void StructuredTreePanel::redo()
     if (undoStack_.size() > kMaxUndoBatches) undoStack_.removeFirst();
     rebuildDiff(true);
     emit dirtyChanged(leftDirty_, rightDirty_);
-    emit statusMessage(zh("已重做语义合并操作。"));
+    emit statusMessage(i18n::tr("已重做语义合并操作。"));
 }
 
 void StructuredTreePanel::updateSummaryAndButtons()
@@ -287,17 +284,17 @@ void StructuredTreePanel::updateSummaryAndButtons()
     const bool ok = diffResult_.ok;
     if (ok) {
         if (diffResult_.totalLeafDiffs == 0) {
-            summaryLabel_->setText(zh("语义完全相同"));
+            summaryLabel_->setText(i18n::tr("语义完全相同"));
         } else {
             summaryLabel_->setText(
-                zh("差异 %1 · 修改 %2 · 仅左 %3 · 仅右 %4")
+                i18n::tr("差异 %1 · 修改 %2 · 仅左 %3 · 仅右 %4")
                     .arg(diffResult_.totalLeafDiffs)
                     .arg(diffResult_.modifiedCount)
                     .arg(diffResult_.leftOnlyCount)
                     .arg(diffResult_.rightOnlyCount));
         }
     } else {
-        summaryLabel_->setText(zh("未能解析"));
+        summaryLabel_->setText(i18n::tr("未能解析"));
     }
     const bool hasDiff = ok && !diffPaths_.isEmpty();
     prevDiffBtn_->setEnabled(hasDiff);
@@ -320,7 +317,7 @@ void StructuredTreePanel::updateSelectionDetails()
     mergeL2RBtn_->setEnabled(hasNode);
     mergeR2LBtn_->setEnabled(hasNode);
     if (selCount > 1) {
-        pathEdit_->setText(zh("已选中 %1 个节点").arg(selCount));
+        pathEdit_->setText(i18n::tr("已选中 %1 个节点").arg(selCount));
     } else {
         pathEdit_->setText(node ? node->path : QString());
     }
@@ -332,7 +329,7 @@ void StructuredTreePanel::copyTextToClipboard(const QString& value, const QStrin
     if (value.isEmpty()) return;
     if (QClipboard* cb = QApplication::clipboard()) {
         cb->setText(value);
-        emit statusMessage(zh("已复制%1：%2").arg(label, value.left(80)));
+        emit statusMessage(i18n::tr("已复制%1：%2").arg(label, value.left(80)));
     }
 }
 
@@ -349,36 +346,36 @@ void StructuredTreePanel::showContextMenu(const QPoint& pos)
 
     QMenu menu(this);
     QAction* actL2R = menu.addAction(selCount > 1
-        ? zh("将选中的 %1 个节点合并到右侧 (A→B)").arg(selCount)
-        : zh("将当前节点/子树合并到右侧 (A→B)"));
+        ? i18n::tr("将选中的 %1 个节点合并到右侧 (A→B)").arg(selCount)
+        : i18n::tr("将当前节点/子树合并到右侧 (A→B)"));
     actL2R->setEnabled(diffResult_.ok);
     connect(actL2R, &QAction::triggered, this, [this]() { mergeSelected(true); });
 
     QAction* actR2L = menu.addAction(selCount > 1
-        ? zh("将选中的 %1 个节点合并到左侧 (B→A)").arg(selCount)
-        : zh("将当前节点/子树合并到左侧 (B→A)"));
+        ? i18n::tr("将选中的 %1 个节点合并到左侧 (B→A)").arg(selCount)
+        : i18n::tr("将当前节点/子树合并到左侧 (B→A)"));
     actR2L->setEnabled(diffResult_.ok);
     connect(actR2L, &QAction::triggered, this, [this]() { mergeSelected(false); });
 
     menu.addSeparator();
-    QAction* actCopyPath = menu.addAction(zh("复制路径 (JSONPath / XPath)"));
+    QAction* actCopyPath = menu.addAction(i18n::tr("复制路径 (JSONPath / XPath)"));
     connect(actCopyPath, &QAction::triggered, this, [this, path = node->path]() {
-        copyTextToClipboard(path, zh("路径"));
+        copyTextToClipboard(path, i18n::tr("路径"));
     });
-    QAction* actCopyL = menu.addAction(zh("复制左侧值"));
+    QAction* actCopyL = menu.addAction(i18n::tr("复制左侧值"));
     actCopyL->setEnabled(!node->leftValue.isEmpty());
     connect(actCopyL, &QAction::triggered, this, [this, v = node->leftValue]() {
-        copyTextToClipboard(v, zh("左侧值"));
+        copyTextToClipboard(v, i18n::tr("左侧值"));
     });
-    QAction* actCopyR = menu.addAction(zh("复制右侧值"));
+    QAction* actCopyR = menu.addAction(i18n::tr("复制右侧值"));
     actCopyR->setEnabled(!node->rightValue.isEmpty());
     connect(actCopyR, &QAction::triggered, this, [this, v = node->rightValue]() {
-        copyTextToClipboard(v, zh("右侧值"));
+        copyTextToClipboard(v, i18n::tr("右侧值"));
     });
     menu.addSeparator();
-    QAction* actExpDiff = menu.addAction(zh("展开所有差异节点"));
+    QAction* actExpDiff = menu.addAction(i18n::tr("展开所有差异节点"));
     connect(actExpDiff, &QAction::triggered, this, &StructuredTreePanel::expandDiffs);
-    QAction* actExpAll = menu.addAction(zh("全部展开"));
+    QAction* actExpAll = menu.addAction(i18n::tr("全部展开"));
     connect(actExpAll, &QAction::triggered, this, [this]() {
         if (!treeView_ || !model_) return;
         constexpr int kMaxAutoExpand = 2000;
@@ -396,10 +393,10 @@ void StructuredTreePanel::showContextMenu(const QPoint& pos)
             treeView_->expandAll();
         } else {
             treeView_->expandToDepth(2);
-            emit statusMessage(zh("结构化节点超过 2,000 项，为保持流畅已展开前 3 层。"));
+            emit statusMessage(i18n::tr("结构化节点超过 2,000 项，为保持流畅已展开前 3 层。"));
         }
     });
-    QAction* actCol = menu.addAction(zh("全部折叠"));
+    QAction* actCol = menu.addAction(i18n::tr("全部折叠"));
     connect(actCol, &QAction::triggered, this, &StructuredTreePanel::collapseAll);
 
     menu.exec(treeView_->viewport()->mapToGlobal(pos));

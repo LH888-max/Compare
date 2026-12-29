@@ -27,10 +27,6 @@ inline uLong calcCrc32(uLong crc, const Bytef* buf, uInt len)
 constexpr quint64 kMaxEntries = 1000000ull;
 constexpr qint64 kStreamChunk = 64 * 1024;
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 bool isZipArchivePathOrMagic(const QString& path);
 bool isUnsupportedEncryptedArchiveFormat(const QString& path);

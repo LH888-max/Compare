@@ -1,4 +1,5 @@
 #include "tablecomparer_internal.h"
+#include "i18n.h"
 
 #include <QDir>
 
@@ -46,7 +47,7 @@ bool writeSortedRun(const QString& path,
     std::sort(records->begin(), records->end(), recordLess);
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        *error = text("无法创建表格排序临时文件：") + file.errorString();
+        *error = i18n::tr("无法创建表格排序临时文件：") + file.errorString();
         return false;
     }
     QDataStream stream(&file);
@@ -54,12 +55,12 @@ bool writeSortedRun(const QString& path,
     for (int i = 0; i < records->size(); ++i) {
         writeRunRecord(&stream, records->at(i));
         if (stream.status() != QDataStream::Ok) {
-            *error = text("写入表格排序临时文件失败：") + file.errorString();
+            *error = i18n::tr("写入表格排序临时文件失败：") + file.errorString();
             return false;
         }
     }
     if (!file.flush() || file.error() != QFile::NoError) {
-        *error = text("刷新表格排序临时文件失败：") + file.errorString();
+        *error = i18n::tr("刷新表格排序临时文件失败：") + file.errorString();
         return false;
     }
     records->clear();
@@ -108,7 +109,7 @@ bool mergeRunGroup(const QStringList& inputs,
 
     QFile file(output);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        *error = text("无法创建表格归并临时文件：") + file.errorString();
+        *error = i18n::tr("无法创建表格归并临时文件：") + file.errorString();
         return false;
     }
     QDataStream stream(&file);
@@ -123,7 +124,7 @@ bool mergeRunGroup(const QStringList& inputs,
         MergeItem item = heap.takeLast();
         writeRunRecord(&stream, item.record);
         if (stream.status() != QDataStream::Ok) {
-            *error = text("写入表格归并临时文件失败：") + file.errorString();
+            *error = i18n::tr("写入表格归并临时文件失败：") + file.errorString();
             return false;
         }
         ++recordsWritten;
@@ -140,7 +141,7 @@ bool mergeRunGroup(const QStringList& inputs,
         }
     }
     if (!file.flush() || file.error() != QFile::NoError) {
-        *error = text("刷新表格归并临时文件失败：") + file.errorString();
+        *error = i18n::tr("刷新表格归并临时文件失败：") + file.errorString();
         return false;
     }
     file.close();
@@ -163,7 +164,7 @@ SortedRunReader::SortedRunReader(const QString& path)
 bool SortedRunReader::open(QString* error)
 {
     if (!file_.open(QIODevice::ReadOnly)) {
-        *error = text("无法读取表格排序临时文件：") + file_.errorString();
+        *error = i18n::tr("无法读取表格排序临时文件：") + file_.errorString();
         return false;
     }
     return true;
@@ -181,7 +182,7 @@ bool SortedRunReader::read(TableRecord* record, bool* atEnd, QString* error)
             >> record->matchKey
             >> record->key;
     if (stream_.status() != QDataStream::Ok) {
-        *error = text("表格排序临时文件已损坏或读取失败：") + file_.fileName();
+        *error = i18n::tr("表格排序临时文件已损坏或读取失败：") + file_.fileName();
         return false;
     }
     *atEnd = false;
@@ -221,7 +222,7 @@ bool buildSortedRuns(DelimitedRecordReader* reader,
         }
         if (memoryBytes >= options.sortMemoryBytes) {
             const QString path = QDir(directory).filePath(
-                prefix + text("_run_%1.bin").arg(runIndex++));
+                prefix + i18n::tr("_run_%1.bin").arg(runIndex++));
             if (!writeSortedRun(path, &records, error)) {
                 return false;
             }
@@ -242,7 +243,7 @@ bool buildSortedRuns(DelimitedRecordReader* reader,
     }
     if (!records.isEmpty()) {
         const QString path = QDir(directory).filePath(
-            prefix + text("_run_%1.bin").arg(runIndex));
+            prefix + i18n::tr("_run_%1.bin").arg(runIndex));
         if (!writeSortedRun(path, &records, error)) {
             return false;
         }
@@ -271,7 +272,7 @@ bool collapseSortedRuns(QStringList* runs,
                 continue;
             }
             const QString output = QDir(directory).filePath(
-                prefix + text("_merge_%1_%2.bin").arg(pass).arg(start / fanIn));
+                prefix + i18n::tr("_merge_%1_%2.bin").arg(pass).arg(start / fanIn));
             if (!mergeRunGroup(group,
                                output,
                                shouldCancel,

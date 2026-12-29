@@ -1,17 +1,10 @@
 #include "structuredsemantic.h"
+#include "i18n.h"
 
 #include <QRegularExpression>
 
 namespace semantic {
 
-namespace {
-
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
-
-} // namespace
 
 QString formatJsonPathChild(const QString& parentPath, const QString& key)
 {
@@ -53,8 +46,8 @@ QString formatNodeSummary(const Node& node)
             return node.textVal.left(157) + QStringLiteral("...");
         }
         return node.textVal;
-    case Node::Array: return zh("[%1 项]").arg(node.children.size());
-    case Node::Object: return zh("{%1 个键}").arg(node.entries.size());
+    case Node::Array: return i18n::tr("[%1 项]").arg(node.children.size());
+    case Node::Object: return i18n::tr("{%1 个键}").arg(node.entries.size());
     case Node::XmlElement: return QStringLiteral("<%1>").arg(node.key);
     case Node::XmlText:
     case Node::XmlCData:
@@ -70,17 +63,17 @@ QString formatNodeSummary(const Node& node)
 QString nodeTypeLabel(const Node& node)
 {
     switch (node.kind) {
-    case Node::Null: return zh("空值");
-    case Node::Bool: return zh("布尔");
-    case Node::Number: return zh("数字");
-    case Node::String: return zh("文本");
-    case Node::Array: return zh("数组");
-    case Node::Object: return zh("对象");
-    case Node::XmlElement: return zh("元素");
-    case Node::XmlText: return zh("文本");
+    case Node::Null: return i18n::tr("空值");
+    case Node::Bool: return i18n::tr("布尔");
+    case Node::Number: return i18n::tr("数字");
+    case Node::String: return i18n::tr("文本");
+    case Node::Array: return i18n::tr("数组");
+    case Node::Object: return i18n::tr("对象");
+    case Node::XmlElement: return i18n::tr("元素");
+    case Node::XmlText: return i18n::tr("文本");
     case Node::XmlCData: return QStringLiteral("CDATA");
-    case Node::XmlComment: return zh("注释");
-    case Node::XmlPI: return zh("处理指令");
+    case Node::XmlComment: return i18n::tr("注释");
+    case Node::XmlPI: return i18n::tr("处理指令");
     case Node::XmlDtd: return QStringLiteral("DTD");
     }
     return QString();
@@ -89,10 +82,10 @@ QString nodeTypeLabel(const Node& node)
 QString statusLabel(DiffStatus status)
 {
     switch (status) {
-    case DiffStatus::Equal: return zh("相同");
-    case DiffStatus::Modified: return zh("修改");
-    case DiffStatus::LeftOnly: return zh("仅左侧");
-    case DiffStatus::RightOnly: return zh("仅右侧");
+    case DiffStatus::Equal: return i18n::tr("相同");
+    case DiffStatus::Modified: return i18n::tr("修改");
+    case DiffStatus::LeftOnly: return i18n::tr("仅左侧");
+    case DiffStatus::RightOnly: return i18n::tr("仅右侧");
     }
     return QString();
 }
@@ -110,7 +103,7 @@ bool parseDocument(const QString& input,
     case textcompare::StructuredFormat::Yaml: return parseYamlDocument(input, docOut);
     case textcompare::StructuredFormat::Toml: return parseTomlDocument(input, docOut);
     default:
-        docOut->error = zh("不支持的结构化格式。");
+        docOut->error = i18n::tr("不支持的结构化格式。");
         return false;
     }
 }
@@ -124,7 +117,7 @@ bool serializeDocument(const Document& doc, QString* out, QString* error)
     case textcompare::StructuredFormat::Yaml: return serializeYamlDocument(doc, out, error);
     case textcompare::StructuredFormat::Toml: return serializeTomlDocument(doc, out, error);
     default:
-        if (error) *error = zh("不支持的结构化序列化格式。");
+        if (error) *error = i18n::tr("不支持的结构化序列化格式。");
         return false;
     }
 }

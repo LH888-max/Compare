@@ -185,6 +185,35 @@ int wmain(int argc, wchar_t* argv[])
         shell_ext::SelectionSnapshot mixed{{fileLeft, dirLeft}, false};
         require(shell_ext::buildMenuPlan(mixed, L"").empty(),
                 "mixed file and directory selection should produce empty menu");
+
+        // Bilingual ShellStrings table & live registry language switching (zh_CN / en_US / auto)
+        const auto& zhStr = shell_ext::shellStrings(L"zh_CN");
+        const auto& enStr = shell_ext::shellStrings(L"en_US");
+        require(std::wstring(zhStr.rootTitle) == L"Compare 对比大师",
+                "zh_CN rootTitle should be Compare 对比大师");
+        require(std::wstring(enStr.rootTitle) == L"Compare"
+                    && std::wstring(enStr.selectAsLeft) == L"Select Left Side"
+                    && std::wstring(enStr.compareTwoFiles) == L"Compare Selected Files"
+                    && std::wstring(enStr.mergeThreeFiles).find(L"3-Way Merge") != std::wstring::npos,
+                "en_US shellStrings should provide complete English context menu strings");
+
+        const std::wstring langTestKey = regSubKey + L"\\appLangTest";
+        HKEY hLangKey = nullptr;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, langTestKey.c_str(), 0, nullptr, 0,
+                            KEY_SET_VALUE, nullptr, &hLangKey, nullptr) == ERROR_SUCCESS) {
+            const wchar_t enVal[] = L"en_US";
+            RegSetValueExW(hLangKey, shell_ext::kLanguageValueName, 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(enVal), sizeof(enVal));
+            require(shell_ext::readUiLanguage(langTestKey) == L"en_US",
+                    "readUiLanguage should return en_US when registry language=en_US");
+            const wchar_t autoVal[] = L"auto";
+            RegSetValueExW(hLangKey, shell_ext::kLanguageValueName, 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(autoVal), sizeof(autoVal));
+            const std::wstring autoResolved = shell_ext::readUiLanguage(langTestKey);
+            require(autoResolved == L"zh_CN" || autoResolved == L"en_US",
+                    "readUiLanguage(auto) should resolve to zh_CN or en_US");
+            RegCloseKey(hLangKey);
+        }
     }
 
     // 2. Real COM DLL contract test against CompareShellExt.dll

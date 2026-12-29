@@ -15,6 +15,7 @@
 #include "sessionrulesdialog.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QApplication>
@@ -51,7 +52,6 @@
 #include <algorithm>
 
 using imagecomparepage_detail::makeRotationCombo;
-using imagecomparepage_detail::text;
 
 namespace {
 int comboRotationDegrees(const QComboBox* combo) { return combo ? combo->currentData().toInt() : 0; }
@@ -73,40 +73,40 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
       flickerController_(new ImageFlickerController(this)),
       leftEdit_(new QLineEdit(leftPath, this)),
       rightEdit_(new QLineEdit(rightPath, this)),
-      leftButton_(new QPushButton(text("浏览..."), this)),
-      rightButton_(new QPushButton(text("浏览..."), this)),
+      leftButton_(new QPushButton(i18n::tr("浏览..."), this)),
+      rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
       toleranceSpin_(new QSpinBox(this)),
-      alphaCheck_(new ToggleSwitch(text("比较 Alpha 通道"), this)),
-      startButton_(new QPushButton(text("开始图像比较"), this)),
-      cancelButton_(new QPushButton(text("取消"), this)),
-      leftMetadataLabel_(new QLabel(text("等待比较"), this)),
-      rightMetadataLabel_(new QLabel(text("等待比较"), this)),
+      alphaCheck_(new ToggleSwitch(i18n::tr("比较 Alpha 通道"), this)),
+      startButton_(new QPushButton(i18n::tr("开始图像比较"), this)),
+      cancelButton_(new QPushButton(i18n::tr("取消"), this)),
+      leftMetadataLabel_(new QLabel(i18n::tr("等待比较"), this)),
+      rightMetadataLabel_(new QLabel(i18n::tr("等待比较"), this)),
       leftImageLabel_(new QLabel(this)),
       rightImageLabel_(new QLabel(this)),
       differenceImageLabel_(new QLabel(this)),
       leftScroll_(new QScrollArea(this)),
       rightScroll_(new QScrollArea(this)),
       differenceScroll_(new QScrollArea(this)),
-      zoomInButton_(new QPushButton(text("放大"), this)),
-      zoomOutButton_(new QPushButton(text("缩小"), this)),
-      fitButton_(new QPushButton(text("适应"), this)),
-      rotateLeftButton_(new QPushButton(text("向左旋转 90°"), this)),
-      rotateRightButton_(new QPushButton(text("向右旋转 90°"), this)),
-      flipHorizontalButton_(new QPushButton(text("水平翻转"), this)),
-      flipVerticalButton_(new QPushButton(text("垂直翻转"), this)),
-      previousRegionButton_(new QPushButton(text("上一处"), this)),
-      nextRegionButton_(new QPushButton(text("下一处"), this)),
-      saveDifferenceButton_(new QPushButton(text("保存差异图..."), this)),
-      swapButton_(new QPushButton(text("交换"), this)),
-      startAction_(new QAction(text("重新比较"), this)),
-      cancelAction_(new QAction(text("取消"), this)),
-      leftBrowseAction_(new QAction(text("选择左侧图像..."), this)),
-      rightBrowseAction_(new QAction(text("选择右侧图像..."), this)),
-      saveDifferenceAction_(new QAction(text("保存差异图..."), this)),
-      printPreviewAction_(new QAction(text("打印预览..."), this)),
-      exportPdfAction_(new QAction(text("导出 PDF..."), this))
+      zoomInButton_(new QPushButton(i18n::tr("放大"), this)),
+      zoomOutButton_(new QPushButton(i18n::tr("缩小"), this)),
+      fitButton_(new QPushButton(i18n::tr("适应"), this)),
+      rotateLeftButton_(new QPushButton(i18n::tr("向左旋转 90°"), this)),
+      rotateRightButton_(new QPushButton(i18n::tr("向右旋转 90°"), this)),
+      flipHorizontalButton_(new QPushButton(i18n::tr("水平翻转"), this)),
+      flipVerticalButton_(new QPushButton(i18n::tr("垂直翻转"), this)),
+      previousRegionButton_(new QPushButton(i18n::tr("上一处"), this)),
+      nextRegionButton_(new QPushButton(i18n::tr("下一处"), this)),
+      saveDifferenceButton_(new QPushButton(i18n::tr("保存差异图..."), this)),
+      swapButton_(new QPushButton(i18n::tr("交换"), this)),
+      startAction_(new QAction(i18n::tr("重新比较"), this)),
+      cancelAction_(new QAction(i18n::tr("取消"), this)),
+      leftBrowseAction_(new QAction(i18n::tr("选择左侧图像..."), this)),
+      rightBrowseAction_(new QAction(i18n::tr("选择右侧图像..."), this)),
+      saveDifferenceAction_(new QAction(i18n::tr("保存差异图..."), this)),
+      printPreviewAction_(new QAction(i18n::tr("打印预览..."), this)),
+      exportPdfAction_(new QAction(i18n::tr("导出 PDF..."), this))
 {
-    auto* statusBar = new workflowux::ShellStatus(text("请选择左右两个图像文件。"), this, false);
+    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个图像文件。"), this, false);
     progressBar_ = statusBar->progressBar();
     statusLabel_ = statusBar->messageLabel();
     auto* regionStateLabel = new QLabel(this);
@@ -115,7 +115,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     previewStateLabel->setObjectName(QStringLiteral("imagePreviewState"));
 
     qRegisterMetaType<imagecompare::ImageCompareResult>("imagecompare::ImageCompareResult");
-    setWindowTitle(text("图像像素比较"));
+    setWindowTitle(i18n::tr("图像像素比较"));
     resize(1280, 760);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -135,9 +135,9 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     leftImageLabel_->setObjectName(QStringLiteral("imageLeftPreview"));
     rightImageLabel_->setObjectName(QStringLiteral("imageRightPreview"));
     differenceImageLabel_->setObjectName(QStringLiteral("imageDifferencePreview"));
-    leftImageLabel_->setAccessibleName(text("左侧图像预览"));
-    rightImageLabel_->setAccessibleName(text("右侧图像预览"));
-    differenceImageLabel_->setAccessibleName(text("原始差异图预览"));
+    leftImageLabel_->setAccessibleName(i18n::tr("左侧图像预览"));
+    rightImageLabel_->setAccessibleName(i18n::tr("右侧图像预览"));
+    differenceImageLabel_->setAccessibleName(i18n::tr("原始差异图预览"));
     leftScroll_->setObjectName(QStringLiteral("imageLeftScroll"));
     rightScroll_->setObjectName(QStringLiteral("imageRightScroll"));
     differenceScroll_->setObjectName(QStringLiteral("imageDifferenceScroll"));
@@ -164,20 +164,20 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     }
     previousRegionButton_->setMinimumWidth(76);
     nextRegionButton_->setMinimumWidth(76);
-    fitButton_->setToolTip(text("适应窗口"));
-    rotateLeftButton_->setToolTip(text("视图向左旋转 90°"));
-    rotateRightButton_->setToolTip(text("视图向右旋转 90°"));
-    flipHorizontalButton_->setToolTip(text("视图水平翻转"));
-    flipVerticalButton_->setToolTip(text("视图垂直翻转"));
-    previousRegionButton_->setToolTip(text("循环定位到上一个差异区域"));
-    nextRegionButton_->setToolTip(text("循环定位到下一个差异区域"));
-    saveDifferenceButton_->setToolTip(text("保存未叠加导航框的 PNG 差异图"));
+    fitButton_->setToolTip(i18n::tr("适应窗口"));
+    rotateLeftButton_->setToolTip(i18n::tr("视图向左旋转 90°"));
+    rotateRightButton_->setToolTip(i18n::tr("视图向右旋转 90°"));
+    flipHorizontalButton_->setToolTip(i18n::tr("视图水平翻转"));
+    flipVerticalButton_->setToolTip(i18n::tr("视图垂直翻转"));
+    previousRegionButton_->setToolTip(i18n::tr("循环定位到上一个差异区域"));
+    nextRegionButton_->setToolTip(i18n::tr("循环定位到下一个差异区域"));
+    saveDifferenceButton_->setToolTip(i18n::tr("保存未叠加导航框的 PNG 差异图"));
     startButton_->setProperty("primaryAction", false);
     cancelButton_->setProperty("dangerAction", true);
     statusLabel_->setProperty("statusRole", true);
     toleranceSpin_->setRange(0, 255);
     toleranceSpin_->setValue(0);
-    toleranceSpin_->setSuffix(text(" / 255"));
+    toleranceSpin_->setSuffix(i18n::tr(" / 255"));
     alphaCheck_->setChecked(true);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
@@ -185,16 +185,16 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* paths = new QGridLayout;
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(6);
-    auto* leftBadge = new QLabel(text("A"), this);
-    auto* rightBadge = new QLabel(text("B"), this);
+    auto* leftBadge = new QLabel(i18n::tr("A"), this);
+    auto* rightBadge = new QLabel(i18n::tr("B"), this);
     leftBadge->setObjectName(QStringLiteral("imageLeftPathSideBadge"));
     rightBadge->setObjectName(QStringLiteral("imageRightPathSideBadge"));
-    leftBadge->setToolTip(text("左侧图像 A"));
-    rightBadge->setToolTip(text("右侧图像 B"));
+    leftBadge->setToolTip(i18n::tr("左侧图像 A"));
+    rightBadge->setToolTip(i18n::tr("右侧图像 B"));
     leftBadge->setObjectName(QStringLiteral("imageLeftPathSideBadge"));
     rightBadge->setObjectName(QStringLiteral("imageRightPathSideBadge"));
-    workflowux::configurePathField(leftBadge, leftEdit_, leftButton_, text("左侧图像路径"));
-    workflowux::configurePathField(rightBadge, rightEdit_, rightButton_, text("右侧图像路径"));
+    workflowux::configurePathField(leftBadge, leftEdit_, leftButton_, i18n::tr("左侧图像路径"));
+    workflowux::configurePathField(rightBadge, rightEdit_, rightButton_, i18n::tr("右侧图像路径"));
     paths->addWidget(leftBadge, 0, 0); paths->addWidget(leftEdit_, 0, 1); paths->addWidget(leftButton_, 0, 2);
     paths->addWidget(rightBadge, 0, 3); paths->addWidget(rightEdit_, 0, 4); paths->addWidget(rightButton_, 0, 5);
     paths->setColumnStretch(1, 1); paths->setColumnStretch(4, 1);
@@ -214,44 +214,44 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* advancedButton = new QToolButton(this);
     advancedButton->setObjectName(QStringLiteral("imageAdvancedToggle"));
     advancedButton->setCheckable(true);
-    workflowux::setDisclosureButton(advancedButton, false, text("比较规则"));
+    workflowux::setDisclosureButton(advancedButton, false, i18n::tr("比较规则"));
 
     auto* controls = new ResponsiveCommandBar(QStringLiteral("imageCommandBar"), this);
-    auto* diffModeBtn = new QPushButton(text("差异图"), this);
+    auto* diffModeBtn = new QPushButton(i18n::tr("差异图"), this);
     diffModeBtn->setObjectName(QStringLiteral("imageDifferenceMode"));
     diffModeBtn->setCheckable(true); diffModeBtn->setChecked(true); diffModeBtn->setProperty("filterPill", true);
-    auto* splitModeBtn = new QPushButton(text("卷帘"), this);
+    auto* splitModeBtn = new QPushButton(i18n::tr("卷帘"), this);
     splitModeBtn->setObjectName(QStringLiteral("imageSplitMode"));
     splitModeBtn->setCheckable(true); splitModeBtn->setProperty("filterPill", true);
-    splitModeBtn->setToolTip(text("卷帘滑块对比：左右拖动分隔线实时对比原图 A 与 B"));
-    auto* onionModeBtn = new QPushButton(text("洋葱皮"), this);
+    splitModeBtn->setToolTip(i18n::tr("卷帘滑块对比：左右拖动分隔线实时对比原图 A 与 B"));
+    auto* onionModeBtn = new QPushButton(i18n::tr("洋葱皮"), this);
     onionModeBtn->setObjectName(QStringLiteral("imageOnionMode"));
     onionModeBtn->setCheckable(true); onionModeBtn->setProperty("filterPill", true);
-    onionModeBtn->setToolTip(text("洋葱皮叠透对比：调节透明度叠加查看像素偏差"));
-    auto* flickerModeBtn = new QPushButton(text("闪烁"), this);
+    onionModeBtn->setToolTip(i18n::tr("洋葱皮叠透对比：调节透明度叠加查看像素偏差"));
+    auto* flickerModeBtn = new QPushButton(i18n::tr("闪烁"), this);
     flickerModeBtn->setObjectName(QStringLiteral("imageFlickerMode"));
     flickerModeBtn->setCheckable(true); flickerModeBtn->setProperty("filterPill", true);
-    flickerModeBtn->setToolTip(text("自动闪烁对比：按可调间隔交替切换 A 与 B 快速捕捉细微改动"));
+    flickerModeBtn->setToolTip(i18n::tr("自动闪烁对比：按可调间隔交替切换 A 与 B 快速捕捉细微改动"));
     auto* viewGroup = new QButtonGroup(this);
     viewGroup->setExclusive(true);
     viewGroup->addButton(diffModeBtn, 0); viewGroup->addButton(splitModeBtn, 1);
     viewGroup->addButton(onionModeBtn, 2); viewGroup->addButton(flickerModeBtn, 3);
     connect(viewGroup, &QButtonGroup::idClicked, viewport_, &ImageViewportController::setViewMode);
 
-    autoAlignButton_ = new QPushButton(text("自动对齐"), this);
+    autoAlignButton_ = new QPushButton(i18n::tr("自动对齐"), this);
     autoAlignButton_->setObjectName(QStringLiteral("imageAutoAlignButton"));
     autoAlignButton_->setIcon(apptheme::icon(apptheme::IconId::Format));
     autoAlignButton_->setIconSize(QSize(14, 14));
     autoAlignButton_->setProperty("compactAction", true);
-    autoAlignButton_->setToolTip(text("自动计算最佳像素偏移 (X, Y) 并重新比较"));
-    metadataToggleButton_ = new QPushButton(text("元数据"), this);
+    autoAlignButton_->setToolTip(i18n::tr("自动计算最佳像素偏移 (X, Y) 并重新比较"));
+    metadataToggleButton_ = new QPushButton(i18n::tr("元数据"), this);
     metadataToggleButton_->setObjectName(QStringLiteral("imageMetadataToggle"));
     metadataToggleButton_->setIcon(apptheme::icon(apptheme::IconId::Info));
     metadataToggleButton_->setIconSize(QSize(14, 14));
     metadataToggleButton_->setCheckable(true);
     metadataToggleButton_->setProperty("compactAction", true);
-    metadataToggleButton_->setToolTip(text("展开/收起 EXIF、DPI、色深与色彩空间并排对照面板"));
-    startButton_->setText(text("重新比较"));
+    metadataToggleButton_->setToolTip(i18n::tr("展开/收起 EXIF、DPI、色深与色彩空间并排对照面板"));
+    startButton_->setText(i18n::tr("重新比较"));
     startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
     cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
     swapButton_->setIcon(apptheme::icon(apptheme::IconId::Swap));
@@ -277,39 +277,39 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     modeSeg->setButtons({diffModeBtn, splitModeBtn, onionModeBtn, flickerModeBtn});
     controls->addWidget(modeSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(autoAlignButton_, ResponsiveCommandBar::Secondary, text("自动对齐"));
-    controls->addButton(metadataToggleButton_, ResponsiveCommandBar::Secondary, text("元数据"));
-    controls->addButton(advancedButton, ResponsiveCommandBar::Secondary, text("规则"));
+    controls->addButton(autoAlignButton_, ResponsiveCommandBar::Secondary, i18n::tr("自动对齐"));
+    controls->addButton(metadataToggleButton_, ResponsiveCommandBar::Secondary, i18n::tr("元数据"));
+    controls->addButton(advancedButton, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
     controls->addSeparator(ResponsiveCommandBar::Secondary);
-    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, text("交换"));
-    controls->addButton(startButton_, ResponsiveCommandBar::Essential, text("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, text("取消"));
+    controls->addButton(swapButton_, ResponsiveCommandBar::Essential, i18n::tr("交换"));
+    controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
 
     auto* advRow = new QWidget(this);
     advRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     advRow->setVisible(false);
 
-    ignoreColorCheck_ = new ToggleSwitch(text("忽略颜色"), this);
+    ignoreColorCheck_ = new ToggleSwitch(i18n::tr("忽略颜色"), this);
     ignoreColorCheck_->setObjectName(QStringLiteral("imageIgnoreColorCheck"));
-    ignoreColorCheck_->setToolTip(text("忽略匹配指定颜色的像素，不计入差异统计与差异区域"));
+    ignoreColorCheck_->setToolTip(i18n::tr("忽略匹配指定颜色的像素，不计入差异统计与差异区域"));
     ignoreColorBtn_ = new QPushButton(this);
     ignoreColorBtn_->setObjectName(QStringLiteral("imageIgnoreColorButton"));
     ignoreColorBtn_->setProperty("compactAction", true);
-    ignoreColorBtn_->setToolTip(text("点击选择忽略颜色；也可在图像预览区右键拾取当前像素颜色"));
+    ignoreColorBtn_->setToolTip(i18n::tr("点击选择忽略颜色；也可在图像预览区右键拾取当前像素颜色"));
     ignoreTolSpin_ = new QSpinBox(this);
     ignoreTolSpin_->setObjectName(QStringLiteral("imageIgnoreTolerance"));
-    ignoreTolSpin_->setRange(0, 255); ignoreTolSpin_->setSuffix(text(" / 255"));
+    ignoreTolSpin_->setRange(0, 255); ignoreTolSpin_->setSuffix(i18n::tr(" / 255"));
     updateIgnoreColorBtn();
     diffModeCombo_ = new QComboBox(this); diffModeCombo_->setObjectName(QStringLiteral("imageDiffModeCombo"));
-    diffModeCombo_->addItems({text("差异高亮"), text("差异强度热图"), text("像素异或对比")});
+    diffModeCombo_->addItems({i18n::tr("差异高亮"), i18n::tr("差异强度热图"), i18n::tr("像素异或对比")});
     channelCombo_ = new QComboBox(this); channelCombo_->setObjectName(QStringLiteral("imageChannelCombo"));
-    channelCombo_->addItems({text("RGBA 全通道"), text("仅 R 通道"), text("仅 G 通道"), text("仅 B 通道"), text("仅 Alpha 通道")});
-    perceptualToggle_ = new ToggleSwitch(text("感知容差"), this);
+    channelCombo_->addItems({i18n::tr("RGBA 全通道"), i18n::tr("仅 R 通道"), i18n::tr("仅 G 通道"), i18n::tr("仅 B 通道"), i18n::tr("仅 Alpha 通道")});
+    perceptualToggle_ = new ToggleSwitch(i18n::tr("感知容差"), this);
     perceptualToggle_->setObjectName(QStringLiteral("imagePerceptualTolerance"));
-    perceptualToggle_->setToolTip(text("启用感知色差与 1px 抗锯齿边缘降噪，减少压缩或亚像素渲染噪点误报"));
+    perceptualToggle_->setToolTip(i18n::tr("启用感知色差与 1px 抗锯齿边缘降噪，减少压缩或亚像素渲染噪点误报"));
 
-    offsetXSpin_ = new QSpinBox(this); offsetXSpin_->setObjectName(QStringLiteral("imageOffsetX")); offsetXSpin_->setRange(-4096, 4096); offsetXSpin_->setSuffix(text(" px"));
-    offsetYSpin_ = new QSpinBox(this); offsetYSpin_->setObjectName(QStringLiteral("imageOffsetY")); offsetYSpin_->setRange(-4096, 4096); offsetYSpin_->setSuffix(text(" px"));
+    offsetXSpin_ = new QSpinBox(this); offsetXSpin_->setObjectName(QStringLiteral("imageOffsetX")); offsetXSpin_->setRange(-4096, 4096); offsetXSpin_->setSuffix(i18n::tr(" px"));
+    offsetYSpin_ = new QSpinBox(this); offsetYSpin_->setObjectName(QStringLiteral("imageOffsetY")); offsetYSpin_->setRange(-4096, 4096); offsetYSpin_->setSuffix(i18n::tr(" px"));
     auto makeNudge = [this](const QString& lbl, int dx, int dy) {
         auto* btn = new QPushButton(lbl, this); btn->setProperty("compactAction", true);
         connect(btn, &QPushButton::clicked, this, [this, dx, dy]() {
@@ -322,12 +322,12 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     };
 
     leftRotationCombo_ = makeRotationCombo(QStringLiteral("imageLeftRotation"), this);
-    leftFlipHCheck_ = new ToggleSwitch(text("横翻"), this); leftFlipHCheck_->setObjectName(QStringLiteral("imageLeftFlipH"));
-    leftFlipVCheck_ = new ToggleSwitch(text("纵翻"), this); leftFlipVCheck_->setObjectName(QStringLiteral("imageLeftFlipV"));
+    leftFlipHCheck_ = new ToggleSwitch(i18n::tr("横翻"), this); leftFlipHCheck_->setObjectName(QStringLiteral("imageLeftFlipH"));
+    leftFlipVCheck_ = new ToggleSwitch(i18n::tr("纵翻"), this); leftFlipVCheck_->setObjectName(QStringLiteral("imageLeftFlipV"));
     rightRotationCombo_ = makeRotationCombo(QStringLiteral("imageRightRotation"), this);
-    rightFlipHCheck_ = new ToggleSwitch(text("横翻"), this); rightFlipHCheck_->setObjectName(QStringLiteral("imageRightFlipH"));
-    rightFlipVCheck_ = new ToggleSwitch(text("纵翻"), this); rightFlipVCheck_->setObjectName(QStringLiteral("imageRightFlipV"));
-    resetSideTransformsButton_ = new QPushButton(text("重置单侧变换"), this);
+    rightFlipHCheck_ = new ToggleSwitch(i18n::tr("横翻"), this); rightFlipHCheck_->setObjectName(QStringLiteral("imageRightFlipH"));
+    rightFlipVCheck_ = new ToggleSwitch(i18n::tr("纵翻"), this); rightFlipVCheck_->setObjectName(QStringLiteral("imageRightFlipV"));
+    resetSideTransformsButton_ = new QPushButton(i18n::tr("重置单侧变换"), this);
     resetSideTransformsButton_->setObjectName(QStringLiteral("imageResetSideTransforms"));
     resetSideTransformsButton_->setProperty("compactAction", true);
 
@@ -340,50 +340,50 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         l->addStretch(1);
         return w;
     };
-    rulesDialog_ = new SessionRulesDialog(text("图像比较规则"), this);
+    rulesDialog_ = new SessionRulesDialog(i18n::tr("图像比较规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("imageRulesDialog"));
     auto* t1 = new QWidget(rulesDialog_);
     auto* t1Lay = new QVBoxLayout(t1); t1Lay->setContentsMargins(0, 0, 0, 0); t1Lay->setSpacing(10);
-    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("容差与差异通道"), {
-        makeRuleRow({new QLabel(text("通道容差")), toleranceSpin_, perceptualToggle_, alphaCheck_}),
-        makeRuleRow({new QLabel(text("差异模式")), diffModeCombo_, new QLabel(text("比较通道")), channelCombo_})
+    t1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("容差与差异通道"), {
+        makeRuleRow({new QLabel(i18n::tr("通道容差")), toleranceSpin_, perceptualToggle_, alphaCheck_}),
+        makeRuleRow({new QLabel(i18n::tr("差异模式")), diffModeCombo_, new QLabel(i18n::tr("比较通道")), channelCombo_})
     }, t1));
-    t1Lay->addWidget(SessionRulesDialog::createGroupCard(text("忽略特定颜色"), {
-        makeRuleRow({ignoreColorCheck_, ignoreColorBtn_, new QLabel(text("忽略容差")), ignoreTolSpin_})
+    t1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("忽略特定颜色"), {
+        makeRuleRow({ignoreColorCheck_, ignoreColorBtn_, new QLabel(i18n::tr("忽略容差")), ignoreTolSpin_})
     }, t1));
-    rulesDialog_->addTab(text("容差与通道"), t1);
+    rulesDialog_->addTab(i18n::tr("容差与通道"), t1);
 
     auto* t2 = new QWidget(rulesDialog_);
     auto* t2Lay = new QVBoxLayout(t2); t2Lay->setContentsMargins(0, 0, 0, 0); t2Lay->setSpacing(10);
-    t2Lay->addWidget(SessionRulesDialog::createGroupCard(text("右侧像素偏移对齐"), {
-        makeRuleRow({new QLabel(text("X 偏移")), offsetXSpin_, makeNudge(text("-10"), -10, 0), makeNudge(text("-1"), -1, 0), makeNudge(text("+1"), 1, 0), makeNudge(text("+10"), 10, 0)}),
-        makeRuleRow({new QLabel(text("Y 偏移")), offsetYSpin_, makeNudge(text("-10"), 0, -10), makeNudge(text("-1"), 0, -1), makeNudge(text("+1"), 0, 1), makeNudge(text("+10"), 0, 10), makeNudge(text("归零"), 0, 0)})
+    t2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("右侧像素偏移对齐"), {
+        makeRuleRow({new QLabel(i18n::tr("X 偏移")), offsetXSpin_, makeNudge(i18n::tr("-10"), -10, 0), makeNudge(i18n::tr("-1"), -1, 0), makeNudge(i18n::tr("+1"), 1, 0), makeNudge(i18n::tr("+10"), 10, 0)}),
+        makeRuleRow({new QLabel(i18n::tr("Y 偏移")), offsetYSpin_, makeNudge(i18n::tr("-10"), 0, -10), makeNudge(i18n::tr("-1"), 0, -1), makeNudge(i18n::tr("+1"), 0, 1), makeNudge(i18n::tr("+10"), 0, 10), makeNudge(i18n::tr("归零"), 0, 0)})
     }, t2));
-    rulesDialog_->addTab(text("对齐偏移"), t2);
+    rulesDialog_->addTab(i18n::tr("对齐偏移"), t2);
 
     auto* t3 = new QWidget(rulesDialog_);
     auto* t3Lay = new QVBoxLayout(t3); t3Lay->setContentsMargins(0, 0, 0, 0); t3Lay->setSpacing(10);
-    t3Lay->addWidget(SessionRulesDialog::createGroupCard(text("单侧比对变换"), {
-        makeRuleRow({new QLabel(text("左侧变换")), leftRotationCombo_, leftFlipHCheck_, leftFlipVCheck_}),
-        makeRuleRow({new QLabel(text("右侧变换")), rightRotationCombo_, rightFlipHCheck_, rightFlipVCheck_}),
+    t3Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("单侧比对变换"), {
+        makeRuleRow({new QLabel(i18n::tr("左侧变换")), leftRotationCombo_, leftFlipHCheck_, leftFlipVCheck_}),
+        makeRuleRow({new QLabel(i18n::tr("右侧变换")), rightRotationCombo_, rightFlipHCheck_, rightFlipVCheck_}),
         makeRuleRow({resetSideTransformsButton_})
     }, t3));
-    rulesDialog_->addTab(text("单侧旋转翻转"), t3);
+    rulesDialog_->addTab(i18n::tr("单侧旋转翻转"), t3);
 
     auto* previewControls = new ResponsiveCommandBar(QStringLiteral("imagePreviewCommandBar"), this);
     previewControls->setProperty("flatActionBar", true);
     previewControls->addButton(previousRegionButton_, ResponsiveCommandBar::Essential);
     previewControls->addButton(nextRegionButton_, ResponsiveCommandBar::Essential);
     previewControls->addSeparator(ResponsiveCommandBar::Essential);
-    previewControls->addButton(zoomOutButton_, ResponsiveCommandBar::Essential, text("缩小"));
-    previewControls->addButton(zoomInButton_, ResponsiveCommandBar::Essential, text("放大"));
-    previewControls->addButton(fitButton_, ResponsiveCommandBar::Essential, text("适应"));
+    previewControls->addButton(zoomOutButton_, ResponsiveCommandBar::Essential, i18n::tr("缩小"));
+    previewControls->addButton(zoomInButton_, ResponsiveCommandBar::Essential, i18n::tr("放大"));
+    previewControls->addButton(fitButton_, ResponsiveCommandBar::Essential, i18n::tr("适应"));
     previewControls->addButton(rotateLeftButton_, ResponsiveCommandBar::OverflowOnly);
     previewControls->addButton(rotateRightButton_, ResponsiveCommandBar::OverflowOnly);
     previewControls->addButton(flipHorizontalButton_, ResponsiveCommandBar::OverflowOnly);
     previewControls->addButton(flipVerticalButton_, ResponsiveCommandBar::OverflowOnly);
     previewControls->addSeparator(ResponsiveCommandBar::Secondary);
-    previewControls->addButton(saveDifferenceButton_, ResponsiveCommandBar::Secondary, text("保存差异图"));
+    previewControls->addButton(saveDifferenceButton_, ResponsiveCommandBar::Secondary, i18n::tr("保存差异图"));
     previewControls->addWidget(regionStateLabel, 1); previewControls->addWidget(previewStateLabel, 1);
 
     const auto wb = imagecomparepage_detail::buildDifferenceSplitter(
@@ -402,20 +402,20 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* blendCanvas = new ImageBlendCanvas(blendPane);
     auto* blendSliderBar = new QWidget(blendPane);
     auto* sliderRow = new QHBoxLayout(blendSliderBar); sliderRow->setContentsMargins(8, 2, 8, 2); sliderRow->setSpacing(8);
-    auto* blendSliderLabel = new QLabel(text("卷帘位置：50%"), blendSliderBar); blendSliderLabel->setObjectName(QStringLiteral("imageBlendLabel"));
+    auto* blendSliderLabel = new QLabel(i18n::tr("卷帘位置：50%"), blendSliderBar); blendSliderLabel->setObjectName(QStringLiteral("imageBlendLabel"));
     auto* blendSlider = new QSlider(Qt::Horizontal, blendSliderBar); blendSlider->setObjectName(QStringLiteral("imageBlendSlider"));
     blendSlider->setRange(5, 95); blendSlider->setValue(50);
     sliderRow->addWidget(blendSliderLabel); sliderRow->addWidget(blendSlider, 1);
 
     auto* flickerBar = new QWidget(blendPane); flickerBar->setObjectName(QStringLiteral("imageFlickerBar"));
     auto* flickerRow = new QHBoxLayout(flickerBar); flickerRow->setContentsMargins(8, 2, 8, 2); flickerRow->setSpacing(8);
-    auto* flickerPlayPause = new QPushButton(text("暂停"), flickerBar); flickerPlayPause->setObjectName(QStringLiteral("imageFlickerPlayPause")); flickerPlayPause->setProperty("compactAction", true);
-    auto* flickerStep = new QPushButton(text("单步切换 A/B"), flickerBar); flickerStep->setObjectName(QStringLiteral("imageFlickerStep")); flickerStep->setProperty("compactAction", true);
+    auto* flickerPlayPause = new QPushButton(i18n::tr("暂停"), flickerBar); flickerPlayPause->setObjectName(QStringLiteral("imageFlickerPlayPause")); flickerPlayPause->setProperty("compactAction", true);
+    auto* flickerStep = new QPushButton(i18n::tr("单步切换 A/B"), flickerBar); flickerStep->setObjectName(QStringLiteral("imageFlickerStep")); flickerStep->setProperty("compactAction", true);
     auto* flickerInterval = new QSpinBox(flickerBar); flickerInterval->setObjectName(QStringLiteral("imageFlickerInterval"));
-    flickerInterval->setRange(150, 2000); flickerInterval->setSingleStep(50); flickerInterval->setValue(500); flickerInterval->setSuffix(text(" ms"));
-    auto* flickerState = new QLabel(text("当前显示：A"), flickerBar); flickerState->setObjectName(QStringLiteral("imageFlickerState"));
+    flickerInterval->setRange(150, 2000); flickerInterval->setSingleStep(50); flickerInterval->setValue(500); flickerInterval->setSuffix(i18n::tr(" ms"));
+    auto* flickerState = new QLabel(i18n::tr("当前显示：A"), flickerBar); flickerState->setObjectName(QStringLiteral("imageFlickerState"));
     flickerRow->addWidget(flickerPlayPause); flickerRow->addWidget(flickerStep);
-    flickerRow->addWidget(new QLabel(text("闪烁间隔"), flickerBar)); flickerRow->addWidget(flickerInterval);
+    flickerRow->addWidget(new QLabel(i18n::tr("闪烁间隔"), flickerBar)); flickerRow->addWidget(flickerInterval);
     flickerRow->addWidget(flickerState); flickerRow->addStretch(1); flickerBar->setVisible(false);
     blendLayout->addWidget(blendCanvas, 1); blendLayout->addWidget(blendSliderBar); blendLayout->addWidget(flickerBar);
 
@@ -429,8 +429,8 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* leftSwatch = new ColorSwatchWidget(pixelBar); leftSwatch->setObjectName(QStringLiteral("imageLeftPixelSwatch")); leftSwatch->setFixedSize(16, 16); leftSwatch->setCornerRadius(4.0);
     auto* rightSwatch = new ColorSwatchWidget(pixelBar); rightSwatch->setObjectName(QStringLiteral("imageRightPixelSwatch")); rightSwatch->setFixedSize(16, 16); rightSwatch->setCornerRadius(4.0);
     auto* pixelInfo = new QLabel(pixelBar); pixelInfo->setObjectName(QStringLiteral("imagePixelInfo")); pixelInfo->setFont(apptheme::monoFont(8)); pixelInfo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    pixelLayout->addWidget(new QLabel(text("A"), pixelBar)); pixelLayout->addWidget(leftSwatch);
-    pixelLayout->addWidget(new QLabel(text("B"), pixelBar)); pixelLayout->addWidget(rightSwatch); pixelLayout->addWidget(pixelInfo, 1);
+    pixelLayout->addWidget(new QLabel(i18n::tr("A"), pixelBar)); pixelLayout->addWidget(leftSwatch);
+    pixelLayout->addWidget(new QLabel(i18n::tr("B"), pixelBar)); pixelLayout->addWidget(rightSwatch); pixelLayout->addWidget(pixelInfo, 1);
 
     auto* sessionContent = new QWidget(this); sessionContent->setObjectName(QStringLiteral("sessionContent"));
     auto* contentLayout = new QVBoxLayout(sessionContent); contentLayout->setContentsMargins(0, 0, 0, 0); contentLayout->setSpacing(2);
@@ -444,9 +444,9 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     contentLayout->addWidget(metadataPanel_); contentLayout->addWidget(previewControls); contentLayout->addWidget(pixelBar);
     emptyOverlay_ = new EmptyStateOverlay(viewportStack);
     emptyOverlay_->setIcon(apptheme::IconId::ImageCompare);
-    emptyOverlay_->setTitle(text("开始图像比较"));
-    emptyOverlay_->setDescription(text("拖入两张 PNG / JPG / WebP / BMP / TIFF / SVG 图像，支持差异热图、卷帘、洋葱皮与闪烁比对"));
-    emptyOverlay_->setAction(text("选择左侧图像"), [this]() { browseLeft(); });
+    emptyOverlay_->setTitle(i18n::tr("开始图像比较"));
+    emptyOverlay_->setDescription(i18n::tr("拖入两张 PNG / JPG / WebP / BMP / TIFF / SVG 图像，支持差异热图、卷帘、洋葱皮与闪烁比对"));
+    emptyOverlay_->setAction(i18n::tr("选择左侧图像"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(viewportStack);
     navigatorOverlay_ = new ImageNavigatorOverlay(viewportStack);
 
@@ -480,28 +480,28 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
                  {QString(), nullptr, exportPdfAction_}};
     auto btnAct = [this](const QString& lbl, QPushButton* b) { auto* a = new QAction(lbl, this); connect(a, &QAction::triggered, b, &QPushButton::click); return a; };
     auto copyAct = [this](const char* lbl, bool which, const char* msg) {
-        auto* a = new QAction(text(lbl), this);
+        auto* a = new QAction(i18n::tr(lbl), this);
         connect(a, &QAction::triggered, this, [this, which, msg]() {
             const QImage& img = which ? viewport_->rightImage() : viewport_->leftImage();
-            if (!img.isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(img)); statusLabel_->setText(text(msg)); }
+            if (!img.isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(img)); statusLabel_->setText(i18n::tr(msg)); }
         });
         return a;
     };
-    auto* copyDiffAct = new QAction(text("复制差异图到剪贴板"), this);
+    auto* copyDiffAct = new QAction(i18n::tr("复制差异图到剪贴板"), this);
     connect(copyDiffAct, &QAction::triggered, this, [this]() {
-        if (!viewport_->diffImage().isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(viewport_->diffImage(), false)); statusLabel_->setText(text("已复制差异图到剪贴板。")); }
+        if (!viewport_->diffImage().isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(viewport_->diffImage(), false)); statusLabel_->setText(i18n::tr("已复制差异图到剪贴板。")); }
     });
-    cmds.edit = {{QString(), nullptr, btnAct(text("自动对齐偏移"), autoAlignButton_)}, {QString(), nullptr, btnAct(text("向左旋转"), rotateLeftButton_)},
-                 {QString(), nullptr, btnAct(text("向右旋转"), rotateRightButton_)}, {QString(), nullptr, btnAct(text("水平翻转"), flipHorizontalButton_)},
-                 {QString(), nullptr, btnAct(text("垂直翻转"), flipVerticalButton_)},
-                 {QString(), nullptr, copyAct("复制左侧图像到剪贴板", false, "已复制左侧图像到剪贴板。")},
-                 {QString(), nullptr, copyAct("复制右侧图像到剪贴板", true, "已复制右侧图像到剪贴板。")},
+    cmds.edit = {{QString(), nullptr, btnAct(i18n::tr("自动对齐偏移"), autoAlignButton_)}, {QString(), nullptr, btnAct(i18n::tr("向左旋转"), rotateLeftButton_)},
+                 {QString(), nullptr, btnAct(i18n::tr("向右旋转"), rotateRightButton_)}, {QString(), nullptr, btnAct(i18n::tr("水平翻转"), flipHorizontalButton_)},
+                 {QString(), nullptr, btnAct(i18n::tr("垂直翻转"), flipVerticalButton_)},
+                 {QString(), nullptr, copyAct(i18n::trNoop("复制左侧图像到剪贴板"), false, i18n::trNoop("已复制左侧图像到剪贴板。"))},
+                 {QString(), nullptr, copyAct(i18n::trNoop("复制右侧图像到剪贴板"), true, i18n::trNoop("已复制右侧图像到剪贴板。"))},
                  {QString(), nullptr, copyDiffAct}};
-    cmds.search = {{QString(), nullptr, btnAct(text("上一处"), previousRegionButton_)}, {QString(), nullptr, btnAct(text("下一处"), nextRegionButton_)}};
-    cmds.view = {{QString(), nullptr, btnAct(text("放大"), zoomInButton_)}, {QString(), nullptr, btnAct(text("缩小"), zoomOutButton_)},
-                 {QString(), nullptr, btnAct(text("适合窗口"), fitButton_)}, {QString(), nullptr, btnAct(text("元数据与 EXIF 对照"), metadataToggleButton_)}};
+    cmds.search = {{QString(), nullptr, btnAct(i18n::tr("上一处"), previousRegionButton_)}, {QString(), nullptr, btnAct(i18n::tr("下一处"), nextRegionButton_)}};
+    cmds.view = {{QString(), nullptr, btnAct(i18n::tr("放大"), zoomInButton_)}, {QString(), nullptr, btnAct(i18n::tr("缩小"), zoomOutButton_)},
+                 {QString(), nullptr, btnAct(i18n::tr("适合窗口"), fitButton_)}, {QString(), nullptr, btnAct(i18n::tr("元数据与 EXIF 对照"), metadataToggleButton_)}};
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
-    workflowux::installSessionShell(static_cast<QVBoxLayout*>(shell->layout()), shell, text("图像像素比较"), cmds, menus);
+    workflowux::installSessionShell(static_cast<QVBoxLayout*>(shell->layout()), shell, i18n::tr("图像像素比较"), cmds, menus);
     layout->addWidget(shell, 1); statusLabel_->setWordWrap(true);
 
     connect(startAction_, &QAction::triggered, this, &ImageComparePage::startCompare);
@@ -513,11 +513,11 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     connect(exportPdfAction_, &QAction::triggered, this, &ImageComparePage::promptExportPdf);
     connect(blendSlider, &QSlider::valueChanged, this, [this, blendCanvas, blendSliderLabel](int val) {
         blendCanvas->setRatio(val);
-        blendSliderLabel->setText(viewport_->viewMode() == 1 ? text("卷帘位置：%1%").arg(val) : text("洋葱皮透明度：%1%").arg(val));
+        blendSliderLabel->setText(viewport_->viewMode() == 1 ? i18n::tr("卷帘位置：%1%").arg(val) : i18n::tr("洋葱皮透明度：%1%").arg(val));
     });
     blendCanvas->setRatioChangedHandler([blendSlider, blendSliderLabel](int val) {
         const QSignalBlocker b(blendSlider); blendSlider->setValue(val);
-        blendSliderLabel->setText(text("卷帘位置：%1%").arg(val));
+        blendSliderLabel->setText(i18n::tr("卷帘位置：%1%").arg(val));
     });
     connect(flickerPlayPause, &QPushButton::clicked, flickerController_, &ImageFlickerController::togglePlaying);
     connect(flickerStep, &QPushButton::clicked, flickerController_, &ImageFlickerController::stepOnce);
@@ -572,7 +572,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     if (zoomQuickSlider_) {
         connect(zoomQuickSlider_, &QSlider::valueChanged, this, [this](int v) {
             viewport_->setFitToWindow(false); viewport_->setZoomPercent(v);
-            if (zoomQuickValue_) zoomQuickValue_->setText(text("%1%").arg(v));
+            if (zoomQuickValue_) zoomQuickValue_->setText(i18n::tr("%1%").arg(v));
             if (zoomQuickSlider_->isSliderDown()) zoomDebounceTimer_->start();
             else { zoomDebounceTimer_->stop(); viewport_->refreshPreviews(); }
         });
@@ -638,7 +638,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
 
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
-    workflowux::configureExport(saveDifferenceButton_, text("原始 PNG 差异图，不包含黄色导航框"));
+    workflowux::configureExport(saveDifferenceButton_, i18n::tr("原始 PNG 差异图，不包含黄色导航框"));
     workflowux::installStandardShortcuts(this, startButton_, cancelButton_, previousRegionButton_, nextRegionButton_);
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_, diffModeBtn, advancedButton,
                                 swapButton_, startButton_, cancelButton_, toleranceSpin_, alphaCheck_,
@@ -680,7 +680,7 @@ void ImageComparePage::recompare() { if (canRecompare()) startCompare(); }
 QString ImageComparePage::inputPath(bool rightSide) const { return (rightSide ? rightEdit_ : leftEdit_)->text().trimmed(); }
 void ImageComparePage::setInputPath(bool rightSide, const QString& path) { if (!busy()) (rightSide ? rightEdit_ : leftEdit_)->setText(path); }
 void ImageComparePage::setDropStatus(const QString& message) { statusLabel_->setText(message); }
-bool ImageComparePage::rejectBusyDrop() { if (!busy()) return false; setDropStatus(text("图片比较正在运行，请等待任务结束后再替换输入。")); return true; }
+bool ImageComparePage::rejectBusyDrop() { if (!busy()) return false; setDropStatus(i18n::tr("图片比较正在运行，请等待任务结束后再替换输入。")); return true; }
 std::optional<bool> ImageComparePage::dropSide(const QPoint& globalPos) const { return workflowux::resolveDropSide(this, globalPos, {leftScroll_, leftImageLabel_, leftEdit_, leftButton_}, {rightScroll_, rightImageLabel_, rightEdit_, rightButton_}); }
 void ImageComparePage::runCompare() { startCompare(); }
 void ImageComparePage::inspectPixel(int x, int y) { viewport_->inspectPixel(x, y); }
@@ -716,7 +716,7 @@ void ImageComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
 {
     if (rejectBusyDrop()) return;
     if (paths.isEmpty() || paths.size() > 2 || !std::all_of(paths.cbegin(), paths.cend(), [](const QString& p) { return QFileInfo(p).isFile(); })) {
-        setDropStatus(text("请拖入一个或两个本地图片文件。")); return;
+        setDropStatus(i18n::tr("请拖入一个或两个本地图片文件。")); return;
     }
     if (paths.size() == 2) { setInputPath(false, paths.first()); setInputPath(true, paths.last()); }
     else setInputPath(side.value_or(!inputPath(false).isEmpty() && inputPath(true).isEmpty()), paths.first());
@@ -730,16 +730,16 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
     if (busy() || path.isEmpty()) return;
     setInputPath(rightSide, path); setInputPath(!rightSide, QString());
     setRunning(true);
-    statusLabel_->setText(text("正在加载单侧图像：%1...").arg(QFileInfo(path).fileName()));
+    statusLabel_->setText(i18n::tr("正在加载单侧图像：%1...").arg(QFileInfo(path).fileName()));
     QPointer<ImageComparePage> self(this);
     const bool started = runner_->startSingleSidePreview(path, [self, rightSide, path](bool canceled, bool ok, const QImage& img,
                                                                   const imagecompare::ImageMetadata& sideMeta,
                                                                   const QString& csFallback) {
         if (!self) return;
         self->setRunning(false);
-        if (canceled) { self->statusLabel_->setText(text("单侧图像预览已取消。")); return; }
+        if (canceled) { self->statusLabel_->setText(i18n::tr("单侧图像预览已取消。")); return; }
         if (self->inputPath(rightSide) != path.trimmed()) return;
-        if (!ok || img.isNull()) { self->statusLabel_->setText(text("无法解码单侧图像：") + QFileInfo(path).fileName()); return; }
+        if (!ok || img.isNull()) { self->statusLabel_->setText(i18n::tr("无法解码单侧图像：") + QFileInfo(path).fileName()); return; }
         self->comparedLeftPath_ = rightSide ? QString() : path; self->comparedRightPath_ = rightSide ? path : QString();
         self->leftMetadata_ = rightSide ? imagecompare::ImageMetadata() : sideMeta;
         self->rightMetadata_ = rightSide ? sideMeta : imagecompare::ImageMetadata();
@@ -748,9 +748,9 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
         self->viewport_->setImages(rightSide ? QImage() : img, rightSide ? img : QImage(), QImage(),
                                    rightSide ? QSize() : trueSz, rightSide ? trueSz : QSize(), trueSz, QPoint(0, 0), {}, 0, 0);
         self->comparedPageIndex_ = 0; self->totalPageCount_ = qMax(1, sideMeta.pageCount);
-        const QString meta = text("%1 × %2；%3").arg(trueSz.width()).arg(trueSz.height()).arg(QFileInfo(path).fileName());
-        self->leftMetadataLabel_->setText(rightSide ? text("左侧：空") : (text("左侧：") + meta));
-        self->rightMetadataLabel_->setText(rightSide ? (text("右侧：") + meta) : text("右侧：空"));
+        const QString meta = i18n::tr("%1 × %2；%3").arg(trueSz.width()).arg(trueSz.height()).arg(QFileInfo(path).fileName());
+        self->leftMetadataLabel_->setText(rightSide ? i18n::tr("左侧：空") : (i18n::tr("左侧：") + meta));
+        self->rightMetadataLabel_->setText(rightSide ? (i18n::tr("右侧：") + meta) : i18n::tr("右侧：空"));
         self->setPreview(true); self->viewport_->refreshPreviews();
         if (self->downsampledBanner_) {
             constexpr quint64 kPreviewHintPixelThreshold = 16ull * 1024ull * 1024ull;
@@ -759,11 +759,11 @@ void ImageComparePage::previewSingleSide(bool rightSide, const QString& path)
             self->downsampledBanner_->setVisible(isUltra);
             if (isUltra) {
                 self->downsampledBanner_->setText(
-                    text("超清原图（%1 MP > 16 MP）：画布已自动降采样以保持流畅缩放与低内存。")
+                    i18n::tr("超清原图（%1 MP > 16 MP）：画布已自动降采样以保持流畅缩放与低内存。")
                         .arg(static_cast<double>(px) / 1000000.0, 0, 'f', 1));
             }
         }
-        self->statusLabel_->setText(text("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
+        self->statusLabel_->setText(i18n::tr("单侧图像预览：%1（另一侧为空）").arg(QFileInfo(path).fileName()));
     });
     if (!started) {
         setRunning(false);
@@ -799,7 +799,7 @@ QJsonObject ImageComparePage::sessionState() const
 
 bool ImageComparePage::restoreState(const QJsonObject& state, QString* error)
 {
-    if (busy()) { if (error) *error = text("图片任务仍在运行，请等待结束后再恢复会话。"); return false; }
+    if (busy()) { if (error) *error = i18n::tr("图片任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true;
     const ImageSessionState s = ImageSessionState::fromJson(state);
     leftEdit_->setText(s.leftPath);
@@ -875,9 +875,9 @@ void ImageComparePage::updateIgnoreColorBtn()
     ignoreColorBtn_->setText(ignoreColor_.name(QColor::HexRgb).toUpper());
 }
 void ImageComparePage::setIgnoreColor(const QColor& c, bool en) { if (!c.isValid()) return; ignoreColor_ = c; ignoreColorCheck_->setChecked(en); updateIgnoreColorBtn(); notifyInputsChanged(); if (viewport_->lastInspectedPos().x() >= 0) viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y()); }
-void ImageComparePage::pickIgnoreColor() { if (busy()) return; const QColor c = QColorDialog::getColor(ignoreColor_, this, text("选择忽略颜色"), QColorDialog::ShowAlphaChannel); if (c.isValid()) setIgnoreColor(c, true); }
+void ImageComparePage::pickIgnoreColor() { if (busy()) return; const QColor c = QColorDialog::getColor(ignoreColor_, this, i18n::tr("选择忽略颜色"), QColorDialog::ShowAlphaChannel); if (c.isValid()) setIgnoreColor(c, true); }
 void ImageComparePage::setSideTransform(bool r, int deg, bool fh, bool fv, bool re) { if (busy()) return; QComboBox* rc = r ? rightRotationCombo_ : leftRotationCombo_; QCheckBox* fhb = r ? rightFlipHCheck_ : leftFlipHCheck_; QCheckBox* fvb = r ? rightFlipVCheck_ : leftFlipVCheck_; { const QSignalBlocker b1(rc), b2(fhb), b3(fvb); setComboRotationDegrees(rc, deg); fhb->setChecked(fh); fvb->setChecked(fv); } notifyInputsChanged(); if (re && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare(); }
 void ImageComparePage::setFlickerIntervalMs(int ms) { const int cl = qBound(150, ms, 2000); if (auto* s = findChild<QSpinBox*>(QStringLiteral("imageFlickerInterval"))) { const QSignalBlocker b(s); s->setValue(cl); } flickerController_->setIntervalMs(cl); notifyInputsChanged(); }
 void ImageComparePage::setMetadataPanelVisible(bool v) { if (metadataPanel_) metadataPanel_->setVisible(v); if (metadataToggleButton_ && metadataToggleButton_->isChecked() != v) { const QSignalBlocker b(metadataToggleButton_); metadataToggleButton_->setChecked(v); } }
-void ImageComparePage::browseLeft() { const QString p = workflowux::browseOpenFile(this, text("选择左侧图像"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("image"), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { leftEdit_->setText(p); if (!rightEdit_->text().trimmed().isEmpty()) startCompare(); } }
-void ImageComparePage::browseRight() { const QString p = workflowux::browseOpenFile(this, text("选择右侧图像"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("image"), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { rightEdit_->setText(p); if (!leftEdit_->text().trimmed().isEmpty()) startCompare(); } }
+void ImageComparePage::browseLeft() { const QString p = workflowux::browseOpenFile(this, i18n::tr("选择左侧图像"), leftEdit_->text(), rightEdit_->text(), QStringLiteral("image"), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { leftEdit_->setText(p); if (!rightEdit_->text().trimmed().isEmpty()) startCompare(); } }
+void ImageComparePage::browseRight() { const QString p = workflowux::browseOpenFile(this, i18n::tr("选择右侧图像"), rightEdit_->text(), leftEdit_->text(), QStringLiteral("image"), formatregistry::fileDialogFilter(QStringLiteral("picture"))); if (!p.isEmpty()) { rightEdit_->setText(p); if (!leftEdit_->text().trimmed().isEmpty()) startCompare(); } }

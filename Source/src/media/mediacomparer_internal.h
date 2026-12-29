@@ -23,10 +23,6 @@ namespace detail {
 
 constexpr qint64 kMaximumMetadataBytes = 64ll * 1024ll * 1024ll;
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 inline quint32 readBigEndian24(const char* data)
 {

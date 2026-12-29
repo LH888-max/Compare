@@ -3,6 +3,7 @@
 #include "hexviewwidget.h"
 #include "hexviewwidget_internal.h"
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFont>
@@ -226,7 +227,7 @@ void HexViewPainter::paint(HexViewWidget* view, QPaintEvent*)
         painter.setPen(mutedTextColor);
         painter.drawText(QRect(12, 12, view->viewport()->width() - 24, 40),
                          Qt::AlignLeft | Qt::AlignTop,
-                         QString::fromUtf8("请选择文件并开始比对"));
+                         i18n::tr("请选择文件并开始比对"));
         return;
     }
 
@@ -305,7 +306,7 @@ void HexViewPainter::paint(HexViewWidget* view, QPaintEvent*)
     painter.setPen(mutedTextColor);
     painter.drawText(QRect(offsetX, 0, digits * charWidth, headerH),
                      Qt::AlignLeft | Qt::AlignVCenter,
-                     QString::fromUtf8("偏移"));
+                     i18n::tr("偏移"));
     for (int col = 0; col < view->bytesPerLine_; ++col) {
         const int gap = col >= 8 ? groupGap : 0;
         const int colX = hexX + col * bytePitch + gap;

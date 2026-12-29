@@ -2,16 +2,13 @@
 
 #include "iworkflowpage.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QJsonDocument>
 #include <QJsonParseError>
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString storageKey(const QString& workflowId)
 {
@@ -55,18 +52,18 @@ QStringList supportedWorkflowIds()
 
 QString workflowDisplayName(const QString& workflowId)
 {
-    if (workflowId == QLatin1String(workflowid::kBinary)) return text("二进制比较");
-    if (workflowId == QLatin1String(workflowid::kFolder)) return text("文件夹比较");
-    if (workflowId == QLatin1String(workflowid::kFolderSync)) return text("文件夹同步");
-    if (workflowId == QLatin1String(workflowid::kText)) return text("文本比较");
-    if (workflowId == QLatin1String(workflowid::kTextMerge)) return text("三方文本合并");
-    if (workflowId == QLatin1String(workflowid::kFolderMerge)) return text("三方文件夹合并");
-    if (workflowId == QLatin1String(workflowid::kTable)) return text("表格比较");
-    if (workflowId == QLatin1String(workflowid::kImage)) return text("图像比较");
-    if (workflowId == QLatin1String(workflowid::kArchive)) return text("压缩包比较");
-    if (workflowId == QLatin1String(workflowid::kExecutable)) return text("EXE / DLL 信息比较");
-    if (workflowId == QLatin1String(workflowid::kMedia)) return text("媒体标签比较");
-    if (workflowId == QLatin1String(workflowid::kRegistry)) return text("注册表比较");
+    if (workflowId == QLatin1String(workflowid::kBinary)) return i18n::tr("二进制比较");
+    if (workflowId == QLatin1String(workflowid::kFolder)) return i18n::tr("文件夹比较");
+    if (workflowId == QLatin1String(workflowid::kFolderSync)) return i18n::tr("文件夹同步");
+    if (workflowId == QLatin1String(workflowid::kText)) return i18n::tr("文本比较");
+    if (workflowId == QLatin1String(workflowid::kTextMerge)) return i18n::tr("三方文本合并");
+    if (workflowId == QLatin1String(workflowid::kFolderMerge)) return i18n::tr("三方文件夹合并");
+    if (workflowId == QLatin1String(workflowid::kTable)) return i18n::tr("表格比较");
+    if (workflowId == QLatin1String(workflowid::kImage)) return i18n::tr("图像比较");
+    if (workflowId == QLatin1String(workflowid::kArchive)) return i18n::tr("压缩包比较");
+    if (workflowId == QLatin1String(workflowid::kExecutable)) return i18n::tr("EXE / DLL 信息比较");
+    if (workflowId == QLatin1String(workflowid::kMedia)) return i18n::tr("媒体标签比较");
+    if (workflowId == QLatin1String(workflowid::kRegistry)) return i18n::tr("注册表比较");
     return workflowId;
 }
 

@@ -12,6 +12,7 @@
 #include "foldersync.h"
 #include "textcodec.h"
 #include "textcomparer.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -26,7 +27,6 @@ namespace scriptengine {
 namespace {
 
 using commandline::detail::invocationError;
-using commandline::detail::text;
 using commandline::detail::writeJson;
 
 struct ScriptRuntimeState {
@@ -127,7 +127,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("set")) {
         if (tokens.size() < 3) {
-            result->error = text("脚本第 %1 行 set 指令需要变量名与变量值。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 set 指令需要变量名与变量值。").arg(lineNo);
             return commandline::ErrorExit;
         }
         const QString name = tokens.at(1);
@@ -139,7 +139,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("log")) {
         if (tokens.size() < 2) {
-            result->error = text("脚本第 %1 行 log 指令缺少日志路径。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 log 指令缺少日志路径。").arg(lineNo);
             return commandline::ErrorExit;
         }
         state->logPath = tokens.last();
@@ -150,20 +150,20 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("option")) {
         if (tokens.size() < 2) {
-            result->error = text("脚本第 %1 行 option 指令缺少选项名。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 option 指令缺少选项名。").arg(lineNo);
             return commandline::ErrorExit;
         }
         const QString optKey = tokens.at(1).toLower();
         if (optKey == QLatin1String("stop-on-error")) {
             if (tokens.size() < 3) {
-                result->error = text("脚本第 %1 行 option stop-on-error 缺少参数值（yes/no）。").arg(lineNo);
+                result->error = i18n::tr("脚本第 %1 行 option stop-on-error 缺少参数值（yes/no）。").arg(lineNo);
                 return commandline::ErrorExit;
             }
             const QString v = tokens.at(2).toLower();
             if (v != QLatin1String("yes") && v != QLatin1String("no")
                 && v != QLatin1String("true") && v != QLatin1String("false")
                 && v != QLatin1String("1") && v != QLatin1String("0")) {
-                result->error = text("脚本第 %1 行 option stop-on-error 参数无效：%2（支持 yes/no）。")
+                result->error = i18n::tr("脚本第 %1 行 option stop-on-error 参数无效：%2（支持 yes/no）。")
                                     .arg(lineNo).arg(tokens.at(2));
                 return commandline::ErrorExit;
             }
@@ -175,7 +175,7 @@ int executeSingleCommand(const QStringList& tokens,
             appendLog(state, QStringLiteral("[line %1] option %2").arg(lineNo).arg(tokens.at(1)));
             return commandline::EqualExit;
         }
-        result->error = text("脚本第 %1 行不支持的 option 选项：%2。").arg(lineNo).arg(tokens.at(1));
+        result->error = i18n::tr("脚本第 %1 行不支持的 option 选项：%2。").arg(lineNo).arg(tokens.at(1));
         return commandline::ErrorExit;
     }
 
@@ -224,7 +224,7 @@ int executeSingleCommand(const QStringList& tokens,
                 bool ok = false;
                 const qint64 tolSec = tok.mid(10).toLongLong(&ok);
                 if (!ok || tolSec < 0) {
-                    result->error = text("脚本第 %1 行 criteria tolerance 参数无效。").arg(lineNo);
+                    result->error = i18n::tr("脚本第 %1 行 criteria tolerance 参数无效。").arg(lineNo);
                     return commandline::ErrorExit;
                 }
                 state->folderOpts.modifiedTimeToleranceSeconds = tolSec;
@@ -236,7 +236,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("filter")) {
         if (tokens.size() < 2) {
-            result->error = text("脚本第 %1 行 filter 指令缺少过滤表达式。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 filter 指令缺少过滤表达式。").arg(lineNo);
             return commandline::ErrorExit;
         }
         applyFilterExpression(tokens.at(1), &state->folderOpts);
@@ -246,7 +246,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("load")) {
         if (tokens.size() < 3) {
-            result->error = text("脚本第 %1 行 load 指令需要左右两个文件夹路径。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 load 指令需要左右两个文件夹路径。").arg(lineNo);
             return commandline::ErrorExit;
         }
         state->loadedLeft = tokens.at(1);
@@ -254,7 +254,7 @@ int executeSingleCommand(const QStringList& tokens,
         state->lastFolderResult =
             foldercompare::compareFolders(state->loadedLeft, state->loadedRight, state->folderOpts);
         if (!state->lastFolderResult.ok) {
-            result->error = text("脚本第 %1 行 load 失败：").arg(lineNo) + state->lastFolderResult.error;
+            result->error = i18n::tr("脚本第 %1 行 load 失败：").arg(lineNo) + state->lastFolderResult.error;
             return commandline::ErrorExit;
         }
         state->hasLoadedFolder = true;
@@ -274,7 +274,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("sync")) {
         if (!state->hasLoadedFolder) {
-            result->error = text("脚本第 %1 行 sync 前必须先执行 load。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 sync 前必须先执行 load。").arg(lineNo);
             return commandline::ErrorExit;
         }
         QString modeText = QStringLiteral("update-both");
@@ -360,7 +360,7 @@ int executeSingleCommand(const QStringList& tokens,
         } else if (rc == commandline::DifferentExit) {
             ++result->differencesDetected;
         } else if (rc == commandline::ErrorExit) {
-            result->error = text("脚本第 %1 行 sync 失败：").arg(lineNo) + errBuf.trimmed();
+            result->error = i18n::tr("脚本第 %1 行 sync 失败：").arg(lineNo) + errBuf.trimmed();
         }
         appendLog(state, QStringLiteral("[line %1] sync (%2) -> exit=%3").arg(lineNo).arg(modeText).arg(rc));
         return rc;
@@ -368,7 +368,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("folder-merge")) {
         if (tokens.size() < 4) {
-            result->error = text("脚本第 %1 行 folder-merge 需要左侧、右侧、基准三个目录路径。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 folder-merge 需要左侧、右侧、基准三个目录路径。").arg(lineNo);
             return commandline::ErrorExit;
         }
         QStringList args = {QStringLiteral("Compare"), QStringLiteral("--folder-merge")};
@@ -402,7 +402,7 @@ int executeSingleCommand(const QStringList& tokens,
         if (rc == commandline::ConflictExit) {
             ++result->conflictsDetected;
         } else if (rc == commandline::ErrorExit) {
-            result->error = text("脚本第 %1 行 folder-merge 失败：").arg(lineNo) + errBuf.trimmed();
+            result->error = i18n::tr("脚本第 %1 行 folder-merge 失败：").arg(lineNo) + errBuf.trimmed();
         }
         appendLog(state, QStringLiteral("[line %1] folder-merge -> exit=%2").arg(lineNo).arg(rc));
         return rc;
@@ -410,12 +410,12 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("folder-report")) {
         if (!state->hasLoadedFolder) {
-            result->error = text("脚本第 %1 行 folder-report 前必须先执行 load。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 folder-report 前必须先执行 load。").arg(lineNo);
             return commandline::ErrorExit;
         }
         const QString outputTo = extractKeyValue(tokens, QStringLiteral("output-to:"));
         if (outputTo.isEmpty()) {
-            result->error = text("脚本第 %1 行 folder-report 缺少 output-to:<路径>。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 folder-report 缺少 output-to:<路径>。").arg(lineNo);
             return commandline::ErrorExit;
         }
         if (state->dryRun) {
@@ -426,7 +426,7 @@ int executeSingleCommand(const QStringList& tokens,
         cliautomation::MachineReportFormat fmt = cliautomation::MachineReportFormat::Auto;
         QString fmtErr;
         if (!layout.isEmpty() && !cliautomation::parseReportFormat(layout, &fmt, &fmtErr)) {
-            result->error = text("脚本第 %1 行 ").arg(lineNo) + fmtErr;
+            result->error = i18n::tr("脚本第 %1 行 ").arg(lineNo) + fmtErr;
             return commandline::ErrorExit;
         }
         const bool onlyDiffs = hasFlag(tokens, QStringLiteral("only-diffs"));
@@ -434,7 +434,7 @@ int executeSingleCommand(const QStringList& tokens,
             state->loadedLeft, state->loadedRight, state->lastFolderResult, onlyDiffs);
         QString repErr;
         if (!cliautomation::writeStructuredReport(outputTo, fmt, rep, &repErr)) {
-            result->error = text("脚本第 %1 行报告写入失败：").arg(lineNo) + repErr;
+            result->error = i18n::tr("脚本第 %1 行报告写入失败：").arg(lineNo) + repErr;
             return commandline::ErrorExit;
         }
         appendLog(state, QStringLiteral("[line %1] folder-report -> %2").arg(lineNo).arg(outputTo));
@@ -471,7 +471,7 @@ int executeSingleCommand(const QStringList& tokens,
 
     if (cmd == QLatin1String("compare")) {
         if (tokens.size() < 4) {
-            result->error = text("脚本第 %1 行 compare 指令需要模式与左右两个路径。").arg(lineNo);
+            result->error = i18n::tr("脚本第 %1 行 compare 指令需要模式与左右两个路径。").arg(lineNo);
             return commandline::ErrorExit;
         }
         const QString mode = tokens.at(1).toLower();
@@ -509,13 +509,13 @@ int executeSingleCommand(const QStringList& tokens,
         if (rc == commandline::DifferentExit) {
             ++result->differencesDetected;
         } else if (rc == commandline::ErrorExit) {
-            result->error = text("脚本第 %1 行 compare 失败：").arg(lineNo) + errBuf.trimmed();
+            result->error = i18n::tr("脚本第 %1 行 compare 失败：").arg(lineNo) + errBuf.trimmed();
         }
         appendLog(state, QStringLiteral("[line %1] compare (%2) -> exit=%3").arg(lineNo).arg(mode).arg(rc));
         return rc;
     }
 
-    result->error = text("脚本第 %1 行包含未知指令：%2").arg(lineNo).arg(tokens.at(0));
+    result->error = i18n::tr("脚本第 %1 行包含未知指令：%2").arg(lineNo).arg(tokens.at(0));
     return commandline::ErrorExit;
 }
 
@@ -554,7 +554,7 @@ QStringList tokenizeLine(const QString& line, QString* error)
     }
     if (inQuotes) {
         if (error) {
-            *error = text("脚本行存在未闭合的双引号。");
+            *error = i18n::tr("脚本行存在未闭合的双引号。");
         }
         return {};
     }
@@ -623,7 +623,7 @@ bool extractScriptRequest(const QStringList& arguments, ScriptOptions* out, QStr
         if (!found && arg == QLatin1String("--script")) {
             if (i + 1 >= arguments.size()) {
                 if (error) {
-                    *error = text("--script 选项缺少脚本文件路径。");
+                    *error = i18n::tr("--script 选项缺少脚本文件路径。");
                 }
                 return false;
             }
@@ -638,7 +638,7 @@ bool extractScriptRequest(const QStringList& arguments, ScriptOptions* out, QStr
         if (arg == QLatin1String("--var")) {
             if (i + 1 >= arguments.size()) {
                 if (error) {
-                    *error = text("--var 选项缺少 名称=值 参数。");
+                    *error = i18n::tr("--var 选项缺少 名称=值 参数。");
                 }
                 return false;
             }
@@ -646,7 +646,7 @@ bool extractScriptRequest(const QStringList& arguments, ScriptOptions* out, QStr
             const int eq = kv.indexOf(QLatin1Char('='));
             if (eq <= 0) {
                 if (error) {
-                    *error = text("--var 参数格式必须为 名称=值。");
+                    *error = i18n::tr("--var 参数格式必须为 名称=值。");
                 }
                 return false;
             }
@@ -691,7 +691,7 @@ ScriptResult executeScriptText(const QString& scriptText, const ScriptOptions& o
         QString tokErr;
         const QStringList tokens = tokenizeLine(expanded, &tokErr);
         if (!tokErr.isEmpty()) {
-            result.error = text("脚本第 %1 行语法错误：").arg(lineNo) + tokErr;
+            result.error = i18n::tr("脚本第 %1 行语法错误：").arg(lineNo) + tokErr;
             aggregateExit = commandline::ErrorExit;
             if (state.stopOnError) {
                 break;
@@ -717,7 +717,7 @@ ScriptResult executeScriptText(const QString& scriptText, const ScriptOptions& o
         const QByteArray logBytes = (state.logs.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
         QString logErr;
         if (!atomicwriter::writeBytes(state.logPath, logBytes, &logErr) && result.error.isEmpty()) {
-            result.error = text("写入脚本日志失败：") + logErr;
+            result.error = i18n::tr("写入脚本日志失败：") + logErr;
             result.exitCode = commandline::ErrorExit;
         }
     }
@@ -734,15 +734,15 @@ ScriptResult executeScriptFile(const ScriptOptions& options)
         || !atomicwriter::readBoundedFile(options.scriptPath, kMaxScriptBytes, &raw, &readErr)) {
         result.exitCode = commandline::ErrorExit;
         result.error = readErr.isEmpty()
-            ? (text("无法打开自动化脚本文件：") + options.scriptPath)
-            : (text("无法打开自动化脚本文件：") + readErr);
+            ? (i18n::tr("无法打开自动化脚本文件：") + options.scriptPath)
+            : (i18n::tr("无法打开自动化脚本文件：") + readErr);
         return result;
     }
     QString decodedText;
     QString decodeErr;
     if (!textcodec::decodeBytes(raw, &decodedText, nullptr, nullptr, &decodeErr)) {
         result.exitCode = commandline::ErrorExit;
-        result.error = text("无法解码自动化脚本文件：") + decodeErr;
+        result.error = i18n::tr("无法解码自动化脚本文件：") + decodeErr;
         return result;
     }
     return executeScriptText(decodedText, options);
@@ -753,7 +753,7 @@ int runScriptCli(const QStringList& arguments, QTextStream* output, QTextStream*
     ScriptOptions opts;
     QString parseError;
     if (!extractScriptRequest(arguments, &opts, &parseError)) {
-        return invocationError(parseError.isEmpty() ? text("未提供有效的脚本路径。") : parseError,
+        return invocationError(parseError.isEmpty() ? i18n::tr("未提供有效的脚本路径。") : parseError,
                                output, errorOutput);
     }
     const ScriptResult res = executeScriptFile(opts);

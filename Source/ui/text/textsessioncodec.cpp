@@ -10,6 +10,7 @@
 #include "textrulepresetsdialog.h"
 #include "winhandle.h"
 #include "workflowux.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -35,10 +36,6 @@ namespace textsessioncodec {
 
 namespace {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QByteArray metadataSample(const QString& path)
 {
@@ -67,12 +64,12 @@ void setDwmColor(QWidget* widget, DWORD attribute, COLORREF color)
 
 QString lineText(quint64 line)
 {
-    return line == 0 ? text("-") : QString::number(line);
+    return line == 0 ? i18n::tr("-") : QString::number(line);
 }
 
 QString offsetText(quint64 line, quint64 offset)
 {
-    return line == 0 ? text("-") : text("0x") + QString::number(offset, 16).toUpper();
+    return line == 0 ? i18n::tr("-") : i18n::tr("0x") + QString::number(offset, 16).toUpper();
 }
 
 int differenceSectionCount(const QVector<textcompare::TextDifference>& differences,
@@ -104,11 +101,11 @@ QString textFileKind(const QFileInfo& info)
     if (suffix == QStringLiteral("js") || suffix == QStringLiteral("mjs") || suffix == QStringLiteral("cjs")
         || suffix == QStringLiteral("ts") || suffix == QStringLiteral("tsx"))
         return QStringLiteral("JavaScript");
-    if (suffix == QStringLiteral("docx")) return text("Word 文档");
-    if (suffix == QStringLiteral("pptx")) return text("PowerPoint 演示文稿");
-    if (suffix == QStringLiteral("odt")) return text("OpenDocument 文档");
-    if (suffix == QStringLiteral("rtf")) return text("RTF 富文本");
-    if (suffix == QStringLiteral("pdf")) return text("PDF 文档");
+    if (suffix == QStringLiteral("docx")) return i18n::tr("Word 文档");
+    if (suffix == QStringLiteral("pptx")) return i18n::tr("PowerPoint 演示文稿");
+    if (suffix == QStringLiteral("odt")) return i18n::tr("OpenDocument 文档");
+    if (suffix == QStringLiteral("rtf")) return i18n::tr("RTF 富文本");
+    if (suffix == QStringLiteral("pdf")) return i18n::tr("PDF 文档");
     if (suffix == QStringLiteral("xml")) return QStringLiteral("XML");
     if (suffix == QStringLiteral("csv") || suffix == QStringLiteral("tsv")) return QStringLiteral("Delimited Text");
     return QStringLiteral("Text");
@@ -128,7 +125,7 @@ QString encodingTextForPath(const QString& path, const QString& encodingOverride
     if (textcodec::detectFileEncoding(path, &enc, nullptr, &isWin1252) || isWin1252) {
         return textcodec::encodingName(enc);
     }
-    return text("未知编码");
+    return i18n::tr("未知编码");
 }
 
 QString lineEndingText(const QByteArray& sample)
@@ -159,23 +156,23 @@ QString lineEndingText(const QByteArray& sample)
 QString bufferMetaText(const QString& content, bool fromClipboard)
 {
     const int lines = content.isEmpty() ? 0 : content.count(QLatin1Char('\n')) + 1;
-    const QString label = fromClipboard ? text("剪贴板") : text("内存文本");
-    return text("%1 · %2 行 · %3 字符").arg(label).arg(lines).arg(content.size());
+    const QString label = fromClipboard ? i18n::tr("剪贴板") : i18n::tr("内存文本");
+    return i18n::tr("%1 · %2 行 · %3 字符").arg(label).arg(lines).arg(content.size());
 }
 
 QString fileMetadataText(const QString& path, const QString& encodingOverride)
 {
     const QFileInfo info(path);
-    if (path.trimmed().isEmpty()) return text("未选择文件");
-    if (!info.exists()) return text("文件不存在");
+    if (path.trimmed().isEmpty()) return i18n::tr("未选择文件");
+    if (!info.exists()) return i18n::tr("文件不存在");
     const QString encLabel = encodingTextForPath(path, encodingOverride);
     if (textcompare::isDocumentTextPath(path)) {
-        return text("%1 · %2 字节 · %3 · %4")
+        return i18n::tr("%1 · %2 字节 · %3 · %4")
             .arg(info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
             .arg(QLocale().toString(info.size()))
             .arg(textFileKind(info), encLabel);
     }
-    return text("%1 · %2 字节 · %3 · %4 · %5")
+    return i18n::tr("%1 · %2 字节 · %3 · %4 · %5")
         .arg(info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
         .arg(QLocale().toString(info.size()))
         .arg(textFileKind(info), encLabel, lineEndingText(metadataSample(path)));
@@ -183,7 +180,7 @@ QString fileMetadataText(const QString& path, const QString& encodingOverride)
 
 QString rulerFormatText(const QString& path, const QString& encodingOverride)
 {
-    if (path.trimmed().isEmpty()) return text("默认文本");
+    if (path.trimmed().isEmpty()) return i18n::tr("默认文本");
     const textlexer::Language lang = textlexer::detectLanguage(path);
     const QString langLabel = (lang == textlexer::Language::Plain)
         ? textFileKind(QFileInfo(path))
@@ -193,9 +190,9 @@ QString rulerFormatText(const QString& path, const QString& encodingOverride)
     const QString sizeStr = QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat);
     const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     if (textcompare::isDocumentTextPath(path)) {
-        return text("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
+        return i18n::tr("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
     }
-    return text("%1 · %2 · %3 · %4 · %5")
+    return i18n::tr("%1 · %2 · %3 · %4 · %5")
         .arg(langLabel, sizeStr, lineEndingText(metadataSample(path)),
              encodingTextForPath(path, encodingOverride), mtimeStr);
 }
@@ -240,7 +237,7 @@ QString truncateLongLinesForPreview(const QString& input, bool* truncatedOut, in
         const qsizetype len = end - pos;
         if (len > maxLineChars) {
             out.append(input.mid(pos, maxLineChars));
-            out.append(text(" …（超长行，共 %1 字符，预览已截断）").arg(len));
+            out.append(i18n::tr(" …（超长行，共 %1 字符，预览已截断）").arg(len));
         } else {
             out.append(input.mid(pos, len));
         }
@@ -282,7 +279,7 @@ QString hexDetail(const QString& value)
     }
     QString result = hexBytes.join(QLatin1Char(' '));
     if (bytes.size() > visibleBytes) {
-        result += text(" …（另有 %1 字节）").arg(bytes.size() - visibleBytes);
+        result += i18n::tr(" …（另有 %1 字节）").arg(bytes.size() - visibleBytes);
     }
     return result;
 }
@@ -458,12 +455,12 @@ bool parseWorkflowState(const QJsonObject& state,
     s.options.stopAfterMaxDifferences = state.value(QStringLiteral("textStopAtMaxDifferences")).toBool();
     const QJsonValue leftOriginVal = state.value(QStringLiteral("textLeftInputOrigin"));
     if (!leftOriginVal.isUndefined() && !parseOrigin(leftOriginVal, &s.leftInputOrigin)) {
-        if (error) *error = text("工作区文本左侧输入来源无效。");
+        if (error) *error = i18n::tr("工作区文本左侧输入来源无效。");
         return false;
     }
     const QJsonValue rightOriginVal = state.value(QStringLiteral("textRightInputOrigin"));
     if (!rightOriginVal.isUndefined() && !parseOrigin(rightOriginVal, &s.rightInputOrigin)) {
-        if (error) *error = text("工作区文本右侧输入来源无效。");
+        if (error) *error = i18n::tr("工作区文本右侧输入来源无效。");
         return false;
     }
     for (const QJsonValue& item : state.value(QStringLiteral("textBookmarks")).toArray()) {
@@ -517,22 +514,22 @@ QToolButton* buildEncodingMenuButton(
 {
     auto* encodingButton = new QToolButton(owner);
     encodingButton->setObjectName(QStringLiteral("textEncodingButton"));
-    encodingButton->setText(text("切换编码"));
+    encodingButton->setText(i18n::tr("切换编码"));
     encodingButton->setAutoRaise(true);
     encodingButton->setPopupMode(QToolButton::InstantPopup);
     encodingButton->setProperty("statusBarControl", true);
-    encodingButton->setToolTip(text("手动指定左侧或右侧文件的解码编码（如 GB18030 / Windows-1252 / UTF-8）"));
-    encodingButton->setAccessibleName(text("切换文本编码"));
+    encodingButton->setToolTip(i18n::tr("手动指定左侧或右侧文件的解码编码（如 GB18030 / Windows-1252 / UTF-8）"));
+    encodingButton->setAccessibleName(i18n::tr("切换文本编码"));
 
     auto* menu = new QMenu(encodingButton);
     menu->setObjectName(QStringLiteral("textEncodingMenu"));
     const auto& choices = textcodec::encodingMenuChoices();
     const auto addSideMenu = [&](const char* title, int mask, const char* prefix) {
-        QMenu* sub = menu->addMenu(text(title));
+        QMenu* sub = menu->addMenu(i18n::tr(title));
         auto* grp = new QActionGroup(sub);
         grp->setExclusive(true);
         for (const auto& c : choices) {
-            QAction* act = sub->addAction(text(c.label));
+            QAction* act = sub->addAction(i18n::tr(c.label));
             act->setObjectName(QStringLiteral("textEncoding%1%2")
                                    .arg(QString::fromLatin1(prefix), QString::fromLatin1(c.menuTag)));
             act->setCheckable(true);
@@ -549,13 +546,13 @@ QToolButton* buildEncodingMenuButton(
             }
         });
     };
-    addSideMenu("左侧编码", 1, "Left");
-    addSideMenu("右侧编码", 2, "Right");
+    addSideMenu(i18n::trNoop("左侧编码"), 1, "Left");
+    addSideMenu(i18n::trNoop("右侧编码"), 2, "Right");
     menu->addSeparator();
     for (int idx : {0, 1, 3, 7}) {
         if (idx >= choices.size()) continue;
         const auto& c = choices.at(idx);
-        QAction* act = menu->addAction(text("双侧：%1").arg(text(c.label)));
+        QAction* act = menu->addAction(i18n::tr("双侧：%1").arg(i18n::tr(c.label)));
         act->setObjectName(QStringLiteral("textEncodingBoth%1").arg(QString::fromLatin1(c.menuTag)));
         QObject::connect(act, &QAction::triggered, owner, [onSelectOverride, key = QString::fromLatin1(c.key)]() {
             if (onSelectOverride) onSelectOverride(3, key);
@@ -565,7 +562,7 @@ QToolButton* buildEncodingMenuButton(
     if (statusBar) statusBar->addIndicator(encodingButton);
     if (fileMenu) {
         QAction* encMenuAct = fileMenu->addMenu(menu);
-        encMenuAct->setText(text("重新解码（切换编码）"));
+        encMenuAct->setText(i18n::tr("重新解码（切换编码）"));
     }
     return encodingButton;
 }
@@ -581,8 +578,8 @@ bool exportComparisonReport(QWidget* parent,
 {
     QString selectedFilter;
     const QString path = QFileDialog::getSaveFileName(
-        parent, text("导出文本比较报告"), text("text-comparison.html"),
-        text("HTML 差异报告 (*.html *.htm);;CSV 文件 (*.csv)"), &selectedFilter);
+        parent, i18n::tr("导出文本比较报告"), i18n::tr("text-comparison.html"),
+        i18n::tr("HTML 差异报告 (*.html *.htm);;CSV 文件 (*.csv)"), &selectedFilter);
     if (path.isEmpty()) return false;
     const bool isCsv = path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive);
     const bool isHtml = !isCsv && (path.endsWith(QStringLiteral(".html"), Qt::CaseInsensitive)
@@ -595,7 +592,7 @@ bool exportComparisonReport(QWidget* parent,
         : textcompare::saveTextReportCsv(path, leftPath, rightPath, options,
                                          differencesFound, maxDifferencesReached, differences, &error);
     if (!saved) {
-        QMessageBox::critical(parent, text("导出失败"), error);
+        QMessageBox::critical(parent, i18n::tr("导出失败"), error);
         return false;
     }
     if (savedPathOut) *savedPathOut = path;
@@ -612,7 +609,7 @@ bool exportPdfReport(const QString& path,
                      QString* error)
 {
     printbus::PrintJob job;
-    job.title = text("文本比较报告");
+    job.title = i18n::tr("文本比较报告");
     job.html = textcompare::buildTextReportHtml(
         leftPath, rightPath, options, differencesFound, maxDifferencesReached, differences);
     job.suggestedPdfName = QStringLiteral("Compare_Text_Report.pdf");
@@ -628,7 +625,7 @@ void printPreviewReport(QWidget* parent,
                         const QVector<textcompare::TextDifference>& differences)
 {
     printbus::PrintJob job;
-    job.title = text("文本比较报告");
+    job.title = i18n::tr("文本比较报告");
     job.html = textcompare::buildTextReportHtml(
         leftPath, rightPath, options, differencesFound, maxDifferencesReached, differences);
     job.suggestedPdfName = QStringLiteral("Compare_Text_Report.pdf");
@@ -645,7 +642,7 @@ bool promptExportPdfReport(QWidget* parent,
                            QString* savedPathOut)
 {
     printbus::PrintJob job;
-    job.title = text("文本比较报告");
+    job.title = i18n::tr("文本比较报告");
     job.html = textcompare::buildTextReportHtml(
         leftPath, rightPath, options, differencesFound, maxDifferencesReached, differences);
     job.suggestedPdfName = QStringLiteral("Compare_Text_Report.pdf");
@@ -767,13 +764,13 @@ bool validateDropPaths(const QStringList& paths,
     if (QFileInfo(paths.first()).isDir() || QFileInfo(paths.last()).isDir()) {
         if (statusOut) {
             *statusOut = (pair && QFileInfo(paths.first()).isDir() != QFileInfo(paths.last()).isDir())
-                ? text("拖放的两个项目必须同为文件或同为文件夹。")
-                : text("文本比较只接收文件，不能用文件夹替换文本输入。");
+                ? i18n::tr("拖放的两个项目必须同为文件或同为文件夹。")
+                : i18n::tr("文本比较只接收文件，不能用文件夹替换文本输入。");
         }
         return false;
     }
     if (inlineEditing && inlineDirty) {
-        if (statusOut) *statusOut = text("当前处于编辑模式且有未保存修改，不能直接替换输入。");
+        if (statusOut) *statusOut = i18n::tr("当前处于编辑模式且有未保存修改，不能直接替换输入。");
         return false;
     }
     return true;

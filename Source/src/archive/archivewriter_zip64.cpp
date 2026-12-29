@@ -1,6 +1,7 @@
 #include "archivewriter_internal.h"
 
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <algorithm>
 
@@ -63,7 +64,7 @@ bool readZipCentralDirectory(const QString& zipPath,
     }
     if (!file.open(QIODevice::ReadOnly)) {
         if (error) {
-            *error = QStringLiteral("无法打开压缩包进行读取：") + file.errorString();
+            *error = i18n::tr("无法打开压缩包进行读取：") + file.errorString();
         }
         return false;
     }
@@ -74,7 +75,7 @@ bool readZipCentralDirectory(const QString& zipPath,
     }
     if (fileSize < 22) {
         if (error) {
-            *error = QStringLiteral("压缩包文件格式无效或已损坏（长度不足）。");
+            *error = i18n::tr("压缩包文件格式无效或已损坏（长度不足）。");
         }
         return false;
     }
@@ -82,7 +83,7 @@ bool readZipCentralDirectory(const QString& zipPath,
     const qint64 tailSize = std::min<qint64>(fileSize, 65535 + 22);
     const qint64 tailStart = fileSize - tailSize;
     if (!file.seek(tailStart)) {
-        if (error) *error = QStringLiteral("无法定位压缩包目录结尾记录。");
+        if (error) *error = i18n::tr("无法定位压缩包目录结尾记录。");
         return false;
     }
     const QByteArray tail = file.read(tailSize);
@@ -97,7 +98,7 @@ bool readZipCentralDirectory(const QString& zipPath,
         }
     }
     if (eocdPos < 0) {
-        if (error) *error = QStringLiteral("压缩包缺少有效的结束目录记录（EOCD）。");
+        if (error) *error = i18n::tr("压缩包缺少有效的结束目录记录（EOCD）。");
         return false;
     }
 
@@ -112,32 +113,32 @@ bool readZipCentralDirectory(const QString& zipPath,
                                  || cdOffset == 0xFFFFFFFFu);
     if (needsZip64Eocd) {
         if (eocdAbsPos < 20) {
-            if (error) *error = QStringLiteral("ZIP64 压缩包缺少定位器记录，已中止修改。");
+            if (error) *error = i18n::tr("ZIP64 压缩包缺少定位器记录，已中止修改。");
             return false;
         }
         if (!file.seek(eocdAbsPos - 20)) {
-            if (error) *error = QStringLiteral("无法定位 ZIP64 结束记录定位器。");
+            if (error) *error = i18n::tr("无法定位 ZIP64 结束记录定位器。");
             return false;
         }
         const QByteArray locator = file.read(20);
         if (locator.size() != 20
             || readLe32(reinterpret_cast<const uchar*>(locator.constData())) != kSigZip64Locator) {
-            if (error) *error = QStringLiteral("ZIP64 结束记录定位器签名无效。");
+            if (error) *error = i18n::tr("ZIP64 结束记录定位器签名无效。");
             return false;
         }
         const quint64 zip64EocdOffset = readLe64(reinterpret_cast<const uchar*>(locator.constData() + 8));
         if (fileSize < 56 || zip64EocdOffset > static_cast<quint64>(fileSize) - 56) {
-            if (error) *error = QStringLiteral("ZIP64 结束记录偏移越界。");
+            if (error) *error = i18n::tr("ZIP64 结束记录偏移越界。");
             return false;
         }
         if (!file.seek(static_cast<qint64>(zip64EocdOffset))) {
-            if (error) *error = QStringLiteral("无法定位 ZIP64 结束记录。");
+            if (error) *error = i18n::tr("无法定位 ZIP64 结束记录。");
             return false;
         }
         const QByteArray z64Eocd = file.read(56);
         if (z64Eocd.size() != 56
             || readLe32(reinterpret_cast<const uchar*>(z64Eocd.constData())) != kSigZip64Eocd) {
-            if (error) *error = QStringLiteral("ZIP64 结束记录签名无效。");
+            if (error) *error = i18n::tr("ZIP64 结束记录签名无效。");
             return false;
         }
         const uchar* z = reinterpret_cast<const uchar*>(z64Eocd.constData());
@@ -148,21 +149,21 @@ bool readZipCentralDirectory(const QString& zipPath,
 
     constexpr quint64 kMaxCentralDirBytes = 256ull * 1024ull * 1024ull;
     if (cdSize > kMaxCentralDirBytes) {
-        if (error) *error = QStringLiteral("压缩包中央目录超过 256 MiB 安全上限，已中止修改。");
+        if (error) *error = i18n::tr("压缩包中央目录超过 256 MiB 安全上限，已中止修改。");
         return false;
     }
     if (cdOffset > static_cast<quint64>(fileSize)
         || cdSize > static_cast<quint64>(fileSize) - cdOffset) {
-        if (error) *error = QStringLiteral("压缩包中央目录越界，已中止修改。");
+        if (error) *error = i18n::tr("压缩包中央目录越界，已中止修改。");
         return false;
     }
     if (!file.seek(static_cast<qint64>(cdOffset))) {
-        if (error) *error = QStringLiteral("无法定位压缩包中央目录。");
+        if (error) *error = i18n::tr("无法定位压缩包中央目录。");
         return false;
     }
     const QByteArray cdBytes = file.read(static_cast<qint64>(cdSize));
     if (static_cast<quint64>(cdBytes.size()) != cdSize) {
-        if (error) *error = QStringLiteral("读取压缩包中央目录失败。");
+        if (error) *error = i18n::tr("读取压缩包中央目录失败。");
         return false;
     }
 
@@ -170,12 +171,12 @@ bool readZipCentralDirectory(const QString& zipPath,
     qsizetype cursor = 0;
     for (quint64 idx = 0; idx < totalEntries; ++idx) {
         if (cursor + 46 > cdBytes.size()) {
-            if (error) *error = QStringLiteral("压缩包中央目录条目截断。");
+            if (error) *error = i18n::tr("压缩包中央目录条目截断。");
             return false;
         }
         const uchar* hdr = reinterpret_cast<const uchar*>(cdBytes.constData() + cursor);
         if (readLe32(hdr) != kSigCentralDir) {
-            if (error) *error = QStringLiteral("压缩包中央目录签名无效。");
+            if (error) *error = i18n::tr("压缩包中央目录签名无效。");
             return false;
         }
         RawCentralEntry entry;
@@ -200,12 +201,12 @@ bool readZipCentralDirectory(const QString& zipPath,
 
         if ((entry.flags & kFlagEncrypted) != 0) {
             if (error) {
-                *error = QStringLiteral("暂不支持修改加密压缩包，已取消写入以保护原文件。");
+                *error = i18n::tr("暂不支持修改加密压缩包，已取消写入以保护原文件。");
             }
             return false;
         }
         if (cursor + 46 + nameLen + extraLen + commentLen > cdBytes.size()) {
-            if (error) *error = QStringLiteral("压缩包中央目录长度异常。");
+            if (error) *error = i18n::tr("压缩包中央目录长度异常。");
             return false;
         }
 
@@ -219,7 +220,7 @@ bool readZipCentralDirectory(const QString& zipPath,
                                       &entry.uncompressedSize,
                                       &entry.compressedSize,
                                       &entry.localHeaderOffset)) {
-                if (error) *error = QStringLiteral("ZIP64 条目扩展字段损坏或缺失，已中止修改。");
+                if (error) *error = i18n::tr("ZIP64 条目扩展字段损坏或缺失，已中止修改。");
                 return false;
             }
         }
@@ -302,7 +303,7 @@ bool writeCentralDirectoryAndEocd(QIODevice& out,
         cd.append(extra);
         cd.append(rec.rawCommentBytes);
         if (out.write(cd) != cd.size()) {
-            if (error) *error = QStringLiteral("写入压缩包中央目录失败。");
+            if (error) *error = i18n::tr("写入压缩包中央目录失败。");
             return false;
         }
     }
@@ -331,7 +332,7 @@ bool writeCentralDirectoryAndEocd(QIODevice& out,
         appendLe64(&z64, zip64EocdOffset);
         appendLe32(&z64, 1);
         if (out.write(z64) != z64.size()) {
-            if (error) *error = QStringLiteral("写入 ZIP64 结束记录失败。");
+            if (error) *error = i18n::tr("写入 ZIP64 结束记录失败。");
             return false;
         }
     }
@@ -347,7 +348,7 @@ bool writeCentralDirectoryAndEocd(QIODevice& out,
     appendLe32(&eocd, cdOffset >= kZip32Max ? 0xFFFFFFFFu : static_cast<quint32>(cdOffset));
     appendLe16(&eocd, 0);
     if (out.write(eocd) != eocd.size()) {
-        if (error) *error = QStringLiteral("写入压缩包结束记录失败。");
+        if (error) *error = i18n::tr("写入压缩包结束记录失败。");
         return false;
     }
     return true;

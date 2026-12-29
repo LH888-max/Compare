@@ -13,10 +13,6 @@
 namespace textmerge {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct FileSnapshot {
     qint64 size = 0;

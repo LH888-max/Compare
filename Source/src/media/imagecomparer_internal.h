@@ -11,10 +11,6 @@
 namespace imagecompare {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 struct BlockStats {
     quint32 diffCount = 0;

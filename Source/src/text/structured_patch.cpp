@@ -1,5 +1,6 @@
 #include "structuredsemantic.h"
 #include "structured_patch_internal.h"
+#include "i18n.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -62,10 +63,6 @@ using patch_detail::detectEol;
 using patch_detail::lineIndentAt;
 using patch_detail::patchJsonc;
 
-inline QString zh(const char* s)
-{
-    return QString::fromUtf8(s);
-}
 
 void collectMinimalEdits(const DiffNode& node,
                          const Document& targetDoc,
@@ -689,7 +686,7 @@ bool patchDocumentText(const QString& originalText,
     if (!out) return false;
     if (usedFallback) *usedFallback = false;
     if (!targetDoc.ok) {
-        if (error) *error = zh("目标文档未完成结构化解析。");
+        if (error) *error = i18n::tr("目标文档未完成结构化解析。");
         return false;
     }
 

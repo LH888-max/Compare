@@ -20,6 +20,7 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include "winhandle.h"
+#include "i18n.h"
 #undef CopyFile
 #undef MoveFile
 #undef DeleteFile
@@ -31,10 +32,6 @@
 namespace folderoperation {
 namespace detail {
 
-inline QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 namespace {
 
@@ -92,16 +89,16 @@ bool canonicalRoot(const QString& path, QString* canonical, QString* error)
 {
     const QFileInfo info(path);
     if (!info.exists() || !info.isDir()) {
-        if (error) *error = text("文件操作根目录不存在：") + path;
+        if (error) *error = i18n::tr("文件操作根目录不存在：") + path;
         return false;
     }
     if (unsupportedLink(info)) {
-        if (error) *error = text("文件操作不支持符号链接或目录联接根目录：") + path;
+        if (error) *error = i18n::tr("文件操作不支持符号链接或目录联接根目录：") + path;
         return false;
     }
     *canonical = QDir::cleanPath(info.canonicalFilePath());
     if (canonical->isEmpty()) {
-        if (error) *error = text("无法解析文件操作根目录：") + path;
+        if (error) *error = i18n::tr("无法解析文件操作根目录：") + path;
         return false;
     }
     return true;
@@ -116,19 +113,19 @@ bool existingAncestorIsInside(const QString& path,
         const QFileInfo info(ancestor);
         if (info.exists()) {
             if (unsupportedLink(info)) {
-                if (error) *error = text("目标路径经过符号链接或目录联接：") + ancestor;
+                if (error) *error = i18n::tr("目标路径经过符号链接或目录联接：") + ancestor;
                 return false;
             }
             const QString canonical = QDir::cleanPath(info.canonicalFilePath());
             if (canonical.isEmpty() || !pathIsInside(canonical, canonicalRootPath)) {
-                if (error) *error = text("目标路径超出允许的文件夹：") + path;
+                if (error) *error = i18n::tr("目标路径超出允许的文件夹：") + path;
                 return false;
             }
             return true;
         }
         const QString parent = QFileInfo(ancestor).absolutePath();
         if (parent == ancestor) {
-            if (error) *error = text("无法解析目标路径：") + path;
+            if (error) *error = i18n::tr("无法解析目标路径：") + path;
             return false;
         }
         ancestor = parent;
@@ -140,7 +137,7 @@ bool validateRelativePath(const QString& relativePath, QString* error)
     const QString clean = QDir::cleanPath(QDir::fromNativeSeparators(relativePath));
     if (clean.isEmpty() || clean == QStringLiteral(".") || QDir::isAbsolutePath(clean)
         || clean == QStringLiteral("..") || clean.startsWith(QStringLiteral("../"))) {
-        if (error) *error = text("文件操作的相对路径无效：") + relativePath;
+        if (error) *error = i18n::tr("文件操作的相对路径无效：") + relativePath;
         return false;
     }
     return true;
@@ -172,7 +169,7 @@ bool checkTarget(const Operation& op, QString* error, Operation* snapshot = null
         || (op.targetSize != -2 && size != op.targetSize)
         || (op.targetModifiedMs != -1 && modified != op.targetModifiedMs)
         || (!op.targetId.isEmpty() && id != op.targetId)) {
-        if (error) *error = text("目标文件发生变化或无法核对，请重新比较并预览：") + op.destinationPath;
+        if (error) *error = i18n::tr("目标文件发生变化或无法核对，请重新比较并预览：") + op.destinationPath;
         return false;
     }
     if (snapshot) {
@@ -194,8 +191,8 @@ bool canonicalRoots(const Plan& plan,
     }
     if (pathIsInside(*left, *right) || pathIsInside(*right, *left)) {
         if (error) {
-            *error = text("左右文件夹不能相同，也不能互相包含：")
-                + plan.leftRoot + text(" ↔ ") + plan.rightRoot;
+            *error = i18n::tr("左右文件夹不能相同，也不能互相包含：")
+                + plan.leftRoot + i18n::tr(" ↔ ") + plan.rightRoot;
         }
         return false;
     }
@@ -246,14 +243,14 @@ bool validateOperation(const Operation& operation,
     }
     if (operation.type == CreateDirectory) {
         if (operation.destinationPath.trimmed().isEmpty()) {
-            if (error) *error = text("创建目录的目标路径为空。");
+            if (error) *error = i18n::tr("创建目录的目标路径为空。");
             return false;
         }
         const QString destination = absoluteCleanPath(operation.destinationPath);
         const QString leftAbsolute = absoluteCleanPath(left);
         const QString rightAbsolute = absoluteCleanPath(right);
         if (!pathMatchesEitherRoot(destination, leftAbsolute, rightAbsolute)) {
-            if (error) *error = text("目录操作目标超出左右根目录：") + destination;
+            if (error) *error = i18n::tr("目录操作目标超出左右根目录：") + destination;
             return false;
         }
         const QString destinationRoot = pathIsInside(destination, leftAbsolute) ? left : right;
@@ -262,7 +259,7 @@ bool validateOperation(const Operation& operation,
         }
         const QFileInfo destInfo(destination);
         if (destInfo.exists() && (!destInfo.isDir() || unsupportedLink(destInfo))) {
-            if (error) *error = text("目标路径已存在且不是普通文件夹：") + destination;
+            if (error) *error = i18n::tr("目标路径已存在且不是普通文件夹：") + destination;
             return false;
         }
         return true;
@@ -270,42 +267,42 @@ bool validateOperation(const Operation& operation,
     if (operation.type == DeleteDirectory) {
         const QFileInfo source(operation.sourcePath);
         if (!source.exists() || !source.isDir()) {
-            if (error) *error = text("待删除文件夹不存在：") + operation.sourcePath;
+            if (error) *error = i18n::tr("待删除文件夹不存在：") + operation.sourcePath;
             return false;
         }
         if (unsupportedLink(source)) {
-            if (error) *error = text("文件夹操作不支持符号链接或目录联接：") + operation.sourcePath;
+            if (error) *error = i18n::tr("文件夹操作不支持符号链接或目录联接：") + operation.sourcePath;
             return false;
         }
         const QString canonicalSource = QDir::cleanPath(source.canonicalFilePath());
         if (canonicalSource.isEmpty() || !pathMatchesEitherRoot(canonicalSource, left, right)) {
-            if (error) *error = text("待删除文件夹超出左右根目录：") + operation.sourcePath;
+            if (error) *error = i18n::tr("待删除文件夹超出左右根目录：") + operation.sourcePath;
             return false;
         }
         return true;
     }
     const QFileInfo source(operation.sourcePath);
     if (!source.exists() || !source.isFile()) {
-        if (error) *error = text("文件操作源不存在或不是普通文件：") + operation.sourcePath;
+        if (error) *error = i18n::tr("文件操作源不存在或不是普通文件：") + operation.sourcePath;
         return false;
     }
     if (unsupportedLink(source)) {
-        if (error) *error = text("文件操作不支持符号链接、快捷方式或目录联接：")
+        if (error) *error = i18n::tr("文件操作不支持符号链接、快捷方式或目录联接：")
             + operation.sourcePath;
         return false;
     }
     const QString canonicalSource = QDir::cleanPath(source.canonicalFilePath());
     if (canonicalSource.isEmpty() || !pathMatchesEitherRoot(canonicalSource, left, right)) {
-        if (error) *error = text("文件操作源超出左右根目录：") + operation.sourcePath;
+        if (error) *error = i18n::tr("文件操作源超出左右根目录：") + operation.sourcePath;
         return false;
     }
     if (operation.expectedSize >= 0 && source.size() != operation.expectedSize) {
-        if (error) *error = text("执行前源文件大小发生变化：") + operation.sourcePath;
+        if (error) *error = i18n::tr("执行前源文件大小发生变化：") + operation.sourcePath;
         return false;
     }
     if (operation.expectedModifiedMs >= 0
         && source.lastModified().toMSecsSinceEpoch() != operation.expectedModifiedMs) {
-        if (error) *error = text("执行前源文件修改时间发生变化：") + operation.sourcePath;
+        if (error) *error = i18n::tr("执行前源文件修改时间发生变化：") + operation.sourcePath;
         return false;
     }
     if (operation.type == DeleteFile) {
@@ -313,7 +310,7 @@ bool validateOperation(const Operation& operation,
     }
 
     if (operation.destinationPath.trimmed().isEmpty()) {
-        if (error) *error = text("文件操作目标路径为空。");
+        if (error) *error = i18n::tr("文件操作目标路径为空。");
         return false;
     }
     const QString destination = absoluteCleanPath(operation.destinationPath);
@@ -322,13 +319,13 @@ bool validateOperation(const Operation& operation,
         && destination.compare(sourceAbsolute, Qt::CaseInsensitive) == 0
         && destination != sourceAbsolute;
     if (!isCaseOnlyRename && destination.compare(sourceAbsolute, pathCaseSensitivity()) == 0) {
-        if (error) *error = text("文件操作目标不能与源文件相同：") + destination;
+        if (error) *error = i18n::tr("文件操作目标不能与源文件相同：") + destination;
         return false;
     }
     const QString leftAbsolute = absoluteCleanPath(left);
     const QString rightAbsolute = absoluteCleanPath(right);
     if (!pathMatchesEitherRoot(destination, leftAbsolute, rightAbsolute)) {
-        if (error) *error = text("文件操作目标超出左右根目录：") + destination;
+        if (error) *error = i18n::tr("文件操作目标超出左右根目录：") + destination;
         return false;
     }
     const QString destinationRoot = pathIsInside(destination, leftAbsolute) ? left : right;
@@ -338,18 +335,18 @@ bool validateOperation(const Operation& operation,
     const QFileInfo destinationInfo(destination);
     if (destinationInfo.exists()) {
         if (!destinationInfo.isFile() || unsupportedLink(destinationInfo)) {
-            if (error) *error = text("文件操作目标不是普通文件：") + destination;
+            if (error) *error = i18n::tr("文件操作目标不是普通文件：") + destination;
             return false;
         }
         const QString canonicalDestination = QDir::cleanPath(
             destinationInfo.canonicalFilePath());
         if (canonicalDestination.isEmpty()
             || !pathMatchesEitherRoot(canonicalDestination, left, right)) {
-            if (error) *error = text("文件操作目标超出左右根目录：") + destination;
+            if (error) *error = i18n::tr("文件操作目标超出左右根目录：") + destination;
             return false;
         }
         if (operation.type == RenameFile && !isCaseOnlyRename) {
-            if (error) *error = text("重命名目标已经存在：") + destination;
+            if (error) *error = i18n::tr("重命名目标已经存在：") + destination;
             return false;
         }
     }
@@ -363,7 +360,6 @@ using folderoperation::detail::absoluteCleanPath;
 using folderoperation::detail::canonicalRoots;
 using folderoperation::detail::checkTarget;
 using folderoperation::detail::operationAlreadyCommitted;
-using folderoperation::detail::text;
 using folderoperation::detail::validateOperation;
 
 namespace {
@@ -444,12 +440,12 @@ bool backupExistingFile(const QString& targetPath,
     const QString safeRel = cleanRel.isEmpty() ? targetInfo.fileName() : cleanRel;
     const QString backupPath = QDir(QDir(baseDir).filePath(stamp)).filePath(safeRel);
     if (!QDir().mkpath(QFileInfo(backupPath).absolutePath())) {
-        *error = text("无法创建版本备份目录：") + QFileInfo(backupPath).absolutePath();
+        *error = i18n::tr("无法创建版本备份目录：") + QFileInfo(backupPath).absolutePath();
         return false;
     }
     QFile src(targetPath);
     if (!src.open(QIODevice::ReadOnly)) {
-        *error = text("覆盖前备份失败，无法读取原文件：") + targetPath;
+        *error = i18n::tr("覆盖前备份失败，无法读取原文件：") + targetPath;
         return false;
     }
     QString writeErr;
@@ -460,7 +456,7 @@ bool backupExistingFile(const QString& targetPath,
             while (!src.atEnd()) {
                 const qint64 n = src.read(buf.data(), buf.size());
                 if (n < 0 || (n > 0 && dst.write(buf.constData(), n) != n)) {
-                    if (streamErr) *streamErr = text("覆盖前备份失败，写入中断：") + backupPath;
+                    if (streamErr) *streamErr = i18n::tr("覆盖前备份失败，写入中断：") + backupPath;
                     return false;
                 }
             }
@@ -469,7 +465,7 @@ bool backupExistingFile(const QString& targetPath,
         nullptr,
         &writeErr);
     if (!ok) {
-        *error = text("覆盖前备份失败：") + writeErr;
+        *error = i18n::tr("覆盖前备份失败：") + writeErr;
         return false;
     }
     return true;
@@ -489,7 +485,7 @@ bool executeOne(folderoperation::Operation* operationPtr,
     folderoperation::Operation& operation = *operationPtr;
     if (operation.type == folderoperation::CreateDirectory) {
         if (!QDir().mkpath(operation.destinationPath)) {
-            *error = text("无法创建文件夹：") + operation.destinationPath;
+            *error = i18n::tr("无法创建文件夹：") + operation.destinationPath;
             return false;
         }
         return true;
@@ -499,7 +495,7 @@ bool executeOne(folderoperation::Operation* operationPtr,
             ? deleteFile(operation.sourcePath)
             : QFile::moveToTrash(operation.sourcePath);
         if (!removed) {
-            *error = text("无法将空文件夹移入回收站：") + operation.sourcePath;
+            *error = i18n::tr("无法将空文件夹移入回收站：") + operation.sourcePath;
             return false;
         }
         return true;
@@ -512,14 +508,14 @@ bool executeOne(folderoperation::Operation* operationPtr,
             ? deleteFile(operation.sourcePath)
             : QFile::moveToTrash(operation.sourcePath);
         if (!removed) {
-            *error = text("无法将文件移入回收站：") + operation.sourcePath;
+            *error = i18n::tr("无法将文件移入回收站：") + operation.sourcePath;
             return false;
         }
         return true;
     }
     if (operation.type == folderoperation::RenameFile) {
         if (!renameFilePreservingCase(operation.sourcePath, operation.destinationPath)) {
-            *error = text("无法重命名文件：") + operation.sourcePath;
+            *error = i18n::tr("无法重命名文件：") + operation.sourcePath;
             return false;
         }
         return true;
@@ -547,7 +543,7 @@ bool executeOne(folderoperation::Operation* operationPtr,
         }
         if (!QFile::rename(operation.sourcePath, moveStagedSource)) {
             operation.stagedSourcePath.clear();
-            *error = text("无法锁定移动源文件，已保留源文件：") + operation.sourcePath;
+            *error = i18n::tr("无法锁定移动源文件，已保留源文件：") + operation.sourcePath;
             return false;
         }
     }
@@ -581,7 +577,7 @@ bool executeOne(folderoperation::Operation* operationPtr,
             if (QFile::rename(moveStagedSource, operation.sourcePath)) {
                 operation.stagedSourcePath.clear();
             } else {
-                rollbackNote = text("；源文件仍暂存于 ") + moveStagedSource;
+                rollbackNote = i18n::tr("；源文件仍暂存于 ") + moveStagedSource;
             }
         }
         *error = copyResult.error + rollbackNote;
@@ -592,12 +588,12 @@ bool executeOne(folderoperation::Operation* operationPtr,
         // The source was atomically detached before copying. If another process
         // recreated the original path during the copy, never remove that file.
         if (QFileInfo::exists(operation.sourcePath)) {
-            *error = text("移动期间源文件路径被替换，已保留新源文件：")
+            *error = i18n::tr("移动期间源文件路径被替换，已保留新源文件：")
                 + operation.sourcePath;
             return false;
         }
         if (moveStagedSource.isEmpty() || !QFile::remove(moveStagedSource)) {
-            *error = text("目标文件已写入，但无法清理移动源文件：") + operation.sourcePath;
+            *error = i18n::tr("目标文件已写入，但无法清理移动源文件：") + operation.sourcePath;
             return false;
         }
         operation.stagedSourcePath.clear();
@@ -641,12 +637,12 @@ Result::Result()
 QString operationName(OperationType type)
 {
     switch (type) {
-    case CopyFile: return text("复制");
-    case MoveFile: return text("移动");
-    case DeleteFile: return text("删除");
-    case RenameFile: return text("重命名");
-    case CreateDirectory: return text("创建文件夹");
-    case DeleteDirectory: return text("删除文件夹");
+    case CopyFile: return i18n::tr("复制");
+    case MoveFile: return i18n::tr("移动");
+    case DeleteFile: return i18n::tr("删除");
+    case RenameFile: return i18n::tr("重命名");
+    case CreateDirectory: return i18n::tr("创建文件夹");
+    case DeleteDirectory: return i18n::tr("删除文件夹");
     }
     return QString();
 }
@@ -678,7 +674,7 @@ int pendingOperationCount(const Plan& plan)
 bool preparePlan(Plan* plan, QString* error)
 {
     if (!plan || plan->operations.isEmpty()) {
-        if (error) *error = text("文件操作计划为空。");
+        if (error) *error = i18n::tr("文件操作计划为空。");
         return false;
     }
     QString left;
@@ -712,11 +708,11 @@ Result executePlan(Plan* plan,
 {
     Result result;
     if (!plan || plan->operations.isEmpty()) {
-        result.error = text("文件操作计划为空。");
+        result.error = i18n::tr("文件操作计划为空。");
         return result;
     }
     if (blockSize <= 0) {
-        result.error = text("文件操作块大小必须大于 0。");
+        result.error = i18n::tr("文件操作块大小必须大于 0。");
         return result;
     }
     QString left;
@@ -802,7 +798,7 @@ Result executePlan(Plan* plan,
             if (!path.isEmpty()) {
                 QString saveError;
                 if (!savePlan(path, *plan, &saveError)) {
-                    result.error += text("；同时无法更新恢复记录：") + saveError;
+                    result.error += i18n::tr("；同时无法更新恢复记录：") + saveError;
                 }
             }
             return result;
@@ -840,7 +836,7 @@ Result executePlan(Plan* plan,
             if (!path.isEmpty()) {
                 QString saveError;
                 if (!savePlan(path, *plan, &saveError)) {
-                    result.error += text("；同时无法更新恢复记录：") + saveError;
+                    result.error += i18n::tr("；同时无法更新恢复记录：") + saveError;
                 }
             }
             return result;

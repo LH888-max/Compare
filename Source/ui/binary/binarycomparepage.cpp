@@ -6,6 +6,7 @@
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "settingsstore.h"
+#include "i18n.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -24,10 +25,6 @@
 
 namespace {
 
-inline QString text(const char* utf8)
-{
-    return QString::fromUtf8(utf8);
-}
 
 constexpr int kBinaryRecompareMs = 350;
 constexpr qint64 kBinaryProgressMs = 150;
@@ -250,12 +247,12 @@ void BinaryComparePage::wireRunner()
         ui_.progressBar->setValue(1000);
         setRunning(false);
         if (canceled) {
-            setStatusMessage(text("导出二进制补丁已取消。"));
+            setStatusMessage(i18n::tr("导出二进制补丁已取消。"));
         } else if (!ok) {
-            QMessageBox::warning(this, text("导出二进制补丁失败"), error);
+            QMessageBox::warning(this, i18n::tr("导出二进制补丁失败"), error);
             setStatusMessage(error);
         } else {
-            setStatusMessage(text("已导出二进制补丁（%1 个字节段，共 %2 字节）：%3")
+            setStatusMessage(i18n::tr("已导出二进制补丁（%1 个字节段，共 %2 字节）：%3")
                                  .arg(chunks).arg(changedBytes).arg(QDir::toNativeSeparators(outPath)));
         }
     });
@@ -355,7 +352,7 @@ void BinaryComparePage::refreshBinary(bool autoCompare)
 void BinaryComparePage::startCompare()
 {
     if (busy()) {
-        QMessageBox::warning(this, text("任务正在运行"), text("请等待当前比对或搜索任务结束。"));
+        QMessageBox::warning(this, i18n::tr("任务正在运行"), i18n::tr("请等待当前比对或搜索任务结束。"));
         return;
     }
     const bool pending = recompareTimer_->isActive();
@@ -370,7 +367,7 @@ void BinaryComparePage::startCompare()
     bincompare::CompareOptions options;
     QString error;
     if (!binarywidgets::buildCompareOptions(ui_, &options, &error)) {
-        QMessageBox::warning(this, text("参数无效"), error);
+        QMessageBox::warning(this, i18n::tr("参数无效"), error);
         restoreTimer();
         return;
     }
@@ -399,10 +396,10 @@ void BinaryComparePage::startCompare()
         ui_.diffOverview->setViewport(0, ui_.leftHexEdit->visibleByteCount());
     }
     ui_.progressBar->setValue(0);
-    ui_.progressBar->setFormat(text("比较中 %p%"));
+    ui_.progressBar->setFormat(i18n::tr("比较中 %p%"));
     ui_.progressBar->setToolTip(ui_.progressBar->format());
-    ui_.statusLabel->setText(text("正在比较文件，请勿关闭窗口"));
-    workflowux::setRetryState(ui_.startButton, text("重新比较"), false);
+    ui_.statusLabel->setText(i18n::tr("正在比较文件，请勿关闭窗口"));
+    workflowux::setRetryState(ui_.startButton, i18n::tr("重新比较"), false);
     emit autoSessionRequested();
 
     BinaryCompareRunner::CompareLaunchParams params;
@@ -433,10 +430,10 @@ void BinaryComparePage::invalidateEdit()
     ui_.leftHexEdit->setCurrentRange(0, 0);
     ui_.rightHexEdit->setCurrentRange(0, 0);
     ui_.progressBar->setValue(0);
-    ui_.comparedLabel->setText(text("-"));
-    ui_.speedLabel->setText(text("-"));
-    ui_.diffCountLabel->setText(text("0"));
-    ui_.elapsedLabel->setText(text("0 s"));
+    ui_.comparedLabel->setText(i18n::tr("-"));
+    ui_.speedLabel->setText(i18n::tr("-"));
+    ui_.diffCountLabel->setText(i18n::tr("0"));
+    ui_.elapsedLabel->setText(i18n::tr("0 s"));
     setRunning(false);
 }
 
@@ -447,16 +444,16 @@ void BinaryComparePage::binaryContentEdited()
     invalidateEdit();
     if (ui_.leftFileEdit->text().trimmed() != runner_->lastLeftPath()
         || ui_.rightFileEdit->text().trimmed() != runner_->lastRightPath()) {
-        ui_.statusLabel->setText(text("字节已修改，旧差异已失效；文件路径也已改变，请先保存修改，再按 F5 使用当前路径重新比较。"));
+        ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效；文件路径也已改变，请先保存修改，再按 F5 使用当前路径重新比较。"));
         return;
     }
     const quint64 leftSize = ui_.leftHexEdit->logicalFileSize();
     const quint64 rightSize = ui_.rightHexEdit->logicalFileSize();
     if (leftSize > kBinaryRecompareLimit || rightSize > kBinaryRecompareLimit - leftSize) {
-        ui_.statusLabel->setText(text("字节已修改，旧差异已失效；左右未保存内容合计超过 4 MiB，不自动重比。请先保存修改，再按 F5 重新比较。"));
+        ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效；左右未保存内容合计超过 4 MiB，不自动重比。请先保存修改，再按 F5 重新比较。"));
         return;
     }
-    ui_.statusLabel->setText(text("字节已修改，旧差异已失效；将在停止输入 350 ms 后动态重新比较未保存内容…"));
+    ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效；将在停止输入 350 ms 后动态重新比较未保存内容…"));
     recompareTimer_->start();
 }
 
@@ -466,7 +463,7 @@ void BinaryComparePage::startRecompare()
     bincompare::CompareOptions options;
     QString error;
     if (!binarywidgets::buildCompareOptions(ui_, &options, &error)) {
-        ui_.statusLabel->setText(text("无法动态重比：") + error);
+        ui_.statusLabel->setText(i18n::tr("无法动态重比：") + error);
         return;
     }
     BinaryCompareRunner::CompareLaunchParams params;
@@ -478,9 +475,9 @@ void BinaryComparePage::startRecompare()
         return;
     }
     ui_.progressBar->setValue(0);
-    ui_.statusLabel->setText(params.usesEdits ? text("正在动态重新比较当前未保存的二进制内容…")
-                                              : text("正在动态恢复原文件的二进制比较结果…"));
-    workflowux::setRetryState(ui_.startButton, text("重新比较"), false);
+    ui_.statusLabel->setText(params.usesEdits ? i18n::tr("正在动态重新比较当前未保存的二进制内容…")
+                                              : i18n::tr("正在动态恢复原文件的二进制比较结果…"));
+    workflowux::setRetryState(ui_.startButton, i18n::tr("重新比较"), false);
     const quint64 leftSize = params.sizeA, rightSize = params.sizeB;
     runner_->startCompareTask(std::move(params));
     binarywidgets::updateProgressLabels(ui_, binaryreport::Running, options, leftSize, rightSize, false, 0, 0, 0, 0);
@@ -494,11 +491,11 @@ void BinaryComparePage::cancelTask()
     if (!busy()) return;
     runner_->cancelActiveTask(&isSearch, &isReplace);
     ui_.cancelAction->setEnabled(false);
-    const QString cancelText = isReplace ? text("正在取消全部替换...")
-        : (isSearch ? text("正在取消搜索...") : text("正在取消比对..."));
-    ui_.progressBar->setFormat(cancelText + text(" %p%"));
-    ui_.progressBar->setToolTip(cancelText + text("。已比对 ") + ui_.comparedLabel->text()
-                                + text("，耗时 ") + ui_.elapsedLabel->text());
+    const QString cancelText = isReplace ? i18n::tr("正在取消全部替换...")
+        : (isSearch ? i18n::tr("正在取消搜索...") : i18n::tr("正在取消比对..."));
+    ui_.progressBar->setFormat(cancelText + i18n::tr(" %p%"));
+    ui_.progressBar->setToolTip(cancelText + i18n::tr("。已比对 ") + ui_.comparedLabel->text()
+                                + i18n::tr("，耗时 ") + ui_.elapsedLabel->text());
     ui_.statusLabel->setText(cancelText);
 }
 
@@ -506,8 +503,8 @@ void BinaryComparePage::swapSides()
 {
     if (busy()) return;
     if (hasUnsavedEdits()
-        && QMessageBox::question(this, text("放弃未保存字节修改"),
-                                 text("当前二进制视图包含未保存的字节修改，互换文件将丢失这些修改。是否继续？"),
+        && QMessageBox::question(this, i18n::tr("放弃未保存字节修改"),
+                                 i18n::tr("当前二进制视图包含未保存的字节修改，互换文件将丢失这些修改。是否继续？"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
@@ -527,7 +524,7 @@ void BinaryComparePage::swapSides()
     ui_.differencesOnlyAction->setChecked(false);
     ui_.differencesOnlyAction->setEnabled(false);
     syncBookmarksToViews();
-    ui_.statusLabel->setText(text("左右文件及起始位置已互换。"));
+    ui_.statusLabel->setText(i18n::tr("左右文件及起始位置已互换。"));
     setRunning(false);
     emit autoSessionRequested();
     if (!ui_.leftFileEdit->text().trimmed().isEmpty() && !ui_.rightFileEdit->text().trimmed().isEmpty()) {

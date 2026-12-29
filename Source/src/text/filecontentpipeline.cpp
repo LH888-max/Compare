@@ -2,6 +2,7 @@
 
 #include "externalconverter.h"
 #include "textcodec.h"
+#include "i18n.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -10,10 +11,6 @@ namespace contentpipeline {
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString builtInDocTag(const QString& path)
 {
@@ -56,14 +53,14 @@ bool decodeBoundedFile(const QString& path,
 
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile() || fi.size() < 0) {
-        if (errorOut) *errorOut = text("文件不存在或不可读取：") + path;
+        if (errorOut) *errorOut = i18n::tr("文件不存在或不可读取：") + path;
         return false;
     }
 
     const qint64 limit = maxBytes > 0 ? maxBytes : (16ll * 1024ll * 1024ll);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (errorOut) *errorOut = text("无法读取文件：") + path;
+        if (errorOut) *errorOut = i18n::tr("无法读取文件：") + path;
         return false;
     }
 
@@ -155,25 +152,25 @@ QString contentKindLabel(ContentKind kind, const QString& path)
 {
     switch (kind) {
     case ContentKind::ExternalConverted:
-        return text("外部转换");
+        return i18n::tr("外部转换");
     case ContentKind::DocumentExtract: {
         const QString tag = builtInDocTag(path);
-        return tag.isEmpty() ? text("文档抽取") : (tag + text(" 文档"));
+        return tag.isEmpty() ? i18n::tr("文档抽取") : (tag + i18n::tr(" 文档"));
     }
     case ContentKind::StructuredData: {
         const auto fmt = textcompare::detectStructuredFormat(path);
         if (fmt != textcompare::StructuredFormat::None) {
-            return textcompare::structuredFormatKey(fmt).toUpper() + text(" 结构化");
+            return textcompare::structuredFormatKey(fmt).toUpper() + i18n::tr(" 结构化");
         }
-        return text("结构化文本");
+        return i18n::tr("结构化文本");
     }
     case ContentKind::SourceCode:
-        return text("源码");
+        return i18n::tr("源码");
     case ContentKind::Binary:
-        return text("二进制");
+        return i18n::tr("二进制");
     case ContentKind::PlainText:
     default:
-        return text("纯文本");
+        return i18n::tr("纯文本");
     }
 }
 
@@ -189,7 +186,7 @@ ExtractedContent extractFileContent(const QString& path,
 
     const QFileInfo fi(path);
     if (!fi.exists() || !fi.isFile() || fi.size() < 0) {
-        out.error = text("文件不存在或无法访问：") + path;
+        out.error = i18n::tr("文件不存在或无法访问：") + path;
         return out;
     }
 
@@ -203,7 +200,7 @@ ExtractedContent extractFileContent(const QString& path,
             if (shouldCancel && shouldCancel()) {
                 out.canceled = true;
             } else {
-                out.error = convErr.isEmpty() ? text("外部转换器执行失败。") : convErr;
+                out.error = convErr.isEmpty() ? i18n::tr("外部转换器执行失败。") : convErr;
             }
             return out;
         }
@@ -221,7 +218,7 @@ ExtractedContent extractFileContent(const QString& path,
         }
         QString docErr;
         if (!textcompare::extractDocumentText(path, &out.text, &docErr)) {
-            out.error = docErr.isEmpty() ? text("文档文本抽取失败。") : docErr;
+            out.error = docErr.isEmpty() ? i18n::tr("文档文本抽取失败。") : docErr;
             return out;
         }
         if (shouldCancel && shouldCancel()) {
@@ -277,7 +274,7 @@ ExtractedContent extractFileContent(const QString& path,
         }
     } else if (wantStructured && effectiveFmt != textcompare::StructuredFormat::None
                && fi.size() > kMaxStructuredBytes) {
-        out.notice = text("文件超过 16 MiB，已回退为原始文本");
+        out.notice = i18n::tr("文件超过 16 MiB，已回退为原始文本");
     }
 
     truncateToLines(&out.text, options.maxPreviewLines, &out.truncated);

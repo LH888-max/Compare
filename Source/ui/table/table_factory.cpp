@@ -1,5 +1,6 @@
 #include "workflowfactory.h"
 #include "tablecomparepage.h"
+#include "i18n.h"
 
 namespace workflowfactory {
 
@@ -33,31 +34,31 @@ bool validateTableState(const QJsonObject& state, QString* error)
         return false;
     }
     if (!checkOptionalString(state, "tableLeftSheet", 512,
-                             "工作区表格工作表参数无效。", &expectedKeys, error)
+                             i18n::trNoop("工作区表格工作表参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "tableRightSheet", 512,
-                                "工作区表格工作表参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区表格工作表参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "tableColumnMapping", 4096,
-                                "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区表格列映射或列规则参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "tableColumnRules", 4096,
-                                "工作区表格列映射或列规则参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区表格列映射或列规则参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "tableFixedWidths", 1024,
-                                "工作区表格固定宽度列参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区表格固定宽度列参数无效。"), &expectedKeys, error)
         || !checkOptionalString(state, "tableUnimportantColumns", 4096,
-                                "工作区表格不重要列参数无效。", &expectedKeys, error)
+                                i18n::trNoop("工作区表格不重要列参数无效。"), &expectedKeys, error)
         || !checkOptionalBool(state, "tableIgnoreMinorDifferences",
-                              "工作区表格隐藏次要差异参数无效。", &expectedKeys, error)
+                              i18n::trNoop("工作区表格隐藏次要差异参数无效。"), &expectedKeys, error)
         || !checkOptionalBool(state, "tableAlignUnsortedRows",
-                              "工作区表格无键乱序对齐参数无效。", &expectedKeys, error)
+                              i18n::trNoop("工作区表格无键乱序对齐参数无效。"), &expectedKeys, error)
         || !checkOptionalInt(state, "tableMergeMode", 0, 1,
-                             "工作区表格合并或公式模式参数无效。", &expectedKeys, error)
+                             i18n::trNoop("工作区表格合并或公式模式参数无效。"), &expectedKeys, error)
         || !checkOptionalInt(state, "tableFormulaMode", 0, 1,
-                             "工作区表格合并或公式模式参数无效。", &expectedKeys, error)) {
+                             i18n::trNoop("工作区表格合并或公式模式参数无效。"), &expectedKeys, error)) {
         return false;
     }
     if (const QJsonValue vm = state.value(QStringLiteral("tableViewMode")); !vm.isUndefined()) {
         const QString s = vm.toString();
         if (!vm.isString() || (s != QLatin1String("grid") && s != QLatin1String("summary"))) {
-            if (error) *error = QString::fromUtf8("工作区表格视图模式参数无效。");
+            if (error) *error = i18n::tr("工作区表格视图模式参数无效。");
             return false;
         }
         expectedKeys.insert(QStringLiteral("tableViewMode"));
@@ -71,7 +72,7 @@ QVector<WorkflowDescriptor> tableWorkflowDescriptors()
 {
     WorkflowDescriptor table;
     table.id = workflowid::id(workflowid::kTable);
-    table.title = QString::fromUtf8("表格比较");
+    table.title = i18n::tr("表格比较");
     table.primaryFocusObjectName = QStringLiteral("tableLeftPath");
     table.leftPathKey = QStringLiteral("tableLeftPath");
     table.rightPathKey = QStringLiteral("tableRightPath");

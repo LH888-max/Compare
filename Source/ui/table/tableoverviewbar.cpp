@@ -1,6 +1,7 @@
 #include "tableoverviewbar.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -9,8 +10,8 @@ TableOverviewBar::TableOverviewBar(QWidget* parent)
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("tableDifferenceOverview"));
-    setAccessibleName(QStringLiteral("表格差异概览"));
-    setToolTip(QStringLiteral("表格差异概览：点击可跳转到对应行"));
+    setAccessibleName(i18n::tr("表格差异概览"));
+    setToolTip(i18n::tr("表格差异概览：点击可跳转到对应行"));
     setCursor(Qt::PointingHandCursor);
     setProperty("bfcThemeAware", true);
     setFixedHeight(15);

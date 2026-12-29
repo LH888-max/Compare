@@ -1,6 +1,7 @@
 #include "splitsessionview.h"
 
 #include "apptheme.h"
+#include "i18n.h"
 
 #include <QFrame>
 #include <QHBoxLayout>
@@ -42,7 +43,7 @@ SplitSessionView::SplitSessionView(QStackedWidget* primaryStack, QWidget* parent
     hRow->setContentsMargins(10, 2, 6, 2);
     hRow->setSpacing(6);
 
-    auto* badge = new QLabel(QString::fromUtf8("分屏"), headerBar);
+    auto* badge = new QLabel(i18n::tr("分屏"), headerBar);
     badge->setProperty("homeBadge", true);
     hRow->addWidget(badge);
 
@@ -54,10 +55,10 @@ SplitSessionView::SplitSessionView(QStackedWidget* primaryStack, QWidget* parent
 
     promoteBtn_ = new QToolButton(headerBar);
     promoteBtn_->setObjectName(QStringLiteral("splitPromoteButton"));
-    promoteBtn_->setText(QString::fromUtf8("切为主视图"));
+    promoteBtn_->setText(i18n::tr("切为主视图"));
     promoteBtn_->setProperty("compactAction", true);
     promoteBtn_->setAutoRaise(true);
-    promoteBtn_->setToolTip(QString::fromUtf8("将右侧分屏会话切换为左侧主视图"));
+    promoteBtn_->setToolTip(i18n::tr("将右侧分屏会话切换为左侧主视图"));
     connect(promoteBtn_, &QToolButton::clicked, this, [this]() {
         if (!secondarySessionId_.isEmpty()) {
             emit promoteSecondaryRequested(secondarySessionId_);
@@ -69,8 +70,8 @@ SplitSessionView::SplitSessionView(QStackedWidget* primaryStack, QWidget* parent
     closeSplitBtn_->setObjectName(QStringLiteral("splitCloseButton"));
     closeSplitBtn_->setProperty("splitClose", true);
     closeSplitBtn_->setAutoRaise(true);
-    closeSplitBtn_->setToolTip(QString::fromUtf8("取消分屏（保留会话标签）"));
-    closeSplitBtn_->setAccessibleName(QString::fromUtf8("取消分屏"));
+    closeSplitBtn_->setToolTip(i18n::tr("取消分屏（保留会话标签）"));
+    closeSplitBtn_->setAccessibleName(i18n::tr("取消分屏"));
     closeSplitBtn_->setFixedSize(24, 24);
     connect(closeSplitBtn_, &QToolButton::clicked, this, &SplitSessionView::closeSplitRequested);
     hRow->addWidget(closeSplitBtn_);

@@ -7,6 +7,7 @@
 #include "folderreport.h"
 #include "htmlreport2.h"
 #include "textpatch.h"
+#include "i18n.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -37,7 +38,7 @@ QByteArray sampleBytes(const std::vector<unsigned char>& value)
 QString csvField(const QString& value)
 {
     QString escaped = value;
-    escaped.replace(QLatin1Char('"'), text("\"\""));
+    escaped.replace(QLatin1Char('"'), i18n::tr("\"\""));
     return QLatin1Char('"') + escaped + QLatin1Char('"');
 }
 
@@ -66,7 +67,7 @@ bool checkOutput(const QFileInfo& destination, const QStringList& inputs, QStrin
         std::error_code ec;
         if (destination == input || std::filesystem::equivalent(
                 destination.filesystemAbsoluteFilePath(), input.filesystemAbsoluteFilePath(), ec)) {
-            *error = text("输出文件与输入文件相同，请选择独立的输出路径：") + path;
+            *error = i18n::tr("输出文件与输入文件相同，请选择独立的输出路径：") + path;
             return false;
         }
     }
@@ -81,7 +82,7 @@ bool parseUnsigned(const QString& value,
     bool ok = false;
     const quint64 number = value.trimmed().toULongLong(&ok, 0);
     if (!ok) {
-        *error = text("%1 必须是十进制或 0x 十六进制非负整数。").arg(name);
+        *error = i18n::tr("%1 必须是十进制或 0x 十六进制非负整数。").arg(name);
         return false;
     }
     *parsed = number;
@@ -129,10 +130,10 @@ bool saveCliHtmlReport(const QString& path,
         }
         s << "</tbody></table></body></html>\n";
         s.flush();
-        if (s.status() != QTextStream::Ok) { if (streamErr) *streamErr = text("写入流失败。"); return false; }
+        if (s.status() != QTextStream::Ok) { if (streamErr) *streamErr = i18n::tr("写入流失败。"); return false; }
         return true;
     }, nullptr, &writeErr);
-    if (!ok) { if (error) *error = text("无法保存 HTML 比较报告：") + writeErr; return false; }
+    if (!ok) { if (error) *error = i18n::tr("无法保存 HTML 比较报告：") + writeErr; return false; }
     return true;
 }
 
@@ -154,11 +155,11 @@ bool saveReport(const QString& path,
                          QString::fromLatin1(sampleBytes(d.sampleB).toHex(' ').toUpper())});
         }
         return saveCliHtmlReport(
-            path, text("二进制比较报告"),
-            {{text("左侧文件"), leftPath}, {text("右侧文件"), rightPath},
-             {text("比较字节数"), QString::number(result.bytesCompared)},
-             {text("结果"), result.equal ? text("相同") : text("不同")}},
-            {text("序号"), text("A 偏移"), text("B 偏移"), text("长度"), text("A 样本"), text("B 样本")},
+            path, i18n::tr("二进制比较报告"),
+            {{i18n::tr("左侧文件"), leftPath}, {i18n::tr("右侧文件"), rightPath},
+             {i18n::tr("比较字节数"), QString::number(result.bytesCompared)},
+             {i18n::tr("结果"), result.equal ? i18n::tr("相同") : i18n::tr("不同")}},
+            {i18n::tr("序号"), i18n::tr("A 偏移"), i18n::tr("B 偏移"), i18n::tr("长度"), i18n::tr("A 样本"), i18n::tr("B 样本")},
             rows, error);
     }
     QString writeErr;
@@ -168,21 +169,21 @@ bool saveReport(const QString& path,
             QTextStream stream(&output);
             stream.setEncoding(QStringConverter::Utf8);
             stream << QChar(0xFEFF);
-            stream << csvField(text("项目")) << ',' << csvField(text("值")) << '\n';
-            stream << csvField(text("左侧文件")) << ',' << csvField(leftPath) << '\n';
-            stream << csvField(text("右侧文件")) << ',' << csvField(rightPath) << '\n';
-            stream << csvField(text("A 起始偏移")) << ',' << options.startOffsetA << '\n';
-            stream << csvField(text("B 起始偏移")) << ',' << options.startOffsetB << '\n';
-            stream << csvField(text("配置长度")) << ',' << options.compareLength << '\n';
-            stream << csvField(text("实际比较字节")) << ',' << result.bytesCompared << '\n';
-            stream << csvField(text("结果")) << ','
-                   << csvField(result.equal ? text("相同") : text("不同")) << '\n';
-            stream << csvField(text("达到差异上限")) << ','
-                   << csvField(result.maxDifferencesReached ? text("是") : text("否")) << "\n\n";
-            stream << csvField(text("序号")) << ',' << csvField(text("A 偏移")) << ','
-                   << csvField(text("B 偏移")) << ',' << csvField(text("长度")) << ','
-                   << csvField(text("A 长度")) << ',' << csvField(text("B 长度")) << ','
-                   << csvField(text("A 样本十六进制")) << ',' << csvField(text("B 样本十六进制")) << '\n';
+            stream << csvField(i18n::tr("项目")) << ',' << csvField(i18n::tr("值")) << '\n';
+            stream << csvField(i18n::tr("左侧文件")) << ',' << csvField(leftPath) << '\n';
+            stream << csvField(i18n::tr("右侧文件")) << ',' << csvField(rightPath) << '\n';
+            stream << csvField(i18n::tr("A 起始偏移")) << ',' << options.startOffsetA << '\n';
+            stream << csvField(i18n::tr("B 起始偏移")) << ',' << options.startOffsetB << '\n';
+            stream << csvField(i18n::tr("配置长度")) << ',' << options.compareLength << '\n';
+            stream << csvField(i18n::tr("实际比较字节")) << ',' << result.bytesCompared << '\n';
+            stream << csvField(i18n::tr("结果")) << ','
+                   << csvField(result.equal ? i18n::tr("相同") : i18n::tr("不同")) << '\n';
+            stream << csvField(i18n::tr("达到差异上限")) << ','
+                   << csvField(result.maxDifferencesReached ? i18n::tr("是") : i18n::tr("否")) << "\n\n";
+            stream << csvField(i18n::tr("序号")) << ',' << csvField(i18n::tr("A 偏移")) << ','
+                   << csvField(i18n::tr("B 偏移")) << ',' << csvField(i18n::tr("长度")) << ','
+                   << csvField(i18n::tr("A 长度")) << ',' << csvField(i18n::tr("B 长度")) << ','
+                   << csvField(i18n::tr("A 样本十六进制")) << ',' << csvField(i18n::tr("B 样本十六进制")) << '\n';
             for (std::size_t i = 0; i < result.differences.size(); ++i) {
                 const bincompare::DifferenceRange& difference = result.differences[i];
                 stream << (i + 1) << ',' << difference.offsetA << ',' << difference.offsetB << ','
@@ -192,7 +193,7 @@ bool saveReport(const QString& path,
             }
             stream.flush();
             if (stream.status() != QTextStream::Ok) {
-                if (streamErr) *streamErr = text("写入流失败。");
+                if (streamErr) *streamErr = i18n::tr("写入流失败。");
                 return false;
             }
             return true;
@@ -200,7 +201,7 @@ bool saveReport(const QString& path,
         nullptr,
         &writeErr);
     if (!ok) {
-        if (error) *error = text("无法保存命令行比较报告：") + writeErr;
+        if (error) *error = i18n::tr("无法保存命令行比较报告：") + writeErr;
         return false;
     }
     return true;

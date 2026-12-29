@@ -1,6 +1,7 @@
 #include "registryreport.h"
 
 #include "atomicdocumentwriter.h"
+#include "i18n.h"
 
 #include <QIODevice>
 #include <QStringConverter>
@@ -8,14 +9,10 @@
 
 namespace {
 
-QString text(const char* value)
-{
-    return QString::fromUtf8(value);
-}
 
 QString csvField(QString value)
 {
-    value.replace(QLatin1Char('"'), text("\"\""));
+    value.replace(QLatin1Char('"'), i18n::tr("\"\""));
     return QLatin1Char('"') + value + QLatin1Char('"');
 }
 
@@ -28,7 +25,7 @@ bool saveRegistryReportCsv(const QString& path,
                            QString* error)
 {
     if (!result.ok) {
-        if (error) *error = text("没有可导出的注册表比较结果。");
+        if (error) *error = i18n::tr("没有可导出的注册表比较结果。");
         return false;
     }
     QString writeErr;
@@ -38,20 +35,20 @@ bool saveRegistryReportCsv(const QString& path,
             QTextStream stream(&output);
             stream.setEncoding(QStringConverter::Utf8);
             stream << QChar(0xfeff);
-            stream << csvField(text("左侧文件")) << ',' << csvField(result.pathA) << '\n';
-            stream << csvField(text("右侧文件")) << ',' << csvField(result.pathB) << '\n';
-            stream << csvField(text("左侧条目")) << ',' << result.progress.entriesA << '\n';
-            stream << csvField(text("右侧条目")) << ',' << result.progress.entriesB << '\n';
-            stream << csvField(text("结果")) << ','
-                   << csvField(result.equal ? text("注册表相同") : text("注册表不同")) << "\n\n";
-            stream << csvField(text("键路径 / 值名")) << ',' << csvField(text("左侧")) << ','
-                   << csvField(text("右侧")) << ',' << csvField(text("状态")) << '\n';
+            stream << csvField(i18n::tr("左侧文件")) << ',' << csvField(result.pathA) << '\n';
+            stream << csvField(i18n::tr("右侧文件")) << ',' << csvField(result.pathB) << '\n';
+            stream << csvField(i18n::tr("左侧条目")) << ',' << result.progress.entriesA << '\n';
+            stream << csvField(i18n::tr("右侧条目")) << ',' << result.progress.entriesB << '\n';
+            stream << csvField(i18n::tr("结果")) << ','
+                   << csvField(result.equal ? i18n::tr("注册表相同") : i18n::tr("注册表不同")) << "\n\n";
+            stream << csvField(i18n::tr("键路径 / 值名")) << ',' << csvField(i18n::tr("左侧")) << ','
+                   << csvField(i18n::tr("右侧")) << ',' << csvField(i18n::tr("状态")) << '\n';
             for (const RegistryDifference& difference : result.differences) {
                 const QString displayPath = !difference.keyPath.isEmpty()
                     ? (!difference.valueName.isEmpty()
                            ? (difference.keyPath + QLatin1Char('\\') + difference.valueName)
                            : (difference.identity.startsWith(QStringLiteral("D:"))
-                                  ? (difference.keyPath + text("\\（默认值）"))
+                                  ? (difference.keyPath + i18n::tr("\\（默认值）"))
                                   : difference.keyPath))
                     : difference.identity;
                 stream << csvField(displayPath) << ',' << csvField(difference.previewA) << ','
@@ -60,7 +57,7 @@ bool saveRegistryReportCsv(const QString& path,
             }
             stream.flush();
             if (stream.status() != QTextStream::Ok) {
-                if (streamErr) *streamErr = text("写入流失败。");
+                if (streamErr) *streamErr = i18n::tr("写入流失败。");
                 return false;
             }
             return true;
@@ -68,7 +65,7 @@ bool saveRegistryReportCsv(const QString& path,
         nullptr,
         &writeErr);
     if (!ok) {
-        if (error) *error = text("无法保存注册表报告：") + writeErr;
+        if (error) *error = i18n::tr("无法保存注册表报告：") + writeErr;
         return false;
     }
     return true;
