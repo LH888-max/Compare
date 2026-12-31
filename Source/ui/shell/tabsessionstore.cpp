@@ -5,6 +5,7 @@
 #include "comparesession.h"
 #include "iworkflowpage.h"
 #include "scriptengine.h"
+#include "sessionfoldertree.h"
 #include "settingsstore.h"
 #include "workflowfactory.h"
 #include "i18n.h"
@@ -403,7 +404,9 @@ void TabSessionStore::prefetchSavedSessionMetaAsync()
                     meta.leftPath = QDir::toNativeSeparators(visible.value(0));
                     meta.rightPath = QDir::toNativeSeparators(visible.value(1));
                     meta.type = TabSessionStore::workflowTitle(ws.workflowId);
+                    meta.workflowId = ws.workflowId;
                     meta.locked = ws.locked;
+                    meta.inheritFolderRules = ws.inheritFolderRules;
                 } else {
                     const QString fallbackTitle = info.completeBaseName().isEmpty()
                         ? info.fileName() : info.completeBaseName();
@@ -457,8 +460,10 @@ QVariantMap TabSessionStore::workflowSessionEntry(
     entry.insert(QStringLiteral("rightPath"), QDir::toNativeSeparators(paths.value(1)));
     entry.insert(QStringLiteral("path"), path);
     entry.insert(QStringLiteral("type"), workflowTitle(session.workflowId));
+    entry.insert(QStringLiteral("workflowId"), session.workflowId);
     entry.insert(QStringLiteral("available"), available);
     entry.insert(QStringLiteral("locked"), session.locked);
+    entry.insert(QStringLiteral("inheritFolderRules"), session.inheritFolderRules);
     entry.insert(QStringLiteral("sourceIndex"), sourceIndex);
     return entry;
 }
@@ -485,8 +490,10 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
                     entry.insert(QStringLiteral("rightPath"), meta.rightPath);
                 }
                 entry.insert(QStringLiteral("type"), meta.type);
+                entry.insert(QStringLiteral("workflowId"), meta.workflowId);
                 entry.insert(QStringLiteral("available"), meta.valid);
                 entry.insert(QStringLiteral("locked"), meta.locked);
+                entry.insert(QStringLiteral("inheritFolderRules"), meta.inheritFolderRules);
             } else {
                 const QFileInfo nameOnly(path);
                 const QString fallbackTitle = nameOnly.completeBaseName().isEmpty()
@@ -496,12 +503,19 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
                 entry.insert(QStringLiteral("type"), i18n::tr("会话"));
                 entry.insert(QStringLiteral("available"), true);
                 entry.insert(QStringLiteral("locked"), false);
+                entry.insert(QStringLiteral("inheritFolderRules"), true);
                 entry.insert(QStringLiteral("pendingMeta"), true);
             }
             entry.insert(QStringLiteral("path"), path);
             entry.insert(QStringLiteral("sourceIndex"), index);
             entry.insert(QStringLiteral("folder"), folder);
             entry.insert(QStringLiteral("pinned"), pinned);
+            const QString wfId = entry.value(QStringLiteral("workflowId")).toString();
+            const int inhCount = (!folder.isEmpty() && !wfId.isEmpty()
+                                  && entry.value(QStringLiteral("inheritFolderRules"), true).toBool())
+                ? sessionfoldertree::effectiveWorkflowRules(folder, wfId).size()
+                : 0;
+            entry.insert(QStringLiteral("inheritedRuleCount"), inhCount);
             entries.append(entry);
             continue;
         }
@@ -527,7 +541,9 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
                 meta.leftPath = parsed.value(QStringLiteral("leftPath")).toString();
                 meta.rightPath = parsed.value(QStringLiteral("rightPath")).toString();
                 meta.type = parsed.value(QStringLiteral("type")).toString();
+                meta.workflowId = workflowSession.workflowId;
                 meta.locked = workflowSession.locked;
+                meta.inheritFolderRules = workflowSession.inheritFolderRules;
             } else {
                 const QString fallbackTitle = info.completeBaseName().isEmpty()
                     ? info.fileName() : info.completeBaseName();
@@ -550,11 +566,17 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
         }
         entry.insert(QStringLiteral("path"), path);
         entry.insert(QStringLiteral("type"), meta.type);
+        entry.insert(QStringLiteral("workflowId"), meta.workflowId);
         entry.insert(QStringLiteral("available"), meta.valid);
         entry.insert(QStringLiteral("locked"), meta.locked);
+        entry.insert(QStringLiteral("inheritFolderRules"), meta.inheritFolderRules);
         entry.insert(QStringLiteral("sourceIndex"), index);
         entry.insert(QStringLiteral("folder"), folder);
         entry.insert(QStringLiteral("pinned"), pinned);
+        const int inhCount = (!folder.isEmpty() && !meta.workflowId.isEmpty() && meta.inheritFolderRules)
+            ? sessionfoldertree::effectiveWorkflowRules(folder, meta.workflowId).size()
+            : 0;
+        entry.insert(QStringLiteral("inheritedRuleCount"), inhCount);
         entries.append(entry);
     }
     return entries;
@@ -661,7 +683,81 @@ void TabSessionStore::setHomeSessionFolder(int index, const QString& folder)
 {
     const QStringList paths = rememberedSessionPaths();
     if (index < 0 || index >= paths.size()) return;
-    settingsstore::writeSavedSessionFolder(paths.at(index), folder);
+    const QString norm = settingsstore::normalizeSessionFolderPath(folder);
+    if (!norm.isEmpty()) {
+        sessionfoldertree::createFolder(norm);
+    }
+    settingsstore::writeSavedSessionFolder(paths.at(index), norm);
+    emit homeListsChanged();
+}
+
+bool TabSessionStore::setSavedSessionInheritRules(int index, bool inherit, QString* error)
+{
+    const QStringList paths = rememberedSessionPaths();
+    if (index < 0 || index >= paths.size()) {
+        if (error) *error = i18n::tr("保存会话索引无效。");
+        return false;
+    }
+    bincompare::WorkflowSession session;
+    QString loadError;
+    if (!bincompare::loadWorkflowSession(paths.at(index), &session, &loadError)) {
+        if (error) *error = i18n::tr("会话文件不可用或已损坏，无法修改继承设置。");
+        return false;
+    }
+    if (session.locked) {
+        if (error) *error = i18n::tr("会话已锁定，无法修改继承设置；请先解锁。");
+        return false;
+    }
+    session.inheritFolderRules = inherit;
+    if (inherit) {
+        session.overriddenRuleKeys.clear();
+    }
+    if (!bincompare::saveWorkflowSession(paths.at(index), session, error)) {
+        return false;
+    }
+    sessionMetaCache_.remove(paths.at(index));
+    emit homeListsChanged();
+    return true;
+}
+
+QStringList TabSessionStore::allSessionFolders() const
+{
+    return sessionfoldertree::allFolders(rememberedSessionPaths());
+}
+
+bool TabSessionStore::createSessionFolder(const QString& folderPath, QString* error)
+{
+    if (!sessionfoldertree::createFolder(folderPath, error)) {
+        return false;
+    }
+    emit homeListsChanged();
+    return true;
+}
+
+bool TabSessionStore::renameOrMoveSessionFolder(const QString& oldPath,
+                                                const QString& newPath,
+                                                QString* error)
+{
+    if (!sessionfoldertree::renameOrMoveFolder(oldPath, newPath, rememberedSessionPaths(), error)) {
+        return false;
+    }
+    emit homeListsChanged();
+    return true;
+}
+
+bool TabSessionStore::deleteSessionFolder(const QString& folderPath,
+                                          bool moveSessionsToParent,
+                                          QString* error)
+{
+    if (!sessionfoldertree::deleteFolder(folderPath, rememberedSessionPaths(), moveSessionsToParent, error)) {
+        return false;
+    }
+    emit homeListsChanged();
+    return true;
+}
+
+void TabSessionStore::notifySessionFolderRulesChanged()
+{
     emit homeListsChanged();
 }
 
@@ -760,6 +856,18 @@ bool TabSessionStore::saveCurrentSessionFile(const QString& path,
     session.title = entry.title;
     session.state = entry.state;
     session.locked = entry.locked;
+    if (!saveAsCopy) {
+        bincompare::WorkflowSession existing;
+        QString ignoreErr;
+        if (bincompare::loadWorkflowSession(path, &existing, &ignoreErr)) {
+            session.inheritFolderRules = existing.inheritFolderRules;
+        }
+        const QString folder = settingsstore::readSavedSessionFolder(path);
+        if (session.inheritFolderRules && !folder.isEmpty()) {
+            session.overriddenRuleKeys = sessionfoldertree::computeOverriddenRuleKeys(
+                session.workflowId, session.state, folder);
+        }
+    }
     if (!bincompare::saveWorkflowSession(path, session, error)) {
         return false;
     }
@@ -790,11 +898,14 @@ bool TabSessionStore::loadSessionEntry(const QString& path,
     if (!bincompare::loadWorkflowSession(path, &saved, error)) {
         return false;
     }
+    const QString folder = settingsstore::readSavedSessionFolder(path);
+    const QJsonObject effectiveState = sessionfoldertree::applyInheritedRules(
+        saved.workflowId, saved.state, folder, saved.inheritFolderRules, saved.overriddenRuleKeys);
     bincompare::WorkspaceEntry entry;
     entry.sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     entry.workflowId = saved.workflowId;
     entry.title = saved.title;
-    entry.state = saved.state;
+    entry.state = effectiveState;
     entry.locked = saved.locked;
     if (!validateWorkspaceEntry(entry, error)) {
         return false;

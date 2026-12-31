@@ -192,6 +192,9 @@ void TableComparePage::wireSignals()
     connect(ui_.pasteRightAction, &QAction::triggered, this, [this]() { pasteTableFromClipboard(true, true); });
     connect(ui_.dateTimeToleranceSpin, qOverload<int>(&QSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
     connect(ui_.numericToleranceSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
+    if (ui_.numericRelativeToleranceSpin) {
+        connect(ui_.numericRelativeToleranceSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
+    }
     connect(ui_.advancedButton, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(ui_.advancedButton, checked);
         if (!ui_.rulesDialog) return;
@@ -294,6 +297,7 @@ void TableComparePage::wireSignals()
     connect(ui_.gridView, &TableGridView::ignoreColumnRequested, this, [this](int col) { ignoreDataColumn(col, true); });
     connect(ui_.gridView, &TableGridView::toggleUnimportantColumnRequested, this, [this](int col, bool u) { setDataColumnUnimportant(col, u, true); });
     connect(ui_.gridView, &TableGridView::headerMenuRequested, this, &TableComparePage::showColumnsMenu);
+    connect(ui_.gridView, &TableGridView::columnLayoutChanged, this, &TableComparePage::notifyInputsChanged);
     connect(ui_.detailTree, &QTreeWidget::customContextMenuRequested, this, &TableComparePage::showDetailContextMenu);
     connect(ui_.detailTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int col) {
         if (!item || busy()) return;
@@ -449,7 +453,10 @@ void TableComparePage::browseRight()
 
 QJsonObject TableComparePage::sessionState() const
 {
-    return TableEditAndExportController::buildSessionState(ui_.toOptionsControls(), gridMode_, ignoreMinorDifferences_);
+    return TableEditAndExportController::buildSessionState(
+        ui_.toOptionsControls(), gridMode_, ignoreMinorDifferences_,
+        ui_.gridView ? ui_.gridView->hiddenDataColumns() : QVector<int>{},
+        ui_.gridView ? ui_.gridView->dataColumnOrder() : QVector<int>{});
 }
 
 bool TableComparePage::restoreState(const QJsonObject& state, QString* error)
@@ -457,7 +464,15 @@ bool TableComparePage::restoreState(const QJsonObject& state, QString* error)
     if (busy()) { if (error) *error = i18n::tr("表格任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true;
     bool nextGrid = true, nextIgnoreMinor = false;
-    TableEditAndExportController::restoreSessionState(ui_.toOptionsControls(), state, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn, &nextGrid, &nextIgnoreMinor);
+    QSet<int> hiddenCols;
+    QVector<int> colOrder;
+    TableEditAndExportController::restoreSessionState(
+        ui_.toOptionsControls(), state, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn,
+        &nextGrid, &nextIgnoreMinor, &hiddenCols, &colOrder);
+    if (ui_.gridView) {
+        ui_.gridView->setHiddenDataColumns(hiddenCols);
+        ui_.gridView->setDataColumnOrder(colOrder);
+    }
     sheets_->setUserTouchedHeader(true);
     setViewMode(nextGrid);
     setIgnoreMinorDifferences(nextIgnoreMinor);
@@ -613,6 +628,12 @@ bool TableComparePage::setColumnNumericTolerance(int col, double tolerance, bool
     if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
     return true;
 }
+bool TableComparePage::setColumnNumericRelativeTolerance(int col, double relativeTolerance, bool recompareNow)
+{
+    if (busy() || !sheets_->setColumnNumericRelativeTolerance(ui_.toOptionsControls(), col, relativeTolerance)) return false;
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
 bool TableComparePage::setColumnDateTimeTolerance(int col, qint64 seconds, bool recompareNow)
 {
     if (busy() || !sheets_->setColumnDateTimeTolerance(ui_.toOptionsControls(), col, seconds)) return false;
@@ -667,6 +688,7 @@ void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, 
     cb.setUnimportant = [this](int c, bool u) { return setDataColumnUnimportant(c, u, false); };
     cb.setRuleType = [this](int c, int k) { return setColumnRuleType(c, k, false); };
     cb.setNumericTolerance = [this](int c, double t) { return setColumnNumericTolerance(c, t, false); };
+    cb.setNumericRelativeTolerance = [this](int c, double r) { return setColumnNumericRelativeTolerance(c, r, false); };
     cb.setDateTimeTolerance = [this](int c, qint64 s) { return setColumnDateTimeTolerance(c, s, false); };
     cb.resetColumnRules = [this](int c) { return resetColumnRules(c, false); };
     cb.resetLayout = [this]() { resetColumnLayout(); };

@@ -58,6 +58,7 @@ struct TableControls {
     QLineEdit* columnMappingEdit = nullptr;
     QLineEdit* columnRulesEdit = nullptr;
     QDoubleSpinBox* numericToleranceSpin = nullptr;
+    QDoubleSpinBox* numericRelativeToleranceSpin = nullptr;
     QSpinBox* dateTimeToleranceSpin = nullptr;
     QCheckBox* sortCheck = nullptr;
     QCheckBox* alignUnsortedCheck = nullptr;

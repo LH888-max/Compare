@@ -407,7 +407,7 @@ TableSheetCoordinator::OptionsControls TableControls::toOptionsControls() const
             delimiterCombo, fixedWidthsEdit, headerCheck, alignColumnsCheck, keyColumnSpin,
             additionalKeyColumnsEdit, whitespaceCheck, caseCheck, ignoredColumnsEdit,
             unimportantColumnsEdit, columnMappingEdit, columnRulesEdit, numericToleranceSpin,
-            dateTimeToleranceSpin, sortCheck, alignUnsortedCheck};
+            numericRelativeToleranceSpin, dateTimeToleranceSpin, sortCheck, alignUnsortedCheck};
 }
 
 

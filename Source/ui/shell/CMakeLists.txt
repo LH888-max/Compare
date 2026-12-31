@@ -25,6 +25,8 @@ add_library(bfc_shell STATIC
     startupprofiler.h
     sessionrecoverycontroller.cpp
     sessionrecoverycontroller.h
+    sessionfolderrulesdialog.cpp
+    sessionfolderrulesdialog.h
     sessionscriptexportdialog.cpp
     sessionscriptexportdialog.h
     tabsessionstore.cpp

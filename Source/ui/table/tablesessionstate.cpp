@@ -34,6 +34,15 @@ QJsonObject TableSessionState::toJson() const
     };
     if (hasLeftSheet) state.insert(QStringLiteral("tableLeftSheet"), leftSheet);
     if (hasRightSheet) state.insert(QStringLiteral("tableRightSheet"), rightSheet);
+    if (numericRelativeTolerance > 0.0) {
+        state.insert(QStringLiteral("tableNumericRelativeTolerance"), numericRelativeTolerance);
+    }
+    if (!hiddenColumnsZeroBased.isEmpty()) {
+        state.insert(QStringLiteral("tableHiddenColumns"), hiddenColumnsZeroBased);
+    }
+    if (!columnOrderZeroBased.isEmpty()) {
+        state.insert(QStringLiteral("tableColumnOrder"), columnOrderZeroBased);
+    }
     if (mergeMode != 1) state.insert(QStringLiteral("tableMergeMode"), mergeMode);
     if (formulaMode != 0) state.insert(QStringLiteral("tableFormulaMode"), formulaMode);
     return state;
@@ -64,7 +73,10 @@ TableSessionState TableSessionState::fromJson(const QJsonObject& state)
         s.columnRules = state.value(QStringLiteral("tableColumnRules")).toString();
     }
     s.numericTolerance = state.value(QStringLiteral("tableNumericTolerance")).toDouble();
+    s.numericRelativeTolerance = state.value(QStringLiteral("tableNumericRelativeTolerance")).toDouble(0.0);
     s.dateTimeTolerance = state.value(QStringLiteral("tableDateTimeTolerance")).toInt();
+    s.hiddenColumnsZeroBased = state.value(QStringLiteral("tableHiddenColumns")).toString();
+    s.columnOrderZeroBased = state.value(QStringLiteral("tableColumnOrder")).toString();
     s.externalSort = state.value(QStringLiteral("tableExternalSort")).toBool();
     s.alignUnsortedRows = state.value(QStringLiteral("tableAlignUnsortedRows")).toBool();
     s.sortMemoryMb = state.value(QStringLiteral("tableSortMemoryMb")).toInt(64);

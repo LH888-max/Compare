@@ -145,6 +145,12 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.prevSection->setObjectName(b.prevDiffBtn->objectName() + QStringLiteral("MenuAction"));
     a_.nextSection = searchMenu->addAction(i18n::tr("下一差异区段"));
     a_.nextSection->setObjectName(b.nextDiffBtn->objectName() + QStringLiteral("MenuAction"));
+    a_.toggleLineBookmark = searchMenu->addAction(i18n::tr("切换当前行书签"));
+    a_.toggleLineBookmark->setObjectName(QStringLiteral("textToggleLineBookmarkAction"));
+    a_.toggleLineBookmark->setShortcut(QKeySequence(QStringLiteral("Ctrl+F2")));
+    a_.toggleLineBookmark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    a_.toggleLineBookmark->setEnabled(false);
+    if (parent) parent->addAction(a_.toggleLineBookmark);
     QMenu* tBm = searchMenu->addMenu(i18n::tr("切换编号书签"));
     QMenu* gBm = searchMenu->addMenu(i18n::tr("转到编号书签"));
     for (int n = 0; n <= 9; ++n) {
@@ -165,11 +171,13 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.nextBookmark->setShortcut(QKeySequence(QStringLiteral("F2")));
     a_.nextBookmark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.nextBookmark->setEnabled(false);
+    if (parent) parent->addAction(a_.nextBookmark);
     a_.prevBookmark = searchMenu->addAction(i18n::tr("上一个书签"));
     a_.prevBookmark->setObjectName(QStringLiteral("textPrevBookmarkAction"));
     a_.prevBookmark->setShortcut(QKeySequence(QStringLiteral("Shift+F2")));
     a_.prevBookmark->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.prevBookmark->setEnabled(false);
+    if (parent) parent->addAction(a_.prevBookmark);
 
     QMenu* viewMenu = addMenu(i18n::tr("视图(&V)"));
     for (int i = 0; i < 4; ++i) {
@@ -339,6 +347,11 @@ void TextCompareMenuBar::bindMenuActions(QWidget* owner, const MenuActionCallbac
     connect(a_.rulePresets, &QAction::triggered, owner, cb.rulePresets);
     connect(a_.prevInlineDiff, &QAction::triggered, owner, [cb]() { cb.stepInlineDiff(-1); });
     connect(a_.nextInlineDiff, &QAction::triggered, owner, [cb]() { cb.stepInlineDiff(1); });
+    if (a_.toggleLineBookmark) {
+        connect(a_.toggleLineBookmark, &QAction::triggered, owner, [cb]() {
+            if (cb.toggleQuickBookmark) cb.toggleQuickBookmark();
+        });
+    }
     for (int n = 0; n < a_.toggleBookmarks.size(); ++n) {
         connect(a_.toggleBookmarks.at(n), &QAction::triggered, owner, [cb, n]() { cb.toggleBookmark(n); });
         connect(a_.goToBookmarks.at(n), &QAction::triggered, owner, [cb, n]() { cb.goToBookmark(n); });

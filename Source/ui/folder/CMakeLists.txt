@@ -11,6 +11,8 @@ add_library(bfc_ui_folder STATIC
     folderalignoverridedialog.h
     folderarchiveops.cpp
     folderarchiveops.h
+    folderbatchprogressdrawer.cpp
+    folderbatchprogressdrawer.h
     folderbatchrenamedialog.cpp
     folderbatchrenamedialog.h
     foldercomparepage.cpp

@@ -82,6 +82,7 @@ public:
     Q_INVOKABLE bool setAdditionalKeyColumn(int columnIndex, bool enabled, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnRuleType(int columnIndex, int kind, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnNumericTolerance(int columnIndex, double tolerance, bool triggerRecompare = true);
+    Q_INVOKABLE bool setColumnNumericRelativeTolerance(int columnIndex, double relativeTolerance, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnDateTimeTolerance(int columnIndex, qint64 seconds, bool triggerRecompare = true);
     Q_INVOKABLE bool resetColumnRules(int columnIndex, bool triggerRecompare = true);
     Q_INVOKABLE bool selectWorkbookSheet(int index);

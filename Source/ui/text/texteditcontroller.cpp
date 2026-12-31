@@ -541,6 +541,39 @@ bool TextEditController::toggleBookmark(int number, bool previewLoaded, QString*
     return true;
 }
 
+bool TextEditController::toggleQuickBookmark(bool previewLoaded, QString* statusOut, quint64 explicitLine)
+{
+    const quint64 line = explicitLine > 0 ? explicitLine : currentBookmarkLine(previewLoaded);
+    if (line == 0) {
+        if (statusOut) *statusOut = i18n::tr("当前没有可添加行书签的实际文本行。");
+        return false;
+    }
+    for (auto it = textBookmarks_.cbegin(); it != textBookmarks_.cend(); ++it) {
+        if (it.value() == line) {
+            const int removedNum = it.key();
+            textBookmarks_.remove(removedNum);
+            if (statusOut) *statusOut = i18n::tr("已移除行书签 %1（第 %2 行）。").arg(removedNum).arg(line);
+            markBookmarks();
+            return true;
+        }
+    }
+    int freeSlot = -1;
+    for (int n = 0; n <= 9; ++n) {
+        if (!textBookmarks_.contains(n)) {
+            freeSlot = n;
+            break;
+        }
+    }
+    if (freeSlot < 0) {
+        if (statusOut) *statusOut = i18n::tr("最多可同时设置 10 个行书签（0–9），请先移除或清空已有书签。");
+        return false;
+    }
+    textBookmarks_.insert(freeSlot, line);
+    if (statusOut) *statusOut = i18n::tr("已添加行书签 %1：第 %2 行（F2 / Shift+F2 快捷跳转）。").arg(freeSlot).arg(line);
+    markBookmarks();
+    return true;
+}
+
 int TextEditController::stepBookmarkNumber(int delta, bool previewLoaded) const
 {
     if (textBookmarks_.isEmpty()) return -1;

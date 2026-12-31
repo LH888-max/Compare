@@ -83,6 +83,12 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     typeBadge_->setProperty("homeBadge", true);
     typeBadge_->setVisible(false);
     titleRow->addWidget(typeBadge_);
+
+    folderRuleBadge_ = new QLabel(this);
+    folderRuleBadge_->setObjectName(QStringLiteral("homeSelectedFolderRuleBadge"));
+    folderRuleBadge_->setProperty("homeBadge", true);
+    folderRuleBadge_->setVisible(false);
+    titleRow->addWidget(folderRuleBadge_);
     titleRow->addStretch(1);
     infoCol->addLayout(titleRow);
 
@@ -184,6 +190,18 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
     });
     savedLayout->addWidget(lockBtn_);
 
+    inheritBtn_ = new QPushButton(i18n::tr("继承规则"), savedActionsRow_);
+    inheritBtn_->setObjectName(QStringLiteral("homeInheritRulesSelectedSession"));
+    inheritBtn_->setCheckable(true);
+    inheritBtn_->setMinimumSize(82, 32);
+    inheritBtn_->setToolTip(i18n::tr("切换是否继承所属多级分组的过滤/比较规则"));
+    connect(inheritBtn_, &QPushButton::clicked, this, [this](bool checked) {
+        if (hasSelection_) {
+            emit inheritRulesToggled(entry_.value(QStringLiteral("sourceIndex")).toInt(), checked);
+        }
+    });
+    savedLayout->addWidget(inheritBtn_);
+
     deleteBtn_ = new QPushButton(i18n::tr("删除"), savedActionsRow_);
     deleteBtn_->setObjectName(QStringLiteral("homeDeleteSelectedSession"));
     deleteBtn_->setProperty("dangerAction", true);
@@ -225,6 +243,18 @@ void HomeSessionDetailCard::setSelection(const QString& group,
     titleLabel_->setText(title);
     typeBadge_->setText(type);
     typeBadge_->setVisible(hasSelection_ && !type.isEmpty());
+    const QString folder = entry_.value(QStringLiteral("folder")).toString();
+    const bool inheritRules = entry_.value(QStringLiteral("inheritFolderRules"), true).toBool();
+    const int inhCount = entry_.value(QStringLiteral("inheritedRuleCount")).toInt(0);
+    if (isSaved && hasSelection_ && !folder.isEmpty()) {
+        folderRuleBadge_->setText(inheritRules && inhCount > 0
+                                      ? i18n::tr("%1 · 继承 %2 项规则").arg(folder).arg(inhCount)
+                                      : (inheritRules ? i18n::tr("分组：%1").arg(folder)
+                                                      : i18n::tr("%1 · 独立规则").arg(folder)));
+        folderRuleBadge_->setVisible(true);
+    } else {
+        folderRuleBadge_->setVisible(false);
+    }
     emptyTypeLabel_->setVisible(!hasSelection_);
     pathsContainer_->setVisible(hasSelection_);
 
@@ -251,6 +281,9 @@ void HomeSessionDetailCard::setSelection(const QString& group,
     renameBtn_->setEnabled(isSaved && available && !locked);
     lockBtn_->setText(locked ? i18n::tr("解锁") : i18n::tr("锁定"));
     lockBtn_->setEnabled(isSaved && available);
+    inheritBtn_->setChecked(inheritRules);
+    inheritBtn_->setText(inheritRules ? i18n::tr("继承规则") : i18n::tr("独立规则"));
+    inheritBtn_->setEnabled(isSaved && available && !locked);
     deleteBtn_->setEnabled(isSaved && hasSelection_ && !locked);
 }
 

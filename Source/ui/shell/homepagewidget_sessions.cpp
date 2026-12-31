@@ -6,6 +6,7 @@
 #include "comparewindow.h"
 #include "homedropzone.h"
 #include "homesessiondetailcard.h"
+#include "sessionfoldertree.h"
 #include "smoothscroll.h"
 
 #include <QAbstractButton>
@@ -67,6 +68,10 @@ void emitTreeRows(const FolderTreeNode& node,
             row.path = child.path;
             row.depth = depth;
             row.count = cnt;
+            if (child.path != QLatin1String(i18n::kDefaultSessionFolderToken)) {
+                row.ownRuleCount = sessionfoldertree::readOwnFolderRules(child.path).ruleCount();
+                row.effectiveRuleCount = sessionfoldertree::effectiveFolderConfig(child.path).ruleCount();
+            }
             row.expanded = !collapsed;
             out.append(row);
         }
@@ -198,8 +203,15 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
 
     const QString defaultToken = QString::fromLatin1(i18n::kDefaultSessionFolderToken);
     const QString defaultLabel = i18n::tr("默认");
+    const QStringList allKnownFolders = workspace_ ? workspace_->allSessionFolders() : QStringList{};
     savedFolders_.clear();
     QSet<QString> seenFolders;
+    for (const QString& f : allKnownFolders) {
+        if (!f.isEmpty() && !seenFolders.contains(f)) {
+            seenFolders.insert(f);
+            savedFolders_.append(f);
+        }
+    }
     for (const QVariant& item : allSaved) {
         const QString f = item.toMap().value(QStringLiteral("folder")).toString();
         const QString norm = f.isEmpty() ? defaultToken : f;
@@ -255,6 +267,29 @@ void HomePageWidget::refreshSessions(bool allowDiskRead)
     }
 
     FolderTreeNode rootNode;
+    const bool searching = !sessionSearchText_.trimmed().isEmpty();
+    if (!searching) {
+        for (const QString& folderPath : allKnownFolders) {
+            if (!selectedFolderFilter_.isEmpty()
+                && folderPath != selectedFolderFilter_
+                && !folderPath.startsWith(selectedFolderFilter_ + QLatin1Char('/'))) {
+                continue;
+            }
+            const QStringList parts = folderPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+            FolderTreeNode* cur = &rootNode;
+            QString acc;
+            for (const QString& seg : parts) {
+                acc = acc.isEmpty() ? seg : (acc + QLatin1Char('/') + seg);
+                auto& child = cur->children[seg];
+                if (!child) {
+                    child = std::make_unique<FolderTreeNode>();
+                    child->name = seg;
+                    child->path = acc;
+                }
+                cur = child.get();
+            }
+        }
+    }
     for (const QVariant& item : filteredSavedSessions_) {
         const QVariantMap m = item.toMap();
         const QString folderPath = m.value(QStringLiteral("folder")).toString();

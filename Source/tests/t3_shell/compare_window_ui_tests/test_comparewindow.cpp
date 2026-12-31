@@ -2,6 +2,7 @@
 #include "bfc_ui_test_support.h"
 #include "homepagewidget.h"
 #include "sessionrulesdialog.h"
+#include "sessionfoldertree.h"
 #include "settingsstore.h"
 #include <QCryptographicHash>
 #include <QFontMetrics>
@@ -2416,6 +2417,53 @@ void WindowTests::sessionTreeGroupingAndPinning()
     QTabBar* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
     QVERIFY(tabs != nullptr);
     QCOMPARE(tabs->count(), 2);
+
+    // v9.2.0 Batch 3: empty nested folder creation, drag-move subtree & rule inheritance on open
+    window.showWorkbench();
+    QCoreApplication::processEvents();
+    QString folderErr;
+    QVERIFY(window.createHomeSessionFolder(QStringLiteral("项目/空目录/子目录"), &folderErr));
+    QCoreApplication::processEvents();
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionFolderNode_项目/空目录/子目录")) != nullptr);
+
+    sessionfoldertree::FolderRuleConfig parentRules;
+    parentRules.excludePatterns = QStringLiteral("*.tmp;*.bak");
+    parentRules.ignoreWhitespace = true;
+    sessionfoldertree::writeOwnFolderRules(QStringLiteral("项目"), parentRules);
+    sessionfoldertree::FolderRuleConfig childRules;
+    childRules.includePatterns = QStringLiteral("*.txt");
+    sessionfoldertree::writeOwnFolderRules(QStringLiteral("项目/后端"), childRules);
+
+    const QString folderSessPath = dir.filePath(QStringLiteral("inherited-folder.bfcsession"));
+    bincompare::WorkflowSession folderSess;
+    folderSess.sessionId = QStringLiteral("inh-folder-1");
+    folderSess.workflowId = QStringLiteral("folder");
+    folderSess.title = QStringLiteral("InheritedFolder");
+    folderSess.state = QJsonObject{
+        {QStringLiteral("folderLeftPath"), QString()},
+        {QStringLiteral("folderRightPath"), QString()},
+        {QStringLiteral("folderIncludePatterns"), QString()},
+        {QStringLiteral("folderExcludePatterns"), QString()},
+        {QStringLiteral("folderExactContent"), false},
+        {QStringLiteral("folderCompareModifiedTime"), true},
+        {QStringLiteral("folderModifiedTimeTolerance"), 2}
+    };
+    QVERIFY(bincompare::saveWorkflowSession(folderSessPath, folderSess, &folderErr));
+    settingsstore::writeSavedSessionPaths({s1, s2, s3, folderSessPath});
+    settingsstore::writeSavedSessionFolder(folderSessPath, QStringLiteral("项目/后端/API"));
+
+    QVERIFY(window.loadSessionFile(folderSessPath, &folderErr));
+    QCoreApplication::processEvents();
+    QLineEdit* incEdit = window.findChild<QLineEdit*>(QStringLiteral("folderIncludePatterns"));
+    QLineEdit* excEdit = window.findChild<QLineEdit*>(QStringLiteral("folderExcludePatterns"));
+    QVERIFY(incEdit != nullptr && excEdit != nullptr);
+    QCOMPARE(incEdit->text(), QStringLiteral("*.txt"));
+    QCOMPARE(excEdit->text(), QStringLiteral("*.tmp;*.bak"));
+
+    // Drag-reparent subtree "项目/后端" under "个人" and verify cycle rejection
+    QVERIFY(!window.moveHomeSessionFolder(QStringLiteral("项目"), QStringLiteral("项目/后端")));
+    QVERIFY(window.moveHomeSessionFolder(QStringLiteral("项目/后端"), QStringLiteral("个人")));
+    QCOMPARE(settingsstore::readSavedSessionFolder(folderSessPath), QStringLiteral("个人/后端/API"));
 }
 
 void WindowTests::splitViewAndUiSurfaceAudit()

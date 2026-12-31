@@ -525,7 +525,8 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
                                const std::function<void(int)>& onCopySection, const std::function<void(quint64, bool)>& onJumpMovedPair,
                                const std::function<void(bool)>& onShowFind, const std::function<void()>& onGoToLine,
                                const QString& selectedText, const std::function<void()>& onMarkUnimportant,
-                               const std::function<void()>& onCompareSelection)
+                               const std::function<void()>& onCompareSelection,
+                               QAction* toggleBookmarkAct, QAction* nextBookmarkAct, QAction* prevBookmarkAct)
 {
     if (!menu) return;
     int hitIdx = -1;
@@ -575,6 +576,12 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
     QAction* replaceAct = menu->addAction(i18n::tr("查找并替换"), owner, [onShowFind]() { onShowFind(true); }); replaceAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+H")));
     QAction* gotoAct = menu->addAction(i18n::tr("跳转到行"), owner, onGoToLine); gotoAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
     menu->addSeparator(); menu->addAction(alignWithAct); menu->addAction(isolateLinesAct);
+    if (toggleBookmarkAct || nextBookmarkAct || prevBookmarkAct) {
+        menu->addSeparator();
+        if (toggleBookmarkAct) menu->addAction(toggleBookmarkAct);
+        if (nextBookmarkAct) menu->addAction(nextBookmarkAct);
+        if (prevBookmarkAct) menu->addAction(prevBookmarkAct);
+    }
 }
 
 } // namespace textcomparewidgets

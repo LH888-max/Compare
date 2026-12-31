@@ -1,6 +1,7 @@
 #include "folderactionexecutor_internal.h"
 
 #include "asynctaskhost.h"
+#include "folderbatchprogressdrawer.h"
 #include "formatutils.h"
 #include "i18n.h"
 
@@ -67,6 +68,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
         ctx_.progressBar->setValue(0);
     }
     if (ctx_.statusLabel) ctx_.statusLabel->setText(i18n::tr("正在准备文件操作..."));
+    if (ctx_.batchDrawer) ctx_.batchDrawer->beginBatch(plan);
     if (ctx_.logView) {
         ctx_.logView->appendPlainText(
             QDateTime::currentDateTime().toString(i18n::tr("HH:mm:ss "))
@@ -199,12 +201,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
                         self,
                         [self, progress]() {
                             if (self && self->operationTaskHost_ && self->operationTaskHost_->isRunning()) {
-                                self->updateOperationProgress(progress.operationsTotal,
-                                                              progress.operationsCompleted,
-                                                              progress.bytesTotal,
-                                                              progress.bytesCompleted,
-                                                              progress.currentPath,
-                                                              progress.currentAction);
+                                self->updateOperationProgress(progress);
                             }
                         },
                         Qt::QueuedConnection);
@@ -217,12 +214,13 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
             out.error = resultBox->error;
             return out;
         },
-        [self, resultBox, persistSyncState, opLeftRoot, opRightRoot](const comparetask::AsyncTaskOutcome& out) {
+        [self, planBox, resultBox, persistSyncState, opLeftRoot, opRightRoot](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->operationPause_.reset();
             self->operationErrorGate_.reset();
             self->operationPaused_ = false;
             if (self->ctx_.pauseButton) self->ctx_.pauseButton->setText(i18n::tr("暂停操作"));
+            if (self->ctx_.batchDrawer) self->ctx_.batchDrawer->finishBatch(*planBox, *resultBox);
             if (out.canceled || resultBox->canceled) {
                 self->operationsCanceled();
             } else if (!out.ok || !resultBox->ok) {
@@ -318,6 +316,7 @@ void FolderActionExecutor::operationPauseChanged(bool paused)
         ctx_.pauseButton->setText(paused ? i18n::tr("继续操作") : i18n::tr("暂停操作"));
         ctx_.pauseButton->setEnabled(operationTaskHost_ && operationTaskHost_->isRunning());
     }
+    if (ctx_.batchDrawer) ctx_.batchDrawer->setPaused(paused);
     if (ctx_.statusLabel) {
         ctx_.statusLabel->setText(paused ? i18n::tr("文件操作已在文件边界暂停。") : i18n::tr("文件操作已继续。"));
     }
@@ -327,25 +326,21 @@ void FolderActionExecutor::operationPauseChanged(bool paused)
     }
 }
 
-void FolderActionExecutor::updateOperationProgress(quint64 operationsTotal,
-                                                   quint64 operationsCompleted,
-                                                   quint64 bytesTotal,
-                                                   quint64 bytesCompleted,
-                                                   const QString& currentPath,
-                                                   const QString& currentAction)
+void FolderActionExecutor::updateOperationProgress(const folderoperation::Progress& progress)
 {
-    const quint64 value = bytesTotal == 0
-        ? (operationsTotal == 0 ? 0 : operationsCompleted * 1000 / operationsTotal)
-        : qMin<quint64>(1000, bytesCompleted * 1000 / bytesTotal);
+    const quint64 value = progress.bytesTotal == 0
+        ? (progress.operationsTotal == 0 ? 0 : progress.operationsCompleted * 1000 / progress.operationsTotal)
+        : qMin<quint64>(1000, progress.bytesCompleted * 1000 / progress.bytesTotal);
     if (ctx_.progressBar) ctx_.progressBar->setValue(static_cast<int>(value));
+    if (ctx_.batchDrawer) ctx_.batchDrawer->updateProgress(progress);
     if (ctx_.statusLabel) {
         ctx_.statusLabel->setText(i18n::tr("正在%1：%2；已完成 %3 / %4 项，%5 / %6")
-                                      .arg(currentAction,
-                                           currentPath,
-                                           QString::number(operationsCompleted),
-                                           QString::number(operationsTotal),
-                                           formatutils::formatBytes(static_cast<qint64>(bytesCompleted), formatutils::ByteUnitStyle::Short),
-                                           formatutils::formatBytes(static_cast<qint64>(bytesTotal), formatutils::ByteUnitStyle::Short)));
+                                      .arg(progress.currentAction,
+                                           progress.currentPath,
+                                           QString::number(progress.operationsCompleted),
+                                           QString::number(progress.operationsTotal),
+                                           formatutils::formatBytes(static_cast<qint64>(progress.bytesCompleted), formatutils::ByteUnitStyle::Short),
+                                           formatutils::formatBytes(static_cast<qint64>(progress.bytesTotal), formatutils::ByteUnitStyle::Short)));
     }
 }
 
@@ -411,6 +406,17 @@ void FolderActionExecutor::resumeOperations()
 void FolderActionExecutor::retryOperations()
 {
     resumeOperations();
+}
+
+void FolderActionExecutor::retryFromDrawer(const folderoperation::Plan& retryPlan)
+{
+    if ((ctx_.isBusy && ctx_.isBusy()) || retryPlan.operations.isEmpty()) return;
+    const QString jPath = folderoperation::journalPath(retryPlan.leftRoot, retryPlan.rightRoot);
+    if (QFileInfo::exists(jPath)) {
+        QString ignoreErr;
+        folderoperation::discardPlan(jPath, &ignoreErr);
+    }
+    startOperationPlan(retryPlan, QString(), false, true);
 }
 
 void FolderActionExecutor::discardOperationRecovery()

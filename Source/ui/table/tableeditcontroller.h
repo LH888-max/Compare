@@ -122,6 +122,7 @@ public:
         std::function<bool(int, bool)> setUnimportant;
         std::function<bool(int, int)> setRuleType;
         std::function<bool(int, double)> setNumericTolerance;
+        std::function<bool(int, double)> setNumericRelativeTolerance;
         std::function<bool(int, qint64)> setDateTimeTolerance;
         std::function<bool(int)> resetColumnRules;
         std::function<void()> resetLayout;
@@ -163,13 +164,17 @@ public:
 
     static QJsonObject buildSessionState(const TableSheetCoordinator::OptionsControls& c,
                                          bool gridMode,
-                                         bool ignoreMinor = false);
+                                         bool ignoreMinor = false,
+                                         const QVector<int>& hiddenDataCols = {},
+                                         const QVector<int>& dataColOrder = {});
     static void restoreSessionState(const TableSheetCoordinator::OptionsControls& c,
                                     const QJsonObject& state,
                                     QWidget* fixedWidthsEdit,
                                     QWidget* autoDetectWidthsBtn,
                                     bool* gridModeOut,
-                                    bool* ignoreMinorOut = nullptr);
+                                    bool* ignoreMinorOut = nullptr,
+                                    QSet<int>* hiddenDataColsOut = nullptr,
+                                    QVector<int>* dataColOrderOut = nullptr);
 
 private:
     std::unique_ptr<QTemporaryDir> clipboardTempDir_;

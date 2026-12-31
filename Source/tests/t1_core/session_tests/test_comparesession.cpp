@@ -1,4 +1,6 @@
 #include "comparesession.h"
+#include "sessionfoldertree.h"
+#include "settingsstore.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -162,6 +164,126 @@ int main(int argc, char* argv[])
     failures += !require(!bincompare::loadWorkflowSession(oversizedPath, &loadedWorkflow, &error)
                          && error.contains(QString::fromUtf8("安全上限")),
                          "oversized workflow session should be rejected before readAll");
+
+    // v9.2.0 Batch 3: Flat v1 backward compatibility + multi-level session folder tree & rule inheritance
+    const QString legacyFlatPath = directory.filePath(QStringLiteral("legacy-flat-v1.bfcsession"));
+    const QByteArray legacyFlatJson(
+        "{\n"
+        "  \"format\": \"CompareWorkflowSession\",\n"
+        "  \"version\": 1,\n"
+        "  \"sessionId\": \"legacy-1\",\n"
+        "  \"workflowId\": \"folder\",\n"
+        "  \"title\": \"Legacy Flat Folder Session\",\n"
+        "  \"state\": {\n"
+        "    \"folderLeftPath\": \"C:/L\",\n"
+        "    \"folderRightPath\": \"C:/R\",\n"
+        "    \"folderIncludePatterns\": \"\",\n"
+        "    \"folderExcludePatterns\": \"\",\n"
+        "    \"folderExactContent\": false,\n"
+        "    \"folderCompareModifiedTime\": true,\n"
+        "    \"folderModifiedTimeTolerance\": 2\n"
+        "  },\n"
+        "  \"locked\": false\n"
+        "}\n");
+    failures += !require(writeFile(legacyFlatPath, legacyFlatJson),
+                         "legacy flat v1 session fixture should be written");
+    bincompare::WorkflowSession loadedLegacy;
+    failures += !require(bincompare::loadWorkflowSession(legacyFlatPath, &loadedLegacy, &error),
+                         "legacy flat v1 session without inheritance keys should load cleanly");
+    failures += !require(loadedLegacy.inheritFolderRules && loadedLegacy.overriddenRuleKeys.isEmpty(),
+                         "legacy flat v1 session should default to inheritFolderRules=true and empty overrides");
+
+    bincompare::WorkflowSession customInherit = loadedLegacy;
+    customInherit.inheritFolderRules = false;
+    customInherit.overriddenRuleKeys = {QStringLiteral("folderExcludePatterns"), QStringLiteral("folderExactContent")};
+    const QString customInheritPath = directory.filePath(QStringLiteral("custom-inherit.bfcsession"));
+    failures += !require(bincompare::saveWorkflowSession(customInheritPath, customInherit, &error),
+                         "session with custom inheritance fields should save");
+    bincompare::WorkflowSession loadedCustomInherit;
+    failures += !require(bincompare::loadWorkflowSession(customInheritPath, &loadedCustomInherit, &error)
+                         && !loadedCustomInherit.inheritFolderRules
+                         && loadedCustomInherit.overriddenRuleKeys.size() == 2,
+                         "custom inheritance fields should round trip");
+
+    settingsstore::setPortableConfigPath(directory.filePath(QStringLiteral("session-tree.ini")));
+    settingsstore::invalidateCache();
+    failures += !require(sessionfoldertree::createFolder(QStringLiteral("Projects/Backend/API"), &error),
+                         "multi-level session folder creation should succeed");
+    failures += !require(sessionfoldertree::createFolder(QStringLiteral("Archive"), &error),
+                         "root archive folder creation should succeed");
+    const QStringList initFolders = sessionfoldertree::allFolders({});
+    failures += !require(initFolders.contains(QStringLiteral("Projects"))
+                         && initFolders.contains(QStringLiteral("Projects/Backend"))
+                         && initFolders.contains(QStringLiteral("Projects/Backend/API")),
+                         "ancestor folders should be materialized in tree");
+
+    sessionfoldertree::FolderRuleConfig rootRule;
+    rootRule.excludePatterns = QStringLiteral("*.log;*.tmp");
+    rootRule.ignoreCase = true;
+    rootRule.ignoreWhitespace = true;
+    sessionfoldertree::writeOwnFolderRules(QStringLiteral("Projects"), rootRule);
+
+    sessionfoldertree::FolderRuleConfig backendRule;
+    backendRule.includePatterns = QStringLiteral("*.cpp;*.h");
+    backendRule.ignoreCase = false; // overrides parent Projects ignoreCase=true
+    sessionfoldertree::writeOwnFolderRules(QStringLiteral("Projects/Backend"), backendRule);
+
+    QStringList contributors;
+    const QJsonObject effFolder = sessionfoldertree::effectiveWorkflowRules(
+        QStringLiteral("Projects/Backend/API"), QStringLiteral("folder"), &contributors);
+    failures += !require(effFolder.value(QStringLiteral("folderExcludePatterns")).toString() == QStringLiteral("*.log;*.tmp")
+                         && effFolder.value(QStringLiteral("folderIncludePatterns")).toString() == QStringLiteral("*.cpp;*.h")
+                         && effFolder.value(QStringLiteral("folderCompareRules")).toBool()
+                         && effFolder.value(QStringLiteral("folderRulesIgnoreWs")).toBool()
+                         && !effFolder.value(QStringLiteral("folderRulesIgnoreCase")).toBool()
+                         && contributors.size() == 2,
+                         "child folder should inherit parent rules and override conflicting keys");
+
+    int appliedCount = 0;
+    const QJsonObject resolvedState = sessionfoldertree::applyInheritedRules(
+        QStringLiteral("folder"), loadedLegacy.state, QStringLiteral("Projects/Backend/API"),
+        true, {}, &appliedCount);
+    failures += !require(appliedCount >= 4
+                         && resolvedState.value(QStringLiteral("folderLeftPath")).toString() == QStringLiteral("C:/L")
+                         && resolvedState.value(QStringLiteral("folderExcludePatterns")).toString() == QStringLiteral("*.log;*.tmp")
+                         && resolvedState.value(QStringLiteral("folderIncludePatterns")).toString() == QStringLiteral("*.cpp;*.h"),
+                         "applyInheritedRules should overlay inherited rules without touching paths");
+
+    const QJsonObject overriddenState = sessionfoldertree::applyInheritedRules(
+        QStringLiteral("folder"), loadedLegacy.state, QStringLiteral("Projects/Backend/API"),
+        true, {QStringLiteral("folderExcludePatterns")});
+    failures += !require(overriddenState.value(QStringLiteral("folderExcludePatterns")).toString().isEmpty()
+                         && overriddenState.value(QStringLiteral("folderIncludePatterns")).toString() == QStringLiteral("*.cpp;*.h"),
+                         "overriddenRuleKeys should protect session-specific values from parent overwrite");
+
+    const QJsonObject disabledInheritState = sessionfoldertree::applyInheritedRules(
+        QStringLiteral("folder"), loadedLegacy.state, QStringLiteral("Projects/Backend/API"),
+        false, {});
+    failures += !require(disabledInheritState == loadedLegacy.state,
+                         "inheritFolderRules=false should leave session state unchanged");
+
+    settingsstore::writeSavedSessionFolder(legacyFlatPath, QStringLiteral("Projects/Backend/API"));
+    failures += !require(!sessionfoldertree::renameOrMoveFolder(
+                             QStringLiteral("Projects"), QStringLiteral("Projects/Backend"),
+                             {legacyFlatPath}, &error),
+                         "moving folder into its own descendant must be rejected");
+    failures += !require(sessionfoldertree::renameOrMoveFolder(
+                             QStringLiteral("Projects/Backend"), QStringLiteral("Archive/Backend"),
+                             {legacyFlatPath}, &error),
+                         "moving subtree folder to Archive/Backend should succeed");
+    failures += !require(settingsstore::readSavedSessionFolder(legacyFlatPath) == QStringLiteral("Archive/Backend/API"),
+                         "session inside moved subtree should migrate to new folder path");
+    const QJsonObject movedRules = sessionfoldertree::effectiveWorkflowRules(
+        QStringLiteral("Archive/Backend/API"), QStringLiteral("folder"));
+    failures += !require(movedRules.value(QStringLiteral("folderIncludePatterns")).toString() == QStringLiteral("*.cpp;*.h")
+                         && !movedRules.contains(QStringLiteral("folderExcludePatterns")),
+                         "moved subtree should keep its own rules and stop inheriting old parent rules");
+
+    failures += !require(sessionfoldertree::deleteFolder(
+                             QStringLiteral("Archive/Backend"), {legacyFlatPath}, true, &error),
+                         "deleting folder should succeed");
+    failures += !require(settingsstore::readSavedSessionFolder(legacyFlatPath) == QStringLiteral("Archive"),
+                         "deleting folder should reparent child sessions to parent folder");
 
     if (failures == 0) {
         std::cout << "All compare session tests passed" << std::endl;

@@ -84,6 +84,7 @@ TableCompareOptions::TableCompareOptions()
       ignoreCase(false),
       alignColumnsByHeader(false),
       numericTolerance(0.0),
+      numericRelativeTolerance(0.0),
       dateTimeToleranceSeconds(0),
       xlsxSheetName(),
       leftSheetName(),

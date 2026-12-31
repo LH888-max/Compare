@@ -9,6 +9,7 @@
 #include <QFocusEvent>
 #include <QFont>
 #include <QFontMetrics>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -31,6 +32,7 @@ LineArea::LineArea(TextPreviewEdit* editor, const QString& objectName)
     setObjectName(objectName);
     setAccessibleName(i18n::tr("文本行号"));
     setProperty("lineNumbersVisible", true);
+    setMouseTracking(true);
 }
 
 QSize LineArea::sizeHint() const
@@ -41,6 +43,24 @@ QSize LineArea::sizeHint() const
 void LineArea::paintEvent(QPaintEvent* event)
 {
     editor_->paintLineArea(event);
+}
+
+void LineArea::mousePressEvent(QMouseEvent* event)
+{
+    if (event && event->button() == Qt::LeftButton) {
+        editor_->handleLineAreaClick(event->pos());
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void LineArea::mouseMoveEvent(QMouseEvent* event)
+{
+    if (event) {
+        editor_->handleLineAreaHover(event->pos());
+    }
+    QWidget::mouseMoveEvent(event);
 }
 
 TextPreviewEdit::TextPreviewEdit(const QString& lineNumberObjectName,
@@ -196,10 +216,60 @@ void TextPreviewEdit::setBookmarks(const QMap<int, quint64>& bookmarks)
     lineNumberArea_->update();
 }
 
+void TextPreviewEdit::setBookmarkToggleHandler(const std::function<void(quint64)>& handler)
+{
+    bookmarkToggleActivated_ = handler;
+}
+
 void TextPreviewEdit::setAlignLines(const QSet<quint64>& lines)
 {
     manualAlignmentLines_ = lines;
     lineNumberArea_->update();
+}
+
+void TextPreviewEdit::setPendingAlignSourceRange(quint64 firstLine, quint64 lastLine)
+{
+    if (pendingAlignSourceFirst_ == firstLine && pendingAlignSourceLast_ == lastLine) return;
+    pendingAlignSourceFirst_ = firstLine;
+    pendingAlignSourceLast_ = lastLine;
+    lineNumberArea_->update();
+    viewport()->update();
+}
+
+void TextPreviewEdit::setPendingAlignTargetMode(bool active)
+{
+    if (pendingAlignTargetMode_ == active) return;
+    pendingAlignTargetMode_ = active;
+    hoveredAlignBlock_ = -1;
+    setMouseTracking(active);
+    viewport()->setMouseTracking(active);
+    viewport()->setCursor(active ? Qt::CrossCursor : Qt::IBeamCursor);
+    viewport()->update();
+}
+
+void TextPreviewEdit::setEscapeHandler(const std::function<bool()>& handler)
+{
+    escapeHandler_ = handler;
+}
+
+void TextPreviewEdit::handleLineAreaClick(const QPoint& pos)
+{
+    if (pos.x() > 18 || !bookmarkToggleActivated_) return;
+    const int blk = cursorForPosition(QPoint(2, pos.y())).blockNumber();
+    if (blk < 0) return;
+    const quint64 srcLine = sourceLineAt(blk);
+    if (srcLine > 0) {
+        bookmarkToggleActivated_(srcLine);
+    }
+}
+
+void TextPreviewEdit::handleLineAreaHover(const QPoint& pos)
+{
+    if (pos.x() <= 18 && bookmarkToggleActivated_) {
+        lineNumberArea_->setCursor(Qt::PointingHandCursor);
+    } else {
+        lineNumberArea_->unsetCursor();
+    }
 }
 
 quint64 TextPreviewEdit::maximumSourceLine() const
@@ -582,6 +652,12 @@ void TextPreviewEdit::paintLineArea(QPaintEvent* event)
                                        (std::max)(8, fontMetrics().height() - 4)),
                                  apptheme::manualAlignmentColor(dark));
             }
+            if (pendingAlignSourceFirst_ > 0 && srcLine >= pendingAlignSourceFirst_
+                && srcLine <= pendingAlignSourceLast_) {
+                painter.fillRect(QRect(17, top + 1, 4,
+                                       (std::max)(10, fontMetrics().height() - 2)),
+                                 tk.accent);
+            }
         }
         block = block.next();
         ++blockNumber;
@@ -619,6 +695,24 @@ void TextPreviewEdit::paintEvent(QPaintEvent* event)
     int top = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
     int bottom = top + qRound(blockBoundingRect(block).height());
     while (block.isValid() && top <= event->rect().bottom()) {
+        const quint64 srcLine = sourceLineAt(blockNumber);
+        if (block.isVisible() && bottom >= event->rect().top()) {
+            if (pendingAlignSourceFirst_ > 0 && srcLine >= pendingAlignSourceFirst_
+                && srcLine <= pendingAlignSourceLast_) {
+                QColor band = tk.accent;
+                band.setAlpha(dark ? 54 : 34);
+                painter.fillRect(QRect(0, top, viewport()->width(), bottom - top), band);
+                painter.setPen(QPen(tk.accent, 1.5, Qt::DashLine));
+                painter.drawLine(0, top, viewport()->width(), top);
+                painter.drawLine(0, bottom - 1, viewport()->width(), bottom - 1);
+            } else if (pendingAlignTargetMode_ && blockNumber == hoveredAlignBlock_ && srcLine > 0) {
+                QColor hoverBand = tk.accent;
+                hoverBand.setAlpha(dark ? 44 : 26);
+                painter.fillRect(QRect(0, top, viewport()->width(), bottom - top), hoverBand);
+                painter.setPen(QPen(tk.accent, 1.0));
+                painter.drawLine(0, top, viewport()->width(), top);
+            }
+        }
         const int foldedLines = foldedCount(blockNumber);
         if (block.isVisible() && foldedLines > 0 && bottom >= event->rect().top()) {
             const QRect rowRect(0, top, viewport()->width(), bottom - top);
@@ -724,6 +818,36 @@ void TextPreviewEdit::mousePressEvent(QMouseEvent* event)
             event->accept();
         }
     }
+}
+
+void TextPreviewEdit::mouseMoveEvent(QMouseEvent* event)
+{
+    if (pendingAlignTargetMode_ && event) {
+        const int blk = cursorForPosition(event->position().toPoint()).blockNumber();
+        if (blk != hoveredAlignBlock_) {
+            hoveredAlignBlock_ = blk;
+            viewport()->update();
+        }
+    }
+    QPlainTextEdit::mouseMoveEvent(event);
+}
+
+void TextPreviewEdit::leaveEvent(QEvent* event)
+{
+    if (hoveredAlignBlock_ >= 0) {
+        hoveredAlignBlock_ = -1;
+        viewport()->update();
+    }
+    QPlainTextEdit::leaveEvent(event);
+}
+
+void TextPreviewEdit::keyPressEvent(QKeyEvent* event)
+{
+    if (event && event->key() == Qt::Key_Escape && escapeHandler_ && escapeHandler_()) {
+        event->accept();
+        return;
+    }
+    QPlainTextEdit::keyPressEvent(event);
 }
 
 void TextPreviewEdit::focusInEvent(QFocusEvent* event)

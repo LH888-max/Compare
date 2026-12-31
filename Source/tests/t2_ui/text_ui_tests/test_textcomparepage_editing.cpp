@@ -1078,6 +1078,55 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && restoredDlg.manualAlignments().first() == ma,
                              "textManualAlignments should round-trip through workflowSessionState");
 
+        // v9.2.0 Batch 3: F6 visual manual alignment banner/Esc + Ctrl+F2 quick line bookmark
+        {
+            v63Dlg.setManualAlignments({});
+            app.processEvents();
+            auto* alignAct = v63Dlg.findChild<QAction*>(QStringLiteral("textAlignWithAction"));
+            auto* alignBanner = v63Dlg.findChild<QFrame*>(QStringLiteral("textManualAlignBanner"));
+            auto* alignCancelBtn = v63Dlg.findChild<QPushButton*>(QStringLiteral("textManualAlignCancelButton"));
+            auto* quickBmAct = v63Dlg.findChild<QAction*>(QStringLiteral("textToggleLineBookmarkAction"));
+            auto* v63Right = v63Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            failures += !require(alignAct && alignAct->shortcut() == QKeySequence(Qt::Key_F6)
+                                     && alignBanner && alignCancelBtn
+                                     && quickBmAct && quickBmAct->shortcut() == QKeySequence(QStringLiteral("Ctrl+F2")),
+                                 "F6 manual alignment action/banner and Ctrl+F2 quick bookmark action must exist");
+            if (alignAct && alignBanner && alignCancelBtn && quickBmAct && v63Left && v63Right) {
+                v63Dlg.show();
+                app.processEvents();
+                v63Left->setFocus();
+                v63Left->setTextCursor(QTextCursor(v63Left->document()->findBlockByNumber(1)));
+                alignAct->trigger();
+                app.processEvents();
+                failures += !require(v63Dlg.property("textManualAlignmentPending").toBool()
+                                         && alignBanner->isVisible()
+                                         && v63Right->viewport()->cursor().shape() == Qt::CrossCursor,
+                                     "F6 alignWith should enter visual alignment mode with banner and crosshair cursor");
+
+                // Esc cancels pending visual alignment mode cleanly
+                QTest::keyClick(v63Left, Qt::Key_Escape);
+                app.processEvents();
+                failures += !require(!v63Dlg.property("textManualAlignmentPending").toBool()
+                                         && !alignBanner->isVisible()
+                                         && v63Right->viewport()->cursor().shape() != Qt::CrossCursor,
+                                     "Esc must cancel pending F6 visual manual alignment mode");
+
+                // Ctrl+F2 quick bookmark toggle adds then removes bookmark on current line
+                v63Dlg.setTextBookmarks({});
+                app.processEvents();
+                v63Left->setTextCursor(QTextCursor(v63Left->document()->findBlockByNumber(2)));
+                quickBmAct->trigger();
+                app.processEvents();
+                failures += !require(v63Dlg.textBookmarks().size() == 1
+                                         && v63Dlg.textBookmarks().first().second == 3,
+                                     "Ctrl+F2 quick bookmark should add bookmark on current line 3");
+                quickBmAct->trigger();
+                app.processEvents();
+                failures += !require(v63Dlg.textBookmarks().isEmpty(),
+                                     "triggering Ctrl+F2 again on same line should remove the line bookmark");
+            }
+        }
+
         // v7.11.0 Batch 2: one-click text minimap toggle, default minor-diff layering, draft syntax sniffing & clean close
         auto* mmBtn = v63Dlg.findChild<QToolButton*>(QStringLiteral("textMinimapToggle"));
         auto* mmL = v63Dlg.findChild<QWidget*>(QStringLiteral("textLeftMinimap"));

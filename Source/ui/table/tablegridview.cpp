@@ -279,11 +279,17 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
+    view->horizontalHeader()->setSectionsMovable(true);
     view->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     view->horizontalHeader()->setTextElideMode(Qt::ElideRight);
     view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setAccessibleName(rightSide ? i18n::tr("右侧表格网格") : i18n::tr("左侧表格网格"));
+
+    connect(view->horizontalHeader(), &QHeaderView::sectionMoved,
+            this, [this, rightSide](int logicalIndex, int oldVisualIndex, int newVisualIndex) {
+        handleHeaderSectionMoved(rightSide, logicalIndex, oldVisualIndex, newVisualIndex);
+    });
 
     connect(view->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this, view, rightSide](const QPoint& pos) {
@@ -388,6 +394,7 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
 
     applyDefaultColumnWidths();
     applySampledRowHeights();
+    applyStoredColumnLayout();
     refreshFrozenColumns();
     syncOverview();
     updateActionButtons();
@@ -532,23 +539,232 @@ QString TableGridView::headerFor(int logicalCol, bool rightSide) const
 
 bool TableGridView::isColumnHidden(int dataCol) const
 {
+    if (dataCol < 0) return false;
+    if (dataCol >= dataset_->dataColumnCount) {
+        return persistedHiddenDataCols_.contains(dataCol);
+    }
     return leftView_->isColumnHidden(dataCol + 1);
 }
 
 void TableGridView::setColumnHidden(int dataCol, bool hidden)
 {
-    leftView_->setColumnHidden(dataCol + 1, hidden);
-    rightView_->setColumnHidden(dataCol + 1, hidden);
-    refreshFrozenColumns();
+    if (dataCol < 0) return;
+    if (hidden) persistedHiddenDataCols_.insert(dataCol);
+    else persistedHiddenDataCols_.remove(dataCol);
+    if (dataCol < dataset_->dataColumnCount) {
+        leftView_->setColumnHidden(dataCol + 1, hidden);
+        rightView_->setColumnHidden(dataCol + 1, hidden);
+        refreshFrozenColumns();
+        updateOffscreenDiffColumns();
+    }
+    emit columnLayoutChanged();
 }
 
-void TableGridView::resetColumnLayout()
+QVector<int> TableGridView::hiddenDataColumns() const
 {
+    QSet<int> hidden = persistedHiddenDataCols_;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        if (leftView_->isColumnHidden(c + 1)) hidden.insert(c);
+        else hidden.remove(c);
+    }
+    QVector<int> out(hidden.cbegin(), hidden.cend());
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+void TableGridView::setHiddenDataColumns(const QSet<int>& hiddenDataCols)
+{
+    persistedHiddenDataCols_ = hiddenDataCols;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        const bool hide = persistedHiddenDataCols_.contains(c);
+        leftView_->setColumnHidden(c + 1, hide);
+        rightView_->setColumnHidden(c + 1, hide);
+    }
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+void TableGridView::showAllColumns()
+{
+    persistedHiddenDataCols_.clear();
     for (int c = 0; c < dataset_->dataColumnCount; ++c) {
         leftView_->setColumnHidden(c + 1, false);
         rightView_->setColumnHidden(c + 1, false);
     }
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+void TableGridView::showOnlyDiffColumns()
+{
+    if (dataset_->dataColumnCount <= 0) return;
+    QSet<int> diffCols;
+    for (const auto& d : dataset_->differences) {
+        for (int c : d.changedColumns) {
+            if (c >= 0 && c < dataset_->dataColumnCount) diffCols.insert(c);
+        }
+    }
+    if (diffCols.isEmpty()) {
+        showAllColumns();
+        return;
+    }
+    QSet<int> toHide;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        if (!diffCols.contains(c) && !keyDataColumns_.contains(c)) {
+            toHide.insert(c);
+        }
+    }
+    setHiddenDataColumns(toHide);
+}
+
+QVector<int> TableGridView::dataColumnOrder() const
+{
+    if (!userColumnOrder_.isEmpty()) {
+        return userColumnOrder_;
+    }
+    QVector<int> order;
+    const int colCount = leftModel_ ? leftModel_->columnCount() : 0;
+    if (colCount <= 1) return order;
+    const QHeaderView* hdr = leftView_->horizontalHeader();
+    bool nonDefault = false;
+    for (int vis = 1; vis < colCount; ++vis) {
+        const int logical = hdr->logicalIndex(vis);
+        if (logical >= 1) {
+            const int dataCol = logical - 1;
+            if (dataCol != order.size()) nonDefault = true;
+            order.append(dataCol);
+        }
+    }
+    return nonDefault ? order : QVector<int>{};
+}
+
+void TableGridView::setDataColumnOrder(const QVector<int>& dataOrder)
+{
+    userColumnOrder_.clear();
+    QSet<int> seen;
+    for (int dc : dataOrder) {
+        if (dc >= 0 && dc < tablecompare::kMaxGridColumns && !seen.contains(dc)) {
+            seen.insert(dc);
+            userColumnOrder_.append(dc);
+        }
+    }
+    applyStoredColumnLayout();
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+bool TableGridView::moveDataColumn(int fromVisualDataIdx, int toVisualDataIdx)
+{
+    const int n = dataset_->dataColumnCount;
+    if (n <= 1 || fromVisualDataIdx < 0 || fromVisualDataIdx >= n
+        || toVisualDataIdx < 0 || toVisualDataIdx >= n
+        || fromVisualDataIdx == toVisualDataIdx) {
+        return false;
+    }
+    leftView_->horizontalHeader()->moveSection(fromVisualDataIdx + 1, toVisualDataIdx + 1);
+    return true;
+}
+
+void TableGridView::applyStoredColumnLayout()
+{
+    const int colCount = leftModel_ ? leftModel_->columnCount() : 0;
+    if (colCount <= 1) return;
+    syncingMove_ = true;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        const bool hide = persistedHiddenDataCols_.contains(c);
+        leftView_->setColumnHidden(c + 1, hide);
+        rightView_->setColumnHidden(c + 1, hide);
+    }
+    QVector<int> desiredModelOrder;
+    desiredModelOrder.reserve(colCount);
+    desiredModelOrder.append(0);
+    QSet<int> placed;
+    placed.insert(0);
+    for (int dc : std::as_const(userColumnOrder_)) {
+        const int mc = dc + 1;
+        if (mc >= 1 && mc < colCount && !placed.contains(mc)) {
+            desiredModelOrder.append(mc);
+            placed.insert(mc);
+        }
+    }
+    for (int mc = 1; mc < colCount; ++mc) {
+        if (!placed.contains(mc)) desiredModelOrder.append(mc);
+    }
+    for (QHeaderView* hdr : {leftView_->horizontalHeader(), rightView_->horizontalHeader()}) {
+        for (int targetVis = 0; targetVis < desiredModelOrder.size(); ++targetVis) {
+            const int curVis = hdr->visualIndex(desiredModelOrder.at(targetVis));
+            if (curVis >= 0 && curVis != targetVis) {
+                hdr->moveSection(curVis, targetVis);
+            }
+        }
+    }
+    syncingMove_ = false;
+}
+
+void TableGridView::handleHeaderSectionMoved(bool fromRight, int logicalIndex, int oldVisualIndex, int newVisualIndex)
+{
+    Q_UNUSED(oldVisualIndex);
+    if (syncingMove_) return;
+    QHeaderView* src = fromRight ? rightView_->horizontalHeader() : leftView_->horizontalHeader();
+    QHeaderView* dst = fromRight ? leftView_->horizontalHeader() : rightView_->horizontalHeader();
+    const int colCount = leftModel_ ? leftModel_->columnCount() : 0;
+    if (!src || !dst || colCount <= 1) return;
+
+    syncingMove_ = true;
+    // Pin row-number column (logical 0) at visual index 0.
+    if (logicalIndex == 0 && newVisualIndex != 0) {
+        src->moveSection(newVisualIndex, 0);
+    } else if (newVisualIndex == 0) {
+        src->moveSection(0, 1);
+    }
+    if (const int rowNumVis = src->visualIndex(0); rowNumVis > 0) {
+        src->moveSection(rowNumVis, 0);
+    }
+
+    QVector<int> nextDataOrder;
+    nextDataOrder.reserve(qMax(0, colCount - 1));
+    for (int vis = 0; vis < colCount; ++vis) {
+        const int logical = src->logicalIndex(vis);
+        const int dstVis = dst->visualIndex(logical);
+        if (dstVis >= 0 && dstVis != vis) {
+            dst->moveSection(dstVis, vis);
+        }
+        if (logical >= 1) {
+            nextDataOrder.append(logical - 1);
+        }
+    }
+    bool isNatural = true;
+    for (int i = 0; i < nextDataOrder.size(); ++i) {
+        if (nextDataOrder.at(i) != i) {
+            isNatural = false;
+            break;
+        }
+    }
+    userColumnOrder_ = isNatural ? QVector<int>{} : nextDataOrder;
+    syncingMove_ = false;
+
+    if (freezeKeyColumns_) {
+        refreshFrozenColumns();
+    }
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+void TableGridView::resetColumnLayout()
+{
+    persistedHiddenDataCols_.clear();
+    userColumnOrder_.clear();
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        leftView_->setColumnHidden(c + 1, false);
+        rightView_->setColumnHidden(c + 1, false);
+    }
+    applyStoredColumnLayout();
     applyDefaultColumnWidths();
     refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
 }
 

@@ -69,6 +69,7 @@ enum class ColumnDataType {
 struct ColumnRule {
     ColumnDataType type = ColumnDataType::Auto;
     double numericTolerance = -1.0;
+    double numericRelativeTolerance = -1.0;
     qint64 dateTimeToleranceSeconds = -1;
 };
 
@@ -89,6 +90,7 @@ struct TableCompareOptions {
     QSet<int> ignoredColumns;
     QSet<int> unimportantColumns;
     double numericTolerance;
+    double numericRelativeTolerance;
     qint64 dateTimeToleranceSeconds;
     QString xlsxSheetName;
     QString leftSheetName;

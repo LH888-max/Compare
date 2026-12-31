@@ -300,6 +300,33 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
     auto* sessionContent = new QWidget(this); sessionContent->setObjectName(QStringLiteral("sessionContent"));
     auto* scLay = new QVBoxLayout(sessionContent); scLay->setContentsMargins(0, 0, 0, 0); scLay->setSpacing(0);
+    manualAlignBanner_ = new QFrame(sessionContent);
+    manualAlignBanner_->setObjectName(QStringLiteral("textManualAlignBanner"));
+    manualAlignBanner_->setProperty("role", QStringLiteral("surfaceCard"));
+    manualAlignBanner_->setVisible(false);
+    auto* mabLay = new QHBoxLayout(manualAlignBanner_);
+    mabLay->setContentsMargins(12, 5, 12, 5);
+    mabLay->setSpacing(8);
+    manualAlignBannerLabel_ = new QLabel(manualAlignBanner_);
+    manualAlignBannerLabel_->setObjectName(QStringLiteral("textManualAlignBannerLabel"));
+    mabLay->addWidget(manualAlignBannerLabel_, 1);
+    manualAlignClearBtn_ = new QPushButton(i18n::tr("清空全部对齐"), manualAlignBanner_);
+    manualAlignClearBtn_->setObjectName(QStringLiteral("textManualAlignClearButton"));
+    manualAlignClearBtn_->setProperty("compactAction", true);
+    connect(manualAlignClearBtn_, &QPushButton::clicked, acts_.clearManualAligns, &QAction::trigger);
+    mabLay->addWidget(manualAlignClearBtn_);
+    manualAlignCancelBtn_ = new QPushButton(i18n::tr("取消 (Esc)"), manualAlignBanner_);
+    manualAlignCancelBtn_->setObjectName(QStringLiteral("textManualAlignCancelButton"));
+    manualAlignCancelBtn_->setProperty("compactAction", true);
+    connect(manualAlignCancelBtn_, &QPushButton::clicked, this, [this]() {
+        if (edit_->manualAlignmentPending()) {
+            edit_->cancelPendingManualAlignment();
+            statusLabel_->setText(i18n::tr("已取消手工对齐选择。"));
+            syncAlign();
+        }
+    });
+    mabLay->addWidget(manualAlignCancelBtn_);
+    scLay->addWidget(manualAlignBanner_);
     auto* viewStack = new QStackedWidget(sessionContent); viewStack->setObjectName(QStringLiteral("textViewStack"));
     viewStack->addWidget(contentSplitter);
     auto* treePanel = new StructuredTreePanel(viewStack);
@@ -463,6 +490,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     mcb.rulePresets = openPresets;
     mcb.stepInlineDiff = [this](int d) { stepInlineDifference(d); };
     mcb.toggleBookmark = [this](int n) { QString st; if (edit_->toggleBookmark(n, previewDocumentsLoaded_, &st)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } statusLabel_->setText(st); };
+    mcb.toggleQuickBookmark = [this]() { toggleQuickBookmarkAtLine(0); };
     mcb.goToBookmark = [this](int n) { goToBookmark(n); };
     mcb.clearBookmarks = [this]() { clearTextBookmarks(true); };
     mcb.stepBookmark = [this](int d) { stepBookmark(d); };
@@ -527,8 +555,19 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(acts_.undoManualAlign, &QAction::triggered, this, [this]() { QString st; if (edit_->undoManualAlignment(&st)) { buildAlignPreview(); statusLabel_->setText(st); } });
     connect(acts_.redoManualAlign, &QAction::triggered, this, [this]() { QString st; if (edit_->redoManualAlignment(&st)) { buildAlignPreview(); statusLabel_->setText(st); } });
     connect(acts_.clearManualAligns, &QAction::triggered, this, [this]() { QString st; if (edit_->clearManualAlignments(&st)) { buildAlignPreview(); statusLabel_->setText(st); } else syncAlign(); });
-    leftPreview_->setAlignHandler([this](quint64 l) { bool ap = false; QString st; const bool h = edit_->completeManualAlignment(true, l, &ap, &st); if (h) { statusLabel_->setText(st); if (ap) buildAlignPreview(); } return h; });
-    rightPreview_->setAlignHandler([this](quint64 l) { bool ap = false; QString st; const bool h = edit_->completeManualAlignment(false, l, &ap, &st); if (h) { statusLabel_->setText(st); if (ap) buildAlignPreview(); } return h; });
+    leftPreview_->setAlignHandler([this](quint64 l) { bool ap = false; QString st; const bool h = edit_->completeManualAlignment(true, l, &ap, &st); if (h) { statusLabel_->setText(st); if (ap) buildAlignPreview(); else syncAlign(); } return h; });
+    rightPreview_->setAlignHandler([this](quint64 l) { bool ap = false; QString st; const bool h = edit_->completeManualAlignment(false, l, &ap, &st); if (h) { statusLabel_->setText(st); if (ap) buildAlignPreview(); else syncAlign(); } return h; });
+    auto cancelPendingAlignEsc = [this]() -> bool {
+        if (!edit_ || !edit_->manualAlignmentPending()) return false;
+        edit_->cancelPendingManualAlignment();
+        statusLabel_->setText(i18n::tr("已取消手工对齐选择。"));
+        syncAlign();
+        return true;
+    };
+    leftPreview_->setEscapeHandler(cancelPendingAlignEsc);
+    rightPreview_->setEscapeHandler(cancelPendingAlignEsc);
+    leftPreview_->setBookmarkToggleHandler([this](quint64 line) { toggleQuickBookmarkAtLine(line); });
+    rightPreview_->setBookmarkToggleHandler([this](quint64 line) { toggleQuickBookmarkAtLine(line); });
     leftPreview_->setCopyHandler([this](int r) { if (r >= 0 && r < differences_.size()) showDifferencePreview(r); applyCurrentSectionCopy(true); });
     rightPreview_->setCopyHandler([this](int r) { if (r >= 0 && r < differences_.size()) showDifferencePreview(r); applyCurrentSectionCopy(false); });
     connect(acts_.prevDiff, &QAction::triggered, this, [this]() {

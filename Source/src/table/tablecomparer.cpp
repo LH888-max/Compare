@@ -59,6 +59,10 @@ TableCompareResult compareTables(const QString& pathA,
         || options.keyColumns.size() > 4096
         || options.numericTolerance < 0.0
         || options.numericTolerance > 1.0e100
+        || !std::isfinite(options.numericTolerance)
+        || options.numericRelativeTolerance < 0.0
+        || options.numericRelativeTolerance > 1.0e6
+        || !std::isfinite(options.numericRelativeTolerance)
         || options.dateTimeToleranceSeconds < 0
         || options.dateTimeToleranceSeconds > 315360000ll
         || options.sortMemoryBytes < 1024ll * 1024ll
@@ -157,6 +161,7 @@ TableCompareResult compareTables(const QString& pathA,
             TableCompareOptions differenceOptions = options;
             if (kind == HeaderDifferent) {
                 differenceOptions.numericTolerance = 0.0;
+                differenceOptions.numericRelativeTolerance = 0.0;
                 differenceOptions.dateTimeToleranceSeconds = 0;
             }
             diffCols = changedColumns(left->fields, right->fields, differenceOptions);
@@ -314,6 +319,7 @@ TableCompareResult compareTables(const QString& pathA,
         }
         TableCompareOptions headerOptions = options;
         headerOptions.numericTolerance = 0.0;
+        headerOptions.numericRelativeTolerance = 0.0;
         headerOptions.dateTimeToleranceSeconds = 0;
         if (!fieldsEqual(normalizedA, comparableB, headerOptions)) {
             TableRecord headerA;

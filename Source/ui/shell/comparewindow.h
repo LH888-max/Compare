@@ -49,6 +49,7 @@ public:
 
     QVariantList savedSessionEntries(bool allowDiskRead = true) const;
     QVariantList savedEntries() const;
+    QStringList allSessionFolders() const;
     void runPostFirstFrameInit();
     bool isDarkTheme() const;
     QString themeMode() const;
@@ -72,6 +73,13 @@ public:
     void renameHomeSession(int index, const QString& title);
     void promptHomeSessionFolder(int index);
     void setHomeSessionFolder(int index, const QString& folder);
+    void setHomeSessionInheritRules(int index, bool inherit);
+    void promptCreateHomeSessionFolder(const QString& parentPath = QString());
+    bool createHomeSessionFolder(const QString& folderPath, QString* error = nullptr);
+    void promptRenameHomeSessionFolder(const QString& folderPath);
+    bool moveHomeSessionFolder(const QString& sourceFolderPath, const QString& targetParentPath);
+    void promptDeleteHomeSessionFolder(const QString& folderPath);
+    void editHomeSessionFolderRules(const QString& folderPath);
     void togglePinHomeSession(int index);
     int openHomeSessionFolder(const QString& folderPath);
     void removeHomeSession(int index);

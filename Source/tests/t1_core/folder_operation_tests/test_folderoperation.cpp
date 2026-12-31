@@ -577,6 +577,42 @@ int main(int argc, char* argv[])
         failures += !require(skipAllRes.ok && skipAllRes.skippedCount == 2 && skipAllPrompts == 1
                                  && readFile(ftRight + QStringLiteral("/good1.txt")) == QByteArray("G1"),
                              "ErrorResolution::SkipAll must prompt once, skip both failures, and commit good1.txt");
+
+        // v9.2.0 Batch 3: Dual progress (current file bytes) + failedOrSkippedOperations + buildRetryPlan
+        failures += !require(skipAllRes.failedOrSkippedOperations.size() == 2
+                                 && skipAllRes.failedOrSkippedOperations.at(0).relativePath == QStringLiteral("bad1.txt")
+                                 && skipAllRes.failedOrSkippedOperations.at(1).relativePath == QStringLiteral("bad2.txt"),
+                             "executePlan should record all skipped/failed operations for one-click retry");
+
+        failures += !require(writeFile(b1, QByteArray(16, 'X'))
+                                 && writeFile(b2, QByteArray(24, 'Y')),
+                             "restore missing source files for retry plan");
+        folderoperation::Plan retryFromIssues = folderoperation::buildRetryPlan(
+            skipAllPlan, skipAllRes.failedOrSkippedOperations);
+        failures += !require(folderoperation::preparePlan(&retryFromIssues, &prepErr),
+                             "buildRetryPlan should prepare cleanly once files are restored");
+        bool sawPartialCurrentFile = false;
+        quint64 maxCurrentFileTotal = 0;
+        const folderoperation::Result retriedRes = folderoperation::executePlan(
+            &retryFromIssues, directory.filePath(QStringLiteral("ft-retry-issues.json")), 4,
+            {}, {},
+            [&](const folderoperation::Progress& p) {
+                if (p.currentFileBytesTotal > maxCurrentFileTotal) {
+                    maxCurrentFileTotal = p.currentFileBytesTotal;
+                }
+                if (p.currentFileBytesTotal > 4
+                    && p.currentFileBytesCompleted > 0
+                    && p.currentFileBytesCompleted < p.currentFileBytesTotal) {
+                    sawPartialCurrentFile = true;
+                }
+            });
+        failures += !require(retriedRes.ok
+                                 && retriedRes.failedOrSkippedOperations.isEmpty()
+                                 && sawPartialCurrentFile
+                                 && maxCurrentFileTotal == 24
+                                 && readFile(ftRight + QStringLiteral("/bad1.txt")) == QByteArray(16, 'X')
+                                 && readFile(ftRight + QStringLiteral("/bad2.txt")) == QByteArray(24, 'Y'),
+                             "buildRetryPlan should stream current-file progress and commit all retried files");
     }
 
     if (failures == 0) {

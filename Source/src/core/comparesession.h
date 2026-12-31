@@ -3,6 +3,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 namespace bincompare {
 
@@ -12,6 +13,8 @@ struct WorkflowSession {
     QString title;
     QJsonObject state;
     bool locked = false;
+    bool inheritFolderRules = true;
+    QStringList overriddenRuleKeys;
 };
 
 bool saveWorkflowSession(const QString& path,

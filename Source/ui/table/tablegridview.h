@@ -49,6 +49,13 @@ public:
     QString headerFor(int logicalCol, bool rightSide) const;
     bool isColumnHidden(int dataCol) const;
     void setColumnHidden(int dataCol, bool hidden);
+    QVector<int> hiddenDataColumns() const;
+    void setHiddenDataColumns(const QSet<int>& hiddenDataCols);
+    void showAllColumns();
+    void showOnlyDiffColumns();
+    QVector<int> dataColumnOrder() const;
+    void setDataColumnOrder(const QVector<int>& dataOrder);
+    bool moveDataColumn(int fromVisualDataIdx, int toVisualDataIdx);
     void resetColumnLayout();
     void setKeyColumns(const QSet<int>& keyDataCols);
     void setFreezeKeyColumns(bool enabled);
@@ -92,11 +99,14 @@ signals:
     void toggleUnimportantColumnRequested(int dataCol, bool unimportant);
     void currentRowChanged(int visualRow);
     void headerMenuRequested(const QPoint& globalPos, bool rightSide, int dataColumn);
+    void columnLayoutChanged();
 
 private:
     void configurePane(QTableView* view, TableGridModel* model, bool rightSide);
     void configureFrozenPane(QTableView* mainView, QTableView* frozenView,
                              TableGridModel* model, bool rightSide);
+    void handleHeaderSectionMoved(bool fromRight, int logicalIndex, int oldVisualIndex, int newVisualIndex);
+    void applyStoredColumnLayout();
     void refreshFrozenColumns();
     void updateFrozenGeometry();
     QList<int> effectiveFrozenModelColumns() const;
@@ -132,10 +142,13 @@ private:
     QTableView* leftFrozenView_ = nullptr;
     QTableView* rightFrozenView_ = nullptr;
     QSet<int> keyDataColumns_;
+    QSet<int> persistedHiddenDataCols_;
+    QVector<int> userColumnOrder_;
     bool freezeKeyColumns_ = false;
     bool syncingScroll_ = false;
     bool syncingSelection_ = false;
     bool syncingResize_ = false;
+    bool syncingMove_ = false;
     bool syncingSplitter_ = false;
     bool userDraggedSplitter_ = false;
 };

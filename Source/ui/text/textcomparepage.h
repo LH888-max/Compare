@@ -15,6 +15,8 @@
 #include <QVector>
 #include <memory>
 
+class QFrame;
+
 class TextComparePage : public QWidget, public IWorkflowPage, public IClipboardWorkflowPage {
     Q_OBJECT
 
@@ -77,6 +79,7 @@ public:
     void previewSingleSide(bool rightSide, const QString& path);
     QVector<QPair<int, quint64>> textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64>>& bookmarks);
+    Q_INVOKABLE bool toggleQuickBookmarkAtLine(quint64 line1Based = 0);
     void stepBookmark(int delta);
     int manualAlignmentCount() const;
     QVector<TextManualAlignment> manualAlignments() const;
@@ -212,6 +215,10 @@ private:
     TextCompareMenuActions acts_;
     TextCompareMenuBar* menuBar_ = nullptr;
     TextFindBar* findBar_ = nullptr;
+    QFrame* manualAlignBanner_ = nullptr;
+    QLabel* manualAlignBannerLabel_ = nullptr;
+    QPushButton* manualAlignCancelBtn_ = nullptr;
+    QPushButton* manualAlignClearBtn_ = nullptr;
     QProgressBar* progressBar_ = nullptr;
     QLabel *statusIconLabel_ = nullptr, *statusLabel_ = nullptr, *comparisonStateLabel_ = nullptr,
            *editModeLabel_ = nullptr, *encodingLabel_ = nullptr, *loadTimeLabel_ = nullptr,

@@ -516,6 +516,7 @@ void TextComparePage::populateEditorContextMenu(TextPreviewEdit* editor, QMenu* 
         [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
         validSel ? sel : QString(),
         validSel ? std::function<void()>([this, sel]() { addUnimportantLiteralRule(sel, true); }) : std::function<void()>{},
-        hasAnySelection ? std::function<void()>([this]() { triggerCompareSelection(); }) : std::function<void()>{});
+        hasAnySelection ? std::function<void()>([this]() { triggerCompareSelection(); }) : std::function<void()>{},
+        acts_.toggleLineBookmark, acts_.nextBookmark, acts_.prevBookmark);
 }
 

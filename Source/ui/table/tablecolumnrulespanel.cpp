@@ -33,7 +33,8 @@ enum ColIdx {
     ColUnimportant = 2,
     ColIgnored = 3,
     ColType = 4,
-    ColTolerance = 5
+    ColTolerance = 5,
+    ColRelTolerance = 6
 };
 
 QString kindDisplayName(int kind)
@@ -162,14 +163,15 @@ TableColumnRulesPanel::TableColumnRulesPanel(const BackingControls& backing, QWi
     colLay->setContentsMargins(0, 0, 0, 0);
     colLay->setSpacing(6);
 
-    columnsModel_ = new QStandardItemModel(0, 6, this);
+    columnsModel_ = new QStandardItemModel(0, 7, this);
     columnsModel_->setHorizontalHeaderLabels({
         i18n::tr("列"),
         i18n::tr("关键列"),
         i18n::tr("不重要"),
         i18n::tr("忽略"),
         i18n::tr("类型"),
-        i18n::tr("单列容差")
+        i18n::tr("绝对容差"),
+        i18n::tr("相对容差")
     });
     columnsTable_ = new QTableView(colBox);
     columnsTable_->setObjectName(QStringLiteral("tableColumnRulesTable"));
@@ -179,12 +181,14 @@ TableColumnRulesPanel::TableColumnRulesPanel(const BackingControls& backing, QWi
     columnsTable_->horizontalHeader()->setSectionResizeMode(ColName, QHeaderView::Stretch);
     for (int col : {ColKey, ColUnimportant, ColIgnored}) {
         columnsTable_->horizontalHeader()->setSectionResizeMode(col, QHeaderView::Fixed);
-        columnsTable_->setColumnWidth(col, 58);
+        columnsTable_->setColumnWidth(col, 54);
     }
     columnsTable_->horizontalHeader()->setSectionResizeMode(ColType, QHeaderView::Fixed);
-    columnsTable_->setColumnWidth(ColType, 86);
+    columnsTable_->setColumnWidth(ColType, 80);
     columnsTable_->horizontalHeader()->setSectionResizeMode(ColTolerance, QHeaderView::Fixed);
-    columnsTable_->setColumnWidth(ColTolerance, 88);
+    columnsTable_->setColumnWidth(ColTolerance, 80);
+    columnsTable_->horizontalHeader()->setSectionResizeMode(ColRelTolerance, QHeaderView::Fixed);
+    columnsTable_->setColumnWidth(ColRelTolerance, 80);
     colLay->addWidget(columnsTable_);
 
     auto* colBtns = new QHBoxLayout;
@@ -339,7 +343,8 @@ int TableColumnRulesPanel::desiredColumnCount() const
     return qBound(4, count, 512);
 }
 
-void TableColumnRulesPanel::appendColumnRow(int colZeroBased, bool key, bool unimp, bool ignored, int kind, const QString& tol)
+void TableColumnRulesPanel::appendColumnRow(int colZeroBased, bool key, bool unimp, bool ignored, int kind,
+                                            const QString& tol, const QString& relTol)
 {
     auto* nameItem = new QStandardItem(columnDisplayLabel(colZeroBased));
     nameItem->setEditable(false);
@@ -360,7 +365,10 @@ void TableColumnRulesPanel::appendColumnRow(int colZeroBased, bool key, bool uni
     auto* tolItem = new QStandardItem(tol);
     tolItem->setEditable(true);
 
-    columnsModel_->appendRow({nameItem, makeCheck(key), makeCheck(unimp), makeCheck(ignored), typeItem, tolItem});
+    auto* relTolItem = new QStandardItem(relTol);
+    relTolItem->setEditable(true);
+
+    columnsModel_->appendRow({nameItem, makeCheck(key), makeCheck(unimp), makeCheck(ignored), typeItem, tolItem, relTolItem});
 }
 
 void TableColumnRulesPanel::loadColumnsFromBacking()
@@ -384,8 +392,9 @@ void TableColumnRulesPanel::loadColumnsFromBacking()
     for (int c = 0; c < count; ++c) {
         int kind = TableSheetCoordinator::AutoKind;
         const QString tol = TableSheetCoordinator::ruleToleranceText(rulesRaw, c, &kind);
+        const QString relTol = TableSheetCoordinator::ruleRelativeToleranceText(rulesRaw, c);
         appendColumnRow(c, keys.contains(c), unimp.contains(c) && !keys.contains(c) && !ignored.contains(c),
-                        ignored.contains(c) && !keys.contains(c), kind, tol);
+                        ignored.contains(c) && !keys.contains(c), kind, tol, relTol);
     }
     syncingCols_ = false;
 }
@@ -405,7 +414,7 @@ void TableColumnRulesPanel::onColumnItemChanged(QStandardItem* item)
     } else if (col == ColIgnored && item->checkState() == Qt::Checked) {
         columnsModel_->item(row, ColKey)->setCheckState(Qt::Unchecked);
         columnsModel_->item(row, ColUnimportant)->setCheckState(Qt::Unchecked);
-    } else if (col == ColTolerance) {
+    } else if (col == ColTolerance || col == ColRelTolerance) {
         const QString tol = item->text().trimmed();
         auto* typeItem = columnsModel_->item(row, ColType);
         if (!tol.isEmpty() && typeItem && typeItem->data(Qt::UserRole).toInt() == TableSheetCoordinator::AutoKind) {
@@ -416,6 +425,9 @@ void TableColumnRulesPanel::onColumnItemChanged(QStandardItem* item)
         const int kind = item->data(Qt::UserRole).toInt();
         if (kind == TableSheetCoordinator::AutoKind || kind == TableSheetCoordinator::TextKind) {
             columnsModel_->item(row, ColTolerance)->setText(QString());
+            columnsModel_->item(row, ColRelTolerance)->setText(QString());
+        } else if (kind == TableSheetCoordinator::DateKind) {
+            columnsModel_->item(row, ColRelTolerance)->setText(QString());
         }
     }
     syncingCols_ = false;
@@ -435,10 +447,16 @@ void TableColumnRulesPanel::flushColumnsToBacking()
 
         const int kind = columnsModel_->item(r, ColType)->data(Qt::UserRole).toInt();
         const QString tol = columnsModel_->item(r, ColTolerance)->text().trimmed();
+        const QString relTol = columnsModel_->item(r, ColRelTolerance)->text().trimmed();
         const QString tokenKind = kindCanonicalToken(kind);
         if (!tokenKind.isEmpty()) {
             QString token = QStringLiteral("%1:%2").arg(colIdx + 1).arg(tokenKind);
-            if (!tol.isEmpty() && (kind == TableSheetCoordinator::NumberKind || kind == TableSheetCoordinator::DateKind)) {
+            if (kind == TableSheetCoordinator::NumberKind) {
+                if (!tol.isEmpty() || !relTol.isEmpty()) {
+                    token += QLatin1Char(':') + (tol.isEmpty() ? QStringLiteral("0") : tol);
+                    if (!relTol.isEmpty()) token += QLatin1Char(':') + relTol;
+                }
+            } else if (kind == TableSheetCoordinator::DateKind && !tol.isEmpty()) {
                 token += QLatin1Char(':') + tol;
             }
             ruleTokens.append(token);

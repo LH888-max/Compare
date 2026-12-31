@@ -1,6 +1,8 @@
 #ifndef BFC_FOLDERCOMPAREPAGE_UI_H
 #define BFC_FOLDERCOMPAREPAGE_UI_H
 
+class FolderActionExecutor;
+class FolderBatchProgressDrawer;
 class FolderBreadcrumbBar;
 class FolderFilterBar;
 class FolderFindInFilesPanel;
@@ -84,6 +86,7 @@ struct FolderComparePageUi {
     QPushButton* refreshButton = nullptr;
     QProgressBar* progressBar = nullptr;
     QLabel* statusLabel = nullptr;
+    FolderBatchProgressDrawer* batchDrawer = nullptr;
     QToolButton* logToggleButton = nullptr;
     QPlainTextEdit* logView = nullptr;
     QToolButton* advancedButton = nullptr;

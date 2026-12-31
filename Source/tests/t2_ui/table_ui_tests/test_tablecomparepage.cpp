@@ -1,4 +1,5 @@
 #include "tablecomparepage.h"
+#include "tablegridview.h"
 #include "atomicdocumentwriter.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
@@ -1331,6 +1332,69 @@ int main(int argc, char* argv[])
                 failures += !require(fr.open(QIODevice::ReadOnly)
                                          && QString::fromUtf8(fr.readAll()) == QByteArray("ID,Val\n1,SafeR\n"),
                                      "Stale undo after file switch must leave new file untouched on disk");
+            }
+
+            // v9.2.0 Batch 3: Column visibility, synchronized drag-reorder, relative float tolerance & session persistence
+            const QString tolL = directory.filePath(QStringLiteral("b3_tol_l.csv"));
+            const QString tolR = directory.filePath(QStringLiteral("b3_tol_r.csv"));
+            {
+                QFile fl(tolL); QFile fr(tolR);
+                fl.open(QIODevice::WriteOnly);
+                fl.write("ID,SameCol,FloatCol,NoteCol\n1,X,1.0000001,Alpha\n2,Y,1000000.0,Beta\n");
+                fr.open(QIODevice::WriteOnly);
+                fr.write("ID,SameCol,FloatCol,NoteCol\n1,X,1.0000002,Alpha\n2,Y,1000000.5,BetaDiff\n");
+            }
+            TableComparePage b3Page(tolL, tolR);
+            b3Page.resize(1100, 700);
+            b3Page.show();
+            b3Page.recompare();
+            waitIdle(b3Page);
+            auto* b3Grid = b3Page.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+            auto* relSpin = b3Page.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericRelativeTolerance"));
+            failures += !require(b3Grid && relSpin,
+                                 "TableComparePage must expose TableGridView and tableNumericRelativeTolerance spinbox");
+            if (b3Grid && relSpin) {
+                // Synchronized drag-reorder: move data col 3 (NoteCol) before col 1 (SameCol)
+                failures += !require(b3Grid->moveDataColumn(3, 1),
+                                     "moveDataColumn should reorder data columns across both panes");
+                QApplication::processEvents();
+                failures += !require(b3Grid->leftView()->horizontalHeader()->logicalIndex(0) == 0
+                                         && b3Grid->rightView()->horizontalHeader()->logicalIndex(0) == 0
+                                         && b3Grid->leftView()->horizontalHeader()->logicalIndex(2) == 4
+                                         && b3Grid->rightView()->horizontalHeader()->logicalIndex(2) == 4,
+                                     "drag-reordering column must sync left/right headers while keeping row# pinned at visual 0");
+
+                // Column visibility: showOnlyDiffColumns hides identical SameCol (col 1) while keeping diff cols
+                b3Grid->showOnlyDiffColumns();
+                QApplication::processEvents();
+                failures += !require(b3Grid->isColumnHidden(1) && !b3Grid->isColumnHidden(2) && !b3Grid->isColumnHidden(3),
+                                     "showOnlyDiffColumns should hide identical columns and keep changed columns visible");
+
+                // Relative float tolerance 1e-6 absorbs FloatCol jitter on both rows (row 1 becomes equal!)
+                relSpin->setValue(1e-6);
+                b3Page.recompare();
+                waitIdle(b3Page);
+                failures += !require(b3Grid->differenceRows().size() == 1,
+                                     "tableNumericRelativeTolerance=1e-6 should eliminate row 1 float jitter diff while keeping row 2 NoteCol diff");
+
+                // Session state round-trip of hidden columns, visual column order & relative tolerance
+                const QJsonObject savedB3 = b3Page.sessionState();
+                TableComparePage restoredB3{QString(), QString()};
+                QString b3Err;
+                failures += !require(restoredB3.restoreState(savedB3, &b3Err),
+                                     "TableComparePage should restore hidden columns, column order, and relative float tolerance");
+                auto* restoredSpin = restoredB3.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericRelativeTolerance"));
+                auto* restoredGrid = restoredB3.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+                failures += !require(restoredSpin && qAbs(restoredSpin->value() - 1e-6) < 1e-12
+                                         && restoredGrid && restoredGrid->isColumnHidden(1)
+                                         && restoredGrid->dataColumnOrder() == b3Grid->dataColumnOrder(),
+                                     "restored TableComparePage should preserve relative float tolerance, hidden cols, and visual col order");
+
+                // Reset column layout restores visibility & natural visual order
+                b3Page.resetColumnLayout();
+                QApplication::processEvents();
+                failures += !require(!b3Grid->isColumnHidden(1) && b3Grid->dataColumnOrder().isEmpty(),
+                                     "resetColumnLayout must unhide all columns and restore natural column order");
             }
         }
     }

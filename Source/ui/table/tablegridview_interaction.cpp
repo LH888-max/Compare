@@ -236,18 +236,35 @@ void TableGridView::refreshFrozenColumns()
     const int colCount = leftModel_->columnCount();
     const QList<int> frozenCols = effectiveFrozenModelColumns();
 
-    const auto restoreOrder = [colCount](QHeaderView* hdr) {
-        for (int logical = 0; logical < colCount; ++logical) {
-            const int vis = hdr->visualIndex(logical);
-            if (vis >= 0 && vis != logical) {
-                hdr->moveSection(vis, logical);
+    const auto restoreOrder = [this, colCount](QHeaderView* hdr) {
+        QVector<int> baseOrder;
+        baseOrder.reserve(colCount);
+        baseOrder.append(0);
+        QSet<int> placed;
+        placed.insert(0);
+        for (int dc : std::as_const(userColumnOrder_)) {
+            const int mc = dc + 1;
+            if (mc >= 1 && mc < colCount && !placed.contains(mc)) {
+                baseOrder.append(mc);
+                placed.insert(mc);
+            }
+        }
+        for (int mc = 1; mc < colCount; ++mc) {
+            if (!placed.contains(mc)) baseOrder.append(mc);
+        }
+        for (int targetVis = 0; targetVis < baseOrder.size(); ++targetVis) {
+            const int vis = hdr->visualIndex(baseOrder.at(targetVis));
+            if (vis >= 0 && vis != targetVis) {
+                hdr->moveSection(vis, targetVis);
             }
         }
     };
 
+    syncingMove_ = true;
     if (frozenCols.isEmpty()) {
         restoreOrder(leftView_->horizontalHeader());
         restoreOrder(rightView_->horizontalHeader());
+        syncingMove_ = false;
         leftFrozenView_->setVisible(false);
         rightFrozenView_->setVisible(false);
         return;
@@ -269,6 +286,7 @@ void TableGridView::refreshFrozenColumns()
         }
         ++targetVis;
     }
+    syncingMove_ = false;
 
     const QSet<int> frozenSet(frozenCols.cbegin(), frozenCols.cend());
     syncingResize_ = true;

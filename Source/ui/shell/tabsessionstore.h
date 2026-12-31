@@ -112,8 +112,14 @@ public:
     bool renameSavedSession(int index, const QString& title, QString* error);
     bool removeSavedSession(int index, QString* error);
     bool lockSaved(int index, bool locked, QString* error);
+    bool setSavedSessionInheritRules(int index, bool inherit, QString* error);
     void setHomeSessionFolder(int index, const QString& folder);
     void togglePinHomeSession(int index);
+    QStringList allSessionFolders() const;
+    bool createSessionFolder(const QString& folderPath, QString* error);
+    bool renameOrMoveSessionFolder(const QString& oldPath, const QString& newPath, QString* error);
+    bool deleteSessionFolder(const QString& folderPath, bool moveSessionsToParent, QString* error);
+    void notifySessionFolderRulesChanged();
 
     // .bfcsession / .bfcworkspace / @script.txt I/O & validation
     bincompare::CompareWorkspace buildWorkspace(const QRect& windowGeometry, bool maximized);
@@ -146,7 +152,9 @@ private:
         QString leftPath;
         QString rightPath;
         QString type;
+        QString workflowId;
         bool locked = false;
+        bool inheritFolderRules = true;
     };
 
     QVector<OpenSession> sessions_;

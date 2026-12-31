@@ -355,6 +355,8 @@ add_library(bfc_infrastructure STATIC
     core/externaltoolconfig.h
     core/formatregistry.cpp
     core/formatregistry.h
+    core/sessionfoldertree.cpp
+    core/sessionfoldertree.h
     core/settingsstore.cpp
     core/settingsstore.h
     folder/folderreport.cpp

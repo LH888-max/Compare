@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 
+class FolderBatchProgressDrawer;
 class FolderTreeController;
 class PairedResultView;
 class QLabel;
@@ -36,6 +37,7 @@ struct FolderActionContext {
     QProgressBar* progressBar = nullptr;
     QLabel* statusLabel = nullptr;
     QPlainTextEdit* logView = nullptr;
+    FolderBatchProgressDrawer* batchDrawer = nullptr;
     QPushButton* pauseButton = nullptr;
     QPushButton* retryButton = nullptr;
     QPushButton* resumeButton = nullptr;
@@ -89,6 +91,7 @@ public:
     void togglePause();
     void resumeOperations();
     void retryOperations();
+    void retryFromDrawer(const folderoperation::Plan& retryPlan);
     void discardOperationRecovery();
     void updateRecoveryButtons();
     void setErrorResolver(folderoperation::ErrorCallback resolver);
@@ -112,12 +115,7 @@ private:
     void promptOperationError(const std::shared_ptr<OperationErrorGate>& gate,
                               const folderoperation::Operation& op,
                               const QString& error);
-    void updateOperationProgress(quint64 operationsTotal,
-                                 quint64 operationsCompleted,
-                                 quint64 bytesTotal,
-                                 quint64 bytesCompleted,
-                                 const QString& currentPath,
-                                 const QString& currentAction);
+    void updateOperationProgress(const folderoperation::Progress& progress);
     void operationsCompleted(int skippedCount);
     void operationsCanceled();
     void operationsFailed(const QString& error);

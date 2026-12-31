@@ -6,8 +6,10 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 
 namespace {
 
@@ -42,6 +44,23 @@ bool saveWorkflowSession(const QString& path,
     root.insert(QStringLiteral("title"), session.title);
     root.insert(QStringLiteral("state"), session.state);
     root.insert(QStringLiteral("locked"), session.locked);
+    if (!session.inheritFolderRules) {
+        root.insert(QStringLiteral("inheritFolderRules"), false);
+    }
+    if (!session.overriddenRuleKeys.isEmpty()) {
+        QJsonArray arr;
+        QSet<QString> seen;
+        for (const QString& key : session.overriddenRuleKeys) {
+            const QString trimmed = key.trimmed();
+            if (!trimmed.isEmpty() && !seen.contains(trimmed)) {
+                seen.insert(trimmed);
+                arr.append(trimmed);
+            }
+        }
+        if (!arr.isEmpty()) {
+            root.insert(QStringLiteral("overriddenRuleKeys"), arr);
+        }
+    }
 
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     return atomicwriter::writeBytes(path, data, error);
@@ -113,6 +132,39 @@ bool loadWorkflowSession(const QString& path,
     loaded.title = root.value(QStringLiteral("title")).toString();
     loaded.state = root.value(QStringLiteral("state")).toObject();
     loaded.locked = root.value(QStringLiteral("locked")).toBool();
+    if (root.contains(QStringLiteral("inheritFolderRules"))) {
+        const QJsonValue v = root.value(QStringLiteral("inheritFolderRules"));
+        if (!v.isBool()) {
+            if (error) {
+                *error = i18n::tr("工作流会话规则继承标记无效。");
+            }
+            return false;
+        }
+        loaded.inheritFolderRules = v.toBool(true);
+    }
+    if (root.contains(QStringLiteral("overriddenRuleKeys"))) {
+        const QJsonValue v = root.value(QStringLiteral("overriddenRuleKeys"));
+        if (!v.isArray()) {
+            if (error) {
+                *error = i18n::tr("工作流会话覆盖规则键列表无效。");
+            }
+            return false;
+        }
+        QSet<QString> seen;
+        for (const QJsonValue& item : v.toArray()) {
+            if (!item.isString()) {
+                if (error) {
+                    *error = i18n::tr("工作流会话覆盖规则键格式无效。");
+                }
+                return false;
+            }
+            const QString key = item.toString().trimmed();
+            if (!key.isEmpty() && !seen.contains(key)) {
+                seen.insert(key);
+                loaded.overriddenRuleKeys.append(key);
+            }
+        }
+    }
 
     WorkspaceEntry entry;
     entry.sessionId = loaded.sessionId;

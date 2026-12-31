@@ -24,7 +24,10 @@ struct TableSessionState {
     QString columnRules;
     bool hasColumnRules = false;
     double numericTolerance = 0.0;
+    double numericRelativeTolerance = 0.0;
     int dateTimeTolerance = 0;
+    QString hiddenColumnsZeroBased;
+    QString columnOrderZeroBased;
     bool externalSort = false;
     bool alignUnsortedRows = false;
     int sortMemoryMb = 64;

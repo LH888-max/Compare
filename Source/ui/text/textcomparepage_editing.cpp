@@ -535,6 +535,19 @@ void TextComparePage::stepInlineDifference(int delta)
     visual_->focusCurrentInlineSegment(currentDifference_, differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, edit_->inlineEditing(), isComparisonRunning(), taskRunner_->largeWindowTargetBlockA(), taskRunner_->largeWindowTargetBlockB());
 }
 void TextComparePage::setTextBookmarks(const QVector<QPair<int, quint64>>& bms) { if (edit_->setTextBookmarks(bms)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } }
+bool TextComparePage::toggleQuickBookmarkAtLine(quint64 line1Based)
+{
+    if (isComparisonRunning()) return false;
+    QString st;
+    const bool ok = edit_->toggleQuickBookmark(previewDocumentsLoaded_, &st, line1Based);
+    if (ok) {
+        syncBookmarks();
+        emit textBookmarksChanged();
+        emit sessionStateChanged();
+    }
+    if (!st.isEmpty()) statusLabel_->setText(st);
+    return ok;
+}
 void TextComparePage::stepBookmark(int delta) { const int n = edit_->stepBookmarkNumber(delta, previewDocumentsLoaded_); if (n >= 0 && !isComparisonRunning()) goToBookmark(n); else statusLabel_->setText(i18n::tr("当前没有已设置的文本书签。")); }
 void TextComparePage::goToBookmark(int number)
 {
@@ -551,6 +564,7 @@ void TextComparePage::clearTextBookmarks(bool showStatus) { if (edit_->clearBook
 void TextComparePage::syncBookmarks()
 {
     const bool idle = !isComparisonRunning(), canT = idle && edit_->currentBookmarkLine(previewDocumentsLoaded_) != 0;
+    if (acts_.toggleLineBookmark) acts_.toggleLineBookmark->setEnabled(canT);
     for (QAction* a : std::as_const(acts_.toggleBookmarks)) a->setEnabled(canT);
     for (int i = 0; i < acts_.goToBookmarks.size(); ++i) acts_.goToBookmarks.at(i)->setEnabled(idle && edit_->bookmarkMap().contains(i));
     const bool any = idle && !edit_->bookmarkMap().isEmpty();
@@ -563,6 +577,33 @@ void TextComparePage::syncAlign()
         && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
     acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av); acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment()); acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
     setProperty("textManualAlignmentCount", edit_->manualAlignmentCount()); setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
+    const bool pending = av && edit_->manualAlignmentPending();
+    if (pending) {
+        const auto range = edit_->pendingManualAlignmentRange();
+        const bool srcLeft = edit_->pendingManualAlignmentIsLeft();
+        leftPreview_->setPendingAlignSourceRange(srcLeft ? range.first : 0, srcLeft ? range.second : 0);
+        rightPreview_->setPendingAlignSourceRange(srcLeft ? 0 : range.first, srcLeft ? 0 : range.second);
+        leftPreview_->setPendingAlignTargetMode(!srcLeft);
+        rightPreview_->setPendingAlignTargetMode(srcLeft);
+        if (manualAlignBanner_ && manualAlignBannerLabel_) {
+            const QString rangeText = (range.first == range.second)
+                ? i18n::tr("第 %1 行").arg(range.first)
+                : i18n::tr("第 %1–%2 行").arg(range.first).arg(range.second);
+            manualAlignBannerLabel_->setText(
+                i18n::tr("手工对齐模式 (F6)：已锚定%1 %2 — 请单击%3目标行完成对齐（按 Esc 取消）")
+                    .arg(srcLeft ? i18n::tr("左侧") : i18n::tr("右侧"),
+                         rangeText,
+                         srcLeft ? i18n::tr("右侧") : i18n::tr("左侧")));
+            if (manualAlignClearBtn_) manualAlignClearBtn_->setVisible(edit_->manualAlignmentCount() > 0);
+            manualAlignBanner_->setVisible(true);
+        }
+    } else {
+        leftPreview_->setPendingAlignSourceRange(0, 0);
+        rightPreview_->setPendingAlignSourceRange(0, 0);
+        leftPreview_->setPendingAlignTargetMode(false);
+        rightPreview_->setPendingAlignTargetMode(false);
+        if (manualAlignBanner_) manualAlignBanner_->setVisible(false);
+    }
 }
 void TextComparePage::buildAlignPreview()
 {

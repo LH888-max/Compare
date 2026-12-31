@@ -615,6 +615,9 @@ void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,
     alignDetails->setObjectName(QStringLiteral("textAlignmentDetailsAction")); alignDetails->setText(i18n::tr("字符对齐详情")); alignDetails->setCheckable(true);
     clearBookmarks->setObjectName(QStringLiteral("textClearBookmarksAction")); clearBookmarks->setEnabled(false);
     alignWith->setObjectName(QStringLiteral("textAlignWithAction"));
+    alignWith->setShortcut(QKeySequence(Qt::Key_F6));
+    alignWith->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    if (owner) owner->addAction(alignWith);
     isolateLines->setObjectName(QStringLiteral("textIsolateLinesAction"));
     undoAlign->setObjectName(QStringLiteral("textUndoManualAlignmentAction"));
     redoAlign->setObjectName(QStringLiteral("textRedoManualAlignmentAction"));

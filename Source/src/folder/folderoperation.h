@@ -72,6 +72,10 @@ struct Progress {
     quint64 operationsCompleted;
     quint64 bytesTotal;
     quint64 bytesCompleted;
+    quint64 currentFileBytesTotal;
+    quint64 currentFileBytesCompleted;
+    int skippedCount;
+    int failedCount;
     QString currentPath;
     QString currentAction;
 };
@@ -85,6 +89,7 @@ struct Result {
     int skippedCount;
     QString error;
     Progress progress;
+    QVector<Operation> failedOrSkippedOperations;
 };
 
 typedef std::function<bool()> ContinueCallback;
@@ -98,6 +103,7 @@ QString journalPath(const QString& leftRoot, const QString& rightRoot);
 int pendingOperationCount(const Plan& plan);
 
 bool preparePlan(Plan* plan, QString* error);
+Plan buildRetryPlan(const Plan& original, const QVector<Operation>& retryOps);
 bool savePlan(const QString& path, const Plan& plan, QString* error);
 bool loadPlan(const QString& path, Plan* plan, QString* error);
 bool discardPlan(const QString& path, QString* error);

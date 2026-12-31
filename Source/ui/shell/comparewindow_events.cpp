@@ -69,6 +69,8 @@ QVariantList CompareWindow::savedSessionEntries(bool allowDiskRead) const
     return store_->savedSessionEntries(allowDiskRead);
 }
 QVariantList CompareWindow::savedEntries() const { return store_->savedEntries(); }
+QStringList CompareWindow::allSessionFolders() const { return store_ ? store_->allSessionFolders() : QStringList{}; }
+bool CompareWindow::createHomeSessionFolder(const QString& f, QString* e) { return store_ && store_->createSessionFolder(f, e); }
 bool CompareWindow::isDarkTheme() const { return apptheme::isDark(); }
 QString CompareWindow::themeMode() const { return apptheme::modeKey(apptheme::currentMode()); }
 void CompareWindow::setThemeMode(const QString& mode)

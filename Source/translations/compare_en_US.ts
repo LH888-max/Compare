@@ -28982,5 +28982,93 @@ Local Data Dir: %2</translation>
         <source>；纵翻</source>
         <translation>; Flip V</translation>
     </message>
+    <message>
+        <source>+ 分组</source>
+        <translation>+ Folder</translation>
+    </message>
+    <message>
+        <source>规则</source>
+        <translation>Rules</translation>
+    </message>
+    <message>
+        <source>规则·%1</source>
+        <translation>Rules·%1</translation>
+    </message>
+    <message>
+        <source>继承·%1</source>
+        <translation>Inherited·%1</translation>
+    </message>
+    <message>
+        <source>继承规则</source>
+        <translation>Inherit Rules</translation>
+    </message>
+    <message>
+        <source>独立规则</source>
+        <translation>Standalone Rules</translation>
+    </message>
+    <message>
+        <source>批量文件操作进度</source>
+        <translation>Batch File Operations Progress</translation>
+    </message>
+    <message>
+        <source>总进度</source>
+        <translation>Overall</translation>
+    </message>
+    <message>
+        <source>当前文件</source>
+        <translation>Current File</translation>
+    </message>
+    <message>
+        <source>已跳过 / 失败文件列表</source>
+        <translation>Skipped / Failed Files</translation>
+    </message>
+    <message>
+        <source>重试选中项</source>
+        <translation>Retry Selected</translation>
+    </message>
+    <message>
+        <source>一键重试全部</source>
+        <translation>Retry All</translation>
+    </message>
+    <message>
+        <source>一键重试全部 (%1)</source>
+        <translation>Retry All (%1)</translation>
+    </message>
+    <message>
+        <source>切换当前行书签</source>
+        <translation>Toggle Line Bookmark</translation>
+    </message>
+    <message>
+        <source>清空全部对齐</source>
+        <translation>Clear All Alignments</translation>
+    </message>
+    <message>
+        <source>取消 (Esc)</source>
+        <translation>Cancel (Esc)</translation>
+    </message>
+    <message>
+        <source>绝对数值容差</source>
+        <translation>Absolute Numeric Tolerance</translation>
+    </message>
+    <message>
+        <source>相对浮点容差</source>
+        <translation>Relative Float Tolerance</translation>
+    </message>
+    <message>
+        <source>绝对容差</source>
+        <translation>Abs. Tol.</translation>
+    </message>
+    <message>
+        <source>相对容差</source>
+        <translation>Rel. Tol.</translation>
+    </message>
+    <message>
+        <source>显示全部列</source>
+        <translation>Show All Columns</translation>
+    </message>
+    <message>
+        <source>仅显示存在差异的列</source>
+        <translation>Show Only Different Columns</translation>
+    </message>
 </context>
 </TS>

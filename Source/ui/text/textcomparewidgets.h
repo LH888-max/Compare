@@ -131,7 +131,10 @@ void populateEditorContextMenu(QWidget* owner, QMenu* menu, bool isRight, int bl
                                const std::function<void()>& onGoToLine,
                                const QString& selectedText = QString(),
                                const std::function<void()>& onMarkUnimportant = {},
-                               const std::function<void()>& onCompareSelection = {});
+                               const std::function<void()>& onCompareSelection = {},
+                               QAction* toggleBookmarkAct = nullptr,
+                               QAction* nextBookmarkAct = nullptr,
+                               QAction* prevBookmarkAct = nullptr);
 
 } // namespace textcomparewidgets
 

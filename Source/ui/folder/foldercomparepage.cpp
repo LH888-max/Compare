@@ -4,6 +4,7 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "folderactionexecutor.h"
+#include "folderbatchprogressdrawer.h"
 #include "folderfilterbar.h"
 #include "folderfindinfilespanel.h"
 #include "folderincremental.h"
@@ -280,9 +281,21 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     auto* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
+    ui_->batchDrawer = new FolderBatchProgressDrawer(this);
+    connect(ui_->batchDrawer, &FolderBatchProgressDrawer::pauseRequested, this, [this]() {
+        actions_->togglePause();
+    });
+    connect(ui_->batchDrawer, &FolderBatchProgressDrawer::cancelRequested, this, [this]() {
+        actions_->requestCancel();
+    });
+    connect(ui_->batchDrawer, &FolderBatchProgressDrawer::retryOperationsRequested, this,
+            [this](const folderoperation::Plan& retryPlan) {
+                actions_->retryFromDrawer(retryPlan);
+            });
     sessionContentLayout->addWidget(ui_->breadcrumbBar);
     sessionContentLayout->addWidget(ui_->syncPanel);
     sessionContentLayout->addWidget(ui_->mainSplitter, 1);
+    sessionContentLayout->addWidget(ui_->batchDrawer);
     sessionContentLayout->addWidget(ui_->logView);
 
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
@@ -398,6 +411,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ac.statusLabel = ui_->statusLabel;
     ac.logView = ui_->logView;
     ac.pauseButton = ui_->pauseOperationsButton;
+    ac.batchDrawer = ui_->batchDrawer;
     ac.retryButton = ui_->retryOperationsButton;
     ac.resumeButton = ui_->resumeOperationsButton;
     ac.discardButton = ui_->discardRecoveryButton;

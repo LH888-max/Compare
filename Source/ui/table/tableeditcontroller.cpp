@@ -588,10 +588,31 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
                 bool ok = false;
                 const double val = QInputDialog::getDouble(
                     parent, i18n::tr("设置单列数值容差"),
-                    i18n::tr("第 %1 列数值允许误差范围（≥ 0）：").arg(column + 1),
+                    i18n::tr("第 %1 列数值允许绝对误差范围（≥ 0）：").arg(column + 1),
                     okParse ? initVal : (opts.numericToleranceSpin ? opts.numericToleranceSpin->value() : 0.0),
-                    0.0, 1e12, 6, &ok);
+                    0.0, 1e12, 8, &ok);
                 if (ok && cb.setNumericTolerance && cb.setNumericTolerance(column, val) && cb.scheduleCompare) {
+                    cb.scheduleCompare();
+                }
+            });
+            const QString currentRelTol = TableSheetCoordinator::ruleRelativeToleranceText(opts.columnRulesEdit->text(), column);
+            const QString relTolTitle = !currentRelTol.isEmpty()
+                ? i18n::tr("设置本列相对浮点容差 (当前 %1)...").arg(currentRelTol)
+                : i18n::tr("设置本列相对浮点容差...");
+            QAction* relTolAct = menu.addAction(relTolTitle);
+            relTolAct->setObjectName(QStringLiteral("tableHeaderRelTolAction"));
+            QObject::connect(relTolAct, &QAction::triggered, parent, [parent, column, opts, currentRelTol, cb]() {
+                bool okParse = false;
+                const double initVal = !currentRelTol.isEmpty()
+                    ? currentRelTol.toDouble(&okParse)
+                    : (opts.numericRelativeToleranceSpin ? opts.numericRelativeToleranceSpin->value() : 0.0);
+                bool ok = false;
+                const double val = QInputDialog::getDouble(
+                    parent, i18n::tr("设置单列相对浮点容差"),
+                    i18n::tr("第 %1 列相对误差比例（如 0.000001 表示 1e-6，≥ 0）：").arg(column + 1),
+                    okParse ? initVal : (opts.numericRelativeToleranceSpin ? opts.numericRelativeToleranceSpin->value() : 0.0),
+                    0.0, 1e6, 8, &ok);
+                if (ok && cb.setNumericRelativeTolerance && cb.setNumericRelativeTolerance(column, val) && cb.scheduleCompare) {
                     cb.scheduleCompare();
                 }
             });
@@ -624,7 +645,14 @@ void TableEditAndExportController::showColumnsMenu(QWidget* parent,
             });
             menu.addSeparator();
         }
-        menu.addAction(i18n::tr("双栏网格显示列"))->setEnabled(false);
+        menu.addAction(i18n::tr("双栏网格显示列（可拖拽表头重排）"))->setEnabled(false);
+        QAction* showAllColsAct = menu.addAction(i18n::tr("显示全部列"));
+        showAllColsAct->setObjectName(QStringLiteral("tableHeaderShowAllColsAction"));
+        QObject::connect(showAllColsAct, &QAction::triggered, parent, [gridView]() { gridView->showAllColumns(); });
+        QAction* onlyDiffColsAct = menu.addAction(i18n::tr("仅显示存在差异的列"));
+        onlyDiffColsAct->setObjectName(QStringLiteral("tableHeaderOnlyDiffColsAction"));
+        QObject::connect(onlyDiffColsAct, &QAction::triggered, parent, [gridView]() { gridView->showOnlyDiffColumns(); });
+        menu.addSeparator();
         for (int col = 0; col < gridView->dataColumnCount(); ++col) {
             QAction* act = menu.addAction(gridView->headerFor(col, rightPane));
             act->setCheckable(true);
@@ -758,7 +786,9 @@ bool TableEditAndExportController::exportPdfReport(const WriteContext& ctx, cons
 
 QJsonObject TableEditAndExportController::buildSessionState(const TableSheetCoordinator::OptionsControls& c,
                                                             bool gridMode,
-                                                            bool ignoreMinor)
+                                                            bool ignoreMinor,
+                                                            const QVector<int>& hiddenDataCols,
+                                                            const QVector<int>& dataColOrder)
 {
     TableSessionState s;
     s.leftPath = c.leftEdit->text();
@@ -779,7 +809,18 @@ QJsonObject TableEditAndExportController::buildSessionState(const TableSheetCoor
     s.columnMapping = c.columnMappingEdit->text();
     s.columnRules = c.columnRulesEdit->text();
     s.numericTolerance = c.numericToleranceSpin->value();
+    s.numericRelativeTolerance = c.numericRelativeToleranceSpin ? c.numericRelativeToleranceSpin->value() : 0.0;
     s.dateTimeTolerance = c.dateTimeToleranceSpin->value();
+    if (!hiddenDataCols.isEmpty()) {
+        QStringList parts;
+        for (int col : hiddenDataCols) parts.append(QString::number(col));
+        s.hiddenColumnsZeroBased = parts.join(QLatin1Char(','));
+    }
+    if (!dataColOrder.isEmpty()) {
+        QStringList parts;
+        for (int col : dataColOrder) parts.append(QString::number(col));
+        s.columnOrderZeroBased = parts.join(QLatin1Char(','));
+    }
     s.externalSort = c.sortCheck->isChecked();
     s.alignUnsortedRows = c.alignUnsortedCheck ? c.alignUnsortedCheck->isChecked() : false;
     s.gridMode = gridMode;
@@ -801,7 +842,9 @@ void TableEditAndExportController::restoreSessionState(const TableSheetCoordinat
                                                        QWidget* fixedWidthsEdit,
                                                        QWidget* autoDetectWidthsBtn,
                                                        bool* gridModeOut,
-                                                       bool* ignoreMinorOut)
+                                                       bool* ignoreMinorOut,
+                                                       QSet<int>* hiddenDataColsOut,
+                                                       QVector<int>* dataColOrderOut)
 {
     const TableSessionState s = TableSessionState::fromJson(state);
     c.leftEdit->setText(s.leftPath);
@@ -826,7 +869,26 @@ void TableEditAndExportController::restoreSessionState(const TableSheetCoordinat
     if (s.hasColumnMapping) c.columnMappingEdit->setText(s.columnMapping);
     if (s.hasColumnRules) c.columnRulesEdit->setText(s.columnRules);
     c.numericToleranceSpin->setValue(s.numericTolerance);
+    if (c.numericRelativeToleranceSpin) c.numericRelativeToleranceSpin->setValue(s.numericRelativeTolerance);
     c.dateTimeToleranceSpin->setValue(s.dateTimeTolerance);
+    if (hiddenDataColsOut) {
+        hiddenDataColsOut->clear();
+        const QStringList hiddenParts = s.hiddenColumnsZeroBased.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (const QString& part : hiddenParts) {
+            bool ok = false;
+            const int v = part.trimmed().toInt(&ok);
+            if (ok && v >= 0 && v < tablecompare::kMaxGridColumns) hiddenDataColsOut->insert(v);
+        }
+    }
+    if (dataColOrderOut) {
+        dataColOrderOut->clear();
+        const QStringList orderParts = s.columnOrderZeroBased.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        for (const QString& part : orderParts) {
+            bool ok = false;
+            const int v = part.trimmed().toInt(&ok);
+            if (ok && v >= 0 && v < tablecompare::kMaxGridColumns) dataColOrderOut->append(v);
+        }
+    }
     c.sortCheck->setChecked(s.externalSort);
     if (c.alignUnsortedCheck) c.alignUnsortedCheck->setChecked(s.alignUnsortedRows);
     c.mergeModeCombo->setCurrentIndex(s.mergeMode);

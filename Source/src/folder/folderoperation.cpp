@@ -554,12 +554,17 @@ bool executeOne(folderoperation::Operation* operationPtr,
     copy.createOnly = operation.targetSize == -1;
     copy.relativePath = operation.relativePath;
     const quint64 bytesBefore = progress->bytesCompleted;
+    const quint64 fileBytesTotal = static_cast<quint64>(qMax<qint64>(0, operation.expectedSize));
+    progress->currentFileBytesTotal = fileBytesTotal;
+    progress->currentFileBytesCompleted = 0;
     const foldercopy::CopyResult copyResult = foldercopy::copyFilesAtomically(
         QVector<foldercopy::CopyOperation>() << copy,
         blockSize,
         shouldCancel,
-        [progress, bytesBefore, onProgress](const foldercopy::CopyProgress& value) {
+        [progress, bytesBefore, fileBytesTotal, onProgress](const foldercopy::CopyProgress& value) {
             progress->bytesCompleted = bytesBefore + value.bytesCopied;
+            progress->currentFileBytesTotal = value.bytesTotal > 0 ? value.bytesTotal : fileBytesTotal;
+            progress->currentFileBytesCompleted = value.bytesCopied;
             if (onProgress) onProgress(*progress);
         }, [&operation](QString* reason) { return checkTarget(operation, reason); });
     if (copyResult.canceled) {
@@ -584,6 +589,7 @@ bool executeOne(folderoperation::Operation* operationPtr,
         return false;
     }
     progress->bytesCompleted = bytesBefore + static_cast<quint64>(operation.expectedSize);
+    progress->currentFileBytesCompleted = progress->currentFileBytesTotal;
     if (operation.type == folderoperation::MoveFile) {
         // The source was atomically detached before copying. If another process
         // recreated the original path during the copy, never remove that file.
@@ -623,7 +629,11 @@ Progress::Progress()
     : operationsTotal(0),
       operationsCompleted(0),
       bytesTotal(0),
-      bytesCompleted(0)
+      bytesCompleted(0),
+      currentFileBytesTotal(0),
+      currentFileBytesCompleted(0),
+      skippedCount(0),
+      failedCount(0)
 {
 }
 
@@ -699,6 +709,29 @@ bool preparePlan(Plan* plan, QString* error)
     return true;
 }
 
+Plan buildRetryPlan(const Plan& original, const QVector<Operation>& retryOps)
+{
+    Plan plan;
+    plan.formatVersion = original.formatVersion;
+    plan.leftRoot = original.leftRoot;
+    plan.rightRoot = original.rightRoot;
+    plan.backupBeforeOverwrite = original.backupBeforeOverwrite;
+    plan.backupRootDir = original.backupRootDir;
+    plan.operations.reserve(retryOps.size());
+    for (Operation op : retryOps) {
+        op.state = Pending;
+        op.error.clear();
+        op.stagedSourcePath.clear();
+        op.expectedSize = -1;
+        op.expectedModifiedMs = -1;
+        op.targetSize = -2;
+        op.targetModifiedMs = -1;
+        op.targetId.clear();
+        plan.operations.append(op);
+    }
+    return plan;
+}
+
 Result executePlan(Plan* plan,
                    const QString& path,
                    qint64 blockSize,
@@ -730,7 +763,10 @@ Result executePlan(Plan* plan,
     for (const Operation& operation : plan->operations) {
         if (operation.state == Completed || operation.state == Skipped) {
             ++result.progress.operationsCompleted;
-            if (operation.state == Skipped) ++result.skippedCount;
+            if (operation.state == Skipped) {
+                ++result.skippedCount;
+                ++result.progress.skippedCount;
+            }
             if (operation.type == CopyFile || operation.type == MoveFile) {
                 result.progress.bytesCompleted += static_cast<quint64>(
                     qMax<qint64>(0, operation.expectedSize));
@@ -741,6 +777,15 @@ Result executePlan(Plan* plan,
                 qMax<qint64>(0, operation.expectedSize));
         }
     }
+
+    const auto collectIssues = [&]() {
+        result.failedOrSkippedOperations.clear();
+        for (const Operation& op : std::as_const(plan->operations)) {
+            if (op.state == Skipped || op.state == Failed) {
+                result.failedOrSkippedOperations.append(op);
+            }
+        }
+    };
 
     QElapsedTimer saveTimer;
     saveTimer.start();
@@ -765,6 +810,7 @@ Result executePlan(Plan* plan,
             if ((shouldCancel && shouldCancel())
                 || (waitUntilReady && !waitUntilReady())) {
                 flushJournalIfDirty();
+                collectIssues();
                 result.canceled = true;
                 result.progress.currentPath = operation.relativePath;
                 return result;
@@ -807,6 +853,10 @@ Result executePlan(Plan* plan,
                 operation.error.clear();
                 result.progress.currentPath = operation.relativePath;
                 result.progress.currentAction = operationName(operation.type);
+                result.progress.currentFileBytesTotal = (operation.type == CopyFile || operation.type == MoveFile)
+                    ? static_cast<quint64>(qMax<qint64>(0, operation.expectedSize))
+                    : 0;
+                result.progress.currentFileBytesCompleted = 0;
                 if (onProgress) onProgress(result.progress);
                 opOk = executeOne(&operation,
                                   plan,
@@ -825,6 +875,7 @@ Result executePlan(Plan* plan,
                     QString saveError;
                     savePlan(path, *plan, &saveError);
                 }
+                collectIssues();
                 result.canceled = true;
                 return result;
             }
@@ -849,11 +900,13 @@ Result executePlan(Plan* plan,
                     operation.state = Skipped;
                     operation.error = operationError;
                     ++result.skippedCount;
+                    ++result.progress.skippedCount;
                     ++result.progress.operationsCompleted;
                     if (operation.type == CopyFile || operation.type == MoveFile) {
                         result.progress.bytesCompleted += static_cast<quint64>(
                             qMax<qint64>(0, operation.expectedSize));
                     }
+                    result.progress.currentFileBytesCompleted = result.progress.currentFileBytesTotal;
                     if (onProgress) onProgress(result.progress);
                     ++unsavedCompletedOps;
                     if (!path.isEmpty()
@@ -872,8 +925,10 @@ Result executePlan(Plan* plan,
 
                 operation.state = Failed;
                 operation.error = operationError;
+                ++result.progress.failedCount;
                 result.failedIndex = i;
                 result.error = operationError;
+                collectIssues();
                 if (!path.isEmpty()) {
                     QString saveError;
                     if (!savePlan(path, *plan, &saveError)) {
@@ -886,6 +941,7 @@ Result executePlan(Plan* plan,
             operation.state = Completed;
             operation.error.clear();
             ++result.progress.operationsCompleted;
+            result.progress.currentFileBytesCompleted = result.progress.currentFileBytesTotal;
             if (onProgress) onProgress(result.progress);
             ++unsavedCompletedOps;
             if (!path.isEmpty()
@@ -902,6 +958,7 @@ Result executePlan(Plan* plan,
         }
     }
 
+    collectIssues();
     if (!path.isEmpty() && !discardPlan(path, &result.error)) {
         return result;
     }
