@@ -7,6 +7,8 @@
 #include <QStringList>
 #include <QVector>
 
+#include <memory>
+
 class QPrinter;
 class QWidget;
 
@@ -23,6 +25,7 @@ struct PrintJob {
     QString imageSummary;
 };
 
+std::unique_ptr<QPrinter> createPreviewPrinter(bool highResolution = false);
 void configurePrinter(QPrinter* printer, bool landscape = true);
 void paintJob(const PrintJob& job, QPrinter* printer);
 bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error = nullptr);

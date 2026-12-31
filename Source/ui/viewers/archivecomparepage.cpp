@@ -37,6 +37,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPalette>
 #include <QProgressBar>
 #include <QPushButton>
@@ -53,6 +54,30 @@
 
 #include "archiveresultmodel.h"
 #include "archivepassworddialog.h"
+
+namespace {
+
+class ArchiveTreeView final : public QTreeView {
+public:
+    using QTreeView::QTreeView;
+
+protected:
+    void drawBranches(QPainter* painter, const QRect& rect, const QModelIndex& index) const override
+    {
+        if (painter && index.isValid() && (!selectionModel() || !selectionModel()->isSelected(index))) {
+            const QVariant bgVar = index.data(Qt::BackgroundRole);
+            if (bgVar.canConvert<QBrush>()) {
+                const QBrush brush = bgVar.value<QBrush>();
+                if (brush.style() != Qt::NoBrush) {
+                    painter->fillRect(rect, brush);
+                }
+            }
+        }
+        QTreeView::drawBranches(painter, rect, index);
+    }
+};
+
+} // namespace
 #include "archivewriteactions.h"
 #include "i18n.h"
 
@@ -100,7 +125,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       exportAction_(new QAction(i18n::tr("导出 JSON..."), this)),
       advancedAction_(new QAction(i18n::tr("高级规则"), this)),
       pairedResults_(new PairedResultView(this)),
-      treeView_(new QTreeView(this)),
+      treeView_(new ArchiveTreeView(this)),
       table_(0),
       model_(0),
       taskHost_(new comparetask::AsyncTaskHost(this)),
@@ -174,7 +199,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     }
     treeView_->setObjectName(QStringLiteral("archiveTreeView"));
     initTreeModel();
-    treeView_->setAlternatingRowColors(true);
+    treeView_->setAlternatingRowColors(false);
     treeView_->setUniformRowHeights(true);
     treeView_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     treeView_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);

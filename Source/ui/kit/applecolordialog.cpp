@@ -82,7 +82,8 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
-        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        constexpr qreal kRingPad = 8.0;
+        const QRectF r = QRectF(rect()).adjusted(kRingPad, kRingPad, -kRingPad, -kRingPad);
         QPainterPath clip;
         clip.addRoundedRect(r, 8.0, 8.0);
         p.save();
@@ -147,10 +148,12 @@ protected:
 private:
     void updateFromPos(const QPointF& pos)
     {
-        const qreal w = qMax<qreal>(1.0, width() - 1.0);
-        const qreal h = qMax<qreal>(1.0, height() - 1.0);
-        sat_ = qBound<qreal>(0.0, pos.x() / w, 1.0);
-        val_ = qBound<qreal>(0.0, 1.0 - pos.y() / h, 1.0);
+        constexpr qreal kRingPad = 8.0;
+        const QRectF r = QRectF(rect()).adjusted(kRingPad, kRingPad, -kRingPad, -kRingPad);
+        const qreal w = qMax<qreal>(1.0, r.width());
+        const qreal h = qMax<qreal>(1.0, r.height());
+        sat_ = qBound<qreal>(0.0, (pos.x() - r.left()) / w, 1.0);
+        val_ = qBound<qreal>(0.0, 1.0 - (pos.y() - r.top()) / h, 1.0);
         update();
         if (onChanged) onChanged(sat_, val_);
     }

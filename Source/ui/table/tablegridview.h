@@ -102,7 +102,7 @@ private:
     QList<int> effectiveFrozenModelColumns() const;
     void syncSelectionFrom(bool fromRight);
     void updateActionButtons();
-    void showCellContextMenu(bool rightSide, const QPoint& pos);
+    void showCellContextMenu(QTableView* sourceView, bool rightSide, const QPoint& pos);
     void copySelectionToClipboard(QTableView* view) const;
     void selectDifference(int direction);
     void applyDefaultColumnWidths();

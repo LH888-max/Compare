@@ -9,11 +9,14 @@
 #include <QComboBox>
 #include <QEvent>
 #include <QFrame>
+#include <QGraphicsView>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
+#include <QMarginsF>
 #include <QPageLayout>
 #include <QPageSetupDialog>
+#include <QPageSize>
 #include <QPrintDialog>
 #include <QPrintPreviewWidget>
 #include <QPrinter>
@@ -71,6 +74,10 @@ ApplePrintPreviewDialog::ApplePrintPreviewDialog(QPrinter* printer, QWidget* par
     setWindowTitle(i18n::tr("打印预览"));
     resize(1060, 740);
     setMinimumSize(760, 500);
+    if (printer_ && (!printer_->pageLayout().isValid() || printer_->pageRect(QPrinter::Point).isEmpty())) {
+        printer_->setPageLayout(QPageLayout(
+            QPageSize(QPageSize::A4), QPageLayout::Portrait, QMarginsF(12.0, 12.0, 12.0, 12.0), QPageLayout::Millimeter));
+    }
     initUi();
     refreshIcons();
     syncStateFromPreview();
@@ -267,6 +274,11 @@ void ApplePrintPreviewDialog::refreshIcons()
     if (nextPageBtn_) nextPageBtn_->setIcon(apptheme::iconForName(QStringLiteral("chevronright"), tk.textPrimary));
     if (zoomOutBtn_) zoomOutBtn_->setIcon(apptheme::icon(apptheme::IconId::ZoomOut, tk.textPrimary));
     if (zoomInBtn_) zoomInBtn_->setIcon(apptheme::icon(apptheme::IconId::ZoomIn, tk.textPrimary));
+    if (preview_) {
+        for (QGraphicsView* view : preview_->findChildren<QGraphicsView*>()) {
+            view->setBackgroundBrush(tk.sunken);
+        }
+    }
 }
 
 void ApplePrintPreviewDialog::syncStateFromPreview()
@@ -286,21 +298,45 @@ void ApplePrintPreviewDialog::syncStateFromPreview()
 
     {
         const QSignalBlocker b(zoomCombo_);
+        constexpr int kCustomRole = Qt::UserRole + 1;
+        auto removeCustomItem = [&]() {
+            const int last = zoomCombo_->count() - 1;
+            if (last >= 2 && zoomCombo_->itemData(last, kCustomRole).toBool()) {
+                zoomCombo_->removeItem(last);
+            }
+        };
         if (preview_->zoomMode() == QPrintPreviewWidget::FitInView) {
+            removeCustomItem();
             zoomCombo_->setCurrentIndex(0);
         } else if (preview_->zoomMode() == QPrintPreviewWidget::FitToWidth) {
+            removeCustomItem();
             zoomCombo_->setCurrentIndex(1);
         } else {
             const double z = preview_->zoomFactor();
             int bestIdx = -1;
             for (int i = 2; i < zoomCombo_->count(); ++i) {
+                if (zoomCombo_->itemData(i, kCustomRole).toBool()) continue;
                 if (std::abs(zoomCombo_->itemData(i).toDouble() - z) < 0.03) {
                     bestIdx = i;
                     break;
                 }
             }
             if (bestIdx >= 0) {
+                removeCustomItem();
                 zoomCombo_->setCurrentIndex(bestIdx);
+            } else {
+                const QString label = QStringLiteral("%1%").arg(qMax(10, qRound(z * 100.0)));
+                const int last = zoomCombo_->count() - 1;
+                if (last >= 2 && zoomCombo_->itemData(last, kCustomRole).toBool()) {
+                    zoomCombo_->setItemText(last, label);
+                    zoomCombo_->setItemData(last, z, Qt::UserRole);
+                    zoomCombo_->setCurrentIndex(last);
+                } else {
+                    zoomCombo_->addItem(label, z);
+                    const int idx = zoomCombo_->count() - 1;
+                    zoomCombo_->setItemData(idx, true, kCustomRole);
+                    zoomCombo_->setCurrentIndex(idx);
+                }
             }
         }
     }
@@ -344,6 +380,9 @@ void ApplePrintPreviewDialog::openPageSetup()
 void ApplePrintPreviewDialog::triggerPrint()
 {
     if (!printer_ || !preview_) return;
+    if (printer_->outputFormat() == QPrinter::PdfFormat) {
+        printer_->setOutputFormat(QPrinter::NativeFormat);
+    }
     QPrintDialog dlg(printer_, this);
     dlg.setWindowTitle(i18n::tr("打印"));
     if (dlg.exec() == QDialog::Accepted) {

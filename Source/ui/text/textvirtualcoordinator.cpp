@@ -272,6 +272,7 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
             if (!self->active_ || gen != self->indexGen_ || outcome.canceled) {
                 if (box->left) box->left->close();
                 if (box->right) box->right->close();
+                emit self->indexReadyChanged(false);
                 return;
             }
             if (!outcome.ok || !box->left || !box->right) {
@@ -281,6 +282,7 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
                 self->rightPane_->setPlaceholderText(msg);
                 self->banner_->setText(msg);
                 emit self->statusMessage(msg);
+                emit self->indexReadyChanged(false);
                 return;
             }
 

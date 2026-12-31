@@ -529,12 +529,22 @@ QStringList tokenizeLine(const QString& line, QString* error)
     bool hasToken = false;
     for (int i = 0; i < line.size(); ++i) {
         const QChar ch = line.at(i);
-        if (inQuotes && ch == QLatin1Char('\\') && i + 1 < line.size()
-            && line.at(i + 1) == QLatin1Char('"')) {
-            current.append(QLatin1Char('"'));
-            hasToken = true;
-            ++i;
-            continue;
+        if (inQuotes && ch == QLatin1Char('\\')) {
+            int bsCount = 0;
+            while (i + bsCount < line.size() && line.at(i + bsCount) == QLatin1Char('\\')) {
+                ++bsCount;
+            }
+            if (i + bsCount < line.size() && line.at(i + bsCount) == QLatin1Char('"')) {
+                current.append(QString(bsCount / 2, QLatin1Char('\\')));
+                hasToken = true;
+                if (bsCount % 2 == 1) {
+                    current.append(QLatin1Char('"'));
+                    i += bsCount;
+                } else {
+                    i += bsCount - 1; // let next iteration process the closing quote
+                }
+                continue;
+            }
         }
         if (ch == QLatin1Char('"')) {
             inQuotes = !inQuotes;

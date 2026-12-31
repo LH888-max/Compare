@@ -795,7 +795,7 @@ void FolderActionExecutor::startOperationPlan(folderoperation::Plan plan,
             } else if (!out.ok || !resultBox->ok) {
                 self->operationsFailed(out.error);
             } else {
-                if (persistSyncState) {
+                if (persistSyncState && resultBox->skippedCount == 0) {
                     self->pendingSaveSyncState_ = true;
                     self->pendingSyncLeftRoot_ = opLeftRoot;
                     self->pendingSyncRightRoot_ = opRightRoot;

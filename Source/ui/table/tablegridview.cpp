@@ -287,8 +287,8 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
         emit headerMenuRequested(header->mapToGlobal(pos), rightSide, header->logicalIndexAt(pos) - 1);
     });
     connect(view, &QWidget::customContextMenuRequested,
-            this, [this, rightSide](const QPoint& pos) {
-        showCellContextMenu(rightSide, pos);
+            this, [this, view, rightSide](const QPoint& pos) {
+        showCellContextMenu(view, rightSide, pos);
     });
     connect(view, &QTableView::doubleClicked,
             this, [this, rightSide](const QModelIndex& idx) {

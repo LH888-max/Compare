@@ -31,10 +31,22 @@ constexpr int kMaxDetailHexBytes = 2048;
 constexpr int kMaxDpProduct = 160000;
 constexpr QChar kGapChar(0x00B7);
 
-bool charEqualWithOptions(QChar a, QChar b, const textcompare::TextCompareOptions& opts)
+bool codePointEqualWithOptions(uint a, uint b, const textcompare::TextCompareOptions& opts)
 {
-    if (opts.ignoreCase) return a.toLower() == b.toLower();
+    if (opts.ignoreCase) return QChar::toLower(static_cast<char32_t>(a)) == QChar::toLower(static_cast<char32_t>(b));
     return a == b;
+}
+
+void appendCodePoint(QString& out, QVector<bool>& diff, QVector<bool>& gap,
+                     uint cp, bool isDiff)
+{
+    const char32_t c32 = static_cast<char32_t>(cp);
+    const QString s = QString::fromUcs4(&c32, 1);
+    out.append(s);
+    for (int k = 0; k < s.size(); ++k) {
+        diff.append(isDiff);
+        gap.append(false);
+    }
 }
 
 struct AlignedRowBuild {
@@ -49,33 +61,39 @@ struct AlignedRowBuild {
     int activeSegEnd = -1;
 };
 
-void appendSegment(QString& outA, QString& outB,
-                   QVector<bool>& diffA, QVector<bool>& gapA,
-                   QVector<bool>& diffB, QVector<bool>& gapB,
-                   const QString& segA, const QString& segB,
-                   bool isDiff)
+void appendSegmentUcs4(QString& outA, QString& outB,
+                       QVector<bool>& diffA, QVector<bool>& gapA,
+                       QVector<bool>& diffB, QVector<bool>& gapB,
+                       const QList<uint>& segA, const QList<uint>& segB,
+                       bool isDiff)
 {
     const int n = qMax(segA.size(), segB.size());
     for (int k = 0; k < n; ++k) {
         if (k < segA.size()) {
-            outA.append(segA.at(k));
-            diffA.append(isDiff);
-            gapA.append(false);
+            appendCodePoint(outA, diffA, gapA, segA.at(k), isDiff);
         } else {
             outA.append(kGapChar);
             diffA.append(false);
             gapA.append(true);
         }
         if (k < segB.size()) {
-            outB.append(segB.at(k));
-            diffB.append(isDiff);
-            gapB.append(false);
+            appendCodePoint(outB, diffB, gapB, segB.at(k), isDiff);
         } else {
             outB.append(kGapChar);
             diffB.append(false);
             gapB.append(true);
         }
     }
+}
+
+void appendSegment(QString& outA, QString& outB,
+                   QVector<bool>& diffA, QVector<bool>& gapA,
+                   QVector<bool>& diffB, QVector<bool>& gapB,
+                   const QString& segA, const QString& segB,
+                   bool isDiff)
+{
+    appendSegmentUcs4(outA, outB, diffA, gapA, diffB, gapB,
+                      segA.toUcs4(), segB.toUcs4(), isDiff);
 }
 
 AlignedRowBuild buildCharAlignedRows(const QString& rawA,
@@ -85,25 +103,27 @@ AlignedRowBuild buildCharAlignedRows(const QString& rawA,
                                      int activeInlineIndex)
 {
     AlignedRowBuild b;
-    const QString a = textsessioncodec::clipDetailLine(rawA, kMaxDetailChars);
+    const QString aStr = textsessioncodec::clipDetailLine(rawA, kMaxDetailChars);
     const QString bStr = textsessioncodec::clipDetailLine(rawB, kMaxDetailChars);
+    const QList<uint> cpA = aStr.toUcs4();
+    const QList<uint> cpB = bStr.toUcs4();
 
     int prefix = 0;
-    const int minLen = qMin(a.size(), bStr.size());
-    while (prefix < minLen && charEqualWithOptions(a.at(prefix), bStr.at(prefix), options)) {
+    const int minLen = qMin(cpA.size(), cpB.size());
+    while (prefix < minLen && codePointEqualWithOptions(cpA.at(prefix), cpB.at(prefix), options)) {
         ++prefix;
     }
     int suffix = 0;
     while (suffix < minLen - prefix
-           && charEqualWithOptions(a.at(a.size() - 1 - suffix),
-                                   bStr.at(bStr.size() - 1 - suffix), options)) {
+           && codePointEqualWithOptions(cpA.at(cpA.size() - 1 - suffix),
+                                        cpB.at(cpB.size() - 1 - suffix), options)) {
         ++suffix;
     }
 
-    const QString midA = a.mid(prefix, a.size() - prefix - suffix);
-    const QString midB = bStr.mid(prefix, bStr.size() - prefix - suffix);
+    const int midLenA = cpA.size() - prefix - suffix;
+    const int midLenB = cpB.size() - prefix - suffix;
 
-    const int est = a.size() + bStr.size();
+    const int est = aStr.size() + bStr.size();
     b.displayA.reserve(est);
     b.displayB.reserve(est);
     b.diffA.reserve(est);
@@ -113,24 +133,20 @@ AlignedRowBuild buildCharAlignedRows(const QString& rawA,
 
     // Prefix (identical)
     for (int i = 0; i < prefix; ++i) {
-        b.displayA.append(a.at(i));
-        b.displayB.append(bStr.at(i));
-        b.diffA.append(false); b.gapA.append(false);
-        b.diffB.append(false); b.gapB.append(false);
+        appendCodePoint(b.displayA, b.diffA, b.gapA, cpA.at(i), false);
+        appendCodePoint(b.displayB, b.diffB, b.gapB, cpB.at(i), false);
     }
 
-    const int lenA = midA.size();
-    const int lenB = midB.size();
-    if (lenA > 0 || lenB > 0) {
+    if (midLenA > 0 || midLenB > 0) {
         b.firstDiffCol = b.displayA.size();
-        const qint64 prod = static_cast<qint64>(lenA) * static_cast<qint64>(lenB);
-        if (lenA > 0 && lenB > 0 && prod <= kMaxDpProduct) {
-            const int cols = lenB + 1;
-            QVector<int> dp((lenA + 1) * cols, 0);
-            for (int i = lenA - 1; i >= 0; --i) {
-                for (int j = lenB - 1; j >= 0; --j) {
+        const qint64 prod = static_cast<qint64>(midLenA) * static_cast<qint64>(midLenB);
+        if (midLenA > 0 && midLenB > 0 && prod <= kMaxDpProduct) {
+            const int cols = midLenB + 1;
+            QVector<int> dp((midLenA + 1) * cols, 0);
+            for (int i = midLenA - 1; i >= 0; --i) {
+                for (int j = midLenB - 1; j >= 0; --j) {
                     const int idx = i * cols + j;
-                    if (charEqualWithOptions(midA.at(i), midB.at(j), options)) {
+                    if (codePointEqualWithOptions(cpA.at(prefix + i), cpB.at(prefix + j), options)) {
                         dp[idx] = dp[(i + 1) * cols + j + 1] + 1;
                     } else {
                         dp[idx] = qMax(dp[(i + 1) * cols + j], dp[i * cols + j + 1]);
@@ -138,27 +154,40 @@ AlignedRowBuild buildCharAlignedRows(const QString& rawA,
                 }
             }
             int i = 0, j = 0;
-            while (i < lenA || j < lenB) {
-                if (i < lenA && j < lenB && charEqualWithOptions(midA.at(i), midB.at(j), options)) {
-                    b.displayA.append(midA.at(i++));
-                    b.displayB.append(midB.at(j++));
-                    b.diffA.append(false); b.gapA.append(false);
-                    b.diffB.append(false); b.gapB.append(false);
+            while (i < midLenA || j < midLenB) {
+                if (i < midLenA && j < midLenB
+                    && codePointEqualWithOptions(cpA.at(prefix + i), cpB.at(prefix + j), options)) {
+                    appendCodePoint(b.displayA, b.diffA, b.gapA, cpA.at(prefix + i++), false);
+                    appendCodePoint(b.displayB, b.diffB, b.gapB, cpB.at(prefix + j++), false);
                 } else {
                     // Collect a contiguous diff run so substitutions align tightly without extra gaps
-                    QString runA, runB;
-                    while ((i < lenA || j < lenB)
-                           && !(i < lenA && j < lenB && charEqualWithOptions(midA.at(i), midB.at(j), options))) {
-                        if (j >= lenB || (i < lenA && dp[(i + 1) * cols + j] >= dp[i * cols + j + 1])) {
-                            runA.append(midA.at(i++));
+                    QList<uint> runA, runB;
+                    while ((i < midLenA || j < midLenB)
+                           && !(i < midLenA && j < midLenB
+                                && codePointEqualWithOptions(cpA.at(prefix + i), cpB.at(prefix + j), options))) {
+                        if (j >= midLenB || (i < midLenA && dp[(i + 1) * cols + j] >= dp[i * cols + j + 1])) {
+                            runA.append(cpA.at(prefix + i++));
                         } else {
-                            runB.append(midB.at(j++));
+                            runB.append(cpB.at(prefix + j++));
                         }
                     }
-                    appendSegment(b.displayA, b.displayB, b.diffA, b.gapA, b.diffB, b.gapB, runA, runB, true);
+                    appendSegmentUcs4(b.displayA, b.displayB, b.diffA, b.gapA, b.diffB, b.gapB, runA, runB, true);
                 }
             }
         } else {
+            QString midA, midB;
+            midA.reserve(midLenA);
+            midB.reserve(midLenB);
+            for (int k = 0; k < midLenA; ++k) {
+                const char32_t c32 = static_cast<char32_t>(cpA.at(prefix + k));
+                midA.append(QString::fromUcs4(&c32, 1));
+            }
+            for (int k = 0; k < midLenB; ++k) {
+                const char32_t c32 = static_cast<char32_t>(cpB.at(prefix + k));
+                midB.append(QString::fromUcs4(&c32, 1));
+            }
+            const int lenA = midA.size();
+            const int lenB = midB.size();
             const auto raw = textcompare::compareInlineText(midA, midB, options);
             const auto inl = minorDiff ? raw : textcompare::filterInlineByUnimportantRules(midA, midB, raw, options.ignorePatterns);
             const int segCount = qMax(inl.rangesA.size(), inl.rangesB.size());
@@ -188,13 +217,11 @@ AlignedRowBuild buildCharAlignedRows(const QString& rawA,
     }
 
     // Suffix (identical)
-    const int sufStartA = a.size() - suffix;
-    const int sufStartB = bStr.size() - suffix;
+    const int sufStartA = cpA.size() - suffix;
+    const int sufStartB = cpB.size() - suffix;
     for (int i = 0; i < suffix; ++i) {
-        b.displayA.append(a.at(sufStartA + i));
-        b.displayB.append(bStr.at(sufStartB + i));
-        b.diffA.append(false); b.gapA.append(false);
-        b.diffB.append(false); b.gapB.append(false);
+        appendCodePoint(b.displayA, b.diffA, b.gapA, cpA.at(sufStartA + i), false);
+        appendCodePoint(b.displayB, b.diffB, b.gapB, cpB.at(sufStartB + i), false);
     }
 
     // Track active diff segment column span for bold/underline + auto-scroll

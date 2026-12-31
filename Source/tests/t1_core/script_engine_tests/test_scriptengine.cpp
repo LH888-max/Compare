@@ -610,6 +610,30 @@ int main(int argc, char* argv[])
         }
     }
 
+    // 8. v9.1.0 P1 regression: quoteScriptArg + tokenizeLine round-trip on paths with spaces & trailing backslash
+    {
+        QJsonObject state;
+        state.insert(QStringLiteral("leftPath"), QStringLiteral("C:\\My Folder\\"));
+        state.insert(QStringLiteral("rightPath"), QStringLiteral("D:\\Other Folder\\"));
+        scriptengine::ScriptExportOptions opts;
+        opts.includeReport = false;
+        const QString script = scriptengine::generateSessionScript(QStringLiteral("folder"), state, opts);
+        const QStringList lines = script.split(QLatin1Char('\n'));
+        QString loadLine;
+        for (const QString& ln : lines) {
+            if (ln.trimmed().startsWith(QStringLiteral("load "))) {
+                loadLine = ln.trimmed();
+                break;
+            }
+        }
+        QString tokErr;
+        const QStringList toks = scriptengine::tokenizeLine(loadLine, &tokErr);
+        require(tokErr.isEmpty() && toks.size() == 3
+                    && toks.at(1) == QStringLiteral("C:\\My Folder\\")
+                    && toks.at(2) == QStringLiteral("D:\\Other Folder\\"),
+                "Generated load line with spaces + trailing backslash must tokenize cleanly without unclosed quote error");
+    }
+
     if (g_failures == 0) {
         std::cout << "All script engine & CLI automation tests passed." << std::endl;
     }

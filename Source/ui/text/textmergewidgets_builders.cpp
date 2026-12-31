@@ -142,6 +142,9 @@ QVariant MergeConflictTableModel::data(const QModelIndex& index, int role) const
     case 0:
         return QString::number(item.number);
     case 1:
+        if (item.baseEndLine < item.baseStartLine) {
+            return QString::number(item.baseStartLine);
+        }
         return QStringLiteral("%1-%2").arg(item.baseStartLine).arg(item.baseEndLine);
     case 2:
         return i18n::tr("第 %1-%2 行").arg(item.outputStartLine).arg(item.outputEndLine);

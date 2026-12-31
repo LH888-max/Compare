@@ -164,8 +164,8 @@ void TableGridView::configureFrozenPane(QTableView* mainView, QTableView* frozen
         emit headerMenuRequested(header->mapToGlobal(pos), rightSide, header->logicalIndexAt(pos) - 1);
     });
     connect(frozenView, &QWidget::customContextMenuRequested,
-            this, [this, rightSide](const QPoint& pos) {
-        showCellContextMenu(rightSide, pos);
+            this, [this, frozenView, rightSide](const QPoint& pos) {
+        showCellContextMenu(frozenView, rightSide, pos);
     });
     connect(frozenView, &QTableView::doubleClicked,
             this, [this, rightSide](const QModelIndex& idx) {
@@ -679,10 +679,11 @@ void TableGridView::copySelectionToClipboard(QTableView* view) const
     }
 }
 
-void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
+void TableGridView::showCellContextMenu(QTableView* sourceView, bool rightSide, const QPoint& pos)
 {
-    QTableView* view = rightSide ? rightView_ : leftView_;
-    const QModelIndex idx = view->indexAt(pos);
+    QTableView* view = sourceView ? sourceView : (rightSide ? rightView_ : leftView_);
+    const QPoint vpPos = view->viewport()->mapFrom(view, pos);
+    const QModelIndex idx = view->indexAt(vpPos);
     if (!idx.isValid()) return;
     view->setCurrentIndex(idx);
     const int row = idx.row();
@@ -694,11 +695,11 @@ void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
     if (dataCol >= 0) {
         QAction* editAct = menu.addAction(i18n::tr("编辑此单元格 (双击 / F2)"));
         editAct->setEnabled(dataset_->isSideCellEditable(*diff, dataCol, rightSide));
-        connect(editAct, &QAction::triggered, this, [this, view, idx, rightSide, row, dataCol, diff]() {
+        connect(editAct, &QAction::triggered, this, [this, rightSide, row, dataCol, diff]() {
             if (dataset_->isCellTruncated(*diff, dataCol, rightSide)) {
                 emit fullCellEditRequested(rightSide, row, dataCol);
             } else {
-                view->edit(idx);
+                beginInCellEdit(rightSide, row, dataCol);
             }
         });
         menu.addSeparator();
@@ -798,5 +799,5 @@ void TableGridView::showCellContextMenu(bool rightSide, const QPoint& pos)
     nextAct->setEnabled(!differenceRows().isEmpty());
     connect(nextAct, &QAction::triggered, this, &TableGridView::selectNextDifference);
 
-    menu.exec(view->viewport()->mapToGlobal(pos));
+    menu.exec(view->viewport()->mapToGlobal(vpPos));
 }

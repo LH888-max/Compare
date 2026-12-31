@@ -9,6 +9,7 @@
 #include "workflowux.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -24,6 +25,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollBar>
@@ -60,6 +62,54 @@ public:
     {
     }
 
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        const bool selected = (opt.state & QStyle::State_Selected) != 0;
+        const bool active = ((opt.state & QStyle::State_Active) != 0)
+            && opt.widget && opt.widget->hasFocus();
+        const bool hovered = (opt.state & QStyle::State_MouseOver) != 0;
+        const bool dark = apptheme::isDark();
+        const apptheme::Tokens tk = apptheme::tokens(dark);
+
+        if (painter) {
+            QColor pillBg;
+            if (selected && active) {
+                pillBg = tk.accentFill;
+            } else if (selected) {
+                pillBg = apptheme::blendOver(
+                    QColor(tk.textPrimary.red(), tk.textPrimary.green(), tk.textPrimary.blue(), dark ? 36 : 26),
+                    tk.sidebar);
+            } else if (hovered) {
+                pillBg = tk.hoverSurface;
+            }
+            if (pillBg.isValid()) {
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing, true);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(pillBg);
+                painter->drawRoundedRect(QRectF(opt.rect).adjusted(0.0, 1.0, 0.0, -1.0), 7.0, 7.0);
+                painter->restore();
+            }
+        }
+
+        if (selected && active) {
+            opt.palette.setColor(QPalette::Text, Qt::white);
+            opt.palette.setColor(QPalette::HighlightedText, Qt::white);
+            opt.font.setWeight(QFont::DemiBold);
+        } else if (selected) {
+            opt.palette.setColor(QPalette::Text, tk.textPrimary);
+            opt.palette.setColor(QPalette::HighlightedText, tk.textPrimary);
+            opt.font.setWeight(QFont::DemiBold);
+        } else {
+            opt.palette.setColor(QPalette::Text, tk.textPrimary);
+        }
+        opt.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
+        const QStyle* st = opt.widget ? opt.widget->style() : QApplication::style();
+        st->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
+    }
+
 protected:
     void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override
     {
@@ -73,7 +123,8 @@ protected:
         }
         const auto iconId = static_cast<apptheme::IconId>(iconVar.toInt());
         const bool selected = (option->state & QStyle::State_Selected) != 0;
-        const bool active = (option->state & QStyle::State_Active) != 0;
+        const bool active = ((option->state & QStyle::State_Active) != 0)
+            && option->widget && option->widget->hasFocus();
         const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
         if (selected && active) {
             option->icon = apptheme::icon(iconId, Qt::white);

@@ -18,6 +18,7 @@
 #include <QPainterPath>
 #include <QPdfWriter>
 #include <QPrinter>
+#include <QPrinterInfo>
 #include <QRegularExpression>
 #include <QTextDocument>
 
@@ -222,6 +223,32 @@ void paintImageJob(const printbus::PrintJob& job, QPrinter* printer)
 
 namespace printbus {
 
+std::unique_ptr<QPrinter> createPreviewPrinter(bool highResolution)
+{
+    const QPrinter::PrinterMode mode = highResolution
+        ? QPrinter::HighResolution
+        : QPrinter::ScreenResolution;
+    // Prefer pure-software local Windows virtual printers so preview NEVER blocks
+    // on an offline default physical/network printer ("Waiting for printer connection...").
+    static const QStringList kVirtualPrinters = {
+        QStringLiteral("Microsoft Print to PDF"),
+        QStringLiteral("Microsoft XPS Document Writer"),
+        QStringLiteral("OneNote (Desktop)"),
+        QStringLiteral("OneNote for Windows 10")
+    };
+    for (const QString& name : kVirtualPrinters) {
+        const QPrinterInfo info = QPrinterInfo::printerInfo(name);
+        if (!info.isNull()) {
+            auto printer = std::make_unique<QPrinter>(info, mode);
+            printer->setOutputFormat(QPrinter::PdfFormat);
+            return printer;
+        }
+    }
+    auto printer = std::make_unique<QPrinter>(mode);
+    printer->setOutputFormat(QPrinter::PdfFormat);
+    return printer;
+}
+
 void configurePrinter(QPrinter* printer, bool landscape)
 {
     if (!printer) return;
@@ -333,9 +360,9 @@ void preview(QWidget* parent, const PrintJob& job)
         QMessageBox::information(parent, i18n::tr("打印预览"), i18n::tr("当前没有可打印的比较结果，请先完成比较。"));
         return;
     }
-    QPrinter printer(QPrinter::HighResolution);
-    configurePrinter(&printer, job.landscape);
-    ApplePrintPreviewDialog dialog(&printer, parent);
+    auto printer = createPreviewPrinter(true);
+    configurePrinter(printer.get(), job.landscape);
+    ApplePrintPreviewDialog dialog(printer.get(), parent);
     const QString cleanTitle = job.title.trimmed();
     dialog.setWindowTitle(cleanTitle.isEmpty()
                               ? i18n::tr("打印预览")

@@ -265,6 +265,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(virtualView_, &TextVirtualCoordinator::indexReadyChanged, this, [this](bool) {
         updateCopyActions();
         setInlineDirty();
+        emit recompareAvailabilityChanged();
     });
     connect(virtualView_, &TextVirtualCoordinator::adoptDifferenceRequested, this, [this](bool l2r) {
         applyCurrentSectionCopy(l2r);
@@ -744,7 +745,10 @@ bool TextComparePage::hasUnsavedChanges() const
 }
 bool TextComparePage::saveUnsavedChanges() { return saveDirty(); }
 QString TextComparePage::workflowId() const { return workflowid::id(workflowid::kText); }
-bool TextComparePage::isBusy() const { return isComparisonRunning() || (virtualView_ && virtualView_->isSaving()); }
+bool TextComparePage::isBusy() const
+{
+    return isComparisonRunning() || (virtualView_ && (virtualView_->isSaving() || virtualView_->isIndexing()));
+}
 void TextComparePage::setWorkflowSessionId(const QString& sessionId) { setSession(sessionId); }
 void TextComparePage::onRestoredFromPersistence(bool isWorkspace) { setSessionOrigin(isWorkspace ? texttask::TextSessionOrigin::WorkspaceRestore : texttask::TextSessionOrigin::SavedSession); }
 bool TextComparePage::triggerRecompare() { recompare(); return true; }

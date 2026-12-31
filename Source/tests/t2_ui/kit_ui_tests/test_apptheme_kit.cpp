@@ -1020,6 +1020,18 @@ private slots:
         QVERIFY2(contrastRatio(darkTk.accentText, darkMinorInline) >= 4.5, "Dark minor inline text < 4.5:1");
         QVERIFY2(contrastRatio(darkTk.dangerText, darkDiffInline) >= 4.5, "Dark diff inline text < 4.5:1");
         QVERIFY2(contrastRatio(darkTk.textPrimary, selBg) >= 4.5, "Dark selection contrast < 4.5:1");
+        // v9.1.0 Batch 6 regression: INACTIVE_SELECT_BG WCAG >= 4.5:1 in Light/Dark + #helpNav show-decoration-selected:0
+        const QRegularExpression inactRe(QStringLiteral("QTreeView::item:selected:!active\\s*\\{\\s*background:\\s*(#[0-9A-Fa-f]{6})"));
+        for (const bool isDk : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(isDk);
+            const auto m = inactRe.match(qss);
+            QVERIFY2(m.hasMatch(), "QTreeView inactive selection rule missing");
+            QVERIFY2(contrastRatio(apptheme::tokens(isDk).textPrimary, QColor(m.captured(1))) >= 4.5,
+                     "INACTIVE_SELECT_BG contrast < 4.5:1");
+            QVERIFY2(qss.contains(QStringLiteral("QTreeView#helpNav, QAbstractItemView#helpNav {"))
+                         && qss.contains(QStringLiteral("show-decoration-selected: 0;")),
+                     "#helpNav must suppress decoration-selected orphan pill");
+        }
     }
 };
 

@@ -139,7 +139,13 @@ QString ImageViewportController::measureRegion(const QRect& region)
     if (clipped.isEmpty()) return QString();
 
     measuredRegion_ = clipped;
-    if (w_.blendCanvas) w_.blendCanvas->setSelectionRect(clipped);
+    if (w_.blendCanvas) {
+        const QSize baseOrig = fullSizeA_.isValid() ? fullSizeA_
+            : (!leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size());
+        w_.blendCanvas->setSelectionRect(baseOrig.isValid() && !baseOrig.isEmpty()
+                                             ? transformedRegion(clipped, baseOrig)
+                                             : clipped);
+    }
 
     const quint64 totalArea = static_cast<quint64>(clipped.width()) * static_cast<quint64>(clipped.height());
     // Stride-sample very large selections so measurement stays < 2ms even on 24MP images.
@@ -545,6 +551,9 @@ void ImageViewportController::refreshBlendCanvas()
     w_.blendCanvas->setFullSizes((rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(effA.height(), effA.width()) : effA,
                                  (rotationDegrees_ == 90 || rotationDegrees_ == 270) ? QSize(effB.height(), effB.width()) : effB);
     w_.blendCanvas->setImages(transformedPreview(leftPreviewImage_), transformedPreview(rightPreviewImage_));
+    if (!measuredRegion_.isEmpty() && effA.isValid() && !effA.isEmpty()) {
+        w_.blendCanvas->setSelectionRect(transformedRegion(measuredRegion_, effA));
+    }
 }
 
 QImage ImageViewportController::transformedPreview(const QImage& image, bool applyChannelFilter) const
@@ -802,7 +811,17 @@ void ImageViewportController::connectScrollSync()
             }
         });
         w_.blendCanvas->setSelectionChangedHandler([this](const QRect& sel) {
-            measureRegion(sel);
+            const QSize baseOrig = fullSizeA_.isValid() ? fullSizeA_
+                : (!leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size());
+            if (baseOrig.isEmpty()) {
+                measureRegion(sel);
+                return;
+            }
+            const QRect n = sel.normalized();
+            const QPoint p1 = inverseTransformPos(n.topLeft(), baseOrig);
+            const QPoint p2 = inverseTransformPos(n.bottomRight(), baseOrig);
+            const QRect origRect = QRect(p1, p2).normalized();
+            measureRegion(origRect.isEmpty() ? QRect(p1, QSize(1, 1)) : origRect);
         });
         w_.blendCanvas->setLeaveHandler([this]() { resetPixelInfo(); });
         w_.blendCanvas->setZoomStepHandler([this](int step) { if (step > 0) zoomIn(); else zoomOut(); });

@@ -202,6 +202,7 @@ void TableComparePage::wireSignals()
     });
     connect(ui_.swapButton, &QToolButton::clicked, this, [this]() {
         if (busy()) return;
+        clearCellEditHistory();
         const QString left = ui_.leftEdit->text();
         ui_.leftEdit->setText(ui_.rightEdit->text());
         ui_.rightEdit->setText(left);
@@ -294,10 +295,22 @@ void TableComparePage::wireSignals()
     });
     auto* undoSc = new QShortcut(QKeySequence::Undo, this);
     undoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(undoSc, &QShortcut::activated, this, [this]() { undoLastCellEdit(); });
+    connect(undoSc, &QShortcut::activated, this, [this]() {
+        if (auto* le = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
+            le->undo();
+            return;
+        }
+        undoLastCellEdit();
+    });
     auto* redoSc = new QShortcut(QKeySequence::Redo, this);
     redoSc->setContext(Qt::WidgetWithChildrenShortcut);
-    connect(redoSc, &QShortcut::activated, this, [this]() { redoLastCellEdit(); });
+    connect(redoSc, &QShortcut::activated, this, [this]() {
+        if (auto* le = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
+            le->redo();
+            return;
+        }
+        redoLastCellEdit();
+    });
 }
 
 TableEditAndExportController::WriteContext TableComparePage::writeContext() const
@@ -703,6 +716,12 @@ void TableComparePage::copyDetailCell(QTreeWidgetItem* item, bool leftToRight)
     if (gRow >= 0) copyGridCell(gRow, col, leftToRight);
 }
 
+void TableComparePage::clearCellEditHistory()
+{
+    undoStack_.clear();
+    redoStack_.clear();
+}
+
 void TableComparePage::editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue)
 {
     if (busy() || !ui_.gridView || dataCol < 0) return;
@@ -712,7 +731,11 @@ void TableComparePage::editGridCell(bool rightSide, int visualRow, int dataCol, 
     QString oldVal;
     const bool hasOld = editor_->readFullCellForSide(writeContext(), *diff, dataCol, rightSide, &oldVal, nullptr);
     if (hasOld && oldVal == newValue) return;
-    const CellUndoEntry entry{rightSide, targetRow, dataCol, oldVal, newValue};
+    const QString boundPath = rightSide ? lastRightPath_ : lastLeftPath_;
+    const QString boundSheet = rightSide
+        ? (!lastOptions_.rightSheetName.isEmpty() ? lastOptions_.rightSheetName : lastOptions_.xlsxSheetName)
+        : (!lastOptions_.leftSheetName.isEmpty() ? lastOptions_.leftSheetName : lastOptions_.xlsxSheetName);
+    const CellUndoEntry entry{rightSide, targetRow, dataCol, boundPath, boundSheet, oldVal, newValue};
     writeSideCells(rightSide, targetRow, {{dataCol, newValue}},
                    i18n::tr("已写回第 %1 行第 %2 列").arg(targetRow).arg(dataCol + 1),
                    [this, hasOld, entry]() {
@@ -727,6 +750,14 @@ bool TableComparePage::undoLastCellEdit()
 {
     if (busy() || undoStack_.isEmpty()) return false;
     const CellUndoEntry entry = undoStack_.last();
+    const QString activePath = entry.rightSide ? lastRightPath_ : lastLeftPath_;
+    const QString activeSheet = entry.rightSide
+        ? (!lastOptions_.rightSheetName.isEmpty() ? lastOptions_.rightSheetName : lastOptions_.xlsxSheetName)
+        : (!lastOptions_.leftSheetName.isEmpty() ? lastOptions_.leftSheetName : lastOptions_.xlsxSheetName);
+    if (entry.filePath != activePath || entry.sheetName != activeSheet) {
+        clearCellEditHistory();
+        return false;
+    }
     writeSideCells(entry.rightSide, entry.targetRow1Based, {{entry.logicalCol, entry.oldValue}},
                    i18n::tr("已撤销第 %1 行第 %2 列修改").arg(entry.targetRow1Based).arg(entry.logicalCol + 1),
                    [this, entry]() {
@@ -741,6 +772,14 @@ bool TableComparePage::redoLastCellEdit()
 {
     if (busy() || redoStack_.isEmpty()) return false;
     const CellUndoEntry entry = redoStack_.last();
+    const QString activePath = entry.rightSide ? lastRightPath_ : lastLeftPath_;
+    const QString activeSheet = entry.rightSide
+        ? (!lastOptions_.rightSheetName.isEmpty() ? lastOptions_.rightSheetName : lastOptions_.xlsxSheetName)
+        : (!lastOptions_.leftSheetName.isEmpty() ? lastOptions_.leftSheetName : lastOptions_.xlsxSheetName);
+    if (entry.filePath != activePath || entry.sheetName != activeSheet) {
+        clearCellEditHistory();
+        return false;
+    }
     writeSideCells(entry.rightSide, entry.targetRow1Based, {{entry.logicalCol, entry.newValue}},
                    i18n::tr("已重做第 %1 行第 %2 列修改").arg(entry.targetRow1Based).arg(entry.logicalCol + 1),
                    [this, entry]() {
@@ -794,6 +833,7 @@ void TableComparePage::copyGridCell(int visualRow, int dataCol, bool leftToRight
             self->ui_.progressBar->setRange(0, 1000);
             if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("写回表格失败：") + err); return; }
             if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
+            if (inserting) self->clearCellEditHistory();
             self->ui_.statusLabel->setText(inserting
                 ? i18n::tr("已插入新行第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1)
                 : i18n::tr("已复制单元格到第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1));
@@ -825,6 +865,7 @@ void TableComparePage::copyGridRow(int visualRow, bool leftToRight)
             self->ui_.progressBar->setRange(0, 1000);
             if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("写回整行失败：") + err); return; }
             if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
+            if (inserting || deleting) self->clearCellEditHistory();
             self->ui_.statusLabel->setText(inserting
                 ? i18n::tr("已插入缺失行到第 %1 行，正在重新比较...").arg(dstRowOut)
                 : (deleting
@@ -859,6 +900,7 @@ void TableComparePage::deleteGridRow(int visualRow, bool rightSide)
             self->ui_.progressBar->setRange(0, 1000);
             if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("删除行失败：") + err); return; }
             if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
+            self->clearCellEditHistory();
             self->ui_.statusLabel->setText(i18n::tr("已删除第 %1 行，正在重新比较...").arg(deletedRow));
             self->startCompare();
         }, &immErr);

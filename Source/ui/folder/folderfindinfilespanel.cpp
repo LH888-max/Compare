@@ -56,16 +56,41 @@ bool entryMatchesScope(const foldercompare::FolderEntry& entry, FolderFindInFile
     return false;
 }
 
-bool looksBinaryHeader(QFile& file)
+enum class FileTextEncoding { Utf8, Utf16Le, Utf16Be };
+
+bool sniffTextEncoding(QFile& file, FileTextEncoding* outEnc)
 {
     const QByteArray head = file.peek(4096);
-    if (head.isEmpty()) return false;
-    // Allow UTF-16 BOM files to pass binary sniff? Skip raw NUL-heavy binaries cleanly.
-    const bool hasUtf16Bom = head.size() >= 2
-        && ((static_cast<unsigned char>(head[0]) == 0xFF && static_cast<unsigned char>(head[1]) == 0xFE)
-            || (static_cast<unsigned char>(head[0]) == 0xFE && static_cast<unsigned char>(head[1]) == 0xFF));
-    if (hasUtf16Bom) return false;
-    return head.contains('\0');
+    if (outEnc) *outEnc = FileTextEncoding::Utf8;
+    if (head.isEmpty()) return true;
+    if (head.size() >= 2) {
+        const unsigned char b0 = static_cast<unsigned char>(head[0]);
+        const unsigned char b1 = static_cast<unsigned char>(head[1]);
+        if (b0 == 0xFF && b1 == 0xFE) {
+            if (outEnc) *outEnc = FileTextEncoding::Utf16Le;
+            return true;
+        }
+        if (b0 == 0xFE && b1 == 0xFF) {
+            if (outEnc) *outEnc = FileTextEncoding::Utf16Be;
+            return true;
+        }
+    }
+    return !head.contains('\0');
+}
+
+QString decodeUtf16Chunk(const QByteArray& bytes, bool bigEndian)
+{
+    const int n = bytes.size() / 2;
+    QString out;
+    out.reserve(n);
+    const auto* raw = reinterpret_cast<const unsigned char*>(bytes.constData());
+    for (int i = 0; i < n; ++i) {
+        const quint16 cu = bigEndian
+            ? static_cast<quint16>((static_cast<quint16>(raw[i * 2]) << 8) | raw[i * 2 + 1])
+            : static_cast<quint16>(raw[i * 2] | (static_cast<quint16>(raw[i * 2 + 1]) << 8));
+        out.append(QChar(cu));
+    }
+    return out;
 }
 
 QString trimPreviewLine(const QString& raw)
@@ -103,7 +128,8 @@ void scanSingleFile(const QString& path,
     }
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return;
-    if (looksBinaryHeader(file)) {
+    FileTextEncoding enc = FileTextEncoding::Utf8;
+    if (!sniffTextEncoding(file, &enc)) {
         if (skippedTooLargeOrBinary) *skippedTooLargeOrBinary = true;
         return;
     }
@@ -111,29 +137,58 @@ void scanSingleFile(const QString& path,
     const Qt::CaseSensitivity cs = caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
     quint64 lineNo = 0;
     int fileMatchCount = 0;
+    auto recordIfMatched = [&](quint64 currentLineNo, const QString& text) -> bool {
+        const bool matched = useRegex
+            ? regex.match(text).hasMatch()
+            : text.contains(pattern, cs);
+        if (!matched) return true;
+        FolderFindResultModel::LineMatch m;
+        m.line1Based = currentLineNo;
+        m.rightSide = rightSide;
+        m.linePreview = trimPreviewLine(text);
+        outMatches->append(std::move(m));
+        ++fileMatchCount;
+        --(*remainingGlobalBudget);
+        return fileMatchCount < kMaxMatchesPerFile && *remainingGlobalBudget > 0;
+    };
+
+    if (enc != FileTextEncoding::Utf8) {
+        file.seek(2); // skip UTF-16 BOM
+        const bool be = (enc == FileTextEncoding::Utf16Be);
+        const QString all = decodeUtf16Chunk(file.readAll(), be);
+        int start = 0;
+        const int len = all.size();
+        while (start < len) {
+            if ((lineNo & 0xFFu) == 0 && cancel.load(std::memory_order_acquire)) return;
+            const int nl = all.indexOf(QLatin1Char('\n'), start);
+            const int end = (nl >= 0) ? (nl + 1) : len;
+            ++lineNo;
+            if (!recordIfMatched(lineNo, all.mid(start, end - start))) return;
+            start = end;
+        }
+        return;
+    }
+
+    bool lineMatchedAlready = false;
+    bool inContinuation = false;
     while (!file.atEnd()) {
         if ((lineNo & 0xFFu) == 0 && cancel.load(std::memory_order_acquire)) {
             return;
         }
         const QByteArray rawLine = file.readLine(16384);
         if (rawLine.isEmpty()) break;
-        ++lineNo;
-        const QString text = QString::fromUtf8(rawLine);
-        const bool matched = useRegex
-            ? regex.match(text).hasMatch()
-            : text.contains(pattern, cs);
-        if (!matched) continue;
-
-        FolderFindResultModel::LineMatch m;
-        m.line1Based = lineNo;
-        m.rightSide = rightSide;
-        m.linePreview = trimPreviewLine(text);
-        outMatches->append(std::move(m));
-        ++fileMatchCount;
-        --(*remainingGlobalBudget);
-        if (fileMatchCount >= kMaxMatchesPerFile || *remainingGlobalBudget <= 0) {
-            return;
+        if (!inContinuation) {
+            ++lineNo;
+            lineMatchedAlready = false;
         }
+        const bool endsWithNl = rawLine.endsWith('\n');
+        if (!lineMatchedAlready) {
+            const QString text = QString::fromUtf8(rawLine);
+            const int before = fileMatchCount;
+            if (!recordIfMatched(lineNo, text)) return;
+            if (fileMatchCount > before) lineMatchedAlready = true;
+        }
+        inContinuation = !endsWithNl;
     }
 }
 
@@ -364,7 +419,6 @@ FolderFindInFilesPanel::FolderFindInFilesPanel(QWidget* parent)
         emit closeRequested();
     });
     connect(treeView_, &QTreeView::clicked, this, &FolderFindInFilesPanel::onTreeClicked);
-    connect(treeView_, &QTreeView::doubleClicked, this, &FolderFindInFilesPanel::onTreeActivated);
     connect(treeView_, &QTreeView::activated, this, &FolderFindInFilesPanel::onTreeActivated);
 
     auto* escSc = new QShortcut(QKeySequence(Qt::Key_Escape), this);
@@ -384,7 +438,11 @@ FolderFindInFilesPanel::~FolderFindInFilesPanel()
 
 void FolderFindInFilesPanel::setEntries(const QVector<foldercompare::FolderEntry>& entries)
 {
-    if (isSearching()) stopSearch();
+    ++generation_;
+    if (taskHost_ && taskHost_->isRunning()) {
+        taskHost_->requestCancel();
+    }
+    setSearchingUi(false);
     entries_ = entries;
     model_->clear();
     statusLabel_->setText(i18n::tr("已同步 %1 个目录项，可按差异/孤立/全部范围搜索内容。").arg(entries_.size()));
@@ -415,8 +473,12 @@ int FolderFindInFilesPanel::totalMatchCount() const
 
 void FolderFindInFilesPanel::stopSearch()
 {
-    ++generation_;
-    if (taskHost_) taskHost_->requestCancel();
+    if (taskHost_ && taskHost_->isRunning()) {
+        taskHost_->requestCancel();
+        if (stopBtn_) stopBtn_->setEnabled(false);
+    } else {
+        setSearchingUi(false);
+    }
 }
 
 void FolderFindInFilesPanel::setSearchingUi(bool running)

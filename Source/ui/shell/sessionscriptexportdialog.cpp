@@ -138,7 +138,8 @@ SessionScriptExportDialog::SessionScriptExportDialog(const QString& workflowId,
     copyScriptBtn_->setObjectName(QStringLiteral("scriptCopyScriptBtn"));
     saveBtn_ = new QPushButton(i18n::tr("保存为 @script.txt..."), this);
     saveBtn_->setObjectName(QStringLiteral("scriptSaveBtn"));
-    saveBtn_->setProperty("accentAction", true);
+    saveBtn_->setProperty("primaryAction", true);
+    saveBtn_->setDefault(true);
     closeBtn_ = new QPushButton(i18n::tr("关闭"), this);
     closeBtn_->setObjectName(QStringLiteral("scriptCloseBtn"));
     footer->addWidget(copyScriptBtn_);
@@ -190,8 +191,21 @@ void SessionScriptExportDialog::rebuildPreview()
     if (scriptEdit_) {
         scriptEdit_->setPlainText(scriptText);
     }
+    const auto safeBaseName = [](const QString& raw, const QString& fallback) {
+        QString s = raw.trimmed();
+        for (QChar& ch : s) {
+            const ushort u = ch.unicode();
+            if (u < 0x20 || ch == QLatin1Char('\\') || ch == QLatin1Char('/') || ch == QLatin1Char(':')
+                || ch == QLatin1Char('*') || ch == QLatin1Char('?') || ch == QLatin1Char('"')
+                || ch == QLatin1Char('<') || ch == QLatin1Char('>') || ch == QLatin1Char('|')) {
+                ch = QLatin1Char('_');
+            }
+        }
+        while (s.endsWith(QLatin1Char('.')) || s.endsWith(QLatin1Char(' '))) s.chop(1);
+        return s.isEmpty() ? fallback : (s + QStringLiteral("_script.txt"));
+    };
     const QString defaultFile = savedPath_.isEmpty()
-        ? (sessionTitle_.isEmpty() ? QStringLiteral("script.txt") : (sessionTitle_ + QStringLiteral("_script.txt")))
+        ? safeBaseName(sessionTitle_, QStringLiteral("script.txt"))
         : savedPath_;
     if (cliEdit_) {
         cliEdit_->setText(scriptengine::buildSessionCliCommand(defaultFile, sessionState_, opts));
@@ -226,8 +240,18 @@ void SessionScriptExportDialog::copyCliToClipboard()
 
 void SessionScriptExportDialog::saveScriptToFile()
 {
+    QString base = sessionTitle_.trimmed();
+    for (QChar& ch : base) {
+        const ushort u = ch.unicode();
+        if (u < 0x20 || ch == QLatin1Char('\\') || ch == QLatin1Char('/') || ch == QLatin1Char(':')
+            || ch == QLatin1Char('*') || ch == QLatin1Char('?') || ch == QLatin1Char('"')
+            || ch == QLatin1Char('<') || ch == QLatin1Char('>') || ch == QLatin1Char('|')) {
+            ch = QLatin1Char('_');
+        }
+    }
+    while (base.endsWith(QLatin1Char('.')) || base.endsWith(QLatin1Char(' '))) base.chop(1);
     const QString suggested = savedPath_.isEmpty()
-        ? (sessionTitle_.isEmpty() ? QStringLiteral("compare_script.txt") : (sessionTitle_ + QStringLiteral("_script.txt")))
+        ? (base.isEmpty() ? QStringLiteral("compare_script.txt") : (base + QStringLiteral("_script.txt")))
         : savedPath_;
     QString path = QFileDialog::getSaveFileName(
         this, i18n::tr("保存自动化脚本 (@script.txt)"), suggested,

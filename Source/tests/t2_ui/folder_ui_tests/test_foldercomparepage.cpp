@@ -1774,6 +1774,14 @@ int main(int argc, char* argv[])
                                              && jumpedR.endsWith(QStringLiteral("same_meta_a.txt")),
                                          "Activating a Find-in-Files match must emit openAsTextAtLineRequested with exact side and line");
                 }
+                // v9.1.0 P1 regression: stopSearch must restore enabled UI controls and never deadlock the panel
+                auto* stopBtn = v9Folder.findChild<QPushButton*>(QStringLiteral("folderFindInFilesStopBtn"));
+                if (stopBtn) {
+                    startBtn->click();
+                    stopBtn->click();
+                    failures += !require(QTest::qWaitFor([&]() { return startBtn->isEnabled(); }, 5000),
+                                         "stopSearch must re-enable Start button cleanly without permanent UI deadlock");
+                }
             }
             v9Folder.setFindInFilesVisible(false);
         }

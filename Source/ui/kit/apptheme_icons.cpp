@@ -355,15 +355,15 @@ QByteArray buildSvgBytes(const QString& name, const QColor& color, bool active)
 
 QColor resolveIconColor(QIcon::Mode mode, QIcon::State state, const QColor& tint)
 {
-    if (mode == QIcon::Selected) {
-        return QColor(Qt::white);
-    }
     if (tint.isValid()) {
         QColor result = tint;
         if (mode == QIcon::Disabled) {
             result.setAlphaF(0.40f);
         }
         return result;
+    }
+    if (mode == QIcon::Selected) {
+        return QColor(Qt::white);
     }
     const bool dark = isDark();
     const Tokens tk = tokens(dark);

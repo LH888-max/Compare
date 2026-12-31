@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QPrintPreviewWidget>
 #include <QPrinter>
+#include <QPrinterInfo>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -199,9 +200,9 @@ int main(int argc, char* argv[])
 
     // 6. ApplePrintPreviewDialog UI contract, toolbar controls & paintRequested
     {
-        QPrinter printer(QPrinter::ScreenResolution);
-        printbus::configurePrinter(&printer, true);
-        ApplePrintPreviewDialog dlg(&printer);
+        auto printer = printbus::createPreviewPrinter(false);
+        printbus::configurePrinter(printer.get(), true);
+        ApplePrintPreviewDialog dlg(printer.get());
         int paintCalls = 0;
         QObject::connect(&dlg, &ApplePrintPreviewDialog::paintRequested, [&paintCalls](QPrinter* p) {
             ++paintCalls;

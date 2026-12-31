@@ -998,6 +998,34 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                                          "Draft comparison must keep empty paths, start clean, and compute real diffs in memory");
                     draftDlg.hide();
                 }
+                // v9.1.0 P1 regression: TextDetailBar must keep UTF-16 surrogate pairs (SMP emoji) intact
+                const QString smpA = QStringLiteral("hi \xF0\x9F\x98\x80 ok");
+                const QString smpB = QStringLiteral("hi \xF0\x9F\x98\x81 ok");
+                TextComparePage smpDlg(QString{}, QString{});
+                smpDlg.resize(960, 600);
+                smpDlg.show();
+                smpDlg.openWorkflowDraftText(smpA + QLatin1Char('\n'), smpB + QLatin1Char('\n'), QStringLiteral("SMP"));
+                app.processEvents();
+                auto* smpL = smpDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailLeftEdit"));
+                auto* smpR = smpDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailRightEdit"));
+                const auto hasLoneSurrogate = [](const QString& s) {
+                    for (int i = 0; i < s.size(); ++i) {
+                        if (s.at(i).isHighSurrogate()) {
+                            if (i + 1 >= s.size() || !s.at(i + 1).isLowSurrogate()) return true;
+                            ++i;
+                        } else if (s.at(i).isLowSurrogate()) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                failures += !require(smpL && smpR
+                                         && !hasLoneSurrogate(smpL->toPlainText())
+                                         && !hasLoneSurrogate(smpR->toPlainText())
+                                         && smpL->toPlainText().contains(QStringLiteral("\xF0\x9F\x98\x80"))
+                                         && smpR->toPlainText().contains(QStringLiteral("\xF0\x9F\x98\x81")),
+                                     "TextDetailBar must align SMP emoji by Unicode code point without splitting surrogate pairs");
+                smpDlg.hide();
                 dDlg.hide();
             }
         }

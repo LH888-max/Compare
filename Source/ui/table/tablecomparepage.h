@@ -142,6 +142,7 @@ private:
                         const std::function<void()>& onCommitted = {});
     void notifyInputsChanged();
     void updateSourceInfo();
+    void clearCellEditHistory();
     TableEditAndExportController::WriteContext writeContext() const;
 
     tableui::TableControls ui_;
@@ -155,6 +156,8 @@ private:
         bool rightSide = false;
         quint64 targetRow1Based = 0;
         int logicalCol = -1;
+        QString filePath;
+        QString sheetName;
         QString oldValue;
         QString newValue;
     };

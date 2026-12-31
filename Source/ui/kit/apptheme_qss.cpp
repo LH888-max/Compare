@@ -35,7 +35,7 @@ QString buildStyleSheet(bool dark)
     const QColor hoverSurface = tk.hoverSurface;
     const QColor pressedSurface = tk.pressedSurface;
     const QColor selectBg = detail::blendColors(tk.surface, tk.accent, dark ? 0.34 : 0.22);
-    const QColor inactiveSelectBg = detail::blendColors(tk.surface, tk.borderStrong, dark ? 0.55 : 0.42);
+    const QColor inactiveSelectBg = detail::blendColors(tk.surface, tk.textPrimary, dark ? 0.14 : 0.10);
     const QColor tabBarBg = tk.sidebar;
     const QColor altRowBg = tk.altRow;
     const QColor scrollHandle = dark ? QColor(255, 255, 255, 58) : QColor(0, 0, 0, 48);
@@ -332,13 +332,13 @@ QString buildStyleSheet(bool dark)
         "QListView::item:hover:!selected, QListWidget::item:hover:!selected { background: {{HOVER}}; }"
         "QListView::item:selected:active, QListWidget::item:selected:active { background: {{SELECT_BG}}; color: {{TEXT_PRIMARY}}; }"
         "QListView::item:selected:!active, QListWidget::item:selected:!active { background: {{INACTIVE_SELECT_BG}}; color: {{TEXT_PRIMARY}}; }"
-        "QTreeView#helpNav, QAbstractItemView#helpNav { background: {{SIDEBAR}}; border: 0; padding: 6px; outline: 0; selection-background-color: transparent; selection-color: #ffffff; }"
+        "QTreeView#helpNav, QAbstractItemView#helpNav { background: {{SIDEBAR}}; border: 0; padding: 6px; outline: 0; show-decoration-selected: 0; selection-background-color: transparent; selection-color: #ffffff; }"
         "QTreeView#helpNav:focus, QAbstractItemView#helpNav:focus { border: 0; }"
         "QTreeView#helpNav::branch, QTreeView#helpNav::branch:hover, QTreeView#helpNav::branch:selected, QTreeView#helpNav::branch:selected:active, QTreeView#helpNav::branch:selected:!active { background: transparent; border: 0; }"
-        "QTreeView#helpNav::item { border-radius: 7px; padding: 6px 10px; color: {{TEXT_PRIMARY}}; margin-bottom: 2px; }"
-        "QTreeView#helpNav::item:hover:!selected { background: {{HOVER}}; color: {{TEXT_PRIMARY}}; }"
-        "QTreeView#helpNav::item:selected:active { background: {{ACCENT_FILL}}; color: #ffffff; font-weight: 600; }"
-        "QTreeView#helpNav::item:selected:!active { background: {{INACTIVE_SELECT_BG}}; color: {{TEXT_PRIMARY}}; font-weight: 600; }"
+        "QTreeView#helpNav::item { border-radius: 7px; padding: 6px 10px; color: {{TEXT_PRIMARY}}; background: transparent; margin-bottom: 2px; }"
+        "QTreeView#helpNav::item:hover:!selected { background: transparent; color: {{TEXT_PRIMARY}}; }"
+        "QTreeView#helpNav::item:selected:active { background: transparent; color: #ffffff; font-weight: 600; }"
+        "QTreeView#helpNav::item:selected:!active { background: transparent; color: {{TEXT_PRIMARY}}; font-weight: 600; }"
         "QFrame[navButtonGroup=\"true\"] { background: {{SEGMENTED_TRACK}}; border: 1px solid {{BORDER}}; border-radius: 7px; }"
         "QFrame[navButtonGroup=\"true\"] QToolButton { min-width: 26px; min-height: 22px; padding: 2px 6px; border: 0; border-radius: 5px; background: transparent; }"
         "QFrame[navButtonGroup=\"true\"] QToolButton:hover:enabled { background: {{HOVER}}; }"

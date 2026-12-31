@@ -33,6 +33,7 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QMetaMethod>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
@@ -168,7 +169,7 @@ bool TextComparePage::triggerCompareSelection()
     const QString rightSel = normalizeSel(rightPreview_);
     if (leftSel.isEmpty() && rightSel.isEmpty()) return false;
     const QString titleHint = i18n::tr("选区草稿对比");
-    if (receivers(SIGNAL(openDraftCompareRequested(QString,QString,QString))) > 0) {
+    if (isSignalConnected(QMetaMethod::fromSignal(&TextComparePage::openDraftCompareRequested))) {
         emit openDraftCompareRequested(leftSel, rightSel, titleHint);
     } else {
         auto* draft = new TextComparePage(QString(), QString(), nullptr);

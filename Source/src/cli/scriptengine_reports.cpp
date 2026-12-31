@@ -76,9 +76,30 @@ QString quoteScriptArg(const QString& arg)
     }
     if (arg.contains(QLatin1Char(' ')) || arg.contains(QLatin1Char('\t'))
         || arg.contains(QLatin1Char('"'))) {
-        QString escaped = arg;
-        escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-        return QLatin1Char('"') + escaped + QLatin1Char('"');
+        QString out;
+        out.reserve(arg.size() + 4);
+        out.append(QLatin1Char('"'));
+        int pendingBackslashes = 0;
+        for (const QChar ch : arg) {
+            if (ch == QLatin1Char('\\')) {
+                ++pendingBackslashes;
+            } else if (ch == QLatin1Char('"')) {
+                out.append(QString(pendingBackslashes * 2 + 1, QLatin1Char('\\')));
+                out.append(QLatin1Char('"'));
+                pendingBackslashes = 0;
+            } else {
+                if (pendingBackslashes > 0) {
+                    out.append(QString(pendingBackslashes, QLatin1Char('\\')));
+                    pendingBackslashes = 0;
+                }
+                out.append(ch);
+            }
+        }
+        if (pendingBackslashes > 0) {
+            out.append(QString(pendingBackslashes * 2, QLatin1Char('\\')));
+        }
+        out.append(QLatin1Char('"'));
+        return out;
     }
     return arg;
 }

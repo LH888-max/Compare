@@ -53,9 +53,15 @@ void TableComparePage::startCompare()
     }
     updateSortControls();
     const bool sameFiles = (leftPath == lastLeftPath_ && rightPath == lastRightPath_);
+    const bool sameSheets = (options.leftSheetName == lastOptions_.leftSheetName
+                             && options.rightSheetName == lastOptions_.rightSheetName
+                             && options.xlsxSheetName == lastOptions_.xlsxSheetName);
     lastLeftPath_ = leftPath;
     lastRightPath_ = rightPath;
     lastOptions_ = options;
+    if (!sameFiles || !sameSheets) {
+        clearCellEditHistory();
+    }
     if (!sameFiles) {
         lastResult_ = tablecompare::TableCompareResult();
         lastLeftSnapshot_ = atomicwriter::FileSnapshot();
@@ -293,6 +299,10 @@ bool TableComparePage::showSheetRun(int index)
     const auto& runs = sheets_->runs();
     if (index < 0 || index >= runs.size()) return false;
     const auto& run = runs.at(index);
+    const bool sheetChanged = (run.options.leftSheetName != lastOptions_.leftSheetName
+                               || run.options.rightSheetName != lastOptions_.rightSheetName
+                               || run.options.xlsxSheetName != lastOptions_.xlsxSheetName);
+    if (sheetChanged) clearCellEditHistory();
     sheets_->setActiveRunIndex(index);
     lastResult_ = run.result;
     lastOptions_ = run.options;

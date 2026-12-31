@@ -255,7 +255,12 @@ QString clipTooltipText(const QString& value, int maxChars)
 
 QString clipDetailLine(const QString& value, int maxChars)
 {
-    return value.size() <= maxChars ? value : (value.left(maxChars) + QChar(0x2026));
+    if (value.size() <= maxChars) return value;
+    int cut = maxChars;
+    if (cut > 0 && value.at(cut - 1).isHighSurrogate()) {
+        --cut;
+    }
+    return value.left(cut) + QChar(0x2026);
 }
 
 QString boundedLineDetail(const QString& value)

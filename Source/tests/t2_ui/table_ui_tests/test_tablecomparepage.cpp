@@ -1314,6 +1314,24 @@ int main(int argc, char* argv[])
                                          && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("BetaNew")),
                                      "Ctrl+Y redo must re-apply edited cell value on disk");
             }
+            // v9.1.0 P0 regression: switching files must clear undo/redo stack so Ctrl+Z never corrupts another file
+            const QString otherL = directory.filePath(QStringLiteral("other_l.csv"));
+            const QString otherR = directory.filePath(QStringLiteral("other_r.csv"));
+            {
+                QFile fl(otherL); QFile fr(otherR);
+                fl.open(QIODevice::WriteOnly); fl.write("ID,Val\n1,SafeL\n");
+                fr.open(QIODevice::WriteOnly); fr.write("ID,Val\n1,SafeR\n");
+            }
+            v9Page.openWorkflowPair(otherL, otherR, true);
+            waitIdle(v9Page);
+            failures += !require(v9Page.undoDepth() == 0 && !v9Page.undoLastCellEdit(),
+                                 "Switching files must clear cell undo history and block stale Ctrl+Z");
+            {
+                QFile fr(otherR);
+                failures += !require(fr.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(fr.readAll()) == QByteArray("ID,Val\n1,SafeR\n"),
+                                     "Stale undo after file switch must leave new file untouched on disk");
+            }
         }
     }
 
