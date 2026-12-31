@@ -3,6 +3,7 @@
 
 #include "emptystateoverlay.h"
 #include "imagemetadatapanel.h"
+#include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
@@ -351,7 +352,9 @@ void ImageComparePage::promptExportPdf()
     if (ImageCompareRunner::promptExportPdf(this, comparedLeftPath_, comparedRightPath_, statusLabel_->text(),
             viewport_->transformedPreview(viewport_->leftImage()), viewport_->transformedPreview(viewport_->rightImage()),
             viewport_->transformedPreview(viewport_->diffImage(), false), &saved)) {
-        statusLabel_->setText(i18n::tr("图像比较 PDF 已保存：") + QDir::toNativeSeparators(saved));
+        const QString msg = i18n::tr("图像比较 PDF 已保存：") + QDir::toNativeSeparators(saved);
+        statusLabel_->setText(msg);
+        ToastWidget::showToast(this, msg);
     }
 }
 
@@ -371,5 +374,7 @@ void ImageComparePage::saveDiffImage(const QString& path)
         statusLabel_->setText(i18n::tr("保存差异图失败：") + error); QMessageBox::critical(this, i18n::tr("保存失败"), error); return;
     }
     setProperty("imageLastDifferenceSavePath", path);
-    statusLabel_->setText(i18n::tr("PNG 差异图已保存：") + QDir::toNativeSeparators(path));
+    const QString msg = i18n::tr("PNG 差异图已保存：") + QDir::toNativeSeparators(path);
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
 }

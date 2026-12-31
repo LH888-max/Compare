@@ -6,6 +6,7 @@
 #include "imageflickercontroller.h"
 #include "imagenavigatoroverlay.h"
 #include "imageworkbenchlayout.h"
+#include "toastwidget.h"
 #include "i18n.h"
 
 #include <QAction>
@@ -319,20 +320,50 @@ QPoint ImageViewportController::mapPreviewPos(const QLabel* label, const QPoint&
 
 void ImageViewportController::showPixelContextMenu(const QPoint& globalPos, int x, int y)
 {
-    const imagecompare::PixelSample s = sampleFullPixel(x, y);
-    if (!s.hasA && !s.hasB) return;
+    const bool hasPixel = (x >= 0 && y >= 0);
+    const imagecompare::PixelSample s = hasPixel ? sampleFullPixel(x, y) : imagecompare::PixelSample{};
+    const bool hasImages = !leftPreviewImage_.isNull() || !rightPreviewImage_.isNull();
     QMenu menu(w_.owner);
     const bool busy = busyProvider_ && busyProvider_();
-    QAction *ignoreLeft = nullptr, *ignoreRight = nullptr;
-    if (s.hasA) { ignoreLeft = menu.addAction(i18n::tr("将左侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorA).name(QColor::HexRgb).toUpper())); ignoreLeft->setEnabled(!busy); }
-    if (s.hasB) { ignoreRight = menu.addAction(i18n::tr("将右侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorB).name(QColor::HexRgb).toUpper())); ignoreRight->setEnabled(!busy); }
+    QAction *ignoreLeft = nullptr, *ignoreRight = nullptr, *copyInfo = nullptr;
+    if (hasPixel && (s.hasA || s.hasB)) {
+        if (s.hasA) { ignoreLeft = menu.addAction(i18n::tr("将左侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorA).name(QColor::HexRgb).toUpper())); ignoreLeft->setEnabled(!busy); }
+        if (s.hasB) { ignoreRight = menu.addAction(i18n::tr("将右侧像素 %1 设为忽略色并重比").arg(QColor::fromRgba(s.colorB).name(QColor::HexRgb).toUpper())); ignoreRight->setEnabled(!busy); }
+        copyInfo = menu.addAction(i18n::tr("复制当前像素详情"));
+        menu.addSeparator();
+    }
+    QAction* actZoomIn = menu.addAction(i18n::tr("放大"));
+    QAction* actZoomOut = menu.addAction(i18n::tr("缩小"));
+    QAction* actFit = menu.addAction(i18n::tr("适合窗口"));
     menu.addSeparator();
-    QAction* copyInfo = menu.addAction(i18n::tr("复制当前像素详情"));
+    QAction* actRotL = menu.addAction(i18n::tr("向左旋转 90°"));
+    QAction* actRotR = menu.addAction(i18n::tr("向右旋转 90°"));
+    QAction* actFlipH = menu.addAction(i18n::tr("水平翻转"));
+    QAction* actFlipV = menu.addAction(i18n::tr("垂直翻转"));
+    QAction *actCopyLeft = nullptr, *actCopyRight = nullptr, *actCopyDiff = nullptr;
+    if (hasImages) {
+        menu.addSeparator();
+        if (!leftPreviewImage_.isNull()) actCopyLeft = menu.addAction(i18n::tr("复制左侧图像"));
+        if (!rightPreviewImage_.isNull()) actCopyRight = menu.addAction(i18n::tr("复制右侧图像"));
+        if (!differencePreviewImage_.isNull()) actCopyDiff = menu.addAction(i18n::tr("复制差异图"));
+    }
     QAction* picked = menu.exec(globalPos);
     if (!picked) return;
     if (picked == ignoreLeft && ignoreColorHandler_) ignoreColorHandler_(QColor::fromRgba(s.colorA));
     else if (picked == ignoreRight && ignoreColorHandler_) ignoreColorHandler_(QColor::fromRgba(s.colorB));
-    else if (picked == copyInfo && w_.pixelInfoLabel) QApplication::clipboard()->setText(w_.pixelInfoLabel->text());
+    else if (picked == copyInfo && w_.pixelInfoLabel) {
+        QApplication::clipboard()->setText(w_.pixelInfoLabel->text());
+        ToastWidget::showToast(w_.owner, i18n::tr("已复制像素详情到剪贴板"));
+    } else if (picked == actZoomIn) zoomIn();
+    else if (picked == actZoomOut) zoomOut();
+    else if (picked == actFit) fitPreviews();
+    else if (picked == actRotL) rotateLeft();
+    else if (picked == actRotR) rotateRight();
+    else if (picked == actFlipH) flipHorizontalToggle();
+    else if (picked == actFlipV) flipVerticalToggle();
+    else if (picked == actCopyLeft) { QApplication::clipboard()->setImage(transformedPreview(leftPreviewImage_)); ToastWidget::showToast(w_.owner, i18n::tr("已复制左侧图像到剪贴板")); }
+    else if (picked == actCopyRight) { QApplication::clipboard()->setImage(transformedPreview(rightPreviewImage_)); ToastWidget::showToast(w_.owner, i18n::tr("已复制右侧图像到剪贴板")); }
+    else if (picked == actCopyDiff) { QApplication::clipboard()->setImage(transformedPreview(differencePreviewImage_, false)); ToastWidget::showToast(w_.owner, i18n::tr("已复制差异图到剪贴板")); }
 }
 
 bool ImageViewportController::handleEventFilter(QObject* watched, QEvent* event)
@@ -432,8 +463,10 @@ bool ImageViewportController::handleEventFilter(QObject* watched, QEvent* event)
         if (pt.x() >= 0) {
             inspectPixel(pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
             showPixelContextMenu(ce->globalPos(), pt.x() + coordOffset.x(), pt.y() + coordOffset.y());
-            return true;
+        } else {
+            showPixelContextMenu(ce->globalPos(), -1, -1);
         }
+        return true;
     }
     return false;
 }
@@ -827,8 +860,9 @@ void ImageViewportController::connectScrollSync()
         w_.blendCanvas->setZoomStepHandler([this](int step) { if (step > 0) zoomIn(); else zoomOut(); });
         w_.blendCanvas->setContextMenuHandler([this](const QPoint& globalPos, const QPoint& transPos, const QSize&) {
             const QSize os = !leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size();
-            const QPoint pt = inverseTransformPos(transPos, os);
-            if (pt.x() >= 0) { inspectPixel(pt.x(), pt.y()); showPixelContextMenu(globalPos, pt.x(), pt.y()); }
+            const QPoint pt = (transPos.x() >= 0 && !os.isEmpty()) ? inverseTransformPos(transPos, os) : QPoint(-1, -1);
+            if (pt.x() >= 0) inspectPixel(pt.x(), pt.y());
+            showPixelContextMenu(globalPos, pt.x(), pt.y());
         });
     }
     const QList<QScrollArea*> scrolls = {w_.leftScroll, w_.rightScroll, w_.diffScroll};

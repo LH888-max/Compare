@@ -93,6 +93,7 @@ bool checkOptionalString(const QJsonObject& state,
 
 // Workflow registry hosted in bfc_ui_kit, populated by bfc_shell from feature modules
 void registerWorkflows(const QVector<WorkflowDescriptor>& descriptors);
+QStringList registeredWorkflowIds();
 const WorkflowDescriptor* findWorkflow(const QString& workflowId);
 QString workflowTitle(const QString& workflowId);
 QString primaryFocusObjectName(const QString& workflowId);

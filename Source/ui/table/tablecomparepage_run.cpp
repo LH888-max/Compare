@@ -1,28 +1,18 @@
 #include "tablecomparepage.h"
-#include "workflowux.h"
 
 #include "apptheme_tokens.h"
-#include "workflowux.h"
 #include "asynctaskhost.h"
-#include "workflowux.h"
 #include "htmltableparser.h"
-#include "workflowux.h"
 #include "pairedresultview.h"
-#include "workflowux.h"
 #include "sqlite_table_adapter.h"
-#include "workflowux.h"
 #include "tableadapter.h"
-#include "workflowux.h"
 #include "tablecolumnrulespanel.h"
-#include "workflowux.h"
 #include "tablegridview.h"
-#include "workflowux.h"
 #include "tableresultmodel.h"
+#include "toastwidget.h"
 #include "workflowux.h"
 #include "xlsx_table_adapter.h"
-#include "workflowux.h"
 #include "i18n.h"
-#include "workflowux.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -286,9 +276,9 @@ void TableComparePage::updateResultActions()
 }
 
 bool TableComparePage::canPrint() const { return !busy() && lastResult_.ok; }
-void TableComparePage::exportReport() { QString s; TableEditAndExportController::exportReport(this, writeContext(), &s); if (!s.isEmpty()) ui_.statusLabel->setText(s); }
+void TableComparePage::exportReport() { QString s; TableEditAndExportController::exportReport(this, writeContext(), &s); if (!s.isEmpty()) { ui_.statusLabel->setText(s); ToastWidget::showToast(this, s); } }
 void TableComparePage::printPreview() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再进行打印预览。")); return; } TableEditAndExportController::printPreview(this, writeContext()); }
-void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) ui_.statusLabel->setText(i18n::tr("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p)); }
+void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) { const QString msg = i18n::tr("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p); ui_.statusLabel->setText(msg); ToastWidget::showToast(this, msg); } }
 bool TableComparePage::exportPdfReport(const QString& path, QString* error) const { if (!canPrint()) { if (error) *error = i18n::tr("当前没有可导出的表格比较结果。"); return false; } return TableEditAndExportController::exportPdfReport(writeContext(), path, error); }
 void TableComparePage::updateSourceInfo() { if (ui_.sourceInfoLabel) { const QString i = tableui::sourceInfo(lastLeftPath_, lastRightPath_, lastOptions_, lastResult_); ui_.sourceInfoLabel->setText(i); ui_.sourceInfoLabel->setToolTip(i); } }
 

@@ -20,6 +20,7 @@ class QTableView;
 namespace comparetask {
 class AsyncTaskHost;
 }
+class EmptyStateOverlay;
 class RegistryResultModel;
 class SessionRulesDialog;
 class PairedResultView;
@@ -152,6 +153,7 @@ private:
     QAction* advancedAction_;
     QWidget* advancedWidget_;
     SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     RegistryResultModel* model_;

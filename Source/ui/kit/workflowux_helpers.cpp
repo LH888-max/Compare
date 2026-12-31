@@ -246,6 +246,7 @@ void persistHeaderWidths(QHeaderView* header, const QString& settingsKey)
     if (!saved.isEmpty()) {
         const QStringList parts = saved.split(QLatin1Char(','), Qt::SkipEmptyParts);
         for (int i = 0; i < parts.size() && i < header->count(); ++i) {
+            if (header->sectionResizeMode(i) != QHeaderView::Interactive) continue;
             bool ok = false;
             const int w = parts.at(i).toInt(&ok);
             if (ok && w >= 24 && w <= 2400) {
@@ -356,30 +357,6 @@ QString browseExistingDirectory(QWidget* parent,
         rememberDialogDir(workflowKey, chosen);
     }
     return chosen;
-}
-
-void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs)
-{
-    if (!indicator) {
-        return;
-    }
-    auto* ctrl = indicator->findChild<DelayedBusyController*>(
-        QStringLiteral("bfcDelayedBusyController"), Qt::FindDirectChildrenOnly);
-    if (!ctrl) {
-        ctrl = new DelayedBusyController(indicator, delayMs);
-        ctrl->setObjectName(QStringLiteral("bfcDelayedBusyController"));
-    }
-    if (running) {
-        QPointer<QWidget> target(indicator);
-        ctrl->start([target](bool visible) {
-            if (target) {
-                target->setVisible(visible);
-            }
-        });
-    } else {
-        ctrl->stop();
-        indicator->setVisible(false);
-    }
 }
 
 DelayedBusyController::DelayedBusyController(QObject* parent, int delayMs)

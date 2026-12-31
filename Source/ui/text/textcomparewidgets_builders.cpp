@@ -165,6 +165,10 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.start->setObjectName(QStringLiteral("textStartButton"));
     b.cancel->setObjectName(QStringLiteral("textCancelButton"));
     b.cancel->setProperty("dangerAction", true);
+    b.cancel->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    b.cancel->setIconSize(QSize(14, 14));
+    b.cancel->setMinimumWidth(52);
+    b.cancel->setEnabled(false);
     b.exportBtn->setObjectName(QStringLiteral("textExportButton"));
     b.edit->setObjectName(QStringLiteral("textEditButton"));
     b.prevDiff->setObjectName(QStringLiteral("textPreviousDifference"));
@@ -568,7 +572,7 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
                            const QString& leftPath, const QString& rightPath)
 {
     progressBar->setObjectName(QStringLiteral("textProgress"));
-    progressBar->setRange(0, 1000); progressBar->setValue(0); progressBar->hide();
+    progressBar->setRange(0, 1000); progressBar->setValue(0);
     statusIcon->setObjectName(QStringLiteral("textStatusIcon"));
     statusIcon->setFixedSize(18, 18); statusIcon->setAlignment(Qt::AlignCenter);
     statusIcon->hide();
@@ -626,7 +630,7 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
 {
     auto* controls = new ResponsiveCommandBar(QStringLiteral("textCommandBar"), owner);
     controls->setProperty("sessionSection", QStringLiteral("commandBar"));
-    controls->setProperty("responsiveWideWidth", 900);
+    controls->setProperty("responsiveWideWidth", 1080);
     controls->setProperty("responsiveCompactWidth", 800);
     if (!embeddedMode) {
         controls->addButton(b.home, ResponsiveCommandBar::Secondary);
@@ -660,8 +664,9 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(b.swap, ResponsiveCommandBar::Secondary);
     controls->addButton(b.start, ResponsiveCommandBar::Essential);
+    controls->addButton(b.cancel, ResponsiveCommandBar::WideOnly, i18n::tr("取消"));
     controls->addStretch(1);
-    for (QPushButton* pb : {b.cancel, b.exportBtn, b.edit, b.diffList}) {
+    for (QPushButton* pb : {b.exportBtn, b.edit, b.diffList}) {
         pb->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         pb->hide();
     }
@@ -710,7 +715,9 @@ void applyRunningWidgetStates(bool running, const OptionControls& o, const Toolb
     b.diffList->setEnabled(!running && comparisonAvailable && hasDiffs);
     for (int i = 0; i < 4; ++i) filterActs[i]->setEnabled(!running && comparisonAvailable);
     overview->setEnabled(!running && comparisonAvailable && (hasDiffs || !previewLoaded));
-    progress->setVisible(running);
+    if (auto* st = dynamic_cast<workflowux::ShellStatus*>(progress->parentWidget())) {
+        st->setProgressIndeterminate(running);
+    }
     if (rulePresetsBtn) rulePresetsBtn->setEnabled(!running);
     if (encodingBtn) encodingBtn->setEnabled(!running);
 }

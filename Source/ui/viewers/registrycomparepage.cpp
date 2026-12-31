@@ -3,6 +3,7 @@
 
 #include "apptheme.h"
 #include "asynctaskhost.h"
+#include "emptystateoverlay.h"
 #include "formatregistry.h"
 #include "printbus.h"
 #include "registryreport.h"
@@ -11,12 +12,14 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
+#include "toastwidget.h"
 #include "workflowux.h"
 
 #include <QAbstractTableModel>
 #include <QAction>
 #include <QApplication>
 #include <QBrush>
+#include <QClipboard>
 #include <QColor>
 #include <QComboBox>
 #include <QDialog>
@@ -31,6 +34,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
@@ -87,7 +91,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        i18n::tr("请选择左右两个 .reg 注册表导出文件。"), this, false);
+        i18n::tr("请选择左右两个 .reg 注册表导出文件。"), this);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &RegistryComparePage::startCompare);
@@ -255,8 +259,47 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
         view->setColumnWidth(6, regDetailW);
     }
+    pairedResults_->persistLayout(QStringLiteral("registry"));
+    pairedResults_->setEmptyOverlayEnabled(false);
+    pairedResults_->setMenuHook([this](QMenu& menu, int row, int) {
+        const QString keyCol = model_->index(row, 1).data(Qt::DisplayRole).toString();
+        const QString leftVal = model_->index(row, 3).data(Qt::DisplayRole).toString();
+        const QString rightVal = model_->index(row, 5).data(Qt::DisplayRole).toString();
+        QAction* copyKey = menu.addAction(i18n::tr("复制注册表键路径"));
+        connect(copyKey, &QAction::triggered, this, [this, keyCol]() {
+            if (QClipboard* cb = QApplication::clipboard()) {
+                cb->setText(keyCol);
+                ToastWidget::showToast(this, i18n::tr("已复制注册表键路径到剪贴板"));
+            }
+        });
+        QAction* copyVals = menu.addAction(i18n::tr("复制左右值对照"));
+        connect(copyVals, &QAction::triggered, this, [this, keyCol, leftVal, rightVal]() {
+            if (QClipboard* cb = QApplication::clipboard()) {
+                cb->setText(QStringLiteral("%1\t%2\t%3").arg(keyCol, leftVal, rightVal));
+                ToastWidget::showToast(this, i18n::tr("已复制注册表值对照到剪贴板"));
+            }
+        });
+        if (exportPatchButton_->isEnabled()) {
+            menu.addAction(exportPatchAction_);
+        }
+        if (QFileInfo::exists(inputPath(false))) {
+            QAction* revealLeft = menu.addAction(i18n::tr("在资源管理器中显示左侧 .reg 文件"));
+            connect(revealLeft, &QAction::triggered, this, [this]() { workflowux::revealInExplorer(inputPath(false)); });
+        }
+        if (QFileInfo::exists(inputPath(true))) {
+            QAction* revealRight = menu.addAction(i18n::tr("在资源管理器中显示右侧 .reg 文件"));
+            connect(revealRight, &QAction::triggered, this, [this]() { workflowux::revealInExplorer(inputPath(true)); });
+        }
+    });
+    emptyOverlay_ = new EmptyStateOverlay(pairedResults_);
+    emptyOverlay_->setIcon(apptheme::IconId::RegistryCompare);
+    emptyOverlay_->setTitle(i18n::tr("开始注册表比较"));
+    emptyOverlay_->setDescription(i18n::tr("拖入两个 .reg 导出文件或抓取本机注册表只读快照，对比键/值差异并导出 .reg 补丁"));
+    emptyOverlay_->setAction(i18n::tr("选择左侧 .reg 文件"), [this]() { browseLeft(); });
+    emptyOverlay_->attachTo(pairedResults_);
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(focusFilterSc, QStringLiteral("find"), QKeySequence::Find);
     connect(focusFilterSc, &QShortcut::activated, this, [this]() {
         if (quickFilterEdit_) {
             quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
@@ -339,7 +382,20 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
         if (advancedButton_ && advancedButton_->isChecked()) advancedButton_->setChecked(false);
     });
     workflowux::configureExport(exportButton_, i18n::tr("当前保留的注册表差异"));
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installStandardShortcuts(
+        this, startButton_, cancelButton_, nullptr, nullptr,
+        [this]() {
+            if (quickFilterEdit_ && quickFilterEdit_->hasFocus()) {
+                if (!quickFilterEdit_->text().isEmpty()) {
+                    quickFilterEdit_->clear();
+                }
+                if (pairedResults_ && pairedResults_->leftView()) {
+                    pairedResults_->leftView()->setFocus(Qt::ShortcutFocusReason);
+                }
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 differencesButton_, swapButton_,
@@ -518,7 +574,9 @@ void RegistryComparePage::exportReport()
     if (!registrycompare::saveRegistryReportCsv(path, result_, &error)) {
         QMessageBox::warning(this, i18n::tr("导出失败"), error);
     } else {
-        statusLabel_->setText(i18n::tr("注册表报告已保存：") + path);
+        const QString msg = i18n::tr("注册表报告已保存：") + path;
+        statusLabel_->setText(msg);
+        ToastWidget::showToast(this, msg);
     }
 }
 
@@ -589,16 +647,22 @@ void RegistryComparePage::exportPatch()
         QMessageBox::warning(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(i18n::tr("已导出 .reg 补丁到 ") + path);
+    const QString msg = i18n::tr("已导出 .reg 补丁到 ") + path;
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
 }
 
 void RegistryComparePage::populateTable()
 {
     model_->refresh(&result_, filterMode_, quickFilterEdit_->text());
-    pairedResults_->setEmptyText(
-        !result_.differences.isEmpty() && model_->rowCount() == 0
-            ? i18n::tr("当前筛选没有匹配的注册表差异")
-            : i18n::tr("没有可显示的比较结果"));
+    pairedResults_->setEmptyOverlayEnabled(result_.ok);
+    if (result_.ok) {
+        pairedResults_->setEmptyText(
+            !result_.differences.isEmpty() && model_->rowCount() == 0
+                ? i18n::tr("当前筛选没有匹配的注册表差异")
+                : i18n::tr("没有可显示的比较结果"));
+    }
+    if (emptyOverlay_) emptyOverlay_->setVisible(!busy() && !result_.ok);
     pairedResults_->refreshNavigation();
     if (model_->rowCount() > 0) {
         pairedResults_->selectFirstDifference();
@@ -607,6 +671,7 @@ void RegistryComparePage::populateTable()
 
 void RegistryComparePage::setRunning(bool running)
 {
+    if (emptyOverlay_) emptyOverlay_->setVisible(!running && !result_.ok);
     leftEdit_->setEnabled(!running);
     rightEdit_->setEnabled(!running);
     leftButton_->setEnabled(!running);

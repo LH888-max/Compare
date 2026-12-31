@@ -133,7 +133,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        i18n::tr("请选择左右两个压缩包文件（支持 ZIP / TAR / GZ / 7z / RAR）。"), this, false);
+        i18n::tr("请选择左右两个压缩包文件（支持 ZIP / TAR / GZ / 7z / RAR）。"), this);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &ArchiveComparePage::startCompare);
@@ -225,6 +225,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     treeView_->setColumnWidth(5, archTimeW);
     treeView_->setColumnWidth(6, archTimeW);
     treeView_->setColumnWidth(7, archMethodW);
+    workflowux::persistHeaderWidths(treeView_->header(), QStringLiteral("archive_tree_hdr"));
     treeView_->setVisible(true);
     pairedResults_->setObjectName(QStringLiteral("archivePairedResults"));
     pairedResults_->setVisible(false);
@@ -339,6 +340,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
         view->setColumnWidth(10, archSingleMethodW);
         view->setColumnWidth(11, archSingleMethodW);
     }
+    pairedResults_->persistLayout(QStringLiteral("archive"));
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
@@ -466,6 +468,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     });
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(focusFilterSc, QStringLiteral("find"), QKeySequence::Find);
     connect(focusFilterSc, &QShortcut::activated, this, [this]() {
         if (quickFilterEdit_) {
             quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
@@ -487,7 +490,21 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     treeEmptyOverlay_->setDescription(i18n::tr("拖入两个 ZIP / TAR / GZ / 7z / RAR 压缩包，按树形目录或平铺清单对比条目与 CRC"));
     treeEmptyOverlay_->setAction(i18n::tr("选择左侧压缩包"), [this]() { browseLeft(); });
     treeEmptyOverlay_->attachTo(treeView_->viewport());
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installStandardShortcuts(
+        this, startButton_, cancelButton_, nullptr, nullptr,
+        [this]() {
+            if (quickFilterEdit_ && quickFilterEdit_->hasFocus()) {
+                if (!quickFilterEdit_->text().isEmpty()) {
+                    quickFilterEdit_->clear();
+                }
+                QWidget* target = (treeView_ && treeView_->isVisible())
+                    ? static_cast<QWidget*>(treeView_)
+                    : static_cast<QWidget*>(pairedResults_->leftView());
+                if (target) target->setFocus(Qt::ShortcutFocusReason);
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), treeView_});
     workflowux::configureExport(exportButton_, i18n::tr("本次成功比较的全部压缩包条目，不受显示筛选影响"));
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,

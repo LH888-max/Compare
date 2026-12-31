@@ -93,7 +93,6 @@ void bindCustomShortcut(QAction* action, const QString& shortcutId, const QKeySe
 void bindCustomShortcut(QShortcut* shortcut, const QString& shortcutId, const QKeySequence& fallback);
 void bindCustomShortcut(QAbstractButton* button, const QString& shortcutId, const QKeySequence& fallback);
 void refreshCustomShortcuts(QWidget* root);
-void applyMonoFontToWidgets(const QList<QWidget*>& targets);
 void refreshPagePreferences(QWidget* page);
 void installLinkedFontZoom(QWidget* owner, const QList<QWidget*>& targets);
 void configurePathField(QLabel* label,
@@ -149,7 +148,6 @@ QString browseExistingDirectory(QWidget* parent,
                                 const QString& currentPath,
                                 const QString& otherPath,
                                 const QString& workflowKey);
-void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs = 150);
 void revealInExplorer(const QString& path);
 QString escapePlainToolTip(const QString& rawText);
 void showPlainToolTip(const QPoint& globalPos,

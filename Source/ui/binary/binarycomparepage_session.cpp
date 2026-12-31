@@ -1,21 +1,14 @@
 #include "binarycomparepage.h"
-#include "workflowux.h"
 #include "apptheme_tokens.h"
-#include "workflowux.h"
 #include "binarypatchcontroller.h"
-#include "workflowux.h"
 #include "diffoverviewwidget.h"
-#include "workflowux.h"
 #include "hexinspectorbar.h"
-#include "workflowux.h"
 #include "hexsearchbar.h"
-#include "workflowux.h"
 #include "hexviewwidget.h"
-#include "workflowux.h"
 #include "settingsstore.h"
+#include "toastwidget.h"
 #include "workflowux.h"
 #include "i18n.h"
-#include "workflowux.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -249,7 +242,9 @@ void BinaryComparePage::exportReport()
     }
     QString savedPath;
     if (BinaryPatchAndExportController::promptExportReport(this, runner_->currentReportData(), &savedPath)) {
-        ui_.statusLabel->setText(i18n::tr("差异报告已导出：") + savedPath);
+        const QString msg = i18n::tr("差异报告已导出：") + savedPath;
+        ui_.statusLabel->setText(msg);
+        ToastWidget::showToast(this, msg);
     }
 }
 
@@ -270,7 +265,9 @@ void BinaryComparePage::promptExportPdf()
     }
     QString savedPath;
     if (BinaryPatchAndExportController::promptExportPdf(this, runner_->currentReportData(), &savedPath)) {
-        ui_.statusLabel->setText(i18n::tr("二进制差异 PDF 已保存：") + QDir::toNativeSeparators(savedPath));
+        const QString msg = i18n::tr("二进制差异 PDF 已保存：") + QDir::toNativeSeparators(savedPath);
+        ui_.statusLabel->setText(msg);
+        ToastWidget::showToast(this, msg);
     }
 }
 

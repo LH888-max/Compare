@@ -1,21 +1,14 @@
 #include "binarycomparepage.h"
-#include "workflowux.h"
 #include "apptheme_tokens.h"
-#include "workflowux.h"
 #include "binarypatchcontroller.h"
-#include "workflowux.h"
 #include "diffoverviewwidget.h"
-#include "workflowux.h"
 #include "hexinspectorbar.h"
-#include "workflowux.h"
 #include "hexsearchbar.h"
-#include "workflowux.h"
 #include "hexviewwidget.h"
-#include "workflowux.h"
 #include "settingsstore.h"
+#include "toastwidget.h"
 #include "workflowux.h"
 #include "i18n.h"
-#include "workflowux.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -78,6 +71,19 @@ BinaryComparePage::BinaryComparePage(QWidget* parent, const workflowux::AppMenus
     applyAutoLineBytes();
     binarywidgets::updateParameterSummary(ui_, autoLineBytes_, effectiveLineBytes());
     applyPreferences();
+    workflowux::installStandardShortcuts(
+        this, ui_.startButton, ui_.cancelButton, nullptr, nullptr,
+        [this]() {
+            if (ui_.searchBar && ui_.searchBar->isVisible()) {
+                ui_.searchBar->hide();
+                if (HexViewWidget* active = activeHexView()) {
+                    active->setFocus(Qt::ShortcutFocusReason);
+                }
+                return true;
+            }
+            return false;
+        });
+    workflowux::installLinkedFontZoom(this, {ui_.leftHexEdit, ui_.rightHexEdit});
     workflowux::setTabSequence({ui_.leftFileEdit, ui_.leftFileButton, ui_.rightFileEdit,
                                 ui_.rightFileButton, ui_.parameterToggle,
                                 ui_.leftHexEdit, ui_.rightHexEdit});
@@ -199,6 +205,7 @@ void BinaryComparePage::wireHexViews()
         [this]() { copyRightToLeft(); },
         syncEditActions,
         [this]() { ui_.toggleBookmarkAction->setEnabled(!busy()); });
+    if (ui_.leftHexEdit) ui_.leftHexEdit->installEventFilter(this);
     if (ui_.leftHexEdit->viewport()) ui_.leftHexEdit->viewport()->installEventFilter(this);
 }
 
@@ -261,8 +268,10 @@ void BinaryComparePage::wireRunner()
             QMessageBox::warning(this, i18n::tr("导出二进制补丁失败"), error);
             setStatusMessage(error);
         } else {
-            setStatusMessage(i18n::tr("已导出二进制补丁（%1 个字节段，共 %2 字节）：%3")
-                                 .arg(chunks).arg(changedBytes).arg(QDir::toNativeSeparators(outPath)));
+            const QString msg = i18n::tr("已导出二进制补丁（%1 个字节段，共 %2 字节）：%3")
+                                    .arg(chunks).arg(changedBytes).arg(QDir::toNativeSeparators(outPath));
+            setStatusMessage(msg);
+            ToastWidget::showToast(this, msg);
         }
     });
     connect(runner_, &BinaryCompareRunner::busyChanged, this, &BinaryComparePage::busyChanged);
@@ -323,6 +332,15 @@ bool BinaryComparePage::eventFilter(QObject* watched, QEvent* event)
 {
     if (event && event->type() == QEvent::Resize && ui_.leftHexEdit && watched == ui_.leftHexEdit->viewport()) {
         applyAutoLineBytes();
+    } else if (event && event->type() == QEvent::FontChange && watched == ui_.leftHexEdit && !restoringState_) {
+        const int pt = ui_.leftHexEdit->font().pointSize();
+        const int basePt = apptheme::monoFontSize();
+        const int targetOverride = (pt == basePt) ? 0 : qBound(8, pt, 24);
+        if (pt > 0 && targetOverride != hexFontSizeOverride_) {
+            hexFontSizeOverride_ = targetOverride;
+            settingsstore::writeBinaryHexFontSize(hexFontSizeOverride_);
+            applyAutoLineBytes();
+        }
     }
     return QWidget::eventFilter(watched, event);
 }

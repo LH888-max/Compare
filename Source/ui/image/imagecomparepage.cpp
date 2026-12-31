@@ -13,6 +13,7 @@
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
+#include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
@@ -106,7 +107,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
       printPreviewAction_(new QAction(i18n::tr("打印预览..."), this)),
       exportPdfAction_(new QAction(i18n::tr("导出 PDF..."), this))
 {
-    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个图像文件。"), this, false);
+    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个图像文件。"), this);
     progressBar_ = statusBar->progressBar();
     statusLabel_ = statusBar->messageLabel();
     auto* regionStateLabel = new QLabel(this);
@@ -529,13 +530,23 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         auto* a = new QAction(i18n::tr(lbl), this);
         connect(a, &QAction::triggered, this, [this, which, msg]() {
             const QImage& img = which ? viewport_->rightImage() : viewport_->leftImage();
-            if (!img.isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(img)); statusLabel_->setText(i18n::tr(msg)); }
+            if (!img.isNull()) {
+                QApplication::clipboard()->setImage(viewport_->transformedPreview(img));
+                const QString m = i18n::tr(msg);
+                statusLabel_->setText(m);
+                ToastWidget::showToast(this, m);
+            }
         });
         return a;
     };
     auto* copyDiffAct = new QAction(i18n::tr("复制差异图到剪贴板"), this);
     connect(copyDiffAct, &QAction::triggered, this, [this]() {
-        if (!viewport_->diffImage().isNull()) { QApplication::clipboard()->setImage(viewport_->transformedPreview(viewport_->diffImage(), false)); statusLabel_->setText(i18n::tr("已复制差异图到剪贴板。")); }
+        if (!viewport_->diffImage().isNull()) {
+            QApplication::clipboard()->setImage(viewport_->transformedPreview(viewport_->diffImage(), false));
+            const QString m = i18n::tr("已复制差异图到剪贴板。");
+            statusLabel_->setText(m);
+            ToastWidget::showToast(this, m);
+        }
     });
     cmds.edit = {{QString(), nullptr, btnAct(i18n::tr("自动对齐偏移"), autoAlignButton_)}, {QString(), nullptr, btnAct(i18n::tr("向左旋转"), rotateLeftButton_)},
                  {QString(), nullptr, btnAct(i18n::tr("向右旋转"), rotateRightButton_)}, {QString(), nullptr, btnAct(i18n::tr("水平翻转"), flipHorizontalButton_)},

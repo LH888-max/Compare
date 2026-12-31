@@ -283,6 +283,11 @@ target_sources(test_shell_e2e PRIVATE "${PROJECT_SOURCE_DIR}/compare_app/compare
 target_link_libraries(test_shell_e2e PRIVATE ${BFC_ALL_UI_FEATURE_LIBS} bfc_qxlsx)
 target_include_directories(test_shell_e2e PRIVATE ${BFC_ALL_UI_FEATURE_INCLUDES})
 
+add_bfc_test(t3_shell/workflow_maturity_tests test_workflow_maturity_contracts workflow_maturity_contracts bfc_shell)
+target_sources(test_workflow_maturity_contracts PRIVATE "${PROJECT_SOURCE_DIR}/compare_app/compare_resources.qrc")
+target_link_libraries(test_workflow_maturity_contracts PRIVATE ${BFC_ALL_UI_FEATURE_LIBS})
+target_include_directories(test_workflow_maturity_contracts PRIVATE ${BFC_ALL_UI_FEATURE_INCLUDES})
+
 add_bfc_test(t3_shell/devil_boundary_tests test_devil_boundaries_shell devil_boundaries_shell bfc_shell)
 target_sources(test_devil_boundaries_shell PRIVATE "${PROJECT_SOURCE_DIR}/compare_app/compare_resources.qrc")
 target_link_libraries(test_devil_boundaries_shell PRIVATE ${BFC_ALL_UI_FEATURE_LIBS})

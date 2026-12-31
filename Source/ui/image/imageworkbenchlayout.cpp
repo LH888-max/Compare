@@ -2,6 +2,7 @@
 #include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "toggleswitch.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QComboBox>
@@ -267,6 +268,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     splitter->addWidget(workbench);
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 1);
+    workflowux::persistSplitter(workbench, QStringLiteral("image_workbench"));
+    workflowux::persistSplitter(topPair, QStringLiteral("image_top_pair"));
+    workflowux::persistSplitter(splitter, QStringLiteral("image_diff_vertical"));
     out.splitter = splitter;
 
     auto* layoutToggle = new QPushButton(i18n::tr("三栏并排"), owner);

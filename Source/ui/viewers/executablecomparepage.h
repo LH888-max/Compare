@@ -13,8 +13,10 @@
 namespace comparetask {
 class AsyncTaskHost;
 }
+class EmptyStateOverlay;
 class ExecutableResultModel;
 class PairedResultView;
+class SessionRulesDialog;
 class QCheckBox;
 class QAction;
 class QLabel;
@@ -126,6 +128,7 @@ private:
     QPushButton* cancelButton_;
     QPushButton* exportButton_;
     QCheckBox* differencesOnlyCheck_;
+    QToolButton* advancedButton_ = nullptr;
     QToolButton* allButton_;
     QToolButton* differencesButton_;
     QToolButton* swapButton_;
@@ -137,6 +140,8 @@ private:
     QAction* differencesAction_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
+    SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     ExecutableResultModel* model_;

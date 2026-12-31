@@ -14,6 +14,7 @@
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "smoothscroll.h"
+#include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 
@@ -87,7 +88,9 @@ void ArchiveComparePage::exportReport()
         QMessageBox::critical(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(i18n::tr("压缩包比较报告已保存：") + path);
+    const QString msg = i18n::tr("压缩包比较报告已保存：") + path;
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
 }
 
 void ArchiveComparePage::runCompare()

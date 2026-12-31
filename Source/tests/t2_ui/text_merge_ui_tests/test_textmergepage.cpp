@@ -159,8 +159,8 @@ int main(int argc, char* argv[])
         QStringLiteral("mergeRightPathField"));
     QToolButton* rulesButton = dialog.findChild<QToolButton*>(
         QStringLiteral("mergeRulesToggle"));
-    QWidget* rulesWidget = dialog.findChild<QWidget*>(
-        QStringLiteral("mergeRulesWidget"));
+    QDialog* rulesDialog = dialog.findChild<QDialog*>(
+        QStringLiteral("textMergeRulesDialog"));
     failures += !require(mergeButton && output && conflicts && saveButton
                          && previousConflict && nextConflict && conflictPosition
                          && useBase && useLeft && useRight && useBoth && useBothRightFirst
@@ -168,7 +168,7 @@ int main(int argc, char* argv[])
                          && basePreview && leftPreview && rightPreview && contentSplitter
                          && sourceSplitter && outputPane
                          && basePathField && leftPathField && rightPathField
-                         && rulesButton && rulesWidget,
+                         && rulesButton && rulesDialog,
                          "merge controls should be discoverable");
     failures += !require(sourceSplitter->widget(0)->isAncestorOf(leftPreview)
                          && sourceSplitter->widget(1)->isAncestorOf(basePreview)
@@ -193,7 +193,7 @@ int main(int argc, char* argv[])
         emptyDlg.show();
         app.processEvents();
         auto* emptyConflicts = emptyDlg.findChild<QTableView*>(QStringLiteral("conflictTable"));
-        auto* emptyRules = emptyDlg.findChild<QWidget*>(QStringLiteral("mergeRulesWidget"));
+        auto* emptyRules = emptyDlg.findChild<QDialog*>(QStringLiteral("textMergeRulesDialog"));
         auto* emptySplitter = emptyDlg.findChild<QSplitter*>(QStringLiteral("mergeContentSplitter"));
         failures += !require(emptyConflicts && !emptyConflicts->isVisible()
                              && emptyRules && !emptyRules->isVisible()
@@ -214,11 +214,11 @@ int main(int argc, char* argv[])
                              && isInside(dialog, rightPathField),
                              "wide merge paths should stay aligned Left|Base|Right in one row");
     }
-    failures += !require(rulesButton->isVisible() && !rulesWidget->isVisible(),
+    failures += !require(rulesButton->isVisible() && !rulesDialog->isVisible(),
                          "low-frequency merge rules should start collapsed");
     rulesButton->click();
     app.processEvents();
-    failures += !require(rulesWidget->isVisible(),
+    failures += !require(rulesDialog->isVisible(),
                          "merge rules should remain available on demand");
     rulesButton->click();
     dialog.resize(760, 520);

@@ -13,6 +13,7 @@
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
+#include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
@@ -406,7 +407,9 @@ bool TextMergePage::saveResult()
     outputEdit_->document()->setModified(false);
     boundOutputUnsaved_ = false;
     notifyDirty();
-    statusLabel_->setText(i18n::tr("已保存合并结果：") + path);
+    const QString msg = i18n::tr("已保存合并结果：") + path;
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
     emit mergedFileSaved(path);
     return true;
 }

@@ -1,35 +1,20 @@
 #include "binarywidgets.h"
-#include "workflowux.h"
 #include "apptheme.h"
-#include "workflowux.h"
 #include "binarycomparerunner.h"
-#include "workflowux.h"
 #include "binarysession.h"
-#include "workflowux.h"
 #include "diffoverviewwidget.h"
-#include "workflowux.h"
 #include "emptystateoverlay.h"
-#include "workflowux.h"
 #include "formatutils.h"
-#include "workflowux.h"
 #include "hexinspectorbar.h"
-#include "workflowux.h"
 #include "hexsearchbar.h"
-#include "workflowux.h"
 #include "hexviewwidget.h"
-#include "workflowux.h"
 #include "hexviewwidget_internal.h"
-#include "workflowux.h"
 #include "responsivecommandbar.h"
-#include "workflowux.h"
 #include "segmentedgroup.h"
-#include "workflowux.h"
 #include "sessionrulesdialog.h"
-#include "workflowux.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
-#include "workflowux.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -177,8 +162,6 @@ void buildMenus(QWidget* page,
     c->nextBookmarkAction->setObjectName(QStringLiteral("binaryNextBookmarkAction"));
     c->clearBookmarksAction->setObjectName(QStringLiteral("binaryClearBookmarksAction"));
 
-    workflowux::bindCustomShortcut(c->startAction, QStringLiteral("recompare"), QKeySequence(Qt::Key_F5));
-    workflowux::bindCustomShortcut(c->cancelAction, QStringLiteral("cancelTask"), QKeySequence(Qt::Key_Escape));
     workflowux::bindCustomShortcut(c->previousAction, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
     workflowux::bindCustomShortcut(c->nextAction, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
     workflowux::bindCustomShortcut(c->jumpAction, QStringLiteral("goToLine"), QKeySequence(QStringLiteral("Ctrl+G")));
@@ -422,7 +405,6 @@ void buildLayout(QWidget* page, Controls* c)
     c->progressBar->setRange(0, 1000);
     c->progressBar->setValue(0);
     c->progressBar->setTextVisible(true);
-    c->progressBar->setMinimumHeight(22);
     c->progressBar->setMinimumWidth(120);
     c->progressBar->setMaximumWidth(180);
     c->progressBar->setFormat(i18n::tr("进度 0% · 等待比较"));
@@ -433,15 +415,11 @@ void buildLayout(QWidget* page, Controls* c)
     c->elapsedLabel->setObjectName(QStringLiteral("binaryElapsedLabel"));
     c->statusLabel->setObjectName(QStringLiteral("binaryStatusLabel"));
     c->statusLabel->setProperty("statusRole", true);
-    binaryStatus->addProgressAction(c->cancelButton);
 
-    auto* pathFrame = new QFrame(page);
-    pathFrame->setObjectName(QStringLiteral("pathFrame"));
-    pathFrame->setProperty("sessionSection", QStringLiteral("pathBar"));
-    pathFrame->setFixedHeight(34);
-    auto* pathLayout = new QHBoxLayout(pathFrame);
-    pathLayout->setContentsMargins(4, 2, 4, 2);
-    pathLayout->setSpacing(8);
+    auto* pathsWidget = new QWidget(page);
+    auto* pathLayout = new QHBoxLayout(pathsWidget);
+    pathLayout->setContentsMargins(0, 0, 0, 0);
+    pathLayout->setSpacing(6);
 
     c->leftPathPane = new QFrame(page);
     c->leftPathPane->setObjectName(QStringLiteral("leftPathPane"));
@@ -519,11 +497,13 @@ void buildLayout(QWidget* page, Controls* c)
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyRightButton"), c->copyLeftToRightAction), ResponsiveCommandBar::Secondary, i18n::tr("复制到右"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryCopyLeftButton"), c->copyRightToLeftAction), ResponsiveCommandBar::Secondary, i18n::tr("复制到左"));
     commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
+    c->cancelButton->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    c->cancelButton->setIconSize(QSize(14, 14));
     commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, i18n::tr("互换"));
     commandLayout->addButton(makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction), ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    commandLayout->addButton(c->cancelButton, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     commandLayout->addAuxiliaryWidget(c->parameterSummary, ResponsiveCommandBar::WideOnly);
     c->startButton->hide();
-    c->cancelButton->hide();
     ruleLayout->addWidget(commandLayout);
 
     auto* parameterFrame = new QFrame(page);
@@ -626,6 +606,7 @@ void buildLayout(QWidget* page, Controls* c)
     hexSplitter->addWidget(rightPane);
     hexSplitter->setStretchFactor(0, 1);
     hexSplitter->setStretchFactor(1, 1);
+    workflowux::persistSplitter(hexSplitter, QStringLiteral("binary_hex"));
 
     auto* mainSplitterHost = new QWidget(page);
     mainSplitterHost->setObjectName(QStringLiteral("binaryMainHost"));
@@ -667,7 +648,7 @@ void buildLayout(QWidget* page, Controls* c)
     sessionContentLayout->addWidget(mainSplitterHost, 1);
     sessionContentLayout->addWidget(c->inspectorBar);
 
-    auto* sessionHeader = new workflowux::CompareShellHeader(ruleFrame, pathFrame, page);
+    auto* sessionHeader = new workflowux::CompareShellHeader(ruleFrame, pathsWidget, page);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, binaryStatus, page);
     auto* rootLayout = new QVBoxLayout(page);
     rootLayout->setContentsMargins(0, 0, 0, 0);

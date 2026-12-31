@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QJsonValue>
 
+#include <algorithm>
 #include <cmath>
 
 namespace workflowfactory {
@@ -163,6 +164,18 @@ void registerWorkflows(const QVector<WorkflowDescriptor>& descriptors)
             map.insert(descriptor.id, descriptor);
         }
     }
+}
+
+QStringList registeredWorkflowIds()
+{
+    const auto& map = registry();
+    QStringList ids;
+    ids.reserve(map.size());
+    for (auto it = map.cbegin(); it != map.cend(); ++it) {
+        ids.append(it.key());
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
 }
 
 const WorkflowDescriptor* findWorkflow(const QString& workflowId)

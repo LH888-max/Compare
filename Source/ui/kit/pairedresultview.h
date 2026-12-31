@@ -41,6 +41,7 @@ public:
                            const QList<int>& rightColumns);
     void setDifferenceRole(int role);
     void setEmptyText(const QString& emptyStateText);
+    void setEmptyOverlayEnabled(bool enabled);
     void setResultAvailable(bool available);
     void setTotalDifferenceCount(int total);
     void refreshNavigation();
@@ -49,6 +50,7 @@ public:
     void setMenuHook(MenuHook hook);
     void setCenterWidget(QWidget* widget);
     void setSplitRatio(int leftWeight, int rightWeight);
+    void persistLayout(const QString& keyPrefix);
     void attachNav(ResponsiveCommandBar* bar);
     void setShortcutsEnabled(bool enabled);
 
@@ -57,6 +59,7 @@ public:
     QLabel* positionLabel() const { return navigationLabel_; }
     QTableView* leftView() const;
     QTableView* rightView() const;
+    QSplitter* splitter() const { return splitter_; }
 
 signals:
     void rowActivated(int row, int column);

@@ -9,6 +9,8 @@ class QAction;
 class QLabel;
 class QProgressBar;
 
+class QTimer;
+
 namespace workflowux {
 
 struct AppMenus {
@@ -19,16 +21,22 @@ struct AppMenus {
 
 class ShellStatus final : public QWidget {
 public:
-    ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress = true);
+    ShellStatus(const QString& initialText, QWidget* parent);
     QLabel* messageLabel() const { return messageLabel_; }
     QProgressBar* progressBar() const { return progressBar_; }
     void addIndicator(QWidget* indicator, bool beforeMessage = false);
-    void addProgressAction(QWidget* action);
     QLabel* addMetric(const QString& title, const QString& initialValue);
+    void setProgressIndeterminate(bool busy);
+    void syncProgressVisibility();
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     QLabel* messageLabel_ = nullptr;
     QProgressBar* progressBar_ = nullptr;
+    QTimer* hideTimer_ = nullptr;
+    bool syncQueued_ = false;
 };
 
 class CompareShellHeader final : public QWidget {

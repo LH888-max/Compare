@@ -1,4 +1,5 @@
 #include "tablegridview.h"
+#include "workflowux.h"
 #include "tablecelldelegate.h"
 #include "tableoverviewbar.h"
 #include "tableresultmodel.h"
@@ -135,6 +136,9 @@ TableGridView::TableGridView(QWidget* parent)
     splitter_->addWidget(rightView_);
     splitter_->setStretchFactor(0, 100);
     splitter_->setStretchFactor(1, 102);
+    workflowux::persistSplitter(splitter_, QStringLiteral("table_grid"));
+    workflowux::persistHeaderWidths(leftView_->horizontalHeader(), QStringLiteral("table_grid_left_hdr"));
+    workflowux::persistHeaderWidths(rightView_->horizontalHeader(), QStringLiteral("table_grid_right_hdr"));
     emptyOverlay_ = new EmptyStateOverlay(this);
     emptyOverlay_->setIcon(apptheme::IconId::TableCompare);
     emptyOverlay_->setTitle(i18n::tr("开始表格比较"));

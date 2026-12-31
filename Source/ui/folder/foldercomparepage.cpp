@@ -1,46 +1,26 @@
 #include "foldercomparepage.h"
-#include "workflowux.h"
 #include "foldercomparepage_ui.h"
-#include "workflowux.h"
 
 #include "apptheme.h"
-#include "workflowux.h"
 #include "asynctaskhost.h"
-#include "workflowux.h"
 #include "folderactionexecutor.h"
-#include "workflowux.h"
 #include "folderfilterbar.h"
-#include "workflowux.h"
 #include "folderfindinfilespanel.h"
-#include "workflowux.h"
 #include "folderincremental.h"
-#include "workflowux.h"
 #include "folderquickpreviewpane.h"
-#include "workflowux.h"
 #include "folderresultmodel.h"
-#include "workflowux.h"
 #include "foldersessioncodec.h"
-#include "workflowux.h"
 #include "foldersyncpanel.h"
-#include "workflowux.h"
 #include "foldertreecontroller.h"
-#include "workflowux.h"
 #include "folderwidgets.h"
-#include "workflowux.h"
 #include "formatutils.h"
-#include "workflowux.h"
 #include "pairedresultview.h"
-#include "workflowux.h"
 #include "responsivecommandbar.h"
-#include "workflowux.h"
 #include "sessionrulesdialog.h"
-#include "workflowux.h"
 #include "settingsstore.h"
-#include "workflowux.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
-#include "workflowux.h"
 
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
@@ -167,7 +147,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->advancedWidget = new QWidget(this);
     ui_->pairedResults = new PairedResultView(this);
 
-    auto* sessionStatusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个文件夹。"), this, false);
+    auto* sessionStatusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个文件夹。"), this);
     ui_->progressBar = sessionStatusBar->progressBar();
     ui_->statusLabel = sessionStatusBar->messageLabel();
     qRegisterMetaType<QVector<foldercompare::FolderEntry>>("QVector<foldercompare::FolderEntry>");
@@ -290,6 +270,8 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->mainSplitter->setStretchFactor(0, 3);
     ui_->mainSplitter->setStretchFactor(1, 1);
     ui_->mainSplitter->setStretchFactor(2, 1);
+    workflowux::persistSplitter(ui_->mainSplitter, QStringLiteral("folder_main"));
+    ui_->pairedResults->persistLayout(QStringLiteral("folder"));
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathContent, this);
     sessionHeader->addExtension(sessionAdvancedRow);

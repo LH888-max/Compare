@@ -36,7 +36,7 @@
 - [x] **`IWorkflowPage` 演进隔离与热点文件提前拆解**：新增跨页能力严格走 ISP 子接口（参考 `IFolderChildHost`/`IMergeWorkflowPage`）；按职责拆解逼近 `1,050/300` 红线的热点文件：`folderactionexecutor.cpp`（1,029）、`helpdialog.cpp`（972）、`tablecomparepage.cpp`（968）、`textmergepage.h`（295）、`textcomparewidgets.h`（274）、`textcomparepage.h`（258）。
 
 ### Batch 2 · 全 11 工作流 100% 体验统一 × 架构防旁路机制落地（Pit of Success）
-- [ ] **一次性清零 11 项跨工作流 UI/交互不一致**：
+- [x] **一次性清零 11 项跨工作流 UI/交互不一致**：
   1. `ShellStatus` 废除 `centerProgress` 分叉与二进制 `22px` 高度覆写，全 11 页统一右下角 `14px` 且内置 `setRange(0, 0)` 不定态自动显隐（消灭仅 `FolderMergePage` 手动 `show()/hide()` 的特例）；
   2. 取消按钮全 11 页统一置顶主工具栏（将二进制页取消按钮从状态栏迁回工具栏）；
   3. 二进制页废除手写 `pathFrame`，全 11 页统一 `CompareShellHeader`（`#sessionPathBar`）；
@@ -46,8 +46,8 @@
   7. PE / 媒体 / 注册表 / 图像画布补齐主视图右键菜单；
   8. PE / 媒体 / 注册表补齐 `EmptyStateOverlay`；
   9. PE / 媒体补齐 `SessionRulesDialog`，彻底删除 `TextMergePage` 旧式 `rulesWidget_` 坏先例；全仓高频非破坏性反馈统一接入 `ToastWidget`。
-- [ ] **静态机审防旁路升级（`audit_perf_hotpaths.py` + `PERF_UX_LEDGER.json`）**：新增规则拦截 `workflowux` 零调用死 API、业务页手写 `pathFrame`/覆写 `ShellStatus` 进度条高度、以及新增测试硬编码 `QTest::qWait`；全部规则配套 `--self-test` 正反用例。
-- [ ] **全工作流运行时契约矩阵（`test_workflow_maturity_contracts`）**：基于 `workflowfactory` 遍历全部已注册工作流（自动锁死未来新增的第 12+ 个工作流），运行时断言路径栏、状态进度、取消按钮、空态遮罩、布局持久化、标准快捷键与右键菜单 100% 达标。
+- [x] **静态机审防旁路升级（`audit_perf_hotpaths.py` + `PERF_UX_LEDGER.json`）**：新增规则拦截 `workflowux` 零调用死 API、业务页手写 `pathFrame`/覆写 `ShellStatus` 进度条高度、以及新增测试硬编码 `QTest::qWait`；全部规则配套 `--self-test` 正反用例。
+- [x] **全工作流运行时契约矩阵（`test_workflow_maturity_contracts`）**：基于 `workflowfactory` 遍历全部已注册工作流（自动锁死未来新增的第 12+ 个工作流），运行时断言路径栏、状态进度、取消按钮、空态遮罩、布局持久化、标准快捷键与右键菜单 100% 达标。
 
 ### Batch 3 · BC5 纯本地最后 ~10% 专业短板补完
 - [ ] **首页多级文件夹会话树与规则继承**：支持会话目录分组嵌套、拖拽整理与子会话继承父目录过滤/比较规则（向后兼容现有扁平会话文件）。

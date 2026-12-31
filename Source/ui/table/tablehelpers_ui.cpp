@@ -1,38 +1,22 @@
 #include "tablehelpers.h"
-#include "workflowux.h"
 #include "apptheme.h"
-#include "workflowux.h"
 #include "tablecolumnrulespanel.h"
-#include "workflowux.h"
 #include "tablegridview.h"
-#include "workflowux.h"
 #include "tableresultmodel.h"
-#include "workflowux.h"
 
 #include "htmltableparser.h"
-#include "workflowux.h"
 #include "jsonl_table_adapter.h"
-#include "workflowux.h"
 #include "pairedresultview.h"
-#include "workflowux.h"
 #include "responsivecommandbar.h"
-#include "workflowux.h"
 #include "segmentedgroup.h"
-#include "workflowux.h"
 #include "sessionrulesdialog.h"
-#include "workflowux.h"
 #include "sqlite_table_adapter.h"
-#include "workflowux.h"
 #include "textcodec.h"
-#include "workflowux.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "xls_table_adapter.h"
-#include "workflowux.h"
 #include "xlsx_table_adapter.h"
-#include "workflowux.h"
 #include "i18n.h"
-#include "workflowux.h"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -118,7 +102,7 @@ void buildTableUi(QWidget* page,
     c->advancedWidget = new QWidget(page);
     c->pairedResults = new PairedResultView(page);
 
-    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个表格文件。"), page, false);
+    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个表格文件。"), page);
     c->progressBar = statusBar->progressBar();
     c->statusLabel = statusBar->messageLabel();
     c->sourceInfoLabel = statusBar->addMetric(i18n::tr("来源"), QString());
@@ -190,6 +174,7 @@ void buildTableUi(QWidget* page,
     model->setObjectName(QStringLiteral("tableResultsModel"));
     c->pairedResults->setModel(model);
     c->pairedResults->setVisibleColumns({0, 1, 3, 5, 6, 7, 9}, {2, 4, 6, 8, 10});
+    c->pairedResults->persistLayout(QStringLiteral("table"));
 
     c->delimiterCombo->addItem(i18n::tr("逗号 (, )"), static_cast<int>(','));
     c->delimiterCombo->addItem(i18n::tr("制表符 (Tab)"), static_cast<int>('\t'));

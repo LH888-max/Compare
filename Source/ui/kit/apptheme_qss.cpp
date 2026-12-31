@@ -137,7 +137,6 @@ QString buildStyleSheet(bool dark)
         "QTabBar#sessionTabs::tab:selected { background: {{SURFACE}}; color: {{TEXT_PRIMARY}}; border: 1px solid {{BORDER}}; padding: 4px 10px 4px 12px; font-weight: 600; }"
         "QToolButton#sessionTabCloseButton { min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; padding: 0px; margin: 0px; border: 1px solid transparent; border-radius: 9px; background: transparent; }"
         "QToolButton#sessionTabCloseButton:hover { background: {{PRESSED}}; border-color: transparent; }"
-        "QFrame#pathFrame { background: {{CANVAS}}; border-bottom: 1px solid {{BORDER}}; }"
         "QFrame#leftPathPane, QFrame#rightPathPane { background: transparent; border: 0; }"
         "QFrame#pathPane { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 6px; }"
         "QFrame#compareToast { background: {{ELEVATED}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 10px; }"

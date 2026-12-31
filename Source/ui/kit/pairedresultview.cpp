@@ -4,6 +4,7 @@
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
 #include "smoothscroll.h"
+#include "toastwidget.h"
 #include "workflowux.h"
 #include "i18n.h"
 
@@ -292,6 +293,12 @@ public:
         viewport()->update();
     }
 
+    void setOverlayEnabled(bool enabled)
+    {
+        overlayEnabled_ = enabled;
+        syncOverlay();
+    }
+
     void setModel(QAbstractItemModel* model) override
     {
         if (QAbstractItemModel* prev = this->model()) {
@@ -318,7 +325,7 @@ private:
     void syncOverlay()
     {
         if (!overlay_) return;
-        const bool isEmpty = (!model() || model()->rowCount() == 0) && !emptyStateText_.isEmpty();
+        const bool isEmpty = overlayEnabled_ && (!model() || model()->rowCount() == 0) && !emptyStateText_.isEmpty();
         const QRect vp = viewport() ? viewport()->rect() : QRect();
         overlay_->setVisible(isEmpty && vp.width() > 140 && vp.height() > 120);
         if (overlay_->isVisible()) {
@@ -328,6 +335,7 @@ private:
 
     QString emptyStateText_;
     EmptyStateOverlay* overlay_ = nullptr;
+    bool overlayEnabled_ = true;
 };
 
 void configureTable(QTableView* table)
@@ -492,6 +500,7 @@ PairedResultView::PairedResultView(QWidget* parent)
         }
         if (QClipboard* cb = QApplication::clipboard()) {
             cb->setText(cells.join(QLatin1Char('\t')));
+            ToastWidget::showToast(this, i18n::tr("已复制当前行到剪贴板"));
         }
     };
     for (QTableView* view : {leftView_, rightView_}) {
@@ -529,9 +538,10 @@ PairedResultView::PairedResultView(QWidget* parent)
                     ? QString() : idx.data(Qt::DisplayRole).toString();
                 QAction* copyCell = menu.addAction(i18n::tr("复制单元格"));
                 copyCell->setEnabled(!cellText.isEmpty());
-                connect(copyCell, &QAction::triggered, this, [cellText]() {
+                connect(copyCell, &QAction::triggered, this, [this, cellText]() {
                     if (QClipboard* cb = QApplication::clipboard()) {
                         cb->setText(cellText);
+                        ToastWidget::showToast(this, i18n::tr("已复制单元格到剪贴板"));
                     }
                 });
                 QAction* copyRow = menu.addAction(i18n::tr("复制整行 (Ctrl+C)"));
@@ -613,6 +623,12 @@ void PairedResultView::setEmptyText(const QString& emptyStateText)
     static_cast<EmptyTable*>(leftView_)->setEmptyText(emptyStateText);
     static_cast<EmptyTable*>(rightView_)->setEmptyText(emptyStateText);
 }
+
+void PairedResultView::setEmptyOverlayEnabled(bool enabled)
+{
+    static_cast<EmptyTable*>(leftView_)->setOverlayEnabled(enabled);
+    static_cast<EmptyTable*>(rightView_)->setOverlayEnabled(enabled);
+}
 void PairedResultView::setResultAvailable(bool available)
 {
     resultAvailable_ = available;
@@ -690,6 +706,20 @@ void PairedResultView::setSplitRatio(int leftWeight, int rightWeight)
         splitter_->setSizes({leftWeight * 100, centerWidget_->width(), rightWeight * 100});
     } else {
         splitter_->setSizes({leftWeight * 100, rightWeight * 100});
+    }
+}
+
+void PairedResultView::persistLayout(const QString& keyPrefix)
+{
+    if (keyPrefix.isEmpty()) return;
+    workflowux::persistSplitter(splitter_, keyPrefix + QStringLiteral("_split"));
+    if (leftView_ && leftView_->horizontalHeader()) {
+        workflowux::persistHeaderWidths(leftView_->horizontalHeader(),
+                                        keyPrefix + QStringLiteral("_left_hdr"));
+    }
+    if (rightView_ && rightView_->horizontalHeader()) {
+        workflowux::persistHeaderWidths(rightView_->horizontalHeader(),
+                                        keyPrefix + QStringLiteral("_right_hdr"));
     }
 }
 

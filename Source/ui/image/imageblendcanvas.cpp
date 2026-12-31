@@ -341,9 +341,10 @@ void ImageBlendCanvas::centerOnNormalized(double normX, double normY)
 
 void ImageBlendCanvas::contextMenuEvent(QContextMenuEvent* event)
 {
-    QPoint pixel;
+    QPoint pixel(-1, -1);
     QSize baseSize;
-    if (contextMenuRequested_ && mapPosToPixel(event->pos(), &pixel, &baseSize)) {
+    if (contextMenuRequested_) {
+        mapPosToPixel(event->pos(), &pixel, &baseSize);
         contextMenuRequested_(event->globalPos(), pixel, baseSize);
         event->accept();
         return;

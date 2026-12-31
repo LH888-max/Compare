@@ -210,6 +210,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     paneSplitter->setObjectName(QStringLiteral("textPaneSplitter")); paneSplitter->setChildrenCollapsible(false); paneSplitter->setHandleWidth(18);
     paneSplitter->addWidget(leftPane); paneSplitter->addWidget(rightPane);
     paneSplitter->setStretchFactor(0, 1); paneSplitter->setStretchFactor(1, 1);
+    workflowux::persistSplitter(paneSplitter, QStringLiteral("text_panes"));
     if (QSplitterHandle* h = paneSplitter->handle(1)) {
         auto* hl = new QVBoxLayout(h); hl->setContentsMargins(0, 0, 0, 0); gutter_->setParent(h); hl->addWidget(gutter_);
     }

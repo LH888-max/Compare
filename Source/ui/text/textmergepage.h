@@ -193,7 +193,6 @@ private:
     QToolButton* rulesButton_ = nullptr;
     QToolButton* structuredTreeButton_ = nullptr;
     QToolButton* minimapButton_ = nullptr;
-    QWidget* rulesWidget_ = nullptr;
     QPushButton* mergeButton_ = nullptr;
     QPushButton* cancelButton_ = nullptr;
     QPushButton* saveButton_ = nullptr;

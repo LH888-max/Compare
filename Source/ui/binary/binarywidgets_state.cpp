@@ -271,7 +271,7 @@ void applyRunningState(Controls* c,
     c->copyLeftToRightAction->setEnabled(canCopy);
     c->copyRightToLeftAction->setEnabled(canCopy);
     c->startAction->setEnabled(!running);
-    c->cancelButton->setVisible(running);
+    c->cancelButton->setEnabled(running);
     c->cancelAction->setEnabled(running);
     c->swapAction->setEnabled(!running);
     c->jumpAction->setEnabled(!running && !runner->lastLeftPath().isEmpty());
