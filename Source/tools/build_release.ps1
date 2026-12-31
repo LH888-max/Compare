@@ -7,7 +7,8 @@ param(
     [string]$Phase,
     [switch]$CleanFirst,
     [string[]]$Targets = @(),
-    [string]$TestRegex = ''
+    [string]$TestRegex = '',
+    [switch]$Compact
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +20,45 @@ $sourceDir = Split-Path $PSScriptRoot -Parent
 $workDir = Split-Path $sourceDir -Parent
 $buildDir = Join-Path $workDir '_build\v3-msvc2022-release'
 $installDir = Join-Path $workDir '_install\v3-msvc2022-release'
+$logDir = Join-Path $workDir '_build\logs'
 $originalPsModulePath = $env:PSModulePath
+
+function Invoke-PhaseCommand {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [Parameter(Mandatory = $true)][string]$StepLabel,
+        [switch]$UseCompact
+    )
+    if (-not $UseCompact) {
+        & $FilePath @Arguments
+        return $LASTEXITCODE
+    }
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    $logFile = Join-Path $logDir ("build_release_{0}.log" -f $StepLabel)
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $lines = @(& $FilePath @Arguments 2>&1 | ForEach-Object { $_.ToString() })
+    $code = $LASTEXITCODE
+    $sw.Stop()
+    Set-Content -LiteralPath $logFile -Value $lines -Encoding utf8
+    if ($code -eq 0) {
+        $warns = @($lines | Where-Object { $_ -match ':\s*warning C\d+' }).Count
+        $summaryLine = @($lines | Where-Object { $_ -match 'tests passed|RESULT=|Configuring done|Generating done|Total Test time' } | Select-Object -Last 2) -join ' | '
+        Write-Output ("COMPACT_OK step={0}; elapsedMs={1}; warnings={2}; log={3}{4}" -f $StepLabel, $sw.ElapsedMilliseconds, $warns, $logFile, $(if ($summaryLine) { "; detail=$summaryLine" } else { '' }))
+        return 0
+    }
+    Write-Output ("COMPACT_FAIL step={0}; exit={1}; elapsedMs={2}; log={3}" -f $StepLabel, $code, $sw.ElapsedMilliseconds, $logFile)
+    $errs = @($lines | Where-Object {
+        ($_ -match '^(FAILED:|ninja:|CMake Error|LINK :|fatal error|\s*\d+\s*-\s*.*\(Failed\))') -or
+        ($_ -match ':\s*error (C|LNK)\d+') -or
+        ($_ -match 'tests passed')
+    })
+    foreach ($l in ($errs | Select-Object -First 40)) { Write-Output $l }
+    if ($errs.Count -eq 0) {
+        foreach ($l in ($lines | Select-Object -Last 30)) { Write-Output $l }
+    }
+    return $code
+}
 
 if (($Phase -eq 'Configure') -and
     ((Test-Path -LiteralPath $buildDir) -or (Test-Path -LiteralPath $installDir))) {
@@ -71,9 +110,9 @@ try {
             }
         }
         'Configure' {
-            & cmake.exe --preset v3-msvc2022-release
-            if ($LASTEXITCODE -ne 0) {
-                throw "CMake 配置失败，退出码 $LASTEXITCODE"
+            $ec = Invoke-PhaseCommand -FilePath 'cmake.exe' -Arguments @('--preset', 'v3-msvc2022-release') -StepLabel 'configure' -UseCompact:$Compact
+            if ($ec -ne 0) {
+                throw "CMake 配置失败，退出码 $ec"
             }
         }
         'Build' {
@@ -86,9 +125,9 @@ try {
                 $buildArgs += '--target'
                 $buildArgs += $resolvedTargets
             }
-            & cmake.exe @buildArgs
-            if ($LASTEXITCODE -ne 0) {
-                throw "CMake 构建失败，退出码 $LASTEXITCODE"
+            $ec = Invoke-PhaseCommand -FilePath 'cmake.exe' -Arguments $buildArgs -StepLabel 'build' -UseCompact:$Compact
+            if ($ec -ne 0) {
+                throw "CMake 构建失败，退出码 $ec"
             }
             if ($resolvedTargets.Count -eq 0) {
                 $headerDependencies = & ninja.exe -C $buildDir -t deps 'CMakeFiles/bfc_ui_text.dir/ui/text/textcomparepage.cpp.obj'
@@ -106,9 +145,9 @@ try {
             if (-not [string]::IsNullOrWhiteSpace($TestRegex)) {
                 $testArgs += @('-R', $TestRegex, '--output-on-failure')
             }
-            & ctest.exe @testArgs
-            if ($LASTEXITCODE -ne 0) {
-                throw "CTest 失败，退出码 $LASTEXITCODE"
+            $ec = Invoke-PhaseCommand -FilePath 'ctest.exe' -Arguments $testArgs -StepLabel 'test' -UseCompact:$Compact
+            if ($ec -ne 0) {
+                throw "CTest 失败，退出码 $ec"
             }
         }
         'QmlLint' {
@@ -116,16 +155,16 @@ try {
             if ($qmlFiles.Count -eq 0) {
                 Write-Output 'QMLLINT_SKIPPED_NO_QML_FILES'
             } else {
-                & cmake.exe --build $buildDir --target all_qmllint
-                if ($LASTEXITCODE -ne 0) {
-                    throw "QML lint 失败，退出码 $LASTEXITCODE"
+                $ec = Invoke-PhaseCommand -FilePath 'cmake.exe' -Arguments @('--build', $buildDir, '--target', 'all_qmllint') -StepLabel 'qmllint' -UseCompact:$Compact
+                if ($ec -ne 0) {
+                    throw "QML lint 失败，退出码 $ec"
                 }
             }
         }
         'Install' {
-            & cmake.exe --install $buildDir
-            if ($LASTEXITCODE -ne 0) {
-                throw "CMake 安装失败，退出码 $LASTEXITCODE"
+            $ec = Invoke-PhaseCommand -FilePath 'cmake.exe' -Arguments @('--install', $buildDir) -StepLabel 'install' -UseCompact:$Compact
+            if ($ec -ne 0) {
+                throw "CMake 安装失败，退出码 $ec"
             }
         }
     }

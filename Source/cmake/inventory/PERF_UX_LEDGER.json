@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
   "guard": "Perf_UX_Hotpaths_v7_10",
-  "generated_at": "2026-12-28T22:07:04",
+  "generated_at": "2026-12-31T12:31:12",
   "total_violations": 0,
   "items": [
     {
@@ -136,6 +136,13 @@
       "status": "converted",
       "old": "QHeaderView::ResizeToContents / resizeColumnsToContents() in unbounded data views",
       "new": "Interactive/Fixed column widths sized from font metrics"
+    },
+    {
+      "id": "perf_ux_ui_raw_qprinter_construction",
+      "file": "ui/kit/printbus.cpp",
+      "status": "converted",
+      "old": "raw QPrinter construction triggering offline Windows Print Spooler stalls",
+      "new": "centralized printbus::createPreviewPrinter() selecting local software virtual printer"
     }
   ],
   "rules": {
@@ -231,6 +238,11 @@
     },
     "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": {
       "batch": "v8.0.1-Batch-4",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "UI_RAW_QPRINTER_CONSTRUCTION": {
+      "batch": "v9.1.0-Toolchain",
       "baseline_count": 0,
       "target_count": 0
     }

@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2026-12-31 · 当前正式基线：**`v9.1.0`**（构建号 `20261231_113300`，Tag `v9.1.0`）· 下期规划：待定（按需开启新特性分支）
+> 更新日期：2026-12-31 · 当前正式基线：**`v9.1.0`**（构建号 `20261231_113300`，Tag `v9.1.0`）· 下期活跃规划：**`v9.2.0`**（商业级成熟度跃迁，待开启 `feat/v9.2.0`）
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 性能与交互契约：[PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md) · 实测基线：[PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md) · 里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -15,56 +15,61 @@
   - **补丁号 `Z`（`vX.Y.Z`）**：零新主功能的缺陷修复、安全加固、视觉瑕疵修补、紧急热修或纯内部重构。
 - **反盲区与防返工纪律（`v9.1.0+` 永久执行）**：
   1. **同类全仓盘点再动手**：每发现 1 处 UI/交互问题，必须先全仓扫同类控件/同类弹窗/同类 QSS 规则，从 `bfc_ui_kit` 单一真源根治，禁止单点打补丁；
-  2. **独立弹窗必出实窗图审图**：`HelpDialog`、`SettingsDialog`、规则弹窗、`ApplePrintPreviewDialog`、`QMessageBox`/`QInputDialog`/`AppleColorDialog` 必须纳入实窗截图视觉巡检，严禁只信离屏 `auditWidgetTree`；
-  3. **高含金量单次 L2**：遵循 [AGENTS.md §1.7](AGENTS.md)，先建新功能（Batch 1–2）→ 再全仓统一 Apple 视觉（Batch 3–4）→ 再 1 次性双语/帮助/防复发测试（Batch 5）→ 最后只跑 1 次双路独立对抗复审 + 1 次 L2 清洁发版（Batch 6）；开发期仅跑受影响增量 `dev.ps1 -Targets`。
+  2. **架构防旁路与零死工具（Pit of Success）**：写任何 UI 控件、持久化、快捷键、异步任务或写盘前必先查 `CODE_MAP.md` 与六大底座；新底座原语须当批接入全部目标页（禁 `0` 调用死工具），清除历史坏先例，并下沉静态机审或全工作流运行时契约矩阵，使 AI/开发者无法绕过底座；
+  3. **独立弹窗必出实窗图审图**：`HelpDialog`、`SettingsDialog`、规则弹窗、`ApplePrintPreviewDialog`、`QMessageBox`/`QInputDialog`/`AppleColorDialog` 必须纳入实窗截图视觉巡检，严禁只信离屏 `auditWidgetTree`；
+  4. **高含金量单次 L2 与分批新会话**：遵循 [AGENTS.md §1.8](AGENTS.md)，先拆构建/解耦地基（Batch 1）→ 再全 11 页统一与防旁路门禁（Batch 2）→ 再补齐 BC5 纯本地最后短板（Batch 3）→ 再补强商业级 QA 体系（Batch 4）→ 再唯一 1 次双语/英文润色/帮助收口（Batch 5）→ 最后唯一 1 次双路独立对抗复审 + 1 次 L2 清洁发版（Batch 6）；建议每 Batch 独立新会话，开发期仅跑受影响增量 `dev.ps1 -Affected -Compact`。
 
 ---
 
-## 2. 活跃规划里程碑：`v9.1.0` — 全表面 100% Apple 视觉统一 × BC5 纯本地重度微操封顶版
+## 2. 活跃规划里程碑：`v9.2.0` — 商业级成熟度跃迁（全 11 页零差异统一 × 防旁路解耦 × 商业 QA × BC5 最终补完）
 
-> 状态：**已签收发布（Tag `v9.1.0`，构建号 `20261231_113300`）** · 6 批全部零返工交付，单次 L2 全绿签收。
+> 状态：**规划定稿（待用户确认后先合入工具链提效基建至 `main`，再切 `feat/v9.2.0` 按批推进）** · 100% 向后兼容 `v9.*` 会话/配置/CLI。
 
-### Batch 1 · 文本与三方合并“BC5 重度微操”封顶
-- [x] **交互式底部 `Text Details` 字符对齐面板**：替换当前截断静态 `QLabel`，升级为可横向同步滚动、可选中复制、逐字符上下精确对齐高亮的双行详情条（支持字符对齐 / UTF-8 Hex 切换）。
-- [x] **三方文本合并就地决策流**：冲突块提供就地快捷采纳入口（左 / 右 / 左+右 / 右+左）；点击底部输出行即时反亮其来源侧（左 / 右 / 基准）。
-- [x] **局部选区比较（Compare Selection）**：文本页右键/命令面板将选中片段直接拉起轻量草稿对比，无需另存临时文件。
-- [x] **中央 `18px` 沟槽平滑差异连接带（Bezier Ribbon）**：双栏文本 & 三方合并绘制低透明度平滑映射带，锁定 `test_perf_budgets` 单帧 `< 2 ms`。
+### 前置基建（小步直合 `main`，免 L2）
+- [x] 本机 `sccache` 迁至 `D:\software\.sccache`（`24 GiB`）+ `VSLANG=1033` + `setup_fast_host.ps1` / `dev.ps1`（自动 `lld-link`）/ `-Compact` 低 Token 输出 / `test_real_samples.ps1 -LargeWorkers` 并行 / `test_dpi_real_samples.ps1` 分层真实样本 / `audit_perf_hotpaths.py` 规则 #20 `UI_RAW_QPRINTER_CONSTRUCTION`。
+- [ ] 本机管理员终端补装 `lld-link` 与 Windows Defender 排除项（`setup_fast_host.ps1 -InstallLldLink -ConfigureDefenderExclusions -WriteLocalConfig`），并将已验证的工具链与规范改动提交 `main`。
 
-### Batch 2 · 文件夹 / 表格 / 二进制 / 图像“BC5 剩余短板”封顶
-- [x] **文件夹「在差异文件中搜索内容（Find in Files）」**：后台异步流式搜索（支持正则/大小写/范围：仅差异、孤立或全部），虚拟化结果树一键定位并打开文本对比直达匹配行。
-- [x] **文件夹批量操作容错队列**：复制/移动/同步遇到单个文件被占用或权限受限时，支持单文件「重试 / 跳过 / 全部跳过 / 取消」，不因单文件中断整批任务。
-- [x] **会话一键导出 `@script.txt` 向导**：从当前文件夹/同步/文本/表格会话一键生成带注释的 `@script.txt` 与 `Compare.com` 命令行（预览/复制/保存）。
-- [x] **表格比较真·单元格内直接编辑 & 关键列冻结**：告别 `QInputDialog` 弹窗改格，实现双击格内直接编辑（`Enter`/`Tab`/`Esc` + `Ctrl+Z`）与超宽表冻结关键列。
-- [x] **二进制左右双边对照 `HexInspectorBar`**：升级为同屏并排解码左/右 `Int8/16/32/64`、`Float/Double`、`UTF-8/16`、时间与位标志，差异字段标红。
-- [x] **图像比较专业增强**：局部像素框选测量（坐标 / 尺寸 / ΔRGB / ΔE / 放大镜）与多帧 GIF / WebP / 多页 TIFF 逐帧对比。
+### Batch 1 · 架构手术式解耦、编译隔离与热点拆解（先打地基，降低后续所有批次增量编测成本）
+- [ ] **拆分 `Source/CMakeLists.txt`（1,911 行巨石）**：按模块拆入子 `CMakeLists.txt` 并同步升级 `dev.ps1 -Affected` 精准映射，消除单文件改动触发全量回退。**受保护门禁授权点（须用户明示授权）**：因 `Source/cmake/legacy_guards.cmake`（L846 仅读单一 `Source/CMakeLists.txt`、L173 硬编码 `bfc_ui_viewers`、L206 尚未禁 `bfc_ui_kit -> bfc_application`）及 `.github/workflows/ci.yml` 受 SHA-256 保护，需在获授权后**仅做收紧升级（零放宽 QUOTA）**并同步刷新 `EXPECTED_LEGACY_GUARDS_SHA256`。
+- [ ] **拆分高频扇出公共头**：`apptheme.h`（128 引用）拆为 `apptheme_tokens.h` / `apptheme_dialogs.h` / `apptheme.h`；`workflowux.h`（57 引用）拆出 `shellstatus.h`，砍掉改一处重编百文件的扇出爆炸。
+- [ ] **切断反向与过度打包依赖（克制拆分，禁微内核过设计）**：切断 `bfc_ui_kit -> bfc_application` 反向依赖；将 `bfc_ui_viewers` 拆为 4 个独立微库（`archive`/`executable`/`media`/`registry`）；仅从核心拆出重第三方依赖领域（`table`、`archive`），保留轻量互依算法与静态链接一体化优势（禁引入运行时 DLL 插件）。
+- [ ] **`IWorkflowPage` 演进隔离与热点文件提前拆解**：新增跨页能力严格走 ISP 子接口（参考 `IFolderChildHost`/`IMergeWorkflowPage`）；按职责拆解逼近 `1,050/300` 红线的热点文件：`folderactionexecutor.cpp`（1,029）、`helpdialog.cpp`（972）、`tablecomparepage.cpp`（968）、`textmergepage.h`（295）、`textcomparewidgets.h`（274）、`textcomparepage.h`（258）。
 
-### Batch 3 · 全仓 100% Apple 化底座扫平（同类全清，一次覆盖新老控件）
-- [x] **全仓 `QTreeView` / `QListWidget` 选中与悬停态统一**：根治 `apptheme_qss.cpp` 中 `QTreeView::branch` 选中直角蓝块与悬停错位（覆盖帮助目录 `#helpNav`、归档树、结构化差异/合并树、同步树、图像元数据树、Find-in-Files 结果树、规则预设/区域列表及 `:selected:!active` 失焦态）。
-- [x] **全仓“硬边框与盒套盒”清扫**：修正全局 `QWidget QToolButton` 误伤无边框工具栏与 `autoRaise` 按钮的问题；修正全局 `QTextEdit/QPlainTextEdit/QTextBrowser` 强行给 `QFrame::NoFrame` 视口套外边框的问题；清查 `paneInfoLabel` 等多余双线盒框。
-- [x] **控件质感对齐 `QMenu`**：通过 `AppleProxyStyle` 将 `QComboBox` 下拉项升级为圆角选中胶囊 + 左侧线性 `✓` 标记；替换 Fusion 实心黑三角表头排序箭头；优化 `QSpinBox` 微调按钮与轻盈悬浮感滚动条。
-- [x] **全仓 4 大“穿帮”Qt 原生系统弹窗升级**：
-  - 全新 **`ApplePrintPreviewDialog`** 替换 `printbus.cpp` 中的 `QPrintPreviewDialog`（保留 `QPrintPreviewWidget`，重写 SF Symbols 无边框工具栏 + `SegmentedGroup` + 蓝色主按钮）；
-  - 新建现代 **Apple 选色弹窗**替换 2 处复古 `QColorDialog`（图像忽略色 + 设置页差异高亮色）；
-  - 在 `apptheme_dialogs.cpp` 单一钩子统一升级全仓 **`QMessageBox`**（macOS Alert 圆形 SF 语义徽章 + 标题/正文层级 + macOS 按钮序）与 **`QInputDialog`**（Apple 轻量输入窗），零业务侵入、零破坏测试契约。
-- [x] **全仓窗口标题重复后缀清零**：清理 `helpdialog.cpp`、`printbus.cpp`、`textcomparepage*.cpp` 等处与 Qt `applicationDisplayName` 重复拼接的 `- Compare`。
+### Batch 2 · 全 11 工作流 100% 体验统一 × 架构防旁路机制落地（Pit of Success）
+- [ ] **一次性清零 11 项跨工作流 UI/交互不一致**：
+  1. `ShellStatus` 废除 `centerProgress` 分叉与二进制 `22px` 高度覆写，全 11 页统一右下角 `14px` 且内置 `setRange(0, 0)` 不定态自动显隐（消灭仅 `FolderMergePage` 手动 `show()/hide()` 的特例）；
+  2. 取消按钮全 11 页统一置顶主工具栏（将二进制页取消按钮从状态栏迁回工具栏）；
+  3. 二进制页废除手写 `pathFrame`，全 11 页统一 `CompareShellHeader`（`#sessionPathBar`）；
+  4. 全 11 页接入 `workflowux::persistHeaderWidths()`（清零 `0` 调用死工具）与 `persistSplitter()`（从仅 `TextMergePage` 推广至全适用页）；
+  5. 二进制页接入 `installStandardShortcuts()` 与 `installLinkedFontZoom()`；`TextMergePage` / `FolderMergePage` 统一 `SegmentedGroup`；
+  6. 归档 / PE / 媒体 / 注册表补齐统一 `Ctrl+F` 聚焦与 `Esc` 焦点回主视口；
+  7. PE / 媒体 / 注册表 / 图像画布补齐主视图右键菜单；
+  8. PE / 媒体 / 注册表补齐 `EmptyStateOverlay`；
+  9. PE / 媒体补齐 `SessionRulesDialog`，彻底删除 `TextMergePage` 旧式 `rulesWidget_` 坏先例；全仓高频非破坏性反馈统一接入 `ToastWidget`。
+- [ ] **静态机审防旁路升级（`audit_perf_hotpaths.py` + `PERF_UX_LEDGER.json`）**：新增规则拦截 `workflowux` 零调用死 API、业务页手写 `pathFrame`/覆写 `ShellStatus` 进度条高度、以及新增测试硬编码 `QTest::qWait`；全部规则配套 `--self-test` 正反用例。
+- [ ] **全工作流运行时契约矩阵（`test_workflow_maturity_contracts`）**：基于 `workflowfactory` 遍历全部已注册工作流（自动锁死未来新增的第 12+ 个工作流），运行时断言路径栏、状态进度、取消按钮、空态遮罩、布局持久化、标准快捷键与右键菜单 100% 达标。
 
-### Batch 4 · 帮助中心精修 + 外围触点（报告 / 安装器）+ 工程清尾
-- [x] **帮助中心（`HelpDialog`）全面精修**：去重复面包屑、顶栏改 Apple 无边框工具栏（后退/前进成组）、左侧目录默认宽扩至 `300px` + 截断自动 Tooltip + 未选中图标降噪中性灰、正文支持 `Ctrl+F` 页内高亮跳转与 `Ctrl+滚轮` 缩放、HTML 卡片排版柔化。
-- [x] **暗色高密度差异观感微调**：复核大段连续红/绿差异与选中态叠加对比度（WCAG `≥ 4.5:1`）。
-- [x] **PDF 打印与 HTML 报告收口**：`printbus.cpp` 图像 PDF 报告升级柔和圆角卡片，对齐 `htmlreport2.cpp`。
-- [x] **Inno Setup 安装器 Apple 极简精装**：为 `Source/installer/Compare.iss` 定制 100%/150%/200% 高 DPI + 浅/深色自适应侧图与顶栏图（彻底替换默认蓝盒子图），精简冗余确认页为 3 步直达安装（0 外部 DLL、保留 UTF-8 BOM）。
-- [x] **工程小尾巴清零**：将 `local-source-path` 路径泄露正则下沉至 `lint_diff.ps1`；校准 Scoop/Winget 清单 SHA-256 同步机制。
+### Batch 3 · BC5 纯本地最后 ~10% 专业短板补完
+- [ ] **首页多级文件夹会话树与规则继承**：支持会话目录分组嵌套、拖拽整理与子会话继承父目录过滤/比较规则（向后兼容现有扁平会话文件）。
+- [ ] **文件夹批量操作进度抽屉**：升级批量复制/移动/同步进度为双进度条（总进度 + 当前文件）、实时吞吐速率、预估剩余时间（ETA）及可交互「已跳过/失败文件列表一键重试」。
+- [ ] **文本可视化手工对齐（`F6`）与行书签**：支持用户显式锚定左/右指定行强制对齐（覆盖自动对齐）及行级书签增删与快捷跳转。
+- [ ] **表格列显隐/拖拽重排与数值浮点容差**：支持隐藏/显示与重排对比列、按数值列配置绝对/相对误差容差（避免 `1.0000001` vs `1.0000002` 误报红）。
 
-### Batch 5 · 唯一 1 次横切收口（双语 + 帮助 + 永久防复发测试）
-- [x] 全量增量文案一次性通过 `python Source/tools/sync_i18n.py --check`（0 漏译、0 占位符错配）。
-- [x] 一次性同步更新 4 卷离线帮助文档（补齐新功能与操作说明）。
-- [x] 补齐新功能单元测试，并在 `test_apptheme_kit` / `test_ux_contracts` / `test_perf_budgets` 永久锁死防复发红线（无重复标题后缀、无裸用 `QPrintPreviewDialog`/`QColorDialog`、`QTreeView::branch` 选中一致、`NoFrame` 主视口零双框、连接带 `< 2 ms/帧`）。
+### Batch 4 · 商业级 QA 体系与可维护交付底座补齐
+- [ ] **补齐薄弱 `t2_ui` 模块测试深度与消灭固定等待**：补强 `executable`（167 行）、`text_live_edit`（181 行）、`folder_merge`（188 行）、`registry`（272 行）、`media`（282 行）的真实交互断言；将全仓 `62` 处固定 `QTest::qWait`/`sleep`（优先根治 `test_textmergepage.cpp` 27 处）重构为确定性 `QTest::qWaitFor` 事件等待。
+- [ ] **历史版本配置兼容冻结夹具（Migration Tests）**：冻结 `v8.x`、`v9.0.0`、`v9.1.0` 真实 `.bfcsession` 与 `.ini` 配置夹具并纳入 T1 回归，永久锁死升级零配置损坏。
+- [ ] **长时间资源泄漏压测（50-Cycle Soak Test）**：自动化 50 轮全 11 类工作流标签创建、加载真实样本、切换与关闭，断言进程私有工作集内存与 Win32 GDI/USER/文件句柄数零持续攀升。
+- [ ] **安装/升级/卸载静默 E2E + `.pdb` 符号随版归档**：在打包验证链增加 Inno Setup 静默安装 → 覆盖升级 → 干净卸载核验；发版自动按版本号归档 `.pdb` 符号包并完善 `crashdump` 崩溃恢复引导（预留 Authenticode 代码签名钩子）。
 
-### Batch 6 · 唯一 1 次双路独立对抗复审 + 唯一 1 次 `v9.1.0` L2 清洁发版
-- [x] 代码质量 + 双主题 × 100%/150% DPI 实窗（含独立弹窗实图）双路独立对抗复审双 **GO（0 P0 / 0 P1）**。
-- [x] `bump_version.ps1 -Version v9.1.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
-- [x] `clean_workspace.ps1` → 清洁 L2 构建/测试/安检/封包 → 正式运行时全量验证（`verify_runtime` + `test_real_samples -Full -CleanPath` + `-Large` + `test_dpi_real_samples -Full` 104/104）。
-- [x] 回填基线与清单 → `clean_workspace.ps1` → 合并 `feat/v9.1.0` 回 `main`、删临时分支、打 Tag `v9.1.0`、推送双远端。
+### Batch 5 · 唯一 1 次横切收口（商业英文润色 + 双语 + 帮助 + 地图同步）
+- [ ] 对全仓 `5,495` 条英文文案做商业级母语润色（修正机翻/直译与术语不统一），一次性通过 `python Source/tools/sync_i18n.py --check`。
+- [ ] 一次性同步更新 4 卷离线帮助文档、[CODE_MAP.md](Source/docs/CODE_MAP.md) 与 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)。
+
+### Batch 6 · 唯一 1 次双路独立对抗复审 + 唯一 1 次 `v9.2.0` L2 清洁发版
+- [ ] 代码质量 + 双主题 × 100%/150% DPI 实窗（含独立弹窗实图）双路独立对抗复审双 **GO（0 P0 / 0 P1）**。
+- [ ] `bump_version.ps1 -Version v9.2.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
+- [ ] `clean_workspace.ps1` → 清洁 L2 构建/测试/安检/封包/静默安装卸载 E2E → 归档 `.pdb` 符号 → 正式运行时全量验证（`verify_runtime` + `test_real_samples -Full -CleanPath` + `-Large` + `test_dpi_real_samples -Full` 104/104）。
+- [ ] 回填基线与清单 → `clean_workspace.ps1` → 合并 `feat/v9.2.0` 回 `main`、删临时分支、打 Tag `v9.2.0`、推送双远端。
 
 ---
 

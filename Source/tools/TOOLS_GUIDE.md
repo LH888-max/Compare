@@ -8,31 +8,31 @@
 
 | 脚本 | 职责 | 常用命令 |
 | --- | --- | --- |
-| `dev.ps1` | 增量配置 + 单目标编译 + `-Affected` 构建图最小影响回归 + 定向/分层 CTest（缓存 `vcvars64` + `VSLANG=1033` + Qt + Ninja + 高并发 Offscreen，支持 `-Asan`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Affected -Compact`（或 `-Targets test_apptheme_kit,Compare -Labels ui_kit`） |
+| `dev.ps1` | 增量配置 + 单目标编译 + `-Affected` 构建图最小影响回归 + 定向/分层 CTest（缓存 `vcvars64` + `VSLANG=1033` + Qt + Ninja + 自动 `lld-link` + 高并发 Offscreen，支持 `-Asan`/`-Compact`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Affected -Compact`（或 `-Targets test_apptheme_kit,Compare -Labels ui_kit`） |
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、热路径静态审计、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
 | `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
-| `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 全工作流 GB 级峰值内存压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick`（或 `-Full -CleanPath` / `-Large`） |
+| `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 2 路隔离 `PeakWS` GB 级压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`/`-Compact`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick -Compact`（或 `-Full -CleanPath -Compact` / `-Large -Compact`） |
 | `run_corpus_stress.ps1` | 百 GB 级大规模压测引擎（默认 `_real_samples/13_stress_corpus/`，亦支持任意外部盘 `-CorpusRoot`）：自动发现 `dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，按体积分桶（14 路 `--cli-batch-stdin` 常驻池定期轮换 + 大文件低并发 `PeakWS` 监控），JSONL 流式日志、`-Resume` 断点续跑、`-RetryFailed`、`-Category` 与 `-Asan` | `pwsh -NoProfile -File Source/tools/run_corpus_stress.ps1 -DryRun`（全量直接跑，新盘 `-CorpusRoot <dir> -InitOnly`） |
 | `fetch_real_samples.ps1` | 拉取 12 套公开官方畸形测试集、全工作流 GB 级真实大样本与 90–105 GB 双盘极限单文件至 `_real_samples/`（依赖 `download_sample_helper.py`，零自造数据、支持原地偏移断点续传） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile All`（极限百 GB：`-Profile Extreme100GB -ExtremeDir C:\CompareLargeSamples`） |
-| `test_dpi_real_samples.ps1` | 基于 `_real_samples/` 真实样本（含脏样本）在 `PerMonitorV2` 下执行 100%/150% DPI × 浅/深色全工作流实窗校验与截屏留证 | `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick`（或 `-Full`） |
+| `test_dpi_real_samples.ps1` | 基于 `_real_samples/` 真实样本（含脏样本与 `zh_CN @ 150%` 123MP/160MB 压测层）在 `PerMonitorV2` 下执行 100%/150% DPI × 浅/深色全工作流实窗校验与截屏留证（支持 `-Compact`） | `pwsh -NoProfile -File Source/tools/test_dpi_real_samples.ps1 -Quick -Compact`（或 `-Full -Compact`） |
 | `toolchain_env.psm1` | 工具链零硬编码单源探测模块（显式参数 → 环境变量 → `.toolchain.local.json` → 动态探测，支持 Qt `6.8...<7.0`） | 由各活动 `.ps1` 自动 `Import-Module` |
 | `check_refactor_ledger.ps1` | 机审 `Source/cmake/inventory/REFACTOR_LEDGER.json` 21 项重构总账单（基线防倒退/分阶段清零/全量验收，CI 必跑 `-Mode All`） | `pwsh -NoProfile -File Source/tools/check_refactor_ledger.ps1 -Mode All` |
 | `capture_ui.ps1` | `PerMonitorV2` 实时读取真实物理屏与 DPI，钳制窗口不超物理屏并自动截屏 | `pwsh -NoProfile -File Source/tools/capture_ui.ps1 -CompareExe <exe> -OutDir <dir> -Theme both` |
 | `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量并发 CTest + `RevertCheck`（支持缓存 MSVC 环境与最小目标集） | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
-| `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `Install`（保留历史 `QmlLint` 兼容空阶段） | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build` |
+| `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `Install`（支持 `-Compact` 低 Token 摘要与自动落盘 `_build/logs/`） | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build -Compact` |
 | `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数与 `docs/references` 排除 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
 | `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt` | 由 `package_release.ps1 -Phase Stage` 自动调用 |
-| `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit` |
+| `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP，支持 `-Compact`） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit -Compact` |
 | `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
 | `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
-| `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 14 类性能/低开销/交互热路径反模式，支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁（极简防耗 Token 输出） | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
+| `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 20 类性能/低开销/交互/打印热路径反模式，支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁（极简防耗 Token 输出） | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
 | `run_perf_budgets.ps1` | 增量编译并串行运行 `test_perf_budgets` 与 `test_ux_contracts` 帧耗时/低内存/交互预算门禁 | `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` |
 | `download_sample_helper.py` | 纯标准库多线程原地偏移断点续传与流式解压辅助器（供 `fetch_real_samples.ps1` 调用） | `python Source/tools/download_sample_helper.py --help` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
 | `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
 | `clean_workspace.ps1` | 白名单防呆多线程极速清理重建目录（`_build` / `_install` / `_staging_*`），底层 `robocopy /MIR /MT` | `pwsh -NoProfile -File Source/tools/clean_workspace.ps1`（加 `-Scope Build` / `-DryRun`） |
-| `setup_fast_host.ps1` | 一键生成 `.toolchain.local.json`、检查/加装 VS2022 英语语言包解锁 `sccache`、配置 Defender 排除构建目录 | `pwsh -NoProfile -File Source/tools/setup_fast_host.ps1 -WriteLocalConfig -InstallVsEnglishPack -ConfigureDefenderExclusions` |
+| `setup_fast_host.ps1` | 一键生成 `.toolchain.local.json`、配置 `SCCACHE_DIR`/`SCCACHE_CACHE_SIZE`/`VSLANG` 用户环境变量、安装 VS 英语包与 `lld-link`、配置 Defender 排除构建与样本目录 | `pwsh -NoProfile -File Source/tools/setup_fast_host.ps1 -WriteLocalConfig -ConfigureUserEnv -InstallLldLink -ConfigureDefenderExclusions` |
 | `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |
 
 ---

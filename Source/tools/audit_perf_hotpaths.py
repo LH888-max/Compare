@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fast (<0.5s), zero-dependency static hotpath & UX contract auditor for Compare.
 
-Enforces the 19 rules defined in Source/docs/PERFORMANCE_AND_UX_CONTRACT.md.
+Enforces the 20 rules defined in Source/docs/PERFORMANCE_AND_UX_CONTRACT.md.
 Designed for ultra-compact, low-token output and ledger-based ratcheting.
 """
 from __future__ import annotations
@@ -38,6 +38,7 @@ RULE_BATCH: dict[str, str] = {
     "THEME_SWITCH_REENTRANT_OR_UNCACHED": "v8.0.1-Batch-4",
     "UNESCAPED_RICH_TOOLTIP": "v8.0.1-Batch-4",
     "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": "v8.0.1-Batch-4",
+    "UI_RAW_QPRINTER_CONSTRUCTION": "v9.1.0-Toolchain",
 }
 
 
@@ -647,6 +648,40 @@ def check_unbounded_view_resize_to_contents(files: dict[str, str]) -> list[Findi
     return findings
 
 
+def check_raw_qprinter_construction(files: dict[str, str]) -> list[Finding]:
+    """Forbid raw QPrinter construction outside printbus.cpp (prevents 80s Windows Print Spooler stalls)."""
+    findings: list[Finding] = []
+    allowlist = {"Source/ui/kit/printbus.cpp"}
+    raw_ctor_re = re.compile(
+        r"(?:\bnew\s+QPrinter\b|\bstd::make_(?:unique|shared)\s*<\s*QPrinter\s*>|"
+        r"(?:^|[;{}\n])\s*(?:const\s+)?QPrinter\s+[A-Za-z_]\w*\s*(?:\(|;|\{))",
+        re.MULTILINE,
+    )
+
+    def scan_text(rel: str, raw: str) -> None:
+        if rel in allowlist or "QPrinter" not in raw:
+            return
+        clean = strip_comments(raw)
+        for m in raw_ctor_re.finditer(clean):
+            findings.append(Finding(
+                "UI_RAW_QPRINTER_CONSTRUCTION", rel, line_of(clean, m.start()),
+                "Raw QPrinter construction bypasses printbus::createPreviewPrinter() and may hang on offline default printers"
+            ))
+
+    for rel, raw in files.items():
+        if (rel.startswith("Source/ui/") or rel.startswith("Source/tests/")) and rel.endswith((".cpp", ".h")):
+            scan_text(rel, raw)
+
+    # During full repo scans (files only holds ui/ + qhexedit2), also guard Source/tests/.
+    if len(files) > 10 and not any(k.startswith("Source/tests/") for k in files):
+        tests_dir = SOURCE_ROOT / "tests"
+        if tests_dir.exists():
+            for ext in ("*.cpp", "*.h"):
+                for p in sorted(tests_dir.rglob(ext)):
+                    scan_text(rel_posix(p, REPO_ROOT), p.read_text(encoding="utf-8", errors="replace"))
+    return findings
+
+
 ALL_CHECKS = [
     ("UI_DOUBLE_STYLESHEET", check_double_stylesheet),
     ("QAPP_FILTER_LATE_TYPE_CHECK", check_qapp_filter_late_type),
@@ -667,6 +702,7 @@ ALL_CHECKS = [
     ("THEME_SWITCH_REENTRANT_OR_UNCACHED", check_theme_switch_reentrant_or_uncached),
     ("UNESCAPED_RICH_TOOLTIP", check_unescaped_rich_tooltip),
     ("UNBOUNDED_VIEW_RESIZE_TO_CONTENTS", check_unbounded_view_resize_to_contents),
+    ("UI_RAW_QPRINTER_CONSTRUCTION", check_raw_qprinter_construction),
 ]
 
 
@@ -771,6 +807,10 @@ def run_self_test() -> int:
             {"Source/ui/folder/foldersyncpanel.cpp": "void f() { tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents); }"},
             {"Source/ui/folder/foldersyncpanel.cpp": "void f() { tree_->header()->setSectionResizeMode(0, QHeaderView::Interactive); }"},
         ),
+        "UI_RAW_QPRINTER_CONSTRUCTION": (
+            {"Source/tests/t2_ui/printbus_ui_tests/test_printbus.cpp": "void f() { QPrinter printer(QPrinter::ScreenResolution); }"},
+            {"Source/tests/t2_ui/printbus_ui_tests/test_printbus.cpp": "void f() { auto printer = printbus::createPreviewPrinter(); }"},
+        ),
     }
     failed = 0
     for rule_id, fn in ALL_CHECKS:
@@ -813,6 +853,7 @@ RULE_INVENTORY_META: dict[str, tuple[str, str, str]] = {
     "THEME_SWITCH_REENTRANT_OR_UNCACHED": ("ui/kit/apptheme.cpp", "reentrant colorSchemeChanged, uncached QSS churn, or sync full-doc rehighlight on theme switch", "colorSchemeSyncGuard + same-lightness zero-QSS short-circuit + deferred theme rehighlight"),
     "UNESCAPED_RICH_TOOLTIP": ("ui/kit/workflowux_helpers.cpp", "QToolTip::showText() passed unescaped untrusted filenames/content", "centralized workflowux::showPlainToolTip() with HTML escaping"),
     "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": ("ui/folder/foldersyncpanel.cpp", "QHeaderView::ResizeToContents / resizeColumnsToContents() in unbounded data views", "Interactive/Fixed column widths sized from font metrics"),
+    "UI_RAW_QPRINTER_CONSTRUCTION": ("ui/kit/printbus.cpp", "raw QPrinter construction triggering offline Windows Print Spooler stalls", "centralized printbus::createPreviewPrinter() selecting local software virtual printer"),
 }
 
 

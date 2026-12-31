@@ -21,9 +21,11 @@ param(
     [switch]$CleanPath,
     [switch]$SingleProcess,
     [int]$WorkerCount = 0,
+    [int]$LargeWorkers = 0,
     [int]$QuickOfficialMalformedLimit = 60,
     [int]$LargeMaxPeakWsMiB = 512,
-    [string]$ReportJson = ''
+    [string]$ReportJson = '',
+    [switch]$Compact
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +45,13 @@ if ($WorkerCount -le 0) {
         1
     } else {
         [Math]::Max(4, [Math]::Min(14, [Environment]::ProcessorCount - 2))
+    }
+}
+if ($LargeWorkers -le 0) {
+    $LargeWorkers = if ($SingleProcess -or [Environment]::ProcessorCount -lt 8) {
+        1
+    } else {
+        2
     }
 }
 
@@ -795,7 +804,7 @@ try {
     }
 
     if ($Large) {
-        # 7. Honest large real-sample stress with bounded-memory assertions (12_large_stress) - ALWAYS SERIAL
+        # 7. Honest large real-sample stress with per-process isolated PeakWorkingSet64 assertions (bounded 1-2 workers)
         $largeDir = Join-Path $samplesRoot '12_large_stress'
         if (-not (Test-Path -LiteralPath $largeDir -PathType Container)) {
             throw "未找到大样本目录：$largeDir（请先运行 Source/tools/fetch_real_samples.ps1 -Profile Large）"
@@ -813,129 +822,181 @@ try {
             throw "12_large_stress 目录中无可用真实大样本（请先运行 Source/tools/fetch_real_samples.ps1 -Profile Large）"
         }
 
+        $largeSpecs = [System.Collections.Generic.List[object]]::new()
         foreach ($lf in $binaryLargeFiles) {
-            $largeTotal++
-            $r = Invoke-CompareCli -CliArgs @('--binary-compare', $lf.FullName, $lf.FullName) -TimeoutMs 600000 -TrackMemory
-            $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
-            if ($r.ExitCode -eq 0 -and $memOk) {
-                $largePassed++
-            } else {
-                $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { $r.Stderr.Trim() }
-                $failures.Add([pscustomobject]@{ Group = '12_large_stress/binary'; Case = $lf.Name; ExitCode = $r.ExitCode; Detail = $detail })
-            }
-            $results.Add([pscustomobject]@{
-                Group       = '12_large_stress/binary'
-                Mode        = 'binary-compare'
-                Case        = $lf.Name
-                SizeMiB     = [Math]::Round($lf.Length / 1MB, 2)
-                ExitCode    = $r.ExitCode
-                ElapsedMs   = $r.ElapsedMs
-                PeakWsMiB   = $r.PeakWsMiB
-                PeakPrivMiB = $r.PeakPrivMiB
+            $largeSpecs.Add([pscustomobject]@{
+                Group     = '12_large_stress/binary'
+                Mode      = 'binary-compare'
+                Case      = $lf.Name
+                SizeMiB   = [Math]::Round($lf.Length / 1MB, 2)
+                CliArgs   = @('--binary-compare', $lf.FullName, $lf.FullName)
+                Expect    = @(0)
+                MaxWs     = [double]$LargeMaxPeakWsMiB
+                TimeoutMs = 600000
             })
         }
 
         $isoFiles = @($binaryLargeFiles | Where-Object { $_.Extension.Equals('.iso', [System.StringComparison]::OrdinalIgnoreCase) })
         if ($isoFiles.Count -ge 2) {
-            $largeTotal++
             $isoA = $isoFiles[0]
             $isoB = $isoFiles[1]
-            $r = Invoke-CompareCli -CliArgs @('--binary-compare', $isoA.FullName, $isoB.FullName) -TimeoutMs 600000 -TrackMemory
-            $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
-            if ($r.ExitCode -eq 1 -and $memOk) {
-                $largePassed++
-            } else {
-                $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { "expected exit=1, got $($r.ExitCode); $($r.Stderr.Trim())" }
-                $failures.Add([pscustomobject]@{ Group = '12_large_stress/binary_cross'; Case = "$($isoA.Name) vs $($isoB.Name)"; ExitCode = $r.ExitCode; Detail = $detail })
-            }
-            $results.Add([pscustomobject]@{
-                Group       = '12_large_stress/binary_cross'
-                Mode        = 'binary-compare'
-                Case        = "$($isoA.Name) vs $($isoB.Name)"
-                SizeMiB     = [Math]::Round(($isoA.Length + $isoB.Length) / 1MB, 2)
-                ExitCode    = $r.ExitCode
-                ElapsedMs   = $r.ElapsedMs
-                PeakWsMiB   = $r.PeakWsMiB
-                PeakPrivMiB = $r.PeakPrivMiB
+            $largeSpecs.Add([pscustomobject]@{
+                Group     = '12_large_stress/binary_cross'
+                Mode      = 'binary-compare'
+                Case      = "$($isoA.Name) vs $($isoB.Name)"
+                SizeMiB   = [Math]::Round(($isoA.Length + $isoB.Length) / 1MB, 2)
+                CliArgs   = @('--binary-compare', $isoA.FullName, $isoB.FullName)
+                Expect    = @(1)
+                MaxWs     = [double]$LargeMaxPeakWsMiB
+                TimeoutMs = 600000
             })
         }
 
         foreach ($af in $archiveLargeFiles) {
-            $largeTotal++
-            $r = Invoke-CompareCli -CliArgs @('--archive-compare', $af.FullName, $af.FullName) -TimeoutMs 600000 -TrackMemory
-            $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
-            if ($r.ExitCode -eq 0 -and $memOk) {
-                $largePassed++
-            } else {
-                $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { $r.Stderr.Trim() }
-                $failures.Add([pscustomobject]@{ Group = '12_large_stress/archive'; Case = $af.Name; ExitCode = $r.ExitCode; Detail = $detail })
-            }
-            $results.Add([pscustomobject]@{
-                Group       = '12_large_stress/archive'
-                Mode        = 'archive-compare'
-                Case        = $af.Name
-                SizeMiB     = [Math]::Round($af.Length / 1MB, 2)
-                ExitCode    = $r.ExitCode
-                ElapsedMs   = $r.ElapsedMs
-                PeakWsMiB   = $r.PeakWsMiB
-                PeakPrivMiB = $r.PeakPrivMiB
+            $largeSpecs.Add([pscustomobject]@{
+                Group     = '12_large_stress/archive'
+                Mode      = 'archive-compare'
+                Case      = $af.Name
+                SizeMiB   = [Math]::Round($af.Length / 1MB, 2)
+                CliArgs   = @('--archive-compare', $af.FullName, $af.FullName)
+                Expect    = @(0)
+                MaxWs     = [double]$LargeMaxPeakWsMiB
+                TimeoutMs = 600000
             })
         }
 
-        $workflowLargeSpecs = [System.Collections.Generic.List[object]]::new()
         $largeTextDir = Join-Path $samplesRoot '02_text\large_text'
         if (Test-Path -LiteralPath $largeTextDir -PathType Container) {
             $txtFiles = @(Get-ChildItem -LiteralPath $largeTextDir -File | Where-Object { $_.Length -ge 64MB } | Sort-Object Length -Descending)
             if ($txtFiles.Count -ge 1) {
-                $workflowLargeSpecs.Add(@{ Group = 'large_text'; Mode = '--text-compare'; A = $txtFiles[0].FullName; B = $txtFiles[0].FullName; Expect = @(0); MaxWs = $LargeMaxPeakWsMiB })
+                $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_text'; Mode = 'text-compare'; Case = "$(Split-Path $txtFiles[0].FullName -Leaf) vs $(Split-Path $txtFiles[0].FullName -Leaf)"; SizeMiB = [Math]::Round($txtFiles[0].Length / 1MB, 2); CliArgs = @('--text-compare', $txtFiles[0].FullName, $txtFiles[0].FullName); Expect = @(0); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
             }
             if ($txtFiles.Count -ge 2) {
-                $workflowLargeSpecs.Add(@{ Group = 'large_text_cross'; Mode = '--text-compare'; A = $txtFiles[0].FullName; B = $txtFiles[1].FullName; Expect = @(0, 1); MaxWs = $LargeMaxPeakWsMiB })
+                $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_text_cross'; Mode = 'text-compare'; Case = "$(Split-Path $txtFiles[0].FullName -Leaf) vs $(Split-Path $txtFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($txtFiles[0].Length + $txtFiles[1].Length) / 1MB, 2); CliArgs = @('--text-compare', $txtFiles[0].FullName, $txtFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
             }
         }
         $largeTableDir = Join-Path $samplesRoot '01_table\large_table'
         if (Test-Path -LiteralPath $largeTableDir -PathType Container) {
             foreach ($tf in @(Get-ChildItem -LiteralPath $largeTableDir -File | Where-Object { $_.Length -ge 50MB } | Sort-Object Length)) {
-                $workflowLargeSpecs.Add(@{ Group = 'large_table'; Mode = '--table-compare'; A = $tf.FullName; B = $tf.FullName; Expect = @(0); MaxWs = ($LargeMaxPeakWsMiB * 2) })
+                $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_table'; Mode = 'table-compare'; Case = "$(Split-Path $tf.FullName -Leaf) vs $(Split-Path $tf.FullName -Leaf)"; SizeMiB = [Math]::Round($tf.Length / 1MB, 2); CliArgs = @('--table-compare', $tf.FullName, $tf.FullName); Expect = @(0); MaxWs = [double]($LargeMaxPeakWsMiB * 2); TimeoutMs = 600000 })
             }
         }
         $linuxLeft = Join-Path $samplesRoot '04_folder\linux_large_pair\left'
         $linuxRight = Join-Path $samplesRoot '04_folder\linux_large_pair\right'
         if ((Test-Path -LiteralPath $linuxLeft -PathType Container) -and (Test-Path -LiteralPath $linuxRight -PathType Container)) {
-            $workflowLargeSpecs.Add(@{ Group = 'large_folder_172k'; Mode = '--folder-compare'; A = $linuxLeft; B = $linuxRight; Expect = @(0, 1); MaxWs = ($LargeMaxPeakWsMiB * 2) })
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_folder_172k'; Mode = 'folder-compare'; Case = 'left vs right'; SizeMiB = 0; CliArgs = @('--folder-compare', $linuxLeft, $linuxRight); Expect = @(0, 1); MaxWs = [double]($LargeMaxPeakWsMiB * 2); TimeoutMs = 600000 })
         }
         $largeImgFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '07_image') -File -Filter 'esa_*.jpg' -ErrorAction SilentlyContinue | Sort-Object Length -Descending)
         if ($largeImgFiles.Count -ge 2) {
-            $workflowLargeSpecs.Add(@{ Group = 'large_image_ultra_mp'; Mode = '--image-compare'; A = $largeImgFiles[0].FullName; B = $largeImgFiles[1].FullName; Expect = @(0, 1); MaxWs = ($LargeMaxPeakWsMiB * 3) })
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_image_ultra_mp'; Mode = 'image-compare'; Case = "$(Split-Path $largeImgFiles[0].FullName -Leaf) vs $(Split-Path $largeImgFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largeImgFiles[0].Length + $largeImgFiles[1].Length) / 1MB, 2); CliArgs = @('--image-compare', $largeImgFiles[0].FullName, $largeImgFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]($LargeMaxPeakWsMiB * 3); TimeoutMs = 600000 })
         }
         $largePeFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '09_pe_executable\large_pe') -File -Filter 'electron_*.exe' -ErrorAction SilentlyContinue | Sort-Object Name)
         if ($largePeFiles.Count -ge 2) {
-            $workflowLargeSpecs.Add(@{ Group = 'large_pe_160mb'; Mode = '--executable-compare'; A = $largePeFiles[0].FullName; B = $largePeFiles[1].FullName; Expect = @(0, 1); MaxWs = $LargeMaxPeakWsMiB })
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_pe_160mb'; Mode = 'executable-compare'; Case = "$(Split-Path $largePeFiles[0].FullName -Leaf) vs $(Split-Path $largePeFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largePeFiles[0].Length + $largePeFiles[1].Length) / 1MB, 2); CliArgs = @('--executable-compare', $largePeFiles[0].FullName, $largePeFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
         }
         $largeMediaFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '10_media\large_media') -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge 100MB } | Sort-Object Length -Descending)
         if ($largeMediaFiles.Count -ge 2) {
-            $workflowLargeSpecs.Add(@{ Group = 'large_media_4k'; Mode = '--media-compare'; A = $largeMediaFiles[0].FullName; B = $largeMediaFiles[1].FullName; Expect = @(0, 1); MaxWs = $LargeMaxPeakWsMiB })
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_media_4k'; Mode = 'media-compare'; Case = "$(Split-Path $largeMediaFiles[0].FullName -Leaf) vs $(Split-Path $largeMediaFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largeMediaFiles[0].Length + $largeMediaFiles[1].Length) / 1MB, 2); CliArgs = @('--media-compare', $largeMediaFiles[0].FullName, $largeMediaFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
         }
         $largeRegFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '11_registry\large_registry') -File -Filter '*.reg' -ErrorAction SilentlyContinue | Sort-Object Length -Descending)
         if ($largeRegFiles.Count -ge 1) {
-            $workflowLargeSpecs.Add(@{ Group = 'large_registry'; Mode = '--registry-compare'; A = $largeRegFiles[0].FullName; B = $largeRegFiles[0].FullName; Expect = @(0); MaxWs = $LargeMaxPeakWsMiB })
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_registry'; Mode = 'registry-compare'; Case = "$(Split-Path $largeRegFiles[0].FullName -Leaf) vs $(Split-Path $largeRegFiles[0].FullName -Leaf)"; SizeMiB = [Math]::Round($largeRegFiles[0].Length / 1MB, 2); CliArgs = @('--registry-compare', $largeRegFiles[0].FullName, $largeRegFiles[0].FullName); Expect = @(0); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
         }
 
-        foreach ($spec in $workflowLargeSpecs) {
+        $effectiveLargeWorkers = [Math]::Max(1, [Math]::Min(2, [Math]::Min($LargeWorkers, $largeSpecs.Count)))
+        $largeRuns = if ($effectiveLargeWorkers -le 1) {
+            @(foreach ($spec in $largeSpecs) {
+                $r = Invoke-CompareCli -CliArgs $spec.CliArgs -TimeoutMs $spec.TimeoutMs -TrackMemory
+                [pscustomobject]@{ Spec = $spec; Result = $r }
+            })
+        } else {
+            $exePath = $CompareExe
+            $workDir = $exeDir
+            $pathEnv = $runPath
+            @($largeSpecs | ForEach-Object -Parallel {
+                $spec = $_
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                $psi = [System.Diagnostics.ProcessStartInfo]::new()
+                $psi.FileName = $using:exePath
+                $psi.WorkingDirectory = $using:workDir
+                $psi.UseShellExecute = $false
+                $psi.CreateNoWindow = $true
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $psi.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+                $psi.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+                foreach ($a in $spec.CliArgs) { [void]$psi.ArgumentList.Add([string]$a) }
+                $psi.Environment['PATH'] = $using:pathEnv
+                $psi.Environment['QT_QPA_PLATFORM'] = 'offscreen'
+
+                $proc = [System.Diagnostics.Process]::new()
+                $proc.StartInfo = $psi
+                [void]$proc.Start()
+                $outTask = $proc.StandardOutput.ReadToEndAsync()
+                $errTask = $proc.StandardError.ReadToEndAsync()
+                $peakWsBytes = [int64]0
+                $peakPrivateBytes = [int64]0
+                try {
+                    while (-not $proc.WaitForExit(100)) {
+                        try {
+                            $proc.Refresh()
+                            if ($proc.PeakWorkingSet64 -gt $peakWsBytes) { $peakWsBytes = $proc.PeakWorkingSet64 }
+                            if ($proc.PrivateMemorySize64 -gt $peakPrivateBytes) { $peakPrivateBytes = $proc.PrivateMemorySize64 }
+                        } catch { }
+                        if ($sw.ElapsedMilliseconds -ge [int]$spec.TimeoutMs) {
+                            $proc.Kill($true)
+                            return [pscustomobject]@{
+                                Spec   = $spec
+                                Result = [pscustomobject]@{
+                                    ExitCode    = -999
+                                    ElapsedMs   = $sw.ElapsedMilliseconds
+                                    PeakWsMiB   = [Math]::Round($peakWsBytes / 1MB, 2)
+                                    PeakPrivMiB = [Math]::Round($peakPrivateBytes / 1MB, 2)
+                                    Stdout      = ''
+                                    Stderr      = 'TIMEOUT'
+                                }
+                            }
+                        }
+                    }
+                    try {
+                        $proc.Refresh()
+                        if ($proc.PeakWorkingSet64 -gt $peakWsBytes) { $peakWsBytes = $proc.PeakWorkingSet64 }
+                        if ($proc.PrivateMemorySize64 -gt $peakPrivateBytes) { $peakPrivateBytes = $proc.PrivateMemorySize64 }
+                    } catch { }
+                    return [pscustomobject]@{
+                        Spec   = $spec
+                        Result = [pscustomobject]@{
+                            ExitCode    = $proc.ExitCode
+                            ElapsedMs   = $sw.ElapsedMilliseconds
+                            PeakWsMiB   = [Math]::Round($peakWsBytes / 1MB, 2)
+                            PeakPrivMiB = [Math]::Round($peakPrivateBytes / 1MB, 2)
+                            Stdout      = $outTask.GetAwaiter().GetResult()
+                            Stderr      = $errTask.GetAwaiter().GetResult()
+                        }
+                    }
+                } finally {
+                    $proc.Dispose()
+                }
+            } -ThrottleLimit $effectiveLargeWorkers)
+        }
+
+        foreach ($run in $largeRuns) {
+            $spec = $run.Spec
+            $r = $run.Result
             $largeTotal++
-            $r = Invoke-CompareCli -CliArgs @($spec.Mode, $spec.A, $spec.B) -TimeoutMs 600000 -TrackMemory
             $memOk = ($r.PeakWsMiB -le [double]$spec.MaxWs)
             $codeOk = ($r.ExitCode -in $spec.Expect)
             if ($codeOk -and $memOk) {
                 $largePassed++
             } else {
-                $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $($spec.MaxWs) MiB" } else { "exit=$($r.ExitCode); $($r.Stderr.Trim())" }
-                $failures.Add([pscustomobject]@{ Group = "12_large_stress/$($spec.Group)"; Case = "$(Split-Path $spec.A -Leaf) vs $(Split-Path $spec.B -Leaf)"; ExitCode = $r.ExitCode; Detail = $detail })
+                $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $($spec.MaxWs) MiB" } else { "expected exit in [$($spec.Expect -join ',')], got $($r.ExitCode); $($r.Stderr.Trim())" }
+                $failures.Add([pscustomobject]@{ Group = $spec.Group; Case = $spec.Case; ExitCode = $r.ExitCode; Detail = $detail })
             }
             $results.Add([pscustomobject]@{
-                Group       = "12_large_stress/$($spec.Group)"
-                Mode        = $spec.Mode.TrimStart('-')
-                Case        = "$(Split-Path $spec.A -Leaf) vs $(Split-Path $spec.B -Leaf)"
+                Group       = $spec.Group
+                Mode        = $spec.Mode
+                Case        = $spec.Case
+                SizeMiB     = $spec.SizeMiB
                 ExitCode    = $r.ExitCode
                 ElapsedMs   = $r.ElapsedMs
                 PeakWsMiB   = $r.PeakWsMiB
@@ -983,6 +1044,7 @@ try {
         compareExe              = $CompareExe
         cleanPath               = $CleanPath.IsPresent
         workerCount             = $WorkerCount
+        largeWorkers            = $LargeWorkers
         cliVersion              = $verRes.Stdout.Trim()
         malformedPassed         = $malPassed
         malformedTotal          = $malTotal
@@ -1006,13 +1068,20 @@ try {
         $summary | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $ReportJson -Encoding utf8
     }
 
-    Write-Output ("RESULT=REAL_SAMPLES_{0}; mode={1}; workers={2}; malformed={3}/{4} (fallback={5},err={6},html5={7}); workflowPairs={8}/{9}; large={10}/{11}; failures={12}; elapsedMs={13}" -f
+    if ($Compact -and [string]::IsNullOrWhiteSpace($ReportJson)) {
+        $compactLogDir = Join-Path $repoRoot '_build\logs'
+        New-Item -ItemType Directory -Path $compactLogDir -Force | Out-Null
+        $summary | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $compactLogDir 'test_real_samples.json') -Encoding utf8
+    }
+
+    Write-Output ("RESULT=REAL_SAMPLES_{0}; mode={1}; workers={2}; largeWorkers={3}; malformed={4}/{5} (fallback={6},err={7},html5={8}); workflowPairs={9}/{10}; large={11}/{12}; failures={13}; elapsedMs={14}" -f
         $(if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }),
-        $modeLabel, $WorkerCount, $malPassed, $malTotal, $parserFallbackTriggered, $parserErrorTriggered, $html5Exercised,
+        $modeLabel, $WorkerCount, $LargeWorkers, $malPassed, $malTotal, $parserFallbackTriggered, $parserErrorTriggered, $html5Exercised,
         $pairPassed, $pairTotal, $largePassed, $largeTotal, $failures.Count, $totalSw.ElapsedMilliseconds)
 
     if ($failures.Count -gt 0) {
-        foreach ($fail in $failures) {
+        $limit = if ($Compact) { 20 } else { $failures.Count }
+        foreach ($fail in ($failures | Select-Object -First $limit)) {
             Write-Error "FAIL [$($fail.Group)] $($fail.Case) exit=$($fail.ExitCode) $($fail.Detail)"
         }
         exit 1

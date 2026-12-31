@@ -21,6 +21,7 @@ param(
     [switch]$Affected,
     [string]$AffectedBase = 'HEAD',
     [switch]$NoBuild,
+    [switch]$NoLld,
     [switch]$KeepGoing,
     [switch]$Compact,
     [switch]$Offscreen = $true
@@ -57,8 +58,10 @@ if ($tc.VsPath) {
 }
 
 $env:VSLANG = '1033'
+$lldPath = if (-not $NoLld -and -not $Asan) { Resolve-BfcLlvmTool -ToolName 'lld-link.exe' -VsPath $tc.VsPath } else { $null }
 $extraPath = [System.Collections.Generic.List[string]]::new()
 if ($tc.Sccache) { $extraPath.Add((Split-Path $tc.Sccache -Parent)) }
+if ($lldPath) { $extraPath.Add((Split-Path $lldPath -Parent)) }
 if ($tc.NinjaBinDir) { $extraPath.Add($tc.NinjaBinDir) }
 if ($tc.CmakeBinDir) { $extraPath.Add($tc.CmakeBinDir) }
 if ($tc.QtBinDir) { $extraPath.Add($tc.QtBinDir) }
@@ -179,6 +182,7 @@ if ($Configure -or -not (Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
     $offscreenFlag = if ($Offscreen) { 'ON' } else { 'OFF' }
     $asanFlag = if ($Asan) { 'ON' } else { 'OFF' }
     $pchFlag = if ($Asan) { 'OFF' } else { 'ON' }
+    $lldFlag = if ($lldPath) { 'ON' } else { 'OFF' }
     $cfgArgs = @(
         '-S', $sourceDir,
         '-B', $BuildDir,
@@ -187,6 +191,7 @@ if ($Configure -or -not (Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         "-DBFC_OFFSCREEN_TESTS=$offscreenFlag",
         "-DBFC_ENABLE_ASAN=$asanFlag",
         "-DBFC_ENABLE_PCH=$pchFlag",
+        "-DBFC_USE_LLD=$lldFlag",
         '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',
         "-DCMAKE_PREFIX_PATH=$qtRoot"
     )
