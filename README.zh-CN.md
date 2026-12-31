@@ -74,7 +74,7 @@
 
 以下基于各软件当前公开能力进行客观对比：
 
-| 能力项 | **Compare 对比大师 (v9.0.0)** | Beyond Compare 5 | WinMerge | Meld | KDiff3 |
+| 能力项 | **Compare 对比大师 (v9.1.0)** | Beyond Compare 5 | WinMerge | Meld | KDiff3 |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **许可与费用** | **GPLv3（免费开源）** | 商业付费 | GPLv2（免费） | GPLv2（免费） | GPLv2（免费） |
 | **支持平台** | Windows 10/11 x64 | Win / macOS / Linux | Windows | Linux / Win / macOS | Win / macOS / Linux |
@@ -135,7 +135,7 @@
 由于 **Compare** 是独立开源软件、暂未购买昂贵的商业 EV 代码签名证书，首次运行新版本安装包时 Windows Defender SmartScreen 可能会弹出「Windows 已保护你的电脑」提示。每个官方 GitHub Release 均由 GitHub Actions（`.github/workflows/release.yml`）直接自动编译并随附 **`SHA256SUMS.txt`**，运行前可在 PowerShell 中核验哈希：
 
 ```powershell
-Get-FileHash .\Compare_v9.0.0_Setup_x64.exe -Algorithm SHA256
+Get-FileHash .\Compare_v9.1.0_Setup_x64.exe -Algorithm SHA256
 # 与 GitHub Release 页面上的 SHA256SUMS.txt 逐字符核对一致
 ```
 

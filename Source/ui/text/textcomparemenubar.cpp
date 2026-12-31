@@ -115,7 +115,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.compareClip->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+V")));
     a_.compareClip->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     a_.compareSelection = editMenu->addAction(apptheme::icon(apptheme::IconId::TextCompare), i18n::tr("比较选中片段（草稿对比）"));
-    a_.compareSelection->setObjectName(QStringLiteral("textCompareSelectionMenuAction"));
+    a_.compareSelection->setObjectName(QStringLiteral("textCompareSelectionAction"));
     a_.compareSelection->setEnabled(false);
     editMenu->addSeparator();
     editMenu->addAction(a_.alignWith);

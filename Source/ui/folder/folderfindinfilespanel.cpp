@@ -155,7 +155,7 @@ void scanSingleFile(const QString& path,
     if (enc != FileTextEncoding::Utf8) {
         file.seek(2); // skip UTF-16 BOM
         const bool be = (enc == FileTextEncoding::Utf16Be);
-        const QString all = decodeUtf16Chunk(file.readAll(), be);
+        const QString all = decodeUtf16Chunk(file.read(kMaxSearchFileBytes), be);
         int start = 0;
         const int len = all.size();
         while (start < len) {
