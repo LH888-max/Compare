@@ -5,6 +5,7 @@
 <p><b>Table Compare</b> inspects spreadsheets, delimited data exports, and database tables side by side. Delimiters, quoting, character encodings, and header rows are detected automatically so cell-level edits, missing rows, and numeric discrepancies stand out immediately.</p>
 <ul>
 <li><b>Cross-format comparison:</b> Compare any supported table format directly against another—for example, an Excel <code>.xlsx</code> sheet on the Left against a <code>.csv</code>, <code>.jsonl</code>, or SQLite database table on the Right without manual conversion.</li>
+<li><b>Freeze Key Columns:</b> When inspecting wide spreadsheets with dozens of columns, toggle <b>Freeze Key Columns</b> on the toolbar to pin row numbers and key columns (or the first column if no key is assigned) while scrolling horizontally.</li>
 <li><b>Key-column auto-sort vs. row-order comparison:</b> Enable <b>Auto-sort by Key Columns</b> to align rows by primary key (such as Order ID or SKU) even when rows were inserted, deleted, or shuffled; disable sorting when you want strict row-by-row positional comparison.</li>
 </ul>
 
@@ -39,7 +40,7 @@
 <h2>In-Place Editing, Orphan-Row Merge &amp; Safe Write-Back</h2>
 <p>Once differences are reviewed, update and reconcile data right inside Table Compare:</p>
 <ul>
-<li><b>In-place cell editing:</b> Double-click any writable cell to edit directly with live diff recalculation and <code>Ctrl+Z</code> undo.</li>
+<li><b>True in-cell inline editing:</b> Double-click any writable cell to edit directly inside the grid without modal popups. Press <code>Enter</code> to commit, <code>Tab</code> to advance to the next cell, <code>Esc</code> to cancel, and use <code>Ctrl+Z</code> / <code>Ctrl+Y</code> for multi-step undo/redo with live diff recalculation.</li>
 <li><b>Copy cells &amp; rows across sides:</b> Adopt selected cells or entire matched rows from Left to Right or Right to Left in one click.</li>
 <li><b>Orphan-row merge:</b> For rows that exist on only one side, <b>insert the missing row into the opposite side</b> or <b>delete the extra row</b> to reconcile datasets completely.</li>
 <li><b>Safe write-back guarantees:</b> Saving CSV/TSV preserves the original file encoding and line endings; saving <code>.xlsx</code> preserves sibling worksheets and cell styling. Legacy <code>.xls</code>, SQLite, HTML, and <code>.ods</code> open in read-only safe mode to protect complex container integrity.</li>

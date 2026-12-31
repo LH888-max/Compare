@@ -9,6 +9,7 @@
 <li><b>Quick Filter &amp; Advanced Filter:</b> Type wildcard masks (such as <code>*.cpp;*.h;-*.obj</code>) in the toolbar filter box for instant filtering, or open the <b>Advanced Filter</b> to combine size thresholds, modified date ranges, and file attribute criteria.</li>
 <li><b>Set as Base Folder &amp; Incremental Refresh:</b> Right-click any subfolder and choose <b>Set as Base Folder</b> to drill into it as the active root. Press <code>Shift+F5</code> for an <b>Incremental Refresh</b> that updates only changed branches without re-scanning the entire tree, or press <code>F5</code> for a full refresh.</li>
 <li><b>Split Preview Pane:</b> Enable the bottom preview pane to inspect selected files immediately without opening a separate tab for every item.</li>
+<li><b>Find in Files (<code>Ctrl+Shift+F</code>):</b> Search text asynchronously in the background across Differing, Orphan, or All files in the current tree (with regex and case-sensitivity toggles, automatically skipping binary and oversized files). Clicking any hit in the virtualized results tree opens Text Compare directly at the matching line.</li>
 <li><b>Double-click to drill down:</b> Double-clicking a file automatically launches the appropriate Text, Table, Binary, Image, Archive, or Specialized Viewer session.</li>
 </ul>
 
@@ -45,6 +46,7 @@
 <li><b>Inline Rename (<code>F2</code>):</b> Select any file or subfolder and press <code>F2</code> to rename it in place and immediately re-align the comparison.</li>
 <li><b>Quick Exclude:</b> Right-click build output, caches, or temporary directories and select <b>Quick Exclude</b> to add their name or extension directly to the active session filter.</li>
 <li><b>Touch Timestamps:</b> Standardize modified timestamps on selected items (to the current time, a custom timestamp, or the opposite side) to clear spurious timestamp mismatches.</li>
+<li><b>Fault-tolerant batch operations:</b> When copying, moving, or syncing encounters a locked or permission-denied file, Compare pauses only that item and prompts you to <b>Retry / Skip / Skip All / Cancel</b> so one failing file never aborts the entire batch, and summarizes any skipped items upon completion.</li>
 <li><b>Recycle Bin by default:</b> Deletions move items to the Windows Recycle Bin by default to prevent accidental permanent loss, and canceling with <code>Esc</code> leaves no partial or corrupted files behind.</li>
 </ul>
 

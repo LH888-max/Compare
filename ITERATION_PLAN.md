@@ -56,9 +56,9 @@
 - [x] **工程小尾巴清零**：将 `local-source-path` 路径泄露正则下沉至 `lint_diff.ps1`；校准 Scoop/Winget 清单 SHA-256 同步机制。
 
 ### Batch 5 · 唯一 1 次横切收口（双语 + 帮助 + 永久防复发测试）
-- [ ] 全量增量文案一次性通过 `python Source/tools/sync_i18n.py --check`（0 漏译、0 占位符错配）。
-- [ ] 一次性同步更新 4 卷离线帮助文档（补齐新功能与操作说明）。
-- [ ] 补齐新功能单元测试，并在 `test_apptheme_kit` / `test_ux_contracts` / `test_perf_budgets` 永久锁死防复发红线（无重复标题后缀、无裸用 `QPrintPreviewDialog`/`QColorDialog`、`QTreeView::branch` 选中一致、`NoFrame` 主视口零双框、连接带 `< 2 ms/帧`）。
+- [x] 全量增量文案一次性通过 `python Source/tools/sync_i18n.py --check`（0 漏译、0 占位符错配）。
+- [x] 一次性同步更新 4 卷离线帮助文档（补齐新功能与操作说明）。
+- [x] 补齐新功能单元测试，并在 `test_apptheme_kit` / `test_ux_contracts` / `test_perf_budgets` 永久锁死防复发红线（无重复标题后缀、无裸用 `QPrintPreviewDialog`/`QColorDialog`、`QTreeView::branch` 选中一致、`NoFrame` 主视口零双框、连接带 `< 2 ms/帧`）。
 
 ### Batch 6 · 唯一 1 次双路独立对抗复审 + 唯一 1 次 `v9.1.0` L2 清洁发版
 - [ ] 代码质量 + 双主题 × 100%/150% DPI 实窗（含独立弹窗实图）双路独立对抗复审双 **GO（0 P0 / 0 P1）**。
