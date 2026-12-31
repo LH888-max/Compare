@@ -694,3 +694,8 @@ TextMergePage::~TextMergePage()
         if (previewHosts_[i]) previewHosts_[i]->cancelAndWait();
     }
 }
+
+void TextMergePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+}

@@ -8,7 +8,7 @@
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"

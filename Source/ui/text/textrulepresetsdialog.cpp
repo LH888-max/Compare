@@ -1,5 +1,5 @@
 #include "textrulepresetsdialog.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "preferencesbus.h"
 #include "toggleswitch.h"
 #include "i18n.h"

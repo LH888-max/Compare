@@ -1,5 +1,5 @@
 #include "binarypatchcontroller.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "binarypatch.h"
 #include "binaryreportdialog.h"
 #include "binarysession.h"

@@ -1,5 +1,5 @@
 #include "preferencesbus.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QDialog>
 #include <QKeySequence>

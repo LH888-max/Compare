@@ -1,5 +1,5 @@
 #include "segmentedgroup.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QAbstractButton>
 #include <QEasingCurve>

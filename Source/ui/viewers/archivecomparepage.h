@@ -4,7 +4,7 @@
 #include "archivecomparer.h"
 
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QHash>
 #include <QJsonObject>

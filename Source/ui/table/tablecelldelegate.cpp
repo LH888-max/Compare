@@ -1,6 +1,6 @@
 #include "tablecelldelegate.h"
 #include "tablegridmodel.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QApplication>
 #include <QKeyEvent>

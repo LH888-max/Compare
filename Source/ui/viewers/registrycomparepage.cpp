@@ -878,3 +878,8 @@ void RegistryComparePage::promptExportPdf()
         this, buildRegistryPrintJob(leftEdit_->text(), rightEdit_->text(), result_.differences, false));
 }
 
+void RegistryComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+}
+

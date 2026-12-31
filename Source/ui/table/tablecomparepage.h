@@ -7,7 +7,7 @@
 #include "tableeditcontroller.h"
 #include "tablehelpers.h"
 #include "tablesheetcoordinator.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QPair>
@@ -53,7 +53,7 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); refreshSheetTabs(); }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
     bool handleDropPaths(const QStringList& paths,

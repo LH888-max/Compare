@@ -66,22 +66,19 @@ TextComparePage::TextComparePage(const QString& leftPath,
     : QWidget(parent),
       taskRunner_(new TextCompareTaskRunner(this)),
       leftEdit_(new QComboBox(this)), rightEdit_(new QComboBox(this)),
-      structuredFormatCombo_(new QComboBox(this)), alignModeCombo_(new QComboBox(this)),
       leftButton_(new QPushButton(i18n::tr("浏览..."), this)), rightButton_(new QPushButton(i18n::tr("浏览..."), this)),
       cancelButton_(new QPushButton(i18n::tr("取消"), this)), exportButton_(new QPushButton(i18n::tr("导出报告"), this)),
       editButton_(new QPushButton(i18n::tr("主窗格编辑"), this)), differenceListButton_(new QPushButton(i18n::tr("显示差异列表"), this)),
-      ignoreWhitespaceCheck_(new ToggleSwitch(i18n::tr("忽略空白差异"), this)), ignoreLeadWsCheck_(new ToggleSwitch(i18n::tr("行首空白"), this)),
-      ignoreInnerWsCheck_(new ToggleSwitch(i18n::tr("行中空白"), this)), ignoreTrailWsCheck_(new ToggleSwitch(i18n::tr("行尾空白"), this)),
-      ignoreCaseCheck_(new ToggleSwitch(i18n::tr("忽略大小写"), this)), compareEolCheck_(new ToggleSwitch(i18n::tr("比较换行"), this)),
-      ignoreCommentsCheck_(new ToggleSwitch(i18n::tr("忽略注释"), this)),
-      ignoreStringsCheck_(new ToggleSwitch(i18n::tr("忽略字符串"), this)),
-      ignoreNumbersCheck_(new ToggleSwitch(i18n::tr("忽略数字"), this)),
-      ignoreIdentifiersCheck_(new ToggleSwitch(i18n::tr("忽略标识符"), this)),
-      ignorePreprocessorCheck_(new ToggleSwitch(i18n::tr("忽略预处理指令"), this)),
-      orphansImportantCheck_(new ToggleSwitch(i18n::tr("新增或删除的独有行视为重要差异"), this)),
-      detectMovedCheck_(new ToggleSwitch(i18n::tr("检测移动块"), this)), closenessCheck_(new ToggleSwitch(i18n::tr("接近匹配"), this)),
-      neverAlignCheck_(new ToggleSwitch(i18n::tr("绝不对齐差异行"), this)),
-      ignoreRegexEdit_(new QLineEdit(this)), replacementRulesEdit_(new QLineEdit(this)),
+      opts_{new ToggleSwitch(i18n::tr("忽略空白差异"), this), new ToggleSwitch(i18n::tr("行首空白"), this),
+            new ToggleSwitch(i18n::tr("行中空白"), this), new ToggleSwitch(i18n::tr("行尾空白"), this),
+            new ToggleSwitch(i18n::tr("忽略大小写"), this), new ToggleSwitch(i18n::tr("比较换行"), this),
+            new ToggleSwitch(i18n::tr("忽略注释"), this), new ToggleSwitch(i18n::tr("忽略字符串"), this),
+            new ToggleSwitch(i18n::tr("忽略数字"), this), new ToggleSwitch(i18n::tr("忽略标识符"), this),
+            new ToggleSwitch(i18n::tr("忽略预处理指令"), this),
+            new ToggleSwitch(i18n::tr("新增或删除的独有行视为重要差异"), this),
+            new ToggleSwitch(i18n::tr("检测移动块"), this), new ToggleSwitch(i18n::tr("接近匹配"), this),
+            new ToggleSwitch(i18n::tr("绝不对齐差异行"), this),
+            new QLineEdit(this), new QLineEdit(this), new QComboBox(this), new QComboBox(this)},
       titleBar_(new TextTitle(this)), advancedWidget_(new QWidget(this)),
       advancedButton_(new QToolButton(this)), structuredTreeToggle_(new QToolButton(this)),
       minimapButton_(new QToolButton(this)), homeButton_(new QToolButton(this)), sessionsButton_(new QToolButton(this)), startButton_(new QToolButton(this)),
@@ -129,14 +126,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     leftInputOrigin_ = leftPath.trimmed().isEmpty() ? texttask::TextInputOrigin::Unknown : texttask::TextInputOrigin::DirectPage;
     rightInputOrigin_ = rightPath.trimmed().isEmpty() ? texttask::TextInputOrigin::Unknown : texttask::TextInputOrigin::DirectPage;
     rememberCurrentPaths();
-    const textcomparewidgets::OptionControls optControls{
-        ignoreWhitespaceCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_,
-        ignoreCaseCheck_, compareEolCheck_, ignoreCommentsCheck_, ignoreStringsCheck_,
-        ignoreNumbersCheck_, ignoreIdentifiersCheck_, ignorePreprocessorCheck_, orphansImportantCheck_,
-        detectMovedCheck_, closenessCheck_, neverAlignCheck_,
-        ignoreRegexEdit_, replacementRulesEdit_, structuredFormatCombo_, alignModeCombo_
-    };
-    textcomparewidgets::configureOptionControls(optControls);
+    textcomparewidgets::configureOptionControls(opts_);
     const textcomparewidgets::ToolbarButtons tbBtns{
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
@@ -182,7 +172,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     auto* controls = textcomparewidgets::buildCommandBar(this, tbBtns, &fileInfoButton_, embeddedMode);
     QWidget::setTabOrder(rightButton_, startButton_);
     QWidget* sessionAdvancedRow = textcomparewidgets::buildAdvancedPanel(
-        this, advancedWidget_, optControls, &exportNormalizedButton_, &rulePresetsButton_, &rulesDialog_);
+        this, advancedWidget_, opts_, &exportNormalizedButton_, &rulePresetsButton_, &rulesDialog_);
     connect(exportNormalizedButton_, &QPushButton::clicked, this, &TextComparePage::promptExportNormalized);
 
     TextVisualWidgets vw;
@@ -356,7 +346,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
         },
         [this](int mask, const QString& key) { setEncodingOverride(mask, key); },
         [this](bool) {
-            if (compareEolCheck_) compareEolCheck_->setChecked(!compareEolCheck_->isChecked());
+            if (opts_.compareEol) opts_.compareEol->setChecked(!opts_.compareEol->isChecked());
         });
     topArea->addExtension(metadataPanel); topArea->addExtension(sessionAdvancedRow);
     structuredBadgeLabel_ = new QLabel(this); structuredBadgeLabel_->setObjectName(QStringLiteral("textStructuredBadge")); structuredBadgeLabel_->setProperty("statusPill", true); structuredBadgeLabel_->hide();
@@ -401,22 +391,22 @@ TextComparePage::TextComparePage(const QString& leftPath,
     // Menu action wiring
     const auto openPresets = [this]() {
         if (isComparisonRunning()) return;
-        QString regex = ignoreRegexEdit_->text();
-        bool ic = ignoreCommentsCheck_->isChecked();
-        bool istr = ignoreStringsCheck_->isChecked();
-        bool inum = ignoreNumbersCheck_->isChecked();
-        bool iident = ignoreIdentifiersCheck_->isChecked();
-        bool ipre = ignorePreprocessorCheck_->isChecked();
+        QString regex = opts_.ignoreRegex->text();
+        bool ic = opts_.ignoreComments->isChecked();
+        bool istr = opts_.ignoreStrings->isChecked();
+        bool inum = opts_.ignoreNumbers->isChecked();
+        bool iident = opts_.ignoreIdentifiers->isChecked();
+        bool ipre = opts_.ignorePreprocessor->isChecked();
         if (!textsessioncodec::openRulePresetsDialog(this, pathText(leftEdit_), pathText(rightEdit_), &regex, &ic, &istr, &inum, &iident, &ipre)) return;
-        ignoreRegexEdit_->setText(regex);
+        opts_.ignoreRegex->setText(regex);
         {
-            const QSignalBlocker b1(ignoreCommentsCheck_), b2(ignoreStringsCheck_), b3(ignoreNumbersCheck_),
-                                 b4(ignoreIdentifiersCheck_), b5(ignorePreprocessorCheck_);
-            ignoreCommentsCheck_->setChecked(ic);
-            ignoreStringsCheck_->setChecked(istr);
-            ignoreNumbersCheck_->setChecked(inum);
-            ignoreIdentifiersCheck_->setChecked(iident);
-            ignorePreprocessorCheck_->setChecked(ipre);
+            const QSignalBlocker b1(opts_.ignoreComments), b2(opts_.ignoreStrings), b3(opts_.ignoreNumbers),
+                                 b4(opts_.ignoreIdentifiers), b5(opts_.ignorePreprocessor);
+            opts_.ignoreComments->setChecked(ic);
+            opts_.ignoreStrings->setChecked(istr);
+            opts_.ignoreNumbers->setChecked(inum);
+            opts_.ignoreIdentifiers->setChecked(iident);
+            opts_.ignorePreprocessor->setChecked(ipre);
         }
         emit sessionStateChanged();
         if (edit_->inlineEditing()) runInlineRecompare(false, false, true); else if (canRecompare()) recompare();
@@ -599,17 +589,17 @@ TextComparePage::TextComparePage(const QString& leftPath,
         connect(c, &QComboBox::activated, this, [this, c, key](int) { textsessioncodec::rememberPath(c, pathText(c), key); if (c == leftEdit_) updateWindowTitle(); refreshEncodingLabels(); });
         connect(c, &QComboBox::currentTextChanged, this, [this](const QString&) { clearTextBookmarks(false); edit_->clearManualAlignmentState(); syncAlign(); emit sessionStateChanged(); });
     }
-    for (QCheckBox* ck : {ignoreWhitespaceCheck_, ignoreCaseCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_, compareEolCheck_, ignoreCommentsCheck_, ignoreStringsCheck_, ignoreNumbersCheck_, ignoreIdentifiersCheck_, ignorePreprocessorCheck_, orphansImportantCheck_, detectMovedCheck_, closenessCheck_, neverAlignCheck_})
+    for (QCheckBox* ck : {opts_.ignoreWhitespace, opts_.ignoreCase, opts_.ignoreLeadWs, opts_.ignoreInnerWs, opts_.ignoreTrailWs, opts_.compareEol, opts_.ignoreComments, opts_.ignoreStrings, opts_.ignoreNumbers, opts_.ignoreIdentifiers, opts_.ignorePreprocessor, opts_.orphansImportant, opts_.detectMoved, opts_.closeness, opts_.neverAlign})
         connect(ck, &QCheckBox::toggled, this, [this](bool) { emit sessionStateChanged(); recompareIfReady(); });
-    connect(structuredFormatCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { emit sessionStateChanged(); if (!isComparisonRunning()) { if (structured_->isTreeActive()) reloadStructuredTree(); recompareIfReady(); } });
-    connect(alignModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
-        const auto m = static_cast<textcompare::AlignMode>(alignModeCombo_->currentData().toInt());
-        closenessCheck_->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
-        detectMovedCheck_->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
+    connect(opts_.structuredFormat, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { emit sessionStateChanged(); if (!isComparisonRunning()) { if (structured_->isTreeActive()) reloadStructuredTree(); recompareIfReady(); } });
+    connect(opts_.alignMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        const auto m = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
+        opts_.closeness->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
+        opts_.detectMoved->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
         emit sessionStateChanged(); recompareIfReady();
     });
-    connect(ignoreRegexEdit_, &QLineEdit::editingFinished, this, [this]() { emit sessionStateChanged(); recompareIfReady(); });
-    connect(replacementRulesEdit_, &QLineEdit::editingFinished, this, [this]() { emit sessionStateChanged(); recompareIfReady(); });
+    connect(opts_.ignoreRegex, &QLineEdit::editingFinished, this, [this]() { emit sessionStateChanged(); recompareIfReady(); });
+    connect(opts_.replacementRules, &QLineEdit::editingFinished, this, [this]() { emit sessionStateChanged(); recompareIfReady(); });
     connect(minorDifferencesButton_, &QToolButton::toggled, this, [this](bool) { emit sessionStateChanged(); recompareIfReady(); });
     connect(acts_.hexDetails, &QAction::toggled, this, [this]() { setLineDetails(currentDifference_); });
     connect(acts_.alignDetails, &QAction::toggled, this, [this]() { setLineDetails(currentDifference_); });
@@ -712,8 +702,8 @@ TextComparePage::~TextComparePage()
         c->disconnect(this);
         if (c->lineEdit()) c->lineEdit()->disconnect(this);
     }
-    if (ignoreRegexEdit_) ignoreRegexEdit_->disconnect(this);
-    if (replacementRulesEdit_) replacementRulesEdit_->disconnect(this);
+    if (opts_.ignoreRegex) opts_.ignoreRegex->disconnect(this);
+    if (opts_.replacementRules) opts_.replacementRules->disconnect(this);
     if (virtualView_) {
         virtualView_->cancelAndWait();
         virtualView_->deactivate();

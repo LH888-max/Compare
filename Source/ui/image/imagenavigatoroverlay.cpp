@@ -1,6 +1,6 @@
 #include "imagenavigatoroverlay.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "i18n.h"
 
 #include <QMouseEvent>

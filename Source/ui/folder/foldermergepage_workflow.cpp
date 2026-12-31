@@ -1,6 +1,6 @@
 #include "foldermergepage.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "emptystateoverlay.h"
 #include "foldercopy.h"

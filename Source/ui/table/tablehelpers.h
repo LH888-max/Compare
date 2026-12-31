@@ -3,7 +3,7 @@
 
 #include "tablecomparer.h"
 #include "tablesheetcoordinator.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QIcon>
 #include <QString>

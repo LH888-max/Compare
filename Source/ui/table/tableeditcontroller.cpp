@@ -1,6 +1,6 @@
 #include "tableeditcontroller.h"
 #include "tablesessionstate.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "htmltableparser.h"
 #include "jsonl_table_adapter.h"

@@ -1,5 +1,5 @@
 #include "textsyntax.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QPlainTextEdit>
 #include <QTextBlock>

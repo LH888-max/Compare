@@ -1,5 +1,5 @@
 #include "tablehelpers.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "tablegridview.h"
 #include "tableresultmodel.h"
 

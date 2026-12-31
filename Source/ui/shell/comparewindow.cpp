@@ -91,7 +91,10 @@ CompareWindow::CompareWindow(QWidget* parent)
         workflowfactory::registerWorkflows(workflowfactory::textWorkflowDescriptors());
         workflowfactory::registerWorkflows(workflowfactory::tableWorkflowDescriptors());
         workflowfactory::registerWorkflows(workflowfactory::imageWorkflowDescriptors());
-        workflowfactory::registerWorkflows(workflowfactory::viewerWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::archiveWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::executableWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::mediaWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::registryWorkflowDescriptors());
         return true;
     }();
     Q_UNUSED(workflowsRegistered);

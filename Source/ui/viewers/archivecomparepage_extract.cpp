@@ -1,6 +1,6 @@
 #include "archivecomparepage.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "archiveextract.h"
 #include "archivereport.h"
 #include "asynctaskhost.h"

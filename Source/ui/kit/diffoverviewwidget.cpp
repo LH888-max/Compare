@@ -1,5 +1,5 @@
 #include "diffoverviewwidget.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "workflowux.h"
 #include "i18n.h"
 

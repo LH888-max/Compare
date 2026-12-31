@@ -1,5 +1,5 @@
 #include "colorswatchwidget.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QPainter>
 #include <QPainterPath>

@@ -8,7 +8,7 @@
 #include "textwindowreader.h"
 #include "textwraplayout.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
 #include "i18n.h"
 

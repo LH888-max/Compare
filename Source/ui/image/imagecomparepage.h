@@ -6,7 +6,7 @@
 #include "imagemetadata.h"
 #include "imageviewportcontroller.h"
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QColor>
 #include <QJsonObject>

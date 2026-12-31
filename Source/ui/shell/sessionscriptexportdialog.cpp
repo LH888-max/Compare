@@ -1,6 +1,6 @@
 #include "sessionscriptexportdialog.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "atomicdocumentwriter.h"
 #include "i18n.h"
 

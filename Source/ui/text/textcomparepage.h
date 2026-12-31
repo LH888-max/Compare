@@ -2,13 +2,12 @@
 #define TEXTCOMPAREPAGE_H
 
 #include "iworkflowpage.h"
+#include "shellstatus.h"
 #include "textcomparer.h"
 #include "textcomparemenubar.h"
 #include "textcomparepage_ui.h"
-#include "textcomparewidgets.h"
 #include "textsessioncodec.h"
 #include "texttask.h"
-#include "workflowux.h"
 
 #include <QWidget>
 #include <QJsonObject>
@@ -191,21 +190,12 @@ private:
     std::unique_ptr<TextVisualHighlighter> visual_;
     std::unique_ptr<TextStructuredBridge> structured_;
 
-    QComboBox *leftEdit_ = nullptr, *rightEdit_ = nullptr,
-              *structuredFormatCombo_ = nullptr, *alignModeCombo_ = nullptr;
+    QComboBox *leftEdit_ = nullptr, *rightEdit_ = nullptr;
     QPushButton *leftButton_ = nullptr, *rightButton_ = nullptr,
                 *cancelButton_ = nullptr, *exportButton_ = nullptr, *editButton_ = nullptr,
                 *differenceListButton_ = nullptr, *exportNormalizedButton_ = nullptr,
                 *rulePresetsButton_ = nullptr;
-    QCheckBox *ignoreWhitespaceCheck_ = nullptr, *ignoreLeadWsCheck_ = nullptr,
-              *ignoreInnerWsCheck_ = nullptr, *ignoreTrailWsCheck_ = nullptr,
-              *ignoreCaseCheck_ = nullptr, *compareEolCheck_ = nullptr,
-              *ignoreCommentsCheck_ = nullptr, *ignoreStringsCheck_ = nullptr,
-              *ignoreNumbersCheck_ = nullptr, *ignoreIdentifiersCheck_ = nullptr,
-              *ignorePreprocessorCheck_ = nullptr, *orphansImportantCheck_ = nullptr,
-              *detectMovedCheck_ = nullptr, *closenessCheck_ = nullptr,
-              *neverAlignCheck_ = nullptr;
-    QLineEdit *ignoreRegexEdit_ = nullptr, *replacementRulesEdit_ = nullptr;
+    textcomparewidgets::OptionControls opts_;
     TextTitle* titleBar_ = nullptr;
     QWidget* advancedWidget_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;

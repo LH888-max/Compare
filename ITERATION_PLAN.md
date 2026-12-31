@@ -30,10 +30,10 @@
 - [ ] 本机管理员终端补装 `lld-link` 与 Windows Defender 排除项（`setup_fast_host.ps1 -InstallLldLink -ConfigureDefenderExclusions -WriteLocalConfig`），并将已验证的工具链与规范改动提交 `main`。
 
 ### Batch 1 · 架构手术式解耦、编译隔离与热点拆解（先打地基，降低后续所有批次增量编测成本）
-- [ ] **拆分 `Source/CMakeLists.txt`（1,911 行巨石）**：按模块拆入子 `CMakeLists.txt` 并同步升级 `dev.ps1 -Affected` 精准映射，消除单文件改动触发全量回退。**受保护门禁授权点（须用户明示授权）**：因 `Source/cmake/legacy_guards.cmake`（L846 仅读单一 `Source/CMakeLists.txt`、L173 硬编码 `bfc_ui_viewers`、L206 尚未禁 `bfc_ui_kit -> bfc_application`）及 `.github/workflows/ci.yml` 受 SHA-256 保护，需在获授权后**仅做收紧升级（零放宽 QUOTA）**并同步刷新 `EXPECTED_LEGACY_GUARDS_SHA256`。
-- [ ] **拆分高频扇出公共头**：`apptheme.h`（128 引用）拆为 `apptheme_tokens.h` / `apptheme_dialogs.h` / `apptheme.h`；`workflowux.h`（57 引用）拆出 `shellstatus.h`，砍掉改一处重编百文件的扇出爆炸。
-- [ ] **切断反向与过度打包依赖（克制拆分，禁微内核过设计）**：切断 `bfc_ui_kit -> bfc_application` 反向依赖；将 `bfc_ui_viewers` 拆为 4 个独立微库（`archive`/`executable`/`media`/`registry`）；仅从核心拆出重第三方依赖领域（`table`、`archive`），保留轻量互依算法与静态链接一体化优势（禁引入运行时 DLL 插件）。
-- [ ] **`IWorkflowPage` 演进隔离与热点文件提前拆解**：新增跨页能力严格走 ISP 子接口（参考 `IFolderChildHost`/`IMergeWorkflowPage`）；按职责拆解逼近 `1,050/300` 红线的热点文件：`folderactionexecutor.cpp`（1,029）、`helpdialog.cpp`（972）、`tablecomparepage.cpp`（968）、`textmergepage.h`（295）、`textcomparewidgets.h`（274）、`textcomparepage.h`（258）。
+- [x] **拆分 `Source/CMakeLists.txt`（1,911 行巨石）**：按模块拆入子 `CMakeLists.txt` 并同步升级 `dev.ps1 -Affected` 精准映射，消除单文件改动触发全量回退。**受保护门禁授权点（须用户明示授权）**：因 `Source/cmake/legacy_guards.cmake`（L846 仅读单一 `Source/CMakeLists.txt`、L173 硬编码 `bfc_ui_viewers`、L206 尚未禁 `bfc_ui_kit -> bfc_application`）及 `.github/workflows/ci.yml` 受 SHA-256 保护，需在获授权后**仅做收紧升级（零放宽 QUOTA）**并同步刷新 `EXPECTED_LEGACY_GUARDS_SHA256`。
+- [x] **拆分高频扇出公共头**：`apptheme.h`（128 引用）拆为 `apptheme_tokens.h` / `apptheme_dialogs.h` / `apptheme.h`；`workflowux.h`（57 引用）拆出 `shellstatus.h`，砍掉改一处重编百文件的扇出爆炸。
+- [x] **切断反向与过度打包依赖（克制拆分，禁微内核过设计）**：切断 `bfc_ui_kit -> bfc_application` 反向依赖；将 `bfc_ui_viewers` 拆为 4 个独立微库（`archive`/`executable`/`media`/`registry`）；仅从核心拆出重第三方依赖领域（`table`、`archive`），保留轻量互依算法与静态链接一体化优势（禁引入运行时 DLL 插件）。
+- [x] **`IWorkflowPage` 演进隔离与热点文件提前拆解**：新增跨页能力严格走 ISP 子接口（参考 `IFolderChildHost`/`IMergeWorkflowPage`）；按职责拆解逼近 `1,050/300` 红线的热点文件：`folderactionexecutor.cpp`（1,029）、`helpdialog.cpp`（972）、`tablecomparepage.cpp`（968）、`textmergepage.h`（295）、`textcomparewidgets.h`（274）、`textcomparepage.h`（258）。
 
 ### Batch 2 · 全 11 工作流 100% 体验统一 × 架构防旁路机制落地（Pit of Success）
 - [ ] **一次性清零 11 项跨工作流 UI/交互不一致**：

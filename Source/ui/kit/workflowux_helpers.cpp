@@ -1,5 +1,5 @@
 #include "workflowux.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "settingsstore.h"
 #include "i18n.h"
 

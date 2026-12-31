@@ -1,14 +1,24 @@
 #include "windowmenuactionbinder.h"
+#include "workflowux.h"
 
 #include "apptheme.h"
+#include "workflowux.h"
 #include "cmdpalette.h"
+#include "workflowux.h"
 #include "formatregistry.h"
+#include "workflowux.h"
 #include "helpdialog.h"
+#include "workflowux.h"
 #include "iworkflowpage.h"
+#include "workflowux.h"
 #include "sessiondefaults.h"
+#include "workflowux.h"
 #include "titlebar.h"
+#include "workflowux.h"
 #include "workflowfactory.h"
+#include "workflowux.h"
 #include "i18n.h"
+#include "workflowux.h"
 
 #include <QAction>
 #include <QApplication>

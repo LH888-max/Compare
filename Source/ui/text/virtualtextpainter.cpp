@@ -1,6 +1,6 @@
 #include "virtualtextpainter.h"
 #include "virtualtextpane.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "pagedtextindex.h"
 
 #include <QFontMetrics>

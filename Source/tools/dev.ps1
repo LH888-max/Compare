@@ -61,7 +61,6 @@ $env:VSLANG = '1033'
 $lldPath = if (-not $NoLld -and -not $Asan) { Resolve-BfcLlvmTool -ToolName 'lld-link.exe' -VsPath $tc.VsPath } else { $null }
 $extraPath = [System.Collections.Generic.List[string]]::new()
 if ($tc.Sccache) { $extraPath.Add((Split-Path $tc.Sccache -Parent)) }
-if ($lldPath) { $extraPath.Add((Split-Path $lldPath -Parent)) }
 if ($tc.NinjaBinDir) { $extraPath.Add($tc.NinjaBinDir) }
 if ($tc.CmakeBinDir) { $extraPath.Add($tc.CmakeBinDir) }
 if ($tc.QtBinDir) { $extraPath.Add($tc.QtBinDir) }
@@ -70,6 +69,12 @@ if ($Asan -and $tc.MsvcBinDir -and (Test-Path -LiteralPath (Join-Path $tc.MsvcBi
 }
 if ($extraPath.Count -gt 0) {
     $env:PATH = (($extraPath | Select-Object -Unique) -join ';') + ';' + $env:PATH
+}
+if ($lldPath) {
+    $lldDir = Split-Path $lldPath -Parent
+    if ($env:PATH -notlike "*$lldDir*") {
+        $env:PATH = $env:PATH + ';' + $lldDir
+    }
 }
 
 function Invoke-BuildTool([string]$FilePath, [string[]]$Arguments, [bool]$CompactOutput = $false) {
@@ -124,15 +129,61 @@ function Resolve-AffectedTargetsAndRegex([string]$BuildPath, [string]$BaseRef) {
     $ninja = if ($tc.Ninja) { $tc.Ninja } else { 'ninja.exe' }
     $queue = [System.Collections.Generic.Queue[string]]::new()
     $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $subCmakeMap = @{
+        'Source/ui/binary/CMakeLists.txt'  = @('ui/binary/bfc_ui_binary.lib')
+        'Source/ui/text/CMakeLists.txt'    = @('ui/text/bfc_ui_text.lib')
+        'Source/ui/folder/CMakeLists.txt'  = @('ui/folder/bfc_ui_folder.lib')
+        'Source/ui/table/CMakeLists.txt'   = @('ui/table/bfc_ui_table.lib')
+        'Source/ui/image/CMakeLists.txt'   = @('ui/image/bfc_ui_image.lib')
+        'Source/ui/viewers/CMakeLists.txt' = @('ui/viewers/bfc_ui_archive.lib', 'ui/viewers/bfc_ui_executable.lib', 'ui/viewers/bfc_ui_media.lib', 'ui/viewers/bfc_ui_registry.lib')
+        'Source/ui/kit/CMakeLists.txt'     = @('ui/kit/bfc_ui_kit.lib')
+        'Source/ui/shell/CMakeLists.txt'   = @('ui/shell/bfc_shell.lib')
+        'Source/src/CMakeLists.txt'        = @('src/bfc_domain.lib', 'src/bfc_io.lib', 'src/bfc_algo_archive.lib', 'src/bfc_algo_table.lib', 'src/bfc_table_adapters.lib', 'src/bfc_algo_core.lib', 'src/bfc_algo_media.lib', 'src/bfc_algo_platform.lib', 'src/bfc_execution.lib', 'src/bfc_infrastructure.lib', 'src/bfc_application.lib')
+    }
     foreach ($rel in $changed) {
-        if ($rel -match '^Source/CMakeLists\.txt$|^Source/cmake/') {
+        if ($rel -match '^Source/CMakeLists\.txt$|^Source/cmake/|^Source/src/third_party/CMakeLists\.txt$') {
             return [pscustomobject]@{ FullFallback = $true; Targets = @(); Regex = '' }
+        }
+        if ($rel -eq 'Source/tests/CMakeLists.txt') {
+            # If only specific test files changed alongside tests/CMakeLists.txt, let them drive selection;
+            # if only tests/CMakeLists.txt changed, fall back to full test check.
+            $hasOtherTestChange = @($changed | Where-Object { $_ -like 'Source/tests/*' -and $_ -ne 'Source/tests/CMakeLists.txt' }).Count -gt 0
+            if (-not $hasOtherTestChange) {
+                return [pscustomobject]@{ FullFallback = $true; Targets = @(); Regex = '' }
+            }
+            continue
+        }
+        if ($subCmakeMap.ContainsKey($rel)) {
+            $mappedAny = $false
+            foreach ($libNode in $subCmakeMap[$rel]) {
+                $null = & $ninja -C $BuildPath -t query $libNode 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    $mappedAny = $true
+                    if ($visited.Add($libNode)) { $queue.Enqueue($libNode) }
+                }
+            }
+            if (-not $mappedAny) {
+                return [pscustomobject]@{ FullFallback = $true; Targets = @(); Regex = '' }
+            }
+            continue
         }
         if ($rel.StartsWith('Source/', [System.StringComparison]::OrdinalIgnoreCase)) {
             $abs = (Join-Path $repoRoot $rel).Replace('\', '/')
             if ($visited.Add($abs)) { $queue.Enqueue($abs) }
             $relFromSource = $rel.Substring(7)
             if ($visited.Add($relFromSource)) { $queue.Enqueue($relFromSource) }
+            # Also seed owning module library when a brand-new .cpp/.h is not yet in Ninja's dep graph
+            if ($rel -match '^Source/ui/(binary|text|folder|table|image|kit|shell)/') {
+                $mod = $Matches[1]
+                $modLib = if ($mod -eq 'shell') { 'ui/shell/bfc_shell.lib' } else { "ui/$mod/bfc_ui_$mod.lib" }
+                $null = & $ninja -C $BuildPath -t query $abs 2>$null
+                if ($LASTEXITCODE -ne 0 -and $visited.Add($modLib)) { $queue.Enqueue($modLib) }
+            } elseif ($rel -match '^Source/ui/viewers/(archive|executable|media|registry)') {
+                $vmod = $Matches[1]
+                $vLib = "ui/viewers/bfc_ui_$vmod.lib"
+                $null = & $ninja -C $BuildPath -t query $abs 2>$null
+                if ($LASTEXITCODE -ne 0 -and $visited.Add($vLib)) { $queue.Enqueue($vLib) }
+            }
         }
     }
 
@@ -187,6 +238,8 @@ if ($Configure -or -not (Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         '-S', $sourceDir,
         '-B', $BuildDir,
         '-G', 'Ninja',
+        '-DCMAKE_C_COMPILER=cl.exe',
+        '-DCMAKE_CXX_COMPILER=cl.exe',
         "-DCMAKE_BUILD_TYPE=$buildType",
         "-DBFC_OFFSCREEN_TESTS=$offscreenFlag",
         "-DBFC_ENABLE_ASAN=$asanFlag",

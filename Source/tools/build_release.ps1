@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 
 [CmdletBinding()]
 param(
@@ -130,7 +130,14 @@ try {
                 throw "CMake 构建失败，退出码 $ec"
             }
             if ($resolvedTargets.Count -eq 0) {
-                $headerDependencies = & ninja.exe -C $buildDir -t deps 'CMakeFiles/bfc_ui_text.dir/ui/text/textcomparepage.cpp.obj'
+                $objTarget = @('ui/text/CMakeFiles/bfc_ui_text.dir/textcomparepage.cpp.obj', 'CMakeFiles/bfc_ui_text.dir/ui/text/textcomparepage.cpp.obj') | Where-Object {
+                    $null = & ninja.exe -C $buildDir -t query $_ 2>$null
+                    $LASTEXITCODE -eq 0
+                } | Select-Object -First 1
+                if (-not $objTarget) {
+                    throw 'Ninja 未找到 textcomparepage.cpp.obj 构建节点，禁止将本次构建视为有效'
+                }
+                $headerDependencies = & ninja.exe -C $buildDir -t deps $objTarget
                 if ($LASTEXITCODE -ne 0) {
                     throw "Ninja 头文件依赖检查失败，退出码 $LASTEXITCODE"
                 }

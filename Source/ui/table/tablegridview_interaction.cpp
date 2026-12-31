@@ -3,7 +3,7 @@
 #include "tableoverviewbar.h"
 #include "tableresultmodel.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "emptystateoverlay.h"
 #include "smoothscroll.h"
 #include "i18n.h"

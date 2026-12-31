@@ -7,7 +7,7 @@
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "diffoverviewwidget.h"
 #include "emptystateoverlay.h"
@@ -52,6 +52,72 @@
 
 #include <algorithm>
 
+
+bool TextMergePage::saveUnsavedChanges() { return saveResult(); }
+QString TextMergePage::workflowId() const { return workflowid::id(workflowid::kTextMerge); }
+bool TextMergePage::isBusy() const { return busy(); }
+void TextMergePage::requestCancel() { cancelMerge(); }
+QJsonObject TextMergePage::workflowSessionState() const { return sessionState(); }
+bool TextMergePage::restoreWorkflowSessionState(const QJsonObject& state, QString* error)
+{
+    return restoreState(state, error);
+}
+void TextMergePage::onRestoredFromPersistence(bool isWorkspace)
+{
+    Q_UNUSED(isWorkspace);
+    scheduleAutoMerge();
+}
+bool TextMergePage::supportsMenuRecompare() const { return false; }
+int TextMergePage::maxDropCount() const { return 3; }
+bool TextMergePage::handleDropPaths(const QStringList& paths,
+                                    QWidget* target,
+                                    const QPointF& position,
+                                    std::optional<bool> forcedSide)
+{
+    if (forcedSide.has_value()) return false;
+    const auto globalPos = (target && position.x() >= 0 && position.y() >= 0)
+        ? std::optional<QPoint>(target->mapToGlobal(position.toPoint()))
+        : std::nullopt;
+    dropFiles(paths, globalPos ? dropSlot(*globalPos) : std::nullopt);
+    return true;
+}
+bool TextMergePage::supportsPrint() const { return true; }
+void TextMergePage::printWorkflowPreview() { printPreview(); }
+void TextMergePage::promptWorkflowExportPdf() { promptExportPdf(); }
+void TextMergePage::bindHostSignals(QObject* receiver,
+                                    const std::function<void()>& onInputsChanged,
+                                    const std::function<void()>& onBusyChanged,
+                                    const std::function<void()>& onDirtyChanged)
+{
+    if (!receiver) return;
+    if (onInputsChanged) connect(this, &TextMergePage::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
+    if (onBusyChanged) connect(this, &TextMergePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+    if (onDirtyChanged) connect(this, &TextMergePage::dirtyChanged, receiver, [onDirtyChanged](bool) { onDirtyChanged(); });
+}
+bool TextMergePage::startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath)
+{
+    startTwoWayMerge(leftPath, rightPath);
+    return true;
+}
+bool TextMergePage::startWorkflowThreeWayMerge(
+    const QString& basePath,
+    const QString& leftPath,
+    const QString& rightPath,
+    const QString& outputPath,
+    QObject* receiver,
+    const std::function<void(const QString&)>& onMergedSaved)
+{
+    if (!basePath.isEmpty()) setInputPath(0, basePath);
+    if (!leftPath.isEmpty()) setInputPath(1, leftPath);
+    if (!rightPath.isEmpty()) setInputPath(2, rightPath);
+    if (!outputPath.isEmpty()) setOutputPath(outputPath);
+    if (receiver && onMergedSaved) {
+        connect(this, &TextMergePage::mergedFileSaved, receiver,
+                [onMergedSaved](const QString& savedPath) { onMergedSaved(savedPath); });
+    }
+    if (!leftPath.isEmpty() && !rightPath.isEmpty()) startMerge();
+    return true;
+}
 
 bool TextMergePage::busy() const
 {

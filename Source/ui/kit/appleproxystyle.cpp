@@ -1,6 +1,6 @@
 #include "appleproxystyle.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "apptheme_internal.h"
 
 #include <QAbstractItemView>

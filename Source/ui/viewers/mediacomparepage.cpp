@@ -662,3 +662,8 @@ void MediaComparePage::promptExportPdf()
     job.suggestedPdfName = QStringLiteral("Compare_Media_Report.pdf");
     printbus::promptExportPdf(this, job);
 }
+
+void MediaComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+}

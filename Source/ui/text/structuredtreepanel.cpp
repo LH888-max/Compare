@@ -1,5 +1,5 @@
 #include "structuredtreepanel.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "smoothscroll.h"
 
 #include "semanticdiffmodel.h"

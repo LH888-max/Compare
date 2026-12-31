@@ -1,7 +1,7 @@
 #ifndef SETTINGSDIALOG_H
 #define SETTINGSDIALOG_H
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QDialog>
 #include <QVector>

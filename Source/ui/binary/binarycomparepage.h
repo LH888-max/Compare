@@ -4,7 +4,7 @@
 #include "binarycomparerunner.h"
 #include "binarywidgets.h"
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QWidget>

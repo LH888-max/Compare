@@ -1,6 +1,6 @@
 #include "pairedresultview_overview.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "pairedresultview.h"
 #include "workflowux.h"
 #include "i18n.h"

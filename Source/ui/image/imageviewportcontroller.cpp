@@ -1,5 +1,5 @@
 #include "imageviewportcontroller.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "colorswatchwidget.h"
 #include "imageblendcanvas.h"
 #include "imagecolordiff.h"

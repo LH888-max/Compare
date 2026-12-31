@@ -1,6 +1,6 @@
 #include "mediacomparepage_model.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "pairedresultview.h"
 #include "i18n.h"
 

@@ -15,7 +15,7 @@
 #include "textvisualhighlighter.h"
 #include "textwraplayout.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
@@ -72,21 +72,21 @@ void TextComparePage::requestCancel()
 textcompare::TextCompareOptions TextComparePage::currentOptions() const
 {
     textcompare::TextCompareOptions o;
-    o.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked(); o.ignoreLeadWs = ignoreLeadWsCheck_->isChecked();
-    o.ignoreInnerWs = ignoreInnerWsCheck_->isChecked(); o.ignoreTrailWs = ignoreTrailWsCheck_->isChecked();
-    o.ignoreCase = ignoreCaseCheck_->isChecked(); o.compareEol = compareEolCheck_->isChecked();
-    o.ignoreComments = ignoreCommentsCheck_->isChecked();
-    o.ignoreStrings = ignoreStringsCheck_->isChecked();
-    o.ignoreNumbers = ignoreNumbersCheck_->isChecked();
-    o.ignoreIdentifiers = ignoreIdentifiersCheck_->isChecked();
-    o.ignorePreprocessor = ignorePreprocessorCheck_->isChecked();
-    o.orphansImportant = orphansImportantCheck_->isChecked(); o.hideMinor = minorDifferencesButton_->isChecked();
-    for (const QString& p : ignoreRegexEdit_->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.ignorePatterns.append(p.trimmed());
-    for (const QString& p : replacementRulesEdit_->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.replacementRules.append(p.trimmed());
-    o.detectMovedBlocks = detectMovedCheck_->isChecked();
-    o.structuredFormat = static_cast<textcompare::StructuredFormat>(structuredFormatCombo_->currentData().toInt());
-    o.alignMode = static_cast<textcompare::AlignMode>(alignModeCombo_->currentData().toInt());
-    o.skewTolerance = comparedOptions_.skewTolerance; o.useCloseness = closenessCheck_->isChecked(); o.neverAlignDiffs = neverAlignCheck_->isChecked();
+    o.ignoreWhitespace = opts_.ignoreWhitespace->isChecked(); o.ignoreLeadWs = opts_.ignoreLeadWs->isChecked();
+    o.ignoreInnerWs = opts_.ignoreInnerWs->isChecked(); o.ignoreTrailWs = opts_.ignoreTrailWs->isChecked();
+    o.ignoreCase = opts_.ignoreCase->isChecked(); o.compareEol = opts_.compareEol->isChecked();
+    o.ignoreComments = opts_.ignoreComments->isChecked();
+    o.ignoreStrings = opts_.ignoreStrings->isChecked();
+    o.ignoreNumbers = opts_.ignoreNumbers->isChecked();
+    o.ignoreIdentifiers = opts_.ignoreIdentifiers->isChecked();
+    o.ignorePreprocessor = opts_.ignorePreprocessor->isChecked();
+    o.orphansImportant = opts_.orphansImportant->isChecked(); o.hideMinor = minorDifferencesButton_->isChecked();
+    for (const QString& p : opts_.ignoreRegex->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.ignorePatterns.append(p.trimmed());
+    for (const QString& p : opts_.replacementRules->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.replacementRules.append(p.trimmed());
+    o.detectMovedBlocks = opts_.detectMoved->isChecked();
+    o.structuredFormat = static_cast<textcompare::StructuredFormat>(opts_.structuredFormat->currentData().toInt());
+    o.alignMode = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
+    o.skewTolerance = comparedOptions_.skewTolerance; o.useCloseness = opts_.closeness->isChecked(); o.neverAlignDiffs = opts_.neverAlign->isChecked();
     o.maxDifferences = comparedOptions_.maxDifferences; o.stopAfterMaxDifferences = comparedOptions_.stopAfterMaxDifferences;
     o.lookaheadLines = comparedOptions_.lookaheadLines; o.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
     const QString lp = inputPath(false).trimmed(), rp = inputPath(true).trimmed();
@@ -270,7 +270,7 @@ void TextComparePage::setRunning(bool running)
     const bool allowNav = !running && !edit_->inlineRecomparePending() && !differences_.isEmpty();
     textcomparewidgets::applyRunningWidgetStates(
         running,
-        {ignoreWhitespaceCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_, ignoreCaseCheck_, compareEolCheck_, ignoreCommentsCheck_, ignoreStringsCheck_, ignoreNumbersCheck_, ignoreIdentifiersCheck_, ignorePreprocessorCheck_, orphansImportantCheck_, detectMovedCheck_, closenessCheck_, neverAlignCheck_, ignoreRegexEdit_, replacementRulesEdit_, structuredFormatCombo_, alignModeCombo_},
+        opts_,
         {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
         leftEdit_, rightEdit_, leftButton_, rightButton_,
         canPrint(), comparisonAvailable_, !differences_.isEmpty(), allowNav, previewDocumentsLoaded_,
@@ -459,14 +459,14 @@ void TextComparePage::syncCursorStatus(TextPreviewEdit* editor)
 
 bool TextComparePage::addUnimportantLiteralRule(const QString& literal, bool triggerRecompare)
 {
-    if (isComparisonRunning() || !ignoreRegexEdit_) return false;
+    if (isComparisonRunning() || !opts_.ignoreRegex) return false;
     if (literal.isEmpty() || literal.contains(QLatin1Char('\n')) || literal.contains(QLatin1Char('\r'))
         || literal.contains(QChar(0x2029))) {
         return false;
     }
     const QString escaped = QRegularExpression::escape(literal);
     QStringList rules;
-    for (const QString& token : ignoreRegexEdit_->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+    for (const QString& token : opts_.ignoreRegex->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const QString trimmed = token.trimmed();
         if (!trimmed.isEmpty()) rules.append(trimmed);
     }
@@ -479,7 +479,7 @@ bool TextComparePage::addUnimportantLiteralRule(const QString& literal, bool tri
     }
     if (!exists) {
         rules.append(escaped);
-        ignoreRegexEdit_->setText(rules.join(QLatin1Char(';')));
+        opts_.ignoreRegex->setText(rules.join(QLatin1Char(';')));
     }
     emit sessionStateChanged();
     const QString clipped = literal.size() > 28

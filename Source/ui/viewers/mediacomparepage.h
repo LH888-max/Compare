@@ -4,7 +4,7 @@
 #include "mediacomparer.h"
 
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QWidget>
 #include <QJsonObject>
@@ -55,7 +55,7 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath,
                           const QString& rightPath,

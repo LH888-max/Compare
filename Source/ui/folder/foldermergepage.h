@@ -3,7 +3,7 @@
 
 #include "foldermerge.h"
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QWidget>
 #include <QJsonObject>

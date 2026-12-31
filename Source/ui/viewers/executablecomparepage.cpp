@@ -644,3 +644,8 @@ void ExecutableComparePage::promptExportPdf()
     job.suggestedPdfName = QStringLiteral("Compare_PE_Report.pdf");
     printbus::promptExportPdf(this, job);
 }
+
+void ExecutableComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+}

@@ -1,12 +1,21 @@
 #include "binarycomparepage.h"
-#include "apptheme.h"
+#include "workflowux.h"
+#include "apptheme_tokens.h"
+#include "workflowux.h"
 #include "binarypatchcontroller.h"
+#include "workflowux.h"
 #include "diffoverviewwidget.h"
+#include "workflowux.h"
 #include "hexinspectorbar.h"
+#include "workflowux.h"
 #include "hexsearchbar.h"
+#include "workflowux.h"
 #include "hexviewwidget.h"
+#include "workflowux.h"
 #include "settingsstore.h"
+#include "workflowux.h"
 #include "i18n.h"
+#include "workflowux.h"
 
 #include <QAction>
 #include <QCheckBox>

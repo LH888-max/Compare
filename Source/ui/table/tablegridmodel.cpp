@@ -1,7 +1,7 @@
 #include "tablegridmodel.h"
 #include "tableresultmodel.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "sqlite_table_adapter.h"
 #include "i18n.h"
 

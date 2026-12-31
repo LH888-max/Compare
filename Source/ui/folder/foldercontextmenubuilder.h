@@ -1,7 +1,7 @@
 #ifndef BFC_FOLDERCONTEXTMENUBUILDER_H
 #define BFC_FOLDERCONTEXTMENUBUILDER_H
 
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QObject>
 #include <QString>

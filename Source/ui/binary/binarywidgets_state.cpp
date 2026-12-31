@@ -1,6 +1,6 @@
 #include "binarywidgets.h"
 #include "binarysessionstate.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "binarycomparerunner.h"
 #include "binarysession.h"
 #include "diffoverviewwidget.h"

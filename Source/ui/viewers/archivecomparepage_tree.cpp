@@ -1,9 +1,14 @@
 #include "archivecomparepage.h"
+#include "workflowux.h"
 
 #include "archiveresultmodel.h"
+#include "workflowux.h"
 #include "archivetreemodel.h"
+#include "workflowux.h"
 #include "emptystateoverlay.h"
+#include "workflowux.h"
 #include "i18n.h"
+#include "workflowux.h"
 
 #include <QComboBox>
 #include <QLabel>

@@ -1,6 +1,6 @@
 #include "helpdialog.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QEvent>
 #include <QKeyEvent>

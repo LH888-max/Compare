@@ -2,7 +2,7 @@
 #define WORKFLOWFACTORY_H
 
 #include "workflowid.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QSet>
@@ -114,7 +114,10 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors();
 QVector<WorkflowDescriptor> textWorkflowDescriptors();
 QVector<WorkflowDescriptor> tableWorkflowDescriptors();
 QVector<WorkflowDescriptor> imageWorkflowDescriptors();
-QVector<WorkflowDescriptor> viewerWorkflowDescriptors();
+QVector<WorkflowDescriptor> archiveWorkflowDescriptors();
+QVector<WorkflowDescriptor> executableWorkflowDescriptors();
+QVector<WorkflowDescriptor> mediaWorkflowDescriptors();
+QVector<WorkflowDescriptor> registryWorkflowDescriptors();
 
 } // namespace workflowfactory
 

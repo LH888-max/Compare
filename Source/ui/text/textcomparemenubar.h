@@ -1,7 +1,7 @@
 #ifndef TEXTCOMPAREMENUBAR_H
 #define TEXTCOMPAREMENUBAR_H
 
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QMenuBar>
 #include <QVector>

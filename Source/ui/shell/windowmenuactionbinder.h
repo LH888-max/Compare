@@ -2,7 +2,7 @@
 #define WINDOWMENUACTIONBINDER_H
 
 #include "tabsessionstore.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QObject>
 #include <QPoint>

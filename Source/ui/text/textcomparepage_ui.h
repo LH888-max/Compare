@@ -38,4 +38,39 @@ namespace textwindow {
 struct TextWindowSlice;
 }
 
+namespace textcomparewidgets {
+
+struct MetaBarChips {
+    QToolButton* leftLang = nullptr;
+    QToolButton* leftEnc = nullptr;
+    QToolButton* leftEol = nullptr;
+    QToolButton* rightLang = nullptr;
+    QToolButton* rightEnc = nullptr;
+    QToolButton* rightEol = nullptr;
+};
+
+struct OptionControls {
+    QCheckBox* ignoreWhitespace = nullptr;
+    QCheckBox* ignoreLeadWs = nullptr;
+    QCheckBox* ignoreInnerWs = nullptr;
+    QCheckBox* ignoreTrailWs = nullptr;
+    QCheckBox* ignoreCase = nullptr;
+    QCheckBox* compareEol = nullptr;
+    QCheckBox* ignoreComments = nullptr;
+    QCheckBox* ignoreStrings = nullptr;
+    QCheckBox* ignoreNumbers = nullptr;
+    QCheckBox* ignoreIdentifiers = nullptr;
+    QCheckBox* ignorePreprocessor = nullptr;
+    QCheckBox* orphansImportant = nullptr;
+    QCheckBox* detectMoved = nullptr;
+    QCheckBox* closeness = nullptr;
+    QCheckBox* neverAlign = nullptr;
+    QLineEdit* ignoreRegex = nullptr;
+    QLineEdit* replacementRules = nullptr;
+    QComboBox* structuredFormat = nullptr;
+    QComboBox* alignMode = nullptr;
+};
+
+} // namespace textcomparewidgets
+
 #endif // BFC_TEXTCOMPAREPAGE_UI_H

@@ -14,7 +14,7 @@
 #include "textvisualhighlighter.h"
 #include "textwraplayout.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"
 #include "workflowux.h"
@@ -594,7 +594,7 @@ bool TextComparePage::reloadStructuredTree()
     if (edit_->inlineEditing()) { lr = alignController_->realText(false); rr = alignController_->realText(true); }
     else if (!edit_->leftSnapshot().text.isEmpty() && edit_->leftSnapshot().path == lp && edit_->rightSnapshot().path == rp) { lr = edit_->leftSnapshot().text; rr = edit_->rightSnapshot().text; }
     else if (!lp.isEmpty() && !rp.isEmpty()) { QString err; if (!textedit::loadTextDocument(lp, textsessioncodec::kMaximumPreviewBytes, &edit_->leftSnapshot(), &err, edit_->encodingOverride(false)) || !textedit::loadTextDocument(rp, textsessioncodec::kMaximumPreviewBytes, &edit_->rightSnapshot(), &err, edit_->encodingOverride(true))) { statusLabel_->setText(i18n::tr("无法加载结构化树视图：") + err); return false; } lr = edit_->leftSnapshot().text; rr = edit_->rightSnapshot().text; }
-    QString st; const bool ok = structured_->reloadTree(this, lr, rr, static_cast<textcompare::StructuredFormat>(structuredFormatCombo_->currentData().toInt()), lp, rp, &st);
+    QString st; const bool ok = structured_->reloadTree(this, lr, rr, static_cast<textcompare::StructuredFormat>(opts_.structuredFormat->currentData().toInt()), lp, rp, &st);
     if (ok && !st.isEmpty()) statusLabel_->setText(st); return ok;
 }
 bool TextComparePage::saveStructuredTreeSide(bool rightSide)
@@ -683,22 +683,22 @@ bool TextComparePage::restoreSessionState(const texttask::TextSessionState& stat
     if (state.options.maxDifferences == 0 || state.options.maxDifferences > 1000000) { if (error) *error = i18n::tr("文本会话的最大差异数超出有效范围。"); return false; }
     if (state.bookmarks.size() > 10) { if (error) *error = i18n::tr("文本会话书签数量超出上限。"); return false; }
     setInputPath(false, state.leftPath); setInputPath(true, state.rightPath);
-    ignoreWhitespaceCheck_->setChecked(state.options.ignoreWhitespace); ignoreLeadWsCheck_->setChecked(state.options.ignoreLeadWs);
-    ignoreInnerWsCheck_->setChecked(state.options.ignoreInnerWs); ignoreTrailWsCheck_->setChecked(state.options.ignoreTrailWs);
-    ignoreCaseCheck_->setChecked(state.options.ignoreCase); compareEolCheck_->setChecked(state.options.compareEol);
-    ignoreCommentsCheck_->setChecked(state.options.ignoreComments);
-    ignoreStringsCheck_->setChecked(state.options.ignoreStrings);
-    ignoreNumbersCheck_->setChecked(state.options.ignoreNumbers);
-    ignoreIdentifiersCheck_->setChecked(state.options.ignoreIdentifiers);
-    ignorePreprocessorCheck_->setChecked(state.options.ignorePreprocessor);
-    orphansImportantCheck_->setChecked(state.options.orphansImportant); minorDifferencesButton_->setChecked(state.options.hideMinor);
-    ignoreRegexEdit_->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
-    replacementRulesEdit_->setText(state.options.replacementRules.join(QStringLiteral("; ")));
-    detectMovedCheck_->setChecked(state.options.detectMovedBlocks);
-    if (const int idx = structuredFormatCombo_->findData(static_cast<int>(state.options.structuredFormat)); idx >= 0) structuredFormatCombo_->setCurrentIndex(idx);
-    if (const int idx = alignModeCombo_->findData(static_cast<int>(state.options.alignMode)); idx >= 0) alignModeCombo_->setCurrentIndex(idx);
-    closenessCheck_->setChecked(state.options.useCloseness);
-    neverAlignCheck_->setChecked(state.options.neverAlignDiffs);
+    opts_.ignoreWhitespace->setChecked(state.options.ignoreWhitespace); opts_.ignoreLeadWs->setChecked(state.options.ignoreLeadWs);
+    opts_.ignoreInnerWs->setChecked(state.options.ignoreInnerWs); opts_.ignoreTrailWs->setChecked(state.options.ignoreTrailWs);
+    opts_.ignoreCase->setChecked(state.options.ignoreCase); opts_.compareEol->setChecked(state.options.compareEol);
+    opts_.ignoreComments->setChecked(state.options.ignoreComments);
+    opts_.ignoreStrings->setChecked(state.options.ignoreStrings);
+    opts_.ignoreNumbers->setChecked(state.options.ignoreNumbers);
+    opts_.ignoreIdentifiers->setChecked(state.options.ignoreIdentifiers);
+    opts_.ignorePreprocessor->setChecked(state.options.ignorePreprocessor);
+    opts_.orphansImportant->setChecked(state.options.orphansImportant); minorDifferencesButton_->setChecked(state.options.hideMinor);
+    opts_.ignoreRegex->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
+    opts_.replacementRules->setText(state.options.replacementRules.join(QStringLiteral("; ")));
+    opts_.detectMoved->setChecked(state.options.detectMovedBlocks);
+    if (const int idx = opts_.structuredFormat->findData(static_cast<int>(state.options.structuredFormat)); idx >= 0) opts_.structuredFormat->setCurrentIndex(idx);
+    if (const int idx = opts_.alignMode->findData(static_cast<int>(state.options.alignMode)); idx >= 0) opts_.alignMode->setCurrentIndex(idx);
+    opts_.closeness->setChecked(state.options.useCloseness);
+    opts_.neverAlign->setChecked(state.options.neverAlignDiffs);
     comparedOptions_ = state.options;
     edit_->setEncodingOverride(false, state.options.leftEncodingOverride); edit_->setEncodingOverride(true, state.options.rightEncodingOverride);
     refreshEncodingLabels(); setTextBookmarks(state.bookmarks);

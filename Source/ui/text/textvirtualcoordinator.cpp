@@ -1,5 +1,5 @@
 #include "textvirtualcoordinator.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
 #include "formatutils.h"
 #include "textfindbar.h"

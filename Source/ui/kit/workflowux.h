@@ -1,6 +1,8 @@
 #ifndef WORKFLOWUX_H
 #define WORKFLOWUX_H
 
+#include "shellstatus.h"
+
 #include <QList>
 #include <QObject>
 #include <QPoint>
@@ -31,32 +33,6 @@ class QWidget;
 
 namespace workflowux {
 
-struct AppMenus {
-    QList<QAction*> session;
-    QAction* settings = nullptr;
-    QList<QAction*> help;
-};
-
-class ShellStatus final : public QWidget {
-public:
-    ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress = true);
-    QLabel* messageLabel() const { return messageLabel_; }
-    QProgressBar* progressBar() const { return progressBar_; }
-    void addIndicator(QWidget* indicator, bool beforeMessage = false);
-    void addProgressAction(QWidget* action);
-    QLabel* addMetric(const QString& title, const QString& initialValue);
-
-private:
-    QLabel* messageLabel_ = nullptr;
-    QProgressBar* progressBar_ = nullptr;
-};
-
-class CompareShellHeader final : public QWidget {
-public:
-    CompareShellHeader(QWidget* commands, QWidget* paths, QWidget* parent = nullptr);
-    void addExtension(QWidget* extension);
-};
-
 enum ShellActionId {
     ShellHome,
     ShellSessions,
@@ -67,13 +43,6 @@ enum ShellActionId {
     ShellNextDifference,
     ShellSwap,
     ShellReload
-};
-
-class CompareShell final : public QWidget {
-public:
-    CompareShell(CompareShellHeader* header, QWidget* content,
-                 ShellStatus* status, QWidget* parent = nullptr,
-                 QWidget* details = nullptr);
 };
 
 struct ShellAction {

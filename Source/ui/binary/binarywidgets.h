@@ -3,7 +3,7 @@
 
 #include "binaryreport.h"
 #include "filecomparer.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QString>

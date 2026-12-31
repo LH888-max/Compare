@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "apptheme.h"
 
 #include "colorswatchwidget.h"
 #include "formatregistry.h"

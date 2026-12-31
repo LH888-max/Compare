@@ -1,5 +1,5 @@
 #include "folderbatchrenamedialog.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "folderrename.h"
 #include "folderresultmodel.h"
 #include "preferencesbus.h"
