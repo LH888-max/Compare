@@ -55,6 +55,8 @@ void BinaryComparePage::handleCompareFinished(int status, quint64 totalBytes, qu
                                               bool equal, bool sizeDifferent, bool maxDifferencesReached,
                                               const QString& error, bool isDynamic, bool usesEdits)
 {
+    ui_.leftHexEdit->setStaleDiffs(false);
+    ui_.rightHexEdit->setStaleDiffs(false);
     const auto st = static_cast<binaryreport::Status>(status);
     if (st == binaryreport::Canceled) {
         updateHexDiffs();

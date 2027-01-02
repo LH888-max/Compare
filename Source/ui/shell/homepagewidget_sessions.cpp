@@ -360,7 +360,11 @@ void HomePageWidget::syncUiState()
     }
     if (detailCard_) {
         detailCard_->setSelection(selectedSessionGroup_, selectedSessionIndex_, entry, hasSel);
-        detailCard_->setVisible(hasSel || totalAutoCount_ > 0 || totalSavedCount_ > 0);
+        const bool showCard = hasSel || totalAutoCount_ > 0 || totalSavedCount_ > 0;
+        detailCard_->setVisible(showCard);
+        if (QWidget* dock = findChild<QWidget*>(QStringLiteral("homeSessionDetailDock"))) {
+            dock->setVisible(showCard);
+        }
     }
 }
 
@@ -370,28 +374,10 @@ void HomePageWidget::refreshHeaderIcons()
     if (clipboardBtn_) {
         clipboardBtn_->setIcon(apptheme::icon(apptheme::IconId::Clipboard, tk.textPrimary));
     }
-    const QString mode = workspace_ ? workspace_->themeMode() : QStringLiteral("system");
-    auto setThemeIcon = [&](QPushButton* btn, apptheme::IconId id, const QString& m) {
-        if (!btn) return;
-        const bool active = (mode == m);
-        btn->setIcon(apptheme::icon(id, active ? tk.accent : tk.textSecondary));
-    };
-    setThemeIcon(themeSystemBtn_, apptheme::IconId::Monitor, QStringLiteral("system"));
-    setThemeIcon(themeLightBtn_, apptheme::IconId::Sun, QStringLiteral("light"));
-    setThemeIcon(themeDarkBtn_, apptheme::IconId::Moon, QStringLiteral("dark"));
-}
-
-void HomePageWidget::syncThemeButtons()
-{
-    const QString mode = workspace_ ? workspace_->themeMode() : QStringLiteral("system");
-    if (themeSystemBtn_) themeSystemBtn_->setChecked(mode == QLatin1String("system"));
-    if (themeLightBtn_) themeLightBtn_->setChecked(mode == QLatin1String("light"));
-    if (themeDarkBtn_) themeDarkBtn_->setChecked(mode == QLatin1String("dark"));
 }
 
 void HomePageWidget::applyTheme()
 {
-    syncThemeButtons();
     refreshHeaderIcons();
     if (sessionRail_) sessionRail_->applyTheme();
     if (dropZone_) dropZone_->applyTheme();

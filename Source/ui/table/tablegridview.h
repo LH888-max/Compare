@@ -91,6 +91,12 @@ public:
     QTableView* rightFrozenView() const { return rightFrozenView_; }
     TableGridModel* leftModel() const { return leftModel_; }
     TableGridModel* rightModel() const { return rightModel_; }
+    QToolButton* copyCellLtoRButton() const { return copyCellLtoRButton_; }
+    QToolButton* copyCellRtoLButton() const { return copyCellRtoLButton_; }
+    QToolButton* copyRowLtoRButton() const { return copyRowLtoRButton_; }
+    QToolButton* copyRowRtoLButton() const { return copyRowRtoLButton_; }
+    QToolButton* freezeKeyColsButton() const { return freezeKeyColsButton_; }
+    TableOverviewBar* overviewBar() const { return overviewBar_; }
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -137,6 +143,7 @@ private:
     std::shared_ptr<TableGridDataset> dataset_;
     TableGridModel* leftModel_;
     TableGridModel* rightModel_;
+    QWidget* actionBar_ = nullptr;
     QToolButton* copyCellLtoRButton_;
     QToolButton* copyCellRtoLButton_;
     QToolButton* copyRowLtoRButton_;

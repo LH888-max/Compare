@@ -417,7 +417,7 @@ CompareResult compareFiles(const std::string& pathA,
     const std::uint64_t remainA = remainingBytes(result.sizeA, options.startOffsetA);
     const std::uint64_t remainB = remainingBytes(result.sizeB, options.startOffsetB);
     if (options.compareLength == 0) {
-        result.totalBytes = (std::min)(remainA, remainB);
+        result.totalBytes = (std::max)(remainA, remainB);
         result.sizeDifferent = remainA != remainB;
     } else {
         std::uint64_t endA = 0;
@@ -460,20 +460,18 @@ CompareResult compareFiles(const std::string& pathA,
     std::uint64_t nextProgressAt = progressInterval;
     result.overviewBins.assign(CompareResult::kOverviewBinCount, 0);
 
-    const auto markOverviewRange = [&](std::uint64_t offsetA,
-                                       std::uint64_t lengthA,
+    const auto markOverviewRange = [&](std::uint64_t relStart,
+                                       std::uint64_t spanLen,
                                        std::uint8_t level) {
         if (result.totalBytes == 0 || result.overviewBins.empty()) {
             return;
         }
         const std::size_t binCount = result.overviewBins.size();
-        const std::uint64_t relStart = offsetA >= options.startOffsetA
-            ? offsetA - options.startOffsetA : 0;
         if (relStart >= result.totalBytes) {
             result.overviewBins[binCount - 1] = (std::max)(result.overviewBins[binCount - 1], level);
             return;
         }
-        const std::uint64_t span = lengthA == 0 ? 1 : lengthA;
+        const std::uint64_t span = spanLen == 0 ? 1 : spanLen;
         const std::uint64_t relEnd = (std::min)(result.totalBytes,
                                                 relStart + (std::min)(span, result.totalBytes - relStart));
         const std::size_t b0 = static_cast<std::size_t>(
@@ -510,7 +508,11 @@ CompareResult compareFiles(const std::string& pathA,
         }
 
         currentRange.length = (std::max)(currentRange.lengthA, currentRange.lengthB);
-        markOverviewRange(currentRange.offsetA, currentRange.lengthA, 1);
+        const std::uint64_t relA = currentRange.offsetA >= options.startOffsetA
+            ? currentRange.offsetA - options.startOffsetA : 0;
+        const std::uint64_t relB = currentRange.offsetB >= options.startOffsetB
+            ? currentRange.offsetB - options.startOffsetB : 0;
+        markOverviewRange((std::max)(relA, relB), currentRange.length, 1);
         if (options.maxDifferences == 0 || result.differences.size() < options.maxDifferences) {
             result.differences.push_back(currentRange);
         }
@@ -567,7 +569,9 @@ CompareResult compareFiles(const std::string& pathA,
             for (std::size_t off = 0; off < got; off += subStep) {
                 const std::size_t len = (std::min)(subStep, got - off);
                 if (std::memcmp(bufferA.data() + off, bufferB.data() + off, len) != 0) {
-                    markOverviewRange(positionA + off, len, 2);
+                    const std::uint64_t relStart = (std::max)(positionA - options.startOffsetA,
+                                                              positionB - options.startOffsetB) + off;
+                    markOverviewRange(relStart, len, 2);
                 }
             }
             positionA += got;
@@ -766,7 +770,9 @@ CompareResult compareFiles(const std::string& pathA,
         } else {
             result.maxDifferencesReached = true;
         }
-        markOverviewRange(positionA, extraA, 2);
+        const std::uint64_t tailStart = (std::max)(positionA - options.startOffsetA,
+                                                   positionB - options.startOffsetB);
+        markOverviewRange(tailStart, (std::max)(extraA, extraB), 2);
         positionA = endA;
         positionB = endB;
         updateBytesCompared();

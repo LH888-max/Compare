@@ -220,6 +220,9 @@ private:
     QAction* findAction_ = nullptr;
     QAction* replaceAction_ = nullptr;
     QAction* structuredTreeAction_ = nullptr;
+    QAction* detailPanelAction_ = nullptr;
+    QAction* conflictTableAction_ = nullptr;
+    QAction* minimapAction_ = nullptr;
     QProgressBar* progressBar_ = nullptr;
     QLabel* statusLabel_ = nullptr;
     QLabel* mergeSummaryLabel_ = nullptr;
@@ -239,6 +242,7 @@ private:
     QPushButton* useBothRightFirstButton_ = nullptr;
     QPushButton* adoptLeftSelectionButton_ = nullptr;
     QPushButton* adoptRightSelectionButton_ = nullptr;
+    QWidget* conflictTablePanel_ = nullptr;
     QTableView* conflictTable_ = nullptr;
     MergeConflictTableModel* conflictModel_ = nullptr;
     MergeCodeEdit* basePreview_ = nullptr;
@@ -251,6 +255,7 @@ private:
     StructuredMergePanel* structuredMergePanel_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
     TextMinimapWidget* outputMinimap_ = nullptr;
+    QWidget* detailContainer_ = nullptr;
     TextDetailBar* detailBar_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;

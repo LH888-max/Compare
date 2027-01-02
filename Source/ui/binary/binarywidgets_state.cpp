@@ -58,27 +58,35 @@ void updateParameterSummary(const Controls& c, bool autoLineBytes, int effective
 
 void updateBinaryInfo(const Controls& c, int effectiveLineBytes)
 {
-    const auto describeFile = [effectiveLineBytes](const QString& path, const QString& emptyText) {
+    Q_UNUSED(effectiveLineBytes);
+    const auto describeFile = [](const QString& path, bool* hasContent) {
         const QString trimmed = path.trimmed();
-        if (trimmed.isEmpty()) return emptyText;
+        if (trimmed.isEmpty()) {
+            if (hasContent) *hasContent = false;
+            return QString();
+        }
+        if (hasContent) *hasContent = true;
         const QFileInfo info(trimmed);
-        if (!info.exists() || !info.isFile()) return emptyText + i18n::tr(" · 文件不存在");
+        if (!info.exists() || !info.isFile()) return i18n::tr("文件不存在");
         return info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
-            + i18n::tr("   ") + formatutils::formatBytes(static_cast<quint64>(info.size()), formatutils::ByteUnitStyle::Short)
-            + i18n::tr("（") + QLocale().toString(info.size()) + i18n::tr(" B）")
-            + i18n::tr("   二进制   ") + QString::number(effectiveLineBytes) + i18n::tr(" 字节/行");
+            + QStringLiteral("   ") + formatutils::formatBytes(static_cast<quint64>(info.size()), formatutils::ByteUnitStyle::Short)
+            + i18n::tr("（") + QLocale().toString(info.size()) + i18n::tr(" B）");
     };
     const auto describeTooltip = [](const QString& path, const QString& summary) {
         const QFileInfo info(path.trimmed());
         if (!info.exists() || !info.isFile()) return summary;
         return summary + i18n::tr("（精确 %1 字节）").arg(QLocale().toString(info.size()));
     };
-    const QString leftDesc = describeFile(c.leftFileEdit->text(), i18n::tr("A：选择文件后显示时间、大小和行宽"));
-    const QString rightDesc = describeFile(c.rightFileEdit->text(), i18n::tr("B：选择文件后显示时间、大小和行宽"));
+    bool hasLeft = false;
+    bool hasRight = false;
+    const QString leftDesc = describeFile(c.leftFileEdit->text(), &hasLeft);
+    const QString rightDesc = describeFile(c.rightFileEdit->text(), &hasRight);
     c.leftPaneInfoLabel->setText(leftDesc);
     c.rightPaneInfoLabel->setText(rightDesc);
     c.leftPaneInfoLabel->setToolTip(describeTooltip(c.leftFileEdit->text(), leftDesc));
     c.rightPaneInfoLabel->setToolTip(describeTooltip(c.rightFileEdit->text(), rightDesc));
+    c.leftPaneInfoLabel->setVisible(hasLeft);
+    c.rightPaneInfoLabel->setVisible(hasRight);
 }
 
 void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
@@ -144,13 +152,32 @@ int recommendedLineBytes(HexViewWidget* leftHex, bool showAscii)
 
 bool parseU64(const QLineEdit* edit, const QString& name, quint64* value, QString* error)
 {
+    QString raw = edit->text().trimmed();
+    int base = 10;
+    if (raw.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) {
+        raw.remove(0, 2);
+        base = 16;
+    }
     bool ok = false;
-    *value = edit->text().trimmed().toULongLong(&ok, 10);
+    *value = raw.toULongLong(&ok, base);
     if (!ok) {
-        if (error) *error = name + i18n::tr("必须是非负整数。");
+        if (error) *error = name + i18n::tr("必须是非负十进制数或 0x 十六进制数。");
         return false;
     }
     return true;
+}
+
+quint64 parseOffsetOrZero(const QString& rawInput)
+{
+    QString raw = rawInput.trimmed();
+    int base = 10;
+    if (raw.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) {
+        raw.remove(0, 2);
+        base = 16;
+    }
+    bool ok = false;
+    const quint64 v = raw.toULongLong(&ok, base);
+    return ok ? v : 0;
 }
 
 bool buildCompareOptions(const Controls& c, bincompare::CompareOptions* options, QString* error)
@@ -281,6 +308,10 @@ void applyRunningState(Controls* c,
     c->copyRightToLeftAction->setEnabled(canCopy && !leftLocked);
     c->startAction->setEnabled(!running);
     workflowux::bindReloadCancelSlot(c->reloadButton, c->cancelButton, running);
+    workflowux::ShellStatus::setMetricVisible(c->speedLabel, running);
+    workflowux::ShellStatus::setMetricVisible(c->elapsedLabel, running);
+    workflowux::ShellStatus::setMetricVisible(c->comparedLabel, running || hasLoaded);
+    workflowux::ShellStatus::setMetricVisible(c->diffCountLabel, running || hasLoaded);
     c->cancelAction->setEnabled(running);
     c->swapAction->setEnabled(!running);
     c->jumpAction->setEnabled(!running && !runner->lastLeftPath().isEmpty());

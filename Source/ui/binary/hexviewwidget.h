@@ -54,6 +54,14 @@ public:
     void setBookmarks(const QVector<quint64>& logicalOffsets);
     const QVector<quint64>& bookmarks() const { return bookmarks_; }
     void setDifferenceRanges(const QVector<QPair<quint64, quint64> >& ranges);
+    void setStaleDiffs(bool stale)
+    {
+        if (staleDiffs_ != stale) {
+            staleDiffs_ = stale;
+            if (viewport()) viewport()->update();
+        }
+    }
+    bool staleDiffs() const { return staleDiffs_; }
     void setAlignmentRanges(const QVector<bincompare::DifferenceRange>& ranges,
                             quint64 startOffsetA,
                             quint64 startOffsetB,
@@ -212,6 +220,7 @@ private:
     bool lastSaveInPlace_ = false;
     int pendingHexNibble_;
     bool editingEnabled_;
+    bool staleDiffs_ = false;
     qint64 loadedFileSize_ = -1;
     qint64 loadedFileMtimeMs_ = -1;
     QDateTime loadedFileModified_;

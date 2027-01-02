@@ -434,6 +434,8 @@ PairedResultView::PairedResultView(QWidget* parent)
     titles->setContentsMargins(21, 0, 0, 0);
     titles->addWidget(leftTitle_, 1);
     titles->addWidget(rightTitle_, 1);
+    // v9.4.0 BC5 restraint: path bar directly above already labels A/B sides; keep titleRow_ hidden.
+    titleRow_->setVisible(false);
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
     splitter_->setObjectName(QStringLiteral("pairedResultSplitter"));

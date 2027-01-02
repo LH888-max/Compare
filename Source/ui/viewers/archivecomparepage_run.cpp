@@ -273,7 +273,7 @@ void ArchiveComparePage::setRunning(bool running)
     swapButton_->setEnabled(!running);
     advancedButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
-    cancelButton_->setEnabled(running);
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, running);
     filterCombo_->setEnabled(!running && !differences_.isEmpty());
     exportButton_->setEnabled(!running && comparisonComplete_);
     extractLeftButton_->setEnabled(!running && comparisonComplete_);

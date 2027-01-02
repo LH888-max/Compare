@@ -191,7 +191,8 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, false);
     controls->addButton(exportButton_, ResponsiveCommandBar::WideOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
@@ -672,7 +673,7 @@ void MediaComparePage::setRunning(bool running)
     rightButton_->setEnabled(!running);
     swapButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
-    cancelButton_->setEnabled(running);
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, running);
     differencesOnlyCheck_->setEnabled(!running);
     exportButton_->setEnabled(!running && result_.ok);
     startAction_->setEnabled(!running);

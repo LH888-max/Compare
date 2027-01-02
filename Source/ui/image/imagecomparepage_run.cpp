@@ -2,7 +2,9 @@
 #include "imageworkbenchlayout.h"
 
 #include "emptystateoverlay.h"
+#include "formatutils.h"
 #include "imagemetadatapanel.h"
+#include "sessionrulesdialog.h"
 #include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
@@ -88,8 +90,10 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     progressBar_->setValue(1000);
     leftMetadata_ = payload.leftMeta; rightMetadata_ = payload.rightMeta;
     if (metadataPanel_) metadataPanel_->setMetadata(leftMetadata_, rightMetadata_, payload.leftCsFallback, payload.rightCsFallback);
-    leftMetadataLabel_->setText(i18n::tr("%1 × %2；%3 字节").arg(r.widthA).arg(r.heightA).arg(leftMetadata_.fileSize));
-    rightMetadataLabel_->setText(i18n::tr("%1 × %2；%3 字节").arg(r.widthB).arg(r.heightB).arg(rightMetadata_.fileSize));
+    leftMetadataLabel_->setText(i18n::tr("%1 × %2 · %3").arg(r.widthA).arg(r.heightA)
+        .arg(formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, leftMetadata_.fileSize)), formatutils::ByteUnitStyle::Short)));
+    rightMetadataLabel_->setText(i18n::tr("%1 × %2 · %3").arg(r.widthB).arg(r.heightB)
+        .arg(formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, rightMetadata_.fileSize)), formatutils::ByteUnitStyle::Short)));
     const int effX = (r.widthA > 0 && r.widthB > 0) ? offsetXSpin_->value() : 0;
     const int effY = (r.widthA > 0 && r.widthB > 0) ? offsetYSpin_->value() : 0;
     const QSize fullCanvas(qMax(0, qMax(r.widthA, effX + r.widthB) - r.canvasOriginX),
@@ -253,9 +257,23 @@ void ImageComparePage::updateFrameBar()
     }
 }
 
+void ImageComparePage::updateDiffPaneTitle()
+{
+    if (!diffTitleLabel_) return;
+    const int mode = diffModeCombo_ ? diffModeCombo_->currentIndex() : 0;
+    if (mode == 1) {
+        diffTitleLabel_->setText(i18n::tr("差异强度热图（冷色：弱差 · 暖色：强差）"));
+    } else if (mode == 2) {
+        diffTitleLabel_->setText(i18n::tr("像素异或对比（亮色：通道差值）"));
+    } else {
+        diffTitleLabel_->setText(i18n::tr("差异图（红：显著差异 · 蓝：容差内差异）"));
+    }
+}
+
 void ImageComparePage::triggerSideTransformRecompare()
 {
     notifyInputsChanged();
+    if (rulesDialog_ && rulesDialog_->isEditing()) return;
     const bool ultraL = property("imageUltraResLeft").toBool();
     const bool ultraR = property("imageUltraResRight").toBool();
     const int degL = leftRotationCombo_ ? leftRotationCombo_->currentData().toInt() : 0;
@@ -302,7 +320,8 @@ void ImageComparePage::setRunning(bool r)
         if (w) w->setEnabled(!r);
     }
     for (QPushButton* b : std::as_const(offsetNudgeButtons_)) if (b) b->setEnabled(!r);
-    cancelButton_->setEnabled(r); startAction_->setEnabled(!r); cancelAction_->setEnabled(r);
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, r);
+    startAction_->setEnabled(!r); cancelAction_->setEnabled(r);
     leftBrowseAction_->setEnabled(!r); rightBrowseAction_->setEnabled(!r);
     emit busyChanged();
 }

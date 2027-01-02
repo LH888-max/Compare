@@ -158,12 +158,8 @@ bool BinaryPatchAndExportController::replaceCurrentMatch(HexSearchBar* searchBar
     HexViewWidget* view = runner->searchTargetLeft() ? leftHex : rightHex;
     QByteArray replacement;
     QString error;
-    if (!searchBar->buildReplacementBytes(false, &replacement, &error)) {
+    if (!searchBar->buildReplacementBytes(true, &replacement, &error)) {
         searchBar->setStatusMessage(error, true);
-        return false;
-    }
-    if (searchBar->isHexFormat() && replacement.size() != runner->searchPattern().size()) {
-        searchBar->setStatusMessage(i18n::tr("十六进制替换当前仅支持等长字节"), true);
         return false;
     }
     const quint64 logicalOffset = runner->lastSearchOffset() - runner->searchBaseOffset();
@@ -450,7 +446,7 @@ QString BinaryPatchAndExportController::formatCompareFinishedMessage(bool equal,
     else if (maxDiffReached && stopAfterMax)
         msg = i18n::tr("比对提前停止：至少发现并保留前 %1 处差异，后续范围尚未扫描。可关闭“达到保留上限后提前停止”后重新完整扫描。").arg(diffCount);
     else if (maxDiffReached)
-        msg = i18n::tr("比对完成：已扫描全部范围；至少发现 %1 处差异，当前保留前 %2 处。可在高级参数中调整保留上限或导出当前结果。").arg(diffCount).arg(diffCount);
+        msg = i18n::tr("比对完成：已扫描全部范围，已保留前 %1 处差异，左侧概览条已标记全文件差异分布。").arg(diffCount);
     else if (sizeDifferent) msg = i18n::tr("比对完成：内容或长度不同，已列出差异段。");
     else msg = i18n::tr("比对完成：内容不同，已列出差异段。");
     if (isDynamic) msg = (usesEdits ? i18n::tr("动态重比完成（当前未保存内容）：") : i18n::tr("动态重比完成：")) + msg;

@@ -535,20 +535,27 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     QCoreApplication::processEvents();
     QVERIFY(inspBar->isVisible());
     QVERIFY2(leftRow->toolTip().contains(QStringLiteral("i8:"))
-                 && leftRow->toolTip().contains(QStringLiteral("UTF-8:")),
+                 && leftRow->toolTip().contains(QStringLiteral("UTF-8:"))
+                 && leftRow->toolTip().contains(QStringLiteral("Bits:")),
              qPrintable(leftRow->toolTip()));
-    // Side-by-side left/right HexInspectorBar with diff highlight & Bits/UTC
+    // Structured multi-column HexInspectorBar with optional FILETIME/GUID toggle
     QVERIFY(rightRow->isVisible());
-    QVERIFY(leftRow->text().contains(QStringLiteral("Bits:")));
-    QVERIFY(rightRow->text().contains(QStringLiteral("Bits:")));
-    // Bytes at offset 0x10..0x1F are equal in pathA & pathB -> 0 differing fields; byte at 0 differs -> >0 differing fields & red span
+    QVERIFY(rightRow->toolTip().contains(QStringLiteral("Bits:")));
+    auto* moreTypesBtn = page.findChild<QToolButton*>(QStringLiteral("hexInspectorMoreTypesButton"));
+    auto* extRows = page.findChild<QWidget*>(QStringLiteral("hexInspectorExtendedRows"));
+    QVERIFY(moreTypesBtn != nullptr && extRows != nullptr);
+    QVERIFY(!moreTypesBtn->isChecked() && !extRows->isVisible());
+    moreTypesBtn->setChecked(true);
+    QCoreApplication::processEvents();
+    QVERIFY(extRows->isVisible());
+    moreTypesBtn->setChecked(false);
+    // Bytes at offset 0x10..0x1F are equal in pathA & pathB -> 0 differing fields; byte at 0 differs -> >0 differing fields
     page.leftHexView()->selectLogicalOffset(0x10);
     QCoreApplication::processEvents();
     QCOMPARE(inspBar->property("inspectorDiffFieldCount").toInt(), 0);
     page.leftHexView()->selectLogicalOffset(0);
     QCoreApplication::processEvents();
     QVERIFY(inspBar->property("inspectorDiffFieldCount").toInt() > 0);
-    QVERIFY(leftRow->text().contains(QStringLiteral("font-weight:600;")));
     inspToggle->setChecked(false);
     QCoreApplication::processEvents();
     QVERIFY(!inspBar->isVisible());

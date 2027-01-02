@@ -381,9 +381,9 @@ QAction* registerOptionalPanel(QWidget* owner,
 
 void bindReloadCancelSlot(QAbstractButton* reloadButton,
                           QAbstractButton* cancelButton,
-                          bool busy)
+                          bool busy,
+                          int delayMs)
 {
-    ResponsiveCommandBar* bar = nullptr;
     auto findBar = [](QWidget* w) -> ResponsiveCommandBar* {
         for (QWidget* p = w ? w->parentWidget() : nullptr; p; p = p->parentWidget()) {
             if (auto* candidate = qobject_cast<ResponsiveCommandBar*>(p)) {
@@ -393,22 +393,69 @@ void bindReloadCancelSlot(QAbstractButton* reloadButton,
         return nullptr;
     };
 
+    auto applyVisualSwap = [findBar](QAbstractButton* reloadBtn, QAbstractButton* cancelBtn, bool showCancel) {
+        ResponsiveCommandBar* bar = nullptr;
+        if (cancelBtn) {
+            cancelBtn->setProperty("bfcDynamicCancelSlot", true);
+            cancelBtn->setProperty("bfcCommandHidden", !showCancel);
+            cancelBtn->setVisible(showCancel);
+            bar = findBar(cancelBtn);
+        }
+        if (reloadBtn) {
+            reloadBtn->setProperty("bfcCommandHidden", showCancel);
+            reloadBtn->setVisible(!showCancel);
+            if (!bar) {
+                bar = findBar(reloadBtn);
+            }
+        }
+        if (bar) {
+            bar->refreshLayout();
+        }
+    };
+
+    QObject* timerOwner = cancelButton ? static_cast<QObject*>(cancelButton)
+                                       : static_cast<QObject*>(reloadButton);
+    QTimer* swapTimer = timerOwner
+        ? timerOwner->findChild<QTimer*>(QStringLiteral("bfcReloadCancelSwapTimer"), Qt::FindDirectChildrenOnly)
+        : nullptr;
+
     if (cancelButton) {
         cancelButton->setProperty("bfcDynamicCancelSlot", true);
-        cancelButton->setProperty("bfcCommandHidden", !busy);
         cancelButton->setEnabled(busy);
-        cancelButton->setVisible(busy);
-        bar = findBar(cancelButton);
     }
-    if (reloadButton) {
-        reloadButton->setProperty("bfcCommandHidden", busy);
-        reloadButton->setVisible(!busy);
-        if (!bar) {
-            bar = findBar(reloadButton);
+
+    if (!busy) {
+        if (swapTimer) {
+            swapTimer->stop();
         }
+        applyVisualSwap(reloadButton, cancelButton, false);
+        return;
     }
-    if (bar) {
-        bar->refreshLayout();
+
+    if (delayMs <= 0 || !timerOwner) {
+        if (swapTimer) {
+            swapTimer->stop();
+        }
+        applyVisualSwap(reloadButton, cancelButton, true);
+        return;
+    }
+
+    // Keep Reload visible for fast <delayMs tasks (zero toolbar flicker), flip to Cancel if busy persists.
+    if (!swapTimer) {
+        swapTimer = new QTimer(timerOwner);
+        swapTimer->setObjectName(QStringLiteral("bfcReloadCancelSwapTimer"));
+        swapTimer->setSingleShot(true);
+    }
+    swapTimer->disconnect();
+    QPointer<QAbstractButton> reloadPtr(reloadButton);
+    QPointer<QAbstractButton> cancelPtr(cancelButton);
+    QObject::connect(swapTimer, &QTimer::timeout, timerOwner, [reloadPtr, cancelPtr, applyVisualSwap]() {
+        if (cancelPtr && cancelPtr->isEnabled()) {
+            applyVisualSwap(reloadPtr, cancelPtr, true);
+        }
+    });
+    if (!cancelButton || !cancelButton->isVisible()) {
+        swapTimer->start(delayMs);
     }
 }
 

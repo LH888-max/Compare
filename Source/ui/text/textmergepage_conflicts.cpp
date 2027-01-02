@@ -397,7 +397,7 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
     mergeViewStack_->setCurrentIndex(1);
     syncToggles(true);
     conflictActionsWidget_->hide();
-    if (conflictTable_) conflictTable_->hide();
+    if (conflictTablePanel_) conflictTablePanel_->hide();
     saveButton_->setEnabled(!isSlotReadOnly(2) && (ok || saveButton_->isEnabled()));
     saveAction_->setEnabled(!isSlotReadOnly(2) && (ok || saveAction_->isEnabled()));
     if (ok) {
@@ -605,7 +605,7 @@ void TextMergePage::setRunning(bool running)
     if (previousDiffButton_) previousDiffButton_->setEnabled(!running && !differenceSectionIndices().isEmpty());
     if (nextDiffButton_) nextDiffButton_->setEnabled(!running && !differenceSectionIndices().isEmpty());
     syncAnchorActions();
-    cancelButton_->setEnabled(running);
+    workflowux::bindReloadCancelSlot(mergeButton_, cancelButton_, running);
     mergeAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);
     baseBrowseAction_->setEnabled(!running);
@@ -672,13 +672,7 @@ void TextMergePage::applyReadOnlyLockStates()
 void TextMergePage::updateMergeDetailBar()
 {
     if (!detailBar_ || !leftPreview_ || !rightPreview_) return;
-    const bool hasContent = !leftPreview_->document()->isEmpty() || !rightPreview_->document()->isEmpty();
-    const bool hasDiffs = !differenceSectionIndices().isEmpty();
-    const bool showDetail = !isStructuredTreeMode() && hasContent && hasDiffs;
-    if (QWidget* wrap = findChild<QWidget*>(QStringLiteral("mergeTextDetailContainer"))) {
-        wrap->setVisible(showDetail);
-    }
-    if (!showDetail) {
+    if (!detailContainer_ || !detailContainer_->isVisible() || isStructuredTreeMode()) {
         return;
     }
     const int leftDocLines = leftPreview_->document()->blockCount();
@@ -687,24 +681,61 @@ void TextMergePage::updateMergeDetailBar()
         detailBar_->clearDetails();
         return;
     }
-    int leftBlock = leftPreview_->textCursor().blockNumber();
-    int rightBlock = rightPreview_->textCursor().blockNumber();
-    if (outputEdit_ && outputEdit_->hasFocus()) {
-        const int outBlock = outputEdit_->textCursor().blockNumber();
-        const int secIdx = outputEdit_->trackedSectionIndexAtBlock(outBlock);
-        const auto& sections = state_->trackedSections();
-        if (secIdx >= 0 && secIdx < sections.size()) {
-            const auto& sec = sections.at(secIdx);
-            const int outSecStart = outputEdit_->document()->findBlock(sec.startPos).blockNumber();
-            const int relLine = qMax(0, outBlock - outSecStart);
-            if (sec.data.leftStartLine > 0) {
+
+    int leftBlock = -1;
+    int rightBlock = -1;
+    const auto& sections = state_->trackedSections();
+
+    const auto mapFromSection = [&](const MergeTrackedSection& sec, int relLine) {
+        if (sec.data.leftStartLine > 0 && sec.data.leftLineCount > 0) {
+            if (static_cast<quint64>(relLine) < sec.data.leftLineCount) {
                 leftBlock = static_cast<int>(sec.data.leftStartLine - 1) + relLine;
             }
-            if (sec.data.rightStartLine > 0) {
+        }
+        if (sec.data.rightStartLine > 0 && sec.data.rightLineCount > 0) {
+            if (static_cast<quint64>(relLine) < sec.data.rightLineCount) {
                 rightBlock = static_cast<int>(sec.data.rightStartLine - 1) + relLine;
             }
         }
+    };
+
+    if (leftPreview_->hasFocus() && !sections.isEmpty()) {
+        const quint64 line1 = static_cast<quint64>(leftPreview_->textCursor().blockNumber() + 1);
+        for (const auto& sec : sections) {
+            if (sec.data.leftStartLine > 0 && sec.data.leftLineCount > 0
+                && line1 >= sec.data.leftStartLine
+                && line1 < sec.data.leftStartLine + sec.data.leftLineCount) {
+                mapFromSection(sec, static_cast<int>(line1 - sec.data.leftStartLine));
+                break;
+            }
+        }
+        if (leftBlock < 0) leftBlock = leftPreview_->textCursor().blockNumber();
+    } else if (rightPreview_->hasFocus() && !sections.isEmpty()) {
+        const quint64 line1 = static_cast<quint64>(rightPreview_->textCursor().blockNumber() + 1);
+        for (const auto& sec : sections) {
+            if (sec.data.rightStartLine > 0 && sec.data.rightLineCount > 0
+                && line1 >= sec.data.rightStartLine
+                && line1 < sec.data.rightStartLine + sec.data.rightLineCount) {
+                mapFromSection(sec, static_cast<int>(line1 - sec.data.rightStartLine));
+                break;
+            }
+        }
+        if (rightBlock < 0) rightBlock = rightPreview_->textCursor().blockNumber();
+    } else if (outputEdit_ && !sections.isEmpty()) {
+        const int outBlock = outputEdit_->textCursor().blockNumber();
+        const int secIdx = outputEdit_->trackedSectionIndexAtBlock(outBlock);
+        if (secIdx >= 0 && secIdx < sections.size()) {
+            const auto& sec = sections.at(secIdx);
+            const int outSecStart = outputEdit_->document()->findBlock(sec.startPos).blockNumber();
+            mapFromSection(sec, qMax(0, outBlock - outSecStart));
+        }
     }
+
+    if (leftBlock < 0 && rightBlock < 0) {
+        leftBlock = leftPreview_->textCursor().blockNumber();
+        rightBlock = rightPreview_->textCursor().blockNumber();
+    }
+
     const bool validL = (leftBlock >= 0 && leftBlock < leftDocLines && !leftPreview_->document()->isEmpty());
     const bool validR = (rightBlock >= 0 && rightBlock < rightDocLines && !rightPreview_->document()->isEmpty());
     const QString textL = validL ? leftPreview_->document()->findBlockByNumber(leftBlock).text() : QString();

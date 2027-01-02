@@ -146,8 +146,8 @@ void buildMenus(QWidget* page,
     describeAction(c->reloadAction, QStringLiteral("binaryRecompareAction"), i18n::tr("重新比较当前左右文件；也可按 F5。"));
     describeAction(c->allAction, QStringLiteral("binaryAllAction"), i18n::tr("显示全部已保留的二进制比较内容。"));
     describeAction(c->differencesOnlyAction, QStringLiteral("differencesOnlyAction"), i18n::tr("只显示当前保留的差异区域。"));
-    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), i18n::tr("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
-    describeAction(c->formatAction, QStringLiteral("binaryFormatAction"), i18n::tr("设置每行显示 1–256 字节；不改变文件内容或比较语义。"));
+    describeAction(c->rulesAction, QStringLiteral("binaryRulesAction"), i18n::tr("设置每行字节数、ASCII 列与比较范围。"));
+    describeAction(c->formatAction, QStringLiteral("binaryFormatAction"), i18n::tr("设置每行显示字节数 (1–256)。"));
     describeAction(c->swapAction, QStringLiteral("binarySwapAction"), i18n::tr("互换左右文件及起始偏移。"));
     describeAction(c->copyLeftToRightAction, QStringLiteral("binaryCopyLeftToRightAction"), i18n::tr("将左侧选区或当前差异块复制到右侧（支持 Ctrl+Z 撤销）。"));
     describeAction(c->copyRightToLeftAction, QStringLiteral("binaryCopyRightToLeftAction"), i18n::tr("将右侧选区或当前差异块复制到左侧（支持 Ctrl+Z 撤销）。"));
@@ -287,7 +287,6 @@ void buildMenus(QWidget* page,
         if (c->rulesDialog) c->rulesDialog->openRules();
         c->leftStartEdit->setFocus();
         c->leftStartEdit->selectAll();
-        c->statusLabel->setText(i18n::tr("二进制规则仅包括每行字节数、ASCII 列显示与可选比较范围；不提供内容转换或忽略规则。"));
     });
     QObject::connect(c->formatAction, &QAction::triggered, page, [c]() {
         if (c->rulesDialog) c->rulesDialog->setCurrentTab(0);
@@ -295,7 +294,6 @@ void buildMenus(QWidget* page,
         if (c->rulesDialog) c->rulesDialog->openRules();
         c->lineBytesEdit->setFocus();
         c->lineBytesEdit->selectAll();
-        c->statusLabel->setText(i18n::tr("二进制格式仅控制每行显示 1–256 字节；改变行宽不会修改文件内容、比较范围或差异语义。"));
     });
     QObject::connect(c->nextAction, &QAction::triggered, page, [c, cb]() {
         const int idx = c->diffOverview->selectedIndex() + 1;
@@ -382,7 +380,8 @@ void buildMenus(QWidget* page,
     viewMenu->addAction(c->showAsciiAction);
     c->inspectorPanelAction = workflowux::registerOptionalPanel(
         page, c->inspectorBar, i18n::tr("数据解析面板"),
-        QStringLiteral("binary/showInspectorPanel"), false);
+        QStringLiteral("binary/showInspectorPanel"), false,
+        nullptr, c->inspectorBar->closeButton());
     if (c->inspectorPanelAction) {
         viewMenu->addAction(c->inspectorPanelAction);
     }
@@ -489,7 +488,7 @@ void buildLayout(QWidget* page, Controls* c)
     c->parameterToggle = new QToolButton(page);
     c->parameterToggle->setObjectName(QStringLiteral("parameterToggle"));
     c->parameterToggle->setCheckable(true);
-    workflowux::setDisclosureButton(c->parameterToggle, false, i18n::tr("参数与规则"));
+    workflowux::setDisclosureButton(c->parameterToggle, false, i18n::tr("规则"));
 
     c->parameterSummary = new QLabel(i18n::tr("全文件 · 16 字节/行 · 显示 ASCII"), page);
     c->parameterSummary->setObjectName(QStringLiteral("parameterSummary"));
@@ -513,7 +512,7 @@ void buildLayout(QWidget* page, Controls* c)
     commandLayout->addSeparator(ResponsiveCommandBar::Secondary);
     c->cancelButton->setIcon(apptheme::icon(apptheme::IconId::Cancel));
     c->cancelButton->setIconSize(QSize(14, 14));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, i18n::tr("互换"));
+    commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, i18n::tr("交换"));
     c->reloadButton = makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction);
     commandLayout->addButton(c->reloadButton, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
     commandLayout->addButton(c->cancelButton, ResponsiveCommandBar::Essential, i18n::tr("取消"));
@@ -540,7 +539,7 @@ void buildLayout(QWidget* page, Controls* c)
     tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("显示设置"), {
         makeRow({new QLabel(i18n::tr("每行字节数")), c->lineBytesEdit, c->showAsciiCheck})
     }, parameterFrame));
-    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("比较范围（可选，0 表示全文件）"), {
+    tab1Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("比较范围（可选，支持十进制或 0x 十六进制，0 表示全文件）"), {
         makeRow({new QLabel(i18n::tr("左侧起始偏移")), c->leftStartEdit, new QLabel(i18n::tr("右侧起始偏移")), c->rightStartEdit, new QLabel(i18n::tr("比较长度")), c->compareLengthEdit})
     }, parameterFrame));
 

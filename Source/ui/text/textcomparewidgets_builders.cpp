@@ -706,7 +706,8 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(b.swap, ResponsiveCommandBar::Secondary);
     controls->addButton(b.start, ResponsiveCommandBar::Essential);
-    controls->addButton(b.cancel, ResponsiveCommandBar::WideOnly, i18n::tr("取消"));
+    controls->addButton(b.cancel, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(b.start, b.cancel, false);
     controls->addStretch(1);
     for (QPushButton* pb : {b.exportBtn, b.edit, b.diffList}) {
         pb->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
@@ -748,6 +749,7 @@ void applyRunningWidgetStates(bool running, const OptionControls& o, const Toolb
     o.closeness->setEnabled(!running && mode == textcompare::AlignMode::Standard);
     o.detectMoved->setEnabled(!running && mode != textcompare::AlignMode::Unsorted);
     swapAct->setEnabled(!running); recompareAct->setEnabled(!running); cancelAct->setEnabled(running);
+    workflowux::bindReloadCancelSlot(b.start, b.cancel, running);
     for (QAction* a : {pasteL, pasteR, clipAct, expPatch, appPatch, rulePresetsAct}) if (a) a->setEnabled(!running);
     b.exportBtn->setEnabled(!running && comparisonAvailable);
     if (printAct) printAct->setEnabled(canPrintNow);

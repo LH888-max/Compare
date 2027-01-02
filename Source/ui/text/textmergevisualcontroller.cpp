@@ -403,7 +403,6 @@ void TextMergeVisualController::configureConflictTable(QTableView* table,
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setMaximumHeight(84);
-    table->hide();
 }
 
 void TextMergeVisualController::showOutputGutterMenu(
@@ -512,7 +511,6 @@ void TextMergeVisualController::rebuildConflictTable(QTableView* table,
         });
     }
     model->setRows(std::move(rows));
-    table->setVisible(!active.isEmpty());
 }
 
 void TextMergeVisualController::updateAnchorMarks(const TextMergeStateController& state,

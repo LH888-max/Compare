@@ -138,6 +138,7 @@ private:
     void setPreview(bool enabled);
     void updateIgnoreColorBtn();
     void updateFrameBar();
+    void updateDiffPaneTitle();
     void triggerSideTransformRecompare();
     imagecompare::ImageCompareOptions currentOptions() const;
 
@@ -163,6 +164,9 @@ private:
     QPushButton* quickFitButton_ = nullptr;
     QLabel* sizeMismatchBanner_ = nullptr;
     QLabel* downsampledBanner_ = nullptr;
+    QLabel* regionPendingBanner_ = nullptr;
+    QLabel* diffTitleLabel_ = nullptr;
+    QWidget* diffPane_ = nullptr;
     QLabel* legendLabel_ = nullptr;
     QLabel* regionSummaryLabel_ = nullptr;
     QListWidget* regionList_ = nullptr;

@@ -1,5 +1,6 @@
 #include "imageregioncontroller.h"
 
+#include "apptheme.h"
 #include "apptheme_tokens.h"
 #include "i18n.h"
 #include "toggleswitch.h"
@@ -11,7 +12,10 @@
 #include <QPen>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <QVBoxLayout>
+
+#include <memory>
 
 ImageRegionController::ImageRegionController(QObject* parent)
     : QObject(parent)
@@ -59,7 +63,9 @@ QWidget* ImageRegionController::createSidebarWidget(QWidget* parent)
         } else {
             pendingDragAction_ = PendingDragAction::SetRoi;
             if (enableMeasureModeHandler_) enableMeasureModeHandler_(true);
-            emit statusHint(i18n::tr("请在画布上拖动框选要对比的区域，松开鼠标后自动应用「仅比较选中区域」。"));
+            const QString msg = i18n::tr("请在画布上拖动框选要对比的区域（按 Esc 取消）");
+            emit pendingDragHintChanged(msg);
+            emit statusHint(msg);
         }
     });
 
@@ -75,7 +81,9 @@ QWidget* ImageRegionController::createSidebarWidget(QWidget* parent)
         } else {
             pendingDragAction_ = PendingDragAction::AddIgnoreMask;
             if (enableMeasureModeHandler_) enableMeasureModeHandler_(true);
-            emit statusHint(i18n::tr("请在画布上拖动框选要忽略的遮罩区域，松开鼠标后自动忽略并重新比较。"));
+            const QString msg = i18n::tr("请在画布上拖动框选要忽略的遮罩区域（按 Esc 取消）");
+            emit pendingDragHintChanged(msg);
+            emit statusHint(msg);
         }
     });
 
@@ -93,6 +101,14 @@ QWidget* ImageRegionController::createSidebarWidget(QWidget* parent)
         clearRegions(true);
     });
     lay->addWidget(clearRegionsBtn_);
+
+    regionItemsHost_ = new QWidget(box);
+    regionItemsHost_->setObjectName(QStringLiteral("imageRegionItemsList"));
+    auto* itemsLay = new QVBoxLayout(regionItemsHost_);
+    itemsLay->setContentsMargins(0, 0, 0, 0);
+    itemsLay->setSpacing(3);
+    regionItemsHost_->setVisible(false);
+    lay->addWidget(regionItemsHost_);
 
     summaryLabel_ = new QLabel(box);
     summaryLabel_->setObjectName(QStringLiteral("imageRegionFilterSummary"));
@@ -117,6 +133,15 @@ void ImageRegionController::setRoi(const QRect& rect, bool emitRecompare)
     const QRect norm = rect.normalized();
     roiRect_ = (norm.isValid() && !norm.isEmpty()) ? norm : QRect();
     pendingDragAction_ = PendingDragAction::None;
+    emit pendingDragHintChanged(QString());
+    updateSummaryUi();
+    emit regionConfigChanged(emitRecompare);
+}
+
+void ImageRegionController::clearRoi(bool emitRecompare)
+{
+    if (roiRect_.isEmpty()) return;
+    roiRect_ = QRect();
     updateSummaryUi();
     emit regionConfigChanged(emitRecompare);
 }
@@ -131,6 +156,15 @@ void ImageRegionController::addIgnoreMask(const QRect& rect, bool emitRecompare)
     }
     ignoreMasks_.append(norm);
     pendingDragAction_ = PendingDragAction::None;
+    emit pendingDragHintChanged(QString());
+    updateSummaryUi();
+    emit regionConfigChanged(emitRecompare);
+}
+
+void ImageRegionController::removeIgnoreMask(int index, bool emitRecompare)
+{
+    if (index < 0 || index >= ignoreMasks_.size()) return;
+    ignoreMasks_.removeAt(index);
     updateSummaryUi();
     emit regionConfigChanged(emitRecompare);
 }
@@ -141,10 +175,19 @@ void ImageRegionController::clearRegions(bool emitRecompare)
     roiRect_ = QRect();
     ignoreMasks_.clear();
     pendingDragAction_ = PendingDragAction::None;
+    emit pendingDragHintChanged(QString());
     updateSummaryUi();
     if (had) {
         emit regionConfigChanged(emitRecompare);
     }
+}
+
+void ImageRegionController::cancelPendingDrag()
+{
+    if (pendingDragAction_ == PendingDragAction::None) return;
+    pendingDragAction_ = PendingDragAction::None;
+    if (enableMeasureModeHandler_) enableMeasureModeHandler_(false);
+    emit pendingDragHintChanged(QString());
 }
 
 void ImageRegionController::setScaleToFitMismatch(bool enabled, bool emitRecompare)
@@ -166,6 +209,7 @@ void ImageRegionController::onViewportRegionDragged(const QRect& rect)
     }
     const PendingDragAction action = pendingDragAction_;
     pendingDragAction_ = PendingDragAction::None;
+    emit pendingDragHintChanged(QString());
     if (enableMeasureModeHandler_) enableMeasureModeHandler_(false);
     if (action == PendingDragAction::SetRoi) {
         setRoi(rect, true);
@@ -182,6 +226,51 @@ void ImageRegionController::setBusy(bool busy)
     if (clearRegionsBtn_) clearRegionsBtn_->setEnabled(!busy && hasAnyRegionFilter());
 }
 
+void ImageRegionController::rebuildRegionItemsList()
+{
+    if (!regionItemsHost_) return;
+    auto* lay = qobject_cast<QVBoxLayout*>(regionItemsHost_->layout());
+    if (!lay) return;
+    while (std::unique_ptr<QLayoutItem> item{lay->takeAt(0)}) {
+        if (QWidget* w = item->widget()) w->deleteLater();
+    }
+    const auto addChip = [&](const QString& labelText, const QString& delTip, std::function<void()> onDelete) {
+        auto* row = new QWidget(regionItemsHost_);
+        auto* rl = new QHBoxLayout(row);
+        rl->setContentsMargins(0, 0, 0, 0);
+        rl->setSpacing(4);
+        auto* lbl = new QLabel(labelText, row);
+        lbl->setProperty("role", QStringLiteral("mutedHint"));
+        lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        lbl->setToolTip(labelText);
+        auto* del = new QToolButton(row);
+        del->setAutoRaise(true);
+        del->setProperty("compactAction", true);
+        del->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+        del->setIconSize(QSize(11, 11));
+        del->setToolTip(delTip);
+        del->setAccessibleName(delTip);
+        connect(del, &QToolButton::clicked, this, [onDelete = std::move(onDelete)]() { onDelete(); });
+        rl->addWidget(lbl, 1);
+        rl->addWidget(del);
+        lay->addWidget(row);
+    };
+    if (!roiRect_.isEmpty()) {
+        addChip(i18n::tr("选区 (%1,%2) %3×%4")
+                    .arg(roiRect_.x()).arg(roiRect_.y()).arg(roiRect_.width()).arg(roiRect_.height()),
+                i18n::tr("移除选区限制"),
+                [this]() { clearRoi(true); });
+    }
+    for (int i = 0; i < ignoreMasks_.size(); ++i) {
+        const QRect& m = ignoreMasks_.at(i);
+        addChip(i18n::tr("遮罩 #%1 (%2,%3) %4×%5")
+                    .arg(i + 1).arg(m.x()).arg(m.y()).arg(m.width()).arg(m.height()),
+                i18n::tr("删除忽略遮罩 #%1").arg(i + 1),
+                [this, i]() { removeIgnoreMask(i, true); });
+    }
+    regionItemsHost_->setVisible(hasAnyRegionFilter());
+}
+
 void ImageRegionController::updateSummaryUi()
 {
     const bool hasFilter = hasAnyRegionFilter();
@@ -189,6 +278,7 @@ void ImageRegionController::updateSummaryUi()
         clearRegionsBtn_->setEnabled(hasFilter);
         clearRegionsBtn_->setVisible(hasFilter);
     }
+    rebuildRegionItemsList();
     if (!summaryLabel_) return;
     QStringList parts;
     if (!roiRect_.isEmpty()) {

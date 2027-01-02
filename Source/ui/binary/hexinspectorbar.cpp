@@ -1,10 +1,12 @@
 #include "hexinspectorbar.h"
+#include "apptheme.h"
 #include "apptheme_tokens.h"
 #include "hexviewwidget.h"
 #include "i18n.h"
 
 #include <QDateTime>
 #include <QEvent>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QStringList>
@@ -15,22 +17,27 @@
 
 namespace {
 
+struct DecodedField {
+    QString value;
+    bool valid = false;
+};
+
 struct DecodedInspectorFields {
     bool valid = false;
     QString offsetHeader;
-    QString int8Text;
-    QString int16Text;
-    QString int32Text;
-    QString int64Text;
-    QString floatText;
-    QString asciiText;
-    QString utf8Text;
+    DecodedField int8;
+    DecodedField int16;
+    DecodedField int32;
+    DecodedField int64;
+    DecodedField flt;
+    DecodedField ascii;
+    DecodedField utf8;
     QString utf16Label;
-    QString utf16Text;
-    QString unixTimeText;
-    QString fileTimeText;
-    QString guidText;
-    QString bitsText;
+    DecodedField utf16;
+    DecodedField bits;
+    DecodedField unixTime;
+    DecodedField fileTime;
+    DecodedField guid;
     QString plainSummary;
 };
 
@@ -41,6 +48,7 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
                                      bool bigEndian)
 {
     DecodedInspectorFields out;
+    out.utf16Label = bigEndian ? QStringLiteral("UTF-16BE") : QStringLiteral("UTF-16LE");
     if (!view || !view->hasLoadedFile() || pos >= view->availableLogicalBytes()) {
         return out;
     }
@@ -78,7 +86,7 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
                            .arg(isRightSide ? QStringLiteral("B") : QStringLiteral("A"),
                                 view->offsetText(pos),
                                 selLen > 1 ? i18n::tr(" [%1B]").arg(selLen) : QString());
-    out.int8Text = QStringLiteral("i8:%1 u8:%2").arg(i8).arg(u8);
+    out.int8 = {QStringLiteral("%1 / %2").arg(i8).arg(u8), true};
 
     QString bits;
     bits.reserve(9);
@@ -86,62 +94,56 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
         bits.append(((u8 >> bit) & 1u) ? QLatin1Char('1') : QLatin1Char('0'));
         if (bit == 4) bits.append(QLatin1Char('_'));
     }
-    out.bitsText = QStringLiteral("Bits:%1").arg(bits);
+    out.bits = {bits, true};
 
     QStringList parts;
-    parts << out.offsetHeader << out.int8Text;
+    parts << out.offsetHeader
+          << QStringLiteral("i8:%1 u8:%2").arg(i8).arg(u8);
 
     if (raw.size() >= 2) {
         const quint16 u16 = readU16(p);
-        out.int16Text = QStringLiteral("i16:%1 u16:%2").arg(static_cast<qint16>(u16)).arg(u16);
-        parts << out.int16Text;
+        out.int16 = {QStringLiteral("%1 / %2").arg(static_cast<qint16>(u16)).arg(u16), true};
+        parts << QStringLiteral("i16:%1 u16:%2").arg(static_cast<qint16>(u16)).arg(u16);
     }
     if (raw.size() >= 4) {
         const quint32 u32 = readU32(p);
         float f32 = 0.0f;
         std::memcpy(&f32, &u32, sizeof(float));
-        out.int32Text = QStringLiteral("i32:%1 u32:%2").arg(static_cast<qint32>(u32)).arg(u32);
-        out.floatText = QStringLiteral("f32:%1").arg(f32, 0, 'g', 5);
+        out.int32 = {QStringLiteral("%1 / %2").arg(static_cast<qint32>(u32)).arg(u32), true};
+        out.flt = {QStringLiteral("%1").arg(f32, 0, 'g', 5), true};
         parts << QStringLiteral("i32:%1 u32:%2 f32:%3")
                      .arg(static_cast<qint32>(u32)).arg(u32).arg(f32, 0, 'g', 5);
-        if (u32 >= 946684800u && u32 <= 4102444800u) { // 2000-01-01 .. 2100-01-01 UTC
+        if (u32 >= 946684800u && u32 <= 4102444800u) {
             const QDateTime dt = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(u32), QTimeZone::utc());
-            out.unixTimeText = QStringLiteral("UTC:%1").arg(dt.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
-        } else {
-            out.unixTimeText = QStringLiteral("UTC:—");
+            out.unixTime = {dt.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")), true};
+            parts << QStringLiteral("UTC:%1").arg(out.unixTime.value);
         }
     }
     if (raw.size() >= 8) {
         const quint64 u64 = readU64(p);
         double f64 = 0.0;
         std::memcpy(&f64, &u64, sizeof(double));
-        out.int64Text = QStringLiteral("i64:%1 u64:%2").arg(static_cast<qint64>(u64)).arg(u64);
-        if (!out.floatText.isEmpty()) out.floatText += QStringLiteral(" ");
-        out.floatText += QStringLiteral("f64:%1").arg(f64, 0, 'g', 6);
+        out.int64 = {QStringLiteral("%1 / %2").arg(static_cast<qint64>(u64)).arg(u64), true};
+        out.flt.value += QStringLiteral(" / %1").arg(f64, 0, 'g', 6);
         parts << QStringLiteral("i64:%1 u64:%2 f64:%3")
                      .arg(static_cast<qint64>(u64)).arg(u64).arg(f64, 0, 'g', 6);
 
-        // Windows FILETIME (100-ns intervals since 1601-01-01 UTC)
         constexpr quint64 kFileTimeEpochDiff = 116444736000000000ULL;
-        constexpr quint64 kMaxFileTimeUnixSecs = 7258118400ULL; // 2200-01-01 UTC
+        constexpr quint64 kMaxFileTimeUnixSecs = 7258118400ULL;
         if (u64 >= kFileTimeEpochDiff) {
             const quint64 unixSecs = (u64 - kFileTimeEpochDiff) / 10000000ULL;
             if (unixSecs <= kMaxFileTimeUnixSecs) {
                 const QDateTime ft = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(unixSecs), QTimeZone::utc());
-                out.fileTimeText = QStringLiteral("FILETIME:%1").arg(ft.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
-            } else {
-                out.fileTimeText = QStringLiteral("FILETIME:—");
+                out.fileTime = {ft.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")), true};
+                parts << QStringLiteral("FILETIME:%1").arg(out.fileTime.value);
             }
-        } else {
-            out.fileTimeText = QStringLiteral("FILETIME:—");
         }
     }
     if (raw.size() >= 16) {
-        // Microsoft mixed-endian GUID layout: Data1(u32 LE)-Data2(u16 LE)-Data3(u16 LE)-Data4(8B BE)
         const quint32 d1 = (quint32(p[3]) << 24) | (quint32(p[2]) << 16) | (quint32(p[1]) << 8) | p[0];
         const quint16 d2 = static_cast<quint16>((quint16(p[5]) << 8) | p[4]);
         const quint16 d3 = static_cast<quint16>((quint16(p[7]) << 8) | p[6]);
-        out.guidText = QStringLiteral("GUID:{%1-%2-%3-%4%5-%6%7%8%9%10%11}")
+        const QString guidVal = QStringLiteral("{%1-%2-%3-%4%5-%6%7%8%9%10%11}")
             .arg(d1, 8, 16, QLatin1Char('0'))
             .arg(d2, 4, 16, QLatin1Char('0'))
             .arg(d3, 4, 16, QLatin1Char('0'))
@@ -154,7 +156,8 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
             .arg(p[14], 2, 16, QLatin1Char('0'))
             .arg(p[15], 2, 16, QLatin1Char('0'))
             .toUpper();
-        parts << out.guidText;
+        out.guid = {guidVal, true};
+        parts << (QStringLiteral("GUID:") + guidVal);
     }
 
     QString ascii;
@@ -162,8 +165,8 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
         const uchar c = p[i];
         ascii.append((c >= 32 && c <= 126) ? QChar(c) : QLatin1Char('.'));
     }
-    out.asciiText = QStringLiteral("ASCII:\"%1\"").arg(ascii);
-    parts << out.asciiText;
+    out.ascii = {QStringLiteral("\"%1\"").arg(ascii), true};
+    parts << (QStringLiteral("ASCII:") + out.ascii.value);
 
     const auto formatCodePoint = [](char32_t cp) -> QString {
         const QString hex = QStringLiteral("U+%1")
@@ -174,7 +177,6 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
         return QStringLiteral("'%1'(%2)").arg(QString::fromUcs4(&cp, 1), hex);
     };
 
-    QString utf8Val = i18n::tr("无效");
     {
         char32_t cp = 0;
         bool valid = false;
@@ -202,81 +204,76 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
                 valid = (cp >= 0x10000 && cp <= 0x10FFFF);
             }
         }
-        if (valid) utf8Val = formatCodePoint(cp);
+        if (valid) {
+            out.utf8 = {formatCodePoint(cp), true};
+            parts << (QStringLiteral("UTF-8:") + out.utf8.value);
+        } else {
+            parts << (QStringLiteral("UTF-8:") + i18n::tr("无效"));
+        }
     }
-    out.utf8Text = QStringLiteral("UTF-8:%1").arg(utf8Val);
-    parts << out.utf8Text;
 
-    out.utf16Label = bigEndian ? QStringLiteral("UTF-16BE") : QStringLiteral("UTF-16LE");
     if (raw.size() >= 2) {
-        QString utf16Val = i18n::tr("无效");
         const quint16 u0 = readU16(p);
+        bool valid16 = false;
+        char32_t cp16 = 0;
         if (u0 < 0xD800 || u0 > 0xDFFF) {
-            utf16Val = formatCodePoint(static_cast<char32_t>(u0));
+            cp16 = static_cast<char32_t>(u0);
+            valid16 = true;
         } else if (u0 >= 0xD800 && u0 <= 0xDBFF && raw.size() >= 4) {
             const quint16 u1 = readU16(p + 2);
             if (u1 >= 0xDC00 && u1 <= 0xDFFF) {
-                const char32_t cp = 0x10000u + ((char32_t(u0 - 0xD800u) << 10) | char32_t(u1 - 0xDC00u));
-                utf16Val = formatCodePoint(cp);
+                cp16 = 0x10000u + ((char32_t(u0 - 0xD800u) << 10) | char32_t(u1 - 0xDC00u));
+                valid16 = true;
             }
         }
-        out.utf16Text = QStringLiteral("%1:%2").arg(out.utf16Label, utf16Val);
-        parts << out.utf16Text;
+        if (valid16) {
+            out.utf16 = {formatCodePoint(cp16), true};
+            parts << QStringLiteral("%1:%2").arg(out.utf16Label, out.utf16.value);
+        } else {
+            parts << QStringLiteral("%1:%2").arg(out.utf16Label, i18n::tr("无效"));
+        }
     }
 
-    parts << out.bitsText;
-    if (!out.unixTimeText.isEmpty() && !out.unixTimeText.endsWith(QStringLiteral("—"))) {
-        parts << out.unixTimeText;
-    }
-    if (!out.fileTimeText.isEmpty() && !out.fileTimeText.endsWith(QStringLiteral("—"))) {
-        parts << out.fileTimeText;
-    }
+    parts << (QStringLiteral("Bits:") + out.bits.value);
     out.plainSummary = parts.join(QStringLiteral(" | "));
     return out;
 }
 
-QString formatRichRow(const DecodedInspectorFields& self,
-                      const DecodedInspectorFields& peer,
-                      const QString& diffColorHex,
-                      const QString& mutedColorHex,
-                      int* diffCountOut)
+QLabel* makeCellLabel(QWidget* parent, bool isHeaderName = false)
 {
-    if (!self.valid) {
-        return QStringLiteral("<span style=\"color:%1;\">%2</span>")
-            .arg(mutedColorHex, i18n::tr("当前偏移无可读字节").toHtmlEscaped());
+    auto* lbl = new QLabel(parent);
+    lbl->setTextFormat(Qt::RichText);
+    lbl->setWordWrap(false);
+    lbl->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    lbl->setMinimumWidth(0);
+    if (isHeaderName) {
+        lbl->setProperty("role", QStringLiteral("mutedHint"));
+    } else {
+        lbl->setFont(apptheme::monoFont(8));
+        lbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
     }
-    const bool comparePeer = peer.valid;
-    int diffs = 0;
-    QStringList segs;
-    segs << QStringLiteral("<b>%1</b>").arg(self.offsetHeader.toHtmlEscaped());
+    return lbl;
+}
 
-    const auto appendField = [&](const QString& a, const QString& b) {
-        if (a.isEmpty()) return;
-        const bool isDiff = comparePeer && !b.isEmpty() && (a != b);
-        if (isDiff) {
-            ++diffs;
-            segs << QStringLiteral("<span style=\"color:%1;font-weight:600;\">%2</span>")
-                        .arg(diffColorHex, a.toHtmlEscaped());
-        } else {
-            segs << a.toHtmlEscaped();
-        }
-    };
-
-    appendField(self.int8Text, peer.int8Text);
-    appendField(self.int16Text, peer.int16Text);
-    appendField(self.int32Text, peer.int32Text);
-    appendField(self.int64Text, peer.int64Text);
-    appendField(self.floatText, peer.floatText);
-    appendField(self.asciiText, peer.asciiText);
-    appendField(self.utf8Text, peer.utf8Text);
-    appendField(self.utf16Text, peer.utf16Text);
-    appendField(self.unixTimeText, peer.unixTimeText);
-    appendField(self.fileTimeText, peer.fileTimeText);
-    appendField(self.guidText, peer.guidText);
-    appendField(self.bitsText, peer.bitsText);
-
-    if (diffCountOut) *diffCountOut = diffs;
-    return segs.join(QStringLiteral(" <span style=\"color:%1;\">|</span> ").arg(mutedColorHex));
+void setCellValue(QLabel* cell,
+                  const DecodedField& field,
+                  bool highlightDiff,
+                  const QString& diffHex,
+                  const QString& mutedHex)
+{
+    if (!cell) return;
+    if (!field.valid) {
+        cell->setText(QStringLiteral("<span style=\"color:%1;\">—</span>").arg(mutedHex));
+        cell->setToolTip(QString());
+        return;
+    }
+    const QString escaped = field.value.toHtmlEscaped();
+    if (highlightDiff) {
+        cell->setText(QStringLiteral("<span style=\"color:%1;font-weight:600;\">%2</span>").arg(diffHex, escaped));
+    } else {
+        cell->setText(escaped);
+    }
+    cell->setToolTip(field.value);
 }
 
 } // namespace
@@ -285,17 +282,16 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     : QFrame(parent)
 {
     setObjectName(QStringLiteral("hexDataInspector"));
-    setMinimumHeight(46);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(10, 4, 10, 4);
-    root->setSpacing(2);
+    root->setContentsMargins(10, 6, 10, 6);
+    root->setSpacing(4);
 
     auto* topRow = new QHBoxLayout();
     topRow->setContentsMargins(0, 0, 0, 0);
     topRow->setSpacing(8);
 
-    auto* title = new QLabel(i18n::tr("数据解析 (左右对照)"), this);
+    auto* title = new QLabel(i18n::tr("数据解析"), this);
     title->setProperty("paneHeader", true);
 
     endianButton_ = new QToolButton(this);
@@ -312,35 +308,141 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
         }
     });
 
+    moreTypesButton_ = new QToolButton(this);
+    moreTypesButton_->setObjectName(QStringLiteral("hexInspectorMoreTypesButton"));
+    moreTypesButton_->setProperty("compactAction", true);
+    moreTypesButton_->setCheckable(true);
+    moreTypesButton_->setChecked(false);
+    moreTypesButton_->setAutoRaise(true);
+    moreTypesButton_->setText(i18n::tr("更多类型"));
+    moreTypesButton_->setToolTip(i18n::tr("展开或收起 FILETIME 与 GUID 解析"));
+    connect(moreTypesButton_, &QToolButton::toggled, this, [this]() {
+        updateExtendedVisibility();
+    });
+
+    leftRowLabel_ = new QLabel(i18n::tr("A —"), this);
+    leftRowLabel_->setObjectName(QStringLiteral("hexInspectorLeftRow"));
+    leftRowLabel_->setFont(apptheme::monoFont(8));
+    leftRowLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    leftRowLabel_->setProperty("role", QStringLiteral("mutedHint"));
+
+    rightRowLabel_ = new QLabel(i18n::tr("B —"), this);
+    rightRowLabel_->setObjectName(QStringLiteral("hexInspectorRightRow"));
+    rightRowLabel_->setFont(apptheme::monoFont(8));
+    rightRowLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    rightRowLabel_->setProperty("role", QStringLiteral("mutedHint"));
+    rightRowLabel_->setVisible(false);
+
     diffBadge_ = new QLabel(this);
     diffBadge_->setObjectName(QStringLiteral("hexInspectorDiffBadge"));
     diffBadge_->setProperty("role", QStringLiteral("mutedHint"));
 
+    closeButton_ = new QToolButton(this);
+    closeButton_->setObjectName(QStringLiteral("hexInspectorCloseButton"));
+    closeButton_->setAutoRaise(true);
+    closeButton_->setProperty("compactAction", true);
+    closeButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    closeButton_->setIconSize(QSize(12, 12));
+    closeButton_->setToolTip(i18n::tr("隐藏数据解析面板"));
+    closeButton_->setAccessibleName(i18n::tr("隐藏数据解析面板"));
+
     topRow->addWidget(title);
     topRow->addWidget(endianButton_);
+    topRow->addWidget(moreTypesButton_);
+    topRow->addSpacing(6);
+    topRow->addWidget(leftRowLabel_);
+    topRow->addWidget(rightRowLabel_);
+    topRow->addSpacing(6);
     topRow->addWidget(diffBadge_);
     topRow->addStretch(1);
+    topRow->addWidget(closeButton_);
     root->addLayout(topRow);
 
-    leftRowLabel_ = new QLabel(
-        i18n::tr("点击任意字节同屏并排查看左右 Int8/16/32/64、Float/Double、UTF-8/16、时间与位标志"), this);
-    leftRowLabel_->setObjectName(QStringLiteral("hexInspectorLeftRow"));
-    leftRowLabel_->setFont(apptheme::monoFont(8));
-    leftRowLabel_->setTextFormat(Qt::RichText);
-    leftRowLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    leftRowLabel_->setWordWrap(true);
-    leftRowLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-    root->addWidget(leftRowLabel_);
+    auto* grid = new QGridLayout();
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setHorizontalSpacing(10);
+    grid->setVerticalSpacing(2);
 
-    rightRowLabel_ = new QLabel(this);
-    rightRowLabel_->setObjectName(QStringLiteral("hexInspectorRightRow"));
-    rightRowLabel_->setFont(apptheme::monoFont(8));
-    rightRowLabel_->setTextFormat(Qt::RichText);
-    rightRowLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    rightRowLabel_->setWordWrap(true);
-    rightRowLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
-    rightRowLabel_->setVisible(false);
-    root->addWidget(rightRowLabel_);
+    const QStringList leftHeaders = {
+        QStringLiteral("Int8 / u8"),
+        QStringLiteral("Int16 / u16"),
+        QStringLiteral("Int32 / u32"),
+        QStringLiteral("Int64 / u64"),
+        QStringLiteral("Float / Double")
+    };
+    const QStringList rightHeaders = {
+        QStringLiteral("ASCII"),
+        QStringLiteral("UTF-8"),
+        QStringLiteral("UTF-16LE"),
+        QStringLiteral("Bits"),
+        QStringLiteral("Unix UTC")
+    };
+
+    // Column headers for both halves
+    const auto addColHead = [&](int col, const QString& text) {
+        auto* h = new QLabel(text, this);
+        h->setProperty("role", QStringLiteral("mutedHint"));
+        grid->addWidget(h, 0, col);
+    };
+    addColHead(0, i18n::tr("类型"));
+    addColHead(1, i18n::tr("左侧 A"));
+    addColHead(2, i18n::tr("右侧 B"));
+    addColHead(3, i18n::tr("类型"));
+    addColHead(4, i18n::tr("左侧 A"));
+    addColHead(5, i18n::tr("右侧 B"));
+
+    coreRows_.resize(10);
+    for (int i = 0; i < 5; ++i) {
+        const int r = i + 1;
+        coreRows_[i].nameLabel = makeCellLabel(this, true);
+        coreRows_[i].nameLabel->setText(leftHeaders.at(i));
+        coreRows_[i].leftValue = makeCellLabel(this);
+        coreRows_[i].rightValue = makeCellLabel(this);
+        grid->addWidget(coreRows_[i].nameLabel, r, 0);
+        grid->addWidget(coreRows_[i].leftValue, r, 1);
+        grid->addWidget(coreRows_[i].rightValue, r, 2);
+
+        const int j = i + 5;
+        coreRows_[j].nameLabel = makeCellLabel(this, true);
+        coreRows_[j].nameLabel->setText(rightHeaders.at(i));
+        coreRows_[j].leftValue = makeCellLabel(this);
+        coreRows_[j].rightValue = makeCellLabel(this);
+        grid->addWidget(coreRows_[j].nameLabel, r, 3);
+        grid->addWidget(coreRows_[j].leftValue, r, 4);
+        grid->addWidget(coreRows_[j].rightValue, r, 5);
+    }
+    grid->setColumnStretch(0, 0);
+    grid->setColumnStretch(1, 2);
+    grid->setColumnStretch(2, 2);
+    grid->setColumnStretch(3, 0);
+    grid->setColumnStretch(4, 2);
+    grid->setColumnStretch(5, 2);
+    root->addLayout(grid);
+
+    extendedContainer_ = new QWidget(this);
+    extendedContainer_->setObjectName(QStringLiteral("hexInspectorExtendedRows"));
+    auto* extGrid = new QGridLayout(extendedContainer_);
+    extGrid->setContentsMargins(0, 2, 0, 0);
+    extGrid->setHorizontalSpacing(10);
+    extGrid->setVerticalSpacing(2);
+    const QStringList extNames = {QStringLiteral("FILETIME"), QStringLiteral("GUID")};
+    extendedRows_.resize(2);
+    for (int i = 0; i < 2; ++i) {
+        extendedRows_[i].nameLabel = makeCellLabel(extendedContainer_, true);
+        extendedRows_[i].nameLabel->setText(extNames.at(i));
+        extendedRows_[i].leftValue = makeCellLabel(extendedContainer_);
+        extendedRows_[i].rightValue = makeCellLabel(extendedContainer_);
+        extGrid->addWidget(extendedRows_[i].nameLabel, i, 0);
+        extGrid->addWidget(extendedRows_[i].leftValue, i, 1);
+        extGrid->addWidget(extendedRows_[i].rightValue, i, 2);
+    }
+    extGrid->setColumnStretch(0, 0);
+    extGrid->setColumnStretch(1, 1);
+    extGrid->setColumnStretch(2, 1);
+    extendedContainer_->setVisible(false);
+    root->addWidget(extendedContainer_);
+
+    reset();
 }
 
 void HexInspectorBar::bindViews(HexViewWidget* leftView, HexViewWidget* rightView)
@@ -354,18 +456,36 @@ void HexInspectorBar::setOffsetMapper(OffsetMapper mapper)
     offsetMapper_ = std::move(mapper);
 }
 
+void HexInspectorBar::updateExtendedVisibility()
+{
+    if (extendedContainer_ && moreTypesButton_) {
+        extendedContainer_->setVisible(moreTypesButton_->isChecked());
+    }
+}
+
 void HexInspectorBar::reset()
 {
     lastSource_.clear();
     differingFieldCount_ = 0;
     setProperty("inspectorDiffFieldCount", 0);
-    diffBadge_->clear();
-    const QString hint = i18n::tr("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值");
-    leftRowLabel_->setText(hint.toHtmlEscaped());
-    leftRowLabel_->setToolTip(hint);
-    rightRowLabel_->clear();
+    diffBadge_->setText(i18n::tr("选择任意字节查看解析"));
+    leftRowLabel_->setText(i18n::tr("A —"));
+    leftRowLabel_->setToolTip(QString());
+    rightRowLabel_->setText(i18n::tr("B —"));
     rightRowLabel_->setToolTip(QString());
     rightRowLabel_->setVisible(false);
+
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isAppDarkPalette());
+    const QString mutedHex = tk.textMuted.name();
+    const DecodedField empty;
+    for (const FieldRow& row : coreRows_) {
+        setCellValue(row.leftValue, empty, false, QString(), mutedHex);
+        setCellValue(row.rightValue, empty, false, QString(), mutedHex);
+    }
+    for (const FieldRow& row : extendedRows_) {
+        setCellValue(row.leftValue, empty, false, QString(), mutedHex);
+        setCellValue(row.rightValue, empty, false, QString(), mutedHex);
+    }
 }
 
 void HexInspectorBar::applyPreferences()
@@ -373,16 +493,27 @@ void HexInspectorBar::applyPreferences()
     const QFont mono = apptheme::monoFont(8);
     leftRowLabel_->setFont(mono);
     rightRowLabel_->setFont(mono);
+    for (const FieldRow& row : coreRows_) {
+        if (row.leftValue) row.leftValue->setFont(mono);
+        if (row.rightValue) row.rightValue->setFont(mono);
+    }
+    for (const FieldRow& row : extendedRows_) {
+        if (row.leftValue) row.leftValue->setFont(mono);
+        if (row.rightValue) row.rightValue->setFont(mono);
+    }
     if (lastSource_) {
         updateFromView(lastSource_, lastRightSide_);
+    } else {
+        reset();
     }
 }
 
 void HexInspectorBar::changeEvent(QEvent* event)
 {
     QFrame::changeEvent(event);
-    if (event && event->type() == QEvent::PaletteChange && lastSource_) {
-        updateFromView(lastSource_, lastRightSide_);
+    if (event && event->type() == QEvent::PaletteChange) {
+        if (lastSource_) updateFromView(lastSource_, lastRightSide_);
+        else reset();
     }
 }
 
@@ -414,47 +545,63 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
         if (!isRightSide && rightV->hasSelection()) rightPos = rightV->selectionStart();
     }
 
-    const DecodedInspectorFields leftFields = decodeBytesAt(leftV, false, leftPos, !isRightSide ? selLen : 1, bigEndian_);
-    const DecodedInspectorFields rightFields = decodeBytesAt(rightV, true, rightPos, isRightSide ? selLen : 1, bigEndian_);
-    const DecodedInspectorFields& activeFields = isRightSide ? rightFields : leftFields;
+    const DecodedInspectorFields leftF = decodeBytesAt(leftV, false, leftPos, !isRightSide ? selLen : 1, bigEndian_);
+    const DecodedInspectorFields rightF = decodeBytesAt(rightV, true, rightPos, isRightSide ? selLen : 1, bigEndian_);
+    const DecodedInspectorFields& activeF = isRightSide ? rightF : leftF;
 
-    if (!activeFields.valid) {
-        const QString msg = i18n::tr("当前位置无可读字节");
-        leftRowLabel_->setText(msg.toHtmlEscaped());
-        leftRowLabel_->setToolTip(msg);
-        rightRowLabel_->setVisible(false);
-        differingFieldCount_ = 0;
-        setProperty("inspectorDiffFieldCount", 0);
-        diffBadge_->clear();
+    if (!activeF.valid) {
+        reset();
+        diffBadge_->setText(i18n::tr("当前位置无可读字节"));
         return;
     }
 
     const bool dark = apptheme::isAppDarkPalette();
     const apptheme::Tokens tk = apptheme::tokens(dark);
-    const QString diffColorHex = tk.dangerText.name();
-    const QString mutedColorHex = tk.textSecondary.name();
+    const QString diffHex = tk.dangerText.name();
+    const QString mutedHex = tk.textMuted.name();
+    const bool compareBoth = leftF.valid && rightF.valid;
+
+    coreRows_[7].nameLabel->setText(activeF.utf16Label);
 
     int diffCount = 0;
-    const QString leftHtml = formatRichRow(leftFields, rightFields, diffColorHex, mutedColorHex, &diffCount);
-    const QString rightHtml = formatRichRow(rightFields, leftFields, diffColorHex, mutedColorHex, nullptr);
+    auto bindPair = [&](const FieldRow& row, const DecodedField& a, const DecodedField& b) {
+        const bool bothInvalid = !a.valid && !b.valid;
+        const bool isDiff = compareBoth && !bothInvalid && (a.valid != b.valid || a.value != b.value);
+        if (isDiff) {
+            ++diffCount;
+        }
+        setCellValue(row.leftValue, a, isDiff && a.valid, diffHex, mutedHex);
+        setCellValue(row.rightValue, b, isDiff && b.valid, diffHex, mutedHex);
+    };
 
-    differingFieldCount_ = (leftFields.valid && rightFields.valid) ? diffCount : 0;
+    bindPair(coreRows_[0], leftF.int8, rightF.int8);
+    bindPair(coreRows_[1], leftF.int16, rightF.int16);
+    bindPair(coreRows_[2], leftF.int32, rightF.int32);
+    bindPair(coreRows_[3], leftF.int64, rightF.int64);
+    bindPair(coreRows_[4], leftF.flt, rightF.flt);
+    bindPair(coreRows_[5], leftF.ascii, rightF.ascii);
+    bindPair(coreRows_[6], leftF.utf8, rightF.utf8);
+    bindPair(coreRows_[7], leftF.utf16, rightF.utf16);
+    bindPair(coreRows_[8], leftF.bits, rightF.bits);
+    bindPair(coreRows_[9], leftF.unixTime, rightF.unixTime);
+    bindPair(extendedRows_[0], leftF.fileTime, rightF.fileTime);
+    bindPair(extendedRows_[1], leftF.guid, rightF.guid);
+
+    differingFieldCount_ = compareBoth ? diffCount : 0;
     setProperty("inspectorDiffFieldCount", differingFieldCount_);
 
-    if (leftFields.valid && rightFields.valid) {
-        leftRowLabel_->setText(leftHtml);
-        leftRowLabel_->setToolTip(leftFields.plainSummary);
-        rightRowLabel_->setText(rightHtml);
-        rightRowLabel_->setToolTip(rightFields.plainSummary);
+    if (compareBoth) {
+        leftRowLabel_->setText(leftF.offsetHeader);
+        leftRowLabel_->setToolTip(leftF.plainSummary);
+        rightRowLabel_->setText(rightF.offsetHeader);
+        rightRowLabel_->setToolTip(rightF.plainSummary);
         rightRowLabel_->setVisible(true);
-        if (differingFieldCount_ > 0) {
-            diffBadge_->setText(i18n::tr("差异字段：%1 项（红字标出）").arg(differingFieldCount_));
-        } else {
-            diffBadge_->setText(i18n::tr("左右解码完全一致"));
-        }
+        diffBadge_->setText(differingFieldCount_ > 0
+            ? i18n::tr("差异 %1 项").arg(differingFieldCount_)
+            : i18n::tr("完全一致"));
     } else {
-        leftRowLabel_->setText(isRightSide ? rightHtml : leftHtml);
-        leftRowLabel_->setToolTip(activeFields.plainSummary);
+        leftRowLabel_->setText(activeF.offsetHeader);
+        leftRowLabel_->setToolTip(activeF.plainSummary);
         rightRowLabel_->setVisible(false);
         diffBadge_->setText(i18n::tr("单侧视图"));
     }

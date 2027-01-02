@@ -284,6 +284,12 @@ void HexViewPainter::paint(HexViewWidget* view, QPaintEvent*)
     pal.missingBg = tintOverSurface(tk.danger, dark ? 38 : 22);
     pal.gapBg = tk.sunken;
     pal.diffFg = tk.dangerText;
+    if (view->staleDiffs_) {
+        QColor faded = pal.diffBg;
+        faded.setAlpha(dark ? 95 : 85);
+        pal.diffBg = apptheme::blendOver(faded, tk.surface);
+        pal.diffFg = tk.textSecondary;
+    }
     pal.hiFg = tk.textPrimary;
     pal.selectBorder = tk.accent;
     pal.focusEdge = pal.selectBorder;

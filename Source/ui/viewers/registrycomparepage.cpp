@@ -235,7 +235,8 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, false);
     controls->addButton(exportButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(exportPatchButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
@@ -683,7 +684,7 @@ void RegistryComparePage::setRunning(bool running)
     advancedButton_->setEnabled(!running);
     swapButton_->setEnabled(!running);
     startButton_->setEnabled(!running);
-    cancelButton_->setEnabled(running);
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, running);
     exportButton_->setEnabled(!running && result_.ok);
     exportPatchButton_->setEnabled(!running && result_.ok && !result_.differences.isEmpty());
     startAction_->setEnabled(!running);

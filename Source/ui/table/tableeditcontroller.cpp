@@ -254,9 +254,12 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
         detailTree->setItemDelegate(new TableDetailInlineDelegate(detailTree));
     }
     const int activeRows = gridMode && gridView ? gridView->rowCount() : model->rowCount();
-    detailPane->setVisible(detailChecked && activeRows > 0);
+    detailPane->setVisible(detailChecked);
     detailTree->clear();
-    if (activeRows <= 0) return;
+    if (activeRows <= 0) {
+        detailTitleLabel->setText(i18n::tr("单元格详情：选择一行查看逐列差异"));
+        return;
+    }
     if (!diff) {
         detailTitleLabel->setText(i18n::tr("单元格详情：未选中行"));
         return;

@@ -163,7 +163,7 @@ void buildTableUi(QWidget* page,
     c->statusLabel->setObjectName(QStringLiteral("tableStatus"));
     c->advancedButton->setObjectName(QStringLiteral("tableAdvancedToggle"));
     c->advancedButton->setCheckable(true);
-    workflowux::setDisclosureButton(c->advancedButton, false, i18n::tr("比较规则"));
+    workflowux::setDisclosureButton(c->advancedButton, false, i18n::tr("规则"));
     c->advancedWidget->setObjectName(QStringLiteral("tableAdvancedOptions"));
     c->pairedResults->setObjectName(QStringLiteral("tablePairedResults"));
     c->pairedResults->setSideTitles(i18n::tr("左侧表格 A"), i18n::tr("右侧表格 B"));
@@ -279,15 +279,15 @@ void buildTableUi(QWidget* page,
     c->sheetBar->setVisible(false);
 
     auto* controls = new ResponsiveCommandBar(QStringLiteral("tableCommandBar"), page);
-    controls->setProperty("responsiveCompactWidth", 1120);
-    controls->setProperty("responsiveWideWidth", 1380);
+    controls->setProperty("responsiveCompactWidth", 860);
+    controls->setProperty("responsiveWideWidth", 1020);
     for (const auto& cmd : QList<QPair<QToolButton*, QPair<QString, QString>>>{
              {c->allButton, {QStringLiteral("tableAllButton"), i18n::tr("全部")}},
              {c->differencesButton, {QStringLiteral("tableDifferencesButton"), i18n::tr("仅差异")}},
              {c->sameButton, {QStringLiteral("tableSameButton"), i18n::tr("相同")}},
              {c->ignoreMinorButton, {QStringLiteral("tableIgnoreMinorButton"), i18n::tr("忽略次要")}},
              {c->formatButton, {QStringLiteral("tableFormatButton"), i18n::tr("格式")}},
-             {c->swapButton, {QStringLiteral("tableSwapButton"), i18n::tr("左右互换")}}}) {
+             {c->swapButton, {QStringLiteral("tableSwapButton"), i18n::tr("交换")}}}) {
         cmd.first->setObjectName(cmd.second.first);
         cmd.first->setText(cmd.second.second);
         cmd.first->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -333,6 +333,7 @@ void buildTableUi(QWidget* page,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c->startButton, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
     controls->addButton(c->cancelButton, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(c->startButton, c->cancelButton, false);
     // Low-frequency table commands live in the "更多" overflow menu and menus/header context menu.
     controls->addButton(c->formatButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c->swapButton, ResponsiveCommandBar::OverflowOnly);
@@ -420,7 +421,7 @@ void buildTableUi(QWidget* page,
     c->searchEdit->setPlaceholderText(i18n::tr("过滤键或字段值..."));
     c->searchEdit->setClearButtonEnabled(true);
     c->searchEdit->setMinimumWidth(72);
-    c->searchEdit->setMaximumWidth(196);
+    c->searchEdit->setMaximumWidth(164);
     c->filterCountLabel = new QLabel(i18n::tr("0 / 0"), page);
     c->filterCountLabel->setObjectName(QStringLiteral("tableFilterCount"));
 
@@ -452,10 +453,10 @@ void buildTableUi(QWidget* page,
     auto* viewSeg = new SegmentedGroup(page);
     viewSeg->setObjectName(QStringLiteral("tableViewSegment"));
     viewSeg->setButtons({c->gridViewButton, c->summaryViewButton});
-    controls->addAuxiliaryWidget(viewSeg, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(viewSeg, ResponsiveCommandBar::Secondary);
     controls->addButton(c->columnsButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c->detailButton, ResponsiveCommandBar::OverflowOnly);
-    controls->addAuxiliaryWidget(c->searchEdit, ResponsiveCommandBar::WideOnly);
+    controls->addAuxiliaryWidget(c->searchEdit, ResponsiveCommandBar::Essential);
     controls->addAuxiliaryWidget(c->filterCountLabel, ResponsiveCommandBar::WideOnly);
 
     c->gridView = new TableGridView(page);
@@ -471,9 +472,21 @@ void buildTableUi(QWidget* page,
     auto* detailLayout = new QVBoxLayout(c->detailPane);
     detailLayout->setContentsMargins(8, 4, 8, 6);
     detailLayout->setSpacing(4);
+    auto* detailHeaderRow = new QHBoxLayout;
+    detailHeaderRow->setContentsMargins(0, 0, 0, 0);
+    detailHeaderRow->setSpacing(6);
     c->detailTitleLabel = new QLabel(i18n::tr("单元格详情：选择一行查看逐列差异"), c->detailPane);
     c->detailTitleLabel->setObjectName(QStringLiteral("tableCellDetailTitle"));
     c->detailTitleLabel->setProperty("paneHeader", true);
+    auto* detailCloseBtn = new QToolButton(c->detailPane);
+    detailCloseBtn->setObjectName(QStringLiteral("tableCellDetailCloseButton"));
+    detailCloseBtn->setAutoRaise(true);
+    detailCloseBtn->setProperty("compactAction", true);
+    detailCloseBtn->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    detailCloseBtn->setIconSize(QSize(12, 12));
+    detailCloseBtn->setToolTip(i18n::tr("隐藏单元格详情面板"));
+    detailHeaderRow->addWidget(c->detailTitleLabel, 1);
+    detailHeaderRow->addWidget(detailCloseBtn);
     c->detailTree = new QTreeWidget(c->detailPane);
     c->detailTree->setObjectName(QStringLiteral("tableCellDetailTree"));
     c->detailTree->setColumnCount(4);
@@ -487,9 +500,30 @@ void buildTableUi(QWidget* page,
     c->detailTree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
     c->detailTree->header()->setSectionResizeMode(2, QHeaderView::Stretch);
     c->detailTree->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    detailLayout->addWidget(c->detailTitleLabel);
+    detailLayout->addLayout(detailHeaderRow);
     detailLayout->addWidget(c->detailTree, 1);
-    c->detailPane->setVisible(false);
+
+    c->detailPanelAction = workflowux::registerOptionalPanel(
+        page, c->detailPane, i18n::tr("单元格详情面板"),
+        QStringLiteral("table/showDetailPanel"), false, c->detailButton, detailCloseBtn);
+
+    c->saveEditsAction = new QAction(i18n::tr("保存修改"), page);
+    c->undoEditAction = new QAction(i18n::tr("撤销单元格修改"), page);
+    c->redoEditAction = new QAction(i18n::tr("重做单元格修改"), page);
+    c->findAction = new QAction(i18n::tr("查找过滤 (Ctrl+F)"), page);
+    c->prevDiffAction = new QAction(i18n::tr("上一处差异 (F7)"), page);
+    c->nextDiffAction = new QAction(i18n::tr("下一处差异 (F8)"), page);
+    c->columnsAction = new QAction(i18n::tr("列显示与规则..."), page);
+    c->freezeKeyColsAction = new QAction(i18n::tr("冻结关键列"), page);
+    c->freezeKeyColsAction->setCheckable(true);
+    c->overviewBarAction = new QAction(i18n::tr("差异概览条"), page);
+    c->overviewBarAction->setCheckable(true);
+    c->overviewBarAction->setChecked(true);
+    c->gridViewAction = new QAction(i18n::tr("网格视图"), page);
+    c->gridViewAction->setCheckable(true);
+    c->gridViewAction->setChecked(true);
+    c->summaryViewAction = new QAction(i18n::tr("摘要视图"), page);
+    c->summaryViewAction->setCheckable(true);
 
     c->contentSplitter = new QSplitter(Qt::Vertical, page);
     c->contentSplitter->setObjectName(QStringLiteral("tableContentSplitter"));
@@ -517,6 +551,22 @@ void buildTableUi(QWidget* page,
                  {QString(), nullptr, c->pasteLeftAction}, {QString(), nullptr, c->pasteRightAction},
                  {QString(), nullptr, c->exportAction}, {QString(), nullptr, c->printPreviewAction},
                  {QString(), nullptr, c->exportPdfAction}};
+    cmds.edit = {{i18n::tr("复制单元格 →"), c->gridView->copyCellLtoRButton(), nullptr},
+                 {i18n::tr("← 复制单元格"), c->gridView->copyCellRtoLButton(), nullptr},
+                 {i18n::tr("复制整行 →"), c->gridView->copyRowLtoRButton(), nullptr},
+                 {i18n::tr("← 复制整行"), c->gridView->copyRowRtoLButton(), nullptr},
+                 {QString(), nullptr, c->saveEditsAction},
+                 {QString(), nullptr, c->undoEditAction},
+                 {QString(), nullptr, c->redoEditAction}};
+    cmds.search = {{QString(), nullptr, c->findAction},
+                   {QString(), nullptr, c->prevDiffAction},
+                   {QString(), nullptr, c->nextDiffAction}};
+    cmds.view = {{QString(), nullptr, c->gridViewAction},
+                 {QString(), nullptr, c->summaryViewAction},
+                 {QString(), nullptr, c->detailPanelAction},
+                 {QString(), nullptr, c->columnsAction},
+                 {QString(), nullptr, c->freezeKeyColsAction},
+                 {QString(), nullptr, c->overviewBarAction}};
     cmds.tools = {{QString(), nullptr, c->advancedAction}};
 
     auto* root = new QVBoxLayout(page);
@@ -560,7 +610,7 @@ void applyTableRunningState(TableControls* c, bool running, bool canPrint)
     c->formatButton->setEnabled(!running);
     c->swapButton->setEnabled(!running);
     c->startButton->setEnabled(!running);
-    c->cancelButton->setEnabled(running);
+    workflowux::bindReloadCancelSlot(c->startButton, c->cancelButton, running);
     c->startAction->setEnabled(!running);
     c->cancelAction->setEnabled(running);
     c->leftBrowseAction->setEnabled(!running);

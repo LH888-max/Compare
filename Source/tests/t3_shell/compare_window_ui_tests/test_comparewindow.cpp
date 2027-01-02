@@ -1451,12 +1451,11 @@ void WindowTests::lightTheme()
         QVERIFY(homeBorder.isValid() && homeBorder.alpha() > 0 && homeBorder.alpha() < 255);
         QCOMPARE(homeBorder.alpha(), expectedTk.border.alpha());
     }
-    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("themeModeSwitcher")) != 0);
-    QLabel* brandIcon = navigation->findChild<QLabel*>(QStringLiteral("brandIcon"));
-    QVERIFY(brandIcon != 0);
-    QCOMPARE(brandIcon->property("source").toUrl(),
-             QUrl(QStringLiteral("qrc:/app/app_icon_1024.png")));
-    QVERIFY(!brandIcon->pixmap().isNull());
+    // v9.4.0 BC5 restraint: Home page must not duplicate titlebar theme switcher, brand icon, or Ctrl+K button
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("themeModeSwitcher")) == 0);
+    QVERIFY(navigation->findChild<QLabel*>(QStringLiteral("brandIcon")) == 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeDropQuickStartButton")) == 0);
+    QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionDetailDock")) != 0);
     QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSessionRail")) != 0);
     QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeStartList")) != 0);
     QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homePrimaryArea")) != 0);

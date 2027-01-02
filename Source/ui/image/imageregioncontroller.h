@@ -35,8 +35,11 @@ public:
     void applyToOptions(imagecompare::ImageCompareOptions* options) const;
 
     void setRoi(const QRect& rect, bool emitRecompare = true);
+    void clearRoi(bool emitRecompare = true);
     void addIgnoreMask(const QRect& rect, bool emitRecompare = true);
+    void removeIgnoreMask(int index, bool emitRecompare = true);
     void clearRegions(bool emitRecompare = true);
+    void cancelPendingDrag();
     void setScaleToFitMismatch(bool enabled, bool emitRecompare = true);
 
     QRect roiRect() const { return roiRect_; }
@@ -60,9 +63,11 @@ public:
 signals:
     void regionConfigChanged(bool triggerRecompare);
     void statusHint(const QString& message);
+    void pendingDragHintChanged(const QString& hint);
 
 private:
     void updateSummaryUi();
+    void rebuildRegionItemsList();
 
     QRect roiRect_;
     QVector<QRect> ignoreMasks_;
@@ -73,6 +78,7 @@ private:
     QPushButton* setRoiBtn_ = nullptr;
     QPushButton* addMaskBtn_ = nullptr;
     QPushButton* clearRegionsBtn_ = nullptr;
+    QWidget* regionItemsHost_ = nullptr;
     QLabel* summaryLabel_ = nullptr;
 
     std::function<QRect()> measuredRectProvider_;

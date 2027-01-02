@@ -177,11 +177,17 @@ void WindowTests::longShortDiff()
 
     QVERIFY(result.ok);
     QVERIFY(result.sizeDifferent);
-    QCOMPARE(result.totalBytes, static_cast<quint64>(rightBytes.size()));
-    QCOMPARE(result.bytesCompared, static_cast<quint64>(rightBytes.size()));
+    const quint64 expectedMaxBytes = static_cast<quint64>(qMax(leftBytes.size(), rightBytes.size()));
+    QCOMPARE(result.totalBytes, expectedMaxBytes);
+    QCOMPARE(result.bytesCompared, expectedMaxBytes);
     QVERIFY(!progressEvents.isEmpty());
-    QCOMPARE(progressEvents.last().totalBytes, static_cast<quint64>(rightBytes.size()));
-    QCOMPARE(progressEvents.last().bytesCompared, static_cast<quint64>(rightBytes.size()));
+    QCOMPARE(progressEvents.last().totalBytes, expectedMaxBytes);
+    QCOMPARE(progressEvents.last().bytesCompared, expectedMaxBytes);
+    int markedTailBins = 0;
+    for (std::uint8_t b : result.overviewBins) {
+        if (b > 0) ++markedTailBins;
+    }
+    QVERIFY2(markedTailBins > 10, "unequal-size tail must span max(A, B) overview bins instead of 1 last pixel");
     QVERIFY(!result.differences.empty());
     const bincompare::DifferenceRange tail = result.differences.back();
     QCOMPARE(tail.lengthA, static_cast<quint64>(leftBytes.size() - rightBytes.size()));
@@ -882,17 +888,15 @@ void WindowTests::binaryEdit()
     QVERIFY(leftHex->undoEdit());
     QTRY_VERIFY(status->text().contains(QString::fromUtf8("完全相同")));
 
-    QVERIFY2(rulesAction->toolTip().contains(QString::fromUtf8("不提供内容转换")),
+    QVERIFY2(rulesAction->toolTip().contains(QString::fromUtf8("每行字节数")),
              qPrintable(rulesAction->toolTip()));
     rulesAction->trigger();
     QVERIFY(parameterToggle->isChecked());
-    QVERIFY(status->text().contains(QString::fromUtf8("规则仅包括")));
-    QVERIFY(formatAction->toolTip().contains(QString::fromUtf8("1–256 字节")));
+    QVERIFY(formatAction->toolTip().contains(QString::fromUtf8("1–256")));
     window.activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(&window));
     formatAction->trigger();
     QTRY_COMPARE(QApplication::focusWidget(), lineBytes);
-    QVERIFY(status->text().contains(QString::fromUtf8("格式仅控制")));
 
     QFile unchangedAtEnd(leftPath);
     QVERIFY(unchangedAtEnd.open(QIODevice::ReadOnly));

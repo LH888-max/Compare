@@ -697,6 +697,7 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(c.startButton, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
     controls->addButton(c.cancelButton, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(c.startButton, c.cancelButton, false);
     // Low-frequency folder commands are organized cleanly in the "更多" overflow menu (BC5 core bar).
     controls->addButton(c.structureButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c.contentCompareButton, ResponsiveCommandBar::OverflowOnly);
@@ -771,6 +772,7 @@ void applyRunningControls(const LayoutControls& c, bool running, bool hasEntries
     if (c.exportButton) c.exportButton->setEnabled(!running && hasEntries);
     if (c.findInFilesButton) c.findInFilesButton->setEnabled(!running && hasEntries);
     if (c.snapshotButton) c.snapshotButton->setEnabled(!running);
+    workflowux::bindReloadCancelSlot(c.startButton, c.cancelButton, running);
     if (c.pauseOperationsButton) c.pauseOperationsButton->setEnabled(running && opRunning);
     if (c.retryOperationsButton) c.retryOperationsButton->setEnabled(false);
     if (c.resumeOperationsButton) c.resumeOperationsButton->setEnabled(false);

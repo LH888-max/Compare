@@ -330,21 +330,10 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     col->setContentsMargins(0, 0, 0, 0);
     col->setSpacing(18);
 
-    // Header row
+    // Header row (no duplicate logo or duplicate theme switcher; title bar owns both)
     auto* headerRow = new QHBoxLayout();
     headerRow->setContentsMargins(0, 0, 0, 0);
     headerRow->setSpacing(12);
-
-    brandIconLabel_ = new QLabel(centeredCol_);
-    brandIconLabel_->setObjectName(QStringLiteral("brandIcon"));
-    brandIconLabel_->setFixedSize(32, 32);
-    brandIconLabel_->setScaledContents(true);
-    brandIconLabel_->setProperty("source", QUrl(QStringLiteral("qrc:/app/app_icon_1024.png")));
-    const QIcon appIcon = (qApp && !qApp->windowIcon().isNull())
-        ? qApp->windowIcon()
-        : QIcon(QStringLiteral(":/app/app_icon.ico"));
-    brandIconLabel_->setPixmap(appIcon.pixmap(QSize(32, 32)));
-    headerRow->addWidget(brandIconLabel_, 0, Qt::AlignVCenter);
 
     auto* titleCol = new QVBoxLayout();
     titleCol->setContentsMargins(0, 0, 0, 0);
@@ -381,48 +370,12 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
         activateWorkflow(QStringLiteral("clipboard"));
     });
     headerRow->addWidget(clipboardBtn_, 0, Qt::AlignVCenter);
-
-    auto* switcherFrame = new QFrame(centeredCol_);
-    switcherFrame->setObjectName(QStringLiteral("themeModeSwitcher"));
-    switcherFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    auto* swRow = new QHBoxLayout(switcherFrame);
-    swRow->setContentsMargins(3, 3, 3, 3);
-    swRow->setSpacing(2);
-    auto makeThemeBtn = [this, switcherFrame, swRow](const QString& mode,
-                                                     const QString& label,
-                                                     const QString& tip) -> QPushButton* {
-        auto* btn = new QPushButton(label, switcherFrame);
-        btn->setObjectName(QStringLiteral("themeMode_") + mode);
-        btn->setProperty("homeThemeSegment", true);
-        btn->setCheckable(true);
-        btn->setMinimumHeight(26);
-        btn->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        btn->setIconSize(QSize(12, 12));
-        btn->setFocusPolicy(Qt::TabFocus);
-        btn->setAccessibleName(tip);
-        btn->setToolTip(tip);
-        connect(btn, &QPushButton::clicked, this, [this, mode]() {
-            if (workspace_) workspace_->setThemeMode(mode);
-        });
-        swRow->addWidget(btn);
-        return btn;
-    };
-    themeSystemBtn_ = makeThemeBtn(QStringLiteral("system"), i18n::tr("系统"),
-                                   i18n::tr("跟随 Windows 系统浅/深主题"));
-    themeLightBtn_ = makeThemeBtn(QStringLiteral("light"), i18n::tr("浅色"),
-                                  i18n::tr("切换到现代浅色主题"));
-    themeDarkBtn_ = makeThemeBtn(QStringLiteral("dark"), i18n::tr("深色"),
-                                 i18n::tr("切换到现代深色主题"));
-    headerRow->addWidget(switcherFrame, 0, Qt::AlignVCenter);
     col->addLayout(headerRow);
 
     // Drop zone
     dropZone_ = new HomeDropZone(centeredCol_);
     connect(dropZone_, &HomeDropZone::urlsDropped, this, [this](const QVariantList& urls) {
         if (workspace_) workspace_->openDroppedUrls(urls);
-    });
-    connect(dropZone_, &HomeDropZone::quickStartRequested, this, [this]() {
-        if (workspace_) workspace_->openCmdPalette();
     });
     col->addWidget(dropZone_);
 
@@ -481,8 +434,21 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     secSection->addWidget(unifiedFrame);
     col->addLayout(secSection);
 
-    // Selected session detail card
-    detailCard_ = new HomeSessionDetailCard(centeredCol_);
+    col->addStretch(1);
+
+    canvasHBox->addWidget(centeredCol_, 100);
+    canvasHBox->addStretch(1);
+    primaryScroll_->setWidget(canvasHost);
+
+    // Dock detailCard_ as a fixed bottom inspector bar so clicking any left-rail session
+    // always yields immediate above-the-fold feedback even at 150% DPI.
+    auto* rightPane = new QWidget(this);
+    auto* rightCol = new QVBoxLayout(rightPane);
+    rightCol->setContentsMargins(0, 0, 0, 0);
+    rightCol->setSpacing(0);
+    rightCol->addWidget(primaryScroll_, 1);
+
+    detailCard_ = new HomeSessionDetailCard(rightPane);
     connect(detailCard_, &HomeSessionDetailCard::openRequested, this, [this](const QString& g, int s) {
         if (workspace_) workspace_->openHomeSession(g, s);
     });
@@ -501,13 +467,14 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     connect(detailCard_, &HomeSessionDetailCard::deleteRequested, this, [this](int s) {
         if (workspace_) workspace_->removeHomeSession(s);
     });
-    col->addWidget(detailCard_);
-    col->addStretch(1);
-
-    canvasHBox->addWidget(centeredCol_, 100);
-    canvasHBox->addStretch(1);
-    primaryScroll_->setWidget(canvasHost);
-    outerRow->addWidget(primaryScroll_, 1);
+    auto* detailDock = new QWidget(rightPane);
+    detailDock->setObjectName(QStringLiteral("homeSessionDetailDock"));
+    auto* detailDockLay = new QHBoxLayout(detailDock);
+    detailDockLay->setContentsMargins(18, 8, 18, 12);
+    detailDockLay->setSpacing(0);
+    detailDockLay->addWidget(detailCard_, 1);
+    rightCol->addWidget(detailDock, 0);
+    outerRow->addWidget(rightPane, 1);
 
     auto* findShortcut = new QShortcut(QKeySequence::Find, this);
     findShortcut->setContext(Qt::WidgetWithChildrenShortcut);

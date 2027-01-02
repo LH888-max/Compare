@@ -1,6 +1,7 @@
 #include "imagemetadatapanel.h"
 
 #include "apptheme_tokens.h"
+#include "formatutils.h"
 #include "i18n.h"
 
 #include <QColor>
@@ -29,7 +30,8 @@ QString formatDimensions(const imagecompare::ImageMetadata& m)
 QString formatSize(const imagecompare::ImageMetadata& m)
 {
     if (!m.valid) return QStringLiteral("—");
-    return i18n::tr("%1 字节").arg(m.fileSize);
+    return formatutils::formatBytes(static_cast<quint64>(qMax<qint64>(0, m.fileSize)),
+                                    formatutils::ByteUnitStyle::Short);
 }
 
 QString formatDepth(const imagecompare::ImageMetadata& m)

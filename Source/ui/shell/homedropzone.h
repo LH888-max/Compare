@@ -10,7 +10,6 @@ class QDragMoveEvent;
 class QDropEvent;
 class QLabel;
 class QPaintEvent;
-class QPushButton;
 
 class HomeDropZone final : public QWidget {
     Q_OBJECT
@@ -22,7 +21,6 @@ public:
 
 signals:
     void urlsDropped(const QVariantList& urls);
-    void quickStartRequested();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -38,7 +36,6 @@ private:
     QLabel* iconBadge_ = nullptr;
     QLabel* titleLabel_ = nullptr;
     QLabel* subtitleLabel_ = nullptr;
-    QPushButton* quickStartBtn_ = nullptr;
 };
 
 #endif // HOMEDROPZONE_H

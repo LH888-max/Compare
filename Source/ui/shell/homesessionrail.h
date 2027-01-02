@@ -75,7 +75,6 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void rebuildFolderFilterBar(const QStringList& savedFolders, const QString& selectedFilter);
     void rebuildAutoList(const QVariantList& items,
                          const QString& selectedGroup,
                          int selectedIndex);
@@ -97,7 +96,6 @@ private:
     QPushButton* newFolderBtn_ = nullptr;
     QPushButton* pinBtn_ = nullptr;
     QPushButton* folderBtn_ = nullptr;
-    QWidget* folderFilterBar_ = nullptr;
     QLabel* savedEmptyLabel_ = nullptr;
     QWidget* savedListWidget_ = nullptr;
     QVBoxLayout* savedListLayout_ = nullptr;
@@ -108,7 +106,6 @@ private:
 
     QString lastAutoSignature_;
     QString lastSavedSignature_;
-    QString lastFolderFilterSignature_;
     int selectedSavedSourceIndex_ = -1;
 };
 

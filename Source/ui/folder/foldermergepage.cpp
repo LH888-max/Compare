@@ -240,8 +240,9 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     commands->addWidget(filterSeg);
     commands->addSeparator(ResponsiveCommandBar::Secondary);
     commands->addButton(analyzeButton_, ResponsiveCommandBar::Essential, i18n::tr("分析"));
+    commands->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(analyzeButton_, cancelButton_, false);
     commands->addButton(executeButton_, ResponsiveCommandBar::Essential, i18n::tr("执行"));
-    commands->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     commands->addSeparator(ResponsiveCommandBar::Secondary);
     commands->addButton(leftChoiceButton_, ResponsiveCommandBar::Secondary, i18n::tr("左侧"));
     commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary, i18n::tr("基准"));
@@ -251,7 +252,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
     rulesToggleButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
     rulesToggleButton_->setCheckable(true);
-    workflowux::setDisclosureButton(rulesToggleButton_, false, i18n::tr("过滤规则"));
+    workflowux::setDisclosureButton(rulesToggleButton_, false, i18n::tr("规则"));
     commands->addButton(rulesToggleButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
 
     includeEdit_->setObjectName(QStringLiteral("folderMergeIncludePatterns"));
@@ -631,7 +632,7 @@ void FolderMergePage::setRunning(bool running)
     outputBrowse_->setEnabled(!running);
     analyzeButton_->setEnabled(!running);
     analyzeAction_->setEnabled(!running);
-    cancelButton_->setEnabled(running);
+    workflowux::bindReloadCancelSlot(analyzeButton_, cancelButton_, running);
     cancelAction_->setEnabled(running);
     if (filterCombo_) filterCombo_->setEnabled(!running);
     if (filterEdit_) filterEdit_->setEnabled(!running);

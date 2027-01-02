@@ -106,12 +106,14 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
 
     for (const QString& wfId : ids) {
         const QByteArray ctx = QStringLiteral("[workflow=%1] ").arg(wfId).toUtf8();
+        QAction hostSessionAction(QStringLiteral("HostSession"));
         workflowux::AppMenus menus;
+        menus.session.append(&hostSessionAction);
         workflowfactory::HostBridge bridge;
         std::unique_ptr<QWidget> page(
             workflowfactory::createWorkflowPage(wfId, QString(), QString(), nullptr, menus, bridge));
         QVERIFY2(page != nullptr, (ctx + "createWorkflowPage returned null").constData());
-        page->resize(1120, 740);
+        page->resize(1280, 800);
         page->show();
         QCoreApplication::processEvents();
 
@@ -164,7 +166,9 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
         status->setProgressIndeterminate(false);
         QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 1500);
 
-        // 3. Cancel button in top command row (never inside ShellStatus)
+        // 3. Cancel button in top command row (never inside ShellStatus), hidden when idle (Reload<->Cancel dynamic slot)
+        QVERIFY2(!status->messageLabel()->wordWrap(),
+                 (ctx + "ShellStatus message label must not set wordWrap(true)").constData());
         const QList<QAbstractButton*> statusButtons = status->findChildren<QAbstractButton*>();
         for (const QAbstractButton* sb : statusButtons) {
             QVERIFY2(!isCancelButton(sb),
@@ -175,10 +179,41 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
             if (isCancelButton(cb)) {
                 foundToolbarCancel = true;
                 QVERIFY2(!cb->isEnabled(), (ctx + "cancel button should start disabled when idle").constData());
+                QVERIFY2(!cb->isVisible(), (ctx + "cancel button should start hidden when idle (dynamic Reload<->Cancel slot)").constData());
                 break;
             }
         }
         QVERIFY2(foundToolbarCancel, (ctx + "missing cancel button in top #sessionCommandRow").constData());
+
+        // 3b. BC5 Viewport area budget: main #sessionContent must occupy >= 72% of page area at 1280x800
+        if (QWidget* contentArea = page->findChild<QWidget*>(QStringLiteral("sessionContent"))) {
+            const double pageArea = static_cast<double>(page->width()) * static_cast<double>(page->height());
+            const double contentAreaPx = static_cast<double>(contentArea->width()) * static_cast<double>(contentArea->height());
+            const double ratio = pageArea > 0.0 ? (contentAreaPx / pageArea) : 0.0;
+            QVERIFY2(ratio >= 0.72,
+                     qPrintable(QStringLiteral("%1main #sessionContent area ratio=%2 < 0.72 at 1280x800")
+                                    .arg(QString::fromUtf8(ctx))
+                                    .arg(ratio, 0, 'f', 3)));
+        }
+
+        // 3c. Responsive search guard on Table workflow at 1280x800 and split 640x800
+        if (wfId == QLatin1String("table")) {
+            auto* tableSearch = page->findChild<QLineEdit*>(QStringLiteral("tableSearchEdit"));
+            auto* tableViewSeg = page->findChild<QWidget*>(QStringLiteral("tableViewSegment"));
+            auto* tableCount = page->findChild<QLabel*>(QStringLiteral("tableFilterCount"));
+            QVERIFY2(tableSearch && tableSearch->isVisible(),
+                     (ctx + "tableSearchEdit must remain visible at 1280x800").constData());
+            QVERIFY2(tableViewSeg && tableViewSeg->isVisible(),
+                     (ctx + "tableViewSegment must remain visible at 1280x800").constData());
+            QVERIFY2(tableCount && tableCount->isVisible(),
+                     (ctx + "tableFilterCount must remain visible at 1280x800").constData());
+            page->resize(640, 800);
+            QCoreApplication::processEvents();
+            QVERIFY2(tableSearch->isVisible(),
+                     (ctx + "tableSearchEdit must remain visible in 640x800 split screen so Ctrl+F never focuses hidden input").constData());
+            page->resize(1280, 800);
+            QCoreApplication::processEvents();
+        }
 
         // 4. EmptyStateOverlay present and visible in initial empty state
         const QList<EmptyStateOverlay*> overlays = page->findChildren<EmptyStateOverlay*>();
@@ -514,9 +549,17 @@ void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
     }
     QVERIFY(sawGridInOverflow);
     QVERIFY(!sawCancelInOverflow);
-    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, true);
+    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, true, 0);
     QVERIFY(cancelBtn->isVisible() && cancelBtn->isEnabled());
     QVERIFY(!reloadBtn->isVisible());
+    // Also verify 150ms anti-flicker delay keeps Reload visible at t=0ms and flips after delay
+    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, false);
+    QVERIFY(!cancelBtn->isVisible() && reloadBtn->isVisible());
+    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, true, 40);
+    QVERIFY(!cancelBtn->isVisible() && cancelBtn->isEnabled() && reloadBtn->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(cancelBtn->isVisible() && !reloadBtn->isVisible(), 500);
+    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, false);
+    QVERIFY(!cancelBtn->isVisible() && reloadBtn->isVisible());
 
     // 4. settingsstore 15-entry autoSession MRU ring & deduplication
     settingsstore::removeCachedKey(QStringLiteral("home/autoSession"), false);

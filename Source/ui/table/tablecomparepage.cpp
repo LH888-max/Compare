@@ -10,6 +10,7 @@
 #include "tableadapter.h"
 #include "tablefixedwidth.h"
 #include "tablegridview.h"
+#include "tableoverviewbar.h"
 #include "tableresultmodel.h"
 #include "xlsx_table_adapter.h"
 #include "i18n.h"
@@ -103,6 +104,37 @@ void TableComparePage::wireSignals()
     connect(ui_.printPreviewAction, &QAction::triggered, this, &TableComparePage::printPreview);
     connect(ui_.exportPdfAction, &QAction::triggered, this, &TableComparePage::promptExportPdf);
     connect(ui_.advancedAction, &QAction::triggered, ui_.advancedButton, &QToolButton::click);
+    if (ui_.saveEditsAction) connect(ui_.saveEditsAction, &QAction::triggered, this, &TableComparePage::savePendingEdits);
+    if (ui_.undoEditAction) connect(ui_.undoEditAction, &QAction::triggered, this, &TableComparePage::undoLastCellEdit);
+    if (ui_.redoEditAction) connect(ui_.redoEditAction, &QAction::triggered, this, &TableComparePage::redoLastCellEdit);
+    if (ui_.findAction) connect(ui_.findAction, &QAction::triggered, this, [this]() {
+        if (ui_.searchEdit) { ui_.searchEdit->setFocus(Qt::ShortcutFocusReason); ui_.searchEdit->selectAll(); }
+    });
+    if (ui_.prevDiffAction) connect(ui_.prevDiffAction, &QAction::triggered, this, [this]() {
+        if (gridMode_) { if (ui_.gridView) ui_.gridView->selectPreviousDifference(); }
+        else if (ui_.pairedResults && ui_.pairedResults->previousButton()->isEnabled()) ui_.pairedResults->previousButton()->click();
+    });
+    if (ui_.nextDiffAction) connect(ui_.nextDiffAction, &QAction::triggered, this, [this]() {
+        if (gridMode_) { if (ui_.gridView) ui_.gridView->selectNextDifference(); }
+        else if (ui_.pairedResults && ui_.pairedResults->nextButton()->isEnabled()) ui_.pairedResults->nextButton()->click();
+    });
+    if (ui_.columnsAction) connect(ui_.columnsAction, &QAction::triggered, ui_.columnsButton, &QToolButton::click);
+    if (ui_.gridViewAction) connect(ui_.gridViewAction, &QAction::triggered, this, [this]() { setViewMode(true); });
+    if (ui_.summaryViewAction) connect(ui_.summaryViewAction, &QAction::triggered, this, [this]() { setViewMode(false); });
+    if (ui_.freezeKeyColsAction && ui_.gridView) {
+        connect(ui_.freezeKeyColsAction, &QAction::toggled, this, &TableComparePage::setFreezeKeyColumns);
+        if (ui_.gridView->freezeKeyColsButton()) {
+            connect(ui_.gridView->freezeKeyColsButton(), &QToolButton::toggled, ui_.freezeKeyColsAction, [this](bool ch) {
+                if (ui_.freezeKeyColsAction->isChecked() != ch) {
+                    const QSignalBlocker b(ui_.freezeKeyColsAction);
+                    ui_.freezeKeyColsAction->setChecked(ch);
+                }
+            });
+        }
+    }
+    if (ui_.overviewBarAction && ui_.gridView && ui_.gridView->overviewBar()) {
+        connect(ui_.overviewBarAction, &QAction::toggled, ui_.gridView->overviewBar(), &QWidget::setVisible);
+    }
 
     auto* filterGroup = new QButtonGroup(this);
     filterGroup->setExclusive(true);
@@ -144,6 +176,7 @@ void TableComparePage::wireSignals()
     connect(ui_.exportButton, &QPushButton::clicked, this, &TableComparePage::exportReport);
     const auto recompareIfLoaded = [this]() {
         notifyInputsChanged();
+        if (ui_.rulesDialog && ui_.rulesDialog->isEditing()) return;
         if (!busy() && !restoring_ && (!lastResult_.differences.isEmpty() || !lastResult_.equalRows.isEmpty())
             && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
             startCompare();
@@ -205,6 +238,13 @@ void TableComparePage::wireSignals()
         else if (ui_.rulesDialog->isVisible()) ui_.rulesDialog->reject();
     });
     if (ui_.rulesDialog) {
+        ui_.rulesDialog->setApplyHandler([this]() {
+            notifyInputsChanged();
+            updateSortControls();
+            if (!busy() && !restoring_ && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+                startCompare();
+            }
+        });
         connect(ui_.rulesDialog, &QDialog::finished, this, [this](int) {
             if (ui_.advancedButton && ui_.advancedButton->isChecked()) ui_.advancedButton->setChecked(false);
         });
@@ -385,6 +425,8 @@ void TableComparePage::setViewMode(bool gridMode)
     gridMode_ = gridMode;
     if (ui_.gridViewButton) ui_.gridViewButton->setChecked(gridMode);
     if (ui_.summaryViewButton) ui_.summaryViewButton->setChecked(!gridMode);
+    if (ui_.gridViewAction) { const QSignalBlocker b(ui_.gridViewAction); ui_.gridViewAction->setChecked(gridMode); }
+    if (ui_.summaryViewAction) { const QSignalBlocker b(ui_.summaryViewAction); ui_.summaryViewAction->setChecked(!gridMode); }
     if (!gridMode) {
         ensureSummaryModelPopulated();
         if (const auto* diff = ui_.gridView ? ui_.gridView->differenceAtRow(ui_.gridView->currentRow()) : nullptr) {

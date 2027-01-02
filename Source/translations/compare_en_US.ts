@@ -26333,8 +26333,8 @@ Select folder structure for export:</translation>
     </message>
     <message>
         <location filename="../ui/shell/homedropzone.cpp" line="76"/>
-        <source>自动识别文本、文件夹、表格、图像、归档与二进制格式 · Ctrl+K 唤出命令面板</source>
-        <translation>Auto-detects Text, Folder, Table, Image, Archive &amp; Binary formats · Ctrl+K for Command Palette</translation>
+        <source>自动识别文本、文件夹、表格、图像、归档与二进制格式</source>
+        <translation>Auto-detects Text, Folder, Table, Image, Archive &amp; Binary formats</translation>
     </message>
     <message>
         <location filename="../src/text/structured_merge_output.cpp" line="423"/>

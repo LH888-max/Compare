@@ -81,18 +81,13 @@ private:
     void activateWorkflow(const QString& workflowId);
     void rebuildGridsForWidth(int contentWidth);
     void refreshHeaderIcons();
-    void syncThemeButtons();
     void syncUiState();
 
     CompareWindow* workspace_ = nullptr;
     HomeSessionRail* sessionRail_ = nullptr;
     QScrollArea* primaryScroll_ = nullptr;
     QWidget* centeredCol_ = nullptr;
-    QLabel* brandIconLabel_ = nullptr;
     QPushButton* clipboardBtn_ = nullptr;
-    QPushButton* themeSystemBtn_ = nullptr;
-    QPushButton* themeLightBtn_ = nullptr;
-    QPushButton* themeDarkBtn_ = nullptr;
     HomeDropZone* dropZone_ = nullptr;
     QWidget* primaryGridHost_ = nullptr;
     QGridLayout* primaryGrid_ = nullptr;

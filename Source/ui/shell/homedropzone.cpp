@@ -73,7 +73,7 @@ HomeDropZone::HomeDropZone(QWidget* parent)
     titleLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
     subtitleLabel_ = new QLabel(
-        i18n::tr("自动识别文本、文件夹、表格、图像、归档与二进制格式 · Ctrl+K 唤出命令面板"),
+        i18n::tr("自动识别文本、文件夹、表格、图像、归档与二进制格式"),
         this);
     subtitleLabel_->setProperty("role", QStringLiteral("mutedHint"));
     subtitleLabel_->setWordWrap(true);
@@ -82,15 +82,6 @@ HomeDropZone::HomeDropZone(QWidget* parent)
     textCol->addWidget(titleLabel_);
     textCol->addWidget(subtitleLabel_);
     row->addLayout(textCol, 1);
-
-    quickStartBtn_ = new QPushButton(i18n::tr("快速命令  Ctrl+K"), this);
-    quickStartBtn_->setObjectName(QStringLiteral("homeDropQuickStartButton"));
-    quickStartBtn_->setProperty("primaryAction", true);
-    quickStartBtn_->setMinimumHeight(32);
-    quickStartBtn_->setFocusPolicy(Qt::StrongFocus);
-    quickStartBtn_->setAccessibleName(i18n::tr("快速开始比较"));
-    connect(quickStartBtn_, &QPushButton::clicked, this, &HomeDropZone::quickStartRequested);
-    row->addWidget(quickStartBtn_, 0, Qt::AlignVCenter);
 
     applyTheme();
 }

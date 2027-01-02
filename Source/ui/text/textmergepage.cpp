@@ -180,10 +180,10 @@ TextMergePage::TextMergePage(const QString& basePath,
     nextConflictButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
     statusLabel_->setProperty("statusRole", true);
 
-    rulesButton_->setText(i18n::tr("合并规则"));
-    rulesButton_->setToolTip(i18n::tr("显示或隐藏低频合并规则"));
+    rulesButton_->setText(i18n::tr("规则"));
+    rulesButton_->setToolTip(i18n::tr("显示或隐藏合并规则"));
     rulesButton_->setCheckable(true);
-    workflowux::setDisclosureButton(rulesButton_, false, i18n::tr("合并规则"));
+    workflowux::setDisclosureButton(rulesButton_, false, i18n::tr("规则"));
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     cancelButton_->setEnabled(false);
@@ -286,6 +286,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     auto* options = new ResponsiveCommandBar(QStringLiteral("mergeCommandBar"), this);
     options->addButton(mergeButton_, ResponsiveCommandBar::Essential, i18n::tr("合并"));
     options->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(mergeButton_, cancelButton_, false);
     options->addSeparator(ResponsiveCommandBar::Secondary);
     options->addButton(previousDiffButton_, ResponsiveCommandBar::Essential, i18n::tr("上一差异"));
     options->addButton(nextDiffButton_, ResponsiveCommandBar::Essential, i18n::tr("下一差异"));
@@ -391,10 +392,6 @@ TextMergePage::TextMergePage(const QString& basePath,
     contentSplitter_->addWidget(sourceSplitter_);
     outputMinimap_ = new TextMinimapWidget(outputEdit_, true, this);
     outputMinimap_->setObjectName(QStringLiteral("mergeOutputMinimap"));
-    connect(minimapButton_, &QToolButton::toggled, this, [this](bool vis) {
-        if (outputMinimap_) outputMinimap_->setVisible(vis);
-        notifyInputsChanged();
-    });
     QWidget* outputHeaderTools = new QWidget(contentSplitter_);
     auto* outputHeaderToolsLay = new QHBoxLayout(outputHeaderTools);
     outputHeaderToolsLay->setContentsMargins(0, 0, 0, 0);
@@ -426,7 +423,32 @@ TextMergePage::TextMergePage(const QString& basePath,
     }, 0);
     sessionContentLayout->addWidget(findBar_);
     sessionContentLayout->addWidget(conflictActionsWidget_);
-    sessionContentLayout->addWidget(conflictTable_);
+
+    conflictTablePanel_ = new QFrame(sessionContent);
+    conflictTablePanel_->setObjectName(QStringLiteral("mergeConflictTablePanel"));
+    conflictTablePanel_->setProperty("surfacePane", true);
+    auto* conflictPanelLay = new QVBoxLayout(conflictTablePanel_);
+    conflictPanelLay->setContentsMargins(0, 0, 0, 0);
+    conflictPanelLay->setSpacing(0);
+    auto* conflictHdr = new QWidget(conflictTablePanel_);
+    auto* conflictHdrLay = new QHBoxLayout(conflictHdr);
+    conflictHdrLay->setContentsMargins(8, 2, 8, 2);
+    conflictHdrLay->setSpacing(6);
+    auto* conflictHdrTitle = new QLabel(i18n::tr("冲突列表"), conflictHdr);
+    conflictHdrTitle->setProperty("paneHeader", true);
+    auto* conflictCloseBtn = new QToolButton(conflictHdr);
+    conflictCloseBtn->setObjectName(QStringLiteral("mergeConflictTableCloseButton"));
+    conflictCloseBtn->setAutoRaise(true);
+    conflictCloseBtn->setProperty("compactAction", true);
+    conflictCloseBtn->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    conflictCloseBtn->setIconSize(QSize(12, 12));
+    conflictCloseBtn->setToolTip(i18n::tr("隐藏冲突列表"));
+    conflictHdrLay->addWidget(conflictHdrTitle);
+    conflictHdrLay->addStretch(1);
+    conflictHdrLay->addWidget(conflictCloseBtn);
+    conflictPanelLay->addWidget(conflictHdr);
+    conflictPanelLay->addWidget(conflictTable_);
+    sessionContentLayout->addWidget(conflictTablePanel_);
 
     auto* mergeBody = new QWidget(sessionContent);
     mergeBody->setObjectName(QStringLiteral("mergeBodyContainer"));
@@ -472,6 +494,14 @@ TextMergePage::TextMergePage(const QString& basePath,
     detailModeSeg->setObjectName(QStringLiteral("mergeTextDetailModeSegment"));
     detailModeSeg->setButtons({detailBar_->alignModeButton(), detailBar_->hexModeButton()});
     detailHeaderLay->addWidget(detailModeSeg);
+    auto* detailCloseBtn = new QToolButton(detailHeader);
+    detailCloseBtn->setObjectName(QStringLiteral("mergeTextDetailCloseButton"));
+    detailCloseBtn->setAutoRaise(true);
+    detailCloseBtn->setProperty("compactAction", true);
+    detailCloseBtn->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    detailCloseBtn->setIconSize(QSize(12, 12));
+    detailCloseBtn->setToolTip(i18n::tr("隐藏行内字符对齐详情"));
+    detailHeaderLay->addWidget(detailCloseBtn);
     auto* detailWrap = new QFrame(sessionContent);
     detailWrap->setObjectName(QStringLiteral("mergeTextDetailContainer"));
     detailWrap->setProperty("surfacePane", true);
@@ -480,7 +510,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     detailWrapLay->setSpacing(0);
     detailWrapLay->addWidget(detailHeader);
     detailWrapLay->addWidget(detailBar_);
-    detailWrap->hide();
+    detailContainer_ = detailWrap;
     sessionContentLayout->addWidget(detailWrap);
     connect(outputEdit_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
     connect(leftPreview_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
@@ -548,11 +578,39 @@ TextMergePage::TextMergePage(const QString& basePath,
                           {QString(), nullptr, buttonAction(i18n::tr("采用两侧（先右后左）"), useBothRightFirstButton_)},
                           {QString(), nullptr, pinLeftAction_}, {QString(), nullptr, pinRightAction_},
                           {QString(), nullptr, undoAlignAction_}, {QString(), nullptr, clearAlignAction_}};
+    detailPanelAction_ = workflowux::registerOptionalPanel(
+        this, detailContainer_, i18n::tr("行内字符对齐详情"),
+        QStringLiteral("textmerge/showDetailPanel"), false, nullptr, detailCloseBtn);
+    if (detailPanelAction_) {
+        connect(detailPanelAction_, &QAction::toggled, this, [this](bool vis) {
+            if (vis) updateMergeDetailBar();
+        });
+    }
+    conflictTableAction_ = workflowux::registerOptionalPanel(
+        this, conflictTablePanel_, i18n::tr("冲突列表"),
+        QStringLiteral("textmerge/showConflictTable"), false, nullptr, conflictCloseBtn);
+    minimapAction_ = workflowux::registerOptionalPanel(
+        this, outputMinimap_, i18n::tr("代码缩略图"),
+        QStringLiteral("textmerge/showMinimap"), false, minimapButton_);
+    if (minimapAction_) {
+        connect(minimapAction_, &QAction::toggled, this, [this](bool) { notifyInputsChanged(); });
+    }
+    auto* syncScrollAction = new QAction(i18n::tr("同步滚动"), this);
+    syncScrollAction->setCheckable(true);
+    syncScrollAction->setChecked(syncScrollCheck_->isChecked());
+    connect(syncScrollAction, &QAction::toggled, syncScrollCheck_, &QCheckBox::setChecked);
+    connect(syncScrollCheck_, &QCheckBox::toggled, syncScrollAction, &QAction::setChecked);
+
     shellCommands.search = {{QString(), nullptr, findAction_}, {QString(), nullptr, replaceAction_},
                             {QString(), nullptr, buttonAction(i18n::tr("上一处差异"), previousDiffButton_)},
                             {QString(), nullptr, buttonAction(i18n::tr("下一处差异"), nextDiffButton_)},
                             {QString(), nullptr, buttonAction(i18n::tr("上一冲突"), previousConflictButton_)},
                             {QString(), nullptr, buttonAction(i18n::tr("下一冲突"), nextConflictButton_)}};
+    shellCommands.view = {{QString(), nullptr, detailPanelAction_},
+                          {QString(), nullptr, conflictTableAction_},
+                          {QString(), nullptr, minimapAction_},
+                          {QString(), nullptr, syncScrollAction},
+                          {QString(), nullptr, structuredTreeAction_}};
     shellCommands.tools = {{QString(), nullptr, buttonAction(i18n::tr("合并规则"), rulesButton_)},
                            {QString(), nullptr, structuredTreeAction_}};
 
@@ -592,7 +650,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     connect(ignoreRegexEdit_, &QLineEdit::textChanged, this, remergeOnRuleChange);
     connect(replacementRulesEdit_, &QLineEdit::textChanged, this, remergeOnRuleChange);
     if (rulesDialog_) {
-        connect(rulesDialog_, &QDialog::accepted, this, remergeOnRuleChange);
+        rulesDialog_->setApplyHandler(remergeOnRuleChange);
     }
     syncAnchorActions();
     connect(baseButton_, &QPushButton::clicked, this, &TextMergePage::browseBase);

@@ -762,8 +762,34 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
                   qMax(scroll->viewport()->height(), qMax(logicalDisp.height(), qMax(1, qRound(trans.height() * scale)))));
 }
 
-void ImageViewportController::zoomIn() { const bool wf = fitToWindow_; fitToWindow_ = false; zoomPercent_ = qMin(800, zoomPercent_ + 25); refreshPreviews(); if (wf) centerCurrentRegion(); }
-void ImageViewportController::zoomOut() { const bool wf = fitToWindow_; fitToWindow_ = false; zoomPercent_ = qMax(25, zoomPercent_ - 25); refreshPreviews(); if (wf) centerCurrentRegion(); }
+void ImageViewportController::zoomIn()
+{
+    static constexpr int kSteps[] = {25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600, 800};
+    const bool wf = fitToWindow_;
+    fitToWindow_ = false;
+    int next = 800;
+    for (int s : kSteps) {
+        if (s > zoomPercent_) { next = s; break; }
+    }
+    zoomPercent_ = next;
+    refreshPreviews();
+    if (wf) centerCurrentRegion();
+}
+
+void ImageViewportController::zoomOut()
+{
+    static constexpr int kSteps[] = {25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600, 800};
+    const bool wf = fitToWindow_;
+    fitToWindow_ = false;
+    int prev = 25;
+    for (int s : kSteps) {
+        if (s < zoomPercent_) prev = s;
+        else break;
+    }
+    zoomPercent_ = prev;
+    refreshPreviews();
+    if (wf) centerCurrentRegion();
+}
 void ImageViewportController::fitPreviews() { fitToWindow_ = true; zoomPercent_ = 100; refreshPreviews(); }
 void ImageViewportController::rotateLeft() { rotationDegrees_ = (rotationDegrees_ + 270) % 360; refreshPreviews(); centerCurrentRegion(); }
 void ImageViewportController::rotateRight() { rotationDegrees_ = (rotationDegrees_ + 90) % 360; refreshPreviews(); centerCurrentRegion(); }
@@ -853,15 +879,15 @@ void ImageViewportController::connectScrollSync()
         w_.blendCanvas->setSelectionChangedHandler([this](const QRect& sel) {
             const QSize baseOrig = fullSizeA_.isValid() ? fullSizeA_
                 : (!leftPreviewImage_.isNull() ? leftPreviewImage_.size() : rightPreviewImage_.size());
-            if (baseOrig.isEmpty()) {
-                measureRegion(sel);
-                return;
+            QRect finalRect = sel.normalized();
+            if (!baseOrig.isEmpty()) {
+                const QPoint p1 = inverseTransformPos(finalRect.topLeft(), baseOrig);
+                const QPoint p2 = inverseTransformPos(finalRect.bottomRight(), baseOrig);
+                const QRect origRect = QRect(p1, p2).normalized();
+                finalRect = origRect.isEmpty() ? QRect(p1, QSize(1, 1)) : origRect;
             }
-            const QRect n = sel.normalized();
-            const QPoint p1 = inverseTransformPos(n.topLeft(), baseOrig);
-            const QPoint p2 = inverseTransformPos(n.bottomRight(), baseOrig);
-            const QRect origRect = QRect(p1, p2).normalized();
-            measureRegion(origRect.isEmpty() ? QRect(p1, QSize(1, 1)) : origRect);
+            measureRegion(finalRect);
+            if (regionController_) regionController_->onViewportRegionDragged(finalRect);
         });
         w_.blendCanvas->setLeaveHandler([this]() { resetPixelInfo(); });
         w_.blendCanvas->setZoomStepHandler([this](int step) { if (step > 0) zoomIn(); else zoomOut(); });
@@ -950,6 +976,13 @@ void ImageViewportController::updateNavigator()
         w_.navigator->setThumbnailSource(transformedPreview(srcImg, false), transFull, transRegions);
         navSourceKey_ = navKey;
         navSourceValid_ = true;
+    }
+    QWidget* anchor = (viewMode_ == 0 && w_.diffPane)
+        ? w_.diffPane
+        : (w_.blendCanvas ? static_cast<QWidget*>(w_.blendCanvas)
+                          : static_cast<QWidget*>(w_.viewportStack));
+    if (anchor && w_.navigator->parentWidget() != anchor) {
+        w_.navigator->setParent(anchor);
     }
     w_.navigator->setViewportRect(normVp);
     w_.navigator->repositionInParent();

@@ -154,6 +154,7 @@ void updateBinaryInfo(const Controls& c, int effectiveLineBytes);
 void applyThemeAndFont(Controls* c, int hexFontSizeOverride);
 int recommendedLineBytes(HexViewWidget* leftHex, bool showAscii);
 bool parseU64(const QLineEdit* edit, const QString& name, quint64* value, QString* error);
+quint64 parseOffsetOrZero(const QString& raw);
 bool buildCompareOptions(const Controls& c, bincompare::CompareOptions* options, QString* error);
 void updateProgressLabels(const Controls& c,
                           binaryreport::Status status,

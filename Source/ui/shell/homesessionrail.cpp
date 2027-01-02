@@ -15,6 +15,7 @@
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -28,6 +29,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStyle>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -233,7 +235,15 @@ public:
           isDefault_(isDefault)
     {
         setAcceptDrops(true);
+        setAttribute(Qt::WA_Hover, true);
         setProperty("bfcThemeAware", true);
+    }
+
+    void addHoverActionButton(QAbstractButton* btn)
+    {
+        if (!btn) return;
+        hoverButtons_.append(btn);
+        btn->setVisible(false);
     }
 
     std::function<void(int, const QString&)> onSessionDropped;
@@ -241,6 +251,21 @@ public:
     std::function<void(const QPoint&)> onContextMenu;
 
 protected:
+    void enterEvent(QEnterEvent* event) override
+    {
+        QWidget::enterEvent(event);
+        for (QAbstractButton* btn : hoverButtons_) {
+            if (btn) btn->setVisible(true);
+        }
+    }
+
+    void leaveEvent(QEvent* event) override
+    {
+        QWidget::leaveEvent(event);
+        for (QAbstractButton* btn : hoverButtons_) {
+            if (btn) btn->setVisible(false);
+        }
+    }
     void paintEvent(QPaintEvent* event) override
     {
         QWidget::paintEvent(event);
@@ -368,6 +393,7 @@ private:
     bool isDefault_ = false;
     bool dropActive_ = false;
     QPoint dragStartPos_;
+    QList<QAbstractButton*> hoverButtons_;
 };
 
 } // namespace
@@ -478,14 +504,6 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     savedHeaderRow->addStretch(1);
     scrollLayout->addLayout(savedHeaderRow);
 
-    folderFilterBar_ = new QWidget(scrollContent);
-    folderFilterBar_->setObjectName(QStringLiteral("homeSessionFolderFilterBar"));
-    folderFilterBar_->setVisible(false);
-    auto* filterLayout = new QVBoxLayout(folderFilterBar_);
-    filterLayout->setContentsMargins(6, 0, 4, 0);
-    filterLayout->setSpacing(4);
-    scrollLayout->addWidget(folderFilterBar_);
-
     savedEmptyLabel_ = new QLabel(i18n::tr("在对比页按 Ctrl+S 保存常用组合"), scrollContent);
     savedEmptyLabel_->setObjectName(QStringLiteral("homeSavedSessionsEmpty"));
     savedEmptyLabel_->setProperty("role", QStringLiteral("mutedHint"));
@@ -576,6 +594,8 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
                                  const QVariantMap& selectedEntry,
                                  bool hasSelection)
 {
+    Q_UNUSED(savedFolders);
+    Q_UNUSED(selectedFolderFilter);
     const bool savedSelected = (selectedGroup == QLatin1String("saved") && hasSelection);
     selectedSavedSourceIndex_ = savedSelected
         ? selectedEntry.value(QStringLiteral("sourceIndex")).toInt()
@@ -595,73 +615,12 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
     autoListWidget_->setVisible(!filteredAutoSessions.isEmpty());
     rebuildAutoList(filteredAutoSessions, selectedGroup, selectedIndex);
 
-    rebuildFolderFilterBar(savedFolders, selectedFolderFilter);
-
     savedEmptyLabel_->setVisible(filteredSavedSessions.isEmpty() && treeRows.isEmpty());
     savedEmptyLabel_->setText(totalSavedCount > 0
                                   ? i18n::tr("没有匹配的保存会话")
                                   : i18n::tr("尚无保存的会话"));
     savedListWidget_->setVisible(!filteredSavedSessions.isEmpty() || !treeRows.isEmpty());
     rebuildSavedTree(treeRows, filteredSavedSessions, selectedGroup, selectedEntry, hasSelection);
-}
-
-void HomeSessionRail::rebuildFolderFilterBar(const QStringList& savedFolders,
-                                             const QString& selectedFilter)
-{
-    const bool showBar = savedFolders.size() > 1;
-    const int availW = qMax(188, (folderFilterBar_->width() > 60 ? folderFilterBar_->width() : 232) - 4);
-    const QString sig = showBar
-        ? (QString::number(availW) + QLatin1Char('|') + selectedFilter + QLatin1Char('|') + savedFolders.join(QLatin1Char('\x1f')))
-        : QStringLiteral("__hidden__");
-    if (sig == lastFolderFilterSignature_) {
-        return;
-    }
-    lastFolderFilterSignature_ = sig;
-    clearLayout(folderFilterBar_->layout());
-    folderFilterBar_->setVisible(showBar);
-    if (!showBar) return;
-
-    auto* vbox = qobject_cast<QVBoxLayout*>(folderFilterBar_->layout());
-    auto* currentRow = new QHBoxLayout();
-    currentRow->setContentsMargins(0, 0, 0, 0);
-    currentRow->setSpacing(4);
-    vbox->addLayout(currentRow);
-    int rowWidth = 0;
-
-    auto addPill = [&](const QString& label, const QString& filterValue) {
-        auto* btn = new QPushButton(folderFilterBar_);
-        btn->setProperty("homeRailFilterPill", true);
-        btn->setCheckable(true);
-        btn->setChecked(selectedFilter == filterValue);
-        btn->setToolTip(label);
-        const QFontMetrics fm(btn->font());
-        const int maxTextW = qMax(60, availW - 22);
-        const QString display = workflowux::elidePathMiddle(label, fm, maxTextW);
-        btn->setText(display);
-        const int pillW = qMin(availW, fm.horizontalAdvance(display) + 20);
-        btn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-        if (rowWidth > 0 && rowWidth + 4 + pillW > availW) {
-            currentRow->addStretch(1);
-            currentRow = new QHBoxLayout();
-            currentRow->setContentsMargins(0, 0, 0, 0);
-            currentRow->setSpacing(4);
-            vbox->addLayout(currentRow);
-            rowWidth = 0;
-        }
-        connect(btn, &QPushButton::clicked, this, [this, filterValue]() {
-            emit folderFilterSelected(filterValue);
-        });
-        currentRow->addWidget(btn);
-        rowWidth += (rowWidth > 0 ? 4 : 0) + pillW;
-    };
-
-    addPill(i18n::tr("全部"), QString());
-    for (const QString& folder : savedFolders) {
-        const QString label = (folder == QLatin1String(i18n::kDefaultSessionFolderToken))
-            ? i18n::tr("默认") : folder;
-        addPill(label, folder);
-    }
-    currentRow->addStretch(1);
 }
 
 void HomeSessionRail::rebuildAutoList(const QVariantList& items,
@@ -799,29 +758,38 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             hbox->addWidget(toggleBtn, 1);
 
             if (!isDefaultFolder) {
-                auto* ruleBtn = new QPushButton(
-                    row.ownRuleCount > 0
-                        ? i18n::tr("规则·%1").arg(row.ownRuleCount)
-                        : (row.effectiveRuleCount > 0 ? i18n::tr("继承·%1").arg(row.effectiveRuleCount) : i18n::tr("规则")),
-                    folderHost);
+                auto* ruleBtn = new QToolButton(folderHost);
                 ruleBtn->setObjectName(QStringLiteral("homeSessionFolderRules_") + row.path);
-                ruleBtn->setProperty("homeRailPill", true);
-                ruleBtn->setToolTip(i18n::tr("配置此分组的过滤与比较继承规则"));
-                connect(ruleBtn, &QPushButton::clicked, this, [this, folderPath]() {
+                ruleBtn->setAutoRaise(true);
+                ruleBtn->setProperty("compactAction", true);
+                ruleBtn->setIcon(apptheme::icon(apptheme::IconId::Rules,
+                                                row.effectiveRuleCount > 0 ? tk.accent : tk.textMuted));
+                ruleBtn->setIconSize(QSize(13, 13));
+                ruleBtn->setFixedSize(22, 22);
+                ruleBtn->setToolTip(row.effectiveRuleCount > 0
+                                        ? i18n::tr("分组继承规则（已生效 %1 项）").arg(row.effectiveRuleCount)
+                                        : i18n::tr("配置此分组的过滤与比较继承规则"));
+                connect(ruleBtn, &QToolButton::clicked, this, [this, folderPath]() {
                     emit editFolderRulesRequested(folderPath);
                 });
                 hbox->addWidget(ruleBtn, 0);
+                folderHost->addHoverActionButton(ruleBtn);
             }
 
-            auto* openBtn = new QPushButton(i18n::tr("打开"), folderHost);
+            auto* openBtn = new QToolButton(folderHost);
             openBtn->setObjectName(QStringLiteral("homeSessionFolderOpen_") + row.path);
-            openBtn->setProperty("homeRailPill", true);
+            openBtn->setAutoRaise(true);
+            openBtn->setProperty("compactAction", true);
+            openBtn->setIcon(apptheme::icon(apptheme::IconId::Play, tk.textMuted));
+            openBtn->setIconSize(QSize(12, 12));
+            openBtn->setFixedSize(22, 22);
             openBtn->setToolTip(i18n::tr("批量打开此分组（含子分组）下的全部会话"));
             openBtn->setEnabled(row.count > 0);
-            connect(openBtn, &QPushButton::clicked, this, [this, folderPath]() {
+            connect(openBtn, &QToolButton::clicked, this, [this, folderPath]() {
                 emit folderBatchOpenRequested(folderPath);
             });
             hbox->addWidget(openBtn, 0);
+            folderHost->addHoverActionButton(openBtn);
 
             folderHost->onSessionDropped = [this](int srcIndex, const QString& dstFolder) {
                 QMetaObject::invokeMethod(

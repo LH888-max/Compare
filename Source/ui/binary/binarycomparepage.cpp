@@ -5,6 +5,7 @@
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
+#include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "toastwidget.h"
 #include "workflowux.h"
@@ -64,6 +65,15 @@ BinaryComparePage::BinaryComparePage(QWidget* parent, const workflowux::AppMenus
     binarywidgets::buildLayout(this, &ui_);
     updateBinaryInfo();
 
+    if (ui_.rulesDialog) {
+        ui_.rulesDialog->setApplyHandler([this]() {
+            applyAutoLineBytes();
+            binarywidgets::updateParameterSummary(ui_, autoLineBytes_, effectiveLineBytes());
+            if (!leftPath().isEmpty() && !rightPath().isEmpty() && !busy() && !hasUnsavedEdits()) {
+                startCompare();
+            }
+        });
+    }
     wireControls();
     wireHexViews();
     wireRunner();
@@ -384,14 +394,16 @@ void BinaryComparePage::refreshBinary(bool autoCompare)
     binarywidgets::updateProgressLabels(ui_, runner_->lastReportStatus(), runner_->lastOptions(),
                                         runner_->lastSizeA(), runner_->lastSizeB(),
                                         runner_->lastMaxDifferencesReached(), runner_->elapsedMs(), 0, 0, 0);
+    ui_.leftHexEdit->setStaleDiffs(false);
+    ui_.rightHexEdit->setStaleDiffs(false);
     bool shouldStart = false;
     QString statusMsg;
     BinaryPatchAndExportController::applyBinaryRefresh(
         ui_.leftHexEdit, ui_.rightHexEdit, ui_.inspectorBar, ui_.diffOverview,
         ui_.leftFileEdit->text().trimmed(), ui_.rightFileEdit->text().trimmed(),
-        ui_.leftStartEdit->text().trimmed().toULongLong(),
-        ui_.rightStartEdit->text().trimmed().toULongLong(),
-        ui_.compareLengthEdit->text().trimmed().toULongLong(),
+        binarywidgets::parseOffsetOrZero(ui_.leftStartEdit->text()),
+        binarywidgets::parseOffsetOrZero(ui_.rightStartEdit->text()),
+        binarywidgets::parseOffsetOrZero(ui_.compareLengthEdit->text()),
         effectiveLineBytes(), autoCompare, &statusMsg, &shouldStart);
     if (shouldStart) { startCompare(); return; }
     ui_.statusLabel->setText(statusMsg);
@@ -421,6 +433,8 @@ void BinaryComparePage::startCompare()
         restoreTimer();
         return;
     }
+    ui_.leftHexEdit->setStaleDiffs(false);
+    ui_.rightHexEdit->setStaleDiffs(false);
     const QFileInfo infoA(pathA), infoB(pathB);
     recompareTimer_->stop();
     runner_->resetDynamicTempDir();
@@ -470,6 +484,8 @@ void BinaryComparePage::invalidateEdit()
     const quint64 leftOffset = ui_.leftHexEdit->firstOffset();
     const quint64 rightOffset = ui_.rightHexEdit->firstOffset();
     runner_->invalidateForEdit();
+    ui_.leftHexEdit->setStaleDiffs(false);
+    ui_.rightHexEdit->setStaleDiffs(false);
     ui_.diffOverview->clearDifferences();
     ui_.differencesOnlyAction->setChecked(false);
     ui_.leftHexEdit->clearAlignmentRanges();
@@ -491,19 +507,26 @@ void BinaryComparePage::binaryContentEdited()
 {
     if (busy()) return;
     recompareTimer_->stop();
-    invalidateEdit();
     if (ui_.leftFileEdit->text().trimmed() != runner_->lastLeftPath()
         || ui_.rightFileEdit->text().trimmed() != runner_->lastRightPath()) {
-        ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效；文件路径也已改变，请先保存修改，再按 F5 使用当前路径重新比较。"));
+        invalidateEdit();
+        ui_.statusLabel->setText(i18n::tr("字节已修改，文件路径已改变；请保存后按 F5 重新比较。"));
         return;
     }
     const quint64 leftSize = ui_.leftHexEdit->logicalFileSize();
     const quint64 rightSize = ui_.rightHexEdit->logicalFileSize();
     if (leftSize > kBinaryRecompareLimit || rightSize > kBinaryRecompareLimit - leftSize) {
-        ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效；左右未保存内容合计超过 4 MiB，不自动重比。请先保存修改，再按 F5 重新比较。"));
+        invalidateEdit();
+        ui_.statusLabel->setText(i18n::tr("字节已修改（未保存内容超过 4 MiB），不自动重比；请先保存修改，再按 F5 重新比较。"));
         return;
     }
-    ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效；将在停止输入 350 ms 后动态重新比较未保存内容…"));
+    // Keep previous diff highlights dimmed during the 350ms debounce instead of flashing to zero.
+    runner_->invalidateForEdit();
+    ui_.leftHexEdit->setStaleDiffs(true);
+    ui_.rightHexEdit->setStaleDiffs(true);
+    ui_.differencesOnlyAction->setChecked(false);
+    setRunning(false);
+    ui_.statusLabel->setText(i18n::tr("字节已修改，旧差异已失效（淡化保留），即将自动更新差异…"));
     recompareTimer_->start();
 }
 

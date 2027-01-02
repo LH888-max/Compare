@@ -26,7 +26,8 @@ QWidget* imagePane(const QString& title,
                    QLabel* label,
                    QScrollArea* scroll,
                    QWidget* parent,
-                   QLabel* headerBadge)
+                   QLabel* headerBadge,
+                   QLabel** titleLabelOut)
 {
     QFrame* pane = new QFrame(parent);
     pane->setFrameShape(QFrame::NoFrame);
@@ -39,6 +40,7 @@ QWidget* imagePane(const QString& title,
     headerRow->setSpacing(8);
     QLabel* header = new QLabel(title, hdrBar);
     header->setProperty("paneHeader", true);
+    if (titleLabelOut) *titleLabelOut = header;
     headerRow->addWidget(header);
     if (headerBadge) {
         headerRow->addWidget(headerBadge);
@@ -91,7 +93,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
                                              QScrollArea* diffScroll,
                                              ResponsiveCommandBar* previewControls,
                                              std::function<void()> onLayoutChanged,
-                                             QWidget* extraLeftSection)
+                                             QWidget* extraLeftSection,
+                                             QLabel* leftMetaBadge,
+                                             QLabel* rightMetaBadge)
 {
     DiffWorkbenchWidgets out;
     out.sizeMismatchBanner = new QLabel(owner);
@@ -99,11 +103,14 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     out.sizeMismatchBanner->setProperty("role", QStringLiteral("dangerBanner"));
     out.sizeMismatchBanner->setVisible(false);
 
-    QWidget* leftPane = imagePane(i18n::tr("左侧 A"), leftImageLabel, leftScroll, owner);
-    QWidget* rightPane = imagePane(i18n::tr("右侧 B"), rightImageLabel, rightScroll, owner);
+    if (leftMetaBadge) leftMetaBadge->setProperty("role", QStringLiteral("mutedHint"));
+    if (rightMetaBadge) rightMetaBadge->setProperty("role", QStringLiteral("mutedHint"));
+    QWidget* leftPane = imagePane(i18n::tr("左侧 A"), leftImageLabel, leftScroll, owner, leftMetaBadge);
+    QWidget* rightPane = imagePane(i18n::tr("右侧 B"), rightImageLabel, rightScroll, owner, rightMetaBadge);
     QWidget* diffPane = imagePane(
         i18n::tr("差异图（红：显著差异 · 蓝：容差内差异）"),
-        diffImageLabel, diffScroll, owner, out.sizeMismatchBanner);
+        diffImageLabel, diffScroll, owner, out.sizeMismatchBanner, &out.diffTitleLabel);
+    out.diffPane = diffPane;
 
     QFrame* leftControls = new QFrame(owner);
     leftControls->setObjectName(QStringLiteral("imageQuickControlPanel"));
@@ -166,7 +173,7 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     ctrlLayout->addLayout(zoomHeader);
     out.zoomSlider = new QSlider(Qt::Horizontal, leftControls);
     out.zoomSlider->setObjectName(QStringLiteral("imageQuickZoomSlider"));
-    out.zoomSlider->setRange(25, 400);
+    out.zoomSlider->setRange(25, 800);
     out.zoomSlider->setValue(100);
     ctrlLayout->addWidget(out.zoomSlider);
 
@@ -228,48 +235,6 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     rightInspector->setMinimumHeight(0);
     rightInspector->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 
-    auto* workbench = new QSplitter(Qt::Horizontal, owner);
-    workbench->setObjectName(QStringLiteral("imageDiffWorkbench"));
-    workbench->setChildrenCollapsible(false);
-    workbench->setMinimumHeight(0);
-    workbench->addWidget(leftControls);
-    workbench->addWidget(diffPane);
-    workbench->addWidget(rightInspector);
-    workbench->setStretchFactor(0, 0);
-    workbench->setStretchFactor(1, 1);
-    workbench->setStretchFactor(2, 0);
-    workbench->setSizes(QList<int>() << 182 << 640 << 224);
-
-    auto* leftSidebarToggle = new QPushButton(i18n::tr("控制栏"), owner);
-    leftSidebarToggle->setObjectName(QStringLiteral("imageLeftSidebarToggle"));
-    leftSidebarToggle->setCheckable(true);
-    leftSidebarToggle->setChecked(true);
-    leftSidebarToggle->setProperty("compactAction", true);
-    leftSidebarToggle->setToolTip(i18n::tr("显示或折叠左侧实时控制面板"));
-    auto* rightSidebarToggle = new QPushButton(i18n::tr("区域栏"), owner);
-    rightSidebarToggle->setObjectName(QStringLiteral("imageRightSidebarToggle"));
-    rightSidebarToggle->setCheckable(true);
-    rightSidebarToggle->setChecked(true);
-    rightSidebarToggle->setProperty("compactAction", true);
-    rightSidebarToggle->setToolTip(i18n::tr("显示或折叠右侧差异摘要与区域面板"));
-    previewControls->addButton(leftSidebarToggle, ResponsiveCommandBar::WideOnly);
-    previewControls->addButton(rightSidebarToggle, ResponsiveCommandBar::WideOnly);
-
-    QObject::connect(leftSidebarToggle, &QPushButton::toggled, owner, [leftControls, onLayoutChanged](bool vis) {
-        leftControls->setVisible(vis);
-        if (onLayoutChanged) QTimer::singleShot(0, leftControls, onLayoutChanged);
-    });
-    QObject::connect(rightSidebarToggle, &QPushButton::toggled, owner, [rightInspector, onLayoutChanged](bool vis) {
-        rightInspector->setVisible(vis);
-        if (onLayoutChanged) QTimer::singleShot(0, rightInspector, onLayoutChanged);
-    });
-    QObject::connect(collapseLeftBtn, &QToolButton::clicked, leftSidebarToggle, [leftSidebarToggle]() {
-        leftSidebarToggle->setChecked(false);
-    });
-    QObject::connect(collapseRightBtn, &QToolButton::clicked, rightSidebarToggle, [rightSidebarToggle]() {
-        rightSidebarToggle->setChecked(false);
-    });
-
     QSplitter* topPair = new QSplitter(Qt::Horizontal, owner);
     topPair->setObjectName(QStringLiteral("imageTopPairSplitter"));
     topPair->setChildrenCollapsible(false);
@@ -281,30 +246,58 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     splitter->setObjectName(QStringLiteral("imageDifferenceSplitter"));
     splitter->setChildrenCollapsible(false);
     splitter->addWidget(topPair);
-    splitter->addWidget(workbench);
+    splitter->addWidget(diffPane);
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 1);
+
+    auto* workbench = new QSplitter(Qt::Horizontal, owner);
+    workbench->setObjectName(QStringLiteral("imageDiffWorkbench"));
+    workbench->setChildrenCollapsible(false);
+    workbench->setMinimumHeight(0);
+    workbench->addWidget(leftControls);
+    workbench->addWidget(splitter);
+    workbench->addWidget(rightInspector);
+    workbench->setStretchFactor(0, 0);
+    workbench->setStretchFactor(1, 1);
+    workbench->setStretchFactor(2, 0);
+    workbench->setSizes(QList<int>() << 182 << 840 << 224);
+
+    auto* leftSidebarToggle = new QPushButton(i18n::tr("控制栏"), owner);
+    leftSidebarToggle->setObjectName(QStringLiteral("imageLeftSidebarToggle"));
+    leftSidebarToggle->setCheckable(true);
+    leftSidebarToggle->setChecked(false);
+    leftSidebarToggle->setProperty("compactAction", true);
+    leftSidebarToggle->setToolTip(i18n::tr("显示或隐藏左侧实时控制面板"));
+    auto* rightSidebarToggle = new QPushButton(i18n::tr("区域栏"), owner);
+    rightSidebarToggle->setObjectName(QStringLiteral("imageRightSidebarToggle"));
+    rightSidebarToggle->setCheckable(true);
+    rightSidebarToggle->setChecked(false);
+    rightSidebarToggle->setProperty("compactAction", true);
+    rightSidebarToggle->setToolTip(i18n::tr("显示或隐藏右侧差异摘要与区域面板"));
+    previewControls->addButton(leftSidebarToggle, ResponsiveCommandBar::Secondary);
+    previewControls->addButton(rightSidebarToggle, ResponsiveCommandBar::Secondary);
+
     workflowux::persistSplitter(workbench, QStringLiteral("image_workbench"));
     workflowux::persistSplitter(topPair, QStringLiteral("image_top_pair"));
     workflowux::persistSplitter(splitter, QStringLiteral("image_diff_vertical"));
+    out.workbench = workbench;
     out.splitter = splitter;
+    out.leftControlsPanel = leftControls;
+    out.rightInspectorPanel = rightInspector;
+    out.leftSidebarToggle = leftSidebarToggle;
+    out.rightSidebarToggle = rightSidebarToggle;
+    out.collapseLeftButton = collapseLeftBtn;
+    out.collapseRightButton = collapseRightBtn;
 
     auto* layoutToggle = new QPushButton(i18n::tr("三栏并排"), owner);
     layoutToggle->setObjectName(QStringLiteral("imageLayoutToggle"));
     layoutToggle->setCheckable(true);
     layoutToggle->setProperty("compactAction", true);
     layoutToggle->setToolTip(i18n::tr("在上下三窗格（适合横图）与并排三栏（适合竖图）之间切换"));
-    previewControls->addButton(layoutToggle, ResponsiveCommandBar::WideOnly);
+    previewControls->addButton(layoutToggle, ResponsiveCommandBar::Secondary);
     QObject::connect(layoutToggle, &QPushButton::toggled, owner,
-                     [owner, splitter, topPair, workbench,
-                      leftPane, rightPane, diffPane, leftControls, rightInspector,
-                      leftSidebarToggle, rightSidebarToggle,
-                      onLayoutChanged](bool threeCol) {
+                     [owner, splitter, topPair, leftPane, rightPane, diffPane, onLayoutChanged](bool threeCol) {
         if (threeCol) {
-            leftControls->hide();
-            rightInspector->hide();
-            workbench->hide();
-            workbench->setParent(owner);
             splitter->setOrientation(Qt::Horizontal);
             splitter->insertWidget(0, leftPane);
             splitter->insertWidget(1, rightPane);
@@ -318,14 +311,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
             topPair->addWidget(leftPane);
             topPair->addWidget(rightPane);
             topPair->show();
-            workbench->insertWidget(1, diffPane);
-            workbench->setStretchFactor(1, 1);
-            leftControls->setVisible(leftSidebarToggle->isChecked());
-            rightInspector->setVisible(rightSidebarToggle->isChecked());
-            workbench->show();
             splitter->setOrientation(Qt::Vertical);
             splitter->insertWidget(0, topPair);
-            splitter->insertWidget(1, workbench);
+            splitter->insertWidget(1, diffPane);
             splitter->setStretchFactor(0, 1);
             splitter->setStretchFactor(1, 1);
         }

@@ -42,6 +42,7 @@ public:
         QScrollArea* leftScroll = nullptr;
         QScrollArea* rightScroll = nullptr;
         QScrollArea* diffScroll = nullptr;
+        QWidget* diffPane = nullptr;
         QComboBox* channelCombo = nullptr;
         QSpinBox* offsetXSpin = nullptr;
         QSpinBox* offsetYSpin = nullptr;

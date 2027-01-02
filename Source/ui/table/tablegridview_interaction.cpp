@@ -670,6 +670,12 @@ void TableGridView::updateActionButtons()
     if (saveEditsButton_) {
         saveEditsButton_->setEnabled(!dataset_->busy);
     }
+    if (actionBar_) {
+        const bool hasRows = !dataset_->rows.isEmpty();
+        const bool anyEditable = dataset_->leftEditable || dataset_->rightEditable;
+        const bool hasDirty = saveEditsButton_ && saveEditsButton_->isVisible();
+        actionBar_->setVisible(hasRows && (anyEditable || hasDirty));
+    }
 
     if (hasRowA && !hasRowB) {
         copyRowLtoRButton_->setText(i18n::tr("插入整行 →"));

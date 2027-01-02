@@ -191,10 +191,13 @@ int main(int argc, char* argv[])
     failures += !require(start->isEnabled()
                          && status->text().contains(QString::fromUtf8("差异像素 5800 / 480000")),
                          "background image metrics should reach the dialog");
+    const auto hasSizeUnit = [](const QString& text) {
+        return text.contains(QStringLiteral("B")) || text.contains(QString::fromUtf8("字节"));
+    };
     failures += !require(leftMetadata->text().contains(QStringLiteral("800 × 600"))
-                         && leftMetadata->text().contains(QString::fromUtf8("字节"))
+                         && hasSizeUnit(leftMetadata->text())
                          && rightMetadata->text().contains(QStringLiteral("800 × 600"))
-                         && rightMetadata->text().contains(QString::fromUtf8("字节")),
+                         && hasSizeUnit(rightMetadata->text()),
                          "picture paths should expose real dimensions and file sizes");
     failures += !require(previousRegion->isEnabled() && nextRegion->isEnabled()
                          && saveDifference->isEnabled()
@@ -316,14 +319,14 @@ int main(int argc, char* argv[])
     swap->click();
     failures += !require(QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000),
                          "image compare should settle after swapping sides back");
-    // v6.6.0-3: verify 2-top-1-bottom default layout, layout toggle, and slim hidden metadata row
+    // v6.6.0-3 + v9.4.0: verify 2-top-1-bottom default layout, layout toggle, and removed duplicate metadata row
     auto* diffSplitter = dialog.findChild<QSplitter*>(QStringLiteral("imageDifferenceSplitter"));
     auto* layoutToggle = dialog.findChild<QPushButton*>(QStringLiteral("imageLayoutToggle"));
     auto* metaRow = dialog.findChild<QWidget*>(QStringLiteral("imageMetadataRow"));
     failures += !require(diffSplitter && diffSplitter->orientation() == Qt::Vertical
                          && layoutToggle && !layoutToggle->isChecked()
-                         && metaRow && !metaRow->isVisible(),
-                         "image compare should default to 2-top-1-bottom layout with metadata row hidden");
+                         && metaRow == nullptr,
+                         "image compare should default to 2-top-1-bottom layout without duplicate metadata row");
     if (layoutToggle && diffSplitter) {
         layoutToggle->click();
         app.processEvents();
@@ -756,24 +759,25 @@ int main(int argc, char* argv[])
             failures += !require(leftPanel && rightPanel && leftToggle && rightToggle,
                                  "image workbench collapsible sidebar panels and toggles must exist");
             if (leftPanel && rightPanel && leftToggle && rightToggle) {
-                failures += !require(!leftPanel->isHidden() && !rightPanel->isHidden(),
-                                     "sidebars should default to expanded state");
-                leftToggle->click();
-                app.processEvents();
-                failures += !require(leftPanel->isHidden() && !leftToggle->isChecked(),
-                                     "clicking left sidebar toggle must collapse left panel");
+                failures += !require(leftPanel->isHidden() && rightPanel->isHidden()
+                                     && !leftToggle->isChecked() && !rightToggle->isChecked(),
+                                     "v9.4.0 BC5 restraint: sidebars should default to hidden state");
                 leftToggle->click();
                 app.processEvents();
                 failures += !require(!leftPanel->isHidden() && leftToggle->isChecked(),
-                                     "clicking left sidebar toggle again must expand left panel");
-                rightToggle->click();
+                                     "clicking left sidebar toggle must expand left panel");
+                leftToggle->click();
                 app.processEvents();
-                failures += !require(rightPanel->isHidden() && !rightToggle->isChecked(),
-                                     "clicking right sidebar toggle must collapse right panel");
+                failures += !require(leftPanel->isHidden() && !leftToggle->isChecked(),
+                                     "clicking left sidebar toggle again must collapse left panel");
                 rightToggle->click();
                 app.processEvents();
                 failures += !require(!rightPanel->isHidden() && rightToggle->isChecked(),
-                                     "clicking right sidebar toggle again must expand right panel");
+                                     "clicking right sidebar toggle must expand right panel");
+                rightToggle->click();
+                app.processEvents();
+                failures += !require(rightPanel->isHidden() && !rightToggle->isChecked(),
+                                     "clicking right sidebar toggle again must collapse right panel");
             }
         }
 

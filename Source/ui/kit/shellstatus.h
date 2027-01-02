@@ -26,6 +26,7 @@ public:
     QProgressBar* progressBar() const { return progressBar_; }
     void addIndicator(QWidget* indicator, bool beforeMessage = false);
     QLabel* addMetric(const QString& title, const QString& initialValue);
+    static void setMetricVisible(QLabel* valueLabel, bool visible);
     void setProgressIndeterminate(bool busy);
     void syncProgressVisibility();
 

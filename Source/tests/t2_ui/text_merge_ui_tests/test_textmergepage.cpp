@@ -253,8 +253,18 @@ int main(int argc, char* argv[])
                          "pre-filled 3-way merge paths should auto-run merge and populate editable conflict markers");
     failures += !require(conflicts && conflicts->model() && conflicts->model()->rowCount() == 1,
                          "conflict table should contain one navigable row");
-    failures += !require(conflicts->isVisible(),
-                         "conflict table should appear only when conflicts exist");
+    // v9.4.0 BC5 restraint: conflict table panel starts hidden by default and opens via View menu toggle
+    auto* conflictPanelToggle = dialog.findChild<QAction*>(QStringLiteral("mergeConflictTablePanelToggleAction"));
+    failures += !require(!conflicts->isVisible() && conflictPanelToggle && conflictPanelToggle->isCheckable() && !conflictPanelToggle->isChecked(),
+                         "conflict table panel should start hidden by default with View menu toggle");
+    if (conflictPanelToggle) {
+        conflictPanelToggle->setChecked(true);
+        app.processEvents();
+        failures += !require(conflicts->isVisible(),
+                             "toggling conflict list action should reveal conflict table");
+        conflictPanelToggle->setChecked(false);
+        app.processEvents();
+    }
     failures += !require(conflictPosition->text() == QStringLiteral("冲突 1 / 1")
                          && !previousConflict->isEnabled() && !nextConflict->isEnabled()
                          && useBase->isEnabled() && useLeft->isEnabled()
@@ -1355,14 +1365,24 @@ int main(int argc, char* argv[])
                 }
             }
 
-            // v9.3.0 Batch 2: TextMergePage bottom TextDetailBar & per-side/output read-only locks
+            // v9.3.0 Batch 2 + v9.4.0 BC5 restraint: TextMergePage bottom TextDetailBar (OptionalPanel) & read-only locks
             auto* mergeDetailContainer = m91.findChild<QWidget*>(QStringLiteral("mergeTextDetailContainer"));
+            auto* mergeDetailToggle = m91.findChild<QAction*>(QStringLiteral("mergeTextDetailContainerToggleAction"));
             auto* outLockBtn = m91.findChild<QToolButton*>(QStringLiteral("mergeOutputReadOnlyLock"));
             auto* leftLockBtn = m91.findChild<QToolButton*>(QStringLiteral("mergeLeftReadOnlyLock"));
-            failures += !require(mergeDetailContainer && mergeDetailContainer->isVisible()
+            failures += !require(mergeDetailContainer && !mergeDetailContainer->isVisible()
+                                     && mergeDetailToggle && mergeDetailToggle->isCheckable() && !mergeDetailToggle->isChecked()
                                      && m91.detailBar() && m91.detailBar()->leftEditor() && m91.detailBar()->rightEditor()
                                      && outLockBtn && leftLockBtn,
-                                 "TextMergePage with differences must expose visible bottom TextDetailBar and read-only lock buttons");
+                                 "TextMergePage must keep bottom TextDetailBar hidden by default and expose View menu toggle & read-only locks");
+            if (mergeDetailToggle) {
+                mergeDetailToggle->setChecked(true);
+                app.processEvents();
+                failures += !require(mergeDetailContainer && mergeDetailContainer->isVisible(),
+                                     "Enabling View menu detail toggle must reveal TextMergePage TextDetailBar");
+                mergeDetailToggle->setChecked(false);
+                app.processEvents();
+            }
             m91.setSlotReadOnly(2, true);
             m91.setSlotReadOnly(0, true);
             app.processEvents();

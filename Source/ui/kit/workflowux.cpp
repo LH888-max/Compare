@@ -283,11 +283,24 @@ QLabel* ShellStatus::addMetric(const QString& title, const QString& initialValue
     contents->insertWidget(insertPos, titleLabel);
     auto* value = new ElidedStatusLabel(initialValue, this);
     value->setProperty("bfcElidedLabel", true);
+    value->setProperty("bfcMetricTitleLabel", QVariant::fromValue<QObject*>(titleLabel));
     value->setMinimumWidth(0);
     value->setMaximumWidth(220);
     value->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     contents->insertWidget(insertPos + 1, value);
     return value;
+}
+
+void ShellStatus::setMetricVisible(QLabel* valueLabel, bool visible)
+{
+    if (!valueLabel) {
+        return;
+    }
+    valueLabel->setVisible(visible);
+    if (auto* titleLabel = qobject_cast<QWidget*>(
+            valueLabel->property("bfcMetricTitleLabel").value<QObject*>())) {
+        titleLabel->setVisible(visible);
+    }
 }
 
 CompareShellHeader::CompareShellHeader(QWidget* commands, QWidget* paths, QWidget* parent)

@@ -302,7 +302,8 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, false);
     controls->addButton(extractLeftButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(extractRightButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(unlockButton_, ResponsiveCommandBar::OverflowOnly);

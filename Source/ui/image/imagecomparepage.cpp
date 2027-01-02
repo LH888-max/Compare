@@ -5,6 +5,7 @@
 #include "colorswatchwidget.h"
 #include "emptystateoverlay.h"
 #include "formatregistry.h"
+#include "formatutils.h"
 #include "imageblendcanvas.h"
 #include "imageflickercontroller.h"
 #include "imagemetadatapanel.h"
@@ -203,20 +204,10 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     auto* pathsWidget = new QWidget(this);
     pathsWidget->setLayout(paths);
 
-    auto* metaRow = new QHBoxLayout;
-    metaRow->setContentsMargins(0, 0, 0, 0);
-    metaRow->setSpacing(12);
-    metaRow->addWidget(leftMetadataLabel_, 1);
-    metaRow->addWidget(rightMetadataLabel_, 1);
-    auto* imageMetadataRow = new QWidget(this);
-    imageMetadataRow->setObjectName(QStringLiteral("imageMetadataRow"));
-    imageMetadataRow->setLayout(metaRow);
-    imageMetadataRow->setVisible(false);
-
     auto* advancedButton = new QToolButton(this);
     advancedButton->setObjectName(QStringLiteral("imageAdvancedToggle"));
     advancedButton->setCheckable(true);
-    workflowux::setDisclosureButton(advancedButton, false, i18n::tr("比较规则"));
+    workflowux::setDisclosureButton(advancedButton, false, i18n::tr("规则"));
 
     auto* controls = new ResponsiveCommandBar(QStringLiteral("imageCommandBar"), this);
     auto* diffModeBtn = new QPushButton(i18n::tr("差异图"), this);
@@ -285,7 +276,8 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Essential, i18n::tr("交换"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
-    controls->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
+    controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(startButton_, cancelButton_, false);
 
     auto* advRow = new QWidget(this);
     advRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
@@ -317,7 +309,6 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         connect(btn, &QPushButton::clicked, this, [this, dx, dy]() {
             if (dx == 0 && dy == 0) { offsetXSpin_->setValue(0); offsetYSpin_->setValue(0); }
             else { offsetXSpin_->setValue(offsetXSpin_->value() + dx); offsetYSpin_->setValue(offsetYSpin_->value() + dy); }
-            if (!comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) startCompare();
         });
         offsetNudgeButtons_.append(btn);
         return btn;
@@ -402,13 +393,17 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         this, leftImageLabel_, leftScroll_, rightImageLabel_, rightScroll_,
         differenceImageLabel_, differenceScroll_, previewControls,
         [this]() { if (viewport_->fitToWindow()) viewport_->refreshPreviews(); },
-        regionController_->createSidebarWidget(this));
+        regionController_->createSidebarWidget(this),
+        leftMetadataLabel_, rightMetadataLabel_);
+    diffPane_ = wb.diffPane;
+    diffTitleLabel_ = wb.diffTitleLabel;
     toleranceQuickSlider_ = wb.toleranceSlider; toleranceQuickValue_ = wb.toleranceValueLabel;
     perceptualQuickToggle_ = wb.perceptualQuickToggle;
     zoomQuickSlider_ = wb.zoomSlider; zoomQuickValue_ = wb.zoomValueLabel;
     quickFitButton_ = wb.fitButton; sizeMismatchBanner_ = wb.sizeMismatchBanner;
     legendLabel_ = wb.legendLabel;
     regionSummaryLabel_ = wb.summaryLabel; regionList_ = wb.regionList;
+    updateDiffPaneTitle();
 
     auto* blendPane = new QWidget(this); blendPane->setObjectName(QStringLiteral("imageBlendPane"));
     auto* blendLayout = new QVBoxLayout(blendPane); blendLayout->setContentsMargins(0, 0, 0, 0); blendLayout->setSpacing(6);
@@ -433,7 +428,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     blendLayout->addWidget(blendCanvas, 1); blendLayout->addWidget(blendSliderBar); blendLayout->addWidget(flickerBar);
 
     auto* viewportStack = new QStackedWidget(this); viewportStack->setObjectName(QStringLiteral("imageViewportStack"));
-    viewportStack->addWidget(wb.splitter); viewportStack->addWidget(blendPane); viewportStack->setCurrentIndex(0);
+    viewportStack->addWidget(wb.workbench); viewportStack->addWidget(blendPane); viewportStack->setCurrentIndex(0);
     setProperty("imageViewMode", 0); setProperty("imageFlickerShowingRight", false);
 
     metadataPanel_ = new ImageMetadataPanel(this); metadataPanel_->setVisible(false);
@@ -496,9 +491,19 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     downsampledBanner_->setProperty("role", QStringLiteral("warningBanner"));
     downsampledBanner_->setWordWrap(true);
     downsampledBanner_->setVisible(false);
+    regionPendingBanner_ = new QLabel(sessionContent);
+    regionPendingBanner_->setObjectName(QStringLiteral("imageRegionPendingBanner"));
+    regionPendingBanner_->setProperty("role", QStringLiteral("warningBanner"));
+    regionPendingBanner_->setVisible(false);
+    connect(regionController_, &ImageRegionController::pendingDragHintChanged, this, [this](const QString& hint) {
+        if (!regionPendingBanner_) return;
+        regionPendingBanner_->setText(hint);
+        regionPendingBanner_->setVisible(!hint.isEmpty());
+    });
     contentLayout->addWidget(downsampledBanner_);
+    contentLayout->addWidget(regionPendingBanner_);
     contentLayout->addWidget(frameBar_);
-    contentLayout->addWidget(viewportStack, 1); contentLayout->addWidget(imageMetadataRow);
+    contentLayout->addWidget(viewportStack, 1);
     contentLayout->addWidget(metadataPanel_); contentLayout->addWidget(previewControls); contentLayout->addWidget(pixelBar);
     emptyOverlay_ = new EmptyStateOverlay(viewportStack);
     emptyOverlay_->setIcon(apptheme::IconId::ImageCompare);
@@ -506,12 +511,13 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     emptyOverlay_->setDescription(i18n::tr("拖入两张 PNG / JPG / WebP / GIF / BMP / TIFF / SVG 图像，支持差异热图、逐帧对比、框选测量与放大镜"));
     emptyOverlay_->setAction(i18n::tr("选择左侧图像"), [this]() { browseLeft(); });
     emptyOverlay_->attachTo(viewportStack);
-    navigatorOverlay_ = new ImageNavigatorOverlay(viewportStack);
+    navigatorOverlay_ = new ImageNavigatorOverlay(diffPane_ ? diffPane_ : static_cast<QWidget*>(viewportStack));
+    if (diffPane_) diffPane_->installEventFilter(this);
     loupeOverlay_ = new ImageLoupeOverlay(viewportStack);
 
     ImageViewportController::Widgets vw{
         this, leftImageLabel_, rightImageLabel_, differenceImageLabel_,
-        leftScroll_, rightScroll_, differenceScroll_, channelCombo_, offsetXSpin_, offsetYSpin_,
+        leftScroll_, rightScroll_, differenceScroll_, diffPane_, channelCombo_, offsetXSpin_, offsetYSpin_,
         viewportStack, blendCanvas, blendSliderBar, blendSlider, blendSliderLabel,
         flickerBar, flickerPlayPause, flickerState, flickerController_,
         leftSwatch, rightSwatch, pixelInfo, regionStateLabel, previewStateLabel,
@@ -566,12 +572,34 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
                  {QString(), nullptr, copyAct(i18n::trNoop("复制左侧图像到剪贴板"), false, i18n::trNoop("已复制左侧图像到剪贴板。"))},
                  {QString(), nullptr, copyAct(i18n::trNoop("复制右侧图像到剪贴板"), true, i18n::trNoop("已复制右侧图像到剪贴板。"))},
                  {QString(), nullptr, copyDiffAct}};
+    QAction* leftSidebarAct = workflowux::registerOptionalPanel(
+        this, wb.leftControlsPanel, i18n::tr("实时控制侧栏"),
+        QStringLiteral("image/showLeftControlPanel"), false,
+        wb.leftSidebarToggle, wb.collapseLeftButton);
+    QAction* rightSidebarAct = workflowux::registerOptionalPanel(
+        this, wb.rightInspectorPanel, i18n::tr("差异摘要与区域侧栏"),
+        QStringLiteral("image/showRightRegionPanel"), false,
+        wb.rightSidebarToggle, wb.collapseRightButton);
+    QAction* metaPanelAct = workflowux::registerOptionalPanel(
+        this, metadataPanel_, i18n::tr("元数据与 EXIF 对照"),
+        QStringLiteral("image/showMetadataPanel"), false,
+        metadataToggleButton_);
+    for (QAction* panelAct : {leftSidebarAct, rightSidebarAct, metaPanelAct}) {
+        if (!panelAct) continue;
+        connect(panelAct, &QAction::toggled, this, [this](bool) {
+            QTimer::singleShot(0, this, [this]() {
+                if (viewport_ && viewport_->fitToWindow()) viewport_->refreshPreviews();
+            });
+        });
+    }
     cmds.search = {{QString(), nullptr, btnAct(i18n::tr("上一处"), previousRegionButton_)}, {QString(), nullptr, btnAct(i18n::tr("下一处"), nextRegionButton_)}};
     cmds.view = {{QString(), nullptr, btnAct(i18n::tr("放大"), zoomInButton_)}, {QString(), nullptr, btnAct(i18n::tr("缩小"), zoomOutButton_)},
-                 {QString(), nullptr, btnAct(i18n::tr("适合窗口"), fitButton_)}, {QString(), nullptr, btnAct(i18n::tr("元数据与 EXIF 对照"), metadataToggleButton_)}};
+                 {QString(), nullptr, btnAct(i18n::tr("适合窗口"), fitButton_)},
+                 {QString(), nullptr, leftSidebarAct}, {QString(), nullptr, rightSidebarAct},
+                 {QString(), nullptr, metaPanelAct}};
     auto* layout = new QVBoxLayout(this); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
     workflowux::installSessionShell(static_cast<QVBoxLayout*>(shell->layout()), shell, i18n::tr("图像像素比较"), cmds, menus);
-    layout->addWidget(shell, 1); statusLabel_->setWordWrap(true);
+    layout->addWidget(shell, 1);
 
     connect(startAction_, &QAction::triggered, this, &ImageComparePage::startCompare);
     connect(cancelAction_, &QAction::triggered, this, &ImageComparePage::cancelCompare);
@@ -595,11 +623,24 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         blendCanvas->setFlickerShowRight(showRight); setProperty("imageFlickerShowingRight", showRight); viewport_->updateFlickerControls();
     });
     connect(flickerController_, &ImageFlickerController::stateChanged, viewport_, &ImageViewportController::updateFlickerControls);
+    auto* liveTimer = new QTimer(this); liveTimer->setSingleShot(true); liveTimer->setInterval(180);
+    connect(liveTimer, &QTimer::timeout, this, [this]() {
+        if (!busy() && !restoring_ && !(rulesDialog_ && rulesDialog_->isEditing())
+            && !viewport_->leftImage().isNull() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    });
+    auto schedLive = [this, liveTimer]() {
+        notifyInputsChanged();
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        if (!busy() && !restoring_ && !viewport_->leftImage().isNull() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) liveTimer->start();
+    };
     connect(diffModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        updateDiffPaneTitle();
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
         if (!restoring_ && !comparedLeftPath_.isEmpty() && !comparedRightPath_.isEmpty() && !busy()) startCompare();
     });
     connect(channelCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         notifyInputsChanged();
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
         viewport_->refreshPreviews();
         if (viewport_->lastInspectedPos().x() >= 0) {
             viewport_->inspectPixel(viewport_->lastInspectedPos().x(), viewport_->lastInspectedPos().y());
@@ -608,8 +649,14 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
             startCompare();
         }
     });
-    connect(offsetXSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, blendCanvas](int) { notifyInputsChanged(); blendCanvas->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value())); });
-    connect(offsetYSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, blendCanvas](int) { notifyInputsChanged(); blendCanvas->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value())); });
+    connect(offsetXSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, blendCanvas, schedLive](int) {
+        blendCanvas->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value()));
+        schedLive();
+    });
+    connect(offsetYSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, blendCanvas, schedLive](int) {
+        blendCanvas->setRightOffset(QPoint(offsetXSpin_->value(), offsetYSpin_->value()));
+        schedLive();
+    });
     for (QComboBox* rot : {leftRotationCombo_, rightRotationCombo_}) connect(rot, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { triggerSideTransformRecompare(); });
     for (QCheckBox* fl : {leftFlipHCheck_, leftFlipVCheck_, rightFlipHCheck_, rightFlipVCheck_}) connect(fl, &QCheckBox::toggled, this, [this](bool) { triggerSideTransformRecompare(); });
     connect(resetSideTransformsButton_, &QPushButton::clicked, this, [this]() {
@@ -619,14 +666,16 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
         leftFlipHCheck_->setChecked(false); leftFlipVCheck_->setChecked(false); rightFlipHCheck_->setChecked(false); rightFlipVCheck_->setChecked(false);
         triggerSideTransformRecompare();
     });
-    auto* liveTimer = new QTimer(this); liveTimer->setSingleShot(true); liveTimer->setInterval(180);
-    connect(liveTimer, &QTimer::timeout, this, [this]() {
-        if (!busy() && !restoring_ && !viewport_->leftImage().isNull() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
-    });
-    auto schedLive = [this, liveTimer]() {
-        notifyInputsChanged();
-        if (!busy() && !restoring_ && !viewport_->leftImage().isNull() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) liveTimer->start();
-    };
+    if (rulesDialog_) {
+        rulesDialog_->setApplyHandler([this]() {
+            updateDiffPaneTitle();
+            if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+                startCompare();
+            } else if (viewport_) {
+                viewport_->refreshPreviews();
+            }
+        });
+    }
     connect(toleranceSpin_, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, schedLive](int v) {
         if (toleranceQuickSlider_) { const QSignalBlocker b(toleranceQuickSlider_); toleranceQuickSlider_->setValue(v); }
         if (toleranceQuickValue_) toleranceQuickValue_->setText(QStringLiteral("%1 / 255").arg(v));
@@ -683,7 +732,6 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     connect(startButton_, &QPushButton::clicked, this, &ImageComparePage::startCompare);
     connect(cancelButton_, &QPushButton::clicked, this, &ImageComparePage::cancelCompare);
     connect(autoAlignButton_, &QPushButton::clicked, this, &ImageComparePage::runAutoAlign);
-    connect(metadataToggleButton_, &QPushButton::toggled, this, [this, imageMetadataRow](bool ch) { imageMetadataRow->setVisible(ch); setMetadataPanelVisible(ch); });
     connect(zoomInButton_, &QPushButton::clicked, viewport_, &ImageViewportController::zoomIn);
     connect(zoomOutButton_, &QPushButton::clicked, viewport_, &ImageViewportController::zoomOut);
     connect(fitButton_, &QPushButton::clicked, viewport_, &ImageViewportController::fitPreviews);
@@ -716,7 +764,15 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     workflowux::setShellAction(swapButton_, workflowux::ShellSwap);
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     workflowux::configureExport(saveDifferenceButton_, i18n::tr("原始 PNG 差异图，不包含黄色导航框"));
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_, previousRegionButton_, nextRegionButton_);
+    workflowux::installStandardShortcuts(
+        this, startButton_, cancelButton_, previousRegionButton_, nextRegionButton_,
+        [this]() {
+            if (regionController_ && regionController_->pendingDragAction() != ImageRegionController::PendingDragAction::None) {
+                regionController_->cancelPendingDrag();
+                return true;
+            }
+            return false;
+        });
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_, diffModeBtn, advancedButton,
                                 swapButton_, startButton_, cancelButton_, toleranceSpin_, alphaCheck_,
                                 previousRegionButton_, nextRegionButton_, saveDifferenceButton_, differenceScroll_});
@@ -736,6 +792,10 @@ ImageComparePage::~ImageComparePage()
 
 bool ImageComparePage::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == diffPane_ && event && event->type() == QEvent::Resize
+        && navigatorOverlay_ && navigatorOverlay_->isVisible()) {
+        navigatorOverlay_->repositionInParent();
+    }
     if (viewport_ && viewport_->handleEventFilter(watched, event)) return true;
     return QWidget::eventFilter(watched, event);
 }
@@ -889,6 +949,7 @@ bool ImageComparePage::restoreState(const QJsonObject& state, QString* error)
     offsetXSpin_->setValue(s.offsetX);
     offsetYSpin_->setValue(s.offsetY);
     if (s.diffMode >= 0 && s.diffMode < diffModeCombo_->count()) diffModeCombo_->setCurrentIndex(s.diffMode);
+    updateDiffPaneTitle();
     if (s.channel >= 0 && s.channel < channelCombo_->count()) channelCombo_->setCurrentIndex(s.channel);
     if (perceptualToggle_) perceptualToggle_->setChecked(s.perceptualTolerance);
     if (perceptualQuickToggle_) perceptualQuickToggle_->setChecked(s.perceptualTolerance);

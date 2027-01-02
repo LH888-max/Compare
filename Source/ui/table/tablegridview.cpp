@@ -53,10 +53,10 @@ TableGridView::TableGridView(QWidget* parent)
     leftView_->setObjectName(QStringLiteral("tableGridLeft"));
     rightView_->setObjectName(QStringLiteral("tableGridRight"));
 
-    QWidget* actionBar = new QWidget(this);
-    actionBar->setObjectName(QStringLiteral("tableGridActionBar"));
-    actionBar->setProperty("flatActionBar", true);
-    QHBoxLayout* actionLayout = new QHBoxLayout(actionBar);
+    actionBar_ = new QWidget(this);
+    actionBar_->setObjectName(QStringLiteral("tableGridActionBar"));
+    actionBar_->setProperty("flatActionBar", true);
+    QHBoxLayout* actionLayout = new QHBoxLayout(actionBar_);
     actionLayout->setContentsMargins(8, 3, 8, 3);
     actionLayout->setSpacing(4);
 
@@ -167,7 +167,8 @@ TableGridView::TableGridView(QWidget* parent)
     root->addWidget(errorBanner_);
     root->addWidget(overviewBar_);
     root->addWidget(splitter_, 1);
-    root->addWidget(actionBar);
+    root->addWidget(actionBar_);
+    actionBar_->setVisible(false);
 
     connect(leftModel_, &TableGridModel::cellEditRequested,
             this, &TableGridView::cellEditRequested);

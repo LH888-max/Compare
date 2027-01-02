@@ -169,10 +169,11 @@ QAction* registerOptionalPanel(QWidget* owner,
                                QAbstractButton* toggleButton = nullptr,
                                QAbstractButton* closeButton = nullptr);
 
-// Dynamic Reload <-> Cancel single toolbar slot: hides idle Cancel, shows Cancel while busy.
+// Dynamic Reload <-> Cancel single toolbar slot: hides idle Cancel, flips to Cancel after delayMs while busy.
 void bindReloadCancelSlot(QAbstractButton* reloadButton,
                           QAbstractButton* cancelButton,
-                          bool busy);
+                          bool busy,
+                          int delayMs = 150);
 
 class DelayedBusyController final : public QObject {
     Q_OBJECT

@@ -11,6 +11,7 @@ class QPushButton;
 class QScrollArea;
 class QSlider;
 class QSplitter;
+class QToolButton;
 class QWidget;
 class ResponsiveCommandBar;
 class ToggleSwitch;
@@ -23,10 +24,20 @@ QWidget* imagePane(const QString& title,
                    QLabel* label,
                    QScrollArea* scroll,
                    QWidget* parent,
-                   QLabel* headerBadge = nullptr);
+                   QLabel* headerBadge = nullptr,
+                   QLabel** titleLabelOut = nullptr);
 
 struct DiffWorkbenchWidgets {
+    QSplitter* workbench = nullptr;
     QSplitter* splitter = nullptr;
+    QWidget* diffPane = nullptr;
+    QLabel* diffTitleLabel = nullptr;
+    QWidget* leftControlsPanel = nullptr;
+    QWidget* rightInspectorPanel = nullptr;
+    QPushButton* leftSidebarToggle = nullptr;
+    QPushButton* rightSidebarToggle = nullptr;
+    QToolButton* collapseLeftButton = nullptr;
+    QToolButton* collapseRightButton = nullptr;
     QSlider* toleranceSlider = nullptr;
     QLabel* toleranceValueLabel = nullptr;
     ToggleSwitch* perceptualQuickToggle = nullptr;
@@ -52,7 +63,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
                                              QScrollArea* diffScroll,
                                              ResponsiveCommandBar* previewControls,
                                              std::function<void()> onLayoutChanged = {},
-                                             QWidget* extraLeftSection = nullptr);
+                                             QWidget* extraLeftSection = nullptr,
+                                             QLabel* leftMetaBadge = nullptr,
+                                             QLabel* rightMetaBadge = nullptr);
 
 } // namespace imagecomparepage_detail
 
