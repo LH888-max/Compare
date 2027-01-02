@@ -1,3 +1,4 @@
+#include "textbookmarkpopover.h"
 #include "textcomparepage.h"
 #include "externalconverterdialog.h"
 #include "structuredtreepanel.h"
@@ -129,7 +130,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     const textcomparewidgets::ToolbarButtons tbBtns{
         homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_,
         sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_,
-        structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_,
+        structuredTreeToggle_, minimapButton_, bookmarksButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_,
         swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_
     };
     textcomparewidgets::configureToolbarButtons(tbBtns, embeddedMode);
@@ -164,11 +165,23 @@ TextComparePage::TextComparePage(const QString& leftPath,
     copyMenu->addAction(acts_.copyToRight); copyMenu->addAction(acts_.copyToLeft);
     copyButton_->setMenu(copyMenu); copyButton_->setPopupMode(QToolButton::InstantPopup);
 
+    leftReadOnlyButton_ = workflowux::createReadOnlyLockButton(i18n::tr("左侧文件"), QStringLiteral("textLeftReadOnlyLock"), this);
+    rightReadOnlyButton_ = workflowux::createReadOnlyLockButton(i18n::tr("右侧文件"), QStringLiteral("textRightReadOnlyLock"), this);
+    bookmarksButton_ = new QToolButton(this);
     QLabel *leftPathLabel = nullptr, *rightPathLabel = nullptr;
     QWidget* pathContent = textcomparewidgets::buildPathBar(
         this, leftEdit_, rightEdit_, leftButton_, rightButton_,
-        leftSaveButton_, rightSaveButton_, &leftPathLabel, &rightPathLabel, embeddedMode);
-    auto* controls = textcomparewidgets::buildCommandBar(this, tbBtns, &fileInfoButton_, embeddedMode);
+        leftSaveButton_, rightSaveButton_, &leftPathLabel, &rightPathLabel, embeddedMode,
+        leftReadOnlyButton_, rightReadOnlyButton_);
+    connect(leftReadOnlyButton_, &QToolButton::toggled, this, [this](bool l) { applyReadOnlyLockStates(); statusLabel_->setText(l ? i18n::tr("左侧文本已设为只读锁定。") : i18n::tr("已解除左侧文本只读锁定。")); });
+    connect(rightReadOnlyButton_, &QToolButton::toggled, this, [this](bool l) { applyReadOnlyLockStates(); statusLabel_->setText(l ? i18n::tr("右侧文本已设为只读锁定。") : i18n::tr("已解除右侧文本只读锁定。")); });
+    connect(bookmarksButton_, &QToolButton::clicked, this, &TextComparePage::showBookmarkListPopover);
+    auto* bmListSc = new QShortcut(QKeySequence(QStringLiteral("Alt+F2")), this);
+    bmListSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(bmListSc, &QShortcut::activated, this, &TextComparePage::showBookmarkListPopover);
+    textcomparewidgets::ToolbarButtons tbBtnsWithBm = tbBtns;
+    tbBtnsWithBm.bookmarks = bookmarksButton_;
+    auto* controls = textcomparewidgets::buildCommandBar(this, tbBtnsWithBm, &fileInfoButton_, embeddedMode);
     QWidget::setTabOrder(rightButton_, startButton_);
     QWidget* sessionAdvancedRow = textcomparewidgets::buildAdvancedPanel(
         this, advancedWidget_, opts_, &exportNormalizedButton_, &rulePresetsButton_, &rulesDialog_);
@@ -214,7 +227,10 @@ TextComparePage::TextComparePage(const QString& leftPath,
         auto* g = qobject_cast<QGridLayout*>(pathContent->layout());
         const QList<int> sz = paneSplitter->sizes();
         if (!g || sz.size() != 2) return;
-        g->setColumnStretch(1, (std::max)(1, sz.at(0))); g->setColumnStretch(5, (std::max)(1, sz.at(1)));
+        const int lc = pathContent->property("bfcLeftEditCol").toInt();
+        const int rc = pathContent->property("bfcRightEditCol").toInt();
+        g->setColumnStretch(lc > 0 ? lc : 1, (std::max)(1, sz.at(0)));
+        g->setColumnStretch(rc > 0 ? rc : 5, (std::max)(1, sz.at(1)));
     };
     connect(paneSplitter, &QSplitter::splitterMoved, this, [syncPathStretch](int, int) { syncPathStretch(); });
     gutter_->setResetSplitHandler(syncPathStretch);
@@ -651,6 +667,13 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(findBar_, &TextFindBar::replaceRequested, this, [this](bool all) {
         if (virtualView_ && virtualView_->isActive()) {
             findBar_->setStatusText(i18n::tr("超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。"));
+            return;
+        }
+        const bool targetRight = (edit_->focusedPreview() == rightPreview_);
+        if (isSideReadOnly(targetRight)) {
+            findBar_->setStatusText(targetRight
+                ? i18n::tr("右侧文本已设为只读锁定，无法替换。")
+                : i18n::tr("左侧文本已设为只读锁定，无法替换。"));
             return;
         }
         bool needOpen = false; int n = edit_->runReplace(all, &needOpen);

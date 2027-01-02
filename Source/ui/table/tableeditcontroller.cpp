@@ -6,6 +6,8 @@
 #include "jsonl_table_adapter.h"
 #include "pairedresultview.h"
 #include "printbus.h"
+#include "tablecelldelegate.h"
+#include "tabledirtybuffer.h"
 #include "tablegridview.h"
 #include "tablehelpers.h"
 #include "tablereport.h"
@@ -89,289 +91,110 @@ bool TableEditAndExportController::readFullCellForSide(const WriteContext& ctx,
     return tablecompare::readCsvCell(targetPath, delim, targetRow, physCol, valueOut, error);
 }
 
-void TableEditAndExportController::startCopyGridCellTask(
-    comparetask::AsyncTaskHost* taskHost,
-    const WriteContext& ctx,
-    const tablecompare::TableDifference& diff,
-    int dataCol,
-    bool leftToRight,
-    const std::function<void(bool ok, const QString& err, bool dstRight,
-                             const atomicwriter::FileSnapshot& snap,
-                             quint64 dstRow, int dstPhysCol)>& onDone,
-    QString* immediateErrorOut,
-    quint64 dstInsertRow1Based)
+TableEditAndExportController::BatchSaveResult
+TableEditAndExportController::applyDirtyBufferNow(const WriteContext& ctx,
+                                                  const TableDirtyBuffer& buffer) const
 {
-    const bool srcRight = !leftToRight, dstRight = leftToRight;
-    const quint64 srcRow = srcRight ? diff.rowB : diff.rowA;
-    const quint64 dstRow = dstRight ? diff.rowB : diff.rowA;
-    const int srcPhysCol = physicalColumnForSide(ctx, dataCol, srcRight);
-    const int dstPhysCol = physicalColumnForSide(ctx, dataCol, dstRight);
-    const QString srcPath = srcRight ? ctx.rightPath : ctx.leftPath;
-    const QString dstPath = dstRight ? ctx.rightPath : ctx.leftPath;
-    const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    const bool bothMissing = (srcRow == 0 && dstRow == 0);
-    const bool needSrcRead = (srcRow > 0);
-    if (bothMissing || (needSrcRead && srcPhysCol < 0) || dstPhysCol < 0
-        || (needSrcRead && srcPath.isEmpty()) || dstPath.isEmpty() || fixedReadOnly
-        || (needSrcRead && jsonlcompare::isJsonlPath(srcPath)) || !isSideEditable(ctx, dstRight)) {
-        if (immediateErrorOut) {
-            *immediateErrorOut = fixedReadOnly
-                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-                : (!isSideEditable(ctx, dstRight)
-                       ? (xlscompare::isXlsPath(dstPath)
-                              ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                              : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
-                       : (needSrcRead && jsonlcompare::isJsonlPath(srcPath)
-                              ? i18n::tr("暂不支持直接从 JSONL 源单元格跨侧写回。")
-                              : i18n::tr("当前单元格无法跨侧复制（目标侧不存在对应列）。")));
-        }
-        return;
+    BatchSaveResult res;
+    if (!buffer.hasUnsavedChanges()) {
+        res.ok = true;
+        return res;
     }
-    const QString srcSheet = effectiveSheetForSide(ctx, srcRight);
-    const QString dstSheet = effectiveSheetForSide(ctx, dstRight);
-    const int srcOriginRow = srcRight ? ctx.rightOriginRow : ctx.leftOriginRow;
-    const int srcOriginCol = srcRight ? ctx.rightOriginCol : ctx.leftOriginCol;
-    const int dstOriginRow = dstRight ? ctx.rightOriginRow : ctx.leftOriginRow;
-    const int dstOriginCol = dstRight ? ctx.rightOriginCol : ctx.leftOriginCol;
-    const char srcDelim = srcRight ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
-    const char dstDelim = dstRight ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
-    xlsxcompare::ReadOptions readOpts;
-    readOpts.mergeMode = ctx.options.mergeMode == 1 ? xlsxcompare::MergeMode::TopLeft : xlsxcompare::MergeMode::ExpandFill;
-    readOpts.formulaMode = ctx.options.formulaMode == 1 ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
-    const atomicwriter::FileSnapshot expectedSnap = dstRight ? ctx.rightSnap : ctx.leftSnap;
-    auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
-    const quint64 effectiveDstRow = dstRow > 0 ? dstRow : (dstInsertRow1Based > 0 ? dstInsertRow1Based : (ctx.options.hasHeader ? 2 : 1));
+    const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
+    if (fixedReadOnly) {
+        res.error = i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。");
+        return res;
+    }
 
-    taskHost->start(
-        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, effectiveDstRow, srcPhysCol, dstPhysCol,
-         srcOriginRow, srcOriginCol, dstOriginRow, dstOriginCol, srcDelim, dstDelim,
-         readOpts, expectedSnap, updatedSnap](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
-            comparetask::AsyncTaskOutcome out;
-            QString val, err;
-            if (srcRow > 0) {
-                const bool readOk = xlsxcompare::isSpreadsheetPath(srcPath)
-                    ? xlsxcompare::readCellFromXlsx(srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1, srcOriginCol + srcPhysCol, &val, &err, readOpts)
-                    : tablecompare::readCsvCell(srcPath, srcDelim, srcRow, srcPhysCol, &val, &err);
-                if (!readOk) { out.ok = false; out.error = err; return out; }
-            }
-            const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
-            if (dstRow == 0) {
-                out.ok = dstXlsx
-                    ? xlsxcompare::insertRowToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(effectiveDstRow) - 1,
-                                                   {{dstOriginCol + dstPhysCol, val}}, snapPtr, updatedSnap.get(), &err)
-                    : tablecompare::insertCsvRowAtomically(dstPath, dstDelim, effectiveDstRow,
-                                                           {{dstPhysCol, val}}, &err, snapPtr, updatedSnap.get());
-            } else {
-                out.ok = dstXlsx
-                    ? xlsxcompare::writeCellToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, dstOriginCol + dstPhysCol, val, snapPtr, updatedSnap.get(), &err)
-                    : tablecompare::updateCsvCellAtomically(dstPath, dstDelim, dstRow, dstPhysCol, val, &err, snapPtr, updatedSnap.get());
-            }
-            out.error = err;
-            return out;
-        },
-        [onDone, dstRight, effectiveDstRow, dstPhysCol, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, effectiveDstRow, dstPhysCol);
-        });
+    auto saveSide = [&](bool rightSide, atomicwriter::FileSnapshot* snapOut, bool* savedFlag) -> bool {
+        if (!buffer.hasSideChanges(rightSide)) return true;
+        const QString targetPath = rightSide ? ctx.rightPath : ctx.leftPath;
+        if (!isSideEditable(ctx, rightSide)) {
+            res.error = xlscompare::isXlsPath(targetPath)
+                ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
+            return false;
+        }
+        const tablecompare::BatchTableEdit batch = buffer.buildBatchForSide(
+            rightSide, [this, &ctx, rightSide](int logicalCol) {
+                return physicalColumnForSide(ctx, logicalCol, rightSide);
+            });
+        if (batch.isEmpty()) return true;
+
+        const atomicwriter::FileSnapshot expectedSnap = rightSide ? ctx.rightSnap : ctx.leftSnap;
+        const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
+        QString err;
+        bool ok = false;
+        if (xlsxcompare::isXlsxPath(targetPath)) {
+            ok = xlsxcompare::applyXlsxBatchEdits(
+                targetPath, effectiveSheetForSide(ctx, rightSide),
+                rightSide ? ctx.rightOriginRow : ctx.leftOriginRow,
+                rightSide ? ctx.rightOriginCol : ctx.leftOriginCol,
+                batch, snapPtr, snapOut, &err);
+        } else {
+            const char delim = rightSide
+                ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter)
+                : ctx.options.delimiter;
+            ok = tablecompare::applyCsvBatchEditsAtomically(
+                targetPath, delim, batch, &err, snapPtr, snapOut);
+        }
+        if (!ok) {
+            res.error = err.isEmpty() ? i18n::tr("批量保存表格修改失败。") : err;
+            return false;
+        }
+        *savedFlag = true;
+        return true;
+    };
+
+    if (!saveSide(false, &res.leftSnap, &res.savedLeft)) return res;
+    if (!saveSide(true, &res.rightSnap, &res.savedRight)) return res;
+    res.ok = true;
+    return res;
 }
 
-void TableEditAndExportController::startCopyGridRowTask(
+void TableEditAndExportController::startSaveDirtyBufferTask(
     comparetask::AsyncTaskHost* taskHost,
     const WriteContext& ctx,
-    const tablecompare::TableDifference& diff,
-    int dataColCount,
-    bool leftToRight,
-    const std::function<void(bool ok, const QString& err, bool dstRight,
-                             const atomicwriter::FileSnapshot& snap,
-                             quint64 dstRow)>& onDone,
-    QString* immediateErrorOut,
-    quint64 dstInsertRow1Based)
-{
-    const bool srcRight = !leftToRight, dstRight = leftToRight;
-    const quint64 srcRow = srcRight ? diff.rowB : diff.rowA;
-    const quint64 dstRow = dstRight ? diff.rowB : diff.rowA;
-    const QString srcPath = srcRight ? ctx.rightPath : ctx.leftPath;
-    const QString dstPath = dstRight ? ctx.rightPath : ctx.leftPath;
-    const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (srcRow == 0 && dstRow > 0) {
-        startDeleteGridRowTask(taskHost, ctx, dstRight, dstRow, onDone, immediateErrorOut);
-        return;
-    }
-    if (srcRow == 0 || srcPath.isEmpty() || dstPath.isEmpty() || fixedReadOnly
-        || jsonlcompare::isJsonlPath(srcPath) || !isSideEditable(ctx, dstRight)) {
-        if (immediateErrorOut) {
-            *immediateErrorOut = fixedReadOnly
-                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-                : (!isSideEditable(ctx, dstRight)
-                       ? (xlscompare::isXlsPath(dstPath)
-                              ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                              : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
-                       : (jsonlcompare::isJsonlPath(srcPath)
-                              ? i18n::tr("暂不支持直接从 JSONL 源单元格跨侧写回。")
-                              : i18n::tr("当前行无法跨侧整行复制。")));
-        }
-        return;
-    }
-    QVector<QPair<int, int>> colPairs;
-    colPairs.reserve(dataColCount);
-    for (int c = 0; c < dataColCount; ++c) {
-        const int sp = physicalColumnForSide(ctx, c, srcRight);
-        const int dp = physicalColumnForSide(ctx, c, dstRight);
-        if (sp >= 0 && dp >= 0) colPairs.append({sp, dp});
-    }
-    if (colPairs.isEmpty()) return;
-    const QString srcSheet = effectiveSheetForSide(ctx, srcRight);
-    const QString dstSheet = effectiveSheetForSide(ctx, dstRight);
-    const int srcOriginRow = srcRight ? ctx.rightOriginRow : ctx.leftOriginRow;
-    const int dstOriginRow = dstRight ? ctx.rightOriginRow : ctx.leftOriginRow;
-    const int dstOriginCol = dstRight ? ctx.rightOriginCol : ctx.leftOriginCol;
-    const char srcDelim = srcRight ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
-    const char dstDelim = dstRight ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
-    xlsxcompare::ReadOptions readOpts;
-    readOpts.mergeMode = ctx.options.mergeMode == 1 ? xlsxcompare::MergeMode::TopLeft : xlsxcompare::MergeMode::ExpandFill;
-    readOpts.formulaMode = ctx.options.formulaMode == 1 ? xlsxcompare::FormulaMode::FormulaText : xlsxcompare::FormulaMode::CachedValue;
-    const atomicwriter::FileSnapshot expectedSnap = dstRight ? ctx.rightSnap : ctx.leftSnap;
-    auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
-    const quint64 effectiveDstRow = dstRow > 0 ? dstRow : (dstInsertRow1Based > 0 ? dstInsertRow1Based : (ctx.options.hasHeader ? 2 : 1));
-
-    taskHost->start(
-        [srcPath, dstPath, srcSheet, dstSheet, srcRow, dstRow, effectiveDstRow, colPairs,
-         srcOriginRow, dstOriginRow, dstOriginCol, srcDelim, dstDelim,
-         readOpts, expectedSnap, updatedSnap](const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
-            comparetask::AsyncTaskOutcome out;
-            QStringList srcFields;
-            QString err;
-            const bool readOk = xlsxcompare::isSpreadsheetPath(srcPath)
-                ? xlsxcompare::readRowFromXlsx(srcPath, srcSheet, srcOriginRow + static_cast<int>(srcRow) - 1, 0, &srcFields, &err, readOpts)
-                : tablecompare::readCsvRow(srcPath, srcDelim, srcRow, &srcFields, &err);
-            if (!readOk) { out.ok = false; out.error = err; return out; }
-            QVector<QPair<int, QString>> updates;
-            updates.reserve(colPairs.size());
-            const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
-            for (const auto& pair : colPairs) {
-                const QString val = pair.first < srcFields.size() ? srcFields.at(pair.first) : QString();
-                updates.append({dstXlsx ? (dstOriginCol + pair.second) : pair.second, val});
-            }
-            const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            if (dstRow == 0) {
-                out.ok = dstXlsx
-                    ? xlsxcompare::insertRowToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(effectiveDstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
-                    : tablecompare::insertCsvRowAtomically(dstPath, dstDelim, effectiveDstRow, updates, &err, snapPtr, updatedSnap.get());
-            } else {
-                out.ok = dstXlsx
-                    ? xlsxcompare::writeCellsToXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(dstRow) - 1, updates, snapPtr, updatedSnap.get(), &err)
-                    : tablecompare::updateCsvCellsAtomically(dstPath, dstDelim, dstRow, updates, &err, snapPtr, updatedSnap.get());
-            }
-            out.error = err;
-            return out;
-        },
-        [onDone, dstRight, effectiveDstRow, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, dstRight, *updatedSnap, effectiveDstRow);
-        });
-}
-
-void TableEditAndExportController::startDeleteGridRowTask(
-    comparetask::AsyncTaskHost* taskHost,
-    const WriteContext& ctx,
-    bool rightSide,
-    quint64 targetRow1Based,
-    const std::function<void(bool ok, const QString& err, bool dstRight,
-                             const atomicwriter::FileSnapshot& snap,
-                             quint64 deletedRow)>& onDone,
+    const TableDirtyBuffer& buffer,
+    const std::function<void(const BatchSaveResult&)>& onDone,
     QString* immediateErrorOut)
 {
-    const QString dstPath = rightSide ? ctx.rightPath : ctx.leftPath;
+    if (!taskHost || !buffer.hasUnsavedChanges()) {
+        return;
+    }
     const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (targetRow1Based == 0 || dstPath.isEmpty() || fixedReadOnly || !isSideEditable(ctx, rightSide)) {
+    if (fixedReadOnly) {
         if (immediateErrorOut) {
-            *immediateErrorOut = fixedReadOnly
-                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-                : (!isSideEditable(ctx, rightSide)
-                       ? (xlscompare::isXlsPath(dstPath)
-                              ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                              : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"))
-                       : i18n::tr("当前行无法删除。"));
+            *immediateErrorOut = i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。");
         }
         return;
     }
-    const bool dstXlsx = xlsxcompare::isXlsxPath(dstPath);
-    const QString dstSheet = effectiveSheetForSide(ctx, rightSide);
-    const int dstOriginRow = rightSide ? ctx.rightOriginRow : ctx.leftOriginRow;
-    const char dstDelim = rightSide ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
-    const atomicwriter::FileSnapshot expectedSnap = rightSide ? ctx.rightSnap : ctx.leftSnap;
-    auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
-
-    taskHost->start(
-        [dstPath, dstXlsx, dstSheet, dstOriginRow, targetRow1Based, dstDelim, expectedSnap, updatedSnap](
-            const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
-            comparetask::AsyncTaskOutcome out;
-            QString err;
-            const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            out.ok = dstXlsx
-                ? xlsxcompare::deleteRowFromXlsx(dstPath, dstSheet, dstOriginRow + static_cast<int>(targetRow1Based) - 1, snapPtr, updatedSnap.get(), &err)
-                : tablecompare::deleteCsvRowAtomically(dstPath, dstDelim, targetRow1Based, &err, snapPtr, updatedSnap.get());
-            out.error = err;
-            return out;
-        },
-        [onDone, rightSide, targetRow1Based, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, rightSide, *updatedSnap, targetRow1Based);
-        });
-}
-
-void TableEditAndExportController::startWriteSideCellsTask(
-    comparetask::AsyncTaskHost* taskHost,
-    const WriteContext& ctx,
-    bool rightSide,
-    quint64 targetRow1Based,
-    const QVector<QPair<int, QString>>& logicalColValues,
-    const std::function<void(bool ok, const QString& err, bool dstRight,
-                             const atomicwriter::FileSnapshot& snap)>& onDone,
-    QString* immediateErrorOut)
-{
-    const QString targetPath = rightSide ? ctx.rightPath : ctx.leftPath;
-    const bool fixedReadOnly = (ctx.options.delimiter == '\0' || !ctx.options.fixedColumnWidths.isEmpty());
-    if (targetPath.isEmpty() || fixedReadOnly || !isSideEditable(ctx, rightSide)) {
-        if (immediateErrorOut) {
-            *immediateErrorOut = fixedReadOnly
-                ? i18n::tr("固定宽度模式当前为只读视图，请另存为 CSV 或 XLSX 后再编辑。")
-                : (xlscompare::isXlsPath(targetPath)
-                       ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
-                       : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。"));
+    for (bool side : {false, true}) {
+        if (!buffer.hasSideChanges(side)) continue;
+        const QString targetPath = side ? ctx.rightPath : ctx.leftPath;
+        if (!isSideEditable(ctx, side)) {
+            if (immediateErrorOut) {
+                *immediateErrorOut = xlscompare::isXlsPath(targetPath)
+                    ? i18n::tr("旧版 Excel（.xls）工作簿当前为只读格式，暂不支持直接保存修改；请另存为 .xlsx 或 .csv 后再编辑。")
+                    : i18n::tr("当前表格为只读格式，请另存为 XLSX 或 CSV 后再编辑。");
+            }
+            return;
         }
-        return;
     }
-    const bool isXlsx = xlsxcompare::isXlsxPath(targetPath);
-    const int originRow = rightSide ? ctx.rightOriginRow : ctx.leftOriginRow;
-    const int originCol = rightSide ? ctx.rightOriginCol : ctx.leftOriginCol;
-    QVector<QPair<int, QString>> physUpdates;
-    physUpdates.reserve(logicalColValues.size());
-    for (const auto& entry : logicalColValues) {
-        const int phys = physicalColumnForSide(ctx, entry.first, rightSide);
-        if (phys >= 0) physUpdates.append({isXlsx ? (originCol + phys) : phys, entry.second});
-    }
-    if (physUpdates.isEmpty()) {
-        if (immediateErrorOut) *immediateErrorOut = i18n::tr("当前行或映射列在该侧不存在对应物理记录。");
-        return;
-    }
-    const QString sheetName = effectiveSheetForSide(ctx, rightSide);
-    const char delim = rightSide ? (ctx.options.delimiterB ? ctx.options.delimiterB : ctx.options.delimiter) : ctx.options.delimiter;
-    const atomicwriter::FileSnapshot expectedSnap = rightSide ? ctx.rightSnap : ctx.leftSnap;
-    auto updatedSnap = std::make_shared<atomicwriter::FileSnapshot>();
 
+    const TableDirtyBuffer bufferCopy = buffer;
+    auto sharedResult = std::make_shared<BatchSaveResult>();
     taskHost->start(
-        [targetPath, isXlsx, sheetName, originRow, targetRow1Based, delim, physUpdates, expectedSnap, updatedSnap](
+        [this, ctx, bufferCopy, sharedResult](
             const std::atomic_bool&, const comparetask::AsyncTaskHost::ProgressReporter&) {
+            *sharedResult = applyDirtyBufferNow(ctx, bufferCopy);
             comparetask::AsyncTaskOutcome out;
-            QString err;
-            const atomicwriter::FileSnapshot* snapPtr = expectedSnap.valid ? &expectedSnap : nullptr;
-            out.ok = isXlsx
-                ? xlsxcompare::writeCellsToXlsx(targetPath, sheetName, originRow + static_cast<int>(targetRow1Based) - 1, physUpdates, snapPtr, updatedSnap.get(), &err)
-                : tablecompare::updateCsvCellsAtomically(targetPath, delim, targetRow1Based, physUpdates, &err, snapPtr, updatedSnap.get());
-            out.error = err;
+            out.ok = sharedResult->ok;
+            out.error = sharedResult->error;
             return out;
         },
-        [onDone, rightSide, updatedSnap](const comparetask::AsyncTaskOutcome& out) {
-            if (onDone) onDone(out.ok, out.error, rightSide, *updatedSnap);
+        [onDone, sharedResult](const comparetask::AsyncTaskOutcome&) {
+            if (onDone) onDone(*sharedResult);
         });
 }
 
@@ -422,9 +245,14 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                                                     TableResultModel* model,
                                                     const tablecompare::TableDifference* diff,
                                                     const tablecompare::TableTextArena* arena,
-                                                    const QSet<int>& unimportantColumns)
+                                                    const QSet<int>& unimportantColumns,
+                                                    const TableDirtyBuffer* dirtyBuffer,
+                                                    int visualRow)
 {
     if (!detailPane || !detailTree || !detailTitleLabel) return;
+    if (!qobject_cast<TableDetailInlineDelegate*>(detailTree->itemDelegate())) {
+        detailTree->setItemDelegate(new TableDetailInlineDelegate(detailTree));
+    }
     const int activeRows = gridMode && gridView ? gridView->rowCount() : model->rowCount();
     detailPane->setVisible(detailChecked && activeRows > 0);
     detailTree->clear();
@@ -446,7 +274,13 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
     const QColor diffTint = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor minorTint = apptheme::diffColor(apptheme::DiffColorRole::MinorDiff, dark);
     const QVector<int> previewCols = diff->previewColumns();
-    const QVector<int>& cols = !diff->changedColumns.isEmpty() ? diff->changedColumns : previewCols;
+    QVector<int> cols = !diff->changedColumns.isEmpty() ? diff->changedColumns : previewCols;
+    const auto rowRef = (gridMode && gridView && visualRow >= 0) ? gridView->rowRefAt(visualRow) : std::nullopt;
+    if (cols.isEmpty() && gridView && gridView->dataColumnCount() > 0 && rowRef && dirtyBuffer
+        && (dirtyBuffer->isRowDirty(false, rowRef->isEqual, rowRef->index)
+            || dirtyBuffer->isRowDirty(true, rowRef->isEqual, rowRef->index))) {
+        for (int c = 0; c < gridView->dataColumnCount(); ++c) cols.append(c);
+    }
     if (cols.isEmpty()) {
         auto* item = new QTreeWidgetItem(detailTree);
         const QString prevA = diff->previewText(arena, false);
@@ -458,12 +292,25 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
         item->setData(0, Qt::UserRole, -1);
     } else {
         for (int col : cols) {
-            const bool hasA = diff->rowA > 0 && col < diff->fieldCountA;
-            const bool hasB = diff->rowB > 0 && col < diff->fieldCountB;
+            const bool deletedA = rowRef && dirtyBuffer && dirtyBuffer->isRowDeleted(false, rowRef->isEqual, rowRef->index);
+            const bool deletedB = rowRef && dirtyBuffer && dirtyBuffer->isRowDeleted(true, rowRef->isEqual, rowRef->index);
+            const bool insertedA = rowRef && dirtyBuffer && dirtyBuffer->isRowInserted(false, rowRef->isEqual, rowRef->index);
+            const bool insertedB = rowRef && dirtyBuffer && dirtyBuffer->isRowInserted(true, rowRef->isEqual, rowRef->index);
+            const bool hasA = !deletedA && (insertedA || (diff->rowA > 0 && col < diff->fieldCountA));
+            const bool hasB = !deletedB && (insertedB || (diff->rowB > 0 && col < diff->fieldCountB));
+            const auto ovA = (rowRef && dirtyBuffer) ? dirtyBuffer->cellOverride(false, rowRef->isEqual, rowRef->index, col) : std::nullopt;
+            const auto ovB = (rowRef && dirtyBuffer) ? dirtyBuffer->cellOverride(true, rowRef->isEqual, rowRef->index, col) : std::nullopt;
+            const auto insA = (rowRef && dirtyBuffer) ? dirtyBuffer->insertedCell(false, rowRef->isEqual, rowRef->index, col) : std::nullopt;
+            const auto insB = (rowRef && dirtyBuffer) ? dirtyBuffer->insertedCell(true, rowRef->isEqual, rowRef->index, col) : std::nullopt;
+
             const QString valA = !hasA ? i18n::tr("<缺失>")
-                : (col < diff->cellCount(false) && arena ? diff->fieldPreviewText(arena, col, false) : QString(QChar(0x2026)));
+                : (ovA ? *ovA
+                       : (insA ? *insA
+                               : (col < diff->cellCount(false) && arena ? diff->fieldPreviewText(arena, col, false) : QString(QChar(0x2026)))));
             const QString valB = !hasB ? i18n::tr("<缺失>")
-                : (col < diff->cellCount(true) && arena ? diff->fieldPreviewText(arena, col, true) : QString(QChar(0x2026)));
+                : (ovB ? *ovB
+                       : (insB ? *insB
+                               : (col < diff->cellCount(true) && arena ? diff->fieldPreviewText(arena, col, true) : QString(QChar(0x2026)))));
             const bool colUnimportant = unimportantColumns.contains(col);
             QString note;
             if (!hasA && hasB) note = i18n::tr("仅右侧存在");
@@ -478,16 +325,28 @@ void TableEditAndExportController::updateCellDetail(QWidget* detailPane,
                     : i18n::tr("内容不同");
             }
             if (colUnimportant) note += i18n::tr("（不重要列）");
+            if (ovA || ovB || insertedA || insertedB || deletedA || deletedB) {
+                note += i18n::tr(" [未保存]");
+            }
             auto* item = new QTreeWidgetItem(detailTree);
             item->setText(0, columnLabel(col, headers));
             item->setText(1, valA);
             item->setText(2, valB);
             item->setText(3, note);
             item->setData(0, Qt::UserRole, col);
-            if (diff->changedColumns.contains(col)) {
+            const bool cellsDiffer = (hasA && hasB && valA != valB);
+            if (diff->changedColumns.contains(col) || cellsDiffer) {
                 const QColor tint = (colUnimportant || diff->isMinor) ? minorTint : diffTint;
                 item->setBackground(1, tint);
                 item->setBackground(2, tint);
+                if (cellsDiffer) {
+                    item->setData(1, TableDetailInlineDelegate::CounterpartRole, valB);
+                    item->setData(1, TableDetailInlineDelegate::IsRightRole, false);
+                    item->setData(1, TableDetailInlineDelegate::MinorRole, colUnimportant || diff->isMinor);
+                    item->setData(2, TableDetailInlineDelegate::CounterpartRole, valA);
+                    item->setData(2, TableDetailInlineDelegate::IsRightRole, true);
+                    item->setData(2, TableDetailInlineDelegate::MinorRole, colUnimportant || diff->isMinor);
+                }
             }
         }
     }

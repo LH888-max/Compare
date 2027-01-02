@@ -69,6 +69,10 @@ void buildControls(QWidget* page, Controls* c)
     c->showAsciiCheck = new ToggleSwitch(i18n::tr("显示右侧 ASCII 字符列"), page);
     c->leftFileButton = new QPushButton(i18n::tr("浏览..."), page);
     c->rightFileButton = new QPushButton(i18n::tr("浏览..."), page);
+    c->leftReadOnlyButton = workflowux::createReadOnlyLockButton(
+        i18n::tr("左侧文件"), QStringLiteral("binaryLeftReadOnlyLock"), page);
+    c->rightReadOnlyButton = workflowux::createReadOnlyLockButton(
+        i18n::tr("右侧文件"), QStringLiteral("binaryRightReadOnlyLock"), page);
     c->startButton = new QPushButton(i18n::tr("重新比较"), page);
     c->cancelButton = new QPushButton(i18n::tr("取消"), page);
     c->leftPaneInfoLabel = new QLabel(page);
@@ -435,6 +439,7 @@ void buildLayout(QWidget* page, Controls* c)
     workflowux::configurePathField(leftBadge, c->leftFileEdit, c->leftFileButton, i18n::tr("左侧二进制文件路径"));
     leftPathLayout->addWidget(leftBadge);
     leftPathLayout->addWidget(c->leftFileEdit, 1);
+    leftPathLayout->addWidget(c->leftReadOnlyButton);
     leftPathLayout->addWidget(c->leftFileButton);
 
     c->rightPathPane = new QFrame(page);
@@ -451,6 +456,7 @@ void buildLayout(QWidget* page, Controls* c)
     workflowux::configurePathField(rightBadge, c->rightFileEdit, c->rightFileButton, i18n::tr("右侧二进制文件路径"));
     rightPathLayout->addWidget(rightBadge);
     rightPathLayout->addWidget(c->rightFileEdit, 1);
+    rightPathLayout->addWidget(c->rightReadOnlyButton);
     rightPathLayout->addWidget(c->rightFileButton);
     pathLayout->addWidget(c->leftPathPane, 1);
     pathLayout->addWidget(c->rightPathPane, 1);

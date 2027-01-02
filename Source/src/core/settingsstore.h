@@ -22,6 +22,7 @@ inline constexpr const char* kAccentMode = "appearance/accentMode";
 inline constexpr const char* kClassicMenu = "appearance/classicMenu";
 inline constexpr const char* kStartupPage = "appearance/startupPage";
 inline constexpr const char* kFolderInlinePreview = "folder/inlinePreviewVisible";
+inline constexpr const char* kAutoReloadExternalChanges = "workspace/autoReloadExternalChanges";
 inline constexpr const char* kMonoFontFamily = "appearance/monoFontFamily";
 inline constexpr const char* kMonoFontSize = "appearance/monoFontSize";
 
@@ -57,6 +58,9 @@ void writeLanguage(const QString& language);
 
 bool readOnboardingCompleted();
 void writeOnboardingCompleted(bool completed);
+
+bool readAutoReloadExternalChanges();
+void writeAutoReloadExternalChanges(bool enabled);
 
 struct BinaryHexPreferences {
     int fontSize = 0;

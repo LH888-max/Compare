@@ -18,6 +18,7 @@ class ImageBlendCanvas;
 class ImageFlickerController;
 class ImageLoupeOverlay;
 class ImageNavigatorOverlay;
+class ImageRegionController;
 class QComboBox;
 class QEvent;
 class QLabel;
@@ -71,6 +72,7 @@ public:
     void setOptionsProvider(std::function<imagecompare::ImageCompareOptions()> fn) { optionsProvider_ = std::move(fn); }
     void setBusyProvider(std::function<bool()> fn) { busyProvider_ = std::move(fn); }
     void setIgnoreColorHandler(std::function<void(const QColor&)> fn) { ignoreColorHandler_ = std::move(fn); }
+    void setRegionController(ImageRegionController* ctrl) { regionController_ = ctrl; }
 
     void setImages(const QImage& left, const QImage& right, const QImage& diff,
                    const QSize& fullA, const QSize& fullB, const QSize& fullCanvas,
@@ -170,6 +172,7 @@ private:
     std::function<imagecompare::ImageCompareOptions()> optionsProvider_;
     std::function<bool()> busyProvider_;
     std::function<void(const QColor&)> ignoreColorHandler_;
+    ImageRegionController* regionController_ = nullptr;
 
     QImage leftPreviewImage_;
     QImage rightPreviewImage_;

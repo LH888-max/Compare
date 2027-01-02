@@ -154,6 +154,10 @@ void showPlainToolTip(const QPoint& globalPos,
 void appendShortcutTooltip(QAbstractButton* button, const QKeySequence& seq);
 void persistSplitter(QSplitter* splitter, const QString& settingsKey);
 void persistHeaderWidths(QHeaderView* header, const QString& settingsKey);
+QToolButton* createReadOnlyLockButton(const QString& sideLabel,
+                                      const QString& objectName,
+                                      QWidget* parent = nullptr);
+void updateReadOnlyLockButton(QToolButton* button, const QString& sideLabel, bool locked);
 
 class DelayedBusyController final : public QObject {
     Q_OBJECT

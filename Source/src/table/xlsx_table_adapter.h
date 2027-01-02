@@ -10,6 +10,10 @@
 
 #include <functional>
 
+namespace tablecompare {
+struct BatchTableEdit;
+}
+
 namespace xlsxcompare {
 
 using CancelCallback = std::function<bool()>;
@@ -121,6 +125,15 @@ bool deleteRowFromXlsx(const QString& xlsxPath,
                        const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
                        atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
                        QString* error = nullptr);
+
+bool applyXlsxBatchEdits(const QString& xlsxPath,
+                         const QString& sheetName,
+                         int originRow,
+                         int originCol,
+                         const tablecompare::BatchTableEdit& batch,
+                         const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                         atomicwriter::FileSnapshot* updatedSnapshot = nullptr,
+                         QString* error = nullptr);
 
 } // namespace xlsxcompare
 

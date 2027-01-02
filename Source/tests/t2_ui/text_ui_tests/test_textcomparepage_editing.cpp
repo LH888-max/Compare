@@ -1153,6 +1153,40 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && TextSyntaxHighlighter::sniffLangFromContent(QStringLiteral("{\"k\": 1}")) == SyntaxLang::Json
                              && TextSyntaxHighlighter::sniffLangFromContent(QStringLiteral("#include <vector>\nint main() {}")) == SyntaxLang::Cpp,
                              "blank draft should sniff syntax, classify trailing-ws as minor, and close without unsaved modal");
+
+        // v9.3.0 Batch 2: Per-side read-only lock & visual bookmark list popover
+        auto* v63RightRo = v63Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* rightLockBtn = v63Dlg.findChild<QToolButton*>(QStringLiteral("textRightReadOnlyLock"));
+        failures += !require(v63RightRo && rightLockBtn && !v63Dlg.isSideReadOnly(true),
+                             "textRightReadOnlyLock button should exist and start unlocked");
+        v63Dlg.setSideReadOnly(true, true);
+        app.processEvents();
+        failures += !require(v63Dlg.isSideReadOnly(true)
+                             && !v63Dlg.isSideReadOnly(false)
+                             && v63RightRo && v63RightRo->isReadOnly()
+                             && rightLockBtn && rightLockBtn->isChecked(),
+                             "locking right side must make right preview read-only and check lock button");
+        v63Dlg.setSideReadOnly(true, false);
+        app.processEvents();
+        failures += !require(!v63Dlg.isSideReadOnly(true)
+                             && v63RightRo && !v63RightRo->isReadOnly(),
+                             "unlocking right side must restore live editing");
+
+        v63Dlg.setTextBookmarks({{1, 2}, {2, 4}});
+        app.processEvents();
+        v63Dlg.showBookmarkListPopover();
+        app.processEvents();
+        auto* bmPopover = v63Dlg.findChild<QFrame*>(QStringLiteral("textBookmarkPopover"));
+        auto* bmClearBtn = bmPopover ? bmPopover->findChild<QPushButton*>(QStringLiteral("textBookmarkPopoverClearBtn")) : nullptr;
+        failures += !require(bmPopover && bmPopover->isVisible() && bmClearBtn && bmClearBtn->isEnabled(),
+                             "showBookmarkListPopover should open visible bookmark popover with enabled clear button");
+        if (bmClearBtn) {
+            bmClearBtn->click();
+            app.processEvents();
+        }
+        failures += !require(v63Dlg.textBookmarks().isEmpty(),
+                             "clicking clear in bookmark popover should remove all text bookmarks");
+        if (bmPopover) bmPopover->close();
     }
 
 }

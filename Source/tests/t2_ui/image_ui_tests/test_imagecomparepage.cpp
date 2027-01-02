@@ -909,6 +909,64 @@ int main(int argc, char* argv[])
                                  "nextDifferingFrame must jump back to differing frame 1 with 4 differing pixels");
         }
 
+        // v9.3.0 Batch 2: Interactive ROI ("仅比较选中区域"), ignore masks, and mismatched-dimension adaptive scaling
+        {
+            QImage baseImg(64, 64, QImage::Format_ARGB32);
+            baseImg.fill(qRgba(40, 80, 120, 255));
+            QImage patchImg = baseImg;
+            for (int y = 40; y < 56; ++y) {
+                for (int x = 40; x < 56; ++x) {
+                    patchImg.setPixel(x, y, qRgba(240, 30, 30, 255));
+                }
+            }
+            const QString roiA = directory.filePath(QStringLiteral("roi_a.png"));
+            const QString roiB = directory.filePath(QStringLiteral("roi_b.png"));
+            failures += !require(baseImg.save(roiA, "PNG") && patchImg.save(roiB, "PNG"),
+                                 "save ROI/mask test fixtures");
+            proDlg.openWorkflowPair(roiA, roiB, true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 256,
+                                 "full image comparison must detect all 256 differing patch pixels");
+
+            // ROI outside differing patch -> 0 differing pixels
+            proDlg.setCompareRoi(QRect(0, 0, 32, 32), true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0,
+                                 "ROI excluding differing patch must report 0 differing pixels");
+
+            // Clear ROI -> add ignore mask covering the patch -> 0 differing pixels
+            proDlg.clearRegionMasks(true);
+            waitIdle(proDlg, 5000);
+            failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 256,
+                                 "clearing region masks must restore full-image diff detection");
+            proDlg.addIgnoreMask(QRect(38, 38, 20, 20), true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0,
+                                 "ignore mask covering differing patch must suppress all 256 differing pixels");
+            proDlg.clearRegionMasks(false);
+
+            // Mismatched dimensions + adaptive scale-to-fit (64x64 vs 128x128 solid identical color)
+            QImage bigSame(128, 128, QImage::Format_ARGB32);
+            bigSame.fill(qRgba(40, 80, 120, 255));
+            const QString scaledB = directory.filePath(QStringLiteral("scaled_128.png"));
+            failures += !require(bigSame.save(scaledB, "PNG"), "save 128x128 solid fixture");
+            proDlg.openWorkflowPair(roiA, scaledB, true);
+            waitIdle(proDlg, 5000);
+            failures += !require(proDlg.property("imageDifferingPixels").toULongLong() > 0,
+                                 "unscaled 64x64 vs 128x128 must report size mismatch differences");
+            proDlg.setScaleToFitMismatch(true, true);
+            waitIdle(proDlg, 5000);
+            auto* mismatchBanner = proDlg.findChild<QLabel*>(QStringLiteral("imageSizeMismatchBanner"));
+            failures += !require(!proDlg.busy() && proDlg.isScaleToFitMismatch()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0
+                                     && mismatchBanner && mismatchBanner->isVisible(),
+                                 "scaleToFitMismatch must scale right image to left size and report 0 differing pixels");
+            proDlg.setScaleToFitMismatch(false, false);
+        }
+
         proDlg.hide();
     }
 

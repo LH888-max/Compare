@@ -803,10 +803,19 @@ void ShellE2ETests::tableGridEditXlsxAndSessionRoundTripE2e()
     QVERIFY(gRight && status && summaryBtn);
     QCOMPARE(gRight->model()->index(0, 2).data().toString(), QStringLiteral("120"));
 
-    // Edit .xlsx cell directly via dual-pane grid inside CompareWindow
+    // Edit .xlsx cell directly via dual-pane grid inside CompareWindow (v9.3.0: staged in dirty buffer until Ctrl+S / save)
     gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("100"), Qt::EditRole);
-    QTRY_VERIFY_WITH_TIMEOUT(!tablePage->busy() && status->text().contains(QStringLiteral("内容相同")), 5000);
+    QCoreApplication::processEvents();
+    QVERIFY(tablePage->hasUnsavedChanges());
     QString val, meta, err;
+    QVERIFY(xlsxcompare::readCellFromXlsx(rightXlsx, QStringLiteral("Inventory"), 2, 2, &val, &err));
+    QCOMPARE(val, QStringLiteral("120")); // disk untouched until atomic batch save
+    auto* saveEditsBtn = tablePage->findChild<QToolButton*>(QStringLiteral("tableGridSaveEditsBtn"));
+    QVERIFY(saveEditsBtn != nullptr && saveEditsBtn->isVisible() && saveEditsBtn->isEnabled());
+    saveEditsBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!tablePage->busy() && !tablePage->hasUnsavedChanges()
+                                 && status->text().contains(QStringLiteral("内容相同")),
+                             5000);
     QVERIFY(xlsxcompare::readCellFromXlsx(rightXlsx, QStringLiteral("Inventory"), 2, 2, &val, &err));
     QCOMPARE(val, QStringLiteral("100"));
     QVERIFY(xlsxcompare::readCellFromXlsx(rightXlsx, QStringLiteral("Meta"), 1, 1, &meta, &err));

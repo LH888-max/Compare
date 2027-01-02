@@ -5,6 +5,7 @@
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
+#include "textdetailbar.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 
@@ -179,6 +180,10 @@ void TextMergePage::startTwoWayMerge(const QString& leftPath, const QString& rig
 bool TextMergePage::adoptSelectionFrom(bool rightSide)
 {
     if (busy()) return false;
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return false;
+    }
     QPlainTextEdit* source = rightSide ? rightPreview_ : leftPreview_;
     if (!source) return false;
     QTextCursor srcCursor = source->textCursor();
@@ -320,6 +325,7 @@ void TextMergePage::selectDifference(int diffOrderIndex)
     const int lineNum = outputEdit_->document()->findBlock(startPos).blockNumber() + 1;
     statusLabel_->setText(i18n::tr("差异 %1 / %2：%3（输出第 %4 行）")
                               .arg(diffOrderIndex + 1).arg(diffs.size()).arg(kindLabel).arg(lineNum));
+    updateMergeDetailBar();
     outputEdit_->setFocus();
 }
 
@@ -592,12 +598,106 @@ void TextMergePage::setRunning(bool running)
     baseBrowseAction_->setEnabled(!running);
     leftBrowseAction_->setEnabled(!running);
     rightBrowseAction_->setEnabled(!running);
-    outputEdit_->setReadOnly(running);
-    const bool canSave = !running && (!state_->originalMergedText().isNull() || outputEdit_->document()->isModified());
+    outputEdit_->setReadOnly(running || isSlotReadOnly(2));
+    applyReadOnlyLockStates();
+    const bool canSave = !running && !isSlotReadOnly(2) && (!state_->originalMergedText().isNull() || outputEdit_->document()->isModified());
     saveButton_->setEnabled(canSave);
     saveAction_->setEnabled(canSave);
     updateStructuredTreeAvailability();
+    updateMergeDetailBar();
     emit busyChanged();
+}
+
+void TextMergePage::setSlotReadOnly(int slot, bool readOnly)
+{
+    QToolButton* btn = (slot == 0) ? leftReadOnlyButton_
+        : ((slot == 1) ? rightReadOnlyButton_ : outputReadOnlyButton_);
+    if (btn && btn->isChecked() != readOnly) {
+        btn->setChecked(readOnly);
+    } else {
+        applyReadOnlyLockStates();
+    }
+}
+
+bool TextMergePage::isSlotReadOnly(int slot) const
+{
+    QToolButton* btn = (slot == 0) ? leftReadOnlyButton_
+        : ((slot == 1) ? rightReadOnlyButton_ : outputReadOnlyButton_);
+    return btn && btn->isChecked();
+}
+
+void TextMergePage::applyReadOnlyLockStates()
+{
+    const bool running = busy();
+    const bool leftLocked = isSlotReadOnly(0);
+    const bool rightLocked = isSlotReadOnly(1);
+    const bool outLocked = isSlotReadOnly(2);
+    if (leftEdit_) leftEdit_->setReadOnly(running || leftLocked);
+    if (leftButton_) leftButton_->setEnabled(!running && !leftLocked);
+    if (rightEdit_) rightEdit_->setReadOnly(running || rightLocked);
+    if (rightButton_) rightButton_->setEnabled(!running && !rightLocked);
+    if (outputEdit_) outputEdit_->setReadOnly(running || outLocked);
+    for (QPushButton* btn : {useBaseButton_, useLeftButton_, useRightButton_,
+                             useBothButton_, useBothRightFirstButton_,
+                             adoptLeftSelectionButton_, adoptRightSelectionButton_}) {
+        if (btn && outLocked) btn->setEnabled(false);
+    }
+    if (outLocked) {
+        if (saveButton_) saveButton_->setEnabled(false);
+        if (saveAction_) saveAction_->setEnabled(false);
+    } else if (!running) {
+        const bool canSave = !state_->originalMergedText().isNull() || outputEdit_->document()->isModified();
+        if (saveButton_) saveButton_->setEnabled(canSave);
+        if (saveAction_) saveAction_->setEnabled(canSave);
+    }
+}
+
+void TextMergePage::updateMergeDetailBar()
+{
+    if (!detailBar_ || !leftPreview_ || !rightPreview_) return;
+    const bool hasContent = !leftPreview_->document()->isEmpty() || !rightPreview_->document()->isEmpty();
+    const bool hasDiffs = !differenceSectionIndices().isEmpty();
+    const bool showDetail = !isStructuredTreeMode() && hasContent && hasDiffs;
+    if (QWidget* wrap = findChild<QWidget*>(QStringLiteral("mergeTextDetailContainer"))) {
+        wrap->setVisible(showDetail);
+    }
+    if (!showDetail) {
+        return;
+    }
+    const int leftDocLines = leftPreview_->document()->blockCount();
+    const int rightDocLines = rightPreview_->document()->blockCount();
+    if (leftPreview_->document()->isEmpty() && rightPreview_->document()->isEmpty()) {
+        detailBar_->clearDetails();
+        return;
+    }
+    int leftBlock = leftPreview_->textCursor().blockNumber();
+    int rightBlock = rightPreview_->textCursor().blockNumber();
+    if (outputEdit_ && outputEdit_->hasFocus()) {
+        const int outBlock = outputEdit_->textCursor().blockNumber();
+        const int secIdx = outputEdit_->trackedSectionIndexAtBlock(outBlock);
+        const auto& sections = state_->trackedSections();
+        if (secIdx >= 0 && secIdx < sections.size()) {
+            const auto& sec = sections.at(secIdx);
+            const int outSecStart = outputEdit_->document()->findBlock(sec.startPos).blockNumber();
+            const int relLine = qMax(0, outBlock - outSecStart);
+            if (sec.data.leftStartLine > 0) {
+                leftBlock = static_cast<int>(sec.data.leftStartLine - 1) + relLine;
+            }
+            if (sec.data.rightStartLine > 0) {
+                rightBlock = static_cast<int>(sec.data.rightStartLine - 1) + relLine;
+            }
+        }
+    }
+    const bool validL = (leftBlock >= 0 && leftBlock < leftDocLines && !leftPreview_->document()->isEmpty());
+    const bool validR = (rightBlock >= 0 && rightBlock < rightDocLines && !rightPreview_->document()->isEmpty());
+    const QString textL = validL ? leftPreview_->document()->findBlockByNumber(leftBlock).text() : QString();
+    const QString textR = validR ? rightPreview_->document()->findBlockByNumber(rightBlock).text() : QString();
+    textcompare::TextCompareOptions opts;
+    opts.ignoreWhitespace = ignoreWhitespaceCheck_ && ignoreWhitespaceCheck_->isChecked();
+    opts.ignoreCase = ignoreCaseCheck_ && ignoreCaseCheck_->isChecked();
+    detailBar_->setLinePair(validL ? static_cast<quint64>(leftBlock + 1) : 0,
+                            validR ? static_cast<quint64>(rightBlock + 1) : 0,
+                            textL, textR, opts, false, -1);
 }
 
 void TextMergePage::loadSourcePreview(const QString& path, MergeCodeEdit* preview)

@@ -20,6 +20,7 @@ class ImageFlickerController;
 class ImageLoupeOverlay;
 class ImageMetadataPanel;
 class ImageNavigatorOverlay;
+class ImageRegionController;
 class QAction;
 class QCheckBox;
 class QComboBox;
@@ -100,6 +101,11 @@ public:
     Q_INVOKABLE void setFlickerPlaying(bool playing);
     Q_INVOKABLE void stepFlicker();
     Q_INVOKABLE void setMetadataPanelVisible(bool visible);
+    Q_INVOKABLE void setCompareRoi(const QRect& rect, bool recompareNow = true);
+    Q_INVOKABLE void addIgnoreMask(const QRect& rect, bool recompareNow = true);
+    Q_INVOKABLE void clearRegionMasks(bool recompareNow = true);
+    Q_INVOKABLE void setScaleToFitMismatch(bool enabled, bool recompareNow = true);
+    Q_INVOKABLE bool isScaleToFitMismatch() const;
     bool canPrint() const;
     void printPreview();
     void promptExportPdf();
@@ -139,6 +145,7 @@ private:
     ImageViewportController* viewport_ = nullptr;
     ImageFlickerController* flickerController_ = nullptr;
     ImageMetadataPanel* metadataPanel_ = nullptr;
+    ImageRegionController* regionController_ = nullptr;
     QTimer* resizeTimer_ = nullptr;
     QTimer* zoomDebounceTimer_ = nullptr;
 

@@ -73,7 +73,10 @@ enum class IconId {
     FlipHorizontal,
     FlipVertical,
     Keyboard,
-    Star
+    Star,
+    Lock,
+    Unlock,
+    Bookmark
 };
 
 void setMode(Mode mode);

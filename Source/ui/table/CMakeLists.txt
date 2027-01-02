@@ -8,6 +8,8 @@ add_library(bfc_ui_table STATIC
     tablecomparepage.h
     tablecomparepage_edit.cpp
     tablecomparepage_run.cpp
+    tabledirtybuffer.cpp
+    tabledirtybuffer.h
     tableeditcontroller.cpp
     tableeditcontroller.h
     tablegridmodel.cpp

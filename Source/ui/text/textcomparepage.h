@@ -80,6 +80,9 @@ public:
     QVector<QPair<int, quint64>> textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64>>& bookmarks);
     Q_INVOKABLE bool toggleQuickBookmarkAtLine(quint64 line1Based = 0);
+    Q_INVOKABLE void showBookmarkListPopover();
+    Q_INVOKABLE void setSideReadOnly(bool rightSide, bool readOnly);
+    Q_INVOKABLE bool isSideReadOnly(bool rightSide) const;
     void stepBookmark(int delta);
     int manualAlignmentCount() const;
     QVector<TextManualAlignment> manualAlignments() const;
@@ -174,6 +177,8 @@ private:
     void updateInlineOverview();
     void updateCopyActions();
     void syncBookmarks();
+    void applyReadOnlyLockStates();
+    bool rejectIfSideReadOnly(bool rightSide, const QString& action);
     void goToBookmark(int number);
     void clearTextBookmarks(bool showStatus);
     void syncAlign();
@@ -205,8 +210,9 @@ private:
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     textcomparewidgets::MetaBarChips metaChips_;
     QToolButton *advancedButton_ = nullptr, *structuredTreeToggle_ = nullptr,
-                *minimapButton_ = nullptr, *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
+                *minimapButton_ = nullptr, *bookmarksButton_ = nullptr, *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
                 *leftSaveButton_ = nullptr, *rightSaveButton_ = nullptr,
+                *leftReadOnlyButton_ = nullptr, *rightReadOnlyButton_ = nullptr,
                 *previousDifferenceButton_ = nullptr, *nextDifferenceButton_ = nullptr,
                 *allFilterButton_ = nullptr, *differencesFilterButton_ = nullptr,
                 *sameFilterButton_ = nullptr, *contextFilterButton_ = nullptr,

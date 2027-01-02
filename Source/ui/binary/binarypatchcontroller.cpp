@@ -35,23 +35,21 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
                                                          bool backwards,
                                                          BinaryCompareRunner::SearchLaunchParams* paramsOut,
                                                          QString* statusOut,
-                                                         bool* reachedBoundaryOut)
+                                                         bool* reachedBoundaryOut,
+                                                         std::optional<bool> forcedTargetLeft)
 {
     if (reachedBoundaryOut) *reachedBoundaryOut = false;
-    bool targetLeft = repeat ? runner->searchTargetLeft() : searchBar->targetLeft();
+    bool targetLeft = forcedTargetLeft.has_value()
+        ? *forcedTargetLeft
+        : (repeat ? runner->searchTargetLeft() : searchBar->targetLeft());
     HexViewWidget* targetView = targetLeft ? leftHex : rightHex;
     if (!repeat) {
         const QString input = searchBar->patternText();
         QByteArray pattern, mask;
         QString error;
-        if (searchBar->isHexFormat()) {
-            if (!HexSearchBar::parseHexSearchPattern(input, &pattern, &mask, &error)) {
-                searchBar->setStatusMessage(error, true);
-                return false;
-            }
-        } else {
-            pattern = input.toUtf8();
-            if (pattern.isEmpty()) { searchBar->setStatusMessage(i18n::tr("搜索文本不能为空"), true); return false; }
+        if (!searchBar->buildSearchPattern(&pattern, &mask, &error)) {
+            searchBar->setStatusMessage(error, true);
+            return false;
         }
         if (pattern.size() > 1024 * 1024) {
             searchBar->setStatusMessage(i18n::tr("单次搜索内容不能超过 1 MB"), true);
@@ -69,7 +67,7 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
         const quint64 avail = fileSize - baseOff;
         const quint64 endOff = runner->lastOptions().compareLength == 0
             ? fileSize : baseOff + qMin(runner->lastOptions().compareLength, avail);
-        const bool same = runner->hasSearchResult() && runner->searchPattern() == pattern
+        const bool same = !forcedTargetLeft.has_value() && runner->hasSearchResult() && runner->searchPattern() == pattern
             && runner->searchMask() == mask && runner->searchPath() == targetPath
             && runner->searchBaseOffset() == baseOff && runner->searchEndOffset() == endOff;
         if (same) repeat = true;
@@ -151,19 +149,13 @@ bool BinaryPatchAndExportController::replaceCurrentMatch(HexSearchBar* searchBar
     HexViewWidget* view = runner->searchTargetLeft() ? leftHex : rightHex;
     QByteArray replacement;
     QString error;
-    const QString raw = searchBar->replacementText();
-    if (searchBar->isHexFormat()) {
-        if (!HexSearchBar::parseHexPattern(raw, &replacement, &error)) { searchBar->setStatusMessage(error, true); return false; }
-        if (replacement.size() != runner->searchPattern().size()) {
-            searchBar->setStatusMessage(i18n::tr("十六进制替换当前仅支持等长字节"), true);
-            return false;
-        }
-    } else {
-        replacement = raw.toUtf8();
-        if (replacement.isEmpty()) {
-            searchBar->setStatusMessage(i18n::tr("替换文本不能为空（如需删除请使用全部替换）"), true);
-            return false;
-        }
+    if (!searchBar->buildReplacementBytes(false, &replacement, &error)) {
+        searchBar->setStatusMessage(error, true);
+        return false;
+    }
+    if (searchBar->isHexFormat() && replacement.size() != runner->searchPattern().size()) {
+        searchBar->setStatusMessage(i18n::tr("十六进制替换当前仅支持等长字节"), true);
+        return false;
     }
     const quint64 logicalOffset = runner->lastSearchOffset() - runner->searchBaseOffset();
     const bool ok = (replacement.size() == runner->searchPattern().size())
@@ -182,15 +174,10 @@ bool BinaryPatchAndExportController::replaceCurrentMatch(HexSearchBar* searchBar
 
 bool BinaryPatchAndExportController::parseReplaceAllBytes(HexSearchBar* searchBar, QByteArray* replacementOut)
 {
-    const QString input = searchBar->replacementText();
     QString error;
-    if (searchBar->isHexFormat()) {
-        if (!input.trimmed().isEmpty() && !HexSearchBar::parseHexPattern(input, replacementOut, &error)) {
-            searchBar->setStatusMessage(error, true);
-            return false;
-        }
-    } else {
-        *replacementOut = input.toUtf8();
+    if (!searchBar->buildReplacementBytes(true, replacementOut, &error)) {
+        searchBar->setStatusMessage(error, true);
+        return false;
     }
     return true;
 }

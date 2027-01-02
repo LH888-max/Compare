@@ -123,6 +123,14 @@ const tablecompare::TableDifference* TableGridDataset::rowAt(int visualRow) cons
     return (ref.index >= 0 && ref.index < list.size()) ? &list.at(ref.index) : nullptr;
 }
 
+std::optional<TableGridDataset::RowRef> TableGridDataset::rowRefAt(int visualRow) const
+{
+    if (visualRow < 0 || visualRow >= rows.size()) {
+        return std::nullopt;
+    }
+    return rows.at(visualRow);
+}
+
 bool TableGridDataset::isEffectiveEqual(const tablecompare::TableDifference& diff) const
 {
     return diff.kind == tablecompare::Equal || (ignoreMinorDifferences && diff.isMinor);
@@ -191,6 +199,40 @@ QString TableGridDataset::cellValue(const tablecompare::TableDifference& diff,
     return logicalCol < fieldCount ? QString(QChar(0x2026)) : QString();
 }
 
+QString TableGridDataset::cellValueForRef(const RowRef& ref,
+                                          int logicalCol,
+                                          bool rightSide) const
+{
+    const auto& list = ref.isEqual ? equalRows : differences;
+    if (ref.index < 0 || ref.index >= list.size() || logicalCol < 0) {
+        return QString();
+    }
+    if (dirtyBuffer) {
+        if (const auto ov = dirtyBuffer->cellOverride(rightSide, ref.isEqual, ref.index, logicalCol)) {
+            return *ov;
+        }
+        if (const auto ins = dirtyBuffer->insertedCell(rightSide, ref.isEqual, ref.index, logicalCol)) {
+            return *ins;
+        }
+    }
+    return cellValue(list.at(ref.index), logicalCol, rightSide);
+}
+
+bool TableGridDataset::isSideRowDeletedForRef(const RowRef& ref, bool rightSide) const
+{
+    return dirtyBuffer && dirtyBuffer->isRowDeleted(rightSide, ref.isEqual, ref.index);
+}
+
+bool TableGridDataset::isSideMissingForRef(const RowRef& ref, bool rightSide) const
+{
+    const auto& list = ref.isEqual ? equalRows : differences;
+    if (ref.index < 0 || ref.index >= list.size()) return true;
+    const auto& diff = list.at(ref.index);
+    const quint64 sideRow = rightSide ? diff.rowB : diff.rowA;
+    if (sideRow > 0) return false;
+    return !(dirtyBuffer && dirtyBuffer->isRowInserted(rightSide, ref.isEqual, ref.index));
+}
+
 bool TableGridDataset::isCellTruncated(const tablecompare::TableDifference& diff,
                                        int logicalCol,
                                        bool rightSide) const
@@ -213,6 +255,18 @@ bool TableGridDataset::isSideCellEditable(const tablecompare::TableDifference& d
     if (!sideEnabled) return false;
     const quint64 sideRow = rightSide ? diff.rowB : diff.rowA;
     if (sideRow == 0) return false;
+    return physicalColumn(logicalCol, rightSide) >= 0;
+}
+
+bool TableGridDataset::isSideCellEditableForRef(const RowRef& ref,
+                                                int logicalCol,
+                                                bool rightSide) const
+{
+    if (busy || logicalCol < 0) return false;
+    const bool sideEnabled = rightSide ? rightEditable : leftEditable;
+    if (!sideEnabled) return false;
+    if (isSideRowDeletedForRef(ref, rightSide)) return false;
+    if (isSideMissingForRef(ref, rightSide)) return false;
     return physicalColumn(logicalCol, rightSide) >= 0;
 }
 
@@ -279,15 +333,77 @@ void TableGridDataset::rebuildRows()
             }
         }
     }
-    // Keep natural visual order by row number when showing all rows
-    std::stable_sort(rows.begin(), rows.end(), [this](const RowRef& a, const RowRef& b) {
-        const auto& da = a.isEqual ? equalRows.at(a.index) : differences.at(a.index);
-        const auto& db = b.isEqual ? equalRows.at(b.index) : differences.at(b.index);
-        const quint64 ka = da.rowA > 0 ? da.rowA : da.rowB;
-        const quint64 kb = db.rowA > 0 ? db.rowA : db.rowB;
-        if (ka != kb) return ka < kb;
-        return da.rowB < db.rowB;
-    });
+    // Sort row index refs (8-byte lightweight vector, keeps O(visible) virtualization)
+    if (sortSection < 0) {
+        std::stable_sort(rows.begin(), rows.end(), [this](const RowRef& a, const RowRef& b) {
+            const auto& da = a.isEqual ? equalRows.at(a.index) : differences.at(a.index);
+            const auto& db = b.isEqual ? equalRows.at(b.index) : differences.at(b.index);
+            const quint64 ka = da.rowA > 0 ? da.rowA : da.rowB;
+            const quint64 kb = db.rowA > 0 ? db.rowA : db.rowB;
+            if (ka != kb) return ka < kb;
+            return da.rowB < db.rowB;
+        });
+    } else if (sortSection == 0) {
+        const bool desc = (sortOrder == Qt::DescendingOrder);
+        std::stable_sort(rows.begin(), rows.end(), [this, desc](const RowRef& a, const RowRef& b) {
+            const auto& da = a.isEqual ? equalRows.at(a.index) : differences.at(a.index);
+            const auto& db = b.isEqual ? equalRows.at(b.index) : differences.at(b.index);
+            const quint64 ka = sortByRightSide ? (da.rowB > 0 ? da.rowB : da.rowA) : (da.rowA > 0 ? da.rowA : da.rowB);
+            const quint64 kb = sortByRightSide ? (db.rowB > 0 ? db.rowB : db.rowA) : (db.rowA > 0 ? db.rowA : db.rowB);
+            if (ka == kb) return false;
+            return desc ? (ka > kb) : (ka < kb);
+        });
+    } else {
+        const int dataCol = sortSection - 1;
+        const bool desc = (sortOrder == Qt::DescendingOrder);
+        struct SortEntry {
+            RowRef ref;
+            bool empty = true;
+            bool isNum = false;
+            double numVal = 0.0;
+            QString textLower;
+        };
+        QVector<SortEntry> keyed;
+        keyed.reserve(rows.size());
+        for (const RowRef& ref : std::as_const(rows)) {
+            SortEntry e;
+            e.ref = ref;
+            QString val = cellValueForRef(ref, dataCol, sortByRightSide);
+            if (val.isEmpty()) {
+                val = cellValueForRef(ref, dataCol, !sortByRightSide);
+            }
+            const QString trimmed = val.trimmed();
+            if (!trimmed.isEmpty()) {
+                e.empty = false;
+                bool ok = false;
+                const double d = trimmed.toDouble(&ok);
+                if (ok) {
+                    e.isNum = true;
+                    e.numVal = d;
+                } else {
+                    e.textLower = trimmed.toLower();
+                }
+            }
+            keyed.append(std::move(e));
+        }
+        std::stable_sort(keyed.begin(), keyed.end(), [desc](const SortEntry& a, const SortEntry& b) {
+            if (a.empty != b.empty) return !a.empty; // Always push empty/missing cells to bottom
+            if (a.empty) return false;
+            if (a.isNum && b.isNum) {
+                if (a.numVal == b.numVal) return false;
+                return desc ? (a.numVal > b.numVal) : (a.numVal < b.numVal);
+            }
+            if (a.isNum != b.isNum) {
+                return desc ? !a.isNum : a.isNum;
+            }
+            const int cmp = QString::compare(a.textLower, b.textLower, Qt::CaseInsensitive);
+            if (cmp == 0) return false;
+            return desc ? (cmp > 0) : (cmp < 0);
+        });
+        for (int i = 0; i < keyed.size(); ++i) {
+            rows[i] = keyed.at(i).ref;
+        }
+    }
 }
 
 TableGridModel::TableGridModel(std::shared_ptr<TableGridDataset> dataset,
@@ -315,9 +431,10 @@ Qt::ItemFlags TableGridModel::flags(const QModelIndex& index) const
     if (!index.isValid() || !dataset_) return Qt::NoItemFlags;
     Qt::ItemFlags base = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
     if (index.column() >= 1) {
-        const tablecompare::TableDifference* diff = dataset_->rowAt(index.row());
-        if (diff && dataset_->isSideCellEditable(*diff, index.column() - 1, rightSide_)) {
-            base |= Qt::ItemIsEditable;
+        if (const auto ref = dataset_->rowRefAt(index.row())) {
+            if (dataset_->isSideCellEditableForRef(*ref, index.column() - 1, rightSide_)) {
+                base |= Qt::ItemIsEditable;
+            }
         }
     }
     return base;
@@ -326,18 +443,41 @@ Qt::ItemFlags TableGridModel::flags(const QModelIndex& index) const
 QVariant TableGridModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid() || !dataset_) return QVariant();
+    const auto refOpt = dataset_->rowRefAt(index.row());
     const tablecompare::TableDifference* diff = dataset_->rowAt(index.row());
-    if (!diff) return QVariant();
+    if (!refOpt || !diff) return QVariant();
+    const TableGridDataset::RowRef ref = *refOpt;
     const int col = index.column();
     const int dataCol = col - 1;
     const quint64 sideRow = rightSide_ ? diff->rowB : diff->rowA;
-    const bool isMissingSide = (sideRow == 0);
-    const bool isEqual = dataset_->isEffectiveEqual(*diff);
+    const bool isDeletedPending = dataset_->isSideRowDeletedForRef(ref, rightSide_);
+    const bool isInsertedPending = dataset_->dirtyBuffer
+        && dataset_->dirtyBuffer->isRowInserted(rightSide_, ref.isEqual, ref.index);
+    const bool isMissingSide = dataset_->isSideMissingForRef(ref, rightSide_);
+    const bool isDirtyCell = (dataCol >= 0 && dataset_->dirtyBuffer)
+        ? dataset_->dirtyBuffer->isCellDirty(rightSide_, ref.isEqual, ref.index, dataCol)
+        : (col == 0 && dataset_->dirtyBuffer && dataset_->dirtyBuffer->isRowDirty(rightSide_, ref.isEqual, ref.index));
+
+    const QString curVal = dataCol >= 0 ? dataset_->cellValueForRef(ref, dataCol, rightSide_) : QString();
+    const bool otherMissing = dataset_->isSideMissingForRef(ref, !rightSide_)
+        || dataset_->isSideRowDeletedForRef(ref, !rightSide_);
+    const QString otherVal = (dataCol >= 0 && !otherMissing)
+        ? dataset_->cellValueForRef(ref, dataCol, !rightSide_)
+        : QString();
+
+    const bool isEqual = dataset_->isEffectiveEqual(*diff) && !isDirtyCell
+        && !(dataset_->dirtyBuffer && dataset_->dirtyBuffer->isRowDirty(!rightSide_, ref.isEqual, ref.index));
     const bool isIgnored = (dataCol >= 0 && dataset_->ignoredColumns.contains(dataCol));
     const bool isUnimportantCol = (dataCol >= 0 && !isIgnored
         && dataset_->unimportantColumns.contains(dataCol));
-    const bool isChangedCell = (dataCol >= 0 && diff->kind != tablecompare::Equal
+    const bool origChanged = (dataCol >= 0 && diff->kind != tablecompare::Equal
         && diff->changedColumns.contains(dataCol));
+    const bool liveChanged = (dataCol >= 0 && !isIgnored && !isMissingSide && !isDeletedPending && !otherMissing)
+        ? (isDirtyCell || (dataset_->dirtyBuffer && dataset_->dirtyBuffer->isCellDirty(!rightSide_, ref.isEqual, ref.index, dataCol))
+               ? (curVal != otherVal)
+               : origChanged)
+        : origChanged;
+    const bool isChangedCell = liveChanged;
     const bool isMinorCell = !dataset_->ignoreMinorDifferences && diff->kind == tablecompare::Modified
         && ((col == 0 && diff->isMinor)
             || (dataCol >= 0 && isChangedCell && (isUnimportantCol || diff->isMinor)));
@@ -352,16 +492,39 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     if (role == UnimportantColumnRole) {
         return isUnimportantCol;
     }
+    if (role == DirtyCellRole) {
+        return isDirtyCell;
+    }
+    if (role == IsRightSideRole) {
+        return rightSide_;
+    }
+    if (role == IsDiffCellRole) {
+        return dataCol >= 0 && !isIgnored && !isMissingSide && !isDeletedPending && !otherMissing
+            && isChangedCell && curVal != otherVal;
+    }
+    if (role == CounterpartTextRole) {
+        if (dataCol >= 0 && !isIgnored && !isMissingSide && !isDeletedPending && !otherMissing
+            && isChangedCell && curVal != otherVal) {
+            return otherVal;
+        }
+        return QVariant();
+    }
     if (role == Qt::BackgroundRole) {
         const bool dark = apptheme::isAppDarkPalette();
         if (isMissingSide) {
             return apptheme::missingHatchBrush(dark);
         }
         const apptheme::Tokens tk = apptheme::tokens(dark);
+        if (isDeletedPending) {
+            return apptheme::blendOver(QColor(tk.danger.red(), tk.danger.green(), tk.danger.blue(), dark ? 52 : 34), tk.surface);
+        }
         if (isIgnored) {
             return tk.sunken;
         }
         if (col == 0) {
+            if (isDirtyCell) {
+                return apptheme::blendOver(QColor(tk.accent.red(), tk.accent.green(), tk.accent.blue(), dark ? 56 : 36), tk.surface);
+            }
             if (isEqual) {
                 return QVariant();
             }
@@ -373,10 +536,13 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
             }
             return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
+        if (isInsertedPending && !isChangedCell) {
+            return apptheme::blendOver(QColor(tk.success.red(), tk.success.green(), tk.success.blue(), dark ? 44 : 28), tk.surface);
+        }
         if (isEqual) {
             return QVariant();
         }
-        if (diff->kind == tablecompare::LeftOnly || diff->kind == tablecompare::RightOnly) {
+        if ((diff->kind == tablecompare::LeftOnly || diff->kind == tablecompare::RightOnly) && !isInsertedPending) {
             return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
         }
         if (diff->kind == tablecompare::HeaderDifferent) {
@@ -397,44 +563,58 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
     if (role == Qt::ForegroundRole) {
         const bool dark = apptheme::isAppDarkPalette();
         const apptheme::Tokens tk = apptheme::tokens(dark);
+        if (isDeletedPending) {
+            return tk.textMuted;
+        }
         if (isIgnored) {
             return tk.textMuted;
         }
         if (dataCol >= 0 && !isMissingSide && dataset_->highlightNullToken
-            && dataset_->cellValue(*diff, dataCol, rightSide_) == sqlitecompare::nullDisplayToken()) {
+            && curVal == sqlitecompare::nullDisplayToken()) {
             return tk.textSecondary;
         }
         return QVariant();
     }
     if (role == Qt::FontRole) {
         if (col == 0) {
-            return apptheme::monoFont(9);
+            QFont f = apptheme::monoFont(9);
+            if (isDeletedPending) f.setStrikeOut(true);
+            return f;
         }
         const bool isNullCell = dataCol >= 0 && !isMissingSide && dataset_->highlightNullToken
-            && dataset_->cellValue(*diff, dataCol, rightSide_) == sqlitecompare::nullDisplayToken();
-        if (isImportantChangedCell || isNullCell) {
+            && curVal == sqlitecompare::nullDisplayToken();
+        if (isImportantChangedCell || isNullCell || isDeletedPending) {
             QFont font;
             if (isImportantChangedCell) font.setBold(true);
             if (isNullCell) font.setItalic(true);
+            if (isDeletedPending) font.setStrikeOut(true);
             return font;
         }
         return QVariant();
     }
     if (role == Qt::TextAlignmentRole) {
         if (col == 0) return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
-        if (alignedNumeric(dataset_->cellValue(*diff, dataCol, rightSide_))) {
+        if (alignedNumeric(curVal)) {
             return static_cast<int>(Qt::AlignVCenter | Qt::AlignRight);
         }
         return static_cast<int>(Qt::AlignVCenter | Qt::AlignLeft);
     }
     if (role == Qt::DisplayRole || role == Qt::EditRole) {
         if (col == 0) {
+            if (isDeletedPending) return QStringLiteral("× ") + rowText(sideRow);
+            if (isInsertedPending) return QStringLiteral("+");
             return rowText(sideRow);
         }
-        return dataset_->cellValue(*diff, dataCol, rightSide_);
+        return curVal;
     }
     if (role == Qt::ToolTipRole) {
         if (col == 0) {
+            if (isDeletedPending) {
+                return i18n::tr("已标记删除（按 Ctrl+Z 撤销，按 Ctrl+S 保存生效）");
+            }
+            if (isInsertedPending) {
+                return i18n::tr("已暂存新增行（按 Ctrl+Z 撤销，按 Ctrl+S 保存生效）");
+            }
             const QString kindName = diff->isMinor
                 ? i18n::tr("修改（次要）")
                 : tablecompare::differenceKindName(diff->kind);
@@ -443,14 +623,20 @@ QVariant TableGridModel::data(const QModelIndex& index, int role) const
                      rowText(diff->rowA),
                      rowText(diff->rowB));
         }
-        const QString val = dataset_->cellValue(*diff, dataCol, rightSide_);
         const QString colTitle = dataset_->headerFor(dataCol, rightSide_);
+        if (isDeletedPending) {
+            return i18n::tr("%1（所在行已标记删除，按 Ctrl+S 保存生效）").arg(colTitle);
+        }
         if (isMissingSide) {
             return i18n::tr("%1（该侧无对应记录）").arg(colTitle);
         }
-        return val.isEmpty()
+        QString tip = curVal.isEmpty()
             ? i18n::tr("%1（空）").arg(colTitle)
-            : i18n::tr("%1：%2").arg(colTitle, val);
+            : i18n::tr("%1：%2").arg(colTitle, curVal);
+        if (isDirtyCell) {
+            tip += i18n::tr(" [未保存]");
+        }
+        return tip;
     }
     return QVariant();
 }
@@ -460,18 +646,17 @@ bool TableGridModel::setData(const QModelIndex& index, const QVariant& value, in
     if (role != Qt::EditRole || !index.isValid() || index.column() < 1 || !dataset_) {
         return false;
     }
-    const tablecompare::TableDifference* diff = dataset_->rowAt(index.row());
-    if (!diff || !dataset_->isSideCellEditable(*diff, index.column() - 1, rightSide_)) {
+    const auto ref = dataset_->rowRefAt(index.row());
+    if (!ref || !dataset_->isSideCellEditableForRef(*ref, index.column() - 1, rightSide_)) {
         return false;
     }
     const QString newText = value.toString();
-    const QString oldText = dataset_->cellValue(*diff, index.column() - 1, rightSide_);
+    const QString oldText = dataset_->cellValueForRef(*ref, index.column() - 1, rightSide_);
     if (newText == oldText) {
         return false;
     }
-    // Emit request for background atomic disk write without mutating memory prematurely.
     emit cellEditRequested(rightSide_, index.row(), index.column() - 1, newText);
-    return false;
+    return true;
 }
 
 QVariant TableGridModel::headerData(int section, Qt::Orientation orientation, int role) const
@@ -497,4 +682,13 @@ void TableGridModel::beginReset()
 void TableGridModel::endReset()
 {
     endResetModel();
+}
+
+void TableGridModel::notifyAllDataChanged()
+{
+    const int r = rowCount();
+    const int c = columnCount();
+    if (r > 0 && c > 0) {
+        emit dataChanged(index(0, 0), index(r - 1, c - 1));
+    }
 }

@@ -499,6 +499,16 @@ void writeOnboardingCompleted(bool completed)
     writeCachedValue(QStringLiteral("app/onboardingCompleted"), completed, true);
 }
 
+bool readAutoReloadExternalChanges()
+{
+    return readCachedValue(QString::fromLatin1(kAutoReloadExternalChanges), false).toBool();
+}
+
+void writeAutoReloadExternalChanges(bool enabled)
+{
+    writeCachedValue(QString::fromLatin1(kAutoReloadExternalChanges), enabled, true);
+}
+
 BinaryHexPreferences readBinaryHexPreferences()
 {
     BinaryHexPreferences prefs;

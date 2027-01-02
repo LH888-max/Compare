@@ -29,19 +29,31 @@ HexSearchBar::HexSearchBar(QWidget* parent)
 
     targetCombo_ = new QComboBox(this);
     targetCombo_->setObjectName(QStringLiteral("hexSearchTarget"));
-    targetCombo_->addItem(i18n::tr("左侧 A"), true);
-    targetCombo_->addItem(i18n::tr("右侧 B"), false);
+    targetCombo_->addItem(i18n::tr("左侧 A"), static_cast<int>(TargetMode::Left));
+    targetCombo_->addItem(i18n::tr("右侧 B"), static_cast<int>(TargetMode::Right));
+    targetCombo_->addItem(i18n::tr("两侧 A+B"), static_cast<int>(TargetMode::Both));
     targetCombo_->setMinimumHeight(24);
-    targetCombo_->setMinimumWidth(88);
-    targetCombo_->setMaximumWidth(120);
+    targetCombo_->setMinimumWidth(94);
+    targetCombo_->setMaximumWidth(128);
 
     formatCombo_ = new QComboBox(this);
     formatCombo_->setObjectName(QStringLiteral("hexSearchFormat"));
-    formatCombo_->addItem(i18n::tr("十六进制"), true);
-    formatCombo_->addItem(i18n::tr("UTF-8 文本"), false);
+    formatCombo_->addItem(i18n::tr("十六进制"), static_cast<int>(SearchFormat::Hex));
+    formatCombo_->addItem(i18n::tr("UTF-8 文本"), static_cast<int>(SearchFormat::Utf8));
+    formatCombo_->addItem(QStringLiteral("UTF-16LE"), static_cast<int>(SearchFormat::Utf16Le));
+    formatCombo_->addItem(QStringLiteral("UTF-16BE"), static_cast<int>(SearchFormat::Utf16Be));
     formatCombo_->setMinimumHeight(24);
-    formatCombo_->setMinimumWidth(100);
-    formatCombo_->setMaximumWidth(128);
+    formatCombo_->setMinimumWidth(104);
+    formatCombo_->setMaximumWidth(134);
+
+    caseInsensitiveButton_ = new QToolButton(this);
+    caseInsensitiveButton_->setObjectName(QStringLiteral("hexSearchIgnoreCaseButton"));
+    caseInsensitiveButton_->setText(QStringLiteral("Aa"));
+    caseInsensitiveButton_->setCheckable(true);
+    caseInsensitiveButton_->setAutoRaise(true);
+    caseInsensitiveButton_->setProperty("compactAction", true);
+    caseInsensitiveButton_->setToolTip(i18n::tr("忽略字母大小写（文本 / UTF-16 模式生效）"));
+    caseInsensitiveButton_->setEnabled(false);
 
     searchEdit_ = new QLineEdit(this);
     searchEdit_->setObjectName(QStringLiteral("hexSearchInput"));
@@ -88,6 +100,7 @@ HexSearchBar::HexSearchBar(QWidget* parent)
 
     findRow->addWidget(targetCombo_);
     findRow->addWidget(formatCombo_);
+    findRow->addWidget(caseInsensitiveButton_);
     findRow->addWidget(searchEdit_, 1);
     findRow->addWidget(prevButton_);
     findRow->addWidget(nextButton_);
@@ -131,13 +144,22 @@ HexSearchBar::HexSearchBar(QWidget* parent)
 
     connect(formatCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this]() {
-        const bool hex = isHexFormat();
-        searchEdit_->setPlaceholderText(
-            hex ? i18n::tr("查找字节（支持 ?? 通配，如 EB 9? ?? FF）")
-                : i18n::tr("查找 UTF-8 文本内容"));
-        replaceEdit_->setPlaceholderText(
-            hex ? i18n::tr("输入十六进制字节（如 90 90；全部替换留空表示删除）")
-                : i18n::tr("输入 UTF-8 替换文本（全部替换留空表示删除）"));
+        const SearchFormat fmt = searchFormat();
+        const bool hex = (fmt == SearchFormat::Hex);
+        caseInsensitiveButton_->setEnabled(!hex);
+        if (hex) {
+            searchEdit_->setPlaceholderText(i18n::tr("查找字节（支持 ?? 通配，如 EB 9? ?? FF）"));
+            replaceEdit_->setPlaceholderText(i18n::tr("输入十六进制字节（如 90 90；全部替换留空表示删除）"));
+        } else if (fmt == SearchFormat::Utf16Le) {
+            searchEdit_->setPlaceholderText(i18n::tr("查找 UTF-16LE 文本内容"));
+            replaceEdit_->setPlaceholderText(i18n::tr("输入 UTF-16LE 替换文本（全部替换留空表示删除）"));
+        } else if (fmt == SearchFormat::Utf16Be) {
+            searchEdit_->setPlaceholderText(i18n::tr("查找 UTF-16BE 文本内容"));
+            replaceEdit_->setPlaceholderText(i18n::tr("输入 UTF-16BE 替换文本（全部替换留空表示删除）"));
+        } else {
+            searchEdit_->setPlaceholderText(i18n::tr("查找 UTF-8 文本内容"));
+            replaceEdit_->setPlaceholderText(i18n::tr("输入 UTF-8 替换文本（全部替换留空表示删除）"));
+        }
     });
     connect(prevButton_, &QToolButton::clicked, this, [this]() {
         emit findRequested(true);
@@ -191,19 +213,155 @@ bool HexSearchBar::isReplaceVisible() const
     return replaceRow_->isVisible();
 }
 
+HexSearchBar::TargetMode HexSearchBar::targetMode() const
+{
+    return static_cast<TargetMode>(targetCombo_->currentData().toInt());
+}
+
+void HexSearchBar::setTargetMode(TargetMode mode)
+{
+    const int idx = targetCombo_->findData(static_cast<int>(mode));
+    if (idx >= 0) targetCombo_->setCurrentIndex(idx);
+}
+
 bool HexSearchBar::targetLeft() const
 {
-    return targetCombo_->currentData().toBool();
+    return targetMode() != TargetMode::Right;
 }
 
 void HexSearchBar::setTargetLeft(bool left)
 {
-    targetCombo_->setCurrentIndex(left ? 0 : 1);
+    if (targetMode() == TargetMode::Both) return;
+    setTargetMode(left ? TargetMode::Left : TargetMode::Right);
+}
+
+HexSearchBar::SearchFormat HexSearchBar::searchFormat() const
+{
+    return static_cast<SearchFormat>(formatCombo_->currentData().toInt());
+}
+
+void HexSearchBar::setSearchFormat(SearchFormat fmt)
+{
+    const int idx = formatCombo_->findData(static_cast<int>(fmt));
+    if (idx >= 0) formatCombo_->setCurrentIndex(idx);
 }
 
 bool HexSearchBar::isHexFormat() const
 {
-    return formatCombo_->currentData().toBool();
+    return searchFormat() == SearchFormat::Hex;
+}
+
+bool HexSearchBar::isCaseInsensitive() const
+{
+    return caseInsensitiveButton_ && caseInsensitiveButton_->isChecked() && !isHexFormat();
+}
+
+void HexSearchBar::setCaseInsensitive(bool enabled)
+{
+    if (caseInsensitiveButton_) caseInsensitiveButton_->setChecked(enabled);
+}
+
+void HexSearchBar::encodeTextSearchPattern(const QString& input,
+                                           SearchFormat format,
+                                           bool caseInsensitive,
+                                           QByteArray* pattern,
+                                           QByteArray* mask)
+{
+    if (!pattern) return;
+    pattern->clear();
+    if (mask) mask->clear();
+
+    bool anyMask = false;
+    auto isAsciiLetter = [](unsigned char b) -> bool {
+        return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z');
+    };
+
+    if (format == SearchFormat::Utf8) {
+        const QByteArray raw = input.toUtf8();
+        pattern->reserve(raw.size());
+        if (mask) mask->reserve(raw.size());
+        for (char ch : raw) {
+            const unsigned char b = static_cast<unsigned char>(ch);
+            if (caseInsensitive && isAsciiLetter(b)) {
+                pattern->append(static_cast<char>(b & 0xDFu));
+                if (mask) mask->append(static_cast<char>(0xDFu));
+                anyMask = true;
+            } else {
+                pattern->append(static_cast<char>(b));
+                if (mask) mask->append(static_cast<char>(0xFFu));
+            }
+        }
+    } else {
+        const bool be = (format == SearchFormat::Utf16Be);
+        pattern->reserve(input.size() * 2);
+        if (mask) mask->reserve(input.size() * 2);
+        for (QChar ch : input) {
+            const quint16 u = ch.unicode();
+            const unsigned char hi = static_cast<unsigned char>((u >> 8) & 0xFFu);
+            const unsigned char lo = static_cast<unsigned char>(u & 0xFFu);
+            const bool ciAscii = caseInsensitive && hi == 0 && isAsciiLetter(lo);
+            const unsigned char patLo = ciAscii ? static_cast<unsigned char>(lo & 0xDFu) : lo;
+            const unsigned char maskLo = ciAscii ? 0xDFu : 0xFFu;
+            if (ciAscii) anyMask = true;
+            if (be) {
+                pattern->append(static_cast<char>(hi));
+                pattern->append(static_cast<char>(patLo));
+                if (mask) {
+                    mask->append(static_cast<char>(0xFFu));
+                    mask->append(static_cast<char>(maskLo));
+                }
+            } else {
+                pattern->append(static_cast<char>(patLo));
+                pattern->append(static_cast<char>(hi));
+                if (mask) {
+                    mask->append(static_cast<char>(maskLo));
+                    mask->append(static_cast<char>(0xFFu));
+                }
+            }
+        }
+    }
+    if (mask && !anyMask) {
+        mask->clear();
+    }
+}
+
+bool HexSearchBar::buildSearchPattern(QByteArray* pattern,
+                                      QByteArray* mask,
+                                      QString* error) const
+{
+    const QString input = patternText();
+    const SearchFormat fmt = searchFormat();
+    if (fmt == SearchFormat::Hex) {
+        return parseHexSearchPattern(input, pattern, mask, error);
+    }
+    if (input.isEmpty()) {
+        if (error) *error = i18n::tr("搜索文本不能为空");
+        return false;
+    }
+    encodeTextSearchPattern(input, fmt, isCaseInsensitive(), pattern, mask);
+    return !pattern->isEmpty();
+}
+
+bool HexSearchBar::buildReplacementBytes(bool allowEmpty,
+                                         QByteArray* replacement,
+                                         QString* error) const
+{
+    if (!replacement) return false;
+    replacement->clear();
+    const QString input = replacementText();
+    const SearchFormat fmt = searchFormat();
+    if (fmt == SearchFormat::Hex) {
+        if (allowEmpty && input.trimmed().isEmpty()) {
+            return true;
+        }
+        return parseHexPattern(input, replacement, error);
+    }
+    if (!allowEmpty && input.isEmpty()) {
+        if (error) *error = i18n::tr("替换文本不能为空（如需删除请使用全部替换）");
+        return false;
+    }
+    encodeTextSearchPattern(input, fmt, false, replacement, nullptr);
+    return true;
 }
 
 QString HexSearchBar::patternText() const
@@ -239,6 +397,7 @@ void HexSearchBar::setBusy(bool busy)
 {
     targetCombo_->setEnabled(!busy);
     formatCombo_->setEnabled(!busy);
+    if (caseInsensitiveButton_) caseInsensitiveButton_->setEnabled(!busy && !isHexFormat());
     searchEdit_->setEnabled(!busy);
     prevButton_->setEnabled(!busy);
     nextButton_->setEnabled(!busy);

@@ -41,6 +41,7 @@ private slots:
     void navHistoryAndBinaryPatch();
     void v650UnifiedPaintBookmarksAndInspector();
     void v670OverviewBinsAutoLineBytesAndInspector();
+    void v930ReadOnlyLockUtf16BothSearchAndInspector();
 };
 
 void BinaryComparePageTests::workflowContractAndZoom()
@@ -543,6 +544,110 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     QVERIFY(leftRow->text().contains(QStringLiteral("font-weight:600;")));
     // Completed progress bar auto-hides while retaining value() == maximum()
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 1500);
+}
+
+void BinaryComparePageTests::v930ReadOnlyLockUtf16BothSearchAndInspector()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("ro_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("ro_b.bin"));
+
+    // 16-byte header: 2025-01-01T00:00:00Z Windows FILETIME (133801632000000000ULL LE)
+    // + 8 fixed bytes for deterministic GUID, then UTF-16LE "hello" in A and UTF-8 "ONLY_IN_RIGHT" in B.
+    const quint64 ft2025 = 133801632000000000ULL;
+    QByteArray header16;
+    for (int i = 0; i < 8; ++i) {
+        header16.append(static_cast<char>((ft2025 >> (i * 8)) & 0xFF));
+    }
+    header16.append(QByteArray::fromHex("1122334455667788"));
+    QByteArray dataA = header16;
+    dataA.append(QByteArray("\x68\x00\x65\x00\x6C\x00\x6C\x00\x6F\x00", 10)); // UTF-16LE "hello"
+    dataA.append(QByteArray(32, char(0x20)));
+    QByteArray dataB = header16;
+    dataB.append(QByteArray(10, char(0x55)));
+    dataB.append(QByteArray("ONLY_IN_RIGHT"));
+    dataB.append(QByteArray(19, char(0x20)));
+    QVERIFY(writeBytes(pathA, dataA));
+    QVERIFY(writeBytes(pathB, dataB));
+
+    // 1. Static UTF-16LE / UTF-16BE case-insensitive pattern encoding unit assertions
+    QByteArray pat, mask;
+    HexSearchBar::encodeTextSearchPattern(
+        QStringLiteral("Ab"), HexSearchBar::SearchFormat::Utf16Le, true, &pat, &mask);
+    QCOMPARE(pat, QByteArray::fromHex("41004200"));
+    QCOMPARE(mask, QByteArray::fromHex("DFFF DFFF"));
+    HexSearchBar::encodeTextSearchPattern(
+        QStringLiteral("Ab"), HexSearchBar::SearchFormat::Utf16Be, true, &pat, &mask);
+    QCOMPARE(pat, QByteArray::fromHex("00410042"));
+    QCOMPARE(mask, QByteArray::fromHex("FFDF FFDF"));
+
+    BinaryComparePage page;
+    page.resize(1280, 760);
+    page.show();
+    page.openPair(pathA, pathB, true);
+    auto* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+    // 2. HexInspectorBar u64 / Windows FILETIME / Microsoft GUID
+    page.leftHexView()->selectLogicalOffset(0);
+    QCoreApplication::processEvents();
+    auto* leftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    QVERIFY(leftRow != nullptr);
+    const QString tip = leftRow->toolTip();
+    QVERIFY2(tip.contains(QStringLiteral("u64:133801632000000000")), qPrintable(tip));
+    QVERIFY2(tip.contains(QStringLiteral("FILETIME:2025-01-01 00:00:00")), qPrintable(tip));
+    QVERIFY2(tip.contains(QStringLiteral("GUID:{")) && tip.contains(QStringLiteral("-1122-334455667788}")), qPrintable(tip));
+
+    // 3. Per-side read-only lock blocks editing, copyLeftToRight, insert, and delete on locked side
+    auto* rightLockBtn = page.findChild<QToolButton*>(QStringLiteral("binaryRightReadOnlyLock"));
+    QVERIFY(rightLockBtn != nullptr);
+    page.setSideReadOnly(true, true);
+    QCoreApplication::processEvents();
+    QVERIFY(page.isSideReadOnly(true));
+    QVERIFY(!page.isSideReadOnly(false));
+    QVERIFY(rightLockBtn->isChecked());
+    const QByteArray rightBefore = page.rightHexView()->readBytesAt(16, 10);
+    page.leftHexView()->selectLogicalOffset(16);
+    page.copyLeftToRight();
+    QCoreApplication::processEvents();
+    QCOMPARE(page.rightHexView()->readBytesAt(16, 10), rightBefore);
+    QVERIFY(!page.hasUnsavedEdits());
+
+    page.rightHexView()->setFocus();
+    page.rightHexView()->selectLogicalOffset(16);
+    QTest::keyClick(page.rightHexView(), Qt::Key_A);
+    page.insertSelectedByte();
+    page.deleteSelectedByte();
+    QCoreApplication::processEvents();
+    QVERIFY(!page.hasUnsavedEdits());
+
+    // Unlock restores editing and copyLeftToRight
+    page.setSideReadOnly(true, false);
+    QCoreApplication::processEvents();
+    QVERIFY(!page.isSideReadOnly(true));
+    QVERIFY(!rightLockBtn->isChecked());
+
+    // 4. UTF-16LE case-insensitive search + TargetMode::Both fallback to right pane
+    auto* searchBar = page.findChild<HexSearchBar*>(QStringLiteral("hexSearchBar"));
+    auto* nextFindBtn = searchBar ? searchBar->findChild<QToolButton*>(QStringLiteral("hexFindNextButton")) : nullptr;
+    QVERIFY(searchBar != nullptr && nextFindBtn != nullptr);
+    page.openFindBar(false);
+    searchBar->setTargetMode(HexSearchBar::TargetMode::Left);
+    searchBar->setSearchFormat(HexSearchBar::SearchFormat::Utf16Le);
+    searchBar->setCaseInsensitive(true);
+    searchBar->setPatternText(QStringLiteral("HeLlO"));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() == 16, 5000);
+
+    // Search in TargetMode::Both for a UTF-8 token that exists ONLY in right file B
+    searchBar->setTargetMode(HexSearchBar::TargetMode::Both);
+    searchBar->setSearchFormat(HexSearchBar::SearchFormat::Utf8);
+    searchBar->setCaseInsensitive(false);
+    searchBar->setPatternText(QStringLiteral("ONLY_IN_RIGHT"));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() == 26, 5000);
 }
 
 int main(int argc, char* argv[])

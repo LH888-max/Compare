@@ -109,7 +109,7 @@ private:
     QByteArray readFromDeviceCached(qint64 devPos, qint64 count) const;
     int getChunkIndex(qint64 absPos) const;
 
-    QIODevice * _ioDevice;
+    QPointer<QIODevice> _ioDevice;
     qint64 _pos;
     qint64 _size;
     mutable QList<Chunk> _chunks;

@@ -86,6 +86,13 @@ TableGridView::TableGridView(QWidget* parent)
     freezeKeyColsButton_->setToolTip(i18n::tr("横向滚动超宽表时固定行号与关键列（未指定关键列时固定首列）"));
     freezeKeyColsButton_->setCheckable(true);
     freezeKeyColsButton_->setProperty("compactAction", true);
+    saveEditsButton_ = new QToolButton(this);
+    saveEditsButton_->setObjectName(QStringLiteral("tableGridSaveEditsBtn"));
+    saveEditsButton_->setText(i18n::tr("保存修改"));
+    saveEditsButton_->setToolTip(i18n::tr("将当前暂存的单元格/行修改批量原子写回磁盘 (Ctrl+S)"));
+    saveEditsButton_->setProperty("primaryAction", true);
+    saveEditsButton_->setProperty("compactAction", true);
+    saveEditsButton_->setVisible(false);
     for (QToolButton* btn : {copyCellLtoRButton_, copyCellRtoLButton_,
                              copyRowLtoRButton_, copyRowRtoLButton_,
                              prevDiffColButton_, nextDiffColButton_}) {
@@ -99,6 +106,7 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->addWidget(copyRowLtoRButton_);
     actionLayout->addWidget(copyRowRtoLButton_);
     actionLayout->addWidget(freezeKeyColsButton_);
+    actionLayout->addWidget(saveEditsButton_);
     actionLayout->addWidget(prevDiffColButton_);
     actionLayout->addWidget(nextDiffColButton_);
     actionLayout->addStretch(1);
@@ -258,6 +266,7 @@ TableGridView::TableGridView(QWidget* parent)
         jumpToDiffColumn(1);
     });
     connect(freezeKeyColsButton_, &QToolButton::toggled, this, &TableGridView::setFreezeKeyColumns);
+    connect(saveEditsButton_, &QToolButton::clicked, this, &TableGridView::saveEditsRequested);
 }
 
 void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool rightSide)
@@ -283,12 +292,17 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
     view->horizontalHeader()->setSectionsMovable(true);
+    view->horizontalHeader()->setSectionsClickable(true);
     view->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     view->horizontalHeader()->setTextElideMode(Qt::ElideRight);
     view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setAccessibleName(rightSide ? i18n::tr("右侧表格网格") : i18n::tr("左侧表格网格"));
 
+    connect(view->horizontalHeader(), &QHeaderView::sectionClicked,
+            this, [this, rightSide](int logicalIndex) {
+        handleHeaderSectionClicked(rightSide, logicalIndex);
+    });
     connect(view->horizontalHeader(), &QHeaderView::sectionMoved,
             this, [this, rightSide](int logicalIndex, int oldVisualIndex, int newVisualIndex) {
         handleHeaderSectionMoved(rightSide, logicalIndex, oldVisualIndex, newVisualIndex);
@@ -399,9 +413,112 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
     applySampledRowHeights();
     applyStoredColumnLayout();
     refreshFrozenColumns();
+    syncSortIndicators();
     syncOverview();
     updateActionButtons();
     if (emptyOverlay_) emptyOverlay_->setVisible(false);
+}
+
+void TableGridView::setDirtyBuffer(const std::shared_ptr<TableDirtyBuffer>& buffer)
+{
+    dataset_->dirtyBuffer = buffer;
+    refreshDirtyOverlays();
+}
+
+void TableGridView::refreshDirtyOverlays()
+{
+    if (leftModel_) leftModel_->notifyAllDataChanged();
+    if (rightModel_) rightModel_->notifyAllDataChanged();
+    updateActionButtons();
+}
+
+void TableGridView::setPendingDirtyCount(int count)
+{
+    if (!saveEditsButton_) return;
+    if (count > 0) {
+        saveEditsButton_->setText(i18n::tr("保存修改 (%1)").arg(count));
+        saveEditsButton_->setVisible(true);
+        saveEditsButton_->setEnabled(!dataset_->busy);
+    } else {
+        saveEditsButton_->setVisible(false);
+    }
+}
+
+void TableGridView::sortBySection(int section, Qt::SortOrder order, bool rightSide)
+{
+    if (section < 0 || section > dataset_->dataColumnCount) {
+        clearSort();
+        return;
+    }
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->sortSection = section;
+    dataset_->sortOrder = order;
+    dataset_->sortByRightSide = rightSide;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    applySampledRowHeights();
+    syncSortIndicators();
+    syncOverview();
+    updateActionButtons();
+}
+
+void TableGridView::clearSort()
+{
+    if (dataset_->sortSection < 0) return;
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->sortSection = -1;
+    dataset_->sortOrder = Qt::AscendingOrder;
+    dataset_->sortByRightSide = false;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    applySampledRowHeights();
+    syncSortIndicators();
+    syncOverview();
+    updateActionButtons();
+}
+
+int TableGridView::sortSection() const { return dataset_->sortSection; }
+Qt::SortOrder TableGridView::sortOrder() const { return dataset_->sortOrder; }
+
+void TableGridView::handleHeaderSectionClicked(bool fromRight, int logicalIndex)
+{
+    if (dataset_->busy || dataset_->rows.isEmpty()) return;
+    if (logicalIndex < 0 || logicalIndex > dataset_->dataColumnCount) return;
+    if (dataset_->sortSection != logicalIndex) {
+        sortBySection(logicalIndex, Qt::AscendingOrder, fromRight);
+    } else if (dataset_->sortOrder == Qt::AscendingOrder) {
+        sortBySection(logicalIndex, Qt::DescendingOrder, fromRight);
+    } else {
+        clearSort();
+    }
+}
+
+void TableGridView::syncSortIndicators()
+{
+    const bool shown = (dataset_->sortSection >= 0);
+    for (QTableView* view : {leftView_, rightView_, leftFrozenView_, rightFrozenView_}) {
+        if (!view || !view->horizontalHeader()) continue;
+        view->horizontalHeader()->setSortIndicatorShown(shown);
+        if (shown) {
+            view->horizontalHeader()->setSortIndicator(dataset_->sortSection, dataset_->sortOrder);
+        }
+    }
+}
+
+std::optional<TableGridDataset::RowRef> TableGridView::rowRefAt(int visualRow) const
+{
+    return dataset_->rowRefAt(visualRow);
+}
+
+QString TableGridView::displayedCellValue(int visualRow, int dataCol, bool rightSide) const
+{
+    const auto ref = dataset_->rowRefAt(visualRow);
+    if (!ref) return QString();
+    return dataset_->cellValueForRef(*ref, dataCol, rightSide);
 }
 
 void TableGridView::clearResults()
@@ -417,10 +534,12 @@ void TableGridView::clearResults()
     dataset_->ignoredColumns.clear();
     dataset_->unimportantColumns.clear();
     dataset_->dataColumnCount = 0;
+    dataset_->sortSection = -1;
     dataset_->rows.clear();
     leftModel_->endReset();
     rightModel_->endReset();
     refreshFrozenColumns();
+    syncSortIndicators();
     syncOverview();
     updateActionButtons();
     if (emptyOverlay_) emptyOverlay_->setVisible(true);

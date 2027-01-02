@@ -163,6 +163,7 @@ if(WIN32)
 endif()
 
 # T1 Execution tests (verified zero Widgets/QML/QXlsx linkage)
+add_bfc_test(t1_core/file_watch_tests test_filewatchservice filewatchservice bfc_execution)
 add_bfc_test(t1_core/folder_operation_tests test_folderoperation folderoperation bfc_execution)
 add_bfc_test(t1_core/foundation_tests test_foundation foundation bfc_execution)
 

@@ -29,7 +29,8 @@ public:
                                     bool backwards,
                                     BinaryCompareRunner::SearchLaunchParams* paramsOut,
                                     QString* statusOut,
-                                    bool* reachedBoundaryOut);
+                                    bool* reachedBoundaryOut,
+                                    std::optional<bool> forcedTargetLeft = std::nullopt);
 
     static bool replaceCurrentMatch(HexSearchBar* searchBar,
                                     HexViewWidget* leftHex,

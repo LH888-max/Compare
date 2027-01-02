@@ -18,7 +18,8 @@ QWidget* createPathField(const QString& badge,
                          const QString& toolTip,
                          QLineEdit* edit,
                          QPushButton* button,
-                         QWidget* parent)
+                         QWidget* parent,
+                         QWidget* extraControl)
 {
     auto* container = new QFrame(parent);
     auto* layout = new QHBoxLayout(container);
@@ -36,6 +37,7 @@ QWidget* createPathField(const QString& badge,
     edit->setMinimumWidth(0);
     layout->addWidget(label);
     layout->addWidget(edit, 1);
+    if (extraControl) layout->addWidget(extraControl);
     layout->addWidget(button);
     return container;
 }

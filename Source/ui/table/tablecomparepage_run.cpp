@@ -37,6 +37,8 @@ void TableComparePage::runCompare() { startCompare(); }
 void TableComparePage::startCompare()
 {
     if (busy()) return;
+    if (!guardUnsavedChangesBeforeAction()) return;
+    clearCellEditHistory();
     const QString leftPath = ui_.leftEdit->text().trimmed();
     const QString rightPath = ui_.rightEdit->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) { QMessageBox::warning(this, i18n::tr("缺少表格"), i18n::tr("请选择左右两个表格文件。")); return; }
@@ -354,6 +356,13 @@ bool TableComparePage::showSheetRun(int index)
 bool TableComparePage::selectWorkbookSheet(int index)
 {
     if (busy() || sheets_->leftSheets().isEmpty() || sheets_->rightSheets().isEmpty()) return false;
+    if (!guardUnsavedChangesBeforeAction()) {
+        if (ui_.sheetTabs && sheets_->activeRunIndex() >= 0 && sheets_->activeRunIndex() < ui_.sheetTabs->count()) {
+            const QSignalBlocker bt(ui_.sheetTabs);
+            ui_.sheetTabs->setCurrentIndex(sheets_->activeRunIndex());
+        }
+        return false;
+    }
     const auto pairs = xlsxcompare::sheetPairs(sheets_->leftSheets(), sheets_->rightSheets());
     const auto& runs = sheets_->runs();
     if (index == pairs.size() && runs.size() == pairs.size() + 1) return showSheetRun(index);

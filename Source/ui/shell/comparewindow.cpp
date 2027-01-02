@@ -4,6 +4,7 @@
 #include "appversion.h"
 #include "dropoverlay.h"
 #include "externalchangebanner.h"
+#include "filewatchservice.h"
 #include "persistentalertstack.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
@@ -217,6 +218,9 @@ bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)
 CompareWindow::~CompareWindow()
 {
     qApp->removeEventFilter(this);
+    if (fileWatchService_) {
+        fileWatchService_->clear();
+    }
     if (splitView_) {
         splitView_->clearSecondary(workflowStack_);
     }
@@ -496,6 +500,9 @@ void CompareWindow::initWorkspaceShell()
     persistentAlerts_ = new PersistentAlertStack(workspaceShell);
     layout->addWidget(persistentAlerts_);
     externalChangeBanner_ = new ExternalChangeBanner(workspaceShell);
+    fileWatchService_ = new comparetask::FileWatchService(this);
+    connect(fileWatchService_, &comparetask::FileWatchService::sessionPathsChanged,
+            this, &CompareWindow::onLiveSessionPathsChanged);
     connect(externalChangeBanner_, &ExternalChangeBanner::reloadRequested, this, [this](const QString& sid) {
         const int idx = store_->sessionIndex(sid);
         if (idx < 0 || idx >= store_->count()) return;
@@ -505,6 +512,8 @@ void CompareWindow::initWorkspaceShell()
             checkActiveExternalChanges();
             return;
         }
+        pendingLiveChanges_.remove(sid);
+        suppressLiveWatchBriefly(sid);
         refreshExternalFileSnapshot(sid);
         startWorkflowCompare(s.page);
     });

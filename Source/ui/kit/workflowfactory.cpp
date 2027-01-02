@@ -222,6 +222,17 @@ QStringList monitoredSessionPaths(const QString& workflowId, const QJsonObject& 
     return paths;
 }
 
+bool supportsLiveWatch(const QString& workflowId)
+{
+    return workflowId == QLatin1String("text")
+        || workflowId == QLatin1String("text_merge")
+        || workflowId == QLatin1String("table")
+        || workflowId == QLatin1String("binary")
+        || workflowId == QLatin1String("image")
+        || workflowId == QLatin1String("folder")
+        || workflowId == QLatin1String("folder_merge");
+}
+
 bool validateWorkflowState(const QString& workflowId,
                            const QJsonObject& state,
                            QString* error)

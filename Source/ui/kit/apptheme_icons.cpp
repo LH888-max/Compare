@@ -178,6 +178,20 @@ QString svgBodyForName(const QString& name)
             "<path d='M6.2 8.2A7 7 0 1 1 5.6 15'/>"
             "<path d='M4.2 5.2v4.1h4.1'/>");
     }
+    if (name == QLatin1String("lock")) {
+        return QStringLiteral(
+            "<rect x='5' y='11' width='14' height='9.5' rx='2.2'/>"
+            "<path d='M8 11V8a4 4 0 0 1 8 0v3'/>");
+    }
+    if (name == QLatin1String("unlock")) {
+        return QStringLiteral(
+            "<rect x='5' y='11' width='14' height='9.5' rx='2.2'/>"
+            "<path d='M8 11V8a4 4 0 0 1 7.6-1.7'/>");
+    }
+    if (name == QLatin1String("bookmark")) {
+        return QStringLiteral(
+            "<path d='M6.5 4.5h11a1.2 1.2 0 0 1 1.2 1.2v14.8L12 16.4l-6.7 4.1V5.7a1.2 1.2 0 0 1 1.2-1.2z'/>");
+    }
     if (name == QLatin1String("rotateright")) {
         return QStringLiteral(
             "<path d='M17.8 8.2A7 7 0 1 0 18.4 15'/>"
@@ -522,6 +536,9 @@ QString iconName(IconId id)
     case IconId::FlipVertical: return QStringLiteral("flipv");
     case IconId::Keyboard: return QStringLiteral("keyboard");
     case IconId::Star: return QStringLiteral("star");
+    case IconId::Lock: return QStringLiteral("lock");
+    case IconId::Unlock: return QStringLiteral("unlock");
+    case IconId::Bookmark: return QStringLiteral("bookmark");
     }
     return QStringLiteral("file");
 }

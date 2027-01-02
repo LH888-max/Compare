@@ -69,19 +69,19 @@
 - [x] **Batch 1 验收**：`dev.ps1 -Affected -Compact` + `test_dpi_real_samples.ps1 -Quick`（覆审中/英 × 浅/深 × 100%/150% DPI 实窗图）+ `sync_i18n.py --check`。
 
 ### Batch 2 · 高频核心工作流 BC5 体验断点补齐（防单文件超 1,050 行，独立拆模块）
-- [ ] **统一实时文件/目录变动监听底座（`FileWatchService`，`bfc_execution` / `bfc_io`）**：
+- [x] **统一实时文件/目录变动监听底座（`FileWatchService`，`bfc_execution` / `bfc_io`）**：
   - 基于 Win32 `ReadDirectoryChangesW` + `OVERLAPPED` + 防抖封装轻量监听服务（目录树仅占 1 句柄、空闲 0% CPU、关标签确定释放）；
   - 接入文本、表格、二进制、图像与 **文件夹对比页** 的 `ExternalChangeBanner`，支持「有未保存改动时横幅提醒 / 未修改时可选自动静默重载」双模式。
-- [ ] **表格比较商业级体验升级**：
+- [x] **表格比较商业级体验升级**：
   - 改格/删行/增行全部改为**内存脏缓冲 + 标签 `•` 未保存标记 + `Ctrl+S` 批量原子写盘 + 完整 `Ctrl+Z/Y`（含行删改撤销）**，关闭/重比/切文件走统一三选一脏态守护；
   - `TableCellDelegate` 与底部单元格详情栏复用 `compareInlineText` 实现格内字符级差异高亮；
   - `TableGridView` 支持点击列头排序（保持 `O(visible)` 虚拟化与大表流畅度）。
-- [ ] **单侧只读锁 + 文本 / 二进制 / 图像高频微操**：
+- [x] **单侧只读锁 + 文本 / 二进制 / 图像高频微操**：
   - 文本、三方文本合并、二进制路径栏新增「单侧只读锁」（防误改基线文件，状态清晰直观）；
   - `TextMergePage` 接入底部 `TextDetailBar`；文本新增可视化书签列表/快速跳转浮层；
   - `HexSearchBar` 补齐 **UTF-16LE / UTF-16BE / 忽略大小写 / 双侧查找**，`HexInspectorBar` 补 `u64` / `FILETIME` / `GUID`；
   - 图像对比新增交互式 **「仅比较选中区域 / 忽略遮罩」** 与异尺寸自适应缩放对比（注意 `imagecomparepage.cpp` 949 行、`imageviewportcontroller.cpp` 972 行，新增逻辑必须拆独立控制器文件）。
-- [ ] **Batch 2 验收**：新增全套真实边界与对抗回归测试（含监听句柄释放、表格脏缓冲撤销与原子写盘、只读锁拦截、UTF-16 搜索、图像区域遮罩），通过 `dev.ps1 -Affected -Compact` + `audit_perf_hotpaths.py`。
+- [x] **Batch 2 验收**：新增全套真实边界与对抗回归测试（含监听句柄释放、表格脏缓冲撤销与原子写盘、只读锁拦截、UTF-16 搜索、图像区域遮罩），通过 `dev.ps1 -Affected -Compact` + `audit_perf_hotpaths.py`。
 
 ### Batch 3 · 唯一 1 次横切收口 + 独立对抗复审 + `v9.3.0` L2 清洁发版
 - [ ] 双语 `.ts` 全量同步润色（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。

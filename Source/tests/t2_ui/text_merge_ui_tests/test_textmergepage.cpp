@@ -1,5 +1,6 @@
 #include "textmergepage.h"
 #include "structuredmergepanel.h"
+#include "textdetailbar.h"
 #include "textdiffribbon.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
@@ -1353,6 +1354,27 @@ int main(int argc, char* argv[])
                     }
                 }
             }
+
+            // v9.3.0 Batch 2: TextMergePage bottom TextDetailBar & per-side/output read-only locks
+            auto* mergeDetailContainer = m91.findChild<QWidget*>(QStringLiteral("mergeTextDetailContainer"));
+            auto* outLockBtn = m91.findChild<QToolButton*>(QStringLiteral("mergeOutputReadOnlyLock"));
+            auto* leftLockBtn = m91.findChild<QToolButton*>(QStringLiteral("mergeLeftReadOnlyLock"));
+            failures += !require(mergeDetailContainer && mergeDetailContainer->isVisible()
+                                     && m91.detailBar() && m91.detailBar()->leftEditor() && m91.detailBar()->rightEditor()
+                                     && outLockBtn && leftLockBtn,
+                                 "TextMergePage with differences must expose visible bottom TextDetailBar and read-only lock buttons");
+            m91.setSlotReadOnly(2, true);
+            m91.setSlotReadOnly(0, true);
+            app.processEvents();
+            failures += !require(m91.isSlotReadOnly(2) && m91.isSlotReadOnly(0) && !m91.isSlotReadOnly(1)
+                                     && outEd && outEd->isReadOnly()
+                                     && !m91.adoptSelectionFrom(false),
+                                 "Locking merge output slot must make output editor read-only and block adoptSelectionFrom");
+            m91.setSlotReadOnly(2, false);
+            m91.setSlotReadOnly(0, false);
+            app.processEvents();
+            failures += !require(!m91.isSlotReadOnly(2) && outEd && !outEd->isReadOnly(),
+                                 "Unlocking merge output slot must restore editability");
             m91.hide();
         }
     }

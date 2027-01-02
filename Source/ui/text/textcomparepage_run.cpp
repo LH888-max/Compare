@@ -95,7 +95,16 @@ textcompare::TextCompareOptions TextComparePage::currentOptions() const
     return o;
 }
 
-void TextComparePage::applyPreferences() { workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->scheduleThemeRehighlight(); if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_); if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); } if (overview_) overview_->update(); if (gutter_) gutter_->update(); }
+void TextComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->scheduleThemeRehighlight();
+    if (leftReadOnlyButton_) workflowux::updateReadOnlyLockButton(leftReadOnlyButton_, i18n::tr("左侧文件"), leftReadOnlyButton_->isChecked());
+    if (rightReadOnlyButton_) workflowux::updateReadOnlyLockButton(rightReadOnlyButton_, i18n::tr("右侧文件"), rightReadOnlyButton_->isChecked());
+    if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_);
+    if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); }
+    if (overview_) overview_->update();
+    if (gutter_) gutter_->update();
+}
 bool TextComparePage::rejectBusyDrop() { if (!isComparisonRunning()) return false; setDropStatus(i18n::tr("文本比较正在运行，暂不能替换输入；请等待当前比较结束。")); return true; }
 bool TextComparePage::handleDropPaths(const QStringList& paths, QWidget* target, const QPointF& position, std::optional<bool> forcedSide)
 {
@@ -271,7 +280,7 @@ void TextComparePage::setRunning(bool running)
     textcomparewidgets::applyRunningWidgetStates(
         running,
         opts_,
-        {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
+        {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, bookmarksButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
         leftEdit_, rightEdit_, leftButton_, rightButton_,
         canPrint(), comparisonAvailable_, !differences_.isEmpty(), allowNav, previewDocumentsLoaded_,
         acts_.swap, acts_.recompare, acts_.cancel, acts_.filter, acts_.prevSection, acts_.nextSection,
@@ -415,18 +424,15 @@ QPair<int, int> TextComparePage::currentDifferenceSection() const { return texts
 
 void TextComparePage::updateCopyActions()
 {
+    const bool ll = isSideReadOnly(false), rl = isSideReadOnly(true);
     if (virtualView_ && virtualView_->isActive()) {
-        const bool en = comparisonAvailable_ && virtualView_->isIndexReady()
-            && currentDifference_ >= 0 && currentDifference_ < differences_.size()
-            && !isComparisonRunning();
-        copyButton_->setEnabled(en);
-        acts_.copyToRight->setEnabled(en);
-        acts_.copyToLeft->setEnabled(en);
+        const bool en = comparisonAvailable_ && virtualView_->isIndexReady() && currentDifference_ >= 0 && currentDifference_ < differences_.size() && !isComparisonRunning();
+        copyButton_->setEnabled(en && (!ll || !rl)); acts_.copyToRight->setEnabled(en && !rl); acts_.copyToLeft->setEnabled(en && !ll);
         return;
     }
     const auto sec = currentDifferenceSection();
     const bool en = sec.first >= 0 && sec.second > 0 && comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !isComparisonRunning() && !edit_->inlineRecomparePending();
-    copyButton_->setEnabled(en); acts_.copyToRight->setEnabled(en); acts_.copyToLeft->setEnabled(en);
+    copyButton_->setEnabled(en && (!ll || !rl)); acts_.copyToRight->setEnabled(en && !rl); acts_.copyToLeft->setEnabled(en && !ll);
     visual_->updateCopyActionTooltips(copyButton_, acts_.copyToRight, acts_.copyToLeft, sec.second, maxDifferencesReached_, previewDocumentsLoaded_, edit_->inlineEditing());
     visual_->updateCopyMarkers(differences_, differenceBlockA_, differenceBlockB_, comparisonAvailable_, previewDocumentsLoaded_, maxDifferencesReached_, isComparisonRunning(), edit_->inlineRecomparePending(), edit_->inlineEditing());
 }

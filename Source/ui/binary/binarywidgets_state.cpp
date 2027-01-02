@@ -14,6 +14,7 @@
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "toggleswitch.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QAction>
@@ -114,6 +115,12 @@ void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
     c->leftHexEdit->viewport()->update();
     c->rightHexEdit->viewport()->update();
     c->inspectorBar->applyPreferences();
+    if (c->leftReadOnlyButton) {
+        workflowux::updateReadOnlyLockButton(c->leftReadOnlyButton, i18n::tr("左侧文件"), c->leftReadOnlyButton->isChecked());
+    }
+    if (c->rightReadOnlyButton) {
+        workflowux::updateReadOnlyLockButton(c->rightReadOnlyButton, i18n::tr("右侧文件"), c->rightReadOnlyButton->isChecked());
+    }
 }
 
 int recommendedLineBytes(HexViewWidget* leftHex, bool showAscii)
@@ -245,30 +252,33 @@ void applyRunningState(Controls* c,
                        bool running,
                        bool hasUnsavedEdits)
 {
-    c->leftHexEdit->setEditingEnabled(!running);
-    c->rightHexEdit->setEditingEnabled(!running);
+    const bool leftLocked = c->leftReadOnlyButton && c->leftReadOnlyButton->isChecked();
+    const bool rightLocked = c->rightReadOnlyButton && c->rightReadOnlyButton->isChecked();
+    c->leftHexEdit->setEditingEnabled(!running && !leftLocked);
+    c->rightHexEdit->setEditingEnabled(!running && !rightLocked);
     for (QWidget* w : {static_cast<QWidget*>(c->leftFileEdit), static_cast<QWidget*>(c->rightFileEdit),
                        static_cast<QWidget*>(c->leftFileButton), static_cast<QWidget*>(c->rightFileButton),
+                       static_cast<QWidget*>(c->leftReadOnlyButton), static_cast<QWidget*>(c->rightReadOnlyButton),
                        static_cast<QWidget*>(c->leftStartEdit), static_cast<QWidget*>(c->rightStartEdit),
                        static_cast<QWidget*>(c->compareLengthEdit), static_cast<QWidget*>(c->lineBytesEdit),
                        static_cast<QWidget*>(c->showAsciiCheck)}) {
-        w->setEnabled(!running);
+        if (w) w->setEnabled(!running);
     }
     c->differencesOnlyAction->setEnabled(!running && !runner->differences().isEmpty());
-    c->saveLeftEditsAction->setEnabled(!running && c->leftHexEdit->hasEdits());
-    c->saveRightEditsAction->setEnabled(!running && c->rightHexEdit->hasEdits());
+    c->saveLeftEditsAction->setEnabled(!running && !leftLocked && c->leftHexEdit->hasEdits());
+    c->saveRightEditsAction->setEnabled(!running && !rightLocked && c->rightHexEdit->hasEdits());
     const bool hasLoaded = !runner->lastLeftPath().isEmpty()
         || c->leftHexEdit->hasLoadedFile() || c->rightHexEdit->hasLoadedFile();
     if (c->emptyOverlay) {
         c->emptyOverlay->setVisible(!running && !hasLoaded);
     }
-    c->insertByteAction->setEnabled(!running && hasLoaded);
-    c->deleteByteAction->setEnabled(!running && hasLoaded);
+    c->insertByteAction->setEnabled(!running && hasLoaded && (!leftLocked || !rightLocked));
+    c->deleteByteAction->setEnabled(!running && hasLoaded && (!leftLocked || !rightLocked));
     c->undoEditAction->setEnabled(!running && (c->leftHexEdit->canUndoEdit() || c->rightHexEdit->canUndoEdit()));
     c->redoEditAction->setEnabled(!running && (c->leftHexEdit->canRedoEdit() || c->rightHexEdit->canRedoEdit()));
     const bool canCopy = !running && c->leftHexEdit->hasLoadedFile() && c->rightHexEdit->hasLoadedFile();
-    c->copyLeftToRightAction->setEnabled(canCopy);
-    c->copyRightToLeftAction->setEnabled(canCopy);
+    c->copyLeftToRightAction->setEnabled(canCopy && !rightLocked);
+    c->copyRightToLeftAction->setEnabled(canCopy && !leftLocked);
     c->startAction->setEnabled(!running);
     c->cancelButton->setEnabled(running);
     c->cancelAction->setEnabled(running);

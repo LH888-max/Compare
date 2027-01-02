@@ -108,8 +108,13 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     setProperty("bfcSameFileRecompare", false);
     if (sizeMismatchBanner_) {
         const bool mm = r.widthA != r.widthB || r.heightA != r.heightB;
-        sizeMismatchBanner_->setVisible(mm);
-        if (mm) sizeMismatchBanner_->setText(i18n::tr("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
+        sizeMismatchBanner_->setVisible(mm || r.scaledRightToMatchLeft);
+        if (r.scaledRightToMatchLeft) {
+            sizeMismatchBanner_->setText(i18n::tr("已启用异尺寸自适应缩放：右侧 B（原 %1×%2）已平滑缩放至左侧 A（%3×%4）对齐对比")
+                .arg(r.originalWidthB).arg(r.originalHeightB).arg(r.widthA).arg(r.heightA));
+        } else if (mm) {
+            sizeMismatchBanner_->setText(i18n::tr("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
+        }
     }
     if (downsampledBanner_) {
         constexpr quint64 kPreviewHintPixelThreshold = 16ull * 1024ull * 1024ull;

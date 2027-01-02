@@ -5,6 +5,7 @@
 #include "imagecolordiff.h"
 #include "imageflickercontroller.h"
 #include "imagenavigatoroverlay.h"
+#include "imageregioncontroller.h"
 #include "imageworkbenchlayout.h"
 #include "toastwidget.h"
 #include "i18n.h"
@@ -415,7 +416,9 @@ bool ImageViewportController::handleEventFilter(QObject* watched, QEvent* event)
             const QPoint pt = mapPreviewPos(targetLabel, me->position().toPoint(), origSize);
             if (pt.x() >= 0) {
                 const QRect rect = QRect(measureStartPos_, pt + coordOffset).normalized();
-                measureRegion(rect.isEmpty() ? QRect(measureStartPos_, QSize(1, 1)) : rect);
+                const QRect finalRect = rect.isEmpty() ? QRect(measureStartPos_, QSize(1, 1)) : rect;
+                measureRegion(finalRect);
+                if (regionController_) regionController_->onViewportRegionDragged(finalRect);
             }
             return true;
         }
@@ -722,6 +725,12 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
         };
         for (int i = 0; i < differenceRegions_.size(); ++i) if (i != currentRegionIndex_) drawOne(i, false);
         if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) drawOne(currentRegionIndex_, true);
+    }
+    if (regionController_ && regionController_->hasAnyRegionFilter() && !transFull.isEmpty() && !finalPixmap.isNull()) {
+        QPainter painter(&finalPixmap);
+        regionController_->paintOverlays(
+            &painter, dispSize, transFull, paneOriginInCanvas,
+            [this, &trueFull](const QRect& r) { return transformedRegion(r, trueFull); }, dark);
     }
     if (!measuredRegion_.isEmpty() && !transFull.isEmpty() && !finalPixmap.isNull()) {
         const QRect region = transformedRegion(measuredRegion_.translated(-paneOriginInCanvas), trueFull);

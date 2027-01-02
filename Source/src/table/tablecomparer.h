@@ -208,6 +208,24 @@ bool deleteCsvRowAtomically(const QString& filePath,
                             const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
                             atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
 
+struct BatchTableEdit {
+    QHash<quint64, QVector<QPair<int, QString>>> cellUpdates;
+    QVector<QPair<quint64, QVector<QPair<int, QString>>>> insertedRows;
+    QVector<quint64> deletedRows1Based;
+
+    bool isEmpty() const
+    {
+        return cellUpdates.isEmpty() && insertedRows.isEmpty() && deletedRows1Based.isEmpty();
+    }
+};
+
+bool applyCsvBatchEditsAtomically(const QString& filePath,
+                                  char delimiter,
+                                  const BatchTableEdit& batch,
+                                  QString* error = nullptr,
+                                  const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                                  atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
+
 } // namespace tablecompare
 
 Q_DECLARE_METATYPE(QVector<tablecompare::TableDifference>)

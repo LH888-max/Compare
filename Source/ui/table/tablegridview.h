@@ -38,6 +38,14 @@ public:
     void setHighlightNullToken(bool enabled);
     void setEditHint(const QString& hint);
     void setBusy(bool busy);
+    void setDirtyBuffer(const std::shared_ptr<TableDirtyBuffer>& buffer);
+    void refreshDirtyOverlays();
+    void setPendingDirtyCount(int count);
+
+    void sortBySection(int section, Qt::SortOrder order, bool rightSide = false);
+    void clearSort();
+    int sortSection() const;
+    Qt::SortOrder sortOrder() const;
 
     int rowCount() const;
     int totalRowsForMode() const;
@@ -45,6 +53,8 @@ public:
     int currentRow() const;
     int currentDataColumn() const;
     const tablecompare::TableDifference* differenceAtRow(int visualRow) const;
+    std::optional<TableGridDataset::RowRef> rowRefAt(int visualRow) const;
+    QString displayedCellValue(int visualRow, int dataCol, bool rightSide) const;
     quint64 computeInsertRowForSide(int visualRow, bool rightSide, bool hasHeader) const;
     QString headerFor(int logicalCol, bool rightSide) const;
     bool isColumnHidden(int dataCol) const;
@@ -100,11 +110,14 @@ signals:
     void currentRowChanged(int visualRow);
     void headerMenuRequested(const QPoint& globalPos, bool rightSide, int dataColumn);
     void columnLayoutChanged();
+    void saveEditsRequested();
 
 private:
     void configurePane(QTableView* view, TableGridModel* model, bool rightSide);
     void configureFrozenPane(QTableView* mainView, QTableView* frozenView,
                              TableGridModel* model, bool rightSide);
+    void handleHeaderSectionClicked(bool fromRight, int logicalIndex);
+    void syncSortIndicators();
     void handleHeaderSectionMoved(bool fromRight, int logicalIndex, int oldVisualIndex, int newVisualIndex);
     void applyStoredColumnLayout();
     void refreshFrozenColumns();
@@ -131,6 +144,7 @@ private:
     QToolButton* prevDiffColButton_ = nullptr;
     QToolButton* nextDiffColButton_ = nullptr;
     QToolButton* freezeKeyColsButton_ = nullptr;
+    QToolButton* saveEditsButton_ = nullptr;
     QLabel* editHintLabel_;
     QFrame* errorBanner_;
     QLabel* errorBannerLabel_;

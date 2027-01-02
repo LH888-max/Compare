@@ -114,6 +114,8 @@ public:
                               bool reverse = false, QString* error = nullptr);
     void promptExportBinaryPatch();
     void promptApplyBinaryPatch();
+    Q_INVOKABLE void setSideReadOnly(bool rightSide, bool readOnly);
+    Q_INVOKABLE bool isSideReadOnly(bool rightSide) const;
 
 public slots:
     void startCompare();
@@ -186,7 +188,7 @@ private:
     void showBytes(const bincompare::DifferenceRange& range);
     void showOffset(quint64 logicalOffset, bool highlightLeft = false, bool highlightRight = false,
                     quint64 highlightOffset = 0, quint64 highlightLength = 0, quint64 currentLength = 1);
-    void beginSearch(bool repeat, bool backwards);
+    void beginSearch(bool repeat, bool backwards, std::optional<bool> forcedTargetLeft = std::nullopt);
     void syncPatchAndNavActions(bool running);
     void updateNavHistoryActions(bool running);
     void handleCompareFinished(int status, quint64 totalBytes, quint64 bytesCompared,
@@ -198,6 +200,7 @@ private:
     QTimer* recompareTimer_ = nullptr;
     bool synchronizingScroll_ = false;
     bool recompareAfterReplace_ = false;
+    bool bothSideSearchFallbackActive_ = false;
     bool restoringState_ = false;
     bool autoLineBytes_ = true;
     int hexFontSizeOverride_ = 0;

@@ -1,4 +1,5 @@
 #include "workflowux.h"
+#include "apptheme.h"
 #include "apptheme_tokens.h"
 #include "settingsstore.h"
 #include "i18n.h"
@@ -21,6 +22,7 @@
 #include <QStylePainter>
 #include <QTabBar>
 #include <QTimer>
+#include <QToolButton>
 #include <QToolTip>
 #include <QUrl>
 
@@ -268,6 +270,43 @@ void persistHeaderWidths(QHeaderView* header, const QString& settingsKey)
         settingsstore::writeCachedValue(fullKey, parts.join(QLatin1Char(',')), false);
     });
     QObject::connect(header, &QHeaderView::sectionResized, timer, [timer](int, int, int) { timer->start(); });
+}
+
+void updateReadOnlyLockButton(QToolButton* button, const QString& sideLabel, bool locked)
+{
+    if (!button) return;
+    const bool dark = apptheme::isDark();
+    const apptheme::Tokens tk = apptheme::tokens(dark);
+    button->setIcon(apptheme::icon(locked ? apptheme::IconId::Lock : apptheme::IconId::Unlock,
+                                   locked ? tk.warning : tk.textSecondary));
+    button->setText(locked ? i18n::tr("只读") : QString());
+    button->setToolButtonStyle(locked ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+    button->setToolTip(locked
+        ? i18n::tr("%1已设为只读锁定，防止误修改基线文件（点击解锁）").arg(sideLabel)
+        : i18n::tr("点击将%1设为只读锁定，防止误修改或覆盖").arg(sideLabel));
+    button->setAccessibleName(locked
+        ? i18n::tr("%1只读锁定：已开启").arg(sideLabel)
+        : i18n::tr("%1只读锁定：未开启").arg(sideLabel));
+}
+
+QToolButton* createReadOnlyLockButton(const QString& sideLabel,
+                                      const QString& objectName,
+                                      QWidget* parent)
+{
+    auto* btn = new QToolButton(parent);
+    btn->setObjectName(objectName);
+    btn->setCheckable(true);
+    btn->setChecked(false);
+    btn->setAutoRaise(true);
+    btn->setProperty("compactAction", true);
+    btn->setProperty("bfcThemeAware", true);
+    btn->setIconSize(QSize(13, 13));
+    btn->setMinimumHeight(24);
+    updateReadOnlyLockButton(btn, sideLabel, false);
+    QObject::connect(btn, &QToolButton::toggled, btn, [btn, sideLabel](bool checked) {
+        updateReadOnlyLockButton(btn, sideLabel, checked);
+    });
+    return btn;
 }
 
 QString elidePathMiddle(const QString& path, const QFontMetrics& fm, int maxWidth)

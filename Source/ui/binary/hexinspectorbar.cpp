@@ -28,6 +28,8 @@ struct DecodedInspectorFields {
     QString utf16Label;
     QString utf16Text;
     QString unixTimeText;
+    QString fileTimeText;
+    QString guidText;
     QString bitsText;
     QString plainSummary;
 };
@@ -113,11 +115,46 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
         const quint64 u64 = readU64(p);
         double f64 = 0.0;
         std::memcpy(&f64, &u64, sizeof(double));
-        out.int64Text = QStringLiteral("i64:%1").arg(static_cast<qint64>(u64));
+        out.int64Text = QStringLiteral("i64:%1 u64:%2").arg(static_cast<qint64>(u64)).arg(u64);
         if (!out.floatText.isEmpty()) out.floatText += QStringLiteral(" ");
         out.floatText += QStringLiteral("f64:%1").arg(f64, 0, 'g', 6);
-        parts << QStringLiteral("i64:%1 f64:%2")
-                     .arg(static_cast<qint64>(u64)).arg(f64, 0, 'g', 6);
+        parts << QStringLiteral("i64:%1 u64:%2 f64:%3")
+                     .arg(static_cast<qint64>(u64)).arg(u64).arg(f64, 0, 'g', 6);
+
+        // Windows FILETIME (100-ns intervals since 1601-01-01 UTC)
+        constexpr quint64 kFileTimeEpochDiff = 116444736000000000ULL;
+        constexpr quint64 kMaxFileTimeUnixSecs = 7258118400ULL; // 2200-01-01 UTC
+        if (u64 >= kFileTimeEpochDiff) {
+            const quint64 unixSecs = (u64 - kFileTimeEpochDiff) / 10000000ULL;
+            if (unixSecs <= kMaxFileTimeUnixSecs) {
+                const QDateTime ft = QDateTime::fromSecsSinceEpoch(static_cast<qint64>(unixSecs), QTimeZone::utc());
+                out.fileTimeText = QStringLiteral("FILETIME:%1").arg(ft.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+            } else {
+                out.fileTimeText = QStringLiteral("FILETIME:—");
+            }
+        } else {
+            out.fileTimeText = QStringLiteral("FILETIME:—");
+        }
+    }
+    if (raw.size() >= 16) {
+        // Microsoft mixed-endian GUID layout: Data1(u32 LE)-Data2(u16 LE)-Data3(u16 LE)-Data4(8B BE)
+        const quint32 d1 = (quint32(p[3]) << 24) | (quint32(p[2]) << 16) | (quint32(p[1]) << 8) | p[0];
+        const quint16 d2 = static_cast<quint16>((quint16(p[5]) << 8) | p[4]);
+        const quint16 d3 = static_cast<quint16>((quint16(p[7]) << 8) | p[6]);
+        out.guidText = QStringLiteral("GUID:{%1-%2-%3-%4%5-%6%7%8%9%10%11}")
+            .arg(d1, 8, 16, QLatin1Char('0'))
+            .arg(d2, 4, 16, QLatin1Char('0'))
+            .arg(d3, 4, 16, QLatin1Char('0'))
+            .arg(p[8], 2, 16, QLatin1Char('0'))
+            .arg(p[9], 2, 16, QLatin1Char('0'))
+            .arg(p[10], 2, 16, QLatin1Char('0'))
+            .arg(p[11], 2, 16, QLatin1Char('0'))
+            .arg(p[12], 2, 16, QLatin1Char('0'))
+            .arg(p[13], 2, 16, QLatin1Char('0'))
+            .arg(p[14], 2, 16, QLatin1Char('0'))
+            .arg(p[15], 2, 16, QLatin1Char('0'))
+            .toUpper();
+        parts << out.guidText;
     }
 
     QString ascii;
@@ -191,6 +228,9 @@ DecodedInspectorFields decodeBytesAt(HexViewWidget* view,
     if (!out.unixTimeText.isEmpty() && !out.unixTimeText.endsWith(QStringLiteral("—"))) {
         parts << out.unixTimeText;
     }
+    if (!out.fileTimeText.isEmpty() && !out.fileTimeText.endsWith(QStringLiteral("—"))) {
+        parts << out.fileTimeText;
+    }
     out.plainSummary = parts.join(QStringLiteral(" | "));
     return out;
 }
@@ -231,6 +271,8 @@ QString formatRichRow(const DecodedInspectorFields& self,
     appendField(self.utf8Text, peer.utf8Text);
     appendField(self.utf16Text, peer.utf16Text);
     appendField(self.unixTimeText, peer.unixTimeText);
+    appendField(self.fileTimeText, peer.fileTimeText);
+    appendField(self.guidText, peer.guidText);
     appendField(self.bitsText, peer.bitsText);
 
     if (diffCountOut) *diffCountOut = diffs;

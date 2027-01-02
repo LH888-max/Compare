@@ -9,6 +9,7 @@
 #include "imageflickercontroller.h"
 #include "imagemetadatapanel.h"
 #include "imagenavigatoroverlay.h"
+#include "imageregioncontroller.h"
 #include "imagesessionstate.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
@@ -387,10 +388,21 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     previewControls->addButton(saveDifferenceButton_, ResponsiveCommandBar::Secondary, i18n::tr("保存差异图"));
     previewControls->addWidget(regionStateLabel, 1); previewControls->addWidget(previewStateLabel, 1);
 
+    regionController_ = new ImageRegionController(this);
+    regionController_->setMeasuredRectProvider([this]() { return viewport_ ? viewport_->measuredRegion() : QRect(); });
+    regionController_->setEnableMeasureModeHandler([this](bool en) { setMeasureMode(en); });
+    connect(regionController_, &ImageRegionController::statusHint, this, [this](const QString& m) { if (statusLabel_) statusLabel_->setText(m); });
+    connect(regionController_, &ImageRegionController::regionConfigChanged, this, [this](bool recompareNow) {
+        if (viewport_) viewport_->refreshPreviews();
+        notifyInputsChanged();
+        if (recompareNow && !busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    });
+    viewport_->setRegionController(regionController_);
     const auto wb = imagecomparepage_detail::buildDifferenceSplitter(
         this, leftImageLabel_, leftScroll_, rightImageLabel_, rightScroll_,
         differenceImageLabel_, differenceScroll_, previewControls,
-        [this]() { if (viewport_->fitToWindow()) viewport_->refreshPreviews(); });
+        [this]() { if (viewport_->fitToWindow()) viewport_->refreshPreviews(); },
+        regionController_->createSidebarWidget(this));
     toleranceQuickSlider_ = wb.toleranceSlider; toleranceQuickValue_ = wb.toleranceValueLabel;
     perceptualQuickToggle_ = wb.perceptualQuickToggle;
     zoomQuickSlider_ = wb.zoomSlider; zoomQuickValue_ = wb.zoomValueLabel;
@@ -915,8 +927,15 @@ imagecompare::ImageCompareOptions ImageComparePage::currentOptions() const
     opts.rightFlipH = rightFlipHCheck_ && rightFlipHCheck_->isChecked();
     opts.rightFlipV = rightFlipVCheck_ && rightFlipVCheck_->isChecked();
     opts.pageIndex = requestedPageIndex_;
+    if (regionController_) regionController_->applyToOptions(&opts);
     return opts;
 }
+
+void ImageComparePage::setCompareRoi(const QRect& r, bool re) { if (regionController_) regionController_->setRoi(r, re); }
+void ImageComparePage::addIgnoreMask(const QRect& r, bool re) { if (regionController_) regionController_->addIgnoreMask(r, re); }
+void ImageComparePage::clearRegionMasks(bool re) { if (regionController_) regionController_->clearRegions(re); }
+void ImageComparePage::setScaleToFitMismatch(bool en, bool re) { if (regionController_) regionController_->setScaleToFitMismatch(en, re); }
+bool ImageComparePage::isScaleToFitMismatch() const { return regionController_ && regionController_->scaleToFitMismatch(); }
 
 void ImageComparePage::applyPreferences()
 {

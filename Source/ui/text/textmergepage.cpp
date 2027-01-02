@@ -3,6 +3,7 @@
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
+#include "textdetailbar.h"
 #include "textdiffribbon.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
@@ -236,9 +237,27 @@ TextMergePage::TextMergePage(const QString& basePath,
     pathLayout_->setContentsMargins(0, 0, 0, 0);
     pathLayout_->setHorizontalSpacing(6);
     pathLayout_->setVerticalSpacing(3);
-    leftPathField_ = textmergewidgets::createPathField(i18n::tr("左侧"), i18n::tr("左侧修改"), leftEdit_, leftButton_, paths);
+    leftReadOnlyButton_ = workflowux::createReadOnlyLockButton(
+        i18n::tr("左侧文件"), QStringLiteral("mergeLeftReadOnlyLock"), paths);
+    rightReadOnlyButton_ = workflowux::createReadOnlyLockButton(
+        i18n::tr("右侧文件"), QStringLiteral("mergeRightReadOnlyLock"), paths);
+    outputReadOnlyButton_ = workflowux::createReadOnlyLockButton(
+        i18n::tr("合并输出"), QStringLiteral("mergeOutputReadOnlyLock"), this);
+    leftPathField_ = textmergewidgets::createPathField(i18n::tr("左侧"), i18n::tr("左侧修改"), leftEdit_, leftButton_, paths, leftReadOnlyButton_);
     basePathField_ = textmergewidgets::createPathField(i18n::tr("基准"), i18n::tr("基准文件"), baseEdit_, baseButton_, paths);
-    rightPathField_ = textmergewidgets::createPathField(i18n::tr("右侧"), i18n::tr("右侧修改"), rightEdit_, rightButton_, paths);
+    rightPathField_ = textmergewidgets::createPathField(i18n::tr("右侧"), i18n::tr("右侧修改"), rightEdit_, rightButton_, paths, rightReadOnlyButton_);
+    connect(leftReadOnlyButton_, &QToolButton::toggled, this, [this](bool locked) {
+        applyReadOnlyLockStates();
+        statusLabel_->setText(locked ? i18n::tr("左侧源路径已设为只读锁定。") : i18n::tr("已解除左侧源路径只读锁定。"));
+    });
+    connect(rightReadOnlyButton_, &QToolButton::toggled, this, [this](bool locked) {
+        applyReadOnlyLockStates();
+        statusLabel_->setText(locked ? i18n::tr("右侧源路径已设为只读锁定。") : i18n::tr("已解除右侧源路径只读锁定。"));
+    });
+    connect(outputReadOnlyButton_, &QToolButton::toggled, this, [this](bool locked) {
+        applyReadOnlyLockStates();
+        statusLabel_->setText(locked ? i18n::tr("合并结果区已设为只读锁定。") : i18n::tr("已解除合并结果区只读锁定。"));
+    });
     basePathField_->setObjectName(QStringLiteral("mergeBasePathField"));
     leftPathField_->setObjectName(QStringLiteral("mergeLeftPathField"));
     rightPathField_->setObjectName(QStringLiteral("mergeRightPathField"));
@@ -376,8 +395,14 @@ TextMergePage::TextMergePage(const QString& basePath,
         if (outputMinimap_) outputMinimap_->setVisible(vis);
         notifyInputsChanged();
     });
+    QWidget* outputHeaderTools = new QWidget(contentSplitter_);
+    auto* outputHeaderToolsLay = new QHBoxLayout(outputHeaderTools);
+    outputHeaderToolsLay->setContentsMargins(0, 0, 0, 0);
+    outputHeaderToolsLay->setSpacing(6);
+    outputHeaderToolsLay->addWidget(outputReadOnlyButton_);
+    outputHeaderToolsLay->addWidget(syncScrollCheck_);
     QWidget* outputPane = textmergewidgets::createSourcePane(
-        i18n::tr("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, syncScrollCheck_, outputMinimap_);
+        i18n::tr("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, outputHeaderTools, outputMinimap_);
     outputPane->setObjectName(QStringLiteral("mergeOutputPane"));
     contentSplitter_->addWidget(outputPane);
     contentSplitter_->setChildrenCollapsible(false);
@@ -430,6 +455,36 @@ TextMergePage::TextMergePage(const QString& basePath,
     mergeViewStack_->addWidget(structuredMergePanel_);
     mergeViewStack_->setCurrentIndex(0);
     sessionContentLayout->addWidget(mergeViewStack_, 1);
+
+    detailBar_ = new TextDetailBar(sessionContent);
+    detailBar_->setObjectName(QStringLiteral("mergeTextDetailBar"));
+    auto* detailHeader = new QWidget(sessionContent);
+    detailHeader->setObjectName(QStringLiteral("mergeTextDetailHeader"));
+    auto* detailHeaderLay = new QHBoxLayout(detailHeader);
+    detailHeaderLay->setContentsMargins(8, 2, 8, 2);
+    detailHeaderLay->setSpacing(6);
+    auto* detailTitle = new QLabel(i18n::tr("行内字符对齐详情"), detailHeader);
+    detailTitle->setProperty("paneHeader", true);
+    detailHeaderLay->addWidget(detailTitle);
+    detailHeaderLay->addWidget(detailBar_->movedBadge());
+    detailHeaderLay->addStretch(1);
+    auto* detailModeSeg = new SegmentedGroup(detailHeader);
+    detailModeSeg->setObjectName(QStringLiteral("mergeTextDetailModeSegment"));
+    detailModeSeg->setButtons({detailBar_->alignModeButton(), detailBar_->hexModeButton()});
+    detailHeaderLay->addWidget(detailModeSeg);
+    auto* detailWrap = new QFrame(sessionContent);
+    detailWrap->setObjectName(QStringLiteral("mergeTextDetailContainer"));
+    detailWrap->setProperty("surfacePane", true);
+    auto* detailWrapLay = new QVBoxLayout(detailWrap);
+    detailWrapLay->setContentsMargins(0, 0, 0, 0);
+    detailWrapLay->setSpacing(0);
+    detailWrapLay->addWidget(detailHeader);
+    detailWrapLay->addWidget(detailBar_);
+    detailWrap->hide();
+    sessionContentLayout->addWidget(detailWrap);
+    connect(outputEdit_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
+    connect(leftPreview_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
+    connect(rightPreview_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
 
     TextMergeVisualPanes visualPanes{
         baseEdit_, leftEdit_, rightEdit_, basePreview_, leftPreview_, rightPreview_,
@@ -722,4 +777,8 @@ TextMergePage::~TextMergePage()
 void TextMergePage::applyPreferences()
 {
     workflowux::refreshPagePreferences(this);
+    if (detailBar_) detailBar_->refreshTheme();
+    if (leftReadOnlyButton_) workflowux::updateReadOnlyLockButton(leftReadOnlyButton_, i18n::tr("左侧文件"), leftReadOnlyButton_->isChecked());
+    if (rightReadOnlyButton_) workflowux::updateReadOnlyLockButton(rightReadOnlyButton_, i18n::tr("右侧文件"), rightReadOnlyButton_->isChecked());
+    if (outputReadOnlyButton_) workflowux::updateReadOnlyLockButton(outputReadOnlyButton_, i18n::tr("合并输出"), outputReadOnlyButton_->isChecked());
 }

@@ -4,6 +4,7 @@
 #include "appversion.h"
 #include "dropoverlay.h"
 #include "externalchangebanner.h"
+#include "filewatchservice.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "homepagewidget.h"
@@ -166,6 +167,7 @@ void CompareWindow::trackDirty(const QString& sessionId, const QString& workflow
             }
         });
     contract->bindDocumentSavedSignal(this, [this, sessionId]() {
+        suppressLiveWatchBriefly(sessionId, 800);
         refreshExternalFileSnapshot(sessionId);
     });
     refreshExternalFileSnapshot(sessionId);
@@ -308,6 +310,9 @@ void CompareWindow::closeSession(int index)
     synchronizingSessionTabs_ = false;
     if (childNav_) childNav_->detachChildren(session.sessionId);
     if (externalChangeBanner_) externalChangeBanner_->clearSession(session.sessionId);
+    if (fileWatchService_) fileWatchService_->unwatchSession(session.sessionId);
+    liveWatchSuppressUntilMs_.remove(session.sessionId);
+    pendingLiveChanges_.remove(session.sessionId);
     if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
         splitView_->clearSecondary(workflowStack_);
     } else if (splitView_ && splitView_->isSplitActive() && store_->count() < 2) {
@@ -352,6 +357,9 @@ void CompareWindow::clearOpenSessions()
 {
     if (splitView_) splitView_->clearSecondary(workflowStack_);
     if (externalChangeBanner_) externalChangeBanner_->clearAll();
+    if (fileWatchService_) fileWatchService_->clear();
+    liveWatchSuppressUntilMs_.clear();
+    pendingLiveChanges_.clear();
     if (menuBinder_) menuBinder_->clearClassicMenuBar();
     for (const auto& session : store_->sessions()) {
         if (session.page) {

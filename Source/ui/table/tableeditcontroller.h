@@ -23,6 +23,7 @@ class QTreeWidget;
 class QTreeWidgetItem;
 class QWidget;
 class TableGridView;
+class TableDirtyBuffer;
 class TableResultModel;
 
 class TableEditAndExportController : public QObject {
@@ -54,45 +55,23 @@ public:
                              QString* valueOut,
                              QString* error) const;
 
-    void startCopyGridCellTask(comparetask::AsyncTaskHost* taskHost,
-                               const WriteContext& ctx,
-                               const tablecompare::TableDifference& diff,
-                               int dataCol,
-                               bool leftToRight,
-                               const std::function<void(bool ok, const QString& err, bool dstRight,
-                                                        const atomicwriter::FileSnapshot& snap,
-                                                        quint64 dstRow, int dstPhysCol)>& onDone,
-                               QString* immediateErrorOut,
-                               quint64 dstInsertRow1Based = 0);
+    struct BatchSaveResult {
+        bool ok = false;
+        QString error;
+        bool savedLeft = false;
+        bool savedRight = false;
+        atomicwriter::FileSnapshot leftSnap;
+        atomicwriter::FileSnapshot rightSnap;
+    };
 
-    void startCopyGridRowTask(comparetask::AsyncTaskHost* taskHost,
-                              const WriteContext& ctx,
-                              const tablecompare::TableDifference& diff,
-                              int dataColCount,
-                              bool leftToRight,
-                              const std::function<void(bool ok, const QString& err, bool dstRight,
-                                                       const atomicwriter::FileSnapshot& snap,
-                                                       quint64 dstRow)>& onDone,
-                              QString* immediateErrorOut,
-                              quint64 dstInsertRow1Based = 0);
+    BatchSaveResult applyDirtyBufferNow(const WriteContext& ctx,
+                                        const TableDirtyBuffer& buffer) const;
 
-    void startDeleteGridRowTask(comparetask::AsyncTaskHost* taskHost,
-                                const WriteContext& ctx,
-                                bool rightSide,
-                                quint64 targetRow1Based,
-                                const std::function<void(bool ok, const QString& err, bool dstRight,
-                                                         const atomicwriter::FileSnapshot& snap,
-                                                         quint64 deletedRow)>& onDone,
-                                QString* immediateErrorOut);
-
-    void startWriteSideCellsTask(comparetask::AsyncTaskHost* taskHost,
-                                 const WriteContext& ctx,
-                                 bool rightSide,
-                                 quint64 targetRow1Based,
-                                 const QVector<QPair<int, QString>>& logicalColValues,
-                                 const std::function<void(bool ok, const QString& err, bool dstRight,
-                                                          const atomicwriter::FileSnapshot& snap)>& onDone,
-                                 QString* immediateErrorOut);
+    void startSaveDirtyBufferTask(comparetask::AsyncTaskHost* taskHost,
+                                  const WriteContext& ctx,
+                                  const TableDirtyBuffer& buffer,
+                                  const std::function<void(const BatchSaveResult&)>& onDone,
+                                  QString* immediateErrorOut);
 
     bool pasteTableText(bool rightSide,
                         const QString& rawText,
@@ -112,7 +91,9 @@ public:
                                  TableResultModel* model,
                                  const tablecompare::TableDifference* diff,
                                  const tablecompare::TableTextArena* arena = nullptr,
-                                 const QSet<int>& unimportantColumns = {});
+                                 const QSet<int>& unimportantColumns = {},
+                                 const TableDirtyBuffer* dirtyBuffer = nullptr,
+                                 int visualRow = -1);
 
     struct ColumnsMenuCallbacks {
         std::function<bool(int)> setPrimaryKey;

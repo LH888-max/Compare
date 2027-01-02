@@ -13,6 +13,8 @@ add_library(bfc_ui_image STATIC
     imagemetadatapanel.h
     imagenavigatoroverlay.cpp
     imagenavigatoroverlay.h
+    imageregioncontroller.cpp
+    imageregioncontroller.h
     imagesessionstate.cpp
     imagesessionstate.h
     imageviewportcontroller.cpp

@@ -126,6 +126,9 @@ void SettingsDialog::saveAppearanceSettings()
     if (singleInstanceCheck_) {
         apptheme::setSingleInstance(singleInstanceCheck_->isChecked());
     }
+    if (autoReloadCheck_) {
+        settingsstore::writeAutoReloadExternalChanges(autoReloadCheck_->isChecked());
+    }
     if (monoFamilyCombo_) {
         apptheme::setMonoFontFamily(monoFamilyCombo_->currentData().toString());
     }
@@ -316,6 +319,7 @@ void SettingsDialog::reloadFromPreferences()
     if (classicMenuCheck_) classicMenuCheck_->setChecked(apptheme::classicMenu());
     if (startupCombo_) { const int idx = startupCombo_->findData(apptheme::startupPage()); startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (singleInstanceCheck_) singleInstanceCheck_->setChecked(apptheme::singleInstance());
+    if (autoReloadCheck_) autoReloadCheck_->setChecked(settingsstore::readAutoReloadExternalChanges());
     if (monoFamilyCombo_) {
         const QString fam = apptheme::monoFontFamily();
         if (!fam.isEmpty() && monoFamilyCombo_->findData(fam) < 0) monoFamilyCombo_->addItem(fam, fam);

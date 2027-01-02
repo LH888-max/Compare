@@ -16,6 +16,9 @@
 
 class DropOverlay;
 class ExternalChangeBanner;
+namespace comparetask {
+class FileWatchService;
+}
 class FolderChildNavigator;
 class IWorkflowPage;
 class PersistentAlertStack;
@@ -182,6 +185,8 @@ private:
     void applyPreferencesToVisiblePages();
     void refreshExternalFileSnapshot(const QString& sessionId);
     void scheduleExternalFileSnapshot(const QString& sessionId);
+    void onLiveSessionPathsChanged(const QString& sessionId, const QStringList& changedPaths);
+    void suppressLiveWatchBriefly(const QString& sessionId, qint64 durationMs = 700);
     QWidget* focusedOrPrimaryWorkflowPage() const;
     QString sessionDisplayTitle(int index) const;
     static void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr);
@@ -214,6 +219,9 @@ private:
     DropOverlay* dropOverlay_ = nullptr;
     PersistentAlertStack* persistentAlerts_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
+    comparetask::FileWatchService* fileWatchService_ = nullptr;
+    QHash<QString, qint64> liveWatchSuppressUntilMs_;
+    QHash<QString, QStringList> pendingLiveChanges_;
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;
     int tabSpinnerAngle_ = 0;

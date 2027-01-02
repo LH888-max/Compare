@@ -99,6 +99,7 @@ QString workflowTitle(const QString& workflowId);
 QString primaryFocusObjectName(const QString& workflowId);
 QStringList visibleSessionPaths(const QString& workflowId, const QJsonObject& state);
 QStringList monitoredSessionPaths(const QString& workflowId, const QJsonObject& state);
+bool supportsLiveWatch(const QString& workflowId);
 bool validateWorkflowState(const QString& workflowId,
                            const QJsonObject& state,
                            QString* error);

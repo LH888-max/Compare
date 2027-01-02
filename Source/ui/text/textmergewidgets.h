@@ -189,7 +189,8 @@ QWidget* createPathField(const QString& badge,
                          const QString& toolTip,
                          QLineEdit* edit,
                          QPushButton* button,
-                         QWidget* parent);
+                         QWidget* parent,
+                         QWidget* extraControl = nullptr);
 QWidget* createSourcePane(const QString& title,
                           QPlainTextEdit* editor,
                           QWidget* parent,

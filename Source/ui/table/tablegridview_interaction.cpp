@@ -131,6 +131,7 @@ void TableGridView::configureFrozenPane(QTableView* mainView, QTableView* frozen
     frozenView->verticalHeader()->setDefaultSectionSize(mainView->verticalHeader()->defaultSectionSize());
     frozenView->horizontalHeader()->setMinimumSectionSize(48);
     frozenView->horizontalHeader()->setStretchLastSection(false);
+    frozenView->horizontalHeader()->setSectionsClickable(true);
     frozenView->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     frozenView->horizontalHeader()->setTextElideMode(Qt::ElideRight);
     frozenView->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -157,6 +158,10 @@ void TableGridView::configureFrozenPane(QTableView* mainView, QTableView* frozen
         if (rightFrozenView_) rightFrozenView_->setColumnWidth(logicalIndex, newSize);
         syncingResize_ = false;
         updateFrozenGeometry();
+    });
+    connect(frozenView->horizontalHeader(), &QHeaderView::sectionClicked,
+            this, [this, rightSide](int logicalIndex) {
+        handleHeaderSectionClicked(rightSide, logicalIndex);
     });
     connect(frozenView->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this, frozenView, rightSide](const QPoint& pos) {
@@ -610,10 +615,13 @@ void TableGridView::updateActionButtons()
 {
     const int row = currentRow();
     const int col = currentDataColumn();
+    const auto refOpt = dataset_->rowRefAt(row);
     const tablecompare::TableDifference* diff = dataset_->rowAt(row);
-    const bool hasRowA = diff && diff->rowA > 0;
-    const bool hasRowB = diff && diff->rowB > 0;
-    const bool hasAnyRow = hasRowA || hasRowB;
+    const bool hasRowA = refOpt && !dataset_->isSideMissingForRef(*refOpt, false)
+        && !dataset_->isSideRowDeletedForRef(*refOpt, false);
+    const bool hasRowB = refOpt && !dataset_->isSideMissingForRef(*refOpt, true)
+        && !dataset_->isSideRowDeletedForRef(*refOpt, true);
+    const bool hasAnyRow = diff && (hasRowA || hasRowB);
     const bool canLtoR = !dataset_->busy && hasAnyRow && dataset_->rightEditable
         && col >= 0 && dataset_->physicalColumn(col, true) >= 0
         && (!hasRowA || dataset_->physicalColumn(col, false) >= 0);
@@ -628,6 +636,9 @@ void TableGridView::updateActionButtons()
     copyCellRtoLButton_->setEnabled(canRtoL);
     copyRowLtoRButton_->setEnabled(canRowLtoR);
     copyRowRtoLButton_->setEnabled(canRowRtoL);
+    if (saveEditsButton_) {
+        saveEditsButton_->setEnabled(!dataset_->busy);
+    }
 
     if (hasRowA && !hasRowB) {
         copyRowLtoRButton_->setText(i18n::tr("插入整行 →"));

@@ -657,6 +657,25 @@ private slots:
         QVERIFY(QDir().mkpath(specialPath));
         QVERIFY(banner.checkSession(QStringLiteral("s2"), {specialPath}, false));
         QVERIFY(banner.isVisible());
+
+        // v9.3.0 Batch 2: ExternalChangeBanner live watch notification + auto-reload setting round-trip
+        banner.clearAll();
+        banner.recordSnapshot(QStringLiteral("s3"), {fPath});
+        QVERIFY(!banner.hasActualFileChanges(QStringLiteral("s3")));
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("v4-live-watch-updated");
+        }
+        QVERIFY(banner.hasActualFileChanges(QStringLiteral("s3")));
+        QVERIFY(banner.notifyLiveChanges(QStringLiteral("s3"), {fPath}, true));
+        QVERIFY(banner.isVisible());
+        const bool origAutoReload = settingsstore::readAutoReloadExternalChanges();
+        settingsstore::writeAutoReloadExternalChanges(true);
+        QVERIFY(settingsstore::readAutoReloadExternalChanges());
+        settingsstore::writeAutoReloadExternalChanges(false);
+        QVERIFY(!settingsstore::readAutoReloadExternalChanges());
+        settingsstore::writeAutoReloadExternalChanges(origAutoReload);
         banner.clearAll();
         QVERIFY(!banner.isVisible());
     }

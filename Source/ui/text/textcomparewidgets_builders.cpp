@@ -143,6 +143,36 @@ void configureOptionControls(const OptionControls& o)
     o.neverAlign->setObjectName(QStringLiteral("textNeverAlignDiffs"));
 }
 
+void applyOptionsToControls(const OptionControls& o,
+                            QToolButton* minorBtn,
+                            const textcompare::TextCompareOptions& opt)
+{
+    o.ignoreWhitespace->setChecked(opt.ignoreWhitespace);
+    o.ignoreLeadWs->setChecked(opt.ignoreLeadWs);
+    o.ignoreInnerWs->setChecked(opt.ignoreInnerWs);
+    o.ignoreTrailWs->setChecked(opt.ignoreTrailWs);
+    o.ignoreCase->setChecked(opt.ignoreCase);
+    o.compareEol->setChecked(opt.compareEol);
+    o.ignoreComments->setChecked(opt.ignoreComments);
+    if (o.ignoreStrings) o.ignoreStrings->setChecked(opt.ignoreStrings);
+    if (o.ignoreNumbers) o.ignoreNumbers->setChecked(opt.ignoreNumbers);
+    if (o.ignoreIdentifiers) o.ignoreIdentifiers->setChecked(opt.ignoreIdentifiers);
+    if (o.ignorePreprocessor) o.ignorePreprocessor->setChecked(opt.ignorePreprocessor);
+    o.orphansImportant->setChecked(opt.orphansImportant);
+    if (minorBtn) minorBtn->setChecked(opt.hideMinor);
+    o.ignoreRegex->setText(opt.ignorePatterns.join(QStringLiteral("; ")));
+    o.replacementRules->setText(opt.replacementRules.join(QStringLiteral("; ")));
+    o.detectMoved->setChecked(opt.detectMovedBlocks);
+    if (const int idx = o.structuredFormat->findData(static_cast<int>(opt.structuredFormat)); idx >= 0) {
+        o.structuredFormat->setCurrentIndex(idx);
+    }
+    if (const int idx = o.alignMode->findData(static_cast<int>(opt.alignMode)); idx >= 0) {
+        o.alignMode->setCurrentIndex(idx);
+    }
+    o.closeness->setChecked(opt.useCloseness);
+    o.neverAlign->setChecked(opt.neverAlignDiffs);
+}
+
 void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
 {
     b.advanced->setObjectName(QStringLiteral("textAdvancedToggle"));
@@ -284,7 +314,8 @@ void configureTextEditors(TextPreviewEdit* left, TextPreviewEdit* right, const Q
 QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
                       QPushButton* leftBtn, QPushButton* rightBtn,
                       QToolButton* leftSave, QToolButton* rightSave,
-                      QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode)
+                      QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode,
+                      QToolButton* leftLock, QToolButton* rightLock)
 {
     auto* paths = new QGridLayout;
     auto* leftLabel = new QLabel(i18n::tr("A"), owner);
@@ -312,17 +343,30 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
     }
     leftSave->setAccessibleName(i18n::tr("保存左侧文本"));
     rightSave->setAccessibleName(i18n::tr("保存右侧文本"));
-    paths->addWidget(leftLabel, 0, 0); paths->addWidget(leftEdit, 0, 1); paths->addWidget(leftBtn, 0, 2); paths->addWidget(leftSave, 0, 3);
-    paths->addWidget(rightLabel, 0, 4); paths->addWidget(rightEdit, 0, 5); paths->addWidget(rightBtn, 0, 6); paths->addWidget(rightSave, 0, 7);
+    int col = 0;
+    paths->addWidget(leftLabel, 0, col++);
+    const int leftEditCol = col;
+    paths->addWidget(leftEdit, 0, col++);
+    if (leftLock) paths->addWidget(leftLock, 0, col++);
+    paths->addWidget(leftBtn, 0, col++);
+    paths->addWidget(leftSave, 0, col++);
+    paths->addWidget(rightLabel, 0, col++);
+    const int rightEditCol = col;
+    paths->addWidget(rightEdit, 0, col++);
+    if (rightLock) paths->addWidget(rightLock, 0, col++);
+    paths->addWidget(rightBtn, 0, col++);
+    paths->addWidget(rightSave, 0, col++);
     QWidget::setTabOrder(leftEdit, leftBtn);
     QWidget::setTabOrder(leftBtn, rightEdit);
     QWidget::setTabOrder(rightEdit, rightBtn);
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(4);
-    paths->setColumnStretch(1, 1);
-    paths->setColumnStretch(5, 1);
+    paths->setColumnStretch(leftEditCol, 1);
+    paths->setColumnStretch(rightEditCol, 1);
     auto* pathContent = new QWidget(owner);
     pathContent->setObjectName(QStringLiteral("textPathContent"));
+    pathContent->setProperty("bfcLeftEditCol", leftEditCol);
+    pathContent->setProperty("bfcRightEditCol", rightEditCol);
     pathContent->setLayout(paths);
     if (leftBadgeOut) *leftBadgeOut = leftLabel;
     if (rightBadgeOut) *rightBadgeOut = rightLabel;
@@ -635,6 +679,16 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     controls->addButton(b.structuredTree, ResponsiveCommandBar::WideOnly);
     if (b.minimap) {
         controls->addButton(b.minimap, ResponsiveCommandBar::WideOnly);
+    }
+    if (b.bookmarks) {
+        b.bookmarks->setObjectName(QStringLiteral("textBookmarksPopoverButton"));
+        b.bookmarks->setText(i18n::tr("书签"));
+        b.bookmarks->setIcon(apptheme::icon(apptheme::IconId::Bookmark));
+        b.bookmarks->setIconSize(QSize(14, 14));
+        b.bookmarks->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b.bookmarks->setProperty("compactAction", true);
+        b.bookmarks->setToolTip(i18n::tr("查看并快速跳转全部文本书签 (Alt+F2)"));
+        controls->addButton(b.bookmarks, ResponsiveCommandBar::WideOnly);
     }
     auto* infoBtn = new QToolButton(owner);
     infoBtn->setObjectName(QStringLiteral("textFileInfoToggle"));

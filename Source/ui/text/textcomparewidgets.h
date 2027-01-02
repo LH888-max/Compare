@@ -45,6 +45,7 @@ struct ToolbarButtons {
     QToolButton* advanced = nullptr;
     QToolButton* structuredTree = nullptr;
     QToolButton* minimap = nullptr;
+    QToolButton* bookmarks = nullptr;
     QToolButton* copy = nullptr;
     QToolButton* prevDiff = nullptr;
     QToolButton* nextDiff = nullptr;
@@ -61,6 +62,9 @@ void configurePathCombos(QComboBox* leftEdit, QComboBox* rightEdit,
                          QPushButton* leftBtn, QPushButton* rightBtn,
                          const QString& leftPath, const QString& rightPath);
 void configureOptionControls(const OptionControls& opts);
+void applyOptionsToControls(const OptionControls& opts,
+                            QToolButton* minorBtn,
+                            const textcompare::TextCompareOptions& options);
 void configureToolbarButtons(const ToolbarButtons& btns, bool embeddedMode);
 void configureOverviewWidget(DiffOverviewWidget* overview, bool embeddedMode);
 void configureResultTable(QTableView* table);
@@ -68,7 +72,8 @@ void configureTextEditors(TextPreviewEdit* left, TextPreviewEdit* right, const Q
 QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
                       QPushButton* leftBtn, QPushButton* rightBtn,
                       QToolButton* leftSave, QToolButton* rightSave,
-                      QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode);
+                      QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode,
+                      QToolButton* leftLock = nullptr, QToolButton* rightLock = nullptr);
 QWidget* buildAdvancedPanel(QWidget* owner, QWidget* advancedWidget, const OptionControls& opts,
                             QPushButton** exportNormalizedOut, QPushButton** rulePresetsOut,
                             SessionRulesDialog** rulesDialogOut = nullptr);

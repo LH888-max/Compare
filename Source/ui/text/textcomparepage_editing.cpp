@@ -2,6 +2,7 @@
 #include "externalconverterdialog.h"
 #include "structuredtreepanel.h"
 #include "textaligncontroller.h"
+#include "textbookmarkpopover.h"
 #include "textcomparetaskrunner.h"
 #include "textcomparewidgets.h"
 #include "texteditcontroller.h"
@@ -101,6 +102,7 @@ bool TextComparePage::loadInlineDocumentsWithUi()
     alignController_->syncIncrementalBaseline(alignController_->realText(false), alignController_->realText(true), comparedOptions_, fullRes);
     leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false);
     edit_->setApplyingInlineDocument(false);
+    applyReadOnlyLockStates();
     differencesFound_ = fullRes.progress.differencesFound; maxDifferencesReached_ = fullRes.maxDifferencesReached;
     comparisonAvailable_ = true; previewDocumentsLoaded_ = true; currentDifference_ = -1;
     model_->setRows(fullRes.differences); differenceBlockA_ = aligned.diffBlocksA; differenceBlockB_ = aligned.diffBlocksB;
@@ -339,6 +341,7 @@ bool TextComparePage::saveInlineTo(bool rightSide, const QString& path)
 }
 void TextComparePage::saveInlineSideWithUi(bool rightSide)
 {
+    if (rejectIfSideReadOnly(rightSide, i18n::tr("保存覆盖"))) return;
     if (virtualView_ && virtualView_->isActive()) {
         virtualView_->saveSideAsync(rightSide);
         setInlineDirty();
@@ -394,7 +397,8 @@ void TextComparePage::setInlineDirty()
     const bool lc = edit_->leftSnapshot().path.isEmpty() && !alignController_->realText(false).isEmpty();
     const bool rc = edit_->rightSnapshot().path.isEmpty() && !alignController_->realText(true).isEmpty();
     const bool was = property("textInlineUnsaved").toBool(), dirty = edit_->hasInlineChanges();
-    leftSaveButton_->setEnabled(!isComparisonRunning() && (lm || lc)); rightSaveButton_->setEnabled(!isComparisonRunning() && (rm || rc));
+    leftSaveButton_->setEnabled(!isComparisonRunning() && !isSideReadOnly(false) && (lm || lc));
+    rightSaveButton_->setEnabled(!isComparisonRunning() && !isSideReadOnly(true) && (rm || rc));
     setProperty("textInlineUnsaved", dirty); if (was != dirty) emit inlineDirtyChanged(dirty);
     const bool realLeftDirty = !edit_->leftSnapshot().path.isEmpty() && lm;
     const bool realRightDirty = !edit_->rightSnapshot().path.isEmpty() && rm;
@@ -484,11 +488,12 @@ void TextComparePage::attachAutoLiveEdit(bool equal)
     const auto al = alignController_->applyCompareResultFromTexts(edit_->leftSnapshot().text, edit_->rightSnapshot().text, res, allowPh, true, true);
     differenceBlockA_ = al.diffBlocksA; differenceBlockB_ = al.diffBlocksB;
     alignController_->syncIncrementalBaseline(alignController_->realText(false), alignController_->realText(true), comparedOptions_, res);
-    leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false); edit_->setApplyingInlineDocument(false); setInlineDirty();
+    leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false); edit_->setApplyingInlineDocument(false); applyReadOnlyLockStates(); setInlineDirty();
 }
 void TextComparePage::applyCurrentSectionCopy(bool l2r)
 {
     if (isComparisonRunning() || edit_->inlineRecomparePending() || currentDifference_ < 0 || currentDifference_ >= differences_.size()) return;
+    if (rejectIfSideReadOnly(l2r, i18n::tr("复制写入"))) return;
     if (virtualView_ && virtualView_->isActive()) {
         QString st;
         virtualView_->adoptDifferenceSection(currentDifference_, l2r, &st);
@@ -501,6 +506,7 @@ void TextComparePage::applyCurrentSectionCopy(bool l2r)
 void TextComparePage::applyHunkInline(int row, bool l2r)
 {
     if (isComparisonRunning() || edit_->inlineRecomparePending() || maxDifferencesReached_ || !previewDocumentsLoaded_ || row < 0 || row >= differences_.size()) return;
+    if (rejectIfSideReadOnly(l2r, i18n::tr("复制写入"))) return;
     if (!edit_->inlineEditing()) { openEditor(); if (!edit_->inlineEditing() || differences_.isEmpty()) return; row = qBound(0, row, differences_.size() - 1); }
     currentDifference_ = row; const auto sec = currentDifferenceSection();
     if (sec.first >= 0 && sec.second > 0 && alignController_->adoptHunk(sec.first, sec.first + sec.second - 1, differences_, differenceBlockA_, differenceBlockB_, l2r)) {
@@ -510,7 +516,7 @@ void TextComparePage::applyHunkInline(int row, bool l2r)
 }
 void TextComparePage::copySelectedLinesInline(bool l2r)
 {
-    if (isComparisonRunning() || !previewDocumentsLoaded_) return;
+    if (isComparisonRunning() || !previewDocumentsLoaded_ || rejectIfSideReadOnly(l2r, i18n::tr("复制写入"))) return;
     TextPreviewEdit* src = l2r ? leftPreview_ : rightPreview_; const QTextCursor s = src->textCursor(); const int a = s.anchor(), p = s.position();
     if (!edit_->inlineEditing()) { openEditor(); if (!edit_->inlineEditing()) return; QTextCursor r(src->document()); const int mp = (std::max)(0, src->document()->characterCount() - 1); r.setPosition(qBound(0, a, mp)); r.setPosition(qBound(0, p, mp), QTextCursor::KeepAnchor); src->setTextCursor(r); }
     const int n = alignController_->copySelectedLines(l2r);
@@ -518,12 +524,12 @@ void TextComparePage::copySelectedLinesInline(bool l2r)
 }
 void TextComparePage::copyCurrentInlineSegment(bool l2r)
 {
-    if (!edit_->inlineEditing() || !previewDocumentsLoaded_ || isComparisonRunning() || currentDifference_ < 0 || currentDifference_ >= differences_.size()) return;
+    if (!edit_->inlineEditing() || !previewDocumentsLoaded_ || isComparisonRunning() || currentDifference_ < 0 || currentDifference_ >= differences_.size() || rejectIfSideReadOnly(l2r, i18n::tr("写入"))) return;
     QString st; if (edit_->copyCurrentInlineSegment(differences_.at(currentDifference_), differenceBlockA_.value(currentDifference_, -1), differenceBlockB_.value(currentDifference_, -1), visual_->currentInlineIndex(), comparedOptions_, l2r, &st)) statusLabel_->setText(st);
 }
 void TextComparePage::editCurrentDetailLine(bool rightSide)
 {
-    if (!edit_->inlineEditing() || !previewDocumentsLoaded_ || isComparisonRunning() || currentDifference_ < 0 || currentDifference_ >= differences_.size()) return;
+    if (!edit_->inlineEditing() || !previewDocumentsLoaded_ || isComparisonRunning() || currentDifference_ < 0 || currentDifference_ >= differences_.size() || rejectIfSideReadOnly(rightSide, i18n::tr("编辑"))) return;
     QString st; if (edit_->editDetailLineDialog(this, differences_.at(currentDifference_), differenceBlockA_.value(currentDifference_, -1), differenceBlockB_.value(currentDifference_, -1), rightSide, &st)) statusLabel_->setText(st);
 }
 void TextComparePage::stepInlineDifference(int delta)
@@ -566,8 +572,56 @@ void TextComparePage::syncBookmarks()
     if (acts_.toggleLineBookmark) acts_.toggleLineBookmark->setEnabled(canT);
     for (QAction* a : std::as_const(acts_.toggleBookmarks)) a->setEnabled(canT);
     for (int i = 0; i < acts_.goToBookmarks.size(); ++i) acts_.goToBookmarks.at(i)->setEnabled(idle && edit_->bookmarkMap().contains(i));
-    const bool any = idle && !edit_->bookmarkMap().isEmpty();
+    const int bmCount = edit_->bookmarkMap().size();
+    const bool any = idle && bmCount > 0;
     acts_.clearBookmarks->setEnabled(any); if (acts_.nextBookmark) acts_.nextBookmark->setEnabled(any); if (acts_.prevBookmark) acts_.prevBookmark->setEnabled(any);
+    if (bookmarksButton_) {
+        bookmarksButton_->setText(bmCount > 0 ? i18n::tr("书签 (%1)").arg(bmCount) : i18n::tr("书签"));
+        bookmarksButton_->setEnabled(idle && previewDocumentsLoaded_);
+    }
+}
+
+void TextComparePage::setSideReadOnly(bool rightSide, bool readOnly)
+{
+    QToolButton* btn = rightSide ? rightReadOnlyButton_ : leftReadOnlyButton_;
+    if (btn && btn->isChecked() != readOnly) btn->setChecked(readOnly);
+    else applyReadOnlyLockStates();
+}
+bool TextComparePage::isSideReadOnly(bool rightSide) const
+{
+    QToolButton* btn = rightSide ? rightReadOnlyButton_ : leftReadOnlyButton_;
+    return btn && btn->isChecked();
+}
+bool TextComparePage::rejectIfSideReadOnly(bool rightSide, const QString& action)
+{
+    if (!isSideReadOnly(rightSide)) return false;
+    statusLabel_->setText(i18n::tr("%1已设为只读锁定，无法%2。请先解除只读锁。").arg(rightSide ? i18n::tr("右侧文本") : i18n::tr("左侧文本"), action));
+    return true;
+}
+void TextComparePage::applyReadOnlyLockStates()
+{
+    const bool inlineOn = edit_ && edit_->inlineEditing();
+    if (leftPreview_) leftPreview_->setReadOnly(!inlineOn || isSideReadOnly(false));
+    if (rightPreview_) rightPreview_->setReadOnly(!inlineOn || isSideReadOnly(true));
+    updateCopyActions();
+    setInlineDirty();
+}
+void TextComparePage::showBookmarkListPopover()
+{
+    if (isComparisonRunning()) return;
+    TextBookmarkPopover::showForPage(
+        this, bookmarksButton_, edit_->bookmarkMap(), leftPreview_, rightPreview_,
+        edit_->currentBookmarkLine(previewDocumentsLoaded_) != 0,
+        [this](int num) { goToBookmark(num); },
+        [this]() { toggleQuickBookmarkAtLine(0); showBookmarkListPopover(); },
+        [this](int num) {
+            QVector<QPair<int, quint64>> kept;
+            for (auto it = edit_->bookmarkMap().cbegin(); it != edit_->bookmarkMap().cend(); ++it)
+                if (it.key() != num) kept.append({it.key(), it.value()});
+            setTextBookmarks(kept);
+            showBookmarkListPopover();
+        },
+        [this]() { clearTextBookmarks(true); });
 }
 void TextComparePage::setManualAlignments(const QVector<TextManualAlignment>& aligns) { edit_->setManualAlignments(aligns); if (previewDocumentsLoaded_) { buildAlignPreview(); applyDifferenceHighlights(currentDifference_, false); } syncAlign(); emit sessionStateChanged(); }
 void TextComparePage::syncAlign()
@@ -723,22 +777,7 @@ bool TextComparePage::restoreSessionState(const texttask::TextSessionState& stat
     if (state.options.maxDifferences == 0 || state.options.maxDifferences > 1000000) { if (error) *error = i18n::tr("文本会话的最大差异数超出有效范围。"); return false; }
     if (state.bookmarks.size() > 10) { if (error) *error = i18n::tr("文本会话书签数量超出上限。"); return false; }
     setInputPath(false, state.leftPath); setInputPath(true, state.rightPath);
-    opts_.ignoreWhitespace->setChecked(state.options.ignoreWhitespace); opts_.ignoreLeadWs->setChecked(state.options.ignoreLeadWs);
-    opts_.ignoreInnerWs->setChecked(state.options.ignoreInnerWs); opts_.ignoreTrailWs->setChecked(state.options.ignoreTrailWs);
-    opts_.ignoreCase->setChecked(state.options.ignoreCase); opts_.compareEol->setChecked(state.options.compareEol);
-    opts_.ignoreComments->setChecked(state.options.ignoreComments);
-    opts_.ignoreStrings->setChecked(state.options.ignoreStrings);
-    opts_.ignoreNumbers->setChecked(state.options.ignoreNumbers);
-    opts_.ignoreIdentifiers->setChecked(state.options.ignoreIdentifiers);
-    opts_.ignorePreprocessor->setChecked(state.options.ignorePreprocessor);
-    opts_.orphansImportant->setChecked(state.options.orphansImportant); minorDifferencesButton_->setChecked(state.options.hideMinor);
-    opts_.ignoreRegex->setText(state.options.ignorePatterns.join(QStringLiteral("; ")));
-    opts_.replacementRules->setText(state.options.replacementRules.join(QStringLiteral("; ")));
-    opts_.detectMoved->setChecked(state.options.detectMovedBlocks);
-    if (const int idx = opts_.structuredFormat->findData(static_cast<int>(state.options.structuredFormat)); idx >= 0) opts_.structuredFormat->setCurrentIndex(idx);
-    if (const int idx = opts_.alignMode->findData(static_cast<int>(state.options.alignMode)); idx >= 0) opts_.alignMode->setCurrentIndex(idx);
-    opts_.closeness->setChecked(state.options.useCloseness);
-    opts_.neverAlign->setChecked(state.options.neverAlignDiffs);
+    textcomparewidgets::applyOptionsToControls(opts_, minorDifferencesButton_, state.options);
     comparedOptions_ = state.options;
     edit_->setEncodingOverride(false, state.options.leftEncodingOverride); edit_->setEncodingOverride(true, state.options.rightEncodingOverride);
     refreshEncodingLabels(); setTextBookmarks(state.bookmarks);

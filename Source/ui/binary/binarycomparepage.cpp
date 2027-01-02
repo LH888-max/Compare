@@ -105,6 +105,18 @@ void BinaryComparePage::wireControls()
 {
     connect(ui_.leftFileButton, &QPushButton::clicked, this, &BinaryComparePage::browseLeftFile);
     connect(ui_.rightFileButton, &QPushButton::clicked, this, &BinaryComparePage::browseRightFile);
+    if (ui_.leftReadOnlyButton) {
+        connect(ui_.leftReadOnlyButton, &QToolButton::toggled, this, [this](bool locked) {
+            setRunning(busy());
+            ui_.statusLabel->setText(locked ? i18n::tr("左侧文件已设为只读锁定。") : i18n::tr("已解除左侧文件只读锁定。"));
+        });
+    }
+    if (ui_.rightReadOnlyButton) {
+        connect(ui_.rightReadOnlyButton, &QToolButton::toggled, this, [this](bool locked) {
+            setRunning(busy());
+            ui_.statusLabel->setText(locked ? i18n::tr("右侧文件已设为只读锁定。") : i18n::tr("已解除右侧文件只读锁定。"));
+        });
+    }
     const auto discardLoadedBookmarks = [this](const QString&) {
         if (runner_->restoreBookmarks()) {
             runner_->clearBookmarks();
@@ -225,9 +237,20 @@ void BinaryComparePage::wireRunner()
                          quint64 scanned, const QString& error, bool repeat, bool backwards) {
         if (!canceled && ok) ui_.progressBar->setValue(ui_.progressBar->maximum());
         if (!canceled && ok && found) {
+            bothSideSearchFallbackActive_ = false;
             const quint64 logicalOffset = offset - runner_->searchBaseOffset();
             showOffset(logicalOffset, runner_->searchTargetLeft(), !runner_->searchTargetLeft(),
                        offset, static_cast<quint64>(runner_->searchPattern().size()));
+        } else if (!canceled && ok && !found
+                   && ui_.searchBar->targetMode() == HexSearchBar::TargetMode::Both
+                   && !bothSideSearchFallbackActive_) {
+            const bool otherSideLeft = !runner_->searchTargetLeft();
+            bothSideSearchFallbackActive_ = true;
+            setRunning(false);
+            beginSearch(false, backwards, otherSideLeft);
+            return;
+        } else {
+            bothSideSearchFallbackActive_ = false;
         }
         QString statusMsg;
         BinaryPatchAndExportController::formatSearchOutcome(

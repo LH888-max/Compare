@@ -136,6 +136,7 @@ add_library(bfc_table_adapters STATIC
     table/xlsx_stream_reader.h
     table/xlsx_table_adapter.cpp
     table/xlsx_table_adapter.h
+    table/xlsx_table_batch_edit.cpp
 )
 target_compile_options(bfc_table_adapters PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
 target_compile_definitions(bfc_table_adapters PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
@@ -323,6 +324,8 @@ target_link_libraries(bfc_algorithms INTERFACE
 add_library(bfc_execution STATIC
     core/asynctaskhost.cpp
     core/asynctaskhost.h
+    core/filewatchservice.cpp
+    core/filewatchservice.h
     text/texttask.cpp
     text/texttask.h
 )

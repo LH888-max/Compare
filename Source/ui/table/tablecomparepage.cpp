@@ -56,7 +56,8 @@ TableComparePage::TableComparePage(const QString& leftPath,
       model_(new TableResultModel(&lastResult_.differences, &lastResult_.equalRows, this)),
       taskHost_(new comparetask::AsyncTaskHost(this)),
       sheets_(new TableSheetCoordinator(this)),
-      editor_(new TableEditAndExportController(this))
+      editor_(new TableEditAndExportController(this)),
+      dirtyBuffer_(std::make_shared<TableDirtyBuffer>())
 {
     qRegisterMetaType<tablecompare::TableCompareResult>("tablecompare::TableCompareResult");
     qRegisterMetaType<tablecompare::TableProgress>("tablecompare::TableProgress");
@@ -66,6 +67,7 @@ TableComparePage::TableComparePage(const QString& leftPath,
     setAttribute(Qt::WA_DeleteOnClose);
 
     tableui::buildTableUi(this, leftPath, rightPath, model_, menus, &ui_);
+    if (ui_.gridView) ui_.gridView->setDirtyBuffer(dirtyBuffer_);
     wireSignals();
     workflowux::configureExport(ui_.exportButton, i18n::tr("当前表格差异及完整比较结果"));
     workflowux::installStandardShortcuts(this, ui_.startButton, ui_.cancelButton);
@@ -212,7 +214,7 @@ void TableComparePage::wireSignals()
         ui_.delimiterCombo->setFocus();
     });
     connect(ui_.swapButton, &QToolButton::clicked, this, [this]() {
-        if (busy()) return;
+        if (busy() || !guardUnsavedChangesBeforeAction()) return;
         clearCellEditHistory();
         const QString left = ui_.leftEdit->text();
         ui_.leftEdit->setText(ui_.rightEdit->text());
@@ -299,11 +301,17 @@ void TableComparePage::wireSignals()
     connect(ui_.gridView, &TableGridView::toggleUnimportantColumnRequested, this, [this](int col, bool u) { setDataColumnUnimportant(col, u, true); });
     connect(ui_.gridView, &TableGridView::headerMenuRequested, this, &TableComparePage::showColumnsMenu);
     connect(ui_.gridView, &TableGridView::columnLayoutChanged, this, &TableComparePage::notifyInputsChanged);
+    connect(ui_.gridView, &TableGridView::saveEditsRequested, this, &TableComparePage::savePendingEdits);
     connect(ui_.detailTree, &QTreeWidget::customContextMenuRequested, this, &TableComparePage::showDetailContextMenu);
     connect(ui_.detailTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int col) {
         if (!item || busy()) return;
         if (col == 1) editDetailCell(item, false);
         else if (col == 2) editDetailCell(item, true);
+    });
+    auto* saveSc = new QShortcut(QKeySequence::Save, this);
+    saveSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(saveSc, &QShortcut::activated, this, [this]() {
+        savePendingEdits();
     });
     auto* undoSc = new QShortcut(QKeySequence::Undo, this);
     undoSc->setContext(Qt::WidgetWithChildrenShortcut);
@@ -334,7 +342,8 @@ TableEditAndExportController::WriteContext TableComparePage::writeContext() cons
 
 bool TableComparePage::openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart)
 {
-    if (busy()) return false;
+    if (busy() || !guardUnsavedChangesBeforeAction()) return false;
+    clearCellEditHistory();
     setInputPath(false, leftPath);
     setInputPath(true, rightPath);
     refreshXlsxSheets();
@@ -355,11 +364,19 @@ bool TableComparePage::handleDropPaths(const QStringList& paths, QWidget* target
 void TableComparePage::bindHostSignals(QObject* receiver,
                                          const std::function<void()>& onInputsChanged,
                                          const std::function<void()>& onBusyChanged,
-                                         const std::function<void()>&)
+                                         const std::function<void()>& onDirtyChanged)
 {
     if (!receiver) return;
     if (onInputsChanged) connect(this, &TableComparePage::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
     if (onBusyChanged) connect(this, &TableComparePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+    if (onDirtyChanged) connect(this, &TableComparePage::unsavedChangesChanged, receiver, [onDirtyChanged]() { onDirtyChanged(); });
+}
+
+void TableComparePage::bindDocumentSavedSignal(QObject* receiver,
+                                               const std::function<void()>& onSaved)
+{
+    if (!receiver || !onSaved) return;
+    connect(this, &TableComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
 }
 
 void TableComparePage::setViewMode(bool gridMode)
@@ -425,7 +442,8 @@ std::optional<bool> TableComparePage::dropSide(const QPoint& globalPos) const
 
 void TableComparePage::dropFiles(const QStringList& paths, std::optional<bool> side)
 {
-    if (rejectBusyDrop()) return;
+    if (rejectBusyDrop() || !guardUnsavedChangesBeforeAction()) return;
+    clearCellEditHistory();
     if (paths.isEmpty() || paths.size() > 2 || !std::all_of(paths.cbegin(), paths.cend(), [](const QString& p) { return QFileInfo(p).isFile(); })) {
         setDropStatus(i18n::tr("请拖入一个或两个本地表格文件。"));
         return;
@@ -438,18 +456,20 @@ void TableComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
 
 void TableComparePage::browseLeft()
 {
+    if (!guardUnsavedChangesBeforeAction()) return;
     const QString path = workflowux::browseOpenFile(
         this, i18n::tr("选择左侧表格"), ui_.leftEdit->text(), ui_.rightEdit->text(),
         QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
-    if (!path.isEmpty()) { ui_.leftEdit->setText(path); refreshXlsxSheets(); if (!ui_.rightEdit->text().trimmed().isEmpty()) startCompare(); }
+    if (!path.isEmpty()) { clearCellEditHistory(); ui_.leftEdit->setText(path); refreshXlsxSheets(); if (!ui_.rightEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 void TableComparePage::browseRight()
 {
+    if (!guardUnsavedChangesBeforeAction()) return;
     const QString path = workflowux::browseOpenFile(
         this, i18n::tr("选择右侧表格"), ui_.rightEdit->text(), ui_.leftEdit->text(),
         QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
-    if (!path.isEmpty()) { ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
+    if (!path.isEmpty()) { clearCellEditHistory(); ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 QJsonObject TableComparePage::sessionState() const
@@ -676,7 +696,8 @@ void TableComparePage::updateCellDetail()
     TableEditAndExportController::updateCellDetail(
         ui_.detailPane, ui_.detailTitleLabel, ui_.detailTree, ui_.contentSplitter,
         ui_.detailButton && ui_.detailButton->isChecked(), gridMode_, ui_.gridView, model_,
-        activeDifferenceAtCurrentRow(), lastResult_.arena.get(), lastOptions_.unimportantColumns);
+        activeDifferenceAtCurrentRow(), lastResult_.arena.get(), lastOptions_.unimportantColumns,
+        dirtyBuffer_.get(), (gridMode_ && ui_.gridView) ? ui_.gridView->currentRow() : -1);
 }
 
 void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, int dataColumn)

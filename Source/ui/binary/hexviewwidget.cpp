@@ -78,6 +78,7 @@ HexViewWidget::~HexViewWidget()
 {
     disconnect(undoStack_, 0, this, 0);
     undoStack_->clear();
+    releaseFileHandle();
     if (otherDevice_) {
         otherDevice_->close();
     }

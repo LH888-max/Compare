@@ -42,6 +42,8 @@ struct Controls {
     QCheckBox* showAsciiCheck = nullptr;
     QPushButton* leftFileButton = nullptr;
     QPushButton* rightFileButton = nullptr;
+    QToolButton* leftReadOnlyButton = nullptr;
+    QToolButton* rightReadOnlyButton = nullptr;
     QPushButton* startButton = nullptr;
     QPushButton* cancelButton = nullptr;
     QToolButton* parameterToggle = nullptr;

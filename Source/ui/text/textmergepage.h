@@ -35,6 +35,7 @@ class SessionRulesDialog;
 class StructuredMergePanel;
 class MergeCodeEdit;
 class MergeConflictTableModel;
+class TextDetailBar;
 class TextFindBar;
 class TextMergeStateController;
 class TextMergeVisualController;
@@ -117,6 +118,9 @@ public:
     bool setStructuredTreeMode(bool enabled);
     bool isStructuredTreeMode() const;
     StructuredMergePanel* structuredMergePanel() const { return structuredMergePanel_; }
+    Q_INVOKABLE void setSlotReadOnly(int slot, bool readOnly);
+    Q_INVOKABLE bool isSlotReadOnly(int slot) const;
+    TextDetailBar* detailBar() const { return detailBar_; }
 
 signals:
     void dirtyChanged(bool dirty);
@@ -167,6 +171,8 @@ private:
     void notifyDirty();
     void notifyInputsChanged();
     void syncAnchorActions();
+    void updateMergeDetailBar();
+    void applyReadOnlyLockStates();
     void syncStructuredTreeMergedText(const QString& mergedText, int remainingConflicts);
     void updateStructuredTreeAvailability();
 
@@ -181,6 +187,9 @@ private:
     QPushButton* baseButton_ = nullptr;
     QPushButton* leftButton_ = nullptr;
     QPushButton* rightButton_ = nullptr;
+    QToolButton* leftReadOnlyButton_ = nullptr;
+    QToolButton* rightReadOnlyButton_ = nullptr;
+    QToolButton* outputReadOnlyButton_ = nullptr;
     QWidget* basePathField_ = nullptr;
     QWidget* leftPathField_ = nullptr;
     QWidget* rightPathField_ = nullptr;
@@ -240,6 +249,7 @@ private:
     StructuredMergePanel* structuredMergePanel_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
     TextMinimapWidget* outputMinimap_ = nullptr;
+    TextDetailBar* detailBar_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     QTimer* outputEditSyncTimer_ = nullptr;

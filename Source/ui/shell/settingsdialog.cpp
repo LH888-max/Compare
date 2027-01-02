@@ -445,6 +445,15 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         i18n::tr("单实例标签复用"),
         i18n::tr("从资源管理器右键或外部命令再次打开时，优先在现有主窗口新建标签"),
         singleInstanceCheck_, startupCard));
+    startupCardLayout->addWidget(makeDivider(startupCard));
+    autoReloadCheck_ = new ToggleSwitch(startupCard);
+    autoReloadCheck_->setObjectName(QStringLiteral("settingsAutoReloadExternal"));
+    autoReloadCheck_->setChecked(settingsstore::readAutoReloadExternalChanges());
+    autoReloadCheck_->setToolTip(i18n::tr("开启后，监听的文件或文件夹在外部变化且当前无未保存编辑时自动静默刷新；存在未保存编辑时始终通过顶部横幅提醒。"));
+    startupCardLayout->addWidget(makeSettingRow(
+        i18n::tr("外部修改时自动静默重新加载"),
+        i18n::tr("实时监听打开的文件与文件夹：无未保存修改时自动刷新，有未保存修改时横幅提醒"),
+        autoReloadCheck_, startupCard));
     QLabel* routeHint = new QLabel(
         i18n::tr("从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。"),
         startupCard);
