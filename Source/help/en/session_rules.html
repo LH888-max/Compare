@@ -9,6 +9,8 @@
 <a href="#rules_binary">Binary Compare Rules</a> &middot;
 <a href="#rules_image">Image Compare Rules</a> &middot;
 <a href="#rules_archive">Archive Compare Rules</a> &middot;
+<a href="#rules_executable">Executable Compare Rules</a> &middot;
+<a href="#rules_media">Media Tag Compare Rules</a> &middot;
 <a href="#rules_registry">Registry Compare Rules</a>
 </p>
 
@@ -16,7 +18,7 @@
 
 <a name="apply_scope"></a>
 <h2>Apply Scope &amp; Shared Footer</h2>
-<p>All 9 Session Rules dialogs share a consistent footer so one-off adjustments never accidentally alter your everyday defaults:</p>
+<p>All 11 Session Rules dialogs share a consistent footer so one-off adjustments never accidentally alter your everyday defaults:</p>
 <table>
 <tr><th width="26%">Control</th><th>Description</th></tr>
 <tr><td><b>Reset to Default</b></td><td>Restores every option across all tabs of the current dialog back to factory defaults (changes are not committed until you click OK).</td></tr>
@@ -126,7 +128,7 @@
 <ul>
 <li><b>Ignore Whitespace:</b> Ignores leading, trailing, or redundant whitespace inside cells.</li>
 <li><b>Ignore Case:</b> Performs case-insensitive comparisons for text cells.</li>
-<li><b>Numeric Tolerance:</b> Sets a global floating-point tolerance (such as <code>0.001</code>) to absorb minor rounding differences across exports.</li>
+<li><b>Numeric Tolerance (Absolute &amp; Relative Float):</b> Configure global or per-column <b>absolute tolerance</b> (<code>|A - B| &le; tol</code>) and <b>relative floating-point tolerance</b> (<code>|A - B| &le; relTol &times; max(|A|, |B|)</code>, such as <code>0.000001</code> for <code>1e-6</code>) to absorb minor rounding differences across exports.</li>
 <li><b>DateTime Tolerance (seconds):</b> Sets an allowable timestamp delta in seconds for date/time cells.</li>
 </ul>
 <h3>Tab 3: Sorting &amp; Workbooks</h3>
@@ -180,8 +182,25 @@
 <li><b>Compare Entry Timestamps:</b> When enabled, compares member modification timestamps in addition to entry paths, sizes, and content digests; turn off when comparing identical builds archived at different times.</li>
 </ul>
 
+<a name="rules_executable"></a>
+<h2>9. Executable Compare Rules</h2>
+<p>Controls display filtering in <a href="topic://special_viewers#executable">Executable Compare</a> (Windows PE: EXE / DLL / SYS / OCX). Contains 1 tab:</p>
+<h3>Tab 1: Comparison Rules</h3>
+<ul>
+<li><b>Version &amp; Symbol Display Rules (Differences Only):</b> Restricts the comparison grid to rows with differing PE headers, version resources, or import/export symbols, hiding identical metadata entries.</li>
+</ul>
+
+<a name="rules_media"></a>
+<h2>10. Media Tag Compare Rules</h2>
+<p>Controls tag filtering and cover artwork display in <a href="topic://special_viewers#media">Audio Media Compare</a> (MP3, FLAC, WAV, MP4, MKV, etc.). Contains 1 tab:</p>
+<h3>Tab 1: Comparison Rules</h3>
+<ul>
+<li><b>Differences Only:</b> Hides identical metadata tags and stream properties so only changed entries remain visible.</li>
+<li><b>Show Album Cover Comparison Panel:</b> Controls whether the side-by-side embedded cover art panel is shown by default.</li>
+</ul>
+
 <a name="rules_registry"></a>
-<h2>9. Registry Compare Rules</h2>
+<h2>11. Registry Compare Rules</h2>
 <p>Controls value matching in <a href="topic://special_viewers">Registry Compare</a> (<code>.reg</code> exports and read-only local Windows registry snapshots). Contains 1 tab:</p>
 <h3>Tab 1: Comparison Options</h3>
 <ul>

@@ -62,8 +62,8 @@
 - [x] **安装/升级/卸载静默 E2E + `.pdb` 符号随版归档**：在打包验证链增加 Inno Setup 静默安装 → 覆盖升级 → 干净卸载核验；发版自动按版本号归档 `.pdb` 符号包并完善 `crashdump` 崩溃恢复引导（预留 Authenticode 代码签名钩子）。
 
 ### Batch 5 · 唯一 1 次横切收口（商业英文润色 + 双语 + 帮助 + 地图同步）
-- [ ] 对全仓 `5,495` 条英文文案做商业级母语润色（修正机翻/直译与术语不统一），一次性通过 `python Source/tools/sync_i18n.py --check`。
-- [ ] 一次性同步更新 4 卷离线帮助文档、[CODE_MAP.md](Source/docs/CODE_MAP.md) 与 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)。
+- [x] 对全仓 `5,495` 条英文文案做商业级母语润色（修正机翻/直译与术语不统一），一次性通过 `python Source/tools/sync_i18n.py --check`。
+- [x] 一次性同步更新 4 卷离线帮助文档、[CODE_MAP.md](Source/docs/CODE_MAP.md) 与 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)。
 
 ### Batch 6 · 唯一 1 次双路独立对抗复审 + 唯一 1 次 `v9.2.0` L2 清洁发版
 - [ ] 代码质量 + 双主题 × 100%/150% DPI 实窗（含独立弹窗实图）双路独立对抗复审双 **GO（0 P0 / 0 P1）**。

@@ -197,8 +197,8 @@ QVector<Topic> topics()
 
         // Volume 3: Rules, Settings & Status Legend (3)
         {13, QStringLiteral("session_rules"), QStringLiteral("vol_rules_settings"),
-         i18n::tr("全部 9 类会话规则弹窗详解"),
-         i18n::tr("逐项说明 9 个工作流规则弹窗的每个选项卡、开关含义与“同时设为以后默认”机制。"),
+         i18n::tr("全部 11 类会话规则弹窗详解"),
+         i18n::tr("逐项说明全部 11 个工作流规则弹窗的每个选项卡、开关含义与“同时设为以后默认”机制。"),
          {i18n::tr("会话规则"), i18n::tr("默认模板"), i18n::tr("重要度"), i18n::tr("容差"), QStringLiteral("SessionRulesDialog")},
          apptheme::IconId::Rules},
         {14, QStringLiteral("global_settings"), QStringLiteral("vol_rules_settings"),

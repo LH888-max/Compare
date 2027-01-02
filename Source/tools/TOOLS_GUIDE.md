@@ -22,11 +22,16 @@
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
 | `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `Install`（支持 `-Compact` 低 Token 摘要与自动落盘 `_build/logs/`） | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build -Compact` |
 | `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数与 `docs/references` 排除 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
-| `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt` | 由 `package_release.ps1 -Phase Stage` 自动调用 |
+| `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt`（支持 `-AppIdOverride` / `-E2ESandbox` 沙盒构建） | 由 `package_release.ps1 -Phase Stage` 或 `test_installer_e2e.ps1` 自动调用 |
 | `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP，支持 `-Compact`） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit -Compact` |
+| `archive_symbols.ps1` | 按版本号与构建号归档发布 `.pdb` 符号包（`Compare.pdb`/`CompareCli.pdb`/`CompareShellExt.pdb`）并生成 `SYMBOLS_SHA256.txt` 与 `SYMBOL_MANIFEST.json` | `pwsh -NoProfile -File Source/tools/archive_symbols.ps1 -RequireSymbols` |
+| `sign_artifacts.ps1` | 预留 Authenticode 代码签名与 `signtool verify /pa` 校验钩子（支持证书指纹/PFX/自定义签名命令；未配置证书时显式跳过） | `pwsh -NoProfile -File Source/tools/sign_artifacts.ps1 -Files <exe_or_dll>` |
+| `test_installer_e2e.ps1` | 以隔离沙盒 AppId 执行 Inno Setup 静默全新安装 → 覆盖升级 → `Compare.com --version` 核验 → 干净卸载 E2E（严防污染正式安装目录） | `pwsh -NoProfile -File Source/tools/test_installer_e2e.ps1 -RuntimeDir _install\v3-msvc2022-release` |
+| `sync_package_manifests.ps1` | 同步并校验 Scoop (`compare.json`) 与 Winget (`LiHao.Compare.*.yaml`) 清单的版本号、下载链接、发布日期与 SHA-256 | `pwsh -NoProfile -File Source/tools/sync_package_manifests.ps1 -CheckOnly` |
+| `sync_i18n.py` | 扫描 `Source/{src,ui,compare_app}` 全部 `i18n::tr*` 文案、同步/裁剪 `compare_en_US.ts`，并在 `--check` 中严检 0 未包裹中文、0 缺失/废弃条目、0 CJK 泄漏与占位符一致 | `python Source/tools/sync_i18n.py --check`（同步：`--sync --apply-dict <json> --prune`） |
 | `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
 | `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
-| `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 20 类性能/低开销/交互/打印热路径反模式，支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁（极简防耗 Token 输出） | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
+| `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 23 类性能/低开销/交互/打印/防旁路热路径反模式（含 `WORKFLOWUX_DEAD_API`、`UI_BYPASS_SHELL_HEADER_OR_PROGRESS`、`TEST_HARDCODED_QWAIT`），支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁 | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
 | `run_perf_budgets.ps1` | 增量编译并串行运行 `test_perf_budgets` 与 `test_ux_contracts` 帧耗时/低内存/交互预算门禁 | `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` |
 | `download_sample_helper.py` | 纯标准库多线程原地偏移断点续传与流式解压辅助器（供 `fetch_real_samples.ps1` 调用） | `python Source/tools/download_sample_helper.py --help` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
@@ -48,7 +53,7 @@
 
 ### 2.2 CTest `LABELS` 分层（配合 `dev.ps1 -Labels` 使用）
 - **层级标签**：`t1_core`、`t2_ui`、`t3_shell`
-- **模块标签**：`core_domain`、`core_io`、`core_algorithms`、`core_execution`、`core_infrastructure`、`core_application`、`ui_kit`、`ui_binary`、`ui_text`、`ui_folder`、`ui_table`、`ui_image`、`ui_viewers`、`shell`
+- **模块标签**：`core_domain`、`core_io`、`core_algorithms`（细分为 `core_algo_archive`、`core_algo_table`、`core_table_adapters`、`core_algo_core`、`core_algo_media`、`core_algo_platform`）、`core_execution`、`core_infrastructure`、`core_application`、`core_shellext`、`ui_kit`、`ui_binary`、`ui_text`、`ui_folder`、`ui_table`、`ui_image`、`ui_archive`、`ui_executable`、`ui_media`、`ui_registry`、`shell`
 
 ---
 
@@ -80,8 +85,8 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 ### 5.1 标准步骤（每阶段在独立 `pwsh` 进程执行防 PATH 溢出）
 0. **前置独立对抗审查（强制准入闸门）**：在改版本号和清洁构建前，先独立对照本版本迭代目标与全部改动（`prevTag..HEAD`）做对抗审查，确认所有目标真实实现闭环、无敷衍降级且 **0 P0 / 0 P1**；发现未达标或 P0/P1 缺陷须先修复补测并重跑 Full 门禁，全部达标后方可进入步骤 1。
 1. 同步 5 处版本号：`bump_version.ps1 -Version vX.Y.Z -Build YYYYMMDD_HHMMSS`，并更新 `Source/release/vX.Y.Z/`、`CHANGELOG.md`、`ITERATION_PLAN.md`、`README.md`、`Source/README.md`。
-2. 跑全量账单、门禁与回滚必红：`check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` + `gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
-3. 通过 `clean_workspace.ps1` 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → Install`）→ `audit_install.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`）。
+2. 跑全量账单、双语与热路径机审、门禁及回滚必红：`python Source/tools/sync_i18n.py --check` + `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` + `gate.ps1 -Mode Full -OffscreenTests` + `gate.ps1 -Mode RevertCheck ...`。
+3. 通过 `clean_workspace.ps1` 清理 `_build` / `_install` 后执行：`build_release.ps1`（`Toolchain → Configure → Build → Test → Install`）→ `audit_install.ps1` → `archive_symbols.ps1 -RequireSymbols` → `test_installer_e2e.ps1` → `package_release.ps1`（`Stage → Publish → FormalAudit`，可选接入 `sign_artifacts.ps1`）→ `sync_package_manifests.ps1`。
 4. 更新 `Final_Releases/LATEST.txt`，使用 `verify_runtime.ps1` 跑干净 `PATH` `Cli` + `Gui (100%/150%)`，并跑 `test_real_samples.ps1 -Full -CleanPath`、`test_real_samples.ps1 -Large` 与 `test_dpi_real_samples.ps1 -Full`。
 5. 通过 `clean_workspace.ps1` 删除 `_build` / `_install` / `_staging_*` 临时目录，合并分支回 `main`，打 Tag `vX.Y.Z`，推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。
 

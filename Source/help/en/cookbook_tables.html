@@ -47,9 +47,9 @@
 </tr>
 <tr>
 <td><b>Sensor &amp; Scientific Float Exports</b></td>
-<td>Numeric Tolerance</td>
-<td><code>0.0001</code> or <code>1e-5</code></td>
-<td>Enable a global numeric tolerance to suppress last-bit IEEE-754 floating-point jitter across measurement columns.</td>
+<td>Relative Float Tolerance</td>
+<td><code>1e-6</code> (<code>0.000001</code>)</td>
+<td>Enable relative floating-point tolerance (<code>|A - B| &le; relTol &times; max(|A|, |B|)</code>) so both very small and very large values retain consistent significant-digit matching without flagging <code>1.0000001</code> vs. <code>1.0000002</code>.</td>
 </tr>
 <tr>
 <td><b>Cross-System Write Clock Skew</b></td>
