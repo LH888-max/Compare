@@ -147,7 +147,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     connect(pinRightAction_, &QAction::triggered, this, [this]() { pinCurrentLine(true); });
     connect(undoAlignAction_, &QAction::triggered, this, &TextMergePage::undoAnchor);
     connect(clearAlignAction_, &QAction::triggered, this, &TextMergePage::clearAnchors);
-    mergeSummaryLabel_->setProperty("paneMeta", true);
+    mergeSummaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     mergeSummaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     mergeSummaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     syncScrollCheck_->setChecked(true);
@@ -323,7 +323,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     const auto makeProvBadge = [this](const QString& objName) {
         auto* badge = new QLabel(i18n::tr("来源"), this);
         badge->setObjectName(objName);
-        badge->setProperty("statusPill", true);
+        badge->setProperty("role", QStringLiteral("keyCap"));
         badge->hide();
         return badge;
     };

@@ -88,6 +88,7 @@ void TableComparePage::applyPreferences()
 {
     workflowux::refreshPagePreferences(this);
     refreshSheetTabs();
+    updateCellDetail();
 }
 
 void TableComparePage::wireSignals()

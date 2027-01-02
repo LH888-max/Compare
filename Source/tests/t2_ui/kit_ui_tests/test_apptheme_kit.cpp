@@ -891,7 +891,7 @@ private slots:
         QVERIFY(extraClicked);
 
         QCOMPARE(i18n::tr("测试文案"), QString::fromUtf8("测试文案"));
-        QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("zh_CN"));
+        QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("auto"));
         QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("en-US")), QStringLiteral("en_US"));
         QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("auto")), QStringLiteral("auto"));
         const QString autoEff = i18n::resolveEffectiveLanguage(QStringLiteral("auto"));

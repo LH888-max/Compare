@@ -227,7 +227,8 @@ void SettingsDialog::checkShortcutConflicts()
     if (conflicts.isEmpty()) {
         shortcutConflictLabel_->setVisible(false);
     } else {
-        shortcutConflictLabel_->setText(i18n::tr("检测到快捷键冲突：%1（请调整后再保存）").arg(conflicts.join(QStringLiteral("、"))));
+        shortcutConflictLabel_->setText(i18n::tr("检测到快捷键冲突：%1（请调整后再保存）")
+            .arg(conflicts.join(i18n::isEnglish() ? QStringLiteral(", ") : QStringLiteral("、"))));
         shortcutConflictLabel_->setVisible(true);
     }
 }

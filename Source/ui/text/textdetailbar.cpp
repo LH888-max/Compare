@@ -396,7 +396,7 @@ TextDetailBar::TextDetailBar(QWidget* parent)
         badge->setObjectName(badgeObj);
         badge->setProperty("textDetailBadge", true);
         badge->setFont(mono);
-        badge->setFixedWidth(56);
+        badge->setMinimumWidth(56);
         badge->setFixedHeight(22);
         badge->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         auto* ed = new RowEdit(editObj, row);
@@ -409,7 +409,7 @@ TextDetailBar::TextDetailBar(QWidget* parent)
 
     movedBadge_ = new QLabel(this);
     movedBadge_->setObjectName(QStringLiteral("textDetailMovedBadge"));
-    movedBadge_->setProperty("statusPill", true);
+    movedBadge_->setProperty("role", QStringLiteral("keyCap"));
     movedBadge_->hide();
 
     QWidget* rowA = makeRow(QStringLiteral("textDetailLeftBadge"), QStringLiteral("A -"),

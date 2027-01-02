@@ -96,7 +96,7 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
         i18n::tr("从左侧列表选择最近会话继续，或直接拖入两个文件/文件夹发起比较。"),
         this);
     emptyTypeLabel_->setObjectName(QStringLiteral("homeSelectedSessionType"));
-    emptyTypeLabel_->setProperty("mutedHint", true);
+    emptyTypeLabel_->setProperty("role", QStringLiteral("mutedHint"));
     emptyTypeLabel_->setWordWrap(true);
     emptyTypeLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     infoCol->addWidget(emptyTypeLabel_);
@@ -108,11 +108,11 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
 
     leftPathLabel_ = new ElidedPathLabel(i18n::tr("左：—"), pathsContainer_);
     leftPathLabel_->setObjectName(QStringLiteral("homeSelectedLeftPath"));
-    leftPathLabel_->setProperty("mutedHint", true);
+    leftPathLabel_->setProperty("role", QStringLiteral("mutedHint"));
 
     rightPathLabel_ = new ElidedPathLabel(i18n::tr("右：—"), pathsContainer_);
     rightPathLabel_->setObjectName(QStringLiteral("homeSelectedRightPath"));
-    rightPathLabel_->setProperty("mutedHint", true);
+    rightPathLabel_->setProperty("role", QStringLiteral("mutedHint"));
 
     pathsCol->addWidget(leftPathLabel_);
     pathsCol->addWidget(rightPathLabel_);
@@ -251,6 +251,10 @@ void HomeSessionDetailCard::setSelection(const QString& group,
                                       ? i18n::tr("%1 · 继承 %2 项规则").arg(folder).arg(inhCount)
                                       : (inheritRules ? i18n::tr("分组：%1").arg(folder)
                                                       : i18n::tr("%1 · 独立规则").arg(folder)));
+        folderRuleBadge_->setToolTip(
+            inheritRules
+                ? i18n::tr("当前会话自动继承所属分组的过滤与比较规则；修改分组规则后，组内会话会同步生效。")
+                : i18n::tr("当前会话使用独立规则，不随所属分组规则变化而改动。"));
         folderRuleBadge_->setVisible(true);
     } else {
         folderRuleBadge_->setVisible(false);
@@ -283,6 +287,10 @@ void HomeSessionDetailCard::setSelection(const QString& group,
     lockBtn_->setEnabled(isSaved && available);
     inheritBtn_->setChecked(inheritRules);
     inheritBtn_->setText(inheritRules ? i18n::tr("继承规则") : i18n::tr("独立规则"));
+    inheritBtn_->setToolTip(
+        inheritRules
+            ? i18n::tr("已开启「继承规则」：沿用所属分组的过滤与比较规则，点击可改为仅本会话独立的规则")
+            : i18n::tr("当前为「独立规则」：不受所属分组规则影响，点击可恢复继承分组规则"));
     inheritBtn_->setEnabled(isSaved && available && !locked);
     deleteBtn_->setEnabled(isSaved && hasSelection_ && !locked);
 }

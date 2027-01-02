@@ -697,9 +697,13 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
             wf->previewWorkflowSingleSide(isRight, targetPath);
             finishChild();
             if (targetWf == QLatin1String(workflowid::kBinary)) {
-                wf->setDropStatus(i18n::tr("已从") + sourceName + i18n::tr("打开单侧二进制预览。"));
+                wf->setDropStatus(i18n::tr("已从 %1 打开单侧二进制预览。").arg(sourceName));
             } else {
-                cb_.showStatus(i18n::tr("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? i18n::tr("打开单侧文本内容预览。") : i18n::tr("打开单侧图像预览。")), 6000);
+                cb_.showStatus(
+                    targetWf == QLatin1String(workflowid::kText)
+                        ? i18n::tr("已从 %1 打开单侧文本内容预览。").arg(sourceName)
+                        : i18n::tr("已从 %1 打开单侧图像预览。").arg(sourceName),
+                    6000);
             }
             return true;
         }
@@ -710,7 +714,7 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
         if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
             if (wf->openWorkflowPair(leftPath, rightPath, true)) {
                 finishChild();
-                cb_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("按类型自动打开两个文件并开始比较。"), 6000);
+                cb_.showStatus(i18n::tr("已从 %1 按类型自动打开两个文件并开始比较。").arg(sourceName), 6000);
                 return true;
             }
         }
@@ -718,7 +722,7 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
     cb_.openSession(QStringLiteral("binary"));
     if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
         finishChild();
-        wf->setDropStatus(i18n::tr("已从") + sourceName + i18n::tr("载入两个文件，正在自动比较。"));
+        wf->setDropStatus(i18n::tr("已从 %1 载入两个文件，正在自动比较。").arg(sourceName));
         wf->openWorkflowPair(leftPath, rightPath, true);
         return true;
     }

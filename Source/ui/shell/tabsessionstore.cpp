@@ -299,7 +299,7 @@ bool TabSessionStore::currentAutoSession(QStackedWidget* stack,
             return false;
         }
         *workflowId = s.workflowId;
-        *title = i18n::tr("上次") + workflowTitle(s.workflowId);
+        *title = i18n::tr("上次 %1").arg(workflowTitle(s.workflowId));
         *state = st;
         return true;
     };
@@ -556,7 +556,7 @@ QVariantList TabSessionStore::savedEntries() const
         bincompare::WorkflowSession autoSession;
         autoSession.workflowId = record.workflowId;
         autoSession.title = record.title.isEmpty()
-            ? i18n::tr("上次") + workflowTitle(record.workflowId)
+            ? i18n::tr("上次 %1").arg(workflowTitle(record.workflowId))
             : record.title;
         autoSession.state = record.state;
         entries.append(workflowSessionEntry(autoSession, QString(), true, 0));

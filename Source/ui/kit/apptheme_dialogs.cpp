@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QEvent>
 #include <QInputDialog>
 #include <QLabel>
@@ -195,6 +196,9 @@ void styleAppleInputDialog(QInputDialog* inputDlg)
     }
     for (QSpinBox* sp : inputDlg->findChildren<QSpinBox*>()) {
         if (sp->minimumHeight() < 28) sp->setMinimumHeight(28);
+    }
+    for (QDoubleSpinBox* dsp : inputDlg->findChildren<QDoubleSpinBox*>()) {
+        if (dsp->minimumHeight() < 28) dsp->setMinimumHeight(28);
     }
     if (auto* box = inputDlg->findChild<QDialogButtonBox*>()) {
         for (QAbstractButton* b : box->buttons()) {

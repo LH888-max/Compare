@@ -140,7 +140,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     setAttribute(Qt::WA_DeleteOnClose);
 
     navList_->setObjectName(QStringLiteral("settingsNav"));
-    navList_->setFixedWidth(216);
+    navList_->setFixedWidth(224);
     navList_->setFrameShape(QFrame::NoFrame);
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
@@ -585,7 +585,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         enabled->setObjectName(QStringLiteral("formatEnabled_") + rule.id);
         enabled->setChecked(rule.enabled);
         enabled->setAccessibleDescription(
-            i18n::tr("启用或禁用") + rule.name + i18n::tr("的新建会话入口。"));
+            i18n::tr("启用或禁用「%1」的新建会话入口。").arg(rule.name));
         checkLayout->addWidget(enabled);
         formatTable->setCellWidget(row, 0, checkCell);
         formatChecks_.append(enabled);

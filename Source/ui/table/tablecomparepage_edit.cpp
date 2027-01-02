@@ -9,6 +9,7 @@
 #include <QClipboard>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
@@ -215,6 +216,24 @@ void TableComparePage::deleteGridRow(int visualRow, bool rightSide)
     if (!diff) return;
     const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
     if (targetRow == 0) return;
+
+    const QString sideName = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
+    QMessageBox confirmBox(this);
+    confirmBox.setObjectName(QStringLiteral("tableDeleteRowConfirmDialog"));
+    confirmBox.setIcon(QMessageBox::Warning);
+    confirmBox.setWindowTitle(i18n::tr("确认删除该行"));
+    confirmBox.setText(i18n::tr("确定要从%1表格中永久删除第 %2 行吗？").arg(sideName).arg(targetRow));
+    confirmBox.setInformativeText(
+        i18n::tr("此操作会直接写入磁盘文件并移除该行内容，删除后无法通过撤销找回，请确认后再继续。"));
+    QPushButton* deleteBtn = confirmBox.addButton(i18n::tr("确认删除"), QMessageBox::DestructiveRole);
+    QPushButton* cancelBtn = confirmBox.addButton(QMessageBox::Cancel);
+    confirmBox.setDefaultButton(cancelBtn);
+    confirmBox.setEscapeButton(cancelBtn);
+    confirmBox.exec();
+    if (confirmBox.clickedButton() != deleteBtn) {
+        return;
+    }
+
     QString immErr;
     const QPointer<TableComparePage> self(this);
     ui_.gridView->clearWriteError();

@@ -272,7 +272,7 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
 
     diffBadge_ = new QLabel(this);
     diffBadge_->setObjectName(QStringLiteral("hexInspectorDiffBadge"));
-    diffBadge_->setProperty("secondaryText", true);
+    diffBadge_->setProperty("role", QStringLiteral("mutedHint"));
 
     topRow->addWidget(title);
     topRow->addWidget(endianButton_);

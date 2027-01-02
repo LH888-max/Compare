@@ -298,7 +298,8 @@ TextComparePage::TextComparePage(const QString& leftPath,
     auto* scLay = new QVBoxLayout(sessionContent); scLay->setContentsMargins(0, 0, 0, 0); scLay->setSpacing(0);
     manualAlignBanner_ = new QFrame(sessionContent);
     manualAlignBanner_->setObjectName(QStringLiteral("textManualAlignBanner"));
-    manualAlignBanner_->setProperty("role", QStringLiteral("surfaceCard"));
+    manualAlignBanner_->setProperty("unifiedGroup", true);
+    manualAlignBanner_->setFrameShape(QFrame::NoFrame);
     manualAlignBanner_->setVisible(false);
     auto* mabLay = new QHBoxLayout(manualAlignBanner_);
     mabLay->setContentsMargins(12, 5, 12, 5);
@@ -373,7 +374,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
             if (opts_.compareEol) opts_.compareEol->setChecked(!opts_.compareEol->isChecked());
         });
     topArea->addExtension(metadataPanel); topArea->addExtension(sessionAdvancedRow);
-    structuredBadgeLabel_ = new QLabel(this); structuredBadgeLabel_->setObjectName(QStringLiteral("textStructuredBadge")); structuredBadgeLabel_->setProperty("statusPill", true); structuredBadgeLabel_->hide();
+    structuredBadgeLabel_ = new QLabel(this); structuredBadgeLabel_->setObjectName(QStringLiteral("textStructuredBadge")); structuredBadgeLabel_->setProperty("role", QStringLiteral("keyCap")); structuredBadgeLabel_->hide();
     sessionStatusBar->addIndicator(statusIconLabel_, true); sessionStatusBar->addIndicator(comparisonStateLabel_);
     sessionStatusBar->addIndicator(structuredBadgeLabel_); sessionStatusBar->addIndicator(editModeLabel_); sessionStatusBar->addIndicator(encodingLabel_);
     encodingButton_ = textsessioncodec::buildEncodingMenuButton(

@@ -360,6 +360,7 @@ void HomePageWidget::syncUiState()
     }
     if (detailCard_) {
         detailCard_->setSelection(selectedSessionGroup_, selectedSessionIndex_, entry, hasSel);
+        detailCard_->setVisible(hasSel || totalAutoCount_ > 0 || totalSavedCount_ > 0);
     }
 }
 

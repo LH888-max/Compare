@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "i18n.h"
+#include "toggleswitch.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -361,22 +362,22 @@ FolderFindInFilesPanel::FolderFindInFilesPanel(QWidget* parent)
     scopeCombo_ = new QComboBox(this);
     scopeCombo_->setObjectName(QStringLiteral("folderFindInFilesScopeCombo"));
     scopeCombo_->addItem(i18n::tr("仅差异文件"), static_cast<int>(DiffsOnly));
-    scopeCombo_->addItem(i18n::tr("仅孤立文件"), static_cast<int>(OrphansOnly));
-    scopeCombo_->addItem(i18n::tr("差异与孤立"), static_cast<int>(DiffsAndOrphans));
+    scopeCombo_->addItem(i18n::tr("仅单侧文件"), static_cast<int>(OrphansOnly));
+    scopeCombo_->addItem(i18n::tr("差异与单侧"), static_cast<int>(DiffsAndOrphans));
     scopeCombo_->addItem(i18n::tr("全部文件"), static_cast<int>(AllFiles));
     bar->addWidget(scopeCombo_);
 
-    regexCheck_ = new QCheckBox(i18n::tr("正则"), this);
+    regexCheck_ = new ToggleSwitch(i18n::tr("正则"), this);
     regexCheck_->setObjectName(QStringLiteral("folderFindInFilesRegexCheck"));
     bar->addWidget(regexCheck_);
 
-    caseCheck_ = new QCheckBox(i18n::tr("区分大小写"), this);
+    caseCheck_ = new ToggleSwitch(i18n::tr("区分大小写"), this);
     caseCheck_->setObjectName(QStringLiteral("folderFindInFilesCaseCheck"));
     bar->addWidget(caseCheck_);
 
     startBtn_ = new QPushButton(i18n::tr("搜索"), this);
     startBtn_->setObjectName(QStringLiteral("folderFindInFilesStartBtn"));
-    startBtn_->setProperty("accentAction", true);
+    startBtn_->setProperty("primaryAction", true);
     bar->addWidget(startBtn_);
 
     stopBtn_ = new QPushButton(i18n::tr("停止"), this);
@@ -408,7 +409,7 @@ FolderFindInFilesPanel::FolderFindInFilesPanel(QWidget* parent)
 
     statusLabel_ = new QLabel(i18n::tr("输入关键词后按回车，在当前文件夹比较结果中后台流式搜索。"), this);
     statusLabel_->setObjectName(QStringLiteral("folderFindInFilesStatusLabel"));
-    statusLabel_->setProperty("secondaryText", true);
+    statusLabel_->setProperty("role", QStringLiteral("mutedHint"));
     root->addWidget(statusLabel_);
 
     connect(startBtn_, &QPushButton::clicked, this, &FolderFindInFilesPanel::startSearch);
@@ -445,7 +446,7 @@ void FolderFindInFilesPanel::setEntries(const QVector<foldercompare::FolderEntry
     setSearchingUi(false);
     entries_ = entries;
     model_->clear();
-    statusLabel_->setText(i18n::tr("已同步 %1 个目录项，可按差异/孤立/全部范围搜索内容。").arg(entries_.size()));
+    statusLabel_->setText(i18n::tr("已同步 %1 个目录项，可按差异 / 仅单侧 / 全部范围搜索内容。").arg(entries_.size()));
 }
 
 void FolderFindInFilesPanel::focusQueryInput()

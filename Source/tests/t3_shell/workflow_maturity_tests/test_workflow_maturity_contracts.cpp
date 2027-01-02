@@ -6,12 +6,15 @@
 #include "crashdump.h"
 #include "emptystateoverlay.h"
 #include "iworkflowpage.h"
+#include "onboardingdialog.h"
+#include "persistentalertstack.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
 #include "sessionrecoverycontroller.h"
 #include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "shellstatus.h"
+#include "toastwidget.h"
 #include "workflowfactory.h"
 #include "workflowux.h"
 
@@ -23,6 +26,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QShortcut>
 #include <QSplitter>
 #include <QtTest>
@@ -350,6 +354,35 @@ void WorkflowMaturityContractsTests::crashDumpRecoveryGuidanceAndOnceOnlyPrompt(
     settingsstore::writeCleanExitFlag(true);
     ctrl.checkStartupAlertsAndRecovery();
     QCOMPARE(toastCount, 1);
+
+    // Verify PersistentAlertStack keeps distinct alerts non-overlapping and ToastWidget wraps long text
+    QWidget host;
+    host.resize(640, 480);
+    PersistentAlertStack stack(&host);
+    stack.showBanner(QStringLiteral("portable_readonly"), QStringLiteral("Portable directory is read-only."));
+    stack.showBanner(QStringLiteral("crash_recovery"), QStringLiteral("Previous session can be restored."));
+    QCOMPARE(stack.bannerCount(), 2);
+    QVERIFY(stack.hasBanner(QStringLiteral("portable_readonly")));
+    QVERIFY(stack.hasBanner(QStringLiteral("crash_recovery")));
+    stack.dismissBanner(QStringLiteral("portable_readonly"));
+    QCOMPARE(stack.bannerCount(), 1);
+    QVERIFY(stack.hasBanner(QStringLiteral("crash_recovery")));
+
+    ToastWidget toast(&host);
+    auto* toastLbl = toast.findChild<QLabel*>(QStringLiteral("compareToastMessage"));
+    QVERIFY(toastLbl != nullptr && toastLbl->wordWrap());
+
+    // Verify OnboardingDialog exposes single-screen controls and skip persists completion
+    settingsstore::writeOnboardingCompleted(false);
+    OnboardingDialog onboarding(&host);
+    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingThemeGroup")) != nullptr);
+    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingLanguageCombo")) != nullptr);
+    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingExplorerToggle")) != nullptr);
+    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingGitToggle")) != nullptr);
+    auto* skipBtn = onboarding.findChild<QPushButton*>(QStringLiteral("onboardingSkipButton"));
+    QVERIFY(skipBtn != nullptr);
+    skipBtn->click();
+    QVERIFY(settingsstore::readOnboardingCompleted());
 }
 
 int main(int argc, char** argv)

@@ -2,6 +2,7 @@
 
 #include "i18n.h"
 #include "sessionrulesdialog.h"
+#include "toggleswitch.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -137,7 +138,7 @@ SessionFolderRulesDialog::SessionFolderRulesDialog(const QString& folderPath, QW
         auto* lay = new QHBoxLayout(row);
         lay->setContentsMargins(0, 0, 0, 0);
         lay->setSpacing(8);
-        checkOut = new QCheckBox(checkText, row);
+        checkOut = new ToggleSwitch(checkText, row);
         editOut = new QLineEdit(row);
         editOut->setPlaceholderText(placeholder);
         editOut->setEnabled(false);
@@ -200,7 +201,7 @@ SessionFolderRulesDialog::SessionFolderRulesDialog(const QString& folderPath, QW
     auto* tolLay = new QHBoxLayout(tolRow);
     tolLay->setContentsMargins(0, 0, 0, 0);
     tolLay->setSpacing(8);
-    numericToleranceCheck_ = new QCheckBox(i18n::tr("表格数值绝对容差"), tolRow);
+    numericToleranceCheck_ = new ToggleSwitch(i18n::tr("表格数值绝对容差"), tolRow);
     numericToleranceCheck_->setObjectName(QStringLiteral("folderRuleNumericToleranceCheck"));
     numericToleranceSpin_ = new QDoubleSpinBox(tolRow);
     numericToleranceSpin_->setObjectName(QStringLiteral("folderRuleNumericToleranceSpin"));

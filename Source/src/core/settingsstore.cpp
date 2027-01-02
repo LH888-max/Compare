@@ -489,6 +489,16 @@ void writeLanguage(const QString& language)
                      i18n::normalizeLanguageCode(language), true);
 }
 
+bool readOnboardingCompleted()
+{
+    return readCachedValue(QStringLiteral("app/onboardingCompleted"), false).toBool();
+}
+
+void writeOnboardingCompleted(bool completed)
+{
+    writeCachedValue(QStringLiteral("app/onboardingCompleted"), completed, true);
+}
+
 BinaryHexPreferences readBinaryHexPreferences()
 {
     BinaryHexPreferences prefs;

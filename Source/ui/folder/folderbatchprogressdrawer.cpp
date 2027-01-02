@@ -1,5 +1,6 @@
 #include "folderbatchprogressdrawer.h"
 
+#include "apptheme.h"
 #include "formatutils.h"
 #include "i18n.h"
 #include "smoothscroll.h"
@@ -25,8 +26,8 @@ FolderBatchProgressDrawer::FolderBatchProgressDrawer(QWidget* parent)
     : QFrame(parent)
 {
     setObjectName(QStringLiteral("folderBatchProgressDrawer"));
-    setProperty("role", QStringLiteral("surfaceCard"));
-    setFrameShape(QFrame::StyledPanel);
+    setProperty("unifiedGroup", true);
+    setFrameShape(QFrame::NoFrame);
     setVisible(false);
 
     auto* root = new QVBoxLayout(this);
@@ -63,7 +64,9 @@ FolderBatchProgressDrawer::FolderBatchProgressDrawer(QWidget* parent)
 
     closeBtn_ = new QToolButton(this);
     closeBtn_->setObjectName(QStringLiteral("batchDrawerCloseButton"));
-    closeBtn_->setText(QStringLiteral("×"));
+    closeBtn_->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeBtn_->setIconSize(QSize(12, 12));
+    closeBtn_->setFixedSize(22, 22);
     closeBtn_->setToolTip(i18n::tr("收起批量操作进度抽屉"));
     closeBtn_->setAutoRaise(true);
     connect(closeBtn_, &QToolButton::clicked, this, [this]() {

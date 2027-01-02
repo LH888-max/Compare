@@ -1,8 +1,11 @@
 #include "splitsessionview.h"
 
 #include "apptheme.h"
+#include "iworkflowpage.h"
 #include "i18n.h"
 
+#include <QAbstractItemView>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -127,6 +130,16 @@ void SplitSessionView::setSecondarySession(const QString& sessionId,
     secondaryTitleLabel_->setToolTip(title);
     page->setParent(secondaryBody_);
     secondaryBodyLayout_->addWidget(page);
+    if (page->property("bfcPrefsDirty").toBool()) {
+        page->setProperty("bfcPrefsDirty", false);
+        if (auto* wf = dynamic_cast<IWorkflowPage*>(page)) {
+            wf->applyPreferences();
+        }
+        for (QWidget* w : page->findChildren<QWidget*>()) {
+            if (w->property("bfcThemeAware").toBool()) w->update();
+            else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) if (iv->viewport()) iv->viewport()->update();
+        }
+    }
     page->show();
     secondaryHost_->show();
     const int total = qMax(720, width());
@@ -158,6 +171,14 @@ QWidget* SplitSessionView::clearSecondary(QStackedWidget* returnTarget)
         secondaryHost_->hide();
     }
     return detached;
+}
+
+void SplitSessionView::changeEvent(QEvent* event)
+{
+    QSplitter::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
+        applyTheme();
+    }
 }
 
 void SplitSessionView::applyTheme()

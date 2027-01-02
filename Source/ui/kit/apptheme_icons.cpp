@@ -313,6 +313,10 @@ QString svgBodyForName(const QString& name)
             "<circle cx='10.75' cy='10.75' r='5.85'/>"
             "<path d='M15.1 15.1L19.5 19.5'/>");
     }
+    if (name == QLatin1String("star")) {
+        return QStringLiteral(
+            "<path d='M12 3.6l2.45 4.96 5.47.8-3.96 3.86.93 5.45L12 16.1l-4.89 2.57.93-5.45-3.96-3.86 5.47-.8L12 3.6z'/>");
+    }
     return QStringLiteral("<circle cx='12' cy='12' r='6.5'/>");
 }
 
@@ -517,6 +521,7 @@ QString iconName(IconId id)
     case IconId::FlipHorizontal: return QStringLiteral("fliph");
     case IconId::FlipVertical: return QStringLiteral("flipv");
     case IconId::Keyboard: return QStringLiteral("keyboard");
+    case IconId::Star: return QStringLiteral("star");
     }
     return QStringLiteral("file");
 }

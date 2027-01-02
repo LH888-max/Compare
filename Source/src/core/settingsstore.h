@@ -55,6 +55,9 @@ void writeSingleInstance(bool enabled);
 QString readLanguage();
 void writeLanguage(const QString& language);
 
+bool readOnboardingCompleted();
+void writeOnboardingCompleted(bool completed);
+
 struct BinaryHexPreferences {
     int fontSize = 0;
     int bytesPerLine = 16;

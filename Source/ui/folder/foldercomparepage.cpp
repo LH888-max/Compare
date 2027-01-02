@@ -138,7 +138,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->findInFilesButton = new QPushButton(i18n::tr("搜索内容"), this);
     ui_->findInFilesButton->setObjectName(QStringLiteral("folderFindInFilesButton"));
     ui_->findInFilesButton->setCheckable(true);
-    ui_->findInFilesButton->setToolTip(i18n::tr("在当前差异/孤立/全部文件中后台搜索文本内容 (Ctrl+Shift+F)"));
+    ui_->findInFilesButton->setToolTip(i18n::tr("在当前差异 / 仅单侧 / 全部文件中后台搜索文本内容 (Ctrl+Shift+F)"));
     ui_->filtersButton = new QPushButton(i18n::tr("过滤"), this);
     ui_->expandButton = new QPushButton(i18n::tr("展开"), this);
     ui_->collapseButton = new QPushButton(i18n::tr("折叠"), this);

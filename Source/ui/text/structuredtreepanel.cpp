@@ -61,7 +61,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
 
     formatBadge_ = new QLabel(i18n::tr("结构化"), toolbar);
     formatBadge_->setObjectName(QStringLiteral("structuredTreeFormatBadge"));
-    formatBadge_->setProperty("statusPill", true);
+    formatBadge_->setProperty("role", QStringLiteral("keyCap"));
     tb->addWidget(formatBadge_);
 
     yamlDocCombo_ = new QComboBox(toolbar);

@@ -93,7 +93,6 @@ void applyThemeAndFont(Controls* c, int hexFontSizeOverride)
     const QColor diffSwatch = apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
     const QColor diffMarker = dark ? diffSwatch.lighter(155) : diffSwatch.darker(145);
     const QColor currentMarker = tk.accent;
-    c->diffOverview->setDifferenceColors(diffMarker, currentMarker);
     c->diffOverview->update();
 
     if (c->legendEqualLabel) {

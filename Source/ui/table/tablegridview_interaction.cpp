@@ -443,7 +443,8 @@ void TableGridView::updateOffscreenDiffColumns()
         prevDiffColButton_->setText(leftCols.size() == 1
             ? i18n::tr("← 差异列 %1").arg(names.first().left(12))
             : i18n::tr("← %1 个差异列").arg(leftCols.size()));
-        prevDiffColButton_->setToolTip(i18n::tr("左侧视口外差异列：") + names.join(QStringLiteral("、")));
+        prevDiffColButton_->setToolTip(i18n::tr("左侧视口外差异列：")
+            + names.join(i18n::isEnglish() ? QStringLiteral(", ") : QStringLiteral("、")));
         prevDiffColButton_->setEnabled(!dataset_->busy);
         prevDiffColButton_->setVisible(true);
     }
@@ -455,7 +456,8 @@ void TableGridView::updateOffscreenDiffColumns()
         nextDiffColButton_->setText(rightCols.size() == 1
             ? i18n::tr("差异列 %1 →").arg(names.first().left(12))
             : i18n::tr("%1 个差异列 →").arg(rightCols.size()));
-        nextDiffColButton_->setToolTip(i18n::tr("右侧视口外差异列：") + names.join(QStringLiteral("、")));
+        nextDiffColButton_->setToolTip(i18n::tr("右侧视口外差异列：")
+            + names.join(i18n::isEnglish() ? QStringLiteral(", ") : QStringLiteral("、")));
         nextDiffColButton_->setEnabled(!dataset_->busy);
         nextDiffColButton_->setVisible(true);
     }

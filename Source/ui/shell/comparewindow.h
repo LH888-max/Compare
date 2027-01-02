@@ -18,6 +18,7 @@ class DropOverlay;
 class ExternalChangeBanner;
 class FolderChildNavigator;
 class IWorkflowPage;
+class PersistentAlertStack;
 class SessionRecoveryController;
 class QCloseEvent;
 class QDragEnterEvent;
@@ -211,6 +212,7 @@ private:
     int lastAppliedDark_ = -1;
     quint64 lastAppliedStyleVersion_ = 0;
     DropOverlay* dropOverlay_ = nullptr;
+    PersistentAlertStack* persistentAlerts_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;

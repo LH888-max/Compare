@@ -465,7 +465,7 @@ void WindowTests::helpContent()
     QVERIFY(diagnosticText.contains(QString::fromUtf8("Compare 诊断报告")));
     QVERIFY(diagnosticText.contains(QString::fromUtf8("逻辑处理器")));
     QVERIFY(diagnosticText.contains(QString::fromUtf8("不会自动上传")));
-    QVERIFY(diagnosticText.contains(QString::fromUtf8("崩溃转储目录")));
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("崩溃诊断目录")));
     QVERIFY(!diagnosticText.contains(QString::fromUtf8("冷缓存/热缓存")));
     QTemporaryDir diagnosticDirectory;
     QVERIFY(diagnosticDirectory.isValid());

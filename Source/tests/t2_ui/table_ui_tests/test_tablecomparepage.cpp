@@ -23,6 +23,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QImage>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
@@ -1217,12 +1218,41 @@ int main(int argc, char* argv[])
             }
             failures += !require(rightOnlyRow >= 0, "Should still locate RightOnly (id=4) after inserting id=2");
             if (rightOnlyRow >= 0) {
+                // First verify Cancel is the default action and preserves the row untouched
+                QTimer::singleShot(30, [&]() {
+                    if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                        if (QAbstractButton* defBtn = box->defaultButton()) {
+                            defBtn->click();
+                        } else {
+                            box->reject();
+                        }
+                    }
+                });
+                v9Page.deleteGridRow(rightOnlyRow, true);
+                waitIdle(v9Page);
+                {
+                    QFile rfKeep(visR);
+                    failures += !require(rfKeep.open(QIODevice::ReadOnly)
+                                             && QString::fromUtf8(rfKeep.readAll()).contains(QStringLiteral("4,40.00")),
+                                         "deleteGridRow default Cancel button must preserve the row untouched");
+                }
+                // Then confirm deletion via the DestructiveRole button
+                QTimer::singleShot(30, [&]() {
+                    if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                        for (QAbstractButton* b : box->buttons()) {
+                            if (box->buttonRole(b) == QMessageBox::DestructiveRole) {
+                                b->click();
+                                break;
+                            }
+                        }
+                    }
+                });
                 v9Page.deleteGridRow(rightOnlyRow, true);
                 waitIdle(v9Page);
                 QFile rf(visR);
                 failures += !require(rf.open(QIODevice::ReadOnly)
                                          && !QString::fromUtf8(rf.readAll()).contains(QStringLiteral("4,40.00")),
-                                     "deleteGridRow on RightOnly row must delete extra row from right CSV");
+                                     "deleteGridRow on RightOnly row must delete extra row from right CSV after confirmation");
             }
         }
 

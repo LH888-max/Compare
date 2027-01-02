@@ -62,38 +62,6 @@ Previously committed %1 item(s); view refreshed.</translation>
 ... (Quick preview shows only the first %1 lines / 128 KiB. Click &quot;Open Full&quot; to view all.)</translation>
     </message>
     <message>
-        <location filename="../src/cli/commandline.cpp" line="525"/>
-        <source>
-图形界面与终端协同开关（配合 Compare.com）：
-  Compare &lt;左路径&gt; &lt;右路径&gt;                 直接打开图形对比界面并立即释放终端。
-  Compare --wait &lt;左路径&gt; &lt;右路径&gt;          打开独立窗口并阻塞等待窗口关闭后返回退出码。
-  Compare --merge &lt;左&gt; &lt;右&gt; &lt;基准&gt; &lt;输出&gt;   打开三方合并窗口并阻塞等待（适合 git mergetool）。
-
-批处理高速管道协议（--cli-batch-stdin）：
-  输入（stdin，UTF-8 JSONL，单行 &lt;= 1 MiB，空行忽略）：
-    1) 数组格式：[&quot;--text-compare&quot;, &quot;left.txt&quot;, &quot;right.txt&quot;]
-    2) 对象格式：{&quot;id&quot;: &quot;job-1&quot;, &quot;args&quot;: [&quot;--auto-compare&quot;, &quot;a&quot;, &quot;b&quot;]}
-  输出（stdout，逐行紧凑 JSON）：
-    {&quot;exitCode&quot;: 0|1|2, &quot;stdout&quot;: &quot;...&quot;, &quot;stderr&quot;: &quot;...&quot;[, &quot;id&quot;: ...]}
-  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误，3=用户取消；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。
-</source>
-        <translation>
-GUI &amp; CLI Interop Switches (with Compare.com):
-  Compare &lt;left&gt; &lt;right&gt;                  Open GUI compare and release terminal immediately.
-  Compare --wait &lt;left&gt; &lt;right&gt;           Open standalone window and wait for exit code.
-  Compare --merge &lt;left&gt; &lt;right&gt; &lt;base&gt; &lt;output&gt;
-                                          Open 3-way merge window and wait (for git mergetool).
-
-Batch High-Speed Pipe Protocol (--cli-batch-stdin):
-  Input (stdin, UTF-8 JSONL, &lt;= 1 MiB/line, blank lines ignored):
-    1) Array format:  [&quot;--text-compare&quot;, &quot;left.txt&quot;, &quot;right.txt&quot;]
-    2) Object format: {&quot;id&quot;: &quot;job-1&quot;, &quot;args&quot;: [&quot;--auto-compare&quot;, &quot;a&quot;, &quot;b&quot;]}
-  Output (stdout, compact JSON per line):
-    {&quot;exitCode&quot;: 0|1|2, &quot;stdout&quot;: &quot;...&quot;, &quot;stderr&quot;: &quot;...&quot;[, &quot;id&quot;: ...]}
-  Contract: 0=Same/OK, 1=Diffs or merge conflicts, 2=Args/runtime error, 3=Canceled; nesting --cli-batch-stdin is forbidden; returns 0 on stdin EOF.
-</translation>
-    </message>
-    <message>
         <location filename="../ui/folder/folderactionexecutor.cpp" line="225"/>
         <source>
 已存在的目标文件会被替换。是否继续？</source>
@@ -147,8 +115,8 @@ Channel: %1</translation>
         <translation>  ... %1 more items omitted</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="402"/>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="457"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="368"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="423"/>
         <source>  ↔  </source>
         <translation>  ↔  </translation>
     </message>
@@ -175,7 +143,7 @@ Channel: %1</translation>
         <translation> (Left Only)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="688"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="687"/>
         <source> - 文本比较</source>
         <translation> - Text Compare</translation>
     </message>
@@ -208,7 +176,7 @@ Channel: %1</translation>
         <translation> JSON </translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="204"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="203"/>
         <source> MB/s</source>
         <translation> MB/s</translation>
     </message>
@@ -250,7 +218,7 @@ Channel: %1</translation>
         <translation> px</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="212"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="211"/>
         <source> s</source>
         <translation> s</translation>
     </message>
@@ -305,7 +273,7 @@ Channel: %1</translation>
         <translation> · Moved #%1↔L%2</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="284"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="287"/>
         <source> · 已跳过 %1 项</source>
         <translation> · %1 skipped</translation>
     </message>
@@ -325,12 +293,12 @@ Channel: %1</translation>
         <translation> · Moved &amp; Modified #%1↔L%2</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="870"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="883"/>
         <source> · 继承 %1 项规则</source>
         <translation> · Inherits %1 rules</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="207"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="208"/>
         <source> — 来自 </source>
         <translation> — from </translation>
     </message>
@@ -344,11 +312,6 @@ Channel: %1</translation>
         <location filename="../ui/text/textdetailbar.cpp" line="302"/>
         <source> …(+%1B)</source>
         <translation> …(+%1B)</translation>
-    </message>
-    <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="288"/>
-        <source> …（另有 %1 字节）</source>
-        <translation> ... (%1 more bytes)</translation>
     </message>
     <message>
         <location filename="../ui/text/textsessioncodec.cpp" line="241"/>
@@ -418,22 +381,22 @@ Channel: %1</translation>
         <translation> bytes/line</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="221"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="220"/>
         <source> 将在完成时标记</source>
         <translation> will be marked on completion</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="629"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="630"/>
         <source> 已自动跳过 %1 个二进制或超大文件。</source>
         <translation> Automatically skipped %1 binary or oversized file(s).</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="632"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="633"/>
         <source> 已达到 %1 条安全显示上限，请缩小范围或精确关键词。</source>
         <translation> Reached the %1-match display limit; narrow the scope or refine your query.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="504"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="503"/>
         <source> 当前已在设置中禁用，可在工具 → 设置 → 格式与归档中重新启用。</source>
         <translation> is currently disabled in Settings. Re-enable it in Tools → Settings → Formats &amp; Archives.</translation>
     </message>
@@ -470,7 +433,7 @@ Channel: %1</translation>
         <translation> lines · A </translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="744"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="745"/>
         <source> 预览已接受，可立即同步。</source>
         <translation> Preview accepted, ready to sync.</translation>
     </message>
@@ -615,7 +578,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1  (%2 changed)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="288"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="289"/>
         <source>%1  (%2 处匹配)</source>
         <translation>%1  (%2 match(es))</translation>
     </message>
@@ -630,7 +593,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 %2 (%3) / %4 (%5) · %6</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="277"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="275"/>
         <source>%1 (%2,%3,%4,%5)</source>
         <translation>%1 (%2,%3,%4,%5)</translation>
     </message>
@@ -651,8 +614,8 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 / %2 · %3Line %4</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="218"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="335"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="221"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="338"/>
         <source>%1 / %2 项 · %3 / %4</source>
         <translation>%1 / %2 items · %3 / %4</translation>
     </message>
@@ -740,7 +703,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 cannot be empty.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="457"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="458"/>
         <source>%1 个差异列 →</source>
         <translation>%1 diff columns →</translation>
     </message>
@@ -750,7 +713,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 diff sections</translation>
     </message>
     <message>
-        <location filename="../ui/kit/externalchangebanner.cpp" line="159"/>
+        <location filename="../ui/kit/externalchangebanner.cpp" line="172"/>
         <source>%1 个文件已在外部被修改：%2</source>
         <translation>%1 file(s) modified externally: %2</translation>
     </message>
@@ -776,7 +739,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1-bit · %2%3</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="441"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="444"/>
         <source>%1 分 %2 秒</source>
         <translation>%1m %2s</translation>
     </message>
@@ -798,7 +761,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 bytes/line (Auto)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="443"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="446"/>
         <source>%1 小时 %2 分</source>
         <translation>%1h %2m</translation>
     </message>
@@ -813,7 +776,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 must be a non-negative decimal or 0x hexadecimal integer.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="438"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="441"/>
         <source>%1 秒</source>
         <translation>%1s</translation>
     </message>
@@ -831,8 +794,8 @@ Left CRC: %2 | Right CRC: %3</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="632"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="828"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="823"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="825"/>
         <source>%1%</source>
         <translation>%1%</translation>
     </message>
@@ -853,15 +816,15 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1.%2.%3.%4</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="741"/>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="753"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="708"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="720"/>
         <location filename="../ui/text/textvisualhighlighter_status.cpp" line="58"/>
         <source>%1:%2</source>
         <translation>%1:%2</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="414"/>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="415"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="395"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="396"/>
         <source>%1:1</source>
         <translation>%1:1</translation>
     </message>
@@ -912,7 +875,12 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1 (no matching record on this side)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="238"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="340"/>
+        <source>%1（默认）</source>
+        <translation>%1 (Default)</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="241"/>
         <location filename="../ui/table/tablegridmodel.cpp" line="453"/>
         <source>%1：%2</source>
         <translation>%1: %2</translation>
@@ -924,7 +892,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1: %2 / %3 items</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="232"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="235"/>
         <source>%1：%2（%3 / %4）</source>
         <translation>%1: %2 (%3 / %4)</translation>
     </message>
@@ -935,22 +903,22 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>%1: item %2, diff %3</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="828"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="825"/>
         <source>%1；%2°%3%4</source>
         <translation>%1; %2°%3%4</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="829"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
         <source>%1；旋转 %2°%3%4</source>
         <translation>%1; rotated %2°%3%4</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="287"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="285"/>
         <source>(%1, %2)  A %3  |  B %4  |  Δ(%5,%6,%7,%8) 最大 %9 · ΔE %10 · %11</source>
         <translation>(%1, %2)  A %3  |  B %4  |  Δ(%5,%6,%7,%8) Max %9 · ΔE %10 · %11</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="161"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="159"/>
         <source>(%1,%2) %3×%4</source>
         <translation>(%1,%2) %3×%4</translation>
     </message>
@@ -992,7 +960,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>+</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="431"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="444"/>
         <source>+ 分组</source>
         <translation>+ Folder</translation>
     </message>
@@ -1383,8 +1351,8 @@ Left CRC: %2 | Right CRC: %3</translation>
     </message>
     <message>
         <location filename="../ui/text/textcomparewidgets_builders.cpp" line="416"/>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="377"/>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="378"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="375"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="376"/>
         <source>-:-</source>
         <translation>-:-</translation>
     </message>
@@ -1405,7 +1373,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>.bfcsession</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="232"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="230"/>
         <source>/ %1 帧</source>
         <translation>/ %1</translation>
     </message>
@@ -1448,7 +1416,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>0</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="196"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="199"/>
         <source>0 / %1 项</source>
         <translation>0 / %1 items</translation>
     </message>
@@ -1469,7 +1437,7 @@ Left CRC: %2 | Right CRC: %3</translation>
         <translation>0 diff sections</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="404"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="403"/>
         <source>00000000  4D 5A 90 00 03 00 00 00  04 00 00 00 FF FF 00 00  |MZ..............|
 // 文本与三方合并视口示例
 bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</source>
@@ -1510,7 +1478,7 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
         <translation>64-bit Streaming Hex Edit</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="436"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="439"/>
         <source>&lt; 1 秒</source>
         <translation>&lt; 1s</translation>
     </message>
@@ -1639,7 +1607,7 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
         <translation>&lt;Control&gt;(%1)</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="275"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="273"/>
         <location filename="../ui/table/tableeditcontroller.cpp" line="455"/>
         <location filename="../ui/table/tableeditcontroller.cpp" line="456"/>
         <source>&lt;无&gt;</source>
@@ -1665,7 +1633,7 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
         <translation>@media print{.hero,.card,.section{box-shadow:none;}.filters{display:none!important;}main{padding:0;}}body{font-family:-apple-system,BlinkMacSystemFont,&apos;Segoe UI&apos;,&apos;Microsoft YaHei UI&apos;,sans-serif;margin:0;background:var(--bg);color:var(--text)}main{max-width:1400px;margin:auto;padding:24px}.hero{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 24px;box-shadow:var(--shadow)}.badge{display:inline-block;padding:6px 12px;border-radius:999px;font-weight:600}.equal{background:var(--eq-bg);color:var(--eq-fg)}.different{background:var(--diff-bg);color:var(--diff-fg)}.incomplete{background:var(--warn-bg);color:var(--warn-fg)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px}.card b{display:block;font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums}.notice{padding:12px 14px;border-left:4px solid var(--warn-mark);background:var(--warn-bg);color:var(--warn-fg);border-radius:8px;margin:16px 0}.section{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-top:16px;overflow:auto}.filters{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}.filters button{border:1px solid var(--border-strong);border-radius:6px;background:var(--alt);color:var(--text);padding:6px 12px;cursor:pointer}.filters button.active{background:var(--accent-fill);color:#FFFFFF;border-color:var(--accent-fill);font-weight:600}@media(prefers-color-scheme:dark){.filters button.active{color:#1C1C1E;font-weight:600}}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}th{position:sticky;top:0;background:var(--alt);font-weight:600}code{white-space:nowrap}small{display:block;color:var(--sub);margin-top:2px}.meta{display:grid;grid-template-columns:minmax(140px,220px) 1fr;gap:8px 14px;word-break:break-all}.empty{text-align:center;color:var(--sub)}footer{color:var(--sub);margin:20px 4px}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;main&gt;</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="102"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="103"/>
         <source>@script.txt 脚本预览（可直接微调后复制或保存）</source>
         <translation>@script.txt Script Preview (edit before copying or saving)</translation>
     </message>
@@ -1682,11 +1650,6 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
         <translation>A </translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="449"/>
-        <source>A %1 | </source>
-        <translation>A %1 | </translation>
-    </message>
-    <message>
         <location filename="../ui/image/imageblendcanvas.cpp" line="598"/>
         <source>A · 闪烁</source>
         <translation>A · Blink</translation>
@@ -1694,7 +1657,7 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
     <message>
         <location filename="../src/cli/commandline_reports.cpp" line="165"/>
         <location filename="../src/cli/commandline_reports.cpp" line="186"/>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="509"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="506"/>
         <source>A 偏移</source>
         <translation>A Offset</translation>
     </message>
@@ -1738,12 +1701,7 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
         <translation>A Line</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="417"/>
-        <source>A 行 %1：%2</source>
-        <translation>A Line %1: %2</translation>
-    </message>
-    <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="153"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="152"/>
         <source>A 起始位置</source>
         <translation>A Start Offset</translation>
     </message>
@@ -1805,7 +1763,7 @@ bool compareBlock(quint64 offset, int length) { return length &gt; 0; }</transla
         <translation>Apple Lossless ALAC (%1)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="229"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="228"/>
         <source>Apple 蓝</source>
         <translation>Apple Blue</translation>
     </message>
@@ -1843,11 +1801,6 @@ Diff regions: %8%9%10</translation>
         <translation>B </translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="450"/>
-        <source>B %1 | </source>
-        <translation>B %1 | </translation>
-    </message>
-    <message>
         <location filename="../ui/image/imageblendcanvas.cpp" line="602"/>
         <source>B · 闪烁</source>
         <translation>B · Blink</translation>
@@ -1855,7 +1808,7 @@ Diff regions: %8%9%10</translation>
     <message>
         <location filename="../src/cli/commandline_reports.cpp" line="165"/>
         <location filename="../src/cli/commandline_reports.cpp" line="187"/>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="509"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="506"/>
         <source>B 偏移</source>
         <translation>B Offset</translation>
     </message>
@@ -1899,12 +1852,7 @@ Diff regions: %8%9%10</translation>
         <translation>B Line</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="418"/>
-        <source>B 行 %1：%2</source>
-        <translation>B Line %1: %2</translation>
-    </message>
-    <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="155"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="154"/>
         <source>B 起始位置</source>
         <translation>B Start Offset</translation>
     </message>
@@ -1970,7 +1918,7 @@ Diff regions: %8%9%10</translation>
         <translation>CRC32 output pointer is null.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="306"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="324"/>
         <source>CRLF (Windows \r\n)</source>
         <translation>CRLF (Windows \r\n)</translation>
     </message>
@@ -2009,8 +1957,8 @@ Diff regions: %8%9%10</translation>
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="179"/>
-        <source>CSV/Excel/SQLite/HTML 跨格式对比、可视化列管理面板、单列容差与孤立行合并。</source>
-        <translation>Cross-format CSV/Excel/SQLite/HTML comparison, visual column rules panel, per-column tolerances, and orphan-row merge.</translation>
+        <source>CSV/Excel/SQLite/HTML 跨格式对比、可视化列管理面板、单列容差与单侧新增行合并。</source>
+        <translation>Cross-format CSV/Excel/SQLite/HTML comparison, visual column manager, per-column tolerance, and one-sided row merging.</translation>
     </message>
     <message>
         <location filename="../ui/binary/binarycomparepage_session.cpp" line="312"/>
@@ -2064,7 +2012,7 @@ Diff regions: %8%9%10</translation>
         <translation>Compare Text Compare Report</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="258"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="259"/>
         <source>Compare 自动化脚本 (*.txt);;所有文件 (*.*)</source>
         <translation>Compare Automation Script (*.txt);;All Files (*.*)</translation>
     </message>
@@ -2093,7 +2041,7 @@ Qt 运行库：%8
 系统区域：%15
 逻辑处理器：%16
 主屏幕：%17
-崩溃转储目录：%18
+崩溃诊断目录：%18
 
 隐私边界：本报告不包含输入文件路径、文件内容、差异内容或报告内容；软件不会自动上传本报告。
 运行事件日志：当前版本不在后台自动采集或写入持久化事件日志。
@@ -2104,49 +2052,49 @@ Qt 运行库：%8
 </source>
         <translation>Compare Diagnostic Report
 Report Format Version: 1
-Generated: %1
-App Version: %2
+Generated At: %1
+Software Version: %2
 Major Version: %3
 Minor Version: %4
-Build Number: %5
-EXE Build Time: %6
+Build: %5
+Binary Compiled At: %6
 Author: %7
 Qt Runtime: %8
-OS: %9
+Operating System: %9
 Kernel: %10 %11
-Runtime Arch: %12
-Build Arch: %13
-Process Bits: %14
+Runtime Architecture: %12
+Build Architecture: %13
+Process Bitness: %14
 System Locale: %15
-Logical Processors: %16
-Primary Screen: %17
-Crash Dump Dir: %18
+Logical CPUs: %16
+Primary Display: %17
+Crash Diagnostics Directory: %18
 
-Privacy Boundary: This report contains no input file paths, file contents, diff contents, or report contents; the app never uploads this report automatically.
-Event Log: This version does not automatically collect or write persistent event logs in the background.
+Privacy Boundary: This report does not include input file paths, file contents, diff contents, or report contents; the app never uploads it automatically.
+Event Logging: This version does not collect or persist background event logs.
 
 Optional Feedback Details:
-Steps to Reproduce:
-Expected vs. Actual Result:
+Steps to reproduce:
+Expected vs. actual result:
 </translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="629"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="632"/>
         <source>Compare 配置包 (*.bfcconfig)</source>
         <translation>Compare Config Bundle (*.bfcconfig)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="649"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="652"/>
         <source>Compare 配置包 (*.bfcconfig);;JSON 文件 (*.json)</source>
         <translation>Compare Config Bundle (*.bfcconfig);;JSON Files (*.json)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="112"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="113"/>
         <source>Compare.com 命令行用法</source>
         <translation>Compare.com CLI Usage</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="779"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="774"/>
         <source>Compare_Diagnostic_%1.txt</source>
         <translation>Compare_Diagnostic_%1.txt</translation>
     </message>
@@ -2166,72 +2114,72 @@ Expected vs. Actual Result:
         <translation>Compare_table_sort_XXXXXX</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="150"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="149"/>
         <source>Ctrl+Alt+O</source>
         <translation>Ctrl+Alt+O</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="149"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="148"/>
         <source>Ctrl+Alt+S</source>
         <translation>Ctrl+Alt+S</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="148"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="147"/>
         <source>Ctrl+O</source>
         <translation>Ctrl+O</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="198"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="197"/>
         <source>Ctrl+Shift+B</source>
         <translation>Ctrl+Shift+B</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="193"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="192"/>
         <source>Ctrl+Shift+C</source>
         <translation>Ctrl+Shift+C</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="191"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="190"/>
         <source>Ctrl+Shift+D</source>
         <translation>Ctrl+Shift+D</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="195"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="194"/>
         <source>Ctrl+Shift+F</source>
         <translation>Ctrl+Shift+F</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="194"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="193"/>
         <source>Ctrl+Shift+G</source>
         <translation>Ctrl+Shift+G</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="196"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="195"/>
         <source>Ctrl+Shift+I</source>
         <translation>Ctrl+Shift+I</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="200"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="199"/>
         <source>Ctrl+Shift+M</source>
         <translation>Ctrl+Shift+M</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="201"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="200"/>
         <source>Ctrl+Shift+R</source>
         <translation>Ctrl+Shift+R</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="192"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="191"/>
         <source>Ctrl+Shift+T</source>
         <translation>Ctrl+Shift+T</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="199"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="198"/>
         <source>Ctrl+Shift+V</source>
         <translation>Ctrl+Shift+V</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="197"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="196"/>
         <source>Ctrl+Shift+Z</source>
         <translation>Ctrl+Shift+Z</translation>
     </message>
@@ -2328,7 +2276,7 @@ Expected vs. Actual Result:
         <translation>EXE / DLL Info Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="598"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="597"/>
         <source>EXE / DLL 版本比较</source>
         <translation>EXE / DLL Version Compare</translation>
     </message>
@@ -2373,17 +2321,22 @@ Expected vs. Actual Result:
         <translation>One-Click Git Integration (Diff / Merge)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="483"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="291"/>
+        <source>Git 工具配置失败：%1</source>
+        <translation>Git tool configuration failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="486"/>
         <source>Git 状态：已检测到 %1</source>
         <translation>Git Status: Detected %1</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="474"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="477"/>
         <source>Git 状态：未检测到 Git（请安装 Git 并确认已加入系统 PATH）</source>
         <translation>Git Status: Git not detected (install Git and ensure it is in PATH)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="455"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="458"/>
         <source>Git 状态：正在检测本机 Git 配置...</source>
         <translation>Git Status: Detecting local Git config...</translation>
     </message>
@@ -2393,16 +2346,16 @@ Expected vs. Actual Result:
         <translation>Git Status: Auto-detects when this page opens...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="520"/>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="545"/>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="571"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="523"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="548"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="574"/>
         <source>Git 配置失败</source>
         <translation>Git Configuration Failed</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="521"/>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="546"/>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="572"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="524"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="549"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="575"/>
         <source>Git 配置完成</source>
         <translation>Git Configuration Complete</translation>
     </message>
@@ -2439,7 +2392,7 @@ Expected vs. Actual Result:
         <translation>HH:mm:ss </translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="588"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="557"/>
         <source>HTML 差异报告 (*.html *.htm);;CSV 文件 (*.csv)</source>
         <translation>HTML Diff Report (*.html *.htm);;CSV Files (*.csv)</translation>
     </message>
@@ -2609,7 +2562,7 @@ Expected vs. Actual Result:
         <translation>KiB</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="307"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="325"/>
         <source>LF (Unix \n)</source>
         <translation>LF (Unix \n)</translation>
     </message>
@@ -3174,7 +3127,7 @@ Expected vs. Actual Result:
         <translation>PE32+ (64-bit, 0x020B)</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="364"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="362"/>
         <source>PNG 图像 (*.png)</source>
         <translation>PNG Image (*.png)</translation>
     </message>
@@ -3184,7 +3137,7 @@ Expected vs. Actual Result:
         <translation>PNG image encoding failed.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="377"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="375"/>
         <source>PNG 差异图已保存：</source>
         <translation>PNG diff image saved: </translation>
     </message>
@@ -3760,7 +3713,7 @@ Expected vs. Actual Result:
         <translation>ZIP / TAR / GZ / BZ2 / XZ / ZST / LZ4 / 7z / RAR Archives</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="597"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="596"/>
         <source>ZIP / ZIP64 比较</source>
         <translation>ZIP / ZIP64 Compare</translation>
     </message>
@@ -3869,6 +3822,11 @@ Expected vs. Actual Result:
         <translation>[Binary 0 bytes]</translation>
     </message>
     <message>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="252"/>
+        <source>[仅单侧] </source>
+        <translation>[One-sided] </translation>
+    </message>
+    <message>
         <location filename="../ui/folder/folderquickpreviewpane.cpp" line="390"/>
         <source>[加载中…]</source>
         <translation>[Loading...]</translation>
@@ -3881,19 +3839,14 @@ Expected vs. Actual Result:
 </translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="244"/>
-        <source>[孤立] </source>
-        <translation>[Orphan] </translation>
-    </message>
-    <message>
         <location filename="../src/text/document_extractor.cpp" line="629"/>
         <source>[尾注]</source>
         <translation>[Endnote]</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="442"/>
-        <source>[已移动 #%1↔L%2] </source>
-        <translation>[Moved #%1↔L%2] </translation>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="418"/>
+        <source>[已移动 #%1↔L%2]</source>
+        <translation>[Moved #%1↔L%2]</translation>
     </message>
     <message>
         <location filename="../src/text/document_extractor.cpp" line="638"/>
@@ -3901,7 +3854,7 @@ Expected vs. Actual Result:
         <translation>[Comment]</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="186"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="187"/>
         <source>[比较中] </source>
         <translation>[Comparing] </translation>
     </message>
@@ -3911,9 +3864,9 @@ Expected vs. Actual Result:
         <translation>[Dir]</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="441"/>
-        <source>[移动并修改 #%1↔L%2] </source>
-        <translation>[Moved &amp; Modified #%1↔L%2] </translation>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="417"/>
+        <source>[移动并修改 #%1↔L%2]</source>
+        <translation>[Moved &amp; Modified #%1↔L%2]</translation>
     </message>
     <message>
         <location filename="../src/text/document_extractor.cpp" line="620"/>
@@ -3926,8 +3879,8 @@ Expected vs. Actual Result:
         <translation>[Path...]</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="187"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="866"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="188"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="879"/>
         <source>[锁定] </source>
         <translation>[Locked] </translation>
     </message>
@@ -3968,7 +3921,7 @@ Expected vs. Actual Result:
         <translation>]: </translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="364"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="362"/>
         <source>_difference.png</source>
         <translation>_difference.png</translation>
     </message>
@@ -4096,22 +4049,22 @@ Expected vs. Actual Result:
         <translation>right</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="587"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="556"/>
         <source>text-comparison.html</source>
         <translation>text-comparison.html</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="294"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="293"/>
         <source>workbenchAction</source>
         <translation>workbenchAction</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="450"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="486"/>
         <source>workbenchPage</source>
         <translation>workbenchPage</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="438"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="474"/>
         <source>workflowStack</source>
         <translation>workflowStack</translation>
     </message>
@@ -4136,28 +4089,6 @@ Expected vs. Actual Result:
         <translation>{%1 keys}</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="411"/>
-        <source>» </source>
-        <translation>» </translation>
-    </message>
-    <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="731"/>
-        <location filename="../ui/text/textcomparepage.cpp" line="731"/>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="375"/>
-        <source>» -</source>
-        <translation>» -</translation>
-    </message>
-    <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="411"/>
-        <source>» UTF-8 </source>
-        <translation>» UTF-8 </translation>
-    </message>
-    <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="411"/>
-        <source>» 对齐 </source>
-        <translation>» Align </translation>
-    </message>
-    <message>
         <location filename="../ui/folder/folderactionexecutor.cpp" line="519"/>
         <source>• </source>
         <translation>• </translation>
@@ -4179,7 +4110,7 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/table/tablegridview.cpp" line="73"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="643"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="645"/>
         <source>← 复制整行</source>
         <translation>← Copy Row</translation>
     </message>
@@ -4189,7 +4120,7 @@ Expected vs. Actual Result:
         <translation>← Diff Col %1</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="638"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="640"/>
         <source>← 插入整行</source>
         <translation>← Insert Row</translation>
     </message>
@@ -4217,16 +4148,6 @@ Expected vs. Actual Result:
         <location filename="../ui/folder/folderresultmodel.cpp" line="291"/>
         <source>▾ </source>
         <translation>▾ </translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="728"/>
-        <source>○ </source>
-        <translation>○ </translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="728"/>
-        <source>● </source>
-        <translation>● </translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercomparepage_run.cpp" line="458"/>
@@ -4280,12 +4201,12 @@ Expected vs. Actual Result:
         <translation>Toggle Left/Right code minimaps</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="133"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="136"/>
         <source>一键重试全部</source>
         <translation>Retry All</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="401"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="404"/>
         <source>一键重试全部 (%1)</source>
         <translation>Retry All (%1)</translation>
     </message>
@@ -4300,7 +4221,7 @@ Expected vs. Actual Result:
         <translation>Total memory limit (MiB) for the three merge inputs, range 1..512.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="706"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="704"/>
         <source>三方一致（左 / 基准 / 右）</source>
         <translation>All 3 Match (Left / Base / Right)</translation>
     </message>
@@ -4428,7 +4349,7 @@ Expected vs. Actual Result:
     <message>
         <location filename="../ui/kit/sessiondefaults.cpp" line="59"/>
         <location filename="../ui/shell/homepagewidget.cpp" line="47"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="595"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="594"/>
         <source>三方文本合并</source>
         <translation>3-Way Text Merge</translation>
     </message>
@@ -4468,6 +4389,11 @@ Expected vs. Actual Result:
         <location filename="../ui/shell/helpcontent.cpp" line="174"/>
         <source>三窗格来源对比、差异/冲突双导航、不重要规则与 JSON/YAML/XML/TOML/INI 树级合并。</source>
         <translation>3-pane source comparison, diff &amp; conflict navigation, unimportant rules, and JSON/YAML/XML/TOML/INI tree merge.</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="435"/>
+        <source>上</source>
+        <translation>Top</translation>
     </message>
     <message>
         <location filename="../ui/binary/hexsearchbar.cpp" line="58"/>
@@ -4512,7 +4438,7 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/kit/pairedresultview.cpp" line="414"/>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="611"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="596"/>
         <location filename="../ui/text/textmergepage.cpp" line="497"/>
         <source>上一处差异</source>
         <translation>Previous Diff</translation>
@@ -4520,7 +4446,7 @@ Expected vs. Actual Result:
     <message>
         <location filename="../ui/kit/pairedresultview.cpp" line="412"/>
         <location filename="../ui/kit/pairedresultview.cpp" line="553"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="821"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="823"/>
         <source>上一处差异 (F7)</source>
         <translation>Previous Diff (F7)</translation>
     </message>
@@ -4541,7 +4467,7 @@ Expected vs. Actual Result:
         <translation>Previous Diff File</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="671"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="670"/>
         <source>上一差异文件（父文件夹）</source>
         <translation>Prev Diff File (Parent Folder)</translation>
     </message>
@@ -4551,7 +4477,7 @@ Expected vs. Actual Result:
         <translation>Prev Frame</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="489"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="488"/>
         <source>上一行内</source>
         <translation>Prev Inline</translation>
     </message>
@@ -4561,7 +4487,7 @@ Expected vs. Actual Result:
         <translation>Previous Inline Character Diff</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="114"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="122"/>
         <source>上一页 (PageUp)</source>
         <translation>Previous Page (PageUp)</translation>
     </message>
@@ -4581,15 +4507,20 @@ Expected vs. Actual Result:
         <translation>Cannot backspace across an alignment gap or folded block above.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="331"/>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="593"/>
-        <source>上次</source>
-        <translation>Last</translation>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="302"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="559"/>
+        <source>上次 %1</source>
+        <translation>Last %1</translation>
     </message>
     <message>
-        <location filename="../src/core/settingsstore.cpp" line="671"/>
+        <location filename="../src/core/settingsstore.cpp" line="660"/>
         <source>上次比较会话</source>
         <translation>Last Compare Session</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="149"/>
+        <source>上次程序发生异常退出，系统已自动保存诊断文件</source>
+        <translation>Compare exited unexpectedly last time and saved a diagnostic file automatically.</translation>
     </message>
     <message>
         <location filename="../ui/folder/folderalignoverridedialog.cpp" line="43"/>
@@ -4597,9 +4528,19 @@ Expected vs. Actual Result:
         <translation>Move Up</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="122"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="123"/>
         <source>上级分组未设置规则，未勾选的项将保留会话自身配置。</source>
         <translation>Parent groups define no rules; unchecked options will keep the session&apos;s own settings.</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="431"/>
+        <source>上边距（毫米）</source>
+        <translation>Top margin (mm)</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="437"/>
+        <source>下</source>
+        <translation>Bottom</translation>
     </message>
     <message>
         <location filename="../ui/binary/hexsearchbar.cpp" line="67"/>
@@ -4644,7 +4585,7 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/kit/pairedresultview.cpp" line="415"/>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="612"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="597"/>
         <location filename="../ui/text/textmergepage.cpp" line="498"/>
         <source>下一处差异</source>
         <translation>Next Diff</translation>
@@ -4652,7 +4593,7 @@ Expected vs. Actual Result:
     <message>
         <location filename="../ui/kit/pairedresultview.cpp" line="413"/>
         <location filename="../ui/kit/pairedresultview.cpp" line="556"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="824"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="826"/>
         <source>下一处差异 (F8)</source>
         <translation>Next Diff (F8)</translation>
     </message>
@@ -4678,7 +4619,7 @@ Expected vs. Actual Result:
         <translation>Next Diff File</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="669"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="668"/>
         <source>下一差异文件（父文件夹）</source>
         <translation>Next Diff File (Parent Folder)</translation>
     </message>
@@ -4688,7 +4629,7 @@ Expected vs. Actual Result:
         <translation>Next Frame</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="493"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="492"/>
         <source>下一行内</source>
         <translation>Next Inline</translation>
     </message>
@@ -4698,7 +4639,7 @@ Expected vs. Actual Result:
         <translation>Next Inline Character Diff</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="126"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="134"/>
         <source>下一页 (PageDown)</source>
         <translation>Next Page (PageDown)</translation>
     </message>
@@ -4708,7 +4649,7 @@ Expected vs. Actual Result:
         <translation>Cannot delete across an alignment gap or folded block below.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="475"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="478"/>
         <source>下方仍可复制手动配置模板。</source>
         <translation>You can still copy the manual config template below.</translation>
     </message>
@@ -4716,6 +4657,16 @@ Expected vs. Actual Result:
         <location filename="../ui/folder/folderalignoverridedialog.cpp" line="44"/>
         <source>下移</source>
         <translation>Move Down</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="432"/>
+        <source>下边距（毫米）</source>
+        <translation>Bottom margin (mm)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="174"/>
+        <source>不勾选不会修改任何系统注册表或 Git 配置；全程纯本地离线运行。</source>
+        <translation>Leaving these unchecked makes no changes to the Windows registry or Git config; Compare runs 100% locally offline.</translation>
     </message>
     <message>
         <location filename="../src/core/diagnosticreport.cpp" line="24"/>
@@ -4776,7 +4727,8 @@ Expected vs. Actual Result:
         <translation>Unsupported PE optional header format: </translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="228"/>
+        <location filename="../src/binary/binarypatch.cpp" line="226"/>
+        <location filename="../src/binary/binarypatch.cpp" line="401"/>
         <source>不支持的二进制补丁版本。</source>
         <translation>Unsupported binary patch version.</translation>
     </message>
@@ -4846,7 +4798,7 @@ Expected vs. Actual Result:
         <translation>Unsupported structured format.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="222"/>
+        <location filename="../src/binary/binarypatch.cpp" line="220"/>
         <source>不是有效的 Compare 二进制补丁文件。</source>
         <translation>Not a valid Compare binary patch file.</translation>
     </message>
@@ -4948,13 +4900,13 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/folder/foldercomparepage_actions.cpp" line="230"/>
-        <source>与对侧文件对齐 (Align With)</source>
-        <translation>Align With</translation>
+        <source>与对侧文件对齐</source>
+        <translation>Align with Opposite File</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="279"/>
-        <source>与对侧文件对齐 (Align With)...</source>
-        <translation>Align With...</translation>
+        <source>与对侧文件对齐...</source>
+        <translation>Align with Opposite File...</translation>
     </message>
     <message>
         <location filename="../src/folder/folderrename.cpp" line="180"/>
@@ -4977,7 +4929,7 @@ Expected vs. Actual Result:
         <translation>Modified identically on both sides</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="706"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="704"/>
         <source>两侧一致（左 / 右）</source>
         <translation>Both Sides Match (Left / Right)</translation>
     </message>
@@ -4993,12 +4945,12 @@ Expected vs. Actual Result:
         <translation>No embedded cover art on either side</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="766"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="760"/>
         <source>两方合并模式无基准文件</source>
         <translation>No Base file in 2-way merge mode</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="447"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="444"/>
         <source>两方合并输出</source>
         <translation>2-Way Merge Output</translation>
     </message>
@@ -5008,7 +4960,7 @@ Expected vs. Actual Result:
         <translation>2-Way Merge Output to New File...</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="386"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="387"/>
         <source>两边内容不同（冲突）</source>
         <translation>Both sides differ (Conflict)</translation>
     </message>
@@ -5018,12 +4970,12 @@ Expected vs. Actual Result:
         <translation>Enter password for encrypted ZIP archive (kept in current tab memory only, never saved to disk).</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="235"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="241"/>
         <source>为右侧文件「%1」选择要对齐的左侧文件：</source>
         <translation>Select the Left file to align with Right file &quot;%1&quot;:</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="234"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="240"/>
         <source>为左侧文件「%1」选择要对齐的右侧文件：</source>
         <translation>Select the Right file to align with Left file &quot;%1&quot;:</translation>
     </message>
@@ -5043,7 +4995,7 @@ Expected vs. Actual Result:
         <translation>Main pane is in edit mode; press F5 to re-compare unsaved changes.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="188"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="191"/>
         <source>主窗格正在直接编辑；F5 重新比较当前未保存内容。</source>
         <translation>Editing directly in main pane; press F5 to re-compare unsaved changes.</translation>
     </message>
@@ -5054,12 +5006,12 @@ Expected vs. Actual Result:
         <translation>Main Pane Edit</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="187"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="190"/>
         <source>主窗格编辑中</source>
         <translation>Editing Main Pane</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="120"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="123"/>
         <source>主窗格编辑要求两个文本文件存在且总计不超过 64 MiB。</source>
         <translation>Main pane editing requires both text files to exist with a total size &lt;= 64 MiB.</translation>
     </message>
@@ -5072,7 +5024,7 @@ Expected vs. Actual Result:
     <message>
         <location filename="../ui/kit/titlebar.cpp" line="203"/>
         <location filename="../ui/kit/titlebar.cpp" line="210"/>
-        <location filename="../ui/kit/workflowux.cpp" line="363"/>
+        <location filename="../ui/kit/workflowux.cpp" line="361"/>
         <source>主页</source>
         <translation>Home</translation>
     </message>
@@ -5087,22 +5039,22 @@ Expected vs. Actual Result:
         <translation>Theme</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="212"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="211"/>
         <source>主题模式</source>
         <translation>Theme Mode</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="656"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="655"/>
         <source>主题：切换为现代浅色</source>
         <translation>Theme: Switch to Modern Light</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="658"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="657"/>
         <source>主题：切换为现代深色</source>
         <translation>Theme: Switch to Modern Dark</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="654"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="653"/>
         <source>主题：跟随 Windows 系统</source>
         <translation>Theme: Follow Windows System</translation>
     </message>
@@ -5112,7 +5064,7 @@ Expected vs. Actual Result:
         <translation>Country</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="110"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="109"/>
         <location filename="../ui/shell/helpcontent.cpp" line="185"/>
         <source>书签</source>
         <translation>Bookmarks</translation>
@@ -5170,7 +5122,7 @@ Expected vs. Actual Result:
         <translation>Binary Diff Report</translation>
     </message>
     <message>
-        <location filename="../ui/kit/diffoverviewwidget.cpp" line="36"/>
+        <location filename="../ui/kit/diffoverviewwidget.cpp" line="39"/>
         <source>二进制差异概览</source>
         <translation>Binary Diff Overview</translation>
     </message>
@@ -5211,7 +5163,7 @@ Expected vs. Actual Result:
         <translation>Binary Compare Rules</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="207"/>
+        <location filename="../src/binary/binarypatch.cpp" line="205"/>
         <source>二进制补丁内容为空。</source>
         <translation>Binary patch content is empty.</translation>
     </message>
@@ -5221,86 +5173,81 @@ Expected vs. Actual Result:
         <translation>Binary patch copy range exceeds source file bounds.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="260"/>
+        <location filename="../src/binary/binarypatch.cpp" line="258"/>
         <source>二进制补丁差异段偏移或十六进制字节无效。</source>
         <translation>Invalid binary patch hunk offset or hex bytes.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="246"/>
+        <location filename="../src/binary/binarypatch.cpp" line="244"/>
         <source>二进制补丁差异段数量超出上限。</source>
         <translation>Binary patch hunk count exceeds the limit.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="252"/>
+        <location filename="../src/binary/binarypatch.cpp" line="250"/>
         <source>二进制补丁差异段项格式错误。</source>
         <translation>Malformed binary patch hunk entry.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="305"/>
+        <location filename="../src/binary/binarypatch.cpp" line="303"/>
         <source>二进制补丁操作十六进制字节无效。</source>
         <translation>Invalid hex bytes in binary patch operation.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="299"/>
+        <location filename="../src/binary/binarypatch.cpp" line="297"/>
         <source>二进制补丁操作字段无效。</source>
         <translation>Invalid binary patch operation field.</translation>
     </message>
     <message>
         <location filename="../src/binary/binarypatch.cpp" line="427"/>
-        <location filename="../src/binary/binarypatch.cpp" line="510"/>
+        <location filename="../src/binary/binarypatch.cpp" line="489"/>
         <source>二进制补丁操作序列存在空洞或重叠。</source>
         <translation>Binary patch operation sequence has gaps or overlaps.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="279"/>
+        <location filename="../src/binary/binarypatch.cpp" line="277"/>
         <source>二进制补丁操作序列格式无效。</source>
         <translation>Invalid binary patch operation sequence format.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="284"/>
+        <location filename="../src/binary/binarypatch.cpp" line="282"/>
         <location filename="../src/binary/binarypatch_build.cpp" line="320"/>
         <source>二进制补丁操作数量超出上限。</source>
         <translation>Binary patch operation count exceeds the limit.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="290"/>
+        <location filename="../src/binary/binarypatch.cpp" line="288"/>
         <source>二进制补丁操作项格式错误。</source>
         <translation>Malformed binary patch operation.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="211"/>
-        <location filename="../src/binary/binarypatch.cpp" line="334"/>
+        <location filename="../src/binary/binarypatch.cpp" line="209"/>
+        <location filename="../src/binary/binarypatch.cpp" line="332"/>
         <source>二进制补丁文件体积超出上限（32 MiB）。</source>
         <translation>Binary patch file size exceeds the 32 MiB limit.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="217"/>
+        <location filename="../src/binary/binarypatch.cpp" line="215"/>
         <source>二进制补丁格式无效：</source>
         <translation>Invalid binary patch format: </translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="544"/>
-        <source>二进制补丁段存在重叠偏移。</source>
-        <translation>Binary patch hunks have overlapping offsets.</translation>
-    </message>
-    <message>
-        <location filename="../src/binary/binarypatch.cpp" line="265"/>
+        <location filename="../src/binary/binarypatch.cpp" line="263"/>
         <source>二进制补丁目标偏移无效。</source>
         <translation>Invalid binary patch target offset.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="241"/>
+        <location filename="../src/binary/binarypatch.cpp" line="239"/>
         <source>二进制补丁缺少差异段数组。</source>
         <translation>Binary patch is missing the diff hunk array.</translation>
     </message>
     <message>
         <location filename="../src/binary/binarypatch.cpp" line="455"/>
-        <location filename="../src/binary/binarypatch.cpp" line="533"/>
+        <location filename="../src/binary/binarypatch.cpp" line="512"/>
         <source>二进制补丁输出长度与预期不符。</source>
         <translation>Binary patch output length does not match the expected size.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="233"/>
+        <location filename="../src/binary/binarypatch.cpp" line="231"/>
         <source>二进制补丁长度元数据无效。</source>
         <translation>Invalid binary patch length metadata.</translation>
     </message>
@@ -5339,12 +5286,12 @@ Expected vs. Actual Result:
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="101"/>
         <location filename="../ui/image/imagecomparepage.cpp" line="285"/>
-        <location filename="../ui/kit/workflowux.cpp" line="377"/>
+        <location filename="../ui/kit/workflowux.cpp" line="375"/>
         <source>交换</source>
         <translation>Swap</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="599"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="596"/>
         <source>交换左右文件</source>
         <translation>Swap Left/Right Files</translation>
     </message>
@@ -5400,7 +5347,7 @@ Expected vs. Actual Result:
         <translation>Reading Authenticode certificates is only supported on Windows</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="348"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="349"/>
         <source>仅冲突</source>
         <translation>Conflicts Only</translation>
     </message>
@@ -5410,7 +5357,7 @@ Expected vs. Actual Result:
         <translation>Conflicts / Unresolved</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="347"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="348"/>
         <source>仅删除</source>
         <translation>Delete Only</translation>
     </message>
@@ -5418,6 +5365,11 @@ Expected vs. Actual Result:
         <location filename="../ui/binary/binarywidgets_state.cpp" line="52"/>
         <source>仅十六进制</source>
         <translation>Hex Only</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="365"/>
+        <source>仅单侧文件</source>
+        <translation>One-sided Files Only</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldermergepage.cpp" line="395"/>
@@ -5442,7 +5394,7 @@ Expected vs. Actual Result:
         <translation>Right Only (B)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="302"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="301"/>
         <source>仅右侧 / 右侧较新</source>
         <translation>Right Only / Right Newer</translation>
     </message>
@@ -5491,22 +5443,17 @@ Expected vs. Actual Result:
         <translation>Find and replace within diff lines only</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="346"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="347"/>
         <source>仅复制 / 移动</source>
         <translation>Copy / Move Only</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="364"/>
-        <source>仅孤立文件</source>
-        <translation>Orphans Only</translation>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="305"/>
+        <source>仅对当前选中的 %1 项执行内容比较（不会修改当前会话的全局比较规则）：</source>
+        <translation>Compare contents for the %1 selected item(s) only (does not change global session rules):</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="285"/>
-        <source>仅对当前选中的 %1 项执行内容比较（不改变全局比较规则）：</source>
-        <translation>Compare contents of the %1 selected items only (without changing global rules):</translation>
-    </message>
-    <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="282"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="296"/>
         <source>仅对选中项按内容比较</source>
         <translation>Compare Selected Contents</translation>
     </message>
@@ -5541,7 +5488,7 @@ Expected vs. Actual Result:
         <translation>Left Only (A)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="301"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="300"/>
         <source>仅左侧 / 左侧较新</source>
         <translation>Left Only / Left Newer</translation>
     </message>
@@ -5598,7 +5545,7 @@ Expected vs. Actual Result:
         <translation>Diffs &amp; Orphans</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="363"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="364"/>
         <source>仅差异文件</source>
         <translation>Differences Only</translation>
     </message>
@@ -5613,12 +5560,12 @@ Expected vs. Actual Result:
         <translation>Manually Merged Only</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="349"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="350"/>
         <source>仅已跳过</source>
         <translation>Skipped Only</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="73"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="74"/>
         <source>仅执行文件夹同步</source>
         <translation>Run Folder Sync Only</translation>
     </message>
@@ -5655,7 +5602,7 @@ Expected vs. Actual Result:
         <translation>Diffs Only</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="338"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="339"/>
         <source>仅更新左侧 (B → A)</source>
         <translation>Update Left Only (B → A)</translation>
     </message>
@@ -5713,6 +5660,11 @@ Expected vs. Actual Result:
         <translation>Unresolved semantic conflicts remain</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="396"/>
+        <source>从</source>
+        <translation>From</translation>
+    </message>
+    <message>
         <location filename="../ui/table/tablehelpers_ui.cpp" line="205"/>
         <source>从 1 开始的关键列编号；按行顺序表示不按关键列重同步。</source>
         <translation>1-based key column index; Row Order disables key-column resync.</translation>
@@ -5738,7 +5690,7 @@ Expected vs. Actual Result:
         <translation>Delete Folder from Right Archive...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="450"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="449"/>
         <source>从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。</source>
         <translation>When opening two files via CLI, Explorer context menu, or drag-and-drop, Compare automatically routes them to the matching view based on Format &amp; Archive Rules.</translation>
     </message>
@@ -5758,7 +5710,7 @@ Expected vs. Actual Result:
         <translation>Delete Folder from Left Archive...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="447"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="446"/>
         <source>从资源管理器右键或外部命令再次打开时，优先在现有主窗口新建标签</source>
         <translation>Open Explorer or CLI launches as new tabs in the existing window</translation>
     </message>
@@ -5788,7 +5740,7 @@ Expected vs. Actual Result:
         <translation>Open as Text</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="567"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="566"/>
         <source>以空格或分号分隔通配符掩码；留空将恢复内置默认值。</source>
         <translation>Separate wildcard masks with spaces or semicolons; leave blank to restore built-in defaults.</translation>
     </message>
@@ -5808,20 +5760,25 @@ Expected vs. Actual Result:
         <translation>Task Running</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="523"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="354"/>
+        <source>份数</source>
+        <translation>Copies</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsdialog.cpp" line="522"/>
         <source>优先级</source>
         <translation>Priority</translation>
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="307"/>
-        <location filename="../ui/kit/workflowux.cpp" line="365"/>
+        <location filename="../ui/kit/workflowux.cpp" line="363"/>
         <location filename="../ui/shell/helpcontent.cpp" line="143"/>
         <source>会话</source>
         <translation>Session</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="129"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="211"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="127"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="210"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="41"/>
         <source>会话(&amp;S)</source>
         <translation>&amp;Session</translation>
@@ -5832,7 +5789,7 @@ Expected vs. Actual Result:
         <translation>Sessions, Templates &amp; Portable Mode</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="835"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="801"/>
         <source>会话保存路径不能为空。</source>
         <translation>Session save path cannot be empty.</translation>
     </message>
@@ -5848,7 +5805,7 @@ Expected vs. Actual Result:
         <translation>Save Session As Failed</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="610"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="576"/>
         <source>会话名称不能为空且不能超过 128 个字符。</source>
         <translation>Session name cannot be empty or exceed 128 characters.</translation>
     </message>
@@ -5868,54 +5825,54 @@ Expected vs. Actual Result:
         <translation>Session locked.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="648"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="614"/>
         <source>会话已锁定，不能删除保存记录；请先解锁。</source>
         <translation>Session is locked and cannot be deleted. Unlock it first.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="841"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="807"/>
         <source>会话已锁定，不能覆盖保存；请先解锁或使用会话另存为。</source>
         <translation>Session is locked and cannot be overwritten; unlock it first or use Save Session As.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="620"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="586"/>
         <source>会话已锁定，不能重命名；请先解锁。</source>
         <translation>Session is locked and cannot be renamed. Unlock it first.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="708"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="674"/>
         <source>会话已锁定，无法修改继承设置；请先解锁。</source>
         <translation>Session is locked; unlock it before changing inheritance settings.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="704"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="670"/>
         <source>会话文件不可用或已损坏，无法修改继承设置。</source>
         <translation>Session file is unavailable or corrupted; cannot change inheritance settings.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="616"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="582"/>
         <source>会话文件不可用或已损坏，无法重命名。</source>
         <translation>Session file is unavailable or corrupted and cannot be renamed.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="665"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="631"/>
         <source>会话文件不可用或已损坏，无法锁定。</source>
         <translation>Session file is unavailable or corrupted and cannot be locked.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="415"/>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="552"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="381"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="518"/>
         <source>会话文件不可用或格式不受支持</source>
         <translation>Session file unavailable or unsupported format</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="416"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="452"/>
         <source>会话标签</source>
         <translation>Session Tab</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="638"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="642"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="637"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="641"/>
         <source>会话模板</source>
         <translation>Session Templates</translation>
     </message>
@@ -5945,12 +5902,12 @@ Expected vs. Actual Result:
         <translation>Scope</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="92"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="93"/>
         <source>使用 %1 / %2 参数化路径（便于复用）</source>
         <translation>Parameterize paths with %1 / %2 (for reuse)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="253"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="252"/>
         <source>使用品牌蓝或跟随 Windows 11 系统强调色</source>
         <translation>Use Brand Blue or follow Windows 11 system accent color</translation>
     </message>
@@ -5995,17 +5952,17 @@ Expected vs. Actual Result:
         <translation>e.g., 4,6</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="152"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="153"/>
         <source>例如：*.cpp;*.h;*.json</source>
         <translation>e.g. *.cpp;*.h;*.json</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="566"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="565"/>
         <source>例如：*.csv *.tsv *.custom</source>
         <translation>e.g., *.csv *.tsv *.custom</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="159"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="160"/>
         <source>例如：*.log;*.obj;node_modules;build</source>
         <translation>e.g. *.log;*.obj;node_modules;build</translation>
     </message>
@@ -6025,28 +5982,33 @@ Expected vs. Actual Result:
         <translation>Config Bundle (.bfcconfig for migration &amp; backup)</translation>
     </message>
     <message>
-        <location filename="../src/core/settingsstore.cpp" line="276"/>
+        <location filename="../src/core/settingsstore.cpp" line="318"/>
         <source>便携配置文件不可写：%1</source>
         <translation>Portable config file is not writable: %1</translation>
     </message>
     <message>
-        <location filename="../src/core/settingsstore.cpp" line="285"/>
+        <location filename="../src/core/settingsstore.cpp" line="327"/>
         <source>便携配置文件处于只读状态，设置修改将无法保存：%1</source>
         <translation>Portable config file is read-only; settings changes cannot be saved: %1</translation>
     </message>
     <message>
-        <location filename="../src/core/settingsstore.cpp" line="306"/>
+        <location filename="../src/core/settingsstore.cpp" line="348"/>
         <source>便携配置目录不可写，设置修改将无法保存：%1</source>
         <translation>Portable config directory is not writable; settings changes cannot be saved: %1</translation>
     </message>
     <message>
-        <location filename="../src/core/settingsstore.cpp" line="296"/>
+        <location filename="../src/core/settingsstore.cpp" line="338"/>
         <source>便携配置目录不存在：%1</source>
         <translation>Portable config directory does not exist: %1</translation>
     </message>
     <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="97"/>
+        <source>便携配置目录当前不可写，新的设置修改暂时无法保存。请将程序移到可写目录，或移除程序目录下的 portable.flag。</source>
+        <translation>The portable configuration folder is currently read-only, so new settings cannot be saved. Move the app to a writable folder or remove portable.flag from the app directory.</translation>
+    </message>
+    <message>
         <location filename="../ui/binary/binarypatchcontroller.cpp" line="470"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="686"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="685"/>
         <location filename="../ui/text/externalconverterdialog.cpp" line="88"/>
         <source>保存</source>
         <translation>Save</translation>
@@ -6057,7 +6019,7 @@ Expected vs. Actual Result:
         <translation>Save .reg Patch</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="364"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="362"/>
         <source>保存 PNG 差异图</source>
         <translation>Save PNG Diff Image</translation>
     </message>
@@ -6067,7 +6029,7 @@ Expected vs. Actual Result:
         <translation>Save PNG diff image.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="282"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="286"/>
         <source>保存%1文本（编码与换行格式）</source>
         <translation>Save %1 Text (Encoding &amp; Line Endings)</translation>
     </message>
@@ -6077,7 +6039,7 @@ Expected vs. Actual Result:
         <translation>Save as .patch...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="139"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="140"/>
         <source>保存为 @script.txt...</source>
         <translation>Save as @script.txt...</translation>
     </message>
@@ -6097,9 +6059,9 @@ Expected vs. Actual Result:
         <translation>Save Session Failed</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="605"/>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="641"/>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="659"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="571"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="607"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="625"/>
         <source>保存会话索引无效。</source>
         <translation>Invalid saved session index.</translation>
     </message>
@@ -6154,8 +6116,8 @@ Expected vs. Actual Result:
         <translation>Save Failed</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="228"/>
-        <location filename="../ui/text/texteditcontroller.cpp" line="264"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="231"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="267"/>
         <location filename="../ui/text/textstructuredbridge.cpp" line="218"/>
         <source>保存失败：</source>
         <translation>Save failed: </translation>
@@ -6171,7 +6133,7 @@ Expected vs. Actual Result:
         <translation>Save Byte Changes</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="791"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="786"/>
         <source>保存完成</source>
         <translation>Save Complete</translation>
     </message>
@@ -6222,7 +6184,7 @@ Expected vs. Actual Result:
         <translation>Save Diff Image...</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="374"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="372"/>
         <source>保存差异图失败：</source>
         <translation>Failed to save diff image: </translation>
     </message>
@@ -6232,8 +6194,8 @@ Expected vs. Actual Result:
         <translation>Save Diff Patch</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="235"/>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="286"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="239"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="287"/>
         <source>保存并关闭</source>
         <translation>Save and Close</translation>
     </message>
@@ -6248,12 +6210,12 @@ Expected vs. Actual Result:
         <translation>Save and Copy</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="153"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="152"/>
         <source>保存当前会话，便于以后继续载入。</source>
         <translation>Save current session for later reopening.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="151"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="150"/>
         <source>保存当前全部会话和窗口状态为完整工作区。</source>
         <translation>Save all open sessions and window states as a Workspace.</translation>
     </message>
@@ -6288,8 +6250,8 @@ Expected vs. Actual Result:
         <translation>Save clean PNG diff image without navigation box</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="427"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="868"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="440"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="881"/>
         <source>保存的会话</source>
         <translation>Saved Sessions</translation>
     </message>
@@ -6304,7 +6266,7 @@ Expected vs. Actual Result:
         <translation>Failed to save folder snapshot: </translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="547"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="538"/>
         <source>保存目标路径不能为空。</source>
         <translation>Save target path cannot be empty.</translation>
     </message>
@@ -6315,12 +6277,12 @@ Expected vs. Actual Result:
         <translation>Save Output</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="263"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="264"/>
         <source>保存脚本失败</source>
         <translation>Failed to Save Script</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="257"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="258"/>
         <source>保存自动化脚本 (@script.txt)</source>
         <translation>Save Automation Script (@script.txt)</translation>
     </message>
@@ -6335,12 +6297,12 @@ Expected vs. Actual Result:
         <translation>Failed to save patch result: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="228"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="229"/>
         <source>保存规则</source>
         <translation>Save Rules</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="782"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="777"/>
         <source>保存诊断报告</source>
         <translation>Save Diagnostic Report</translation>
     </message>
@@ -6390,7 +6352,7 @@ Expected vs. Actual Result:
         <translation>Keep Substantive Changes (Left)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="656"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="641"/>
         <source>信息</source>
         <translation>Info</translation>
     </message>
@@ -6424,11 +6386,6 @@ Expected vs. Actual Result:
         <translation>Modified</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="540"/>
-        <source>修改时间 (Touch)...</source>
-        <translation>Touch...</translation>
-    </message>
-    <message>
         <location filename="../ui/folder/foldercomparepage.cpp" line="126"/>
         <source>修改时间...</source>
         <translation>Modified Time...</translation>
@@ -6450,8 +6407,9 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="390"/>
-        <source>修改时间与属性 (Touch)...</source>
-        <translation>Touch (Time and Attributes)...</translation>
+        <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="540"/>
+        <source>修改时间与属性...</source>
+        <translation>Modify Timestamps &amp; Attributes...</translation>
     </message>
     <message>
         <location filename="../src/folder/foldercomparer.cpp" line="242"/>
@@ -6533,7 +6491,7 @@ Expected vs. Actual Result:
         <translation>Offset out of range</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="382"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="383"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
@@ -6626,7 +6584,7 @@ Expected vs. Actual Result:
         <translation>Full file · 16 bytes/line · Show ASCII</translation>
     </message>
     <message>
-        <location filename="../ui/kit/diffoverviewwidget.cpp" line="317"/>
+        <location filename="../ui/kit/diffoverviewwidget.cpp" line="339"/>
         <source>全文件差异概览 · 约 %1%（偏移 0x%2）· 点击跳转</source>
         <translation>Full File Diff Overview · ~%1% (Offset 0x%2) · Click to jump</translation>
     </message>
@@ -6673,7 +6631,7 @@ Expected vs. Actual Result:
         <translation>Uncheck All</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="343"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="346"/>
         <source>全部处理完毕</source>
         <translation>All items processed</translation>
     </message>
@@ -6713,12 +6671,12 @@ Expected vs. Actual Result:
         <translation>Collapse All</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="345"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="346"/>
         <source>全部操作</source>
         <translation>All Actions</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="366"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="367"/>
         <source>全部文件</source>
         <translation>All Files</translation>
     </message>
@@ -6769,6 +6727,11 @@ Expected vs. Actual Result:
         <translation>Skip All</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="379"/>
+        <source>全部页面</source>
+        <translation>All Pages</translation>
+    </message>
+    <message>
         <location filename="../src/platform/executablecomparer.cpp" line="447"/>
         <source>公司名称</source>
         <translation>Company Name</translation>
@@ -6806,7 +6769,7 @@ Expected vs. Actual Result:
         <translation>%1 diffs%2</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="211"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="210"/>
         <source>共 %1 处差异段</source>
         <translation>%1 diff sections total</translation>
     </message>
@@ -6846,7 +6809,7 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="244"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="511"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="525"/>
         <source>关于</source>
         <translation>About</translation>
     </message>
@@ -6902,23 +6865,23 @@ Expected vs. Actual Result:
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="113"/>
         <location filename="../ui/shell/comparewindow_tabs.cpp" line="114"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="115"/>
         <source>关闭会话</source>
         <translation>Close Session</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="824"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="780"/>
         <source>关闭其他标签</source>
         <translation>Close Other Tabs</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="391"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="392"/>
         <source>关闭内容搜索面板 (Esc)</source>
         <translation>Close Find in Files Panel (Esc)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="838"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="794"/>
         <source>关闭右侧标签</source>
         <translation>Close Tabs to the Right</translation>
     </message>
@@ -6928,14 +6891,15 @@ Expected vs. Actual Result:
         <translation>Close Current Tab</translation>
     </message>
     <message>
-        <location filename="../ui/kit/toastwidget.cpp" line="40"/>
+        <location filename="../ui/kit/toastwidget.cpp" line="41"/>
+        <location filename="../ui/table/tablegridview.cpp" line="117"/>
         <source>关闭提示</source>
         <translation>Dismiss</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="231"/>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="248"/>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="282"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="235"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="252"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="283"/>
         <source>关闭未保存会话</source>
         <translation>Close Unsaved Session</translation>
     </message>
@@ -6946,7 +6910,12 @@ Expected vs. Actual Result:
         <translation>Close Find Bar (Esc)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="819"/>
+        <location filename="../ui/kit/persistentalertstack.cpp" line="66"/>
+        <source>关闭此提示</source>
+        <translation>Dismiss notice</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="775"/>
         <source>关闭此标签</source>
         <translation>Close Tab</translation>
     </message>
@@ -6956,7 +6925,7 @@ Expected vs. Actual Result:
         <translation>Close In-Page Find (Esc)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="24"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="25"/>
         <source>关闭（覆盖父级）</source>
         <translation>Off (Override Parent)</translation>
     </message>
@@ -7111,7 +7080,7 @@ Expected vs. Actual Result:
         <translation>Failed to write crash dump file (error %1).</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="617"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="608"/>
         <source>写入换行符失败。</source>
         <translation>Failed to write line ending.</translation>
     </message>
@@ -7154,8 +7123,7 @@ Expected vs. Actual Result:
         <translation>Failed to write script log: </translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="524"/>
-        <location filename="../src/binary/binarypatch.cpp" line="554"/>
+        <location filename="../src/binary/binarypatch.cpp" line="503"/>
         <source>写入补丁替换字节失败。</source>
         <translation>Failed to write patch replacement bytes.</translation>
     </message>
@@ -7180,12 +7148,12 @@ Expected vs. Actual Result:
         <translation>Failed to write pass-through entry data.</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="628"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="619"/>
         <source>写入采纳行内容失败。</source>
         <translation>Failed to write accepted line content.</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="632"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="623"/>
         <source>写入采纳行换行符失败。</source>
         <translation>Failed to write line ending for accepted line.</translation>
     </message>
@@ -7201,7 +7169,7 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/table/tablecomparepage_edit.cpp" line="161"/>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="253"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="271"/>
         <source>写回表格失败：</source>
         <translation>Failed to save table: </translation>
     </message>
@@ -7229,17 +7197,17 @@ Expected vs. Actual Result:
         <translation>Conflict 0 / 0</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="400"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="401"/>
         <source>冲突全用右侧 (B → A)</source>
         <translation>Use Right for All Conflicts (B → A)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="399"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="400"/>
         <source>冲突全用左侧 (A → B)</source>
         <translation>Use Left for All Conflicts (A → B)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="401"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="402"/>
         <source>冲突全部跳过</source>
         <translation>Skip All Conflicts</translation>
     </message>
@@ -7254,22 +7222,22 @@ Expected vs. Actual Result:
         <translation>Conflicts</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="398"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="399"/>
         <source>冲突逐项裁决：</source>
         <translation>Resolve conflicts item by item:</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="303"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="302"/>
         <source>冲突项</source>
         <translation>Conflicts</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="699"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="697"/>
         <source>冲突（左 / 右）</source>
         <translation>Conflict (Left / Right)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="699"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="697"/>
         <source>冲突（左 / 基准 / 右）</source>
         <translation>Conflict (Left / Base / Right)</translation>
     </message>
@@ -7284,7 +7252,7 @@ Expected vs. Actual Result:
         <translation>Freeze Key Columns</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="199"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="202"/>
         <source>准备中...</source>
         <translation>Preparing...</translation>
     </message>
@@ -7321,7 +7289,7 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="138"/>
-        <location filename="../ui/shell/splitsessionview.cpp" line="46"/>
+        <location filename="../ui/shell/splitsessionview.cpp" line="49"/>
         <source>分屏</source>
         <translation>Split View</translation>
     </message>
@@ -7342,22 +7310,22 @@ Expected vs. Actual Result:
         <translation>Analyze 3-way folder diffs and save output safely</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="522"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="521"/>
         <source>分类</source>
         <translation>Category</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="451"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="464"/>
         <source>分组</source>
         <translation>Group</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="771"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="785"/>
         <source>分组 %1（已生效 %2 项继承规则；支持拖放会话/子分组至此，右键管理）</source>
         <translation>Group %1 (%2 inherited rules active; drag sessions or subgroups here, right-click to manage)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="774"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="788"/>
         <source>分组 %1（支持拖放会话/子分组至此，右键新建子分组或配置继承规则）</source>
         <translation>Group %1 (drag sessions or subgroups here; right-click to create a subgroup or configure inherited rules)</translation>
     </message>
@@ -7372,12 +7340,12 @@ Expected vs. Actual Result:
         <translation>Group updated to &quot;%1&quot;.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="93"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="94"/>
         <source>分组规则与继承 — %1</source>
         <translation>Group Rules &amp; Inheritance — %1</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="825"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="839"/>
         <source>分组规则与继承…</source>
         <translation>Group Rules and Inheritance...</translation>
     </message>
@@ -7423,7 +7391,7 @@ Expected vs. Actual Result:
         <translation>Page index is not ready yet. Please try again shortly.</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="543"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="534"/>
         <source>分页索引未就绪，无法保存。</source>
         <translation>Page index is not ready; cannot save.</translation>
     </message>
@@ -7438,12 +7406,12 @@ Expected vs. Actual Result:
         <translation>Page index path is empty; cannot reopen.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/splitsessionview.cpp" line="58"/>
+        <location filename="../ui/shell/splitsessionview.cpp" line="61"/>
         <source>切为主视图</source>
         <translation>Switch to Main View</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="778"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="734"/>
         <source>切换 / 取消向右分屏</source>
         <translation>Toggle Split Right</translation>
     </message>
@@ -7483,22 +7451,12 @@ Expected vs. Actual Result:
         <translation>Switch to this base folder level</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="743"/>
-        <source>切换到浅色模式</source>
-        <translation>Switch to Light Mode</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="743"/>
-        <source>切换到深色模式</source>
-        <translation>Switch to Dark Mode</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="415"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="413"/>
         <source>切换到现代浅色主题</source>
         <translation>Switch to Modern Light Theme</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="417"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="415"/>
         <source>切换到现代深色主题</source>
         <translation>Switch to Modern Dark Theme</translation>
     </message>
@@ -7508,7 +7466,7 @@ Expected vs. Actual Result:
         <translation>Switch to classic 11-column diff summary view</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="267"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="266"/>
         <source>切换后支持一键无损重启并自动恢复当前工作区</source>
         <translation>Restart seamlessly to apply and auto-restore current workspace</translation>
     </message>
@@ -7543,8 +7501,8 @@ Expected vs. Actual Result:
         <translation>Toggle Line Bookmark</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="679"/>
-        <location filename="../ui/text/textsessioncodec.cpp" line="528"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="678"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="497"/>
         <source>切换文本编码</source>
         <translation>Change Text Encoding</translation>
     </message>
@@ -7559,7 +7517,7 @@ Expected vs. Actual Result:
         <translation>Show/hide columns or reset default column order (or right-click header)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="648"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="647"/>
         <source>切换标签：%1</source>
         <translation>Switch Tab: %1</translation>
     </message>
@@ -7569,8 +7527,8 @@ Expected vs. Actual Result:
         <translation>Toggle Light / Dark theme</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="473"/>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="495"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="501"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="523"/>
         <source>切换界面语言</source>
         <translation>Switch UI Language</translation>
     </message>
@@ -7580,7 +7538,7 @@ Expected vs. Actual Result:
         <translation>Toggle Numbered Bookmark</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="523"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="492"/>
         <source>切换编码</source>
         <translation>Switch Encoding</translation>
     </message>
@@ -7679,7 +7637,7 @@ Expected vs. Actual Result:
         <translation>Delete Saved Record</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="844"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="858"/>
         <source>删除分组</source>
         <translation>Delete Group</translation>
     </message>
@@ -7712,12 +7670,12 @@ Expected vs. Actual Result:
         <translation>Delete Right</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="790"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="792"/>
         <source>删除右侧多余行</source>
         <translation>Delete Extra Right Row</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="636"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="638"/>
         <source>删除右侧行</source>
         <translation>Delete Right Row</translation>
     </message>
@@ -7738,12 +7696,12 @@ Expected vs. Actual Result:
         <translation>Delete Left</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="772"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="774"/>
         <source>删除左侧多余行</source>
         <translation>Delete Extra Left Row</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="633"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="635"/>
         <source>删除左侧行</source>
         <translation>Delete Left Row</translation>
     </message>
@@ -7784,7 +7742,7 @@ Expected vs. Actual Result:
         <translation>Invalid delete-row parameter.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="228"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="246"/>
         <source>删除行失败：</source>
         <translation>Failed to delete row: </translation>
     </message>
@@ -7873,34 +7831,34 @@ Expected vs. Actual Result:
         <translation>Clipboard</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="287"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="286"/>
         <source>剪贴板中没有可比较的文本内容。</source>
         <translation>No comparable text content in clipboard.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="293"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="311"/>
         <source>剪贴板中没有可比较的表格文本。</source>
         <translation>No comparable table text in clipboard.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="590"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="589"/>
         <source>剪贴板即时比较</source>
         <translation>Instant Clipboard Compare</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="303"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="302"/>
         <source>剪贴板文本与另一侧内容合计超过 64 MiB 内存上限。</source>
         <translation>Combined clipboard text and opposite side exceed the 64 MiB memory limit.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="372"/>
-        <location filename="../ui/shell/homepagewidget.cpp" line="379"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="371"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="378"/>
         <location filename="../ui/shell/windowmenuactionbinder.cpp" line="88"/>
         <source>剪贴板比较</source>
         <translation>Clipboard Compare</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="126"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="129"/>
         <source>办公文档 / PDF 当前仅支持只读提取对比，不支持直接文本写回。</source>
         <translation>Office documents and PDFs are compared via read-only text extraction; direct write-back is not supported.</translation>
     </message>
@@ -7910,7 +7868,7 @@ Expected vs. Actual Result:
         <translation>Extracted Office/PDF text is read-only. You can view it or save it as a text file, but you cannot overwrite the original document.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="627"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="626"/>
         <source>功能</source>
         <translation>Features</translation>
     </message>
@@ -7955,7 +7913,7 @@ Expected vs. Actual Result:
         <translation>Load Config</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="357"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="358"/>
         <source>动作预览筛选</source>
         <translation>Action Preview Filter</translation>
     </message>
@@ -7990,7 +7948,7 @@ Expected vs. Actual Result:
         <translation>Live re-compare canceled; previous diffs remain stale. Continue editing or save and press F5 to re-compare.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="449"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="448"/>
         <source>动态重比较失败：</source>
         <translation>Live re-compare failed: </translation>
     </message>
@@ -8041,19 +7999,19 @@ Expected vs. Actual Result:
         <translation>Include rules, e.g. *.cpp;*.h</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="151"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="152"/>
         <source>包含过滤</source>
         <translation>Include Filter</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercomparepage.cpp" line="89"/>
         <location filename="../ui/folder/foldermergepage.cpp" line="136"/>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="62"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="63"/>
         <source>包含隐藏文件</source>
         <translation>Include Hidden Files</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="56"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="57"/>
         <source>包含：%1</source>
         <translation>Include: %1</translation>
     </message>
@@ -8069,18 +8027,18 @@ Expected vs. Actual Result:
     </message>
     <message>
         <location filename="../ui/folder/folderbatchrenamedialog.cpp" line="66"/>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="373"/>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="71"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="374"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="72"/>
         <source>区分大小写</source>
         <translation>Case</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="68"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="69"/>
         <source>区分空白</source>
         <translation>Match whitespace</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="800"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="798"/>
         <source>区域 %1 / %2；(%3,%4) %5×%6%7</source>
         <translation>Region %1 / %2; (%3,%4) %5×%6%7</translation>
     </message>
@@ -8136,7 +8094,7 @@ Expected vs. Actual Result:
         <translation>Hex replace currently supports equal-length bytes only</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="614"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="599"/>
         <source>十六进制详情</source>
         <translation>Hex Details</translation>
     </message>
@@ -8186,7 +8144,12 @@ Expected vs. Actual Result:
         <translation>Single-Side Compare Transform</translation>
     </message>
     <message>
-        <location filename="../ui/binary/hexinspectorbar.cpp" line="429"/>
+        <location filename="../ui/shell/helpcontent.cpp" line="180"/>
+        <source>单侧行</source>
+        <translation>One-sided rows</translation>
+    </message>
+    <message>
+        <location filename="../ui/binary/hexinspectorbar.cpp" line="417"/>
         <source>单侧视图</source>
         <translation>Single-Side View</translation>
     </message>
@@ -8233,7 +8196,7 @@ Expected vs. Actual Result:
         <translation>Mono (1)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="446"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="445"/>
         <source>单实例标签复用</source>
         <translation>Single-Instance Tab Reuse</translation>
     </message>
@@ -8260,12 +8223,12 @@ Expected vs. Actual Result:
         <translation>Search input cannot exceed 1 MB</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="364"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="355"/>
         <source>单次采纳差异块超过 16 MiB 安全上限。</source>
         <translation>Single diff block exceeds 16 MiB safety limit.</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="300"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="291"/>
         <source>单次采纳差异块超过 16 MiB 安全上限，请缩小范围或使用外部工具合并。</source>
         <translation>Single diff block exceeds 16 MiB safety limit; narrow the selection or merge externally.</translation>
     </message>
@@ -8275,7 +8238,7 @@ Expected vs. Actual Result:
         <translation>Toggle A/B</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="144"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="152"/>
         <source>单页</source>
         <translation>Single Page</translation>
     </message>
@@ -8303,7 +8266,7 @@ Expected vs. Actual Result:
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="573"/>
         <location filename="../ui/image/imagecomparepage.cpp" line="577"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="564"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="562"/>
         <source>卷帘位置：%1%</source>
         <translation>Wipe Position: %1%</translation>
     </message>
@@ -8553,7 +8516,7 @@ Expected vs. Actual Result:
         <translation>Invalid local entry header in source archive: </translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="146"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="149"/>
         <source>原因</source>
         <translation>Reason</translation>
     </message>
@@ -8603,7 +8566,7 @@ Expected vs. Actual Result:
         <translation>Original Filename</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="295"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="286"/>
         <source>原文件行偏移索引异常。</source>
         <translation>Invalid line offset index in source file.</translation>
     </message>
@@ -8623,7 +8586,7 @@ Expected vs. Actual Result:
         <translation>Side-by-Side</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="561"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="530"/>
         <source>双侧：%1</source>
         <translation>Both: %1</translation>
     </message>
@@ -8674,7 +8637,7 @@ Expected vs. Actual Result:
         <translation>Visible Grid Columns (Drag Headers to Reorder)</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="145"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="153"/>
         <source>双页</source>
         <translation>Facing Pages</translation>
     </message>
@@ -8698,18 +8661,18 @@ Expected vs. Actual Result:
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="318"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="315"/>
         <source>取消 (Esc)</source>
         <translation>Cancel (Esc)</translation>
     </message>
     <message>
         <location filename="../ui/table/tableeditcontroller.cpp" line="722"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="807"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="809"/>
         <source>取消不重要列 (%1) 并重比</source>
         <translation>Clear Unimportant Column (%1) and Re-compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="631"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="630"/>
         <source>取消主窗口分屏视图</source>
         <translation>Exit Main Window Split View</translation>
     </message>
@@ -8719,12 +8682,12 @@ Expected vs. Actual Result:
         <translation>Cancel Task</translation>
     </message>
     <message>
-        <location filename="../ui/shell/splitsessionview.cpp" line="74"/>
+        <location filename="../ui/shell/splitsessionview.cpp" line="77"/>
         <source>取消分屏</source>
         <translation>Unsplit</translation>
     </message>
     <message>
-        <location filename="../ui/shell/splitsessionview.cpp" line="73"/>
+        <location filename="../ui/shell/splitsessionview.cpp" line="76"/>
         <source>取消分屏（保留会话标签）</source>
         <translation>Unsplit (Keep Session Tabs)</translation>
     </message>
@@ -8744,8 +8707,8 @@ Expected vs. Actual Result:
         <translation>Cancel running background comparison; does not close the window when idle.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="568"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="908"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="582"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="922"/>
         <source>取消置顶</source>
         <translation>Unpin</translation>
     </message>
@@ -8796,7 +8759,7 @@ Expected vs. Actual Result:
         <translation>Classical</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="248"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="251"/>
         <source>另存</source>
         <translation>Save As</translation>
     </message>
@@ -8853,13 +8816,13 @@ Expected vs. Actual Result:
         <translation>Read-Only (R)</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="128"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="131"/>
         <source>只读文档</source>
         <translation>Read-Only Document</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="134"/>
-        <location filename="../ui/text/texteditcontroller.cpp" line="166"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="137"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="169"/>
         <source>只读预览</source>
         <translation>Read-Only Preview</translation>
     </message>
@@ -8932,13 +8895,19 @@ Expected vs. Actual Result:
         <translation>Readable</translation>
     </message>
     <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="148"/>
+        <source>可选系统快捷入口（随时可在「设置 → 工具集成与配置」调整）</source>
+        <translation>Optional System Integrations (changeable anytime in Settings → Integrations &amp; Config)</translation>
+    </message>
+    <message>
         <location filename="../ui/text/textmergepage.cpp" line="138"/>
         <source>可选：留空则按两方文件直接合并</source>
         <translation>Optional: leave blank for direct 2-way merge</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="307"/>
-        <location filename="../ui/text/textmergewidgets.cpp" line="232"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="308"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="441"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="226"/>
         <source>右</source>
         <translation>Right</translation>
     </message>
@@ -9092,7 +9061,7 @@ Expected vs. Actual Result:
     <message>
         <location filename="../src/table/tablereport.cpp" line="241"/>
         <location filename="../src/text/textreport.cpp" line="165"/>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="447"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="446"/>
         <source>右侧内容 B</source>
         <translation>Right Content B</translation>
     </message>
@@ -9260,7 +9229,7 @@ No embedded cover</translation>
         <translation>Failed to parse Right structured document: </translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="634"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="636"/>
         <source>右侧无此行：从左侧删除该多余行</source>
         <translation>Missing on Right: Delete extra row from Left</translation>
     </message>
@@ -9321,17 +9290,17 @@ Files: %2
 Total Size: %3</translation>
     </message>
     <message>
-        <location filename="../ui/text/textdetailbar.cpp" line="527"/>
+        <location filename="../ui/text/textdetailbar.cpp" line="526"/>
         <source>右侧第 %1 行</source>
         <translation>Right Line %1</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="556"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="525"/>
         <source>右侧编码</source>
         <translation>Right Encoding</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="632"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="634"/>
         <source>右侧缺失此行：将左侧整行插入右侧表格</source>
         <translation>Missing on Right: Insert entire Left row into Right table</translation>
     </message>
@@ -9357,7 +9326,7 @@ Total Size: %3</translation>
         <translation>Right Table B</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview.cpp" line="287"/>
+        <location filename="../ui/table/tablegridview.cpp" line="290"/>
         <source>右侧表格网格</source>
         <translation>Right Table Grid</translation>
     </message>
@@ -9367,7 +9336,7 @@ Total Size: %3</translation>
         <translation>Right Table Path</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="458"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="459"/>
         <source>右侧视口外差异列：</source>
         <translation>Off-screen diff columns on Right: </translation>
     </message>
@@ -9416,7 +9385,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../src/text/textreport.cpp" line="73"/>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="509"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="506"/>
         <source>右侧预览</source>
         <translation>Right Preview</translation>
     </message>
@@ -9439,29 +9408,39 @@ Total Size: %3</translation>
         <translation>Right: Empty</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="434"/>
+        <source>右边距（毫米）</source>
+        <translation>Right margin (mm)</translation>
+    </message>
+    <message>
         <location filename="../ui/shell/helpcontent.cpp" line="229"/>
         <source>右键菜单</source>
         <translation>Context Menu</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="436"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="439"/>
         <source>右键菜单配置失败。</source>
         <translation>Failed to configure context menu.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="419"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="279"/>
+        <source>右键菜单配置未完全完成，稍后可在「设置 → 工具集成与配置」重试。</source>
+        <translation>Explorer context menu setup did not complete. You can retry later in Settings → Integrations &amp; Config.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="422"/>
         <source>右键菜单配置超时（15 秒）。</source>
         <translation>Context menu setup timed out (15s).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="202"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="265"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="203"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="269"/>
         <source>右：</source>
         <translation>Right: </translation>
     </message>
     <message>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="113"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="266"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="270"/>
         <source>右：—</source>
         <translation>Right: —</translation>
     </message>
@@ -9709,7 +9688,7 @@ Total Size: %3</translation>
         <translation>An unknown exception occurred during background task execution.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="522"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="521"/>
         <source>后缀匹配</source>
         <translation>Suffix Match</translation>
     </message>
@@ -9740,7 +9719,7 @@ Total Size: %3</translation>
         <translation>Add Local Files to Right Archive...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="779"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="735"/>
         <source>向右分屏查看</source>
         <translation>Split View Right</translation>
     </message>
@@ -9751,7 +9730,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="95"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="340"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="338"/>
         <source>向右旋转 90°</source>
         <translation>Rotate Right 90°</translation>
     </message>
@@ -9767,7 +9746,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="94"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="339"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="337"/>
         <source>向左旋转 90°</source>
         <translation>Rotate Left 90°</translation>
     </message>
@@ -9817,12 +9796,12 @@ Total Size: %3</translation>
         <translation>Start persistent JSONL batch pipeline (reads JSON arg arrays or {&quot;id&quot;,&quot;args&quot;:[...]} per line, outputs single-line JSON results, exits on EOF).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="426"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="425"/>
         <source>启动页与智能路由</source>
         <translation>Start Page &amp; Smart Routing</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="493"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="492"/>
         <source>启动页与路由</source>
         <translation>Home &amp; Routing</translation>
     </message>
@@ -9834,7 +9813,7 @@ Total Size: %3</translation>
         <translation>Enable</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="277"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="276"/>
         <source>启用 60/120Hz 惯性滚动与 F7/F8 缓动定位</source>
         <translation>Enable 60/120Hz inertial scrolling and F7/F8 smooth jump</translation>
     </message>
@@ -9849,9 +9828,9 @@ Total Size: %3</translation>
         <translation>Enable perceptual color delta and 1px anti-aliasing edge denoising to reduce false positives from imperceptible compression and subpixel noise</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="589"/>
-        <source>启用或禁用</source>
-        <translation>Enable / Disable</translation>
+        <location filename="../ui/shell/settingsdialog.cpp" line="588"/>
+        <source>启用或禁用「%1」的新建会话入口。</source>
+        <translation>Enable or disable the new session entry for &quot;%1&quot;.</translation>
     </message>
     <message>
         <location filename="../src/table/tablecomparer.cpp" line="255"/>
@@ -9879,7 +9858,7 @@ Total Size: %3</translation>
         <translation>CLI</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="94"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="95"/>
         <source>命令行附加 --dry-run 预演</source>
         <translation>Append --dry-run to CLI command</translation>
     </message>
@@ -9891,7 +9870,7 @@ Total Size: %3</translation>
     <message>
         <location filename="../ui/kit/titlebar.cpp" line="233"/>
         <location filename="../ui/shell/helpcontent.cpp" line="148"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="120"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="119"/>
         <source>命令面板</source>
         <translation>Command Palette</translation>
     </message>
@@ -9901,7 +9880,7 @@ Total Size: %3</translation>
         <translation>Command Palette &amp; Quick Jump (Ctrl+K)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="217"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="216"/>
         <source>品牌湛蓝（默认）</source>
         <translation>Brand Azure (Default)</translation>
     </message>
@@ -10048,7 +10027,7 @@ Total Size: %3</translation>
         <translation>Image Compare</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="355"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="353"/>
         <source>图像比较 PDF 已保存：</source>
         <translation>Image compare PDF saved: </translation>
     </message>
@@ -10058,17 +10037,17 @@ Total Size: %3</translation>
         <translation>Enable perceptual color tolerance and anti-aliasing denoising for image compare.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="175"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="173"/>
         <source>图像比较失败：</source>
         <translation>Image compare failed: </translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="170"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="168"/>
         <source>图像比较完成：A %1×%2，B %3×%4；差异像素 %5 / %6%9；最大通道差 %7；差异边界 %8。</source>
         <translation>Image compare complete: A %1×%2, B %3×%4; Diff pixels %5 / %6%9; Max channel delta %7; Diff bounds %8.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="174"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="172"/>
         <source>图像比较已取消。</source>
         <translation>Image compare canceled.</translation>
     </message>
@@ -10101,6 +10080,35 @@ Total Size: %3</translation>
         <location filename="../src/platform/imagestream_win.cpp" line="210"/>
         <source>图像页索引超出范围。</source>
         <translation>Image page index out of range.</translation>
+    </message>
+    <message>
+        <location filename="../src/cli/commandline.cpp" line="525"/>
+        <source>图形界面与终端协同开关（配合 Compare.com）：
+  Compare &lt;左路径&gt; &lt;右路径&gt;                 直接打开图形对比界面并立即释放终端。
+  Compare --wait &lt;左路径&gt; &lt;右路径&gt;          打开独立窗口并阻塞等待窗口关闭后返回退出码。
+  Compare --merge &lt;左&gt; &lt;右&gt; &lt;基准&gt; &lt;输出&gt;   打开三方合并窗口并阻塞等待（适合 git mergetool）。
+
+批处理高速管道协议（--cli-batch-stdin）：
+  输入（stdin，UTF-8 JSONL，单行 &lt;= 1 MiB，空行忽略）：
+    1) 数组格式：[&quot;--text-compare&quot;, &quot;left.txt&quot;, &quot;right.txt&quot;]
+    2) 对象格式：{&quot;id&quot;: &quot;job-1&quot;, &quot;args&quot;: [&quot;--auto-compare&quot;, &quot;a&quot;, &quot;b&quot;]}
+  输出（stdout，逐行紧凑 JSON）：
+    {&quot;exitCode&quot;: 0|1|2, &quot;stdout&quot;: &quot;...&quot;, &quot;stderr&quot;: &quot;...&quot;[, &quot;id&quot;: ...]}
+  约定：0=相同/成功，1=发现差异或合并冲突，2=参数/运行错误，3=用户取消；禁止嵌套 --cli-batch-stdin；stdin 关闭后返回 0。
+</source>
+        <translation>GUI &amp; Terminal Switches (with Compare.com):
+  Compare &lt;left&gt; &lt;right&gt;                    Open GUI comparison and return immediately.
+  Compare --wait &lt;left&gt; &lt;right&gt;             Open a dedicated window and wait for exit code.
+  Compare --merge &lt;left&gt; &lt;right&gt; &lt;base&gt; &lt;out&gt; Open 3-way merge window and wait (for git mergetool).
+
+High-speed Batch Pipeline (--cli-batch-stdin):
+  Input (stdin, UTF-8 JSONL, &lt;= 1 MiB per line, blank lines ignored):
+    1) Array form:  [&quot;--text-compare&quot;, &quot;left.txt&quot;, &quot;right.txt&quot;]
+    2) Object form: {&quot;id&quot;: &quot;job-1&quot;, &quot;args&quot;: [&quot;--auto-compare&quot;, &quot;a&quot;, &quot;b&quot;]}
+  Output (stdout, compact JSON per line):
+    {&quot;exitCode&quot;: 0|1|2, &quot;stdout&quot;: &quot;...&quot;, &quot;stderr&quot;: &quot;...&quot;[, &quot;id&quot;: ...]}
+  Codes: 0=equal/ok, 1=diff/conflict, 2=usage/runtime error, 3=canceled; nested --cli-batch-stdin is disallowed; returns 0 on EOF.
+</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="867"/>
@@ -10143,7 +10151,7 @@ Total Size: %3</translation>
         <translation>Toggle between stacked (landscape) and side-by-side (portrait) 3-pane layout</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="215"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="218"/>
         <source>在主窗格中直接编辑文本</source>
         <translation>Edit text directly in main pane</translation>
     </message>
@@ -10153,7 +10161,7 @@ Total Size: %3</translation>
         <translation>Open This Offset in Binary Compare (0x%1)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="462"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="461"/>
         <source>在任意比较页菜单中执行「将当前规则设为新建默认值」后，后续新建同类会话将自动套用这些规则。</source>
         <translation>Use &quot;Set Current Rules as Default&quot; in any comparison view menu to apply its rules to new sessions of that type.</translation>
     </message>
@@ -10161,6 +10169,11 @@ Total Size: %3</translation>
         <location filename="../ui/folder/foldermergepage.cpp" line="371"/>
         <source>在对比视图中打开 (Enter)</source>
         <translation>Open in Compare View (Enter)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/homesessionrail.cpp" line="484"/>
+        <source>在对比页按 Ctrl+S 保存常用组合</source>
+        <translation>Press Ctrl+S on any compare tab to save favorites</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="616"/>
@@ -10173,19 +10186,19 @@ Total Size: %3</translation>
         <translation>Find in current topic...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="173"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="172"/>
         <source>在当前子会话中原地切换到父文件夹的上一个差异或单侧文件。</source>
         <translation>Switch in place to the previous diff or orphan file in the parent folder.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="172"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="171"/>
         <source>在当前子会话中原地切换到父文件夹的下一个差异或单侧文件。</source>
         <translation>Switch in place to the next diff or orphan file in the parent folder.</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercomparepage.cpp" line="141"/>
-        <source>在当前差异/孤立/全部文件中后台搜索文本内容 (Ctrl+Shift+F)</source>
-        <translation>Search text in differing, orphan, or all files in the background (Ctrl+Shift+F)</translation>
+        <source>在当前差异 / 仅单侧 / 全部文件中后台搜索文本内容 (Ctrl+Shift+F)</source>
+        <translation>Search text in the background across differing, one-sided, or all files (Ctrl+Shift+F)</translation>
     </message>
     <message>
         <location filename="../ui/shell/helpdialog.cpp" line="163"/>
@@ -10198,7 +10211,7 @@ Total Size: %3</translation>
         <translation>View and merge all --- multi-document YAML in a single tree</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="351"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="352"/>
         <source>在文件中搜索内容</source>
         <translation>Find in Files</translation>
     </message>
@@ -10208,7 +10221,7 @@ Total Size: %3</translation>
         <translation>Keep and mark unimportant differences in text comparison results.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="287"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="286"/>
         <source>在标签栏下方展开传统菜单栏（支持 Alt+S / Alt+F / Alt+E / Alt+V）</source>
         <translation>Show classic menu bar below tab bar (supports Alt+S / Alt+F / Alt+E / Alt+V)</translation>
     </message>
@@ -10223,7 +10236,7 @@ Total Size: %3</translation>
         <translation>Paste unified diff patch here (with --- / +++ / @@ ... @@ hunks)...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="786"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="742"/>
         <source>在独立新窗口中打开</source>
         <translation>Open in New Window</translation>
     </message>
@@ -10240,7 +10253,7 @@ Total Size: %3</translation>
         <translation>Show in Explorer</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="811"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="767"/>
         <source>在资源管理器中显示右侧</source>
         <translation>Show Right in Explorer</translation>
     </message>
@@ -10260,7 +10273,7 @@ Total Size: %3</translation>
         <translation>Show Right Media File in Explorer</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="799"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="755"/>
         <source>在资源管理器中显示左侧</source>
         <translation>Show Left in Explorer</translation>
     </message>
@@ -10287,7 +10300,7 @@ Total Size: %3</translation>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="97"/>
         <location filename="../ui/image/imagecomparepage.cpp" line="553"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="342"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="340"/>
         <source>垂直翻转</source>
         <translation>Flip Vertical</translation>
     </message>
@@ -10445,7 +10458,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldersyncpanel.cpp" line="63"/>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="387"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="388"/>
         <source>复制到右侧 (A → B)</source>
         <translation>Copy to Right (A → B)</translation>
     </message>
@@ -10467,12 +10480,12 @@ Total Size: %3</translation>
     <message>
         <location filename="../ui/kit/apptheme_palette.cpp" line="137"/>
         <location filename="../ui/shell/windowmenuactionbinder.cpp" line="102"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="677"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="676"/>
         <source>复制到右侧并打开下一差异文件</source>
         <translation>Copy to Right and Open Next Diff</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="570"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="567"/>
         <source>复制到右侧（当前差异段）</source>
         <translation>Copy to Right (Current Diff)</translation>
     </message>
@@ -10527,12 +10540,12 @@ Total Size: %3</translation>
     <message>
         <location filename="../ui/kit/apptheme_palette.cpp" line="138"/>
         <location filename="../ui/shell/windowmenuactionbinder.cpp" line="103"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="681"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="680"/>
         <source>复制到左侧并打开下一差异文件</source>
         <translation>Copy to Left and Open Next Diff</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="570"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="567"/>
         <source>复制到左侧（当前差异段）</source>
         <translation>Copy to Left (Current Diff)</translation>
     </message>
@@ -10547,7 +10560,7 @@ Total Size: %3</translation>
         <translation>Copy Cell →</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="799"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="801"/>
         <source>复制单元格文本 (Ctrl+C)</source>
         <translation>Copy Cell Text (Ctrl+C)</translation>
     </message>
@@ -10558,7 +10571,7 @@ Total Size: %3</translation>
         <translation>Copy Right Value</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="347"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="345"/>
         <source>复制右侧图像</source>
         <translation>Copy Right Image</translation>
     </message>
@@ -10573,12 +10586,12 @@ Total Size: %3</translation>
         <translation>Copy Right Timestamp to Left (B → A)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="806"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="762"/>
         <source>复制右侧路径</source>
         <translation>Copy Right Path</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="123"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="124"/>
         <source>复制命令行</source>
         <translation>Copy Command</translation>
     </message>
@@ -10609,7 +10622,7 @@ Total Size: %3</translation>
         <translation>Copy Left Value</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="346"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="344"/>
         <source>复制左侧图像</source>
         <translation>Copy Left Image</translation>
     </message>
@@ -10624,7 +10637,7 @@ Total Size: %3</translation>
         <translation>Copy Left Timestamp to Right (A → B)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="794"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="750"/>
         <source>复制左侧路径</source>
         <translation>Copy Left Path</translation>
     </message>
@@ -10634,7 +10647,7 @@ Total Size: %3</translation>
         <translation>Copy Left/Right Values</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="348"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="346"/>
         <source>复制差异图</source>
         <translation>Copy Diff Image</translation>
     </message>
@@ -10649,17 +10662,17 @@ Total Size: %3</translation>
         <translation>Copy Offset (0x%1)</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="332"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="330"/>
         <source>复制当前像素详情</source>
         <translation>Copy Current Pixel Details</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="604"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="589"/>
         <source>复制当前段到右侧</source>
         <translation>Copy Section to Right</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="605"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="590"/>
         <source>复制当前段到左侧</source>
         <translation>Copy Section to Left</translation>
     </message>
@@ -10690,7 +10703,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../ui/table/tablegridview.cpp" line="70"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="641"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="643"/>
         <source>复制整行 →</source>
         <translation>Copy Row →</translation>
     </message>
@@ -10750,7 +10763,7 @@ Total Size: %3</translation>
         <translation>Copy destination is invalid or identical to source: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="137"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="138"/>
         <source>复制脚本</source>
         <translation>Copy Script</translation>
     </message>
@@ -10831,15 +10844,20 @@ Total Size: %3</translation>
         <translation>Composite Keys</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="165"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="359"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="164"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="358"/>
         <source>外观与主题</source>
         <translation>Appearance / Theme</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="652"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="654"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="656"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="98"/>
+        <source>外观与语言</source>
+        <translation>Appearance &amp; Language</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="651"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="653"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="655"/>
         <source>外观与配置</source>
         <translation>Appearance &amp; Settings</translation>
     </message>
@@ -10972,7 +10990,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../src/binary/binaryreport.cpp" line="173"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="393"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="396"/>
         <location filename="../ui/text/textvisualhighlighter_status.cpp" line="298"/>
         <source>失败</source>
         <translation>Failed</translation>
@@ -11015,7 +11033,7 @@ Total Size: %3</translation>
     <message>
         <location filename="../src/core/formatregistry.cpp" line="108"/>
         <location filename="../ui/kit/sessiondefaults.cpp" line="65"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="599"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="598"/>
         <source>媒体标签比较</source>
         <translation>Media Tag Compare</translation>
     </message>
@@ -11073,9 +11091,9 @@ Total Size: %3</translation>
         <translation>Sub-session %1/%2: %3</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="669"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="671"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="673"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="668"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="670"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="672"/>
         <source>子会话导航</source>
         <translation>Sub-Session Navigation</translation>
     </message>
@@ -11105,7 +11123,7 @@ Total Size: %3</translation>
         <translation>Font</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="395"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="394"/>
         <source>字体大小：</source>
         <translation>Font size:</translation>
     </message>
@@ -11127,17 +11145,12 @@ Total Size: %3</translation>
         <translation>Char Align</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="615"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="600"/>
         <source>字符对齐详情</source>
         <translation>Character Alignment Details</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="416"/>
-        <source>字符对齐详情；· 表示该侧缺少字符；编辑请使用编辑菜单中的主窗格编辑</source>
-        <translation>Character alignment details; · marks missing characters; use the Edit menu to edit the main pane</translation>
-    </message>
-    <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="310"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="328"/>
         <source>字符编码</source>
         <translation>Encoding</translation>
     </message>
@@ -11190,22 +11203,17 @@ Total Size: %3</translation>
         <translation>Archive (A)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpcontent.cpp" line="180"/>
-        <source>孤立行</source>
-        <translation>Orphan Rows</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="175"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="174"/>
         <source>安全复制当前文件到右侧，并自动打开父文件夹的下一差异文件。</source>
         <translation>Safely copy the current file to Right and automatically open the next diff file in the parent folder.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="176"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="175"/>
         <source>安全复制当前文件到左侧，并自动打开父文件夹的下一差异文件。</source>
         <translation>Safely copy the current file to Left and automatically open the next diff file in the parent folder.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="675"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="678"/>
         <source>安全提示：已隔离导入的外部转换器</source>
         <translation>Security Notice: Imported External Converters Quarantined</translation>
     </message>
@@ -11250,7 +11258,7 @@ Total Size: %3</translation>
         <translation>Full scan completed, but diff details were capped by the retention limit; there are at least as many diff sections as exported.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="428"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="448"/>
         <source>完整行内容（确认后直接更新主窗格，支持 Ctrl+Z 撤销）：</source>
         <translation>Full line content (updates main pane on confirm; Ctrl+Z to undo):</translation>
     </message>
@@ -11276,7 +11284,7 @@ Total Size: %3</translation>
         <translation>Failed to seek to source file offset.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="400"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="399"/>
         <source>实时代码与十六进制预览</source>
         <translation>Live Code &amp; Hex Preview</translation>
     </message>
@@ -11301,7 +11309,7 @@ Total Size: %3</translation>
         <translation>Live-test Left path:</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="402"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="401"/>
         <location filename="../ui/text/textvisualhighlighter_status.cpp" line="172"/>
         <source>实时编辑</source>
         <translation>Live Edit</translation>
@@ -11317,7 +11325,7 @@ Total Size: %3</translation>
         <translation>Compared Bytes</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="523"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="522"/>
         <source>实际能力</source>
         <translation>Capabilities</translation>
     </message>
@@ -11369,7 +11377,7 @@ Total Size: %3</translation>
         <translation>Comparison temporary file path is empty.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="416"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="415"/>
         <source>对比字体与视口</source>
         <translation>Compare Font &amp; Viewport</translation>
     </message>
@@ -11425,7 +11433,7 @@ Total Size: %3</translation>
         <translation>Align Offset</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="653"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="673"/>
         <source>对齐占位行不能作为手工对齐目标，请选择实际源文件行。</source>
         <translation>Alignment placeholder lines cannot be used as manual alignment targets; select an actual source line.</translation>
     </message>
@@ -11482,7 +11490,7 @@ Total Size: %3</translation>
         <translation>Imported DLL Count</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="648"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="651"/>
         <source>导入便携配置包</source>
         <translation>Import Config Bundle</translation>
     </message>
@@ -11507,7 +11515,7 @@ Total Size: %3</translation>
         <translation>Import Diffs</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="660"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="663"/>
         <source>导入成功：调色盘 %1 项、快捷键 %2 项、格式规则 %3 项、外部转换器 %4 项、会话模板 %5 项。</source>
         <translation>Import complete: %1 palettes, %2 shortcuts, %3 format rules, %4 external converters, %5 session templates.</translation>
     </message>
@@ -11527,7 +11535,7 @@ Total Size: %3</translation>
         <translation>Import Settings...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="656"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="659"/>
         <source>导入配置包失败</source>
         <translation>Import Settings Failed</translation>
     </message>
@@ -11580,7 +11588,7 @@ Total Size: %3</translation>
     <message>
         <location filename="../ui/binary/binarycomparepage_session.cpp" line="263"/>
         <location filename="../ui/folder/foldermergepage_workflow.cpp" line="672"/>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="166"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="464"/>
         <source>导出 PDF</source>
         <translation>Export PDF</translation>
     </message>
@@ -11633,7 +11641,7 @@ Total Size: %3</translation>
         <translation>Binary patch export canceled.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="628"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="631"/>
         <source>导出便携配置包</source>
         <translation>Export Config Bundle</translation>
     </message>
@@ -11726,12 +11734,12 @@ Total Size: %3</translation>
         <translation>Export Ordinal Base</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="707"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="706"/>
         <source>导出当前会话为自动化脚本 (@script.txt)</source>
         <translation>Export Session as Script (@script.txt)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="709"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="708"/>
         <source>导出当前比较结果为 PDF</source>
         <translation>Export Current Comparison to PDF</translation>
     </message>
@@ -11804,7 +11812,7 @@ Total Size: %3</translation>
         <translation>Export Folder Cascading HTML Report</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="587"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="556"/>
         <source>导出文本比较报告</source>
         <translation>Export Text Compare Report</translation>
     </message>
@@ -11845,12 +11853,12 @@ Total Size: %3</translation>
         <translation>Export Cascading HTML Report (with Child Diffs)...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="44"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="45"/>
         <source>导出自动化脚本 (@script.txt) 向导</source>
         <translation>Export Automation Script (@script.txt) Wizard</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux.cpp" line="631"/>
+        <location filename="../ui/kit/workflowux.cpp" line="628"/>
         <source>导出范围：</source>
         <translation>Export Scope: </translation>
     </message>
@@ -11871,7 +11879,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldersessioncodec.cpp" line="561"/>
-        <location filename="../ui/text/textcomparepage.cpp" line="450"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="447"/>
         <source>导出补丁失败</source>
         <translation>Export Patch Failed</translation>
     </message>
@@ -11896,12 +11904,12 @@ Total Size: %3</translation>
         <translation>Export Settings...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="638"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="641"/>
         <source>导出配置包失败</source>
         <translation>Export Settings Failed</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="622"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="621"/>
         <source>导航</source>
         <translation>Navigate</translation>
     </message>
@@ -11944,7 +11952,7 @@ If the target exists, the operation will stop without overwriting. Continue?</tr
         <translation>Delete group &quot;%1&quot;, its subgroups, and its group rules? Saved sessions inside will not be deleted and will move to the parent group. Continue?</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="331"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="329"/>
         <source>将右侧像素 %1 设为忽略色并重比</source>
         <translation>Ignore Right Pixel Color %1 and Re-compare</translation>
     </message>
@@ -11954,12 +11962,12 @@ If the target exists, the operation will stop without overwriting. Continue?</tr
         <translation>Force-align Right cursor line with Base cursor line; takes effect after clicking Start Merge</translation>
     </message>
     <message>
-        <location filename="../ui/shell/splitsessionview.cpp" line="61"/>
+        <location filename="../ui/shell/splitsessionview.cpp" line="64"/>
         <source>将右侧分屏会话切换为左侧主视图</source>
         <translation>Switch Right split session to Left main view</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="783"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="785"/>
         <source>将右侧单元格插入左侧新行</source>
         <translation>Insert Right Cell as New Left Row</translation>
     </message>
@@ -11975,12 +11983,12 @@ If the target exists, the operation will stop without overwriting. Continue?</tr
     </message>
     <message>
         <location filename="../ui/table/tablegridview.cpp" line="74"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="644"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="646"/>
         <source>将右侧当前行所有映射列写回左侧对应行</source>
         <translation>Copy all mapped columns of the current Right row to the corresponding Left row</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="778"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="780"/>
         <source>将右侧整行插入左侧</source>
         <translation>Insert Right Row into Left</translation>
     </message>
@@ -12037,7 +12045,7 @@ Continue?</translation>
         <translation>Treat matching Left and Right text as equivalent (e.g., old version as new version)</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="330"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="328"/>
         <source>将左侧像素 %1 设为忽略色并重比</source>
         <translation>Ignore Left Pixel Color %1 and Re-compare</translation>
     </message>
@@ -12047,7 +12055,7 @@ Continue?</translation>
         <translation>Force-align Left cursor line with Base cursor line; takes effect after clicking Start Merge</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="765"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="767"/>
         <source>将左侧单元格插入右侧新行</source>
         <translation>Insert Left Cell as New Right Row</translation>
     </message>
@@ -12063,12 +12071,12 @@ Continue?</translation>
     </message>
     <message>
         <location filename="../ui/table/tablegridview.cpp" line="71"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="642"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="644"/>
         <source>将左侧当前行所有映射列写回右侧对应行</source>
         <translation>Copy all mapped columns of the current Left row to the corresponding Right row</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="760"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="762"/>
         <source>将左侧整行插入右侧</source>
         <translation>Insert Left Row into Right</translation>
     </message>
@@ -12108,12 +12116,12 @@ Continue?</translation>
         <translation>Copy current diff section to Left</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="635"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="634"/>
         <source>将当前标签移出到独立新窗口</source>
         <translation>Move current tab to a new window</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="155"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="154"/>
         <source>将当前比较会话导出为可由命令行自动执行的 @script.txt 脚本。</source>
         <translation>Export current compare session as an automated CLI @script.txt script.</translation>
     </message>
@@ -12128,8 +12136,8 @@ Continue?</translation>
         <translation>Merge node/subtree to Left (B→A)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="252"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="638"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="251"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="637"/>
         <source>将当前规则设为新建默认值</source>
         <translation>Set Current Rules as Default</translation>
     </message>
@@ -12139,17 +12147,17 @@ Continue?</translation>
         <translation>This will copy %1 item(s) and delete %2 item(s) in the output folder per the current preview (remaining items skipped). Continue merge?</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="511"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="510"/>
         <source>将格式启用状态和自定义扩展名掩码恢复为内置默认值，保存后生效。</source>
         <translation>Restore enabled formats and custom extension masks to built-in defaults (takes effect after saving).</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="795"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="752"/>
         <source>将此差异段复制到右侧。</source>
         <translation>Copy this diff section to Right.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="796"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="753"/>
         <source>将此差异段复制到左侧。</source>
         <translation>Copy this diff section to Left.</translation>
     </message>
@@ -12159,7 +12167,7 @@ Continue?</translation>
         <translation>Write %1 archive entries to %2 (target archive will be updated atomically). Continue?</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="550"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="547"/>
         <source>将选中内容标为不重要差异 (“%1”)</source>
         <translation>Mark selection as unimportant diff (&quot;%1&quot;)</translation>
     </message>
@@ -12184,8 +12192,7 @@ Continue?</translation>
         <translation>Merge selected nodes or subtrees (multi-select supported) from Left to Right</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="471"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="584"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="598"/>
         <source>尚无保存的会话</source>
         <translation>No saved sessions</translation>
     </message>
@@ -12197,8 +12204,7 @@ Continue?</translation>
         <translation>No comparison results yet</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="406"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="575"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="589"/>
         <source>尚无自动保存会话</source>
         <translation>No auto-saved sessions yet</translation>
     </message>
@@ -12216,42 +12222,37 @@ Continue?</translation>
         <translation>Not Compared</translation>
     </message>
     <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="156"/>
-        <source>尚未选择左侧项目。请先右键一个文件或文件夹并选择“Compare：选择为左侧”。</source>
-        <translation>No Left item selected. Right-click a file or folder and choose &quot;Compare: Select Left&quot; first.</translation>
-    </message>
-    <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="427"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="447"/>
         <source>就地编辑右侧第 %1 行</source>
         <translation>Edit Right line %1 inline</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="427"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="447"/>
         <source>就地编辑左侧第 %1 行</source>
         <translation>Edit Left line %1 inline</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="290"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="284"/>
         <source>就地采纳两侧（先右后左）并解决此冲突</source>
         <translation>Take Right then Left in place to resolve this conflict</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="289"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="283"/>
         <source>就地采纳两侧（先左后右）并解决此冲突</source>
         <translation>Take Left then Right in place to resolve this conflict</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="288"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="282"/>
         <source>就地采纳右侧并解决此冲突</source>
         <translation>Take Right in place to resolve this conflict</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="286"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="280"/>
         <source>就地采纳基准并解决此冲突</source>
         <translation>Take Base in place to resolve this conflict</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="287"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="281"/>
         <source>就地采纳左侧并解决此冲突</source>
         <translation>Take Left in place to resolve this conflict</translation>
     </message>
@@ -12382,8 +12383,8 @@ Continue?</translation>
         <translation>Attributes Differ (Left %1 / Right %2)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="151"/>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="165"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="190"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="215"/>
         <source>崩溃诊断已保存至：%1（版本 %2 · %3）</source>
         <translation>Crash dump saved to: %1 (Version %2 · %3)</translation>
     </message>
@@ -12667,7 +12668,7 @@ Continue?</translation>
         <translation>Invalid workspace text Right encoding parameter.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="469"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="438"/>
         <source>工作区文本右侧输入来源无效。</source>
         <translation>Invalid workspace text Right input source.</translation>
     </message>
@@ -12687,7 +12688,7 @@ Continue?</translation>
         <translation>Invalid workspace text Left encoding parameter.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="464"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="433"/>
         <source>工作区文本左侧输入来源无效。</source>
         <translation>Invalid workspace text Left input source.</translation>
     </message>
@@ -12916,12 +12917,12 @@ Continue?</translation>
         <translation>Invalid workflow session output parameter.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="458"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="457"/>
         <source>工作流会话默认模板</source>
         <translation>Default Session Templates</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="481"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="480"/>
         <source>工作流类型</source>
         <translation>Workflow Type</translation>
     </message>
@@ -12956,8 +12957,8 @@ Continue?</translation>
         <translation>Tools</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="140"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="273"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="138"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="272"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="245"/>
         <source>工具(&amp;T)</source>
         <translation>&amp;Tools</translation>
@@ -12968,13 +12969,14 @@ Continue?</translation>
         <translation>Toolbar</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="672"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="671"/>
         <source>工具集成与配置</source>
         <translation>Tools &amp; Configuration</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="307"/>
-        <location filename="../ui/text/textmergewidgets.cpp" line="230"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="308"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="439"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="224"/>
         <source>左</source>
         <translation>Left</translation>
     </message>
@@ -13019,7 +13021,7 @@ Continue?</translation>
         <translation>Left (L)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="692"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="690"/>
         <source>左侧 + 右侧</source>
         <translation>Left + Right</translation>
     </message>
@@ -13158,7 +13160,7 @@ Continue?</translation>
     <message>
         <location filename="../src/table/tablereport.cpp" line="240"/>
         <location filename="../src/text/textreport.cpp" line="164"/>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="447"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="446"/>
         <source>左侧内容 A</source>
         <translation>Left Content A</translation>
     </message>
@@ -13352,7 +13354,7 @@ No Embedded Cover</translation>
         <translation>Failed to parse Left structured document: </translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="637"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="639"/>
         <source>左侧无此行：从右侧删除该多余行</source>
         <translation>Missing on Left: delete extra row from Right</translation>
     </message>
@@ -13408,17 +13410,17 @@ Files: %2
 Total Size: %3</translation>
     </message>
     <message>
-        <location filename="../ui/text/textdetailbar.cpp" line="526"/>
+        <location filename="../ui/text/textdetailbar.cpp" line="525"/>
         <source>左侧第 %1 行</source>
         <translation>Left Line %1</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="555"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="524"/>
         <source>左侧编码</source>
         <translation>Left Encoding</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="639"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="641"/>
         <source>左侧缺失此行：将右侧整行插入左侧表格</source>
         <translation>Missing on Left: insert Right row into Left table</translation>
     </message>
@@ -13444,7 +13446,7 @@ Total Size: %3</translation>
         <translation>Left Table A</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview.cpp" line="287"/>
+        <location filename="../ui/table/tablegridview.cpp" line="290"/>
         <source>左侧表格网格</source>
         <translation>Left Table Grid</translation>
     </message>
@@ -13503,7 +13505,7 @@ Total Size: %3</translation>
     </message>
     <message>
         <location filename="../src/text/textreport.cpp" line="72"/>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="509"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="506"/>
         <source>左侧预览</source>
         <translation>Left Preview</translation>
     </message>
@@ -13678,7 +13680,7 @@ Right: %5 (%6)</translation>
         <translation>Left or Right root path does not exist or is not a local folder.</translation>
     </message>
     <message>
-        <location filename="../ui/binary/hexinspectorbar.cpp" line="423"/>
+        <location filename="../ui/binary/hexinspectorbar.cpp" line="411"/>
         <source>左右解码完全一致</source>
         <translation>Left and Right decoded values match</translation>
     </message>
@@ -13693,8 +13695,13 @@ Right: %5 (%6)</translation>
         <translation>Left and Right inputs must be existing regular table files</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="200"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="262"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="433"/>
+        <source>左边距（毫米）</source>
+        <translation>Left margin (mm)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="201"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="266"/>
         <source>左：</source>
         <translation>Left: </translation>
     </message>
@@ -13705,13 +13712,13 @@ Right: %5 (%6)</translation>
     </message>
     <message>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="109"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="263"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="267"/>
         <source>左：—</source>
         <translation>Left: —</translation>
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="403"/>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="103"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="102"/>
         <location filename="../ui/folder/foldercomparepage.cpp" line="133"/>
         <source>差异</source>
         <translation>Diff</translation>
@@ -13727,12 +13734,12 @@ Right: %5 (%6)</translation>
         <translation>Diff %1 / %2 · A Line %3 · B Line %4</translation>
     </message>
     <message>
-        <location filename="../ui/kit/diffoverviewwidget.cpp" line="301"/>
+        <location filename="../ui/kit/diffoverviewwidget.cpp" line="323"/>
         <source>差异 %1 / %2 · 偏移 0x%3 · %4 字节</source>
         <translation>Diff %1 / %2 · Offset 0x%3 · %4 bytes</translation>
     </message>
     <message>
-        <location filename="../ui/kit/diffoverviewwidget.cpp" line="298"/>
+        <location filename="../ui/kit/diffoverviewwidget.cpp" line="320"/>
         <source>差异 %1 / %2 · 第 %3 行（%4 行）</source>
         <translation>Diff %1 / %2 · Line %3 (%4 lines)</translation>
     </message>
@@ -13775,9 +13782,9 @@ Right: %5 (%6)</translation>
         <translation>Diffs · Showing first %1</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="365"/>
-        <source>差异与孤立</source>
-        <translation>Diffs / Orphans</translation>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="366"/>
+        <source>差异与单侧</source>
+        <translation>Differences &amp; One-sided</translation>
     </message>
     <message>
         <location filename="../ui/kit/pairedresultview.cpp" line="416"/>
@@ -13790,7 +13797,7 @@ Right: %5 (%6)</translation>
         <translation>Diff Pixels</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="456"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="457"/>
         <source>差异列 %1 →</source>
         <translation>Diff Col %1 →</translation>
     </message>
@@ -13800,12 +13807,12 @@ Right: %5 (%6)</translation>
         <translation>Diff List</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="801"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="799"/>
         <source>差异区域 %1 / %2；原图坐标 (%3,%4) %5×%6；按 %7×%8 像素块归并</source>
         <translation>Diff region %1 / %2; image coords (%3,%4) %5×%6; merged by %7×%8 pixel blocks</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="795"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="793"/>
         <source>差异区域 0 / 0</source>
         <translation>Diff Region 0 / 0</translation>
     </message>
@@ -13831,7 +13838,7 @@ Right: %5 (%6)</translation>
         <translation>Diff Block #%1</translation>
     </message>
     <message>
-        <location filename="../ui/binary/hexinspectorbar.cpp" line="421"/>
+        <location filename="../ui/binary/hexinspectorbar.cpp" line="409"/>
         <source>差异字段：%1 项（红字标出）</source>
         <translation>Differing fields: %1 (highlighted in red)</translation>
     </message>
@@ -13841,7 +13848,7 @@ Right: %5 (%6)</translation>
         <translation>Diff Navigation</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="246"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="244"/>
         <source>差异帧 (%1)：%2</source>
         <translation>Differing frames (%1): %2</translation>
     </message>
@@ -13879,12 +13886,12 @@ Right: %5 (%6)</translation>
         <translation>Diffs</translation>
     </message>
     <message>
-        <location filename="../ui/kit/pairedresultview_overview.cpp" line="26"/>
+        <location filename="../ui/kit/pairedresultview_overview.cpp" line="29"/>
         <source>差异概览</source>
         <translation>Diff Overview</translation>
     </message>
     <message>
-        <location filename="../ui/kit/diffoverviewwidget.cpp" line="37"/>
+        <location filename="../ui/kit/diffoverviewwidget.cpp" line="40"/>
         <source>差异概览：点击差异可跳转，拖动灰色视口可连续浏览文件</source>
         <translation>Diff overview: click a diff to jump, or drag the gray viewport to scroll smoothly</translation>
     </message>
@@ -13894,7 +13901,7 @@ Right: %5 (%6)</translation>
         <translation>Diff Overview: Click a diff to jump; white box shows visible range, blue triangle shows current line</translation>
     </message>
     <message>
-        <location filename="../ui/kit/pairedresultview_overview.cpp" line="27"/>
+        <location filename="../ui/kit/pairedresultview_overview.cpp" line="30"/>
         <source>差异概览：点击色块跳转到对应差异</source>
         <translation>Diff Overview: Click a color block to jump to that diff</translation>
     </message>
@@ -13936,12 +13943,12 @@ Right: %5 (%6)</translation>
         <translation>Diff Description</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="293"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="292"/>
         <source>差异调色盘（按浅/深主题独立保存）</source>
         <translation>Diff Palette (saved separately per Light/Dark theme)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="300"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="299"/>
         <source>差异项</source>
         <translation>Diff Items</translation>
     </message>
@@ -13967,13 +13974,41 @@ Right: %5 (%6)</translation>
     </message>
     <message>
         <location filename="../ui/shell/windowdroprouter.cpp" line="378"/>
-        <location filename="../ui/shell/windowdroprouter.cpp" line="390"/>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="700"/>
-        <source>已从</source>
-        <translation>From</translation>
+        <source>已从 %1 打开三方文件夹合并并开始分析。</source>
+        <translation>Opened 3-way folder merge from %1 and started analysis.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="597"/>
+        <location filename="../ui/shell/windowdroprouter.cpp" line="390"/>
+        <source>已从 %1 打开三方文本合并并开始合并。</source>
+        <translation>Opened 3-way text merge from %1 and started merging.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowsessioncontroller.cpp" line="700"/>
+        <source>已从 %1 打开单侧二进制预览。</source>
+        <translation>Opened single-side binary preview from %1.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowsessioncontroller.cpp" line="705"/>
+        <source>已从 %1 打开单侧图像预览。</source>
+        <translation>Opened single-side image preview from %1.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowsessioncontroller.cpp" line="704"/>
+        <source>已从 %1 打开单侧文本内容预览。</source>
+        <translation>Opened single-side text preview from %1.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowsessioncontroller.cpp" line="717"/>
+        <source>已从 %1 按类型自动打开两个文件并开始比较。</source>
+        <translation>Auto-detected file types from %1 and started comparing both files.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowsessioncontroller.cpp" line="725"/>
+        <source>已从 %1 载入两个文件，正在自动比较。</source>
+        <translation>Loaded both files from %1 and started automatic comparison.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="600"/>
         <source>已从 Git 全局配置中移除 Compare 相关项。</source>
         <translation>Removed Compare entries from global Git config.</translation>
     </message>
@@ -14008,7 +14043,7 @@ Right: %5 (%6)</translation>
         <translation>Jumped from text diff to binary offset: A %1, B %2</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="606"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="605"/>
         <source>已保存会话</source>
         <translation>Saved Sessions</translation>
     </message>
@@ -14035,12 +14070,12 @@ Right: %5 (%6)</translation>
         <translation>Saved folder snapshot (with CRC32): </translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="271"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="272"/>
         <source>已保存脚本：%1</source>
         <translation>Saved script: %1</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="210"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="209"/>
         <source>已保留前 %1 处详细差异；左侧概览条已展示全文件 0%–100% 差异分布</source>
         <translation>Retained first %1 detailed diffs; left overview bar shows the full-file 0%–100% diff map</translation>
     </message>
@@ -14051,12 +14086,12 @@ Right: %5 (%6)</translation>
         <translation>Modified</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="622"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="623"/>
         <source>已停止搜索（已扫描 %1 / %2 个文件，找到 %3 个文件共 %4 处匹配）。</source>
         <translation>Search stopped (scanned %1 / %2 files; %4 match(es) in %3 file(s)).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="332"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="333"/>
         <source>已关闭「%1」</source>
         <translation>Closed &quot;%1&quot;</translation>
     </message>
@@ -14066,7 +14101,7 @@ Right: %5 (%6)</translation>
         <translation>Group rule inheritance disabled: this session will use only its own saved rules.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="666"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="665"/>
         <source>已关闭平滑滚动</source>
         <translation>Smooth scrolling disabled</translation>
     </message>
@@ -14086,7 +14121,7 @@ Right: %5 (%6)</translation>
         <translation>Switched to multi-document YAML overview tree (%1 docs total)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="744"/>
+        <location filename="../ui/shell/windowsessioncontroller.cpp" line="748"/>
         <source>已切换到已打开的子会话：%1</source>
         <translation>Switched to open sub-session: %1</translation>
     </message>
@@ -14096,7 +14131,7 @@ Right: %5 (%6)</translation>
         <translation>Switched this section to %1 content (Ctrl+Z to undo); %2 conflicts still remain.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="107"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="118"/>
         <source>已切换界面语言并自动恢复上次打开的工作区。</source>
         <translation>Switched UI language and restored the last opened workspace.</translation>
     </message>
@@ -14126,12 +14161,12 @@ Right: %5 (%6)</translation>
         <translation>Deleted extra row %1; re-comparing...</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="532"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="552"/>
         <source>已删除文本书签 %1（第 %2 行）。</source>
         <translation>Deleted text bookmark %1 (line %2).</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="231"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="249"/>
         <source>已删除第 %1 行，正在重新比较...</source>
         <translation>Deleted row %1; re-comparing...</translation>
     </message>
@@ -14180,12 +14215,12 @@ Right: %5 (%6)</translation>
     <message>
         <location filename="../src/binary/binaryreport.cpp" line="172"/>
         <location filename="../ui/binary/binarypatchcontroller.cpp" line="534"/>
-        <location filename="../ui/text/textcomparepage.cpp" line="513"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="510"/>
         <source>已取消</source>
         <translation>Canceled</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="231"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="230"/>
         <source>已取消 %p%</source>
         <translation>Canceled %p%</translation>
     </message>
@@ -14195,7 +14230,7 @@ Right: %5 (%6)</translation>
         <translation>Canceled saving %1 byte change(s) (original file unchanged).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="478"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="516"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="449"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="469"/>
         <source>已取消分屏视图。</source>
@@ -14228,13 +14263,13 @@ Right: %5 (%6)</translation>
         <translation>Password entry canceled.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="716"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="713"/>
         <source>已取消手动对齐。</source>
         <translation>Manual alignment cleared.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="324"/>
-        <location filename="../ui/text/textcomparepage.cpp" line="563"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="321"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="560"/>
         <source>已取消手工对齐选择。</source>
         <translation>Manual alignment selection canceled.</translation>
     </message>
@@ -14275,9 +14310,9 @@ Right: %5 (%6)</translation>
         <translation>Merged Output</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="448"/>
-        <source>已同步 %1 个目录项，可按差异/孤立/全部范围搜索内容。</source>
-        <translation>Synced %1 folder entries; search content across differing, orphan, or all files.</translation>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="449"/>
+        <source>已同步 %1 个目录项，可按差异 / 仅单侧 / 全部范围搜索内容。</source>
+        <translation>Synced %1 folder entries. Search contents across differing, one-sided, or all files.</translation>
     </message>
     <message>
         <location filename="../ui/binary/binarycomparepage_session.cpp" line="187"/>
@@ -14330,12 +14365,12 @@ Right: %5 (%6)</translation>
         <translation>Copied %1 characters to clipboard.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="229"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="230"/>
         <source>已复制 @script.txt 脚本内容到剪贴板。</source>
         <translation>Copied @script.txt script to clipboard.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="237"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="238"/>
         <source>已复制 Compare.com 命令行到剪贴板。</source>
         <translation>Copied Compare.com command line to clipboard.</translation>
     </message>
@@ -14345,7 +14380,7 @@ Right: %5 (%6)</translation>
         <translation>Copied %1: %2</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="356"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="354"/>
         <source>已复制像素详情到剪贴板</source>
         <translation>Pixel details copied to clipboard</translation>
     </message>
@@ -14390,7 +14425,7 @@ Right: %5 (%6)</translation>
         <translation>Copied cell to row %1, col %2; re-comparing...</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="365"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="363"/>
         <source>已复制右侧图像到剪贴板</source>
         <translation>Right image copied to clipboard</translation>
     </message>
@@ -14410,7 +14445,7 @@ Right: %5 (%6)</translation>
         <translation>Property comparison copied to clipboard</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="364"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="362"/>
         <source>已复制左侧图像到剪贴板</source>
         <translation>Left image copied to clipboard</translation>
     </message>
@@ -14420,7 +14455,7 @@ Right: %5 (%6)</translation>
         <translation>Copied Left image to clipboard.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="366"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="364"/>
         <source>已复制差异图到剪贴板</source>
         <translation>Diff image copied to clipboard</translation>
     </message>
@@ -14440,12 +14475,12 @@ Right: %5 (%6)</translation>
         <translation>Current row copied to clipboard</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="518"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="517"/>
         <source>已复制所选 %1 行到右侧。</source>
         <translation>Copied %1 selected line(s) to Right.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="518"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="517"/>
         <source>已复制所选 %1 行到左侧。</source>
         <translation>Copied %1 selected line(s) to Left.</translation>
     </message>
@@ -14476,7 +14511,7 @@ Right: %5 (%6)</translation>
         <translation>Wrote %1 archive item(s); refreshing...</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="229"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="228"/>
         <source>已完成 %p%</source>
         <translation>%p% complete</translation>
     </message>
@@ -14550,7 +14585,7 @@ Right: %5 (%6)</translation>
         <translation>Exported automation script: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="641"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="644"/>
         <source>已导出配置包：</source>
         <translation>Exported config bundle: </translation>
     </message>
@@ -14560,17 +14595,17 @@ Right: %5 (%6)</translation>
         <translation>Merged %1 from %2 to %3 (click &quot;Undo&quot; to revert, or &quot;%4&quot; to write to disk).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="573"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="576"/>
         <source>已将 Compare 同时设为 Git 全局 difftool 与 mergetool。</source>
         <translation>Set Compare as both global Git difftool and mergetool.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="522"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="525"/>
         <source>已将 Compare 设为 Git 全局 difftool，可直接运行 git difftool。</source>
         <translation>Compare is now set as the global Git difftool. You can run git difftool directly.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="547"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="550"/>
         <source>已将 Compare 设为 Git 全局 mergetool，可直接运行 git mergetool。</source>
         <translation>Compare is now set as the global Git mergetool. You can run git mergetool directly.</translation>
     </message>
@@ -14600,7 +14635,7 @@ Right: %5 (%6)</translation>
         <translation>Copied Right %1 to Left (Ctrl+Z to undo, Ctrl+S to save)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="649"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="687"/>
         <source>已将合并结果回传到文件夹合并：%1</source>
         <translation>Sent merge result back to Folder Merge: %1</translation>
     </message>
@@ -14620,27 +14655,27 @@ Right: %5 (%6)</translation>
         <translation>Saved current &quot;%1&quot; rules as default template (%2 rules).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="621"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="624"/>
         <source>已将当前工具的配置模板复制到剪贴板。</source>
         <translation>Copied configuration template for the current tool to clipboard.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="405"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="425"/>
         <source>已将当前行内差异片段采纳到右侧（可 Ctrl+Z 撤销）。</source>
         <translation>Applied inline diff span to Right (Ctrl+Z to undo).</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="406"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="426"/>
         <source>已将当前行内差异片段采纳到左侧（可 Ctrl+Z 撤销）。</source>
         <translation>Applied inline diff span to Left (Ctrl+Z to undo).</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="509"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="508"/>
         <source>已就地采纳差异段到右侧（Ctrl+Z 撤销，Ctrl+S 保存）。</source>
         <translation>Applied diff section to Right in place (Ctrl+Z to undo, Ctrl+S to save).</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="509"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="508"/>
         <source>已就地采纳差异段到左侧（Ctrl+Z 撤销，Ctrl+S 保存）。</source>
         <translation>Applied diff section to Left in place (Ctrl+Z to undo, Ctrl+S to save).</translation>
     </message>
@@ -14650,12 +14685,17 @@ Right: %5 (%6)</translation>
         <translation>Applied patch to %1 (%2 sections).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="666"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="292"/>
+        <source>已开启「继承规则」：沿用所属分组的过滤与比较规则，点击可改为仅本会话独立的规则</source>
+        <translation>Inherit Rules is ON: uses its parent folder&apos;s filter and comparison rules. Click to switch to standalone rules for this session.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="665"/>
         <source>已开启平滑滚动与差异缓动跳转</source>
         <translation>Enabled smooth scrolling and diff jump easing</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="291"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="289"/>
         <source>已忽略</source>
         <translation>Ignored</translation>
     </message>
@@ -14670,7 +14710,7 @@ Right: %5 (%6)</translation>
         <translation>Restored default &quot;%1&quot; rules to factory settings.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="82"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="85"/>
         <source>已恢复上次异常退出前的 %1 个标签页会话。</source>
         <translation>Restored %1 tab session(s) from before the unexpected exit.</translation>
     </message>
@@ -14685,7 +14725,7 @@ Right: %5 (%6)</translation>
         <translation>Manually Merged</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="685"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="705"/>
         <source>已手工对齐：左侧第 %1–%2 行 ↔ 右侧第 %3–%4 行；文件内容未修改。</source>
         <translation>Manually aligned: Left lines %1–%2 ↔ Right lines %3–%4; file contents unchanged.</translation>
     </message>
@@ -14695,7 +14735,7 @@ Right: %5 (%6)</translation>
         <translation>Opened a new Binary Compare tab. Select Left and Right files and press F5 to compare, or click Home at top-left.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="648"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="647"/>
         <source>已打开标签</source>
         <translation>Open Tabs</translation>
     </message>
@@ -14735,7 +14775,7 @@ Right: %5 (%6)</translation>
         <translation>Sync preview accepted: %1 file(s).</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="230"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="229"/>
         <source>已提前停止 %p%</source>
         <translation>Stopped early %p%</translation>
     </message>
@@ -14755,7 +14795,7 @@ Right: %5 (%6)</translation>
         <translation>Inserted missing row at row %1; re-comparing...</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="731"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="751"/>
         <source>已撤销上一次手工对齐显示调整。</source>
         <translation>Undid last manual alignment display adjustment.</translation>
     </message>
@@ -14820,12 +14860,12 @@ Right: %5 (%6)</translation>
         <translation>Updated 2-way sync baseline status (%1 items).</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="439"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="459"/>
         <source>已更新右侧第 %1 行内容（可 Ctrl+Z 撤销）。</source>
         <translation>Updated Right line %1 (Ctrl+Z to undo).</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="440"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="460"/>
         <source>已更新左侧第 %1 行内容（可 Ctrl+Z 撤销）。</source>
         <translation>Updated Left line %1 (Ctrl+Z to undo).</translation>
     </message>
@@ -14861,12 +14901,12 @@ Right: %5 (%6)</translation>
         <translation>Compared</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="191"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="190"/>
         <source>已比对 %1 / %2 字节</source>
         <translation>Compared %1 / %2 bytes</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="197"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="196"/>
         <source>已比对 %1 字节</source>
         <translation>Compared %1 bytes</translation>
     </message>
@@ -14891,12 +14931,12 @@ Right: %5 (%6)</translation>
         <translation>Added alignment rule: %1 ↔ %2; re-comparing...</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="538"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="558"/>
         <source>已添加文本书签 %1：第 %2 行。</source>
         <translation>Added text bookmark %1: line %2.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="572"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="592"/>
         <source>已添加行书签 %1：第 %2 行（F2 / Shift+F2 快捷跳转）。</source>
         <translation>Added line bookmark %1 at line %2 (F2 / Shift+F2 to navigate).</translation>
     </message>
@@ -14911,12 +14951,12 @@ Right: %5 (%6)</translation>
         <translation>Cleared all bookmarks.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="755"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="775"/>
         <source>已清空全部手工对齐；文件内容未修改。</source>
         <translation>Cleared all manual alignments; file contents unchanged.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="563"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="562"/>
         <source>已清空全部文本书签。</source>
         <translation>Cleared all text bookmarks.</translation>
     </message>
@@ -14936,12 +14976,12 @@ Right: %5 (%6)</translation>
         <translation>Moved</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="555"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="575"/>
         <source>已移除行书签 %1（第 %2 行）。</source>
         <translation>Removed line bookmark %1 (line %2).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="596"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="599"/>
         <source>已移除配置</source>
         <translation>Configuration Removed</translation>
     </message>
@@ -14966,7 +15006,7 @@ Right: %5 (%6)</translation>
         <translation>Auto-merged %1 section(s) (Left %2 · Right %3%4%5) · 0 conflicts</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="270"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="288"/>
         <source>已自动探测 %1 列固定宽度。</source>
         <translation>Auto-detected %1 fixed-width column(s).</translation>
     </message>
@@ -15001,8 +15041,8 @@ Right: %5 (%6)</translation>
         <translation>Recorded manual merge result: %1</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="485"/>
         <location filename="../ui/shell/settingsintegrationpage.cpp" line="488"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="491"/>
         <source>已设为 Compare</source>
         <translation>Set to Compare</translation>
     </message>
@@ -15037,12 +15077,12 @@ Right: %5 (%6)</translation>
         <translation>Jumped to logical offset </translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="392"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="395"/>
         <source>已跳过</source>
         <translation>Skipped</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="122"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="125"/>
         <source>已跳过 / 失败文件列表</source>
         <translation>Skipped / Failed Files</translation>
     </message>
@@ -15098,19 +15138,19 @@ Right: %5 (%6)</translation>
         <translation>%1 file item(s) selected. Choose an action:</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldertreecontroller.cpp" line="444"/>
-        <source>已选中 %1 个%2孤立项。</source>
-        <translation>Selected %1 %2 orphan item(s).</translation>
-    </message>
-    <message>
         <location filename="../ui/folder/foldertreecontroller.cpp" line="418"/>
         <source>已选中 %1 个%2较新文件。</source>
         <translation>Selected %1 newer files on %2.</translation>
     </message>
     <message>
+        <location filename="../ui/folder/foldertreecontroller.cpp" line="444"/>
+        <source>已选中 %1 个仅%2存在的项。</source>
+        <translation>Selected %1 %2-only item(s).</translation>
+    </message>
+    <message>
         <location filename="../ui/folder/foldertreecontroller.cpp" line="521"/>
-        <source>已选中 %1 个孤立项。</source>
-        <translation>Selected %1 orphan items.</translation>
+        <source>已选中 %1 个仅单侧存在的项。</source>
+        <translation>Selected %1 one-sided item(s).</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldertreecontroller.cpp" line="467"/>
@@ -15128,7 +15168,7 @@ Right: %5 (%6)</translation>
         <translation>Selected %1 newer files.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="633"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="653"/>
         <source>已选择%1第 %2–%3 行；请单击%4目标行完成手工对齐。</source>
         <translation>Selected %1 lines %2–%3; click a target line on %4 to align.</translation>
     </message>
@@ -15136,11 +15176,6 @@ Right: %5 (%6)</translation>
         <location filename="../ui/folder/folderactionexecutor_plan.cpp" line="287"/>
         <source>已选择全部跳过后续失败项，当前跳过：%1（%2）</source>
         <translation>Skipping all subsequent failures; skipped: %1 (%2)</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="160"/>
-        <source>已选择的左侧项目已不存在。请重新选择左侧文件或文件夹。</source>
-        <translation>The selected Left item no longer exists. Please select a Left file or folder again.</translation>
     </message>
     <message>
         <location filename="../ui/text/textmergestatecontroller_resolve.cpp" line="180"/>
@@ -15178,7 +15213,7 @@ Right: %5 (%6)</translation>
         <translation>Redid Left virtual patch.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="741"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="761"/>
         <source>已重做手工对齐显示调整。</source>
         <translation>Redid manual alignment display adjustment.</translation>
     </message>
@@ -15208,7 +15243,7 @@ Right: %5 (%6)</translation>
         <translation>Anchored Left line %1 ↔ Right line %2 (%3 manual alignment(s) total); click &quot;Start Merge&quot; to recalculate.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="718"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="738"/>
         <source>已隔离%1第 %2–%3 行；文件内容未修改。</source>
         <translation>Isolated %1 lines %2–%3; file contents unchanged.</translation>
     </message>
@@ -15225,13 +15260,13 @@ Right: %5 (%6)</translation>
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="387"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="510"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="524"/>
         <source>帮助</source>
         <translation>Help</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="145"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="275"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="143"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="274"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="250"/>
         <source>帮助(&amp;H)</source>
         <translation>&amp;Help</translation>
@@ -15242,7 +15277,7 @@ Right: %5 (%6)</translation>
         <translation>Help Center</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="435"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="433"/>
         <source>常用比较</source>
         <translation>Common Comparisons</translation>
     </message>
@@ -15282,18 +15317,18 @@ Right: %5 (%6)</translation>
         <translation>Avg Speed</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="350"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="353"/>
         <source>平均速率：%1 · 已完成 %2 / %3 项</source>
         <translation>Avg speed: %1 · Completed %2 / %3 items</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="363"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="377"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="366"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="380"/>
         <source>平均速率：%1 · 耗时 %2</source>
         <translation>Avg speed: %1 · Elapsed %2</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="276"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="275"/>
         <source>平滑滚动与差异跳转动画</source>
         <translation>Smooth Scrolling &amp; Diff Jump Animation</translation>
     </message>
@@ -15325,7 +15360,7 @@ Right: %5 (%6)</translation>
         <translation>Side-by-side, diff map, wipe slider, onion skin, XOR, and flicker modes with perceptual tolerance, channel selection, and large-image protection.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="631"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="630"/>
         <source>并排分屏查看两个会话标签</source>
         <translation>View two session tabs side by side</translation>
     </message>
@@ -15357,7 +15392,7 @@ Right: %5 (%6)</translation>
         <translation>Apply Binary Patch (.bfcpatch)...</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="573"/>
+        <location filename="../src/binary/binarypatch.cpp" line="521"/>
         <source>应用二进制补丁写入失败。</source>
         <translation>Failed to write binary patch output.</translation>
     </message>
@@ -15368,7 +15403,7 @@ Right: %5 (%6)</translation>
     </message>
     <message>
         <location filename="../src/binary/binarypatch.cpp" line="108"/>
-        <location filename="../src/binary/binarypatch.cpp" line="382"/>
+        <location filename="../src/binary/binarypatch.cpp" line="380"/>
         <location filename="../src/binary/binarypatch.cpp" line="422"/>
         <source>应用二进制补丁已取消。</source>
         <translation>Applying binary patch canceled.</translation>
@@ -15384,7 +15419,7 @@ Right: %5 (%6)</translation>
         <translation>Apply Left to Right (update Right to match Left)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="451"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="448"/>
         <source>应用差异补丁</source>
         <translation>Apply Patch</translation>
     </message>
@@ -15434,12 +15469,12 @@ Right: %5 (%6)</translation>
         <translation>Map differently named Left/Right columns together when &quot;Align Columns by Header&quot; is enabled</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="284"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="283"/>
         <source>开启后在标签栏下方展开传统顶部菜单栏，支持 Alt+S / Alt+F / Alt+E / Alt+V 快捷键访问。</source>
         <translation>Show a classic menu bar below the tab bar, supporting Alt+S / Alt+F / Alt+E / Alt+V shortcuts.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="274"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="273"/>
         <source>开启后滚轮滚动与差异跳转使用平滑缓动动画；关闭后立即定位。</source>
         <translation>Use smooth easing animation for wheel scrolling and diff jumps; jump immediately when off.</translation>
     </message>
@@ -15449,7 +15484,7 @@ Right: %5 (%6)</translation>
         <translation>Compare file contents byte-by-byte (default uses fast size + modified time with a 2s tolerance)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="444"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="443"/>
         <source>开启后，从资源管理器右键或外部命令发起对比时，默认在已有窗口新建标签页。</source>
         <translation>When enabled, comparisons launched from Explorer or CLI open as new tabs in an existing window.</translation>
     </message>
@@ -15459,7 +15494,7 @@ Right: %5 (%6)</translation>
         <translation>Specify at least one key column when sorting/aligning by key columns is enabled.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="23"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="24"/>
         <source>开启（覆盖父级）</source>
         <translation>On (Override Parent)</translation>
     </message>
@@ -15482,6 +15517,11 @@ Right: %5 (%6)</translation>
         <location filename="../ui/binary/binarywidgets.cpp" line="635"/>
         <source>开始二进制比较</source>
         <translation>Start Binary Compare</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="203"/>
+        <source>开始使用</source>
+        <translation>Get Started</translation>
     </message>
     <message>
         <location filename="../ui/viewers/archivecomparepage.cpp" line="489"/>
@@ -15522,17 +15562,17 @@ Right: %5 (%6)</translation>
         <translation>Starting file operation plan: %1 pending item(s), recovery log %2.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="278"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="274"/>
         <source>开始文本比较</source>
         <translation>Start Text Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="356"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="355"/>
         <source>开始新的比较</source>
         <translation>New Comparison</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="292"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="323"/>
         <source>开始比较</source>
         <translation>Start Compare</translation>
     </message>
@@ -15547,7 +15587,7 @@ Right: %5 (%6)</translation>
         <translation>Start Registry Compare</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview.cpp" line="144"/>
+        <location filename="../ui/table/tablegridview.cpp" line="147"/>
         <source>开始表格比较</source>
         <translation>Start Table Compare</translation>
     </message>
@@ -15562,17 +15602,22 @@ Right: %5 (%6)</translation>
         <translation>Exception Table</translation>
     </message>
     <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="148"/>
+        <source>异常退出恢复与诊断指引</source>
+        <translation>Unexpected Exit Recovery &amp; Diagnostics</translation>
+    </message>
+    <message>
         <location filename="../src/platform/executablecomparer.cpp" line="151"/>
         <source>强制签名</source>
         <translation>Force Integrity</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="253"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="252"/>
         <source>强调色</source>
         <translation>Accent Color</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="222"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="221"/>
         <source>强调色模式</source>
         <translation>Accent Color Mode</translation>
     </message>
@@ -15684,12 +15729,17 @@ Right: %5 (%6)</translation>
         <translation>SQLite database view (read-only)</translation>
     </message>
     <message>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="293"/>
+        <source>当前为「独立规则」：不受所属分组规则影响，点击可恢复继承分组规则</source>
+        <translation>Standalone Rules: unaffected by parent folder rule changes. Click to re-enable inheriting folder rules.</translation>
+    </message>
+    <message>
         <location filename="../ui/table/tablehelpers.cpp" line="232"/>
         <source>当前为只读电子表格格式（仅支持查看）</source>
         <translation>Read-only spreadsheet format (view only)</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="132"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="135"/>
         <source>当前为只读预览模式（包含超长行截断），为避免损坏原文件暂不支持主窗格直接编辑。</source>
         <translation>Read-only preview mode (contains truncated long lines); direct main-pane editing is disabled to protect the original file.</translation>
     </message>
@@ -15745,22 +15795,22 @@ Right: %5 (%6)</translation>
         <translation>The current binary view has unsaved byte edits. Replacing it with a new file will discard them. Continue?</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="831"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="797"/>
         <source>当前任务正在运行，不能保存稳定会话。</source>
         <translation>Cannot save a stable session while a task is running.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="937"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="903"/>
         <source>当前任务正在运行，不能保存稳定工作区。</source>
         <translation>Cannot save a stable workspace while a task is running.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="890"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="856"/>
         <source>当前任务正在运行，不能载入会话。</source>
         <translation>Cannot load session while a task is running.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="963"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="929"/>
         <source>当前任务正在运行，不能载入工作区。</source>
         <translation>Cannot load workspace while a task is running.</translation>
     </message>
@@ -15785,12 +15835,22 @@ Right: %5 (%6)</translation>
         <translation>Current Session</translation>
     </message>
     <message>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="257"/>
+        <source>当前会话使用独立规则，不随所属分组规则变化而改动。</source>
+        <translation>This session uses standalone rules and is not affected by folder rule changes.</translation>
+    </message>
+    <message>
         <location filename="../ui/kit/workflowux_helpers.cpp" line="505"/>
         <source>当前会话标签</source>
         <translation>Current Session Tab</translation>
     </message>
     <message>
-        <location filename="../ui/binary/hexinspectorbar.cpp" line="388"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="256"/>
+        <source>当前会话自动继承所属分组的过滤与比较规则；修改分组规则后，组内会话会同步生效。</source>
+        <translation>This session automatically inherits filter and comparison rules from its folder; updating folder rules applies to all inheriting sessions.</translation>
+    </message>
+    <message>
+        <location filename="../ui/binary/hexinspectorbar.cpp" line="380"/>
         <source>当前位置无可读字节</source>
         <translation>No readable bytes at current position</translation>
     </message>
@@ -15806,11 +15866,6 @@ Right: %5 (%6)</translation>
         <translation>No unsaved patch changes on the current side.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="96"/>
-        <source>当前便携配置目录不可写，设置修改将无法保存；请移动到可写目录或取消便携标记。</source>
-        <translation>The portable config folder is not writable, so settings cannot be saved. Move it to a writable folder or remove the portable flag.</translation>
-    </message>
-    <message>
         <location filename="../ui/viewers/registrycomparepage.cpp" line="384"/>
         <source>当前保留的注册表差异</source>
         <translation>Currently Retained Registry Diffs</translation>
@@ -15821,7 +15876,7 @@ Right: %5 (%6)</translation>
         <translation>No readable bytes at current offset</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="491"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="494"/>
         <source>当前全局 diff.tool：%1    |    merge.tool：%2</source>
         <translation>Current global diff.tool: %1    |    merge.tool: %2</translation>
     </message>
@@ -15841,7 +15896,7 @@ Right: %5 (%6)</translation>
         <translation>Cannot copy cell across sides (no matching column on the target side).</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="577"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="568"/>
         <source>当前原文件编码（%1）无法无损保存字符「%2」(U+%3)，已阻止写入以避免数据损坏。</source>
         <translation>Original encoding (%1) cannot losslessly save character &quot;%2&quot; (U+%3). Write blocked to prevent data corruption.</translation>
     </message>
@@ -15856,7 +15911,7 @@ Right: %5 (%6)</translation>
         <translation>Both regular files (%1) and archive entries (%2) are selected. Select them separately before copying to avoid missing items.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="779"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="748"/>
         <source>当前处于编辑模式且有未保存修改，不能直接替换输入。</source>
         <translation>Cannot replace input directly while in edit mode with unsaved changes.</translation>
     </message>
@@ -15866,23 +15921,23 @@ Right: %5 (%6)</translation>
         <translation>You have unsaved hex edits. Save or discard them before applying the patch.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="451"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="448"/>
         <source>当前存在未保存的编辑内容，请先保存后再应用补丁。</source>
         <translation>You have unsaved edits. Save your changes before applying the patch.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="546"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="543"/>
         <source>当前尚未完成比较，无法进行手工对齐。</source>
         <translation>Comparison is not complete yet; cannot add manual alignment.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="551"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="548"/>
         <source>当前尚未完成比较，无法隔离选中行。</source>
         <translation>Comparison is not complete yet; cannot isolate selected lines.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="663"/>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="894"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="701"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="860"/>
         <source>当前工作区最多只能打开 64 个会话。</source>
         <translation>Workspace supports at most 64 open sessions.</translation>
     </message>
@@ -15892,17 +15947,17 @@ Right: %5 (%6)</translation>
         <translation>Saving custom default templates is not supported for this workflow.</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="106"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="105"/>
         <source>当前差异</source>
         <translation>Current Diff</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="687"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="654"/>
         <source>当前差异详情：整行仅右侧存在</source>
         <translation>Current diff detail: entire line is Right Only</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="687"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="654"/>
         <source>当前差异详情：整行仅左侧存在</source>
         <translation>Current diff detail: entire line is Left Only</translation>
     </message>
@@ -15922,12 +15977,12 @@ Right: %5 (%6)</translation>
         <translation>MiniDump generation is not supported on this platform.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="627"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="626"/>
         <source>当前快捷键</source>
         <translation>Current Shortcut</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="95"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="98"/>
         <source>当前文件</source>
         <translation>Current File</translation>
     </message>
@@ -15972,12 +16027,12 @@ Right: %5 (%6)</translation>
         <translation>File is too large; switched to large-file fast compare mode. Manual line alignment is disabled.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="164"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="167"/>
         <source>当前文本包含超长单行，已强制保持只读预览模式以避免卡顿或损坏原文件。</source>
         <translation>Text contains an extremely long line; read-only preview mode is enforced to avoid lag or file corruption.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="709"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="706"/>
         <source>当前文本差异及完整比较结果</source>
         <translation>Current text diffs and full comparison results</translation>
     </message>
@@ -16008,22 +16063,22 @@ Right: %5 (%6)</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="417"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="540"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="538"/>
         <source>当前显示：A</source>
         <translation>Showing: A</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="540"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="538"/>
         <source>当前显示：B</source>
         <translation>Showing: B</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="249"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="253"/>
         <source>当前有 %1 个未保存会话（参数或文本修改）。关闭并放弃这些修改吗？</source>
         <translation>%1 unsaved session(s) have parameter or text changes. Close and discard changes?</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="232"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="236"/>
         <source>当前有 %1 个未保存会话（含未保存的文本或字节修改）。是否先保存再关闭？</source>
         <translation>There are %1 unsaved session(s) (with unsaved text or byte edits). Save before closing?</translation>
     </message>
@@ -16068,7 +16123,7 @@ Right: %5 (%6)</translation>
         <translation>No sheet selection needed for this format</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="653"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="652"/>
         <source>当前正在比较中。</source>
         <translation>Comparison in progress.</translation>
     </message>
@@ -16078,17 +16133,17 @@ Right: %5 (%6)</translation>
         <translation>A comparison is currently running. Please wait before saving the default template.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="270"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="274"/>
         <source>当前比较尚未完成，关闭窗口将停止当前比较。要继续比较吗？</source>
         <translation>Comparison is still in progress; closing the window will stop it. Continue comparing?</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="274"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="310"/>
         <source>当前比较页暂不支持从公共菜单重新比较。</source>
         <translation>Current compare page does not support re-comparing from the shared menu.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="827"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="793"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="535"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="546"/>
         <source>当前没有可保存的会话。</source>
@@ -16115,7 +16170,7 @@ Right: %5 (%6)</translation>
         <translation>No 3-Way Merge output available to export.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="334"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="332"/>
         <source>当前没有可导出的图像比较结果。</source>
         <translation>No image compare results available to export.</translation>
     </message>
@@ -16140,14 +16195,14 @@ Right: %5 (%6)</translation>
         <translation>No folder merge analysis results to export.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="373"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="409"/>
         <location filename="../ui/folder/foldersessioncodec.cpp" line="379"/>
         <location filename="../ui/folder/foldersessioncodec.cpp" line="436"/>
         <source>当前没有可导出的文件夹比较结果。</source>
         <translation>No folder compare results to export.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="658"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="657"/>
         <source>当前没有可导出的文本比较结果。</source>
         <translation>No Text Compare results available to export.</translation>
     </message>
@@ -16162,7 +16217,7 @@ Right: %5 (%6)</translation>
         <translation>No registry compare results to export.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="921"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="887"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="559"/>
         <source>当前没有可导出的活动比较会话。</source>
         <translation>No active compare session available to export.</translation>
@@ -16188,17 +16243,17 @@ Right: %5 (%6)</translation>
         <translation>No comparison results to print. Complete a comparison first.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="527"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="547"/>
         <source>当前没有可添加文本书签的比较行。</source>
         <translation>No comparison line available for a text bookmark.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="548"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="568"/>
         <source>当前没有可添加行书签的实际文本行。</source>
         <translation>No actual text line available to bookmark.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="551"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="550"/>
         <source>当前没有已设置的文本书签。</source>
         <translation>No text bookmarks are currently set.</translation>
     </message>
@@ -16245,7 +16300,7 @@ Right: %5 (%6)</translation>
         <translation>No matches for current filter</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="531"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="532"/>
         <source>当前筛选范围内没有可搜索的文件。</source>
         <translation>No searchable files in the current scope.</translation>
     </message>
@@ -16255,23 +16310,23 @@ Right: %5 (%6)</translation>
         <translation>Plain text merge output has unsaved manual edits. Switching to structured tree merge will regenerate the semantic tree from the source files and overwrite the plain text output. Continue?</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="790"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="747"/>
         <location filename="../ui/text/textvisualhighlighter_status.cpp" line="266"/>
         <source>当前结果只保留了部分差异，不能安全复制差异段</source>
         <translation>Current results contain only partial diffs; cannot safely copy diff hunk</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="119"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="120"/>
         <source>当前继承自父分组（%1）：%2</source>
         <translation>Inherited from parent group (%1): %2</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="418"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="417"/>
         <source>当前编辑内容较大，已暂停自动重比较；按 F5 可手动重比较。</source>
         <translation>File is large; auto re-compare paused. Press F5 to re-compare manually.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="652"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="619"/>
         <source>当前行内差异：%1 段 · A 列 %2 · B 列 %3</source>
         <translation>Current inline diff: %1 segments · Col A %2 · Col B %3</translation>
     </message>
@@ -16378,13 +16433,13 @@ Right: %5 (%6)</translation>
         <translation>Selection contains no local regular files or subfolders to refresh.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="685"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="693"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="684"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="692"/>
         <source>当前页命令</source>
         <translation>Page Commands</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="120"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="128"/>
         <source>当前页码</source>
         <translation>Current Page</translation>
     </message>
@@ -16392,6 +16447,11 @@ Right: %5 (%6)</translation>
         <location filename="../ui/shell/windowdroprouter.cpp" line="467"/>
         <source>当前页面无法接收文件夹拖放。</source>
         <translation>Current page cannot accept dropped folders.</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="363"/>
+        <source>彩色</source>
+        <translation>Color</translation>
     </message>
     <message>
         <location filename="../src/archive/archivewriter_tar.cpp" line="198"/>
@@ -16436,7 +16496,7 @@ Right: %5 (%6)</translation>
         <translation>Pending Rename</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="411"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="410"/>
         <source>待重比</source>
         <translation>Pending Re-Compare</translation>
     </message>
@@ -16466,13 +16526,13 @@ Right: %5 (%6)</translation>
         <translation>Must Exclude</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="144"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="143"/>
         <source>必须是非负整数。</source>
         <translation>Must be a non-negative integer.</translation>
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="148"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="664"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="663"/>
         <source>快捷键</source>
         <translation>Shortcuts</translation>
     </message>
@@ -16482,12 +16542,12 @@ Right: %5 (%6)</translation>
         <translation>Shortcuts, Command Palette &amp; Classic Menu</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog_persistence.cpp" line="359"/>
+        <location filename="../ui/shell/settingsdialog_persistence.cpp" line="360"/>
         <source>快捷键冲突</source>
         <translation>Shortcut Conflict</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="608"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="607"/>
         <source>快捷键编辑器（点击单元格录入新按键，自动检测冲突）</source>
         <translation>Shortcut Editor (click a cell to record a new key; conflicts are detected automatically)</translation>
     </message>
@@ -16537,7 +16597,7 @@ Right: %5 (%6)</translation>
         <translation>Quick Start Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="65"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="66"/>
         <source>快速时间戳/大小比较</source>
         <translation>Quick timestamp &amp; size compare</translation>
     </message>
@@ -16549,7 +16609,7 @@ Right: %5 (%6)</translation>
         <translation>Quick Preview</translation>
     </message>
     <message>
-        <location filename="../ui/kit/externalchangebanner.cpp" line="38"/>
+        <location filename="../ui/kit/externalchangebanner.cpp" line="39"/>
         <location filename="../ui/table/tablecolumnrulespanel.cpp" line="171"/>
         <source>忽略</source>
         <translation>Ignore</translation>
@@ -16632,7 +16692,7 @@ Right: %5 (%6)</translation>
         <translation>Ignore Case</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="186"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="187"/>
         <source>忽略大小写：</source>
         <translation>Ignore case:</translation>
     </message>
@@ -16702,18 +16762,18 @@ Right: %5 (%6)</translation>
         <translation>Ignore Minor</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="193"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="194"/>
         <source>忽略正则</source>
         <translation>Ignore Regex</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="77"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="78"/>
         <source>忽略正则：%1</source>
         <translation>Ignore regex: %1</translation>
     </message>
     <message>
         <location filename="../ui/table/tableeditcontroller.cpp" line="725"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="814"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="816"/>
         <source>忽略此列 (%1) 并重比</source>
         <translation>Ignore Column (%1) and Re-compare</translation>
     </message>
@@ -16730,7 +16790,7 @@ Right: %5 (%6)</translation>
     <message>
         <location filename="../src/text/textreport.cpp" line="57"/>
         <location filename="../ui/folder/foldercomparepage.cpp" line="98"/>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="74"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="75"/>
         <source>忽略注释</source>
         <translation>Ignore Comments</translation>
     </message>
@@ -16740,7 +16800,7 @@ Right: %5 (%6)</translation>
         <translation>Ignore email address differences in comments or configs</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="190"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="191"/>
         <source>忽略注释：</source>
         <translation>Ignore comments:</translation>
     </message>
@@ -16764,7 +16824,7 @@ Right: %5 (%6)</translation>
         <translation>Ignore Whitespace</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="182"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="183"/>
         <source>忽略空白差异：</source>
         <translation>Ignore whitespace:</translation>
     </message>
@@ -16809,23 +16869,28 @@ Right: %5 (%6)</translation>
         <translation>Total Bytes Compared</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="80"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="83"/>
         <source>总进度</source>
         <translation>Overall</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="145"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="181"/>
+        <source>恢复上次会话</source>
+        <translation>Restore Previous Session</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="172"/>
         <source>恢复上次会话失败：</source>
         <translation>Failed to restore last session: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="142"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="186"/>
         <source>恢复会话</source>
         <translation>Restore Session</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="256"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="642"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="255"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="641"/>
         <source>恢复当前类型新建默认值</source>
         <translation>Restore New-Session Defaults</translation>
     </message>
@@ -16846,7 +16911,7 @@ Right: %5 (%6)</translation>
         <translation>Invalid target state in recovery log. Please preview again.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="508"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="507"/>
         <location filename="../ui/shell/settingsdialog_persistence.cpp" line="184"/>
         <source>恢复默认</source>
         <translation>Reset to Default</translation>
@@ -16862,12 +16927,12 @@ Right: %5 (%6)</translation>
         <translation>Reset Column Order and Visibility</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="611"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="610"/>
         <source>恢复默认快捷键</source>
         <translation>Reset Default Shortcuts</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="340"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="339"/>
         <source>恢复默认调色盘</source>
         <translation>Reset Palette</translation>
     </message>
@@ -16916,7 +16981,7 @@ Right: %5 (%6)</translation>
         <translation>All conflicts resolved (Ctrl+Z to undo). Review output and save.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="239"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="237"/>
         <source>所有帧完全一致</source>
         <translation>All frames are identical</translation>
     </message>
@@ -16957,22 +17022,22 @@ Right: %5 (%6)</translation>
         <translation>Selected item has no source file in that direction.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="527"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="496"/>
         <source>手动指定左侧或右侧文件的解码编码（如 GB18030 / Windows-1252 / UTF-8）</source>
         <translation>Manually specify the text encoding for the Left or Right file (e.g., GB18030, Windows-1252, UTF-8)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="593"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="592"/>
         <source>手工对齐模式 (F6)：已锚定%1 %2 — 请单击%3目标行完成对齐（按 Esc 取消）</source>
         <translation>Manual Align (F6): Anchored %1 %2 — click target line on %3 to align (Esc to cancel)</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="649"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="669"/>
         <source>手工对齐目标必须位于另一侧；请单击另一侧实际源文件行。</source>
         <translation>Manual alignment target must be on the opposite side; click an actual source file line on the other side.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="659"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="679"/>
         <source>手工对齐目标行已超出当前文本范围。</source>
         <translation>Manual alignment target line is out of text range.</translation>
     </message>
@@ -16982,13 +17047,12 @@ Right: %5 (%6)</translation>
         <translation>Manual alignment line number exceeds current preview range.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="713"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="711"/>
         <source>手工编辑</source>
         <translation>Manual Edit</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="170"/>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="387"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="468"/>
         <source>打印</source>
         <translation>Print</translation>
     </message>
@@ -16998,9 +17062,9 @@ Right: %5 (%6)</translation>
         <translation>Print / PDF</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="705"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="707"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="709"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="704"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="706"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="708"/>
         <source>打印与导出</source>
         <translation>Print &amp; Export</translation>
     </message>
@@ -17010,9 +17074,24 @@ Right: %5 (%6)</translation>
         <translation>Print current help topic or export to PDF (Ctrl+P)</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="348"/>
+        <source>打印机</source>
+        <translation>Printer</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="323"/>
+        <source>打印机与份数</source>
+        <translation>Printer &amp; Copies</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="171"/>
+        <source>打印设置</source>
+        <translation>Print Settings</translation>
+    </message>
+    <message>
         <location filename="../ui/binary/binarycomparepage_session.cpp" line="254"/>
         <location filename="../ui/folder/foldermergepage_workflow.cpp" line="651"/>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="74"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="81"/>
         <source>打印预览</source>
         <translation>Print Preview</translation>
     </message>
@@ -17034,26 +17113,20 @@ Right: %5 (%6)</translation>
         <translation>Print Preview...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="705"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="704"/>
         <source>打印预览当前比较结果</source>
         <translation>Print Preview Compare Results</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="72"/>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="128"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="797"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="811"/>
         <source>打开</source>
         <translation>Open</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowdroprouter.cpp" line="378"/>
-        <source>打开三方文件夹合并并开始分析。</source>
-        <translation>Open 3-Way Folder Merge and start analysis.</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowdroprouter.cpp" line="390"/>
-        <source>打开三方文本合并并开始合并。</source>
-        <translation>Open 3-Way Text Merge and start merging.</translation>
+        <location filename="../ui/shell/homepagewidget.cpp" line="72"/>
+        <source>打开 %1</source>
+        <translation>Open %1</translation>
     </message>
     <message>
         <location filename="../ui/kit/apptheme_palette.cpp" line="135"/>
@@ -17066,7 +17139,7 @@ Right: %5 (%6)</translation>
         <translation>Open Next Diff File</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="903"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="917"/>
         <source>打开会话</source>
         <translation>Open Session</translation>
     </message>
@@ -17074,21 +17147,6 @@ Right: %5 (%6)</translation>
         <location filename="../ui/kit/apptheme_palette.cpp" line="111"/>
         <source>打开全局命令面板</source>
         <translation>Open Command Palette</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="700"/>
-        <source>打开单侧二进制预览。</source>
-        <translation>Open single-side binary preview.</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="702"/>
-        <source>打开单侧图像预览。</source>
-        <translation>Open single-side image preview.</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="702"/>
-        <source>打开单侧文本内容预览。</source>
-        <translation>Open single-side text preview.</translation>
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="103"/>
@@ -17127,21 +17185,37 @@ Right: %5 (%6)</translation>
         <translation>Open Compare / View Contents (Enter)</translation>
     </message>
     <message>
+        <location filename="../ui/shell/homesessionrail.cpp" line="418"/>
+        <source>打开比较后会自动记录在这里</source>
+        <translation>Recent comparisons appear here automatically</translation>
+    </message>
+    <message>
         <location filename="../ui/kit/apptheme_palette.cpp" line="122"/>
         <source>打开离线使用帮助</source>
         <translation>Open offline user guide</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="652"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="651"/>
         <source>打开设置</source>
         <translation>Open Settings</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="161"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="153"/>
+        <source>打开诊断文件位置</source>
+        <translation>Open Diagnostic Location</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="205"/>
+        <source>打开诊断目录</source>
+        <translation>Open Diagnostics Folder</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="210"/>
         <source>打开转储目录</source>
         <translation>Open Dump Folder</translation>
     </message>
     <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="103"/>
         <location filename="../ui/shell/settingsintegrationpage.cpp" line="78"/>
         <source>打开配置目录</source>
         <translation>Open Config Folder</translation>
@@ -17273,51 +17347,51 @@ Choose an action:</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="195"/>
-        <source>批量修改时间与属性 (Touch)...</source>
-        <translation>Touch (Batch Time and Attributes)...</translation>
+        <source>批量修改时间与属性...</source>
+        <translation>Batch Modify Timestamps &amp; Attributes...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="837"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="851"/>
         <source>批量打开全部分组会话</source>
         <translation>Open All Sessions in Group</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="800"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="814"/>
         <source>批量打开此分组（含子分组）下的全部会话</source>
         <translation>Open all sessions in this group (including subgroups)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="362"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="365"/>
         <source>批量操作中断（%1 项失败/跳过，可一键重试）</source>
         <translation>Batch operation interrupted (%1 failed/skipped — click to retry)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="361"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="364"/>
         <source>批量操作已完成（%1 项已跳过，可一键重试）</source>
         <translation>Batch operation finished (%1 skipped — click to retry)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="376"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="379"/>
         <source>批量文件操作全部完成</source>
         <translation>Batch File Operations Complete</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="370"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="373"/>
         <source>批量文件操作失败</source>
         <translation>Batch File Operations Failed</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="349"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="352"/>
         <source>批量文件操作已取消</source>
         <translation>Batch File Operations Canceled</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="303"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="306"/>
         <source>批量文件操作已暂停</source>
         <translation>Batch File Operations Paused</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="40"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="41"/>
         <source>批量文件操作进度</source>
         <translation>Batch File Operations Progress</translation>
     </message>
@@ -17367,17 +17441,17 @@ Choose an action:</translation>
         <translation>Cannot find text file to preview.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="665"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="660"/>
         <source>找到 %1 个匹配主题</source>
         <translation>Found %1 matching topic(s)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="154"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="153"/>
         <source>把当前会话另存为新的会话文件。</source>
         <translation>Save the current session to a new session file.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="254"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="253"/>
         <source>把当前工作流页面的对比规则保存为新建会话默认模板（不包含具体文件路径）。</source>
         <translation>Save the current workflow page&apos;s compare rules as the default template for new sessions (excludes file paths).</translation>
     </message>
@@ -17415,8 +17489,8 @@ Choose an action:</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="595"/>
-        <source>折叠所有完全相同的子目录，仅展开包含差异或孤立项的目录</source>
-        <translation>Collapse all identical subfolders and expand only folders containing diffs or orphans</translation>
+        <source>折叠所有完全相同的子目录，仅展开包含差异或仅单侧文件的目录</source>
+        <translation>Collapse identical subfolders and expand only folders with differences or one-sided files</translation>
     </message>
     <message>
         <location filename="../src/core/htmlreport2.cpp" line="262"/>
@@ -17434,7 +17508,7 @@ Choose an action:</translation>
         <translation>Report ID</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="87"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="88"/>
         <source>报告输出文件名</source>
         <translation>Report output filename</translation>
     </message>
@@ -17449,7 +17523,7 @@ Choose an action:</translation>
         <translation>Date Taken</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview.cpp" line="145"/>
+        <location filename="../ui/table/tablegridview.cpp" line="148"/>
         <source>拖入 CSV / TSV / Excel / ODS / JSONL / SQLite 文件，自动对齐行列并支持单元格级对比</source>
         <translation>Drop CSV / TSV / Excel / ODS / JSONL / SQLite files to align rows and columns for cell-by-cell comparison</translation>
     </message>
@@ -17479,7 +17553,7 @@ Choose an action:</translation>
         <translation>Drop any two local files (supports &gt;100 GB bounded streaming hex compare &amp; byte editing)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="279"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="275"/>
         <source>拖入两个文本或代码文件，或直接按 Ctrl+V 粘贴剪贴板文本即时对比</source>
         <translation>Drop two text or code files, or press Ctrl+V to paste clipboard text and compare</translation>
     </message>
@@ -17536,7 +17610,7 @@ Choose an action:</translation>
     <message>
         <location filename="../ui/binary/binarypatchcontroller.cpp" line="357"/>
         <location filename="../ui/shell/windowdroprouter.cpp" line="638"/>
-        <location filename="../ui/text/textsessioncodec.cpp" line="773"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="742"/>
         <source>拖放的两个项目必须同为文件或同为文件夹。</source>
         <translation>Both dropped items must be files or both must be folders.</translation>
     </message>
@@ -17557,6 +17631,11 @@ Choose an action:</translation>
         <translation>Specify two-way sync state database path; leave empty for default.</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="380"/>
+        <source>指定页码范围</source>
+        <translation>Page Range</translation>
+    </message>
+    <message>
         <location filename="../src/folder/folderpaireval.cpp" line="331"/>
         <source>按 %1 规则相同</source>
         <translation>Same by %1 rules</translation>
@@ -17570,11 +17649,6 @@ Choose an action:</translation>
         <location filename="../ui/text/textdetailbar.cpp" line="442"/>
         <source>按 UTF-8 字节逐字节对照显示当前差异行</source>
         <translation>Compare the current diff line byte-by-byte in UTF-8 hex</translation>
-    </message>
-    <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="286"/>
-        <source>按二进制逐字节精确比较</source>
-        <translation>Exact byte-by-byte binary comparison</translation>
     </message>
     <message>
         <location filename="../ui/folder/folderalignoverridedialog.cpp" line="31"/>
@@ -17597,12 +17671,12 @@ Choose an action:</translation>
         <translation>Auto-Sort and Align by Key Columns</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="65"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="66"/>
         <source>按内容精确比较</source>
         <translation>Exact content compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="178"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="179"/>
         <source>按内容精确比较：</source>
         <translation>Exact content compare:</translation>
     </message>
@@ -17617,7 +17691,7 @@ Choose an action:</translation>
         <translation>Align Left/Right columns by unique header name.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="666"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="663"/>
         <source>按回车执行流式查找</source>
         <translation>Press Enter for streaming find</translation>
     </message>
@@ -17627,14 +17701,14 @@ Choose an action:</translation>
         <translation>Sort by composite key columns before comparing.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="336"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="337"/>
         <source>按建议双向更新</source>
         <translation>Update Both Sides as Suggested</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="287"/>
-        <source>按当前文本规则比较（忽略空白/注释/不重要文本）</source>
-        <translation>Compare using current text rules (ignore whitespace/comments/unimportant text)</translation>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="316"/>
+        <source>按当前文本规则比较（自动忽略空白、注释等次要差异）</source>
+        <translation>Compare using current text rules (ignore whitespace, comments, and minor differences)</translation>
     </message>
     <message>
         <location filename="../ui/shell/windowmenuactionbinder.cpp" line="112"/>
@@ -17680,7 +17754,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Quick Select by Criteria</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="217"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="216"/>
         <source>按比较类型新建会话，入口与成熟比较工具习惯保持一致。</source>
         <translation>Create a new session by comparison type.</translation>
     </message>
@@ -17688,11 +17762,6 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <location filename="../ui/folder/foldermergepage.cpp" line="397"/>
         <source>按相对路径过滤...</source>
         <translation>Filter by relative path...</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="713"/>
-        <source>按类型自动打开两个文件并开始比较。</source>
-        <translation>Automatically open two files by type and start comparing.</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercomparepage.cpp" line="99"/>
@@ -17741,12 +17810,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Auto-select compare mode by path and file format.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="350"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="351"/>
         <source>按路径筛选同步项...</source>
         <translation>Filter sync items by path...</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="311"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="329"/>
         <source>换行格式</source>
         <translation>Line Endings</translation>
     </message>
@@ -17797,17 +17866,17 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Exclude patterns, e.g. .git;node_modules;*.tmp</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="158"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="159"/>
         <source>排除过滤</source>
         <translation>Exclude Filter</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="62"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="63"/>
         <source>排除隐藏文件</source>
         <translation>Exclude hidden files</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="59"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="60"/>
         <source>排除：%1</source>
         <translation>Exclude: %1</translation>
     </message>
@@ -17918,7 +17987,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Insert 00 Byte (Insert)</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="631"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="633"/>
         <source>插入整行 →</source>
         <translation>Insert Full Row →</translation>
     </message>
@@ -17929,7 +17998,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="345"/>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="377"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="378"/>
         <source>搜索</source>
         <translation>Search</translation>
     </message>
@@ -17939,7 +18008,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Search  Ctrl+K</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="138"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="136"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="131"/>
         <source>搜索(&amp;R)</source>
         <translation>Sea&amp;rch</translation>
@@ -17950,12 +18019,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Searching...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="382"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="394"/>
         <source>搜索会话</source>
         <translation>Search Sessions</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="379"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="391"/>
         <source>搜索会话或路径...</source>
         <translation>Search sessions or paths...</translation>
     </message>
@@ -17996,7 +18065,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Search failed: </translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="626"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="627"/>
         <source>搜索完成：共扫描 %1 个文件，找到 %2 个文件共 %3 处匹配。</source>
         <translation>Search complete: scanned %1 file(s); %3 match(es) in %2 file(s).</translation>
     </message>
@@ -18064,7 +18133,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Hash Algorithm</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="332"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="333"/>
         <location filename="../ui/text/structuredmergepanel.cpp" line="134"/>
         <location filename="../ui/text/structuredtreepanel.cpp" line="178"/>
         <source>撤销</source>
@@ -18134,7 +18203,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Collapse Quick Preview</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="67"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="70"/>
         <source>收起批量操作进度抽屉</source>
         <translation>Collapse batch progress drawer</translation>
     </message>
@@ -18145,12 +18214,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Collapse Archives in Tree</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="497"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="496"/>
         <source>改右行</source>
         <translation>Edit Right Line</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="496"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="495"/>
         <source>改左行</source>
         <translation>Edit Left Line</translation>
     </message>
@@ -18167,7 +18236,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Zoom In</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="138"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="146"/>
         <source>放大 (Ctrl++)</source>
         <translation>Zoom In (Ctrl++)</translation>
     </message>
@@ -18187,8 +18256,8 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Discard Changes</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="236"/>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="287"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="240"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="288"/>
         <source>放弃并关闭</source>
         <translation>Discard and Close</translation>
     </message>
@@ -18211,7 +18280,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     </message>
     <message>
         <location filename="../ui/binary/binarypatchcontroller.cpp" line="377"/>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="766"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="765"/>
         <source>放弃未保存修改</source>
         <translation>Discard Unsaved Changes</translation>
     </message>
@@ -18344,7 +18413,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="314"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="144"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="147"/>
         <source>文件</source>
         <translation>File</translation>
     </message>
@@ -18359,8 +18428,8 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Invalid File B</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="136"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="266"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="134"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="265"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="60"/>
         <source>文件(&amp;F)</source>
         <translation>&amp;File</translation>
@@ -18535,7 +18604,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>A folder task is still running. Wait for it to finish before restoring the session.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="335"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="371"/>
         <source>文件夹任务正在运行，请等待任务结束后再替换输入。</source>
         <translation>A folder task is running. Wait for it to finish before replacing inputs.</translation>
     </message>
@@ -18555,7 +18624,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Folder include wildcard pattern (repeatable).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="596"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="595"/>
         <source>文件夹合并</source>
         <translation>Folder Merge</translation>
     </message>
@@ -18639,7 +18708,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     <message>
         <location filename="../ui/folder/folder_factory.cpp" line="161"/>
         <location filename="../ui/kit/sessiondefaults.cpp" line="56"/>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="206"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="207"/>
         <source>文件夹比较</source>
         <translation>Folder Compare</translation>
     </message>
@@ -18747,7 +18816,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Latest modified time for folder filter (ISO 8601 or Unix ms timestamp).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="168"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="169"/>
         <source>文件夹过滤规则</source>
         <translation>Folder Filter Rules</translation>
     </message>
@@ -18764,7 +18833,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>File has changed externally; save canceled to avoid overwriting external edits. Please reload.</translation>
     </message>
     <message>
-        <location filename="../ui/kit/externalchangebanner.cpp" line="158"/>
+        <location filename="../ui/kit/externalchangebanner.cpp" line="171"/>
         <source>文件已在外部被修改：%1</source>
         <translation>File modified externally: %1</translation>
     </message>
@@ -19021,32 +19090,32 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Text</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="194"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="195"/>
         <source>文本/文件夹规则比较时忽略的正则表达式</source>
         <translation>Regular expression to ignore during text/folder rule comparison</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="766"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="765"/>
         <source>文本主窗格仍有未保存修改，确定关闭吗？</source>
         <translation>Main text pane has unsaved changes. Close anyway?</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="554"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="553"/>
         <source>文本书签 %1 不存在。</source>
         <translation>Text bookmark %1 does not exist.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="559"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="558"/>
         <source>文本书签 %1 的第 %2 行已超出当前文本范围。</source>
         <translation>Line %2 of text bookmark %1 is out of current text range.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="561"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="560"/>
         <source>文本书签 %1：第 %2 行。</source>
         <translation>Text bookmark %1: line %2.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="522"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="542"/>
         <source>文本书签编号必须在 0 到 9 之间。</source>
         <translation>Text bookmark number must be between 0 and 9.</translation>
     </message>
@@ -19061,7 +19130,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Text task ID cannot be empty.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="725"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="724"/>
         <source>文本会话书签数量超出上限。</source>
         <translation>Text session bookmark count exceeds limit.</translation>
     </message>
@@ -19071,7 +19140,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Text session ID cannot be empty.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="724"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="723"/>
         <source>文本会话的最大差异数超出有效范围。</source>
         <translation>Text session max diffs is out of valid range.</translation>
     </message>
@@ -19117,27 +19186,27 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Text Diff Overview</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="270"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="273"/>
         <source>文本已保存。</source>
         <translation>Text saved.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="233"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="236"/>
         <source>文本已保存：</source>
         <translation>Text saved: </translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="420"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="419"/>
         <source>文本已修改，旧差异导航已失效；正在动态重新比较…</source>
         <translation>Text modified; previous diff navigation invalidated. Re-comparing...</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="249"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="252"/>
         <source>文本文件 (*.txt *.md *.cpp *.h *.py *.json *.xml *.log);;所有文件 (*.*)</source>
         <translation>Text Files (*.txt *.md *.cpp *.h *.py *.json *.xml *.log);;All Files (*.*)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="782"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="777"/>
         <source>文本文件 (*.txt)</source>
         <translation>Text Files (*.txt)</translation>
     </message>
@@ -19164,7 +19233,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Text Compare</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="660"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="659"/>
         <source>文本比较 PDF 已保存：</source>
         <translation>Text Compare PDF saved: </translation>
     </message>
@@ -19179,7 +19248,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Text compare parameters are out of valid range.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="774"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="743"/>
         <source>文本比较只接收文件，不能用文件夹替换文本输入。</source>
         <translation>Text Compare accepts files only; cannot replace text input with a folder.</translation>
     </message>
@@ -19195,13 +19264,13 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     </message>
     <message>
         <location filename="../src/cli/commandline_modes.cpp" line="357"/>
-        <location filename="../ui/text/textsessioncodec.cpp" line="618"/>
-        <location filename="../ui/text/textsessioncodec.cpp" line="634"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="587"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="603"/>
         <source>文本比较报告</source>
         <translation>Text Compare Report</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="657"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="656"/>
         <source>文本比较报告已导出：</source>
         <translation>Text compare report exported: </translation>
     </message>
@@ -19407,16 +19476,16 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     </message>
     <message>
         <location filename="../ui/shell/homepagewidget.cpp" line="170"/>
-        <source>新建</source>
-        <translation>New</translation>
+        <source>新建 %1 会话</source>
+        <translation>New %1 Session</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="167"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="166"/>
         <source>新建 CSV/TSV/XLSX/XLS/ODS/HTML/JSONL/SQLite 表格比较会话。</source>
         <translation>New CSV/TSV/XLSX/XLS/ODS/HTML/JSONL/SQLite Table Compare session.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="168"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="167"/>
         <source>新建 EXE/DLL 版本信息比较会话；比较元数据，不比较完整程序字节。</source>
         <translation>New EXE/DLL Version Info Compare session; compares metadata rather than full binary bytes.</translation>
     </message>
@@ -19426,7 +19495,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New 3-Way Folder Merge</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="164"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="163"/>
         <source>新建三方文件夹合并会话；输出到独立空目录。</source>
         <translation>New 3-Way Folder Merge session; outputs to a separate empty folder.</translation>
     </message>
@@ -19436,7 +19505,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New 3-Way Text Merge</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="163"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="162"/>
         <source>新建三方文本合并会话；选择基准、左侧和右侧文本。</source>
         <translation>New 3-Way Text Merge session; select Base, Left, and Right text.</translation>
     </message>
@@ -19446,14 +19515,14 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Home Tab</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="159"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="158"/>
         <source>新建二进制/十六进制比较会话，支持超大文件逐字节比较与十六进制编辑。</source>
         <translation>New Binary/Hex Compare session with byte-by-byte huge-file comparison and hex editing.</translation>
     </message>
     <message>
         <location filename="../ui/kit/titlebar.cpp" line="226"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="213"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="586"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="212"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="585"/>
         <source>新建会话</source>
         <translation>New Session</translation>
     </message>
@@ -19463,12 +19532,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Session Group</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="434"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="447"/>
         <source>新建会话分组目录（支持多级与规则继承）</source>
         <translation>Create a new session group folder (supports nesting and rule inheritance)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="833"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="847"/>
         <source>新建分组…</source>
         <translation>New Group...</translation>
     </message>
@@ -19478,12 +19547,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to Create Group</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="162"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="161"/>
         <source>新建剪贴板文本比较会话；直接粘贴两段文本即时对比，无需先保存为文件。</source>
         <translation>New clipboard text compare session; paste two snippets to compare immediately without saving files.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="380"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="379"/>
         <source>新建剪贴板文本比较，粘贴两段文本即时对比 (Ctrl+Shift+C)</source>
         <translation>New clipboard text compare; paste two snippets for instant diff (Ctrl+Shift+C)</translation>
     </message>
@@ -19498,12 +19567,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Archive Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="166"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="165"/>
         <source>新建压缩包比较会话（支持 ZIP/ZIP64、TAR、TAR.GZ/GZ、7z、RAR 条目比较与内容下钻，以及 ZIP/TAR 写入同步与删除）。</source>
         <translation>New Archive Compare session (supports ZIP/ZIP64, TAR, TAR.GZ/GZ, 7z, RAR entry compare &amp; drill-down, plus ZIP/TAR write sync &amp; delete).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="165"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="164"/>
         <source>新建图像像素比较会话，支持 PNG、JPG、BMP、GIF、TIFF、WebP、SVG 等常见图像格式。</source>
         <translation>New Image Compare session supporting PNG, JPG, BMP, GIF, TIFF, WebP, SVG, and more.</translation>
     </message>
@@ -19518,7 +19587,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Media Tag Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="169"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="168"/>
         <source>新建媒体标签比较会话；比较标签和流信息，不比较音频波形。</source>
         <translation>New Media Tag Compare session; compares tags and stream info, not audio waveforms.</translation>
     </message>
@@ -19528,7 +19597,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Subgroup</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="822"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="836"/>
         <source>新建子分组…</source>
         <translation>New Subgroup...</translation>
     </message>
@@ -19543,7 +19612,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Text Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="161"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="160"/>
         <source>新建文本比较会话，自动识别编码并支持双栏高亮编辑。</source>
         <translation>New Text Compare session with auto-detected encoding and dual-pane highlighted editing.</translation>
     </message>
@@ -19558,13 +19627,13 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Registry Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="170"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="169"/>
         <source>新建注册表比较会话，支持 .reg 导出文件与 Windows 本机注册表只读快照对比（绝不写入系统注册表）。</source>
         <translation>New Registry Compare session comparing .reg exports and read-only local Windows registry snapshots (never writes to the system registry).</translation>
     </message>
     <message>
         <location filename="../ui/kit/apptheme_palette.cpp" line="112"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="624"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="623"/>
         <source>新建独立窗口</source>
         <translation>New Standalone Window</translation>
     </message>
@@ -19579,7 +19648,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Table Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="160"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="159"/>
         <source>新建递归文件夹比较会话；文件夹同步预览在此页面内打开。</source>
         <translation>New recursive Folder Compare session; folder sync preview opens within this page.</translation>
     </message>
@@ -19614,7 +19683,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>New Wave</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="676"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="696"/>
         <source>新的手工对齐与现有规则交叉或重叠；请先撤销或清除冲突规则。</source>
         <translation>New manual alignment crosses or overlaps an existing rule; undo or clear conflicting rules first.</translation>
     </message>
@@ -19671,7 +19740,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Unchanged</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="437"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="436"/>
         <source>无命令行参数直接打开 Compare 时进入的默认页面。</source>
         <translation>Default page opened when launching Compare with no CLI arguments.</translation>
     </message>
@@ -19794,11 +19863,6 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot save media tag report: </translation>
     </message>
     <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="147"/>
-        <source>无法保存左侧项目：当前用户设置写入失败。</source>
-        <translation>Cannot save Left item: failed to write user settings.</translation>
-    </message>
-    <message>
         <location filename="../src/folder/foldersnapshot.cpp" line="269"/>
         <source>无法保存快照文件：%1（%2）</source>
         <translation>Cannot save snapshot file: %1 (%2)</translation>
@@ -19807,11 +19871,6 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <location filename="../ui/folder/folderactionexecutor_plan.cpp" line="56"/>
         <source>无法保存恢复记录</source>
         <translation>Failed to save recovery log</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="126"/>
-        <source>无法保存所选项目：当前用户设置写入失败。</source>
-        <translation>Failed to save selected item: unable to write user settings.</translation>
     </message>
     <message>
         <location filename="../src/folder/folderreport.cpp" line="107"/>
@@ -20160,7 +20219,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot load single-side text preview.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="637"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="636"/>
         <source>无法加载结构化树视图：</source>
         <translation>Failed to load structured tree view: </translation>
     </message>
@@ -20301,7 +20360,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot locate entry in source archive: </translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="311"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="302"/>
         <source>无法定位原文件采纳偏移。</source>
         <translation>Unable to seek to the source file offset to apply changes.</translation>
     </message>
@@ -20431,7 +20490,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to open one or both files</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="341"/>
+        <location filename="../src/binary/binarypatch.cpp" line="339"/>
         <source>无法打开二进制补丁文件：</source>
         <translation>Failed to open binary patch file: </translation>
     </message>
@@ -20528,7 +20587,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to open registry export file: </translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="589"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="580"/>
         <source>无法打开源文件用于流式保存：%1</source>
         <translation>Failed to open source file for streaming save: %1</translation>
     </message>
@@ -20538,7 +20597,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to open folder snapshot file: %1</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="398"/>
+        <location filename="../src/binary/binarypatch.cpp" line="396"/>
         <source>无法打开目标二进制文件：</source>
         <translation>Cannot open target binary file: </translation>
     </message>
@@ -20600,7 +20659,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot Discard Recovery</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="663"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="701"/>
         <source>无法新建会话</source>
         <translation>Cannot create new session</translation>
     </message>
@@ -20610,7 +20669,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot create target file; please refresh the preview: </translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="639"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="637"/>
         <source>无法显示预览</source>
         <translation>Unable to display preview</translation>
     </message>
@@ -20805,7 +20864,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to read binary file preview.</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="306"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="297"/>
         <source>无法读取原文件用于精确采纳。</source>
         <translation>Cannot read original file to apply exact changes.</translation>
     </message>
@@ -21019,8 +21078,8 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot skip original archive local header: </translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="122"/>
-        <location filename="../ui/text/texteditcontroller.cpp" line="156"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="125"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="159"/>
         <source>无法进入主窗格编辑</source>
         <translation>Cannot enter main pane edit mode</translation>
     </message>
@@ -21040,7 +21099,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to rebuild XLSX worksheet for row operation.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="501"/>
+        <location filename="../src/binary/binarypatch.cpp" line="481"/>
         <source>无法重新打开源文件：</source>
         <translation>Failed to reopen source file: </translation>
     </message>
@@ -21187,7 +21246,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Showing %1 / %2</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage.cpp" line="547"/>
+        <location filename="../ui/table/tablecomparepage.cpp" line="548"/>
         <source>显示 %1 / %2 行</source>
         <translation>Showing %1 / %2 rows</translation>
     </message>
@@ -21248,7 +21307,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
     </message>
     <message>
         <location filename="../ui/text/textcomparepage.cpp" line="71"/>
-        <location filename="../ui/text/textcomparepage.cpp" line="608"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="605"/>
         <source>显示差异列表</source>
         <translation>Show Diff List</translation>
     </message>
@@ -21283,7 +21342,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Show Line Endings (CRLF/LF)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="286"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="285"/>
         <source>显示经典菜单栏</source>
         <translation>Show Classic Menu Bar</translation>
     </message>
@@ -21335,9 +21394,9 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Direct cross-side write-back from JSONL source cells is not supported.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="52"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="202"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="302"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="53"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="205"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="305"/>
         <source>暂停</source>
         <translation>Pause</translation>
     </message>
@@ -21354,7 +21413,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Pause Operation</translation>
     </message>
     <message>
-        <location filename="../ui/kit/pathhistory.cpp" line="122"/>
+        <location filename="../ui/kit/pathhistory.cpp" line="121"/>
         <source>暂无最近路径记录</source>
         <translation>No recent paths</translation>
     </message>
@@ -21374,7 +21433,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>More Commands</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="459"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="457"/>
         <source>更多比较与合并工具</source>
         <translation>More Compare &amp; Merge Tools</translation>
     </message>
@@ -21389,7 +21448,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Change Left File</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="337"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="338"/>
         <source>更新右侧 (A → B，安全默认)</source>
         <translation>Update Right (A → B, Safe Default)</translation>
     </message>
@@ -21479,7 +21538,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Maximum diff sections to keep, range 1..1000000.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="568"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="588"/>
         <source>最多可同时设置 10 个行书签（0–9），请先移除或清空已有书签。</source>
         <translation>Up to 10 line bookmarks (0–9) are allowed; remove or clear an existing bookmark first.</translation>
     </message>
@@ -21523,13 +21582,13 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Min file size cannot be greater than max file size.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="681"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="616"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="695"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="615"/>
         <source>最近会话</source>
         <translation>Recent Sessions</translation>
     </message>
     <message>
-        <location filename="../ui/kit/pathhistory.cpp" line="82"/>
+        <location filename="../ui/kit/pathhistory.cpp" line="81"/>
         <source>最近路径历史</source>
         <translation>Recent Path History</translation>
     </message>
@@ -21545,7 +21604,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Yes</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="480"/>
+        <location filename="../src/binary/binarypatch.cpp" line="460"/>
         <source>有 %1 个字节段与补丁预期不符，未写入目标文件。</source>
         <translation>%1 byte chunk(s) did not match patch expectations; target file was not modified.</translation>
     </message>
@@ -21592,7 +21651,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Not Loaded</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="564"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="563"/>
         <source>未匹配其他格式时，默认以二进制比较打开全部文件 (*)。</source>
         <translation>Open all unmatched files (*) in Binary Compare by default.</translation>
     </message>
@@ -21607,7 +21666,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>No differences found; tables match.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="688"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="687"/>
         <source>未命名</source>
         <translation>Untitled</translation>
     </message>
@@ -21632,7 +21691,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>tools/manage_explorer_integration.ps1 not found. Run from a complete installation folder.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="659"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="654"/>
         <source>未找到包含“%1”的帮助主题</source>
         <translation>No help topics matched &quot;%1&quot;</translation>
     </message>
@@ -21647,6 +21706,11 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <location filename="../ui/text/texteditcontroller_find.cpp" line="307"/>
         <source>未找到匹配项</source>
         <translation>No matches found</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="265"/>
+        <source>未找到右键菜单配置脚本，稍后可在设置中重试。</source>
+        <translation>Explorer integration script not found. You can retry later in Settings.</translation>
     </message>
     <message>
         <location filename="../src/text/structured_merge_output.cpp" line="369"/>
@@ -21685,7 +21749,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Git executable not found. Ensure Git is installed and added to PATH.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="398"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="282"/>
+        <source>未检测到 PowerShell 7，稍后可在「设置 → 工具集成与配置」中启用右键菜单。</source>
+        <translation>PowerShell 7 was not detected. You can enable the context menu later in Settings → Integrations &amp; Config.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="401"/>
         <source>未检测到 PowerShell 运行环境，请通过安装程序启用右键菜单。</source>
         <translation>PowerShell runtime not detected; please enable the context menu via the installer.</translation>
     </message>
@@ -21732,12 +21801,12 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Failed to apply diff hunk patch.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="268"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="286"/>
         <source>未能自动识别固定列宽，请手工填写逗号分隔列宽。</source>
         <translation>Could not auto-detect fixed column widths. Enter comma-separated widths manually.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="496"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="524"/>
         <source>未能自动重启程序，请手动关闭并重新启动 Compare。</source>
         <translation>Failed to restart automatically; please close and relaunch Compare manually.</translation>
     </message>
@@ -21774,8 +21843,8 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>No file selected</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="486"/>
         <location filename="../ui/shell/settingsintegrationpage.cpp" line="489"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="492"/>
         <source>未配置</source>
         <translation>Not Configured</translation>
     </message>
@@ -21786,7 +21855,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Local Key</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="769"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="770"/>
         <source>本次同步计划包含 %1 个删除项（约 %2，共 %3 项操作）。
 被删除的文件将优先移入系统回收站（不会直接永久删除）。是否继续执行同步？</source>
         <translation>This sync plan includes %1 deletion(s) (~%2, %3 total operations).
@@ -21870,7 +21939,7 @@ Deleted files will be moved to the Recycle Bin first (not permanently deleted). 
         <translation>Architecture</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="575"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="572"/>
         <source>查找</source>
         <translation>Find</translation>
     </message>
@@ -21946,7 +22015,7 @@ Deleted files will be moved to the Recycle Bin first (not permanently deleted). 
         <translation>Find bytes (supports ?? wildcard, e.g., EB 9? ?? FF)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="576"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="573"/>
         <source>查找并替换</source>
         <translation>Find and Replace</translation>
     </message>
@@ -21972,9 +22041,15 @@ Deleted files will be moved to the Recycle Bin first (not permanently deleted). 
         <translation>View current binary compare report.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="719"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="718"/>
         <source>查看当前设置页的帮助说明 (F1)</source>
         <translation>View help for the current Settings page (F1)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="183"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="203"/>
+        <source>查看恢复指引</source>
+        <translation>View Recovery Guide</translation>
     </message>
     <message>
         <location filename="../ui/kit/sessionrulesdialog.cpp" line="71"/>
@@ -22075,7 +22150,7 @@ Continue?</translation>
         <translation>Compare &amp; Merge Workflows</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="53"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="54"/>
         <source>根据当前会话（%1）自动生成带注释的 @script.txt 脚本与 Compare.com 命令行，可用于定时任务与 CI 批处理。</source>
         <translation>Generate an annotated @script.txt script and Compare.com command from the current session (%1) for scheduled tasks and CI.</translation>
     </message>
@@ -22092,7 +22167,7 @@ Continue?</translation>
         <translation>Format #%1</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="598"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="597"/>
         <source>格式与归档规则</source>
         <translation>Formats and Archives</translation>
     </message>
@@ -22107,17 +22182,17 @@ Continue?</translation>
         <translation>Dream</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="159"/>
-        <source>检测到上次异常退出的崩溃诊断文件（%1），可打开目录查看并用于问题反馈。</source>
-        <translation>A crash dump file (%1) from the previous unexpected exit was found. Open its folder for diagnostics or issue reporting.</translation>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="197"/>
+        <source>检测到上次异常退出的诊断文件（%1），可查看恢复指引或打开目录用于问题排查。</source>
+        <translation>A diagnostic file from the previous unexpected exit (%1) was found. View recovery guidance or open its folder for troubleshooting.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="138"/>
-        <source>检测到上次程序异常退出（已生成崩溃诊断文件 %1），可一键恢复退出前打开的 %2 个标签页。</source>
-        <translation>Unexpected exit detected (crash dump %1 created). You can restore %2 open tab(s) in one click.</translation>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="166"/>
+        <source>检测到上次程序异常退出（已保存诊断文件 %1），可一键恢复退出前打开的 %2 个标签页。</source>
+        <translation>An unexpected exit was detected (diagnostic file %1 saved). Restore the %2 tab(s) that were open.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="137"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="165"/>
         <source>检测到上次程序异常退出，可恢复退出前打开的 %1 个标签页。</source>
         <translation>Unexpected exit detected. Restore %1 tab(s) from the previous session?</translation>
     </message>
@@ -22132,7 +22207,7 @@ Continue?</translation>
         <translation>Detect Moved Blocks</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="146"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="154"/>
         <source>概览</source>
         <translation>Overview</translation>
     </message>
@@ -22154,7 +22229,7 @@ Continue?</translation>
         <translation>Templates</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="158"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="166"/>
         <source>横向</source>
         <translation>Landscape</translation>
     </message>
@@ -22193,9 +22268,15 @@ Continue?</translation>
     <message>
         <location filename="../src/text/textreport.cpp" line="148"/>
         <location filename="../ui/shell/helpcontent.cpp" line="212"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="304"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="303"/>
         <source>次要差异</source>
         <translation>Minor Differences</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="58"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="82"/>
+        <source>欢迎使用 Compare 对比大师</source>
+        <translation>Welcome to Compare</translation>
     </message>
     <message>
         <location filename="../src/media/mediacomparer_riff_ogg.cpp" line="98"/>
@@ -22232,7 +22313,7 @@ Continue?</translation>
         <translation>Invalid regular expression: </translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="508"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="509"/>
         <source>正则表达式无效：%1</source>
         <translation>Invalid regular expression: %1</translation>
     </message>
@@ -22329,7 +22410,7 @@ Continue?</translation>
         <translation>Canceling Text Compare...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="277"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="278"/>
         <source>正在取消文本比较，取消完成后可再次关闭会话。</source>
         <translation>Canceling Text Compare; you can close the session once canceled.</translation>
     </message>
@@ -22374,7 +22455,7 @@ Continue?</translation>
         <translation>Saving %1 byte changes in background...</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="260"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="278"/>
         <source>正在后台写回第 %1 行...</source>
         <translation>Writing back row %1 in background...</translation>
     </message>
@@ -22394,7 +22475,7 @@ Continue?</translation>
         <translation>Removing extra rows in background...</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="235"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="253"/>
         <source>正在后台删除第 %1 行...</source>
         <translation>Deleting row %1 in background...</translation>
     </message>
@@ -22429,7 +22510,7 @@ Continue?</translation>
         <translation>Inserting missing rows in background...</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="537"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="538"/>
         <source>正在后台搜索 %1 个文件...</source>
         <translation>Searching %1 file(s) in the background...</translation>
     </message>
@@ -22459,7 +22540,7 @@ Continue?</translation>
         <translation>Generating binary patch in background...</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="598"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="599"/>
         <source>正在后台生成同步预览…</source>
         <translation>Generating sync preview in background...</translation>
     </message>
@@ -22469,7 +22550,7 @@ Continue?</translation>
         <translation>Generating folder snapshot (with CRC32) in background...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/tabsessionstore.cpp" line="502"/>
+        <location filename="../ui/shell/tabsessionstore.cpp" line="468"/>
         <source>正在后台读取会话信息…</source>
         <translation>Loading session info in background...</translation>
     </message>
@@ -22499,18 +22580,23 @@ Continue?</translation>
         <translation>Refreshing selected items...</translation>
     </message>
     <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="249"/>
+        <source>正在应用所选系统集成，请稍候...</source>
+        <translation>Applying selected system integrations, please wait...</translation>
+    </message>
+    <message>
         <location filename="../ui/viewers/archivewriteactions.cpp" line="54"/>
         <source>正在执行另一项压缩包写入任务，请稍候完成。</source>
         <translation>Another archive write task is in progress; please wait for it to finish.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="192"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="303"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="195"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="306"/>
         <source>正在执行批量文件操作</source>
         <translation>Running Batch File Operations</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="350"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="351"/>
         <source>正在执行资源管理器右键菜单配置，请稍候...</source>
         <translation>Configuring Explorer context menu; please wait...</translation>
     </message>
@@ -22547,7 +22633,7 @@ Continue?</translation>
         <translation>Searching</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="573"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="574"/>
         <source>正在搜索：%1 / %2 个文件，已找到 %3 个文件共 %4 处匹配...</source>
         <translation>Searching: %1 / %2 file(s); %4 match(es) in %3 file(s)...</translation>
     </message>
@@ -22626,7 +22712,7 @@ Continue?</translation>
         <translation>Generating cascading HTML report (including child text diffs)...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="582"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="585"/>
         <source>正在移除 Git 全局配置...</source>
         <translation>Removing Git global configuration...</translation>
     </message>
@@ -22646,7 +22732,7 @@ Continue?</translation>
         <translation>Computing optimal pixel-offset alignment...</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="193"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="196"/>
         <source>正在计算速率与剩余时间...</source>
         <translation>Calculating speed and remaining time...</translation>
     </message>
@@ -22716,17 +22802,17 @@ Continue?</translation>
         <translation>Converting and comparing HTML tables...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="556"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="559"/>
         <source>正在配置 Git 全局 difftool 与 mergetool...</source>
         <translation>Configuring global Git difftool and mergetool...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="506"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="509"/>
         <source>正在配置 Git 全局 difftool...</source>
         <translation>Configuring global Git difftool...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="531"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="534"/>
         <source>正在配置 Git 全局 mergetool...</source>
         <translation>Configuring global Git mergetool...</translation>
     </message>
@@ -22741,32 +22827,37 @@ Continue?</translation>
         <translation>Normal (1)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="107"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="108"/>
         <source>此分组下的所有子分组与会话默认自动继承以下规则（子分组或会话的显式配置优先生效）。</source>
         <translation>All subgroups and sessions in this group inherit the rules below by default (explicit settings on subgroups or sessions take precedence).</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="793"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="226"/>
+        <source>此操作会直接写入磁盘文件并移除该行内容，删除后无法通过撤销找回，请确认后再继续。</source>
+        <translation>This writes directly to the file on disk and removes the row. Row deletion cannot be undone — please confirm before continuing.</translation>
+    </message>
+    <message>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="750"/>
         <source>此连续差异段包含 %1 行；单击即可在主窗格采纳</source>
         <translation>This contiguous diff section has %1 line(s); click to take in the main pane</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="792"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="749"/>
         <source>此连续差异段包含 %1 行；单击即可就地采纳</source>
         <translation>This contiguous diff section has %1 line(s); click to take in place</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="676"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="679"/>
         <source>此配置包包含 %1 条外部文件转换器规则。
 
 外部转换器会在比较对应文件时执行本机命令行程序。为防止陌生配置包带来安全风险，所有导入的规则已默认设为“禁用”。
 
-请前往「格式与规则 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。</source>
-        <translation>This config bundle contains %1 external file converter rule(s).
+请前往「工具集成与配置 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。</source>
+        <translation>This configuration bundle contains %1 external file converter rule(s).
 
-External converters run local command-line programs when comparing matching files. To prevent security risks from untrusted packages, all imported rules are disabled by default.
+External converters run local command-line programs when comparing matching files. To protect against untrusted bundles, all imported rules are disabled by default.
 
-Go to &quot;Formats &amp; Rules → External Converters&quot; to review each command line and enable it manually once verified.</translation>
+Go to Settings → Integrations &amp; Config → External File Converters to review each command before enabling it.</translation>
     </message>
     <message>
         <location filename="../src/media/mediacomparer_riff_ogg.cpp" line="97"/>
@@ -22785,12 +22876,12 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="525"/>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="159"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="158"/>
         <source>每行字节数</source>
         <translation>Bytes per Line</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="161"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="160"/>
         <source>每行字节数必须在 1 到 256 之间。</source>
         <translation>Bytes per line must be between 1 and 256.</translation>
     </message>
@@ -22855,7 +22946,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Compare Options</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="157"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="156"/>
         <source>比对长度</source>
         <translation>Compare Length</translation>
     </message>
@@ -22927,13 +23018,13 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
     </message>
     <message>
         <location filename="../ui/binary/binarycomparepage.cpp" line="426"/>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="227"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="226"/>
         <source>比较中 %p%</source>
         <translation>Comparing %p%</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="270"/>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="467"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="274"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="495"/>
         <source>比较仍在进行</source>
         <translation>Comparison in Progress</translation>
     </message>
@@ -22973,7 +23064,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Compare Failed</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="232"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="231"/>
         <source>比较失败 %p%</source>
         <translation>Compare failed %p%</translation>
     </message>
@@ -23051,7 +23142,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Compare mode: Left, Right; Text Merge: Base, Left, Right.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="74"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="75"/>
         <source>比较注释</source>
         <translation>Compare comments</translation>
     </message>
@@ -23113,7 +23204,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Compare Rules</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="216"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="217"/>
         <source>比较规则（适用于文件夹/文本/表格会话）</source>
         <translation>Comparison Rules (Folder / Text / Table Sessions)</translation>
     </message>
@@ -23124,12 +23215,12 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
     </message>
     <message>
         <location filename="../ui/text/textcomparemenubar.cpp" line="117"/>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="536"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="533"/>
         <source>比较选中片段（草稿对比）</source>
         <translation>Compare Selection (Draft)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="692"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="691"/>
         <source>比较选中片段（轻量草稿对比）</source>
         <translation>Compare Selection (Draft Compare)</translation>
     </message>
@@ -23196,7 +23287,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="96"/>
         <location filename="../ui/image/imagecomparepage.cpp" line="552"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="341"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="339"/>
         <source>水平翻转</source>
         <translation>Flip Horizontal</translation>
     </message>
@@ -23207,12 +23298,12 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Flip Horizontal (2)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="583"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="597"/>
         <source>没有匹配的保存会话</source>
         <translation>No matching saved sessions</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="574"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="588"/>
         <source>没有匹配的自动保存会话</source>
         <translation>No matching auto-saved sessions</translation>
     </message>
@@ -23257,7 +23348,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>No registry compare results to export.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="65"/>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="68"/>
         <source>没有可恢复的异常退出会话快照。</source>
         <translation>No crash recovery session snapshot available.</translation>
     </message>
@@ -23291,7 +23382,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>No matches found to replace; original file unchanged.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="259"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="262"/>
         <source>没有未保存修改。</source>
         <translation>No unsaved changes.</translation>
     </message>
@@ -23376,7 +23467,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Invalid registry export file header.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="600"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="599"/>
         <location filename="../ui/viewers/registrycomparepage.cpp" line="106"/>
         <location filename="../ui/viewers/registrycomparepage.cpp" line="330"/>
         <source>注册表导出比较</source>
@@ -23515,7 +23606,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Onion Skin Opacity: %1%</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="567"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="565"/>
         <source>洋葱皮透明度：50%</source>
         <translation>Onion Skin Opacity: 50%</translation>
     </message>
@@ -23581,8 +23672,9 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Pop-Folk</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="414"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="184"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="412"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="121"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="183"/>
         <source>浅色</source>
         <translation>Light</translation>
     </message>
@@ -23621,8 +23713,9 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>House</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="416"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="185"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="414"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="122"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="184"/>
         <source>深色</source>
         <translation>Dark</translation>
     </message>
@@ -23635,6 +23728,11 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <location filename="../ui/table/tablecolumnrulespanel.cpp" line="197"/>
         <source>添加列</source>
         <translation>Add Column</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="159"/>
+        <source>添加到资源管理器右键菜单（快速选择左侧并对比）</source>
+        <translation>Add to Windows Explorer context menu (quick Select Left &amp; Compare)</translation>
     </message>
     <message>
         <location filename="../ui/viewers/archivewriteactions.cpp" line="173"/>
@@ -23668,7 +23766,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Clear Bookmarks</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="313"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="310"/>
         <source>清空全部对齐</source>
         <translation>Clear All Alignments</translation>
     </message>
@@ -23683,7 +23781,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Clear All Text Bookmarks</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="465"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="464"/>
         <source>清空全部默认模板</source>
         <translation>Clear All Default Templates</translation>
     </message>
@@ -23703,12 +23801,12 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Clear Manual Alignment</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="220"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="221"/>
         <source>清空本分组规则</source>
         <translation>Clear Group Rules</translation>
     </message>
     <message>
-        <location filename="../ui/kit/pathhistory.cpp" line="134"/>
+        <location filename="../ui/kit/pathhistory.cpp" line="133"/>
         <source>清空此栏历史</source>
         <translation>Clear History</translation>
     </message>
@@ -23718,7 +23816,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Clear Read-Only (Writable)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="258"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="257"/>
         <source>清除当前工作流类型的自定义默认模板，恢复内置出厂规则。</source>
         <translation>Clear custom default template for this workflow and restore factory defaults.</translation>
     </message>
@@ -23766,12 +23864,12 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Scroll other source panes in sync by aligned sections when scrolling any source pane</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="662"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="661"/>
         <source>滚动手感：关闭平滑滚动</source>
         <translation>Scrolling: Smooth Scroll Off</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="662"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="661"/>
         <source>滚动手感：开启平滑滚动</source>
         <translation>Scrolling: Smooth Scroll On</translation>
     </message>
@@ -23791,34 +23889,33 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Click any byte to inspect side-by-side Int8/16/32/64, Float/Double, UTF-8/16, timestamps, and bit flags</translation>
     </message>
     <message>
-        <location filename="../ui/binary/hexinspectorbar.cpp" line="305"/>
-        <location filename="../ui/binary/hexinspectorbar.cpp" line="328"/>
+        <location filename="../ui/binary/hexinspectorbar.cpp" line="321"/>
         <source>点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值</source>
         <translation>Click any byte to inspect Int8/16/32/64, Float/Double, and UTF-8/UTF-16 values</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="764"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="749"/>
         <source>点击切换当前侧解码编码</source>
         <translation>Click to switch text encoding for this side</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="765"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="750"/>
         <source>点击切换是否比较换行符差异</source>
         <translation>Click to toggle comparing line ending diffs</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="763"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="748"/>
         <source>点击切换语法高亮语言</source>
         <translation>Click to switch syntax highlighting language</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="762"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="756"/>
         <source>点击循环切换此区块来源（左 / 基准 / 右 / 先左后右 / 先右后左）</source>
         <translation>Click to cycle section source (Left / Base / Right / Left+Right / Right+Left)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="320"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="325"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="319"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="324"/>
         <source>点击选择差异高亮色</source>
         <translation>Click to choose diff highlight color</translation>
     </message>
@@ -23828,17 +23925,17 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Click to choose ignored color, or right-click a pixel in the image preview</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="761"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="755"/>
         <source>点击采纳右侧内容（右键可切换两侧顺序）</source>
         <translation>Click to take Right content (right-click to swap side order)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="760"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="754"/>
         <source>点击采纳基准内容（右键可切换两侧顺序）</source>
         <translation>Click to take Base content (right-click to swap side order)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergewidgets.cpp" line="759"/>
+        <location filename="../ui/text/textmergewidgets.cpp" line="753"/>
         <source>点击采纳左侧内容（右键可切换两侧顺序）</source>
         <translation>Click to take Left content (right-click to swap side order)</translation>
     </message>
@@ -23987,7 +24084,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Status: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="285"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="289"/>
         <source>独立规则</source>
         <translation>Standalone Rules</translation>
     </message>
@@ -23998,37 +24095,37 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Environment &amp; Paths</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="430"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="429"/>
         <source>现代主页（默认）</source>
         <translation>Modern Home (Default)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="171"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="170"/>
         <source>现代浅色</source>
         <translation>Modern Light</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="172"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="171"/>
         <source>现代深色</source>
         <translation>Modern Dark</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="78"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="79"/>
         <source>生成 HTML 差异报告</source>
         <translation>Generate HTML Diff Report</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="71"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="72"/>
         <source>生成 HTML 差异报告（仅差异项）</source>
         <translation>Generate HTML Diff Report (Diffs Only)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="70"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="71"/>
         <source>生成 JSON 差异报告（仅差异项）</source>
         <translation>Generate JSON Diff Report (Diffs Only)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="79"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="80"/>
         <source>生成 JSON 结构化报告</source>
         <translation>Generate Structured JSON Report</translation>
     </message>
@@ -24040,7 +24137,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Binary patch generation canceled.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="72"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="73"/>
         <source>生成差异报告并执行同步</source>
         <translation>Generate Diff Report and Sync</translation>
     </message>
@@ -24074,23 +24171,23 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
     </message>
     <message>
         <location filename="../ui/table/tableeditcontroller.cpp" line="719"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="743"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="745"/>
         <source>用右侧值覆写左侧单元格</source>
         <translation>Overwrite Left cell with Right value</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="754"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="756"/>
         <source>用右侧整行覆写左侧整行</source>
         <translation>Overwrite Left row with Right row</translation>
     </message>
     <message>
         <location filename="../ui/table/tableeditcontroller.cpp" line="718"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="737"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="739"/>
         <source>用左侧值覆写右侧单元格</source>
         <translation>Overwrite Right cell with Left value</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="749"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="751"/>
         <source>用左侧整行覆写右侧整行</source>
         <translation>Overwrite Right row with Left row</translation>
     </message>
@@ -24122,30 +24219,36 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
         <translation>Email Address</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="175"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="174"/>
         <source>界面主题模式</source>
         <translation>UI Theme Mode</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="263"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="266"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="135"/>
+        <source>界面外观</source>
+        <translation>Appearance</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="144"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="262"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="265"/>
         <source>界面语言</source>
         <translation>Interface Language</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="468"/>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="478"/>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="484"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="496"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="506"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="512"/>
         <source>界面语言已保存，下次重启后生效。</source>
         <translation>UI language saved. Restart the app to apply.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="463"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="491"/>
         <source>界面语言已保存，将在下次启动时生效。</source>
         <translation>UI language saved. Changes will take effect on next launch.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="474"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="502"/>
         <source>界面语言已保存，需要重启程序以完整生效。
 
 是否立即无损重启？当前打开的标签页与工作区将在重启后自动恢复。</source>
@@ -24154,7 +24257,7 @@ Go to &quot;Formats &amp; Rules → External Converters&quot; to review each com
 Restart now? Open tabs and Workspace will be restored automatically.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="85"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="86"/>
         <source>留空使用默认带日期的文件名，例如 report_%date%.html</source>
         <translation>Leave blank for default dated name, e.g. report_%date%.html</translation>
     </message>
@@ -24167,11 +24270,6 @@ Restart now? Open tabs and Workspace will be restored automatically.</translatio
         <location filename="../ui/shell/helpcontent.cpp" line="184"/>
         <source>百 GB 流式对比、掩码十六进制查找替换、虚拟空隙对齐、偏移书签与 .bfcpatch 补丁。</source>
         <translation>100 GB-class streaming byte diff, wildcard hex find/replace, virtual gap alignment, bookmarks, and .bfcpatch files.</translation>
-    </message>
-    <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="589"/>
-        <source>的新建会话入口。</source>
-        <translation> new-session entry.</translation>
     </message>
     <message>
         <location filename="../src/platform/executablecomparer.cpp" line="46"/>
@@ -24317,7 +24415,7 @@ Restart now? Open tabs and Workspace will be restored automatically.</translatio
         <translation>Target XML parent element does not exist; merge the parent node first.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="360"/>
+        <location filename="../src/binary/binarypatch.cpp" line="358"/>
         <source>目标二进制文件不存在。</source>
         <translation>Target binary file does not exist.</translation>
     </message>
@@ -24379,7 +24477,7 @@ Restart now? Open tabs and Workspace will be restored automatically.</translatio
         <translation>Target array index does not exist; merge the parent node first.</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="309"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="327"/>
         <source>目标文件</source>
         <translation>Target File</translation>
     </message>
@@ -24394,7 +24492,7 @@ Restart now? Open tabs and Workspace will be restored automatically.</translatio
         <translation>Target file changed or could not be verified; re-compare and refresh preview: </translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="369"/>
+        <location filename="../src/binary/binarypatch.cpp" line="367"/>
         <source>目标文件大小不匹配（当前 %1 字节，预期 %2 字节），已拒绝应用以防损坏文件。</source>
         <translation>Target file size mismatch (actual %1 bytes, expected %2 bytes); patch rejected to prevent corruption.</translation>
     </message>
@@ -24426,7 +24524,7 @@ Select folder structure for export:</translation>
         <translation>Target file already exists and will not be overwritten.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="391"/>
+        <location filename="../src/binary/binarypatch.cpp" line="389"/>
         <source>目标文件校验和与补丁预期不符，未写入目标文件。</source>
         <translation>Target file checksum does not match patch expectation; target file was not modified.</translation>
     </message>
@@ -24495,7 +24593,7 @@ Select folder structure for export:</translation>
         <translation>Target table file path cannot be empty.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="523"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="522"/>
         <source>目标视图</source>
         <translation>Target View</translation>
     </message>
@@ -24532,7 +24630,7 @@ Select folder structure for export:</translation>
         <translation>Same Rows</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="299"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="298"/>
         <source>相同项</source>
         <translation>Same</translation>
     </message>
@@ -24562,6 +24660,11 @@ Select folder structure for export:</translation>
         <location filename="../ui/image/imagemetadatapanel.cpp" line="134"/>
         <source>相机型号</source>
         <translation>Camera Model</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/sessionrecoverycontroller.cpp" line="155"/>
+        <source>知道了</source>
+        <translation>Got It</translation>
     </message>
     <message>
         <location filename="../src/media/mediacomparer_mp4.cpp" line="624"/>
@@ -24616,7 +24719,7 @@ Select folder structure for export:</translation>
         <translation>Permanently delete &quot;%1&quot; from the Left archive?</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="250"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="259"/>
         <source>确定对齐</source>
         <translation>Confirm Align</translation>
     </message>
@@ -24624,6 +24727,11 @@ Select folder structure for export:</translation>
         <location filename="../ui/folder/folderalignoverridedialog.cpp" line="99"/>
         <source>确定并应用</source>
         <translation>OK and Apply</translation>
+    </message>
+    <message>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="224"/>
+        <source>确定要从%1表格中永久删除第 %2 行吗？</source>
+        <translation>Permanently delete row %2 from the %1 table?</translation>
     </message>
     <message>
         <location filename="../ui/viewers/registrycomparepage.cpp" line="773"/>
@@ -24636,6 +24744,11 @@ Select folder structure for export:</translation>
         <translation>Confirm Replace All</translation>
     </message>
     <message>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="227"/>
+        <source>确认删除</source>
+        <translation>Delete Row</translation>
+    </message>
+    <message>
         <location filename="../ui/folder/folderactionexecutor.cpp" line="464"/>
         <location filename="../ui/viewers/archivewriteactions.cpp" line="126"/>
         <location filename="../ui/viewers/archivewriteactions.cpp" line="148"/>
@@ -24643,7 +24756,12 @@ Select folder structure for export:</translation>
         <translation>Confirm Delete Archive Entry</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="768"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="223"/>
+        <source>确认删除该行</source>
+        <translation>Confirm Row Deletion</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="769"/>
         <source>确认同步删除操作</source>
         <translation>Confirm Sync Delete</translation>
     </message>
@@ -24722,12 +24840,12 @@ Select folder structure for export:</translation>
         <translation>Move/Rename B</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="305"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="304"/>
         <source>移动代码块</source>
         <translation>Moved Code Blocks</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="912"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="926"/>
         <source>移动到分组…</source>
         <translation>Move to Group...</translation>
     </message>
@@ -24767,7 +24885,7 @@ Select folder structure for export:</translation>
         <translation>Source file path was replaced during move; new source file kept: </translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="98"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="97"/>
         <source>移动鼠标至图像查看坐标与 RGBA/ΔE 差值（开启框选测量或按住 Shift 拖拽测量选区）</source>
         <translation>Hover over the image to inspect coordinates and RGBA/ΔE (enable Measure or Shift+drag to measure a region)</translation>
     </message>
@@ -24777,7 +24895,7 @@ Select folder structure for export:</translation>
         <translation>Remove Compare Configuration</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="595"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="598"/>
         <source>移除配置失败</source>
         <translation>Remove Config Failed</translation>
     </message>
@@ -24808,9 +24926,9 @@ Select folder structure for export:</translation>
         <translation>Empty Folder</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="624"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="632"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="635"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="623"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="631"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="634"/>
         <source>窗口</source>
         <translation>Window</translation>
     </message>
@@ -24850,13 +24968,13 @@ Select folder structure for export:</translation>
         <translation>Relative numeric tolerance ratio for column %1 (e.g. 0.000001 for 1e-6, &gt;= 0):</translation>
     </message>
     <message>
-        <location filename="../ui/kit/pairedresultview_overview.cpp" line="155"/>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="590"/>
+        <location filename="../ui/kit/pairedresultview_overview.cpp" line="171"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="589"/>
         <source>第 %1 行</source>
         <translation>Line %1</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="463"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="483"/>
         <source>第 %1 行位于当前大文件预览窗口之外，请在左侧概览条点击跳转。</source>
         <translation>Line %1 is outside the current large-file preview window. Click the Left overview bar to jump.</translation>
     </message>
@@ -24866,7 +24984,7 @@ Select folder structure for export:</translation>
         <translation>Lines %1-%2</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="591"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="590"/>
         <source>第 %1–%2 行</source>
         <translation>Lines %1–%2</translation>
     </message>
@@ -24886,17 +25004,17 @@ Select folder structure for export:</translation>
         <translation>Invalid replacement rule regex: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="382"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="381"/>
         <source>等宽字体族</source>
         <translation>Monospace Font</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="383"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="382"/>
         <source>等宽字体：</source>
         <translation>Monospace Font:</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="369"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="368"/>
         <source>等宽对比字体与字号</source>
         <translation>Monospace Diff Font &amp; Size</translation>
     </message>
@@ -24969,7 +25087,7 @@ Select folder structure for export:</translation>
         <translation>No matching signer certificate found in the signature store</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="504"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="503"/>
         <source>管理文件格式启用状态与自定义扩展名掩码（空格或分号分隔，同时驱动界面与命令行智能路由）。</source>
         <translation>Manage enabled file formats and custom extension masks (space- or semicolon-separated; drives both UI and CLI smart routing).</translation>
     </message>
@@ -25012,7 +25130,7 @@ Select folder structure for export:</translation>
         <translation>Exact Content Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="412"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="410"/>
         <source>系统</source>
         <translation>System</translation>
     </message>
@@ -25027,6 +25145,11 @@ Select folder structure for export:</translation>
         <translation>System Attribute (S)</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="704"/>
+        <source>系统打印机属性</source>
+        <translation>System Printer Properties</translation>
+    </message>
+    <message>
         <location filename="../src/platform/executablecomparer.cpp" line="143"/>
         <source>系统文件</source>
         <translation>System Files</translation>
@@ -25035,6 +25158,16 @@ Select folder structure for export:</translation>
         <location filename="../src/platform/imagestream_win.cpp" line="202"/>
         <source>系统流式解码器不支持该图像格式。</source>
         <translation>System streaming decoder does not support this image format.</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="460"/>
+        <source>系统驱动属性...</source>
+        <translation>System Driver Properties...</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="346"/>
+        <source>系统默认打印机</source>
+        <translation>System Default Printer</translation>
     </message>
     <message>
         <location filename="../src/table/sqlite_table_adapter.cpp" line="311"/>
@@ -25059,7 +25192,12 @@ Select folder structure for export:</translation>
         <translation>Plain Text</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="157"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="88"/>
+        <source>纯本地文件、文件夹、表格、图像与二进制比较工具。花几秒按习惯选好外观与快捷入口即可开始：</source>
+        <translation>Pure local file, folder, table, image, and binary comparison. Pick your preferred look and optional shortcuts to get started:</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="165"/>
         <source>纵向</source>
         <translation>Portrait</translation>
     </message>
@@ -25068,6 +25206,16 @@ Select folder structure for export:</translation>
         <location filename="../ui/image/imagecomparepage.cpp" line="330"/>
         <source>纵翻</source>
         <translation>Flip V</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="423"/>
+        <source>纸张</source>
+        <translation>Paper</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="404"/>
+        <source>纸张与页边距</source>
+        <translation>Paper &amp; Margins</translation>
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="233"/>
@@ -25231,52 +25379,57 @@ Select folder structure for export:</translation>
         <translation>Absolute Numeric Tolerance</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="786"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="800"/>
         <source>继承·%1</source>
         <translation>Inherited·%1</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="916"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="930"/>
         <source>继承父分组过滤/比较规则</source>
         <translation>Inherit Parent Group Filter/Compare Rules</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="49"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="50"/>
         <source>继承父级（当前：关闭）</source>
         <translation>Inherit Parent (Currently: Off)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="49"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="50"/>
         <source>继承父级（当前：开启）</source>
         <translation>Inherit Parent (Currently: On)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="249"/>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="256"/>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="269"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="250"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="257"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="270"/>
         <source>继承父级：%1</source>
         <translation>Inherit Parent: %1</translation>
     </message>
     <message>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="193"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="285"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="289"/>
         <source>继承规则</source>
         <translation>Inherit Rules</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="47"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="48"/>
         <source>继承（使用默认）</source>
         <translation>Inherit (Use Default)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="302"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="539"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="305"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="537"/>
         <source>继续</source>
         <translation>Continue</translation>
     </message>
     <message>
         <location filename="../ui/folder/folderactionexecutor_plan.cpp" line="317"/>
         <source>继续操作</source>
+        <translation>Continue</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="307"/>
+        <source>继续进入</source>
         <translation>Continue</translation>
     </message>
     <message>
@@ -25289,32 +25442,32 @@ Select folder structure for export:</translation>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="335"/>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="142"/>
-        <location filename="../ui/text/texteditcontroller.cpp" line="214"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="217"/>
         <source>编辑</source>
         <translation>Edit</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="402"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="401"/>
         <source>编辑 · 右未保存</source>
         <translation>Edit · Right Unsaved</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="402"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="401"/>
         <source>编辑 · 左右未保存</source>
         <translation>Edit · Both Unsaved</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="402"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="401"/>
         <source>编辑 · 左未保存</source>
         <translation>Edit · Left Unsaved</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="402"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="401"/>
         <source>编辑 · 草稿/剪贴板</source>
         <translation>Edit · Draft/Clipboard</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="137"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="135"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="88"/>
         <source>编辑(&amp;E)</source>
         <translation>&amp;Edit</translation>
@@ -25335,7 +25488,7 @@ Select folder structure for export:</translation>
         <translation>Edit Selected Saved Session</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="722"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="724"/>
         <source>编辑此单元格 (双击 / F2)</source>
         <translation>Edit Cell (Double-Click / F2)</translation>
     </message>
@@ -25347,7 +25500,7 @@ Select folder structure for export:</translation>
         <translation>Zoom Out</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="128"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="136"/>
         <source>缩小 (Ctrl+-)</source>
         <translation>Zoom Out (Ctrl+-)</translation>
     </message>
@@ -25357,12 +25510,12 @@ Select folder structure for export:</translation>
         <translation>Zoom</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="829"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
         <source>缩放 %1%</source>
         <translation>Zoom %1%</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="132"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="140"/>
         <source>缩放比例</source>
         <translation>Zoom Level</translation>
     </message>
@@ -25413,13 +25566,13 @@ Select folder structure for export:</translation>
         <translation>HTML Table %1 / %2 · %3</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="440"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="569"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="453"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="583"/>
         <source>置顶</source>
         <translation>Pin</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="908"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="922"/>
         <source>置顶会话</source>
         <translation>Pin Session</translation>
     </message>
@@ -25451,7 +25604,7 @@ Select folder structure for export:</translation>
         <translation>Script</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="81"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="82"/>
         <source>脚本任务模式</source>
         <translation>Script Task Mode</translation>
     </message>
@@ -25663,7 +25816,7 @@ Select folder structure for export:</translation>
         <translation>Script line has an unclosed double quote.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="99"/>
+        <location filename="../ui/shell/sessionscriptexportdialog.cpp" line="100"/>
         <source>脚本选项</source>
         <translation>Script Options</translation>
     </message>
@@ -25685,7 +25838,7 @@ Select folder structure for export:</translation>
         <translation>Auto (JSON/YAML/TOML/XML/INI)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="402"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="414"/>
         <source>自动保存</source>
         <translation>Auto-Save</translation>
     </message>
@@ -25741,14 +25894,14 @@ Select folder structure for export:</translation>
         <translation>Auto-Detect Column Widths</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="374"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="373"/>
         <location filename="../ui/shell/settingsdialog_persistence.cpp" line="53"/>
         <source>自动推荐（Cascadia Mono 优先）</source>
         <translation>Auto (Cascadia Mono preferred)</translation>
     </message>
     <message>
         <location filename="../src/core/textcodec.cpp" line="203"/>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="770"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="755"/>
         <source>自动检测</source>
         <translation>Auto-Detect</translation>
     </message>
@@ -25811,6 +25964,11 @@ Select folder structure for export:</translation>
         <location filename="../ui/shell/helpcontent.cpp" line="212"/>
         <source>色块</source>
         <translation>Swatches</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="365"/>
+        <source>色彩</source>
+        <translation>Color</translation>
     </message>
     <message>
         <location filename="../ui/image/imagemetadatapanel.cpp" line="131"/>
@@ -25884,22 +26042,22 @@ Select folder structure for export:</translation>
         <translation>Virtual Item</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="382"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="381"/>
         <source>虚拟补丁 · 右未保存</source>
         <translation>Virtual Patch · Right Unsaved</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="382"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="381"/>
         <source>虚拟补丁 · 左右未保存</source>
         <translation>Virtual Patch · Both Unsaved</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="382"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="381"/>
         <source>虚拟补丁 · 左未保存</source>
         <translation>Virtual Patch · Left Unsaved</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="382"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="381"/>
         <location filename="../ui/text/textcomparepage_run.cpp" line="217"/>
         <source>虚拟补丁编辑</source>
         <translation>Virtual Patch Edit</translation>
@@ -25922,13 +26080,13 @@ Select folder structure for export:</translation>
         <translation>Embedded Whitespace</translation>
     </message>
     <message>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="482"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="449"/>
         <source>行内 %1 / %2</source>
         <translation>Inline %1 / %2</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="490"/>
-        <location filename="../ui/text/textvisualhighlighter.cpp" line="482"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="489"/>
+        <location filename="../ui/text/textvisualhighlighter.cpp" line="449"/>
         <source>行内 0 / 0</source>
         <translation>Inline 0 / 0</translation>
     </message>
@@ -25945,7 +26103,7 @@ Select folder structure for export:</translation>
         <translation>Line Numbers</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="287"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="278"/>
         <source>行号超出原文件范围。</source>
         <translation>Line number exceeds original file range.</translation>
     </message>
@@ -26010,7 +26168,7 @@ Select folder structure for export:</translation>
         <translation>Patch exceeds the maximum file limit.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="451"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="448"/>
         <source>补丁已安全写入：%1</source>
         <translation>Patch written safely: %1</translation>
     </message>
@@ -26093,7 +26251,7 @@ Select folder structure for export:</translation>
         <translation>Table unimportant column index, repeatable (diffs in this column only count as minor diffs).</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage.cpp" line="464"/>
+        <location filename="../ui/table/tablecomparepage.cpp" line="465"/>
         <source>表格任务仍在运行，请等待结束后再恢复会话。</source>
         <translation>Table task is still running. Wait for it to finish before restoring the session.</translation>
     </message>
@@ -26113,7 +26271,7 @@ Select folder structure for export:</translation>
         <translation>Table delimiter: comma, tab, semicolon, or pipe.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="80"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="81"/>
         <source>表格容差：%1</source>
         <translation>Table tolerance: %1</translation>
     </message>
@@ -26143,7 +26301,7 @@ Select folder structure for export:</translation>
         <translation>Table sort temporary path does not exist or is not a folder.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="203"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="204"/>
         <source>表格数值绝对容差</source>
         <translation>Table Numeric Absolute Tolerance</translation>
     </message>
@@ -26242,7 +26400,7 @@ Select folder structure for export:</translation>
         <translation>Table compare stopped early: kept first %1 diffs.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage.cpp" line="413"/>
+        <location filename="../ui/table/tablecomparepage.cpp" line="414"/>
         <source>表格比较正在运行，请等待任务结束后再替换输入。</source>
         <translation>Table comparison is running; please wait for it to finish before replacing the input.</translation>
     </message>
@@ -26303,7 +26461,7 @@ Select folder structure for export:</translation>
         <translation>Rules</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="785"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="799"/>
         <source>规则·%1</source>
         <translation>Rules·%1</translation>
     </message>
@@ -26324,7 +26482,7 @@ Select folder structure for export:</translation>
         <translation>View</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux_shell.cpp" line="139"/>
+        <location filename="../ui/kit/workflowux_shell.cpp" line="137"/>
         <location filename="../ui/text/textcomparemenubar.cpp" line="182"/>
         <source>视图(&amp;V)</source>
         <translation>&amp;View</translation>
@@ -26380,7 +26538,7 @@ Select folder structure for export:</translation>
         <translation>Failed to decode file: </translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="282"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="286"/>
         <location filename="../ui/viewers/archivepassworddialog.cpp" line="69"/>
         <source>解锁</source>
         <translation>Unlock</translation>
@@ -26396,9 +26554,9 @@ Select folder structure for export:</translation>
         <translation>Planned Action / Conflict Resolution</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="263"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="265"/>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="435"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="266"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="268"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="438"/>
         <source>计算中</source>
         <translation>Calculating</translation>
     </message>
@@ -26423,13 +26581,18 @@ Select folder structure for export:</translation>
         <translation>Set as Git Diff Tool</translation>
     </message>
     <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="168"/>
+        <source>设为 Git 默认差异与合并工具（git difftool / mergetool）</source>
+        <translation>Set as default Git diff &amp; merge tool (git difftool / mergetool)</translation>
+    </message>
+    <message>
         <location filename="../ui/table/tableeditcontroller.cpp" line="553"/>
         <source>设为不重要列</source>
         <translation>Mark as Unimportant Column</translation>
     </message>
     <message>
         <location filename="../ui/table/tableeditcontroller.cpp" line="723"/>
-        <location filename="../ui/table/tablegridview_interaction.cpp" line="808"/>
+        <location filename="../ui/table/tablegridview_interaction.cpp" line="810"/>
         <source>设为不重要列 (%1) 并重比</source>
         <translation>Mark Column (%1) Unimportant and Re-compare</translation>
     </message>
@@ -26460,7 +26623,7 @@ Select folder structure for export:</translation>
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="207"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="509"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="523"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="137"/>
         <source>设置</source>
         <translation>Settings</translation>
@@ -26496,12 +26659,12 @@ Select folder structure for export:</translation>
         <translation>Failed to set read-only attribute: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_events.cpp" line="453"/>
+        <location filename="../ui/shell/comparewindow_events.cpp" line="481"/>
         <source>设置已保存并应用到所有窗口。</source>
         <translation>Settings saved and applied to all windows.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="720"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="719"/>
         <source>设置帮助</source>
         <translation>Settings Help</translation>
     </message>
@@ -26566,7 +26729,7 @@ Select folder structure for export:</translation>
         <translation>Diagnostic Report</translation>
     </message>
     <message>
-        <location filename="../ui/shell/helpdialog.cpp" line="791"/>
+        <location filename="../ui/shell/helpdialog.cpp" line="786"/>
         <source>诊断报告已保存。</source>
         <translation>Diagnostic report saved.</translation>
     </message>
@@ -26576,12 +26739,12 @@ Select folder structure for export:</translation>
         <translation>Diagnostic report path cannot be empty.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="494"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="493"/>
         <source>词 A→B</source>
         <translation>Word A→B</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="495"/>
+        <location filename="../ui/text/textcomparewidgets_builders.cpp" line="494"/>
         <source>词 B→A</source>
         <translation>Word B→A</translation>
     </message>
@@ -26592,7 +26755,7 @@ Select folder structure for export:</translation>
         <translation>This 7z/RAR archive is encrypted. Extract it with an archive utility before comparing.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="283"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="284"/>
         <source>该会话包含未保存的文本或字节修改。是否先保存再关闭？</source>
         <translation>This session has unsaved text or byte changes. Save before closing?</translation>
     </message>
@@ -26622,7 +26785,7 @@ Select folder structure for export:</translation>
         <translation>This diff section has already been taken; undo (Ctrl+Z) or save and re-compare to adjust.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="294"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="295"/>
         <source>该已保存会话包含未保存的参数修改。关闭并放弃这些修改吗？</source>
         <translation>This saved session has unsaved setting changes. Close and discard them?</translation>
     </message>
@@ -26772,7 +26935,7 @@ Regex: %2</translation>
         <translation>Select one or more rows in the results table before setting a resolution.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="699"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="698"/>
         <source>请先在编辑器中选中一段文本后再比较选区</source>
         <translation>Select text in an editor before comparing the selection</translation>
     </message>
@@ -26813,12 +26976,12 @@ Regex: %2</translation>
         <translation>Complete a comparison before jumping to an offset.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="350"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="348"/>
         <source>请先完成图像比较再导出 PDF。</source>
         <translation>Complete Image Compare before exporting to PDF.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="342"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="340"/>
         <source>请先完成图像比较再进行打印预览。</source>
         <translation>Complete Image Compare before opening Print Preview.</translation>
     </message>
@@ -26835,13 +26998,13 @@ Regex: %2</translation>
         <translation>Complete Archive Compare first.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="387"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="423"/>
         <location filename="../ui/folder/foldersessioncodec.cpp" line="413"/>
         <source>请先完成文件夹比较再导出 PDF。</source>
         <translation>Complete a folder comparison before exporting to PDF.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="381"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="417"/>
         <location filename="../ui/folder/foldersessioncodec.cpp" line="396"/>
         <source>请先完成文件夹比较再进行打印预览。</source>
         <translation>Complete a folder comparison before opening Print Preview.</translation>
@@ -26895,7 +27058,7 @@ Regex: %2</translation>
         <translation>Please load both Left and Right files before copying/merging.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="497"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="498"/>
         <source>请先输入要搜索的内容。</source>
         <translation>Enter text to search for first.</translation>
     </message>
@@ -26910,7 +27073,7 @@ Regex: %2</translation>
         <translation>Please select bytes to copy or navigate to a diff section first.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="447"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="444"/>
         <source>请先选择左侧和右侧文本文件。</source>
         <translation>Please select Left and Right text files first.</translation>
     </message>
@@ -26920,7 +27083,7 @@ Regex: %2</translation>
         <translation>Select both Left and Right structured config files before entering structured tree merge view.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="266"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="284"/>
         <source>请先选择左侧或右侧文本报表文件，再自动探测固定列宽。</source>
         <translation>Select a Left or Right text report file before auto-detecting fixed column widths.</translation>
     </message>
@@ -26950,7 +27113,7 @@ Regex: %2</translation>
         <translation>Please select the target file to apply the patch to.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="277"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="291"/>
         <location filename="../ui/folder/foldercomparepage_run.cpp" line="731"/>
         <source>请先选择要按内容比较的文件或目录。</source>
         <translation>Select files or folders to compare by content first.</translation>
@@ -26976,7 +27139,7 @@ Regex: %2</translation>
         <translation>Drop one or two local media files.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="351"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="387"/>
         <source>请拖入一个或两个本地文件夹。</source>
         <translation>Drop one or two local folders.</translation>
     </message>
@@ -26986,7 +27149,7 @@ Regex: %2</translation>
         <translation>Drop one or two local registry export files.</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage.cpp" line="429"/>
+        <location filename="../ui/table/tablecomparepage.cpp" line="430"/>
         <source>请拖入一个或两个本地表格文件。</source>
         <translation>Drop one or two local table files.</translation>
     </message>
@@ -27001,7 +27164,7 @@ Regex: %2</translation>
         <translation>Drop 1 to 3 local text files.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="322"/>
+        <location filename="../src/binary/binarypatch.cpp" line="320"/>
         <source>请指定二进制补丁保存路径。</source>
         <translation>Specify a save path for the binary patch.</translation>
     </message>
@@ -27016,7 +27179,7 @@ Regex: %2</translation>
         <translation>Please specify a patch file save path.</translation>
     </message>
     <message>
-        <location filename="../src/binary/binarypatch.cpp" line="355"/>
+        <location filename="../src/binary/binarypatch.cpp" line="353"/>
         <source>请指定要应用补丁的目标二进制文件。</source>
         <translation>Specify the target binary file to patch.</translation>
     </message>
@@ -27083,7 +27246,7 @@ Regex: %2</translation>
         <translation>Enter search text</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="457"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="477"/>
         <source>请输入目标文件行号（1 – %1）：</source>
         <translation>Enter target line number (1 - %1):</translation>
     </message>
@@ -27099,7 +27262,7 @@ Regex: %2</translation>
     </message>
     <message>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="148"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="275"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="279"/>
         <source>请选择可用的保存会话</source>
         <translation>Select an available saved session</translation>
     </message>
@@ -27167,7 +27330,7 @@ Regex: %2</translation>
         <translation>Select Left and Right folders; comparison will automatically open Sync Preview with pre-overwrite backup.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="108"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="107"/>
         <location filename="../ui/text/textcomparepage_editing.cpp" line="83"/>
         <source>请选择左右两个文本文件。</source>
         <translation>Select both Left and Right text files.</translation>
@@ -27189,8 +27352,8 @@ Regex: %2</translation>
         <translation>Select a difference</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="626"/>
-        <location filename="../ui/text/texteditcontroller.cpp" line="696"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="646"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="716"/>
         <source>请选择当前侧连续的实际源文件行，不能包含对齐占位行。</source>
         <translation>Select contiguous source lines on the current side, excluding alignment placeholder lines.</translation>
     </message>
@@ -27251,7 +27414,7 @@ Regex: %2</translation>
         <translation>Interrupted while reading original archive entry data: </translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="316"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="307"/>
         <source>读取原文件采纳内容不完整。</source>
         <translation>Incomplete read while applying content from the original file.</translation>
     </message>
@@ -27410,36 +27573,9 @@ Regex: %2</translation>
         <translation>Explorer</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="435"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="438"/>
         <source>资源管理器右键菜单配置已完成。</source>
         <translation>Explorer context menu setup complete.</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="82"/>
-        <location filename="../src/platform/explorerintegration.cpp" line="97"/>
-        <location filename="../src/platform/explorerintegration.cpp" line="141"/>
-        <source>资源管理器命令失败：所选本地路径不存在或类型不受支持。</source>
-        <translation>Explorer command failed: the selected local path does not exist or its type is unsupported.</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="73"/>
-        <source>资源管理器命令无法访问当前用户设置。</source>
-        <translation>Explorer command cannot access current user settings.</translation>
-    </message>
-    <message>
-        <location filename="../compare_app/main.cpp" line="211"/>
-        <source>资源管理器命令错误</source>
-        <translation>Explorer Command Error</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="136"/>
-        <source>资源管理器命令需要且只需要一个本地文件或文件夹路径。</source>
-        <translation>Explorer command requires exactly one local file or folder path.</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="93"/>
-        <source>资源管理器直接比较命令需要一个或两个本地文件或文件夹路径。</source>
-        <translation>Explorer direct compare command requires one or two local file or folder paths.</translation>
     </message>
     <message>
         <location filename="../src/platform/executablecomparer.cpp" line="38"/>
@@ -27483,7 +27619,7 @@ Regex: %2</translation>
         <translation>Large-text paged virtual editor (Total %1, exceeds 64 MiB in-memory edit threshold): building 64-bit page index for low-memory scrolling, section-by-section copy, and atomic streaming save.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="656"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="653"/>
         <source>超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。</source>
         <translation>Large-text paged view supports section-by-section Left↔Right copy and streaming save; full-text in-place replacement is not supported.</translation>
     </message>
@@ -27518,7 +27654,7 @@ Regex: %2</translation>
         <translation>Ultra-HD image (%1 MP &gt; 64 MP) is in tiled streaming low-memory mode: supports exact comparison with horizontal/vertical flip and 180° rotation; single-side 90°/270° transpose comparison is not yet supported (rotate the preview from the top toolbar or restore 0°/180° to continue).</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="273"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="271"/>
         <source>超清流式图像（&gt; 64 MP）不支持单侧 90°/270° 像素转置，已自动恢复原旋转角度并保留当前画布（支持 180°/翻转比对，或使用上方视图旋转按钮）。</source>
         <translation>Ultra-HD streaming images (&gt; 64 MP) do not support single-side 90°/270° pixel transpose; restored the original rotation and kept the current canvas (180°/flip comparison is supported, or use the view rotation buttons above).</translation>
     </message>
@@ -27528,28 +27664,34 @@ Regex: %2</translation>
         <translation>Ultra-HD Streaming Mode (%1 MP &gt; 64 MP): full-resolution exact stats enabled; supports 0°/180° rotation and H/V flip. Single-side 90°/270° rotation auto-downscales to protect memory (use the top toolbar to rotate the view).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="218"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="217"/>
         <source>跟随 Windows 系统强调色</source>
         <translation>Follow Windows Accent Color</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="413"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="411"/>
         <source>跟随 Windows 系统浅/深主题</source>
         <translation>Follow Windows Light/Dark Theme</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="170"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="169"/>
         <source>跟随 Windows 系统（自动）</source>
         <translation>Follow Windows System (Auto)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="183"/>
-        <location filename="../ui/shell/settingsdialog.cpp" line="232"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="120"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="182"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="231"/>
         <source>跟随系统</source>
         <translation>System Default</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="258"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="139"/>
+        <source>跟随系统语言（推荐）</source>
+        <translation>Follow System Language (Recommended)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsdialog.cpp" line="257"/>
         <source>跟随系统（自动）</source>
         <translation>Follow System (Auto)</translation>
     </message>
@@ -27656,7 +27798,7 @@ Regex: %2</translation>
         <translation>Go to Offset</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="564"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="561"/>
         <source>跳转到移动配对行（%1 第 %2 行）</source>
         <translation>Jump to moved match (%1 line %2)</translation>
     </message>
@@ -27666,8 +27808,8 @@ Regex: %2</translation>
         <translation>Go to </translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparewidgets.cpp" line="577"/>
-        <location filename="../ui/text/texteditcontroller.cpp" line="457"/>
+        <location filename="../ui/text/textcomparewidgets.cpp" line="574"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="477"/>
         <source>跳转到行</source>
         <translation>Go to Line</translation>
     </message>
@@ -27768,11 +27910,6 @@ License: GNU GPLv3 (see LICENSE and THIRD_PARTY_NOTICES.md)
 Repository: %4</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowsessioncontroller.cpp" line="721"/>
-        <source>载入两个文件，正在自动比较。</source>
-        <translation>Loaded two files; auto-comparing...</translation>
-    </message>
-    <message>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="173"/>
         <source>载入会关闭当前 %1 个未保存会话（参数或文本修改）%2。继续并放弃这些修改吗？</source>
         <translation>Loading will close %1 unsaved session(s) (setting or text changes)%2. Continue and discard these changes?</translation>
@@ -27790,7 +27927,7 @@ Repository: %4</translation>
         <translation>Failed to Load Session</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="274"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="278"/>
         <source>载入参数页，修改后按 Ctrl+S 保存</source>
         <translation>Load session settings; press Ctrl+S after editing to save</translation>
     </message>
@@ -27808,7 +27945,7 @@ Repository: %4</translation>
         <translation>Load Full Workspace</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="152"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="151"/>
         <source>载入完整工作区并恢复其中的会话。</source>
         <translation>Load the full workspace and restore its sessions.</translation>
     </message>
@@ -27823,7 +27960,7 @@ Repository: %4</translation>
         <translation>Failed to Load Workspace</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="157"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="156"/>
         <source>载入已有 Compare 会话文件。</source>
         <translation>Load an existing Compare session file.</translation>
     </message>
@@ -27833,7 +27970,7 @@ Repository: %4</translation>
         <translation>Enter UTF-8 replacement text (leave blank with Replace All to delete)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="409"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="410"/>
         <source>输入关键词后按回车，在当前文件夹比较结果中后台流式搜索。</source>
         <translation>Enter a keyword and press Enter to search folder comparison results in the background.</translation>
     </message>
@@ -27861,7 +27998,7 @@ Repository: %4</translation>
 Note: Captures a strictly read-only snapshot for diffing and .reg patch export; never modifies the system registry.</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="239"/>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="246"/>
         <source>输入文件名或路径关键字筛选...</source>
         <translation>Filter by file name or path...</translation>
     </message>
@@ -27886,17 +28023,17 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Find text (Enter: Next, Shift+Enter: Prev, Esc: Close)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="357"/>
+        <location filename="../ui/folder/folderfindinfilespanel.cpp" line="358"/>
         <source>输入要搜索的文本或正则表达式，回车开始搜索...</source>
         <translation>Enter text or regex and press Enter to search...</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux.cpp" line="605"/>
+        <location filename="../ui/kit/workflowux.cpp" line="602"/>
         <source>输入路径，或使用旁边的浏览按钮选择。</source>
         <translation>Enter a path, or click Browse.</translation>
     </message>
     <message>
-        <location filename="../ui/kit/workflowux.cpp" line="620"/>
+        <location filename="../ui/kit/workflowux.cpp" line="617"/>
         <source>输入路径，或使用路径历史和旁边的浏览按钮。</source>
         <translation>Enter a path, or use path history or the Browse button.</translation>
     </message>
@@ -27939,7 +28076,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Output Folder Not Empty</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergevisualcontroller.cpp" line="761"/>
+        <location filename="../ui/text/textmergevisualcontroller.cpp" line="759"/>
         <source>输出第 %1 行 · 来源：%2</source>
         <translation>Output Line %1 · Source: %2</translation>
     </message>
@@ -28034,21 +28171,20 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Up to Parent Base Folder (Alt+Up)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="174"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="173"/>
         <source>返回当前子会话所属的父文件夹比较并定位到当前文件。</source>
         <translation>Return to the parent folder comparison and locate the current file.</translation>
     </message>
     <message>
         <location filename="../ui/kit/apptheme_palette.cpp" line="136"/>
         <location filename="../ui/shell/windowmenuactionbinder.cpp" line="101"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="673"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="672"/>
         <source>返回父文件夹</source>
         <translation>Parent Folder</translation>
     </message>
     <message>
         <location filename="../ui/kit/titlebar.cpp" line="209"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="622"/>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="736"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="621"/>
         <source>返回现代主页</source>
         <translation>Back to Modern Home</translation>
     </message>
@@ -28063,12 +28199,12 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>After editing in the main pane, you can save unsaved changes on this side.</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="239"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="238"/>
         <source>进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5</source>
         <translation>Progress %1% · Compared %2, Speed %3, Diffs %4, Elapsed %5</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="236"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="235"/>
         <source>进度 %1% · 已比对 %2，速度 %3，差异 %4，耗时 %5%6</source>
         <translation>Progress %1% · Compared %2, Speed %3, Diffs %4, Elapsed %5%6</translation>
     </message>
@@ -28103,31 +28239,31 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Append Sequence</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="134"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="142"/>
         <source>适合宽度</source>
         <translation>Fit Width</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="133"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="141"/>
         <source>适合整页</source>
         <translation>Fit Page</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="559"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="337"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="335"/>
         <source>适合窗口</source>
         <translation>Fit to Window</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="93"/>
         <location filename="../ui/image/imagecomparepage.cpp" line="381"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="823"/>
         <source>适应</source>
         <translation>Fit</translation>
     </message>
     <message>
         <location filename="../ui/image/imagecomparepage.cpp" line="168"/>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="829"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
         <location filename="../ui/image/imageworkbenchlayout.cpp" line="160"/>
         <source>适应窗口</source>
         <translation>Fit to Window</translation>
@@ -28139,6 +28275,16 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Rotate 90° CCW (8)</translation>
     </message>
     <message>
+        <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="528"/>
+        <source>选中仅右侧项</source>
+        <translation>Select Right-Only Items</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="525"/>
+        <source>选中仅左侧项</source>
+        <translation>Select Left-Only Items</translation>
+    </message>
+    <message>
         <location filename="../ui/text/structuredtreepanel.cpp" line="260"/>
         <source>选中任意节点以查看 JSONPath / XPath（支持 Ctrl/Shift 多选合并）</source>
         <translation>Select any node to view JSONPath / XPath (Ctrl/Shift multi-select to merge)</translation>
@@ -28146,8 +28292,8 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="522"/>
         <location filename="../ui/folder/folderfilterbar.cpp" line="91"/>
-        <source>选中全部孤立项</source>
-        <translation>Select All Orphans</translation>
+        <source>选中全部仅单侧项</source>
+        <translation>Select All One-Sided Items</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="510"/>
@@ -28162,19 +28308,9 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select All Newer</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="528"/>
-        <source>选中右侧孤立项</source>
-        <translation>Select Right Orphans</translation>
-    </message>
-    <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="519"/>
         <source>选中右侧较新文件</source>
         <translation>Select Newer on Right</translation>
-    </message>
-    <message>
-        <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="525"/>
-        <source>选中左侧孤立项</source>
-        <translation>Select Left Orphans</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="516"/>
@@ -28197,7 +28333,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select a node to view path and conflict details (Ctrl/Shift multi-select to batch-apply)</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="710"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="730"/>
         <source>选中行与现有手工对齐规则重叠；请先撤销或清除冲突规则。</source>
         <translation>Selected lines overlap existing manual alignment rules; undo or clear conflicting rules first.</translation>
     </message>
@@ -28217,7 +28353,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Selection (%1 bytes)</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="184"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="183"/>
         <source>选区 (%1,%2) %3×%4 (%5 px) | ΔRGB 均(%6,%7,%8) 最大 %9 | ΔE 均 %10 最大 %11 | 差异 %12%</source>
         <translation>Region (%1,%2) %3×%4 (%5 px) | ΔRGB Avg(%6,%7,%8) Max %9 | ΔE Avg %10 Max %11 | Diff %12%</translation>
     </message>
@@ -28243,17 +28379,17 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Selection Draft Compare</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="263"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="262"/>
         <source>选区草稿对比完成（纯内存草稿，无需临时文件）。</source>
         <translation>Selection draft comparison complete (in-memory, no temporary files).</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="257"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="256"/>
         <source>选区草稿对比：右侧已载入选中片段，可在左侧直接粘贴（Ctrl+V）或输入对比内容。</source>
         <translation>Selection draft compare: Right side loaded; paste (Ctrl+V) or type on the Left to compare.</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage_editing.cpp" line="260"/>
+        <location filename="../ui/text/textcomparepage_editing.cpp" line="259"/>
         <source>选区草稿对比：左侧已载入选中片段，可在右侧直接粘贴（Ctrl+V）或输入对比内容。</source>
         <translation>Selection draft compare: Left side loaded; paste (Ctrl+V) or type on the Right to compare.</translation>
     </message>
@@ -28268,7 +28404,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select a .patch / .diff file or paste patch content below</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="291"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="309"/>
         <source>选择%1保存路径</source>
         <translation>Select %1 Save Path</translation>
     </message>
@@ -28278,7 +28414,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Browse...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="417"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="453"/>
         <source>选择、关闭、拖动重排或向下拖出到独立新窗口</source>
         <translation>Select, close, drag to reorder, or drag down to detach into a new window</translation>
     </message>
@@ -28303,9 +28439,19 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select Binary Patch File</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="891"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="905"/>
         <source>选择保存的会话 </source>
         <translation>Select Saved Session </translation>
+    </message>
+    <message>
+        <location filename="../ui/text/texteditcontroller.cpp" line="291"/>
+        <source>选择保存路径与文件格式</source>
+        <translation>Choose Save Path &amp; File Format</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="301"/>
+        <source>选择内容比较方式</source>
+        <translation>Choose Content Comparison Mode</translation>
     </message>
     <message>
         <location filename="../ui/viewers/executablecomparepage.cpp" line="510"/>
@@ -28407,7 +28553,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select Right Registry Export...</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage.cpp" line="449"/>
+        <location filename="../ui/table/tablecomparepage.cpp" line="450"/>
         <source>选择右侧表格</source>
         <translation>Select Right Table</translation>
     </message>
@@ -28445,6 +28591,11 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <location filename="../ui/folder/foldermergepage_workflow.cpp" line="370"/>
         <source>选择失败</source>
         <translation>Selection Failed</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="236"/>
+        <source>选择对侧对齐目标</source>
+        <translation>Choose Opposite Alignment Target</translation>
     </message>
     <message>
         <location filename="../ui/text/textstructuredbridge.cpp" line="274"/>
@@ -28507,7 +28658,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
     </message>
     <message>
         <location filename="../ui/binary/binarywidgets.cpp" line="637"/>
-        <location filename="../ui/text/textcomparepage.cpp" line="280"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="276"/>
         <location filename="../ui/text/textcomparewidgets_builders.cpp" line="103"/>
         <source>选择左侧文件</source>
         <translation>Select Left File</translation>
@@ -28568,7 +28719,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select Left Registry Export...</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage.cpp" line="441"/>
+        <location filename="../ui/table/tablecomparepage.cpp" line="442"/>
         <source>选择左侧表格</source>
         <translation>Select Left Table</translation>
     </message>
@@ -28578,7 +28729,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select Left Table...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog_persistence.cpp" line="246"/>
+        <location filename="../ui/shell/settingsdialog_persistence.cpp" line="247"/>
         <source>选择差异高亮色</source>
         <translation>Select Diff Highlight Color</translation>
     </message>
@@ -28605,12 +28756,12 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select a file entry to preview its contents</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homepagewidget.cpp" line="366"/>
+        <location filename="../ui/shell/homepagewidget.cpp" line="365"/>
         <source>选择比较类型、拖入文件，或从左侧继续最近会话</source>
         <translation>Choose a comparison type, drop files, or resume a recent session from the left</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="212"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="211"/>
         <source>选择浅色、深色或自动跟随 Windows 系统</source>
         <translation>Choose Light, Dark, or follow Windows system theme</translation>
     </message>
@@ -28630,7 +28781,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select Target Text File</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="685"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="699"/>
         <source>选择自动保存会话 </source>
         <translation>Select Auto-Saved Session </translation>
     </message>
@@ -28675,6 +28826,11 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Select Color</translation>
     </message>
     <message>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="356"/>
+        <source>逐份整理打印</source>
+        <translation>Collate copies</translation>
+    </message>
+    <message>
         <location filename="../src/cli/commandline.cpp" line="221"/>
         <source>逐像素比较两个图像。</source>
         <translation>Compare two images pixel by pixel.</translation>
@@ -28688,6 +28844,11 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <location filename="../ui/text/textdetailbar.cpp" line="434"/>
         <source>逐字符上下精确对齐高亮显示当前差异行</source>
         <translation>Display the current diff line with aligned character-by-character highlighting</translation>
+    </message>
+    <message>
+        <location filename="../ui/folder/foldercomparepage_actions.cpp" line="315"/>
+        <source>逐字节精确比较（完全一致才视为相同）</source>
+        <translation>Exact byte-by-byte binary comparison</translation>
     </message>
     <message>
         <location filename="../ui/shell/helpcontent.cpp" line="201"/>
@@ -28748,7 +28909,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Speed</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="282"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="285"/>
         <source>速率：%1 · 预计剩余：%2</source>
         <translation>Speed: %1 · ETA: %2</translation>
     </message>
@@ -28815,7 +28976,7 @@ Local Data Folder: %2</translation>
         <translation>Configure regex or wildcard filename mappings to force-align differently named Left and Right files</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="790"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="804"/>
         <source>配置此分组的过滤与比较继承规则</source>
         <translation>Configure filter and comparison inheritance rules for this group</translation>
     </message>
@@ -28998,12 +29159,12 @@ Local Data Folder: %2</translation>
         <translation>Copy Current Diff Block to Left</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="356"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="347"/>
         <source>采纳行映射失败。</source>
         <translation>Failed to apply line mapping.</translation>
     </message>
     <message>
-        <location filename="../src/text/pagedtextpatch.cpp" line="345"/>
+        <location filename="../src/text/pagedtextpatch.cpp" line="336"/>
         <source>采纳行范围超出文件边界。</source>
         <translation>Applied line range exceeds file bounds.</translation>
     </message>
@@ -29112,7 +29273,7 @@ Local Data Folder: %2</translation>
         <translation>Rename or Move Group</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="828"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="842"/>
         <source>重命名或移动分组…</source>
         <translation>Rename or Move Group...</translation>
     </message>
@@ -29132,7 +29293,7 @@ Local Data Folder: %2</translation>
         <translation>Relocation Table</translation>
     </message>
     <message>
-        <location filename="../ui/kit/externalchangebanner.cpp" line="37"/>
+        <location filename="../ui/kit/externalchangebanner.cpp" line="38"/>
         <source>重新加载</source>
         <translation>Reload</translation>
     </message>
@@ -29154,12 +29315,12 @@ Local Data Folder: %2</translation>
         <translation>Re-compare</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="217"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="220"/>
         <source>重新比较 (F5)</source>
         <translation>Re-compare (F5)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="685"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="684"/>
         <source>重新比较当前会话</source>
         <translation>Re-compare Current Session</translation>
     </message>
@@ -29169,12 +29330,12 @@ Local Data Folder: %2</translation>
         <translation>Re-compare current Left/Right files (F5).</translation>
     </message>
     <message>
-        <location filename="../ui/text/texteditcontroller.cpp" line="190"/>
+        <location filename="../ui/text/texteditcontroller.cpp" line="193"/>
         <source>重新比较当前未保存内容 (F5)</source>
         <translation>Re-compare unsaved content (F5)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textsessioncodec.cpp" line="571"/>
+        <location filename="../ui/text/textsessioncodec.cpp" line="540"/>
         <source>重新解码（切换编码）</source>
         <translation>Reload with Encoding</translation>
     </message>
@@ -29223,7 +29384,7 @@ Local Data Folder: %2</translation>
         <translation>Retry Failed</translation>
     </message>
     <message>
-        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="126"/>
+        <location filename="../ui/folder/folderbatchprogressdrawer.cpp" line="129"/>
         <source>重试选中项</source>
         <translation>Retry Selected</translation>
     </message>
@@ -29244,7 +29405,7 @@ Local Data Folder: %2</translation>
     </message>
     <message>
         <location filename="../ui/shell/homesessiondetailcard.cpp" line="182"/>
-        <location filename="../ui/shell/homesessiondetailcard.cpp" line="282"/>
+        <location filename="../ui/shell/homesessiondetailcard.cpp" line="286"/>
         <source>锁定</source>
         <translation>Lock</translation>
     </message>
@@ -29254,7 +29415,7 @@ Local Data Folder: %2</translation>
         <translation>Lock Session</translation>
     </message>
     <message>
-        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="158"/>
+        <location filename="../ui/shell/windowmenuactionbinder.cpp" line="157"/>
         <source>锁定或解锁当前会话，避免误改参数。</source>
         <translation>Lock or unlock the current session to prevent accidental changes.</translation>
     </message>
@@ -29298,14 +29459,14 @@ Local Data Folder: %2</translation>
         <translation>Mirror</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="339"/>
-        <source>镜像 A → B（删除 B 侧孤立文件）</source>
-        <translation>Mirror A → B (Delete Orphan Files on B)</translation>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="340"/>
+        <source>镜像 A → B（删除 B 侧多余文件）</source>
+        <translation>Mirror A → B (delete extra files on B)</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="340"/>
-        <source>镜像 B → A（删除 A 侧孤立文件）</source>
-        <translation>Mirror B → A (Delete Orphan Files on A)</translation>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="341"/>
+        <source>镜像 B → A（删除 A 侧多余文件）</source>
+        <translation>Mirror B → A (delete extra files on A)</translation>
     </message>
     <message>
         <location filename="../src/platform/executablecomparer.cpp" line="181"/>
@@ -29373,7 +29534,7 @@ Local Data Folder: %2</translation>
         <translation>Hidden (H)</translation>
     </message>
     <message>
-        <location filename="../ui/text/textcomparepage.cpp" line="608"/>
+        <location filename="../ui/text/textcomparepage.cpp" line="605"/>
         <source>隐藏差异列表</source>
         <translation>Hide Diff List</translation>
     </message>
@@ -29383,7 +29544,7 @@ Local Data Folder: %2</translation>
         <translation>Hidden files option changed; re-analyze 3-way diffs (current decisions preserved).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="166"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="167"/>
         <source>隐藏文件：</source>
         <translation>Hidden files:</translation>
     </message>
@@ -29438,9 +29599,9 @@ Local Data Folder: %2</translation>
         <translation>Pages / Frames</translation>
     </message>
     <message>
-        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="163"/>
-        <source>页面设置</source>
-        <translation>Page Setup</translation>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="369"/>
+        <source>页码范围</source>
+        <translation>Page Range</translation>
     </message>
     <message>
         <location filename="../src/binary/binaryreport.cpp" line="326"/>
@@ -29458,13 +29619,6 @@ Local Data Folder: %2</translation>
         <location filename="../ui/shell/windowdroprouter.cpp" line="437"/>
         <source>项目类型不一致：请使用两个文件，或两个文件夹。</source>
         <translation>Item type mismatch: use either two files or two folders.</translation>
-    </message>
-    <message>
-        <location filename="../src/platform/explorerintegration.cpp" line="85"/>
-        <location filename="../src/platform/explorerintegration.cpp" line="116"/>
-        <location filename="../src/platform/explorerintegration.cpp" line="166"/>
-        <source>项目类型不一致：请选择两个文件，或两个文件夹。</source>
-        <translation>Item type mismatch: please select either two files or two folders.</translation>
     </message>
     <message>
         <location filename="../src/media/imagemetadata.cpp" line="36"/>
@@ -29513,7 +29667,7 @@ Local Data Folder: %2</translation>
         <translation>Preview passed: %1 hunk(s) ready to apply (%2 matched with offset).</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="726"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="727"/>
         <source>预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个%5；当前将执行 %6 个，待裁决冲突 %7 个、跳过 %8 个。复制会安全写入目标文件；删除仅尝试移入系统回收站。</source>
         <translation>Preview: A → B %1, B → A %2, Delete A %3, Delete B %4%5; %6 to run, %7 pending conflict(s), %8 skipped. Copies write safely; deletes move to the Recycle Bin.</translation>
     </message>
@@ -29588,24 +29742,28 @@ Local Data Folder: %2</translation>
         <translation>Advanced Options</translation>
     </message>
     <message>
-        <location filename="../src/core/settingsstore.cpp" line="603"/>
+        <location filename="../ui/kit/appleprintpreviewdialog.cpp" line="364"/>
+        <source>黑白灰度</source>
+        <translation>Grayscale</translation>
+    </message>
+    <message>
         <location filename="../ui/shell/homepagewidget_sessions.cpp" line="205"/>
-        <location filename="../ui/shell/homesessionrail.cpp" line="642"/>
+        <location filename="../ui/shell/homesessionrail.cpp" line="656"/>
         <source>默认</source>
         <translation>Default</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="627"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="626"/>
         <source>默认值</source>
         <translation>Default</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="436"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="435"/>
         <source>默认启动页</source>
         <translation>Default Start Page</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="438"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="437"/>
         <source>默认启动页：</source>
         <translation>Default Start Page:</translation>
     </message>
@@ -29621,7 +29779,7 @@ Local Data Folder: %2</translation>
         <translation>Default Templates</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="481"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="480"/>
         <source>默认模板状态</source>
         <translation>Default Template Status</translation>
     </message>
@@ -29632,7 +29790,7 @@ Local Data Folder: %2</translation>
         <translation> (</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="166"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="164"/>
         <source>（%1%）</source>
         <translation> (%1%)</translation>
     </message>
@@ -29672,7 +29830,7 @@ Local Data Folder: %2</translation>
         <translation> (with Alpha)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsintegrationpage.cpp" line="667"/>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="670"/>
         <source>（导入的外部转换器已默认全部禁用，请逐条审核后启用）</source>
         <translation>(Imported external converters are disabled by default; review and enable individually)</translation>
     </message>
@@ -29705,7 +29863,7 @@ Local Data Folder: %2</translation>
         <translation>(Decrypted and verified %1 encrypted entry/entries)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="197"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="198"/>
         <source>（已锁定）</source>
         <translation> (Locked)</translation>
     </message>
@@ -29715,7 +29873,7 @@ Local Data Folder: %2</translation>
         <translation>(Flatten to Target Folder)</translation>
     </message>
     <message>
-        <location filename="../ui/kit/externalchangebanner.cpp" line="163"/>
+        <location filename="../ui/kit/externalchangebanner.cpp" line="176"/>
         <source>（当前存在未保存修改，重新加载前会先确认）</source>
         <translation>(unsaved changes; you will be prompted before reloading)</translation>
     </message>
@@ -29752,7 +29910,7 @@ Local Data Folder: %2</translation>
         <translation>(File missing on this side)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow_tabs.cpp" line="196"/>
+        <location filename="../ui/shell/comparewindow_tabs.cpp" line="197"/>
         <source>（比较中）</source>
         <translation>(Comparing)</translation>
     </message>
@@ -29762,8 +29920,8 @@ Local Data Folder: %2</translation>
         <translation> (Showing first %1 identical rows; %2 remaining rows omitted for smooth browser viewing)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="56"/>
-        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="59"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="57"/>
+        <location filename="../ui/shell/sessionfolderrulesdialog.cpp" line="60"/>
         <source>（空）</source>
         <translation>(Empty)</translation>
     </message>
@@ -29832,7 +29990,7 @@ Local Data Folder: %2</translation>
         <translation>, %1 item(s) expanded</translation>
     </message>
     <message>
-        <location filename="../ui/table/tablecomparepage_edit.cpp" line="256"/>
+        <location filename="../ui/table/tablecomparepage_edit.cpp" line="274"/>
         <source>，正在重新比较...</source>
         <translation>, re-comparing...</translation>
     </message>
@@ -29842,7 +30000,7 @@ Local Data Folder: %2</translation>
         <translation>, target does not exist</translation>
     </message>
     <message>
-        <location filename="../ui/folder/foldersyncpanel.cpp" line="723"/>
+        <location filename="../ui/folder/foldersyncpanel.cpp" line="724"/>
         <source>，移动/重命名 %1 个</source>
         <translation>, %1 moved/renamed</translation>
     </message>
@@ -29862,7 +30020,7 @@ Local Data Folder: %2</translation>
         <translation>, logical offset </translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarywidgets_state.cpp" line="220"/>
+        <location filename="../ui/binary/binarywidgets_state.cpp" line="219"/>
         <source>，长度差异 </source>
         <translation>, length diff </translation>
     </message>
@@ -29880,7 +30038,7 @@ Local Data Folder: %2</translation>
         <translation>; </translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="163"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="161"/>
         <source>；%1</source>
         <translation>; %1</translation>
     </message>
@@ -29890,12 +30048,12 @@ Local Data Folder: %2</translation>
         <translation>; failed to update recovery log: </translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="799"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="797"/>
         <source>；块 %1×%2</source>
         <translation>; block %1×%2</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="829"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
         <source>；垂直翻转</source>
         <translation>; Flip Vertical</translation>
     </message>
@@ -29905,7 +30063,7 @@ Local Data Folder: %2</translation>
         <translation>; failed items can be retried.</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="168"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="166"/>
         <source>；已忽略像素 %1</source>
         <translation>; ignored pixels: %1</translation>
     </message>
@@ -29915,22 +30073,22 @@ Local Data Folder: %2</translation>
         <translation>; %1 old file(s) to clean up</translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="165"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="163"/>
         <source>；感知容差</source>
         <translation>; perceptual tolerance</translation>
     </message>
     <message>
-        <location filename="../ui/shell/settingsdialog.cpp" line="573"/>
+        <location filename="../ui/shell/settingsdialog.cpp" line="572"/>
         <source>；手动指定：</source>
         <translation>; manual: </translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="828"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="825"/>
         <source>；横翻</source>
         <translation>; Flip H</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="829"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="826"/>
         <source>；水平翻转</source>
         <translation>; Flip Horizontal</translation>
     </message>
@@ -29940,12 +30098,12 @@ Local Data Folder: %2</translation>
         <translation>; source file remains staged at </translation>
     </message>
     <message>
-        <location filename="../ui/image/imagecomparepage_run.cpp" line="169"/>
+        <location filename="../ui/image/imagecomparepage_run.cpp" line="167"/>
         <source>；第 %1/%2 页（共 %3 页差异）</source>
         <translation>; Page %1/%2 (%3 diff page(s))</translation>
     </message>
     <message>
-        <location filename="../ui/image/imageviewportcontroller.cpp" line="828"/>
+        <location filename="../ui/image/imageviewportcontroller.cpp" line="825"/>
         <source>；纵翻</source>
         <translation>; Flip V</translation>
     </message>

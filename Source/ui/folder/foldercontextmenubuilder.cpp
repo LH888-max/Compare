@@ -192,7 +192,7 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
             ensureRowSelected(row);
             if (cb.renameSelected) cb.renameSelected(true);
         });
-        QAction* touchDirAct = menu.addAction(i18n::tr("批量修改时间与属性 (Touch)..."));
+        QAction* touchDirAct = menu.addAction(i18n::tr("批量修改时间与属性..."));
         touchDirAct->setEnabled(!isBusy && !anySnap && (leftCount > 0 || rightCount > 0));
         connect(touchDirAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
             ensureRowSelected(row);
@@ -276,7 +276,7 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         ensureRowSelected(row);
         if (cb.compareSelectedContents) cb.compareSelectedContents();
     });
-    QAction* alignWithAct = menu.addAction(i18n::tr("与对侧文件对齐 (Align With)..."));
+    QAction* alignWithAct = menu.addAction(i18n::tr("与对侧文件对齐..."));
     alignWithAct->setObjectName(QStringLiteral("folderAlignWithAction"));
     alignWithAct->setEnabled(!isBusy && !anySnap && !isInsideArchive
                              && (!entry.leftPath.isEmpty() || !entry.rightPath.isEmpty()));
@@ -387,7 +387,7 @@ void FolderContextMenuBuilder::populateContextMenu(QMenu& menu,
         ensureRowSelected(row);
         if (cb.renameSelected) cb.renameSelected(viewSide == 2);
     });
-    QAction* touchAct = menu.addAction(i18n::tr("修改时间与属性 (Touch)..."));
+    QAction* touchAct = menu.addAction(i18n::tr("修改时间与属性..."));
     touchAct->setEnabled(!isBusy);
     connect(touchAct, &QAction::triggered, this, [cb, row, ensureRowSelected]() {
         ensureRowSelected(row);
@@ -519,13 +519,13 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
     auto* selectRightNewerAct = new QAction(i18n::tr("选中右侧较新文件"), actionOwner);
     selectRightNewerAct->setObjectName(QStringLiteral("folderSelectRightNewerAction"));
     connect(selectRightNewerAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectNewer) cb.selectNewer(true); });
-    auto* selectAllOrphanAct = new QAction(i18n::tr("选中全部孤立项"), actionOwner);
+    auto* selectAllOrphanAct = new QAction(i18n::tr("选中全部仅单侧项"), actionOwner);
     selectAllOrphanAct->setObjectName(QStringLiteral("folderSelectAllOrphansAction"));
     connect(selectAllOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectAllOrphans) cb.selectAllOrphans(); });
-    auto* selectLeftOrphanAct = new QAction(i18n::tr("选中左侧孤立项"), actionOwner);
+    auto* selectLeftOrphanAct = new QAction(i18n::tr("选中仅左侧项"), actionOwner);
     selectLeftOrphanAct->setObjectName(QStringLiteral("folderSelectLeftOrphansAction"));
     connect(selectLeftOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectOrphans) cb.selectOrphans(false); });
-    auto* selectRightOrphanAct = new QAction(i18n::tr("选中右侧孤立项"), actionOwner);
+    auto* selectRightOrphanAct = new QAction(i18n::tr("选中仅右侧项"), actionOwner);
     selectRightOrphanAct->setObjectName(QStringLiteral("folderSelectRightOrphansAction"));
     connect(selectRightOrphanAct, &QAction::triggered, actionOwner, [cb]() { if (cb.selectOrphans) cb.selectOrphans(true); });
 
@@ -537,7 +537,7 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {i18n::tr("删除右侧"), c.deleteRightButton},
                           {i18n::tr("重命名左侧"), c.renameLeftButton},
                           {i18n::tr("重命名右侧"), c.renameRightButton},
-                          {i18n::tr("修改时间 (Touch)..."), c.touchButton},
+                          {i18n::tr("修改时间与属性..."), c.touchButton},
                           {QString(), nullptr, selectDiffAct},
                           {QString(), nullptr, selectAllNewerAct},
                           {QString(), nullptr, selectLeftNewerAct},
@@ -592,7 +592,7 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
 
     auto* expandDiffViewAct = new QAction(i18n::tr("仅展开含差异目录"), shell);
     expandDiffViewAct->setObjectName(QStringLiteral("folderViewExpandDiffDirsAction"));
-    expandDiffViewAct->setToolTip(i18n::tr("折叠所有完全相同的子目录，仅展开包含差异或孤立项的目录"));
+    expandDiffViewAct->setToolTip(i18n::tr("折叠所有完全相同的子目录，仅展开包含差异或仅单侧文件的目录"));
     expandDiffViewAct->setEnabled(false);
     connect(expandDiffViewAct, &QAction::triggered, actionOwner, [cb]() {
         if (cb.expandDiffDirs) cb.expandDiffDirs();

@@ -53,7 +53,7 @@ QString reportText()
                 "系统区域：%15\n"
                 "逻辑处理器：%16\n"
                 "主屏幕：%17\n"
-                "崩溃转储目录：%18\n"
+                "崩溃诊断目录：%18\n"
                 "\n"
                 "隐私边界：本报告不包含输入文件路径、文件内容、差异内容或报告内容；软件不会自动上传本报告。\n"
                 "运行事件日志：当前版本不在后台自动采集或写入持久化事件日志。\n"
@@ -67,7 +67,7 @@ QString reportText()
         .arg(QStringLiteral("%1.%2").arg(BINARY_FILE_COMPARER_VERSION_MINOR).arg(BINARY_FILE_COMPARER_VERSION_PATCH))
         .arg(QString::fromLatin1(BINARY_FILE_COMPARER_BUILD))
         .arg(QString::fromLatin1(BINARY_FILE_COMPARER_COMPILED_AT))
-        .arg(i18n::tr(BINARY_FILE_COMPARER_AUTHOR))
+        .arg(i18n::isEnglish() ? QStringLiteral("Li Hao") : QString::fromUtf8(BINARY_FILE_COMPARER_AUTHOR))
         .arg(QString::fromLatin1(qVersion()))
         .arg(QSysInfo::prettyProductName())
         .arg(QSysInfo::kernelType())

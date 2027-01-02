@@ -467,7 +467,7 @@ ImageComparePage::ImageComparePage(const QString& leftPath,
     nextDiffFrameButton_->setProperty("compactAction", true);
     frameDiffSummaryLabel_ = new QLabel(frameBar_);
     frameDiffSummaryLabel_->setObjectName(QStringLiteral("imageFrameDiffSummaryLabel"));
-    frameDiffSummaryLabel_->setProperty("secondaryText", true);
+    frameDiffSummaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     frameLayout->addWidget(new QLabel(i18n::tr("多帧 / 多页"), frameBar_));
     frameLayout->addWidget(prevFrameButton_);
     frameLayout->addWidget(frameSpin_);

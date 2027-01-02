@@ -4,6 +4,7 @@
 #include "i18n.h"
 
 #include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -39,10 +40,11 @@ ExternalChangeBanner::ExternalChangeBanner(QWidget* parent)
 {
     setObjectName(QStringLiteral("externalChangeBanner"));
     setProperty("externalChangeBanner", true);
+    setProperty("bfcThemeAware", true);
     setFixedHeight(32);
 
     iconLabel_->setFixedSize(16, 16);
-    iconLabel_->setPixmap(apptheme::icon(apptheme::IconId::Reload).pixmap(14, 14));
+    iconLabel_->setPixmap(apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
 
     messageLabel_->setObjectName(QStringLiteral("externalChangeMessage"));
     messageLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -69,6 +71,17 @@ ExternalChangeBanner::ExternalChangeBanner(QWidget* parent)
     });
     connect(dismissButton_, &QPushButton::clicked, this, &ExternalChangeBanner::dismissCurrent);
     hide();
+}
+
+void ExternalChangeBanner::changeEvent(QEvent* event)
+{
+    QFrame::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
+        if (iconLabel_) {
+            iconLabel_->setPixmap(
+                apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
+        }
+    }
 }
 
 QVector<ExternalChangeBanner::FileStamp> ExternalChangeBanner::captureStamps(const QStringList& paths)
@@ -158,7 +171,7 @@ bool ExternalChangeBanner::checkSession(const QString& sessionId,
         ? i18n::tr("文件已在外部被修改：%1").arg(changedNames.first())
         : i18n::tr("%1 个文件已在外部被修改：%2")
               .arg(changedNames.size())
-              .arg(changedNames.join(QString::fromUtf8("、")));
+              .arg(changedNames.join(i18n::isEnglish() ? QStringLiteral(", ") : QString::fromUtf8("、")));
     if (hasUnsavedEdits) {
         msg += i18n::tr("（当前存在未保存修改，重新加载前会先确认）");
     }

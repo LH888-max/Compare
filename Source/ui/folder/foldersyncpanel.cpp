@@ -337,8 +337,8 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     operationCombo_->addItem(i18n::tr("按建议双向更新"));
     operationCombo_->addItem(i18n::tr("更新右侧 (A → B，安全默认)"));
     operationCombo_->addItem(i18n::tr("仅更新左侧 (B → A)"));
-    operationCombo_->addItem(i18n::tr("镜像 A → B（删除 B 侧孤立文件）"));
-    operationCombo_->addItem(i18n::tr("镜像 B → A（删除 A 侧孤立文件）"));
+    operationCombo_->addItem(i18n::tr("镜像 A → B（删除 B 侧多余文件）"));
+    operationCombo_->addItem(i18n::tr("镜像 B → A（删除 A 侧多余文件）"));
     operationCombo_->setCurrentIndex(static_cast<int>(foldersync::UpdateLeftToRight));
     summaryLabel_->setWordWrap(true);
     syncNowButton_->setEnabled(false);

@@ -50,8 +50,12 @@
 #include <QUuid>
 
 #ifdef Q_OS_WIN
+#include <cwchar>
 #include <qt_windows.h>
 #include <windowsx.h>
+#ifndef WM_DWMCOLORIZATIONCOLORCHANGED
+#define WM_DWMCOLORIZATIONCOLORCHANGED 0x0320
+#endif
 #endif
 
 namespace {
@@ -335,6 +339,30 @@ bool CompareWindow::nativeEvent(const QByteArray& eventType, void* message, qint
     if (eventType == QByteArrayLiteral("windows_generic_MSG")
         && QGuiApplication::platformName() == QLatin1String("windows") && message && result) {
         MSG* msg = static_cast<MSG*>(message);
+        if (msg->message == WM_ERASEBKGND) {
+            if (HDC hdc = reinterpret_cast<HDC>(msg->wParam)) {
+                RECT rc = {};
+                if (GetClientRect(msg->hwnd, &rc)) {
+                    const QColor bg = apptheme::tokens(apptheme::isDark()).canvas;
+                    HBRUSH brush = CreateSolidBrush(RGB(bg.red(), bg.green(), bg.blue()));
+                    if (brush) {
+                        FillRect(hdc, &rc, brush);
+                        DeleteObject(brush);
+                    }
+                }
+            }
+            *result = 1;
+            return true;
+        }
+        if (msg->message == WM_DWMCOLORIZATIONCOLORCHANGED
+            || (msg->message == WM_SETTINGCHANGE && msg->lParam != 0
+                && wcscmp(reinterpret_cast<const wchar_t*>(msg->lParam), L"ImmersiveColorSet") == 0)) {
+            if (!apptheme::isSyncingColorScheme()) {
+                apptheme::invalidateSystemDarkCache();
+                PreferencesBus::instance().notifyThemeChanged();
+            }
+            return false;
+        }
         if (msg->message == WM_NCCALCSIZE) {
             if (msg->wParam == TRUE && IsZoomed(msg->hwnd)) {
                 MONITORINFO mi = {};

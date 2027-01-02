@@ -248,7 +248,10 @@ const ShellStrings& shellStrings(const std::wstring& language)
         L"”为左侧",
         L"三方合并所选的 3 个文件夹（左/右/基准）",
         L"三方合并所选的 3 个文件（左/右/基准）",
-        L"仅比较前 2 项"
+        L"仅比较前 2 项",
+        L"Compare 对比大师",
+        L"已设为左侧对比项：",
+        L"\n接下来右键另一个文件或文件夹，点击“与左侧比较”即可开始。"
     };
     static constexpr ShellStrings kEnUs = {
         L"Compare",
@@ -263,7 +266,10 @@ const ShellStrings& shellStrings(const std::wstring& language)
         L"\" as Left",
         L"3-Way Merge Selected Folders (Left/Right/Base)",
         L"3-Way Merge Selected Files (Left/Right/Base)",
-        L"Compare First 2 Items"
+        L"Compare First 2 Items",
+        L"Compare",
+        L"Selected as left side: ",
+        L"\nRight-click another file or folder and choose \"Compare to\" to start."
     };
     const std::wstring norm = language.empty()
         ? std::wstring(kDefaultUiLanguage)

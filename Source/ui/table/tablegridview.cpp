@@ -111,7 +111,10 @@ TableGridView::TableGridView(QWidget* parent)
     errorBannerLabel_->setObjectName(QStringLiteral("tableWriteErrorText"));
     errorBannerLabel_->setWordWrap(true);
     QToolButton* closeErrBtn = new QToolButton(errorBanner_);
-    closeErrBtn->setText(QStringLiteral("×"));
+    closeErrBtn->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeErrBtn->setIconSize(QSize(12, 12));
+    closeErrBtn->setFixedSize(22, 22);
+    closeErrBtn->setToolTip(i18n::tr("关闭提示"));
     closeErrBtn->setAutoRaise(true);
     connect(closeErrBtn, &QToolButton::clicked, this, &TableGridView::clearWriteError);
     errLayout->addWidget(errorBannerLabel_, 1);

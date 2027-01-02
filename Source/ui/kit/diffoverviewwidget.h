@@ -37,6 +37,7 @@ signals:
     void logicalOffsetActivated(quint64 logicalOffset);
 
 protected:
+    void changeEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;

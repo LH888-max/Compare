@@ -215,17 +215,35 @@ int main(int argc, char* argv[])
         auto* printBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewPrintBtn"));
         auto* zoomCombo = dlg.findChild<QComboBox*>(QStringLiteral("printPreviewZoomCombo"));
         auto* portraitBtn = dlg.findChild<QToolButton*>(QStringLiteral("printPreviewPortraitBtn"));
+        auto* inspector = dlg.findChild<QWidget*>(QStringLiteral("applePrintInspector"));
+        auto* paperCombo = dlg.findChild<QComboBox*>(QStringLiteral("printInspectorPaperSizeCombo"));
+        auto* sysPropsBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewSystemPropsBtn"));
+        auto* toggleBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewPageSetupBtn"));
         failures += !require(dlg.previewWidget() != nullptr && printBtn != nullptr
                                  && printBtn->property("primaryAction").toBool()
                                  && zoomCombo != nullptr && zoomCombo->count() >= 6
-                                 && portraitBtn != nullptr && exportBtn != nullptr && !exportBtn->isVisible(),
-                             "ApplePrintPreviewDialog should expose Apple toolbar controls");
+                                 && portraitBtn != nullptr && exportBtn != nullptr && !exportBtn->isVisible()
+                                 && inspector != nullptr && paperCombo != nullptr && paperCombo->count() >= 4
+                                 && sysPropsBtn != nullptr && toggleBtn != nullptr && toggleBtn->isCheckable(),
+                             "ApplePrintPreviewDialog should expose Apple toolbar and right-side print inspector controls");
         bool pdfTriggered = false;
         dlg.setExportPdfHandler([&pdfTriggered]() { pdfTriggered = true; });
         dlg.show();
         QCoreApplication::processEvents();
-        failures += !require(exportBtn->isVisible() && paintCalls >= 1,
-                             "ApplePrintPreviewDialog should show Export PDF button and render preview");
+        failures += !require(exportBtn->isVisible() && inspector->isVisible() && paintCalls >= 1,
+                             "ApplePrintPreviewDialog should show Export PDF button, print inspector, and render preview");
+        // Verify changing paper size in inspector updates QPrinter pageLayout directly
+        const int letterIdx = paperCombo->findData(static_cast<int>(QPageSize::Letter));
+        if (letterIdx >= 0) {
+            paperCombo->setCurrentIndex(letterIdx);
+            QCoreApplication::processEvents();
+            failures += !require(printer->pageLayout().pageSize().id() == QPageSize::Letter,
+                                 "Changing paper size in Apple print inspector must update QPrinter layout");
+        }
+        toggleBtn->setChecked(false);
+        QCoreApplication::processEvents();
+        failures += !require(!inspector->isVisible(),
+                             "Unchecking print settings button should collapse right-side print inspector");
         exportBtn->click();
         failures += !require(pdfTriggered, "Export PDF handler should fire on click");
         failures += !require(!dlg.windowTitle().contains(QStringLiteral("Compare")),

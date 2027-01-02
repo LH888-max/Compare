@@ -75,7 +75,7 @@ HomeDropZone::HomeDropZone(QWidget* parent)
     subtitleLabel_ = new QLabel(
         i18n::tr("自动识别文本、文件夹、表格、图像、归档与二进制格式 · Ctrl+K 唤出命令面板"),
         this);
-    subtitleLabel_->setProperty("mutedHint", true);
+    subtitleLabel_->setProperty("role", QStringLiteral("mutedHint"));
     subtitleLabel_->setWordWrap(true);
     subtitleLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 

@@ -21,6 +21,13 @@ public:
         std::function<bincompare::CompareWorkspace()> buildWorkspace;
         std::function<bool(const bincompare::CompareWorkspace&, QString*)> applyWorkspace;
         std::function<void(const QString&, const QString&, std::function<void()>)> showToast;
+        std::function<void(const QString& id,
+                           const QString& message,
+                           const QString& primaryActionText,
+                           std::function<void()> primaryAction,
+                           const QString& secondaryActionText,
+                           std::function<void()> secondaryAction)> showPersistentBanner;
+        std::function<void(const QString& id)> dismissPersistentBanner;
         std::function<void(const QString&, int)> showStatus;
     };
 

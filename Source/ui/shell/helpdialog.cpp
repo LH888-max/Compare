@@ -189,7 +189,7 @@ void HelpDialog::initUi(const QString& initialTopicId)
 
     searchHintLabel_ = new QLabel(sidebar);
     searchHintLabel_->setObjectName(QStringLiteral("helpSearchHint"));
-    searchHintLabel_->setProperty("secondaryText", true);
+    searchHintLabel_->setProperty("role", QStringLiteral("mutedHint"));
     searchHintLabel_->setWordWrap(true);
     searchHintLabel_->hide();
 

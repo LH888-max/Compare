@@ -47,26 +47,26 @@
 - [x] **Batch 0 验收**：`dev.ps1 -Affected -Compact`、`lint_diff.ps1`、`check_refactor_ledger.ps1 -Mode All`、`audit_perf_hotpaths.py` 全绿。
 
 ### Batch 1 · 商业门面、安装器、深浅色、双语与「全软件说人话」零破窗清零
-- [ ] **安装器零前置弹窗现代精简（Inno Setup 方案 A，`.iss`/`.isl` 保持 UTF-8 BOM）**：
+- [x] **安装器零前置弹窗现代精简（Inno Setup 方案 A，`.iss`/`.isl` 保持 UTF-8 BOM）**：
   - `Source/installer/Compare.iss` 启用 `ShowLanguageDialog=no`、`PrivilegesRequiredOverridesAllowed=commandline`，修正英文环境下 `AppName`/`AppPublisher`/`UninstallDisplayName` 双语显示，清理失效的 `UpdateReadyMemo` 错配，卸载增加「保留 / 同时清除用户设置与会话」勾选；
   - `Source/shell_ext/AppxManifest.xml` 补齐 `en-US` 多语言资源与本地化展示名。
-- [ ] **UI 视觉破窗全仓清零**：
+- [x] **UI 视觉破窗全仓清零**：
   - 一次性修正全仓 22 处失效样式属性（6 处 `secondaryText` → `role="mutedHint"`、7 处裸布尔 `mutedHint` → `role="mutedHint"`、1 处 `accentAction` → `primaryAction=true`、2 处 `role="surfaceCard"` → `unifiedGroup=true` 并移除 `StyledPanel`、清理 5 处 `statusPill` 与 1 处 `paneMeta`）；
   - 为 `ApplePrintPreviewDialog` 增加右侧 Apple 打印 Inspector（打印机、份数、页码、纸张、边距），彻底消灭深色模式下炸出的纯白 Win7 原生打印/页面设置窗（底部保留「系统驱动属性…」兜底）；
   - 重构 3 个裸内联弹窗（`foldercomparepage_actions.cpp` 2 处、`texteditcontroller.cpp` 1 处）对齐 Apple 弹窗规范；替换最后 3 处裸 `QCheckBox`（`sessionfolderrulesdialog.cpp`、`sessionscriptexportdialog.cpp`、`folderfindinfilespanel.cpp`）为 `ToggleSwitch`；`apptheme_dialogs.cpp` 补 `QDoubleSpinBox` `28px` 高度；替换字符 `"×"` / `"★ "` 为线性矢量图标；
   - 升级 `ToastWidget` 支持自动换行（消除 `460px` 单行硬截断），并将崩溃恢复、便携只读等关键告警升格为不互相覆盖的持久化页内横幅（接入 `crashdump` 恢复指引）。
-- [ ] **白天 / 黑夜 / 跟随系统动态切换根治**：
+- [x] **白天 / 黑夜 / 跟随系统动态切换根治**：
   - 给 `ExternalChangeBanner`、`CmdPalette`、`DiffOverviewWidget`（`laneCache_` 纳入 `AccentMode` / `diffPalette` 且解除外部传色锁死）、`RowDifferenceOverview`、隐藏标签页、`SplitSessionView`、`TableEditController` 详情树补齐 `PaletteChange` / `PreferencesBus` 动态刷新；
   - 监听 Win32 `WM_DWMCOLORIZATIONCOLORCHANGED`，切回 `Mode::System` 强制失效系统暗色缓存，消除主窗口深色模式首帧闪白，并确保 `applyApplicationStyle` 早于任何启动报错框。
-- [ ] **中英文体验收口与「全软件说人话」审计**：
+- [x] **中英文体验收口与「全软件说人话」审计**：
   - `Source/src/core/i18n.h` 将 `kDefaultLanguage` 改为 `"auto"`（跟随系统语言）；
   - 清零 6 处全角中文标点泄露（`externalchangebanner.cpp`、`printbus.cpp`、`settingsdialog_persistence.cpp`、`tablegridview_interaction.cpp`、`commandline_reports.cpp`）、字符串拼接缺空格（`homepagewidget.cpp` 等）、`BINARY_FILE_COMPARER_AUTHOR` 宏漏翻、`commandline.cpp:525` `.ts` 换行错配及过窄固定宽度控件；`manage_explorer_integration.ps1` 接入双语输出；修复导入配置错误提示的外部转换器路径；
   - 全仓通筛用户可见文案（菜单/工具栏/规则弹窗/设置/状态栏/Toast/报错/安装器），统一消灭开发者黑话与 BC5 晦涩老术语，落地「发生了什么 + 原因 + 下一步操作」三段式人话报错。
-- [ ] **数据安全防呆与首次上手心流**：
+- [x] **数据安全防呆与首次上手心流**：
   - **P0 防误删**：`TableComparePage::deleteGridRow` 补齐二次确认弹窗（默认焦点「取消」）；
   - 右键「选择左侧」增加明确轻量通知反馈（告别静默退出）；
   - 首次启动提供 1 屏极简可选引导（外观/语言 + 右键/Git 一键集成），精简无保存会话时的首页视觉噪音（含“继承规则 / 独立规则”新手人话引导）。
-- [ ] **Batch 1 验收**：`dev.ps1 -Affected -Compact` + `test_dpi_real_samples.ps1 -Quick`（覆审中/英 × 浅/深 × 100%/150% DPI 实窗图）+ `sync_i18n.py --check`。
+- [x] **Batch 1 验收**：`dev.ps1 -Affected -Compact` + `test_dpi_real_samples.ps1 -Quick`（覆审中/英 × 浅/深 × 100%/150% DPI 实窗图）+ `sync_i18n.py --check`。
 
 ### Batch 2 · 高频核心工作流 BC5 体验断点补齐（防单文件超 1,050 行，独立拆模块）
 - [ ] **统一实时文件/目录变动监听底座（`FileWatchService`，`bfc_execution` / `bfc_io`）**：

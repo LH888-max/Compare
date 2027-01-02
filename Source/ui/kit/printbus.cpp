@@ -445,7 +445,8 @@ QString buildTableHtml(const QString& title,
                      apptheme::toCssRgba(strongBorderRgb))
         + esc(title) + QStringLiteral("</h1><div class=\"meta\">");
     for (const auto& kv : summary) {
-        html += QStringLiteral("<div><b>") + esc(kv.first) + QStringLiteral("：</b>")
+        html += QStringLiteral("<div><b>") + esc(kv.first)
+            + (i18n::isEnglish() ? QStringLiteral(": </b>") : QStringLiteral("：</b>"))
             + esc(kv.second) + QStringLiteral("</div>");
     }
     html += QStringLiteral("</div><table><thead><tr>");

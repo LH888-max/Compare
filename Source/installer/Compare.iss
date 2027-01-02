@@ -35,22 +35,23 @@ AppId={#MyAppId}
 SignTool={#MySignTool}
 SignedUninstaller=yes
 #endif
-AppName=Compare 对比大师
+AppName={cm:AppDisplayName}
 AppVersion={#MyAppVersionLabel}
-AppVerName=Compare 对比大师 {#MyAppVersionLabel}
-AppPublisher=李昊
+AppVerName={cm:AppDisplayName} {#MyAppVersionLabel}
+AppPublisher={cm:AppPublisherName}
 DefaultDirName={autopf}\Compare
-DefaultGroupName=Compare 对比大师
+DefaultGroupName={cm:AppDisplayName}
 AllowNoIcons=yes
+ShowLanguageDialog=no
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#MyOutputDir}
 OutputBaseFilename={#MyOutputBaseFilename}
 SetupIconFile={#MyIconFile}
 UninstallDisplayIcon={app}\Compare.exe
-UninstallDisplayName=Compare 对比大师 {#MyAppVersionLabel}
+UninstallDisplayName={cm:AppDisplayName} {#MyAppVersionLabel}
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMANumBlockThreads=8
@@ -98,6 +99,8 @@ english.SelectDirDesc=Where should Compare be installed?
 english.FinishedHeadingLabel=Completing the Compare {#MyAppVersionLabel} Setup Wizard
 
 [CustomMessages]
+chinesesimplified.AppDisplayName=Compare 对比大师
+chinesesimplified.AppPublisherName=李昊
 chinesesimplified.AdditionalIconsGroup=快捷方式：
 chinesesimplified.CreateDesktopIcon=创建桌面快捷方式(&D)
 chinesesimplified.IntegrationGroup=系统集成：
@@ -121,12 +124,15 @@ chinesesimplified.ConfirmUninstallOnly=确认立即卸载已安装的 Compare %1
 chinesesimplified.UninstallDoneExit=旧版本 Compare %1 已卸载完成。请重新运行安装包安装 Compare 对比大师 {#MyAppVersionLabel}。
 chinesesimplified.UninstallFailedRetry=未能完整卸载旧版本 Compare %1，请检查权限或关闭正在运行的程序后重试。
 chinesesimplified.DirExistsConfirm=目标目录中已存在 Compare 程序文件：%n%1%n%n继续安装将清理该目录中的旧版程序与运行时文件，并升级替换为 Compare {#MyAppVersionLabel}（不会删除您保存到其他位置的会话/工作区文件）。%n%n是否继续升级安装到此目录？选择“否”可返回重新选择安装目录。
-chinesesimplified.ReadyMemoUpgradeHeader=升级与旧版处理：
-chinesesimplified.ReadyMemoDetected=已检测到 Compare %1（%2）
-chinesesimplified.ReadyMemoAction=安装前将先自动卸载旧版并清理旧运行时文件，再全新写入 Compare {#MyAppVersionLabel}
 chinesesimplified.StatusUninstallingOld=正在卸载旧版本 Compare %1，请稍候...
 chinesesimplified.AbortUninstallFailed=未能完成旧版本 Compare %1 的卸载。为避免新旧版本双副本共存，本次安装已安全中止。请以管理员身份重试，或先手动卸载旧版本后再安装。
+chinesesimplified.UninstallCleanupTitle=保留或清除个人数据
+chinesesimplified.UninstallCleanupDesc=Compare 对比大师程序已卸载。您可以选择是否同时清除个人设置与已保存的会话数据：
+chinesesimplified.UninstallCleanupCheck=同时清除我的个人设置、快捷键与已保存会话（不勾选则保留，方便日后重装直接恢复）
+chinesesimplified.UninstallCleanupOk=完成
 
+english.AppDisplayName=Compare
+english.AppPublisherName=Li Hao
 english.AdditionalIconsGroup=Additional shortcuts:
 english.CreateDesktopIcon=Create a &desktop shortcut
 english.IntegrationGroup=System integration:
@@ -150,11 +156,12 @@ english.ConfirmUninstallOnly=Uninstall the existing Compare %1 now and exit this
 english.UninstallDoneExit=Previous version Compare %1 has been uninstalled. Run Setup again to install Compare {#MyAppVersionLabel}.
 english.UninstallFailedRetry=Failed to completely uninstall Compare %1. Please check permissions or close running instances and try again.
 english.DirExistsConfirm=Compare program files already exist in the destination folder:%n%1%n%nContinuing will replace old program and runtime files with Compare {#MyAppVersionLabel} (your session/workspace files elsewhere will not be affected).%n%nContinue installing to this folder? Choose No to select another folder.
-english.ReadyMemoUpgradeHeader=Upgrade & previous version:
-english.ReadyMemoDetected=Detected Compare %1 (%2)
-english.ReadyMemoAction=The previous version and old runtime files will be removed before installing Compare {#MyAppVersionLabel}
 english.StatusUninstallingOld=Uninstalling previous version Compare %1, please wait...
 english.AbortUninstallFailed=Failed to uninstall previous version Compare %1. Setup has been safely aborted to prevent duplicate installations. Please retry as administrator or uninstall the old version manually first.
+english.UninstallCleanupTitle=Keep or Remove Personal Data
+english.UninstallCleanupDesc=Compare has been uninstalled. Choose whether to also remove your personal settings and saved sessions:
+english.UninstallCleanupCheck=Also remove my personal settings, shortcuts, and saved session data (leave unchecked to keep them for future reinstalls)
+english.UninstallCleanupOk=Finish
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
@@ -390,24 +397,6 @@ begin
   end;
 end;
 
-function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
-  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
-var
-  S: String;
-begin
-  S := '';
-  if DetectedExisting then
-  begin
-    S := S + CustomMessage('ReadyMemoUpgradeHeader') + NewLine +
-         Space + FmtMessage(CustomMessage('ReadyMemoDetected'), [ExistingVer, ExistingDir]) + NewLine +
-         Space + CustomMessage('ReadyMemoAction') + NewLine + NewLine;
-  end;
-  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
-  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
-  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
-  Result := S;
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -546,11 +535,72 @@ begin
   end;
 end;
 
+procedure PromptRemoveUserDataOnUninstall;
+var
+  Form: TSetupForm;
+  DescLabel: TNewStaticText;
+  RemoveCheck: TNewCheckBox;
+  OkButton: TNewButton;
+begin
+#if MyE2ESandbox == "1"
+  Exit;
+#endif
+  if UninstallSilent then
+    Exit;
+
+  Form := CreateCustomForm(ScaleX(440), ScaleY(176), False, True);
+  try
+    Form.Caption := CustomMessage('UninstallCleanupTitle');
+    Form.Position := poScreenCenter;
+
+    DescLabel := TNewStaticText.Create(Form);
+    DescLabel.Parent := Form;
+    DescLabel.Left := ScaleX(18);
+    DescLabel.Top := ScaleY(16);
+    DescLabel.Width := Form.ClientWidth - ScaleX(36);
+    DescLabel.Height := ScaleY(44);
+    DescLabel.WordWrap := True;
+    DescLabel.Caption := CustomMessage('UninstallCleanupDesc');
+
+    RemoveCheck := TNewCheckBox.Create(Form);
+    RemoveCheck.Parent := Form;
+    RemoveCheck.Left := ScaleX(18);
+    RemoveCheck.Top := ScaleY(68);
+    RemoveCheck.Width := Form.ClientWidth - ScaleX(36);
+    RemoveCheck.Height := ScaleY(44);
+    RemoveCheck.WordWrap := True;
+    RemoveCheck.Checked := False;
+    RemoveCheck.Caption := CustomMessage('UninstallCleanupCheck');
+
+    OkButton := TNewButton.Create(Form);
+    OkButton.Parent := Form;
+    OkButton.Width := ScaleX(92);
+    OkButton.Height := ScaleY(28);
+    OkButton.Left := Form.ClientWidth - OkButton.Width - ScaleX(18);
+    OkButton.Top := Form.ClientHeight - OkButton.Height - ScaleY(16);
+    OkButton.Caption := CustomMessage('UninstallCleanupOk');
+    OkButton.ModalResult := mrOk;
+    OkButton.Default := True;
+    OkButton.Cancel := True;
+
+    Form.ShowModal;
+    if RemoveCheck.Checked then
+    begin
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\LiHao\Compare');
+      DelTree(ExpandConstant('{localappdata}\LiHao\Compare'), True, True, True);
+      DelTree(ExpandConstant('{userappdata}\LiHao\Compare'), True, True, True);
+    end;
+  finally
+    Form.Free;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     CleanupExplorerIntegrationOnUninstall;
     RemoveDirFromUserPath(ExpandConstant('{app}'));
+    PromptRemoveUserDataOnUninstall;
   end;
 end;

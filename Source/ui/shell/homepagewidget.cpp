@@ -69,7 +69,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(i18n::tr("打开") + title_);
+        setAccessibleName(i18n::tr("打开 %1").arg(title_));
         setProperty("bfcThemeAware", true);
     }
 
@@ -167,7 +167,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(i18n::tr("新建") + title_ + i18n::tr("会话"));
+        setAccessibleName(i18n::tr("新建 %1 会话").arg(title_));
         setToolTip(i18n::tr(info.description));
         setProperty("bfcThemeAware", true);
     }
@@ -363,7 +363,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
 
     auto* heroSub = new QLabel(
         i18n::tr("选择比较类型、拖入文件，或从左侧继续最近会话"), centeredCol_);
-    heroSub->setProperty("mutedHint", true);
+    heroSub->setProperty("role", QStringLiteral("mutedHint"));
     heroSub->setWordWrap(true);
     titleCol->addWidget(heroSub);
     headerRow->addLayout(titleCol, 1);

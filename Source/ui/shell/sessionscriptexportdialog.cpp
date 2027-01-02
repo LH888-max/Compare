@@ -3,6 +3,7 @@
 #include "apptheme_tokens.h"
 #include "atomicdocumentwriter.h"
 #include "i18n.h"
+#include "toggleswitch.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -54,7 +55,7 @@ SessionScriptExportDialog::SessionScriptExportDialog(const QString& workflowId,
             .arg(sessionTitle_.isEmpty() ? workflowId_ : sessionTitle_),
         this);
     intro->setWordWrap(true);
-    intro->setProperty("secondaryText", true);
+    intro->setProperty("role", QStringLiteral("mutedHint"));
     root->addWidget(intro);
 
     auto* form = new QFormLayout();
@@ -89,9 +90,9 @@ SessionScriptExportDialog::SessionScriptExportDialog(const QString& workflowId,
     auto* optsRow = new QHBoxLayout();
     optsRow->setContentsMargins(0, 0, 0, 0);
     optsRow->setSpacing(14);
-    paramPathsCheck_ = new QCheckBox(i18n::tr("使用 %1 / %2 参数化路径（便于复用）"), this);
+    paramPathsCheck_ = new ToggleSwitch(i18n::tr("使用 %1 / %2 参数化路径（便于复用）"), this);
     paramPathsCheck_->setObjectName(QStringLiteral("scriptParamPathsCheck"));
-    dryRunCheck_ = new QCheckBox(i18n::tr("命令行附加 --dry-run 预演"), this);
+    dryRunCheck_ = new ToggleSwitch(i18n::tr("命令行附加 --dry-run 预演"), this);
     dryRunCheck_->setObjectName(QStringLiteral("scriptDryRunCheck"));
     optsRow->addWidget(paramPathsCheck_);
     optsRow->addWidget(dryRunCheck_);
@@ -131,7 +132,7 @@ SessionScriptExportDialog::SessionScriptExportDialog(const QString& workflowId,
     footer->setSpacing(8);
     feedbackLabel_ = new QLabel(this);
     feedbackLabel_->setObjectName(QStringLiteral("scriptExportFeedbackLabel"));
-    feedbackLabel_->setProperty("secondaryText", true);
+    feedbackLabel_->setProperty("role", QStringLiteral("mutedHint"));
     footer->addWidget(feedbackLabel_, 1);
 
     copyScriptBtn_ = new QPushButton(i18n::tr("复制脚本"), this);

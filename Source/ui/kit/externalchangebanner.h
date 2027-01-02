@@ -30,6 +30,9 @@ public:
 signals:
     void reloadRequested(const QString& sessionId);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     struct FileStamp {
         QString path;

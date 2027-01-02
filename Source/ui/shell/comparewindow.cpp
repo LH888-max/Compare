@@ -4,10 +4,12 @@
 #include "appversion.h"
 #include "dropoverlay.h"
 #include "externalchangebanner.h"
+#include "persistentalertstack.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "homepagewidget.h"
 #include "iworkflowpage.h"
+#include "onboardingdialog.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "sessionrecoverycontroller.h"
@@ -175,6 +177,10 @@ CompareWindow::CompareWindow(QWidget* parent)
             if (!visibleOnScreen) resize(1240, 820);
         }
     }
+    if (QGuiApplication::platformName() == QLatin1String("windows")) {
+        (void)winId();
+        ensureNativeFrame();
+    }
 }
 
 void CompareWindow::runPostFirstFrameInit()
@@ -184,6 +190,23 @@ void CompareWindow::runPostFirstFrameInit()
     if (menuBinder_) menuBinder_->ensureMenuIconsLoaded();
     if (store_) store_->prefetchSavedSessionMetaAsync();
     if (recovery_) recovery_->checkStartupAlertsAndRecovery();
+    const bool isPrimaryApp = QCoreApplication::applicationName().compare(
+        QLatin1String("Compare"), Qt::CaseInsensitive) == 0;
+    const bool harnessOrSkip = !qEnvironmentVariable("BFC_DPI_HARNESS_READY_FILE").isEmpty()
+        || qEnvironmentVariableIntValue("BFC_SKIP_ONBOARDING") != 0;
+    if (isPrimaryApp && !harnessOrSkip && !settingsstore::readOnboardingCompleted()) {
+        const bool hasExistingSessions = store_ && (!store_->savedEntries().isEmpty() || store_->count() > 0);
+        if (hasExistingSessions) {
+            settingsstore::writeOnboardingCompleted(true);
+        } else if (!isOnWorkflowPage()) {
+            OnboardingDialog dlg(this);
+            apptheme::applyWindowFrame(&dlg, apptheme::isDark());
+            dlg.exec();
+            if (dlg.languageChanged()) {
+                QTimer::singleShot(0, this, &CompareWindow::promptLosslessLanguageRestart);
+            }
+        }
+    }
 }
 
 bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)
@@ -222,6 +245,19 @@ void CompareWindow::initSubObjects()
     };
     recCb.applyWorkspace = [this](const bincompare::CompareWorkspace& ws, QString* e) { return applyWorkspace(ws, e); };
     recCb.showToast = [this](const QString& m, const QString& a, std::function<void()> fn) { showToast(m, a, std::move(fn)); };
+    recCb.showPersistentBanner = [this](const QString& id,
+                                        const QString& msg,
+                                        const QString& pText,
+                                        std::function<void()> pFn,
+                                        const QString& sText,
+                                        std::function<void()> sFn) {
+        if (persistentAlerts_) {
+            persistentAlerts_->showBanner(id, msg, pText, std::move(pFn), sText, std::move(sFn));
+        }
+    };
+    recCb.dismissPersistentBanner = [this](const QString& id) {
+        if (persistentAlerts_) persistentAlerts_->dismissBanner(id);
+    };
     recCb.showStatus = [this](const QString& m, int ms) { showStatus(m, ms); };
     recovery_ = new SessionRecoveryController(std::move(recCb), this);
 
@@ -457,6 +493,8 @@ void CompareWindow::initWorkspaceShell()
     layout->setSpacing(0);
     layout->addWidget(titleBar_);
     if (menuBinder_ && menuBinder_->classicMenuBar()) layout->addWidget(menuBinder_->classicMenuBar());
+    persistentAlerts_ = new PersistentAlertStack(workspaceShell);
+    layout->addWidget(persistentAlerts_);
     externalChangeBanner_ = new ExternalChangeBanner(workspaceShell);
     connect(externalChangeBanner_, &ExternalChangeBanner::reloadRequested, this, [this](const QString& sid) {
         const int idx = store_->sessionIndex(sid);

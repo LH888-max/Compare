@@ -5,13 +5,16 @@
 
 #include <functional>
 
+class QCheckBox;
 class QComboBox;
+class QDoubleSpinBox;
 class QLabel;
 class QPrintPreviewWidget;
 class QPrinter;
 class QPushButton;
 class QSpinBox;
 class QToolButton;
+class QWidget;
 class SegmentedGroup;
 
 class ApplePrintPreviewDialog final : public QDialog {
@@ -31,14 +34,19 @@ protected:
 
 private:
     void initUi();
+    QWidget* buildInspectorPane();
     void refreshIcons();
     void syncStateFromPreview();
+    void syncInspectorFromPrinter();
+    void applyPageLayoutFromInspector();
+    void applyPrintOptionsToPrinter();
     void applyZoomSelection(int index);
-    void openPageSetup();
+    void openSystemDriverProperties();
     void triggerPrint();
 
     QPrinter* printer_ = nullptr;
     QPrintPreviewWidget* preview_ = nullptr;
+    QWidget* inspectorPane_ = nullptr;
     QToolButton* prevPageBtn_ = nullptr;
     QSpinBox* pageSpin_ = nullptr;
     QLabel* pageCountLabel_ = nullptr;
@@ -56,6 +64,21 @@ private:
     QPushButton* pageSetupBtn_ = nullptr;
     QPushButton* exportPdfBtn_ = nullptr;
     QPushButton* printBtn_ = nullptr;
+    QPushButton* systemPropsBtn_ = nullptr;
+
+    QComboBox* printerCombo_ = nullptr;
+    QSpinBox* copiesSpin_ = nullptr;
+    QCheckBox* collateCheck_ = nullptr;
+    QComboBox* rangeCombo_ = nullptr;
+    QSpinBox* fromPageSpin_ = nullptr;
+    QSpinBox* toPageSpin_ = nullptr;
+    QComboBox* paperSizeCombo_ = nullptr;
+    QDoubleSpinBox* marginTopSpin_ = nullptr;
+    QDoubleSpinBox* marginBottomSpin_ = nullptr;
+    QDoubleSpinBox* marginLeftSpin_ = nullptr;
+    QDoubleSpinBox* marginRightSpin_ = nullptr;
+    QComboBox* colorModeCombo_ = nullptr;
+
     std::function<void()> exportPdfHandler_;
     bool syncing_ = false;
 };

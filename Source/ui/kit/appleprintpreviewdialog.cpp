@@ -3,24 +3,31 @@
 #include "apptheme.h"
 #include "i18n.h"
 #include "segmentedgroup.h"
+#include "smoothscroll.h"
+#include "toggleswitch.h"
 
 #include <QAbstractScrollArea>
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QEvent>
+#include <QFormLayout>
 #include <QFrame>
 #include <QGraphicsView>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMarginsF>
 #include <QPageLayout>
-#include <QPageSetupDialog>
 #include <QPageSize>
 #include <QPrintDialog>
 #include <QPrintPreviewWidget>
 #include <QPrinter>
+#include <QPrinterInfo>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -72,14 +79,15 @@ ApplePrintPreviewDialog::ApplePrintPreviewDialog(QPrinter* printer, QWidget* par
     setObjectName(QStringLiteral("applePrintPreviewDialog"));
     setProperty("bfcThemeAware", true);
     setWindowTitle(i18n::tr("打印预览"));
-    resize(1060, 740);
-    setMinimumSize(760, 500);
+    resize(1160, 760);
+    setMinimumSize(860, 540);
     if (printer_ && (!printer_->pageLayout().isValid() || printer_->pageRect(QPrinter::Point).isEmpty())) {
         printer_->setPageLayout(QPageLayout(
             QPageSize(QPageSize::A4), QPageLayout::Portrait, QMarginsF(12.0, 12.0, 12.0, 12.0), QPageLayout::Millimeter));
     }
     initUi();
     refreshIcons();
+    syncInspectorFromPrinter();
     syncStateFromPreview();
 }
 
@@ -160,17 +168,10 @@ void ApplePrintPreviewDialog::initUi()
     oriButtons->addButton(landscapeBtn_, 1);
     orientationGroup_->setButtons({portraitBtn_, landscapeBtn_});
 
-    pageSetupBtn_ = new QPushButton(i18n::tr("页面设置"), topBar);
+    pageSetupBtn_ = new QPushButton(i18n::tr("打印设置"), topBar);
     pageSetupBtn_->setObjectName(QStringLiteral("printPreviewPageSetupBtn"));
-
-    exportPdfBtn_ = new QPushButton(i18n::tr("导出 PDF"), topBar);
-    exportPdfBtn_->setObjectName(QStringLiteral("printPreviewExportPdfBtn"));
-    exportPdfBtn_->setVisible(false);
-
-    printBtn_ = new QPushButton(i18n::tr("打印"), topBar);
-    printBtn_->setObjectName(QStringLiteral("printPreviewPrintBtn"));
-    printBtn_->setProperty("primaryAction", true);
-    printBtn_->setDefault(true);
+    pageSetupBtn_->setCheckable(true);
+    pageSetupBtn_->setChecked(true);
 
     barLay->addWidget(prevPageBtn_);
     barLay->addWidget(pageSpin_);
@@ -185,8 +186,6 @@ void ApplePrintPreviewDialog::initUi()
     barLay->addWidget(orientationGroup_);
     barLay->addStretch(1);
     barLay->addWidget(pageSetupBtn_);
-    barLay->addWidget(exportPdfBtn_);
-    barLay->addWidget(printBtn_);
 
     preview_ = new QPrintPreviewWidget(printer_, this);
     preview_->setObjectName(QStringLiteral("printPreviewWidget"));
@@ -194,8 +193,17 @@ void ApplePrintPreviewDialog::initUi()
         area->setFrameShape(QFrame::NoFrame);
     }
 
+    inspectorPane_ = buildInspectorPane();
+
+    auto* body = new QWidget(this);
+    auto* bodyLay = new QHBoxLayout(body);
+    bodyLay->setContentsMargins(0, 0, 0, 0);
+    bodyLay->setSpacing(0);
+    bodyLay->addWidget(preview_, 1);
+    bodyLay->addWidget(inspectorPane_, 0);
+
     root->addWidget(topBar);
-    root->addWidget(preview_, 1);
+    root->addWidget(body, 1);
 
     connect(preview_, &QPrintPreviewWidget::paintRequested, this, &ApplePrintPreviewDialog::paintRequested);
     connect(preview_, &QPrintPreviewWidget::previewChanged, this, &ApplePrintPreviewDialog::syncStateFromPreview);
@@ -248,11 +256,14 @@ void ApplePrintPreviewDialog::initUi()
         if (preview_) preview_->setLandscapeOrientation();
     });
 
-    connect(pageSetupBtn_, &QPushButton::clicked, this, &ApplePrintPreviewDialog::openPageSetup);
+    connect(pageSetupBtn_, &QPushButton::toggled, this, [this](bool visible) {
+        if (inspectorPane_) inspectorPane_->setVisible(visible);
+    });
     connect(exportPdfBtn_, &QPushButton::clicked, this, [this]() {
         if (exportPdfHandler_) exportPdfHandler_();
     });
     connect(printBtn_, &QPushButton::clicked, this, &ApplePrintPreviewDialog::triggerPrint);
+    connect(systemPropsBtn_, &QPushButton::clicked, this, &ApplePrintPreviewDialog::openSystemDriverProperties);
 
     auto addSc = [this](const QKeySequence& seq, auto slot) {
         auto* sc = new QShortcut(seq, this);
@@ -265,6 +276,227 @@ void ApplePrintPreviewDialog::initUi()
     addSc(QKeySequence(Qt::CTRL | Qt::Key_0), [this]() { if (preview_) { preview_->fitInView(); syncStateFromPreview(); } });
     addSc(QKeySequence(Qt::Key_PageUp), [this]() { if (prevPageBtn_ && prevPageBtn_->isEnabled()) prevPageBtn_->click(); });
     addSc(QKeySequence(Qt::Key_PageDown), [this]() { if (nextPageBtn_ && nextPageBtn_->isEnabled()) nextPageBtn_->click(); });
+}
+
+QWidget* ApplePrintPreviewDialog::buildInspectorPane()
+{
+    auto* pane = new QWidget(this);
+    pane->setObjectName(QStringLiteral("applePrintInspector"));
+    pane->setProperty("appleInspector", true);
+    pane->setProperty("appleInspectorSide", QStringLiteral("right"));
+    pane->setFixedWidth(284);
+
+    auto* paneLay = new QVBoxLayout(pane);
+    paneLay->setContentsMargins(0, 0, 0, 0);
+    paneLay->setSpacing(0);
+
+    auto* scroll = new QScrollArea(pane);
+    scroll->setProperty("borderlessScroll", true);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    smoothscroll::install(scroll);
+
+    auto* content = new QWidget(scroll);
+    auto* lay = new QVBoxLayout(content);
+    lay->setContentsMargins(14, 14, 14, 12);
+    lay->setSpacing(12);
+
+    auto makeSectionHeader = [content](const QString& text) {
+        auto* lbl = new QLabel(text, content);
+        lbl->setProperty("role", QStringLiteral("groupHeader"));
+        return lbl;
+    };
+
+    auto makeMarginSpin = [content](const QString& objName, const QString& tip) {
+        auto* sp = new QDoubleSpinBox(content);
+        sp->setObjectName(objName);
+        sp->setRange(0.0, 50.0);
+        sp->setDecimals(1);
+        sp->setSingleStep(1.0);
+        sp->setSuffix(QStringLiteral(" mm"));
+        sp->setMinimumHeight(26);
+        sp->setToolTip(tip);
+        return sp;
+    };
+
+    // 1. Printer & Copies
+    lay->addWidget(makeSectionHeader(i18n::tr("打印机与份数")));
+    auto* printerCard = new QFrame(content);
+    printerCard->setProperty("unifiedGroup", true);
+    printerCard->setFrameShape(QFrame::NoFrame);
+    auto* printerForm = new QFormLayout(printerCard);
+    printerForm->setContentsMargins(10, 10, 10, 10);
+    printerForm->setSpacing(8);
+
+    printerCombo_ = new QComboBox(printerCard);
+    printerCombo_->setObjectName(QStringLiteral("printInspectorPrinterCombo"));
+    printerCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    printerCombo_->setMinimumContentsLength(12);
+    const QList<QPrinterInfo> printers = QPrinterInfo::availablePrinters();
+    const QString defaultName = QPrinterInfo::defaultPrinterName();
+    for (const QPrinterInfo& info : printers) {
+        const QString name = info.printerName();
+        const QString label = (!defaultName.isEmpty() && name == defaultName)
+            ? i18n::tr("%1（默认）").arg(name)
+            : name;
+        printerCombo_->addItem(label, name);
+    }
+    if (printerCombo_->count() == 0) {
+        const QString fallback = printer_ ? printer_->printerName() : QString();
+        printerCombo_->addItem(fallback.isEmpty() ? i18n::tr("系统默认打印机") : fallback, fallback);
+    }
+    printerForm->addRow(i18n::tr("打印机"), printerCombo_);
+
+    copiesSpin_ = new QSpinBox(printerCard);
+    copiesSpin_->setObjectName(QStringLiteral("printInspectorCopiesSpin"));
+    copiesSpin_->setRange(1, 99);
+    copiesSpin_->setValue(1);
+    printerForm->addRow(i18n::tr("份数"), copiesSpin_);
+
+    collateCheck_ = new ToggleSwitch(i18n::tr("逐份整理打印"), printerCard);
+    collateCheck_->setObjectName(QStringLiteral("printInspectorCollateCheck"));
+    collateCheck_->setChecked(true);
+    printerForm->addRow(QString(), collateCheck_);
+
+    colorModeCombo_ = new QComboBox(printerCard);
+    colorModeCombo_->setObjectName(QStringLiteral("printInspectorColorCombo"));
+    colorModeCombo_->addItem(i18n::tr("彩色"), static_cast<int>(QPrinter::Color));
+    colorModeCombo_->addItem(i18n::tr("黑白灰度"), static_cast<int>(QPrinter::GrayScale));
+    printerForm->addRow(i18n::tr("色彩"), colorModeCombo_);
+    lay->addWidget(printerCard);
+
+    // 2. Page Range
+    lay->addWidget(makeSectionHeader(i18n::tr("页码范围")));
+    auto* rangeCard = new QFrame(content);
+    rangeCard->setProperty("unifiedGroup", true);
+    rangeCard->setFrameShape(QFrame::NoFrame);
+    auto* rangeLay = new QVBoxLayout(rangeCard);
+    rangeLay->setContentsMargins(10, 10, 10, 10);
+    rangeLay->setSpacing(8);
+
+    rangeCombo_ = new QComboBox(rangeCard);
+    rangeCombo_->setObjectName(QStringLiteral("printInspectorRangeCombo"));
+    rangeCombo_->addItem(i18n::tr("全部页面"), static_cast<int>(QPrinter::AllPages));
+    rangeCombo_->addItem(i18n::tr("指定页码范围"), static_cast<int>(QPrinter::PageRange));
+    rangeLay->addWidget(rangeCombo_);
+
+    auto* fromToRow = new QHBoxLayout();
+    fromToRow->setContentsMargins(0, 0, 0, 0);
+    fromToRow->setSpacing(6);
+    fromPageSpin_ = new QSpinBox(rangeCard);
+    fromPageSpin_->setObjectName(QStringLiteral("printInspectorFromPageSpin"));
+    fromPageSpin_->setRange(1, 1);
+    fromPageSpin_->setEnabled(false);
+    auto* dashLbl = new QLabel(QStringLiteral("–"), rangeCard);
+    dashLbl->setProperty("role", QStringLiteral("mutedHint"));
+    toPageSpin_ = new QSpinBox(rangeCard);
+    toPageSpin_->setObjectName(QStringLiteral("printInspectorToPageSpin"));
+    toPageSpin_->setRange(1, 1);
+    toPageSpin_->setEnabled(false);
+    fromToRow->addWidget(new QLabel(i18n::tr("从"), rangeCard));
+    fromToRow->addWidget(fromPageSpin_, 1);
+    fromToRow->addWidget(dashLbl);
+    fromToRow->addWidget(toPageSpin_, 1);
+    rangeLay->addLayout(fromToRow);
+    lay->addWidget(rangeCard);
+
+    // 3. Paper & Margins
+    lay->addWidget(makeSectionHeader(i18n::tr("纸张与页边距")));
+    auto* paperCard = new QFrame(content);
+    paperCard->setProperty("unifiedGroup", true);
+    paperCard->setFrameShape(QFrame::NoFrame);
+    auto* paperLay = new QVBoxLayout(paperCard);
+    paperLay->setContentsMargins(10, 10, 10, 10);
+    paperLay->setSpacing(8);
+
+    auto* paperRow = new QHBoxLayout();
+    paperRow->setContentsMargins(0, 0, 0, 0);
+    paperRow->setSpacing(8);
+    paperSizeCombo_ = new QComboBox(paperCard);
+    paperSizeCombo_->setObjectName(QStringLiteral("printInspectorPaperSizeCombo"));
+    paperSizeCombo_->addItem(QStringLiteral("A4 (210 × 297 mm)"), static_cast<int>(QPageSize::A4));
+    paperSizeCombo_->addItem(QStringLiteral("A3 (297 × 420 mm)"), static_cast<int>(QPageSize::A3));
+    paperSizeCombo_->addItem(QStringLiteral("A5 (148 × 210 mm)"), static_cast<int>(QPageSize::A5));
+    paperSizeCombo_->addItem(QStringLiteral("Letter (216 × 279 mm)"), static_cast<int>(QPageSize::Letter));
+    paperSizeCombo_->addItem(QStringLiteral("Legal (216 × 356 mm)"), static_cast<int>(QPageSize::Legal));
+    paperSizeCombo_->addItem(QStringLiteral("B5 (176 × 250 mm)"), static_cast<int>(QPageSize::B5));
+    paperRow->addWidget(new QLabel(i18n::tr("纸张"), paperCard));
+    paperRow->addWidget(paperSizeCombo_, 1);
+    paperLay->addLayout(paperRow);
+
+    auto* marginGrid = new QGridLayout();
+    marginGrid->setContentsMargins(0, 0, 0, 0);
+    marginGrid->setHorizontalSpacing(6);
+    marginGrid->setVerticalSpacing(6);
+    marginTopSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginTopSpin"), i18n::tr("上边距（毫米）"));
+    marginBottomSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginBottomSpin"), i18n::tr("下边距（毫米）"));
+    marginLeftSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginLeftSpin"), i18n::tr("左边距（毫米）"));
+    marginRightSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginRightSpin"), i18n::tr("右边距（毫米）"));
+    marginGrid->addWidget(new QLabel(i18n::tr("上"), paperCard), 0, 0);
+    marginGrid->addWidget(marginTopSpin_, 0, 1);
+    marginGrid->addWidget(new QLabel(i18n::tr("下"), paperCard), 0, 2);
+    marginGrid->addWidget(marginBottomSpin_, 0, 3);
+    marginGrid->addWidget(new QLabel(i18n::tr("左"), paperCard), 1, 0);
+    marginGrid->addWidget(marginLeftSpin_, 1, 1);
+    marginGrid->addWidget(new QLabel(i18n::tr("右"), paperCard), 1, 2);
+    marginGrid->addWidget(marginRightSpin_, 1, 3);
+    paperLay->addLayout(marginGrid);
+    lay->addWidget(paperCard);
+
+    lay->addStretch(1);
+    scroll->setWidget(content);
+    paneLay->addWidget(scroll, 1);
+
+    // Sticky footer actions
+    auto* footerDivider = new QFrame(pane);
+    footerDivider->setProperty("unifiedDivider", true);
+    paneLay->addWidget(footerDivider);
+
+    auto* footer = new QWidget(pane);
+    auto* footerLay = new QVBoxLayout(footer);
+    footerLay->setContentsMargins(14, 10, 14, 12);
+    footerLay->setSpacing(8);
+
+    systemPropsBtn_ = new QPushButton(i18n::tr("系统驱动属性..."), footer);
+    systemPropsBtn_->setObjectName(QStringLiteral("printPreviewSystemPropsBtn"));
+    systemPropsBtn_->setProperty("compactAction", true);
+
+    exportPdfBtn_ = new QPushButton(i18n::tr("导出 PDF"), footer);
+    exportPdfBtn_->setObjectName(QStringLiteral("printPreviewExportPdfBtn"));
+    exportPdfBtn_->setVisible(false);
+
+    printBtn_ = new QPushButton(i18n::tr("打印"), footer);
+    printBtn_->setObjectName(QStringLiteral("printPreviewPrintBtn"));
+    printBtn_->setProperty("primaryAction", true);
+    printBtn_->setDefault(true);
+
+    auto* primaryRow = new QHBoxLayout();
+    primaryRow->setContentsMargins(0, 0, 0, 0);
+    primaryRow->setSpacing(8);
+    primaryRow->addWidget(exportPdfBtn_, 1);
+    primaryRow->addWidget(printBtn_, 1);
+    footerLay->addLayout(primaryRow);
+    footerLay->addWidget(systemPropsBtn_);
+    paneLay->addWidget(footer, 0);
+
+    connect(rangeCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+        const bool isRange = (rangeCombo_->currentData().toInt() == static_cast<int>(QPrinter::PageRange));
+        fromPageSpin_->setEnabled(isRange);
+        toPageSpin_->setEnabled(isRange);
+    });
+    connect(fromPageSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
+        if (toPageSpin_->value() < val) toPageSpin_->setValue(val);
+    });
+    connect(toPageSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
+        if (fromPageSpin_->value() > val) fromPageSpin_->setValue(val);
+    });
+    connect(paperSizeCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &ApplePrintPreviewDialog::applyPageLayoutFromInspector);
+    for (QDoubleSpinBox* sp : {marginTopSpin_, marginBottomSpin_, marginLeftSpin_, marginRightSpin_}) {
+        connect(sp, &QDoubleSpinBox::editingFinished,
+                this, &ApplePrintPreviewDialog::applyPageLayoutFromInspector);
+    }
+    return pane;
 }
 
 void ApplePrintPreviewDialog::refreshIcons()
@@ -291,6 +523,19 @@ void ApplePrintPreviewDialog::syncStateFromPreview()
         const QSignalBlocker b(pageSpin_);
         pageSpin_->setMaximum(count);
         pageSpin_->setValue(cur);
+    }
+    if (fromPageSpin_ && toPageSpin_) {
+        const QSignalBlocker b1(fromPageSpin_);
+        const QSignalBlocker b2(toPageSpin_);
+        const int prevMax = toPageSpin_->maximum();
+        fromPageSpin_->setMaximum(count);
+        toPageSpin_->setMaximum(count);
+        if (toPageSpin_->value() == prevMax || toPageSpin_->value() > count) {
+            toPageSpin_->setValue(count);
+        }
+        if (fromPageSpin_->value() > count) {
+            fromPageSpin_->setValue(1);
+        }
     }
     pageCountLabel_->setText(QStringLiteral("/ %1").arg(count));
     prevPageBtn_->setEnabled(cur > 1);
@@ -367,11 +612,98 @@ void ApplePrintPreviewDialog::applyZoomSelection(int index)
     }
 }
 
-void ApplePrintPreviewDialog::openPageSetup()
+void ApplePrintPreviewDialog::syncInspectorFromPrinter()
 {
     if (!printer_) return;
-    QPageSetupDialog dlg(printer_, this);
-    if (dlg.exec() == QDialog::Accepted && preview_) {
+    syncing_ = true;
+    if (printerCombo_) {
+        const QSignalBlocker b(printerCombo_);
+        const int idx = printerCombo_->findData(printer_->printerName());
+        if (idx >= 0) printerCombo_->setCurrentIndex(idx);
+    }
+    if (copiesSpin_) {
+        const QSignalBlocker b(copiesSpin_);
+        copiesSpin_->setValue(qBound(1, printer_->copyCount(), 99));
+    }
+    if (collateCheck_) {
+        const QSignalBlocker b(collateCheck_);
+        collateCheck_->setChecked(printer_->collateCopies());
+    }
+    if (colorModeCombo_) {
+        const QSignalBlocker b(colorModeCombo_);
+        const int idx = colorModeCombo_->findData(static_cast<int>(printer_->colorMode()));
+        if (idx >= 0) colorModeCombo_->setCurrentIndex(idx);
+    }
+    const QPageLayout layout = printer_->pageLayout();
+    if (paperSizeCombo_) {
+        const QSignalBlocker b(paperSizeCombo_);
+        const int idx = paperSizeCombo_->findData(static_cast<int>(layout.pageSize().id()));
+        if (idx >= 0) paperSizeCombo_->setCurrentIndex(idx);
+    }
+    const QMarginsF m = layout.margins(QPageLayout::Millimeter);
+    if (marginTopSpin_) { const QSignalBlocker b(marginTopSpin_); marginTopSpin_->setValue(qBound(0.0, m.top(), 50.0)); }
+    if (marginBottomSpin_) { const QSignalBlocker b(marginBottomSpin_); marginBottomSpin_->setValue(qBound(0.0, m.bottom(), 50.0)); }
+    if (marginLeftSpin_) { const QSignalBlocker b(marginLeftSpin_); marginLeftSpin_->setValue(qBound(0.0, m.left(), 50.0)); }
+    if (marginRightSpin_) { const QSignalBlocker b(marginRightSpin_); marginRightSpin_->setValue(qBound(0.0, m.right(), 50.0)); }
+    syncing_ = false;
+}
+
+void ApplePrintPreviewDialog::applyPageLayoutFromInspector()
+{
+    if (syncing_ || !printer_) return;
+    QPageLayout layout = printer_->pageLayout();
+    if (paperSizeCombo_) {
+        const auto pid = static_cast<QPageSize::PageSizeId>(paperSizeCombo_->currentData().toInt());
+        layout.setPageSize(QPageSize(pid));
+    }
+    if (marginLeftSpin_ && marginTopSpin_ && marginRightSpin_ && marginBottomSpin_) {
+        layout.setUnits(QPageLayout::Millimeter);
+        layout.setMargins(QMarginsF(marginLeftSpin_->value(),
+                                    marginTopSpin_->value(),
+                                    marginRightSpin_->value(),
+                                    marginBottomSpin_->value()));
+    }
+    printer_->setPageLayout(layout);
+    if (preview_) {
+        preview_->updatePreview();
+        syncStateFromPreview();
+    }
+}
+
+void ApplePrintPreviewDialog::applyPrintOptionsToPrinter()
+{
+    if (!printer_) return;
+    if (printer_->outputFormat() == QPrinter::PdfFormat) {
+        printer_->setOutputFormat(QPrinter::NativeFormat);
+    }
+    if (printerCombo_) {
+        const QString name = printerCombo_->currentData().toString();
+        if (!name.isEmpty()) printer_->setPrinterName(name);
+    }
+    if (copiesSpin_) printer_->setCopyCount(copiesSpin_->value());
+    if (collateCheck_) printer_->setCollateCopies(collateCheck_->isChecked());
+    if (colorModeCombo_) {
+        printer_->setColorMode(static_cast<QPrinter::ColorMode>(colorModeCombo_->currentData().toInt()));
+    }
+    if (rangeCombo_ && rangeCombo_->currentData().toInt() == static_cast<int>(QPrinter::PageRange)) {
+        printer_->setPrintRange(QPrinter::PageRange);
+        printer_->setFromTo(fromPageSpin_ ? fromPageSpin_->value() : 1,
+                            toPageSpin_ ? toPageSpin_->value() : qMax(1, preview_ ? preview_->pageCount() : 1));
+    } else {
+        printer_->setPrintRange(QPrinter::AllPages);
+        printer_->setFromTo(0, 0);
+    }
+    applyPageLayoutFromInspector();
+}
+
+void ApplePrintPreviewDialog::openSystemDriverProperties()
+{
+    if (!printer_ || !preview_) return;
+    applyPrintOptionsToPrinter();
+    QPrintDialog dlg(printer_, this);
+    dlg.setWindowTitle(i18n::tr("系统打印机属性"));
+    if (dlg.exec() == QDialog::Accepted) {
+        syncInspectorFromPrinter();
         preview_->updatePreview();
         syncStateFromPreview();
     }
@@ -380,13 +712,7 @@ void ApplePrintPreviewDialog::openPageSetup()
 void ApplePrintPreviewDialog::triggerPrint()
 {
     if (!printer_ || !preview_) return;
-    if (printer_->outputFormat() == QPrinter::PdfFormat) {
-        printer_->setOutputFormat(QPrinter::NativeFormat);
-    }
-    QPrintDialog dlg(printer_, this);
-    dlg.setWindowTitle(i18n::tr("打印"));
-    if (dlg.exec() == QDialog::Accepted) {
-        preview_->print();
-        accept();
-    }
+    applyPrintOptionsToPrinter();
+    preview_->print();
+    accept();
 }

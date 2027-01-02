@@ -17,6 +17,8 @@ add_library(bfc_shell STATIC
     homesessiondetailcard.h
     homesessionrail.cpp
     homesessionrail.h
+    onboardingdialog.cpp
+    onboardingdialog.h
     singleinstanceipc.cpp
     singleinstanceipc.h
     splitsessionview.cpp

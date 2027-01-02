@@ -22,6 +22,7 @@
 #include "i18n.h"
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -372,6 +373,10 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId, const QStrin
     if (page->property("bfcPrefsDirty").toBool()) {
         page->setProperty("bfcPrefsDirty", false);
         if (auto* wf = workflowContract(page)) wf->applyPreferences();
+        for (QWidget* w : page->findChildren<QWidget*>()) {
+            if (w->property("bfcThemeAware").toBool()) w->update();
+            else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) if (iv->viewport()) iv->viewport()->update();
+        }
     }
     const bool pageChanged = (workflowStack_->currentWidget() != page);
     workflowStack_->setCurrentWidget(page);
