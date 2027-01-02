@@ -1,4 +1,5 @@
 #include "tablegridview.h"
+#include "workflowux.h"
 #include "tablecelldelegate.h"
 #include "tableoverviewbar.h"
 #include "tableresultmodel.h"
@@ -79,6 +80,19 @@ TableGridView::TableGridView(QWidget* parent)
     nextDiffColButton_->setObjectName(QStringLiteral("tableGridNextDiffCol"));
     nextDiffColButton_->setToolTip(i18n::tr("横向滚动到当前行右侧视口外的差异列"));
     nextDiffColButton_->setVisible(false);
+    freezeKeyColsButton_ = new QToolButton(this);
+    freezeKeyColsButton_->setObjectName(QStringLiteral("tableGridFreezeKeyColsBtn"));
+    freezeKeyColsButton_->setText(i18n::tr("冻结关键列"));
+    freezeKeyColsButton_->setToolTip(i18n::tr("横向滚动超宽表时固定行号与关键列（未指定关键列时固定首列）"));
+    freezeKeyColsButton_->setCheckable(true);
+    freezeKeyColsButton_->setProperty("compactAction", true);
+    saveEditsButton_ = new QToolButton(this);
+    saveEditsButton_->setObjectName(QStringLiteral("tableGridSaveEditsBtn"));
+    saveEditsButton_->setText(i18n::tr("保存修改"));
+    saveEditsButton_->setToolTip(i18n::tr("将当前暂存的单元格/行修改批量原子写回磁盘 (Ctrl+S)"));
+    saveEditsButton_->setProperty("primaryAction", true);
+    saveEditsButton_->setProperty("compactAction", true);
+    saveEditsButton_->setVisible(false);
     for (QToolButton* btn : {copyCellLtoRButton_, copyCellRtoLButton_,
                              copyRowLtoRButton_, copyRowRtoLButton_,
                              prevDiffColButton_, nextDiffColButton_}) {
@@ -91,6 +105,8 @@ TableGridView::TableGridView(QWidget* parent)
     actionLayout->addWidget(copyCellRtoLButton_);
     actionLayout->addWidget(copyRowLtoRButton_);
     actionLayout->addWidget(copyRowRtoLButton_);
+    actionLayout->addWidget(freezeKeyColsButton_);
+    actionLayout->addWidget(saveEditsButton_);
     actionLayout->addWidget(prevDiffColButton_);
     actionLayout->addWidget(nextDiffColButton_);
     actionLayout->addStretch(1);
@@ -103,7 +119,10 @@ TableGridView::TableGridView(QWidget* parent)
     errorBannerLabel_->setObjectName(QStringLiteral("tableWriteErrorText"));
     errorBannerLabel_->setWordWrap(true);
     QToolButton* closeErrBtn = new QToolButton(errorBanner_);
-    closeErrBtn->setText(QStringLiteral("×"));
+    closeErrBtn->setIcon(apptheme::icon(apptheme::IconId::Close));
+    closeErrBtn->setIconSize(QSize(12, 12));
+    closeErrBtn->setFixedSize(22, 22);
+    closeErrBtn->setToolTip(i18n::tr("关闭提示"));
     closeErrBtn->setAutoRaise(true);
     connect(closeErrBtn, &QToolButton::clicked, this, &TableGridView::clearWriteError);
     errLayout->addWidget(errorBannerLabel_, 1);
@@ -112,6 +131,12 @@ TableGridView::TableGridView(QWidget* parent)
 
     configurePane(leftView_, leftModel_, false);
     configurePane(rightView_, rightModel_, true);
+    leftFrozenView_ = new QTableView(leftView_);
+    rightFrozenView_ = new QTableView(rightView_);
+    leftFrozenView_->setObjectName(QStringLiteral("tableGridFrozenLeft"));
+    rightFrozenView_->setObjectName(QStringLiteral("tableGridFrozenRight"));
+    configureFrozenPane(leftView_, leftFrozenView_, leftModel_, false);
+    configureFrozenPane(rightView_, rightFrozenView_, rightModel_, true);
     overviewBar_ = new TableOverviewBar(this);
 
     splitter_->setObjectName(QStringLiteral("tableGridSplitter"));
@@ -122,6 +147,9 @@ TableGridView::TableGridView(QWidget* parent)
     splitter_->addWidget(rightView_);
     splitter_->setStretchFactor(0, 100);
     splitter_->setStretchFactor(1, 102);
+    workflowux::persistSplitter(splitter_, QStringLiteral("table_grid"));
+    workflowux::persistHeaderWidths(leftView_->horizontalHeader(), QStringLiteral("table_grid_left_hdr"));
+    workflowux::persistHeaderWidths(rightView_->horizontalHeader(), QStringLiteral("table_grid_right_hdr"));
     emptyOverlay_ = new EmptyStateOverlay(this);
     emptyOverlay_->setIcon(apptheme::IconId::TableCompare);
     emptyOverlay_->setTitle(i18n::tr("开始表格比较"));
@@ -150,6 +178,8 @@ TableGridView::TableGridView(QWidget* parent)
         if (syncingScroll_) return;
         syncingScroll_ = true;
         rightView_->verticalScrollBar()->setValue(val);
+        if (leftFrozenView_) leftFrozenView_->verticalScrollBar()->setValue(val);
+        if (rightFrozenView_) rightFrozenView_->verticalScrollBar()->setValue(val);
         syncingScroll_ = false;
         syncOverviewViewport();
     });
@@ -158,6 +188,8 @@ TableGridView::TableGridView(QWidget* parent)
         if (syncingScroll_) return;
         syncingScroll_ = true;
         leftView_->verticalScrollBar()->setValue(val);
+        if (leftFrozenView_) leftFrozenView_->verticalScrollBar()->setValue(val);
+        if (rightFrozenView_) rightFrozenView_->verticalScrollBar()->setValue(val);
         syncingScroll_ = false;
         syncOverviewViewport();
     });
@@ -184,14 +216,20 @@ TableGridView::TableGridView(QWidget* parent)
         if (syncingResize_) return;
         syncingResize_ = true;
         rightView_->setColumnWidth(logicalIndex, newSize);
+        if (leftFrozenView_) leftFrozenView_->setColumnWidth(logicalIndex, newSize);
+        if (rightFrozenView_) rightFrozenView_->setColumnWidth(logicalIndex, newSize);
         syncingResize_ = false;
+        updateFrozenGeometry();
     });
     connect(rightView_->horizontalHeader(), &QHeaderView::sectionResized,
             this, [this](int logicalIndex, int, int newSize) {
         if (syncingResize_) return;
         syncingResize_ = true;
         leftView_->setColumnWidth(logicalIndex, newSize);
+        if (leftFrozenView_) leftFrozenView_->setColumnWidth(logicalIndex, newSize);
+        if (rightFrozenView_) rightFrozenView_->setColumnWidth(logicalIndex, newSize);
         syncingResize_ = false;
+        updateFrozenGeometry();
     });
 
     connect(leftView_->selectionModel(), &QItemSelectionModel::currentChanged,
@@ -227,6 +265,8 @@ TableGridView::TableGridView(QWidget* parent)
     connect(nextDiffColButton_, &QToolButton::clicked, this, [this]() {
         jumpToDiffColumn(1);
     });
+    connect(freezeKeyColsButton_, &QToolButton::toggled, this, &TableGridView::setFreezeKeyColumns);
+    connect(saveEditsButton_, &QToolButton::clicked, this, &TableGridView::saveEditsRequested);
 }
 
 void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool rightSide)
@@ -251,11 +291,22 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
     view->verticalHeader()->setDefaultSectionSize(baseRowH);
     view->horizontalHeader()->setMinimumSectionSize(48);
     view->horizontalHeader()->setStretchLastSection(false);
+    view->horizontalHeader()->setSectionsMovable(true);
+    view->horizontalHeader()->setSectionsClickable(true);
     view->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     view->horizontalHeader()->setTextElideMode(Qt::ElideRight);
     view->horizontalHeader()->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setContextMenuPolicy(Qt::CustomContextMenu);
     view->setAccessibleName(rightSide ? i18n::tr("右侧表格网格") : i18n::tr("左侧表格网格"));
+
+    connect(view->horizontalHeader(), &QHeaderView::sectionClicked,
+            this, [this, rightSide](int logicalIndex) {
+        handleHeaderSectionClicked(rightSide, logicalIndex);
+    });
+    connect(view->horizontalHeader(), &QHeaderView::sectionMoved,
+            this, [this, rightSide](int logicalIndex, int oldVisualIndex, int newVisualIndex) {
+        handleHeaderSectionMoved(rightSide, logicalIndex, oldVisualIndex, newVisualIndex);
+    });
 
     connect(view->horizontalHeader(), &QHeaderView::customContextMenuRequested,
             this, [this, view, rightSide](const QPoint& pos) {
@@ -263,8 +314,8 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
         emit headerMenuRequested(header->mapToGlobal(pos), rightSide, header->logicalIndexAt(pos) - 1);
     });
     connect(view, &QWidget::customContextMenuRequested,
-            this, [this, rightSide](const QPoint& pos) {
-        showCellContextMenu(rightSide, pos);
+            this, [this, view, rightSide](const QPoint& pos) {
+        showCellContextMenu(view, rightSide, pos);
     });
     connect(view, &QTableView::doubleClicked,
             this, [this, rightSide](const QModelIndex& idx) {
@@ -286,13 +337,18 @@ void TableGridView::configurePane(QTableView* view, TableGridModel* model, bool 
 
 bool TableGridView::eventFilter(QObject* watched, QEvent* event)
 {
-    if ((watched == leftView_ || watched == rightView_) && event && event->type() == QEvent::KeyPress) {
+    if ((watched == leftView_ || watched == rightView_
+         || watched == leftFrozenView_ || watched == rightFrozenView_)
+        && event && event->type() == QEvent::KeyPress) {
         auto* ke = static_cast<QKeyEvent*>(event);
         if (ke->matches(QKeySequence::Copy)) {
             copySelectionToClipboard(qobject_cast<QTableView*>(watched));
             ke->accept();
             return true;
         }
+    }
+    if ((watched == leftView_ || watched == rightView_) && event && event->type() == QEvent::Resize) {
+        updateFrozenGeometry();
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -311,6 +367,7 @@ void TableGridView::resizeEvent(QResizeEvent* event)
         splitter_->setSizes({leftW, rightW});
         syncingSplitter_ = false;
     }
+    updateFrozenGeometry();
     updateOffscreenDiffColumns();
 }
 
@@ -354,9 +411,114 @@ void TableGridView::setResults(const QVector<tablecompare::TableDifference>& dif
 
     applyDefaultColumnWidths();
     applySampledRowHeights();
+    applyStoredColumnLayout();
+    refreshFrozenColumns();
+    syncSortIndicators();
     syncOverview();
     updateActionButtons();
     if (emptyOverlay_) emptyOverlay_->setVisible(false);
+}
+
+void TableGridView::setDirtyBuffer(const std::shared_ptr<TableDirtyBuffer>& buffer)
+{
+    dataset_->dirtyBuffer = buffer;
+    refreshDirtyOverlays();
+}
+
+void TableGridView::refreshDirtyOverlays()
+{
+    if (leftModel_) leftModel_->notifyAllDataChanged();
+    if (rightModel_) rightModel_->notifyAllDataChanged();
+    updateActionButtons();
+}
+
+void TableGridView::setPendingDirtyCount(int count)
+{
+    if (!saveEditsButton_) return;
+    if (count > 0) {
+        saveEditsButton_->setText(i18n::tr("保存修改 (%1)").arg(count));
+        saveEditsButton_->setVisible(true);
+        saveEditsButton_->setEnabled(!dataset_->busy);
+    } else {
+        saveEditsButton_->setVisible(false);
+    }
+}
+
+void TableGridView::sortBySection(int section, Qt::SortOrder order, bool rightSide)
+{
+    if (section < 0 || section > dataset_->dataColumnCount) {
+        clearSort();
+        return;
+    }
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->sortSection = section;
+    dataset_->sortOrder = order;
+    dataset_->sortByRightSide = rightSide;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    applySampledRowHeights();
+    syncSortIndicators();
+    syncOverview();
+    updateActionButtons();
+}
+
+void TableGridView::clearSort()
+{
+    if (dataset_->sortSection < 0) return;
+    leftModel_->beginReset();
+    rightModel_->beginReset();
+    dataset_->sortSection = -1;
+    dataset_->sortOrder = Qt::AscendingOrder;
+    dataset_->sortByRightSide = false;
+    dataset_->rebuildRows();
+    leftModel_->endReset();
+    rightModel_->endReset();
+    applySampledRowHeights();
+    syncSortIndicators();
+    syncOverview();
+    updateActionButtons();
+}
+
+int TableGridView::sortSection() const { return dataset_->sortSection; }
+Qt::SortOrder TableGridView::sortOrder() const { return dataset_->sortOrder; }
+
+void TableGridView::handleHeaderSectionClicked(bool fromRight, int logicalIndex)
+{
+    if (dataset_->busy || dataset_->rows.isEmpty()) return;
+    if (logicalIndex < 0 || logicalIndex > dataset_->dataColumnCount) return;
+    if (dataset_->sortSection != logicalIndex) {
+        sortBySection(logicalIndex, Qt::AscendingOrder, fromRight);
+    } else if (dataset_->sortOrder == Qt::AscendingOrder) {
+        sortBySection(logicalIndex, Qt::DescendingOrder, fromRight);
+    } else {
+        clearSort();
+    }
+}
+
+void TableGridView::syncSortIndicators()
+{
+    const bool shown = (dataset_->sortSection >= 0);
+    for (QTableView* view : {leftView_, rightView_, leftFrozenView_, rightFrozenView_}) {
+        if (!view || !view->horizontalHeader()) continue;
+        view->horizontalHeader()->setSortIndicatorShown(shown);
+        if (shown) {
+            view->horizontalHeader()->setSortIndicator(dataset_->sortSection, dataset_->sortOrder);
+        }
+    }
+}
+
+std::optional<TableGridDataset::RowRef> TableGridView::rowRefAt(int visualRow) const
+{
+    return dataset_->rowRefAt(visualRow);
+}
+
+QString TableGridView::displayedCellValue(int visualRow, int dataCol, bool rightSide) const
+{
+    const auto ref = dataset_->rowRefAt(visualRow);
+    if (!ref) return QString();
+    return dataset_->cellValueForRef(*ref, dataCol, rightSide);
 }
 
 void TableGridView::clearResults()
@@ -372,9 +534,12 @@ void TableGridView::clearResults()
     dataset_->ignoredColumns.clear();
     dataset_->unimportantColumns.clear();
     dataset_->dataColumnCount = 0;
+    dataset_->sortSection = -1;
     dataset_->rows.clear();
     leftModel_->endReset();
     rightModel_->endReset();
+    refreshFrozenColumns();
+    syncSortIndicators();
     syncOverview();
     updateActionButtons();
     if (emptyOverlay_) emptyOverlay_->setVisible(true);
@@ -446,6 +611,8 @@ void TableGridView::setBusy(bool busy)
         : (QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     leftView_->setEditTriggers(triggers);
     rightView_->setEditTriggers(triggers);
+    if (leftFrozenView_) leftFrozenView_->setEditTriggers(triggers);
+    if (rightFrozenView_) rightFrozenView_->setEditTriggers(triggers);
     updateActionButtons();
 }
 
@@ -494,20 +661,232 @@ QString TableGridView::headerFor(int logicalCol, bool rightSide) const
 
 bool TableGridView::isColumnHidden(int dataCol) const
 {
+    if (dataCol < 0) return false;
+    if (dataCol >= dataset_->dataColumnCount) {
+        return persistedHiddenDataCols_.contains(dataCol);
+    }
     return leftView_->isColumnHidden(dataCol + 1);
 }
 
 void TableGridView::setColumnHidden(int dataCol, bool hidden)
 {
-    leftView_->setColumnHidden(dataCol + 1, hidden);
-    rightView_->setColumnHidden(dataCol + 1, hidden);
+    if (dataCol < 0) return;
+    if (hidden) persistedHiddenDataCols_.insert(dataCol);
+    else persistedHiddenDataCols_.remove(dataCol);
+    if (dataCol < dataset_->dataColumnCount) {
+        leftView_->setColumnHidden(dataCol + 1, hidden);
+        rightView_->setColumnHidden(dataCol + 1, hidden);
+        refreshFrozenColumns();
+        updateOffscreenDiffColumns();
+    }
+    emit columnLayoutChanged();
+}
+
+QVector<int> TableGridView::hiddenDataColumns() const
+{
+    QSet<int> hidden = persistedHiddenDataCols_;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        if (leftView_->isColumnHidden(c + 1)) hidden.insert(c);
+        else hidden.remove(c);
+    }
+    QVector<int> out(hidden.cbegin(), hidden.cend());
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+void TableGridView::setHiddenDataColumns(const QSet<int>& hiddenDataCols)
+{
+    persistedHiddenDataCols_ = hiddenDataCols;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        const bool hide = persistedHiddenDataCols_.contains(c);
+        leftView_->setColumnHidden(c + 1, hide);
+        rightView_->setColumnHidden(c + 1, hide);
+    }
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+void TableGridView::showAllColumns()
+{
+    persistedHiddenDataCols_.clear();
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        leftView_->setColumnHidden(c + 1, false);
+        rightView_->setColumnHidden(c + 1, false);
+    }
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+void TableGridView::showOnlyDiffColumns()
+{
+    if (dataset_->dataColumnCount <= 0) return;
+    QSet<int> diffCols;
+    for (const auto& d : dataset_->differences) {
+        for (int c : d.changedColumns) {
+            if (c >= 0 && c < dataset_->dataColumnCount) diffCols.insert(c);
+        }
+    }
+    if (diffCols.isEmpty()) {
+        showAllColumns();
+        return;
+    }
+    QSet<int> toHide;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        if (!diffCols.contains(c) && !keyDataColumns_.contains(c)) {
+            toHide.insert(c);
+        }
+    }
+    setHiddenDataColumns(toHide);
+}
+
+QVector<int> TableGridView::dataColumnOrder() const
+{
+    if (!userColumnOrder_.isEmpty()) {
+        return userColumnOrder_;
+    }
+    QVector<int> order;
+    const int colCount = leftModel_ ? leftModel_->columnCount() : 0;
+    if (colCount <= 1) return order;
+    const QHeaderView* hdr = leftView_->horizontalHeader();
+    bool nonDefault = false;
+    for (int vis = 1; vis < colCount; ++vis) {
+        const int logical = hdr->logicalIndex(vis);
+        if (logical >= 1) {
+            const int dataCol = logical - 1;
+            if (dataCol != order.size()) nonDefault = true;
+            order.append(dataCol);
+        }
+    }
+    return nonDefault ? order : QVector<int>{};
+}
+
+void TableGridView::setDataColumnOrder(const QVector<int>& dataOrder)
+{
+    userColumnOrder_.clear();
+    QSet<int> seen;
+    for (int dc : dataOrder) {
+        if (dc >= 0 && dc < tablecompare::kMaxGridColumns && !seen.contains(dc)) {
+            seen.insert(dc);
+            userColumnOrder_.append(dc);
+        }
+    }
+    applyStoredColumnLayout();
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
+}
+
+bool TableGridView::moveDataColumn(int fromVisualDataIdx, int toVisualDataIdx)
+{
+    const int n = dataset_->dataColumnCount;
+    if (n <= 1 || fromVisualDataIdx < 0 || fromVisualDataIdx >= n
+        || toVisualDataIdx < 0 || toVisualDataIdx >= n
+        || fromVisualDataIdx == toVisualDataIdx) {
+        return false;
+    }
+    leftView_->horizontalHeader()->moveSection(fromVisualDataIdx + 1, toVisualDataIdx + 1);
+    return true;
+}
+
+void TableGridView::applyStoredColumnLayout()
+{
+    const int colCount = leftModel_ ? leftModel_->columnCount() : 0;
+    if (colCount <= 1) return;
+    syncingMove_ = true;
+    for (int c = 0; c < dataset_->dataColumnCount; ++c) {
+        const bool hide = persistedHiddenDataCols_.contains(c);
+        leftView_->setColumnHidden(c + 1, hide);
+        rightView_->setColumnHidden(c + 1, hide);
+    }
+    QVector<int> desiredModelOrder;
+    desiredModelOrder.reserve(colCount);
+    desiredModelOrder.append(0);
+    QSet<int> placed;
+    placed.insert(0);
+    for (int dc : std::as_const(userColumnOrder_)) {
+        const int mc = dc + 1;
+        if (mc >= 1 && mc < colCount && !placed.contains(mc)) {
+            desiredModelOrder.append(mc);
+            placed.insert(mc);
+        }
+    }
+    for (int mc = 1; mc < colCount; ++mc) {
+        if (!placed.contains(mc)) desiredModelOrder.append(mc);
+    }
+    for (QHeaderView* hdr : {leftView_->horizontalHeader(), rightView_->horizontalHeader()}) {
+        for (int targetVis = 0; targetVis < desiredModelOrder.size(); ++targetVis) {
+            const int curVis = hdr->visualIndex(desiredModelOrder.at(targetVis));
+            if (curVis >= 0 && curVis != targetVis) {
+                hdr->moveSection(curVis, targetVis);
+            }
+        }
+    }
+    syncingMove_ = false;
+}
+
+void TableGridView::handleHeaderSectionMoved(bool fromRight, int logicalIndex, int oldVisualIndex, int newVisualIndex)
+{
+    Q_UNUSED(oldVisualIndex);
+    if (syncingMove_) return;
+    QHeaderView* src = fromRight ? rightView_->horizontalHeader() : leftView_->horizontalHeader();
+    QHeaderView* dst = fromRight ? leftView_->horizontalHeader() : rightView_->horizontalHeader();
+    const int colCount = leftModel_ ? leftModel_->columnCount() : 0;
+    if (!src || !dst || colCount <= 1) return;
+
+    syncingMove_ = true;
+    // Pin row-number column (logical 0) at visual index 0.
+    if (logicalIndex == 0 && newVisualIndex != 0) {
+        src->moveSection(newVisualIndex, 0);
+    } else if (newVisualIndex == 0) {
+        src->moveSection(0, 1);
+    }
+    if (const int rowNumVis = src->visualIndex(0); rowNumVis > 0) {
+        src->moveSection(rowNumVis, 0);
+    }
+
+    QVector<int> nextDataOrder;
+    nextDataOrder.reserve(qMax(0, colCount - 1));
+    for (int vis = 0; vis < colCount; ++vis) {
+        const int logical = src->logicalIndex(vis);
+        const int dstVis = dst->visualIndex(logical);
+        if (dstVis >= 0 && dstVis != vis) {
+            dst->moveSection(dstVis, vis);
+        }
+        if (logical >= 1) {
+            nextDataOrder.append(logical - 1);
+        }
+    }
+    bool isNatural = true;
+    for (int i = 0; i < nextDataOrder.size(); ++i) {
+        if (nextDataOrder.at(i) != i) {
+            isNatural = false;
+            break;
+        }
+    }
+    userColumnOrder_ = isNatural ? QVector<int>{} : nextDataOrder;
+    syncingMove_ = false;
+
+    if (freezeKeyColumns_) {
+        refreshFrozenColumns();
+    }
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
 }
 
 void TableGridView::resetColumnLayout()
 {
+    persistedHiddenDataCols_.clear();
+    userColumnOrder_.clear();
     for (int c = 0; c < dataset_->dataColumnCount; ++c) {
-        setColumnHidden(c, false);
+        leftView_->setColumnHidden(c + 1, false);
+        rightView_->setColumnHidden(c + 1, false);
     }
+    applyStoredColumnLayout();
     applyDefaultColumnWidths();
+    refreshFrozenColumns();
+    updateOffscreenDiffColumns();
+    emit columnLayoutChanged();
 }
 

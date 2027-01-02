@@ -7,12 +7,13 @@
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "diffoverviewwidget.h"
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
 #include "sessionrulesdialog.h"
+#include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
@@ -52,6 +53,78 @@
 
 #include <algorithm>
 
+
+bool TextMergePage::saveUnsavedChanges() { return saveResult(); }
+QString TextMergePage::workflowId() const { return workflowid::id(workflowid::kTextMerge); }
+bool TextMergePage::isBusy() const { return busy(); }
+void TextMergePage::requestCancel() { cancelMerge(); }
+QJsonObject TextMergePage::workflowSessionState() const { return sessionState(); }
+bool TextMergePage::restoreWorkflowSessionState(const QJsonObject& state, QString* error)
+{
+    return restoreState(state, error);
+}
+void TextMergePage::onRestoredFromPersistence(bool isWorkspace)
+{
+    Q_UNUSED(isWorkspace);
+    scheduleAutoMerge();
+}
+bool TextMergePage::supportsMenuRecompare() const { return false; }
+int TextMergePage::maxDropCount() const { return 3; }
+bool TextMergePage::handleDropPaths(const QStringList& paths,
+                                    QWidget* target,
+                                    const QPointF& position,
+                                    std::optional<bool> forcedSide)
+{
+    if (forcedSide.has_value()) return false;
+    const auto globalPos = (target && position.x() >= 0 && position.y() >= 0)
+        ? std::optional<QPoint>(target->mapToGlobal(position.toPoint()))
+        : std::nullopt;
+    dropFiles(paths, globalPos ? dropSlot(*globalPos) : std::nullopt);
+    return true;
+}
+bool TextMergePage::supportsPrint() const { return true; }
+void TextMergePage::printWorkflowPreview() { printPreview(); }
+void TextMergePage::promptWorkflowExportPdf() { promptExportPdf(); }
+void TextMergePage::bindHostSignals(QObject* receiver,
+                                    const std::function<void()>& onInputsChanged,
+                                    const std::function<void()>& onBusyChanged,
+                                    const std::function<void()>& onDirtyChanged)
+{
+    if (!receiver) return;
+    if (onInputsChanged) connect(this, &TextMergePage::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
+    if (onBusyChanged) connect(this, &TextMergePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+    if (onDirtyChanged) connect(this, &TextMergePage::dirtyChanged, receiver, [onDirtyChanged](bool) { onDirtyChanged(); });
+}
+void TextMergePage::bindDocumentSavedSignal(QObject* receiver,
+                                            const std::function<void()>& onSaved)
+{
+    if (!receiver || !onSaved) return;
+    connect(this, &TextMergePage::mergedFileSaved, receiver, [onSaved](const QString&) { onSaved(); });
+}
+bool TextMergePage::startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath)
+{
+    startTwoWayMerge(leftPath, rightPath);
+    return true;
+}
+bool TextMergePage::startWorkflowThreeWayMerge(
+    const QString& basePath,
+    const QString& leftPath,
+    const QString& rightPath,
+    const QString& outputPath,
+    QObject* receiver,
+    const std::function<void(const QString&)>& onMergedSaved)
+{
+    if (!basePath.isEmpty()) setInputPath(0, basePath);
+    if (!leftPath.isEmpty()) setInputPath(1, leftPath);
+    if (!rightPath.isEmpty()) setInputPath(2, rightPath);
+    if (!outputPath.isEmpty()) setOutputPath(outputPath);
+    if (receiver && onMergedSaved) {
+        connect(this, &TextMergePage::mergedFileSaved, receiver,
+                [onMergedSaved](const QString& savedPath) { onMergedSaved(savedPath); });
+    }
+    if (!leftPath.isEmpty() && !rightPath.isEmpty()) startMerge();
+    return true;
+}
 
 bool TextMergePage::busy() const
 {
@@ -162,10 +235,26 @@ void TextMergePage::dropFiles(const QStringList& paths, std::optional<int> slot)
         setDropStatus(i18n::tr("请拖入一个至三个本地文本文件。"));
         return;
     }
-    if (paths.size() == 3) { setInputPath(1, paths.at(0)); setInputPath(0, paths.at(1)); setInputPath(2, paths.at(2)); }
-    else if (paths.size() == 2) { setInputPath(1, paths.at(0)); setInputPath(2, paths.at(1)); }
-    else {
+    const auto canReplaceSourceSlot = [this](int inputSlot) -> bool {
+        if (inputSlot == 1 && isSlotReadOnly(0)) {
+            setDropStatus(i18n::tr("左侧源路径已设为只读锁定，无法通过拖放替换。请先解除锁定。"));
+            return false;
+        }
+        if (inputSlot == 2 && isSlotReadOnly(1)) {
+            setDropStatus(i18n::tr("右侧源路径已设为只读锁定，无法通过拖放替换。请先解除锁定。"));
+            return false;
+        }
+        return true;
+    };
+    if (paths.size() == 3) {
+        if (!canReplaceSourceSlot(1) || !canReplaceSourceSlot(2)) return;
+        setInputPath(1, paths.at(0)); setInputPath(0, paths.at(1)); setInputPath(2, paths.at(2));
+    } else if (paths.size() == 2) {
+        if (!canReplaceSourceSlot(1) || !canReplaceSourceSlot(2)) return;
+        setInputPath(1, paths.at(0)); setInputPath(2, paths.at(1));
+    } else {
         const int targetSlot = slot.value_or(inputPath(1).isEmpty() ? 1 : (inputPath(0).isEmpty() ? 0 : 2));
+        if (!canReplaceSourceSlot(targetSlot)) return;
         setInputPath(targetSlot, paths.first());
     }
     if (!inputPath(1).isEmpty() && !inputPath(2).isEmpty() && !hasUnsavedChanges()) startMerge();
@@ -306,6 +395,10 @@ void TextMergePage::setOutputPath(const QString& path)
 
 bool TextMergePage::saveResult()
 {
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return false;
+    }
     if (outputEditSyncTimer_ && outputEditSyncTimer_->isActive()) {
         outputEditSyncTimer_->stop();
         syncUiAfterOutputEdit();
@@ -340,7 +433,9 @@ bool TextMergePage::saveResult()
     outputEdit_->document()->setModified(false);
     boundOutputUnsaved_ = false;
     notifyDirty();
-    statusLabel_->setText(i18n::tr("已保存合并结果：") + path);
+    const QString msg = i18n::tr("已保存合并结果：") + path;
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
     emit mergedFileSaved(path);
     return true;
 }

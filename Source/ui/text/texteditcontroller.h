@@ -105,6 +105,7 @@ public:
     bool setTextBookmarks(const QVector<QPair<int, quint64>>& bookmarks);
     quint64 currentBookmarkLine(bool previewLoaded) const;
     bool toggleBookmark(int number, bool previewLoaded, QString* statusOut);
+    bool toggleQuickBookmark(bool previewLoaded, QString* statusOut, quint64 explicitLine = 0);
     int stepBookmarkNumber(int delta, bool previewLoaded) const;
     bool clearBookmarks();
     void markBookmarks() const;
@@ -115,6 +116,8 @@ public:
     bool canUndoManualAlignment() const { return !manualAlignmentUndo_.isEmpty(); }
     bool canRedoManualAlignment() const { return !manualAlignmentRedo_.isEmpty(); }
     bool manualAlignmentPending() const { return manualAlignmentPending_; }
+    QPair<quint64, quint64> pendingManualAlignmentRange() const { return pendingManualAlignmentRange_; }
+    bool pendingManualAlignmentIsLeft() const { return pendingAlignLeft_; }
     void cancelPendingManualAlignment() { manualAlignmentPending_ = false; }
     void setManualAlignments(const QVector<TextManualAlignment>& alignments);
     bool beginManualAlignment(bool previewLoaded, QString* statusOut);

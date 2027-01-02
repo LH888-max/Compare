@@ -170,44 +170,114 @@ set(BFC_UI_FEATURE_MODULES
     bfc_ui_folder
     bfc_ui_table
     bfc_ui_image
-    bfc_ui_viewers
+    bfc_ui_archive
+    bfc_ui_executable
+    bfc_ui_media
+    bfc_ui_registry
 )
 set(BFC_UI_AND_QML_DEPS
     Qt6::Widgets Qt6::PrintSupport Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickWidgets Qt6::Svg
     bfc_ui_kit ${BFC_UI_FEATURE_MODULES} bfc_shell bfc_qhexedit2
 )
+set(BFC_HEAVY_TABLE_DEPS bfc_table_adapters bfc_qxlsx bfc_libxls bfc_sqlite bfc_lexbor)
 
-# 1. A5 vertical link guard: headless core chain (bfc_domain -> bfc_io -> bfc_algo_{core,media,platform} -> bfc_execution -> bfc_infrastructure -> bfc_application)
+# 1. A5 vertical & heavy-algorithm-domain link guard:
+#    bfc_domain -> bfc_io -> {bfc_algo_archive, bfc_algo_table, bfc_algo_media}
+#    -> bfc_algo_core / bfc_algo_platform -> bfc_execution -> bfc_infrastructure -> bfc_application
+#    plus isolated bfc_table_adapters (heavy QXlsx/libxls/SQLite/Lexbor format adapters)
 bfc_assert_no_forbidden_deps(bfc_domain FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_taglib bfc_io bfc_algo_core bfc_algo_media bfc_algo_platform bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib archive_static
+    bfc_io bfc_algo_archive bfc_algo_table bfc_algo_core bfc_algo_media bfc_algo_platform bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_io FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_taglib bfc_algo_core bfc_algo_media bfc_algo_platform bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib archive_static
+    bfc_algo_archive bfc_algo_table bfc_algo_core bfc_algo_media bfc_algo_platform bfc_algorithms bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_algo_archive FORBIDDEN
+    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib
+    bfc_algo_table bfc_algo_core bfc_algo_media bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_algo_table FORBIDDEN
+    Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib archive_static
+    bfc_algo_archive bfc_algo_core bfc_algo_media bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
+bfc_assert_no_forbidden_deps(bfc_table_adapters FORBIDDEN
+    ${BFC_UI_AND_QML_DEPS}
+    bfc_taglib archive_static
+    bfc_algo_archive bfc_algo_core bfc_algo_media bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_algo_core FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_taglib bfc_algo_media bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib
+    bfc_algo_table bfc_algo_media bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_algo_media FORBIDDEN
     ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_algo_core bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} archive_static
+    bfc_algo_archive bfc_algo_table bfc_algo_core bfc_algo_platform bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_algo_platform FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_taglib bfc_algo_media bfc_execution bfc_infrastructure bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib archive_static
+    bfc_algo_archive bfc_algo_core bfc_algo_media bfc_execution bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_execution FORBIDDEN
     Qt6::Gui Qt6::GuiPrivate ${BFC_UI_AND_QML_DEPS}
-    bfc_qxlsx bfc_taglib bfc_algo_media bfc_algo_platform bfc_infrastructure bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} bfc_taglib
+    bfc_algo_table bfc_algo_media bfc_algo_platform bfc_infrastructure bfc_application)
 bfc_assert_no_forbidden_deps(bfc_infrastructure FORBIDDEN
     ${BFC_UI_AND_QML_DEPS}
-    bfc_application)
+    ${BFC_HEAVY_TABLE_DEPS} bfc_application)
 bfc_assert_no_forbidden_deps(bfc_application FORBIDDEN
     ${BFC_UI_AND_QML_DEPS})
 
-# 2. A6 horizontal link guard: kit and feature UI modules must remain mutually isolated
-bfc_assert_no_forbidden_deps(bfc_ui_kit FORBIDDEN ${BFC_UI_FEATURE_MODULES} bfc_shell)
+# 2. A6 horizontal link guard: kit and all 9 feature UI modules must remain mutually isolated
+#    and must never depend on bfc_application (CLI/script layer); non-table UI modules never pull heavy table adapters.
+bfc_assert_no_forbidden_deps(bfc_ui_kit FORBIDDEN
+    ${BFC_UI_FEATURE_MODULES} bfc_shell bfc_application ${BFC_HEAVY_TABLE_DEPS})
 foreach(ui_mod IN LISTS BFC_UI_FEATURE_MODULES)
     set(other_ui_mods ${BFC_UI_FEATURE_MODULES})
     list(REMOVE_ITEM other_ui_mods "${ui_mod}")
-    bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell)
+    if(ui_mod STREQUAL "bfc_ui_table")
+        bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell bfc_application)
+    else()
+        bfc_assert_no_forbidden_deps(${ui_mod} FORBIDDEN ${other_ui_mods} bfc_shell bfc_application ${BFC_HEAVY_TABLE_DEPS})
+    endif()
+endforeach()
+
+# 2b. A6 viewer micro-library header-visibility isolation (prevents cross-includes inside shared ui/viewers/ directory)
+set(BFC_VIEWER_MICRO_LIBS bfc_ui_archive bfc_ui_executable bfc_ui_media bfc_ui_registry)
+foreach(vlib IN LISTS BFC_VIEWER_MICRO_LIBS)
+    get_target_property(v_srcs "${vlib}" SOURCES)
+    get_target_property(v_dir "${vlib}" SOURCE_DIR)
+    set(BFC_VIEWER_HEADERS_${vlib})
+    set(BFC_VIEWER_FILES_${vlib})
+    foreach(src_path IN LISTS v_srcs)
+        if(IS_ABSOLUTE "${src_path}")
+            set(abs_path "${src_path}")
+        else()
+            set(abs_path "${v_dir}/${src_path}")
+        endif()
+        list(APPEND BFC_VIEWER_FILES_${vlib} "${abs_path}")
+        if(src_path MATCHES "\\.h$")
+            get_filename_component(hname "${src_path}" NAME)
+            list(APPEND BFC_VIEWER_HEADERS_${vlib} "${hname}")
+        endif()
+    endforeach()
+endforeach()
+foreach(vlib IN LISTS BFC_VIEWER_MICRO_LIBS)
+    set(other_v_headers)
+    foreach(other_vlib IN LISTS BFC_VIEWER_MICRO_LIBS)
+        if(NOT other_vlib STREQUAL vlib)
+            list(APPEND other_v_headers ${BFC_VIEWER_HEADERS_${other_vlib}})
+        endif()
+    endforeach()
+    foreach(src_file IN LISTS BFC_VIEWER_FILES_${vlib})
+        file(READ "${src_file}" src_content)
+        foreach(bad_hdr IN LISTS other_v_headers)
+            if(src_content MATCHES "#include[ \t]*\"${bad_hdr}\"")
+                message(FATAL_ERROR
+"A6 viewer micro-library header-visibility violation: '${src_file}' (in ${vlib}) includes header '\"${bad_hdr}\"' from another viewer micro-library.
+  Next action: remove '\"${bad_hdr}\"' from '${src_file}' and keep archive/executable/media/registry strictly isolated.")
+            endif()
+        endforeach()
+    endforeach()
 endforeach()
 
 # 3. Tightened RECURSIVE A5 source-level whitelist guard (only src/third_party/ excluded)
@@ -270,22 +340,26 @@ endif()
 set(BFC_CORE_LAYER_ORDER
     bfc_domain
     bfc_io
+    bfc_algo_archive
+    bfc_algo_table
     bfc_algo_media
     bfc_algo_core
     bfc_algo_platform
     bfc_execution
     bfc_infrastructure
+    bfc_table_adapters
     bfc_application
 )
 foreach(layer IN LISTS BFC_CORE_LAYER_ORDER)
     get_target_property(layer_srcs "${layer}" SOURCES)
+    get_target_property(layer_dir "${layer}" SOURCE_DIR)
     set(BFC_HEADERS_${layer})
     set(BFC_FILES_${layer})
     foreach(src_path IN LISTS layer_srcs)
         if(IS_ABSOLUTE "${src_path}")
             set(abs_path "${src_path}")
         else()
-            set(abs_path "${CMAKE_CURRENT_SOURCE_DIR}/${src_path}")
+            set(abs_path "${layer_dir}/${src_path}")
         endif()
         list(APPEND BFC_FILES_${layer} "${abs_path}")
         if(src_path MATCHES "\\.h$")
@@ -319,19 +393,36 @@ foreach(i RANGE 0 ${BFC_CORE_LAYER_LAST})
     endif()
 endforeach()
 
-# Also enforce sibling isolation: bfc_algo_core, bfc_algo_platform, and bfc_execution must never #include bfc_algo_media headers
-foreach(headless_algo_layer IN ITEMS bfc_algo_core bfc_algo_platform bfc_execution)
-    foreach(src_file IN LISTS BFC_FILES_${headless_algo_layer})
+# Also enforce sibling heavy-domain isolation across algorithm libraries
+function(bfc_assert_no_included_headers consumer_layer forbidden_layer reason)
+    foreach(src_file IN LISTS BFC_FILES_${consumer_layer})
         file(READ "${src_file}" src_content)
-        foreach(media_hdr IN LISTS BFC_HEADERS_bfc_algo_media)
-            if(src_content MATCHES "#include[ \t]*\"${media_hdr}\"")
+        foreach(bad_hdr IN LISTS BFC_HEADERS_${forbidden_layer})
+            if(src_content MATCHES "#include[ \t]*\"${bad_hdr}\"")
                 message(FATAL_ERROR
-"Core algorithm decoupling violation: '${src_file}' (in ${headless_algo_layer}) includes media/GUI algorithm header '\"${media_hdr}\"'.
-  Next action: keep Qt6::Gui/TagLib media headers strictly isolated to bfc_algo_media and bfc_infrastructure.")
+"Core algorithm decoupling violation: '${src_file}' (in ${consumer_layer}) includes ${reason} header '\"${bad_hdr}\"' (from ${forbidden_layer}).
+  Next action: keep ${forbidden_layer} headers strictly isolated from ${consumer_layer}.")
             endif()
         endforeach()
     endforeach()
-endforeach()
+endfunction()
+
+bfc_assert_no_included_headers(bfc_algo_table bfc_algo_archive "archive domain")
+bfc_assert_no_included_headers(bfc_algo_media bfc_algo_archive "archive domain")
+bfc_assert_no_included_headers(bfc_algo_media bfc_algo_table "table domain")
+bfc_assert_no_included_headers(bfc_algo_core bfc_algo_table "table domain")
+bfc_assert_no_included_headers(bfc_algo_core bfc_algo_media "media/GUI domain")
+bfc_assert_no_included_headers(bfc_algo_platform bfc_algo_archive "archive domain")
+bfc_assert_no_included_headers(bfc_algo_platform bfc_algo_core "core domain")
+bfc_assert_no_included_headers(bfc_algo_platform bfc_algo_media "media/GUI domain")
+bfc_assert_no_included_headers(bfc_execution bfc_algo_table "table domain")
+bfc_assert_no_included_headers(bfc_execution bfc_algo_media "media/GUI domain")
+bfc_assert_no_included_headers(bfc_table_adapters bfc_algo_archive "archive domain")
+bfc_assert_no_included_headers(bfc_table_adapters bfc_algo_core "core domain")
+bfc_assert_no_included_headers(bfc_table_adapters bfc_algo_media "media/GUI domain")
+bfc_assert_no_included_headers(bfc_table_adapters bfc_algo_platform "platform domain")
+bfc_assert_no_included_headers(bfc_table_adapters bfc_execution "execution layer")
+bfc_assert_no_included_headers(bfc_table_adapters bfc_infrastructure "infrastructure layer")
 
 # 5. Legacy ratchet guards + mandatory self-tests (AGENTS.md §5.2)
 file(GLOB_RECURSE BFC_SHELL_SOURCE_FILES CONFIGURE_DEPENDS
@@ -523,11 +614,18 @@ bfc_assert_guard_ratchet(
     HINT "Never invoke host tar.exe or winsqlite3.dll (including tests); use embedded static libarchive and static SQLite (AGENTS.md §3.3)."
 )
 
+file(GLOB_RECURSE BFC_PROD_CMAKE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/CMakeLists.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*/CMakeLists.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/*/CMakeLists.txt")
+list(FILTER BFC_PROD_CMAKE_FILES EXCLUDE REGEX "/src/third_party/")
+
 set(BFC_REGEX_OPS_FAKE_SPLIT "_ops\\.(cpp|h)")
 bfc_assert_guard_selftest("V771_NO_OPS_FAKE_SPLIT" "${BFC_REGEX_OPS_FAKE_SPLIT}" "${BFC_GUARD_SELFTEST_DIR}/v771_ops_fake_split.txt")
 bfc_assert_guard_ratchet(
     NAME "V771_NO_OPS_FAKE_SPLIT"
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt" ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
+    FILES ${BFC_PROD_CMAKE_FILES} ${BFC_HEADLESS_CORE_FILES} ${BFC_ALL_UI_SOURCE_FILES} ${BFC_COMPARE_APP_CPP_FILES} ${BFC_SHELL_EXT_SOURCE_FILES}
     REGEX "${BFC_REGEX_OPS_FAKE_SPLIT}"
     QUOTA 0
     HINT "Extract cohesive sub-modules/controllers with domain-meaningful names instead of *_ops.cpp fake splits (AGENTS.md §2.5)."
@@ -842,22 +940,36 @@ foreach(entry IN LISTS BFC_CLASS_AGGREGATE_RATCHETS)
     message(STATUS "Guard ceiling OK: Class_Aggregate_${cls_name} = ${cls_total}/${cls_ceiling} (target<=${BFC_CLASS_AGGREGATE_MAX_LINES}, delete_in=${cls_batch})")
 endforeach()
 
-# 7d. Ensure every production header is registered in CMakeLists.txt
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt" BFC_CMAKE_TEXT)
+# 7d. Ensure every production header is registered in its module or root CMakeLists.txt
 set(BFC_UNREGISTERED_HEADERS)
+foreach(cmf IN LISTS BFC_PROD_CMAKE_FILES)
+    file(READ "${cmf}" BFC_CMAKE_TEXT_${cmf})
+endforeach()
 foreach(hdr_file IN LISTS BFC_ALL_PROD_HEADERS)
     file(RELATIVE_PATH rel_hdr "${CMAKE_CURRENT_SOURCE_DIR}" "${hdr_file}")
-    string(FIND "${BFC_CMAKE_TEXT}" "${rel_hdr}" reg_pos)
-    if(reg_pos EQUAL -1)
+    set(_hdr_registered FALSE)
+    foreach(cmf IN LISTS BFC_PROD_CMAKE_FILES)
+        get_filename_component(cmf_dir "${cmf}" DIRECTORY)
+        file(RELATIVE_PATH rel_from_cmf "${cmf_dir}" "${hdr_file}")
+        if(NOT rel_from_cmf MATCHES "^\\.\\.")
+            string(FIND "${BFC_CMAKE_TEXT_${cmf}}" "${rel_from_cmf}" reg_pos)
+            if(NOT reg_pos EQUAL -1)
+                set(_hdr_registered TRUE)
+                break()
+            endif()
+        endif()
+    endforeach()
+    if(NOT _hdr_registered)
         list(APPEND BFC_UNREGISTERED_HEADERS "${rel_hdr}")
     endif()
 endforeach()
 if(BFC_UNREGISTERED_HEADERS)
     message(FATAL_ERROR
-"Unregistered production header(s) missing from Source/CMakeLists.txt: ${BFC_UNREGISTERED_HEADERS}
-  Next action: explicitly list these headers in their target SOURCES in Source/CMakeLists.txt (AGENTS.md §1.2.5).")
+"Unregistered production header(s) missing from Source/**/CMakeLists.txt: ${BFC_UNREGISTERED_HEADERS}
+  Next action: explicitly list these headers in their target SOURCES in the owning module CMakeLists.txt (AGENTS.md §1.2.5).")
 endif()
-message(STATUS "Guard ceiling OK: Prod_Headers_Registered = ${BFC_HEADER_CEILING_CHECKED}/${BFC_HEADER_CEILING_CHECKED}")
+list(LENGTH BFC_PROD_CMAKE_FILES BFC_PROD_CMAKE_COUNT)
+message(STATUS "Guard ceiling OK: Prod_Headers_Registered = ${BFC_HEADER_CEILING_CHECKED}/${BFC_HEADER_CEILING_CHECKED} (across ${BFC_PROD_CMAKE_COUNT} CMakeLists.txt)")
 
 # 8. Test strength floor & zero-QSKIP ratchet (AGENTS.md §5.3)
 set(BFC_REGEX_TEST_QSKIP "QSKIP")

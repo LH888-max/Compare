@@ -6,6 +6,7 @@
 #include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "textcodec.h"
+#include "textdetailbar.h"
 #include "textlexer.h"
 #include "textpreviewedit.h"
 #include "textimportancerulespanel.h"
@@ -142,6 +143,36 @@ void configureOptionControls(const OptionControls& o)
     o.neverAlign->setObjectName(QStringLiteral("textNeverAlignDiffs"));
 }
 
+void applyOptionsToControls(const OptionControls& o,
+                            QToolButton* minorBtn,
+                            const textcompare::TextCompareOptions& opt)
+{
+    o.ignoreWhitespace->setChecked(opt.ignoreWhitespace);
+    o.ignoreLeadWs->setChecked(opt.ignoreLeadWs);
+    o.ignoreInnerWs->setChecked(opt.ignoreInnerWs);
+    o.ignoreTrailWs->setChecked(opt.ignoreTrailWs);
+    o.ignoreCase->setChecked(opt.ignoreCase);
+    o.compareEol->setChecked(opt.compareEol);
+    o.ignoreComments->setChecked(opt.ignoreComments);
+    if (o.ignoreStrings) o.ignoreStrings->setChecked(opt.ignoreStrings);
+    if (o.ignoreNumbers) o.ignoreNumbers->setChecked(opt.ignoreNumbers);
+    if (o.ignoreIdentifiers) o.ignoreIdentifiers->setChecked(opt.ignoreIdentifiers);
+    if (o.ignorePreprocessor) o.ignorePreprocessor->setChecked(opt.ignorePreprocessor);
+    o.orphansImportant->setChecked(opt.orphansImportant);
+    if (minorBtn) minorBtn->setChecked(opt.hideMinor);
+    o.ignoreRegex->setText(opt.ignorePatterns.join(QStringLiteral("; ")));
+    o.replacementRules->setText(opt.replacementRules.join(QStringLiteral("; ")));
+    o.detectMoved->setChecked(opt.detectMovedBlocks);
+    if (const int idx = o.structuredFormat->findData(static_cast<int>(opt.structuredFormat)); idx >= 0) {
+        o.structuredFormat->setCurrentIndex(idx);
+    }
+    if (const int idx = o.alignMode->findData(static_cast<int>(opt.alignMode)); idx >= 0) {
+        o.alignMode->setCurrentIndex(idx);
+    }
+    o.closeness->setChecked(opt.useCloseness);
+    o.neverAlign->setChecked(opt.neverAlignDiffs);
+}
+
 void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
 {
     b.advanced->setObjectName(QStringLiteral("textAdvancedToggle"));
@@ -164,6 +195,10 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.start->setObjectName(QStringLiteral("textStartButton"));
     b.cancel->setObjectName(QStringLiteral("textCancelButton"));
     b.cancel->setProperty("dangerAction", true);
+    b.cancel->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    b.cancel->setIconSize(QSize(14, 14));
+    b.cancel->setMinimumWidth(52);
+    b.cancel->setEnabled(false);
     b.exportBtn->setObjectName(QStringLiteral("textExportButton"));
     b.edit->setObjectName(QStringLiteral("textEditButton"));
     b.prevDiff->setObjectName(QStringLiteral("textPreviousDifference"));
@@ -279,7 +314,8 @@ void configureTextEditors(TextPreviewEdit* left, TextPreviewEdit* right, const Q
 QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
                       QPushButton* leftBtn, QPushButton* rightBtn,
                       QToolButton* leftSave, QToolButton* rightSave,
-                      QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode)
+                      QLabel** leftBadgeOut, QLabel** rightBadgeOut, bool embeddedMode,
+                      QToolButton* leftLock, QToolButton* rightLock)
 {
     auto* paths = new QGridLayout;
     auto* leftLabel = new QLabel(i18n::tr("A"), owner);
@@ -307,17 +343,30 @@ QWidget* buildPathBar(QWidget* owner, QComboBox* leftEdit, QComboBox* rightEdit,
     }
     leftSave->setAccessibleName(i18n::tr("保存左侧文本"));
     rightSave->setAccessibleName(i18n::tr("保存右侧文本"));
-    paths->addWidget(leftLabel, 0, 0); paths->addWidget(leftEdit, 0, 1); paths->addWidget(leftBtn, 0, 2); paths->addWidget(leftSave, 0, 3);
-    paths->addWidget(rightLabel, 0, 4); paths->addWidget(rightEdit, 0, 5); paths->addWidget(rightBtn, 0, 6); paths->addWidget(rightSave, 0, 7);
+    int col = 0;
+    paths->addWidget(leftLabel, 0, col++);
+    const int leftEditCol = col;
+    paths->addWidget(leftEdit, 0, col++);
+    if (leftLock) paths->addWidget(leftLock, 0, col++);
+    paths->addWidget(leftBtn, 0, col++);
+    paths->addWidget(leftSave, 0, col++);
+    paths->addWidget(rightLabel, 0, col++);
+    const int rightEditCol = col;
+    paths->addWidget(rightEdit, 0, col++);
+    if (rightLock) paths->addWidget(rightLock, 0, col++);
+    paths->addWidget(rightBtn, 0, col++);
+    paths->addWidget(rightSave, 0, col++);
     QWidget::setTabOrder(leftEdit, leftBtn);
     QWidget::setTabOrder(leftBtn, rightEdit);
     QWidget::setTabOrder(rightEdit, rightBtn);
     paths->setContentsMargins(0, 0, 0, 0);
     paths->setHorizontalSpacing(4);
-    paths->setColumnStretch(1, 1);
-    paths->setColumnStretch(5, 1);
+    paths->setColumnStretch(leftEditCol, 1);
+    paths->setColumnStretch(rightEditCol, 1);
     auto* pathContent = new QWidget(owner);
     pathContent->setObjectName(QStringLiteral("textPathContent"));
+    pathContent->setProperty("bfcLeftEditCol", leftEditCol);
+    pathContent->setProperty("bfcRightEditCol", rightEditCol);
     pathContent->setLayout(paths);
     if (leftBadgeOut) *leftBadgeOut = leftLabel;
     if (rightBadgeOut) *rightBadgeOut = rightLabel;
@@ -438,7 +487,6 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
     grp->setObjectName(frameName);
     grp->setFrameShape(QFrame::NoFrame);
     grp->setMinimumWidth(120);
-    grp->setProperty("textDropRight", rightSide);
     auto* paneTitle = new QLabel(rightSide ? i18n::tr("右侧内容 B") : i18n::tr("左侧内容 A"), grp);
     paneTitle->setObjectName(rightSide ? QStringLiteral("textRightPaneTitle") : QStringLiteral("textLeftPaneTitle"));
     paneTitle->hide();
@@ -460,17 +508,18 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
 }
 
 QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
-                        QLabel* leftDetail, QLabel* rightDetail, TextVisualWidgets* vw)
+                        TextVisualWidgets* vw)
 {
     auto* area = new QFrame(owner);
     area->setObjectName(QStringLiteral("textDetailArea"));
     area->setFrameShape(QFrame::NoFrame);
-    area->setFixedHeight(108);
+    area->setFixedHeight(96);
     auto* dLay = new QVBoxLayout(area);
     dLay->setContentsMargins(0, 2, 0, 2);
-    dLay->setSpacing(1);
+    dLay->setSpacing(2);
     auto* dhLay = new QHBoxLayout;
-    dhLay->setSpacing(8);
+    dhLay->setContentsMargins(6, 0, 6, 0);
+    dhLay->setSpacing(6);
     dhLay->addWidget(diffPos);
     dhLay->addWidget(diffDetail, 1);
     const auto mkDtb = [area](const QString& name, const QString& label, apptheme::IconId iconId = apptheme::IconId::File, bool withIcon = false) {
@@ -498,27 +547,18 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
                        static_cast<QWidget*>(vw->editDetailRightButton)}) {
         dhLay->addWidget(w);
     }
-    const QFont fixedFont = apptheme::monoFont();
-    for (QLabel* l : {leftDetail, rightDetail}) {
-        l->setFont(fixedFont);
-        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        l->setMinimumHeight(22);
-        l->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
-        l->setProperty("textLineDetail", true);
+
+    vw->detailBar = new TextDetailBar(area);
+    if (vw->detailBar->movedBadge()) {
+        dhLay->insertWidget(0, vw->detailBar->movedBadge());
     }
+    auto* modeSeg = new SegmentedGroup(area);
+    modeSeg->setObjectName(QStringLiteral("textDetailModeSegment"));
+    modeSeg->setButtons({vw->detailBar->alignModeButton(), vw->detailBar->hexModeButton()});
+    dhLay->addWidget(modeSeg);
+
     dLay->addLayout(dhLay);
-    dLay->addWidget(leftDetail);
-    dLay->addWidget(rightDetail);
-    vw->detailAlignView = new QPlainTextEdit(area);
-    vw->detailAlignView->setObjectName(QStringLiteral("textDetailAlignView"));
-    vw->detailAlignView->setReadOnly(true);
-    vw->detailAlignView->setLineWrapMode(QPlainTextEdit::NoWrap);
-    vw->detailAlignView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    vw->detailAlignView->setFont(apptheme::monoFont(9));
-    vw->detailAlignView->setFixedHeight(56);
-    vw->detailAlignView->setFrameShape(QFrame::NoFrame);
-    dLay->addWidget(vw->detailAlignView);
+    dLay->addWidget(vw->detailBar, 1);
     vw->detailArea = area;
     return area;
 }
@@ -560,11 +600,10 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
                            QLabel* compState, QLabel* editMode, QLabel* encoding,
                            QLabel* loadTime, QLabel* diffPos, QLabel* diffDetail,
                            QLabel* leftMeta, QLabel* rightMeta,
-                           QLabel* leftLineDetail, QLabel* rightLineDetail,
                            const QString& leftPath, const QString& rightPath)
 {
     progressBar->setObjectName(QStringLiteral("textProgress"));
-    progressBar->setRange(0, 1000); progressBar->setValue(0); progressBar->hide();
+    progressBar->setRange(0, 1000); progressBar->setValue(0);
     statusIcon->setObjectName(QStringLiteral("textStatusIcon"));
     statusIcon->setFixedSize(18, 18); statusIcon->setAlignment(Qt::AlignCenter);
     statusIcon->hide();
@@ -582,8 +621,6 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
     rightMeta->setObjectName(QStringLiteral("textRightMetadata"));
     leftMeta->setProperty("role", QStringLiteral("mutedHint"));
     rightMeta->setProperty("role", QStringLiteral("mutedHint"));
-    leftLineDetail->setObjectName(QStringLiteral("textLeftLineDetail"));
-    rightLineDetail->setObjectName(QStringLiteral("textRightLineDetail"));
 }
 
 void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,
@@ -607,6 +644,9 @@ void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,
     alignDetails->setObjectName(QStringLiteral("textAlignmentDetailsAction")); alignDetails->setText(i18n::tr("字符对齐详情")); alignDetails->setCheckable(true);
     clearBookmarks->setObjectName(QStringLiteral("textClearBookmarksAction")); clearBookmarks->setEnabled(false);
     alignWith->setObjectName(QStringLiteral("textAlignWithAction"));
+    alignWith->setShortcut(QKeySequence(Qt::Key_F6));
+    alignWith->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    if (owner) owner->addAction(alignWith);
     isolateLines->setObjectName(QStringLiteral("textIsolateLinesAction"));
     undoAlign->setObjectName(QStringLiteral("textUndoManualAlignmentAction"));
     redoAlign->setObjectName(QStringLiteral("textRedoManualAlignmentAction"));
@@ -622,7 +662,7 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
 {
     auto* controls = new ResponsiveCommandBar(QStringLiteral("textCommandBar"), owner);
     controls->setProperty("sessionSection", QStringLiteral("commandBar"));
-    controls->setProperty("responsiveWideWidth", 900);
+    controls->setProperty("responsiveWideWidth", 1080);
     controls->setProperty("responsiveCompactWidth", 800);
     if (!embeddedMode) {
         controls->addButton(b.home, ResponsiveCommandBar::Secondary);
@@ -640,6 +680,16 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     if (b.minimap) {
         controls->addButton(b.minimap, ResponsiveCommandBar::WideOnly);
     }
+    if (b.bookmarks) {
+        b.bookmarks->setObjectName(QStringLiteral("textBookmarksPopoverButton"));
+        b.bookmarks->setText(i18n::tr("书签"));
+        b.bookmarks->setIcon(apptheme::icon(apptheme::IconId::Bookmark));
+        b.bookmarks->setIconSize(QSize(14, 14));
+        b.bookmarks->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b.bookmarks->setProperty("compactAction", true);
+        b.bookmarks->setToolTip(i18n::tr("查看并快速跳转全部文本书签 (Alt+F2)"));
+        controls->addButton(b.bookmarks, ResponsiveCommandBar::WideOnly);
+    }
     auto* infoBtn = new QToolButton(owner);
     infoBtn->setObjectName(QStringLiteral("textFileInfoToggle"));
     infoBtn->setText(i18n::tr("信息"));
@@ -656,8 +706,9 @@ ResponsiveCommandBar* buildCommandBar(QWidget* owner, const ToolbarButtons& b,
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(b.swap, ResponsiveCommandBar::Secondary);
     controls->addButton(b.start, ResponsiveCommandBar::Essential);
+    controls->addButton(b.cancel, ResponsiveCommandBar::WideOnly, i18n::tr("取消"));
     controls->addStretch(1);
-    for (QPushButton* pb : {b.cancel, b.exportBtn, b.edit, b.diffList}) {
+    for (QPushButton* pb : {b.exportBtn, b.edit, b.diffList}) {
         pb->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         pb->hide();
     }
@@ -706,7 +757,9 @@ void applyRunningWidgetStates(bool running, const OptionControls& o, const Toolb
     b.diffList->setEnabled(!running && comparisonAvailable && hasDiffs);
     for (int i = 0; i < 4; ++i) filterActs[i]->setEnabled(!running && comparisonAvailable);
     overview->setEnabled(!running && comparisonAvailable && (hasDiffs || !previewLoaded));
-    progress->setVisible(running);
+    if (auto* st = dynamic_cast<workflowux::ShellStatus*>(progress->parentWidget())) {
+        st->setProgressIndeterminate(running);
+    }
     if (rulePresetsBtn) rulePresetsBtn->setEnabled(!running);
     if (encodingBtn) encodingBtn->setEnabled(!running);
 }

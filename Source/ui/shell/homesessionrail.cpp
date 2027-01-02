@@ -2,17 +2,27 @@
 #include "i18n.h"
 
 #include "apptheme.h"
+#include "sessionfoldertree.h"
 #include "smoothscroll.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QApplication>
+#include <QContextMenuEvent>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QDragLeaveEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -24,6 +34,9 @@
 #include <memory>
 
 namespace {
+
+inline constexpr const char* kMimeSessionIndex = "application/x-bfc-session-index";
+inline constexpr const char* kMimeSessionFolder = "application/x-bfc-session-folder";
 
 void clearLayout(QLayout* layout)
 {
@@ -56,19 +69,20 @@ public:
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
         setProperty("bfcThemeAware", true);
-        setProperty("selected", selected_);
     }
 
     void setSelected(bool selected)
     {
         if (selected_ == selected) return;
         selected_ = selected;
-        setProperty("selected", selected_);
         update();
     }
 
     std::function<void()> onSelect;
     std::function<void()> onOpen;
+    std::function<void(const QPoint&)> onContextMenu;
+    int dragSessionIndex = -1;
+    bool pinned = false;
 
 protected:
     void paintEvent(QPaintEvent* event) override
@@ -111,8 +125,21 @@ protected:
         painter.setPen(selected_ ? tk.accentText : tk.textPrimary);
         const QFontMetrics titleFm(titleFont);
         const int topH = titleFm.height();
-        const QString elidedTitle = workflowux::elidePathMiddle(title_, titleFm, textArea.width());
-        painter.drawText(QRect(textArea.left(), textArea.top(), textArea.width(), topH),
+        int titleLeft = textArea.left();
+        if (pinned) {
+            constexpr int kStarSz = 12;
+            const int starY = textArea.top() + (topH - kStarSz) / 2;
+            const QPixmap starPm = apptheme::renderIcon(
+                QStringLiteral("star"),
+                QSize(kStarSz, kStarSz),
+                selected_ ? tk.accentText : tk.accent,
+                devicePixelRatioF());
+            painter.drawPixmap(titleLeft, starY, starPm);
+            titleLeft += kStarSz + 4;
+        }
+        const int titleWidth = qMax(0, textArea.right() - titleLeft + 1);
+        const QString elidedTitle = workflowux::elidePathMiddle(title_, titleFm, titleWidth);
+        painter.drawText(QRect(titleLeft, textArea.top(), titleWidth, topH),
                          Qt::AlignLeft | Qt::AlignVCenter, elidedTitle);
 
         QFont subFont = font();
@@ -131,10 +158,37 @@ protected:
     void mousePressEvent(QMouseEvent* event) override
     {
         if (event && event->button() == Qt::LeftButton) {
+            dragStartPos_ = event->pos();
             setFocus(Qt::MouseFocusReason);
             if (onSelect) onSelect();
         }
         QAbstractButton::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (event && (event->buttons() & Qt::LeftButton) && dragSessionIndex >= 0
+            && (event->pos() - dragStartPos_).manhattanLength() >= QApplication::startDragDistance()) {
+            QWidget* dragOwner = window() ? window() : static_cast<QWidget*>(this);
+            auto* drag = new QDrag(dragOwner);
+            auto* mime = new QMimeData();
+            mime->setData(QString::fromLatin1(kMimeSessionIndex), QByteArray::number(dragSessionIndex));
+            drag->setMimeData(mime);
+            drag->exec(Qt::MoveAction);
+            return;
+        }
+        QAbstractButton::mouseMoveEvent(event);
+    }
+
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        if (event && onContextMenu) {
+            if (onSelect) onSelect();
+            onContextMenu(event->globalPos());
+            event->accept();
+            return;
+        }
+        QAbstractButton::contextMenuEvent(event);
     }
 
     void mouseDoubleClickEvent(QMouseEvent* event) override
@@ -168,6 +222,152 @@ private:
     QString title_;
     QString subtitle_;
     bool selected_ = false;
+    QPoint dragStartPos_;
+};
+
+class SessionFolderRowWidget final : public QWidget {
+public:
+    SessionFolderRowWidget(QString folderPath, bool isDefault, QWidget* parent = nullptr)
+        : QWidget(parent),
+          folderPath_(std::move(folderPath)),
+          isDefault_(isDefault)
+    {
+        setAcceptDrops(true);
+        setProperty("bfcThemeAware", true);
+    }
+
+    std::function<void(int, const QString&)> onSessionDropped;
+    std::function<void(const QString&, const QString&)> onFolderDropped;
+    std::function<void(const QPoint&)> onContextMenu;
+
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        QWidget::paintEvent(event);
+        if (!dropActive_) return;
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+        const QRectF r = QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0);
+        painter.setBrush(tk.accentSoft);
+        painter.setPen(QPen(tk.accent, 1.5));
+        painter.drawRoundedRect(r, 6.0, 6.0);
+    }
+
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event && event->button() == Qt::LeftButton) {
+            dragStartPos_ = event->pos();
+        }
+        QWidget::mousePressEvent(event);
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        if (event && (event->buttons() & Qt::LeftButton) && !isDefault_ && !folderPath_.isEmpty()
+            && (event->pos() - dragStartPos_).manhattanLength() >= QApplication::startDragDistance()) {
+            QWidget* dragOwner = window() ? window() : static_cast<QWidget*>(this);
+            auto* drag = new QDrag(dragOwner);
+            auto* mime = new QMimeData();
+            mime->setData(QString::fromLatin1(kMimeSessionFolder), folderPath_.toUtf8());
+            drag->setMimeData(mime);
+            drag->exec(Qt::MoveAction);
+            return;
+        }
+        QWidget::mouseMoveEvent(event);
+    }
+
+    void dragEnterEvent(QDragEnterEvent* event) override
+    {
+        if (canAcceptMime(event ? event->mimeData() : nullptr)) {
+            dropActive_ = true;
+            update();
+            event->acceptProposedAction();
+            return;
+        }
+        event->ignore();
+    }
+
+    void dragMoveEvent(QDragMoveEvent* event) override
+    {
+        if (canAcceptMime(event ? event->mimeData() : nullptr)) {
+            event->acceptProposedAction();
+            return;
+        }
+        event->ignore();
+    }
+
+    void dragLeaveEvent(QDragLeaveEvent* event) override
+    {
+        Q_UNUSED(event);
+        if (dropActive_) {
+            dropActive_ = false;
+            update();
+        }
+    }
+
+    void dropEvent(QDropEvent* event) override
+    {
+        dropActive_ = false;
+        update();
+        const QMimeData* mime = event ? event->mimeData() : nullptr;
+        if (!canAcceptMime(mime)) {
+            if (event) event->ignore();
+            return;
+        }
+        const QString targetPath = isDefault_ ? QString() : folderPath_;
+        if (mime->hasFormat(QString::fromLatin1(kMimeSessionIndex))) {
+            bool ok = false;
+            const int srcIdx = QString::fromUtf8(mime->data(QString::fromLatin1(kMimeSessionIndex))).toInt(&ok);
+            if (ok && srcIdx >= 0 && onSessionDropped) {
+                onSessionDropped(srcIdx, targetPath);
+                event->acceptProposedAction();
+                return;
+            }
+        } else if (mime->hasFormat(QString::fromLatin1(kMimeSessionFolder))) {
+            const QString srcFolder = QString::fromUtf8(mime->data(QString::fromLatin1(kMimeSessionFolder)));
+            if (!srcFolder.isEmpty() && onFolderDropped) {
+                onFolderDropped(srcFolder, targetPath);
+                event->acceptProposedAction();
+                return;
+            }
+        }
+        event->ignore();
+    }
+
+    void contextMenuEvent(QContextMenuEvent* event) override
+    {
+        if (event && onContextMenu) {
+            onContextMenu(event->globalPos());
+            event->accept();
+            return;
+        }
+        QWidget::contextMenuEvent(event);
+    }
+
+private:
+    bool canAcceptMime(const QMimeData* mime) const
+    {
+        if (!mime) return false;
+        if (mime->hasFormat(QString::fromLatin1(kMimeSessionIndex))) {
+            return true;
+        }
+        if (mime->hasFormat(QString::fromLatin1(kMimeSessionFolder))) {
+            const QString srcFolder = QString::fromUtf8(mime->data(QString::fromLatin1(kMimeSessionFolder)));
+            if (srcFolder.isEmpty()) return false;
+            const QString target = isDefault_ ? QString() : folderPath_;
+            if (target.isEmpty()) {
+                return !sessionfoldertree::parentFolderPath(srcFolder).isEmpty();
+            }
+            return !sessionfoldertree::isSameOrDescendant(target, srcFolder);
+        }
+        return false;
+    }
+
+    QString folderPath_;
+    bool isDefault_ = false;
+    bool dropActive_ = false;
+    QPoint dragStartPos_;
 };
 
 } // namespace
@@ -215,10 +415,11 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     autoHeading->setProperty("homeRailSection", true);
     scrollLayout->addWidget(autoHeading);
 
-    autoEmptyLabel_ = new QLabel(i18n::tr("尚无自动保存会话"), scrollContent);
+    autoEmptyLabel_ = new QLabel(i18n::tr("打开比较后会自动记录在这里"), scrollContent);
     autoEmptyLabel_->setObjectName(QStringLiteral("homeAutoSavedSessionsEmpty"));
-    autoEmptyLabel_->setProperty("mutedHint", true);
-    autoEmptyLabel_->setContentsMargins(8, 0, 0, 0);
+    autoEmptyLabel_->setProperty("role", QStringLiteral("mutedHint"));
+    autoEmptyLabel_->setWordWrap(true);
+    autoEmptyLabel_->setContentsMargins(8, 0, 4, 0);
     scrollLayout->addWidget(autoEmptyLabel_);
 
     autoListWidget_ = new QWidget(scrollContent);
@@ -233,16 +434,28 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     sepMid->setFixedHeight(1);
     scrollLayout->addWidget(sepMid);
 
-    auto* savedHeaderRow = new QHBoxLayout();
-    savedHeaderRow->setContentsMargins(8, 2, 4, 0);
-    savedHeaderRow->setSpacing(4);
     auto* savedHeading = new QLabel(i18n::tr("保存的会话"), scrollContent);
     savedHeading->setProperty("homeRailSection", true);
-    savedHeaderRow->addWidget(savedHeading, 1);
+    scrollLayout->addWidget(savedHeading);
+
+    auto* savedHeaderRow = new QHBoxLayout();
+    savedHeaderRow->setContentsMargins(6, 0, 4, 2);
+    savedHeaderRow->setSpacing(4);
+
+    newFolderBtn_ = new QPushButton(i18n::tr("+ 分组"), scrollContent);
+    newFolderBtn_->setObjectName(QStringLiteral("homeNewSessionFolderButton"));
+    newFolderBtn_->setProperty("homeRailPill", true);
+    newFolderBtn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    newFolderBtn_->setToolTip(i18n::tr("新建会话分组目录（支持多级与规则继承）"));
+    connect(newFolderBtn_, &QPushButton::clicked, this, [this]() {
+        emit createFolderRequested(QString());
+    });
+    savedHeaderRow->addWidget(newFolderBtn_);
 
     pinBtn_ = new QPushButton(i18n::tr("置顶"), scrollContent);
     pinBtn_->setObjectName(QStringLiteral("homeSessionPinButton"));
     pinBtn_->setProperty("homeRailPill", true);
+    pinBtn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     pinBtn_->setVisible(false);
     connect(pinBtn_, &QPushButton::clicked, this, [this]() {
         if (selectedSavedSourceIndex_ >= 0) {
@@ -254,6 +467,7 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     folderBtn_ = new QPushButton(i18n::tr("分组"), scrollContent);
     folderBtn_->setObjectName(QStringLiteral("homeSessionFolderButton"));
     folderBtn_->setProperty("homeRailPill", true);
+    folderBtn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     folderBtn_->setVisible(false);
     connect(folderBtn_, &QPushButton::clicked, this, [this]() {
         if (selectedSavedSourceIndex_ >= 0) {
@@ -261,6 +475,7 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
         }
     });
     savedHeaderRow->addWidget(folderBtn_);
+    savedHeaderRow->addStretch(1);
     scrollLayout->addLayout(savedHeaderRow);
 
     folderFilterBar_ = new QWidget(scrollContent);
@@ -271,10 +486,11 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     filterLayout->setSpacing(4);
     scrollLayout->addWidget(folderFilterBar_);
 
-    savedEmptyLabel_ = new QLabel(i18n::tr("尚无保存的会话"), scrollContent);
+    savedEmptyLabel_ = new QLabel(i18n::tr("在对比页按 Ctrl+S 保存常用组合"), scrollContent);
     savedEmptyLabel_->setObjectName(QStringLiteral("homeSavedSessionsEmpty"));
-    savedEmptyLabel_->setProperty("mutedHint", true);
-    savedEmptyLabel_->setContentsMargins(8, 0, 0, 0);
+    savedEmptyLabel_->setProperty("role", QStringLiteral("mutedHint"));
+    savedEmptyLabel_->setWordWrap(true);
+    savedEmptyLabel_->setContentsMargins(8, 0, 4, 0);
     scrollLayout->addWidget(savedEmptyLabel_);
 
     savedListWidget_ = new QWidget(scrollContent);
@@ -381,11 +597,11 @@ void HomeSessionRail::updateData(const QStringList& savedFolders,
 
     rebuildFolderFilterBar(savedFolders, selectedFolderFilter);
 
-    savedEmptyLabel_->setVisible(filteredSavedSessions.isEmpty());
+    savedEmptyLabel_->setVisible(filteredSavedSessions.isEmpty() && treeRows.isEmpty());
     savedEmptyLabel_->setText(totalSavedCount > 0
                                   ? i18n::tr("没有匹配的保存会话")
                                   : i18n::tr("尚无保存的会话"));
-    savedListWidget_->setVisible(!filteredSavedSessions.isEmpty());
+    savedListWidget_->setVisible(!filteredSavedSessions.isEmpty() || !treeRows.isEmpty());
     rebuildSavedTree(treeRows, filteredSavedSessions, selectedGroup, selectedEntry, hasSelection);
 }
 
@@ -511,12 +727,16 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
         sig += row.kind + QLatin1Char('|') + row.label + QLatin1Char('|') + row.name
             + QLatin1Char('|') + row.path + QLatin1Char('|') + QString::number(row.depth)
             + QLatin1Char('|') + QString::number(row.count)
+            + QLatin1Char('|') + QString::number(row.ownRuleCount)
+            + QLatin1Char('|') + QString::number(row.effectiveRuleCount)
             + QLatin1Char('|') + (row.expanded ? QLatin1Char('1') : QLatin1Char('0'))
             + QLatin1Char('|') + QString::number(row.flatIndex)
             + QLatin1Char('|') + row.entry.value(QStringLiteral("title")).toString()
             + QLatin1Char('|') + QString::number(row.entry.value(QStringLiteral("sourceIndex")).toInt())
             + QLatin1Char('|') + (row.entry.value(QStringLiteral("pinned")).toBool() ? QLatin1Char('P') : QLatin1Char('-'))
             + QLatin1Char('|') + (row.entry.value(QStringLiteral("locked")).toBool() ? QLatin1Char('L') : QLatin1Char('-'))
+            + QLatin1Char('|') + (row.entry.value(QStringLiteral("inheritFolderRules"), true).toBool() ? QLatin1Char('I') : QLatin1Char('-'))
+            + QLatin1Char('|') + QString::number(row.entry.value(QStringLiteral("inheritedRuleCount")).toInt())
             + QLatin1Char('\x1e');
     }
     if (sig == lastSavedSignature_ && savedListLayout_->count() == rows.size()) {
@@ -547,7 +767,9 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             continue;
         }
         if (row.kind == QLatin1String("folder")) {
-            auto* folderHost = new QWidget(savedListWidget_);
+            const bool isDefaultFolder = (row.path == QLatin1String(i18n::kDefaultSessionFolderToken));
+            auto* folderHost = new SessionFolderRowWidget(row.path, isDefaultFolder, savedListWidget_);
+            folderHost->setObjectName(QStringLiteral("homeSessionFolderRow_") + row.path);
             auto* hbox = new QHBoxLayout(folderHost);
             hbox->setContentsMargins(row.depth * 12, 0, 0, 0);
             hbox->setSpacing(2);
@@ -563,19 +785,88 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             toggleBtn->setIconSize(QSize(11, 11));
             toggleBtn->setMinimumHeight(26);
             const QString folderPath = row.path;
+            if (!isDefaultFolder) {
+                toggleBtn->setToolTip(row.effectiveRuleCount > 0
+                                          ? i18n::tr("分组 %1（已生效 %2 项继承规则；支持拖放会话/子分组至此，右键管理）")
+                                                .arg(folderPath)
+                                                .arg(row.effectiveRuleCount)
+                                          : i18n::tr("分组 %1（支持拖放会话/子分组至此，右键新建子分组或配置继承规则）")
+                                                .arg(folderPath));
+            }
             connect(toggleBtn, &QPushButton::clicked, this, [this, folderPath]() {
                 emit folderExpandedToggled(folderPath);
             });
             hbox->addWidget(toggleBtn, 1);
 
+            if (!isDefaultFolder) {
+                auto* ruleBtn = new QPushButton(
+                    row.ownRuleCount > 0
+                        ? i18n::tr("规则·%1").arg(row.ownRuleCount)
+                        : (row.effectiveRuleCount > 0 ? i18n::tr("继承·%1").arg(row.effectiveRuleCount) : i18n::tr("规则")),
+                    folderHost);
+                ruleBtn->setObjectName(QStringLiteral("homeSessionFolderRules_") + row.path);
+                ruleBtn->setProperty("homeRailPill", true);
+                ruleBtn->setToolTip(i18n::tr("配置此分组的过滤与比较继承规则"));
+                connect(ruleBtn, &QPushButton::clicked, this, [this, folderPath]() {
+                    emit editFolderRulesRequested(folderPath);
+                });
+                hbox->addWidget(ruleBtn, 0);
+            }
+
             auto* openBtn = new QPushButton(i18n::tr("打开"), folderHost);
             openBtn->setObjectName(QStringLiteral("homeSessionFolderOpen_") + row.path);
             openBtn->setProperty("homeRailPill", true);
             openBtn->setToolTip(i18n::tr("批量打开此分组（含子分组）下的全部会话"));
+            openBtn->setEnabled(row.count > 0);
             connect(openBtn, &QPushButton::clicked, this, [this, folderPath]() {
                 emit folderBatchOpenRequested(folderPath);
             });
             hbox->addWidget(openBtn, 0);
+
+            folderHost->onSessionDropped = [this](int srcIndex, const QString& dstFolder) {
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, srcIndex, dstFolder]() { emit sessionDroppedOnFolder(srcIndex, dstFolder); },
+                    Qt::QueuedConnection);
+            };
+            folderHost->onFolderDropped = [this](const QString& srcFolder, const QString& dstFolder) {
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, srcFolder, dstFolder]() { emit folderDroppedOnFolder(srcFolder, dstFolder); },
+                    Qt::QueuedConnection);
+            };
+            folderHost->onContextMenu = [this, folderPath, isDefaultFolder, cnt = row.count](const QPoint& globalPos) {
+                QMenu menu(this);
+                if (!isDefaultFolder) {
+                    connect(menu.addAction(i18n::tr("新建子分组…")), &QAction::triggered, this, [this, folderPath]() {
+                        emit createFolderRequested(folderPath);
+                    });
+                    connect(menu.addAction(i18n::tr("分组规则与继承…")), &QAction::triggered, this, [this, folderPath]() {
+                        emit editFolderRulesRequested(folderPath);
+                    });
+                    connect(menu.addAction(i18n::tr("重命名或移动分组…")), &QAction::triggered, this, [this, folderPath]() {
+                        emit renameFolderRequested(folderPath);
+                    });
+                    menu.addSeparator();
+                } else {
+                    connect(menu.addAction(i18n::tr("新建分组…")), &QAction::triggered, this, [this]() {
+                        emit createFolderRequested(QString());
+                    });
+                }
+                QAction* batchOpen = menu.addAction(i18n::tr("批量打开全部分组会话"));
+                batchOpen->setEnabled(cnt > 0);
+                connect(batchOpen, &QAction::triggered, this, [this, folderPath]() {
+                    emit folderBatchOpenRequested(folderPath);
+                });
+                if (!isDefaultFolder) {
+                    menu.addSeparator();
+                    connect(menu.addAction(i18n::tr("删除分组")), &QAction::triggered, this, [this, folderPath]() {
+                        emit deleteFolderRequested(folderPath);
+                    });
+                }
+                menu.exec(globalPos);
+            };
+
             savedListLayout_->addWidget(folderHost);
             continue;
         }
@@ -587,11 +878,15 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             const bool available = entry.value(QStringLiteral("available")).toBool();
             const bool pinned = entry.value(QStringLiteral("pinned")).toBool();
             const bool locked = entry.value(QStringLiteral("locked")).toBool();
+            const bool inheritRules = entry.value(QStringLiteral("inheritFolderRules"), true).toBool();
+            const int inhCount = entry.value(QStringLiteral("inheritedRuleCount")).toInt(0);
             const QString rawTitle = entry.value(QStringLiteral("title")).toString();
-            const QString displayTitle = (pinned ? QString::fromUtf8("★ ") : QString())
-                + (locked ? i18n::tr("[锁定] ") : QString()) + rawTitle;
+            const QString displayTitle = (locked ? i18n::tr("[锁定] ") : QString()) + rawTitle;
             QString sub = entry.value(QStringLiteral("type")).toString();
             if (sub.isEmpty()) sub = i18n::tr("保存的会话");
+            if (inhCount > 0) {
+                sub += i18n::tr(" · 继承 %1 项规则").arg(inhCount);
+            }
 
             int filteredIdx = 0;
             for (int k = 0; k < filteredSavedSessions.size(); ++k) {
@@ -608,6 +903,8 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             hbox->setSpacing(0);
 
             auto* btn = new SessionRowButton(displayTitle, sub, isSel, holder);
+            btn->dragSessionIndex = sourceIndex;
+            btn->pinned = pinned;
             btn->setObjectName(QStringLiteral("homeSavedSession_") + QString::number(row.flatIndex));
             btn->setProperty("homeSavedSourceIndex", sourceIndex);
             btn->setAccessibleName(i18n::tr("选择保存的会话 ") + rawTitle);
@@ -619,6 +916,30 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             };
             btn->onOpen = [this, available, sourceIndex]() {
                 if (available) emit sessionOpened(QStringLiteral("saved"), sourceIndex);
+            };
+            btn->onContextMenu = [this, available, sourceIndex, pinned, locked, inheritRules](const QPoint& globalPos) {
+                QMenu menu(this);
+                QAction* openAct = menu.addAction(i18n::tr("打开会话"));
+                openAct->setEnabled(available);
+                connect(openAct, &QAction::triggered, this, [this, sourceIndex]() {
+                    emit sessionOpened(QStringLiteral("saved"), sourceIndex);
+                });
+                connect(menu.addAction(pinned ? i18n::tr("取消置顶") : i18n::tr("置顶会话")),
+                        &QAction::triggered, this, [this, sourceIndex]() {
+                            emit pinSessionRequested(sourceIndex);
+                        });
+                connect(menu.addAction(i18n::tr("移动到分组…")),
+                        &QAction::triggered, this, [this, sourceIndex]() {
+                            emit assignFolderRequested(sourceIndex);
+                        });
+                QAction* inhAct = menu.addAction(i18n::tr("继承父分组过滤/比较规则"));
+                inhAct->setCheckable(true);
+                inhAct->setChecked(inheritRules);
+                inhAct->setEnabled(available && !locked);
+                connect(inhAct, &QAction::toggled, this, [this, sourceIndex](bool checked) {
+                    emit sessionInheritRulesToggled(sourceIndex, checked);
+                });
+                menu.exec(globalPos);
             };
             hbox->addWidget(btn);
             savedListLayout_->addWidget(holder);

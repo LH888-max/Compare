@@ -330,15 +330,6 @@ QVector<int> TextAlignMap::differenceVisualRows(bool rightSide) const
     return rightSide ? diffBlocksB_ : diffBlocksA_;
 }
 
-void TextAlignMap::setDifferenceVisualRows(const QVector<int>& blocksA,
-                                           const QVector<int>& blocksB,
-                                           const QVector<TextDifference>& diffs)
-{
-    diffBlocksA_ = blocksA;
-    diffBlocksB_ = blocksB;
-    rebuildRowDiffMetadata(diffs);
-}
-
 int TextAlignMap::nearestRealVisualRow(bool rightSide,
                                        int visualRow,
                                        int preferredDirection) const
@@ -377,19 +368,6 @@ int TextAlignMap::nearestRealVisualRow(bool rightSide,
     return (clamped - up <= down - clamped) ? up : down;
 }
 
-bool TextAlignMap::hasRealLinesInRange(bool rightSide,
-                                       int startVisualRow,
-                                       int endVisualRow) const
-{
-    const QVector<quint64>& lines = sideLinesConst(rightSide);
-    const int lo = (std::max)(0, startVisualRow);
-    const int hi = (std::min)(static_cast<int>(lines.size()) - 1, endVisualRow);
-    for (int i = lo; i <= hi; ++i) {
-        if (lines.at(i) != 0) return true;
-    }
-    return false;
-}
-
 bool TextAlignMap::hasPlaceholderInRange(bool rightSide,
                                          int startVisualRow,
                                          int endVisualRow) const
@@ -401,18 +379,6 @@ bool TextAlignMap::hasPlaceholderInRange(bool rightSide,
         if (lines.at(i) == 0) return true;
     }
     return false;
-}
-
-void TextAlignMap::insertGap(bool rightSide, int visualRow, int count)
-{
-    if (count <= 0 || visualRow < 0) return;
-    QVector<quint64>& lines = sideLinesRef(rightSide);
-    QVector<int>& blocks = rightSide ? diffBlocksB_ : diffBlocksA_;
-    const int idx = (std::min)(visualRow, static_cast<int>(lines.size()));
-    lines.insert(idx, count, 0);
-    for (int& block : blocks) {
-        if (block >= idx) block += count;
-    }
 }
 
 void TextAlignMap::onSourceLinesEdited(bool rightSide, quint64 startLine, int lineDelta)
@@ -583,46 +549,6 @@ QString TextAlignMap::extractRealText(bool rightSide, const QString& visualText)
 bool TextAlignMap::hasSameSideLayout(bool rightSide, const TextAlignMap& other) const
 {
     return sideLinesConst(rightSide) == other.sideLinesConst(rightSide);
-}
-
-bool TextAlignMap::remapDifferencesBySourceLines(const QVector<TextDifference>& diffs)
-{
-    QVector<int> blocksA(diffs.size(), -1);
-    QVector<int> blocksB(diffs.size(), -1);
-    for (int i = 0; i < diffs.size(); ++i) {
-        const TextDifference& d = diffs.at(i);
-        const quint64 lineA = d.lineA != 0 ? d.lineA : d.insertionLineA;
-        const quint64 lineB = d.lineB != 0 ? d.lineB : d.insertionLineB;
-        int vA = d.lineA != 0 ? visualRowForSourceLine(false, d.lineA) : -1;
-        int vB = d.lineB != 0 ? visualRowForSourceLine(true, d.lineB) : -1;
-
-        if (d.kind == LeftOnly && vA >= 0) {
-            // If peer has a placeholder aligned at vA, snap vB to vA.
-            if (vA < rightLines_.size() && rightLines_.at(vA) == 0) {
-                vB = vA;
-            } else if (lineB > 0) {
-                vB = visualRowForSourceLine(true, lineB);
-                if (vB < 0 && !rightLines_.isEmpty()) {
-                    vB = static_cast<int>(rightLines_.size()) - 1;
-                }
-            }
-        } else if (d.kind == RightOnly && vB >= 0) {
-            if (vB < leftLines_.size() && leftLines_.at(vB) == 0) {
-                vA = vB;
-            } else if (lineA > 0) {
-                vA = visualRowForSourceLine(false, lineA);
-                if (vA < 0 && !leftLines_.isEmpty()) {
-                    vA = static_cast<int>(leftLines_.size()) - 1;
-                }
-            }
-        }
-        blocksA[i] = vA;
-        blocksB[i] = vB;
-    }
-    diffBlocksA_ = blocksA;
-    diffBlocksB_ = blocksB;
-    rebuildRowDiffMetadata(diffs);
-    return true;
 }
 
 } // namespace textcompare

@@ -4,6 +4,7 @@
 #include "apptheme.h"
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
+#include "helpcontent.h"
 #include "i18n.h"
 #include "workflowid.h"
 #include "preferencesbus.h"
@@ -15,7 +16,6 @@
 #include <QAbstractItemView>
 #include <QButtonGroup>
 #include <QCheckBox>
-#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -140,12 +140,11 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     setAttribute(Qt::WA_DeleteOnClose);
 
     navList_->setObjectName(QStringLiteral("settingsNav"));
-    navList_->setFixedWidth(216);
+    navList_->setFixedWidth(224);
     navList_->setFrameShape(QFrame::NoFrame);
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
     pageStack_->setObjectName(QStringLiteral("settingsPages"));
-    setProperty("settingsWindow", true);
 
     const auto addNav = [this](const QString& label, apptheme::IconId icon, QWidget* page) {
         QListWidgetItem* item = new QListWidgetItem(apptheme::icon(icon), label, navList_);
@@ -446,6 +445,15 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         i18n::tr("单实例标签复用"),
         i18n::tr("从资源管理器右键或外部命令再次打开时，优先在现有主窗口新建标签"),
         singleInstanceCheck_, startupCard));
+    startupCardLayout->addWidget(makeDivider(startupCard));
+    autoReloadCheck_ = new ToggleSwitch(startupCard);
+    autoReloadCheck_->setObjectName(QStringLiteral("settingsAutoReloadExternal"));
+    autoReloadCheck_->setChecked(settingsstore::readAutoReloadExternalChanges());
+    autoReloadCheck_->setToolTip(i18n::tr("开启后，监听的文件或文件夹在外部变化且当前无未保存编辑时自动静默刷新；存在未保存编辑时始终通过顶部横幅提醒。"));
+    startupCardLayout->addWidget(makeSettingRow(
+        i18n::tr("外部修改时自动静默重新加载"),
+        i18n::tr("实时监听打开的文件与文件夹：无未保存修改时自动刷新，有未保存修改时横幅提醒"),
+        autoReloadCheck_, startupCard));
     QLabel* routeHint = new QLabel(
         i18n::tr("从命令行、资源管理器右键或拖放两个文件时，Compare 会依据「格式与归档规则」自动路由到对应比较视图。"),
         startupCard);
@@ -586,7 +594,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         enabled->setObjectName(QStringLiteral("formatEnabled_") + rule.id);
         enabled->setChecked(rule.enabled);
         enabled->setAccessibleDescription(
-            i18n::tr("启用或禁用") + rule.name + i18n::tr("的新建会话入口。"));
+            i18n::tr("启用或禁用「%1」的新建会话入口。").arg(rule.name));
         checkLayout->addWidget(enabled);
         formatTable->setCellWidget(row, 0, checkCell);
         formatChecks_.append(enabled);
@@ -719,19 +727,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     settingsHelpBtn->setToolTip(i18n::tr("查看当前设置页的帮助说明 (F1)"));
     settingsHelpBtn->setAccessibleName(i18n::tr("设置帮助"));
     auto resolveSettingsHelpTarget = [this]() -> QPair<QString, QString> {
-        static const char* kAnchors[] = {
-            "settings_appearance",
-            "settings_font",
-            "settings_startup",
-            "settings_formats",
-            "settings_shortcuts",
-            "settings_integration"
-        };
         const int row = navList_ ? navList_->currentRow() : 0;
-        const QString anchor = (row >= 0 && row < 6)
-            ? QString::fromLatin1(kAnchors[row])
-            : QStringLiteral("settings_appearance");
-        return qMakePair(QStringLiteral("global_settings"), anchor);
+        const helpcontent::HelpTarget dest = helpcontent::targetForSettingsTab(row);
+        return qMakePair(dest.topicId, dest.anchor);
     };
     connect(settingsHelpBtn, &QToolButton::clicked, this, [resolveSettingsHelpTarget]() {
         const auto dest = resolveSettingsHelpTarget();

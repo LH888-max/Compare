@@ -263,6 +263,16 @@ int TextEditController::runReplace(bool replaceAll, bool* outNeedsOpenEditor)
     else if (scope == TextFindBar::Scope::RightOnly) targets.append(rightPreview_);
     else if (scope == TextFindBar::Scope::BothPanes && replaceAll) { targets.append(leftPreview_); targets.append(rightPreview_); }
     else targets.append(lastFocusedRight_ ? rightPreview_ : leftPreview_);
+    QVector<TextPreviewEdit*> writableTargets;
+    writableTargets.reserve(targets.size());
+    for (TextPreviewEdit* t : targets) {
+        if (t && !t->isReadOnly()) writableTargets.append(t);
+    }
+    if (writableTargets.isEmpty()) {
+        findBar_->setStatusText(i18n::tr("目标侧已设为只读锁定，无法替换。"));
+        return 0;
+    }
+    targets = std::move(writableTargets);
     int replaced = 0;
     if (!replaceAll) {
         TextPreviewEdit* target = targets.first();

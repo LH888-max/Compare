@@ -126,7 +126,7 @@ bool Chunks::ensureDeviceOpen() const
     if (_ioDevice->isOpen())
         return true;
     ++_openCount;
-    return openDeviceReadOnlyShared(_ioDevice, _sourceFileName);
+    return openDeviceReadOnlyShared(_ioDevice.data(), _sourceFileName);
 }
 
 QByteArray Chunks::readFromDeviceCached(qint64 devPos, qint64 count) const
@@ -178,7 +178,7 @@ bool Chunks::setIODevice(QIODevice &ioDevice)
     _readCache.clear();
     _readCachePos = -1;
     _readSuspended = false;
-    bool ok = _ioDevice->isOpen() ? true : (++_openCount, openDeviceReadOnlyShared(_ioDevice, _sourceFileName));
+    bool ok = _ioDevice->isOpen() ? true : (++_openCount, openDeviceReadOnlyShared(_ioDevice.data(), _sourceFileName));
     if (ok)   // Keep read-only handle open persistently for O(1) cached scrolling
     {
         _size = _ioDevice->size();

@@ -12,12 +12,12 @@
   <Identity
     Name="LiHao.Compare.ShellExtension"
     Publisher="CN=LiHao"
-    Version="9.0.0.0"
+    Version="9.3.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Compare 对比大师</DisplayName>
-    <PublisherDisplayName>李昊</PublisherDisplayName>
+    <DisplayName>Compare</DisplayName>
+    <PublisherDisplayName>Li Hao</PublisherDisplayName>
     <Logo>assets\StoreLogo.png</Logo>
     <uap:SupportedUsers>multiple</uap:SupportedUsers>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
@@ -29,13 +29,14 @@
 
   <Resources>
     <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
   </Resources>
 
   <Applications>
     <Application Id="CompareApp" Executable="Compare.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Compare 对比大师"
-        Description="本地文件、文件夹、表格、图片与二进制比较工具"
+        DisplayName="Compare"
+        Description="Compare - Local file, folder, table, image and binary comparison tool"
         Square150x150Logo="assets\Square150x150Logo.png"
         Square44x44Logo="assets\Square44x44Logo.png"
         BackgroundColor="transparent"

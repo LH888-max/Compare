@@ -448,11 +448,23 @@ function Get-BfcToolchainEnv {
     }
 }
 
+function Sync-BfcUserSccacheEnv {
+    if ([string]::IsNullOrWhiteSpace($env:SCCACHE_DIR)) {
+        $uDir = [System.Environment]::GetEnvironmentVariable('SCCACHE_DIR', 'User')
+        if (-not [string]::IsNullOrWhiteSpace($uDir)) { $env:SCCACHE_DIR = $uDir }
+    }
+    if ([string]::IsNullOrWhiteSpace($env:SCCACHE_CACHE_SIZE)) {
+        $uSize = [System.Environment]::GetEnvironmentVariable('SCCACHE_CACHE_SIZE', 'User')
+        if (-not [string]::IsNullOrWhiteSpace($uSize)) { $env:SCCACHE_CACHE_SIZE = $uSize }
+    }
+}
+
 function Import-BfcMsvcEnv {
     param(
         [string]$VsPath = '',
         [switch]$ForceRefresh
     )
+    Sync-BfcUserSccacheEnv
     if (-not $ForceRefresh -and -not [string]::IsNullOrWhiteSpace($env:VSCMD_VER) -and
         -not [string]::IsNullOrWhiteSpace($env:INCLUDE) -and -not [string]::IsNullOrWhiteSpace($env:LIB)) {
         $env:VSLANG = '1033'

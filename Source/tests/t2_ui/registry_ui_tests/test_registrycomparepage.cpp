@@ -5,8 +5,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QColor>
-#include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -15,7 +15,7 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
-#include <QTimer>
+#include <QTest>
 #include <QToolButton>
 
 #include <iostream>
@@ -136,20 +136,10 @@ int main(int argc, char* argv[])
                  "registry comparison should start")) return 1;
     const bool locked = !leftEdit->isEnabled() && !rightEdit->isEnabled()
         && !start->isEnabled() && cancel->isEnabled();
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    timeout.setInterval(5000);
-    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QTimer poll;
-    poll.setInterval(20);
-    QObject::connect(&poll, &QTimer::timeout, [&]() {
-        if (start->isEnabled() && table->model()->rowCount() > 0) loop.quit();
-    });
-    timeout.start();
-    poll.start();
-    loop.exec();
     int failures = 0;
+    failures += !require(
+        QTest::qWaitFor([&]() { return start->isEnabled() && table->model()->rowCount() > 0 && !dialog.busy(); }, 5000),
+        "registry comparison should finish within timeout");
     failures += !require(locked && start->isEnabled() && !cancel->isEnabled(),
                          "registry controls should lock only while the worker runs");
     failures += !require(table->model()->rowCount() == 5
@@ -250,20 +240,103 @@ int main(int argc, char* argv[])
         dialog.setInputPath(false, QStringLiteral("reg://HKCU\\Environment"));
         dialog.setInputPath(true, QStringLiteral("reg://HKCU\\Environment"));
         dialog.runCompare();
-        QEventLoop liveLoop;
-        QTimer livePoll, liveTimeout;
-        livePoll.setInterval(10);
-        liveTimeout.setSingleShot(true);
-        liveTimeout.setInterval(10000);
-        QObject::connect(&liveTimeout, &QTimer::timeout, &liveLoop, &QEventLoop::quit);
-        QObject::connect(&livePoll, &QTimer::timeout, [&]() { if (!dialog.busy()) liveLoop.quit(); });
-        liveTimeout.start();
-        livePoll.start();
-        liveLoop.exec();
+        failures += !require(QTest::qWaitFor([&]() { return !dialog.busy(); }, 10000),
+                             "live HKCU\\Environment snapshot comparison should complete");
         failures += !require(!dialog.busy() && status->text().contains(QString::fromUtf8("相同")),
                              "RegistryComparePage should snapshot and compare live HKCU\\Environment equal");
     }
 #endif
+
+    // Batch 4 deep interaction coverage: quick filter, Same/All/Diff segmented buttons,
+    // ignoreCase/ignoreWhitespace rule recomparison, swap, session round-trip, malformed .reg, PDF export.
+    {
+        auto* quickFilter = dialog.findChild<QLineEdit*>(QStringLiteral("registryQuickFilter"));
+        auto* sameBtn = dialog.findChild<QToolButton*>(QStringLiteral("registrySame"));
+        failures += !require(quickFilter != nullptr && sameBtn != nullptr,
+                             "registry quick filter and Same segment button should exist");
+
+        const QString ciLeft = directory.filePath(QStringLiteral("ci_left.reg"));
+        const QString ciRight = directory.filePath(QStringLiteral("ci_right.reg"));
+        failures += !require(
+            writeFile(ciLeft, header + "[HKEY_CURRENT_USER\\Software\\RuleTest]\r\n\"Key1\"=\"hello   world\"\r\n\"Same\"=\"ok\"\r\n")
+            && writeFile(ciRight, header + "[HKEY_CURRENT_USER\\Software\\RuleTest]\r\n\"Key1\"=\"HELLO world\"\r\n\"Same\"=\"ok\"\r\n"),
+            "case/whitespace registry fixtures should be written");
+        dialog.dropFiles({ciLeft, ciRight}, std::nullopt);
+        failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                             "case/whitespace registry drop compare should finish");
+
+        // Same / Diffs / All filter modes
+        differencesButton->click();
+        QApplication::processEvents();
+        failures += !require(table->model()->rowCount() == 1,
+                             "default case-sensitive diff mode should report 1 differing value");
+        if (sameBtn) {
+            sameBtn->click();
+            QApplication::processEvents();
+            failures += !require(table->model()->rowCount() >= 1,
+                                 "Same filter mode should display matching registry entries");
+        }
+        allButton->click();
+        QApplication::processEvents();
+        const int allRows = table->model()->rowCount();
+        if (quickFilter) {
+            quickFilter->setText(QStringLiteral("Key1"));
+            QApplication::processEvents();
+            failures += !require(table->model()->rowCount() == 1,
+                                 "quick filter should isolate Key1 row");
+            quickFilter->clear();
+            QApplication::processEvents();
+            failures += !require(table->model()->rowCount() == allRows,
+                                 "clearing quick filter should restore all registry rows");
+        }
+
+        // Enabling ignoreCase + ignoreWhitespace makes Key1 equal
+        ignoreCase->setChecked(true);
+        ignoreWs->setChecked(true);
+        dialog.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                             "rule-adjusted registry recompare should finish");
+        differencesButton->click();
+        QApplication::processEvents();
+        failures += !require(table->model()->rowCount() == 0,
+                             "ignoreCase + ignoreWhitespace should eliminate case/whitespace-only difference");
+
+        // Swap sides & session state round-trip
+        swapButton->click();
+        failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                             "registry swap recompare should finish");
+        failures += !require(dialog.inputPath(false) == ciRight && dialog.inputPath(true) == ciLeft,
+                             "registry swap should exchange left and right paths");
+        const QJsonObject st = dialog.sessionState();
+        RegistryComparePage restored;
+        QString restoreErr;
+        failures += !require(restored.restoreState(st, &restoreErr)
+                                 && restored.inputPath(false) == ciRight
+                                 && restored.inputPath(true) == ciLeft,
+                             "registry sessionState/restoreState should round-trip paths");
+        auto* rCase = restored.findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"));
+        auto* rWs = restored.findChild<QCheckBox*>(QStringLiteral("registryIgnoreWhitespace"));
+        failures += !require(rCase && rCase->isChecked() && rWs && rWs->isChecked(),
+                             "registry restoreState should preserve ignoreCase and ignoreWhitespace");
+
+        // PDF export
+        const QString pdfPath = directory.filePath(QStringLiteral("registry_report.pdf"));
+        QString pdfErr;
+        failures += !require(dialog.exportPdfReport(pdfPath, &pdfErr) && QFileInfo(pdfPath).size() > 500,
+                             "registry exportPdfReport should produce a non-empty PDF file");
+
+        // Malformed .reg file fails gracefully
+        const QString badReg = directory.filePath(QStringLiteral("bad.reg"));
+        failures += !require(writeFile(badReg, QByteArray("GARBAGE_NOT_A_REG_HEADER\r\n")),
+                             "malformed .reg fixture should be written");
+        dialog.setInputPath(false, badReg);
+        dialog.setInputPath(true, ciRight);
+        dialog.recompare();
+        failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                             "malformed .reg comparison should finish cleanly");
+        failures += !require(!status->text().isEmpty() && !exportButton->isEnabled(),
+                             "malformed .reg should report error status and disable export");
+    }
 
     dialog.hide();
     QApplication::processEvents();

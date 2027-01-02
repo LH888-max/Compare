@@ -249,6 +249,397 @@ $workflowLargeArtifacts = @(
         connections = 4
         approxMB    = 4300
         category    = 'large_media_4k_mkv'
+    },
+    # 01_table: NOAA GHCND fixed-width tables + adjacent-year GB-scale CSV diff pair + native MTGJSON ~500 MB multi-table SQLite
+    [ordered]@{
+        name        = 'noaa_ghcnd_stations_fixed.txt'
+        url         = 'https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt'
+        destDir     = '01_table'
+        connections = 2
+        approxMB    = 11
+        category    = 'fixed_width_table'
+    },
+    [ordered]@{
+        name        = 'noaa_ghcnd_inventory_fixed.txt'
+        url         = 'https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-inventory.txt'
+        destDir     = '01_table'
+        connections = 2
+        approxMB    = 35
+        category    = 'fixed_width_table'
+    },
+    [ordered]@{
+        name        = 'noaa_ghcnd_2024.csv.gz'
+        url         = 'https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/2024.csv.gz'
+        destDir     = '01_table\_downloads'
+        connections = 6
+        approxMB    = 168
+        category    = 'large_csv_adjacent_pair'
+    },
+    [ordered]@{
+        name        = 'noaa_ghcnd_2025.csv.gz'
+        url         = 'https://www.ncei.noaa.gov/pub/data/ghcn/daily/by_year/2025.csv.gz'
+        destDir     = '01_table\_downloads'
+        connections = 6
+        approxMB    = 158
+        category    = 'large_csv_adjacent_pair'
+    },
+    [ordered]@{
+        name        = 'mtgjson_all_printings.sqlite.bz2'
+        url         = 'https://mtgjson.com/api/v5/AllPrintings.sqlite.bz2'
+        destDir     = '01_table\_downloads'
+        connections = 6
+        approxMB    = 158
+        category    = 'large_sqlite_native'
+    },
+    # 02_text: real PPTX / ODT documents + 181 MiB GeoJSON
+    [ordered]@{
+        name        = 'poi_sample_show.pptx'
+        url         = 'https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/SampleShow.pptx'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_pptx'
+    },
+    [ordered]@{
+        name        = 'poi_table_test.pptx'
+        url         = 'https://raw.githubusercontent.com/apache/poi/trunk/test-data/slideshow/table_test.pptx'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_pptx'
+    },
+    [ordered]@{
+        name        = 'pypptx_test.pptx'
+        url         = 'https://raw.githubusercontent.com/scanny/python-pptx/master/tests/test_files/test.pptx'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_pptx'
+    },
+    [ordered]@{
+        name        = 'libreoffice_tdf100033_1.odt'
+        url         = 'https://raw.githubusercontent.com/LibreOffice/core/master/sw/qa/extras/odfimport/data/tdf100033_1.odt'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_odt'
+    },
+    [ordered]@{
+        name        = 'libreoffice_tdf100033_2.odt'
+        url         = 'https://raw.githubusercontent.com/LibreOffice/core/master/sw/qa/extras/odfimport/data/tdf100033_2.odt'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_odt'
+    },
+    [ordered]@{
+        name        = 'libreoffice_fdo38244.odt'
+        url         = 'https://raw.githubusercontent.com/LibreOffice/core/master/sw/qa/extras/odfexport/data/fdo38244.odt'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_odt'
+    },
+    [ordered]@{
+        name        = 'libreoffice_fdo60769.odt'
+        url         = 'https://raw.githubusercontent.com/LibreOffice/core/master/sw/qa/extras/odfexport/data/fdo60769.odt'
+        destDir     = '02_text'
+        connections = 1
+        approxMB    = 1
+        category    = 'office_odt'
+    },
+    [ordered]@{
+        name        = 'sf_citylots_190mb.json'
+        url         = 'https://raw.githubusercontent.com/zemirco/sf-city-lots-json/master/citylots.json'
+        destDir     = '02_text\large_text'
+        connections = 4
+        approxMB    = 181
+        category    = 'large_structured_json'
+    },
+    # 03_text_merge: 9 MB 3-way C merge (SQLite 3.47/3.48/3.49) + JSON/YAML/TOML/XML structured 3-way merges
+    [ordered]@{
+        name        = 'sqlite-amalgamation-3470200.zip'
+        url         = 'https://www.sqlite.org/2024/sqlite-amalgamation-3470200.zip'
+        destDir     = '03_text_merge\_downloads'
+        connections = 2
+        approxMB    = 3
+        category    = 'large_text_merge_c'
+    },
+    [ordered]@{
+        name        = 'sqlite-amalgamation-3480000.zip'
+        url         = 'https://www.sqlite.org/2025/sqlite-amalgamation-3480000.zip'
+        destDir     = '03_text_merge\_downloads'
+        connections = 2
+        approxMB    = 3
+        category    = 'large_text_merge_c'
+    },
+    [ordered]@{
+        name        = 'k8s_swagger_base.json'
+        url         = 'https://raw.githubusercontent.com/kubernetes/kubernetes/v1.30.0/api/openapi-spec/swagger.json'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 3
+        category    = 'structured_merge_json'
+    },
+    [ordered]@{
+        name        = 'k8s_swagger_left.json'
+        url         = 'https://raw.githubusercontent.com/kubernetes/kubernetes/v1.31.0/api/openapi-spec/swagger.json'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 3
+        category    = 'structured_merge_json'
+    },
+    [ordered]@{
+        name        = 'k8s_swagger_right.json'
+        url         = 'https://raw.githubusercontent.com/kubernetes/kubernetes/v1.32.0/api/openapi-spec/swagger.json'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 3
+        category    = 'structured_merge_json'
+    },
+    [ordered]@{
+        name        = 'linguist_base.yml'
+        url         = 'https://raw.githubusercontent.com/github-linguist/linguist/v7.29.0/lib/linguist/languages.yml'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_yaml'
+    },
+    [ordered]@{
+        name        = 'linguist_left.yml'
+        url         = 'https://raw.githubusercontent.com/github-linguist/linguist/v8.0.0/lib/linguist/languages.yml'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_yaml'
+    },
+    [ordered]@{
+        name        = 'linguist_right.yml'
+        url         = 'https://raw.githubusercontent.com/github-linguist/linguist/v9.0.0/lib/linguist/languages.yml'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_yaml'
+    },
+    [ordered]@{
+        name        = 'ruff_cargo_base.toml'
+        url         = 'https://raw.githubusercontent.com/astral-sh/ruff/0.7.0/Cargo.lock'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_toml'
+    },
+    [ordered]@{
+        name        = 'ruff_cargo_left.toml'
+        url         = 'https://raw.githubusercontent.com/astral-sh/ruff/0.8.0/Cargo.lock'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_toml'
+    },
+    [ordered]@{
+        name        = 'ruff_cargo_right.toml'
+        url         = 'https://raw.githubusercontent.com/astral-sh/ruff/0.9.0/Cargo.lock'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_toml'
+    },
+    [ordered]@{
+        name        = 'cldr_zh_base.xml'
+        url         = 'https://raw.githubusercontent.com/unicode-org/cldr/release-44/common/main/zh.xml'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_xml'
+    },
+    [ordered]@{
+        name        = 'cldr_zh_left.xml'
+        url         = 'https://raw.githubusercontent.com/unicode-org/cldr/release-45/common/main/zh.xml'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_xml'
+    },
+    [ordered]@{
+        name        = 'cldr_zh_right.xml'
+        url         = 'https://raw.githubusercontent.com/unicode-org/cldr/release-46/common/main/zh.xml'
+        destDir     = '03_text_merge'
+        connections = 1
+        approxMB    = 1
+        category    = 'structured_merge_xml'
+    },
+    # 07_image: native animated WebP, ICO & Pillow official BMP real pairs
+    [ordered]@{
+        name        = 'animated_webp_v1.webp'
+        url         = 'https://www.gstatic.com/webp/animated/1.webp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'animated_webp'
+    },
+    [ordered]@{
+        name        = 'animated_webp_v2.webp'
+        url         = 'https://mathiasbynens.be/demo/animated-webp-supported.webp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'animated_webp'
+    },
+    [ordered]@{
+        name        = 'icon_terminal_v1.ico'
+        url         = 'https://github.com/microsoft/terminal/raw/main/res/terminal.ico'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'ico_pair'
+    },
+    [ordered]@{
+        name        = 'icon_vscode_v2.ico'
+        url         = 'https://github.com/microsoft/vscode/raw/main/resources/win32/code.ico'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'ico_pair'
+    },
+    [ordered]@{
+        name        = 'pillow_native_rgb24.bmp'
+        url         = 'https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/images/bmp/g/rgb24.bmp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'bmp_native_pair'
+    },
+    [ordered]@{
+        name        = 'pillow_native_rgb32.bmp'
+        url         = 'https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/images/bmp/g/rgb32.bmp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'bmp_native_pair'
+    },
+    [ordered]@{
+        name        = 'pillow_native_hopper.bmp'
+        url         = 'https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/images/hopper.bmp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'bmp_native_pair'
+    },
+    # 08_archive & 12_large_stress: native Arch Linux SAME-PROJECT adjacent-version .pkg.tar.zst pairs
+    [ordered]@{
+        name        = 'arch_zlib_ng_2.3.3.pkg.tar.zst'
+        url         = 'https://mirrors.tuna.tsinghua.edu.cn/archlinux/extra/os/x86_64/zlib-ng-2.3.3-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 1
+        category    = 'native_tar_zst_pair'
+    },
+    [ordered]@{
+        name        = 'arch_zlib_ng_compat_2.3.3.pkg.tar.zst'
+        url         = 'https://mirrors.tuna.tsinghua.edu.cn/archlinux/extra/os/x86_64/zlib-ng-compat-2.3.3-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 1
+        category    = 'native_tar_zst_pair'
+    },
+    [ordered]@{
+        name        = 'arch_ripgrep_14.1.0.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/r/ripgrep/ripgrep-14.1.0-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 2
+        category    = 'native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_ripgrep_14.1.1.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/r/ripgrep/ripgrep-14.1.1-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 2
+        category    = 'native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_llvm_libs_19.1.6.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/l/llvm-libs/llvm-libs-19.1.6-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 36
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_llvm_libs_19.1.7.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/l/llvm-libs/llvm-libs-19.1.7-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 36
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_qt6_base_6.8.1.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/q/qt6-base/qt6-base-6.8.1-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 15
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_qt6_base_6.8.2.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/q/qt6-base/qt6-base-6.8.2-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 15
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    # 10_media: native official Opus & AIFF test streams (Mozilla Gecko & TagLib upstream)
+    [ordered]@{
+        name        = 'mozilla_native_detodos.opus'
+        url         = 'https://raw.githubusercontent.com/mozilla/gecko-dev/master/dom/media/test/detodos.opus'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_opus'
+    },
+    [ordered]@{
+        name        = 'taglib_native_gain_opus.opus'
+        url         = 'https://raw.githubusercontent.com/taglib/taglib/master/tests/data/correctness_gain_silent_output.opus'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_opus'
+    },
+    [ordered]@{
+        name        = 'taglib_native_id3v2.aiff'
+        url         = 'https://raw.githubusercontent.com/taglib/taglib/master/tests/data/duplicate_id3v2.aiff'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_aiff'
+    },
+    [ordered]@{
+        name        = 'taglib_native_empty.aiff'
+        url         = 'https://raw.githubusercontent.com/taglib/taglib/master/tests/data/empty.aiff'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_aiff'
+    },
+    # 09_pe_executable: adjacent 180 MB ARM64 Windows PE pair
+    [ordered]@{
+        name        = 'electron-v33.2.0-win32-arm64.zip'
+        url         = 'https://github.com/electron/electron/releases/download/v33.2.0/electron-v33.2.0-win32-arm64.zip'
+        destDir     = '09_pe_executable\_downloads'
+        connections = 4
+        approxMB    = 115
+        category    = 'large_pe_arm64_pair'
+    },
+    [ordered]@{
+        name        = 'electron-v33.2.1-win32-arm64.zip'
+        url         = 'https://github.com/electron/electron/releases/download/v33.2.1/electron-v33.2.1-win32-arm64.zip'
+        destDir     = '09_pe_executable\_downloads'
+        connections = 4
+        approxMB    = 115
+        category    = 'large_pe_arm64_pair'
     }
 )
 
@@ -312,15 +703,23 @@ $largeArtifacts = @(
     }
 )
 
-# 90-105 GB real non-sparse single-file extreme stress artifacts (dual-drive capable: PBF -> -ExtremeDir, enwiki bz2 -> 12_large_stress)
+# 44-102+ GiB pure native upstream extreme stress pool (ModelScope 44/46 GiB GGUF weights + Wikimedia 24.2 GiB bz2 -> ~102 GiB native XML)
 $extremeArtifacts = @(
     [ordered]@{
-        name        = 'planet-latest.osm.pbf'
-        url         = 'https://ftp5.gwdg.de/pub/misc/openstreetmap/planet.openstreetmap.org/pbf/planet-latest.osm.pbf'
-        approxMB    = 92100
-        connections = 6
+        name        = 'Qwen2.5-72B-Instruct-Q4_K_M.gguf'
+        url         = 'https://modelscope.cn/models/bartowski/Qwen2.5-72B-Instruct-GGUF/resolve/master/Qwen2.5-72B-Instruct-Q4_K_M.gguf'
+        approxMB    = 45220
+        connections = 8
         targetPool  = 'extreme'
-        category    = 'extreme_90gb_binary_pbf'
+        category    = 'extreme_44gib_native_gguf'
+    },
+    [ordered]@{
+        name        = 'DeepSeek-R1-Distill-Llama-70B-Q5_K_M.gguf'
+        url         = 'https://modelscope.cn/models/unsloth/DeepSeek-R1-Distill-Llama-70B-GGUF/resolve/master/DeepSeek-R1-Distill-Llama-70B-Q5_K_M.gguf'
+        approxMB    = 47640
+        connections = 8
+        targetPool  = 'extreme'
+        category    = 'extreme_46gib_native_gguf'
     },
     [ordered]@{
         name        = 'enwiki-latest-pages-articles.xml.bz2'
@@ -328,7 +727,7 @@ $extremeArtifacts = @(
         approxMB    = 24805
         connections = 1
         targetPool  = 'large'
-        category    = 'extreme_24gb_bz2_100gb_text'
+        category    = 'extreme_24gib_bz2_native_102gib_xml'
     }
 )
 
@@ -450,16 +849,23 @@ if ($Profile -in @('Malformed', 'All')) {
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $officialDir 'MANIFEST.json') -Encoding utf8
 }
 
-# 2. WorkflowLarge: GB-scale real samples across every workflow + extraction
+# 2. WorkflowLarge: GB-scale real samples across every workflow + extraction (parallel download pool)
 if ($Profile -in @('WorkflowLarge', 'All')) {
     $wfSummary = [System.Collections.Generic.List[object]]::new()
-    foreach ($art in $workflowLargeArtifacts) {
-        $targetDir = Join-Path $samplesRoot $art.destDir
+    $dlResults = @($workflowLargeArtifacts | ForEach-Object -Parallel {
+        $art = $_
+        $targetDir = Join-Path $using:samplesRoot $art.destDir
         $destFile = Join-Path $targetDir $art.name
-        Invoke-DownloadFile -Url $art.url -Destination $destFile -Connections $art.connections
+        $dlArgs = @($using:helperPy, 'download', '--url', $art.url, '--dest', $destFile, '--connections', "$($art.connections)")
+        if ($using:Force) { $dlArgs += '--force' }
+        & $using:pythonExe @dlArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "下载失败（exit=$LASTEXITCODE）：$($art.url) -> $destFile"
+        }
         $sz = (Get-Item -LiteralPath $destFile).Length
-        $wfSummary.Add([ordered]@{ name = $art.name; dest = $art.destDir; bytes = $sz; category = $art.category })
-    }
+        [ordered]@{ name = $art.name; dest = $art.destDir; bytes = $sz; category = $art.category }
+    } -ThrottleLimit 8)
+    foreach ($item in $dlResults) { $wfSummary.Add($item) }
 
     # Decompress real 1+ GB Wikipedia XML text pair into 02_text/large_text/
     $largeTextDir = Join-Path $samplesRoot '02_text\large_text'
@@ -489,7 +895,7 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         }
     }
 
-    # Decompress 1.7 GB / 12M-row GeoNames TSV & 10+ GB OpenFoodFacts CSV into 01_table/large_table/
+    # Decompress 1.7 GB / 12M-row GeoNames TSV, 13.6 GB OpenFoodFacts CSV, adjacent-year NOAA CSVs & 500 MB MTGJSON SQLite into 01_table/large_table/
     $largeTableDir = Join-Path $samplesRoot '01_table\large_table'
     $geoZip = Join-Path $samplesRoot '01_table\_downloads\geonames_allCountries.zip'
     if (Test-Path -LiteralPath $geoZip -PathType Leaf) {
@@ -498,6 +904,36 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
     $offGz = Join-Path $largeDir 'en.openfoodfacts.org.products.csv.gz'
     if (Test-Path -LiteralPath $offGz -PathType Leaf) {
         & $pythonExe $helperPy decompress --src $offGz --dest (Join-Path $largeTableDir 'openfoodfacts_global_products.csv') --kind gz
+    }
+    foreach ($yr in @('2024', '2025')) {
+        $noaaGz = Join-Path $samplesRoot "01_table\_downloads\noaa_ghcnd_${yr}.csv.gz"
+        if (Test-Path -LiteralPath $noaaGz -PathType Leaf) {
+            & $pythonExe $helperPy decompress --src $noaaGz --dest (Join-Path $largeTableDir "noaa_ghcnd_${yr}.csv") --kind gz
+        }
+    }
+    $mtgBz2 = Join-Path $samplesRoot '01_table\_downloads\mtgjson_all_printings.sqlite.bz2'
+    if (Test-Path -LiteralPath $mtgBz2 -PathType Leaf) {
+        & $pythonExe $helperPy decompress --src $mtgBz2 --dest (Join-Path $largeTableDir 'mtgjson_all_printings.sqlite') --kind bz2
+    }
+
+    # Copy MB-scale Kubernetes OpenAPI JSON pair into 02_text/ & extract 9 MB SQLite 3-way C merge into 03_text_merge/
+    $k8sL = Join-Path $samplesRoot '03_text_merge\k8s_swagger_left.json'
+    $k8sR = Join-Path $samplesRoot '03_text_merge\k8s_swagger_right.json'
+    if ((Test-Path -LiteralPath $k8sL -PathType Leaf) -and (Test-Path -LiteralPath $k8sR -PathType Leaf)) {
+        $k8sTextA = Join-Path $samplesRoot '02_text\k8s_swagger_v1.31.json'
+        $k8sTextB = Join-Path $samplesRoot '02_text\k8s_swagger_v1.32.json'
+        if ($Force -or -not (Test-Path -LiteralPath $k8sTextA)) { Copy-Item -LiteralPath $k8sL -Destination $k8sTextA -Force }
+        if ($Force -or -not (Test-Path -LiteralPath $k8sR)) { Copy-Item -LiteralPath $k8sR -Destination $k8sTextB -Force }
+    }
+    $sqliteMergeMap = @(
+        @{ zip = (Join-Path $samplesRoot '03_text_merge\_downloads\sqlite-amalgamation-3470200.zip'); out = (Join-Path $samplesRoot '03_text_merge\sqlite3_amalgamation_base.c') },
+        @{ zip = (Join-Path $samplesRoot '03_text_merge\_downloads\sqlite-amalgamation-3480000.zip'); out = (Join-Path $samplesRoot '03_text_merge\sqlite3_amalgamation_left.c') },
+        @{ zip = (Join-Path $largeDir 'sqlite-amalgamation-3490100.zip'); out = (Join-Path $samplesRoot '03_text_merge\sqlite3_amalgamation_right.c') }
+    )
+    foreach ($sm in $sqliteMergeMap) {
+        if (Test-Path -LiteralPath $sm.zip -PathType Leaf) {
+            & $pythonExe $helperPy decompress --src $sm.zip --dest $sm.out --kind zip-member --member 'sqlite3.c'
+        }
     }
 
     # Extract 86k-file adjacent Linux 6.12.6 vs 6.12.7 trees into 04_folder/linux_large_pair/
@@ -511,7 +947,18 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         & $pythonExe $helperPy extract-tar --src $k7Tar --dest (Join-Path $linuxPairRoot 'right')
     }
 
-    # Extract adjacent 160+ MB Electron PE binaries into 09_pe_executable/large_pe/
+    # Copy official 16-bit/ch PNG pair from PngSuite into 07_image/ (pure native upstream files)
+    $imgDir = Join-Path $samplesRoot '07_image'
+    $png16A = Join-Path $officialDir 'pngsuite\basi6a16.png'
+    $png16B = Join-Path $officialDir 'pngsuite\basn6a16.png'
+    if ((Test-Path -LiteralPath $png16A -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath (Join-Path $imgDir 'pngsuite_16bit_rgba_v1.png')))) {
+        Copy-Item -LiteralPath $png16A -Destination (Join-Path $imgDir 'pngsuite_16bit_rgba_v1.png') -Force
+    }
+    if ((Test-Path -LiteralPath $png16B -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath (Join-Path $imgDir 'pngsuite_16bit_rgba_v2.png')))) {
+        Copy-Item -LiteralPath $png16B -Destination (Join-Path $imgDir 'pngsuite_16bit_rgba_v2.png') -Force
+    }
+
+    # Extract adjacent 160+ MB Electron x64 & ARM64 PE binaries into 09_pe_executable/large_pe/
     $largePeDir = Join-Path $samplesRoot '09_pe_executable\large_pe'
     foreach ($ver in @('v33.2.0', 'v33.2.1')) {
         $ezip = Join-Path $samplesRoot "09_pe_executable\_downloads\electron-$ver-win32-x64.zip"
@@ -519,9 +966,14 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
             & $pythonExe $helperPy decompress --src $ezip --dest (Join-Path $largePeDir "electron_${ver}.exe") --kind zip-member --member 'electron.exe'
             & $pythonExe $helperPy decompress --src $ezip --dest (Join-Path $largePeDir "ffmpeg_${ver}.dll") --kind zip-member --member 'ffmpeg.dll'
         }
+        $armZip = Join-Path $samplesRoot "09_pe_executable\_downloads\electron-$ver-win32-arm64.zip"
+        if (Test-Path -LiteralPath $armZip -PathType Leaf) {
+            & $pythonExe $helperPy decompress --src $armZip --dest (Join-Path $largePeDir "electron_arm64_${ver}.exe") --kind zip-member --member 'electron.exe'
+            & $pythonExe $helperPy decompress --src $armZip --dest (Join-Path $largePeDir "ffmpeg_arm64_${ver}.dll") --kind zip-member --member 'ffmpeg.dll'
+        }
     }
 
-    # Extract Blender 4K/1080p media into 10_media/large_media/
+    # Extract Blender 4K/1080p native open movies into 10_media/large_media/
     $largeMediaDir = Join-Path $samplesRoot '10_media\large_media'
     foreach ($pair in @(
         @{ zip = 'ToS-4k-1920.mov.zip'; out = 'tears_of_steel_4k.mov'; ext = '.mov' },
@@ -534,8 +986,9 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         }
     }
 
-    # Export real 50-150 MB Windows UTF-16LE registry hives into 11_registry/large_registry/ (read-only reg export)
-    $regDir = Join-Path $samplesRoot '11_registry\large_registry'
+    # Export real 50-150 MB Windows UTF-16LE registry hives + multi-line REG_BINARY/REG_MULTI_SZ pair into 11_registry/
+    $regRootDir = Join-Path $samplesRoot '11_registry'
+    $regDir = Join-Path $regRootDir 'large_registry'
     New-Item -ItemType Directory -Path $regDir -Force | Out-Null
     $regExe = Join-Path $env:SystemRoot 'System32\reg.exe'
     if (Test-Path -LiteralPath $regExe -PathType Leaf) {
@@ -548,6 +1001,16 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         if ($Force -or -not (Test-Path -LiteralPath $regMs)) {
             & $regExe export 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' $regMs /y | Out-Null
             Write-Output "[OK] Exported real registry: $regMs ($([Math]::Round((Get-Item $regMs).Length / 1MB, 2)) MiB)"
+        }
+        $regSm = Join-Path $regRootDir 'win_session_mgr_multiline_v1.reg'
+        $regPn = Join-Path $regRootDir 'win_session_mgr_multiline_v2.reg'
+        if ($Force -or -not (Test-Path -LiteralPath $regSm)) {
+            & $regExe export 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager' $regSm /y | Out-Null
+            Write-Output "[OK] Exported real multi-line REG_MULTI_SZ/BINARY registry: $regSm"
+        }
+        if ($Force -or -not (Test-Path -LiteralPath $regPn)) {
+            & $regExe export 'HKLM\SYSTEM\CurrentControlSet\Control\Print' $regPn /y | Out-Null
+            Write-Output "[OK] Exported real multi-line REG_MULTI_SZ/BINARY registry: $regPn"
         }
     }
 
@@ -618,7 +1081,7 @@ if ($Profile -in @('Large', 'All')) {
     $largeManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $largeDir 'MANIFEST.json') -Encoding utf8
 }
 
-# 4. Extreme100GB: 90-105 GB single-file real non-sparse stress pool (dual-drive capable)
+# 4. Extreme100GB: 44-90+ GiB real non-sparse single-file stress pool (dual-drive capable + free-space guard)
 if ($Profile -eq 'Extreme100GB' -or ($Profile -eq 'All' -and $IncludeExtreme)) {
     New-Item -ItemType Directory -Path $ExtremeDir -Force | Out-Null
     New-Item -ItemType Directory -Path $largeDir -Force | Out-Null
@@ -626,9 +1089,36 @@ if ($Profile -eq 'Extreme100GB' -or ($Profile -eq 'All' -and $IncludeExtreme)) {
     foreach ($art in $extremeArtifacts) {
         $poolDir = if ($art.targetPool -eq 'large') { $largeDir } else { $ExtremeDir }
         $destFile = Join-Path $poolDir $art.name
+        if (-not $Force -and (Test-Path -LiteralPath $destFile -PathType Leaf) -and (Get-Item -LiteralPath $destFile).Length -gt 0) {
+            $sz = (Get-Item -LiteralPath $destFile).Length
+            Write-Output "[SKIP] $($art.name): already present ($([Math]::Round($sz / 1GB, 2)) GiB)"
+            $extList.Add([ordered]@{ name = $art.name; url = $art.url; destDir = $poolDir; bytes = $sz; category = $art.category })
+            continue
+        }
+        $driveRoot = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $poolDir).Path)
+        $driveInfo = [System.IO.DriveInfo]::new($driveRoot)
+        $needBytes = [int64]($art.approxMB * 1MB) + [int64](35GB)
+        if ($driveInfo.AvailableFreeSpace -lt $needBytes) {
+            Write-Output "[SPACE_SKIP] $($art.name): free=$([Math]::Round($driveInfo.AvailableFreeSpace / 1GB, 1)) GiB on $driveRoot, need ~$([Math]::Round($needBytes / 1GB, 1)) GiB (incl. 35 GiB safety headroom)"
+            continue
+        }
         Invoke-DownloadFile -Url $art.url -Destination $destFile -Connections $art.connections
         $sz = (Get-Item -LiteralPath $destFile).Length
         $extList.Add([ordered]@{ name = $art.name; url = $art.url; destDir = $poolDir; bytes = $sz; category = $art.category })
+    }
+    # Stream-decompress Wikimedia official enwiki-latest-pages-articles.xml.bz2 (~24.2 GiB) into native ~102 GiB XML single file if headroom allows
+    $wikiFullBz2 = Join-Path $largeDir 'enwiki-latest-pages-articles.xml.bz2'
+    $wikiFullXml = Join-Path $ExtremeDir 'enwiki-latest-pages-articles.xml'
+    if ((Test-Path -LiteralPath $wikiFullBz2 -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath $wikiFullXml -PathType Leaf))) {
+        $driveRoot = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $ExtremeDir).Path)
+        $driveInfo = [System.IO.DriveInfo]::new($driveRoot)
+        if ($driveInfo.AvailableFreeSpace -ge 130GB) {
+            & $pythonExe $helperPy decompress --src $wikiFullBz2 --dest $wikiFullXml --kind bz2
+            $szXml = (Get-Item -LiteralPath $wikiFullXml).Length
+            $extList.Add([ordered]@{ name = 'enwiki-latest-pages-articles.xml'; url = 'native-decompress-from-wikimedia-enwiki-bz2'; destDir = $ExtremeDir; bytes = $szXml; category = 'extreme_102gib_native_xml' })
+        } else {
+            Write-Output "[SPACE_SKIP] enwiki-latest-pages-articles.xml: free=$([Math]::Round($driveInfo.AvailableFreeSpace / 1GB, 1)) GiB on $driveRoot (need >= 130 GiB)"
+        }
     }
     $extManifest = [ordered]@{
         updatedAt  = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ssK')

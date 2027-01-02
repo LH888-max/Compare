@@ -1,4 +1,6 @@
 #include "foldercomparepage.h"
+#include "folderactionexecutor.h"
+#include "folderbatchprogressdrawer.h"
 #include "folderadvancedfilterdialog.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
@@ -27,6 +29,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QScrollBar>
@@ -1735,6 +1738,137 @@ int main(int argc, char* argv[])
         failures += !require(!aligned.leftPath.isEmpty() && !aligned.rightPath.isEmpty()
                                  && aligned.rightPath.endsWith(QStringLiteral("orphan_right.txt")),
                              "alignEntryWith must pair orphan_left.txt with orphan_right.txt on the same entry");
+        // 5. v9.1.0 Batch 2: Folder Find in Files (async streaming search + 1-click jump to matched line)
+        {
+            v9Folder.setFindInFilesVisible(true);
+            QApplication::processEvents();
+            auto* queryEdit = v9Folder.findChild<QLineEdit*>(QStringLiteral("folderFindInFilesQueryEdit"));
+            auto* scopeCombo = v9Folder.findChild<QComboBox*>(QStringLiteral("folderFindInFilesScopeCombo"));
+            auto* startBtn = v9Folder.findChild<QPushButton*>(QStringLiteral("folderFindInFilesStartBtn"));
+            auto* resTree = v9Folder.findChild<QTreeView*>(QStringLiteral("folderFindInFilesTree"));
+            failures += !require(v9Folder.isFindInFilesVisible() && queryEdit && scopeCombo && startBtn && resTree,
+                                 "FolderFindInFilesPanel controls must be discoverable and visible when toggled");
+            if (queryEdit && scopeCombo && startBtn && resTree) {
+                // Scope = AllFiles (index 3) and search for "BBBB" (only in right side of same_meta_a.txt)
+                scopeCombo->setCurrentIndex(3);
+                queryEdit->setText(QStringLiteral("BBBB"));
+                startBtn->click();
+                failures += !require(QTest::qWaitFor([&]() {
+                    return resTree->model() && resTree->model()->rowCount() >= 1;
+                }, 5000), "Find in Files async search should populate virtualized result tree");
+
+                QString jumpedL, jumpedR;
+                bool jumpedRight = false;
+                quint64 jumpedLine = 0;
+                QObject::connect(&v9Folder, &FolderComparePage::openAsTextAtLineRequested, &v9Folder,
+                                 [&](const QString& l, const QString& r, bool rightSide, quint64 line1) {
+                                     jumpedL = l;
+                                     jumpedR = r;
+                                     jumpedRight = rightSide;
+                                     jumpedLine = line1;
+                                 });
+                const QModelIndex fileIdx = resTree->model()->index(0, 0);
+                const QModelIndex matchIdx = resTree->model()->index(0, 0, fileIdx);
+                failures += !require(matchIdx.isValid(), "Find in Files result tree must contain child match row");
+                if (matchIdx.isValid()) {
+                    QMetaObject::invokeMethod(resTree, "activated", Q_ARG(QModelIndex, matchIdx));
+                    QApplication::processEvents();
+                    failures += !require(jumpedLine == 1 && jumpedRight
+                                             && jumpedR.endsWith(QStringLiteral("same_meta_a.txt")),
+                                         "Activating a Find-in-Files match must emit openAsTextAtLineRequested with exact side and line");
+                }
+                // v9.1.0 P1 regression: stopSearch must restore enabled UI controls and never deadlock the panel
+                auto* stopBtn = v9Folder.findChild<QPushButton*>(QStringLiteral("folderFindInFilesStopBtn"));
+                if (stopBtn) {
+                    startBtn->click();
+                    stopBtn->click();
+                    failures += !require(QTest::qWaitFor([&]() { return startBtn->isEnabled(); }, 5000),
+                                         "stopSearch must re-enable Start button cleanly without permanent UI deadlock");
+                }
+            }
+            v9Folder.setFindInFilesVisible(false);
+        }
+
+        // 6. v9.2.0 Batch 3: Batch Operation Progress Drawer (dual progress + metrics + one-click retry)
+        {
+            QTemporaryDir drawerDir;
+            failures += !require(drawerDir.isValid(), "drawer test temp dir should be valid");
+            const QString dLeft = drawerDir.filePath(QStringLiteral("left"));
+            const QString dRight = drawerDir.filePath(QStringLiteral("right"));
+            QDir().mkpath(dLeft);
+            QDir().mkpath(dRight);
+            const QString okSrc = dLeft + QStringLiteral("/ok.txt");
+            const QString flakySrc = dLeft + QStringLiteral("/flaky.txt");
+            const QString okDst = dRight + QStringLiteral("/ok.txt");
+            const QString flakyDst = dRight + QStringLiteral("/flaky.txt");
+            failures += !require(writeFile(okSrc, QByteArray("GOOD_DATA"))
+                                     && writeFile(flakySrc, QByteArray("RETRY_DATA")),
+                                 "batch drawer test fixtures should be written");
+
+            FolderComparePage drawerPage;
+            drawerPage.resize(1100, 720);
+            drawerPage.show();
+            drawerPage.setInputPath(false, dLeft);
+            drawerPage.setInputPath(true, dRight);
+            drawerPage.recompare();
+            failures += !require(QTest::qWaitFor([&]() { return !drawerPage.busy(); }, 5000),
+                                 "drawer page initial compare should finish");
+
+            auto* exec = drawerPage.findChild<FolderActionExecutor*>();
+            auto* drawer = drawerPage.findChild<FolderBatchProgressDrawer*>(QStringLiteral("folderBatchProgressDrawer"));
+            auto* overallBar = drawerPage.findChild<QProgressBar*>(QStringLiteral("batchOverallProgressBar"));
+            auto* fileBar = drawerPage.findChild<QProgressBar*>(QStringLiteral("batchCurrentFileProgressBar"));
+            auto* metricsLbl = drawerPage.findChild<QLabel*>(QStringLiteral("batchDrawerMetricsLabel"));
+            auto* issuesTbl = drawerPage.findChild<QTableView*>(QStringLiteral("batchIssuesTable"));
+            auto* retryAllBtn = drawerPage.findChild<QPushButton*>(QStringLiteral("batchRetryAllButton"));
+            failures += !require(exec && drawer && overallBar && fileBar && metricsLbl && issuesTbl && retryAllBtn,
+                                 "FolderBatchProgressDrawer and all dual-progress/retry widgets must exist");
+
+            if (exec && drawer && overallBar && fileBar && metricsLbl && issuesTbl && retryAllBtn) {
+                folderoperation::Plan plan;
+                plan.leftRoot = dLeft;
+                plan.rightRoot = dRight;
+                folderoperation::Operation op1;
+                op1.type = folderoperation::CopyFile;
+                op1.sourcePath = okSrc;
+                op1.destinationPath = okDst;
+                op1.relativePath = QStringLiteral("ok.txt");
+                folderoperation::Operation op2;
+                op2.type = folderoperation::CopyFile;
+                op2.sourcePath = flakySrc;
+                op2.destinationPath = flakyDst;
+                op2.relativePath = QStringLiteral("flaky.txt");
+                plan.operations << op1 << op2;
+                QString prepErr;
+                failures += !require(folderoperation::preparePlan(&plan, &prepErr),
+                                     "batch drawer test plan should prepare");
+                failures += !require(QFile::remove(flakySrc), "simulate transient missing flaky.txt");
+                exec->setErrorResolver([](const folderoperation::Operation&, int, const QString&) {
+                    return folderoperation::ErrorResolution::SkipAll;
+                });
+                exec->startOperationPlan(plan, QString(), false, false);
+                failures += !require(QTest::qWaitFor([&]() {
+                    return !drawerPage.busy() && drawer->isVisible()
+                        && issuesTbl->model() && issuesTbl->model()->rowCount() == 1;
+                }, 5000), "drawer should stay open showing 1 skipped issue after fault-tolerant batch run");
+                failures += !require(overallBar->value() == 1000
+                                         && !metricsLbl->text().trimmed().isEmpty()
+                                         && issuesTbl->model()->index(0, 1).data().toString() == QStringLiteral("flaky.txt")
+                                         && QFileInfo::exists(okDst)
+                                         && !QFileInfo::exists(flakyDst),
+                                     "drawer should display dual progress, metrics, and flaky.txt in skipped list");
+
+                // Restore flaky.txt and trigger one-click retry from the drawer
+                failures += !require(writeFile(flakySrc, QByteArray("RETRY_DATA")),
+                                     "restore flaky.txt before one-click retry");
+                retryAllBtn->click();
+                failures += !require(QTest::qWaitFor([&]() {
+                    return !drawerPage.busy() && QFileInfo::exists(flakyDst);
+                }, 5000), "one-click retry from drawer should copy restored flaky.txt cleanly");
+                failures += !require(issuesTbl->model()->rowCount() == 0 && !drawer->isVisible(),
+                                     "drawer should clear issues and auto-collapse after retry succeeds");
+            }
+        }
     }
 
     if (failures == 0) {

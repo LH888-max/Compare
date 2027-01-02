@@ -2,12 +2,15 @@
 
 #include "apptheme.h"
 #include "diagnosticreport.h"
+#include "helpnavigation.h"
 #include "i18n.h"
 #include "preferencesbus.h"
 #include "printbus.h"
 #include "smoothscroll.h"
+#include "workflowux.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -17,14 +20,15 @@
 #include <QFontMetrics>
 #include <QFrame>
 #include <QGuiApplication>
+#include <QHelpEvent>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
-#include <QResizeEvent>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSizePolicy>
@@ -32,19 +36,27 @@
 #include <QSplitter>
 #include <QStandardItem>
 #include <QStandardItemModel>
+#include <QStyle>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <QTextBrowser>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextEdit>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
 
-constexpr int kTopicIdRole = Qt::UserRole + 1;
-constexpr int kSearchCorpusRole = Qt::UserRole + 2;
+using helpnav::HelpNavItemDelegate;
+using helpnav::TopicFilterProxyModel;
+using helpnav::kIconIdRole;
+using helpnav::kSearchCorpusRole;
+using helpnav::kTopicIdRole;
+
 constexpr int kMaxHistoryEntries = 64;
 
 QPointer<HelpDialog>& globalHelpInstance()
@@ -52,82 +64,6 @@ QPointer<HelpDialog>& globalHelpInstance()
     static QPointer<HelpDialog> instance;
     return instance;
 }
-
-class TopicFilterProxyModel final : public QSortFilterProxyModel {
-public:
-    explicit TopicFilterProxyModel(QObject* parent = nullptr)
-        : QSortFilterProxyModel(parent)
-    {
-        setRecursiveFilteringEnabled(true);
-    }
-
-    void setQuery(const QString& query)
-    {
-        const QString trimmed = query.trimmed();
-        if (query_ == trimmed) {
-            return;
-        }
-        query_ = trimmed;
-        invalidateFilter();
-    }
-
-    int visibleTopicCount() const
-    {
-        int count = 0;
-        const int volRows = rowCount();
-        for (int v = 0; v < volRows; ++v) {
-            const QModelIndex volIdx = index(v, 0);
-            count += rowCount(volIdx);
-        }
-        return count;
-    }
-
-    QModelIndex findTopicProxyIndex(const QString& topicId) const
-    {
-        const int volRows = rowCount();
-        for (int v = 0; v < volRows; ++v) {
-            const QModelIndex volIdx = index(v, 0);
-            const int topicRows = rowCount(volIdx);
-            for (int t = 0; t < topicRows; ++t) {
-                const QModelIndex topicIdx = index(t, 0, volIdx);
-                if (topicIdx.data(kTopicIdRole).toString() == topicId) {
-                    return topicIdx;
-                }
-            }
-        }
-        return {};
-    }
-
-    QModelIndex firstVisibleTopicIndex() const
-    {
-        const int volRows = rowCount();
-        for (int v = 0; v < volRows; ++v) {
-            const QModelIndex volIdx = index(v, 0);
-            if (rowCount(volIdx) > 0) {
-                return index(0, 0, volIdx);
-            }
-        }
-        return {};
-    }
-
-protected:
-    bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override
-    {
-        if (query_.isEmpty()) {
-            return true;
-        }
-        const QModelIndex idx = sourceModel()->index(sourceRow, 0, sourceParent);
-        const QString topicId = idx.data(kTopicIdRole).toString();
-        if (topicId.isEmpty()) {
-            return false; // Volume rows are retained automatically by recursive filtering.
-        }
-        const QString corpus = idx.data(kSearchCorpusRole).toString();
-        return corpus.contains(query_, Qt::CaseInsensitive);
-    }
-
-private:
-    QString query_;
-};
 
 QToolButton* makeNavToolButton(const QString& objectName,
                                apptheme::IconId iconId,
@@ -140,9 +76,10 @@ QToolButton* makeNavToolButton(const QString& objectName,
     btn->setIcon(apptheme::icon(iconId));
     btn->setIconSize(QSize(15, 15));
     btn->setText(text);
-    btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    btn->setToolButtonStyle(text.isEmpty() ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
     btn->setAutoRaise(true);
     btn->setToolTip(tooltip);
+    btn->setAccessibleName(tooltip);
     return btn;
 }
 
@@ -173,46 +110,67 @@ void HelpDialog::initUi(const QString& initialTopicId)
 
     setObjectName(QStringLiteral("helpDialog"));
     setProperty("bfcThemeAware", true);
-    setWindowTitle(i18n::tr("帮助中心 - Compare 对比大师"));
+    setWindowTitle(i18n::tr("帮助中心"));
     setModal(false);
     setWindowModality(Qt::NonModal);
-    resize(980, 660);
-    setMinimumSize(720, 480);
+    resize(1040, 680);
+    setMinimumSize(760, 480);
     setAttribute(Qt::WA_DeleteOnClose);
     setAttribute(Qt::WA_QuitOnClose, false);
 
-    // Top Navigation Bar (Back / Forward / Home / Location / Print)
+    // Top Navigation Bar: frameless Apple toolbar with grouped Back/Forward + Home / Zoom / Find / Print
     auto* topBar = new QWidget(this);
     topBar->setObjectName(QStringLiteral("helpTopBar"));
     auto* topLayout = new QHBoxLayout(topBar);
-    topLayout->setContentsMargins(12, 8, 12, 8);
+    topLayout->setContentsMargins(12, 7, 12, 7);
     topLayout->setSpacing(6);
+
+    auto* historyGroup = new QFrame(topBar);
+    historyGroup->setObjectName(QStringLiteral("helpHistoryGroup"));
+    historyGroup->setProperty("navButtonGroup", true);
+    auto* historyLayout = new QHBoxLayout(historyGroup);
+    historyLayout->setContentsMargins(2, 2, 2, 2);
+    historyLayout->setSpacing(0);
 
     backButton_ = makeNavToolButton(
         QStringLiteral("helpBackButton"), apptheme::IconId::CopyLeft,
-        i18n::tr("后退"), i18n::tr("返回上一浏览主题 (Alt+Left)"), topBar);
+        QString(), i18n::tr("返回上一浏览主题 (Alt+Left)"), historyGroup);
+    auto* historySep = new QFrame(historyGroup);
+    historySep->setFrameShape(QFrame::VLine);
+    historySep->setFrameShadow(QFrame::Plain);
+    historySep->setFixedHeight(14);
     forwardButton_ = makeNavToolButton(
         QStringLiteral("helpForwardButton"), apptheme::IconId::CopyRight,
-        i18n::tr("前进"), i18n::tr("前往下一浏览主题 (Alt+Right)"), topBar);
+        QString(), i18n::tr("前往下一浏览主题 (Alt+Right)"), historyGroup);
+    historyLayout->addWidget(backButton_);
+    historyLayout->addWidget(historySep);
+    historyLayout->addWidget(forwardButton_);
+
     homeButton_ = makeNavToolButton(
         QStringLiteral("helpHomeButton"), apptheme::IconId::Home,
         i18n::tr("主页"), i18n::tr("回到快速上手首页"), topBar);
+
+    zoomResetButton_ = new QToolButton(topBar);
+    zoomResetButton_->setObjectName(QStringLiteral("helpZoomResetButton"));
+    zoomResetButton_->setAutoRaise(true);
+    zoomResetButton_->setText(QStringLiteral("100%"));
+    zoomResetButton_->setToolTip(i18n::tr("重置正文缩放 (Ctrl+0 · 支持 Ctrl+滚轮缩放)"));
+    zoomResetButton_->setAccessibleName(i18n::tr("重置正文缩放"));
+    zoomResetButton_->hide();
+
+    findButton_ = makeNavToolButton(
+        QStringLiteral("helpFindButton"), apptheme::IconId::Search,
+        i18n::tr("页内查找"), i18n::tr("在当前帮助页内查找文字 (Ctrl+F)"), topBar);
+
     printButton_ = makeNavToolButton(
         QStringLiteral("helpPrintButton"), apptheme::IconId::File,
         i18n::tr("打印 / PDF"), i18n::tr("打印当前帮助主题或导出为 PDF (Ctrl+P)"), topBar);
 
-    locationLabel_ = new QLabel(topBar);
-    locationLabel_->setObjectName(QStringLiteral("helpLocationLabel"));
-    locationLabel_->setProperty("role", QStringLiteral("mutedHint"));
-    locationLabel_->setAlignment(Qt::AlignCenter);
-    locationLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-
-    topLayout->addWidget(backButton_);
-    topLayout->addWidget(forwardButton_);
+    topLayout->addWidget(historyGroup);
     topLayout->addWidget(homeButton_);
-    topLayout->addSpacing(8);
-    topLayout->addWidget(locationLabel_, 1);
-    topLayout->addSpacing(8);
+    topLayout->addStretch(1);
+    topLayout->addWidget(zoomResetButton_);
+    topLayout->addWidget(findButton_);
     topLayout->addWidget(printButton_);
 
     auto* topDivider = new QFrame(this);
@@ -222,7 +180,7 @@ void HelpDialog::initUi(const QString& initialTopicId)
     // Left Sidebar: Search + Hierarchical Volume/Topic Tree
     auto* sidebar = new QWidget(this);
     sidebar->setObjectName(QStringLiteral("helpSidebar"));
-    sidebar->setMinimumWidth(220);
+    sidebar->setMinimumWidth(240);
 
     searchEdit_ = new QLineEdit(sidebar);
     searchEdit_->setObjectName(QStringLiteral("helpSearchEdit"));
@@ -231,7 +189,7 @@ void HelpDialog::initUi(const QString& initialTopicId)
 
     searchHintLabel_ = new QLabel(sidebar);
     searchHintLabel_->setObjectName(QStringLiteral("helpSearchHint"));
-    searchHintLabel_->setProperty("secondaryText", true);
+    searchHintLabel_->setProperty("role", QStringLiteral("mutedHint"));
     searchHintLabel_->setWordWrap(true);
     searchHintLabel_->hide();
 
@@ -242,6 +200,7 @@ void HelpDialog::initUi(const QString& initialTopicId)
     navView_ = new QTreeView(sidebar);
     navView_->setObjectName(QStringLiteral("helpNav"));
     navView_->setModel(navProxy_);
+    navView_->setItemDelegate(new HelpNavItemDelegate(navView_));
     navView_->setHeaderHidden(true);
     navView_->setFrameShape(QFrame::NoFrame);
     navView_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -251,6 +210,7 @@ void HelpDialog::initUi(const QString& initialTopicId)
     navView_->setAnimated(true);
     navView_->setIndentation(16);
     navView_->setIconSize(QSize(15, 15));
+    navView_->setTextElideMode(Qt::ElideRight);
     smoothscroll::install(navView_);
 
     auto* sidebarLayout = new QVBoxLayout(sidebar);
@@ -260,23 +220,69 @@ void HelpDialog::initUi(const QString& initialTopicId)
     sidebarLayout->addWidget(searchHintLabel_);
     sidebarLayout->addWidget(navView_, 1);
 
-    // Right Content Browser
-    browser_ = new QTextBrowser(this);
+    // Right Content Host: Collapsible In-Page Find Bar + Content Browser
+    auto* contentHost = new QWidget(this);
+    contentHost->setObjectName(QStringLiteral("helpContentHost"));
+    auto* contentLayout = new QVBoxLayout(contentHost);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(0);
+
+    findBar_ = new QWidget(contentHost);
+    findBar_->setObjectName(QStringLiteral("helpFindBar"));
+    auto* findLayout = new QHBoxLayout(findBar_);
+    findLayout->setContentsMargins(14, 6, 12, 6);
+    findLayout->setSpacing(6);
+
+    findEdit_ = new QLineEdit(findBar_);
+    findEdit_->setObjectName(QStringLiteral("helpFindEdit"));
+    findEdit_->setPlaceholderText(i18n::tr("在当前主题中查找..."));
+    findEdit_->setClearButtonEnabled(true);
+    findEdit_->setMinimumWidth(220);
+    findEdit_->installEventFilter(this);
+
+    findCountLabel_ = new QLabel(findBar_);
+    findCountLabel_->setObjectName(QStringLiteral("helpFindCountLabel"));
+    findCountLabel_->setProperty("role", QStringLiteral("mutedHint"));
+    findCountLabel_->setMinimumWidth(46);
+    findCountLabel_->setAlignment(Qt::AlignCenter);
+
+    findPrevButton_ = makeNavToolButton(
+        QStringLiteral("helpFindPrevButton"), apptheme::IconId::PrevDiff,
+        QString(), i18n::tr("上一处匹配 (Shift+Enter)"), findBar_);
+    findNextButton_ = makeNavToolButton(
+        QStringLiteral("helpFindNextButton"), apptheme::IconId::NextDiff,
+        QString(), i18n::tr("下一处匹配 (Enter)"), findBar_);
+    findCloseButton_ = makeNavToolButton(
+        QStringLiteral("helpFindCloseButton"), apptheme::IconId::Cancel,
+        QString(), i18n::tr("关闭页内查找 (Esc)"), findBar_);
+
+    findLayout->addWidget(findEdit_, 1);
+    findLayout->addWidget(findCountLabel_);
+    findLayout->addWidget(findPrevButton_);
+    findLayout->addWidget(findNextButton_);
+    findLayout->addWidget(findCloseButton_);
+    findBar_->hide();
+
+    browser_ = new QTextBrowser(contentHost);
     browser_->setObjectName(QStringLiteral("helpContentBrowser"));
     browser_->setFrameShape(QFrame::NoFrame);
-    browser_->document()->setDocumentMargin(22);
+    browser_->document()->setDocumentMargin(26);
     browser_->setOpenLinks(false);
     browser_->setOpenExternalLinks(false);
+    browser_->viewport()->installEventFilter(this);
     smoothscroll::install(browser_);
+
+    contentLayout->addWidget(findBar_);
+    contentLayout->addWidget(browser_, 1);
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
     splitter_->setObjectName(QStringLiteral("helpSplitter"));
     splitter_->setChildrenCollapsible(false);
     splitter_->addWidget(sidebar);
-    splitter_->addWidget(browser_);
+    splitter_->addWidget(contentHost);
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
-    splitter_->setSizes({272, 708});
+    splitter_->setSizes({300, 740});
 
     buildNavigationTree();
 
@@ -313,8 +319,14 @@ void HelpDialog::initUi(const QString& initialTopicId)
     connect(backButton_, &QToolButton::clicked, this, &HelpDialog::goBack);
     connect(forwardButton_, &QToolButton::clicked, this, &HelpDialog::goForward);
     connect(homeButton_, &QToolButton::clicked, this, &HelpDialog::goHome);
+    connect(zoomResetButton_, &QToolButton::clicked, this, &HelpDialog::resetZoom);
+    connect(findButton_, &QToolButton::clicked, this, &HelpDialog::openFindBar);
     connect(printButton_, &QToolButton::clicked, this, &HelpDialog::printCurrentTopic);
     connect(searchEdit_, &QLineEdit::textChanged, this, &HelpDialog::onSearchTextChanged);
+    connect(findEdit_, &QLineEdit::textChanged, this, &HelpDialog::onFindTextChanged);
+    connect(findPrevButton_, &QToolButton::clicked, this, &HelpDialog::findPrevious);
+    connect(findNextButton_, &QToolButton::clicked, this, &HelpDialog::findNext);
+    connect(findCloseButton_, &QToolButton::clicked, this, &HelpDialog::closeFindBar);
     connect(navView_->selectionModel(), &QItemSelectionModel::currentChanged,
             this, &HelpDialog::onNavCurrentChanged);
     connect(browser_, &QTextBrowser::anchorClicked, this, &HelpDialog::onAnchorClicked);
@@ -328,6 +340,18 @@ void HelpDialog::initUi(const QString& initialTopicId)
     connect(fwdShortcut, &QShortcut::activated, this, &HelpDialog::goForward);
     auto* printShortcut = new QShortcut(QKeySequence::Print, this);
     connect(printShortcut, &QShortcut::activated, this, &HelpDialog::printCurrentTopic);
+    auto* findShortcut = new QShortcut(QKeySequence::Find, this);
+    connect(findShortcut, &QShortcut::activated, this, &HelpDialog::openFindBar);
+    auto* findNextShortcut = new QShortcut(QKeySequence::FindNext, this);
+    connect(findNextShortcut, &QShortcut::activated, this, &HelpDialog::findNext);
+    auto* findPrevShortcut = new QShortcut(QKeySequence::FindPrevious, this);
+    connect(findPrevShortcut, &QShortcut::activated, this, &HelpDialog::findPrevious);
+    auto* zoomInShortcut = new QShortcut(QKeySequence::ZoomIn, this);
+    connect(zoomInShortcut, &QShortcut::activated, this, &HelpDialog::zoomInContent);
+    auto* zoomOutShortcut = new QShortcut(QKeySequence::ZoomOut, this);
+    connect(zoomOutShortcut, &QShortcut::activated, this, &HelpDialog::zoomOutContent);
+    auto* zoomResetShortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_0), this);
+    connect(zoomResetShortcut, &QShortcut::activated, this, &HelpDialog::resetZoom);
 
     connect(&PreferencesBus::instance(), &PreferencesBus::themeChanged, this, [this]() {
         refreshContent(true);
@@ -352,6 +376,7 @@ void HelpDialog::buildNavigationTree()
         volItem->setFont(volumeFont);
         volItem->setFlags(Qt::ItemIsEnabled);
         volItem->setSizeHint(QSize(0, 30));
+        volItem->setData(static_cast<int>(vol.icon), kIconIdRole);
 
         for (const helpcontent::Topic& topic : std::as_const(topics_)) {
             if (topic.volumeId != vol.id) {
@@ -361,6 +386,7 @@ void HelpDialog::buildNavigationTree()
             topicItem->setSizeHint(QSize(0, 28));
             topicItem->setData(topic.id, kTopicIdRole);
             topicItem->setData(helpcontent::plainTextForSearch(topic), kSearchCorpusRole);
+            topicItem->setData(static_cast<int>(topic.icon), kIconIdRole);
             volItem->appendRow(topicItem);
         }
         navModel_->appendRow(volItem);
@@ -488,11 +514,6 @@ int HelpDialog::currentTopicIndex() const
     return t ? t->index : 0;
 }
 
-int HelpDialog::currentChapterIndex() const
-{
-    return currentTopicIndex();
-}
-
 int HelpDialog::topicCount() const
 {
     return topics_.size();
@@ -561,24 +582,6 @@ void HelpDialog::changeEvent(QEvent* event)
     }
 }
 
-void HelpDialog::resizeEvent(QResizeEvent* event)
-{
-    QDialog::resizeEvent(event);
-    updateLocationElision();
-}
-
-void HelpDialog::updateLocationElision()
-{
-    if (!locationLabel_) {
-        return;
-    }
-    const int avail = locationLabel_->width() > 40 ? locationLabel_->width() - 8 : 300;
-    const QString elided = locationLabel_->fontMetrics().elidedText(
-        fullLocationText_, Qt::ElideMiddle, qMax(80, avail));
-    locationLabel_->setText(elided);
-    locationLabel_->setToolTip(fullLocationText_);
-}
-
 void HelpDialog::renderCurrentTopic(const QString& anchor, bool preserveScroll)
 {
     const helpcontent::Topic* topic = helpcontent::findTopic(topics_, currentTopicId_);
@@ -586,16 +589,13 @@ void HelpDialog::renderCurrentTopic(const QString& anchor, bool preserveScroll)
         return;
     }
     const QString volTitle = helpcontent::volumeTitleForId(volumes_, topic->volumeId);
-    fullLocationText_ = volTitle.isEmpty()
-        ? topic->title
-        : QStringLiteral("%1 › %2").arg(volTitle, topic->title);
-    updateLocationElision();
 
     const int scrollPos = (preserveScroll && browser_->verticalScrollBar())
         ? browser_->verticalScrollBar()->value()
         : 0;
     lastRenderedDark_ = apptheme::isDark();
-    browser_->setHtml(helpcontent::renderTopicHtml(*topic, volTitle, lastRenderedDark_, false));
+    const qreal basePt = 10.0 + static_cast<qreal>(zoomSteps_);
+    browser_->setHtml(helpcontent::renderTopicHtml(*topic, volTitle, lastRenderedDark_, false, basePt));
 
     if (!anchor.isEmpty()) {
         browser_->scrollToAnchor(anchor);
@@ -605,7 +605,9 @@ void HelpDialog::renderCurrentTopic(const QString& anchor, bool preserveScroll)
         browser_->verticalScrollBar()->setValue(0);
     }
 
-    if (searchEdit_ && !searchEdit_->text().trimmed().isEmpty()) {
+    if (findBar_ && findBar_->isVisible() && findEdit_ && !findEdit_->text().trimmed().isEmpty()) {
+        rebuildFindMatches(false);
+    } else if (searchEdit_ && !searchEdit_->text().trimmed().isEmpty()) {
         applySearchHighlight(searchEdit_->text());
     }
 }
@@ -622,19 +624,13 @@ void HelpDialog::refreshContent(bool force)
     if (backButton_) backButton_->setIcon(apptheme::icon(apptheme::IconId::CopyLeft));
     if (forwardButton_) forwardButton_->setIcon(apptheme::icon(apptheme::IconId::CopyRight));
     if (homeButton_) homeButton_->setIcon(apptheme::icon(apptheme::IconId::Home));
+    if (findButton_) findButton_->setIcon(apptheme::icon(apptheme::IconId::Search));
     if (printButton_) printButton_->setIcon(apptheme::icon(apptheme::IconId::File));
-    for (int v = 0; v < navModel_->rowCount() && v < volumes_.size(); ++v) {
-        if (QStandardItem* volItem = navModel_->item(v)) {
-            volItem->setIcon(apptheme::icon(volumes_.at(v).icon));
-            for (int r = 0; r < volItem->rowCount(); ++r) {
-                if (QStandardItem* tItem = volItem->child(r)) {
-                    if (const helpcontent::Topic* t =
-                            helpcontent::findTopic(topics_, tItem->data(kTopicIdRole).toString())) {
-                        tItem->setIcon(apptheme::icon(t->icon));
-                    }
-                }
-            }
-        }
+    if (findPrevButton_) findPrevButton_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    if (findNextButton_) findNextButton_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    if (findCloseButton_) findCloseButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
+    if (navView_ && navView_->viewport()) {
+        navView_->viewport()->update();
     }
     renderCurrentTopic(QString(), true);
 }
@@ -761,42 +757,6 @@ void HelpDialog::pushHistory(const QString& topicId, const QString& anchor)
         history_.removeFirst();
     }
     historyIndex_ = history_.size() - 1;
-}
-
-void HelpDialog::applySearchHighlight(const QString& query)
-{
-    if (!browser_) {
-        return;
-    }
-    const QString trimmed = query.trimmed();
-    if (trimmed.isEmpty()) {
-        browser_->setExtraSelections({});
-        return;
-    }
-    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
-    QTextCharFormat fmt;
-    fmt.setBackground(tk.warningBg);
-    fmt.setForeground(tk.textPrimary);
-
-    QList<QTextEdit::ExtraSelection> selections;
-    QTextDocument* doc = browser_->document();
-    QTextCursor cursor(doc);
-    bool scrolled = false;
-    while (!cursor.isNull() && !cursor.atEnd()) {
-        cursor = doc->find(trimmed, cursor);
-        if (!cursor.isNull()) {
-            QTextEdit::ExtraSelection sel;
-            sel.cursor = cursor;
-            sel.format = fmt;
-            selections.append(sel);
-            if (!scrolled) {
-                browser_->setTextCursor(cursor);
-                browser_->ensureCursorVisible();
-                scrolled = true;
-            }
-        }
-    }
-    browser_->setExtraSelections(selections);
 }
 
 QString HelpDialog::softwareInformationText()

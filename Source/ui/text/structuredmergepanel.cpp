@@ -1,6 +1,6 @@
 #include "structuredmergepanel.h"
 #include "structuredmergemodel.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "smoothscroll.h"
 #include "i18n.h"
 
@@ -56,7 +56,7 @@ StructuredMergePanel::StructuredMergePanel(QWidget* parent)
 
     formatBadge_ = new QLabel(i18n::tr("结构化合并"), toolbar);
     formatBadge_->setObjectName(QStringLiteral("structuredMergeFormatBadge"));
-    formatBadge_->setProperty("statusPill", true);
+    formatBadge_->setProperty("role", QStringLiteral("keyCap"));
     tb->addWidget(formatBadge_);
 
     summaryLabel_ = new QLabel(i18n::tr("未加载"), toolbar);

@@ -1,3 +1,4 @@
+#include "appleprintpreviewdialog.h"
 #include "binaryreport.h"
 #include "bfc_ui_test_support.h"
 #include "binaryreportdialog.h"
@@ -8,10 +9,15 @@
 #include "textreport.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QFile>
 #include <QImage>
+#include <QPrintPreviewWidget>
+#include <QPrinter>
+#include <QPrinterInfo>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QToolButton>
 
 #include <iostream>
 
@@ -190,6 +196,58 @@ int main(int argc, char* argv[])
         failures += !require(!printbus::exportPdf(job, badPath, &missingDirErr)
                                  && missingDirErr.contains(QString::fromUtf8("目录不存在")),
                              "missing output directory should return Chinese error");
+    }
+
+    // 6. ApplePrintPreviewDialog UI contract, toolbar controls & paintRequested
+    {
+        auto printer = printbus::createPreviewPrinter(false);
+        printbus::configurePrinter(printer.get(), true);
+        ApplePrintPreviewDialog dlg(printer.get());
+        int paintCalls = 0;
+        QObject::connect(&dlg, &ApplePrintPreviewDialog::paintRequested, [&paintCalls](QPrinter* p) {
+            ++paintCalls;
+            printbus::PrintJob j;
+            j.title = QString::fromUtf8("测试打印");
+            j.html = QStringLiteral("<html><body><h1>Hello</h1></body></html>");
+            printbus::paintJob(j, p);
+        });
+        auto* exportBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewExportPdfBtn"));
+        auto* printBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewPrintBtn"));
+        auto* zoomCombo = dlg.findChild<QComboBox*>(QStringLiteral("printPreviewZoomCombo"));
+        auto* portraitBtn = dlg.findChild<QToolButton*>(QStringLiteral("printPreviewPortraitBtn"));
+        auto* inspector = dlg.findChild<QWidget*>(QStringLiteral("applePrintInspector"));
+        auto* paperCombo = dlg.findChild<QComboBox*>(QStringLiteral("printInspectorPaperSizeCombo"));
+        auto* sysPropsBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewSystemPropsBtn"));
+        auto* toggleBtn = dlg.findChild<QPushButton*>(QStringLiteral("printPreviewPageSetupBtn"));
+        failures += !require(dlg.previewWidget() != nullptr && printBtn != nullptr
+                                 && printBtn->property("primaryAction").toBool()
+                                 && zoomCombo != nullptr && zoomCombo->count() >= 6
+                                 && portraitBtn != nullptr && exportBtn != nullptr && !exportBtn->isVisible()
+                                 && inspector != nullptr && paperCombo != nullptr && paperCombo->count() >= 4
+                                 && sysPropsBtn != nullptr && toggleBtn != nullptr && toggleBtn->isCheckable(),
+                             "ApplePrintPreviewDialog should expose Apple toolbar and right-side print inspector controls");
+        bool pdfTriggered = false;
+        dlg.setExportPdfHandler([&pdfTriggered]() { pdfTriggered = true; });
+        dlg.show();
+        QCoreApplication::processEvents();
+        failures += !require(exportBtn->isVisible() && inspector->isVisible() && paintCalls >= 1,
+                             "ApplePrintPreviewDialog should show Export PDF button, print inspector, and render preview");
+        // Verify changing paper size in inspector updates QPrinter pageLayout directly
+        const int letterIdx = paperCombo->findData(static_cast<int>(QPageSize::Letter));
+        if (letterIdx >= 0) {
+            paperCombo->setCurrentIndex(letterIdx);
+            QCoreApplication::processEvents();
+            failures += !require(printer->pageLayout().pageSize().id() == QPageSize::Letter,
+                                 "Changing paper size in Apple print inspector must update QPrinter layout");
+        }
+        toggleBtn->setChecked(false);
+        QCoreApplication::processEvents();
+        failures += !require(!inspector->isVisible(),
+                             "Unchecking print settings button should collapse right-side print inspector");
+        exportBtn->click();
+        failures += !require(pdfTriggered, "Export PDF handler should fire on click");
+        failures += !require(!dlg.windowTitle().contains(QStringLiteral("Compare")),
+                             "ApplePrintPreviewDialog title must not duplicate Compare suffix");
     }
 
     if (failures == 0) {

@@ -4,6 +4,7 @@
 #include "i18n.h"
 
 #include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -12,12 +13,12 @@
 
 namespace {
 
-bool isLocalRegularFilePath(const QString& rawPath)
+bool isLocalWatchablePath(const QString& rawPath)
 {
     const QString trimmed = rawPath.trimmed();
     if (trimmed.isEmpty()) return false;
     const QFileInfo info(trimmed);
-    return info.exists() && info.isFile();
+    return info.exists() && (info.isFile() || info.isDir());
 }
 
 } // namespace
@@ -26,6 +27,7 @@ bool ExternalChangeBanner::FileStamp::operator==(const FileStamp& other) const
 {
     return QString::compare(path, other.path, Qt::CaseInsensitive) == 0
         && exists == other.exists
+        && isDir == other.isDir
         && size == other.size
         && mtimeMs == other.mtimeMs;
 }
@@ -39,10 +41,11 @@ ExternalChangeBanner::ExternalChangeBanner(QWidget* parent)
 {
     setObjectName(QStringLiteral("externalChangeBanner"));
     setProperty("externalChangeBanner", true);
+    setProperty("bfcThemeAware", true);
     setFixedHeight(32);
 
     iconLabel_->setFixedSize(16, 16);
-    iconLabel_->setPixmap(apptheme::icon(apptheme::IconId::Reload).pixmap(14, 14));
+    iconLabel_->setPixmap(apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
 
     messageLabel_->setObjectName(QStringLiteral("externalChangeMessage"));
     messageLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -71,6 +74,17 @@ ExternalChangeBanner::ExternalChangeBanner(QWidget* parent)
     hide();
 }
 
+void ExternalChangeBanner::changeEvent(QEvent* event)
+{
+    QFrame::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
+        if (iconLabel_) {
+            iconLabel_->setPixmap(
+                apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
+        }
+    }
+}
+
 QVector<ExternalChangeBanner::FileStamp> ExternalChangeBanner::captureStamps(const QStringList& paths)
 {
     QVector<FileStamp> out;
@@ -84,8 +98,9 @@ QVector<ExternalChangeBanner::FileStamp> ExternalChangeBanner::captureStamps(con
         const QFileInfo info(clean);
         FileStamp st;
         st.path = clean;
-        st.exists = info.exists() && info.isFile();
-        st.size = st.exists ? info.size() : -1;
+        st.isDir = info.exists() && info.isDir();
+        st.exists = info.exists() && (info.isFile() || info.isDir());
+        st.size = (st.exists && !st.isDir) ? info.size() : -1;
         st.mtimeMs = st.exists ? info.lastModified().toMSecsSinceEpoch() : 0;
         out.append(st);
     }
@@ -95,11 +110,11 @@ QVector<ExternalChangeBanner::FileStamp> ExternalChangeBanner::captureStamps(con
 void ExternalChangeBanner::recordSnapshot(const QString& sessionId, const QStringList& paths)
 {
     if (sessionId.isEmpty()) return;
-    QStringList existingFiles;
+    QStringList existingPaths;
     for (const QString& p : paths) {
-        if (isLocalRegularFilePath(p)) existingFiles.append(p);
+        if (isLocalWatchablePath(p)) existingPaths.append(p);
     }
-    if (existingFiles.isEmpty()) {
+    if (existingPaths.isEmpty()) {
         baselines_.remove(sessionId);
         dismissed_.remove(sessionId);
         if (displayedSessionId_ == sessionId) {
@@ -109,13 +124,30 @@ void ExternalChangeBanner::recordSnapshot(const QString& sessionId, const QStrin
         }
         return;
     }
-    baselines_.insert(sessionId, captureStamps(existingFiles));
+    baselines_.insert(sessionId, captureStamps(existingPaths));
     dismissed_.remove(sessionId);
     if (displayedSessionId_ == sessionId) {
         hide();
         displayedSessionId_.clear();
         displayedChangedStamps_.clear();
     }
+}
+
+bool ExternalChangeBanner::hasActualFileChanges(const QString& sessionId) const
+{
+    if (sessionId.isEmpty() || !baselines_.contains(sessionId)) return false;
+    const QVector<FileStamp> base = baselines_.value(sessionId);
+    if (base.isEmpty()) return false;
+    QStringList trackedPaths;
+    for (const FileStamp& b : base) trackedPaths.append(b.path);
+    const QVector<FileStamp> now = captureStamps(trackedPaths);
+    if (now.size() != base.size()) return false;
+    for (int i = 0; i < base.size(); ++i) {
+        if (!base.at(i).isDir && !(base.at(i) == now.at(i))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool ExternalChangeBanner::checkSession(const QString& sessionId,
@@ -135,15 +167,19 @@ bool ExternalChangeBanner::checkSession(const QString& sessionId,
     if (now.size() != base.size()) return false;
 
     QStringList changedNames;
+    bool allDirs = true;
     for (int i = 0; i < base.size(); ++i) {
+        if (base.at(i).isDir) continue;
         if (!(base.at(i) == now.at(i))) {
+            allDirs = false;
             const QString name = QFileInfo(base.at(i).path).fileName();
             changedNames.append(name.isEmpty() ? base.at(i).path : name);
         }
     }
     Q_UNUSED(currentPaths);
+    Q_UNUSED(allDirs);
     if (changedNames.isEmpty()) {
-        if (displayedSessionId_ == sessionId) {
+        if (displayedSessionId_ == sessionId && !displayedChangedStamps_.isEmpty()) {
             hide();
             displayedSessionId_.clear();
             displayedChangedStamps_.clear();
@@ -158,14 +194,70 @@ bool ExternalChangeBanner::checkSession(const QString& sessionId,
         ? i18n::tr("文件已在外部被修改：%1").arg(changedNames.first())
         : i18n::tr("%1 个文件已在外部被修改：%2")
               .arg(changedNames.size())
-              .arg(changedNames.join(QString::fromUtf8("、")));
+              .arg(changedNames.join(i18n::isEnglish() ? QStringLiteral(", ") : QString::fromUtf8("、")));
     if (hasUnsavedEdits) {
         msg += i18n::tr("（当前存在未保存修改，重新加载前会先确认）");
     }
-    iconLabel_->setPixmap(apptheme::icon(apptheme::IconId::Reload).pixmap(14, 14));
+    iconLabel_->setPixmap(
+        apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
     messageLabel_->setText(msg);
     displayedSessionId_ = sessionId;
     displayedChangedStamps_ = now;
+    show();
+    return true;
+}
+
+bool ExternalChangeBanner::notifyLiveChanges(const QString& sessionId,
+                                             const QStringList& changedPaths,
+                                             bool hasUnsavedEdits)
+{
+    if (sessionId.isEmpty() || changedPaths.isEmpty()) return false;
+    QStringList names;
+    bool hasDir = false;
+    bool hasFile = false;
+    QSet<QString> seen;
+    for (const QString& raw : changedPaths) {
+        const QFileInfo info(raw);
+        if (info.exists() && info.isDir()) hasDir = true;
+        else hasFile = true;
+        const QString name = info.fileName().isEmpty() ? raw : info.fileName();
+        const QString key = name.toCaseFolded();
+        if (!seen.contains(key)) {
+            seen.insert(key);
+            names.append(name);
+        }
+    }
+    if (names.isEmpty()) return false;
+    QStringList trackedPaths;
+    const QVector<FileStamp> base = baselines_.value(sessionId);
+    if (!base.isEmpty()) {
+        for (const FileStamp& b : base) trackedPaths.append(b.path);
+    } else {
+        trackedPaths = changedPaths;
+    }
+    const QVector<FileStamp> liveStamps = captureStamps(trackedPaths);
+    if (!liveStamps.isEmpty() && dismissed_.value(sessionId) == liveStamps) {
+        return false;
+    }
+    const QString sep = i18n::isEnglish() ? QStringLiteral(", ") : QString::fromUtf8("、");
+    QString msg;
+    if (hasDir && !hasFile) {
+        msg = names.size() == 1
+            ? i18n::tr("文件夹内容已发生外部变化：%1").arg(names.first())
+            : i18n::tr("%1 个文件夹内容已发生外部变化：%2").arg(names.size()).arg(names.join(sep));
+    } else {
+        msg = names.size() == 1
+            ? i18n::tr("文件已在外部被修改：%1").arg(names.first())
+            : i18n::tr("%1 个文件已在外部被修改：%2").arg(names.size()).arg(names.join(sep));
+    }
+    if (hasUnsavedEdits) {
+        msg += i18n::tr("（当前存在未保存修改，重新加载前会先确认）");
+    }
+    iconLabel_->setPixmap(
+        apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
+    messageLabel_->setText(msg);
+    displayedSessionId_ = sessionId;
+    displayedChangedStamps_ = liveStamps;
     show();
     return true;
 }

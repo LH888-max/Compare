@@ -2,7 +2,7 @@
 #define WINDOWMENUACTIONBINDER_H
 
 #include "tabsessionstore.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QObject>
 #include <QPoint>
@@ -81,7 +81,6 @@ public:
     void applyPreferences();
 
     void openCmdPalette(bool onWorkflow);
-    void openQuickSwitch(TitleBar* titleBar);
     void showTabContextMenu(QTabBar* sessionTabs, const QPoint& pos);
 
     const workflowux::AppMenus& appMenus() const { return appMenus_; }

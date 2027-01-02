@@ -57,6 +57,7 @@ public:
         QLineEdit* columnMappingEdit = nullptr;
         QLineEdit* columnRulesEdit = nullptr;
         QDoubleSpinBox* numericToleranceSpin = nullptr;
+        QDoubleSpinBox* numericRelativeToleranceSpin = nullptr;
         QSpinBox* dateTimeToleranceSpin = nullptr;
         QCheckBox* sortCheck = nullptr;
         QCheckBox* alignUnsortedCheck = nullptr;
@@ -132,11 +133,13 @@ public:
     bool setAdditionalKeyColumn(const OptionsControls& c, int columnIndex, bool enabled, QString* errorOut);
     bool setColumnRuleType(const OptionsControls& c, int columnIndex, int kind);
     bool setColumnNumericTolerance(const OptionsControls& c, int columnIndex, double tolerance);
+    bool setColumnNumericRelativeTolerance(const OptionsControls& c, int columnIndex, double relativeTolerance);
     bool setColumnDateTimeTolerance(const OptionsControls& c, int columnIndex, qint64 seconds);
     bool resetColumnRules(const OptionsControls& c, int columnIndex, QString* errorOut);
 
     static int ruleKind(const QString& raw, int column);
     static QString ruleToleranceText(const QString& raw, int column, int* kindOut = nullptr);
+    static QString ruleRelativeToleranceText(const QString& raw, int column);
     static QString shiftColumnListText(const QString& raw, int delta);
     static bool isSchemaTab(const SheetRun& run, int index, int totalCount,
                             const QString& leftPath, const QString& rightPath);

@@ -5,6 +5,9 @@
 <p><b>Image Compare</b> inspects raster artwork, UI screenshots, render outputs, and photographs pixel by pixel with interactive visual comparison overlays and metadata diffing.</p>
 <ul>
 <li><b>Synchronized zoom &amp; pan:</b> Use <code>Ctrl+Wheel</code> to zoom both sides and diff overlays in lockstep, and click-drag to pan synchronously down to individual pixels.</li>
+<li><b>8&times; A/B Split Pixel Loupe:</b> Enable the toolbar loupe button to inspect an interactive 8&times; magnified side-by-side pixel grid wherever your cursor hovers, ideal for verifying sub-pixel antialiasing and 1 px borders.</li>
+<li><b>Marquee Pixel Measurement:</b> Toggle the marquee measurement tool (or hold <code>Shift</code> and drag anywhere on the canvas) to measure coordinates, dimensions, pixel count, average/max <code>&Delta;RGB</code>, perceptual <b>CIE Lab &Delta;E</b>, and differing-pixel percentage in real time.</li>
+<li><b>Multi-frame GIF / WebP / Multi-page TIFF Stepping:</b> Animated and multi-page images automatically show a bottom frame bar to step frame by frame, list differing frame indices, and jump directly between differing frames.</li>
 <li><b>&gt;64 MP sliding-strip exact stats:</b> Images exceeding <b>64 megapixels</b> automatically compute exact pixel difference statistics using low-memory sliding-strip passes while rendering a responsive downsampled preview—and apply <b>WIC EXIF orientation</b> automatically so rotated camera photos display upright.</li>
 </ul>
 
@@ -27,7 +30,8 @@
 <ul>
 <li><b>Channel &amp; Perceptual Delta-E tolerance:</b> Set numeric per-channel tolerance or enable <b>Perceptual Delta-E</b> tolerance to ignore imperceptible JPEG compression or color quantization differences.</li>
 <li><b>Alpha toggle &amp; channel selector:</b> Include or ignore the Alpha transparency channel, and isolate <b>RGB</b>, individual color channels, or <b>Alpha</b> in the channel selector.</li>
-<li><b>Right-click eyedropper background ignore:</b> Right-click any background color on the canvas with the eyedropper to exclude that color from difference calculations.</li>
+<li><b>Canvas context menu &amp; eyedropper background ignore:</b> Right-click anywhere on the canvas to copy the <b>Left Image</b>, <b>Right Image</b>, <b>Diff Image</b>, or <b>pixel details</b> to the clipboard, or use the eyedropper to exclude a background color from difference calculations.</li>
+<li><b>Compare Selected Region Only, Ignore Masks &amp; Adaptive Size Scaling:</b> Click <b>Region Only</b> or <b>Ignore Mask</b> and drag on the canvas to focus comparison on a specific region or mask out dynamic areas such as timestamps or watermarks (up to 32 masks). When two images have different dimensions, enable <b>Scale to Match Size</b> to smoothly scale Right B to Left A's dimensions before pixel comparison.</li>
 <li><b>Manual X/Y offset nudging &amp; auto alignment:</b> Nudge pixel alignment manually with <code>-10</code>, <code>-1</code>, <code>+1</code>, <code>+10</code>, and <code>Reset</code> controls along X and Y, or click <b>Auto Align</b> to detect the optimal overlap offset automatically.</li>
 </ul>
 

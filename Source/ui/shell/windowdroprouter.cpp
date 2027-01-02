@@ -375,7 +375,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
                 merge->startWorkflowThreeWayMerge(
                     basePath, leftPath, rightPath, outputPath,
                     callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
-                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("打开三方文件夹合并并开始分析。"), 6000);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从 %1 打开三方文件夹合并并开始分析。").arg(sourceName), 6000);
                 return true;
             }
             return false;
@@ -387,7 +387,7 @@ bool WindowDropRouter::openLocalPaths(const QStringList& paths, const QString& s
                 merge->startWorkflowThreeWayMerge(
                     baseOptionalMissing ? QString() : basePath, leftPath, rightPath, outputPath,
                     callbacks_.mergeSavedReceiver, callbacks_.onMergeOutputSaved);
-                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("打开三方文本合并并开始合并。"), 6000);
+                if (callbacks_.showStatus) callbacks_.showStatus(i18n::tr("已从 %1 打开三方文本合并并开始合并。").arg(sourceName), 6000);
                 return true;
             }
             return false;

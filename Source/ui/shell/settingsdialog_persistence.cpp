@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "apptheme.h"
 
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
@@ -8,7 +9,7 @@
 #include "settingsstore.h"
 
 #include <QCheckBox>
-#include <QColorDialog>
+#include "applecolordialog.h"
 #include <QComboBox>
 #include <QEvent>
 #include <QFontDatabase>
@@ -125,6 +126,9 @@ void SettingsDialog::saveAppearanceSettings()
     if (singleInstanceCheck_) {
         apptheme::setSingleInstance(singleInstanceCheck_->isChecked());
     }
+    if (autoReloadCheck_) {
+        settingsstore::writeAutoReloadExternalChanges(autoReloadCheck_->isChecked());
+    }
     if (monoFamilyCombo_) {
         apptheme::setMonoFontFamily(monoFamilyCombo_->currentData().toString());
     }
@@ -226,7 +230,8 @@ void SettingsDialog::checkShortcutConflicts()
     if (conflicts.isEmpty()) {
         shortcutConflictLabel_->setVisible(false);
     } else {
-        shortcutConflictLabel_->setText(i18n::tr("检测到快捷键冲突：%1（请调整后再保存）").arg(conflicts.join(QStringLiteral("、"))));
+        shortcutConflictLabel_->setText(i18n::tr("检测到快捷键冲突：%1（请调整后再保存）")
+            .arg(conflicts.join(i18n::isEnglish() ? QStringLiteral(", ") : QStringLiteral("、"))));
         shortcutConflictLabel_->setVisible(true);
     }
 }
@@ -242,7 +247,7 @@ void SettingsDialog::openPalettePicker(int index)
     const bool dark = previewPaletteDark();
     QVector<QColor>& bucket = dark ? pendingDiffColorsDark_ : pendingDiffColorsLight_;
     if (index < 0 || index >= bucket.size()) return;
-    const QColor picked = QColorDialog::getColor(bucket.at(index), this, i18n::tr("选择差异高亮色"));
+    const QColor picked = AppleColorDialog::getColor(bucket.at(index), this, i18n::tr("选择差异高亮色"), false);
     if (picked.isValid()) {
         bucket[index] = picked;
         if (dark) paletteDirtyDark_ = true;
@@ -314,6 +319,7 @@ void SettingsDialog::reloadFromPreferences()
     if (classicMenuCheck_) classicMenuCheck_->setChecked(apptheme::classicMenu());
     if (startupCombo_) { const int idx = startupCombo_->findData(apptheme::startupPage()); startupCombo_->setCurrentIndex(idx >= 0 ? idx : 0); }
     if (singleInstanceCheck_) singleInstanceCheck_->setChecked(apptheme::singleInstance());
+    if (autoReloadCheck_) autoReloadCheck_->setChecked(settingsstore::readAutoReloadExternalChanges());
     if (monoFamilyCombo_) {
         const QString fam = apptheme::monoFontFamily();
         if (!fam.isEmpty() && monoFamilyCombo_->findData(fam) < 0) monoFamilyCombo_->addItem(fam, fam);

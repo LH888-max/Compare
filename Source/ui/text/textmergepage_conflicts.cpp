@@ -5,10 +5,11 @@
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
+#include "textdetailbar.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "diffoverviewwidget.h"
 #include "responsivecommandbar.h"
@@ -131,6 +132,7 @@ void TextMergePage::mergeCompleted(bool clean,
     outputEdit_->clearActiveHighlight();
     outputEdit_->clearSearchHighlight();
     visual_->clearSourceConflictHighlights(*state_, this);
+    visual_->clearProvenanceHighlights(this);
     const QString langPath = !baseEdit_->text().trimmed().isEmpty()
         ? baseEdit_->text().trimmed()
         : (!leftEdit_->text().trimmed().isEmpty() ? leftEdit_->text().trimmed() : rightEdit_->text().trimmed());
@@ -150,8 +152,8 @@ void TextMergePage::mergeCompleted(bool clean,
     updateConflictControls();
     if (!state_->activeConflictIndices().isEmpty()) selectConflict(0);
     progressBar_->setValue(1000);
-    saveButton_->setEnabled(true);
-    saveAction_->setEnabled(true);
+    saveButton_->setEnabled(!isSlotReadOnly(2));
+    saveAction_->setEnabled(!isSlotReadOnly(2));
     updateStructuredTreeAvailability();
     const bool structuredCandidate = structuredTreeButton_ && structuredTreeButton_->isEnabled();
     if (isStructuredTreeMode()) {
@@ -178,6 +180,10 @@ void TextMergePage::startTwoWayMerge(const QString& leftPath, const QString& rig
 bool TextMergePage::adoptSelectionFrom(bool rightSide)
 {
     if (busy()) return false;
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return false;
+    }
     QPlainTextEdit* source = rightSide ? rightPreview_ : leftPreview_;
     if (!source) return false;
     QTextCursor srcCursor = source->textCursor();
@@ -304,6 +310,7 @@ void TextMergePage::selectDifference(int diffOrderIndex)
     outputEdit_->centerCursor();
     outputEdit_->setActiveCharRange(startPos, endPos);
     visual_->scrollSourcesToSection(ts.data);
+    visual_->refreshDiffGutters(diffs.at(diffOrderIndex));
     if (mergeOverview_) mergeOverview_->setSelectedIndex(diffOrderIndex);
     updateConflictControls();
     QString kindLabel = i18n::tr("差异");
@@ -318,6 +325,7 @@ void TextMergePage::selectDifference(int diffOrderIndex)
     const int lineNum = outputEdit_->document()->findBlock(startPos).blockNumber() + 1;
     statusLabel_->setText(i18n::tr("差异 %1 / %2：%3（输出第 %4 行）")
                               .arg(diffOrderIndex + 1).arg(diffs.size()).arg(kindLabel).arg(lineNum));
+    updateMergeDetailBar();
     outputEdit_->setFocus();
 }
 
@@ -390,8 +398,8 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
     syncToggles(true);
     conflictActionsWidget_->hide();
     if (conflictTable_) conflictTable_->hide();
-    saveButton_->setEnabled(ok || saveButton_->isEnabled());
-    saveAction_->setEnabled(ok || saveAction_->isEnabled());
+    saveButton_->setEnabled(!isSlotReadOnly(2) && (ok || saveButton_->isEnabled()));
+    saveAction_->setEnabled(!isSlotReadOnly(2) && (ok || saveAction_->isEnabled()));
     if (ok) {
         const auto& res = structuredMergePanel_->mergeResult();
         state_->setMergeMetadata(res.detectedEncoding, res.detectedBom, res.detectedLineEnding, {}, {});
@@ -413,6 +421,10 @@ void TextMergePage::syncStructuredTreeMergedText(const QString& mergedText, int 
 {
     Q_UNUSED(remainingConflicts);
     if (!outputEdit_) return;
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return;
+    }
     if (outputEditSyncTimer_) outputEditSyncTimer_->stop();
     state_->setUpdatingOutput(true);
     outputEdit_->setPlainText(mergedText);
@@ -421,8 +433,8 @@ void TextMergePage::syncStructuredTreeMergedText(const QString& mergedText, int 
     state_->setUpdatingOutput(false);
     visual_->rebuildOutputSectionMetas(*state_);
     rebuildConflictTable();
-    saveButton_->setEnabled(true);
-    saveAction_->setEnabled(true);
+    saveButton_->setEnabled(!isSlotReadOnly(2));
+    saveAction_->setEnabled(!isSlotReadOnly(2));
     notifyDirty();
 }
 
@@ -453,15 +465,16 @@ void TextMergePage::updateConflictControls()
                    ? i18n::tr("差异 %1 / %2").arg(currentDiffIndex_ + 1).arg(diffCount)
                    : i18n::tr("差异 %1 处").arg(diffCount)));
     }
+    const bool outWritable = !isSlotReadOnly(2);
     previousConflictButton_->setEnabled(enabled && count > 1);
     nextConflictButton_->setEnabled(enabled && count > 1);
-    useBaseButton_->setEnabled(enabled && hasBase);
-    useLeftButton_->setEnabled(enabled);
-    useRightButton_->setEnabled(enabled);
-    useBothButton_->setEnabled(enabled);
-    useBothRightFirstButton_->setEnabled(enabled);
-    adoptLeftSelectionButton_->setEnabled(!busy() && !leftPreview_->document()->isEmpty());
-    adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->document()->isEmpty());
+    useBaseButton_->setEnabled(enabled && hasBase && outWritable);
+    useLeftButton_->setEnabled(enabled && outWritable);
+    useRightButton_->setEnabled(enabled && outWritable);
+    useBothButton_->setEnabled(enabled && outWritable);
+    useBothRightFirstButton_->setEnabled(enabled && outWritable);
+    adoptLeftSelectionButton_->setEnabled(!busy() && outWritable && !leftPreview_->document()->isEmpty());
+    adoptRightSelectionButton_->setEnabled(!busy() && outWritable && !rightPreview_->document()->isEmpty());
     conflictActionsWidget_->setVisible(count > 0);
     conflictPositionLabel_->setText(count == 0
         ? i18n::tr("冲突 0 / 0")
@@ -495,6 +508,14 @@ void TextMergePage::selectConflict(int index)
     outputEdit_->centerCursor();
     outputEdit_->setActiveCharRange(startPos, endPos);
     visual_->highlightSourceConflict(*state_, tc.data, this);
+    int conflictSecIdx = -1;
+    for (int i = 0; i < state_->trackedSections().size(); ++i) {
+        if (state_->trackedSections().at(i).data.conflictIndex == activeConfIdx) {
+            conflictSecIdx = i;
+            break;
+        }
+    }
+    visual_->refreshDiffGutters(conflictSecIdx);
     conflictTable_->selectRow(index);
     updateConflictControls();
     outputEdit_->setFocus();
@@ -525,6 +546,10 @@ void TextMergePage::syncUiAfterOutputEdit()
 
 void TextMergePage::applyConflictChoice(MergeConflictChoice choice)
 {
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return;
+    }
     const MergeApplyResult res = state_->applyConflictChoice(outputEdit_->document(), !baseEdit_->text().trimmed().isEmpty(), choice);
     if (!res.applied) { syncUiAfterOutputEdit(); return; }
     outputEdit_->setTextCursor(res.updatedCursor); syncUiAfterOutputEdit(); notifyDirty();
@@ -536,6 +561,10 @@ void TextMergePage::applyConflictChoice(MergeConflictChoice choice)
 bool TextMergePage::applySectionChoice(int sectionIndex, MergeConflictChoice choice)
 {
     if (busy()) return false;
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return false;
+    }
     const MergeApplyResult res = state_->applySectionChoice(outputEdit_->document(), !baseEdit_->text().trimmed().isEmpty(), sectionIndex, choice);
     if (!res.applied) return false;
     outputEdit_->setTextCursor(res.updatedCursor); syncUiAfterOutputEdit(); notifyDirty();
@@ -582,12 +611,110 @@ void TextMergePage::setRunning(bool running)
     baseBrowseAction_->setEnabled(!running);
     leftBrowseAction_->setEnabled(!running);
     rightBrowseAction_->setEnabled(!running);
-    outputEdit_->setReadOnly(running);
-    const bool canSave = !running && (!state_->originalMergedText().isNull() || outputEdit_->document()->isModified());
+    outputEdit_->setReadOnly(running || isSlotReadOnly(2));
+    applyReadOnlyLockStates();
+    const bool canSave = !running && !isSlotReadOnly(2) && (!state_->originalMergedText().isNull() || outputEdit_->document()->isModified());
     saveButton_->setEnabled(canSave);
     saveAction_->setEnabled(canSave);
+    applyReadOnlyLockStates();
     updateStructuredTreeAvailability();
+    updateMergeDetailBar();
     emit busyChanged();
+}
+
+void TextMergePage::setSlotReadOnly(int slot, bool readOnly)
+{
+    QToolButton* btn = (slot == 0) ? leftReadOnlyButton_
+        : ((slot == 1) ? rightReadOnlyButton_ : outputReadOnlyButton_);
+    if (btn && btn->isChecked() != readOnly) {
+        btn->setChecked(readOnly);
+    } else {
+        applyReadOnlyLockStates();
+    }
+}
+
+bool TextMergePage::isSlotReadOnly(int slot) const
+{
+    QToolButton* btn = (slot == 0) ? leftReadOnlyButton_
+        : ((slot == 1) ? rightReadOnlyButton_ : outputReadOnlyButton_);
+    return btn && btn->isChecked();
+}
+
+void TextMergePage::applyReadOnlyLockStates()
+{
+    const bool running = busy();
+    const bool leftLocked = isSlotReadOnly(0);
+    const bool rightLocked = isSlotReadOnly(1);
+    const bool outLocked = isSlotReadOnly(2);
+    if (leftEdit_) leftEdit_->setReadOnly(running || leftLocked);
+    if (leftButton_) leftButton_->setEnabled(!running && !leftLocked);
+    if (leftBrowseAction_) leftBrowseAction_->setEnabled(!running && !leftLocked);
+    if (rightEdit_) rightEdit_->setReadOnly(running || rightLocked);
+    if (rightButton_) rightButton_->setEnabled(!running && !rightLocked);
+    if (rightBrowseAction_) rightBrowseAction_->setEnabled(!running && !rightLocked);
+    if (outputEdit_) outputEdit_->setReadOnly(running || outLocked);
+    for (QPushButton* btn : {useBaseButton_, useLeftButton_, useRightButton_,
+                             useBothButton_, useBothRightFirstButton_,
+                             adoptLeftSelectionButton_, adoptRightSelectionButton_}) {
+        if (btn && outLocked) btn->setEnabled(false);
+    }
+    if (outLocked) {
+        if (saveButton_) saveButton_->setEnabled(false);
+        if (saveAction_) saveAction_->setEnabled(false);
+    } else if (!running) {
+        const bool canSave = !state_->originalMergedText().isNull() || outputEdit_->document()->isModified();
+        if (saveButton_) saveButton_->setEnabled(canSave);
+        if (saveAction_) saveAction_->setEnabled(canSave);
+        updateConflictControls();
+    }
+}
+
+void TextMergePage::updateMergeDetailBar()
+{
+    if (!detailBar_ || !leftPreview_ || !rightPreview_) return;
+    const bool hasContent = !leftPreview_->document()->isEmpty() || !rightPreview_->document()->isEmpty();
+    const bool hasDiffs = !differenceSectionIndices().isEmpty();
+    const bool showDetail = !isStructuredTreeMode() && hasContent && hasDiffs;
+    if (QWidget* wrap = findChild<QWidget*>(QStringLiteral("mergeTextDetailContainer"))) {
+        wrap->setVisible(showDetail);
+    }
+    if (!showDetail) {
+        return;
+    }
+    const int leftDocLines = leftPreview_->document()->blockCount();
+    const int rightDocLines = rightPreview_->document()->blockCount();
+    if (leftPreview_->document()->isEmpty() && rightPreview_->document()->isEmpty()) {
+        detailBar_->clearDetails();
+        return;
+    }
+    int leftBlock = leftPreview_->textCursor().blockNumber();
+    int rightBlock = rightPreview_->textCursor().blockNumber();
+    if (outputEdit_ && outputEdit_->hasFocus()) {
+        const int outBlock = outputEdit_->textCursor().blockNumber();
+        const int secIdx = outputEdit_->trackedSectionIndexAtBlock(outBlock);
+        const auto& sections = state_->trackedSections();
+        if (secIdx >= 0 && secIdx < sections.size()) {
+            const auto& sec = sections.at(secIdx);
+            const int outSecStart = outputEdit_->document()->findBlock(sec.startPos).blockNumber();
+            const int relLine = qMax(0, outBlock - outSecStart);
+            if (sec.data.leftStartLine > 0) {
+                leftBlock = static_cast<int>(sec.data.leftStartLine - 1) + relLine;
+            }
+            if (sec.data.rightStartLine > 0) {
+                rightBlock = static_cast<int>(sec.data.rightStartLine - 1) + relLine;
+            }
+        }
+    }
+    const bool validL = (leftBlock >= 0 && leftBlock < leftDocLines && !leftPreview_->document()->isEmpty());
+    const bool validR = (rightBlock >= 0 && rightBlock < rightDocLines && !rightPreview_->document()->isEmpty());
+    const QString textL = validL ? leftPreview_->document()->findBlockByNumber(leftBlock).text() : QString();
+    const QString textR = validR ? rightPreview_->document()->findBlockByNumber(rightBlock).text() : QString();
+    textcompare::TextCompareOptions opts;
+    opts.ignoreWhitespace = ignoreWhitespaceCheck_ && ignoreWhitespaceCheck_->isChecked();
+    opts.ignoreCase = ignoreCaseCheck_ && ignoreCaseCheck_->isChecked();
+    detailBar_->setLinePair(validL ? static_cast<quint64>(leftBlock + 1) : 0,
+                            validR ? static_cast<quint64>(rightBlock + 1) : 0,
+                            textL, textR, opts, false, -1);
 }
 
 void TextMergePage::loadSourcePreview(const QString& path, MergeCodeEdit* preview)

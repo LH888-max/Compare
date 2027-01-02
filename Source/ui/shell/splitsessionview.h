@@ -33,6 +33,9 @@ signals:
     void promoteSecondaryRequested(const QString& sessionId);
     void closeSplitRequested();
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     QPointer<QStackedWidget> primaryStack_;
     QFrame* secondaryHost_ = nullptr;

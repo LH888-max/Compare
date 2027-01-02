@@ -1,5 +1,7 @@
 #include "test_comparewindow.h"
 
+#include "applecolordialog.h"
+#include "appleprintpreviewdialog.h"
 #include "archivepassworddialog.h"
 #include "archivewriter.h"
 #include "binarycomparepage.h"
@@ -17,7 +19,9 @@
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "homepagewidget.h"
+#include "printbus.h"
 #include "sessionrulesdialog.h"
+#include "sessionscriptexportdialog.h"
 #include "settingsstore.h"
 #include "textfindbar.h"
 #include "textpatchdialog.h"
@@ -26,7 +30,12 @@
 
 #include <QDir>
 #include <QImage>
+#include <QInputDialog>
+#include <QMessageBox>
 #include <QPainter>
+#include <QPrinter>
+#include <QPrinterInfo>
+#include <QPrintPreviewWidget>
 #include <QRadioButton>
 #include <QTreeWidget>
 
@@ -437,11 +446,23 @@ void WindowTests::exhaustiveClickableUiAudit()
                 if (auto* minimapAct = page->findChild<QAction*>(QStringLiteral("textMinimapAction"))) {
                     minimapAct->setChecked(true);
                 }
+                QWidget* detailArea = nullptr;
+                bool detailWasVisible = false;
+                if (auto* detailBar = page->findChild<QWidget*>(QStringLiteral("textDetailBar"))) {
+                    detailArea = detailBar->parentWidget();
+                    if (detailArea) {
+                        detailWasVisible = detailArea->isVisible();
+                        detailArea->setVisible(true);
+                    }
+                }
                 if (auto* findBar = page->findChild<TextFindBar*>()) {
                     findBar->show();
                 }
                 QCoreApplication::processEvents();
                 auditAndShot(QStringLiteral("light_01_text_loaded"), page, &window);
+                if (detailArea && !detailWasVisible) {
+                    detailArea->setVisible(false);
+                }
 
                 // Click meta chip menu if present
                 for (QToolButton* tb : page->findChildren<QToolButton*>()) {
@@ -522,7 +543,6 @@ void WindowTests::exhaustiveClickableUiAudit()
                 if (auto* rightToggle = page->findChild<QPushButton*>(QStringLiteral("imageRightSidebarToggle"))) {
                     rightToggle->click();
                 }
-                QTest::qWait(30);
                 QCoreApplication::processEvents();
             }
 
@@ -853,6 +873,94 @@ void WindowTests::exhaustiveClickableUiAudit()
                 }
                 break;
             }
+        }
+
+        // 3.13 ApplePrintPreviewDialog
+        {
+            auto printer = printbus::createPreviewPrinter(false);
+            printer->setPageLayout(QPageLayout(
+                QPageSize(QPageSize::A4), QPageLayout::Portrait, QMarginsF(12.0, 12.0, 12.0, 12.0), QPageLayout::Millimeter));
+            ApplePrintPreviewDialog dlg(printer.get(), &window);
+            dlg.setExportPdfHandler([]() {});
+            QObject::connect(&dlg, &ApplePrintPreviewDialog::paintRequested, [](QPrinter* p) {
+                QPainter painter(p);
+                const QRect page = p->pageRect(QPrinter::DevicePixel).toRect();
+                painter.fillRect(page, Qt::white);
+                painter.setPen(QColor(29, 29, 31));
+                painter.fillRect(QRect(page.left() + 24, page.top() + 24, page.width() - 48, 72), QColor(10, 132, 255, 28));
+                painter.drawText(QRect(page.left() + 40, page.top() + 36, page.width() - 80, 48),
+                                 Qt::AlignLeft | Qt::AlignVCenter,
+                                 QStringLiteral("Compare v9.2.0 — 差异对比打印预览样张"));
+                painter.drawRect(page.adjusted(24, 112, -24, -48));
+                painter.drawText(page.adjusted(40, 128, -40, -64), Qt::AlignTop | Qt::AlignLeft,
+                                 QStringLiteral("左侧：engine_v1.cpp\n右侧：engine_v2.cpp\n\n差异段 1：int computeScore(..., int weight = 3)\n差异段 2：bool isReady() { return true; }"));
+            });
+            dlg.show();
+            if (auto* pw = dlg.previewWidget()) {
+                pw->updatePreview();
+                pw->fitInView();
+            }
+            QCoreApplication::processEvents();
+            auditAndShot(theme + QStringLiteral("_dlg_apple_print_preview"), &dlg, &dlg);
+            dlg.close();
+        }
+
+        // 3.14 AppleColorDialog
+        {
+            AppleColorDialog dlg(QColor(0x0A, 0x84, 0xFF), true, &window);
+            dlg.show();
+            QCoreApplication::processEvents();
+            auditAndShot(theme + QStringLiteral("_dlg_apple_color"), &dlg, &dlg);
+            dlg.close();
+        }
+
+        // 3.15 Apple-styled QMessageBox (Information + Warning)
+        {
+            QMessageBox infoBox(&window);
+            infoBox.setIcon(QMessageBox::Information);
+            infoBox.setWindowTitle(QStringLiteral("会话保存成功"));
+            infoBox.setText(QStringLiteral("已保存当前文件夹比较会话。"));
+            infoBox.setInformativeText(QStringLiteral("下次启动可从主页快速恢复所有筛选与对齐规则。"));
+            infoBox.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+            infoBox.show();
+            QCoreApplication::processEvents();
+            auditAndShot(theme + QStringLiteral("_dlg_messagebox_info"), &infoBox, &infoBox);
+            infoBox.close();
+
+            QMessageBox warnBox(&window);
+            warnBox.setIcon(QMessageBox::Warning);
+            warnBox.setWindowTitle(QStringLiteral("确认覆盖目标文件"));
+            warnBox.setText(QStringLiteral("右侧存在 3 个较新的文件，确定要继续覆盖吗？"));
+            warnBox.setInformativeText(QStringLiteral("此操作支持通过文件夹操作日志撤销回滚。"));
+            warnBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+            warnBox.show();
+            QCoreApplication::processEvents();
+            auditAndShot(theme + QStringLiteral("_dlg_messagebox_warn"), &warnBox, &warnBox);
+            warnBox.close();
+        }
+
+        // 3.16 Apple-styled QInputDialog
+        {
+            QInputDialog inputDlg(&window);
+            inputDlg.setWindowTitle(QStringLiteral("重命名已保存会话"));
+            inputDlg.setLabelText(QStringLiteral("请输入新的会话名称："));
+            inputDlg.setTextValue(QStringLiteral("核心发布核对会话"));
+            inputDlg.show();
+            QCoreApplication::processEvents();
+            auditAndShot(theme + QStringLiteral("_dlg_input"), &inputDlg, &inputDlg);
+            inputDlg.close();
+        }
+
+        // 3.17 SessionScriptExportDialog
+        {
+            QJsonObject state;
+            state.insert(QStringLiteral("leftPath"), fx.folderLeft);
+            state.insert(QStringLiteral("rightPath"), fx.folderRight);
+            SessionScriptExportDialog dlg(QStringLiteral("folder"), QStringLiteral("核心发布核对"), state, &window);
+            dlg.show();
+            QCoreApplication::processEvents();
+            auditAndShot(theme + QStringLiteral("_dlg_script_export"), &dlg, &dlg);
+            dlg.close();
         }
 
         // --- Phase 4: Runtime Overlays (ExternalChangeBanner, ToastWidget, DropOverlay 2/3-zone) ---

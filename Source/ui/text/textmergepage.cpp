@@ -3,6 +3,8 @@
 #include "textmergestatecontroller.h"
 #include "textmergevisualcontroller.h"
 #include "textcodec.h"
+#include "textdetailbar.h"
+#include "textdiffribbon.h"
 #include "textfindbar.h"
 #include "textmergewidgets.h"
 #include "textminimapwidget.h"
@@ -12,6 +14,7 @@
 #include "diffoverviewwidget.h"
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "textimportancerulespanel.h"
 #include "toggleswitch.h"
@@ -65,7 +68,7 @@ TextMergePage::TextMergePage(const QString& basePath,
       baseButton_(new QPushButton(i18n::tr("浏览"), this)), leftButton_(new QPushButton(i18n::tr("浏览"), this)), rightButton_(new QPushButton(i18n::tr("浏览"), this)),
       ignoreWhitespaceCheck_(new ToggleSwitch(i18n::tr("忽略空白差异"), this)), ignoreCaseCheck_(new ToggleSwitch(i18n::tr("忽略大小写"), this)), ignoreCommentsCheck_(new ToggleSwitch(i18n::tr("忽略注释"), this)),
       ignoreRegexEdit_(new QLineEdit(this)), replacementRulesEdit_(new QLineEdit(this)),
-      rulesButton_(new QToolButton(this)), structuredTreeButton_(new QToolButton(this)), minimapButton_(new QToolButton(this)), rulesWidget_(new QWidget(this)),
+      rulesButton_(new QToolButton(this)), structuredTreeButton_(new QToolButton(this)), minimapButton_(new QToolButton(this)),
       mergeButton_(new QPushButton(i18n::tr("开始合并"), this)), cancelButton_(new QPushButton(i18n::tr("取消"), this)), saveButton_(new QPushButton(i18n::tr("保存结果"), this)),
       mergeAction_(new QAction(i18n::tr("开始合并"), this)), cancelAction_(new QAction(i18n::tr("取消"), this)),
       baseBrowseAction_(new QAction(i18n::tr("选择基准文件..."), this)), leftBrowseAction_(new QAction(i18n::tr("选择左侧文件..."), this)), rightBrowseAction_(new QAction(i18n::tr("选择右侧文件..."), this)),
@@ -87,7 +90,7 @@ TextMergePage::TextMergePage(const QString& basePath,
       outputEditSyncTimer_(new QTimer(this)), taskHost_(new comparetask::AsyncTaskHost(this))
 {
     statusBar_ = new workflowux::ShellStatus(
-        i18n::tr("选择左侧和右侧文本文件（基准留空则按两方直接合并）。"), this, false);
+        i18n::tr("选择左侧和右侧文本文件（基准留空则按两方直接合并）。"), this);
     progressBar_ = statusBar_->progressBar();
     statusLabel_ = statusBar_->messageLabel();
     connect(mergeAction_, &QAction::triggered, this, &TextMergePage::startMerge);
@@ -110,7 +113,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     const struct { QObject* obj; const char* name; } kNames[] = {
         {baseEdit_, "basePathEdit"}, {leftEdit_, "leftPathEdit"}, {rightEdit_, "rightPathEdit"},
         {baseButton_, "mergeBaseBrowse"}, {leftButton_, "mergeLeftBrowse"}, {rightButton_, "mergeRightBrowse"},
-        {rulesButton_, "mergeRulesToggle"}, {rulesWidget_, "mergeRulesWidget"},
+        {rulesButton_, "mergeRulesToggle"},
         {ignoreWhitespaceCheck_, "mergeIgnoreWhitespace"}, {ignoreCaseCheck_, "mergeIgnoreCase"},
         {ignoreCommentsCheck_, "mergeIgnoreComments"},
         {ignoreRegexEdit_, "mergeIgnoreRegex"}, {replacementRulesEdit_, "mergeReplacementRules"},
@@ -145,7 +148,7 @@ TextMergePage::TextMergePage(const QString& basePath,
     connect(pinRightAction_, &QAction::triggered, this, [this]() { pinCurrentLine(true); });
     connect(undoAlignAction_, &QAction::triggered, this, &TextMergePage::undoAnchor);
     connect(clearAlignAction_, &QAction::triggered, this, &TextMergePage::clearAnchors);
-    mergeSummaryLabel_->setProperty("paneMeta", true);
+    mergeSummaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
     mergeSummaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     mergeSummaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     syncScrollCheck_->setChecked(true);
@@ -234,23 +237,42 @@ TextMergePage::TextMergePage(const QString& basePath,
     pathLayout_->setContentsMargins(0, 0, 0, 0);
     pathLayout_->setHorizontalSpacing(6);
     pathLayout_->setVerticalSpacing(3);
-    leftPathField_ = textmergewidgets::createPathField(i18n::tr("左侧"), i18n::tr("左侧修改"), leftEdit_, leftButton_, paths);
+    leftReadOnlyButton_ = workflowux::createReadOnlyLockButton(
+        i18n::tr("左侧文件"), QStringLiteral("mergeLeftReadOnlyLock"), paths);
+    rightReadOnlyButton_ = workflowux::createReadOnlyLockButton(
+        i18n::tr("右侧文件"), QStringLiteral("mergeRightReadOnlyLock"), paths);
+    outputReadOnlyButton_ = workflowux::createReadOnlyLockButton(
+        i18n::tr("合并输出"), QStringLiteral("mergeOutputReadOnlyLock"), this);
+    leftPathField_ = textmergewidgets::createPathField(i18n::tr("左侧"), i18n::tr("左侧修改"), leftEdit_, leftButton_, paths, leftReadOnlyButton_);
     basePathField_ = textmergewidgets::createPathField(i18n::tr("基准"), i18n::tr("基准文件"), baseEdit_, baseButton_, paths);
-    rightPathField_ = textmergewidgets::createPathField(i18n::tr("右侧"), i18n::tr("右侧修改"), rightEdit_, rightButton_, paths);
+    rightPathField_ = textmergewidgets::createPathField(i18n::tr("右侧"), i18n::tr("右侧修改"), rightEdit_, rightButton_, paths, rightReadOnlyButton_);
+    connect(leftReadOnlyButton_, &QToolButton::toggled, this, [this](bool locked) {
+        applyReadOnlyLockStates();
+        statusLabel_->setText(locked ? i18n::tr("左侧源路径已设为只读锁定。") : i18n::tr("已解除左侧源路径只读锁定。"));
+    });
+    connect(rightReadOnlyButton_, &QToolButton::toggled, this, [this](bool locked) {
+        applyReadOnlyLockStates();
+        statusLabel_->setText(locked ? i18n::tr("右侧源路径已设为只读锁定。") : i18n::tr("已解除右侧源路径只读锁定。"));
+    });
+    connect(outputReadOnlyButton_, &QToolButton::toggled, this, [this](bool locked) {
+        applyReadOnlyLockStates();
+        statusLabel_->setText(locked ? i18n::tr("合并结果区已设为只读锁定。") : i18n::tr("已解除合并结果区只读锁定。"));
+    });
     basePathField_->setObjectName(QStringLiteral("mergeBasePathField"));
     leftPathField_->setObjectName(QStringLiteral("mergeLeftPathField"));
     rightPathField_->setObjectName(QStringLiteral("mergeRightPathField"));
     updatePathLayout();
 
-    auto* rulesLayout = new QVBoxLayout(rulesWidget_);
+    rulesDialog_ = new SessionRulesDialog(i18n::tr("文本合并规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("textMergeRulesDialog"));
+    auto* rulesTab = new QWidget(rulesDialog_);
+    auto* rulesLayout = new QVBoxLayout(rulesTab);
     rulesLayout->setContentsMargins(0, 0, 0, 0);
     rulesLayout->setSpacing(8);
     rulesLayout->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("文本合并规则"), {
         ignoreWhitespaceCheck_, ignoreCaseCheck_, ignoreCommentsCheck_
-    }, rulesWidget_));
-    rulesDialog_ = new SessionRulesDialog(i18n::tr("文本合并规则"), this);
-    rulesDialog_->setObjectName(QStringLiteral("textMergeRulesDialog"));
-    rulesDialog_->addTab(i18n::tr("合并规则"), rulesWidget_);
+    }, rulesTab));
+    rulesDialog_->addTab(i18n::tr("合并规则"), rulesTab);
     TextImportanceRulesPanel::BackingControls mergeImpBacking;
     mergeImpBacking.ignoreRegexBacking = ignoreRegexEdit_;
     mergeImpBacking.replacementBacking = replacementRulesEdit_;
@@ -270,17 +292,37 @@ TextMergePage::TextMergePage(const QString& basePath,
     options->addAuxiliaryWidget(diffPositionLabel_, ResponsiveCommandBar::WideOnly);
     options->addSeparator(ResponsiveCommandBar::Secondary);
     options->addButton(rulesButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
+    auto* textViewBtn = new QToolButton(this);
+    textViewBtn->setObjectName(QStringLiteral("mergeTextViewToggle"));
+    textViewBtn->setText(i18n::tr("文本"));
+    textViewBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    textViewBtn->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    textViewBtn->setIconSize(QSize(14, 14));
+    textViewBtn->setCheckable(true);
+    textViewBtn->setChecked(true);
+    textViewBtn->setProperty("filterPill", true);
+    textViewBtn->setToolTip(i18n::tr("三方文本行级合并视图"));
     structuredTreeButton_->setObjectName(QStringLiteral("mergeStructuredTreeToggle"));
     structuredTreeButton_->setText(i18n::tr("结构化树"));
     structuredTreeButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     structuredTreeButton_->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
     structuredTreeButton_->setIconSize(QSize(14, 14));
     structuredTreeButton_->setCheckable(true);
-    structuredTreeButton_->setProperty("sectionToggle", true);
+    structuredTreeButton_->setProperty("filterPill", true);
     structuredTreeButton_->setToolTip(i18n::tr("切换 JSON / YAML / TOML / XML / INI 树级三方结构化语义合并视图"));
     structuredTreeAction_->setObjectName(QStringLiteral("mergeStructuredTreeAction"));
     structuredTreeAction_->setCheckable(true);
-    options->addButton(structuredTreeButton_, ResponsiveCommandBar::Secondary, i18n::tr("结构化树"));
+    auto* viewSeg = new SegmentedGroup(this);
+    viewSeg->setObjectName(QStringLiteral("textMergeViewSegment"));
+    viewSeg->setButtons({textViewBtn, structuredTreeButton_});
+    connect(textViewBtn, &QToolButton::clicked, this, [this]() {
+        if (structuredTreeButton_->isChecked()) structuredTreeButton_->setChecked(false);
+        else setStructuredTreeMode(false);
+    });
+    connect(structuredTreeButton_, &QToolButton::toggled, this, [textViewBtn](bool checked) {
+        if (textViewBtn) textViewBtn->setChecked(!checked);
+    });
+    options->addWidget(viewSeg);
     minimapButton_->setObjectName(QStringLiteral("mergeMinimapToggle"));
     minimapButton_->setText(i18n::tr("缩略图"));
     minimapButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
@@ -296,13 +338,54 @@ TextMergePage::TextMergePage(const QString& basePath,
     sourceSplitter_ = new QSplitter(Qt::Horizontal, this);
     sourceSplitter_->setObjectName(QStringLiteral("mergeSourceSplitter"));
     sourceSplitter_->setChildrenCollapsible(false);
-    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(i18n::tr("左侧修改 (L)"), leftPreview_, sourceSplitter_));
-    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(i18n::tr("基准文件 (B)"), basePreview_, sourceSplitter_));
-    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(i18n::tr("右侧修改 (R)"), rightPreview_, sourceSplitter_));
+    sourceSplitter_->setHandleWidth(18);
+    const auto makeProvBadge = [this](const QString& objName) {
+        auto* badge = new QLabel(i18n::tr("来源"), this);
+        badge->setObjectName(objName);
+        badge->setProperty("role", QStringLiteral("keyCap"));
+        badge->hide();
+        return badge;
+    };
+    QLabel* leftProvBadge = makeProvBadge(QStringLiteral("mergeLeftProvenanceBadge"));
+    QLabel* baseProvBadge = makeProvBadge(QStringLiteral("mergeBaseProvenanceBadge"));
+    QLabel* rightProvBadge = makeProvBadge(QStringLiteral("mergeRightProvenanceBadge"));
+    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(
+        i18n::tr("左侧修改 (L)"), leftPreview_, sourceSplitter_, nullptr, leftProvBadge));
+    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(
+        i18n::tr("基准文件 (B)"), basePreview_, sourceSplitter_, nullptr, baseProvBadge));
+    sourceSplitter_->addWidget(textmergewidgets::createSourcePane(
+        i18n::tr("右侧修改 (R)"), rightPreview_, sourceSplitter_, nullptr, rightProvBadge));
     sourceSplitter_->setStretchFactor(0, 1);
     sourceSplitter_->setStretchFactor(1, 1);
     sourceSplitter_->setStretchFactor(2, 1);
-    connect(sourceSplitter_, &QSplitter::splitterMoved, this, [this](int, int) { updatePathLayout(); });
+    MergeDiffGutter* leftBaseGutter = nullptr;
+    MergeDiffGutter* baseRightGutter = nullptr;
+    if (QSplitterHandle* h1 = sourceSplitter_->handle(1)) {
+        auto* hl = new QVBoxLayout(h1);
+        hl->setContentsMargins(0, 0, 0, 0);
+        leftBaseGutter = new MergeDiffGutter(leftPreview_, basePreview_, false, h1);
+        hl->addWidget(leftBaseGutter);
+    }
+    if (QSplitterHandle* h2 = sourceSplitter_->handle(2)) {
+        auto* hl = new QVBoxLayout(h2);
+        hl->setContentsMargins(0, 0, 0, 0);
+        baseRightGutter = new MergeDiffGutter(basePreview_, rightPreview_, true, h2);
+        hl->addWidget(baseRightGutter);
+    }
+    const auto jumpByRibbonSection = [this](int sectionIndex) {
+        const QVector<int> diffs = differenceSectionIndices();
+        const int diffIdx = diffs.indexOf(sectionIndex);
+        if (diffIdx >= 0) selectDifference(diffIdx);
+    };
+    for (MergeDiffGutter* g : {leftBaseGutter, baseRightGutter}) {
+        if (!g) continue;
+        g->setSelectHandler(jumpByRibbonSection);
+        g->setResetSplitHandler([this]() { updatePathLayout(); });
+    }
+    connect(sourceSplitter_, &QSplitter::splitterMoved, this, [this](int, int) {
+        updatePathLayout();
+        if (visual_) visual_->refreshDiffGutters(-2);
+    });
 
     contentSplitter_->setObjectName(QStringLiteral("mergeContentSplitter"));
     contentSplitter_->addWidget(sourceSplitter_);
@@ -312,8 +395,14 @@ TextMergePage::TextMergePage(const QString& basePath,
         if (outputMinimap_) outputMinimap_->setVisible(vis);
         notifyInputsChanged();
     });
+    QWidget* outputHeaderTools = new QWidget(contentSplitter_);
+    auto* outputHeaderToolsLay = new QHBoxLayout(outputHeaderTools);
+    outputHeaderToolsLay->setContentsMargins(0, 0, 0, 0);
+    outputHeaderToolsLay->setSpacing(6);
+    outputHeaderToolsLay->addWidget(outputReadOnlyButton_);
+    outputHeaderToolsLay->addWidget(syncScrollCheck_);
     QWidget* outputPane = textmergewidgets::createSourcePane(
-        i18n::tr("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, syncScrollCheck_, outputMinimap_);
+        i18n::tr("合并结果（可编辑）"), outputEdit_, contentSplitter_, mergeSummaryLabel_, outputHeaderTools, outputMinimap_);
     outputPane->setObjectName(QStringLiteral("mergeOutputPane"));
     contentSplitter_->addWidget(outputPane);
     contentSplitter_->setChildrenCollapsible(false);
@@ -367,13 +456,46 @@ TextMergePage::TextMergePage(const QString& basePath,
     mergeViewStack_->setCurrentIndex(0);
     sessionContentLayout->addWidget(mergeViewStack_, 1);
 
+    detailBar_ = new TextDetailBar(sessionContent);
+    detailBar_->setObjectName(QStringLiteral("mergeTextDetailBar"));
+    auto* detailHeader = new QWidget(sessionContent);
+    detailHeader->setObjectName(QStringLiteral("mergeTextDetailHeader"));
+    auto* detailHeaderLay = new QHBoxLayout(detailHeader);
+    detailHeaderLay->setContentsMargins(8, 2, 8, 2);
+    detailHeaderLay->setSpacing(6);
+    auto* detailTitle = new QLabel(i18n::tr("行内字符对齐详情"), detailHeader);
+    detailTitle->setProperty("paneHeader", true);
+    detailHeaderLay->addWidget(detailTitle);
+    detailHeaderLay->addWidget(detailBar_->movedBadge());
+    detailHeaderLay->addStretch(1);
+    auto* detailModeSeg = new SegmentedGroup(detailHeader);
+    detailModeSeg->setObjectName(QStringLiteral("mergeTextDetailModeSegment"));
+    detailModeSeg->setButtons({detailBar_->alignModeButton(), detailBar_->hexModeButton()});
+    detailHeaderLay->addWidget(detailModeSeg);
+    auto* detailWrap = new QFrame(sessionContent);
+    detailWrap->setObjectName(QStringLiteral("mergeTextDetailContainer"));
+    detailWrap->setProperty("surfacePane", true);
+    auto* detailWrapLay = new QVBoxLayout(detailWrap);
+    detailWrapLay->setContentsMargins(0, 0, 0, 0);
+    detailWrapLay->setSpacing(0);
+    detailWrapLay->addWidget(detailHeader);
+    detailWrapLay->addWidget(detailBar_);
+    detailWrap->hide();
+    sessionContentLayout->addWidget(detailWrap);
+    connect(outputEdit_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
+    connect(leftPreview_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
+    connect(rightPreview_, &QPlainTextEdit::cursorPositionChanged, this, &TextMergePage::updateMergeDetailBar);
+
     TextMergeVisualPanes visualPanes{
         baseEdit_, leftEdit_, rightEdit_, basePreview_, leftPreview_, rightPreview_,
         outputEdit_, ignoreWhitespaceCheck_, ignoreCaseCheck_, syncScrollCheck_,
-        mergeOverview_, outputMinimap_, mergeSummaryLabel_, findBar_};
+        mergeOverview_, outputMinimap_, mergeSummaryLabel_, findBar_,
+        leftBaseGutter, baseRightGutter, leftProvBadge, baseProvBadge, rightProvBadge};
     visual_ = std::make_unique<TextMergeVisualController>(visualPanes);
     visual_->initSyntaxHighlighters();
     visual_->configureConflictTable(conflictTable_, conflictModel_);
+    workflowux::persistHeaderWidths(conflictTable_->horizontalHeader(),
+                                    QStringLiteral("textmerge_conflicts_hdr"));
 
     connect(mergeOverview_, &DiffOverviewWidget::differenceActivated, this, [this](int idx) {
         visual_->scrollToOverviewDifference(idx);
@@ -529,6 +651,26 @@ TextMergePage::TextMergePage(const QString& basePath,
     });
     connect(outputEdit_, &MergeCodeEdit::gutterSourceClicked, this, &TextMergePage::handleOutputGutterClick);
     connect(outputEdit_, &MergeCodeEdit::gutterContextMenuRequested, this, &TextMergePage::showOutputGutterMenu);
+    connect(outputEdit_, &MergeCodeEdit::conflictInlineActionClicked, this, [this](int blockNumber, int choiceCode) {
+        if (busy() || blockNumber < 0) return;
+        const int secIdx = outputEdit_->sectionIndexAtBlock(blockNumber);
+        if (secIdx < 0 || secIdx >= state_->trackedSections().size()) return;
+        MergeConflictChoice choice = MergeConflictChoice::UseLeft;
+        switch (choiceCode) {
+        case 0: choice = MergeConflictChoice::UseBase; break;
+        case 1: choice = MergeConflictChoice::UseLeft; break;
+        case 2: choice = MergeConflictChoice::UseRight; break;
+        case 3: choice = MergeConflictChoice::UseBoth; break;
+        case 4: choice = MergeConflictChoice::UseBothRightFirst; break;
+        default: return;
+        }
+        applySectionChoice(secIdx, choice);
+    });
+    connect(outputEdit_, &QPlainTextEdit::cursorPositionChanged, this, [this]() {
+        if (!state_ || state_->updatingOutput() || busy() || !visual_) return;
+        const int blk = outputEdit_->textCursor().blockNumber();
+        visual_->highlightProvenanceForOutputBlock(*state_, blk, this, statusLabel_);
+    });
     for (MergeCodeEdit* src : {basePreview_, leftPreview_, rightPreview_}) {
         connect(src->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, src](int) {
             visual_->syncSourceScrollFrom(*state_, src);
@@ -630,4 +772,13 @@ TextMergePage::~TextMergePage()
     for (int i = 0; i < 3; ++i) {
         if (previewHosts_[i]) previewHosts_[i]->cancelAndWait();
     }
+}
+
+void TextMergePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+    if (detailBar_) detailBar_->refreshTheme();
+    if (leftReadOnlyButton_) workflowux::updateReadOnlyLockButton(leftReadOnlyButton_, i18n::tr("左侧文件"), leftReadOnlyButton_->isChecked());
+    if (rightReadOnlyButton_) workflowux::updateReadOnlyLockButton(rightReadOnlyButton_, i18n::tr("右侧文件"), rightReadOnlyButton_->isChecked());
+    if (outputReadOnlyButton_) workflowux::updateReadOnlyLockButton(outputReadOnlyButton_, i18n::tr("合并输出"), outputReadOnlyButton_->isChecked());
 }

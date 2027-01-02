@@ -8,13 +8,13 @@
 <tr><td><b>Single Session</b></td><td><code>.bfcsession</code></td><td><code>Ctrl+S</code> / <code>Ctrl+O</code></td><td>Left, right (and optional base) paths, workflow type, file filters, comparison rules, and view options for one tab. Ideal for recurring folder syncs or release audits.</td></tr>
 <tr><td><b>Full Workspace</b></td><td><code>.bfcworkspace</code></td><td><code>Ctrl+Alt+S</code> / <code>Ctrl+Alt+O</code></td><td>All open tabs in the window, split-view arrangement, and each tab's paths and rules. Ideal for multi-module review setups you want to restore as a unit.</td></tr>
 </table>
-<p>Note: When an active Text, Table, or Binary tab has unsaved file edits, <code>Ctrl+S</code> saves the edited document first. You can still save the tab's session parameters anytime via the Session menu or Command Palette (<code>Ctrl+K</code>).</p>
+<p>Note: When an active Text, Table, or Binary tab has unsaved file edits, <code>Ctrl+S</code> saves the edited document first. You can still save the tab's session parameters anytime via the Session menu or Command Palette (<code>Ctrl+K</code>). You can also open the <b>Export Automation Script (<code>@script.txt</code>) Wizard</b> from any Folder, Sync, Text, Table, Binary, or Image session to turn your current paths, criteria, and filters into a reusable CLI batch script (see <a href="topic://cli_scripting#script_engine">Script Engine</a>).</p>
 
 <a name="home-rail"></a>
 <h2>Home Session Rail &amp; Recovery</h2>
 <p>The <b>Session Rail</b> on the left side of the Home tab keeps your frequently used comparisons organized and immediately accessible:</p>
 <ul>
-<li><b>Organize, Pin, Lock &amp; Rename:</b> Group saved sessions into custom folders by project or task, rename entries inline, <b>Pin</b> daily sessions to the top for instant access, and <b>Lock</b> critical baseline sessions so accidental path or rule edits cannot overwrite their saved definition.</li>
+<li><b>Multi-Level Session Tree, Drag-and-Drop &amp; Rule Inheritance:</b> Organize saved sessions into nested group folders, drag sessions or subgroups to reorganize the hierarchy, and right-click any group to open <b>Group Rules &amp; Inheritance</b> (include/exclude filters, comparison criteria, and table tolerance). Subgroups and sessions inherit parent group rules automatically by default, while letting you toggle inheritance per session or override individual rules locally. You can also rename, <b>Pin</b> daily sessions, and <b>Lock</b> critical baselines against accidental edits.</li>
 <li><b>Auto-Saved Last Session:</b> Compare automatically tracks your most recent active session on exit so you can resume right where you left off without manually saving every ad-hoc comparison.</li>
 <li><b>Lossless Crash &amp; Language-Restart Recovery:</b> If the application recovers from an unexpected termination, or reloads after you switch the UI language (English / Simplified Chinese), Compare preserves and restores your open tabs and session context seamlessly.</li>
 </ul>

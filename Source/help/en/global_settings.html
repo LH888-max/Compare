@@ -23,7 +23,7 @@
 <li><b>UI Language:</b> Choose <b>Follow System (Auto)</b>, <b>Simplified Chinese</b>, or <b>English</b>. Changing the language offers a <b>1-click lossless auto-restart</b> that preserves all open tabs and session context and restores the workspace in <code>&lt;0.3s</code>.</li>
 <li><b>Smooth Scrolling &amp; Diff Jump Animation:</b> Enables smooth visual transitions when scrolling or jumping between differences with <code>F7</code> / <code>F8</code>; disable if you prefer instant jumps.</li>
 <li><b>Show Classic Menu Bar:</b> Displays the traditional <b>Session / File / Edit / View</b> menu bar with <code>Alt+S</code>, <code>Alt+F</code>, <code>Alt+E</code>, and <code>Alt+V</code> keyboard mnemonics (see <a href="topic://shortcuts_menu">Shortcuts &amp; Classic Menu Bar</a>).</li>
-<li><b>Diff Color Palette:</b> Customize all <b>7 semantic diff color roles</b> (Equal, Different, Left Only / Left Newer, Right Only / Right Newer, Conflict, Unimportant / Minor Diff, and Moved Block). Light Mode and Dark Mode save independent color sets so customizing one never degrades contrast in the other, with a <b>Reset to Default</b> button. Changes immediately reflect in every comparison view and on the <a href="topic://status_legend">Status Icons &amp; Color Legend</a> page.</li>
+<li><b>Diff Color Palette:</b> Customize all <b>7 semantic diff color roles</b> (Equal, Different, Left Only / Left Newer, Right Only / Right Newer, Conflict, Unimportant / Minor Diff, and Moved Block) using the built-in modern color picker. Light Mode and Dark Mode save independent high-contrast (WCAG <code>&ge; 4.5:1</code>) color sets so customizing one never degrades readability in the other, with a <b>Reset to Default</b> button. Changes immediately reflect in every comparison view and on the <a href="topic://status_legend">Status Icons &amp; Color Legend</a> page.</li>
 </ul>
 
 <a name="settings_font"></a>
@@ -44,6 +44,7 @@
 <ul>
 <li><b>Default Startup Page:</b> Choose whether Compare opens on <b>Home</b>, <b>Binary Compare</b>, <b>Text Compare</b>, or <b>Folder Compare</b>.</li>
 <li><b>Single-Instance Tab Reuse:</b> When enabled, comparisons triggered from Windows Explorer or shortcuts open as a new tab inside the existing main window instead of spawning separate windows (you can still open a separate window anytime with <code>Ctrl+N</code>).</li>
+<li><b>Auto-Reload External Changes Silently:</b> Compare watches open files and folders in real time across Text, Text Merge, Table, Binary, Image, and Folder Compare. When enabled, clean views refresh automatically as soon as files change on disk; if you have unsaved edits, a top banner always prompts you first so your work is never overwritten.</li>
 <li><b>Workflow Session Default Templates Table:</b> Lists every workflow where you chose <b>Also Update Default</b> in <a href="topic://session_rules#apply_scope">Session Rules</a>. Inspect active overrides at a glance, <b>Reset</b> an individual workflow, or click <b>Clear All</b> to restore all factory defaults.</li>
 </ul>
 

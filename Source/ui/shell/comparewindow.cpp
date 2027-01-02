@@ -4,10 +4,13 @@
 #include "appversion.h"
 #include "dropoverlay.h"
 #include "externalchangebanner.h"
+#include "filewatchservice.h"
+#include "persistentalertstack.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "homepagewidget.h"
 #include "iworkflowpage.h"
+#include "onboardingdialog.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "sessionrecoverycontroller.h"
@@ -91,7 +94,10 @@ CompareWindow::CompareWindow(QWidget* parent)
         workflowfactory::registerWorkflows(workflowfactory::textWorkflowDescriptors());
         workflowfactory::registerWorkflows(workflowfactory::tableWorkflowDescriptors());
         workflowfactory::registerWorkflows(workflowfactory::imageWorkflowDescriptors());
-        workflowfactory::registerWorkflows(workflowfactory::viewerWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::archiveWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::executableWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::mediaWorkflowDescriptors());
+        workflowfactory::registerWorkflows(workflowfactory::registryWorkflowDescriptors());
         return true;
     }();
     Q_UNUSED(workflowsRegistered);
@@ -101,7 +107,7 @@ CompareWindow::CompareWindow(QWidget* parent)
         ? qApp->windowIcon()
         : QIcon(QStringLiteral(":/app/app_icon.ico"));
     setWindowIcon(appIcon);
-    setWindowTitle(i18n::tr("Compare 对比大师"));
+    setWindowTitle(i18n::tr("主页"));
     setAcceptDrops(true);
     resize(1360, 860);
     setMinimumSize(760, 520);
@@ -172,6 +178,10 @@ CompareWindow::CompareWindow(QWidget* parent)
             if (!visibleOnScreen) resize(1240, 820);
         }
     }
+    if (QGuiApplication::platformName() == QLatin1String("windows")) {
+        (void)winId();
+        ensureNativeFrame();
+    }
 }
 
 void CompareWindow::runPostFirstFrameInit()
@@ -181,6 +191,26 @@ void CompareWindow::runPostFirstFrameInit()
     if (menuBinder_) menuBinder_->ensureMenuIconsLoaded();
     if (store_) store_->prefetchSavedSessionMetaAsync();
     if (recovery_) recovery_->checkStartupAlertsAndRecovery();
+    const bool isPrimaryApp = QCoreApplication::applicationName().compare(
+        QLatin1String("Compare"), Qt::CaseInsensitive) == 0;
+    const bool harnessOrSkip = !qEnvironmentVariable("BFC_DPI_HARNESS_READY_FILE").isEmpty()
+        || qEnvironmentVariableIntValue("BFC_SKIP_ONBOARDING") != 0;
+    if (isPrimaryApp && !harnessOrSkip && !settingsstore::readOnboardingCompleted()) {
+        const bool hasExistingSessions = store_ && (!store_->savedEntries().isEmpty() || store_->count() > 0);
+        if (hasExistingSessions) {
+            settingsstore::writeOnboardingCompleted(true);
+        } else if (!isOnWorkflowPage()) {
+            auto* dlg = new OnboardingDialog(this);
+            dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+            apptheme::applyWindowFrame(dlg, apptheme::isDark());
+            connect(dlg, &QDialog::accepted, this, [this, dlgPtr = QPointer<OnboardingDialog>(dlg)]() {
+                if (dlgPtr && dlgPtr->languageChanged()) {
+                    QTimer::singleShot(0, this, &CompareWindow::promptLosslessLanguageRestart);
+                }
+            });
+            dlg->show();
+        }
+    }
 }
 
 bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)
@@ -191,6 +221,9 @@ bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)
 CompareWindow::~CompareWindow()
 {
     qApp->removeEventFilter(this);
+    if (fileWatchService_) {
+        fileWatchService_->clear();
+    }
     if (splitView_) {
         splitView_->clearSecondary(workflowStack_);
     }
@@ -219,6 +252,19 @@ void CompareWindow::initSubObjects()
     };
     recCb.applyWorkspace = [this](const bincompare::CompareWorkspace& ws, QString* e) { return applyWorkspace(ws, e); };
     recCb.showToast = [this](const QString& m, const QString& a, std::function<void()> fn) { showToast(m, a, std::move(fn)); };
+    recCb.showPersistentBanner = [this](const QString& id,
+                                        const QString& msg,
+                                        const QString& pText,
+                                        std::function<void()> pFn,
+                                        const QString& sText,
+                                        std::function<void()> sFn) {
+        if (persistentAlerts_) {
+            persistentAlerts_->showBanner(id, msg, pText, std::move(pFn), sText, std::move(sFn));
+        }
+    };
+    recCb.dismissPersistentBanner = [this](const QString& id) {
+        if (persistentAlerts_) persistentAlerts_->dismissBanner(id);
+    };
     recCb.showStatus = [this](const QString& m, int ms) { showStatus(m, ms); };
     recovery_ = new SessionRecoveryController(std::move(recCb), this);
 
@@ -454,7 +500,12 @@ void CompareWindow::initWorkspaceShell()
     layout->setSpacing(0);
     layout->addWidget(titleBar_);
     if (menuBinder_ && menuBinder_->classicMenuBar()) layout->addWidget(menuBinder_->classicMenuBar());
+    persistentAlerts_ = new PersistentAlertStack(workspaceShell);
+    layout->addWidget(persistentAlerts_);
     externalChangeBanner_ = new ExternalChangeBanner(workspaceShell);
+    fileWatchService_ = new comparetask::FileWatchService(this);
+    connect(fileWatchService_, &comparetask::FileWatchService::sessionPathsChanged,
+            this, &CompareWindow::onLiveSessionPathsChanged);
     connect(externalChangeBanner_, &ExternalChangeBanner::reloadRequested, this, [this](const QString& sid) {
         const int idx = store_->sessionIndex(sid);
         if (idx < 0 || idx >= store_->count()) return;
@@ -464,6 +515,8 @@ void CompareWindow::initWorkspaceShell()
             checkActiveExternalChanges();
             return;
         }
+        pendingLiveChanges_.remove(sid);
+        suppressLiveWatchBriefly(sid);
         refreshExternalFileSnapshot(sid);
         startWorkflowCompare(s.page);
     });
@@ -604,6 +657,9 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
     };
     bridge.onOpenFilesRequested = [this](QWidget*, const QString& l, const QString& r) { openFolderFiles(l, r); };
     bridge.onOpenAsTextRequested = [this](QWidget*, const QString& l, const QString& r) { openFolderAsText(l, r); };
+    bridge.onOpenAsTextAtLineRequested = [this](QWidget*, const QString& l, const QString& r, bool rightSide, quint64 line1Based) {
+        openFolderAsTextAtLine(l, r, rightSide, line1Based);
+    };
     bridge.onFolderResultsReset = [this](QWidget* senderPage) {
         const QString sid = store_->findSessionIdByPage(senderPage);
         if (!sid.isEmpty() && childNav_) childNav_->detachChildren(sid, senderPage);
@@ -615,6 +671,18 @@ QWidget* CompareWindow::createWorkflowPage(const QString& workflowId)
         openSession(workflowid::id(workflowid::kTextMerge));
         if (auto* merge = dynamic_cast<IMergeWorkflowPage*>(workflowStack_ ? workflowStack_->currentWidget() : nullptr)) {
             merge->startWorkflowTwoWayMerge(l, r);
+        }
+    };
+    bridge.onOpenDraftTextRequested = [this](const QString& leftText, const QString& rightText, const QString& titleHint) {
+        openSession(workflowid::id(workflowid::kText));
+        QWidget* page = workflowStack_ ? workflowStack_->currentWidget() : nullptr;
+        if (auto* clip = dynamic_cast<IClipboardWorkflowPage*>(page)) {
+            clip->openWorkflowDraftText(leftText, rightText, titleHint);
+        }
+        const int idx = store_->activeSessionIndex();
+        if (idx >= 0 && !titleHint.isEmpty()) {
+            (*store_)[idx].title = titleHint;
+            updateSessionTab(idx);
         }
     };
     bridge.onOpenThreeWayMergeRequested =

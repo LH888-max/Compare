@@ -4,7 +4,7 @@
 #include "registrycomparer.h"
 
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QWidget>
 #include <QJsonObject>
@@ -20,6 +20,7 @@ class QTableView;
 namespace comparetask {
 class AsyncTaskHost;
 }
+class EmptyStateOverlay;
 class RegistryResultModel;
 class SessionRulesDialog;
 class PairedResultView;
@@ -55,7 +56,7 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath,
                           const QString& rightPath,
@@ -152,6 +153,7 @@ private:
     QAction* advancedAction_;
     QWidget* advancedWidget_;
     SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     RegistryResultModel* model_;

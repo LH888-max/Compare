@@ -28,7 +28,8 @@ param(
     [int]$LogicalHeight = 840,
     [int]$WaitMs = 2600,
     [int]$SettleMs = 150,
-    [switch]$VerboseCases
+    [switch]$VerboseCases,
+    [switch]$Compact
 )
 
 $ErrorActionPreference = 'Stop'
@@ -279,18 +280,34 @@ $binPair = Find-RealPair -SubDir '06_binary_hex' -Preferred @() -Filter '*.bin'
 if ($binPair.Count -lt 2) { $binPair = Find-RealPair -SubDir '06_binary_hex' -Preferred @() }
 if ($binPair.Count -eq 2) { $allCases.Add(@{ Name = 'binary_real'; Core = $true; Args = $binPair }) }
 
-$imgPair = Find-RealPair -SubDir '07_image' -Preferred @(
+$imgPairHeavy = Find-RealPair -SubDir '07_image' -Preferred @(
     @('07_image\esa_webb_carina_123mp_weic2205a.jpg', '07_image\esa_webb_cartwheel_weic2208a.jpg')
 )
-if ($imgPair.Count -eq 2) { $allCases.Add(@{ Name = 'image_real'; Core = $false; Args = $imgPair }) }
+$imgPairRegular = Find-RealPair -SubDir '07_image' -Preferred @(
+    @('07_image\win11_wallpaper_4k_v1.jpg', '07_image\win11_wallpaper_4k_v2.jpg'),
+    @('07_image\ui_screen_1920x1080_v1.png', '07_image\ui_screen_1920x1040_cropped_v2.png')
+)
+if ($imgPairRegular.Count -ne 2) { $imgPairRegular = $imgPairHeavy }
+if ($imgPairHeavy.Count -ne 2) { $imgPairHeavy = $imgPairRegular }
+if ($imgPairRegular.Count -eq 2) {
+    $allCases.Add(@{ Name = 'image_real'; Core = $false; Args = $imgPairRegular; HeavyArgs = $imgPairHeavy })
+}
 
 $arcPair = Find-RealPair -SubDir '08_archive' -Preferred @() -Filter '*.zip'
 if ($arcPair.Count -eq 2) { $allCases.Add(@{ Name = 'archive_real'; Core = $false; Args = $arcPair }) }
 
-$pePair = Find-RealPair -SubDir '09_pe_executable' -Preferred @(
+$pePairHeavy = Find-RealPair -SubDir '09_pe_executable' -Preferred @(
     @('09_pe_executable\large_pe\electron_v33.2.0.exe', '09_pe_executable\large_pe\electron_v33.2.1.exe')
 )
-if ($pePair.Count -eq 2) { $allCases.Add(@{ Name = 'pe_real'; Core = $false; Args = $pePair }) }
+$pePairRegular = Find-RealPair -SubDir '09_pe_executable' -Preferred @(
+    @('09_pe_executable\d3dcompiler_47_v7705.dll', '09_pe_executable\d3dcompiler_47_v9974.dll'),
+    @('09_pe_executable\msvcp140_v14.44.dll', '09_pe_executable\msvcp140_v14.52.dll')
+)
+if ($pePairRegular.Count -ne 2) { $pePairRegular = $pePairHeavy }
+if ($pePairHeavy.Count -ne 2) { $pePairHeavy = $pePairRegular }
+if ($pePairRegular.Count -eq 2) {
+    $allCases.Add(@{ Name = 'pe_real'; Core = $false; Args = $pePairRegular; HeavyArgs = $pePairHeavy })
+}
 
 $mediaPair = Find-RealPair -SubDir '10_media' -Preferred @() -Filter '*.mp4'
 if ($mediaPair.Count -lt 2) { $mediaPair = Find-RealPair -SubDir '10_media' -Preferred @() -Filter '*.mp3' }
@@ -346,8 +363,10 @@ foreach ($scale in $ScaleFactors) {
     $physH = [Math]::Min($workH, [int][Math]::Round($LogicalHeight * ([double]$scale)))
 
     foreach ($theme in $Themes) {
+        $useHeavyRealPair = ($lang -eq 'zh_CN' -and $scale -eq '1.5')
         if ($LegacySingleLaunch) {
             foreach ($c in $casesToRun) {
+                $caseArgs = if ($useHeavyRealPair -and $c.ContainsKey('HeavyArgs') -and $c.HeavyArgs.Count -eq 2) { $c.HeavyArgs } else { $c.Args }
                 $tag = "{0}_{1}_dpi{2}_{3}" -f $c.Name, $lang, ($scale.Replace('.', '_')), $theme
                 $pngPath = Join-Path $OutDir "$tag.png"
                 $readyFile = Join-Path $OutDir "ready_$tag.txt"
@@ -357,7 +376,7 @@ foreach ($scale in $ScaleFactors) {
                 $psi.FileName = $CompareExe
                 $psi.WorkingDirectory = $exeDir
                 $psi.UseShellExecute = $false
-                foreach ($a in $c.Args) { [void]$psi.ArgumentList.Add($a) }
+                foreach ($a in $caseArgs) { [void]$psi.ArgumentList.Add($a) }
                 $psi.Environment['PATH'] = $runPath
                 $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
                 $psi.Environment['BFC_FORCE_THEME'] = $theme
@@ -430,6 +449,7 @@ foreach ($scale in $ScaleFactors) {
         try {
             for ($idx = 0; $idx -lt $casesToRun.Count; $idx++) {
                 $c = $casesToRun[$idx]
+                $caseArgs = if ($useHeavyRealPair -and $c.ContainsKey('HeavyArgs') -and $c.HeavyArgs.Count -eq 2) { $c.HeavyArgs } else { $c.Args }
                 $tag = "{0}_{1}" -f $c.Name, $groupTag
                 $pngPath = Join-Path $OutDir "$tag.png"
                 $ok = $false; $err = ''; $measured = @(0, 0, 0, 0)
@@ -443,7 +463,7 @@ foreach ($scale in $ScaleFactors) {
                         $psi.FileName = $CompareExe
                         $psi.WorkingDirectory = $exeDir
                         $psi.UseShellExecute = $false
-                        foreach ($a in $c.Args) { [void]$psi.ArgumentList.Add($a) }
+                        foreach ($a in $caseArgs) { [void]$psi.ArgumentList.Add($a) }
                         $psi.Environment['PATH'] = $runPath
                         $psi.Environment['QT_SCALE_FACTOR'] = $qtFactor
                         $psi.Environment['BFC_FORCE_THEME'] = $theme
@@ -473,7 +493,7 @@ foreach ($scale in $ScaleFactors) {
                         $seqStr = [string]$grpState.Seq
                         $payloadArgs = [System.Collections.Generic.List[string]]::new()
                         $payloadArgs.Add($seqStr)
-                        foreach ($a in $c.Args) { $payloadArgs.Add([string]$a) }
+                        foreach ($a in $caseArgs) { $payloadArgs.Add([string]$a) }
                         $payloadJson = ([ordered]@{ mode = 'harness_case'; args = @($payloadArgs) } | ConvertTo-Json -Compress -Depth 4)
                         $sent = [BfcDpiMatrixWin32V3]::SendHarnessIpcByPid([uint32]$grpState.Proc.Id, $payloadJson)
                         if (-not $sent) {
@@ -508,7 +528,7 @@ foreach ($scale in $ScaleFactors) {
                 if (-not $ok) {
                     $failures.Add($rec)
                     Write-Output "FAIL $tag : $err"
-                } elseif ($VerboseCases) {
+                } elseif ($VerboseCases -and -not $Compact) {
                     Write-Output "PASS $tag ($($measured[2])x$($measured[3]))"
                 }
             }

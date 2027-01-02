@@ -261,6 +261,10 @@ void TextMergeVisualController::runFind(bool backwards)
 void TextMergeVisualController::runReplace(bool replaceAll, bool isBusy)
 {
     if (!panes_.findBar || !panes_.outputEdit || isBusy) return;
+    if (panes_.outputEdit->isReadOnly()) {
+        panes_.findBar->setStatusText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return;
+    }
     if (panes_.findBar->scopeId() >= 2) {
         panes_.findBar->setStatusText(i18n::tr("源窗格为只读，请切至“合并结果”或“全部窗格”后替换"));
         return;

@@ -48,6 +48,9 @@ struct ImageCompareOptions {
     bool rightFlipV;
     int pageIndex = -1;
     bool capturePreviews = false;
+    QRect roiRect;
+    QVector<QRect> ignoreMasks;
+    bool scaleToFitMismatch = false;
 };
 
 struct PixelSample {
@@ -87,6 +90,9 @@ struct ImageCompareResult {
     int heightA;
     int widthB;
     int heightB;
+    int originalWidthB = 0;
+    int originalHeightB = 0;
+    bool scaledRightToMatchLeft = false;
     quint64 totalPixels;
     quint64 differingPixels;
     quint64 ignoredPixels;

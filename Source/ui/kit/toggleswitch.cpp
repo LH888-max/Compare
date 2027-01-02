@@ -1,5 +1,5 @@
 #include "toggleswitch.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QEasingCurve>
 #include <QEnterEvent>

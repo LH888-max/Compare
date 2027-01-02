@@ -263,6 +263,14 @@ QVector<WorkflowDescriptor> textWorkflowDescriptors()
                         cb(l, r);
                     });
             }
+            if (bridge.onOpenDraftTextRequested) {
+                QObject::connect(
+                    page, &TextComparePage::openDraftCompareRequested, bridge.receiver,
+                    [cb = bridge.onOpenDraftTextRequested](
+                        const QString& l, const QString& r, const QString& title) {
+                        cb(l, r, title);
+                    });
+            }
         }
         return page;
     };

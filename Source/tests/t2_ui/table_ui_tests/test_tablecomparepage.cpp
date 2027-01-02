@@ -1,4 +1,5 @@
 #include "tablecomparepage.h"
+#include "tablegridview.h"
 #include "atomicdocumentwriter.h"
 #include "bfc_ui_test_support.h"
 #include "apptheme.h"
@@ -22,6 +23,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QImage>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
@@ -608,22 +610,34 @@ int main(int argc, char* argv[])
                                  && gRight->model()->index(0, 2).data().toString() == QStringLiteral("12"),
                              "grid should load GB18030 CSV rows and cells");
 
-        // Inline edit Right price 12 -> 10 through QAbstractItemModel::setData (same path as double-click inline editor)
+        // Inline edit Right price 12 -> 10 stages in dirty buffer first, then saves atomically via Ctrl+S
         gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("10"), Qt::EditRole);
-        waitIdle(csvDlg);
-        atomicwriter::FileSnapshot afterCsv;
+        QApplication::processEvents();
         QString cellCheck;
         failures += !require(
-            atomicwriter::captureSnapshot(gbRight, &afterCsv, &encErr)
+            csvDlg.hasUnsavedChanges()
+                && gRight->model()->index(0, 2).data().toString() == QStringLiteral("10")
+                && tablecompare::readCsvCell(gbRight, ',', 2, 1, &cellCheck, &encErr)
+                && cellCheck == QStringLiteral("12"),
+            "grid inline edit should stage in dirty buffer before Ctrl+S save");
+        failures += !require(csvDlg.savePendingEdits(), "savePendingEdits should start batch atomic CSV save");
+        waitIdle(csvDlg);
+        atomicwriter::FileSnapshot afterCsv;
+        failures += !require(
+            !csvDlg.hasUnsavedChanges()
+                && atomicwriter::captureSnapshot(gbRight, &afterCsv, &encErr)
                 && afterCsv.encoding == textcodec::Encoding::Gb18030
                 && afterCsv.lineEnding == QByteArrayLiteral("\r\n")
                 && tablecompare::readCsvCell(gbRight, ',', 2, 1, &cellCheck, &encErr)
                 && cellCheck == QStringLiteral("10")
                 && gRight->model()->index(0, 2).data().toString() == QStringLiteral("10"),
-            "grid inline edit should atomically update GB18030+CRLF CSV and refresh view");
+            "batch atomic save should update GB18030+CRLF CSV and refresh view");
 
-        // Whole-row copy Left -> Right should copy remaining differing column ("旧备注") making files equal
+        // Whole-row copy Left -> Right stages in buffer then resolves all row differences on save
         csvDlg.copyGridRow(0, true);
+        QApplication::processEvents();
+        failures += !require(csvDlg.hasUnsavedChanges() && csvDlg.savePendingEdits(),
+                             "copyGridRow L->R should stage and save atomically");
         waitIdle(csvDlg);
         failures += !require(
             tablecompare::readCsvCell(gbRight, ',', 2, 2, &cellCheck, &encErr)
@@ -631,21 +645,24 @@ int main(int argc, char* argv[])
                 && dlgStatus->text().contains(QStringLiteral("内容相同")),
             "grid copyGridRow L->R should copy full row atomically and resolve all row differences");
 
-        // External modification MUST be blocked and MUST NOT corrupt memory grid or overwrite external file
+        // External modification MUST be blocked on save without overwriting external file
         failures += !require(
             atomicwriter::writeTextWithEncoding(
                 gbRight, QStringLiteral("名称,价格,备注\r\n苹果,999,外部修改\r\n香蕉,20,相同\r\n"),
                 textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"), &encErr),
             "external modification fixture should succeed");
         gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("777"), Qt::EditRole);
+        QApplication::processEvents();
+        csvDlg.savePendingEdits();
         waitIdle(csvDlg);
         failures += !require(
             errBanner->isVisible()
                 && errLabel->text().contains(QStringLiteral("外部发生变化"))
-                && gRight->model()->index(0, 2).data().toString() == QStringLiteral("10")
+                && csvDlg.hasUnsavedChanges()
                 && tablecompare::readCsvCell(gbRight, ',', 2, 1, &cellCheck, &encErr)
                 && cellCheck == QStringLiteral("999"),
-            "external modification must abort grid writeback without corrupting memory or overwriting external changes");
+            "external modification must abort batch save without overwriting external changes");
+        csvDlg.discardUnsavedChanges();
         csvDlg.hide();
     }
 
@@ -683,19 +700,25 @@ int main(int argc, char* argv[])
                                  && gRight->model()->index(0, 2).data().toString() == QStringLiteral("右侧旧值"),
                              "grid should load multi-sheet XLSX cells");
 
-        // Inline edit .xlsx cell B2 through grid model setData
+        // Inline edit .xlsx cell B2 through grid model setData + batch save
         gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("右侧新值"), Qt::EditRole);
+        QApplication::processEvents();
+        failures += !require(xlsxDlg.hasUnsavedChanges() && xlsxDlg.savePendingEdits(),
+                             "xlsx inline edit should stage and trigger batch save");
         waitIdle(xlsxDlg);
         QString checkVal, checkOther, xErr;
         failures += !require(
-            xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
+            !xlsxDlg.hasUnsavedChanges()
+                && xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
                 && checkVal == QStringLiteral("右侧新值")
                 && xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Other"), 1, 1, &checkOther, &xErr)
                 && checkOther == QStringLiteral("第二工作表完好"),
             "grid inline edit should atomically update .xlsx cell while preserving other worksheets");
 
-        // Copy cell Left -> Right makes both workbooks equal
+        // Copy cell Left -> Right makes both workbooks equal on save
         xlsxDlg.copyGridCell(0, 1, true);
+        QApplication::processEvents();
+        failures += !require(xlsxDlg.savePendingEdits(), "xlsx copyGridCell save should start");
         waitIdle(xlsxDlg);
         failures += !require(
             xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
@@ -703,10 +726,12 @@ int main(int argc, char* argv[])
                 && dlgStatus->text().contains(QStringLiteral("内容相同")),
             "grid copyGridCell L->R should write .xlsx cell atomically and resolve difference");
 
-        // External .xlsx modification MUST be rejected
+        // External .xlsx modification MUST be rejected on save
         failures += !require(buildBook(xRight, QStringLiteral("外部Excel修改")),
                              "external XLSX modification fixture should succeed");
         gRight->model()->setData(gRight->model()->index(0, 2), QStringLiteral("不应覆写"), Qt::EditRole);
+        QApplication::processEvents();
+        xlsxDlg.savePendingEdits();
         waitIdle(xlsxDlg);
         failures += !require(
             errBanner->isVisible()
@@ -714,6 +739,7 @@ int main(int argc, char* argv[])
                 && xlsxcompare::readCellFromXlsx(xRight, QStringLiteral("Data"), 2, 2, &checkVal, &xErr)
                 && checkVal == QStringLiteral("外部Excel修改"),
             "external XLSX modification must be blocked without overwriting disk workbook");
+        xlsxDlg.discardUnsavedChanges();
         xlsxDlg.hide();
     }
 
@@ -1201,13 +1227,16 @@ int main(int argc, char* argv[])
                 failures += !require(copyRowLtoR->isEnabled() && copyRowLtoR->text().contains(QStringLiteral("插入")),
                                      "Orphan LeftOnly row must enable Copy/Insert Row L->R action button");
                 v9Page.copyGridRow(leftOnlyRow, true);
+                QApplication::processEvents();
+                failures += !require(v9Page.hasUnsavedChanges() && v9Page.savePendingEdits(),
+                                     "copyGridRow on LeftOnly row must stage insert and save atomically");
                 waitIdle(v9Page);
                 QFile rf(visR);
                 failures += !require(rf.open(QIODevice::ReadOnly)
                                          && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("2,20.00,b,x2")),
                                      "copyGridRow on LeftOnly row must insert missing row into right CSV");
             }
-            // Re-locate RightOnly (id=4) and delete it via copyGridRow(row, true) (or deleteGridRow)
+            // Re-locate RightOnly (id=4) and test delete confirmation, Ctrl+Z undo of row deletion, redo, and Ctrl+S save
             rightOnlyRow = -1;
             for (int r = 0; r < v9GridR->model()->rowCount(); ++r) {
                 const QString lv = v9GridL->model()->index(r, 1).data(Qt::DisplayRole).toString();
@@ -1216,12 +1245,43 @@ int main(int argc, char* argv[])
             }
             failures += !require(rightOnlyRow >= 0, "Should still locate RightOnly (id=4) after inserting id=2");
             if (rightOnlyRow >= 0) {
+                // First verify Cancel is the default action and preserves the row untouched
+                QTimer::singleShot(30, [&]() {
+                    if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                        if (QAbstractButton* defBtn = box->defaultButton()) {
+                            defBtn->click();
+                        } else {
+                            box->reject();
+                        }
+                    }
+                });
                 v9Page.deleteGridRow(rightOnlyRow, true);
+                QApplication::processEvents();
+                failures += !require(!v9Page.hasUnsavedChanges(),
+                                     "deleteGridRow default Cancel button must preserve the row untouched");
+                // Confirm deletion -> staged in memory, reversible with Ctrl+Z, persisted on Ctrl+S
+                QTimer::singleShot(30, [&]() {
+                    if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                        for (QAbstractButton* b : box->buttons()) {
+                            if (box->buttonRole(b) == QMessageBox::DestructiveRole) {
+                                b->click();
+                                break;
+                            }
+                        }
+                    }
+                });
+                v9Page.deleteGridRow(rightOnlyRow, true);
+                QApplication::processEvents();
+                failures += !require(v9Page.hasUnsavedChanges() && v9Page.undoLastCellEdit()
+                                         && !v9Page.hasUnsavedChanges() && v9Page.redoLastCellEdit()
+                                         && v9Page.hasUnsavedChanges(),
+                                     "Row deletion must support full in-memory Ctrl+Z undo and Ctrl+Y redo");
+                failures += !require(v9Page.savePendingEdits(), "savePendingEdits must persist staged row deletion");
                 waitIdle(v9Page);
                 QFile rf(visR);
                 failures += !require(rf.open(QIODevice::ReadOnly)
                                          && !QString::fromUtf8(rf.readAll()).contains(QStringLiteral("4,40.00")),
-                                     "deleteGridRow on RightOnly row must delete extra row from right CSV");
+                                     "deleteGridRow on RightOnly row must delete extra row from right CSV after confirmation and save");
             }
         }
 
@@ -1254,6 +1314,214 @@ int main(int argc, char* argv[])
         failures += !require(
             xlsxcompare::readCellFromXlsx(xOrphan, QString(), 3, 2, &xCell3, &xErr) && xCell3 == QStringLiteral("C"),
             "deleteRowFromXlsx should shift trailing rows back up cleanly");
+        // v9.1.0 Batch 2: True in-cell editing (Enter/Esc) + Ctrl+Z undo/redo + Key column freeze
+        {
+            const QString editL = directory.filePath(QStringLiteral("v91_incell_l.csv"));
+            const QString editR = directory.filePath(QStringLiteral("v91_incell_r.csv"));
+            failures += !require(writeFile(editL, QByteArray("id,name,c3,c4,c5,c6\n1,Alpha,x,y,z,w\n2,Beta,a,b,c,d\n"))
+                                     && writeFile(editR, QByteArray("id,name,c3,c4,c5,c6\n1,Alpha,x,y,z,w\n2,BetaOld,a,b,c,d\n")),
+                                 "write v9.1.0 in-cell edit & freeze fixtures");
+            v9Page.resize(900, 560);
+            v9Page.show();
+            v9Page.openWorkflowPair(editL, editR, true);
+            waitIdle(v9Page);
+
+            // Key column freeze toggle
+            auto* freezeBtn = v9Page.findChild<QToolButton*>(QStringLiteral("tableGridFreezeKeyColsBtn"));
+            auto* frozenL = v9Page.findChild<QTableView*>(QStringLiteral("tableGridFrozenLeft"));
+            auto* frozenR = v9Page.findChild<QTableView*>(QStringLiteral("tableGridFrozenRight"));
+            failures += !require(freezeBtn && frozenL && frozenR && !frozenL->isVisible(),
+                                 "Freeze key columns button and overlays must exist and start hidden");
+            if (freezeBtn && frozenL && frozenR) {
+                v9Page.setPrimaryKeyColumn(0, true);
+                waitIdle(v9Page);
+                v9Page.setFreezeKeyColumns(true);
+                QApplication::processEvents();
+                failures += !require(v9Page.isFreezeKeyColumnsEnabled() && frozenL->isVisible() && frozenR->isVisible()
+                                         && frozenL->width() > 60
+                                         && !frozenL->isColumnHidden(0) && !frozenL->isColumnHidden(1)
+                                         && frozenL->isColumnHidden(2),
+                                     "Freezing key columns must show row# and key column in frozen overlays and hide non-key columns");
+                v9Page.setFreezeKeyColumns(false);
+                QApplication::processEvents();
+                failures += !require(!v9Page.isFreezeKeyColumnsEnabled() && !frozenL->isVisible(),
+                                     "Disabling key column freeze must hide frozen overlays cleanly");
+            }
+
+            // v9.3.0 Batch 2: In-memory dirty buffer + Ctrl+Z/Y + Ctrl+S batch atomic save + inline diff role + header sorting
+            auto* v9GridView = v9Page.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+            auto* v9GridRight = v9Page.findChild<QTableView*>(QStringLiteral("tableGridRight"));
+            failures += !require(v9GridView && v9GridRight
+                                     && v9GridRight->model()->index(1, 2).data(TableGridModel::IsDiffCellRole).toBool()
+                                     && v9GridRight->model()->index(1, 2).data(TableGridModel::CounterpartTextRole).toString() == QStringLiteral("Beta"),
+                                 "Differing cells must expose inline diff role and counterpart text for character-level highlight");
+
+            // Header click sorting (ascending -> descending -> natural order)
+            v9GridView->sortBySection(1, Qt::DescendingOrder, false);
+            QApplication::processEvents();
+            failures += !require(v9GridRight->model()->index(0, 1).data().toString() == QStringLiteral("2")
+                                     && v9GridRight->model()->index(1, 1).data().toString() == QStringLiteral("1"),
+                                 "TableGridView header sort descending must reorder virtualized row refs");
+            v9GridView->clearSort();
+            QApplication::processEvents();
+            failures += !require(v9GridRight->model()->index(0, 1).data().toString() == QStringLiteral("1"),
+                                 "clearSort must restore natural row order");
+
+            // In-memory edit + Ctrl+Z undo & Ctrl+Y redo + Ctrl+S atomic save
+            v9Page.editGridCell(true, 1, 1, QStringLiteral("BetaNew"));
+            QApplication::processEvents();
+            failures += !require(v9Page.hasUnsavedChanges() && v9Page.undoDepth() >= 1
+                                     && v9GridRight->model()->index(1, 2).data().toString() == QStringLiteral("BetaNew"),
+                                 "editGridCell must stage BetaNew in memory dirty buffer and push undo entry");
+            failures += !require(v9Page.undoLastCellEdit() && !v9Page.hasUnsavedChanges()
+                                     && v9GridRight->model()->index(1, 2).data().toString() == QStringLiteral("BetaOld"),
+                                 "Ctrl+Z undo must immediately restore BetaOld in memory and clear dirty state");
+            failures += !require(v9Page.redoLastCellEdit() && v9Page.hasUnsavedChanges()
+                                     && v9GridRight->model()->index(1, 2).data().toString() == QStringLiteral("BetaNew"),
+                                 "Ctrl+Y redo must re-apply BetaNew in memory");
+            failures += !require(v9Page.savePendingEdits(), "Ctrl+S batch save must start");
+            waitIdle(v9Page);
+            {
+                QFile rf(editR);
+                failures += !require(!v9Page.hasUnsavedChanges() && rf.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(rf.readAll()).contains(QStringLiteral("BetaNew")),
+                                     "Ctrl+S batch save must atomically persist BetaNew to disk");
+            }
+            // Switching files must clear undo/redo stack so Ctrl+Z never corrupts another file
+            const QString otherL = directory.filePath(QStringLiteral("other_l.csv"));
+            const QString otherR = directory.filePath(QStringLiteral("other_r.csv"));
+            {
+                QFile fl(otherL); QFile fr(otherR);
+                fl.open(QIODevice::WriteOnly); fl.write("ID,Val\n1,SafeL\n");
+                fr.open(QIODevice::WriteOnly); fr.write("ID,Val\n1,SafeR\n");
+            }
+            v9Page.openWorkflowPair(otherL, otherR, true);
+            waitIdle(v9Page);
+            failures += !require(v9Page.undoDepth() == 0 && !v9Page.undoLastCellEdit(),
+                                 "Switching files must clear cell undo history and block stale Ctrl+Z");
+            {
+                QFile fr(otherR);
+                failures += !require(fr.open(QIODevice::ReadOnly)
+                                         && QString::fromUtf8(fr.readAll()) == QByteArray("ID,Val\n1,SafeR\n"),
+                                     "Stale undo after file switch must leave new file untouched on disk");
+            }
+
+            // v9.2.0 Batch 3: Column visibility, synchronized drag-reorder, relative float tolerance & session persistence
+            const QString tolL = directory.filePath(QStringLiteral("b3_tol_l.csv"));
+            const QString tolR = directory.filePath(QStringLiteral("b3_tol_r.csv"));
+            {
+                QFile fl(tolL); QFile fr(tolR);
+                fl.open(QIODevice::WriteOnly);
+                fl.write("ID,SameCol,FloatCol,NoteCol\n1,X,1.0000001,Alpha\n2,Y,1000000.0,Beta\n");
+                fr.open(QIODevice::WriteOnly);
+                fr.write("ID,SameCol,FloatCol,NoteCol\n1,X,1.0000002,Alpha\n2,Y,1000000.5,BetaDiff\n");
+            }
+            TableComparePage b3Page(tolL, tolR);
+            b3Page.resize(1100, 700);
+            b3Page.show();
+            b3Page.recompare();
+            waitIdle(b3Page);
+            auto* b3Grid = b3Page.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+            auto* relSpin = b3Page.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericRelativeTolerance"));
+            failures += !require(b3Grid && relSpin,
+                                 "TableComparePage must expose TableGridView and tableNumericRelativeTolerance spinbox");
+            if (b3Grid && relSpin) {
+                // Synchronized drag-reorder: move data col 3 (NoteCol) before col 1 (SameCol)
+                failures += !require(b3Grid->moveDataColumn(3, 1),
+                                     "moveDataColumn should reorder data columns across both panes");
+                QApplication::processEvents();
+                failures += !require(b3Grid->leftView()->horizontalHeader()->logicalIndex(0) == 0
+                                         && b3Grid->rightView()->horizontalHeader()->logicalIndex(0) == 0
+                                         && b3Grid->leftView()->horizontalHeader()->logicalIndex(2) == 4
+                                         && b3Grid->rightView()->horizontalHeader()->logicalIndex(2) == 4,
+                                     "drag-reordering column must sync left/right headers while keeping row# pinned at visual 0");
+
+                // Column visibility: showOnlyDiffColumns hides identical SameCol (col 1) while keeping diff cols
+                b3Grid->showOnlyDiffColumns();
+                QApplication::processEvents();
+                failures += !require(b3Grid->isColumnHidden(1) && !b3Grid->isColumnHidden(2) && !b3Grid->isColumnHidden(3),
+                                     "showOnlyDiffColumns should hide identical columns and keep changed columns visible");
+
+                // Relative float tolerance 1e-6 absorbs FloatCol jitter on both rows (row 1 becomes equal!)
+                relSpin->setValue(1e-6);
+                b3Page.recompare();
+                waitIdle(b3Page);
+                failures += !require(b3Grid->differenceRows().size() == 1,
+                                     "tableNumericRelativeTolerance=1e-6 should eliminate row 1 float jitter diff while keeping row 2 NoteCol diff");
+
+                // Session state round-trip of hidden columns, visual column order & relative tolerance
+                const QJsonObject savedB3 = b3Page.sessionState();
+                TableComparePage restoredB3{QString(), QString()};
+                QString b3Err;
+                failures += !require(restoredB3.restoreState(savedB3, &b3Err),
+                                     "TableComparePage should restore hidden columns, column order, and relative float tolerance");
+                auto* restoredSpin = restoredB3.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericRelativeTolerance"));
+                auto* restoredGrid = restoredB3.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+                failures += !require(restoredSpin && qAbs(restoredSpin->value() - 1e-6) < 1e-12
+                                         && restoredGrid && restoredGrid->isColumnHidden(1)
+                                         && restoredGrid->dataColumnOrder() == b3Grid->dataColumnOrder(),
+                                     "restored TableComparePage should preserve relative float tolerance, hidden cols, and visual col order");
+
+                // Reset column layout restores visibility & natural visual order
+                b3Page.resetColumnLayout();
+                QApplication::processEvents();
+                failures += !require(!b3Grid->isColumnHidden(1) && b3Grid->dataColumnOrder().isEmpty(),
+                                     "resetColumnLayout must unhide all columns and restore natural column order");
+            }
+
+            // Regression (v9.2.0 P1-2): per-column relative tolerance without per-column abs tolerance
+            // must inherit global absolute numeric tolerance instead of clobbering it to 0.
+            const QString inheritL = directory.filePath(QStringLiteral("inherit_tol_l.csv"));
+            const QString inheritR = directory.filePath(QStringLiteral("inherit_tol_r.csv"));
+            {
+                QFile fl(inheritL); QFile fr(inheritR);
+                fl.open(QIODevice::WriteOnly);
+                fl.write("ID,Val\n1,0.0\n2,1000000.0\n");
+                fr.open(QIODevice::WriteOnly);
+                fr.write("ID,Val\n1,0.005\n2,1000000.5\n");
+            }
+            TableComparePage inheritPage(inheritL, inheritR);
+            auto* absSpin = inheritPage.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericTolerance"));
+            auto* colRulesEdit = inheritPage.findChild<QLineEdit*>(QStringLiteral("tableColumnRules"));
+            auto* inheritGrid = inheritPage.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+            failures += !require(absSpin && colRulesEdit && inheritGrid,
+                                 "TableComparePage must expose tableNumericTolerance and tableColumnRules");
+            if (absSpin && colRulesEdit && inheritGrid) {
+                absSpin->setValue(0.01);
+                colRulesEdit->setText(QStringLiteral("2:number::1e-5"));
+                inheritPage.recompare();
+                waitIdle(inheritPage);
+                failures += !require(inheritGrid->differenceRows().isEmpty(),
+                                     "2:number::1e-5 must inherit global numericTolerance=0.01 for 0.0 vs 0.005 AND apply 1e-5 rel tolerance for 1e6 vs 1000000.5");
+            }
+
+            // Regression (v9.3.0 P0-2 / P0-4): TableDirtyBuffer >200 edits never drop earliest edits,
+            // and deleting a row then copying/restoring over it un-deletes cleanly without deleting on save.
+            {
+                TableDirtyBuffer buf;
+                for (int i = 0; i < 230; ++i) {
+                    buf.pushCellEdit(true, false, i, static_cast<quint64>(i + 2), 0,
+                                     QStringLiteral("old"), QStringLiteral("new_%1").arg(i));
+                }
+                const auto batch = buf.buildBatchForSide(true, [](int c) { return c; });
+                failures += !require(batch.cellUpdates.size() == 230
+                                         && buf.cellOverride(true, false, 0, 0) == QStringLiteral("new_0")
+                                         && buf.cellOverride(true, false, 229, 0) == QStringLiteral("new_229"),
+                                     "TableDirtyBuffer must fold evicted ops past kMaxUndoDepth without dropping earliest edits");
+
+                TableDirtyBuffer delRestore;
+                delRestore.pushRowDelete(true, false, 3, 5);
+                failures += !require(delRestore.isRowDeleted(true, false, 3), "row 3 should be marked deleted");
+                delRestore.pushRowReplace(true, false, 3, 5, {{0, QStringLiteral("restored")}});
+                const auto drBatch = delRestore.buildBatchForSide(true, [](int c) { return c; });
+                failures += !require(!delRestore.isRowDeleted(true, false, 3)
+                                         && drBatch.deletedRows1Based.isEmpty()
+                                         && drBatch.cellUpdates.contains(5),
+                                     "replacing a deleted row must clear its deletion flag so Ctrl+S updates instead of deleting");
+                failures += !require(delRestore.undo() && delRestore.isRowDeleted(true, false, 3),
+                                     "undoing RowReplace must restore pending deletion in 1 step");
+            }
+        }
     }
 
     dialog.hide();

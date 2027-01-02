@@ -88,7 +88,7 @@ FolderFilterBar::FolderFilterBar(QWidget* parent)
     connect(selDiffAct, &QAction::triggered, this, &FolderFilterBar::selectDifferencesRequested);
     QAction* selNewerAct = quickSelectMenu->addAction(i18n::tr("选中全部较新项"));
     connect(selNewerAct, &QAction::triggered, this, &FolderFilterBar::selectAllNewerRequested);
-    QAction* selOrphanAct = quickSelectMenu->addAction(i18n::tr("选中全部孤立项"));
+    QAction* selOrphanAct = quickSelectMenu->addAction(i18n::tr("选中全部仅单侧项"));
     connect(selOrphanAct, &QAction::triggered, this, &FolderFilterBar::selectAllOrphansRequested);
     menu->addSeparator();
     QAction* clearAct = menu->addAction(i18n::tr("清空包含/排除规则与快速过滤"));

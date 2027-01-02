@@ -4,7 +4,7 @@
 #include "executablecomparer.h"
 
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QWidget>
 #include <QJsonObject>
@@ -13,8 +13,10 @@
 namespace comparetask {
 class AsyncTaskHost;
 }
+class EmptyStateOverlay;
 class ExecutableResultModel;
 class PairedResultView;
+class SessionRulesDialog;
 class QCheckBox;
 class QAction;
 class QLabel;
@@ -54,7 +56,7 @@ public:
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath,
                           const QString& rightPath,
@@ -126,6 +128,7 @@ private:
     QPushButton* cancelButton_;
     QPushButton* exportButton_;
     QCheckBox* differencesOnlyCheck_;
+    QToolButton* advancedButton_ = nullptr;
     QToolButton* allButton_;
     QToolButton* differencesButton_;
     QToolButton* swapButton_;
@@ -137,6 +140,8 @@ private:
     QAction* differencesAction_;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
+    SessionRulesDialog* rulesDialog_ = nullptr;
+    EmptyStateOverlay* emptyOverlay_ = nullptr;
     PairedResultView* pairedResults_;
     QTableView* table_;
     ExecutableResultModel* model_;

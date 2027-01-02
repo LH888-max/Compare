@@ -57,7 +57,13 @@ public:
     void renameHomeSession(int index, const QString& title);
     void removeHomeSession(int index);
     void lockHome(int index, bool locked);
+    void setHomeSessionInheritRules(int index, bool inherit);
     void promptHomeSessionFolder(int index);
+    void promptCreateHomeSessionFolder(const QString& parentPath = QString());
+    void promptRenameHomeSessionFolder(const QString& folderPath);
+    bool moveHomeSessionFolder(const QString& sourceFolderPath, const QString& targetParentPath);
+    void promptDeleteHomeSessionFolder(const QString& folderPath);
+    void editHomeSessionFolderRules(const QString& folderPath);
     int openHomeSessionFolder(const QString& folderPath);
     void launchWorkflow(const QString& workflowId);
     void openHomeSession(const QString& group, int index);
@@ -85,6 +91,11 @@ public:
                          const QString& relPath = QString());
     void openFolderFiles(QWidget* senderPage, const QString& leftPath, const QString& rightPath);
     void openFolderAsText(QWidget* senderPage, const QString& leftPath, const QString& rightPath);
+    void openFolderAsTextAtLine(QWidget* senderPage,
+                                const QString& leftPath,
+                                const QString& rightPath,
+                                bool rightSide,
+                                quint64 line1Based);
     void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,

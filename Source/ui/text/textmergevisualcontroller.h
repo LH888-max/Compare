@@ -11,6 +11,7 @@ enum class MergeConflictChoice;
 
 class DiffOverviewWidget;
 class MergeCodeEdit;
+class MergeDiffGutter;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -37,6 +38,11 @@ struct TextMergeVisualPanes {
     TextMinimapWidget* outputMinimap = nullptr;
     QLabel* mergeSummaryLabel = nullptr;
     TextFindBar* findBar = nullptr;
+    MergeDiffGutter* leftBaseGutter = nullptr;
+    MergeDiffGutter* baseRightGutter = nullptr;
+    QLabel* leftProvenanceBadge = nullptr;
+    QLabel* baseProvenanceBadge = nullptr;
+    QLabel* rightProvenanceBadge = nullptr;
 };
 
 class TextMergeVisualController {
@@ -77,6 +83,12 @@ public:
                                  QWidget* propertyHost);
     void clearSourceConflictHighlights(TextMergeStateController& state,
                                        QWidget* propertyHost);
+    void highlightProvenanceForOutputBlock(const TextMergeStateController& state,
+                                           int outputBlock,
+                                           QWidget* propertyHost,
+                                           QLabel* statusLabel = nullptr);
+    void clearProvenanceHighlights(QWidget* propertyHost);
+    void refreshDiffGutters(int activeSectionIndex = -1);
 
     void syncSourceScrollFrom(const TextMergeStateController& state, MergeCodeEdit* source);
     void syncSourceHScrollFrom(MergeCodeEdit* source);

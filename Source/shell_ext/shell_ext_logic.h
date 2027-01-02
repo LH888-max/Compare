@@ -62,6 +62,9 @@ struct ShellStrings {
     const wchar_t* mergeThreeFolders;
     const wchar_t* mergeThreeFiles;
     const wchar_t* compareFirstTwo;
+    const wchar_t* selectedLeftNotifyTitle;
+    const wchar_t* selectedLeftNotifyPrefix;
+    const wchar_t* selectedLeftNotifySuffix;
 };
 
 std::wstring readUiLanguage(const std::wstring& subKeyOverride = std::wstring());

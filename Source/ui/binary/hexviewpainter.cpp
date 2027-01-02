@@ -2,7 +2,7 @@
 #include "hexviewpainter_internal.h"
 #include "hexviewwidget.h"
 #include "hexviewwidget_internal.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "i18n.h"
 
 #include <QFile>

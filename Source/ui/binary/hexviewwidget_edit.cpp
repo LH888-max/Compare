@@ -1,5 +1,5 @@
 #include "hexviewwidget.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "third_party/qhexedit2/chunks.h"
 #include "third_party/qhexedit2/commands.h"
 

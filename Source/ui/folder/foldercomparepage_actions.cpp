@@ -1,7 +1,7 @@
 #include "foldercomparepage.h"
 #include "foldercomparepage_ui.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "folderactionexecutor.h"
 #include "folderfilterbar.h"
@@ -18,6 +18,7 @@
 #include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "toggleswitch.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QAbstractItemDelegate>
@@ -96,7 +97,7 @@ void FolderComparePage::setRunning(bool running)
         ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, ui_->alignOverridesButton,
         ui_->advancedFiltersButton, ui_->startButton, ui_->cancelButton,
         ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
-        ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton,
+        ui_->previewToggleButton, ui_->findInFilesButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton,
         ui_->refreshButton, ui_->exportButton, ui_->snapshotButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton,
         ui_->pairedResults, ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
         ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
@@ -108,6 +109,7 @@ void FolderComparePage::setRunning(bool running)
     if (menuRefs_.expandDiffDirsAction) menuRefs_.expandDiffDirsAction->setEnabled(!running && hasEntries);
     if (menuRefs_.exportCascadeHtmlAction) menuRefs_.exportCascadeHtmlAction->setEnabled(!running && hasEntries);
     if (menuRefs_.exportFolderPatchAction) menuRefs_.exportFolderPatchAction->setEnabled(!running && hasEntries);
+    if (menuRefs_.findInFilesAction) menuRefs_.findInFilesAction->setEnabled(!running && hasEntries);
     menuRefs_.recompareAction->setEnabled(!running);
     menuRefs_.cancelAction->setEnabled(running);
     for (QAction* action : menuRefs_.filterActions) {
@@ -225,28 +227,42 @@ void FolderComparePage::promptAlignWith(int entryIndex, int viewSide)
 
     QDialog dlg(this);
     dlg.setObjectName(QStringLiteral("folderAlignWithDialog"));
-    dlg.setWindowTitle(i18n::tr("与对侧文件对齐 (Align With)"));
-    dlg.resize(520, 420);
+    dlg.setWindowTitle(i18n::tr("与对侧文件对齐"));
+    dlg.setMinimumSize(480, 380);
+    dlg.resize(540, 440);
     auto* lay = new QVBoxLayout(&dlg);
+    lay->setContentsMargins(20, 18, 20, 16);
+    lay->setSpacing(10);
+    auto* titleLbl = new QLabel(i18n::tr("选择对侧对齐目标"), &dlg);
+    titleLbl->setProperty("role", QStringLiteral("strongTitle"));
+    lay->addWidget(titleLbl);
     auto* hint = new QLabel(
         (pickRightTarget ? i18n::tr("为左侧文件「%1」选择要对齐的右侧文件：")
                          : i18n::tr("为右侧文件「%1」选择要对齐的左侧文件：")).arg(srcRel), &dlg);
+    hint->setProperty("role", QStringLiteral("mutedHint"));
     hint->setWordWrap(true);
     lay->addWidget(hint);
     auto* filterEdit = new QLineEdit(&dlg);
     filterEdit->setPlaceholderText(i18n::tr("输入文件名或路径关键字筛选..."));
     filterEdit->setClearButtonEnabled(true);
+    filterEdit->setMinimumHeight(28);
     lay->addWidget(filterEdit);
     auto* list = new QListWidget(&dlg);
     for (const auto& c : candidates) {
-        auto* item = new QListWidgetItem(c.orphan ? (i18n::tr("[孤立] ") + c.rel) : c.rel, list);
+        auto* item = new QListWidgetItem(c.orphan ? (i18n::tr("[仅单侧] ") + c.rel) : c.rel, list);
         item->setData(Qt::UserRole, c.rel);
     }
     list->setCurrentRow(0);
     lay->addWidget(list, 1);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    buttons->button(QDialogButtonBox::Ok)->setText(i18n::tr("确定对齐"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, &dlg);
+    if (QPushButton* okBtn = buttons->button(QDialogButtonBox::Ok)) {
+        okBtn->setText(i18n::tr("确定对齐"));
+        okBtn->setProperty("primaryAction", true);
+        okBtn->setDefault(true);
+    }
+    if (QPushButton* cancelBtn = buttons->button(QDialogButtonBox::Cancel)) {
+        cancelBtn->setText(i18n::tr("取消"));
+    }
     lay->addWidget(buttons);
     connect(filterEdit, &QLineEdit::textChanged, list, [list](const QString& kw) {
         const QString needle = kw.trimmed();
@@ -278,17 +294,39 @@ void FolderComparePage::promptCompareSelectedContents()
     QDialog dlg(this);
     dlg.setObjectName(QStringLiteral("folderCompareContentsDialog"));
     dlg.setWindowTitle(i18n::tr("仅对选中项按内容比较"));
+    dlg.setMinimumWidth(440);
     auto* lay = new QVBoxLayout(&dlg);
-    lay->addWidget(new QLabel(
-        i18n::tr("仅对当前选中的 %1 项执行内容比较（不改变全局比较规则）：").arg(fileRels.size() + dirRels.size()), &dlg));
-    auto* binRadio = new QRadioButton(i18n::tr("按二进制逐字节精确比较"), &dlg);
-    auto* rulesRadio = new QRadioButton(i18n::tr("按当前文本规则比较（忽略空白/注释/不重要文本）"), &dlg);
+    lay->setContentsMargins(20, 18, 20, 16);
+    lay->setSpacing(12);
+    auto* titleLbl = new QLabel(i18n::tr("选择内容比较方式"), &dlg);
+    titleLbl->setProperty("role", QStringLiteral("strongTitle"));
+    lay->addWidget(titleLbl);
+    auto* descLbl = new QLabel(
+        i18n::tr("仅对当前选中的 %1 项执行内容比较（不会修改当前会话的全局比较规则）：").arg(fileRels.size() + dirRels.size()), &dlg);
+    descLbl->setProperty("role", QStringLiteral("mutedHint"));
+    descLbl->setWordWrap(true);
+    lay->addWidget(descLbl);
+    auto* card = new QFrame(&dlg);
+    card->setProperty("unifiedGroup", true);
+    card->setFrameShape(QFrame::NoFrame);
+    auto* cardLay = new QVBoxLayout(card);
+    cardLay->setContentsMargins(14, 12, 14, 12);
+    cardLay->setSpacing(8);
+    auto* binRadio = new QRadioButton(i18n::tr("逐字节精确比较（完全一致才视为相同）"), card);
+    auto* rulesRadio = new QRadioButton(i18n::tr("按当前文本规则比较（自动忽略空白、注释等次要差异）"), card);
     binRadio->setChecked(true);
-    lay->addWidget(binRadio);
-    lay->addWidget(rulesRadio);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    buttons->button(QDialogButtonBox::Ok)->setText(i18n::tr("开始比较"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
+    cardLay->addWidget(binRadio);
+    cardLay->addWidget(rulesRadio);
+    lay->addWidget(card);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, &dlg);
+    if (QPushButton* okBtn = buttons->button(QDialogButtonBox::Ok)) {
+        okBtn->setText(i18n::tr("开始比较"));
+        okBtn->setProperty("primaryAction", true);
+        okBtn->setDefault(true);
+    }
+    if (QPushButton* cancelBtn = buttons->button(QDialogButtonBox::Cancel)) {
+        cancelBtn->setText(i18n::tr("取消"));
+    }
     lay->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);

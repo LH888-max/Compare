@@ -37,20 +37,15 @@ public:
     TableTextArena() = default;
 
     void clear();
-    void reserveBytes(quint64 bytes);
-    void reserveCells(quint64 cells);
     bool isEmpty() const { return bytes_.empty() && cellEndRel_.empty(); }
 
-    Span appendUtf8(std::string_view utf8);
     Span appendString(const QString& text);
     RowSlice appendFields(const QVector<QByteArray>& fields, int maxCols);
     RowSlice appendStrings(const QStringList& cells, int maxCols);
 
-    std::string_view spanUtf8(Span span) const;
     QString spanText(Span span) const;
 
     int cellCount(RowSlice slice) const { return static_cast<int>(slice.cellCount); }
-    std::string_view cellUtf8(RowSlice slice, int col) const;
     QString cellText(RowSlice slice, int col) const;
 
     QString rowPreview(RowSlice slice, int maxChars = 240) const;
@@ -58,11 +53,12 @@ public:
     int maxCellLineCount(RowSlice slice, int cap = 4) const;
     bool rowContains(RowSlice slice, const QByteArray& asciiNeedleLower, const QString& needle) const;
 
-    quint64 byteStorageSize() const { return static_cast<quint64>(bytes_.size()); }
-    quint64 cellIndexCount() const { return static_cast<quint64>(cellEndRel_.size()); }
     quint64 memoryBytes() const;
 
 private:
+    Span appendUtf8(std::string_view utf8);
+    std::string_view spanUtf8(Span span) const;
+    std::string_view cellUtf8(RowSlice slice, int col) const;
     void appendNormalizedCell(std::string_view rawUtf8, bool* sawNewline);
 
     std::vector<char> bytes_;

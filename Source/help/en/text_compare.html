@@ -7,6 +7,8 @@
 <li><b>Automatic encoding detection:</b> Detects <b>UTF-8</b>, <b>UTF-8 BOM</b>, <b>UTF-16</b>, <b>UTF-32</b>, <b>GB18030</b>, <b>Shift-JIS</b>, <b>Big5</b>, and <b>EUC-KR</b> automatically, while allowing manual encoding reload from the toolbar when needed.</li>
 <li><b>Encoding &amp; EOL preservation:</b> Saving writes atomically with an external-tamper snapshot check, strictly preserving the original character encoding, BOM, and line endings (CRLF / LF / CR) without silent corruption.</li>
 <li><b>Diff algorithms &amp; code intelligence:</b> Supports <b>Histogram</b>, <b>Myers</b>, and <b>Patience</b> diff algorithms with inline diff highlights, multi-language syntax highlighting, code folding, and <b>moved-block detection</b> so relocated code blocks are clearly recognized rather than shown as unrelated deletes and inserts.</li>
+<li><b>Smooth Bezier diff ribbons:</b> An 18 px central gutter draws subtle Bezier connectors between aligned blocks across panes. Click any ribbon to jump to its difference block, or drag blank gutter space to resize panes (double-click to equalize).</li>
+<li><b>Interactive bottom Text Details bar:</b> Focusing any differing line displays a dual-line detail strip with DP character-level alignment highlights, synchronized horizontal scrolling, gap-stripping copy, and a 1-click <b>UTF-8 Hex</b> byte-by-byte toggle.</li>
 <li><b>Quick navigation:</b> Press <code>F7</code> / <code>F8</code> to jump to the previous or next difference, or click the overview bar to jump directly to distant changes.</li>
 </ul>
 
@@ -14,9 +16,10 @@
 <h2>Live Editing, Manual Alignment &amp; Numbered Bookmarks</h2>
 <p>Both panes are live editors that refresh diff connectors and inline highlights immediately as you type:</p>
 <ul>
-<li><b>One-click hunk copy &amp; full undo:</b> Click the gutter arrows beside any difference block to copy hunks left or right. Every edit and copy operation supports full multi-step <code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo and redo.</li>
-<li><b>Manual line alignment:</b> When heavily edited sections drift out of alignment, right-click and choose <b>Align Manually</b> to anchor a specific left line to a specific right line and realign surrounding context.</li>
-<li><b>Numbered bookmarks (0–9):</b> Press <code>Ctrl+Shift+0</code> through <code>Ctrl+Shift+9</code> to set or toggle numbered bookmarks, and press <code>Ctrl+0</code> through <code>Ctrl+9</code> to jump back instantly while reviewing long files.</li>
+<li><b>One-click hunk copy, full undo &amp; per-side read-only locks:</b> Click the gutter arrows beside any difference block to copy hunks left or right with full multi-step <code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo and redo. Click the <b>Read-Only Lock</b> button beside either path bar to protect baseline files against accidental edits or overwrites.</li>
+<li><b>Visual manual line alignment (<code>F6</code>):</b> When heavily edited sections drift out of alignment, select a source line and press <code>F6</code> (or choose <b>Align Manually</b> from the context menu) to anchor it, then click the target line on the opposite pane to force alignment (press <code>Esc</code> to cancel).</li>
+<li><b>Compare Selection (in-memory draft):</b> Select a text fragment in either pane and choose <b>Compare Selection</b> from the context menu or Command Palette (<code>Ctrl+K</code>) to launch a lightweight in-memory draft comparison tab without creating temporary files.</li>
+<li><b>Line bookmarks, visual bookmark popover (<code>Alt+F2</code>) &amp; numbered bookmarks (0–9):</b> Press <code>Ctrl+F2</code> to toggle a bookmark on the current line, <code>F2</code> / <code>Shift+F2</code> to step sequentially, or press <code>Alt+F2</code> (or click the toolbar bookmark button) to open the visual bookmark list with line snippets for instant jump/remove; or press <code>Ctrl+Shift+0</code> through <code>Ctrl+Shift+9</code> to assign up to 10 numbered bookmarks and <code>Ctrl+0</code> through <code>Ctrl+9</code> to jump back instantly.</li>
 </ul>
 
 <a name="importance"></a>

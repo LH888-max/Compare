@@ -69,6 +69,7 @@ enum class ColumnDataType {
 struct ColumnRule {
     ColumnDataType type = ColumnDataType::Auto;
     double numericTolerance = -1.0;
+    double numericRelativeTolerance = -1.0;
     qint64 dateTimeToleranceSeconds = -1;
 };
 
@@ -89,6 +90,7 @@ struct TableCompareOptions {
     QSet<int> ignoredColumns;
     QSet<int> unimportantColumns;
     double numericTolerance;
+    double numericRelativeTolerance;
     qint64 dateTimeToleranceSeconds;
     QString xlsxSheetName;
     QString leftSheetName;
@@ -205,6 +207,24 @@ bool deleteCsvRowAtomically(const QString& filePath,
                             QString* error = nullptr,
                             const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
                             atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
+
+struct BatchTableEdit {
+    QHash<quint64, QVector<QPair<int, QString>>> cellUpdates;
+    QVector<QPair<quint64, QVector<QPair<int, QString>>>> insertedRows;
+    QVector<quint64> deletedRows1Based;
+
+    bool isEmpty() const
+    {
+        return cellUpdates.isEmpty() && insertedRows.isEmpty() && deletedRows1Based.isEmpty();
+    }
+};
+
+bool applyCsvBatchEditsAtomically(const QString& filePath,
+                                  char delimiter,
+                                  const BatchTableEdit& batch,
+                                  QString* error = nullptr,
+                                  const atomicwriter::FileSnapshot* expectedSnapshot = nullptr,
+                                  atomicwriter::FileSnapshot* updatedSnapshot = nullptr);
 
 } // namespace tablecompare
 

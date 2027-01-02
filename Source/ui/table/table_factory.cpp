@@ -52,8 +52,20 @@ bool validateTableState(const QJsonObject& state, QString* error)
         || !checkOptionalInt(state, "tableMergeMode", 0, 1,
                              i18n::trNoop("工作区表格合并或公式模式参数无效。"), &expectedKeys, error)
         || !checkOptionalInt(state, "tableFormulaMode", 0, 1,
-                             i18n::trNoop("工作区表格合并或公式模式参数无效。"), &expectedKeys, error)) {
+                             i18n::trNoop("工作区表格合并或公式模式参数无效。"), &expectedKeys, error)
+        || !checkOptionalString(state, "tableHiddenColumns", 4096,
+                                i18n::trNoop("工作区表格隐藏列参数无效。"), &expectedKeys, error)
+        || !checkOptionalString(state, "tableColumnOrder", 4096,
+                                i18n::trNoop("工作区表格列顺序参数无效。"), &expectedKeys, error)) {
         return false;
+    }
+    if (const QJsonValue rt = state.value(QStringLiteral("tableNumericRelativeTolerance")); !rt.isUndefined()) {
+        const double val = rt.toDouble(-1.0);
+        if (!rt.isDouble() || val < 0.0 || val > 1.0e6) {
+            if (error) *error = i18n::tr("工作区表格相对浮点容差参数无效。");
+            return false;
+        }
+        expectedKeys.insert(QStringLiteral("tableNumericRelativeTolerance"));
     }
     if (const QJsonValue vm = state.value(QStringLiteral("tableViewMode")); !vm.isUndefined()) {
         const QString s = vm.toString();

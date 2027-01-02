@@ -1,9 +1,12 @@
 #include "diffoverviewwidget.h"
 #include "apptheme.h"
+#include "apptheme_tokens.h"
+#include "preferencesbus.h"
 #include "workflowux.h"
 #include "i18n.h"
 
 #include <QApplication>
+#include <QEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
@@ -35,6 +38,21 @@ DiffOverviewWidget::DiffOverviewWidget(QWidget* parent)
     setCursor(Qt::OpenHandCursor);
     setAccessibleName(i18n::tr("二进制差异概览"));
     setToolTip(i18n::tr("差异概览：点击差异可跳转，拖动灰色视口可连续浏览文件"));
+    auto refreshTheme = [this]() {
+        laneCache_.invalidate();
+        update();
+    };
+    connect(&PreferencesBus::instance(), &PreferencesBus::themeChanged, this, refreshTheme);
+    connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged, this, refreshTheme);
+}
+
+void DiffOverviewWidget::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
+        laneCache_.invalidate();
+        update();
+    }
 }
 
 void DiffOverviewWidget::setDifferences(const QVector<bincompare::DifferenceRange>& differences,
@@ -217,7 +235,8 @@ void DiffOverviewWidget::paintEvent(QPaintEvent*)
                 const int y = yAtOffset(bookmarks_.at(i));
                 p.drawLine(lane.left() - 2, y, lane.right() + 2, y);
             }
-        });
+        },
+        apptheme::styleVersion());
     painter.drawPixmap(0, 0, staticLane);
 
     if (selectedIndex_ >= 0 && selectedIndex_ < differences_.size()) {

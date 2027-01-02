@@ -139,17 +139,6 @@ void ResponsiveCommandBar::addStretch(int stretch)
     layout_->insertStretch(overflowIndex >= 0 ? overflowIndex : layout_->count(), stretch);
 }
 
-QString ResponsiveCommandBar::modeForWidth(int logicalWidth)
-{
-    if (logicalWidth >= 1200) {
-        return QStringLiteral("wide");
-    }
-    if (logicalWidth >= 960) {
-        return QStringLiteral("compact");
-    }
-    return QStringLiteral("overflow");
-}
-
 int ResponsiveCommandBar::stableHeight() const
 {
     int height = overflowButton_->sizeHint().height();
@@ -263,36 +252,39 @@ void ResponsiveCommandBar::updateMode()
 
     // Dynamic sizeHint()-aware overflow fallback when real child widths exceed the bar.
     if (availWidth > 0) {
-        const auto effectiveWidth = [](QWidget* w, int requestedMinW) {
+        const auto effectiveWidth = [](QWidget* w, int requestedMinW, bool preferHint) {
             if (!w) return 0;
+            const auto policy = w->sizePolicy().horizontalPolicy();
+            const int hint = (policy == QSizePolicy::Fixed || policy == QSizePolicy::Maximum)
+                ? w->sizeHint().width()
+                : w->minimumSizeHint().width();
+            if (preferHint) {
+                return qMax(requestedMinW, hint);
+            }
             if (requestedMinW > 0) {
                 return requestedMinW;
             }
-            const auto policy = w->sizePolicy().horizontalPolicy();
-            if (policy == QSizePolicy::Fixed || policy == QSizePolicy::Maximum) {
-                return w->sizeHint().width();
-            }
-            return w->minimumSizeHint().width();
+            return hint;
         };
-        const auto computeNeeded = [this, &effectiveWidth](bool includeOverflowBtn) {
+        const auto computeNeeded = [this, &effectiveWidth](bool includeOverflowBtn, bool preferHint) {
             const QMargins m = layout_->contentsMargins();
             const int spacing = qMax(0, layout_->spacing());
             int total = m.left() + m.right();
             int count = 0;
             for (const Item* item : items_) {
                 if (item->button && !item->button->isHidden()) {
-                    total += effectiveWidth(item->button, item->requestedMinWidth);
+                    total += effectiveWidth(item->button, item->requestedMinWidth, preferHint);
                     ++count;
                 }
             }
             for (const AuxiliaryItem* item : auxiliaryItems_) {
                 if (item->widget && !item->widget->isHidden()) {
-                    total += effectiveWidth(item->widget, 0);
+                    total += effectiveWidth(item->widget, 0, preferHint);
                     ++count;
                 }
             }
             if (includeOverflowBtn && overflowButton_) {
-                total += effectiveWidth(overflowButton_, 0);
+                total += effectiveWidth(overflowButton_, 0, preferHint);
                 ++count;
             }
             if (count > 1) {
@@ -300,9 +292,9 @@ void ResponsiveCommandBar::updateMode()
             }
             return total;
         };
-        const auto foldTier = [&](Priority tier) {
+        const auto foldTier = [&](Priority tier, bool preferHint) {
             for (auto it = items_.crbegin(); it != items_.crend(); ++it) {
-                if (computeNeeded(hasOverflow) <= availWidth) break;
+                if (computeNeeded(hasOverflow, preferHint) <= availWidth) break;
                 Item* item = *it;
                 if (item->priority == tier && !item->button->isHidden()) {
                     item->button->setVisible(false);
@@ -310,17 +302,21 @@ void ResponsiveCommandBar::updateMode()
                 }
             }
             for (auto it = auxiliaryItems_.crbegin(); it != auxiliaryItems_.crend(); ++it) {
-                if (computeNeeded(hasOverflow) <= availWidth) break;
+                if (computeNeeded(hasOverflow, preferHint) <= availWidth) break;
                 AuxiliaryItem* item = *it;
                 if (item->priority == tier && !item->widget->isHidden()) {
                     item->widget->setVisible(false);
                 }
             }
         };
-        if (computeNeeded(hasOverflow) > availWidth) {
+        if (computeNeeded(hasOverflow, true) > availWidth) {
+            // Fold optional WideOnly items using true sizeHint() so buttons never clip.
+            foldTier(WideOnly, true);
+        }
+        if (computeNeeded(hasOverflow, false) > availWidth) {
             // Drop purely decorative separators before folding real action buttons
             for (auto it = auxiliaryItems_.crbegin(); it != auxiliaryItems_.crend(); ++it) {
-                if (computeNeeded(hasOverflow) <= availWidth) break;
+                if (computeNeeded(hasOverflow, false) <= availWidth) break;
                 AuxiliaryItem* item = *it;
                 if (item->widget && !item->widget->isHidden()
                     && item->widget->property("commandSeparator").toBool()) {
@@ -328,11 +324,8 @@ void ResponsiveCommandBar::updateMode()
                 }
             }
         }
-        if (computeNeeded(hasOverflow) > availWidth) {
-            foldTier(WideOnly);
-        }
-        if (computeNeeded(hasOverflow) > availWidth) {
-            foldTier(Secondary);
+        if (computeNeeded(hasOverflow, false) > availWidth) {
+            foldTier(Secondary, false);
         }
     }
 

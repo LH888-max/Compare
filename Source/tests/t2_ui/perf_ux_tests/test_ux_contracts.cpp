@@ -1,3 +1,4 @@
+#include "applecolordialog.h"
 #include "apptheme.h"
 #include "archivecomparepage.h"
 #include "bfc_ui_test_support.h"
@@ -6,9 +7,11 @@
 #include "comparewindow.h"
 #include "foldercomparepage.h"
 #include "foldermergepage.h"
+#include "helpdialog.h"
 #include "hexviewwidget.h"
 #include "imagecomparepage.h"
 #include "pairedresultview.h"
+#include "sessionscriptexportdialog.h"
 #include "settingsstore.h"
 #include "smoothscroll.h"
 #include "tablecomparepage.h"
@@ -20,18 +23,23 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QTimer>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFontMetrics>
 #include <QHeaderView>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
@@ -40,6 +48,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTextBrowser>
 #include <QToolButton>
 #include <QTreeView>
 #include <QTreeWidget>
@@ -174,8 +183,12 @@ private slots:
 
         // Short task (<150ms): must NEVER flash busy UI
         ctrl.start(onVis);
-        QTest::qWait(40);
+        QTimer* delayTimer = ctrl.findChild<QTimer*>();
+        QVERIFY(ctrl.isActive() && !ctrl.isBusyVisible());
+        QVERIFY(delayTimer && delayTimer->isActive() && delayTimer->interval() == 150);
+        QCoreApplication::processEvents();
         ctrl.stop();
+        QVERIFY(!ctrl.isActive() && !delayTimer->isActive());
         QCOMPARE(shown, 0);
         QCOMPARE(hidden, 0);
 
@@ -205,7 +218,8 @@ private slots:
         emit sb->sliderPressed();
         QVERIFY2(!smoothscroll::isAnimating(sb), "sliderPressed must immediately cancel smooth scroll animation");
         sb->setValue(40);
-        QTest::qWait(60);
+        QCoreApplication::processEvents();
+        QVERIFY(!smoothscroll::isAnimating(sb));
         QCOMPARE(sb->value(), 40);
         qApp->setProperty("bfcForceSmoothScrollForTest", false);
     }
@@ -736,11 +750,9 @@ private slots:
         QVERIFY(replaceEdit != nullptr);
         replaceEdit->setText(QStringLiteral("FIXED"));
         findBar->setDiffLinesOnly(true);
-        QApplication::processEvents();
-        QTest::qWait(180);
         auto* findStatus = findBar->findChild<QLabel*>(QStringLiteral("textFindStatus"));
         QVERIFY(findStatus != nullptr);
-        QVERIFY2(findStatus->text().contains(QStringLiteral("1")),
+        QVERIFY2(QTest::qWaitFor([findStatus]() { return findStatus->text().contains(QStringLiteral("1")); }, 2000),
                  qPrintable(QStringLiteral("Expected 1 diff-line match, got: ") + findStatus->text()));
 
         auto* replaceAllBtn = findBar->findChild<QPushButton*>(QStringLiteral("textReplaceAllButton"));
@@ -861,6 +873,127 @@ private slots:
                                          | QFileDevice::ReadUser | QFileDevice::WriteUser);
         QVERIFY(!settingsstore::isPortableConfigReadOnly());
         settingsstore::setPortableConfigPath(prevPortable);
+    }
+
+    void v91AppleSurfaceAndAntiRegressionLocks()
+    {
+        // 1. Source-tree permanent guard across Source/ui/**/*.{h,cpp}:
+        //    - Zero raw QPrintPreviewDialog / QColorDialog (must use ApplePrintPreviewDialog / AppleColorDialog)
+        //    - Zero duplicate " - Compare" window title suffix (Qt appends applicationDisplayName automatically)
+        auto locateUiSourceDir = []() -> QString {
+            const QString envDir = qEnvironmentVariable("BFC_UI_SOURCE_DIR");
+            if (!envDir.isEmpty() && QFile::exists(envDir + QStringLiteral("/kit/apptheme_qss.cpp"))) {
+                return envDir;
+            }
+            const QStringList roots = {QCoreApplication::applicationDirPath(), QDir::currentPath()};
+            for (const QString& start : roots) {
+                QDir dir(start);
+                for (int depth = 0; depth < 8; ++depth) {
+                    if (dir.exists(QStringLiteral("Source/ui/kit/apptheme_qss.cpp"))) {
+                        return dir.filePath(QStringLiteral("Source/ui"));
+                    }
+                    if (dir.exists(QStringLiteral("ui/kit/apptheme_qss.cpp"))) {
+                        return dir.filePath(QStringLiteral("ui"));
+                    }
+                    if (!dir.cdUp()) break;
+                }
+            }
+            return {};
+        };
+        const QString uiRoot = locateUiSourceDir();
+        QVERIFY2(!uiRoot.isEmpty(), "Failed to locate Source/ui directory for anti-regression scan");
+
+        const QRegularExpression blockCommentRe(QStringLiteral("/\\*.*?\\*/"),
+                                                QRegularExpression::DotMatchesEverythingOption);
+        const QRegularExpression lineCommentRe(QStringLiteral("//[^\\n]*"));
+        const QRegularExpression forbiddenNativeDlgRe(QStringLiteral("\\b(QPrintPreviewDialog|QColorDialog)\\b"));
+        int scannedFiles = 0;
+        QStringList violations;
+        QDirIterator it(uiRoot, {QStringLiteral("*.h"), QStringLiteral("*.cpp")},
+                        QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString path = it.next();
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            ++scannedFiles;
+            QString code = QString::fromUtf8(f.readAll());
+            code.remove(blockCommentRe);
+            code.remove(lineCommentRe);
+            const QString rel = QDir(uiRoot).relativeFilePath(path);
+            if (forbiddenNativeDlgRe.match(code).hasMatch()) {
+                violations.append(QStringLiteral("raw native dialog in ") + rel);
+            }
+            if (code.contains(QStringLiteral(" - Compare"))) {
+                violations.append(QStringLiteral("duplicate ' - Compare' title suffix in ") + rel);
+            }
+        }
+        QVERIFY2(scannedFiles >= 80, qPrintable(QStringLiteral("Unexpectedly few UI files scanned: %1").arg(scannedFiles)));
+        QVERIFY2(violations.isEmpty(), qPrintable(violations.join(QStringLiteral("\n"))));
+
+        // 2. QSS permanent locks (Light & Dark):
+        //    - QTreeView::branch active/inactive selection stays consistent with ::item, hover is transparent,
+        //      and #helpNav::branch is strictly transparent across all states
+        //    - QFrame::NoFrame (frameShape="0") QTextEdit/QPlainTextEdit/QTextBrowser viewports have zero outer border
+        for (const bool dark : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(dark);
+            const QRegularExpression branchActiveRe(QStringLiteral("QTreeView::branch:selected:active\\s*\\{\\s*background:\\s*([^;]+);"));
+            const QRegularExpression itemActiveRe(QStringLiteral("QTreeView::item:selected:active\\s*\\{\\s*background:\\s*([^;]+);"));
+            const QRegularExpression branchInactiveRe(QStringLiteral("QTreeView::branch:selected:!active\\s*\\{\\s*background:\\s*([^;]+);"));
+            const QRegularExpression itemInactiveRe(QStringLiteral("QTreeView::item:selected:!active\\s*\\{\\s*background:\\s*([^;]+);"));
+            const auto ba = branchActiveRe.match(qss);
+            const auto ia = itemActiveRe.match(qss);
+            const auto bi = branchInactiveRe.match(qss);
+            const auto ii = itemInactiveRe.match(qss);
+            QVERIFY(ba.hasMatch() && ia.hasMatch() && bi.hasMatch() && ii.hasMatch());
+            QCOMPARE(ba.captured(1).trimmed(), ia.captured(1).trimmed());
+            QCOMPARE(bi.captured(1).trimmed(), ii.captured(1).trimmed());
+            QVERIFY(qss.contains(QStringLiteral("QTreeView::branch:hover:!selected { background: transparent; }")));
+            QVERIFY(qss.contains(QStringLiteral("QTreeView#helpNav::branch, QTreeView#helpNav::branch:hover, "
+                                                "QTreeView#helpNav::branch:selected, QTreeView#helpNav::branch:selected:active, "
+                                                "QTreeView#helpNav::branch:selected:!active { background: transparent; border: 0; }")));
+            QVERIFY(qss.contains(QStringLiteral("QTextEdit[frameShape=\"0\"], QPlainTextEdit[frameShape=\"0\"], "
+                                                "QTextBrowser[frameShape=\"0\"] { border: 0; border-radius: 0px; padding: 0px; }")));
+            QVERIFY(qss.contains(QStringLiteral("QTextEdit[frameShape=\"0\"]:focus, QPlainTextEdit[frameShape=\"0\"]:focus, "
+                                                "QTextBrowser[frameShape=\"0\"]:focus { border: 0; }")));
+        }
+
+        // 3. Runtime dialog contracts: SessionScriptExportDialog, HelpDialog, AppleColorDialog
+        QJsonObject state;
+        state.insert(QStringLiteral("leftPath"), QStringLiteral("D:/alpha"));
+        state.insert(QStringLiteral("rightPath"), QStringLiteral("D:/beta"));
+        SessionScriptExportDialog scriptDlg(QStringLiteral("folder"), QStringLiteral("Alpha vs Beta"), state);
+        scriptDlg.show();
+        QCoreApplication::processEvents();
+        QVERIFY(!scriptDlg.windowTitle().contains(QStringLiteral(" - Compare")));
+        QVERIFY(scriptDlg.styleSheet().isEmpty());
+        QVERIFY(scriptDlg.generatedScript().contains(QStringLiteral("load")));
+        QVERIFY(scriptDlg.generatedScript().contains(QStringLiteral("folder-report")));
+        auto* paramCheck = scriptDlg.findChild<QCheckBox*>(QStringLiteral("scriptParamPathsCheck"));
+        auto* dryRunCheck = scriptDlg.findChild<QCheckBox*>(QStringLiteral("scriptDryRunCheck"));
+        QVERIFY(paramCheck && dryRunCheck);
+        paramCheck->setChecked(true);
+        dryRunCheck->setChecked(true);
+        QCoreApplication::processEvents();
+        QVERIFY(scriptDlg.generatedScript().contains(QStringLiteral("%1")));
+        QVERIFY(scriptDlg.generatedCliCommand().contains(QStringLiteral("--dry-run")));
+        const bfctest::UiAuditReport scriptRep = bfctest::auditWidgetTree(&scriptDlg);
+        QVERIFY2(scriptRep.ok(), qPrintable(scriptRep.summary()));
+
+        HelpDialog helpDlg;
+        helpDlg.show();
+        QCoreApplication::processEvents();
+        QVERIFY(!helpDlg.windowTitle().contains(QStringLiteral(" - Compare")));
+        auto* browser = helpDlg.findChild<QTextBrowser*>();
+        QVERIFY(browser && browser->frameShape() == QFrame::NoFrame);
+        const bfctest::UiAuditReport helpRep = bfctest::auditWidgetTree(&helpDlg);
+        QVERIFY2(helpRep.ok(), qPrintable(helpRep.summary()));
+
+        AppleColorDialog colorDlg(QColor(0x22, 0x66, 0xCC), false);
+        colorDlg.show();
+        QCoreApplication::processEvents();
+        QVERIFY(!colorDlg.windowTitle().contains(QStringLiteral(" - Compare")));
+        const bfctest::UiAuditReport colorRep = bfctest::auditWidgetTree(&colorDlg);
+        QVERIFY2(colorRep.ok(), qPrintable(colorRep.summary()));
     }
 };
 

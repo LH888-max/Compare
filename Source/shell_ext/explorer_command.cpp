@@ -2,13 +2,74 @@
 #include "shell_ext_guids.h"
 
 #include <memory>
+#include <thread>
 
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 
 namespace shell_ext {
 
 namespace {
+
+void showSelectLeftNotificationAsync(const std::wstring& selectedPath)
+{
+    if (activeStateSubKey() != kDefaultExplorerStateSubKey) {
+        return;
+    }
+    wchar_t skipEnv[8] = {};
+    if (GetEnvironmentVariableW(L"BFC_SHELLEXT_NO_NOTIFY", skipEnv, static_cast<DWORD>(std::size(skipEnv))) > 0
+        && skipEnv[0] == L'1') {
+        return;
+    }
+    const std::wstring displayName = truncateMiddle(extractDisplayName(selectedPath), 42);
+    if (displayName.empty()) {
+        return;
+    }
+    const std::wstring lang = readUiLanguage();
+    const ShellStrings& s = shellStrings(lang);
+    const std::wstring title = s.selectedLeftNotifyTitle;
+    const std::wstring body = std::wstring(s.selectedLeftNotifyPrefix)
+        + displayName + std::wstring(s.selectedLeftNotifySuffix);
+    const std::wstring exePath = resolveCompareExecutablePath(dllModuleHandle());
+
+    dllAddRef();
+    try {
+        std::thread([title, body, exePath]() {
+            struct RefGuard { ~RefGuard() { dllRelease(); } } guard;
+            HWND hwnd = CreateWindowExW(
+                0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+            if (!hwnd) {
+                return;
+            }
+            HICON appIcon = nullptr;
+            if (!exePath.empty()) {
+                ExtractIconExW(exePath.c_str(), 0, nullptr, &appIcon, 1);
+            }
+            NOTIFYICONDATAW nid = {};
+            nid.cbSize = sizeof(nid);
+            nid.hWnd = hwnd;
+            nid.uID = 0x434D50u;
+            nid.uFlags = NIF_ICON | NIF_INFO | NIF_TIP;
+            nid.hIcon = appIcon ? appIcon : LoadIconW(nullptr, IDI_INFORMATION);
+            nid.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
+            wcsncpy_s(nid.szTip, title.c_str(), _TRUNCATE);
+            wcsncpy_s(nid.szInfoTitle, title.c_str(), _TRUNCATE);
+            wcsncpy_s(nid.szInfo, body.c_str(), _TRUNCATE);
+
+            if (Shell_NotifyIconW(NIM_ADD, &nid)) {
+                Sleep(3800);
+                Shell_NotifyIconW(NIM_DELETE, &nid);
+            }
+            if (appIcon) {
+                DestroyIcon(appIcon);
+            }
+            DestroyWindow(hwnd);
+        }).detach();
+    } catch (...) {
+        dllRelease();
+    }
+}
 
 HRESULT copyIconLocation(LPWSTR* ppszIcon)
 {
@@ -147,7 +208,11 @@ IFACEMETHODIMP CompareSubCommand::Invoke(IShellItemArray* psiItemArray, IBindCtx
         if (!freshPaths.empty()) {
             target = freshPaths[0];
         }
-        return writeSelectedLeftPath(target) ? S_OK : E_FAIL;
+        if (!writeSelectedLeftPath(target)) {
+            return E_FAIL;
+        }
+        showSelectLeftNotificationAsync(target);
+        return S_OK;
     }
     case ActionKind::ClearLeft:
         return clearSelectedLeftPath() ? S_OK : E_FAIL;

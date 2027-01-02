@@ -1,6 +1,8 @@
 #ifndef WORKFLOWUX_H
 #define WORKFLOWUX_H
 
+#include "shellstatus.h"
+
 #include <QList>
 #include <QObject>
 #include <QPoint>
@@ -31,32 +33,6 @@ class QWidget;
 
 namespace workflowux {
 
-struct AppMenus {
-    QList<QAction*> session;
-    QAction* settings = nullptr;
-    QList<QAction*> help;
-};
-
-class ShellStatus final : public QWidget {
-public:
-    ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress = true);
-    QLabel* messageLabel() const { return messageLabel_; }
-    QProgressBar* progressBar() const { return progressBar_; }
-    void addIndicator(QWidget* indicator, bool beforeMessage = false);
-    void addProgressAction(QWidget* action);
-    QLabel* addMetric(const QString& title, const QString& initialValue);
-
-private:
-    QLabel* messageLabel_ = nullptr;
-    QProgressBar* progressBar_ = nullptr;
-};
-
-class CompareShellHeader final : public QWidget {
-public:
-    CompareShellHeader(QWidget* commands, QWidget* paths, QWidget* parent = nullptr);
-    void addExtension(QWidget* extension);
-};
-
 enum ShellActionId {
     ShellHome,
     ShellSessions,
@@ -67,13 +43,6 @@ enum ShellActionId {
     ShellNextDifference,
     ShellSwap,
     ShellReload
-};
-
-class CompareShell final : public QWidget {
-public:
-    CompareShell(CompareShellHeader* header, QWidget* content,
-                 ShellStatus* status, QWidget* parent = nullptr,
-                 QWidget* details = nullptr);
 };
 
 struct ShellAction {
@@ -124,7 +93,6 @@ void bindCustomShortcut(QAction* action, const QString& shortcutId, const QKeySe
 void bindCustomShortcut(QShortcut* shortcut, const QString& shortcutId, const QKeySequence& fallback);
 void bindCustomShortcut(QAbstractButton* button, const QString& shortcutId, const QKeySequence& fallback);
 void refreshCustomShortcuts(QWidget* root);
-void applyMonoFontToWidgets(const QList<QWidget*>& targets);
 void refreshPagePreferences(QWidget* page);
 void installLinkedFontZoom(QWidget* owner, const QList<QWidget*>& targets);
 void configurePathField(QLabel* label,
@@ -136,9 +104,6 @@ void configurePathField(QLabel* label,
                         QAbstractButton* browse,
                         const QString& accessibleName);
 void configureExport(QAbstractButton* button, const QString& scope);
-QMenuBar* createSessionMenuBar(QWidget* parent,
-                               const SessionShellCommands& commands,
-                               const AppMenus& appMenus = {});
 QTabBar* createTitle(QWidget* parent, const QString& title);
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,
@@ -180,7 +145,6 @@ QString browseExistingDirectory(QWidget* parent,
                                 const QString& currentPath,
                                 const QString& otherPath,
                                 const QString& workflowKey);
-void setDelayedBusyVisible(QWidget* indicator, bool running, int delayMs = 150);
 void revealInExplorer(const QString& path);
 QString escapePlainToolTip(const QString& rawText);
 void showPlainToolTip(const QPoint& globalPos,
@@ -190,6 +154,10 @@ void showPlainToolTip(const QPoint& globalPos,
 void appendShortcutTooltip(QAbstractButton* button, const QKeySequence& seq);
 void persistSplitter(QSplitter* splitter, const QString& settingsKey);
 void persistHeaderWidths(QHeaderView* header, const QString& settingsKey);
+QToolButton* createReadOnlyLockButton(const QString& sideLabel,
+                                      const QString& objectName,
+                                      QWidget* parent = nullptr);
+void updateReadOnlyLockButton(QToolButton* button, const QString& sideLabel, bool locked);
 
 class DelayedBusyController final : public QObject {
     Q_OBJECT

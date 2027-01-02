@@ -1,6 +1,7 @@
 #include "sessionrulesdialog.h"
 #include "tablecomparepage.h"
-#include "apptheme.h"
+#include "workflowux.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "formatregistry.h"
 #include "htmltableparser.h"
@@ -24,7 +25,6 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
-#include <QInputDialog>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
@@ -56,7 +56,8 @@ TableComparePage::TableComparePage(const QString& leftPath,
       model_(new TableResultModel(&lastResult_.differences, &lastResult_.equalRows, this)),
       taskHost_(new comparetask::AsyncTaskHost(this)),
       sheets_(new TableSheetCoordinator(this)),
-      editor_(new TableEditAndExportController(this))
+      editor_(new TableEditAndExportController(this)),
+      dirtyBuffer_(std::make_shared<TableDirtyBuffer>())
 {
     qRegisterMetaType<tablecompare::TableCompareResult>("tablecompare::TableCompareResult");
     qRegisterMetaType<tablecompare::TableProgress>("tablecompare::TableProgress");
@@ -66,6 +67,7 @@ TableComparePage::TableComparePage(const QString& leftPath,
     setAttribute(Qt::WA_DeleteOnClose);
 
     tableui::buildTableUi(this, leftPath, rightPath, model_, menus, &ui_);
+    if (ui_.gridView) ui_.gridView->setDirtyBuffer(dirtyBuffer_);
     wireSignals();
     workflowux::configureExport(ui_.exportButton, i18n::tr("当前表格差异及完整比较结果"));
     workflowux::installStandardShortcuts(this, ui_.startButton, ui_.cancelButton);
@@ -82,6 +84,13 @@ TableComparePage::TableComparePage(const QString& leftPath,
 TableComparePage::~TableComparePage()
 {
     if (taskHost_) taskHost_->cancelAndWait();
+}
+
+void TableComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
+    refreshSheetTabs();
+    updateCellDetail();
 }
 
 void TableComparePage::wireSignals()
@@ -186,6 +195,9 @@ void TableComparePage::wireSignals()
     connect(ui_.pasteRightAction, &QAction::triggered, this, [this]() { pasteTableFromClipboard(true, true); });
     connect(ui_.dateTimeToleranceSpin, qOverload<int>(&QSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
     connect(ui_.numericToleranceSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
+    if (ui_.numericRelativeToleranceSpin) {
+        connect(ui_.numericRelativeToleranceSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &TableComparePage::notifyInputsChanged);
+    }
     connect(ui_.advancedButton, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(ui_.advancedButton, checked);
         if (!ui_.rulesDialog) return;
@@ -202,7 +214,8 @@ void TableComparePage::wireSignals()
         ui_.delimiterCombo->setFocus();
     });
     connect(ui_.swapButton, &QToolButton::clicked, this, [this]() {
-        if (busy()) return;
+        if (busy() || !guardUnsavedChangesBeforeAction()) return;
+        clearCellEditHistory();
         const QString left = ui_.leftEdit->text();
         ui_.leftEdit->setText(ui_.rightEdit->text());
         ui_.rightEdit->setText(left);
@@ -287,11 +300,36 @@ void TableComparePage::wireSignals()
     connect(ui_.gridView, &TableGridView::ignoreColumnRequested, this, [this](int col) { ignoreDataColumn(col, true); });
     connect(ui_.gridView, &TableGridView::toggleUnimportantColumnRequested, this, [this](int col, bool u) { setDataColumnUnimportant(col, u, true); });
     connect(ui_.gridView, &TableGridView::headerMenuRequested, this, &TableComparePage::showColumnsMenu);
+    connect(ui_.gridView, &TableGridView::columnLayoutChanged, this, &TableComparePage::notifyInputsChanged);
+    connect(ui_.gridView, &TableGridView::saveEditsRequested, this, &TableComparePage::savePendingEdits);
     connect(ui_.detailTree, &QTreeWidget::customContextMenuRequested, this, &TableComparePage::showDetailContextMenu);
     connect(ui_.detailTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int col) {
         if (!item || busy()) return;
         if (col == 1) editDetailCell(item, false);
         else if (col == 2) editDetailCell(item, true);
+    });
+    auto* saveSc = new QShortcut(QKeySequence::Save, this);
+    saveSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(saveSc, &QShortcut::activated, this, [this]() {
+        savePendingEdits();
+    });
+    auto* undoSc = new QShortcut(QKeySequence::Undo, this);
+    undoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(undoSc, &QShortcut::activated, this, [this]() {
+        if (auto* le = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
+            le->undo();
+            return;
+        }
+        undoLastCellEdit();
+    });
+    auto* redoSc = new QShortcut(QKeySequence::Redo, this);
+    redoSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(redoSc, &QShortcut::activated, this, [this]() {
+        if (auto* le = qobject_cast<QLineEdit*>(QApplication::focusWidget())) {
+            le->redo();
+            return;
+        }
+        redoLastCellEdit();
     });
 }
 
@@ -304,7 +342,8 @@ TableEditAndExportController::WriteContext TableComparePage::writeContext() cons
 
 bool TableComparePage::openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart)
 {
-    if (busy()) return false;
+    if (busy() || !guardUnsavedChangesBeforeAction()) return false;
+    clearCellEditHistory();
     setInputPath(false, leftPath);
     setInputPath(true, rightPath);
     refreshXlsxSheets();
@@ -325,11 +364,19 @@ bool TableComparePage::handleDropPaths(const QStringList& paths, QWidget* target
 void TableComparePage::bindHostSignals(QObject* receiver,
                                          const std::function<void()>& onInputsChanged,
                                          const std::function<void()>& onBusyChanged,
-                                         const std::function<void()>&)
+                                         const std::function<void()>& onDirtyChanged)
 {
     if (!receiver) return;
     if (onInputsChanged) connect(this, &TableComparePage::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
     if (onBusyChanged) connect(this, &TableComparePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
+    if (onDirtyChanged) connect(this, &TableComparePage::unsavedChangesChanged, receiver, [onDirtyChanged]() { onDirtyChanged(); });
+}
+
+void TableComparePage::bindDocumentSavedSignal(QObject* receiver,
+                                               const std::function<void()>& onSaved)
+{
+    if (!receiver || !onSaved) return;
+    connect(this, &TableComparePage::documentSaved, receiver, [onSaved]() { onSaved(); });
 }
 
 void TableComparePage::setViewMode(bool gridMode)
@@ -395,7 +442,8 @@ std::optional<bool> TableComparePage::dropSide(const QPoint& globalPos) const
 
 void TableComparePage::dropFiles(const QStringList& paths, std::optional<bool> side)
 {
-    if (rejectBusyDrop()) return;
+    if (rejectBusyDrop() || !guardUnsavedChangesBeforeAction()) return;
+    clearCellEditHistory();
     if (paths.isEmpty() || paths.size() > 2 || !std::all_of(paths.cbegin(), paths.cend(), [](const QString& p) { return QFileInfo(p).isFile(); })) {
         setDropStatus(i18n::tr("请拖入一个或两个本地表格文件。"));
         return;
@@ -408,23 +456,28 @@ void TableComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
 
 void TableComparePage::browseLeft()
 {
+    if (!guardUnsavedChangesBeforeAction()) return;
     const QString path = workflowux::browseOpenFile(
         this, i18n::tr("选择左侧表格"), ui_.leftEdit->text(), ui_.rightEdit->text(),
         QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
-    if (!path.isEmpty()) { ui_.leftEdit->setText(path); refreshXlsxSheets(); if (!ui_.rightEdit->text().trimmed().isEmpty()) startCompare(); }
+    if (!path.isEmpty()) { clearCellEditHistory(); ui_.leftEdit->setText(path); refreshXlsxSheets(); if (!ui_.rightEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 void TableComparePage::browseRight()
 {
+    if (!guardUnsavedChangesBeforeAction()) return;
     const QString path = workflowux::browseOpenFile(
         this, i18n::tr("选择右侧表格"), ui_.rightEdit->text(), ui_.leftEdit->text(),
         QStringLiteral("table"), formatregistry::fileDialogFilter(QStringLiteral("table")));
-    if (!path.isEmpty()) { ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
+    if (!path.isEmpty()) { clearCellEditHistory(); ui_.rightEdit->setText(path); refreshXlsxSheets(); if (!ui_.leftEdit->text().trimmed().isEmpty()) startCompare(); }
 }
 
 QJsonObject TableComparePage::sessionState() const
 {
-    return TableEditAndExportController::buildSessionState(ui_.toOptionsControls(), gridMode_, ignoreMinorDifferences_);
+    return TableEditAndExportController::buildSessionState(
+        ui_.toOptionsControls(), gridMode_, ignoreMinorDifferences_,
+        ui_.gridView ? ui_.gridView->hiddenDataColumns() : QVector<int>{},
+        ui_.gridView ? ui_.gridView->dataColumnOrder() : QVector<int>{});
 }
 
 bool TableComparePage::restoreState(const QJsonObject& state, QString* error)
@@ -432,7 +485,15 @@ bool TableComparePage::restoreState(const QJsonObject& state, QString* error)
     if (busy()) { if (error) *error = i18n::tr("表格任务仍在运行，请等待结束后再恢复会话。"); return false; }
     restoring_ = true;
     bool nextGrid = true, nextIgnoreMinor = false;
-    TableEditAndExportController::restoreSessionState(ui_.toOptionsControls(), state, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn, &nextGrid, &nextIgnoreMinor);
+    QSet<int> hiddenCols;
+    QVector<int> colOrder;
+    TableEditAndExportController::restoreSessionState(
+        ui_.toOptionsControls(), state, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn,
+        &nextGrid, &nextIgnoreMinor, &hiddenCols, &colOrder);
+    if (ui_.gridView) {
+        ui_.gridView->setHiddenDataColumns(hiddenCols);
+        ui_.gridView->setDataColumnOrder(colOrder);
+    }
     sheets_->setUserTouchedHeader(true);
     setViewMode(nextGrid);
     setIgnoreMinorDifferences(nextIgnoreMinor);
@@ -588,6 +649,12 @@ bool TableComparePage::setColumnNumericTolerance(int col, double tolerance, bool
     if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
     return true;
 }
+bool TableComparePage::setColumnNumericRelativeTolerance(int col, double relativeTolerance, bool recompareNow)
+{
+    if (busy() || !sheets_->setColumnNumericRelativeTolerance(ui_.toOptionsControls(), col, relativeTolerance)) return false;
+    if (recompareNow && canRecompare() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
+    return true;
+}
 bool TableComparePage::setColumnDateTimeTolerance(int col, qint64 seconds, bool recompareNow)
 {
     if (busy() || !sheets_->setColumnDateTimeTolerance(ui_.toOptionsControls(), col, seconds)) return false;
@@ -629,7 +696,8 @@ void TableComparePage::updateCellDetail()
     TableEditAndExportController::updateCellDetail(
         ui_.detailPane, ui_.detailTitleLabel, ui_.detailTree, ui_.contentSplitter,
         ui_.detailButton && ui_.detailButton->isChecked(), gridMode_, ui_.gridView, model_,
-        activeDifferenceAtCurrentRow(), lastResult_.arena.get(), lastOptions_.unimportantColumns);
+        activeDifferenceAtCurrentRow(), lastResult_.arena.get(), lastOptions_.unimportantColumns,
+        dirtyBuffer_.get(), (gridMode_ && ui_.gridView) ? ui_.gridView->currentRow() : -1);
 }
 
 void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, int dataColumn)
@@ -642,6 +710,7 @@ void TableComparePage::showColumnsMenu(const QPoint& globalPos, bool rightPane, 
     cb.setUnimportant = [this](int c, bool u) { return setDataColumnUnimportant(c, u, false); };
     cb.setRuleType = [this](int c, int k) { return setColumnRuleType(c, k, false); };
     cb.setNumericTolerance = [this](int c, double t) { return setColumnNumericTolerance(c, t, false); };
+    cb.setNumericRelativeTolerance = [this](int c, double r) { return setColumnNumericRelativeTolerance(c, r, false); };
     cb.setDateTimeTolerance = [this](int c, qint64 s) { return setColumnDateTimeTolerance(c, s, false); };
     cb.resetColumnRules = [this](int c) { return resetColumnRules(c, false); };
     cb.resetLayout = [this]() { resetColumnLayout(); };
@@ -667,208 +736,4 @@ void TableComparePage::showDetailContextMenu(const QPoint& pos)
         this, ui_.detailTree, pos, busy(),
         editor_->isSideEditable(ctx, false), editor_->isSideEditable(ctx, true),
         lastOptions_.unimportantColumns, cb);
-}
-
-void TableComparePage::editDetailCell(QTreeWidgetItem* item, bool rightSide)
-{
-    if (!item || busy()) return;
-    const int col = item->data(0, Qt::UserRole).toInt();
-    const auto* diff = activeDifferenceAtCurrentRow();
-    if (col < 0 || !diff) return;
-    QString oldVal, err;
-    if (!editor_->readFullCellForSide(writeContext(), *diff, col, rightSide, &oldVal, &err)) {
-        QMessageBox::warning(this, i18n::tr("无法编辑单元格"), err);
-        return;
-    }
-    bool ok = false;
-    const QString newVal = QInputDialog::getText(this, rightSide ? i18n::tr("编辑右侧单元格") : i18n::tr("编辑左侧单元格"),
-                                                 i18n::tr("列：%1").arg(item->text(0)), QLineEdit::Normal, oldVal, &ok);
-    if (!ok || newVal == oldVal) return;
-    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
-    writeSideCells(rightSide, targetRow, {{col, newVal}}, i18n::tr("已写回第 %1 行第 %2 列").arg(targetRow).arg(col + 1));
-}
-
-void TableComparePage::copyDetailCell(QTreeWidgetItem* item, bool leftToRight)
-{
-    if (!item || busy()) return;
-    const int col = item->data(0, Qt::UserRole).toInt();
-    const auto* diff = activeDifferenceAtCurrentRow();
-    if (col < 0 || !diff) return;
-    const int gRow = findGridRowForDifference(diff->rowA, diff->rowB);
-    if (gRow >= 0) copyGridCell(gRow, col, leftToRight);
-}
-
-void TableComparePage::editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue)
-{
-    if (busy() || !ui_.gridView || dataCol < 0) return;
-    const auto* diff = ui_.gridView->differenceAtRow(visualRow);
-    if (!diff) return;
-    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
-    writeSideCells(rightSide, targetRow, {{dataCol, newValue}}, i18n::tr("已写回第 %1 行第 %2 列").arg(targetRow).arg(dataCol + 1));
-}
-
-void TableComparePage::handleGridFullEdit(bool rightSide, int visualRow, int dataCol)
-{
-    if (busy() || !ui_.gridView || dataCol < 0) return;
-    const auto* diff = ui_.gridView->differenceAtRow(visualRow);
-    if (!diff) return;
-    QString oldVal, err;
-    if (!editor_->readFullCellForSide(writeContext(), *diff, dataCol, rightSide, &oldVal, &err)) {
-        ui_.gridView->showWriteError(err);
-        ui_.statusLabel->setText(err);
-        return;
-    }
-    bool ok = false;
-    const QString newVal = QInputDialog::getText(this, rightSide ? i18n::tr("编辑右侧完整单元格") : i18n::tr("编辑左侧完整单元格"),
-                                                 i18n::tr("列：%1").arg(ui_.gridView->headerFor(dataCol, rightSide)), QLineEdit::Normal, oldVal, &ok);
-    if (!ok || newVal == oldVal) return;
-    editGridCell(rightSide, visualRow, dataCol, newVal);
-}
-
-void TableComparePage::copyGridCell(int visualRow, int dataCol, bool leftToRight)
-{
-    if (busy() || !ui_.gridView || dataCol < 0) return;
-    const auto* diff = ui_.gridView->differenceAtRow(visualRow);
-    if (!diff) return;
-    const quint64 insertRow = ui_.gridView->computeInsertRowForSide(visualRow, leftToRight, lastOptions_.hasHeader);
-    const bool inserting = (leftToRight ? diff->rowB : diff->rowA) == 0;
-    QString immErr;
-    const QPointer<TableComparePage> self(this);
-    ui_.gridView->clearWriteError();
-    ui_.progressBar->setRange(0, 0);
-    editor_->startCopyGridCellTask(
-        taskHost_, writeContext(), *diff, dataCol, leftToRight,
-        [self, inserting](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 dstRow, int dstPhys) {
-            if (!self) return;
-            self->setRunning(false);
-            self->ui_.progressBar->setRange(0, 1000);
-            if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("写回表格失败：") + err); return; }
-            if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
-            self->ui_.statusLabel->setText(inserting
-                ? i18n::tr("已插入新行第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1)
-                : i18n::tr("已复制单元格到第 %1 行第 %2 列，正在重新比较...").arg(dstRow).arg(dstPhys + 1));
-            self->startCompare();
-        }, &immErr, insertRow);
-    if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
-    if (taskHost_->isRunning()) { ui_.statusLabel->setText(inserting ? i18n::tr("正在后台插入单元格行...") : i18n::tr("正在后台复制单元格...")); setRunning(true); }
-}
-
-void TableComparePage::copyGridRow(int visualRow, bool leftToRight)
-{
-    if (busy() || !ui_.gridView) return;
-    const auto* diff = ui_.gridView->differenceAtRow(visualRow);
-    if (!diff) return;
-    const quint64 srcRow = leftToRight ? diff->rowA : diff->rowB;
-    const quint64 dstRow = leftToRight ? diff->rowB : diff->rowA;
-    const bool inserting = (srcRow > 0 && dstRow == 0);
-    const bool deleting = (srcRow == 0 && dstRow > 0);
-    const quint64 insertRow = ui_.gridView->computeInsertRowForSide(visualRow, leftToRight, lastOptions_.hasHeader);
-    QString immErr;
-    const QPointer<TableComparePage> self(this);
-    ui_.gridView->clearWriteError();
-    ui_.progressBar->setRange(0, 0);
-    editor_->startCopyGridRowTask(
-        taskHost_, writeContext(), *diff, ui_.gridView->dataColumnCount(), leftToRight,
-        [self, inserting, deleting](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 dstRowOut) {
-            if (!self) return;
-            self->setRunning(false);
-            self->ui_.progressBar->setRange(0, 1000);
-            if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("写回整行失败：") + err); return; }
-            if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
-            self->ui_.statusLabel->setText(inserting
-                ? i18n::tr("已插入缺失行到第 %1 行，正在重新比较...").arg(dstRowOut)
-                : (deleting
-                       ? i18n::tr("已删除多余第 %1 行，正在重新比较...").arg(dstRowOut)
-                       : i18n::tr("已整行写回第 %1 行，正在重新比较...").arg(dstRowOut)));
-            self->startCompare();
-        }, &immErr, insertRow);
-    if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
-    if (taskHost_->isRunning()) {
-        ui_.statusLabel->setText(inserting ? i18n::tr("正在后台插入缺失行...")
-                                           : (deleting ? i18n::tr("正在后台删除多余行...") : i18n::tr("正在后台整行写回...")));
-        setRunning(true);
-    }
-}
-
-void TableComparePage::deleteGridRow(int visualRow, bool rightSide)
-{
-    if (busy() || !ui_.gridView) return;
-    const auto* diff = ui_.gridView->differenceAtRow(visualRow);
-    if (!diff) return;
-    const quint64 targetRow = rightSide ? diff->rowB : diff->rowA;
-    if (targetRow == 0) return;
-    QString immErr;
-    const QPointer<TableComparePage> self(this);
-    ui_.gridView->clearWriteError();
-    ui_.progressBar->setRange(0, 0);
-    editor_->startDeleteGridRowTask(
-        taskHost_, writeContext(), rightSide, targetRow,
-        [self](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap, quint64 deletedRow) {
-            if (!self) return;
-            self->setRunning(false);
-            self->ui_.progressBar->setRange(0, 1000);
-            if (!ok) { self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("删除行失败：") + err); return; }
-            if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
-            self->ui_.statusLabel->setText(i18n::tr("已删除第 %1 行，正在重新比较...").arg(deletedRow));
-            self->startCompare();
-        }, &immErr);
-    if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
-    if (taskHost_->isRunning()) { ui_.statusLabel->setText(i18n::tr("正在后台删除第 %1 行...").arg(targetRow)); setRunning(true); }
-}
-
-void TableComparePage::writeSideCells(bool rightSide, quint64 targetRow1Based,
-                                        const QVector<QPair<int, QString>>& logicalColValues, const QString& actionDesc)
-{
-    if (busy() || targetRow1Based == 0 || logicalColValues.isEmpty()) return;
-    QString immErr;
-    const QPointer<TableComparePage> self(this);
-    if (ui_.gridView) ui_.gridView->clearWriteError();
-    ui_.progressBar->setRange(0, 0);
-    editor_->startWriteSideCellsTask(
-        taskHost_, writeContext(), rightSide, targetRow1Based, logicalColValues,
-        [self, actionDesc](bool ok, const QString& err, bool dstRight, const atomicwriter::FileSnapshot& snap) {
-            if (!self) return;
-            self->setRunning(false);
-            self->ui_.progressBar->setRange(0, 1000);
-            if (!ok) { if (self->ui_.gridView) self->ui_.gridView->showWriteError(err); self->ui_.statusLabel->setText(i18n::tr("写回表格失败：") + err); return; }
-            if (snap.valid) { if (dstRight) self->lastRightSnapshot_ = snap; else self->lastLeftSnapshot_ = snap; }
-            self->ui_.statusLabel->setText(actionDesc + i18n::tr("，正在重新比较..."));
-            self->startCompare();
-        }, &immErr);
-    if (!immErr.isEmpty()) { ui_.progressBar->setRange(0, 1000); if (ui_.gridView) ui_.gridView->showWriteError(immErr); ui_.statusLabel->setText(immErr); return; }
-    if (taskHost_->isRunning()) { ui_.statusLabel->setText(i18n::tr("正在后台写回第 %1 行...").arg(targetRow1Based)); setRunning(true); }
-}
-
-void TableComparePage::autoDetectFixedWidths()
-{
-    const QString path = !ui_.leftEdit->text().trimmed().isEmpty() ? ui_.leftEdit->text().trimmed() : ui_.rightEdit->text().trimmed();
-    if (path.isEmpty()) { ui_.statusLabel->setText(i18n::tr("请先选择左侧或右侧文本报表文件，再自动探测固定列宽。")); return; }
-    const QVector<int> widths = tablecompare::detectFixedWidthColumns(path);
-    if (widths.isEmpty()) { ui_.statusLabel->setText(i18n::tr("未能自动识别固定列宽，请手工填写逗号分隔列宽。")); return; }
-    if (ui_.fixedWidthsEdit) ui_.fixedWidthsEdit->setText(tablecompare::formatFixedWidthsSpec(widths));
-    ui_.statusLabel->setText(i18n::tr("已自动探测 %1 列固定宽度。").arg(widths.size()));
-    notifyInputsChanged();
-}
-
-bool TableComparePage::pasteTableText(bool rightSide, const QString& rawText, bool autoStart)
-{
-    if (busy()) return false;
-    QString path, status;
-    if (!editor_->pasteTableText(rightSide, rawText, ui_.delimiterCombo, ui_.fixedWidthsEdit, ui_.autoDetectWidthsBtn, &path, &status)) {
-        if (!status.isEmpty()) ui_.statusLabel->setText(status);
-        return false;
-    }
-    setInputPath(rightSide, path);
-    if (!status.isEmpty()) ui_.statusLabel->setText(status);
-    if (autoStart && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
-    return true;
-}
-
-bool TableComparePage::pasteTableFromClipboard(bool rightSide, bool autoStart)
-{
-    QClipboard* cb = QApplication::clipboard();
-    if (!cb) return false;
-    const QString content = cb->text();
-    if (content.trimmed().isEmpty()) { ui_.statusLabel->setText(i18n::tr("剪贴板中没有可比较的表格文本。")); return false; }
-    return pasteTableText(rightSide, content, autoStart);
 }

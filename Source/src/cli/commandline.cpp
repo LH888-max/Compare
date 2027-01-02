@@ -521,8 +521,8 @@ int runSingleInvocation(const QStringList& arguments, QTextStream* output, QText
         return invocationError(parser.errorText(), output, errorOutput);
     }
     if (parser.isSet(helpOption)) {
-        *output << parser.helpText();
-        *output << i18n::tr("\n图形界面与终端协同开关（配合 Compare.com）：\n"
+        *output << parser.helpText() << '\n';
+        *output << i18n::tr("图形界面与终端协同开关（配合 Compare.com）：\n"
             "  Compare <左路径> <右路径>                 直接打开图形对比界面并立即释放终端。\n"
             "  Compare --wait <左路径> <右路径>          打开独立窗口并阻塞等待窗口关闭后返回退出码。\n"
             "  Compare --merge <左> <右> <基准> <输出>   打开三方合并窗口并阻塞等待（适合 git mergetool）。\n"

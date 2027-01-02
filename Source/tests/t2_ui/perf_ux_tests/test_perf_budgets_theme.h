@@ -4,6 +4,7 @@
 namespace perfbudgetstheme {
 
 void verifyMultiTabThemeSwitchBudget();
+void verifyBezierRibbonGutterBudget();
 
 } // namespace perfbudgetstheme
 

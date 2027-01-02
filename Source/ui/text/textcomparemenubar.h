@@ -1,7 +1,7 @@
 #ifndef TEXTCOMPAREMENUBAR_H
 #define TEXTCOMPAREMENUBAR_H
 
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QMenuBar>
 #include <QVector>
@@ -35,6 +35,7 @@ struct TextCompareMenuActions {
     QAction* pasteLeft = nullptr;
     QAction* pasteRight = nullptr;
     QAction* compareClip = nullptr;
+    QAction* compareSelection = nullptr;
     QAction* prevInlineDiff = nullptr;
     QAction* nextInlineDiff = nullptr;
     QAction* structuredTreeToggle = nullptr;
@@ -48,6 +49,7 @@ struct TextCompareMenuActions {
     QAction* exportPatch = nullptr;
     QAction* applyPatch = nullptr;
     QAction* rulePresets = nullptr;
+    QAction* toggleLineBookmark = nullptr;
     QAction* nextBookmark = nullptr;
     QAction* prevBookmark = nullptr;
     QAction* showLineEndings = nullptr;
@@ -124,9 +126,12 @@ public:
         std::function<void()> findReplace;
         std::function<void(bool)> pasteClipboard;
         std::function<void()> compareClipboard;
+        std::function<void()> compareSelection;
+        std::function<bool()> canCompareSelection;
         std::function<void()> rulePresets;
         std::function<void(int)> stepInlineDiff;
         std::function<void(int)> toggleBookmark;
+        std::function<void()> toggleQuickBookmark;
         std::function<void(int)> goToBookmark;
         std::function<void()> clearBookmarks;
         std::function<void(int)> stepBookmark;

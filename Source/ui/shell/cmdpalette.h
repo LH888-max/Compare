@@ -10,6 +10,8 @@
 #include <functional>
 
 class QEvent;
+class QGraphicsDropShadowEffect;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
@@ -36,13 +38,17 @@ public:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
+    void applyTheme();
     void rebuildList(const QString& query);
     void runCurrent();
 
     QLineEdit* searchEdit_;
     QListWidget* listWidget_;
+    QLabel* searchIconLabel_ = nullptr;
+    QGraphicsDropShadowEffect* shadowEffect_ = nullptr;
     QPropertyAnimation* showAnim_ = nullptr;
     QVector<CmdItem> items_;
     QVector<int> visibleIndices_;

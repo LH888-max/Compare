@@ -1,8 +1,11 @@
 #ifndef BFC_FOLDERCOMPAREPAGE_UI_H
 #define BFC_FOLDERCOMPAREPAGE_UI_H
 
+class FolderActionExecutor;
+class FolderBatchProgressDrawer;
 class FolderBreadcrumbBar;
 class FolderFilterBar;
+class FolderFindInFilesPanel;
 class FolderQuickPreviewPane;
 class FolderResultModel;
 class FolderStatusSpine;
@@ -75,6 +78,7 @@ struct FolderComparePageUi {
     QPushButton* sameButton = nullptr;
     QPushButton* contentCompareButton = nullptr;
     QPushButton* previewToggleButton = nullptr;
+    QPushButton* findInFilesButton = nullptr;
     QPushButton* structureButton = nullptr;
     QPushButton* filtersButton = nullptr;
     QPushButton* expandButton = nullptr;
@@ -82,6 +86,7 @@ struct FolderComparePageUi {
     QPushButton* refreshButton = nullptr;
     QProgressBar* progressBar = nullptr;
     QLabel* statusLabel = nullptr;
+    FolderBatchProgressDrawer* batchDrawer = nullptr;
     QToolButton* logToggleButton = nullptr;
     QPlainTextEdit* logView = nullptr;
     QToolButton* advancedButton = nullptr;
@@ -91,6 +96,7 @@ struct FolderComparePageUi {
     FolderStatusSpine* statusSpine = nullptr;
     QSplitter* mainSplitter = nullptr;
     FolderQuickPreviewPane* previewPane = nullptr;
+    FolderFindInFilesPanel* findInFilesPanel = nullptr;
     PairedResultView* pairedResults = nullptr;
     QTableView* table = nullptr;
     FolderResultModel* model = nullptr;

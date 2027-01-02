@@ -16,7 +16,9 @@
 class ColorSwatchWidget;
 class ImageBlendCanvas;
 class ImageFlickerController;
+class ImageLoupeOverlay;
 class ImageNavigatorOverlay;
+class ImageRegionController;
 class QComboBox;
 class QEvent;
 class QLabel;
@@ -61,6 +63,7 @@ public:
         QLabel* zoomQuickValue = nullptr;
         QListWidget* regionList = nullptr;
         ImageNavigatorOverlay* navigator = nullptr;
+        ImageLoupeOverlay* loupe = nullptr;
     };
 
     explicit ImageViewportController(QObject* parent = nullptr);
@@ -69,6 +72,7 @@ public:
     void setOptionsProvider(std::function<imagecompare::ImageCompareOptions()> fn) { optionsProvider_ = std::move(fn); }
     void setBusyProvider(std::function<bool()> fn) { busyProvider_ = std::move(fn); }
     void setIgnoreColorHandler(std::function<void(const QColor&)> fn) { ignoreColorHandler_ = std::move(fn); }
+    void setRegionController(ImageRegionController* ctrl) { regionController_ = ctrl; }
 
     void setImages(const QImage& left, const QImage& right, const QImage& diff,
                    const QSize& fullA, const QSize& fullB, const QSize& fullCanvas,
@@ -95,6 +99,13 @@ public:
 
     void resetPixelInfo();
     void inspectPixel(int x, int y);
+    void setMeasureMode(bool enabled);
+    bool isMeasureMode() const { return measureMode_; }
+    void setLoupeEnabled(bool enabled);
+    bool isLoupeEnabled() const { return loupeEnabled_; }
+    QString measureRegion(const QRect& region);
+    void clearMeasuredRegion();
+    const QRect& measuredRegion() const { return measuredRegion_; }
     void refreshPreviews();
     void refreshBlendCanvas();
     void centerCurrentRegion();
@@ -128,6 +139,7 @@ private:
                           const QSize& fullPaneSize, const QPoint& paneOriginInCanvas,
                           bool applyChannelFilter = true, int paneSlot = -1);
     void refreshRegionOverlaysOnly();
+    void updateLoupeAt(int fullX, int fullY, const QPoint& cursorInStack);
     void showPixelContextMenu(const QPoint& globalPos, int x, int y);
 
     struct CachedPaneBase {
@@ -160,6 +172,7 @@ private:
     std::function<imagecompare::ImageCompareOptions()> optionsProvider_;
     std::function<bool()> busyProvider_;
     std::function<void(const QColor&)> ignoreColorHandler_;
+    ImageRegionController* regionController_ = nullptr;
 
     QImage leftPreviewImage_;
     QImage rightPreviewImage_;
@@ -179,6 +192,11 @@ private:
     bool flipHorizontal_ = false;
     bool flipVertical_ = false;
     bool panDragging_ = false;
+    bool measureMode_ = false;
+    bool loupeEnabled_ = false;
+    bool measureDragging_ = false;
+    QPoint measureStartPos_;
+    QRect measuredRegion_;
     QPoint panLastPos_;
     QPoint lastInspectedPos_ = QPoint(-1, -1);
     QScrollArea* panSourceScroll_ = nullptr;

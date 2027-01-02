@@ -75,7 +75,7 @@ HomeDropZone::HomeDropZone(QWidget* parent)
     subtitleLabel_ = new QLabel(
         i18n::tr("自动识别文本、文件夹、表格、图像、归档与二进制格式 · Ctrl+K 唤出命令面板"),
         this);
-    subtitleLabel_->setProperty("mutedHint", true);
+    subtitleLabel_->setProperty("role", QStringLiteral("mutedHint"));
     subtitleLabel_->setWordWrap(true);
     subtitleLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
@@ -85,7 +85,7 @@ HomeDropZone::HomeDropZone(QWidget* parent)
 
     quickStartBtn_ = new QPushButton(i18n::tr("快速命令  Ctrl+K"), this);
     quickStartBtn_->setObjectName(QStringLiteral("homeDropQuickStartButton"));
-    quickStartBtn_->setProperty("dialogPrimaryAction", true);
+    quickStartBtn_->setProperty("primaryAction", true);
     quickStartBtn_->setMinimumHeight(32);
     quickStartBtn_->setFocusPolicy(Qt::StrongFocus);
     quickStartBtn_->setAccessibleName(i18n::tr("快速开始比较"));
@@ -111,7 +111,8 @@ void HomeDropZone::updateIconTile()
     if (!iconBadge_) return;
     const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
     const qreal dpr = devicePixelRatioF() > 0.0 ? devicePixelRatioF() : 1.0;
-    iconBadge_->setPixmap(apptheme::renderIcon(QStringLiteral("upload"), QSize(20, 20), tk.accent, dpr));
+    iconBadge_->setPixmap(apptheme::renderIcon(
+        apptheme::iconName(apptheme::IconId::Upload), QSize(20, 20), tk.accent, dpr));
     iconBadge_->update();
 }
 

@@ -64,10 +64,6 @@ try {
     }
     $testRootKey.SetValue('Sentinel', '必须保留',
                           [Microsoft.Win32.RegistryValueKind]::String)
-    # Seed a legacy static verb to verify automatic cleanup on modern install
-    $legacyKey = $testRootKey.CreateSubKey('*\shell\Compare.SelectLeft\command', $true)
-    $legacyKey.SetValue('', '"old.exe" --shell-select-left "%1"', [Microsoft.Win32.RegistryValueKind]::String)
-    $legacyKey.Dispose()
     $testRootKey.Dispose()
     $testRootKey = $null
 
@@ -92,9 +88,6 @@ try {
     Assert-True -Condition ($null -ne $inprocKey) -Message 'COM InprocServer32 项应存在。'
     Assert-True -Condition ($inprocKey.GetValue('') -ceq $upgradedDll) -Message '升级必须覆盖为新的 CompareShellExt.dll 路径。'
     $inprocKey.Dispose()
-
-    $staleLegacy = $testRootKey.OpenSubKey('*\shell\Compare.SelectLeft', $false)
-    Assert-True -Condition ($null -eq $staleLegacy) -Message '安装现代扩展后必须自动清理旧静态菜单项。'
 
     $bgHandler = $testRootKey.OpenSubKey('Directory\Background\shell\Compare.ModernMenu', $false)
     Assert-True -Condition ($null -ne $bgHandler) -Message '文件夹背景右键入口应存在。'
@@ -124,7 +117,7 @@ try {
     $testRootKey.Dispose()
     $testRootKey = $null
 
-    Write-Output '资源管理器现代 COM 扩展 PowerShell 7 测试通过：安装、旧项清理、重复安装、升级、审计、卸载与隔离保留均正确。'
+    Write-Output '资源管理器现代 COM 扩展 PowerShell 7 测试通过：安装、重复安装、升级、审计、卸载与隔离保留均正确。'
 }
 finally {
     if ($null -ne $testRootKey) {

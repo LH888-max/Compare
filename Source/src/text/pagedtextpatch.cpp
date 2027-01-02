@@ -117,15 +117,6 @@ void PagedTextPatch::clear()
     origTrailingNewline_ = true;
 }
 
-int PagedTextPatch::activePatchedPieceCount() const
-{
-    int count = 0;
-    for (const Piece& p : pieces_) {
-        if (p.isPatched) ++count;
-    }
-    return count;
-}
-
 quint64 PagedTextPatch::patchMemoryBytes() const
 {
     quint64 bytes = static_cast<quint64>(pieces_.capacity()) * sizeof(Piece)

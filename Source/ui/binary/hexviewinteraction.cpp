@@ -1,6 +1,6 @@
 #include "hexviewinteraction.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "hexviewwidget.h"
 #include "i18n.h"
 

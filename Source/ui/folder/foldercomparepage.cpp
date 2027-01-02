@@ -4,7 +4,9 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "folderactionexecutor.h"
+#include "folderbatchprogressdrawer.h"
 #include "folderfilterbar.h"
+#include "folderfindinfilespanel.h"
 #include "folderincremental.h"
 #include "folderquickpreviewpane.h"
 #include "folderresultmodel.h"
@@ -18,6 +20,7 @@
 #include "sessionrulesdialog.h"
 #include "settingsstore.h"
 #include "toggleswitch.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QAbstractItemDelegate>
@@ -132,6 +135,10 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->structureButton = new QPushButton(i18n::tr("结构"), this);
     ui_->contentCompareButton = new QPushButton(i18n::tr("内容比对"), this);
     ui_->previewToggleButton = new QPushButton(i18n::tr("快速预览"), this);
+    ui_->findInFilesButton = new QPushButton(i18n::tr("搜索内容"), this);
+    ui_->findInFilesButton->setObjectName(QStringLiteral("folderFindInFilesButton"));
+    ui_->findInFilesButton->setCheckable(true);
+    ui_->findInFilesButton->setToolTip(i18n::tr("在当前差异 / 仅单侧 / 全部文件中后台搜索文本内容 (Ctrl+Shift+F)"));
     ui_->filtersButton = new QPushButton(i18n::tr("过滤"), this);
     ui_->expandButton = new QPushButton(i18n::tr("展开"), this);
     ui_->collapseButton = new QPushButton(i18n::tr("折叠"), this);
@@ -141,7 +148,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ui_->advancedWidget = new QWidget(this);
     ui_->pairedResults = new PairedResultView(this);
 
-    auto* sessionStatusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个文件夹。"), this, false);
+    auto* sessionStatusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个文件夹。"), this);
     ui_->progressBar = sessionStatusBar->progressBar();
     ui_->statusLabel = sessionStatusBar->messageLabel();
     qRegisterMetaType<QVector<foldercompare::FolderEntry>>("QVector<foldercompare::FolderEntry>");
@@ -158,7 +165,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         ui_->rulesIgnoreRegexEdit, ui_->expandArchivesCheck, ui_->compareAttributesCheck,
         ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck, nullptr, nullptr, ui_->startButton, ui_->cancelButton,
         ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton, ui_->contentCompareButton,
-        ui_->previewToggleButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton, ui_->refreshButton,
+        ui_->previewToggleButton, ui_->findInFilesButton, ui_->advancedButton, ui_->filtersButton, ui_->expandButton, ui_->collapseButton, ui_->refreshButton,
         ui_->exportButton, ui_->snapshotButton, ui_->copyToLeftButton, ui_->copyToRightButton, ui_->syncButton, ui_->pairedResults,
         ui_->filterCombo, ui_->logView, ui_->statusLabel, ui_->moveToLeftButton, ui_->moveToRightButton,
         ui_->deleteLeftButton, ui_->deleteRightButton, ui_->renameLeftButton, ui_->renameRightButton,
@@ -254,13 +261,18 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     foldercomparewidgets::configurePairedTableViews(ui_->pairedResults);
 
     ui_->previewPane = new FolderQuickPreviewPane(this);
+    ui_->findInFilesPanel = new FolderFindInFilesPanel(this);
     ui_->mainSplitter = new QSplitter(Qt::Vertical, this);
     ui_->mainSplitter->setObjectName(QStringLiteral("folderMainSplitter"));
     ui_->mainSplitter->setChildrenCollapsible(false);
     ui_->mainSplitter->addWidget(ui_->pairedResults);
     ui_->mainSplitter->addWidget(ui_->previewPane);
+    ui_->mainSplitter->addWidget(ui_->findInFilesPanel);
     ui_->mainSplitter->setStretchFactor(0, 3);
     ui_->mainSplitter->setStretchFactor(1, 1);
+    ui_->mainSplitter->setStretchFactor(2, 1);
+    workflowux::persistSplitter(ui_->mainSplitter, QStringLiteral("folder_main"));
+    ui_->pairedResults->persistLayout(QStringLiteral("folder"));
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathContent, this);
     sessionHeader->addExtension(sessionAdvancedRow);
@@ -269,9 +281,21 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     auto* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
+    ui_->batchDrawer = new FolderBatchProgressDrawer(this);
+    connect(ui_->batchDrawer, &FolderBatchProgressDrawer::pauseRequested, this, [this]() {
+        actions_->togglePause();
+    });
+    connect(ui_->batchDrawer, &FolderBatchProgressDrawer::cancelRequested, this, [this]() {
+        actions_->requestCancel();
+    });
+    connect(ui_->batchDrawer, &FolderBatchProgressDrawer::retryOperationsRequested, this,
+            [this](const folderoperation::Plan& retryPlan) {
+                actions_->retryFromDrawer(retryPlan);
+            });
     sessionContentLayout->addWidget(ui_->breadcrumbBar);
     sessionContentLayout->addWidget(ui_->syncPanel);
     sessionContentLayout->addWidget(ui_->mainSplitter, 1);
+    sessionContentLayout->addWidget(ui_->batchDrawer);
     sessionContentLayout->addWidget(ui_->logView);
 
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
@@ -310,6 +334,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     scb.selectAllNewer = [this]() { selectAllNewer(); };
     scb.selectAllOrphans = [this]() { selectAllOrphans(); };
     scb.editAdvancedFilters = [this]() { editAdvancedFilters(); };
+    scb.toggleFindInFiles = [this]() { setFindInFilesVisible(!isFindInFilesVisible()); };
     scb.applyFilter = [this](int i) { tree_->applyFilter(i); };
     menuBuilder_->installShellMenus(shell, this, menus, sc, scb, &menuRefs_);
     if (ui_->snapshotButton) {
@@ -386,6 +411,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     ac.statusLabel = ui_->statusLabel;
     ac.logView = ui_->logView;
     ac.pauseButton = ui_->pauseOperationsButton;
+    ac.batchDrawer = ui_->batchDrawer;
     ac.retryButton = ui_->retryOperationsButton;
     ac.resumeButton = ui_->resumeOperationsButton;
     ac.discardButton = ui_->discardRecoveryButton;
@@ -614,6 +640,31 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     connect(ui_->previewPane, &FolderQuickPreviewPane::openFullRequested, this, [this]() {
         const QModelIndex cur = ui_->table ? ui_->table->currentIndex() : QModelIndex();
         if (cur.isValid()) openSelectedFile(cur.row(), 1);
+    });
+    connect(ui_->findInFilesButton, &QPushButton::clicked, this, [this](bool checked) {
+        setFindInFilesVisible(checked);
+    });
+    connect(ui_->findInFilesPanel, &FolderFindInFilesPanel::closeRequested, this, [this]() {
+        setFindInFilesVisible(false);
+    });
+    connect(ui_->findInFilesPanel, &FolderFindInFilesPanel::entrySelected, this, [this](const QString& relPath) {
+        selectRel(relPath);
+    });
+    connect(ui_->findInFilesPanel, &FolderFindInFilesPanel::matchActivated, this,
+            [this](const QString&, const QString& leftPath, const QString& rightPath,
+                   bool rightSide, quint64 line1Based) {
+                bool ls = false, rs = false;
+                QString err;
+                const QString rl = actions_->resolveVirtualPath(leftPath, &ls, &err);
+                if (!err.isEmpty()) { ui_->statusLabel->setText(err); return; }
+                const QString rr = actions_->resolveVirtualPath(rightPath, &rs, &err);
+                if (!err.isEmpty()) { ui_->statusLabel->setText(err); return; }
+                emit openAsTextAtLineRequested(rl, rr, rightSide, line1Based);
+            });
+    auto* findInFilesSc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F")), this);
+    findInFilesSc->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(findInFilesSc, &QShortcut::activated, this, [this]() {
+        setFindInFilesVisible(true);
     });
     connect(ui_->ignoreDstCheck, &QCheckBox::toggled, this, [this](bool checked) {
         ui_->model->setIgnoreDstHour(checked);

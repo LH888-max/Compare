@@ -1,5 +1,6 @@
 #include "textsessioncodec.h"
 
+#include "formatutils.h"
 #include "printbus.h"
 #include "settingsstore.h"
 #include "textalignmap.h"
@@ -187,7 +188,7 @@ QString rulerFormatText(const QString& path, const QString& encodingOverride)
         : textlexer::languageName(lang);
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) return langLabel;
-    const QString sizeStr = QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat);
+    const QString sizeStr = formatutils::formatBytes(info.size(), formatutils::ByteUnitStyle::Short);
     const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     if (textcompare::isDocumentTextPath(path)) {
         return i18n::tr("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
@@ -248,40 +249,14 @@ QString truncateLongLinesForPreview(const QString& input, bool* truncatedOut, in
     return out;
 }
 
-QString clipTooltipText(const QString& value, int maxChars)
-{
-    return value.size() <= maxChars ? value : (value.left(maxChars) + QChar(0x2026));
-}
-
 QString clipDetailLine(const QString& value, int maxChars)
 {
-    return value.size() <= maxChars ? value : (value.left(maxChars) + QChar(0x2026));
-}
-
-QString boundedLineDetail(const QString& value)
-{
-    QString s = value;
-    s.replace(QLatin1Char('\t'), QStringLiteral("    "));
-    s.replace(QLatin1Char('\r'), QLatin1Char(' '));
-    s.replace(QLatin1Char('\n'), QLatin1Char(' '));
-    return s.size() <= 240 ? s : s.left(239) + QChar(0x2026);
-}
-
-QString hexDetail(const QString& value)
-{
-    const QByteArray bytes = value.toUtf8();
-    const int visibleBytes = (std::min)(static_cast<int>(bytes.size()), 48);
-    QStringList hexBytes;
-    hexBytes.reserve(visibleBytes);
-    for (int i = 0; i < visibleBytes; ++i) {
-        hexBytes.append(QStringLiteral("%1").arg(
-            static_cast<unsigned char>(bytes.at(i)), 2, 16, QLatin1Char('0')).toUpper());
+    if (value.size() <= maxChars) return value;
+    int cut = maxChars;
+    if (cut > 0 && value.at(cut - 1).isHighSurrogate()) {
+        --cut;
     }
-    QString result = hexBytes.join(QLatin1Char(' '));
-    if (bytes.size() > visibleBytes) {
-        result += i18n::tr(" …（另有 %1 字节）").arg(bytes.size() - visibleBytes);
-    }
-    return result;
+    return value.left(cut) + QChar(0x2026);
 }
 
 AlignedTextPreview alignTextPreview(const QString& textA,

@@ -1,4 +1,4 @@
-#include "apptheme.h"
+#include "apptheme_dialogs.h"
 #include "apptheme_internal.h"
 
 #include <QGuiApplication>

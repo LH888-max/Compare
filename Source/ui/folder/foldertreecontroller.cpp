@@ -441,7 +441,7 @@ int FolderTreeController::selectOrphans(bool rightSide)
     }
     if (ui_.statusLabel) {
         ui_.statusLabel->setText(
-            i18n::tr("已选中 %1 个%2孤立项。").arg(matched).arg(rightSide ? i18n::tr("右侧") : i18n::tr("左侧")));
+            i18n::tr("已选中 %1 个仅%2存在的项。").arg(matched).arg(rightSide ? i18n::tr("右侧") : i18n::tr("左侧")));
     }
     emit copyButtonsUpdateRequested();
     return matched;
@@ -518,7 +518,7 @@ int FolderTreeController::selectAllOrphans()
         }
     }
     if (ui_.statusLabel) {
-        ui_.statusLabel->setText(i18n::tr("已选中 %1 个孤立项。").arg(matched));
+        ui_.statusLabel->setText(i18n::tr("已选中 %1 个仅单侧存在的项。").arg(matched));
     }
     emit copyButtonsUpdateRequested();
     return matched;

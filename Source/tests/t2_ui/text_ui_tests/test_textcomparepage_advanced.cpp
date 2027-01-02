@@ -1,4 +1,6 @@
 #include "test_textcomparepage.h"
+#include "textdetailbar.h"
+#include <QClipboard>
 
 namespace textui_test {
 
@@ -180,8 +182,18 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
         auto* wWrapAct = wrapDlg.findChild<QAction*>(QStringLiteral("textWordWrapAction"));
         failures += !require(wLeft && wRight && wWrapAct, "soft-wrap controls should exist");
         wWrapAct->setChecked(true);
-        QTest::qWait(80);
-        app.processEvents();
+        const bool wrapReady = QTest::qWaitFor([&]() {
+            const QTextBlock bR0 = wRight->document()->findBlockByNumber(0);
+            const QTextBlock bL1 = wLeft->document()->findBlockByNumber(1);
+            const QTextBlock bR1 = wRight->document()->findBlockByNumber(1);
+            const int r0Lines = bR0.layout() ? bR0.layout()->lineCount() : 1;
+            const int tL1 = wLeft->cursorRect(QTextCursor(bL1)).top();
+            const int tR1 = wRight->cursorRect(QTextCursor(bR1)).top();
+            return r0Lines >= 2 && qAbs(tL1 - tR1) <= 2
+                && wLeft->verticalScrollBar()->maximum() > 0
+                && wRight->verticalScrollBar()->maximum() > 0;
+        }, 2000);
+        failures += !require(wrapReady, "soft-wrap layout sync should converge");
         const QTextBlock bR0 = wRight->document()->findBlockByNumber(0);
         const QTextBlock bL1 = wLeft->document()->findBlockByNumber(1);
         const QTextBlock bR1 = wRight->document()->findBlockByNumber(1);
@@ -642,10 +654,10 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                                  "Move Detection 2.0 UI comparison should finish");
             app.processEvents();
             auto* leftEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
-            auto* detailEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView"));
-            failures += !require(leftEd && detailEd,
-                                 "Move Detection 2.0 UI must expose left preview and detail align view");
-            if (leftEd && detailEd) {
+            auto* movedBadge = mvDlg.findChild<QLabel*>(QStringLiteral("textDetailMovedBadge"));
+            failures += !require(leftEd && movedBadge,
+                                 "Move Detection 2.0 UI must expose left preview and detail moved badge");
+            if (leftEd && movedBadge) {
                 const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
                 const QColor expectedMovedBg = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
                 bool hasMovedSelection = false;
@@ -657,11 +669,12 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                 }
                 failures += !require(hasMovedSelection,
                                      "Moved lines in editor must use DiffColorRole::Moved background highlight");
-                const QString detailTxt = detailEd->toPlainText();
-                failures += !require(detailTxt.contains(QStringLiteral("#1"))
+                const QString detailTxt = movedBadge->text();
+                failures += !require(movedBadge->isVisible()
+                                         && detailTxt.contains(QStringLiteral("#1"))
                                          && (detailTxt.contains(QStringLiteral("已移动"))
                                              || detailTxt.contains(QStringLiteral("移动并修改"))),
-                                     qPrintable(QStringLiteral("Detail view should show moved block tag (got=%1)").arg(detailTxt)));
+                                     qPrintable(QStringLiteral("Detail bar moved badge should show moved block tag (got=%1)").arg(detailTxt)));
             }
             mvDlg.hide();
         }
@@ -900,6 +913,132 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                                      && rtfTable && rtfTable->model()->rowCount() == 1,
                                  "RTF document comparison in TextComparePage must extract text and stay read-only");
             rtfDlg.hide();
+
+            // v9.1.0 Batch 1: Interactive TextDetailBar (char alignment, synced H-scroll, clean copy, Hex toggle)
+            // + Compare Selection (zero-temp-file draft comparison)
+            {
+                const QString dL = directory.filePath(QStringLiteral("v91_detail_left.txt"));
+                const QString dR = directory.filePath(QStringLiteral("v91_detail_right.txt"));
+                const QByteArray longPad(320, 'p');
+                writeFile(dL, "foo alpha bar " + longPad + " tail_left\nline2_left\nline3_common\n");
+                writeFile(dR, "foo beta_long bar " + longPad + " tail_right\nline2_right\nline3_common\n");
+                TextComparePage dDlg(dL, dR);
+                dDlg.resize(1100, 680);
+                dDlg.show();
+                dDlg.recompare();
+                failures += !require(QTest::qWaitFor([&dDlg]() { return !dDlg.isComparisonRunning(); }, 5000),
+                                     "v9.1.0 TextDetailBar test comparison should finish");
+                app.processEvents();
+
+                auto* bar = dDlg.findChild<TextDetailBar*>(QStringLiteral("textDetailBar"));
+                auto* edL = dDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailLeftEdit"));
+                auto* edR = dDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailRightEdit"));
+                auto* hsb = dDlg.findChild<QScrollBar*>(QStringLiteral("textDetailHScroll"));
+                auto* hexBtn = dDlg.findChild<QToolButton*>(QStringLiteral("textDetailHexModeButton"));
+                auto* alignBtn = dDlg.findChild<QToolButton*>(QStringLiteral("textDetailAlignModeButton"));
+                failures += !require(bar && edL && edR && hsb && hexBtn && alignBtn,
+                                     "TextDetailBar and its interactive controls must exist");
+                if (bar && edL && edR && hsb && hexBtn && alignBtn) {
+                    const QString tA = edL->toPlainText();
+                    const QString tB = edR->toPlainText();
+                    const int barPosA = tA.indexOf(QStringLiteral(" bar "));
+                    const int barPosB = tB.indexOf(QStringLiteral(" bar "));
+                    failures += !require(barPosA > 0 && barPosA == barPosB && tA.contains(QChar(0x00B7)),
+                                         qPrintable(QStringLiteral("TextDetailBar must align ' bar ' at identical column (A=%1, B=%2)").arg(barPosA).arg(barPosB)));
+                    edL->selectAll();
+                    edL->copy();
+                    const QString copied = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
+                    failures += !require(copied.startsWith(QStringLiteral("foo alpha bar "))
+                                             && !copied.contains(QChar(0x00B7)),
+                                         qPrintable(QStringLiteral("Copying from TextDetailBar must strip synthetic alignment gap dots (got=%1)").arg(copied.left(40))));
+                    failures += !require(hsb->maximum() > 0, "Long line in TextDetailBar must enable shared horizontal scrollbar");
+                    const int targetScroll = hsb->maximum() / 2;
+                    hsb->setValue(targetScroll);
+                    app.processEvents();
+                    failures += !require(edL->horizontalScrollBar()->value() == edR->horizontalScrollBar()->value()
+                                             && edL->horizontalScrollBar()->value() > 0,
+                                         "TextDetailBar shared horizontal scrollbar must lock both rows together");
+                    hexBtn->click();
+                    app.processEvents();
+                    failures += !require(edL->toPlainText().startsWith(QStringLiteral("66 6F 6F 20"))
+                                             && edR->toPlainText().startsWith(QStringLiteral("66 6F 6F 20")),
+                                         "UTF-8 Hex mode must render uppercase byte-aligned hex rows");
+                    alignBtn->click();
+                    app.processEvents();
+                    failures += !require(edL->toPlainText() == tA && edR->toPlainText() == tB,
+                                         "Switching back to CharAligned mode must restore exact aligned text");
+                }
+
+                // Compare Selection: select multi-line snippets on both sides -> draft compare with zero temp files
+                auto* mainL = dDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
+                auto* mainR = dDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+                failures += !require(mainL && mainR, "Main previews should exist for Compare Selection");
+                if (mainL && mainR) {
+                    QTextCursor cL(mainL->document());
+                    cL.setPosition(0);
+                    cL.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor, 2);
+                    mainL->setTextCursor(cL);
+                    QTextCursor cR(mainR->document());
+                    cR.setPosition(0);
+                    cR.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor, 2);
+                    mainR->setTextCursor(cR);
+                    failures += !require(dDlg.canCompareSelection(),
+                                         "canCompareSelection must be true when editor has selection");
+                    QString gotLeft, gotRight, gotTitle;
+                    QObject::connect(&dDlg, &TextComparePage::openDraftCompareRequested, &dDlg,
+                                     [&](const QString& l, const QString& r, const QString& title) {
+                        gotLeft = l;
+                        gotRight = r;
+                        gotTitle = title;
+                    });
+                    failures += !require(dDlg.triggerCompareSelection()
+                                             && gotLeft.contains(QStringLiteral("foo alpha bar"))
+                                             && gotRight.contains(QStringLiteral("foo beta_long bar"))
+                                             && !gotTitle.isEmpty(),
+                                         "triggerCompareSelection must emit both selected snippets without temp files");
+                    TextComparePage draftDlg(QString{}, QString{});
+                    draftDlg.resize(960, 600);
+                    draftDlg.show();
+                    failures += !require(draftDlg.openWorkflowDraftText(gotLeft, gotRight, gotTitle),
+                                         "openWorkflowDraftText must load in-memory draft comparison");
+                    app.processEvents();
+                    auto* draftTable = draftDlg.findChild<QTableView*>(QStringLiteral("textResults"));
+                    failures += !require(draftDlg.inputPath(false).isEmpty() && draftDlg.inputPath(true).isEmpty()
+                                             && !draftDlg.hasUnsavedChanges()
+                                             && draftTable && draftTable->model()->rowCount() >= 1,
+                                         "Draft comparison must keep empty paths, start clean, and compute real diffs in memory");
+                    draftDlg.hide();
+                }
+                // v9.1.0 P1 regression: TextDetailBar must keep UTF-16 surrogate pairs (SMP emoji) intact
+                const QString smpA = QStringLiteral("hi \xF0\x9F\x98\x80 ok");
+                const QString smpB = QStringLiteral("hi \xF0\x9F\x98\x81 ok");
+                TextComparePage smpDlg(QString{}, QString{});
+                smpDlg.resize(960, 600);
+                smpDlg.show();
+                smpDlg.openWorkflowDraftText(smpA + QLatin1Char('\n'), smpB + QLatin1Char('\n'), QStringLiteral("SMP"));
+                app.processEvents();
+                auto* smpL = smpDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailLeftEdit"));
+                auto* smpR = smpDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailRightEdit"));
+                const auto hasLoneSurrogate = [](const QString& s) {
+                    for (int i = 0; i < s.size(); ++i) {
+                        if (s.at(i).isHighSurrogate()) {
+                            if (i + 1 >= s.size() || !s.at(i + 1).isLowSurrogate()) return true;
+                            ++i;
+                        } else if (s.at(i).isLowSurrogate()) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+                failures += !require(smpL && smpR
+                                         && !hasLoneSurrogate(smpL->toPlainText())
+                                         && !hasLoneSurrogate(smpR->toPlainText())
+                                         && smpL->toPlainText().contains(QStringLiteral("\xF0\x9F\x98\x80"))
+                                         && smpR->toPlainText().contains(QStringLiteral("\xF0\x9F\x98\x81")),
+                                     "TextDetailBar must align SMP emoji by Unicode code point without splitting surrogate pairs");
+                smpDlg.hide();
+                dDlg.hide();
+            }
         }
         rxDlg.hide();
     }

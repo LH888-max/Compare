@@ -35,22 +35,16 @@ public:
     ~StartupProfiler() override = default;
 
     bool isEnabled() const noexcept { return enabled_; }
-    bool exitAfterFirstFrame() const noexcept { return exitAfterFirstFrame_; }
 
     void setInitialMarks(Clock::time_point tStart,
                          Clock::time_point tQApp,
                          Clock::time_point tEnv,
                          Clock::time_point tTheme,
                          Clock::time_point tWindowCtor);
-    void markQAppReady();
-    void markEnvReady();
-    void markThemeReady();
-    void markWindowConstructed();
     void markShowIssued();
 
     void attachToWindow(QWidget* window, std::function<void()> onDeferredInit = {});
 
-    QString formatReport() const;
     const Report& report() const noexcept { return report_; }
 
 protected:
@@ -58,6 +52,7 @@ protected:
 
 private:
     static double elapsedMs(Clock::time_point from, Clock::time_point to) noexcept;
+    QString formatReport() const;
     void handleFirstFrame(bool fromPaintEvent);
     void runDeferredPhase();
 

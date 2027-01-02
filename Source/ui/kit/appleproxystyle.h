@@ -9,6 +9,7 @@ class AppleProxyStyle final : public QProxyStyle {
 public:
     AppleProxyStyle();
 
+    void polish(QWidget* widget) override;
     int pixelMetric(PixelMetric metric,
                     const QStyleOption* option = nullptr,
                     const QWidget* widget = nullptr) const override;
@@ -20,6 +21,9 @@ public:
                            const QStyleOption* option,
                            const QSize& contentsSize,
                            const QWidget* widget = nullptr) const override;
+    QIcon standardIcon(StandardPixmap standardIcon,
+                       const QStyleOption* option = nullptr,
+                       const QWidget* widget = nullptr) const override;
     void drawPrimitive(PrimitiveElement element,
                        const QStyleOption* option,
                        QPainter* painter,

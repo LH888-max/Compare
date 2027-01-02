@@ -22,11 +22,12 @@ ToastWidget::ToastWidget(QWidget* parent)
 {
     setObjectName(QStringLiteral("compareToast"));
     setProperty("bfcThemeAware", true);
-    setFrameShape(QFrame::StyledPanel);
-    setMaximumWidth(460);
+    setFrameShape(QFrame::NoFrame);
+    setMaximumWidth(520);
 
     messageLabel_->setObjectName(QStringLiteral("compareToastMessage"));
-    messageLabel_->setWordWrap(false);
+    messageLabel_->setWordWrap(true);
+    messageLabel_->setMaximumWidth(400);
 
     actionButton_->setObjectName(QStringLiteral("compareToastAction"));
     actionButton_->setProperty("compactAction", true);
@@ -103,9 +104,13 @@ void ToastWidget::showMessage(const QString& message,
     const bool hasAction = !actionText.trimmed().isEmpty() && static_cast<bool>(actionCallback_);
     actionButton_->setText(actionText);
     actionButton_->setVisible(hasAction);
+    messageLabel_->setMaximumWidth(hasAction ? 330 : 420);
     closeButton_->setIcon(apptheme::icon(apptheme::IconId::Close, apptheme::tokens(apptheme::isDark()).textPrimary));
     updateShadowColor();
 
+    if (QLayout* lay = layout()) {
+        lay->activate();
+    }
     adjustSize();
     const QPoint endPos = targetPosition();
     if (showAnim_) showAnim_->stop();

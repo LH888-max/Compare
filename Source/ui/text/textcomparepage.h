@@ -2,19 +2,20 @@
 #define TEXTCOMPAREPAGE_H
 
 #include "iworkflowpage.h"
+#include "shellstatus.h"
 #include "textcomparer.h"
 #include "textcomparemenubar.h"
 #include "textcomparepage_ui.h"
-#include "textcomparewidgets.h"
 #include "textsessioncodec.h"
 #include "texttask.h"
-#include "workflowux.h"
 
 #include <QWidget>
 #include <QJsonObject>
 #include <QPair>
 #include <QVector>
 #include <memory>
+
+class QFrame;
 
 class TextComparePage : public QWidget, public IWorkflowPage, public IClipboardWorkflowPage {
     Q_OBJECT
@@ -64,13 +65,24 @@ public:
     void bindDocumentSavedSignal(QObject* receiver,
                                  const std::function<void()>& onSaved) override;
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
+    bool openWorkflowPairAtLine(const QString& leftPath, const QString& rightPath,
+                                bool rightSide, quint64 line1Based) override;
     bool previewWorkflowSingleSide(bool rightSide, const QString& path) override;
     bool enterWorkflowClipboardMode() override;
+    bool canCompareSelection() const override;
+    bool triggerCompareSelection() override;
+    bool openWorkflowDraftText(const QString& leftText,
+                               const QString& rightText,
+                               const QString& titleHint = QString()) override;
     bool saveDirty();
     void openPair(const QString& leftPath, const QString& rightPath);
     void previewSingleSide(bool rightSide, const QString& path);
     QVector<QPair<int, quint64>> textBookmarks() const;
     void setTextBookmarks(const QVector<QPair<int, quint64>>& bookmarks);
+    Q_INVOKABLE bool toggleQuickBookmarkAtLine(quint64 line1Based = 0);
+    Q_INVOKABLE void showBookmarkListPopover();
+    Q_INVOKABLE void setSideReadOnly(bool rightSide, bool readOnly);
+    Q_INVOKABLE bool isSideReadOnly(bool rightSide) const;
     void stepBookmark(int delta);
     int manualAlignmentCount() const;
     QVector<TextManualAlignment> manualAlignments() const;
@@ -105,6 +117,7 @@ public:
 signals:
     void openOffsetsRequested(const QString& leftPath, const QString& rightPath, quint64 offsetA, quint64 offsetB);
     void openTextMergeRequested(const QString& leftPath, const QString& rightPath);
+    void openDraftCompareRequested(const QString& leftText, const QString& rightText, const QString& titleHint);
     void sessionStateChanged();
     void inlineDirtyChanged(bool dirty);
     void documentSaved();
@@ -164,6 +177,8 @@ private:
     void updateInlineOverview();
     void updateCopyActions();
     void syncBookmarks();
+    void applyReadOnlyLockStates();
+    bool rejectIfSideReadOnly(bool rightSide, const QString& action);
     void goToBookmark(int number);
     void clearTextBookmarks(bool showStatus);
     void syncAlign();
@@ -176,35 +191,28 @@ private:
     void rememberCurrentPaths();
     void handleComparisonCompleted(bool equal, bool maxDiffReached, quint64 diffFound, const QVector<textcompare::TextDifference>& diffs, const QString& notice);
     void handleLargeWindowLoaded(const textwindow::TextWindowSlice& leftSlice, const textwindow::TextWindowSlice& rightSlice, int highlightRow);
+    void applyPendingLineJump();
 
     TextCompareTaskRunner* taskRunner_ = nullptr;
     std::unique_ptr<TextEditController> edit_;
     std::unique_ptr<TextVisualHighlighter> visual_;
     std::unique_ptr<TextStructuredBridge> structured_;
 
-    QComboBox *leftEdit_ = nullptr, *rightEdit_ = nullptr,
-              *structuredFormatCombo_ = nullptr, *alignModeCombo_ = nullptr;
+    QComboBox *leftEdit_ = nullptr, *rightEdit_ = nullptr;
     QPushButton *leftButton_ = nullptr, *rightButton_ = nullptr,
                 *cancelButton_ = nullptr, *exportButton_ = nullptr, *editButton_ = nullptr,
                 *differenceListButton_ = nullptr, *exportNormalizedButton_ = nullptr,
                 *rulePresetsButton_ = nullptr;
-    QCheckBox *ignoreWhitespaceCheck_ = nullptr, *ignoreLeadWsCheck_ = nullptr,
-              *ignoreInnerWsCheck_ = nullptr, *ignoreTrailWsCheck_ = nullptr,
-              *ignoreCaseCheck_ = nullptr, *compareEolCheck_ = nullptr,
-              *ignoreCommentsCheck_ = nullptr, *ignoreStringsCheck_ = nullptr,
-              *ignoreNumbersCheck_ = nullptr, *ignoreIdentifiersCheck_ = nullptr,
-              *ignorePreprocessorCheck_ = nullptr, *orphansImportantCheck_ = nullptr,
-              *detectMovedCheck_ = nullptr, *closenessCheck_ = nullptr,
-              *neverAlignCheck_ = nullptr;
-    QLineEdit *ignoreRegexEdit_ = nullptr, *replacementRulesEdit_ = nullptr;
+    textcomparewidgets::OptionControls opts_;
     TextTitle* titleBar_ = nullptr;
     QWidget* advancedWidget_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     textcomparewidgets::MetaBarChips metaChips_;
     QToolButton *advancedButton_ = nullptr, *structuredTreeToggle_ = nullptr,
-                *minimapButton_ = nullptr, *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
+                *minimapButton_ = nullptr, *bookmarksButton_ = nullptr, *homeButton_ = nullptr, *sessionsButton_ = nullptr, *startButton_ = nullptr,
                 *leftSaveButton_ = nullptr, *rightSaveButton_ = nullptr,
+                *leftReadOnlyButton_ = nullptr, *rightReadOnlyButton_ = nullptr,
                 *previousDifferenceButton_ = nullptr, *nextDifferenceButton_ = nullptr,
                 *allFilterButton_ = nullptr, *differencesFilterButton_ = nullptr,
                 *sameFilterButton_ = nullptr, *contextFilterButton_ = nullptr,
@@ -213,12 +221,15 @@ private:
     TextCompareMenuActions acts_;
     TextCompareMenuBar* menuBar_ = nullptr;
     TextFindBar* findBar_ = nullptr;
+    QFrame* manualAlignBanner_ = nullptr;
+    QLabel* manualAlignBannerLabel_ = nullptr;
+    QPushButton* manualAlignCancelBtn_ = nullptr;
+    QPushButton* manualAlignClearBtn_ = nullptr;
     QProgressBar* progressBar_ = nullptr;
     QLabel *statusIconLabel_ = nullptr, *statusLabel_ = nullptr, *comparisonStateLabel_ = nullptr,
            *editModeLabel_ = nullptr, *encodingLabel_ = nullptr, *loadTimeLabel_ = nullptr,
            *differencePositionLabel_ = nullptr, *differenceDetailLabel_ = nullptr,
            *leftMetadataLabel_ = nullptr, *rightMetadataLabel_ = nullptr,
-           *leftLineDetailLabel_ = nullptr, *rightLineDetailLabel_ = nullptr,
            *structuredBadgeLabel_ = nullptr;
     TextPreviewEdit *leftPreview_ = nullptr, *rightPreview_ = nullptr;
     TextMinimapWidget *leftMinimap_ = nullptr, *rightMinimap_ = nullptr;
@@ -242,6 +253,8 @@ private:
     QVector<textcompare::TextDifference> differences_;
     QVector<int> differenceBlockA_, differenceBlockB_;
     int currentDifference_ = -1, previewFilter_ = 0;
+    quint64 pendingJumpLine1Based_ = 0;
+    bool pendingJumpRightSide_ = false;
 };
 
 #endif // TEXTCOMPAREPAGE_H

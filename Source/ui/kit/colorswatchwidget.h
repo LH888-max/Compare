@@ -15,11 +15,7 @@ public:
     void setColor(const QColor& color);
     void clearColor();
 
-    qreal cornerRadius() const { return cornerRadius_; }
     void setCornerRadius(qreal radius);
-
-    bool dashedWhenEmpty() const { return dashedWhenEmpty_; }
-    void setDashedWhenEmpty(bool enabled);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

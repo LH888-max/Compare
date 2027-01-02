@@ -3,6 +3,7 @@
 #include "mediacomparepage_model.h"
 
 #include "asynctaskhost.h"
+#include "emptystateoverlay.h"
 #include "formatregistry.h"
 #include "mediacover.h"
 #include "mediacoverpanel.h"
@@ -11,6 +12,9 @@
 #include "pairedresultview.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrulesdialog.h"
+#include "toastwidget.h"
+#include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
 
@@ -20,6 +24,7 @@
 #include <QBrush>
 #include <QBuffer>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QColor>
 #include <QDir>
 #include <QFileDialog>
@@ -30,6 +35,7 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
@@ -56,7 +62,8 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
       startButton_(new QPushButton(i18n::tr("重新比较"), this)),
       cancelButton_(new QPushButton(i18n::tr("取消"), this)),
       exportButton_(new QPushButton(i18n::tr("导出 CSV"), this)),
-      differencesOnlyCheck_(new QCheckBox(i18n::tr("仅显示不同标签"), this)),
+      differencesOnlyCheck_(new ToggleSwitch(i18n::tr("仅显示不同标签"), this)),
+      advancedButton_(new QToolButton(this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
       coverButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
@@ -76,7 +83,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
       restoring_(false)
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        i18n::tr("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus、MP4/M4A/MOV 或 MKV 文件。"), this, false);
+        i18n::tr("请选择左右两个 MP3、FLAC、WAV、Ogg、Opus、MP4/M4A/MOV 或 MKV 文件。"), this);
     progressBar_ = sessionStatusBar->progressBar();
     statusLabel_ = sessionStatusBar->messageLabel();
     connect(startAction_, &QAction::triggered, this, &MediaComparePage::startCompare);
@@ -104,6 +111,9 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     cancelButton_->setObjectName(QStringLiteral("mediaCancelButton"));
     exportButton_->setObjectName(QStringLiteral("mediaExportButton"));
     differencesOnlyCheck_->setObjectName(QStringLiteral("mediaDifferencesOnly"));
+    advancedButton_->setObjectName(QStringLiteral("mediaRulesToggle"));
+    advancedButton_->setCheckable(true);
+    workflowux::setDisclosureButton(advancedButton_, false, i18n::tr("规则"));
     const QList<QPair<QToolButton*, QPair<QString, QString>>> taskButtons = {
         {allButton_, {QStringLiteral("mediaAll"), i18n::tr("全部")}},
         {differencesButton_, {QStringLiteral("mediaDiffs"), i18n::tr("差异")}},
@@ -175,6 +185,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     filterSeg->setButtons({allButton_, differencesButton_});
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
+    controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
     controls->addButton(coverButton_, ResponsiveCommandBar::WideOnly, i18n::tr("封面"));
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
@@ -188,7 +199,28 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);
-    differencesOnlyCheck_->setVisible(false);
+
+    rulesDialog_ = new SessionRulesDialog(i18n::tr("媒体标签比较规则"), this);
+    rulesDialog_->setObjectName(QStringLiteral("mediaRulesDialog"));
+    auto* showCoverRule = new ToggleSwitch(i18n::tr("显示专辑封面图对照面板"), rulesDialog_);
+    showCoverRule->setObjectName(QStringLiteral("mediaShowCoverRule"));
+    connect(showCoverRule, &QCheckBox::toggled, coverButton_, &QToolButton::setChecked);
+    connect(coverButton_, &QToolButton::toggled, showCoverRule, &QCheckBox::setChecked);
+    auto* rulesTab = new QWidget(rulesDialog_);
+    auto* rulesLay = new QVBoxLayout(rulesTab);
+    rulesLay->setContentsMargins(0, 0, 0, 0);
+    rulesLay->addWidget(SessionRulesDialog::createGroupCard(
+        i18n::tr("标签与封面显示规则"), {differencesOnlyCheck_, showCoverRule}, rulesTab));
+    rulesDialog_->addTab(i18n::tr("比较规则"), rulesTab);
+    connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
+        workflowux::setDisclosureButton(advancedButton_, checked);
+        if (!rulesDialog_) return;
+        if (checked) rulesDialog_->openRules();
+        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    });
+    connect(rulesDialog_, &QDialog::finished, this, [this](int) {
+        if (advancedButton_ && advancedButton_->isChecked()) advancedButton_->setChecked(false);
+    });
 
 
     pairedResults_->setSplitRatio(60, 40);
@@ -201,6 +233,36 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
         view->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
         view->setColumnWidth(3, qMax(72, view->fontMetrics().horizontalAdvance(i18n::tr("不同")) + 24));
     }
+    pairedResults_->persistLayout(QStringLiteral("media"));
+    pairedResults_->setEmptyOverlayEnabled(false);
+    pairedResults_->setMenuHook([this](QMenu& menu, int row, int) {
+        const QString tag = model_->index(row, 0).data(Qt::DisplayRole).toString();
+        const QString leftVal = model_->index(row, 1).data(Qt::DisplayRole).toString();
+        const QString rightVal = model_->index(row, 2).data(Qt::DisplayRole).toString();
+        QAction* copyPair = menu.addAction(i18n::tr("复制标签对照"));
+        connect(copyPair, &QAction::triggered, this, [this, tag, leftVal, rightVal]() {
+            if (QClipboard* cb = QApplication::clipboard()) {
+                cb->setText(QStringLiteral("%1\t%2\t%3").arg(tag, leftVal, rightVal));
+                ToastWidget::showToast(this, i18n::tr("已复制媒体标签到剪贴板"));
+            }
+        });
+        QAction* toggleCover = menu.addAction(coverButton_->isChecked() ? i18n::tr("隐藏封面图面板") : i18n::tr("显示封面图面板"));
+        connect(toggleCover, &QAction::triggered, coverButton_, &QToolButton::toggle);
+        if (QFileInfo::exists(inputPath(false))) {
+            QAction* revealLeft = menu.addAction(i18n::tr("在资源管理器中显示左侧媒体文件"));
+            connect(revealLeft, &QAction::triggered, this, [this]() { workflowux::revealInExplorer(inputPath(false)); });
+        }
+        if (QFileInfo::exists(inputPath(true))) {
+            QAction* revealRight = menu.addAction(i18n::tr("在资源管理器中显示右侧媒体文件"));
+            connect(revealRight, &QAction::triggered, this, [this]() { workflowux::revealInExplorer(inputPath(true)); });
+        }
+    });
+    emptyOverlay_ = new EmptyStateOverlay(pairedResults_);
+    emptyOverlay_->setIcon(apptheme::IconId::MediaCompare);
+    emptyOverlay_->setTitle(i18n::tr("开始媒体标签比较"));
+    emptyOverlay_->setDescription(i18n::tr("拖入两个 MP3 / FLAC / WAV / Ogg / Opus / MP4 / M4A / MKV 文件，对比标签、码率与内嵌封面"));
+    emptyOverlay_->setAction(i18n::tr("选择左侧媒体文件"), [this]() { browseLeft(); });
+    emptyOverlay_->attachTo(pairedResults_);
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
@@ -265,6 +327,7 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     connect(differencesButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(true); });
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
+    workflowux::bindCustomShortcut(focusFilterSc, QStringLiteral("find"), QKeySequence::Find);
     connect(focusFilterSc, &QShortcut::activated, this, [this]() {
         if (quickFilterEdit_) {
             quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
@@ -274,7 +337,20 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     connect(coverButton_, &QToolButton::toggled, coverPanel_, &QWidget::setVisible);
     connect(swapButton_, &QToolButton::clicked, this, &MediaComparePage::swapSides);
     workflowux::configureExport(exportButton_, i18n::tr("全部已读取的媒体标签和流字段"));
-    workflowux::installStandardShortcuts(this, startButton_, cancelButton_);
+    workflowux::installStandardShortcuts(
+        this, startButton_, cancelButton_, nullptr, nullptr,
+        [this]() {
+            if (quickFilterEdit_ && quickFilterEdit_->hasFocus()) {
+                if (!quickFilterEdit_->text().isEmpty()) {
+                    quickFilterEdit_->clear();
+                }
+                if (pairedResults_ && pairedResults_->leftView()) {
+                    pairedResults_->leftView()->setFocus(Qt::ShortcutFocusReason);
+                }
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 allButton_, differencesButton_,
@@ -534,7 +610,9 @@ void MediaComparePage::exportReport()
         QMessageBox::warning(this, i18n::tr("导出失败"), error);
         return;
     }
-    statusLabel_->setText(i18n::tr("媒体标签报告已保存：") + path);
+    const QString msg = i18n::tr("媒体标签报告已保存：") + path;
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
 }
 
 void MediaComparePage::updateProgress(int filesProcessed,
@@ -574,15 +652,20 @@ void MediaComparePage::populateTable()
 {
     model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text());
     const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
-    pairedResults_->setEmptyText(
-        filtered && model_->rowCount() == 0
-            ? i18n::tr("当前筛选没有匹配结果")
-            : i18n::tr("没有可显示的比较结果"));
+    pairedResults_->setEmptyOverlayEnabled(result_.ok);
+    if (result_.ok) {
+        pairedResults_->setEmptyText(
+            filtered && model_->rowCount() == 0
+                ? i18n::tr("当前筛选没有匹配结果")
+                : i18n::tr("没有可显示的比较结果"));
+    }
+    if (emptyOverlay_) emptyOverlay_->setVisible(!busy() && !result_.ok);
     pairedResults_->refreshNavigation();
 }
 
 void MediaComparePage::setRunning(bool running)
 {
+    if (emptyOverlay_) emptyOverlay_->setVisible(!running && !result_.ok);
     leftEdit_->setEnabled(!running);
     rightEdit_->setEnabled(!running);
     leftButton_->setEnabled(!running);
@@ -661,4 +744,9 @@ void MediaComparePage::promptExportPdf()
         rows);
     job.suggestedPdfName = QStringLiteral("Compare_Media_Report.pdf");
     printbus::promptExportPdf(this, job);
+}
+
+void MediaComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this);
 }

@@ -60,21 +60,6 @@ void record(const QString& bucket, const QString& path)
     saveBucket(bucket, items);
 }
 
-void recordForEdit(QLineEdit* edit, const QString& path)
-{
-    if (!edit) return;
-    const QString bucket = edit->property("bfcPathHistoryBucket").toString();
-    if (bucket.isEmpty()) return;
-    const QString target = path.trimmed().isEmpty() ? edit->text().trimmed() : path.trimmed();
-    if (target.isEmpty() || !QFileInfo::exists(target)) return;
-    record(bucket, target);
-    if (auto* completer = edit->completer()) {
-        if (auto* model = qobject_cast<QStringListModel*>(completer->model())) {
-            model->setStringList(loadBucket(bucket));
-        }
-    }
-}
-
 void install(QLineEdit* edit, const QString& bucket)
 {
     if (!edit || edit->property("bfcPathHistoryInstalled").toBool()) return;
@@ -82,7 +67,6 @@ void install(QLineEdit* edit, const QString& bucket)
     const QString key = bucket.trimmed().isEmpty()
         ? (edit->objectName().isEmpty() ? QStringLiteral("global") : edit->objectName())
         : bucket.trimmed();
-    edit->setProperty("bfcPathHistoryBucket", key);
 
     auto* model = new QStringListModel(loadBucket(key), edit);
     auto* completer = new QCompleter(model, edit);

@@ -338,17 +338,16 @@ int main(int argc, char* argv[])
     const QSize compactRightFitSize = rightPreview->pixmap().size();
     const QSize compactDifferenceFitSize = differencePreview->pixmap().size();
     dialog.resize(1100, 700);
-    QTest::qWait(80);
-    app.processEvents();
-    failures += !require(leftPreview->pixmap().width() > compactLeftFitSize.width()
-                         && leftPreview->pixmap().height() > compactLeftFitSize.height()
-                         && rightPreview->pixmap().width() > compactRightFitSize.width()
-                         && rightPreview->pixmap().height() > compactRightFitSize.height()
-                         && differencePreview->pixmap().width()
-                             > compactDifferenceFitSize.width()
-                         && differencePreview->pixmap().height()
-                             > compactDifferenceFitSize.height(),
-                         "fit mode should rerender all previews for the resized window");
+    failures += !require(
+        QTest::qWaitFor([&]() {
+            return leftPreview->pixmap().width() > compactLeftFitSize.width()
+                && leftPreview->pixmap().height() > compactLeftFitSize.height()
+                && rightPreview->pixmap().width() > compactRightFitSize.width()
+                && rightPreview->pixmap().height() > compactRightFitSize.height()
+                && differencePreview->pixmap().width() > compactDifferenceFitSize.width()
+                && differencePreview->pixmap().height() > compactDifferenceFitSize.height();
+        }, 2000),
+        "fit mode should rerender all previews for the resized window");
     dialog.resize(760, 520);
     fit->click();
     app.processEvents();
@@ -827,6 +826,145 @@ int main(int argc, char* argv[])
             failures += !require(rt.tolerance == 9 && rt.perceptualTolerance
                                      && rt.zoomPercent == 250 && !rt.fitToWindow,
                                  "ImageSessionState JSON round-trip must preserve typed fields");
+        }
+
+        // v9.1.0 Batch 2: Region pixel measurement (coords / size / DeltaRGB / DeltaE / Loupe) + Multi-frame TIFF switcher
+        {
+            proDlg.setMeasureMode(true);
+            proDlg.setLoupeEnabled(true);
+            app.processEvents();
+            const QString meas = proDlg.measureRegion(QRect(0, 0, 16, 16));
+            failures += !require(meas.contains(QStringLiteral("16×16"))
+                                     && meas.contains(QStringLiteral("ΔRGB"))
+                                     && meas.contains(QStringLiteral("ΔE")),
+                                 "measureRegion must compute coordinates, dimensions, DeltaRGB, and CIE Lab DeltaE");
+            auto* loupe = proDlg.findChild<QWidget*>(QStringLiteral("imageLoupeOverlay"));
+            failures += !require(loupe != nullptr, "ImageLoupeOverlay must exist");
+            proDlg.setLoupeEnabled(false);
+            proDlg.setMeasureMode(false);
+
+            // Minimal 2-page uncompressed 2x2 RGB TIFF helper to test multi-frame compare bar end-to-end
+            auto write2PageTiff = [](const QString& path, uchar r0, uchar g0, uchar b0, uchar r1, uchar g1, uchar b1) {
+                QByteArray t;
+                auto u16 = [&](quint16 v) { t.append(char(v & 0xFF)); t.append(char((v >> 8) & 0xFF)); };
+                auto u32 = [&](quint32 v) {
+                    t.append(char(v & 0xFF)); t.append(char((v >> 8) & 0xFF));
+                    t.append(char((v >> 16) & 0xFF)); t.append(char((v >> 24) & 0xFF));
+                };
+                auto addTag = [&](quint16 tag, quint16 type, quint32 cnt, quint32 val) {
+                    u16(tag); u16(type); u32(cnt); u32(val);
+                };
+                // Header (8B) -> IFD0 at 8 (11 tags = 2 + 132 + 4 = 138B -> ends at 146)
+                // BPS0 (6B) at 146..152, Pixels0 (12B) at 152..164
+                // IFD1 at 164 (138B -> ends at 302), BPS1 (6B) at 302..308, Pixels1 (12B) at 308..320
+                t.append("II", 2); u16(42); u32(8);
+                auto writeIfd = [&](quint32 bpsOff, quint32 pixOff, quint32 nextIfd) {
+                    u16(11);
+                    addTag(256, 4, 1, 2);       // ImageWidth = 2
+                    addTag(257, 4, 1, 2);       // ImageLength = 2
+                    addTag(258, 3, 3, bpsOff);  // BitsPerSample = 8,8,8
+                    addTag(259, 3, 1, 1);       // Compression = None
+                    addTag(262, 3, 1, 2);       // Photometric = RGB
+                    addTag(273, 4, 1, pixOff);  // StripOffsets
+                    addTag(277, 3, 1, 3);       // SamplesPerPixel = 3
+                    addTag(278, 4, 1, 2);       // RowsPerStrip = 2
+                    addTag(279, 4, 1, 12);      // StripByteCounts = 12
+                    addTag(284, 3, 1, 1);       // PlanarConfig = Chunky
+                    addTag(296, 3, 1, 1);       // ResolutionUnit = None
+                    u32(nextIfd);
+                };
+                writeIfd(146, 152, 164);
+                u16(8); u16(8); u16(8);
+                for (int i = 0; i < 4; ++i) { t.append(char(r0)); t.append(char(g0)); t.append(char(b0)); }
+                writeIfd(302, 308, 0);
+                u16(8); u16(8); u16(8);
+                for (int i = 0; i < 4; ++i) { t.append(char(r1)); t.append(char(g1)); t.append(char(b1)); }
+                QFile f(path);
+                return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(t) == t.size();
+            };
+            const QString tifA = directory.filePath(QStringLiteral("mp_a.tif"));
+            const QString tifB = directory.filePath(QStringLiteral("mp_b.tif"));
+            failures += !require(write2PageTiff(tifA, 10, 20, 30, 40, 50, 60)
+                                     && write2PageTiff(tifB, 10, 20, 30, 200, 10, 10),
+                                 "write 2-page TIFF fixtures");
+            proDlg.openWorkflowPair(tifA, tifB, true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy(), "multi-page TIFF compare should finish");
+            auto* frameBar = proDlg.findChild<QWidget*>(QStringLiteral("imageFrameBar"));
+            failures += !require(frameBar && frameBar->isVisible()
+                                     && proDlg.totalFrameCount() == 2
+                                     && proDlg.currentFrameIndex() == 1,
+                                 "multi-page TIFF compare must show frame bar and auto-land on differing frame #2 (index 1)");
+            const bool sel0 = proDlg.selectFrame(0);
+            waitIdle(proDlg, 5000);
+            failures += !require(sel0 && !proDlg.busy()
+                                     && proDlg.currentFrameIndex() == 0
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0,
+                                 "selectFrame(0) must switch to identical frame 0 with 0 differing pixels");
+            const bool nextDiff = proDlg.nextDifferingFrame();
+            waitIdle(proDlg, 5000);
+            failures += !require(nextDiff && !proDlg.busy()
+                                     && proDlg.currentFrameIndex() == 1
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 4,
+                                 "nextDifferingFrame must jump back to differing frame 1 with 4 differing pixels");
+        }
+
+        // v9.3.0 Batch 2: Interactive ROI ("仅比较选中区域"), ignore masks, and mismatched-dimension adaptive scaling
+        {
+            QImage baseImg(64, 64, QImage::Format_ARGB32);
+            baseImg.fill(qRgba(40, 80, 120, 255));
+            QImage patchImg = baseImg;
+            for (int y = 40; y < 56; ++y) {
+                for (int x = 40; x < 56; ++x) {
+                    patchImg.setPixel(x, y, qRgba(240, 30, 30, 255));
+                }
+            }
+            const QString roiA = directory.filePath(QStringLiteral("roi_a.png"));
+            const QString roiB = directory.filePath(QStringLiteral("roi_b.png"));
+            failures += !require(baseImg.save(roiA, "PNG") && patchImg.save(roiB, "PNG"),
+                                 "save ROI/mask test fixtures");
+            proDlg.openWorkflowPair(roiA, roiB, true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 256,
+                                 "full image comparison must detect all 256 differing patch pixels");
+
+            // ROI outside differing patch -> 0 differing pixels
+            proDlg.setCompareRoi(QRect(0, 0, 32, 32), true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0,
+                                 "ROI excluding differing patch must report 0 differing pixels");
+
+            // Clear ROI -> add ignore mask covering the patch -> 0 differing pixels
+            proDlg.clearRegionMasks(true);
+            waitIdle(proDlg, 5000);
+            failures += !require(proDlg.property("imageDifferingPixels").toULongLong() == 256,
+                                 "clearing region masks must restore full-image diff detection");
+            proDlg.addIgnoreMask(QRect(38, 38, 20, 20), true);
+            waitIdle(proDlg, 5000);
+            failures += !require(!proDlg.busy()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0,
+                                 "ignore mask covering differing patch must suppress all 256 differing pixels");
+            proDlg.clearRegionMasks(false);
+
+            // Mismatched dimensions + adaptive scale-to-fit (64x64 vs 128x128 solid identical color)
+            QImage bigSame(128, 128, QImage::Format_ARGB32);
+            bigSame.fill(qRgba(40, 80, 120, 255));
+            const QString scaledB = directory.filePath(QStringLiteral("scaled_128.png"));
+            failures += !require(bigSame.save(scaledB, "PNG"), "save 128x128 solid fixture");
+            proDlg.openWorkflowPair(roiA, scaledB, true);
+            waitIdle(proDlg, 5000);
+            failures += !require(proDlg.property("imageDifferingPixels").toULongLong() > 0,
+                                 "unscaled 64x64 vs 128x128 must report size mismatch differences");
+            proDlg.setScaleToFitMismatch(true, true);
+            waitIdle(proDlg, 5000);
+            auto* mismatchBanner = proDlg.findChild<QLabel*>(QStringLiteral("imageSizeMismatchBanner"));
+            failures += !require(!proDlg.busy() && proDlg.isScaleToFitMismatch()
+                                     && proDlg.property("imageDifferingPixels").toULongLong() == 0
+                                     && mismatchBanner && mismatchBanner->isVisible(),
+                                 "scaleToFitMismatch must scale right image to left size and report 0 differing pixels");
+            proDlg.setScaleToFitMismatch(false, false);
         }
 
         proDlg.hide();

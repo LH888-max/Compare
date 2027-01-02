@@ -14,11 +14,35 @@ param(
 
     [string]$SparseManifestPath,
 
-    [string]$ClassesSubKey = 'Software\Classes'
+    [string]$ClassesSubKey = 'Software\Classes',
+
+    [ValidateSet('auto', 'zh_CN', 'en_US')]
+    [string]$Language = 'auto'
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+function Resolve-IsEnglish {
+    param([string]$Requested)
+    if ($Requested -ieq 'en_US') { return $true }
+    if ($Requested -ieq 'zh_CN') { return $false }
+    if (-not [string]::IsNullOrWhiteSpace($env:BFC_FORCE_LANGUAGE)) {
+        return $env:BFC_FORCE_LANGUAGE.Trim().StartsWith('en', [StringComparison]::OrdinalIgnoreCase)
+    }
+    return -not [System.Globalization.CultureInfo]::CurrentUICulture.Name.StartsWith('zh', [StringComparison]::OrdinalIgnoreCase)
+}
+
+$script:IsEnglish = Resolve-IsEnglish -Requested $Language
+
+function Get-UiMsg {
+    param(
+        [Parameter(Mandatory = $true)][string]$Zh,
+        [Parameter(Mandatory = $true)][string]$En
+    )
+    if ($script:IsEnglish) { return $En }
+    return $Zh
+}
 
 $script:CompareShellExtClsid = '{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}'
 $script:CompareShellExtDescription = 'Compare 对比大师 现代右键扩展'
@@ -32,13 +56,13 @@ function Get-ExistingFilePath {
     )
 
     if ([string]::IsNullOrWhiteSpace($Path)) {
-        throw "安装或审计资源管理器集成时必须提供 $Label 路径。"
+        throw (Get-UiMsg -Zh "安装或审计资源管理器集成时必须提供 $Label 路径。" -En "A $Label path is required to install or audit Explorer integration.")
     }
     $item = Get-Item -LiteralPath $Path -ErrorAction Stop
     if ($item.PSIsContainer -or
         $item.PSProvider.Name -ne 'FileSystem' -or
         [IO.Path]::GetExtension($item.Name) -ine $ExpectedExtension) {
-        throw "$Label 路径必须指向现有的 $ExpectedExtension 文件。"
+        throw (Get-UiMsg -Zh "$Label 路径必须指向现有的 $ExpectedExtension 文件。" -En "$Label path must point to an existing $ExpectedExtension file.")
     }
     return $item.FullName
 }
@@ -76,7 +100,7 @@ function Resolve-SparseManifestPath {
             return (Get-Item -LiteralPath $candidate).FullName
         }
     }
-    throw '启用 SparseMsix 模式需要 shell_ext\AppxManifest.xml 清单文件。'
+    throw (Get-UiMsg -Zh '启用 SparseMsix 模式需要 shell_ext\AppxManifest.xml 清单文件。' -En 'SparseMsix mode requires shell_ext\AppxManifest.xml.')
 }
 
 function Get-ModernHandlerKeys {
@@ -84,17 +108,6 @@ function Get-ModernHandlerKeys {
         '*\shell\Compare.ModernMenu',
         'Directory\shell\Compare.ModernMenu',
         'Directory\Background\shell\Compare.ModernMenu'
-    )
-}
-
-function Get-LegacyVerbKeys {
-    return @(
-        '*\shell\Compare.CompareSelected',
-        '*\shell\Compare.SelectLeft',
-        '*\shell\Compare.CompareToLeft',
-        'Directory\shell\Compare.CompareSelected',
-        'Directory\shell\Compare.SelectLeft',
-        'Directory\shell\Compare.CompareToLeft'
     )
 }
 
@@ -116,19 +129,19 @@ function Assert-RegistryValue {
         $null,
         [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     if ($null -eq $actual -or [string]$actual -cne $Expected) {
-        throw "资源管理器集成审计失败：$Description 不正确（期望：$Expected，实际：$actual）。"
+        throw (Get-UiMsg -Zh "资源管理器集成审计失败：$Description 不正确（期望：$Expected，实际：$actual）。" -En "Explorer integration audit failed: $Description mismatch (expected: $Expected, actual: $actual).")
     }
 }
 
 if ($Action -notin @('Install', 'Audit', 'Uninstall')) {
-    throw '操作无效：Action 只能是 Install、Audit 或 Uninstall。'
+    throw (Get-UiMsg -Zh '操作无效：Action 只能是 Install、Audit 或 Uninstall。' -En 'Invalid Action: must be Install, Audit, or Uninstall.')
 }
 
 $normalizedClassesSubKey = $ClassesSubKey.Trim([char]'\')
 if ([string]::IsNullOrWhiteSpace($normalizedClassesSubKey) -or
     -not $normalizedClassesSubKey.StartsWith(
         'Software\', [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'ClassesSubKey 必须是当前用户 HKEY_CURRENT_USER\Software 下的注册表子键。'
+    throw (Get-UiMsg -Zh 'ClassesSubKey 必须是当前用户 HKEY_CURRENT_USER\Software 下的注册表子键。' -En 'ClassesSubKey must be a subkey under HKEY_CURRENT_USER\Software.')
 }
 
 $fullExecutablePath = $null
@@ -145,7 +158,6 @@ if ($Action -in @('Install', 'Audit')) {
 $clsidRelKey = "CLSID\$script:CompareShellExtClsid"
 $inprocRelKey = "$clsidRelKey\InprocServer32"
 $modernHandlerKeys = Get-ModernHandlerKeys
-$legacyVerbKeys = Get-LegacyVerbKeys
 $classesRoot = $null
 
 try {
@@ -154,11 +166,6 @@ try {
             $normalizedClassesSubKey, $true)
         if ($null -eq $classesRoot) {
             throw '无法打开当前用户 Classes 注册表项进行写入。'
-        }
-
-        # Clean up legacy static verbs to prevent duplicate menu entries after upgrade
-        foreach ($legacyKey in $legacyVerbKeys) {
-            $classesRoot.DeleteSubKeyTree($legacyKey, $false)
         }
 
         # Register COM InprocServer32 for CompareShellExt.dll
@@ -205,13 +212,13 @@ try {
                 Add-AppxPackage -Register $fullManifestPath -ExternalLocation $externalLocation -ErrorAction Stop
             }
             catch {
-                throw "Windows 11 顶层右键菜单注册失败：$($_.Exception.Message)。请确认已在系统设置中开启【开发者模式】，或改用传统右键菜单模式。"
+                throw (Get-UiMsg -Zh "Windows 11 顶层右键菜单注册失败：$($_.Exception.Message)。请确认已在系统设置中开启【开发者模式】，或改用传统右键菜单模式。" -En "Failed to register the Windows 11 top-level context menu: $($_.Exception.Message). Enable Developer Mode in Windows Settings, or use the classic context menu mode instead.")
             }
-            Write-Output '资源管理器右键菜单配置完成（已启用 Windows 11 顶层右键菜单）。'
+            Write-Output (Get-UiMsg -Zh '资源管理器右键菜单配置完成（已启用 Windows 11 顶层右键菜单）。' -En 'Explorer context menu configured (Windows 11 top-level menu enabled).')
             return
         }
 
-        Write-Output '资源管理器右键菜单配置完成（已启用传统右键菜单）。'
+        Write-Output (Get-UiMsg -Zh '资源管理器右键菜单配置完成（已启用传统右键菜单）。' -En 'Explorer context menu configured (classic menu enabled).')
         return
     }
 
@@ -221,9 +228,6 @@ try {
         if ($null -ne $classesRoot) {
             foreach ($handlerKeyPath in $modernHandlerKeys) {
                 $classesRoot.DeleteSubKeyTree($handlerKeyPath, $false)
-            }
-            foreach ($legacyKey in $legacyVerbKeys) {
-                $classesRoot.DeleteSubKeyTree($legacyKey, $false)
             }
             $classesRoot.DeleteSubKeyTree($clsidRelKey, $false)
         }
@@ -274,9 +278,6 @@ try {
                             foreach ($handlerKeyPath in $modernHandlerKeys) {
                                 $hklmClasses.DeleteSubKeyTree($handlerKeyPath, $false)
                             }
-                            foreach ($legacyKey in $legacyVerbKeys) {
-                                $hklmClasses.DeleteSubKeyTree($legacyKey, $false)
-                            }
                             $hklmClasses.DeleteSubKeyTree($clsidRelKey, $false)
                             $hklmCleaned = $true
                             $hklmLeftover = $false
@@ -290,20 +291,20 @@ try {
         }
 
         if ($hklmLeftover) {
-            Write-Output '已卸载当前用户（HKCU）右键菜单，但检测到系统级（所有用户 / HKLM）右键菜单仍存在；请以管理员身份运行 Compare 再卸载，或通过系统“应用和功能”卸载程序。'
+            Write-Output (Get-UiMsg -Zh '已卸载当前用户（HKCU）右键菜单，但检测到系统级（所有用户 / HKLM）右键菜单仍存在；请以管理员身份运行 Compare 再卸载，或通过系统“应用和功能”卸载程序。' -En 'Removed the current-user (HKCU) context menu, but a machine-wide (HKLM) entry still exists. Run Compare as administrator to remove it, or uninstall Compare from Windows Settings.')
         }
         elseif ($hklmCleaned) {
-            Write-Output '资源管理器集成卸载完成（已同步清理当前用户与系统级右键菜单）；未删除其他软件的菜单项。'
+            Write-Output (Get-UiMsg -Zh '资源管理器集成卸载完成（已同步清理当前用户与系统级右键菜单）；未删除其他软件的菜单项。' -En 'Explorer integration uninstalled (both current-user and machine-wide entries removed); other applications were not affected.')
         }
         else {
-            Write-Output '资源管理器集成卸载完成；未删除其他软件的菜单项。'
+            Write-Output (Get-UiMsg -Zh '资源管理器集成卸载完成；未删除其他软件的菜单项。' -En 'Explorer integration uninstalled; other applications were not affected.')
         }
         return
     }
 
     # Audit
     if ($null -eq $classesRoot) {
-        throw '资源管理器集成审计失败：当前用户 Classes 注册表项不存在。'
+        throw (Get-UiMsg -Zh '资源管理器集成审计失败：当前用户 Classes 注册表项不存在。' -En 'Explorer integration audit failed: current-user Classes registry key does not exist.')
     }
 
     $clsidKey = $null
@@ -342,22 +343,14 @@ try {
         }
     }
 
-    foreach ($legacyKey in $legacyVerbKeys) {
-        $staleKey = $classesRoot.OpenSubKey($legacyKey, $false)
-        if ($null -ne $staleKey) {
-            $staleKey.Dispose()
-            throw "资源管理器集成审计失败：存在未清理的旧版静态菜单项 $legacyKey。"
-        }
-    }
-
     if ($Mode -eq 'SparseMsix') {
         $pkg = Get-AppxPackage -Name $script:CompareSparsePackageName -ErrorAction SilentlyContinue
         if ($null -eq $pkg) {
-            throw '资源管理器集成审计失败：未找到已注册的 Sparse MSIX 扩展包。'
+            throw (Get-UiMsg -Zh '资源管理器集成审计失败：未找到已注册的 Sparse MSIX 扩展包。' -En 'Explorer integration audit failed: Sparse MSIX shell extension package is not registered.')
         }
     }
 
-    Write-Output '资源管理器集成审计通过。'
+    Write-Output (Get-UiMsg -Zh '资源管理器集成审计通过。' -En 'Explorer integration audit passed.')
 }
 finally {
     if ($null -ne $classesRoot) {

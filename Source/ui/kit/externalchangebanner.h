@@ -19,9 +19,13 @@ public:
     explicit ExternalChangeBanner(QWidget* parent = nullptr);
 
     void recordSnapshot(const QString& sessionId, const QStringList& paths);
+    bool hasActualFileChanges(const QString& sessionId) const;
     bool checkSession(const QString& sessionId,
                       const QStringList& currentPaths,
                       bool hasUnsavedEdits);
+    bool notifyLiveChanges(const QString& sessionId,
+                           const QStringList& changedPaths,
+                           bool hasUnsavedEdits);
     void clearSession(const QString& sessionId);
     void clearAll();
     void hideForSessionSwitch(const QString& activeSessionId);
@@ -30,10 +34,14 @@ public:
 signals:
     void reloadRequested(const QString& sessionId);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     struct FileStamp {
         QString path;
         bool exists = false;
+        bool isDir = false;
         qint64 size = -1;
         qint64 mtimeMs = 0;
 

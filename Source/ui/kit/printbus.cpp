@@ -1,5 +1,6 @@
 #include "printbus.h"
-#include "apptheme.h"
+#include "appleprintpreviewdialog.h"
+#include "apptheme_tokens.h"
 #include "atomicdocumentwriter.h"
 #include "i18n.h"
 
@@ -14,9 +15,10 @@
 #include <QPageSize>
 #include <QPagedPaintDevice>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPdfWriter>
-#include <QPrintPreviewDialog>
 #include <QPrinter>
+#include <QPrinterInfo>
 #include <QRegularExpression>
 #include <QTextDocument>
 
@@ -46,76 +48,169 @@ void paintImageToDevice(const printbus::PrintJob& job,
     if (!painter.isActive()) {
         return;
     }
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
     const QRectF page = pageRectPx;
     const qreal safeDpi = qMax(72.0, dpi);
     const qreal margin = safeDpi * 0.25;
+    const qreal cardRadius = safeDpi * 0.085;
+    const qreal innerRadius = safeDpi * 0.055;
+    const qreal strokeW = qMax(1.0, safeDpi / 150.0);
     QRectF content = page.adjusted(margin, margin, -margin, -margin);
 
     const QString uiFontFamily = i18n::isEnglish()
         ? QStringLiteral("Segoe UI")
         : QStringLiteral("Microsoft YaHei UI");
     const apptheme::Tokens tk = apptheme::tokens(false);
+    const QColor cardBorder = apptheme::blendOver(tk.borderStrong, tk.surface);
+    const QColor hairline = apptheme::blendOver(tk.border, tk.surface);
+
+    // Header summary card aligned with htmlreport2.cpp Apple card surface.
     QFont titleFont(uiFontFamily);
     titleFont.setPointSize(14);
     titleFont.setBold(true);
+    QFont bodyFont(uiFontFamily);
+    bodyFont.setPointSize(9);
+    QFont captionFont(uiFontFamily);
+    captionFont.setPointSize(9);
+    captionFont.setBold(true);
+
+    painter.setFont(titleFont);
+    const qreal titleH = painter.fontMetrics().height() * 1.3;
+    painter.setFont(bodyFont);
+    const qreal summaryH = job.imageSummary.trimmed().isEmpty()
+        ? 0.0
+        : painter.fontMetrics().height() * 2.3;
+    const qreal headerPadX = safeDpi * 0.14;
+    const qreal headerPadY = safeDpi * 0.10;
+    const qreal headerH = headerPadY * 2.0 + titleH + (summaryH > 0.0 ? (summaryH + safeDpi * 0.03) : 0.0);
+    const QRectF headerCard(content.left(), content.top(), content.width(), headerH);
+
+    painter.setPen(QPen(cardBorder, strokeW));
+    painter.setBrush(tk.surface);
+    painter.drawRoundedRect(headerCard, cardRadius, cardRadius);
+
+    // Subtle accent bar on left edge of header card
+    const qreal barW = qMax(3.0, safeDpi * 0.03);
+    const QRectF accentBar(headerCard.left() + headerPadX * 0.45,
+                           headerCard.top() + headerPadY * 0.85,
+                           barW,
+                           headerCard.height() - headerPadY * 1.7);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(tk.accent);
+    painter.drawRoundedRect(accentBar, barW * 0.5, barW * 0.5);
+
+    const qreal textLeft = headerCard.left() + headerPadX + barW * 1.6;
+    const qreal textW = qMax(40.0, headerCard.right() - headerPadX - textLeft);
     painter.setFont(titleFont);
     painter.setPen(tk.textPrimary);
-    const qreal titleH = painter.fontMetrics().height() * 1.4;
-    painter.drawText(QRectF(content.left(), content.top(), content.width(), titleH),
+    painter.drawText(QRectF(textLeft, headerCard.top() + headerPadY, textW, titleH),
                      Qt::AlignLeft | Qt::AlignVCenter,
                      job.title.isEmpty() ? i18n::tr("Compare 图像比较报告") : job.title);
 
-    QFont bodyFont(uiFontFamily);
-    bodyFont.setPointSize(9);
-    painter.setFont(bodyFont);
-    painter.setPen(tk.textSecondary);
-    const qreal summaryH = painter.fontMetrics().height() * 2.4;
-    painter.drawText(QRectF(content.left(), content.top() + titleH, content.width(), summaryH),
-                     Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                     job.imageSummary);
+    if (summaryH > 0.0) {
+        painter.setFont(bodyFont);
+        painter.setPen(tk.textSecondary);
+        painter.drawText(QRectF(textLeft, headerCard.top() + headerPadY + titleH + safeDpi * 0.02,
+                                textW, summaryH),
+                         Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                         job.imageSummary);
+    }
 
-    const qreal gridTop = content.top() + titleH + summaryH + safeDpi * 0.12;
-    const qreal gridH = qMax(100.0, content.bottom() - gridTop);
-    const qreal gap = safeDpi * 0.15;
+    const qreal footerH = painter.fontMetrics().height() * 1.4;
+    const qreal gridTop = headerCard.bottom() + safeDpi * 0.14;
+    const qreal gridH = qMax(100.0, content.bottom() - footerH - safeDpi * 0.08 - gridTop);
+    const qreal gap = safeDpi * 0.14;
     const qreal cellW = (content.width() - gap * 2.0) / 3.0;
-    const qreal captionH = painter.fontMetrics().height() * 1.4;
+    painter.setFont(captionFont);
+    const qreal captionBarH = painter.fontMetrics().height() * 1.75;
 
     const struct Panel {
         QString label;
         QImage image;
+        QColor badgeTone;
     } panels[3] = {
-        {i18n::tr("左侧图像 A"), job.leftImage},
-        {i18n::tr("右侧图像 B"), job.rightImage},
-        {i18n::tr("差异图"), job.diffImage}
+        {i18n::tr("左侧图像 A"), job.leftImage, tk.accent},
+        {i18n::tr("右侧图像 B"), job.rightImage, tk.success},
+        {i18n::tr("差异图"), job.diffImage, tk.danger}
     };
 
     for (int i = 0; i < 3; ++i) {
         const qreal x = content.left() + i * (cellW + gap);
         const QRectF box(x, gridTop, cellW, gridH);
-        painter.setPen(QPen(tk.borderOpaque, 1.0));
-        painter.setBrush(tk.canvas);
-        painter.drawRect(box);
 
+        // Soft rounded card shell
+        QPainterPath cardPath;
+        cardPath.addRoundedRect(box, cardRadius, cardRadius);
+        painter.save();
+        painter.setClipPath(cardPath);
+        painter.fillRect(box, tk.surface);
+
+        // Card header strip
+        const QRectF headerStrip(box.left(), box.top(), box.width(), captionBarH);
+        painter.fillRect(headerStrip, tk.canvas);
+        painter.setPen(QPen(hairline, strokeW));
+        painter.drawLine(QPointF(box.left(), headerStrip.bottom()),
+                         QPointF(box.right(), headerStrip.bottom()));
+
+        // Colored status dot + caption
+        const qreal dotR = qMax(3.0, safeDpi * 0.028);
+        const qreal pad = safeDpi * 0.09;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(panels[i].badgeTone);
+        painter.drawEllipse(QPointF(box.left() + pad + dotR, headerStrip.center().y()), dotR, dotR);
+
+        painter.setFont(captionFont);
         painter.setPen(tk.textPrimary);
-        painter.drawText(QRectF(box.left() + 6, box.top() + 4, box.width() - 12, captionH),
+        painter.drawText(QRectF(box.left() + pad + dotR * 2.0 + safeDpi * 0.05,
+                                headerStrip.top(),
+                                box.width() - pad * 2.0 - dotR * 2.0 - safeDpi * 0.05,
+                                headerStrip.height()),
                          Qt::AlignLeft | Qt::AlignVCenter, panels[i].label);
 
-        const QRectF imgArea(box.left() + 8, box.top() + captionH + 6,
-                             qMax(10.0, box.width() - 16),
-                             qMax(10.0, box.height() - captionH - 14));
+        // Rounded image well
+        const QRectF imgWell(box.left() + pad,
+                             headerStrip.bottom() + pad,
+                             qMax(10.0, box.width() - pad * 2.0),
+                             qMax(10.0, box.bottom() - headerStrip.bottom() - pad * 2.0));
+        QPainterPath wellPath;
+        wellPath.addRoundedRect(imgWell, innerRadius, innerRadius);
+        painter.fillPath(wellPath, tk.canvas);
+
         if (panels[i].image.isNull()) {
+            painter.setFont(bodyFont);
             painter.setPen(tk.textSecondary);
-            painter.drawText(imgArea, Qt::AlignCenter, i18n::tr("无图像"));
+            painter.drawText(imgWell, Qt::AlignCenter, i18n::tr("无图像"));
         } else {
+            const qreal inset = safeDpi * 0.04;
+            const QRectF imgArea = imgWell.adjusted(inset, inset, -inset, -inset);
             const QSizeF scaled = QSizeF(panels[i].image.size())
                 .scaled(imgArea.size(), Qt::KeepAspectRatio);
             const QRectF target(
                 imgArea.left() + (imgArea.width() - scaled.width()) / 2.0,
                 imgArea.top() + (imgArea.height() - scaled.height()) / 2.0,
                 scaled.width(), scaled.height());
+            painter.save();
+            painter.setClipPath(wellPath);
             painter.drawImage(target, panels[i].image);
+            painter.restore();
         }
+        painter.restore();
+
+        // Crisp rounded card stroke over clipped content
+        painter.setPen(QPen(cardBorder, strokeW));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(cardPath);
     }
+
+    // Subtle report footer aligned with HTML report
+    painter.setFont(bodyFont);
+    painter.setPen(tk.textSecondary);
+    painter.drawText(QRectF(content.left(), content.bottom() - footerH, content.width(), footerH),
+                     Qt::AlignRight | Qt::AlignVCenter,
+                     QStringLiteral("Compare · %1")
+                         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"))));
 }
 
 void paintImageJob(const printbus::PrintJob& job, QPrinter* printer)
@@ -127,6 +222,32 @@ void paintImageJob(const printbus::PrintJob& job, QPrinter* printer)
 } // namespace
 
 namespace printbus {
+
+std::unique_ptr<QPrinter> createPreviewPrinter(bool highResolution)
+{
+    const QPrinter::PrinterMode mode = highResolution
+        ? QPrinter::HighResolution
+        : QPrinter::ScreenResolution;
+    // Prefer pure-software local Windows virtual printers so preview NEVER blocks
+    // on an offline default physical/network printer ("Waiting for printer connection...").
+    static const QStringList kVirtualPrinters = {
+        QStringLiteral("Microsoft Print to PDF"),
+        QStringLiteral("Microsoft XPS Document Writer"),
+        QStringLiteral("OneNote (Desktop)"),
+        QStringLiteral("OneNote for Windows 10")
+    };
+    for (const QString& name : kVirtualPrinters) {
+        const QPrinterInfo info = QPrinterInfo::printerInfo(name);
+        if (!info.isNull()) {
+            auto printer = std::make_unique<QPrinter>(info, mode);
+            printer->setOutputFormat(QPrinter::PdfFormat);
+            return printer;
+        }
+    }
+    auto printer = std::make_unique<QPrinter>(mode);
+    printer->setOutputFormat(QPrinter::PdfFormat);
+    return printer;
+}
 
 void configurePrinter(QPrinter* printer, bool landscape)
 {
@@ -239,12 +360,17 @@ void preview(QWidget* parent, const PrintJob& job)
         QMessageBox::information(parent, i18n::tr("打印预览"), i18n::tr("当前没有可打印的比较结果，请先完成比较。"));
         return;
     }
-    QPrinter printer(QPrinter::HighResolution);
-    configurePrinter(&printer, job.landscape);
-    QPrintPreviewDialog dialog(&printer, parent);
-    dialog.setWindowTitle(i18n::tr("打印预览 - ") + (job.title.isEmpty() ? i18n::tr("Compare") : job.title));
-    dialog.resize(1024, 720);
-    QObject::connect(&dialog, &QPrintPreviewDialog::paintRequested,
+    auto printer = createPreviewPrinter(true);
+    configurePrinter(printer.get(), job.landscape);
+    ApplePrintPreviewDialog dialog(printer.get(), parent);
+    const QString cleanTitle = job.title.trimmed();
+    dialog.setWindowTitle(cleanTitle.isEmpty()
+                              ? i18n::tr("打印预览")
+                              : (i18n::tr("打印预览 — ") + cleanTitle));
+    dialog.setExportPdfHandler([&dialog, job]() {
+        promptExportPdf(&dialog, job);
+    });
+    QObject::connect(&dialog, &ApplePrintPreviewDialog::paintRequested,
                      [job](QPrinter* target) { paintJob(job, target); });
     dialog.exec();
 }
@@ -294,29 +420,33 @@ QString buildTableHtml(const QString& title,
         return out;
     };
     const apptheme::Tokens tk = apptheme::tokens(false);
-    const QColor borderRgb = apptheme::blendOver(tk.borderStrong, tk.surface);
+    const QColor borderRgb = apptheme::blendOver(tk.border, tk.surface);
+    const QColor strongBorderRgb = apptheme::blendOver(tk.borderStrong, tk.surface);
     const QString cssFont = i18n::isEnglish()
         ? QStringLiteral("'Segoe UI Variable Text','Segoe UI',sans-serif")
         : QStringLiteral("'Microsoft YaHei UI','Segoe UI',sans-serif");
     QString html;
     html += QStringLiteral("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>"
-                           "body{font-family:%6;font-size:10pt;color:%1;margin:16px;}"
-                           "h1{font-size:14pt;margin:0 0 8px 0;color:%1;}"
-                           "table{border-collapse:collapse;width:100%;margin-top:10px;}"
-                           "th,td{border:1px solid %2;padding:4px 7px;text-align:left;vertical-align:top;}"
-                           "th{background:%3;font-weight:600;}"
+                           "body{font-family:%6;font-size:10pt;color:%1;margin:16px;background:%7;}"
+                           "h1{font-size:14pt;margin:0 0 10px 0;color:%1;font-weight:600;}"
+                           ".meta{font-size:9pt;color:%5;background:%4;border:1px solid %8;border-radius:8px;padding:8px 12px;margin-bottom:12px;}"
+                           "table{border-collapse:collapse;width:100%;margin-top:8px;border:1px solid %8;}"
+                           "th,td{border-bottom:1px solid %2;padding:6px 8px;text-align:left;vertical-align:top;}"
+                           "th{background:%3;color:%5;font-weight:600;border-bottom:1px solid %8;}"
                            "tr:nth-child(even) td{background:%4;}"
-                           ".meta{font-size:9pt;color:%5;margin-bottom:8px;}"
                            "</style></head><body><h1>")
                 .arg(apptheme::toCssRgba(tk.textPrimary),
                      apptheme::toCssRgba(borderRgb),
-                     apptheme::toCssRgba(tk.sunken),
                      apptheme::toCssRgba(tk.canvas),
+                     apptheme::toCssRgba(tk.altRow),
                      apptheme::toCssRgba(tk.textSecondary),
-                     cssFont)
+                     cssFont,
+                     apptheme::toCssRgba(tk.surface),
+                     apptheme::toCssRgba(strongBorderRgb))
         + esc(title) + QStringLiteral("</h1><div class=\"meta\">");
     for (const auto& kv : summary) {
-        html += QStringLiteral("<div><b>") + esc(kv.first) + QStringLiteral("：</b>")
+        html += QStringLiteral("<div><b>") + esc(kv.first)
+            + (i18n::isEnglish() ? QStringLiteral(": </b>") : QStringLiteral("：</b>"))
             + esc(kv.second) + QStringLiteral("</div>");
     }
     html += QStringLiteral("</div><table><thead><tr>");

@@ -3,6 +3,7 @@
 #include "apptheme.h"
 #include "dropoverlay.h"
 #include "externalchangebanner.h"
+#include "filewatchservice.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "iworkflowpage.h"
@@ -19,6 +20,7 @@
 #include "windowdroprouter.h"
 #include "windowmenuactionbinder.h"
 #include "workflowfactory.h"
+#include "workflowux.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -26,6 +28,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
@@ -49,8 +52,12 @@
 #include <QUuid>
 
 #ifdef Q_OS_WIN
+#include <cwchar>
 #include <qt_windows.h>
 #include <windowsx.h>
+#ifndef WM_DWMCOLORIZATIONCOLORCHANGED
+#define WM_DWMCOLORIZATIONCOLORCHANGED 0x0320
+#endif
 #endif
 
 namespace {
@@ -68,6 +75,8 @@ QVariantList CompareWindow::savedSessionEntries(bool allowDiskRead) const
     return store_->savedSessionEntries(allowDiskRead);
 }
 QVariantList CompareWindow::savedEntries() const { return store_->savedEntries(); }
+QStringList CompareWindow::allSessionFolders() const { return store_ ? store_->allSessionFolders() : QStringList{}; }
+bool CompareWindow::createHomeSessionFolder(const QString& f, QString* e) { return store_ && store_->createSessionFolder(f, e); }
 bool CompareWindow::isDarkTheme() const { return apptheme::isDark(); }
 QString CompareWindow::themeMode() const { return apptheme::modeKey(apptheme::currentMode()); }
 void CompareWindow::setThemeMode(const QString& mode)
@@ -287,6 +296,11 @@ void CompareWindow::closeEvent(QCloseEvent* event)
         recovery_->markCleanExit();
     }
     store_->saveAutoSession(workflowStack_);
+    for (QDialog* childDlg : findChildren<QDialog*>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (childDlg && childDlg->isVisible()) {
+            childDlg->close();
+        }
+    }
     QMainWindow::closeEvent(event);
 }
 
@@ -332,6 +346,30 @@ bool CompareWindow::nativeEvent(const QByteArray& eventType, void* message, qint
     if (eventType == QByteArrayLiteral("windows_generic_MSG")
         && QGuiApplication::platformName() == QLatin1String("windows") && message && result) {
         MSG* msg = static_cast<MSG*>(message);
+        if (msg->message == WM_ERASEBKGND) {
+            if (HDC hdc = reinterpret_cast<HDC>(msg->wParam)) {
+                RECT rc = {};
+                if (GetClientRect(msg->hwnd, &rc)) {
+                    const QColor bg = apptheme::tokens(apptheme::isDark()).canvas;
+                    HBRUSH brush = CreateSolidBrush(RGB(bg.red(), bg.green(), bg.blue()));
+                    if (brush) {
+                        FillRect(hdc, &rc, brush);
+                        DeleteObject(brush);
+                    }
+                }
+            }
+            *result = 1;
+            return true;
+        }
+        if (msg->message == WM_DWMCOLORIZATIONCOLORCHANGED
+            || (msg->message == WM_SETTINGCHANGE && msg->lParam != 0
+                && wcscmp(reinterpret_cast<const wchar_t*>(msg->lParam), L"ImmersiveColorSet") == 0)) {
+            if (!apptheme::isSyncingColorScheme()) {
+                apptheme::invalidateSystemDarkCache();
+                PreferencesBus::instance().notifyThemeChanged();
+            }
+            return false;
+        }
         if (msg->message == WM_NCCALCSIZE) {
             if (msg->wParam == TRUE && IsZoomed(msg->hwnd)) {
                 MONITORINFO mi = {};
@@ -526,6 +564,12 @@ void CompareWindow::scheduleExternalFileSnapshot(const QString& sessionId)
     if (externalSnapshotTimer_) externalSnapshotTimer_->start();
 }
 
+void CompareWindow::suppressLiveWatchBriefly(const QString& sessionId, qint64 durationMs)
+{
+    if (sessionId.isEmpty() || durationMs <= 0) return;
+    liveWatchSuppressUntilMs_.insert(sessionId, QDateTime::currentMSecsSinceEpoch() + durationMs);
+}
+
 void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
 {
     if (!externalChangeBanner_ || sessionId.isEmpty()) return;
@@ -534,7 +578,71 @@ void CompareWindow::refreshExternalFileSnapshot(const QString& sessionId)
     const auto& s = store_->at(idx);
     if (!s.page || TabSessionStore::taskRunning(s)) return;
     const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
-    externalChangeBanner_->recordSnapshot(sessionId, workflowfactory::monitoredSessionPaths(s.workflowId, st));
+    const QStringList monitored = workflowfactory::monitoredSessionPaths(s.workflowId, st);
+    externalChangeBanner_->recordSnapshot(sessionId, monitored);
+    pendingLiveChanges_.remove(sessionId);
+    if (fileWatchService_) {
+        if (workflowfactory::supportsLiveWatch(s.workflowId)) {
+            fileWatchService_->watchSession(sessionId, monitored);
+        } else {
+            fileWatchService_->unwatchSession(sessionId);
+        }
+    }
+}
+
+void CompareWindow::onLiveSessionPathsChanged(const QString& sessionId, const QStringList& changedPaths)
+{
+    if (sessionId.isEmpty() || changedPaths.isEmpty() || !externalChangeBanner_) return;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    if (liveWatchSuppressUntilMs_.value(sessionId, 0) > nowMs) {
+        return;
+    }
+    const int idx = store_->sessionIndex(sessionId);
+    if (idx < 0 || idx >= store_->count()) return;
+    const auto& s = store_->at(idx);
+    if (!s.page || TabSessionStore::taskRunning(s)) return;
+
+    const bool isDirWorkflow = (s.workflowId == QLatin1String("folder")
+                                || s.workflowId == QLatin1String("folder_merge"));
+    if (!isDirWorkflow && !externalChangeBanner_->hasActualFileChanges(sessionId)) {
+        return;
+    }
+
+    const bool hasUnsaved = TabSessionStore::pageHasUnsavedEdits(s);
+    const bool isVisibleSession = isOnWorkflowPage()
+        && (idx == store_->activeSessionIndex()
+            || (splitView_ && splitView_->isSplitActive()
+                && splitView_->secondarySessionId() == sessionId));
+
+    if (!hasUnsaved && settingsstore::readAutoReloadExternalChanges()) {
+        pendingLiveChanges_.remove(sessionId);
+        suppressLiveWatchBriefly(sessionId, 800);
+        refreshExternalFileSnapshot(sessionId);
+        if (startWorkflowCompare(s.page) && isVisibleSession) {
+            showStatus(isDirWorkflow
+                           ? i18n::tr("检测到文件夹外部变化，已自动刷新。")
+                           : i18n::tr("检测到文件外部变化，已自动重新加载。"),
+                       4000);
+        }
+        return;
+    }
+
+    if (!isVisibleSession) {
+        pendingLiveChanges_.insert(sessionId, changedPaths);
+        return;
+    }
+
+    pendingLiveChanges_.remove(sessionId);
+    if (!isDirWorkflow) {
+        const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
+        if (externalChangeBanner_->checkSession(
+                sessionId,
+                workflowfactory::monitoredSessionPaths(s.workflowId, st),
+                hasUnsaved)) {
+            return;
+        }
+    }
+    externalChangeBanner_->notifyLiveChanges(sessionId, changedPaths, hasUnsaved);
 }
 
 bool CompareWindow::checkActiveExternalChanges()
@@ -544,11 +652,18 @@ bool CompareWindow::checkActiveExternalChanges()
         if (idx < 0 || idx >= store_->count()) return false;
         const auto& s = store_->at(idx);
         if (!s.page || TabSessionStore::taskRunning(s)) return false;
+        const bool hasUnsaved = TabSessionStore::pageHasUnsavedEdits(s);
+        if (pendingLiveChanges_.contains(s.sessionId)) {
+            const QStringList pending = pendingLiveChanges_.take(s.sessionId);
+            if (externalChangeBanner_->notifyLiveChanges(s.sessionId, pending, hasUnsaved)) {
+                return true;
+            }
+        }
         const QJsonObject st = TabSessionStore::workflowState(s.workflowId, s.page);
         return externalChangeBanner_->checkSession(
             s.sessionId,
             workflowfactory::monitoredSessionPaths(s.workflowId, st),
-            TabSessionStore::pageHasUnsavedEdits(s));
+            hasUnsaved);
     };
     if (checkIdx(store_->activeSessionIndex())) return true;
     if (splitView_ && splitView_->isSplitActive()) {

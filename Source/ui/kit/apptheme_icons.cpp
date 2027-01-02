@@ -97,18 +97,18 @@ QString svgBodyForName(const QString& name)
             "<rect x='13.75' y='13' width='5.75' height='6.75' rx='1.8'/>"
             "<path d='M15 4.75h1.6v6M14.6 10.75h4M5.75 13.5h1.6v6M5.35 19.5h4'/>");
     }
-    if (name == QLatin1String("foldercompare") || name == QLatin1String("folder_compare")) {
+    if (name == QLatin1String("foldercompare")) {
         // Dual overlapping folders / diff split inside clean rounded folder
         return QStringLiteral(
             "<path d='M3.5 7.25a2 2 0 0 1 2-2h3.45a1.5 1.5 0 0 1 1.12.5l1.02 1.15a1.5 1.5 0 0 0 1.12.5H18.5a2 2 0 0 1 2 2v7.35A2.25 2.25 0 0 1 18.25 19H5.75A2.25 2.25 0 0 1 3.5 16.75z'/>"
             "<path d='M12 10v6.5M8.25 13.25h7.5'/>");
     }
-    if (name == QLatin1String("text") || name == QLatin1String("textcompare")) {
+    if (name == QLatin1String("text")) {
         return QStringLiteral(
             "<rect x='3.5' y='4.25' width='17' height='15.5' rx='2.5'/>"
             "<path d='M12 4.25v15.5M6.75 9.25h2.75M6.75 13h2.75M14.5 9.25h2.75M14.5 13h2.75'/>");
     }
-    if (name == QLatin1String("merge") || name == QLatin1String("textmerge")) {
+    if (name == QLatin1String("merge")) {
         return QStringLiteral(
             "<circle cx='6.5' cy='6.25' r='2.35'/>"
             "<circle cx='17.5' cy='6.25' r='2.35'/>"
@@ -120,37 +120,37 @@ QString svgBodyForName(const QString& name)
             "<path d='M3.5 7.25a2 2 0 0 1 2-2h3.45a1.5 1.5 0 0 1 1.12.5l1.02 1.15a1.5 1.5 0 0 0 1.12.5H18.5a2 2 0 0 1 2 2v7.35A2.25 2.25 0 0 1 18.25 19H5.75A2.25 2.25 0 0 1 3.5 16.75z'/>"
             "<path d='M9.4 11.4L12 14l2.6-2.6M12 10.2v6.1'/>");
     }
-    if (name == QLatin1String("image") || name == QLatin1String("imagecompare")) {
+    if (name == QLatin1String("image")) {
         return QStringLiteral(
             "<rect x='3.5' y='4.5' width='17' height='15' rx='2.75'/>"
             "<circle cx='8.6' cy='9.2' r='1.6'/>"
             "<path d='M4.2 17.1l4.4-4.2a1.4 1.4 0 0 1 1.95.02l2.1 2.08 2.85-2.9a1.4 1.4 0 0 1 2-.02l2.3 2.35'/>");
     }
-    if (name == QLatin1String("archive") || name == QLatin1String("archivecompare")) {
+    if (name == QLatin1String("archive")) {
         return QStringLiteral(
             "<rect x='3.5' y='4.25' width='17' height='4.75' rx='1.6'/>"
             "<path d='M5.25 9v8.5a2 2 0 0 0 2 2h9.5a2 2 0 0 0 2-2V9'/>"
             "<path d='M10 13.25h4'/>");
     }
-    if (name == QLatin1String("table") || name == QLatin1String("tablecompare")) {
+    if (name == QLatin1String("table")) {
         return QStringLiteral(
             "<rect x='3.5' y='4.25' width='17' height='15.5' rx='2.5'/>"
             "<path d='M3.5 9.5h17M3.5 14.5h17M9.25 9.5v10.25M14.75 9.5v10.25'/>");
     }
-    if (name == QLatin1String("executable") || name == QLatin1String("executablecompare")) {
+    if (name == QLatin1String("executable")) {
         return QStringLiteral(
             "<rect x='6.75' y='6.75' width='10.5' height='10.5' rx='2.2'/>"
             "<rect x='10' y='10' width='4' height='4' rx='0.8'/>"
             "<path d='M9.5 3.75v3M14.5 3.75v3M9.5 17.25v3M14.5 17.25v3"
             "M3.75 9.5h3M3.75 14.5h3M17.25 9.5h3M17.25 14.5h3'/>");
     }
-    if (name == QLatin1String("media") || name == QLatin1String("mediacompare")) {
+    if (name == QLatin1String("media")) {
         return QStringLiteral(
             "<path d='M9.5 16.75V6.6a1.5 1.5 0 0 1 1.21-1.47l6.5-1.26A1.25 1.25 0 0 1 18.7 5.1v9.7'/>"
             "<circle cx='7.1' cy='16.9' r='2.4'/>"
             "<circle cx='16.3' cy='15' r='2.4'/>");
     }
-    if (name == QLatin1String("registry") || name == QLatin1String("registrycompare")) {
+    if (name == QLatin1String("registry")) {
         return QStringLiteral(
             "<path d='M4.5 6.75h15M4.5 12h15M4.5 17.25h15'/>"
             "<circle cx='9' cy='6.75' r='2.1' fill='none'/>"
@@ -177,6 +177,20 @@ QString svgBodyForName(const QString& name)
         return QStringLiteral(
             "<path d='M6.2 8.2A7 7 0 1 1 5.6 15'/>"
             "<path d='M4.2 5.2v4.1h4.1'/>");
+    }
+    if (name == QLatin1String("lock")) {
+        return QStringLiteral(
+            "<rect x='5' y='11' width='14' height='9.5' rx='2.2'/>"
+            "<path d='M8 11V8a4 4 0 0 1 8 0v3'/>");
+    }
+    if (name == QLatin1String("unlock")) {
+        return QStringLiteral(
+            "<rect x='5' y='11' width='14' height='9.5' rx='2.2'/>"
+            "<path d='M8 11V8a4 4 0 0 1 7.6-1.7'/>");
+    }
+    if (name == QLatin1String("bookmark")) {
+        return QStringLiteral(
+            "<path d='M6.5 4.5h11a1.2 1.2 0 0 1 1.2 1.2v14.8L12 16.4l-6.7 4.1V5.7a1.2 1.2 0 0 1 1.2-1.2z'/>");
     }
     if (name == QLatin1String("rotateright")) {
         return QStringLiteral(
@@ -313,6 +327,10 @@ QString svgBodyForName(const QString& name)
             "<circle cx='10.75' cy='10.75' r='5.85'/>"
             "<path d='M15.1 15.1L19.5 19.5'/>");
     }
+    if (name == QLatin1String("star")) {
+        return QStringLiteral(
+            "<path d='M12 3.6l2.45 4.96 5.47.8-3.96 3.86.93 5.45L12 16.1l-4.89 2.57.93-5.45-3.96-3.86 5.47-.8L12 3.6z'/>");
+    }
     return QStringLiteral("<circle cx='12' cy='12' r='6.5'/>");
 }
 
@@ -355,15 +373,15 @@ QByteArray buildSvgBytes(const QString& name, const QColor& color, bool active)
 
 QColor resolveIconColor(QIcon::Mode mode, QIcon::State state, const QColor& tint)
 {
-    if (mode == QIcon::Selected) {
-        return QColor(Qt::white);
-    }
     if (tint.isValid()) {
         QColor result = tint;
         if (mode == QIcon::Disabled) {
             result.setAlphaF(0.40f);
         }
         return result;
+    }
+    if (mode == QIcon::Selected) {
+        return QColor(Qt::white);
     }
     const bool dark = isDark();
     const Tokens tk = tokens(dark);
@@ -517,6 +535,10 @@ QString iconName(IconId id)
     case IconId::FlipHorizontal: return QStringLiteral("fliph");
     case IconId::FlipVertical: return QStringLiteral("flipv");
     case IconId::Keyboard: return QStringLiteral("keyboard");
+    case IconId::Star: return QStringLiteral("star");
+    case IconId::Lock: return QStringLiteral("lock");
+    case IconId::Unlock: return QStringLiteral("unlock");
+    case IconId::Bookmark: return QStringLiteral("bookmark");
     }
     return QStringLiteral("file");
 }

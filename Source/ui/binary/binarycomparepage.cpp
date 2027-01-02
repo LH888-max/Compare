@@ -1,11 +1,13 @@
 #include "binarycomparepage.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "binarypatchcontroller.h"
 #include "diffoverviewwidget.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "settingsstore.h"
+#include "toastwidget.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QAction>
@@ -69,6 +71,19 @@ BinaryComparePage::BinaryComparePage(QWidget* parent, const workflowux::AppMenus
     applyAutoLineBytes();
     binarywidgets::updateParameterSummary(ui_, autoLineBytes_, effectiveLineBytes());
     applyPreferences();
+    workflowux::installStandardShortcuts(
+        this, ui_.startButton, ui_.cancelButton, nullptr, nullptr,
+        [this]() {
+            if (ui_.searchBar && ui_.searchBar->isVisible()) {
+                ui_.searchBar->hide();
+                if (HexViewWidget* active = activeHexView()) {
+                    active->setFocus(Qt::ShortcutFocusReason);
+                }
+                return true;
+            }
+            return false;
+        });
+    workflowux::installLinkedFontZoom(this, {ui_.leftHexEdit, ui_.rightHexEdit});
     workflowux::setTabSequence({ui_.leftFileEdit, ui_.leftFileButton, ui_.rightFileEdit,
                                 ui_.rightFileButton, ui_.parameterToggle,
                                 ui_.leftHexEdit, ui_.rightHexEdit});
@@ -90,6 +105,18 @@ void BinaryComparePage::wireControls()
 {
     connect(ui_.leftFileButton, &QPushButton::clicked, this, &BinaryComparePage::browseLeftFile);
     connect(ui_.rightFileButton, &QPushButton::clicked, this, &BinaryComparePage::browseRightFile);
+    if (ui_.leftReadOnlyButton) {
+        connect(ui_.leftReadOnlyButton, &QToolButton::toggled, this, [this](bool locked) {
+            setRunning(busy());
+            ui_.statusLabel->setText(locked ? i18n::tr("左侧文件已设为只读锁定。") : i18n::tr("已解除左侧文件只读锁定。"));
+        });
+    }
+    if (ui_.rightReadOnlyButton) {
+        connect(ui_.rightReadOnlyButton, &QToolButton::toggled, this, [this](bool locked) {
+            setRunning(busy());
+            ui_.statusLabel->setText(locked ? i18n::tr("右侧文件已设为只读锁定。") : i18n::tr("已解除右侧文件只读锁定。"));
+        });
+    }
     const auto discardLoadedBookmarks = [this](const QString&) {
         if (runner_->restoreBookmarks()) {
             runner_->clearBookmarks();
@@ -176,8 +203,8 @@ void BinaryComparePage::wireHexViews()
     };
     const auto syncEditActions = [this]() {
         const bool isRunning = busy();
-        ui_.saveLeftEditsAction->setEnabled(!isRunning && ui_.leftHexEdit->hasEdits());
-        ui_.saveRightEditsAction->setEnabled(!isRunning && ui_.rightHexEdit->hasEdits());
+        ui_.saveLeftEditsAction->setEnabled(!isRunning && !isSideReadOnly(false) && ui_.leftHexEdit->hasEdits());
+        ui_.saveRightEditsAction->setEnabled(!isRunning && !isSideReadOnly(true) && ui_.rightHexEdit->hasEdits());
         ui_.undoEditAction->setEnabled(!isRunning && (ui_.leftHexEdit->canUndoEdit() || ui_.rightHexEdit->canUndoEdit()));
         ui_.redoEditAction->setEnabled(!isRunning && (ui_.leftHexEdit->canRedoEdit() || ui_.rightHexEdit->canRedoEdit()));
         emit dirtyChanged(hasUnsavedEdits());
@@ -190,6 +217,7 @@ void BinaryComparePage::wireHexViews()
         [this]() { copyRightToLeft(); },
         syncEditActions,
         [this]() { ui_.toggleBookmarkAction->setEnabled(!busy()); });
+    if (ui_.leftHexEdit) ui_.leftHexEdit->installEventFilter(this);
     if (ui_.leftHexEdit->viewport()) ui_.leftHexEdit->viewport()->installEventFilter(this);
 }
 
@@ -209,9 +237,20 @@ void BinaryComparePage::wireRunner()
                          quint64 scanned, const QString& error, bool repeat, bool backwards) {
         if (!canceled && ok) ui_.progressBar->setValue(ui_.progressBar->maximum());
         if (!canceled && ok && found) {
+            bothSideSearchFallbackActive_ = false;
             const quint64 logicalOffset = offset - runner_->searchBaseOffset();
             showOffset(logicalOffset, runner_->searchTargetLeft(), !runner_->searchTargetLeft(),
                        offset, static_cast<quint64>(runner_->searchPattern().size()));
+        } else if (!canceled && ok && !found
+                   && ui_.searchBar->targetMode() == HexSearchBar::TargetMode::Both
+                   && !bothSideSearchFallbackActive_) {
+            const bool otherSideLeft = !runner_->searchTargetLeft();
+            bothSideSearchFallbackActive_ = true;
+            setRunning(false);
+            beginSearch(false, backwards, otherSideLeft);
+            return;
+        } else {
+            bothSideSearchFallbackActive_ = false;
         }
         QString statusMsg;
         BinaryPatchAndExportController::formatSearchOutcome(
@@ -252,8 +291,10 @@ void BinaryComparePage::wireRunner()
             QMessageBox::warning(this, i18n::tr("导出二进制补丁失败"), error);
             setStatusMessage(error);
         } else {
-            setStatusMessage(i18n::tr("已导出二进制补丁（%1 个字节段，共 %2 字节）：%3")
-                                 .arg(chunks).arg(changedBytes).arg(QDir::toNativeSeparators(outPath)));
+            const QString msg = i18n::tr("已导出二进制补丁（%1 个字节段，共 %2 字节）：%3")
+                                    .arg(chunks).arg(changedBytes).arg(QDir::toNativeSeparators(outPath));
+            setStatusMessage(msg);
+            ToastWidget::showToast(this, msg);
         }
     });
     connect(runner_, &BinaryCompareRunner::busyChanged, this, &BinaryComparePage::busyChanged);
@@ -314,6 +355,15 @@ bool BinaryComparePage::eventFilter(QObject* watched, QEvent* event)
 {
     if (event && event->type() == QEvent::Resize && ui_.leftHexEdit && watched == ui_.leftHexEdit->viewport()) {
         applyAutoLineBytes();
+    } else if (event && event->type() == QEvent::FontChange && watched == ui_.leftHexEdit && !restoringState_) {
+        const int pt = ui_.leftHexEdit->font().pointSize();
+        const int basePt = apptheme::monoFontSize();
+        const int targetOverride = (pt == basePt) ? 0 : qBound(8, pt, 24);
+        if (pt > 0 && targetOverride != hexFontSizeOverride_) {
+            hexFontSizeOverride_ = targetOverride;
+            settingsstore::writeBinaryHexFontSize(hexFontSizeOverride_);
+            applyAutoLineBytes();
+        }
     }
     return QWidget::eventFilter(watched, event);
 }
@@ -511,6 +561,13 @@ void BinaryComparePage::swapSides()
     const QString path = ui_.leftFileEdit->text();
     ui_.leftFileEdit->setText(ui_.rightFileEdit->text());
     ui_.rightFileEdit->setText(path);
+    if (ui_.leftReadOnlyButton && ui_.rightReadOnlyButton) {
+        const bool lro = ui_.leftReadOnlyButton->isChecked();
+        const bool rro = ui_.rightReadOnlyButton->isChecked();
+        QSignalBlocker bl(ui_.leftReadOnlyButton), br(ui_.rightReadOnlyButton);
+        ui_.leftReadOnlyButton->setChecked(rro);
+        ui_.rightReadOnlyButton->setChecked(lro);
+    }
     const QString start = ui_.leftStartEdit->text();
     ui_.leftStartEdit->setText(ui_.rightStartEdit->text());
     ui_.rightStartEdit->setText(start);

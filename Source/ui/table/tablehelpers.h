@@ -3,7 +3,7 @@
 
 #include "tablecomparer.h"
 #include "tablesheetcoordinator.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QIcon>
 #include <QString>
@@ -58,6 +58,7 @@ struct TableControls {
     QLineEdit* columnMappingEdit = nullptr;
     QLineEdit* columnRulesEdit = nullptr;
     QDoubleSpinBox* numericToleranceSpin = nullptr;
+    QDoubleSpinBox* numericRelativeToleranceSpin = nullptr;
     QSpinBox* dateTimeToleranceSpin = nullptr;
     QCheckBox* sortCheck = nullptr;
     QCheckBox* alignUnsortedCheck = nullptr;

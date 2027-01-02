@@ -146,7 +146,7 @@ function Assert-PngFile([string]$PngPath, [string]$Label) {
 # 1. Compare.exe direct DLL dependencies
 $dependencies = Get-PeDirectDependencies -BinaryPath $executable
 $systemDependencies = @(
-    'KERNEL32.dll', 'USER32.dll', 'SHELL32.dll', 'SHLWAPI.dll', 'VERSION.dll',
+    'KERNEL32.dll', 'USER32.dll', 'GDI32.dll', 'SHELL32.dll', 'SHLWAPI.dll', 'VERSION.dll',
     'ADVAPI32.dll', 'CRYPT32.dll', 'bcrypt.dll', 'XmlLite.dll', 'ole32.dll', 'OLEAUT32.dll'
 )
 $appLocalDependencies = @($dependencies | Where-Object {

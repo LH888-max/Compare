@@ -291,7 +291,20 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
     result.heightA = sizeA.height();
     result.widthB = sizeB.width();
     result.heightB = sizeB.height();
+    result.originalWidthB = sizeB.width();
+    result.originalHeightB = sizeB.height();
     result.sameDimensions = hasPageA && hasPageB && sizeA == sizeB;
+
+    const bool willScaleRightToLeft = options.scaleToFitMismatch
+        && hasPageA && hasPageB && sizeA.isValid() && sizeB.isValid()
+        && sizeA != sizeB
+        && (quint64(sizeA.width()) * quint64(sizeA.height()) <= 64ull * 1024ull * 1024ull)
+        && (quint64(sizeB.width()) * quint64(sizeB.height()) <= 64ull * 1024ull * 1024ull);
+    if (willScaleRightToLeft) {
+        result.widthB = sizeA.width();
+        result.heightB = sizeA.height();
+        result.scaledRightToMatchLeft = true;
+    }
 
     const int effOffX = (hasPageA && hasPageB) ? options.offsetX : 0;
     const int effOffY = (hasPageA && hasPageB) ? options.offsetY : 0;
@@ -436,6 +449,10 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
         if (hasRightTransform) {
             fullB = applySideTransform(fullB, rightRot, options.rightFlipH, options.rightFlipV);
         }
+        if (willScaleRightToLeft && !fullB.isNull() && fullB.size() != sizeA) {
+            fullB = fullB.scaled(sizeA, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                         .convertToFormat(QImage::Format_ARGB32);
+        }
     }
 
     ImageProgress progress;
@@ -563,6 +580,8 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
 
         const int srcW_A = decodeOnceA ? fullA.width() : stripA.width();
         const int srcW_B = decodeOnceB ? fullB.width() : stripB.width();
+        const bool hasRoi = options.roiRect.isValid() && !options.roiRect.isEmpty();
+        const bool hasMasks = !options.ignoreMasks.isEmpty();
         for (int localY = 0; localY < curStripH; ++localY) {
             const int cy = stripTop + localY;
             const int ay = cy + originY;
@@ -607,18 +626,30 @@ imagecompare::ImageCompareResult compareSinglePage(const QString& pathA,
                 if (!hasA && !hasB) continue;
                 const QRgb pixelA = hasA ? rowA[ax] : 0;
                 const QRgb pixelB = hasB ? rowB[bx] : 0;
-                const bool isIgnored = options.ignoreColorEnabled
-                    && ((hasA && detail::matchesIgnoreColor(pixelA, options))
-                        || (hasB && detail::matchesIgnoreColor(pixelB, options)));
+                const bool outsideRoi = hasRoi && !options.roiRect.contains(ax, ay);
+                bool inMask = false;
+                if (!outsideRoi && hasMasks) {
+                    for (const QRect& m : options.ignoreMasks) {
+                        if (m.contains(ax, ay)) {
+                            inMask = true;
+                            break;
+                        }
+                    }
+                }
+                const bool isIgnored = outsideRoi || inMask
+                    || (options.ignoreColorEnabled
+                        && ((hasA && detail::matchesIgnoreColor(pixelA, options))
+                            || (hasB && detail::matchesIgnoreColor(pixelB, options))));
                 if (isIgnored) {
                     ++result.ignoredPixels;
+                    const QRgb ignoredColor = outsideRoi ? qRgba(34, 40, 48, 255) : qRgba(48, 128, 152, 255);
                     if (differenceRow) {
-                        differenceRow[cx] = qRgba(48, 128, 152, 255);
+                        differenceRow[cx] = ignoredColor;
                     } else if (dsRow) {
                         const int px = qBound(0, static_cast<int>((static_cast<qint64>(cx) * dsW) / width), dsW - 1);
                         if (downsampledDiffPriority[dsRowBase + px] < 2) {
                             downsampledDiffPriority[dsRowBase + px] = 2;
-                            dsRow[px] = qRgba(48, 128, 152, 255);
+                            dsRow[px] = ignoredColor;
                         }
                     }
                     continue;

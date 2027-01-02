@@ -1,0 +1,79 @@
+add_library(bfc_ui_kit STATIC
+    apptheme.cpp
+    apptheme.h
+    apptheme_dialogs.cpp
+    apptheme_dialogs.h
+    apptheme_icons.cpp
+    apptheme_internal.h
+    apptheme_palette.cpp
+    apptheme_tokens.h
+    applecolordialog.cpp
+    applecolordialog.h
+    appleprintpreviewdialog.cpp
+    appleprintpreviewdialog.h
+    appleproxystyle.cpp
+    appleproxystyle.h
+    apptheme_qss.cpp
+    apptheme_win.cpp
+    cachedoverviewlane.cpp
+    cachedoverviewlane.h
+    colorswatchwidget.cpp
+    colorswatchwidget.h
+    configbundle.cpp
+    qss_icons.qrc
+    configbundle.h
+    diffoverviewwidget.cpp
+    diffoverviewwidget.h
+    dropoverlay.cpp
+    dropoverlay.h
+    emptystateoverlay.cpp
+    emptystateoverlay.h
+    iworkflowpage.cpp
+    iworkflowpage.h
+    pairedresultview.cpp
+    pairedresultview.h
+    pairedresultview_overview.cpp
+    pairedresultview_overview.h
+    pathhistory.cpp
+    pathhistory.h
+    preferencesbus.cpp
+    preferencesbus.h
+    printbus.cpp
+    printbus.h
+    responsivecommandbar.cpp
+    responsivecommandbar.h
+    segmentedgroup.cpp
+    segmentedgroup.h
+    sessiondefaults.cpp
+    sessiondefaults.h
+    externalchangebanner.cpp
+    externalchangebanner.h
+    persistentalertstack.cpp
+    persistentalertstack.h
+    sessionrulesdialog.cpp
+    sessionrulesdialog.h
+    shellstatus.h
+    textimportancerulespanel.cpp
+    textimportancerulespanel.h
+    smoothscroll.cpp
+    smoothscroll.h
+    titlebar.cpp
+    titlebar.h
+    toastwidget.cpp
+    toastwidget.h
+    toggleswitch.cpp
+    toggleswitch.h
+    workflowfactory.cpp
+    workflowfactory.h
+    workflowux.cpp
+    workflowux.h
+    workflowux_helpers.cpp
+    workflowux_shell.cpp
+)
+target_include_directories(bfc_ui_kit PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(bfc_ui_kit PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)
+target_compile_definitions(bfc_ui_kit PRIVATE QT_DISABLE_DEPRECATED_BEFORE=0x060600)
+target_link_libraries(bfc_ui_kit
+    PUBLIC bfc_infrastructure Qt6::Widgets
+    PRIVATE Qt6::PrintSupport Qt6::Svg
+)

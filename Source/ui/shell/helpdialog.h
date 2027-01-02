@@ -5,13 +5,13 @@
 
 #include <QDialog>
 #include <QString>
+#include <QTextCursor>
 #include <QVector>
 
 class QEvent;
 class QLabel;
 class QLineEdit;
 class QModelIndex;
-class QResizeEvent;
 class QSortFilterProxyModel;
 class QSplitter;
 class QStandardItemModel;
@@ -40,14 +40,10 @@ public:
     explicit HelpDialog(Page page = QuickStartPage, QWidget* parent = nullptr);
     explicit HelpDialog(const QString& topicId, QWidget* parent = nullptr);
 
-    static HelpDialog* openTopic(const QString& topicId,
-                                 const QString& anchor = QString(),
-                                 QWidget* owner = nullptr);
     static HelpDialog* openPage(Page page, QWidget* owner = nullptr, const QString& anchor = QString());
     static HelpDialog* openForWorkflow(const QString& workflowId, QWidget* owner = nullptr);
     static HelpDialog* activeInstance();
     static void installGlobalHelpRouter();
-    static QString topicIdForPage(Page page);
     static QString softwareInformationText();
 
     void navigateToTopic(const QString& topicId,
@@ -57,30 +53,43 @@ public:
 
     QString currentTopicId() const;
     int currentTopicIndex() const;
-    int currentChapterIndex() const;
     int topicCount() const;
     int volumeCount() const;
     bool canGoBack() const;
     bool canGoForward() const;
+    int contentZoomPercent() const;
 
 public slots:
     void goBack();
     void goForward();
     void goHome();
     void printCurrentTopic();
+    void openFindBar();
+    void closeFindBar();
+    void findNext();
+    void findPrevious();
+    void zoomInContent();
+    void zoomOutContent();
+    void resetZoom();
 
 protected:
     void changeEvent(QEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void copySoftwareInformation();
     void saveDiagnosticReport();
     void onSearchTextChanged(const QString& query);
+    void onFindTextChanged(const QString& query);
     void onNavCurrentChanged(const QModelIndex& current);
     void onAnchorClicked(const QUrl& url);
 
 private:
+    static HelpDialog* openTopic(const QString& topicId,
+                                 const QString& anchor = QString(),
+                                 QWidget* owner = nullptr);
+    static QString topicIdForPage(Page page);
+
     struct HistoryEntry {
         QString topicId;
         QString anchor;
@@ -91,8 +100,12 @@ private:
     void renderCurrentTopic(const QString& anchor, bool preserveScroll);
     void refreshContent(bool force = false);
     void applySearchHighlight(const QString& query);
+    void rebuildFindMatches(bool jumpToFirst);
+    void applyFindHighlights();
+    void stepFindMatch(int delta);
+    void setZoomSteps(int steps);
+    void updateZoomIndicator();
     void syncNavSelection(const QString& topicId);
-    void updateLocationElision();
     void updateHistoryButtons();
     void pushHistory(const QString& topicId, const QString& anchor);
 
@@ -101,20 +114,29 @@ private:
     QToolButton* backButton_ = nullptr;
     QToolButton* forwardButton_ = nullptr;
     QToolButton* homeButton_ = nullptr;
+    QToolButton* findButton_ = nullptr;
+    QToolButton* zoomResetButton_ = nullptr;
     QToolButton* printButton_ = nullptr;
-    QLabel* locationLabel_ = nullptr;
-    QString fullLocationText_;
     QSplitter* splitter_ = nullptr;
     QLineEdit* searchEdit_ = nullptr;
     QLabel* searchHintLabel_ = nullptr;
     QTreeView* navView_ = nullptr;
     QStandardItemModel* navModel_ = nullptr;
     QSortFilterProxyModel* navProxy_ = nullptr;
+    QWidget* findBar_ = nullptr;
+    QLineEdit* findEdit_ = nullptr;
+    QLabel* findCountLabel_ = nullptr;
+    QToolButton* findPrevButton_ = nullptr;
+    QToolButton* findNextButton_ = nullptr;
+    QToolButton* findCloseButton_ = nullptr;
+    QVector<QTextCursor> findMatches_;
+    int findMatchIndex_ = -1;
     QTextBrowser* browser_ = nullptr;
     QString currentTopicId_;
     QString currentAnchor_;
     QVector<HistoryEntry> history_;
     int historyIndex_ = -1;
+    int zoomSteps_ = 0;
     bool lastRenderedDark_ = false;
     bool syncingSelection_ = false;
 };

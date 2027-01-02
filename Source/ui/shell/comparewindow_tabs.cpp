@@ -4,6 +4,7 @@
 #include "appversion.h"
 #include "dropoverlay.h"
 #include "externalchangebanner.h"
+#include "filewatchservice.h"
 #include "folderchildnavigator.h"
 #include "helpdialog.h"
 #include "homepagewidget.h"
@@ -22,6 +23,7 @@
 #include "i18n.h"
 
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -165,6 +167,7 @@ void CompareWindow::trackDirty(const QString& sessionId, const QString& workflow
             }
         });
     contract->bindDocumentSavedSignal(this, [this, sessionId]() {
+        suppressLiveWatchBriefly(sessionId, 800);
         refreshExternalFileSnapshot(sessionId);
     });
     refreshExternalFileSnapshot(sessionId);
@@ -307,6 +310,9 @@ void CompareWindow::closeSession(int index)
     synchronizingSessionTabs_ = false;
     if (childNav_) childNav_->detachChildren(session.sessionId);
     if (externalChangeBanner_) externalChangeBanner_->clearSession(session.sessionId);
+    if (fileWatchService_) fileWatchService_->unwatchSession(session.sessionId);
+    liveWatchSuppressUntilMs_.remove(session.sessionId);
+    pendingLiveChanges_.remove(session.sessionId);
     if (splitView_ && splitView_->secondarySessionId() == session.sessionId) {
         splitView_->clearSecondary(workflowStack_);
     } else if (splitView_ && splitView_->isSplitActive() && store_->count() < 2) {
@@ -351,6 +357,9 @@ void CompareWindow::clearOpenSessions()
 {
     if (splitView_) splitView_->clearSecondary(workflowStack_);
     if (externalChangeBanner_) externalChangeBanner_->clearAll();
+    if (fileWatchService_) fileWatchService_->clear();
+    liveWatchSuppressUntilMs_.clear();
+    pendingLiveChanges_.clear();
     if (menuBinder_) menuBinder_->clearClassicMenuBar();
     for (const auto& session : store_->sessions()) {
         if (session.page) {
@@ -372,6 +381,10 @@ void CompareWindow::activateWorkflowPage(const QString& workflowId, const QStrin
     if (page->property("bfcPrefsDirty").toBool()) {
         page->setProperty("bfcPrefsDirty", false);
         if (auto* wf = workflowContract(page)) wf->applyPreferences();
+        for (QWidget* w : page->findChildren<QWidget*>()) {
+            if (w->property("bfcThemeAware").toBool()) w->update();
+            else if (auto* iv = qobject_cast<QAbstractItemView*>(w)) if (iv->viewport()) iv->viewport()->update();
+        }
     }
     const bool pageChanged = (workflowStack_->currentWidget() != page);
     workflowStack_->setCurrentWidget(page);
@@ -406,7 +419,7 @@ void CompareWindow::finishClose()
 void CompareWindow::showWorkbench()
 {
     if (!workflowStack_ || !workbenchPage_) return;
-    const QString homeTitle = i18n::tr("主页 - Compare 对比大师");
+    const QString homeTitle = i18n::tr("主页");
     const bool alreadyOnWorkbench = (workflowStack_->currentWidget() == workbenchPage_)
         && store_->activeSessionIndex() < 0
         && (!splitView_ || !splitView_->isSplitActive())

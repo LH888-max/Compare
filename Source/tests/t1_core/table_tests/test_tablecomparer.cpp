@@ -1122,6 +1122,61 @@ int main(int argc, char* argv[])
                              "deleteCsvRowAtomically must cleanly restore original rows and preserve CRLF");
     }
 
+    // v9.2.0 Batch 3: Floating-point absolute & relative numeric tolerance (global + per-column)
+    {
+        QTemporaryDir tolDir;
+        failures += !require(tolDir.isValid(), "float tolerance temp dir should be valid");
+        const QString fLeft = tolDir.filePath(QStringLiteral("float_l.csv"));
+        const QString fRight = tolDir.filePath(QStringLiteral("float_r.csv"));
+        failures += !require(
+            writeFile(fLeft, QByteArray(
+                "id,unit_val,large_val,strict_val\n"
+                "1,1.0000001,1000000.0,10.000\n"
+                "2,2.0000000,5000000.0,20.000\n"))
+                && writeFile(fRight, QByteArray(
+                    "id,unit_val,large_val,strict_val\n"
+                    "1,1.0000002,1000000.5,10.000\n"
+                    "2,2.0100000,5000000.0,20.000\n")),
+            "float tolerance fixtures should be written");
+
+        // Zero tolerance flags both row 1 and row 2
+        tablecompare::TableCompareOptions strictOpts;
+        strictOpts.hasHeader = true;
+        strictOpts.keyColumn = 0;
+        const auto strictRes = tablecompare::compareTables(fLeft, fRight, strictOpts);
+        failures += !require(strictRes.ok && !strictRes.equal && strictRes.differences.size() == 2,
+                             "zero tolerance must report floating-point jitter on both rows");
+
+        // Relative tolerance 1e-6 absorbs 1.0000001 vs 1.0000002 and 1e6 vs 1e6+0.5, but still flags 2.0 vs 2.01
+        tablecompare::TableCompareOptions relOpts = strictOpts;
+        relOpts.numericRelativeTolerance = 1e-6;
+        relOpts.maxEqualRows = 10;
+        const auto relRes = tablecompare::compareTables(fLeft, fRight, relOpts);
+        failures += !require(relRes.ok && !relRes.equal
+                                 && relRes.equalRowsFound == 1
+                                 && relRes.differences.size() == 1
+                                 && relRes.keyText(relRes.differences.at(0)) == QStringLiteral("2"),
+                             "relative tolerance 1e-6 should absorb tiny float jitter across scales while catching real diffs");
+
+        // Per-column relative tolerance overrides global 0.0 for col 1 and col 2 only
+        tablecompare::TableCompareOptions perColOpts = strictOpts;
+        tablecompare::ColumnRule r1;
+        r1.type = tablecompare::ColumnDataType::Number;
+        r1.numericTolerance = 1e-6;
+        tablecompare::ColumnRule r2;
+        r2.type = tablecompare::ColumnDataType::Number;
+        r2.numericTolerance = 0.0;
+        r2.numericRelativeTolerance = 1e-6;
+        perColOpts.columnRules.insert(1, r1);
+        perColOpts.columnRules.insert(2, r2);
+        perColOpts.maxEqualRows = 10;
+        const auto perColRes = tablecompare::compareTables(fLeft, fRight, perColOpts);
+        failures += !require(perColRes.ok && perColRes.equalRowsFound == 1
+                                 && perColRes.differences.size() == 1
+                                 && perColRes.keyText(perColRes.differences.at(0)) == QStringLiteral("2"),
+                             "per-column abs/rel tolerance rules should absorb row 1 without hiding row 2");
+    }
+
     if (failures == 0) {
         std::cout << "All table comparer tests passed" << std::endl;
     }

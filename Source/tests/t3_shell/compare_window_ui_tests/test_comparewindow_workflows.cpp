@@ -191,7 +191,7 @@ void WindowTests::longShortDiff()
     leftView.resize(640, 160);
     leftView.setFiles(leftPath, rightPath, 0, 0, 0);
     leftView.show();
-    QTest::qWait(10);
+    QVERIFY(QTest::qWaitFor([&]() { return leftView.isVisible() && leftView.verticalScrollBar()->maximum() > 0; }, 2000));
 
     QCOMPARE(leftView.logicalFileSize(), static_cast<quint64>(leftBytes.size()));
     QVERIFY(leftView.verticalScrollBar()->maximum() > 0);
@@ -285,11 +285,16 @@ void WindowTests::helpContent()
     QCOMPARE(HelpDialog::activeInstance(), help);
     QCOMPARE(help->currentTopicId(), QStringLiteral("table_compare"));
 
-    // Back / Forward / Home history navigation
+    // Back / Forward / Home history navigation + Batch 4 Apple toolbar / in-page find / zoom
+    QVERIFY(help->findChild<QLabel*>(QStringLiteral("helpLocationLabel")) == nullptr);
+    auto* historyGroup = help->findChild<QFrame*>(QStringLiteral("helpHistoryGroup"));
     auto* backBtn = help->findChild<QToolButton*>(QStringLiteral("helpBackButton"));
     auto* fwdBtn = help->findChild<QToolButton*>(QStringLiteral("helpForwardButton"));
     auto* homeBtn = help->findChild<QToolButton*>(QStringLiteral("helpHomeButton"));
-    QVERIFY(backBtn != nullptr && fwdBtn != nullptr && homeBtn != nullptr);
+    auto* zoomBtn = help->findChild<QToolButton*>(QStringLiteral("helpZoomResetButton"));
+    QVERIFY(historyGroup != nullptr && historyGroup->property("navButtonGroup").toBool());
+    QVERIFY(backBtn != nullptr && fwdBtn != nullptr && homeBtn != nullptr && zoomBtn != nullptr);
+    QVERIFY(historyGroup->isAncestorOf(backBtn) && historyGroup->isAncestorOf(fwdBtn));
     QVERIFY(help->canGoBack());
     backBtn->click();
     QCoreApplication::processEvents();
@@ -297,6 +302,34 @@ void WindowTests::helpContent()
     fwdBtn->click();
     QCoreApplication::processEvents();
     QCOMPARE(help->currentTopicId(), QStringLiteral("table_compare"));
+
+    // Batch 4: In-page Ctrl+F find bar & highlight stepping + Ctrl+Wheel / zoom API
+    help->openFindBar();
+    QCoreApplication::processEvents();
+    auto* findBar = help->findChild<QWidget*>(QStringLiteral("helpFindBar"));
+    auto* findEdit = help->findChild<QLineEdit*>(QStringLiteral("helpFindEdit"));
+    auto* findCount = help->findChild<QLabel*>(QStringLiteral("helpFindCountLabel"));
+    QVERIFY(findBar && findBar->isVisible() && findEdit && findCount);
+    findEdit->setText(QStringLiteral("CSV"));
+    QCoreApplication::processEvents();
+    QVERIFY(!browser->extraSelections().isEmpty());
+    QVERIFY(findCount->text().contains(QLatin1Char('/')));
+    help->findNext();
+    help->findPrevious();
+    help->closeFindBar();
+    QCoreApplication::processEvents();
+    QVERIFY(!findBar->isVisible());
+
+    QCOMPARE(help->contentZoomPercent(), 100);
+    QVERIFY(!zoomBtn->isVisible());
+    help->zoomInContent();
+    QCoreApplication::processEvents();
+    QCOMPARE(help->contentZoomPercent(), 110);
+    QVERIFY(zoomBtn->isVisible());
+    help->resetZoom();
+    QCoreApplication::processEvents();
+    QCOMPARE(help->contentZoomPercent(), 100);
+    QVERIFY(!zoomBtn->isVisible());
 
     // Second CompareWindow requesting help reuses the SAME single process-level HelpDialog
     {
@@ -432,7 +465,7 @@ void WindowTests::helpContent()
     QVERIFY(diagnosticText.contains(QString::fromUtf8("Compare 诊断报告")));
     QVERIFY(diagnosticText.contains(QString::fromUtf8("逻辑处理器")));
     QVERIFY(diagnosticText.contains(QString::fromUtf8("不会自动上传")));
-    QVERIFY(diagnosticText.contains(QString::fromUtf8("崩溃转储目录")));
+    QVERIFY(diagnosticText.contains(QString::fromUtf8("崩溃诊断目录")));
     QVERIFY(!diagnosticText.contains(QString::fromUtf8("冷缓存/热缓存")));
     QTemporaryDir diagnosticDirectory;
     QVERIFY(diagnosticDirectory.isValid());
@@ -716,7 +749,8 @@ void WindowTests::binaryReport()
     if (!capturePath.isEmpty()) {
         filter->setCurrentIndex(0);
         dialog.show();
-        QTest::qWait(20);
+        QVERIFY(QTest::qWaitFor([&]() { return dialog.isVisible(); }, 2000));
+        QCoreApplication::processEvents();
         QVERIFY(dialog.grab().save(capturePath));
     }
 }
@@ -744,7 +778,7 @@ void WindowTests::diffOnly()
     view.resize(640, 64);
     view.setFiles(leftPath, rightPath, 0, 0, 0);
     view.show();
-    QTest::qWait(10);
+    QVERIFY(QTest::qWaitFor([&]() { return view.isVisible() && view.verticalScrollBar()->maximum() > 0; }, 2000));
     const int completeMaximum = view.verticalScrollBar()->maximum();
 
     QVector<QPair<quint64, quint64> > ranges;
@@ -821,13 +855,9 @@ void WindowTests::binaryEdit()
     QVERIFY(leftHex->replaceByte(1, 0xFE));
     QVERIFY(status->text().contains(QString::fromUtf8("旧差异已失效")));
     QVERIFY(!differencesOnly->isEnabled());
-    QElapsedTimer dynamicWait;
-    dynamicWait.start();
-    while (!status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）"))
-           && dynamicWait.elapsed() < 10000) {
-        QTest::qWait(20);
-    }
-    QVERIFY2(status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）")),
+    QVERIFY2(QTest::qWaitFor([&]() {
+                 return status->text().contains(QString::fromUtf8("动态重比完成（当前未保存内容）"));
+             }, 10000),
              qPrintable(status->text()));
     QVERIFY(status->text().contains(QString::fromUtf8("内容不同")));
     QVERIFY(differencesOnly->isEnabled());
@@ -910,7 +940,14 @@ void WindowTests::binaryLimit()
     QVERIFY(status->text().contains(QString::fromUtf8("超过 4 MiB")));
     QVERIFY(status->text().contains(QString::fromUtf8("请先保存修改，再按 F5")));
     QVERIFY(!differencesOnly->isEnabled());
-    QTest::qWait(500);
+    QCoreApplication::processEvents();
+    if (QWidget* binPage = window.findChild<QWidget*>(QStringLiteral("binaryWorkflowPage"))) {
+        for (QTimer* timer : binPage->findChildren<QTimer*>()) {
+            if (timer->isSingleShot() && timer->interval() == 350) {
+                QVERIFY2(!timer->isActive(), "recompareTimer must stay inactive above 4 MiB");
+            }
+        }
+    }
     QVERIFY(status->text().contains(QString::fromUtf8("不自动重比")));
 
     QFile unchanged(leftPath);
@@ -1183,7 +1220,7 @@ void WindowTests::hexViewport()
     view.resize(640, 200);
     view.setFiles(leftPath, rightPath, 0, 0, 0);
     view.show();
-    QTest::qWait(10);
+    QVERIFY(QTest::qWaitFor([&]() { return view.isVisible() && view.verticalScrollBar()->maximum() > 0; }, 2000));
 
     QCOMPARE(view.bytesPerLine(), 16);
     QCOMPARE(view.offsetText(0x68debull), QStringLiteral("00068DEB"));
@@ -1217,7 +1254,8 @@ void WindowTests::overviewDrag()
     darkPalette.setColor(QPalette::Highlight, QColor(56, 189, 248));
     overview.setPalette(darkPalette);
     overview.show();
-    QTest::qWait(10);
+    QVERIFY(QTest::qWaitFor([&]() { return overview.isVisible(); }, 2000));
+    QCoreApplication::processEvents();
 
     QImage overviewImage(overview.size(), QImage::Format_RGB32);
     overview.render(&overviewImage);

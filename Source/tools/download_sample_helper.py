@@ -22,14 +22,34 @@ USER_AGENT = "CompareRealSamplesFetcher/1.0 (curl/8.5)"
 
 def probe_url(url: str, timeout: int = 20) -> tuple[int | None, bool]:
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    size: int | None = None
+    accepts_ranges = False
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             cl = resp.headers.get("Content-Length")
             ar = (resp.headers.get("Accept-Ranges") or "").lower()
             size = int(cl) if cl and cl.isdigit() else None
-            return size, ("bytes" in ar)
+            accepts_ranges = ("bytes" in ar)
     except Exception:
-        return None, False
+        pass
+    if size is not None and accepts_ranges:
+        return size, True
+    # Fallback: 1-byte Range GET unlocks multi-range on CDNs (e.g. ModelScope/OSS) that omit HEAD Content-Length.
+    try:
+        req2 = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req2, timeout=timeout) as resp:
+            status = getattr(resp, "status", 200)
+            cr = resp.headers.get("Content-Range") or ""
+            if status == 206 and "/" in cr:
+                total_str = cr.rsplit("/", 1)[-1].strip()
+                if total_str.isdigit():
+                    return int(total_str), True
+            cl = resp.headers.get("Content-Length")
+            if size is None and cl and cl.isdigit():
+                size = int(cl)
+    except Exception:
+        pass
+    return size, accepts_ranges
 
 
 def download_single(url: str, dest: Path, expected_size: int | None) -> int:
@@ -158,6 +178,10 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
         )
 
     state_lock = threading.Lock()
+    t_start = time.time()
+    initial_done = sum(state.values())
+    last_log_t = [t_start]
+    max_failures = 30 if total_size >= 10 * 1024 * 1024 * 1024 else 12
 
     def save_progress(idx: int, have: int) -> None:
         with state_lock:
@@ -168,12 +192,23 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
                 encoding="utf-8",
             )
             tmp_s.replace(state_path)
+            now_t = time.time()
+            if total_size >= 512 * 1024 * 1024 and (now_t - last_log_t[0]) >= 15.0:
+                done_bytes = sum(state.values())
+                elapsed = max(0.001, now_t - t_start)
+                speed_mib = ((done_bytes - initial_done) / 1048576.0) / elapsed
+                pct = (done_bytes * 100.0) / max(1, total_size)
+                print(
+                    f"[PROG] {dest.name}: {done_bytes / 1073741824:.2f}/{total_size / 1073741824:.2f} GiB ({pct:.1f}%) @ {speed_mib:.1f} MiB/s",
+                    flush=True,
+                )
+                last_log_t[0] = now_t
 
     def fetch_slice(item: tuple[int, int, int]) -> None:
         idx, start, end = item
         want = end - start + 1
         failures = 0
-        while failures < 12:
+        while failures < max_failures:
             with state_lock:
                 have = state.get(str(idx), 0)
             if have >= want:
@@ -208,14 +243,14 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
                     time.sleep(1)
                     continue
                 failures += 1
-                time.sleep(2 * failures)
+                time.sleep(min(15, 2 * failures))
             except urllib.error.HTTPError as exc:
                 if exc.code == 429:
                     raise
                 failures += 1
-                if failures >= 12:
+                if failures >= max_failures:
                     raise
-                time.sleep(2 * failures)
+                time.sleep(min(15, 2 * failures))
             except Exception:
                 if have > before:
                     save_progress(idx, have)
@@ -223,9 +258,9 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
                     time.sleep(1)
                     continue
                 failures += 1
-                if failures >= 12:
+                if failures >= max_failures:
                     raise
-                time.sleep(2 * failures)
+                time.sleep(min(15, 2 * failures))
         raise RuntimeError(f"Slice {idx} incomplete for {url}")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=connections) as ex:

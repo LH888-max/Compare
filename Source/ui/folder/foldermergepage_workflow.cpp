@@ -1,6 +1,6 @@
 #include "foldermergepage.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "emptystateoverlay.h"
 #include "foldercopy.h"
@@ -9,6 +9,7 @@
 #include "pairedresultview_overview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
+#include "toastwidget.h"
 #include "workflowux.h"
 #include "i18n.h"
 
@@ -297,6 +298,7 @@ void FolderMergePage::analyze()
         },
         [this, sharedResult](const comparetask::AsyncTaskOutcome& outcome) {
             progressBar_->setRange(0, 1000);
+            progressBar_->setValue(outcome.ok ? 1000 : 0);
             setRunning(false);
             if (outcome.canceled) {
                 summaryLabel_->setText(i18n::tr("三方文件夹分析已取消。"));
@@ -610,7 +612,9 @@ void FolderMergePage::execute()
                 QMessageBox::warning(this, i18n::tr("合并执行失败"), msg);
                 return;
             }
-            summaryLabel_->setText(i18n::tr("三方文件夹合并已完成。"));
+            const QString msg = i18n::tr("三方文件夹合并已完成。");
+            summaryLabel_->setText(msg);
+            ToastWidget::showToast(this, msg);
         },
         [this](int copied, int total, const QString& current) {
             const int pct = total > 0 ? static_cast<int>(qint64(copied) * 1000 / total) : 0;

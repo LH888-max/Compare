@@ -1,11 +1,11 @@
 ﻿#ifndef MyAppVersion
-  #define MyAppVersion "9.0.0"
+  #define MyAppVersion "9.3.0"
 #endif
 #ifndef MyAppVersionLabel
-  #define MyAppVersionLabel "v9.0.0"
+  #define MyAppVersionLabel "v9.3.0"
 #endif
 #ifndef MyAppBuild
-  #define MyAppBuild "20261229_114745"
+  #define MyAppBuild "20270102_150000"
 #endif
 #ifndef MyRuntimeDir
   #error "MyRuntimeDir must be defined"
@@ -17,32 +17,54 @@
   #error "MyOutputDir must be defined"
 #endif
 #ifndef MyOutputBaseFilename
-  #define MyOutputBaseFilename "Compare_v9.0.0_Setup_x64"
+  #define MyOutputBaseFilename "Compare_v9.3.0_Setup_x64"
+#endif
+#ifndef MyAppId
+  #define MyAppId "{{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}"
+#endif
+#ifndef MyAppIdRaw
+  #define MyAppIdRaw "{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}"
+#endif
+#ifndef MyE2ESandbox
+  #define MyE2ESandbox "0"
 #endif
 
 [Setup]
-AppId={{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}
-AppName=Compare 对比大师
+AppId={#MyAppId}
+#ifdef MySignTool
+SignTool={#MySignTool}
+SignedUninstaller=yes
+#endif
+AppName={cm:AppDisplayName}
 AppVersion={#MyAppVersionLabel}
-AppVerName=Compare 对比大师 {#MyAppVersionLabel}
-AppPublisher=李昊
+AppVerName={cm:AppDisplayName} {#MyAppVersionLabel}
+AppPublisher={cm:AppPublisherName}
+VersionInfoCompany=Li Hao
 DefaultDirName={autopf}\Compare
-DefaultGroupName=Compare 对比大师
+DefaultGroupName={cm:AppDisplayName}
 AllowNoIcons=yes
+ShowLanguageDialog=no
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#MyOutputDir}
 OutputBaseFilename={#MyOutputBaseFilename}
 SetupIconFile={#MyIconFile}
 UninstallDisplayIcon={app}\Compare.exe
-UninstallDisplayName=Compare 对比大师 {#MyAppVersionLabel}
+UninstallDisplayName={cm:AppDisplayName} {#MyAppVersionLabel}
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMANumBlockThreads=8
 WizardStyle=modern dynamic
+WizardImageFile=assets\wizard_side_light_100.bmp,assets\wizard_side_light_150.bmp,assets\wizard_side_light_200.bmp
+WizardImageFileDynamicDark=assets\wizard_side_dark_100.bmp,assets\wizard_side_dark_150.bmp,assets\wizard_side_dark_200.bmp
+WizardSmallImageFile=assets\wizard_small_light_100.bmp,assets\wizard_small_light_150.bmp,assets\wizard_small_light_200.bmp
+WizardSmallImageFileDynamicDark=assets\wizard_small_dark_100.bmp,assets\wizard_small_dark_150.bmp,assets\wizard_small_dark_200.bmp
+WizardImageStretch=no
 DisableProgramGroupPage=yes
+DisableReadyPage=yes
+DisableReadyMemo=yes
 ChangesAssociations=yes
 ChangesEnvironment=yes
 AppMutex=CompareAppMutex_7E8E6F2B
@@ -65,6 +87,7 @@ chinesesimplified.SetupWindowTitle=安装 - Compare 对比大师 {#MyAppVersionL
 chinesesimplified.UninstallAppTitle=卸载 - Compare 对比大师
 chinesesimplified.UninstallAppFullTitle=卸载 Compare 对比大师 {#MyAppVersionLabel}
 chinesesimplified.WelcomeLabel1=欢迎使用 Compare 对比大师 {#MyAppVersionLabel} 安装向导
+chinesesimplified.WelcomeLabel2=即将为您安装纯本地文件与文件夹对比、合并与同步工具 Compare 对比大师 {#MyAppVersionLabel}。%n%n全程离线运行，无广告、无后台驻留。点击“下一步”选择安装位置即可快速完成。
 chinesesimplified.SelectDirDesc=您想将 Compare 对比大师安装在何处？
 chinesesimplified.FinishedHeadingLabel=Compare 对比大师 {#MyAppVersionLabel} 安装完成
 english.SetupAppTitle=Setup - Compare {#MyAppVersionLabel}
@@ -72,10 +95,13 @@ english.SetupWindowTitle=Setup - Compare {#MyAppVersionLabel}
 english.UninstallAppTitle=Uninstall - Compare
 english.UninstallAppFullTitle=Uninstall Compare {#MyAppVersionLabel}
 english.WelcomeLabel1=Welcome to the Compare {#MyAppVersionLabel} Setup Wizard
+english.WelcomeLabel2=This will install Compare {#MyAppVersionLabel}, a pure local file and folder comparison, merge, and sync tool, on your computer.%n%nClick Next to choose the installation folder and optional system integrations.
 english.SelectDirDesc=Where should Compare be installed?
 english.FinishedHeadingLabel=Completing the Compare {#MyAppVersionLabel} Setup Wizard
 
 [CustomMessages]
+chinesesimplified.AppDisplayName=Compare 对比大师
+chinesesimplified.AppPublisherName=李昊
 chinesesimplified.AdditionalIconsGroup=快捷方式：
 chinesesimplified.CreateDesktopIcon=创建桌面快捷方式(&D)
 chinesesimplified.IntegrationGroup=系统集成：
@@ -99,12 +125,15 @@ chinesesimplified.ConfirmUninstallOnly=确认立即卸载已安装的 Compare %1
 chinesesimplified.UninstallDoneExit=旧版本 Compare %1 已卸载完成。请重新运行安装包安装 Compare 对比大师 {#MyAppVersionLabel}。
 chinesesimplified.UninstallFailedRetry=未能完整卸载旧版本 Compare %1，请检查权限或关闭正在运行的程序后重试。
 chinesesimplified.DirExistsConfirm=目标目录中已存在 Compare 程序文件：%n%1%n%n继续安装将清理该目录中的旧版程序与运行时文件，并升级替换为 Compare {#MyAppVersionLabel}（不会删除您保存到其他位置的会话/工作区文件）。%n%n是否继续升级安装到此目录？选择“否”可返回重新选择安装目录。
-chinesesimplified.ReadyMemoUpgradeHeader=升级与旧版处理：
-chinesesimplified.ReadyMemoDetected=已检测到 Compare %1（%2）
-chinesesimplified.ReadyMemoAction=安装前将先自动卸载旧版并清理旧运行时文件，再全新写入 Compare {#MyAppVersionLabel}
 chinesesimplified.StatusUninstallingOld=正在卸载旧版本 Compare %1，请稍候...
 chinesesimplified.AbortUninstallFailed=未能完成旧版本 Compare %1 的卸载。为避免新旧版本双副本共存，本次安装已安全中止。请以管理员身份重试，或先手动卸载旧版本后再安装。
+chinesesimplified.UninstallCleanupTitle=保留或清除个人数据
+chinesesimplified.UninstallCleanupDesc=Compare 对比大师程序已卸载。若希望以后重装时直接恢复，请保持下方不勾选；如需彻底清理，请勾选后点击完成：
+chinesesimplified.UninstallCleanupCheck=同时清除我的个人设置、快捷键与已保存会话
+chinesesimplified.UninstallCleanupOk=完成
 
+english.AppDisplayName=Compare
+english.AppPublisherName=Li Hao
 english.AdditionalIconsGroup=Additional shortcuts:
 english.CreateDesktopIcon=Create a &desktop shortcut
 english.IntegrationGroup=System integration:
@@ -128,11 +157,12 @@ english.ConfirmUninstallOnly=Uninstall the existing Compare %1 now and exit this
 english.UninstallDoneExit=Previous version Compare %1 has been uninstalled. Run Setup again to install Compare {#MyAppVersionLabel}.
 english.UninstallFailedRetry=Failed to completely uninstall Compare %1. Please check permissions or close running instances and try again.
 english.DirExistsConfirm=Compare program files already exist in the destination folder:%n%1%n%nContinuing will replace old program and runtime files with Compare {#MyAppVersionLabel} (your session/workspace files elsewhere will not be affected).%n%nContinue installing to this folder? Choose No to select another folder.
-english.ReadyMemoUpgradeHeader=Upgrade & previous version:
-english.ReadyMemoDetected=Detected Compare %1 (%2)
-english.ReadyMemoAction=The previous version and old runtime files will be removed before installing Compare {#MyAppVersionLabel}
 english.StatusUninstallingOld=Uninstalling previous version Compare %1, please wait...
 english.AbortUninstallFailed=Failed to uninstall previous version Compare %1. Setup has been safely aborted to prevent duplicate installations. Please retry as administrator or uninstall the old version manually first.
+english.UninstallCleanupTitle=Keep or Remove Personal Data
+english.UninstallCleanupDesc=Compare has been uninstalled. Leave the option below unchecked to keep your data for future reinstalls, or check it before clicking Finish to remove everything:
+english.UninstallCleanupCheck=Also remove my personal settings, shortcuts, and saved sessions
+english.UninstallCleanupOk=Finish
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIconsGroup}"
@@ -159,17 +189,11 @@ Name: "{group}\{cm:UninstallShortcutName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Compare"; Filename: "{app}\Compare.exe"; Tasks: desktopicon
 
 [Registry]
+#if MyE2ESandbox != "1"
 ; 写入与主程序/右键扩展共享的界面语言配置键（不覆盖用户已有选择）
 Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "zh_CN"; Flags: createvalueifdoesntexist; Languages: chinesesimplified
 Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "en_US"; Flags: createvalueifdoesntexist; Languages: english
-
-; 清理旧版静态右键菜单，避免升级后重复显示
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; Flags: deletekey; Tasks: explorermenu
+#endif
 
 ; Windows 10/11 原生 IExplorerCommand COM 右键扩展（与 manage_explorer_integration.ps1 保持一致）
 Root: HKA; Subkey: "Software\Classes\CLSID\{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; ValueType: string; ValueName: ""; ValueData: "{cm:ShellExtDesc}"; Flags: uninsdeletekey; Tasks: explorermenu
@@ -185,9 +209,11 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.ModernMenu"; ValueT
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; Flags: uninsdeletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
 
+#if MyE2ESandbox != "1"
 ; Windows App Paths（支持 Win+R 直接输入 Compare 启动）
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\Compare.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\Compare.exe"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\Compare.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
+#endif
 
 ; .bfcsession 会话文件关联
 Root: HKA; Subkey: "Software\Classes\.bfcsession"; ValueType: string; ValueName: ""; ValueData: "Compare.SessionFile"; Flags: uninsdeletevalue; Tasks: associate
@@ -220,7 +246,7 @@ var
   Val: String;
 begin
   Result := '';
-  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}_is1';
+  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppIdRaw}_is1';
   if RegQueryStringValue(RootKey, KeyPath, ValueName, Val) then
     Result := Val;
 end;
@@ -250,13 +276,26 @@ function RunSilentUninstall(UninstStr: String): Boolean;
 var
   ExePath: String;
   ResultCode: Integer;
+  WaitLoops: Integer;
 begin
   Result := False;
   ExePath := RemoveQuotes(UninstStr);
   if (ExePath <> '') and FileExists(ExePath) then
   begin
     if Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
       Result := (ResultCode = 0);
+      if Result then
+      begin
+        // Inno unins000.exe spawns a temp self-deleter after exiting; wait briefly so upgrade reuses unins000 cleanly
+        WaitLoops := 0;
+        while FileExists(ExePath) and (WaitLoops < 50) do
+        begin
+          Sleep(100);
+          WaitLoops := WaitLoops + 1;
+        end;
+      end;
+    end;
   end
   else if (ExistingDir = '') or (not FileExists(AddBackslash(ExistingDir) + 'Compare.exe')) then
   begin
@@ -359,24 +398,6 @@ begin
   end;
 end;
 
-function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
-  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
-var
-  S: String;
-begin
-  S := '';
-  if DetectedExisting then
-  begin
-    S := S + CustomMessage('ReadyMemoUpgradeHeader') + NewLine +
-         Space + FmtMessage(CustomMessage('ReadyMemoDetected'), [ExistingVer, ExistingDir]) + NewLine +
-         Space + CustomMessage('ReadyMemoAction') + NewLine + NewLine;
-  end;
-  if MemoDirInfo <> '' then S := S + MemoDirInfo + NewLine + NewLine;
-  if MemoGroupInfo <> '' then S := S + MemoGroupInfo + NewLine + NewLine;
-  if MemoTasksInfo <> '' then S := S + MemoTasksInfo + NewLine + NewLine;
-  Result := S;
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -395,6 +416,10 @@ procedure CleanupExplorerIntegrationOnUninstall;
 var
   ResultCode: Integer;
 begin
+#if MyE2ESandbox == "1"
+  ResultCode := 0;
+  Exit;
+#endif
   // 卸载当前用户 Windows 11 顶层右键包（如有）
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
        '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-AppxPackage -Name ''LiHao.Compare.ShellExtension'' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"',
@@ -405,16 +430,9 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.ModernMenu');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\Compare.ModernMenu');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.SelectLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareToLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareSelected');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.SelectLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareToLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareSelected');
 
   // 清理右键“选择左侧”暂存路径，避免残留孤立注册表值
   RegDeleteValue(HKCU, 'Software\LiHao\Compare\explorer', 'selectedLeftPath');
-  RegDeleteValue(HKCU, 'Software\LiHao\Compare', 'explorer\selectedLeftPath');
 end;
 
 function NormalizePathEntry(const Value: String): String;
@@ -518,11 +536,70 @@ begin
   end;
 end;
 
+procedure PromptRemoveUserDataOnUninstall;
+var
+  Form: TSetupForm;
+  DescLabel: TNewStaticText;
+  RemoveCheck: TNewCheckBox;
+  OkButton: TNewButton;
+begin
+#if MyE2ESandbox == "1"
+  Exit;
+#endif
+  if UninstallSilent then
+    Exit;
+
+  Form := CreateCustomForm(ScaleX(480), ScaleY(176), False, True);
+  try
+    Form.Caption := CustomMessage('UninstallCleanupTitle');
+    Form.Position := poScreenCenter;
+
+    DescLabel := TNewStaticText.Create(Form);
+    DescLabel.Parent := Form;
+    DescLabel.Left := ScaleX(18);
+    DescLabel.Top := ScaleY(16);
+    DescLabel.Width := Form.ClientWidth - ScaleX(36);
+    DescLabel.Height := ScaleY(52);
+    DescLabel.WordWrap := True;
+    DescLabel.Caption := CustomMessage('UninstallCleanupDesc');
+
+    RemoveCheck := TNewCheckBox.Create(Form);
+    RemoveCheck.Parent := Form;
+    RemoveCheck.Left := ScaleX(18);
+    RemoveCheck.Top := ScaleY(78);
+    RemoveCheck.Width := Form.ClientWidth - ScaleX(36);
+    RemoveCheck.Height := ScaleY(24);
+    RemoveCheck.Checked := False;
+    RemoveCheck.Caption := CustomMessage('UninstallCleanupCheck');
+
+    OkButton := TNewButton.Create(Form);
+    OkButton.Parent := Form;
+    OkButton.Width := ScaleX(92);
+    OkButton.Height := ScaleY(28);
+    OkButton.Left := Form.ClientWidth - OkButton.Width - ScaleX(18);
+    OkButton.Top := Form.ClientHeight - OkButton.Height - ScaleY(16);
+    OkButton.Caption := CustomMessage('UninstallCleanupOk');
+    OkButton.ModalResult := mrOk;
+    OkButton.Default := True;
+    OkButton.Cancel := False;
+
+    if (Form.ShowModal = mrOk) and RemoveCheck.Checked then
+    begin
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\LiHao\Compare');
+      DelTree(ExpandConstant('{localappdata}\LiHao\Compare'), True, True, True);
+      DelTree(ExpandConstant('{userappdata}\LiHao\Compare'), True, True, True);
+    end;
+  finally
+    Form.Free;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     CleanupExplorerIntegrationOnUninstall;
     RemoveDirFromUserPath(ExpandConstant('{app}'));
+    PromptRemoveUserDataOnUninstall;
   end;
 end;

@@ -39,7 +39,8 @@ private:
     void loadColumnsFromBacking();
     void flushColumnsToBacking();
     void onColumnItemChanged(QStandardItem* item);
-    void appendColumnRow(int colZeroBased, bool key, bool unimp, bool ignored, int kind, const QString& tol);
+    void appendColumnRow(int colZeroBased, bool key, bool unimp, bool ignored, int kind,
+                         const QString& tol, const QString& relTol = QString());
     void addNextColumnRow();
     void resetAllColumnRules();
 

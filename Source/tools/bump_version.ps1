@@ -97,6 +97,15 @@ if (-not $CheckOnly) {
     $ax = Get-Content -LiteralPath $appxPath -Raw -Encoding utf8
     $ax = [regex]::Replace($ax, '(?s)(<Identity\b[^>]*?\bVersion=")\d+\.\d+\.\d+\.\d+(")', "`${1}$num4`${2}")
     [System.IO.File]::WriteAllText($appxPath, $ax, [System.Text.UTF8Encoding]::new($false))
+
+    # 6. Sync Scoop & Winget manifest versions / URLs (SHA-256 filled by package_release.ps1 after installer build)
+    $manifestSyncScript = Join-Path $PSScriptRoot 'sync_package_manifests.ps1'
+    if (Test-Path -LiteralPath $manifestSyncScript -PathType Leaf) {
+        & pwsh -NoProfile -File $manifestSyncScript
+        if ($LASTEXITCODE -ne 0) {
+            throw "Scoop/Winget 清单版本同步失败，退出码 $LASTEXITCODE"
+        }
+    }
 }
 
 $state = Read-VersionState
@@ -141,6 +150,14 @@ foreach ($f in $installerScripts) {
 if ($issues.Count -gt 0) {
     foreach ($e in $issues) { Write-Error $e }
     throw "版本一致性校验失败（$($issues.Count) 项问题）。"
+}
+
+$manifestSyncScript = Join-Path $PSScriptRoot 'sync_package_manifests.ps1'
+if (Test-Path -LiteralPath $manifestSyncScript -PathType Leaf) {
+    & pwsh -NoProfile -File $manifestSyncScript -CheckOnly | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Scoop/Winget 清单一致性校验失败（请运行 sync_package_manifests.ps1 校准）。"
+    }
 }
 
 Write-Output "RESULT=VERSION_SYNC_OK; version=$refVer; build=$refBuild; files=5; bomChecked=$($installerScripts.Count)"

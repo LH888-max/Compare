@@ -1,5 +1,5 @@
 #include "colorswatchwidget.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -37,15 +37,6 @@ void ColorSwatchWidget::setCornerRadius(qreal radius)
         return;
     }
     cornerRadius_ = clamped;
-    update();
-}
-
-void ColorSwatchWidget::setDashedWhenEmpty(bool enabled)
-{
-    if (dashedWhenEmpty_ == enabled) {
-        return;
-    }
-    dashedWhenEmpty_ = enabled;
     update();
 }
 

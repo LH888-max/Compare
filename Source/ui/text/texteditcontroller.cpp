@@ -8,11 +8,14 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -279,19 +282,34 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
     textedit::TextDocumentSnapshot* snap = rightSide ? &inlineRightSnapshot_ : &inlineLeftSnapshot_;
     const QString sideName = rightSide ? i18n::tr("右侧") : i18n::tr("左侧");
     QDialog dlg(owner);
+    dlg.setObjectName(QStringLiteral("textSaveWithFormatDialog"));
     dlg.setWindowTitle(i18n::tr("保存%1文本（编码与换行格式）").arg(sideName));
+    dlg.setMinimumWidth(480);
     auto* lay = new QVBoxLayout(&dlg);
-    auto* form = new QFormLayout;
-    auto* pathEdit = new QLineEdit(snap->path, &dlg);
-    auto* browseBtn = new QPushButton(i18n::tr("浏览..."), &dlg);
+    lay->setContentsMargins(20, 18, 20, 16);
+    lay->setSpacing(12);
+    auto* titleLbl = new QLabel(i18n::tr("选择保存路径与文件格式"), &dlg);
+    titleLbl->setProperty("role", QStringLiteral("strongTitle"));
+    lay->addWidget(titleLbl);
+    auto* card = new QFrame(&dlg);
+    card->setProperty("unifiedGroup", true);
+    card->setFrameShape(QFrame::NoFrame);
+    auto* form = new QFormLayout(card);
+    form->setContentsMargins(14, 12, 14, 12);
+    form->setSpacing(10);
+    auto* pathEdit = new QLineEdit(snap->path, card);
+    pathEdit->setMinimumHeight(28);
+    auto* browseBtn = new QPushButton(i18n::tr("浏览..."), card);
     auto* pathRow = new QHBoxLayout;
+    pathRow->setContentsMargins(0, 0, 0, 0);
+    pathRow->setSpacing(8);
     pathRow->addWidget(pathEdit, 1);
     pathRow->addWidget(browseBtn);
     QObject::connect(browseBtn, &QPushButton::clicked, &dlg, [&dlg, pathEdit, sideName]() {
         const QString p = QFileDialog::getSaveFileName(&dlg, i18n::tr("选择%1保存路径").arg(sideName), pathEdit->text());
         if (!p.isEmpty()) pathEdit->setText(p);
     });
-    auto* encCombo = new QComboBox(&dlg);
+    auto* encCombo = new QComboBox(card);
     for (const auto& choice : textcodec::encodingMenuChoices()) {
         const QString key = QString::fromLatin1(choice.key);
         if (key.isEmpty()) continue;
@@ -302,24 +320,26 @@ bool TextEditController::saveInlineWithFormatDialog(QWidget* owner,
     }
     const int curEncIdx = encCombo->findData(static_cast<int>(snap->encoding));
     if (curEncIdx >= 0) encCombo->setCurrentIndex(curEncIdx);
-    auto* eolCombo = new QComboBox(&dlg);
+    auto* eolCombo = new QComboBox(card);
     eolCombo->addItem(i18n::tr("CRLF (Windows \\r\\n)"), QByteArray("\r\n"));
     eolCombo->addItem(i18n::tr("LF (Unix \\n)"), QByteArray("\n"));
     eolCombo->setCurrentIndex(snap->lineEnding == "\n" ? 1 : 0);
     form->addRow(i18n::tr("目标文件"), pathRow);
     form->addRow(i18n::tr("字符编码"), encCombo);
     form->addRow(i18n::tr("换行格式"), eolCombo);
-    lay->addLayout(form);
-    auto* btnRow = new QHBoxLayout;
-    btnRow->addStretch();
-    auto* okBtn = new QPushButton(i18n::tr("保存"), &dlg);
-    auto* cancelBtn = new QPushButton(i18n::tr("取消"), &dlg);
-    okBtn->setDefault(true);
-    QObject::connect(okBtn, &QPushButton::clicked, &dlg, &QDialog::accept);
-    QObject::connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
-    btnRow->addWidget(cancelBtn);
-    btnRow->addWidget(okBtn);
-    lay->addLayout(btnRow);
+    lay->addWidget(card);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Save, &dlg);
+    if (QPushButton* okBtn = buttons->button(QDialogButtonBox::Save)) {
+        okBtn->setText(i18n::tr("保存"));
+        okBtn->setProperty("primaryAction", true);
+        okBtn->setDefault(true);
+    }
+    if (QPushButton* cancelBtn = buttons->button(QDialogButtonBox::Cancel)) {
+        cancelBtn->setText(i18n::tr("取消"));
+    }
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(buttons);
     if (dlg.exec() != QDialog::Accepted) return false;
     const QString targetPath = pathEdit->text().trimmed();
     if (targetPath.isEmpty()) return false;
@@ -537,6 +557,39 @@ bool TextEditController::toggleBookmark(int number, bool previewLoaded, QString*
         textBookmarks_.insert(number, line);
         if (statusOut) *statusOut = i18n::tr("已添加文本书签 %1：第 %2 行。").arg(number).arg(line);
     }
+    markBookmarks();
+    return true;
+}
+
+bool TextEditController::toggleQuickBookmark(bool previewLoaded, QString* statusOut, quint64 explicitLine)
+{
+    const quint64 line = explicitLine > 0 ? explicitLine : currentBookmarkLine(previewLoaded);
+    if (line == 0) {
+        if (statusOut) *statusOut = i18n::tr("当前没有可添加行书签的实际文本行。");
+        return false;
+    }
+    for (auto it = textBookmarks_.cbegin(); it != textBookmarks_.cend(); ++it) {
+        if (it.value() == line) {
+            const int removedNum = it.key();
+            textBookmarks_.remove(removedNum);
+            if (statusOut) *statusOut = i18n::tr("已移除行书签 %1（第 %2 行）。").arg(removedNum).arg(line);
+            markBookmarks();
+            return true;
+        }
+    }
+    int freeSlot = -1;
+    for (int n = 0; n <= 9; ++n) {
+        if (!textBookmarks_.contains(n)) {
+            freeSlot = n;
+            break;
+        }
+    }
+    if (freeSlot < 0) {
+        if (statusOut) *statusOut = i18n::tr("最多可同时设置 10 个行书签（0–9），请先移除或清空已有书签。");
+        return false;
+    }
+    textBookmarks_.insert(freeSlot, line);
+    if (statusOut) *statusOut = i18n::tr("已添加行书签 %1：第 %2 行（F2 / Shift+F2 快捷跳转）。").arg(freeSlot).arg(line);
     markBookmarks();
     return true;
 }

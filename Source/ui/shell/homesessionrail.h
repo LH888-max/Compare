@@ -23,6 +23,8 @@ struct HomeSessionTreeRow {
     QString path;
     int depth = 0;
     int count = 0;
+    int ownRuleCount = 0;
+    int effectiveRuleCount = 0;
     bool expanded = true;
     int flatIndex = -1;
     bool pinnedRow = false;
@@ -55,11 +57,18 @@ signals:
     void folderFilterSelected(const QString& folder);
     void folderExpandedToggled(const QString& folderPath);
     void folderBatchOpenRequested(const QString& folderPath);
+    void createFolderRequested(const QString& parentPath);
+    void renameFolderRequested(const QString& folderPath);
+    void deleteFolderRequested(const QString& folderPath);
+    void editFolderRulesRequested(const QString& folderPath);
+    void sessionDroppedOnFolder(int sourceIndex, const QString& folderPath);
+    void folderDroppedOnFolder(const QString& sourceFolderPath, const QString& targetFolderPath);
     void sessionSelected(const QString& group, int index);
     void sessionOpened(const QString& group, int sourceIndex);
     void openSelectedRequested();
     void pinSessionRequested(int sourceIndex);
     void assignFolderRequested(int sourceIndex);
+    void sessionInheritRulesToggled(int sourceIndex, bool inherit);
     void utilityActivated(const QString& workflowId);
 
 protected:
@@ -85,6 +94,7 @@ private:
     QWidget* autoListWidget_ = nullptr;
     QVBoxLayout* autoListLayout_ = nullptr;
 
+    QPushButton* newFolderBtn_ = nullptr;
     QPushButton* pinBtn_ = nullptr;
     QPushButton* folderBtn_ = nullptr;
     QWidget* folderFilterBar_ = nullptr;

@@ -4,10 +4,11 @@
 #include "atomicdocumentwriter.h"
 #include "iworkflowpage.h"
 #include "tablecomparer.h"
+#include "tabledirtybuffer.h"
 #include "tableeditcontroller.h"
 #include "tablehelpers.h"
 #include "tablesheetcoordinator.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QPair>
@@ -48,12 +49,16 @@ public:
     QString workflowId() const override { return workflowid::id(workflowid::kTable); }
     bool isBusy() const override { return busy(); }
     void requestCancel() override { cancelCompare(); }
+    bool hasUnsavedChanges() const override;
+    bool saveUnsavedChanges() override;
+    void discardUnsavedChanges() override;
+    bool resolveUnsavedChanges() override;
     QJsonObject workflowSessionState() const override { return sessionState(); }
     bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override
     {
         return restoreState(state, error);
     }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); refreshSheetTabs(); }
+    void applyPreferences() override;
     bool triggerRecompare() override { recompare(); return true; }
     bool openWorkflowPair(const QString& leftPath, const QString& rightPath, bool autoStart = true) override;
     bool handleDropPaths(const QStringList& paths,
@@ -67,6 +72,8 @@ public:
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
+    void bindDocumentSavedSignal(QObject* receiver,
+                                 const std::function<void()>& onSaved) override;
 
     Q_INVOKABLE void setViewMode(bool gridMode);
     bool isGridMode() const { return gridMode_; }
@@ -82,10 +89,18 @@ public:
     Q_INVOKABLE bool setAdditionalKeyColumn(int columnIndex, bool enabled, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnRuleType(int columnIndex, int kind, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnNumericTolerance(int columnIndex, double tolerance, bool triggerRecompare = true);
+    Q_INVOKABLE bool setColumnNumericRelativeTolerance(int columnIndex, double relativeTolerance, bool triggerRecompare = true);
     Q_INVOKABLE bool setColumnDateTimeTolerance(int columnIndex, qint64 seconds, bool triggerRecompare = true);
     Q_INVOKABLE bool resetColumnRules(int columnIndex, bool triggerRecompare = true);
     Q_INVOKABLE bool selectWorkbookSheet(int index);
     Q_INVOKABLE void editGridCell(bool rightSide, int visualRow, int dataCol, const QString& newValue);
+    Q_INVOKABLE bool savePendingEdits();
+    Q_INVOKABLE bool undoLastCellEdit();
+    Q_INVOKABLE bool redoLastCellEdit();
+    Q_INVOKABLE int undoDepth() const;
+    Q_INVOKABLE int pendingEditCount() const;
+    Q_INVOKABLE void setFreezeKeyColumns(bool enabled);
+    Q_INVOKABLE bool isFreezeKeyColumnsEnabled() const;
     Q_INVOKABLE void copyGridCell(int visualRow, int dataCol, bool leftToRight);
     Q_INVOKABLE void copyGridRow(int visualRow, bool leftToRight);
     Q_INVOKABLE void deleteGridRow(int visualRow, bool rightSide);
@@ -99,6 +114,8 @@ public:
 signals:
     void busyChanged();
     void inputsChanged();
+    void unsavedChangesChanged();
+    void documentSaved();
 
 private slots:
     void browseLeft();
@@ -131,11 +148,11 @@ private:
     void editDetailCell(QTreeWidgetItem* item, bool rightSide);
     void copyDetailCell(QTreeWidgetItem* item, bool leftToRight);
     void handleGridFullEdit(bool rightSide, int visualRow, int dataCol);
-    void writeSideCells(bool rightSide, quint64 targetRow1Based,
-                        const QVector<QPair<int, QString>>& logicalColValues,
-                        const QString& actionDesc);
     void notifyInputsChanged();
     void updateSourceInfo();
+    void clearCellEditHistory();
+    void syncDirtyUiState();
+    bool guardUnsavedChangesBeforeAction();
     TableEditAndExportController::WriteContext writeContext() const;
 
     tableui::TableControls ui_;
@@ -144,9 +161,11 @@ private:
     TableSheetCoordinator* sheets_ = nullptr;
     TableEditAndExportController* editor_ = nullptr;
     QTimer* searchDebounceTimer_ = nullptr;
+    std::shared_ptr<TableDirtyBuffer> dirtyBuffer_;
 
     tablecompare::TableCompareOptions lastOptions_;
     tablecompare::TableCompareResult lastResult_;
+    bool lastNotifiedDirty_ = false;
     QString lastLeftPath_;
     QString lastRightPath_;
     atomicwriter::FileSnapshot lastLeftSnapshot_;

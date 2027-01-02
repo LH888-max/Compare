@@ -1,6 +1,6 @@
 #include "tablecomparepage.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "asynctaskhost.h"
 #include "htmltableparser.h"
 #include "pairedresultview.h"
@@ -9,6 +9,8 @@
 #include "tablecolumnrulespanel.h"
 #include "tablegridview.h"
 #include "tableresultmodel.h"
+#include "toastwidget.h"
+#include "workflowux.h"
 #include "xlsx_table_adapter.h"
 #include "i18n.h"
 
@@ -35,6 +37,8 @@ void TableComparePage::runCompare() { startCompare(); }
 void TableComparePage::startCompare()
 {
     if (busy()) return;
+    if (!guardUnsavedChangesBeforeAction()) return;
+    clearCellEditHistory();
     const QString leftPath = ui_.leftEdit->text().trimmed();
     const QString rightPath = ui_.rightEdit->text().trimmed();
     if (leftPath.isEmpty() || rightPath.isEmpty()) { QMessageBox::warning(this, i18n::tr("缺少表格"), i18n::tr("请选择左右两个表格文件。")); return; }
@@ -53,9 +57,15 @@ void TableComparePage::startCompare()
     }
     updateSortControls();
     const bool sameFiles = (leftPath == lastLeftPath_ && rightPath == lastRightPath_);
+    const bool sameSheets = (options.leftSheetName == lastOptions_.leftSheetName
+                             && options.rightSheetName == lastOptions_.rightSheetName
+                             && options.xlsxSheetName == lastOptions_.xlsxSheetName);
     lastLeftPath_ = leftPath;
     lastRightPath_ = rightPath;
     lastOptions_ = options;
+    if (!sameFiles || !sameSheets) {
+        clearCellEditHistory();
+    }
     if (!sameFiles) {
         lastResult_ = tablecompare::TableCompareResult();
         lastLeftSnapshot_ = atomicwriter::FileSnapshot();
@@ -201,6 +211,12 @@ void TableComparePage::comparisonCompleted(const tablecompare::TableCompareResul
     }
     const auto ctx = writeContext();
     if (ui_.columnRulesPanel) ui_.columnRulesPanel->setHeaders(lastResult_.headerA, lastResult_.headerB);
+    QSet<int> keyCols;
+    if (lastOptions_.keyColumn >= 0) keyCols.insert(lastOptions_.keyColumn);
+    for (int extra : std::as_const(lastOptions_.keyColumns)) {
+        if (extra >= 0) keyCols.insert(extra);
+    }
+    ui_.gridView->setKeyColumns(keyCols);
     ui_.gridView->setResults(lastResult_.differences, lastResult_.equalRows, lastResult_.headerA, lastResult_.headerB,
                              lastResult_.rightColumnOrder, lastOptions_.ignoredColumns,
                              lastOptions_.unimportantColumns,
@@ -262,9 +278,9 @@ void TableComparePage::updateResultActions()
 }
 
 bool TableComparePage::canPrint() const { return !busy() && lastResult_.ok; }
-void TableComparePage::exportReport() { QString s; TableEditAndExportController::exportReport(this, writeContext(), &s); if (!s.isEmpty()) ui_.statusLabel->setText(s); }
+void TableComparePage::exportReport() { QString s; TableEditAndExportController::exportReport(this, writeContext(), &s); if (!s.isEmpty()) { ui_.statusLabel->setText(s); ToastWidget::showToast(this, s); } }
 void TableComparePage::printPreview() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再进行打印预览。")); return; } TableEditAndExportController::printPreview(this, writeContext()); }
-void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) ui_.statusLabel->setText(i18n::tr("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p)); }
+void TableComparePage::promptExportPdf() { if (!canPrint()) { ui_.statusLabel->setText(i18n::tr("请先完成表格比较再导出 PDF。")); return; } QString p; if (TableEditAndExportController::promptExportPdf(this, writeContext(), &p)) { const QString msg = i18n::tr("表格比较 PDF 已保存：") + QDir::toNativeSeparators(p); ui_.statusLabel->setText(msg); ToastWidget::showToast(this, msg); } }
 bool TableComparePage::exportPdfReport(const QString& path, QString* error) const { if (!canPrint()) { if (error) *error = i18n::tr("当前没有可导出的表格比较结果。"); return false; } return TableEditAndExportController::exportPdfReport(writeContext(), path, error); }
 void TableComparePage::updateSourceInfo() { if (ui_.sourceInfoLabel) { const QString i = tableui::sourceInfo(lastLeftPath_, lastRightPath_, lastOptions_, lastResult_); ui_.sourceInfoLabel->setText(i); ui_.sourceInfoLabel->setToolTip(i); } }
 
@@ -287,6 +303,10 @@ bool TableComparePage::showSheetRun(int index)
     const auto& runs = sheets_->runs();
     if (index < 0 || index >= runs.size()) return false;
     const auto& run = runs.at(index);
+    const bool sheetChanged = (run.options.leftSheetName != lastOptions_.leftSheetName
+                               || run.options.rightSheetName != lastOptions_.rightSheetName
+                               || run.options.xlsxSheetName != lastOptions_.xlsxSheetName);
+    if (sheetChanged) clearCellEditHistory();
     sheets_->setActiveRunIndex(index);
     lastResult_ = run.result;
     lastOptions_ = run.options;
@@ -336,6 +356,13 @@ bool TableComparePage::showSheetRun(int index)
 bool TableComparePage::selectWorkbookSheet(int index)
 {
     if (busy() || sheets_->leftSheets().isEmpty() || sheets_->rightSheets().isEmpty()) return false;
+    if (!guardUnsavedChangesBeforeAction()) {
+        if (ui_.sheetTabs && sheets_->activeRunIndex() >= 0 && sheets_->activeRunIndex() < ui_.sheetTabs->count()) {
+            const QSignalBlocker bt(ui_.sheetTabs);
+            ui_.sheetTabs->setCurrentIndex(sheets_->activeRunIndex());
+        }
+        return false;
+    }
     const auto pairs = xlsxcompare::sheetPairs(sheets_->leftSheets(), sheets_->rightSheets());
     const auto& runs = sheets_->runs();
     if (index == pairs.size() && runs.size() == pairs.size() + 1) return showSheetRun(index);

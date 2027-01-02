@@ -1,5 +1,5 @@
 #include "hexviewwidget.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "third_party/qhexedit2/chunks.h"
 #include "third_party/qhexedit2/commands.h"
 
@@ -78,6 +78,7 @@ HexViewWidget::~HexViewWidget()
 {
     disconnect(undoStack_, 0, this, 0);
     undoStack_->clear();
+    releaseFileHandle();
     if (otherDevice_) {
         otherDevice_->close();
     }

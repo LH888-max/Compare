@@ -28,7 +28,13 @@ bool CompareWindow::loadWorkspaceFile(const QString& p, QString* e) { return ses
 void CompareWindow::renameHomeSession(int i, const QString& t) { if (sessionCtrl_) sessionCtrl_->renameHomeSession(i, t); }
 void CompareWindow::removeHomeSession(int i) { if (sessionCtrl_) sessionCtrl_->removeHomeSession(i); }
 void CompareWindow::lockHome(int i, bool l) { if (sessionCtrl_) sessionCtrl_->lockHome(i, l); }
+void CompareWindow::setHomeSessionInheritRules(int i, bool inh) { if (sessionCtrl_) sessionCtrl_->setHomeSessionInheritRules(i, inh); }
 void CompareWindow::promptHomeSessionFolder(int i) { if (sessionCtrl_) sessionCtrl_->promptHomeSessionFolder(i); }
+void CompareWindow::promptCreateHomeSessionFolder(const QString& p) { if (sessionCtrl_) sessionCtrl_->promptCreateHomeSessionFolder(p); }
+void CompareWindow::promptRenameHomeSessionFolder(const QString& f) { if (sessionCtrl_) sessionCtrl_->promptRenameHomeSessionFolder(f); }
+bool CompareWindow::moveHomeSessionFolder(const QString& s, const QString& t) { return sessionCtrl_ && sessionCtrl_->moveHomeSessionFolder(s, t); }
+void CompareWindow::promptDeleteHomeSessionFolder(const QString& f) { if (sessionCtrl_) sessionCtrl_->promptDeleteHomeSessionFolder(f); }
+void CompareWindow::editHomeSessionFolderRules(const QString& f) { if (sessionCtrl_) sessionCtrl_->editHomeSessionFolderRules(f); }
 int CompareWindow::openHomeSessionFolder(const QString& f) { return sessionCtrl_ ? sessionCtrl_->openHomeSessionFolder(f) : 0; }
 void CompareWindow::launchWorkflow(const QString& id) { if (sessionCtrl_) sessionCtrl_->launchWorkflow(id); }
 void CompareWindow::openHomeSession(const QString& g, int i) { if (sessionCtrl_) sessionCtrl_->openHomeSession(g, i); }
@@ -53,6 +59,7 @@ bool CompareWindow::openRoutedFiles(const QString& l, const QString& r, const QS
 }
 void CompareWindow::openFolderFiles(const QString& l, const QString& r) { if (sessionCtrl_) sessionCtrl_->openFolderFiles(qobject_cast<QWidget*>(sender()), l, r); }
 void CompareWindow::openFolderAsText(const QString& l, const QString& r) { if (sessionCtrl_) sessionCtrl_->openFolderAsText(qobject_cast<QWidget*>(sender()), l, r); }
+void CompareWindow::openFolderAsTextAtLine(const QString& l, const QString& r, bool rightSide, quint64 line1Based) { if (sessionCtrl_) sessionCtrl_->openFolderAsTextAtLine(qobject_cast<QWidget*>(sender()), l, r, rightSide, line1Based); }
 void CompareWindow::openArchiveFiles(const QString& l, const QString& r) { if (sessionCtrl_) sessionCtrl_->openArchiveFiles(l, r); }
 void CompareWindow::openTextOffsets(const QString& l, const QString& r, quint64 a, quint64 b) { if (sessionCtrl_) sessionCtrl_->openTextOffsets(l, r, a, b); }
 

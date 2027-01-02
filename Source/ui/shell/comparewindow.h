@@ -16,8 +16,12 @@
 
 class DropOverlay;
 class ExternalChangeBanner;
+namespace comparetask {
+class FileWatchService;
+}
 class FolderChildNavigator;
 class IWorkflowPage;
+class PersistentAlertStack;
 class SessionRecoveryController;
 class QCloseEvent;
 class QDragEnterEvent;
@@ -49,6 +53,7 @@ public:
 
     QVariantList savedSessionEntries(bool allowDiskRead = true) const;
     QVariantList savedEntries() const;
+    QStringList allSessionFolders() const;
     void runPostFirstFrameInit();
     bool isDarkTheme() const;
     QString themeMode() const;
@@ -72,6 +77,13 @@ public:
     void renameHomeSession(int index, const QString& title);
     void promptHomeSessionFolder(int index);
     void setHomeSessionFolder(int index, const QString& folder);
+    void setHomeSessionInheritRules(int index, bool inherit);
+    void promptCreateHomeSessionFolder(const QString& parentPath = QString());
+    bool createHomeSessionFolder(const QString& folderPath, QString* error = nullptr);
+    void promptRenameHomeSessionFolder(const QString& folderPath);
+    bool moveHomeSessionFolder(const QString& sourceFolderPath, const QString& targetParentPath);
+    void promptDeleteHomeSessionFolder(const QString& folderPath);
+    void editHomeSessionFolderRules(const QString& folderPath);
     void togglePinHomeSession(int index);
     int openHomeSessionFolder(const QString& folderPath);
     void removeHomeSession(int index);
@@ -119,6 +131,7 @@ private slots:
     void showCmdPalette();
     void openFolderFiles(const QString& leftPath, const QString& rightPath);
     void openFolderAsText(const QString& leftPath, const QString& rightPath);
+    void openFolderAsTextAtLine(const QString& leftPath, const QString& rightPath, bool rightSide, quint64 line1Based);
     void openArchiveFiles(const QString& leftPath, const QString& rightPath);
     void openTextOffsets(const QString& leftPath,
                          const QString& rightPath,
@@ -172,6 +185,8 @@ private:
     void applyPreferencesToVisiblePages();
     void refreshExternalFileSnapshot(const QString& sessionId);
     void scheduleExternalFileSnapshot(const QString& sessionId);
+    void onLiveSessionPathsChanged(const QString& sessionId, const QStringList& changedPaths);
+    void suppressLiveWatchBriefly(const QString& sessionId, qint64 durationMs = 700);
     QWidget* focusedOrPrimaryWorkflowPage() const;
     QString sessionDisplayTitle(int index) const;
     static void destroyDetachedPage(QWidget* page, QObject* disconnectReceiver = nullptr);
@@ -202,7 +217,11 @@ private:
     int lastAppliedDark_ = -1;
     quint64 lastAppliedStyleVersion_ = 0;
     DropOverlay* dropOverlay_ = nullptr;
+    PersistentAlertStack* persistentAlerts_ = nullptr;
     ExternalChangeBanner* externalChangeBanner_ = nullptr;
+    comparetask::FileWatchService* fileWatchService_ = nullptr;
+    QHash<QString, qint64> liveWatchSuppressUntilMs_;
+    QHash<QString, QStringList> pendingLiveChanges_;
     ToastWidget* toastWidget_ = nullptr;
     QTimer* tabSpinnerTimer_ = nullptr;
     int tabSpinnerAngle_ = 0;

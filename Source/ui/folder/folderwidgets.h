@@ -119,6 +119,7 @@ struct LayoutControls {
     QPushButton* structureButton = nullptr;
     QPushButton* contentCompareButton = nullptr;
     QPushButton* previewToggleButton = nullptr;
+    QPushButton* findInFilesButton = nullptr;
     QToolButton* advancedButton = nullptr;
     QPushButton* filtersButton = nullptr;
     QPushButton* expandButton = nullptr;

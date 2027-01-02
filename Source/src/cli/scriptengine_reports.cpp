@@ -13,6 +13,7 @@
 #include "i18n.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 
@@ -75,9 +76,30 @@ QString quoteScriptArg(const QString& arg)
     }
     if (arg.contains(QLatin1Char(' ')) || arg.contains(QLatin1Char('\t'))
         || arg.contains(QLatin1Char('"'))) {
-        QString escaped = arg;
-        escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
-        return QLatin1Char('"') + escaped + QLatin1Char('"');
+        QString out;
+        out.reserve(arg.size() + 4);
+        out.append(QLatin1Char('"'));
+        int pendingBackslashes = 0;
+        for (const QChar ch : arg) {
+            if (ch == QLatin1Char('\\')) {
+                ++pendingBackslashes;
+            } else if (ch == QLatin1Char('"')) {
+                out.append(QString(pendingBackslashes * 2 + 1, QLatin1Char('\\')));
+                out.append(QLatin1Char('"'));
+                pendingBackslashes = 0;
+            } else {
+                if (pendingBackslashes > 0) {
+                    out.append(QString(pendingBackslashes, QLatin1Char('\\')));
+                    pendingBackslashes = 0;
+                }
+                out.append(ch);
+            }
+        }
+        if (pendingBackslashes > 0) {
+            out.append(QString(pendingBackslashes * 2, QLatin1Char('\\')));
+        }
+        out.append(QLatin1Char('"'));
+        return out;
     }
     return arg;
 }
@@ -462,9 +484,19 @@ int executePictureReport(const QStringList& tokens,
 
 QString generateSessionScript(const QString& workflowId, const QJsonObject& state)
 {
+    ScriptExportOptions defaults;
+    defaults.includeSyncCommand = (workflowId == QLatin1String("foldersync"));
+    return generateSessionScript(workflowId, state, defaults);
+}
+
+QString generateSessionScript(const QString& workflowId,
+                              const QJsonObject& state,
+                              const ScriptExportOptions& options)
+{
     QStringList lines;
     lines << i18n::tr("# Compare 自动化脚本 (@script.txt)");
-    lines << i18n::tr("# 用法: Compare.exe @script.txt [--dry-run] [--var out=report.html]");
+    lines << i18n::tr("# 命令行用法: Compare.com @script.txt [--dry-run] [--var out=report.html]");
+    lines << i18n::tr("# 1. 记录运行日志（%datetime% 将自动替换为当前时间戳）");
     lines << QStringLiteral("log \"compare_script_%datetime%.log\"");
     lines << QString();
 
@@ -483,16 +515,32 @@ QString generateSessionScript(const QString& workflowId, const QJsonObject& stat
         return fallback;
     };
 
-    const QString left = pickStr({"folderLeftPath", "textLeftPath", "tableLeftPath",
-                                  "binaryLeftPath", "imageLeftPath", "folderMergeLeftPath",
-                                  "leftPath", "fileA"});
-    const QString right = pickStr({"folderRightPath", "textRightPath", "tableRightPath",
-                                   "binaryRightPath", "imageRightPath", "folderMergeRightPath",
-                                   "rightPath", "fileB"});
-    const QString base = pickStr({"folderMergeBasePath", "basePath"});
+    const QString leftRaw = pickStr({"folderLeftPath", "textLeftPath", "tableLeftPath",
+                                     "binaryLeftPath", "imageLeftPath", "folderMergeLeftPath",
+                                     "leftPath", "fileA"});
+    const QString rightRaw = pickStr({"folderRightPath", "textRightPath", "tableRightPath",
+                                      "binaryRightPath", "imageRightPath", "folderMergeRightPath",
+                                      "rightPath", "fileB"});
+    const QString baseRaw = pickStr({"folderMergeBasePath", "basePath"});
     const QString mergeOut = pickStr({"folderMergeOutputPath", "outputPath"});
 
-    if (workflowId == QLatin1String("folder")) {
+    const QString leftArg = (options.parameterizePaths || leftRaw.isEmpty()) ? QStringLiteral("%1") : leftRaw;
+    const QString rightArg = (options.parameterizePaths || rightRaw.isEmpty()) ? QStringLiteral("%2") : rightRaw;
+    const QString baseArg = (options.parameterizePaths || baseRaw.isEmpty()) ? QStringLiteral("%3") : baseRaw;
+
+    const auto syncModeToken = [&]() -> QString {
+        const int modeIdx = state.value(QStringLiteral("folderSyncOperation")).toInt(0);
+        switch (modeIdx) {
+        case 1: return QStringLiteral("update-ltr");
+        case 2: return QStringLiteral("update-rtl");
+        case 3: return QStringLiteral("mirror-ltr");
+        case 4: return QStringLiteral("mirror-rtl");
+        default: return QStringLiteral("update-both");
+        }
+    };
+
+    if (workflowId == QLatin1String("folder") || workflowId == QLatin1String("foldersync")) {
+        lines << i18n::tr("# 2. 配置文件夹比较规则与过滤条件");
         QStringList criteriaTokens;
         if (pickBool({"folderCompareRules", "compareRules"}, false)) {
             criteriaTokens << QStringLiteral("rules-based");
@@ -537,11 +585,25 @@ QString generateSessionScript(const QString& workflowId, const QJsonObject& stat
             }
             lines << QStringLiteral("filter ") + detail::quoteScriptArg(parts.join(QLatin1Char(';')));
         }
+        lines << QString();
+        lines << i18n::tr("# 3. 加载左右根目录");
         lines << QStringLiteral("load %1 %2")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
-        lines << QStringLiteral("folder-report layout:json only-diffs output-to:\"folder_report_%date%.json\"");
+                     .arg(detail::quoteScriptArg(leftArg), detail::quoteScriptArg(rightArg));
+        if (options.includeReport) {
+            const QString layout = options.reportLayout.isEmpty() ? QStringLiteral("json") : options.reportLayout;
+            const QString outFile = options.reportOutputPath.isEmpty()
+                ? QStringLiteral("folder_report_%date%.%1").arg(layout)
+                : options.reportOutputPath;
+            lines << i18n::tr("# 4. 输出文件夹差异报告");
+            lines << QStringLiteral("folder-report layout:%1 only-diffs output-to:%2")
+                         .arg(layout, detail::quoteScriptArg(outFile));
+        }
+        if (options.includeSyncCommand) {
+            lines << i18n::tr("# 5. 执行文件夹同步（可通过 --dry-run 先行预演）");
+            lines << QStringLiteral("sync %1").arg(syncModeToken());
+        }
     } else if (workflowId == QLatin1String("text")) {
+        lines << i18n::tr("# 2. 配置文本比较规则");
         QStringList criteriaTokens;
         if (pickBool({"textIgnoreCase", "ignoreCase"}, false)) {
             criteriaTokens << QStringLiteral("ignore-case");
@@ -561,34 +623,96 @@ QString generateSessionScript(const QString& workflowId, const QJsonObject& stat
         if (!criteriaTokens.isEmpty()) {
             lines << QStringLiteral("criteria ") + criteriaTokens.join(QLatin1Char(' '));
         }
-        lines << QStringLiteral("text-report %1 %2 layout:html output-to:\"text_report_%date%.html\"")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+        const QString layout = options.reportLayout.isEmpty() ? QStringLiteral("html") : options.reportLayout;
+        const QString outFile = options.reportOutputPath.isEmpty()
+            ? QStringLiteral("text_report_%date%.%1").arg(layout)
+            : options.reportOutputPath;
+        lines << i18n::tr("# 3. 输出文本差异报告");
+        lines << QStringLiteral("text-report %1 %2 layout:%3 output-to:%4")
+                     .arg(detail::quoteScriptArg(leftArg),
+                          detail::quoteScriptArg(rightArg),
+                          layout,
+                          detail::quoteScriptArg(outFile));
     } else if (workflowId == QLatin1String("table")) {
-        lines << QStringLiteral("table-report %1 %2 layout:html output-to:\"table_report_%date%.html\"")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+        const QString layout = options.reportLayout.isEmpty() ? QStringLiteral("html") : options.reportLayout;
+        const QString outFile = options.reportOutputPath.isEmpty()
+            ? QStringLiteral("table_report_%date%.%1").arg(layout)
+            : options.reportOutputPath;
+        lines << i18n::tr("# 2. 输出表格差异报告");
+        lines << QStringLiteral("table-report %1 %2 layout:%3 output-to:%4")
+                     .arg(detail::quoteScriptArg(leftArg),
+                          detail::quoteScriptArg(rightArg),
+                          layout,
+                          detail::quoteScriptArg(outFile));
     } else if (workflowId == QLatin1String("binary")) {
-        lines << QStringLiteral("hex-report %1 %2 layout:html output-to:\"hex_report_%date%.html\"")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+        const QString layout = options.reportLayout.isEmpty() ? QStringLiteral("html") : options.reportLayout;
+        const QString outFile = options.reportOutputPath.isEmpty()
+            ? QStringLiteral("hex_report_%date%.%1").arg(layout)
+            : options.reportOutputPath;
+        lines << i18n::tr("# 2. 输出二进制差异报告");
+        lines << QStringLiteral("hex-report %1 %2 layout:%3 output-to:%4")
+                     .arg(detail::quoteScriptArg(leftArg),
+                          detail::quoteScriptArg(rightArg),
+                          layout,
+                          detail::quoteScriptArg(outFile));
     } else if (workflowId == QLatin1String("image")) {
-        lines << QStringLiteral("picture-report %1 %2 layout:html output-to:\"picture_report_%date%.html\"")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+        const QString layout = options.reportLayout.isEmpty() ? QStringLiteral("html") : options.reportLayout;
+        const QString outFile = options.reportOutputPath.isEmpty()
+            ? QStringLiteral("picture_report_%date%.%1").arg(layout)
+            : options.reportOutputPath;
+        lines << i18n::tr("# 2. 输出图像差异报告");
+        lines << QStringLiteral("picture-report %1 %2 layout:%3 output-to:%4")
+                     .arg(detail::quoteScriptArg(leftArg),
+                          detail::quoteScriptArg(rightArg),
+                          layout,
+                          detail::quoteScriptArg(outFile));
     } else if (workflowId == QLatin1String("folder_merge") || workflowId == QLatin1String("foldermerge")) {
+        lines << i18n::tr("# 2. 执行三方文件夹合并并生成报告");
         lines << QStringLiteral("folder-merge %1 %2 %3 output:%4 report:\"merge_report_%date%.json\"")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right),
-                          detail::quoteScriptArg(base.isEmpty() ? QStringLiteral("%3") : base),
+                     .arg(detail::quoteScriptArg(leftArg),
+                          detail::quoteScriptArg(rightArg),
+                          detail::quoteScriptArg(baseArg),
                           detail::quoteScriptArg(mergeOut.isEmpty() ? QStringLiteral("merged_out") : mergeOut));
     } else {
+        lines << i18n::tr("# 2. 自动识别文件类型并生成对比报告");
         lines << QStringLiteral("compare auto %1 %2 report:\"compare_report_%date%.json\"")
-                     .arg(detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("%1") : left),
-                          detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("%2") : right));
+                     .arg(detail::quoteScriptArg(leftArg), detail::quoteScriptArg(rightArg));
     }
 
     return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
+QString buildSessionCliCommand(const QString& scriptPath,
+                               const QJsonObject& state,
+                               const ScriptExportOptions& options)
+{
+    const QString scriptName = scriptPath.trimmed().isEmpty()
+        ? QStringLiteral("script.txt")
+        : QDir::toNativeSeparators(scriptPath.trimmed());
+    QStringList parts;
+    parts << QStringLiteral("Compare.com");
+    parts << (QLatin1Char('@') + detail::quoteScriptArg(scriptName));
+    if (options.dryRunCommand) {
+        parts << QStringLiteral("--dry-run");
+    }
+    if (options.parameterizePaths) {
+        const auto pickStr = [&](std::initializer_list<const char*> keys) -> QString {
+            for (const char* k : keys) {
+                const QString v = state.value(QLatin1String(k)).toString().trimmed();
+                if (!v.isEmpty()) return v;
+            }
+            return QString();
+        };
+        const QString left = pickStr({"folderLeftPath", "textLeftPath", "tableLeftPath",
+                                      "binaryLeftPath", "imageLeftPath", "folderMergeLeftPath",
+                                      "leftPath", "fileA"});
+        const QString right = pickStr({"folderRightPath", "textRightPath", "tableRightPath",
+                                       "binaryRightPath", "imageRightPath", "folderMergeRightPath",
+                                       "rightPath", "fileB"});
+        parts << detail::quoteScriptArg(left.isEmpty() ? QStringLiteral("left_path") : left);
+        parts << detail::quoteScriptArg(right.isEmpty() ? QStringLiteral("right_path") : right);
+    }
+    return parts.join(QLatin1Char(' '));
 }
 
 } // namespace scriptengine

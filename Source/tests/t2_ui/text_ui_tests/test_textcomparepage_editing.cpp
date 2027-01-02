@@ -38,10 +38,10 @@ void runTextEditingAndPatchTests(QApplication& app,
         QStringLiteral("textHexDetailsAction"));
     QAction* sectionAlignmentDetails = sectionDialog.findChild<QAction*>(
         QStringLiteral("textAlignmentDetailsAction"));
-    QLabel* sectionLeftLineDetail = sectionDialog.findChild<QLabel*>(
-        QStringLiteral("textLeftLineDetail"));
-    QLabel* sectionRightLineDetail = sectionDialog.findChild<QLabel*>(
-        QStringLiteral("textRightLineDetail"));
+    QPlainTextEdit* sectionDetailLeft = sectionDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textDetailLeftEdit"));
+    QPlainTextEdit* sectionDetailRight = sectionDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textDetailRightEdit"));
     QLabel* sectionStatus = sectionDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
     if (sectionStart) sectionStart->click();
     QEventLoop sectionLoop;
@@ -71,11 +71,9 @@ void runTextEditingAndPatchTests(QApplication& app,
                          "two adjacent differences should form one copyable section");
     sectionAlignmentDetails->setChecked(true);
     app.processEvents();
-    failures += !require(sectionLeftLineDetail && sectionRightLineDetail
-                         && sectionLeftLineDetail->text().contains(QString::fromUtf8("对齐"))
-                         && sectionRightLineDetail->text().contains(QString::fromUtf8("对齐"))
-                         && (sectionLeftLineDetail->text().contains(QChar(0x00B7))
-                             || sectionRightLineDetail->text().contains(QChar(0x00B7))),
+    failures += !require(sectionDetailLeft && sectionDetailRight
+                         && (sectionDetailLeft->toPlainText().contains(QChar(0x00B7))
+                             || sectionDetailRight->toPlainText().contains(QChar(0x00B7))),
                          "alignment details should expose real character gaps for the current modified line");
     sectionAlignmentDetails->setChecked(false);
     app.processEvents();
@@ -102,7 +100,11 @@ void runTextEditingAndPatchTests(QApplication& app,
         app.processEvents();
     }
     const int holdMilliseconds = qEnvironmentVariableIntValue("TEXT_UI_HOLD_MS");
-    if (holdMilliseconds > 0) QTest::qWait(holdMilliseconds);
+    if (holdMilliseconds > 0) {
+        QEventLoop holdLoop;
+        QTimer::singleShot(holdMilliseconds, &holdLoop, &QEventLoop::quit);
+        holdLoop.exec();
+    }
     if (sectionCopyRight) sectionCopyRight->click();
     app.processEvents();
     QPlainTextEdit* sectionRightPreview = sectionDialog.findChild<QPlainTextEdit*>(
@@ -177,7 +179,7 @@ void runTextEditingAndPatchTests(QApplication& app,
     QString inlineRightText;
     for (int line = 1; line <= 200; ++line) {
         if (line == 100) {
-            const QString prefix = QString(2000, QLatin1Char('x'));
+            const QString prefix = QString(2200, QLatin1Char('x'));
             inlineLeftText += prefix + QString::fromUtf8("<项目  id=\"10\">相同内容</项目>\n");
             inlineRightText += prefix + QString::fromUtf8("<项目 id=\"11\">相同内容</项目>\n");
         } else {
@@ -212,8 +214,8 @@ void runTextEditingAndPatchTests(QApplication& app,
         QStringLiteral("textDifferenceDetail"));
     QAction* inlineHexDetails = inlineDialog.findChild<QAction*>(
         QStringLiteral("textHexDetailsAction"));
-    QLabel* inlineLeftLineDetail = inlineDialog.findChild<QLabel*>(
-        QStringLiteral("textLeftLineDetail"));
+    QPlainTextEdit* inlineDetailLeft = inlineDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textDetailLeftEdit"));
     QPushButton* inlineEditModeButton = inlineDialog.findChild<QPushButton*>(
         QStringLiteral("textEditButton"));
     QToolButton* inlineLeftSave = inlineDialog.findChild<QToolButton*>(
@@ -277,10 +279,10 @@ void runTextEditingAndPatchTests(QApplication& app,
     if (inlineHexDetails) inlineHexDetails->setChecked(true);
     app.processEvents();
     failures += !require(inlineHexDetails && inlineHexDetails->isChecked()
-                         && inlineLeftLineDetail
-                         && inlineLeftLineDetail->text().contains(QStringLiteral("78 78 78"))
-                         && inlineLeftLineDetail->text().contains(QString::fromUtf8("另有"))
-                         && inlineLeftLineDetail->text().size() < 240,
+                         && inlineDetailLeft
+                         && inlineDetailLeft->toPlainText().contains(QStringLiteral("78 78 78"))
+                         && inlineDetailLeft->toPlainText().contains(QStringLiteral("(+"))
+                         && inlineDetailLeft->toPlainText().size() < 6400,
                          "hex details should cap long retained lines instead of expanding with input length");
 
     if (!textCaptureDir.isEmpty()) {
@@ -630,12 +632,8 @@ void runTextEditingAndPatchTests(QApplication& app,
         app.processEvents();
         auto* startBtn = fDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
         if (startBtn) startBtn->click();
-        QElapsedTimer waitT;
-        waitT.start();
-        while (waitT.elapsed() < 5000 && fDlg.isComparisonRunning()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&fDlg]() { return !fDlg.isComparisonRunning(); }, 5000),
+                             "TextFindBar fixture comparison should finish");
         app.processEvents();
 
         auto* rPrev = fDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
@@ -701,11 +699,8 @@ void runTextEditingAndPatchTests(QApplication& app,
         }
         auto* jStart = jDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
         if (jStart) jStart->click();
-        waitT.restart();
-        while (waitT.elapsed() < 5000 && jDlg.isComparisonRunning()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&jDlg]() { return !jDlg.isComparisonRunning(); }, 5000),
+                             "Structured JSON comparison should finish");
         app.processEvents();
         auto* badge = jDlg.findChild<QLabel*>(QStringLiteral("textStructuredBadge"));
         auto* exportNormBtn = jDlg.findChild<QPushButton*>(QStringLiteral("textExportNormalizedButton"));
@@ -787,12 +782,8 @@ void runTextEditingAndPatchTests(QApplication& app,
                              "v6.2.0-1 aligned dialog controls should exist");
 
         if (alStart) alStart->click();
-        QElapsedTimer alWait;
-        alWait.start();
-        while (alWait.elapsed() < 5000 && alDlg.isComparisonRunning()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&alDlg]() { return !alDlg.isComparisonRunning(); }, 5000),
+                             "v6.2.0-1 aligned comparison should finish");
         app.processEvents();
 
         auto hasHatchAtBlock = [](QPlainTextEdit* ed, int blk) {
@@ -989,7 +980,8 @@ void runTextEditingAndPatchTests(QApplication& app,
 
         TextComparePage v63Dlg(pLeftPath, pRightPath);
         v63Dlg.show();
-        QTest::qWait(20);
+        failures += !require(QTest::qWaitFor([&v63Dlg]() { return v63Dlg.isVisible(); }, 1000),
+                             "v6.3 text dialog should become visible");
         auto* v63Recompare = v63Dlg.findChild<QAction*>(QStringLiteral("textRecompareAction"));
         if (v63Recompare) v63Recompare->trigger();
         failures += !require(QTest::qWaitFor([&v63Dlg]() { return !v63Dlg.isComparisonRunning(); }, 5000),
@@ -1078,6 +1070,55 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && restoredDlg.manualAlignments().first() == ma,
                              "textManualAlignments should round-trip through workflowSessionState");
 
+        // v9.2.0 Batch 3: F6 visual manual alignment banner/Esc + Ctrl+F2 quick line bookmark
+        {
+            v63Dlg.setManualAlignments({});
+            app.processEvents();
+            auto* alignAct = v63Dlg.findChild<QAction*>(QStringLiteral("textAlignWithAction"));
+            auto* alignBanner = v63Dlg.findChild<QFrame*>(QStringLiteral("textManualAlignBanner"));
+            auto* alignCancelBtn = v63Dlg.findChild<QPushButton*>(QStringLiteral("textManualAlignCancelButton"));
+            auto* quickBmAct = v63Dlg.findChild<QAction*>(QStringLiteral("textToggleLineBookmarkAction"));
+            auto* v63Right = v63Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+            failures += !require(alignAct && alignAct->shortcut() == QKeySequence(Qt::Key_F6)
+                                     && alignBanner && alignCancelBtn
+                                     && quickBmAct && quickBmAct->shortcut() == QKeySequence(QStringLiteral("Ctrl+F2")),
+                                 "F6 manual alignment action/banner and Ctrl+F2 quick bookmark action must exist");
+            if (alignAct && alignBanner && alignCancelBtn && quickBmAct && v63Left && v63Right) {
+                v63Dlg.show();
+                app.processEvents();
+                v63Left->setFocus();
+                v63Left->setTextCursor(QTextCursor(v63Left->document()->findBlockByNumber(1)));
+                alignAct->trigger();
+                app.processEvents();
+                failures += !require(v63Dlg.property("textManualAlignmentPending").toBool()
+                                         && alignBanner->isVisible()
+                                         && v63Right->viewport()->cursor().shape() == Qt::CrossCursor,
+                                     "F6 alignWith should enter visual alignment mode with banner and crosshair cursor");
+
+                // Esc cancels pending visual alignment mode cleanly
+                QTest::keyClick(v63Left, Qt::Key_Escape);
+                app.processEvents();
+                failures += !require(!v63Dlg.property("textManualAlignmentPending").toBool()
+                                         && !alignBanner->isVisible()
+                                         && v63Right->viewport()->cursor().shape() != Qt::CrossCursor,
+                                     "Esc must cancel pending F6 visual manual alignment mode");
+
+                // Ctrl+F2 quick bookmark toggle adds then removes bookmark on current line
+                v63Dlg.setTextBookmarks({});
+                app.processEvents();
+                v63Left->setTextCursor(QTextCursor(v63Left->document()->findBlockByNumber(2)));
+                quickBmAct->trigger();
+                app.processEvents();
+                failures += !require(v63Dlg.textBookmarks().size() == 1
+                                         && v63Dlg.textBookmarks().first().second == 3,
+                                     "Ctrl+F2 quick bookmark should add bookmark on current line 3");
+                quickBmAct->trigger();
+                app.processEvents();
+                failures += !require(v63Dlg.textBookmarks().isEmpty(),
+                                     "triggering Ctrl+F2 again on same line should remove the line bookmark");
+            }
+        }
+
         // v7.11.0 Batch 2: one-click text minimap toggle, default minor-diff layering, draft syntax sniffing & clean close
         auto* mmBtn = v63Dlg.findChild<QToolButton*>(QStringLiteral("textMinimapToggle"));
         auto* mmL = v63Dlg.findChild<QWidget*>(QStringLiteral("textLeftMinimap"));
@@ -1112,6 +1153,40 @@ void runTextEditingAndPatchTests(QApplication& app,
                              && TextSyntaxHighlighter::sniffLangFromContent(QStringLiteral("{\"k\": 1}")) == SyntaxLang::Json
                              && TextSyntaxHighlighter::sniffLangFromContent(QStringLiteral("#include <vector>\nint main() {}")) == SyntaxLang::Cpp,
                              "blank draft should sniff syntax, classify trailing-ws as minor, and close without unsaved modal");
+
+        // v9.3.0 Batch 2: Per-side read-only lock & visual bookmark list popover
+        auto* v63RightRo = v63Dlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
+        auto* rightLockBtn = v63Dlg.findChild<QToolButton*>(QStringLiteral("textRightReadOnlyLock"));
+        failures += !require(v63RightRo && rightLockBtn && !v63Dlg.isSideReadOnly(true),
+                             "textRightReadOnlyLock button should exist and start unlocked");
+        v63Dlg.setSideReadOnly(true, true);
+        app.processEvents();
+        failures += !require(v63Dlg.isSideReadOnly(true)
+                             && !v63Dlg.isSideReadOnly(false)
+                             && v63RightRo && v63RightRo->isReadOnly()
+                             && rightLockBtn && rightLockBtn->isChecked(),
+                             "locking right side must make right preview read-only and check lock button");
+        v63Dlg.setSideReadOnly(true, false);
+        app.processEvents();
+        failures += !require(!v63Dlg.isSideReadOnly(true)
+                             && v63RightRo && !v63RightRo->isReadOnly(),
+                             "unlocking right side must restore live editing");
+
+        v63Dlg.setTextBookmarks({{1, 2}, {2, 4}});
+        app.processEvents();
+        v63Dlg.showBookmarkListPopover();
+        app.processEvents();
+        auto* bmPopover = v63Dlg.findChild<QFrame*>(QStringLiteral("textBookmarkPopover"));
+        auto* bmClearBtn = bmPopover ? bmPopover->findChild<QPushButton*>(QStringLiteral("textBookmarkPopoverClearBtn")) : nullptr;
+        failures += !require(bmPopover && bmPopover->isVisible() && bmClearBtn && bmClearBtn->isEnabled(),
+                             "showBookmarkListPopover should open visible bookmark popover with enabled clear button");
+        if (bmClearBtn) {
+            bmClearBtn->click();
+            app.processEvents();
+        }
+        failures += !require(v63Dlg.textBookmarks().isEmpty(),
+                             "clicking clear in bookmark popover should remove all text bookmarks");
+        if (bmPopover) bmPopover->close();
     }
 
 }

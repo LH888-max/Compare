@@ -26,7 +26,6 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     : QDialog(parent),
       tabBar_(new QTabBar(this)),
       stack_(new QStackedWidget(this)),
-      resetButton_(new QPushButton(i18n::tr("恢复默认"), this)),
       applyScopeCombo_(new QComboBox(this)),
       cancelButton_(new QPushButton(i18n::tr("取消"), this)),
       okButton_(new QPushButton(i18n::tr("确定"), this))
@@ -71,7 +70,6 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     helpButton_->setAutoRaise(true);
     helpButton_->setToolTip(i18n::tr("查看此规则的帮助说明 (F1)"));
     helpButton_->setAccessibleName(i18n::tr("规则帮助"));
-    resetButton_->setObjectName(QStringLiteral("sessionRulesResetButton"));
     applyScopeCombo_->setObjectName(QStringLiteral("sessionRulesApplyScope"));
     applyScopeCombo_->addItem(i18n::tr("仅用于当前视图"),
                               static_cast<int>(ApplyScope::CurrentViewOnly));
@@ -81,12 +79,10 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
         i18n::tr("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
     cancelButton_->setObjectName(QStringLiteral("sessionRulesCancelButton"));
     okButton_->setObjectName(QStringLiteral("sessionRulesOkButton"));
-    okButton_->setProperty("dialogPrimaryAction", true);
+    okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);
-    resetButton_->setVisible(false);
     applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
     footer->addWidget(helpButton_);
-    footer->addWidget(resetButton_);
     footer->addWidget(applyScopeCombo_);
     footer->addStretch(1);
     footer->addWidget(cancelButton_);
@@ -110,11 +106,6 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     PreferencesBus::bindHelpShortcut(this, resolveRulesHelpTarget);
 
     connect(tabBar_, &QTabBar::currentChanged, stack_, &QStackedWidget::setCurrentIndex);
-    connect(resetButton_, &QPushButton::clicked, this, [this]() {
-        if (resetHandler_) {
-            resetHandler_();
-        }
-    });
     connect(cancelButton_, &QPushButton::clicked, this, &QDialog::reject);
     connect(okButton_, &QPushButton::clicked, this, &QDialog::accept);
     syncTabBarVisibility();
@@ -161,23 +152,9 @@ int SessionRulesDialog::currentTab() const
     return tabBar_ ? tabBar_->currentIndex() : -1;
 }
 
-void SessionRulesDialog::setResetHandler(std::function<void()> onReset)
-{
-    resetHandler_ = std::move(onReset);
-    resetButton_->setVisible(static_cast<bool>(resetHandler_));
-}
-
 void SessionRulesDialog::setApplyHandler(std::function<void()> onApply)
 {
     applyHandler_ = std::move(onApply);
-}
-
-void SessionRulesDialog::setWorkflowPage(IWorkflowPage* page)
-{
-    workflowPage_ = page;
-    if (applyScopeCombo_) {
-        applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
-    }
 }
 
 SessionRulesDialog::ApplyScope SessionRulesDialog::applyScope() const
@@ -195,7 +172,6 @@ void SessionRulesDialog::setApplyScope(ApplyScope scope)
 
 IWorkflowPage* SessionRulesDialog::resolveWorkflowPage() const
 {
-    if (workflowPage_) return workflowPage_;
     QWidget* p = parentWidget();
     while (p) {
         if (auto* wf = dynamic_cast<IWorkflowPage*>(p)) {
@@ -270,15 +246,6 @@ void SessionRulesDialog::openRules()
     activateWindow();
 }
 
-void SessionRulesDialog::toggleRules()
-{
-    if (isVisible()) {
-        reject();
-    } else {
-        openRules();
-    }
-}
-
 void SessionRulesDialog::reject()
 {
     restoreSnapshot();
@@ -307,7 +274,6 @@ void SessionRulesDialog::accept()
             }
         }
     }
-    emit rulesApplied();
 }
 
 void SessionRulesDialog::captureSnapshot()

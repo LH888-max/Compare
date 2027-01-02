@@ -1,7 +1,7 @@
 #ifndef SETTINGSDIALOG_H
 #define SETTINGSDIALOG_H
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QDialog>
 #include <QVector>
@@ -60,6 +60,7 @@ private:
     QCheckBox* smoothScrollCheck_ = nullptr;
     QCheckBox* classicMenuCheck_ = nullptr;
     QCheckBox* singleInstanceCheck_ = nullptr;
+    QCheckBox* autoReloadCheck_ = nullptr;
     QComboBox* startupCombo_;
     QComboBox* monoFamilyCombo_;
     bool fontFamiliesLoaded_ = false;

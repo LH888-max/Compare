@@ -3,7 +3,7 @@
 
 #include "binaryreport.h"
 #include "filecomparer.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QString>
@@ -42,6 +42,8 @@ struct Controls {
     QCheckBox* showAsciiCheck = nullptr;
     QPushButton* leftFileButton = nullptr;
     QPushButton* rightFileButton = nullptr;
+    QToolButton* leftReadOnlyButton = nullptr;
+    QToolButton* rightReadOnlyButton = nullptr;
     QPushButton* startButton = nullptr;
     QPushButton* cancelButton = nullptr;
     QToolButton* parameterToggle = nullptr;

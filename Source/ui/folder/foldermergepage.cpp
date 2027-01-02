@@ -8,6 +8,7 @@
 #include "pairedresultview_overview.h"
 #include "printbus.h"
 #include "responsivecommandbar.h"
+#include "segmentedgroup.h"
 #include "sessionrulesdialog.h"
 #include "smoothscroll.h"
 #include "toggleswitch.h"
@@ -139,10 +140,9 @@ FolderMergePage::FolderMergePage(const QString& basePath,
       taskHost_(new comparetask::AsyncTaskHost(this))
 {
     auto* sessionStatusBar = new workflowux::ShellStatus(
-        i18n::tr("请选择三个输入文件夹并分析。"), this, false);
+        i18n::tr("请选择三个输入文件夹并分析。"), this);
     summaryLabel_ = sessionStatusBar->messageLabel();
     progressBar_ = sessionStatusBar->progressBar();
-    progressBar_->hide();
     setWindowTitle(i18n::tr("三方文件夹合并"));
     leftEdit_->setObjectName(QStringLiteral("folderMergeLeftPath"));
     baseEdit_->setObjectName(QStringLiteral("folderMergeBasePath"));
@@ -215,13 +215,37 @@ FolderMergePage::FolderMergePage(const QString& basePath,
 
     ResponsiveCommandBar* commands = new ResponsiveCommandBar(
         QStringLiteral("folderMergeCommandBar"), this);
+    auto* allFilterBtn = new QToolButton(this);
+    auto* conflictFilterBtn = new QToolButton(this);
+    auto* changedFilterBtn = new QToolButton(this);
+    allFilterBtn->setObjectName(QStringLiteral("folderMergeAll"));
+    allFilterBtn->setText(i18n::tr("全部"));
+    allFilterBtn->setIcon(apptheme::icon(apptheme::IconId::FilterAll));
+    conflictFilterBtn->setObjectName(QStringLiteral("folderMergeConflicts"));
+    conflictFilterBtn->setText(i18n::tr("冲突"));
+    conflictFilterBtn->setIcon(apptheme::icon(apptheme::IconId::FilterDiff));
+    changedFilterBtn->setObjectName(QStringLiteral("folderMergeChanged"));
+    changedFilterBtn->setText(i18n::tr("变更"));
+    changedFilterBtn->setIcon(apptheme::icon(apptheme::IconId::FilterSame));
+    for (QToolButton* b : {allFilterBtn, conflictFilterBtn, changedFilterBtn}) {
+        b->setCheckable(true);
+        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b->setIconSize(QSize(14, 14));
+        b->setProperty("filterPill", true);
+    }
+    allFilterBtn->setChecked(true);
+    auto* filterSeg = new SegmentedGroup(this);
+    filterSeg->setObjectName(QStringLiteral("folderMergeFilterSegment"));
+    filterSeg->setButtons({allFilterBtn, conflictFilterBtn, changedFilterBtn});
+    commands->addWidget(filterSeg);
+    commands->addSeparator(ResponsiveCommandBar::Secondary);
     commands->addButton(analyzeButton_, ResponsiveCommandBar::Essential, i18n::tr("分析"));
     commands->addButton(executeButton_, ResponsiveCommandBar::Essential, i18n::tr("执行"));
     commands->addButton(cancelButton_, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
     commands->addSeparator(ResponsiveCommandBar::Secondary);
-    commands->addButton(leftChoiceButton_, ResponsiveCommandBar::Secondary);
-    commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary);
-    commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary);
+    commands->addButton(leftChoiceButton_, ResponsiveCommandBar::Secondary, i18n::tr("左侧"));
+    commands->addButton(baseChoiceButton_, ResponsiveCommandBar::Secondary, i18n::tr("基准"));
+    commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary, i18n::tr("右侧"));
     commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
     commands->addSeparator(ResponsiveCommandBar::Secondary);
     rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
@@ -305,6 +329,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     table_->setColumnWidth(7, mergeTimeW);
     table_->setColumnWidth(8, mergeTimeW);
     hh->setSectionResizeMode(0, QHeaderView::Stretch);
+    workflowux::persistHeaderWidths(hh, QStringLiteral("foldermerge_hdr"));
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -372,8 +397,17 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     filterEdit_->setPlaceholderText(i18n::tr("按相对路径过滤..."));
     filterEdit_->setClearButtonEnabled(true);
     filterEdit_->setMaximumWidth(200);
-    commands->addAuxiliaryWidget(filterCombo_, ResponsiveCommandBar::Secondary);
+    filterCombo_->setVisible(false);
     commands->addAuxiliaryWidget(filterEdit_, ResponsiveCommandBar::Secondary);
+    const auto syncFilterSegment = [allFilterBtn, conflictFilterBtn, changedFilterBtn](int idx) {
+        allFilterBtn->setChecked(idx == 0);
+        conflictFilterBtn->setChecked(idx == 1);
+        changedFilterBtn->setChecked(idx == 3 || idx == 2);
+    };
+    connect(allFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(0); });
+    connect(conflictFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(1); });
+    connect(changedFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(3); });
+    connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, syncFilterSegment);
 
     QWidget* sessionContent = new QWidget(this);
     sessionContent->setObjectName(QStringLiteral("sessionContent"));
@@ -549,7 +583,18 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     nextConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     addAction(nextConflictAct);
     connect(nextConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(1); });
-    workflowux::installStandardShortcuts(this, analyzeButton_, cancelButton_);
+    workflowux::installStandardShortcuts(
+        this, analyzeButton_, cancelButton_, nullptr, nullptr,
+        [this]() {
+            if (filterEdit_ && filterEdit_->hasFocus()) {
+                if (!filterEdit_->text().isEmpty()) {
+                    filterEdit_->clear();
+                }
+                if (table_) table_->setFocus(Qt::ShortcutFocusReason);
+                return true;
+            }
+            return false;
+        });
     workflowux::installLinkedFontZoom(this, {table_});
     workflowux::setTabSequence({leftEdit_, leftBrowse, baseEdit_, baseBrowse,
                                 rightEdit_, rightBrowse, outputEdit_, outputBrowse,
@@ -596,9 +641,6 @@ void FolderMergePage::setRunning(bool running)
     if (running) {
         executeButton_->setEnabled(false);
         executeAction_->setEnabled(false);
-        progressBar_->show();
-    } else {
-        progressBar_->hide();
     }
     updateChoiceButtons();
     emit busyChanged();

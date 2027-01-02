@@ -22,7 +22,8 @@ void CachedOverviewLane::clear()
 const QPixmap& CachedOverviewLane::ensure(const QSize& logicalSize,
                                           qreal dpr,
                                           bool dark,
-                                          const std::function<void(QPainter&)>& render)
+                                          const std::function<void(QPainter&)>& render,
+                                          quint64 styleKey)
 {
     const qreal clampedDpr = qBound<qreal>(1.0, dpr > 0.0 ? dpr : 1.0, 4.0);
     const int dprKey = qRound(clampedDpr * 100.0);
@@ -36,7 +37,8 @@ const QPixmap& CachedOverviewLane::ensure(const QSize& logicalSize,
         && renderedRevision_ == revision_
         && cachedSize_ == logicalSize
         && cachedDprKey_ == dprKey
-        && cachedDark_ == dark) {
+        && cachedDark_ == dark
+        && cachedStyleKey_ == styleKey) {
         return pixmap_;
     }
 
@@ -56,6 +58,7 @@ const QPixmap& CachedOverviewLane::ensure(const QSize& logicalSize,
     cachedDpr_ = clampedDpr;
     cachedDprKey_ = dprKey;
     cachedDark_ = dark;
+    cachedStyleKey_ = styleKey;
     renderedRevision_ = revision_;
     valid_ = true;
     return pixmap_;

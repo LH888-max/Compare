@@ -15,6 +15,7 @@ namespace i18n {
 
 namespace {
 
+inline constexpr const char* kForceLanguageEnv = "BFC_FORCE_LANGUAGE";
 std::atomic<bool> g_isEnglish{false};
 
 } // namespace

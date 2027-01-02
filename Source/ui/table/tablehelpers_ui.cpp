@@ -13,6 +13,7 @@
 #include "sqlite_table_adapter.h"
 #include "textcodec.h"
 #include "toggleswitch.h"
+#include "workflowux.h"
 #include "xls_table_adapter.h"
 #include "xlsx_table_adapter.h"
 #include "i18n.h"
@@ -77,6 +78,7 @@ void buildTableUi(QWidget* page,
     c->columnMappingEdit = new QLineEdit(page);
     c->columnRulesEdit = new QLineEdit(page);
     c->numericToleranceSpin = new QDoubleSpinBox(page);
+    c->numericRelativeToleranceSpin = new QDoubleSpinBox(page);
     c->dateTimeToleranceSpin = new QSpinBox(page);
     c->sortCheck = new ToggleSwitch(i18n::tr("按关键列自动排序对齐"), page);
     c->alignUnsortedCheck = new ToggleSwitch(i18n::tr("无主键智能行对齐"), page);
@@ -101,7 +103,7 @@ void buildTableUi(QWidget* page,
     c->advancedWidget = new QWidget(page);
     c->pairedResults = new PairedResultView(page);
 
-    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个表格文件。"), page, false);
+    auto* statusBar = new workflowux::ShellStatus(i18n::tr("请选择左右两个表格文件。"), page);
     c->progressBar = statusBar->progressBar();
     c->statusLabel = statusBar->messageLabel();
     c->sourceInfoLabel = statusBar->addMetric(i18n::tr("来源"), QString());
@@ -149,6 +151,7 @@ void buildTableUi(QWidget* page,
     c->columnRulesEdit->setObjectName(QStringLiteral("tableColumnRules"));
     c->columnRulesEdit->setMinimumWidth(140);
     c->numericToleranceSpin->setObjectName(QStringLiteral("tableNumericTolerance"));
+    c->numericRelativeToleranceSpin->setObjectName(QStringLiteral("tableNumericRelativeTolerance"));
     c->dateTimeToleranceSpin->setObjectName(QStringLiteral("tableDateTimeTolerance"));
     c->sortCheck->setObjectName(QStringLiteral("tableExternalSort"));
     c->alignUnsortedCheck->setObjectName(QStringLiteral("tableAlignUnsortedRows"));
@@ -173,6 +176,7 @@ void buildTableUi(QWidget* page,
     model->setObjectName(QStringLiteral("tableResultsModel"));
     c->pairedResults->setModel(model);
     c->pairedResults->setVisibleColumns({0, 1, 3, 5, 6, 7, 9}, {2, 4, 6, 8, 10});
+    c->pairedResults->persistLayout(QStringLiteral("table"));
 
     c->delimiterCombo->addItem(i18n::tr("逗号 (, )"), static_cast<int>(','));
     c->delimiterCombo->addItem(i18n::tr("制表符 (Tab)"), static_cast<int>('\t'));
@@ -213,8 +217,15 @@ void buildTableUi(QWidget* page,
     c->columnRulesEdit->setToolTip(i18n::tr("为指定列（1起始）设置独立类型与容差：列号:text|number|datetime[:容差]"));
     c->columnRulesEdit->setMaximumWidth(200);
     c->numericToleranceSpin->setRange(0.0, 1.0e12);
-    c->numericToleranceSpin->setDecimals(6);
+    c->numericToleranceSpin->setDecimals(8);
+    c->numericToleranceSpin->setSingleStep(0.0001);
     c->numericToleranceSpin->setValue(0.0);
+    c->numericToleranceSpin->setToolTip(i18n::tr("数值绝对容差（|A - B| ≤ 容差），例如 0.000001 避免浮点尾差误报红。"));
+    c->numericRelativeToleranceSpin->setRange(0.0, 1.0e6);
+    c->numericRelativeToleranceSpin->setDecimals(8);
+    c->numericRelativeToleranceSpin->setSingleStep(0.000001);
+    c->numericRelativeToleranceSpin->setValue(0.0);
+    c->numericRelativeToleranceSpin->setToolTip(i18n::tr("数值相对误差容差比例（|A - B| ≤ 相对容差 × max(|A|, |B|)），例如 0.000001 表示 1e-6 相对误差。"));
     c->dateTimeToleranceSpin->setRange(0, 315360000);
     c->dateTimeToleranceSpin->setValue(0);
     c->progressBar->setRange(0, 1000);
@@ -368,7 +379,8 @@ void buildTableUi(QWidget* page,
     t2Lay->setSpacing(10);
     t2Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("比对与容差"), {
         makeRow({c->whitespaceCheck, c->caseCheck}),
-        makeRow({new QLabel(i18n::tr("数字容差")), c->numericToleranceSpin, new QLabel(i18n::tr("日期时间容差（秒）")), c->dateTimeToleranceSpin})
+        makeRow({new QLabel(i18n::tr("绝对数值容差")), c->numericToleranceSpin, new QLabel(i18n::tr("相对浮点容差")), c->numericRelativeToleranceSpin}),
+        makeRow({new QLabel(i18n::tr("日期时间容差（秒）")), c->dateTimeToleranceSpin})
     }, t2));
     c->rulesDialog->addTab(i18n::tr("比较与容差"), t2);
 
@@ -408,7 +420,7 @@ void buildTableUi(QWidget* page,
     c->searchEdit->setPlaceholderText(i18n::tr("过滤键或字段值..."));
     c->searchEdit->setClearButtonEnabled(true);
     c->searchEdit->setMinimumWidth(72);
-    c->searchEdit->setMaximumWidth(150);
+    c->searchEdit->setMaximumWidth(196);
     c->filterCountLabel = new QLabel(i18n::tr("0 / 0"), page);
     c->filterCountLabel->setObjectName(QStringLiteral("tableFilterCount"));
 
@@ -538,6 +550,7 @@ void applyTableRunningState(TableControls* c, bool running, bool canPrint)
     c->columnRulesEdit->setEnabled(!running);
     if (c->columnRulesPanel) c->columnRulesPanel->setControlsEnabled(!running);
     c->numericToleranceSpin->setEnabled(!running);
+    if (c->numericRelativeToleranceSpin) c->numericRelativeToleranceSpin->setEnabled(!running);
     c->dateTimeToleranceSpin->setEnabled(!running);
     const bool hasKey = c->keyColumnSpin->value() > 0 || !c->additionalKeyColumnsEdit->text().trimmed().isEmpty();
     c->sortCheck->setEnabled(!running && hasKey);

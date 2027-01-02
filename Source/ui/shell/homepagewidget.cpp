@@ -69,7 +69,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(i18n::tr("打开") + title_);
+        setAccessibleName(i18n::tr("打开 %1").arg(title_));
         setProperty("bfcThemeAware", true);
     }
 
@@ -167,7 +167,7 @@ public:
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
-        setAccessibleName(i18n::tr("新建") + title_ + i18n::tr("会话"));
+        setAccessibleName(i18n::tr("新建 %1 会话").arg(title_));
         setToolTip(i18n::tr(info.description));
         setProperty("bfcThemeAware", true);
     }
@@ -271,6 +271,27 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     connect(sessionRail_, &HomeSessionRail::folderBatchOpenRequested, this, [this](const QString& path) {
         if (workspace_) workspace_->openHomeSessionFolder(path);
     });
+    connect(sessionRail_, &HomeSessionRail::createFolderRequested, this, [this](const QString& parentPath) {
+        if (workspace_) workspace_->promptCreateHomeSessionFolder(parentPath);
+    });
+    connect(sessionRail_, &HomeSessionRail::renameFolderRequested, this, [this](const QString& path) {
+        if (workspace_) workspace_->promptRenameHomeSessionFolder(path);
+    });
+    connect(sessionRail_, &HomeSessionRail::deleteFolderRequested, this, [this](const QString& path) {
+        if (workspace_) workspace_->promptDeleteHomeSessionFolder(path);
+    });
+    connect(sessionRail_, &HomeSessionRail::editFolderRulesRequested, this, [this](const QString& path) {
+        if (workspace_) workspace_->editHomeSessionFolderRules(path);
+    });
+    connect(sessionRail_, &HomeSessionRail::sessionDroppedOnFolder, this, [this](int src, const QString& path) {
+        if (workspace_) workspace_->setHomeSessionFolder(src, path);
+    });
+    connect(sessionRail_, &HomeSessionRail::folderDroppedOnFolder, this, [this](const QString& src, const QString& dst) {
+        if (workspace_) workspace_->moveHomeSessionFolder(src, dst);
+    });
+    connect(sessionRail_, &HomeSessionRail::sessionInheritRulesToggled, this, [this](int src, bool inh) {
+        if (workspace_) workspace_->setHomeSessionInheritRules(src, inh);
+    });
     connect(sessionRail_, &HomeSessionRail::sessionSelected,
             this, &HomePageWidget::selectHomeSession);
     connect(sessionRail_, &HomeSessionRail::sessionOpened, this, [this](const QString& group, int src) {
@@ -290,7 +311,6 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
 
     primaryScroll_ = new QScrollArea(this);
     primaryScroll_->setObjectName(QStringLiteral("homePrimaryArea"));
-    primaryScroll_->setProperty("homeCanvas", true);
     primaryScroll_->setFrameShape(QFrame::NoFrame);
     primaryScroll_->setWidgetResizable(true);
     primaryScroll_->setFocusPolicy(Qt::NoFocus);
@@ -343,7 +363,7 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
 
     auto* heroSub = new QLabel(
         i18n::tr("选择比较类型、拖入文件，或从左侧继续最近会话"), centeredCol_);
-    heroSub->setProperty("mutedHint", true);
+    heroSub->setProperty("role", QStringLiteral("mutedHint"));
     heroSub->setWordWrap(true);
     titleCol->addWidget(heroSub);
     headerRow->addLayout(titleCol, 1);
@@ -364,7 +384,6 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
 
     auto* switcherFrame = new QFrame(centeredCol_);
     switcherFrame->setObjectName(QStringLiteral("themeModeSwitcher"));
-    switcherFrame->setProperty("homeThemeSwitcher", true);
     switcherFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     auto* swRow = new QHBoxLayout(switcherFrame);
     swRow->setContentsMargins(3, 3, 3, 3);
@@ -475,6 +494,9 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
     });
     connect(detailCard_, &HomeSessionDetailCard::lockRequested, this, [this](int s, bool locked) {
         if (workspace_) workspace_->lockHome(s, locked);
+    });
+    connect(detailCard_, &HomeSessionDetailCard::inheritRulesToggled, this, [this](int s, bool inh) {
+        if (workspace_) workspace_->setHomeSessionInheritRules(s, inh);
     });
     connect(detailCard_, &HomeSessionDetailCard::deleteRequested, this, [this](int s) {
         if (workspace_) workspace_->removeHomeSession(s);

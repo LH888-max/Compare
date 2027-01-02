@@ -1,3 +1,4 @@
+#include "applecolordialog.h"
 #include "apptheme.h"
 #include "bfc_ui_test_support.h"
 #include "cachedoverviewlane.h"
@@ -22,15 +23,19 @@
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QTimer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QGuiApplication>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollBar>
@@ -273,10 +278,10 @@ private slots:
         lay->addWidget(themeAware);
         host.resize(100, 100);
         host.show();
-        QTest::qWait(30);
+        QVERIFY(QTest::qWaitFor([themeAware]() { return themeAware->paints > 0; }, 1000));
         const int before = themeAware->paints;
         workflowux::refreshPagePreferences(&host);
-        QTest::qWait(30);
+        QVERIFY(QTest::qWaitFor([themeAware, before]() { return themeAware->paints > before; }, 1000));
         QVERIFY(themeAware->paints > before);
 
         // Default font keeps status bar compact (<= 28px), larger font grows cleanly
@@ -652,6 +657,31 @@ private slots:
         QVERIFY(QDir().mkpath(specialPath));
         QVERIFY(banner.checkSession(QStringLiteral("s2"), {specialPath}, false));
         QVERIFY(banner.isVisible());
+
+        // v9.3.0 Batch 2: ExternalChangeBanner live watch notification + auto-reload setting round-trip
+        banner.clearAll();
+        banner.recordSnapshot(QStringLiteral("s3"), {fPath});
+        QVERIFY(!banner.hasActualFileChanges(QStringLiteral("s3")));
+        {
+            QFile f(fPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("v4-live-watch-updated");
+        }
+        QVERIFY(banner.hasActualFileChanges(QStringLiteral("s3")));
+        QVERIFY(banner.notifyLiveChanges(QStringLiteral("s3"), {fPath}, true));
+        QVERIFY(banner.isVisible());
+        // Regression (v9.3.0 P1-6): Dismissing a live-change banner must persist across checkSession/notifyLiveChanges
+        dismissBtn->click();
+        QVERIFY(!banner.isVisible());
+        QVERIFY(!banner.checkSession(QStringLiteral("s3"), {fPath}, true));
+        QVERIFY(!banner.notifyLiveChanges(QStringLiteral("s3"), {fPath}, true));
+        QVERIFY(!banner.isVisible());
+        const bool origAutoReload = settingsstore::readAutoReloadExternalChanges();
+        settingsstore::writeAutoReloadExternalChanges(true);
+        QVERIFY(settingsstore::readAutoReloadExternalChanges());
+        settingsstore::writeAutoReloadExternalChanges(false);
+        QVERIFY(!settingsstore::readAutoReloadExternalChanges());
+        settingsstore::writeAutoReloadExternalChanges(origAutoReload);
         banner.clearAll();
         QVERIFY(!banner.isVisible());
     }
@@ -693,8 +723,13 @@ private slots:
             if (vis) ++busyShows;
             else ++busyHides;
         });
-        QTest::qWait(30);
+        QTimer* busyTimer = busy.findChild<QTimer*>();
+        QVERIFY(busy.isActive() && !busy.isBusyVisible());
+        QVERIFY(busyTimer && busyTimer->isActive() && busyTimer->interval() == 150);
+        QCoreApplication::processEvents();
+        QCOMPARE(busyShows, 0);
         busy.stop();
+        QVERIFY(!busy.isActive() && !busyTimer->isActive());
         QCOMPARE(busyShows, 0);
         QCOMPARE(busyHides, 0);
 
@@ -881,7 +916,7 @@ private slots:
         QVERIFY(extraClicked);
 
         QCOMPARE(i18n::tr("测试文案"), QString::fromUtf8("测试文案"));
-        QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("zh_CN"));
+        QCOMPARE(i18n::normalizeLanguageCode(QString()), QStringLiteral("auto"));
         QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("en-US")), QStringLiteral("en_US"));
         QCOMPARE(i18n::normalizeLanguageCode(QStringLiteral("auto")), QStringLiteral("auto"));
         const QString autoEff = i18n::resolveEffectiveLanguage(QStringLiteral("auto"));
@@ -930,6 +965,104 @@ private slots:
         QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
         qunsetenv("BFC_FORCE_THEME");
         QCOMPARE(apptheme::currentMode(), apptheme::Mode::Light);
+    }
+
+    void testV91Batch3AppleSurfaceAndDialogs()
+    {
+        for (const bool dark : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(dark);
+            QVERIFY(qss.contains(QStringLiteral("QTextEdit[frameShape=\"0\"]")));
+            QVERIFY(qss.contains(QStringLiteral("QWidget QToolButton[autoRaise=\"true\"]")));
+            QVERIFY(qss.contains(QStringLiteral("QToolBar QToolButton")));
+            QVERIFY(qss.contains(QStringLiteral("QTreeView#helpNav::branch:selected:!active")));
+            QVERIFY(qss.contains(QStringLiteral("QTreeView::branch:selected:!active")));
+            QVERIFY(qss.contains(QStringLiteral("QListWidget#settingsNav::item:selected:!active")));
+            QVERIFY(qss.contains(QStringLiteral("QLabel#paneInfoLabel { color:")));
+            QVERIFY(qss.contains(QStringLiteral("border: 0; border-bottom: 1px solid")));
+        }
+
+        // QComboBox receives AppleComboItemDelegate via AppleProxyStyle::polish
+        QComboBox cb;
+        cb.addItems({QStringLiteral("A"), QStringLiteral("B")});
+        cb.show();
+        QCoreApplication::processEvents();
+        QVERIFY(cb.view() && cb.view()->property("bfcAppleComboDelegate").toBool());
+
+        // AppleColorDialog interactive RGB / Hex / Alpha sync & visual audit
+        AppleColorDialog colorDlg(QColor(0x12, 0x34, 0x56, 0xCC), true);
+        colorDlg.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(colorDlg.selectedColor(), QColor(0x12, 0x34, 0x56, 0xCC));
+        auto* hexEdit = colorDlg.findChild<QLineEdit*>(QStringLiteral("appleColorHexEdit"));
+        auto* rSpin = colorDlg.findChild<QSpinBox*>(QStringLiteral("appleColorRSpin"));
+        QVERIFY(hexEdit && rSpin);
+        rSpin->setValue(0xFE);
+        QCOMPARE(colorDlg.selectedColor().red(), 0xFE);
+        hexEdit->setText(QStringLiteral("#80112233"));
+        QMetaObject::invokeMethod(hexEdit, "editingFinished");
+        QCOMPARE(colorDlg.selectedColor(), QColor(0x11, 0x22, 0x33, 0x80));
+        QVERIFY(!colorDlg.grab().isNull());
+
+        // QMessageBox Apple Alert badge + icon() & defaultButton preservation
+        QMessageBox msg(QMessageBox::Warning, QStringLiteral("提醒"), QStringLiteral("确定继续执行操作？"));
+        msg.setInformativeText(QStringLiteral("此操作可在日志中查看详情。"));
+        msg.setStandardButtons(QMessageBox::Yes | QMessageBox::Cancel);
+        msg.setDefaultButton(QMessageBox::Cancel);
+        msg.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(msg.icon(), QMessageBox::Warning);
+        QVERIFY(!msg.iconPixmap().isNull());
+        QCOMPARE(msg.standardButton(msg.defaultButton()), QMessageBox::Cancel);
+        QVERIFY(msg.button(QMessageBox::Cancel)->property("primaryAction").toBool());
+
+        // QInputDialog Apple sheet styling
+        QInputDialog inDlg;
+        inDlg.setWindowTitle(QStringLiteral("重命名"));
+        inDlg.setLabelText(QStringLiteral("请输入新名称："));
+        inDlg.show();
+        QCoreApplication::processEvents();
+        QVERIFY(inDlg.minimumWidth() >= 360);
+        auto* box = inDlg.findChild<QDialogButtonBox*>();
+        QVERIFY(box && box->button(QDialogButtonBox::Ok)->property("primaryAction").toBool());
+
+        // Batch 4: Dark-mode diff palette & inline/selection overlay WCAG >= 4.5:1 contrast lock
+        const apptheme::Tokens darkTk = apptheme::tokens(true);
+        const QColor selBg = apptheme::blendOver(
+            QColor(darkTk.accent.red(), darkTk.accent.green(), darkTk.accent.blue(), 87), darkTk.surface);
+        const apptheme::DiffColorRole roles[] = {
+            apptheme::DiffColorRole::Equal, apptheme::DiffColorRole::Different,
+            apptheme::DiffColorRole::LeftOnly, apptheme::DiffColorRole::RightOnly,
+            apptheme::DiffColorRole::Conflict, apptheme::DiffColorRole::MinorDiff,
+            apptheme::DiffColorRole::Moved
+        };
+        for (const apptheme::DiffColorRole role : roles) {
+            const QColor bg = apptheme::defaultDiffColor(role, true);
+            QVERIFY2(contrastRatio(darkTk.textPrimary, bg) >= 4.5, "Dark diff fill contrast < 4.5:1");
+            const QColor selOver = apptheme::blendOver(
+                QColor(darkTk.accent.red(), darkTk.accent.green(), darkTk.accent.blue(), 87), bg);
+            QVERIFY2(contrastRatio(darkTk.textPrimary, selOver) >= 4.5, "Dark diff + selection contrast < 4.5:1");
+        }
+        const QColor darkMinorInline = apptheme::blendOver(
+            QColor(darkTk.accent.red(), darkTk.accent.green(), darkTk.accent.blue(), 40),
+            apptheme::defaultDiffColor(apptheme::DiffColorRole::MinorDiff, true));
+        const QColor darkDiffInline = apptheme::blendOver(
+            QColor(darkTk.danger.red(), darkTk.danger.green(), darkTk.danger.blue(), 46),
+            apptheme::defaultDiffColor(apptheme::DiffColorRole::Different, true));
+        QVERIFY2(contrastRatio(darkTk.accentText, darkMinorInline) >= 4.5, "Dark minor inline text < 4.5:1");
+        QVERIFY2(contrastRatio(darkTk.dangerText, darkDiffInline) >= 4.5, "Dark diff inline text < 4.5:1");
+        QVERIFY2(contrastRatio(darkTk.textPrimary, selBg) >= 4.5, "Dark selection contrast < 4.5:1");
+        // v9.1.0 Batch 6 regression: INACTIVE_SELECT_BG WCAG >= 4.5:1 in Light/Dark + #helpNav show-decoration-selected:0
+        const QRegularExpression inactRe(QStringLiteral("QTreeView::item:selected:!active\\s*\\{\\s*background:\\s*(#[0-9A-Fa-f]{6})"));
+        for (const bool isDk : {false, true}) {
+            const QString qss = apptheme::buildStyleSheet(isDk);
+            const auto m = inactRe.match(qss);
+            QVERIFY2(m.hasMatch(), "QTreeView inactive selection rule missing");
+            QVERIFY2(contrastRatio(apptheme::tokens(isDk).textPrimary, QColor(m.captured(1))) >= 4.5,
+                     "INACTIVE_SELECT_BG contrast < 4.5:1");
+            QVERIFY2(qss.contains(QStringLiteral("QTreeView#helpNav, QAbstractItemView#helpNav {"))
+                         && qss.contains(QStringLiteral("show-decoration-selected: 0;")),
+                     "#helpNav must suppress decoration-selected orphan pill");
+        }
     }
 };
 

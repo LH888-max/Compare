@@ -1,11 +1,14 @@
 #include "pairedresultview_overview.h"
 
 #include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "pairedresultview.h"
+#include "preferencesbus.h"
 #include "workflowux.h"
 #include "i18n.h"
 
 #include <QAbstractItemModel>
+#include <QEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -29,6 +32,18 @@ RowDifferenceOverview::RowDifferenceOverview(QTableView* view, QWidget* parent)
             this, QOverload<>::of(&QWidget::update));
     connect(view_->verticalScrollBar(), &QScrollBar::rangeChanged,
             this, QOverload<>::of(&QWidget::update));
+    connect(&PreferencesBus::instance(), &PreferencesBus::themeChanged,
+            this, &RowDifferenceOverview::rebuildCache);
+    connect(&PreferencesBus::instance(), &PreferencesBus::preferencesChanged,
+            this, &RowDifferenceOverview::rebuildCache);
+}
+
+void RowDifferenceOverview::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
+        rebuildCache();
+    }
 }
 
 void RowDifferenceOverview::setModel(QAbstractItemModel* model)
@@ -104,7 +119,8 @@ void RowDifferenceOverview::paintEvent(QPaintEvent*)
                 p.fillRect(lane.left() + 1, y, qMax(1, lane.width() - 2), h, c);
             }
             p.restore();
-        });
+        },
+        apptheme::styleVersion());
     painter.drawPixmap(0, 0, staticLane);
 
     if (!model_ || totalRows_ <= 0) {

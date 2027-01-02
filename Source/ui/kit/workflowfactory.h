@@ -2,7 +2,7 @@
 #define WORKFLOWFACTORY_H
 
 #include "workflowid.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QJsonObject>
 #include <QSet>
@@ -22,9 +22,11 @@ struct HostBridge {
     std::function<void()> onAutoSessionRequested;
     std::function<void(QWidget*, const QString&, const QString&)> onOpenFilesRequested;
     std::function<void(QWidget*, const QString&, const QString&)> onOpenAsTextRequested;
+    std::function<void(QWidget*, const QString&, const QString&, bool, quint64)> onOpenAsTextAtLineRequested;
     std::function<void(QWidget*)> onFolderResultsReset;
     std::function<void(const QString&, const QString&, quint64, quint64)> onOpenOffsetsRequested;
     std::function<void(const QString&, const QString&)> onOpenTwoWayMergeRequested;
+    std::function<void(const QString&, const QString&, const QString&)> onOpenDraftTextRequested;
     std::function<void(QWidget*, const QString&, const QString&, const QString&, const QString&, const QString&)>
         onOpenThreeWayMergeRequested;
     std::function<void(const QString&, const QString&)> onOpenArchiveFilesRequested;
@@ -91,11 +93,13 @@ bool checkOptionalString(const QJsonObject& state,
 
 // Workflow registry hosted in bfc_ui_kit, populated by bfc_shell from feature modules
 void registerWorkflows(const QVector<WorkflowDescriptor>& descriptors);
+QStringList registeredWorkflowIds();
 const WorkflowDescriptor* findWorkflow(const QString& workflowId);
 QString workflowTitle(const QString& workflowId);
 QString primaryFocusObjectName(const QString& workflowId);
 QStringList visibleSessionPaths(const QString& workflowId, const QJsonObject& state);
 QStringList monitoredSessionPaths(const QString& workflowId, const QJsonObject& state);
+bool supportsLiveWatch(const QString& workflowId);
 bool validateWorkflowState(const QString& workflowId,
                            const QJsonObject& state,
                            QString* error);
@@ -112,7 +116,10 @@ QVector<WorkflowDescriptor> folderWorkflowDescriptors();
 QVector<WorkflowDescriptor> textWorkflowDescriptors();
 QVector<WorkflowDescriptor> tableWorkflowDescriptors();
 QVector<WorkflowDescriptor> imageWorkflowDescriptors();
-QVector<WorkflowDescriptor> viewerWorkflowDescriptors();
+QVector<WorkflowDescriptor> archiveWorkflowDescriptors();
+QVector<WorkflowDescriptor> executableWorkflowDescriptors();
+QVector<WorkflowDescriptor> mediaWorkflowDescriptors();
+QVector<WorkflowDescriptor> registryWorkflowDescriptors();
 
 } // namespace workflowfactory
 

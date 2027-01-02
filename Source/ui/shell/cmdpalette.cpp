@@ -181,11 +181,11 @@ CmdPalette::CmdPalette(QWidget* parent)
 
     auto* card = new QFrame(this);
     card->setObjectName(QStringLiteral("cmdPaletteCard"));
-    auto* shadow = new QGraphicsDropShadowEffect(card);
-    shadow->setBlurRadius(28);
-    shadow->setOffset(0, 8);
-    shadow->setColor(tk.shadow);
-    card->setGraphicsEffect(shadow);
+    shadowEffect_ = new QGraphicsDropShadowEffect(card);
+    shadowEffect_->setBlurRadius(28);
+    shadowEffect_->setOffset(0, 8);
+    shadowEffect_->setColor(tk.shadow);
+    card->setGraphicsEffect(shadowEffect_);
 
     auto* cardLayout = new QVBoxLayout(card);
     cardLayout->setContentsMargins(0, 0, 0, 8);
@@ -197,8 +197,8 @@ CmdPalette::CmdPalette(QWidget* parent)
     searchRow->setContentsMargins(16, 10, 14, 10);
     searchRow->setSpacing(10);
 
-    auto* iconLbl = new QLabel(searchWrap);
-    iconLbl->setPixmap(apptheme::renderIcon(
+    searchIconLabel_ = new QLabel(searchWrap);
+    searchIconLabel_->setPixmap(apptheme::renderIcon(
         QStringLiteral("search"), QSize(18, 18), tk.textSecondary, devicePixelRatioF()));
     searchEdit_->setObjectName(QStringLiteral("cmdPaletteSearch"));
     searchEdit_->setPlaceholderText(i18n::tr("搜索命令、工作流或最近会话…"));
@@ -209,7 +209,7 @@ CmdPalette::CmdPalette(QWidget* parent)
     escBadge->setProperty("role", QStringLiteral("keyCap"));
     escBadge->setFont(apptheme::monoFont(8));
 
-    searchRow->addWidget(iconLbl);
+    searchRow->addWidget(searchIconLabel_);
     searchRow->addWidget(searchEdit_, 1);
     searchRow->addWidget(escBadge);
     cardLayout->addWidget(searchWrap);
@@ -260,8 +260,33 @@ void CmdPalette::setItems(const QVector<CmdItem>& items)
     rebuildList(searchEdit_->text());
 }
 
+void CmdPalette::applyTheme()
+{
+    const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
+    if (shadowEffect_) {
+        shadowEffect_->setColor(tk.shadow);
+    }
+    if (searchIconLabel_) {
+        searchIconLabel_->setPixmap(apptheme::renderIcon(
+            QStringLiteral("search"), QSize(18, 18), tk.textSecondary, devicePixelRatioF()));
+    }
+    if (listWidget_ && listWidget_->viewport()) {
+        listWidget_->viewport()->update();
+    }
+    update();
+}
+
+void CmdPalette::changeEvent(QEvent* event)
+{
+    QDialog::changeEvent(event);
+    if (event && (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)) {
+        applyTheme();
+    }
+}
+
 void CmdPalette::openCentered(QWidget* anchor)
 {
+    applyTheme();
     searchEdit_->clear();
     rebuildList(QString());
     adjustSize();

@@ -5,6 +5,9 @@
 #include "helpdialog.h"
 #include "iworkflowpage.h"
 #include "sessiondefaults.h"
+#include "sessionfolderrulesdialog.h"
+#include "sessionfoldertree.h"
+#include "sessionscriptexportdialog.h"
 #include "settingsstore.h"
 #include "splitsessionview.h"
 #include "tabsessionstore.h"
@@ -205,6 +208,19 @@ void WindowSessionController::lockHome(int index, bool locked)
     }
 }
 
+void WindowSessionController::setHomeSessionInheritRules(int index, bool inherit)
+{
+    QString error;
+    if (!store_->setSavedSessionInheritRules(index, inherit, &error)) {
+        QMessageBox::warning(owner_, i18n::tr("修改继承设置失败"), error);
+    } else {
+        cb_.showStatus(inherit
+                           ? i18n::tr("已启用分组规则继承：下次打开将自动继承父分组规则。")
+                           : i18n::tr("已关闭分组规则继承：该会话将仅使用自身保存的规则。"),
+                       5000);
+    }
+}
+
 void WindowSessionController::promptHomeSessionFolder(int index)
 {
     const QStringList paths = store_->rememberedSessionPaths();
@@ -217,6 +233,96 @@ void WindowSessionController::promptHomeSessionFolder(int index)
         QLineEdit::Normal, current, &ok).trimmed();
     if (!ok) return;
     store_->setHomeSessionFolder(index, folder);
+}
+
+void WindowSessionController::promptCreateHomeSessionFolder(const QString& parentPath)
+{
+    const QString normParent = settingsstore::normalizeSessionFolderPath(parentPath);
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        owner_,
+        normParent.isEmpty() ? i18n::tr("新建会话分组") : i18n::tr("新建子分组"),
+        normParent.isEmpty()
+            ? i18n::tr("请输入新分组名称（支持多级，如：项目/后端）：")
+            : i18n::tr("在「%1」下新建子分组名称：").arg(normParent),
+        QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+    const QString fullPath = normParent.isEmpty() ? name : (normParent + QLatin1Char('/') + name);
+    QString error;
+    if (!store_->createSessionFolder(fullPath, &error)) {
+        QMessageBox::warning(owner_, i18n::tr("新建分组失败"), error);
+    } else {
+        cb_.showStatus(i18n::tr("已新建会话分组「%1」。").arg(settingsstore::normalizeSessionFolderPath(fullPath)), 4500);
+    }
+}
+
+void WindowSessionController::promptRenameHomeSessionFolder(const QString& folderPath)
+{
+    const QString norm = settingsstore::normalizeSessionFolderPath(folderPath);
+    if (norm.isEmpty()) return;
+    bool ok = false;
+    const QString next = QInputDialog::getText(
+        owner_, i18n::tr("重命名或移动分组"),
+        i18n::tr("请输入新的分组路径（支持 / 调整层级，子分组与规则将同步迁移）："),
+        QLineEdit::Normal, norm, &ok).trimmed();
+    if (!ok) return;
+    QString error;
+    if (!store_->renameOrMoveSessionFolder(norm, next, &error)) {
+        QMessageBox::warning(owner_, i18n::tr("重命名分组失败"), error);
+    } else {
+        cb_.showStatus(i18n::tr("分组已更新为「%1」。").arg(settingsstore::normalizeSessionFolderPath(next)), 4500);
+    }
+}
+
+bool WindowSessionController::moveHomeSessionFolder(const QString& sourceFolderPath,
+                                                    const QString& targetParentPath)
+{
+    const QString src = settingsstore::normalizeSessionFolderPath(sourceFolderPath);
+    if (src.isEmpty()) return false;
+    const QString leaf = src.section(QLatin1Char('/'), -1);
+    const QString dstParent = settingsstore::normalizeSessionFolderPath(targetParentPath);
+    const QString dst = dstParent.isEmpty() ? leaf : (dstParent + QLatin1Char('/') + leaf);
+    if (dst == src) return false;
+    QString error;
+    if (!store_->renameOrMoveSessionFolder(src, dst, &error)) {
+        cb_.showStatus(error, 5000);
+        return false;
+    }
+    cb_.showStatus(i18n::tr("已将分组「%1」移动到「%2」。").arg(src, dst), 4500);
+    return true;
+}
+
+void WindowSessionController::promptDeleteHomeSessionFolder(const QString& folderPath)
+{
+    const QString norm = settingsstore::normalizeSessionFolderPath(folderPath);
+    if (norm.isEmpty()) return;
+    if (QMessageBox::question(
+            owner_, i18n::tr("删除会话分组"),
+            i18n::tr("将删除分组「%1」及其子分组和分组规则；分组内的已保存会话不会删除，会自动移至上级分组。继续吗？").arg(norm),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+    QString error;
+    if (!store_->deleteSessionFolder(norm, true, &error)) {
+        QMessageBox::warning(owner_, i18n::tr("删除分组失败"), error);
+    } else {
+        cb_.showStatus(i18n::tr("已删除分组「%1」。").arg(norm), 4500);
+    }
+}
+
+void WindowSessionController::editHomeSessionFolderRules(const QString& folderPath)
+{
+    const QString norm = settingsstore::normalizeSessionFolderPath(folderPath);
+    if (norm.isEmpty()) return;
+    SessionFolderRulesDialog dlg(norm, owner_);
+    if (dlg.exec() != QDialog::Accepted) return;
+    sessionfoldertree::writeOwnFolderRules(norm, dlg.configuredRules());
+    store_->notifySessionFolderRulesChanged();
+    const int count = dlg.configuredRules().ruleCount();
+    cb_.showStatus(count > 0
+                       ? i18n::tr("已保存分组「%1」的 %2 项继承规则。").arg(norm).arg(count)
+                       : i18n::tr("已清空分组「%1」的自定义规则。").arg(norm),
+                   5000);
 }
 
 int WindowSessionController::openHomeSessionFolder(const QString& folderPath)
@@ -451,13 +557,13 @@ void WindowSessionController::exportSessionScript()
 {
     const int idx = store_->activeSessionIndex();
     if (idx < 0) { cb_.showStatus(i18n::tr("当前没有可导出的活动比较会话。"), 5000); return; }
-    QString path = QFileDialog::getSaveFileName(
-        owner_, i18n::tr("导出自动化脚本 (@script.txt)"), store_->at(idx).title + QStringLiteral("_script.txt"),
-        i18n::tr("Compare 自动化脚本 (*.txt)"));
-    if (path.isEmpty()) return;
-    if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".txt");
-    QString error;
-    if (!exportCurrentSessionScript(path, &error)) QMessageBox::warning(owner_, i18n::tr("导出脚本失败"), error);
+    const auto& sess = store_->at(idx);
+    const QJsonObject state = TabSessionStore::workflowState(sess.workflowId, sess.page);
+    SessionScriptExportDialog dlg(sess.workflowId, sess.title, state, owner_);
+    dlg.exec();
+    if (!dlg.savedScriptPath().isEmpty()) {
+        cb_.showStatus(i18n::tr("已导出自动化脚本：") + dlg.savedScriptPath(), 8000);
+    }
 }
 
 void WindowSessionController::saveActiveOrSession()
@@ -591,9 +697,13 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
             wf->previewWorkflowSingleSide(isRight, targetPath);
             finishChild();
             if (targetWf == QLatin1String(workflowid::kBinary)) {
-                wf->setDropStatus(i18n::tr("已从") + sourceName + i18n::tr("打开单侧二进制预览。"));
+                wf->setDropStatus(i18n::tr("已从 %1 打开单侧二进制预览。").arg(sourceName));
             } else {
-                cb_.showStatus(i18n::tr("已从") + sourceName + (targetWf == QLatin1String(workflowid::kText) ? i18n::tr("打开单侧文本内容预览。") : i18n::tr("打开单侧图像预览。")), 6000);
+                cb_.showStatus(
+                    targetWf == QLatin1String(workflowid::kText)
+                        ? i18n::tr("已从 %1 打开单侧文本内容预览。").arg(sourceName)
+                        : i18n::tr("已从 %1 打开单侧图像预览。").arg(sourceName),
+                    6000);
             }
             return true;
         }
@@ -604,7 +714,7 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
         if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
             if (wf->openWorkflowPair(leftPath, rightPath, true)) {
                 finishChild();
-                cb_.showStatus(i18n::tr("已从") + sourceName + i18n::tr("按类型自动打开两个文件并开始比较。"), 6000);
+                cb_.showStatus(i18n::tr("已从 %1 按类型自动打开两个文件并开始比较。").arg(sourceName), 6000);
                 return true;
             }
         }
@@ -612,7 +722,7 @@ bool WindowSessionController::openRoutedFiles(const QString& leftPath,
     cb_.openSession(QStringLiteral("binary"));
     if (auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr)) {
         finishChild();
-        wf->setDropStatus(i18n::tr("已从") + sourceName + i18n::tr("载入两个文件，正在自动比较。"));
+        wf->setDropStatus(i18n::tr("已从 %1 载入两个文件，正在自动比较。").arg(sourceName));
         wf->openWorkflowPair(leftPath, rightPath, true);
         return true;
     }
@@ -646,6 +756,15 @@ void WindowSessionController::openFolderAsText(QWidget* senderPage,
                                                const QString& leftPath,
                                                const QString& rightPath)
 {
+    openFolderAsTextAtLine(senderPage, leftPath, rightPath, false, 0);
+}
+
+void WindowSessionController::openFolderAsTextAtLine(QWidget* senderPage,
+                                                     const QString& leftPath,
+                                                     const QString& rightPath,
+                                                     bool rightSide,
+                                                     quint64 line1Based)
+{
     QStackedWidget* stack = cb_.workflowStack ? cb_.workflowStack() : nullptr;
     FolderChildNavigator* childNav = cb_.childNav ? cb_.childNav() : nullptr;
     QWidget* fw = senderPage;
@@ -659,7 +778,9 @@ void WindowSessionController::openFolderAsText(QWidget* senderPage,
     cb_.openSession(QStringLiteral("text"));
     auto* wf = workflowContract(stack ? stack->currentWidget() : nullptr);
     if (!wf) return;
-    if (leftPath.isEmpty() != rightPath.isEmpty()) {
+    if (line1Based > 0) {
+        wf->openWorkflowPairAtLine(leftPath, rightPath, rightSide, line1Based);
+    } else if (leftPath.isEmpty() != rightPath.isEmpty()) {
         wf->previewWorkflowSingleSide(leftPath.isEmpty(), leftPath.isEmpty() ? rightPath : leftPath);
     } else {
         wf->openWorkflowPair(leftPath, rightPath, true);

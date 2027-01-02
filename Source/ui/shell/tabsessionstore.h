@@ -29,7 +29,6 @@ class TabSessionStore : public QObject {
     Q_OBJECT
 
 public:
-    static constexpr int kHomeSessionLimit = 12;
     static constexpr int kMaximumOpenSessions = 64;
 
     struct OpenSession {
@@ -92,18 +91,7 @@ public:
     // Remembered sessions & home bridge
     QStringList rememberedSessionPaths() const;
     void rememberSession(const QString& path);
-    void forgetSession(const QString& path);
-    bool currentBinaryState(QStackedWidget* stack, QJsonObject* state) const;
-    bool currentAutoSession(QStackedWidget* stack,
-                            QString* workflowId,
-                            QString* title,
-                            QJsonObject* state) const;
-    bool autoSavedSessionState(QJsonObject* state) const;
     void saveAutoSession(QStackedWidget* stack);
-    QVariantMap workflowSessionEntry(const bincompare::WorkflowSession& session,
-                                     const QString& path,
-                                     bool available,
-                                     int sourceIndex) const;
     QVariantList savedSessionEntries(bool allowDiskRead = true) const;
     QVariantList savedEntries() const;
     void prefetchSavedSessionMetaAsync();
@@ -112,12 +100,17 @@ public:
     bool renameSavedSession(int index, const QString& title, QString* error);
     bool removeSavedSession(int index, QString* error);
     bool lockSaved(int index, bool locked, QString* error);
+    bool setSavedSessionInheritRules(int index, bool inherit, QString* error);
     void setHomeSessionFolder(int index, const QString& folder);
     void togglePinHomeSession(int index);
+    QStringList allSessionFolders() const;
+    bool createSessionFolder(const QString& folderPath, QString* error);
+    bool renameOrMoveSessionFolder(const QString& oldPath, const QString& newPath, QString* error);
+    bool deleteSessionFolder(const QString& folderPath, bool moveSessionsToParent, QString* error);
+    void notifySessionFolderRulesChanged();
 
     // .bfcsession / .bfcworkspace / @script.txt I/O & validation
     bincompare::CompareWorkspace buildWorkspace(const QRect& windowGeometry, bool maximized);
-    bool validateWorkspace(const bincompare::CompareWorkspace& workspace, QString* error) const;
     bool validateWorkspaceEntry(const bincompare::WorkspaceEntry& entry, QString* error) const;
     bool saveCurrentSessionFile(const QString& path, bool saveAsCopy, QString* error);
     bool loadSessionEntry(const QString& path,
@@ -137,6 +130,18 @@ signals:
     void sessionTabChanged(int index);
 
 private:
+    static constexpr int kHomeSessionLimit = 12;
+    void forgetSession(const QString& path);
+    bool currentAutoSession(QStackedWidget* stack,
+                            QString* workflowId,
+                            QString* title,
+                            QJsonObject* state) const;
+    QVariantMap workflowSessionEntry(const bincompare::WorkflowSession& session,
+                                     const QString& path,
+                                     bool available,
+                                     int sourceIndex) const;
+    bool validateWorkspace(const bincompare::CompareWorkspace& workspace, QString* error) const;
+
     struct CachedSessionMeta {
         qint64 mtimeMs = 0;
         qint64 fileSize = -1;
@@ -146,7 +151,9 @@ private:
         QString leftPath;
         QString rightPath;
         QString type;
+        QString workflowId;
         bool locked = false;
+        bool inheritFolderRules = true;
     };
 
     QVector<OpenSession> sessions_;

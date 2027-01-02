@@ -6,7 +6,7 @@
 #include "imagemetadata.h"
 #include "imageviewportcontroller.h"
 #include "iworkflowpage.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QColor>
 #include <QJsonObject>
@@ -17,8 +17,10 @@ class EmptyStateOverlay;
 class ImageBlendCanvas;
 class SessionRulesDialog;
 class ImageFlickerController;
+class ImageLoupeOverlay;
 class ImageMetadataPanel;
 class ImageNavigatorOverlay;
+class ImageRegionController;
 class QAction;
 class QCheckBox;
 class QComboBox;
@@ -85,6 +87,13 @@ public:
     void previewSingleSide(bool rightSide, const QString& path);
 
     Q_INVOKABLE void inspectPixel(int x, int y);
+    Q_INVOKABLE QString measureRegion(const QRect& region);
+    Q_INVOKABLE void setMeasureMode(bool enabled);
+    Q_INVOKABLE void setLoupeEnabled(bool enabled);
+    Q_INVOKABLE bool selectFrame(int zeroBasedIndex);
+    Q_INVOKABLE bool nextDifferingFrame();
+    Q_INVOKABLE int currentFrameIndex() const { return comparedPageIndex_; }
+    Q_INVOKABLE int totalFrameCount() const { return totalPageCount_; }
     Q_INVOKABLE void setIgnoreColor(const QColor& color, bool enable = true);
     Q_INVOKABLE void runAutoAlign();
     Q_INVOKABLE void setSideTransform(bool rightSide, int rotationDeg, bool flipH, bool flipV, bool recompareNow = true);
@@ -92,6 +101,11 @@ public:
     Q_INVOKABLE void setFlickerPlaying(bool playing);
     Q_INVOKABLE void stepFlicker();
     Q_INVOKABLE void setMetadataPanelVisible(bool visible);
+    Q_INVOKABLE void setCompareRoi(const QRect& rect, bool recompareNow = true);
+    Q_INVOKABLE void addIgnoreMask(const QRect& rect, bool recompareNow = true);
+    Q_INVOKABLE void clearRegionMasks(bool recompareNow = true);
+    Q_INVOKABLE void setScaleToFitMismatch(bool enabled, bool recompareNow = true);
+    Q_INVOKABLE bool isScaleToFitMismatch() const;
     bool canPrint() const;
     void printPreview();
     void promptExportPdf();
@@ -123,6 +137,7 @@ private:
     void setRunning(bool running);
     void setPreview(bool enabled);
     void updateIgnoreColorBtn();
+    void updateFrameBar();
     void triggerSideTransformRecompare();
     imagecompare::ImageCompareOptions currentOptions() const;
 
@@ -130,6 +145,7 @@ private:
     ImageViewportController* viewport_ = nullptr;
     ImageFlickerController* flickerController_ = nullptr;
     ImageMetadataPanel* metadataPanel_ = nullptr;
+    ImageRegionController* regionController_ = nullptr;
     QTimer* resizeTimer_ = nullptr;
     QTimer* zoomDebounceTimer_ = nullptr;
 
@@ -202,10 +218,22 @@ private:
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     ImageNavigatorOverlay* navigatorOverlay_ = nullptr;
+    ImageLoupeOverlay* loupeOverlay_ = nullptr;
+    QWidget* frameBar_ = nullptr;
+    QPushButton* prevFrameButton_ = nullptr;
+    QSpinBox* frameSpin_ = nullptr;
+    QLabel* frameTotalLabel_ = nullptr;
+    QPushButton* nextFrameButton_ = nullptr;
+    QPushButton* nextDiffFrameButton_ = nullptr;
+    QLabel* frameDiffSummaryLabel_ = nullptr;
+    QPushButton* measureToggleButton_ = nullptr;
+    QPushButton* loupeToggleButton_ = nullptr;
     QString comparedLeftPath_;
     QString comparedRightPath_;
     imagecompare::ImageMetadata leftMetadata_;
     imagecompare::ImageMetadata rightMetadata_;
+    QVector<int> differingPages_;
+    int requestedPageIndex_ = -1;
     int comparedPageIndex_ = 0;
     int totalPageCount_ = 1;
     bool restoring_ = false;

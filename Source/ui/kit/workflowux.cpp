@@ -185,73 +185,108 @@ protected:
 
 namespace workflowux {
 
-ShellStatus::ShellStatus(const QString& initialText, QWidget* parent, bool centerProgress)
+ShellStatus::ShellStatus(const QString& initialText, QWidget* parent)
     : QWidget(parent),
       messageLabel_(new ElidedStatusLabel(initialText, this)),
-      progressBar_(new QProgressBar(this))
+      progressBar_(new QProgressBar(this)),
+      hideTimer_(new QTimer(this))
 {
     auto* contents = new QHBoxLayout(this);
-    contents->setContentsMargins(0, 0, 0, 0);
+    contents->setContentsMargins(0, 0, 8, 0);
     contents->setSpacing(4);
     messageLabel_->setProperty("bfcElidedLabel", true);
     messageLabel_->setWordWrap(false);
     messageLabel_->setMinimumWidth(80);
     messageLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    messageLabel_->installEventFilter(this);
+    progressBar_->installEventFilter(this);
     contents->addWidget(messageLabel_, 1);
-    contents->addStretch(centerProgress ? 1 : 0);
     contents->addWidget(progressBar_);
-    contents->addStretch(centerProgress ? 1 : 0);
+    progressBar_->setFixedHeight(14);
     progressBar_->setMaximumWidth(220);
     progressBar_->setRange(0, 1000);
     progressBar_->setValue(0);
     progressBar_->setVisible(false);
-    QTimer* hideTimer = new QTimer(this);
-    hideTimer->setSingleShot(true);
-    hideTimer->setInterval(180);
-    QObject::connect(hideTimer, &QTimer::timeout, progressBar_, [bar = progressBar_]() {
+    hideTimer_->setSingleShot(true);
+    hideTimer_->setInterval(180);
+    QObject::connect(hideTimer_, &QTimer::timeout, progressBar_, [bar = progressBar_]() {
         if (!bar) return;
-        if (bar->value() <= bar->minimum() || bar->value() >= bar->maximum()) {
+        const bool indeterminate = (bar->minimum() == 0 && bar->maximum() == 0);
+        if (!indeterminate && (bar->value() <= bar->minimum() || bar->value() >= bar->maximum())) {
             bar->setVisible(false);
         }
     });
-    QObject::connect(progressBar_, &QProgressBar::valueChanged, this, [bar = progressBar_, hideTimer](int value) {
-        if (!bar) return;
-        if (value > bar->minimum() && value < bar->maximum()) {
-            hideTimer->stop();
-            bar->setVisible(true);
-        } else {
-            hideTimer->start();
-        }
+    QObject::connect(progressBar_, &QProgressBar::valueChanged, this, [this](int) {
+        syncProgressVisibility();
     });
     setStatusBar(this);
+}
+
+void ShellStatus::setProgressIndeterminate(bool busy)
+{
+    if (!progressBar_) return;
+    if (busy) {
+        progressBar_->setRange(0, 0);
+        syncProgressVisibility();
+    } else {
+        if (hideTimer_) hideTimer_->stop();
+        progressBar_->setRange(0, 1000);
+        progressBar_->setValue(0);
+        progressBar_->setVisible(false);
+    }
+}
+
+void ShellStatus::syncProgressVisibility()
+{
+    syncQueued_ = false;
+    if (!progressBar_ || !hideTimer_) return;
+    const bool indeterminate = (progressBar_->minimum() == 0 && progressBar_->maximum() == 0);
+    const bool activeDeterminate = (progressBar_->maximum() > progressBar_->minimum())
+        && (progressBar_->value() > progressBar_->minimum()
+            && progressBar_->value() < progressBar_->maximum());
+    if (indeterminate || activeDeterminate) {
+        hideTimer_->stop();
+        progressBar_->setVisible(true);
+    } else if (progressBar_->isVisible() && !hideTimer_->isActive()) {
+        hideTimer_->start();
+    }
+}
+
+bool ShellStatus::eventFilter(QObject* watched, QEvent* event)
+{
+    if ((watched == messageLabel_ || watched == progressBar_) && event) {
+        const QEvent::Type t = event->type();
+        if (t == QEvent::LayoutRequest || t == QEvent::UpdateRequest || t == QEvent::Paint
+            || t == QEvent::Show || t == QEvent::StyleChange) {
+            if (!syncQueued_) {
+                syncQueued_ = true;
+                QTimer::singleShot(0, this, [this]() { syncProgressVisibility(); });
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ShellStatus::addIndicator(QWidget* indicator, bool beforeMessage)
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
-    contents->insertWidget(beforeMessage ? 0 : contents->count() - 3, indicator);
-}
-
-void ShellStatus::addProgressAction(QWidget* action)
-{
-    auto* contents = static_cast<QHBoxLayout*>(layout());
-    contents->insertWidget(contents->indexOf(progressBar_) + 1, action);
+    const int idx = beforeMessage ? 0 : qMax(0, contents->indexOf(progressBar_));
+    contents->insertWidget(idx, indicator);
 }
 
 QLabel* ShellStatus::addMetric(const QString& title, const QString& initialValue)
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
     auto* titleLabel = new QLabel(title, this);
-    titleLabel->setProperty("compareMetricTitle", true);
     titleLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-    contents->addWidget(titleLabel);
+    const int insertPos = qMax(0, contents->indexOf(progressBar_));
+    contents->insertWidget(insertPos, titleLabel);
     auto* value = new ElidedStatusLabel(initialValue, this);
-    value->setProperty("compareMetricValue", true);
     value->setProperty("bfcElidedLabel", true);
     value->setMinimumWidth(0);
     value->setMaximumWidth(220);
     value->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    contents->addWidget(value);
+    contents->insertWidget(insertPos + 1, value);
     return value;
 }
 
@@ -358,7 +393,6 @@ void setActionObject(QObject* object,
             continue;
         }
         object->setProperty("compareShellAction", slot.stableName);
-        object->setProperty("compareShellActionId", static_cast<int>(slot.id));
         object->setProperty("compareShellActionOwner", slot.owner);
         object->setProperty("compareShellActionPageSpecific",
                             pageSpecific || slot.pageSpecific);
@@ -520,24 +554,6 @@ void refreshCustomShortcuts(QWidget* root)
             if (!seq.isEmpty()) {
                 btn->setShortcut(QKeySequence(seq));
             }
-        }
-    }
-}
-
-void applyMonoFontToWidgets(const QList<QWidget*>& targets)
-{
-    const QFont mono = apptheme::monoFont();
-    for (QWidget* w : targets) {
-        if (!w) continue;
-        w->setFont(mono);
-        if (auto* plain = qobject_cast<QPlainTextEdit*>(w)) {
-            plain->document()->setDefaultFont(mono);
-            if (plain->viewport()) plain->viewport()->update();
-        } else if (auto* view = qobject_cast<QAbstractItemView*>(w)) {
-            view->updateGeometry();
-            if (view->viewport()) view->viewport()->update();
-        } else {
-            w->update();
         }
     }
 }

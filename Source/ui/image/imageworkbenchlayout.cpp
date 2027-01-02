@@ -2,6 +2,7 @@
 #include "apptheme.h"
 #include "responsivecommandbar.h"
 #include "toggleswitch.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QComboBox>
@@ -89,7 +90,8 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
                                              QLabel* diffImageLabel,
                                              QScrollArea* diffScroll,
                                              ResponsiveCommandBar* previewControls,
-                                             std::function<void()> onLayoutChanged)
+                                             std::function<void()> onLayoutChanged,
+                                             QWidget* extraLeftSection)
 {
     DiffWorkbenchWidgets out;
     out.sizeMismatchBanner = new QLabel(owner);
@@ -109,9 +111,21 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     leftControls->setProperty("appleInspectorSide", QStringLiteral("left"));
     leftControls->setMinimumWidth(148);
     leftControls->setMaximumWidth(280);
-    auto* ctrlLayout = new QVBoxLayout(leftControls);
+    auto* leftControlsOuter = new QVBoxLayout(leftControls);
+    leftControlsOuter->setContentsMargins(0, 0, 0, 0);
+    leftControlsOuter->setSpacing(0);
+    auto* leftScrollWrap = new QScrollArea(leftControls);
+    leftScrollWrap->setFrameShape(QFrame::NoFrame);
+    leftScrollWrap->setWidgetResizable(true);
+    leftScrollWrap->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    leftScrollWrap->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    leftScrollWrap->setProperty("borderlessScroll", true);
+    auto* leftInner = new QWidget(leftScrollWrap);
+    auto* ctrlLayout = new QVBoxLayout(leftInner);
     ctrlLayout->setContentsMargins(10, 8, 10, 8);
     ctrlLayout->setSpacing(6);
+    leftScrollWrap->setWidget(leftInner);
+    leftControlsOuter->addWidget(leftScrollWrap);
     auto* ctrlHeaderRow = new QHBoxLayout;
     ctrlHeaderRow->setContentsMargins(0, 0, 0, 0);
     auto* ctrlTitle = new QLabel(i18n::tr("实时控制"), leftControls);
@@ -170,6 +184,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     updateLegendText(legend);
     ctrlLayout->addWidget(legend);
     out.legendLabel = legend;
+    if (extraLeftSection) {
+        ctrlLayout->addWidget(extraLeftSection);
+    }
     ctrlLayout->addStretch(1);
     leftControls->setMinimumHeight(0);
     leftControls->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
@@ -267,6 +284,9 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
     splitter->addWidget(workbench);
     splitter->setStretchFactor(0, 1);
     splitter->setStretchFactor(1, 1);
+    workflowux::persistSplitter(workbench, QStringLiteral("image_workbench"));
+    workflowux::persistSplitter(topPair, QStringLiteral("image_top_pair"));
+    workflowux::persistSplitter(splitter, QStringLiteral("image_diff_vertical"));
     out.splitter = splitter;
 
     auto* layoutToggle = new QPushButton(i18n::tr("三栏并排"), owner);

@@ -5,7 +5,10 @@ param(
     [Parameter(Mandatory = $true)]
     [ValidateSet('Stage', 'Publish', 'FormalAudit')]
     [string]$Phase,
-    [string]$ReleaseName
+    [string]$ReleaseName,
+    [switch]$Compact,
+    [switch]$RequireSymbols,
+    [switch]$VerifyInstallerE2E
 )
 
 $ErrorActionPreference = 'Stop'
@@ -230,11 +233,61 @@ switch ($Phase) {
             Copy-Item -LiteralPath $docPath -Destination (Join-Path $stagingDir $doc)
         }
         Assert-CleanTrees -ComparePath $runtimeDir -SourcePath $stagedSourceDir -RootPath $stagingDir
-        & (Join-Path $PSScriptRoot 'build_installer.ps1') -RuntimeDir $runtimeDir -OutputDir $stagingDir
-        if ($LASTEXITCODE -ne 0) {
-            throw "生成单文件安装包失败，退出码 $LASTEXITCODE"
+        if ($Compact) {
+            $pkgLogDir = Join-Path $workDir '_build\logs'
+            New-Item -ItemType Directory -Path $pkgLogDir -Force | Out-Null
+            $instLog = Join-Path $pkgLogDir 'package_release_installer.log'
+            $instLines = @(& (Join-Path $PSScriptRoot 'build_installer.ps1') -RuntimeDir $runtimeDir -OutputDir $stagingDir 2>&1 | ForEach-Object { $_.ToString() })
+            $instCode = $LASTEXITCODE
+            Set-Content -LiteralPath $instLog -Value $instLines -Encoding utf8
+            if ($instCode -ne 0) {
+                foreach ($l in ($instLines | Select-Object -Last 30)) { Write-Output $l }
+                throw "生成单文件安装包失败，退出码 $instCode（详见 $instLog）"
+            }
+        } else {
+            & (Join-Path $PSScriptRoot 'build_installer.ps1') -RuntimeDir $runtimeDir -OutputDir $stagingDir
+            if ($LASTEXITCODE -ne 0) {
+                throw "生成单文件安装包失败，退出码 $LASTEXITCODE"
+            }
+        }
+        $manifestSyncScript = Join-Path $PSScriptRoot 'sync_package_manifests.ps1'
+        if (Test-Path -LiteralPath $manifestSyncScript -PathType Leaf) {
+            if ($Compact) {
+                $syncLines = @(& $manifestSyncScript -ReleaseDir $stagingDir 2>&1 | ForEach-Object { $_.ToString() })
+                $syncCode = $LASTEXITCODE
+                if ($syncCode -ne 0) {
+                    foreach ($l in ($syncLines | Select-Object -Last 20)) { Write-Output $l }
+                    throw "同步 Winget/Scoop 清单 SHA-256 失败，退出码 $syncCode"
+                }
+                $syncResult = @($syncLines | Where-Object { $_ -match '^RESULT=' } | Select-Object -Last 1)
+                if ($syncResult) { Write-Output $syncResult[0] }
+            } else {
+                & $manifestSyncScript -ReleaseDir $stagingDir
+                if ($LASTEXITCODE -ne 0) {
+                    throw "同步 Winget/Scoop 清单 SHA-256 失败，退出码 $LASTEXITCODE"
+                }
+            }
         }
         $installerItem = Get-Item -LiteralPath (Join-Path $stagingDir $installerName)
+        $symbolScript = Join-Path $PSScriptRoot 'archive_symbols.ps1'
+        if (Test-Path -LiteralPath $symbolScript -PathType Leaf) {
+            $symbolOut = Join-Path $workDir (Join-Path 'Final_Releases\_symbols' $ReleaseName)
+            $symArgs = @{ OutputDir = $symbolOut }
+            if ($RequireSymbols) { $symArgs['RequireSymbols'] = $true }
+            & $symbolScript @symArgs
+            if ($LASTEXITCODE -ne 0) {
+                throw "归档版本 PDB 符号失败，退出码 $LASTEXITCODE"
+            }
+        }
+        if ($VerifyInstallerE2E) {
+            $e2eScript = Join-Path $PSScriptRoot 'test_installer_e2e.ps1'
+            if (Test-Path -LiteralPath $e2eScript -PathType Leaf) {
+                & $e2eScript -RuntimeDir $runtimeDir
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Inno Setup 静默安装/升级/卸载 E2E 校验失败，退出码 $LASTEXITCODE"
+                }
+            }
+        }
         $runtimeStats = Write-TreeManifest -TreePath $runtimeDir -ManifestPath $runtimeManifest
         $sourceStats = Write-TreeManifest -TreePath $stagedSourceDir -ManifestPath $sourceManifest
         Write-Output "RESULT=STAGE_READY; staging=$stagingDir; installer=$($installerItem.Name); installerBytes=$($installerItem.Length); runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); zipFiles=0"

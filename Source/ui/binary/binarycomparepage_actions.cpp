@@ -1,11 +1,12 @@
 #include "binarycomparepage.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "binarypatchcontroller.h"
 #include "diffoverviewwidget.h"
 #include "hexinspectorbar.h"
 #include "hexsearchbar.h"
 #include "hexviewwidget.h"
 #include "settingsstore.h"
+#include "workflowux.h"
 #include "i18n.h"
 
 #include <QAction>
@@ -271,12 +272,34 @@ HexViewWidget* BinaryComparePage::activeHexView() const
     return nullptr;
 }
 
+void BinaryComparePage::setSideReadOnly(bool rightSide, bool readOnly)
+{
+    QToolButton* btn = rightSide ? ui_.rightReadOnlyButton : ui_.leftReadOnlyButton;
+    if (btn && btn->isChecked() != readOnly) {
+        btn->setChecked(readOnly);
+    } else {
+        setRunning(busy());
+    }
+}
+
+bool BinaryComparePage::isSideReadOnly(bool rightSide) const
+{
+    QToolButton* btn = rightSide ? ui_.rightReadOnlyButton : ui_.leftReadOnlyButton;
+    return btn && btn->isChecked();
+}
+
 void BinaryComparePage::copyLeftToRight() { copyRangeBetweenSides(true); }
 void BinaryComparePage::copyRightToLeft() { copyRangeBetweenSides(false); }
 
 void BinaryComparePage::copyRangeBetweenSides(bool leftToRight)
 {
     if (busy()) return;
+    if (isSideReadOnly(leftToRight)) {
+        ui_.statusLabel->setText(leftToRight
+            ? i18n::tr("右侧文件已设为只读锁定，无法写入。请先解除右侧只读锁。")
+            : i18n::tr("左侧文件已设为只读锁定，无法写入。请先解除左侧只读锁。"));
+        return;
+    }
     QString status;
     BinaryPatchAndExportController::copyRangeBetweenSides(
         this, ui_.leftHexEdit, ui_.rightHexEdit, runner_,
@@ -293,6 +316,13 @@ void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, i18n::
 void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName, bool allowAsync)
 {
     if (!view || !view->hasEdits() || busy()) return;
+    const bool rightSide = (view == ui_.rightHexEdit);
+    if (isSideReadOnly(rightSide)) {
+        ui_.statusLabel->setText(rightSide
+            ? i18n::tr("右侧文件已设为只读锁定，无法写入。请先解除右侧只读锁。")
+            : i18n::tr("左侧文件已设为只读锁定，无法写入。请先解除左侧只读锁。"));
+        return;
+    }
     constexpr quint64 kAsyncSaveThresholdBytes = 4ull * 1024ull * 1024ull;
     if (allowAsync && view->logicalFileSize() > kAsyncSaveThresholdBytes) {
         QString targetPath;
@@ -356,6 +386,10 @@ void BinaryComparePage::insertSelectedByte()
 {
     HexViewWidget* v = activeHexView();
     if (!v || !v->hasSelection() || busy()) return;
+    if (isSideReadOnly(v == ui_.rightHexEdit)) {
+        ui_.statusLabel->setText(i18n::tr("当前侧已设为只读锁定，无法插入字节。"));
+        return;
+    }
     if (ui_.differencesOnlyAction->isChecked()) ui_.differencesOnlyAction->setChecked(false);
     if (v->insertBytes(v->selectedLogicalOffset(), QByteArray(1, char(0)))) setRunning(false);
 }
@@ -364,6 +398,10 @@ void BinaryComparePage::deleteSelectedByte()
 {
     HexViewWidget* v = activeHexView();
     if (!v || !v->hasSelection() || busy()) return;
+    if (isSideReadOnly(v == ui_.rightHexEdit)) {
+        ui_.statusLabel->setText(i18n::tr("当前侧已设为只读锁定，无法删除字节。"));
+        return;
+    }
     if (ui_.differencesOnlyAction->isChecked()) ui_.differencesOnlyAction->setChecked(false);
     if (v->removeBytes(v->selectionStart(), v->selectionLength())) setRunning(false);
 }
@@ -405,9 +443,12 @@ void BinaryComparePage::findPrevious()
     beginSearch(true, true);
 }
 
-void BinaryComparePage::beginSearch(bool repeat, bool backwards)
+void BinaryComparePage::beginSearch(bool repeat, bool backwards, std::optional<bool> forcedTargetLeft)
 {
     if (busy()) return;
+    if (!forcedTargetLeft.has_value()) {
+        bothSideSearchFallbackActive_ = false;
+    }
     if (runner_->lastLeftPath().isEmpty() || runner_->lastRightPath().isEmpty()) {
         ui_.searchBar->setStatusMessage(i18n::tr("请先完成一次比对后再搜索"), true);
         ui_.statusLabel->setText(i18n::tr("请先完成一次比对，再搜索指定范围。"));
@@ -418,7 +459,14 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
     bool reachedBoundary = false;
     if (!BinaryPatchAndExportController::prepareSearchLaunch(
             ui_.searchBar, ui_.leftHexEdit, ui_.rightHexEdit, runner_,
-            repeat, backwards, &sp, &statusMsg, &reachedBoundary)) {
+            repeat, backwards, &sp, &statusMsg, &reachedBoundary, forcedTargetLeft)) {
+        if (reachedBoundary && ui_.searchBar->targetMode() == HexSearchBar::TargetMode::Both
+            && !bothSideSearchFallbackActive_) {
+            const bool otherSideLeft = !runner_->searchTargetLeft();
+            bothSideSearchFallbackActive_ = true;
+            beginSearch(false, backwards, otherSideLeft);
+            return;
+        }
         if (!statusMsg.isEmpty()) ui_.statusLabel->setText(statusMsg);
         if (reachedBoundary) setRunning(false);
         return;
@@ -435,6 +483,10 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards)
 void BinaryComparePage::replaceSearchResult()
 {
     if (!runner_->hasSearchResult() || runner_->searchPattern().isEmpty() || busy()) return;
+    if (isSideReadOnly(!runner_->searchTargetLeft())) {
+        ui_.searchBar->setStatusMessage(i18n::tr("目标侧已设为只读锁定，无法替换"), true);
+        return;
+    }
     if (BinaryPatchAndExportController::replaceCurrentMatch(
             ui_.searchBar, ui_.leftHexEdit, ui_.rightHexEdit, runner_)) {
         setRunning(false);
@@ -444,6 +496,10 @@ void BinaryComparePage::replaceSearchResult()
 void BinaryComparePage::replaceAllSearch()
 {
     if (!runner_->hasSearchResult() || runner_->searchPattern().isEmpty() || busy()) { openFindBar(true); return; }
+    if (isSideReadOnly(!runner_->searchTargetLeft())) {
+        ui_.searchBar->setStatusMessage(i18n::tr("目标侧已设为只读锁定，无法全部替换"), true);
+        return;
+    }
     if (hasUnsavedEdits()) { ui_.searchBar->setStatusMessage(i18n::tr("请先保存或撤销两侧字节修改"), true); return; }
     QByteArray replacement;
     if (!BinaryPatchAndExportController::parseReplaceAllBytes(ui_.searchBar, &replacement)) return;

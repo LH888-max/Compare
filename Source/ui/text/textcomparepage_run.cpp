@@ -11,10 +11,11 @@
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvirtualcoordinator.h"
+#include "virtualtextpane.h"
 #include "textvisualhighlighter.h"
 #include "textwraplayout.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
 #include "emptystateoverlay.h"
 #include "responsivecommandbar.h"
@@ -71,21 +72,21 @@ void TextComparePage::requestCancel()
 textcompare::TextCompareOptions TextComparePage::currentOptions() const
 {
     textcompare::TextCompareOptions o;
-    o.ignoreWhitespace = ignoreWhitespaceCheck_->isChecked(); o.ignoreLeadWs = ignoreLeadWsCheck_->isChecked();
-    o.ignoreInnerWs = ignoreInnerWsCheck_->isChecked(); o.ignoreTrailWs = ignoreTrailWsCheck_->isChecked();
-    o.ignoreCase = ignoreCaseCheck_->isChecked(); o.compareEol = compareEolCheck_->isChecked();
-    o.ignoreComments = ignoreCommentsCheck_->isChecked();
-    o.ignoreStrings = ignoreStringsCheck_->isChecked();
-    o.ignoreNumbers = ignoreNumbersCheck_->isChecked();
-    o.ignoreIdentifiers = ignoreIdentifiersCheck_->isChecked();
-    o.ignorePreprocessor = ignorePreprocessorCheck_->isChecked();
-    o.orphansImportant = orphansImportantCheck_->isChecked(); o.hideMinor = minorDifferencesButton_->isChecked();
-    for (const QString& p : ignoreRegexEdit_->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.ignorePatterns.append(p.trimmed());
-    for (const QString& p : replacementRulesEdit_->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.replacementRules.append(p.trimmed());
-    o.detectMovedBlocks = detectMovedCheck_->isChecked();
-    o.structuredFormat = static_cast<textcompare::StructuredFormat>(structuredFormatCombo_->currentData().toInt());
-    o.alignMode = static_cast<textcompare::AlignMode>(alignModeCombo_->currentData().toInt());
-    o.skewTolerance = comparedOptions_.skewTolerance; o.useCloseness = closenessCheck_->isChecked(); o.neverAlignDiffs = neverAlignCheck_->isChecked();
+    o.ignoreWhitespace = opts_.ignoreWhitespace->isChecked(); o.ignoreLeadWs = opts_.ignoreLeadWs->isChecked();
+    o.ignoreInnerWs = opts_.ignoreInnerWs->isChecked(); o.ignoreTrailWs = opts_.ignoreTrailWs->isChecked();
+    o.ignoreCase = opts_.ignoreCase->isChecked(); o.compareEol = opts_.compareEol->isChecked();
+    o.ignoreComments = opts_.ignoreComments->isChecked();
+    o.ignoreStrings = opts_.ignoreStrings->isChecked();
+    o.ignoreNumbers = opts_.ignoreNumbers->isChecked();
+    o.ignoreIdentifiers = opts_.ignoreIdentifiers->isChecked();
+    o.ignorePreprocessor = opts_.ignorePreprocessor->isChecked();
+    o.orphansImportant = opts_.orphansImportant->isChecked(); o.hideMinor = minorDifferencesButton_->isChecked();
+    for (const QString& p : opts_.ignoreRegex->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.ignorePatterns.append(p.trimmed());
+    for (const QString& p : opts_.replacementRules->text().trimmed().split(QLatin1Char(';'), Qt::SkipEmptyParts)) if (!p.trimmed().isEmpty()) o.replacementRules.append(p.trimmed());
+    o.detectMovedBlocks = opts_.detectMoved->isChecked();
+    o.structuredFormat = static_cast<textcompare::StructuredFormat>(opts_.structuredFormat->currentData().toInt());
+    o.alignMode = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
+    o.skewTolerance = comparedOptions_.skewTolerance; o.useCloseness = opts_.closeness->isChecked(); o.neverAlignDiffs = opts_.neverAlign->isChecked();
     o.maxDifferences = comparedOptions_.maxDifferences; o.stopAfterMaxDifferences = comparedOptions_.stopAfterMaxDifferences;
     o.lookaheadLines = comparedOptions_.lookaheadLines; o.maxSegmentBytes = comparedOptions_.maxSegmentBytes;
     const QString lp = inputPath(false).trimmed(), rp = inputPath(true).trimmed();
@@ -94,7 +95,16 @@ textcompare::TextCompareOptions TextComparePage::currentOptions() const
     return o;
 }
 
-void TextComparePage::applyPreferences() { workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->scheduleThemeRehighlight(); if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_); if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); } if (overview_) overview_->update(); if (gutter_) gutter_->update(); }
+void TextComparePage::applyPreferences()
+{
+    workflowux::refreshPagePreferences(this); structured_->applyThemePalette(); visual_->scheduleThemeRehighlight();
+    if (leftReadOnlyButton_) workflowux::updateReadOnlyLockButton(leftReadOnlyButton_, i18n::tr("左侧文件"), leftReadOnlyButton_->isChecked());
+    if (rightReadOnlyButton_) workflowux::updateReadOnlyLockButton(rightReadOnlyButton_, i18n::tr("右侧文件"), rightReadOnlyButton_->isChecked());
+    if (previewDocumentsLoaded_) applyDifferenceHighlights(currentDifference_);
+    if (virtualView_) { virtualView_->applyFont(apptheme::monoFont()); virtualView_->applyTheme(); }
+    if (overview_) overview_->update();
+    if (gutter_) gutter_->update();
+}
 bool TextComparePage::rejectBusyDrop() { if (!isComparisonRunning()) return false; setDropStatus(i18n::tr("文本比较正在运行，暂不能替换输入；请等待当前比较结束。")); return true; }
 bool TextComparePage::handleDropPaths(const QStringList& paths, QWidget* target, const QPointF& position, std::optional<bool> forcedSide)
 {
@@ -215,6 +225,40 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
     if (useVirtualLarge) {
         editModeLabel_->setText(i18n::tr("虚拟补丁编辑"));
     }
+    applyPendingLineJump();
+}
+
+void TextComparePage::applyPendingLineJump()
+{
+    if (pendingJumpLine1Based_ == 0) return;
+    const quint64 targetLine = pendingJumpLine1Based_;
+    const bool rightSide = pendingJumpRightSide_;
+    pendingJumpLine1Based_ = 0;
+
+    if (virtualView_ && virtualView_->isActive()) {
+        if (auto* pane = rightSide ? virtualView_->rightPane() : virtualView_->leftPane()) {
+            pane->scrollToLine(targetLine > 0 ? targetLine - 1 : 0, true);
+            pane->setFocus();
+        }
+        return;
+    }
+    TextPreviewEdit* editor = rightSide ? rightPreview_ : leftPreview_;
+    if (!editor || editor->document()->isEmpty()) {
+        editor = rightSide ? leftPreview_ : rightPreview_;
+    }
+    if (!editor || editor->document()->isEmpty()) return;
+    int blockNum = editor->blockForSourceLine(targetLine);
+    if (blockNum < 0) {
+        blockNum = qBound(0, static_cast<int>(targetLine > 0 ? targetLine - 1 : 0),
+                          editor->document()->blockCount() - 1);
+    }
+    const QTextBlock blk = editor->document()->findBlockByNumber(blockNum);
+    if (!blk.isValid()) return;
+    QTextCursor cur(blk);
+    editor->setTextCursor(cur);
+    editor->centerCursor();
+    editor->setFocus();
+    syncCursorStatus(editor);
 }
 
 void TextComparePage::handleLargeWindowLoaded(const textwindow::TextWindowSlice& leftSlice,
@@ -235,8 +279,8 @@ void TextComparePage::setRunning(bool running)
     const bool allowNav = !running && !edit_->inlineRecomparePending() && !differences_.isEmpty();
     textcomparewidgets::applyRunningWidgetStates(
         running,
-        {ignoreWhitespaceCheck_, ignoreLeadWsCheck_, ignoreInnerWsCheck_, ignoreTrailWsCheck_, ignoreCaseCheck_, compareEolCheck_, ignoreCommentsCheck_, ignoreStringsCheck_, ignoreNumbersCheck_, ignoreIdentifiersCheck_, ignorePreprocessorCheck_, orphansImportantCheck_, detectMovedCheck_, closenessCheck_, neverAlignCheck_, ignoreRegexEdit_, replacementRulesEdit_, structuredFormatCombo_, alignModeCombo_},
-        {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
+        opts_,
+        {homeButton_, sessionsButton_, allFilterButton_, differencesFilterButton_, sameFilterButton_, contextFilterButton_, minorDifferencesButton_, advancedButton_, structuredTreeToggle_, minimapButton_, bookmarksButton_, copyButton_, previousDifferenceButton_, nextDifferenceButton_, swapButton_, startButton_, cancelButton_, exportButton_, editButton_, differenceListButton_},
         leftEdit_, rightEdit_, leftButton_, rightButton_,
         canPrint(), comparisonAvailable_, !differences_.isEmpty(), allowNav, previewDocumentsLoaded_,
         acts_.swap, acts_.recompare, acts_.cancel, acts_.filter, acts_.prevSection, acts_.nextSection,
@@ -380,18 +424,15 @@ QPair<int, int> TextComparePage::currentDifferenceSection() const { return texts
 
 void TextComparePage::updateCopyActions()
 {
+    const bool ll = isSideReadOnly(false), rl = isSideReadOnly(true);
     if (virtualView_ && virtualView_->isActive()) {
-        const bool en = comparisonAvailable_ && virtualView_->isIndexReady()
-            && currentDifference_ >= 0 && currentDifference_ < differences_.size()
-            && !isComparisonRunning();
-        copyButton_->setEnabled(en);
-        acts_.copyToRight->setEnabled(en);
-        acts_.copyToLeft->setEnabled(en);
+        const bool en = comparisonAvailable_ && virtualView_->isIndexReady() && currentDifference_ >= 0 && currentDifference_ < differences_.size() && !isComparisonRunning();
+        copyButton_->setEnabled(en && (!ll || !rl)); acts_.copyToRight->setEnabled(en && !rl); acts_.copyToLeft->setEnabled(en && !ll);
         return;
     }
     const auto sec = currentDifferenceSection();
     const bool en = sec.first >= 0 && sec.second > 0 && comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !isComparisonRunning() && !edit_->inlineRecomparePending();
-    copyButton_->setEnabled(en); acts_.copyToRight->setEnabled(en); acts_.copyToLeft->setEnabled(en);
+    copyButton_->setEnabled(en && (!ll || !rl)); acts_.copyToRight->setEnabled(en && !rl); acts_.copyToLeft->setEnabled(en && !ll);
     visual_->updateCopyActionTooltips(copyButton_, acts_.copyToRight, acts_.copyToLeft, sec.second, maxDifferencesReached_, previewDocumentsLoaded_, edit_->inlineEditing());
     visual_->updateCopyMarkers(differences_, differenceBlockA_, differenceBlockB_, comparisonAvailable_, previewDocumentsLoaded_, maxDifferencesReached_, isComparisonRunning(), edit_->inlineRecomparePending(), edit_->inlineEditing());
 }
@@ -424,14 +465,14 @@ void TextComparePage::syncCursorStatus(TextPreviewEdit* editor)
 
 bool TextComparePage::addUnimportantLiteralRule(const QString& literal, bool triggerRecompare)
 {
-    if (isComparisonRunning() || !ignoreRegexEdit_) return false;
+    if (isComparisonRunning() || !opts_.ignoreRegex) return false;
     if (literal.isEmpty() || literal.contains(QLatin1Char('\n')) || literal.contains(QLatin1Char('\r'))
         || literal.contains(QChar(0x2029))) {
         return false;
     }
     const QString escaped = QRegularExpression::escape(literal);
     QStringList rules;
-    for (const QString& token : ignoreRegexEdit_->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+    for (const QString& token : opts_.ignoreRegex->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const QString trimmed = token.trimmed();
         if (!trimmed.isEmpty()) rules.append(trimmed);
     }
@@ -444,7 +485,7 @@ bool TextComparePage::addUnimportantLiteralRule(const QString& literal, bool tri
     }
     if (!exists) {
         rules.append(escaped);
-        ignoreRegexEdit_->setText(rules.join(QLatin1Char(';')));
+        opts_.ignoreRegex->setText(rules.join(QLatin1Char(';')));
     }
     emit sessionStateChanged();
     const QString clipped = literal.size() > 28
@@ -472,13 +513,16 @@ void TextComparePage::populateEditorContextMenu(TextPreviewEdit* editor, QMenu* 
     const bool isR = (editor == rightPreview_);
     const bool canCopy = comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !edit_->inlineRecomparePending();
     const QString sel = editor->textCursor().selectedText();
-    const bool validSel = !sel.isEmpty() && !sel.contains(QChar(0x2029)) && sel.size() <= 200;
+    const bool hasAnySelection = !sel.isEmpty();
+    const bool validSel = hasAnySelection && !sel.contains(QChar(0x2029)) && sel.size() <= 200;
     textcomparewidgets::populateEditorContextMenu(this, menu, isR, blk, canCopy, isR ? differenceBlockB_ : differenceBlockA_, differences_, acts_.alignWith, acts_.isolateLines,
         [this, isR](int i) { showDifferencePreview(i, false); applyCurrentSectionCopy(!isR); },
         [this](quint64 pl, bool tr) { if (previewFilter_ != 0) applyPreviewFilter(0); TextPreviewEdit* d = tr ? rightPreview_ : leftPreview_; if (const int tb = d ? d->blockForSourceLine(pl) : -1; tb >= 0) { d->setTextCursor(QTextCursor(d->document()->findBlockByNumber(tb))); d->centerCursor(); statusLabel_->setText(i18n::tr("已跳转到移动配对行：第 %1 行。").arg(pl)); } },
         [this](bool rep) { edit_->showFindBar(rep); },
         [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
         validSel ? sel : QString(),
-        validSel ? std::function<void()>([this, sel]() { addUnimportantLiteralRule(sel, true); }) : std::function<void()>{});
+        validSel ? std::function<void()>([this, sel]() { addUnimportantLiteralRule(sel, true); }) : std::function<void()>{},
+        hasAnySelection ? std::function<void()>([this]() { triggerCompareSelection(); }) : std::function<void()>{},
+        acts_.toggleLineBookmark, acts_.nextBookmark, acts_.prevBookmark);
 }
 

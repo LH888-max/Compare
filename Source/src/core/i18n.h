@@ -6,14 +6,10 @@
 
 namespace i18n {
 
-// Shared language preference key across Compare.exe, CompareShellExt.dll, and Compare.iss.
-// Windows registry path under settingsstore ("LiHao", "Compare"): HKCU\Software\LiHao\Compare\app\language
-inline constexpr const char* kLanguageSettingKey = "app/language";
 inline constexpr const char* kAutoLanguage = "auto";
 inline constexpr const char* kChineseLanguage = "zh_CN";
 inline constexpr const char* kEnglishLanguage = "en_US";
-inline constexpr const char* kDefaultLanguage = "zh_CN";
-inline constexpr const char* kForceLanguageEnv = "BFC_FORCE_LANGUAGE";
+inline constexpr const char* kDefaultLanguage = "auto";
 
 // Stable internal token representing the uncategorized/default session folder in UI models.
 // Persistence always stores an empty string (removes the folder key).

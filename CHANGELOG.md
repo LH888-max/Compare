@@ -4,6 +4,68 @@
 
 ---
 
+## v9.3.0（2027-01-02 · 构建号 `20270102_150000` · Tag `v9.3.0`）
+
+> 主题：**商业级体验跃迁版（Batch 0–3 全量交付 + 独立对抗审查复审 PASS · 0 P0 / 0 P1 · 架构减法与历史兼容清零 · 全链路零视觉破窗 / 深浅色动态切换根治 / 默认跟随系统语言 & 全软件说人话 / 首次引导与删行防呆 · Win32 实时文件/目录监听 `FileWatchService` 双模式自动重载 · 表格内存脏缓冲 / `Ctrl+S` CSV+XLSX 批量原子写盘 / 行删改撤回 / 格内字符级差异高亮 / 虚拟列头排序 · 文本/三方合并/二进制单侧只读锁 + 可视化书签浮层 + UTF-16/忽略大小写/两侧 A+B 二进制查找 + `u64`/`FILETIME`/`GUID` 检视器 + 图像「仅比选区/忽略遮罩/异尺寸缩放对齐」 · 76/76 离屏 + 73/73 实窗 CTest + `5,801/5,801` 零漏译 + `2,207` 畸形 + `107` 工作流 + `34` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.80 MiB` / 便携目录 `47.33 MiB`）**
+
+- **架构减法与历史包袱清零（Batch 0）**：
+  - 移除旧版静态右键菜单与 `--shell-*` 兼容链路、历史配置迁移夹具与二进制 v1 兼容分支、隐藏 UI 兼容镜像、`4` 重冗余主按钮 QSS 及全部零调用死符号与陈旧归档。
+- **商业门面、安装器、双主题动态切换与全软件说人话（Batch 1）**：
+  - Inno Setup 6 安装器启用 `ShowLanguageDialog=no`、中英双语应用名及卸载可选保留或清除个人设置/会话，补齐 Win11 `AppxManifest.xml` `en-US` 资源；
+  - 全仓清零 22 处失效样式属性、裸内联弹窗与最后 3 处裸 `QCheckBox`；`ApplePrintPreviewDialog` 新增右侧 Apple 打印 Inspector 消灭深色模式纯白原生打印弹窗；`ToastWidget` 支持自动换行与关键告警持久化页内横幅；
+  - 监听 Win32 `WM_DWMCOLORIZATIONCOLORCHANGED` 根治深浅色与跟随系统动态切换并消除深色首帧闪白；默认语言切为 `"auto"`（跟随系统），全软件文案与报错说人话；新增首次启动极简非模态引导（`OnboardingDialog`）与表格删行二次确认防呆。
+- **高频核心工作流 BC5 体验断点补齐（Batch 2）**：
+  - **统一实时文件/目录变动监听底座（`FileWatchService`）**：基于 Win32 `ReadDirectoryChangesW` + `OVERLAPPED` + IOCP（目录树仅占 1 句柄、空闲 0% CPU、关标签确定释放），接入文本、三方合并、表格、二进制、图像与文件夹对比页的 `ExternalChangeBanner`，支持「无未保存改动时可选自动静默重载 / 有未保存改动时横幅安全提醒」双模式；
+  - **表格比较商业级体验升级**：改格/复制/增行/删行统一进入内存脏缓冲（`TableDirtyBuffer`，超 200 步撤销自动折算基底零丢弃 + 标签 `•` 标记 + `Ctrl+Z/Y` 含行删改撤回 + `Ctrl+S` CSV/XLSX 批量原子写盘 + 统一三选一未保存守护）；`TableCellDelegate` 与底部详情栏复用 `compareInlineText` 实现格内字符级差异高亮；`TableGridView` 支持点击列头虚拟化排序；
+  - **单侧只读锁与全工作流高频微操**：文本、三方文本合并、二进制路径栏新增共享单侧只读锁；`TextMergePage` 接入底部 `TextDetailBar`；文本新增可视化书签浮层（`Alt+F2`）；`HexSearchBar` 补齐 `UTF-16LE` / `UTF-16BE` / 忽略大小写 / 两侧 `A+B` 查找，`HexInspectorBar` 补齐 `u64` / Windows `FILETIME` / `GUID`；图像对比拆出独立 `ImageRegionController` 支持交互式「仅比选区 / 忽略遮罩 / 异尺寸自适应缩放」。
+- **双语收口、离线帮助与独立对抗复审（Batch 3）**：
+  - 完成全仓 `5,801/5,801` 中英双语零漏译、14 份双语离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md` 同步；独立对抗审查发现并全量清零 4 P0 + 7 P1（commit `b29657f`），二次复审签收 **PASS（0 P0 / 0 P1）**，视觉巡检签收 **VISUAL_PASS（0 P0 / 0 P1）**。
+
+---
+
+## v9.2.0（2027-01-02 · 构建号 `20270102_100500` · Tag `v9.2.0`）
+
+> 主题：**商业级成熟度跃迁版（Batch 1–6 全量交付 + 三路独立对抗复审全 GO · 0 P0 / 0 P1 · 模块化 12 子 `CMakeLists` 与 `bfc_ui_viewers` 4 微库解耦 · 全 11 工作流 100% 体验统一与 23 条防旁路机审 + 运行时契约矩阵 · BC5 纯本地短板最终补完：多级文件夹会话树与规则继承 / 文件夹双进度条批量抽屉与一键重试 / 文本 `F6` 可视化手工对齐与行书签 / 表格列显隐拖拽重排与浮点相对容差 · 零固定等待测试 / `v8.x–v9.1.0` 迁移冻结夹具 / 50 轮全 11 工作流零泄漏压测 / 沙盒静默安装 E2E / `.pdb` 符号归档 · 全仓 `5,682/5,682` 英文商业级润色与死代码清扫 · 77/77 离屏 + 74/74 实窗 CTest + `2,197` 畸形 + `67` 工作流 + `21` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.73 MiB` / 便携目录 `47.05 MiB`）**
+
+- **架构手术式解耦、编译隔离与热点拆解（Batch 1）**：
+  - 将 `Source/CMakeLists.txt`（1,911 行巨石）拆分为根文件 + 11 个模块化子 `CMakeLists.txt` 并联动 `dev.ps1 -Affected` 精准映射受影响构建目标；拆出 `apptheme_tokens.h` / `apptheme_dialogs.h` / `shellstatus.h` 砍断高频公共头扇出；
+  - 切断 `bfc_ui_kit -> bfc_application` 反向依赖，将 `bfc_ui_viewers` 拆为 4 个物理隔离微库（`archive`/`executable`/`media`/`registry`），核心层拆出 `bfc_algo_archive` / `bfc_algo_table` / `bfc_table_adapters`；提前拆解 6 个临红线热点文件。
+- **全 11 工作流 100% 体验统一与架构防旁路落地（Batch 2）**：
+  - 一次性清零 11 项跨工作流不一致：全 11 页统一右下角 `14px` 自适应 `ShellStatus`、顶栏取消按钮、`CompareShellHeader` 路径栏、`persistHeaderWidths()`/`persistSplitter()`、`installStandardShortcuts()`/`installLinkedFontZoom()`、`SegmentedGroup`、`Ctrl+F`/`Esc` 焦点闭环、主视图右键菜单、`EmptyStateOverlay`、`ToastWidget` 与全 11 套 `SessionRulesDialog`（补齐 PE / 媒体规则弹窗并清除 `TextMergePage` 旧式 `rulesWidget_` 坏先例）；
+  - `audit_perf_hotpaths.py` 新增 3 条防旁路机审规则（**23/23 规则 0 违规** + 23/23 `--self-test` 全绿），新增基于 `workflowfactory` 的全工作流运行时契约矩阵 `test_workflow_maturity_contracts`。
+- **BC5 纯本地专业短板最终补完（Batch 3）**：
+  - **首页多级文件夹会话树与规则继承**：支持多级嵌套目录、拖拽整理与子会话继承父目录过滤/比较规则（100% 兼容历史扁平会话）；
+  - **文件夹批量操作进度抽屉（`FolderBatchProgressDrawer`）**：总进度 + 当前文件双进度条、实时吞吐速率、预估剩余时间（ETA）及可交互失败/跳过文件列表一键重试；
+  - **文本可视化手工对齐（`F6`）与行书签**：跨栏锚定强制对齐（覆盖自动对齐）以及 `Ctrl+F2` / `F2` / `Shift+F2` / 编号书签与沟槽点击跳转；
+  - **表格列显隐/拖拽重排与数值浮点容差**：双栏表头同步拖拽重排、一键仅显示差异列/恢复默认列布局，以及全局与单列绝对/相对浮点容差。
+- **商业级 QA 体系、英文商业润色、死代码清扫与三路对抗复审（Batch 4–6）**：
+  - 补强 5 个薄弱 `t2_ui` 套件并全仓清零 `62` 处固定 `QTest::qWait`/`sleep`；冻结 `v8.x`/`v9.0.0`/`v9.1.0` 迁移夹具（`test_config_migration`）；新增 50 轮全 11 工作流资源零泄漏压测；落地 Inno Setup 沙盒静默安装/升级/卸载 E2E（`test_installer_e2e.ps1`）、`.pdb` 符号随版归档（`archive_symbols.ps1`）、崩溃恢复引导与 Authenticode 签名钩子（`sign_artifacts.ps1`）；
+  - 完成全仓 `5,682/5,682` 条英文文案母语润色与 4 卷 22 主题双语离线帮助同步；三路独立对抗复审 + 全仓死代码/过时文档审计清零全部 8 P1 + 7 P2（含批量重试日志保护、表格相对容差继承、拖拽 `QDrag` 生命周期、分组冲突防覆写、规则弹窗溢裁、`en_US` 零 CJK / 零 `&` 助记符异常与暗色 WCAG `≥ 6.3:1`）及过时配置/脚本/死 QSS/0 调用接口（`79a994b`），复审三路均签收 **GO（0 P0 / 0 P1）**。
+
+---
+
+## v9.1.0（2026-12-31 · 构建号 `20261231_113300` · Tag `v9.1.0`）
+
+> 主题：**全表面 100% Apple 视觉统一 × BC5 纯本地重度微操封顶版（Batch 1–6 全量交付 + 双路独立对抗复审双 GO · 0 P0 / 0 P1 · 交互式 Text Details / 三方就地决策流 / 选区草稿对比 / 18px Bezier 差异连接带 · 文件夹差异搜内容 / 批量容错队列 / `@script.txt` 导出向导 / 表格格内直编与关键列冻结 / 双边 HexInspectorBar / 图像框选测量与多帧动图 · 全仓 QTreeView/工具栏/4 大原生弹窗 100% Apple 化 · 帮助中心精修 / 暗色高密度 WCAG 校准 / Apple 极简双主题安装器 · 75/75 离屏 + 72/72 实窗 CTest + `5,495/5,495` 零漏译 + `2,197` 畸形 + `67` 工作流 + `21` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.65 MiB` / 便携目录 `46.82 MiB`）**
+
+- **文本与三方合并“BC5 重度微操”封顶（Batch 1）**：
+  - 交互式底部 **`TextDetailBar`**：替换静态截断标签，实现横向同步滚动、无占位符选中复制、UCS-4 码点级上下字符精确对齐与「字符对齐 / UTF-8 Hex」切换；
+  - **三方文本合并就地决策流**：在冲突块头直接绘制就地快捷采纳胶囊（左 / 右 / 左+右 / 右+左），点击底部输出行即时反亮其来源侧（左 / 右 / 基准）；
+  - **局部选区比较（Compare Selection）**与 **中央 `18px` 平滑差异连接带（Bezier Ribbon）**：选中片段零临时文件拉起纯内存草稿对比，双栏与三方合并映射带帧耗时锁死 `< 2.0 ms/帧`（实测 `1.08–1.20 ms/帧`）。
+- **文件夹 / 表格 / 二进制 / 图像“BC5 剩余短板”封顶（Batch 2）**：
+  - 文件夹新增异步流式 **「在差异文件中搜索内容（Find in Files）」**（正则/大小写/UTF-8/UTF-16/范围筛选 + 结果树一键直达目标行）与 **单文件容错队列**（遇占用或权限异常支持重试 / 跳过 / 全部跳过 / 取消并记入日志）；
+  - 新增 **会话一键导出 `@script.txt` 向导**（预览/复制/保存脚本与 `Compare.com` 命令行，支持参数化路径、演练模式与 Windows 路径反斜杠安全转义）；
+  - 表格比较升级 **真·格内直接编辑**（`Enter`/`Tab`/`Esc` + 绑定文件与工作表的 `Ctrl+Z`/`Ctrl+Y` 安全撤销重做）与 **关键列冻结**；
+  - 二进制 **`HexInspectorBar`** 升级为同屏左右双边对照解码并标红差异字段；图像比较新增 **8× A/B 放大镜**、支持旋转/翻转变换的 **局部像素框选测量（ΔRGB / CIE Lab ΔE / 差异率）** 与 **多帧 GIF / WebP / 多页 TIFF 逐帧对比**。
+- **全仓 100% Apple 化底座与 4 大原生弹窗升级（Batch 3）**：
+  - 统一全仓 `QTreeView` / `QListWidget` 选中、悬停与失焦态（`INACTIVE_SELECT_BG` 浅/深色 WCAG `≥ 4.5:1`），消除 `ArchiveComparePage` 与 `#helpNav` 缩进槽断裂；清扫工具栏与 `NoFrame` 视口多余硬边框；通过 `AppleProxyStyle` 升级下拉框胶囊、排序箭头、微调器与滚动条；
+  - 替换 4 类 Qt 原生系统弹窗：全新 **`ApplePrintPreviewDialog`**（引入 `printbus::createPreviewPrinter()` 本地虚拟打印机单一真源彻底根治离线物理打印机 Print Spooler 阻塞弹窗 + 暗色画布适配）、现代 **`AppleColorDialog`**、统一 Apple Alert 语义徽章 **`QMessageBox`** 与轻量 **`QInputDialog`**；清零全仓重复 `- Compare` 窗口标题后缀。
+- **帮助中心精修、外围触点、横切收口与对抗审查（Batch 4–6）**：
+  - 精修 `HelpDialog`（无边框分组顶栏、300px 目录树自绘单一圆角胶囊与中性灰图标、`Ctrl+F` 页内高亮查找与 `Ctrl+滚轮` 缩放）；校准暗色高密度差异叠加态 WCAG `≥ 4.5:1`；升级 PDF 图像圆角卡片；定制 100%/150%/200% × 浅/深色自适应 3 步极简 Inno Setup 安装器；
+  - `local-source-path` 正则下沉 `lint_diff.ps1`，新增 `sync_package_manifests.ps1` 自动校验 Winget/Scoop 清单；全量 `5,495/5,495` 中英双语零漏译、4 卷中英帮助文档同步更新并新增永久防复发单测；双路独立对抗审查清零全部 1 P0 + 13 P1 + 6 P2（`826e184`），双路复审 **GO（0 P0 / 0 P1）**。
+
+---
+
 ## v9.0.0（2026-12-29 · 构建号 `20261229_114745` · Tag `v9.0.0`）
 
 > 主题：**开源完全体大版本（Batch 1–6 全量交付 + 双路独立对抗复审双 GO · 0 P0 / 0 P1 · 架构解套与 10 项静默缺陷清零 + 静态 `ZSTD`/`LZ4` · BC5 最后 4 块高频日用短板封顶 · `Compare.com` 控制台转发器与真零写注册表便携模式 · 全链路中英双语 i18n · 4 卷 22 主题 BC5 级双语离线 `F1` 帮助中心 · 150% DPI 开源门面、自动发包与 Winget/Scoop 清单 · 75/75 离屏 + 72/72 实窗 CTest + `5,356/5,356` 零漏译 + `2,197` 畸形 + `67` 工作流 + `21` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.43 MiB` / 便携目录 `46.48 MiB`）**

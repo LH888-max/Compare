@@ -316,4 +316,103 @@ bool updateCsvCellAtomically(const QString& filePath,
         error, expectedSnapshot, updatedSnapshot);
 }
 
+bool applyCsvBatchEditsAtomically(const QString& filePath,
+                                  char delimiter,
+                                  const BatchTableEdit& batch,
+                                  QString* error,
+                                  const atomicwriter::FileSnapshot* expectedSnapshot,
+                                  atomicwriter::FileSnapshot* updatedSnapshot)
+{
+    if (filePath.isEmpty()) {
+        if (error) *error = i18n::tr("目标表格文件路径不能为空。");
+        return false;
+    }
+    if (batch.isEmpty()) {
+        if (expectedSnapshot && updatedSnapshot) {
+            *updatedSnapshot = *expectedSnapshot;
+        }
+        return true;
+    }
+    atomicwriter::FileSnapshot snapshot;
+    QVector<QStringList> rows;
+    if (!parseCsvFileWithEncoding(filePath, delimiter, expectedSnapshot, &snapshot, &rows, error)) {
+        return false;
+    }
+
+    int baseColCount = rows.isEmpty() ? 0 : rows.first().size();
+    for (auto it = batch.cellUpdates.cbegin(); it != batch.cellUpdates.cend(); ++it) {
+        const quint64 r = it.key();
+        if (r == 0 || r > static_cast<quint64>(rows.size())) {
+            if (error) *error = i18n::tr("批量保存时目标行号超出表格总行数。");
+            return false;
+        }
+        QStringList& targetRow = rows[static_cast<int>(r - 1)];
+        for (const auto& entry : it.value()) {
+            if (entry.first < 0) {
+                if (error) *error = i18n::tr("单元格列索引无效。");
+                return false;
+            }
+            while (targetRow.size() <= entry.first) {
+                targetRow.append(QString());
+            }
+            targetRow[entry.first] = entry.second;
+            if (entry.first + 1 > baseColCount) {
+                baseColCount = entry.first + 1;
+            }
+        }
+    }
+
+    QSet<quint64> deletedSet;
+    for (quint64 r : batch.deletedRows1Based) {
+        if (r == 0 || r > static_cast<quint64>(rows.size())) {
+            if (error) *error = i18n::tr("批量删除时目标行号超出表格总行数。");
+            return false;
+        }
+        deletedSet.insert(r);
+    }
+
+    QHash<quint64, QVector<QStringList>> insertsBefore;
+    QVector<QStringList> trailingInserts;
+    for (const auto& ins : batch.insertedRows) {
+        int colCount = baseColCount;
+        for (const auto& cv : ins.second) {
+            if (cv.first < 0) {
+                if (error) *error = i18n::tr("插入行列索引无效。");
+                return false;
+            }
+            if (cv.first + 1 > colCount) colCount = cv.first + 1;
+        }
+        QStringList newRow(colCount);
+        for (const auto& cv : ins.second) {
+            newRow[cv.first] = cv.second;
+        }
+        if (ins.first >= 1 && ins.first <= static_cast<quint64>(rows.size())) {
+            insertsBefore[ins.first].append(std::move(newRow));
+        } else {
+            trailingInserts.append(std::move(newRow));
+        }
+    }
+
+    QVector<QStringList> outRows;
+    outRows.reserve(rows.size() + batch.insertedRows.size());
+    for (int i = 0; i < rows.size(); ++i) {
+        const quint64 origRow1 = static_cast<quint64>(i + 1);
+        const auto insIt = insertsBefore.constFind(origRow1);
+        if (insIt != insertsBefore.constEnd()) {
+            for (const QStringList& newRow : insIt.value()) {
+                outRows.append(newRow);
+            }
+        }
+        if (!deletedSet.contains(origRow1)) {
+            outRows.append(rows.at(i));
+        }
+    }
+    for (const QStringList& newRow : trailingInserts) {
+        outRows.append(newRow);
+    }
+
+    const QString serialized = serializeCsvRows(outRows, delimiter);
+    return atomicwriter::writeTextDocument(filePath, serialized, &snapshot, updatedSnapshot, error);
+}
+
 } // namespace tablecompare

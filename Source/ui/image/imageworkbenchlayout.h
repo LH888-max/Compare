@@ -51,7 +51,8 @@ DiffWorkbenchWidgets buildDifferenceSplitter(QWidget* owner,
                                              QLabel* diffImageLabel,
                                              QScrollArea* diffScroll,
                                              ResponsiveCommandBar* previewControls,
-                                             std::function<void()> onLayoutChanged = {});
+                                             std::function<void()> onLayoutChanged = {},
+                                             QWidget* extraLeftSection = nullptr);
 
 } // namespace imagecomparepage_detail
 

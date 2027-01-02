@@ -27,6 +27,7 @@ signals:
     void editRequested(const QString& group, int sourceIndex);
     void renameRequested(int sourceIndex, const QString& newTitle);
     void lockRequested(int sourceIndex, bool locked);
+    void inheritRulesToggled(int sourceIndex, bool inherit);
     void deleteRequested(int sourceIndex);
 
 private:
@@ -37,6 +38,7 @@ private:
 
     QLabel* titleLabel_ = nullptr;
     QLabel* typeBadge_ = nullptr;
+    QLabel* folderRuleBadge_ = nullptr;
     QLabel* emptyTypeLabel_ = nullptr;
     QWidget* pathsContainer_ = nullptr;
     QLabel* leftPathLabel_ = nullptr;
@@ -48,6 +50,7 @@ private:
     QLineEdit* nameEdit_ = nullptr;
     QPushButton* renameBtn_ = nullptr;
     QPushButton* lockBtn_ = nullptr;
+    QPushButton* inheritBtn_ = nullptr;
     QPushButton* deleteBtn_ = nullptr;
 };
 

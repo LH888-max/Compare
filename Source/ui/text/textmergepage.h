@@ -3,7 +3,7 @@
 
 #include "iworkflowpage.h"
 #include "textmerger.h"
-#include "workflowux.h"
+#include "shellstatus.h"
 
 #include <QWidget>
 #include <QJsonObject>
@@ -35,6 +35,7 @@ class SessionRulesDialog;
 class StructuredMergePanel;
 class MergeCodeEdit;
 class MergeConflictTableModel;
+class TextDetailBar;
 class TextFindBar;
 class TextMergeStateController;
 class TextMergeVisualController;
@@ -53,27 +54,20 @@ public:
     ~TextMergePage();
 
     bool hasUnsavedChanges() const override;
-    bool saveUnsavedChanges() override { return saveResult(); }
+    bool saveUnsavedChanges() override;
     bool busy() const;
     void cancelMerge();
-    QString workflowId() const override { return workflowid::id(workflowid::kTextMerge); }
-    bool isBusy() const override { return busy(); }
-    void requestCancel() override { cancelMerge(); }
-    QJsonObject workflowSessionState() const override { return sessionState(); }
-    bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override
-    {
-        return restoreState(state, error);
-    }
-    void onRestoredFromPersistence(bool isWorkspace) override
-    {
-        Q_UNUSED(isWorkspace);
-        scheduleAutoMerge();
-    }
+    QString workflowId() const override;
+    bool isBusy() const override;
+    void requestCancel() override;
+    QJsonObject workflowSessionState() const override;
+    bool restoreWorkflowSessionState(const QJsonObject& state, QString* error = nullptr) override;
+    void onRestoredFromPersistence(bool isWorkspace) override;
     bool canRecompare() const override;
     bool triggerRecompare() override;
-    bool supportsMenuRecompare() const override { return false; }
-    void applyPreferences() override { workflowux::refreshPagePreferences(this); }
-    int maxDropCount() const override { return 3; }
+    bool supportsMenuRecompare() const override;
+    void applyPreferences() override;
+    int maxDropCount() const override;
     QString inputPath(int slot) const;
     void setInputPath(int slot, const QString& path);
     bool rejectBusyDrop() override;
@@ -83,52 +77,24 @@ public:
     bool handleDropPaths(const QStringList& paths,
                          QWidget* target,
                          const QPointF& position,
-                         std::optional<bool> forcedSide = std::nullopt) override
-    {
-        if (forcedSide.has_value()) return false;
-        const auto globalPos = (target && position.x() >= 0 && position.y() >= 0)
-            ? std::optional<QPoint>(target->mapToGlobal(position.toPoint()))
-            : std::nullopt;
-        dropFiles(paths, globalPos ? dropSlot(*globalPos) : std::nullopt);
-        return true;
-    }
-    bool supportsPrint() const override { return true; }
-    void printWorkflowPreview() override { printPreview(); }
-    void promptWorkflowExportPdf() override { promptExportPdf(); }
+                         std::optional<bool> forcedSide = std::nullopt) override;
+    bool supportsPrint() const override;
+    void printWorkflowPreview() override;
+    void promptWorkflowExportPdf() override;
     void bindHostSignals(QObject* receiver,
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
-                         const std::function<void()>& onDirtyChanged) override
-    {
-        if (!receiver) return;
-        if (onInputsChanged) connect(this, &TextMergePage::inputsChanged, receiver, [onInputsChanged]() { onInputsChanged(); });
-        if (onBusyChanged) connect(this, &TextMergePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
-        if (onDirtyChanged) connect(this, &TextMergePage::dirtyChanged, receiver, [onDirtyChanged](bool) { onDirtyChanged(); });
-    }
-    bool startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath) override
-    {
-        startTwoWayMerge(leftPath, rightPath);
-        return true;
-    }
+                         const std::function<void()>& onDirtyChanged) override;
+    void bindDocumentSavedSignal(QObject* receiver,
+                                 const std::function<void()>& onSaved) override;
+    bool startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath) override;
     bool startWorkflowThreeWayMerge(
         const QString& basePath,
         const QString& leftPath,
         const QString& rightPath,
         const QString& outputPath,
         QObject* receiver,
-        const std::function<void(const QString&)>& onMergedSaved) override
-    {
-        if (!basePath.isEmpty()) setInputPath(0, basePath);
-        if (!leftPath.isEmpty()) setInputPath(1, leftPath);
-        if (!rightPath.isEmpty()) setInputPath(2, rightPath);
-        if (!outputPath.isEmpty()) setOutputPath(outputPath);
-        if (receiver && onMergedSaved) {
-            connect(this, &TextMergePage::mergedFileSaved, receiver,
-                    [onMergedSaved](const QString& savedPath) { onMergedSaved(savedPath); });
-        }
-        if (!leftPath.isEmpty() && !rightPath.isEmpty()) startMerge();
-        return true;
-    }
+        const std::function<void(const QString&)>& onMergedSaved) override;
     QJsonObject sessionState() const;
     bool restoreState(const QJsonObject& state, QString* error);
     bool addAnchor(bool rightSide, quint64 baseLine, quint64 sideLine, QString* error = nullptr);
@@ -154,6 +120,9 @@ public:
     bool setStructuredTreeMode(bool enabled);
     bool isStructuredTreeMode() const;
     StructuredMergePanel* structuredMergePanel() const { return structuredMergePanel_; }
+    Q_INVOKABLE void setSlotReadOnly(int slot, bool readOnly);
+    Q_INVOKABLE bool isSlotReadOnly(int slot) const;
+    TextDetailBar* detailBar() const { return detailBar_; }
 
 signals:
     void dirtyChanged(bool dirty);
@@ -204,6 +173,8 @@ private:
     void notifyDirty();
     void notifyInputsChanged();
     void syncAnchorActions();
+    void updateMergeDetailBar();
+    void applyReadOnlyLockStates();
     void syncStructuredTreeMergedText(const QString& mergedText, int remainingConflicts);
     void updateStructuredTreeAvailability();
 
@@ -218,6 +189,9 @@ private:
     QPushButton* baseButton_ = nullptr;
     QPushButton* leftButton_ = nullptr;
     QPushButton* rightButton_ = nullptr;
+    QToolButton* leftReadOnlyButton_ = nullptr;
+    QToolButton* rightReadOnlyButton_ = nullptr;
+    QToolButton* outputReadOnlyButton_ = nullptr;
     QWidget* basePathField_ = nullptr;
     QWidget* leftPathField_ = nullptr;
     QWidget* rightPathField_ = nullptr;
@@ -230,7 +204,6 @@ private:
     QToolButton* rulesButton_ = nullptr;
     QToolButton* structuredTreeButton_ = nullptr;
     QToolButton* minimapButton_ = nullptr;
-    QWidget* rulesWidget_ = nullptr;
     QPushButton* mergeButton_ = nullptr;
     QPushButton* cancelButton_ = nullptr;
     QPushButton* saveButton_ = nullptr;
@@ -278,6 +251,7 @@ private:
     StructuredMergePanel* structuredMergePanel_ = nullptr;
     DiffOverviewWidget* mergeOverview_ = nullptr;
     TextMinimapWidget* outputMinimap_ = nullptr;
+    TextDetailBar* detailBar_ = nullptr;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     QTimer* outputEditSyncTimer_ = nullptr;

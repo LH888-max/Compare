@@ -5,6 +5,8 @@
 <p><b>Table Compare</b> inspects spreadsheets, delimited data exports, and database tables side by side. Delimiters, quoting, character encodings, and header rows are detected automatically so cell-level edits, missing rows, and numeric discrepancies stand out immediately.</p>
 <ul>
 <li><b>Cross-format comparison:</b> Compare any supported table format directly against another—for example, an Excel <code>.xlsx</code> sheet on the Left against a <code>.csv</code>, <code>.jsonl</code>, or SQLite database table on the Right without manual conversion.</li>
+<li><b>Freeze Key Columns:</b> When inspecting wide spreadsheets with dozens of columns, toggle <b>Freeze Key Columns</b> on the toolbar to pin row numbers and key columns (or the first column if no key is assigned) while scrolling horizontally.</li>
+<li><b>Inline character-level diff highlight &amp; column-header sorting:</b> Both differing cells and the bottom detail panel highlight exact changed characters inside long text values. Click any column header to cycle virtualized <b>Ascending / Descending / Natural</b> sorting without slowing down large tables.</li>
 <li><b>Key-column auto-sort vs. row-order comparison:</b> Enable <b>Auto-sort by Key Columns</b> to align rows by primary key (such as Order ID or SKU) even when rows were inserted, deleted, or shuffled; disable sorting when you want strict row-by-row positional comparison.</li>
 </ul>
 
@@ -27,8 +29,8 @@
 <h2>Visual Column Rules &amp; Header Right-Click</h2>
 <p>Configure per-column comparison rules either in bulk or directly on the grid:</p>
 <ul>
-<li><b>Visual Column Rules panel (Rules → Structure &amp; Columns):</b> Check one or more <b>Key Columns</b> (composite keys supported), mark columns as <b>Ignored</b> or <b>Unimportant</b>, define custom <b>Left → Right column mappings</b> when headers differ or columns moved, and set per-column data types (<b>Auto / Text / Numeric / DateTime</b>) along with numeric or timestamp tolerances.</li>
-<li><b>Instant column-header right-click:</b> Right-click any column header directly in the table view for one-click assignment as a Key, Unimportant, or Ignored column, or to tweak that column's type and tolerance immediately.</li>
+<li><b>Visual Column Rules, Visibility &amp; Drag-to-Reorder (Rules → Structure &amp; Columns):</b> Check one or more <b>Key Columns</b> (composite keys supported), mark columns as <b>Ignored</b> or <b>Unimportant</b>, toggle column visibility, and <b>drag column headers directly in the grid to reorder columns</b> (persisted with sessions and workspaces). You can also define custom <b>Left → Right column mappings</b> and set per-column data types (<b>Auto / Text / Numeric / DateTime</b>) plus <b>absolute numeric tolerance, relative floating-point tolerance</b> (such as <code>1e-6</code> to ignore <code>1.0000001</code> vs. <code>1.0000002</code> noise), and timestamp tolerances.</li>
+<li><b>Instant column-header right-click:</b> Right-click any column header directly in the table view for one-click assignment as a Key, Unimportant, or Ignored column, to hide/show columns, or to configure that column's type and absolute/relative floating-point tolerance immediately.</li>
 </ul>
 
 <table class="note-box" cellpadding="10" cellspacing="0" width="100%"><tr><td class="note-cell">
@@ -39,9 +41,9 @@
 <h2>In-Place Editing, Orphan-Row Merge &amp; Safe Write-Back</h2>
 <p>Once differences are reviewed, update and reconcile data right inside Table Compare:</p>
 <ul>
-<li><b>In-place cell editing:</b> Double-click any writable cell to edit directly with live diff recalculation and <code>Ctrl+Z</code> undo.</li>
+<li><b>In-cell editing, in-memory dirty buffer &amp; full undo:</b> Double-click any writable cell to edit inline (<code>Enter</code> commit, <code>Tab</code> next cell, <code>Esc</code> cancel). All cell edits, copies, row inserts, and row deletes stage safely in an in-memory dirty buffer (shown with a <code>•</code> tab indicator) with full <code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo/redo—including row delete undo—and save atomically in one batch via <code>Ctrl+S</code> or <b>Save Changes</b>, protected by a unified Save/Discard/Cancel guard before closing or recomparing.</li>
 <li><b>Copy cells &amp; rows across sides:</b> Adopt selected cells or entire matched rows from Left to Right or Right to Left in one click.</li>
-<li><b>Orphan-row merge:</b> For rows that exist on only one side, <b>insert the missing row into the opposite side</b> or <b>delete the extra row</b> to reconcile datasets completely.</li>
+<li><b>Orphan-row merge:</b> For rows that exist on only one side, <b>insert the missing row into the opposite side</b> or <b>mark the extra row for deletion</b> (with confirmation and <code>Ctrl+Z</code> undo) to reconcile datasets completely.</li>
 <li><b>Safe write-back guarantees:</b> Saving CSV/TSV preserves the original file encoding and line endings; saving <code>.xlsx</code> preserves sibling worksheets and cell styling. Legacy <code>.xls</code>, SQLite, HTML, and <code>.ods</code> open in read-only safe mode to protect complex container integrity.</li>
 </ul>
 

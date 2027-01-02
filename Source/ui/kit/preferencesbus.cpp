@@ -1,5 +1,5 @@
 #include "preferencesbus.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 
 #include <QDialog>
 #include <QKeySequence>
@@ -45,11 +45,6 @@ void PreferencesBus::notifyFormatsChanged()
 {
     emit formatsChanged();
     emit preferencesChanged();
-}
-
-void PreferencesBus::notifySessionListChanged()
-{
-    emit sessionListChanged();
 }
 
 void PreferencesBus::notifyAllChanged()

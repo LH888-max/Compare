@@ -433,6 +433,9 @@ void setMode(Mode mode)
     ThemeCache& c = themeCache();
     c.mode = mode;
     c.modeValid = true;
+    if (mode == Mode::System) {
+        invalidateSystemDarkCache();
+    }
     syncColorScheme(mode);
     const bool nowDark = isDark(mode);
     if (nowDark != wasDark) {

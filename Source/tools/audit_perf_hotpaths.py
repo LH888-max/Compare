@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fast (<0.5s), zero-dependency static hotpath & UX contract auditor for Compare.
 
-Enforces the 19 rules defined in Source/docs/PERFORMANCE_AND_UX_CONTRACT.md.
+Enforces the 23 rules defined in Source/docs/PERFORMANCE_AND_UX_CONTRACT.md & v9.2.0 Pit-of-Success guards.
 Designed for ultra-compact, low-token output and ledger-based ratcheting.
 """
 from __future__ import annotations
@@ -38,6 +38,10 @@ RULE_BATCH: dict[str, str] = {
     "THEME_SWITCH_REENTRANT_OR_UNCACHED": "v8.0.1-Batch-4",
     "UNESCAPED_RICH_TOOLTIP": "v8.0.1-Batch-4",
     "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": "v8.0.1-Batch-4",
+    "UI_RAW_QPRINTER_CONSTRUCTION": "v9.1.0-Toolchain",
+    "WORKFLOWUX_DEAD_API": "v9.2.0-Batch-2",
+    "UI_BYPASS_SHELL_HEADER_OR_PROGRESS": "v9.2.0-Batch-2",
+    "TEST_HARDCODED_QWAIT": "v9.2.0-Batch-2",
 }
 
 
@@ -647,6 +651,178 @@ def check_unbounded_view_resize_to_contents(files: dict[str, str]) -> list[Findi
     return findings
 
 
+def check_raw_qprinter_construction(files: dict[str, str]) -> list[Finding]:
+    """Forbid raw QPrinter construction outside printbus.cpp (prevents 80s Windows Print Spooler stalls)."""
+    findings: list[Finding] = []
+    allowlist = {"Source/ui/kit/printbus.cpp"}
+    raw_ctor_re = re.compile(
+        r"(?:\bnew\s+QPrinter\b|\bstd::make_(?:unique|shared)\s*<\s*QPrinter\s*>|"
+        r"(?:^|[;{}\n])\s*(?:const\s+)?QPrinter\s+[A-Za-z_]\w*\s*(?:\(|;|\{))",
+        re.MULTILINE,
+    )
+
+    def scan_text(rel: str, raw: str) -> None:
+        if rel in allowlist or "QPrinter" not in raw:
+            return
+        clean = strip_comments(raw)
+        for m in raw_ctor_re.finditer(clean):
+            findings.append(Finding(
+                "UI_RAW_QPRINTER_CONSTRUCTION", rel, line_of(clean, m.start()),
+                "Raw QPrinter construction bypasses printbus::createPreviewPrinter() and may hang on offline default printers"
+            ))
+
+    for rel, raw in files.items():
+        if (rel.startswith("Source/ui/") or rel.startswith("Source/tests/")) and rel.endswith((".cpp", ".h")):
+            scan_text(rel, raw)
+
+    # During full repo scans (files only holds ui/ + qhexedit2), also guard Source/tests/.
+    if len(files) > 10 and not any(k.startswith("Source/tests/") for k in files):
+        tests_dir = SOURCE_ROOT / "tests"
+        if tests_dir.exists():
+            for ext in ("*.cpp", "*.h"):
+                for p in sorted(tests_dir.rglob(ext)):
+                    scan_text(rel_posix(p, REPO_ROOT), p.read_text(encoding="utf-8", errors="replace"))
+    return findings
+
+
+def check_workflowux_dead_api(files: dict[str, str]) -> list[Finding]:
+    """Forbid zero-caller dead public utility functions in Source/ui/kit/workflowux.h."""
+    findings: list[Finding] = []
+    hdr_key = "Source/ui/kit/workflowux.h"
+    if hdr_key not in files:
+        return findings
+    clean_hdr = strip_comments(files[hdr_key])
+    ns_m = re.search(r"\bnamespace\s+workflowux\s*\{", clean_hdr)
+    if not ns_m:
+        return findings
+    extracted = extract_brace_body(clean_hdr, ns_m.end() - 1)
+    if not extracted:
+        return findings
+    ns_body, _ = extracted
+    # Strip class/struct/enum definitions so we only inspect top-level namespace functions.
+    top_level = re.sub(r"\b(?:class|struct|enum(?:\s+class)?)\s+[A-Za-z_]\w*[^{;]*\{[^{}]*\}\s*;", "", ns_body, flags=re.DOTALL)
+    # Remove nested blocks inside remaining class definitions if any.
+    fn_re = re.compile(
+        r"(?:^|[\n{;])[ \t]*(?:[A-Za-z_][A-Za-z0-9_:<>*& \t]+?)[ \t]+([a-z][A-Za-z0-9_]*)\s*\([^;{}]*\)\s*;",
+        re.MULTILINE,
+    )
+    declared: dict[str, int] = {}
+    for m in fn_re.finditer(top_level):
+        name = m.group(1)
+        if name not in declared:
+            pos_in_hdr = clean_hdr.find(f"{name}(", ns_m.start())
+            declared[name] = line_of(clean_hdr, pos_in_hdr if pos_in_hdr >= 0 else ns_m.start())
+
+    if not declared:
+        return findings
+
+    ui_chunks: list[str] = []
+    for rel, raw in files.items():
+        if rel == hdr_key or rel.startswith("Source/ui/kit/workflowux"):
+            continue
+        if rel.startswith(("Source/ui/", "Source/compare_app/", "Source/tests/")):
+            ui_chunks.append(raw)
+    ui_blob = "\n".join(ui_chunks)
+
+    remaining = {
+        fn_name: ln
+        for fn_name, ln in declared.items()
+        if not re.search(rf"\b{re.escape(fn_name)}\s*\(", ui_blob)
+    }
+    if remaining and len(files) > 10:
+        extra_chunks: list[str] = []
+        for extra_dir in (SOURCE_ROOT / "compare_app", SOURCE_ROOT / "tests"):
+            if extra_dir.exists():
+                for ext in ("*.cpp", "*.h"):
+                    for p in sorted(extra_dir.rglob(ext)):
+                        rel_p = rel_posix(p, REPO_ROOT)
+                        if rel_p not in files:
+                            extra_chunks.append(p.read_text(encoding="utf-8", errors="replace"))
+        extra_blob = "\n".join(extra_chunks)
+        remaining = {
+            fn_name: ln
+            for fn_name, ln in remaining.items()
+            if not re.search(rf"\b{re.escape(fn_name)}\s*\(", extra_blob)
+        }
+
+    for fn_name, ln in remaining.items():
+        findings.append(Finding(
+            "WORKFLOWUX_DEAD_API", hdr_key, ln,
+            f"workflowux::{fn_name}() has 0 callers outside workflowux* (wire it or make it file-local)"
+        ))
+    return findings
+
+
+def check_bypass_shell_header_or_progress(files: dict[str, str]) -> list[Finding]:
+    """Forbid hand-written pathFrame, ShellStatus progress height overrides, manual progress show/hide, and legacy rulesWidget_."""
+    findings: list[Finding] = []
+    allow_progress = {
+        "Source/ui/kit/workflowux.cpp",
+        "Source/ui/kit/shellstatus.h",
+    }
+    path_frame_re = re.compile(r'setObjectName\s*\(\s*QStringLiteral\s*\(\s*"pathFrame"\s*\)|QFrame#pathFrame\b')
+    progress_height_re = re.compile(r"\b(?:progressBar_?|progress_?)\s*->\s*set(?:Minimum|Maximum|Fixed)Height\s*\(")
+    progress_vis_re = re.compile(r"\b(?:progressBar_?|progress_?)\s*->\s*(?:show|hide|setVisible)\s*\(")
+    legacy_rules_re = re.compile(r'\brulesWidget_\b|"mergeRulesWidget"')
+
+    for rel, raw in files.items():
+        if not rel.startswith("Source/ui/") or not rel.endswith((".cpp", ".h")):
+            continue
+        clean = strip_comments(raw)
+        for m in path_frame_re.finditer(clean):
+            findings.append(Finding(
+                "UI_BYPASS_SHELL_HEADER_OR_PROGRESS", rel, line_of(clean, m.start()),
+                "hand-written pathFrame bypasses workflowux::CompareShellHeader (#sessionPathBar)"
+            ))
+        if rel not in allow_progress:
+            for m in progress_height_re.finditer(clean):
+                findings.append(Finding(
+                    "UI_BYPASS_SHELL_HEADER_OR_PROGRESS", rel, line_of(clean, m.start()),
+                    "business page overrides ShellStatus 14px progress bar height"
+                ))
+            for m in progress_vis_re.finditer(clean):
+                findings.append(Finding(
+                    "UI_BYPASS_SHELL_HEADER_OR_PROGRESS", rel, line_of(clean, m.start()),
+                    "manual progressBar show()/hide() bypasses ShellStatus automatic visibility"
+                ))
+        for m in legacy_rules_re.finditer(clean):
+            findings.append(Finding(
+                "UI_BYPASS_SHELL_HEADER_OR_PROGRESS", rel, line_of(clean, m.start()),
+                "legacy inline rulesWidget_ bypasses unified SessionRulesDialog"
+            ))
+    return findings
+
+
+def check_test_hardcoded_qwait(files: dict[str, str]) -> list[Finding]:
+    """Zero-tolerance lock on QTest::qWait/QThread::msleep/sleep_for in Source/tests/."""
+    findings: list[Finding] = []
+    qwait_re = re.compile(r"\b(?:QTest::qWait|QThread::msleep|std::this_thread::sleep_for)\s*\(")
+
+    def scan_text(rel: str, raw: str) -> None:
+        if "qWait" not in raw and "msleep" not in raw and "sleep_for" not in raw:
+            return
+        clean = strip_comments(raw)
+        for m in qwait_re.finditer(clean):
+            findings.append(Finding(
+                "TEST_HARDCODED_QWAIT", rel, line_of(clean, m.start()),
+                "hardcoded sleep/qWait in test (prefer deterministic QTest::qWaitFor / QTRY_* / QSemaphore)"
+            ))
+
+    scanned_tests = False
+    for rel, raw in files.items():
+        if rel.startswith("Source/tests/") and rel.endswith((".cpp", ".h")):
+            scanned_tests = True
+            scan_text(rel, raw)
+
+    if len(files) > 10 and not scanned_tests:
+        tests_dir = SOURCE_ROOT / "tests"
+        if tests_dir.exists():
+            for ext in ("*.cpp", "*.h"):
+                for p in sorted(tests_dir.rglob(ext)):
+                    scan_text(rel_posix(p, REPO_ROOT), p.read_text(encoding="utf-8", errors="replace"))
+    return findings
+
+
 ALL_CHECKS = [
     ("UI_DOUBLE_STYLESHEET", check_double_stylesheet),
     ("QAPP_FILTER_LATE_TYPE_CHECK", check_qapp_filter_late_type),
@@ -667,6 +843,10 @@ ALL_CHECKS = [
     ("THEME_SWITCH_REENTRANT_OR_UNCACHED", check_theme_switch_reentrant_or_uncached),
     ("UNESCAPED_RICH_TOOLTIP", check_unescaped_rich_tooltip),
     ("UNBOUNDED_VIEW_RESIZE_TO_CONTENTS", check_unbounded_view_resize_to_contents),
+    ("UI_RAW_QPRINTER_CONSTRUCTION", check_raw_qprinter_construction),
+    ("WORKFLOWUX_DEAD_API", check_workflowux_dead_api),
+    ("UI_BYPASS_SHELL_HEADER_OR_PROGRESS", check_bypass_shell_header_or_progress),
+    ("TEST_HARDCODED_QWAIT", check_test_hardcoded_qwait),
 ]
 
 
@@ -771,6 +951,28 @@ def run_self_test() -> int:
             {"Source/ui/folder/foldersyncpanel.cpp": "void f() { tree_->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents); }"},
             {"Source/ui/folder/foldersyncpanel.cpp": "void f() { tree_->header()->setSectionResizeMode(0, QHeaderView::Interactive); }"},
         ),
+        "UI_RAW_QPRINTER_CONSTRUCTION": (
+            {"Source/tests/t2_ui/printbus_ui_tests/test_printbus.cpp": "void f() { QPrinter printer(QPrinter::ScreenResolution); }"},
+            {"Source/tests/t2_ui/printbus_ui_tests/test_printbus.cpp": "void f() { auto printer = printbus::createPreviewPrinter(); }"},
+        ),
+        "WORKFLOWUX_DEAD_API": (
+            {
+                "Source/ui/kit/workflowux.h": "namespace workflowux { void unusedDeadHelper(QWidget* w); }",
+                "Source/ui/text/textcomparepage.cpp": "void f() {}",
+            },
+            {
+                "Source/ui/kit/workflowux.h": "namespace workflowux { void usedHelper(QWidget* w); }",
+                "Source/ui/text/textcomparepage.cpp": "void f(QWidget* w) { workflowux::usedHelper(w); }",
+            },
+        ),
+        "UI_BYPASS_SHELL_HEADER_OR_PROGRESS": (
+            {"Source/ui/binary/binarywidgets.cpp": 'void f() { pathFrame->setObjectName(QStringLiteral("pathFrame")); c->progressBar->setMinimumHeight(22); }'},
+            {"Source/ui/binary/binarywidgets.cpp": "void f() { auto* h = new workflowux::CompareShellHeader(cmd, paths, page); }"},
+        ),
+        "TEST_HARDCODED_QWAIT": (
+            {"Source/tests/t2_ui/sample_test.cpp": "void t() { QTest::qWait(100); QThread::msleep(5); }"},
+            {"Source/tests/t2_ui/sample_test.cpp": "void t() { QVERIFY(QTest::qWaitFor([]() { return true; }, 1000)); }"},
+        ),
     }
     failed = 0
     for rule_id, fn in ALL_CHECKS:
@@ -813,6 +1015,10 @@ RULE_INVENTORY_META: dict[str, tuple[str, str, str]] = {
     "THEME_SWITCH_REENTRANT_OR_UNCACHED": ("ui/kit/apptheme.cpp", "reentrant colorSchemeChanged, uncached QSS churn, or sync full-doc rehighlight on theme switch", "colorSchemeSyncGuard + same-lightness zero-QSS short-circuit + deferred theme rehighlight"),
     "UNESCAPED_RICH_TOOLTIP": ("ui/kit/workflowux_helpers.cpp", "QToolTip::showText() passed unescaped untrusted filenames/content", "centralized workflowux::showPlainToolTip() with HTML escaping"),
     "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": ("ui/folder/foldersyncpanel.cpp", "QHeaderView::ResizeToContents / resizeColumnsToContents() in unbounded data views", "Interactive/Fixed column widths sized from font metrics"),
+    "UI_RAW_QPRINTER_CONSTRUCTION": ("ui/kit/printbus.cpp", "raw QPrinter construction triggering offline Windows Print Spooler stalls", "centralized printbus::createPreviewPrinter() selecting local software virtual printer"),
+    "WORKFLOWUX_DEAD_API": ("ui/kit/workflowux.h", "zero-caller dead public utility in workflowux.h", "every public workflowux API has live callers outside workflowux*"),
+    "UI_BYPASS_SHELL_HEADER_OR_PROGRESS": ("ui/binary/binarywidgets.cpp", "hand-written pathFrame, 22px progress height override, manual progressBar show/hide, or legacy rulesWidget_", "unified CompareShellHeader, ShellStatus 14px auto-visibility, and SessionRulesDialog"),
+    "TEST_HARDCODED_QWAIT": ("tests/", "hardcoded QTest::qWait()/QThread::msleep()/sleep_for() sleeps in tests", "deterministic QTest::qWaitFor / QTRY_* / QSemaphore synchronization (0 remaining)"),
 }
 
 
@@ -834,7 +1040,7 @@ def write_ledger(path: pathlib.Path, findings: list[Finding]) -> None:
                 "id": f"perf_ux_{rule_id.lower()}",
                 "file": rel_file,
                 "status": "deferred",
-                "delete_in": "v7.10.0-1",
+                "delete_in": "v9.2.0-4",
                 "reason": f"{counts[rule_id]} finding(s) remaining for {rule_id}",
             })
     payload = {

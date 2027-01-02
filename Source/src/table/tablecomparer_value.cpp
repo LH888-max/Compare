@@ -361,6 +361,26 @@ double numberTolerance(const TableCompareOptions& options, int column)
         ? it.value().numericTolerance : options.numericTolerance;
 }
 
+double numberRelativeTolerance(const TableCompareOptions& options, int column)
+{
+    const auto it = options.columnRules.constFind(column);
+    return it != options.columnRules.constEnd() && it.value().numericRelativeTolerance >= 0.0
+        ? it.value().numericRelativeTolerance : options.numericRelativeTolerance;
+}
+
+bool numbersWithinTolerance(double a, double b, double absTol, double relTol)
+{
+    const double diff = qAbs(a - b);
+    if (diff <= absTol) {
+        return true;
+    }
+    if (relTol > 0.0) {
+        const double scale = qMax(qAbs(a), qAbs(b));
+        return diff <= absTol + relTol * scale;
+    }
+    return false;
+}
+
 qint64 dateTolerance(const TableCompareOptions& options, int column)
 {
     const auto it = options.columnRules.constFind(column);
@@ -442,12 +462,14 @@ bool fieldsEquivalent(const QByteArray& left,
         return false;
     }
     const double numTolerance = qMax(0.0, numberTolerance(options, column));
+    const double relTolerance = qMax(0.0, numberRelativeTolerance(options, column));
     const qint64 dtTolerance = qMax<qint64>(0, dateTolerance(options, column));
-    if (type == ColumnDataType::Number || (type == ColumnDataType::Auto && numTolerance > 0.0)) {
+    if (type == ColumnDataType::Number
+        || (type == ColumnDataType::Auto && (numTolerance > 0.0 || relTolerance > 0.0))) {
         double a = 0.0;
         double b = 0.0;
         if (parseNumeric(left, &a) && parseNumeric(right, &b)
-            && qAbs(a - b) <= numTolerance) {
+            && numbersWithinTolerance(a, b, numTolerance, relTolerance)) {
             return true;
         }
         if (type == ColumnDataType::Number) {
@@ -475,14 +497,15 @@ bool keyToleranceActive(const QVector<int>& keyColumns,
             continue;
         }
         const double numTolerance = qMax(0.0, numberTolerance(options, column));
+        const double relTolerance = qMax(0.0, numberRelativeTolerance(options, column));
         const qint64 dtTolerance = qMax<qint64>(0, dateTolerance(options, column));
-        if (type == ColumnDataType::Number && numTolerance > 0.0) {
+        if (type == ColumnDataType::Number && (numTolerance > 0.0 || relTolerance > 0.0)) {
             return true;
         }
         if (type == ColumnDataType::DateTime && dtTolerance > 0) {
             return true;
         }
-        if (type == ColumnDataType::Auto && (numTolerance > 0.0 || dtTolerance > 0)) {
+        if (type == ColumnDataType::Auto && (numTolerance > 0.0 || relTolerance > 0.0 || dtTolerance > 0)) {
             return true;
         }
     }
@@ -514,12 +537,13 @@ QByteArray sortField(const QByteArray& field,
     const QByteArray normalized = normalizedField(field, options);
     const ColumnDataType type = columnType(options, column);
     const double numTolerance = qMax(0.0, numberTolerance(options, column));
+    const double relTolerance = qMax(0.0, numberRelativeTolerance(options, column));
     const qint64 dtTolerance = qMax<qint64>(0, dateTolerance(options, column));
     const bool tryNumber = type == ColumnDataType::Number
-        || (type == ColumnDataType::Auto && numTolerance > 0.0);
+        || (type == ColumnDataType::Auto && (numTolerance > 0.0 || relTolerance > 0.0));
     const bool tryDate = type == ColumnDataType::DateTime
         || (type == ColumnDataType::Auto && dtTolerance > 0);
-    const bool tolerantNumber = tryNumber && numTolerance > 0.0;
+    const bool tolerantNumber = tryNumber && (numTolerance > 0.0 || relTolerance > 0.0);
     const bool tolerantDate = tryDate && dtTolerance > 0;
     if (tryNumber) {
         double value = 0.0;

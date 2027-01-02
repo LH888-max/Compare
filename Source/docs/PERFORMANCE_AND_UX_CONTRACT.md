@@ -2,7 +2,7 @@
 
 > **定位**：与 [DESIGN_SYSTEM.md](../ui/DESIGN_SYSTEM.md)（视觉规范）及 [CODE_MAP.md](CODE_MAP.md)（源码索引）平级的按需架构手册，为 **`v7.10.0` 及全部后续迭代**确立永久性能、低开销、BC5 零配置边界与高频交互红线。
 >
-> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互 · E 原生融入）· §3 19 条机审反模式 · §4 自动化验收预算表 · §5 BC5 自动/用户边界、全仓人话与离线帮助契约。
+> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座与防旁路契约（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互与零旁路 · E 原生融入）· §3 23 条机审反模式 · §4 自动化验收预算表 · §5 BC5 自动/用户边界、全仓人话与离线帮助契约。
 >
 > **自动化机审入口**：
 > - 静态热路径与交互反模式扫描（`<0.5s`，极简摘要输出）：`python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json`
@@ -32,7 +32,7 @@
 
 ### 底座 A：`CachedPreferences` + 细粒度 `PreferencesBus` + 全局单层缓存 QSS
 - **内存配置镜像**：`settingsstore` 维护进程内缓存镜像，所有高频读（主题/字体/快捷键/格式规则/会话默认状态）走 `O(1)` 内存读取，运行期热路径 `0` 次注册表/INI 打开；写入支持批量事务或 `300 ms` 合并 `sync()`（消灭保存设置 48 次连续 `sync()` 与恢复工作区 40 次 `sync()`）。
-- **细粒度变更域**：`PreferencesBus` 拆分 `ThemeChanged` / `FontChanged` / `ShortcutChanged` / `FormatChanged` / `SessionListChanged`，告别单一核弹级全窗口重刷；隐藏工作流页收到变更仅标脏，切到前台时再刷新。
+- **细粒度变更域**：`PreferencesBus` 拆分 `ThemeChanged` / `FontChanged` / `ShortcutChanged` / `FormatChanged`，告别单一核弹级全窗口重刷；隐藏工作流页收到变更仅标脏，切到前台时再刷新。
 - **单层缓存 QSS**：`apptheme::buildStyleSheet(dark)` 按明暗缓存结果，全局**仅在 `qApp` 挂载一层 QSS**；严禁在 `CompareWindow` 或任意子页重复挂第二层 `setStyleSheet`。
 - **全局事件过滤器前置早退**：`CompareWindow::eventFilter` 第一行必须先校验 `event->type()`，非目标拖拽事件 `O(1)` 立即返回 `false`。
 
@@ -62,7 +62,18 @@
   - **中文输入法（IME）安全**：组合态（`QInputMethodEvent` / 拼音未上屏）期间，严禁被单键快捷键打断或触发提前过滤/重比；
   - **文件对话框智能目录记忆**：全仓所有 `QFileDialog` 必须按「当前路径父目录 → 对侧路径父目录 → 本工作流上次使用目录」打开，严禁落到无意义的程序目录或系统目录；
   - **Excel 友好复制与全页拖放**：表格与文件夹页 `Ctrl+C` 复制选区输出标准制表符分隔（TSV）文本（直接粘贴进 Excel/编辑器即对齐）；全 12 页支持左右/基准区精确拖放高亮；
-  - **布局与状态持久化**：统一防抖持久化各页 `QSplitter` 比例与用户拖拽的表头列宽；`ExternalChangeBanner` 覆盖单侧保存刷新与三方合并基准路径。
+  - **布局与状态持久化**：统一防抖持久化各页 `QSplitter` 比例（`workflowux::persistSplitter()`）与用户拖拽的表头列宽（`workflowux::persistHeaderWidths()`）；`ExternalChangeBanner` 覆盖单侧保存刷新与三方合并基准路径。
+- **架构落地防旁路与全 11 页统一硬契约（Pit of Success，拒绝“纸面架构”）**：
+  - **四层强制落地机制**：
+    1. *默认即正确*：通过 `CompareShell` 统一托管 `CompareShellHeader`（`#sessionPathBar`）、`ShellStatus`、`EmptyStateOverlay`、`ToastWidget` 与单一 `Esc` 责任链，消除制造分叉的可选布尔开关，使“走底座”比“手写平行控件”代码更短；
+    2. *零死工具与零坏先例*：新增 `bfc_ui_kit` / `bfc_execution` 公共辅助函数必须在同一批次接入全部目标工作流（严禁 `0` 生产调用点的“死工具”）；发现绕过底座的旧代码（如单页手写 `pathFrame`、覆写进度条高度、旧式可折叠 `rulesWidget_`）必须当场清理，杜绝后续 AI/开发者照抄坏先例；
+    3. *静态机审零容忍*：凡可机械识别的旁路写法（裸 `QPrinter`/`QPrintPreviewDialog`/`QColorDialog`、绕过标准壳层组件、死 kit 辅助函数、新测试硬编码固定 `QTest::qWait`）一律沉入 `audit_perf_hotpaths.py` 并同步 `--self-test` 与 `PERF_UX_LEDGER.json`；
+    4. *全工作流运行时契约矩阵*：自动化契约测试必须通过 `workflowfactory` 遍历全部已注册工作流（自动覆盖未来新增的第 12+ 个工作流），运行时验证统一口径。
+  - **全 11 工作流统一硬口径**（禁止任何单页例外）：
+    - *进度条*：统一 `ShellStatus` 右下角、`14px` 高度；`ShellStatus` 内置 `setRange(0, 0)` 不定态自动显隐与防闪烁，禁止业务页覆盖高度或另造居中进度条；
+    - *取消按钮*：统一置顶主工具栏，禁止挪入底部状态栏；
+    - *路径栏*：统一使用 `CompareShellHeader`（`#sessionPathBar`），禁止单页自建 `pathFrame`；
+    - *必备底座能力*：全 11 页按适用性统一接入 `EmptyStateOverlay`、`SegmentedGroup`、`installStandardShortcuts()`、`installLinkedFontZoom()`、`Ctrl+F`（+ `Esc` 焦点回主视口）、`persistHeaderWidths()`/`persistSplitter()`、主视图右键菜单、`SessionRulesDialog` 与非阻塞 `ToastWidget`。
 
 ### 底座 E：系统原生融入、文件系统边界与零丢失保障（全项目通用底线）
 - **Windows 原生清单（Manifest）**：主程序 `Compare.exe` 必须内嵌标准 Windows 应用清单，显式声明 **`longPathAware = true`**（全进程原生突破 260 字符 `MAX_PATH` 限制）与 **`dpiAwareness = PerMonitorV2`**；多屏窗口恢复时必须校验并钳制到当前可用屏幕工作区（拔掉外接显示器绝不跑出屏外）。
@@ -101,6 +112,10 @@
 | `THEME_SWITCH_REENTRANT_OR_UNCACHED` | 切主题时无条件清缓存击穿 QSS、双重 `syncColorScheme` 触发 `colorSchemeChanged` 重入、或同步全篇 `rehighlight()` | 加内部防重入守卫、同明暗零重刷（`setStyleSheet == 0`）、切明暗抑制中间重绘并延迟可见区高亮刷新 |
 | `UNESCAPED_RICH_TOOLTIP` | `QToolTip::showText()` 直接传入未转义的不可信文件名/单元格内容 | 统一 HTML 转义或按纯文本包装，防 Qt 自动识别 RichText 触发注入 |
 | `UNBOUNDED_VIEW_RESIZE_TO_CONTENTS` | 大数据列表/树视图（`>100` 行）使用 `QHeaderView::ResizeToContents` 或 `resizeColumnsToContents()` | 改为固定/按字体度量保底的交互列宽（`Interactive`/`Fixed`） |
+| `UI_RAW_QPRINTER_CONSTRUCTION` | 在 `Source/ui/` 或 `Source/tests/`（除 `Source/ui/kit/printbus.cpp` 外）直接构造裸 `QPrinter` | 统一经由 `printbus.cpp` 惰性/安全打印总线处理，防止 Windows 离线 Print Spooler 阻塞 80 秒 |
+| `WORKFLOWUX_DEAD_API` | 在 `Source/ui/kit/workflowux*.h` 中保留无生产调用点的死辅助 API | 新底座原语须同批接入目标页，或彻底删除零调用死工具 |
+| `UI_BYPASS_SHELL_HEADER_OR_PROGRESS` | 业务页绕过 `CompareShellHeader` 自建 `pathFrame`、或私改 `ShellStatus` 进度条高度/布局 | 全工作流统一使用 `CompareShellHeader` 与右下角 `14px` `ShellStatus` |
+| `TEST_HARDCODED_QWAIT` | 测试代码中使用固定时间阻塞 `QTest::qWait` / `QThread::msleep` / `sleep_for` | 改用确定性 `QTest::qWaitFor(...)` 事件等待并校验返回值 |
 
 ---
 
@@ -115,6 +130,7 @@
 | **主题切换预算** | 主页及多标签满载下切换「系统 / 浅色 / 深色」：同明暗切换与跨明暗切换的 `setStyleSheet` 次数与总耗时 | 同明暗 `setStyleSheet == 0` 且 `< 15 ms`；主页跨明暗 `setStyleSheet == 1` 且 `< 120 ms`；4 标签满载跨明暗 `setStyleSheet == 1` 且无二次重入/重排风暴 |
 | **低内存与低系统开销** | `CompareWindow::styleSheet().isEmpty()`；1,000 次读配置 `QSettings` 打开次数；16 MB 二进制复制命令对象数；200 次文本编辑撤销字节；隐藏表格汇总模型行数；关闭大文件标签后缓存/句柄回落；离屏缓存 DPR 切换重建 | 空串；`open == 0`；`cmds == 1`；`≤ 64 MiB`；未提前分配；无残留句柄/大缓存；DPR 匹配 |
 | **高频交互、弹出层与列宽契约** | `Text`/`TextMerge` 按 `Esc` 关查找栏且焦点回主视口；全 12 页粘贴引号路径；全页 F5 重比不闪空态且保位置/过滤态；`SmoothScroll` 遇 `sliderPressed` 即停；分屏快捷键零串栏；脏态守护与破坏性弹窗默认焦点「取消」；`<150ms` 不闪遮罩；**动态 `showPopup()` 全部规则弹窗 `QComboBox` 零截断零滚动箭头**；**`SegmentedGroup` 点击无双焦点框**；**文件夹 `大小`/`修改时间` 列宽零省略** | 100% 通过，0 `AmbiguousShortcut`，0 弹出层截断，0 列宽省略 |
+| **商业级稳定性与兼容性** | 全工作流参数化成熟度契约矩阵（遍历 `workflowfactory`）；冻结的 `v8.x`/`v9.0`/`v9.1` `.bfcsession`/`.ini` 迁移回归；50 轮全 11 类标签开合内存与 Win32 GDI/USER/文件句柄泄漏压测；Inno Setup 静默安装 → 升级 → 卸载 E2E；发版同步归档 `.pdb` 符号包 | 100% 契约通过，历史配置零损坏，内存与句柄零持续攀升，安装卸载零残留 |
 | **测试隔离与成品总安检** | 全部自动化与 DPI 实窗测试强制使用 `COMPARE_CONFIG_FILE`（禁废弃 `BFC_PORTABLE_CONFIG*`）；`audit_install.ps1` 自动验 `LICENSE`、`CompareShellExt.dll`、`AppxManifest` PNG、`GUARD_CF` 与零本机源码路径泄露；安全对抗（命令注入/ZIP 炸弹/Tooltip XSS）与外围入口（Git/VS Code/SVN/双进程 IPC）自动化闭环 | 0 宿主机注册表污染，0 漏包许可，0 路径泄露，100% 闭环通过 |
 
 ---

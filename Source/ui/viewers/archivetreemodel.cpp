@@ -1,6 +1,6 @@
 #include "archivetreemodel.h"
 
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "archiveresultmodel.h"
 #include "formatutils.h"
 #include "i18n.h"

@@ -1,5 +1,5 @@
 #include "textpatchdialog.h"
-#include "apptheme.h"
+#include "apptheme_tokens.h"
 #include "preferencesbus.h"
 #include "smoothscroll.h"
 #include "texteditfile.h"

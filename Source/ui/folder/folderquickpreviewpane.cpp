@@ -225,6 +225,7 @@ FolderQuickPreviewPane::FolderQuickPreviewPane(QWidget* parent)
     leftEdit_->setObjectName(QStringLiteral("folderQuickPreviewLeft"));
     rightEdit_->setObjectName(QStringLiteral("folderQuickPreviewRight"));
     for (QPlainTextEdit* edit : {leftEdit_, rightEdit_}) {
+        edit->setFrameShape(QFrame::NoFrame);
         edit->setReadOnly(true);
         edit->setLineWrapMode(QPlainTextEdit::NoWrap);
         edit->setFont(apptheme::monoFont(9));

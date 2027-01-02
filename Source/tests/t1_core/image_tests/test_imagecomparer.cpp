@@ -773,6 +773,48 @@ int main(int argc, char* argv[])
     }
 #endif
 
+    // v9.3.0 Batch 2: Core ROI, ignore masks, and mismatched-dimension adaptive scaling
+    {
+        QImage baseA(32, 32, QImage::Format_ARGB32);
+        baseA.fill(qRgba(25, 50, 75, 255));
+        QImage modB = baseA;
+        for (int y = 20; y < 28; ++y) {
+            for (int x = 20; x < 28; ++x) {
+                modB.setPixel(x, y, qRgba(220, 40, 40, 255));
+            }
+        }
+        const QString pA = directory.filePath(QStringLiteral("roi_core_a.png"));
+        const QString pB = directory.filePath(QStringLiteral("roi_core_b.png"));
+        failures += !require(saveImage(pA, baseA) && saveImage(pB, modB),
+                             "save core ROI/mask fixtures");
+
+        imagecompare::ImageCompareOptions roiOpts;
+        roiOpts.roiRect = QRect(0, 0, 16, 16);
+        const auto roiRes = imagecompare::compareImages(pA, pB, roiOpts);
+        failures += !require(roiRes.ok && roiRes.equal && roiRes.differingPixels == 0
+                                 && roiRes.ignoredPixels == 32 * 32 - 16 * 16,
+                             "roiRect must ignore all pixels outside ROI");
+
+        imagecompare::ImageCompareOptions maskOpts;
+        maskOpts.ignoreMasks = {QRect(20, 20, 8, 8)};
+        const auto maskRes = imagecompare::compareImages(pA, pB, maskOpts);
+        failures += !require(maskRes.ok && maskRes.equal && maskRes.differingPixels == 0
+                                 && maskRes.ignoredPixels == 64,
+                             "ignoreMasks must exclude differing pixels inside masked rectangles");
+
+        QImage scaledB(64, 64, QImage::Format_ARGB32);
+        scaledB.fill(qRgba(25, 50, 75, 255));
+        const QString pScaled = directory.filePath(QStringLiteral("scaled_core_b.png"));
+        failures += !require(saveImage(pScaled, scaledB), "save scaled mismatch fixture");
+        imagecompare::ImageCompareOptions scaleOpts;
+        scaleOpts.scaleToFitMismatch = true;
+        const auto scaleRes = imagecompare::compareImages(pA, pScaled, scaleOpts);
+        failures += !require(scaleRes.ok && scaleRes.equal && scaleRes.differingPixels == 0
+                                 && scaleRes.scaledRightToMatchLeft
+                                 && scaleRes.originalWidthB == 64 && scaleRes.originalHeightB == 64,
+                             "scaleToFitMismatch must scale right image to match left dimensions");
+    }
+
     if (failures == 0) {
         std::cout << "All image comparer tests passed" << std::endl;
     }

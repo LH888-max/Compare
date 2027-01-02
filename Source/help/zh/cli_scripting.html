@@ -75,6 +75,7 @@ Compare --folder-compare --include "*.cpp;*.h" --exclude "build/;*.obj" D:\v1 D:
 <h2>脚本引擎（@script.txt）</h2>
 <p>对于需要串联“设置规则 → 加载目录 → 同步 → 生成多份报告”的定时运维任务，可编写纯文本脚本并通过 <code>Compare @nightly_sync.txt</code> 或 <code>Compare --script nightly_sync.txt</code> 执行。</p>
 <ul>
+<li><b>会话一键导出向导：</b>无需手写脚本语法——在任意已打开的文件夹、同步、文本、表格、二进制或图像会话中，通过会话菜单或命令面板（<code>Ctrl+K</code>）打开<b>导出自动化脚本（<code>@script.txt</code>）向导</b>，即可自动将当前路径、比较规则与过滤器转为带注释的脚本与 <code>Compare.com</code> 命令行，支持 <code>%1/%2</code> 参数化路径、<code>--dry-run</code> 预演开关以及在线预览/复制/保存。</li>
 <li><b>变量注入：</b>支持 <code>--var name=value</code> 传入命名变量，脚本中可用 <code>%name%</code> 或 <code>${name}</code> 引用；同时支持位置参数 <code>%1</code>…<code>%9</code> 与内置日期占位符。</li>
 <li><b>安全预演：</b>附带 <code>--dry-run</code> 参数运行脚本时，所有同步、合并与报告写入指令只记录演练日志，绝不改动磁盘文件。</li>
 <li><b>支持的全部核心指令：</b><code>option</code>、<code>criteria</code>、<code>filter</code>、<code>load</code>、<code>sync</code>、<code>folder-merge</code>、<code>folder-report</code>、<code>text-report</code>、<code>table-report</code>、<code>hex-report</code>、<code>picture-report</code>、<code>compare</code>、<code>set</code>、<code>log</code>、<code>if-diff</code>、<code>if-equal</code>。</li>

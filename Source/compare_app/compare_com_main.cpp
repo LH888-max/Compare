@@ -297,18 +297,12 @@ enum class LaunchMode {
 
 LaunchMode classifyArgs(int argc, wchar_t* argv[])
 {
-    bool isExplorerShell = false;
     bool isCli = false;
     bool isGuiWait = false;
     bool hasSvnLabel = false;
 
     for (int i = 1; i < argc; ++i) {
         const wchar_t* arg = argv[i];
-        if (argEquals(arg, L"--shell-select-left")
-            || argEquals(arg, L"--shell-compare-to")
-            || argEquals(arg, L"--shell-compare-selected")) {
-            isExplorerShell = true;
-        }
         if (argEquals(arg, L"--merge") || argEquals(arg, L"--wait")) {
             isGuiWait = true;
         }
@@ -343,11 +337,11 @@ LaunchMode classifyArgs(int argc, wchar_t* argv[])
         }
     }
 
-    if (!isExplorerShell && isCli) {
+    if (isCli) {
         return LaunchMode::CliSync;
     }
-    const bool isFiveArgMergeTool = !isExplorerShell && argc == 6 && argv[1][0] != L'-';
-    const bool isSvnDiff = !isExplorerShell && argc >= 7 && hasSvnLabel;
+    const bool isFiveArgMergeTool = argc == 6 && argv[1][0] != L'-';
+    const bool isSvnDiff = argc >= 7 && hasSvnLabel;
     if (isGuiWait || isFiveArgMergeTool || isSvnDiff) {
         return LaunchMode::GuiBlocking;
     }

@@ -41,6 +41,7 @@ private slots:
     void navHistoryAndBinaryPatch();
     void v650UnifiedPaintBookmarksAndInspector();
     void v670OverviewBinsAutoLineBytesAndInspector();
+    void v930ReadOnlyLockUtf16BothSearchAndInspector();
 };
 
 void BinaryComparePageTests::workflowContractAndZoom()
@@ -164,9 +165,9 @@ void BinaryComparePageTests::livePeerDiffAndArrowNavigation()
     QCOMPARE(left->selectionLength(), static_cast<quint64>(17));
 
     // Data inspector bar updates with current offset.
-    QLabel* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
-    QVERIFY(inspectorValues != nullptr);
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("i8:")));
+    QLabel* inspectorLeftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    QVERIFY(inspectorLeftRow != nullptr);
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("i8:")));
 }
 
 void BinaryComparePageTests::copyBetweenSidesAndUndo()
@@ -424,12 +425,11 @@ void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
     auto* reportAct = page.findChild<QAction*>(QStringLiteral("viewReportAction"));
     QVERIFY(reportAct != nullptr);
     QVERIFY(reportAct->shortcut() != QKeySequence(QStringLiteral("Ctrl+Shift+P")));
-    auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
-    QVERIFY(inspectorValues != nullptr);
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("ASCII:")));
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("UTF-8:")));
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("UTF-16LE:")));
-    QCOMPARE(inspectorValues->toolTip(), inspectorValues->text());
+    auto* inspectorLeftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    QVERIFY(inspectorLeftRow != nullptr);
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("ASCII:")));
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("UTF-8:")));
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("UTF-16LE:")));
 
     // 6. v6.6.0-2: UTF-8/UTF-16 true decoding in Data Inspector, UTF-8 text replace,
     // search with unsaved edits, 24h formatted metadata, and initial viewModeLabel text.
@@ -445,12 +445,12 @@ void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
     QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
     leftHex->selectLogicalOffset(0);
     QCoreApplication::processEvents();
-    QVERIFY2(inspectorValues->text().contains(QString::fromUtf8("UTF-8:'中'(U+4E2D)")),
-             qPrintable(inspectorValues->text()));
+    QVERIFY2(inspectorLeftRow->toolTip().contains(QString::fromUtf8("UTF-8:'中'(U+4E2D)")),
+             qPrintable(inspectorLeftRow->toolTip()));
     leftHex->selectLogicalOffset(static_cast<quint64>(utfData.size() - 2));
     QCoreApplication::processEvents();
-    QVERIFY2(inspectorValues->text().contains(QString::fromUtf8("UTF-16LE:'中'(U+4E2D)")),
-             qPrintable(inspectorValues->text()));
+    QVERIFY2(inspectorLeftRow->toolTip().contains(QString::fromUtf8("UTF-16LE:'中'(U+4E2D)")),
+             qPrintable(inspectorLeftRow->toolTip()));
     auto* viewModeLbl = page.findChild<QLabel*>(QStringLiteral("viewModeLabel"));
     QVERIFY(viewModeLbl != nullptr && viewModeLbl->text() == QString::fromUtf8("显示：全部内容"));
     auto* leftInfo = page.findChild<QLabel*>(QStringLiteral("paneInfoLabel"));
@@ -523,13 +523,139 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
     QVERIFY(bar != nullptr);
     QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
-    auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
-    QVERIFY(inspectorValues != nullptr);
-    QVERIFY2(inspectorValues->text().contains(QStringLiteral("i8:"))
-                 && inspectorValues->text().contains(QStringLiteral("UTF-8:")),
-             qPrintable(inspectorValues->text()));
+    auto* inspBar = page.findChild<QFrame*>(QStringLiteral("hexDataInspector"));
+    auto* leftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    auto* rightRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorRightRow"));
+    QVERIFY(inspBar != nullptr && leftRow != nullptr && rightRow != nullptr);
+    QVERIFY2(leftRow->toolTip().contains(QStringLiteral("i8:"))
+                 && leftRow->toolTip().contains(QStringLiteral("UTF-8:")),
+             qPrintable(leftRow->toolTip()));
+    // v9.1.0 Batch 2: side-by-side left/right HexInspectorBar with red diff highlight & Bits/UTC
+    QVERIFY(rightRow->isVisible());
+    QVERIFY(leftRow->text().contains(QStringLiteral("Bits:")));
+    QVERIFY(rightRow->text().contains(QStringLiteral("Bits:")));
+    // Bytes at offset 0x10..0x1F are equal in pathA & pathB -> 0 differing fields; byte at 0 differs -> >0 differing fields & red span
+    page.leftHexView()->selectLogicalOffset(0x10);
+    QCoreApplication::processEvents();
+    QCOMPARE(inspBar->property("inspectorDiffFieldCount").toInt(), 0);
+    page.leftHexView()->selectLogicalOffset(0);
+    QCoreApplication::processEvents();
+    QVERIFY(inspBar->property("inspectorDiffFieldCount").toInt() > 0);
+    QVERIFY(leftRow->text().contains(QStringLiteral("font-weight:600;")));
     // Completed progress bar auto-hides while retaining value() == maximum()
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 1500);
+}
+
+void BinaryComparePageTests::v930ReadOnlyLockUtf16BothSearchAndInspector()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString pathA = dir.filePath(QStringLiteral("ro_a.bin"));
+    const QString pathB = dir.filePath(QStringLiteral("ro_b.bin"));
+
+    // 16-byte header: 2025-01-01T00:00:00Z Windows FILETIME (133801632000000000ULL LE)
+    // + 8 fixed bytes for deterministic GUID, then UTF-16LE "hello" in A and UTF-8 "ONLY_IN_RIGHT" in B.
+    const quint64 ft2025 = 133801632000000000ULL;
+    QByteArray header16;
+    for (int i = 0; i < 8; ++i) {
+        header16.append(static_cast<char>((ft2025 >> (i * 8)) & 0xFF));
+    }
+    header16.append(QByteArray::fromHex("1122334455667788"));
+    QByteArray dataA = header16;
+    dataA.append(QByteArray("\x68\x00\x65\x00\x6C\x00\x6C\x00\x6F\x00", 10)); // UTF-16LE "hello"
+    dataA.append(QByteArray(32, char(0x20)));
+    QByteArray dataB = header16;
+    dataB.append(QByteArray(10, char(0x55)));
+    dataB.append(QByteArray("ONLY_IN_RIGHT"));
+    dataB.append(QByteArray(19, char(0x20)));
+    QVERIFY(writeBytes(pathA, dataA));
+    QVERIFY(writeBytes(pathB, dataB));
+
+    // 1. Static UTF-16LE / UTF-16BE case-insensitive pattern encoding unit assertions
+    QByteArray pat, mask;
+    HexSearchBar::encodeTextSearchPattern(
+        QStringLiteral("Ab"), HexSearchBar::SearchFormat::Utf16Le, true, &pat, &mask);
+    QCOMPARE(pat, QByteArray::fromHex("41004200"));
+    QCOMPARE(mask, QByteArray::fromHex("DFFF DFFF"));
+    HexSearchBar::encodeTextSearchPattern(
+        QStringLiteral("Ab"), HexSearchBar::SearchFormat::Utf16Be, true, &pat, &mask);
+    QCOMPARE(pat, QByteArray::fromHex("00410042"));
+    QCOMPARE(mask, QByteArray::fromHex("FFDF FFDF"));
+
+    BinaryComparePage page;
+    page.resize(1280, 760);
+    page.show();
+    page.openPair(pathA, pathB, true);
+    auto* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
+    QVERIFY(bar != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
+
+    // 2. HexInspectorBar u64 / Windows FILETIME / Microsoft GUID
+    page.leftHexView()->selectLogicalOffset(0);
+    QCoreApplication::processEvents();
+    auto* leftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    QVERIFY(leftRow != nullptr);
+    const QString tip = leftRow->toolTip();
+    QVERIFY2(tip.contains(QStringLiteral("u64:133801632000000000")), qPrintable(tip));
+    QVERIFY2(tip.contains(QStringLiteral("FILETIME:2025-01-01 00:00:00")), qPrintable(tip));
+    QVERIFY2(tip.contains(QStringLiteral("GUID:{")) && tip.contains(QStringLiteral("-1122-334455667788}")), qPrintable(tip));
+
+    // 3. Per-side read-only lock blocks editing, copyLeftToRight, insert, and delete on locked side
+    auto* rightLockBtn = page.findChild<QToolButton*>(QStringLiteral("binaryRightReadOnlyLock"));
+    QVERIFY(rightLockBtn != nullptr);
+    page.setSideReadOnly(true, true);
+    QCoreApplication::processEvents();
+    QVERIFY(page.isSideReadOnly(true));
+    QVERIFY(!page.isSideReadOnly(false));
+    QVERIFY(rightLockBtn->isChecked());
+    const QByteArray rightBefore = page.rightHexView()->readBytesAt(16, 10);
+    page.leftHexView()->selectLogicalOffset(16);
+    page.copyLeftToRight();
+    QCoreApplication::processEvents();
+    QCOMPARE(page.rightHexView()->readBytesAt(16, 10), rightBefore);
+    QVERIFY(!page.hasUnsavedEdits());
+
+    page.rightHexView()->setFocus();
+    page.rightHexView()->selectLogicalOffset(16);
+    QTest::keyClick(page.rightHexView(), Qt::Key_A);
+    page.insertSelectedByte();
+    page.deleteSelectedByte();
+    QCoreApplication::processEvents();
+    QVERIFY(!page.hasUnsavedEdits());
+
+    // Unlock restores editing and copyLeftToRight
+    page.setSideReadOnly(true, false);
+    QCoreApplication::processEvents();
+    QVERIFY(!page.isSideReadOnly(true));
+    QVERIFY(!rightLockBtn->isChecked());
+
+    // 4. UTF-16LE case-insensitive search + TargetMode::Both fallback to right pane
+    auto* searchBar = page.findChild<HexSearchBar*>(QStringLiteral("hexSearchBar"));
+    auto* nextFindBtn = searchBar ? searchBar->findChild<QToolButton*>(QStringLiteral("hexFindNextButton")) : nullptr;
+    QVERIFY(searchBar != nullptr && nextFindBtn != nullptr);
+    page.openFindBar(false);
+    searchBar->setTargetMode(HexSearchBar::TargetMode::Left);
+    searchBar->setSearchFormat(HexSearchBar::SearchFormat::Utf16Le);
+    searchBar->setCaseInsensitive(true);
+    searchBar->setPatternText(QStringLiteral("HeLlO"));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() == 16, 5000);
+
+    // Search in TargetMode::Both for a UTF-8 token that exists ONLY in right file B
+    searchBar->setTargetMode(HexSearchBar::TargetMode::Both);
+    searchBar->setSearchFormat(HexSearchBar::SearchFormat::Utf8);
+    searchBar->setCaseInsensitive(false);
+    searchBar->setPatternText(QStringLiteral("ONLY_IN_RIGHT"));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() == 26, 5000);
+
+    // Regression (v9.3.0 P1-4): Both-sides mode clicking Next repeatedly must step past match #1
+    searchBar->setPatternText(QStringLiteral(" "));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy(), 5000);
+    const quint64 firstSpaceOffset = page.currentLogicalOffset();
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() > firstSpaceOffset, 5000);
 }
 
 int main(int argc, char* argv[])

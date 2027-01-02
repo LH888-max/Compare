@@ -1,7 +1,7 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
   "guard": "Perf_UX_Hotpaths_v7_10",
-  "generated_at": "2026-12-28T22:07:04",
+  "generated_at": "2026-12-31T21:20:27",
   "total_violations": 0,
   "items": [
     {
@@ -136,6 +136,34 @@
       "status": "converted",
       "old": "QHeaderView::ResizeToContents / resizeColumnsToContents() in unbounded data views",
       "new": "Interactive/Fixed column widths sized from font metrics"
+    },
+    {
+      "id": "perf_ux_ui_raw_qprinter_construction",
+      "file": "ui/kit/printbus.cpp",
+      "status": "converted",
+      "old": "raw QPrinter construction triggering offline Windows Print Spooler stalls",
+      "new": "centralized printbus::createPreviewPrinter() selecting local software virtual printer"
+    },
+    {
+      "id": "perf_ux_workflowux_dead_api",
+      "file": "ui/kit/workflowux.h",
+      "status": "converted",
+      "old": "zero-caller dead public utility in workflowux.h",
+      "new": "every public workflowux API has live callers outside workflowux*"
+    },
+    {
+      "id": "perf_ux_ui_bypass_shell_header_or_progress",
+      "file": "ui/binary/binarywidgets.cpp",
+      "status": "converted",
+      "old": "hand-written pathFrame, 22px progress height override, manual progressBar show/hide, or legacy rulesWidget_",
+      "new": "unified CompareShellHeader, ShellStatus 14px auto-visibility, and SessionRulesDialog"
+    },
+    {
+      "id": "perf_ux_test_hardcoded_qwait",
+      "file": "tests/",
+      "status": "converted",
+      "old": "hardcoded QTest::qWait()/QThread::msleep()/sleep_for() sleeps in tests",
+      "new": "deterministic QTest::qWaitFor / QTRY_* / QSemaphore synchronization (0 remaining)"
     }
   ],
   "rules": {
@@ -231,6 +259,26 @@
     },
     "UNBOUNDED_VIEW_RESIZE_TO_CONTENTS": {
       "batch": "v8.0.1-Batch-4",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "UI_RAW_QPRINTER_CONSTRUCTION": {
+      "batch": "v9.1.0-Toolchain",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "WORKFLOWUX_DEAD_API": {
+      "batch": "v9.2.0-Batch-2",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "UI_BYPASS_SHELL_HEADER_OR_PROGRESS": {
+      "batch": "v9.2.0-Batch-2",
+      "baseline_count": 0,
+      "target_count": 0
+    },
+    "TEST_HARDCODED_QWAIT": {
+      "batch": "v9.2.0-Batch-2",
       "baseline_count": 0,
       "target_count": 0
     }

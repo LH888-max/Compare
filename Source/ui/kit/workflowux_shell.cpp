@@ -70,8 +70,6 @@ void attachMenuShortcuts(QWidget* host, QMenu* menu)
     }
 }
 
-} // namespace
-
 QMenuBar* createSessionMenuBar(QWidget* parent,
                                const SessionShellCommands& commands,
                                const AppMenus& appMenus)
@@ -147,6 +145,8 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
     help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;
 }
+
+} // namespace
 
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,
@@ -324,7 +324,6 @@ bool isNeutralDropTarget(const QWidget* container, const QWidget* hit)
         const QString name = cur->objectName();
         if (name == QLatin1String("sessionStatusBar")
             || name == QLatin1String("mainTitleBar")
-            || name == QLatin1String("textStatusBar")
             || name == QLatin1String("textStatus")
             || name == QLatin1String("workspaceMessageBar")
             || name == QLatin1String("sessionCommandRow")

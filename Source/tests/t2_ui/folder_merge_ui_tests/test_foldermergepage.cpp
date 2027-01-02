@@ -4,16 +4,19 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
-#include <QThread>
+#include <QTest>
+#include <QTimer>
+#include <QToolButton>
 
 namespace {
 bool writeFile(const QString& path, const QByteArray& data)
@@ -75,12 +78,9 @@ int main(int argc, char** argv)
     const QString outDir = temp.filePath("out");
     dialog.findChild<QLineEdit*>(QStringLiteral("folderMergeOutputPath"))->setText(outDir);
     QTableView* table = dialog.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
-    QElapsedTimer timer;
-    timer.start();
-    while ((!table || !table->model() || table->model()->rowCount() < 3 || dialog.busy()) && timer.elapsed() < 5000) {
-        QCoreApplication::processEvents();
-        QThread::msleep(10);
-    }
+    if (!QTest::qWaitFor([&]() {
+            return table && table->model() && table->model()->rowCount() >= 3 && !dialog.busy();
+        }, 5000)) return 1;
     QCoreApplication::processEvents();
     if (dialog.busy()) return 1;
     if (!table || !table->model() || table->model()->rowCount() != 3 || table->model()->columnCount() != 9) return 1;
@@ -96,11 +96,9 @@ int main(int argc, char** argv)
         QObject::connect(&binDlg, &FolderMergePage::openTextMergeRequested, &binDlg, [&]() { ++textMergeEmitted; });
         QObject::connect(&binDlg, &FolderMergePage::openFilesRequested, &binDlg, [&]() { ++openFilesEmitted; });
         auto* binTable = binDlg.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
-        timer.restart();
-        while ((!binTable || !binTable->model() || binTable->model()->rowCount() < 4 || binDlg.busy()) && timer.elapsed() < 5000) {
-            QCoreApplication::processEvents();
-            QThread::msleep(10);
-        }
+        if (!QTest::qWaitFor([&]() {
+                return binTable && binTable->model() && binTable->model()->rowCount() >= 4 && !binDlg.busy();
+            }, 5000)) return 1;
         int pngRow = -1;
         for (int r = 0; binTable && binTable->model() && r < binTable->model()->rowCount(); ++r) {
             if (binTable->model()->index(r, 0).data().toString() == QStringLiteral("img.png")) {
@@ -160,11 +158,7 @@ int main(int argc, char** argv)
     includeEdit->setText(QStringLiteral("*.txt"));
     excludeEdit->setText(QStringLiteral("*.tmp"));
     if (!QMetaObject::invokeMethod(&dialog, "analyze", Qt::DirectConnection)) return 1;
-    timer.restart();
-    while (dialog.busy() && timer.elapsed() < 5000) {
-        QCoreApplication::processEvents();
-        QThread::msleep(10);
-    }
+    if (!QTest::qWaitFor([&]() { return !dialog.busy(); }, 5000)) return 1;
     QCoreApplication::processEvents();
     const bool junctionCreated = QFileInfo::exists(left + QStringLiteral("/junc_dir"));
     if (junctionCreated) {
@@ -183,6 +177,157 @@ int main(int argc, char** argv)
     if (!restored.restoreState(st, &err)) return 1;
     auto* rInc = restored.findChild<QLineEdit*>(QStringLiteral("folderMergeIncludePatterns"));
     auto* rExc = restored.findChild<QLineEdit*>(QStringLiteral("folderMergeExcludePatterns"));
-    return (rInc && rInc->text() == QStringLiteral("*.txt")
-            && rExc && rExc->text() == QStringLiteral("*.tmp")) ? 0 : 1;
+    if (!rInc || rInc->text() != QStringLiteral("*.txt")
+        || !rExc || rExc->text() != QStringLiteral("*.tmp")) return 1;
+
+    // Batch 4 deep interaction coverage:
+    // 1. Segmented filter buttons, quick text search filter, double-click text conflict signal,
+    //    real execute() merge to disk (UseLeft / UseRight / UseBase / Skip / ManualMerged), and PDF export.
+    {
+        const QString execBase = temp.filePath(QStringLiteral("exec_base"));
+        const QString execLeft = temp.filePath(QStringLiteral("exec_left"));
+        const QString execRight = temp.filePath(QStringLiteral("exec_right"));
+        const QString execOut = temp.filePath(QStringLiteral("exec_out"));
+        if (!writeFile(execBase + QStringLiteral("/auto.txt"), "base-auto")
+            || !writeFile(execLeft + QStringLiteral("/auto.txt"), "left-auto")
+            || !writeFile(execRight + QStringLiteral("/auto.txt"), "base-auto")
+            || !writeFile(execBase + QStringLiteral("/pick_left.txt"), "b1")
+            || !writeFile(execLeft + QStringLiteral("/pick_left.txt"), "chosen-left")
+            || !writeFile(execRight + QStringLiteral("/pick_left.txt"), "r1")
+            || !writeFile(execBase + QStringLiteral("/pick_right.txt"), "b2")
+            || !writeFile(execLeft + QStringLiteral("/pick_right.txt"), "l2")
+            || !writeFile(execRight + QStringLiteral("/pick_right.txt"), "chosen-right")
+            || !writeFile(execBase + QStringLiteral("/pick_base.txt"), "chosen-base")
+            || !writeFile(execLeft + QStringLiteral("/pick_base.txt"), "l3")
+            || !writeFile(execRight + QStringLiteral("/pick_base.txt"), "r3")
+            || !writeFile(execBase + QStringLiteral("/skip_me.txt"), "b4")
+            || !writeFile(execLeft + QStringLiteral("/skip_me.txt"), "l4")
+            || !writeFile(execRight + QStringLiteral("/skip_me.txt"), "r4")) {
+            return 1;
+        }
+
+        FolderMergePage execDlg;
+        execDlg.resize(1024, 640);
+        execDlg.show();
+        QCoreApplication::processEvents();
+        execDlg.dropFolders({execLeft, execBase, execRight}, std::nullopt);
+        auto* eOutEdit = execDlg.findChild<QLineEdit*>(QStringLiteral("folderMergeOutputPath"));
+        auto* eTable = execDlg.findChild<QTableView*>(QStringLiteral("folderMergeResults"));
+        auto* eFilterEdit = execDlg.findChild<QLineEdit*>(QStringLiteral("folderMergeFilterEdit"));
+        auto* eAllBtn = execDlg.findChild<QToolButton*>(QStringLiteral("folderMergeAll"));
+        auto* eConfBtn = execDlg.findChild<QToolButton*>(QStringLiteral("folderMergeConflicts"));
+        auto* eUseLeft = execDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseLeft"));
+        auto* eUseBase = execDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseBase"));
+        auto* eUseRight = execDlg.findChild<QPushButton*>(QStringLiteral("folderMergeUseRight"));
+        auto* eSkip = execDlg.findChild<QPushButton*>(QStringLiteral("folderMergeSkip"));
+        auto* eExecBtn = execDlg.findChild<QPushButton*>(QStringLiteral("folderMergeExecute"));
+        if (!eOutEdit || !eTable || !eFilterEdit || !eAllBtn || !eConfBtn
+            || !eUseLeft || !eUseBase || !eUseRight || !eSkip || !eExecBtn) {
+            return 1;
+        }
+        eOutEdit->setText(execOut);
+        execDlg.analyze();
+        if (!QTest::qWaitFor([&]() {
+                return !execDlg.busy() && eTable->model() && eTable->model()->rowCount() == 5;
+            }, 5000)) {
+            return 1;
+        }
+
+        // Segmented conflicts button narrows to 4 conflicts; text filter narrows to 1 row
+        eConfBtn->click();
+        QCoreApplication::processEvents();
+        if (eTable->model()->rowCount() != 4) return 1;
+        eFilterEdit->setText(QStringLiteral("pick_right"));
+        QCoreApplication::processEvents();
+        if (eTable->model()->rowCount() != 1) return 1;
+        eFilterEdit->clear();
+        eAllBtn->click();
+        QCoreApplication::processEvents();
+        if (eTable->model()->rowCount() != 5) return 1;
+
+        // Double-click text conflict emits openTextMergeRequested with exact 5 arguments
+        QString capturedRel;
+        QString capturedOut;
+        QObject::connect(&execDlg, &FolderMergePage::openTextMergeRequested, &execDlg,
+                         [&](const QString&, const QString&, const QString&, const QString& outP, const QString& rel) {
+                             capturedOut = outP;
+                             capturedRel = rel;
+                         });
+        auto findRow = [&](const QString& rel) {
+            for (int r = 0; r < eTable->model()->rowCount(); ++r) {
+                if (eTable->model()->index(r, 0).data().toString() == rel) return r;
+            }
+            return -1;
+        };
+        const int rowPickLeft = findRow(QStringLiteral("pick_left.txt"));
+        if (rowPickLeft < 0) return 1;
+        QMetaObject::invokeMethod(eTable, "doubleClicked", Qt::DirectConnection,
+                                  Q_ARG(QModelIndex, eTable->model()->index(rowPickLeft, 0)));
+        QCoreApplication::processEvents();
+        if (capturedRel != QStringLiteral("pick_left.txt")
+            || !capturedOut.endsWith(QStringLiteral("pick_left.txt"))) {
+            return 1;
+        }
+
+        // Apply per-row conflict decisions (UseLeft / UseRight / UseBase / Skip)
+        auto chooseRow = [&](const QString& rel, QPushButton* btn) {
+            const int r = findRow(rel);
+            if (r < 0) return false;
+            eTable->selectRow(r);
+            QCoreApplication::processEvents();
+            btn->click();
+            QCoreApplication::processEvents();
+            return true;
+        };
+        if (!chooseRow(QStringLiteral("pick_left.txt"), eUseLeft)
+            || !chooseRow(QStringLiteral("pick_right.txt"), eUseRight)
+            || !chooseRow(QStringLiteral("pick_base.txt"), eUseBase)
+            || !chooseRow(QStringLiteral("skip_me.txt"), eSkip)) {
+            return 1;
+        }
+        if (!eExecBtn->isEnabled()) return 1;
+
+        // Confirm modal & execute real disk merge
+        QTimer autoConfirm;
+        autoConfirm.setInterval(10);
+        QObject::connect(&autoConfirm, &QTimer::timeout, [&]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                if (auto* yesBtn = box->button(QMessageBox::Yes)) {
+                    yesBtn->click();
+                } else {
+                    box->accept();
+                }
+            }
+        });
+        autoConfirm.start();
+        eExecBtn->click();
+        if (!QTest::qWaitFor([&]() {
+                return !execDlg.busy() && QFileInfo::exists(execOut + QStringLiteral("/pick_base.txt"));
+            }, 5000)) {
+            autoConfirm.stop();
+            return 1;
+        }
+        autoConfirm.stop();
+
+        auto readBytes = [](const QString& p) {
+            QFile f(p);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        if (readBytes(execOut + QStringLiteral("/auto.txt")) != QByteArray("left-auto")
+            || readBytes(execOut + QStringLiteral("/pick_left.txt")) != QByteArray("chosen-left")
+            || readBytes(execOut + QStringLiteral("/pick_right.txt")) != QByteArray("chosen-right")
+            || readBytes(execOut + QStringLiteral("/pick_base.txt")) != QByteArray("chosen-base")
+            || QFileInfo::exists(execOut + QStringLiteral("/skip_me.txt"))) {
+            return 1;
+        }
+
+        // Export PDF report
+        const QString pdfPath = temp.filePath(QStringLiteral("folder_merge_report.pdf"));
+        QString pdfErr;
+        if (!execDlg.exportPdfReport(pdfPath, &pdfErr) || QFileInfo(pdfPath).size() <= 500) {
+            return 1;
+        }
+    }
+
+    return 0;
 }

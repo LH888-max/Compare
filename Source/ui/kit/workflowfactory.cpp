@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QJsonValue>
 
+#include <algorithm>
 #include <cmath>
 
 namespace workflowfactory {
@@ -165,6 +166,18 @@ void registerWorkflows(const QVector<WorkflowDescriptor>& descriptors)
     }
 }
 
+QStringList registeredWorkflowIds()
+{
+    const auto& map = registry();
+    QStringList ids;
+    ids.reserve(map.size());
+    for (auto it = map.cbegin(); it != map.cend(); ++it) {
+        ids.append(it.key());
+    }
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 const WorkflowDescriptor* findWorkflow(const QString& workflowId)
 {
     const auto& map = registry();
@@ -207,6 +220,17 @@ QStringList monitoredSessionPaths(const QString& workflowId, const QJsonObject& 
         paths.append(basePath);
     }
     return paths;
+}
+
+bool supportsLiveWatch(const QString& workflowId)
+{
+    return workflowId == QLatin1String("text")
+        || workflowId == QLatin1String("text_merge")
+        || workflowId == QLatin1String("table")
+        || workflowId == QLatin1String("binary")
+        || workflowId == QLatin1String("image")
+        || workflowId == QLatin1String("folder")
+        || workflowId == QLatin1String("folder_merge");
 }
 
 bool validateWorkflowState(const QString& workflowId,

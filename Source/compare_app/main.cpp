@@ -4,7 +4,6 @@
 #include "appversion.h"
 #include "commandline.h"
 #include "crashdump.h"
-#include "explorerintegration.h"
 #include "i18n.h"
 #include "preferencesbus.h"
 #include "settingsstore.h"
@@ -19,7 +18,6 @@
 #include <QIcon>
 #include <QIODevice>
 #include <QLibraryInfo>
-#include <QMessageBox>
 #include <QStringConverter>
 #include <QTextStream>
 #include <QTimer>
@@ -48,18 +46,6 @@ public:
     ScopedCrashDumpGuard& operator=(const ScopedCrashDumpGuard&) = delete;
 };
 #endif
-
-bool hasExplorerOption(int argc, char* argv[])
-{
-    for (int index = 1; index < argc; ++index) {
-        if (std::strcmp(argv[index], "--shell-select-left") == 0
-            || std::strcmp(argv[index], "--shell-compare-to") == 0
-            || std::strcmp(argv[index], "--shell-compare-selected") == 0) {
-            return true;
-        }
-    }
-    return false;
-}
 
 bool hasNewWindowOption(int argc, char* argv[])
 {
@@ -156,8 +142,7 @@ void installAppTranslators(QCoreApplication& app,
 
 int main(int argc, char* argv[])
 {
-    const bool explorerShellRequest = hasExplorerOption(argc, argv);
-    if (!explorerShellRequest && commandline::isCliRequest(argc, argv)) {
+    if (commandline::isCliRequest(argc, argv)) {
         QCoreApplication app(argc, argv);
         QCoreApplication::setOrganizationName(QString::fromLatin1(appidentity::kOrganization));
         QCoreApplication::setApplicationName(QString::fromLatin1(appidentity::kApplication));
@@ -195,28 +180,6 @@ int main(int argc, char* argv[])
     const winraii::ScopedNamedMutex appMutex(appidentity::kAppMutexName);
 #endif
 
-    explorerintegration::Result explorerResult;
-    if (explorerShellRequest) {
-        {
-#ifdef Q_OS_WIN
-            const winraii::ScopedNamedMutex shellMutex(appidentity::kShellPairMutexName, 3000);
-#endif
-            QSettings settings = settingsstore::open();
-            settingsstore::SettingsKeyValueStore store(&settings);
-            explorerResult = explorerintegration::handleStartupArguments(
-                QCoreApplication::arguments().mid(1), &store);
-        }
-        if (explorerResult.outcome == explorerintegration::Outcome::Error) {
-            QMessageBox::critical(nullptr,
-                                  i18n::tr("资源管理器命令错误"),
-                                  explorerResult.error);
-            return 2;
-        }
-        if (explorerResult.outcome == explorerintegration::Outcome::SelectedLeft) {
-            return 0;
-        }
-    }
-
     const QString harnessReadyFile = qEnvironmentVariable("BFC_DPI_HARNESS_READY_FILE");
     const bool harnessMode = !harnessReadyFile.isEmpty();
 
@@ -232,13 +195,7 @@ int main(int argc, char* argv[])
         && !isMergeToolLaunch
         && !isSvnDiffLaunch;
     if (allowSingleInstance) {
-        const QString ipcMode = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
-            ? QStringLiteral("explorer")
-            : QStringLiteral("args");
-        const QStringList ipcArgs = (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare)
-            ? explorerResult.comparisonPaths
-            : startupArgs;
-        if (SingleInstanceIpc::tryForwardToExisting(ipcMode, ipcArgs)) {
+        if (SingleInstanceIpc::tryForwardToExisting(QStringLiteral("args"), startupArgs)) {
             return 0;
         }
     }
@@ -346,9 +303,7 @@ int main(int argc, char* argv[])
     });
 
     window.show();
-    if (explorerResult.outcome == explorerintegration::Outcome::ReadyToCompare) {
-        window.openExplorerComparison(explorerResult.comparisonPaths);
-    } else if (!startupArgs.isEmpty() || apptheme::startupPage() != QLatin1String("workbench")) {
+    if (!startupArgs.isEmpty() || apptheme::startupPage() != QLatin1String("workbench")) {
         window.openStartupArguments(startupArgs);
     }
     startupProfiler.markShowIssued();

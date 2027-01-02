@@ -3,6 +3,7 @@
 
 #include "emptystateoverlay.h"
 #include "imagemetadatapanel.h"
+#include "toastwidget.h"
 #include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
@@ -55,7 +56,13 @@ void ImageComparePage::startCompare()
     setProperty("bfcSameFileRecompare", sameFiles);
     setProperty("bfcSavedRegionIdx", sameFiles ? viewport_->currentRegionIndex() : -1);
     comparedLeftPath_ = lp; comparedRightPath_ = rp;
-    if (!sameFiles) { viewport_->clearImages(); setPreview(false); }
+    if (!sameFiles) {
+        requestedPageIndex_ = -1;
+        differingPages_.clear();
+        if (frameBar_) frameBar_->setVisible(false);
+        viewport_->clearImages();
+        setPreview(false);
+    }
     progressBar_->setValue(0);
     statusLabel_->setText(i18n::tr("正在解码并比较图像..."));
     workflowux::setRetryState(startButton_, i18n::tr("重新比较"), false);
@@ -88,6 +95,8 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     const QSize fullCanvas(qMax(0, qMax(r.widthA, effX + r.widthB) - r.canvasOriginX),
                            qMax(0, qMax(r.heightA, effY + r.heightB) - r.canvasOriginY));
     comparedPageIndex_ = r.comparedPageIndex; totalPageCount_ = qMax(1, qMax(r.pageCountA, r.pageCountB));
+    differingPages_ = r.differingPages;
+    updateFrameBar();
     viewport_->setImages(payload.leftPreview, payload.rightPreview, r.differenceImage,
                          QSize(r.widthA, r.heightA), QSize(r.widthB, r.heightB), fullCanvas,
                          QPoint(r.canvasOriginX, r.canvasOriginY), r.differenceRegions,
@@ -99,8 +108,13 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     setProperty("bfcSameFileRecompare", false);
     if (sizeMismatchBanner_) {
         const bool mm = r.widthA != r.widthB || r.heightA != r.heightB;
-        sizeMismatchBanner_->setVisible(mm);
-        if (mm) sizeMismatchBanner_->setText(i18n::tr("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
+        sizeMismatchBanner_->setVisible(mm || r.scaledRightToMatchLeft);
+        if (r.scaledRightToMatchLeft) {
+            sizeMismatchBanner_->setText(i18n::tr("已启用异尺寸自适应缩放：右侧 B（原 %1×%2）已平滑缩放至左侧 A（%3×%4）对齐对比")
+                .arg(r.originalWidthB).arg(r.originalHeightB).arg(r.widthA).arg(r.heightA));
+        } else if (mm) {
+            sizeMismatchBanner_->setText(i18n::tr("尺寸不一致：A %1×%2 ≠ B %3×%4").arg(r.widthA).arg(r.heightA).arg(r.widthB).arg(r.heightB));
+        }
     }
     if (downsampledBanner_) {
         constexpr quint64 kPreviewHintPixelThreshold = 16ull * 1024ull * 1024ull;
@@ -146,8 +160,6 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     viewport_->refreshPreviews(); viewport_->centerCurrentRegion(); setPreview(true);
     setProperty("imageIgnoredPixels", static_cast<qulonglong>(r.ignoredPixels));
     setProperty("imageDifferingPixels", static_cast<qulonglong>(r.differingPixels));
-    setProperty("imageComparedPageIndex", r.comparedPageIndex);
-    setProperty("imageDifferingPageCount", r.differingPageCount);
     viewport_->resetPixelInfo();
     const QString bounds = r.differenceBounds.isNull() ? i18n::tr("无") : i18n::tr("(%1,%2) %3×%4").arg(r.differenceBounds.x()).arg(r.differenceBounds.y()).arg(r.differenceBounds.width()).arg(r.differenceBounds.height());
     const QString chExtra = (channelCombo_ && channelCombo_->currentIndex() > 0)
@@ -164,6 +176,82 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
 
 void ImageComparePage::comparisonCanceled() { statusLabel_->setText(i18n::tr("图像比较已取消。")); }
 void ImageComparePage::comparisonFailed(const QString& err) { statusLabel_->setText(i18n::tr("图像比较失败：") + err); workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true); }
+
+QString ImageComparePage::measureRegion(const QRect& region)
+{
+    return viewport_ ? viewport_->measureRegion(region) : QString();
+}
+
+void ImageComparePage::setMeasureMode(bool enabled)
+{
+    if (viewport_) viewport_->setMeasureMode(enabled);
+    if (measureToggleButton_ && measureToggleButton_->isChecked() != enabled) {
+        const QSignalBlocker b(measureToggleButton_);
+        measureToggleButton_->setChecked(enabled);
+    }
+}
+
+void ImageComparePage::setLoupeEnabled(bool enabled)
+{
+    if (viewport_) viewport_->setLoupeEnabled(enabled);
+    if (loupeToggleButton_ && loupeToggleButton_->isChecked() != enabled) {
+        const QSignalBlocker b(loupeToggleButton_);
+        loupeToggleButton_->setChecked(enabled);
+    }
+}
+
+bool ImageComparePage::selectFrame(int zeroBasedIndex)
+{
+    if (busy() || totalPageCount_ <= 1) return false;
+    const int clamped = qBound(0, zeroBasedIndex, totalPageCount_ - 1);
+    if (clamped == comparedPageIndex_ && requestedPageIndex_ == clamped) return false;
+    requestedPageIndex_ = clamped;
+    startCompare();
+    return true;
+}
+
+bool ImageComparePage::nextDifferingFrame()
+{
+    if (busy() || differingPages_.isEmpty()) return false;
+    int target = differingPages_.first();
+    for (int p : std::as_const(differingPages_)) {
+        if (p > comparedPageIndex_) { target = p; break; }
+    }
+    return selectFrame(target);
+}
+
+void ImageComparePage::updateFrameBar()
+{
+    if (!frameBar_) return;
+    const bool multi = totalPageCount_ > 1;
+    frameBar_->setVisible(multi);
+    if (!multi) return;
+    if (frameSpin_) {
+        const QSignalBlocker b(frameSpin_);
+        frameSpin_->setRange(1, totalPageCount_);
+        frameSpin_->setValue(qBound(1, comparedPageIndex_ + 1, totalPageCount_));
+    }
+    if (frameTotalLabel_) {
+        frameTotalLabel_->setText(i18n::tr("/ %1 帧").arg(totalPageCount_));
+    }
+    if (prevFrameButton_) prevFrameButton_->setEnabled(comparedPageIndex_ > 0);
+    if (nextFrameButton_) nextFrameButton_->setEnabled(comparedPageIndex_ + 1 < totalPageCount_);
+    if (nextDiffFrameButton_) nextDiffFrameButton_->setEnabled(!differingPages_.isEmpty());
+    if (frameDiffSummaryLabel_) {
+        if (differingPages_.isEmpty()) {
+            frameDiffSummaryLabel_->setText(i18n::tr("所有帧完全一致"));
+        } else {
+            QStringList listed;
+            const int cap = qMin(differingPages_.size(), 8);
+            for (int i = 0; i < cap; ++i) {
+                listed.append(QStringLiteral("#%1").arg(differingPages_.at(i) + 1));
+            }
+            QString text = i18n::tr("差异帧 (%1)：%2").arg(differingPages_.size()).arg(listed.join(QStringLiteral(", ")));
+            if (differingPages_.size() > cap) text += QStringLiteral(" …");
+            frameDiffSummaryLabel_->setText(text);
+        }
+    }
+}
 
 void ImageComparePage::triggerSideTransformRecompare()
 {
@@ -267,7 +355,9 @@ void ImageComparePage::promptExportPdf()
     if (ImageCompareRunner::promptExportPdf(this, comparedLeftPath_, comparedRightPath_, statusLabel_->text(),
             viewport_->transformedPreview(viewport_->leftImage()), viewport_->transformedPreview(viewport_->rightImage()),
             viewport_->transformedPreview(viewport_->diffImage(), false), &saved)) {
-        statusLabel_->setText(i18n::tr("图像比较 PDF 已保存：") + QDir::toNativeSeparators(saved));
+        const QString msg = i18n::tr("图像比较 PDF 已保存：") + QDir::toNativeSeparators(saved);
+        statusLabel_->setText(msg);
+        ToastWidget::showToast(this, msg);
     }
 }
 
@@ -287,5 +377,7 @@ void ImageComparePage::saveDiffImage(const QString& path)
         statusLabel_->setText(i18n::tr("保存差异图失败：") + error); QMessageBox::critical(this, i18n::tr("保存失败"), error); return;
     }
     setProperty("imageLastDifferenceSavePath", path);
-    statusLabel_->setText(i18n::tr("PNG 差异图已保存：") + QDir::toNativeSeparators(path));
+    const QString msg = i18n::tr("PNG 差异图已保存：") + QDir::toNativeSeparators(path);
+    statusLabel_->setText(msg);
+    ToastWidget::showToast(this, msg);
 }

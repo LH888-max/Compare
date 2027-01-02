@@ -24,6 +24,8 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
 
 private:
     TextPreviewEdit* editor_;
@@ -55,7 +57,11 @@ public:
     quint64 sourceLineAt(int blockNumber) const;
     int blockForSourceLine(quint64 sourceLine) const;
     void setBookmarks(const QMap<int, quint64>& bookmarks);
+    void setBookmarkToggleHandler(const std::function<void(quint64)>& handler);
     void setAlignLines(const QSet<quint64>& lines);
+    void setPendingAlignSourceRange(quint64 firstLine, quint64 lastLine);
+    void setPendingAlignTargetMode(bool active);
+    void setEscapeHandler(const std::function<bool()>& handler);
     quint64 maximumSourceLine() const;
     void setAlignHandler(const std::function<bool(quint64)>& handler);
     void setVisibleBlocks(const QVector<bool>& visibleBlocks);
@@ -78,10 +84,15 @@ public:
                            bool* hasValidBlock = nullptr) const;
     bool visibleBlockRange(int* firstOut, int* lastOut) const;
     void paintLineArea(QPaintEvent* event);
+    void handleLineAreaClick(const QPoint& pos);
+    void handleLineAreaHover(const QPoint& pos);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -104,16 +115,22 @@ private:
     std::function<void(int)> foldActivated_;
     std::function<void(int)> copyActivated_;
     std::function<bool(quint64)> manualAlignmentTargetActivated_;
+    std::function<void(quint64)> bookmarkToggleActivated_;
+    std::function<bool()> escapeHandler_;
     std::function<void()> focusActivated_;
     std::function<void(QMenu*, int)> contextMenuHook_;
     std::function<void()> layoutChanged_;
     QVector<quint8> lineEndings_;
     quint64 cachedMaxSourceLine_ = 0;
+    quint64 pendingAlignSourceFirst_ = 0;
+    quint64 pendingAlignSourceLast_ = 0;
+    int hoveredAlignBlock_ = -1;
     int lastLineAreaWidth_ = -1;
     quint8 defaultLineEnding_ = textwindow::LineEndingNone;
     bool showLineEndings_ = false;
     bool lineNumbersVisible_ = true;
     bool emptySide_ = false;
+    bool pendingAlignTargetMode_ = false;
 };
 
 #endif // BFC_TEXTPREVIEWEDIT_H

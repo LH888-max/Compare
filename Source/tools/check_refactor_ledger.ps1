@@ -138,10 +138,14 @@ function Measure-LedgerItem([string]$ItemId) {
         'p2_src_qsettings' {
             $filtered = @($srcFiles | Where-Object { $_.Name -notlike 'settingsstore.*' })
             $r1 = Count-RegexMatchesInFiles -Files $filtered -Pattern '\bQSettings\b' -CountFilesOnly -IgnoreCommentLines
-            $cmakeText = Get-Content -LiteralPath (Join-Path $sourceDir 'CMakeLists.txt') -Raw -Encoding utf8
+            $srcCmakeFiles = @(
+                (Join-Path $sourceDir 'CMakeLists.txt'),
+                (Join-Path $sourceDir 'src\CMakeLists.txt')
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+            $cmakeText = ($srcCmakeFiles | ForEach-Object { Get-Content -LiteralPath $_ -Raw -Encoding utf8 }) -join "`n"
             $domainHit = @()
             if ($cmakeText -match '(?s)add_library\s*\(\s*bfc_domain\b[^\)]*settingsstore') {
-                $domainHit = @('Source/CMakeLists.txt (bfc_domain contains settingsstore)')
+                $domainHit = @('Source/src/CMakeLists.txt (bfc_domain contains settingsstore)')
             }
             return [pscustomobject]@{ Count = $r1.Count + $domainHit.Count; Samples = @($r1.Samples + $domainHit | Select-Object -First 8) }
         }
@@ -151,7 +155,7 @@ function Measure-LedgerItem([string]$ItemId) {
         'p2_single_source_contracts' {
             $nonFmt = @($srcUiFiles | Where-Object { $_.Name -notlike 'formatutils.*' })
             $r1 = Count-RegexMatchesInFiles -Files $nonFmt -Pattern '(QString\s+formatBytes\s*\(|inline\s+QString\s+(formatSize|formatTime)\s*\()' -IgnoreCommentLines
-            $nonTheme = @($srcUiFiles | Where-Object { $_.Name -notlike 'apptheme.*' })
+            $nonTheme = @($srcUiFiles | Where-Object { $_.Name -notlike 'apptheme.*' -and $_.Name -notlike 'apptheme_*' })
             $r2 = Count-RegexMatchesInFiles -Files $nonTheme -Pattern '\bbool\s+isDarkPalette\s*\(' -IgnoreCommentLines
             $uiNonTheme = @(Get-RepoFiles -Roots @('Source/ui') -Extensions @('.h', '.cpp') -ExcludeThirdParty | Where-Object { $_.Name -ne 'apptheme.cpp' })
             $r3 = Count-RegexMatchesInFiles -Files $uiNonTheme -Pattern '\.lightnessF\s*\(\s*\)' -IgnoreCommentLines
@@ -213,8 +217,12 @@ function Measure-LedgerItem([string]$ItemId) {
             return [pscustomobject]@{ Count = $excess; Samples = @("hexviewwidget*.cpp total=${totalLines}L (limit=1800L)") }
         }
         'p2_core_deprecated_macro' {
-            $cmake = Get-Content -LiteralPath (Join-Path $sourceDir 'CMakeLists.txt') -Raw -Encoding utf8
-            $targets = @('bfc_domain', 'bfc_io', 'bfc_algorithms', 'bfc_execution', 'bfc_infrastructure', 'bfc_application')
+            $srcCmakeFiles = @(
+                (Join-Path $sourceDir 'CMakeLists.txt'),
+                (Join-Path $sourceDir 'src\CMakeLists.txt')
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+            $cmake = ($srcCmakeFiles | ForEach-Object { Get-Content -LiteralPath $_ -Raw -Encoding utf8 }) -join "`n"
+            $targets = @('bfc_domain', 'bfc_io', 'bfc_algo_archive', 'bfc_algo_table', 'bfc_table_adapters', 'bfc_algo_core', 'bfc_algo_media', 'bfc_algo_platform', 'bfc_algorithms', 'bfc_execution', 'bfc_infrastructure', 'bfc_application')
             $missing = [System.Collections.Generic.List[string]]::new()
             foreach ($t in $targets) {
                 if ($cmake -notmatch "(?s)target_compile_definitions\s*\(\s*$t\b[^\)]*QT_DISABLE_DEPRECATED_BEFORE") {

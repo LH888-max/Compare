@@ -44,14 +44,15 @@ QColor spineSymbolColor(int kind, bool dark)
     case FolderStatusSpine::Equal:
         return tk.textMuted;
     case FolderStatusSpine::LeftToRight:
-        return tk.accent;
+        return dark ? tk.accentText : tk.accent;
     case FolderStatusSpine::RightToLeft:
-        return apptheme::bookmarkColor(dark);
+        return dark ? apptheme::blendOver(QColor(255, 255, 255, 115), apptheme::bookmarkColor(true))
+                    : apptheme::bookmarkColor(false);
     case FolderStatusSpine::ErrorOrDelete:
-        return tk.warning;
+        return dark ? tk.warning.lighter(118) : tk.warning;
     case FolderStatusSpine::Different:
     default:
-        return tk.danger;
+        return tk.dangerText;
     }
 }
 
@@ -627,7 +628,8 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     t3Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("按文本规则比较内容"), {
         makeRow({c.rulesCompareCheck}),
         makeRow({c.rulesIgnoreWsCheck, c.rulesIgnoreCaseCheck, c.rulesIgnoreEolCheck}),
-        makeRow({c.rulesIgnoreCommentsCheck, c.rulesStructuredCheck})
+        makeRow({c.rulesIgnoreCommentsCheck}),
+        makeRow({c.rulesStructuredCheck})
     }, t3));
     TextImportanceRulesPanel::BackingControls folderRulesBacking;
     folderRulesBacking.ignoreRegexBacking = c.rulesIgnoreRegexEdit;
@@ -656,6 +658,7 @@ void applyToolbarIcons(const LayoutControls& c)
     setCmdIcon(c.structureButton, apptheme::IconId::Structure);
     setCmdIcon(c.contentCompareButton, apptheme::IconId::TextCompare);
     setCmdIcon(c.previewToggleButton, apptheme::IconId::File);
+    if (c.findInFilesButton) setCmdIcon(c.findInFilesButton, apptheme::IconId::Search);
     setCmdIcon(c.filtersButton, apptheme::IconId::Rules);
     setCmdIcon(c.expandButton, apptheme::IconId::ExpandAll);
     setCmdIcon(c.collapseButton, apptheme::IconId::CollapseAll);
@@ -681,6 +684,9 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.advancedButton, ResponsiveCommandBar::Essential, i18n::tr("规则"));
     if (c.previewToggleButton) {
         controls->addButton(c.previewToggleButton, ResponsiveCommandBar::Secondary);
+    }
+    if (c.findInFilesButton) {
+        controls->addButton(c.findInFilesButton, ResponsiveCommandBar::Secondary);
     }
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     c.pairedResults->attachNav(controls);
@@ -763,6 +769,7 @@ void applyRunningControls(const LayoutControls& c, bool running, bool hasEntries
         if (button) button->setEnabled(!running && (button == c.filtersButton || button == c.structureButton || hasEntries));
     }
     if (c.exportButton) c.exportButton->setEnabled(!running && hasEntries);
+    if (c.findInFilesButton) c.findInFilesButton->setEnabled(!running && hasEntries);
     if (c.snapshotButton) c.snapshotButton->setEnabled(!running);
     if (c.pauseOperationsButton) c.pauseOperationsButton->setEnabled(running && opRunning);
     if (c.retryOperationsButton) c.retryOperationsButton->setEnabled(false);

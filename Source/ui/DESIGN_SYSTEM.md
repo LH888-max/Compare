@@ -50,7 +50,8 @@
   1. **`ToggleSwitch`（继承 `QCheckBox`）**：`36×20px` Apple 胶囊拨动开关 + `140ms OutCubic` 滑块平移（`offscreen` 跳过动画），天生兼容既有 `QCheckBox` 信号、`findChild<QCheckBox*>()` 与无障碍测试；
   2. **`SegmentedGroup`（包裹容器）**：`QFrame` 凹槽底 + 白色/深灰微投影滑块，直接包裹现有 `QPushButton`/`QToolButton` 互斥过滤组，零修改按钮 `objectName` 与自动化契约；
   3. **`EmptyStateOverlay`**：居中柔和图标圆角盒 + 主标题 + 次要提示 + 可选主操作按钮，统一取代各对比页正中的孤立裸灰字“尚未开始比较”；
-  4. **`ColorSwatchWidget`、`apptheme::missingHatchBrush(bool dark)`、`apptheme::bookmarkColor(bool dark)`** 与**顶层 `QDialog` 深色原生标题栏全局自动钩子**。
+  4. **`ColorSwatchWidget`、`apptheme::missingHatchBrush(bool dark)`、`apptheme::bookmarkColor(bool dark)`** 与**顶层 `QDialog` 深色原生标题栏全局自动钩子**；
+  5. **全工作流零旁路装配铁律**：所有对比工作流页必须统一通过 `CompareShell` 挂载 `CompareShellHeader`（`#sessionPathBar`）、统一右下角 `14px` `ShellStatus`（取消按钮统一置顶工具栏）、`EmptyStateOverlay`、`SegmentedGroup`、`ToastWidget` 及 `workflowux` 持久化/快捷键原语；严禁在单页手写平行路径框、覆写进度条高度/位置或跳过统一空态与分段器。
 - **QSS `rgba`、DWM 与 Mica Alt 边界**：`apptheme_qss.cpp` 输出半透明分割线必须经 `toCssRgba()` 序列化（严禁直接对带 Alpha 的 `QColor` 调 `.name()`，否则会静默丢弃 Alpha 变成纯黑/纯白）；Win32 `DWMWA_BORDER_COLOR` 使用与窗口底色混合后的不透明等效色；Win11 Mica Alt 仅限顶栏/窗口帧，严禁渗入对比工作区。
 - **首页、自绘 `QColor` 与导出报告边界**：首页（`HomePageWidget`/`HomeSessionRail`/`HomeSessionDetailCard`/`HomeDropZone`）严禁硬编码底色、文字、边框与危险色，统一读取 `apptheme::tokens()` 与全局 QSS；首页确立**灰阶侧边栏（`bg.sidebar`）+ 纯净主内容区（`bg.surface`）**层次，禁用 12 色彩虹方框墙（4 个高频主工作流收敛为克制 Apple 蓝单色体系，8 个次要/合并工具收拢进 Unified 4×2 细分割线面板）；全 11 页左右路径 `A / B / 基准` 徽章统一为克制蓝/中性灰规范；所有 `paintEvent` / Model / Delegate 统一取 `apptheme::tokens()`、`apptheme::accentColor()`、`apptheme::diffColor()` 与 `apptheme::missingHatchBrush()`；无 UI 核心层导出报告（`htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp`）严守 A5 隔离，独立对齐本规范色值表。
 
@@ -107,4 +108,5 @@
 - [ ] `apptheme` 样式表拆分与全部改动文件严守 `.cpp ≤ 1,050` 行（`1,200` 仅作门禁兜底）、`.h ≤ 300` 行及单类聚合 `≤ 2,500` 行门禁红线，既有控件 `objectName` 与自动化测试契约零破坏。
 - [ ] 浅色、深色双主题实窗检查：对比框屏占比高、顶栏紧凑、差异格高亮清晰、选中态不洗白。
 - [ ] 每次实窗截屏与 `100%` / `150%` DPI 检查前均动态读取当前电脑真实物理屏幕与工作区尺寸，测试窗口最大物理尺寸绝不超过实测物理屏，核查表头、路径、Tab、状态栏、设置页无截断。
+- [ ] 新建或改造工作流页均优先复用 `bfc_ui_kit` 标准原语（`CompareShellHeader`、`ShellStatus`、`EmptyStateOverlay`、`SegmentedGroup`、`ToastWidget`、`workflowux`），无平行手写控件、无零调用死工具，且通过全工作流运行时契约矩阵。
 - [ ] 若改动核心对比页布局，按 `AGENTS.md` 与本机 Beyond Compare 5 同样本双边实窗对照。

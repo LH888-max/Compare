@@ -344,6 +344,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
         return;
     }
     const QString exePath = currentExePath();
+    const QString uiLang = i18n::activeLanguage();
     explorerClassicBtn_->setEnabled(false);
     explorerWin11Btn_->setEnabled(false);
     explorerRemoveBtn_->setEnabled(false);
@@ -353,7 +354,7 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
     auto outMsg = std::make_shared<QString>();
     QPointer<SettingsIntegrationPage> self(this);
     explorerTaskHost_->start(
-        [scriptPath, exePath, action, mode, outMsg](
+        [scriptPath, exePath, uiLang, action, mode, outMsg](
             const std::atomic_bool& canceled,
             const comparetask::AsyncTaskHost::ProgressReporter&) {
             QProcess proc;
@@ -364,7 +365,8 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                     QStringLiteral("-NoProfile"),
                     QStringLiteral("-File"), scriptPath,
                     QStringLiteral("-Action"), action,
-                    QStringLiteral("-Mode"), mode
+                    QStringLiteral("-Mode"), mode,
+                    QStringLiteral("-Language"), uiLang
                 };
                 if (action != QLatin1String("Uninstall")) {
                     args << QStringLiteral("-ExecutablePath") << exePath;
@@ -378,13 +380,14 @@ void SettingsIntegrationPage::runExplorerIntegration(const QString& action, cons
                 env.insert(QStringLiteral("BFC_EXT_ACTION"), action);
                 env.insert(QStringLiteral("BFC_EXT_MODE"), mode);
                 env.insert(QStringLiteral("BFC_EXT_EXE"), exePath);
+                env.insert(QStringLiteral("BFC_EXT_LANG"), uiLang);
                 proc.setProcessEnvironment(env);
                 const QString runner = QStringLiteral(
                     "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
                     "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
                     "$code = (Get-Content -LiteralPath $env:BFC_EXT_SCRIPT -Raw -Encoding UTF8) "
                     "-replace '(?m)^\\s*#Requires\\s+-Version\\s+7\\.0\\s*$', ''; "
-                    "$p = @{ Action = $env:BFC_EXT_ACTION; Mode = $env:BFC_EXT_MODE }; "
+                    "$p = @{ Action = $env:BFC_EXT_ACTION; Mode = $env:BFC_EXT_MODE; Language = $env:BFC_EXT_LANG }; "
                     "if ($env:BFC_EXT_ACTION -ne 'Uninstall') { $p.ExecutablePath = $env:BFC_EXT_EXE }; "
                     "& ([scriptblock]::Create($code)) @p");
                 proc.setArguments({QStringLiteral("-NoProfile"),
@@ -676,7 +679,7 @@ void SettingsIntegrationPage::importConfigBundle()
             i18n::tr("此配置包包含 %1 条外部文件转换器规则。\n\n"
                  "外部转换器会在比较对应文件时执行本机命令行程序。为防止陌生配置包带来安全风险，"
                  "所有导入的规则已默认设为“禁用”。\n\n"
-                 "请前往「格式与规则 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。")
+                 "请前往「工具集成与配置 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。")
                 .arg(summary.appliedConverters));
     }
 }
