@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2027-01-02 · 当前正式基线：**`v9.3.0`**（构建号 `20270102_150000`，Tag `v9.3.0`）· 下期候选规划：**`v9.4.0+` 候选池（待启动）**
+> 更新日期：2027-01-02 · 当前正式基线：**`v9.3.0`**（构建号 `20270102_150000`，Tag `v9.3.0`）· 当前活跃规划：**`v9.4.0` — UI 交互底座约束升级 × 全仓用户体验与 BC5 克制感精修专版（待启动）**
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 性能与交互契约：[PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md) · 实测基线：[PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md) · 里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -17,83 +17,102 @@
 - **`vX.Y.Z` 版本号升位硬规则**：主版本 `X` 仅用于核心范式换代或协议不兼容大跃迁；次版本 `Y` 用于含金量达标的功能/体验跃迁并触发 1 次 L2；补丁号 `Z` 用于零新主功能修复与内部重构。
 - **反盲区与防返工纪律**：
   1. **同类全仓盘点再动手**：修 1 处 UI/样式/文案/主题问题先全仓扫同类，从 `bfc_ui_kit` 单一真源根治；
-  2. **架构防旁路与零死工具**：新原语当批接入全目标页，禁零调用死工具，下沉 `audit_perf_hotpaths.py` 与运行时契约矩阵；
-  3. **独立弹窗必出实窗图审图**：所有弹窗、主题切换与双语布局纳入真 DPI 实窗截图巡检；
+  2. **架构防旁路、零死工具与 BC5 减法硬锁**：新原语当批接入全目标页，禁零调用死工具；严守 [DESIGN_SYSTEM.md §1.1](Source/ui/DESIGN_SYSTEM.md) BC5 减法与克制宪法，将“主对比区占比 `≥ 72%`、可选面板默认收起、菜单完备、规则弹窗必绑提交、默认宽/分屏控件零消失、快捷键零冲突”沉入 `audit_perf_hotpaths.py` 与全工作流运行时契约矩阵；
+  3. **独立弹窗与默认态克制双审图**：所有弹窗、主题切换、双语布局与 **4 条实窗 P1 克制一票否决项**（无文字墙/红字墙/拥挤侧栏、无同屏重复控件、无空态常驻面板或灰死按钮、不比 BC5 更噪）纳入真 DPI 实窗截图巡检；
   4. **单批推进、增量编测、单次 L2**：建议每 Batch 独立新会话，开发期用 `pwsh -NoProfile -File Source/tools/dev.ps1 -Affected -Compact`，严禁私改 SHA-256 受保护门禁，严守 `.cpp ≤ 1,050`（`900–950` 提前拆）与 `.h ≤ 300`。
 
 ---
 
-## 2. 已签收迭代：`v9.3.0` — 商业级体验跃迁（瘦身 × 全链路零破窗 × 人话 × BC5 高频闭环）
+## 2. 当前活跃迭代：`v9.4.0` — UI 交互底座约束升级 × 全仓用户体验与 BC5 克制感精修专版
 
-> 状态：**已签收发布（`v9.3.0` · 构建号 `20270102_150000` · Tag `v9.3.0`）** · Batch 0–3 全量交付、独立对抗审查清零 4 P0 / 7 P1 复审 PASS、清洁 L2 全门禁与正式包全量验证全绿。
+> 定位：**不摊大饼堆新功能**，专注补齐 `bfc_ui_kit` 行为约束底座（Pit of Success）、彻底清零 `v9.3.0` 全面体验体检中暴露的全部视觉噪音/假动作/死胡同/不一致，并用 5 条自动化 UX 架构守卫 + 4 条实窗审美 P1 一票否决项永久锁死 Beyond Compare 5 的克制手感。
+> **分支策略**：待用户确认后切出 `feat/v9.4.0` 按 Batch 0–4 推进，每批增测通过 `dev.ps1 -Affected -Compact`，收官统一执行 1 次 L2 清洁发版。
 
-### Batch 0 · 架构减法与历史包袱清零（预计 1–2 天，先行轻装上阵）
-- [x] **移除旧版静态右键菜单与 `--shell-*` 兼容链路（~380 行，现行 COM `CompareShellExt.dll` 已完全替代）**：
-  - 删除 `Source/src/platform/explorerintegration.{h,cpp}`（同步 `Source/src/CMakeLists.txt`）与 `Source/tests/t1_core/explorer_integration_tests/test_explorerintegration.cpp`（同步 `Source/tests/CMakeLists.txt`）；
-  - 清理 `Source/compare_app/main.cpp` 与 `compare_com_main.cpp` 中 `hasExplorerOption` / `explorerintegration` / `kShellPairMutexName` 分支（保留 `CompareWindow::openExplorerComparison`；移除 `test_cli_process.cpp` `--shell-select-left` 用例）；
-  - 删除仅为其服务的 `settingsstore::KeyValueStore` / `SettingsKeyValueStore`（`settingsstore.{h,cpp}`）与 `appidentity.h` 旧互斥量常量；
-  - 清理 `Source/installer/Compare.iss`（须保留 UTF-8 BOM）与 `Source/tools/manage_explorer_integration.ps1`（同步 `test_explorer_integration.ps1`）的 6 条旧静态动词清理项与旧扁平键（**保留**现行 COM 用的 `HKCU\Software\LiHao\Compare\explorer` `selectedLeftPath`）。
-- [x] **移除历史版本配置迁移夹具与旧兼容分支（~370 行 / 9 文件）**：
-  - 删除 `Source/tests/t1_core/session_tests/test_config_migration.cpp` + `fixtures/migration/` 下 8 个冻结文件（同步 `Source/tests/CMakeLists.txt`、`test_workflow_maturity_contracts.cpp`）；
-  - 删除 `Source/src/core/settingsstore.cpp:603` 旧中文 `"默认"` 持久化标签迁移分支；
-  - 移除 `Source/src/binary/binarypatch.cpp` v1 兼容分支（仅认 `formatVersion == 2`，同步 `test_binarypatch.cpp`）。
-- [x] **移除 UI 隐藏兼容镜像与冗余 QSS**：
-  - 删除 `TextDetailBar` 背后隐藏的 `leftDetail`/`rightDetail`/`textDetailAlignView`（`textcomparewidgets_builders.cpp`、`textvisualhighlighter.cpp`、`textcomparepage.cpp`、`apptheme_qss.cpp`；迁移 `test_textcomparepage.cpp`、`test_textcomparepage_advanced.cpp`）；
-  - 删除 `HexInspectorBar` 隐藏镜像 `valuesLabel_` / `hexInspectorValues`（`hexinspectorbar.cpp`；迁移 `test_binarycomparepage.cpp` 3 处）；
-  - 收敛 `apptheme_qss.cpp` 4 重主按钮选择器为单一 `[primaryAction="true"]`（同步 ~8 处 UI 与 `test_comparewindow.cpp`），删除 2 条死 QSS（`textLineDetail`、`dialogTitle`）。
-- [x] **清零 100% 零调用死符号与工作树陈旧归档**：
-  - 删除 15 个零调用函数/常量（`tabsessionstore`、`settingsstore`、`helpdialog`、`windowmenuactionbinder`、`startupprofiler`、`textalignmap`、`foldercomparer`、`folderscancache`、`tabletextarena`、`pagedtextpatch`、`i18n`）、9 个不可达 SVG 图标别名（`apptheme_icons.cpp`）、14 组死 `setProperty`；将 15 个仅本 `.cpp` 调用的过宽公开 API（含 `workflowux.h:createSessionMenuBar()`）收紧至内部实现；
-  - 删除 `Final_Releases/v9.1.0_20261231_113300/`（-106 MB）与 `Source/release/v9.1.0/`；核验 `gate.ps1:182` 后删除 3 份已归零历史账单 `Source/cmake/inventory/{qsavefile_core_debt,shell_concrete_refs,v7.3.0_ui_styles}.json`（**严禁删** `REFACTOR_LEDGER.json`、`PERF_UX_LEDGER.json`、`_real_samples/`）。
-- [x] **Batch 0 验收**：`dev.ps1 -Affected -Compact`、`lint_diff.ps1`、`check_refactor_ledger.ps1 -Mode All`、`audit_perf_hotpaths.py` 全绿。
+### Batch 0 · UI 交互底座约束升级与 5 条 UX 契约硬守卫（先立“想写吵都难”的轨道）
+- [ ] **可选检视面板统一协议（`OptionalPanel`）**：在 `workflowux` 新增 `registerOptionalPanel(...)`，统一管理全仓侧栏/底栏/检视器/详情/日志/冲突表——默认 `visible = false`、自动生成 `视图` 菜单可勾选开关、自动持久化用户习惯、与面板关闭按钮双向同步。
+- [ ] **`SessionRulesDialog` 升级严格事务态底座**：打开时拍完整快照（补齐 `QRadioButton`/`QSlider`/`QDateTimeEdit`/复选列表），底部统一「`应用于：` + 范围下拉 + `应用` / `确定` / `取消`」，`取消` 回滚内部用 `QSignalBlocker` 静默恢复零级联信号；提供 `isEditing()` 避免编辑期中途灰窗，并强制页面注册 `applyHandler`。
+- [ ] **`ResponsiveCommandBar` 溢出防丢失 + `Reload ↔ Cancel` 动态单槽位**：`WideOnly` 仅允许纯文本只读摘要，搜索框/过滤/视图切换等交互型辅助控件在窄窗与分屏溢出时必须提供「更多」菜单兜底（或按需 `Ctrl+F` 浮条）；壳层统一空闲隐藏灰色 `取消`、运行超 `150ms` 动态切换为 `取消`。
+- [ ] **消除平行双实现、收口 4 处单一真源**：
+  - `printbus` 引入统一 `PrintJobConfig`（纸张/方向/页边距/色彩/页码范围），同时驱动预览、打印与导出 PDF；
+  - `settingsstore` `autoSession` 从 1 条单槽升级为最近 15 条 MRU 环形列表（按工作流 + 路径去重），首页左栏与命令面板共用同一数据源；
+  - 统一系统集成 PowerShell 5.1 兼容执行器单一实现（消除平行拷贝）；
+  - `CmdPalette` 所有快捷键文本从 `apptheme::shortcutDefinitions()` 动态读取，零硬编码。
+- [ ] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`）：
+  1. 默认 `1280×800` 下主对比区占可用面积 `≥ 72%`；
+  2. 所有已登记 `OptionalPanel` 在新建页默认 `isVisible() == false`；
+  3. 全 11 页 `SessionShellCommands` 提供非空 `视图` 菜单且覆盖全部可选面板；
+  4. 凡挂载 `SessionRulesDialog` 的页面必须绑定有效 `applyHandler`，且状态栏禁 `setWordWrap(true)`；
+  5. `1280×800` 与分屏 `640×800` 下无静默消失的交互控件、无 `Ctrl+F` 聚焦隐藏控件、无跨层快捷键冲突。
 
-### Batch 1 · 商业门面、安装器、深浅色、双语与「全软件说人话」零破窗清零
-- [x] **安装器零前置弹窗现代精简（Inno Setup 方案 A，`.iss`/`.isl` 保持 UTF-8 BOM）**：
-  - `Source/installer/Compare.iss` 启用 `ShowLanguageDialog=no`、`PrivilegesRequiredOverridesAllowed=commandline`，修正英文环境下 `AppName`/`AppPublisher`/`UninstallDisplayName` 双语显示，清理失效的 `UpdateReadyMemo` 错配，卸载增加「保留 / 同时清除用户设置与会话」勾选；
-  - `Source/shell_ext/AppxManifest.xml` 补齐 `en-US` 多语言资源与本地化展示名。
-- [x] **UI 视觉破窗全仓清零**：
-  - 一次性修正全仓 22 处失效样式属性（6 处 `secondaryText` → `role="mutedHint"`、7 处裸布尔 `mutedHint` → `role="mutedHint"`、1 处 `accentAction` → `primaryAction=true`、2 处 `role="surfaceCard"` → `unifiedGroup=true` 并移除 `StyledPanel`、清理 5 处 `statusPill` 与 1 处 `paneMeta`）；
-  - 为 `ApplePrintPreviewDialog` 增加右侧 Apple 打印 Inspector（打印机、份数、页码、纸张、边距），彻底消灭深色模式下炸出的纯白 Win7 原生打印/页面设置窗（底部保留「系统驱动属性…」兜底）；
-  - 重构 3 个裸内联弹窗（`foldercomparepage_actions.cpp` 2 处、`texteditcontroller.cpp` 1 处）对齐 Apple 弹窗规范；替换最后 3 处裸 `QCheckBox`（`sessionfolderrulesdialog.cpp`、`sessionscriptexportdialog.cpp`、`folderfindinfilespanel.cpp`）为 `ToggleSwitch`；`apptheme_dialogs.cpp` 补 `QDoubleSpinBox` `28px` 高度；替换字符 `"×"` / `"★ "` 为线性矢量图标；
-  - 升级 `ToastWidget` 支持自动换行（消除 `460px` 单行硬截断），并将崩溃恢复、便携只读等关键告警升格为不互相覆盖的持久化页内横幅（接入 `crashdump` 恢复指引）。
-- [x] **白天 / 黑夜 / 跟随系统动态切换根治**：
-  - 给 `ExternalChangeBanner`、`CmdPalette`、`DiffOverviewWidget`（`laneCache_` 纳入 `AccentMode` / `diffPalette` 且解除外部传色锁死）、`RowDifferenceOverview`、隐藏标签页、`SplitSessionView`、`TableEditController` 详情树补齐 `PaletteChange` / `PreferencesBus` 动态刷新；
-  - 监听 Win32 `WM_DWMCOLORIZATIONCOLORCHANGED`，切回 `Mode::System` 强制失效系统暗色缓存，消除主窗口深色模式首帧闪白，并确保 `applyApplicationStyle` 早于任何启动报错框。
-- [x] **中英文体验收口与「全软件说人话」审计**：
-  - `Source/src/core/i18n.h` 将 `kDefaultLanguage` 改为 `"auto"`（跟随系统语言）；
-  - 清零 6 处全角中文标点泄露（`externalchangebanner.cpp`、`printbus.cpp`、`settingsdialog_persistence.cpp`、`tablegridview_interaction.cpp`、`commandline_reports.cpp`）、字符串拼接缺空格（`homepagewidget.cpp` 等）、`BINARY_FILE_COMPARER_AUTHOR` 宏漏翻、`commandline.cpp:525` `.ts` 换行错配及过窄固定宽度控件；`manage_explorer_integration.ps1` 接入双语输出；修复导入配置错误提示的外部转换器路径；
-  - 全仓通筛用户可见文案（菜单/工具栏/规则弹窗/设置/状态栏/Toast/报错/安装器），统一消灭开发者黑话与 BC5 晦涩老术语，落地「发生了什么 + 原因 + 下一步操作」三段式人话报错。
-- [x] **数据安全防呆与首次上手心流**：
-  - **P0 防误删**：`TableComparePage::deleteGridRow` 补齐二次确认弹窗（默认焦点「取消」）；
-  - 右键「选择左侧」增加明确轻量通知反馈（告别静默退出）；
-  - 首次启动提供 1 屏极简可选引导（外观/语言 + 右键/Git 一键集成），精简无保存会话时的首页视觉噪音（含“继承规则 / 独立规则”新手人话引导）。
-- [x] **Batch 1 验收**：`dev.ps1 -Affected -Compact` + `test_dpi_real_samples.ps1 -Quick`（覆审中/英 × 浅/深 × 100%/150% DPI 实窗图）+ `sync_i18n.py --check`。
+### Batch 1 · 全仓默认态降噪（按 BC5 克制感彻底清零视觉噪音）
+- [ ] **二进制对比页（彻底重构 `HexInspectorBar` + 状态/规则修复）**：
+  - `HexInspectorBar` 接入 `OptionalPanel`（默认收起 + `视图` 菜单开关 + 记忆状态）；展开态改为**对齐的多列结构化小表**（核心整型/浮点/文本/位 + 可选更多类型 `FILETIME`/`GUID`），字段名中性灰、无效占位值淡灰弱化、仅对有效差异值温和强调，彻底消灭折行红字墙；
+  - `filecomparer.cpp` 异尺寸文件概览刻度与进度改为按 `max(A, B)` 计算（消除 10KB vs 100MB 尾部全压进 1 像素与 `10 KB / 10 KB` 误导）；空闲时精简状态栏（隐藏无意义瞬时速率/耗时）；
+  - 清理状态栏过时的“高级参数”文案与说教式提示；规则起始偏移/长度支持 `0x` 十六进制；对齐 `替换当前` 与 `全部替换` 的变长能力；隐藏空态冗余信息条、去掉重复 `"二进制 · 16 字节/行"`；编辑 350ms 防抖期保留旧差异淡化态不瞬闪清零。
+- [ ] **图像对比页（清除 406px 默认双侧栏与遮挡）**：
+  - 左右双侧栏（`实时控制` / `差异摘要与区域`）接入 `OptionalPanel` 默认收起；移除与主工具栏重复的底栏控件；
+  - 修复 `ImageNavigatorOverlay` 锚点改挂 `diffPane`（不再覆盖右侧栏）；`三栏并排` 与侧栏解耦不误杀开关；删除重复 `imageMetadataRow` 并用 `formatBytes` 格式化文件大小；取消 `statusLabel_` `setWordWrap(true)` 消除 26px 截断；
+  - 差异图标题随 `diffMode` 动态切换；统一缩放滑块与滚轮至 `800%` 几何步进；ROI/遮罩支持单条删除、绘制期页内轻提示与全视图模式完成拖拽；偏移微调与输入框重比行为统一。
+- [ ] **三方文本合并页（补 `视图` 菜单 + 解除 3 层底栏锁死）**：
+  - 补全与 `TextComparePage` 对齐的 `视图(&V)` 菜单；底部 `TextDetailBar` 与 `conflictTable_` 接入 `OptionalPanel` 默认收起并带关闭键；修复合并详情栏对齐逻辑（跟踪当前三方冲突/对齐段，不再乱配左右光标行）。
+- [ ] **表格对比页（修 `1280px` 控件消失 + 补全菜单 + 精简底栏）**：
+  - 降低/移除 `1380px` 隐藏阈值，确保 `1280×800` 与分屏下搜索框、网格/摘要切换、行数统计始终可达且 `Ctrl+F` 永不聚焦隐藏框；
+  - 补全 `视图 / 编辑 / 搜索` 菜单（含单元格详情、列显示、冻结关键列、差异概览条）；`详情` 面板接入 `OptionalPanel`；空态与只读格式（`.xls`/`.sqlite`/`.html`/`.jsonl`）自动隐藏底部 4 个灰按钮操作条。
+- [ ] **首页 & 左侧会话栏去重与首屏可见**：
+  - 去除首页 Hero 重复 Logo 与重复深浅色切换；去除 `HomeDropZone` 重复的 `快速命令 Ctrl+K` 蓝按钮（改为实用快捷选择或极简拖放区）；
+  - 移除左栏与下方文件夹树重复的多行过滤胶囊，移除树行内硬塞的 `规则`/`打开` 胶囊（保留悬停轻图标与右键菜单），解放文件夹名宽度；
+  - 将 `HomeSessionDetailCard` 固定为首屏可见底栏（或上下文检视条），解决 150% DPI 下点左栏无可见反馈问题。
+- [ ] **全 11 页统一接入 `Reload ↔ Cancel` 动态单槽位**，彻底移除空闲态灰色 `取消` 按钮，并统一命名（`交换`、`规则`）与移除 `PairedResultView` 紧贴路径栏下方的冗余侧标题行。
 
-### Batch 2 · 高频核心工作流 BC5 体验断点补齐（防单文件超 1,050 行，独立拆模块）
-- [x] **统一实时文件/目录变动监听底座（`FileWatchService`，`bfc_execution` / `bfc_io`）**：
-  - 基于 Win32 `ReadDirectoryChangesW` + `OVERLAPPED` + 防抖封装轻量监听服务（目录树仅占 1 句柄、空闲 0% CPU、关标签确定释放）；
-  - 接入文本、表格、二进制、图像与 **文件夹对比页** 的 `ExternalChangeBanner`，支持「有未保存改动时横幅提醒 / 未修改时可选自动静默重载」双模式。
-- [x] **表格比较商业级体验升级**：
-  - 改格/删行/增行全部改为**内存脏缓冲 + 标签 `•` 未保存标记 + `Ctrl+S` 批量原子写盘 + 完整 `Ctrl+Z/Y`（含行删改撤销）**，关闭/重比/切文件走统一三选一脏态守护；
-  - `TableCellDelegate` 与底部单元格详情栏复用 `compareInlineText` 实现格内字符级差异高亮；
-  - `TableGridView` 支持点击列头排序（保持 `O(visible)` 虚拟化与大表流畅度）。
-- [x] **单侧只读锁 + 文本 / 二进制 / 图像高频微操**：
-  - 文本、三方文本合并、二进制路径栏新增「单侧只读锁」（防误改基线文件，状态清晰直观）；
-  - `TextMergePage` 接入底部 `TextDetailBar`；文本新增可视化书签列表/快速跳转浮层；
-  - `HexSearchBar` 补齐 **UTF-16LE / UTF-16BE / 忽略大小写 / 双侧查找**，`HexInspectorBar` 补 `u64` / `FILETIME` / `GUID`；
-  - 图像对比新增交互式 **「仅比较选中区域 / 忽略遮罩」** 与异尺寸自适应缩放对比（注意 `imagecomparepage.cpp` 949 行、`imageviewportcontroller.cpp` 972 行，新增逻辑必须拆独立控制器文件）。
-- [x] **Batch 2 验收**：新增全套真实边界与对抗回归测试（含监听句柄释放、表格脏缓冲撤销与原子写盘、只读锁拦截、UTF-16 搜索、图像区域遮罩），通过 `dev.ps1 -Affected -Compact` + `audit_perf_hotpaths.py`。
+### Batch 2 · 清零全仓「假动作、死胡同与反直觉」
+- [ ] **三大核心页 `SessionRulesDialog` 全面事务化**：
+  - 为 `FolderComparePage`、`TableComparePage` 补齐 `setApplyHandler`，修正 `TextComparePage` 编辑期即时重比冲突，实现“编辑不中途灰窗、`确定/应用` 一次提交真生效、`取消` 静默回滚”；
+  - 清理 PE / 媒体页仅包装 1 个工具栏已有开关的空壳规则弹窗（PE 补充忽略链接时间戳/校验和等实用规则，或直接收敛入口）。
+- [ ] **打印预览 → 导出 PDF 所见即所得闭环**：
+  - `ApplePrintPreviewDialog` 导出 PDF 透传完整 `PrintJobConfig`（纸张、横纵向、页边距、色彩、页码范围）；右侧面板页边距改为宽松 2×2 布局，消除 150% DPI / 英文截断。
+- [ ] **自动保存 MRU + `Ctrl+S` + 外部转换器直达 + 首启收口**：
+  - 首页左栏「自动保存」与命令面板接通最近 15 条真实历史记录；
+  - 对齐 `Ctrl+S` 行为、提示文案与「保存会话」快捷键（如 `Ctrl+Shift+S`）；
+  - 在 `SettingsDialog` 增设「管理外部文件转换器…」直达入口，消除导入 `.bfcconfig` 后的死路提示；
+  - **按 BC5 取消首启弹窗**：移除首次启动 `OnboardingDialog` 弹窗（装完直达干净首页，右键集成由安装器与设置页统一承担，消除 PS 5.1 平行脚本坑与首次打断）。
+- [ ] **归档对比（ZIP/7z/RAR）4 处顺手断点修复**：
+  - 初始化同步显示树视图 `展开/折叠` 条；树视图右键补「打开比较 / 查看内容」并接通 `Enter` 键；
+  - `openSelectedEntry` 解压迁入 `AsyncTaskHost` 后台执行（消除 64MB 同步解压卡顿）；
+  - 同步树视图选区与 `F7/F8` 跳差异；加密归档直显解锁横幅/按钮（不再埋在「更多」里）；ZIP 写入补忙碌进度反馈并补全 `视图` 菜单。
 
-### Batch 3 · 唯一 1 次横切收口 + 独立对抗复审 + `v9.3.0` L2 清洁发版
-- [x] 双语 `.ts` 全量同步润色（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。
-- [x] **强制前置独立对抗审查（[AGENTS.md §1.6](AGENTS.md)）**：代码质量 + 双主题 × 双语 × 100%/150% DPI 实窗（含独立弹窗与打印 Inspector）双路核验全部目标真实闭环且 **0 P0 / 0 P1**。
-- [x] `bump_version.ps1 -Version v9.3.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
-- [x] `clean_workspace.ps1` → 清洁构建、安检、封包、静默安装/升级/卸载 E2E → 归档 `.pdb` → 运行时全量验证（`test_real_samples.ps1 -Full -CleanPath` & `-Large` + `test_dpi_real_samples.ps1 -Full`）→ 更新文档与基线 → `clean_workspace.ps1` → 合并 `main`、打 Tag `v9.3.0`、推送双远端。
+### Batch 3 · 顺手感打磨、双页树形视图升级、壳层收口与热点瘦身
+- [ ] **文件夹对比与同步顺手化**：
+  - `FolderSyncPanel` 移除多余「接受预览」二段门禁（保留破坏性操作二次确认），精简汇总文案并放开决策列表高度限制；
+  - 文件夹 `视图` 菜单 5 个高级过滤接入互斥勾选 `QActionGroup` 并在工具栏显示激活态；`快速预览` / `操作日志` 接入 `视图` 菜单；移除与 `重新比较` 重复的 `刷新` 按钮；`名称过滤` 精准定位规则页签 0。
+- [ ] **`FolderMergePage` & `RegistryComparePage` 升级层级树视图**：
+  - `FolderMergePage` 升级层级目录树（并默认收拢 6 列次要大小/时间列，彻底解决 `相对路径` 被压到 `64px` 问题），补全 `视图/搜索` 菜单、打印入口与冲突导航，清理不可达的 `仅已手动合并`；
+  - `RegistryComparePage` 升级可折叠注册表键树（保留可选平铺表切换），提升 `.reg` 补丁导出可见度并改用带量化摘要的确认弹窗，补全 `视图/编辑/搜索` 菜单。
+- [ ] **媒体 & PE 视图人话与顺手化**：
+  - 媒体页将 `ID3v2/TIT2`、`FLAC/Vendor` 等原始协议键映射为人话名称（原始键放 Tooltip），封面栏接入 `OptionalPanel` 尊重用户开关，封面缩略图支持点击查看大图 / 启动图像对比 / 导出封面，格式化进度字节数；
+  - PE 页默认折叠底层 `PE 头与数据目录`/`节表`（有差异自动展开）、格式化字节数、`F7/F8` 自动展开命中折叠分组、提供一键展开/折叠。
+- [ ] **壳层细节收口与工程师腔彻底清零**：
+  - 开启「经典菜单栏」时隐藏标题栏汉堡菜单（消除双菜单）；标签页运行态去掉冗余 `[比较中] ` 前缀防横跳并放宽最小 tab 宽度；标题栏主题按钮支持轮换或菜单保留「跟随系统」；
+  - `SplitSessionView` 增当前激活侧清晰高亮；单标签拖出不重复克隆窗口；
+  - `ExternalChangeBanner` 在左右同名文件变更时明确标注「左侧 / 右侧 / 左右两侧」并防窄窗裁切；
+  - `ToastWidget` 增鼠标悬停暂停计时，批量关标签合并单条撤销提示；
+  - `CmdPalette` 增 0 命中空态提示、多屏边界钳制并同步自定义快捷键；
+  - `SettingsDialog` 增侧栏搜索过滤、主题实时预览（取消回滚）、精简格式表为 4 列、Git 集成反馈改为非阻塞；
+  - 解开 `Ctrl+Shift+F` 快捷键冲突（全局「三方合并文件夹」vs 文件夹页「搜索内容」）；
+  - 文本页统一命名（`差异概览条` vs `代码缩略图`、`CRLF/LF/CR`）、去 3 重元数据重复、修复 `TextDetailBar` 22px 固定高度在字体缩放/150% DPI 下的裁切、修复 `StructuredTreePanel`/`StructuredMergePanel` 窄屏工具栏溢出；
+  - 清零残余工程师腔与错名文案（`"虚拟补丁编辑"` → `"大文件编辑"`、`"原子保存"` → `"保存"`、`"Apple 蓝"` → `"默认蓝"`、`"现代主页"` → `"主页"`、`"新建主页标签"`、`"ZIP / ZIP64 比较"`、`"比较音频媒体标签"` 等）。
+- [ ] **`TextComparePage` 热点瘦身**：将 `TextComparePage` 类聚合行数由 `2,492 / 2,500` 拆解至 `≤ 2,100` 行，为后续版本释放安全演进空间。
 
-### 顺延至 `v9.4.0+` 候选池（本版严控范围，不摊大饼）
-- 独立「文件格式与自定义语法规则」管理器（自定义正则忽略元素、按格式绑定默认编码/Tab/转换器）；
-- 文件夹可自定义显示列（CRC32 / NTFS 属性 / PE 版本 / 创建时间）、按侧时区偏移（±N 小时）与自定义同步规则矩阵；
-- `FolderMergePage` & `RegistryComparePage` 升级层级树视图；
-- `@script.txt` 支持 `load "<已保存会话>"` 与 `select/copy/delete`；
+### Batch 4 · 双语/帮助同步 + 审美对抗复检 + `v9.4.0` 清洁发版
+- [ ] 双语 `.ts` 全量同步（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。
+- [ ] **强制前置独立双路对抗审查**：代码审查 + **执行 4 条 P1 克制一票否决项的真 DPI 实窗视觉审查**（覆盖首页 + 全 11 页 + 设置/规则/打印弹窗 × 中英 × 浅深 × 100%/150% DPI），清零全部 P0 / P1 后方可进 L2。
+- [ ] `bump_version.ps1 -Version v9.4.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
+- [ ] `clean_workspace.ps1` → 清洁构建、安检、封包、静默安装/升级/卸载 E2E → 归档 `.pdb` → 运行时全量验证（`test_real_samples.ps1 -Full -CleanPath` & `-Large`，若 `D:\CompareLargeSamples` 已就绪则补跑 `-IncludeExtreme` + `test_dpi_real_samples.ps1 -Full`）→ 更新基线与发版文档 → `clean_workspace.ps1` → 合并 `main`、打 Tag `v9.4.0`、推送双远端。
+
+### 顺延至 `v9.5.0+` 候选池（待全仓体验彻底丝滑后推进）
+- 独立「文件格式与自定义语法规则」管理器（自定义正则忽略元素、按格式绑定默认编码/Tab/外部转换器）；
+- 文件夹可自定义显示列（CRC32 / NTFS 属性 / PE 版本 / 创建时间）、按侧时区偏移（`±N` 小时）与自定义同步规则矩阵；
+- 二进制可选“内容重对齐（Fast Alignment）”比较模式（解决插删字节整篇偏移爆红）；
+- `@script.txt` 支持 `load "<已保存会话>"` 与 `select / copy / delete`；
 - Authenticode 正式代码签名证书接入与纯手动零遥测“检查更新”入口。
 
 ---

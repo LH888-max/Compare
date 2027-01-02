@@ -6,12 +6,21 @@
 
 ---
 
-## 1. 设计目标与反模式
+## 1. 设计目标、BC5 减法宪法与反模式
 
 - **第一性原理**：对比软件的舞台永远是**对比框本身**，工具和装饰必须退到幕后（对应 Apple 的 Clarity / Deference / Depth）。
 - **明确区分两个区域**：
   - **Apple 风格首页（`HomePageWidget` 入口 / 最近会话）**：纯 Qt Widgets 渲染，负责第一眼精致感——适度留白、柔和明度层级、圆角分组卡片、零 QtQuick/QML 运行时开销。
   - **11 类对比工作流页（文本 / 文件夹 / 表格 / 二进制 / 图片 / 查看器等）**：负责安静高效——高信息密度、极小顶栏占比、高频按钮一行直达。
+
+### 1.1 BC5 减法与克制宪法（6 条永久铁律，全仓与跨会话生效）
+1. **数据是绝对主角（视口面积预算 `≥ 72%`）**：默认窗口（`1280×800`）打开任意对比页时，第一眼只留「单行顶栏 + 路径 + 主对比数据区 + 1 行状态栏」；其余一切检视器、侧栏、详情栏、冲突表与日志抽屉一律经由 `OptionalPanel` 协议**默认收起**，由用户按需展开。
+2. **同屏一件事只留一个入口**：标题栏已有的（主题切换、`Ctrl+K` 搜索、开启经典菜单后的主菜单），首页与子页严禁摆第二个；工具栏已有的过滤开关，规则弹窗绝不为了凑数套一层空壳重复包装。
+3. **只标真差异，绝不造红字墙**：多字段数据检视严禁横排折行拼成长串富文本；字段标签保持中性灰，无效/不适用占位值（如 `FILETIME:—`、`UTC:—`）直接淡灰弱化或隐藏，只对**有效且不同**的值做温和强调。
+4. **加法必须配收口与菜单归属**：严禁往已有单行条里硬拼接新字段或私自往主布局塞常驻面板；超过 4–5 项的扩展信息必须改为可折叠的对齐网格/表格，并自动挂入 `视图` 菜单与持久化；禁止重要交互控件在窄窗/分屏下静默消失。
+5. **空态与空闲态极简**：未加载文件或空闲时，不露空侧栏、不留无意义的灰色 `取消` 按钮（`重新比较 ↔ 取消` 共用动态槽位）、不塞长段教学提示语。
+6. **操作必闭环、少废话**：取消多余的二段中转确认（如“接受预览”）；规则弹窗严格事务化（编辑中不中途灰窗、`确定/应用` 一次提交、`取消` 静默回滚）；状态栏严格单行（禁 `wordWrap`），只报清晰结果，杜绝说教式长句与开发者黑话。
+
 - **禁止的反模式**：
   - 禁止在对比工作页使用大留白、大字号、大圆角展示卡片（挤压可阅读行数）。
   - 禁止在 Windows Qt Widgets 上强行铺大面积毛玻璃/模糊（影响性能、对比度与差异阅读）。
@@ -51,7 +60,11 @@
   2. **`SegmentedGroup`（包裹容器）**：`QFrame` 凹槽底 + 白色/深灰微投影滑块，直接包裹现有 `QPushButton`/`QToolButton` 互斥过滤组，零修改按钮 `objectName` 与自动化契约；
   3. **`EmptyStateOverlay`**：居中柔和图标圆角盒 + 主标题 + 次要提示 + 可选主操作按钮，统一取代各对比页正中的孤立裸灰字“尚未开始比较”；
   4. **`ColorSwatchWidget`、`apptheme::missingHatchBrush(bool dark)`、`apptheme::bookmarkColor(bool dark)`** 与**顶层 `QDialog` 深色原生标题栏全局自动钩子**；
-  5. **全工作流零旁路装配铁律**：所有对比工作流页必须统一通过 `CompareShell` 挂载 `CompareShellHeader`（`#sessionPathBar`）、统一右下角 `14px` `ShellStatus`（取消按钮统一置顶工具栏）、`EmptyStateOverlay`、`SegmentedGroup`、`ToastWidget` 及 `workflowux` 持久化/快捷键原语；严禁在单页手写平行路径框、覆写进度条高度/位置或跳过统一空态与分段器。
+  5. **全工作流零旁路与行为约束底座（Pit of Success）**：所有对比工作流页必须统一通过 `CompareShell` 挂载 `CompareShellHeader`（`#sessionPathBar`）、统一右下角 `14px` 单行 `ShellStatus`、`EmptyStateOverlay`、`SegmentedGroup`、`ToastWidget` 及以下 4 项硬性交互原语——严禁单页绕过底座手写平行控件：
+     - **`OptionalPanel` 可选检视面板协议**（`workflowux::registerOptionalPanel`）：所有侧栏/底栏/检视器/详情/日志/冲突表统一登记，默认 `visible = false`，自动挂入 `视图` 菜单可勾选开关、自动持久化并同步面板关闭键；
+     - **事务化 `SessionRulesDialog`**：打开拍完整快照、编辑期不中途灰窗、底部统一「`应用于：` + 范围下拉 + `应用` / `确定` / `取消`」、取消时静默回滚，凡挂载弹窗必绑有效 `applyHandler`；
+     - **`ResponsiveCommandBar` 防静默丢失 + `Reload ↔ Cancel` 动态单槽位**：`WideOnly` 仅限纯文本摘要，交互型辅助控件溢出必须进「更多」菜单或按需 `Ctrl+F` 浮条；空闲隐藏灰色 `取消`，运行超 `150ms` 自动切换为 `取消`；
+     - **全 11 页 `SessionShellCommands` 完备契约**：每页必须提供非空 `视图` 菜单且与已登记 `OptionalPanel` 一一对应。
 - **QSS `rgba`、DWM 与 Mica Alt 边界**：`apptheme_qss.cpp` 输出半透明分割线必须经 `toCssRgba()` 序列化（严禁直接对带 Alpha 的 `QColor` 调 `.name()`，否则会静默丢弃 Alpha 变成纯黑/纯白）；Win32 `DWMWA_BORDER_COLOR` 使用与窗口底色混合后的不透明等效色；Win11 Mica Alt 仅限顶栏/窗口帧，严禁渗入对比工作区。
 - **首页、自绘 `QColor` 与导出报告边界**：首页（`HomePageWidget`/`HomeSessionRail`/`HomeSessionDetailCard`/`HomeDropZone`）严禁硬编码底色、文字、边框与危险色，统一读取 `apptheme::tokens()` 与全局 QSS；首页确立**灰阶侧边栏（`bg.sidebar`）+ 纯净主内容区（`bg.surface`）**层次，禁用 12 色彩虹方框墙（4 个高频主工作流收敛为克制 Apple 蓝单色体系，8 个次要/合并工具收拢进 Unified 4×2 细分割线面板）；全 11 页左右路径 `A / B / 基准` 徽章统一为克制蓝/中性灰规范；所有 `paintEvent` / Model / Delegate 统一取 `apptheme::tokens()`、`apptheme::accentColor()`、`apptheme::diffColor()` 与 `apptheme::missingHatchBrush()`；无 UI 核心层导出报告（`htmlreport2.cpp`、`commandline.cpp`、`binaryreport.cpp`）严守 A5 隔离，独立对齐本规范色值表。
 
@@ -102,11 +115,15 @@
 
 ---
 
-## 6. 落地与验收检查清单
+## 6. 落地与验收检查清单（含 UX 契约硬守卫与实窗 P1 一票否决项）
 
 - [ ] 新配色、语义状态色与圆角均收敛在 `apptheme` / `PreferencesBus`，无页面级硬编码散落色值或旧 Tailwind/Slate `QColor`。
 - [ ] `apptheme` 样式表拆分与全部改动文件严守 `.cpp ≤ 1,050` 行（`1,200` 仅作门禁兜底）、`.h ≤ 300` 行及单类聚合 `≤ 2,500` 行门禁红线，既有控件 `objectName` 与自动化测试契约零破坏。
-- [ ] 浅色、深色双主题实窗检查：对比框屏占比高、顶栏紧凑、差异格高亮清晰、选中态不洗白。
+- [ ] **5 条自动化 UX 架构硬守卫全绿**（`test_workflow_maturity_contracts` + `audit_perf_hotpaths.py`）：① 默认 `1280×800` 下主对比区面积占比 `≥ 72%`；② 已登记 `OptionalPanel` 默认隐藏；③ 全 11 页具备非空 `视图` 菜单且覆盖全部可选面板；④ 全部 `SessionRulesDialog` 绑定有效 `applyHandler` 且状态栏禁 `wordWrap`；⑤ `1280×800` 与分屏 `640×800` 下无静默消失的交互控件、无 `Ctrl+F` 指向隐藏控件、无跨层快捷键冲突。
 - [ ] 每次实窗截屏与 `100%` / `150%` DPI 检查前均动态读取当前电脑真实物理屏幕与工作区尺寸，测试窗口最大物理尺寸绝不超过实测物理屏，核查表头、路径、Tab、状态栏、设置页无截断。
-- [ ] 新建或改造工作流页均优先复用 `bfc_ui_kit` 标准原语（`CompareShellHeader`、`ShellStatus`、`EmptyStateOverlay`、`SegmentedGroup`、`ToastWidget`、`workflowux`），无平行手写控件、无零调用死工具，且通过全工作流运行时契约矩阵。
-- [ ] 若改动核心对比页布局，按 `AGENTS.md` 与本机 Beyond Compare 5 同样本双边实窗对照。
+- [ ] **独立实窗视觉 QA 4 条 P1 一票否决项全清零**（命中任一条打回不准发版）：
+  1. 任意页面第一眼出现文字墙、整段高饱和红字墙或拥挤双侧栏；
+  2. 同屏出现 2 个做同一件事的重复入口/控件；
+  3. 空态或默认态存在无意义的常驻侧栏/底栏或灰色死按钮；
+  4. 对比 BC5 同类视图的默认行为，信息层级明显更噪或默认露出过多。
+- [ ] 新建或改造工作流页均优先复用 `bfc_ui_kit` 标准原语，无平行手写控件、无零调用死工具，严守 Clean-Room 原则仅对标公开文档与体验心智。
