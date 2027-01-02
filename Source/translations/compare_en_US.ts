@@ -2352,7 +2352,7 @@ Expected vs. actual result:
         <translation>One-Click Git Integration (Diff / Merge)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="296"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="299"/>
         <source>Git 工具配置失败：%1</source>
         <translation>Git tool configuration failed: %1</translation>
     </message>
@@ -4096,12 +4096,12 @@ Expected vs. actual result:
         <translation>workbenchAction</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="490"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="493"/>
         <source>workbenchPage</source>
         <translation>workbenchPage</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="478"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="481"/>
         <source>workflowStack</source>
         <translation>workflowStack</translation>
     </message>
@@ -4701,7 +4701,7 @@ Expected vs. actual result:
         <translation>Bottom margin (mm)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="174"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="177"/>
         <source>不勾选不会修改任何系统注册表或 Git 配置；全程纯本地离线运行。</source>
         <translation>Leaving these unchecked makes no changes to the Windows registry or Git config; Compare runs 100% locally offline.</translation>
     </message>
@@ -5934,7 +5934,7 @@ Expected vs. actual result:
         <translation>Session file unavailable or unsupported format</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="456"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="459"/>
         <source>会话标签</source>
         <translation>Session Tab</translation>
     </message>
@@ -8991,7 +8991,7 @@ Expected vs. actual result:
         <translation>Readable</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="148"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="151"/>
         <source>可选系统快捷入口（随时可在「设置 → 工具集成与配置」调整）</source>
         <translation>Optional System Integrations (changeable anytime in Settings → Integrations &amp; Config)</translation>
     </message>
@@ -9551,7 +9551,7 @@ Total Size: %3</translation>
         <translation>Failed to configure context menu.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="284"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="287"/>
         <source>右键菜单配置未完全完成，稍后可在「设置 → 工具集成与配置」重试。</source>
         <translation>Explorer context menu setup did not complete. You can retry later in Settings → Integrations &amp; Config.</translation>
     </message>
@@ -11003,7 +11003,7 @@ High-speed Batch Pipeline (--cli-batch-stdin):
         <translation>Appearance / Theme</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="98"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="101"/>
         <source>外观与语言</source>
         <translation>Appearance &amp; Language</translation>
     </message>
@@ -13834,7 +13834,7 @@ Right: %5 (%6)</translation>
         <translation>Both Changed (Conflict)</translation>
     </message>
     <message>
-        <location filename="../ui/binary/binarycomparepage.cpp" line="577"/>
+        <location filename="../ui/binary/binarycomparepage.cpp" line="584"/>
         <source>左右文件及起始位置已互换。</source>
         <translation>Swapped Left/Right files and start offsets.</translation>
     </message>
@@ -14415,7 +14415,7 @@ Right: %5 (%6)</translation>
         <translation>Canceled saving %1 byte change(s) (original file unchanged).</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="525"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="528"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="449"/>
         <location filename="../ui/shell/windowsessioncontroller.cpp" line="469"/>
         <source>已取消分屏视图。</source>
@@ -14820,7 +14820,7 @@ Right: %5 (%6)</translation>
         <translation>Copied Right %1 to Left (Ctrl+Z to undo, Ctrl+S to save)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="696"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="699"/>
         <source>已将合并结果回传到文件夹合并：%1</source>
         <translation>Sent merge result back to Folder Merge: %1</translation>
     </message>
@@ -15774,7 +15774,7 @@ Right: %5 (%6)</translation>
         <translation>Start Binary Compare</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="203"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="206"/>
         <source>开始使用</source>
         <translation>Get Started</translation>
     </message>
@@ -16211,7 +16211,7 @@ Right: %5 (%6)</translation>
         <translation>Comparison is not complete yet; cannot isolate selected lines.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="710"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="713"/>
         <location filename="../ui/shell/tabsessionstore.cpp" line="860"/>
         <source>当前工作区最多只能打开 64 个会话。</source>
         <translation>Workspace supports at most 64 open sessions.</translation>
@@ -16413,7 +16413,7 @@ Right: %5 (%6)</translation>
         <translation>Comparison is still in progress; closing the window will stop it. Continue comparing?</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="314"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="317"/>
         <source>当前比较页暂不支持从公共菜单重新比较。</source>
         <translation>Current compare page does not support re-comparing from the shared menu.</translation>
     </message>
@@ -21003,7 +21003,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot Discard Recovery</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="710"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="713"/>
         <source>无法新建会话</source>
         <translation>Cannot create new session</translation>
     </message>
@@ -21422,7 +21422,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>Cannot read local file to add: </translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergepage_conflicts.cpp" line="743"/>
+        <location filename="../ui/text/textmergepage_conflicts.cpp" line="745"/>
         <location filename="../ui/text/textmergestatecontroller_resolve.cpp" line="370"/>
         <source>无法读取预览</source>
         <translation>Failed to read preview</translation>
@@ -22067,7 +22067,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>No matches found</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="266"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="269"/>
         <source>未找到右键菜单配置脚本，稍后可在设置中重试。</source>
         <translation>Explorer integration script not found. You can retry later in Settings.</translation>
     </message>
@@ -22113,7 +22113,7 @@ Use %s (source file) and optional %t (temp output file) when calling executables
         <translation>PowerShell runtime not detected; please enable the context menu via the installer.</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="287"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="290"/>
         <source>未检测到 PowerShell，稍后可在「设置 → 工具集成与配置」中启用右键菜单。</source>
         <translation>PowerShell was not found. You can enable the context menu later in Settings → Tool Integration &amp; Config.</translation>
     </message>
@@ -22662,8 +22662,7 @@ Continue?</translation>
         <translation>Minor Differences</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="58"/>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="82"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="85"/>
         <source>欢迎使用 Compare 对比大师</source>
         <translation>Welcome to Compare</translation>
     </message>
@@ -22854,7 +22853,7 @@ Continue?</translation>
         <translation>Deleting archive items in background...</translation>
     </message>
     <message>
-        <location filename="../ui/text/textmergepage_conflicts.cpp" line="756"/>
+        <location filename="../ui/text/textmergepage_conflicts.cpp" line="758"/>
         <source>正在后台加载预览…</source>
         <translation>Loading preview in background...</translation>
     </message>
@@ -22939,7 +22938,7 @@ Continue?</translation>
         <translation>Refreshing selected items...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="250"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="253"/>
         <source>正在应用所选系统集成，请稍候...</source>
         <translation>Applying selected system integrations, please wait...</translation>
     </message>
@@ -24027,7 +24026,7 @@ Go to Settings → Integrations &amp; Config → External File Converters to rev
     </message>
     <message>
         <location filename="../ui/shell/homepagewidget.cpp" line="412"/>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="121"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="124"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="183"/>
         <source>浅色</source>
         <translation>Light</translation>
@@ -24068,7 +24067,7 @@ Go to Settings → Integrations &amp; Config → External File Converters to rev
     </message>
     <message>
         <location filename="../ui/shell/homepagewidget.cpp" line="414"/>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="122"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="125"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="184"/>
         <source>深色</source>
         <translation>Dark</translation>
@@ -24084,7 +24083,7 @@ Go to Settings → Integrations &amp; Config → External File Converters to rev
         <translation>Add Column</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="159"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="162"/>
         <source>添加到资源管理器右键菜单（快速选择左侧并对比）</source>
         <translation>Add to Windows Explorer context menu (quick Select Left &amp; Compare)</translation>
     </message>
@@ -24598,12 +24597,12 @@ Go to Settings → Integrations &amp; Config → External File Converters to rev
         <translation>UI Theme Mode</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="135"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="138"/>
         <source>界面外观</source>
         <translation>Appearance</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="144"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="147"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="262"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="265"/>
         <source>界面语言</source>
@@ -25599,7 +25598,7 @@ Select folder structure for export:</translation>
         <translation>Plain Text</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="88"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="91"/>
         <source>纯本地文件、文件夹、表格、图像与二进制比较工具。花几秒按习惯选好外观与快捷入口即可开始：</source>
         <translation>Pure local file, folder, table, image, and binary comparison. Pick your preferred look and optional shortcuts to get started:</translation>
     </message>
@@ -25835,7 +25834,7 @@ Select folder structure for export:</translation>
         <translation>Continue</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="312"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="315"/>
         <source>继续进入</source>
         <translation>Continue</translation>
     </message>
@@ -27008,7 +27007,7 @@ Select folder structure for export:</translation>
         <translation>Set as Git Diff Tool</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="168"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="171"/>
         <source>设为 Git 默认差异与合并工具（git difftool / mergetool）</source>
         <translation>Set as default Git diff &amp; merge tool (git difftool / mergetool)</translation>
     </message>
@@ -28121,14 +28120,14 @@ Regex: %2</translation>
         <translation>Follow Windows System (Auto)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="120"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="123"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="182"/>
         <location filename="../ui/shell/settingsdialog.cpp" line="231"/>
         <source>跟随系统</source>
         <translation>System Default</translation>
     </message>
     <message>
-        <location filename="../ui/shell/onboardingdialog.cpp" line="139"/>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="142"/>
         <source>跟随系统语言（推荐）</source>
         <translation>Follow System Language (Recommended)</translation>
     </message>
@@ -28866,7 +28865,7 @@ Note: Captures a strictly read-only snapshot for diffing and .reg patch export; 
         <translation>Browse...</translation>
     </message>
     <message>
-        <location filename="../ui/shell/comparewindow.cpp" line="457"/>
+        <location filename="../ui/shell/comparewindow.cpp" line="460"/>
         <source>选择、关闭、拖动重排或向下拖出到独立新窗口</source>
         <translation>Select, close, drag to reorder, or drag down to detach into a new window</translation>
     </message>
@@ -30142,6 +30141,11 @@ Local Data Folder: %2</translation>
         <location filename="../ui/binary/binarywidgets.cpp" line="555"/>
         <source>颜色图例</source>
         <translation>Color Legend</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/onboardingdialog.cpp" line="58"/>
+        <source>首次上手向导</source>
+        <translation>Quick Start</translation>
     </message>
     <message>
         <location filename="../src/table/tablereport.cpp" line="99"/>

@@ -396,118 +396,6 @@ def cmd_extract_tar(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_build_sqlite_tsv(args: argparse.Namespace) -> int:
-    import sqlite3
-
-    src = Path(args.src)
-    dest = Path(args.dest)
-    if dest.exists() and not args.force and dest.stat().st_size > 0:
-        print(f"SKIP build-sqlite-tsv {dest.name} ({dest.stat().st_size / 1048576:.2f} MiB)")
-        return 0
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-    if tmp.exists():
-        tmp.unlink()
-    t0 = time.time()
-    max_rows = int(args.max_rows) if args.max_rows and args.max_rows > 0 else 0
-    con = sqlite3.connect(str(tmp))
-    try:
-        con.execute("PRAGMA journal_mode=OFF")
-        con.execute("PRAGMA synchronous=OFF")
-        con.execute("PRAGMA temp_store=MEMORY")
-        con.execute(
-            """CREATE TABLE geonames (
-                geonameid INTEGER PRIMARY KEY,
-                name TEXT,
-                asciiname TEXT,
-                latitude REAL,
-                longitude REAL,
-                feature_class TEXT,
-                feature_code TEXT,
-                country_code TEXT,
-                population INTEGER,
-                timezone TEXT,
-                modification_date TEXT
-            )"""
-        )
-        con.execute(
-            """CREATE TABLE country_summary (
-                country_code TEXT PRIMARY KEY,
-                place_count INTEGER,
-                total_population INTEGER
-            )"""
-        )
-        batch: list[tuple] = []
-        rows = 0
-        with src.open("r", encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                parts = line.rstrip("\r\n").split("\t")
-                if len(parts) < 19:
-                    continue
-                try:
-                    gid = int(parts[0])
-                    lat = float(parts[4]) if parts[4] else 0.0
-                    lon = float(parts[5]) if parts[5] else 0.0
-                    pop = int(parts[14]) if parts[14] else 0
-                except ValueError:
-                    continue
-                batch.append((gid, parts[1], parts[2], lat, lon, parts[6], parts[7], parts[8], pop, parts[17], parts[18]))
-                rows += 1
-                if len(batch) >= 50000:
-                    con.executemany("INSERT OR IGNORE INTO geonames VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
-                    batch.clear()
-                if max_rows > 0 and rows >= max_rows:
-                    break
-        if batch:
-            con.executemany("INSERT OR IGNORE INTO geonames VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
-        con.execute(
-            "INSERT INTO country_summary SELECT country_code, COUNT(*), SUM(population) FROM geonames GROUP BY country_code"
-        )
-        con.execute("CREATE INDEX idx_geonames_country ON geonames(country_code)")
-        con.commit()
-    finally:
-        con.close()
-    tmp.replace(dest)
-    dt = max(0.001, time.time() - t0)
-    print(f"OK   built real SQLite {dest.name} ({rows} rows, {dest.stat().st_size / 1048576:.2f} MiB in {dt:.1f}s)")
-    return 0
-
-
-def cmd_pack_zip64(args: argparse.Namespace) -> int:
-    dest = Path(args.dest)
-    if dest.exists() and not args.force and dest.stat().st_size > 0:
-        print(f"SKIP pack-zip64 {dest.name} ({dest.stat().st_size / 1048576:.2f} MiB)")
-        return 0
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-    t0 = time.time()
-    comp = zipfile.ZIP_DEFLATED if args.compress else zipfile.ZIP_STORED
-    count = 0
-    with zipfile.ZipFile(tmp, "w", compression=comp, allowZip64=True) as zf:
-        for raw_src in args.inputs:
-            src = Path(raw_src)
-            if src.is_file():
-                zf.write(src, arcname=src.name)
-                count += 1
-            elif src.is_dir():
-                for root, _, files in os.walk(src):
-                    root_p = Path(root)
-                    for fn in files:
-                        fp = root_p / fn
-                        rel = fp.relative_to(src).as_posix()
-                        try:
-                            zf.write(fp, arcname=rel)
-                            count += 1
-                        except OSError:
-                            continue
-            else:
-                raise FileNotFoundError(f"pack-zip64 input not found: {src}")
-    tmp.replace(dest)
-    dt = max(0.001, time.time() - t0)
-    print(f"OK   packed ZIP64 {dest.name} ({count} entries, {dest.stat().st_size / 1048576:.2f} MiB in {dt:.1f}s)")
-    return 0
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -533,20 +421,6 @@ def main() -> int:
     p_tar.add_argument("--dest", required=True)
     p_tar.add_argument("--force", action="store_true")
     p_tar.set_defaults(func=cmd_extract_tar)
-
-    p_z64 = sub.add_parser("pack-zip64")
-    p_z64.add_argument("--dest", required=True)
-    p_z64.add_argument("--compress", action="store_true")
-    p_z64.add_argument("--force", action="store_true")
-    p_z64.add_argument("inputs", nargs="+")
-    p_z64.set_defaults(func=cmd_pack_zip64)
-
-    p_sq = sub.add_parser("build-sqlite-tsv")
-    p_sq.add_argument("--src", required=True)
-    p_sq.add_argument("--dest", required=True)
-    p_sq.add_argument("--max-rows", type=int, default=3000000)
-    p_sq.add_argument("--force", action="store_true")
-    p_sq.set_defaults(func=cmd_build_sqlite_tsv)
 
     args = ap.parse_args()
     return args.func(args)

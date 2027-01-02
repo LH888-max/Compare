@@ -561,6 +561,13 @@ void BinaryComparePage::swapSides()
     const QString path = ui_.leftFileEdit->text();
     ui_.leftFileEdit->setText(ui_.rightFileEdit->text());
     ui_.rightFileEdit->setText(path);
+    if (ui_.leftReadOnlyButton && ui_.rightReadOnlyButton) {
+        const bool lro = ui_.leftReadOnlyButton->isChecked();
+        const bool rro = ui_.rightReadOnlyButton->isChecked();
+        QSignalBlocker bl(ui_.leftReadOnlyButton), br(ui_.rightReadOnlyButton);
+        ui_.leftReadOnlyButton->setChecked(rro);
+        ui_.rightReadOnlyButton->setChecked(lro);
+    }
     const QString start = ui_.leftStartEdit->text();
     ui_.leftStartEdit->setText(ui_.rightStartEdit->text());
     ui_.rightStartEdit->setText(start);

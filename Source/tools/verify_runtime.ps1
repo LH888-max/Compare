@@ -310,15 +310,17 @@ public static class CompareRuntimeWindowHelper {
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     public static IntPtr FindTitledWindow(uint pid, out string title) {
+        const uint GW_OWNER = 4;
         IntPtr found = IntPtr.Zero;
         string foundTitle = string.Empty;
         EnumWindows((h, l) => {
             uint wp;
             GetWindowThreadProcessId(h, out wp);
-            if (wp == pid && IsWindowVisible(h)) {
+            if (wp == pid && IsWindowVisible(h) && GetWindow(h, GW_OWNER) == IntPtr.Zero) {
                 var sb = new StringBuilder(256);
                 if (GetWindowText(h, sb, sb.Capacity) > 0) {
                     string text = sb.ToString();

@@ -296,6 +296,11 @@ void CompareWindow::closeEvent(QCloseEvent* event)
         recovery_->markCleanExit();
     }
     store_->saveAutoSession(workflowStack_);
+    for (QDialog* childDlg : findChildren<QDialog*>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (childDlg && childDlg->isVisible()) {
+            childDlg->close();
+        }
+    }
     QMainWindow::closeEvent(event);
 }
 

@@ -200,12 +200,15 @@ void CompareWindow::runPostFirstFrameInit()
         if (hasExistingSessions) {
             settingsstore::writeOnboardingCompleted(true);
         } else if (!isOnWorkflowPage()) {
-            OnboardingDialog dlg(this);
-            apptheme::applyWindowFrame(&dlg, apptheme::isDark());
-            dlg.exec();
-            if (dlg.languageChanged()) {
-                QTimer::singleShot(0, this, &CompareWindow::promptLosslessLanguageRestart);
-            }
+            auto* dlg = new OnboardingDialog(this);
+            dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+            apptheme::applyWindowFrame(dlg, apptheme::isDark());
+            connect(dlg, &QDialog::accepted, this, [this, dlgPtr = QPointer<OnboardingDialog>(dlg)]() {
+                if (dlgPtr && dlgPtr->languageChanged()) {
+                    QTimer::singleShot(0, this, &CompareWindow::promptLosslessLanguageRestart);
+                }
+            });
+            dlg->show();
         }
     }
 }

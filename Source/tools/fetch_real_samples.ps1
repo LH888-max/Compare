@@ -250,7 +250,7 @@ $workflowLargeArtifacts = @(
         approxMB    = 4300
         category    = 'large_media_4k_mkv'
     },
-    # 01_table: NOAA GHCND fixed-width tables (GB-scale CSV diff + large multi-table SQLite built locally from real datasets)
+    # 01_table: NOAA GHCND fixed-width tables + adjacent-year GB-scale CSV diff pair + native MTGJSON ~500 MB multi-table SQLite
     [ordered]@{
         name        = 'noaa_ghcnd_stations_fixed.txt'
         url         = 'https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt'
@@ -282,6 +282,14 @@ $workflowLargeArtifacts = @(
         connections = 6
         approxMB    = 158
         category    = 'large_csv_adjacent_pair'
+    },
+    [ordered]@{
+        name        = 'mtgjson_all_printings.sqlite.bz2'
+        url         = 'https://mtgjson.com/api/v5/AllPrintings.sqlite.bz2'
+        destDir     = '01_table\_downloads'
+        connections = 6
+        approxMB    = 158
+        category    = 'large_sqlite_native'
     },
     # 02_text: real PPTX / ODT documents + 181 MiB GeoJSON
     [ordered]@{
@@ -461,7 +469,7 @@ $workflowLargeArtifacts = @(
         approxMB    = 1
         category    = 'structured_merge_xml'
     },
-    # 07_image: animated WebP & ICO real pairs
+    # 07_image: native animated WebP, ICO & Pillow official BMP real pairs
     [ordered]@{
         name        = 'animated_webp_v1.webp'
         url         = 'https://www.gstatic.com/webp/animated/1.webp'
@@ -494,14 +502,127 @@ $workflowLargeArtifacts = @(
         approxMB    = 1
         category    = 'ico_pair'
     },
-    # 08_archive: official LZ4 tool to build genuine .tar.lz4 archives from real source trees
     [ordered]@{
-        name        = 'lz4_win64_v1_10_0.zip'
-        url         = 'https://github.com/lz4/lz4/releases/download/v1.10.0/lz4_win64_v1_10_0.zip'
-        destDir     = '08_archive\_downloads'
+        name        = 'pillow_native_rgb24.bmp'
+        url         = 'https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/images/bmp/g/rgb24.bmp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'bmp_native_pair'
+    },
+    [ordered]@{
+        name        = 'pillow_native_rgb32.bmp'
+        url         = 'https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/images/bmp/g/rgb32.bmp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'bmp_native_pair'
+    },
+    [ordered]@{
+        name        = 'pillow_native_hopper.bmp'
+        url         = 'https://raw.githubusercontent.com/python-pillow/Pillow/main/Tests/images/hopper.bmp'
+        destDir     = '07_image'
+        connections = 1
+        approxMB    = 1
+        category    = 'bmp_native_pair'
+    },
+    # 08_archive & 12_large_stress: native Arch Linux SAME-PROJECT adjacent-version .pkg.tar.zst pairs
+    [ordered]@{
+        name        = 'arch_zlib_ng_2.3.3.pkg.tar.zst'
+        url         = 'https://mirrors.tuna.tsinghua.edu.cn/archlinux/extra/os/x86_64/zlib-ng-2.3.3-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
         connections = 2
         approxMB    = 1
-        category    = 'lz4_archiver_tool'
+        category    = 'native_tar_zst_pair'
+    },
+    [ordered]@{
+        name        = 'arch_zlib_ng_compat_2.3.3.pkg.tar.zst'
+        url         = 'https://mirrors.tuna.tsinghua.edu.cn/archlinux/extra/os/x86_64/zlib-ng-compat-2.3.3-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 1
+        category    = 'native_tar_zst_pair'
+    },
+    [ordered]@{
+        name        = 'arch_ripgrep_14.1.0.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/r/ripgrep/ripgrep-14.1.0-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 2
+        category    = 'native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_ripgrep_14.1.1.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/r/ripgrep/ripgrep-14.1.1-1-x86_64.pkg.tar.zst'
+        destDir     = '08_archive'
+        connections = 2
+        approxMB    = 2
+        category    = 'native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_llvm_libs_19.1.6.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/l/llvm-libs/llvm-libs-19.1.6-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 36
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_llvm_libs_19.1.7.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/l/llvm-libs/llvm-libs-19.1.7-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 36
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_qt6_base_6.8.1.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/q/qt6-base/qt6-base-6.8.1-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 15
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    [ordered]@{
+        name        = 'arch_qt6_base_6.8.2.pkg.tar.zst'
+        url         = 'https://archive.archlinux.org/packages/q/qt6-base/qt6-base-6.8.2-1-x86_64.pkg.tar.zst'
+        destDir     = '12_large_stress'
+        connections = 4
+        approxMB    = 15
+        category    = 'large_native_tar_zst_adjacent'
+    },
+    # 10_media: native official Opus & AIFF test streams (Mozilla Gecko & TagLib upstream)
+    [ordered]@{
+        name        = 'mozilla_native_detodos.opus'
+        url         = 'https://raw.githubusercontent.com/mozilla/gecko-dev/master/dom/media/test/detodos.opus'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_opus'
+    },
+    [ordered]@{
+        name        = 'taglib_native_gain_opus.opus'
+        url         = 'https://raw.githubusercontent.com/taglib/taglib/master/tests/data/correctness_gain_silent_output.opus'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_opus'
+    },
+    [ordered]@{
+        name        = 'taglib_native_id3v2.aiff'
+        url         = 'https://raw.githubusercontent.com/taglib/taglib/master/tests/data/duplicate_id3v2.aiff'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_aiff'
+    },
+    [ordered]@{
+        name        = 'taglib_native_empty.aiff'
+        url         = 'https://raw.githubusercontent.com/taglib/taglib/master/tests/data/empty.aiff'
+        destDir     = '10_media'
+        connections = 1
+        approxMB    = 1
+        category    = 'native_aiff'
     },
     # 09_pe_executable: adjacent 180 MB ARM64 Windows PE pair
     [ordered]@{
@@ -582,7 +703,7 @@ $largeArtifacts = @(
     }
 )
 
-# 44-103+ GiB real non-sparse extreme binary stress pool (ModelScope high-speed CDN + local real 100+ GiB bundle)
+# 44-102+ GiB pure native upstream extreme stress pool (ModelScope 44/46 GiB GGUF weights + Wikimedia 24.2 GiB bz2 -> ~102 GiB native XML)
 $extremeArtifacts = @(
     [ordered]@{
         name        = 'Qwen2.5-72B-Instruct-Q4_K_M.gguf'
@@ -590,7 +711,7 @@ $extremeArtifacts = @(
         approxMB    = 45220
         connections = 8
         targetPool  = 'extreme'
-        category    = 'extreme_44gib_binary_gguf'
+        category    = 'extreme_44gib_native_gguf'
     },
     [ordered]@{
         name        = 'DeepSeek-R1-Distill-Llama-70B-Q5_K_M.gguf'
@@ -598,7 +719,15 @@ $extremeArtifacts = @(
         approxMB    = 47640
         connections = 8
         targetPool  = 'extreme'
-        category    = 'extreme_46gib_binary_gguf'
+        category    = 'extreme_46gib_native_gguf'
+    },
+    [ordered]@{
+        name        = 'enwiki-latest-pages-articles.xml.bz2'
+        url         = 'https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2'
+        approxMB    = 24805
+        connections = 1
+        targetPool  = 'large'
+        category    = 'extreme_24gib_bz2_native_102gib_xml'
     }
 )
 
@@ -782,9 +911,9 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
             & $pythonExe $helperPy decompress --src $noaaGz --dest (Join-Path $largeTableDir "noaa_ghcnd_${yr}.csv") --kind gz
         }
     }
-    $geoTsv = Join-Path $largeTableDir 'geonames_allCountries_12m.tsv'
-    if (Test-Path -LiteralPath $geoTsv -PathType Leaf) {
-        & $pythonExe $helperPy build-sqlite-tsv --src $geoTsv --dest (Join-Path $largeTableDir 'geonames_3m_real.sqlite') --max-rows 3000000
+    $mtgBz2 = Join-Path $samplesRoot '01_table\_downloads\mtgjson_all_printings.sqlite.bz2'
+    if (Test-Path -LiteralPath $mtgBz2 -PathType Leaf) {
+        & $pythonExe $helperPy decompress --src $mtgBz2 --dest (Join-Path $largeTableDir 'mtgjson_all_printings.sqlite') --kind bz2
     }
 
     # Copy MB-scale Kubernetes OpenAPI JSON pair into 02_text/ & extract 9 MB SQLite 3-way C merge into 03_text_merge/
@@ -818,76 +947,7 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         & $pythonExe $helperPy extract-tar --src $k7Tar --dest (Join-Path $linuxPairRoot 'right')
     }
 
-    # Build genuine .tar.zst, .tar.lz4, >65535-entry ZIP64 and >4.5 GiB ZIP64 real archive pairs
-    $tarExe = (Get-Command 'tar.exe' -ErrorAction SilentlyContinue)?.Source
-    $archiveDir = Join-Path $samplesRoot '08_archive'
-    $lz4Zip = Join-Path $samplesRoot '08_archive\_downloads\lz4_win64_v1_10_0.zip'
-    $lz4Exe = Join-Path $samplesRoot '08_archive\_downloads\lz4.exe'
-    if ((Test-Path -LiteralPath $lz4Zip -PathType Leaf) -and -not (Test-Path -LiteralPath $lz4Exe -PathType Leaf)) {
-        & $pythonExe $helperPy decompress --src $lz4Zip --dest $lz4Exe --kind zip-member --member 'lz4.exe'
-    }
-    if ($tarExe) {
-        foreach ($verTag in @('v640', 'v650')) {
-            $srcTgz = Join-Path $archiveDir "compare_source_${verTag}.tar.gz"
-            $dstZst = Join-Path $archiveDir "compare_source_${verTag}.tar.zst"
-            $dstLz4 = Join-Path $archiveDir "compare_source_${verTag}.tar.lz4"
-            if (Test-Path -LiteralPath $srcTgz -PathType Leaf) {
-                $needZst = $Force -or -not (Test-Path -LiteralPath $dstZst -PathType Leaf)
-                $needLz4 = (Test-Path -LiteralPath $lz4Exe -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath $dstLz4 -PathType Leaf))
-                if ($needZst -or $needLz4) {
-                    $tmpRepack = Join-Path ([System.IO.Path]::GetTempPath()) ("bfc_repack_${verTag}_" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-                    New-Item -ItemType Directory -Path $tmpRepack -Force | Out-Null
-                    try {
-                        & $tarExe -xf $srcTgz -C $tmpRepack
-                        if ($needZst) {
-                            & $tarExe --zstd -cf $dstZst -C $tmpRepack .
-                            Write-Output "[OK] Built real ZSTD archive -> $dstZst"
-                        }
-                        if ($needLz4) {
-                            $tmpTar = Join-Path $tmpRepack "src_${verTag}.tar"
-                            & $tarExe -cf $tmpTar -C $tmpRepack .
-                            & $lz4Exe -f -q $tmpTar $dstLz4
-                            Write-Output "[OK] Built real LZ4 archive -> $dstLz4"
-                        }
-                    } finally {
-                        Remove-Item -LiteralPath $tmpRepack -Recurse -Force -ErrorAction SilentlyContinue
-                    }
-                }
-            }
-        }
-        $linuxL = Join-Path $linuxPairRoot 'left'
-        $linuxR = Join-Path $linuxPairRoot 'right'
-        $k6Zst = Join-Path $largeDir 'linux-6.12.6.tar.zst'
-        $k7Zst = Join-Path $largeDir 'linux-6.12.7.tar.zst'
-        if ((Test-Path -LiteralPath $linuxL -PathType Container) -and ($Force -or -not (Test-Path -LiteralPath $k6Zst))) {
-            & $tarExe --zstd -cf $k6Zst -C $linuxL .
-            Write-Output "[OK] Built 86k-file ZSTD archive -> $k6Zst"
-        }
-        if ((Test-Path -LiteralPath $linuxR -PathType Container) -and ($Force -or -not (Test-Path -LiteralPath $k7Zst))) {
-            & $tarExe --zstd -cf $k7Zst -C $linuxR .
-            Write-Output "[OK] Built 86k-file ZSTD archive -> $k7Zst"
-        }
-    }
-    $linuxZip1 = Join-Path $largeDir 'linux_86k_entries_v1.zip'
-    $linuxZip2 = Join-Path $largeDir 'linux_86k_entries_v2.zip'
-    if (Test-Path -LiteralPath (Join-Path $linuxPairRoot 'left') -PathType Container) {
-        & $pythonExe $helperPy pack-zip64 --dest $linuxZip1 --compress (Join-Path $linuxPairRoot 'left')
-    }
-    if (Test-Path -LiteralPath (Join-Path $linuxPairRoot 'right') -PathType Container) {
-        & $pythonExe $helperPy pack-zip64 --dest $linuxZip2 --compress (Join-Path $linuxPairRoot 'right')
-    }
-    $deb12 = Join-Path $largeDir 'debian-12.9.0-amd64-DVD-1.iso'
-    $deb13 = Join-Path $largeDir 'debian-13.8.0-amd64-DVD-1.iso'
-    $tosMov = Join-Path $samplesRoot '10_media\large_media\tears_of_steel_4k.mov'
-    $sinMkv = Join-Path $samplesRoot '10_media\large_media\sintel_1080p.mkv'
-    if ((Test-Path -LiteralPath $deb12 -PathType Leaf) -and (Test-Path -LiteralPath $tosMov -PathType Leaf)) {
-        & $pythonExe $helperPy pack-zip64 --dest (Join-Path $largeDir 'real_zip64_4.5gb_v1.zip') $deb12 $tosMov
-    }
-    if ((Test-Path -LiteralPath $deb13 -PathType Leaf) -and (Test-Path -LiteralPath $sinMkv -PathType Leaf)) {
-        & $pythonExe $helperPy pack-zip64 --dest (Join-Path $largeDir 'real_zip64_4.5gb_v2.zip') $deb13 $sinMkv
-    }
-
-    # Copy official 16-bit/ch PNG pair from PngSuite & build lossless real-photo BMP pair into 07_image/
+    # Copy official 16-bit/ch PNG pair from PngSuite into 07_image/ (pure native upstream files)
     $imgDir = Join-Path $samplesRoot '07_image'
     $png16A = Join-Path $officialDir 'pngsuite\basi6a16.png'
     $png16B = Join-Path $officialDir 'pngsuite\basn6a16.png'
@@ -896,18 +956,6 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
     }
     if ((Test-Path -LiteralPath $png16B -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath (Join-Path $imgDir 'pngsuite_16bit_rgba_v2.png')))) {
         Copy-Item -LiteralPath $png16B -Destination (Join-Path $imgDir 'pngsuite_16bit_rgba_v2.png') -Force
-    }
-    $ffmpegExe = (Get-Command 'ffmpeg' -ErrorAction SilentlyContinue)?.Source
-    if ($ffmpegExe) {
-        foreach ($bp in @(
-            @{ src = (Join-Path $imgDir 'win11_wallpaper_4k_v1.jpg'); dst = (Join-Path $imgDir 'real_photo_v1.bmp') },
-            @{ src = (Join-Path $imgDir 'win11_wallpaper_4k_v2.jpg'); dst = (Join-Path $imgDir 'real_photo_v2.bmp') }
-        )) {
-            if ((Test-Path -LiteralPath $bp.src -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath $bp.dst))) {
-                & $ffmpegExe -y -loglevel error -i $bp.src -vf 'scale=1920:-1' $bp.dst
-                Write-Output "[OK] Converted real photo BMP -> $($bp.dst)"
-            }
-        }
     }
 
     # Extract adjacent 160+ MB Electron x64 & ARM64 PE binaries into 09_pe_executable/large_pe/
@@ -925,7 +973,7 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         }
     }
 
-    # Extract Blender 4K/1080p media into 10_media/large_media/ + real Opus/AIFF pairs & >4 GiB RF64 WAV
+    # Extract Blender 4K/1080p native open movies into 10_media/large_media/
     $largeMediaDir = Join-Path $samplesRoot '10_media\large_media'
     foreach ($pair in @(
         @{ zip = 'ToS-4k-1920.mov.zip'; out = 'tears_of_steel_4k.mov'; ext = '.mov' },
@@ -935,42 +983,6 @@ if ($Profile -in @('WorkflowLarge', 'All')) {
         $mzip = Join-Path $samplesRoot "10_media\_downloads\$($pair.zip)"
         if (Test-Path -LiteralPath $mzip -PathType Leaf) {
             & $pythonExe $helperPy decompress --src $mzip --dest (Join-Path $largeMediaDir $pair.out) --kind zip-member --member $pair.ext
-        }
-    }
-    if ($ffmpegExe) {
-        $mediaDir = Join-Path $samplesRoot '10_media'
-        $sintel1080 = Join-Path $largeMediaDir 'sintel_1080p.mkv'
-        $tos4k = Join-Path $largeMediaDir 'tears_of_steel_4k.mov'
-        $sintel4k = Join-Path $largeMediaDir 'sintel_4k.mkv'
-        if (Test-Path -LiteralPath $sintel1080 -PathType Leaf) {
-            $opus1 = Join-Path $mediaDir 'real_movie_audio_v1.opus'
-            $aiff1 = Join-Path $mediaDir 'real_movie_audio_v1.aiff'
-            if ($Force -or -not (Test-Path -LiteralPath $opus1)) {
-                & $ffmpegExe -y -loglevel error -i $sintel1080 -t 45 -vn -c:a libopus -b:a 128k -metadata title='Sintel Real Audio V1' -metadata artist='Blender Foundation' $opus1
-                Write-Output "[OK] Encoded real Opus -> $opus1"
-            }
-            if ($Force -or -not (Test-Path -LiteralPath $aiff1)) {
-                & $ffmpegExe -y -loglevel error -i $sintel1080 -t 15 -vn -ac 2 -c:a pcm_s16be -metadata title='Sintel Real Audio V1' -metadata artist='Blender Foundation' $aiff1
-                Write-Output "[OK] Encoded real AIFF -> $aiff1"
-            }
-        }
-        if (Test-Path -LiteralPath $tos4k -PathType Leaf) {
-            $opus2 = Join-Path $mediaDir 'real_movie_audio_v2.opus'
-            $aiff2 = Join-Path $mediaDir 'real_movie_audio_v2.aiff'
-            if ($Force -or -not (Test-Path -LiteralPath $opus2)) {
-                & $ffmpegExe -y -loglevel error -i $tos4k -t 45 -vn -c:a libopus -b:a 128k -metadata title='Tears of Steel Real Audio V2' -metadata artist='Blender Foundation' $opus2
-                Write-Output "[OK] Encoded real Opus -> $opus2"
-            }
-            if ($Force -or -not (Test-Path -LiteralPath $aiff2)) {
-                & $ffmpegExe -y -loglevel error -i $tos4k -t 15 -vn -ac 2 -c:a pcm_s16be -metadata title='Tears of Steel Real Audio V2' -metadata artist='Blender Foundation' $aiff2
-                Write-Output "[OK] Encoded real AIFF -> $aiff2"
-            }
-        }
-        $rf64Wav = Join-Path $largeDir 'sintel_4k_rf64_real.wav'
-        if ((Test-Path -LiteralPath $sintel4k -PathType Leaf) -and (Test-Path -LiteralPath $tos4k -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath $rf64Wav))) {
-            # Export >4.5 GiB genuine RF64 6ch 192kHz 24-bit PCM soundtrack from real Blender open movies
-            & $ffmpegExe -y -loglevel error -i $sintel4k -i $tos4k -filter_complex '[0:a]aresample=192000,aformat=channel_layouts=5.1[a0];[1:a]aresample=192000,aformat=channel_layouts=5.1[a1];[a0][a1]concat=n=2:v=0:a=1[aout]' -map '[aout]' -c:a pcm_s24le -rf64 always $rf64Wav
-            Write-Output "[OK] Exported >4 GiB real RF64 WAV -> $rf64Wav ($([Math]::Round((Get-Item $rf64Wav).Length / 1GB, 2)) GiB)"
         }
     }
 
@@ -1094,23 +1106,18 @@ if ($Profile -eq 'Extreme100GB' -or ($Profile -eq 'All' -and $IncludeExtreme)) {
         $sz = (Get-Item -LiteralPath $destFile).Length
         $extList.Add([ordered]@{ name = $art.name; url = $art.url; destDir = $poolDir; bytes = $sz; category = $art.category })
     }
-    # Assemble a genuine >100 GiB non-sparse real single-file archive/binary from downloaded 44+46 GiB GGUFs + 12 GiB Ubuntu ISOs (NVMe local ~60s)
-    $ggufA = Join-Path $ExtremeDir 'Qwen2.5-72B-Instruct-Q4_K_M.gguf'
-    $ggufB = Join-Path $ExtremeDir 'DeepSeek-R1-Distill-Llama-70B-Q5_K_M.gguf'
-    $isoU1 = Join-Path $largeDir 'ubuntu-24.04.2-desktop-amd64.iso'
-    $isoU2 = Join-Path $largeDir 'ubuntu-24.04.4-desktop-amd64.iso'
-    $bundle100g = Join-Path $ExtremeDir 'real_102gib_models_isos_bundle.zip'
-    if ((Test-Path -LiteralPath $ggufA -PathType Leaf) -and (Test-Path -LiteralPath $ggufB -PathType Leaf) -and (Test-Path -LiteralPath $isoU1 -PathType Leaf) -and (Test-Path -LiteralPath $isoU2 -PathType Leaf)) {
+    # Stream-decompress Wikimedia official enwiki-latest-pages-articles.xml.bz2 (~24.2 GiB) into native ~102 GiB XML single file if headroom allows
+    $wikiFullBz2 = Join-Path $largeDir 'enwiki-latest-pages-articles.xml.bz2'
+    $wikiFullXml = Join-Path $ExtremeDir 'enwiki-latest-pages-articles.xml'
+    if ((Test-Path -LiteralPath $wikiFullBz2 -PathType Leaf) -and ($Force -or -not (Test-Path -LiteralPath $wikiFullXml -PathType Leaf))) {
         $driveRoot = [System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $ExtremeDir).Path)
         $driveInfo = [System.IO.DriveInfo]::new($driveRoot)
-        if ($Force -or -not (Test-Path -LiteralPath $bundle100g -PathType Leaf)) {
-            if ($driveInfo.AvailableFreeSpace -ge 135GB) {
-                & $pythonExe $helperPy pack-zip64 --dest $bundle100g $ggufA $ggufB $isoU1 $isoU2
-                $sz100 = (Get-Item -LiteralPath $bundle100g).Length
-                $extList.Add([ordered]@{ name = 'real_102gib_models_isos_bundle.zip'; url = 'local-zip64-from-real-datasets'; destDir = $ExtremeDir; bytes = $sz100; category = 'extreme_102gib_zip64_binary' })
-            } else {
-                Write-Output "[SPACE_SKIP] real_102gib_models_isos_bundle.zip: free=$([Math]::Round($driveInfo.AvailableFreeSpace / 1GB, 1)) GiB (need >= 135 GiB)"
-            }
+        if ($driveInfo.AvailableFreeSpace -ge 130GB) {
+            & $pythonExe $helperPy decompress --src $wikiFullBz2 --dest $wikiFullXml --kind bz2
+            $szXml = (Get-Item -LiteralPath $wikiFullXml).Length
+            $extList.Add([ordered]@{ name = 'enwiki-latest-pages-articles.xml'; url = 'native-decompress-from-wikimedia-enwiki-bz2'; destDir = $ExtremeDir; bytes = $szXml; category = 'extreme_102gib_native_xml' })
+        } else {
+            Write-Output "[SPACE_SKIP] enwiki-latest-pages-articles.xml: free=$([Math]::Round($driveInfo.AvailableFreeSpace / 1GB, 1)) GiB on $driveRoot (need >= 130 GiB)"
         }
     }
     $extManifest = [ordered]@{

@@ -74,7 +74,7 @@
 
 以下基于各软件当前公开能力进行客观对比：
 
-| 能力项 | **Compare 对比大师 (v9.2.0)** | Beyond Compare 5 | WinMerge | Meld | KDiff3 |
+| 能力项 | **Compare 对比大师 (v9.3.0)** | Beyond Compare 5 | WinMerge | Meld | KDiff3 |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **许可与费用** | **GPLv3（免费开源）** | 商业付费 | GPLv2（免费） | GPLv2（免费） | GPLv2（免费） |
 | **支持平台** | Windows 10/11 x64 | Win / macOS / Linux | Windows | Linux / Win / macOS | Win / macOS / Linux |

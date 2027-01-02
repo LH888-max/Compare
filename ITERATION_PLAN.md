@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2027-01-02 · 当前正式基线：**`v9.2.0`**（构建号 `20270102_100500`，Tag `v9.2.0`）· 活跃规划：**`v9.3.0`（商业级体验跃迁：架构瘦身 × 全链路零破窗 × 人话审计 × BC5 高频体验闭环）**
+> 更新日期：2027-01-02 · 当前正式基线：**`v9.3.0`**（构建号 `20270102_150000`，Tag `v9.3.0`）· 下期候选规划：**`v9.4.0+` 候选池（待启动）**
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 性能与交互契约：[PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md) · 实测基线：[PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md) · 里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -23,9 +23,9 @@
 
 ---
 
-## 2. 活跃迭代：`v9.3.0` — 商业级体验跃迁（瘦身 × 全链路零破窗 × 人话 × BC5 高频闭环）
+## 2. 已签收迭代：`v9.3.0` — 商业级体验跃迁（瘦身 × 全链路零破窗 × 人话 × BC5 高频闭环）
 
-> 状态：**规划已定稿，待从 Batch 0 启动** · 节奏：Batch 0 + Batch 1 + Batch 2 统一打包发 `v9.3.0` · 建议分支：`feat/v9.3.0`（新建后逐批推进）。
+> 状态：**已签收发布（`v9.3.0` · 构建号 `20270102_150000` · Tag `v9.3.0`）** · Batch 0–3 全量交付、独立对抗审查清零 4 P0 / 7 P1 复审 PASS、清洁 L2 全门禁与正式包全量验证全绿。
 
 ### Batch 0 · 架构减法与历史包袱清零（预计 1–2 天，先行轻装上阵）
 - [x] **移除旧版静态右键菜单与 `--shell-*` 兼容链路（~380 行，现行 COM `CompareShellExt.dll` 已完全替代）**：
@@ -84,10 +84,10 @@
 - [x] **Batch 2 验收**：新增全套真实边界与对抗回归测试（含监听句柄释放、表格脏缓冲撤销与原子写盘、只读锁拦截、UTF-16 搜索、图像区域遮罩），通过 `dev.ps1 -Affected -Compact` + `audit_perf_hotpaths.py`。
 
 ### Batch 3 · 唯一 1 次横切收口 + 独立对抗复审 + `v9.3.0` L2 清洁发版
-- [ ] 双语 `.ts` 全量同步润色（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。
-- [ ] **强制前置独立对抗审查（[AGENTS.md §1.6](AGENTS.md)）**：代码质量 + 双主题 × 双语 × 100%/150% DPI 实窗（含独立弹窗与打印 Inspector）双路核验全部目标真实闭环且 **0 P0 / 0 P1**。
-- [ ] `bump_version.ps1 -Version v9.3.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
-- [ ] `clean_workspace.ps1` → 清洁构建、安检、封包、静默安装/升级/卸载 E2E → 归档 `.pdb` → 运行时全量验证（`test_real_samples.ps1 -Full -CleanPath` & `-Large` + `test_dpi_real_samples.ps1 -Full`）→ 更新文档与基线 → `clean_workspace.ps1` → 合并 `main`、打 Tag `v9.3.0`、推送双远端。
+- [x] 双语 `.ts` 全量同步润色（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。
+- [x] **强制前置独立对抗审查（[AGENTS.md §1.6](AGENTS.md)）**：代码质量 + 双主题 × 双语 × 100%/150% DPI 实窗（含独立弹窗与打印 Inspector）双路核验全部目标真实闭环且 **0 P0 / 0 P1**。
+- [x] `bump_version.ps1 -Version v9.3.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
+- [x] `clean_workspace.ps1` → 清洁构建、安检、封包、静默安装/升级/卸载 E2E → 归档 `.pdb` → 运行时全量验证（`test_real_samples.ps1 -Full -CleanPath` & `-Large` + `test_dpi_real_samples.ps1 -Full`）→ 更新文档与基线 → `clean_workspace.ps1` → 合并 `main`、打 Tag `v9.3.0`、推送双远端。
 
 ### 顺延至 `v9.4.0+` 候选池（本版严控范围，不摊大饼）
 - 独立「文件格式与自定义语法规则」管理器（自定义正则忽略元素、按格式绑定默认编码/Tab/转换器）；
@@ -100,6 +100,6 @@
 
 ## 3. 已签收基线与历史索引
 
-- **最新已签收里程碑：`v9.2.0`**（2027-01-02 · 构建号 `20270102_100500` · Tag `v9.2.0`）：完成 `CMakeLists` 与高频公共头解耦、全 11 工作流防旁路统一（`ShellStatus`/`CompareShellHeader`/`persistHeaderWidths`/契约矩阵）、首页多级会话树与规则继承、批量操作进度抽屉、文本手工对齐与书签、表格列重排与浮点容差、50 轮资源泄漏压测与安装卸载 E2E（唯一未办本机基建项：管理员终端按需执行 `setup_fast_host.ps1 -InstallLldLink -ConfigureDefenderExclusions -WriteLocalConfig`）。
+- **最新已签收里程碑：`v9.3.0`**（2027-01-02 · 构建号 `20270102_150000` · Tag `v9.3.0`）：完成架构减法与历史包袱清零、全链路视觉零破窗/深浅色动态切换/默认跟随系统语言与全软件说人话/首次极简非模态引导/卸载清理选项、Win32 `ReadDirectoryChangesW`+IOCP 实时文件与目录变动监听双模式重载、表格内存脏缓冲/`Ctrl+S` CSV+XLSX 批量原子写盘/行删改撤回/格内字符级差异高亮/虚拟列头排序、文本/三方合并/二进制共享单侧只读锁、文本可视化书签浮层、`HexSearchBar` UTF-16/忽略大小写/两侧 A+B 查找与 `u64`/`FILETIME`/`GUID` 检视器、图像「仅比选区/忽略遮罩/异尺寸缩放对齐」、独立对抗审查清零 4 P0 / 7 P1 复审 PASS 及全量 L2 清洁发版与实机验证。
 - 更早历史里程碑（`v5.07–v9.2.0`）见 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md) 与 [CHANGELOG.md](CHANGELOG.md)；工作树仅保留最近版本归档，历史版本由 Git Tag 永久保存。
 - 发布流程：特性分支验收通过后合入 `main` 并删临时分支 → `bump_version.ps1` 同步 5 处版本号 → 更新当期 `Source/release/vX.Y.Z/`、`LATEST.txt`、`CHANGELOG.md`、`MILESTONES.md`、`PERFORMANCE_BASELINE.md`、本文件与两份 `README.md` → 打 Tag `vX.Y.Z` → 推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。

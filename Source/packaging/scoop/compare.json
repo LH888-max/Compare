@@ -1,11 +1,11 @@
 {
-    "version": "9.2.0",
+    "version": "9.3.0",
     "description": "Native Windows local file, folder, text, table, binary, image, archive, PE, media, and registry comparison, 3-way merge, and sync tool (GPLv3).",
     "homepage": "https://github.com/LH888-max/Compare",
     "license": "GPL-3.0-only",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/LH888-max/Compare/releases/download/v9.2.0/Compare_v9.2.0_Portable_x64.zip",
+            "url": "https://github.com/LH888-max/Compare/releases/download/v9.3.0/Compare_v9.3.0_Portable_x64.zip",
             "hash": "REPLACE_WITH_SHA256_FROM_RELEASE_SHA256SUMS"
         }
     },
@@ -32,7 +32,7 @@
     "autoupdate": {
         "architecture": {
             "64bit": {
-                "url": "https://github.com/LH888-max/Compare/releases/download/v9.2.0/Compare_v9.2.0_Portable_x64.zip",
+                "url": "https://github.com/LH888-max/Compare/releases/download/v9.3.0/Compare_v9.3.0_Portable_x64.zip",
                 "hash": {
                     "url": "$baseurl/SHA256SUMS.txt"
                 }

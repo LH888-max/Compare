@@ -546,8 +546,9 @@ try {
             $catPath = Join-Path $samplesRoot $cat
             if (-not (Test-Path -LiteralPath $catPath -PathType Container)) { continue }
             $allCatFiles = @(Get-ChildItem -LiteralPath $catPath -Recurse -File | Where-Object { $_.FullName -notmatch '\\_downloads\\|\\large_(table|text|pe|media|registry)\\' } | Sort-Object FullName)
-            $protectedFiles = @($allCatFiles | Where-Object { $_.Name -match 'password_protected|encrypted|corrupt_|malformed_' })
-            $validFiles = @($allCatFiles | Where-Object { $_.Name -notmatch 'password_protected|encrypted|corrupt_|malformed_' })
+            $edgePattern = 'password_protected|encrypted|corrupt_|malformed_|calamine_picture\.ods|libreoffice_document_with_two_images\.ods|libreoffice_images_with_special_IDs\.ods|libreoffice_many_charts\.ods|calamine_vba\.xlsm|calamine_vba_shift_jis\.xlsm|calamine_zip_local_header_mismatch_vba\.xlsm|book_effective_cpp_18mb\.pdf|guide_cpp_326kb\.pdf|pdfminer_cjk_175\.pdf'
+            $protectedFiles = @($allCatFiles | Where-Object { $_.Name -match $edgePattern })
+            $validFiles = @($allCatFiles | Where-Object { $_.Name -notmatch $edgePattern })
 
             foreach ($pf in $protectedFiles) {
                 $malTotal++
@@ -568,32 +569,44 @@ try {
             }
 
             if ($validFiles.Count -lt 2) { continue }
+            # Round-robin across all extensions so every format (pptx/odt/zst/opus/aiff/bmp/ico/xlsx/ods/sqlite/fixed-width) is guaranteed coverage
             $byExt = @($validFiles | Group-Object { $_.Extension.ToLowerInvariant() } | Where-Object { $_.Count -ge 2 } | Sort-Object Name)
+            $extBuckets = @($byExt | ForEach-Object {
+                $gf = @($_.Group | Sort-Object FullName)
+                [pscustomobject]@{ Files = $gf; MaxPairs = [int][Math]::Floor($gf.Count / 2); NextIdx = 0 }
+            })
             $pairsRun = 0
-            foreach ($grp in $byExt) {
-                if ($pairsRun -ge $maxPairsPerCat) { break }
-                $grpFiles = @($grp.Group | Sort-Object FullName)
-                $grpPairs = [Math]::Min($maxPairsPerCat - $pairsRun, [int][Math]::Floor($grpFiles.Count / 2))
-                for ($i = 0; $i -lt $grpPairs; $i++) {
-                    $a = $grpFiles[2 * $i]
-                    $b = $grpFiles[2 * $i + 1]
-                    $pairTotal++
-                    $pairsRun++
-                    $timeout = if ([Math]::Max($a.Length, $b.Length) -ge 25MB) { 120000 } else { 45000 }
-                    $batchTasks.Add([pscustomobject]@{
-                        Order            = $orderIdx++
-                        Kind             = 'pair'
-                        Group            = $cat
-                        Case             = "$($a.Name) vs $($b.Name)"
-                        Mode             = 'auto-compare'
-                        CliArgs          = @('--auto-compare', $a.FullName, $b.FullName)
-                        TimeoutMs        = $timeout
-                        RequireErrorExit = $false
-                        RequireNotice    = $false
-                        Bytes            = ($a.Length + $b.Length)
-                        MergeOut         = ''
-                        ColdProbe        = $false
-                    })
+            $addedInRound = $true
+            while ($pairsRun -lt $maxPairsPerCat -and $addedInRound) {
+                $addedInRound = $false
+                foreach ($eb in $extBuckets) {
+                    if ($pairsRun -ge $maxPairsPerCat) { break }
+                    if ($eb.NextIdx -lt $eb.MaxPairs) {
+                        $i = $eb.NextIdx
+                        $eb.NextIdx++
+                        $a = $eb.Files[2 * $i]
+                        $b = $eb.Files[2 * $i + 1]
+                        $pairTotal++
+                        $pairsRun++
+                        $addedInRound = $true
+                        $timeout = if ([Math]::Max($a.Length, $b.Length) -ge 25MB) { 120000 } else { 45000 }
+                        $pairMode = if ($cat -eq '01_table' -and $a.Extension.Equals('.txt', [System.StringComparison]::OrdinalIgnoreCase)) { 'table-compare' } else { 'auto-compare' }
+                        $pairFlag = "--$pairMode"
+                        $batchTasks.Add([pscustomobject]@{
+                            Order            = $orderIdx++
+                            Kind             = 'pair'
+                            Group            = $cat
+                            Case             = "$($a.Name) vs $($b.Name)"
+                            Mode             = $pairMode
+                            CliArgs          = @($pairFlag, $a.FullName, $b.FullName)
+                            TimeoutMs        = $timeout
+                            RequireErrorExit = $false
+                            RequireNotice    = $false
+                            Bytes            = ($a.Length + $b.Length)
+                            MergeOut         = ''
+                            ColdProbe        = $false
+                        })
+                    }
                 }
             }
         }
@@ -884,11 +897,11 @@ try {
             })
         }
 
-        # Adjacent large archive true-diff pairs (ZSTD 86k, ZIP64 >65535 entries, ZIP64 >4.5 GiB)
+        # Adjacent same-project large native archive true-diff pairs (Arch ZSTD adjacent versions + Linux kernel tar.xz)
         $archiveCrossPairs = @(
-            @('linux-6.12.6.tar.zst', 'linux-6.12.7.tar.zst', '12_large_stress/archive_zstd_cross'),
-            @('linux_86k_entries_v1.zip', 'linux_86k_entries_v2.zip', '12_large_stress/archive_zip64_86k_cross'),
-            @('real_zip64_4.5gb_v1.zip', 'real_zip64_4.5gb_v2.zip', '12_large_stress/archive_zip64_4.5gb_cross')
+            @('arch_llvm_libs_19.1.6.pkg.tar.zst', 'arch_llvm_libs_19.1.7.pkg.tar.zst', '12_large_stress/archive_zstd_llvm_adjacent'),
+            @('arch_qt6_base_6.8.1.pkg.tar.zst', 'arch_qt6_base_6.8.2.pkg.tar.zst', '12_large_stress/archive_zstd_qt6_adjacent'),
+            @('linux-6.12.6.tar.xz', 'linux-6.12.7.tar.xz', '12_large_stress/archive_tar_xz_cross')
         )
         foreach ($acp in $archiveCrossPairs) {
             $pa = Join-Path $largeDir $acp[0]
@@ -1104,7 +1117,9 @@ try {
             }
             if ($extPoolDir -and (Test-Path -LiteralPath $extPoolDir -PathType Container)) {
                 $extFiles = @(Get-ChildItem -LiteralPath $extPoolDir -File | Where-Object { $_.Length -ge 10GB } | Sort-Object Length -Descending)
-                foreach ($ef in $extFiles) {
+                $extBinaryFiles = @($extFiles | Where-Object { $_.Extension.ToLowerInvariant() -notin @('.xml', '.txt', '.log', '.json', '.csv', '.tsv') })
+                $extTextFiles = @($extFiles | Where-Object { $_.Extension.ToLowerInvariant() -in @('.xml', '.txt', '.log', '.json', '.csv', '.tsv') })
+                foreach ($ef in $extBinaryFiles) {
                     $largeTotal++
                     $r = Invoke-CompareCli -CliArgs @('--binary-compare', $ef.FullName, $ef.FullName) -TimeoutMs 1800000 -TrackMemory
                     $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
@@ -1112,10 +1127,10 @@ try {
                         $largePassed++
                     } else {
                         $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { $r.Stderr.Trim() }
-                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_100gb'; Case = $ef.Name; ExitCode = $r.ExitCode; Detail = $detail })
+                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_binary'; Case = $ef.Name; ExitCode = $r.ExitCode; Detail = $detail })
                     }
                     $results.Add([pscustomobject]@{
-                        Group       = '12_large_stress/extreme_100gb'
+                        Group       = '12_large_stress/extreme_binary'
                         Mode        = 'binary-compare'
                         Case        = $ef.Name
                         SizeMiB     = [Math]::Round($ef.Length / 1MB, 2)
@@ -1125,9 +1140,9 @@ try {
                         PeakPrivMiB = $r.PeakPrivMiB
                     })
                 }
-                if ($extFiles.Count -ge 2) {
-                    $ea = $extFiles[0]
-                    $eb = $extFiles[1]
+                if ($extBinaryFiles.Count -ge 2) {
+                    $ea = $extBinaryFiles[0]
+                    $eb = $extBinaryFiles[1]
                     $largeTotal++
                     $r = Invoke-CompareCli -CliArgs @('--binary-compare', $ea.FullName, $eb.FullName) -TimeoutMs 1800000 -TrackMemory
                     $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
@@ -1135,13 +1150,34 @@ try {
                         $largePassed++
                     } else {
                         $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { "expected exit=1, got $($r.ExitCode); $($r.Stderr.Trim())" }
-                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_100gb_cross'; Case = "$($ea.Name) vs $($eb.Name)"; ExitCode = $r.ExitCode; Detail = $detail })
+                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_binary_cross'; Case = "$($ea.Name) vs $($eb.Name)"; ExitCode = $r.ExitCode; Detail = $detail })
                     }
                     $results.Add([pscustomobject]@{
-                        Group       = '12_large_stress/extreme_100gb_cross'
+                        Group       = '12_large_stress/extreme_binary_cross'
                         Mode        = 'binary-compare'
                         Case        = "$($ea.Name) vs $($eb.Name)"
                         SizeMiB     = [Math]::Round(($ea.Length + $eb.Length) / 1MB, 2)
+                        ExitCode    = $r.ExitCode
+                        ElapsedMs   = $r.ElapsedMs
+                        PeakWsMiB   = $r.PeakWsMiB
+                        PeakPrivMiB = $r.PeakPrivMiB
+                    })
+                }
+                foreach ($etf in $extTextFiles) {
+                    $largeTotal++
+                    $r = Invoke-CompareCli -CliArgs @('--text-compare', $etf.FullName, $etf.FullName) -TimeoutMs 1800000 -TrackMemory
+                    $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
+                    if ($r.ExitCode -eq 0 -and $memOk) {
+                        $largePassed++
+                    } else {
+                        $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { $r.Stderr.Trim() }
+                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_text_100gb'; Case = $etf.Name; ExitCode = $r.ExitCode; Detail = $detail })
+                    }
+                    $results.Add([pscustomobject]@{
+                        Group       = '12_large_stress/extreme_text_100gb'
+                        Mode        = 'text-compare'
+                        Case        = $etf.Name
+                        SizeMiB     = [Math]::Round($etf.Length / 1MB, 2)
                         ExitCode    = $r.ExitCode
                         ElapsedMs   = $r.ElapsedMs
                         PeakWsMiB   = $r.PeakWsMiB

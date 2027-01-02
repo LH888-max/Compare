@@ -100,12 +100,12 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 ## 6. `_real_samples/` 本地真实样本库索引（不入 Git）
 
 - `00_malformed_edge/`：34 个核心截断/0 字节/混合编码/损坏头样本 + **12 套官方公开畸形测试集（2,190+ 文件）**：`JSONTestSuite`、`toml-test`、`yaml-test-suite`、`html5lib-tests`、`libxml2_xml_errors`、`PngSuite`、`csv-spectrum`、`snyk_zip_slip`、`calamine_office`、`taglib_media`、`qpdf_pdf`、`goblin_pe`
-- `01_table/`：常规 CSV/TSV/XLSX/XLSM/ODS/HTML/JSONL/SQLite + NOAA 定宽报表（`11/35 MiB`）+ **`large_table/`**（`GeoNames 1.67 GiB / 1,200 万行` TSV、`OpenFoodFacts 13.27 GiB` CSV、**`NOAA GHCND 2024 vs 2025` 同 Schema GB 级真差异对**、**`MTGJSON ~500 MiB` 多表复杂 SQLite**）
+- `01_table/`：常规 CSV/TSV/XLSX/XLSM/ODS/HTML/JSONL/SQLite + NOAA 原生定宽气象报表（`11/35 MiB`）+ **`large_table/`**（`GeoNames 1.67 GiB / 1,200 万行` TSV、`OpenFoodFacts 13.27 GiB` CSV、**`NOAA GHCND 2024 vs 2025` 同 Schema GB 级真差异对**、**`MTGJSON ~500 MiB` 原生多表复杂 SQLite**）
 - `02_text/` & `03_text_merge/`：多编码源码、PDF/DOCX/**PPTX/ODT**/RTF、16 类 `Loghub` 生产日志、Kubernetes `3.3 MiB` OpenAPI JSON、**`large_text/`**（`1.06 GiB + 1.70 GiB` 维基 XML + `181 MiB` 旧金山 GeoJSON）与三方合并样本（含 **`SQLite 3.47/3.48/3.49` `9 MiB` C 源码** + **JSON/YAML/TOML/XML 四大结构化三方合并**）
 - `04_folder/` & `05_folder_merge/`：常规源码目录 + `mixed_multiformat_v1 / v2` + `linux_large_pair/`（`Linux 6.12.6` vs `6.12.7`，`173,240` 真实文件）+ Windows 长路径（`>260` 字符）/ 目录联接 / 属性边界
-- `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（约 `20 GiB`）、Linux/LLVM 大源码归档（含 **`.tar.zst` 86k 文件对、`>65,535` 条目 ZIP64 对、`>4.5 GiB` ZIP64 64 位偏移对**与 **`>4.5 GiB` RF64 WAV**）；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 **`90 GiB` OSM Planet PBF** + **`44 GiB` Qwen2.5-72B GGUF**（真跨文件 90 GiB vs 44 GiB 差异压测）与 `24.2 GiB` 完整维基 XML.bz2
-- `07_image/`：常规各格式图片（含 **16-bit/ch PNG、动态 WebP、ICO、BMP**）+ **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
-- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本（含 **`.tar.zst`/`.tar.lz4`**、**`.opus`/`.aiff`**、**多行 `REG_MULTI_SZ`/`REG_BINARY`**）+ **`180 MiB` 相邻版本 `Electron` x64 & ARM64 PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表跨版本差异对**
+- `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（约 `20 GiB`）、Linux/LLVM 大源码归档与 **Arch Linux 官方原生 `.pkg.tar.zst` 大包**；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 **`44.16 GiB` Qwen2.5-72B + `46.52 GiB` DeepSeek-R1-70B 原生 GGUF 权重** 与 **Wikimedia `24.22 GiB` 官方 `.xml.bz2`（原生流式解压 `~102 GiB` 英文维基单文件 XML）**
+- `07_image/`：常规各格式图片（含 **PngSuite 原生 16-bit/ch PNG、Google 动态 WebP、Microsoft 官方 ICO、Pillow 原生 BMP**）+ **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
+- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本（含 **Arch Linux 原生 `.pkg.tar.zst`**、**Mozilla/TagLib 原生 `.opus`/`.aiff`**、**Windows 原生多行 `REG_MULTI_SZ`/`REG_BINARY`**）+ **`180 MiB` 相邻版本 `Electron` x64 & ARM64 原生 PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表跨版本差异对**
 - `13_stress_corpus/`：用户自扩百 GB 级高强度压测区（`dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，与 `00..12` 隔离以免拖慢 20 秒发版门禁，由 `run_corpus_stress.ps1` 专属扫描与断点续跑）
 
 ---

@@ -55,9 +55,12 @@ OnboardingDialog::OnboardingDialog(QWidget* parent)
 {
     setObjectName(QStringLiteral("onboardingDialog"));
     setProperty("bfcThemeAware", true);
-    setWindowTitle(i18n::tr("欢迎使用 Compare 对比大师"));
+    setWindowTitle(i18n::tr("首次上手向导"));
     setMinimumWidth(520);
     resize(548, 430);
+    connect(this, &QDialog::rejected, this, []() {
+        settingsstore::writeOnboardingCompleted(true);
+    });
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(24, 22, 24, 18);

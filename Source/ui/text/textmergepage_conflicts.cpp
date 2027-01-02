@@ -152,8 +152,8 @@ void TextMergePage::mergeCompleted(bool clean,
     updateConflictControls();
     if (!state_->activeConflictIndices().isEmpty()) selectConflict(0);
     progressBar_->setValue(1000);
-    saveButton_->setEnabled(true);
-    saveAction_->setEnabled(true);
+    saveButton_->setEnabled(!isSlotReadOnly(2));
+    saveAction_->setEnabled(!isSlotReadOnly(2));
     updateStructuredTreeAvailability();
     const bool structuredCandidate = structuredTreeButton_ && structuredTreeButton_->isEnabled();
     if (isStructuredTreeMode()) {
@@ -398,8 +398,8 @@ bool TextMergePage::setStructuredTreeMode(bool enabled)
     syncToggles(true);
     conflictActionsWidget_->hide();
     if (conflictTable_) conflictTable_->hide();
-    saveButton_->setEnabled(ok || saveButton_->isEnabled());
-    saveAction_->setEnabled(ok || saveAction_->isEnabled());
+    saveButton_->setEnabled(!isSlotReadOnly(2) && (ok || saveButton_->isEnabled()));
+    saveAction_->setEnabled(!isSlotReadOnly(2) && (ok || saveAction_->isEnabled()));
     if (ok) {
         const auto& res = structuredMergePanel_->mergeResult();
         state_->setMergeMetadata(res.detectedEncoding, res.detectedBom, res.detectedLineEnding, {}, {});
@@ -648,8 +648,10 @@ void TextMergePage::applyReadOnlyLockStates()
     const bool outLocked = isSlotReadOnly(2);
     if (leftEdit_) leftEdit_->setReadOnly(running || leftLocked);
     if (leftButton_) leftButton_->setEnabled(!running && !leftLocked);
+    if (leftBrowseAction_) leftBrowseAction_->setEnabled(!running && !leftLocked);
     if (rightEdit_) rightEdit_->setReadOnly(running || rightLocked);
     if (rightButton_) rightButton_->setEnabled(!running && !rightLocked);
+    if (rightBrowseAction_) rightBrowseAction_->setEnabled(!running && !rightLocked);
     if (outputEdit_) outputEdit_->setReadOnly(running || outLocked);
     for (QPushButton* btn : {useBaseButton_, useLeftButton_, useRightButton_,
                              useBothButton_, useBothRightFirstButton_,
