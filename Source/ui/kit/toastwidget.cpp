@@ -3,6 +3,7 @@
 #include "i18n.h"
 
 #include <QEasingCurve>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QGraphicsDropShadowEffect>
 #include <QGuiApplication>
@@ -77,6 +78,24 @@ void ToastWidget::changeEvent(QEvent* event)
     }
 }
 
+void ToastWidget::enterEvent(QEnterEvent* event)
+{
+    QFrame::enterEvent(event);
+    if (timer_ && timer_->isActive()) {
+        pausedRemainingMs_ = qMax(800, timer_->remainingTime());
+        timer_->stop();
+    }
+}
+
+void ToastWidget::leaveEvent(QEvent* event)
+{
+    QFrame::leaveEvent(event);
+    if (timer_ && pausedRemainingMs_ > 0 && isVisible()) {
+        timer_->start(pausedRemainingMs_);
+        pausedRemainingMs_ = 0;
+    }
+}
+
 void ToastWidget::updateShadowColor()
 {
     if (!shadowEffect_) return;
@@ -127,6 +146,7 @@ void ToastWidget::showMessage(const QString& message,
         show();
         raise();
     }
+    pausedRemainingMs_ = 0;
     if (durationMs > 0) {
         timer_->start(durationMs);
     } else {
@@ -137,6 +157,7 @@ void ToastWidget::showMessage(const QString& message,
 void ToastWidget::dismiss()
 {
     if (showAnim_) showAnim_->stop();
+    pausedRemainingMs_ = 0;
     timer_->stop();
     actionCallback_ = {};
     hide();

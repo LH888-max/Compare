@@ -1,65 +1,40 @@
 #include "textcomparepage.h"
-#include "externalconverterdialog.h"
-#include "structuredtreepanel.h"
 #include "textaligncontroller.h"
 #include "textcomparetaskrunner.h"
 #include "textcomparewidgets.h"
 #include "texteditcontroller.h"
-#include "textfindbar.h"
 #include "textlexer.h"
 #include "textminimapwidget.h"
+#include "textpagemenucontroller.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvirtualcoordinator.h"
 #include "virtualtextpane.h"
 #include "textvisualhighlighter.h"
-#include "textwraplayout.h"
 
 #include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
 #include "emptystateoverlay.h"
-#include "responsivecommandbar.h"
-#include "sessionrulesdialog.h"
-#include "toastwidget.h"
-#include "toggleswitch.h"
 #include "workflowux.h"
 #include "i18n.h"
 
 #include <QAction>
-#include <QApplication>
 #include <QCheckBox>
-#include <QClipboard>
-#include <QCloseEvent>
 #include <QComboBox>
-#include <QFileDialog>
 #include <QFileInfo>
-#include <QFrame>
-#include <QGridLayout>
-#include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QRegularExpression>
-#include <QScopeGuard>
 #include <QScrollBar>
-#include <QShortcut>
-#include <QSignalBlocker>
-#include <QSizePolicy>
-#include <QSpinBox>
-#include <QSplitter>
 #include <QStackedWidget>
-#include <QTabBar>
 #include <QTableView>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolButton>
-#include <QVBoxLayout>
 #include <algorithm>
-#include <climits>
 
 void TextComparePage::requestCancel()
 {
@@ -223,7 +198,7 @@ void TextComparePage::handleComparisonCompleted(bool equal, bool maxDiffReached,
         textsessioncodec::differenceSectionCount(differences_, differenceBlockA_, differenceBlockB_),
         diffFound, diffs, taskRunner_->elapsedSeconds(), autoLive, notice);
     if (useVirtualLarge) {
-        editModeLabel_->setText(i18n::tr("虚拟补丁编辑"));
+        editModeLabel_->setText(i18n::tr("大文件编辑"));
     }
     applyPendingLineJump();
 }
@@ -465,35 +440,10 @@ void TextComparePage::syncCursorStatus(TextPreviewEdit* editor)
 
 bool TextComparePage::addUnimportantLiteralRule(const QString& literal, bool triggerRecompare)
 {
-    if (isComparisonRunning() || !opts_.ignoreRegex) return false;
-    if (literal.isEmpty() || literal.contains(QLatin1Char('\n')) || literal.contains(QLatin1Char('\r'))
-        || literal.contains(QChar(0x2029))) {
+    if (!TextPageMenuController::addUnimportantLiteralRule(this, isComparisonRunning(), opts_, statusLabel_, literal)) {
         return false;
     }
-    const QString escaped = QRegularExpression::escape(literal);
-    QStringList rules;
-    for (const QString& token : opts_.ignoreRegex->text().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
-        const QString trimmed = token.trimmed();
-        if (!trimmed.isEmpty()) rules.append(trimmed);
-    }
-    bool exists = false;
-    for (const QString& r : std::as_const(rules)) {
-        if (r == escaped) {
-            exists = true;
-            break;
-        }
-    }
-    if (!exists) {
-        rules.append(escaped);
-        opts_.ignoreRegex->setText(rules.join(QLatin1Char(';')));
-    }
     emit sessionStateChanged();
-    const QString clipped = literal.size() > 28
-        ? literal.left(28) + QString(QChar(0x2026))
-        : literal;
-    const QString msg = i18n::tr("已将“%1”标为不重要差异（可在规则中随时移除）").arg(clipped);
-    statusLabel_->setText(msg);
-    ToastWidget::showToast(this, msg);
     if (triggerRecompare) recompareIfReady();
     return true;
 }
@@ -509,20 +459,16 @@ bool TextComparePage::markSelectionAsUnimportant(bool rightSide)
 
 void TextComparePage::populateEditorContextMenu(TextPreviewEdit* editor, QMenu* menu, int blk)
 {
-    if (!editor) return;
     const bool isR = (editor == rightPreview_);
     const bool canCopy = comparisonAvailable_ && previewDocumentsLoaded_ && !maxDifferencesReached_ && !edit_->inlineRecomparePending();
-    const QString sel = editor->textCursor().selectedText();
-    const bool hasAnySelection = !sel.isEmpty();
-    const bool validSel = hasAnySelection && !sel.contains(QChar(0x2029)) && sel.size() <= 200;
-    textcomparewidgets::populateEditorContextMenu(this, menu, isR, blk, canCopy, isR ? differenceBlockB_ : differenceBlockA_, differences_, acts_.alignWith, acts_.isolateLines,
-        [this, isR](int i) { showDifferencePreview(i, false); applyCurrentSectionCopy(!isR); },
-        [this](quint64 pl, bool tr) { if (previewFilter_ != 0) applyPreviewFilter(0); TextPreviewEdit* d = tr ? rightPreview_ : leftPreview_; if (const int tb = d ? d->blockForSourceLine(pl) : -1; tb >= 0) { d->setTextCursor(QTextCursor(d->document()->findBlockByNumber(tb))); d->centerCursor(); statusLabel_->setText(i18n::tr("已跳转到移动配对行：第 %1 行。").arg(pl)); } },
+    TextPageMenuController::populateEditorContextMenu(
+        this, editor, leftPreview_, rightPreview_, menu, blk, canCopy,
+        isR ? differenceBlockB_ : differenceBlockA_, differences_, acts_, statusLabel_, previewFilter_,
+        [this](int f) { applyPreviewFilter(f); },
+        [this](int i, bool l2r) { showDifferencePreview(i, false); applyCurrentSectionCopy(l2r); },
         [this](bool rep) { edit_->showFindBar(rep); },
         [this]() { QString st; edit_->goToLinePrompt(this, previewDocumentsLoaded_, &st); if (!st.isEmpty()) statusLabel_->setText(st); },
-        validSel ? sel : QString(),
-        validSel ? std::function<void()>([this, sel]() { addUnimportantLiteralRule(sel, true); }) : std::function<void()>{},
-        hasAnySelection ? std::function<void()>([this]() { triggerCompareSelection(); }) : std::function<void()>{},
-        acts_.toggleLineBookmark, acts_.nextBookmark, acts_.prevBookmark);
+        [this](const QString& sel) { addUnimportantLiteralRule(sel, true); },
+        [this]() { triggerCompareSelection(); });
 }
 

@@ -23,6 +23,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <functional>
 
 namespace {
 
@@ -323,14 +324,23 @@ public:
         setProperty("flushViewport", true);
         setProperty("textDetailRow", true);
         setFont(apptheme::monoFont(9));
-        setFixedHeight(22);
+        const int rowH = qMax(24, fontMetrics().height() + 8);
+        setFixedHeight(rowH);
         document()->setDocumentMargin(2);
     }
 
     void setGapMask(QVector<bool> mask) { gapMask_ = std::move(mask); }
     void setWheelTarget(QScrollBar* bar) { wheelTarget_ = bar; }
+    void setMetricsCallback(std::function<void()> cb) { onFontChanged_ = std::move(cb); }
 
 protected:
+    void changeEvent(QEvent* event) override
+    {
+        QPlainTextEdit::changeEvent(event);
+        if (event && event->type() == QEvent::FontChange && onFontChanged_) {
+            onFontChanged_();
+        }
+    }
     void wheelEvent(QWheelEvent* event) override
     {
         if (wheelTarget_ && wheelTarget_->maximum() > wheelTarget_->minimum() && event) {
@@ -373,6 +383,7 @@ protected:
 private:
     QVector<bool> gapMask_;
     QScrollBar* wheelTarget_ = nullptr;
+    std::function<void()> onFontChanged_;
 };
 
 TextDetailBar::TextDetailBar(QWidget* parent)
@@ -385,10 +396,11 @@ TextDetailBar::TextDetailBar(QWidget* parent)
 
     // Compact row helper
     const QFont mono = apptheme::monoFont(9);
+    const int initRowH = qMax(24, QFontMetrics(mono).height() + 8);
     const auto makeRow = [&](const QString& badgeObj, const QString& badgeText,
                              const QString& editObj, QLabel** badgeOut, RowEdit** editOut) {
         auto* row = new QWidget(this);
-        row->setFixedHeight(22);
+        row->setFixedHeight(initRowH);
         auto* lay = new QHBoxLayout(row);
         lay->setContentsMargins(0, 0, 0, 0);
         lay->setSpacing(0);
@@ -397,9 +409,10 @@ TextDetailBar::TextDetailBar(QWidget* parent)
         badge->setProperty("textDetailBadge", true);
         badge->setFont(mono);
         badge->setMinimumWidth(56);
-        badge->setFixedHeight(22);
+        badge->setFixedHeight(initRowH);
         badge->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         auto* ed = new RowEdit(editObj, row);
+        ed->setMetricsCallback([this]() { updateRowMetrics(); });
         lay->addWidget(badge);
         lay->addWidget(ed, 1);
         *badgeOut = badge;
@@ -412,10 +425,10 @@ TextDetailBar::TextDetailBar(QWidget* parent)
     movedBadge_->setProperty("role", QStringLiteral("keyCap"));
     movedBadge_->hide();
 
-    QWidget* rowA = makeRow(QStringLiteral("textDetailLeftBadge"), QStringLiteral("A -"),
-                            QStringLiteral("textDetailLeftEdit"), &leftBadge_, &leftEdit_);
-    QWidget* rowB = makeRow(QStringLiteral("textDetailRightBadge"), QStringLiteral("B -"),
-                            QStringLiteral("textDetailRightEdit"), &rightBadge_, &rightEdit_);
+    rowA_ = makeRow(QStringLiteral("textDetailLeftBadge"), QStringLiteral("A -"),
+                    QStringLiteral("textDetailLeftEdit"), &leftBadge_, &leftEdit_);
+    rowB_ = makeRow(QStringLiteral("textDetailRightBadge"), QStringLiteral("B -"),
+                    QStringLiteral("textDetailRightEdit"), &rightBadge_, &rightEdit_);
 
     hScroll_ = new QScrollBar(Qt::Horizontal, this);
     hScroll_->setObjectName(QStringLiteral("textDetailHScroll"));
@@ -430,7 +443,7 @@ TextDetailBar::TextDetailBar(QWidget* parent)
     alignBtn_->setCheckable(true);
     alignBtn_->setChecked(true);
     alignBtn_->setAutoRaise(true);
-    alignBtn_->setFixedHeight(20);
+    alignBtn_->setMinimumHeight(22);
     alignBtn_->setToolTip(i18n::tr("逐字符上下精确对齐高亮显示当前差异行"));
 
     hexBtn_ = new QToolButton(this);
@@ -438,7 +451,7 @@ TextDetailBar::TextDetailBar(QWidget* parent)
     hexBtn_->setText(QStringLiteral("UTF-8 Hex"));
     hexBtn_->setCheckable(true);
     hexBtn_->setAutoRaise(true);
-    hexBtn_->setFixedHeight(20);
+    hexBtn_->setMinimumHeight(22);
     hexBtn_->setToolTip(i18n::tr("按 UTF-8 字节逐字节对照显示当前差异行"));
 
     auto* modeGrp = new QButtonGroup(this);
@@ -456,9 +469,10 @@ TextDetailBar::TextDetailBar(QWidget* parent)
     connect(leftEdit_->horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int) { syncScrollRange(); });
     connect(rightEdit_->horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int) { syncScrollRange(); });
 
-    root->addWidget(rowA);
-    root->addWidget(rowB);
+    root->addWidget(rowA_);
+    root->addWidget(rowB_);
     root->addWidget(hScroll_);
+    updateRowMetrics();
 }
 
 void TextDetailBar::setMode(Mode mode)
@@ -591,8 +605,34 @@ void TextDetailBar::setLinePair(quint64 lineA,
     }
 }
 
+void TextDetailBar::updateRowMetrics()
+{
+    if (!leftEdit_ || !rightEdit_) return;
+    const QFont f = leftEdit_->font();
+    const int rowH = qMax(24, QFontMetrics(f).height() + 8);
+    if (rowA_) rowA_->setFixedHeight(rowH);
+    if (rowB_) rowB_->setFixedHeight(rowH);
+    if (leftBadge_) {
+        leftBadge_->setFont(f);
+        leftBadge_->setFixedHeight(rowH);
+        leftBadge_->setMinimumWidth(qMax(56, QFontMetrics(f).horizontalAdvance(QStringLiteral("A 999999")) + 10));
+    }
+    if (rightBadge_) {
+        rightBadge_->setFont(f);
+        rightBadge_->setFixedHeight(rowH);
+        rightBadge_->setMinimumWidth(qMax(56, QFontMetrics(f).horizontalAdvance(QStringLiteral("B 999999")) + 10));
+    }
+    leftEdit_->setFixedHeight(rowH);
+    rightEdit_->setFixedHeight(rowH);
+    const int btnH = qMax(22, fontMetrics().height() + 6);
+    if (alignBtn_) alignBtn_->setMinimumHeight(btnH);
+    if (hexBtn_) hexBtn_->setMinimumHeight(btnH);
+    updateGeometry();
+}
+
 void TextDetailBar::refreshTheme()
 {
+    updateRowMetrics();
     if (hasData_) {
         setLinePair(lastLineA_, lastLineB_, lastTextA_, lastTextB_,
                     lastOptions_, lastMinor_, lastActiveInlineIndex_, lastMovedTag_);
@@ -602,8 +642,11 @@ void TextDetailBar::refreshTheme()
 void TextDetailBar::changeEvent(QEvent* event)
 {
     QWidget::changeEvent(event);
-    if (event && event->type() == QEvent::PaletteChange) {
+    if (!event) return;
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
         refreshTheme();
+    } else if (event->type() == QEvent::FontChange) {
+        updateRowMetrics();
     }
 }
 

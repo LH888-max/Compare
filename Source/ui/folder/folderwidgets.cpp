@@ -506,7 +506,7 @@ void configureControlDefaults(const LayoutControls& c)
     c.filterCombo->setVisible(false);
     for (QPushButton* button : {c.allButton, c.differencesButton, c.sameButton}) {
         button->setCheckable(true);
-        button->setAutoExclusive(true);
+        button->setAutoExclusive(false);
         button->setProperty("filterPill", true);
     }
     c.allButton->setChecked(true);
@@ -704,7 +704,7 @@ ResponsiveCommandBar* buildCommandBar(const LayoutControls& c)
     controls->addButton(c.filtersButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c.expandButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c.collapseButton, ResponsiveCommandBar::OverflowOnly);
-    controls->addButton(c.refreshButton, ResponsiveCommandBar::OverflowOnly);
+    if (c.refreshButton) c.refreshButton->setVisible(false);
     if (c.snapshotButton) controls->addButton(c.snapshotButton, ResponsiveCommandBar::OverflowOnly);
     controls->addButton(c.exportButton, ResponsiveCommandBar::OverflowOnly);
     if (c.filterBar) {

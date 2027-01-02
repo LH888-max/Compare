@@ -542,14 +542,15 @@ void WindowTests::switchCancel()
     right->setCurrentText(rightPath);
     firstPage->recompare();
     QTRY_VERIFY_WITH_TIMEOUT(firstPage->isComparisonRunning(), 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(0).contains(QStringLiteral("[比较中]")), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabToolTip(0).contains(QStringLiteral("比较中")), 5000);
+    QVERIFY(!tabs->tabText(0).contains(QStringLiteral("[比较中]")));
 
     window.launchWorkflow(QStringLiteral("text"));
     QVERIFY(stack->currentWidget() != firstPage);
     QCOMPARE(tabs->count(), 2);
     QTRY_VERIFY_WITH_TIMEOUT(!firstPage->isComparisonRunning(), 10000);
     QVERIFY(!status->text().contains(QStringLiteral("文本比较已取消")));
-    QTRY_VERIFY_WITH_TIMEOUT(!tabs->tabText(0).contains(QStringLiteral("[比较中]")), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!tabs->tabToolTip(0).contains(QStringLiteral("比较中")), 5000);
     QCOMPARE(firstPage->inputPath(false), leftPath);
     QCOMPARE(firstPage->inputPath(true), rightPath);
 }
@@ -646,7 +647,8 @@ void WindowTests::closeInactive()
     right->setCurrentText(rightPath);
     page->recompare();
     QTRY_VERIFY_WITH_TIMEOUT(page->isComparisonRunning(), 5000);
-    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabText(0).contains(QStringLiteral("[比较中]")), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(tabs->tabToolTip(0).contains(QStringLiteral("比较中")), 5000);
+    QVERIFY(!tabs->tabText(0).contains(QStringLiteral("[比较中]")));
 
     window.showWorkbench();
     QCOMPARE(stack->currentWidget()->objectName(), QStringLiteral("workbenchPage"));
@@ -1327,7 +1329,8 @@ void WindowTests::folderLifecycle()
     const int count = tabs->count();
     tabs->tabCloseRequested(tabs->currentIndex());
     QCOMPARE(tabs->count(), count);
-    QVERIFY(tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("比较中")));
+    QVERIFY(tabs->tabToolTip(tabs->currentIndex()).contains(QStringLiteral("比较中")));
+    QVERIFY(!tabs->tabText(tabs->currentIndex()).contains(QStringLiteral("[比较中]")));
     QTRY_VERIFY(page->canRecompare());
     QVERIFY(status->text().contains(QStringLiteral("取消")) ||
             status->text().contains(QStringLiteral("完成")));
@@ -1630,7 +1633,7 @@ void WindowTests::readonlyShell()
         {"archive", "archiveLeftPath", "archiveRightPath", "archiveTreeView", "archiveTreeView", "archiveStatus"},
         {"executable", "executableLeftPath", "executableRightPath", "executableResults", "executableRightResults", "executableStatus"},
         {"media", "mediaLeftPath", "mediaRightPath", "mediaResults", "mediaRightResults", "mediaStatus"},
-        {"registry", "registryLeftPath", "registryRightPath", "registryResults", "registryRightResults", "registryStatus"}
+        {"registry", "registryLeftPath", "registryRightPath", "registryTreeView", "registryTreeView", "registryStatus"}
     };
 
     CompareWindow window;
@@ -1736,18 +1739,17 @@ void WindowTests::readonlyLifecycle()
     imagePage->findChild<QSpinBox*>(QStringLiteral("imageTolerance"))->setValue(12);
     imagePage->findChild<QCheckBox*>(QStringLiteral("imageCompareAlpha"))->setChecked(false);
 
-    // 2. Registry: left/right view drop, auto-compare, invalid dir reject.
+    // 2. Registry: tree view drop, auto-compare, invalid dir reject.
     window.launchWorkflow(QStringLiteral("registry"));
     auto* regPage = qobject_cast<RegistryComparePage*>(stack->currentWidget());
     QVERIFY(regPage);
-    auto* regLeft = regPage->findChild<QWidget*>(QStringLiteral("registryResults"));
-    auto* regRight = regPage->findChild<QWidget*>(QStringLiteral("registryRightResults"));
+    auto* regTree = regPage->findChild<QWidget*>(QStringLiteral("registryTreeView"));
     auto* regStatus = regPage->findChild<QLabel*>(QStringLiteral("registryStatus"));
-    QVERIFY(regLeft && regRight && regStatus);
-    QVERIFY(sendDrop(regLeft, {regA}));
-    QVERIFY(sendDrop(regRight, {regB}));
+    QVERIFY(regTree && regStatus);
+    QVERIFY(sendDrop(regTree, {regA}));
+    QVERIFY(sendDrop(regTree, {regB}));
     QTRY_VERIFY_WITH_TIMEOUT(!regPage->busy() && regStatus->text().contains(QStringLiteral("注册表比较完成")), 5000);
-    QVERIFY(sendDrop(regLeft, {dir.path()}));
+    QVERIFY(sendDrop(regTree, {dir.path()}));
     QVERIFY2(regStatus->text().contains(QStringLiteral("注册表导出文件")), qPrintable(regStatus->text()));
     QVERIFY(regPage->findChild<QSpinBox*>(QStringLiteral("registrySortMemory")) == nullptr);
     regPage->findChild<QCheckBox*>(QStringLiteral("registryIgnoreCase"))->setChecked(true);

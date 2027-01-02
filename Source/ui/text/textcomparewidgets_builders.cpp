@@ -184,7 +184,7 @@ void configureToolbarButtons(const ToolbarButtons& b, bool embeddedMode)
     b.structuredTree->setProperty("sectionToggle", true);
     if (b.minimap) {
         b.minimap->setObjectName(QStringLiteral("textMinimapToggle"));
-        b.minimap->setText(i18n::tr("缩略图"));
+        b.minimap->setText(i18n::tr("代码缩略图"));
         b.minimap->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
         b.minimap->setCheckable(true);
         b.minimap->setProperty("sectionToggle", true);
@@ -513,7 +513,8 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
     auto* area = new QFrame(owner);
     area->setObjectName(QStringLiteral("textDetailArea"));
     area->setFrameShape(QFrame::NoFrame);
-    area->setFixedHeight(96);
+    area->setMinimumHeight(96);
+    area->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     auto* dLay = new QVBoxLayout(area);
     dLay->setContentsMargins(0, 2, 0, 2);
     dLay->setSpacing(2);

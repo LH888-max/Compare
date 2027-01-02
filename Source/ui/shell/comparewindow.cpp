@@ -265,6 +265,7 @@ void CompareWindow::initSubObjects()
     menuCb.openNewWindow = [this]() { openNewWindow(); };
     menuCb.activateSession = [this](int idx) { activateSession(idx); };
     menuCb.closeSession = [this](int idx) { closeSession(idx); };
+    menuCb.closeSessionsBatch = [this](const QStringList& ids) { closeSessionsBatch(ids); };
     menuCb.detachSession = [this](int idx) { detachSessionToNewWindow(idx); };
     menuCb.toggleSplitSession = [this](int idx) { toggleSplitSession(idx); };
     menuCb.isSplitViewActive = [this]() { return isSplitViewActive(); };
@@ -448,7 +449,21 @@ void CompareWindow::initWorkspaceShell()
     connect(titleBar_, &TitleBar::homeClicked, this, &CompareWindow::showWorkbench);
     connect(titleBar_, &TitleBar::searchClicked, this, &CompareWindow::showCmdPalette);
     connect(titleBar_, &TitleBar::themeToggled, this, [this]() {
-        setThemeMode(isDarkTheme() ? QStringLiteral("light") : QStringLiteral("dark"));
+        const auto cur = apptheme::currentMode();
+        QString next = QStringLiteral("light");
+        QString label = i18n::tr("主题已切换为浅色");
+        if (cur == apptheme::Mode::System) {
+            next = QStringLiteral("light");
+            label = i18n::tr("主题已切换为浅色");
+        } else if (cur == apptheme::Mode::Light) {
+            next = QStringLiteral("dark");
+            label = i18n::tr("主题已切换为深色");
+        } else {
+            next = QStringLiteral("system");
+            label = i18n::tr("主题已切换为跟随 Windows 系统");
+        }
+        setThemeMode(next);
+        showToast(label);
     });
     connect(titleBar_, &TitleBar::minClicked, this, &QWidget::showMinimized);
     connect(titleBar_, &TitleBar::maxClicked, this, [this]() {

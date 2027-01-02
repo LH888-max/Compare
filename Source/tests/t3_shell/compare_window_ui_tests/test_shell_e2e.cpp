@@ -206,10 +206,18 @@ void ShellE2ETests::folderMergeToTextMergeRoundTrip()
 
     auto* filterCombo = folderMerge->findChild<QComboBox*>(QStringLiteral("folderMergeFilterCombo"));
     QVERIFY(filterCombo != nullptr);
-    filterCombo->setCurrentIndex(2); // 仅已手动合并
+    QCOMPARE(filterCombo->count(), 3); // 全部 / 仅冲突 / 仅可自动合并
+    filterCombo->setCurrentIndex(0);
     QCoreApplication::processEvents();
-    QCOMPARE(results->model()->rowCount(), 1);
-    QVERIFY(results->model()->index(0, 0).data().toString().contains(QStringLiteral("conflict.txt")));
+    bool sawMergedConflict = false;
+    for (int r = 0; r < results->model()->rowCount(); ++r) {
+        if (results->model()->index(r, 0).data().toString().contains(QStringLiteral("conflict.txt"))
+            && results->model()->index(r, 1).data().toString().contains(QString::fromUtf8("已手动合并"))) {
+            sawMergedConflict = true;
+            break;
+        }
+    }
+    QVERIFY(sawMergedConflict);
 }
 
 void ShellE2ETests::backgroundUnsavedTabsCloseGuard()
@@ -1094,7 +1102,18 @@ void ShellE2ETests::viewersDeepEnhancementsE2e()
     QTRY_VERIFY_WITH_TIMEOUT(!mediaPage->busy(), 5000);
     auto* coverPanel = mediaPage->findChild<QWidget*>(QStringLiteral("mediaCoverPanel"));
     auto* coverBadge = mediaPage->findChild<QLabel*>(QStringLiteral("mediaCoverDiffBadge"));
-    QVERIFY(coverPanel != nullptr && coverPanel->isVisible());
+    QVERIFY(coverPanel != nullptr && !coverPanel->isVisible());
+    // Cover panel is an OptionalPanel (default hidden); toggling via View menu reveals it.
+    auto* mediaViewMenu = mediaPage->findChild<QMenu*>(QStringLiteral("viewMenu"));
+    QVERIFY(mediaViewMenu != nullptr);
+    for (QAction* act : mediaViewMenu->actions()) {
+        if (act && act->property("bfcOptionalPanelAction").toBool()) {
+            act->trigger();
+            break;
+        }
+    }
+    QCoreApplication::processEvents();
+    QVERIFY(coverPanel->isVisible());
     QVERIFY(coverBadge != nullptr && coverBadge->text().contains(QString::fromUtf8("封面不同")));
 
     // 3. Registry: live read-only Windows key comparison & .bfcsession round-trip

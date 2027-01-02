@@ -364,11 +364,12 @@ void SettingsDialog::accept()
         QMessageBox::warning(this, i18n::tr("快捷键冲突"), shortcutConflictLabel_->text());
         return;
     }
-    const apptheme::Mode prevMode = apptheme::currentMode();
-    const apptheme::AccentMode prevAccent = apptheme::currentAccentMode();
+    const apptheme::Mode prevMode = initialThemeMode_;
+    const apptheme::AccentMode prevAccent = initialAccentMode_;
     const QString prevFontFam = apptheme::monoFontFamily();
     const int prevFontSize = apptheme::monoFontSize();
     const QString prevEffectiveLang = i18n::activeLanguage();
+    livePreviewActive_ = false;
     {
         const settingsstore::BatchWriteScope batch;
         saveAppearanceSettings();
@@ -393,4 +394,18 @@ void SettingsDialog::accept()
     if (languageChanged) {
         emit languageRestartRequested();
     }
+}
+
+void SettingsDialog::reject()
+{
+    if (livePreviewActive_) {
+        livePreviewActive_ = false;
+        if (apptheme::currentMode() != initialThemeMode_
+            || apptheme::currentAccentMode() != initialAccentMode_) {
+            apptheme::setMode(initialThemeMode_);
+            apptheme::setAccentMode(initialAccentMode_);
+            PreferencesBus::instance().notifyThemeChanged();
+        }
+    }
+    QDialog::reject();
 }

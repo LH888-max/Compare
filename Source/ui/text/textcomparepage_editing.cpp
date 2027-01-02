@@ -1,59 +1,35 @@
 #include "textcomparepage.h"
-#include "externalconverterdialog.h"
-#include "structuredtreepanel.h"
 #include "textaligncontroller.h"
-#include "textbookmarkpopover.h"
+#include "textbookmarklockcontroller.h"
 #include "textcomparetaskrunner.h"
 #include "textcomparewidgets.h"
 #include "textdraftclipboardcontroller.h"
 #include "texteditcontroller.h"
-#include "textfindbar.h"
 #include "textlexer.h"
 #include "textminimapwidget.h"
+#include "textpagemenucontroller.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvirtualcoordinator.h"
 #include "textvisualhighlighter.h"
-#include "textwraplayout.h"
 
-#include "apptheme_tokens.h"
 #include "diffoverviewwidget.h"
-#include "responsivecommandbar.h"
 #include "workflowux.h"
 #include "i18n.h"
 
 #include <QAction>
-#include <QApplication>
-#include <QCheckBox>
-#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
-#include <QFileDialog>
 #include <QFileInfo>
-#include <QFrame>
-#include <QGridLayout>
-#include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QMetaMethod>
-#include <QLineEdit>
-#include <QMenu>
 #include <QMessageBox>
 #include <QProgressBar>
-#include <QPushButton>
 #include <QScopeGuard>
-#include <QScrollBar>
-#include <QSignalBlocker>
-#include <QSizePolicy>
-#include <QSpinBox>
-#include <QSplitter>
 #include <QStackedWidget>
-#include <QTabBar>
-#include <QTableView>
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolButton>
-#include <QVBoxLayout>
 #include <algorithm>
 #include <climits>
 
@@ -276,7 +252,7 @@ void TextComparePage::setInlineDirty()
         rightSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && !isSideReadOnly(true) && rd);
         setProperty("textInlineUnsaved", dirty);
         if (was != dirty) emit inlineDirtyChanged(dirty);
-        editModeLabel_->setText((ld && rd) ? i18n::tr("虚拟补丁 · 左右未保存") : (ld ? i18n::tr("虚拟补丁 · 左未保存") : (rd ? i18n::tr("虚拟补丁 · 右未保存") : i18n::tr("虚拟补丁编辑"))));
+        editModeLabel_->setText((ld && rd) ? i18n::tr("大文件 · 左右未保存") : (ld ? i18n::tr("大文件 · 左未保存") : (rd ? i18n::tr("大文件 · 右未保存") : i18n::tr("大文件编辑"))));
         return;
     }
     if (!edit_->inlineEditing()) {
@@ -434,124 +410,40 @@ void TextComparePage::stepInlineDifference(int delta)
     setLineDetails(currentDifference_); applyDifferenceHighlights(currentDifference_);
     visual_->focusCurrentInlineSegment(currentDifference_, differences_, differenceBlockA_, differenceBlockB_, previewDocumentsLoaded_, edit_->inlineEditing(), isComparisonRunning(), taskRunner_->largeWindowTargetBlockA(), taskRunner_->largeWindowTargetBlockB());
 }
-void TextComparePage::setTextBookmarks(const QVector<QPair<int, quint64>>& bms) { if (edit_->setTextBookmarks(bms)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } }
-bool TextComparePage::toggleQuickBookmarkAtLine(quint64 line1Based)
-{
-    if (isComparisonRunning()) return false;
-    QString st;
-    const bool ok = edit_->toggleQuickBookmark(previewDocumentsLoaded_, &st, line1Based);
-    if (ok) {
-        syncBookmarks();
-        emit textBookmarksChanged();
-        emit sessionStateChanged();
+#define BFC_TEXT_BM_LOCK_CTX() \
+    TextBookmarkLockController::Context{ \
+        this, edit_.get(), leftPreview_, rightPreview_, statusLabel_, bookmarksButton_, \
+        leftReadOnlyButton_, rightReadOnlyButton_, &acts_, &previewDocumentsLoaded_, &previewFilter_, \
+        [this]() { return isComparisonRunning(); }, [this](int f) { applyPreviewFilter(f); }, \
+        [this]() { emit textBookmarksChanged(); emit sessionStateChanged(); }, \
+        [this]() { updateCopyActions(); }, [this]() { setInlineDirty(); } \
     }
-    if (!st.isEmpty()) statusLabel_->setText(st);
-    return ok;
-}
-void TextComparePage::stepBookmark(int delta) { const int n = edit_->stepBookmarkNumber(delta, previewDocumentsLoaded_); if (n >= 0 && !isComparisonRunning()) goToBookmark(n); else statusLabel_->setText(i18n::tr("当前没有已设置的文本书签。")); }
-void TextComparePage::goToBookmark(int number)
-{
-    if (!edit_->bookmarkMap().contains(number)) { statusLabel_->setText(i18n::tr("文本书签 %1 不存在。").arg(number)); return; }
-    if (previewFilter_ != 0) applyPreviewFilter(0);
-    const quint64 line = edit_->bookmarkMap().value(number);
-    TextPreviewEdit* pri = edit_->focusedPreview(); TextPreviewEdit* peer = (pri == leftPreview_) ? rightPreview_ : leftPreview_;
-    int tb = pri->blockForSourceLine(line); if (tb < 0) tb = peer->blockForSourceLine(line);
-    if (tb < 0) { statusLabel_->setText(i18n::tr("文本书签 %1 的第 %2 行已超出当前文本范围。").arg(number).arg(line)); return; }
-    for (TextPreviewEdit* p : {pri, peer}) { p->setTextCursor(QTextCursor(p->document()->findBlockByNumber(qBound(0, tb, qMax(0, p->document()->blockCount() - 1))))); p->centerCursor(); }
-    statusLabel_->setText(i18n::tr("文本书签 %1：第 %2 行。").arg(number).arg(line)); syncBookmarks();
-}
-void TextComparePage::clearTextBookmarks(bool showStatus) { if (edit_->clearBookmarks()) { syncBookmarks(); if (showStatus) statusLabel_->setText(i18n::tr("已清空全部文本书签。")); emit textBookmarksChanged(); emit sessionStateChanged(); } }
-void TextComparePage::syncBookmarks()
-{
-    const bool idle = !isComparisonRunning(), canT = idle && edit_->currentBookmarkLine(previewDocumentsLoaded_) != 0;
-    if (acts_.toggleLineBookmark) acts_.toggleLineBookmark->setEnabled(canT);
-    for (QAction* a : std::as_const(acts_.toggleBookmarks)) a->setEnabled(canT);
-    for (int i = 0; i < acts_.goToBookmarks.size(); ++i) acts_.goToBookmarks.at(i)->setEnabled(idle && edit_->bookmarkMap().contains(i));
-    const int bmCount = edit_->bookmarkMap().size();
-    const bool any = idle && bmCount > 0;
-    acts_.clearBookmarks->setEnabled(any); if (acts_.nextBookmark) acts_.nextBookmark->setEnabled(any); if (acts_.prevBookmark) acts_.prevBookmark->setEnabled(any);
-    if (bookmarksButton_) {
-        bookmarksButton_->setText(bmCount > 0 ? i18n::tr("书签 (%1)").arg(bmCount) : i18n::tr("书签"));
-        bookmarksButton_->setEnabled(idle && previewDocumentsLoaded_);
-    }
-}
 
-void TextComparePage::setSideReadOnly(bool rightSide, bool readOnly)
-{
-    QToolButton* btn = rightSide ? rightReadOnlyButton_ : leftReadOnlyButton_;
-    if (btn && btn->isChecked() != readOnly) btn->setChecked(readOnly);
-    else applyReadOnlyLockStates();
-}
+void TextComparePage::setTextBookmarks(const QVector<QPair<int, quint64>>& bms) { TextBookmarkLockController::setTextBookmarks(BFC_TEXT_BM_LOCK_CTX(), bms); }
+bool TextComparePage::toggleQuickBookmarkAtLine(quint64 line1Based) { return TextBookmarkLockController::toggleQuickBookmarkAtLine(BFC_TEXT_BM_LOCK_CTX(), line1Based); }
+void TextComparePage::stepBookmark(int delta) { TextBookmarkLockController::stepBookmark(BFC_TEXT_BM_LOCK_CTX(), delta); }
+void TextComparePage::goToBookmark(int number) { TextBookmarkLockController::goToBookmark(BFC_TEXT_BM_LOCK_CTX(), number); }
+void TextComparePage::clearTextBookmarks(bool showStatus) { TextBookmarkLockController::clearTextBookmarks(BFC_TEXT_BM_LOCK_CTX(), showStatus); }
+void TextComparePage::syncBookmarks() { TextBookmarkLockController::syncBookmarks(BFC_TEXT_BM_LOCK_CTX()); }
+void TextComparePage::setSideReadOnly(bool rightSide, bool readOnly) { TextBookmarkLockController::setSideReadOnly(BFC_TEXT_BM_LOCK_CTX(), rightSide, readOnly); }
 bool TextComparePage::isSideReadOnly(bool rightSide) const
 {
     QToolButton* btn = rightSide ? rightReadOnlyButton_ : leftReadOnlyButton_;
     return btn && btn->isChecked();
 }
-bool TextComparePage::rejectIfSideReadOnly(bool rightSide, const QString& action)
-{
-    if (!isSideReadOnly(rightSide)) return false;
-    statusLabel_->setText(i18n::tr("%1已设为只读锁定，无法%2。请先解除只读锁。").arg(rightSide ? i18n::tr("右侧文本") : i18n::tr("左侧文本"), action));
-    return true;
-}
-void TextComparePage::applyReadOnlyLockStates()
-{
-    const bool inlineOn = edit_ && edit_->inlineEditing();
-    if (leftPreview_) leftPreview_->setReadOnly(!inlineOn || isSideReadOnly(false));
-    if (rightPreview_) rightPreview_->setReadOnly(!inlineOn || isSideReadOnly(true));
-    updateCopyActions();
-    setInlineDirty();
-}
-void TextComparePage::showBookmarkListPopover()
-{
-    if (isComparisonRunning()) return;
-    TextBookmarkPopover::showForPage(
-        this, bookmarksButton_, edit_->bookmarkMap(), leftPreview_, rightPreview_,
-        edit_->currentBookmarkLine(previewDocumentsLoaded_) != 0,
-        [this](int num) { goToBookmark(num); },
-        [this]() { toggleQuickBookmarkAtLine(0); showBookmarkListPopover(); },
-        [this](int num) {
-            QVector<QPair<int, quint64>> kept;
-            for (auto it = edit_->bookmarkMap().cbegin(); it != edit_->bookmarkMap().cend(); ++it)
-                if (it.key() != num) kept.append({it.key(), it.value()});
-            setTextBookmarks(kept);
-            showBookmarkListPopover();
-        },
-        [this]() { clearTextBookmarks(true); });
-}
+bool TextComparePage::rejectIfSideReadOnly(bool rightSide, const QString& action) { return TextBookmarkLockController::rejectIfSideReadOnly(BFC_TEXT_BM_LOCK_CTX(), rightSide, action); }
+void TextComparePage::applyReadOnlyLockStates() { TextBookmarkLockController::applyReadOnlyLockStates(BFC_TEXT_BM_LOCK_CTX()); }
+void TextComparePage::showBookmarkListPopover() { TextBookmarkLockController::showBookmarkListPopover(BFC_TEXT_BM_LOCK_CTX()); }
+#undef BFC_TEXT_BM_LOCK_CTX
+
 void TextComparePage::setManualAlignments(const QVector<TextManualAlignment>& aligns) { edit_->setManualAlignments(aligns); if (previewDocumentsLoaded_) { buildAlignPreview(); applyDifferenceHighlights(currentDifference_, false); } syncAlign(); emit sessionStateChanged(); }
 void TextComparePage::syncAlign()
 {
     const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_
         && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
-    acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av); acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment()); acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
-    setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
-    const bool pending = av && edit_->manualAlignmentPending();
-    if (pending) {
-        const auto range = edit_->pendingManualAlignmentRange();
-        const bool srcLeft = edit_->pendingManualAlignmentIsLeft();
-        leftPreview_->setPendingAlignSourceRange(srcLeft ? range.first : 0, srcLeft ? range.second : 0);
-        rightPreview_->setPendingAlignSourceRange(srcLeft ? 0 : range.first, srcLeft ? 0 : range.second);
-        leftPreview_->setPendingAlignTargetMode(!srcLeft);
-        rightPreview_->setPendingAlignTargetMode(srcLeft);
-        if (manualAlignBanner_ && manualAlignBannerLabel_) {
-            const QString rangeText = (range.first == range.second)
-                ? i18n::tr("第 %1 行").arg(range.first)
-                : i18n::tr("第 %1–%2 行").arg(range.first).arg(range.second);
-            manualAlignBannerLabel_->setText(
-                i18n::tr("手工对齐模式 (F6)：已锚定%1 %2 — 请单击%3目标行完成对齐（按 Esc 取消）")
-                    .arg(srcLeft ? i18n::tr("左侧") : i18n::tr("右侧"),
-                         rangeText,
-                         srcLeft ? i18n::tr("右侧") : i18n::tr("左侧")));
-            if (manualAlignClearBtn_) manualAlignClearBtn_->setVisible(edit_->manualAlignmentCount() > 0);
-            manualAlignBanner_->setVisible(true);
-        }
-    } else {
-        leftPreview_->setPendingAlignSourceRange(0, 0);
-        rightPreview_->setPendingAlignSourceRange(0, 0);
-        leftPreview_->setPendingAlignTargetMode(false);
-        rightPreview_->setPendingAlignTargetMode(false);
-        if (manualAlignBanner_) manualAlignBanner_->setVisible(false);
-    }
+    TextPageMenuController::syncManualAlignUi(
+        this, av, edit_.get(), leftPreview_, rightPreview_, acts_,
+        {manualAlignBanner_, manualAlignBannerLabel_, manualAlignClearBtn_, manualAlignCancelBtn_});
 }
 void TextComparePage::buildAlignPreview()
 {

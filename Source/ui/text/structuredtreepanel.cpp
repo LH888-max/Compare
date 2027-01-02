@@ -1,5 +1,6 @@
 #include "structuredtreepanel.h"
 #include "apptheme_tokens.h"
+#include "responsivecommandbar.h"
 #include "smoothscroll.h"
 
 #include "semanticdiffmodel.h"
@@ -52,28 +53,26 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     rootLayout->setContentsMargins(0, 0, 0, 0);
     rootLayout->setSpacing(0);
 
-    // Compact toolbar row
-    auto* toolbar = new QWidget(this);
-    toolbar->setObjectName(QStringLiteral("structuredTreeToolbar"));
-    auto* tb = new QHBoxLayout(toolbar);
-    tb->setContentsMargins(6, 4, 6, 4);
-    tb->setSpacing(4);
+    // Compact responsive toolbar (overflows secondary buttons cleanly on narrow/split widths)
+    auto* toolbar = new ResponsiveCommandBar(QStringLiteral("structuredTreeToolbar"), this);
+    toolbar->setProperty("responsiveWideWidth", 980);
+    toolbar->setProperty("responsiveCompactWidth", 720);
 
     formatBadge_ = new QLabel(i18n::tr("结构化"), toolbar);
     formatBadge_->setObjectName(QStringLiteral("structuredTreeFormatBadge"));
     formatBadge_->setProperty("role", QStringLiteral("keyCap"));
-    tb->addWidget(formatBadge_);
+    toolbar->addWidget(formatBadge_);
 
     yamlDocCombo_ = new QComboBox(toolbar);
     yamlDocCombo_->setObjectName(QStringLiteral("structuredYamlDocCombo"));
     yamlDocCombo_->setToolTip(i18n::tr("切换多文档 YAML 中的当前文档槽位"));
-    yamlDocCombo_->setMinimumWidth(140);
-    yamlDocCombo_->setMaximumWidth(260);
+    yamlDocCombo_->setMinimumWidth(120);
+    yamlDocCombo_->setMaximumWidth(220);
     yamlDocCombo_->hide();
     connect(yamlDocCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
         if (idx >= 0) selectYamlDoc(idx);
     });
-    tb->addWidget(yamlDocCombo_);
+    toolbar->addWidget(yamlDocCombo_);
 
     yamlAllDocsBtn_ = new QToolButton(toolbar);
     yamlAllDocsBtn_->setObjectName(QStringLiteral("structuredYamlAllDocsBtn"));
@@ -89,13 +88,14 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
             selectYamlDoc(yamlDocCombo_ ? qMax(0, yamlDocCombo_->currentIndex()) : 0);
         }
     });
-    tb->addWidget(yamlAllDocsBtn_);
+    toolbar->addButton(yamlAllDocsBtn_, ResponsiveCommandBar::Secondary);
 
     summaryLabel_ = new QLabel(i18n::tr("未加载"), toolbar);
     summaryLabel_->setObjectName(QStringLiteral("structuredTreeSummary"));
-    tb->addWidget(summaryLabel_);
+    summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    summaryLabel_->setMinimumWidth(64);
+    toolbar->addAuxiliaryWidget(summaryLabel_, ResponsiveCommandBar::WideOnly);
 
-    tb->addSpacing(4);
     const char* filterNames[5] = {i18n::trNoop("全部"), i18n::trNoop("差异"), i18n::trNoop("仅左"), i18n::trNoop("仅右"), i18n::trNoop("相同")};
     const char* filterObjNames[5] = {
         "structuredFilterAll", "structuredFilterDiff",
@@ -112,20 +112,19 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
             setFilterMode(static_cast<FilterMode>(i));
         });
         filterButtons_[i] = btn;
-        tb->addWidget(btn);
+        toolbar->addButton(btn, i < 2 ? ResponsiveCommandBar::Essential : ResponsiveCommandBar::Secondary);
     }
 
-    tb->addSpacing(4);
     searchEdit_ = new QLineEdit(toolbar);
     searchEdit_->setObjectName(QStringLiteral("structuredTreeSearch"));
     searchEdit_->setPlaceholderText(i18n::tr("筛选路径 / 键 / 值..."));
     searchEdit_->setClearButtonEnabled(true);
-    searchEdit_->setMinimumWidth(160);
-    searchEdit_->setMaximumWidth(280);
+    searchEdit_->setMinimumWidth(110);
+    searchEdit_->setMaximumWidth(260);
     connect(searchEdit_, &QLineEdit::textChanged, this, [this](const QString&) {
         applyFilterAndSearch();
     });
-    tb->addWidget(searchEdit_, 1);
+    toolbar->addWidget(searchEdit_, 1);
 
     prevDiffBtn_ = new QToolButton(toolbar);
     prevDiffBtn_->setObjectName(QStringLiteral("structuredPrevDiffBtn"));
@@ -133,7 +132,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     prevDiffBtn_->setAutoRaise(true);
     prevDiffBtn_->setToolTip(i18n::tr("跳转到上一处语义差异 (F7)"));
     connect(prevDiffBtn_, &QToolButton::clicked, this, [this]() { stepDiff(-1); });
-    tb->addWidget(prevDiffBtn_);
+    toolbar->addButton(prevDiffBtn_, ResponsiveCommandBar::Essential);
 
     nextDiffBtn_ = new QToolButton(toolbar);
     nextDiffBtn_->setObjectName(QStringLiteral("structuredNextDiffBtn"));
@@ -141,21 +140,21 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     nextDiffBtn_->setAutoRaise(true);
     nextDiffBtn_->setToolTip(i18n::tr("跳转到下一处语义差异 (F8)"));
     connect(nextDiffBtn_, &QToolButton::clicked, this, [this]() { stepDiff(1); });
-    tb->addWidget(nextDiffBtn_);
+    toolbar->addButton(nextDiffBtn_, ResponsiveCommandBar::Essential);
 
     expandDiffBtn_ = new QToolButton(toolbar);
     expandDiffBtn_->setObjectName(QStringLiteral("structuredExpandDiffBtn"));
     expandDiffBtn_->setText(i18n::tr("展开差异"));
     expandDiffBtn_->setAutoRaise(true);
     connect(expandDiffBtn_, &QToolButton::clicked, this, &StructuredTreePanel::expandDiffs);
-    tb->addWidget(expandDiffBtn_);
+    toolbar->addButton(expandDiffBtn_, ResponsiveCommandBar::Secondary);
 
     collapseAllBtn_ = new QToolButton(toolbar);
     collapseAllBtn_->setObjectName(QStringLiteral("structuredCollapseAllBtn"));
     collapseAllBtn_->setText(i18n::tr("折叠"));
     collapseAllBtn_->setAutoRaise(true);
     connect(collapseAllBtn_, &QToolButton::clicked, this, &StructuredTreePanel::collapseAll);
-    tb->addWidget(collapseAllBtn_);
+    toolbar->addButton(collapseAllBtn_, ResponsiveCommandBar::Secondary);
 
     mergeL2RBtn_ = new QToolButton(toolbar);
     mergeL2RBtn_->setObjectName(QStringLiteral("structuredMergeL2RBtn"));
@@ -163,7 +162,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     mergeL2RBtn_->setAutoRaise(true);
     mergeL2RBtn_->setToolTip(i18n::tr("将选中节点或子树（支持多选）从左侧合并到右侧"));
     connect(mergeL2RBtn_, &QToolButton::clicked, this, [this]() { mergeSelected(true); });
-    tb->addWidget(mergeL2RBtn_);
+    toolbar->addButton(mergeL2RBtn_, ResponsiveCommandBar::Secondary);
 
     mergeR2LBtn_ = new QToolButton(toolbar);
     mergeR2LBtn_->setObjectName(QStringLiteral("structuredMergeR2LBtn"));
@@ -171,35 +170,35 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     mergeR2LBtn_->setAutoRaise(true);
     mergeR2LBtn_->setToolTip(i18n::tr("将选中节点或子树（支持多选）从右侧合并到左侧"));
     connect(mergeR2LBtn_, &QToolButton::clicked, this, [this]() { mergeSelected(false); });
-    tb->addWidget(mergeR2LBtn_);
+    toolbar->addButton(mergeR2LBtn_, ResponsiveCommandBar::Secondary);
 
     undoBtn_ = new QToolButton(toolbar);
     undoBtn_->setObjectName(QStringLiteral("structuredUndoBtn"));
     undoBtn_->setText(i18n::tr("撤销"));
     undoBtn_->setAutoRaise(true);
     connect(undoBtn_, &QToolButton::clicked, this, &StructuredTreePanel::undo);
-    tb->addWidget(undoBtn_);
+    toolbar->addButton(undoBtn_, ResponsiveCommandBar::Secondary);
 
     redoBtn_ = new QToolButton(toolbar);
     redoBtn_->setObjectName(QStringLiteral("structuredRedoBtn"));
     redoBtn_->setText(i18n::tr("重做"));
     redoBtn_->setAutoRaise(true);
     connect(redoBtn_, &QToolButton::clicked, this, &StructuredTreePanel::redo);
-    tb->addWidget(redoBtn_);
+    toolbar->addButton(redoBtn_, ResponsiveCommandBar::Secondary);
 
     saveLeftBtn_ = new QToolButton(toolbar);
     saveLeftBtn_->setObjectName(QStringLiteral("structuredSaveLeftBtn"));
     saveLeftBtn_->setText(i18n::tr("保存左"));
     saveLeftBtn_->setAutoRaise(true);
     connect(saveLeftBtn_, &QToolButton::clicked, this, [this]() { emit saveRequested(false); });
-    tb->addWidget(saveLeftBtn_);
+    toolbar->addButton(saveLeftBtn_, ResponsiveCommandBar::Secondary);
 
     saveRightBtn_ = new QToolButton(toolbar);
     saveRightBtn_->setObjectName(QStringLiteral("structuredSaveRightBtn"));
     saveRightBtn_->setText(i18n::tr("保存右"));
     saveRightBtn_->setAutoRaise(true);
     connect(saveRightBtn_, &QToolButton::clicked, this, [this]() { emit saveRequested(true); });
-    tb->addWidget(saveRightBtn_);
+    toolbar->addButton(saveRightBtn_, ResponsiveCommandBar::Secondary);
 
     backToTextBtn_ = new QToolButton(toolbar);
     backToTextBtn_->setObjectName(QStringLiteral("structuredBackToTextBtn"));
@@ -207,7 +206,7 @@ StructuredTreePanel::StructuredTreePanel(QWidget* parent)
     backToTextBtn_->setAutoRaise(true);
     backToTextBtn_->setToolTip(i18n::tr("切换回纯文本并排对比视图"));
     connect(backToTextBtn_, &QToolButton::clicked, this, &StructuredTreePanel::switchToTextRequested);
-    tb->addWidget(backToTextBtn_);
+    toolbar->addButton(backToTextBtn_, ResponsiveCommandBar::Essential);
 
     rootLayout->addWidget(toolbar);
 

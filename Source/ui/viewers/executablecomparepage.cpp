@@ -322,13 +322,41 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     sessionHeader->addExtension(sessionAdvancedRow);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
+    expandAllAction_ = new QAction(i18n::tr("展开全部分组"), this);
+    expandAllAction_->setObjectName(QStringLiteral("executableExpandAllAction"));
+    collapseAllAction_ = new QAction(i18n::tr("折叠全部分组"), this);
+    collapseAllAction_->setObjectName(QStringLiteral("executableCollapseAllAction"));
+    connect(expandAllAction_, &QAction::triggered, this, [this]() {
+        model_->expandAllGroups();
+        pairedResults_->refreshNavigation();
+    });
+    connect(collapseAllAction_, &QAction::triggered, this, [this]() {
+        model_->collapseAllGroups();
+        pairedResults_->refreshNavigation();
+    });
+
+    auto ensureCollapsedDiffsExpanded = [this]() {
+        if (model_->expandGroupsWithDifferences()) {
+            pairedResults_->refreshNavigation();
+        }
+    };
+    if (auto* prevBtn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference"))) {
+        connect(prevBtn, &QPushButton::pressed, this, ensureCollapsedDiffsExpanded);
+    }
+    if (auto* nextBtn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference"))) {
+        connect(nextBtn, &QPushButton::pressed, this, ensureCollapsedDiffsExpanded);
+    }
+
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_},
                              {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_},
                           {QString(), nullptr, rightBrowseAction_},
                           {QString(), nullptr, exportAction_}};
-    shellCommands.view = {{QString(), nullptr, differencesAction_}};
+    shellCommands.view = {{QString(), nullptr, differencesAction_},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, expandAllAction_},
+                          {QString(), nullptr, collapseAllAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -658,6 +686,10 @@ void ExecutableComparePage::comparisonCompleted(
 {
     result_ = result;
     populateTable();
+    if (model_->totalDifferenceCount() > 0 && model_->visibleDifferenceCount() == 0) {
+        model_->expandGroupsWithDifferences();
+        pairedResults_->refreshNavigation();
+    }
     pairedResults_->selectFirstDifference();
     progressBar_->setValue(progressBar_->maximum());
     const int totalDiffs = model_->totalDifferenceCount();

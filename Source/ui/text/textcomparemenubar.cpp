@@ -180,6 +180,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     if (parent) parent->addAction(a_.prevBookmark);
 
     QMenu* viewMenu = addMenu(i18n::tr("视图(&V)"));
+    viewMenu->setObjectName(QStringLiteral("viewMenu"));
     for (int i = 0; i < 4; ++i) {
         QToolButton* btn = b.filterBtns[i];
         QAction* act = viewMenu->addAction(btn->text());
@@ -201,7 +202,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.visibleWhitespace = viewMenu->addAction(i18n::tr("可见空白字符"));
     a_.visibleWhitespace->setObjectName(QStringLiteral("textVisibleWhitespaceAction"));
     a_.visibleWhitespace->setCheckable(true);
-    a_.showLineEndings = viewMenu->addAction(i18n::tr("显示换行符 (CRLF/LF)"));
+    a_.showLineEndings = viewMenu->addAction(i18n::tr("显示换行符 (CRLF/LF/CR)"));
     a_.showLineEndings->setObjectName(QStringLiteral("textShowLineEndingsAction"));
     a_.showLineEndings->setCheckable(true);
     a_.lineNumbers = viewMenu->addAction(i18n::tr("行号"));
@@ -219,7 +220,7 @@ TextCompareMenuBar::TextCompareMenuBar(QWidget* parent,
     a_.ruler->setObjectName(QStringLiteral("textRulerAction"));
     a_.ruler->setCheckable(true);
     a_.ruler->setChecked(true);
-    a_.thumbnail = viewMenu->addAction(i18n::tr("缩略图"));
+    a_.thumbnail = viewMenu->addAction(i18n::tr("差异概览条"));
     a_.thumbnail->setObjectName(QStringLiteral("textThumbnailAction"));
     a_.thumbnail->setCheckable(true);
     a_.thumbnail->setChecked(true);

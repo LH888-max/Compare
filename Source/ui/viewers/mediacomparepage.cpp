@@ -5,6 +5,7 @@
 #include "asynctaskhost.h"
 #include "emptystateoverlay.h"
 #include "formatregistry.h"
+#include "formatutils.h"
 #include "mediacover.h"
 #include "mediacoverpanel.h"
 #include "printbus.h"
@@ -42,6 +43,7 @@
 #include <QSet>
 #include <QShortcut>
 #include <QTableView>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -291,10 +293,39 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     sessionHeader->addExtension(sessionAdvancedRow);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
+    QAction* coverPanelAction = workflowux::registerOptionalPanel(
+        this, coverPanel_, i18n::tr("专辑封面图对照面板"),
+        QStringLiteral("media/coverPanelVisible"), false,
+        coverButton_, coverPanel_->closeButton());
+    connect(coverPanel_, &MediaCoverPanel::compareCoversRequested, this,
+            [this](const QByteArray& leftBytes, const QString& leftFmt,
+                   const QByteArray& rightBytes, const QString& rightFmt) {
+        if (!coverTempDir_) coverTempDir_ = std::make_unique<QTemporaryDir>();
+        if (!coverTempDir_->isValid()) return;
+        const int seq = ++coverExportSeq_;
+        auto extOf = [](const QString& fmt) {
+            if (fmt.compare(QStringLiteral("JPEG"), Qt::CaseInsensitive) == 0) return QStringLiteral("jpg");
+            if (fmt.compare(QStringLiteral("WEBP"), Qt::CaseInsensitive) == 0) return QStringLiteral("webp");
+            return QStringLiteral("png");
+        };
+        const QString lp = coverTempDir_->filePath(QStringLiteral("cover_left_%1.%2").arg(seq).arg(extOf(leftFmt)));
+        const QString rp = coverTempDir_->filePath(QStringLiteral("cover_right_%1.%2").arg(seq).arg(extOf(rightFmt)));
+        QFile lf(lp);
+        QFile rf(rp);
+        if (lf.open(QIODevice::WriteOnly | QIODevice::Truncate) && lf.write(leftBytes) == leftBytes.size()
+            && rf.open(QIODevice::WriteOnly | QIODevice::Truncate) && rf.write(rightBytes) == rightBytes.size()) {
+            lf.close();
+            rf.close();
+            emit openFilesRequested(lp, rp);
+        }
+    });
+
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_}, {QString(), nullptr, rightBrowseAction_}, {QString(), nullptr, exportAction_}};
-    shellCommands.view = {{QString(), nullptr, differencesAction_}};
+    shellCommands.view = {{QString(), nullptr, differencesAction_},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, coverPanelAction}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -361,7 +392,6 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
             quickFilterEdit_->selectAll();
         }
     });
-    connect(coverButton_, &QToolButton::toggled, coverPanel_, &QWidget::setVisible);
     connect(swapButton_, &QToolButton::clicked, this, &MediaComparePage::swapSides);
     workflowux::configureExport(exportButton_, i18n::tr("全部已读取的媒体标签和流字段"));
     workflowux::installStandardShortcuts(
@@ -607,9 +637,6 @@ void MediaComparePage::startCompare()
             else {
                 coverPanel_->setCovers(payload->leftCover, payload->leftThumb,
                                        payload->rightCover, payload->rightThumb);
-                if (coverPanel_->hasAnyCover()) {
-                    coverButton_->setChecked(true);
-                }
                 comparisonCompleted(payload->result);
             }
             setRunning(false);
@@ -656,8 +683,11 @@ void MediaComparePage::updateProgress(int filesProcessed,
 {
     progressBar_->setRange(0, filesTotal);
     progressBar_->setValue(filesProcessed);
-    statusLabel_->setText(i18n::tr("已读取 %1 / %2 个文件，元数据 %3 字节")
-                              .arg(filesProcessed).arg(filesTotal).arg(metadataBytesRead));
+    statusLabel_->setText(i18n::tr("已读取 %1 / %2 个文件，元数据 %3")
+                              .arg(filesProcessed)
+                              .arg(filesTotal)
+                              .arg(formatutils::formatBytes(static_cast<qint64>(metadataBytesRead),
+                                                            formatutils::ByteUnitStyle::Short)));
 }
 
 void MediaComparePage::comparisonCompleted(const mediacompare::MediaCompareResult& result)

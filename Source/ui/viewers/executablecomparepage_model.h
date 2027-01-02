@@ -43,6 +43,9 @@ public:
     int columnCount(const QModelIndex& parent = QModelIndex()) const override;
     bool isGroupHeaderRow(int row) const;
     void toggleGroupAtRow(int row);
+    void expandAllGroups();
+    void collapseAllGroups();
+    bool expandGroupsWithDifferences();
     int totalDifferenceCount() const;
     int visibleDifferenceCount() const;
 

@@ -23,20 +23,26 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
+#include <QShortcut>
 #include <QSizePolicy>
 #include <QTableView>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
+#include <map>
 #include <memory>
 
 namespace {
@@ -84,22 +90,97 @@ QString formatMergeTime(qint64 modifiedMs)
 
 class FolderMergeTableModel final : public QAbstractTableModel {
 public:
+    struct DisplayRow {
+        bool isDir = false;
+        int depth = 0;
+        int entryIndex = -1;
+        QString dirPath;
+        QString label;
+        int childCount = 0;
+        int conflictCount = 0;
+    };
+
     FolderMergeTableModel(const QVector<foldermerge::MergeEntry>* entries, QObject* parent)
         : QAbstractTableModel(parent), entries_(entries)
     {
     }
 
+    void setStructured(bool on)
+    {
+        if (structured_ == on) return;
+        structured_ = on;
+        rebuildRows();
+    }
+
+    bool isStructured() const { return structured_; }
+
     void setVisibleIndices(QVector<int> indices)
     {
-        beginResetModel();
         visibleIndices_ = std::move(indices);
-        endResetModel();
+        rebuildRows();
+    }
+
+    bool isDirectoryRow(int row) const
+    {
+        return row >= 0 && row < rows_.size() && rows_.at(row).isDir;
+    }
+
+    bool toggleDirectory(int row)
+    {
+        if (!isDirectoryRow(row)) return false;
+        const QString key = rows_.at(row).dirPath;
+        if (collapsedDirs_.contains(key)) collapsedDirs_.remove(key);
+        else collapsedDirs_.insert(key);
+        rebuildRows();
+        return true;
+    }
+
+    void expandAll()
+    {
+        if (collapsedDirs_.isEmpty()) return;
+        collapsedDirs_.clear();
+        rebuildRows();
+    }
+
+    void collapseAll()
+    {
+        if (!structured_) return;
+        QSet<QString> dirs;
+        for (int idx : visibleIndices_) {
+            if (!entries_ || idx < 0 || idx >= entries_->size()) continue;
+            const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
+            int slash = norm.indexOf(QLatin1Char('/'));
+            while (slash > 0) {
+                dirs.insert(norm.left(slash));
+                slash = norm.indexOf(QLatin1Char('/'), slash + 1);
+            }
+        }
+        collapsedDirs_ = dirs;
+        rebuildRows();
+    }
+
+    QVector<int> entryIndicesForRow(int row) const
+    {
+        QVector<int> out;
+        if (row < 0 || row >= rows_.size() || !entries_) return out;
+        const DisplayRow& dr = rows_.at(row);
+        if (!dr.isDir) {
+            if (dr.entryIndex >= 0) out.append(dr.entryIndex);
+            return out;
+        }
+        const QString prefix = dr.dirPath + QLatin1Char('/');
+        for (int idx : visibleIndices_) {
+            if (idx < 0 || idx >= entries_->size()) continue;
+            const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
+            if (norm.startsWith(prefix, Qt::CaseInsensitive)) out.append(idx);
+        }
+        return out;
     }
 
     void notifyRowsChanged(const QList<int>& rows)
     {
         for (int row : rows) {
-            if (row >= 0 && row < visibleIndices_.size()) {
+            if (row >= 0 && row < rows_.size()) {
                 emit dataChanged(index(row, 0), index(row, 8));
             }
         }
@@ -107,12 +188,12 @@ public:
 
     int entryIndexAt(int row) const
     {
-        return (row >= 0 && row < visibleIndices_.size()) ? visibleIndices_.at(row) : -1;
+        return (row >= 0 && row < rows_.size() && !rows_.at(row).isDir) ? rows_.at(row).entryIndex : -1;
     }
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override
     {
-        return parent.isValid() ? 0 : static_cast<int>(visibleIndices_.size());
+        return parent.isValid() ? 0 : static_cast<int>(rows_.size());
     }
 
     int columnCount(const QModelIndex& parent = QModelIndex()) const override
@@ -122,8 +203,41 @@ public:
 
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override
     {
-        if (!index.isValid() || !entries_) return {};
-        const int entryIdx = entryIndexAt(index.row());
+        if (!index.isValid() || !entries_ || index.row() < 0 || index.row() >= rows_.size()) return {};
+        const DisplayRow& dr = rows_.at(index.row());
+        if (dr.isDir) {
+            if (role == Qt::UserRole) return -1;
+            if (role == Qt::UserRole + 1) return dr.conflictCount > 0;
+            if (role == Qt::FontRole && index.column() == 0) {
+                QFont f;
+                f.setBold(true);
+                return f;
+            }
+            if (role == Qt::BackgroundRole) {
+                const bool dark = apptheme::isAppDarkPalette();
+                const apptheme::Tokens tk = apptheme::tokens(dark);
+                return QBrush(apptheme::blendOver(
+                    QColor(tk.textPrimary.red(), tk.textPrimary.green(), tk.textPrimary.blue(), dark ? 18 : 10),
+                    tk.surface));
+            }
+            if (role == Qt::DisplayRole) {
+                if (index.column() == 0) {
+                    const QString indent(dr.depth * 2, QLatin1Char(' '));
+                    const QString arrow = collapsedDirs_.contains(dr.dirPath)
+                        ? QStringLiteral("▸ ") : QStringLiteral("▾ ");
+                    return indent + arrow + dr.label;
+                }
+                if (index.column() == 1) {
+                    return dr.conflictCount > 0
+                        ? i18n::tr("%1 项（%2 冲突）").arg(dr.childCount).arg(dr.conflictCount)
+                        : i18n::tr("%1 项").arg(dr.childCount);
+                }
+                return {};
+            }
+            if (role == Qt::ToolTipRole) return dr.dirPath;
+            return {};
+        }
+        const int entryIdx = dr.entryIndex;
         if (entryIdx < 0 || entryIdx >= entries_->size()) return {};
         const foldermerge::MergeEntry& entry = entries_->at(entryIdx);
         if (role == Qt::UserRole) {
@@ -178,8 +292,9 @@ public:
             return {};
         }
         if (role == Qt::ToolTipRole) {
-            return i18n::tr("左侧：%1（%2）\n基准：%3（%4）\n右侧：%5（%6）")
-                .arg(formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
+            return i18n::tr("%1\n左侧：%2（%3）\n基准：%4（%5）\n右侧：%6（%7）")
+                .arg(entry.relativePath,
+                     formatMergeSize(entry.leftSize), formatMergeTime(entry.leftModifiedMs),
                      formatMergeSize(entry.baseSize), formatMergeTime(entry.baseModifiedMs),
                      formatMergeSize(entry.rightSize), formatMergeTime(entry.rightModifiedMs));
         }
@@ -187,7 +302,11 @@ public:
             return {};
         }
         switch (index.column()) {
-        case 0: return entry.relativePath;
+        case 0:
+            if (structured_ && dr.depth > 0) {
+                return QString(dr.depth * 2, QLatin1Char(' ')) + dr.label;
+            }
+            return entry.relativePath;
         case 1: return foldermerge::statusName(entry.status);
         case 2: return foldermerge::choiceName(entry.choice);
         case 3: return formatMergeSize(entry.leftSize);
@@ -212,14 +331,168 @@ public:
     }
 
 private:
+    static bool isEntryConflict(const foldermerge::MergeEntry& e)
+    {
+        return e.choice == foldermerge::Unresolved
+            || e.status == foldermerge::Conflict
+            || e.status == foldermerge::AddedConflict
+            || e.status == foldermerge::DeleteConflict
+            || e.status == foldermerge::ReadError;
+    }
+
+    void rebuildRows()
+    {
+        beginResetModel();
+        rows_.clear();
+        if (!entries_ || visibleIndices_.isEmpty()) {
+            endResetModel();
+            return;
+        }
+        if (!structured_) {
+            rows_.reserve(visibleIndices_.size());
+            for (int idx : visibleIndices_) {
+                if (idx < 0 || idx >= entries_->size()) continue;
+                rows_.append(DisplayRow{false, 0, idx, QString(), entries_->at(idx).relativePath, 0, 0});
+            }
+            endResetModel();
+            return;
+        }
+
+        // Build hierarchical directory tree preserving deterministic sorted order.
+        struct DirNode {
+            QString name;
+            QString fullPath;
+            std::map<QString, std::unique_ptr<DirNode>> children;
+            QVector<int> files;
+            int totalFiles = 0;
+            int conflictFiles = 0;
+        };
+        DirNode root;
+        for (int idx : visibleIndices_) {
+            if (idx < 0 || idx >= entries_->size()) continue;
+            const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
+            const QStringList parts = norm.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+            DirNode* cur = &root;
+            QString acc;
+            const bool isConf = isEntryConflict(entries_->at(idx));
+            for (int i = 0; i + 1 < parts.size(); ++i) {
+                const QString& seg = parts.at(i);
+                acc = acc.isEmpty() ? seg : (acc + QLatin1Char('/') + seg);
+                auto& slot = cur->children[seg.toLower() + QLatin1Char('|') + seg];
+                if (!slot) {
+                    slot = std::make_unique<DirNode>();
+                    slot->name = seg;
+                    slot->fullPath = acc;
+                }
+                cur = slot.get();
+                ++cur->totalFiles;
+                if (isConf) ++cur->conflictFiles;
+            }
+            cur->files.append(idx);
+        }
+
+        std::function<void(const DirNode&, int)> emitNode = [&](const DirNode& node, int depth) {
+            for (const auto& kv : node.children) {
+                const DirNode& child = *kv.second;
+                rows_.append(DisplayRow{true, depth, -1, child.fullPath, child.name,
+                                        child.totalFiles, child.conflictFiles});
+                if (!collapsedDirs_.contains(child.fullPath)) {
+                    emitNode(child, depth + 1);
+                }
+            }
+            for (int idx : node.files) {
+                const QString norm = QDir::fromNativeSeparators(entries_->at(idx).relativePath);
+                const int slash = norm.lastIndexOf(QLatin1Char('/'));
+                const QString leaf = (slash >= 0) ? norm.mid(slash + 1) : norm;
+                rows_.append(DisplayRow{false, depth, idx, QString(), leaf, 0, 0});
+            }
+        };
+        emitNode(root, 0);
+        endResetModel();
+    }
+
     const QVector<foldermerge::MergeEntry>* entries_ = nullptr;
     QVector<int> visibleIndices_;
+    QVector<DisplayRow> rows_;
+    QSet<QString> collapsedDirs_;
+    bool structured_ = true;
 };
 
 void FolderMergePage::initTableModel()
 {
     tableModel_ = new FolderMergeTableModel(&entries_, this);
     table_->setModel(tableModel_);
+    connect(table_, &QTableView::clicked, this, [this](const QModelIndex& idx) {
+        if (idx.isValid() && tableModel_ && tableModel_->isDirectoryRow(idx.row())) {
+            tableModel_->toggleDirectory(idx.row());
+            if (diffOverview_) diffOverview_->rebuildCache();
+            updateChoiceButtons();
+        }
+    });
+    auto* spaceToggle = new QShortcut(QKeySequence(Qt::Key_Space), table_);
+    spaceToggle->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(spaceToggle, &QShortcut::activated, this, [this]() {
+        const QModelIndex cur = table_->currentIndex();
+        if (cur.isValid() && tableModel_ && tableModel_->toggleDirectory(cur.row())) {
+            if (diffOverview_) diffOverview_->rebuildCache();
+            updateChoiceButtons();
+        }
+    });
+}
+
+void FolderMergePage::setDetailColumnsVisible(bool visible)
+{
+    if (!table_) return;
+    for (int col = 3; col <= 8; ++col) {
+        table_->setColumnHidden(col, !visible);
+    }
+}
+
+void FolderMergePage::setStructuredTreeMode(bool enabled)
+{
+    if (!tableModel_) return;
+    tableModel_->setStructured(enabled);
+    if (diffOverview_) diffOverview_->rebuildCache();
+    updateChoiceButtons();
+}
+
+void FolderMergePage::expandAllDirectories()
+{
+    if (!tableModel_) return;
+    tableModel_->expandAll();
+    if (diffOverview_) diffOverview_->rebuildCache();
+    updateChoiceButtons();
+}
+
+void FolderMergePage::collapseAllDirectories()
+{
+    if (!tableModel_) return;
+    tableModel_->collapseAll();
+    if (diffOverview_) diffOverview_->rebuildCache();
+    updateChoiceButtons();
+}
+
+void FolderMergePage::jumpConflict(int dir)
+{
+    if (!table_ || !tableModel_) return;
+    const int rows = tableModel_->rowCount();
+    if (rows <= 0) return;
+    const int rawCur = table_->currentIndex().row();
+    const int start = (rawCur < 0) ? (dir > 0 ? -1 : rows) : rawCur;
+    for (int step = 1; step <= rows; ++step) {
+        const int r = (start + dir * step + rows * 2) % rows;
+        const int ei = entryIndexAtRow(r);
+        if (ei >= 0 && ei < entries_.size()
+            && (entries_.at(ei).choice == foldermerge::Unresolved
+                || entries_.at(ei).status == foldermerge::Conflict
+                || entries_.at(ei).status == foldermerge::AddedConflict
+                || entries_.at(ei).status == foldermerge::DeleteConflict
+                || entries_.at(ei).status == foldermerge::ReadError)) {
+            table_->selectRow(r);
+            table_->scrollTo(tableModel_->index(r, 0), QAbstractItemView::PositionAtCenter);
+            return;
+        }
+    }
 }
 
 int FolderMergePage::entryIndexAtRow(int row) const
@@ -362,9 +635,18 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
     }
     QList<int> rows = selectedRows.values();
     std::sort(rows.begin(), rows.end());
-    QString error;
+    QSet<int> targetEntries;
     for (int row : rows) {
-        const int entryIdx = entryIndexAtRow(row);
+        if (tableModel_) {
+            for (int ei : tableModel_->entryIndicesForRow(row)) {
+                targetEntries.insert(ei);
+            }
+        }
+    }
+    QList<int> entryList = targetEntries.values();
+    std::sort(entryList.begin(), entryList.end());
+    QString error;
+    for (int entryIdx : entryList) {
         if (entryIdx < 0 || entryIdx >= entries_.size()) continue;
         if (!foldermerge::setChoice(&entries_, entryIdx, choice, &error)) {
             QMessageBox::warning(this, i18n::tr("选择失败"), error);
@@ -375,7 +657,7 @@ void FolderMergePage::choose(foldermerge::MergeChoice choice)
         }
     }
     const int filterMode = filterCombo_ ? filterCombo_->currentData().toInt() : 0;
-    if (filterMode == 1 || !tableModel_) {
+    if (filterMode == 1 || !tableModel_ || tableModel_->isStructured()) {
         rebuildTable();
     } else {
         tableModel_->notifyRowsChanged(rows);
@@ -395,10 +677,6 @@ bool FolderMergePage::entryMatchesFilter(const foldermerge::MergeEntry& entry) c
             || entry.status == foldermerge::ReadError;
         if (!isConflict) return false;
     } else if (mode == 2) {
-        if (entry.choice != foldermerge::UseMerged) {
-            return false;
-        }
-    } else if (mode == 3) {
         if (entry.status == foldermerge::Equal) return false;
     }
     const QString keyword = filterEdit_ ? filterEdit_->text().trimmed() : QString();
@@ -430,8 +708,15 @@ void FolderMergePage::rebuildTable()
         }
     }
     if (tableModel_) {
+        if (structuredTreeAction_) {
+            tableModel_->setStructured(structuredTreeAction_->isChecked());
+        }
         tableModel_->setVisibleIndices(std::move(visible));
     }
+    if (printPreviewAction_) printPreviewAction_->setEnabled(!entries_.isEmpty());
+    if (exportPdfAction_) exportPdfAction_->setEnabled(!entries_.isEmpty());
+    if (prevConflictBtn_) prevConflictBtn_->setEnabled(!entries_.isEmpty());
+    if (nextConflictBtn_) nextConflictBtn_->setEnabled(!entries_.isEmpty());
     if (diffOverview_) {
         diffOverview_->rebuildCache();
     }

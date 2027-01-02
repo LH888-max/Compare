@@ -206,9 +206,9 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     homeButton_->setCheckable(true);
     homeButton_->setChecked(true);
     homeButton_->setFixedHeight(30);
-    homeButton_->setToolTip(i18n::tr("返回现代主页"));
+    homeButton_->setToolTip(i18n::tr("返回主页"));
     homeButton_->setAccessibleName(i18n::tr("主页"));
-    homeButton_->setAccessibleDescription(i18n::tr("切换到 Compare 现代主页与最近会话列表"));
+    homeButton_->setAccessibleDescription(i18n::tr("切换到 Compare 主页与最近会话列表"));
 
     if (tabs_) {
         tabs_->setParent(this);
@@ -236,7 +236,7 @@ TitleBar::TitleBar(QTabBar* tabs, QWidget* parent)
     themeButton_->setObjectName(QStringLiteral("titleThemeButton"));
     themeButton_->setFixedSize(28, 28);
     themeButton_->setIconSize(QSize(15, 15));
-    themeButton_->setToolTip(i18n::tr("切换浅色 / 深色主题"));
+    themeButton_->setToolTip(i18n::tr("切换主题模式（跟随系统 / 浅色 / 深色）"));
     themeButton_->setAccessibleName(i18n::tr("切换主题"));
 
     minButton_->setObjectName(QStringLiteral("titleMinButton"));

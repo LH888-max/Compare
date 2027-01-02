@@ -1,4 +1,5 @@
 #include "bfc_ui_test_support.h"
+#include "apptheme.h"
 #include "appversion.h"
 #include "comparesession.h"
 #include "compareworkspace.h"
@@ -11,6 +12,7 @@
 #include "segmentedgroup.h"
 #include "sessionrecoverycontroller.h"
 #include "sessionrulesdialog.h"
+#include "settingsdialog.h"
 #include "settingsintegrationpage.h"
 #include "settingsstore.h"
 #include "shellstatus.h"
@@ -35,7 +37,10 @@
 #include <QShortcut>
 #include <QSlider>
 #include <QSplitter>
+#include <QTableView>
+#include <QTableWidget>
 #include <QToolButton>
+#include <QTreeView>
 #include <QVBoxLayout>
 #include <QtTest>
 
@@ -322,17 +327,19 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
         QVERIFY2(hasContextMenuCapability(page.get(), wfId),
                  (ctx + "missing context menu capability on main view").constData());
 
-        // 9. BC5 OptionalPanel guard: any registered optional panel must default hidden & appear in View menu
+        // 9. UX Guard #3 & BC5 OptionalPanel guard:
+        //    Every single one of the 11 workflow pages must expose a non-empty View menu (#viewMenu),
+        //    and any registered optional panel must default hidden & appear in View menu.
         const QList<QWidget*> optPanels = page->findChildren<QWidget*>();
         QMenu* viewMenu = page->findChild<QMenu*>(QStringLiteral("viewMenu"));
+        QVERIFY2(viewMenu != nullptr && !viewMenu->actions().isEmpty(),
+                 (ctx + "every workflow page must expose a non-empty View menu (#viewMenu)").constData());
         for (const QWidget* panel : optPanels) {
             if (!panel->property("bfcOptionalPanel").toBool()) continue;
             const bool defVis = panel->property("bfcOptionalPanelDefaultVisible").toBool();
             QVERIFY2(!defVis, (ctx + "OptionalPanel must default hidden for BC5 restraint").constData());
             QVERIFY2(!panel->isVisible(),
                      (ctx + "OptionalPanel should start hidden on clean default profile").constData());
-            QVERIFY2(viewMenu != nullptr,
-                     (ctx + "Page with OptionalPanel must expose viewMenu").constData());
             bool foundToggle = false;
             const QString wantTitle = panel->property("bfcOptionalPanelTitle").toString();
             for (const QAction* act : viewMenu->actions()) {
@@ -345,6 +352,21 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
             }
             QVERIFY2(foundToggle,
                      (ctx + "OptionalPanel toggle action missing from viewMenu").constData());
+        }
+
+        // 9b. Batch 3 tree-view & restrained-column contracts
+        if (wfId == QLatin1String("folder_merge")) {
+            auto* mergeTable = page->findChild<QTableView*>(QStringLiteral("folderMergeResults"));
+            QVERIFY2(mergeTable != nullptr, (ctx + "missing folderMergeResults table").constData());
+            for (int c = 3; c <= 8; ++c) {
+                QVERIFY2(mergeTable->isColumnHidden(c),
+                         qPrintable(QStringLiteral("%1folderMergeResults detail column %2 must be hidden by default")
+                                        .arg(QString::fromUtf8(ctx)).arg(c)));
+            }
+        } else if (wfId == QLatin1String("registry")) {
+            auto* regTree = page->findChild<QTreeView*>(QStringLiteral("registryTreeView"));
+            QVERIFY2(regTree != nullptr && !regTree->isHidden(),
+                     (ctx + "RegistryComparePage must default to hierarchical QTreeView#registryTreeView").constData());
         }
     }
 }
@@ -624,6 +646,16 @@ void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
     SettingsIntegrationPage integrationPage(&host);
     auto* manageConvBtn = integrationPage.findChild<QPushButton*>(QStringLiteral("settingsManageConvertersBtn"));
     QVERIFY(manageConvBtn != nullptr && manageConvBtn->isEnabled());
+
+    // 6. UX Guard #5: zero global vs page Ctrl+Shift+F shortcut conflict & SettingsDialog Batch 3 polish
+    QVERIFY2(apptheme::customShortcut(QStringLiteral("folderMerge")) != QStringLiteral("Ctrl+Shift+F"),
+             "folderMerge must not collide with folder Find in Files (Ctrl+Shift+F)");
+    SettingsDialog settingsDlg(&host);
+    auto* navSearch = settingsDlg.findChild<QLineEdit*>(QStringLiteral("settingsNavSearchEdit"));
+    auto* fmtTable = settingsDlg.findChild<QTableWidget*>(QStringLiteral("settingsFormatTable"));
+    QVERIFY2(navSearch != nullptr, "SettingsDialog must expose sidebar search input");
+    QVERIFY2(fmtTable != nullptr && fmtTable->columnCount() == 4,
+             "SettingsDialog format table must be simplified to 4 columns");
 }
 
 int main(int argc, char** argv)

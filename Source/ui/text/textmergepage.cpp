@@ -325,14 +325,14 @@ TextMergePage::TextMergePage(const QString& basePath,
     });
     options->addWidget(viewSeg);
     minimapButton_->setObjectName(QStringLiteral("mergeMinimapToggle"));
-    minimapButton_->setText(i18n::tr("缩略图"));
+    minimapButton_->setText(i18n::tr("代码缩略图"));
     minimapButton_->setIcon(apptheme::icon(apptheme::IconId::FilterContext));
     minimapButton_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     minimapButton_->setIconSize(QSize(14, 14));
     minimapButton_->setCheckable(true);
     minimapButton_->setProperty("sectionToggle", true);
     minimapButton_->setToolTip(i18n::tr("一键显示或隐藏合并结果代码缩略图"));
-    options->addButton(minimapButton_, ResponsiveCommandBar::WideOnly, i18n::tr("缩略图"));
+    options->addButton(minimapButton_, ResponsiveCommandBar::WideOnly, i18n::tr("代码缩略图"));
     options->addStretch(1);
     options->addButton(saveButton_, ResponsiveCommandBar::WideOnly);
 

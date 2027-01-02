@@ -89,6 +89,9 @@ QVariant RegistryResultModel::data(const QModelIndex& index, int role) const
     }
     const registrycompare::RegistryDifference& difference =
         entries_.at(rows_.at(index.row()));
+    if (role == Qt::UserRole) {
+        return difference.identity;
+    }
     if (role == PairedResultView::OverviewColorRole) {
         if (difference.kind == registrycompare::Equal) return QVariant();
         const bool dark = apptheme::isAppDarkPalette();

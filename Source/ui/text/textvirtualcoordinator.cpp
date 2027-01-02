@@ -216,11 +216,11 @@ void TextVirtualCoordinator::activate(const QString& leftPath,
     const qint64 leftSz = (std::max)(qint64(0), QFileInfo(leftPath).size());
     const qint64 rightSz = (std::max)(qint64(0), QFileInfo(rightPath).size());
     banner_->setText(
-        i18n::tr("超大文本分页虚拟编辑视图（合计 %1，超过 64 MiB 内存编辑阈值）：正在构建 64 位分页索引，随后即可低内存滚屏、逐块采纳与流式原子写盘。")
+        i18n::tr("大文件分页编辑视图（合计 %1）：正在构建快速索引，完成后可流畅滚屏、逐块采纳并保存。")
             .arg(formatutils::formatBytes(static_cast<quint64>(leftSz + rightSz))));
 
-    leftPane_->setPlaceholderText(i18n::tr("正在构建左侧超大文本 64 位分页索引..."));
-    rightPane_->setPlaceholderText(i18n::tr("正在构建右侧超大文本 64 位分页索引..."));
+    leftPane_->setPlaceholderText(i18n::tr("正在构建左侧大文件索引..."));
+    rightPane_->setPlaceholderText(i18n::tr("正在构建右侧大文件索引..."));
     leftPane_->setDifferences(differences_, options_);
     rightPane_->setDifferences(differences_, options_);
     emit indexReadyChanged(false);
@@ -505,8 +505,8 @@ bool TextVirtualCoordinator::adoptDifferenceSection(int diffRow, bool leftToRigh
     emit dirtyChanged(hasUnsavedChanges());
     if (statusOut) {
         *statusOut = leftToRight
-            ? i18n::tr("已轻量采纳差异块到右侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1)
-            : i18n::tr("已轻量采纳差异块到左侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 流式原子保存）。").arg(secEnd - secStart + 1);
+            ? i18n::tr("已采纳差异块到右侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 保存）。").arg(secEnd - secStart + 1)
+            : i18n::tr("已采纳差异块到左侧（共 %1 行；Ctrl+Z 撤销，Ctrl+S 保存）。").arg(secEnd - secStart + 1);
     }
     return true;
 }
@@ -520,7 +520,7 @@ bool TextVirtualCoordinator::undoSide(bool rightSide, QString* statusOut)
     updateBannerSummary();
     emit dirtyChanged(hasUnsavedChanges());
     if (statusOut) {
-        *statusOut = rightSide ? i18n::tr("已撤销右侧虚拟补丁。") : i18n::tr("已撤销左侧虚拟补丁。");
+        *statusOut = rightSide ? i18n::tr("已撤销右侧修改。") : i18n::tr("已撤销左侧修改。");
     }
     return true;
 }
@@ -534,7 +534,7 @@ bool TextVirtualCoordinator::redoSide(bool rightSide, QString* statusOut)
     updateBannerSummary();
     emit dirtyChanged(hasUnsavedChanges());
     if (statusOut) {
-        *statusOut = rightSide ? i18n::tr("已重做右侧虚拟补丁。") : i18n::tr("已重做左侧虚拟补丁。");
+        *statusOut = rightSide ? i18n::tr("已重做右侧修改。") : i18n::tr("已重做左侧修改。");
     }
     return true;
 }
@@ -546,11 +546,11 @@ bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QStrin
     const QString path = rightSide ? rightPath_ : leftPath_;
     const QString encOverride = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
     if (!active_ || !indexReady_ || isSaving() || !patch || !patch->isOpen() || path.isEmpty()) {
-        if (errorOut) *errorOut = i18n::tr("超大文本分页索引未就绪或正在保存，请稍候。");
+        if (errorOut) *errorOut = i18n::tr("大文件索引未就绪或正在保存，请稍候。");
         return false;
     }
     if (!patch->isDirty()) {
-        if (statusOut) *statusOut = i18n::tr("当前侧没有未保存的补丁修改。");
+        if (statusOut) *statusOut = i18n::tr("当前侧没有未保存的修改。");
         return true;
     }
     cancelStreamingFind();
@@ -558,7 +558,7 @@ bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QStrin
     QString err;
     if (!patch->writeAtomically(path, &freshSnap, &err)) {
         if (errorOut) *errorOut = err;
-        if (statusOut) *statusOut = i18n::tr("流式原子保存失败：") + err;
+        if (statusOut) *statusOut = i18n::tr("保存失败：") + err;
         return false;
     }
     auto freshIdx = std::make_shared<textwindow::PagedTextIndex>();
@@ -576,8 +576,8 @@ bool TextVirtualCoordinator::saveSide(bool rightSide, QString* statusOut, QStrin
     emit sideSaved(rightSide);
     if (statusOut) {
         *statusOut = rightSide
-            ? i18n::tr("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
-            : i18n::tr("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。");
+            ? i18n::tr("右侧大文件已保存（保持原编码与换行符，按 F5 可重新比较）。")
+            : i18n::tr("左侧大文件已保存（保持原编码与换行符，按 F5 可重新比较）。");
     }
     return true;
 }
@@ -588,12 +588,12 @@ void TextVirtualCoordinator::saveSideAsync(bool rightSide)
     const QString path = rightSide ? rightPath_ : leftPath_;
     const QString encOverride = rightSide ? rightEncodingOverride_ : leftEncodingOverride_;
     if (!active_ || !indexReady_ || isSaving() || !patch || !patch->isOpen() || path.isEmpty()) {
-        emit statusMessage(i18n::tr("超大文本分页索引未就绪或正在保存，请稍候。")); return;
+        emit statusMessage(i18n::tr("大文件索引未就绪或正在保存，请稍候。")); return;
     }
-    if (!patch->isDirty()) { emit statusMessage(i18n::tr("当前侧没有未保存的补丁修改。")); return; }
+    if (!patch->isDirty()) { emit statusMessage(i18n::tr("当前侧没有未保存的修改。")); return; }
     cancelStreamingFind();
     const quint64 gen = ++saveGen_;
-    emit statusMessage(rightSide ? i18n::tr("正在后台流式原子保存右侧超大文本...") : i18n::tr("正在后台流式原子保存左侧超大文本..."));
+    emit statusMessage(rightSide ? i18n::tr("正在后台保存右侧大文件...") : i18n::tr("正在后台保存左侧大文件..."));
     struct SaveOut { atomicwriter::FileSnapshot snap; std::shared_ptr<textwindow::PagedTextIndex> freshIdx; QString err; bool writeOk = false; };
     auto box = std::make_shared<SaveOut>();
     QPointer<TextVirtualCoordinator> self(this);
@@ -610,14 +610,14 @@ void TextVirtualCoordinator::saveSideAsync(bool rightSide)
         [self, gen, rightSide, patch, box](const comparetask::AsyncTaskOutcome&) {
             if (!self || gen != self->saveGen_ || !self->active_) return;
             VirtualTextPane* pane = rightSide ? self->rightPane_ : self->leftPane_;
-            if (!box->writeOk) { emit self->statusMessage(i18n::tr("流式原子保存失败：") + box->err); emit self->saveFailed(rightSide, box->err); return; }
+            if (!box->writeOk) { emit self->statusMessage(i18n::tr("保存失败：") + box->err); emit self->saveFailed(rightSide, box->err); return; }
             if (box->freshIdx) { patch->reset(box->freshIdx, box->snap); pane->setSource(box->freshIdx); pane->setPatchLayer(patch); }
             else { patch->clear(); pane->clearSource(); }
             self->updateBannerSummary();
             emit self->dirtyChanged(self->hasUnsavedChanges());
             emit self->sideSaved(rightSide);
-            emit self->statusMessage(rightSide ? i18n::tr("右侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。")
-                                               : i18n::tr("左侧超大文本已流式原子保存（保持原编码与换行符，按 F5 可重新比较）。"));
+            emit self->statusMessage(rightSide ? i18n::tr("右侧大文件已保存（保持原编码与换行符，按 F5 可重新比较）。")
+                                               : i18n::tr("左侧大文件已保存（保持原编码与换行符，按 F5 可重新比较）。"));
         });
 }
 
@@ -879,11 +879,11 @@ void TextVirtualCoordinator::updateBannerSummary()
     const bool lDirty = isSideDirty(false);
     const bool rDirty = isSideDirty(true);
     QString dirtyTag;
-    if (lDirty && rDirty) dirtyTag = i18n::tr(" · 左右有未保存采纳补丁");
-    else if (lDirty) dirtyTag = i18n::tr(" · 左侧有未保存采纳补丁");
-    else if (rDirty) dirtyTag = i18n::tr(" · 右侧有未保存采纳补丁");
+    if (lDirty && rDirty) dirtyTag = i18n::tr(" · 左右有未保存修改");
+    else if (lDirty) dirtyTag = i18n::tr(" · 左侧有未保存修改");
+    else if (rDirty) dirtyTag = i18n::tr(" · 右侧有未保存修改");
     banner_->setText(
-        i18n::tr("超大文本分页虚拟编辑视图（合计 %1 · 左 %2 行 / 右 %3 行%4）：恒定低内存滚屏，支持逐块左↔右采纳、Ctrl+Z 撤销、Ctrl+S 流式原子保存与 Ctrl+F 流式查找。")
+        i18n::tr("大文件分页编辑视图（合计 %1 · 左 %2 行 / 右 %3 行%4）：低内存流畅滚屏，支持逐块左↔右采纳、Ctrl+Z 撤销、Ctrl+S 保存与 Ctrl+F 查找。")
             .arg(formatutils::formatBytes(totalBytes))
             .arg(lLines)
             .arg(rLines)

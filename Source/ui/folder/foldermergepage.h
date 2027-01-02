@@ -155,6 +155,11 @@ private:
     bool entryMatchesFilter(const foldermerge::MergeEntry& entry) const;
     void rebuildTable();
     void updateSummary();
+    void setDetailColumnsVisible(bool visible);
+    void setStructuredTreeMode(bool enabled);
+    void expandAllDirectories();
+    void collapseAllDirectories();
+    void jumpConflict(int dir);
     int entryIndexAtRow(int row) const;
     void initTableModel();
 
@@ -180,6 +185,17 @@ private:
     QAction* baseChoiceAction_ = nullptr;
     QAction* rightChoiceAction_ = nullptr;
     QAction* skipChoiceAction_ = nullptr;
+    QToolButton* prevConflictBtn_ = nullptr;
+    QToolButton* nextConflictBtn_ = nullptr;
+    QAction* viewAllAction_ = nullptr;
+    QAction* viewConflictsAction_ = nullptr;
+    QAction* viewChangedAction_ = nullptr;
+    QAction* structuredTreeAction_ = nullptr;
+    QAction* expandAllAction_ = nullptr;
+    QAction* collapseAllAction_ = nullptr;
+    QAction* detailColumnsAction_ = nullptr;
+    QAction* printPreviewAction_ = nullptr;
+    QAction* exportPdfAction_ = nullptr;
     QComboBox* filterCombo_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QToolButton* rulesToggleButton_ = nullptr;

@@ -102,8 +102,15 @@ int main(int argc, char* argv[])
         "executable comparison should complete within timeout");
 
     failures += !require(start->isEnabled() && !cancel->isEnabled()
-                         && exportButton->isEnabled() && table->model()->rowCount() >= 10,
-                         "executable dialog should display extracted PE and version fields");
+                         && exportButton->isEnabled() && table->model()->rowCount() >= 4,
+                         "executable dialog should display extracted PE and version fields (with low-level groups collapsed by default when equal)");
+    if (auto* expandAct = dialog.findChild<QAction*>(QStringLiteral("executableExpandAllAction"))) {
+        const int beforeExpand = table->model()->rowCount();
+        expandAct->trigger();
+        QApplication::processEvents();
+        failures += !require(table->model()->rowCount() > beforeExpand && table->model()->rowCount() >= 10,
+                             "expandAllAction should unfold collapsed PE header and section groups");
+    }
     failures += !require(table->model()->headerData(1, Qt::Horizontal).toString()
                                 == QString::fromUtf8("值")
                          && !table->isColumnHidden(3)
@@ -169,8 +176,15 @@ int main(int argc, char* argv[])
                              "clicking All segment button should restore all executable fields");
 
         // Quick filter narrows rows and restores when cleared
-        const QString filterNeedle = table->model()->index(1, 0).data().toString();
-        failures += !require(!filterNeedle.isEmpty(), "executable row 1 should have a non-empty field name");
+        QString filterNeedle;
+        for (int r = 0; r < fullCount; ++r) {
+            const QModelIndex idx = table->model()->index(r, 0);
+            if (!idx.data(Qt::UserRole).toBool()) {
+                filterNeedle = idx.data().toString().trimmed();
+                if (!filterNeedle.isEmpty()) break;
+            }
+        }
+        failures += !require(!filterNeedle.isEmpty(), "executable model should have a non-empty field name");
         quickFilter->setText(filterNeedle);
         QApplication::processEvents();
         const int filteredCount = table->model()->rowCount();

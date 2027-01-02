@@ -101,6 +101,7 @@ void WindowTests::binaryEnd()
     QVERIFY(QMetaObject::invokeMethod(binPage, "startCompare", Qt::DirectConnection));
     const int tab = tabs->currentIndex();
     const QString started = tabs->tabText(tab);
+    const QString startedTip = tabs->tabToolTip(tab);
     auto* binIface = dynamic_cast<IWorkflowPage*>(binPage);
     QVERIFY(binIface != nullptr);
     QVERIFY(binIface->isBusy());
@@ -111,7 +112,8 @@ void WindowTests::binaryEnd()
     QVERIFY(!tabs->tabToolTip(tab).contains(QStringLiteral("比较中")));
     QVERIFY(bar->toolTip().contains(QStringLiteral("进度 100%")));
     QVERIFY(!bar->toolTip().contains(QStringLiteral("将在完成时标记")));
-    QVERIFY2(started.contains(QStringLiteral("[比较中]")), qPrintable(started));
+    QVERIFY2(!started.contains(QStringLiteral("[比较中]")), qPrintable(started));
+    QVERIFY2(startedTip.contains(QStringLiteral("比较中")), qPrintable(startedTip));
 }
 
 void WindowTests::binaryStop()

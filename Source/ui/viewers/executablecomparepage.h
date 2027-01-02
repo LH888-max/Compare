@@ -140,6 +140,8 @@ private:
     QAction* rightBrowseAction_;
     QAction* exportAction_;
     QAction* differencesAction_;
+    QAction* expandAllAction_ = nullptr;
+    QAction* collapseAllAction_ = nullptr;
     QProgressBar* progressBar_;
     QLabel* statusLabel_;
     SessionRulesDialog* rulesDialog_ = nullptr;

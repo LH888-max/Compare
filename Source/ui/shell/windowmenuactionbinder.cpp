@@ -92,7 +92,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     archiveCompareAction_ = new QAction(i18n::tr("比较压缩包 (ZIP/TAR/GZ/7z/RAR)"), owner_);
     tableCompareAction_ = new QAction(i18n::tr("比较 CSV / TSV / HTML / XLSX 表格"), owner_);
     executableCompareAction_ = new QAction(i18n::tr("比较 EXE/DLL 版本信息"), owner_);
-    mediaCompareAction_ = new QAction(i18n::tr("比较音频媒体标签"), owner_);
+    mediaCompareAction_ = new QAction(i18n::tr("比较媒体标签"), owner_);
     registryCompareAction_ = new QAction(i18n::tr("比较 .reg 注册表导出"), owner_);
     workbenchAction_ = new QAction(i18n::tr("主页"), owner_);
     viewRecompareAction_ = new QAction(i18n::tr("重新比较"), owner_);
@@ -192,7 +192,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     workflowux::bindCustomShortcut(textCompareAction_, QStringLiteral("textCompare"), QKeySequence(i18n::tr("Ctrl+Shift+T")));
     workflowux::bindCustomShortcut(clipboardCompareAction_, QStringLiteral("clipboardCompare"), QKeySequence(i18n::tr("Ctrl+Shift+C")));
     workflowux::bindCustomShortcut(textMergeAction_, QStringLiteral("textMerge"), QKeySequence(i18n::tr("Ctrl+Shift+G")));
-    workflowux::bindCustomShortcut(folderMergeAction_, QStringLiteral("folderMerge"), QKeySequence(i18n::tr("Ctrl+Shift+F")));
+    workflowux::bindCustomShortcut(folderMergeAction_, QStringLiteral("folderMerge"), QKeySequence(i18n::tr("Ctrl+Shift+L")));
     workflowux::bindCustomShortcut(imageCompareAction_, QStringLiteral("imageCompare"), QKeySequence(i18n::tr("Ctrl+Shift+I")));
     workflowux::bindCustomShortcut(archiveCompareAction_, QStringLiteral("archiveCompare"), QKeySequence(i18n::tr("Ctrl+Shift+Z")));
     workflowux::bindCustomShortcut(tableCompareAction_, QStringLiteral("tableCompare"), QKeySequence(i18n::tr("Ctrl+Shift+B")));
@@ -385,6 +385,7 @@ void WindowMenuActionBinder::ensureMenuIconsLoaded()
 void WindowMenuActionBinder::bindTitleBarMenus(TitleBar* titleBar)
 {
     if (!titleBar || !owner_) return;
+    titleBar_ = titleBar;
     titleBar->addButton()->setMenu(newSessionMenu_);
     mainMenuPopup_ = new QMenu(owner_);
     mainMenuPopup_->setObjectName(QStringLiteral("mainMenuPopup"));
@@ -470,6 +471,9 @@ void WindowMenuActionBinder::applyClassicMenuVisibility()
     const bool showClassic = apptheme::classicMenu();
     classicMenuBar_->setMaximumHeight(showClassic ? QWIDGETSIZE_MAX : 0);
     classicMenuBar_->setVisible(showClassic);
+    if (titleBar_ && titleBar_->menuButton()) {
+        titleBar_->menuButton()->setVisible(!showClassic);
+    }
 }
 
 void WindowMenuActionBinder::updateFormatActions()
@@ -796,11 +800,13 @@ void WindowMenuActionBinder::showTabContextMenu(QTabBar* sessionTabs, const QPoi
         for (int i = store_->count() - 1; i >= 0; --i) {
             if (store_->at(i).sessionId != targetSid) idsToClose.append(store_->at(i).sessionId);
         }
-        for (const QString& sid : std::as_const(idsToClose)) {
-            const int cur = store_->sessionIndex(sid);
-            if (cur < 0) continue;
-            if (callbacks_.closeSession) callbacks_.closeSession(cur);
-            if (store_->sessionIndex(sid) >= 0) break;
+        if (callbacks_.closeSessionsBatch) {
+            callbacks_.closeSessionsBatch(idsToClose);
+        } else {
+            for (const QString& sid : std::as_const(idsToClose)) {
+                const int cur = store_->sessionIndex(sid);
+                if (cur >= 0 && callbacks_.closeSession) callbacks_.closeSession(cur);
+            }
         }
     });
     QAction* closeRightAct = menu.addAction(i18n::tr("关闭右侧标签"));
@@ -810,11 +816,13 @@ void WindowMenuActionBinder::showTabContextMenu(QTabBar* sessionTabs, const QPoi
         if (anchor < 0) return;
         QStringList idsToClose;
         for (int i = store_->count() - 1; i > anchor; --i) idsToClose.append(store_->at(i).sessionId);
-        for (const QString& sid : std::as_const(idsToClose)) {
-            const int cur = store_->sessionIndex(sid);
-            if (cur < 0) continue;
-            if (callbacks_.closeSession) callbacks_.closeSession(cur);
-            if (store_->sessionIndex(sid) >= 0) break;
+        if (callbacks_.closeSessionsBatch) {
+            callbacks_.closeSessionsBatch(idsToClose);
+        } else {
+            for (const QString& sid : std::as_const(idsToClose)) {
+                const int cur = store_->sessionIndex(sid);
+                if (cur >= 0 && callbacks_.closeSession) callbacks_.closeSession(cur);
+            }
         }
     });
     menu.exec(sessionTabs->mapToGlobal(pos));

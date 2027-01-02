@@ -147,11 +147,11 @@ QString lineEndingText(const QByteArray& sample)
         }
     }
     const int kinds = (hasCrLf ? 1 : 0) + (hasLf ? 1 : 0) + (hasCr ? 1 : 0);
-    if (kinds > 1) return QStringLiteral("Mixed");
-    if (hasCrLf) return QStringLiteral("PC");
-    if (hasLf) return QStringLiteral("Unix");
-    if (hasCr) return QStringLiteral("Mac");
-    return QStringLiteral("No EOL");
+    if (kinds > 1) return i18n::tr("混合");
+    if (hasCrLf) return QStringLiteral("CRLF");
+    if (hasLf) return QStringLiteral("LF");
+    if (hasCr) return QStringLiteral("CR");
+    return i18n::tr("无换行");
 }
 
 QString bufferMetaText(const QString& content, bool fromClipboard)
@@ -181,6 +181,7 @@ QString fileMetadataText(const QString& path, const QString& encodingOverride)
 
 QString rulerFormatText(const QString& path, const QString& encodingOverride)
 {
+    Q_UNUSED(encodingOverride);
     if (path.trimmed().isEmpty()) return i18n::tr("默认文本");
     const textlexer::Language lang = textlexer::detectLanguage(path);
     const QString langLabel = (lang == textlexer::Language::Plain)
@@ -189,13 +190,11 @@ QString rulerFormatText(const QString& path, const QString& encodingOverride)
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) return langLabel;
     const QString sizeStr = formatutils::formatBytes(info.size(), formatutils::ByteUnitStyle::Short);
-    const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     if (textcompare::isDocumentTextPath(path)) {
-        return i18n::tr("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
+        return i18n::tr("%1 · %2").arg(langLabel, sizeStr);
     }
-    return i18n::tr("%1 · %2 · %3 · %4 · %5")
-        .arg(langLabel, sizeStr, lineEndingText(metadataSample(path)),
-             encodingTextForPath(path, encodingOverride), mtimeStr);
+    return i18n::tr("%1 · %2 · %3")
+        .arg(langLabel, sizeStr, lineEndingText(metadataSample(path)));
 }
 
 QString encodingCapsuleText(const QString& leftPath,

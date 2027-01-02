@@ -12,8 +12,12 @@ add_library(bfc_ui_text STATIC
     textaligncontroller.cpp
     textaligncontroller.h
     textaligncontroller_hunk.cpp
+    textbookmarklockcontroller.cpp
+    textbookmarklockcontroller.h
     textbookmarkpopover.cpp
     textbookmarkpopover.h
+    textpagemenucontroller.cpp
+    textpagemenucontroller.h
     textcomparepage.cpp
     textcomparepage.h
     textcomparepage_editing.cpp

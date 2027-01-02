@@ -88,6 +88,7 @@ struct FolderComparePageUi {
     QLabel* statusLabel = nullptr;
     FolderBatchProgressDrawer* batchDrawer = nullptr;
     QToolButton* logToggleButton = nullptr;
+    QToolButton* activeFilterBadge = nullptr;
     QPlainTextEdit* logView = nullptr;
     QToolButton* advancedButton = nullptr;
     QWidget* advancedWidget = nullptr;

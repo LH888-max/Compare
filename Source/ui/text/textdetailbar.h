@@ -56,6 +56,7 @@ private:
     void syncScrollRange();
     void syncHorizontalValue(int value);
     void scrollToColumn(int charCol);
+    void updateRowMetrics();
     void applyHighlights(const QVector<bool>& diffA,
                          const QVector<bool>& gapA,
                          const QVector<bool>& diffB,
@@ -65,6 +66,8 @@ private:
                          int activeSegmentStart,
                          int activeSegmentEnd);
 
+    QWidget* rowA_ = nullptr;
+    QWidget* rowB_ = nullptr;
     QLabel* movedBadge_ = nullptr;
     QLabel* leftBadge_ = nullptr;
     QLabel* rightBadge_ = nullptr;

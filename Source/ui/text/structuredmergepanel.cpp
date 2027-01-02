@@ -1,6 +1,7 @@
 #include "structuredmergepanel.h"
 #include "structuredmergemodel.h"
 #include "apptheme_tokens.h"
+#include "responsivecommandbar.h"
 #include "smoothscroll.h"
 #include "i18n.h"
 
@@ -48,22 +49,21 @@ StructuredMergePanel::StructuredMergePanel(QWidget* parent)
     rootLayout->setContentsMargins(0, 0, 0, 0);
     rootLayout->setSpacing(0);
 
-    auto* toolbar = new QWidget(this);
-    toolbar->setObjectName(QStringLiteral("structuredMergeToolbar"));
-    auto* tb = new QHBoxLayout(toolbar);
-    tb->setContentsMargins(6, 4, 6, 4);
-    tb->setSpacing(4);
+    auto* toolbar = new ResponsiveCommandBar(QStringLiteral("structuredMergeToolbar"), this);
+    toolbar->setProperty("responsiveWideWidth", 980);
+    toolbar->setProperty("responsiveCompactWidth", 720);
 
     formatBadge_ = new QLabel(i18n::tr("结构化合并"), toolbar);
     formatBadge_->setObjectName(QStringLiteral("structuredMergeFormatBadge"));
     formatBadge_->setProperty("role", QStringLiteral("keyCap"));
-    tb->addWidget(formatBadge_);
+    toolbar->addWidget(formatBadge_);
 
     summaryLabel_ = new QLabel(i18n::tr("未加载"), toolbar);
     summaryLabel_->setObjectName(QStringLiteral("structuredMergeSummary"));
-    tb->addWidget(summaryLabel_);
+    summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    summaryLabel_->setMinimumWidth(64);
+    toolbar->addAuxiliaryWidget(summaryLabel_, ResponsiveCommandBar::WideOnly);
 
-    tb->addSpacing(4);
     const char* filterNames[5] = {i18n::trNoop("全部"), i18n::trNoop("冲突"), i18n::trNoop("变更"), i18n::trNoop("自动"), i18n::trNoop("已解")};
     const char* filterObjNames[5] = {
         "structuredMergeFilterAll", "structuredMergeFilterConflict",
@@ -81,37 +81,37 @@ StructuredMergePanel::StructuredMergePanel(QWidget* parent)
             setFilterMode(static_cast<FilterMode>(i));
         });
         filterButtons_[i] = btn;
-        tb->addWidget(btn);
+        toolbar->addButton(btn, i < 2 ? ResponsiveCommandBar::Essential : ResponsiveCommandBar::Secondary);
     }
 
     searchEdit_ = new QLineEdit(toolbar);
     searchEdit_->setObjectName(QStringLiteral("structuredMergeSearch"));
     searchEdit_->setPlaceholderText(i18n::tr("筛选路径 / 键 / 值..."));
     searchEdit_->setClearButtonEnabled(true);
-    searchEdit_->setMinimumWidth(140);
+    searchEdit_->setMinimumWidth(110);
     searchEdit_->setMaximumWidth(240);
     connect(searchEdit_, &QLineEdit::textChanged, this, [this](const QString&) {
         refreshModel(true);
     });
-    tb->addWidget(searchEdit_, 1);
+    toolbar->addWidget(searchEdit_, 1);
 
-    auto makeBtn = [&](const char* obj, const char* label, const char* tip) {
+    auto makeBtn = [&](const char* obj, const char* label, const char* tip, ResponsiveCommandBar::Priority prio) {
         auto* b = new QToolButton(toolbar);
         b->setObjectName(QString::fromLatin1(obj));
         b->setText(i18n::tr(label));
         b->setToolTip(i18n::tr(tip));
         b->setAutoRaise(true);
-        tb->addWidget(b);
+        toolbar->addButton(b, prio);
         return b;
     };
 
-    prevConflictBtn_ = makeBtn("structuredMergePrevBtn", i18n::trNoop("上一冲突"), i18n::trNoop("跳转到上一处语义冲突 (F7)"));
-    nextConflictBtn_ = makeBtn("structuredMergeNextBtn", i18n::trNoop("下一冲突"), i18n::trNoop("跳转到下一处语义冲突 (F8)"));
-    useLeftBtn_      = makeBtn("structuredMergeUseLeftBtn", i18n::trNoop("采左"), i18n::trNoop("对选中节点或子树采用左侧 (L)"));
-    useBaseBtn_      = makeBtn("structuredMergeUseBaseBtn", i18n::trNoop("采基准"), i18n::trNoop("对选中节点或子树采用基准 (B)"));
-    useRightBtn_     = makeBtn("structuredMergeUseRightBtn", i18n::trNoop("采右"), i18n::trNoop("对选中节点或子树采用右侧 (R)"));
-    useBothBtn_      = makeBtn("structuredMergeUseBothBtn", i18n::trNoop("左+右"), i18n::trNoop("合并选中冲突节点（先左后右）"));
-    useBothRightBtn_ = makeBtn("structuredMergeUseBothRightBtn", i18n::trNoop("右+左"), i18n::trNoop("合并选中冲突节点（先右后左）"));
+    prevConflictBtn_ = makeBtn("structuredMergePrevBtn", i18n::trNoop("上一冲突"), i18n::trNoop("跳转到上一处语义冲突 (F7)"), ResponsiveCommandBar::Essential);
+    nextConflictBtn_ = makeBtn("structuredMergeNextBtn", i18n::trNoop("下一冲突"), i18n::trNoop("跳转到下一处语义冲突 (F8)"), ResponsiveCommandBar::Essential);
+    useLeftBtn_      = makeBtn("structuredMergeUseLeftBtn", i18n::trNoop("采左"), i18n::trNoop("对选中节点或子树采用左侧 (L)"), ResponsiveCommandBar::Secondary);
+    useBaseBtn_      = makeBtn("structuredMergeUseBaseBtn", i18n::trNoop("采基准"), i18n::trNoop("对选中节点或子树采用基准 (B)"), ResponsiveCommandBar::Secondary);
+    useRightBtn_     = makeBtn("structuredMergeUseRightBtn", i18n::trNoop("采右"), i18n::trNoop("对选中节点或子树采用右侧 (R)"), ResponsiveCommandBar::Secondary);
+    useBothBtn_      = makeBtn("structuredMergeUseBothBtn", i18n::trNoop("左+右"), i18n::trNoop("合并选中冲突节点（先左后右）"), ResponsiveCommandBar::Secondary);
+    useBothRightBtn_ = makeBtn("structuredMergeUseBothRightBtn", i18n::trNoop("右+左"), i18n::trNoop("合并选中冲突节点（先右后左）"), ResponsiveCommandBar::Secondary);
 
     resolveAllBtn_ = new QToolButton(toolbar);
     resolveAllBtn_->setObjectName(QStringLiteral("structuredMergeResolveAllBtn"));
@@ -129,11 +129,11 @@ StructuredMergePanel::StructuredMergePanel(QWidget* parent)
         applyChoiceToAllConflicts(semantic::MergeChoice::Base);
     });
     resolveAllBtn_->setMenu(batchMenu);
-    tb->addWidget(resolveAllBtn_);
+    toolbar->addButton(resolveAllBtn_, ResponsiveCommandBar::Secondary);
 
-    undoBtn_       = makeBtn("structuredMergeUndoBtn", i18n::trNoop("撤销"), i18n::trNoop("撤销上一步树节点采纳"));
-    redoBtn_       = makeBtn("structuredMergeRedoBtn", i18n::trNoop("重做"), i18n::trNoop("重做树节点采纳"));
-    backToTextBtn_ = makeBtn("structuredMergeBackToTextBtn", i18n::trNoop("纯文本"), i18n::trNoop("切换回三方纯文本合并视图"));
+    undoBtn_       = makeBtn("structuredMergeUndoBtn", i18n::trNoop("撤销"), i18n::trNoop("撤销上一步树节点采纳"), ResponsiveCommandBar::Secondary);
+    redoBtn_       = makeBtn("structuredMergeRedoBtn", i18n::trNoop("重做"), i18n::trNoop("重做树节点采纳"), ResponsiveCommandBar::Secondary);
+    backToTextBtn_ = makeBtn("structuredMergeBackToTextBtn", i18n::trNoop("纯文本"), i18n::trNoop("切换回三方纯文本合并视图"), ResponsiveCommandBar::Essential);
 
     connect(prevConflictBtn_, &QToolButton::clicked, this, [this]() { stepConflict(-1); });
     connect(nextConflictBtn_, &QToolButton::clicked, this, [this]() { stepConflict(1); });

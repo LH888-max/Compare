@@ -258,6 +258,17 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     connect(ui_->advancedFiltersButton, &QPushButton::clicked, this, [this]() { editAdvancedFilters(); });
     foldercomparewidgets::applyToolbarIcons(lc);
     auto* controls = foldercomparewidgets::buildCommandBar(lc);
+    ui_->activeFilterBadge = new QToolButton(this);
+    ui_->activeFilterBadge->setObjectName(QStringLiteral("folderActiveFilterBadge"));
+    ui_->activeFilterBadge->setCheckable(true);
+    ui_->activeFilterBadge->setChecked(true);
+    ui_->activeFilterBadge->setProperty("filterPill", true);
+    ui_->activeFilterBadge->setToolTip(i18n::tr("当前已启用视图高级过滤，点击恢复显示全部"));
+    ui_->activeFilterBadge->setVisible(false);
+    connect(ui_->activeFilterBadge, &QToolButton::clicked, this, [this]() {
+        if (ui_->filterCombo) ui_->filterCombo->setCurrentIndex(0);
+    });
+    controls->addAuxiliaryWidget(ui_->activeFilterBadge, ResponsiveCommandBar::Essential);
     foldercomparewidgets::configurePairedTableViews(ui_->pairedResults);
 
     ui_->previewPane = new FolderQuickPreviewPane(this);
@@ -310,7 +321,8 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         ui_->touchButton, ui_->allButton, ui_->differencesButton, ui_->sameButton, ui_->structureButton,
         ui_->expandButton, ui_->collapseButton, ui_->refreshButton, ui_->filtersButton, ui_->advancedButton,
         ui_->syncButton, ui_->pauseOperationsButton, ui_->retryOperationsButton, ui_->resumeOperationsButton,
-        ui_->discardRecoveryButton, ui_->filterCombo
+        ui_->discardRecoveryButton, ui_->filterCombo,
+        ui_->previewToggleButton, ui_->logToggleButton
     };
 
     FolderShellCallbacks scb;
@@ -367,7 +379,8 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
     tw.logView = ui_->logView;
     tw.excludeEdit = ui_->excludeEdit;
     tw.syncPanel = ui_->syncPanel;
-    for (int i = 0; i < 3; ++i) tw.filterActions[i] = menuRefs_.filterActions[i];
+    for (int i = 0; i < 8; ++i) tw.filterActions[i] = menuRefs_.filterActions[i];
+    tw.activeFilterBadge = ui_->activeFilterBadge;
     tree_->attachWidgets(tw);
     connect(tree_, &FolderTreeController::copyButtonsUpdateRequested, this, &FolderComparePage::updateCopyButtons);
     auto* copyTsvSc = new QShortcut(QKeySequence::Copy, ui_->pairedResults);
@@ -546,7 +559,20 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         ui_->model->setStructured(checked);
         ui_->pairedResults->refreshNavigation();
     });
-    connect(ui_->filtersButton, &QPushButton::clicked, ui_->advancedButton, &QToolButton::click);
+    connect(ui_->filtersButton, &QPushButton::clicked, this, [this]() {
+        if (ui_->rulesDialog) {
+            ui_->rulesDialog->setCurrentTab(0);
+        }
+        if (ui_->advancedButton && !ui_->advancedButton->isChecked()) {
+            ui_->advancedButton->setChecked(true);
+        } else if (ui_->rulesDialog) {
+            ui_->rulesDialog->openRules();
+        }
+        if (ui_->includeEdit) {
+            ui_->includeEdit->setFocus();
+            ui_->includeEdit->selectAll();
+        }
+    });
     connect(ui_->expandButton, &QPushButton::clicked, this, [this]() {
         ui_->model->expandAll();
         ui_->pairedResults->refreshNavigation();

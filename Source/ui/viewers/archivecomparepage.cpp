@@ -146,7 +146,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     connect(advancedAction_, &QAction::triggered, advancedButton_, &QToolButton::click);
     qRegisterMetaType<QVector<archivecompare::ArchiveDifference> >(
         "QVector<archivecompare::ArchiveDifference>");
-    setWindowTitle(i18n::tr("压缩包比较（ZIP / ZIP64 / TAR / GZ / 7z / RAR）"));
+    setWindowTitle(i18n::tr("压缩包比较"));
     resize(1180, 720);
     setMinimumSize(760, 520);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -448,7 +448,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     layout->setSpacing(0);
     workflowux::installSessionShell(
         static_cast<QVBoxLayout*>(shell->layout()), shell,
-        i18n::tr("压缩包比较 (ZIP/TAR/GZ/7z/RAR)"), shellCommands, menus);
+        i18n::tr("压缩包比较"), shellCommands, menus);
     layout->addWidget(shell, 1);
 
     workflowux::setShellAction(allButton_, workflowux::ShellAll);

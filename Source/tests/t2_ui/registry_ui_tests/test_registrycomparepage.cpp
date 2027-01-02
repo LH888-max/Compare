@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
+#include <QTreeView>
 
 #include <iostream>
 
@@ -101,12 +102,20 @@ int main(int argc, char* argv[])
         QStringLiteral("pairedDifferencePosition"));
     QWidget* pairedResults = dialog.findChild<QWidget*>(
         QStringLiteral("registryPairedResults"));
+    QTreeView* treeView = dialog.findChild<QTreeView*>(
+        QStringLiteral("registryTreeView"));
+    QToolButton* treeViewButton = dialog.findChild<QToolButton*>(
+        QStringLiteral("registryTreeViewButton"));
     if (!require(leftEdit && rightEdit && leftPathLabel && rightPathLabel && rightBrowse
                   && ignoreCase && ignoreWs && start && cancel && exportButton
                   && allButton && differencesButton && swapButton
                  && status && table && rightTable && previousDifference && nextDifference
-                 && differencePosition && pairedResults,
+                 && differencePosition && pairedResults && treeView && treeViewButton,
                  "registry dialog controls should be discoverable")) return 1;
+    if (!require(treeViewButton->isChecked() && !treeView->isHidden() && pairedResults->isHidden(),
+                 "registry dialog should default to collapsible key tree view")) return 1;
+    treeViewButton->setChecked(false);
+    QApplication::processEvents();
     if (!require(allButton->isEnabled() && allButton->isChecked() && !differencesButton->isChecked()
                      && !previousDifference->isEnabled() && !nextDifference->isEnabled()
                      && start->isEnabled(),

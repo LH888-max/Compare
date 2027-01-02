@@ -16,6 +16,7 @@
 #include "i18n.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
@@ -249,6 +250,21 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     commands->addButton(rightChoiceButton_, ResponsiveCommandBar::Secondary, i18n::tr("右侧"));
     commands->addButton(skipChoiceButton_, ResponsiveCommandBar::WideOnly);
     commands->addSeparator(ResponsiveCommandBar::Secondary);
+    prevConflictBtn_ = new QToolButton(this);
+    prevConflictBtn_->setObjectName(QStringLiteral("folderMergePrevConflict"));
+    prevConflictBtn_->setIcon(apptheme::icon(apptheme::IconId::PrevDiff));
+    prevConflictBtn_->setIconSize(QSize(14, 14));
+    prevConflictBtn_->setToolTip(i18n::tr("上一处冲突 (F7)"));
+    prevConflictBtn_->setAccessibleName(i18n::tr("上一处冲突"));
+    nextConflictBtn_ = new QToolButton(this);
+    nextConflictBtn_->setObjectName(QStringLiteral("folderMergeNextConflict"));
+    nextConflictBtn_->setIcon(apptheme::icon(apptheme::IconId::NextDiff));
+    nextConflictBtn_->setIconSize(QSize(14, 14));
+    nextConflictBtn_->setToolTip(i18n::tr("下一处冲突 (F8)"));
+    nextConflictBtn_->setAccessibleName(i18n::tr("下一处冲突"));
+    commands->addButton(prevConflictBtn_, ResponsiveCommandBar::Secondary);
+    commands->addButton(nextConflictBtn_, ResponsiveCommandBar::Secondary);
+    commands->addSeparator(ResponsiveCommandBar::Secondary);
     rulesToggleButton_->setObjectName(QStringLiteral("folderMergeRulesToggle"));
     rulesToggleButton_->setIcon(apptheme::icon(apptheme::IconId::Rules));
     rulesToggleButton_->setCheckable(true);
@@ -339,6 +355,7 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     table_->setColumnWidth(8, mergeTimeW);
     hh->setSectionResizeMode(0, QHeaderView::Stretch);
     workflowux::persistHeaderWidths(hh, QStringLiteral("foldermerge_hdr"));
+    setDetailColumnsVisible(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -400,22 +417,24 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     filterCombo_->setObjectName(QStringLiteral("folderMergeFilterCombo"));
     filterCombo_->addItem(i18n::tr("全部条目"), 0);
     filterCombo_->addItem(i18n::tr("仅冲突与未解决"), 1);
-    filterCombo_->addItem(i18n::tr("仅已手动合并"), 2);
-    filterCombo_->addItem(i18n::tr("仅发生变更"), 3);
+    filterCombo_->addItem(i18n::tr("仅发生变更"), 2);
     filterEdit_->setObjectName(QStringLiteral("folderMergeFilterEdit"));
     filterEdit_->setPlaceholderText(i18n::tr("按相对路径过滤..."));
     filterEdit_->setClearButtonEnabled(true);
     filterEdit_->setMaximumWidth(200);
     filterCombo_->setVisible(false);
     commands->addAuxiliaryWidget(filterEdit_, ResponsiveCommandBar::Secondary);
-    const auto syncFilterSegment = [allFilterBtn, conflictFilterBtn, changedFilterBtn](int idx) {
+    const auto syncFilterSegment = [this, allFilterBtn, conflictFilterBtn, changedFilterBtn](int idx) {
         allFilterBtn->setChecked(idx == 0);
         conflictFilterBtn->setChecked(idx == 1);
-        changedFilterBtn->setChecked(idx == 3 || idx == 2);
+        changedFilterBtn->setChecked(idx == 2);
+        if (viewAllAction_) { QSignalBlocker b(viewAllAction_); viewAllAction_->setChecked(idx == 0); }
+        if (viewConflictsAction_) { QSignalBlocker b(viewConflictsAction_); viewConflictsAction_->setChecked(idx == 1); }
+        if (viewChangedAction_) { QSignalBlocker b(viewChangedAction_); viewChangedAction_->setChecked(idx == 2); }
     };
     connect(allFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(0); });
     connect(conflictFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(1); });
-    connect(changedFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(3); });
+    connect(changedFilterBtn, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(2); });
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, syncFilterSegment);
 
     QWidget* sessionContent = new QWidget(this);
@@ -455,15 +474,91 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     QObject::connect(baseChoiceAction_, &QAction::triggered, baseChoiceButton_, &QPushButton::click);
     QObject::connect(rightChoiceAction_, &QAction::triggered, rightChoiceButton_, &QPushButton::click);
     QObject::connect(skipChoiceAction_, &QAction::triggered, skipChoiceButton_, &QPushButton::click);
+    printPreviewAction_ = new QAction(i18n::tr("打印预览..."), this);
+    exportPdfAction_ = new QAction(i18n::tr("导出 PDF..."), this);
+    printPreviewAction_->setEnabled(false);
+    exportPdfAction_->setEnabled(false);
+    connect(printPreviewAction_, &QAction::triggered, this, &FolderMergePage::printPreview);
+    connect(exportPdfAction_, &QAction::triggered, this, &FolderMergePage::promptExportPdf);
+
+    viewAllAction_ = new QAction(i18n::tr("显示全部条目"), this);
+    viewConflictsAction_ = new QAction(i18n::tr("仅显示冲突与未解决"), this);
+    viewChangedAction_ = new QAction(i18n::tr("仅显示发生变更"), this);
+    auto* mergeFilterGroup = new QActionGroup(this);
+    mergeFilterGroup->setExclusive(true);
+    for (QAction* a : {viewAllAction_, viewConflictsAction_, viewChangedAction_}) {
+        a->setCheckable(true);
+        mergeFilterGroup->addAction(a);
+    }
+    viewAllAction_->setChecked(true);
+    connect(viewAllAction_, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(0); });
+    connect(viewConflictsAction_, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(1); });
+    connect(viewChangedAction_, &QAction::triggered, this, [this]() { filterCombo_->setCurrentIndex(2); });
+
+    structuredTreeAction_ = new QAction(i18n::tr("按目录树结构显示"), this);
+    structuredTreeAction_->setCheckable(true);
+    structuredTreeAction_->setChecked(true);
+    expandAllAction_ = new QAction(i18n::tr("展开全部目录"), this);
+    collapseAllAction_ = new QAction(i18n::tr("折叠全部目录"), this);
+    connect(structuredTreeAction_, &QAction::toggled, this, &FolderMergePage::setStructuredTreeMode);
+    connect(expandAllAction_, &QAction::triggered, this, &FolderMergePage::expandAllDirectories);
+    connect(collapseAllAction_, &QAction::triggered, this, &FolderMergePage::collapseAllDirectories);
+    detailColumnsAction_ = new QAction(i18n::tr("显示大小与修改时间列"), this);
+    detailColumnsAction_->setObjectName(QStringLiteral("folderMergeDetailColumnsAction"));
+    detailColumnsAction_->setCheckable(true);
+    detailColumnsAction_->setChecked(false);
+    connect(detailColumnsAction_, &QAction::toggled, this, &FolderMergePage::setDetailColumnsVisible);
+
+    auto* focusFilterAct = new QAction(i18n::tr("按路径过滤"), this);
+    workflowux::bindCustomShortcut(focusFilterAct, QStringLiteral("find"), QKeySequence::Find);
+    focusFilterAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    connect(focusFilterAct, &QAction::triggered, this, [this]() {
+        if (filterEdit_) {
+            filterEdit_->setFocus(Qt::ShortcutFocusReason);
+            filterEdit_->selectAll();
+        }
+    });
+    auto* prevConflictAct = new QAction(i18n::tr("上一处冲突"), this);
+    workflowux::bindCustomShortcut(prevConflictAct, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
+    prevConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(prevConflictAct);
+    connect(prevConflictAct, &QAction::triggered, this, [this]() { jumpConflict(-1); });
+    auto* nextConflictAct = new QAction(i18n::tr("下一处冲突"), this);
+    workflowux::bindCustomShortcut(nextConflictAct, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
+    nextConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(nextConflictAct);
+    connect(nextConflictAct, &QAction::triggered, this, [this]() { jumpConflict(1); });
+    connect(prevConflictBtn_, &QToolButton::clicked, prevConflictAct, &QAction::trigger);
+    connect(nextConflictBtn_, &QToolButton::clicked, nextConflictAct, &QAction::trigger);
+
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, analyzeAction_},
                              {QString(), nullptr, executeAction_},
                              {QString(), nullptr, cancelAction_}};
-    shellCommands.file = {{QString(), nullptr, leftBrowseAction}, {QString(), nullptr, baseBrowseAction}, {QString(), nullptr, rightBrowseAction}, {QString(), nullptr, outputBrowseAction}};
+    shellCommands.file = {{QString(), nullptr, leftBrowseAction},
+                          {QString(), nullptr, baseBrowseAction},
+                          {QString(), nullptr, rightBrowseAction},
+                          {QString(), nullptr, outputBrowseAction},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, printPreviewAction_},
+                          {QString(), nullptr, exportPdfAction_}};
     shellCommands.edit = {{QString(), nullptr, leftChoiceAction_},
                           {QString(), nullptr, baseChoiceAction_},
                           {QString(), nullptr, rightChoiceAction_},
                           {QString(), nullptr, skipChoiceAction_}};
+    shellCommands.search = {{QString(), nullptr, focusFilterAct},
+                            {QString(), nullptr, nullptr},
+                            {QString(), nullptr, prevConflictAct},
+                            {QString(), nullptr, nextConflictAct}};
+    shellCommands.view = {{QString(), nullptr, viewAllAction_},
+                          {QString(), nullptr, viewConflictsAction_},
+                          {QString(), nullptr, viewChangedAction_},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, structuredTreeAction_},
+                          {QString(), nullptr, expandAllAction_},
+                          {QString(), nullptr, collapseAllAction_},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, detailColumnsAction_}};
 
     QVBoxLayout* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
@@ -562,36 +657,6 @@ FolderMergePage::FolderMergePage(const QString& basePath,
             filterEdit_->selectAll();
         }
     });
-    const auto jumpConflict = [this](int dir) {
-        const int rows = table_->model() ? table_->model()->rowCount() : 0;
-        if (rows <= 0) return;
-        const int rawCur = table_->currentIndex().row();
-        const int start = (rawCur < 0) ? (dir > 0 ? -1 : rows) : rawCur;
-        for (int step = 1; step <= rows; ++step) {
-            const int r = (start + dir * step + rows * 2) % rows;
-            const int ei = entryIndexAtRow(r);
-            if (ei >= 0 && ei < entries_.size()
-                && (entries_.at(ei).choice == foldermerge::Unresolved
-                    || entries_.at(ei).status == foldermerge::Conflict
-                    || entries_.at(ei).status == foldermerge::AddedConflict
-                    || entries_.at(ei).status == foldermerge::DeleteConflict
-                    || entries_.at(ei).status == foldermerge::ReadError)) {
-                table_->selectRow(r);
-                table_->scrollTo(table_->model()->index(r, 0));
-                return;
-            }
-        }
-    };
-    auto* prevConflictAct = new QAction(i18n::tr("上一处冲突"), this);
-    workflowux::bindCustomShortcut(prevConflictAct, QStringLiteral("prevDiff"), QKeySequence(Qt::Key_F7));
-    prevConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    addAction(prevConflictAct);
-    connect(prevConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(-1); });
-    auto* nextConflictAct = new QAction(i18n::tr("下一处冲突"), this);
-    workflowux::bindCustomShortcut(nextConflictAct, QStringLiteral("nextDiff"), QKeySequence(Qt::Key_F8));
-    nextConflictAct->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    addAction(nextConflictAct);
-    connect(nextConflictAct, &QAction::triggered, this, [jumpConflict]() { jumpConflict(1); });
     workflowux::installStandardShortcuts(
         this, analyzeButton_, cancelButton_, nullptr, nullptr,
         [this]() {

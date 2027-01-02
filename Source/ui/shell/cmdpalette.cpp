@@ -14,6 +14,7 @@
 #include <QListWidget>
 #include <QPainter>
 #include <QPropertyAnimation>
+#include <QScreen>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
 
@@ -292,8 +293,16 @@ void CmdPalette::openCentered(QWidget* anchor)
     adjustSize();
     if (anchor) {
         const QPoint topLeft = anchor->mapToGlobal(QPoint(0, 0));
-        const int x = topLeft.x() + (anchor->width() - width()) / 2;
-        const int y = topLeft.y() + qMin(96, qMax(46, anchor->height() / 7));
+        int x = topLeft.x() + (anchor->width() - width()) / 2;
+        int y = topLeft.y() + qMin(96, qMax(46, anchor->height() / 7));
+        QScreen* scr = anchor->screen();
+        if (!scr) scr = QGuiApplication::screenAt(anchor->mapToGlobal(anchor->rect().center()));
+        if (!scr) scr = QGuiApplication::primaryScreen();
+        if (scr) {
+            const QRect avail = scr->availableGeometry();
+            x = qBound(avail.left(), x, qMax(avail.left(), avail.right() - width() + 1));
+            y = qBound(avail.top(), y, qMax(avail.top(), avail.bottom() - height() + 1));
+        }
         move(x, y);
     }
     const bool allowAnim = QGuiApplication::platformName() != QLatin1String("offscreen");
@@ -365,6 +374,15 @@ void CmdPalette::rebuildList(const QString& query)
     }
     if (listWidget_->count() > 0) {
         listWidget_->setCurrentRow(0);
+    } else {
+        auto* emptyRow = new QListWidgetItem(listWidget_);
+        emptyRow->setFlags(Qt::NoItemFlags);
+        emptyRow->setData(kTitleRole, i18n::tr("没有匹配的命令、工作流或最近会话"));
+        emptyRow->setData(kCategoryRole, i18n::tr("0 命中"));
+        emptyRow->setData(kShortcutRole, QString());
+        emptyRow->setData(kIconNameRole, QStringLiteral("search"));
+        emptyRow->setSizeHint(QSize(0, 38));
+        listWidget_->addItem(emptyRow);
     }
 }
 

@@ -379,7 +379,8 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     decisionTree_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     decisionTree_->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
     smoothscroll::install(decisionTree_);
-    decisionTree_->setMaximumHeight(140);
+    decisionTree_->setMinimumHeight(140);
+    decisionTree_->setMaximumHeight(320);
     const QFontMetrics syncFm(decisionTree_->font());
     decisionTree_->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     decisionTree_->header()->setSectionResizeMode(1, QHeaderView::Interactive);
@@ -426,14 +427,14 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     layout->setVerticalSpacing(8);
     layout->addWidget(new QLabel(i18n::tr("操作"), this), 0, 0);
     layout->addWidget(operationCombo_, 0, 1);
-    layout->addWidget(acceptButton_, 0, 2);
-    layout->addWidget(cancelPreviewButton_, 0, 3);
-    layout->addWidget(syncNowButton_, 0, 4);
-    layout->addWidget(summaryLabel_, 1, 0, 1, 5);
-    layout->addWidget(backupCheck_, 2, 0, 1, 5);
-    layout->addWidget(filterBar_, 3, 0, 1, 5);
-    layout->addWidget(conflictBar_, 4, 0, 1, 5);
-    layout->addWidget(decisionTree_, 5, 0, 1, 5);
+    acceptButton_->setVisible(false);
+    layout->addWidget(cancelPreviewButton_, 0, 2);
+    layout->addWidget(syncNowButton_, 0, 3);
+    layout->addWidget(summaryLabel_, 1, 0, 1, 4);
+    layout->addWidget(backupCheck_, 2, 0, 1, 4);
+    layout->addWidget(filterBar_, 3, 0, 1, 4);
+    layout->addWidget(conflictBar_, 4, 0, 1, 4);
+    layout->addWidget(decisionTree_, 5, 0, 1, 4);
     layout->setColumnStretch(1, 1);
 
     Q_UNUSED(standaloneStyle);
@@ -516,7 +517,7 @@ void FolderSyncPanel::setControlsEnabled(bool enabled)
     if (decisionTree_) decisionTree_->setEnabled(enabled);
     acceptButton_->setEnabled(enabled && !previewPlan_.operations.isEmpty());
     cancelPreviewButton_->setEnabled(enabled);
-    syncNowButton_->setEnabled(enabled && previewAccepted_ && !previewPlan_.operations.isEmpty());
+    syncNowButton_->setEnabled(enabled && !previewPlan_.operations.isEmpty());
 }
 
 bool FolderSyncPanel::backupBeforeOverwrite() const
@@ -716,17 +717,22 @@ void FolderSyncPanel::applyBuiltPreview(const foldersync::OperationPlan& plan,
     if (!previewPlan_.operations.isEmpty() && !preparedOk) {
         previewPlan_.operations.clear();
         acceptButton_->setEnabled(false);
+        syncNowButton_->setEnabled(false);
         summaryLabel_->setText(prepareError);
         return;
     }
-    acceptButton_->setEnabled(controlsEnabled_ && !previewPlan_.operations.isEmpty());
+    const bool hasOps = !previewPlan_.operations.isEmpty();
+    previewAccepted_ = hasOps;
+    acceptButton_->setEnabled(controlsEnabled_ && hasOps);
+    syncNowButton_->setEnabled(controlsEnabled_ && hasOps);
     const QString moveSegment = plan.movedCount > 0
-        ? i18n::tr("，移动/重命名 %1 个").arg(plan.movedCount)
+        ? i18n::tr("，移动/重命名 %1").arg(plan.movedCount)
+        : QString();
+    const QString deleteNote = (plan.deleteLeftCount > 0 || plan.deleteRightCount > 0)
+        ? i18n::tr("（删除移入系统回收站）")
         : QString();
     summaryLabel_->setText(
-        i18n::tr("预览：A → B %1 个，B → A %2 个，删除 A %3 个，删除 B %4 个%5；"
-             "当前将执行 %6 个，待裁决冲突 %7 个、跳过 %8 个。"
-             "复制会安全写入目标文件；删除仅尝试移入系统回收站。")
+        i18n::tr("预览：A → B %1，B → A %2，删除 A %3，删除 B %4%5；将执行 %6 个，冲突 %7，跳过 %8%9")
             .arg(plan.leftToRightCount)
             .arg(plan.rightToLeftCount)
             .arg(plan.deleteLeftCount)
@@ -734,7 +740,8 @@ void FolderSyncPanel::applyBuiltPreview(const foldersync::OperationPlan& plan,
             .arg(moveSegment)
             .arg(previewPlan_.operations.size())
             .arg(plan.conflictCount)
-            .arg(plan.skippedCount));
+            .arg(plan.skippedCount)
+            .arg(deleteNote));
 }
 
 void FolderSyncPanel::acceptPreview()
@@ -754,7 +761,7 @@ void FolderSyncPanel::cancelPreview()
 
 void FolderSyncPanel::executePreview()
 {
-    if (!previewAccepted_ || previewPlan_.operations.isEmpty() || !controlsEnabled_) return;
+    if (previewPlan_.operations.isEmpty() || !controlsEnabled_) return;
     int deleteCount = 0;
     qint64 deleteBytes = 0;
     for (const folderoperation::Operation& op : std::as_const(previewPlan_.operations)) {

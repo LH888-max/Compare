@@ -513,6 +513,10 @@ QString WindowSessionController::sessionDisplayTitle(int index) const
 bool WindowSessionController::detachSessionToNewWindow(int index, const QPoint& globalPos)
 {
     if (index < 0 || index >= store_->count()) return false;
+    if (store_->count() <= 1) {
+        cb_.showStatus(i18n::tr("当前窗口仅剩这一个会话标签，无需移出到独立新窗口。"), 4500);
+        return false;
+    }
     SplitSessionView* splitView = cb_.splitView ? cb_.splitView() : nullptr;
     QStackedWidget* stack = cb_.workflowStack ? cb_.workflowStack() : nullptr;
     if (splitView && splitView->secondarySessionId() == store_->at(index).sessionId) {

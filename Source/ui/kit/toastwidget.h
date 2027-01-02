@@ -30,6 +30,8 @@ public:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void enterEvent(QEnterEvent* event) override;
+    void leaveEvent(QEvent* event) override;
 
 private:
     void updateShadowColor();
@@ -42,6 +44,7 @@ private:
     QGraphicsDropShadowEffect* shadowEffect_ = nullptr;
     QPropertyAnimation* showAnim_ = nullptr;
     std::function<void()> actionCallback_;
+    int pausedRemainingMs_ = 0;
 };
 
 #endif // BFC_TOASTWIDGET_H

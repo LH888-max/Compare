@@ -28,6 +28,7 @@ public:
     void updateSecondaryTitle(const QString& title);
     QWidget* clearSecondary(QStackedWidget* returnTarget = nullptr);
     void applyTheme();
+    void updateActiveSideFromFocus(QWidget* focusWidget);
 
 signals:
     void promoteSecondaryRequested(const QString& sessionId);
@@ -39,7 +40,10 @@ protected:
 private:
     QPointer<QStackedWidget> primaryStack_;
     QFrame* secondaryHost_ = nullptr;
+    QFrame* secondaryHeader_ = nullptr;
+    QLabel* secondaryBadge_ = nullptr;
     QLabel* secondaryTitleLabel_ = nullptr;
+    bool secondaryFocused_ = false;
     QToolButton* promoteBtn_ = nullptr;
     QToolButton* closeSplitBtn_ = nullptr;
     QWidget* secondaryBody_ = nullptr;

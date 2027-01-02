@@ -41,6 +41,7 @@ public:
         std::function<void()> openNewWindow;
         std::function<void(int)> activateSession;
         std::function<void(int)> closeSession;
+        std::function<void(const QStringList&)> closeSessionsBatch;
         std::function<void(int)> detachSession;
         std::function<void(int)> toggleSplitSession;
         std::function<bool()> isSplitViewActive;
@@ -129,6 +130,7 @@ private:
     QAction* helpAction_ = nullptr;
     QAction* aboutAction_ = nullptr;
     QMenuBar* classicMenuBar_ = nullptr;
+    TitleBar* titleBar_ = nullptr;
     QMenu* mainMenuPopup_ = nullptr;
     QMenu* newSessionMenu_ = nullptr;
     QVector<QMenu*> defaultMenus_;

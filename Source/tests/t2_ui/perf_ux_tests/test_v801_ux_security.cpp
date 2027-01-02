@@ -278,6 +278,14 @@ private slots:
             QCOMPARE(tv->verticalHeader()->sectionResizeMode(0), QHeaderView::Fixed);
             QVERIFY(tv->columnWidth(1) >= 136);
             QVERIFY(tv->columnWidth(2) >= 96);
+            // Detail columns 3..8 are hidden by default to maximize relative-path width,
+            // and restore their full widths when shown via View menu.
+            QVERIFY(tv->isColumnHidden(6));
+            auto* detailAct = fm.findChild<QAction*>(QStringLiteral("folderMergeDetailColumnsAction"));
+            QVERIFY(detailAct != nullptr);
+            detailAct->setChecked(true);
+            QCoreApplication::processEvents();
+            QVERIFY(!tv->isColumnHidden(6));
             QVERIFY(tv->columnWidth(6) >= 164);
         }
         {

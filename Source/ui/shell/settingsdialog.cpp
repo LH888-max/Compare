@@ -145,11 +145,15 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
     pageStack_->setObjectName(QStringLiteral("settingsPages"));
+    initialThemeMode_ = apptheme::currentMode();
+    initialAccentMode_ = apptheme::currentAccentMode();
 
-    const auto addNav = [this](const QString& label, apptheme::IconId icon, QWidget* page) {
+    const auto addNav = [this](const QString& label, const QString& keywords,
+                               apptheme::IconId icon, QWidget* page) {
         QListWidgetItem* item = new QListWidgetItem(apptheme::icon(icon), label, navList_);
         item->setSizeHint(QSize(0, 34));
         navList_->addItem(item);
+        navKeywords_.append((label + QLatin1Char(' ') + keywords).toLower());
         pageStack_->addWidget(wrapPageInScrollArea(page, pageStack_));
     };
 
@@ -206,7 +210,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         }
     });
     connect(themeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, [syncThemeSeg](int) { syncThemeSeg(); });
+            this, [this, syncThemeSeg](int) {
+        syncThemeSeg();
+        livePreviewActive_ = true;
+        apptheme::setMode(apptheme::parseMode(themeCombo_->currentData().toString()));
+        PreferencesBus::instance().notifyThemeChanged();
+    });
     themeCardLayout->addWidget(makeSettingRow(
         i18n::tr("主题模式"), i18n::tr("选择浅色、深色或自动跟随 Windows 系统"), themeSeg, themeCard));
     themeCardLayout->addWidget(makeDivider(themeCard));
@@ -225,7 +234,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     accentSeg->setObjectName(QStringLiteral("settingsAccentSegment"));
     auto* accentBtnGroup = new QButtonGroup(accentSeg);
     accentBtnGroup->setExclusive(true);
-    auto* brandAccentBtn = new QPushButton(i18n::tr("Apple 蓝"), accentSeg);
+    auto* brandAccentBtn = new QPushButton(i18n::tr("默认蓝"), accentSeg);
     brandAccentBtn->setCheckable(true);
     brandAccentBtn->setAutoDefault(false);
     auto* sysAccentBtn = new QPushButton(i18n::tr("跟随系统"), accentSeg);
@@ -247,7 +256,12 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         }
     });
     connect(accentCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, [syncAccentSeg](int) { syncAccentSeg(); });
+            this, [this, syncAccentSeg](int) {
+        syncAccentSeg();
+        livePreviewActive_ = true;
+        apptheme::setAccentMode(apptheme::parseAccentMode(accentCombo_->currentData().toString()));
+        PreferencesBus::instance().notifyThemeChanged();
+    });
     themeCardLayout->addWidget(makeSettingRow(
         i18n::tr("强调色"), i18n::tr("使用品牌蓝或跟随 Windows 11 系统强调色"), accentSeg, themeCard));
     themeCardLayout->addWidget(makeDivider(themeCard));
@@ -355,7 +369,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     appearanceLayout->addWidget(paletteCard);
 
     appearanceLayout->addStretch(1);
-    addNav(i18n::tr("外观与主题"), apptheme::IconId::Sun, appearancePage);
+    addNav(i18n::tr("外观与主题"), i18n::tr("theme dark light accent language menu smooth scroll 浅色 深色 主题 语言 菜单 滚动 调色盘"), apptheme::IconId::Sun, appearancePage);
 
     // 2. 对比字体与视口
     QWidget* fontPage = new QWidget(this);
@@ -412,7 +426,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(monoSizeSlider_, &QSlider::valueChanged,
             this, &SettingsDialog::updateFontPreview);
     updateFontPreview();
-    addNav(i18n::tr("对比字体与视口"), apptheme::IconId::TextCompare, fontPage);
+    addNav(i18n::tr("对比字体与视口"), i18n::tr("font mono size preview 字体 等宽 字号 视口"), apptheme::IconId::TextCompare, fontPage);
 
     // 3. 启动页与路由
     QWidget* startupPage = new QWidget(this);
@@ -426,7 +440,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QFormLayout* startupForm = new QFormLayout();
     startupForm->setSpacing(10);
     startupCombo_->setObjectName(QStringLiteral("settingsStartupPage"));
-    startupCombo_->addItem(i18n::tr("现代主页（默认）"), workflowid::id(workflowid::kHome));
+    startupCombo_->addItem(i18n::tr("主页（默认）"), workflowid::id(workflowid::kHome));
     startupCombo_->addItem(i18n::tr("二进制比较"), workflowid::id(workflowid::kBinary));
     startupCombo_->addItem(i18n::tr("文本比较"), workflowid::id(workflowid::kText));
     startupCombo_->addItem(i18n::tr("文件夹比较"), workflowid::id(workflowid::kFolder));
@@ -498,7 +512,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     defaultsCardLayout->addWidget(defaultsTable_, 1);
     refreshSessionDefaultsTable();
     startupLayout->addWidget(defaultsCard, 1);
-    addNav(i18n::tr("启动页与路由"), apptheme::IconId::Home, startupPage);
+    addNav(i18n::tr("启动页与路由"), i18n::tr("startup instance reload default template 启动 单实例 重载 默认 模板"), apptheme::IconId::Home, startupPage);
 
     // 4. 格式与归档规则
     QWidget* formatPage = new QWidget(this);
@@ -525,10 +539,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatTable->setObjectName(QStringLiteral("settingsFormatTable"));
     formatTable->setFrameShape(QFrame::NoFrame);
     formatTable->setMinimumHeight(220);
-    formatTable->setColumnCount(7);
+    formatTable->setColumnCount(4);
     formatTable->setHorizontalHeaderLabels({
-        i18n::tr("启用"), i18n::tr("分类"), i18n::tr("格式"), i18n::tr("后缀匹配"),
-        i18n::tr("目标视图"), i18n::tr("优先级"), i18n::tr("实际能力")
+        i18n::tr("启用"), i18n::tr("格式"), i18n::tr("后缀匹配"), i18n::tr("目标视图")
     });
     formatTable->setRowCount(0);
     formatTable->setSelectionMode(QAbstractItemView::NoSelection);
@@ -536,20 +549,14 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatTable->setWordWrap(false);
     formatTable->setAlternatingRowColors(true);
     formatTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    formatTable->horizontalHeader()->setStretchLastSection(true);
+    formatTable->horizontalHeader()->setStretchLastSection(false);
     formatTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
-    formatTable->setColumnWidth(0, 46);
-    formatTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
-    formatTable->setColumnWidth(1, 62);
-    formatTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
-    formatTable->setColumnWidth(2, 186);
+    formatTable->setColumnWidth(0, 52);
+    formatTable->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
+    formatTable->setColumnWidth(1, 200);
+    formatTable->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
     formatTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Interactive);
-    formatTable->setColumnWidth(3, 196);
-    formatTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Interactive);
-    formatTable->setColumnWidth(4, 98);
-    formatTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Fixed);
-    formatTable->setColumnWidth(5, 48);
-    formatTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Stretch);
+    formatTable->setColumnWidth(3, 132);
     formatTable->verticalHeader()->setDefaultSectionSize(38);
     formatTable->verticalHeader()->setVisible(false);
 
@@ -557,10 +564,13 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     for (const formatregistry::Rule& rule : formatRules) {
         const int row = formatTable->rowCount();
         formatTable->insertRow(row);
-        formatTable->setItem(row, 1, new QTableWidgetItem(rule.category));
         auto* nameItem = new QTableWidgetItem(rule.name);
-        nameItem->setToolTip(rule.name);
-        formatTable->setItem(row, 2, nameItem);
+        nameItem->setToolTip(
+            i18n::tr("%1（分类：%2 · 优先级：%3）\n%4")
+                .arg(rule.name, rule.category)
+                .arg(rule.priority)
+                .arg(rule.capability));
+        formatTable->setItem(row, 1, nameItem);
         auto* maskWrap = new QWidget(formatTable);
         auto* maskLay = new QHBoxLayout(maskWrap);
         maskLay->setContentsMargins(4, 5, 4, 5);
@@ -575,16 +585,13 @@ SettingsDialog::SettingsDialog(QWidget* parent)
             maskEdit->setToolTip(i18n::tr("以空格或分号分隔通配符掩码；留空将恢复内置默认值。"));
         }
         maskLay->addWidget(maskEdit);
-        formatTable->setCellWidget(row, 3, maskWrap);
+        formatTable->setCellWidget(row, 2, maskWrap);
         formatMaskEdits_.append(maskEdit);
         auto* viewItem = new QTableWidgetItem(rule.targetView);
         viewItem->setToolTip(rule.targetView + i18n::tr("；手动指定：")
-            + (rule.manuallySelectable ? i18n::tr("是") : i18n::tr("否")));
-        formatTable->setItem(row, 4, viewItem);
-        formatTable->setItem(row, 5, new QTableWidgetItem(QString::number(rule.priority)));
-        auto* capItem = new QTableWidgetItem(rule.capability);
-        capItem->setToolTip(rule.capability);
-        formatTable->setItem(row, 6, capItem);
+            + (rule.manuallySelectable ? i18n::tr("是") : i18n::tr("否"))
+            + QStringLiteral("\n") + rule.capability);
+        formatTable->setItem(row, 3, viewItem);
 
         QWidget* checkCell = new QWidget(formatTable);
         QHBoxLayout* checkLayout = new QHBoxLayout(checkCell);
@@ -603,7 +610,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     formatLayout->addWidget(formatTable, 1);
     connect(resetFormatsButton, &QPushButton::clicked,
             this, &SettingsDialog::resetFormatChecks);
-    addNav(i18n::tr("格式与归档规则"), apptheme::IconId::ArchiveCompare, formatPage);
+    addNav(i18n::tr("格式与归档规则"), i18n::tr("format mask ext route archive 后缀 格式 归档 路由 掩码"), apptheme::IconId::ArchiveCompare, formatPage);
 
     // 5. 快捷键编辑器（冲突检测 + 重置）
     QWidget* shortcutsPage = new QWidget(this);
@@ -669,7 +676,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         checkShortcutConflicts();
     });
     checkShortcutConflicts();
-    addNav(i18n::tr("快捷键"), apptheme::IconId::Keyboard, shortcutsPage);
+    addNav(i18n::tr("快捷键"), i18n::tr("shortcut keybind hotkey 快捷键 按键"), apptheme::IconId::Keyboard, shortcutsPage);
 
     // 6. 工具集成与配置包
     integrationPage_ = new SettingsIntegrationPage(this);
@@ -677,15 +684,46 @@ SettingsDialog::SettingsDialog(QWidget* parent)
         reloadFromPreferences();
         PreferencesBus::instance().notifyAllChanged();
     });
-    addNav(i18n::tr("工具集成与配置"), apptheme::IconId::Settings, integrationPage_);
+    addNav(i18n::tr("工具集成与配置"), i18n::tr("git explorer portable bundle converter 集成 右键 便携 配置包 转换器"), apptheme::IconId::Settings, integrationPage_);
 
     connect(navList_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row == 1) {
             ensureFontFamiliesLoaded();
         }
-        pageStack_->setCurrentIndex(row);
+        if (row >= 0 && row < pageStack_->count()) {
+            pageStack_->setCurrentIndex(row);
+        }
     });
     navList_->setCurrentRow(0);
+
+    navSearchEdit_ = new QLineEdit(this);
+    navSearchEdit_->setObjectName(QStringLiteral("settingsNavSearchEdit"));
+    navSearchEdit_->setPlaceholderText(i18n::tr("搜索设置项..."));
+    navSearchEdit_->setClearButtonEnabled(true);
+    connect(navSearchEdit_, &QLineEdit::textChanged, this, [this](const QString& text) {
+        const QString needle = text.trimmed().toLower();
+        int firstVisible = -1;
+        for (int i = 0; i < navList_->count(); ++i) {
+            const bool match = needle.isEmpty() || navKeywords_.value(i).contains(needle);
+            if (QListWidgetItem* item = navList_->item(i)) {
+                item->setHidden(!match);
+            }
+            if (match && firstVisible < 0) firstVisible = i;
+        }
+        const int cur = navList_->currentRow();
+        if (firstVisible >= 0 && (cur < 0 || (navList_->item(cur) && navList_->item(cur)->isHidden()))) {
+            navList_->setCurrentRow(firstVisible);
+        }
+    });
+
+    auto* navCol = new QWidget(this);
+    navCol->setFixedWidth(224);
+    auto* navColLay = new QVBoxLayout(navCol);
+    navColLay->setContentsMargins(8, 10, 8, 8);
+    navColLay->setSpacing(6);
+    navColLay->addWidget(navSearchEdit_);
+    navList_->setFixedWidth(208);
+    navColLay->addWidget(navList_, 1);
 
     QDialogButtonBox* buttons = new QDialogButtonBox(
         QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
@@ -704,7 +742,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     QHBoxLayout* body = new QHBoxLayout();
     body->setContentsMargins(0, 0, 0, 0);
     body->setSpacing(0);
-    body->addWidget(navList_);
+    body->addWidget(navCol);
     QFrame* sep = new QFrame(this);
     sep->setFrameShape(QFrame::VLine);
     sep->setFrameShadow(QFrame::Plain);

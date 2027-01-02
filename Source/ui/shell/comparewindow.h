@@ -156,6 +156,7 @@ private:
                     const QString& savedPath = QString());
     bool activateSession(int index);
     void closeSession(int index);
+    void closeSessionsBatch(const QStringList& sessionIds);
     void moveSession(int from, int to);
     void trackDirty(const QString& sessionId, const QString& workflowId, QWidget* page);
     void updateSessionTab(int index);
@@ -207,6 +208,7 @@ private:
     SplitSessionView* splitView_ = nullptr;
     QWidget* workbenchPage_ = nullptr;
     bool synchronizingSessionTabs_ = false;
+    bool suppressSingleCloseToast_ = false;
     bool restoringSessionState_ = false;
     bool closePending_ = false;
     bool losslessRestarting_ = false;

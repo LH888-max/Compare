@@ -614,8 +614,9 @@ int main(int argc, char* argv[])
                                      && syncSummary->text().contains(QStringLiteral("执行 1 个"))
                                      && syncSummary->palette().color(QPalette::WindowText)
                                             == apptheme::tokens(apptheme::isDark()).textPrimary
-                                     && !syncNow->isEnabled(),
-                                 "Folder Sync default should show safe Update Right preview without deletions");
+                                     && syncNow->isEnabled()
+                                     && syncAccept->isHidden(),
+                                 "Folder Sync default should show safe Update Right preview and enable Sync Now directly without redundant Accept gate");
             syncOperation->setCurrentIndex(static_cast<int>(foldersync::UpdateBoth));
             failures += !require(syncSummary->text().contains(QStringLiteral("A → B 1"))
                                      && syncSummary->text().contains(QStringLiteral("B → A 1")),
@@ -626,10 +627,8 @@ int main(int argc, char* argv[])
                                          QString::fromUtf8("系统回收站")),
                                  "mirror-to-right preview should expose destructive delete semantics");
             syncOperation->setCurrentIndex(static_cast<int>(foldersync::UpdateLeftToRight));
-            syncAccept->click();
-            failures += !require(syncNow->isEnabled()
-                                     && syncSummary->text().contains(QStringLiteral("预览已接受")),
-                                 "Accept should explicitly unlock Sync Now");
+            failures += !require(syncNow->isEnabled(),
+                                 "Sync Now should remain enabled directly for non-empty preview");
             const QString syncCaptureDir = qEnvironmentVariable("COMPARE_SYNC_CAPTURE_DIR");
             if (!syncCaptureDir.isEmpty()) {
                 failures += !require(orphanDialog.grab().save(
@@ -1241,9 +1240,7 @@ int main(int argc, char* argv[])
             syncModeCombo->setCurrentIndex(static_cast<int>(foldersync::UpdateBoth));
             syncBtn->click();
             QApplication::processEvents();
-            syncAcceptBtn->click();
-            QApplication::processEvents();
-            failures += !require(syncNowBtn->isEnabled(), "syncNow must enable after accepting preview");
+            failures += !require(syncNowBtn->isEnabled(), "syncNow must enable directly once preview is ready");
             syncNowBtn->click();
             failures += !require(QTest::qWaitFor([&]() {
                 return !syncDlg.busy()

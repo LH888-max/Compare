@@ -10,6 +10,7 @@
 namespace mediacomparepage_detail {
 
 QString text(const char* value);
+QString friendlyTagName(const QString& rawKey);
 
 } // namespace mediacomparepage_detail
 

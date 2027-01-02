@@ -113,7 +113,7 @@ bool TableComparePage::saveUnsavedChanges()
     dirtyBuffer_->clear();
     syncDirtyUiState();
     emit documentSaved();
-    ui_.statusLabel->setText(i18n::tr("表格修改已原子保存到磁盘。"));
+    ui_.statusLabel->setText(i18n::tr("表格修改已保存到磁盘。"));
     return true;
 }
 
@@ -150,7 +150,7 @@ bool TableComparePage::savePendingEdits()
             self->dirtyBuffer_->clear();
             self->syncDirtyUiState();
             emit self->documentSaved();
-            const QString msg = i18n::tr("已批量原子保存全部表格修改，正在重新比较...");
+            const QString msg = i18n::tr("已批量保存全部表格修改，正在重新比较...");
             self->ui_.statusLabel->setText(msg);
             ToastWidget::showToast(self, i18n::tr("表格修改已保存"));
             self->startCompare();
@@ -163,7 +163,7 @@ bool TableComparePage::savePendingEdits()
         return false;
     }
     if (taskHost_->isRunning()) {
-        ui_.statusLabel->setText(i18n::tr("正在后台批量原子保存表格修改..."));
+        ui_.statusLabel->setText(i18n::tr("正在后台批量保存表格修改..."));
         setRunning(true);
         return true;
     }

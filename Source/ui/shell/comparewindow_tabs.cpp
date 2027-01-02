@@ -186,8 +186,7 @@ void CompareWindow::updateSessionTab(int index)
         if (!desc->leftPathKey.isEmpty()) leftPathTip = session.state.value(desc->leftPathKey).toString().trimmed();
         if (!desc->rightPathKey.isEmpty()) rightPathTip = session.state.value(desc->rightPathKey).toString().trimmed();
     }
-    const QString label = (running ? i18n::tr("[比较中] ") : QString())
-        + (session.locked ? i18n::tr("[锁定] ") : QString())
+    const QString label = (session.locked ? i18n::tr("[锁定] ") : QString())
         + displayTitle + (dirty ? QString::fromUtf8(" \xE2\x97\x8F") : QString());
     sessionTabs_->setTabText(index, label);
     if (running && tabSpinnerTimer_ && !tabSpinnerTimer_->isActive()) {
@@ -334,7 +333,7 @@ void CompareWindow::closeSession(int index)
         synchronizingSessionTabs_ = false;
         syncMenus();
     }
-    if (isVisible()) {
+    if (isVisible() && !suppressSingleCloseToast_) {
         showToast(i18n::tr("已关闭「%1」").arg(closedTitle), i18n::tr("撤销"),
                   [this, closedWfId, closedState, closedTitle, closedSavedPath, closedLocked]() {
             if (store_->count() >= TabSessionStore::kMaximumOpenSessions) return;
@@ -344,6 +343,57 @@ void CompareWindow::closeSession(int index)
             if (auto* wf = workflowContract(page)) wf->restoreWorkflowSessionState(closedState, &err);
             addSession(QUuid::createUuid().toString(QUuid::WithoutBraces), closedWfId,
                        closedTitle, page, closedState, true, closedLocked, closedSavedPath);
+        });
+    }
+}
+
+void CompareWindow::closeSessionsBatch(const QStringList& sessionIds)
+{
+    if (sessionIds.isEmpty()) return;
+    if (sessionIds.size() == 1) {
+        const int idx = store_->sessionIndex(sessionIds.first());
+        if (idx >= 0) closeSession(idx);
+        return;
+    }
+    struct ClosedRecord {
+        QString workflowId;
+        QString title;
+        QJsonObject state;
+        QString savedPath;
+        bool locked = false;
+    };
+    QVector<ClosedRecord> closed;
+    suppressSingleCloseToast_ = true;
+    for (const QString& sid : sessionIds) {
+        const int cur = store_->sessionIndex(sid);
+        if (cur < 0) continue;
+        const auto& s = store_->at(cur);
+        ClosedRecord rec{
+            s.workflowId, s.title,
+            TabSessionStore::workflowState(s.workflowId, s.page),
+            s.savedPath, s.locked
+        };
+        closeSession(cur);
+        if (store_->sessionIndex(sid) >= 0) {
+            break; // User canceled or task still canceling
+        }
+        closed.append(std::move(rec));
+    }
+    suppressSingleCloseToast_ = false;
+    if (isVisible() && !closed.isEmpty()) {
+        const QString msg = (closed.size() == 1)
+            ? i18n::tr("已关闭「%1」").arg(closed.first().title)
+            : i18n::tr("已关闭 %1 个标签页").arg(closed.size());
+        showToast(msg, i18n::tr("撤销全部"), [this, closed]() {
+            for (const auto& rec : closed) {
+                if (store_->count() >= TabSessionStore::kMaximumOpenSessions) break;
+                QWidget* page = createWorkflowPage(rec.workflowId);
+                if (!page) continue;
+                QString err;
+                if (auto* wf = workflowContract(page)) wf->restoreWorkflowSessionState(rec.state, &err);
+                addSession(QUuid::createUuid().toString(QUuid::WithoutBraces), rec.workflowId,
+                           rec.title, page, rec.state, true, rec.locked, rec.savedPath);
+            }
         });
     }
 }

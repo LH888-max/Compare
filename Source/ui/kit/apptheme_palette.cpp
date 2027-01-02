@@ -110,7 +110,7 @@ QVector<ShortcutEntry> shortcutDefinitions()
     return {
         {QStringLiteral("cmdPalette"), i18n::tr("打开全局命令面板"), QStringLiteral("Ctrl+K")},
         {QStringLiteral("newWindow"), i18n::tr("新建独立窗口"), QStringLiteral("Ctrl+N")},
-        {QStringLiteral("newTab"), i18n::tr("新建主页标签"), QStringLiteral("Ctrl+T")},
+        {QStringLiteral("newTab"), i18n::tr("新建标签页"), QStringLiteral("Ctrl+T")},
         {QStringLiteral("closeTab"), i18n::tr("关闭当前标签"), QStringLiteral("Ctrl+W")},
         {QStringLiteral("nextTab"), i18n::tr("切换到下一个标签"), QStringLiteral("Ctrl+Tab")},
         {QStringLiteral("prevTab"), i18n::tr("切换到上一个标签"), QStringLiteral("Ctrl+Shift+Tab")},
@@ -138,7 +138,7 @@ QVector<ShortcutEntry> shortcutDefinitions()
         {QStringLiteral("copyRightNext"), i18n::tr("复制到右侧并打开下一差异文件"), QStringLiteral("Alt+Shift+R")},
         {QStringLiteral("copyLeftNext"), i18n::tr("复制到左侧并打开下一差异文件"), QStringLiteral("Alt+Shift+L")},
         {QStringLiteral("folderCompare"), i18n::tr("新建文件夹比较"), QStringLiteral("Ctrl+Shift+D")},
-        {QStringLiteral("folderMerge"), i18n::tr("新建三方文件夹合并"), QStringLiteral("Ctrl+Shift+F")},
+        {QStringLiteral("folderMerge"), i18n::tr("新建三方文件夹合并"), QStringLiteral("Ctrl+Shift+L")},
         {QStringLiteral("textCompare"), i18n::tr("新建文本比较"), QStringLiteral("Ctrl+Shift+T")},
         {QStringLiteral("clipboardCompare"), i18n::tr("新建剪贴板比较"), QStringLiteral("Ctrl+Shift+C")},
         {QStringLiteral("textMerge"), i18n::tr("新建三方文本合并"), QStringLiteral("Ctrl+Shift+G")},

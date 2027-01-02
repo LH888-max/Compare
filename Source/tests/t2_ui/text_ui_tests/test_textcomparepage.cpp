@@ -1064,8 +1064,8 @@ int main(int argc, char* argv[])
                          && rightMetadata->text().contains(QStringLiteral("Pascal Source"))
                          && leftMetadata->text().contains(QStringLiteral("· UTF-8 ·"))
                          && rightMetadata->text().contains(QStringLiteral("· UTF-8 ·"))
-                         && leftMetadata->text().endsWith(QStringLiteral("· Unix"))
-                         && rightMetadata->text().endsWith(QStringLiteral("· Unix"))
+                         && leftMetadata->text().endsWith(QStringLiteral("· LF"))
+                         && rightMetadata->text().endsWith(QStringLiteral("· LF"))
                          && leftPaneTitle->isHidden() && rightPaneTitle->isHidden(),
                          "text file headers should expose Beyond Compare style path slots and bounded file info");
     failures += !require(!editButton->isVisible(),

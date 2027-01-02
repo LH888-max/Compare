@@ -55,6 +55,9 @@ add_library(bfc_ui_registry STATIC
     registrycomparepage.h
     registrycomparepage_model.cpp
     registrycomparepage_model.h
+    registrycomparepage_tree.cpp
+    registrytreemodel.cpp
+    registrytreemodel.h
 )
 target_include_directories(bfc_ui_registry PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(bfc_ui_registry PRIVATE /utf-8 /W4 /we4062 /we4267 /we4834)

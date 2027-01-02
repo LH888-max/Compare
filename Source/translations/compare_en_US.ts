@@ -30659,5 +30659,45 @@ Local Data Folder: %2</translation>
         <source>折叠全部目录</source>
         <translation>Collapse All Folders</translation>
     </message>
+    <message>
+        <source>默认蓝</source>
+        <translation>Default Blue</translation>
+    </message>
+    <message>
+        <source>主页（默认）</source>
+        <translation>Home (Default)</translation>
+    </message>
+    <message>
+        <source>搜索设置项...</source>
+        <translation>Search settings...</translation>
+    </message>
+    <message>
+        <source>新建标签页</source>
+        <translation>New Tab</translation>
+    </message>
+    <message>
+        <source>比较媒体标签</source>
+        <translation>Compare Media Tags</translation>
+    </message>
+    <message>
+        <source>压缩包比较</source>
+        <translation>Archive Compare</translation>
+    </message>
+    <message>
+        <source>显示换行符 (CRLF/LF/CR)</source>
+        <translation>Show Line Endings (CRLF/LF/CR)</translation>
+    </message>
+    <message>
+        <source>层级目录树</source>
+        <translation>Folder Tree View</translation>
+    </message>
+    <message>
+        <source>显示大小与时间列</source>
+        <translation>Show Size &amp; Time Columns</translation>
+    </message>
+    <message>
+        <source>树形键视图</source>
+        <translation>Registry Tree View</translation>
+    </message>
 </context>
 </TS>

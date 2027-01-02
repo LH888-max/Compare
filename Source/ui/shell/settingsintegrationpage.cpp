@@ -7,6 +7,7 @@
 #include "externalconverterdialog.h"
 #include "externaltoolconfig.h"
 #include "settingsstore.h"
+#include "toastwidget.h"
 #include "i18n.h"
 
 #include <QApplication>
@@ -576,9 +577,12 @@ void SettingsIntegrationPage::configureGitDiff()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, i18n::tr("Git 配置失败"), out.error);
-            else QMessageBox::information(self, i18n::tr("Git 配置完成"),
-                                          i18n::tr("已将 Compare 设为 Git 全局 difftool，可直接运行 git difftool。"));
+            if (!out.ok) {
+                self->gitDetailLabel_->setText(i18n::tr("Git 配置失败：") + out.error);
+                self->gitDetailLabel_->setVisible(true);
+            } else {
+                ToastWidget::showToast(self->window(), i18n::tr("已将 Compare 设为 Git 全局 difftool"));
+            }
         });
 }
 
@@ -601,9 +605,12 @@ void SettingsIntegrationPage::configureGitMerge()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, i18n::tr("Git 配置失败"), out.error);
-            else QMessageBox::information(self, i18n::tr("Git 配置完成"),
-                                          i18n::tr("已将 Compare 设为 Git 全局 mergetool，可直接运行 git mergetool。"));
+            if (!out.ok) {
+                self->gitDetailLabel_->setText(i18n::tr("Git 配置失败：") + out.error);
+                self->gitDetailLabel_->setVisible(true);
+            } else {
+                ToastWidget::showToast(self->window(), i18n::tr("已将 Compare 设为 Git 全局 mergetool"));
+            }
         });
 }
 
@@ -627,9 +634,12 @@ void SettingsIntegrationPage::configureGitBoth()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, i18n::tr("Git 配置失败"), out.error);
-            else QMessageBox::information(self, i18n::tr("Git 配置完成"),
-                                          i18n::tr("已将 Compare 同时设为 Git 全局 difftool 与 mergetool。"));
+            if (!out.ok) {
+                self->gitDetailLabel_->setText(i18n::tr("Git 配置失败：") + out.error);
+                self->gitDetailLabel_->setVisible(true);
+            } else {
+                ToastWidget::showToast(self->window(), i18n::tr("已将 Compare 设为 Git 全局 difftool 与 mergetool"));
+            }
         });
 }
 
@@ -651,9 +661,12 @@ void SettingsIntegrationPage::removeGitConfig()
         [self](const comparetask::AsyncTaskOutcome& out) {
             if (!self) return;
             self->refreshGitStatus();
-            if (!out.ok) QMessageBox::warning(self, i18n::tr("移除配置失败"), out.error);
-            else QMessageBox::information(self, i18n::tr("已移除配置"),
-                                          i18n::tr("已从 Git 全局配置中移除 Compare 相关项。"));
+            if (!out.ok) {
+                self->gitDetailLabel_->setText(i18n::tr("移除 Git 配置失败：") + out.error);
+                self->gitDetailLabel_->setVisible(true);
+            } else {
+                ToastWidget::showToast(self->window(), i18n::tr("已从 Git 全局配置中移除 Compare 相关项"));
+            }
         });
 }
 

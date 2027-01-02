@@ -26,6 +26,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QTableView>
+#include <QToolButton>
 
 using namespace foldercommon;
 
@@ -527,9 +528,18 @@ int FolderTreeController::selectAllOrphans()
 void FolderTreeController::applyFilter(int)
 {
     refreshTable();
-    for (int i = 0; i < 3; ++i) {
+    const int curIdx = ui_.filterCombo ? ui_.filterCombo->currentIndex() : 0;
+    for (int i = 0; i < 8; ++i) {
         if (ui_.filterActions[i] && ui_.filterCombo) {
-            ui_.filterActions[i]->setChecked(ui_.filterCombo->currentIndex() == i);
+            ui_.filterActions[i]->setChecked(curIdx == i);
+        }
+    }
+    if (ui_.activeFilterBadge && ui_.filterCombo) {
+        const bool isAdv = curIdx >= 3 && curIdx < ui_.filterCombo->count();
+        ui_.activeFilterBadge->setVisible(isAdv);
+        if (isAdv) {
+            ui_.activeFilterBadge->setText(ui_.filterCombo->itemText(curIdx) + QStringLiteral(" ×"));
+            ui_.activeFilterBadge->setChecked(true);
         }
     }
     if (!entries_.isEmpty() && ui_.statusLabel) {

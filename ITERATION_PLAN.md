@@ -37,7 +37,7 @@
   - `settingsstore` `autoSession` 从 1 条单槽升级为最近 15 条 MRU 环形列表（按工作流 + 路径去重），首页左栏与命令面板共用同一数据源；
   - 按 BC5 取消 `OnboardingDialog` 首启弹窗并同步移除死配置键（消除平行 PS 5.1 执行器分叉）；
   - `CmdPalette` 所有快捷键文本从 `apptheme::shortcutDefinitions()` 动态读取，零硬编码。
-- [ ] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`；Batch 0–2 已落地守卫 #1 视口占比 `≥ 72%`、#2 `OptionalPanel` 默认收起、#3 空闲隐藏取消动态槽位、#4 全 11 页 `SessionRulesDialog` 必绑 `applyHandler` 与状态栏单行禁 `wordWrap`、表格 `1280×800`/`640×800` 搜索可达，剩余全 11 页 `视图` 菜单守卫随 Batch 3 收口）：
+- [x] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`；全 5 条守卫已全部激活闭环）：
   1. 默认 `1280×800` 下主对比区占可用面积 `≥ 72%`；
   2. 所有已登记 `OptionalPanel` 在新建页默认 `isVisible() == false`；
   3. 全 11 页 `SessionShellCommands` 提供非空 `视图` 菜单且覆盖全部可选面板；
@@ -81,16 +81,16 @@
   - 同步树视图选区与 `F7/F8` 跳差异；加密归档直显解锁横幅/按钮（不再埋在「更多」里）；ZIP 写入补忙碌进度反馈并补全 `视图` 菜单。
 
 ### Batch 3 · 顺手感打磨、双页树形视图升级、壳层收口与热点瘦身
-- [ ] **文件夹对比与同步顺手化**：
+- [x] **文件夹对比与同步顺手化**：
   - `FolderSyncPanel` 移除多余「接受预览」二段门禁（保留破坏性操作二次确认），精简汇总文案并放开决策列表高度限制；
   - 文件夹 `视图` 菜单 5 个高级过滤接入互斥勾选 `QActionGroup` 并在工具栏显示激活态；`快速预览` / `操作日志` 接入 `视图` 菜单；移除与 `重新比较` 重复的 `刷新` 按钮；`名称过滤` 精准定位规则页签 0。
-- [ ] **`FolderMergePage` & `RegistryComparePage` 升级层级树视图**：
+- [x] **`FolderMergePage` & `RegistryComparePage` 升级层级树视图**：
   - `FolderMergePage` 升级层级目录树（并默认收拢 6 列次要大小/时间列，彻底解决 `相对路径` 被压到 `64px` 问题），补全 `视图/搜索` 菜单、打印入口与冲突导航，清理不可达的 `仅已手动合并`；
   - `RegistryComparePage` 升级可折叠注册表键树（保留可选平铺表切换），提升 `.reg` 补丁导出可见度并改用带量化摘要的确认弹窗，补全 `视图/编辑/搜索` 菜单。
-- [ ] **媒体 & PE 视图人话与顺手化**：
+- [x] **媒体 & PE 视图人话与顺手化**：
   - 媒体页将 `ID3v2/TIT2`、`FLAC/Vendor` 等原始协议键映射为人话名称（原始键放 Tooltip），封面栏接入 `OptionalPanel` 尊重用户开关，封面缩略图支持点击查看大图 / 启动图像对比 / 导出封面，格式化进度字节数；
   - PE 页默认折叠底层 `PE 头与数据目录`/`节表`（有差异自动展开）、格式化字节数、`F7/F8` 自动展开命中折叠分组、提供一键展开/折叠。
-- [ ] **壳层细节收口与工程师腔彻底清零**：
+- [x] **壳层细节收口与工程师腔彻底清零**：
   - 开启「经典菜单栏」时隐藏标题栏汉堡菜单（消除双菜单）；标签页运行态去掉冗余 `[比较中] ` 前缀防横跳并放宽最小 tab 宽度；标题栏主题按钮支持轮换或菜单保留「跟随系统」；
   - `SplitSessionView` 增当前激活侧清晰高亮；单标签拖出不重复克隆窗口；
   - `ExternalChangeBanner` 在左右同名文件变更时明确标注「左侧 / 右侧 / 左右两侧」并防窄窗裁切；
@@ -100,7 +100,7 @@
   - 解开 `Ctrl+Shift+F` 快捷键冲突（全局「三方合并文件夹」vs 文件夹页「搜索内容」）；
   - 文本页统一命名（`差异概览条` vs `代码缩略图`、`CRLF/LF/CR`）、去 3 重元数据重复、修复 `TextDetailBar` 22px 固定高度在字体缩放/150% DPI 下的裁切、修复 `StructuredTreePanel`/`StructuredMergePanel` 窄屏工具栏溢出；
   - 清零残余工程师腔与错名文案（`"虚拟补丁编辑"` → `"大文件编辑"`、`"原子保存"` → `"保存"`、`"Apple 蓝"` → `"默认蓝"`、`"现代主页"` → `"主页"`、`"新建主页标签"`、`"ZIP / ZIP64 比较"`、`"比较音频媒体标签"` 等）。
-- [ ] **`TextComparePage` 热点瘦身**：将 `TextComparePage` 类聚合行数由 `2,492 / 2,500` 拆解至 `≤ 2,100` 行，为后续版本释放安全演进空间。
+- [x] **`TextComparePage` 热点瘦身**：将 `TextComparePage` 类聚合行数由 `2,492 / 2,500` 拆解至 `≤ 2,100` 行，为后续版本释放安全演进空间。
 
 ### Batch 4 · 双语/帮助同步 + 审美对抗复检 + `v9.4.0` 清洁发版
 - [ ] 双语 `.ts` 全量同步（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。

@@ -555,7 +555,7 @@ void VirtualTextPane::contextMenuEvent(QContextMenuEvent* event)
     redoAct->setEnabled(patch_ && patch_->canRedo());
     connect(redoAct, &QAction::triggered, this, &VirtualTextPane::redoRequested);
 
-    QAction* saveAct = menu.addAction(i18n::tr("流式原子保存本侧 (Ctrl+S)"));
+    QAction* saveAct = menu.addAction(i18n::tr("保存本侧 (Ctrl+S)"));
     saveAct->setEnabled(patch_ && patch_->isDirty());
     connect(saveAct, &QAction::triggered, this, &VirtualTextPane::saveRequested);
 

@@ -1,6 +1,4 @@
-#include "textbookmarkpopover.h"
 #include "textcomparepage.h"
-#include "externalconverterdialog.h"
 #include "structuredtreepanel.h"
 #include "textaligncontroller.h"
 #include "textcomparetaskrunner.h"
@@ -10,11 +8,11 @@
 #include "textfindbar.h"
 #include "textlexer.h"
 #include "textminimapwidget.h"
+#include "textpagemenucontroller.h"
 #include "textpreviewedit.h"
 #include "textstructuredbridge.h"
 #include "textvirtualcoordinator.h"
 #include "textvisualhighlighter.h"
-#include "textwraplayout.h"
 
 #include "apptheme.h"
 #include "diffoverviewwidget.h"
@@ -28,10 +26,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
-#include <QClipboard>
-#include <QCloseEvent>
 #include <QComboBox>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
@@ -43,22 +38,17 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QScopeGuard>
-#include <QScrollBar>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSizePolicy>
-#include <QSpinBox>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTableView>
-#include <QTextCursor>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
-#include <climits>
 
 TextComparePage::TextComparePage(const QString& leftPath,
                                      const QString& rightPath,
@@ -241,49 +231,19 @@ TextComparePage::TextComparePage(const QString& leftPath,
     paneStack_->addWidget(paneSplitter);
     paneStack_->addWidget(virtualView_->containerWidget());
     mcLay->addWidget(overview_); mcLay->addSpacing(1); mcLay->addWidget(paneStack_, 1);
-    connect(virtualView_, &TextVirtualCoordinator::statusMessage, statusLabel_, &QLabel::setText);
+    TextPageMenuController::wireVirtualView({
+        this, virtualView_, statusLabel_, overview_, edit_.get(), nullptr,
+        [this](int r) { if (!edit_->inlineRecomparePending() && r >= 0 && r < differences_.size()) { table_->selectRow(r); showDifferencePreview(r, false); } },
+        [this](quint64 lo, quint64 ro) { emit openOffsetsRequested(comparedLeftPath_, comparedRightPath_, lo, ro); },
+        [this]() { setInlineDirty(); updateCopyActions(); },
+        [this]() { updateCopyActions(); setInlineDirty(); emit recompareAvailabilityChanged(); },
+        [this](bool l2r) { applyCurrentSectionCopy(l2r); },
+        [this](bool r) { saveInlineSideWithUi(r); },
+        [this]() { refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); },
+        [this](const QString& err) { setInlineDirty(); if (!err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); }
+    });
     connect(virtualView_, &TextVirtualCoordinator::cursorPositionChanged, this, [this](bool r, quint64 ln, int col) {
         if (visual_) visual_->setRulerCursor(r, ln, col);
-    });
-    connect(virtualView_, &TextVirtualCoordinator::overviewViewportChanged, overview_, &DiffOverviewWidget::setViewport);
-    connect(virtualView_, &TextVirtualCoordinator::differenceSelected, this, [this](int r) {
-        if (!edit_->inlineRecomparePending() && r >= 0 && r < differences_.size()) {
-            table_->selectRow(r);
-            showDifferencePreview(r, false);
-        }
-    });
-    connect(virtualView_, &TextVirtualCoordinator::findRequested, this, [this]() { edit_->showFindBar(false); });
-    connect(virtualView_, &TextVirtualCoordinator::goToLineRequested, this, [this]() {
-        QString st;
-        virtualView_->goToLinePrompt(this, &st);
-        if (!st.isEmpty()) statusLabel_->setText(st);
-    });
-    connect(virtualView_, &TextVirtualCoordinator::openBinaryOffsetsRequested, this, [this](quint64 lo, quint64 ro) {
-        emit openOffsetsRequested(comparedLeftPath_, comparedRightPath_, lo, ro);
-    });
-    connect(virtualView_, &TextVirtualCoordinator::dirtyChanged, this, [this](bool) {
-        setInlineDirty();
-        updateCopyActions();
-    });
-    connect(virtualView_, &TextVirtualCoordinator::indexReadyChanged, this, [this](bool) {
-        updateCopyActions();
-        setInlineDirty();
-        emit recompareAvailabilityChanged();
-    });
-    connect(virtualView_, &TextVirtualCoordinator::adoptDifferenceRequested, this, [this](bool l2r) {
-        applyCurrentSectionCopy(l2r);
-    });
-    connect(virtualView_, &TextVirtualCoordinator::saveSideRequested, this, [this](bool r) {
-        saveInlineSideWithUi(r);
-    });
-    connect(virtualView_, &TextVirtualCoordinator::sideSaved, this, [this](bool) {
-        refreshEncodingLabels();
-        setInlineDirty();
-        emit documentSaved();
-    });
-    connect(virtualView_, &TextVirtualCoordinator::saveFailed, this, [this](bool, const QString& err) {
-        setInlineDirty();
-        if (!err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err);
     });
     emptyOverlay_ = new EmptyStateOverlay(mainContent);
     emptyOverlay_->setIcon(apptheme::IconId::TextCompare);
@@ -312,33 +272,18 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
     auto* sessionContent = new QWidget(this); sessionContent->setObjectName(QStringLiteral("sessionContent"));
     auto* scLay = new QVBoxLayout(sessionContent); scLay->setContentsMargins(0, 0, 0, 0); scLay->setSpacing(0);
-    manualAlignBanner_ = new QFrame(sessionContent);
-    manualAlignBanner_->setObjectName(QStringLiteral("textManualAlignBanner"));
-    manualAlignBanner_->setProperty("unifiedGroup", true);
-    manualAlignBanner_->setFrameShape(QFrame::NoFrame);
-    manualAlignBanner_->setVisible(false);
-    auto* mabLay = new QHBoxLayout(manualAlignBanner_);
-    mabLay->setContentsMargins(12, 5, 12, 5);
-    mabLay->setSpacing(8);
-    manualAlignBannerLabel_ = new QLabel(manualAlignBanner_);
-    manualAlignBannerLabel_->setObjectName(QStringLiteral("textManualAlignBannerLabel"));
-    mabLay->addWidget(manualAlignBannerLabel_, 1);
-    manualAlignClearBtn_ = new QPushButton(i18n::tr("清空全部对齐"), manualAlignBanner_);
-    manualAlignClearBtn_->setObjectName(QStringLiteral("textManualAlignClearButton"));
-    manualAlignClearBtn_->setProperty("compactAction", true);
-    connect(manualAlignClearBtn_, &QPushButton::clicked, acts_.clearManualAligns, &QAction::trigger);
-    mabLay->addWidget(manualAlignClearBtn_);
-    manualAlignCancelBtn_ = new QPushButton(i18n::tr("取消 (Esc)"), manualAlignBanner_);
-    manualAlignCancelBtn_->setObjectName(QStringLiteral("textManualAlignCancelButton"));
-    manualAlignCancelBtn_->setProperty("compactAction", true);
-    connect(manualAlignCancelBtn_, &QPushButton::clicked, this, [this]() {
-        if (edit_->manualAlignmentPending()) {
-            edit_->cancelPendingManualAlignment();
-            statusLabel_->setText(i18n::tr("已取消手工对齐选择。"));
-            syncAlign();
-        }
-    });
-    mabLay->addWidget(manualAlignCancelBtn_);
+    const auto alignBannerUi = TextPageMenuController::buildManualAlignBanner(
+        sessionContent, acts_.clearManualAligns, [this]() {
+            if (edit_->manualAlignmentPending()) {
+                edit_->cancelPendingManualAlignment();
+                statusLabel_->setText(i18n::tr("已取消手工对齐选择。"));
+                syncAlign();
+            }
+        });
+    manualAlignBanner_ = alignBannerUi.banner;
+    manualAlignBannerLabel_ = alignBannerUi.label;
+    manualAlignClearBtn_ = alignBannerUi.clearBtn;
+    manualAlignCancelBtn_ = alignBannerUi.cancelBtn;
     scLay->addWidget(manualAlignBanner_);
     auto* viewStack = new QStackedWidget(sessionContent); viewStack->setObjectName(QStringLiteral("textViewStack"));
     viewStack->addWidget(contentSplitter);
@@ -432,85 +377,42 @@ TextComparePage::TextComparePage(const QString& leftPath,
     // Menu action wiring
     const auto openPresets = [this]() {
         if (isComparisonRunning()) return;
-        QString regex = opts_.ignoreRegex->text();
-        bool ic = opts_.ignoreComments->isChecked();
-        bool istr = opts_.ignoreStrings->isChecked();
-        bool inum = opts_.ignoreNumbers->isChecked();
-        bool iident = opts_.ignoreIdentifiers->isChecked();
-        bool ipre = opts_.ignorePreprocessor->isChecked();
-        if (!textsessioncodec::openRulePresetsDialog(this, pathText(leftEdit_), pathText(rightEdit_), &regex, &ic, &istr, &inum, &iident, &ipre)) return;
-        opts_.ignoreRegex->setText(regex);
-        {
-            const QSignalBlocker b1(opts_.ignoreComments), b2(opts_.ignoreStrings), b3(opts_.ignoreNumbers),
-                                 b4(opts_.ignoreIdentifiers), b5(opts_.ignorePreprocessor);
-            opts_.ignoreComments->setChecked(ic);
-            opts_.ignoreStrings->setChecked(istr);
-            opts_.ignoreNumbers->setChecked(inum);
-            opts_.ignoreIdentifiers->setChecked(iident);
-            opts_.ignorePreprocessor->setChecked(ipre);
-        }
+        if (!TextPageMenuController::openRulePresetsDialog(this, pathText(leftEdit_), pathText(rightEdit_), opts_)) return;
         emit sessionStateChanged();
         if (edit_->inlineEditing()) runInlineRecompare(false, false, true); else if (canRecompare()) recompare();
     };
     connect(rulePresetsButton_, &QPushButton::clicked, this, openPresets);
     connect(structuredTreeToggle_, &QToolButton::toggled, this, &TextComparePage::toggleStructuredTreeMode);
-    TextCompareMenuBar::MenuActionCallbacks mcb;
-    mcb.saveFormat = [this](bool r) { saveInlineWithFormat(r); };
-    mcb.exportNormalized = [this]() { promptExportNormalized(); };
-    mcb.mergeOutput = [this]() { if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) emit openTextMergeRequested(inputPath(false), inputPath(true)); else QMessageBox::information(this, i18n::tr("两方合并输出"), i18n::tr("请先选择左侧和右侧文本文件。")); };
-    mcb.printPreview = [this]() { printPreview(); };
-    mcb.exportPdf = [this]() { promptExportPdf(); };
-    mcb.exportPatch = [this]() { if (isComparisonRunning()) return; QString l, r, err; if (!edit_->currentTextPairForPatch(inputPath(false), inputPath(true), &l, &r, &err)) { QMessageBox::warning(this, i18n::tr("导出补丁失败"), err); return; } textsessioncodec::openExportPatchDialog(this, inputPath(false), inputPath(true), l, r); };
-    mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, i18n::tr("应用差异补丁"), i18n::tr("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } const QString lp = isSideReadOnly(false) ? QString() : inputPath(false), rp = isSideReadOnly(true) ? QString() : inputPath(true); if (lp.isEmpty() && rp.isEmpty()) { statusLabel_->setText(i18n::tr("目标侧已设为只读锁定，无法应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, lp, rp, &ap)) { statusLabel_->setText(i18n::tr("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
-    mcb.undoEdit = [this]() {
-        if (virtualView_ && virtualView_->isActive()) {
-            const bool pref = virtualView_->isLastFocusedRight();
-            const bool target = virtualView_->canUndo(pref) ? pref : !pref;
-            QString st;
-            if (virtualView_->undoSide(target, &st) && !st.isEmpty()) statusLabel_->setText(st);
-            return;
-        }
-        if (edit_->inlineEditing()) alignController_->undo(edit_->focusedPreview() == rightPreview_);
-    };
-    mcb.redoEdit = [this]() {
-        if (virtualView_ && virtualView_->isActive()) {
-            const bool pref = virtualView_->isLastFocusedRight();
-            const bool target = virtualView_->canRedo(pref) ? pref : !pref;
-            QString st;
-            if (virtualView_->redoSide(target, &st) && !st.isEmpty()) statusLabel_->setText(st);
-            return;
-        }
-        if (edit_->inlineEditing()) alignController_->redo(edit_->focusedPreview() == rightPreview_);
-    };
-    mcb.queryEditMenu = [this](bool* u, bool* r, bool* c) {
-        if (virtualView_ && virtualView_->isActive()) {
-            *u = virtualView_->canUndo(false) || virtualView_->canUndo(true);
-            *r = virtualView_->canRedo(false) || virtualView_->canRedo(true);
-            *c = false;
-            return;
-        }
-        const bool isR = edit_->focusedPreview() == rightPreview_;
-        *u = edit_->inlineEditing() && alignController_->canUndo(isR);
-        *r = edit_->inlineEditing() && alignController_->canRedo(isR);
-        *c = !isComparisonRunning() && previewDocumentsLoaded_;
-    };
-    mcb.copySelection = [this](bool r) { copySelectedLinesInline(r); };
-    mcb.findReplace = [this]() { edit_->showFindBar(true); };
-    mcb.pasteClipboard = [this](bool r) { pasteClipboard(r); };
-    mcb.compareClipboard = [this]() { compareClipboard(); };
-    mcb.compareSelection = [this]() { triggerCompareSelection(); };
-    mcb.canCompareSelection = [this]() { return canCompareSelection(); };
-    mcb.rulePresets = openPresets;
-    mcb.stepInlineDiff = [this](int d) { stepInlineDifference(d); };
-    mcb.toggleBookmark = [this](int n) { QString st; if (edit_->toggleBookmark(n, previewDocumentsLoaded_, &st)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } statusLabel_->setText(st); };
-    mcb.toggleQuickBookmark = [this]() { toggleQuickBookmarkAtLine(0); };
-    mcb.goToBookmark = [this](int n) { goToBookmark(n); };
-    mcb.clearBookmarks = [this]() { clearTextBookmarks(true); };
-    mcb.stepBookmark = [this](int d) { stepBookmark(d); };
-    mcb.applyFilter = [this](int i) { applyPreviewFilter(i); };
-    mcb.toggleTree = [this](bool en) { toggleStructuredTreeMode(en); };
-    mcb.externalConverter = [this]() { if (!isComparisonRunning()) { ExternalConverterDialog d(this); if (d.exec() == QDialog::Accepted && canRecompare()) recompare(); } };
-    menuBar_->bindMenuActions(this, mcb);
+    TextPageMenuController::MenuWiringContext wctx;
+    wctx.owner = this; wctx.edit = edit_.get(); wctx.alignController = alignController_;
+    wctx.virtualView = virtualView_; wctx.rightPreview = rightPreview_; wctx.statusLabel = statusLabel_;
+    wctx.previewDocumentsLoaded = &previewDocumentsLoaded_;
+    wctx.isRunning = [this]() { return isComparisonRunning(); };
+    wctx.canRecompare = [this]() { return canRecompare(); };
+    wctx.hasUnsavedChanges = [this]() { return hasUnsavedChanges(); };
+    wctx.inputPath = [this](bool r) { return inputPath(r); };
+    wctx.isSideReadOnly = [this](bool r) { return isSideReadOnly(r); };
+    wctx.saveFormat = [this](bool r) { saveInlineWithFormat(r); };
+    wctx.exportNormalized = [this]() { promptExportNormalized(); };
+    wctx.openTextMerge = [this](const QString& l, const QString& r) { emit openTextMergeRequested(l, r); };
+    wctx.printPreview = [this]() { printPreview(); };
+    wctx.exportPdf = [this]() { promptExportPdf(); };
+    wctx.recompare = [this]() { recompare(); };
+    wctx.copySelection = [this](bool r) { copySelectedLinesInline(r); };
+    wctx.pasteClipboard = [this](bool r) { pasteClipboard(r); };
+    wctx.compareClipboard = [this]() { compareClipboard(); };
+    wctx.compareSelection = [this]() { triggerCompareSelection(); };
+    wctx.canCompareSelection = [this]() { return canCompareSelection(); };
+    wctx.openRulePresets = openPresets;
+    wctx.stepInlineDiff = [this](int d) { stepInlineDifference(d); };
+    wctx.toggleBookmark = [this](int n) { QString st; if (edit_->toggleBookmark(n, previewDocumentsLoaded_, &st)) { syncBookmarks(); emit textBookmarksChanged(); emit sessionStateChanged(); } statusLabel_->setText(st); };
+    wctx.toggleQuickBookmark = [this]() { toggleQuickBookmarkAtLine(0); };
+    wctx.goToBookmark = [this](int n) { goToBookmark(n); };
+    wctx.clearBookmarks = [this]() { clearTextBookmarks(true); };
+    wctx.stepBookmark = [this](int d) { stepBookmark(d); };
+    wctx.applyFilter = [this](int i) { applyPreviewFilter(i); };
+    wctx.toggleTree = [this](bool en) { toggleStructuredTreeMode(en); };
+    menuBar_->bindMenuActions(this, TextPageMenuController::buildMenuActionCallbacks(wctx));
     menuBar_->bindViewToggles(
         this, leftPreview_, rightPreview_, overview_, detailArea,
         [this](bool en) { const bool prev = edit_->applyingInlineDocument(); edit_->setApplyingInlineDocument(true); visual_->setHighlightingEnabled(en); edit_->setApplyingInlineDocument(prev); },
@@ -620,98 +522,26 @@ TextComparePage::TextComparePage(const QString& leftPath,
         } else { refreshEncodingLabels(); if (comparisonAvailable_) startCompare(); }
     });
     connect(differenceListButton_, &QPushButton::toggled, this, [this](bool vis) { table_->setVisible(vis); differenceListButton_->setText(vis ? i18n::tr("隐藏差异列表") : i18n::tr("显示差异列表")); });
-    connect(advancedButton_, &QToolButton::toggled, this, [this](bool vis) {
-        if (!rulesDialog_) return;
-        if (vis) rulesDialog_->openRules();
-        else if (rulesDialog_->isVisible()) rulesDialog_->reject();
+    TextPageMenuController::wireOptionsAndRules({
+        this, leftEdit_, rightEdit_, advancedButton_, minorDifferencesButton_, rulesDialog_, opts_,
+        [this]() { return isComparisonRunning(); },
+        [this]() { return structured_ && structured_->isTreeActive(); },
+        [this]() { reloadStructuredTree(); },
+        [this]() { recompareIfReady(); },
+        [this]() { emit sessionStateChanged(); },
+        [this]() { updateWindowTitle(); refreshEncodingLabels(); },
+        [this]() { clearTextBookmarks(false); edit_->clearManualAlignmentState(); syncAlign(); emit sessionStateChanged(); }
     });
-    if (rulesDialog_) {
-        connect(rulesDialog_, &QDialog::finished, this, [this](int) {
-            if (advancedButton_ && advancedButton_->isChecked()) {
-                QSignalBlocker b(advancedButton_);
-                advancedButton_->setChecked(false);
-            }
-        });
-        rulesDialog_->setApplyHandler([this]() {
-            if (opts_.alignMode) {
-                const auto m = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
-                if (opts_.closeness) opts_.closeness->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
-                if (opts_.detectMoved) opts_.detectMoved->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
-            }
-            emit sessionStateChanged();
-            if (!isComparisonRunning() && structured_ && structured_->isTreeActive()) {
-                reloadStructuredTree();
-            }
-            recompareIfReady();
-        });
-    }
-    for (QComboBox* c : {leftEdit_, rightEdit_}) {
-        const QString key = (c == leftEdit_) ? QStringLiteral("text/leftPathHistory") : QStringLiteral("text/rightPathHistory");
-        connect(c->lineEdit(), &QLineEdit::editingFinished, this, [this, c, key]() { textsessioncodec::rememberPath(c, pathText(c), key); if (c == leftEdit_) updateWindowTitle(); refreshEncodingLabels(); });
-        connect(c, &QComboBox::activated, this, [this, c, key](int) { textsessioncodec::rememberPath(c, pathText(c), key); if (c == leftEdit_) updateWindowTitle(); refreshEncodingLabels(); });
-        connect(c, &QComboBox::currentTextChanged, this, [this](const QString&) { clearTextBookmarks(false); edit_->clearManualAlignmentState(); syncAlign(); emit sessionStateChanged(); });
-    }
-    for (QCheckBox* ck : {opts_.ignoreWhitespace, opts_.ignoreCase, opts_.ignoreLeadWs, opts_.ignoreInnerWs, opts_.ignoreTrailWs, opts_.compareEol, opts_.ignoreComments, opts_.ignoreStrings, opts_.ignoreNumbers, opts_.ignoreIdentifiers, opts_.ignorePreprocessor, opts_.orphansImportant, opts_.detectMoved, opts_.closeness, opts_.neverAlign})
-        connect(ck, &QCheckBox::toggled, this, [this](bool) {
-            if (rulesDialog_ && rulesDialog_->isEditing()) return;
-            emit sessionStateChanged();
-            recompareIfReady();
-        });
-    connect(opts_.structuredFormat, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
-        if (rulesDialog_ && rulesDialog_->isEditing()) return;
-        emit sessionStateChanged();
-        if (!isComparisonRunning()) { if (structured_->isTreeActive()) reloadStructuredTree(); recompareIfReady(); }
-    });
-    connect(opts_.alignMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
-        const auto m = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
-        opts_.closeness->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
-        opts_.detectMoved->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
-        if (rulesDialog_ && rulesDialog_->isEditing()) return;
-        emit sessionStateChanged();
-        recompareIfReady();
-    });
-    connect(opts_.ignoreRegex, &QLineEdit::editingFinished, this, [this]() {
-        if (rulesDialog_ && rulesDialog_->isEditing()) return;
-        emit sessionStateChanged();
-        recompareIfReady();
-    });
-    connect(opts_.replacementRules, &QLineEdit::editingFinished, this, [this]() {
-        if (rulesDialog_ && rulesDialog_->isEditing()) return;
-        emit sessionStateChanged();
-        recompareIfReady();
-    });
-    connect(minorDifferencesButton_, &QToolButton::toggled, this, [this](bool) { emit sessionStateChanged(); recompareIfReady(); });
     connect(acts_.hexDetails, &QAction::toggled, this, [this]() { setLineDetails(currentDifference_); });
     connect(acts_.alignDetails, &QAction::toggled, this, [this]() { setLineDetails(currentDifference_); });
     connect(treePanel, &StructuredTreePanel::switchToTextRequested, this, [this]() { toggleStructuredTreeMode(false); });
     connect(treePanel, &StructuredTreePanel::statusMessage, statusLabel_, &QLabel::setText);
     connect(treePanel, &StructuredTreePanel::saveRequested, this, [this](bool rs) { saveStructuredTreeSide(rs); });
     connect(treePanel, &StructuredTreePanel::dirtyChanged, this, [this](bool, bool) { emit inlineDirtyChanged(hasUnsavedChanges()); updateWindowTitle(); });
-    connect(findBar_, &TextFindBar::findRequested, this, [this](bool back) {
-        if (virtualView_ && virtualView_->isActive()) virtualView_->runStreamingFind(findBar_, back);
-        else edit_->runFind(back);
-    });
-    connect(findBar_, &TextFindBar::replaceRequested, this, [this](bool all) {
-        if (virtualView_ && virtualView_->isActive()) {
-            findBar_->setStatusText(i18n::tr("超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。"));
-            return;
-        }
-        bool needOpen = false; int n = edit_->runReplace(all, &needOpen);
-        if (needOpen) { openEditor(); if (edit_->inlineEditing()) n = edit_->runReplace(all, &needOpen); }
-        if (n > 0) { setInlineDirty(); scheduleInlineRecompare(); }
-    });
-    connect(findBar_, &TextFindBar::criteriaChanged, this, [this]() {
-        if (virtualView_ && virtualView_->isActive()) {
-            if (findBar_->needle().isEmpty()) findBar_->clearStatus();
-            else findBar_->setStatusText(i18n::tr("按回车执行流式查找"));
-        } else {
-            edit_->updateFindMatchSummary();
-        }
-    });
-    connect(findBar_, &TextFindBar::closed, this, [this]() {
-        if (virtualView_ && virtualView_->isActive()) virtualView_->focusActivePane();
-        else edit_->focusedPreview()->setFocus();
-    });
+    TextPageMenuController::wireFindBar(
+        this, findBar_, edit_.get(), virtualView_,
+        [this]() { openEditor(); },
+        [this]() { setInlineDirty(); scheduleInlineRecompare(); });
     visual_->bindPreviewScrollAndFold(this, &previewDocumentsLoaded_, &synchronizingPreviewScroll_,
                                       [this]() { scheduleWrapHeightSync(); },
                                       [this]() { refreshViewportHighlights(); });

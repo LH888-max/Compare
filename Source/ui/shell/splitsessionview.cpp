@@ -5,11 +5,13 @@
 #include "i18n.h"
 
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -39,6 +41,7 @@ SplitSessionView::SplitSessionView(QStackedWidget* primaryStack, QWidget* parent
     hostLayout->setSpacing(0);
 
     auto* headerBar = new QFrame(secondaryHost_);
+    secondaryHeader_ = headerBar;
     headerBar->setObjectName(QStringLiteral("splitSecondaryHeader"));
     headerBar->setProperty("splitHeader", true);
     headerBar->setMinimumHeight(28);
@@ -47,6 +50,7 @@ SplitSessionView::SplitSessionView(QStackedWidget* primaryStack, QWidget* parent
     hRow->setSpacing(6);
 
     auto* badge = new QLabel(i18n::tr("分屏"), headerBar);
+    secondaryBadge_ = badge;
     badge->setProperty("homeBadge", true);
     hRow->addWidget(badge);
 
@@ -92,7 +96,31 @@ SplitSessionView::SplitSessionView(QStackedWidget* primaryStack, QWidget* parent
     addWidget(secondaryHost_);
     setStretchFactor(1, 1);
 
+    if (qApp) {
+        connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
+            updateActiveSideFromFocus(now);
+        });
+    }
     applyTheme();
+}
+
+void SplitSessionView::updateActiveSideFromFocus(QWidget* focusWidget)
+{
+    const bool inSecondary = isSplitActive() && secondaryHost_ && focusWidget
+        && (focusWidget == secondaryHost_ || secondaryHost_->isAncestorOf(focusWidget));
+    if (secondaryFocused_ == inSecondary) return;
+    secondaryFocused_ = inSecondary;
+    if (secondaryHeader_) {
+        secondaryHeader_->setProperty("splitActive", inSecondary);
+        if (QStyle* st = secondaryHeader_->style()) {
+            st->unpolish(secondaryHeader_);
+            st->polish(secondaryHeader_);
+        }
+        secondaryHeader_->update();
+    }
+    if (secondaryBadge_) {
+        secondaryBadge_->setText(inSecondary ? i18n::tr("当前激活 · 分屏") : i18n::tr("分屏"));
+    }
 }
 
 bool SplitSessionView::isSplitActive() const

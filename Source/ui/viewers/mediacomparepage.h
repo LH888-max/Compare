@@ -8,7 +8,10 @@
 
 #include <QWidget>
 #include <QJsonObject>
+#include <memory>
 #include <optional>
+
+class QTemporaryDir;
 
 namespace comparetask {
 class AsyncTaskHost;
@@ -103,6 +106,7 @@ public:
 signals:
     void busyChanged();
     void inputsChanged();
+    void openFilesRequested(const QString& leftPath, const QString& rightPath);
 
 private slots:
     void browseLeft();
@@ -152,6 +156,8 @@ private:
     MediaResultModel* model_;
     comparetask::AsyncTaskHost* taskHost_;
     mediacompare::MediaCompareResult result_;
+    std::unique_ptr<QTemporaryDir> coverTempDir_;
+    int coverExportSeq_ = 0;
     bool restoring_;
 };
 

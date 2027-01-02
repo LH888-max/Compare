@@ -50,7 +50,8 @@ int main(int argc, char** argv)
         auto* bS = emptyDlg.findChild<QPushButton*>(QStringLiteral("folderMergeSkip"));
         if (!emptyTable || !emptyTable->model() || emptyTable->model()->columnCount() != 9
             || emptyDlg.findChild<QTableWidget*>() != nullptr
-            || emptyTable->columnWidth(1) <= 0 || emptyTable->columnWidth(8) <= 0
+            || emptyTable->columnWidth(0) < 200 || emptyTable->columnWidth(1) <= 0
+            || !emptyTable->isColumnHidden(3) || !emptyTable->isColumnHidden(8)
             || !bL || bL->isEnabled() || !bB || bB->isEnabled()
             || !bR || bR->isEnabled() || !bS || bS->isEnabled()) {
             return 1;
@@ -136,9 +137,9 @@ int main(int argc, char** argv)
     const QString mergedFile = outDir + QStringLiteral("/c1.txt");
     if (!writeFile(mergedFile, "manual-merged")) return 1;
     if (!dialog.markRelativePathMerged(QStringLiteral("c1.txt"), mergedFile)) return 1;
-    filterCombo->setCurrentIndex(2); // Merged filter
+    filterCombo->setCurrentIndex(2); // Changed filter (replaces unreachable manual-merged-only mode)
     QCoreApplication::processEvents();
-    if (table->model()->rowCount() != 1) return 1;
+    if (table->model()->rowCount() != 3) return 1;
 
     // v6.5.0-4: Filter patterns, symlink/junction skip without aborting batch, and session round-trip
     const QString extDir = temp.filePath(QStringLiteral("ext_target"));

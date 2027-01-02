@@ -1,6 +1,7 @@
 #include "executablecomparepage_model.h"
 
 #include "apptheme.h"
+#include "formatutils.h"
 #include "pairedresultview.h"
 #include "i18n.h"
 
@@ -81,6 +82,52 @@ void ExecutableResultModel::toggleGroupAtRow(int row)
     endResetModel();
 }
 
+void ExecutableResultModel::expandAllGroups()
+{
+    bool changed = false;
+    for (const auto& b : buckets_) {
+        if (collapsedGroups_.value(b.key, false)) {
+            collapsedGroups_.insert(b.key, false);
+            changed = true;
+        }
+    }
+    if (!changed) return;
+    beginResetModel();
+    rebuildVisibleRows();
+    endResetModel();
+}
+
+void ExecutableResultModel::collapseAllGroups()
+{
+    bool changed = false;
+    for (const auto& b : buckets_) {
+        if (!collapsedGroups_.value(b.key, false)) {
+            collapsedGroups_.insert(b.key, true);
+            changed = true;
+        }
+    }
+    if (!changed) return;
+    beginResetModel();
+    rebuildVisibleRows();
+    endResetModel();
+}
+
+bool ExecutableResultModel::expandGroupsWithDifferences()
+{
+    bool changed = false;
+    for (const auto& b : buckets_) {
+        if (b.diffCount > 0 && collapsedGroups_.value(b.key, false)) {
+            collapsedGroups_.insert(b.key, false);
+            changed = true;
+        }
+    }
+    if (!changed) return false;
+    beginResetModel();
+    rebuildVisibleRows();
+    endResetModel();
+    return true;
+}
+
 int ExecutableResultModel::totalDifferenceCount() const
 {
     int total = 0;
@@ -120,6 +167,9 @@ QVariant ExecutableResultModel::data(const QModelIndex& index, int role) const
                 QColor(tk.textPrimary.red(), tk.textPrimary.green(), tk.textPrimary.blue(), dark ? 20 : 12),
                 tk.surface);
         }
+        if (role == Qt::UserRole) {
+            return true;
+        }
         if (role == Qt::UserRole + 1) {
             return false;
         }
@@ -157,6 +207,9 @@ QVariant ExecutableResultModel::data(const QModelIndex& index, int role) const
             return apptheme::diffColor(apptheme::DiffColorRole::RightOnly, dark);
         }
         return apptheme::diffColor(apptheme::DiffColorRole::Different, dark);
+    }
+    if (role == Qt::UserRole) {
+        return false;
     }
     if (role == Qt::UserRole + 1) {
         return !row.equal;
@@ -230,12 +283,24 @@ void ExecutableResultModel::refresh(const executablecompare::ExecutableCompareRe
 
 QVariant ExecutableResultModel::displayValue(const executablecomparepage_detail::RowItem& row, int column)
 {
+    auto formatFieldValue = [&row](bool present, const QString& raw) -> QString {
+        if (!present) return QString();
+        if (raw.isEmpty()) return i18n::tr("(空)");
+        if (row.field.contains(i18n::tr("（字节）")) || row.field.endsWith(i18n::tr("大小"))) {
+            bool ok = false;
+            const qint64 bytes = raw.trimmed().toLongLong(&ok);
+            if (ok && bytes >= 0) {
+                return QStringLiteral("%1 (%2 B)")
+                    .arg(formatutils::formatBytes(bytes, formatutils::ByteUnitStyle::Short))
+                    .arg(bytes);
+            }
+        }
+        return raw;
+    };
     switch (column) {
     case 0: return row.field;
-    case 1: return !row.hasLeft ? QString()
-        : row.leftValue.isEmpty() ? i18n::tr("(空)") : row.leftValue;
-    case 2: return !row.hasRight ? QString()
-        : row.rightValue.isEmpty() ? i18n::tr("(空)") : row.rightValue;
+    case 1: return formatFieldValue(row.hasLeft, row.leftValue);
+    case 2: return formatFieldValue(row.hasRight, row.rightValue);
     case 3: return row.equal ? i18n::tr("相同")
                              : i18n::tr("不同");
     default: return QVariant();
@@ -320,6 +385,11 @@ void ExecutableResultModel::buildBuckets()
     for (const auto& pair : fixedOrder) {
         const GroupBucket& b = map[pair.first];
         if (!b.items.isEmpty()) {
+            const bool isLowLevel = (pair.first == QLatin1String("pe_header")
+                                     || pair.first == QLatin1String("sections"));
+            if (isLowLevel && !collapsedGroups_.contains(b.key)) {
+                collapsedGroups_.insert(b.key, b.diffCount == 0 && filterText_.isEmpty());
+            }
             buckets_.append(b);
         }
     }
@@ -443,8 +513,9 @@ void ExecutableResultModel::rebuildVisibleRows()
 {
     using namespace executablecomparepage_detail;
     rows_.clear();
+    const bool hasFilter = !filterText_.trimmed().isEmpty();
     for (const GroupBucket& b : std::as_const(buckets_)) {
-        const bool collapsed = collapsedGroups_.value(b.key, false);
+        const bool collapsed = !hasFilter && collapsedGroups_.value(b.key, false);
         RowItem header;
         header.isGroupHeader = true;
         header.groupKey = b.key;

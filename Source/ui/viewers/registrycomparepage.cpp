@@ -17,6 +17,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QBrush>
 #include <QClipboard>
@@ -46,6 +47,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -75,6 +77,9 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       allButton_(new QToolButton(this)),
       differencesButton_(new QToolButton(this)),
       sameButton_(new QToolButton(this)),
+      treeViewButton_(new QToolButton(this)),
+      expandAllButton_(new QToolButton(this)),
+      collapseAllButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
       startAction_(new QAction(i18n::tr("重新比较"), this)),
       cancelAction_(new QAction(i18n::tr("取消"), this)),
@@ -85,6 +90,7 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
       advancedAction_(new QAction(i18n::tr("高级规则"), this)),
       advancedWidget_(new QWidget(this)),
       pairedResults_(new PairedResultView(this)),
+      treeView_(new QTreeView(this)),
       table_(0),
       model_(new RegistryResultModel(this)),
       taskHost_(new comparetask::AsyncTaskHost(this)),
@@ -150,7 +156,18 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     differencesButton_->setCheckable(true);
     sameButton_->setCheckable(true);
     allButton_->setChecked(true);
-    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_}) {
+    treeViewButton_->setObjectName(QStringLiteral("registryTreeViewButton"));
+    treeViewButton_->setText(i18n::tr("树形"));
+    treeViewButton_->setIcon(apptheme::icon(apptheme::IconId::Structure));
+    treeViewButton_->setCheckable(true);
+    treeViewButton_->setChecked(true);
+    expandAllButton_->setObjectName(QStringLiteral("registryExpandAll"));
+    expandAllButton_->setText(i18n::tr("展开"));
+    expandAllButton_->setProperty("filterPill", true);
+    collapseAllButton_->setObjectName(QStringLiteral("registryCollapseAll"));
+    collapseAllButton_->setText(i18n::tr("折叠"));
+    collapseAllButton_->setProperty("filterPill", true);
+    for (QToolButton* pill : {allButton_, differencesButton_, sameButton_, treeViewButton_}) {
         pill->setProperty("filterPill", true);
     }
     advancedWidget_->setObjectName(QStringLiteral("registryAdvancedOptions"));
@@ -222,7 +239,8 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     startButton_->setIcon(apptheme::icon(apptheme::IconId::Reload));
     cancelButton_->setIcon(apptheme::icon(apptheme::IconId::Cancel));
     exportButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
-    for (QToolButton* tb : {allButton_, differencesButton_, sameButton_, swapButton_}) {
+    exportPatchButton_->setIcon(apptheme::icon(apptheme::IconId::Save));
+    for (QToolButton* tb : {allButton_, differencesButton_, sameButton_, treeViewButton_, swapButton_}) {
         tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         tb->setIconSize(QSize(14, 14));
     }
@@ -236,15 +254,16 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     controls->addWidget(filterSeg);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(advancedButton_, ResponsiveCommandBar::Secondary, i18n::tr("规则"));
+    controls->addButton(treeViewButton_, ResponsiveCommandBar::Secondary, i18n::tr("树形"));
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     pairedResults_->attachNav(controls);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addButton(swapButton_, ResponsiveCommandBar::Secondary, i18n::tr("交换"));
+    controls->addButton(exportPatchButton_, ResponsiveCommandBar::Secondary, i18n::tr("导出补丁"));
     controls->addButton(startButton_, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
     controls->addButton(cancelButton_, ResponsiveCommandBar::Essential, i18n::tr("取消"));
     workflowux::bindReloadCancelSlot(startButton_, cancelButton_, false);
     controls->addButton(exportButton_, ResponsiveCommandBar::OverflowOnly);
-    controls->addButton(exportPatchButton_, ResponsiveCommandBar::OverflowOnly);
     controls->addSeparator(ResponsiveCommandBar::Secondary);
     controls->addAuxiliaryWidget(quickFilterEdit_, ResponsiveCommandBar::Secondary);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
@@ -298,12 +317,39 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
             connect(revealRight, &QAction::triggered, this, [this]() { workflowux::revealInExplorer(inputPath(true)); });
         }
     });
-    emptyOverlay_ = new EmptyStateOverlay(pairedResults_);
+    initTreeView();
+    QWidget* sessionContent = new QWidget(this);
+    sessionContent->setObjectName(QStringLiteral("sessionContent"));
+    QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
+    sessionContentLayout->setContentsMargins(0, 0, 0, 0);
+    sessionContentLayout->setSpacing(0);
+    auto* treeBar = new QWidget(sessionContent);
+    treeBar->setObjectName(QStringLiteral("registryTreeActionBar"));
+    treeBar->setProperty("flatActionBar", true);
+    auto* treeBarLay = new QHBoxLayout(treeBar);
+    treeBarLay->setContentsMargins(6, 2, 6, 2);
+    treeBarLay->setSpacing(6);
+    auto* treeBarHint = new QLabel(i18n::tr("注册表键树视图"), treeBar);
+    treeBarHint->setProperty("paneHeader", true);
+    treeBarLay->addWidget(treeBarHint);
+    treeBarLay->addWidget(expandAllButton_);
+    treeBarLay->addWidget(collapseAllButton_);
+    treeBarLay->addStretch(1);
+    treeBar->setMinimumHeight(26);
+    treeBar->setVisible(treeViewButton_->isChecked());
+    pairedResults_->setVisible(!treeViewButton_->isChecked());
+    treeView_->setVisible(treeViewButton_->isChecked());
+    sessionContentLayout->addWidget(treeBar);
+    sessionContentLayout->addWidget(treeView_, 1);
+    sessionContentLayout->addWidget(pairedResults_, 1);
+
+    emptyOverlay_ = new EmptyStateOverlay(sessionContent);
     emptyOverlay_->setIcon(apptheme::IconId::RegistryCompare);
     emptyOverlay_->setTitle(i18n::tr("开始注册表比较"));
     emptyOverlay_->setDescription(i18n::tr("拖入两个 .reg 导出文件或抓取本机注册表只读快照，对比键/值差异并导出 .reg 补丁"));
     emptyOverlay_->setAction(i18n::tr("选择左侧 .reg 文件"), [this]() { browseLeft(); });
-    emptyOverlay_->attachTo(pairedResults_);
+    emptyOverlay_->attachTo(sessionContent);
+
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
     workflowux::bindCustomShortcut(focusFilterSc, QStringLiteral("find"), QKeySequence::Find);
@@ -313,20 +359,82 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
             quickFilterEdit_->selectAll();
         }
     });
-    QWidget* sessionContent = new QWidget(this);
-    sessionContent->setObjectName(QStringLiteral("sessionContent"));
-    QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
-    sessionContentLayout->setContentsMargins(0, 0, 0, 0);
-    sessionContentLayout->setSpacing(0);
-    sessionContentLayout->addWidget(pairedResults_);
 
     auto* sessionHeader = new workflowux::CompareShellHeader(controls, pathsWidget, this);
     sessionHeader->addExtension(sessionAdvancedRow);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
+    viewAllAction_ = new QAction(i18n::tr("显示全部项"), this);
+    viewDiffsAction_ = new QAction(i18n::tr("仅显示差异项"), this);
+    viewSameAction_ = new QAction(i18n::tr("仅显示相同项"), this);
+    auto* regFilterGroup = new QActionGroup(this);
+    regFilterGroup->setExclusive(true);
+    for (QAction* a : {viewAllAction_, viewDiffsAction_, viewSameAction_}) {
+        a->setCheckable(true);
+        regFilterGroup->addAction(a);
+    }
+    viewAllAction_->setChecked(true);
+    connect(viewAllAction_, &QAction::triggered, allButton_, &QToolButton::click);
+    connect(viewDiffsAction_, &QAction::triggered, differencesButton_, &QToolButton::click);
+    connect(viewSameAction_, &QAction::triggered, sameButton_, &QToolButton::click);
+
+    treeViewAction_ = new QAction(i18n::tr("注册表键树视图"), this);
+    treeViewAction_->setCheckable(true);
+    treeViewAction_->setChecked(treeViewButton_->isChecked());
+    connect(treeViewAction_, &QAction::toggled, treeViewButton_, &QToolButton::setChecked);
+    connect(treeViewButton_, &QToolButton::toggled, this, [this, treeBar](bool treeMode) {
+        pairedResults_->setVisible(!treeMode);
+        treeBar->setVisible(treeMode);
+        treeView_->setVisible(treeMode);
+        if (treeViewAction_ && treeViewAction_->isChecked() != treeMode) {
+            QSignalBlocker b(treeViewAction_);
+            treeViewAction_->setChecked(treeMode);
+        }
+        if (treeMode) rebuildTreeView();
+    });
+    expandAllAction_ = new QAction(i18n::tr("展开全部注册表键"), this);
+    collapseAllAction_ = new QAction(i18n::tr("折叠全部注册表键"), this);
+    connect(expandAllAction_, &QAction::triggered, this, &RegistryComparePage::expandTreeSafely);
+    connect(collapseAllAction_, &QAction::triggered, treeView_, &QTreeView::collapseAll);
+    connect(expandAllButton_, &QToolButton::clicked, this, &RegistryComparePage::expandTreeSafely);
+    connect(collapseAllButton_, &QToolButton::clicked, treeView_, &QTreeView::collapseAll);
+
+    auto* copyKeyAct = new QAction(i18n::tr("复制注册表键路径"), this);
+    connect(copyKeyAct, &QAction::triggered, this, [this]() { copyCurrentSelection(true); });
+    auto* copyValsAct = new QAction(i18n::tr("复制左右值对照"), this);
+    connect(copyValsAct, &QAction::triggered, this, [this]() { copyCurrentSelection(false); });
+    auto* searchFilterAct = new QAction(i18n::tr("筛选键或值 (Ctrl+F)"), this);
+    connect(searchFilterAct, &QAction::triggered, this, [this]() {
+        if (quickFilterEdit_) {
+            quickFilterEdit_->setFocus(Qt::ShortcutFocusReason);
+            quickFilterEdit_->selectAll();
+        }
+    });
+    auto* prevDiffAct = new QAction(i18n::tr("上一处差异 (F7)"), this);
+    connect(prevDiffAct, &QAction::triggered, this, [this]() {
+        if (auto* btn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedPreviousDifference"))) {
+            if (btn->isEnabled()) btn->click();
+        }
+    });
+    auto* nextDiffAct = new QAction(i18n::tr("下一处差异 (F8)"), this);
+    connect(nextDiffAct, &QAction::triggered, this, [this]() {
+        if (auto* btn = pairedResults_->findChild<QPushButton*>(QStringLiteral("pairedNextDifference"))) {
+            if (btn->isEnabled()) btn->click();
+        }
+    });
+
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_}, {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_}, {QString(), nullptr, rightBrowseAction_}, {QString(), nullptr, exportAction_}, {QString(), nullptr, exportPatchAction_}};
+    shellCommands.edit = {{QString(), nullptr, copyKeyAct}, {QString(), nullptr, copyValsAct}};
+    shellCommands.search = {{QString(), nullptr, searchFilterAct}, {QString(), nullptr, nullptr}, {QString(), nullptr, prevDiffAct}, {QString(), nullptr, nextDiffAct}};
+    shellCommands.view = {{QString(), nullptr, viewAllAction_},
+                          {QString(), nullptr, viewDiffsAction_},
+                          {QString(), nullptr, viewSameAction_},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, treeViewAction_},
+                          {QString(), nullptr, expandAllAction_},
+                          {QString(), nullptr, collapseAllAction_}};
     shellCommands.tools = {{QString(), nullptr, advancedAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
@@ -374,6 +482,9 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
         allButton_->setChecked(mode == 0);
         differencesButton_->setChecked(mode == 1);
         sameButton_->setChecked(mode == 2);
+        if (viewAllAction_) { QSignalBlocker b(viewAllAction_); viewAllAction_->setChecked(mode == 0); }
+        if (viewDiffsAction_) { QSignalBlocker b(viewDiffsAction_); viewDiffsAction_->setChecked(mode == 1); }
+        if (viewSameAction_) { QSignalBlocker b(viewSameAction_); viewSameAction_->setChecked(mode == 2); }
         populateTable();
     };
     connect(allButton_, &QToolButton::clicked, this, [setRegistryFilter]() { setRegistryFilter(0); });
@@ -396,14 +507,15 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
                 if (!quickFilterEdit_->text().isEmpty()) {
                     quickFilterEdit_->clear();
                 }
-                if (pairedResults_ && pairedResults_->leftView()) {
-                    pairedResults_->leftView()->setFocus(Qt::ShortcutFocusReason);
-                }
+                QWidget* target = (treeView_ && treeView_->isVisible())
+                    ? static_cast<QWidget*>(treeView_)
+                    : static_cast<QWidget*>(pairedResults_->leftView());
+                if (target) target->setFocus(Qt::ShortcutFocusReason);
                 return true;
             }
             return false;
         });
-    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView()});
+    workflowux::installLinkedFontZoom(this, {pairedResults_->leftView(), pairedResults_->rightView(), treeView_});
     workflowux::setTabSequence({leftEdit_, leftButton_, rightEdit_, rightButton_,
                                 differencesButton_, swapButton_,
                                 advancedButton_, startButton_, cancelButton_,
@@ -462,6 +574,10 @@ void RegistryComparePage::setDropStatus(const QString& message)
 
 std::optional<bool> RegistryComparePage::dropSide(const QPoint& globalPos) const
 {
+    if (treeView_ && treeView_->isVisible()
+        && treeView_->rect().contains(treeView_->mapFromGlobal(globalPos))) {
+        return std::nullopt;
+    }
     return workflowux::resolveDropSide(
         this, globalPos,
         {table_, leftEdit_, leftButton_},
@@ -626,39 +742,6 @@ void RegistryComparePage::comparisonFailed(const QString& error)
     workflowux::setRetryState(startButton_, i18n::tr("重新比较"), true);
 }
 
-void RegistryComparePage::exportPatch()
-{
-    if (!result_.ok || result_.differences.isEmpty()) {
-        statusLabel_->setText(i18n::tr("当前没有可导出为 .reg 补丁的差异项。"));
-        return;
-    }
-    const QStringList directions = {
-        i18n::tr("应用右侧到左侧（将左侧更新为右侧状态）"),
-        i18n::tr("应用左侧到右侧（将右侧更新为左侧状态）")
-    };
-    bool ok = false;
-    const QString choice = QInputDialog::getItem(
-        this, i18n::tr("导出 .reg 补丁"), i18n::tr("请选择补丁应用方向："), directions, 0, false, &ok);
-    if (!ok || choice.isEmpty()) {
-        return;
-    }
-    const bool applyRightToLeft = (choice == directions.first());
-    const QString path = QFileDialog::getSaveFileName(
-        this, i18n::tr("保存 .reg 补丁"), QStringLiteral("registry_patch.reg"),
-        i18n::tr("注册表文件 (*.reg)"));
-    if (path.isEmpty()) {
-        return;
-    }
-    QString error;
-    if (!registrycompare::exportRegistryPatch(result_.differences, applyRightToLeft, path, &error)) {
-        QMessageBox::warning(this, i18n::tr("导出失败"), error);
-        return;
-    }
-    const QString msg = i18n::tr("已导出 .reg 补丁到 ") + path;
-    statusLabel_->setText(msg);
-    ToastWidget::showToast(this, msg);
-}
-
 void RegistryComparePage::populateTable()
 {
     model_->refresh(&result_, filterMode_, quickFilterEdit_->text());
@@ -671,6 +754,9 @@ void RegistryComparePage::populateTable()
     }
     if (emptyOverlay_) emptyOverlay_->setVisible(!busy() && !result_.ok);
     pairedResults_->refreshNavigation();
+    if (treeView_ && treeView_->isVisible()) {
+        rebuildTreeView();
+    }
     if (model_->rowCount() > 0) {
         pairedResults_->selectFirstDifference();
     }
@@ -743,69 +829,6 @@ printbus::PrintJob buildRegistryPrintJob(
 }
 
 } // namespace
-
-void RegistryComparePage::promptLiveKey(bool rightSide)
-{
-    if (busy()) return;
-    QDialog picker(this);
-    picker.setObjectName(QStringLiteral("registryLiveKeyPickerDialog"));
-    picker.setWindowTitle(rightSide ? i18n::tr("选择右侧本机注册表键（只读快照）")
-                                    : i18n::tr("选择左侧本机注册表键（只读快照）"));
-    picker.resize(520, 170);
-
-    auto* layout = new QVBoxLayout(&picker);
-    layout->setContentsMargins(16, 14, 16, 14);
-    layout->setSpacing(10);
-    auto* hint = new QLabel(
-        i18n::tr("输入或选择要读取的本机 Windows 注册表键路径（例如 HKCU\\Software\\...）。\n"
-             "提示：本功能严格只读抓取快照用于差异对比与 .reg 补丁导出，绝不修改系统注册表。"),
-        &picker);
-    hint->setProperty("role", QStringLiteral("mutedHint"));
-    hint->setWordWrap(true);
-    auto* keyCombo = new QComboBox(&picker);
-    keyCombo->setObjectName(QStringLiteral("registryLiveKeyInput"));
-    keyCombo->setEditable(true);
-    keyCombo->addItems({
-        QStringLiteral("HKCU\\Software"),
-        QStringLiteral("HKCU\\Environment"),
-        QStringLiteral("HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall"),
-        QStringLiteral("HKCU\\Control Panel\\Desktop")
-    });
-    const QString existing = (rightSide ? rightEdit_ : leftEdit_)->text().trimmed();
-    if (regsnapshot::isLiveRegistryPath(existing)) {
-        keyCombo->setCurrentText(existing);
-    }
-
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &picker);
-    buttons->button(QDialogButtonBox::Ok)->setText(i18n::tr("确定（只读）"));
-    buttons->button(QDialogButtonBox::Ok)->setProperty("primaryAction", true);
-    buttons->button(QDialogButtonBox::Cancel)->setText(i18n::tr("取消"));
-    connect(buttons, &QDialogButtonBox::accepted, &picker, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &picker, &QDialog::reject);
-
-    layout->addWidget(hint);
-    layout->addWidget(keyCombo);
-    layout->addWidget(buttons);
-
-    if (picker.exec() != QDialog::Accepted) return;
-    const QString chosen = keyCombo->currentText().trimmed();
-    QString canonicalRoot;
-    QString subKey;
-    QString err;
-    if (!regsnapshot::parseLiveRegistryPath(chosen, &canonicalRoot, &subKey, &err)) {
-        QMessageBox::warning(this, i18n::tr("注册表路径无效"), err);
-        return;
-    }
-    const QString normalized = subKey.isEmpty()
-        ? (QStringLiteral("reg://") + canonicalRoot)
-        : (QStringLiteral("reg://") + canonicalRoot + QLatin1Char('\\') + subKey);
-    (rightSide ? rightEdit_ : leftEdit_)->setText(normalized);
-    if (!leftEdit_->text().trimmed().isEmpty() && !rightEdit_->text().trimmed().isEmpty()) {
-        startCompare();
-    } else {
-        statusLabel_->setText(i18n::tr("已指定本机只读注册表路径：%1").arg(normalized));
-    }
-}
 
 void RegistryComparePage::startCompare()
 {

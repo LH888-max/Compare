@@ -9,6 +9,7 @@
 #include "i18n.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QComboBox>
 #include <QDir>
 #include <QFileInfo>
@@ -546,6 +547,8 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
                           {QString(), nullptr, selectLeftOrphanAct},
                           {QString(), nullptr, selectRightOrphanAct}};
 
+    auto* filterGroup = new QActionGroup(shell);
+    filterGroup->setExclusive(true);
     const QList<QPushButton*> shellFilterButtons = {c.allButton, c.differencesButton, c.sameButton};
     for (int i = 0; i < shellFilterButtons.size(); ++i) {
         auto* button = shellFilterButtons.at(i);
@@ -555,6 +558,7 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
         action->setCheckable(true);
         action->setChecked(c.filterCombo && i == c.filterCombo->currentIndex());
         action->setToolTip(button->toolTip());
+        filterGroup->addAction(action);
         connect(action, &QAction::changed, button, [action, button]() {
             button->setEnabled(action->isEnabled());
             button->setChecked(action->isChecked());
@@ -570,16 +574,30 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
         });
     }
 
-    auto* leftOnlyAct = new QAction(i18n::tr("仅左侧"), shell);
-    connect(leftOnlyAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(3); });
-    auto* rightOnlyAct = new QAction(i18n::tr("仅右侧"), shell);
-    connect(rightOnlyAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(4); });
-    auto* readErrAct = new QAction(i18n::tr("仅读取错误"), shell);
-    connect(readErrAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(5); });
-    auto* leftNewerAct = new QAction(i18n::tr("仅左侧较新"), shell);
-    connect(leftNewerAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(6); });
-    auto* rightNewerAct = new QAction(i18n::tr("仅右侧较新"), shell);
-    connect(rightNewerAct, &QAction::triggered, actionOwner, [combo = c.filterCombo]() { if (combo) combo->setCurrentIndex(7); });
+    const QList<QPair<int, QString>> advFilterSpecs = {
+        {3, i18n::tr("仅左侧")},
+        {4, i18n::tr("仅右侧")},
+        {5, i18n::tr("仅读取错误")},
+        {6, i18n::tr("仅左侧较新")},
+        {7, i18n::tr("仅右侧较新")}
+    };
+    for (const auto& spec : advFilterSpecs) {
+        const int idx = spec.first;
+        auto* act = new QAction(spec.second, shell);
+        act->setObjectName(QStringLiteral("folderViewFilterAction_%1").arg(idx));
+        act->setCheckable(true);
+        act->setChecked(c.filterCombo && c.filterCombo->currentIndex() == idx);
+        filterGroup->addAction(act);
+        outRefs->filterActions[idx] = act;
+        connect(act, &QAction::triggered, actionOwner, [combo = c.filterCombo, cb, idx]() {
+            if (!combo) return;
+            if (combo->currentIndex() == idx) {
+                if (cb.applyFilter) cb.applyFilter(idx);
+            } else {
+                combo->setCurrentIndex(idx);
+            }
+        });
+    }
 
     auto* ignoreStructAct = new QAction(i18n::tr("忽略文件夹结构（扁平对比）"), shell);
     ignoreStructAct->setObjectName(QStringLiteral("folderIgnoreStructureAction"));
@@ -599,20 +617,57 @@ void FolderContextMenuBuilder::installShellMenus(workflowux::CompareShell* shell
     });
     outRefs->expandDiffDirsAction = expandDiffViewAct;
 
+    auto* quickPreviewMenuAct = new QAction(i18n::tr("底部快速预览栏"), shell);
+    quickPreviewMenuAct->setObjectName(QStringLiteral("folderViewQuickPreviewAction"));
+    quickPreviewMenuAct->setCheckable(true);
+    if (c.previewToggleButton) {
+        quickPreviewMenuAct->setChecked(c.previewToggleButton->isChecked());
+        connect(quickPreviewMenuAct, &QAction::toggled, c.previewToggleButton, [btn = c.previewToggleButton](bool on) {
+            if (btn && btn->isChecked() != on) btn->click();
+        });
+        connect(c.previewToggleButton, &QPushButton::toggled, quickPreviewMenuAct, [quickPreviewMenuAct](bool on) {
+            if (quickPreviewMenuAct->isChecked() != on) {
+                QSignalBlocker b(quickPreviewMenuAct);
+                quickPreviewMenuAct->setChecked(on);
+            }
+        });
+    }
+
+    auto* logViewMenuAct = new QAction(i18n::tr("操作日志面板"), shell);
+    logViewMenuAct->setObjectName(QStringLiteral("folderViewLogAction"));
+    logViewMenuAct->setCheckable(true);
+    if (c.logToggleButton) {
+        logViewMenuAct->setChecked(c.logToggleButton->isChecked());
+        connect(logViewMenuAct, &QAction::toggled, c.logToggleButton, [btn = c.logToggleButton](bool on) {
+            if (btn && btn->isChecked() != on) btn->setChecked(on);
+        });
+        connect(c.logToggleButton, &QToolButton::toggled, logViewMenuAct, [logViewMenuAct](bool on) {
+            if (logViewMenuAct->isChecked() != on) {
+                QSignalBlocker b(logViewMenuAct);
+                logViewMenuAct->setChecked(on);
+            }
+        });
+    }
+
     shellCommands.view = {{i18n::tr("全部"), nullptr, outRefs->filterActions[0]},
                           {i18n::tr("差异"), nullptr, outRefs->filterActions[1]},
                           {i18n::tr("相同"), nullptr, outRefs->filterActions[2]},
-                          {QString(), nullptr, leftOnlyAct},
-                          {QString(), nullptr, rightOnlyAct},
-                          {QString(), nullptr, readErrAct},
-                          {QString(), nullptr, leftNewerAct},
-                          {QString(), nullptr, rightNewerAct},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, outRefs->filterActions[3]},
+                          {QString(), nullptr, outRefs->filterActions[4]},
+                          {QString(), nullptr, outRefs->filterActions[5]},
+                          {QString(), nullptr, outRefs->filterActions[6]},
+                          {QString(), nullptr, outRefs->filterActions[7]},
+                          {QString(), nullptr, nullptr},
                           {i18n::tr("结构"), c.structureButton},
                           {QString(), nullptr, ignoreStructAct},
                           {i18n::tr("展开全部"), c.expandButton},
                           {QString(), nullptr, expandDiffViewAct},
-                          {i18n::tr("折叠全部"), c.collapseButton}, {i18n::tr("刷新"), c.refreshButton},
-                          {QString(), nullptr, refreshSelectedAction}};
+                          {i18n::tr("折叠全部"), c.collapseButton},
+                          {QString(), nullptr, refreshSelectedAction},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, quickPreviewMenuAct},
+                          {QString(), nullptr, logViewMenuAct}};
     auto* findInFilesAct = new QAction(i18n::tr("在差异文件中搜索内容..."), actionOwner);
     findInFilesAct->setObjectName(QStringLiteral("folderFindInFilesMenuAction"));
     findInFilesAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F")));

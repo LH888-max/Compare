@@ -23,6 +23,7 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QTableView;
+class QToolButton;
 
 struct FolderTreeFileItem {
     QString relPath;
@@ -42,7 +43,8 @@ struct FolderTreeWidgets {
     QPlainTextEdit* logView = nullptr;
     QLineEdit* excludeEdit = nullptr;
     FolderSyncPanel* syncPanel = nullptr;
-    QAction* filterActions[3] = {};
+    QAction* filterActions[8] = {};
+    QToolButton* activeFilterBadge = nullptr;
 };
 
 class FolderTreeController : public QObject {

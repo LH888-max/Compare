@@ -22,9 +22,11 @@ class AsyncTaskHost;
 }
 class EmptyStateOverlay;
 class RegistryResultModel;
+class RegistryTreeModel;
 class SessionRulesDialog;
 class PairedResultView;
 class QToolButton;
+class QTreeView;
 
 class RegistryComparePage : public QWidget, public IWorkflowPage {
     Q_OBJECT
@@ -123,6 +125,12 @@ private:
     void clearResultBeforeCompare();
     void populateTable();
     void setRunning(bool running);
+    void initTreeView();
+    void rebuildTreeView();
+    void expandTreeSafely();
+    void selectTreeIdentity(const QString& identity);
+    void syncPairedRowFromTreeIndex(const QModelIndex& idx);
+    void copyCurrentSelection(bool keyOnly);
 
     QLineEdit* leftEdit_;
     QLineEdit* rightEdit_;
@@ -143,6 +151,9 @@ private:
     QToolButton* allButton_;
     QToolButton* differencesButton_;
     QToolButton* sameButton_;
+    QToolButton* treeViewButton_ = nullptr;
+    QToolButton* expandAllButton_ = nullptr;
+    QToolButton* collapseAllButton_ = nullptr;
     QToolButton* swapButton_;
     QAction* startAction_;
     QAction* cancelAction_;
@@ -151,15 +162,24 @@ private:
     QAction* exportAction_;
     QAction* exportPatchAction_;
     QAction* advancedAction_;
+    QAction* viewAllAction_ = nullptr;
+    QAction* viewDiffsAction_ = nullptr;
+    QAction* viewSameAction_ = nullptr;
+    QAction* treeViewAction_ = nullptr;
+    QAction* expandAllAction_ = nullptr;
+    QAction* collapseAllAction_ = nullptr;
     QWidget* advancedWidget_;
     SessionRulesDialog* rulesDialog_ = nullptr;
     EmptyStateOverlay* emptyOverlay_ = nullptr;
     PairedResultView* pairedResults_;
+    QTreeView* treeView_ = nullptr;
+    RegistryTreeModel* treeModel_ = nullptr;
     QTableView* table_;
     RegistryResultModel* model_;
     comparetask::AsyncTaskHost* taskHost_;
     registrycompare::RegistryCompareResult result_;
     int filterMode_ = 0; // 0=全部, 1=仅差异, 2=仅相同
+    bool syncingSelection_ = false;
     bool restoring_;
 };
 

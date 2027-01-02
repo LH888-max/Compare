@@ -14,8 +14,15 @@ QVector<WorkflowDescriptor> mediaWorkflowDescriptors()
     media.rightPathKey = QStringLiteral("mediaRightPath");
     media.createPage = [](const QString& initLeft, const QString& initRight,
                           QWidget* parent, const workflowux::AppMenus& menus,
-                          const HostBridge&) -> QWidget* {
-        return new MediaComparePage(initLeft, initRight, parent, menus);
+                          const HostBridge& bridge) -> QWidget* {
+        auto* page = new MediaComparePage(initLeft, initRight, parent, menus);
+        if (bridge.receiver && bridge.onOpenFilesRequested) {
+            QObject::connect(page, &MediaComparePage::openFilesRequested, bridge.receiver,
+                             [cb = bridge.onOpenFilesRequested, page](const QString& l, const QString& r) {
+                                 cb(page, l, r);
+                             });
+        }
+        return page;
     };
     media.validateState = [](const QJsonObject& state, QString* error) {
         static const QVector<StateFieldSpec> kFields = {
@@ -26,9 +33,9 @@ QVector<WorkflowDescriptor> mediaWorkflowDescriptors()
         QSet<QString> expectedKeys;
         return validateFields(state, kFields, &expectedKeys, error)
             && checkOptionalBool(state, "mediaIgnoreCase",
-                                 "mediaIgnoreCase 必须是布尔值。", &expectedKeys, error)
+                                 i18n::trNoop("mediaIgnoreCase 必须是布尔值。"), &expectedKeys, error)
             && checkOptionalBool(state, "mediaIgnoreTrimWhitespace",
-                                 "mediaIgnoreTrimWhitespace 必须是布尔值。", &expectedKeys, error)
+                                 i18n::trNoop("mediaIgnoreTrimWhitespace 必须是布尔值。"), &expectedKeys, error)
             && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kMedia), error);
     };
 

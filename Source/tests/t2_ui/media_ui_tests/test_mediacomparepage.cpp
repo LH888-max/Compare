@@ -181,8 +181,10 @@ int main(int argc, char* argv[])
     QApplication::processEvents();
     failures += !require(table->model()->rowCount() == 1
                          && table->model()->index(0, 0).data().toString()
-                                == QStringLiteral("ID3v2/TIT2"),
-                         "difference-only filter should hide equal metadata fields");
+                                == QString::fromUtf8("标题")
+                         && table->model()->index(0, 0).data(Qt::ToolTipRole).toString()
+                                .contains(QStringLiteral("ID3v2/TIT2")),
+                         "difference-only filter should show plain-language tag name with raw ID3v2/TIT2 in tooltip");
 
     differencesOnly->setChecked(false);
     failures += !require(writeFile(left, mp3EmptyTag(QString::fromUtf8("标题 A")))
@@ -196,7 +198,7 @@ int main(int argc, char* argv[])
     QApplication::processEvents();
     bool foundEmptyTitle = false;
     for (int row = 0; row < table->model()->rowCount(); ++row) {
-        if (table->model()->index(row, 0).data().toString()
+        if (table->model()->index(row, 0).data(Qt::UserRole).toString()
             == QStringLiteral("ID3v1/Title")) {
             foundEmptyTitle = true;
             break;
@@ -256,18 +258,25 @@ int main(int argc, char* argv[])
         auto* coverPanel = dialog.findChild<QWidget*>(QStringLiteral("mediaCoverPanel"));
         auto* diffBadge = dialog.findChild<QLabel*>(QStringLiteral("mediaCoverDiffBadge"));
         auto* leftInfo = dialog.findChild<QLabel*>(QStringLiteral("mediaLeftCoverInfo"));
+        auto* coverToggle = dialog.findChild<QToolButton*>(QStringLiteral("mediaCoverToggleButton"));
+        failures += !require(coverPanel != nullptr && !coverPanel->isVisible()
+                                 && coverToggle != nullptr,
+                             "MediaComparePage cover panel must respect OptionalPanel default-hidden contract");
+        if (coverToggle) {
+            coverToggle->click();
+            QApplication::processEvents();
+        }
         failures += !require(coverPanel != nullptr && coverPanel->isVisible()
                                  && diffBadge != nullptr && diffBadge->text().contains(QString::fromUtf8("封面不同"))
                                  && leftInfo != nullptr && leftInfo->text().contains(QStringLiteral("12×12"))
                                  && leftInfo->text().contains(QStringLiteral("PNG")),
-                             "MediaComparePage should auto-show side-by-side cover panel with PNG dimensions and diff badge");
+                             "MediaComparePage should show side-by-side cover panel when toggled with PNG dimensions and diff badge");
 
         // Batch 4 deep interaction coverage: cover toggle, quick filter, All/Diffs segment sync,
         // swap, dropFiles, sessionState round-trip, malformed non-media fallback, and PDF export.
         auto* quickFilter = dialog.findChild<QLineEdit*>(QStringLiteral("mediaQuickFilter"));
         auto* allBtn = dialog.findChild<QToolButton*>(QStringLiteral("mediaAll"));
         auto* diffsBtn = dialog.findChild<QToolButton*>(QStringLiteral("mediaDiffs"));
-        auto* coverToggle = dialog.findChild<QToolButton*>(QStringLiteral("mediaCoverToggleButton"));
         auto* swapBtn = dialog.findChild<QToolButton*>(QStringLiteral("mediaSwap"));
         auto* rulesDlg = dialog.findChild<QWidget*>(QStringLiteral("mediaRulesDialog"));
         failures += !require(quickFilter && allBtn && diffsBtn && coverToggle && swapBtn && rulesDlg,

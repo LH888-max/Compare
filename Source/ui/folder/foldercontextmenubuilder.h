@@ -74,6 +74,8 @@ struct FolderShellControls {
     QPushButton* resumeOperationsButton = nullptr;
     QPushButton* discardRecoveryButton = nullptr;
     QComboBox* filterCombo = nullptr;
+    QPushButton* previewToggleButton = nullptr;
+    QToolButton* logToggleButton = nullptr;
 };
 
 struct FolderShellMenuRefs {
@@ -87,7 +89,7 @@ struct FolderShellMenuRefs {
     QAction* ignoreStructureAction = nullptr;
     QAction* expandDiffDirsAction = nullptr;
     QAction* findInFilesAction = nullptr;
-    QAction* filterActions[3] = {};
+    QAction* filterActions[8] = {};
 };
 
 struct FolderShellCallbacks {

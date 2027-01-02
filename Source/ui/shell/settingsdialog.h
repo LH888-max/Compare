@@ -32,6 +32,7 @@ signals:
 
 public slots:
     void accept() override;
+    void reject() override;
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -53,6 +54,11 @@ private:
     static const QVector<apptheme::DiffColorRole>& orderedDiffRoles();
 
     QListWidget* navList_;
+    QLineEdit* navSearchEdit_ = nullptr;
+    QStringList navKeywords_;
+    apptheme::Mode initialThemeMode_ = apptheme::Mode::System;
+    apptheme::AccentMode initialAccentMode_ = apptheme::AccentMode::Brand;
+    bool livePreviewActive_ = false;
     QStackedWidget* pageStack_;
     QComboBox* themeCombo_;
     QComboBox* accentCombo_;
