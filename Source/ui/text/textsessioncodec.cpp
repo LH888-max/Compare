@@ -249,11 +249,6 @@ QString truncateLongLinesForPreview(const QString& input, bool* truncatedOut, in
     return out;
 }
 
-QString clipTooltipText(const QString& value, int maxChars)
-{
-    return value.size() <= maxChars ? value : (value.left(maxChars) + QChar(0x2026));
-}
-
 QString clipDetailLine(const QString& value, int maxChars)
 {
     if (value.size() <= maxChars) return value;
@@ -262,32 +257,6 @@ QString clipDetailLine(const QString& value, int maxChars)
         --cut;
     }
     return value.left(cut) + QChar(0x2026);
-}
-
-QString boundedLineDetail(const QString& value)
-{
-    QString s = value;
-    s.replace(QLatin1Char('\t'), QStringLiteral("    "));
-    s.replace(QLatin1Char('\r'), QLatin1Char(' '));
-    s.replace(QLatin1Char('\n'), QLatin1Char(' '));
-    return s.size() <= 240 ? s : s.left(239) + QChar(0x2026);
-}
-
-QString hexDetail(const QString& value)
-{
-    const QByteArray bytes = value.toUtf8();
-    const int visibleBytes = (std::min)(static_cast<int>(bytes.size()), 48);
-    QStringList hexBytes;
-    hexBytes.reserve(visibleBytes);
-    for (int i = 0; i < visibleBytes; ++i) {
-        hexBytes.append(QStringLiteral("%1").arg(
-            static_cast<unsigned char>(bytes.at(i)), 2, 16, QLatin1Char('0')).toUpper());
-    }
-    QString result = hexBytes.join(QLatin1Char(' '));
-    if (bytes.size() > visibleBytes) {
-        result += i18n::tr(" …（另有 %1 字节）").arg(bytes.size() - visibleBytes);
-    }
-    return result;
 }
 
 AlignedTextPreview alignTextPreview(const QString& textA,

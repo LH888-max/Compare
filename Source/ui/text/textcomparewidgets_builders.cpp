@@ -443,7 +443,6 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
     grp->setObjectName(frameName);
     grp->setFrameShape(QFrame::NoFrame);
     grp->setMinimumWidth(120);
-    grp->setProperty("textDropRight", rightSide);
     auto* paneTitle = new QLabel(rightSide ? i18n::tr("右侧内容 B") : i18n::tr("左侧内容 A"), grp);
     paneTitle->setObjectName(rightSide ? QStringLiteral("textRightPaneTitle") : QStringLiteral("textLeftPaneTitle"));
     paneTitle->hide();
@@ -465,7 +464,7 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
 }
 
 QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
-                        QLabel* leftDetail, QLabel* rightDetail, TextVisualWidgets* vw)
+                        TextVisualWidgets* vw)
 {
     auto* area = new QFrame(owner);
     area->setObjectName(QStringLiteral("textDetailArea"));
@@ -514,17 +513,6 @@ QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
     modeSeg->setButtons({vw->detailBar->alignModeButton(), vw->detailBar->hexModeButton()});
     dhLay->addWidget(modeSeg);
 
-    // Keep legacy QLabel / QPlainTextEdit mirrors hidden for backward-compatible programmatic queries
-    for (QLabel* l : {leftDetail, rightDetail}) {
-        l->setParent(area);
-        l->hide();
-    }
-    vw->detailAlignView = new QPlainTextEdit(area);
-    vw->detailAlignView->setObjectName(QStringLiteral("textDetailAlignView"));
-    vw->detailAlignView->setReadOnly(true);
-    vw->detailAlignView->setLineWrapMode(QPlainTextEdit::NoWrap);
-    vw->detailAlignView->hide();
-
     dLay->addLayout(dhLay);
     dLay->addWidget(vw->detailBar, 1);
     vw->detailArea = area;
@@ -568,7 +556,6 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
                            QLabel* compState, QLabel* editMode, QLabel* encoding,
                            QLabel* loadTime, QLabel* diffPos, QLabel* diffDetail,
                            QLabel* leftMeta, QLabel* rightMeta,
-                           QLabel* leftLineDetail, QLabel* rightLineDetail,
                            const QString& leftPath, const QString& rightPath)
 {
     progressBar->setObjectName(QStringLiteral("textProgress"));
@@ -590,8 +577,6 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
     rightMeta->setObjectName(QStringLiteral("textRightMetadata"));
     leftMeta->setProperty("role", QStringLiteral("mutedHint"));
     rightMeta->setProperty("role", QStringLiteral("mutedHint"));
-    leftLineDetail->setObjectName(QStringLiteral("textLeftLineDetail"));
-    rightLineDetail->setObjectName(QStringLiteral("textRightLineDetail"));
 }
 
 void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,

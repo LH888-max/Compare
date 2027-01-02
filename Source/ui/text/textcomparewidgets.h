@@ -79,7 +79,7 @@ QFrame* buildPaneFrame(QWidget* owner, const QString& frameName, TextPreviewEdit
                        QWidget* ruler, QLabel* posLabel, QLabel* fmtLabel, bool rightSide,
                        QWidget* minimap = nullptr);
 QFrame* buildDetailArea(QWidget* owner, QLabel* diffPos, QLabel* diffDetail,
-                        QLabel* leftDetail, QLabel* rightDetail, TextVisualWidgets* vw);
+                        TextVisualWidgets* vw);
 QAction* addButtonAction(QMenu* menu, const QString& title, QAbstractButton* btn);
 void installShellActionTags(const ToolbarButtons& btns, QAction* recompareAct, QAction* swapAct,
                             QAction* prevAct, QAction* nextAct, QAction* const filterActs[4]);
@@ -87,7 +87,6 @@ void configureStatusLabels(QProgressBar* progressBar, QLabel* statusIcon, QLabel
                            QLabel* compState, QLabel* editMode, QLabel* encoding,
                            QLabel* loadTime, QLabel* diffPos, QLabel* diffDetail,
                            QLabel* leftMeta, QLabel* rightMeta,
-                           QLabel* leftLineDetail, QLabel* rightLineDetail,
                            const QString& leftPath, const QString& rightPath);
 void configureCoreActions(QWidget* owner, QAction* copyToR, QAction* copyToL,
                           QAction* prevDiff, QAction* nextDiff,

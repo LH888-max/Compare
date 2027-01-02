@@ -55,10 +55,7 @@ QString encodingCapsuleText(const QString& leftPath,
 QString truncateLongLinesForPreview(const QString& input,
                                     bool* truncatedOut,
                                     int maxLineChars = 16384);
-QString clipTooltipText(const QString& value, int maxChars = 512);
 QString clipDetailLine(const QString& value, int maxChars = 4096);
-QString boundedLineDetail(const QString& value);
-QString hexDetail(const QString& value);
 
 AlignedTextPreview alignTextPreview(
     const QString& textA,

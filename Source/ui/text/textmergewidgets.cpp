@@ -150,9 +150,6 @@ void MergeCodeEdit::setProvenanceHighlight(int startLine0, int endLine0, int rol
     provenanceStartLine_ = startLine0;
     provenanceEndLine_ = normalizedEnd;
     provenanceRole_ = role;
-    setProperty("provenanceStartLine", provenanceStartLine_);
-    setProperty("provenanceEndLine", provenanceEndLine_);
-    setProperty("provenanceRole", provenanceRole_);
     refreshViewportHighlights();
     gutter_->update();
 }
@@ -163,9 +160,6 @@ void MergeCodeEdit::clearProvenanceHighlight()
     provenanceStartLine_ = -1;
     provenanceEndLine_ = -1;
     provenanceRole_ = -1;
-    setProperty("provenanceStartLine", -1);
-    setProperty("provenanceEndLine", -1);
-    setProperty("provenanceRole", -1);
     refreshViewportHighlights();
     gutter_->update();
 }

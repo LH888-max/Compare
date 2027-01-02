@@ -278,12 +278,10 @@ QLabel* ShellStatus::addMetric(const QString& title, const QString& initialValue
 {
     auto* contents = static_cast<QHBoxLayout*>(layout());
     auto* titleLabel = new QLabel(title, this);
-    titleLabel->setProperty("compareMetricTitle", true);
     titleLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
     const int insertPos = qMax(0, contents->indexOf(progressBar_));
     contents->insertWidget(insertPos, titleLabel);
     auto* value = new ElidedStatusLabel(initialValue, this);
-    value->setProperty("compareMetricValue", true);
     value->setProperty("bfcElidedLabel", true);
     value->setMinimumWidth(0);
     value->setMaximumWidth(220);
@@ -395,7 +393,6 @@ void setActionObject(QObject* object,
             continue;
         }
         object->setProperty("compareShellAction", slot.stableName);
-        object->setProperty("compareShellActionId", static_cast<int>(slot.id));
         object->setProperty("compareShellActionOwner", slot.owner);
         object->setProperty("compareShellActionPageSpecific",
                             pageSpecific || slot.pageSpecific);

@@ -60,20 +60,6 @@ void TableTextArena::clear()
     cellEndRel_.clear();
 }
 
-void TableTextArena::reserveBytes(quint64 bytes)
-{
-    if (bytes > bytes_.capacity()) {
-        bytes_.reserve(static_cast<size_t>(bytes));
-    }
-}
-
-void TableTextArena::reserveCells(quint64 cells)
-{
-    if (cells > cellEndRel_.capacity()) {
-        cellEndRel_.reserve(static_cast<size_t>(cells));
-    }
-}
-
 TableTextArena::Span TableTextArena::appendUtf8(std::string_view utf8)
 {
     Span span;

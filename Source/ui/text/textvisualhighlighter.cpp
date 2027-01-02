@@ -372,14 +372,8 @@ void TextVisualHighlighter::setLineDetails(int row,
                                            bool running)
 {
     if (row < 0 || row >= differences.size()) {
-        w_.leftLineDetailLabel->setText(i18n::tr("» -"));
-        w_.rightLineDetailLabel->setText(i18n::tr("» -"));
         w_.leftRulerLabel->setText(i18n::tr("-:-"));
         w_.rightRulerLabel->setText(i18n::tr("-:-"));
-        if (w_.detailAlignView) {
-            w_.detailAlignView->clear();
-            w_.detailAlignView->setExtraSelections({});
-        }
         if (w_.detailBar) {
             w_.detailBar->clearDetails();
         }
@@ -390,7 +384,6 @@ void TextVisualHighlighter::setLineDetails(int row,
     }
     const auto& diff = differences.at(row);
     const bool showHex = w_.hexDetailsAction && w_.hexDetailsAction->isChecked();
-    const bool showAlignment = w_.alignmentDetailsAction && w_.alignmentDetailsAction->isChecked();
     QString leftText = diff.textA;
     QString rightText = diff.textB;
     if (previewLoaded) {
@@ -399,25 +392,10 @@ void TextVisualHighlighter::setLineDetails(int row,
         if (diff.lineA > 0 && lb.isValid()) leftText = lb.text();
         if (diff.lineB > 0 && rb.isValid()) rightText = rb.text();
     }
-    QString leftVal, rightVal;
-    if (showAlignment && diff.lineA > 0 && diff.lineB > 0) {
-        const auto al = textcompare::alignInlineText(leftText, rightText, options, 96);
-        leftVal = al.textA;
-        rightVal = al.textB;
-    } else {
-        leftVal = diff.lineA == 0 ? i18n::tr("<缺失>") : (showHex ? textsessioncodec::hexDetail(leftText) : textsessioncodec::boundedLineDetail(leftText));
-        rightVal = diff.lineB == 0 ? i18n::tr("<缺失>") : (showHex ? textsessioncodec::hexDetail(rightText) : textsessioncodec::boundedLineDetail(rightText));
-    }
-    const QString prefix = showHex ? i18n::tr("» UTF-8 ") : (showAlignment ? i18n::tr("» 对齐 ") : i18n::tr("» "));
-    w_.leftLineDetailLabel->setText(prefix + leftVal);
-    w_.rightLineDetailLabel->setText(prefix + rightVal);
     w_.leftRulerLabel->setText(diff.lineA == 0 ? i18n::tr("-:-") : i18n::tr("%1:1").arg(diff.lineA));
     w_.rightRulerLabel->setText(diff.lineB == 0 ? i18n::tr("-:-") : i18n::tr("%1:1").arg(diff.lineB));
-    const QString tip = showAlignment ? i18n::tr("字符对齐详情；· 表示该侧缺少字符；编辑请使用编辑菜单中的主窗格编辑") : QString();
-    w_.leftLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(i18n::tr("A 行 %1：%2").arg(textsessioncodec::lineText(diff.lineA), showHex ? leftVal : leftText)));
-    w_.rightLineDetailLabel->setToolTip(showAlignment ? tip : textsessioncodec::clipTooltipText(i18n::tr("B 行 %1：%2").arg(textsessioncodec::lineText(diff.lineB), showHex ? rightVal : rightText)));
 
-    if (w_.detailBar || w_.detailAlignView) {
+    if (w_.detailBar) {
         const bool movedWithEdit = diff.moved && diff.movedModified && diff.movedPairLine > 0 && previewLoaded;
         QString detailLeft = leftText;
         QString detailRight = rightText;
@@ -434,24 +412,13 @@ void TextVisualHighlighter::setLineDetails(int row,
                 if (pb.isValid()) { detailLeft = pb.text(); displayLineA = diff.movedPairLine; }
             }
         }
-        const QString dl = textsessioncodec::clipDetailLine(detailLeft);
-        const QString dr = textsessioncodec::clipDetailLine(detailRight);
         const QString movedTag = !diff.moved ? QString()
             : (diff.movedModified
-               ? i18n::tr("[移动并修改 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine)
-               : i18n::tr("[已移动 #%1↔L%2] ").arg(diff.movedBlockId).arg(diff.movedPairLine));
-        if (w_.detailBar) {
-            w_.detailBar->setMode(showHex ? TextDetailBar::Mode::Utf8Hex : TextDetailBar::Mode::CharAligned);
-            w_.detailBar->setLinePair(displayLineA, displayLineB, detailLeft, detailRight,
-                                      options, diff.minor, currentInlineIndex_, movedTag.trimmed());
-        }
-        if (w_.detailAlignView) {
-            const QString pA = (diff.kind == textcompare::LeftOnly ? movedTag : QString()) + i18n::tr("A %1 | ").arg(textsessioncodec::lineText(displayLineA));
-            const QString pB = (diff.kind == textcompare::RightOnly ? movedTag : QString()) + i18n::tr("B %1 | ").arg(textsessioncodec::lineText(displayLineB));
-            w_.detailAlignView->setPlainText(
-                pA + (displayLineA == 0 ? i18n::tr("<缺失>") : dl) + QLatin1Char('\n')
-                + pB + (displayLineB == 0 ? i18n::tr("<缺失>") : dr));
-        }
+               ? i18n::tr("[移动并修改 #%1↔L%2]").arg(diff.movedBlockId).arg(diff.movedPairLine)
+               : i18n::tr("[已移动 #%1↔L%2]").arg(diff.movedBlockId).arg(diff.movedPairLine));
+        w_.detailBar->setMode(showHex ? TextDetailBar::Mode::Utf8Hex : TextDetailBar::Mode::CharAligned);
+        w_.detailBar->setLinePair(displayLineA, displayLineB, detailLeft, detailRight,
+                                  options, diff.minor, currentInlineIndex_, movedTag);
     }
 }
 
@@ -751,16 +718,6 @@ void TextVisualHighlighter::focusCurrentInlineSegment(
             w_.rightPreview->ensureCursorVisible();
         }
         w_.rightRulerLabel->setText(i18n::tr("%1:%2").arg(differences.at(currentRow).lineB).arg(rB.start + 1));
-    }
-    if (w_.detailAlignView && w_.detailAlignView->document()->blockCount() >= 2) {
-        const int targetCol = idxA >= 0 ? currentInlineDiff_.rangesA.at(idxA).start
-            : (idxB >= 0 ? currentInlineDiff_.rangesB.at(idxB).start : 0);
-        const QTextBlock b0 = w_.detailAlignView->document()->firstBlock();
-        const int sep = b0.text().indexOf(QLatin1String(" | "));
-        QTextCursor dc(b0);
-        dc.setPosition(qMin(b0.position() + (sep >= 0 ? sep + 3 : 0) + targetCol, b0.position() + b0.text().size()));
-        w_.detailAlignView->setTextCursor(dc);
-        w_.detailAlignView->ensureCursorVisible();
     }
 }
 

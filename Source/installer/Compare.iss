@@ -187,14 +187,6 @@ Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: 
 Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "en_US"; Flags: createvalueifdoesntexist; Languages: english
 #endif
 
-; 清理旧版静态右键菜单，避免升级后重复显示
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\*\shell\Compare.CompareSelected"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareToLeft"; Flags: deletekey; Tasks: explorermenu
-Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.CompareSelected"; Flags: deletekey; Tasks: explorermenu
-
 ; Windows 10/11 原生 IExplorerCommand COM 右键扩展（与 manage_explorer_integration.ps1 保持一致）
 Root: HKA; Subkey: "Software\Classes\CLSID\{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; ValueType: string; ValueName: ""; ValueData: "{cm:ShellExtDesc}"; Flags: uninsdeletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\CLSID\{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\CompareShellExt.dll"; Tasks: explorermenu
@@ -448,16 +440,9 @@ begin
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.ModernMenu');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\Compare.ModernMenu');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\CLSID\{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.SelectLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareToLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\*\shell\Compare.CompareSelected');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.SelectLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareToLeft');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\Compare.CompareSelected');
 
   // 清理右键“选择左侧”暂存路径，避免残留孤立注册表值
   RegDeleteValue(HKCU, 'Software\LiHao\Compare\explorer', 'selectedLeftPath');
-  RegDeleteValue(HKCU, 'Software\LiHao\Compare', 'explorer\selectedLeftPath');
 end;
 
 function NormalizePathEntry(const Value: String): String;

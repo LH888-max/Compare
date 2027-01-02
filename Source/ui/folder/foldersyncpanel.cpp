@@ -325,6 +325,7 @@ FolderSyncPanel::FolderSyncPanel(bool standaloneStyle, QWidget* parent)
     acceptButton_->setObjectName(QStringLiteral("folderSyncAccept"));
     cancelPreviewButton_->setObjectName(QStringLiteral("folderSyncCancelPreview"));
     syncNowButton_->setObjectName(QStringLiteral("folderSyncNow"));
+    syncNowButton_->setProperty("primaryAction", true);
     filterBar_->setObjectName(QStringLiteral("folderSyncFilterBar"));
     filterCombo_->setObjectName(QStringLiteral("folderSyncFilterCombo"));
     searchEdit_->setObjectName(QStringLiteral("folderSyncSearchEdit"));

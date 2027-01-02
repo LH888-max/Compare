@@ -265,8 +265,6 @@ int main(int argc, char* argv[])
         QStringLiteral("textFileInfoPanel"));
     QToolButton* toolbarSwap = dialog.findChild<QToolButton*>(
         QStringLiteral("textToolbarSwap"));
-    QLabel* leftLineDetail = dialog.findChild<QLabel*>(QStringLiteral("textLeftLineDetail"));
-    QLabel* rightLineDetail = dialog.findChild<QLabel*>(QStringLiteral("textRightLineDetail"));
     QWidget* leftRuler = dialog.findChild<QWidget*>(QStringLiteral("textLeftRuler"));
     QWidget* rightRuler = dialog.findChild<QWidget*>(QStringLiteral("textRightRuler"));
     QLabel* leftRulerPosition = dialog.findChild<QLabel*>(
@@ -316,7 +314,6 @@ int main(int argc, char* argv[])
                   && clearManualAlignmentsAction
                   && fileInfoAction && thumbnailAction && toolbarAction
                   && textDetailsAction && fileInfoPanel
-                  && leftLineDetail && rightLineDetail
                   && leftRuler && rightRuler
                   && leftRulerPosition && rightRulerPosition
                   && leftRulerFormat && rightRulerFormat
@@ -733,7 +730,7 @@ int main(int argc, char* argv[])
     }
     if (!require(textDetailsAction->isCheckable() && textDetailsAction->isChecked()
                      && detailArea->isVisible() && detailArea->height() >= 50
-                     && dialog.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView")) != nullptr,
+                     && dialog.findChild<QWidget*>(QStringLiteral("textDetailBar")) != nullptr,
                  "Text Details should default visible with aligned char-diff bar")) {
         return 1;
     }
@@ -1261,8 +1258,6 @@ int main(int argc, char* argv[])
         rulerAction,
         toolbarAction,
         textDetailsAction,
-        leftLineDetail,
-        rightLineDetail,
         leftRuler,
         rightRuler,
         leftRulerPosition,

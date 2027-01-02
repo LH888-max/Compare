@@ -69,14 +69,12 @@ public:
         setAttribute(Qt::WA_Hover, true);
         setCursor(Qt::PointingHandCursor);
         setProperty("bfcThemeAware", true);
-        setProperty("selected", selected_);
     }
 
     void setSelected(bool selected)
     {
         if (selected_ == selected) return;
         selected_ = selected;
-        setProperty("selected", selected_);
         update();
     }
 

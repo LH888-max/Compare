@@ -76,8 +76,6 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     QAction* rulerAction = ctx.rulerAction;
     QAction* toolbarAction = ctx.toolbarAction;
     QAction* textDetailsAction = ctx.textDetailsAction;
-    QLabel* leftLineDetail = ctx.leftLineDetail;
-    QLabel* rightLineDetail = ctx.rightLineDetail;
     QWidget* leftRuler = ctx.leftRuler;
     QWidget* rightRuler = ctx.rightRuler;
     QLabel* leftRulerPosition = ctx.leftRulerPosition;
@@ -531,12 +529,6 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
                              == rightPreview->document()->blockCount()
                          && !position->isVisible()
                          && !detail->isVisible()
-                         && leftLineDetail->text().startsWith(QString::fromUtf8("» "))
-                         && rightLineDetail->text().startsWith(QString::fromUtf8("» "))
-                         && !leftLineDetail->text().contains(QString::fromUtf8("A 行"))
-                         && !rightLineDetail->text().contains(QString::fromUtf8("B 行"))
-                         && leftLineDetail->text().contains(QStringLiteral("inserted"))
-                         && rightLineDetail->text().contains(QString::fromUtf8("<缺失>"))
                          && leftRulerPosition->text() == QStringLiteral("2:1")
                          && rightRulerPosition->text() == QStringLiteral("-:-")
                          && !leftRulerFormat->text().isEmpty()
@@ -641,26 +633,21 @@ void runTextNavAndAlignmentTests(TextNavContext& ctx, int& failures)
     failures += !require(hexDetailsAction->isChecked()
                          && detailHexBtn && detailHexBtn->isChecked()
                          && detailLeftEdit && detailLeftEdit->toPlainText().contains(QStringLiteral("69 6E 73 65 72 74 65 64"))
-                         && detailRightEdit && detailRightEdit->toPlainText().contains(QString::fromUtf8("<缺失>"))
-                         && leftLineDetail->text().contains(QStringLiteral("69 6E 73 65 72 74 65 64"))
-                         && leftLineDetail->text().contains(QStringLiteral("UTF-8"))
-                         && rightLineDetail->text().contains(QString::fromUtf8("<缺失>")),
+                         && detailRightEdit && detailRightEdit->toPlainText().contains(QString::fromUtf8("<缺失>")),
                          "hex details should show synchronized UTF-8 hex bytes in TextDetailBar and preserve missing-side semantics");
     hexDetailsAction->setChecked(false);
     app.processEvents();
     failures += !require(detailAlignBtn && detailAlignBtn->isChecked()
-                         && detailLeftEdit && detailLeftEdit->toPlainText().contains(QStringLiteral("inserted"))
-                         && leftLineDetail->text().contains(QStringLiteral("inserted"))
-                         && !leftLineDetail->text().contains(QStringLiteral("UTF-8")),
+                         && detailLeftEdit && detailLeftEdit->toPlainText().contains(QStringLiteral("inserted")),
                          "disabling hex details should restore the current character-aligned text line");
     hexDetailsAction->setChecked(true);
     alignmentDetailsAction->setChecked(true);
     app.processEvents();
     failures += !require(alignmentDetailsAction->isChecked()
                          && !hexDetailsAction->isChecked()
-                         && leftLineDetail->text().contains(QString::fromUtf8("对齐"))
-                         && rightLineDetail->text().contains(QString::fromUtf8("<缺失>"))
-                         && leftLineDetail->toolTip().contains(QString::fromUtf8("· 表示")),
+                         && detailAlignBtn && detailAlignBtn->isChecked()
+                         && detailLeftEdit && detailLeftEdit->toPlainText().contains(QStringLiteral("inserted"))
+                         && detailRightEdit && detailRightEdit->toPlainText().contains(QString::fromUtf8("<缺失>")),
                          "alignment details should be exclusive with hex and preserve missing-side semantics");
     alignmentDetailsAction->setChecked(false);
     app.processEvents();

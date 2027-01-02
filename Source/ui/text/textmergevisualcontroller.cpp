@@ -555,9 +555,7 @@ void TextMergeVisualController::updateAnchorMarks(const TextMergeStateController
     applyRange(panes_.rightPreview,
                hl.rightStartLine > 0 ? hl.rightStartLine : hl.baseStartLine,
                hl.rightStartLine > 0 ? hl.rightEndLine : hl.baseEndLine);
-    if (propertyHost) {
-        propertyHost->setProperty("mergeAnchorCount", state.anchorCount());
-    }
+    Q_UNUSED(propertyHost);
 }
 
 void TextMergeVisualController::highlightSourceConflict(TextMergeStateController& state,

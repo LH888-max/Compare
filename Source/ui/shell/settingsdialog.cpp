@@ -145,7 +145,6 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     navList_->setIconSize(QSize(16, 16));
     navList_->setSpacing(3);
     pageStack_->setObjectName(QStringLiteral("settingsPages"));
-    setProperty("settingsWindow", true);
 
     const auto addNav = [this](const QString& label, apptheme::IconId icon, QWidget* page) {
         QListWidgetItem* item = new QListWidgetItem(apptheme::icon(icon), label, navList_);

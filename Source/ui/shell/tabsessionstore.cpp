@@ -281,35 +281,6 @@ void TabSessionStore::forgetSession(const QString& path)
     emit homeListsChanged();
 }
 
-bool TabSessionStore::currentBinaryState(QStackedWidget* stack, QJsonObject* state) const
-{
-    if (!state) {
-        return false;
-    }
-    const auto extract = [&](QWidget* page) {
-        const QJsonObject st = workflowState(workflowid::id(workflowid::kBinary), page);
-        if (st.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
-            || st.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty()) {
-            return false;
-        }
-        *state = st;
-        return true;
-    };
-    const int activeIdx = activeSessionIndex();
-    if (activeIdx >= 0 && sessions_.at(activeIdx).workflowId == QLatin1String(workflowid::kBinary)
-        && stack && stack->currentWidget() == sessions_.at(activeIdx).page) {
-        return extract(sessions_.at(activeIdx).page);
-    }
-    for (int i = sessions_.size() - 1; i >= 0; --i) {
-        if (sessions_.at(i).workflowId == QLatin1String(workflowid::kBinary) && sessions_.at(i).page) {
-            if (extract(sessions_.at(i).page)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 bool TabSessionStore::currentAutoSession(QStackedWidget* stack,
                                          QString* workflowId,
                                          QString* title,
@@ -343,11 +314,6 @@ bool TabSessionStore::currentAutoSession(QStackedWidget* stack,
         }
     }
     return false;
-}
-
-bool TabSessionStore::autoSavedSessionState(QJsonObject* state) const
-{
-    return settingsstore::readAutoBinarySessionState(state);
 }
 
 void TabSessionStore::saveAutoSession(QStackedWidget* stack)

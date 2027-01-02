@@ -164,9 +164,9 @@ void BinaryComparePageTests::livePeerDiffAndArrowNavigation()
     QCOMPARE(left->selectionLength(), static_cast<quint64>(17));
 
     // Data inspector bar updates with current offset.
-    QLabel* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
-    QVERIFY(inspectorValues != nullptr);
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("i8:")));
+    QLabel* inspectorLeftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    QVERIFY(inspectorLeftRow != nullptr);
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("i8:")));
 }
 
 void BinaryComparePageTests::copyBetweenSidesAndUndo()
@@ -424,12 +424,11 @@ void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
     auto* reportAct = page.findChild<QAction*>(QStringLiteral("viewReportAction"));
     QVERIFY(reportAct != nullptr);
     QVERIFY(reportAct->shortcut() != QKeySequence(QStringLiteral("Ctrl+Shift+P")));
-    auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
-    QVERIFY(inspectorValues != nullptr);
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("ASCII:")));
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("UTF-8:")));
-    QVERIFY(inspectorValues->text().contains(QStringLiteral("UTF-16LE:")));
-    QCOMPARE(inspectorValues->toolTip(), inspectorValues->text());
+    auto* inspectorLeftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
+    QVERIFY(inspectorLeftRow != nullptr);
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("ASCII:")));
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("UTF-8:")));
+    QVERIFY(inspectorLeftRow->toolTip().contains(QStringLiteral("UTF-16LE:")));
 
     // 6. v6.6.0-2: UTF-8/UTF-16 true decoding in Data Inspector, UTF-8 text replace,
     // search with unsaved edits, 24h formatted metadata, and initial viewModeLabel text.
@@ -445,12 +444,12 @@ void BinaryComparePageTests::v650UnifiedPaintBookmarksAndInspector()
     QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
     leftHex->selectLogicalOffset(0);
     QCoreApplication::processEvents();
-    QVERIFY2(inspectorValues->text().contains(QString::fromUtf8("UTF-8:'中'(U+4E2D)")),
-             qPrintable(inspectorValues->text()));
+    QVERIFY2(inspectorLeftRow->toolTip().contains(QString::fromUtf8("UTF-8:'中'(U+4E2D)")),
+             qPrintable(inspectorLeftRow->toolTip()));
     leftHex->selectLogicalOffset(static_cast<quint64>(utfData.size() - 2));
     QCoreApplication::processEvents();
-    QVERIFY2(inspectorValues->text().contains(QString::fromUtf8("UTF-16LE:'中'(U+4E2D)")),
-             qPrintable(inspectorValues->text()));
+    QVERIFY2(inspectorLeftRow->toolTip().contains(QString::fromUtf8("UTF-16LE:'中'(U+4E2D)")),
+             qPrintable(inspectorLeftRow->toolTip()));
     auto* viewModeLbl = page.findChild<QLabel*>(QStringLiteral("viewModeLabel"));
     QVERIFY(viewModeLbl != nullptr && viewModeLbl->text() == QString::fromUtf8("显示：全部内容"));
     auto* leftInfo = page.findChild<QLabel*>(QStringLiteral("paneInfoLabel"));
@@ -523,16 +522,14 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     QProgressBar* bar = page.findChild<QProgressBar*>(QStringLiteral("binaryProgressBar"));
     QVERIFY(bar != nullptr);
     QTRY_COMPARE_WITH_TIMEOUT(bar->value(), bar->maximum(), 8000);
-    auto* inspectorValues = page.findChild<QLabel*>(QStringLiteral("hexInspectorValues"));
-    QVERIFY(inspectorValues != nullptr);
-    QVERIFY2(inspectorValues->text().contains(QStringLiteral("i8:"))
-                 && inspectorValues->text().contains(QStringLiteral("UTF-8:")),
-             qPrintable(inspectorValues->text()));
-    // v9.1.0 Batch 2: side-by-side left/right HexInspectorBar with red diff highlight & Bits/UTC
     auto* inspBar = page.findChild<QFrame*>(QStringLiteral("hexDataInspector"));
     auto* leftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
     auto* rightRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorRightRow"));
     QVERIFY(inspBar != nullptr && leftRow != nullptr && rightRow != nullptr);
+    QVERIFY2(leftRow->toolTip().contains(QStringLiteral("i8:"))
+                 && leftRow->toolTip().contains(QStringLiteral("UTF-8:")),
+             qPrintable(leftRow->toolTip()));
+    // v9.1.0 Batch 2: side-by-side left/right HexInspectorBar with red diff highlight & Bits/UTC
     QVERIFY(rightRow->isVisible());
     QVERIFY(leftRow->text().contains(QStringLiteral("Bits:")));
     QVERIFY(rightRow->text().contains(QStringLiteral("Bits:")));

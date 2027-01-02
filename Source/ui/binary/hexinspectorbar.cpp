@@ -299,13 +299,6 @@ HexInspectorBar::HexInspectorBar(QWidget* parent)
     rightRowLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
     rightRowLabel_->setVisible(false);
     root->addWidget(rightRowLabel_);
-
-    // Hidden plain-text mirror preserving compatibility with programmatic/accessibility queries.
-    valuesLabel_ = new QLabel(
-        i18n::tr("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值"), this);
-    valuesLabel_->setObjectName(QStringLiteral("hexInspectorValues"));
-    valuesLabel_->setFont(apptheme::monoFont(8));
-    valuesLabel_->setVisible(false);
 }
 
 void HexInspectorBar::bindViews(HexViewWidget* leftView, HexViewWidget* rightView)
@@ -326,17 +319,16 @@ void HexInspectorBar::reset()
     setProperty("inspectorDiffFieldCount", 0);
     diffBadge_->clear();
     const QString hint = i18n::tr("点击任意字节查看 Int8/16/32/64、Float/Double 与 UTF-8/UTF-16 解析值");
-    valuesLabel_->setText(hint);
-    valuesLabel_->setToolTip(hint);
     leftRowLabel_->setText(hint.toHtmlEscaped());
+    leftRowLabel_->setToolTip(hint);
     rightRowLabel_->clear();
+    rightRowLabel_->setToolTip(QString());
     rightRowLabel_->setVisible(false);
 }
 
 void HexInspectorBar::applyPreferences()
 {
     const QFont mono = apptheme::monoFont(8);
-    valuesLabel_->setFont(mono);
     leftRowLabel_->setFont(mono);
     rightRowLabel_->setFont(mono);
     if (lastSource_) {
@@ -386,18 +378,14 @@ void HexInspectorBar::updateFromView(HexViewWidget* source, bool isRightSide)
 
     if (!activeFields.valid) {
         const QString msg = i18n::tr("当前位置无可读字节");
-        valuesLabel_->setText(msg);
-        valuesLabel_->setToolTip(msg);
         leftRowLabel_->setText(msg.toHtmlEscaped());
+        leftRowLabel_->setToolTip(msg);
         rightRowLabel_->setVisible(false);
         differingFieldCount_ = 0;
         setProperty("inspectorDiffFieldCount", 0);
         diffBadge_->clear();
         return;
     }
-
-    valuesLabel_->setText(activeFields.plainSummary);
-    valuesLabel_->setToolTip(activeFields.plainSummary);
 
     const bool dark = apptheme::isAppDarkPalette();
     const apptheme::Tokens tk = apptheme::tokens(dark);

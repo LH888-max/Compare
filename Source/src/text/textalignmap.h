@@ -52,15 +52,9 @@ public:
     void setSideSourceLines(bool rightSide, const QVector<quint64>& lines);
 
     QVector<int> differenceVisualRows(bool rightSide) const;
-    void setDifferenceVisualRows(const QVector<int>& blocksA,
-                                 const QVector<int>& blocksB,
-                                 const QVector<TextDifference>& diffs);
 
     int nearestRealVisualRow(bool rightSide, int visualRow, int preferredDirection = 0) const;
-    bool hasRealLinesInRange(bool rightSide, int startVisualRow, int endVisualRow) const;
     bool hasPlaceholderInRange(bool rightSide, int startVisualRow, int endVisualRow) const;
-
-    void insertGap(bool rightSide, int visualRow, int count);
 
     // Local O(N) shift when source lines are inserted/deleted during live editing.
     void onSourceLinesEdited(bool rightSide, quint64 startLine, int lineDelta);
@@ -80,9 +74,6 @@ public:
 
     // True if the given side has identical visual row count and placeholder layout.
     bool hasSameSideLayout(bool rightSide, const TextAlignMap& other) const;
-
-    // Remap diff visual rows using source line correspondence against current side lines.
-    bool remapDifferencesBySourceLines(const QVector<TextDifference>& diffs);
 
 private:
     QVector<quint64>& sideLinesRef(bool rightSide);

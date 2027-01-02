@@ -654,10 +654,10 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                                  "Move Detection 2.0 UI comparison should finish");
             app.processEvents();
             auto* leftEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textLeftPreview"));
-            auto* detailEd = mvDlg.findChild<QPlainTextEdit*>(QStringLiteral("textDetailAlignView"));
-            failures += !require(leftEd && detailEd,
-                                 "Move Detection 2.0 UI must expose left preview and detail align view");
-            if (leftEd && detailEd) {
+            auto* movedBadge = mvDlg.findChild<QLabel*>(QStringLiteral("textDetailMovedBadge"));
+            failures += !require(leftEd && movedBadge,
+                                 "Move Detection 2.0 UI must expose left preview and detail moved badge");
+            if (leftEd && movedBadge) {
                 const bool dark = qApp->palette().color(QPalette::Base).lightnessF() < 0.5;
                 const QColor expectedMovedBg = apptheme::diffColor(apptheme::DiffColorRole::Moved, dark);
                 bool hasMovedSelection = false;
@@ -669,11 +669,12 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
                 }
                 failures += !require(hasMovedSelection,
                                      "Moved lines in editor must use DiffColorRole::Moved background highlight");
-                const QString detailTxt = detailEd->toPlainText();
-                failures += !require(detailTxt.contains(QStringLiteral("#1"))
+                const QString detailTxt = movedBadge->text();
+                failures += !require(movedBadge->isVisible()
+                                         && detailTxt.contains(QStringLiteral("#1"))
                                          && (detailTxt.contains(QStringLiteral("已移动"))
                                              || detailTxt.contains(QStringLiteral("移动并修改"))),
-                                     qPrintable(QStringLiteral("Detail view should show moved block tag (got=%1)").arg(detailTxt)));
+                                     qPrintable(QStringLiteral("Detail bar moved badge should show moved block tag (got=%1)").arg(detailTxt)));
             }
             mvDlg.hide();
         }

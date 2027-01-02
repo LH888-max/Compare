@@ -126,17 +126,6 @@ void FolderScanCache::store(const QString& rootPath,
     sides_.append(std::move(entry));
 }
 
-void FolderScanCache::invalidateRoot(const QString& rootPath)
-{
-    const QString key = normalizeRootKey(rootPath);
-    std::lock_guard<std::mutex> lock(mutex_);
-    for (int i = sides_.size() - 1; i >= 0; --i) {
-        if (sides_[i].normalizedRoot == key) {
-            sides_.removeAt(i);
-        }
-    }
-}
-
 void FolderScanCache::invalidateAll()
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -154,13 +143,6 @@ ScanCacheStats FolderScanCache::stats() const
         s.cachedEntries += static_cast<quint64>(side.items.size());
     }
     return s;
-}
-
-void FolderScanCache::resetStats()
-{
-    std::lock_guard<std::mutex> lock(mutex_);
-    hits_ = 0;
-    misses_ = 0;
 }
 
 } // namespace foldercompare

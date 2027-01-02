@@ -67,11 +67,9 @@ public:
                const QStringList& prunedExcludes,
                QVector<CachedScanItem> items);
 
-    void invalidateRoot(const QString& rootPath);
     void invalidateAll();
 
     ScanCacheStats stats() const;
-    void resetStats();
 
 private:
     struct CachedSide {

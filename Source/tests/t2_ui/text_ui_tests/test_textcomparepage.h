@@ -160,8 +160,6 @@ struct TextNavContext {
     QAction* rulerAction;
     QAction* toolbarAction;
     QAction* textDetailsAction;
-    QLabel* leftLineDetail;
-    QLabel* rightLineDetail;
     QWidget* leftRuler;
     QWidget* rightRuler;
     QLabel* leftRulerPosition;

@@ -79,7 +79,7 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
         i18n::tr("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
     cancelButton_->setObjectName(QStringLiteral("sessionRulesCancelButton"));
     okButton_->setObjectName(QStringLiteral("sessionRulesOkButton"));
-    okButton_->setProperty("dialogPrimaryAction", true);
+    okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);
     applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
     footer->addWidget(helpButton_);

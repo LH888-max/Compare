@@ -32,7 +32,6 @@ protected:
 private:
     QToolButton* endianButton_ = nullptr;
     QLabel* diffBadge_ = nullptr;
-    QLabel* valuesLabel_ = nullptr;
     QLabel* leftRowLabel_ = nullptr;
     QLabel* rightRowLabel_ = nullptr;
     QPointer<HexViewWidget> leftView_;

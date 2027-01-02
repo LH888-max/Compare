@@ -311,7 +311,6 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
 
     primaryScroll_ = new QScrollArea(this);
     primaryScroll_->setObjectName(QStringLiteral("homePrimaryArea"));
-    primaryScroll_->setProperty("homeCanvas", true);
     primaryScroll_->setFrameShape(QFrame::NoFrame);
     primaryScroll_->setWidgetResizable(true);
     primaryScroll_->setFocusPolicy(Qt::NoFocus);
@@ -385,7 +384,6 @@ HomePageWidget::HomePageWidget(CompareWindow* workspace, QWidget* parent)
 
     auto* switcherFrame = new QFrame(centeredCol_);
     switcherFrame->setObjectName(QStringLiteral("themeModeSwitcher"));
-    switcherFrame->setProperty("homeThemeSwitcher", true);
     switcherFrame->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     auto* swRow = new QHBoxLayout(switcherFrame);
     swRow->setContentsMargins(3, 3, 3, 3);

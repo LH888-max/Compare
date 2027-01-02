@@ -132,7 +132,7 @@ FolderBatchProgressDrawer::FolderBatchProgressDrawer(QWidget* parent)
 
     retryAllBtn_ = new QPushButton(i18n::tr("一键重试全部"), issuesContainer_);
     retryAllBtn_->setObjectName(QStringLiteral("batchRetryAllButton"));
-    retryAllBtn_->setProperty("dialogPrimaryAction", true);
+    retryAllBtn_->setProperty("primaryAction", true);
     retryAllBtn_->setProperty("compactAction", true);
     connect(retryAllBtn_, &QPushButton::clicked, this, [this]() { triggerRetry(false); });
     issueBar->addWidget(retryAllBtn_);

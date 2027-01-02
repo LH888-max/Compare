@@ -91,7 +91,6 @@ TextComparePage::TextComparePage(const QString& leftPath,
       editModeLabel_(new QLabel(i18n::tr("只读"), this)), encodingLabel_(new QLabel(QStringLiteral("UTF-8"), this)),
       loadTimeLabel_(new QLabel(i18n::tr("用时 -"), this)), differencePositionLabel_(new QLabel(i18n::tr("尚未比较"), this)),
       differenceDetailLabel_(new QLabel(this)), leftMetadataLabel_(new QLabel(this)), rightMetadataLabel_(new QLabel(this)),
-      leftLineDetailLabel_(new QLabel(this)), rightLineDetailLabel_(new QLabel(this)),
       leftPreview_(new TextPreviewEdit(QStringLiteral("textLeftLineNumbers"), QStringLiteral("textCopySectionLeftToRight"), Qt::RightArrow, this)),
       rightPreview_(new TextPreviewEdit(QStringLiteral("textRightLineNumbers"), QStringLiteral("textCopySectionRightToLeft"), Qt::LeftArrow, this)),
       alignController_(new TextAlignController(leftPreview_, rightPreview_, this)),
@@ -149,7 +148,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
         progressBar_, statusIconLabel_, statusLabel_, comparisonStateLabel_,
         editModeLabel_, encodingLabel_, loadTimeLabel_, differencePositionLabel_,
         differenceDetailLabel_, leftMetadataLabel_, rightMetadataLabel_,
-        leftLineDetailLabel_, rightLineDetailLabel_, leftPath, rightPath);
+        leftPath, rightPath);
 
     TextCompareMenuButtons menuBtns{
         sessionsButton_, leftButton_, rightButton_, leftSaveButton_, rightSaveButton_,
@@ -177,7 +176,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
 
     TextVisualWidgets vw;
     vw.leftPreview = leftPreview_; vw.rightPreview = rightPreview_; vw.overview = overview_; vw.gutter = gutter_;
-    vw.differenceDetailLabel = differenceDetailLabel_; vw.leftLineDetailLabel = leftLineDetailLabel_; vw.rightLineDetailLabel = rightLineDetailLabel_;
+    vw.differenceDetailLabel = differenceDetailLabel_;
     vw.leftRulerWidget = textcomparewidgets::buildRulerWidget(this, QStringLiteral("textLeftRuler"), QStringLiteral("textLeftRulerPosition"), QStringLiteral("textLeftRulerFormat"), fixedFont, &vw.leftRulerLabel, &vw.leftRulerFormatLabel);
     vw.rightRulerWidget = textcomparewidgets::buildRulerWidget(this, QStringLiteral("textRightRuler"), QStringLiteral("textRightRulerPosition"), QStringLiteral("textRightRulerFormat"), fixedFont, &vw.rightRulerLabel, &vw.rightRulerFormatLabel);
     leftMinimap_ = new TextMinimapWidget(leftPreview_, false, this);
@@ -202,9 +201,6 @@ TextComparePage::TextComparePage(const QString& leftPath,
             });
         }
     }
-    for (QWidget* w : QList<QWidget*>{leftEdit_, leftButton_, leftSaveButton_, leftPathLabel, leftMetadataLabel_, leftLineDetailLabel_}) w->setProperty("textDropRight", false);
-    for (QWidget* w : QList<QWidget*>{rightEdit_, rightButton_, rightSaveButton_, rightPathLabel, rightMetadataLabel_, rightLineDetailLabel_}) w->setProperty("textDropRight", true);
-
     auto* mainContent = new QFrame(this); mainContent->setObjectName(QStringLiteral("textMainContent"));
     auto* paneSplitter = new QSplitter(Qt::Horizontal, mainContent);
     paneSplitter->setObjectName(QStringLiteral("textPaneSplitter")); paneSplitter->setChildrenCollapsible(false); paneSplitter->setHandleWidth(18);
@@ -337,7 +333,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     edit_->setFindBar(findBar_);
 
     QFrame* detailArea = textcomparewidgets::buildDetailArea(
-        this, differencePositionLabel_, differenceDetailLabel_, leftLineDetailLabel_, rightLineDetailLabel_, &vw);
+        this, differencePositionLabel_, differenceDetailLabel_, &vw);
     detailArea->setVisible(acts_.details->isChecked());
     connect(vw.prevInlineDiffButton, &QToolButton::clicked, this, [this]() { stepInlineDifference(-1); });
     connect(vw.nextInlineDiffButton, &QToolButton::clicked, this, [this]() { stepInlineDifference(1); });
@@ -726,9 +722,8 @@ TextComparePage::TextComparePage(const QString& leftPath,
             }
             return false;
         });
-    workflowux::installLinkedFontZoom(this, {leftPreview_, rightPreview_, vw.detailAlignView});
+    workflowux::installLinkedFontZoom(this, {leftPreview_, rightPreview_, vw.detailBar->leftEditor(), vw.detailBar->rightEditor()});
     textcomparewidgets::installShellActionTags(tbBtns, acts_.recompare, acts_.swap, acts_.prevDiff, acts_.nextDiff, acts_.filter);
-    leftLineDetailLabel_->setText(i18n::tr("» -")); rightLineDetailLabel_->setText(i18n::tr("» -"));
     setRunning(false);
     workflowux::embedShell(this);
 }

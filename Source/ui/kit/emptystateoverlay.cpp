@@ -96,7 +96,7 @@ void EmptyStateOverlay::setAction(const QString& text, std::function<void()> cal
     actionCallback_ = std::move(callback);
     const bool hasAction = !text.isEmpty() && static_cast<bool>(actionCallback_);
     actionButton_->setText(text);
-    actionButton_->setProperty("dialogPrimaryAction", hasAction);
+    actionButton_->setProperty("primaryAction", hasAction);
     actionButton_->setVisible(hasAction);
     setAttribute(Qt::WA_TransparentForMouseEvents, !hasAction);
 }

@@ -82,7 +82,6 @@ void ImageViewportController::clearImages()
 void ImageViewportController::resetPixelInfo()
 {
     lastInspectedPos_ = QPoint(-1, -1);
-    if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", QPoint(-1, -1));
     if (w_.loupe) w_.loupe->hideLoupe();
     if (w_.leftSwatch) w_.leftSwatch->clearColor();
     if (w_.rightSwatch) w_.rightSwatch->clearColor();
@@ -270,7 +269,6 @@ void ImageViewportController::inspectPixel(int x, int y)
     const imagecompare::PixelSample s = sampleFullPixel(x, y);
     if (!s.hasA && !s.hasB) { resetPixelInfo(); return; }
     lastInspectedPos_ = QPoint(x, y);
-    if (w_.owner) w_.owner->setProperty("imageLastInspectedPixel", lastInspectedPos_);
     auto fmt = [](bool has, QRgb rgb) -> QString {
         if (!has) return i18n::tr("<无>");
         const QColor c = QColor::fromRgba(rgb);
@@ -817,7 +815,6 @@ void ImageViewportController::updatePreviewState()
         w_.owner->setProperty("imageFitToWindow", fitToWindow_);
         w_.owner->setProperty("imageRotationDegrees", rotationDegrees_);
         w_.owner->setProperty("imageFlipHorizontal", flipHorizontal_);
-        w_.owner->setProperty("imageFlipVertical", flipVertical_);
     }
     if (w_.zoomQuickSlider) {
         const QSignalBlocker block(w_.zoomQuickSlider);

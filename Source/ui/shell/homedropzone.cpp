@@ -85,7 +85,7 @@ HomeDropZone::HomeDropZone(QWidget* parent)
 
     quickStartBtn_ = new QPushButton(i18n::tr("快速命令  Ctrl+K"), this);
     quickStartBtn_->setObjectName(QStringLiteral("homeDropQuickStartButton"));
-    quickStartBtn_->setProperty("dialogPrimaryAction", true);
+    quickStartBtn_->setProperty("primaryAction", true);
     quickStartBtn_->setMinimumHeight(32);
     quickStartBtn_->setFocusPolicy(Qt::StrongFocus);
     quickStartBtn_->setAccessibleName(i18n::tr("快速开始比较"));

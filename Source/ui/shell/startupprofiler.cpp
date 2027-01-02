@@ -48,30 +48,6 @@ void StartupProfiler::setInitialMarks(Clock::time_point tStart,
     report_.windowCtorMs = elapsedMs(tTheme_, tWindowCtor_);
 }
 
-void StartupProfiler::markQAppReady()
-{
-    tQApp_ = Clock::now();
-    report_.qappMs = elapsedMs(tStart_, tQApp_);
-}
-
-void StartupProfiler::markEnvReady()
-{
-    tEnv_ = Clock::now();
-    report_.envMs = elapsedMs(tQApp_, tEnv_);
-}
-
-void StartupProfiler::markThemeReady()
-{
-    tTheme_ = Clock::now();
-    report_.themeMs = elapsedMs(tEnv_, tTheme_);
-}
-
-void StartupProfiler::markWindowConstructed()
-{
-    tWindowCtor_ = Clock::now();
-    report_.windowCtorMs = elapsedMs(tTheme_, tWindowCtor_);
-}
-
 void StartupProfiler::markShowIssued()
 {
     tShow_ = Clock::now();

@@ -349,8 +349,6 @@ add_library(bfc_infrastructure STATIC
     core/diagnosticreport.h
     platform/executablereport.cpp
     platform/executablereport.h
-    platform/explorerintegration.cpp
-    platform/explorerintegration.h
     core/externaltoolconfig.cpp
     core/externaltoolconfig.h
     core/formatregistry.cpp

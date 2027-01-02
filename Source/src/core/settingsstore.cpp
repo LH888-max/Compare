@@ -23,6 +23,12 @@ namespace settingsstore {
 
 namespace {
 
+inline constexpr const char* kMainWindowGeometry = "mainWindow/geometry";
+inline constexpr const char* kLanguage = "app/language";
+inline constexpr const char* kSingleInstance = "app/singleInstance";
+
+void flushPendingSync();
+
 QString normalizeSessionPathForKey(const QString& sessionPath)
 {
     QString normalized = QDir::cleanPath(QDir::fromNativeSeparators(sessionPath.trimmed()));
@@ -163,7 +169,7 @@ void ensurePostRoutineInstalled()
     static std::atomic<bool> installed{false};
     if (!installed.exchange(true, std::memory_order_acq_rel)) {
         qAddPostRoutine([]() {
-            settingsstore::flushPendingSync();
+            flushPendingSync();
         });
     }
 }
@@ -187,7 +193,7 @@ protected:
             timerId_ = 0;
         }
         debouncedFlushScheduled().store(false, std::memory_order_release);
-        settingsstore::flushPendingSync();
+        flushPendingSync();
     }
 
 private:
@@ -238,6 +244,42 @@ void flushPendingLocked(const QString& iniPath)
     }
     m.pendingWrites.clear();
     m.pendingRemovals.clear();
+}
+
+void flushPendingSync()
+{
+    const QString iniPath = portableConfigPath();
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    if (cachedMirror().batchDepth == 0) {
+        flushPendingLocked(iniPath);
+    }
+}
+
+bool hasCachedKey(const QString& key)
+{
+    const QString iniPath = portableConfigPath();
+    const std::lock_guard<std::mutex> lock(mirrorMutex());
+    ensureMirrorLoadedLocked(iniPath);
+    return cachedMirror().values.contains(key);
+}
+
+QByteArray readExternalConvertersJson()
+{
+    const QString key = QString::fromLatin1(kExternalConvertersGroup)
+        + QLatin1Char('/') + QString::fromLatin1(kExternalConvertersJsonKey);
+    return readCachedValue(key).toByteArray();
+}
+
+void writeExternalConvertersJson(const QByteArray& jsonBytes)
+{
+    const QString key = QString::fromLatin1(kExternalConvertersGroup)
+        + QLatin1Char('/') + QString::fromLatin1(kExternalConvertersJsonKey);
+    writeCachedValue(key, jsonBytes, true);
+}
+
+void resetExternalConverters()
+{
+    removeCachedKey(QString::fromLatin1(kExternalConvertersGroup), true);
 }
 
 } // namespace
@@ -313,15 +355,6 @@ bool isPortableConfigReadOnly(QString* reasonOut)
     return false;
 }
 
-void flushPendingSync()
-{
-    const QString iniPath = portableConfigPath();
-    const std::lock_guard<std::mutex> lock(mirrorMutex());
-    if (cachedMirror().batchDepth == 0) {
-        flushPendingLocked(iniPath);
-    }
-}
-
 void invalidateCache()
 {
     flushPendingSync();
@@ -370,14 +403,6 @@ QVariant readCachedValue(const QString& key, const QVariant& defaultValue)
     ensureMirrorLoadedLocked(iniPath);
     const auto it = cachedMirror().values.constFind(key);
     return (it != cachedMirror().values.constEnd()) ? it.value() : defaultValue;
-}
-
-bool hasCachedKey(const QString& key)
-{
-    const QString iniPath = portableConfigPath();
-    const std::lock_guard<std::mutex> lock(mirrorMutex());
-    ensureMirrorLoadedLocked(iniPath);
-    return cachedMirror().values.contains(key);
 }
 
 void writeCachedValue(const QString& key, const QVariant& value, bool syncImmediately)
@@ -462,51 +487,6 @@ void writeLanguage(const QString& language)
 {
     writeCachedValue(QString::fromLatin1(kLanguage),
                      i18n::normalizeLanguageCode(language), true);
-}
-
-SettingsKeyValueStore::SettingsKeyValueStore(QSettings* settings)
-    : settings_(settings)
-{
-}
-
-QString SettingsKeyValueStore::readString(const QString& key, const QString& defaultValue) const
-{
-    return settings_ ? settings_->value(key, defaultValue).toString() : defaultValue;
-}
-
-qint64 SettingsKeyValueStore::readInt64(const QString& key, qint64 defaultValue) const
-{
-    return settings_ ? settings_->value(key, defaultValue).toLongLong() : defaultValue;
-}
-
-void SettingsKeyValueStore::writeString(const QString& key, const QString& value)
-{
-    if (settings_) {
-        settings_->setValue(key, value);
-    }
-}
-
-void SettingsKeyValueStore::writeInt64(const QString& key, qint64 value)
-{
-    if (settings_) {
-        settings_->setValue(key, value);
-    }
-}
-
-void SettingsKeyValueStore::removeKey(const QString& key)
-{
-    if (settings_) {
-        settings_->remove(key);
-    }
-}
-
-bool SettingsKeyValueStore::sync()
-{
-    if (!settings_) {
-        return false;
-    }
-    settings_->sync();
-    return settings_->status() == QSettings::NoError;
 }
 
 BinaryHexPreferences readBinaryHexPreferences()
@@ -599,8 +579,7 @@ QString normalizeSessionFolderPath(const QString& raw)
     const QString joined = parts.join(QLatin1Char('/'));
     if (joined.isEmpty()
         || joined == QLatin1String(i18n::kDefaultSessionFolderToken)
-        || joined.compare(QLatin1String("default"), Qt::CaseInsensitive) == 0
-        || joined == i18n::tr("默认")) { // legacy pre-v8.0.1 persisted label migration
+        || joined.compare(QLatin1String("default"), Qt::CaseInsensitive) == 0) {
         return QString();
     }
     return joined;
@@ -688,19 +667,6 @@ void writeAutoSessionRecord(const AutoSessionRecord& record)
     writeCachedValue(QStringLiteral("home/autoSession/title"), record.title.trimmed(), false);
     writeCachedValue(QStringLiteral("home/autoSession/stateJson"),
                      QJsonDocument(record.state).toJson(QJsonDocument::Compact), false);
-}
-
-bool readAutoBinarySessionState(QJsonObject* state)
-{
-    if (!state) {
-        return false;
-    }
-    AutoSessionRecord record;
-    if (!readAutoSessionRecord(&record) || record.workflowId != QLatin1String(workflowid::kBinary)) {
-        return false;
-    }
-    *state = record.state;
-    return true;
 }
 
 bool readCleanExitFlag()
@@ -801,25 +767,6 @@ void resetFormatMasks()
 void resetFormats()
 {
     removeCachedKey(QStringLiteral("formats"), true);
-}
-
-QByteArray readExternalConvertersJson()
-{
-    const QString key = QString::fromLatin1(kExternalConvertersGroup)
-        + QLatin1Char('/') + QString::fromLatin1(kExternalConvertersJsonKey);
-    return readCachedValue(key).toByteArray();
-}
-
-void writeExternalConvertersJson(const QByteArray& jsonBytes)
-{
-    const QString key = QString::fromLatin1(kExternalConvertersGroup)
-        + QLatin1Char('/') + QString::fromLatin1(kExternalConvertersJsonKey);
-    writeCachedValue(key, jsonBytes, true);
-}
-
-void resetExternalConverters()
-{
-    removeCachedKey(QString::fromLatin1(kExternalConvertersGroup), true);
 }
 
 void installExternalConverterBackend()

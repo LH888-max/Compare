@@ -38,10 +38,10 @@ void runTextEditingAndPatchTests(QApplication& app,
         QStringLiteral("textHexDetailsAction"));
     QAction* sectionAlignmentDetails = sectionDialog.findChild<QAction*>(
         QStringLiteral("textAlignmentDetailsAction"));
-    QLabel* sectionLeftLineDetail = sectionDialog.findChild<QLabel*>(
-        QStringLiteral("textLeftLineDetail"));
-    QLabel* sectionRightLineDetail = sectionDialog.findChild<QLabel*>(
-        QStringLiteral("textRightLineDetail"));
+    QPlainTextEdit* sectionDetailLeft = sectionDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textDetailLeftEdit"));
+    QPlainTextEdit* sectionDetailRight = sectionDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textDetailRightEdit"));
     QLabel* sectionStatus = sectionDialog.findChild<QLabel*>(QStringLiteral("textStatus"));
     if (sectionStart) sectionStart->click();
     QEventLoop sectionLoop;
@@ -71,11 +71,9 @@ void runTextEditingAndPatchTests(QApplication& app,
                          "two adjacent differences should form one copyable section");
     sectionAlignmentDetails->setChecked(true);
     app.processEvents();
-    failures += !require(sectionLeftLineDetail && sectionRightLineDetail
-                         && sectionLeftLineDetail->text().contains(QString::fromUtf8("对齐"))
-                         && sectionRightLineDetail->text().contains(QString::fromUtf8("对齐"))
-                         && (sectionLeftLineDetail->text().contains(QChar(0x00B7))
-                             || sectionRightLineDetail->text().contains(QChar(0x00B7))),
+    failures += !require(sectionDetailLeft && sectionDetailRight
+                         && (sectionDetailLeft->toPlainText().contains(QChar(0x00B7))
+                             || sectionDetailRight->toPlainText().contains(QChar(0x00B7))),
                          "alignment details should expose real character gaps for the current modified line");
     sectionAlignmentDetails->setChecked(false);
     app.processEvents();
@@ -181,7 +179,7 @@ void runTextEditingAndPatchTests(QApplication& app,
     QString inlineRightText;
     for (int line = 1; line <= 200; ++line) {
         if (line == 100) {
-            const QString prefix = QString(2000, QLatin1Char('x'));
+            const QString prefix = QString(2200, QLatin1Char('x'));
             inlineLeftText += prefix + QString::fromUtf8("<项目  id=\"10\">相同内容</项目>\n");
             inlineRightText += prefix + QString::fromUtf8("<项目 id=\"11\">相同内容</项目>\n");
         } else {
@@ -216,8 +214,8 @@ void runTextEditingAndPatchTests(QApplication& app,
         QStringLiteral("textDifferenceDetail"));
     QAction* inlineHexDetails = inlineDialog.findChild<QAction*>(
         QStringLiteral("textHexDetailsAction"));
-    QLabel* inlineLeftLineDetail = inlineDialog.findChild<QLabel*>(
-        QStringLiteral("textLeftLineDetail"));
+    QPlainTextEdit* inlineDetailLeft = inlineDialog.findChild<QPlainTextEdit*>(
+        QStringLiteral("textDetailLeftEdit"));
     QPushButton* inlineEditModeButton = inlineDialog.findChild<QPushButton*>(
         QStringLiteral("textEditButton"));
     QToolButton* inlineLeftSave = inlineDialog.findChild<QToolButton*>(
@@ -281,10 +279,10 @@ void runTextEditingAndPatchTests(QApplication& app,
     if (inlineHexDetails) inlineHexDetails->setChecked(true);
     app.processEvents();
     failures += !require(inlineHexDetails && inlineHexDetails->isChecked()
-                         && inlineLeftLineDetail
-                         && inlineLeftLineDetail->text().contains(QStringLiteral("78 78 78"))
-                         && inlineLeftLineDetail->text().contains(QString::fromUtf8("另有"))
-                         && inlineLeftLineDetail->text().size() < 240,
+                         && inlineDetailLeft
+                         && inlineDetailLeft->toPlainText().contains(QStringLiteral("78 78 78"))
+                         && inlineDetailLeft->toPlainText().contains(QStringLiteral("(+"))
+                         && inlineDetailLeft->toPlainText().size() < 6400,
                          "hex details should cap long retained lines instead of expanding with input length");
 
     if (!textCaptureDir.isEmpty()) {

@@ -155,8 +155,6 @@ void ImageComparePage::comparisonCompleted(const ImageCompareRunner::ComparePayl
     viewport_->refreshPreviews(); viewport_->centerCurrentRegion(); setPreview(true);
     setProperty("imageIgnoredPixels", static_cast<qulonglong>(r.ignoredPixels));
     setProperty("imageDifferingPixels", static_cast<qulonglong>(r.differingPixels));
-    setProperty("imageComparedPageIndex", r.comparedPageIndex);
-    setProperty("imageDifferingPageCount", r.differingPageCount);
     viewport_->resetPixelInfo();
     const QString bounds = r.differenceBounds.isNull() ? i18n::tr("无") : i18n::tr("(%1,%2) %3×%4").arg(r.differenceBounds.x()).arg(r.differenceBounds.y()).arg(r.differenceBounds.width()).arg(r.differenceBounds.height());
     const QString chExtra = (channelCombo_ && channelCombo_->currentIndex() > 0)

@@ -245,7 +245,6 @@ bool TextComparePage::openWorkflowDraftText(const QString& leftText,
     visual_->sniffSyntaxFromBuffers(safeL, safeR);
     refreshEncodingLabels();
     setProperty("textClipboardMode", true);
-    setProperty("textDraftCompareMode", true);
     if (!titleHint.isEmpty()) setWindowTitle(titleHint);
     previewFilter_ = 0;
     setInlineDirty();
@@ -576,7 +575,7 @@ void TextComparePage::syncAlign()
     const bool av = !isComparisonRunning() && comparisonAvailable_ && previewDocumentsLoaded_
         && comparedOptions_.alignMode != textcompare::AlignMode::Unsorted;
     acts_.alignWith->setEnabled(av); acts_.isolateLines->setEnabled(av); acts_.undoManualAlign->setEnabled(av && edit_->canUndoManualAlignment()); acts_.redoManualAlign->setEnabled(av && edit_->canRedoManualAlignment()); acts_.clearManualAligns->setEnabled(av && edit_->manualAlignmentCount() > 0);
-    setProperty("textManualAlignmentCount", edit_->manualAlignmentCount()); setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
+    setProperty("textManualAlignmentPending", edit_->manualAlignmentPending());
     const bool pending = av && edit_->manualAlignmentPending();
     if (pending) {
         const auto range = edit_->pendingManualAlignmentRange();

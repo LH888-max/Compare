@@ -104,9 +104,6 @@ void configurePathField(QLabel* label,
                         QAbstractButton* browse,
                         const QString& accessibleName);
 void configureExport(QAbstractButton* button, const QString& scope);
-QMenuBar* createSessionMenuBar(QWidget* parent,
-                               const SessionShellCommands& commands,
-                               const AppMenus& appMenus = {});
 QTabBar* createTitle(QWidget* parent, const QString& title);
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,

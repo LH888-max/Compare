@@ -70,8 +70,6 @@ void attachMenuShortcuts(QWidget* host, QMenu* menu)
     }
 }
 
-} // namespace
-
 QMenuBar* createSessionMenuBar(QWidget* parent,
                                const SessionShellCommands& commands,
                                const AppMenus& appMenus)
@@ -147,6 +145,8 @@ QMenuBar* createSessionMenuBar(QWidget* parent,
     help->menuAction()->setEnabled(!help->isEmpty());
     return menuBar;
 }
+
+} // namespace
 
 void installSessionShell(QVBoxLayout* layout,
                          QWidget* parent,

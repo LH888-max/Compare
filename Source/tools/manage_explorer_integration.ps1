@@ -87,17 +87,6 @@ function Get-ModernHandlerKeys {
     )
 }
 
-function Get-LegacyVerbKeys {
-    return @(
-        '*\shell\Compare.CompareSelected',
-        '*\shell\Compare.SelectLeft',
-        '*\shell\Compare.CompareToLeft',
-        'Directory\shell\Compare.CompareSelected',
-        'Directory\shell\Compare.SelectLeft',
-        'Directory\shell\Compare.CompareToLeft'
-    )
-}
-
 function Assert-RegistryValue {
     param(
         [Parameter(Mandatory = $true)]
@@ -145,7 +134,6 @@ if ($Action -in @('Install', 'Audit')) {
 $clsidRelKey = "CLSID\$script:CompareShellExtClsid"
 $inprocRelKey = "$clsidRelKey\InprocServer32"
 $modernHandlerKeys = Get-ModernHandlerKeys
-$legacyVerbKeys = Get-LegacyVerbKeys
 $classesRoot = $null
 
 try {
@@ -154,11 +142,6 @@ try {
             $normalizedClassesSubKey, $true)
         if ($null -eq $classesRoot) {
             throw '无法打开当前用户 Classes 注册表项进行写入。'
-        }
-
-        # Clean up legacy static verbs to prevent duplicate menu entries after upgrade
-        foreach ($legacyKey in $legacyVerbKeys) {
-            $classesRoot.DeleteSubKeyTree($legacyKey, $false)
         }
 
         # Register COM InprocServer32 for CompareShellExt.dll
@@ -222,9 +205,6 @@ try {
             foreach ($handlerKeyPath in $modernHandlerKeys) {
                 $classesRoot.DeleteSubKeyTree($handlerKeyPath, $false)
             }
-            foreach ($legacyKey in $legacyVerbKeys) {
-                $classesRoot.DeleteSubKeyTree($legacyKey, $false)
-            }
             $classesRoot.DeleteSubKeyTree($clsidRelKey, $false)
         }
 
@@ -273,9 +253,6 @@ try {
                         if ($null -ne $hklmClasses) {
                             foreach ($handlerKeyPath in $modernHandlerKeys) {
                                 $hklmClasses.DeleteSubKeyTree($handlerKeyPath, $false)
-                            }
-                            foreach ($legacyKey in $legacyVerbKeys) {
-                                $hklmClasses.DeleteSubKeyTree($legacyKey, $false)
                             }
                             $hklmClasses.DeleteSubKeyTree($clsidRelKey, $false)
                             $hklmCleaned = $true
@@ -339,14 +316,6 @@ try {
         }
         finally {
             if ($null -ne $handlerKey) { $handlerKey.Dispose() }
-        }
-    }
-
-    foreach ($legacyKey in $legacyVerbKeys) {
-        $staleKey = $classesRoot.OpenSubKey($legacyKey, $false)
-        if ($null -ne $staleKey) {
-            $staleKey.Dispose()
-            throw "资源管理器集成审计失败：存在未清理的旧版静态菜单项 $legacyKey。"
         }
     }
 

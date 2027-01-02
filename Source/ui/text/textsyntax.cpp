@@ -45,7 +45,6 @@ TextSyntaxHighlighter::TextSyntaxHighlighter(QPlainTextEdit* preview)
       lang_(SyntaxLang::Plain)
 {
     setProperty("syntaxHighlightingEnabled", enabled_);
-    setProperty("syntaxLanguage", langName(lang_));
 }
 
 void TextSyntaxHighlighter::setHighlightingEnabled(bool enabled)
@@ -66,7 +65,6 @@ void TextSyntaxHighlighter::setFilePath(const QString& path)
     lang_ = next;
     pendingStartBlock_ = -1;
     pendingResumeBlock_ = -1;
-    setProperty("syntaxLanguage", langName(lang_));
     if (enabled_) {
         rehighlight();
     }
@@ -80,7 +78,6 @@ void TextSyntaxHighlighter::setLanguageOverride(std::optional<SyntaxLang> lang)
     lang_ = next;
     pendingStartBlock_ = -1;
     pendingResumeBlock_ = -1;
-    setProperty("syntaxLanguage", langName(lang_));
     if (enabled_) {
         rehighlight();
     }
@@ -94,7 +91,6 @@ void TextSyntaxHighlighter::setContentHint(const QString& content)
     lang_ = next;
     pendingStartBlock_ = -1;
     pendingResumeBlock_ = -1;
-    setProperty("syntaxLanguage", langName(lang_));
     if (enabled_) {
         rehighlight();
     }

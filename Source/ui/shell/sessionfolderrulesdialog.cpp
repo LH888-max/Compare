@@ -226,7 +226,7 @@ SessionFolderRulesDialog::SessionFolderRulesDialog(const QString& folderPath, QW
     auto* box = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Save, this);
     if (QPushButton* saveBtn = box->button(QDialogButtonBox::Save)) {
         saveBtn->setText(i18n::tr("保存规则"));
-        saveBtn->setProperty("dialogPrimaryAction", true);
+        saveBtn->setProperty("primaryAction", true);
     }
     if (QPushButton* cancelBtn = box->button(QDialogButtonBox::Cancel)) {
         cancelBtn->setText(i18n::tr("取消"));

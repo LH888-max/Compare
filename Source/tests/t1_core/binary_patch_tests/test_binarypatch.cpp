@@ -103,7 +103,7 @@ int main(int argc, char* argv[])
                          && !parseErr.isEmpty(),
                          "invalid JSON binary patch should be rejected");
     failures += !require(!binpatch::parseBinaryPatch(
-                             QByteArray("{\"magic\":\"CompareBinaryPatch\",\"formatVersion\":1,"
+                             QByteArray("{\"magic\":\"CompareBinaryPatch\",\"formatVersion\":2,"
                                         "\"sourceSize\":\"4\",\"targetSize\":\"4\","
                                         "\"chunks\":[{\"offset\":\"0\",\"originalHex\":\"ZZ\",\"patchedHex\":\"00\"}]}"),
                              &dummy, &parseErr),
@@ -180,22 +180,15 @@ int main(int argc, char* argv[])
     failures += !require(!tamperRes.ok && readFile(tamperPath) == tampered,
                          "SHA-256 mismatch on untouched byte must reject patch without modifying disk");
 
-    // Legacy v1 patch compatibility
-    const QString v1Target = dir.filePath(QStringLiteral("v1_target.bin"));
-    const QByteArray v1Orig = QByteArray::fromHex("01020304");
-    const QByteArray v1Want = QByteArray::fromHex("01AA0304");
-    failures += !require(writeFile(v1Target, v1Orig), "write v1 fixture");
+    // Legacy v1 patch must be rejected (only formatVersion == 2 is supported)
     binpatch::BinaryPatch v1Patch;
-    failures += !require(binpatch::parseBinaryPatch(
+    failures += !require(!binpatch::parseBinaryPatch(
                              QByteArray("{\"magic\":\"CompareBinaryPatch\",\"formatVersion\":1,"
                                         "\"sourceSize\":\"4\",\"targetSize\":\"4\","
                                         "\"chunks\":[{\"offset\":\"1\",\"originalHex\":\"02\",\"patchedHex\":\"AA\"}]}"),
-                             &v1Patch, &parseErr),
-                         "legacy v1 patch should still parse");
-    const binpatch::ApplyPatchResult v1Fwd = binpatch::applyBinaryPatchToFile(v1Target, v1Patch, false, false);
-    const binpatch::ApplyPatchResult v1Rev = binpatch::applyBinaryPatchToFile(v1Target, v1Patch, true, false);
-    failures += !require(v1Fwd.ok && v1Rev.ok && readFile(v1Target) == v1Orig,
-                         "legacy v1 patch must apply forward and revert cleanly");
+                             &v1Patch, &parseErr)
+                         && !parseErr.isEmpty(),
+                         "legacy v1 patch must be rejected");
 
     if (failures == 0) {
         std::cout << "All binary patch tests passed" << std::endl;

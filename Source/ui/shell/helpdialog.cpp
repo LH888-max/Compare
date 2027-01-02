@@ -514,11 +514,6 @@ int HelpDialog::currentTopicIndex() const
     return t ? t->index : 0;
 }
 
-int HelpDialog::currentChapterIndex() const
-{
-    return currentTopicIndex();
-}
-
 int HelpDialog::topicCount() const
 {
     return topics_.size();

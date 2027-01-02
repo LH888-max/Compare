@@ -89,7 +89,6 @@ MergeDiffGutter::MergeDiffGutter(MergeCodeEdit* leftPane,
     setMinimumWidth(18);
     setCursor(Qt::SplitHCursor);
     setMouseTracking(true);
-    setProperty("hoveredSection", -1);
     setProperty("visibleBridgeCount", 0);
 }
 
@@ -131,8 +130,6 @@ void MergeDiffGutter::setSections(const QVector<textmerge::TextMergeSection>& se
         }
     }
     hoveredSection_ = -1;
-    setProperty("hoveredSection", -1);
-    setProperty("mergeRibbonSectionCount", sections_.size());
     setProperty("visibleBridgeCount", visibleSectionCount());
     setCursor(Qt::SplitHCursor);
     update();
@@ -150,7 +147,6 @@ void MergeDiffGutter::setHoveredSection(int index)
     const int normalized = (index >= 0 && index < sections_.size()) ? index : -1;
     if (hoveredSection_ == normalized) return;
     hoveredSection_ = normalized;
-    setProperty("hoveredSection", hoveredSection_);
     setCursor(hoveredSection_ >= 0 ? Qt::PointingHandCursor : Qt::SplitHCursor);
     update();
 }

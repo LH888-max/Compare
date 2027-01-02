@@ -224,7 +224,6 @@ private:
            *editModeLabel_ = nullptr, *encodingLabel_ = nullptr, *loadTimeLabel_ = nullptr,
            *differencePositionLabel_ = nullptr, *differenceDetailLabel_ = nullptr,
            *leftMetadataLabel_ = nullptr, *rightMetadataLabel_ = nullptr,
-           *leftLineDetailLabel_ = nullptr, *rightLineDetailLabel_ = nullptr,
            *structuredBadgeLabel_ = nullptr;
     TextPreviewEdit *leftPreview_ = nullptr, *rightPreview_ = nullptr;
     TextMinimapWidget *leftMinimap_ = nullptr, *rightMinimap_ = nullptr;

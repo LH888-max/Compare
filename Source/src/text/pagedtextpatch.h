@@ -39,7 +39,6 @@ public:
 
     quint64 totalLines() const { return totalLines_; }
     bool isDirty() const { return editRevision_ != savedRevision_; }
-    int activePatchedPieceCount() const;
     int pieceCount() const { return static_cast<int>(pieces_.size()); }
     quint64 patchMemoryBytes() const;
 
@@ -73,10 +72,8 @@ public:
                          atomicwriter::FileSnapshot* updatedSnapshotOut = nullptr,
                          QString* errorOut = nullptr) const;
 
-    quint8 defaultLineEndingKind() const { return defaultLineEndingKind_; }
-    QByteArray defaultLineEndingBytes() const;
-
 private:
+    QByteArray defaultLineEndingBytes() const;
     void rebuildPrefixIndex();
     int pieceIndexForVirtualLine(quint64 virtualLine0, quint64* localOffsetOut) const;
     void coalescePieces();

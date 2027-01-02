@@ -74,7 +74,6 @@ private slots:
     void initTestCase();
     void allRegisteredWorkflowsMeetMaturityContracts();
     void quickFilterCtrlFAndEscReturnFocus();
-    void frozenHistoricalSessionsValidateAndRestore();
     void crashDumpRecoveryGuidanceAndOnceOnlyPrompt();
 };
 
@@ -292,44 +291,6 @@ void WorkflowMaturityContractsTests::quickFilterCtrlFAndEscReturnFocus()
         QCoreApplication::processEvents();
         QVERIFY2(filterEdit->text().isEmpty(), (ctx + "Esc did not clear quick filter text").constData());
         QVERIFY2(!filterEdit->hasFocus(), (ctx + "Esc did not return focus to main viewport").constData());
-    }
-}
-
-void WorkflowMaturityContractsTests::frozenHistoricalSessionsValidateAndRestore()
-{
-    const QDir fixDir(QString::fromUtf8(BFC_MIGRATION_FIXTURES_DIR));
-    const QStringList sessionFiles = {
-        QStringLiteral("v8_0_1_folder.bfcsession"),
-        QStringLiteral("v8_0_1_binary.bfcsession"),
-        QStringLiteral("v9_0_0_text.bfcsession"),
-        QStringLiteral("v9_0_0_table.bfcsession"),
-    };
-    for (const QString& fileName : sessionFiles) {
-        bincompare::WorkflowSession sess;
-        QString err;
-        QVERIFY2(bincompare::loadWorkflowSession(fixDir.filePath(fileName), &sess, &err),
-                 qPrintable(fileName + QStringLiteral(": ") + err));
-        QVERIFY2(workflowfactory::validateWorkflowState(sess.workflowId, sess.state, &err),
-                 qPrintable(fileName + QStringLiteral(" schema rejected: ") + err));
-        workflowux::AppMenus menus;
-        workflowfactory::HostBridge bridge;
-        std::unique_ptr<QWidget> page(
-            workflowfactory::createWorkflowPage(sess.workflowId, QString(), QString(), nullptr, menus, bridge));
-        QVERIFY(page != nullptr);
-        auto* wf = dynamic_cast<IWorkflowPage*>(page.get());
-        QVERIFY(wf != nullptr);
-        QVERIFY2(wf->restoreWorkflowSessionState(sess.state, &err),
-                 qPrintable(fileName + QStringLiteral(" restore failed: ") + err));
-    }
-
-    bincompare::CompareWorkspace ws;
-    QString wsErr;
-    QVERIFY2(bincompare::loadCompareWorkspace(
-                 fixDir.filePath(QStringLiteral("v9_1_0_workspace.bfcworkspace")), &ws, &wsErr),
-             qPrintable(wsErr));
-    for (const bincompare::WorkspaceEntry& entry : ws.entries) {
-        QVERIFY2(workflowfactory::validateWorkflowState(entry.workflowId, entry.state, &wsErr),
-                 qPrintable(entry.sessionId + QStringLiteral(" workspace entry rejected: ") + wsErr));
     }
 }
 

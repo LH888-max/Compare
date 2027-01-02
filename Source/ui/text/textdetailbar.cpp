@@ -471,7 +471,6 @@ void TextDetailBar::setMode(Mode mode)
         alignBtn_->setChecked(mode_ == Mode::CharAligned);
         hexBtn_->setChecked(mode_ == Mode::Utf8Hex);
     }
-    setProperty("textDetailMode", mode_ == Mode::Utf8Hex ? QStringLiteral("hex") : QStringLiteral("align"));
     if (hasData_) {
         setLinePair(lastLineA_, lastLineB_, lastTextA_, lastTextB_,
                     lastOptions_, lastMinor_, lastActiveInlineIndex_, lastMovedTag_);

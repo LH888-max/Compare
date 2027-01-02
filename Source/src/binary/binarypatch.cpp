@@ -170,16 +170,14 @@ QByteArray serializeBinaryPatch(const BinaryPatch& patch)
     for (const PatchChunk& c : patch.chunks) {
         QJsonObject obj;
         obj.insert(QStringLiteral("offset"), QString::number(c.offset));
-        if (patch.formatVersion >= 2) {
-            obj.insert(QStringLiteral("targetOffset"), QString::number(c.targetOffset));
-        }
+        obj.insert(QStringLiteral("targetOffset"), QString::number(c.targetOffset));
         obj.insert(QStringLiteral("originalHex"), QString::fromLatin1(c.originalBytes.toHex()));
         obj.insert(QStringLiteral("patchedHex"), QString::fromLatin1(c.patchedBytes.toHex()));
         arr.append(obj);
     }
     root.insert(QStringLiteral("chunks"), arr);
 
-    if (patch.formatVersion >= 2 && !patch.ops.isEmpty()) {
+    if (!patch.ops.isEmpty()) {
         QJsonArray opsArr;
         for (const PatchOp& op : patch.ops) {
             QJsonObject obj;
@@ -224,7 +222,7 @@ bool parseBinaryPatch(const QByteArray& raw,
     }
     BinaryPatch parsed;
     parsed.formatVersion = root.value(QStringLiteral("formatVersion")).toInt(0);
-    if (parsed.formatVersion != 1 && parsed.formatVersion != 2) {
+    if (parsed.formatVersion != 2) {
         if (error) *error = i18n::tr("不支持的二进制补丁版本。");
         return false;
     }
@@ -399,81 +397,63 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
         return res;
     }
 
-    const bool useV2Ops = patch.formatVersion >= 2 && !patch.ops.isEmpty();
-    QVector<PatchOp> orderedV2;
-    if (useV2Ops) {
-        orderedV2 = patch.ops;
-        std::stable_sort(orderedV2.begin(), orderedV2.end(), [reverse](const PatchOp& a, const PatchOp& b) {
-            const quint64 aOff = reverse ? a.sourceOffset : a.targetOffset;
-            const quint64 bOff = reverse ? b.sourceOffset : b.targetOffset;
-            if (aOff != bOff) return aOff < bOff;
-            const quint64 aLen = (a.kind == PatchOpKind::Copy)
-                ? a.length
-                : static_cast<quint64>((reverse ? a.originalBytes : a.patchedBytes).size());
-            const quint64 bLen = (b.kind == PatchOpKind::Copy)
-                ? b.length
-                : static_cast<quint64>((reverse ? b.originalBytes : b.patchedBytes).size());
-            return (aLen == 0) && (bLen > 0);
-        });
-        quint64 checkCursor = 0;
-        for (const PatchOp& op : orderedV2) {
-            if (shouldCancel && shouldCancel()) {
-                res.canceled = true;
-                res.error = i18n::tr("应用二进制补丁已取消。");
-                return res;
-            }
-            const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
-            if (outStart != checkCursor) {
-                res.error = i18n::tr("二进制补丁操作序列存在空洞或重叠。");
-                return res;
-            }
-            if (op.kind == PatchOpKind::Copy) {
-                const quint64 readOff = reverse ? op.targetOffset : op.sourceOffset;
-                if (readOff > actualSize || op.length > actualSize - readOff) {
-                    ++res.conflictChunks;
-                }
-                checkCursor += op.length;
-                continue;
-            }
-            const quint64 expectOff = reverse ? op.targetOffset : op.sourceOffset;
-            const QByteArray& expectBytes = reverse ? op.patchedBytes : op.originalBytes;
-            const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
-            if (!expectBytes.isEmpty()) {
-                if (expectOff > actualSize
-                    || static_cast<quint64>(expectBytes.size()) > actualSize - expectOff
-                    || !src.seek(static_cast<qint64>(expectOff))
-                    || src.read(expectBytes.size()) != expectBytes) {
-                    ++res.conflictChunks;
-                    checkCursor += static_cast<quint64>(writeBytes.size());
-                    continue;
-                }
-            }
-            checkCursor += static_cast<quint64>(writeBytes.size());
-            ++res.appliedChunks;
-        }
-        if (res.conflictChunks == 0 && checkCursor != outputSize) {
-            res.error = i18n::tr("二进制补丁输出长度与预期不符。");
+    if (patch.formatVersion != 2) {
+        res.error = i18n::tr("不支持的二进制补丁版本。");
+        return res;
+    }
+
+    QVector<PatchOp> orderedV2 = patch.ops;
+    std::stable_sort(orderedV2.begin(), orderedV2.end(), [reverse](const PatchOp& a, const PatchOp& b) {
+        const quint64 aOff = reverse ? a.sourceOffset : a.targetOffset;
+        const quint64 bOff = reverse ? b.sourceOffset : b.targetOffset;
+        if (aOff != bOff) return aOff < bOff;
+        const quint64 aLen = (a.kind == PatchOpKind::Copy)
+            ? a.length
+            : static_cast<quint64>((reverse ? a.originalBytes : a.patchedBytes).size());
+        const quint64 bLen = (b.kind == PatchOpKind::Copy)
+            ? b.length
+            : static_cast<quint64>((reverse ? b.originalBytes : b.patchedBytes).size());
+        return (aLen == 0) && (bLen > 0);
+    });
+    quint64 checkCursor = 0;
+    for (const PatchOp& op : orderedV2) {
+        if (shouldCancel && shouldCancel()) {
+            res.canceled = true;
+            res.error = i18n::tr("应用二进制补丁已取消。");
             return res;
         }
-    } else {
-        for (const PatchChunk& c : patch.chunks) {
-            if (shouldCancel && shouldCancel()) {
-                res.canceled = true;
-                res.error = i18n::tr("应用二进制补丁已取消。");
-                return res;
-            }
-            const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
-            if (!expectBytes.isEmpty()) {
-                if (c.offset > actualSize
-                    || static_cast<quint64>(expectBytes.size()) > actualSize - c.offset
-                    || !src.seek(static_cast<qint64>(c.offset))
-                    || src.read(expectBytes.size()) != expectBytes) {
-                    ++res.conflictChunks;
-                    continue;
-                }
-            }
-            ++res.appliedChunks;
+        const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
+        if (outStart != checkCursor) {
+            res.error = i18n::tr("二进制补丁操作序列存在空洞或重叠。");
+            return res;
         }
+        if (op.kind == PatchOpKind::Copy) {
+            const quint64 readOff = reverse ? op.targetOffset : op.sourceOffset;
+            if (readOff > actualSize || op.length > actualSize - readOff) {
+                ++res.conflictChunks;
+            }
+            checkCursor += op.length;
+            continue;
+        }
+        const quint64 expectOff = reverse ? op.targetOffset : op.sourceOffset;
+        const QByteArray& expectBytes = reverse ? op.patchedBytes : op.originalBytes;
+        const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
+        if (!expectBytes.isEmpty()) {
+            if (expectOff > actualSize
+                || static_cast<quint64>(expectBytes.size()) > actualSize - expectOff
+                || !src.seek(static_cast<qint64>(expectOff))
+                || src.read(expectBytes.size()) != expectBytes) {
+                ++res.conflictChunks;
+                checkCursor += static_cast<quint64>(writeBytes.size());
+                continue;
+            }
+        }
+        checkCursor += static_cast<quint64>(writeBytes.size());
+        ++res.appliedChunks;
+    }
+    if (res.conflictChunks == 0 && checkCursor != outputSize) {
+        res.error = i18n::tr("二进制补丁输出长度与预期不符。");
+        return res;
     }
 
     if (res.conflictChunks > 0) {
@@ -502,67 +482,35 @@ ApplyPatchResult applyBinaryPatchToFile(const QString& targetPath,
                 return false;
             }
 
-            if (useV2Ops) {
-                quint64 dstCursor = 0;
-                for (const PatchOp& op : orderedV2) {
-                    const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
-                    if (outStart != dstCursor) {
-                        if (streamErr) *streamErr = i18n::tr("二进制补丁操作序列存在空洞或重叠。");
+            quint64 dstCursor = 0;
+            for (const PatchOp& op : orderedV2) {
+                const quint64 outStart = reverse ? op.sourceOffset : op.targetOffset;
+                if (outStart != dstCursor) {
+                    if (streamErr) *streamErr = i18n::tr("二进制补丁操作序列存在空洞或重叠。");
+                    return false;
+                }
+                if (op.kind == PatchOpKind::Copy) {
+                    const quint64 readOff = reverse ? op.targetOffset : op.sourceOffset;
+                    if (!copyRangeFromFile(inFile, outDev, readOff, op.length, actualSize,
+                                           shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
                         return false;
                     }
-                    if (op.kind == PatchOpKind::Copy) {
-                        const quint64 readOff = reverse ? op.targetOffset : op.sourceOffset;
-                        if (!copyRangeFromFile(inFile, outDev, readOff, op.length, actualSize,
-                                               shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
+                    dstCursor += op.length;
+                } else {
+                    const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
+                    if (!writeBytes.isEmpty()) {
+                        if (outDev.write(writeBytes) != writeBytes.size()) {
+                            if (streamErr) *streamErr = i18n::tr("写入补丁替换字节失败。");
                             return false;
                         }
-                        dstCursor += op.length;
-                    } else {
-                        const QByteArray& writeBytes = reverse ? op.originalBytes : op.patchedBytes;
-                        if (!writeBytes.isEmpty()) {
-                            if (outDev.write(writeBytes) != writeBytes.size()) {
-                                if (streamErr) *streamErr = i18n::tr("写入补丁替换字节失败。");
-                                return false;
-                            }
-                            res.bytesWritten += static_cast<quint64>(writeBytes.size());
-                            dstCursor += static_cast<quint64>(writeBytes.size());
-                        }
+                        res.bytesWritten += static_cast<quint64>(writeBytes.size());
+                        dstCursor += static_cast<quint64>(writeBytes.size());
                     }
                 }
-                if (dstCursor != outputSize) {
-                    if (streamErr) *streamErr = i18n::tr("二进制补丁输出长度与预期不符。");
-                    return false;
-                }
-                return true;
             }
-
-            quint64 cursor = 0;
-            for (const PatchChunk& c : patch.chunks) {
-                const QByteArray& expectBytes = reverse ? c.patchedBytes : c.originalBytes;
-                const QByteArray& writeBytes = reverse ? c.originalBytes : c.patchedBytes;
-                if (c.offset < cursor) {
-                    if (streamErr) *streamErr = i18n::tr("二进制补丁段存在重叠偏移。");
-                    return false;
-                }
-                if (!copyRangeFromFile(inFile, outDev, cursor, c.offset - cursor, actualSize,
-                                       shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
-                    return false;
-                }
-                cursor = c.offset;
-                if (!writeBytes.isEmpty()) {
-                    if (outDev.write(writeBytes) != writeBytes.size()) {
-                        if (streamErr) *streamErr = i18n::tr("写入补丁替换字节失败。");
-                        return false;
-                    }
-                    res.bytesWritten += static_cast<quint64>(writeBytes.size());
-                }
-                cursor += static_cast<quint64>(expectBytes.size());
-            }
-            if (cursor < qMin(actualSize, outputSize)) {
-                if (!copyRangeFromFile(inFile, outDev, cursor, qMin(actualSize, outputSize) - cursor,
-                                       actualSize, shouldCancel, &res.canceled, &res.bytesWritten, streamErr)) {
-                    return false;
-                }
+            if (dstCursor != outputSize) {
+                if (streamErr) *streamErr = i18n::tr("二进制补丁输出长度与预期不符。");
+                return false;
             }
             return true;
         },

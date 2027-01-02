@@ -10,7 +10,6 @@
 #include <QJsonObject>
 #include <QImage>
 #include <QProcess>
-#include <QSettings>
 #include <QTemporaryDir>
 
 #include <iostream>
@@ -226,38 +225,6 @@ int main(int argc, char* argv[])
     failures += !require(writeFile(left, QByteArray("abc"))
                          && writeFile(right, QByteArray("axc")),
                          "process-level CLI fixtures should be written");
-
-    const QString shellFile = directory.filePath(
-        QString::fromUtf8("资源管理器 选择左侧.bin"));
-    failures += !require(writeFile(shellFile, QByteArray("shell")),
-                         "Explorer shell fixture should be written");
-    QSettings shellSettings(QSettings::NativeFormat,
-                            QSettings::UserScope,
-                            QStringLiteral("LiHao"),
-                            QStringLiteral("Compare"));
-    const QString selectedLeftKey = QStringLiteral("explorer/selectedLeftPath");
-    const bool hadSelectedLeft = shellSettings.contains(selectedLeftKey);
-    const QVariant previousSelectedLeft = shellSettings.value(selectedLeftKey);
-    const bool shellProcessPassed = runProcess(
-        executable,
-        QStringList() << QStringLiteral("--shell-select-left") << shellFile,
-        &exitCode,
-        &output,
-        &errors);
-    shellSettings.sync();
-    const QString selectedLeft = shellSettings.value(selectedLeftKey).toString();
-    if (hadSelectedLeft) {
-        shellSettings.setValue(selectedLeftKey, previousSelectedLeft);
-    } else {
-        shellSettings.remove(selectedLeftKey);
-    }
-    shellSettings.sync();
-    failures += !require(shellProcessPassed && exitCode == 0
-                             && output.isEmpty() && errors.isEmpty()
-                             && selectedLeft
-                                    == QDir::toNativeSeparators(
-                                        QFileInfo(shellFile).canonicalFilePath()),
-                         "real Explorer select-left process should persist a Unicode path and exit silently");
 
     failures += !require(runProcess(
                              executable,

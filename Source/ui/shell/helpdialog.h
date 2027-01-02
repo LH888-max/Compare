@@ -40,14 +40,10 @@ public:
     explicit HelpDialog(Page page = QuickStartPage, QWidget* parent = nullptr);
     explicit HelpDialog(const QString& topicId, QWidget* parent = nullptr);
 
-    static HelpDialog* openTopic(const QString& topicId,
-                                 const QString& anchor = QString(),
-                                 QWidget* owner = nullptr);
     static HelpDialog* openPage(Page page, QWidget* owner = nullptr, const QString& anchor = QString());
     static HelpDialog* openForWorkflow(const QString& workflowId, QWidget* owner = nullptr);
     static HelpDialog* activeInstance();
     static void installGlobalHelpRouter();
-    static QString topicIdForPage(Page page);
     static QString softwareInformationText();
 
     void navigateToTopic(const QString& topicId,
@@ -57,7 +53,6 @@ public:
 
     QString currentTopicId() const;
     int currentTopicIndex() const;
-    int currentChapterIndex() const;
     int topicCount() const;
     int volumeCount() const;
     bool canGoBack() const;
@@ -90,6 +85,11 @@ private slots:
     void onAnchorClicked(const QUrl& url);
 
 private:
+    static HelpDialog* openTopic(const QString& topicId,
+                                 const QString& anchor = QString(),
+                                 QWidget* owner = nullptr);
+    static QString topicIdForPage(Page page);
+
     struct HistoryEntry {
         QString topicId;
         QString anchor;

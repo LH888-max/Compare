@@ -1271,15 +1271,15 @@ void WindowTests::exposesComparisonWorkspace()
             > appQss.lastIndexOf(
                 QStringLiteral("QToolButton[sectionToggle=\"true\"]:checked:enabled")));
     QVERIFY(appQss.contains(
-        QStringLiteral("QPushButton#primaryButton:enabled")));
-    QVERIFY(appQss.contains(
-        QStringLiteral("QPushButton#primaryButton:pressed:enabled")));
-    QVERIFY(appQss.contains(
         QStringLiteral("QPushButton#cancelButton:enabled")));
     QVERIFY(appQss.contains(
         QStringLiteral("QPushButton[primaryAction=\"true\"]:enabled")));
     QVERIFY(appQss.contains(
         QStringLiteral("QPushButton[primaryAction=\"true\"]:pressed:enabled")));
+    QVERIFY(!appQss.contains(
+        QStringLiteral("QPushButton#primaryButton:enabled")));
+    QVERIFY(!appQss.contains(
+        QStringLiteral("dialogPrimaryAction")));
     QVERIFY(appQss.contains(
         QStringLiteral("QPushButton[dangerAction=\"true\"]:pressed:enabled")));
     QVERIFY(appQss.lastIndexOf(QStringLiteral("QPushButton:disabled"))
@@ -1473,7 +1473,7 @@ void WindowTests::lightTheme()
     QVERIFY(openSelectedSession != 0);
     QVERIFY(editSelectedSession != 0);
     QVERIFY(openSelectedSession->isEnabled());
-    QVERIFY(openSelectedSession->property("dialogPrimaryAction").toBool());
+    QVERIFY(openSelectedSession->property("primaryAction").toBool());
     QVERIFY(!editSelectedSession->isEnabled());
     QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeSavedSessionsList")) != 0);
     QVERIFY(navigation->findChild<QWidget*>(QStringLiteral("homeAutoSavedSessionsList")) != 0);
@@ -2029,9 +2029,11 @@ void WindowTests::pagesFit()
         QStatusBar* globalStatusBar = window.findChild<QStatusBar*>();
         QVERIFY(globalStatusBar != 0);
         QVERIFY(!globalStatusBar->isVisible());
+        QWidget* cmdBar = page->findChild<QWidget*>(QStringLiteral("sessionCommandRow"));
+        QVERIFY(cmdBar != 0);
         int primaryActions = 0;
         int dangerActions = 0;
-        for (QAbstractButton* button : page->findChildren<QAbstractButton*>()) {
+        for (QAbstractButton* button : cmdBar->findChildren<QAbstractButton*>()) {
             primaryActions += button->property("primaryAction").toBool() ? 1 : 0;
             dangerActions += button->property("dangerAction").toBool() ? 1 : 0;
         }

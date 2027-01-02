@@ -127,7 +127,7 @@ HomeSessionDetailCard::HomeSessionDetailCard(QWidget* parent)
 
     openBtn_ = new QPushButton(i18n::tr("打开"), this);
     openBtn_->setObjectName(QStringLiteral("homeOpenSelectedSession"));
-    openBtn_->setProperty("dialogPrimaryAction", true);
+    openBtn_->setProperty("primaryAction", true);
     openBtn_->setMinimumSize(84, 32);
     openBtn_->setFocusPolicy(Qt::StrongFocus);
     openBtn_->setAccessibleName(i18n::tr("打开所选会话"));

@@ -31,15 +31,12 @@ struct TextVisualWidgets {
     DiffOverviewWidget* overview = nullptr;
     TextDiffGutter* gutter = nullptr;
     QLabel* differenceDetailLabel = nullptr;
-    QLabel* leftLineDetailLabel = nullptr;
-    QLabel* rightLineDetailLabel = nullptr;
     QLabel* leftRulerLabel = nullptr;
     QLabel* rightRulerLabel = nullptr;
     QWidget* leftRulerWidget = nullptr;
     QWidget* rightRulerWidget = nullptr;
     QLabel* leftRulerFormatLabel = nullptr;
     QLabel* rightRulerFormatLabel = nullptr;
-    QPlainTextEdit* detailAlignView = nullptr;
     TextDetailBar* detailBar = nullptr;
     QFrame* detailArea = nullptr;
     QToolButton* prevInlineDiffButton = nullptr;

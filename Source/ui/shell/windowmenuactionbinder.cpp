@@ -111,7 +111,6 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     describeAction(viewRecompareAction_, QStringLiteral("viewRecompareAction"),
                    i18n::tr("按当前视图的输入和规则重新比较；三方合并/同步保留各自确认流程。"));
     viewRecompareAction_->setProperty("viewActionModel", true);
-    viewRecompareAction_->setProperty("commandId", QStringLiteral("recompare"));
     viewRecompareAction_->setVisible(false);
     helpAction->setObjectName(QStringLiteral("helpAction"));
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
@@ -713,49 +712,6 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
     palette->setAttribute(Qt::WA_DeleteOnClose);
     palette->setItems(items);
     palette->openCentered(owner_);
-}
-
-void WindowMenuActionBinder::openQuickSwitch(TitleBar* titleBar)
-{
-    if (!owner_ || !store_) return;
-    auto* menu = new QMenu(owner_);
-    menu->setObjectName(QStringLiteral("quickSwitchMenu"));
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    if (!store_->isEmpty()) {
-        const int activeIdx = store_->activeSessionIndex();
-        for (int i = 0; i < store_->count(); ++i) {
-            const auto& session = store_->at(i);
-            const QString prefix = (i == activeIdx) ? i18n::tr("● ") : i18n::tr("○ ");
-            QAction* tabAction = menu->addAction(prefix + session.title);
-            connect(tabAction, &QAction::triggered, owner_, [this, i]() {
-                if (callbacks_.activateSession) callbacks_.activateSession(i);
-            });
-        }
-        menu->addSeparator();
-    }
-    QAction* homeAction = menu->addAction(apptheme::icon(apptheme::IconId::Home), i18n::tr("返回现代主页"));
-    connect(homeAction, &QAction::triggered, owner_, [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); });
-    if (newSessionMenu_) menu->addMenu(newSessionMenu_);
-    menu->addSeparator();
-    const bool dark = apptheme::isDark();
-    QAction* toggleThemeAction = menu->addAction(
-        apptheme::icon(dark ? apptheme::IconId::Sun : apptheme::IconId::Moon),
-        dark ? i18n::tr("切换到浅色模式") : i18n::tr("切换到深色模式"));
-    connect(toggleThemeAction, &QAction::triggered, owner_, [this, dark]() {
-        if (callbacks_.setThemeMode) callbacks_.setThemeMode(dark ? QStringLiteral("light") : QStringLiteral("dark"));
-    });
-    if (appMenus_.settings) menu->addAction(appMenus_.settings);
-
-    QPoint popupPos;
-    if (titleBar && titleBar->searchButton() && titleBar->searchButton()->isVisible()) {
-        QToolButton* btn = titleBar->searchButton();
-        popupPos = btn->mapToGlobal(QPoint(0, btn->height() + 4));
-    } else if (titleBar) {
-        popupPos = owner_->mapToGlobal(QPoint(qMax(12, owner_->width() / 2 - 120), titleBar->height() + 4));
-    } else {
-        popupPos = owner_->mapToGlobal(QPoint(24, 42));
-    }
-    menu->popup(popupPos);
 }
 
 void WindowMenuActionBinder::showTabContextMenu(QTabBar* sessionTabs, const QPoint& pos)

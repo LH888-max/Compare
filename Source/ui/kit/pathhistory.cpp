@@ -67,7 +67,6 @@ void install(QLineEdit* edit, const QString& bucket)
     const QString key = bucket.trimmed().isEmpty()
         ? (edit->objectName().isEmpty() ? QStringLiteral("global") : edit->objectName())
         : bucket.trimmed();
-    edit->setProperty("bfcPathHistoryBucket", key);
 
     auto* model = new QStringListModel(loadBucket(key), edit);
     auto* completer = new QCompleter(model, edit);
