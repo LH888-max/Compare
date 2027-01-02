@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2027-01-02 · 当前正式基线：**`v9.3.0`**（构建号 `20270102_150000`，Tag `v9.3.0`）· 当前活跃规划：**`v9.4.0` — UI 交互底座约束升级 × 全仓用户体验与 BC5 克制感精修专版（待启动）**
+> 更新日期：2027-01-02 · 当前正式基线：**`v9.4.0`**（构建号 `20270102_193800`，Tag `v9.4.0`）· 当前活跃规划：**`v9.5.0` 候选池已就绪（`v9.4.0` 已全量收官封版）**
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 性能与交互契约：[PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md) · 实测基线：[PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md) · 里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -23,7 +23,7 @@
 
 ---
 
-## 2. 当前活跃迭代：`v9.4.0` — UI 交互底座约束升级 × 全仓用户体验与 BC5 克制感精修专版
+## 2. 已收官迭代：`v9.4.0` — UI 交互底座约束升级 × 全仓用户体验与 BC5 克制感精修专版（已封版）
 
 > 定位：**不摊大饼堆新功能**，专注补齐 `bfc_ui_kit` 行为约束底座（Pit of Success）、彻底清零 `v9.3.0` 全面体验体检中暴露的全部视觉噪音/假动作/死胡同/不一致，并用 5 条自动化 UX 架构守卫 + 4 条实窗审美 P1 一票否决项永久锁死 Beyond Compare 5 的克制手感。
 > **分支策略**：待用户确认后切出 `feat/v9.4.0` 按 Batch 0–4 推进，每批增测通过 `dev.ps1 -Affected -Compact`，收官统一执行 1 次 L2 清洁发版。
@@ -103,10 +103,10 @@
 - [x] **`TextComparePage` 热点瘦身**：将 `TextComparePage` 类聚合行数由 `2,492 / 2,500` 拆解至 `≤ 2,100` 行，为后续版本释放安全演进空间。
 
 ### Batch 4 · 双语/帮助同步 + 审美对抗复检 + `v9.4.0` 清洁发版
-- [ ] 双语 `.ts` 全量同步（`python Source/tools/sync_i18n.py --check`）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。
-- [ ] **强制前置独立双路对抗审查**：代码审查 + **执行 4 条 P1 克制一票否决项的真 DPI 实窗视觉审查**（覆盖首页 + 全 11 页 + 设置/规则/打印弹窗 × 中英 × 浅深 × 100%/150% DPI），清零全部 P0 / P1 后方可进 L2。
-- [ ] `bump_version.ps1 -Version v9.4.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
-- [ ] `clean_workspace.ps1` → 清洁构建、安检、封包、静默安装/升级/卸载 E2E → 归档 `.pdb` → 运行时全量验证（`test_real_samples.ps1 -Full -CleanPath` & `-Large`，若 `D:\CompareLargeSamples` 已就绪则补跑 `-IncludeExtreme` + `test_dpi_real_samples.ps1 -Full`）→ 更新基线与发版文档 → `clean_workspace.ps1` → 合并 `main`、打 Tag `v9.4.0`、推送双远端。
+- [x] 双语 `.ts` 全量同步（`python Source/tools/sync_i18n.py --check`：`5,912/5,912` 零漏译）+ 同步更新离线 `F1` 帮助文档、`CODE_MAP.md` 与 `TOOLS_GUIDE.md`。
+- [x] **强制前置独立双路对抗审查**：代码审查（清零 1 P0 + 7 P1 + 3 P2 → **PASS**）+ **执行 4 条 P1 克制一票否决项的真 DPI 实窗视觉审查**（12 张 150% DPI 实窗截图 + 48/48 几何 → **VISUAL_PASS**，0 P0 / 0 P1）。
+- [x] `bump_version.ps1 -Version v9.4.0 -Build 20270102_193800` → `check_refactor_ledger.ps1 -Mode All`（21/21）+ `audit_perf_hotpaths.py`（23/23）+ `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`（`foldercomparepage.cpp` `exit=8 → 0`）。
+- [x] `clean_workspace.ps1` → 清洁构建（0 告警 + 73/73 实窗 CTest）、总安检、三阶段封包（`16.87 MiB` 安装包 / `47.58 MiB` 便携目录）、沙盒静默安装/升级/卸载 E2E → 归档 3 个 `.pdb` → 运行时全量验证（`verify_runtime` CleanPath `Cli`+`100%/150% Gui`、`test_real_samples.ps1 -Full -CleanPath` `2,207+107` 全绿、`-Large` `35/35` 全绿、`test_dpi_real_samples.ps1 -Full` `104/104` 全绿）→ 更新基线与发版文档 → `clean_workspace.ps1` → 合并 `main`、打 Tag `v9.4.0`、推送双远端。
 
 ### 顺延至 `v9.5.0+` 候选池（待全仓体验彻底丝滑后推进）
 - 独立「文件格式与自定义语法规则」管理器（自定义正则忽略元素、按格式绑定默认编码/Tab/外部转换器）；
@@ -119,6 +119,7 @@
 
 ## 3. 已签收基线与历史索引
 
-- **最新已签收里程碑：`v9.3.0`**（2027-01-02 · 构建号 `20270102_150000` · Tag `v9.3.0`）：完成架构减法与历史包袱清零、全链路视觉零破窗/深浅色动态切换/默认跟随系统语言与全软件说人话/首次极简非模态引导/卸载清理选项、Win32 `ReadDirectoryChangesW`+IOCP 实时文件与目录变动监听双模式重载、表格内存脏缓冲/`Ctrl+S` CSV+XLSX 批量原子写盘/行删改撤回/格内字符级差异高亮/虚拟列头排序、文本/三方合并/二进制共享单侧只读锁、文本可视化书签浮层、`HexSearchBar` UTF-16/忽略大小写/两侧 A+B 查找与 `u64`/`FILETIME`/`GUID` 检视器、图像「仅比选区/忽略遮罩/异尺寸缩放对齐」、独立对抗审查清零 4 P0 / 7 P1 复审 PASS 及全量 L2 清洁发版与实机验证。
+- **最新已签收里程碑：`v9.4.0`**（2027-01-02 · 构建号 `20270102_193800` · Tag `v9.4.0`）：完成 UI 交互底座约束升级（`OptionalPanel`、严格事务态 `SessionRulesDialog`、`ResponsiveCommandBar` 溢出防丢失与全 11 页 `Reload ↔ Cancel` 动态单槽位、`PrintJobConfig`、15 条 `autoSession` MRU、取消 `OnboardingDialog`、5 条 UX 架构硬守卫）、全仓默认态降噪与 BC5 克制感精修、三大核心页事务化与 PDF 预览/导出闭环、归档后台异步解压与加密横幅、三方文件夹合并（拆出 `FolderMergeTableModel`）与注册表层级树视图、媒体/PE 人话化与壳层细节/工程师腔清零、`TextComparePage` 瘦身至 `2,080` 行、双路独立对抗审查清零 1 P0 / 7 P1 / 3 P2 复审双 PASS 及全量 L2 清洁发版与实机验证。
+- **前序已签收里程碑：`v9.3.0`**（2027-01-02 · 构建号 `20270102_150000` · Tag `v9.3.0`）：完成架构减法与历史包袱清零、全链路视觉零破窗/深浅色动态切换/默认跟随系统语言与全软件说人话/卸载清理选项、Win32 `ReadDirectoryChangesW`+IOCP 实时文件与目录变动监听双模式重载、表格内存脏缓冲/`Ctrl+S` CSV+XLSX 批量原子写盘/行删改撤回/格内字符级差异高亮/虚拟列头排序、文本/三方合并/二进制共享单侧只读锁、文本可视化书签浮层、`HexSearchBar` UTF-16/忽略大小写/两侧 A+B 查找与 `u64`/`FILETIME`/`GUID` 检视器、图像「仅比选区/忽略遮罩/异尺寸缩放对齐」、独立对抗审查清零 4 P0 / 7 P1 复审 PASS 及全量 L2 清洁发版与实机验证。
 - 更早历史里程碑（`v5.07–v9.2.0`）见 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md) 与 [CHANGELOG.md](CHANGELOG.md)；工作树仅保留最近版本归档，历史版本由 Git Tag 永久保存。
 - 发布流程：特性分支验收通过后合入 `main` 并删临时分支 → `bump_version.ps1` 同步 5 处版本号 → 更新当期 `Source/release/vX.Y.Z/`、`LATEST.txt`、`CHANGELOG.md`、`MILESTONES.md`、`PERFORMANCE_BASELINE.md`、本文件与两份 `README.md` → 打 Tag `vX.Y.Z` → 推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。

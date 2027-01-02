@@ -4,6 +4,24 @@
 
 ---
 
+## v9.4.0（2027-01-02 · 构建号 `20270102_193800` · Tag `v9.4.0`）
+
+> 主题：**UI 交互底座约束升级 × 全仓用户体验与 BC5 克制感精修专版（Batch 0–4 全量交付 + 双路独立对抗复审双 PASS · 0 P0 / 0 P1 · `OptionalPanel` / 严格事务态 `SessionRulesDialog` / `ResponsiveCommandBar` 溢出防丢失与全 11 页 `Reload ↔ Cancel` 动态单槽位 / 5 条自动化 UX 架构硬守卫 · 全仓默认态降噪与假动作/死胡同清零 · 三方文件夹合并与注册表升级层级树视图 · 归档异步后台解压与解锁横幅 · 壳层细节收口与工程师腔彻底清零 · `TextComparePage` 瘦身至 `2,080` 行 · 73/73 实窗 CTest + `5,912/5,912` 零漏译 + `2,207` 畸形 + `107` 工作流 + `35` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.87 MiB` / 便携目录 `47.58 MiB`）**
+
+- **UI 交互底座约束升级与 5 条 UX 契约硬守卫（Batch 0）**：
+  - 落地 `workflowux::registerOptionalPanel(...)` 可选检视面板统一协议（默认隐藏、`视图` 菜单可勾选开关、自动持久化、与工具栏/关闭键双向同步与单一真源 `onChanged`/`QAction::toggled` 回调）；
+  - 升级 `SessionRulesDialog` 严格事务态快照（含 `QRadioButton`/`QSlider`/`QDateTimeEdit`/复选列表）、统一底部「`应用于：` + 范围 + `应用`/`确定`/`取消`」与 `isEditing()` 静默回滚；升级 `ResponsiveCommandBar` 窄屏「更多」溢出防丢失与全 11 页 `Reload ↔ Cancel` 动态单槽位；
+  - 收口 4 处单一真源：`printbus::PrintJobConfig` 驱动预览/打印/PDF 导出、`settingsstore` 升级 15 条 `autoSession` MRU 环形历史、取消首启打断弹窗 `OnboardingDialog`、`CmdPalette` 动态读取自定义快捷键；在 `test_workflow_maturity_contracts` 激活全部 5 条 UX 架构硬守卫。
+- **全仓默认态降噪与 BC5 克制感精修（Batch 1）**：
+  - 二进制 `HexInspectorBar` 接入 `OptionalPanel` 默认收起并重构为对齐结构化小表（消灭折行红字墙），异尺寸概览按 `max(A, B)` 刻度、偏移支持 `0x` 十六进制、编辑防抖保留旧差异淡化态；图像左右双侧栏与元数据接入 `OptionalPanel`、修 `ImageNavigatorOverlay` 遮挡并统一 `800%` 缩放与 ROI 单条删除；三方文本合并补齐 `视图` 菜单并将详情条/冲突表接入 `OptionalPanel`；表格页解除 `1380px` 隐藏阈值、补齐菜单并隐藏空态/只读灰按钮条；首页去重并固定会话详情首屏可见。
+- **清零全仓「假动作、死胡同与反直觉」（Batch 2）**：
+  - 文件夹/表格/文本三大核心页规则弹窗全面事务化，PE/媒体补齐真实规则；打印预览 → 导出 PDF 完整透传页面/边距/灰度/页码配置（修 150% DPI 页边距裁切与灰度 CSS/多页裁剪）；接通 15 条自动保存 MRU、对齐 `Ctrl+S`/`Ctrl+Shift+S`、`SettingsDialog` 增外部转换器直达入口；归档对比补齐树动作条、异步后台解压、树视图 `F7/F8` 联动、加密归档解锁横幅与 `视图` 菜单。
+- **顺手感打磨、双页树形视图升级、壳层收口与热点瘦身（Batch 3–4）**：
+  - 文件夹同步移除多余「接受预览」门禁，8 项视图过滤接入互斥 `QActionGroup` 与状态胶囊；`FolderMergePage`（拆出高内聚 `FolderMergeTableModel`）与 `RegistryComparePage` 升级层级树视图并默认收拢次要列，补齐菜单与量化 `.reg` 补丁弹窗；媒体页协议键人话映射与封面大图/导出/图像对比；PE 页默认折叠无差异头/节表并支持 `F7/F8` 自动展开（`PairedResultView::setBeforeNavigateHook`）；
+  - 壳层与文本细节收口（经典菜单栏隐汉堡键、去 `[比较中]` 横跳、`SplitSessionView` 激活高亮、单标签拖出防克隆、`ExternalChangeBanner` 明确左/右/双侧、`ToastWidget` 悬停暂停、`CmdPalette` 空态与多屏钳制、`SettingsDialog` 侧栏搜索/实时主题预览与析构安全回滚/4 列格式表/非阻塞 Git 反馈、解开 `Ctrl+Shift+F` → `Ctrl+Shift+L` 冲突、`TextDetailBar` 字体度量行高与全仓工程师腔清零）；`TextComparePage` 瘦身至 `2,080 / 2,500` 行；全仓 `5,912/5,912` 中英双语零漏译；独立代码与真 DPI 视觉克制双路对抗审查清零全部 1 P0 + 7 P1 + 3 P2，最终签收双 **PASS（0 P0 / 0 P1）**。
+
+---
+
 ## v9.3.0（2027-01-02 · 构建号 `20270102_150000` · Tag `v9.3.0`）
 
 > 主题：**商业级体验跃迁版（Batch 0–3 全量交付 + 独立对抗审查复审 PASS · 0 P0 / 0 P1 · 架构减法与历史兼容清零 · 全链路零视觉破窗 / 深浅色动态切换根治 / 默认跟随系统语言 & 全软件说人话 / 首次引导与删行防呆 · Win32 实时文件/目录监听 `FileWatchService` 双模式自动重载 · 表格内存脏缓冲 / `Ctrl+S` CSV+XLSX 批量原子写盘 / 行删改撤回 / 格内字符级差异高亮 / 虚拟列头排序 · 文本/三方合并/二进制单侧只读锁 + 可视化书签浮层 + UTF-16/忽略大小写/两侧 A+B 二进制查找 + `u64`/`FILETIME`/`GUID` 检视器 + 图像「仅比选区/忽略遮罩/异尺寸缩放对齐」 · 76/76 离屏 + 73/73 实窗 CTest + `5,801/5,801` 零漏译 + `2,207` 畸形 + `107` 工作流 + `34` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.80 MiB` / 便携目录 `47.33 MiB`）**
