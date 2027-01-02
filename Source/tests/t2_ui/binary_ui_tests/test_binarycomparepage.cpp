@@ -648,6 +648,14 @@ void BinaryComparePageTests::v930ReadOnlyLockUtf16BothSearchAndInspector()
     searchBar->setPatternText(QStringLiteral("ONLY_IN_RIGHT"));
     nextFindBtn->click();
     QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() == 26, 5000);
+
+    // Regression (v9.3.0 P1-4): Both-sides mode clicking Next repeatedly must step past match #1
+    searchBar->setPatternText(QStringLiteral(" "));
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy(), 5000);
+    const quint64 firstSpaceOffset = page.currentLogicalOffset();
+    nextFindBtn->click();
+    QTRY_VERIFY_WITH_TIMEOUT(!page.busy() && page.currentLogicalOffset() > firstSpaceOffset, 5000);
 }
 
 int main(int argc, char* argv[])

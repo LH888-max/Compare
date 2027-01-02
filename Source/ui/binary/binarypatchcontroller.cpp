@@ -39,9 +39,11 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
                                                          std::optional<bool> forcedTargetLeft)
 {
     if (reachedBoundaryOut) *reachedBoundaryOut = false;
+    const bool bothMode = (searchBar->targetMode() == HexSearchBar::TargetMode::Both);
     bool targetLeft = forcedTargetLeft.has_value()
         ? *forcedTargetLeft
-        : (repeat ? runner->searchTargetLeft() : searchBar->targetLeft());
+        : (repeat ? runner->searchTargetLeft()
+                  : (bothMode ? !backwards : searchBar->targetLeft()));
     HexViewWidget* targetView = targetLeft ? leftHex : rightHex;
     if (!repeat) {
         const QString input = searchBar->patternText();
@@ -54,6 +56,13 @@ bool BinaryPatchAndExportController::prepareSearchLaunch(HexSearchBar* searchBar
         if (pattern.size() > 1024 * 1024) {
             searchBar->setStatusMessage(i18n::tr("单次搜索内容不能超过 1 MB"), true);
             return false;
+        }
+        // In Both-sides mode without explicit fallback override, continue stepping on the active side
+        // when the user clicks Next/Prev or presses Enter for the same query.
+        if (!forcedTargetLeft.has_value() && bothMode && runner->hasSearchResult()
+            && runner->searchPattern() == pattern && runner->searchMask() == mask) {
+            targetLeft = runner->searchTargetLeft();
+            targetView = targetLeft ? leftHex : rightHex;
         }
         const QString targetPath = targetLeft ? runner->lastLeftPath() : runner->lastRightPath();
         const quint64 baseOff = targetLeft ? runner->lastOptions().startOffsetA : runner->lastOptions().startOffsetB;

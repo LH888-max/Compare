@@ -670,6 +670,12 @@ private slots:
         QVERIFY(banner.hasActualFileChanges(QStringLiteral("s3")));
         QVERIFY(banner.notifyLiveChanges(QStringLiteral("s3"), {fPath}, true));
         QVERIFY(banner.isVisible());
+        // Regression (v9.3.0 P1-6): Dismissing a live-change banner must persist across checkSession/notifyLiveChanges
+        dismissBtn->click();
+        QVERIFY(!banner.isVisible());
+        QVERIFY(!banner.checkSession(QStringLiteral("s3"), {fPath}, true));
+        QVERIFY(!banner.notifyLiveChanges(QStringLiteral("s3"), {fPath}, true));
+        QVERIFY(!banner.isVisible());
         const bool origAutoReload = settingsstore::readAutoReloadExternalChanges();
         settingsstore::writeAutoReloadExternalChanges(true);
         QVERIFY(settingsstore::readAutoReloadExternalChanges());

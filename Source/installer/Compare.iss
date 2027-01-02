@@ -39,6 +39,7 @@ AppName={cm:AppDisplayName}
 AppVersion={#MyAppVersionLabel}
 AppVerName={cm:AppDisplayName} {#MyAppVersionLabel}
 AppPublisher={cm:AppPublisherName}
+VersionInfoCompany=Li Hao
 DefaultDirName={autopf}\Compare
 DefaultGroupName={cm:AppDisplayName}
 AllowNoIcons=yes
@@ -127,8 +128,8 @@ chinesesimplified.DirExistsConfirm=目标目录中已存在 Compare 程序文件
 chinesesimplified.StatusUninstallingOld=正在卸载旧版本 Compare %1，请稍候...
 chinesesimplified.AbortUninstallFailed=未能完成旧版本 Compare %1 的卸载。为避免新旧版本双副本共存，本次安装已安全中止。请以管理员身份重试，或先手动卸载旧版本后再安装。
 chinesesimplified.UninstallCleanupTitle=保留或清除个人数据
-chinesesimplified.UninstallCleanupDesc=Compare 对比大师程序已卸载。您可以选择是否同时清除个人设置与已保存的会话数据：
-chinesesimplified.UninstallCleanupCheck=同时清除我的个人设置、快捷键与已保存会话（不勾选则保留，方便日后重装直接恢复）
+chinesesimplified.UninstallCleanupDesc=Compare 对比大师程序已卸载。若希望以后重装时直接恢复，请保持下方不勾选；如需彻底清理，请勾选后点击完成：
+chinesesimplified.UninstallCleanupCheck=同时清除我的个人设置、快捷键与已保存会话
 chinesesimplified.UninstallCleanupOk=完成
 
 english.AppDisplayName=Compare
@@ -159,8 +160,8 @@ english.DirExistsConfirm=Compare program files already exist in the destination 
 english.StatusUninstallingOld=Uninstalling previous version Compare %1, please wait...
 english.AbortUninstallFailed=Failed to uninstall previous version Compare %1. Setup has been safely aborted to prevent duplicate installations. Please retry as administrator or uninstall the old version manually first.
 english.UninstallCleanupTitle=Keep or Remove Personal Data
-english.UninstallCleanupDesc=Compare has been uninstalled. Choose whether to also remove your personal settings and saved sessions:
-english.UninstallCleanupCheck=Also remove my personal settings, shortcuts, and saved session data (leave unchecked to keep them for future reinstalls)
+english.UninstallCleanupDesc=Compare has been uninstalled. Leave the option below unchecked to keep your data for future reinstalls, or check it before clicking Finish to remove everything:
+english.UninstallCleanupCheck=Also remove my personal settings, shortcuts, and saved sessions
 english.UninstallCleanupOk=Finish
 
 [Tasks]
@@ -548,7 +549,7 @@ begin
   if UninstallSilent then
     Exit;
 
-  Form := CreateCustomForm(ScaleX(440), ScaleY(176), False, True);
+  Form := CreateCustomForm(ScaleX(480), ScaleY(176), False, True);
   try
     Form.Caption := CustomMessage('UninstallCleanupTitle');
     Form.Position := poScreenCenter;
@@ -558,17 +559,16 @@ begin
     DescLabel.Left := ScaleX(18);
     DescLabel.Top := ScaleY(16);
     DescLabel.Width := Form.ClientWidth - ScaleX(36);
-    DescLabel.Height := ScaleY(44);
+    DescLabel.Height := ScaleY(52);
     DescLabel.WordWrap := True;
     DescLabel.Caption := CustomMessage('UninstallCleanupDesc');
 
     RemoveCheck := TNewCheckBox.Create(Form);
     RemoveCheck.Parent := Form;
     RemoveCheck.Left := ScaleX(18);
-    RemoveCheck.Top := ScaleY(68);
+    RemoveCheck.Top := ScaleY(78);
     RemoveCheck.Width := Form.ClientWidth - ScaleX(36);
-    RemoveCheck.Height := ScaleY(44);
-    RemoveCheck.WordWrap := True;
+    RemoveCheck.Height := ScaleY(24);
     RemoveCheck.Checked := False;
     RemoveCheck.Caption := CustomMessage('UninstallCleanupCheck');
 
@@ -581,10 +581,9 @@ begin
     OkButton.Caption := CustomMessage('UninstallCleanupOk');
     OkButton.ModalResult := mrOk;
     OkButton.Default := True;
-    OkButton.Cancel := True;
+    OkButton.Cancel := False;
 
-    Form.ShowModal;
-    if RemoveCheck.Checked then
+    if (Form.ShowModal = mrOk) and RemoveCheck.Checked then
     begin
       RegDeleteKeyIncludingSubkeys(HKCU, 'Software\LiHao\Compare');
       DelTree(ExpandConstant('{localappdata}\LiHao\Compare'), True, True, True);

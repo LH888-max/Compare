@@ -228,6 +228,17 @@ bool ExternalChangeBanner::notifyLiveChanges(const QString& sessionId,
         }
     }
     if (names.isEmpty()) return false;
+    QStringList trackedPaths;
+    const QVector<FileStamp> base = baselines_.value(sessionId);
+    if (!base.isEmpty()) {
+        for (const FileStamp& b : base) trackedPaths.append(b.path);
+    } else {
+        trackedPaths = changedPaths;
+    }
+    const QVector<FileStamp> liveStamps = captureStamps(trackedPaths);
+    if (!liveStamps.isEmpty() && dismissed_.value(sessionId) == liveStamps) {
+        return false;
+    }
     const QString sep = i18n::isEnglish() ? QStringLiteral(", ") : QString::fromUtf8("、");
     QString msg;
     if (hasDir && !hasFile) {
@@ -246,7 +257,7 @@ bool ExternalChangeBanner::notifyLiveChanges(const QString& sessionId,
         apptheme::icon(apptheme::IconId::Reload, apptheme::tokens(apptheme::isDark()).textPrimary).pixmap(14, 14));
     messageLabel_->setText(msg);
     displayedSessionId_ = sessionId;
-    displayedChangedStamps_.clear();
+    displayedChangedStamps_ = liveStamps;
     show();
     return true;
 }

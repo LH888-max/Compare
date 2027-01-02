@@ -541,11 +541,11 @@ try {
         $workflowDirs = @(
             '01_table', '02_text', '06_binary_hex', '07_image', '08_archive', '09_pe_executable', '10_media', '11_registry'
         )
-        $maxPairsPerCat = if ($Full) { 8 } else { 1 }
+        $maxPairsPerCat = if ($Full) { 16 } else { 1 }
         foreach ($cat in $workflowDirs) {
             $catPath = Join-Path $samplesRoot $cat
             if (-not (Test-Path -LiteralPath $catPath -PathType Container)) { continue }
-            $allCatFiles = @(Get-ChildItem -LiteralPath $catPath -Recurse -File | Sort-Object FullName)
+            $allCatFiles = @(Get-ChildItem -LiteralPath $catPath -Recurse -File | Where-Object { $_.FullName -notmatch '\\_downloads\\|\\large_(table|text|pe|media|registry)\\' } | Sort-Object FullName)
             $protectedFiles = @($allCatFiles | Where-Object { $_.Name -match 'password_protected|encrypted|corrupt_|malformed_' })
             $validFiles = @($allCatFiles | Where-Object { $_.Name -notmatch 'password_protected|encrypted|corrupt_|malformed_' })
 
@@ -622,13 +622,31 @@ try {
                     Case             = $prefix
                     Mode             = 'text-merge'
                     CliArgs          = @('--text-merge', $bf.FullName, $lf.FullName, $rf.FullName, '--merge-output', $mergeOut)
-                    TimeoutMs        = 60000
+                    TimeoutMs        = 90000
                     RequireErrorExit = $false
                     RequireNotice    = $false
                     Bytes            = ($bf.Length + $lf.Length + $rf.Length)
                     MergeOut         = $mergeOut
                     ColdProbe        = $false
                 })
+                if ($bf.Extension.ToLowerInvariant() -in @('.json', '.yaml', '.yml', '.toml', '.xml')) {
+                    $pairTotal++
+                    $structOut = Join-Path $tempWorkDir "text_merge_struct_${prefix}.out"
+                    $batchTasks.Add([pscustomobject]@{
+                        Order            = $orderIdx++
+                        Kind             = 'text_merge'
+                        Group            = '03_text_merge/structured'
+                        Case             = "$prefix (structured)"
+                        Mode             = 'text-merge:structured'
+                        CliArgs          = @('--text-merge', '--structured', 'auto', $bf.FullName, $lf.FullName, $rf.FullName, '--merge-output', $structOut)
+                        TimeoutMs        = 90000
+                        RequireErrorExit = $false
+                        RequireNotice    = $false
+                        Bytes            = ($bf.Length + $lf.Length + $rf.Length)
+                        MergeOut         = $structOut
+                        ColdProbe        = $false
+                    })
+                }
             }
         }
 
@@ -809,15 +827,16 @@ try {
         if (-not (Test-Path -LiteralPath $largeDir -PathType Container)) {
             throw "未找到大样本目录：$largeDir（请先运行 Source/tools/fetch_real_samples.ps1 -Profile Large）"
         }
-        $allLargeFiles = @(Get-ChildItem -LiteralPath $largeDir -Recurse -File | Where-Object { $_.Name -ne 'MANIFEST.json' } | Sort-Object Length -Descending)
+        $allLargeFiles = @(Get-ChildItem -LiteralPath $largeDir -Recurse -File | Where-Object { $_.Name -notin @('MANIFEST.json', 'extreme_pool_path.txt') } | Sort-Object Length -Descending)
         $binaryLargeFiles = @($allLargeFiles | Where-Object {
             $n = $_.Name.ToLowerInvariant()
-            ($_.Length -ge 50MB) -and -not ($n.EndsWith('.tar.xz') -or $n.EndsWith('.tar.bz2') -or $n.EndsWith('.tar.gz') -or $n.EndsWith('.zip') -or $n.EndsWith('.7z') -or $n.EndsWith('.rar'))
+            ($_.Length -ge 50MB) -and -not ($n.EndsWith('.tar.xz') -or $n.EndsWith('.tar.bz2') -or $n.EndsWith('.tar.gz') -or $n.EndsWith('.tar.zst') -or $n.EndsWith('.tar.lz4') -or $n.EndsWith('.zip') -or $n.EndsWith('.7z') -or $n.EndsWith('.rar') -or $n.EndsWith('.wav'))
         })
         $archiveLargeFiles = @($allLargeFiles | Where-Object {
             $n = $_.Name.ToLowerInvariant()
-            $n.EndsWith('.tar.xz') -or $n.EndsWith('.tar.bz2') -or $n.EndsWith('.tar.gz') -or $n.EndsWith('.zip') -or $n.EndsWith('.7z') -or $n.EndsWith('.rar')
+            $n.EndsWith('.tar.xz') -or $n.EndsWith('.tar.bz2') -or $n.EndsWith('.tar.gz') -or $n.EndsWith('.tar.zst') -or $n.EndsWith('.tar.lz4') -or $n.EndsWith('.zip') -or $n.EndsWith('.7z') -or $n.EndsWith('.rar')
         })
+        $rf64WavFiles = @($allLargeFiles | Where-Object { $_.Extension.Equals('.wav', [System.StringComparison]::OrdinalIgnoreCase) -and $_.Length -ge 4GB })
         if (($binaryLargeFiles.Count + $archiveLargeFiles.Count) -eq 0) {
             throw "12_large_stress 目录中无可用真实大样本（请先运行 Source/tools/fetch_real_samples.ps1 -Profile Large）"
         }
@@ -865,20 +884,66 @@ try {
             })
         }
 
+        # Adjacent large archive true-diff pairs (ZSTD 86k, ZIP64 >65535 entries, ZIP64 >4.5 GiB)
+        $archiveCrossPairs = @(
+            @('linux-6.12.6.tar.zst', 'linux-6.12.7.tar.zst', '12_large_stress/archive_zstd_cross'),
+            @('linux_86k_entries_v1.zip', 'linux_86k_entries_v2.zip', '12_large_stress/archive_zip64_86k_cross'),
+            @('real_zip64_4.5gb_v1.zip', 'real_zip64_4.5gb_v2.zip', '12_large_stress/archive_zip64_4.5gb_cross')
+        )
+        foreach ($acp in $archiveCrossPairs) {
+            $pa = Join-Path $largeDir $acp[0]
+            $pb = Join-Path $largeDir $acp[1]
+            if ((Test-Path -LiteralPath $pa -PathType Leaf) -and (Test-Path -LiteralPath $pb -PathType Leaf)) {
+                $szTotal = ((Get-Item -LiteralPath $pa).Length + (Get-Item -LiteralPath $pb).Length)
+                $largeSpecs.Add([pscustomobject]@{
+                    Group     = $acp[2]
+                    Mode      = 'archive-compare'
+                    Case      = "$($acp[0]) vs $($acp[1])"
+                    SizeMiB   = [Math]::Round($szTotal / 1MB, 2)
+                    CliArgs   = @('--archive-compare', $pa, $pb)
+                    Expect    = @(1)
+                    MaxWs     = [double]$LargeMaxPeakWsMiB
+                    TimeoutMs = 600000
+                })
+            }
+        }
+        foreach ($wf in $rf64WavFiles) {
+            $largeSpecs.Add([pscustomobject]@{
+                Group     = '12_large_stress/media_rf64_4gb'
+                Mode      = 'media-compare'
+                Case      = $wf.Name
+                SizeMiB   = [Math]::Round($wf.Length / 1MB, 2)
+                CliArgs   = @('--media-compare', $wf.FullName, $wf.FullName)
+                Expect    = @(0)
+                MaxWs     = [double]$LargeMaxPeakWsMiB
+                TimeoutMs = 600000
+            })
+        }
+
         $largeTextDir = Join-Path $samplesRoot '02_text\large_text'
         if (Test-Path -LiteralPath $largeTextDir -PathType Container) {
-            $txtFiles = @(Get-ChildItem -LiteralPath $largeTextDir -File | Where-Object { $_.Length -ge 64MB } | Sort-Object Length -Descending)
+            $txtFiles = @(Get-ChildItem -LiteralPath $largeTextDir -File | Where-Object { $_.Length -ge 64MB -and $_.Extension -ne '.json' } | Sort-Object Length -Descending)
             if ($txtFiles.Count -ge 1) {
                 $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_text'; Mode = 'text-compare'; Case = "$(Split-Path $txtFiles[0].FullName -Leaf) vs $(Split-Path $txtFiles[0].FullName -Leaf)"; SizeMiB = [Math]::Round($txtFiles[0].Length / 1MB, 2); CliArgs = @('--text-compare', $txtFiles[0].FullName, $txtFiles[0].FullName); Expect = @(0); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
             }
             if ($txtFiles.Count -ge 2) {
                 $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_text_cross'; Mode = 'text-compare'; Case = "$(Split-Path $txtFiles[0].FullName -Leaf) vs $(Split-Path $txtFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($txtFiles[0].Length + $txtFiles[1].Length) / 1MB, 2); CliArgs = @('--text-compare', $txtFiles[0].FullName, $txtFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
             }
+            $bigJson = Join-Path $largeTextDir 'sf_citylots_190mb.json'
+            if (Test-Path -LiteralPath $bigJson -PathType Leaf) {
+                $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_json_180mb'; Mode = 'text-compare'; Case = 'sf_citylots_190mb.json'; SizeMiB = [Math]::Round((Get-Item -LiteralPath $bigJson).Length / 1MB, 2); CliArgs = @('--text-compare', $bigJson, $bigJson); Expect = @(0); MaxWs = [double]($LargeMaxPeakWsMiB * 2); TimeoutMs = 600000 })
+            }
         }
         $largeTableDir = Join-Path $samplesRoot '01_table\large_table'
         if (Test-Path -LiteralPath $largeTableDir -PathType Container) {
-            foreach ($tf in @(Get-ChildItem -LiteralPath $largeTableDir -File | Where-Object { $_.Length -ge 50MB } | Sort-Object Length)) {
+            foreach ($tf in @(Get-ChildItem -LiteralPath $largeTableDir -File | Where-Object { $_.Length -ge 50MB -and $_.Name -notlike 'noaa_ghcnd_*' } | Sort-Object Length)) {
                 $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_table'; Mode = 'table-compare'; Case = "$(Split-Path $tf.FullName -Leaf) vs $(Split-Path $tf.FullName -Leaf)"; SizeMiB = [Math]::Round($tf.Length / 1MB, 2); CliArgs = @('--table-compare', $tf.FullName, $tf.FullName); Expect = @(0); MaxWs = [double]($LargeMaxPeakWsMiB * 2); TimeoutMs = 600000 })
+            }
+            $noaa24 = Join-Path $largeTableDir 'noaa_ghcnd_2024.csv'
+            $noaa25 = Join-Path $largeTableDir 'noaa_ghcnd_2025.csv'
+            if ((Test-Path -LiteralPath $noaa24 -PathType Leaf) -and (Test-Path -LiteralPath $noaa25 -PathType Leaf)) {
+                $noaaSz = (Get-Item -LiteralPath $noaa24).Length + (Get-Item -LiteralPath $noaa25).Length
+                $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_table_cross'; Mode = 'table-compare'; Case = 'noaa_ghcnd_2024.csv vs noaa_ghcnd_2025.csv'; SizeMiB = [Math]::Round($noaaSz / 1MB, 2); CliArgs = @('--table-compare', $noaa24, $noaa25); Expect = @(1); MaxWs = [double]($LargeMaxPeakWsMiB * 3); TimeoutMs = 600000 })
             }
         }
         $linuxLeft = Join-Path $samplesRoot '04_folder\linux_large_pair\left'
@@ -886,13 +951,35 @@ try {
         if ((Test-Path -LiteralPath $linuxLeft -PathType Container) -and (Test-Path -LiteralPath $linuxRight -PathType Container)) {
             $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_folder_172k'; Mode = 'folder-compare'; Case = 'left vs right'; SizeMiB = 0; CliArgs = @('--folder-compare', $linuxLeft, $linuxRight); Expect = @(0, 1); MaxWs = [double]($LargeMaxPeakWsMiB * 2); TimeoutMs = 600000 })
         }
+        # Windows FS edge folder test (long path >260 chars + safe directory junction + ReadOnly/Hidden attrs in tempWorkDir)
+        $fsEdgeSrc = Join-Path $samplesRoot '02_text\poi_sample_show.pptx'
+        if (Test-Path -LiteralPath $fsEdgeSrc -PathType Leaf) {
+            $edgeLeft = Join-Path $tempWorkDir 'win_fs_edge_left'
+            $edgeRight = Join-Path $tempWorkDir 'win_fs_edge_right'
+            $deepRel = 'deep_long_path_segment_alpha_0123456789\segment_beta_0123456789\segment_gamma_0123456789\segment_delta_0123456789\segment_epsilon_0123456789\segment_zeta_0123456789'
+            $deepL = "\\?\" + (Join-Path $edgeLeft $deepRel)
+            $deepR = "\\?\" + (Join-Path $edgeRight $deepRel)
+            New-Item -ItemType Directory -Path $deepL, $deepR, (Join-Path $edgeLeft 'real_target'), (Join-Path $edgeRight 'real_target') -Force | Out-Null
+            Copy-Item -LiteralPath $fsEdgeSrc -Destination (Join-Path $deepL 'long_path_doc.pptx') -Force
+            Copy-Item -LiteralPath $fsEdgeSrc -Destination (Join-Path $deepR 'long_path_doc.pptx') -Force
+            Copy-Item -LiteralPath $fsEdgeSrc -Destination (Join-Path $edgeLeft 'real_target\ro_hidden.pptx') -Force
+            Copy-Item -LiteralPath $fsEdgeSrc -Destination (Join-Path $edgeRight 'real_target\ro_hidden.pptx') -Force
+            [System.IO.File]::SetAttributes((Join-Path $edgeLeft 'real_target\ro_hidden.pptx'), [System.IO.FileAttributes]::ReadOnly -bor [System.IO.FileAttributes]::Hidden)
+            cmd /c "mklink /J `"$edgeLeft\junc_link`" `"$edgeLeft\real_target`"" 2>&1 | Out-Null
+            cmd /c "mklink /J `"$edgeRight\junc_link`" `"$edgeRight\real_target`"" 2>&1 | Out-Null
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/win_fs_edge'; Mode = 'folder-compare'; Case = 'longpath+junction+attrs'; SizeMiB = 0; CliArgs = @('--folder-compare', $edgeLeft, $edgeRight); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 120000 })
+        }
         $largeImgFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '07_image') -File -Filter 'esa_*.jpg' -ErrorAction SilentlyContinue | Sort-Object Length -Descending)
         if ($largeImgFiles.Count -ge 2) {
             $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_image_ultra_mp'; Mode = 'image-compare'; Case = "$(Split-Path $largeImgFiles[0].FullName -Leaf) vs $(Split-Path $largeImgFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largeImgFiles[0].Length + $largeImgFiles[1].Length) / 1MB, 2); CliArgs = @('--image-compare', $largeImgFiles[0].FullName, $largeImgFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]($LargeMaxPeakWsMiB * 3); TimeoutMs = 600000 })
         }
-        $largePeFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '09_pe_executable\large_pe') -File -Filter 'electron_*.exe' -ErrorAction SilentlyContinue | Sort-Object Name)
+        $largePeFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '09_pe_executable\large_pe') -File -Filter 'electron_v*.exe' -ErrorAction SilentlyContinue | Sort-Object Name)
         if ($largePeFiles.Count -ge 2) {
             $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_pe_160mb'; Mode = 'executable-compare'; Case = "$(Split-Path $largePeFiles[0].FullName -Leaf) vs $(Split-Path $largePeFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largePeFiles[0].Length + $largePeFiles[1].Length) / 1MB, 2); CliArgs = @('--executable-compare', $largePeFiles[0].FullName, $largePeFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
+        }
+        $largeArmPeFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '09_pe_executable\large_pe') -File -Filter 'electron_arm64_v*.exe' -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($largeArmPeFiles.Count -ge 2) {
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_pe_arm64_180mb'; Mode = 'executable-compare'; Case = "$(Split-Path $largeArmPeFiles[0].FullName -Leaf) vs $(Split-Path $largeArmPeFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largeArmPeFiles[0].Length + $largeArmPeFiles[1].Length) / 1MB, 2); CliArgs = @('--executable-compare', $largeArmPeFiles[0].FullName, $largeArmPeFiles[1].FullName); Expect = @(0, 1); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
         }
         $largeMediaFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '10_media\large_media') -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge 100MB } | Sort-Object Length -Descending)
         if ($largeMediaFiles.Count -ge 2) {
@@ -901,6 +988,9 @@ try {
         $largeRegFiles = @(Get-ChildItem -LiteralPath (Join-Path $samplesRoot '11_registry\large_registry') -File -Filter '*.reg' -ErrorAction SilentlyContinue | Sort-Object Length -Descending)
         if ($largeRegFiles.Count -ge 1) {
             $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_registry'; Mode = 'registry-compare'; Case = "$(Split-Path $largeRegFiles[0].FullName -Leaf) vs $(Split-Path $largeRegFiles[0].FullName -Leaf)"; SizeMiB = [Math]::Round($largeRegFiles[0].Length / 1MB, 2); CliArgs = @('--registry-compare', $largeRegFiles[0].FullName, $largeRegFiles[0].FullName); Expect = @(0); MaxWs = [double]$LargeMaxPeakWsMiB; TimeoutMs = 600000 })
+        }
+        if ($largeRegFiles.Count -ge 2) {
+            $largeSpecs.Add([pscustomobject]@{ Group = '12_large_stress/large_registry_cross'; Mode = 'registry-compare'; Case = "$(Split-Path $largeRegFiles[0].FullName -Leaf) vs $(Split-Path $largeRegFiles[1].FullName -Leaf)"; SizeMiB = [Math]::Round(($largeRegFiles[0].Length + $largeRegFiles[1].Length) / 1MB, 2); CliArgs = @('--registry-compare', $largeRegFiles[0].FullName, $largeRegFiles[1].FullName); Expect = @(1); MaxWs = [double]($LargeMaxPeakWsMiB * 2); TimeoutMs = 600000 })
         }
 
         $effectiveLargeWorkers = [Math]::Max(1, [Math]::Min(2, [Math]::Min($LargeWorkers, $largeSpecs.Count)))
@@ -1013,7 +1103,8 @@ try {
                 $extPoolDir = (Get-Content -LiteralPath $ptrFile -Raw).Trim()
             }
             if ($extPoolDir -and (Test-Path -LiteralPath $extPoolDir -PathType Container)) {
-                foreach ($ef in @(Get-ChildItem -LiteralPath $extPoolDir -File | Where-Object { $_.Length -ge 10GB } | Sort-Object Length -Descending)) {
+                $extFiles = @(Get-ChildItem -LiteralPath $extPoolDir -File | Where-Object { $_.Length -ge 10GB } | Sort-Object Length -Descending)
+                foreach ($ef in $extFiles) {
                     $largeTotal++
                     $r = Invoke-CompareCli -CliArgs @('--binary-compare', $ef.FullName, $ef.FullName) -TimeoutMs 1800000 -TrackMemory
                     $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
@@ -1028,6 +1119,29 @@ try {
                         Mode        = 'binary-compare'
                         Case        = $ef.Name
                         SizeMiB     = [Math]::Round($ef.Length / 1MB, 2)
+                        ExitCode    = $r.ExitCode
+                        ElapsedMs   = $r.ElapsedMs
+                        PeakWsMiB   = $r.PeakWsMiB
+                        PeakPrivMiB = $r.PeakPrivMiB
+                    })
+                }
+                if ($extFiles.Count -ge 2) {
+                    $ea = $extFiles[0]
+                    $eb = $extFiles[1]
+                    $largeTotal++
+                    $r = Invoke-CompareCli -CliArgs @('--binary-compare', $ea.FullName, $eb.FullName) -TimeoutMs 1800000 -TrackMemory
+                    $memOk = ($r.PeakWsMiB -le $LargeMaxPeakWsMiB)
+                    if ($r.ExitCode -eq 1 -and $memOk) {
+                        $largePassed++
+                    } else {
+                        $detail = if (-not $memOk) { "PeakWsMiB=$($r.PeakWsMiB) exceeded ceiling $LargeMaxPeakWsMiB MiB" } else { "expected exit=1, got $($r.ExitCode); $($r.Stderr.Trim())" }
+                        $failures.Add([pscustomobject]@{ Group = '12_large_stress/extreme_100gb_cross'; Case = "$($ea.Name) vs $($eb.Name)"; ExitCode = $r.ExitCode; Detail = $detail })
+                    }
+                    $results.Add([pscustomobject]@{
+                        Group       = '12_large_stress/extreme_100gb_cross'
+                        Mode        = 'binary-compare'
+                        Case        = "$($ea.Name) vs $($eb.Name)"
+                        SizeMiB     = [Math]::Round(($ea.Length + $eb.Length) / 1MB, 2)
                         ExitCode    = $r.ExitCode
                         ElapsedMs   = $r.ElapsedMs
                         PeakWsMiB   = $r.PeakWsMiB
@@ -1089,6 +1203,17 @@ try {
     exit 0
 } finally {
     if (Test-Path -LiteralPath $tempWorkDir) {
-        Remove-Item -LiteralPath $tempWorkDir -Recurse -Force -ErrorAction SilentlyContinue
+        foreach ($junc in @('win_fs_edge_left\junc_link', 'win_fs_edge_right\junc_link')) {
+            $jp = Join-Path $tempWorkDir $junc
+            if (Test-Path -LiteralPath $jp) { cmd /c "rmdir `"$jp`"" 2>&1 | Out-Null }
+        }
+        $roFile = Join-Path $tempWorkDir 'win_fs_edge_left\real_target\ro_hidden.pptx'
+        if (Test-Path -LiteralPath $roFile) {
+            try { [System.IO.File]::SetAttributes($roFile, [System.IO.FileAttributes]::Normal) } catch { }
+        }
+        Remove-Item -LiteralPath ("\\?\" + $tempWorkDir) -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $tempWorkDir) {
+            Remove-Item -LiteralPath $tempWorkDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }

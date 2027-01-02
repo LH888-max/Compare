@@ -229,7 +229,8 @@ void OnboardingDialog::onFinishClicked()
         ? languageCombo_->currentData().toString()
         : QString::fromLatin1(i18n::kAutoLanguage);
     settingsstore::writeLanguage(chosenLang);
-    languageChanged_ = (i18n::resolveEffectiveLanguage(chosenLang) != i18n::activeLanguage());
+    const QString effectiveLang = i18n::resolveEffectiveLanguage(chosenLang);
+    languageChanged_ = (effectiveLang != i18n::activeLanguage());
     settingsstore::writeOnboardingCompleted(true);
 
     const bool doExplorer = explorerCheck_ && explorerCheck_->isChecked();
@@ -238,10 +239,10 @@ void OnboardingDialog::onFinishClicked()
         accept();
         return;
     }
-    runOptionalIntegrations(doExplorer, doGit);
+    runOptionalIntegrations(doExplorer, doGit, effectiveLang);
 }
 
-void OnboardingDialog::runOptionalIntegrations(bool installExplorer, bool installGit)
+void OnboardingDialog::runOptionalIntegrations(bool installExplorer, bool installGit, const QString& targetLang)
 {
     if (!taskHost_ || taskHost_->isRunning()) return;
     startBtn_->setEnabled(false);
@@ -251,7 +252,7 @@ void OnboardingDialog::runOptionalIntegrations(bool installExplorer, bool instal
 
     const QString exePath = QCoreApplication::applicationFilePath();
     const QString scriptPath = resolveExplorerScript();
-    const QString uiLang = i18n::activeLanguage();
+    const QString uiLang = targetLang.isEmpty() ? i18n::activeLanguage() : targetLang;
     auto notes = std::make_shared<QStringList>();
     QPointer<OnboardingDialog> self(this);
 
@@ -264,11 +265,15 @@ void OnboardingDialog::runOptionalIntegrations(bool installExplorer, bool instal
                 if (scriptPath.isEmpty()) {
                     notes->append(i18n::tr("未找到右键菜单配置脚本，稍后可在设置中重试。"));
                 } else {
-                    const QString pwsh = QStandardPaths::findExecutable(QStringLiteral("pwsh"));
-                    if (!pwsh.isEmpty()) {
+                    QString shellExe = QStandardPaths::findExecutable(QStringLiteral("pwsh"));
+                    if (shellExe.isEmpty()) {
+                        shellExe = QStandardPaths::findExecutable(QStringLiteral("powershell"));
+                    }
+                    if (!shellExe.isEmpty()) {
                         QProcess proc;
-                        proc.start(pwsh, {
+                        proc.start(shellExe, {
                             QStringLiteral("-NoProfile"),
+                            QStringLiteral("-ExecutionPolicy"), QStringLiteral("Bypass"),
                             QStringLiteral("-File"), scriptPath,
                             QStringLiteral("-Action"), QStringLiteral("Install"),
                             QStringLiteral("-Mode"), QStringLiteral("ClassicCom"),
@@ -279,7 +284,7 @@ void OnboardingDialog::runOptionalIntegrations(bool installExplorer, bool instal
                             notes->append(i18n::tr("右键菜单配置未完全完成，稍后可在「设置 → 工具集成与配置」重试。"));
                         }
                     } else {
-                        notes->append(i18n::tr("未检测到 PowerShell 7，稍后可在「设置 → 工具集成与配置」中启用右键菜单。"));
+                        notes->append(i18n::tr("未检测到 PowerShell，稍后可在「设置 → 工具集成与配置」中启用右键菜单。"));
                     }
                 }
             }

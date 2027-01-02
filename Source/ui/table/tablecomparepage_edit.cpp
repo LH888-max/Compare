@@ -92,13 +92,23 @@ bool TableComparePage::saveUnsavedChanges()
         return false;
     }
     const auto res = editor_->applyDirtyBufferNow(writeContext(), *dirtyBuffer_);
+    if (res.savedLeft) {
+        if (res.leftSnap.valid) lastLeftSnapshot_ = res.leftSnap;
+        dirtyBuffer_->clearSide(false);
+    }
+    if (res.savedRight) {
+        if (res.rightSnap.valid) lastRightSnapshot_ = res.rightSnap;
+        dirtyBuffer_->clearSide(true);
+    }
     if (!res.ok) {
+        if (res.savedLeft || res.savedRight) {
+            syncDirtyUiState();
+            emit documentSaved();
+        }
         if (ui_.gridView) ui_.gridView->showWriteError(res.error);
         ui_.statusLabel->setText(i18n::tr("保存表格修改失败：") + res.error);
         return false;
     }
-    if (res.savedLeft && res.leftSnap.valid) lastLeftSnapshot_ = res.leftSnap;
-    if (res.savedRight && res.rightSnap.valid) lastRightSnapshot_ = res.rightSnap;
     if (ui_.gridView) ui_.gridView->clearWriteError();
     dirtyBuffer_->clear();
     syncDirtyUiState();
@@ -120,13 +130,23 @@ bool TableComparePage::savePendingEdits()
             if (!self) return;
             self->setRunning(false);
             self->ui_.progressBar->setRange(0, 1000);
+            if (res.savedLeft) {
+                if (res.leftSnap.valid) self->lastLeftSnapshot_ = res.leftSnap;
+                self->dirtyBuffer_->clearSide(false);
+            }
+            if (res.savedRight) {
+                if (res.rightSnap.valid) self->lastRightSnapshot_ = res.rightSnap;
+                self->dirtyBuffer_->clearSide(true);
+            }
             if (!res.ok) {
+                if (res.savedLeft || res.savedRight) {
+                    self->syncDirtyUiState();
+                    emit self->documentSaved();
+                }
                 if (self->ui_.gridView) self->ui_.gridView->showWriteError(res.error);
                 self->ui_.statusLabel->setText(i18n::tr("保存表格修改失败：") + res.error);
                 return;
             }
-            if (res.savedLeft && res.leftSnap.valid) self->lastLeftSnapshot_ = res.leftSnap;
-            if (res.savedRight && res.rightSnap.valid) self->lastRightSnapshot_ = res.rightSnap;
             self->dirtyBuffer_->clear();
             self->syncDirtyUiState();
             emit self->documentSaved();
@@ -334,8 +354,9 @@ void TableComparePage::copyGridCell(int visualRow, int dataCol, bool leftToRight
         const quint64 insertAt = ui_.gridView->computeInsertRowForSide(visualRow, dstRight, lastOptions_.hasHeader);
         dirtyBuffer_->pushRowInsert(dstRight, refOpt->isEqual, refOpt->index, insertAt, {{dataCol, srcVal}});
     } else {
+        const bool dstDeleted = dirtyBuffer_->isRowDeleted(dstRight, refOpt->isEqual, refOpt->index);
         const QString oldVal = ui_.gridView->displayedCellValue(visualRow, dataCol, dstRight);
-        if (oldVal == srcVal) return;
+        if (!dstDeleted && oldVal == srcVal) return;
         dirtyBuffer_->pushCellEdit(dstRight, refOpt->isEqual, refOpt->index, dstRow, dataCol, oldVal, srcVal);
     }
     syncDirtyUiState();
@@ -405,13 +426,21 @@ void TableComparePage::copyGridRow(int visualRow, bool leftToRight)
     if (!dstExists && dstRow == 0) {
         const quint64 insertAt = ui_.gridView->computeInsertRowForSide(visualRow, dstRight, lastOptions_.hasHeader);
         dirtyBuffer_->pushRowInsert(dstRight, refOpt->isEqual, refOpt->index, insertAt, rowVals);
-    } else {
+    } else if (dstRow > 0) {
+        QVector<QPair<int, QString>> changedVals;
+        changedVals.reserve(rowVals.size());
         for (const auto& cv : rowVals) {
             const QString oldVal = ui_.gridView->displayedCellValue(visualRow, cv.first, dstRight);
-            if (oldVal != cv.second) {
-                dirtyBuffer_->pushCellEdit(dstRight, refOpt->isEqual, refOpt->index, dstRow, cv.first, oldVal, cv.second);
+            if (dstDeleted || oldVal != cv.second) {
+                changedVals.append(cv);
             }
         }
+        if (changedVals.isEmpty()) return;
+        dirtyBuffer_->pushRowReplace(dstRight, refOpt->isEqual, refOpt->index, dstRow, changedVals);
+    } else {
+        dirtyBuffer_->pushRowInsert(dstRight, refOpt->isEqual, refOpt->index,
+                                    ui_.gridView->computeInsertRowForSide(visualRow, dstRight, lastOptions_.hasHeader),
+                                    rowVals);
     }
     syncDirtyUiState();
     ui_.statusLabel->setText(

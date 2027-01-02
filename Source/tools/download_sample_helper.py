@@ -22,14 +22,34 @@ USER_AGENT = "CompareRealSamplesFetcher/1.0 (curl/8.5)"
 
 def probe_url(url: str, timeout: int = 20) -> tuple[int | None, bool]:
     req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+    size: int | None = None
+    accepts_ranges = False
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             cl = resp.headers.get("Content-Length")
             ar = (resp.headers.get("Accept-Ranges") or "").lower()
             size = int(cl) if cl and cl.isdigit() else None
-            return size, ("bytes" in ar)
+            accepts_ranges = ("bytes" in ar)
     except Exception:
-        return None, False
+        pass
+    if size is not None and accepts_ranges:
+        return size, True
+    # Fallback: 1-byte Range GET unlocks multi-range on CDNs (e.g. ModelScope/OSS) that omit HEAD Content-Length.
+    try:
+        req2 = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req2, timeout=timeout) as resp:
+            status = getattr(resp, "status", 200)
+            cr = resp.headers.get("Content-Range") or ""
+            if status == 206 and "/" in cr:
+                total_str = cr.rsplit("/", 1)[-1].strip()
+                if total_str.isdigit():
+                    return int(total_str), True
+            cl = resp.headers.get("Content-Length")
+            if size is None and cl and cl.isdigit():
+                size = int(cl)
+    except Exception:
+        pass
+    return size, accepts_ranges
 
 
 def download_single(url: str, dest: Path, expected_size: int | None) -> int:
@@ -158,6 +178,10 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
         )
 
     state_lock = threading.Lock()
+    t_start = time.time()
+    initial_done = sum(state.values())
+    last_log_t = [t_start]
+    max_failures = 30 if total_size >= 10 * 1024 * 1024 * 1024 else 12
 
     def save_progress(idx: int, have: int) -> None:
         with state_lock:
@@ -168,12 +192,23 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
                 encoding="utf-8",
             )
             tmp_s.replace(state_path)
+            now_t = time.time()
+            if total_size >= 512 * 1024 * 1024 and (now_t - last_log_t[0]) >= 15.0:
+                done_bytes = sum(state.values())
+                elapsed = max(0.001, now_t - t_start)
+                speed_mib = ((done_bytes - initial_done) / 1048576.0) / elapsed
+                pct = (done_bytes * 100.0) / max(1, total_size)
+                print(
+                    f"[PROG] {dest.name}: {done_bytes / 1073741824:.2f}/{total_size / 1073741824:.2f} GiB ({pct:.1f}%) @ {speed_mib:.1f} MiB/s",
+                    flush=True,
+                )
+                last_log_t[0] = now_t
 
     def fetch_slice(item: tuple[int, int, int]) -> None:
         idx, start, end = item
         want = end - start + 1
         failures = 0
-        while failures < 12:
+        while failures < max_failures:
             with state_lock:
                 have = state.get(str(idx), 0)
             if have >= want:
@@ -208,14 +243,14 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
                     time.sleep(1)
                     continue
                 failures += 1
-                time.sleep(2 * failures)
+                time.sleep(min(15, 2 * failures))
             except urllib.error.HTTPError as exc:
                 if exc.code == 429:
                     raise
                 failures += 1
-                if failures >= 12:
+                if failures >= max_failures:
                     raise
-                time.sleep(2 * failures)
+                time.sleep(min(15, 2 * failures))
             except Exception:
                 if have > before:
                     save_progress(idx, have)
@@ -223,9 +258,9 @@ def download_multi_range(url: str, dest: Path, total_size: int, connections: int
                     time.sleep(1)
                     continue
                 failures += 1
-                if failures >= 12:
+                if failures >= max_failures:
                     raise
-                time.sleep(2 * failures)
+                time.sleep(min(15, 2 * failures))
         raise RuntimeError(f"Slice {idx} incomplete for {url}")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=connections) as ex:
@@ -361,6 +396,118 @@ def cmd_extract_tar(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_sqlite_tsv(args: argparse.Namespace) -> int:
+    import sqlite3
+
+    src = Path(args.src)
+    dest = Path(args.dest)
+    if dest.exists() and not args.force and dest.stat().st_size > 0:
+        print(f"SKIP build-sqlite-tsv {dest.name} ({dest.stat().st_size / 1048576:.2f} MiB)")
+        return 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    t0 = time.time()
+    max_rows = int(args.max_rows) if args.max_rows and args.max_rows > 0 else 0
+    con = sqlite3.connect(str(tmp))
+    try:
+        con.execute("PRAGMA journal_mode=OFF")
+        con.execute("PRAGMA synchronous=OFF")
+        con.execute("PRAGMA temp_store=MEMORY")
+        con.execute(
+            """CREATE TABLE geonames (
+                geonameid INTEGER PRIMARY KEY,
+                name TEXT,
+                asciiname TEXT,
+                latitude REAL,
+                longitude REAL,
+                feature_class TEXT,
+                feature_code TEXT,
+                country_code TEXT,
+                population INTEGER,
+                timezone TEXT,
+                modification_date TEXT
+            )"""
+        )
+        con.execute(
+            """CREATE TABLE country_summary (
+                country_code TEXT PRIMARY KEY,
+                place_count INTEGER,
+                total_population INTEGER
+            )"""
+        )
+        batch: list[tuple] = []
+        rows = 0
+        with src.open("r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.rstrip("\r\n").split("\t")
+                if len(parts) < 19:
+                    continue
+                try:
+                    gid = int(parts[0])
+                    lat = float(parts[4]) if parts[4] else 0.0
+                    lon = float(parts[5]) if parts[5] else 0.0
+                    pop = int(parts[14]) if parts[14] else 0
+                except ValueError:
+                    continue
+                batch.append((gid, parts[1], parts[2], lat, lon, parts[6], parts[7], parts[8], pop, parts[17], parts[18]))
+                rows += 1
+                if len(batch) >= 50000:
+                    con.executemany("INSERT OR IGNORE INTO geonames VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
+                    batch.clear()
+                if max_rows > 0 and rows >= max_rows:
+                    break
+        if batch:
+            con.executemany("INSERT OR IGNORE INTO geonames VALUES (?,?,?,?,?,?,?,?,?,?,?)", batch)
+        con.execute(
+            "INSERT INTO country_summary SELECT country_code, COUNT(*), SUM(population) FROM geonames GROUP BY country_code"
+        )
+        con.execute("CREATE INDEX idx_geonames_country ON geonames(country_code)")
+        con.commit()
+    finally:
+        con.close()
+    tmp.replace(dest)
+    dt = max(0.001, time.time() - t0)
+    print(f"OK   built real SQLite {dest.name} ({rows} rows, {dest.stat().st_size / 1048576:.2f} MiB in {dt:.1f}s)")
+    return 0
+
+
+def cmd_pack_zip64(args: argparse.Namespace) -> int:
+    dest = Path(args.dest)
+    if dest.exists() and not args.force and dest.stat().st_size > 0:
+        print(f"SKIP pack-zip64 {dest.name} ({dest.stat().st_size / 1048576:.2f} MiB)")
+        return 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    t0 = time.time()
+    comp = zipfile.ZIP_DEFLATED if args.compress else zipfile.ZIP_STORED
+    count = 0
+    with zipfile.ZipFile(tmp, "w", compression=comp, allowZip64=True) as zf:
+        for raw_src in args.inputs:
+            src = Path(raw_src)
+            if src.is_file():
+                zf.write(src, arcname=src.name)
+                count += 1
+            elif src.is_dir():
+                for root, _, files in os.walk(src):
+                    root_p = Path(root)
+                    for fn in files:
+                        fp = root_p / fn
+                        rel = fp.relative_to(src).as_posix()
+                        try:
+                            zf.write(fp, arcname=rel)
+                            count += 1
+                        except OSError:
+                            continue
+            else:
+                raise FileNotFoundError(f"pack-zip64 input not found: {src}")
+    tmp.replace(dest)
+    dt = max(0.001, time.time() - t0)
+    print(f"OK   packed ZIP64 {dest.name} ({count} entries, {dest.stat().st_size / 1048576:.2f} MiB in {dt:.1f}s)")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -386,6 +533,20 @@ def main() -> int:
     p_tar.add_argument("--dest", required=True)
     p_tar.add_argument("--force", action="store_true")
     p_tar.set_defaults(func=cmd_extract_tar)
+
+    p_z64 = sub.add_parser("pack-zip64")
+    p_z64.add_argument("--dest", required=True)
+    p_z64.add_argument("--compress", action="store_true")
+    p_z64.add_argument("--force", action="store_true")
+    p_z64.add_argument("inputs", nargs="+")
+    p_z64.set_defaults(func=cmd_pack_zip64)
+
+    p_sq = sub.add_parser("build-sqlite-tsv")
+    p_sq.add_argument("--src", required=True)
+    p_sq.add_argument("--dest", required=True)
+    p_sq.add_argument("--max-rows", type=int, default=3000000)
+    p_sq.add_argument("--force", action="store_true")
+    p_sq.set_defaults(func=cmd_build_sqlite_tsv)
 
     args = ap.parse_args()
     return args.func(args)

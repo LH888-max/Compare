@@ -1494,6 +1494,33 @@ int main(int argc, char* argv[])
                 failures += !require(inheritGrid->differenceRows().isEmpty(),
                                      "2:number::1e-5 must inherit global numericTolerance=0.01 for 0.0 vs 0.005 AND apply 1e-5 rel tolerance for 1e6 vs 1000000.5");
             }
+
+            // Regression (v9.3.0 P0-2 / P0-4): TableDirtyBuffer >200 edits never drop earliest edits,
+            // and deleting a row then copying/restoring over it un-deletes cleanly without deleting on save.
+            {
+                TableDirtyBuffer buf;
+                for (int i = 0; i < 230; ++i) {
+                    buf.pushCellEdit(true, false, i, static_cast<quint64>(i + 2), 0,
+                                     QStringLiteral("old"), QStringLiteral("new_%1").arg(i));
+                }
+                const auto batch = buf.buildBatchForSide(true, [](int c) { return c; });
+                failures += !require(batch.cellUpdates.size() == 230
+                                         && buf.cellOverride(true, false, 0, 0) == QStringLiteral("new_0")
+                                         && buf.cellOverride(true, false, 229, 0) == QStringLiteral("new_229"),
+                                     "TableDirtyBuffer must fold evicted ops past kMaxUndoDepth without dropping earliest edits");
+
+                TableDirtyBuffer delRestore;
+                delRestore.pushRowDelete(true, false, 3, 5);
+                failures += !require(delRestore.isRowDeleted(true, false, 3), "row 3 should be marked deleted");
+                delRestore.pushRowReplace(true, false, 3, 5, {{0, QStringLiteral("restored")}});
+                const auto drBatch = delRestore.buildBatchForSide(true, [](int c) { return c; });
+                failures += !require(!delRestore.isRowDeleted(true, false, 3)
+                                         && drBatch.deletedRows1Based.isEmpty()
+                                         && drBatch.cellUpdates.contains(5),
+                                     "replacing a deleted row must clear its deletion flag so Ctrl+S updates instead of deleting");
+                failures += !require(delRestore.undo() && delRestore.isRowDeleted(true, false, 3),
+                                     "undoing RowReplace must restore pending deletion in 1 step");
+            }
         }
     }
 

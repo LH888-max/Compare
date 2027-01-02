@@ -7,7 +7,7 @@
 <li><b>Constant memory &amp; instant cancel:</b> Streams data in bounded chunks rather than loading entire files into RAM, and cancels immediately when you press <code>Esc</code>.</li>
 <li><b>Difference overview map:</b> A condensed overview bar maps every differing region across the entire file length so you can click straight to distant mismatches.</li>
 <li><b>Configurable hex layout:</b> Switch between <b>8, 16, or 32 bytes per line</b> and toggle the side-by-side <b>ASCII preview</b> column on or off.</li>
-<li><b>Side-by-side A/B Hex Inspector:</b> The bottom inspector decodes both Left and Right bytes at the current offset simultaneously (<code>Int8/16/32/64</code>, <code>UInt8/16/32/64</code>, <code>Float/Double</code>, <code>UTF-8/UTF-16</code>, timestamps, and bit flags), highlighting differing decoded fields in red with a mismatch count.</li>
+<li><b>Side-by-side A/B Hex Inspector:</b> The bottom inspector decodes both Left and Right bytes at the current offset simultaneously (<code>Int8/16/32/64</code>, <code>UInt8/16/32/64</code>, <code>Float/Double</code>, <code>UTF-8/UTF-16</code>, Unix UTC, Windows <b>FILETIME</b>, Microsoft <b>GUID</b>, and bit flags), highlighting differing decoded fields in red with a mismatch count.</li>
 <li><b>Custom offset range:</b> Optionally configure independent <b>Left / Right start offsets</b> and a fixed <b>compare length</b>—ideal for skipping headers or comparing embedded payload partitions.</li>
 </ul>
 
@@ -15,14 +15,14 @@
 <h2>Virtual Gap Alignment, Hex Editing &amp; <code>.bfcpatch</code></h2>
 <ul>
 <li><b>Virtual gap alignment:</b> Insert virtual alignment gaps when bytes were added or removed on one side so subsequent structures line up cleanly again instead of cascading into false mismatches.</li>
-<li><b>In-place hex editing &amp; block copy:</b> Edit individual bytes directly (with synchronized ASCII preview), copy selected byte ranges or entire difference blocks Left or Right, and save safely with full undo and atomic write-back.</li>
+<li><b>In-place hex editing, block copy &amp; per-side read-only locks:</b> Edit individual bytes directly (with synchronized ASCII preview), copy selected byte ranges or entire difference blocks Left or Right, and save safely with full undo and atomic write-back. Click the <b>Read-Only Lock</b> beside either path bar to protect baseline binaries from accidental edits, inserts, deletes, or overwrites.</li>
 <li><b><code>.bfcpatch</code> export &amp; apply:</b> Export all byte differences as a compact <code>.bfcpatch</code> binary patch file, or apply an existing <code>.bfcpatch</code> file safely onto a target binary.</li>
 </ul>
 
 <a name="find_bookmarks"></a>
 <h2>Wildcard Hex Find &amp; Replace, Bookmarks &amp; Offset History</h2>
 <ul>
-<li><b>Wildcard masked hex Find &amp; Replace:</b> Search and optionally replace byte patterns using full-byte or nibble-level wildcards—for example <code>DE ?? A? ?F</code> matches any second byte and any low/high wildcard nibble.</li>
+<li><b>Multi-format Find &amp; Replace (Wildcard Hex / UTF-8 / UTF-16LE / UTF-16BE / Case-Insensitive / Both A+B):</b> Search and replace using full-byte or nibble wildcards (such as <code>DE ?? A? ?F</code>), or switch to <b>UTF-8</b>, <b>UTF-16LE</b>, or <b>UTF-16BE</b> text mode with optional <b>Case-Insensitive (Aa)</b> matching and automatic <b>Both A+B</b> cross-pane search.</li>
 <li><b>Offset bookmarks:</b> Press <code>Ctrl+B</code> to toggle a bookmark at the current offset, and navigate across saved bookmarks with <code>Ctrl+Alt+Up</code> / <code>Ctrl+Alt+Down</code>.</li>
 <li><b>Offset navigation history:</b> Every jump, search hit, or overview click is recorded so you can step backward and forward through visited offsets using <code>Alt+Left</code> and <code>Alt+Right</code>.</li>
 </ul>

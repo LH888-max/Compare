@@ -22,15 +22,16 @@ namespace {
 
 constexpr quint64 kMaxBatchXlsxBytes = 64ull * 1024ull * 1024ull;
 
-void writeStringOrFormula(QXlsx::Worksheet* ws, int row1, int col1, const QString& val)
+void writeStringOrFormula(QXlsx::Worksheet* ws, int row1, int col1, const QString& val,
+                          const QXlsx::Format& fmt = QXlsx::Format())
 {
     if (!ws || row1 < 1 || col1 < 1) return;
     if (val.startsWith(QLatin1Char('='))) {
-        ws->writeFormula(row1, col1, QXlsx::CellFormula(val.mid(1)));
+        ws->writeFormula(row1, col1, QXlsx::CellFormula(val.mid(1)), fmt);
     } else if (val.isEmpty()) {
-        ws->writeBlank(row1, col1);
+        ws->writeBlank(row1, col1, fmt);
     } else {
-        ws->writeString(row1, col1, val);
+        ws->writeString(row1, col1, val, fmt);
     }
 }
 
@@ -46,6 +47,8 @@ void copyCellToRow(QXlsx::Worksheet* ws, int dstRow, int col, const std::shared_
         ws->writeBool(dstRow, col, cell->value().toBool(), fmt);
     } else if (cell->cellType() == QXlsx::Cell::NumberType) {
         ws->writeNumeric(dstRow, col, cell->value().toDouble(), fmt);
+    } else if (cell->cellType() == QXlsx::Cell::DateType) {
+        ws->write(dstRow, col, cell->value(), fmt);
     } else {
         ws->writeString(dstRow, col, cell->value().toString(), fmt);
     }
@@ -121,7 +124,9 @@ bool applyXlsxBatchEdits(const QString& xlsxPath,
             const int wsRow = originRow + static_cast<int>(it.key()) - 1;
             for (const auto& entry : it.value()) {
                 const int wsCol = originCol + entry.first;
-                writeStringOrFormula(oldWs, wsRow, wsCol, entry.second);
+                const auto existing = oldWs->cellAt(wsRow, wsCol);
+                writeStringOrFormula(oldWs, wsRow, wsCol, entry.second,
+                                     existing ? existing->format() : QXlsx::Format());
             }
         }
     } else {
@@ -206,7 +211,8 @@ bool applyXlsxBatchEdits(const QString& xlsxPath,
             if (const auto rowIt = cellsByRow.constFind(oldRow); rowIt != cellsByRow.constEnd()) {
                 for (const QXlsx::CellLocation& loc : rowIt.value()) {
                     if (ovIt != cellOverrides.constEnd() && ovIt->contains(loc.col)) {
-                        writeStringOrFormula(newWs, outRow, loc.col, ovIt->value(loc.col));
+                        writeStringOrFormula(newWs, outRow, loc.col, ovIt->value(loc.col),
+                                             loc.cell ? loc.cell->format() : QXlsx::Format());
                         writtenCols.insert(loc.col);
                     } else {
                         copyCellToRow(newWs, outRow, loc.col, loc.cell);

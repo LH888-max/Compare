@@ -421,6 +421,10 @@ void TextMergePage::syncStructuredTreeMergedText(const QString& mergedText, int 
 {
     Q_UNUSED(remainingConflicts);
     if (!outputEdit_) return;
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return;
+    }
     if (outputEditSyncTimer_) outputEditSyncTimer_->stop();
     state_->setUpdatingOutput(true);
     outputEdit_->setPlainText(mergedText);
@@ -429,8 +433,8 @@ void TextMergePage::syncStructuredTreeMergedText(const QString& mergedText, int 
     state_->setUpdatingOutput(false);
     visual_->rebuildOutputSectionMetas(*state_);
     rebuildConflictTable();
-    saveButton_->setEnabled(true);
-    saveAction_->setEnabled(true);
+    saveButton_->setEnabled(!isSlotReadOnly(2));
+    saveAction_->setEnabled(!isSlotReadOnly(2));
     notifyDirty();
 }
 
@@ -461,15 +465,16 @@ void TextMergePage::updateConflictControls()
                    ? i18n::tr("差异 %1 / %2").arg(currentDiffIndex_ + 1).arg(diffCount)
                    : i18n::tr("差异 %1 处").arg(diffCount)));
     }
+    const bool outWritable = !isSlotReadOnly(2);
     previousConflictButton_->setEnabled(enabled && count > 1);
     nextConflictButton_->setEnabled(enabled && count > 1);
-    useBaseButton_->setEnabled(enabled && hasBase);
-    useLeftButton_->setEnabled(enabled);
-    useRightButton_->setEnabled(enabled);
-    useBothButton_->setEnabled(enabled);
-    useBothRightFirstButton_->setEnabled(enabled);
-    adoptLeftSelectionButton_->setEnabled(!busy() && !leftPreview_->document()->isEmpty());
-    adoptRightSelectionButton_->setEnabled(!busy() && !rightPreview_->document()->isEmpty());
+    useBaseButton_->setEnabled(enabled && hasBase && outWritable);
+    useLeftButton_->setEnabled(enabled && outWritable);
+    useRightButton_->setEnabled(enabled && outWritable);
+    useBothButton_->setEnabled(enabled && outWritable);
+    useBothRightFirstButton_->setEnabled(enabled && outWritable);
+    adoptLeftSelectionButton_->setEnabled(!busy() && outWritable && !leftPreview_->document()->isEmpty());
+    adoptRightSelectionButton_->setEnabled(!busy() && outWritable && !rightPreview_->document()->isEmpty());
     conflictActionsWidget_->setVisible(count > 0);
     conflictPositionLabel_->setText(count == 0
         ? i18n::tr("冲突 0 / 0")
@@ -541,6 +546,10 @@ void TextMergePage::syncUiAfterOutputEdit()
 
 void TextMergePage::applyConflictChoice(MergeConflictChoice choice)
 {
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return;
+    }
     const MergeApplyResult res = state_->applyConflictChoice(outputEdit_->document(), !baseEdit_->text().trimmed().isEmpty(), choice);
     if (!res.applied) { syncUiAfterOutputEdit(); return; }
     outputEdit_->setTextCursor(res.updatedCursor); syncUiAfterOutputEdit(); notifyDirty();
@@ -552,6 +561,10 @@ void TextMergePage::applyConflictChoice(MergeConflictChoice choice)
 bool TextMergePage::applySectionChoice(int sectionIndex, MergeConflictChoice choice)
 {
     if (busy()) return false;
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return false;
+    }
     const MergeApplyResult res = state_->applySectionChoice(outputEdit_->document(), !baseEdit_->text().trimmed().isEmpty(), sectionIndex, choice);
     if (!res.applied) return false;
     outputEdit_->setTextCursor(res.updatedCursor); syncUiAfterOutputEdit(); notifyDirty();
@@ -603,6 +616,7 @@ void TextMergePage::setRunning(bool running)
     const bool canSave = !running && !isSlotReadOnly(2) && (!state_->originalMergedText().isNull() || outputEdit_->document()->isModified());
     saveButton_->setEnabled(canSave);
     saveAction_->setEnabled(canSave);
+    applyReadOnlyLockStates();
     updateStructuredTreeAvailability();
     updateMergeDetailBar();
     emit busyChanged();
@@ -649,6 +663,7 @@ void TextMergePage::applyReadOnlyLockStates()
         const bool canSave = !state_->originalMergedText().isNull() || outputEdit_->document()->isModified();
         if (saveButton_) saveButton_->setEnabled(canSave);
         if (saveAction_) saveAction_->setEnabled(canSave);
+        updateConflictControls();
     }
 }
 

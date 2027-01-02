@@ -316,6 +316,13 @@ void BinaryComparePage::saveRightEdits() { saveHexEdits(ui_.rightHexEdit, i18n::
 void BinaryComparePage::saveHexEdits(HexViewWidget* view, const QString& sideName, bool allowAsync)
 {
     if (!view || !view->hasEdits() || busy()) return;
+    const bool rightSide = (view == ui_.rightHexEdit);
+    if (isSideReadOnly(rightSide)) {
+        ui_.statusLabel->setText(rightSide
+            ? i18n::tr("右侧文件已设为只读锁定，无法写入。请先解除右侧只读锁。")
+            : i18n::tr("左侧文件已设为只读锁定，无法写入。请先解除左侧只读锁。"));
+        return;
+    }
     constexpr quint64 kAsyncSaveThresholdBytes = 4ull * 1024ull * 1024ull;
     if (allowAsync && view->logicalFileSize() > kAsyncSaveThresholdBytes) {
         QString targetPath;
@@ -450,14 +457,9 @@ void BinaryComparePage::beginSearch(bool repeat, bool backwards, std::optional<b
     BinaryCompareRunner::SearchLaunchParams sp;
     QString statusMsg;
     bool reachedBoundary = false;
-    const std::optional<bool> effectiveForced = forcedTargetLeft.has_value()
-        ? forcedTargetLeft
-        : (!repeat && ui_.searchBar->targetMode() == HexSearchBar::TargetMode::Both
-               ? std::optional<bool>(!backwards)
-               : std::nullopt);
     if (!BinaryPatchAndExportController::prepareSearchLaunch(
             ui_.searchBar, ui_.leftHexEdit, ui_.rightHexEdit, runner_,
-            repeat, backwards, &sp, &statusMsg, &reachedBoundary, effectiveForced)) {
+            repeat, backwards, &sp, &statusMsg, &reachedBoundary, forcedTargetLeft)) {
         if (reachedBoundary && ui_.searchBar->targetMode() == HexSearchBar::TargetMode::Both
             && !bothSideSearchFallbackActive_) {
             const bool otherSideLeft = !runner_->searchTargetLeft();

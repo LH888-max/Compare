@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | `dev.ps1` | 增量配置 + 单目标编译 + `-Affected` 构建图最小影响回归 + 定向/分层 CTest（缓存 `vcvars64` + `VSLANG=1033` + Qt + Ninja + 自动 `lld-link` + 高并发 Offscreen，支持 `-Asan`/`-Compact`） | `pwsh -NoProfile -File Source/tools/dev.ps1 -Affected -Compact`（或 `-Targets test_apptheme_kit,Compare -Labels ui_kit`） |
 | `lint_diff.ps1` | 对 `git diff` 增量改动跑版本号一致、BOM、门禁防误改、热路径静态审计、`clang-tidy`、`clang-format` | `pwsh -NoProfile -File Source/tools/lint_diff.ps1`（加 `-FormatCheck` 校验排版） |
-| `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v7.7.0 -Build 20261224_100000` |
+| `bump_version.ps1` | 一键同步/校验 5 处版本号（`VERSION.txt` / `CMakeLists.txt` / `appversion.h` / `Compare.iss` / `AppxManifest.xml`）及 `.iss`/`.isl` UTF-8 BOM | `pwsh -NoProfile -File Source/tools/bump_version.ps1 -Version v9.3.0 -Build 20270102_130000` |
 | `test_real_samples.ps1` | 一键回归 `_real_samples/`（12 套官方脏样本零崩溃 + 严格退出码全工作流样本 + `-Large` 2 路隔离 `PeakWS` GB 级压测 + `-IncludeExtreme` 百 GB 专项 + `-CleanPath`/`-Compact`） | `pwsh -NoProfile -File Source/tools/test_real_samples.ps1 -Quick -Compact`（或 `-Full -CleanPath -Compact` / `-Large -Compact`） |
 | `run_corpus_stress.ps1` | 百 GB 级大规模压测引擎（默认 `_real_samples/13_stress_corpus/`，亦支持任意外部盘 `-CorpusRoot`）：自动发现 `dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，按体积分桶（14 路 `--cli-batch-stdin` 常驻池定期轮换 + 大文件低并发 `PeakWS` 监控），JSONL 流式日志、`-Resume` 断点续跑、`-RetryFailed`、`-Category` 与 `-Asan` | `pwsh -NoProfile -File Source/tools/run_corpus_stress.ps1 -DryRun`（全量直接跑，新盘 `-CorpusRoot <dir> -InitOnly`） |
 | `fetch_real_samples.ps1` | 拉取 12 套公开官方畸形测试集、全工作流 GB 级真实大样本与 90–105 GB 双盘极限单文件至 `_real_samples/`（依赖 `download_sample_helper.py`，零自造数据、支持原地偏移断点续传） | `pwsh -NoProfile -File Source/tools/fetch_real_samples.ps1 -Profile All`（极限百 GB：`-Profile Extreme100GB -ExtremeDir C:\CompareLargeSamples`） |
@@ -34,7 +34,7 @@
 | `run_perf_budgets.ps1` | 增量编译并串行运行 `test_perf_budgets` 与 `test_ux_contracts` 帧耗时/低内存/交互预算门禁 | `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` |
 | `download_sample_helper.py` | 纯标准库多线程原地偏移断点续传与流式解压辅助器（供 `fetch_real_samples.ps1` 调用） | `python Source/tools/download_sample_helper.py --help` |
 | `run_large_file.ps1` / `test_large_file.ps1` | 4 GB / 5 万文件大文件与性能基线压测 | `pwsh -NoProfile -File Source/tools/run_large_file.ps1` |
-| `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单 | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
+| `manage_explorer_integration.ps1` / `test_explorer_integration.ps1` | 管理与验证 Win10/11 原生 `IExplorerCommand` 右键菜单（支持中英双语状态输出） | `pwsh -NoProfile -File Source/tools/manage_explorer_integration.ps1 -Action Status` |
 | `clean_workspace.ps1` | 白名单防呆多线程极速清理重建目录（`_build` / `_install` / `_staging_*`），底层 `robocopy /MIR /MT` | `pwsh -NoProfile -File Source/tools/clean_workspace.ps1`（加 `-Scope Build` / `-DryRun`） |
 | `setup_fast_host.ps1` | 一键生成 `.toolchain.local.json`、配置 `SCCACHE_DIR`/`SCCACHE_CACHE_SIZE`/`VSLANG` 用户环境变量、安装 VS 英语包与 `lld-link`、配置 Defender 排除构建与样本目录 | `pwsh -NoProfile -File Source/tools/setup_fast_host.ps1 -WriteLocalConfig -ConfigureUserEnv -InstallLldLink -ConfigureDefenderExclusions` |
 | `pre_commit_hook.ps1` | 本地 Git `pre-commit` 秒级轻量校验（BOM、门禁防误改、版本一致） | 见 §4 启用说明 |
@@ -100,12 +100,12 @@ Set-Content -LiteralPath .git/hooks/pre-commit -Encoding ascii -Value "#!/bin/sh
 ## 6. `_real_samples/` 本地真实样本库索引（不入 Git）
 
 - `00_malformed_edge/`：34 个核心截断/0 字节/混合编码/损坏头样本 + **12 套官方公开畸形测试集（2,190+ 文件）**：`JSONTestSuite`、`toml-test`、`yaml-test-suite`、`html5lib-tests`、`libxml2_xml_errors`、`PngSuite`、`csv-spectrum`、`snyk_zip_slip`、`calamine_office`、`taglib_media`、`qpdf_pdf`、`goblin_pe`
-- `01_table/`：常规 CSV/TSV/XLSX/XLSM/ODS/HTML/JSONL/SQLite + **`large_table/`**（`GeoNames 1.67 GiB / 1,200 万行` UTF-8 TSV + `OpenFoodFacts 13.27 GiB` 全球食品大 CSV）
-- `02_text/` & `03_text_merge/`：多编码源码、PDF/DOCX/ODT/RTF、16 类 `Loghub` 生产日志、**`large_text/`**（`1.06 GiB` + `1.70 GiB` 双侧真实维基百科 XML，远超 `64 MiB`）与三方合并样本
-- `04_folder/` & `05_folder_merge/`：常规源码目录 + **`mixed_multiformat_v1 / v2`**（跨格式规则目录对）+ **`linux_large_pair/`**（`Linux 6.12.6` vs `6.12.7`，`86,620 × 2 = 173,240` 个真实文件）
-- `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（Ubuntu 24.04.2/24.04.4 + Debian 12.9/13.8，约 `20 GiB`）、Linux/LLVM 大源码归档；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 `90 GiB` OSM Planet PBF 与 `24.2 GiB`（解压 `~100 GiB`）完整维基 XML
-- `07_image/`：常规各格式图片 + **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
-- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本 + **`160+ MiB` 相邻版本 `Electron` PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表**
+- `01_table/`：常规 CSV/TSV/XLSX/XLSM/ODS/HTML/JSONL/SQLite + NOAA 定宽报表（`11/35 MiB`）+ **`large_table/`**（`GeoNames 1.67 GiB / 1,200 万行` TSV、`OpenFoodFacts 13.27 GiB` CSV、**`NOAA GHCND 2024 vs 2025` 同 Schema GB 级真差异对**、**`MTGJSON ~500 MiB` 多表复杂 SQLite**）
+- `02_text/` & `03_text_merge/`：多编码源码、PDF/DOCX/**PPTX/ODT**/RTF、16 类 `Loghub` 生产日志、Kubernetes `3.3 MiB` OpenAPI JSON、**`large_text/`**（`1.06 GiB + 1.70 GiB` 维基 XML + `181 MiB` 旧金山 GeoJSON）与三方合并样本（含 **`SQLite 3.47/3.48/3.49` `9 MiB` C 源码** + **JSON/YAML/TOML/XML 四大结构化三方合并**）
+- `04_folder/` & `05_folder_merge/`：常规源码目录 + `mixed_multiformat_v1 / v2` + `linux_large_pair/`（`Linux 6.12.6` vs `6.12.7`，`173,240` 真实文件）+ Windows 长路径（`>260` 字符）/ 目录联接 / 属性边界
+- `06_binary_hex/` & `12_large_stress/`：4 张真实 Linux ISO（约 `20 GiB`）、Linux/LLVM 大源码归档（含 **`.tar.zst` 86k 文件对、`>65,535` 条目 ZIP64 对、`>4.5 GiB` ZIP64 64 位偏移对**与 **`>4.5 GiB` RF64 WAV**）；另支持 `-Profile Extreme100GB -ExtremeDir <dir>` 断点续传拉取 **`90 GiB` OSM Planet PBF** + **`44 GiB` Qwen2.5-72B GGUF**（真跨文件 90 GiB vs 44 GiB 差异压测）与 `24.2 GiB` 完整维基 XML.bz2
+- `07_image/`：常规各格式图片（含 **16-bit/ch PNG、动态 WebP、ICO、BMP**）+ **ESA Hubble 324 MP（42.5 MiB）& Webb 123 MP（17/23 MiB）** 超高分辨率天文原图
+- `08_archive/` / `09_pe_executable/` / `10_media/` / `11_registry/`：四大专业查看器常规样本（含 **`.tar.zst`/`.tar.lz4`**、**`.opus`/`.aiff`**、**多行 `REG_MULTI_SZ`/`REG_BINARY`**）+ **`180 MiB` 相邻版本 `Electron` x64 & ARM64 PE 对** + **`705 MiB – 4.2 GiB` Blender 4K/1080p 开源电影** + **`73 MiB + 161 MiB` 真实 Windows UTF-16LE 大注册表跨版本差异对**
 - `13_stress_corpus/`：用户自扩百 GB 级高强度压测区（`dirty/`、`clean_pairs/`、`merge_triples/`、`extreme_large/`，与 `00..12` 隔离以免拖慢 20 秒发版门禁，由 `run_corpus_stress.ps1` 专属扫描与断点续跑）
 
 ---

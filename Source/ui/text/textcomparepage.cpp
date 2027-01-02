@@ -461,7 +461,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
     mcb.printPreview = [this]() { printPreview(); };
     mcb.exportPdf = [this]() { promptExportPdf(); };
     mcb.exportPatch = [this]() { if (isComparisonRunning()) return; QString l, r, err; if (!edit_->currentTextPairForPatch(inputPath(false), inputPath(true), &l, &r, &err)) { QMessageBox::warning(this, i18n::tr("导出补丁失败"), err); return; } textsessioncodec::openExportPatchDialog(this, inputPath(false), inputPath(true), l, r); };
-    mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, i18n::tr("应用差异补丁"), i18n::tr("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, inputPath(false), inputPath(true), &ap)) { statusLabel_->setText(i18n::tr("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
+    mcb.applyPatch = [this]() { if (isComparisonRunning()) return; if (hasUnsavedChanges()) { QMessageBox::information(this, i18n::tr("应用差异补丁"), i18n::tr("当前存在未保存的编辑内容，请先保存后再应用补丁。")); return; } const QString lp = isSideReadOnly(false) ? QString() : inputPath(false), rp = isSideReadOnly(true) ? QString() : inputPath(true); if (lp.isEmpty() && rp.isEmpty()) { statusLabel_->setText(i18n::tr("目标侧已设为只读锁定，无法应用补丁。")); return; } QString ap; if (textsessioncodec::openApplyPatchDialog(this, lp, rp, &ap)) { statusLabel_->setText(i18n::tr("补丁已安全写入：%1").arg(ap)); if (canRecompare()) recompare(); } };
     mcb.undoEdit = [this]() {
         if (virtualView_ && virtualView_->isActive()) {
             const bool pref = virtualView_->isLastFocusedRight();
@@ -611,6 +611,7 @@ TextComparePage::TextComparePage(const QString& leftPath,
         if (isComparisonRunning()) return;
         if (!edit_->inlineEditing() && hasUnsavedChanges() && !confirmDiscardInlineEdits(i18n::tr("交换左右文件"))) return;
         edit_->swapSides();
+        if (leftReadOnlyButton_ && rightReadOnlyButton_) { const bool lro = leftReadOnlyButton_->isChecked(), rro = rightReadOnlyButton_->isChecked(); QSignalBlocker bl(leftReadOnlyButton_), br(rightReadOnlyButton_); leftReadOnlyButton_->setChecked(rro); rightReadOnlyButton_->setChecked(lro); applyReadOnlyLockStates(); }
         const QString lp = pathText(leftEdit_); setPathText(leftEdit_, pathText(rightEdit_)); setPathText(rightEdit_, lp); rememberCurrentPaths();
         if (edit_->inlineEditing()) {
             edit_->setApplyingInlineDocument(true); std::swap(comparedLeftPath_, comparedRightPath_);
@@ -667,13 +668,6 @@ TextComparePage::TextComparePage(const QString& leftPath,
     connect(findBar_, &TextFindBar::replaceRequested, this, [this](bool all) {
         if (virtualView_ && virtualView_->isActive()) {
             findBar_->setStatusText(i18n::tr("超大文本分页视图支持逐块左↔右采纳与流式保存，暂不支持全文就地替换。"));
-            return;
-        }
-        const bool targetRight = (edit_->focusedPreview() == rightPreview_);
-        if (isSideReadOnly(targetRight)) {
-            findBar_->setStatusText(targetRight
-                ? i18n::tr("右侧文本已设为只读锁定，无法替换。")
-                : i18n::tr("左侧文本已设为只读锁定，无法替换。"));
             return;
         }
         bool needOpen = false; int n = edit_->runReplace(all, &needOpen);

@@ -351,6 +351,7 @@ void TextComparePage::saveInlineSideWithUi(bool rightSide)
 }
 void TextComparePage::saveInlineWithFormat(bool rightSide)
 {
+    if (rejectIfSideReadOnly(rightSide, i18n::tr("保存覆盖"))) return;
     if (!edit_->inlineEditing()) { openEditor(); if (!edit_->inlineEditing()) return; }
     QString t, st; if (edit_->saveInlineWithFormatDialog(this, rightSide, &t, &st)) { (rightSide ? comparedRightPath_ : comparedLeftPath_) = t; setPathText(rightSide ? rightEdit_ : leftEdit_, t); textsessioncodec::rememberPath(rightSide ? rightEdit_ : leftEdit_, t, rightSide ? QStringLiteral("text/rightPathHistory") : QStringLiteral("text/leftPathHistory")); refreshEncodingLabels(); setInlineDirty(); emit documentSaved(); } if (!st.isEmpty()) statusLabel_->setText(st);
 }
@@ -360,13 +361,13 @@ bool TextComparePage::saveDirty()
     bool ok = true;
     bool savedAny = false;
     if (edit_->inlineEditing()) {
-        if (leftPreview_->document()->isModified()) { QString t, s; const bool r = edit_->saveInlineSide(this, false, &t, &s); ok = r && ok; savedAny = savedAny || r; }
-        if (rightPreview_->document()->isModified()) { QString t, s; const bool r = edit_->saveInlineSide(this, true, &t, &s); ok = r && ok; savedAny = savedAny || r; }
+        if (leftPreview_->document()->isModified()) { if (rejectIfSideReadOnly(false, i18n::tr("保存覆盖"))) ok = false; else { QString t, s; const bool r = edit_->saveInlineSide(this, false, &t, &s); ok = r && ok; savedAny = savedAny || r; } }
+        if (rightPreview_->document()->isModified()) { if (rejectIfSideReadOnly(true, i18n::tr("保存覆盖"))) ok = false; else { QString t, s; const bool r = edit_->saveInlineSide(this, true, &t, &s); ok = r && ok; savedAny = savedAny || r; } }
     }
     bool virtualSaved = false;
     if (virtualView_ && virtualView_->isActive()) {
-        if (virtualView_->isSideDirty(false)) { QString st, err; const bool r = virtualView_->saveSide(false, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); }
-        if (virtualView_->isSideDirty(true)) { QString st, err; const bool r = virtualView_->saveSide(true, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); }
+        if (virtualView_->isSideDirty(false)) { if (rejectIfSideReadOnly(false, i18n::tr("保存覆盖"))) ok = false; else { QString st, err; const bool r = virtualView_->saveSide(false, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); } }
+        if (virtualView_->isSideDirty(true)) { if (rejectIfSideReadOnly(true, i18n::tr("保存覆盖"))) ok = false; else { QString st, err; const bool r = virtualView_->saveSide(true, &st, &err); ok = r && ok; virtualSaved = virtualSaved || r; if (!st.isEmpty()) statusLabel_->setText(st); if (!r && !err.isEmpty()) QMessageBox::warning(this, i18n::tr("保存失败"), err); } }
     }
     if (structured_->hasDirtySide(false)) { const bool r = saveStructuredTreeSide(false); ok = r && ok; savedAny = savedAny || r; }
     if (structured_->hasDirtySide(true)) { const bool r = saveStructuredTreeSide(true); ok = r && ok; savedAny = savedAny || r; }
@@ -377,8 +378,8 @@ void TextComparePage::setInlineDirty()
     if (virtualView_ && virtualView_->isActive()) {
         const bool ld = virtualView_->isSideDirty(false), rd = virtualView_->isSideDirty(true);
         const bool was = property("textInlineUnsaved").toBool(), dirty = ld || rd;
-        leftSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && ld);
-        rightSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && rd);
+        leftSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && !isSideReadOnly(false) && ld);
+        rightSaveButton_->setEnabled(!isComparisonRunning() && !virtualView_->isSaving() && !isSideReadOnly(true) && rd);
         setProperty("textInlineUnsaved", dirty);
         if (was != dirty) emit inlineDirtyChanged(dirty);
         editModeLabel_->setText((ld && rd) ? i18n::tr("虚拟补丁 · 左右未保存") : (ld ? i18n::tr("虚拟补丁 · 左未保存") : (rd ? i18n::tr("虚拟补丁 · 右未保存") : i18n::tr("虚拟补丁编辑"))));
@@ -693,9 +694,10 @@ bool TextComparePage::reloadStructuredTree()
 }
 bool TextComparePage::saveStructuredTreeSide(bool rightSide)
 {
+    if (rejectIfSideReadOnly(rightSide, i18n::tr("保存覆盖"))) return false;
     QString p = inputPath(rightSide), st; QString& cp = rightSide ? comparedRightPath_ : comparedLeftPath_;
     const bool ok = structured_->saveTreeSide(this, rightSide, rightSide ? &edit_->rightSnapshot() : &edit_->leftSnapshot(), &p, &cp, &st);
-    if (ok) { setInputPath(rightSide, p); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false); refreshEncodingLabels(); emit inlineDirtyChanged(hasUnsavedChanges()); }
+    if (ok) { setInputPath(rightSide, p); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false); refreshEncodingLabels(); emit inlineDirtyChanged(hasUnsavedChanges()); emit documentSaved(); }
     if (!st.isEmpty()) statusLabel_->setText(st); return ok;
 }
 bool TextComparePage::exportNormalizedFiles(const QString& l, const QString& r, QString* e) const { return structured_->exportNormalizedFiles(l, r, e); }
@@ -704,6 +706,7 @@ bool TextComparePage::exportUnifiedPatchTo(const QString& pp, int ctx, QString* 
 bool TextComparePage::applyUnifiedPatchFromText(const QString& pt, bool tr, bool rev, QString* e)
 {
     if (isComparisonRunning()) { if (e) *e = i18n::tr("当前正在比较中。"); return false; }
+    if (isSideReadOnly(tr)) { if (e) *e = i18n::tr("目标侧已设为只读锁定，无法应用补丁。"); return false; }
     QString st; if (!edit_->applyUnifiedPatchFromText(pt, inputPath(tr), tr, rev, &st, e)) return false;
     statusLabel_->setText(st); if (canRecompare()) recompare(); return true;
 }

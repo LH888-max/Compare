@@ -726,14 +726,15 @@ void ImageViewportController::showImagePreview(QLabel* label, QScrollArea* scrol
         for (int i = 0; i < differenceRegions_.size(); ++i) if (i != currentRegionIndex_) drawOne(i, false);
         if (currentRegionIndex_ >= 0 && currentRegionIndex_ < differenceRegions_.size()) drawOne(currentRegionIndex_, true);
     }
+    const QPoint imgAOriginOffset = paneOriginInCanvas + canvasOrigin_;
     if (regionController_ && regionController_->hasAnyRegionFilter() && !transFull.isEmpty() && !finalPixmap.isNull()) {
         QPainter painter(&finalPixmap);
         regionController_->paintOverlays(
-            &painter, dispSize, transFull, paneOriginInCanvas,
+            &painter, dispSize, transFull, imgAOriginOffset,
             [this, &trueFull](const QRect& r) { return transformedRegion(r, trueFull); }, dark);
     }
     if (!measuredRegion_.isEmpty() && !transFull.isEmpty() && !finalPixmap.isNull()) {
-        const QRect region = transformedRegion(measuredRegion_.translated(-paneOriginInCanvas), trueFull);
+        const QRect region = transformedRegion(measuredRegion_.translated(-imgAOriginOffset), trueFull);
         if (!region.isEmpty()) {
             QPainter painter(&finalPixmap);
             painter.setRenderHint(QPainter::Antialiasing, false);

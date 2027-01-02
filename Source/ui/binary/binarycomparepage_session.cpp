@@ -288,6 +288,14 @@ bool BinaryComparePage::exportBinaryPatchTo(const QString& patchPath, QString* e
 bool BinaryComparePage::applyBinaryPatchFile(const QString& patchPath, bool targetRightSide, bool reverse, QString* error)
 {
     if (busy()) { if (error) *error = i18n::tr("当前任务正在运行，请稍后再应用补丁。"); return false; }
+    if (isSideReadOnly(targetRightSide)) {
+        if (error) {
+            *error = targetRightSide
+                ? i18n::tr("右侧文件已设为只读锁定，无法写入。请先解除右侧只读锁。")
+                : i18n::tr("左侧文件已设为只读锁定，无法写入。请先解除左侧只读锁。");
+        }
+        return false;
+    }
     if (hasUnsavedEdits()) { if (error) *error = i18n::tr("当前存在未保存的十六进制修改，请先保存或放弃后再应用补丁。"); return false; }
     if (ui_.leftHexEdit) ui_.leftHexEdit->releaseFileHandle();
     if (ui_.rightHexEdit) ui_.rightHexEdit->releaseFileHandle();

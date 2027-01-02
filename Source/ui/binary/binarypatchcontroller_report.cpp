@@ -190,11 +190,12 @@ QString BinaryPatchAndExportController::applyShowBytes(DiffOverviewWidget* diffO
     *synchronizingScroll = false;
     diffOverview->setViewport(leftHex->firstOffset(), leftHex->visibleByteCount());
     const quint64 lineNumber = (logicalA / static_cast<quint64>(lineBytes)) + 1;
-    return i18n::tr("差异：第 ") + QString::number(lineNumber)
-        + i18n::tr(" 行 · A ") + BinaryCompareRunner::formatHexOffset(range.offsetA)
-        + i18n::tr(" · B ") + BinaryCompareRunner::formatHexOffset(range.offsetB)
-        + i18n::tr(" · ") + formatutils::formatBytes(range.lengthA, formatutils::ByteUnitStyle::Short)
-        + i18n::tr(" / ") + formatutils::formatBytes(range.lengthB, formatutils::ByteUnitStyle::Short);
+    return i18n::tr("差异：第 %1 行 · A %2 · B %3 · %4 / %5")
+        .arg(lineNumber)
+        .arg(BinaryCompareRunner::formatHexOffset(range.offsetA),
+             BinaryCompareRunner::formatHexOffset(range.offsetB),
+             formatutils::formatBytes(range.lengthA, formatutils::ByteUnitStyle::Short),
+             formatutils::formatBytes(range.lengthB, formatutils::ByteUnitStyle::Short));
 }
 
 void BinaryPatchAndExportController::applyShowOffset(DiffOverviewWidget* diffOverview,

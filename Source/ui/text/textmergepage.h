@@ -85,6 +85,8 @@ public:
                          const std::function<void()>& onInputsChanged,
                          const std::function<void()>& onBusyChanged,
                          const std::function<void()>& onDirtyChanged) override;
+    void bindDocumentSavedSignal(QObject* receiver,
+                                 const std::function<void()>& onSaved) override;
     bool startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath) override;
     bool startWorkflowThreeWayMerge(
         const QString& basePath,

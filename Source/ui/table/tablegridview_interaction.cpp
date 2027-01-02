@@ -28,6 +28,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <limits>
 
 
 void TableGridView::applyDefaultColumnWidths()
@@ -593,22 +594,52 @@ void TableGridView::syncSelectionFrom(bool fromRight)
 
 quint64 TableGridView::computeInsertRowForSide(int visualRow, bool rightSide, bool hasHeader) const
 {
-    if (!dataset_ || dataset_->rows.isEmpty()) return hasHeader ? 2 : 1;
+    const quint64 minDataRow = hasHeader ? 2 : 1;
+    if (!dataset_ || dataset_->rows.isEmpty()) return minDataRow;
     const int n = dataset_->rows.size();
     const int start = qBound(0, visualRow, n - 1);
+    if (dataset_->sortSection >= 0) {
+        // When sorted by a column header, derive insertion position from natural row order
+        // rather than sorted visual neighbors so we never insert above the header row.
+        const auto* target = dataset_->rowAt(start);
+        const quint64 srcRow = target ? (rightSide ? target->rowA : target->rowB) : 0;
+        quint64 bestPrevDst = 0;
+        quint64 bestPrevSrc = 0;
+        quint64 bestNextDst = 0;
+        quint64 bestNextSrc = std::numeric_limits<quint64>::max();
+        const auto scanList = [&](const QVector<tablecompare::TableDifference>& list) {
+            for (const auto& d : list) {
+                const quint64 dst = rightSide ? d.rowB : d.rowA;
+                const quint64 src = rightSide ? d.rowA : d.rowB;
+                if (dst == 0 || src == 0) continue;
+                if (srcRow > 0 && src < srcRow && src >= bestPrevSrc) {
+                    bestPrevSrc = src;
+                    bestPrevDst = dst;
+                } else if (srcRow > 0 && src > srcRow && src < bestNextSrc) {
+                    bestNextSrc = src;
+                    bestNextDst = dst;
+                }
+            }
+        };
+        scanList(dataset_->differences);
+        scanList(dataset_->equalRows);
+        if (bestPrevDst > 0) return qMax(minDataRow, bestPrevDst + 1);
+        if (bestNextDst > 0) return qMax(minDataRow, bestNextDst);
+        return minDataRow;
+    }
     for (int r = start - 1; r >= 0; --r) {
         if (const auto* d = dataset_->rowAt(r)) {
             const quint64 sideRow = rightSide ? d->rowB : d->rowA;
-            if (sideRow > 0) return sideRow + 1;
+            if (sideRow > 0) return qMax(minDataRow, sideRow + 1);
         }
     }
     for (int r = start + 1; r < n; ++r) {
         if (const auto* d = dataset_->rowAt(r)) {
             const quint64 sideRow = rightSide ? d->rowB : d->rowA;
-            if (sideRow > 0) return sideRow;
+            if (sideRow > 0) return qMax(minDataRow, sideRow);
         }
     }
-    return hasHeader ? 2 : 1;
+    return minDataRow;
 }
 
 void TableGridView::updateActionButtons()
@@ -727,13 +758,14 @@ void TableGridView::showCellContextMenu(QTableView* sourceView, bool rightSide, 
     view->setCurrentIndex(idx);
     const int row = idx.row();
     const int dataCol = idx.column() - 1;
+    const auto refOpt = dataset_->rowRefAt(row);
     const tablecompare::TableDifference* diff = dataset_->rowAt(row);
-    if (!diff) return;
+    if (!refOpt || !diff) return;
 
     QMenu menu(view);
     if (dataCol >= 0) {
         QAction* editAct = menu.addAction(i18n::tr("编辑此单元格 (双击 / F2)"));
-        editAct->setEnabled(dataset_->isSideCellEditable(*diff, dataCol, rightSide));
+        editAct->setEnabled(dataset_->isSideCellEditableForRef(*refOpt, dataCol, rightSide));
         connect(editAct, &QAction::triggered, this, [this, rightSide, row, dataCol, diff]() {
             if (dataset_->isCellTruncated(*diff, dataCol, rightSide)) {
                 emit fullCellEditRequested(rightSide, row, dataCol);
@@ -743,8 +775,10 @@ void TableGridView::showCellContextMenu(QTableView* sourceView, bool rightSide, 
         });
         menu.addSeparator();
 
-        const bool hasRowA = diff->rowA > 0;
-        const bool hasRowB = diff->rowB > 0;
+        const bool hasRowA = !dataset_->isSideMissingForRef(*refOpt, false)
+            && !dataset_->isSideRowDeletedForRef(*refOpt, false);
+        const bool hasRowB = !dataset_->isSideMissingForRef(*refOpt, true)
+            && !dataset_->isSideRowDeletedForRef(*refOpt, true);
         const bool hasBoth = hasRowA && hasRowB;
         if (hasBoth) {
             QAction* cellLtoR = menu.addAction(i18n::tr("用左侧值覆写右侧单元格"));

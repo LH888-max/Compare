@@ -203,8 +203,8 @@ void BinaryComparePage::wireHexViews()
     };
     const auto syncEditActions = [this]() {
         const bool isRunning = busy();
-        ui_.saveLeftEditsAction->setEnabled(!isRunning && ui_.leftHexEdit->hasEdits());
-        ui_.saveRightEditsAction->setEnabled(!isRunning && ui_.rightHexEdit->hasEdits());
+        ui_.saveLeftEditsAction->setEnabled(!isRunning && !isSideReadOnly(false) && ui_.leftHexEdit->hasEdits());
+        ui_.saveRightEditsAction->setEnabled(!isRunning && !isSideReadOnly(true) && ui_.rightHexEdit->hasEdits());
         ui_.undoEditAction->setEnabled(!isRunning && (ui_.leftHexEdit->canUndoEdit() || ui_.rightHexEdit->canUndoEdit()));
         ui_.redoEditAction->setEnabled(!isRunning && (ui_.leftHexEdit->canRedoEdit() || ui_.rightHexEdit->canRedoEdit()));
         emit dirtyChanged(hasUnsavedEdits());

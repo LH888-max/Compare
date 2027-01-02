@@ -58,6 +58,7 @@ class TableDirtyBuffer final {
 public:
     enum class OpKind {
         CellEdit,
+        RowReplace,
         RowDelete,
         RowInsert
     };
@@ -67,17 +68,18 @@ public:
         bool rightSide = false;
         bool isEqual = false;
         int rowIndex = -1;
-        quint64 origRow1Based = 0; // For CellEdit / RowDelete
+        quint64 origRow1Based = 0; // For CellEdit / RowReplace / RowDelete
         quint64 insertAtOrigRow1Based = 0; // For RowInsert
         int logicalCol = -1; // For CellEdit
         QString oldValue;
         QString newValue;
-        QVector<QPair<int, QString>> rowCells; // For RowInsert
+        QVector<QPair<int, QString>> rowCells; // For RowInsert / RowReplace
     };
 
     static constexpr int kMaxUndoDepth = 200;
 
     void clear();
+    void clearSide(bool rightSide);
 
     void pushCellEdit(bool rightSide,
                       bool isEqual,
@@ -86,6 +88,12 @@ public:
                       int logicalCol,
                       const QString& oldValue,
                       const QString& newValue);
+
+    void pushRowReplace(bool rightSide,
+                        bool isEqual,
+                        int rowIndex,
+                        quint64 origRow1Based,
+                        const QVector<QPair<int, QString>>& logicalColValues);
 
     void pushRowDelete(bool rightSide,
                        bool isEqual,
@@ -127,16 +135,31 @@ private:
         QHash<int, QString> cells;
     };
 
+    struct OverlayState {
+        QHash<TableOverlayCellKey, QString> cellOverrides;
+        QHash<TableOverlayCellKey, quint64> cellOrigRows;
+        QHash<TableOverlayRowKey, quint64> deletedRows;
+        QHash<TableOverlayRowKey, InsertedRowOverlay> insertedRows;
+
+        void clear()
+        {
+            cellOverrides.clear();
+            cellOrigRows.clear();
+            deletedRows.clear();
+            insertedRows.clear();
+        }
+    };
+
+    static void applyOperation(const Operation& op, OverlayState* state);
+    void appendUndoOperation(Operation op);
     void rebuildOverlay();
 
     QVector<Operation> undoStack_;
     QVector<Operation> redoStack_;
 
-    // Derived overlays (rebuilt deterministically from undoStack_)
-    QHash<TableOverlayCellKey, QString> cellOverrides_;
-    QHash<TableOverlayCellKey, quint64> cellOrigRows_;
-    QHash<TableOverlayRowKey, quint64> deletedRows_;
-    QHash<TableOverlayRowKey, InsertedRowOverlay> insertedRows_;
+    // Base overlay folds operations evicted past kMaxUndoDepth so unsaved edits are never dropped.
+    OverlayState baseOverlay_;
+    OverlayState overlay_;
 };
 
 #endif // BFC_TABLEDIRTYBUFFER_H

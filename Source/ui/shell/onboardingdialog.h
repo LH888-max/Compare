@@ -29,7 +29,7 @@ public:
 private:
     void applySelectedTheme(const QString& modeKey);
     void onFinishClicked();
-    void runOptionalIntegrations(bool installExplorer, bool installGit);
+    void runOptionalIntegrations(bool installExplorer, bool installGit, const QString& targetLang);
 
     SegmentedGroup* themeGroup_ = nullptr;
     QToolButton* systemBtn_ = nullptr;

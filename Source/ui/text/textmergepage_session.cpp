@@ -95,6 +95,12 @@ void TextMergePage::bindHostSignals(QObject* receiver,
     if (onBusyChanged) connect(this, &TextMergePage::busyChanged, receiver, [onBusyChanged]() { onBusyChanged(); });
     if (onDirtyChanged) connect(this, &TextMergePage::dirtyChanged, receiver, [onDirtyChanged](bool) { onDirtyChanged(); });
 }
+void TextMergePage::bindDocumentSavedSignal(QObject* receiver,
+                                            const std::function<void()>& onSaved)
+{
+    if (!receiver || !onSaved) return;
+    connect(this, &TextMergePage::mergedFileSaved, receiver, [onSaved](const QString&) { onSaved(); });
+}
 bool TextMergePage::startWorkflowTwoWayMerge(const QString& leftPath, const QString& rightPath)
 {
     startTwoWayMerge(leftPath, rightPath);
@@ -229,10 +235,26 @@ void TextMergePage::dropFiles(const QStringList& paths, std::optional<int> slot)
         setDropStatus(i18n::tr("请拖入一个至三个本地文本文件。"));
         return;
     }
-    if (paths.size() == 3) { setInputPath(1, paths.at(0)); setInputPath(0, paths.at(1)); setInputPath(2, paths.at(2)); }
-    else if (paths.size() == 2) { setInputPath(1, paths.at(0)); setInputPath(2, paths.at(1)); }
-    else {
+    const auto canReplaceSourceSlot = [this](int inputSlot) -> bool {
+        if (inputSlot == 1 && isSlotReadOnly(0)) {
+            setDropStatus(i18n::tr("左侧源路径已设为只读锁定，无法通过拖放替换。请先解除锁定。"));
+            return false;
+        }
+        if (inputSlot == 2 && isSlotReadOnly(1)) {
+            setDropStatus(i18n::tr("右侧源路径已设为只读锁定，无法通过拖放替换。请先解除锁定。"));
+            return false;
+        }
+        return true;
+    };
+    if (paths.size() == 3) {
+        if (!canReplaceSourceSlot(1) || !canReplaceSourceSlot(2)) return;
+        setInputPath(1, paths.at(0)); setInputPath(0, paths.at(1)); setInputPath(2, paths.at(2));
+    } else if (paths.size() == 2) {
+        if (!canReplaceSourceSlot(1) || !canReplaceSourceSlot(2)) return;
+        setInputPath(1, paths.at(0)); setInputPath(2, paths.at(1));
+    } else {
         const int targetSlot = slot.value_or(inputPath(1).isEmpty() ? 1 : (inputPath(0).isEmpty() ? 0 : 2));
+        if (!canReplaceSourceSlot(targetSlot)) return;
         setInputPath(targetSlot, paths.first());
     }
     if (!inputPath(1).isEmpty() && !inputPath(2).isEmpty() && !hasUnsavedChanges()) startMerge();
@@ -373,6 +395,10 @@ void TextMergePage::setOutputPath(const QString& path)
 
 bool TextMergePage::saveResult()
 {
+    if (isSlotReadOnly(2)) {
+        statusLabel_->setText(i18n::tr("合并结果区已设为只读锁定，无法写入。请先解除输出只读锁。"));
+        return false;
+    }
     if (outputEditSyncTimer_ && outputEditSyncTimer_->isActive()) {
         outputEditSyncTimer_->stop();
         syncUiAfterOutputEdit();

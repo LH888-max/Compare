@@ -6,6 +6,7 @@
 <ul>
 <li><b>Cross-format comparison:</b> Compare any supported table format directly against another—for example, an Excel <code>.xlsx</code> sheet on the Left against a <code>.csv</code>, <code>.jsonl</code>, or SQLite database table on the Right without manual conversion.</li>
 <li><b>Freeze Key Columns:</b> When inspecting wide spreadsheets with dozens of columns, toggle <b>Freeze Key Columns</b> on the toolbar to pin row numbers and key columns (or the first column if no key is assigned) while scrolling horizontally.</li>
+<li><b>Inline character-level diff highlight &amp; column-header sorting:</b> Both differing cells and the bottom detail panel highlight exact changed characters inside long text values. Click any column header to cycle virtualized <b>Ascending / Descending / Natural</b> sorting without slowing down large tables.</li>
 <li><b>Key-column auto-sort vs. row-order comparison:</b> Enable <b>Auto-sort by Key Columns</b> to align rows by primary key (such as Order ID or SKU) even when rows were inserted, deleted, or shuffled; disable sorting when you want strict row-by-row positional comparison.</li>
 </ul>
 
@@ -40,9 +41,9 @@
 <h2>In-Place Editing, Orphan-Row Merge &amp; Safe Write-Back</h2>
 <p>Once differences are reviewed, update and reconcile data right inside Table Compare:</p>
 <ul>
-<li><b>True in-cell inline editing:</b> Double-click any writable cell to edit directly inside the grid without modal popups. Press <code>Enter</code> to commit, <code>Tab</code> to advance to the next cell, <code>Esc</code> to cancel, and use <code>Ctrl+Z</code> / <code>Ctrl+Y</code> for multi-step undo/redo with live diff recalculation.</li>
+<li><b>In-cell editing, in-memory dirty buffer &amp; full undo:</b> Double-click any writable cell to edit inline (<code>Enter</code> commit, <code>Tab</code> next cell, <code>Esc</code> cancel). All cell edits, copies, row inserts, and row deletes stage safely in an in-memory dirty buffer (shown with a <code>•</code> tab indicator) with full <code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo/redo—including row delete undo—and save atomically in one batch via <code>Ctrl+S</code> or <b>Save Changes</b>, protected by a unified Save/Discard/Cancel guard before closing or recomparing.</li>
 <li><b>Copy cells &amp; rows across sides:</b> Adopt selected cells or entire matched rows from Left to Right or Right to Left in one click.</li>
-<li><b>Orphan-row merge:</b> For rows that exist on only one side, <b>insert the missing row into the opposite side</b> or <b>delete the extra row</b> to reconcile datasets completely.</li>
+<li><b>Orphan-row merge:</b> For rows that exist on only one side, <b>insert the missing row into the opposite side</b> or <b>mark the extra row for deletion</b> (with confirmation and <code>Ctrl+Z</code> undo) to reconcile datasets completely.</li>
 <li><b>Safe write-back guarantees:</b> Saving CSV/TSV preserves the original file encoding and line endings; saving <code>.xlsx</code> preserves sibling worksheets and cell styling. Legacy <code>.xls</code>, SQLite, HTML, and <code>.ods</code> open in read-only safe mode to protect complex container integrity.</li>
 </ul>
 
