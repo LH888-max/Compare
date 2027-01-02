@@ -44,18 +44,18 @@ function Invoke-PhaseCommand {
     if ($code -eq 0) {
         $warns = @($lines | Where-Object { $_ -match ':\s*warning C\d+' }).Count
         $summaryLine = @($lines | Where-Object { $_ -match 'tests passed|RESULT=|Configuring done|Generating done|Total Test time' } | Select-Object -Last 2) -join ' | '
-        Write-Output ("COMPACT_OK step={0}; elapsedMs={1}; warnings={2}; log={3}{4}" -f $StepLabel, $sw.ElapsedMilliseconds, $warns, $logFile, $(if ($summaryLine) { "; detail=$summaryLine" } else { '' }))
+        [Console]::WriteLine(("COMPACT_OK step={0}; elapsedMs={1}; warnings={2}; log={3}{4}" -f $StepLabel, $sw.ElapsedMilliseconds, $warns, $logFile, $(if ($summaryLine) { "; detail=$summaryLine" } else { '' })))
         return 0
     }
-    Write-Output ("COMPACT_FAIL step={0}; exit={1}; elapsedMs={2}; log={3}" -f $StepLabel, $code, $sw.ElapsedMilliseconds, $logFile)
+    [Console]::WriteLine(("COMPACT_FAIL step={0}; exit={1}; elapsedMs={2}; log={3}" -f $StepLabel, $code, $sw.ElapsedMilliseconds, $logFile))
     $errs = @($lines | Where-Object {
         ($_ -match '^(FAILED:|ninja:|CMake Error|LINK :|fatal error|\s*\d+\s*-\s*.*\(Failed\))') -or
         ($_ -match ':\s*error (C|LNK)\d+') -or
         ($_ -match 'tests passed')
     })
-    foreach ($l in ($errs | Select-Object -First 40)) { Write-Output $l }
+    foreach ($l in ($errs | Select-Object -First 40)) { [Console]::WriteLine($l) }
     if ($errs.Count -eq 0) {
-        foreach ($l in ($lines | Select-Object -Last 30)) { Write-Output $l }
+        foreach ($l in ($lines | Select-Object -Last 30)) { [Console]::WriteLine($l) }
     }
     return $code
 }

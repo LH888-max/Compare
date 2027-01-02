@@ -890,7 +890,7 @@ void WindowTests::exhaustiveClickableUiAudit()
                 painter.fillRect(QRect(page.left() + 24, page.top() + 24, page.width() - 48, 72), QColor(10, 132, 255, 28));
                 painter.drawText(QRect(page.left() + 40, page.top() + 36, page.width() - 80, 48),
                                  Qt::AlignLeft | Qt::AlignVCenter,
-                                 QStringLiteral("Compare v9.1.0 — 差异对比打印预览样张"));
+                                 QStringLiteral("Compare v9.2.0 — 差异对比打印预览样张"));
                 painter.drawRect(page.adjusted(24, 112, -24, -48));
                 painter.drawText(page.adjusted(40, 128, -40, -64), Qt::AlignTop | Qt::AlignLeft,
                                  QStringLiteral("左侧：engine_v1.cpp\n右侧：engine_v2.cpp\n\n差异段 1：int computeScore(..., int weight = 3)\n差异段 2：bool isReady() { return true; }"));

@@ -4,6 +4,27 @@
 
 ---
 
+## v9.2.0（2027-01-02 · 构建号 `20270102_100500` · Tag `v9.2.0`）
+
+> 主题：**商业级成熟度跃迁版（Batch 1–6 全量交付 + 三路独立对抗复审全 GO · 0 P0 / 0 P1 · 模块化 12 子 `CMakeLists` 与 `bfc_ui_viewers` 4 微库解耦 · 全 11 工作流 100% 体验统一与 23 条防旁路机审 + 运行时契约矩阵 · BC5 纯本地短板最终补完：多级文件夹会话树与规则继承 / 文件夹双进度条批量抽屉与一键重试 / 文本 `F6` 可视化手工对齐与行书签 / 表格列显隐拖拽重排与浮点相对容差 · 零固定等待测试 / `v8.x–v9.1.0` 迁移冻结夹具 / 50 轮全 11 工作流零泄漏压测 / 沙盒静默安装 E2E / `.pdb` 符号归档 · 全仓 `5,682/5,682` 英文商业级润色与死代码清扫 · 77/77 离屏 + 74/74 实窗 CTest + `2,197` 畸形 + `67` 工作流 + `21` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.73 MiB` / 便携目录 `47.05 MiB`）**
+
+- **架构手术式解耦、编译隔离与热点拆解（Batch 1）**：
+  - 将 `Source/CMakeLists.txt`（1,911 行巨石）拆分为根文件 + 11 个模块化子 `CMakeLists.txt` 并联动 `dev.ps1 -Affected` 精准映射受影响构建目标；拆出 `apptheme_tokens.h` / `apptheme_dialogs.h` / `shellstatus.h` 砍断高频公共头扇出；
+  - 切断 `bfc_ui_kit -> bfc_application` 反向依赖，将 `bfc_ui_viewers` 拆为 4 个物理隔离微库（`archive`/`executable`/`media`/`registry`），核心层拆出 `bfc_algo_archive` / `bfc_algo_table` / `bfc_table_adapters`；提前拆解 6 个临红线热点文件。
+- **全 11 工作流 100% 体验统一与架构防旁路落地（Batch 2）**：
+  - 一次性清零 11 项跨工作流不一致：全 11 页统一右下角 `14px` 自适应 `ShellStatus`、顶栏取消按钮、`CompareShellHeader` 路径栏、`persistHeaderWidths()`/`persistSplitter()`、`installStandardShortcuts()`/`installLinkedFontZoom()`、`SegmentedGroup`、`Ctrl+F`/`Esc` 焦点闭环、主视图右键菜单、`EmptyStateOverlay`、`ToastWidget` 与全 11 套 `SessionRulesDialog`（补齐 PE / 媒体规则弹窗并清除 `TextMergePage` 旧式 `rulesWidget_` 坏先例）；
+  - `audit_perf_hotpaths.py` 新增 3 条防旁路机审规则（**23/23 规则 0 违规** + 23/23 `--self-test` 全绿），新增基于 `workflowfactory` 的全工作流运行时契约矩阵 `test_workflow_maturity_contracts`。
+- **BC5 纯本地专业短板最终补完（Batch 3）**：
+  - **首页多级文件夹会话树与规则继承**：支持多级嵌套目录、拖拽整理与子会话继承父目录过滤/比较规则（100% 兼容历史扁平会话）；
+  - **文件夹批量操作进度抽屉（`FolderBatchProgressDrawer`）**：总进度 + 当前文件双进度条、实时吞吐速率、预估剩余时间（ETA）及可交互失败/跳过文件列表一键重试；
+  - **文本可视化手工对齐（`F6`）与行书签**：跨栏锚定强制对齐（覆盖自动对齐）以及 `Ctrl+F2` / `F2` / `Shift+F2` / 编号书签与沟槽点击跳转；
+  - **表格列显隐/拖拽重排与数值浮点容差**：双栏表头同步拖拽重排、一键仅显示差异列/恢复默认列布局，以及全局与单列绝对/相对浮点容差。
+- **商业级 QA 体系、英文商业润色、死代码清扫与三路对抗复审（Batch 4–6）**：
+  - 补强 5 个薄弱 `t2_ui` 套件并全仓清零 `62` 处固定 `QTest::qWait`/`sleep`；冻结 `v8.x`/`v9.0.0`/`v9.1.0` 迁移夹具（`test_config_migration`）；新增 50 轮全 11 工作流资源零泄漏压测；落地 Inno Setup 沙盒静默安装/升级/卸载 E2E（`test_installer_e2e.ps1`）、`.pdb` 符号随版归档（`archive_symbols.ps1`）、崩溃恢复引导与 Authenticode 签名钩子（`sign_artifacts.ps1`）；
+  - 完成全仓 `5,682/5,682` 条英文文案母语润色与 4 卷 22 主题双语离线帮助同步；三路独立对抗复审 + 全仓死代码/过时文档审计清零全部 8 P1 + 7 P2（含批量重试日志保护、表格相对容差继承、拖拽 `QDrag` 生命周期、分组冲突防覆写、规则弹窗溢裁、`en_US` 零 CJK / 零 `&` 助记符异常与暗色 WCAG `≥ 6.3:1`）及过时配置/脚本/死 QSS/0 调用接口（`79a994b`），复审三路均签收 **GO（0 P0 / 0 P1）**。
+
+---
+
 ## v9.1.0（2026-12-31 · 构建号 `20261231_113300` · Tag `v9.1.0`）
 
 > 主题：**全表面 100% Apple 视觉统一 × BC5 纯本地重度微操封顶版（Batch 1–6 全量交付 + 双路独立对抗复审双 GO · 0 P0 / 0 P1 · 交互式 Text Details / 三方就地决策流 / 选区草稿对比 / 18px Bezier 差异连接带 · 文件夹差异搜内容 / 批量容错队列 / `@script.txt` 导出向导 / 表格格内直编与关键列冻结 / 双边 HexInspectorBar / 图像框选测量与多帧动图 · 全仓 QTreeView/工具栏/4 大原生弹窗 100% Apple 化 · 帮助中心精修 / 暗色高密度 WCAG 校准 / Apple 极简双主题安装器 · 75/75 离屏 + 72/72 实窗 CTest + `5,495/5,495` 零漏译 + `2,197` 畸形 + `67` 工作流 + `21` GB 级大样本 + `104/104` 双语 DPI 实窗全绿 · 安装包 `16.65 MiB` / 便携目录 `46.82 MiB`）**

@@ -298,9 +298,10 @@ int main(int argc, char* argv[])
             failures += !require(table->model()->rowCount() == fullRows,
                                  "clearing quick filter should restore all media metadata rows");
 
-            // Swap exchanges left and right paths
+            // Swap exchanges left and right paths (triggers async recompare; wait until idle before next action)
             swapBtn->click();
-            QApplication::processEvents();
+            failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                                 "media swap recompare should complete cleanly");
             failures += !require(dialog.inputPath(false) == right && dialog.inputPath(true) == left,
                                  "media swap should exchange left and right paths");
 

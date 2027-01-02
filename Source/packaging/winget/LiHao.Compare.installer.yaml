@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
 
 PackageIdentifier: LiHao.Compare
-PackageVersion: 9.1.0
+PackageVersion: 9.2.0
 Platform:
   - Windows.Desktop
 MinimumOSVersion: 10.0.19041.0
@@ -21,10 +21,10 @@ FileExtensions:
   - bfcsession
   - bfcworkspace
 ProductCode: '{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}_is1'
-ReleaseDate: 2026-12-31
+ReleaseDate: 2027-01-02
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/LH888-max/Compare/releases/download/v9.1.0/Compare_v9.1.0_Setup_x64.exe
-    InstallerSha256: 19A2443E2E9580EDC6DB6D85205CD5586FB83CAC14B81130F6F26FEE78F148EF
+    InstallerUrl: https://github.com/LH888-max/Compare/releases/download/v9.2.0/Compare_v9.2.0_Setup_x64.exe
+    InstallerSha256: CEEC5B7E661EC6457A46529142C4D677A86D188ACD691F09E9191DAAAB80BC82
 ManifestType: installer
 ManifestVersion: 1.6.0

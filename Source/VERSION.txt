@@ -1,3 +1,3 @@
-Software-Version: v9.1.0
-Build: 20261231_113300
+Software-Version: v9.2.0
+Build: 20270102_100500
 Version-Policy: SemVer (vMAJOR.MINOR.PATCH)

@@ -1,6 +1,6 @@
 # Compare 对比大师 — 迭代路线图（活跃精简版）
 
-> 更新日期：2026-12-31 · 当前正式基线：**`v9.1.0`**（构建号 `20261231_113300`，Tag `v9.1.0`）· 下期活跃规划：**`v9.2.0`**（商业级成熟度跃迁，待开启 `feat/v9.2.0`）
+> 更新日期：2027-01-02 · 当前正式基线：**`v9.2.0`**（构建号 `20270102_100500`，Tag `v9.2.0`）· 下期规划：待定（按真实用户反馈与演进需求排期）
 > 工程规范：[AGENTS.md](AGENTS.md) · 工具手册：[TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md) · 代码地图：[CODE_MAP.md](Source/docs/CODE_MAP.md) · UI 规范：[DESIGN_SYSTEM.md](Source/ui/DESIGN_SYSTEM.md) · 性能与交互契约：[PERFORMANCE_AND_UX_CONTRACT.md](Source/docs/PERFORMANCE_AND_UX_CONTRACT.md) · 实测基线：[PERFORMANCE_BASELINE.md](Source/docs/PERFORMANCE_BASELINE.md) · 里程碑索引：[MILESTONES.md](Source/docs/MILESTONES.md) · 变更日志：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -21,9 +21,9 @@
 
 ---
 
-## 2. 活跃规划里程碑：`v9.2.0` — 商业级成熟度跃迁（全 11 页零差异统一 × 防旁路解耦 × 商业 QA × BC5 最终补完）
+## 2. 最新签收里程碑：`v9.2.0` — 商业级成熟度跃迁（全 11 页零差异统一 × 防旁路解耦 × 商业 QA × BC5 最终补完）
 
-> 状态：**规划定稿（待用户确认后先合入工具链提效基建至 `main`，再切 `feat/v9.2.0` 按批推进）** · 100% 向后兼容 `v9.*` 会话/配置/CLI。
+> 状态：**已全量交付并签收（2027-01-02 · 构建号 `20270102_100500` · Tag `v9.2.0`）** · 100% 向后兼容 `v9.*` 会话/配置/CLI。
 
 ### 前置基建（小步直合 `main`，免 L2）
 - [x] 本机 `sccache` 迁至 `D:\software\.sccache`（`24 GiB`）+ `VSLANG=1033` + `setup_fast_host.ps1` / `dev.ps1`（自动 `lld-link`）/ `-Compact` 低 Token 输出 / `test_real_samples.ps1 -LargeWorkers` 并行 / `test_dpi_real_samples.ps1` 分层真实样本 / `audit_perf_hotpaths.py` 规则 #20 `UI_RAW_QPRINTER_CONSTRUCTION`。
@@ -66,14 +66,14 @@
 - [x] 一次性同步更新 4 卷离线帮助文档、[CODE_MAP.md](Source/docs/CODE_MAP.md) 与 [TOOLS_GUIDE.md](Source/tools/TOOLS_GUIDE.md)。
 
 ### Batch 6 · 唯一 1 次双路独立对抗复审 + 唯一 1 次 `v9.2.0` L2 清洁发版
-- [ ] 代码质量 + 双主题 × 100%/150% DPI 实窗（含独立弹窗实图）双路独立对抗复审双 **GO（0 P0 / 0 P1）**。
-- [ ] `bump_version.ps1 -Version v9.2.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
-- [ ] `clean_workspace.ps1` → 清洁 L2 构建/测试/安检/封包/静默安装卸载 E2E → 归档 `.pdb` 符号 → 正式运行时全量验证（`verify_runtime` + `test_real_samples -Full -CleanPath` + `-Large` + `test_dpi_real_samples -Full` 104/104）。
-- [ ] 回填基线与清单 → `clean_workspace.ps1` → 合并 `feat/v9.2.0` 回 `main`、删临时分支、打 Tag `v9.2.0`、推送双远端。
+- [x] 代码质量 + 双主题 × 100%/150% DPI 实窗（含独立弹窗实图）双路独立对抗复审双 **GO（0 P0 / 0 P1）**。
+- [x] `bump_version.ps1 -Version v9.2.0` → `check_refactor_ledger.ps1 -Mode All` + `audit_perf_hotpaths.py` + `gate.ps1 -Mode Full -OffscreenTests` + `RevertCheck`。
+- [x] `clean_workspace.ps1` → 清洁 L2 构建/测试/安检/封包/静默安装卸载 E2E → 归档 `.pdb` 符号 → 正式运行时全量验证（`verify_runtime` + `test_real_samples -Full -CleanPath` + `-Large` + `test_dpi_real_samples -Full` 104/104）。
+- [x] 回填基线与清单 → `clean_workspace.ps1` → 合并 `feat/v9.2.0` 回 `main`、删临时分支、打 Tag `v9.2.0`、推送双远端。
 
 ---
 
 ## 3. 历史版本索引与发布规范
 
-- 当前已签收基线 **`v9.1.0`**（2026-12-31，构建号 `20261231_113300`，Tag `v9.1.0`）及更早里程碑（`v5.07–v9.1.0`）见 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md) 与 [CHANGELOG.md](CHANGELOG.md)；`Source/release/` 与 `Final_Releases/` 仅保留最近 2 版（`v9.0.0`、`v9.1.0`），更早归档由 Git Tag 永久保存。
+- 当前已签收基线 **`v9.2.0`**（2027-01-02，构建号 `20270102_100500`，Tag `v9.2.0`）及更早里程碑（`v5.07–v9.2.0`）见 [Source/docs/MILESTONES.md](Source/docs/MILESTONES.md) 与 [CHANGELOG.md](CHANGELOG.md)；`Source/release/` 与 `Final_Releases/` 仅保留最近 2 版（`v9.1.0`、`v9.2.0`），更早归档由 Git Tag 永久保存。
 - 发布流程：特性分支验收通过后合入 `main` 并删临时分支 → `bump_version.ps1` 同步 5 处版本号 → 更新当期 `Source/release/vX.Y.Z/`（清理早于前两版的旧目录）、`LATEST.txt`、`CHANGELOG.md`、`MILESTONES.md`、`PERFORMANCE_BASELINE.md`、本文件与两份 `README.md` → 打 Tag `vX.Y.Z` → 推送 Gitee（`main` + Tag）与 GitHub（`release/vX.Y.Z` + Tag）。

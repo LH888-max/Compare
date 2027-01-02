@@ -74,7 +74,7 @@
 
 An objective comparison with popular desktop diff & merge tools (based on current public capabilities):
 
-| Capability | **Compare (v9.1.0)** | Beyond Compare 5 | WinMerge | Meld | KDiff3 |
+| Capability | **Compare (v9.2.0)** | Beyond Compare 5 | WinMerge | Meld | KDiff3 |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **License / Cost** | **GPLv3 (Free & Open Source)** | Commercial | GPLv2 (Free) | GPLv2 (Free) | GPLv2 (Free) |
 | **Platform** | Windows 10/11 x64 | Win / macOS / Linux | Windows | Linux / Win / macOS | Win / macOS / Linux |
@@ -136,7 +136,7 @@ Official manifest templates are maintained in-repo:
 Because **Compare** is an independent open-source project without a paid EV code-signing certificate, Windows Defender SmartScreen may show *"Windows protected your PC"* on new releases. Every official release publishes **`SHA256SUMS.txt`** built directly by GitHub Actions (`.github/workflows/release.yml`). Verify your download in PowerShell before running:
 
 ```powershell
-Get-FileHash .\Compare_v9.1.0_Setup_x64.exe -Algorithm SHA256
+Get-FileHash .\Compare_v9.2.0_Setup_x64.exe -Algorithm SHA256
 # Compare the hash against SHA256SUMS.txt on the GitHub Release page
 ```
 
