@@ -47,6 +47,7 @@ option(BFC_ENABLE_ASAN "Enable MSVC AddressSanitizer (/fsanitize=address) for me
 option(BFC_ENABLE_SCCACHE "Auto-enable sccache when compatible with MSVC /showIncludes encoding" ON)
 option(BFC_ENABLE_THIRD_PARTY_UNITY "Enable UNITY_BUILD for stable static third-party libraries only" ON)
 option(BFC_USE_LLD "Use lld-link when available for faster local dev linking" OFF)
+option(BFC_EMIT_RELEASE_PDB "Emit stripped Release .pdb symbol files alongside shipping binaries for crashdump analysis" OFF)
 set(BFC_LINK_JOBS "4" CACHE STRING "Max concurrent link jobs in Ninja JOB_POOLS (0 = unlimited)")
 
 if(BFC_ENABLE_SCCACHE AND NOT CMAKE_CXX_COMPILER_LAUNCHER AND NOT BFC_ENABLE_ASAN)
@@ -129,6 +130,15 @@ add_link_options(
     "LINKER:/Brepro"
     "LINKER:/PDBALTPATH:%_PDB%"
 )
+if(BFC_EMIT_RELEASE_PDB AND NOT BFC_ENABLE_ASAN)
+    add_compile_options($<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C,CXX>>:/Z7>)
+    add_link_options(
+        $<$<CONFIG:Release>:LINKER:/DEBUG>
+        $<$<CONFIG:Release>:LINKER:/OPT:REF>
+        $<$<CONFIG:Release>:LINKER:/OPT:ICF>
+    )
+    message(STATUS "Release PDB symbol emission enabled (/Z7 + /DEBUG /OPT:REF /OPT:ICF, zero absolute PDB path)")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

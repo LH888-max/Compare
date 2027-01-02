@@ -182,8 +182,18 @@ void runTextAdvancedAndSemanticTests(QApplication& app, QTemporaryDir& directory
         auto* wWrapAct = wrapDlg.findChild<QAction*>(QStringLiteral("textWordWrapAction"));
         failures += !require(wLeft && wRight && wWrapAct, "soft-wrap controls should exist");
         wWrapAct->setChecked(true);
-        QTest::qWait(80);
-        app.processEvents();
+        const bool wrapReady = QTest::qWaitFor([&]() {
+            const QTextBlock bR0 = wRight->document()->findBlockByNumber(0);
+            const QTextBlock bL1 = wLeft->document()->findBlockByNumber(1);
+            const QTextBlock bR1 = wRight->document()->findBlockByNumber(1);
+            const int r0Lines = bR0.layout() ? bR0.layout()->lineCount() : 1;
+            const int tL1 = wLeft->cursorRect(QTextCursor(bL1)).top();
+            const int tR1 = wRight->cursorRect(QTextCursor(bR1)).top();
+            return r0Lines >= 2 && qAbs(tL1 - tR1) <= 2
+                && wLeft->verticalScrollBar()->maximum() > 0
+                && wRight->verticalScrollBar()->maximum() > 0;
+        }, 2000);
+        failures += !require(wrapReady, "soft-wrap layout sync should converge");
         const QTextBlock bR0 = wRight->document()->findBlockByNumber(0);
         const QTextBlock bL1 = wLeft->document()->findBlockByNumber(1);
         const QTextBlock bR1 = wRight->document()->findBlockByNumber(1);

@@ -241,13 +241,12 @@ int main(int argc, char* argv[])
                          "three bounded source previews should be visible");
 
     // v6.6.0-1 Track 4: pre-filled paths must auto-run 3-way merge WITHOUT clicking mergeButton
-    QElapsedTimer timer;
-    timer.start();
-    while (timer.elapsed() < 5000
-           && (dialog.busy() || !output || !output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
-        app.processEvents();
-        QThread::msleep(5);
-    }
+    failures += !require(
+        QTest::qWaitFor([&]() {
+            return !dialog.busy() && output
+                && output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"));
+        }, 5000),
+        "pre-filled 3-way merge paths should auto-run merge and populate editable conflict markers");
     failures += !require(output && output->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))
                          && output->toPlainText().contains(QStringLiteral(">>>>>>> RIGHT")),
                          "pre-filled 3-way merge paths should auto-run merge and populate editable conflict markers");
@@ -334,12 +333,7 @@ int main(int argc, char* argv[])
         return seen;
     };
     const auto waitMerge = [&] {
-        timer.restart();
-        while (!mergeButton->isEnabled() && timer.elapsed() < 5000) {
-            app.processEvents();
-            QThread::msleep(2);
-        }
-        return mergeButton->isEnabled();
+        return QTest::qWaitFor([&]() { return mergeButton->isEnabled(); }, 5000);
     };
     output->selectAll();
     output->insertPlainText(QStringLiteral("MANUAL REVIEW EDIT"));
@@ -413,14 +407,12 @@ int main(int argc, char* argv[])
         QPushButton* choiceButton = choiceDialog.findChild<QPushButton*>(buttonName);
         QTableView* choiceTable = choiceDialog.findChild<QTableView*>(
             QStringLiteral("conflictTable"));
-        QElapsedTimer choiceTimer;
-        choiceTimer.start();
-        while (choiceTimer.elapsed() < 5000
-               && (choiceDialog.busy() || !choiceButton || !choiceButton->isEnabled()
-                   || !choiceOutput || !choiceOutput->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() {
+                return !choiceDialog.busy() && choiceButton && choiceButton->isEnabled()
+                    && choiceOutput && choiceOutput->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"));
+            }, 5000),
+            "single-conflict dialog should finish auto-merge");
         if (choiceButton) choiceButton->click();
         app.processEvents();
         failures += !require(choiceOutput && choiceOutput->toPlainText() == expected
@@ -469,12 +461,9 @@ int main(int argc, char* argv[])
     QPlainTextEdit* multiOutput = multiDialog.findChild<QPlainTextEdit*>(
         QStringLiteral("mergeOutputEdit"));
     if (multiMerge) multiMerge->click();
-    timer.restart();
-    while (timer.elapsed() < 5000
-           && (!multiNext || !multiNext->isEnabled())) {
-        app.processEvents();
-        QThread::msleep(5);
-    }
+    failures += !require(
+        QTest::qWaitFor([&]() { return multiNext && multiNext->isEnabled(); }, 5000),
+        "two-conflict merge should complete and enable next conflict button");
     failures += !require(multiPosition && multiPosition->text() == QStringLiteral("冲突 1 / 2")
                          && multiPrevious && multiPrevious->isEnabled()
                          && multiNext && multiNext->isEnabled()
@@ -511,12 +500,9 @@ int main(int argc, char* argv[])
     QSplitter* cleanContent = cleanDialog.findChild<QSplitter*>(
         QStringLiteral("mergeContentSplitter"));
     if (cleanMerge) cleanMerge->click();
-    timer.restart();
-    while (timer.elapsed() < 5000
-           && (!cleanMerge || !cleanMerge->isEnabled())) {
-        app.processEvents();
-        QThread::msleep(5);
-    }
+    failures += !require(
+        QTest::qWaitFor([&]() { return cleanMerge && cleanMerge->isEnabled() && !cleanDialog.busy(); }, 5000),
+        "clean merge should finish");
     failures += !require(cleanOutput
                          && cleanOutput->toPlainText() == QStringLiteral("alpha\nleft\nomega\n")
                          && cleanConflicts && cleanConflicts->model() && cleanConflicts->model()->rowCount() == 0
@@ -538,11 +524,9 @@ int main(int argc, char* argv[])
     QPushButton* closeMerge = closeDialog->findChild<QPushButton*>(QStringLiteral("mergeButton"));
     QPushButton* closeUseLeft = closeDialog->findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
     if (closeMerge) closeMerge->click();
-    timer.restart();
-    while (timer.elapsed() < 5000 && (!closeUseLeft || !closeUseLeft->isEnabled())) {
-        app.processEvents();
-        QThread::msleep(5);
-    }
+    failures += !require(
+        QTest::qWaitFor([&]() { return closeUseLeft && closeUseLeft->isEnabled(); }, 5000),
+        "close test merge should finish and enable conflict action");
     failures += !require(!closeDialog->hasUnsavedChanges(),
                          "unmodified merge output should remain clean before conflict choices");
     if (closeUseLeft) closeUseLeft->click();
@@ -588,11 +572,9 @@ int main(int argc, char* argv[])
         TextMergePage anchorDlg(aBase, aLeft, aRight);
         anchorDlg.show();
         auto* aOutput = anchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
-        timer.restart();
-        while (timer.elapsed() < 5000 && (anchorDlg.busy() || !aOutput || aOutput->toPlainText().isEmpty())) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() { return !anchorDlg.busy() && aOutput && !aOutput->toPlainText().isEmpty(); }, 5000),
+            "anchor merge dialog should finish initial auto-merge");
         auto* pinLeft = anchorDlg.findChild<QAction*>(QStringLiteral("mergePinLeftAction"));
         auto* pinRight = anchorDlg.findChild<QAction*>(QStringLiteral("mergePinRightAction"));
         auto* undoAlign = anchorDlg.findChild<QAction*>(QStringLiteral("mergeUndoAlignAction"));
@@ -627,12 +609,12 @@ int main(int argc, char* argv[])
                              "merge sessionState should persist mergeIgnoreComments without dead mergeLookahead");
 
         if (aMergeBtn) aMergeBtn->click();
-        timer.restart();
-        while (timer.elapsed() < 5000 && (!aMergeBtn || !aMergeBtn->isEnabled()
-                                          || !aOutput || aOutput->toPlainText().isEmpty())) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() {
+                return aMergeBtn && aMergeBtn->isEnabled() && !anchorDlg.busy()
+                    && aOutput && !aOutput->toPlainText().isEmpty();
+            }, 5000),
+            "anchored re-merge should finish");
         failures += !require(aOutput
                              && aOutput->toPlainText().contains(QStringLiteral("ins-9\nmark\ntail-r\n"))
                              && !aOutput->toPlainText().contains(QStringLiteral("<<<<<<<")),
@@ -664,11 +646,11 @@ int main(int argc, char* argv[])
         auto* twoLeftPreview = twoDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
         auto* twoAdoptLeft = twoDlg.findChild<QPushButton*>(QStringLiteral("mergeAdoptLeftSelectionButton"));
         auto* twoUseBase = twoDlg.findChild<QPushButton*>(QStringLiteral("useBaseConflictButton"));
-        timer.restart();
-        while (timer.elapsed() < 5000 && (!twoOutput || !twoOutput->toPlainText().contains(QStringLiteral("<<<<<<<")))) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() {
+                return !twoDlg.busy() && twoOutput && twoOutput->toPlainText().contains(QStringLiteral("<<<<<<<"));
+            }, 5000),
+            "2-way merge should complete with conflict markers");
         failures += !require(twoOutput && twoOutput->toPlainText().contains(QStringLiteral("<<<<<<<"))
                              && twoUseBase && !twoUseBase->isEnabled()
                              && twoAdoptLeft && twoAdoptLeft->isEnabled(),
@@ -717,11 +699,8 @@ int main(int argc, char* argv[])
         gDlg.show();
         app.processEvents();
         gDlg.startMerge();
-        timer.restart();
-        while (timer.elapsed() < 5000 && gDlg.busy()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&]() { return !gDlg.busy(); }, 5000),
+                             "gutter fixture merge should finish");
         auto* gOut = qobject_cast<MergeCodeEdit*>(
             gDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit")));
         auto* gLeftEd = qobject_cast<MergeCodeEdit*>(
@@ -821,11 +800,8 @@ int main(int argc, char* argv[])
             subDlg.show();
             app.processEvents();
             subDlg.startMerge();
-            timer.restart();
-            while (timer.elapsed() < 5000 && subDlg.busy()) {
-                app.processEvents();
-                QThread::msleep(5);
-            }
+            failures += !require(QTest::qWaitFor([&]() { return !subDlg.busy(); }, 5000),
+                                 "substring conflict merge should finish");
             auto* subOut = subDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
             auto* subUseLeft = subDlg.findChild<QPushButton*>(QStringLiteral("useLeftConflictButton"));
             auto* subUseRight = subDlg.findChild<QPushButton*>(QStringLiteral("useRightConflictButton"));
@@ -855,11 +831,8 @@ int main(int argc, char* argv[])
             nlDlg.show();
             app.processEvents();
             nlDlg.startMerge();
-            timer.restart();
-            while (timer.elapsed() < 5000 && nlDlg.busy()) {
-                app.processEvents();
-                QThread::msleep(5);
-            }
+            failures += !require(QTest::qWaitFor([&]() { return !nlDlg.busy(); }, 5000),
+                                 "no-LF UI gutter merge should finish");
             auto* nlOut = qobject_cast<MergeCodeEdit*>(
                 nlDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit")));
             const QRect cell = nlOut ? nlOut->sourceBarCellRect(1, 1) : QRect();
@@ -893,11 +866,8 @@ int main(int argc, char* argv[])
         syncDlg.show();
         app.processEvents();
         syncDlg.startMerge();
-        timer.restart();
-        while (timer.elapsed() < 5000 && syncDlg.busy()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&]() { return !syncDlg.busy(); }, 5000),
+                             "sync scroll fixture merge should finish");
         auto* sLeftEd = syncDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
         auto* sBaseEd = syncDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeBasePreview"));
         auto* sRightEd = syncDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeRightPreview"));
@@ -921,12 +891,11 @@ int main(int argc, char* argv[])
         TextMergePage bigDlg(QString(), bigPath, bigPath);
         bigDlg.show();
         auto* bigLeftEd = bigDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
-        timer.restart();
-        while (timer.elapsed() < 5000
-               && (!bigLeftEd || !bigLeftEd->toPlainText().contains(QStringLiteral("TAIL_MARKER_BEYOND_1MIB")))) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() {
+                return bigLeftEd && bigLeftEd->toPlainText().contains(QStringLiteral("TAIL_MARKER_BEYOND_1MIB"));
+            }, 5000),
+            "over-1MiB source preview should load completely");
         const QString bigText = bigLeftEd ? bigLeftEd->toPlainText() : QString();
         failures += !require(bigText.contains(QStringLiteral("TAIL_MARKER_BEYOND_1MIB"))
                              && !bigText.contains(QStringLiteral("1 MiB")),
@@ -943,14 +912,13 @@ int main(int argc, char* argv[])
         auto* twOut = twAnchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
         auto* twLeftPrev = twAnchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeLeftPreview"));
         auto* twRightPrev = twAnchorDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeRightPreview"));
-        timer.restart();
-        while (timer.elapsed() < 5000
-               && (twAnchorDlg.busy() || !twOut || twOut->toPlainText().isEmpty()
-                   || !twLeftPrev || twLeftPrev->toPlainText().isEmpty()
-                   || !twRightPrev || twRightPrev->toPlainText().isEmpty())) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() {
+                return !twAnchorDlg.busy() && twOut && !twOut->toPlainText().isEmpty()
+                    && twLeftPrev && !twLeftPrev->toPlainText().isEmpty()
+                    && twRightPrev && !twRightPrev->toPlainText().isEmpty();
+            }, 5000),
+            "2-way anchor dialog should load previews and output");
         app.processEvents();
         QString twErr;
         const bool twOk = twAnchorDlg.addAnchor(true, 2, 5, &twErr);
@@ -974,11 +942,8 @@ int main(int argc, char* argv[])
         encDlg.show();
         app.processEvents();
         encDlg.startMerge();
-        timer.restart();
-        while (timer.elapsed() < 5000 && encDlg.busy()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&]() { return !encDlg.busy(); }, 5000),
+                             "encoding fixture merge should finish");
         // Trigger a failing re-merge (missing right file) while existing result stays loaded
         QFile::remove(encRight);
         QTimer dismissFailedBox;
@@ -990,11 +955,9 @@ int main(int argc, char* argv[])
         });
         dismissFailedBox.start();
         encDlg.startMerge();
-        timer.restart();
-        while (timer.elapsed() < 5000 && (encDlg.busy() || QApplication::activeModalWidget())) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() { return !encDlg.busy() && !QApplication::activeModalWidget(); }, 5000),
+            "failing re-merge and error dialog should dismiss cleanly");
         dismissFailedBox.stop();
         failures += !require(encDlg.saveUnsavedChanges(),
                              "saving previously merged text after a failed re-merge should succeed");
@@ -1019,12 +982,11 @@ int main(int argc, char* argv[])
         failures += !require(restoredDlg.restoreWorkflowSessionState(st, &restoreErr),
                              "restoreWorkflowSessionState should accept valid 3-way merge paths");
         auto* rOut = restoredDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
-        timer.restart();
-        while (timer.elapsed() < 5000
-               && (restoredDlg.busy() || !rOut || !rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")))) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(
+            QTest::qWaitFor([&]() {
+                return !restoredDlg.busy() && rOut && rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"));
+            }, 5000),
+            "restored merge dialog should auto-run merge");
         auto* rLeftField = restoredDlg.findChild<QWidget*>(QStringLiteral("mergeLeftPathField"));
         auto* rBaseField = restoredDlg.findChild<QWidget*>(QStringLiteral("mergeBasePathField"));
         auto* rRightField = restoredDlg.findChild<QWidget*>(QStringLiteral("mergeRightPathField"));
@@ -1053,11 +1015,8 @@ int main(int argc, char* argv[])
             smDlg.show();
             app.processEvents();
             smDlg.startMerge();
-            timer.restart();
-            while (timer.elapsed() < 5000 && smDlg.busy()) {
-                app.processEvents();
-                QThread::msleep(5);
-            }
+            failures += !require(QTest::qWaitFor([&]() { return !smDlg.busy(); }, 5000),
+                                 "smart merge UI fixture should finish");
             auto* smOut = qobject_cast<MergeCodeEdit*>(
                 smDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit")));
             auto* smSummary = smDlg.findChild<QLabel*>(QStringLiteral("mergeSummaryLabel"));
@@ -1122,11 +1081,8 @@ int main(int argc, char* argv[])
             sjDlg.resize(1040, 680);
             sjDlg.show();
             app.processEvents();
-            timer.restart();
-            while (timer.elapsed() < 5000 && sjDlg.busy()) {
-                app.processEvents();
-                QThread::msleep(5);
-            }
+            failures += !require(QTest::qWaitFor([&]() { return !sjDlg.busy(); }, 5000),
+                                 "structured tree merge fixture should finish");
             auto* treeToggle = sjDlg.findChild<QToolButton*>(QStringLiteral("mergeStructuredTreeToggle"));
             failures += !require(treeToggle && treeToggle->isEnabled(),
                                  "structured tree merge toggle must be enabled for JSON inputs");
@@ -1177,11 +1133,8 @@ int main(int argc, char* argv[])
             gmDlg.resize(960, 640);
             gmDlg.show();
             app.processEvents();
-            timer.restart();
-            while (timer.elapsed() < 5000 && gmDlg.busy()) {
-                app.processEvents();
-                QThread::msleep(5);
-            }
+            failures += !require(QTest::qWaitFor([&]() { return !gmDlg.busy(); }, 5000),
+                                 "git mergetool fixture should finish");
             failures += !require(gmDlg.hasUnsavedChanges(),
                                  "clean auto-merge with bound outputPath must report hasUnsavedChanges() == true before save");
             failures += !require(gmDlg.saveUnsavedChanges() && !gmDlg.hasUnsavedChanges(),
@@ -1252,8 +1205,8 @@ int main(int argc, char* argv[])
             rDlg.resize(960, 640);
             rDlg.show();
             app.processEvents();
-            timer.restart();
-            while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+            failures += !require(QTest::qWaitFor([&]() { return !rDlg.busy(); }, 5000),
+                                 "rules merge initial run should finish");
             auto* rOut = rDlg.findChild<QPlainTextEdit*>(QStringLiteral("mergeOutputEdit"));
             failures += !require(rOut && rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")),
                                  "Initial merge without rules should report conflict markers");
@@ -1274,24 +1227,24 @@ int main(int argc, char* argv[])
                 if (ignModel->rowCount() == 1 && ignModel->item(0, 1)) {
                     ignModel->item(0, 1)->setText(QStringLiteral("TS=\\d+"));
                 }
-                timer.restart();
-                while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                failures += !require(QTest::qWaitFor([&]() { return !rDlg.busy(); }, 5000),
+                                     "rules merge after unimportant rule edit should finish");
                 addRep->click();
                 failures += !require(repModel->rowCount() == 1 && repModel->item(0, 1) != nullptr && repModel->item(0, 2) != nullptr,
                                      "addRep should append a row in TextMergePage replacement table");
                 if (repModel->rowCount() == 1 && repModel->item(0, 1) && repModel->item(0, 2)) {
                     repModel->item(0, 1)->setText(QStringLiteral("v2"));
-                    timer.restart();
-                    while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                    failures += !require(QTest::qWaitFor([&]() { return !rDlg.busy(); }, 5000),
+                                         "rules merge after replacement source edit should finish");
                     repModel->item(0, 2)->setText(QStringLiteral("v3"));
                 }
                 app.processEvents();
-                timer.restart();
-                while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                failures += !require(QTest::qWaitFor([&]() { return !rDlg.busy(); }, 5000),
+                                     "rules merge after replacement target edit should finish");
                 if (rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT"))) {
                     rDlg.startMerge();
-                    timer.restart();
-                    while (timer.elapsed() < 5000 && rDlg.busy()) { app.processEvents(); QThread::msleep(5); }
+                    failures += !require(QTest::qWaitFor([&]() { return !rDlg.busy(); }, 5000),
+                                         "rules merge explicit re-run should finish");
                 }
                 failures += !require(!rOut->toPlainText().contains(QStringLiteral("<<<<<<< LEFT")),
                                      "Visual unimportant + replacement rules must resolve false conflict cleanly in TextMergePage");
@@ -1327,9 +1280,8 @@ int main(int argc, char* argv[])
             m91.resize(1200, 760);
             m91.show();
             app.processEvents();
-            QElapsedTimer w91;
-            w91.start();
-            while (w91.elapsed() < 5000 && m91.busy()) { app.processEvents(); QThread::msleep(5); }
+            failures += !require(QTest::qWaitFor([&]() { return !m91.busy(); }, 5000),
+                                 "v9.1.0 merge fixture should finish");
             app.processEvents();
 
             auto* lbGutter = m91.findChild<MergeDiffGutter*>(QStringLiteral("mergeLeftBaseGutter"));

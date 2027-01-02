@@ -1,4 +1,5 @@
 #include "textcomparepage.h"
+#include "textcodec.h"
 #include "bfc_ui_test_support.h"
 
 #include <QAction>
@@ -176,6 +177,156 @@ int main(int argc, char* argv[])
     app.processEvents();
     failures += !require(readFile(delLeft) == QByteArray("same\nend\n"),
                          "saving deletion copy should remove the extra left line cleanly");
+
+    // Batch 4 deep interaction coverage:
+    // 1. Live undo/redo synchronization after inline edit and hunk copy
+    {
+        const QString uLeft = directory.filePath(QStringLiteral("undo-left.txt"));
+        const QString uRight = directory.filePath(QStringLiteral("undo-right.txt"));
+        failures += !require(writeFile(uLeft, QByteArray("head\norig-left\ntail\n"))
+                             && writeFile(uRight, QByteArray("head\norig-right\ntail\n")),
+                             "undo/redo live-edit fixtures should be written");
+        dialog.dropFiles({uLeft, uRight}, leftEdit, QPointF(10, 10));
+        failures += !require(waitCompareDone(dialog) && table->model()->rowCount() == 1,
+                             "undo/redo fixture pair should show 1 difference");
+
+        copyRight->trigger();
+        app.processEvents();
+        failures += !require(dialog.hasUnsavedChanges()
+                                 && rightEdit->document()->findBlockByNumber(1).text() == QStringLiteral("orig-left")
+                                 && table->model()->rowCount() == 0,
+                             "copying differing line left-to-right should resolve difference to 0");
+        rightEdit->setFocus();
+        QTest::keyClick(rightEdit, Qt::Key_Z, Qt::ControlModifier);
+        failures += !require(
+            QTest::qWaitFor([&]() { return table->model()->rowCount() == 1; }, 2000),
+            "Ctrl+Z undo after live hunk copy should restore 1 difference");
+        failures += !require(rightEdit->document()->findBlockByNumber(1).text() == QStringLiteral("orig-right"),
+                             "undo should restore original right line text");
+        QTest::keyClick(rightEdit, Qt::Key_Y, Qt::ControlModifier);
+        failures += !require(
+            QTest::qWaitFor([&]() { return table->model()->rowCount() == 0; }, 2000),
+            "Ctrl+Y redo should re-apply copied line and restore 0 differences");
+        saveRight->click();
+        app.processEvents();
+        failures += !require(!dialog.hasUnsavedChanges()
+                                 && readFile(uRight) == QByteArray("head\norig-left\ntail\n"),
+                             "saving after redo should persist exact content and clear dirty state");
+    }
+
+    // 2. GB18030 + CRLF and UTF-16LE BOM lossless round-trip editing
+    {
+        const QString gbLeft = directory.filePath(QStringLiteral("gb18030-left.txt"));
+        const QString u16Right = directory.filePath(QStringLiteral("utf16-right.txt"));
+        const QByteArray gbOrig = textcodec::encodeText(
+            QString::fromUtf8("中文第一行\r\n第二行旧值\r\n"),
+            textcodec::Encoding::Gb18030, false, QByteArrayLiteral("\r\n"));
+        const QByteArray u16Orig = textcodec::encodeText(
+            QString::fromUtf8("中文第一行\r\n第二行新值\r\n"),
+            textcodec::Encoding::Utf16Le, true, QByteArrayLiteral("\r\n"));
+        failures += !require(!gbOrig.isEmpty() && !u16Orig.isEmpty()
+                                 && writeFile(gbLeft, gbOrig) && writeFile(u16Right, u16Orig),
+                             "GB18030 and UTF-16LE fixtures should encode and write");
+        dialog.dropFiles({gbLeft, u16Right}, leftEdit, QPointF(10, 10));
+        failures += !require(waitCompareDone(dialog) && table->model()->rowCount() == 1,
+                             "cross-encoding pair should detect 1 differing line");
+
+        QTextCursor c(leftEdit->document()->findBlockByNumber(1));
+        c.movePosition(QTextCursor::EndOfBlock);
+        c.insertText(QString::fromUtf8("-已改"));
+        QTextCursor rc(rightEdit->document()->findBlockByNumber(1));
+        rc.movePosition(QTextCursor::EndOfBlock);
+        rc.insertText(QString::fromUtf8("-右侧"));
+        app.processEvents();
+        saveLeft->click();
+        saveRight->click();
+        app.processEvents();
+
+        const QByteArray savedGb = readFile(gbLeft);
+        const QByteArray savedU16 = readFile(u16Right);
+        QString decGbText;
+        textcodec::Encoding decGbEnc = textcodec::Encoding::Utf8;
+        bool decGbBom = false;
+        QString decU16Text;
+        textcodec::Encoding decU16Enc = textcodec::Encoding::Utf8;
+        bool decU16Bom = false;
+        failures += !require(textcodec::decodeBytes(savedGb, &decGbText, &decGbEnc, &decGbBom)
+                                 && decGbEnc == textcodec::Encoding::Gb18030
+                                 && !decGbBom
+                                 && textcodec::detectLineEnding(decGbText) == QByteArrayLiteral("\r\n")
+                                 && decGbText.contains(QString::fromUtf8("第二行旧值-已改")),
+                             "live-edit save must preserve GB18030 encoding and CRLF");
+        failures += !require(textcodec::decodeBytes(savedU16, &decU16Text, &decU16Enc, &decU16Bom)
+                                 && decU16Enc == textcodec::Encoding::Utf16Le
+                                 && decU16Bom && savedU16.startsWith(QByteArray("\xFF\xFE", 2))
+                                 && decU16Text.contains(QString::fromUtf8("第二行新值-右侧")),
+                             "live-edit save must preserve UTF-16LE BOM encoding and content");
+    }
+
+    // 3. Filter views (All / Diffs / Same), F6 manual alignment cancel, and Ctrl+F2 line bookmarks
+    {
+        const QString fLeft = directory.filePath(QStringLiteral("filter-left.txt"));
+        const QString fRight = directory.filePath(QStringLiteral("filter-right.txt"));
+        failures += !require(writeFile(fLeft, QByteArray("same-1\ndiff-L\nsame-2\ndiff-L2\n"))
+                             && writeFile(fRight, QByteArray("same-1\ndiff-R\nsame-2\ndiff-R2\n")),
+                             "filter and bookmark fixtures should be written");
+        dialog.dropFiles({fLeft, fRight}, leftEdit, QPointF(10, 10));
+        failures += !require(waitCompareDone(dialog) && table->model()->rowCount() == 2,
+                             "filter fixture should show 2 differences");
+
+        auto* filterDiff = dialog.findChild<QToolButton*>(QStringLiteral("textFilterDifferences"));
+        auto* filterSame = dialog.findChild<QToolButton*>(QStringLiteral("textFilterSame"));
+        auto* alignAct = dialog.findChild<QAction*>(QStringLiteral("textAlignWithAction"));
+        auto* bookmarkAct = dialog.findChild<QAction*>(QStringLiteral("textToggleLineBookmarkAction"));
+        auto* nextBookmarkAct = dialog.findChild<QAction*>(QStringLiteral("textNextBookmarkAction"));
+        auto* alignBanner = dialog.findChild<QWidget*>(QStringLiteral("textManualAlignBanner"));
+        failures += !require(filterDiff && filterSame && alignAct && bookmarkAct && nextBookmarkAct && alignBanner,
+                             "filter toggles, F6 align action, and bookmark actions should exist");
+
+        // Switching filter views while editing must not corrupt unsaved buffer
+        QTextCursor editCur(leftEdit->document()->findBlockByNumber(1));
+        editCur.movePosition(QTextCursor::EndOfBlock);
+        editCur.insertText(QStringLiteral("-live"));
+        failures += !require(
+            QTest::qWaitFor([&]() { return dialog.hasUnsavedChanges(); }, 1000),
+            "inline edit should mark left buffer modified");
+        filterDiff->click();
+        app.processEvents();
+        filterSame->click();
+        app.processEvents();
+        filterAll->click();
+        app.processEvents();
+        failures += !require(leftEdit->toPlainText().contains(QStringLiteral("diff-L-live"))
+                                 && dialog.hasUnsavedChanges(),
+                             "switching All/Diff/Same filters must preserve unsaved live edits");
+
+        // F6 manual alignment enters pending state with banner, Esc cancels cleanly
+        leftEdit->setFocus();
+        leftEdit->setTextCursor(QTextCursor(leftEdit->document()->findBlockByNumber(0)));
+        alignAct->trigger();
+        app.processEvents();
+        failures += !require(alignBanner->isVisible(),
+                             "triggering F6 align should reveal manual alignment guidance banner");
+        QTest::keyClick(leftEdit, Qt::Key_Escape);
+        app.processEvents();
+        failures += !require(!alignBanner->isVisible(),
+                             "pressing Esc should cancel pending F6 manual alignment");
+
+        // Ctrl+F2 quick bookmark toggle & F2 jump
+        leftEdit->setTextCursor(QTextCursor(leftEdit->document()->findBlockByNumber(2)));
+        bookmarkAct->trigger();
+        app.processEvents();
+        leftEdit->setTextCursor(QTextCursor(leftEdit->document()->findBlockByNumber(0)));
+        nextBookmarkAct->trigger();
+        app.processEvents();
+        failures += !require(leftEdit->textCursor().blockNumber() == 2,
+                             "Ctrl+F2 bookmark and F2 next bookmark should jump to bookmarked line");
+
+        // Save cleanly so test exits with zero dirty buffers
+        saveLeft->click();
+        app.processEvents();
+        failures += !require(!dialog.hasUnsavedChanges(), "final save should clear dirty state");
+    }
 
     return failures == 0 ? 0 : 1;
 }

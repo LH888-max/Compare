@@ -1,5 +1,6 @@
 #include "sessionrecoverycontroller.h"
 
+#include "appversion.h"
 #include "compareworkspace.h"
 #include "crashdump.h"
 #include "i18n.h"
@@ -109,11 +110,22 @@ void SessionRecoveryController::checkStartupAlertsAndRecovery()
     }
     const bool prevCleanExit = settingsstore::readCleanExitFlag();
     settingsstore::writeCleanExitFlag(false);
-    if (prevCleanExit) {
+    crashdump::pruneOldCrashDumps(10);
+    const std::optional<crashdump::CrashDumpInfo> latestDumpInfo = crashdump::latestCrashDumpInfo();
+    const bool hasUnpromptedDump = latestDumpInfo.has_value()
+        && latestDumpInfo->fileName != settingsstore::readLastPromptedCrashDump();
+    if (prevCleanExit && !hasUnpromptedDump) {
         return;
     }
+    const QString latestDump = hasUnpromptedDump ? latestDumpInfo->filePath : QString();
+    if (hasUnpromptedDump) {
+        settingsstore::writeLastPromptedCrashDump(latestDumpInfo->fileName);
+        lastCrashGuidance_ = crashdump::buildCrashRecoveryGuidance(
+            *latestDumpInfo,
+            QStringLiteral(BINARY_FILE_COMPARER_VERSION),
+            QStringLiteral(BINARY_FILE_COMPARER_BUILD));
+    }
     const QByteArray recoveryJson = settingsstore::readRecoveryWorkspaceJson();
-    const QString latestDump = crashdump::latestCrashDumpPath();
     bincompare::CompareWorkspace pendingWs;
     QString parseErr;
     const bool hasRecoverableTabs = !recoveryJson.isEmpty()
@@ -123,7 +135,9 @@ void SessionRecoveryController::checkStartupAlertsAndRecovery()
         const int tabCount = pendingWs.entries.size();
         const QString msg = latestDump.isEmpty()
             ? i18n::tr("检测到上次程序异常退出，可恢复退出前打开的 %1 个标签页。").arg(tabCount)
-            : i18n::tr("检测到上次程序异常退出（已生成崩溃诊断文件），可一键恢复退出前打开的 %1 个标签页。").arg(tabCount);
+            : i18n::tr("检测到上次程序异常退出（已生成崩溃诊断文件 %1），可一键恢复退出前打开的 %2 个标签页。")
+                  .arg(latestDumpInfo->fileName)
+                  .arg(tabCount);
         if (callbacks_.showToast) {
             callbacks_.showToast(msg, i18n::tr("恢复会话"), [this]() {
                 QString err;
@@ -133,13 +147,27 @@ void SessionRecoveryController::checkStartupAlertsAndRecovery()
             });
         }
         if (!latestDump.isEmpty() && callbacks_.showStatus) {
-            callbacks_.showStatus(i18n::tr("崩溃转储文件位置：%1").arg(latestDump), 12000);
+            callbacks_.showStatus(
+                i18n::tr("崩溃诊断已保存至：%1（版本 %2 · %3）")
+                    .arg(latestDump,
+                         QStringLiteral(BINARY_FILE_COMPARER_VERSION),
+                         QStringLiteral(BINARY_FILE_COMPARER_BUILD)),
+                14000);
         }
     } else if (!latestDump.isEmpty() && callbacks_.showToast) {
         callbacks_.showToast(
-            i18n::tr("检测到上次异常退出的崩溃诊断文件，可打开目录查看并用于问题反馈。"),
+            i18n::tr("检测到上次异常退出的崩溃诊断文件（%1），可打开目录查看并用于问题反馈。")
+                .arg(latestDumpInfo->fileName),
             i18n::tr("打开转储目录"),
             [latestDump]() { workflowux::revealInExplorer(latestDump); });
+        if (callbacks_.showStatus) {
+            callbacks_.showStatus(
+                i18n::tr("崩溃诊断已保存至：%1（版本 %2 · %3）")
+                    .arg(latestDump,
+                         QStringLiteral(BINARY_FILE_COMPARER_VERSION),
+                         QStringLiteral(BINARY_FILE_COMPARER_BUILD)),
+                14000);
+        }
     }
 }
 

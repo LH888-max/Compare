@@ -23,6 +23,7 @@
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QTimer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -277,10 +278,10 @@ private slots:
         lay->addWidget(themeAware);
         host.resize(100, 100);
         host.show();
-        QTest::qWait(30);
+        QVERIFY(QTest::qWaitFor([themeAware]() { return themeAware->paints > 0; }, 1000));
         const int before = themeAware->paints;
         workflowux::refreshPagePreferences(&host);
-        QTest::qWait(30);
+        QVERIFY(QTest::qWaitFor([themeAware, before]() { return themeAware->paints > before; }, 1000));
         QVERIFY(themeAware->paints > before);
 
         // Default font keeps status bar compact (<= 28px), larger font grows cleanly
@@ -697,8 +698,13 @@ private slots:
             if (vis) ++busyShows;
             else ++busyHides;
         });
-        QTest::qWait(30);
+        QTimer* busyTimer = busy.findChild<QTimer*>();
+        QVERIFY(busy.isActive() && !busy.isBusyVisible());
+        QVERIFY(busyTimer && busyTimer->isActive() && busyTimer->interval() == 150);
+        QCoreApplication::processEvents();
+        QCOMPARE(busyShows, 0);
         busy.stop();
+        QVERIFY(!busy.isActive() && !busyTimer->isActive());
         QCOMPARE(busyShows, 0);
         QCOMPARE(busyHides, 0);
 

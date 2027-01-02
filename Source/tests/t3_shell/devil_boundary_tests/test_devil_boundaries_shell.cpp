@@ -219,6 +219,7 @@ class DevilBoundariesShellTests : public QObject {
 
 private slots:
     void fiftyOpenCloseLargeTabsZeroLeak();
+    void allElevenWorkflowsFiftyCycleSoakZeroLeak();
     void highFrequencyRefreshCancelCloseDropRaces();
 };
 
@@ -334,6 +335,273 @@ void DevilBoundariesShellTests::fiftyOpenCloseLargeTabsZeroLeak()
                             .arg(base.liveWidgets).arg(end.liveWidgets)));
     QVERIFY2(dQObjectsTotal <= 8,
              qPrintable(QStringLiteral("QObject leak: base=%1 end=%2")
+                            .arg(baseQObjects).arg(endQObjects)));
+    QVERIFY2(findTempResidue(temp.path()).isEmpty(),
+             qPrintable(findTempResidue(temp.path()).join(QStringLiteral(", "))));
+}
+
+void DevilBoundariesShellTests::allElevenWorkflowsFiftyCycleSoakZeroLeak()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    HeavyFixtures fx;
+    QVERIFY(buildHeavyFixtures(temp, &fx));
+
+    const QDir samplesRoot(QDir(QString::fromUtf8(BFC_REPO_ROOT_DIR)).filePath(QStringLiteral("_real_samples")));
+    auto pickPair = [&](const QString& relL, const QString& relR,
+                        const QString& fallbackL, const QString& fallbackR,
+                        int* realHitCount) -> QPair<QString, QString> {
+        const QString candL = samplesRoot.filePath(relL);
+        const QString candR = samplesRoot.filePath(relR);
+        if (QFileInfo::exists(candL) && QFileInfo::exists(candR)) {
+            if (realHitCount) ++(*realHitCount);
+            return {candL, candR};
+        }
+        return {fallbackL, fallbackR};
+    };
+
+    const QString fbBinL = temp.filePath(QStringLiteral("soak_l.bin"));
+    const QString fbBinR = temp.filePath(QStringLiteral("soak_r.bin"));
+    QVERIFY(writeBytes(fbBinL, QByteArray(8192, 'A')));
+    QVERIFY(writeBytes(fbBinR, QByteArray(8192, 'B')));
+
+    const QString fbRegL = temp.filePath(QStringLiteral("soak_l.reg"));
+    const QString fbRegR = temp.filePath(QStringLiteral("soak_r.reg"));
+    const QByteArray regHdr("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Soak]\r\n");
+    QVERIFY(writeBytes(fbRegL, regHdr + "\"Key\"=\"Left\"\r\n"));
+    QVERIFY(writeBytes(fbRegR, regHdr + "\"Key\"=\"Right\"\r\n"));
+
+    const QString fbMp3L = temp.filePath(QStringLiteral("soak_l.mp3"));
+    const QString fbMp3R = temp.filePath(QStringLiteral("soak_r.mp3"));
+    auto makeMinimalMp3 = [](const QByteArray& title) {
+        QByteArray payload = QByteArray(1, '\3') + title;
+        QByteArray frame("TIT2", 4);
+        frame.append(char((payload.size() >> 24) & 0xff));
+        frame.append(char((payload.size() >> 16) & 0xff));
+        frame.append(char((payload.size() >> 8) & 0xff));
+        frame.append(char(payload.size() & 0xff));
+        frame.append(QByteArray(2, '\0'));
+        frame.append(payload);
+        QByteArray d("ID3\3\0\0", 6);
+        d.append(char((frame.size() >> 21) & 0x7f));
+        d.append(char((frame.size() >> 14) & 0x7f));
+        d.append(char((frame.size() >> 7) & 0x7f));
+        d.append(char(frame.size() & 0x7f));
+        d.append(frame);
+        return d;
+    };
+    QVERIFY(writeBytes(fbMp3L, makeMinimalMp3("SoakA")));
+    QVERIFY(writeBytes(fbMp3R, makeMinimalMp3("SoakB")));
+
+    const QByteArray emptyZip("PK\x05\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00", 22);
+    const QString fbZipL = temp.filePath(QStringLiteral("soak_l.zip"));
+    const QString fbZipR = temp.filePath(QStringLiteral("soak_r.zip"));
+    QVERIFY(writeBytes(fbZipL, emptyZip));
+    QVERIFY(writeBytes(fbZipR, emptyZip));
+
+    const QString selfExe = QCoreApplication::applicationFilePath();
+
+    const QString mBase = temp.filePath(QStringLiteral("soak_m_base.txt"));
+    const QString mLeft = temp.filePath(QStringLiteral("soak_m_left.txt"));
+    const QString mRight = temp.filePath(QStringLiteral("soak_m_right.txt"));
+    QVERIFY(writeBytes(mBase, "alpha\nbase\nomega\n"));
+    QVERIFY(writeBytes(mLeft, "alpha\nleft\nomega\n"));
+    QVERIFY(writeBytes(mRight, "alpha\nbase\nomega-r\n"));
+
+    const QString fmBase = temp.filePath(QStringLiteral("soak_fm_base"));
+    const QString fmLeft = temp.filePath(QStringLiteral("soak_fm_left"));
+    const QString fmRight = temp.filePath(QStringLiteral("soak_fm_right"));
+    QVERIFY(writeBytes(fmBase + QStringLiteral("/item.txt"), "base\n"));
+    QVERIFY(writeBytes(fmLeft + QStringLiteral("/item.txt"), "left\n"));
+    QVERIFY(writeBytes(fmRight + QStringLiteral("/item.txt"), "base\n"));
+
+    int realSamplesUsed = 0;
+    const auto binPair = pickPair(QStringLiteral("06_binary_hex/msvcp140_v14.44.dll"),
+                                  QStringLiteral("06_binary_hex/msvcp140_v14.52.dll"),
+                                  fbBinL, fbBinR, &realSamplesUsed);
+    const auto textPair = pickPair(QStringLiteral("02_text/flask_app_v3.0.3.py"),
+                                   QStringLiteral("02_text/flask_app_v3.1.0.py"),
+                                   fx.textL, fx.textR, &realSamplesUsed);
+    const auto tablePair = pickPair(QStringLiteral("01_table/calamine_date.xls"),
+                                    QStringLiteral("01_table/calamine_date_east_asian.xls"),
+                                    fx.tableL, fx.tableR, &realSamplesUsed);
+    const auto imagePair = pickPair(QStringLiteral("07_image/google_gallery_1_v1.webp"),
+                                    QStringLiteral("07_image/google_gallery_2_v2.webp"),
+                                    fx.imageL, fx.imageR, &realSamplesUsed);
+    const auto archivePair = pickPair(QStringLiteral("08_archive/nested_outer_v1.zip"),
+                                      QStringLiteral("08_archive/nested_outer_v2.zip"),
+                                      fbZipL, fbZipR, &realSamplesUsed);
+    const auto exePair = pickPair(QStringLiteral("09_pe_executable/vcruntime140_v14.44.dll"),
+                                  QStringLiteral("09_pe_executable/vcruntime140_v14.52.dll"),
+                                  selfExe, selfExe, &realSamplesUsed);
+    const auto mediaPair = pickPair(QStringLiteral("10_media/cn_gbk_id3v1_cover_v1.mp3"),
+                                    QStringLiteral("10_media/cn_gbk_id3v1_cover_v2.mp3"),
+                                    fbMp3L, fbMp3R, &realSamplesUsed);
+    const auto regPair = pickPair(QStringLiteral("11_registry/patch_delete_keys_v1.reg"),
+                                  QStringLiteral("11_registry/patch_delete_keys_v2.reg"),
+                                  fbRegL, fbRegR, &realSamplesUsed);
+
+    struct SoakSpec {
+        QString wfId;
+        bool isThreeWay = false;
+        QString base;
+        QString left;
+        QString right;
+    };
+    const QVector<SoakSpec> specs = {
+        {QStringLiteral("binary"), false, QString(), binPair.first, binPair.second},
+        {QStringLiteral("folder"), false, QString(), fx.folderL, fx.folderR},
+        {QStringLiteral("text"), false, QString(), textPair.first, textPair.second},
+        {QStringLiteral("table"), false, QString(), tablePair.first, tablePair.second},
+        {QStringLiteral("image"), false, QString(), imagePair.first, imagePair.second},
+        {QStringLiteral("merge"), true, mBase, mLeft, mRight},
+        {QStringLiteral("foldermerge"), true, fmBase, fmLeft, fmRight},
+        {QStringLiteral("archive"), false, QString(), archivePair.first, archivePair.second},
+        {QStringLiteral("executable"), false, QString(), exePair.first, exePair.second},
+        {QStringLiteral("media"), false, QString(), mediaPair.first, mediaPair.second},
+        {QStringLiteral("registry"), false, QString(), regPair.first, regPair.second},
+    };
+    QCOMPARE(specs.size(), 11);
+
+    CompareWindow window;
+    window.resize(1280, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window, 5000));
+    auto* tabs = window.findChild<QTabBar*>(QStringLiteral("sessionTabs"));
+    auto* stack = window.findChild<QStackedWidget*>(QStringLiteral("workflowStack"));
+    QVERIFY(tabs != nullptr && stack != nullptr);
+
+    auto openAndLoad = [&](const SoakSpec& spec) -> QPointer<QWidget> {
+        window.launchWorkflow(spec.wfId);
+        QCoreApplication::processEvents();
+        QWidget* page = stack->currentWidget();
+        QPointer<QWidget> guard(page);
+        if (!page) return guard;
+        if (spec.isThreeWay) {
+            if (auto* mp = dynamic_cast<IMergeWorkflowPage*>(page)) {
+                mp->startWorkflowThreeWayMerge(spec.base, spec.left, spec.right, QString(), nullptr, {});
+            }
+        } else if (auto* wf = dynamic_cast<IWorkflowPage*>(page)) {
+            wf->openWorkflowPair(spec.left, spec.right, true);
+        }
+        const bool idle = QTest::qWaitFor([&]() { return !window.isActiveWorkflowBusy(); }, 20000);
+        if (!idle) {
+            return {};
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        return guard;
+    };
+
+    auto closeTabAt = [&](int idx, const QPointer<QWidget>& expectedDestroyed) {
+        emit tabs->tabCloseRequested(idx);
+        drainDeferredDeletes();
+        QVERIFY2(expectedDestroyed.isNull(), "Soak closed workflow tab widget was not destroyed!");
+    };
+
+    for (const SoakSpec& spec : specs) {
+        QPointer<QWidget> p = openAndLoad(spec);
+        QVERIFY(!p.isNull());
+        closeTabAt(tabs->count() - 1, p);
+    }
+    QCOMPARE(tabs->count(), 0);
+    drainDeferredDeletes();
+    const ProcessResourceSnapshot base = captureSnapshot(&window);
+    const int baseQObjects = static_cast<int>(window.findChildren<QObject*>().size());
+
+    QPointer<QWidget> prevPage;
+    ProcessResourceSnapshot mid;
+    constexpr int kTotalCycles = 55;
+    for (int cycle = 0; cycle < kTotalCycles; ++cycle) {
+        const SoakSpec& spec = specs.at(cycle % specs.size());
+        QPointer<QWidget> currPage = openAndLoad(spec);
+        QVERIFY2(!currPage.isNull(),
+                 qPrintable(QStringLiteral("Soak cycle %1 (%2) failed to load").arg(cycle).arg(spec.wfId)));
+
+        if (tabs->count() >= 2) {
+            tabs->setCurrentIndex(0);
+            QCoreApplication::processEvents();
+            tabs->setCurrentIndex(tabs->count() - 1);
+            QCoreApplication::processEvents();
+            closeTabAt(0, prevPage);
+        }
+        prevPage = currPage;
+
+        if (cycle == 26) {
+            closeTabAt(0, prevPage);
+            prevPage.clear();
+            QCOMPARE(tabs->count(), 0);
+            drainDeferredDeletes();
+            mid = captureSnapshot(&window);
+        }
+    }
+    while (tabs->count() > 0) {
+        emit tabs->tabCloseRequested(tabs->count() - 1);
+        drainDeferredDeletes();
+    }
+    QVERIFY(prevPage.isNull());
+    QCOMPARE(tabs->count(), 0);
+    drainDeferredDeletes();
+
+    const ProcessResourceSnapshot end = captureSnapshot(&window);
+    const int endQObjects = static_cast<int>(window.findChildren<QObject*>().size());
+
+    const qint64 dGdiTotal = static_cast<qint64>(end.gdiObjects) - static_cast<qint64>(base.gdiObjects);
+    const qint64 dGdiHalf = static_cast<qint64>(end.gdiObjects) - static_cast<qint64>(mid.gdiObjects);
+    const qint64 dUserTotal = static_cast<qint64>(end.userObjects) - static_cast<qint64>(base.userObjects);
+    const qint64 dUserHalf = static_cast<qint64>(end.userObjects) - static_cast<qint64>(mid.userObjects);
+    const qint64 dHandleTotal = static_cast<qint64>(end.osHandles) - static_cast<qint64>(base.osHandles);
+    const qint64 dHandleHalf = static_cast<qint64>(end.osHandles) - static_cast<qint64>(mid.osHandles);
+    const double dLiveTotal = end.liveHeapMiB - base.liveHeapMiB;
+    const double dLiveHalf = end.liveHeapMiB - mid.liveHeapMiB;
+    const double dPrivHalf = end.privateMiB - mid.privateMiB;
+    const double dPrivTotal = end.privateMiB - base.privateMiB;
+    const int dWidgetsTotal = end.liveWidgets - base.liveWidgets;
+    const int dQObjectsTotal = endQObjects - baseQObjects;
+
+    std::cout << "SOAK_50_CYCLES_11_WORKFLOWS_METRICS:"
+              << " CYCLES=" << kTotalCycles
+              << " REAL_PAIRS=" << realSamplesUsed << "/8"
+              << " GDI=" << base.gdiObjects << "->" << mid.gdiObjects << "->" << end.gdiObjects
+              << " USER=" << base.userObjects << "->" << mid.userObjects << "->" << end.userObjects
+              << " HANDLES=" << base.osHandles << "->" << mid.osHandles << "->" << end.osHandles
+              << " LIVE_HEAP_MIB=" << base.liveHeapMiB << "->" << mid.liveHeapMiB << "->" << end.liveHeapMiB
+              << " PRIV_MIB=" << base.privateMiB << "->" << mid.privateMiB << "->" << end.privateMiB
+              << " WS_MIB=" << base.workingSetMiB << "->" << mid.workingSetMiB << "->" << end.workingSetMiB
+              << " WIDGETS=" << base.liveWidgets << "->" << mid.liveWidgets << "->" << end.liveWidgets
+              << " QOBJS=" << baseQObjects << "->" << endQObjects
+              << std::endl;
+
+    QVERIFY2(dGdiTotal <= 20 && dGdiHalf <= 8,
+             qPrintable(QStringLiteral("11-workflow soak GDI leak: base=%1 mid=%2 end=%3")
+                            .arg(base.gdiObjects).arg(mid.gdiObjects).arg(end.gdiObjects)));
+    QVERIFY2(dUserTotal <= 20 && dUserHalf <= 8,
+             qPrintable(QStringLiteral("11-workflow soak USER leak: base=%1 mid=%2 end=%3")
+                            .arg(base.userObjects).arg(mid.userObjects).arg(end.userObjects)));
+    QVERIFY2(dHandleTotal <= 28 && dHandleHalf <= 12,
+             qPrintable(QStringLiteral("11-workflow soak OS handle leak: base=%1 mid=%2 end=%3")
+                            .arg(base.osHandles).arg(mid.osHandles).arg(end.osHandles)));
+    QVERIFY2(dLiveTotal <= 10.0 && dLiveHalf <= 4.0,
+             qPrintable(QStringLiteral("11-workflow soak live heap leak (MiB): base=%1 mid=%2 end=%3")
+                            .arg(base.liveHeapMiB, 0, 'f', 2)
+                            .arg(mid.liveHeapMiB, 0, 'f', 2)
+                            .arg(end.liveHeapMiB, 0, 'f', 2)));
+#if !defined(__SANITIZE_ADDRESS__)
+    QVERIFY2(dPrivTotal <= 64.0 && dPrivHalf <= 24.0,
+             qPrintable(QStringLiteral("11-workflow soak private working set climb (MiB): base=%1 mid=%2 end=%3")
+                            .arg(base.privateMiB, 0, 'f', 2)
+                            .arg(mid.privateMiB, 0, 'f', 2)
+                            .arg(end.privateMiB, 0, 'f', 2)));
+#else
+    QVERIFY2(dPrivHalf <= 64.0,
+             qPrintable(QStringLiteral("11-workflow soak ASan steady-state Private RAM leak (MiB): mid=%1 end=%2")
+                            .arg(mid.privateMiB, 0, 'f', 2)
+                            .arg(end.privateMiB, 0, 'f', 2)));
+#endif
+    QVERIFY2(dWidgetsTotal <= 4,
+             qPrintable(QStringLiteral("11-workflow soak Widget leak: base=%1 end=%2")
+                            .arg(base.liveWidgets).arg(end.liveWidgets)));
+    QVERIFY2(dQObjectsTotal <= 12,
+             qPrintable(QStringLiteral("11-workflow soak QObject leak: base=%1 end=%2")
                             .arg(baseQObjects).arg(endQObjects)));
     QVERIFY2(findTempResidue(temp.path()).isEmpty(),
              qPrintable(findTempResidue(temp.path()).join(QStringLiteral(", "))));

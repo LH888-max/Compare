@@ -1,8 +1,8 @@
 {
   "schema": "bfc.perf_ux_ledger.v1",
   "guard": "Perf_UX_Hotpaths_v7_10",
-  "generated_at": "2026-12-31T20:02:53",
-  "total_violations": 23,
+  "generated_at": "2026-12-31T21:20:27",
+  "total_violations": 0,
   "items": [
     {
       "id": "perf_ux_ui_double_stylesheet",
@@ -161,9 +161,9 @@
     {
       "id": "perf_ux_test_hardcoded_qwait",
       "file": "tests/",
-      "status": "deferred",
-      "delete_in": "v9.2.0-4",
-      "reason": "23 finding(s) remaining for TEST_HARDCODED_QWAIT"
+      "status": "converted",
+      "old": "hardcoded QTest::qWait()/QThread::msleep()/sleep_for() sleeps in tests",
+      "new": "deterministic QTest::qWaitFor / QTRY_* / QSemaphore synchronization (0 remaining)"
     }
   ],
   "rules": {
@@ -279,148 +279,9 @@
     },
     "TEST_HARDCODED_QWAIT": {
       "batch": "v9.2.0-Batch-2",
-      "baseline_count": 23,
+      "baseline_count": 0,
       "target_count": 0
     }
   },
-  "findings": [
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/image_ui_tests/test_imagecomparepage.cpp",
-      "line": 341,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/kit_ui_tests/test_apptheme_kit.cpp",
-      "line": 280,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/kit_ui_tests/test_apptheme_kit.cpp",
-      "line": 283,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/kit_ui_tests/test_apptheme_kit.cpp",
-      "line": 700,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/perf_ux_tests/test_ux_contracts.cpp",
-      "line": 185,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/perf_ux_tests/test_ux_contracts.cpp",
-      "line": 216,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/perf_ux_tests/test_ux_contracts.cpp",
-      "line": 748,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/text_ui_tests/test_textcomparepage_advanced.cpp",
-      "line": 185,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/text_ui_tests/test_textcomparepage_editing.cpp",
-      "line": 105,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t2_ui/text_ui_tests/test_textcomparepage_editing.cpp",
-      "line": 992,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow.cpp",
-      "line": 1523,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_surface_audit.cpp",
-      "line": 546,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 194,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 752,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 780,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 861,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 946,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 1219,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/compare_window_ui_tests/test_comparewindow_workflows.cpp",
-      "line": 1253,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/responsive_ui_tests/test_responsivecommands.cpp",
-      "line": 425,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/responsive_ui_tests/test_responsivecommands.cpp",
-      "line": 630,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/responsive_ui_tests/test_responsivecommands.cpp",
-      "line": 782,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    },
-    {
-      "rule": "TEST_HARDCODED_QWAIT",
-      "path": "Source/tests/t3_shell/responsive_ui_tests/test_responsivecommands.cpp",
-      "line": 893,
-      "detail": "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
-    }
-  ]
+  "findings": []
 }

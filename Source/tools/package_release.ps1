@@ -6,7 +6,9 @@ param(
     [ValidateSet('Stage', 'Publish', 'FormalAudit')]
     [string]$Phase,
     [string]$ReleaseName,
-    [switch]$Compact
+    [switch]$Compact,
+    [switch]$RequireSymbols,
+    [switch]$VerifyInstallerE2E
 )
 
 $ErrorActionPreference = 'Stop'
@@ -267,6 +269,25 @@ switch ($Phase) {
             }
         }
         $installerItem = Get-Item -LiteralPath (Join-Path $stagingDir $installerName)
+        $symbolScript = Join-Path $PSScriptRoot 'archive_symbols.ps1'
+        if (Test-Path -LiteralPath $symbolScript -PathType Leaf) {
+            $symbolOut = Join-Path $workDir (Join-Path 'Final_Releases\_symbols' $ReleaseName)
+            $symArgs = @{ OutputDir = $symbolOut }
+            if ($RequireSymbols) { $symArgs['RequireSymbols'] = $true }
+            & $symbolScript @symArgs
+            if ($LASTEXITCODE -ne 0) {
+                throw "归档版本 PDB 符号失败，退出码 $LASTEXITCODE"
+            }
+        }
+        if ($VerifyInstallerE2E) {
+            $e2eScript = Join-Path $PSScriptRoot 'test_installer_e2e.ps1'
+            if (Test-Path -LiteralPath $e2eScript -PathType Leaf) {
+                & $e2eScript -RuntimeDir $runtimeDir
+                if ($LASTEXITCODE -ne 0) {
+                    throw "Inno Setup 静默安装/升级/卸载 E2E 校验失败，退出码 $LASTEXITCODE"
+                }
+            }
+        }
         $runtimeStats = Write-TreeManifest -TreePath $runtimeDir -ManifestPath $runtimeManifest
         $sourceStats = Write-TreeManifest -TreePath $stagedSourceDir -ManifestPath $sourceManifest
         Write-Output "RESULT=STAGE_READY; staging=$stagingDir; installer=$($installerItem.Name); installerBytes=$($installerItem.Length); runtimeFiles=$($runtimeStats.Count); runtimeBytes=$($runtimeStats.Bytes); sourceFiles=$($sourceStats.Count); sourceBytes=$($sourceStats.Bytes); zipFiles=0"

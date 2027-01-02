@@ -102,7 +102,11 @@ void runTextEditingAndPatchTests(QApplication& app,
         app.processEvents();
     }
     const int holdMilliseconds = qEnvironmentVariableIntValue("TEXT_UI_HOLD_MS");
-    if (holdMilliseconds > 0) QTest::qWait(holdMilliseconds);
+    if (holdMilliseconds > 0) {
+        QEventLoop holdLoop;
+        QTimer::singleShot(holdMilliseconds, &holdLoop, &QEventLoop::quit);
+        holdLoop.exec();
+    }
     if (sectionCopyRight) sectionCopyRight->click();
     app.processEvents();
     QPlainTextEdit* sectionRightPreview = sectionDialog.findChild<QPlainTextEdit*>(
@@ -630,12 +634,8 @@ void runTextEditingAndPatchTests(QApplication& app,
         app.processEvents();
         auto* startBtn = fDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
         if (startBtn) startBtn->click();
-        QElapsedTimer waitT;
-        waitT.start();
-        while (waitT.elapsed() < 5000 && fDlg.isComparisonRunning()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&fDlg]() { return !fDlg.isComparisonRunning(); }, 5000),
+                             "TextFindBar fixture comparison should finish");
         app.processEvents();
 
         auto* rPrev = fDlg.findChild<QPlainTextEdit*>(QStringLiteral("textRightPreview"));
@@ -701,11 +701,8 @@ void runTextEditingAndPatchTests(QApplication& app,
         }
         auto* jStart = jDlg.findChild<QToolButton*>(QStringLiteral("textStartButton"));
         if (jStart) jStart->click();
-        waitT.restart();
-        while (waitT.elapsed() < 5000 && jDlg.isComparisonRunning()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&jDlg]() { return !jDlg.isComparisonRunning(); }, 5000),
+                             "Structured JSON comparison should finish");
         app.processEvents();
         auto* badge = jDlg.findChild<QLabel*>(QStringLiteral("textStructuredBadge"));
         auto* exportNormBtn = jDlg.findChild<QPushButton*>(QStringLiteral("textExportNormalizedButton"));
@@ -787,12 +784,8 @@ void runTextEditingAndPatchTests(QApplication& app,
                              "v6.2.0-1 aligned dialog controls should exist");
 
         if (alStart) alStart->click();
-        QElapsedTimer alWait;
-        alWait.start();
-        while (alWait.elapsed() < 5000 && alDlg.isComparisonRunning()) {
-            app.processEvents();
-            QThread::msleep(5);
-        }
+        failures += !require(QTest::qWaitFor([&alDlg]() { return !alDlg.isComparisonRunning(); }, 5000),
+                             "v6.2.0-1 aligned comparison should finish");
         app.processEvents();
 
         auto hasHatchAtBlock = [](QPlainTextEdit* ed, int blk) {
@@ -989,7 +982,8 @@ void runTextEditingAndPatchTests(QApplication& app,
 
         TextComparePage v63Dlg(pLeftPath, pRightPath);
         v63Dlg.show();
-        QTest::qWait(20);
+        failures += !require(QTest::qWaitFor([&v63Dlg]() { return v63Dlg.isVisible(); }, 1000),
+                             "v6.3 text dialog should become visible");
         auto* v63Recompare = v63Dlg.findChild<QAction*>(QStringLiteral("textRecompareAction"));
         if (v63Recompare) v63Recompare->trigger();
         failures += !require(QTest::qWaitFor([&v63Dlg]() { return !v63Dlg.isComparisonRunning(); }, 5000),

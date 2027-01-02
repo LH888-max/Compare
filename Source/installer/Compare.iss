@@ -19,9 +19,22 @@
 #ifndef MyOutputBaseFilename
   #define MyOutputBaseFilename "Compare_v9.1.0_Setup_x64"
 #endif
+#ifndef MyAppId
+  #define MyAppId "{{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}"
+#endif
+#ifndef MyAppIdRaw
+  #define MyAppIdRaw "{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}"
+#endif
+#ifndef MyE2ESandbox
+  #define MyE2ESandbox "0"
+#endif
 
 [Setup]
-AppId={{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}
+AppId={#MyAppId}
+#ifdef MySignTool
+SignTool={#MySignTool}
+SignedUninstaller=yes
+#endif
 AppName=Compare 对比大师
 AppVersion={#MyAppVersionLabel}
 AppVerName=Compare 对比大师 {#MyAppVersionLabel}
@@ -168,9 +181,11 @@ Name: "{group}\{cm:UninstallShortcutName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Compare"; Filename: "{app}\Compare.exe"; Tasks: desktopicon
 
 [Registry]
+#if MyE2ESandbox != "1"
 ; 写入与主程序/右键扩展共享的界面语言配置键（不覆盖用户已有选择）
 Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "zh_CN"; Flags: createvalueifdoesntexist; Languages: chinesesimplified
 Root: HKCU; Subkey: "Software\LiHao\Compare\app"; ValueType: string; ValueName: "language"; ValueData: "en_US"; Flags: createvalueifdoesntexist; Languages: english
+#endif
 
 ; 清理旧版静态右键菜单，避免升级后重复显示
 Root: HKA; Subkey: "Software\Classes\*\shell\Compare.SelectLeft"; Flags: deletekey; Tasks: explorermenu
@@ -194,9 +209,11 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\Compare.ModernMenu"; ValueT
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "ExplorerCommandHandler"; ValueData: "{{6A7E4C91-9B42-4D8E-A15F-8E3B5C2D7F10}}"; Flags: uninsdeletekey; Tasks: explorermenu
 Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\Compare.ModernMenu"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"; Tasks: explorermenu
 
+#if MyE2ESandbox != "1"
 ; Windows App Paths（支持 Win+R 直接输入 Compare 启动）
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\Compare.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\Compare.exe"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\Compare.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
+#endif
 
 ; .bfcsession 会话文件关联
 Root: HKA; Subkey: "Software\Classes\.bfcsession"; ValueType: string; ValueName: ""; ValueData: "Compare.SessionFile"; Flags: uninsdeletevalue; Tasks: associate
@@ -229,7 +246,7 @@ var
   Val: String;
 begin
   Result := '';
-  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7E8E6F2B-3F5D-4F10-A8C4-6B3E5E9F1D52}_is1';
+  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppIdRaw}_is1';
   if RegQueryStringValue(RootKey, KeyPath, ValueName, Val) then
     Result := Val;
 end;
@@ -259,13 +276,26 @@ function RunSilentUninstall(UninstStr: String): Boolean;
 var
   ExePath: String;
   ResultCode: Integer;
+  WaitLoops: Integer;
 begin
   Result := False;
   ExePath := RemoveQuotes(UninstStr);
   if (ExePath <> '') and FileExists(ExePath) then
   begin
     if Exec(ExePath, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
       Result := (ResultCode = 0);
+      if Result then
+      begin
+        // Inno unins000.exe spawns a temp self-deleter after exiting; wait briefly so upgrade reuses unins000 cleanly
+        WaitLoops := 0;
+        while FileExists(ExePath) and (WaitLoops < 50) do
+        begin
+          Sleep(100);
+          WaitLoops := WaitLoops + 1;
+        end;
+      end;
+    end;
   end
   else if (ExistingDir = '') or (not FileExists(AddBackslash(ExistingDir) + 'Compare.exe')) then
   begin
@@ -404,6 +434,10 @@ procedure CleanupExplorerIntegrationOnUninstall;
 var
   ResultCode: Integer;
 begin
+#if MyE2ESandbox == "1"
+  ResultCode := 0;
+  Exit;
+#endif
   // 卸载当前用户 Windows 11 顶层右键包（如有）
   Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
        '-NoProfile -NonInteractive -WindowStyle Hidden -Command "Get-AppxPackage -Name ''LiHao.Compare.ShellExtension'' -ErrorAction SilentlyContinue | Remove-AppxPackage -ErrorAction SilentlyContinue"',

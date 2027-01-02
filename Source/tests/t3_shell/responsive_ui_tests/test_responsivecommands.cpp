@@ -422,7 +422,7 @@ void writeWorkflowEvidence(const QStringList& workflowIds)
         window.resize(1200, 720);
         window.launchWorkflow(workflowId);
         window.show();
-        QTest::qWait(1);
+        QVERIFY(QTest::qWaitFor([&window]() { return window.isVisible(); }, 1000));
         QApplication::processEvents();
 
         QVERIFY2(window.grab().save(evidenceDir.filePath(
@@ -627,7 +627,8 @@ void ResponsiveCommandsTests::keyboardAccess()
     for (const Workflow& workflow : workflows) {
         workflow.window->resize(1200, 720);
         workflow.window->show();
-        QTest::qWait(1);
+        QVERIFY(QTest::qWaitFor([&workflow]() { return workflow.window->isVisible(); }, 1000));
+        QApplication::processEvents();
         checkHeader(workflow);
         writeSessionEvidence(workflow);
         QMenuBar* menuBar = workflow.window->findChild<QMenuBar*>(
@@ -778,8 +779,11 @@ void ResponsiveCommandsTests::keyboardAccess()
 
         for (const QSize& size : sizes) {
             workflow.window->resize(size);
-            QApplication::processEvents();
-            QTest::qWait(1);
+            QVERIFY(QTest::qWaitFor([&]() {
+                return workflow.window->size() == size
+                    && bar->property("responsiveMode").toString()
+                           == expectedResponsiveMode(bar, size.width());
+            }, 1000));
             QApplication::processEvents();
             QCOMPARE(workflow.window->size(), size);
             QCOMPARE(bar->property("responsiveMode").toString(),
@@ -889,8 +893,7 @@ void ResponsiveCommandsTests::embeddedShellsFitSizes()
         for (const QSize& size : {QSize(760, 520), QSize(1200, 720)}) {
             window.resize(size);
             window.show();
-            QApplication::processEvents();
-            QTest::qWait(1);
+            QVERIFY(QTest::qWaitFor([&]() { return window.isVisible() && window.size() == size; }, 1000));
             QApplication::processEvents();
             QWidget* mainTitle = window.findChild<QWidget*>(QStringLiteral("mainTitleBar"));
             QVERIFY2(mainTitle && mainTitle->isVisible() && mainTitle->height() == 42,

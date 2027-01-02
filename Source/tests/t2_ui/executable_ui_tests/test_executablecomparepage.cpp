@@ -3,14 +3,17 @@
 
 #include <QApplication>
 #include <QCheckBox>
-#include <QEventLoop>
+#include <QFile>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableView>
 #include <QTableWidget>
-#include <QTimer>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QToolButton>
 
 #include <iostream>
 
@@ -94,21 +97,9 @@ int main(int argc, char* argv[])
                          && !start->isEnabled() && cancel->isEnabled(),
                          "executable dialog controls should lock while comparing");
 
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    timeout.setInterval(5000);
-    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QTimer poll;
-    poll.setInterval(20);
-    QObject::connect(&poll, &QTimer::timeout, [&]() {
-        if (start->isEnabled() && exportButton->isEnabled()) {
-            loop.quit();
-        }
-    });
-    timeout.start();
-    poll.start();
-    loop.exec();
+    failures += !require(
+        QTest::qWaitFor([&]() { return start->isEnabled() && exportButton->isEnabled() && !dialog.busy(); }, 5000),
+        "executable comparison should complete within timeout");
 
     failures += !require(start->isEnabled() && !cancel->isEnabled()
                          && exportButton->isEnabled() && table->model()->rowCount() >= 10,
@@ -159,6 +150,113 @@ int main(int argc, char* argv[])
                          && rightTable->property("emptyStateText").toString()
                                 == QString::fromUtf8("当前筛选没有匹配结果"),
                          "differences-only filter should hide equal executable fields");
+
+    // Batch 4 deep interaction coverage: quick filter, differing PE binaries, swap, rules dialog,
+    // session state round-trip, dropFiles, malformed PE fallback, and PDF export.
+    auto* quickFilter = dialog.findChild<QLineEdit*>(QStringLiteral("executableQuickFilter"));
+    auto* allBtn = dialog.findChild<QToolButton*>(QStringLiteral("executableAll"));
+    auto* diffsBtn = dialog.findChild<QToolButton*>(QStringLiteral("executableDiffs"));
+    auto* swapBtn = dialog.findChild<QToolButton*>(QStringLiteral("executableSwap"));
+    auto* rulesToggle = dialog.findChild<QToolButton*>(QStringLiteral("executableRulesToggle"));
+    auto* rulesDlg = dialog.findChild<QWidget*>(QStringLiteral("executableRulesDialog"));
+    failures += !require(quickFilter && allBtn && diffsBtn && swapBtn && rulesToggle && rulesDlg,
+                         "executable toolbar filter, swap, and rules dialog controls should exist");
+    if (quickFilter && allBtn && diffsBtn && swapBtn) {
+        allBtn->click();
+        QApplication::processEvents();
+        const int fullCount = table->model()->rowCount();
+        failures += !require(!differencesOnly->isChecked() && fullCount >= 10,
+                             "clicking All segment button should restore all executable fields");
+
+        // Quick filter narrows rows and restores when cleared
+        const QString filterNeedle = table->model()->index(1, 0).data().toString();
+        failures += !require(!filterNeedle.isEmpty(), "executable row 1 should have a non-empty field name");
+        quickFilter->setText(filterNeedle);
+        QApplication::processEvents();
+        const int filteredCount = table->model()->rowCount();
+        failures += !require(filteredCount >= 1 && filteredCount < fullCount,
+                             "quick filter should narrow executable rows to matching field");
+        quickFilter->clear();
+        QApplication::processEvents();
+        failures += !require(table->model()->rowCount() == fullCount,
+                             "clearing quick filter should restore full executable row count");
+
+        // Differing PE binary comparison (mutated copy of self with altered timestamp)
+        QTemporaryDir tempDir;
+        failures += !require(tempDir.isValid(), "temp dir for mutated PE should be valid");
+        if (tempDir.isValid()) {
+            const QString leftPe = tempDir.filePath(QStringLiteral("pe_left.exe"));
+            const QString rightPe = tempDir.filePath(QStringLiteral("pe_right.exe"));
+            QFile selfFile(self);
+            const QByteArray origBytes = selfFile.open(QIODevice::ReadOnly) ? selfFile.readAll() : QByteArray();
+            QByteArray modBytes = origBytes;
+            if (modBytes.size() > 0x100) {
+                const quint32 peOff = static_cast<unsigned char>(modBytes[0x3C])
+                    | (static_cast<quint32>(static_cast<unsigned char>(modBytes[0x3D])) << 8)
+                    | (static_cast<quint32>(static_cast<unsigned char>(modBytes[0x3E])) << 16)
+                    | (static_cast<quint32>(static_cast<unsigned char>(modBytes[0x3F])) << 24);
+                if (static_cast<qsizetype>(peOff + 12) < modBytes.size()) {
+                    // Flip COFF TimeDateStamp byte (PE header + 8)
+                    modBytes[static_cast<qsizetype>(peOff + 8)] =
+                        static_cast<char>(modBytes[static_cast<qsizetype>(peOff + 8)] ^ 0x5A);
+                }
+            }
+            auto writePe = [](const QString& p, const QByteArray& b) {
+                QFile f(p);
+                return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(b) == b.size();
+            };
+            failures += !require(!origBytes.isEmpty() && writePe(leftPe, origBytes) && writePe(rightPe, modBytes),
+                                 "mutated PE comparison fixtures should be written");
+            dialog.dropFiles({leftPe, rightPe}, std::nullopt);
+            failures += !require(
+                QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                "dropFiles on differing PE binaries should finish comparison");
+            diffsBtn->click();
+            QApplication::processEvents();
+            failures += !require(differencesOnly->isChecked() && table->model()->rowCount() >= 1,
+                                 "differing PE binaries should report >=1 difference under Diffs filter");
+
+            // Swap reverses left/right paths cleanly and triggers recompare
+            swapBtn->click();
+            failures += !require(
+                QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                "executable swap recompare should finish");
+            failures += !require(dialog.inputPath(false) == rightPe && dialog.inputPath(true) == leftPe,
+                                 "executable swap should exchange left and right paths");
+
+            // Session state round-trip
+            const QJsonObject st = dialog.sessionState();
+            ExecutableComparePage restored{QString(), QString()};
+            QString restoreErr;
+            failures += !require(restored.restoreState(st, &restoreErr)
+                                     && restored.inputPath(false) == rightPe
+                                     && restored.inputPath(true) == leftPe,
+                                 "executable sessionState/restoreState should round-trip paths and options");
+            auto* rDiff = restored.findChild<QCheckBox*>(QStringLiteral("executableDifferencesOnly"));
+            failures += !require(rDiff && rDiff->isChecked(),
+                                 "executable restoreState should restore differencesOnly state");
+
+            // PDF report export
+            const QString pdfPath = tempDir.filePath(QStringLiteral("pe_report.pdf"));
+            QString pdfErr;
+            failures += !require(dialog.exportPdfReport(pdfPath, &pdfErr) && QFileInfo(pdfPath).size() > 500,
+                                 "executable exportPdfReport should produce a non-empty PDF file");
+
+            // Malformed non-PE binary fails gracefully without crash
+            const QString corruptPe = tempDir.filePath(QStringLiteral("not_a_pe.exe"));
+            failures += !require(writePe(corruptPe, QByteArray("NOT_A_VALID_PE_FILE_HEADER_123456")),
+                                 "corrupt PE fixture should be written");
+            dialog.setInputPath(false, corruptPe);
+            dialog.setInputPath(true, leftPe);
+            dialog.recompare();
+            failures += !require(
+                QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                "malformed PE comparison should finish gracefully without hanging");
+            failures += !require(status->text().contains(QString::fromUtf8("失败"))
+                                     || !exportButton->isEnabled(),
+                                 "malformed PE should report error status gracefully");
+        }
+    }
 
     if (failures == 0) {
         std::cout << "All executable compare dialog tests passed" << std::endl;

@@ -9,6 +9,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QWaitCondition>
 
 #include <atomic>
 
@@ -62,9 +63,19 @@ void AsyncTaskHostTest::asyncHostLifecycleAndProgress()
                 return AsyncTaskOutcome{false, true, QString()};
             }
             report(1, 3, QStringLiteral("阶段一"));
-            QThread::msleep(AsyncTaskHost::kProgressThrottleIntervalMs + 10);
+            {
+                QMutex waitMutex;
+                QWaitCondition waitCond;
+                QMutexLocker locker(&waitMutex);
+                waitCond.wait(&waitMutex, AsyncTaskHost::kProgressThrottleIntervalMs + 10);
+            }
             report(2, 3, QStringLiteral("阶段二"));
-            QThread::msleep(AsyncTaskHost::kProgressThrottleIntervalMs + 10);
+            {
+                QMutex waitMutex;
+                QWaitCondition waitCond;
+                QMutexLocker locker(&waitMutex);
+                waitCond.wait(&waitMutex, AsyncTaskHost::kProgressThrottleIntervalMs + 10);
+            }
             report(3, 3, QStringLiteral("完成"));
             return AsyncTaskOutcome{true, false, QString()};
         },
@@ -198,6 +209,30 @@ void AsyncTaskHostTest::crashDumpWritesValidMiniDump()
     const QByteArray magic = file.read(4);
     QCOMPARE(magic, QByteArrayLiteral("MDMP"));
     QVERIFY(file.size() > 64);
+    file.close();
+
+    // Batch 4: latestCrashDumpInfo, recovery guidance, and retention pruning
+    const std::optional<crashdump::CrashDumpInfo> info =
+        crashdump::latestCrashDumpInfo(0, dumpDir);
+    QVERIFY(info.has_value());
+    QCOMPARE(info->fileName, QStringLiteral("probe.dmp"));
+    QVERIFY(info->sizeBytes > 64);
+
+    const QString guide = crashdump::buildCrashRecoveryGuidance(
+        *info, QStringLiteral("v9.2.0"), QStringLiteral("20261231_120000"));
+    QVERIFY(guide.contains(QStringLiteral("probe.dmp")));
+    QVERIFY(guide.contains(QStringLiteral("v9.2.0")));
+    QVERIFY(guide.contains(QStringLiteral("v9.2.0_20261231_120000")));
+
+    // Create 4 extra dumps and prune to maxKeep=2
+    for (int i = 0; i < 4; ++i) {
+        QFile extra(QDir(dumpDir).filePath(QStringLiteral("extra_%1.dmp").arg(i)));
+        QVERIFY(extra.open(QIODevice::WriteOnly));
+        QCOMPARE(extra.write("MDMP1234"), static_cast<qint64>(8));
+    }
+    const int pruned = crashdump::pruneOldCrashDumps(2, dumpDir);
+    QCOMPARE(pruned, 3);
+    QCOMPARE(QDir(dumpDir).entryList({QStringLiteral("*.dmp")}, QDir::Files).size(), 2);
 #else
     QVERIFY(!ok);
 #endif
@@ -243,7 +278,7 @@ void AsyncTaskHostTest::asyncHostDestructorCancelsSafely()
         QVERIFY(host.start([&](const std::atomic_bool& canceled, const AsyncTaskHost::ProgressReporter&) {
             started.release();
             while (!canceled.load(std::memory_order_acquire)) {
-                QThread::msleep(5);
+                QThread::yieldCurrentThread();
             }
             observedCancel.store(true, std::memory_order_release);
             return AsyncTaskOutcome{false, true, QString()};

@@ -4,8 +4,8 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QCheckBox>
-#include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QImage>
 #include <QLabel>
@@ -14,7 +14,8 @@
 #include <QTableView>
 #include <QTableWidget>
 #include <QTemporaryDir>
-#include <QTimer>
+#include <QTest>
+#include <QToolButton>
 
 #include <iostream>
 
@@ -144,23 +145,10 @@ int main(int argc, char* argv[])
     const bool lockedWhileRunning = !leftEdit->isEnabled() && !rightEdit->isEnabled()
         && !start->isEnabled() && cancel->isEnabled();
 
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    timeout.setInterval(5000);
-    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    QTimer poll;
-    poll.setInterval(20);
-    QObject::connect(&poll, &QTimer::timeout, [&]() {
-        if (start->isEnabled() && table->model()->rowCount() > 0) {
-            loop.quit();
-        }
-    });
-    timeout.start();
-    poll.start();
-    loop.exec();
-
     int failures = 0;
+    failures += !require(
+        QTest::qWaitFor([&]() { return start->isEnabled() && table->model()->rowCount() > 0 && !dialog.busy(); }, 5000),
+        "media comparison should finish within timeout");
     failures += !require(lockedWhileRunning && start->isEnabled() && !cancel->isEnabled(),
                          "media controls should lock only while the worker runs");
     failures += !require(table->model()->columnCount() == 4
@@ -202,8 +190,8 @@ int main(int argc, char* argv[])
                          "empty-versus-missing media fixtures should be written");
     failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
                          "empty-versus-missing media comparison should start");
-    timeout.start();
-    loop.exec();
+    failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                         "empty-versus-missing media comparison should finish");
     differencesOnly->setChecked(true);
     QApplication::processEvents();
     bool foundEmptyTitle = false;
@@ -262,8 +250,8 @@ int main(int argc, char* argv[])
                              "cover art MP3 UI fixtures should be written");
         failures += !require(QMetaObject::invokeMethod(&dialog, "startCompare", Qt::DirectConnection),
                              "cover art comparison should start");
-        timeout.start();
-        loop.exec();
+        failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                             "cover art comparison should finish");
         QApplication::processEvents();
         auto* coverPanel = dialog.findChild<QWidget*>(QStringLiteral("mediaCoverPanel"));
         auto* diffBadge = dialog.findChild<QLabel*>(QStringLiteral("mediaCoverDiffBadge"));
@@ -273,6 +261,79 @@ int main(int argc, char* argv[])
                                  && leftInfo != nullptr && leftInfo->text().contains(QStringLiteral("12×12"))
                                  && leftInfo->text().contains(QStringLiteral("PNG")),
                              "MediaComparePage should auto-show side-by-side cover panel with PNG dimensions and diff badge");
+
+        // Batch 4 deep interaction coverage: cover toggle, quick filter, All/Diffs segment sync,
+        // swap, dropFiles, sessionState round-trip, malformed non-media fallback, and PDF export.
+        auto* quickFilter = dialog.findChild<QLineEdit*>(QStringLiteral("mediaQuickFilter"));
+        auto* allBtn = dialog.findChild<QToolButton*>(QStringLiteral("mediaAll"));
+        auto* diffsBtn = dialog.findChild<QToolButton*>(QStringLiteral("mediaDiffs"));
+        auto* coverToggle = dialog.findChild<QToolButton*>(QStringLiteral("mediaCoverToggleButton"));
+        auto* swapBtn = dialog.findChild<QToolButton*>(QStringLiteral("mediaSwap"));
+        auto* rulesDlg = dialog.findChild<QWidget*>(QStringLiteral("mediaRulesDialog"));
+        failures += !require(quickFilter && allBtn && diffsBtn && coverToggle && swapBtn && rulesDlg,
+                             "media toolbar filter, cover toggle, swap, and rules dialog should exist");
+        if (coverToggle && coverPanel) {
+            coverToggle->click();
+            QApplication::processEvents();
+            failures += !require(!coverPanel->isVisible(),
+                                 "clicking cover toggle should hide cover art preview panel");
+            coverToggle->click();
+            QApplication::processEvents();
+            failures += !require(coverPanel->isVisible(),
+                                 "clicking cover toggle again should restore cover art preview panel");
+        }
+        if (allBtn && diffsBtn && quickFilter && swapBtn) {
+            allBtn->click();
+            QApplication::processEvents();
+            const int fullRows = table->model()->rowCount();
+            failures += !require(!differencesOnly->isChecked() && fullRows >= 2,
+                                 "All button should uncheck differencesOnly and show all media metadata rows");
+
+            quickFilter->setText(QStringLiteral("TIT2"));
+            QApplication::processEvents();
+            failures += !require(table->model()->rowCount() == 1,
+                                 "quick filter should isolate TIT2 row");
+            quickFilter->clear();
+            QApplication::processEvents();
+            failures += !require(table->model()->rowCount() == fullRows,
+                                 "clearing quick filter should restore all media metadata rows");
+
+            // Swap exchanges left and right paths
+            swapBtn->click();
+            QApplication::processEvents();
+            failures += !require(dialog.inputPath(false) == right && dialog.inputPath(true) == left,
+                                 "media swap should exchange left and right paths");
+
+            // Session state round-trip
+            diffsBtn->click();
+            QApplication::processEvents();
+            const QJsonObject st = dialog.sessionState();
+            MediaComparePage restored{QString(), QString()};
+            QString restoreErr;
+            failures += !require(restored.restoreState(st, &restoreErr)
+                                     && restored.inputPath(false) == right
+                                     && restored.inputPath(true) == left,
+                                 "media sessionState/restoreState should round-trip paths");
+            auto* rDiff = restored.findChild<QCheckBox*>(QStringLiteral("mediaDifferencesOnly"));
+            failures += !require(rDiff && rDiff->isChecked(),
+                                 "media restoreState should preserve differencesOnly state");
+
+            // Export PDF report
+            const QString pdfPath = directory.filePath(QStringLiteral("media_report.pdf"));
+            QString pdfErr;
+            failures += !require(dialog.exportPdfReport(pdfPath, &pdfErr) && QFileInfo(pdfPath).size() > 500,
+                                 "media exportPdfReport should produce a non-empty PDF file");
+
+            // Corrupt/non-media file fails gracefully
+            const QString badMedia = directory.filePath(QStringLiteral("corrupt.mp3"));
+            failures += !require(writeFile(badMedia, QByteArray("NOT_AN_MP3_STREAM_0000")),
+                                 "corrupt media fixture should be written");
+            dialog.dropFiles({badMedia, left}, std::nullopt);
+            failures += !require(QTest::qWaitFor([&]() { return !dialog.busy() && start->isEnabled(); }, 5000),
+                                 "corrupt media dropFiles comparison should complete cleanly");
+            failures += !require(!status->text().isEmpty(),
+                                 "corrupt media should display user-facing status without crash");
+        }
     }
 
     if (failures == 0) {

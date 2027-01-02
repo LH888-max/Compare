@@ -22,7 +22,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/../_install/v3-msvc2022-release",
-        "BFC_OFFSCREEN_TESTS": "OFF"
+        "BFC_OFFSCREEN_TESTS": "OFF",
+        "BFC_EMIT_RELEASE_PDB": "ON"
       }
     },
     {

@@ -1,10 +1,16 @@
 #include "bfc_ui_test_support.h"
+#include "appversion.h"
+#include "comparesession.h"
+#include "compareworkspace.h"
 #include "comparewindow.h"
+#include "crashdump.h"
 #include "emptystateoverlay.h"
 #include "iworkflowpage.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
+#include "sessionrecoverycontroller.h"
 #include "sessionrulesdialog.h"
+#include "settingsstore.h"
 #include "shellstatus.h"
 #include "workflowfactory.h"
 #include "workflowux.h"
@@ -68,6 +74,8 @@ private slots:
     void initTestCase();
     void allRegisteredWorkflowsMeetMaturityContracts();
     void quickFilterCtrlFAndEscReturnFocus();
+    void frozenHistoricalSessionsValidateAndRestore();
+    void crashDumpRecoveryGuidanceAndOnceOnlyPrompt();
 };
 
 void WorkflowMaturityContractsTests::initTestCase()
@@ -285,6 +293,102 @@ void WorkflowMaturityContractsTests::quickFilterCtrlFAndEscReturnFocus()
         QVERIFY2(filterEdit->text().isEmpty(), (ctx + "Esc did not clear quick filter text").constData());
         QVERIFY2(!filterEdit->hasFocus(), (ctx + "Esc did not return focus to main viewport").constData());
     }
+}
+
+void WorkflowMaturityContractsTests::frozenHistoricalSessionsValidateAndRestore()
+{
+    const QDir fixDir(QString::fromUtf8(BFC_MIGRATION_FIXTURES_DIR));
+    const QStringList sessionFiles = {
+        QStringLiteral("v8_0_1_folder.bfcsession"),
+        QStringLiteral("v8_0_1_binary.bfcsession"),
+        QStringLiteral("v9_0_0_text.bfcsession"),
+        QStringLiteral("v9_0_0_table.bfcsession"),
+    };
+    for (const QString& fileName : sessionFiles) {
+        bincompare::WorkflowSession sess;
+        QString err;
+        QVERIFY2(bincompare::loadWorkflowSession(fixDir.filePath(fileName), &sess, &err),
+                 qPrintable(fileName + QStringLiteral(": ") + err));
+        QVERIFY2(workflowfactory::validateWorkflowState(sess.workflowId, sess.state, &err),
+                 qPrintable(fileName + QStringLiteral(" schema rejected: ") + err));
+        workflowux::AppMenus menus;
+        workflowfactory::HostBridge bridge;
+        std::unique_ptr<QWidget> page(
+            workflowfactory::createWorkflowPage(sess.workflowId, QString(), QString(), nullptr, menus, bridge));
+        QVERIFY(page != nullptr);
+        auto* wf = dynamic_cast<IWorkflowPage*>(page.get());
+        QVERIFY(wf != nullptr);
+        QVERIFY2(wf->restoreWorkflowSessionState(sess.state, &err),
+                 qPrintable(fileName + QStringLiteral(" restore failed: ") + err));
+    }
+
+    bincompare::CompareWorkspace ws;
+    QString wsErr;
+    QVERIFY2(bincompare::loadCompareWorkspace(
+                 fixDir.filePath(QStringLiteral("v9_1_0_workspace.bfcworkspace")), &ws, &wsErr),
+             qPrintable(wsErr));
+    for (const bincompare::WorkspaceEntry& entry : ws.entries) {
+        QVERIFY2(workflowfactory::validateWorkflowState(entry.workflowId, entry.state, &wsErr),
+                 qPrintable(entry.sessionId + QStringLiteral(" workspace entry rejected: ") + wsErr));
+    }
+}
+
+void WorkflowMaturityContractsTests::crashDumpRecoveryGuidanceAndOnceOnlyPrompt()
+{
+    const QString prevAppName = QCoreApplication::applicationName();
+    QCoreApplication::setApplicationName(QStringLiteral("Compare"));
+    const QString dumpDir = crashdump::dumpDirectory();
+    QVERIFY(QDir().mkpath(dumpDir));
+    const QString probeDump = QDir(dumpDir).filePath(QStringLiteral("Compare_e2e_probe_9999.dmp"));
+    {
+        QFile f(probeDump);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(f.write("MDMP_PROBE_PAYLOAD_1234567890"), static_cast<qint64>(29));
+    }
+    struct CleanupGuard {
+        QString appName;
+        QString dumpFile;
+        ~CleanupGuard() {
+            QFile::remove(dumpFile);
+            settingsstore::writeLastPromptedCrashDump(QString());
+            settingsstore::writeCleanExitFlag(true);
+            QCoreApplication::setApplicationName(appName);
+        }
+    } cleanup{prevAppName, probeDump};
+
+    settingsstore::clearRecoveryWorkspace();
+    settingsstore::writeLastPromptedCrashDump(QString());
+    settingsstore::writeCleanExitFlag(false);
+
+    int toastCount = 0;
+    QString lastToastMsg;
+    QString lastToastAction;
+    QString lastStatusMsg;
+    SessionRecoveryController::Callbacks cbs;
+    cbs.showToast = [&](const QString& msg, const QString& actionLabel, std::function<void()>) {
+        ++toastCount;
+        lastToastMsg = msg;
+        lastToastAction = actionLabel;
+    };
+    cbs.showStatus = [&](const QString& msg, int) {
+        lastStatusMsg = msg;
+    };
+
+    SessionRecoveryController ctrl(cbs);
+    ctrl.checkStartupAlertsAndRecovery();
+
+    QCOMPARE(toastCount, 1);
+    QVERIFY(lastToastMsg.contains(QStringLiteral("Compare_e2e_probe_9999.dmp")));
+    QVERIFY(!lastToastAction.isEmpty());
+    QVERIFY(lastStatusMsg.contains(QStringLiteral(BINARY_FILE_COMPARER_VERSION)));
+    QVERIFY(ctrl.lastCrashGuidanceText().contains(QStringLiteral("Compare_e2e_probe_9999.dmp")));
+    QVERIFY(ctrl.lastCrashGuidanceText().contains(QStringLiteral(BINARY_FILE_COMPARER_BUILD)));
+    QCOMPARE(settingsstore::readLastPromptedCrashDump(), QStringLiteral("Compare_e2e_probe_9999.dmp"));
+
+    // Second startup after clean exit must not re-nag on the already-acknowledged crash dump
+    settingsstore::writeCleanExitFlag(true);
+    ctrl.checkStartupAlertsAndRecovery();
+    QCOMPARE(toastCount, 1);
 }
 
 int main(int argc, char** argv)

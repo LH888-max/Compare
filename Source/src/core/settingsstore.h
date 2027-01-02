@@ -132,6 +132,8 @@ void writeAutoRestoreOnce(bool enabled);
 QByteArray readRecoveryWorkspaceJson();
 void writeRecoveryWorkspaceJson(const QByteArray& json);
 void clearRecoveryWorkspace();
+QString readLastPromptedCrashDump();
+void writeLastPromptedCrashDump(const QString& dumpFileName);
 
 bool readFormatEnabled(const QString& id, bool defaultValue);
 void writeFormatEnabled(const QString& id, bool enabled);

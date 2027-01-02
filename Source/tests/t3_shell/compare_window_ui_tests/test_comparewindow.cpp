@@ -1521,7 +1521,7 @@ void WindowTests::lightTheme()
     QTRY_VERIFY(binaryCard->hasFocus());
     const QString keyboardCapturePath = qEnvironmentVariable("COMPARE_KEYBOARD_CAPTURE");
     if (!keyboardCapturePath.isEmpty()) {
-        QTest::qWait(100);
+        QCoreApplication::processEvents();
         QVERIFY(window.grab().save(keyboardCapturePath));
     }
     QTest::keyClick(binaryCard, Qt::Key_Return);

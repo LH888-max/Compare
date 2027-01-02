@@ -23,6 +23,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QTimer>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -182,8 +183,12 @@ private slots:
 
         // Short task (<150ms): must NEVER flash busy UI
         ctrl.start(onVis);
-        QTest::qWait(40);
+        QTimer* delayTimer = ctrl.findChild<QTimer*>();
+        QVERIFY(ctrl.isActive() && !ctrl.isBusyVisible());
+        QVERIFY(delayTimer && delayTimer->isActive() && delayTimer->interval() == 150);
+        QCoreApplication::processEvents();
         ctrl.stop();
+        QVERIFY(!ctrl.isActive() && !delayTimer->isActive());
         QCOMPARE(shown, 0);
         QCOMPARE(hidden, 0);
 
@@ -213,7 +218,8 @@ private slots:
         emit sb->sliderPressed();
         QVERIFY2(!smoothscroll::isAnimating(sb), "sliderPressed must immediately cancel smooth scroll animation");
         sb->setValue(40);
-        QTest::qWait(60);
+        QCoreApplication::processEvents();
+        QVERIFY(!smoothscroll::isAnimating(sb));
         QCOMPARE(sb->value(), 40);
         qApp->setProperty("bfcForceSmoothScrollForTest", false);
     }
@@ -744,11 +750,9 @@ private slots:
         QVERIFY(replaceEdit != nullptr);
         replaceEdit->setText(QStringLiteral("FIXED"));
         findBar->setDiffLinesOnly(true);
-        QApplication::processEvents();
-        QTest::qWait(180);
         auto* findStatus = findBar->findChild<QLabel*>(QStringLiteral("textFindStatus"));
         QVERIFY(findStatus != nullptr);
-        QVERIFY2(findStatus->text().contains(QStringLiteral("1")),
+        QVERIFY2(QTest::qWaitFor([findStatus]() { return findStatus->text().contains(QStringLiteral("1")); }, 2000),
                  qPrintable(QStringLiteral("Expected 1 diff-line match, got: ") + findStatus->text()));
 
         auto* replaceAllBtn = findBar->findChild<QPushButton*>(QStringLiteral("textReplaceAllButton"));

@@ -746,6 +746,20 @@ void clearRecoveryWorkspace()
     removeCachedKey(QStringLiteral("recovery/workspaceJson"), false);
 }
 
+QString readLastPromptedCrashDump()
+{
+    return readCachedValue(QStringLiteral("recovery/lastPromptedDump")).toString();
+}
+
+void writeLastPromptedCrashDump(const QString& dumpFileName)
+{
+    if (dumpFileName.trimmed().isEmpty()) {
+        removeCachedKey(QStringLiteral("recovery/lastPromptedDump"), true);
+    } else {
+        writeCachedValue(QStringLiteral("recovery/lastPromptedDump"), dumpFileName.trimmed(), true);
+    }
+}
+
 bool readFormatEnabled(const QString& id, bool defaultValue)
 {
     return readCachedValue(formatEnabledKey(id), defaultValue).toBool();

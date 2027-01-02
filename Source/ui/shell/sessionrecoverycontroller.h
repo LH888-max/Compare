@@ -32,12 +32,14 @@ public:
     void checkStartupAlertsAndRecovery();
     bool tryRestoreRecoveryWorkspace(QString* error = nullptr);
     void markCleanExit();
+    QString lastCrashGuidanceText() const { return lastCrashGuidance_; }
 
 private:
     static bool isPrimaryApp();
 
     Callbacks callbacks_;
     QTimer* snapshotTimer_ = nullptr;
+    QString lastCrashGuidance_;
 };
 
 #endif // BFC_SESSIONRECOVERYCONTROLLER_H

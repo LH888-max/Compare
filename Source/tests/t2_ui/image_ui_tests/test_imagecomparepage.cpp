@@ -338,17 +338,16 @@ int main(int argc, char* argv[])
     const QSize compactRightFitSize = rightPreview->pixmap().size();
     const QSize compactDifferenceFitSize = differencePreview->pixmap().size();
     dialog.resize(1100, 700);
-    QTest::qWait(80);
-    app.processEvents();
-    failures += !require(leftPreview->pixmap().width() > compactLeftFitSize.width()
-                         && leftPreview->pixmap().height() > compactLeftFitSize.height()
-                         && rightPreview->pixmap().width() > compactRightFitSize.width()
-                         && rightPreview->pixmap().height() > compactRightFitSize.height()
-                         && differencePreview->pixmap().width()
-                             > compactDifferenceFitSize.width()
-                         && differencePreview->pixmap().height()
-                             > compactDifferenceFitSize.height(),
-                         "fit mode should rerender all previews for the resized window");
+    failures += !require(
+        QTest::qWaitFor([&]() {
+            return leftPreview->pixmap().width() > compactLeftFitSize.width()
+                && leftPreview->pixmap().height() > compactLeftFitSize.height()
+                && rightPreview->pixmap().width() > compactRightFitSize.width()
+                && rightPreview->pixmap().height() > compactRightFitSize.height()
+                && differencePreview->pixmap().width() > compactDifferenceFitSize.width()
+                && differencePreview->pixmap().height() > compactDifferenceFitSize.height();
+        }, 2000),
+        "fit mode should rerender all previews for the resized window");
     dialog.resize(760, 520);
     fit->click();
     app.processEvents();

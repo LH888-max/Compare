@@ -794,18 +794,18 @@ def check_bypass_shell_header_or_progress(files: dict[str, str]) -> list[Finding
 
 
 def check_test_hardcoded_qwait(files: dict[str, str]) -> list[Finding]:
-    """Ratchet-lock QTest::qWait() in Source/tests/ to prevent new fixed-sleep flakiness."""
+    """Zero-tolerance lock on QTest::qWait/QThread::msleep/sleep_for in Source/tests/."""
     findings: list[Finding] = []
-    qwait_re = re.compile(r"\bQTest::qWait\s*\(")
+    qwait_re = re.compile(r"\b(?:QTest::qWait|QThread::msleep|std::this_thread::sleep_for)\s*\(")
 
     def scan_text(rel: str, raw: str) -> None:
-        if "qWait" not in raw:
+        if "qWait" not in raw and "msleep" not in raw and "sleep_for" not in raw:
             return
         clean = strip_comments(raw)
         for m in qwait_re.finditer(clean):
             findings.append(Finding(
                 "TEST_HARDCODED_QWAIT", rel, line_of(clean, m.start()),
-                "hardcoded QTest::qWait() sleep in test (prefer deterministic QTest::qWaitFor / QTRY_*)"
+                "hardcoded sleep/qWait in test (prefer deterministic QTest::qWaitFor / QTRY_* / QSemaphore)"
             ))
 
     scanned_tests = False
@@ -970,7 +970,7 @@ def run_self_test() -> int:
             {"Source/ui/binary/binarywidgets.cpp": "void f() { auto* h = new workflowux::CompareShellHeader(cmd, paths, page); }"},
         ),
         "TEST_HARDCODED_QWAIT": (
-            {"Source/tests/t2_ui/sample_test.cpp": "void t() { QTest::qWait(100); }"},
+            {"Source/tests/t2_ui/sample_test.cpp": "void t() { QTest::qWait(100); QThread::msleep(5); }"},
             {"Source/tests/t2_ui/sample_test.cpp": "void t() { QVERIFY(QTest::qWaitFor([]() { return true; }, 1000)); }"},
         ),
     }
@@ -1018,7 +1018,7 @@ RULE_INVENTORY_META: dict[str, tuple[str, str, str]] = {
     "UI_RAW_QPRINTER_CONSTRUCTION": ("ui/kit/printbus.cpp", "raw QPrinter construction triggering offline Windows Print Spooler stalls", "centralized printbus::createPreviewPrinter() selecting local software virtual printer"),
     "WORKFLOWUX_DEAD_API": ("ui/kit/workflowux.h", "zero-caller dead public utility in workflowux.h", "every public workflowux API has live callers outside workflowux*"),
     "UI_BYPASS_SHELL_HEADER_OR_PROGRESS": ("ui/binary/binarywidgets.cpp", "hand-written pathFrame, 22px progress height override, manual progressBar show/hide, or legacy rulesWidget_", "unified CompareShellHeader, ShellStatus 14px auto-visibility, and SessionRulesDialog"),
-    "TEST_HARDCODED_QWAIT": ("tests/", "hardcoded QTest::qWait() sleeps in UI/shell tests", "deterministic QTest::qWaitFor / QTRY_* waits (ratchet-locked for Batch 4 zeroing)"),
+    "TEST_HARDCODED_QWAIT": ("tests/", "hardcoded QTest::qWait()/QThread::msleep()/sleep_for() sleeps in tests", "deterministic QTest::qWaitFor / QTRY_* / QSemaphore synchronization (0 remaining)"),
 }
 
 

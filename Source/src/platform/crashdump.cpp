@@ -177,9 +177,15 @@ QString lastInstalledDumpDirectory()
 
 QString latestCrashDumpPath(qint64 newerThanMs)
 {
-    const QDir dir(dumpDirectory());
+    const std::optional<CrashDumpInfo> info = latestCrashDumpInfo(newerThanMs);
+    return info.has_value() ? info->filePath : QString();
+}
+
+std::optional<CrashDumpInfo> latestCrashDumpInfo(qint64 newerThanMs, const QString& customDir)
+{
+    const QDir dir(customDir.trimmed().isEmpty() ? dumpDirectory() : QDir::cleanPath(customDir));
     if (!dir.exists()) {
-        return QString();
+        return std::nullopt;
     }
     const QFileInfoList dumps = dir.entryInfoList(
         {QStringLiteral("*.dmp")}, QDir::Files, QDir::Time);
@@ -187,12 +193,57 @@ QString latestCrashDumpPath(qint64 newerThanMs)
         if (info.size() <= 0) {
             continue;
         }
-        if (newerThanMs > 0 && info.lastModified().toMSecsSinceEpoch() < newerThanMs) {
+        const qint64 modMs = info.lastModified().toMSecsSinceEpoch();
+        if (newerThanMs > 0 && modMs < newerThanMs) {
             continue;
         }
-        return QDir::toNativeSeparators(info.absoluteFilePath());
+        CrashDumpInfo out;
+        out.filePath = QDir::toNativeSeparators(info.absoluteFilePath());
+        out.fileName = info.fileName();
+        out.sizeBytes = info.size();
+        out.modifiedMs = modMs;
+        return out;
     }
-    return QString();
+    return std::nullopt;
+}
+
+int pruneOldCrashDumps(int maxKeep, const QString& customDir)
+{
+    const int keep = qMax(0, maxKeep);
+    const QDir dir(customDir.trimmed().isEmpty() ? dumpDirectory() : QDir::cleanPath(customDir));
+    if (!dir.exists()) {
+        return 0;
+    }
+    const QFileInfoList dumps = dir.entryInfoList(
+        {QStringLiteral("*.dmp")}, QDir::Files, QDir::Time);
+    int removed = 0;
+    for (int i = keep; i < dumps.size(); ++i) {
+        if (QFile::remove(dumps.at(i).absoluteFilePath())) {
+            ++removed;
+        }
+    }
+    return removed;
+}
+
+QString buildCrashRecoveryGuidance(const CrashDumpInfo& info,
+                                   const QString& appVersion,
+                                   const QString& buildId)
+{
+    const QString ver = appVersion.trimmed().isEmpty() ? QStringLiteral("unknown") : appVersion.trimmed();
+    const QString bld = buildId.trimmed().isEmpty() ? QStringLiteral("unknown") : buildId.trimmed();
+    const QString when = info.modifiedMs > 0
+        ? QDateTime::fromMSecsSinceEpoch(info.modifiedMs).toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"))
+        : QStringLiteral("-");
+    const double kib = static_cast<double>(info.sizeBytes) / 1024.0;
+    const QString symbolArchive = QStringLiteral("%1_%2").arg(ver, bld);
+    return i18n::tr(
+        "已检测到上次异常退出的本地崩溃转储文件（纯本地诊断，零联网上传，不含用户文件正文）：\n"
+        "- 转储文件：%1（%2 KiB，%3）\n"
+        "- 对应版本：%4（构建号 %5，匹配符号归档：%6）\n"
+        "- 恢复建议：可直接恢复异常前会话，或打开转储目录附上该 .dmp 文件与版本号以便快速定位。")
+        .arg(info.filePath)
+        .arg(kib, 0, 'f', 1)
+        .arg(when, ver, bld, symbolArchive);
 }
 
 void installUnhandledExceptionFilter(const QString& customDir)

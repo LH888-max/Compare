@@ -29070,5 +29070,27 @@ Local Data Dir: %2</translation>
         <source>仅显示存在差异的列</source>
         <translation>Show Only Different Columns</translation>
     </message>
+    <message>
+        <source>已检测到上次异常退出的本地崩溃转储文件（纯本地诊断，零联网上传，不含用户文件正文）：
+- 转储文件：%1（%2 KiB，%3）
+- 对应版本：%4（构建号 %5，匹配符号归档：%6）
+- 恢复建议：可直接恢复异常前会话，或打开转储目录附上该 .dmp 文件与版本号以便快速定位。</source>
+        <translation>A local crash dump from the previous unexpected exit was found (100% local diagnostics, zero telemetry, no user file contents):
+- Dump file: %1 (%2 KiB, %3)
+- App version: %4 (build %5, matching symbol archive: %6)
+- Recovery guidance: restore your previous session or open the crash dump folder to attach this .dmp file with the version number.</translation>
+    </message>
+    <message>
+        <source>检测到上次程序异常退出（已生成崩溃诊断文件 %1），可一键恢复退出前打开的 %2 个标签页。</source>
+        <translation>Previous unexpected exit detected (crash dump %1 created). You can restore %2 open tab(s) in one click.</translation>
+    </message>
+    <message>
+        <source>检测到上次异常退出的崩溃诊断文件（%1），可打开目录查看并用于问题反馈。</source>
+        <translation>A crash dump file (%1) from the previous unexpected exit was found. Open its folder for diagnostics or issue reporting.</translation>
+    </message>
+    <message>
+        <source>崩溃诊断已保存至：%1（版本 %2 · %3）</source>
+        <translation>Crash dump saved to: %1 (Version %2 · %3)</translation>
+    </message>
 </context>
 </TS>

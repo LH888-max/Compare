@@ -56,10 +56,10 @@
 - [x] **表格列显隐/拖拽重排与数值浮点容差**：支持隐藏/显示与重排对比列、按数值列配置绝对/相对误差容差（避免 `1.0000001` vs `1.0000002` 误报红）。
 
 ### Batch 4 · 商业级 QA 体系与可维护交付底座补齐
-- [ ] **补齐薄弱 `t2_ui` 模块测试深度与消灭固定等待**：补强 `executable`（167 行）、`text_live_edit`（181 行）、`folder_merge`（188 行）、`registry`（272 行）、`media`（282 行）的真实交互断言；将全仓 `62` 处固定 `QTest::qWait`/`sleep`（优先根治 `test_textmergepage.cpp` 27 处）重构为确定性 `QTest::qWaitFor` 事件等待。
-- [ ] **历史版本配置兼容冻结夹具（Migration Tests）**：冻结 `v8.x`、`v9.0.0`、`v9.1.0` 真实 `.bfcsession` 与 `.ini` 配置夹具并纳入 T1 回归，永久锁死升级零配置损坏。
-- [ ] **长时间资源泄漏压测（50-Cycle Soak Test）**：自动化 50 轮全 11 类工作流标签创建、加载真实样本、切换与关闭，断言进程私有工作集内存与 Win32 GDI/USER/文件句柄数零持续攀升。
-- [ ] **安装/升级/卸载静默 E2E + `.pdb` 符号随版归档**：在打包验证链增加 Inno Setup 静默安装 → 覆盖升级 → 干净卸载核验；发版自动按版本号归档 `.pdb` 符号包并完善 `crashdump` 崩溃恢复引导（预留 Authenticode 代码签名钩子）。
+- [x] **补齐薄弱 `t2_ui` 模块测试深度与消灭固定等待**：补强 `executable`（167 行）、`text_live_edit`（181 行）、`folder_merge`（188 行）、`registry`（272 行）、`media`（282 行）的真实交互断言；将全仓 `62` 处固定 `QTest::qWait`/`sleep`（优先根治 `test_textmergepage.cpp` 27 处）重构为确定性 `QTest::qWaitFor` 事件等待。
+- [x] **历史版本配置兼容冻结夹具（Migration Tests）**：冻结 `v8.x`、`v9.0.0`、`v9.1.0` 真实 `.bfcsession` 与 `.ini` 配置夹具并纳入 T1 回归，永久锁死升级零配置损坏。
+- [x] **长时间资源泄漏压测（50-Cycle Soak Test）**：自动化 50 轮全 11 类工作流标签创建、加载真实样本、切换与关闭，断言进程私有工作集内存与 Win32 GDI/USER/文件句柄数零持续攀升。
+- [x] **安装/升级/卸载静默 E2E + `.pdb` 符号随版归档**：在打包验证链增加 Inno Setup 静默安装 → 覆盖升级 → 干净卸载核验；发版自动按版本号归档 `.pdb` 符号包并完善 `crashdump` 崩溃恢复引导（预留 Authenticode 代码签名钩子）。
 
 ### Batch 5 · 唯一 1 次横切收口（商业英文润色 + 双语 + 帮助 + 地图同步）
 - [ ] 对全仓 `5,495` 条英文文案做商业级母语润色（修正机翻/直译与术语不统一），一次性通过 `python Source/tools/sync_i18n.py --check`。

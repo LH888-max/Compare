@@ -4,6 +4,7 @@
 
 #include <QEventLoop>
 #include <QFile>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
@@ -151,22 +152,22 @@ void FoundationTests::asyncTaskHostLifecycleAndCancel()
 
     // Cancellation path
     bool sawCanceled = false;
+    QSemaphore cancelStarted;
     QEventLoop cancelLoop;
     QVERIFY(host.start(
-        [](const std::atomic_bool& canceled,
-           const comparetask::AsyncTaskHost::ProgressReporter&) {
-            for (int i = 0; i < 200; ++i) {
-                if (canceled.load()) {
-                    return comparetask::AsyncTaskOutcome{false, true, QString()};
-                }
-                QThread::msleep(5);
+        [&cancelStarted](const std::atomic_bool& canceled,
+                         const comparetask::AsyncTaskHost::ProgressReporter&) {
+            cancelStarted.release();
+            while (!canceled.load(std::memory_order_acquire)) {
+                QThread::yieldCurrentThread();
             }
-            return comparetask::AsyncTaskOutcome{true, false, QString()};
+            return comparetask::AsyncTaskOutcome{false, true, QString()};
         },
         [&](const comparetask::AsyncTaskOutcome& outcome) {
             sawCanceled = outcome.canceled && !outcome.ok;
             cancelLoop.quit();
         }));
+    QVERIFY(cancelStarted.tryAcquire(1, 5000));
     host.requestCancel();
     cancelLoop.exec();
     QVERIFY(sawCanceled);
@@ -176,17 +177,19 @@ void FoundationTests::asyncTaskHostLifecycleAndCancel()
 void FoundationTests::asyncTaskHostDestructorWaitsSafely()
 {
     std::atomic_bool exited{false};
+    QSemaphore started;
     {
         comparetask::AsyncTaskHost host;
-        QVERIFY(host.start([&exited](const std::atomic_bool& canceled,
-                                     const comparetask::AsyncTaskHost::ProgressReporter&) {
-            while (!canceled.load()) {
-                QThread::msleep(5);
+        QVERIFY(host.start([&exited, &started](const std::atomic_bool& canceled,
+                                               const comparetask::AsyncTaskHost::ProgressReporter&) {
+            started.release();
+            while (!canceled.load(std::memory_order_acquire)) {
+                QThread::yieldCurrentThread();
             }
             exited.store(true);
             return comparetask::AsyncTaskOutcome{false, true, QString()};
         }));
-        QThread::msleep(15);
+        QVERIFY(started.tryAcquire(1, 5000));
     }
     QVERIFY(exited.load());
 }

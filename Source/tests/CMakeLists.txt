@@ -178,6 +178,9 @@ add_bfc_test(t1_core/folder_incremental_tests test_folderincremental folderincre
 add_bfc_test(t1_core/media_tests test_mediacomparer mediacomparer bfc_infrastructure)
 add_bfc_test(t1_core/registry_tests test_registrycomparer registrycomparer bfc_infrastructure)
 add_bfc_test(t1_core/session_tests test_comparesession comparesession bfc_infrastructure)
+add_bfc_test(t1_core/session_tests test_config_migration config_migration bfc_infrastructure)
+target_compile_definitions(test_config_migration PRIVATE
+    BFC_MIGRATION_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/t1_core/session_tests/fixtures/migration")
 add_bfc_test(t1_core/workspace_tests test_compareworkspace compareworkspace bfc_infrastructure)
 add_bfc_test(t1_core/table_report_tests test_tablereport tablereport bfc_infrastructure)
 add_bfc_test(t1_core/htmltableparser_tests test_htmltableparser htmltableparser bfc_table_adapters)
@@ -287,6 +290,8 @@ add_bfc_test(t3_shell/workflow_maturity_tests test_workflow_maturity_contracts w
 target_sources(test_workflow_maturity_contracts PRIVATE "${PROJECT_SOURCE_DIR}/compare_app/compare_resources.qrc")
 target_link_libraries(test_workflow_maturity_contracts PRIVATE ${BFC_ALL_UI_FEATURE_LIBS})
 target_include_directories(test_workflow_maturity_contracts PRIVATE ${BFC_ALL_UI_FEATURE_INCLUDES})
+target_compile_definitions(test_workflow_maturity_contracts PRIVATE
+    BFC_MIGRATION_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/t1_core/session_tests/fixtures/migration")
 
 add_bfc_test(t3_shell/devil_boundary_tests test_devil_boundaries_shell devil_boundaries_shell bfc_shell)
 target_sources(test_devil_boundaries_shell PRIVATE "${PROJECT_SOURCE_DIR}/compare_app/compare_resources.qrc")
@@ -295,6 +300,8 @@ if(WIN32)
     target_link_libraries(test_devil_boundaries_shell PRIVATE psapi user32)
 endif()
 target_include_directories(test_devil_boundaries_shell PRIVATE ${BFC_ALL_UI_FEATURE_INCLUDES})
+target_compile_definitions(test_devil_boundaries_shell PRIVATE
+    BFC_REPO_ROOT_DIR="${BFC_REPO_ROOT}")
 set_tests_properties(test_devil_boundaries_shell PROPERTIES RUN_SERIAL TRUE COST 140)
 
 add_bfc_test(t3_shell/responsive_ui_tests test_responsivecommands responsivecommands bfc_shell)

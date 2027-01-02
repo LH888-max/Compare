@@ -543,7 +543,6 @@ void WindowTests::exhaustiveClickableUiAudit()
                 if (auto* rightToggle = page->findChild<QPushButton*>(QStringLiteral("imageRightSidebarToggle"))) {
                     rightToggle->click();
                 }
-                QTest::qWait(30);
                 QCoreApplication::processEvents();
             }
 

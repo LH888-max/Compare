@@ -4,6 +4,7 @@ _install/
 _staging_*/
 _extracted_*/
 _real_samples/
+_symbols/
 baseline_out/
 
 # IDE and compiler artifacts
