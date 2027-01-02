@@ -162,6 +162,7 @@ void TableComparePage::wireSignals()
     connect(ui_.rightButton, &QPushButton::clicked, this, &TableComparePage::browseRight);
     const auto triggerSheetRecompare = [this]() {
         notifyInputsChanged();
+        if (ui_.rulesDialog && ui_.rulesDialog->isEditing()) return;
         if (!busy() && !restoring_ && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) startCompare();
     };
     connect(ui_.xlsxSheetCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, triggerSheetRecompare);

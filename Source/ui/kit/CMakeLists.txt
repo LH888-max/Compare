@@ -48,6 +48,8 @@ add_library(bfc_ui_kit STATIC
     sessiondefaults.h
     externalchangebanner.cpp
     externalchangebanner.h
+    externalconverterdialog.cpp
+    externalconverterdialog.h
     persistentalertstack.cpp
     persistentalertstack.h
     sessionrulesdialog.cpp

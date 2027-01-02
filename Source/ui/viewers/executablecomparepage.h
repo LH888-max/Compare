@@ -128,6 +128,8 @@ private:
     QPushButton* cancelButton_;
     QPushButton* exportButton_;
     QCheckBox* differencesOnlyCheck_;
+    QCheckBox* ignoreTimestampCheck_ = nullptr;
+    QCheckBox* ignoreChecksumCheck_ = nullptr;
     QToolButton* advancedButton_ = nullptr;
     QToolButton* allButton_;
     QToolButton* differencesButton_;

@@ -286,6 +286,14 @@ FolderMergePage::FolderMergePage(const QString& basePath,
     rulesDialog_ = new SessionRulesDialog(i18n::tr("三方文件夹合并规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("folderMergeRulesDialog"));
     rulesDialog_->addTab(i18n::tr("过滤规则"), rulesTab);
+    rulesDialog_->setApplyHandler([this]() {
+        notifyInputsChanged();
+        if (!busy() && !leftEdit_->text().trimmed().isEmpty()
+            && !baseEdit_->text().trimmed().isEmpty()
+            && !rightEdit_->text().trimmed().isEmpty()) {
+            analyze();
+        }
+    });
     connect(rulesToggleButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(rulesToggleButton_, checked);
         if (!rulesDialog_) return;

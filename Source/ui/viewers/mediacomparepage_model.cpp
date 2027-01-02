@@ -35,6 +35,28 @@ int MediaResultModel::columnCount(const QModelIndex& parent) const
     return parent.isValid() ? 0 : 4;
 }
 
+bool MediaResultModel::valuesEqual(const QString& left, const QString& right) const
+{
+    const QString a = ignoreTrimWhitespace_ ? left.trimmed() : left;
+    const QString b = ignoreTrimWhitespace_ ? right.trimmed() : right;
+    return QString::compare(a, b, ignoreCase_ ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0;
+}
+
+int MediaResultModel::differenceCount() const
+{
+    if (!result_) return 0;
+    int count = 0;
+    for (const QString& field : fields_) {
+        const bool hasLeft = result_->left.fields.contains(field);
+        const bool hasRight = result_->right.fields.contains(field);
+        if (!hasLeft || !hasRight
+            || !valuesEqual(result_->left.fields.value(field), result_->right.fields.value(field))) {
+            ++count;
+        }
+    }
+    return count;
+}
+
 QVariant MediaResultModel::data(const QModelIndex& index, int role) const
 {
     if (!result_ || !index.isValid() || index.row() < 0
@@ -47,7 +69,7 @@ QVariant MediaResultModel::data(const QModelIndex& index, int role) const
     const bool hasRight = result_->right.fields.contains(field);
     const QString leftValue = result_->left.fields.value(field);
     const QString rightValue = result_->right.fields.value(field);
-    const bool equal = hasLeft && hasRight && leftValue == rightValue;
+    const bool equal = hasLeft && hasRight && valuesEqual(leftValue, rightValue);
     if (role == PairedResultView::OverviewColorRole) {
         if (equal) return QVariant();
         const bool dark = apptheme::isAppDarkPalette();
@@ -104,10 +126,14 @@ void MediaResultModel::sort(int column, Qt::SortOrder order)
 
 void MediaResultModel::refresh(const mediacompare::MediaCompareResult* result,
                                bool differencesOnly,
-                               const QString& filterText)
+                               const QString& filterText,
+                               bool ignoreCase,
+                               bool ignoreTrimWhitespace)
 {
     beginResetModel();
     result_ = result && result->ok ? result : nullptr;
+    ignoreCase_ = ignoreCase;
+    ignoreTrimWhitespace_ = ignoreTrimWhitespace;
     fields_.clear();
     if (result_) {
         QSet<QString> fieldSet;
@@ -127,8 +153,8 @@ void MediaResultModel::refresh(const mediacompare::MediaCompareResult* result,
                 const bool hasLeft = result_->left.fields.contains(field);
                 const bool hasRight = result_->right.fields.contains(field);
                 if (hasLeft == hasRight
-                    && (!hasLeft || result_->left.fields.value(field)
-                                       == result_->right.fields.value(field))) {
+                    && (!hasLeft || valuesEqual(result_->left.fields.value(field),
+                                                result_->right.fields.value(field)))) {
                     fields_.removeAt(i);
                 }
             }
@@ -157,7 +183,7 @@ QVariant MediaResultModel::displayValue(const QString& field, int column) const
     const bool hasRight = result_->right.fields.contains(field);
     const QString leftValue = result_->left.fields.value(field);
     const QString rightValue = result_->right.fields.value(field);
-    const bool equal = hasLeft && hasRight && leftValue == rightValue;
+    const bool equal = hasLeft && hasRight && valuesEqual(leftValue, rightValue);
     switch (column) {
     case 0: return field;
     case 1: return !hasLeft ? QString() : leftValue.isEmpty() ? i18n::tr("(空)") : leftValue;

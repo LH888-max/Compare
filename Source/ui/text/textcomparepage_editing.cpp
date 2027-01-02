@@ -5,6 +5,7 @@
 #include "textbookmarkpopover.h"
 #include "textcomparetaskrunner.h"
 #include "textcomparewidgets.h"
+#include "textdraftclipboardcontroller.h"
 #include "texteditcontroller.h"
 #include "textfindbar.h"
 #include "textlexer.h"
@@ -149,10 +150,12 @@ void TextComparePage::previewSingleSide(bool rightSide, const QString& path)
 }
 bool TextComparePage::canCompareSelection() const
 {
-    if (isComparisonRunning()) return false;
-    const bool hasL = leftPreview_ && leftPreview_->textCursor().hasSelection();
-    const bool hasR = rightPreview_ && rightPreview_->textCursor().hasSelection();
-    return hasL || hasR;
+    return TextDraftClipboardController::canCompareSelection(
+        TextDraftClipboardController::Context{
+            nullptr, leftPreview_, rightPreview_, nullptr, nullptr, nullptr, nullptr, nullptr,
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+            [this]() { return isComparisonRunning(); }, {}, {}, {}, {}, {}, {}, {}
+        });
 }
 
 bool TextComparePage::triggerCompareSelection()
@@ -161,15 +164,13 @@ bool TextComparePage::triggerCompareSelection()
         statusLabel_->setText(i18n::tr("请先在左侧或右侧编辑器中选中一段文本。"));
         return false;
     }
-    const auto normalizeSel = [](TextPreviewEdit* ed) {
-        if (!ed) return QString();
-        const QTextCursor c = ed->textCursor();
-        if (!c.hasSelection()) return QString();
-        return c.selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
-    };
-    const QString leftSel = normalizeSel(leftPreview_);
-    const QString rightSel = normalizeSel(rightPreview_);
-    if (leftSel.isEmpty() && rightSel.isEmpty()) return false;
+    QString leftSel;
+    QString rightSel;
+    if (!TextDraftClipboardController::extractSelectionTexts(
+            TextDraftClipboardController::Context{nullptr, leftPreview_, rightPreview_},
+            &leftSel, &rightSel)) {
+        return false;
+    }
     const QString titleHint = i18n::tr("选区草稿对比");
     if (isSignalConnected(QMetaMethod::fromSignal(&TextComparePage::openDraftCompareRequested))) {
         emit openDraftCompareRequested(leftSel, rightSel, titleHint);
@@ -185,153 +186,46 @@ bool TextComparePage::triggerCompareSelection()
     return true;
 }
 
+#define BFC_TEXT_DRAFT_CTX() \
+    TextDraftClipboardController::Context{ \
+        this, leftPreview_, rightPreview_, leftEdit_, rightEdit_, \
+        leftMetadataLabel_, rightMetadataLabel_, statusLabel_, editButton_, startButton_, \
+        inlineRecompareTimer_, edit_.get(), alignController_, visual_.get(), \
+        &comparedLeftPath_, &comparedRightPath_, &previewFilter_, \
+        [this]() { return isComparisonRunning(); }, [this]() { exitVirtualView(); }, \
+        [this]() { syncAlign(); }, [this]() { refreshEncodingLabels(); }, \
+        [this]() { setInlineDirty(); }, [this](bool r) { setRunning(r); }, \
+        [this](int f) { applyPreviewFilter(f); }, \
+        [this](bool a, bool b, bool c) { runInlineRecompare(a, b, c); } \
+    }
+
 bool TextComparePage::openWorkflowDraftText(const QString& leftText,
                                             const QString& rightText,
                                             const QString& titleHint)
 {
-    if (isComparisonRunning()) return false;
-    const quint64 bytesL = static_cast<quint64>(leftText.toUtf8().size());
-    const quint64 bytesR = static_cast<quint64>(rightText.toUtf8().size());
-    if (bytesL + bytesR > textsessioncodec::kMaximumPreviewBytes) {
-        statusLabel_->setText(i18n::tr("选区草稿内容合计超过 64 MiB 内存上限。"));
-        return false;
-    }
-    bool truncL = false;
-    bool truncR = false;
-    const QString safeL = textsessioncodec::truncateLongLinesForPreview(leftText, &truncL);
-    const QString safeR = textsessioncodec::truncateLongLinesForPreview(rightText, &truncR);
-
-    exitVirtualView();
-    edit_->clearManualAlignmentState();
-    syncAlign();
-    inlineRecompareTimer_->stop();
-    alignController_->cancelAsyncRecompare();
-    edit_->setApplyingInlineDocument(true);
-
-    textedit::TextDocumentSnapshot snapL;
-    snapL.text = safeL;
-    snapL.lineEnding = "\n";
-    snapL.size = static_cast<qint64>(bytesL);
-    snapL.encoding = textcodec::Encoding::Utf8;
-
-    textedit::TextDocumentSnapshot snapR;
-    snapR.text = safeR;
-    snapR.lineEnding = "\n";
-    snapR.size = static_cast<qint64>(bytesR);
-    snapR.encoding = textcodec::Encoding::Utf8;
-
-    edit_->leftSnapshot() = snapL;
-    edit_->rightSnapshot() = snapR;
-    comparedLeftPath_.clear();
-    comparedRightPath_.clear();
-    setPathText(leftEdit_, {});
-    setPathText(rightEdit_, {});
-    leftPreview_->setEmptySide(false);
-    rightPreview_->setEmptySide(false);
-    leftPreview_->setPlainText(safeL);
-    rightPreview_->setPlainText(safeR);
-    leftPreview_->document()->setModified(false);
-    rightPreview_->document()->setModified(false);
-    if (!edit_->inlineEditing()) {
-        edit_->enterInlineBuffers(this, editButton_, startButton_);
-    }
-    leftMetadataLabel_->setText(safeL.isEmpty() ? i18n::tr("左侧草稿：等待粘贴或输入")
-                                                : textsessioncodec::bufferMetaText(safeL, false));
-    rightMetadataLabel_->setText(safeR.isEmpty() ? i18n::tr("右侧草稿：等待粘贴或输入")
-                                                 : textsessioncodec::bufferMetaText(safeR, false));
-    alignController_->setActive(true);
-    alignController_->syncLinearFromEditors(true);
-    edit_->setApplyingInlineDocument(false);
-
-    visual_->setSyntaxPaths(QString(), QString());
-    visual_->sniffSyntaxFromBuffers(safeL, safeR);
-    refreshEncodingLabels();
-    setProperty("textClipboardMode", true);
-    if (!titleHint.isEmpty()) setWindowTitle(titleHint);
-    previewFilter_ = 0;
-    setInlineDirty();
-    setRunning(false);
-    runInlineRecompare(true, true, false);
-
-    if (safeL.isEmpty() && !safeR.isEmpty()) {
-        leftPreview_->setFocus();
-        statusLabel_->setText(i18n::tr("选区草稿对比：右侧已载入选中片段，可在左侧直接粘贴（Ctrl+V）或输入对比内容。"));
-    } else if (!safeL.isEmpty() && safeR.isEmpty()) {
-        rightPreview_->setFocus();
-        statusLabel_->setText(i18n::tr("选区草稿对比：左侧已载入选中片段，可在右侧直接粘贴（Ctrl+V）或输入对比内容。"));
-    } else {
-        leftPreview_->setFocus();
-        statusLabel_->setText(i18n::tr("选区草稿对比完成（纯内存草稿，无需临时文件）。"));
-    }
-    return true;
+    return TextDraftClipboardController::openDraftText(BFC_TEXT_DRAFT_CTX(), leftText, rightText, titleHint);
 }
 
 void TextComparePage::enterClipboardMode()
 {
-    if (isComparisonRunning()) return;
-    exitVirtualView();
-    const QString clip = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
-    if (!clip.isEmpty() && setBufferText(false, clip, true)) { rightPreview_->setFocus(); return; }
-    if (!edit_->inlineEditing()) {
-        edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); edit_->setApplyingInlineDocument(true);
-        edit_->leftSnapshot() = {}; edit_->rightSnapshot() = {}; edit_->leftSnapshot().lineEnding = "\n"; edit_->rightSnapshot().lineEnding = "\n";
-        comparedLeftPath_.clear(); comparedRightPath_.clear(); setPathText(leftEdit_, {}); setPathText(rightEdit_, {});
-        leftPreview_->clear(); rightPreview_->clear(); leftPreview_->document()->setModified(false); rightPreview_->document()->setModified(false);
-        edit_->enterInlineBuffers(this, editButton_, startButton_); alignController_->setActive(true); alignController_->syncLinearFromEditors(true);
-        edit_->setApplyingInlineDocument(false);
-    }
-    setProperty("textClipboardMode", true); applyPreviewFilter(0); setInlineDirty(); setRunning(false); leftPreview_->setFocus();
+    TextDraftClipboardController::enterClipboardMode(BFC_TEXT_DRAFT_CTX());
 }
+
 bool TextComparePage::pasteClipboard(bool rightSide)
 {
-    const QString clip = QApplication::clipboard() ? QApplication::clipboard()->text() : QString();
-    if (clip.isEmpty()) { statusLabel_->setText(i18n::tr("剪贴板中没有可比较的文本内容。")); return false; }
-    return setBufferText(rightSide, clip, true);
+    return TextDraftClipboardController::pasteClipboard(BFC_TEXT_DRAFT_CTX(), rightSide);
 }
+
 void TextComparePage::compareClipboard()
 {
-    if (isComparisonRunning()) return;
-    const bool le = pathText(leftEdit_).trimmed().isEmpty() && alignController_->realText(false).isEmpty();
-    const bool re = pathText(rightEdit_).trimmed().isEmpty() && alignController_->realText(true).isEmpty();
-    pasteClipboard(le ? false : (re ? true : (edit_->focusedPreview() == rightPreview_)));
+    TextDraftClipboardController::compareClipboard(BFC_TEXT_DRAFT_CTX());
 }
+
 bool TextComparePage::setBufferText(bool rightSide, const QString& content, bool fromClipboard)
 {
-    if (isComparisonRunning()) return false;
-    const quint64 nb = static_cast<quint64>(content.toUtf8().size());
-    const QString op = rightSide ? pathText(leftEdit_).trimmed() : pathText(rightEdit_).trimmed();
-    quint64 ob = edit_->inlineEditing() ? static_cast<quint64>(alignController_->realText(!rightSide).toUtf8().size()) : (op.isEmpty() ? 0 : static_cast<quint64>(QFileInfo(op).size()));
-    if (nb + ob > textsessioncodec::kMaximumPreviewBytes) { statusLabel_->setText(i18n::tr("剪贴板文本与另一侧内容合计超过 64 MiB 内存上限。")); return false; }
-    textedit::TextDocumentSnapshot otherLoaded; bool loadDisk = !edit_->inlineEditing() && !op.isEmpty();
-    if (loadDisk) {
-        QString err; if (!textedit::loadTextDocument(op, textsessioncodec::kMaximumPreviewBytes, &otherLoaded, &err)) { statusLabel_->setText(err); return false; }
-        bool otherTrunc = false;
-        const QString safeOther = textsessioncodec::truncateLongLinesForPreview(otherLoaded.text, &otherTrunc);
-        if (otherTrunc) { otherLoaded.text = safeOther; otherLoaded.path.clear(); }
-    }
-    bool clipTrunc = false;
-    const QString safeContent = textsessioncodec::truncateLongLinesForPreview(content, &clipTrunc);
-    exitVirtualView();
-    edit_->clearManualAlignmentState(); syncAlign(); inlineRecompareTimer_->stop(); alignController_->cancelAsyncRecompare();
-    const QString preservedReal = edit_->inlineEditing() ? alignController_->realText(!rightSide) : QString();
-    const bool preservedMod = edit_->inlineEditing() && (rightSide ? leftPreview_ : rightPreview_)->document()->isModified();
-    edit_->setApplyingInlineDocument(true);
-    if (!edit_->inlineEditing()) {
-        if (loadDisk) { (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()) = otherLoaded; (rightSide ? comparedLeftPath_ : comparedRightPath_) = otherLoaded.path; (rightSide ? leftPreview_ : rightPreview_)->setPlainText(otherLoaded.text); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(false); }
-        else { (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()) = {}; (rightSide ? edit_->leftSnapshot() : edit_->rightSnapshot()).lineEnding = "\n"; (rightSide ? comparedLeftPath_ : comparedRightPath_).clear(); (rightSide ? leftPreview_ : rightPreview_)->clear(); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(false); }
-        edit_->enterInlineBuffers(this, editButton_, startButton_);
-    } else { (rightSide ? leftPreview_ : rightPreview_)->setPlainText(preservedReal); (rightSide ? leftPreview_ : rightPreview_)->document()->setModified(preservedMod); }
-    textedit::TextDocumentSnapshot snap; snap.text = safeContent; snap.lineEnding = "\n"; snap.size = static_cast<qint64>(nb); snap.encoding = textcodec::Encoding::Utf8;
-    (rightSide ? edit_->rightSnapshot() : edit_->leftSnapshot()) = snap; (rightSide ? comparedRightPath_ : comparedLeftPath_).clear();
-    setPathText(rightSide ? rightEdit_ : leftEdit_, {}); (rightSide ? rightPreview_ : leftPreview_)->setPlainText(safeContent); (rightSide ? rightPreview_ : leftPreview_)->document()->setModified(false);
-    (rightSide ? rightMetadataLabel_ : leftMetadataLabel_)->setText(textsessioncodec::bufferMetaText(safeContent, fromClipboard));
-    alignController_->setActive(true); alignController_->syncLinearFromEditors(true); edit_->setApplyingInlineDocument(false);
-    visual_->setSyntaxPaths(comparedLeftPath_, comparedRightPath_);
-    visual_->sniffSyntaxFromBuffers(alignController_->realText(false), alignController_->realText(true));
-    refreshEncodingLabels();
-    setProperty("textClipboardMode", true); previewFilter_ = 0; setInlineDirty(); setRunning(false);
-    runInlineRecompare(true, !preservedMod, false); return true;
+    return TextDraftClipboardController::setBufferText(BFC_TEXT_DRAFT_CTX(), rightSide, content, fromClipboard);
 }
+#undef BFC_TEXT_DRAFT_CTX
 bool TextComparePage::saveInlineTo(bool rightSide, const QString& path)
 {
     QString st; if (!edit_->saveInlineTo(rightSide, path, &st)) { statusLabel_->setText(st); return false; }

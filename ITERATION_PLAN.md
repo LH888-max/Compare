@@ -37,7 +37,7 @@
   - `settingsstore` `autoSession` 从 1 条单槽升级为最近 15 条 MRU 环形列表（按工作流 + 路径去重），首页左栏与命令面板共用同一数据源；
   - 按 BC5 取消 `OnboardingDialog` 首启弹窗并同步移除死配置键（消除平行 PS 5.1 执行器分叉）；
   - `CmdPalette` 所有快捷键文本从 `apptheme::shortcutDefinitions()` 动态读取，零硬编码。
-- [ ] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`；Batch 0+1 已落地守卫 #1 视口占比 `≥ 72%`、#2 `OptionalPanel` 默认收起、#3 空闲隐藏取消动态槽位、#4 状态栏单行禁 `wordWrap` 与表格 `1280×800`/`640×800` 搜索可达，其余全 11 页 `视图` 菜单与全量 `applyHandler` 守卫随 Batch 2–3 收口）：
+- [ ] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`；Batch 0–2 已落地守卫 #1 视口占比 `≥ 72%`、#2 `OptionalPanel` 默认收起、#3 空闲隐藏取消动态槽位、#4 全 11 页 `SessionRulesDialog` 必绑 `applyHandler` 与状态栏单行禁 `wordWrap`、表格 `1280×800`/`640×800` 搜索可达，剩余全 11 页 `视图` 菜单守卫随 Batch 3 收口）：
   1. 默认 `1280×800` 下主对比区占可用面积 `≥ 72%`；
   2. 所有已登记 `OptionalPanel` 在新建页默认 `isVisible() == false`；
   3. 全 11 页 `SessionShellCommands` 提供非空 `视图` 菜单且覆盖全部可选面板；
@@ -65,17 +65,17 @@
 - [x] **全 11 页统一接入 `Reload ↔ Cancel` 动态单槽位**，彻底移除空闲态灰色 `取消` 按钮，并统一命名（`交换`、`规则`）与移除 `PairedResultView` 紧贴路径栏下方的冗余侧标题行。
 
 ### Batch 2 · 清零全仓「假动作、死胡同与反直觉」
-- [ ] **三大核心页 `SessionRulesDialog` 全面事务化**：
+- [x] **三大核心页 `SessionRulesDialog` 全面事务化**：
   - 为 `FolderComparePage`、`TableComparePage` 补齐 `setApplyHandler`，修正 `TextComparePage` 编辑期即时重比冲突，实现“编辑不中途灰窗、`确定/应用` 一次提交真生效、`取消` 静默回滚”；
   - 清理 PE / 媒体页仅包装 1 个工具栏已有开关的空壳规则弹窗（PE 补充忽略链接时间戳/校验和等实用规则，或直接收敛入口）。
-- [ ] **打印预览 → 导出 PDF 所见即所得闭环**：
+- [x] **打印预览 → 导出 PDF 所见即所得闭环**：
   - `ApplePrintPreviewDialog` 导出 PDF 透传完整 `PrintJobConfig`（纸张、横纵向、页边距、色彩、页码范围）；右侧面板页边距改为宽松 2×2 布局，消除 150% DPI / 英文截断。
-- [ ] **自动保存 MRU + `Ctrl+S` + 外部转换器直达 + 首启收口**：
+- [x] **自动保存 MRU + `Ctrl+S` + 外部转换器直达 + 首启收口**：
   - 首页左栏「自动保存」与命令面板接通最近 15 条真实历史记录；
   - 对齐 `Ctrl+S` 行为、提示文案与「保存会话」快捷键（如 `Ctrl+Shift+S`）；
   - 在 `SettingsDialog` 增设「管理外部文件转换器…」直达入口，消除导入 `.bfcconfig` 后的死路提示；
   - **按 BC5 取消首启弹窗**：移除首次启动 `OnboardingDialog` 弹窗（装完直达干净首页，右键集成由安装器与设置页统一承担，消除 PS 5.1 平行脚本坑与首次打断）。
-- [ ] **归档对比（ZIP/7z/RAR）4 处顺手断点修复**：
+- [x] **归档对比（ZIP/7z/RAR）4 处顺手断点修复**：
   - 初始化同步显示树视图 `展开/折叠` 条；树视图右键补「打开比较 / 查看内容」并接通 `Enter` 键；
   - `openSelectedEntry` 解压迁入 `AsyncTaskHost` 后台执行（消除 64MB 同步解压卡顿）；
   - 同步树视图选区与 `F7/F8` 跳差异；加密归档直显解锁横幅/按钮（不再埋在「更多」里）；ZIP 写入补忙碌进度反馈并补全 `视图` 菜单。

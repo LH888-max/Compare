@@ -144,6 +144,7 @@ void WindowMenuActionBinder::buildMenusAndShortcuts()
     makeShortcut(QKeySequence(QStringLiteral("Ctrl+N")), QStringLiteral("newWindow"), [this]() { if (callbacks_.openNewWindow) callbacks_.openNewWindow(); });
     makeShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+P")), {}, [this]() { if (callbacks_.showCmdPalette) callbacks_.showCmdPalette(); });
 
+    workflowux::bindCustomShortcut(saveSessionAction_, QStringLiteral("saveSession"), QKeySequence(QStringLiteral("Ctrl+Shift+S")));
     workflowux::bindCustomShortcut(loadSessionAction_, QStringLiteral("loadSession"), QKeySequence(i18n::tr("Ctrl+O")));
     workflowux::bindCustomShortcut(saveWorkspaceAction_, QStringLiteral("saveWorkspace"), QKeySequence(i18n::tr("Ctrl+Alt+S")));
     workflowux::bindCustomShortcut(loadWorkspaceAction_, QStringLiteral("loadWorkspace"), QKeySequence(i18n::tr("Ctrl+Alt+O")));
@@ -612,11 +613,15 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
                       [this, i]() { if (callbacks_.openHomeSession) callbacks_.openHomeSession(QStringLiteral("saved"), i); }});
     }
     const QVariantList autoSaved = store_->savedEntries();
-    for (int i = 0; i < autoSaved.size() && i < 5; ++i) {
+    for (int i = 0; i < autoSaved.size() && i < 15; ++i) {
         const QVariantMap entry = autoSaved.at(i).toMap();
-        items.append({QStringLiteral("auto_%1").arg(i), entry.value(QStringLiteral("title")).toString(),
+        const QString baseTitle = entry.value(QStringLiteral("title")).toString();
+        const QString sub = entry.value(QStringLiteral("subtitle")).toString();
+        const QString itemTitle = sub.isEmpty() ? baseTitle : (baseTitle + QStringLiteral(" — ") + sub);
+        items.append({QStringLiteral("auto_%1").arg(i), itemTitle,
                       i18n::tr("最近会话"),
-                      entry.value(QStringLiteral("leftPath")).toString() + QLatin1Char(' ')
+                      sub + QLatin1Char(' ')
+                          + entry.value(QStringLiteral("leftPath")).toString() + QLatin1Char(' ')
                           + entry.value(QStringLiteral("rightPath")).toString(),
                       QString(), apptheme::IconId::Sessions,
                       [this, i]() { if (callbacks_.openHomeSession) callbacks_.openHomeSession(QStringLiteral("auto"), i); }});
@@ -636,6 +641,10 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         }
         items.append({QStringLiteral("detach_tab"), i18n::tr("将当前标签移出到独立新窗口"), i18n::tr("窗口"), QStringLiteral("bq detach tear out window"), QString(), apptheme::IconId::Sessions,
                       [this, curIdx]() { if (callbacks_.detachSession) callbacks_.detachSession(curIdx); }});
+        if (saveSessionAction_ && saveSessionAction_->isEnabled()) {
+            items.append({QStringLiteral("save_session"), i18n::tr("保存当前会话配置"), i18n::tr("会话"), QStringLiteral("bc hh save session"), scText(QStringLiteral("saveSession")), apptheme::IconId::Save,
+                          [this]() { if (callbacks_.saveSession) callbacks_.saveSession(); }});
+        }
         if (saveSessionDefaultAction_ && saveSessionDefaultAction_->isEnabled()) {
             items.append({QStringLiteral("save_session_default"), i18n::tr("将当前规则设为新建默认值"), i18n::tr("会话模板"), QStringLiteral("mr default template save rules"), QString(), apptheme::IconId::Save,
                           [this]() { if (callbacks_.saveActiveSessionAsDefault) callbacks_.saveActiveSessionAsDefault(); }});

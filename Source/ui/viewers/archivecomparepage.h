@@ -135,9 +135,14 @@ private slots:
 private:
     void notifyInputsChanged();
     void setRunning(bool running);
+    void setWriteBusy(bool running, const QString& statusText = QString());
+    void updateEncryptedBanner();
     void populateTable();
     void initTreeModel();
     void selectTreeDiffIndex(int diffIdx);
+    void syncPairedRowFromTreeIndex(const QModelIndex& idx);
+    void openTreeIndex(const QModelIndex& idx);
+    void openDiffEntryAsync(int diffIndex, int attempt = 0);
     void rebuildTreeView();
     void expandTreeSafely();
     void setupExtractContextMenus();
@@ -145,11 +150,6 @@ private:
                                bool* outHasLeft, bool* outHasRight) const;
     void promptExtractSelected(bool rightSide);
     void promptUnlockEncryptedArchive();
-    bool extractSideEntryInteractive(const QString& archivePath,
-                                     const QString& entryPath,
-                                     const QString& outputPath,
-                                     quint64 maxBytes,
-                                     QString* error);
     QString sessionPasswordFor(const QString& archivePath) const;
     void storeSessionPassword(const QString& archivePath, const QString& password);
     void evictSessionPassword(const QString& archivePath);
@@ -183,6 +183,15 @@ private:
     QAction* rightBrowseAction_;
     QAction* exportAction_;
     QAction* advancedAction_;
+    QAction* viewAllAction_ = nullptr;
+    QAction* viewDiffsAction_ = nullptr;
+    QAction* viewSameAction_ = nullptr;
+    QAction* treeViewAction_ = nullptr;
+    QAction* expandAllAction_ = nullptr;
+    QAction* collapseAllAction_ = nullptr;
+    QWidget* encryptedBanner_ = nullptr;
+    QLabel* encryptedBannerLabel_ = nullptr;
+    QPushButton* encryptedBannerUnlockBtn_ = nullptr;
     PairedResultView* pairedResults_;
     QTreeView* treeView_;
     ArchiveTreeModel* treeModel_ = nullptr;
@@ -192,6 +201,8 @@ private:
     ArchiveResultModel* model_;
     comparetask::AsyncTaskHost* taskHost_;
     bool comparisonComplete_;
+    bool syncingSelection_ = false;
+    bool writeBusy_ = false;
     QVector<archivecompare::ArchiveDifference> differences_;
     std::unique_ptr<QTemporaryDir> extractDir_;
     int extractSeq_ = 0;

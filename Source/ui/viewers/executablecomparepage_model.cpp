@@ -194,7 +194,9 @@ void ExecutableResultModel::sort(int column, Qt::SortOrder order)
 
 void ExecutableResultModel::refresh(const executablecompare::ExecutableCompareResult* result,
                                     bool differencesOnly,
-                                    const QString& filterText)
+                                    const QString& filterText,
+                                    bool ignoreTimestamp,
+                                    bool ignoreChecksum)
 {
     beginResetModel();
     const QString trimmedFilter = filterText.trimmed();
@@ -207,6 +209,8 @@ void ExecutableResultModel::refresh(const executablecompare::ExecutableCompareRe
     lastLeftPath_ = newL;
     lastRightPath_ = newR;
     differencesOnly_ = differencesOnly;
+    ignoreTimestamp_ = ignoreTimestamp;
+    ignoreChecksum_ = ignoreChecksum;
     filterText_ = trimmedFilter;
     if (inputsChanged) {
         collapsedGroups_.clear();
@@ -251,6 +255,21 @@ bool ExecutableResultModel::matchesItem(const executablecomparepage_detail::RowI
     return true;
 }
 
+bool ExecutableResultModel::isIgnoredNoiseField(const QString& field) const
+{
+    if (ignoreTimestamp_
+        && (field == i18n::tr("PE 链接时间（UTC）")
+            || field.contains(QStringLiteral("TimeDateStamp"), Qt::CaseInsensitive))) {
+        return true;
+    }
+    if (ignoreChecksum_
+        && (field == i18n::tr("校验和")
+            || field.compare(QStringLiteral("CheckSum"), Qt::CaseInsensitive) == 0)) {
+        return true;
+    }
+    return false;
+}
+
 void ExecutableResultModel::buildBuckets()
 {
     using namespace executablecomparepage_detail;
@@ -286,7 +305,8 @@ void ExecutableResultModel::buildBuckets()
         item.hasRight = result_->right.fields.contains(f);
         item.leftValue = result_->left.fields.value(f);
         item.rightValue = result_->right.fields.value(f);
-        item.equal = item.hasLeft && item.hasRight && item.leftValue == item.rightValue;
+        item.equal = (item.hasLeft && item.hasRight && item.leftValue == item.rightValue)
+            || (item.hasLeft && item.hasRight && isIgnoredNoiseField(f));
         if (!matchesItem(item)) continue;
         const executablecompare::FieldGroup fieldGroup = result_->left.fieldGroups.contains(f)
             ? result_->left.fieldGroups.value(f)

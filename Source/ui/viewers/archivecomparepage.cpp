@@ -19,6 +19,7 @@
 
 #include <QAbstractTableModel>
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QBrush>
 #include <QCheckBox>
@@ -29,6 +30,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontMetrics>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHash>
 #include <QHeaderView>
@@ -323,6 +325,12 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     archRulesLay->setContentsMargins(0, 0, 0, 0);
     archRulesLay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("条目比对选项"), {timestampsCheck_}, archRulesTab));
     rulesDialog_->addTab(i18n::tr("压缩包规则"), archRulesTab);
+    rulesDialog_->setApplyHandler([this]() {
+        notifyInputsChanged();
+        if (!busy() && !restoring_ && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    });
     const int archCrcW = qMax(96, archMonoFm.horizontalAdvance(QStringLiteral("0xFFFFFFFF")) + 18);
     const int archSingleMethodW = qMax(78, archFm.horizontalAdvance(i18n::tr("Deflate")) + 18);
     for (QTableView* view : {pairedResults_->leftView(), pairedResults_->rightView()}) {
@@ -347,6 +355,25 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     QVBoxLayout* sessionContentLayout = new QVBoxLayout(sessionContent);
     sessionContentLayout->setContentsMargins(0, 0, 0, 0);
     sessionContentLayout->setSpacing(0);
+    auto* encBanner = new QFrame(sessionContent);
+    encBanner->setObjectName(QStringLiteral("archiveEncryptedBanner"));
+    encBanner->setProperty("inlineBanner", true);
+    auto* encLay = new QHBoxLayout(encBanner);
+    encLay->setContentsMargins(10, 4, 10, 4);
+    encLay->setSpacing(8);
+    encryptedBannerLabel_ = new QLabel(encBanner);
+    encryptedBannerLabel_->setObjectName(QStringLiteral("archiveEncryptedBannerLabel"));
+    encryptedBannerUnlockBtn_ = new QPushButton(i18n::tr("输入密码解锁"), encBanner);
+    encryptedBannerUnlockBtn_->setObjectName(QStringLiteral("archiveEncryptedBannerUnlockBtn"));
+    encryptedBannerUnlockBtn_->setProperty("primaryAction", true);
+    encryptedBannerUnlockBtn_->setProperty("compactAction", true);
+    encLay->addWidget(encryptedBannerLabel_, 1);
+    encLay->addWidget(encryptedBannerUnlockBtn_, 0);
+    encBanner->setVisible(false);
+    encryptedBanner_ = encBanner;
+    connect(encryptedBannerUnlockBtn_, &QPushButton::clicked,
+            this, &ArchiveComparePage::promptUnlockEncryptedArchive);
+
     QWidget* treeBar = new QWidget(sessionContent);
     treeBar->setObjectName(QStringLiteral("archiveTreeActionBar"));
     treeBar->setProperty("flatActionBar", true);
@@ -362,7 +389,8 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     treeBarLayout->addWidget(collapseAllButton_);
     treeBarLayout->addStretch(1);
     treeBar->setMinimumHeight(26);
-    treeBar->setVisible(false);
+    treeBar->setVisible(treeViewButton_->isChecked());
+    sessionContentLayout->addWidget(encryptedBanner_);
     sessionContentLayout->addWidget(pairedResults_);
     sessionContentLayout->addWidget(treeBar);
     sessionContentLayout->addWidget(treeView_);
@@ -371,12 +399,48 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     sessionHeader->addExtension(sessionAdvancedRow);
     auto* shell = new workflowux::CompareShell(sessionHeader, sessionContent, sessionStatusBar, this);
 
+    viewAllAction_ = new QAction(i18n::tr("显示全部条目"), this);
+    viewDiffsAction_ = new QAction(i18n::tr("仅显示差异和单侧"), this);
+    viewSameAction_ = new QAction(i18n::tr("仅显示相同条目"), this);
+    auto* viewFilterGroup = new QActionGroup(this);
+    viewFilterGroup->setExclusive(true);
+    for (QAction* a : {viewAllAction_, viewDiffsAction_, viewSameAction_}) {
+        a->setCheckable(true);
+        viewFilterGroup->addAction(a);
+    }
+    viewAllAction_->setChecked(true);
+    connect(viewAllAction_, &QAction::triggered, allButton_, &QToolButton::click);
+    connect(viewDiffsAction_, &QAction::triggered, differencesButton_, &QToolButton::click);
+    connect(viewSameAction_, &QAction::triggered, sameButton_, &QToolButton::click);
+
+    treeViewAction_ = new QAction(i18n::tr("树形目录视图"), this);
+    treeViewAction_->setCheckable(true);
+    treeViewAction_->setChecked(treeViewButton_->isChecked());
+    connect(treeViewAction_, &QAction::toggled, treeViewButton_, &QToolButton::setChecked);
+    connect(treeViewButton_, &QToolButton::toggled, treeViewAction_, [this](bool on) {
+        if (treeViewAction_ && treeViewAction_->isChecked() != on) {
+            QSignalBlocker b(treeViewAction_);
+            treeViewAction_->setChecked(on);
+        }
+    });
+    expandAllAction_ = new QAction(i18n::tr("展开全部目录"), this);
+    collapseAllAction_ = new QAction(i18n::tr("折叠全部目录"), this);
+    connect(expandAllAction_, &QAction::triggered, this, &ArchiveComparePage::expandTreeSafely);
+    connect(collapseAllAction_, &QAction::triggered, treeView_, &QTreeView::collapseAll);
+
     workflowux::SessionShellCommands shellCommands;
     shellCommands.session = {{QString(), nullptr, startAction_},
                              {QString(), nullptr, cancelAction_}};
     shellCommands.file = {{QString(), nullptr, leftBrowseAction_},
                           {QString(), nullptr, rightBrowseAction_},
                           {QString(), nullptr, exportAction_}};
+    shellCommands.view = {{QString(), nullptr, viewAllAction_},
+                          {QString(), nullptr, viewDiffsAction_},
+                          {QString(), nullptr, viewSameAction_},
+                          {QString(), nullptr, nullptr},
+                          {QString(), nullptr, treeViewAction_},
+                          {QString(), nullptr, expandAllAction_},
+                          {QString(), nullptr, collapseAllAction_}};
     shellCommands.tools = {{QString(), nullptr, advancedAction_}};
 
     QVBoxLayout* layout = new QVBoxLayout(this);
@@ -423,6 +487,7 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
         });
     }
     connect(timestampsCheck_, &QCheckBox::toggled, this, [this](bool) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
         notifyInputsChanged();
         if (!busy() && !restoring_ && comparisonComplete_
             && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
@@ -440,33 +505,51 @@ ArchiveComparePage::ArchiveComparePage(const QString& leftPath,
     setupExtractContextMenus();
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ArchiveComparePage::applyFilter);
-    connect(allButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(0); allButton_->setChecked(true); differencesButton_->setChecked(false); sameButton_->setChecked(false); });
-    connect(differencesButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(1); allButton_->setChecked(false); differencesButton_->setChecked(true); sameButton_->setChecked(false); });
-    connect(sameButton_, &QToolButton::clicked, this, [this]() { filterCombo_->setCurrentIndex(2); allButton_->setChecked(false); differencesButton_->setChecked(false); sameButton_->setChecked(true); });
+    connect(allButton_, &QToolButton::clicked, this, [this]() {
+        filterCombo_->setCurrentIndex(0);
+        allButton_->setChecked(true); differencesButton_->setChecked(false); sameButton_->setChecked(false);
+        if (viewAllAction_) { QSignalBlocker b(viewAllAction_); viewAllAction_->setChecked(true); }
+    });
+    connect(differencesButton_, &QToolButton::clicked, this, [this]() {
+        filterCombo_->setCurrentIndex(1);
+        allButton_->setChecked(false); differencesButton_->setChecked(true); sameButton_->setChecked(false);
+        if (viewDiffsAction_) { QSignalBlocker b(viewDiffsAction_); viewDiffsAction_->setChecked(true); }
+    });
+    connect(sameButton_, &QToolButton::clicked, this, [this]() {
+        filterCombo_->setCurrentIndex(2);
+        allButton_->setChecked(false); differencesButton_->setChecked(false); sameButton_->setChecked(true);
+        if (viewSameAction_) { QSignalBlocker b(viewSameAction_); viewSameAction_->setChecked(true); }
+    });
     connect(swapButton_, &QToolButton::clicked, this, &ArchiveComparePage::swapSides);
     connect(pairedResults_, &PairedResultView::rowActivated,
             this, &ArchiveComparePage::openSelectedEntry);
     if (table_->selectionModel()) {
         connect(table_->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
                 [this](const QModelIndex& current, const QModelIndex&) {
-            if (!treeView_->isVisible() || !current.isValid()) return;
+            if (syncingSelection_ || !treeView_->isVisible() || !current.isValid()) return;
             const int diffIdx = current.siblingAtColumn(0).data(Qt::UserRole).toInt();
+            syncingSelection_ = true;
             selectTreeDiffIndex(diffIdx);
+            syncingSelection_ = false;
         });
     }
-    connect(treeView_, &QTreeView::doubleClicked, this, [this](const QModelIndex& idx) {
-        if (!idx.isValid()) return;
-        const QModelIndex col0 = idx.siblingAtColumn(0);
-        if (col0.data(Qt::UserRole + 1).toBool()) return;
-        const int diffIdx = col0.data(Qt::UserRole + 2).toInt();
-        if (diffIdx < 0 || diffIdx >= differences_.size()) return;
-        for (int r = 0; r < model_->rowCount(); ++r) {
-            if (model_->index(r, 0).data(Qt::UserRole).toInt() == diffIdx) {
-                openSelectedEntry(r, 0);
-                return;
+    if (treeView_->selectionModel()) {
+        connect(treeView_->selectionModel(), &QItemSelectionModel::currentRowChanged, this,
+                [this](const QModelIndex& current, const QModelIndex&) {
+            if (syncingSelection_ || !current.isValid()) return;
+            syncPairedRowFromTreeIndex(current);
+        });
+    }
+    connect(treeView_, &QTreeView::doubleClicked, this, &ArchiveComparePage::openTreeIndex);
+    for (const Qt::Key key : {Qt::Key_Return, Qt::Key_Enter}) {
+        auto* openTreeSc = new QShortcut(QKeySequence(key), treeView_);
+        openTreeSc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(openTreeSc, &QShortcut::activated, this, [this]() {
+            if (treeView_ && treeView_->isVisible()) {
+                openTreeIndex(treeView_->currentIndex());
             }
-        }
-    });
+        });
+    }
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
     focusFilterSc->setContext(Qt::WidgetWithChildrenShortcut);
     workflowux::bindCustomShortcut(focusFilterSc, QStringLiteral("find"), QKeySequence::Find);
@@ -566,49 +649,6 @@ void ArchiveComparePage::evictSessionPassword(const QString& archivePath)
     }
 }
 
-bool ArchiveComparePage::extractSideEntryInteractive(const QString& archivePath,
-                                                     const QString& entryPath,
-                                                     const QString& outputPath,
-                                                     quint64 maxBytes,
-                                                     QString* error)
-{
-    QString pwd = sessionPasswordFor(archivePath);
-    for (int attempt = 0; attempt < 4; ++attempt) {
-        archivecompare::ArchiveAuthStatus auth = archivecompare::ArchiveAuthStatus::None;
-        QString localErr;
-        if (archivecompare::extractEntry(archivePath, entryPath, outputPath, maxBytes,
-                                         &localErr, pwd, {}, &auth)) {
-            setProperty("archiveLastAuthStatus", static_cast<int>(auth));
-            return true;
-        }
-        setProperty("archiveLastAuthStatus", static_cast<int>(auth));
-        if (auth == archivecompare::ArchiveAuthStatus::WrongPassword) {
-            evictSessionPassword(archivePath);
-            pwd.fill(QChar(0));
-            pwd.clear();
-        }
-        if ((auth == archivecompare::ArchiveAuthStatus::PasswordRequired
-             || auth == archivecompare::ArchiveAuthStatus::WrongPassword)
-            && attempt < 3) {
-            const QString errHint = (auth == archivecompare::ArchiveAuthStatus::WrongPassword)
-                ? i18n::tr("密码错误，请重新输入压缩包密码。")
-                : QString();
-            QString entered;
-            if (!ArchivePasswordDialog::promptPassword(this, archivePath, errHint, &entered)) {
-                if (error) *error = i18n::tr("已取消密码输入。");
-                return false;
-            }
-            storeSessionPassword(archivePath, entered);
-            pwd = entered;
-            continue;
-        }
-        if (error) *error = localErr;
-        return false;
-    }
-    if (error) *error = i18n::tr("压缩包密码尝试次数过多。");
-    return false;
-}
-
 void ArchiveComparePage::promptUnlockEncryptedArchive()
 {
     if (busy()) return;
@@ -644,7 +684,7 @@ void ArchiveComparePage::promptUnlockEncryptedArchive()
 
 bool ArchiveComparePage::busy() const
 {
-    return taskHost_ && taskHost_->isRunning();
+    return (taskHost_ && taskHost_->isRunning()) || writeBusy_;
 }
 
 void ArchiveComparePage::openSelectedEntry(int row, int)
@@ -652,46 +692,7 @@ void ArchiveComparePage::openSelectedEntry(int row, int)
     if (busy() || !model_) return;
     const QModelIndex idx = model_->index(row, 0);
     const int diffIndex = idx.isValid() ? idx.data(Qt::UserRole).toInt() : -1;
-    if (diffIndex < 0 || diffIndex >= differences_.size()) return;
-    const archivecompare::ArchiveDifference& diff = differences_.at(diffIndex);
-    if ((diff.hasLeft && diff.left.directory) || (diff.hasRight && diff.right.directory)) {
-        return;
-    }
-    if (!diff.hasLeft && !diff.hasRight) return;
-    if (!extractDir_) {
-        extractDir_ = std::make_unique<QTemporaryDir>();
-    }
-    if (!extractDir_->isValid()) {
-        statusLabel_->setText(i18n::tr("无法创建压缩包条目临时预览目录。"));
-        return;
-    }
-    const quint64 kMaxExtractBytes = 64ull * 1024ull * 1024ull;
-    const int seq = ++extractSeq_;
-    QString leftOut;
-    QString rightOut;
-    QString error;
-    if (diff.hasLeft) {
-        const QString name = QFileInfo(diff.left.path).fileName();
-        leftOut = extractDir_->filePath(
-            QStringLiteral("left_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
-        if (!extractSideEntryInteractive(leftEdit_->text().trimmed(), diff.left.path,
-                                         leftOut, kMaxExtractBytes, &error)) {
-            statusLabel_->setText(i18n::tr("提取左侧压缩包条目失败：") + error);
-            return;
-        }
-    }
-    if (diff.hasRight) {
-        const QString name = QFileInfo(diff.right.path).fileName();
-        rightOut = extractDir_->filePath(
-            QStringLiteral("right_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
-        if (!extractSideEntryInteractive(rightEdit_->text().trimmed(), diff.right.path,
-                                         rightOut, kMaxExtractBytes, &error)) {
-            statusLabel_->setText(i18n::tr("提取右侧压缩包条目失败：") + error);
-            return;
-        }
-    }
-    statusLabel_->setText(i18n::tr("已提取压缩包条目内容并在新标签页打开。"));
-    emit openFilesRequested(leftOut, rightOut);
+    openDiffEntryAsync(diffIndex, 0);
 }
 
 void ArchiveComparePage::notifyInputsChanged()

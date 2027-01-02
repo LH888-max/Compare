@@ -69,13 +69,15 @@ ExternalConverterDialog::ExternalConverterDialog(QWidget* parent)
         {i18n::tr("启用"), i18n::tr("名称"), i18n::tr("文件掩码"), i18n::tr("转换命令行"), i18n::tr("超时(秒)")});
     table_->verticalHeader()->setVisible(false);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
     table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
     table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Interactive);
     table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
+    table_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Fixed);
+    table_->setColumnWidth(0, 56);
     table_->setColumnWidth(1, 150);
     table_->setColumnWidth(2, 130);
+    table_->setColumnWidth(4, 84);
     root->addWidget(table_, 1);
 
     statusLabel_ = new QLabel(i18n::tr("提示：修改保存后，重新比较匹配的文件即可生效。"), this);

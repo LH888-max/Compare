@@ -25,6 +25,10 @@ QVector<WorkflowDescriptor> mediaWorkflowDescriptors()
         };
         QSet<QString> expectedKeys;
         return validateFields(state, kFields, &expectedKeys, error)
+            && checkOptionalBool(state, "mediaIgnoreCase",
+                                 "mediaIgnoreCase 必须是布尔值。", &expectedKeys, error)
+            && checkOptionalBool(state, "mediaIgnoreTrimWhitespace",
+                                 "mediaIgnoreTrimWhitespace 必须是布尔值。", &expectedKeys, error)
             && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kMedia), error);
     };
 

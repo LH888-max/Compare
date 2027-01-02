@@ -27,14 +27,20 @@ public:
 
     void refresh(const mediacompare::MediaCompareResult* result,
                  bool differencesOnly,
-                 const QString& filterText = QString());
+                 const QString& filterText = QString(),
+                 bool ignoreCase = false,
+                 bool ignoreTrimWhitespace = false);
+    int differenceCount() const;
 
 private:
+    bool valuesEqual(const QString& left, const QString& right) const;
     QVariant displayValue(const QString& field, int column) const;
     void sortFields();
 
     const mediacompare::MediaCompareResult* result_;
     QStringList fields_;
+    bool ignoreCase_ = false;
+    bool ignoreTrimWhitespace_ = false;
     int sortColumn_;
     Qt::SortOrder sortOrder_;
 };

@@ -10,12 +10,14 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QImage>
 #include <QPrintPreviewWidget>
 #include <QPrinter>
 #include <QPrinterInfo>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QToolButton>
 
@@ -251,13 +253,32 @@ int main(int argc, char* argv[])
         QCoreApplication::processEvents();
         failures += !require(exportBtn->isVisible() && inspector->isVisible() && paintCalls >= 1,
                              "ApplePrintPreviewDialog should show Export PDF button, print inspector, and render preview");
-        // Verify changing paper size in inspector updates QPrinter pageLayout directly
-        const int letterIdx = paperCombo->findData(static_cast<int>(QPageSize::Letter));
-        if (letterIdx >= 0) {
-            paperCombo->setCurrentIndex(letterIdx);
+        // Verify changing paper size, margins, grayscale and page range in inspector syncs to PrintJobConfig & PDF
+        const int a3Idx = paperCombo->findData(static_cast<int>(QPageSize::A3));
+        auto* colorCombo = dlg.findChild<QComboBox*>(QStringLiteral("printInspectorColorCombo"));
+        auto* topMargin = dlg.findChild<QDoubleSpinBox*>(QStringLiteral("printInspectorMarginTopSpin"));
+        auto* rangeCombo = dlg.findChild<QComboBox*>(QStringLiteral("printInspectorRangeCombo"));
+        auto* fromSpin = dlg.findChild<QSpinBox*>(QStringLiteral("printInspectorFromPageSpin"));
+        auto* toSpin = dlg.findChild<QSpinBox*>(QStringLiteral("printInspectorToPageSpin"));
+        failures += !require(colorCombo != nullptr && topMargin != nullptr
+                                 && rangeCombo != nullptr && fromSpin != nullptr && toSpin != nullptr,
+                             "ApplePrintPreviewDialog should expose color, margin, and page range inspector controls");
+        if (a3Idx >= 0 && colorCombo && topMargin && rangeCombo) {
+            portraitBtn->click();
+            paperCombo->setCurrentIndex(a3Idx);
+            topMargin->setValue(22.5);
+            const int grayIdx = colorCombo->findData(static_cast<int>(QPrinter::GrayScale));
+            if (grayIdx >= 0) colorCombo->setCurrentIndex(grayIdx);
+            const int rangeIdx = rangeCombo->findData(static_cast<int>(QPrinter::PageRange));
+            if (rangeIdx >= 0) rangeCombo->setCurrentIndex(rangeIdx);
             QCoreApplication::processEvents();
-            failures += !require(printer->pageLayout().pageSize().id() == QPageSize::Letter,
-                                 "Changing paper size in Apple print inspector must update QPrinter layout");
+            dlg.syncExportOptionsToPrinter();
+            failures += !require(printer->pageLayout().pageSize().id() == QPageSize::A3
+                                     && printer->pageLayout().orientation() == QPageLayout::Portrait
+                                     && printer->colorMode() == QPrinter::GrayScale
+                                     && printer->printRange() == QPrinter::PageRange
+                                     && qAbs(printer->pageLayout().margins(QPageLayout::Millimeter).top() - 22.5) < 0.2,
+                                 "syncExportOptionsToPrinter must transfer paper, orientation, margins, color, and page range");
         }
         toggleBtn->setChecked(false);
         QCoreApplication::processEvents();

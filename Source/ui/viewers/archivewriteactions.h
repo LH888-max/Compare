@@ -21,7 +21,8 @@ struct TargetContext {
 void populateContextMenu(QMenu& menu,
                          QWidget* parent,
                          const TargetContext& ctx,
-                         const std::function<void()>& onModified);
+                         const std::function<void()>& onModified,
+                         const std::function<void(bool, const QString&)>& onBusyChanged = {});
 
 } // namespace archivewriteactions
 

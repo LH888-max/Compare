@@ -1,6 +1,4 @@
 add_library(bfc_ui_text STATIC
-    externalconverterdialog.cpp
-    externalconverterdialog.h
     semanticdiffmodel.cpp
     semanticdiffmodel.h
     structuredmergemodel.cpp
@@ -33,6 +31,8 @@ add_library(bfc_ui_text STATIC
     textdetailbar.h
     textdiffribbon.cpp
     textdiffribbon.h
+    textdraftclipboardcontroller.cpp
+    textdraftclipboardcontroller.h
     texteditcontroller.cpp
     texteditcontroller.h
     texteditcontroller_find.cpp

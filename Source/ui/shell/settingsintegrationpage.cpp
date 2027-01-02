@@ -3,6 +3,8 @@
 #include "apptheme.h"
 #include "asynctaskhost.h"
 #include "configbundle.h"
+#include "externalconverter.h"
+#include "externalconverterdialog.h"
 #include "externaltoolconfig.h"
 #include "settingsstore.h"
 #include "i18n.h"
@@ -233,6 +235,31 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     bundleLayout->addWidget(bundleStatusLabel_);
     root->addWidget(bundleCard);
 
+    // Card 4: External File Converters (direct management entry)
+    QVBoxLayout* convLayout = nullptr;
+    QWidget* convCard = makeCard(i18n::tr("外部文件转换器（自定义格式预处理）"), this, &convLayout);
+    convCard->setObjectName(QStringLiteral("settingsConverterCard"));
+
+    auto* convHint = new QLabel(
+        i18n::tr("按文件掩码调用本机命令行工具，将二进制文档或专用格式转为纯文本后再比较（只读，绝不修改源文件）。"),
+        convCard);
+    convHint->setWordWrap(true);
+    convLayout->addWidget(convHint);
+
+    auto* convRow = new QHBoxLayout();
+    convRow->setSpacing(8);
+    converterSummaryLabel_ = new QLabel(convCard);
+    converterSummaryLabel_->setObjectName(QStringLiteral("settingsConverterSummaryLabel"));
+    converterSummaryLabel_->setProperty("role", QStringLiteral("mutedHint"));
+    converterSummaryLabel_->setWordWrap(true);
+    manageConvertersBtn_ = new QPushButton(i18n::tr("管理外部文件转换器..."), convCard);
+    manageConvertersBtn_->setObjectName(QStringLiteral("settingsManageConvertersBtn"));
+    manageConvertersBtn_->setIcon(apptheme::icon(apptheme::IconId::Settings));
+    convRow->addWidget(converterSummaryLabel_, 1);
+    convRow->addWidget(manageConvertersBtn_, 0, Qt::AlignVCenter);
+    convLayout->addLayout(convRow);
+    root->addWidget(convCard);
+
     root->addStretch(1);
 
     connect(openPortableDirBtn_, &QPushButton::clicked, this, [this]() {
@@ -262,6 +289,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     connect(copySnippetBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::copySnippet);
     connect(exportBundleBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::exportConfigBundle);
     connect(importBundleBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::importConfigBundle);
+    connect(manageConvertersBtn_, &QPushButton::clicked, this, &SettingsIntegrationPage::manageExternalConverters);
 
     gitTaskHost_ = new comparetask::AsyncTaskHost(this);
     explorerTaskHost_ = new comparetask::AsyncTaskHost(this);
@@ -271,6 +299,7 @@ SettingsIntegrationPage::SettingsIntegrationPage(QWidget* parent)
     gitBothBtn_->setEnabled(false);
     gitRemoveBtn_->setEnabled(false);
     refreshPortableStatus();
+    refreshConverterSummary();
     updateSnippetPreview();
 }
 
@@ -308,10 +337,37 @@ void SettingsIntegrationPage::showEvent(QShowEvent* event)
 {
     QWidget::showEvent(event);
     refreshPortableStatus();
+    refreshConverterSummary();
     if (!gitInspectedOnce_) {
         gitInspectedOnce_ = true;
         refreshGitStatus();
     }
+}
+
+void SettingsIntegrationPage::refreshConverterSummary()
+{
+    if (!converterSummaryLabel_) return;
+    const QVector<externalconverter::Rule> rules = externalconverter::rules();
+    int enabledCount = 0;
+    for (const auto& r : rules) {
+        if (r.enabled) ++enabledCount;
+    }
+    if (rules.isEmpty()) {
+        converterSummaryLabel_->setText(i18n::tr("当前尚未配置外部文件转换器规则。"));
+    } else {
+        converterSummaryLabel_->setText(
+            i18n::tr("已配置 %1 条规则（其中 %2 条已启用，%3 条已禁用）。")
+                .arg(rules.size())
+                .arg(enabledCount)
+                .arg(rules.size() - enabledCount));
+    }
+}
+
+void SettingsIntegrationPage::manageExternalConverters()
+{
+    ExternalConverterDialog dlg(this);
+    dlg.exec();
+    refreshConverterSummary();
 }
 
 QString SettingsIntegrationPage::currentExePath() const
@@ -671,15 +727,23 @@ void SettingsIntegrationPage::importConfigBundle()
     }
     bundleStatusLabel_->setText(statusText);
     bundleStatusLabel_->setVisible(true);
+    refreshConverterSummary();
     emit bundleImported();
     if (summary.appliedConverters > 0) {
-        QMessageBox::warning(
-            this,
-            i18n::tr("安全提示：已隔离导入的外部转换器"),
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(i18n::tr("安全提示：已隔离导入的外部转换器"));
+        box.setText(
             i18n::tr("此配置包包含 %1 条外部文件转换器规则。\n\n"
                  "外部转换器会在比较对应文件时执行本机命令行程序。为防止陌生配置包带来安全风险，"
                  "所有导入的规则已默认设为“禁用”。\n\n"
-                 "请前往「工具集成与配置 → 外部文件转换器」逐条核对命令行内容，确认安全后再手动勾选启用。")
+                 "您可以立即审核并启用，或稍后在本页「外部文件转换器」中点击「管理外部文件转换器...」逐条核对。")
                 .arg(summary.appliedConverters));
+        QPushButton* reviewBtn = box.addButton(i18n::tr("立即审核转换器..."), QMessageBox::AcceptRole);
+        box.addButton(i18n::tr("稍后处理"), QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() == reviewBtn) {
+            manageExternalConverters();
+        }
     }
 }

@@ -577,7 +577,7 @@ void WindowSessionController::saveActiveOrSession()
     }
     const int idx = store_->activeSessionIndex();
     if (idx >= 0 && !store_->at(idx).savedPath.isEmpty()) { saveSession(); return; }
-    cb_.showStatus(i18n::tr("当前没有未保存的文件修改；如需保存会话配置，请使用菜单「会话 → 保存会话」。"), 5000);
+    cb_.showStatus(i18n::tr("当前没有未保存的文件修改；如需保存当前会话配置，请按 Ctrl+Shift+S 或使用「会话 → 保存会话」。"), 5000);
 }
 
 void WindowSessionController::loadSession()

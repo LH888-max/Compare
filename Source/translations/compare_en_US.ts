@@ -10317,9 +10317,9 @@ High-speed Batch Pipeline (--cli-batch-stdin):
         <translation>Open in Compare View (Enter)</translation>
     </message>
     <message>
-        <location filename="../ui/shell/homesessionrail.cpp" line="489"/>
-        <source>在对比页按 Ctrl+S 保存常用组合</source>
-        <translation>Press Ctrl+S on any compare tab to save favorites</translation>
+        <location filename="../ui/shell/homesessionrail.cpp" line="507"/>
+        <source>在对比页按 Ctrl+Shift+S 保存常用组合</source>
+        <translation>Press Ctrl+Shift+S on any compare tab to save favorites</translation>
     </message>
     <message>
         <location filename="../ui/folder/foldercontextmenubuilder.cpp" line="616"/>
@@ -30558,6 +30558,106 @@ Local Data Folder: %2</translation>
         <location filename="../ui/image/imageviewportcontroller.cpp" line="835"/>
         <source>；纵翻</source>
         <translation>; Flip V</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="239"/>
+        <source>外部文件转换器（自定义格式预处理）</source>
+        <translation>External File Converters (Custom Format Preprocessing)</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="243"/>
+        <source>按文件掩码调用本机命令行工具，将二进制文档或专用格式转为纯文本后再比较（只读，绝不修改源文件）。</source>
+        <translation>Run local CLI tools by file mask to convert binary or proprietary formats to plain text before comparing (read-only, never modifies source files).</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="254"/>
+        <source>管理外部文件转换器...</source>
+        <translation>Manage External Converters...</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="331"/>
+        <source>当前尚未配置外部文件转换器规则。</source>
+        <translation>No external file converter rules configured yet.</translation>
+    </message>
+    <message>
+        <location filename="../ui/shell/settingsintegrationpage.cpp" line="334"/>
+        <source>已配置 %1 条规则（其中 %2 条已启用，%3 条已禁用）。</source>
+        <translation>%1 rule(s) configured (%2 enabled, %3 disabled).</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/apptheme_palette.cpp" line="118"/>
+        <source>保存当前文件修改</source>
+        <translation>Save active file edits</translation>
+    </message>
+    <message>
+        <location filename="../ui/kit/apptheme_palette.cpp" line="119"/>
+        <source>保存当前会话配置</source>
+        <translation>Save current session</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/executablecomparepage.cpp" line="78"/>
+        <source>忽略 PE 链接时间戳（TimeDateStamp）</source>
+        <translation>Ignore PE link timestamp (TimeDateStamp)</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/executablecomparepage.cpp" line="79"/>
+        <source>忽略 PE 校验和（CheckSum）</source>
+        <translation>Ignore PE checksum (CheckSum)</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/executablecomparepage.cpp" line="235"/>
+        <source>构建噪音忽略规则</source>
+        <translation>Ignore Build Noise</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/mediacomparepage.cpp" line="78"/>
+        <source>忽略标签值大小写差异</source>
+        <translation>Ignore tag value case differences</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/mediacomparepage.cpp" line="79"/>
+        <source>忽略标签值首尾空白</source>
+        <translation>Ignore leading/trailing whitespace in tag values</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/mediacomparepage.cpp" line="212"/>
+        <source>标签内容比对规则</source>
+        <translation>Tag Comparison Rules</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="364"/>
+        <source>输入密码解锁</source>
+        <translation>Enter Password to Unlock</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="393"/>
+        <source>显示全部条目</source>
+        <translation>Show All Entries</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="394"/>
+        <source>仅显示差异和单侧</source>
+        <translation>Differences &amp; Orphans Only</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="395"/>
+        <source>仅显示相同条目</source>
+        <translation>Same Entries Only</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="407"/>
+        <source>树形目录视图</source>
+        <translation>Directory Tree View</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="417"/>
+        <source>展开全部目录</source>
+        <translation>Expand All Folders</translation>
+    </message>
+    <message>
+        <location filename="../ui/viewers/archivecomparepage.cpp" line="418"/>
+        <source>折叠全部目录</source>
+        <translation>Collapse All Folders</translation>
     </message>
 </context>
 </TS>

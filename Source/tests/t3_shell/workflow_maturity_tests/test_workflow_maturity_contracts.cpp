@@ -11,6 +11,7 @@
 #include "segmentedgroup.h"
 #include "sessionrecoverycontroller.h"
 #include "sessionrulesdialog.h"
+#include "settingsintegrationpage.h"
 #include "settingsstore.h"
 #include "shellstatus.h"
 #include "toastwidget.h"
@@ -271,13 +272,50 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
             QVERIFY2(hasZoomTarget, (ctx + "missing workflowux::installLinkedFontZoom()").constData());
         }
 
-        // 7. Unified SegmentedGroup and SessionRulesDialog
+        // 7. Unified SegmentedGroup and SessionRulesDialog (Batch 2 UX Guard #4: every dialog must bind applyHandler)
         QVERIFY2(!page->findChildren<SegmentedGroup*>().isEmpty(),
                  (ctx + "missing SegmentedGroup in command bar").constData());
         const QList<SessionRulesDialog*> rulesDialogs = page->findChildren<SessionRulesDialog*>();
         QVERIFY2(!rulesDialogs.isEmpty(), (ctx + "missing SessionRulesDialog").constData());
-        for (const SessionRulesDialog* rd : rulesDialogs) {
+        for (SessionRulesDialog* rd : rulesDialogs) {
             QVERIFY2(!rd->isVisible(), (ctx + "SessionRulesDialog should start closed").constData());
+            QVERIFY2(rd->hasApplyHandler(),
+                     (ctx + "SessionRulesDialog must bind setApplyHandler() for transactional commit").constData());
+            // Verify transactional edit & silent rollback on reject
+            if (auto* firstCheck = rd->findChild<QCheckBox*>()) {
+                const bool orig = firstCheck->isChecked();
+                rd->openRules();
+                QVERIFY2(rd->isEditing(), (ctx + "SessionRulesDialog should report isEditing() while open").constData());
+                firstCheck->setChecked(!orig);
+                QCoreApplication::processEvents();
+                rd->reject();
+                QVERIFY2(!rd->isEditing(), (ctx + "SessionRulesDialog should clear isEditing() after reject").constData());
+                QVERIFY2(firstCheck->isChecked() == orig,
+                         (ctx + "SessionRulesDialog reject() must roll back modified checkbox").constData());
+            }
+        }
+
+        // 7b. Batch 2 workflow-specific guards: archive tree bar / view menu / encrypted banner, PE & Media real rules
+        if (wfId == QLatin1String("archive")) {
+            auto* treeBar = page->findChild<QWidget*>(QStringLiteral("archiveTreeActionBar"));
+            auto* encBanner = page->findChild<QWidget*>(QStringLiteral("archiveEncryptedBanner"));
+            QVERIFY2(treeBar && treeBar->isVisible(),
+                     (ctx + "archiveTreeActionBar must be visible initially when tree mode is enabled").constData());
+            QVERIFY2(encBanner && !encBanner->isVisible(),
+                     (ctx + "archiveEncryptedBanner should start hidden until encrypted archive is detected").constData());
+            QMenu* archViewMenu = page->findChild<QMenu*>(QStringLiteral("viewMenu"));
+            QVERIFY2(archViewMenu && archViewMenu->actions().size() >= 5,
+                     (ctx + "ArchiveComparePage must expose complete View menu").constData());
+        } else if (wfId == QLatin1String("executable")) {
+            QVERIFY2(page->findChild<QCheckBox*>(QStringLiteral("executableIgnoreTimestamp")) != nullptr,
+                     (ctx + "ExecutableComparePage rules must include ignore TimeDateStamp option").constData());
+            QVERIFY2(page->findChild<QCheckBox*>(QStringLiteral("executableIgnoreChecksum")) != nullptr,
+                     (ctx + "ExecutableComparePage rules must include ignore CheckSum option").constData());
+        } else if (wfId == QLatin1String("media")) {
+            QVERIFY2(page->findChild<QCheckBox*>(QStringLiteral("mediaIgnoreCase")) != nullptr,
+                     (ctx + "MediaComparePage rules must include ignore case option").constData());
+            QVERIFY2(page->findChild<QCheckBox*>(QStringLiteral("mediaIgnoreTrimWhitespace")) != nullptr,
+                     (ctx + "MediaComparePage rules must include ignore trim whitespace option").constData());
         }
 
         // 8. Context menu capability on main view
@@ -581,6 +619,11 @@ void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
     QCOMPARE(afterPromote.size(), settingsstore::kMaxAutoSessionHistory);
     QCOMPARE(afterPromote.first().title, promoted.title);
     settingsstore::removeCachedKey(QStringLiteral("home/autoSession"), false);
+
+    // 5. SettingsIntegrationPage exposes direct External Converter management entry (no dead-end hint)
+    SettingsIntegrationPage integrationPage(&host);
+    auto* manageConvBtn = integrationPage.findChild<QPushButton*>(QStringLiteral("settingsManageConvertersBtn"));
+    QVERIFY(manageConvBtn != nullptr && manageConvBtn->isEnabled());
 }
 
 int main(int argc, char** argv)

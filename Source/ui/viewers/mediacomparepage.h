@@ -129,6 +129,8 @@ private:
     QPushButton* cancelButton_;
     QPushButton* exportButton_;
     QCheckBox* differencesOnlyCheck_;
+    QCheckBox* ignoreCaseCheck_ = nullptr;
+    QCheckBox* ignoreTrimWsCheck_ = nullptr;
     QToolButton* advancedButton_ = nullptr;
     QToolButton* allButton_;
     QToolButton* differencesButton_;

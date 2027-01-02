@@ -25,6 +25,10 @@ QVector<WorkflowDescriptor> executableWorkflowDescriptors()
         };
         QSet<QString> expectedKeys;
         return validateFields(state, kFields, &expectedKeys, error)
+            && checkOptionalBool(state, "executableIgnoreTimestamp",
+                                 "executableIgnoreTimestamp 必须是布尔值。", &expectedKeys, error)
+            && checkOptionalBool(state, "executableIgnoreChecksum",
+                                 "executableIgnoreChecksum 必须是布尔值。", &expectedKeys, error)
             && validateExactKeys(state, expectedKeys, workflowid::id(workflowid::kExecutable), error);
     };
 

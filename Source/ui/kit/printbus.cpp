@@ -261,13 +261,26 @@ void configurePrinter(QPrinter* printer, bool landscape)
 void paintJob(const PrintJob& job, QPrinter* printer)
 {
     if (!printer) return;
+    const bool grayScale = (printer->colorMode() == QPrinter::GrayScale);
     if (!job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull()) {
-        paintImageJob(job, printer);
+        if (!grayScale) {
+            paintImageJob(job, printer);
+            return;
+        }
+        PrintJob renderJob = job;
+        if (!renderJob.leftImage.isNull()) renderJob.leftImage = renderJob.leftImage.convertToFormat(QImage::Format_Grayscale8);
+        if (!renderJob.rightImage.isNull()) renderJob.rightImage = renderJob.rightImage.convertToFormat(QImage::Format_Grayscale8);
+        if (!renderJob.diffImage.isNull()) renderJob.diffImage = renderJob.diffImage.convertToFormat(QImage::Format_Grayscale8);
+        paintImageJob(renderJob, printer);
         return;
     }
     QTextDocument doc;
     doc.setDefaultFont(QFont(i18n::isEnglish() ? QStringLiteral("Segoe UI") : QStringLiteral("Microsoft YaHei UI"), 9));
-    doc.setHtml(sanitizeHtmlForPrint(job.html));
+    QString html = sanitizeHtmlForPrint(job.html);
+    if (grayScale) {
+        html.prepend(QStringLiteral("<style>* { color: #222222 !important; border-color: #888888 !important; }</style>"));
+    }
+    doc.setHtml(html);
     doc.setPageSize(printer->pageRect(QPrinter::Point).size());
     doc.print(printer);
 }

@@ -173,7 +173,7 @@ void buildMenus(QWidget* page,
     workflowux::bindCustomShortcut(c->replaceAction, QStringLiteral("replace"), QKeySequence(QStringLiteral("Ctrl+H")));
     workflowux::bindCustomShortcut(c->copyLeftToRightAction, QStringLiteral("copyRight"), QKeySequence(QStringLiteral("Ctrl+Alt+Right")));
     workflowux::bindCustomShortcut(c->copyRightToLeftAction, QStringLiteral("copyLeft"), QKeySequence(QStringLiteral("Ctrl+Alt+Left")));
-    c->swapAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+S")));
+    c->swapAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
     c->viewReportAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+R")));
     c->exportAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
     c->findNextAction->setShortcut(QKeySequence(Qt::Key_F3));

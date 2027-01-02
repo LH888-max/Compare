@@ -205,6 +205,12 @@ RegistryComparePage::RegistryComparePage(const QString& leftPath,
     rulesDialog_ = new SessionRulesDialog(i18n::tr("注册表比较规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("registryRulesDialog"));
     rulesDialog_->addTab(i18n::tr("比对选项"), advancedWidget_);
+    rulesDialog_->setApplyHandler([this]() {
+        notifyInputsChanged();
+        if (!busy() && !restoring_ && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+            startCompare();
+        }
+    });
     QWidget* sessionAdvancedRow = new QWidget(this);
     sessionAdvancedRow->setObjectName(QStringLiteral("sessionAdvancedRow"));
     sessionAdvancedRow->setVisible(false);

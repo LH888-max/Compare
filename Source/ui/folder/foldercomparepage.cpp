@@ -429,6 +429,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         connect(edit, &QLineEdit::textChanged, this, &FolderComparePage::inputsChanged);
     for (auto* edit : {ui_->includeEdit, ui_->excludeEdit, ui_->rulesIgnoreRegexEdit}) {
         connect(edit, &QLineEdit::returnPressed, this, [this]() {
+            if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
             if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) reapplyFiltersFromCache();
         });
     }
@@ -439,6 +440,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
                       ui_->compareSymlinksCheck, ui_->compareFileVersionsCheck}) {
         connect(box, &QCheckBox::toggled, this, [this](bool) {
             emit inputsChanged();
+            if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
             if (!busy() && !tree_->entries().isEmpty()
                 && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
                 reapplyFiltersFromCache();
@@ -446,6 +448,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         });
     }
     connect(ui_->ignoreFolderStructureCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
         if (menuRefs_.ignoreStructureAction && menuRefs_.ignoreStructureAction->isChecked() != checked) {
             QSignalBlocker b(menuRefs_.ignoreStructureAction);
             menuRefs_.ignoreStructureAction->setChecked(checked);
@@ -492,6 +495,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         actions_->startOperationPlan(plan, QString(), false, true, persistSyncState);
     });
     connect(ui_->modifiedTimeToleranceSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) {
+        if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
         ui_->model->setTimestampToleranceMs(syncToleranceMs());
         if (ui_->statusSpine) ui_->statusSpine->update();
         if (ui_->syncPanel->isVisible()) updateSyncPreview();
@@ -667,6 +671,7 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         setFindInFilesVisible(true);
     });
     connect(ui_->ignoreDstCheck, &QCheckBox::toggled, this, [this](bool checked) {
+        if (ui_->rulesDialog && ui_->rulesDialog->isEditing()) return;
         ui_->model->setIgnoreDstHour(checked);
         if (ui_->statusSpine) ui_->statusSpine->update();
         if (ui_->syncPanel->isVisible()) updateSyncPreview();
@@ -679,6 +684,34 @@ FolderComparePage::FolderComparePage(QWidget* parent, const workflowux::AppMenus
         else if (ui_->rulesDialog->isVisible()) ui_->rulesDialog->reject();
     });
     if (ui_->rulesDialog) {
+        ui_->rulesDialog->setApplyHandler([this]() {
+            if (ui_->contentCompareButton && ui_->exactCheck
+                && ui_->contentCompareButton->isChecked() != ui_->exactCheck->isChecked()) {
+                QSignalBlocker b(ui_->contentCompareButton);
+                ui_->contentCompareButton->setChecked(ui_->exactCheck->isChecked());
+            }
+            if (ui_->ignoreFolderStructureCheck) {
+                const bool ignoreStruct = ui_->ignoreFolderStructureCheck->isChecked();
+                if (menuRefs_.ignoreStructureAction
+                    && menuRefs_.ignoreStructureAction->isChecked() != ignoreStruct) {
+                    QSignalBlocker b(menuRefs_.ignoreStructureAction);
+                    menuRefs_.ignoreStructureAction->setChecked(ignoreStruct);
+                }
+                if (ui_->structureButton && ui_->structureButton->isChecked() == ignoreStruct) {
+                    ui_->structureButton->setChecked(!ignoreStruct);
+                }
+            }
+            if (ui_->model) {
+                ui_->model->setTimestampToleranceMs(syncToleranceMs());
+                if (ui_->ignoreDstCheck) ui_->model->setIgnoreDstHour(ui_->ignoreDstCheck->isChecked());
+            }
+            if (ui_->statusSpine) ui_->statusSpine->update();
+            if (ui_->syncPanel && ui_->syncPanel->isVisible()) updateSyncPreview();
+            emit inputsChanged();
+            if (!busy() && !inputPath(false).isEmpty() && !inputPath(true).isEmpty()) {
+                reapplyFiltersFromCache();
+            }
+        });
         connect(ui_->rulesDialog, &QDialog::finished, this, [this](int) {
             if (ui_->advancedButton && ui_->advancedButton->isChecked()) {
                 ui_->advancedButton->setChecked(false);

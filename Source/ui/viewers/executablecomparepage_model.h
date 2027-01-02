@@ -52,11 +52,14 @@ public:
     void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
     void refresh(const executablecompare::ExecutableCompareResult* result,
                  bool differencesOnly,
-                 const QString& filterText = QString());
+                 const QString& filterText = QString(),
+                 bool ignoreTimestamp = false,
+                 bool ignoreChecksum = false);
 
 private:
     static QVariant displayValue(const executablecomparepage_detail::RowItem& row, int column);
     bool matchesItem(const executablecomparepage_detail::RowItem& item) const;
+    bool isIgnoredNoiseField(const QString& field) const;
     void buildBuckets();
     void sortBuckets();
     void rebuildVisibleRows();
@@ -65,6 +68,8 @@ private:
     QString lastLeftPath_;
     QString lastRightPath_;
     bool differencesOnly_;
+    bool ignoreTimestamp_ = false;
+    bool ignoreChecksum_ = false;
     QString filterText_;
     QVector<executablecomparepage_detail::GroupBucket> buckets_;
     QVector<executablecomparepage_detail::RowItem> rows_;

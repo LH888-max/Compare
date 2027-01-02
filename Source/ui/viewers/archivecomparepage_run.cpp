@@ -238,6 +238,42 @@ void ArchiveComparePage::comparisonCompleted(
         }
     }
     statusLabel_->setText(summary);
+    updateEncryptedBanner();
+}
+
+void ArchiveComparePage::updateEncryptedBanner()
+{
+    if (!encryptedBanner_ || !encryptedBannerLabel_) return;
+    const bool needsUnlock = leftNeedsPassword_ || rightNeedsPassword_
+        || lastAuthStatus_ == archivecompare::ArchiveAuthStatus::WrongPassword;
+    if (!needsUnlock) {
+        encryptedBanner_->setVisible(false);
+        return;
+    }
+    if (lastAuthStatus_ == archivecompare::ArchiveAuthStatus::WrongPassword) {
+        encryptedBannerLabel_->setText(i18n::tr("压缩包密码验证失败，请点击右侧按钮重新输入密码以解密并核验内容。"));
+    } else if (leftNeedsPassword_ && rightNeedsPassword_) {
+        encryptedBannerLabel_->setText(i18n::tr("左右两侧压缩包均含加密条目；输入密码后可完整验证差异并打开内容。"));
+    } else if (leftNeedsPassword_) {
+        encryptedBannerLabel_->setText(i18n::tr("左侧压缩包包含加密条目；输入密码后可完整验证差异并打开内容。"));
+    } else {
+        encryptedBannerLabel_->setText(i18n::tr("右侧压缩包包含加密条目；输入密码后可完整验证差异并打开内容。"));
+    }
+    if (encryptedBannerUnlockBtn_) encryptedBannerUnlockBtn_->setEnabled(!busy());
+    encryptedBanner_->setVisible(true);
+}
+
+void ArchiveComparePage::setWriteBusy(bool running, const QString& statusText)
+{
+    writeBusy_ = running;
+    if (running) {
+        progressBar_->setRange(0, 0);
+        if (!statusText.isEmpty()) statusLabel_->setText(statusText);
+    } else {
+        progressBar_->setRange(0, 1000);
+        progressBar_->setValue(0);
+    }
+    setRunning(busy());
 }
 
 void ArchiveComparePage::comparisonCanceled()
@@ -286,6 +322,7 @@ void ArchiveComparePage::setRunning(bool running)
     rightBrowseAction_->setEnabled(!running);
     exportAction_->setEnabled(!running && comparisonComplete_);
     advancedAction_->setEnabled(!running);
+    updateEncryptedBanner();
     emit busyChanged();
 }
 

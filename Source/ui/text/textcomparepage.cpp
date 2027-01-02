@@ -633,7 +633,15 @@ TextComparePage::TextComparePage(const QString& leftPath,
             }
         });
         rulesDialog_->setApplyHandler([this]() {
+            if (opts_.alignMode) {
+                const auto m = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
+                if (opts_.closeness) opts_.closeness->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
+                if (opts_.detectMoved) opts_.detectMoved->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
+            }
             emit sessionStateChanged();
+            if (!isComparisonRunning() && structured_ && structured_->isTreeActive()) {
+                reloadStructuredTree();
+            }
             recompareIfReady();
         });
     }
@@ -644,16 +652,34 @@ TextComparePage::TextComparePage(const QString& leftPath,
         connect(c, &QComboBox::currentTextChanged, this, [this](const QString&) { clearTextBookmarks(false); edit_->clearManualAlignmentState(); syncAlign(); emit sessionStateChanged(); });
     }
     for (QCheckBox* ck : {opts_.ignoreWhitespace, opts_.ignoreCase, opts_.ignoreLeadWs, opts_.ignoreInnerWs, opts_.ignoreTrailWs, opts_.compareEol, opts_.ignoreComments, opts_.ignoreStrings, opts_.ignoreNumbers, opts_.ignoreIdentifiers, opts_.ignorePreprocessor, opts_.orphansImportant, opts_.detectMoved, opts_.closeness, opts_.neverAlign})
-        connect(ck, &QCheckBox::toggled, this, [this](bool) { emit sessionStateChanged(); recompareIfReady(); });
-    connect(opts_.structuredFormat, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) { emit sessionStateChanged(); if (!isComparisonRunning()) { if (structured_->isTreeActive()) reloadStructuredTree(); recompareIfReady(); } });
+        connect(ck, &QCheckBox::toggled, this, [this](bool) {
+            if (rulesDialog_ && rulesDialog_->isEditing()) return;
+            emit sessionStateChanged();
+            recompareIfReady();
+        });
+    connect(opts_.structuredFormat, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        emit sessionStateChanged();
+        if (!isComparisonRunning()) { if (structured_->isTreeActive()) reloadStructuredTree(); recompareIfReady(); }
+    });
     connect(opts_.alignMode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         const auto m = static_cast<textcompare::AlignMode>(opts_.alignMode->currentData().toInt());
         opts_.closeness->setEnabled(!isComparisonRunning() && m == textcompare::AlignMode::Standard);
         opts_.detectMoved->setEnabled(!isComparisonRunning() && m != textcompare::AlignMode::Unsorted);
-        emit sessionStateChanged(); recompareIfReady();
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        emit sessionStateChanged();
+        recompareIfReady();
     });
-    connect(opts_.ignoreRegex, &QLineEdit::editingFinished, this, [this]() { emit sessionStateChanged(); recompareIfReady(); });
-    connect(opts_.replacementRules, &QLineEdit::editingFinished, this, [this]() { emit sessionStateChanged(); recompareIfReady(); });
+    connect(opts_.ignoreRegex, &QLineEdit::editingFinished, this, [this]() {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        emit sessionStateChanged();
+        recompareIfReady();
+    });
+    connect(opts_.replacementRules, &QLineEdit::editingFinished, this, [this]() {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        emit sessionStateChanged();
+        recompareIfReady();
+    });
     connect(minorDifferencesButton_, &QToolButton::toggled, this, [this](bool) { emit sessionStateChanged(); recompareIfReady(); });
     connect(acts_.hexDetails, &QAction::toggled, this, [this]() { setLineDetails(currentDifference_); });
     connect(acts_.alignDetails, &QAction::toggled, this, [this]() { setLineDetails(currentDifference_); });

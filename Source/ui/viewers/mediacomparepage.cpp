@@ -63,6 +63,8 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
       cancelButton_(new QPushButton(i18n::tr("取消"), this)),
       exportButton_(new QPushButton(i18n::tr("导出 CSV"), this)),
       differencesOnlyCheck_(new ToggleSwitch(i18n::tr("仅显示不同标签"), this)),
+      ignoreCaseCheck_(new ToggleSwitch(i18n::tr("忽略标签值大小写差异"), this)),
+      ignoreTrimWsCheck_(new ToggleSwitch(i18n::tr("忽略标签值首尾空白"), this)),
       advancedButton_(new QToolButton(this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
       coverButton_(new QToolButton(this)),
@@ -111,6 +113,8 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     cancelButton_->setObjectName(QStringLiteral("mediaCancelButton"));
     exportButton_->setObjectName(QStringLiteral("mediaExportButton"));
     differencesOnlyCheck_->setObjectName(QStringLiteral("mediaDifferencesOnly"));
+    ignoreCaseCheck_->setObjectName(QStringLiteral("mediaIgnoreCase"));
+    ignoreTrimWsCheck_->setObjectName(QStringLiteral("mediaIgnoreTrimWhitespace"));
     advancedButton_->setObjectName(QStringLiteral("mediaRulesToggle"));
     advancedButton_->setCheckable(true);
     workflowux::setDisclosureButton(advancedButton_, false, i18n::tr("规则"));
@@ -203,16 +207,26 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
 
     rulesDialog_ = new SessionRulesDialog(i18n::tr("媒体标签比较规则"), this);
     rulesDialog_->setObjectName(QStringLiteral("mediaRulesDialog"));
-    auto* showCoverRule = new ToggleSwitch(i18n::tr("显示专辑封面图对照面板"), rulesDialog_);
-    showCoverRule->setObjectName(QStringLiteral("mediaShowCoverRule"));
-    connect(showCoverRule, &QCheckBox::toggled, coverButton_, &QToolButton::setChecked);
-    connect(coverButton_, &QToolButton::toggled, showCoverRule, &QCheckBox::setChecked);
     auto* rulesTab = new QWidget(rulesDialog_);
     auto* rulesLay = new QVBoxLayout(rulesTab);
     rulesLay->setContentsMargins(0, 0, 0, 0);
+    rulesLay->setSpacing(10);
     rulesLay->addWidget(SessionRulesDialog::createGroupCard(
-        i18n::tr("标签与封面显示规则"), {differencesOnlyCheck_, showCoverRule}, rulesTab));
+        i18n::tr("标签内容比对规则"), {ignoreCaseCheck_, ignoreTrimWsCheck_}, rulesTab));
+    rulesLay->addWidget(SessionRulesDialog::createGroupCard(
+        i18n::tr("显示过滤"), {differencesOnlyCheck_}, rulesTab));
     rulesDialog_->addTab(i18n::tr("比较规则"), rulesTab);
+    rulesDialog_->setApplyHandler([this]() {
+        const bool diffOnly = differencesOnlyCheck_->isChecked();
+        allButton_->setChecked(!diffOnly);
+        differencesButton_->setChecked(diffOnly);
+        if (differencesAction_->isChecked() != diffOnly) {
+            QSignalBlocker b(differencesAction_);
+            differencesAction_->setChecked(diffOnly);
+        }
+        notifyInputsChanged();
+        populateTable();
+    });
     connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(advancedButton_, checked);
         if (!rulesDialog_) return;
@@ -296,7 +310,6 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     workflowux::setShellAction(startButton_, workflowux::ShellReload);
     connect(leftEdit_, &QLineEdit::textChanged, this, &MediaComparePage::notifyInputsChanged);
     connect(rightEdit_, &QLineEdit::textChanged, this, &MediaComparePage::notifyInputsChanged);
-    connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &MediaComparePage::notifyInputsChanged);
     auto* filterDebounce = new QTimer(this);
     filterDebounce->setSingleShot(true);
     filterDebounce->setInterval(150);
@@ -320,10 +333,23 @@ MediaComparePage::MediaComparePage(const QString& leftPath,
     connect(cancelButton_, &QPushButton::clicked, this, &MediaComparePage::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &MediaComparePage::exportReport);
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        notifyInputsChanged();
         allButton_->setChecked(!checked);
         differencesButton_->setChecked(checked);
+        if (differencesAction_->isChecked() != checked) {
+            QSignalBlocker b(differencesAction_);
+            differencesAction_->setChecked(checked);
+        }
         populateTable();
     });
+    for (QCheckBox* ck : {ignoreCaseCheck_, ignoreTrimWsCheck_}) {
+        connect(ck, &QCheckBox::toggled, this, [this](bool) {
+            if (rulesDialog_ && rulesDialog_->isEditing()) return;
+            notifyInputsChanged();
+            populateTable();
+        });
+    }
     connect(allButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(false); });
     connect(differencesButton_, &QToolButton::clicked, this, [this]() { differencesOnlyCheck_->setChecked(true); });
     auto* focusFilterSc = new QShortcut(QKeySequence::Find, this);
@@ -441,7 +467,11 @@ void MediaComparePage::dropFiles(const QStringList& paths, std::optional<bool> s
 QJsonObject MediaComparePage::sessionState() const
 {
     return {
-        {QStringLiteral("mediaLeftPath"), leftEdit_->text()},         {QStringLiteral("mediaRightPath"), rightEdit_->text()},         {QStringLiteral("mediaDifferencesOnly"), differencesOnlyCheck_->isChecked()}
+        {QStringLiteral("mediaLeftPath"), leftEdit_->text()},
+        {QStringLiteral("mediaRightPath"), rightEdit_->text()},
+        {QStringLiteral("mediaDifferencesOnly"), differencesOnlyCheck_->isChecked()},
+        {QStringLiteral("mediaIgnoreCase"), ignoreCaseCheck_->isChecked()},
+        {QStringLiteral("mediaIgnoreTrimWhitespace"), ignoreTrimWsCheck_->isChecked()}
     };
 }
 
@@ -452,7 +482,11 @@ bool MediaComparePage::restoreState(const QJsonObject& state, QString* error)
         return false;
     }
     restoring_ = true;
-    leftEdit_->setText(state.value(QStringLiteral("mediaLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("mediaRightPath")).toString());     differencesOnlyCheck_->setChecked(state.value(QStringLiteral("mediaDifferencesOnly")).toBool());
+    leftEdit_->setText(state.value(QStringLiteral("mediaLeftPath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("mediaRightPath")).toString());
+    differencesOnlyCheck_->setChecked(state.value(QStringLiteral("mediaDifferencesOnly")).toBool());
+    ignoreCaseCheck_->setChecked(state.value(QStringLiteral("mediaIgnoreCase")).toBool());
+    ignoreTrimWsCheck_->setChecked(state.value(QStringLiteral("mediaIgnoreTrimWhitespace")).toBool());
     restoring_ = false;
     return true;
 }
@@ -651,7 +685,9 @@ void MediaComparePage::comparisonFailed(const QString& error)
 
 void MediaComparePage::populateTable()
 {
-    model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text());
+    model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text(),
+                    ignoreCaseCheck_->isChecked(), ignoreTrimWsCheck_->isChecked());
+    pairedResults_->setTotalDifferenceCount(model_->differenceCount());
     const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyOverlayEnabled(result_.ok);
     if (result_.ok) {
@@ -675,6 +711,8 @@ void MediaComparePage::setRunning(bool running)
     startButton_->setEnabled(!running);
     workflowux::bindReloadCancelSlot(startButton_, cancelButton_, running);
     differencesOnlyCheck_->setEnabled(!running);
+    ignoreCaseCheck_->setEnabled(!running);
+    ignoreTrimWsCheck_->setEnabled(!running);
     exportButton_->setEnabled(!running && result_.ok);
     startAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);

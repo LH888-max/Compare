@@ -504,7 +504,7 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     savedHeaderRow->addStretch(1);
     scrollLayout->addLayout(savedHeaderRow);
 
-    savedEmptyLabel_ = new QLabel(i18n::tr("在对比页按 Ctrl+S 保存常用组合"), scrollContent);
+    savedEmptyLabel_ = new QLabel(i18n::tr("在对比页按 Ctrl+Shift+S 保存常用组合"), scrollContent);
     savedEmptyLabel_->setObjectName(QStringLiteral("homeSavedSessionsEmpty"));
     savedEmptyLabel_->setProperty("role", QStringLiteral("mutedHint"));
     savedEmptyLabel_->setWordWrap(true);
@@ -654,8 +654,8 @@ void HomeSessionRail::rebuildAutoList(const QVariantList& items,
         const QVariantMap entry = items.at(i).toMap();
         const bool isSel = (selectedGroup == QLatin1String("auto") && selectedIndex == i);
         const QString title = entry.value(QStringLiteral("title")).toString();
-        QString sub = entry.value(QStringLiteral("type")).toString();
-        if (sub.isEmpty()) sub = entry.value(QStringLiteral("subtitle")).toString();
+        QString sub = entry.value(QStringLiteral("subtitle")).toString();
+        if (sub.isEmpty()) sub = entry.value(QStringLiteral("type")).toString();
         if (sub.isEmpty()) sub = i18n::tr("最近会话");
 
         auto* rowBtn = new SessionRowButton(title, sub, isSel, autoListWidget_);

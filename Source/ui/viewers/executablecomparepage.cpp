@@ -79,6 +79,8 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
       cancelButton_(new QPushButton(i18n::tr("取消"), this)),
       exportButton_(new QPushButton(i18n::tr("导出 CSV"), this)),
       differencesOnlyCheck_(new ToggleSwitch(i18n::tr("仅显示不同属性"), this)),
+      ignoreTimestampCheck_(new ToggleSwitch(i18n::tr("忽略 PE 链接时间戳（TimeDateStamp）"), this)),
+      ignoreChecksumCheck_(new ToggleSwitch(i18n::tr("忽略 PE 校验和（CheckSum）"), this)),
       advancedButton_(new QToolButton(this)),
       allButton_(new QToolButton(this)), differencesButton_(new QToolButton(this)),
       swapButton_(new QToolButton(this)),
@@ -126,6 +128,10 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     cancelButton_->setObjectName(QStringLiteral("executableCancelButton"));
     exportButton_->setObjectName(QStringLiteral("executableExportButton"));
     differencesOnlyCheck_->setObjectName(QStringLiteral("executableDifferencesOnly"));
+    ignoreTimestampCheck_->setObjectName(QStringLiteral("executableIgnoreTimestamp"));
+    ignoreTimestampCheck_->setToolTip(i18n::tr("忽略每次重新编译都会变化的 PE 链接时间字段"));
+    ignoreChecksumCheck_->setObjectName(QStringLiteral("executableIgnoreChecksum"));
+    ignoreChecksumCheck_->setToolTip(i18n::tr("忽略签名或重链接引起的 PE 校验和差异"));
     advancedButton_->setObjectName(QStringLiteral("executableRulesToggle"));
     advancedButton_->setCheckable(true);
     workflowux::setDisclosureButton(advancedButton_, false, i18n::tr("规则"));
@@ -225,9 +231,24 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     auto* rulesTab = new QWidget(rulesDialog_);
     auto* rulesLay = new QVBoxLayout(rulesTab);
     rulesLay->setContentsMargins(0, 0, 0, 0);
+    rulesLay->setSpacing(10);
     rulesLay->addWidget(SessionRulesDialog::createGroupCard(
-        i18n::tr("版本与符号显示规则"), {differencesOnlyCheck_}, rulesTab));
+        i18n::tr("构建噪音忽略规则"),
+        {ignoreTimestampCheck_, ignoreChecksumCheck_}, rulesTab));
+    rulesLay->addWidget(SessionRulesDialog::createGroupCard(
+        i18n::tr("显示过滤"), {differencesOnlyCheck_}, rulesTab));
     rulesDialog_->addTab(i18n::tr("比较规则"), rulesTab);
+    rulesDialog_->setApplyHandler([this]() {
+        const bool diffOnly = differencesOnlyCheck_->isChecked();
+        allButton_->setChecked(!diffOnly);
+        differencesButton_->setChecked(diffOnly);
+        if (differencesAction_->isChecked() != diffOnly) {
+            QSignalBlocker b(differencesAction_);
+            differencesAction_->setChecked(diffOnly);
+        }
+        notifyInputsChanged();
+        populateTable();
+    });
     connect(advancedButton_, &QToolButton::toggled, this, [this](bool checked) {
         workflowux::setDisclosureButton(advancedButton_, checked);
         if (!rulesDialog_) return;
@@ -328,7 +349,6 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
             if (!inputPath(false).isEmpty() && !inputPath(true).isEmpty()) recompare();
         });
     }
-    connect(differencesOnlyCheck_, &QCheckBox::toggled, this, &ExecutableComparePage::notifyInputsChanged);
     auto* filterDebounce = new QTimer(this);
     filterDebounce->setSingleShot(true);
     filterDebounce->setInterval(150);
@@ -347,10 +367,23 @@ ExecutableComparePage::ExecutableComparePage(const QString& leftPath,
     connect(cancelButton_, &QPushButton::clicked, this, &ExecutableComparePage::cancelCompare);
     connect(exportButton_, &QPushButton::clicked, this, &ExecutableComparePage::exportReport);
     connect(differencesOnlyCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        if (rulesDialog_ && rulesDialog_->isEditing()) return;
+        notifyInputsChanged();
         allButton_->setChecked(!checked);
         differencesButton_->setChecked(checked);
+        if (differencesAction_->isChecked() != checked) {
+            QSignalBlocker b(differencesAction_);
+            differencesAction_->setChecked(checked);
+        }
         populateTable();
     });
+    for (QCheckBox* ck : {ignoreTimestampCheck_, ignoreChecksumCheck_}) {
+        connect(ck, &QCheckBox::toggled, this, [this](bool) {
+            if (rulesDialog_ && rulesDialog_->isEditing()) return;
+            notifyInputsChanged();
+            populateTable();
+        });
+    }
     connect(allButton_, &QToolButton::clicked, this, [this]() {
         differencesOnlyCheck_->setChecked(false);
     });
@@ -471,7 +504,11 @@ void ExecutableComparePage::dropFiles(const QStringList& paths, std::optional<bo
 QJsonObject ExecutableComparePage::sessionState() const
 {
     return {
-        {QStringLiteral("executableLeftPath"), leftEdit_->text()},         {QStringLiteral("executableRightPath"), rightEdit_->text()},         {QStringLiteral("executableDifferencesOnly"), differencesOnlyCheck_->isChecked()}
+        {QStringLiteral("executableLeftPath"), leftEdit_->text()},
+        {QStringLiteral("executableRightPath"), rightEdit_->text()},
+        {QStringLiteral("executableDifferencesOnly"), differencesOnlyCheck_->isChecked()},
+        {QStringLiteral("executableIgnoreTimestamp"), ignoreTimestampCheck_->isChecked()},
+        {QStringLiteral("executableIgnoreChecksum"), ignoreChecksumCheck_->isChecked()}
     };
 }
 
@@ -482,7 +519,11 @@ bool ExecutableComparePage::restoreState(const QJsonObject& state, QString* erro
         return false;
     }
     restoring_ = true;
-    leftEdit_->setText(state.value(QStringLiteral("executableLeftPath")).toString());     rightEdit_->setText(state.value(QStringLiteral("executableRightPath")).toString());     differencesOnlyCheck_->setChecked(state.value(QStringLiteral("executableDifferencesOnly")).toBool());
+    leftEdit_->setText(state.value(QStringLiteral("executableLeftPath")).toString());
+    rightEdit_->setText(state.value(QStringLiteral("executableRightPath")).toString());
+    differencesOnlyCheck_->setChecked(state.value(QStringLiteral("executableDifferencesOnly")).toBool());
+    ignoreTimestampCheck_->setChecked(state.value(QStringLiteral("executableIgnoreTimestamp")).toBool());
+    ignoreChecksumCheck_->setChecked(state.value(QStringLiteral("executableIgnoreChecksum")).toBool());
     restoring_ = false;
     return true;
 }
@@ -647,7 +688,8 @@ void ExecutableComparePage::comparisonFailed(const QString& error)
 
 void ExecutableComparePage::populateTable()
 {
-    model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text());
+    model_->refresh(&result_, differencesOnlyCheck_->isChecked(), quickFilterEdit_->text(),
+                    ignoreTimestampCheck_->isChecked(), ignoreChecksumCheck_->isChecked());
     pairedResults_->setTotalDifferenceCount(model_->totalDifferenceCount());
     const bool filtered = differencesOnlyCheck_->isChecked() || !quickFilterEdit_->text().trimmed().isEmpty();
     pairedResults_->setEmptyOverlayEnabled(result_.ok);
@@ -672,6 +714,8 @@ void ExecutableComparePage::setRunning(bool running)
     startButton_->setEnabled(!running);
     workflowux::bindReloadCancelSlot(startButton_, cancelButton_, running);
     differencesOnlyCheck_->setEnabled(!running);
+    ignoreTimestampCheck_->setEnabled(!running);
+    ignoreChecksumCheck_->setEnabled(!running);
     exportButton_->setEnabled(!running && result_.ok);
     startAction_->setEnabled(!running);
     cancelAction_->setEnabled(running);

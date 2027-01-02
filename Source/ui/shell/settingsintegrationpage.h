@@ -19,6 +19,7 @@ public:
 
     void refreshGitStatus();
     void refreshPortableStatus();
+    void refreshConverterSummary();
 
 signals:
     void bundleImported();
@@ -34,6 +35,7 @@ private slots:
     void runExplorerIntegration(const QString& action, const QString& mode);
     void updateSnippetPreview();
     void copySnippet();
+    void manageExternalConverters();
     void exportConfigBundle();
     void importConfigBundle();
 
@@ -61,6 +63,8 @@ private:
     QPushButton* exportBundleBtn_ = nullptr;
     QPushButton* importBundleBtn_ = nullptr;
     QLabel* bundleStatusLabel_ = nullptr;
+    QLabel* converterSummaryLabel_ = nullptr;
+    QPushButton* manageConvertersBtn_ = nullptr;
     comparetask::AsyncTaskHost* gitTaskHost_ = nullptr;
     comparetask::AsyncTaskHost* explorerTaskHost_ = nullptr;
     bool gitInspectedOnce_ = false;

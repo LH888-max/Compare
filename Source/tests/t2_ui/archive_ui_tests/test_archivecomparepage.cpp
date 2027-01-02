@@ -562,7 +562,9 @@ int main(int argc, char* argv[])
         };
 
         auto* unlockBtn = dialog.findChild<QPushButton*>(QStringLiteral("archiveUnlockButton"));
-        failures += !require(unlockBtn != nullptr, "ArchiveComparePage should expose archiveUnlockButton");
+        auto* encBanner = dialog.findChild<QWidget*>(QStringLiteral("archiveEncryptedBanner"));
+        failures += !require(unlockBtn != nullptr && encBanner != nullptr,
+                             "ArchiveComparePage should expose archiveUnlockButton and archiveEncryptedBanner");
         dialog.setInputPath(false, encZipL);
         dialog.setInputPath(true, encZipR);
         dialog.clearSessionPasswords();
@@ -571,10 +573,11 @@ int main(int argc, char* argv[])
         failures += !require(
             !dialog.busy()
                 && unlockBtn && unlockBtn->isEnabled()
+                && encBanner && !encBanner->isHidden()
                 && dialog.property("archiveLastAuthStatus").toInt()
                     == static_cast<int>(archivecompare::ArchiveAuthStatus::PasswordRequired)
                 && status->text().contains(QString::fromUtf8("输入密码")),
-            "comparing encrypted ZIP without password should prompt unlock action and report PasswordRequired");
+            "comparing encrypted ZIP without password should show unlock banner, enable unlock action, and report PasswordRequired");
 
         // Store password in page memory only — must NEVER leak into sessionState() JSON
         dialog.setSessionPassword(false, secretPwd);
@@ -587,10 +590,11 @@ int main(int argc, char* argv[])
         waitArchiveIdle();
         failures += !require(
             !dialog.busy()
+                && encBanner && encBanner->isHidden()
                 && dialog.property("archiveLastAuthStatus").toInt()
                     == static_cast<int>(archivecompare::ArchiveAuthStatus::Unlocked)
                 && status->text().contains(QString::fromUtf8("已解密验证")),
-            "comparing encrypted ZIP with session password should unlock and verify content CRC32");
+            "comparing encrypted ZIP with session password should unlock, hide banner, and verify content CRC32");
 
         const QString encExtractDir = directory.filePath(QStringLiteral("ui_enc_extracted"));
         failures += !require(dialog.extractPathTo(false, QStringLiteral("vault/doc.txt"), false, encExtractDir),
@@ -602,16 +606,16 @@ int main(int argc, char* argv[])
                                  && decFile.readAll() == "left-secret-v1",
                              "ArchiveComparePage should extract exact decrypted bytes using session-memory password");
 
-        // Double-click drill-down (openSelectedEntry) on encrypted ZIP must decrypt both sides and emit openFilesRequested
+        // Double-click drill-down (openSelectedEntry) on encrypted ZIP runs async via AsyncTaskHost and emits openFilesRequested
         QSignalSpy drillSpy(&dialog, &ArchiveComparePage::openFilesRequested);
         filter->setCurrentIndex(0);
         QApplication::processEvents();
-        failures += !require(
-            table->model()->rowCount() == 1
-                && QMetaObject::invokeMethod(&dialog, "openSelectedEntry", Qt::DirectConnection,
-                                             Q_ARG(int, 0), Q_ARG(int, 0))
-                && drillSpy.count() == 1,
-            "double-clicking unlocked encrypted ZIP entry must emit openFilesRequested");
+        const bool invoked = table->model()->rowCount() == 1
+            && QMetaObject::invokeMethod(&dialog, "openSelectedEntry", Qt::DirectConnection,
+                                         Q_ARG(int, 0), Q_ARG(int, 0));
+        waitArchiveIdle();
+        failures += !require(invoked && drillSpy.count() == 1,
+                             "double-clicking unlocked encrypted ZIP entry must emit openFilesRequested asynchronously");
         if (drillSpy.count() == 1) {
             const QString leftDrillPath = drillSpy.at(0).at(0).toString();
             const QString rightDrillPath = drillSpy.at(0).at(1).toString();

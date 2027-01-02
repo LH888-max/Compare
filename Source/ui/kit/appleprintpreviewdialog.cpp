@@ -284,7 +284,7 @@ QWidget* ApplePrintPreviewDialog::buildInspectorPane()
     pane->setObjectName(QStringLiteral("applePrintInspector"));
     pane->setProperty("appleInspector", true);
     pane->setProperty("appleInspectorSide", QStringLiteral("right"));
-    pane->setFixedWidth(316);
+    pane->setFixedWidth(332);
 
     auto* paneLay = new QVBoxLayout(pane);
     paneLay->setContentsMargins(0, 0, 0, 0);
@@ -315,6 +315,7 @@ QWidget* ApplePrintPreviewDialog::buildInspectorPane()
         sp->setSingleStep(1.0);
         sp->setSuffix(QStringLiteral(" mm"));
         sp->setMinimumHeight(26);
+        sp->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         sp->setToolTip(tip);
         return sp;
     };
@@ -499,6 +500,14 @@ QWidget* ApplePrintPreviewDialog::buildInspectorPane()
     });
     connect(paperSizeCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &ApplePrintPreviewDialog::applyPageLayoutFromInspector);
+    connect(colorModeCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
+        if (syncing_ || !printer_) return;
+        printer_->setColorMode(static_cast<QPrinter::ColorMode>(colorModeCombo_->currentData().toInt()));
+        if (preview_) {
+            preview_->updatePreview();
+            syncStateFromPreview();
+        }
+    });
     for (QDoubleSpinBox* sp : {marginTopSpin_, marginBottomSpin_, marginLeftSpin_, marginRightSpin_}) {
         connect(sp, &QDoubleSpinBox::editingFinished,
                 this, &ApplePrintPreviewDialog::applyPageLayoutFromInspector);

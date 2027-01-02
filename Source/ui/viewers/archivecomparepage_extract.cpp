@@ -143,18 +143,29 @@ void ArchiveComparePage::setupExtractContextMenus()
             menu,
             this,
             {leftEdit_->text().trimmed(), rightEdit_->text().trimmed(), targetPath, isDir, hasLeft, hasRight},
-            [this]() { recompare(); });
+            [this]() { recompare(); },
+            [this](bool running, const QString& text) { setWriteBusy(running, text); });
     });
 
     treeView_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(treeView_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         if (busy() || !comparisonComplete_) return;
+        const QModelIndex clickedIdx = treeView_->indexAt(pos);
+        if (clickedIdx.isValid()) {
+            treeView_->setCurrentIndex(clickedIdx);
+        }
         QString targetPath;
         bool isDir = false;
         bool hasLeft = false;
         bool hasRight = false;
         if (!selectedArchiveTarget(&targetPath, &isDir, &hasLeft, &hasRight)) return;
         QMenu menu(this);
+        if (!isDir) {
+            const QModelIndex curIdx = treeView_->currentIndex();
+            QAction* openAct = menu.addAction(i18n::tr("打开比较 / 查看内容 (Enter)"));
+            connect(openAct, &QAction::triggered, this, [this, curIdx]() { openTreeIndex(curIdx); });
+            menu.addSeparator();
+        }
         QAction* leftAct = menu.addAction(
             isDir ? i18n::tr("提取左侧目录子树到...") : i18n::tr("提取左侧条目到..."));
         leftAct->setEnabled(hasLeft);
@@ -167,9 +178,168 @@ void ArchiveComparePage::setupExtractContextMenus()
             menu,
             this,
             {leftEdit_->text().trimmed(), rightEdit_->text().trimmed(), targetPath, isDir, hasLeft, hasRight},
-            [this]() { recompare(); });
+            [this]() { recompare(); },
+            [this](bool running, const QString& text) { setWriteBusy(running, text); });
         menu.exec(treeView_->viewport()->mapToGlobal(pos));
     });
+}
+
+void ArchiveComparePage::syncPairedRowFromTreeIndex(const QModelIndex& idx)
+{
+    if (!idx.isValid() || !model_ || !pairedResults_) return;
+    const QModelIndex col0 = idx.siblingAtColumn(0);
+    if (col0.data(Qt::UserRole + 1).toBool()) return;
+    const int diffIdx = col0.data(Qt::UserRole + 2).toInt();
+    if (diffIdx < 0 || diffIdx >= differences_.size()) return;
+    for (int r = 0; r < model_->rowCount(); ++r) {
+        if (model_->index(r, 0).data(Qt::UserRole).toInt() == diffIdx) {
+            syncingSelection_ = true;
+            pairedResults_->selectRow(r);
+            syncingSelection_ = false;
+            return;
+        }
+    }
+}
+
+void ArchiveComparePage::openTreeIndex(const QModelIndex& idx)
+{
+    if (!idx.isValid() || busy()) return;
+    const QModelIndex col0 = idx.siblingAtColumn(0);
+    if (col0.data(Qt::UserRole + 1).toBool()) return;
+    const int diffIdx = col0.data(Qt::UserRole + 2).toInt();
+    openDiffEntryAsync(diffIdx, 0);
+}
+
+void ArchiveComparePage::openDiffEntryAsync(int diffIndex, int attempt)
+{
+    if (busy() || diffIndex < 0 || diffIndex >= differences_.size()) return;
+    const archivecompare::ArchiveDifference diff = differences_.at(diffIndex);
+    if ((diff.hasLeft && diff.left.directory) || (diff.hasRight && diff.right.directory)) {
+        return;
+    }
+    if (!diff.hasLeft && !diff.hasRight) return;
+    if (!extractDir_) {
+        extractDir_ = std::make_unique<QTemporaryDir>();
+    }
+    if (!extractDir_->isValid()) {
+        statusLabel_->setText(i18n::tr("无法创建压缩包条目临时预览目录。"));
+        return;
+    }
+    constexpr quint64 kMaxExtractBytes = 64ull * 1024ull * 1024ull;
+    const int seq = ++extractSeq_;
+    const QString leftArchive = leftEdit_->text().trimmed();
+    const QString rightArchive = rightEdit_->text().trimmed();
+    const QString leftPwd = diff.hasLeft ? sessionPasswordFor(leftArchive) : QString();
+    const QString rightPwd = diff.hasRight ? sessionPasswordFor(rightArchive) : QString();
+    QString leftOut;
+    QString rightOut;
+    if (diff.hasLeft) {
+        const QString name = QFileInfo(diff.left.path).fileName();
+        leftOut = extractDir_->filePath(
+            QStringLiteral("left_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
+    }
+    if (diff.hasRight) {
+        const QString name = QFileInfo(diff.right.path).fileName();
+        rightOut = extractDir_->filePath(
+            QStringLiteral("right_%1/%2").arg(seq).arg(name.isEmpty() ? QStringLiteral("entry.bin") : name));
+    }
+    struct OpenExtractResult {
+        bool ok = false;
+        bool failedOnRight = false;
+        archivecompare::ArchiveAuthStatus auth = archivecompare::ArchiveAuthStatus::None;
+        QString error;
+    };
+    auto resBox = std::make_shared<OpenExtractResult>();
+    progressBar_->setRange(0, 0);
+    statusLabel_->setText(i18n::tr("正在后台提取压缩包条目以便打开..."));
+    taskHost_->start(
+        [diff, leftArchive, rightArchive, leftPwd, rightPwd, leftOut, rightOut, kMaxExtractBytes, resBox](
+            const std::atomic_bool& canceled,
+            const comparetask::AsyncTaskHost::ProgressReporter&) {
+            comparetask::AsyncTaskOutcome out;
+            if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+            if (diff.hasLeft) {
+                archivecompare::ArchiveAuthStatus auth = archivecompare::ArchiveAuthStatus::None;
+                QString err;
+                if (!archivecompare::extractEntry(leftArchive, diff.left.path, leftOut, kMaxExtractBytes,
+                                                  &err, leftPwd, {}, &auth)) {
+                    resBox->auth = auth;
+                    resBox->failedOnRight = false;
+                    resBox->error = err;
+                    out.canceled = canceled.load(std::memory_order_acquire);
+                    out.ok = false;
+                    out.error = err;
+                    return out;
+                }
+                resBox->auth = auth;
+            }
+            if (canceled.load(std::memory_order_acquire)) { out.canceled = true; return out; }
+            if (diff.hasRight) {
+                archivecompare::ArchiveAuthStatus auth = archivecompare::ArchiveAuthStatus::None;
+                QString err;
+                if (!archivecompare::extractEntry(rightArchive, diff.right.path, rightOut, kMaxExtractBytes,
+                                                  &err, rightPwd, {}, &auth)) {
+                    resBox->auth = auth;
+                    resBox->failedOnRight = true;
+                    resBox->error = err;
+                    out.canceled = canceled.load(std::memory_order_acquire);
+                    out.ok = false;
+                    out.error = err;
+                    return out;
+                }
+                resBox->auth = auth;
+            }
+            resBox->ok = true;
+            out.ok = true;
+            return out;
+        },
+        [this, diffIndex, attempt, leftArchive, rightArchive, leftOut, rightOut, resBox](
+            const comparetask::AsyncTaskOutcome& out) {
+            progressBar_->setRange(0, 1000);
+            progressBar_->setValue(out.ok ? 1000 : 0);
+            setProperty("archiveLastAuthStatus", static_cast<int>(resBox->auth));
+            setRunning(false);
+            if (out.canceled) {
+                statusLabel_->setText(i18n::tr("已取消打开压缩包条目。"));
+                return;
+            }
+            if (!out.ok || !resBox->ok) {
+                const QString targetArchive = resBox->failedOnRight ? rightArchive : leftArchive;
+                if (resBox->auth == archivecompare::ArchiveAuthStatus::WrongPassword) {
+                    evictSessionPassword(targetArchive);
+                    if (resBox->failedOnRight) rightNeedsPassword_ = true;
+                    else leftNeedsPassword_ = true;
+                    updateEncryptedBanner();
+                } else if (resBox->auth == archivecompare::ArchiveAuthStatus::PasswordRequired) {
+                    if (resBox->failedOnRight) rightNeedsPassword_ = true;
+                    else leftNeedsPassword_ = true;
+                    updateEncryptedBanner();
+                }
+                if ((resBox->auth == archivecompare::ArchiveAuthStatus::PasswordRequired
+                     || resBox->auth == archivecompare::ArchiveAuthStatus::WrongPassword)
+                    && attempt < 3) {
+                    const QString errHint = (resBox->auth == archivecompare::ArchiveAuthStatus::WrongPassword)
+                        ? i18n::tr("密码错误，请重新输入压缩包密码。")
+                        : QString();
+                    QString entered;
+                    if (ArchivePasswordDialog::promptPassword(this, targetArchive, errHint, &entered)) {
+                        storeSessionPassword(targetArchive, entered);
+                        openDiffEntryAsync(diffIndex, attempt + 1);
+                        return;
+                    }
+                    statusLabel_->setText(i18n::tr("已取消密码输入。"));
+                    return;
+                }
+                statusLabel_->setText(
+                    (resBox->failedOnRight ? i18n::tr("提取右侧压缩包条目失败：")
+                                           : i18n::tr("提取左侧压缩包条目失败："))
+                    + resBox->error);
+                return;
+            }
+            statusLabel_->setText(i18n::tr("已提取压缩包条目内容并在新标签页打开。"));
+            emit openFilesRequested(leftOut, rightOut);
+        });
+    setRunning(true);
 }
 
 bool ArchiveComparePage::selectedArchiveTarget(QString* outPath,
