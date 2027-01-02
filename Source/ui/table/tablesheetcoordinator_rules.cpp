@@ -26,6 +26,7 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <cmath>
 
 
 namespace {
@@ -521,7 +522,7 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
     if (!rulesRaw.isEmpty()) {
         const QStringList parts = rulesRaw.split(QLatin1Char(';'), Qt::SkipEmptyParts);
         for (const QString& part : parts) {
-            const QStringList segs = part.trimmed().split(QLatin1Char(':'), Qt::SkipEmptyParts);
+            const QStringList segs = part.trimmed().split(QLatin1Char(':'), Qt::KeepEmptyParts);
             if (segs.size() < 2) continue;
             bool okCol = false;
             const int colOne = segs.at(0).trimmed().toInt(&okCol);
@@ -532,32 +533,34 @@ bool TableSheetCoordinator::buildCompareOptions(const OptionsControls& c,
             else if (kind == QLatin1String("number")) rule.type = tablecompare::ColumnDataType::Number;
             else if (kind == QLatin1String("datetime")) rule.type = tablecompare::ColumnDataType::DateTime;
             if (segs.size() >= 3) {
-                bool okTol = false;
-                if (rule.type == tablecompare::ColumnDataType::DateTime) {
-                    const qint64 t = segs.at(2).trimmed().toLongLong(&okTol);
-                    if (okTol && t >= 0) rule.dateTimeToleranceSeconds = t;
-                } else {
-                    const QString rawTol = segs.at(2).trimmed();
-                    if (rawTol.endsWith(QLatin1Char('%'))) {
+                const QString rawTol = segs.at(2).trimmed();
+                if (!rawTol.isEmpty()) {
+                    bool okTol = false;
+                    if (rule.type == tablecompare::ColumnDataType::DateTime) {
+                        const qint64 t = rawTol.toLongLong(&okTol);
+                        if (okTol && t >= 0) rule.dateTimeToleranceSeconds = t;
+                    } else if (rawTol.endsWith(QLatin1Char('%'))) {
                         const double pct = rawTol.left(rawTol.size() - 1).trimmed().toDouble(&okTol);
-                        if (okTol && pct >= 0.0) {
+                        if (okTol && std::isfinite(pct) && pct >= 0.0) {
                             rule.numericRelativeTolerance = pct * 0.01;
                         }
                     } else {
                         const double t = rawTol.toDouble(&okTol);
-                        if (okTol && t >= 0.0) rule.numericTolerance = t;
+                        if (okTol && std::isfinite(t) && t >= 0.0) rule.numericTolerance = t;
                     }
                 }
             }
             if (segs.size() >= 4 && rule.type != tablecompare::ColumnDataType::DateTime) {
-                bool okRel = false;
                 const QString rawRel = segs.at(3).trimmed();
-                if (rawRel.endsWith(QLatin1Char('%'))) {
-                    const double pct = rawRel.left(rawRel.size() - 1).trimmed().toDouble(&okRel);
-                    if (okRel && pct >= 0.0) rule.numericRelativeTolerance = pct * 0.01;
-                } else {
-                    const double r = rawRel.toDouble(&okRel);
-                    if (okRel && r >= 0.0) rule.numericRelativeTolerance = r;
+                if (!rawRel.isEmpty()) {
+                    bool okRel = false;
+                    if (rawRel.endsWith(QLatin1Char('%'))) {
+                        const double pct = rawRel.left(rawRel.size() - 1).trimmed().toDouble(&okRel);
+                        if (okRel && std::isfinite(pct) && pct >= 0.0) rule.numericRelativeTolerance = pct * 0.01;
+                    } else {
+                        const double r = rawRel.toDouble(&okRel);
+                        if (okRel && std::isfinite(r) && r >= 0.0) rule.numericRelativeTolerance = r;
+                    }
                 }
             }
             options.columnRules.insert(colOne - 1, rule);
@@ -727,7 +730,7 @@ bool TableSheetCoordinator::setColumnNumericRelativeTolerance(const OptionsContr
     if (columnIndex < 0 || columnIndex > 4095 || !c.columnRulesEdit || relativeTolerance < 0.0) return false;
     int prevKind = AutoKind;
     const QString prevAbs = ruleToleranceText(c.columnRulesEdit->text(), columnIndex, &prevKind);
-    const QString absStr = (prevKind == NumberKind && !prevAbs.isEmpty()) ? prevAbs : QStringLiteral("0");
+    const QString absStr = (prevKind == NumberKind && !prevAbs.isEmpty()) ? prevAbs : QString();
     const QStringList raw = c.columnRulesEdit->text().split(QLatin1Char(';'), Qt::SkipEmptyParts);
     QStringList kept;
     for (const QString& token : raw) {

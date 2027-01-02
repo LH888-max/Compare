@@ -40,15 +40,6 @@ void ColorSwatchWidget::setCornerRadius(qreal radius)
     update();
 }
 
-void ColorSwatchWidget::setDashedWhenEmpty(bool enabled)
-{
-    if (dashedWhenEmpty_ == enabled) {
-        return;
-    }
-    dashedWhenEmpty_ = enabled;
-    update();
-}
-
 QSize ColorSwatchWidget::sizeHint() const
 {
     return QSize(22, 22);

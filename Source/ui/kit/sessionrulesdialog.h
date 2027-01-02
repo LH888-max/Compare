@@ -35,9 +35,7 @@ public:
     int addTab(const QString& label, QWidget* pageWidget);
     void setCurrentTab(int index);
     int currentTab() const;
-    void setResetHandler(std::function<void()> onReset);
     void setApplyHandler(std::function<void()> onApply);
-    void setWorkflowPage(IWorkflowPage* page);
     ApplyScope applyScope() const;
     void setApplyScope(ApplyScope scope);
 
@@ -48,12 +46,10 @@ public:
                                     QWidget* parent = nullptr);
 
     // Non-blocking open (no nested exec()). Captures a control snapshot so Cancel
-    // restores previous values and OK commits via applyHandler / rulesApplied().
+    // restores previous values and OK commits via applyHandler.
     void openRules();
-    void toggleRules();
 
 signals:
-    void rulesApplied();
     void defaultsUpdated(const QString& workflowId);
 
 public slots:
@@ -74,12 +70,9 @@ private:
     QTabBar* tabBar_ = nullptr;
     QStackedWidget* stack_ = nullptr;
     QToolButton* helpButton_ = nullptr;
-    QPushButton* resetButton_ = nullptr;
     QComboBox* applyScopeCombo_ = nullptr;
     QPushButton* cancelButton_ = nullptr;
     QPushButton* okButton_ = nullptr;
-    IWorkflowPage* workflowPage_ = nullptr;
-    std::function<void()> resetHandler_;
     std::function<void()> applyHandler_;
     QList<ControlSnapshot> snapshot_;
 };

@@ -209,19 +209,6 @@ QVector<AlignmentOverrideRule> alignmentRulesFromJson(const QJsonArray& array)
     return out;
 }
 
-QStringList serializeAlignmentRules(const QVector<AlignmentOverrideRule>& rules)
-{
-    QStringList out;
-    for (const AlignmentOverrideRule& r : rules) {
-        if (!r.enabled || r.leftPattern.trimmed().isEmpty() || r.rightTemplate.trimmed().isEmpty()) {
-            continue;
-        }
-        const QString prefix = r.useRegex ? QStringLiteral("re:") : QStringLiteral("glob:");
-        out.append(prefix + r.leftPattern.trimmed() + QStringLiteral("=>") + r.rightTemplate.trimmed());
-    }
-    return out;
-}
-
 QVector<AlignmentOverrideRule> parseAlignmentRules(const QStringList& serialized)
 {
     QVector<AlignmentOverrideRule> out;

@@ -21,7 +21,6 @@ public:
     void setTitle(const QString& title);
     void setDescription(const QString& description);
     void setAction(const QString& text, std::function<void()> callback);
-    void clearAction();
     void attachTo(QWidget* host);
 
 protected:

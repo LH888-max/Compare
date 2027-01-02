@@ -39,7 +39,6 @@ private:
 QString expandCaptureTemplate(const QString& tpl, const QRegularExpressionMatch& match);
 QJsonArray alignmentRulesToJson(const QVector<AlignmentOverrideRule>& rules);
 QVector<AlignmentOverrideRule> alignmentRulesFromJson(const QJsonArray& array);
-QStringList serializeAlignmentRules(const QVector<AlignmentOverrideRule>& rules);
 QVector<AlignmentOverrideRule> parseAlignmentRules(const QStringList& serialized);
 QVector<AlignmentOverrideRule> builtinAlignmentPresets();
 

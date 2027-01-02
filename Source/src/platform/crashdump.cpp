@@ -175,12 +175,6 @@ QString lastInstalledDumpDirectory()
 #endif
 }
 
-QString latestCrashDumpPath(qint64 newerThanMs)
-{
-    const std::optional<CrashDumpInfo> info = latestCrashDumpInfo(newerThanMs);
-    return info.has_value() ? info->filePath : QString();
-}
-
 std::optional<CrashDumpInfo> latestCrashDumpInfo(qint64 newerThanMs, const QString& customDir)
 {
     const QDir dir(customDir.trimmed().isEmpty() ? dumpDirectory() : QDir::cleanPath(customDir));

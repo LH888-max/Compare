@@ -392,15 +392,6 @@ HelpTarget targetForWorkflow(const QString& workflowId)
     return {QStringLiteral("quick_start"), QString()};
 }
 
-HelpTarget targetForRulesWorkflow(const QString& workflowId)
-{
-    const QString id = workflowId.trimmed().toLower();
-    if (id.isEmpty()) {
-        return {QStringLiteral("session_rules"), QString()};
-    }
-    return {QStringLiteral("session_rules"), QStringLiteral("rules_") + id};
-}
-
 HelpTarget targetForSettingsTab(int tabIndex)
 {
     static const char* kAnchors[] = {

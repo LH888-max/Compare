@@ -527,24 +527,30 @@ bool executeOne(folderoperation::Operation* operationPtr,
 
     QString moveStagedSource;
     if (operation.type == folderoperation::MoveFile) {
-        const QFileInfo sourceInfo(operation.sourcePath);
-        moveStagedSource = sourceInfo.absoluteFilePath()
-            + QStringLiteral(".compare-move-")
-            + QString::number(QRandomGenerator::global()->generate64(), 16)
-            + QStringLiteral(".pending");
-        operation.stagedSourcePath = moveStagedSource;
-        if (!journalFilePath.isEmpty() && plan) {
-            QString journalError;
-            if (!folderoperation::savePlan(journalFilePath, *plan, &journalError)) {
+        if (!operation.stagedSourcePath.isEmpty()
+            && QFileInfo::exists(operation.stagedSourcePath)
+            && !QFileInfo::exists(operation.sourcePath)) {
+            moveStagedSource = operation.stagedSourcePath;
+        } else {
+            const QFileInfo sourceInfo(operation.sourcePath);
+            moveStagedSource = sourceInfo.absoluteFilePath()
+                + QStringLiteral(".compare-move-")
+                + QString::number(QRandomGenerator::global()->generate64(), 16)
+                + QStringLiteral(".pending");
+            operation.stagedSourcePath = moveStagedSource;
+            if (!journalFilePath.isEmpty() && plan) {
+                QString journalError;
+                if (!folderoperation::savePlan(journalFilePath, *plan, &journalError)) {
+                    operation.stagedSourcePath.clear();
+                    *error = journalError;
+                    return false;
+                }
+            }
+            if (!QFile::rename(operation.sourcePath, moveStagedSource)) {
                 operation.stagedSourcePath.clear();
-                *error = journalError;
+                *error = i18n::tr("无法锁定移动源文件，已保留源文件：") + operation.sourcePath;
                 return false;
             }
-        }
-        if (!QFile::rename(operation.sourcePath, moveStagedSource)) {
-            operation.stagedSourcePath.clear();
-            *error = i18n::tr("无法锁定移动源文件，已保留源文件：") + operation.sourcePath;
-            return false;
         }
     }
 
@@ -721,7 +727,17 @@ Plan buildRetryPlan(const Plan& original, const QVector<Operation>& retryOps)
     for (Operation op : retryOps) {
         op.state = Pending;
         op.error.clear();
-        op.stagedSourcePath.clear();
+        if (op.type == MoveFile && !op.stagedSourcePath.isEmpty()) {
+            if (!QFileInfo::exists(op.sourcePath) && QFileInfo::exists(op.stagedSourcePath)) {
+                if (QFile::rename(op.stagedSourcePath, op.sourcePath)) {
+                    op.stagedSourcePath.clear();
+                }
+            } else {
+                op.stagedSourcePath.clear();
+            }
+        } else {
+            op.stagedSourcePath.clear();
+        }
         op.expectedSize = -1;
         op.expectedModifiedMs = -1;
         op.targetSize = -2;

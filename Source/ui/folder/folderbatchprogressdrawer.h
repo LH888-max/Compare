@@ -61,6 +61,8 @@ private:
     folderoperation::Plan lastPlan_;
     QVector<folderoperation::Operation> issues_;
     QElapsedTimer timer_;
+    qint64 pausedMsTotal_ = 0;
+    qint64 pauseStartedMs_ = -1;
     qint64 lastSampleMs_ = 0;
     quint64 lastSampleBytes_ = 0;
     double smoothedBytesPerSec_ = 0.0;

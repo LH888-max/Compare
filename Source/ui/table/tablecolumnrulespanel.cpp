@@ -453,7 +453,7 @@ void TableColumnRulesPanel::flushColumnsToBacking()
             QString token = QStringLiteral("%1:%2").arg(colIdx + 1).arg(tokenKind);
             if (kind == TableSheetCoordinator::NumberKind) {
                 if (!tol.isEmpty() || !relTol.isEmpty()) {
-                    token += QLatin1Char(':') + (tol.isEmpty() ? QStringLiteral("0") : tol);
+                    token += QLatin1Char(':') + tol;
                     if (!relTol.isEmpty()) token += QLatin1Char(':') + relTol;
                 }
             } else if (kind == TableSheetCoordinator::DateKind && !tol.isEmpty()) {

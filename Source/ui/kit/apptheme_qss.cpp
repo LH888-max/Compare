@@ -61,7 +61,6 @@ QString buildStyleSheet(bool dark)
     const QColor sliderBorder = tk.edgeShadow;
     const QColor btnTopEdge = dark ? tk.edgeLight : tk.border;
     const QColor btnBottomEdge = dark ? tk.border : tk.edgeShadow;
-    const QColor pillShadowEdge = tk.border;
 
     const QString chevronDown = dark ? QStringLiteral(":/bfc_qss/chevron_down_dark.svg")
                                      : QStringLiteral(":/bfc_qss/chevron_down_light.svg");
@@ -110,13 +109,6 @@ QString buildStyleSheet(bool dark)
         "QPlainTextEdit#textDetailAlignView { background: {{SURFACE}}; border: 0; border-top: 1px solid {{BORDER}}; border-radius: 0px; padding: 2px 6px; }"
         "QPlainTextEdit#textDetailAlignView:focus { border: 0; border-top: 1px solid {{BORDER}}; }"
         "QAbstractScrollArea::corner { background: transparent; border: 0; }"
-        "QToolBar#mainToolBar { background: {{CANVAS}}; border: 0; border-bottom: 1px solid {{BORDER}}; spacing: 4px; padding: 4px 8px; }"
-        "QToolBar#mainToolBar::separator { width: 1px; background: {{BORDER}}; margin: 4px 5px; }"
-        "QToolBar#mainToolBar QToolButton { min-height: 24px; border: 1px solid transparent; border-radius: 6px; padding: 2px 8px; font-size: 8.5pt; color: {{TEXT_SECONDARY}}; background: transparent; }"
-        "QToolBar#mainToolBar QToolButton:hover:enabled { background: {{HOVER}}; border-color: transparent; color: {{TEXT_PRIMARY}}; }"
-        "QToolBar#mainToolBar QToolButton:pressed:enabled { background: {{PRESSED}}; }"
-        "QToolBar#mainToolBar QToolButton:checked:enabled { background: {{ACCENT_SOFT}}; color: {{ACCENT_TEXT}}; border-color: transparent; }"
-        "QToolBar#mainToolBar QToolButton:disabled { background: transparent; color: {{TEXT_DISABLED}}; border-color: transparent; }"
         "QWidget#mainTitleBar { background: {{TAB_BG}}; border-bottom: 1px solid {{BORDER}}; }"
         "QToolButton#mainMenuButton, QToolButton#newTabButton, QToolButton#titleThemeButton { border: 1px solid transparent; border-radius: 7px; background: transparent; padding: 0px; min-height: 0px; }"
         "QToolButton#mainMenuButton:hover:enabled, QToolButton#newTabButton:hover:enabled, QToolButton#titleThemeButton:hover:enabled { background: {{HOVER}}; border-color: transparent; }"
@@ -138,14 +130,12 @@ QString buildStyleSheet(bool dark)
         "QToolButton#sessionTabCloseButton { min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; padding: 0px; margin: 0px; border: 1px solid transparent; border-radius: 9px; background: transparent; }"
         "QToolButton#sessionTabCloseButton:hover { background: {{PRESSED}}; border-color: transparent; }"
         "QFrame#leftPathPane, QFrame#rightPathPane { background: transparent; border: 0; }"
-        "QFrame#pathPane { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 6px; }"
         "QFrame#compareToast { background: {{ELEVATED}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 10px; }"
         "QToolButton#compareToastClose { background: transparent; border: 0; border-radius: 6px; padding: 0px; min-height: 0px; }"
         "QToolButton#compareToastClose:hover { background: {{HOVER}}; }"
         "QFrame#cmdPaletteCard { background: {{ELEVATED}}; border: 1px solid {{BORDER_STRONG}}; border-radius: 14px; }"
         "QLineEdit#cmdPaletteSearch { background: transparent; border: 0; border-radius: 0px; padding: 4px 2px; font-size: 13pt; min-height: 28px; }"
         "QLineEdit#cmdPaletteSearch:focus:enabled { border: 0; padding: 4px 2px; }"
-        "QWidget#settingsContentHost { background: {{CANVAS}}; }"
         "QScrollArea[borderlessScroll=\"true\"], QScrollArea[borderlessScroll=\"true\"] > QWidget > QWidget { background: transparent; border: 0; }"
         "QWidget[compareShellSection=\"header\"] { background: {{CANVAS}}; }"
         "QWidget[compareShellSection=\"command\"] { background: {{CANVAS}}; border-bottom: 1px solid {{BORDER}}; }"
@@ -153,8 +143,6 @@ QString buildStyleSheet(bool dark)
         "QWidget[compareShellSection=\"content\"] { background: {{CANVAS}}; }"
         "QWidget[compareShellSection=\"status\"], QWidget#sessionStatusBar { background: {{CANVAS}}; border-top: 1px solid {{BORDER}}; }"
         "QWidget#sessionStatusBar QLabel[statusRole=\"true\"] { background: transparent; border: none; border-radius: 0; padding: 0 6px; color: {{TEXT_SECONDARY}}; }"
-        "QFrame#textStatusBar { background: {{CANVAS}}; border-top: 1px solid {{BORDER}}; border-left: 0; border-right: 0; border-bottom: 0; }"
-        "QFrame#textStatusBar QLabel[statusRole=\"true\"] { background: transparent; border: none; border-radius: 0; padding: 0 6px; color: {{TEXT_SECONDARY}}; }"
         "QWidget[surfacePane=\"true\"] { background: {{SURFACE}}; border: 1px solid {{BORDER}}; border-radius: 8px; }"
         "QFrame[frameShape=\"4\"] { color: {{BORDER}}; background: {{BORDER}}; border: 0; max-height: 1px; }"
         "QFrame[frameShape=\"5\"] { color: {{BORDER}}; background: {{BORDER}}; border: 0; max-width: 1px; }"
@@ -354,8 +342,9 @@ QString buildStyleSheet(bool dark)
         "QListWidget#rulePresetsList::item:hover:!selected { background: {{HOVER}}; }"
         "QListWidget#rulePresetsList::item:selected:active { background: {{ACCENT_FILL}}; color: #ffffff; font-weight: 600; }"
         "QListWidget#rulePresetsList::item:selected:!active { background: {{INACTIVE_SELECT_BG}}; color: {{TEXT_PRIMARY}}; font-weight: 600; }"
-        "QListWidget#rulePresetsList::indicator { width: 15px; height: 15px; border: 1px solid {{TEXT_SECONDARY}}; border-radius: 4px; background: {{SURFACE}}; }"
-        "QListWidget#rulePresetsList::indicator:checked { background: {{ACCENT_FILL}}; border-color: {{ACCENT_FILL}}; image: url(:/bfc_qss/check_white.svg); }"
+        "QListWidget#rulePresetsList::indicator, QTableView::indicator, QTableWidget::indicator { width: 15px; height: 15px; border: 1px solid {{TEXT_SECONDARY}}; border-radius: 4px; background: {{SURFACE}}; }"
+        "QListWidget#rulePresetsList::indicator:hover, QTableView::indicator:hover, QTableWidget::indicator:hover { border-color: {{ACCENT}}; }"
+        "QListWidget#rulePresetsList::indicator:checked, QTableView::indicator:checked, QTableWidget::indicator:checked { background: {{ACCENT_FILL}}; border-color: {{ACCENT_FILL}}; image: url(:/bfc_qss/check_white.svg); }"
         "QListWidget#imageRegionList { background: transparent; border: 0; padding: 2px; }"
         "QListWidget#imageRegionList::item { border-radius: 6px; padding: 5px 8px; margin-bottom: 1px; }"
         "QListWidget#imageRegionList::item:hover:!selected { background: {{HOVER}}; }"
@@ -485,7 +474,6 @@ QString buildStyleSheet(bool dark)
         {"{{SEGMENTED_TRACK}}", toCssRgba(tk.segmentedTrack)},
         {"{{BTN_TOP_EDGE}}", toCssRgba(btnTopEdge)},
         {"{{BTN_BOTTOM_EDGE}}", toCssRgba(btnBottomEdge)},
-        {"{{PILL_SHADOW_EDGE}}", toCssRgba(pillShadowEdge)},
         {"{{ALT_ROW}}", toCssRgba(altRowBg)},
         {"{{BORDER}}", toCssRgba(tk.border)},
         {"{{BORDER_STRONG}}", toCssRgba(tk.borderStrong)},

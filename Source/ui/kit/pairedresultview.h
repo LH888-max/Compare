@@ -39,7 +39,6 @@ public:
     void setSideTitles(const QString& leftTitle, const QString& rightTitle);
     void setVisibleColumns(const QList<int>& leftColumns,
                            const QList<int>& rightColumns);
-    void setDifferenceRole(int role);
     void setEmptyText(const QString& emptyStateText);
     void setEmptyOverlayEnabled(bool enabled);
     void setResultAvailable(bool available);

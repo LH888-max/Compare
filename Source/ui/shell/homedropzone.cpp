@@ -111,7 +111,8 @@ void HomeDropZone::updateIconTile()
     if (!iconBadge_) return;
     const apptheme::Tokens tk = apptheme::tokens(apptheme::isDark());
     const qreal dpr = devicePixelRatioF() > 0.0 ? devicePixelRatioF() : 1.0;
-    iconBadge_->setPixmap(apptheme::renderIcon(QStringLiteral("upload"), QSize(20, 20), tk.accent, dpr));
+    iconBadge_->setPixmap(apptheme::renderIcon(
+        apptheme::iconName(apptheme::IconId::Upload), QSize(20, 20), tk.accent, dpr));
     iconBadge_->update();
 }
 

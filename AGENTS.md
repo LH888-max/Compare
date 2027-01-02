@@ -22,7 +22,7 @@
 ## 2. 二维模块架构与六大统一底座
 
 - **纵向隔离（无 UI 核心层 `Source/src/`，A5 守卫）**：单向链 `bfc_domain → bfc_io → bfc_algorithms → bfc_execution → bfc_infrastructure → bfc_application`；零 `Qt6::Widgets`/QML，领域与纯算法层禁 `QSettings`/非必要 `Qt6::Gui` 与跨模块 `*_internal.h`。
-- **横向隔离（UI 层 `Source/ui/`，A6 守卫）**：底座 `bfc_ui_kit` + 6 互不可见业务库（`binary`/`text`/`folder`/`table`/`image`/`viewers`）+ 薄宿主 `bfc_shell`；禁跨业务库 `#include`/链接，跨页跳转由 `bfc_shell` 编排。
+- **横向隔离（UI 层 `Source/ui/`，A6 守卫）**：底座 `bfc_ui_kit` + 9 互不可见业务库（`binary`/`text`/`folder`/`table`/`image`/`archive`/`executable`/`media`/`registry`）+ 薄宿主 `bfc_shell`；禁跨业务库 `#include`/链接，跨页跳转由 `bfc_shell` 编排。
 - **六大底座**：
   1. `AsyncTaskHost`（`bfc_execution`）：统一取消、析构等待、`QPointer` 防重入与高频进度节流，禁手写裸 `QThread`；重活后台预处理并 move-only 交付。
   2. `AtomicDocumentWriter`：快照防篡改 → 保原编码/换行 → 临时文件原子提交。

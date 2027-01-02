@@ -139,17 +139,6 @@ void ResponsiveCommandBar::addStretch(int stretch)
     layout_->insertStretch(overflowIndex >= 0 ? overflowIndex : layout_->count(), stretch);
 }
 
-QString ResponsiveCommandBar::modeForWidth(int logicalWidth)
-{
-    if (logicalWidth >= 1200) {
-        return QStringLiteral("wide");
-    }
-    if (logicalWidth >= 960) {
-        return QStringLiteral("compact");
-    }
-    return QStringLiteral("overflow");
-}
-
 int ResponsiveCommandBar::stableHeight() const
 {
     int height = overflowButton_->sizeHint().height();

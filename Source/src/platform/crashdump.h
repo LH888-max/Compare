@@ -15,7 +15,6 @@ struct CrashDumpInfo {
 
 QString dumpDirectory();
 QString lastInstalledDumpDirectory();
-QString latestCrashDumpPath(qint64 newerThanMs = 0);
 std::optional<CrashDumpInfo> latestCrashDumpInfo(qint64 newerThanMs = 0,
                                                  const QString& customDir = QString());
 int pruneOldCrashDumps(int maxKeep = 10, const QString& customDir = QString());

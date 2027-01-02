@@ -420,7 +420,7 @@ void buildTableUi(QWidget* page,
     c->searchEdit->setPlaceholderText(i18n::tr("过滤键或字段值..."));
     c->searchEdit->setClearButtonEnabled(true);
     c->searchEdit->setMinimumWidth(72);
-    c->searchEdit->setMaximumWidth(150);
+    c->searchEdit->setMaximumWidth(196);
     c->filterCountLabel = new QLabel(i18n::tr("0 / 0"), page);
     c->filterCountLabel->setObjectName(QStringLiteral("tableFilterCount"));
 

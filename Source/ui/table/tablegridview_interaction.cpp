@@ -681,7 +681,15 @@ void TableGridView::copySelectionToClipboard(QTableView* view) const
     QList<int> rows(rowSet.begin(), rowSet.end());
     QList<int> cols(colSet.begin(), colSet.end());
     std::sort(rows.begin(), rows.end());
-    std::sort(cols.begin(), cols.end());
+    if (QHeaderView* header = view->horizontalHeader()) {
+        std::sort(cols.begin(), cols.end(), [header](int a, int b) {
+            const int va = header->visualIndex(a);
+            const int vb = header->visualIndex(b);
+            return va != vb ? (va < vb) : (a < b);
+        });
+    } else {
+        std::sort(cols.begin(), cols.end());
+    }
     QStringList lines;
     lines.reserve(rows.size());
     for (int r : rows) {

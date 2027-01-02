@@ -613,6 +613,30 @@ int main(int argc, char* argv[])
                                  && readFile(ftRight + QStringLiteral("/bad1.txt")) == QByteArray(16, 'X')
                                  && readFile(ftRight + QStringLiteral("/bad2.txt")) == QByteArray(24, 'Y'),
                              "buildRetryPlan should stream current-file progress and commit all retried files");
+
+        // Regression (v9.2.0 P1-1): buildRetryPlan must recover detached MoveFile stagedSourcePath instead of orphaning it
+        const QString moveSrc = ftLeft + QStringLiteral("/detached_move.txt");
+        const QString moveStaged = moveSrc + QStringLiteral(".compare-move-test.pending");
+        const QString moveDst = ftRight + QStringLiteral("/detached_move.txt");
+        failures += !require(writeFile(moveStaged, QByteArray("DETACHED_PAYLOAD")),
+                             "seed detached staged move source");
+        folderoperation::Operation detachedOp;
+        detachedOp.type = folderoperation::MoveFile;
+        detachedOp.sourcePath = moveSrc;
+        detachedOp.destinationPath = moveDst;
+        detachedOp.relativePath = QStringLiteral("detached_move.txt");
+        detachedOp.stagedSourcePath = moveStaged;
+        detachedOp.state = folderoperation::Failed;
+        folderoperation::Plan retryDetached = folderoperation::buildRetryPlan(skipAllPlan, {detachedOp});
+        failures += !require(QFileInfo::exists(moveSrc) && !QFileInfo::exists(moveStaged)
+                                 && folderoperation::preparePlan(&retryDetached, &prepErr),
+                             "buildRetryPlan should restore detached MoveFile stagedSourcePath back to sourcePath");
+        const folderoperation::Result detachedRes = folderoperation::executePlan(
+            &retryDetached, directory.filePath(QStringLiteral("ft-retry-detached.json")), 4);
+        failures += !require(detachedRes.ok
+                                 && !QFileInfo::exists(moveSrc)
+                                 && readFile(moveDst) == QByteArray("DETACHED_PAYLOAD"),
+                             "retrying recovered detached MoveFile must deliver payload without data loss");
     }
 
     if (failures == 0) {

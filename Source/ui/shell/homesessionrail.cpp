@@ -157,7 +157,8 @@ protected:
     {
         if (event && (event->buttons() & Qt::LeftButton) && dragSessionIndex >= 0
             && (event->pos() - dragStartPos_).manhattanLength() >= QApplication::startDragDistance()) {
-            auto* drag = new QDrag(this);
+            QWidget* dragOwner = window() ? window() : static_cast<QWidget*>(this);
+            auto* drag = new QDrag(dragOwner);
             auto* mime = new QMimeData();
             mime->setData(QString::fromLatin1(kMimeSessionIndex), QByteArray::number(dragSessionIndex));
             drag->setMimeData(mime);
@@ -253,7 +254,8 @@ protected:
     {
         if (event && (event->buttons() & Qt::LeftButton) && !isDefault_ && !folderPath_.isEmpty()
             && (event->pos() - dragStartPos_).manhattanLength() >= QApplication::startDragDistance()) {
-            auto* drag = new QDrag(this);
+            QWidget* dragOwner = window() ? window() : static_cast<QWidget*>(this);
+            auto* drag = new QDrag(dragOwner);
             auto* mime = new QMimeData();
             mime->setData(QString::fromLatin1(kMimeSessionFolder), folderPath_.toUtf8());
             drag->setMimeData(mime);
@@ -420,7 +422,7 @@ HomeSessionRail::HomeSessionRail(QWidget* parent)
     scrollLayout->addWidget(sepMid);
 
     auto* savedHeaderRow = new QHBoxLayout();
-    savedHeaderRow->setContentsMargins(8, 2, 4, 0);
+    savedHeaderRow->setContentsMargins(0, 2, 4, 0);
     savedHeaderRow->setSpacing(4);
     auto* savedHeading = new QLabel(i18n::tr("保存的会话"), scrollContent);
     savedHeading->setProperty("homeRailSection", true);
@@ -803,10 +805,16 @@ void HomeSessionRail::rebuildSavedTree(const QList<HomeSessionTreeRow>& rows,
             hbox->addWidget(openBtn, 0);
 
             folderHost->onSessionDropped = [this](int srcIndex, const QString& dstFolder) {
-                emit sessionDroppedOnFolder(srcIndex, dstFolder);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, srcIndex, dstFolder]() { emit sessionDroppedOnFolder(srcIndex, dstFolder); },
+                    Qt::QueuedConnection);
             };
             folderHost->onFolderDropped = [this](const QString& srcFolder, const QString& dstFolder) {
-                emit folderDroppedOnFolder(srcFolder, dstFolder);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, srcFolder, dstFolder]() { emit folderDroppedOnFolder(srcFolder, dstFolder); },
+                    Qt::QueuedConnection);
             };
             folderHost->onContextMenu = [this, folderPath, isDefaultFolder, cnt = row.count](const QPoint& globalPos) {
                 QMenu menu(this);

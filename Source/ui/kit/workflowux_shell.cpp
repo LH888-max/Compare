@@ -324,7 +324,6 @@ bool isNeutralDropTarget(const QWidget* container, const QWidget* hit)
         const QString name = cur->objectName();
         if (name == QLatin1String("sessionStatusBar")
             || name == QLatin1String("mainTitleBar")
-            || name == QLatin1String("textStatusBar")
             || name == QLatin1String("textStatus")
             || name == QLatin1String("workspaceMessageBar")
             || name == QLatin1String("sessionCommandRow")

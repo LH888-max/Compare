@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSet>
 
 #include <atomic>
 #include <memory>
@@ -411,12 +412,33 @@ void FolderActionExecutor::retryOperations()
 void FolderActionExecutor::retryFromDrawer(const folderoperation::Plan& retryPlan)
 {
     if ((ctx_.isBusy && ctx_.isBusy()) || retryPlan.operations.isEmpty()) return;
+    folderoperation::Plan effectivePlan = retryPlan;
     const QString jPath = folderoperation::journalPath(retryPlan.leftRoot, retryPlan.rightRoot);
     if (QFileInfo::exists(jPath)) {
+        folderoperation::Plan existingJournal;
+        QString loadErr;
+        if (folderoperation::loadPlan(jPath, &existingJournal, &loadErr)) {
+            const auto opKey = [](const folderoperation::Operation& op) {
+                return QString::number(static_cast<int>(op.type))
+                    + QLatin1Char('\x1f') + op.sourcePath
+                    + QLatin1Char('\x1f') + op.destinationPath;
+            };
+            QSet<QString> retryKeys;
+            retryKeys.reserve(effectivePlan.operations.size());
+            for (const folderoperation::Operation& op : std::as_const(effectivePlan.operations)) {
+                retryKeys.insert(opKey(op));
+            }
+            for (const folderoperation::Operation& existingOp : std::as_const(existingJournal.operations)) {
+                if (existingOp.state == folderoperation::Pending
+                    && !retryKeys.contains(opKey(existingOp))) {
+                    effectivePlan.operations.append(existingOp);
+                }
+            }
+        }
         QString ignoreErr;
         folderoperation::discardPlan(jPath, &ignoreErr);
     }
-    startOperationPlan(retryPlan, QString(), false, true);
+    startOperationPlan(effectivePlan, QString(), false, true);
 }
 
 void FolderActionExecutor::discardOperationRecovery()

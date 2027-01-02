@@ -4,6 +4,7 @@
 #include "apptheme.h"
 #include "colorswatchwidget.h"
 #include "formatregistry.h"
+#include "helpcontent.h"
 #include "i18n.h"
 #include "workflowid.h"
 #include "preferencesbus.h"
@@ -718,19 +719,9 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     settingsHelpBtn->setToolTip(i18n::tr("查看当前设置页的帮助说明 (F1)"));
     settingsHelpBtn->setAccessibleName(i18n::tr("设置帮助"));
     auto resolveSettingsHelpTarget = [this]() -> QPair<QString, QString> {
-        static const char* kAnchors[] = {
-            "settings_appearance",
-            "settings_font",
-            "settings_startup",
-            "settings_formats",
-            "settings_shortcuts",
-            "settings_integration"
-        };
         const int row = navList_ ? navList_->currentRow() : 0;
-        const QString anchor = (row >= 0 && row < 6)
-            ? QString::fromLatin1(kAnchors[row])
-            : QStringLiteral("settings_appearance");
-        return qMakePair(QStringLiteral("global_settings"), anchor);
+        const helpcontent::HelpTarget dest = helpcontent::targetForSettingsTab(row);
+        return qMakePair(dest.topicId, dest.anchor);
     };
     connect(settingsHelpBtn, &QToolButton::clicked, this, [resolveSettingsHelpTarget]() {
         const auto dest = resolveSettingsHelpTarget();

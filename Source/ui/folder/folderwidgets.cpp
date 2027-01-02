@@ -44,14 +44,15 @@ QColor spineSymbolColor(int kind, bool dark)
     case FolderStatusSpine::Equal:
         return tk.textMuted;
     case FolderStatusSpine::LeftToRight:
-        return tk.accent;
+        return dark ? tk.accentText : tk.accent;
     case FolderStatusSpine::RightToLeft:
-        return apptheme::bookmarkColor(dark);
+        return dark ? apptheme::blendOver(QColor(255, 255, 255, 115), apptheme::bookmarkColor(true))
+                    : apptheme::bookmarkColor(false);
     case FolderStatusSpine::ErrorOrDelete:
-        return tk.warning;
+        return dark ? tk.warning.lighter(118) : tk.warning;
     case FolderStatusSpine::Different:
     default:
-        return tk.danger;
+        return tk.dangerText;
     }
 }
 
@@ -627,7 +628,8 @@ QWidget* buildAdvancedPanel(LayoutControls& c)
     t3Lay->addWidget(SessionRulesDialog::createGroupCard(i18n::tr("按文本规则比较内容"), {
         makeRow({c.rulesCompareCheck}),
         makeRow({c.rulesIgnoreWsCheck, c.rulesIgnoreCaseCheck, c.rulesIgnoreEolCheck}),
-        makeRow({c.rulesIgnoreCommentsCheck, c.rulesStructuredCheck})
+        makeRow({c.rulesIgnoreCommentsCheck}),
+        makeRow({c.rulesStructuredCheck})
     }, t3));
     TextImportanceRulesPanel::BackingControls folderRulesBacking;
     folderRulesBacking.ignoreRegexBacking = c.rulesIgnoreRegexEdit;

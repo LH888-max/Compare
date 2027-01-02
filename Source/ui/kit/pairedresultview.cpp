@@ -171,7 +171,7 @@ public:
                 break;
             case PairedResultView::RightBadge:
                 tintPill(tk.accent, dark ? 0.24 : 0.14, dark ? 0.55 : 0.42);
-                pillText = dark ? tk.accentHover : tk.accentFill;
+                pillText = dark ? tk.accentText : tk.accentFill;
                 break;
             case PairedResultView::WarnBadge:
                 tintPill(tk.warning, dark ? 0.24 : 0.16, dark ? 0.58 : 0.46);
@@ -608,13 +608,6 @@ void PairedResultView::setVisibleColumns(const QList<int>& leftColumns,
         leftView_->setColumnHidden(column, !leftColumns.contains(column));
         rightView_->setColumnHidden(column, !rightColumns.contains(column));
     }
-}
-
-void PairedResultView::setDifferenceRole(int role)
-{
-    differenceRole_ = role;
-    static_cast<RowDifferenceOverview*>(overview_)->setRole(role);
-    refreshNavigation();
 }
 
 void PairedResultView::setEmptyText(const QString& emptyStateText)

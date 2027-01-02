@@ -192,13 +192,14 @@ ShellStatus::ShellStatus(const QString& initialText, QWidget* parent)
       hideTimer_(new QTimer(this))
 {
     auto* contents = new QHBoxLayout(this);
-    contents->setContentsMargins(0, 0, 0, 0);
+    contents->setContentsMargins(0, 0, 8, 0);
     contents->setSpacing(4);
     messageLabel_->setProperty("bfcElidedLabel", true);
     messageLabel_->setWordWrap(false);
     messageLabel_->setMinimumWidth(80);
     messageLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     messageLabel_->installEventFilter(this);
+    progressBar_->installEventFilter(this);
     contents->addWidget(messageLabel_, 1);
     contents->addWidget(progressBar_);
     progressBar_->setFixedHeight(14);
@@ -246,16 +247,17 @@ void ShellStatus::syncProgressVisibility()
     if (indeterminate || activeDeterminate) {
         hideTimer_->stop();
         progressBar_->setVisible(true);
-    } else if (progressBar_->isVisible()) {
+    } else if (progressBar_->isVisible() && !hideTimer_->isActive()) {
         hideTimer_->start();
     }
 }
 
 bool ShellStatus::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == messageLabel_ && event) {
+    if ((watched == messageLabel_ || watched == progressBar_) && event) {
         const QEvent::Type t = event->type();
-        if (t == QEvent::LayoutRequest || t == QEvent::UpdateRequest || t == QEvent::Paint) {
+        if (t == QEvent::LayoutRequest || t == QEvent::UpdateRequest || t == QEvent::Paint
+            || t == QEvent::Show || t == QEvent::StyleChange) {
             if (!syncQueued_) {
                 syncQueued_ = true;
                 QTimer::singleShot(0, this, [this]() { syncProgressVisibility(); });

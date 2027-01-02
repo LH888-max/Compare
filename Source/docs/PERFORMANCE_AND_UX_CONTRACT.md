@@ -2,7 +2,7 @@
 
 > **定位**：与 [DESIGN_SYSTEM.md](../ui/DESIGN_SYSTEM.md)（视觉规范）及 [CODE_MAP.md](CODE_MAP.md)（源码索引）平级的按需架构手册，为 **`v7.10.0` 及全部后续迭代**确立永久性能、低开销、BC5 零配置边界与高频交互红线。
 >
-> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座与防旁路契约（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互与零旁路 · E 原生融入）· §3 20 条机审反模式 · §4 自动化验收预算表 · §5 BC5 自动/用户边界、全仓人话与离线帮助契约。
+> **章节速览（按需切片读省 Token）**：§1 黄金三角北极星 · §2 五大共享底座与防旁路契约（A 配置/QSS · B 异步/缓冲 I/O · C 虚拟化/渲染 · D 12 页交互与零旁路 · E 原生融入）· §3 23 条机审反模式 · §4 自动化验收预算表 · §5 BC5 自动/用户边界、全仓人话与离线帮助契约。
 >
 > **自动化机审入口**：
 > - 静态热路径与交互反模式扫描（`<0.5s`，极简摘要输出）：`python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json`
@@ -32,7 +32,7 @@
 
 ### 底座 A：`CachedPreferences` + 细粒度 `PreferencesBus` + 全局单层缓存 QSS
 - **内存配置镜像**：`settingsstore` 维护进程内缓存镜像，所有高频读（主题/字体/快捷键/格式规则/会话默认状态）走 `O(1)` 内存读取，运行期热路径 `0` 次注册表/INI 打开；写入支持批量事务或 `300 ms` 合并 `sync()`（消灭保存设置 48 次连续 `sync()` 与恢复工作区 40 次 `sync()`）。
-- **细粒度变更域**：`PreferencesBus` 拆分 `ThemeChanged` / `FontChanged` / `ShortcutChanged` / `FormatChanged` / `SessionListChanged`，告别单一核弹级全窗口重刷；隐藏工作流页收到变更仅标脏，切到前台时再刷新。
+- **细粒度变更域**：`PreferencesBus` 拆分 `ThemeChanged` / `FontChanged` / `ShortcutChanged` / `FormatChanged`，告别单一核弹级全窗口重刷；隐藏工作流页收到变更仅标脏，切到前台时再刷新。
 - **单层缓存 QSS**：`apptheme::buildStyleSheet(dark)` 按明暗缓存结果，全局**仅在 `qApp` 挂载一层 QSS**；严禁在 `CompareWindow` 或任意子页重复挂第二层 `setStyleSheet`。
 - **全局事件过滤器前置早退**：`CompareWindow::eventFilter` 第一行必须先校验 `event->type()`，非目标拖拽事件 `O(1)` 立即返回 `false`。
 
@@ -113,6 +113,9 @@
 | `UNESCAPED_RICH_TOOLTIP` | `QToolTip::showText()` 直接传入未转义的不可信文件名/单元格内容 | 统一 HTML 转义或按纯文本包装，防 Qt 自动识别 RichText 触发注入 |
 | `UNBOUNDED_VIEW_RESIZE_TO_CONTENTS` | 大数据列表/树视图（`>100` 行）使用 `QHeaderView::ResizeToContents` 或 `resizeColumnsToContents()` | 改为固定/按字体度量保底的交互列宽（`Interactive`/`Fixed`） |
 | `UI_RAW_QPRINTER_CONSTRUCTION` | 在 `Source/ui/` 或 `Source/tests/`（除 `Source/ui/kit/printbus.cpp` 外）直接构造裸 `QPrinter` | 统一经由 `printbus.cpp` 惰性/安全打印总线处理，防止 Windows 离线 Print Spooler 阻塞 80 秒 |
+| `WORKFLOWUX_DEAD_API` | 在 `Source/ui/kit/workflowux*.h` 中保留无生产调用点的死辅助 API | 新底座原语须同批接入目标页，或彻底删除零调用死工具 |
+| `UI_BYPASS_SHELL_HEADER_OR_PROGRESS` | 业务页绕过 `CompareShellHeader` 自建 `pathFrame`、或私改 `ShellStatus` 进度条高度/布局 | 全工作流统一使用 `CompareShellHeader` 与右下角 `14px` `ShellStatus` |
+| `TEST_HARDCODED_QWAIT` | 测试代码中使用固定时间阻塞 `QTest::qWait` / `QThread::msleep` / `sleep_for` | 改用确定性 `QTest::qWaitFor(...)` 事件等待并校验返回值 |
 
 ---
 

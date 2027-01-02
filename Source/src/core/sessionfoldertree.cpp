@@ -315,14 +315,33 @@ bool renameOrMoveFolder(const QString& rawOldPath,
         return false;
     }
 
-    settingsstore::BatchWriteScope batch;
     const QStringList existing = allFolders(sessionPaths);
+    QSet<QString> existingSet;
+    existingSet.reserve(existing.size());
+    for (const QString& f : existing) {
+        existingSet.insert(f);
+    }
     QStringList affected;
+    QSet<QString> affectedSet;
     for (const QString& f : existing) {
         if (isSameOrDescendant(f, oldNorm)) {
             affected.append(f);
+            affectedSet.insert(f);
         }
     }
+    if (existingSet.contains(newNorm) && !affectedSet.contains(newNorm)) {
+        if (error) *error = i18n::tr("目标分组“%1”已存在，请更换名称或先整理冲突分组。").arg(newNorm);
+        return false;
+    }
+    for (const QString& f : std::as_const(affected)) {
+        const QString remapped = remapSubtreePath(f, oldNorm, newNorm);
+        if (existingSet.contains(remapped) && !affectedSet.contains(remapped)) {
+            if (error) *error = i18n::tr("目标分组“%1”已存在，请更换名称或先整理冲突分组。").arg(remapped);
+            return false;
+        }
+    }
+
+    settingsstore::BatchWriteScope batch;
     QHash<QString, FolderRuleConfig> movedRules;
     for (const QString& f : affected) {
         const FolderRuleConfig cfg = readOwnFolderRules(f);

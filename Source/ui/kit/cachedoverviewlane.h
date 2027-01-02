@@ -23,8 +23,6 @@ public:
                           bool dark,
                           const std::function<void(QPainter&)>& render);
 
-    quint64 revision() const { return revision_; }
-    qreal cachedDpr() const { return cachedDpr_; }
     bool isValid() const { return valid_ && !pixmap_.isNull(); }
 
 private:

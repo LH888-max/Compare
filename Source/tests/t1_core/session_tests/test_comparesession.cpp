@@ -279,6 +279,21 @@ int main(int argc, char* argv[])
                          && !movedRules.contains(QStringLiteral("folderExcludePatterns")),
                          "moved subtree should keep its own rules and stop inheriting old parent rules");
 
+    // Regression (v9.2.0 P1-4): renameOrMoveFolder must reject collision with existing folder & preserve its rules
+    failures += !require(sessionfoldertree::createFolder(QStringLiteral("ConflictTarget"), &error),
+                         "create existing destination folder for collision test");
+    sessionfoldertree::FolderRuleConfig targetCfg;
+    targetCfg.excludePatterns = QStringLiteral("*.keep");
+    sessionfoldertree::writeOwnFolderRules(QStringLiteral("ConflictTarget"), targetCfg);
+    failures += !require(!sessionfoldertree::renameOrMoveFolder(
+                             QStringLiteral("Archive/Backend"), QStringLiteral("ConflictTarget"),
+                             {legacyFlatPath}, &error),
+                         "renaming/moving folder onto existing destination folder must fail instead of overwriting rules");
+    const QJsonObject preservedTarget = sessionfoldertree::effectiveWorkflowRules(
+        QStringLiteral("ConflictTarget"), QStringLiteral("folder"));
+    failures += !require(preservedTarget.value(QStringLiteral("folderExcludePatterns")).toString() == QStringLiteral("*.keep"),
+                         "failed collision rename must leave destination folder rules intact");
+
     failures += !require(sessionfoldertree::deleteFolder(
                              QStringLiteral("Archive/Backend"), {legacyFlatPath}, true, &error),
                          "deleting folder should succeed");

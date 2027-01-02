@@ -298,6 +298,7 @@ void FolderMergePage::analyze()
         },
         [this, sharedResult](const comparetask::AsyncTaskOutcome& outcome) {
             progressBar_->setRange(0, 1000);
+            progressBar_->setValue(outcome.ok ? 1000 : 0);
             setRunning(false);
             if (outcome.canceled) {
                 summaryLabel_->setText(i18n::tr("三方文件夹分析已取消。"));

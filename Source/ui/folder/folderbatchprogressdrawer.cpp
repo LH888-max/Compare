@@ -183,6 +183,8 @@ void FolderBatchProgressDrawer::beginBatch(const folderoperation::Plan& plan)
     running_ = true;
     paused_ = false;
     timer_.restart();
+    pausedMsTotal_ = 0;
+    pauseStartedMs_ = -1;
     lastSampleMs_ = 0;
     lastSampleBytes_ = 0;
     smoothedBytesPerSec_ = 0.0;
@@ -236,7 +238,9 @@ void FolderBatchProgressDrawer::updateProgress(const folderoperation::Progress& 
         currentFileLabel_->setText(i18n::tr("%1：%2").arg(progress.currentAction, shortFile));
     }
 
-    const qint64 elapsedMs = qMax<qint64>(1, timer_.elapsed());
+    const qint64 rawElapsed = timer_.elapsed();
+    const qint64 activePauseMs = (paused_ && pauseStartedMs_ >= 0) ? qMax<qint64>(0, rawElapsed - pauseStartedMs_) : 0;
+    const qint64 elapsedMs = qMax<qint64>(1, rawElapsed - pausedMsTotal_ - activePauseMs);
     const qint64 dtMs = elapsedMs - lastSampleMs_;
     if (dtMs >= 120 && progress.bytesCompleted >= lastSampleBytes_) {
         const double instRate = static_cast<double>(progress.bytesCompleted - lastSampleBytes_)
@@ -284,6 +288,15 @@ void FolderBatchProgressDrawer::updateProgress(const folderoperation::Progress& 
 
 void FolderBatchProgressDrawer::setPaused(bool paused)
 {
+    if (running_ && paused != paused_) {
+        const qint64 nowMs = timer_.elapsed();
+        if (paused) {
+            pauseStartedMs_ = nowMs;
+        } else if (pauseStartedMs_ >= 0) {
+            pausedMsTotal_ += qMax<qint64>(0, nowMs - pauseStartedMs_);
+            pauseStartedMs_ = -1;
+        }
+    }
     paused_ = paused;
     if (!running_) return;
     pauseBtn_->setText(paused ? i18n::tr("继续") : i18n::tr("暂停"));
@@ -294,13 +307,17 @@ void FolderBatchProgressDrawer::finishBatch(const folderoperation::Plan& execute
                                             const folderoperation::Result& result)
 {
     lastPlan_ = executedPlan;
+    if (paused_ && pauseStartedMs_ >= 0) {
+        pausedMsTotal_ += qMax<qint64>(0, timer_.elapsed() - pauseStartedMs_);
+        pauseStartedMs_ = -1;
+    }
     running_ = false;
     paused_ = false;
     pauseBtn_->setVisible(false);
     cancelBtn_->setVisible(false);
     closeBtn_->setEnabled(true);
 
-    const qint64 elapsedMs = qMax<qint64>(1, timer_.elapsed());
+    const qint64 elapsedMs = qMax<qint64>(1, timer_.elapsed() - pausedMsTotal_);
     const double avgRate = static_cast<double>(result.progress.bytesCompleted) * 1000.0
         / static_cast<double>(elapsedMs);
     const QString rateStr = avgRate > 0.0

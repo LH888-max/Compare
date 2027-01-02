@@ -25,8 +25,6 @@ public:
     QToolButton* homeButton() const { return homeButton_; }
     QToolButton* addButton() const { return addButton_; }
     QToolButton* searchButton() const { return searchButton_; }
-    QToolButton* themeButton() const { return themeButton_; }
-    QToolButton* minButton() const { return minButton_; }
     QToolButton* maxButton() const { return maxButton_; }
     QToolButton* closeButton() const { return closeButton_; }
 

@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Fast incremental quality check on git diff files: version sync, BOM, protected gates, qmllint, clang-tidy, optional clang-format.
+    Fast incremental quality check on git diff files: version sync, BOM, protected gates, perf/UX hotpath audit, clang-tidy, optional clang-format.
 .EXAMPLE
     pwsh -NoProfile -File Source/tools/lint_diff.ps1
     pwsh -NoProfile -File Source/tools/lint_diff.ps1 -FormatCheck -RunClangTidy
@@ -93,20 +93,7 @@ if ($psFiles.Count -gt 0) {
     Write-Output "POWERSHELL7_SCRIPTS_OK: $($psFiles.Count) file(s)"
 }
 
-# 5. qmllint on changed QML files
-$qmlFiles = @($Files | Where-Object { $_ -like '*.qml' })
-if ($qmlFiles.Count -gt 0) {
-    $qmllintPath = Resolve-BfcQtTool -ToolName 'qmllint.exe'
-    if ($qmllintPath) {
-        foreach ($qf in $qmlFiles) {
-            & $qmllintPath (Join-Path $repoRoot $qf)
-            if ($LASTEXITCODE -ne 0) { throw "qmllint 失败：$qf" }
-        }
-        Write-Output "QMLLINT_DIFF_OK: $($qmlFiles.Count) file(s)"
-    }
-}
-
-# 6. Optional clang-format dry-run on changed C++ files (excluding third_party)
+# 5. Optional clang-format dry-run on changed C++ files (excluding third_party)
 $cppFiles = @($Files | Where-Object {
     ($_ -match '^Source/(src|ui|compare_app|shell_ext|test_support|tests)/.*\.(cpp|h)$') -and
     ($_ -notmatch 'third_party/')

@@ -1396,6 +1396,32 @@ int main(int argc, char* argv[])
                 failures += !require(!b3Grid->isColumnHidden(1) && b3Grid->dataColumnOrder().isEmpty(),
                                      "resetColumnLayout must unhide all columns and restore natural column order");
             }
+
+            // Regression (v9.2.0 P1-2): per-column relative tolerance without per-column abs tolerance
+            // must inherit global absolute numeric tolerance instead of clobbering it to 0.
+            const QString inheritL = directory.filePath(QStringLiteral("inherit_tol_l.csv"));
+            const QString inheritR = directory.filePath(QStringLiteral("inherit_tol_r.csv"));
+            {
+                QFile fl(inheritL); QFile fr(inheritR);
+                fl.open(QIODevice::WriteOnly);
+                fl.write("ID,Val\n1,0.0\n2,1000000.0\n");
+                fr.open(QIODevice::WriteOnly);
+                fr.write("ID,Val\n1,0.005\n2,1000000.5\n");
+            }
+            TableComparePage inheritPage(inheritL, inheritR);
+            auto* absSpin = inheritPage.findChild<QDoubleSpinBox*>(QStringLiteral("tableNumericTolerance"));
+            auto* colRulesEdit = inheritPage.findChild<QLineEdit*>(QStringLiteral("tableColumnRules"));
+            auto* inheritGrid = inheritPage.findChild<TableGridView*>(QStringLiteral("tableGridView"));
+            failures += !require(absSpin && colRulesEdit && inheritGrid,
+                                 "TableComparePage must expose tableNumericTolerance and tableColumnRules");
+            if (absSpin && colRulesEdit && inheritGrid) {
+                absSpin->setValue(0.01);
+                colRulesEdit->setText(QStringLiteral("2:number::1e-5"));
+                inheritPage.recompare();
+                waitIdle(inheritPage);
+                failures += !require(inheritGrid->differenceRows().isEmpty(),
+                                     "2:number::1e-5 must inherit global numericTolerance=0.01 for 0.0 vs 0.005 AND apply 1e-5 rel tolerance for 1e6 vs 1000000.5");
+            }
         }
     }
 

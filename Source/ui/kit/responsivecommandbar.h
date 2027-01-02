@@ -31,7 +31,6 @@ public:
     void addAuxiliaryWidget(QWidget* widget, Priority priority, int stretch = 0);
     void addStretch(int stretch = 1);
 
-    static QString modeForWidth(int logicalWidth);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 

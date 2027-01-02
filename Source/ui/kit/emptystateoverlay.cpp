@@ -101,14 +101,6 @@ void EmptyStateOverlay::setAction(const QString& text, std::function<void()> cal
     setAttribute(Qt::WA_TransparentForMouseEvents, !hasAction);
 }
 
-void EmptyStateOverlay::clearAction()
-{
-    actionCallback_ = nullptr;
-    actionButton_->setProperty("dialogPrimaryAction", false);
-    actionButton_->setVisible(false);
-    setAttribute(Qt::WA_TransparentForMouseEvents, true);
-}
-
 void EmptyStateOverlay::attachTo(QWidget* host)
 {
     if (host_ == host) {

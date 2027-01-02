@@ -21,7 +21,7 @@
 | `gate.ps1` | **受保护门禁**：完整性 SHA-256 + Configure 守卫 + Build + 全量并发 CTest + `RevertCheck`（支持缓存 MSVC 环境与最小目标集） | `pwsh -NoProfile -File Source/tools/gate.ps1 -Mode Full -OffscreenTests` |
 | `verify_toolchain.ps1` | 校验 PowerShell 7 活动脚本、CMake、Ninja、VS2022、SDK、Qt `6.8...<7.0`、windeployqt | `pwsh -NoProfile -File Source/tools/verify_toolchain.ps1` |
 | `build_release.ps1` | L2 分阶段独立进程构建：`Toolchain` / `Configure` / `Build` / `Test` / `Install`（支持 `-Compact` 低 Token 摘要与自动落盘 `_build/logs/`） | `pwsh -NoProfile -File Source/tools/build_release.ps1 -Phase Build -Compact` |
-| `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数与 `docs/references` 排除 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
+| `audit_install.ps1` | 校验发布运行时目录 DLL 依赖、文件数、许可文件、安全编译标志与路径泄露防护 | `pwsh -NoProfile -File Source/tools/audit_install.ps1 -RuntimeDir _install\v3-msvc2022-release` |
 | `build_installer.ps1` | 调用 Inno Setup (`ISCC.exe`) 生成单文件安装程序与 `INSTALLER_SHA256.txt`（支持 `-AppIdOverride` / `-E2ESandbox` 沙盒构建） | 由 `package_release.ps1 -Phase Stage` 或 `test_installer_e2e.ps1` 自动调用 |
 | `package_release.ps1` | L2 正式封包三阶段：`Stage` → `Publish` → `FormalAudit`（零 ZIP，支持 `-Compact`） | `pwsh -NoProfile -File Source/tools/package_release.ps1 -Phase FormalAudit -Compact` |
 | `archive_symbols.ps1` | 按版本号与构建号归档发布 `.pdb` 符号包（`Compare.pdb`/`CompareCli.pdb`/`CompareShellExt.pdb`）并生成 `SYMBOLS_SHA256.txt` 与 `SYMBOL_MANIFEST.json` | `pwsh -NoProfile -File Source/tools/archive_symbols.ps1 -RequireSymbols` |
@@ -30,7 +30,6 @@
 | `sync_package_manifests.ps1` | 同步并校验 Scoop (`compare.json`) 与 Winget (`LiHao.Compare.*.yaml`) 清单的版本号、下载链接、发布日期与 SHA-256 | `pwsh -NoProfile -File Source/tools/sync_package_manifests.ps1 -CheckOnly` |
 | `sync_i18n.py` | 扫描 `Source/{src,ui,compare_app}` 全部 `i18n::tr*` 文案、同步/裁剪 `compare_en_US.ts`，并在 `--check` 中严检 0 未包裹中文、0 缺失/废弃条目、0 CJK 泄漏与占位符一致 | `python Source/tools/sync_i18n.py --check`（同步：`--sync --apply-dict <json> --prune`） |
 | `verify_runtime.ps1` | 干净 Windows-only `PATH` 校验 `Cli`、`Gui`（100%/150% DPI）与 `UiTest` | `pwsh -NoProfile -File Source/tools/verify_runtime.ps1 -Mode Gui -RuntimeDir <dir> -ScaleFactor 1.5` |
-| `scan_ui_styles.py` | 扫描全仓 UI 样式、内联 `setStyleSheet` 与硬编码色值 | `python Source/tools/scan_ui_styles.py` |
 | `audit_perf_hotpaths.py` | `<0.5s` 静态扫描 23 类性能/低开销/交互/打印/防旁路热路径反模式（含 `WORKFLOWUX_DEAD_API`、`UI_BYPASS_SHELL_HEADER_OR_PROGRESS`、`TEST_HARDCODED_QWAIT`），支持 `--self-test` 与 `PERF_UX_LEDGER.json` 棘轮门禁 | `python Source/tools/audit_perf_hotpaths.py --check-ledger Source/cmake/inventory/PERF_UX_LEDGER.json` |
 | `run_perf_budgets.ps1` | 增量编译并串行运行 `test_perf_budgets` 与 `test_ux_contracts` 帧耗时/低内存/交互预算门禁 | `pwsh -NoProfile -File Source/tools/run_perf_budgets.ps1` |
 | `download_sample_helper.py` | 纯标准库多线程原地偏移断点续传与流式解压辅助器（供 `fetch_real_samples.ps1` 调用） | `python Source/tools/download_sample_helper.py --help` |

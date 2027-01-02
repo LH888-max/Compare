@@ -1,5 +1,6 @@
 #include "textsessioncodec.h"
 
+#include "formatutils.h"
 #include "printbus.h"
 #include "settingsstore.h"
 #include "textalignmap.h"
@@ -187,7 +188,7 @@ QString rulerFormatText(const QString& path, const QString& encodingOverride)
         : textlexer::languageName(lang);
     const QFileInfo info(path);
     if (!info.exists() || !info.isFile()) return langLabel;
-    const QString sizeStr = QLocale().formattedDataSize(info.size(), 1, QLocale::DataSizeTraditionalFormat);
+    const QString sizeStr = formatutils::formatBytes(info.size(), formatutils::ByteUnitStyle::Short);
     const QString mtimeStr = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     if (textcompare::isDocumentTextPath(path)) {
         return i18n::tr("%1 · %2 · %3").arg(langLabel, sizeStr, mtimeStr);
