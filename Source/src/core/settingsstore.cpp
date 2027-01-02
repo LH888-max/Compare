@@ -489,16 +489,6 @@ void writeLanguage(const QString& language)
                      i18n::normalizeLanguageCode(language), true);
 }
 
-bool readOnboardingCompleted()
-{
-    return readCachedValue(QStringLiteral("app/onboardingCompleted"), false).toBool();
-}
-
-void writeOnboardingCompleted(bool completed)
-{
-    writeCachedValue(QStringLiteral("app/onboardingCompleted"), completed, true);
-}
-
 bool readAutoReloadExternalChanges()
 {
     return readCachedValue(QString::fromLatin1(kAutoReloadExternalChanges), false).toBool();
@@ -644,49 +634,143 @@ void writeSavedSessionPinned(const QString& sessionPath, bool pinned)
     }
 }
 
+namespace {
+
+bool isValidAutoSessionEntry(const AutoSessionRecord& rec)
+{
+    if (rec.workflowId.trimmed().isEmpty() || rec.state.isEmpty()) {
+        return false;
+    }
+    if (rec.workflowId == QLatin1String(workflowid::kBinary)
+        && (rec.state.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
+            || rec.state.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty())) {
+        return false;
+    }
+    return true;
+}
+
+QString autoSessionDedupKey(const AutoSessionRecord& rec)
+{
+    const QString wf = rec.workflowId.trimmed().toLower();
+    const QString title = rec.title.trimmed();
+    QStringList pathHints;
+    for (const QString& key : rec.state.keys()) {
+        if (key.contains(QStringLiteral("Path"), Qt::CaseInsensitive)
+            || key.contains(QStringLiteral("File"), Qt::CaseInsensitive)
+            || key.contains(QStringLiteral("Dir"), Qt::CaseInsensitive)) {
+            const QString v = rec.state.value(key).toString().trimmed();
+            if (!v.isEmpty()) {
+                pathHints.append(key + QLatin1Char('=') + v.toLower());
+            }
+        }
+    }
+    pathHints.sort();
+    return wf + QLatin1Char('|') + (pathHints.isEmpty() ? title : pathHints.join(QLatin1Char(';')));
+}
+
+} // namespace
+
+QList<AutoSessionRecord> readAutoSessionHistory(int limit)
+{
+    QList<AutoSessionRecord> history;
+    const int capped = qBound(1, limit, kMaxAutoSessionHistory);
+    const QByteArray rawHistory = readCachedValue(QStringLiteral("home/autoSession/historyJson")).toByteArray();
+    if (!rawHistory.isEmpty()) {
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(rawHistory, &err);
+        if (err.error == QJsonParseError::NoError && doc.isArray()) {
+            const QJsonArray arr = doc.array();
+            for (const QJsonValue& val : arr) {
+                if (history.size() >= capped) break;
+                if (!val.isObject()) continue;
+                const QJsonObject entry = val.toObject();
+                AutoSessionRecord rec;
+                const QString wfId = entry.value(QStringLiteral("workflowId")).toString().trimmed();
+                rec.workflowId = wfId.isEmpty() ? QString::fromLatin1(workflowid::kBinary) : wfId;
+                const QString title = entry.value(QStringLiteral("title")).toString().trimmed();
+                rec.title = title.isEmpty() ? i18n::tr("上次比较会话") : title;
+                rec.state = entry.value(QStringLiteral("state")).toObject();
+                if (isValidAutoSessionEntry(rec)) {
+                    history.append(rec);
+                }
+            }
+            if (!history.isEmpty()) {
+                return history;
+            }
+        }
+    }
+
+    // Legacy single-slot fallback
+    if (!readCachedValue(QStringLiteral("home/autoSession/enabled"), false).toBool()) {
+        return history;
+    }
+    const QByteArray raw = readCachedValue(QStringLiteral("home/autoSession/stateJson")).toByteArray();
+    if (raw.isEmpty()) {
+        return history;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        return history;
+    }
+    AutoSessionRecord rec;
+    const QString wfId = readCachedValue(QStringLiteral("home/autoSession/workflowId")).toString().trimmed();
+    rec.workflowId = wfId.isEmpty() ? QString::fromLatin1(workflowid::kBinary) : wfId;
+    const QString savedTitle = readCachedValue(QStringLiteral("home/autoSession/title")).toString().trimmed();
+    rec.title = savedTitle.isEmpty() ? i18n::tr("上次比较会话") : savedTitle;
+    rec.state = doc.object();
+    if (isValidAutoSessionEntry(rec)) {
+        history.append(rec);
+    }
+    return history;
+}
+
 bool readAutoSessionRecord(AutoSessionRecord* record)
 {
     if (!record) {
         return false;
     }
-
-    if (!readCachedValue(QStringLiteral("home/autoSession/enabled"), false).toBool()) {
+    const QList<AutoSessionRecord> history = readAutoSessionHistory(1);
+    if (history.isEmpty()) {
         return false;
     }
-
-    const QByteArray raw = readCachedValue(QStringLiteral("home/autoSession/stateJson")).toByteArray();
-    if (raw.isEmpty()) {
-        return false;
-    }
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        return false;
-    }
-    const QJsonObject obj = doc.object();
-    const QString wfId = readCachedValue(QStringLiteral("home/autoSession/workflowId")).toString().trimmed();
-    record->workflowId = wfId.isEmpty() ? QString::fromLatin1(workflowid::kBinary) : wfId;
-    const QString savedTitle = readCachedValue(QStringLiteral("home/autoSession/title")).toString().trimmed();
-    record->title = savedTitle.isEmpty() ? i18n::tr("上次比较会话") : savedTitle;
-    if (record->workflowId == QLatin1String(workflowid::kBinary)
-        && (obj.value(QStringLiteral("binaryLeftPath")).toString().trimmed().isEmpty()
-            || obj.value(QStringLiteral("binaryRightPath")).toString().trimmed().isEmpty())) {
-        return false;
-    }
-    record->state = obj;
+    *record = history.first();
     return true;
 }
 
 void writeAutoSessionRecord(const AutoSessionRecord& record)
 {
-    if (record.workflowId.trimmed().isEmpty() || record.state.isEmpty()) {
+    AutoSessionRecord normalized = record;
+    normalized.workflowId = normalized.workflowId.trimmed();
+    normalized.title = normalized.title.trimmed();
+    if (!isValidAutoSessionEntry(normalized)) {
         return;
     }
+    QList<AutoSessionRecord> history = readAutoSessionHistory(kMaxAutoSessionHistory);
+    const QString incomingKey = autoSessionDedupKey(normalized);
+    QList<AutoSessionRecord> updated;
+    updated.reserve(kMaxAutoSessionHistory);
+    updated.append(normalized);
+    for (const AutoSessionRecord& existing : std::as_const(history)) {
+        if (updated.size() >= kMaxAutoSessionHistory) break;
+        if (autoSessionDedupKey(existing) == incomingKey) continue;
+        updated.append(existing);
+    }
+    QJsonArray arr;
+    for (const AutoSessionRecord& rec : std::as_const(updated)) {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("workflowId"), rec.workflowId);
+        obj.insert(QStringLiteral("title"), rec.title);
+        obj.insert(QStringLiteral("state"), rec.state);
+        arr.append(obj);
+    }
+    writeCachedValue(QStringLiteral("home/autoSession/historyJson"),
+                     QJsonDocument(arr).toJson(QJsonDocument::Compact), false);
     writeCachedValue(QStringLiteral("home/autoSession/enabled"), true, false);
-    writeCachedValue(QStringLiteral("home/autoSession/workflowId"), record.workflowId.trimmed(), false);
-    writeCachedValue(QStringLiteral("home/autoSession/title"), record.title.trimmed(), false);
+    writeCachedValue(QStringLiteral("home/autoSession/workflowId"), normalized.workflowId, false);
+    writeCachedValue(QStringLiteral("home/autoSession/title"), normalized.title, false);
     writeCachedValue(QStringLiteral("home/autoSession/stateJson"),
-                     QJsonDocument(record.state).toJson(QJsonDocument::Compact), false);
+                     QJsonDocument(normalized.state).toJson(QJsonDocument::Compact), false);
 }
 
 bool readCleanExitFlag()

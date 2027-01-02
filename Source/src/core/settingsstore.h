@@ -56,8 +56,6 @@ void writeSingleInstance(bool enabled);
 QString readLanguage();
 void writeLanguage(const QString& language);
 
-bool readOnboardingCompleted();
-void writeOnboardingCompleted(bool completed);
 
 bool readAutoReloadExternalChanges();
 void writeAutoReloadExternalChanges(bool enabled);
@@ -95,6 +93,9 @@ struct AutoSessionRecord {
     QJsonObject state;
 };
 
+constexpr int kMaxAutoSessionHistory = 15;
+
+QList<AutoSessionRecord> readAutoSessionHistory(int limit = kMaxAutoSessionHistory);
 bool readAutoSessionRecord(AutoSessionRecord* record);
 void writeAutoSessionRecord(const AutoSessionRecord& record);
 

@@ -8,14 +8,18 @@
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTimeEdit>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -26,7 +30,9 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     : QDialog(parent),
       tabBar_(new QTabBar(this)),
       stack_(new QStackedWidget(this)),
+      applyScopeLabel_(new QLabel(i18n::tr("应用于："), this)),
       applyScopeCombo_(new QComboBox(this)),
+      applyButton_(new QPushButton(i18n::tr("应用"), this)),
       cancelButton_(new QPushButton(i18n::tr("取消"), this)),
       okButton_(new QPushButton(i18n::tr("确定"), this))
 {
@@ -70,6 +76,8 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     helpButton_->setAutoRaise(true);
     helpButton_->setToolTip(i18n::tr("查看此规则的帮助说明 (F1)"));
     helpButton_->setAccessibleName(i18n::tr("规则帮助"));
+    applyScopeLabel_->setObjectName(QStringLiteral("sessionRulesApplyScopeLabel"));
+    applyScopeLabel_->setProperty("role", QStringLiteral("mutedHint"));
     applyScopeCombo_->setObjectName(QStringLiteral("sessionRulesApplyScope"));
     applyScopeCombo_->addItem(i18n::tr("仅用于当前视图"),
                               static_cast<int>(ApplyScope::CurrentViewOnly));
@@ -77,15 +85,21 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
                               static_cast<int>(ApplyScope::AlsoUpdateDefault));
     applyScopeCombo_->setToolTip(
         i18n::tr("选择规则应用范围：仅影响当前标签页，或同时保存为新建此类会话的默认规则"));
+    applyButton_->setObjectName(QStringLiteral("sessionRulesApplyButton"));
+    applyButton_->setToolTip(i18n::tr("立即应用当前规则并保持窗口打开以便继续微调"));
     cancelButton_->setObjectName(QStringLiteral("sessionRulesCancelButton"));
     okButton_->setObjectName(QStringLiteral("sessionRulesOkButton"));
     okButton_->setProperty("primaryAction", true);
     okButton_->setDefault(true);
-    applyScopeCombo_->setVisible(resolveWorkflowPage() != nullptr);
+    const bool hasWorkflow = (resolveWorkflowPage() != nullptr);
+    applyScopeLabel_->setVisible(hasWorkflow);
+    applyScopeCombo_->setVisible(hasWorkflow);
     footer->addWidget(helpButton_);
+    footer->addWidget(applyScopeLabel_);
     footer->addWidget(applyScopeCombo_);
     footer->addStretch(1);
     footer->addWidget(cancelButton_);
+    footer->addWidget(applyButton_);
     footer->addWidget(okButton_);
     root->addLayout(footer);
 
@@ -106,6 +120,7 @@ SessionRulesDialog::SessionRulesDialog(const QString& title, QWidget* parent)
     PreferencesBus::bindHelpShortcut(this, resolveRulesHelpTarget);
 
     connect(tabBar_, &QTabBar::currentChanged, stack_, &QStackedWidget::setCurrentIndex);
+    connect(applyButton_, &QPushButton::clicked, this, [this]() { applyCurrentChanges(false); });
     connect(cancelButton_, &QPushButton::clicked, this, &QDialog::reject);
     connect(okButton_, &QPushButton::clicked, this, &QDialog::accept);
     syncTabBarVisibility();
@@ -227,9 +242,11 @@ void SessionRulesDialog::openRules()
         if (applyScopeCombo_) {
             const IWorkflowPage* wf = resolveWorkflowPage();
             const bool supported = wf && sessiondefaults::supportedWorkflowIds().contains(wf->workflowId());
+            if (applyScopeLabel_) applyScopeLabel_->setVisible(supported);
             applyScopeCombo_->setVisible(supported);
             applyScopeCombo_->setCurrentIndex(0);
         }
+        editing_ = true;
         captureSnapshot();
         if (parentWidget()) {
             const QRect pr = parentWidget()->window()->frameGeometry();
@@ -246,23 +263,11 @@ void SessionRulesDialog::openRules()
     activateWindow();
 }
 
-void SessionRulesDialog::reject()
-{
-    restoreSnapshot();
-    QDialog::reject();
-    if (parentWidget() && parentWidget()->window()) {
-        parentWidget()->window()->activateWindow();
-    }
-}
-
-void SessionRulesDialog::accept()
+void SessionRulesDialog::applyCurrentChanges(bool closingDialog)
 {
     const ApplyScope scope = applyScope();
-    snapshot_.clear();
-    QDialog::accept();
-    if (parentWidget() && parentWidget()->window()) {
-        parentWidget()->window()->activateWindow();
-    }
+    const bool prevEditing = editing_;
+    editing_ = false;
     if (applyHandler_) {
         applyHandler_();
     }
@@ -274,6 +279,31 @@ void SessionRulesDialog::accept()
             }
         }
     }
+    if (!closingDialog) {
+        editing_ = prevEditing;
+        captureSnapshot();
+    }
+}
+
+void SessionRulesDialog::reject()
+{
+    editing_ = false;
+    restoreSnapshot();
+    QDialog::reject();
+    if (parentWidget() && parentWidget()->window()) {
+        parentWidget()->window()->activateWindow();
+    }
+}
+
+void SessionRulesDialog::accept()
+{
+    editing_ = false;
+    snapshot_.clear();
+    QDialog::accept();
+    if (parentWidget() && parentWidget()->window()) {
+        parentWidget()->window()->activateWindow();
+    }
+    applyCurrentChanges(true);
 }
 
 void SessionRulesDialog::captureSnapshot()
@@ -283,6 +313,12 @@ void SessionRulesDialog::captureSnapshot()
     for (QWidget* w : children) {
         if (auto* cb = qobject_cast<QCheckBox*>(w)) {
             snapshot_.append({w, cb->isChecked()});
+        } else if (auto* rb = qobject_cast<QRadioButton*>(w)) {
+            snapshot_.append({w, rb->isChecked()});
+        } else if (auto* sl = qobject_cast<QSlider*>(w)) {
+            snapshot_.append({w, sl->value()});
+        } else if (auto* dt = qobject_cast<QDateTimeEdit*>(w)) {
+            snapshot_.append({w, dt->dateTime()});
         } else if (auto* sp = qobject_cast<QSpinBox*>(w)) {
             snapshot_.append({w, sp->value()});
         } else if (auto* dsp = qobject_cast<QDoubleSpinBox*>(w)) {
@@ -290,6 +326,14 @@ void SessionRulesDialog::captureSnapshot()
         } else if (auto* combo = qobject_cast<QComboBox*>(w)) {
             snapshot_.append({w, combo->isEditable() ? QVariant(combo->currentText())
                                                      : QVariant(combo->currentIndex())});
+        } else if (auto* lw = qobject_cast<QListWidget*>(w)) {
+            QVariantList states;
+            states.reserve(lw->count());
+            for (int i = 0; i < lw->count(); ++i) {
+                QListWidgetItem* it = lw->item(i);
+                states.append(it ? static_cast<int>(it->checkState()) : static_cast<int>(Qt::Unchecked));
+            }
+            snapshot_.append({w, states});
         } else if (auto* edit = qobject_cast<QLineEdit*>(w)) {
             if (!qobject_cast<QAbstractSpinBox*>(edit->parentWidget())
                 && !qobject_cast<QComboBox*>(edit->parentWidget())) {
@@ -306,9 +350,23 @@ void SessionRulesDialog::restoreSnapshot()
         if (!w) {
             continue;
         }
+        const QSignalBlocker blocker(w);
         if (auto* cb = qobject_cast<QCheckBox*>(w)) {
             if (cb->isChecked() != item.value.toBool()) {
                 cb->setChecked(item.value.toBool());
+            }
+        } else if (auto* rb = qobject_cast<QRadioButton*>(w)) {
+            if (rb->isChecked() != item.value.toBool()) {
+                rb->setChecked(item.value.toBool());
+            }
+        } else if (auto* sl = qobject_cast<QSlider*>(w)) {
+            if (sl->value() != item.value.toInt()) {
+                sl->setValue(item.value.toInt());
+            }
+        } else if (auto* dt = qobject_cast<QDateTimeEdit*>(w)) {
+            const QDateTime saved = item.value.toDateTime();
+            if (saved.isValid() && dt->dateTime() != saved) {
+                dt->setDateTime(saved);
             }
         } else if (auto* sp = qobject_cast<QSpinBox*>(w)) {
             if (sp->value() != item.value.toInt()) {
@@ -327,6 +385,17 @@ void SessionRulesDialog::restoreSnapshot()
                 const int idx = item.value.toInt();
                 if (idx >= 0 && idx < combo->count() && combo->currentIndex() != idx) {
                     combo->setCurrentIndex(idx);
+                }
+            }
+        } else if (auto* lw = qobject_cast<QListWidget*>(w)) {
+            const QVariantList states = item.value.toList();
+            const int count = qMin(lw->count(), static_cast<int>(states.size()));
+            for (int i = 0; i < count; ++i) {
+                if (QListWidgetItem* it = lw->item(i)) {
+                    const auto st = static_cast<Qt::CheckState>(states.at(i).toInt());
+                    if (it->checkState() != st) {
+                        it->setCheckState(st);
+                    }
                 }
             }
         } else if (auto* edit = qobject_cast<QLineEdit*>(w)) {

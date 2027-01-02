@@ -45,6 +45,7 @@ struct Controls {
     QToolButton* leftReadOnlyButton = nullptr;
     QToolButton* rightReadOnlyButton = nullptr;
     QPushButton* startButton = nullptr;
+    QToolButton* reloadButton = nullptr;
     QPushButton* cancelButton = nullptr;
     QToolButton* parameterToggle = nullptr;
     QLabel* parameterSummary = nullptr;
@@ -84,6 +85,7 @@ struct Controls {
     QAction* copyLeftToRightAction = nullptr;
     QAction* copyRightToLeftAction = nullptr;
     QAction* showAsciiAction = nullptr;
+    QAction* inspectorPanelAction = nullptr;
     QAction* jumpAction = nullptr;
     QAction* viewReportAction = nullptr;
     QAction* exportAction = nullptr;

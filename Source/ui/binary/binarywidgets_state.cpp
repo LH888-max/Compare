@@ -280,7 +280,7 @@ void applyRunningState(Controls* c,
     c->copyLeftToRightAction->setEnabled(canCopy && !rightLocked);
     c->copyRightToLeftAction->setEnabled(canCopy && !leftLocked);
     c->startAction->setEnabled(!running);
-    c->cancelButton->setEnabled(running);
+    workflowux::bindReloadCancelSlot(c->reloadButton, c->cancelButton, running);
     c->cancelAction->setEnabled(running);
     c->swapAction->setEnabled(!running);
     c->jumpAction->setEnabled(!running && !runner->lastLeftPath().isEmpty());

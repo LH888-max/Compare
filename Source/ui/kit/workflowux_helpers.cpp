@@ -1,6 +1,7 @@
 #include "workflowux.h"
 #include "apptheme.h"
 #include "apptheme_tokens.h"
+#include "responsivecommandbar.h"
 #include "settingsstore.h"
 #include "i18n.h"
 
@@ -17,6 +18,7 @@
 #include <QMenu>
 #include <QPointer>
 #include <QProcess>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyleOptionTab>
 #include <QStylePainter>
@@ -307,6 +309,107 @@ QToolButton* createReadOnlyLockButton(const QString& sideLabel,
         updateReadOnlyLockButton(btn, sideLabel, checked);
     });
     return btn;
+}
+
+QAction* registerOptionalPanel(QWidget* owner,
+                               QWidget* panel,
+                               const QString& viewMenuTitle,
+                               const QString& settingsKey,
+                               bool defaultVisible,
+                               QAbstractButton* toggleButton,
+                               QAbstractButton* closeButton)
+{
+    if (!owner || !panel) {
+        return nullptr;
+    }
+    panel->setProperty("bfcOptionalPanel", true);
+    panel->setProperty("bfcOptionalPanelDefaultVisible", defaultVisible);
+    panel->setProperty("bfcOptionalPanelTitle", viewMenuTitle);
+
+    const bool initialVisible = !settingsKey.trimmed().isEmpty()
+        ? settingsstore::readCachedValue(settingsKey.trimmed(), defaultVisible).toBool()
+        : defaultVisible;
+
+    auto* action = new QAction(viewMenuTitle, owner);
+    action->setCheckable(true);
+    action->setChecked(initialVisible);
+    action->setProperty("bfcOptionalPanelAction", true);
+    if (!panel->objectName().isEmpty()) {
+        action->setObjectName(panel->objectName() + QStringLiteral("ToggleAction"));
+    }
+
+    panel->setVisible(initialVisible);
+    if (toggleButton) {
+        toggleButton->setCheckable(true);
+        const QSignalBlocker blocker(toggleButton);
+        toggleButton->setChecked(initialVisible);
+    }
+
+    const QString key = settingsKey.trimmed();
+    QPointer<QWidget> panelPtr(panel);
+    QPointer<QAction> actionPtr(action);
+    QPointer<QAbstractButton> togglePtr(toggleButton);
+
+    auto applyVisible = [panelPtr, actionPtr, togglePtr, key](bool visible) {
+        if (panelPtr) {
+            panelPtr->setVisible(visible);
+        }
+        if (actionPtr && actionPtr->isChecked() != visible) {
+            const QSignalBlocker b(actionPtr);
+            actionPtr->setChecked(visible);
+        }
+        if (togglePtr && togglePtr->isChecked() != visible) {
+            const QSignalBlocker b(togglePtr);
+            togglePtr->setChecked(visible);
+        }
+        if (!key.isEmpty()) {
+            settingsstore::writeCachedValue(key, visible, false);
+        }
+    };
+
+    QObject::connect(action, &QAction::toggled, owner, applyVisible);
+    if (toggleButton) {
+        QObject::connect(toggleButton, &QAbstractButton::toggled, owner, applyVisible);
+    }
+    if (closeButton) {
+        QObject::connect(closeButton, &QAbstractButton::clicked, owner, [applyVisible]() {
+            applyVisible(false);
+        });
+    }
+    return action;
+}
+
+void bindReloadCancelSlot(QAbstractButton* reloadButton,
+                          QAbstractButton* cancelButton,
+                          bool busy)
+{
+    ResponsiveCommandBar* bar = nullptr;
+    auto findBar = [](QWidget* w) -> ResponsiveCommandBar* {
+        for (QWidget* p = w ? w->parentWidget() : nullptr; p; p = p->parentWidget()) {
+            if (auto* candidate = qobject_cast<ResponsiveCommandBar*>(p)) {
+                return candidate;
+            }
+        }
+        return nullptr;
+    };
+
+    if (cancelButton) {
+        cancelButton->setProperty("bfcDynamicCancelSlot", true);
+        cancelButton->setProperty("bfcCommandHidden", !busy);
+        cancelButton->setEnabled(busy);
+        cancelButton->setVisible(busy);
+        bar = findBar(cancelButton);
+    }
+    if (reloadButton) {
+        reloadButton->setProperty("bfcCommandHidden", busy);
+        reloadButton->setVisible(!busy);
+        if (!bar) {
+            bar = findBar(reloadButton);
+        }
+    }
+    if (bar) {
+        bar->refreshLayout();
+    }
 }
 
 QString elidePathMiddle(const QString& path, const QFontMetrics& fm, int maxWidth)

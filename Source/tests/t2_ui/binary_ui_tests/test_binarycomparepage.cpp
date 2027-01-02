@@ -527,10 +527,17 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     auto* leftRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorLeftRow"));
     auto* rightRow = page.findChild<QLabel*>(QStringLiteral("hexInspectorRightRow"));
     QVERIFY(inspBar != nullptr && leftRow != nullptr && rightRow != nullptr);
+    // v9.4.0 BC5 restraint: HexInspectorBar starts hidden by default and opens via View menu toggle
+    QVERIFY(!inspBar->isVisible());
+    auto* inspToggle = page.findChild<QAction*>(QStringLiteral("hexDataInspectorToggleAction"));
+    QVERIFY(inspToggle != nullptr && inspToggle->isCheckable() && !inspToggle->isChecked());
+    inspToggle->setChecked(true);
+    QCoreApplication::processEvents();
+    QVERIFY(inspBar->isVisible());
     QVERIFY2(leftRow->toolTip().contains(QStringLiteral("i8:"))
                  && leftRow->toolTip().contains(QStringLiteral("UTF-8:")),
              qPrintable(leftRow->toolTip()));
-    // v9.1.0 Batch 2: side-by-side left/right HexInspectorBar with red diff highlight & Bits/UTC
+    // Side-by-side left/right HexInspectorBar with diff highlight & Bits/UTC
     QVERIFY(rightRow->isVisible());
     QVERIFY(leftRow->text().contains(QStringLiteral("Bits:")));
     QVERIFY(rightRow->text().contains(QStringLiteral("Bits:")));
@@ -542,6 +549,9 @@ void BinaryComparePageTests::v670OverviewBinsAutoLineBytesAndInspector()
     QCoreApplication::processEvents();
     QVERIFY(inspBar->property("inspectorDiffFieldCount").toInt() > 0);
     QVERIFY(leftRow->text().contains(QStringLiteral("font-weight:600;")));
+    inspToggle->setChecked(false);
+    QCoreApplication::processEvents();
+    QVERIFY(!inspBar->isVisible());
     // Completed progress bar auto-hides while retaining value() == maximum()
     QTRY_VERIFY_WITH_TIMEOUT(!bar->isVisible(), 1500);
 }

@@ -400,9 +400,11 @@ void WindowSessionController::openHomeSession(const QString& group, int index)
         }
         return;
     }
-    if (group == QLatin1String("auto") && index == 0) {
-        settingsstore::AutoSessionRecord record;
-        if (!settingsstore::readAutoSessionRecord(&record)) return;
+    if (group == QLatin1String("auto") && index >= 0) {
+        const QList<settingsstore::AutoSessionRecord> history =
+            settingsstore::readAutoSessionHistory(settingsstore::kMaxAutoSessionHistory);
+        if (index >= history.size()) return;
+        const settingsstore::AutoSessionRecord& record = history.at(index);
         const QString targetWf = record.workflowId.trimmed().isEmpty()
             ? QStringLiteral("binary") : record.workflowId.trimmed();
         int idx = store_->activeSessionIndex();

@@ -10,7 +10,6 @@
 #include "helpdialog.h"
 #include "homepagewidget.h"
 #include "iworkflowpage.h"
-#include "onboardingdialog.h"
 #include "preferencesbus.h"
 #include "sessiondefaults.h"
 #include "sessionrecoverycontroller.h"
@@ -191,26 +190,6 @@ void CompareWindow::runPostFirstFrameInit()
     if (menuBinder_) menuBinder_->ensureMenuIconsLoaded();
     if (store_) store_->prefetchSavedSessionMetaAsync();
     if (recovery_) recovery_->checkStartupAlertsAndRecovery();
-    const bool isPrimaryApp = QCoreApplication::applicationName().compare(
-        QLatin1String("Compare"), Qt::CaseInsensitive) == 0;
-    const bool harnessOrSkip = !qEnvironmentVariable("BFC_DPI_HARNESS_READY_FILE").isEmpty()
-        || qEnvironmentVariableIntValue("BFC_SKIP_ONBOARDING") != 0;
-    if (isPrimaryApp && !harnessOrSkip && !settingsstore::readOnboardingCompleted()) {
-        const bool hasExistingSessions = store_ && (!store_->savedEntries().isEmpty() || store_->count() > 0);
-        if (hasExistingSessions) {
-            settingsstore::writeOnboardingCompleted(true);
-        } else if (!isOnWorkflowPage()) {
-            auto* dlg = new OnboardingDialog(this);
-            dlg->setAttribute(Qt::WA_DeleteOnClose, true);
-            apptheme::applyWindowFrame(dlg, apptheme::isDark());
-            connect(dlg, &QDialog::accepted, this, [this, dlgPtr = QPointer<OnboardingDialog>(dlg)]() {
-                if (dlgPtr && dlgPtr->languageChanged()) {
-                    QTimer::singleShot(0, this, &CompareWindow::promptLosslessLanguageRestart);
-                }
-            });
-            dlg->show();
-        }
-    }
 }
 
 bool CompareWindow::tryRestoreRecoveryWorkspace(QString* error)

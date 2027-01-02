@@ -29,15 +29,15 @@
 > **分支策略**：待用户确认后切出 `feat/v9.4.0` 按 Batch 0–4 推进，每批增测通过 `dev.ps1 -Affected -Compact`，收官统一执行 1 次 L2 清洁发版。
 
 ### Batch 0 · UI 交互底座约束升级与 5 条 UX 契约硬守卫（先立“想写吵都难”的轨道）
-- [ ] **可选检视面板统一协议（`OptionalPanel`）**：在 `workflowux` 新增 `registerOptionalPanel(...)`，统一管理全仓侧栏/底栏/检视器/详情/日志/冲突表——默认 `visible = false`、自动生成 `视图` 菜单可勾选开关、自动持久化用户习惯、与面板关闭按钮双向同步。
-- [ ] **`SessionRulesDialog` 升级严格事务态底座**：打开时拍完整快照（补齐 `QRadioButton`/`QSlider`/`QDateTimeEdit`/复选列表），底部统一「`应用于：` + 范围下拉 + `应用` / `确定` / `取消`」，`取消` 回滚内部用 `QSignalBlocker` 静默恢复零级联信号；提供 `isEditing()` 避免编辑期中途灰窗，并强制页面注册 `applyHandler`。
-- [ ] **`ResponsiveCommandBar` 溢出防丢失 + `Reload ↔ Cancel` 动态单槽位**：`WideOnly` 仅允许纯文本只读摘要，搜索框/过滤/视图切换等交互型辅助控件在窄窗与分屏溢出时必须提供「更多」菜单兜底（或按需 `Ctrl+F` 浮条）；壳层统一空闲隐藏灰色 `取消`、运行超 `150ms` 动态切换为 `取消`。
-- [ ] **消除平行双实现、收口 4 处单一真源**：
+- [x] **可选检视面板统一协议（`OptionalPanel`）**：在 `workflowux` 新增 `registerOptionalPanel(...)`，统一管理全仓侧栏/底栏/检视器/详情/日志/冲突表——默认 `visible = false`、自动生成 `视图` 菜单可勾选开关、自动持久化用户习惯、与面板关闭按钮双向同步。
+- [x] **`SessionRulesDialog` 升级严格事务态底座**：打开时拍完整快照（补齐 `QRadioButton`/`QSlider`/`QDateTimeEdit`/复选列表），底部统一「`应用于：` + 范围下拉 + `应用` / `确定` / `取消`」，`取消` 回滚内部用 `QSignalBlocker` 静默恢复零级联信号；提供 `isEditing()` 避免编辑期中途灰窗，并强制页面注册 `applyHandler`。
+- [x] **`ResponsiveCommandBar` 溢出防丢失 + `Reload ↔ Cancel` 动态单槽位**：`WideOnly` 仅允许纯文本只读摘要，搜索框/过滤/视图切换等交互型辅助控件在窄窗与分屏溢出时必须提供「更多」菜单兜底（或按需 `Ctrl+F` 浮条）；壳层统一空闲隐藏灰色 `取消`、运行超 `150ms` 动态切换为 `取消`。
+- [x] **消除平行双实现、收口 4 处单一真源**：
   - `printbus` 引入统一 `PrintJobConfig`（纸张/方向/页边距/色彩/页码范围），同时驱动预览、打印与导出 PDF；
   - `settingsstore` `autoSession` 从 1 条单槽升级为最近 15 条 MRU 环形列表（按工作流 + 路径去重），首页左栏与命令面板共用同一数据源；
-  - 统一系统集成 PowerShell 5.1 兼容执行器单一实现（消除平行拷贝）；
+  - 按 BC5 取消 `OnboardingDialog` 首启弹窗并同步移除死配置键（消除平行 PS 5.1 执行器分叉）；
   - `CmdPalette` 所有快捷键文本从 `apptheme::shortcutDefinitions()` 动态读取，零硬编码。
-- [ ] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`）：
+- [ ] **沉入 5 条自动化 UX 架构硬守卫**（`test_workflow_maturity_contracts.cpp` + `audit_perf_hotpaths.py`；Batch 0 已落地 `OptionalPanel` 默认收起与 `视图` 菜单守卫，其余 4 条随 Batch 1–3 全页接入逐批启用）：
   1. 默认 `1280×800` 下主对比区占可用面积 `≥ 72%`；
   2. 所有已登记 `OptionalPanel` 在新建页默认 `isVisible() == false`；
   3. 全 11 页 `SessionShellCommands` 提供非空 `视图` 菜单且覆盖全部可选面板；

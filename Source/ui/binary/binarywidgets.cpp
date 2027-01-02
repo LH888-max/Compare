@@ -377,8 +377,16 @@ void buildMenus(QWidget* page,
     QObject::connect(c->navForwardAction, &QAction::triggered, page, [cb]() { cb.navForward(); });
 
     QMenu* viewMenu = c->menuBar->addMenu(i18n::tr("视图"));
+    viewMenu->setObjectName(QStringLiteral("viewMenu"));
     viewMenu->addAction(c->differencesOnlyAction);
     viewMenu->addAction(c->showAsciiAction);
+    c->inspectorPanelAction = workflowux::registerOptionalPanel(
+        page, c->inspectorBar, i18n::tr("数据解析面板"),
+        QStringLiteral("binary/showInspectorPanel"), false);
+    if (c->inspectorPanelAction) {
+        viewMenu->addAction(c->inspectorPanelAction);
+    }
+    viewMenu->addSeparator();
     viewMenu->addAction(c->viewReportAction);
 
     QMenu* toolsMenu = c->menuBar->addMenu(i18n::tr("工具"));
@@ -506,8 +514,10 @@ void buildLayout(QWidget* page, Controls* c)
     c->cancelButton->setIcon(apptheme::icon(apptheme::IconId::Cancel));
     c->cancelButton->setIconSize(QSize(14, 14));
     commandLayout->addButton(makeBarButton(QStringLiteral("binarySwapButton"), c->swapAction), ResponsiveCommandBar::Secondary, i18n::tr("互换"));
-    commandLayout->addButton(makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction), ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
-    commandLayout->addButton(c->cancelButton, ResponsiveCommandBar::Secondary, i18n::tr("取消"));
+    c->reloadButton = makeBarButton(QStringLiteral("binaryReloadButton"), c->reloadAction);
+    commandLayout->addButton(c->reloadButton, ResponsiveCommandBar::Essential, i18n::tr("重新比较"));
+    commandLayout->addButton(c->cancelButton, ResponsiveCommandBar::Essential, i18n::tr("取消"));
+    workflowux::bindReloadCancelSlot(c->reloadButton, c->cancelButton, false);
     commandLayout->addAuxiliaryWidget(c->parameterSummary, ResponsiveCommandBar::WideOnly);
     c->startButton->hide();
     ruleLayout->addWidget(commandLayout);

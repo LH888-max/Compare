@@ -6,7 +6,6 @@
 #include "crashdump.h"
 #include "emptystateoverlay.h"
 #include "iworkflowpage.h"
-#include "onboardingdialog.h"
 #include "persistentalertstack.h"
 #include "responsivecommandbar.h"
 #include "segmentedgroup.h"
@@ -15,20 +14,28 @@
 #include "settingsstore.h"
 #include "shellstatus.h"
 #include "toastwidget.h"
+#include "toggleswitch.h"
 #include "workflowfactory.h"
 #include "workflowux.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QAction>
 #include <QApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QShortcut>
+#include <QSlider>
 #include <QSplitter>
+#include <QToolButton>
+#include <QVBoxLayout>
 #include <QtTest>
 
 #include <memory>
@@ -79,6 +86,7 @@ private slots:
     void allRegisteredWorkflowsMeetMaturityContracts();
     void quickFilterCtrlFAndEscReturnFocus();
     void crashDumpRecoveryGuidanceAndOnceOnlyPrompt();
+    void batch0UxKitPrimitivesAndMruContracts();
 };
 
 void WorkflowMaturityContractsTests::initTestCase()
@@ -240,6 +248,31 @@ void WorkflowMaturityContractsTests::allRegisteredWorkflowsMeetMaturityContracts
         // 8. Context menu capability on main view
         QVERIFY2(hasContextMenuCapability(page.get(), wfId),
                  (ctx + "missing context menu capability on main view").constData());
+
+        // 9. BC5 OptionalPanel guard: any registered optional panel must default hidden & appear in View menu
+        const QList<QWidget*> optPanels = page->findChildren<QWidget*>();
+        QMenu* viewMenu = page->findChild<QMenu*>(QStringLiteral("viewMenu"));
+        for (const QWidget* panel : optPanels) {
+            if (!panel->property("bfcOptionalPanel").toBool()) continue;
+            const bool defVis = panel->property("bfcOptionalPanelDefaultVisible").toBool();
+            QVERIFY2(!defVis, (ctx + "OptionalPanel must default hidden for BC5 restraint").constData());
+            QVERIFY2(!panel->isVisible(),
+                     (ctx + "OptionalPanel should start hidden on clean default profile").constData());
+            QVERIFY2(viewMenu != nullptr,
+                     (ctx + "Page with OptionalPanel must expose viewMenu").constData());
+            bool foundToggle = false;
+            const QString wantTitle = panel->property("bfcOptionalPanelTitle").toString();
+            for (const QAction* act : viewMenu->actions()) {
+                if (act && act->isCheckable()
+                    && (act->property("bfcOptionalPanelAction").toBool()
+                        || act->text() == wantTitle)) {
+                    foundToggle = true;
+                    break;
+                }
+            }
+            QVERIFY2(foundToggle,
+                     (ctx + "OptionalPanel toggle action missing from viewMenu").constData());
+        }
     }
 }
 
@@ -371,18 +404,140 @@ void WorkflowMaturityContractsTests::crashDumpRecoveryGuidanceAndOnceOnlyPrompt(
     ToastWidget toast(&host);
     auto* toastLbl = toast.findChild<QLabel*>(QStringLiteral("compareToastMessage"));
     QVERIFY(toastLbl != nullptr && toastLbl->wordWrap());
+}
 
-    // Verify OnboardingDialog exposes single-screen controls and skip persists completion
-    settingsstore::writeOnboardingCompleted(false);
-    OnboardingDialog onboarding(&host);
-    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingThemeGroup")) != nullptr);
-    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingLanguageCombo")) != nullptr);
-    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingExplorerToggle")) != nullptr);
-    QVERIFY(onboarding.findChild<QWidget*>(QStringLiteral("onboardingGitToggle")) != nullptr);
-    auto* skipBtn = onboarding.findChild<QPushButton*>(QStringLiteral("onboardingSkipButton"));
-    QVERIFY(skipBtn != nullptr);
-    skipBtn->click();
-    QVERIFY(settingsstore::readOnboardingCompleted());
+void WorkflowMaturityContractsTests::batch0UxKitPrimitivesAndMruContracts()
+{
+    QWidget host;
+    host.resize(640, 480);
+    host.show();
+    QCoreApplication::processEvents();
+
+    // 1. OptionalPanel protocol: default hidden, bidirectional toggle + close + persistence
+    auto* panel = new QWidget(&host);
+    panel->setObjectName(QStringLiteral("testOptPanel"));
+    auto* toggleBtn = new QToolButton(&host);
+    auto* closeBtn = new QToolButton(&host);
+    const QString optKey = QStringLiteral("tests/batch0/optPanelVisible");
+    settingsstore::removeCachedKey(optKey, false);
+    QAction* optAct = workflowux::registerOptionalPanel(
+        &host, panel, QStringLiteral("测试检视面板"), optKey, false, toggleBtn, closeBtn);
+    QVERIFY(optAct != nullptr);
+    QVERIFY(optAct->isCheckable());
+    QVERIFY(!optAct->isChecked());
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!toggleBtn->isChecked());
+    optAct->setChecked(true);
+    QVERIFY(panel->isVisible());
+    QVERIFY(toggleBtn->isChecked());
+    QVERIFY(settingsstore::readCachedValue(optKey, false).toBool());
+    closeBtn->click();
+    QVERIFY(!panel->isVisible());
+    QVERIFY(!optAct->isChecked());
+    QVERIFY(!toggleBtn->isChecked());
+    settingsstore::removeCachedKey(optKey, false);
+
+    // 2. Transactional SessionRulesDialog: Apply button, scope label, QRadioButton/QSlider rollback with 0 signals
+    SessionRulesDialog dlg(QStringLiteral("事务规则测试"), &host);
+    auto* tab = new QWidget(&dlg);
+    auto* rb1 = new QRadioButton(QStringLiteral("A"), tab);
+    auto* rb2 = new QRadioButton(QStringLiteral("B"), tab);
+    rb1->setChecked(true);
+    auto* slider = new QSlider(Qt::Horizontal, tab);
+    slider->setRange(0, 100);
+    slider->setValue(25);
+    auto* tabLay = new QVBoxLayout(tab);
+    tabLay->addWidget(rb1);
+    tabLay->addWidget(rb2);
+    tabLay->addWidget(slider);
+    dlg.addTab(QStringLiteral("常规"), tab);
+    QVERIFY(dlg.findChild<QLabel*>(QStringLiteral("sessionRulesApplyScopeLabel")) != nullptr);
+    auto* applyBtn = dlg.findChild<QPushButton*>(QStringLiteral("sessionRulesApplyButton"));
+    QVERIFY(applyBtn != nullptr);
+    QVERIFY(!dlg.hasApplyHandler());
+
+    int applyCalls = 0;
+    dlg.setApplyHandler([&applyCalls]() { ++applyCalls; });
+    QVERIFY(dlg.hasApplyHandler());
+
+    dlg.openRules();
+    QVERIFY(dlg.isEditing());
+    slider->setValue(60);
+    applyBtn->click();
+    QCOMPARE(applyCalls, 1);
+    QVERIFY(dlg.isVisible());
+    QVERIFY(dlg.isEditing());
+
+    int sliderSignalsOnReject = 0;
+    QObject::connect(slider, &QSlider::valueChanged, &host, [&sliderSignalsOnReject](int) {
+        ++sliderSignalsOnReject;
+    });
+    rb2->setChecked(true);
+    slider->setValue(90);
+    sliderSignalsOnReject = 0;
+    dlg.reject();
+    QVERIFY(!dlg.isEditing());
+    QCOMPARE(slider->value(), 60); // rolled back to last Applied value, not 25
+    QVERIFY(rb1->isChecked());
+    QCOMPARE(sliderSignalsOnReject, 0); // silent rollback via QSignalBlocker
+
+    // 3. ResponsiveCommandBar: auxiliary SegmentedGroup overflow fallback & dynamic Reload<->Cancel slot
+    ResponsiveCommandBar bar(QStringLiteral("testRespBar"), &host);
+    bar.resize(160, 32);
+    bar.show();
+    auto* reloadBtn = new QToolButton(&bar);
+    reloadBtn->setText(QStringLiteral("重新比较"));
+    auto* cancelBtn = new QPushButton(QStringLiteral("取消"), &bar);
+    bar.addButton(reloadBtn, ResponsiveCommandBar::Essential);
+    bar.addButton(cancelBtn, ResponsiveCommandBar::Essential);
+    auto* seg = new SegmentedGroup(&bar);
+    auto* segA = new QToolButton(seg);
+    segA->setText(QStringLiteral("网格"));
+    segA->setCheckable(true);
+    auto* segB = new QToolButton(seg);
+    segB->setText(QStringLiteral("摘要"));
+    segB->setCheckable(true);
+    seg->setButtons({segA, segB});
+    bar.addAuxiliaryWidget(seg, ResponsiveCommandBar::WideOnly);
+    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, false);
+    QCoreApplication::processEvents();
+    QVERIFY(!cancelBtn->isVisible());
+    QVERIFY(reloadBtn->isVisible());
+    QVERIFY(seg->isHidden());
+    // Folded SegmentedGroup must appear in overflow menu, while idle hidden Cancel must NOT
+    QMetaObject::invokeMethod(bar.overflowMenu(), "aboutToShow");
+    bool sawGridInOverflow = false;
+    bool sawCancelInOverflow = false;
+    for (QAction* act : bar.overflowMenu()->actions()) {
+        if (act->isVisible() && act->text() == QStringLiteral("网格")) sawGridInOverflow = true;
+        if (act->isVisible() && act->text() == QStringLiteral("取消")) sawCancelInOverflow = true;
+    }
+    QVERIFY(sawGridInOverflow);
+    QVERIFY(!sawCancelInOverflow);
+    workflowux::bindReloadCancelSlot(reloadBtn, cancelBtn, true);
+    QVERIFY(cancelBtn->isVisible() && cancelBtn->isEnabled());
+    QVERIFY(!reloadBtn->isVisible());
+
+    // 4. settingsstore 15-entry autoSession MRU ring & deduplication
+    settingsstore::removeCachedKey(QStringLiteral("home/autoSession"), false);
+    for (int i = 0; i < 18; ++i) {
+        settingsstore::AutoSessionRecord rec;
+        rec.workflowId = QStringLiteral("text");
+        rec.title = QStringLiteral("Session %1").arg(i);
+        rec.state.insert(QStringLiteral("leftPath"), QStringLiteral("C:/a_%1.txt").arg(i));
+        rec.state.insert(QStringLiteral("rightPath"), QStringLiteral("C:/b_%1.txt").arg(i));
+        settingsstore::writeAutoSessionRecord(rec);
+    }
+    const QList<settingsstore::AutoSessionRecord> mru = settingsstore::readAutoSessionHistory();
+    QCOMPARE(mru.size(), settingsstore::kMaxAutoSessionHistory);
+    QCOMPARE(mru.first().title, QStringLiteral("Session 17"));
+    // Re-writing an earlier entry promotes it to front without duplicating
+    settingsstore::AutoSessionRecord promoted = mru.last();
+    settingsstore::writeAutoSessionRecord(promoted);
+    const QList<settingsstore::AutoSessionRecord> afterPromote = settingsstore::readAutoSessionHistory();
+    QCOMPARE(afterPromote.size(), settingsstore::kMaxAutoSessionHistory);
+    QCOMPARE(afterPromote.first().title, promoted.title);
+    settingsstore::removeCachedKey(QStringLiteral("home/autoSession"), false);
 }
 
 int main(int argc, char** argv)

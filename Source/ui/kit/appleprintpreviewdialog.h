@@ -24,6 +24,7 @@ public:
     explicit ApplePrintPreviewDialog(QPrinter* printer, QWidget* parent = nullptr);
 
     void setExportPdfHandler(std::function<void()> handler);
+    void syncExportOptionsToPrinter();
     QPrintPreviewWidget* previewWidget() const { return preview_; }
 
 signals:

@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class QAbstractButton;
+class QAction;
 class QHBoxLayout;
 class QMenu;
 class QResizeEvent;
@@ -28,8 +29,11 @@ public:
                    const QString& compactText = QString());
     void addSeparator(Priority priority = Secondary);
     void addWidget(QWidget* widget, int stretch = 0);
-    void addAuxiliaryWidget(QWidget* widget, Priority priority, int stretch = 0);
+    void addAuxiliaryWidget(QWidget* widget, Priority priority, int stretch = 0,
+                            QAction* overflowAction = nullptr);
     void addStretch(int stretch = 1);
+    void refreshLayout();
+    QMenu* overflowMenu() const { return overflowMenu_; }
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;

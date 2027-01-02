@@ -4,6 +4,7 @@
 #include "atomicdocumentwriter.h"
 #include "i18n.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -271,7 +272,10 @@ void paintJob(const PrintJob& job, QPrinter* printer)
     doc.print(printer);
 }
 
-bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
+bool exportPdf(const PrintJob& job,
+               const QString& pdfPath,
+               QString* error,
+               const PrintJobConfig* config)
 {
     const QString trimmed = pdfPath.trimmed();
     if (trimmed.isEmpty()) {
@@ -296,21 +300,63 @@ bool exportPdf(const PrintJob& job, const QString& pdfPath, QString* error)
     QFile::remove(tempPath);
     {
         QPdfWriter writer(tempPath);
-        writer.setPageSize(QPageSize(QPageSize::A4));
-        writer.setPageOrientation(job.landscape ? QPageLayout::Landscape : QPageLayout::Portrait);
-        writer.setPageMargins(QMarginsF(10.0, 10.0, 10.0, 10.0), QPageLayout::Millimeter);
+        if (config && config->hasCustomLayout && config->pageLayout.isValid()) {
+            writer.setPageLayout(config->pageLayout);
+        } else {
+            writer.setPageSize(QPageSize(QPageSize::A4));
+            writer.setPageOrientation(job.landscape ? QPageLayout::Landscape : QPageLayout::Portrait);
+            writer.setPageMargins(QMarginsF(10.0, 10.0, 10.0, 10.0), QPageLayout::Millimeter);
+        }
         writer.setResolution(150);
+        const bool grayScale = config && config->grayScale;
         if (!job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull()) {
+            PrintJob renderJob = job;
+            if (grayScale) {
+                if (!renderJob.leftImage.isNull()) renderJob.leftImage = renderJob.leftImage.convertToFormat(QImage::Format_Grayscale8);
+                if (!renderJob.rightImage.isNull()) renderJob.rightImage = renderJob.rightImage.convertToFormat(QImage::Format_Grayscale8);
+                if (!renderJob.diffImage.isNull()) renderJob.diffImage = renderJob.diffImage.convertToFormat(QImage::Format_Grayscale8);
+            }
             const QRectF pagePx = writer.pageLayout().paintRectPixels(writer.resolution());
-            paintImageToDevice(job, &writer, pagePx, static_cast<qreal>(writer.resolution()));
+            paintImageToDevice(renderJob, &writer, pagePx, static_cast<qreal>(writer.resolution()));
         } else {
             QTextDocument doc;
             doc.setDefaultFont(QFont(
                 i18n::isEnglish() ? QStringLiteral("Segoe UI") : QStringLiteral("Microsoft YaHei UI"),
                 9));
-            doc.setHtml(sanitizeHtmlForPrint(job.html));
-            doc.setPageSize(writer.pageLayout().paintRectPoints().size());
-            doc.print(&writer);
+            QString html = sanitizeHtmlForPrint(job.html);
+            if (grayScale) {
+                html.prepend(QStringLiteral("<style>* { color: #222222 !important; border-color: #888888 !important; }</style>"));
+            }
+            doc.setHtml(html);
+            const QSizeF pagePt = writer.pageLayout().paintRectPoints().size();
+            doc.setPageSize(pagePt);
+            const int totalPages = qMax(1, doc.pageCount());
+            const bool hasRange = config && config->fromPage > 0 && config->toPage >= config->fromPage;
+            if (!hasRange || (config->fromPage <= 1 && config->toPage >= totalPages)) {
+                doc.print(&writer);
+            } else {
+                const int firstPage = qBound(1, config->fromPage, totalPages);
+                const int lastPage = qBound(firstPage, config->toPage, totalPages);
+                QPainter painter(&writer);
+                if (painter.isActive()) {
+                    const qreal scale = static_cast<qreal>(writer.resolution()) / 72.0;
+                    painter.scale(scale, scale);
+                    const QRectF bodyRect(0.0, 0.0, pagePt.width(), pagePt.height());
+                    for (int p = firstPage; p <= lastPage; ++p) {
+                        if (p > firstPage) {
+                            writer.newPage();
+                        }
+                        painter.save();
+                        painter.translate(0.0, -static_cast<qreal>(p - 1) * pagePt.height());
+                        const QRectF clipRect(0.0, static_cast<qreal>(p - 1) * pagePt.height(),
+                                              bodyRect.width(), bodyRect.height());
+                        QAbstractTextDocumentLayout::PaintContext ctx;
+                        ctx.clip = clipRect;
+                        doc.documentLayout()->draw(&painter, ctx);
+                        painter.restore();
+                    }
+                }
+            }
         }
     }
 
@@ -367,15 +413,29 @@ void preview(QWidget* parent, const PrintJob& job)
     dialog.setWindowTitle(cleanTitle.isEmpty()
                               ? i18n::tr("打印预览")
                               : (i18n::tr("打印预览 — ") + cleanTitle));
-    dialog.setExportPdfHandler([&dialog, job]() {
-        promptExportPdf(&dialog, job);
+    dialog.setExportPdfHandler([&dialog, &printer, job]() {
+        dialog.syncExportOptionsToPrinter();
+        PrintJobConfig cfg;
+        if (printer) {
+            cfg.pageLayout = printer->pageLayout();
+            cfg.hasCustomLayout = cfg.pageLayout.isValid();
+            cfg.grayScale = (printer->colorMode() == QPrinter::GrayScale);
+            if (printer->printRange() == QPrinter::PageRange) {
+                cfg.fromPage = printer->fromPage();
+                cfg.toPage = printer->toPage();
+            }
+        }
+        promptExportPdf(&dialog, job, nullptr, &cfg);
     });
     QObject::connect(&dialog, &ApplePrintPreviewDialog::paintRequested,
                      [job](QPrinter* target) { paintJob(job, target); });
     dialog.exec();
 }
 
-bool promptExportPdf(QWidget* parent, const PrintJob& job, QString* savedPath)
+bool promptExportPdf(QWidget* parent,
+                     const PrintJob& job,
+                     QString* savedPath,
+                     const PrintJobConfig* config)
 {
     const bool hasContent = !job.html.trimmed().isEmpty()
         || !job.leftImage.isNull() || !job.rightImage.isNull() || !job.diffImage.isNull();
@@ -394,7 +454,7 @@ bool promptExportPdf(QWidget* parent, const PrintJob& job, QString* savedPath)
         path += QStringLiteral(".pdf");
     }
     QString error;
-    if (!exportPdf(job, path, &error)) {
+    if (!exportPdf(job, path, &error, config)) {
         QMessageBox::warning(parent, i18n::tr("导出 PDF 失败"), error);
         return false;
     }

@@ -6,6 +6,7 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QMenu>
+#include <QPointer>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QSizePolicy>
@@ -24,8 +25,10 @@ struct ResponsiveCommandBar::Item {
 };
 
 struct ResponsiveCommandBar::AuxiliaryItem {
-    QWidget* widget;
-    Priority priority;
+    QWidget* widget = nullptr;
+    Priority priority = Secondary;
+    QAction* overflowAction = nullptr;
+    QList<QPair<QPointer<QAbstractButton>, QAction*>> mirroredButtons;
 };
 
 ResponsiveCommandBar::ResponsiveCommandBar(const QString& objectName, QWidget* parent)
@@ -117,11 +120,37 @@ void ResponsiveCommandBar::addWidget(QWidget* widget, int stretch)
 }
 
 void ResponsiveCommandBar::addAuxiliaryWidget(QWidget* widget, Priority priority,
-                                              int stretch)
+                                              int stretch, QAction* overflowAction)
 {
     AuxiliaryItem* item = new AuxiliaryItem;
     item->widget = widget;
     item->priority = priority;
+    item->overflowAction = overflowAction;
+    if (overflowAction) {
+        if (!overflowMenu_->actions().contains(overflowAction)) {
+            overflowMenu_->addAction(overflowAction);
+        }
+    } else if (widget && !widget->property("commandSeparator").toBool()) {
+        // Automatically mirror child buttons (e.g., SegmentedGroup) into overflow menu
+        // so folded interactive auxiliary widgets never silently vanish on narrow/split views.
+        const QList<QAbstractButton*> childBtns = widget->findChildren<QAbstractButton*>();
+        for (QAbstractButton* btn : childBtns) {
+            if (!btn) continue;
+            const QString label = !btn->text().isEmpty() ? btn->text() : btn->toolTip();
+            if (label.isEmpty()) continue;
+            auto* act = new QAction(btn->icon(), label, overflowMenu_);
+            act->setCheckable(btn->isCheckable());
+            if (!btn->toolTip().isEmpty()) {
+                act->setToolTip(btn->toolTip());
+                act->setStatusTip(btn->toolTip());
+            }
+            connect(act, &QAction::triggered, btn, [btn]() {
+                if (btn->isEnabled()) btn->click();
+            });
+            overflowMenu_->addAction(act);
+            item->mirroredButtons.append(qMakePair(QPointer<QAbstractButton>(btn), act));
+        }
+    }
     auxiliaryItems_.append(item);
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertWidget(overflowIndex >= 0 ? overflowIndex : layout_->count(), widget, stretch);
@@ -137,6 +166,12 @@ void ResponsiveCommandBar::addStretch(int stretch)
     trailingSpacer_->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
     const int overflowIndex = layout_->indexOf(overflowButton_);
     layout_->insertStretch(overflowIndex >= 0 ? overflowIndex : layout_->count(), stretch);
+}
+
+void ResponsiveCommandBar::refreshLayout()
+{
+    modeDirty_ = true;
+    updateMode();
 }
 
 int ResponsiveCommandBar::stableHeight() const
@@ -181,10 +216,31 @@ void ResponsiveCommandBar::showEvent(QShowEvent* event)
 void ResponsiveCommandBar::syncOverflowActions()
 {
     for (Item* item : items_) {
-        item->overflowAction->setEnabled(item->button->isEnabled());
-        item->overflowAction->setVisible(item->button->isHidden());
+        const bool extHidden = item->button && item->button->property("bfcCommandHidden").toBool();
+        item->overflowAction->setEnabled(!extHidden && item->button->isEnabled());
+        item->overflowAction->setVisible(!extHidden && item->button->isHidden());
         if (item->button->isCheckable()) {
             item->overflowAction->setChecked(item->button->isChecked());
+        }
+    }
+    for (AuxiliaryItem* item : auxiliaryItems_) {
+        const bool extHidden = item->widget && item->widget->property("bfcCommandHidden").toBool();
+        const bool folded = !extHidden && item->widget && item->widget->isHidden();
+        if (item->overflowAction) {
+            item->overflowAction->setVisible(folded);
+        }
+        for (const auto& pair : std::as_const(item->mirroredButtons)) {
+            QAbstractButton* btn = pair.first.data();
+            QAction* act = pair.second;
+            if (!act) continue;
+            const bool showAct = folded && btn != nullptr;
+            act->setVisible(showAct);
+            if (showAct) {
+                act->setEnabled(btn->isEnabled());
+                if (btn->isCheckable()) {
+                    act->setChecked(btn->isChecked());
+                }
+            }
         }
     }
 }
@@ -224,6 +280,10 @@ void ResponsiveCommandBar::updateMode()
 
     bool hasOverflow = false;
     for (Item* item : items_) {
+        if (item->button && item->button->property("bfcCommandHidden").toBool()) {
+            item->button->setVisible(false);
+            continue;
+        }
         const bool visible = item->priority != OverflowOnly
             && (item->priority == Essential
                 || (item->priority == Secondary && mode != QStringLiteral("overflow"))
@@ -242,12 +302,22 @@ void ResponsiveCommandBar::updateMode()
         }
         hasOverflow = hasOverflow || !visible;
     }
+    const auto auxHasOverflowEntry = [](const AuxiliaryItem* item) {
+        return item && (item->overflowAction != nullptr || !item->mirroredButtons.isEmpty());
+    };
     for (AuxiliaryItem* item : auxiliaryItems_) {
+        if (item->widget && item->widget->property("bfcCommandHidden").toBool()) {
+            item->widget->setVisible(false);
+            continue;
+        }
         const bool visible = item->priority != OverflowOnly
             && (item->priority == Essential
                 || (item->priority == Secondary && mode != QStringLiteral("overflow"))
                 || (item->priority == WideOnly && mode == QStringLiteral("wide")));
         item->widget->setVisible(visible);
+        if (!visible && auxHasOverflowEntry(item)) {
+            hasOverflow = true;
+        }
     }
 
     // Dynamic sizeHint()-aware overflow fallback when real child widths exceed the bar.
@@ -306,6 +376,9 @@ void ResponsiveCommandBar::updateMode()
                 AuxiliaryItem* item = *it;
                 if (item->priority == tier && !item->widget->isHidden()) {
                     item->widget->setVisible(false);
+                    if (auxHasOverflowEntry(item)) {
+                        hasOverflow = true;
+                    }
                 }
             }
         };

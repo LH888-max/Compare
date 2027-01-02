@@ -159,6 +159,21 @@ QToolButton* createReadOnlyLockButton(const QString& sideLabel,
                                       QWidget* parent = nullptr);
 void updateReadOnlyLockButton(QToolButton* button, const QString& sideLabel, bool locked);
 
+// BC5 Restraint OptionalPanel protocol: default-hidden inspector/drawer/detail panel
+// with persisted toggle state, View-menu checkable QAction, and optional toggle/close buttons.
+QAction* registerOptionalPanel(QWidget* owner,
+                               QWidget* panel,
+                               const QString& viewMenuTitle,
+                               const QString& settingsKey,
+                               bool defaultVisible = false,
+                               QAbstractButton* toggleButton = nullptr,
+                               QAbstractButton* closeButton = nullptr);
+
+// Dynamic Reload <-> Cancel single toolbar slot: hides idle Cancel, shows Cancel while busy.
+void bindReloadCancelSlot(QAbstractButton* reloadButton,
+                          QAbstractButton* cancelButton,
+                          bool busy);
+
 class DelayedBusyController final : public QObject {
     Q_OBJECT
 

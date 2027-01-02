@@ -82,6 +82,25 @@ int main(int argc, char* argv[])
         const QString pdfPath = dir.filePath(QStringLiteral("text_report.pdf"));
         failures += !require(printbus::exportPdf(job, pdfPath, &err) && isValidPdf(pdfPath),
                              "printbus should export valid PDF from text HTML report");
+
+        // Custom PrintJobConfig (A3 Portrait + custom margins + grayscale + page range 1..1)
+        printbus::PrintJobConfig cfg;
+        cfg.pageLayout = QPageLayout(QPageSize(QPageSize::A3), QPageLayout::Portrait,
+                                     QMarginsF(18.0, 20.0, 18.0, 20.0), QPageLayout::Millimeter);
+        cfg.hasCustomLayout = true;
+        cfg.grayScale = true;
+        cfg.fromPage = 1;
+        cfg.toPage = 1;
+        const QString customPdf = dir.filePath(QStringLiteral("text_report_a3_portrait.pdf"));
+        failures += !require(printbus::exportPdf(job, customPdf, &err, &cfg) && isValidPdf(customPdf),
+                             "printbus should honor custom PrintJobConfig (A3 portrait, grayscale, page range)");
+        QFile pdfFile(customPdf);
+        if (pdfFile.open(QIODevice::ReadOnly)) {
+            const QByteArray bytes = pdfFile.readAll();
+            // A3 Portrait MediaBox width/height in points is approx 842 x 1191 (whereas A4 Landscape is 842 x 595)
+            failures += !require(bytes.contains("1191") || bytes.contains("1190"),
+                                 "exported A3 Portrait PDF should contain A3 portrait page height (~1191pt)");
+        }
     }
 
     // 2. Folder HTML report -> PDF export

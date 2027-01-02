@@ -284,7 +284,7 @@ QWidget* ApplePrintPreviewDialog::buildInspectorPane()
     pane->setObjectName(QStringLiteral("applePrintInspector"));
     pane->setProperty("appleInspector", true);
     pane->setProperty("appleInspectorSide", QStringLiteral("right"));
-    pane->setFixedWidth(284);
+    pane->setFixedWidth(316);
 
     auto* paneLay = new QVBoxLayout(pane);
     paneLay->setContentsMargins(0, 0, 0, 0);
@@ -426,20 +426,27 @@ QWidget* ApplePrintPreviewDialog::buildInspectorPane()
 
     auto* marginGrid = new QGridLayout();
     marginGrid->setContentsMargins(0, 0, 0, 0);
-    marginGrid->setHorizontalSpacing(6);
+    marginGrid->setHorizontalSpacing(10);
     marginGrid->setVerticalSpacing(6);
     marginTopSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginTopSpin"), i18n::tr("上边距（毫米）"));
     marginBottomSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginBottomSpin"), i18n::tr("下边距（毫米）"));
     marginLeftSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginLeftSpin"), i18n::tr("左边距（毫米）"));
     marginRightSpin_ = makeMarginSpin(QStringLiteral("printInspectorMarginRightSpin"), i18n::tr("右边距（毫米）"));
-    marginGrid->addWidget(new QLabel(i18n::tr("上"), paperCard), 0, 0);
-    marginGrid->addWidget(marginTopSpin_, 0, 1);
-    marginGrid->addWidget(new QLabel(i18n::tr("下"), paperCard), 0, 2);
-    marginGrid->addWidget(marginBottomSpin_, 0, 3);
-    marginGrid->addWidget(new QLabel(i18n::tr("左"), paperCard), 1, 0);
-    marginGrid->addWidget(marginLeftSpin_, 1, 1);
-    marginGrid->addWidget(new QLabel(i18n::tr("右"), paperCard), 1, 2);
-    marginGrid->addWidget(marginRightSpin_, 1, 3);
+    auto makeMarginField = [paperCard](const QString& labelText, QDoubleSpinBox* spin) {
+        auto* cell = new QWidget(paperCard);
+        auto* cellLay = new QVBoxLayout(cell);
+        cellLay->setContentsMargins(0, 0, 0, 0);
+        cellLay->setSpacing(3);
+        auto* lbl = new QLabel(labelText, cell);
+        lbl->setProperty("role", QStringLiteral("mutedHint"));
+        cellLay->addWidget(lbl);
+        cellLay->addWidget(spin);
+        return cell;
+    };
+    marginGrid->addWidget(makeMarginField(i18n::tr("上边距"), marginTopSpin_), 0, 0);
+    marginGrid->addWidget(makeMarginField(i18n::tr("下边距"), marginBottomSpin_), 0, 1);
+    marginGrid->addWidget(makeMarginField(i18n::tr("左边距"), marginLeftSpin_), 1, 0);
+    marginGrid->addWidget(makeMarginField(i18n::tr("右边距"), marginRightSpin_), 1, 1);
     paperLay->addLayout(marginGrid);
     lay->addWidget(paperCard);
 
@@ -670,18 +677,9 @@ void ApplePrintPreviewDialog::applyPageLayoutFromInspector()
     }
 }
 
-void ApplePrintPreviewDialog::applyPrintOptionsToPrinter()
+void ApplePrintPreviewDialog::syncExportOptionsToPrinter()
 {
     if (!printer_) return;
-    if (printer_->outputFormat() == QPrinter::PdfFormat) {
-        printer_->setOutputFormat(QPrinter::NativeFormat);
-    }
-    if (printerCombo_) {
-        const QString name = printerCombo_->currentData().toString();
-        if (!name.isEmpty()) printer_->setPrinterName(name);
-    }
-    if (copiesSpin_) printer_->setCopyCount(copiesSpin_->value());
-    if (collateCheck_) printer_->setCollateCopies(collateCheck_->isChecked());
     if (colorModeCombo_) {
         printer_->setColorMode(static_cast<QPrinter::ColorMode>(colorModeCombo_->currentData().toInt()));
     }
@@ -694,6 +692,21 @@ void ApplePrintPreviewDialog::applyPrintOptionsToPrinter()
         printer_->setFromTo(0, 0);
     }
     applyPageLayoutFromInspector();
+}
+
+void ApplePrintPreviewDialog::applyPrintOptionsToPrinter()
+{
+    if (!printer_) return;
+    if (printer_->outputFormat() == QPrinter::PdfFormat) {
+        printer_->setOutputFormat(QPrinter::NativeFormat);
+    }
+    if (printerCombo_) {
+        const QString name = printerCombo_->currentData().toString();
+        if (!name.isEmpty()) printer_->setPrinterName(name);
+    }
+    if (copiesSpin_) printer_->setCopyCount(copiesSpin_->value());
+    if (collateCheck_) printer_->setCollateCopies(collateCheck_->isChecked());
+    syncExportOptionsToPrinter();
 }
 
 void ApplePrintPreviewDialog::openSystemDriverProperties()

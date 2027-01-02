@@ -579,24 +579,27 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         }
     }
     QVector<CmdItem> items;
+    const auto scText = [](const QString& shortcutId) -> QString {
+        return shortcutId.isEmpty() ? QString() : apptheme::customShortcut(shortcutId);
+    };
     const auto addWorkflow = [&](const QString& id, const QString& title,
                                  const QString& kw, apptheme::IconId icon,
-                                 const QString& shortcut = QString()) {
-        items.append({id, title, i18n::tr("新建会话"), kw, shortcut, icon,
+                                 const QString& shortcutId = QString()) {
+        items.append({id, title, i18n::tr("新建会话"), kw, scText(shortcutId), icon,
                       [this, id]() { if (callbacks_.launchWorkflow) callbacks_.launchWorkflow(id); }});
     };
-    addWorkflow(workflowid::id(workflowid::kText), i18n::tr("文本比较"), QStringLiteral("wb text txt code"), apptheme::IconId::TextCompare, QStringLiteral("Ctrl+Shift+T"));
-    addWorkflow(QStringLiteral("clipboard"), i18n::tr("剪贴板即时比较"), QStringLiteral("jtb clip clipboard"), apptheme::IconId::Clipboard, QStringLiteral("Ctrl+Shift+C"));
-    addWorkflow(workflowid::id(workflowid::kFolder), i18n::tr("文件夹比较"), QStringLiteral("wjj dir folder"), apptheme::IconId::FolderCompare, QStringLiteral("Ctrl+Shift+D"));
+    addWorkflow(workflowid::id(workflowid::kText), i18n::tr("文本比较"), QStringLiteral("wb text txt code"), apptheme::IconId::TextCompare, QStringLiteral("textCompare"));
+    addWorkflow(QStringLiteral("clipboard"), i18n::tr("剪贴板即时比较"), QStringLiteral("jtb clip clipboard"), apptheme::IconId::Clipboard, QStringLiteral("clipboardCompare"));
+    addWorkflow(workflowid::id(workflowid::kFolder), i18n::tr("文件夹比较"), QStringLiteral("wjj dir folder"), apptheme::IconId::FolderCompare, QStringLiteral("folderCompare"));
     addWorkflow(workflowid::id(workflowid::kBinary), i18n::tr("二进制比较"), QStringLiteral("ejz bin hex binary"), apptheme::IconId::Binary);
-    addWorkflow(workflowid::id(workflowid::kImage), i18n::tr("图像比较"), QStringLiteral("tx tp image png jpg"), apptheme::IconId::ImageCompare, QStringLiteral("Ctrl+Shift+I"));
-    addWorkflow(workflowid::id(workflowid::kTable), i18n::tr("表格比较"), QStringLiteral("bg csv xlsx html table"), apptheme::IconId::TableCompare, QStringLiteral("Ctrl+Shift+B"));
-    addWorkflow(workflowid::id(workflowid::kTextMerge), i18n::tr("三方文本合并"), QStringLiteral("hb merge 3way"), apptheme::IconId::TextMerge, QStringLiteral("Ctrl+Shift+G"));
-    addWorkflow(workflowid::id(workflowid::kFolderMerge), i18n::tr("文件夹合并"), QStringLiteral("wjjhb folder merge"), apptheme::IconId::FolderMerge, QStringLiteral("Ctrl+Shift+F"));
-    addWorkflow(workflowid::id(workflowid::kArchive), i18n::tr("ZIP / ZIP64 比较"), QStringLiteral("ysb zip tar gz 7z rar archive"), apptheme::IconId::ArchiveCompare, QStringLiteral("Ctrl+Shift+Z"));
-    addWorkflow(workflowid::id(workflowid::kExecutable), i18n::tr("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"), apptheme::IconId::ExecutableCompare, QStringLiteral("Ctrl+Shift+V"));
-    addWorkflow(workflowid::id(workflowid::kMedia), i18n::tr("媒体标签比较"), QStringLiteral("mt media audio video"), apptheme::IconId::MediaCompare, QStringLiteral("Ctrl+Shift+M"));
-    addWorkflow(workflowid::id(workflowid::kRegistry), i18n::tr("注册表导出比较"), QStringLiteral("zcb reg registry"), apptheme::IconId::RegistryCompare, QStringLiteral("Ctrl+Shift+R"));
+    addWorkflow(workflowid::id(workflowid::kImage), i18n::tr("图像比较"), QStringLiteral("tx tp image png jpg"), apptheme::IconId::ImageCompare, QStringLiteral("imageCompare"));
+    addWorkflow(workflowid::id(workflowid::kTable), i18n::tr("表格比较"), QStringLiteral("bg csv xlsx html table"), apptheme::IconId::TableCompare, QStringLiteral("tableCompare"));
+    addWorkflow(workflowid::id(workflowid::kTextMerge), i18n::tr("三方文本合并"), QStringLiteral("hb merge 3way"), apptheme::IconId::TextMerge, QStringLiteral("textMerge"));
+    addWorkflow(workflowid::id(workflowid::kFolderMerge), i18n::tr("文件夹合并"), QStringLiteral("wjjhb folder merge"), apptheme::IconId::FolderMerge, QStringLiteral("folderMerge"));
+    addWorkflow(workflowid::id(workflowid::kArchive), i18n::tr("压缩包比较"), QStringLiteral("ysb zip tar gz 7z rar archive"), apptheme::IconId::ArchiveCompare, QStringLiteral("archiveCompare"));
+    addWorkflow(workflowid::id(workflowid::kExecutable), i18n::tr("EXE / DLL 版本比较"), QStringLiteral("exe dll pe"), apptheme::IconId::ExecutableCompare, QStringLiteral("executableCompare"));
+    addWorkflow(workflowid::id(workflowid::kMedia), i18n::tr("媒体标签比较"), QStringLiteral("mt media audio video"), apptheme::IconId::MediaCompare, QStringLiteral("mediaCompare"));
+    addWorkflow(workflowid::id(workflowid::kRegistry), i18n::tr("注册表导出比较"), QStringLiteral("zcb reg registry"), apptheme::IconId::RegistryCompare, QStringLiteral("registryCompare"));
 
     const QVariantList saved = store_->savedSessionEntries();
     for (int i = 0; i < saved.size() && i < 8; ++i) {
@@ -618,9 +621,9 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
                       QString(), apptheme::IconId::Sessions,
                       [this, i]() { if (callbacks_.openHomeSession) callbacks_.openHomeSession(QStringLiteral("auto"), i); }});
     }
-    items.append({workflowid::id(workflowid::kHome), i18n::tr("返回现代主页"), i18n::tr("导航"), QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
+    items.append({workflowid::id(workflowid::kHome), i18n::tr("返回主页"), i18n::tr("导航"), QStringLiteral("zy home start"), QString(), apptheme::IconId::Home,
                   [this]() { if (callbacks_.showWorkbench) callbacks_.showWorkbench(); }});
-    items.append({QStringLiteral("new_window"), i18n::tr("新建独立窗口"), i18n::tr("窗口"), QStringLiteral("xjck new window"), QStringLiteral("Ctrl+N"), apptheme::IconId::Sessions,
+    items.append({QStringLiteral("new_window"), i18n::tr("新建独立窗口"), i18n::tr("窗口"), QStringLiteral("xjck new window"), scText(QStringLiteral("newWindow")), apptheme::IconId::Sessions,
                   [this]() { if (callbacks_.openNewWindow) callbacks_.openNewWindow(); }});
     const int curIdx = store_->activeSessionIndex();
     if (curIdx >= 0) {
@@ -652,9 +655,9 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
                   [this]() { if (callbacks_.showSettings) callbacks_.showSettings(); }});
     items.append({QStringLiteral("theme_system"), i18n::tr("主题：跟随 Windows 系统"), i18n::tr("外观与配置"), QStringLiteral("zt xt theme system"), QString(), apptheme::IconId::Monitor,
                   [this]() { if (callbacks_.setThemeMode) callbacks_.setThemeMode(QStringLiteral("system")); }});
-    items.append({QStringLiteral("theme_light"), i18n::tr("主题：切换为现代浅色"), i18n::tr("外观与配置"), QStringLiteral("zt qs light"), QString(), apptheme::IconId::Sun,
+    items.append({QStringLiteral("theme_light"), i18n::tr("主题：切换为浅色"), i18n::tr("外观与配置"), QStringLiteral("zt qs light"), QString(), apptheme::IconId::Sun,
                   [this]() { if (callbacks_.setThemeMode) callbacks_.setThemeMode(QStringLiteral("light")); }});
-    items.append({QStringLiteral("theme_dark"), i18n::tr("主题：切换为现代深色"), i18n::tr("外观与配置"), QStringLiteral("zt ss dark"), QString(), apptheme::IconId::Moon,
+    items.append({QStringLiteral("theme_dark"), i18n::tr("主题：切换为深色"), i18n::tr("外观与配置"), QStringLiteral("zt ss dark"), QString(), apptheme::IconId::Moon,
                   [this]() { if (callbacks_.setThemeMode) callbacks_.setThemeMode(QStringLiteral("dark")); }});
     const bool smoothOn = apptheme::smoothScrolling();
     items.append({QStringLiteral("toggle_smooth_scroll"),
@@ -665,23 +668,23 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         if (callbacks_.showToast) callbacks_.showToast(!smoothOn ? i18n::tr("已开启平滑滚动与差异缓动跳转") : i18n::tr("已关闭平滑滚动"));
     }});
     if (nextFileAction_ && nextFileAction_->isEnabled()) {
-        items.append({QStringLiteral("child_next"), i18n::tr("下一差异文件（父文件夹）"), i18n::tr("子会话导航"), QStringLiteral("xy next file diff folder"), QStringLiteral("Ctrl+M"), apptheme::IconId::NextDiff,
+        items.append({QStringLiteral("child_next"), i18n::tr("下一差异文件（父文件夹）"), i18n::tr("子会话导航"), QStringLiteral("xy next file diff folder"), scText(QStringLiteral("nextDiffFile")), apptheme::IconId::NextDiff,
                       [this]() { if (callbacks_.stepChildFile) callbacks_.stepChildFile(1); }});
-        items.append({QStringLiteral("child_prev"), i18n::tr("上一差异文件（父文件夹）"), i18n::tr("子会话导航"), QStringLiteral("sy prev file diff folder"), QStringLiteral("Ctrl+Alt+M"), apptheme::IconId::PrevDiff,
+        items.append({QStringLiteral("child_prev"), i18n::tr("上一差异文件（父文件夹）"), i18n::tr("子会话导航"), QStringLiteral("sy prev file diff folder"), scText(QStringLiteral("prevDiffFile")), apptheme::IconId::PrevDiff,
                       [this]() { if (callbacks_.stepChildFile) callbacks_.stepChildFile(-1); }});
-        items.append({QStringLiteral("child_parent"), i18n::tr("返回父文件夹"), i18n::tr("子会话导航"), QStringLiteral("fh parent folder back"), QStringLiteral("Alt+Up"), apptheme::IconId::FolderCompare,
+        items.append({QStringLiteral("child_parent"), i18n::tr("返回父文件夹"), i18n::tr("子会话导航"), QStringLiteral("fh parent folder back"), scText(QStringLiteral("parentFolder")), apptheme::IconId::FolderCompare,
                       [this]() { if (callbacks_.gotoParentFolder) callbacks_.gotoParentFolder(); }});
     }
     if (copyRightNextAction_ && copyRightNextAction_->isEnabled()) {
-        items.append({QStringLiteral("child_copy_right"), i18n::tr("复制到右侧并打开下一差异文件"), i18n::tr("子会话导航"), QStringLiteral("fz copy right next"), QStringLiteral("Alt+Shift+R"), apptheme::IconId::CopyRight,
+        items.append({QStringLiteral("child_copy_right"), i18n::tr("复制到右侧并打开下一差异文件"), i18n::tr("子会话导航"), QStringLiteral("fz copy right next"), scText(QStringLiteral("copyRightNext")), apptheme::IconId::CopyRight,
                       [this]() { if (callbacks_.copyChildAndNext) callbacks_.copyChildAndNext(true); }});
     }
     if (copyLeftNextAction_ && copyLeftNextAction_->isEnabled()) {
-        items.append({QStringLiteral("child_copy_left"), i18n::tr("复制到左侧并打开下一差异文件"), i18n::tr("子会话导航"), QStringLiteral("fz copy left next"), QStringLiteral("Alt+Shift+L"), apptheme::IconId::CopyLeft,
+        items.append({QStringLiteral("child_copy_left"), i18n::tr("复制到左侧并打开下一差异文件"), i18n::tr("子会话导航"), QStringLiteral("fz copy left next"), scText(QStringLiteral("copyLeftNext")), apptheme::IconId::CopyLeft,
                       [this]() { if (callbacks_.copyChildAndNext) callbacks_.copyChildAndNext(false); }});
     }
     if (viewRecompareAction_ && viewRecompareAction_->isEnabled()) {
-        items.append({QStringLiteral("recompare"), i18n::tr("重新比较当前会话"), i18n::tr("当前页命令"), QStringLiteral("cx recompare refresh"), QStringLiteral("F5"), apptheme::IconId::Reload,
+        items.append({QStringLiteral("recompare"), i18n::tr("重新比较当前会话"), i18n::tr("当前页命令"), QStringLiteral("cx recompare refresh"), scText(QStringLiteral("recompare")), apptheme::IconId::Reload,
                       [this]() { viewRecompareAction_->trigger(); }});
     }
     if (curIdx >= 0 && curIdx < store_->count()) {
@@ -701,7 +704,7 @@ void WindowMenuActionBinder::openCmdPalette(bool onWorkflow)
         }
     }
     if (onWorkflow) {
-        items.append({QStringLiteral("print_preview"), i18n::tr("打印预览当前比较结果"), i18n::tr("打印与导出"), QStringLiteral("dy print preview report"), QStringLiteral("Ctrl+P"), apptheme::IconId::File,
+        items.append({QStringLiteral("print_preview"), i18n::tr("打印预览当前比较结果"), i18n::tr("打印与导出"), QStringLiteral("dy print preview report"), scText(QStringLiteral("printPreview")), apptheme::IconId::File,
                       [this]() { if (callbacks_.printActivePage) callbacks_.printActivePage(false); }});
         items.append({QStringLiteral("export_script"), i18n::tr("导出当前会话为自动化脚本 (@script.txt)"), i18n::tr("打印与导出"), QStringLiteral("dc jb script automation export"), QString(), apptheme::IconId::File,
                       [this]() { if (callbacks_.exportSessionScript) callbacks_.exportSessionScript(); }});

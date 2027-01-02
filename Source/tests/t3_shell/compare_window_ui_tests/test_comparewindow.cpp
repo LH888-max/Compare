@@ -1411,6 +1411,7 @@ void WindowTests::lightTheme()
         autoRec.workflowId = QStringLiteral("binary");
         autoRec.title = QString::fromUtf8("上次二进制比较");
         autoRec.state = autoState;
+        settingsstore::removeCachedKey(QStringLiteral("home/autoSession"), false);
         settingsstore::writeAutoSessionRecord(autoRec);
     }
 

@@ -36,6 +36,8 @@ public:
     void setCurrentTab(int index);
     int currentTab() const;
     void setApplyHandler(std::function<void()> onApply);
+    bool hasApplyHandler() const { return static_cast<bool>(applyHandler_); }
+    bool isEditing() const { return editing_; }
     ApplyScope applyScope() const;
     void setApplyScope(ApplyScope scope);
 
@@ -63,6 +65,7 @@ private:
     };
 
     IWorkflowPage* resolveWorkflowPage() const;
+    void applyCurrentChanges(bool closingDialog);
     void captureSnapshot();
     void restoreSnapshot();
     void syncTabBarVisibility();
@@ -70,11 +73,14 @@ private:
     QTabBar* tabBar_ = nullptr;
     QStackedWidget* stack_ = nullptr;
     QToolButton* helpButton_ = nullptr;
+    QLabel* applyScopeLabel_ = nullptr;
     QComboBox* applyScopeCombo_ = nullptr;
+    QPushButton* applyButton_ = nullptr;
     QPushButton* cancelButton_ = nullptr;
     QPushButton* okButton_ = nullptr;
     std::function<void()> applyHandler_;
     QList<ControlSnapshot> snapshot_;
+    bool editing_ = false;
 };
 
 #endif // BFC_SESSIONRULESDIALOG_H

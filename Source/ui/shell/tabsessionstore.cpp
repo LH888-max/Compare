@@ -551,15 +551,18 @@ QVariantList TabSessionStore::savedSessionEntries(bool allowDiskRead) const
 QVariantList TabSessionStore::savedEntries() const
 {
     QVariantList entries;
-    settingsstore::AutoSessionRecord record;
-    if (settingsstore::readAutoSessionRecord(&record)) {
+    const QList<settingsstore::AutoSessionRecord> history =
+        settingsstore::readAutoSessionHistory(settingsstore::kMaxAutoSessionHistory);
+    entries.reserve(history.size());
+    for (int i = 0; i < history.size(); ++i) {
+        const settingsstore::AutoSessionRecord& record = history.at(i);
         bincompare::WorkflowSession autoSession;
         autoSession.workflowId = record.workflowId;
         autoSession.title = record.title.isEmpty()
             ? i18n::tr("上次 %1").arg(workflowTitle(record.workflowId))
             : record.title;
         autoSession.state = record.state;
-        entries.append(workflowSessionEntry(autoSession, QString(), true, 0));
+        entries.append(workflowSessionEntry(autoSession, QString(), true, i));
     }
     return entries;
 }
